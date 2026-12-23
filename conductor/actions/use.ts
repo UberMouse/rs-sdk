@@ -20,7 +20,7 @@ export type UseResult =
     | { ok: true }
     | Failure<'cant-reach' | 'nothing-happened' | 'refused' | 'send-failed' | 'timeout'>;
 
-export const inventorySignature = (s: BotWorldState) => s.inventory.map(i => `${i.slot}:${i.id}:${i.count}`).join(',');
+const inventorySignature = (s: BotWorldState) => s.inventory.map(i => `${i.slot}:${i.id}:${i.count}`).join(',');
 
 /**
  * Sends `action` (`item` used on `on`) and waits for evidence that the game acted on it: the inventory

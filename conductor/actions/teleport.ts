@@ -135,13 +135,14 @@ const NO_RUNES = /do not have enough|don't have enough/i;
 const LOW_LEVEL = /magic level is not high enough/i;
 const WILDERNESS = /mysterious force blocks your teleport/i;
 /**
- * The other refusals of teleport.rs2 / pre_tele_checks that arrive as game messages (`mes`): the quest gates
- * ("You must have completed Plague City ...", "You need to have completed the Watchtower Quest / the Eadgar's
- * Ruse Quest ..."), "You haven't learnt how to cast this spell yet." and the duel arena's "Coward! You can't
- * teleport from a duel." Anchored to those strings: an unrelated message in the wait must not read as a refusal.
+ * teleport.rs2's quest gates ("You must have completed Plague City ...", "You need to have completed the Watchtower
+ * Quest / the Eadgar's Ruse Quest ...") and "You haven't learnt how to cast this spell yet.", the quest's scroll unread.
+ * Anchored to those strings, as REFUSED is: an unrelated message in the wait must not read as a refusal.
  */
-const REFUSED =
-    /must have completed Plague City|need to have completed the (Watchtower|Eadgar's Ruse) Quest|haven't learnt how to cast|Coward! You can't teleport/i;
+const NOT_LEARNT =
+    /must have completed Plague City|need to have completed the (Watchtower|Eadgar's Ruse) Quest|haven't learnt how to cast/i;
+/** The duel arena's refusal, a game message too. */
+const REFUSED = /Coward! You can't teleport/i;
 /**
  * The refusals that arrive as a message box or an NPC/player line, so as a dialog page: Tutorial Island, the
  * Fishing Trawler (swimming, too far from shore), the mime and maze random events, Castle Wars, the Ana barrel.
@@ -151,7 +152,7 @@ const REFUSED_DIALOG =
 
 export type TeleportResult =
     | { ok: true; xpGained: number }
-    | Failure<'level' | 'no-runes' | 'wilderness' | 'refused' | 'send-failed' | 'no-teleport'>;
+    | Failure<'level' | 'not-learnt' | 'no-runes' | 'wilderness' | 'refused' | 'send-failed' | 'no-teleport'>;
 
 const magicXp = (s: BotWorldState) => findSkill(s, 'Magic')?.experience ?? 0;
 
@@ -159,10 +160,11 @@ const magicXp = (s: BotWorldState) => findSkill(s, 'Magic')?.experience ?? 0;
 function refusalSince(
     s: BotWorldState,
     cursor: number,
-): Failure<'level' | 'no-runes' | 'wilderness' | 'refused'> | null {
+): Failure<'level' | 'not-learnt' | 'no-runes' | 'wilderness' | 'refused'> | null {
     const said = [
         ['no-runes', messageSince(s, cursor, NO_RUNES)],
         ['level', messageSince(s, cursor, LOW_LEVEL)],
+        ['not-learnt', messageSince(s, cursor, NOT_LEARNT)],
         ['wilderness', messageSince(s, cursor, WILDERNESS)],
         ['refused', messageSince(s, cursor, REFUSED) ?? dialogSince(s, cursor, REFUSED_DIALOG)],
     ] as const;
@@ -172,7 +174,7 @@ function refusalSince(
 
 /**
  * Casts `spell` once and waits until the bot stands at its destination with the Magic XP paid.
- * `level`, `no-runes`, `wilderness` ("A mysterious force blocks your teleport spell!", above Wilderness level 20)
+ * `level`, `not-learnt` (its quest or the scroll), `no-runes`, `wilderness` ("A mysterious force blocks your teleport spell!", above Wilderness level 20)
  * and `refused` are the server's messages or dialog pages; `no-teleport` is XP without the jump, or neither, within the wait: the
  * runes may be gone, so the caller must not cast again unless no law rune went and no Magic XP was paid.
  */
@@ -211,23 +213,30 @@ export function* castTeleport(ctx: ActionContext, spell: TeleportSpell): Op<Tele
 export const CAST_CLICKS = 10;
 
 /** Every teleport of TELEPORTS spends law runes as its cast is accepted. */
-const LAW_RUNE = /^law rune$/i;
+export const LAW_RUNE = /^law rune$/i;
 
 /**
  * Casts `spell` on the first tick the server takes it: the click is repeated every tick while no law rune has gone,
  * so a cast behind a script delay (a rune bind's) loses none waiting to be sure it is over. Unlike `castTeleport` that
  * is safe to repeat here: a click inside a delay does nothing (teleport.rs2 `p_finduid`), and an accepted cast takes its
  * law runes that same tick and delays the player until the jump, so the one click that may still be on its way
- * then is dropped too. Fails as `castTeleport` does.
+ * then is dropped too. A random event that is due eats one click (teleport.rs2 `afk_event`: the event comes, no rune
+ * goes, no word is said) and the next one casts. Fails as `castTeleport` does. `clicks` bounds the sends; `stop` ends them
+ * before the next one, so the cast has not been made.
  */
-export function* castWhenFree(ctx: ActionContext, spell: TeleportSpell): Op<TeleportResult> {
+export function* castWhenFree(
+    ctx: ActionContext,
+    spell: TeleportSpell,
+    { clicks = CAST_CLICKS, stop }: { clicks?: number; stop?: (s: BotWorldState) => boolean } = {},
+): Op<TeleportResult> {
     let s = ctx.state();
     const cursor = messageCursor(s);
     const laws = countItems(s, LAW_RUNE);
     const xp0 = magicXp(s);
-    for (let i = 0; i < CAST_CLICKS && countItems(s, LAW_RUNE) >= laws; i++) {
+    for (let i = 0; i < clicks && countItems(s, LAW_RUNE) >= laws; i++) {
         const no = refusalSince(s, cursor);
         if (no) return no;
+        if (i > 0 && stop?.(s)) break;
         const sent = yield* send({
             type: 'clickComponent',
             componentId: spell.component,

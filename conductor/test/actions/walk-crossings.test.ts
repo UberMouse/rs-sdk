@@ -7,7 +7,7 @@ import type { BotAction, BotWorldState } from '../../../sdk/types';
 import { locSizes } from '../../../wiki/world/place';
 import { at, Grid } from '../../../wiki/world/test/grid';
 import type { Crossing } from '../../../wiki/world/types';
-import { DISCARD_RETRIES } from '../../actions/cross';
+import { crossAttemptTicks, STAYED_RETRIES } from '../../actions/cross';
 import type { Pathfinder } from '../../actions/paths';
 import { MAX_FALLS, WALK_RESERVE_TICKS, type WalkOptions, type WalkResult, walkTo } from '../../actions/walk';
 import { type Effect, TimelineDriver } from '../../core/drivers/timeline';
@@ -214,6 +214,10 @@ const oneRun = (mk: () => WalkCtx) => {
     const ctx = mk();
     return [ctx, ctx];
 };
+const threeSteps = (mk: () => WalkCtx) => {
+    const ctx = mk();
+    return [ctx, ctx, ctx];
+};
 const twoRuns = (mk: () => WalkCtx) => [mk(), mk()];
 
 describe('a failed crossing across the walk steps of one run', () => {
@@ -227,7 +231,7 @@ describe('a failed crossing across the walk steps of one run', () => {
         expect(w.sends).toHaveLength(1);
     });
 
-    test('a move whose every click the server discarded is tried again by the next walk step', async () => {
+    test('a move whose loc stays while every click is discarded is tried on a second walk step, then given up on', async () => {
         const w = await twoWalks(
             base.inv('Air talisman').build(),
             walking(a =>
@@ -246,12 +250,13 @@ describe('a failed crossing across the walk steps of one run', () => {
                       }
                     : undefined,
             ),
-            oneRun,
+            threeSteps,
         );
-        expect(w.results.map(r => r.ok)).toEqual([false, false]);
+        expect(w.results.map(r => r.ok)).toEqual([false, false, false]);
         for (const r of w.results) expect(r.message).toContain('discarded');
         expect(w.results[1]!.message).not.toContain('given up on earlier');
-        expect(w.sends).toHaveLength(2 * (DISCARD_RETRIES + 1));
+        expect(w.results[2]!.message).toContain('given up on earlier');
+        expect(w.sends).toHaveLength(2 * (STAYED_RETRIES + 1));
     });
 
     test('a new run starts with a clean slate', async () => {
@@ -448,5 +453,33 @@ describe('walkTo with a bank detour', () => {
         expect(sim.sends.filter(s => s === 'withdraw Air talisman')).toHaveLength(1);
         expect(sim.sends.filter(s => s === 'use Air talisman on Mysterious ruins')).toHaveLength(1);
         expect(sim.sends.filter(s => s === 'Walk-across Log balance')).toHaveLength(1);
+    });
+});
+
+describe('a loc that is away as the bot comes (a door somebody passes), in a step of few ticks', () => {
+    const attempt = crossAttemptTicks({ ...logBalance, landings: logBalance.landings.map(l => l.tile) });
+    /** The log balance back at `back`, never answering; the walk's end, `stepTicks` after its start at the latest. */
+    const endOf = async (stepTicks: number, back: number) => {
+        const stand = world().player({ at: { x: 3215, z: 3231 } });
+        const log = stand.loc('Log balance', 3214, 3231, { id: LOG_ID, options: ['Walk-across'] });
+        const driver = new TimelineDriver(
+            Array.from({ length: 80 }, (_, t) => (t < back ? stand : log).tick(t).build()),
+            { react: walking() },
+        );
+        const ctx = {
+            state: () => driver.state(),
+            pathfinder: eastBlocked,
+            walkWorld: island([logBalance]),
+            stepTicksLeft: () => stepTicks - driver.state().tick,
+        };
+        const r = await interpret(walkTo(ctx, EAST.x, EAST.z, 0), { driver });
+        expect(r).toMatchObject({ kind: 'returned', value: { ok: false } });
+        return { tick: driver.state().tick, sent: driver.commands.some(c => c.type === 'send') };
+    };
+
+    test('the wait for it is in the budget: the walk never outlives the step', async () => {
+        for (const stepTicks of [20, 24, 30, attempt, attempt + WALK_RESERVE_TICKS + 5])
+            for (const back of [9, 12]) expect((await endOf(stepTicks, back)).tick).toBeLessThanOrEqual(stepTicks);
+        expect((await endOf(attempt + WALK_RESERVE_TICKS + 5, 9)).sent).toBe(true);
     });
 });

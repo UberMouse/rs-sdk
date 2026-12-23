@@ -5,6 +5,8 @@ import { Items } from '../../../sdk/test/utils/save-generator';
 import {
     CROSS_MAX_ATTEMPTS,
     DISCARD_RETRIES,
+    LOC_BACK_TICKS,
+    STAYED_RETRIES,
     NPC_SIGHT_TICKS,
     cross,
     crossAttemptTicks,
@@ -257,7 +259,9 @@ test("the wait for a late npc is the attempt's, not the move's: its window count
         source: 'mm_lumdo.rs2:11',
     };
     expect(crossAttemptTicks(lumdo)).toBe(
-        crossAttemptTicks({ ...lumdo, act: { kind: 'loc-op', loc: 'gnome_areagate', op: 1 } }) + NPC_SIGHT_TICKS,
+        crossAttemptTicks({ ...lumdo, act: { kind: 'loc-op', loc: 'gnome_areagate', op: 1 } }) -
+            LOC_BACK_TICKS +
+            NPC_SIGHT_TICKS,
     );
     const alone = world().player({ at: { x: 2802, z: 2707 } });
     const shown = alone.npc('Lumdo', 2803, 2707, { id: configId('npc', 'mm_lumdo')!, options: ['Talk-to'] });
@@ -347,7 +351,7 @@ describe('cross: a click the server throws away', () => {
 
     test('every one of them: discarded, which is no refusal, after the retries', async () => {
         const { result, sends } = await run(gateMove, base.build(), { react: passedBy(99) });
-        expect(result).toMatchObject({ ok: false, reason: 'discarded' });
+        expect(result).toMatchObject({ ok: false, reason: 'discarded', stayed: false });
         expect(sends).toHaveLength(DISCARD_RETRIES + 1);
     });
 
@@ -359,13 +363,12 @@ describe('cross: a click the server throws away', () => {
         expect(result).toMatchObject({ ok: true, attempts: 2 });
     });
 
-    test('no second click where the first may have been taken: coins gone, a dialog, the bot far off, a message', async () => {
+    test('no second click where the first may have been taken: coins gone, a dialog, the bot far off', async () => {
         const rich = base.inv('Coins', 100);
         for (const did of [
             change(w => w.inv('Coins', 90)),
             asks(['Yes', 'No thanks']),
             moveTo({ x: STAND.x + 9, z: STAND.z }),
-            change(w => w.message('You put the coins in the box.')),
         ]) {
             const { result, sends } = await run(gateMove, rich.build(), {
                 react: reactTo('interactLoc', s => did(thrownAway(s))),
@@ -386,6 +389,45 @@ describe('cross: a click the server throws away', () => {
         });
         expect(result).toMatchObject({ ok: true, at: LANDING });
         expect(sends.map(a => a.type)).toEqual(['interactLoc', 'walkTo']);
+    });
+
+    test("nor where the act's own item is gone; what else changes in the pack or is said does not stop it", async () => {
+        const keyed: Move = { ...gateMove, act: { kind: 'item-on-loc', obj: 'dusty_key', loc: 'gnome_areagate' } };
+        const held = base
+            .inv('Dusty key', 1, { id: configId('obj', 'dusty_key')! })
+            .inv('Shrimps', 3)
+            .inv('Coins', 5);
+        const twice = async (did: Effect) => {
+            let sent = 0;
+            const r = await run(keyed, held.build(), {
+                react: a => {
+                    if (a.type !== 'useItemOnLoc') return undefined;
+                    return ++sent === 1 ? s => did(thrownAway(s)) : moveTo(LANDING);
+                },
+            });
+            return { ok: r.result.ok, sent };
+        };
+        expect(await twice(change(w => w.inv('Dusty key', 0)))).toEqual({ ok: false, sent: 1 });
+        expect(
+            await twice(
+                change(w => w.inv('Shrimps', 2).inv('Coins', 9).message('Your Prayer points are running low.')),
+            ),
+        ).toEqual({ ok: true, sent: 2 });
+    });
+
+    test('with the gate in place every time: one more click, and it says so', async () => {
+        const { result, sends } = await run(gateMove, base.build(), { react: reactTo('interactLoc', thrownAway) });
+        expect(result).toMatchObject({ ok: false, reason: 'discarded', stayed: true });
+        expect(sends).toHaveLength(STAYED_RETRIES + 1);
+    });
+
+    test('two passers of a door open 6 ticks each are waited for', async () => {
+        const driver = new TimelineDriver(
+            Array.from({ length: 13 }, (_, i) => swappedUntil(12)(base.tick(i).build())),
+            { react: reactTo('interactLoc', moveTo(LANDING)) },
+        );
+        const r = await interpret(cross(driver, gateMove, {}), { driver });
+        expect(r).toMatchObject({ kind: 'returned', value: { ok: true } });
     });
 
     test('a loc the client lists under another id is never taken for gone', async () => {

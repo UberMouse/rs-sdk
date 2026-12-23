@@ -14,7 +14,7 @@ import { type Op, scan, send, ticks, wait } from '../core/op';
 import { configId, configName, objInfo } from '../lib/packs';
 import { chebyshev, sameTile, type Tile } from '../lib/connectors';
 import { hpBelow, LOW_HP_FRACTION } from '../lib/threat';
-import { findSkill } from '../lib/util';
+import { countItems, findSkill } from '../lib/util';
 import type { Move } from '../lib/walk-graph';
 import type { ActionContext, Failure } from './context';
 import { cleanText } from './dismiss';
@@ -22,7 +22,6 @@ import { interactItem, interactLoc, interactNpc } from './interact';
 import { PICK_FAILED, REFUSAL, TRAPPED } from './interaction';
 import { CANT_REACH, messageCursor, messageSince, systemOnly } from './messages';
 import { OBSTACLE_FELL, OBSTACLE_REFUSED } from './obstacle';
-import { inventorySignature } from './use';
 
 /** Ticks for the client's walk from the approach tile to the loc or npc, before the act runs. */
 const CROSS_APPROACH_TICKS = 10;
@@ -63,9 +62,14 @@ export const lockAttemptCap = (chance: number): number =>
  * this many ticks later and once the loc is back.
  */
 export const DISCARD_RETRIES = 3;
+/** The same for a loc that stayed in place: something else turns the click down, and each try waits crossWaitTicks. */
+export const STAYED_RETRIES = 1;
 const DISCARD_RETRY_TICKS = 3;
-/** The ticks a loc gets to come back: 3 for each of three passers in a row, and one. Gone for longer, somebody left it open. */
-export const LOC_BACK_TICKS = 10;
+/**
+ * The ticks a loc gets to come back: most doors stay open 3 for each passer, the Gnome Stronghold's tree door 6
+ * (gnome_gate.rs2), and this is two passers of that one in a row, and one. Gone for longer, somebody left it open.
+ */
+export const LOC_BACK_TICKS = 13;
 /** The ticks a walk through a door left open gets. */
 const THROUGH_TICKS = 5;
 
@@ -79,10 +83,15 @@ const CROSS_SEND_TICKS = 2;
 export const crossWaitTicks = (m: Move): number =>
     CROSS_APPROACH_TICKS + CROSS_SLACK * CROSSING_TICKS[m.via] + (m.roll?.fail.ticks ?? 0);
 
-/** The ticks the act of `m` may wait before it is sent: an npc's, for the npc to come into sight. */
-const sightTicks = (m: Move): number => (m.act.kind === 'npc-op' ? NPC_SIGHT_TICKS : 0);
+/** The ticks the act of `m` may wait before it is sent: for its npc to come into sight, or its loc to be back. */
+const sightTicks = (m: Move): number =>
+    m.act.kind === 'npc-op'
+        ? NPC_SIGHT_TICKS
+        : m.act.kind === 'loc-op' || m.act.kind === 'item-on-loc'
+          ? LOC_BACK_TICKS
+          : 0;
 
-/** The ticks one attempt of `m` takes at its worst: the wait for its npc, its wait and its sends. */
+/** The ticks one attempt of `m` takes at its worst: the wait for its npc or loc, its wait and its sends. */
 export const crossAttemptTicks = (m: Move): number => sightTicks(m) + crossWaitTicks(m) + CROSS_SEND_TICKS;
 
 /** The ticks a failed roll of `m` waits before it is tried again: the failure's own delays. */
@@ -100,7 +109,9 @@ export type CrossResult =
      * roll not tried again; `discarded`: the server threw every click away, which says nothing of the next; `no-move`: nothing moved the bot in time; `no-target`, `no-item`, `send-failed`:
      * nothing reached the game.
      */
-    | Failure<'refused' | 'fell' | 'hurt' | 'discarded' | 'no-move' | 'no-target' | 'no-item' | 'send-failed'>;
+    /** `stayed`: with the loc in place all along, twice: no passer explains it. */
+    | (Failure<'discarded'> & { stayed: boolean })
+    | Failure<'refused' | 'fell' | 'hurt' | 'no-move' | 'no-target' | 'no-item' | 'send-failed'>;
 
 interface CrossOptions {
     /** After a failed roll: whether to try again (the walk's plan still prices the move as the better way). */
@@ -220,8 +231,9 @@ function* sendAct(ctx: ActionContext, m: Move): Op<Sent> {
  * and waits until the bot stands on one of its landings, or, for a teleport, until it has carried the bot off (another
  * plane, or TELEPORT_JUMP tiles from where it stood). `refused` is the game turning it down (obstacle.ts's refusals,
  * "I can't reach that!", a refusal message while the bot has not moved, a choice dialog the row has no answer for);
- * a discarded op is sent again (DISCARD_RETRIES) while nothing shows that the act was done: the same pack, no message or dialog, the bot
- * still beside it; `discarded` when none got through;
+ * a discarded op is sent again (DISCARD_RETRIES) while nothing shows that the act was done: no coins and
+ * none of the act's item gone, no dialog, the bot still beside it; only STAYED_RETRIES times for a loc that never went
+ * away; `discarded` when none got through;
  * `fell` a failed roll of a rolled move (obstacle.ts's fall messages, or the bot moved to the roll's fail tile), which is tried again while
  * `opts.retry` holds and another attempt fits before `opts.deadline`, up to CROSS_MAX_ATTEMPTS; `no-move` nothing in
  * crossWaitTicks. A lock pick's failed roll is sent again without `opts.retry`, `fell` only when no attempt fits
@@ -233,13 +245,18 @@ export function* cross(ctx: ActionContext, m: Move, opts: CrossOptions = {}): Op
     /** Picks that failed; a sprung trap spends no pick of the cap (HP bounds those). */
     let misses = 0;
     let discards = 0;
+    let stays = 0;
     for (let attempt = 1; ; attempt++) {
         const before = ctx.state();
         const start = here(before);
         if (!start) return { ok: false, reason: 'no-move', message: 'No player state' };
         const cursor = messageCursor(before);
         const rejected = before.opFeedback?.opRejectedCount ?? 0;
-        const pack = inventorySignature(before);
+        const used = m.act.kind === 'item-on-loc' ? findItem(before, m.act)?.id : undefined;
+        /** The coins and the act's own item: what a move that was made may have taken. */
+        const stakes = (s: BotWorldState) =>
+            [countItems(s, /^coins$/i), s.inventory.reduce((n, i) => n + (i.id === used ? i.count : 0), 0)] as const;
+        const [coins, items] = stakes(before);
         const sent = yield* sendAct(ctx, m);
         if (!sent.ok) return sent;
 
@@ -282,8 +299,8 @@ export function* cross(ctx: ActionContext, m: Move, opts: CrossOptions = {}): Op
                 !!p &&
                 p.level === start.level &&
                 chebyshev(p, m.at) <= Math.max(LOC_SLACK, chebyshev(start, m.at)) &&
-                inventorySignature(s) === pack &&
-                !messageSince(systemOnly(s), cursor, /./) &&
+                stakes(s)[0] >= coins &&
+                stakes(s)[1] >= items &&
                 !s.dialog.isOpen &&
                 !s.interface.isOpen
             );
@@ -352,13 +369,16 @@ export function* cross(ctx: ActionContext, m: Move, opts: CrossOptions = {}): Op
         if (discarded(w.state)) {
             const locked = messageSince(systemOnly(w.state), cursor, LOCKED);
             if (locked) return { ok: false, reason: 'refused', message: `${where(m)}: ${locked}` };
+            const stayed = !gone(w.state) && ++stays > STAYED_RETRIES;
             const failed = {
                 ok: false,
                 reason: 'discarded',
+                stayed,
                 message: `${where(m)}: the server discarded the op (${discards + 1} sent)`,
             } as const;
             const again = ['loc-op', 'item-on-loc', 'npc-op'].includes(m.act.kind) && untouched(w.state);
-            if (!again || ++discards > DISCARD_RETRIES || !retryFits(m, w.state.tick, opts.deadline)) return failed;
+            if (!again || stayed || ++discards > DISCARD_RETRIES || !retryFits(m, w.state.tick, opts.deadline))
+                return failed;
             const since = w.state.tick;
             const { state } = yield* wait(
                 `${where(m)} back`,
@@ -369,7 +389,8 @@ export function* cross(ctx: ActionContext, m: Move, opts: CrossOptions = {}): Op
             if (landed(state) && now) return { ok: true, at: now, attempts: attempt };
             if (!untouched(state)) return failed;
             if (!gone(state)) continue;
-            // Left open: there is nothing to click, and the way is free.
+            // Left open: there is nothing to click, and the way is free. The nearest landing is taken for the far side: two
+            // near ones, one on each side, could end this on the bot's own (no move of today's index has them).
             const to = m.landings
                 .filter(l => l.level === start.level && chebyshev(l, m.at) <= LOC_SLACK && !(now && sameTile(l, now)))
                 .sort((a, b) => chebyshev(a, m.at) - chebyshev(b, m.at))[0];

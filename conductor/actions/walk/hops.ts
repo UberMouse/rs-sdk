@@ -8,6 +8,7 @@ import { BANK_STAND_RADIUS, BANKS } from '../../lib/banks';
 import { chebyshev, CONNECTORS, MAX_HOPS, planeOf, sameTile, type Tile } from '../../lib/connectors';
 import { inFight } from '../../lib/interrupts';
 import { configId, objInfo } from '../../lib/packs';
+import { questProgress } from '../../lib/quests';
 import { countItems, findSkill, INVENTORY_SLOTS } from '../../lib/util';
 import {
     type Detour,
@@ -28,6 +29,7 @@ import { cross, crossAttemptTicks, retryFits } from '../cross';
 import { GATE_MAX_TICKS, GNOME_GATE, passGate } from '../gate';
 import {
     castWhenFree,
+    LAW_RUNE,
     missingRunes,
     staffSupplies,
     TELEPORT_NAMES,
@@ -108,7 +110,60 @@ const runAvoided = new WeakMap<object, Map<string, string>>();
 function avoidedFor(ctx: ActionContext): Map<string, string> {
     let a = runAvoided.get(ctx);
     if (!a) runAvoided.set(ctx, (a = new Map()));
+    for (const [name, then] of spellsOf(ctx).lacking)
+        if (spellStanding(ctx.state(), name, then.why) !== then.read) {
+            spellsOf(ctx).lacking.delete(name);
+            a.delete(spellKey(name));
+        }
     return a;
+}
+
+/** The moves of a run whose loc stayed in place while every click on it was discarded, on one walk: a second is enough. */
+const runStayed = new WeakMap<object, Set<string>>();
+function stayedOf(ctx: ActionContext): Set<string> {
+    let r = runStayed.get(ctx);
+    if (!r) runStayed.set(ctx, (r = new Set()));
+    return r;
+}
+
+/** A teleport that took nobody anywhere, without a word, on this many walks in a row is given up on for the run. */
+export const MAX_SILENT_CASTS = 3;
+
+/**
+ * What a run knows of the spellbook teleports: `silent`, the walks in a row each did nothing on, and `lacking`, the ones
+ * the server refused, why, and how what it refused them for read then (spellStanding).
+ */
+type SpellRefusal = 'level' | 'not-learnt' | 'no-runes' | 'refused';
+interface RunSpells {
+    silent: Map<TeleportName, number>;
+    lacking: Map<TeleportName, { why: SpellRefusal; read: string }>;
+}
+const runSpells = new WeakMap<object, RunSpells>();
+function spellsOf(ctx: ActionContext): RunSpells {
+    let r = runSpells.get(ctx);
+    if (!r) runSpells.set(ctx, (r = { silent: new Map(), lacking: new Map() }));
+    return r;
+}
+
+/** The scrolls that teach the Ardougne and Watchtower teleports, used up as they are read. */
+const TELEPORT_SCROLLS = /^(A magic scroll|Spell scroll)$/i;
+/**
+ * What a refused spell waits for, as the state shows it: its runes; for a refusal of the place (a random event's room, a
+ * minigame) another map square; else the Magic level, the quest in the quest tab and its scroll in the pack. Any change is
+ * worth another look: a cast refused again costs a tick or two.
+ */
+function spellStanding(s: BotWorldState, name: TeleportName, why: SpellRefusal): string {
+    if (why === 'no-runes') return TELEPORTS[name].runes.map(r => countItems(s, r.rune)).join(' ');
+    if (why === 'refused') {
+        const p = s.player;
+        return p ? `${p.level} ${p.worldX >> 6} ${p.worldZ >> 6}` : '';
+    }
+    const quest = SPELL_QUESTS[name];
+    return [
+        findSkill(s, 'Magic')?.level,
+        quest && questProgress(s, quest),
+        quest && countItems(s, TELEPORT_SCROLLS),
+    ].join(' ');
 }
 
 /** The hops a run has made since a walk last arrived, as `name from -> to` (or `name failed: reason`), newest last. */
@@ -651,6 +706,7 @@ function* crossHop(
             for (const t of rec.met) if (t.startsWith(CAME_FROM)) rec.met.delete(t);
             rec.met.add(came);
         }
+        stayedOf(ctx).delete(moveKey(m));
         yield* log(`walk: crossed ${name}${r.attempts > 1 ? ` in ${r.attempts} attempts` : ''}`);
         return true;
     }
@@ -675,7 +731,10 @@ function* crossHop(
     rec.failed = r.message;
     // A refusal (a lock missed its whole cap counts) or a move that did nothing is given up on for the run; a target out of
     // sight, a missing item, low hitpoints, a failed send or discarded clicks may not recur.
-    if (r.reason === 'refused' || r.reason === 'no-move') rec.avoid.set(moveKey(m), r.message);
+    // Discarded with the loc in place is no passer's doing: a second walk of the run that meets it is the last.
+    const again = r.reason === 'discarded' && r.stayed && stayedOf(ctx).has(moveKey(m));
+    if (r.reason === 'discarded' && r.stayed) stayedOf(ctx).add(moveKey(m));
+    if (r.reason === 'refused' || r.reason === 'no-move' || again) rec.avoid.set(moveKey(m), r.message);
     else rec.skipped.add(moveKey(m));
     yield* log(`walk: ${r.reason}: ${r.message}; planning without it`);
     return false;
@@ -683,19 +742,32 @@ function* crossHop(
 
 /**
  * A spell teleport's hop (teleport.ts castWhenFree: a click the server drops behind a script delay, such as the ladder
- * climb just before it, is made again while no law rune has gone): the spell is given up on for the rest of
- * the run when the game refuses it or the runes may be gone, for this walk when the send failed or the Wilderness blocks
- * it. Returns whether the bot landed.
+ * climb just before it, is made again while no law rune has gone). One that fails is passed up for this walk.
+ * It is given up on for the rest of the run when runes went and the bot did not, or after MAX_SILENT_CASTS walks in a row on
+ * which it did nothing without a word (a due random event eats one click only); and, when the server refused it, until what
+ * it was refused for reads differently (spellStanding). Returns whether the bot landed.
  */
 function* spellHop(ctx: ActionContext, h: Extract<Hop, { kind: 'spell' }>, rec: Learned): Op<boolean> {
     const spell = TELEPORTS[h.spell];
+    const run = spellsOf(ctx);
+    const laws = countItems(ctx.state(), LAW_RUNE);
     const r = yield* castWhenFree(ctx, spell);
     if (r.ok) {
+        run.silent.delete(h.spell);
         yield* log(`walk: cast ${spell.name}`);
         return true;
     }
-    if (r.reason === 'send-failed' || r.reason === 'wilderness') rec.skipped.add(spellKey(h.spell));
-    else rec.avoid.set(spellKey(h.spell), r.message);
+    rec.skipped.add(spellKey(h.spell));
+    if (r.reason === 'level' || r.reason === 'not-learnt' || r.reason === 'no-runes' || r.reason === 'refused') {
+        rec.avoid.set(spellKey(h.spell), r.message);
+        run.lacking.set(h.spell, { why: r.reason, read: spellStanding(ctx.state(), h.spell, r.reason) });
+    } else if (r.reason === 'no-teleport' && countItems(ctx.state(), LAW_RUNE) < laws) {
+        rec.avoid.set(spellKey(h.spell), r.message);
+    } else if (r.reason === 'no-teleport') {
+        const silent = (run.silent.get(h.spell) ?? 0) + 1;
+        run.silent.set(h.spell, silent);
+        if (silent >= MAX_SILENT_CASTS) rec.avoid.set(spellKey(h.spell), `${r.message} (on ${silent} walks in a row)`);
+    }
     yield* log(`walk: ${spell.name} ${r.reason}: ${r.message}; planning without it`);
     return false;
 }

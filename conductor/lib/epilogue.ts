@@ -48,7 +48,16 @@ import { collisionPaths, type Pathfinder } from '../actions/paths';
 import { prayerActive, prayerIndex, PRAYERS, setPrayer } from '../actions/prayer';
 import { RETALIATE_TRIES, setAutoRetaliate } from '../actions/retaliate';
 import { closeShop } from '../actions/shop';
-import { castTeleport, missingRunes, TELEPORT_WAIT_TICKS, TELEPORTS, type TeleportName } from '../actions/teleport';
+import {
+    CAST_CLICKS,
+    castWhenFree,
+    LAW_RUNE,
+    missingRunes,
+    TELEPORT_WAIT_TICKS,
+    TELEPORTS,
+    type TeleportName,
+    type TeleportResult,
+} from '../actions/teleport';
 import { walkTo } from '../actions/walk';
 import { type Driver, interpret } from '../core/interpret';
 import { log, type Op, send, ticks, wait } from '../core/op';
@@ -80,7 +89,7 @@ import {
 } from './poison';
 import type { TaskResult } from './task';
 import { settleCombatFlags } from './combat-flag';
-import { chebyshev, errMessage, findSkill, INVENTORY_SLOTS, TICK_MS } from './util';
+import { chebyshev, countItems, errMessage, findSkill, INVENTORY_SLOTS, TICK_MS } from './util';
 import { wayPrayerAt } from './way';
 import type { WalkWorld } from './walk-graph';
 import { facesListedPlayer, facingFoes, hpBelow, isLowHp } from './threat';
@@ -673,7 +682,7 @@ export function* epilogue(
         const atHold = !ownHold && (!target || legs >= MAX_FLEE_LEGS || stalled);
         // With auto-retaliate off the bot would not defend itself where it stands.
         const retaliateOff = s.autoRetaliateEnabled === false;
-        const spell =
+        const spell: TeleportName | null =
             !teleported && left >= TELEPORT_WAIT_TICKS
                 ? escapeSpell(s, stranded(s) ? RECOVERY_SPELLS : ESCAPE_SPELLS)
                 : null;
@@ -684,8 +693,16 @@ export function* epilogue(
         }
         // A bot to be left cannot stand and defend: a logout needs the hits to stop.
         if (!clearing && spell && ((lowHp && !food) || stranded(s) || losing || (atHold && (retaliateOff || leave)))) {
-            teleported = true;
-            const r = yield* castTeleport(ctx, TELEPORTS[spell]);
+            // One click may be lost (a random event that is due eats it), and a second try may come too late.
+            const laws = countItems(s, LAW_RUNE);
+            const cut = (x: BotWorldState) => eatDue(x) || diedSince(x, startTick);
+            const r: TeleportResult = yield* castWhenFree(ctx, TELEPORTS[spell], {
+                clicks: castClicks(left),
+                stop: cut,
+            });
+            // Broken off to eat with no rune gone, it is still to be cast.
+            const spent = countItems(ctx.state(), LAW_RUNE) < laws;
+            teleported = r.ok || r.reason !== 'no-teleport' || spent || !cut(ctx.state());
             if (r.ok) actions.push(`teleported ${spell}`);
             else yield* log(`epilogue: ${TELEPORTS[spell].name} failed: ${r.message}`);
             continue;
@@ -868,6 +885,9 @@ export function* epilogue(
     };
 }
 
+/** The cast clicks that leave the last one its jump within `left` ticks. */
+const castClicks = (left: number) => Math.min(CAST_CLICKS, left - TELEPORT_WAIT_TICKS + 1);
+
 /** Walks to a bank within BANK_REACH (teleporting nearer one first if need be) and takes an antipoison and food. */
 function* bankRecovery(ctx: ActionContext, deadline: number, actions: string[], teleported: boolean): Op<void> {
     const near = () => {
@@ -878,8 +898,9 @@ function* bankRecovery(ctx: ActionContext, deadline: number, actions: string[], 
     };
     let bank = near();
     const spell = !bank && !teleported ? escapeSpell(ctx.state(), RECOVERY_SPELLS) : null;
-    if (spell && deadline - ctx.state().tick >= TELEPORT_WAIT_TICKS) {
-        const r = yield* castTeleport(ctx, TELEPORTS[spell]);
+    const left = deadline - ctx.state().tick;
+    if (spell && left >= TELEPORT_WAIT_TICKS) {
+        const r = yield* castWhenFree(ctx, TELEPORTS[spell], { clicks: castClicks(left) });
         if (r.ok) actions.push(`teleported ${spell}`);
         else return void (yield* log(`epilogue: ${TELEPORTS[spell].name} failed: ${r.message}`));
         bank = near();
