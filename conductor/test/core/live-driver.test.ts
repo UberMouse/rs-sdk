@@ -77,6 +77,12 @@ class FakeSdk {
     }
 }
 
+/** The bot with another player in view. */
+const near = () =>
+    world()
+        .player({ at: { x: 3203, z: 3205 } })
+        .otherPlayer('Bob', 2, { x: 3206, z: 3206 });
+
 const sinks = (): Sinks & { events: Record<string, unknown>[] } => {
     const events: Record<string, unknown>[] = [];
     return { events, event: e => events.push(e), print: () => {}, screenshot: async () => null };
@@ -302,6 +308,26 @@ describe('LiveDriver', () => {
         fake.state = world().ground('Grimy ranarr weed', herb.x, herb.z, 1, { id: 207, origin: 'own' }).build();
         expect(await take(207)).toEqual(OK);
         expect(fake.calls).toEqual([['sendPickup', herb.x, herb.z, 207]]);
+        d.close();
+    });
+
+    test("send refuses the bot's own bones while another's hidden drop on the tile is due to open, over two runs", async () => {
+        const fake = new FakeSdk();
+        const tile = { x: 3205, z: 3205 };
+        const own = () => near().ground('Bones', tile.x, tile.z, 1, { id: 526, origin: 'own' });
+        const take = (d: LiveDriver) => d.send({ type: 'pickupItem', ...tile, itemId: 526, reason: 'test' });
+        const first = driverOn(fake);
+        fake.publish(near().npc('Cow', tile.x, tile.z, { index: 7 }).tick(1).build());
+        for (let t = 2; t < 60; t++) fake.publish(near().tick(t).build());
+        first.close();
+        const d = driverOn(fake);
+        for (let t = 60; t < 90; t++) fake.publish(own().tick(t).build());
+        expect(await take(d)).toEqual(OK);
+        for (let t = 90; t < 101; t++) fake.publish(own().tick(t).build());
+        expect(await take(d)).toMatchObject({ success: false, message: expect.stringContaining('may open') });
+        for (let t = 101; t < 105; t++) fake.publish(own().tick(t).build());
+        expect(await take(d)).toEqual(OK);
+        expect(fake.calls).toHaveLength(2);
         d.close();
     });
 

@@ -10,6 +10,7 @@ import { type Driver, TickStall } from '../interpret';
 import type { Recorder } from './recording';
 import { processAwakeClock } from '../../lib/awake-clock';
 import { takeRefusal } from '../../lib/ground-owner';
+import { dropWatch } from '../../lib/hidden-drops';
 import { noteBuy } from '../../lib/shop-audit';
 import { countSaved, dearMayGo, leftInLife } from '../../lib/shop-ledger';
 import { buyRefusal, isDear, mostSaved, orderAdvantage } from '../../lib/shop-stock';
@@ -23,21 +24,23 @@ import { settleCombatFlags } from '../../lib/combat-flag';
  * before it could) takes nothing.
  */
 function othersItem(sdk: BotSDK, a: { x: number; z: number; itemId: number }): ActionResult | null {
-    const s = sdk.getState();
+    const raw = sdk.getState();
+    const s = raw && pinOf(sdk)(raw);
     const why = s && takeRefusal(s, { id: a.itemId, x: a.x, z: a.z }, true);
     return why ? { success: false, message: why } : null;
 }
 
 /**
- * How the conductor reads a bot's states: the combat flags in server ticks (lib/combat-flag.ts), and one memory of
- * the poisoning per bot, shared by every driver on its SDK (a run's and its epilogue's).
+ * How the conductor reads a bot's states: the combat flags in server ticks (lib/combat-flag.ts), and one memory per bot
+ * of the poisoning and of other players' hidden drops, shared by every driver on its SDK (a run's and its epilogue's).
  */
 const pins = new WeakMap<BotSDK, (s: BotWorldState) => BotWorldState>();
 export const pinOf = (sdk: BotSDK) => {
     let pin = pins.get(sdk);
     if (!pin) {
         const poison = poisonPin();
-        pins.set(sdk, (pin = s => settleCombatFlags(poison(s))));
+        const drops = dropWatch();
+        pins.set(sdk, (pin = s => settleCombatFlags(poison(drops(s)))));
     }
     return pin;
 };

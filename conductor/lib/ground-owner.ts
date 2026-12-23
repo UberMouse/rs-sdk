@@ -24,6 +24,22 @@ const PARTNER_ITEMS: ReadonlySet<string> = new Set([
 
 type Tile = Pick<GroundItem, 'id' | 'x' | 'z'>;
 
+/**
+ * A ground item as the conductor's states hold it. `hidden`: another player's drop on its tile, which nobody is shown yet,
+ * may open within the ticks a take needs to reach the server (./hidden-drops.ts): one was `made` there at the right time,
+ * or the tile was `unwatched` then.
+ */
+export interface WatchedItem extends GroundItem {
+    hidden?: 'made' | 'unwatched';
+}
+
+const itemConfig = (id: number) => configName('obj', id)?.replace(/^cert_/, '');
+const anyones = (config: string | undefined) => !!config && PARTNER_ITEMS.has(config);
+/** What cannot be traded is never shown to anyone but its owner. */
+const untradeable = (config: string | undefined) => !!config && objInfo(config)?.tradeable === false;
+/** Another player's item of `id` never costs the bot anything: it is never shown to it, or it may be taken. */
+export const staysHidden = (id: number): boolean => anyones(itemConfig(id)) || untradeable(itemConfig(id));
+
 const spawnKey = (id: number, level: number, x: number, z: number) => `${id}@${level},${x},${z}`;
 /** The item spawns of a map square (its file's OBJ section), item and tile to stack size. A square is read once, when asked for. */
 const squares = new Map<string, Map<string, number>>();
@@ -69,15 +85,17 @@ export const mapSpawn = (level: number, i: Tile): number | undefined =>
  */
 export function takeRefusal(s: BotWorldState, at: Tile, strict = false): string | null {
     const there = s.groundItems.filter(g => g.id === at.id && g.x === at.x && g.z === at.z);
-    if (there.every(g => g.origin === 'own')) return null;
+    if (there.length === 0) return null;
     const what = `${there[0]!.name} at (${at.x},${at.z})`;
-    const config = configName('obj', at.id)?.replace(/^cert_/, '');
-    if (config && PARTNER_ITEMS.has(config)) return null;
+    const hidden = (there as WatchedItem[]).find(g => g.hidden)?.hidden;
+    if (hidden) return `${what}: another player's drop may open on its tile now (${hidden})`;
+    if (there.every(g => g.origin === 'own')) return null;
+    const config = itemConfig(at.id);
+    if (anyones(config)) return null;
     if (there.some(g => g.origin === 'revealed')) return `${what} is another player's drop`;
     if (there.some(g => g.origin === undefined))
         return strict ? `${what}: the client does not say whose it is, restart it on this code` : null;
-    // what cannot be traded is never shown to anyone but its owner
-    if (config && objInfo(config)?.tradeable === false) return null;
+    if (untradeable(config)) return null;
     const level = s.player?.level ?? 0;
     // Who dies leaves bones for everyone, on top of what he carried: a pile with some is no spawn.
     const grave = s.groundItems.some(
