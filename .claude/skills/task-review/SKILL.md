@@ -138,7 +138,8 @@ that had A or B fix findings, on the whole change, telling the
 reviewers which round-1 fixes to re-check, the round-1 findings that were dropped (so they
 aren't re-raised), and the newest smoke-test logs, which every round-2 reviewer must read (the
 post-fix log is where regressions show). Round 2 usually finds problems the fixes introduced:
-fix those as in §3. There is no round 3: close with the tests that cover the change and the
+fix those as in §3. There is no round 3, except for a change that can cost the account (the
+conductor skill's second reader): close with the tests that cover the change and the
 conductor's own read of the round-2 fix diff (each finding resolved, nothing out of scope, no
 new defect). Then:
 

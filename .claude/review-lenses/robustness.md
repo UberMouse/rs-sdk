@@ -42,11 +42,15 @@ Does every run end, end for the right reason, and say why?
   declared `failStreak` the task uses and a tick count for every other stretch that can leave XP,
   position, HP and inventory unchanged, and that no task sets `stuckAfterMs`.)
 - **R10 It never comes, or comes and goes.** Every wait and retry has a test in which the thing never
-  comes and one in which it comes once and goes again. Both end with a named reason within the stated
-  limit, and the ticks count in the caller's step budget, which otherwise cuts the wait short.
+  comes and one in which it comes once and goes again, with nothing else in the test world that would
+  stop it first (an empty shelf priced over the limit tests the price). Both end with a named reason
+  within the stated limit, and the ticks count in the caller's step budget, which otherwise cuts the
+  wait short.
 - **R11 Any start.** A plan or route leg has a test for each start it can get: after a restart, after a
   death (purse and pack lost), with a full pack, and with each item it asks about worn, banked and gone.
-  None may read as done, as not owned or as nothing to do when it isn't.
+  None may read as done, as not owned or as nothing to do when it isn't. The test names the leg or phase
+  that must run: its own prep or way out running first is not it. Where something attacks, the
+  Hitpoints in the test fall with the hits: fixed ones cannot show a death.
 
 ## Bands
 

@@ -139,12 +139,15 @@ Seed `invariants` with the list below on the first write.
 - **A second reader from another model.** A change that can cost the account (a death, the Iron Man
   status, a stop for good) and a route decision also go to Codex, without your own view or the
   other reviewers' findings; a code change still gets its `task-review`. Both read the same commit at
-  the same time, and Codex reads each later round too: fixes bring the next faults. Without Codex,
-  a new agent reads them, not the first reviewer. Commands and briefs:
+  the same time, and Codex reads each later round too: fixes bring the next faults. Without Codex, or
+  after a round in which the reader found nothing, a new agent reads the next one. "Merge" holds only for
+  what the reader played: a case under "not covered" that can cost the account is played first, from
+  the account's own save and at the lowest Hitpoints it can have there. Commands and briefs:
   `docs/codex.md` §Claude as coordinator and §Coordinator follow-up. Check each claim in the server
   source, send the author the confirmed ones in Codex's own words, then finish the thread.
 - **An exception in a safety rule needs its price first.** Measure what the strict rule costs on
   recordings; without that number the strict rule stands. Another fix gets its own commit and review.
+  A part added to answer a review that brings the next must-fix is taken out, not repaired again.
   "0 misses" from a model holds only for the cases in it: the report lists them.
 - One `knowledge-curator` dispatch per runner report (a `GOAL`, `ROUTE` or `DECISION NEEDED`
   report), on the report's lessons and RESULT lines; never one per run or per route leg.
@@ -251,7 +254,7 @@ Seed `invariants` with the list below on the first write.
    worked: who waited on whom, work done twice, messages that came late or never, findings nobody
    used, talk nobody needed, and whether the last look-back's changes were kept and helped. Its
    changes go into the instruction files and are listed in the Inbox. Method and the first numbers
-   to compare with: `.durable-state/reports/swarm-study.md`, then `swarm-look-2.md` beside it.
+   to compare with: `.durable-state/reports/swarm-look-3.md`, whose table holds all three periods.
 
 ### Looking for what we missed
 
@@ -337,14 +340,13 @@ it orchestrated (2026-10-11). After every goal, for each method it used:
 
 **Machine load.** Heavy commands queue by themselves, so every brief names them: `bun conductor/tools/check.ts <commit>`
 for a whole check, `conductor/tools/onetest.sh <label> <command...>` for any other heavy run. A live bot or a test server
-starts only with about 4 GB of memory free.
+starts only with about 4 GB of memory free. A script of one's own over many seeds, tiles or recordings runs under
+`systemd-run --user --scope -q -p MemoryMax=2500M -p MemorySwapMax=0 <command>`: one took 8.4 GB beside two live bots.
 
 **Many agents at once.**
 - Unrelated work, a review too, goes to a new agent with a short brief: waking one with a full memory pays for all
   of it again. Wake an agent only for its own change, with everything in one message, never just to thank it or to say
   that its work is merged.
-- One owner at a time per file group (routes with `lib/route*`; Slayer; shops and their plans); others send
-  the owner the change they want.
 - An agent that runs a whole review sends the findings straight to the author, and you the verdict in five lines.
 - A final report comes once, in the handback, not as a message to you as well. Put this in every brief.
 - Hold a message to a working agent until it reports, since it cancels the call in flight; only danger to a bot

@@ -7,10 +7,8 @@ A code review or offline test needs no game connection.
 
 Ask early about route changes, risks before a long run or a problem that has
 stalled. Skip routine fixes and questions already settled by measurements.
-Second opinions and independent reviews have each taken about two minutes.
-The first two reviews gave six findings. One was a risk to the Iron Man status
-that nobody had seen. Where a deeper review read the same change, it found four
-more.
+In at least seven of eight double reads on 2026-12-23, Codex and Claude each
+found something the other had missed.
 For large changes or anything that could cost the account, use Codex as a
 second reader alongside a deeper review: the same commit at the same time, and
 every later round as well.
