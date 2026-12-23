@@ -194,6 +194,10 @@ export function foughtAgainProblems(def: PlanDef, reasons = FOUGHT_AGAIN[def.nam
 export const TRIED_IS_MEANT: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     'gnome-errands': { groceries: 'Funch was asked for Dwellberries once: Plague City picks its own when he has none' },
     'leg-coins': { knights: 'once at the Knights the coins come from them, however the first try there ended' },
+    'nature-spirit': {
+        reveal: 'the pouch is used on a Ghast only once it is filled, so any try says the game knows it',
+        'cast-sickle': 'a cast read as failed may have grown the logs: what grew there is picked all the same',
+    },
 };
 
 /** Whether a failure of phase `name` is tried again: only there do its tries and its done runs answer differently. */
