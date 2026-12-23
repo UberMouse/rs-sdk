@@ -181,17 +181,34 @@ const fresh = world().quests({}).skill('Prayer', 99).skill('Attack', 85).skill('
 
 describe('troll-stronghold food floor', () => {
     test('a short or empty fish bank ends the run before the talk, naming the food', () => {
-        expect(Object.keys(plan.requires!).join()).toContain('23 fish');
+        expect(Object.keys(plan.requires!).join()).toContain('20 fish');
         expect(fed(fresh, { Coins: 100 })).toBe(false);
-        expect(fed(fresh, { Tuna: 22 })).toBe(false);
+        expect(fed(fresh, { Tuna: 19 })).toBe(false);
         // what supplies took is all there is, though the bank as last seen may still list it
         expect(fed(fresh.inv('Tuna', 12, { id: 361 }), { Tuna: 12 }, 'supplies')).toBe(false);
     });
 
-    test('23 of any mix held or banked, or a bank not yet seen, lets it start', () => {
+    test('20 of any mix held or banked, or a bank not yet seen, lets it start', () => {
         expect(fed(fresh, null)).toBe(true);
-        expect(fed(fresh, { Tuna: 12, Shark: 11 })).toBe(true);
-        expect(fed(fresh.inv('Tuna', 23, { id: 361 }), {}, 'supplies')).toBe(true);
+        expect(fed(fresh, { Tuna: 12, Shark: 8 })).toBe(true);
+        expect(fed(fresh.inv('Tuna', 20, { id: 361 }), {}, 'supplies')).toBe(true);
+    });
+
+    test('every bank stop takes one Falador Teleport along, as far as the bank has it', () => {
+        for (const name of ['prep', 'supplies', 'refit']) {
+            const p = plan.phases.find(q => q.name === name)!;
+            expect(p.task.params.safeParse(p.params).success).toBe(true);
+            const { depositAllExcept: kept, withdraw } = p.params as { depositAllExcept: string[]; withdraw: object[] };
+            for (const [item, count] of [
+                ['Law rune', 1],
+                ['Air rune', 3],
+                ['Water rune', 1],
+            ] as const) {
+                expect(withdraw).toContainEqual({ item, count, upTo: true, fillTo: { items: [item], count } });
+                expect(kept).toContain(item);
+                expect(p.optionalItems).toContain(item);
+            }
+        }
     });
 
     test('a started run with its fish eaten carries on', () => {

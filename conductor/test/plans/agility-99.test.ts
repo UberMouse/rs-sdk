@@ -102,6 +102,6 @@ describe('plan agility-99', () => {
 
 test("the waterfall's ledge is not the gnome course across the river", () => {
     const far = { food: 24, agility: 1 };
-    expect(chosen({ x: 2511, z: 3463, ...far })).toBe(chosen({ ...PLACES.road, ...far }));
+    expect(chosen({ x: 2511, z: 3463, ...far })).toBe(chosen({ ...PLACES.road, ...far })!);
     expect(chosen({ x: 2511, z: 3463, ...far })).not.toBe(chosen({ ...PLACES.gnome, ...far }));
 });

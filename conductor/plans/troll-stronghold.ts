@@ -80,7 +80,20 @@ const noKeyYet = all('!Prison key', not(unlocked), v => !v.state.groundItems.som
 const wayDown = all(any('Prison key', unlocked), not(all(freedGodric, freedEadgar)));
 const food = inv(FOOD_ITEM);
 /** Fish the quest is not started without. */
-const START_FISH = 23;
+const START_FISH = 20;
+/**
+ * One Falador Teleport, for a leg that has to leave the trolls' side before the end (plans/way-out.ts). It takes three slots, so
+ * three fish fewer are carried: finished runs ate 0 to 4.
+ */
+const HOME_RUNES = { 'Law rune': 1, 'Air rune': 3, 'Water rune': 1 };
+const HOME = Object.keys(HOME_RUNES);
+// `fillTo`: the ones held count
+const HOME_KIT = Object.entries(HOME_RUNES).map(([rune, count]) => ({
+    item: rune,
+    count,
+    upTo: true,
+    fillTo: { items: [rune], count },
+}));
 // Asked only before the quest: a started run has eaten some and goes on. Right after `supplies` only the pack counts
 // (the bank as last seen may still list what was just taken); at any other time the bank counts too, once seen.
 const fedToStart: Cond = v => {
@@ -186,7 +199,7 @@ export default questSteps(ID, {
     description:
         'Troll Stronghold: Denulth, the secret path, the rocks, Dad, the stronghold, the keys, Godric, Dunstan.',
     requires: {
-        '23 fish healing 10 or more (Shark, Swordfish, Lobster, Tuna) to start': fedToStart,
+        '20 fish healing 10 or more (Shark, Swordfish, Lobster, Tuna) to start': fedToStart,
         // Protect from Melee for Dad and the Generals' hall: nothing in there is safe without it.
         'Prayer 43': v => v.level('Prayer') >= 43,
     },
@@ -218,10 +231,12 @@ export default questSteps(ID, {
             'prep',
             bankTask,
             {
-                depositAllExcept: ['Coins', ...FOOD, WEAPON],
+                depositAllExcept: ['Coins', ...HOME, ...FOOD, WEAPON],
+                withdraw: HOME_KIT,
                 kit: [{ item: WEAPON, count: 1 }],
             },
             [ran('prep').none, v => v.held(WEAPON) === 0],
+            { optionalItems: HOME },
         ),
         wieldBest('wield-weapon', WEAPON),
         task(
@@ -446,14 +461,15 @@ export default questSteps(ID, {
             'refit',
             bankTask,
             {
-                depositAllExcept: ['Coins', ...FOOD, WEAPON, 'Prison key', 'Cell key 1', 'Cell key 2'],
+                depositAllExcept: ['Coins', ...HOME, ...FOOD, WEAPON, 'Prison key', 'Cell key 1', 'Cell key 2'],
                 withdraw: [
                     { item: 'Coins', count: 300, upTo: true },
                     { fill: foodOf(10), count: START_FISH - 1 },
+                    ...HOME_KIT,
                 ],
             },
             [on, not(freedGodric), not(boots), surface, posZ.lt(3500), v => v.runs('refit') === 0],
-            { optionalItems: ['Coins', ...FOOD] },
+            { optionalItems: ['Coins', ...HOME, ...FOOD] },
         ),
         toHut(on),
 
@@ -465,11 +481,12 @@ export default questSteps(ID, {
             bankTask,
             {
                 // Whatever else the pack carries goes: with 23 food a full pack leaves no slot for the Climbing boots.
-                depositAllExcept: ['Coins', ...FOOD, WEAPON, CLIMBING_BOOTS],
-                withdraw: [{ fill: foodOf(10), count: START_FISH }],
+                depositAllExcept: ['Coins', ...HOME, ...FOOD, WEAPON, CLIMBING_BOOTS],
+                withdraw: [{ fill: foodOf(10), count: START_FISH }, ...HOME_KIT],
                 kit: [{ item: '^Coins$', count: 12 }],
             },
             [notStarted, food.lt(START_FISH)],
+            { optionalItems: HOME },
         ),
         // On the road by the Taverley altar.
         op('altar', /^Altar/, /^Pray/, place('altar:druids-circle').at({ tolerance: 2 }), [

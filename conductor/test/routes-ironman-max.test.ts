@@ -442,13 +442,13 @@ describe('a leg stays met once a later leg has spent its stock', () => {
     });
     test('the quests are stocked with fish first, and never fished for mid-quest', () => {
         const w = afterPart5().quests({ death: 'done' });
-        expect(met('quest-food', w, { Tuna: 25 })).toBe(false);
-        expect(met('quest-food', w, { Lobster: 13, Shark: 13 })).toBe(true);
+        expect(met('quest-food', w, { Tuna: 22 })).toBe(false);
+        expect(met('quest-food', w, { Lobster: 12, Shark: 11 })).toBe(true);
         expect(met('quest-food', afterPart5().quests({ troll: 'started' }))).toBe(true);
         expect(met('quest-food', afterPart5().quests({ troll: 'done' }), { Tuna: 2 })).toBe(false);
         expect(met('quest-food', afterPart5().quests({ troll: 'done', eadgar: 'started' }))).toBe(true);
         const draw = legNamed('troll-stronghold').prep!.find(p => p.name === 'troll-food')!;
-        expect(draw.until(view(w.inv('Lobster', 23, { id: 379 })))).toBe(true);
+        expect(draw.until(view(w.inv('Lobster', 20, { id: 379 })))).toBe(true);
     });
     test('the law runes, the talisman and the quest kit once their work is done', () => {
         const w = at(afterPart5(), 'Runecraft', 99);

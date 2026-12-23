@@ -21,7 +21,7 @@ import { planView, type Reads, recordReads } from './plan/view';
 import { type Fingerprint, fingerprint } from './fingerprint';
 import { planWarnings } from './plan-warnings';
 import { predicateReads } from './predicate-reads';
-import { COINS_PREP_NAME, coinsMissing } from './purse';
+import { COINS_PREP_NAME, coinsMissing, WAY_OUT_PREP_NAME } from './purse';
 import { checkStops, describeStop, type StopCondition } from './stop';
 import type { IronmanWatch } from './ironman-status';
 import type { XpRateWatch } from './xp-rate';
@@ -658,6 +658,11 @@ export interface LegFailure {
      * between a supervisor's starts, or every other start would walk to the empty shelf again.
      */
     refusedTill?: number;
+    /**
+     * Of a run refused where the bot stood (a dead end its plan's `requires` name, or any of the way out's): the Hitpoints,
+     * prayer points and pack it had (refusalState). In another state it is played again.
+     */
+    refusedOn?: string;
     /** RouteDeps.fingerprintOf of what the run ran: a fix to it is a fresh signature. */
     planFingerprint: string;
     lastRunId: string | null;
@@ -806,15 +811,23 @@ export const ENDS_FOR_GOOD: readonly string[] = [
 /** The row reason of a leg a shadow run skips (`shadow: 'skip'`). */
 export const SHADOW_SKIP = 'shadow skip';
 
+/** What a refusal hangs on and the bot, or time, changes (LegFailure.refusedOn). */
+const refusalState = (v: PlanView): string => {
+    const pack = new Map<string, number>();
+    for (const i of v.state.inventory) pack.set(i.name, (pack.get(i.name) ?? 0) + i.count);
+    return JSON.stringify([v.hp.current, v.state.prayers?.prayerPoints ?? 0, [...pack].sort()]);
+};
+
 /** Whether a record has reached a stop: REPEAT_FAILURES with no progress, PROGRESS_CEILING with progress, or `waitsUsed`. */
 const repeatsOut = (rec: LegFailure): boolean =>
     rec.count >= REPEAT_FAILURES || (rec.progressedRuns ?? 0) >= PROGRESS_CEILING || !!rec.waitsUsed;
 
 /** A failure record that refuses its leg's run: repeated out (repeatsOut) on what is still the same plan, and not lapsed. */
-const blocks = (rec: LegFailure | undefined, fp: string, now: number): rec is LegFailure =>
+const blocks = (rec: LegFailure | undefined, fp: string, now: number, v: PlanView): rec is LegFailure =>
     rec !== undefined &&
     repeatsOut(rec) &&
     rec.planFingerprint === fp &&
+    (rec.refusedOn === undefined || rec.refusedOn === refusalState(v)) &&
     (rec.refusedTill === undefined || now < rec.refusedTill);
 
 /** A record's signature as a RESULT reason says it. */
@@ -1030,7 +1043,7 @@ export function repeatFailureBlock(
             { spec: leg as LegSpec, row: leg.name },
         ].flatMap(({ spec, row }) => {
             const rec = o.records[row];
-            return blocks(rec, o.fingerprintOf(spec, row), now) ? [{ row, rec }] : [];
+            return blocks(rec, o.fingerprintOf(spec, row), now, view) ? [{ row, rec }] : [];
         });
         if (!rows.length) return null;
         if (Object.values(leg.requires ?? {}).some(p => known(p, view) === false)) return null;
@@ -1302,9 +1315,14 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         const reason = failureReason(r.reason);
         const planFingerprint = fingerprintOf(lr.leg, row);
         const refusedTill = lapseOf(r);
+        const refusedOn =
+            r.deadEnd !== undefined && (r.code === 'plan-requires' || lr.leg.name === WAY_OUT_PREP_NAME)
+                ? refusalState(readView())
+                : undefined;
         const prev = records.get(row);
         const same =
             prev !== undefined &&
+            prev.refusedOn === refusedOn &&
             prev.phase === phase &&
             prev.reason === reason &&
             // once over a shelf and once not are two failures, and only the first kind lapses
@@ -1322,6 +1340,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             progressedRuns,
             ...(waitsUsed && { waitsUsed }),
             ...(refusedTill !== undefined && { refusedTill }),
+            ...(refusedOn !== undefined && { refusedOn }),
             planFingerprint,
             lastRunId: r.runId,
         };
@@ -2247,7 +2266,7 @@ export function routeCheck(
             { spec: leg as LegSpec, row: leg.name },
         ]
             .map(({ spec, row }) => ({ rec: o.failures?.[row], fp: o.fingerprintOf?.(spec) ?? '' }))
-            .find(b => blocks(b.rec, b.fp, Date.now()))?.rec;
+            .find(b => blocks(b.rec, b.fp, Date.now(), view))?.rec;
         rows.push({
             leg: leg.name,
             plan: legTarget(leg),

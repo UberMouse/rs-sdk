@@ -43,6 +43,9 @@ export const STOPS: [leg: string, ...at: Place][] = [
     ['holy-grail', 2683, 3268, 1],
     ['holy-grail', 2806, 4715, 0],
     ['plague-city', 2533, 3272, 0],
+    ['plague-city', 2537, 9671, 0],
+    ['fight-arena', 2600, 3141, 0],
+    ['elemental-workshop', 3046, 9763, 0],
     ['lost-city', 2822, 9774, 0],
     ['lost-city', 3250, 3772, 0],
     ['troll-stronghold', 2837, 10_090, 2],
@@ -206,6 +209,7 @@ function first(plan: PlanDef, until: LegSpec['until'], from: Account): Start {
             state,
             last,
             runs: n => trail.filter(t => t === n).length,
+            timesDone: n => trail.filter(t => t === n).length,
             lastDone: (...names) => last !== null && (!names.length || names.includes(last.phase)),
             lastFailed: () => false,
         };
@@ -299,6 +303,8 @@ export function anywhere(route: RouteDef, plans: Plans) {
         const there = own && {
             ...own,
             at: a.at,
+            // what opens the doors on the way back from the Chalice stays in the pack of the bot there
+            pack: [...own.pack, ...a.pack.filter(i => i.name === 'A key' && !own.pack.some(o => o.name === i.name))],
             // the way to the trolls and back is over rocks
             xp: own.xp.map((x, i) => (i === AGILITY && leg.name !== 'agility-99' ? Math.max(x, a.xp[i]!) : x)),
             done: but([...own.done, ...a.done]),

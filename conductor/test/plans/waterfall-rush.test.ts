@@ -213,5 +213,5 @@ const firstOn = (level: number) => {
 
 test('it starts from an upper floor as from the ground', () => {
     expect(firstOn(0)).toBeDefined();
-    expect(firstOn(1)).toBe(firstOn(0));
+    expect(firstOn(1)).toBe(firstOn(0)!);
 });

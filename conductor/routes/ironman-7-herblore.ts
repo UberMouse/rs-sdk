@@ -33,7 +33,7 @@ const PESTLE = 'Pestle and mortar';
 /** goutweed-potions buys and fills Vials by the dozen (Eadgar's Ruse buys one): the potions block is under way. */
 const potionsBegun = (v: PlanView) => owned(v, 'Vial of water') + owned(v, 'Vial') > 1;
 /** The fish the Troll Stronghold fights and climb are given (plans/troll-stronghold.ts `supplies`). */
-const TROLL_FISH = 23;
+const TROLL_FISH = 20;
 
 /** What the troll quests' walks leave of the runes part 6 bought. */
 const LEFT = { keep: [forHerblore] };
@@ -92,7 +92,7 @@ export default defineRoute({
             prep: [
                 {
                     name: 'troll-food',
-                    // The plan's own supplies take nothing with 23 fish held, so they are all drawn here, strongest first.
+                    // The plan's own supplies take nothing with 20 fish held, so they are all drawn here, strongest first.
                     task: bank,
                     params: {
                         depositAllExcept: ['Coins', ...GOUTWEED_EATEN, CLIMBING_BOOTS],

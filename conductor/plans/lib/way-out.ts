@@ -1,8 +1,10 @@
 // The places no walk leaves: an island, a moored ship, the Entrana dungeon, Zanaris behind the market's doors, the Wilderness
 // (every task ends at its guard). A leg put off or stopped in one leaves the bot there, and the next leg may be any other.
 import type { PlanView } from '@conductor/lib/plan';
-import { WAY_OUT_PREP_NAME } from '@conductor/lib/purse';
+import { coinsMissing, WAY_OUT_PREP_NAME } from '@conductor/lib/purse';
 import type { Leg, PrepLeg } from '@conductor/lib/route';
+import { MELEE_WEAPON } from '@conductor/plans/lib/ironman';
+import { EXCALIBUR } from '@conductor/plans/lib/named';
 import { inZanaris } from '@conductor/lib/slayer/rules';
 import { isInWilderness } from '@conductor/lib/wilderness';
 import { begun, box, onKaramja } from '@conductor/plans/lib/view';
@@ -25,28 +27,57 @@ const PLACES = {
     // less the strip of Taverley's coast in those bounds
     entrana: v => v.floor === 0 && inEntranaBounds(v.x, v.z) && !(v.x > 2872 && v.z > 3390),
     'entrana-dungeon': v => box(v, 2818, 2878, 9728, 9783, 0),
-    // with Brimhaven and the caves under both
-    karamja: v => box(v, 2720, 2970, 2870, 3249, 0) || box(v, 2690, 2880, 9450, 9660, 0),
+    // with Brimhaven and the caves under both; the way between them goes west of x 2720
+    karamja: v => box(v, 2690, 2970, 2870, 3249, 0) || box(v, 2690, 2880, 9450, 9660, 0),
     grail: v => box(v, 2600, 2850, 4601, 4800),
-    // not the ring itself: its door keeps a player in between the fights
+    // the corridor and the rooms round the ring; its west door stands on (2585,3141), the last tile inside
     'arena-block': v =>
-        box(v, 2586, 2619, 3141, 3145, 0) || box(v, 2604, 2619, 3146, 3151, 0) || box(v, 2612, 2618, 3152, 3169, 0),
+        box(v, 2585, 2603, 3139, 3141, 0) ||
+        box(v, 2585, 2585, 3142, 3143, 0) ||
+        box(v, 2602, 2617, 3141, 3145, 0) ||
+        box(v, 2604, 2617, 3146, 3151, 0) ||
+        box(v, 2598, 2603, 3148, 3150, 0) ||
+        box(v, 2600, 2603, 3145, 3147, 0) ||
+        box(v, 2606, 2607, 3152, 3152, 0) ||
+        box(v, 2614, 2617, 3152, 3171, 0) ||
+        box(v, 2618, 2619, 3147, 3151, 0) ||
+        box(v, 2618, 2619, 3155, 3171, 0),
     // before Biohazard the wall's doors stay shut: the way is the sewer
     'west-ardougne': v =>
         box(v, 2464, 2556, 3283, 3334) || box(v, 2510, 2556, 3265, 3282) || box(v, 2505, 2563, 9660, 9760),
-    'zanaris-market': v => inZanaris(v) && v.x > 3233,
-    // The Stronghold's side of Dad: a walk out asks for his defeat, which the quest tab does not show.
-    trolls: v => !v.questDone('troll') && (box(v, 2820, 2944, 3643, 3720) || box(v, 2820, 2950, 9990, 10_120)),
+    'zanaris-market': v =>
+        inZanaris(v) &&
+        ((v.x > 3233 && !box(v, 3234, 3236, 9554, 9554) && !box(v, 3234, 3237, 9555, 9561)) ||
+            box(v, 3229, 3233, 9537, 9553)),
+    // Down to the last rocks: they and Dad's arena ask for the quest's stage, which the quest tab does not show.
+    trolls: v =>
+        !v.questDone('troll') &&
+        (box(v, 2822, 2944, 3612, 3720) ||
+            box(v, 2822, 2837, 3721, 3745) ||
+            box(v, 2897, 2924, 3598, 3611) ||
+            box(v, 2820, 2950, 9990, 10_120)),
+    // No way out on foot but the quest's own (DEAD_ENDS).
+    'arena-ring': v => box(v, 2581, 2606, 3152, 3171, 0),
+    'arena-cell': v => box(v, 2586, 2601, 3142, 3145, 0),
+    // out from the Chalice only with the key: its rooms' south door is locked from both sides
+    falls: v => v.questDone('waterfall') && v.held('A key') > 0 && box(v, 2560, 2612, 9855, 9925, 0),
+    'chalice-room': v =>
+        v.questDone('waterfall')
+            ? v.held('A key') === 0 && box(v, 2560, 2612, 9894, 9925, 0)
+            : box(v, 2596, 2612, 9898, 9925, 0),
 } satisfies Record<string, (v: PlanView) => boolean>;
 export type Stranded = keyof typeof PLACES;
+/** The places with no way out but a teleport: without one the way out ends at once, by that name. */
+export const DEAD_ENDS = ['arena-ring', 'arena-cell', 'chalice-room'] as const satisfies readonly Stranded[];
 export const stranded = (v: PlanView): Stranded | undefined =>
     (Object.keys(PLACES) as Stranded[]).find(place => PLACES[place](v));
 
 /** Where a leg's own plan goes on from, or finds its own way out. */
-const OWN: Record<string, (at: Stranded, v: PlanView) => boolean> = {
+export const OWN: Record<string, (at: Stranded, v: PlanView) => boolean> = {
     'jungle-potion': (at, v) => at === 'karamja' && (v.z < 3190 || v.z > 9000),
     crafting80: (at, v) => at === 'karamja' && onKaramja(v),
-    'fight-arena': at => at === 'arena-block',
+    'waterfall-rush': (at, v) => at === 'falls' || (at === 'chalice-room' && !v.questDone('waterfall')),
+    'fight-arena': at => at === 'arena-block' || at === 'arena-ring' || at === 'arena-cell',
     'holy-grail': (at, v) =>
         begun(v, 'grail') &&
         (at === 'entrana' || at === 'grail' || (at === 'karamja' && box(v, 2700, 2990, 3100, 3265))),
@@ -56,10 +87,15 @@ const OWN: Record<string, (at: Stranded, v: PlanView) => boolean> = {
     'entrana-glass': at => at === 'entrana',
     'plague-city': (at, v) => begun(v, 'elena') && at === 'west-ardougne',
     // with the price in the pack: short of it the bank comes first
-    'buy-dragon-dagger': (at, v) => at === 'zanaris-market' && (v.coins >= 30_000 || v.held('Dragon dagger') > 0),
+    'buy-dragon-dagger': (at, v) =>
+        (at === 'entrana-dungeon' && v.questDone('zanaris')) ||
+        (at === 'zanaris-market' && (v.coins >= MELEE_WEAPON.price || v.held(MELEE_WEAPON.name) > 0)),
     'troll-stronghold': at => at === 'trolls',
-    'agility-99': (at, v) => at === 'wilderness' && v.z > 3900,
-    'merlins-crystal': (at, v) => at === 'wilderness' && box(v, 3205, 3255, 3520, 3620),
+    // the course and the pit under it, not the Edgeville dungeon
+    'agility-99': (at, v) => at === 'wilderness' && ((v.z > 3900 && v.z < 4000) || v.z > 10_300),
+    'merlins-crystal': (at, v) =>
+        // without the sword its prep banks first
+        at === 'wilderness' && v.held(EXCALIBUR) > 0 && box(v, 3205, 3255, 3520, 3620),
     'bone-yard-prayer': (at, v) => at === 'wilderness' && box(v, 3200, 3300, 3700, 3800),
     'herblore-to-slayer': at => at === 'trolls',
     // on the way home from the berries; one still going there starts again from Edgeville
@@ -70,18 +106,27 @@ const OWN: Record<string, (at: Stranded, v: PlanView) => boolean> = {
         (at === 'karamja' || at === 'zanaris-market' || at === 'wilderness' || at === 'trolls'),
 };
 
-/** The leg with the way out first, or after its Falador Teleport where it has one (lib/out-of-dungeon.ts), which is shorter. */
+/** Whether the leg first earns coins, for which leg-coins walks to the mainland (it has its own way off Karamja). */
+const earns = (leg: Leg, at: Stranded, v: PlanView) =>
+    leg.coins !== undefined && at !== 'karamja' && v.purse.need > 0 && coinsMissing(v) > 0;
+
+/**
+ * The leg with the way out first, or after its Falador Teleport where it has one (lib/out-of-dungeon.ts), which is shorter.
+ * The coins it lacks are earned after both.
+ */
 export function withWayOut(leg: Leg): Leg {
-    const prep = leg.prep ?? [];
     const out: PrepLeg = {
         name: WAY_OUT_PREP_NAME,
         plan: 'way-out',
         until: v => {
             const at = stranded(v);
-            return at === undefined || OWN[leg.name]?.(at, v) === true;
+            return at === undefined || (OWN[leg.name]?.(at, v) === true && !earns(leg, at, v));
         },
         maxTicks: 3_000,
     };
-    const first = prep.findIndex(p => p.name === 'teleport-out') + 1;
-    return { ...leg, prep: [...prep.slice(0, first), out, ...prep.slice(first)] };
+    const prep = leg.prep ?? [];
+    const teleport = prep.findIndex(p => p.name === 'teleport-out');
+    if (teleport < 0) return { ...leg, prep: [out, ...prep] };
+    const before = prep.slice(0, teleport);
+    return { ...leg, prep: [prep[teleport]!, out, ...before, ...prep.slice(teleport + 1)] };
 }

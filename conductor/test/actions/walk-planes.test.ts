@@ -475,7 +475,7 @@ describe('the level of a destination given without one', () => {
         // the public server, 23 Dec 2026: legs begun in the rune shop
         const runeShop = { x: 2595, z: 3088, level: 1 };
         const first = world().player({ at: runeShop }).skill('Magic', 99).build();
-        const level = (x: number, z: number) => defaultLevel({ state: () => first }, runeShop, x, z, 3);
+        const level = (x: number, z: number) => defaultLevel({ state: () => first } as never, runeShop, x, z, 3);
         expect({ zeke: level(3288, 3190), lumbridge: level(3208, 3220), counter: level(2592, 3088) }).toEqual({
             zeke: 0,
             lumbridge: 0,

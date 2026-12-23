@@ -172,6 +172,9 @@ async function play(
     return { result, ran, putOff, records };
 }
 
+/** A bot of 87 Hitpoints at `hp`. */
+const hurt = (hp: number) => world().skill('Agility', 1).skill('Mining', 1).player({ hp, maxHp: 87 }).build();
+
 /** What the supervisor counts of these `LEG` lines. */
 const legsMet = (rows: object[]) => {
     const out = routeOutput(() => {});
@@ -413,6 +416,19 @@ describe('runRoute with goOn', () => {
             ]);
             // what the supervisor makes of those lines: one leg got somewhere, the short one alone would not have
             expect([legsMet(result.legs), legsMet(result.legs.slice(0, 1))]).toEqual([1, 0]);
+        });
+
+        test('a refusal where the bot stands blocks its row on that state only, however often it was refused', async () => {
+            const prep = [{ name: 'way-out', plan: 'runes', until: () => false }];
+            const legs = [leg('agility', 'Agility', { prep })];
+            const records: Record<string, LegFailure> = {};
+            const end = { code: 'plan-requires', deadEnd: 'trolls-hp' } as Partial<PlanResult>;
+            const start = async (hp: number, w = hurt(hp)) =>
+                (await play(legs, { tries: { 'way-out': ['fails'] }, end, records, start: w })).ran.length;
+            expect([await start(50), await start(50), await start(50)]).toEqual([1, 1, 0]);
+            // healed a point, then with food: each is asked again
+            expect([await start(51), await start(51), await start(51)]).toEqual([1, 1, 0]);
+            expect(await start(51, world(hurt(51)).inv('Shark', 2, { id: 385 }).build())).toBe(1);
         });
 
         describe('once its waits are used up', () => {
