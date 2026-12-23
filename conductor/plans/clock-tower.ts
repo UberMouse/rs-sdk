@@ -95,7 +95,7 @@ export default questSteps(ID, {
             },
         ),
         cont('dialog', dialogOpen, { skip: true }),
-        talk('finish', kojo, [allPlaced, surface, floor(0)], { max: 3 }),
+        talk('finish', kojo, [allPlaced, surface, floor(0)], { retry: 3 }),
         // Place the cogs.
         spindle('place-red', RED, { x: 2568, z: 3243, level: 0 }, [id(RED), surface, floor(0)]),
         spindle('place-black', BLACK, { x: 2570, z: 9642, level: 0 }, [id(BLACK), below]),
@@ -174,6 +174,6 @@ export default questSteps(ID, {
             [started(ID), not(holdsCog), surface, floor(0), v => next(v) !== 'blue' && next(v) !== 'none'],
             { on: [2566, 3242] },
         ),
-        talk('start', kojo, not(begun(ID)), { max: 3, ch: ['OK old monk'] }),
+        talk('start', kojo, not(begun(ID)), { retry: 3, ch: ['OK old monk'] }),
     ],
 });

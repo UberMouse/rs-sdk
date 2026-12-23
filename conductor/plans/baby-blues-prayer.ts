@@ -72,7 +72,13 @@ export default definePlan({
                 v.inv('Dusty key') > 0,
             ...F(6),
         }),
-        flee('leave', { x: 2947, z: 3370 }, v => below(v) && foodN(v) < 3, { maxFails: 4 }, { tolerance: 3 }),
+        flee(
+            'leave',
+            { x: 2947, z: 3370 },
+            v => below(v) && foodN(v) < 3,
+            { onFail: 'retry', maxFails: 4 },
+            { tolerance: 3 },
+        ),
         bankAt(
             'restock',
             { x: 2947, z: 3367, radius: 6 },

@@ -290,7 +290,8 @@ A phase that fails `continue` with no fallback phase whose `when` holds leaves n
 `'retry'` leaves the phase eligible at once, so it is the one to use for a slip-prone action (a rock
 climb, a key pickup) that should simply be tried again: its failure stays out of the idle rail, and
 `maxFails` consecutive failures fail the plan (`<phase> failed N times in a row: <reason>`), under
-`'continue'` and `'retry'` alike. `maxFails` is not only for `'continue'`.
+`'continue'` and `'retry'` alike. `maxFails` is not only for `'continue'`, but without an `onFail` it does nothing: the first
+failure ends the plan. The plan lint refuses that (`TRIES_UNDECIDED` lists the plans not decided on yet).
 
 One failure is no count against a phase: a wait for a target that ran out with other players in view (the reason ends
 `; other players were there`, `OTHERS_THERE` in `lib/lost.ts`; `combat`, `pickup` and `thieving` say it). Where it would

@@ -58,7 +58,7 @@ export default questSteps(ID, {
     name: 'demon-slayer',
     description:
         'Demon Slayer: the Gypsy, Sir Prysin, Traiborn (25 bones), Captain Rovin, the kitchen drain key in the sewers, Silverlight, Delrith.',
-    fails: { max: 3 },
+    fails: { retry: 3 },
     // The quest tab and the keys and sword gathered; underground trips and bone fetching do not count.
     flags: {
         key1: has(KEY1),

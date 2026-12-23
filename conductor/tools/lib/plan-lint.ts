@@ -107,6 +107,56 @@ const isRawCombatFlag = (n: ts.Node) =>
     ts.isPropertyAccessExpression(n.expression) &&
     n.expression.name.text === 'combat';
 
+/**
+ * The plans that had `maxFails` with no `onFail` when the lint began to refuse it (2026-12-23), left as they are because
+ * a route plays them or a plan they share code with: retrying there is a change of the route, to be decided. A plan
+ * leaves the list when it is fixed; none joins it.
+ */
+export const TRIES_UNDECIDED: ReadonlySet<string> = new Set([
+    'buy-dragon-dagger',
+    'crafting80',
+    'elemental-workshop',
+    'fight-arena',
+    'ghast-prayer',
+    'ghast-ranged',
+    'gnome-errands',
+    'holy-grail',
+    'knight-coins',
+    'knight-coins-magic',
+    'knight-coins-opening',
+    'knight-coins-rc',
+    'knights-sword',
+    'lost-city',
+    'merlins-crystal',
+    'mortton-temple',
+    'nature-spirit',
+    'observatory',
+    'plague-city',
+    'poison-dagger',
+    'power-amulet',
+    'prayer-99',
+    'priest-in-peril',
+    'recut-dramen',
+    'shantay-shopping',
+    'slayer-chaeldar',
+    'slayer-supplies',
+    'slayer-turael',
+    'slayer-vannaka',
+    'waterfall-armour',
+    'waterfall-quest',
+    'waterfall-rush',
+]);
+
+/**
+ * The phases that ask for more than one failure in a row without saying what one means: `maxFails` counts under 'retry'
+ * and 'continue' only, so the first failure ends the plan (lib/plan/runner.ts onFailOf).
+ */
+export function untriedPhases(def: PlanDef): string[] {
+    if (def.defaults?.onFail !== undefined) return [];
+    const every = (def.defaults?.maxFails ?? 1) > 1;
+    return def.phases.filter(p => p.onFail === undefined && (p.maxFails ?? (every ? 2 : 1)) > 1).map(p => p.name);
+}
+
 /** The problems of a plan module: its default export `def` and its source text. Empty when it is clean. */
 export function lintPlan(def: PlanDef, source: string): string[] {
     const problems = invalidParams(def);
@@ -115,6 +165,11 @@ export function lintPlan(def: PlanDef, source: string): string[] {
     // definePlan refuses these at load; a draft that fails there never reaches the other checks
     if (dups.length)
         problems.push(`phase name(s) used twice: ${dups.join(', ')}; give a repeated task a distinct \`name\``);
+    const untried = TRIES_UNDECIDED.has(def.name) ? [] : untriedPhases(def);
+    if (untried.length)
+        problems.push(
+            `maxFails without onFail: the first failure of ${untried.join(', ')} ends the plan; say onFail: 'retry' or 'continue', or drop maxFails`,
+        );
     return [...problems, ...lintSource(def, source)];
 }
 

@@ -177,7 +177,7 @@ export default definePlan({
             'to-mine',
             { x: MINE.x, z: MINE.z, level: 0 },
             v => !L15(v) && (v.inv('Tin ore') < ORES || v.inv('Copper ore') < ORES) && !atMine(v),
-            { maxFails: 4 },
+            { onFail: 'retry', maxFails: 4 },
             { tolerance: 8 },
         ),
         // Smithing 1 -> 15: ORES tin + ORES copper -> ORES bronze bars (Smithing 15 takes 16 bars).

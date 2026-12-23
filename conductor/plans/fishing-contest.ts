@@ -68,7 +68,7 @@ export default questSteps(ID, {
     description:
         'Fishing Contest: dwarf start, red vine worms from McGrubor Wood, Morris gate, Bonzo entry, garlic in the pipe, fish giant carp at the pipes, trophy to the dwarf.',
     dialog: true,
-    fails: { max: 3 },
+    fails: { retry: 3 },
     // The quest tab and the pass, worms, garlic and trophy: fishing and digging cycles do not count.
     flags: { pass: pass.some, worms: worms.ge(WORMS), garlic: 'Garlic', inside, trophy: trophy.some },
     steps: [
@@ -109,7 +109,7 @@ export default questSteps(ID, {
             p: { waypoints: [{ x: 2680, z: 3485 }] },
         }),
         op('dig', 'Vine', 'Check', [2630, 3495, 6], [...digging, inWood], {
-            max: 6,
+            retry: 6,
             expect: 'You find a red vine worm',
         }),
         squeeze('squeeze-out', 2660, [inWood, worms.ge(WORMS), not(just('squeeze-out'))]),

@@ -67,7 +67,7 @@ export default questSteps(ID, {
     requires: {
         'combat able to kill Alomone (level 13)': v => (v.state.player?.combatLevel ?? 0) >= 20,
     },
-    fails: { max: 3 },
+    fails: { retry: 3 },
     // The quest tab and the stages passed (Clivet refused, valves set, armour taken and handed in, cupboard opened).
     flags: {
         clivet: clivetDone,

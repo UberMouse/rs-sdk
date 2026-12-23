@@ -10,6 +10,9 @@ export default definePlan({
         bankAt('fetch', undefined, { take: [upTo('Coins', 20), upTo('Hammer', 1)] }, v => v.runs('fetch') === 0, {
             optionalItems: ['Coins', 'Hammer'],
         }),
-        buy('shop-hammer', 'Shop keeper', { x: 3212, z: 3246 }, one('Hammer'), undefined, { maxFails: 3 }),
+        buy('shop-hammer', 'Shop keeper', { x: 3212, z: 3246 }, one('Hammer'), undefined, {
+            onFail: 'retry',
+            maxFails: 3,
+        }),
     ],
 });

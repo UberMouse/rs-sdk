@@ -20,6 +20,9 @@ export default definePlan({
         bankAt('fetch', undefined, { take: [upTo('Coins', 20), ...takeTreeKit] }, v => v.runs('fetch') === 0, {
             optionalItems: ['Coins', 'Knife'],
         }),
-        buy('shop-knife', 'Shantay', { x: 3304, z: 3123 }, one('Knife'), v => v.inv('Knife') === 0, { maxFails: 3 }),
+        buy('shop-knife', 'Shantay', { x: 3304, z: 3123 }, one('Knife'), v => v.inv('Knife') === 0, {
+            onFail: 'retry',
+            maxFails: 3,
+        }),
     ],
 });

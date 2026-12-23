@@ -77,9 +77,10 @@ export default definePlan({
             undefined,
             { keep: [...PACK, ...TELEPORT_KIT, ...FOODS], take: TOOLS.map(t => upTo(t, 1)) },
             toolBanked,
-            { maxFails: 2, optionalItems: TOOLS },
+            { onFail: 'retry', maxFails: 2, optionalItems: TOOLS },
         ),
         buy('shop-hammer', 'Shop keeper', { x: 2947, z: 3217 }, one('Hammer'), v => v.inv('Hammer') === 0, {
+            onFail: 'retry',
             maxFails: 3,
         }),
         buy(
@@ -88,7 +89,7 @@ export default definePlan({
             { x: 2946, z: 3205 },
             one('Needle', 'Thread'),
             v => v.inv('Needle') === 0 || v.inv('Thread') === 0,
-            { maxFails: 3 },
+            { onFail: 'retry', maxFails: 3 },
         ),
         // The food is deposited by name (the kit is otherwise kept) and drawn again, fewer.
         phase(
@@ -118,6 +119,7 @@ export default definePlan({
                 {
                     name: `drop-${item.toLowerCase()}`,
                     when: v => v.inv(item) > (item === SWORDFISH ? 10 : 0) && v.inv('Coal') + v.free < COAL_WANTED,
+                    onFail: 'retry',
                     maxFails: 3,
                 },
             ),
@@ -127,7 +129,7 @@ export default definePlan({
             'to-coal',
             { x: COAL.x, z: COAL.z, level: 0 },
             v => v.inv('Coal') < COAL_WANTED && !atCoal(v),
-            { maxFails: 4 },
+            { onFail: 'retry', maxFails: 4 },
             { tolerance: 6 },
         ),
         phase(
@@ -137,6 +139,7 @@ export default definePlan({
                 name: 'mine-coal',
                 when: v => v.inv('Coal') < COAL_WANTED,
                 until: v => v.inv('Coal') >= COAL_WANTED,
+                onFail: 'retry',
                 maxFails: 3,
             },
         ),

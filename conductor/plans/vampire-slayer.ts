@@ -52,7 +52,7 @@ export default questSteps(ID, {
     description:
         'Vampire Slayer: Morgan, garlic (his cupboard), hammer (Lumbridge), beer (Jolly Boar), Dr Harlow (stake), Count Draynor in the manor crypt.',
     dialog: true,
-    fails: { max: 4 },
+    fails: { retry: 4 },
     steps: [
         stage(
             haveAll,

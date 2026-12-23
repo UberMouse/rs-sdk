@@ -162,7 +162,7 @@ export default questSteps(ID, {
     name: 'tourist-trap',
     description:
         'Tourist Trap: Shantay shop, pass, Irena, the Mercenary Captain, slave clothes, Al Shabim, Captain Siad plans, dart, Ana in a barrel by cart, winch and cart out, Irena.',
-    fails: { max: 3 },
+    fails: { retry: 3 },
     // The Shantay shop sells the pass, desert clothes and 2 waterskins for 165 gp, carried; a quest already under way has bought them.
     needs: [{ item: 'Coins', count: 165 }],
     needsUnless: v => !fresh(v),
@@ -172,17 +172,17 @@ export default questSteps(ID, {
     steps: [
         fight('fight', 'Mercenary Captain', [3270, 3029, 8], [begun, key.none, any(challenged, inCombat)], {
             until: key.some,
-            max: 4,
+            retry: 4,
             p: FIGHT,
         }),
         task('unwield', items, { unequip: ['weapon'] }, [key.some, surface, scimitar, not(all(inCamp, inCombat))], {
-            max: 2,
+            retry: 2,
         }),
         // Must follow `unwield`.
         raw(dialog('dialog', dialogOpen, { onFail: 'continue' })),
         fight('defend', 'Rowdy Guard', [3290, 3025, 20], [inCombat, inCamp], {
             until: not(inCombat),
-            max: 4,
+            retry: 4,
             p: { ...FIGHT, targetRange: 'visible', weapon: 'Mithril scimitar', maxLevelGap: 20 },
         }),
         fight(
@@ -190,7 +190,7 @@ export default questSteps(ID, {
             'Rowdy Guard',
             [3295, 9440, 40],
             [inCombat, under, v => !/settle|mine$/.test(v.last?.phase ?? '')],
-            { until: not(inCombat), max: 4, p: { ...FIGHT, targetRange: 'visible', maxLevelGap: 20 } },
+            { until: not(inCombat), retry: 4, p: { ...FIGHT, targetRange: 'visible', maxLevelGap: 20 } },
         ),
         // --- the finish: Ana in a barrel to the Shantay pass from the south ---
         op('rescue', 'Shantay pass', 'Go-through', [3302, 3113, 2], [ana.some, surface, not(inCamp)], { ch: PICKS }),
@@ -305,7 +305,7 @@ export default questSteps(ID, {
         down('office-down', [3289, 3036, 1, 1], [floor(1), plans.some], { on: [3290, 3036] }),
         open('chest', 'Chest', [3291, 3034, 1, 1], [floor(1), bkey.some, plans.none, distracted], {
             on: [3292, 3033],
-            max: 4,
+            retry: 4,
         }),
         talk(
             'siad',
@@ -323,7 +323,7 @@ export default questSteps(ID, {
             ch: ['looking for a pineapple', "Yes, I'm interested"],
         }),
         // --- the camp gate, both ways ---
-        task('strip', items, { unequip: ['all'] }, [inCamp, slaveWorn, not(wantInside), not(under)], { max: 2 }),
+        task('strip', items, { unequip: ['all'] }, [inCamp, slaveWorn, not(wantInside), not(under)], { retry: 2 }),
         go('step-in', [3277, 3029], [surface, X(x => x === 3273), wantInside, ana.none], { tol: 1 }),
         go('step-out', [3268, 3029], [surface, X(x => x === 3273), not(wantInside)], { tol: 1 }),
         open('gate-out', 'Gate', [3275, 3029], [inCamp, not(wantInside), not(slaveWorn)], { on: [3273, 3029] }),
@@ -392,13 +392,13 @@ export default questSteps(ID, {
             'dress',
             ["Slaves' shirt", 'Slave robe', 'Slave boots'],
             [inCamp, slaveHeld, not(slaveWorn), wantInside, any(not(hintDone), darts)],
-            { max: 2 },
+            { retry: 2 },
         ),
         talk(
             'slave-retry',
             SLAVE,
             [inCamp, not(slaveHeld), 'Desert robe', any(said(/suppose you want something/i), slaveTried)],
-            { ch: slaveChoices.slice(5), max: 4 },
+            { ch: slaveChoices.slice(5), retry: 4 },
         ),
         talk('slave', SLAVE, [inCamp, not(slaveHeld), not(slaveWorn), 'Desert robe', not(slaveTried)], {
             ch: slaveChoices,
@@ -424,7 +424,7 @@ export default questSteps(ID, {
             { x: 3304, z: 3121 },
             [...one('Shantay pass', 'Desert shirt', 'Desert robe', 'Desert boots'), { item: 'Waterskin(4)', count: 2 }],
             [fresh, Z(z => z >= 3116), '!Desert robe'],
-            { max: 2 },
+            { retry: 2 },
         ),
     ],
 });

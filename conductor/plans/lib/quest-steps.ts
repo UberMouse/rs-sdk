@@ -254,7 +254,7 @@ export interface Ctx {
 export type Step = (c: Ctx) => Phase[];
 type Steps = readonly (Step | readonly Step[])[];
 
-/** What every step takes: its own condition, its fails (`skip` = `F(n)`, `max` = `{ maxFails: n }`), phase options. */
+/** What every step takes: its own condition, its fails (`skip` = `F(n)`, `retry` = up to n tries, `max` = `{ maxFails: n }`, which the plan lint refuses: with no `onFail` the first failure ends the plan), phase options. */
 export interface O {
     if?: If;
     /** `F(n)`; `true` is `{ onFail: 'continue' }` with no failure limit. */
@@ -336,9 +336,9 @@ export const rep =
 /**
  * A ledger: a stack of `item` in the pack, one dropped per finished step, so the count is the stage and a restart
  * reads it back. `is(n)` is the stage condition, `at(n, ...steps)` a stage with `ask` and `tick` bound to the item.
- * The drop's own options (`tick`) default to `{ maxFails: 4 }`.
+ * The drop's own options (`tick`) default to `{ onFail: 'retry', maxFails: 4 }`.
  */
-export function ledger(item: string, tick: Opts = { maxFails: 4 }) {
+export function ledger(item: string, tick: Opts = { onFail: 'retry', maxFails: 4 }) {
     const count = inv(item);
     const stageAt =
         (n: number, more: Cond[], steps: Steps): Step =>
@@ -443,7 +443,7 @@ export const tick =
         const x = opt(w, o);
         if (x.bare) throw new Error(`tick "${name}" cannot be bare: it takes the ledger's drop options`);
         const r = resolve(c, x);
-        const own = x.skip !== undefined || x.max !== undefined;
+        const own = x.skip !== undefined || x.max !== undefined || x.retry !== undefined;
         const { onFail: _f, maxFails: _m, ...rest } = r.opts;
         return [
             phase(
@@ -762,8 +762,8 @@ export const staged = (c: Ctx, ...own: Cond[]): Predicate | undefined => conj([.
 
 export interface QuestStepsDef extends Omit<PlanDef, 'phases' | 'progress'> {
     steps: Steps;
-    /** `onFail`/`maxFails` of a step with none: `{ max: 4 }` or `{ skip: 6 }`. */
-    fails?: { skip?: number | true; max?: number };
+    /** `onFail`/`maxFails` of a step with none: `{ retry: 4 }` or `{ skip: 6 }`. */
+    fails?: { skip?: number | true; max?: number; retry?: number };
     /** The plan opens with `dialog('dialog', dialogOpen, { onFail: 'continue' })`. */
     dialog?: boolean;
     /** progress = the quest tab and each flag's key while its condition holds (an item name = held). */

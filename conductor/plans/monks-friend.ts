@@ -85,7 +85,7 @@ export default questSteps(ID, {
         cont('dismiss', (v: PlanView) => v.state.dialog?.isOpen === true, { skip: true }),
         stage(
             surface,
-            open('omad-door', 'Door', [2603, 3209], omadBlocked, { max: 2 }),
+            open('omad-door', 'Door', [2603, 3209], omadBlocked, { retry: 2 }),
             stage(
                 live,
                 // --- the party ---
@@ -122,7 +122,7 @@ export default questSteps(ID, {
                 { x: 2641, z: 3171 },
                 one('Jug'),
                 [not(finished(ID)), jug.none, water.none, reached.lt(4)],
-                { max: 4 },
+                { retry: 4 },
             ),
         ),
         // --- the blanket ---
@@ -139,7 +139,7 @@ export default questSteps(ID, {
             talk('hand-blanket', omad, [live, blanket.some], { skip: 6 }),
             down('den-in', [2562, 3223], [live, reached.is(0), blanket.none, not(just('den-in'))], {
                 on: [2561, 3222],
-                max: 4,
+                retry: 4,
             }),
             // the climb ends on its animation, before the move down shows in the view: settle there
             go('den-settle', { x: 2561, z: 9622, level: 0 }, just('den-in'), { tol: 6, skip: 3 }),
