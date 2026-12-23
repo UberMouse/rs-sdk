@@ -44,8 +44,8 @@ export default definePlan({
         'Agility 1 -> 99: gnome course to 52, then the Wilderness course to 99, ending in Edgeville. ' +
         'The pack is banked down to swordfish or tuna before the walk in (worn items stay on: wear nothing of value), ' +
         'teleport runes included; they are drawn again once out. A ' +
-        'player who attacks in the Wilderness is ridden out: eat and carry on lapping (auto-retaliate may swing back ' +
-        'between obstacles). A death loses what is carried and ends the run; running the plan again restocks.',
+        'player who attacks in the Wilderness is ridden out: eat and carry on lapping, with auto-retaliate off ' +
+        '(hitting a player back counts against an Iron Man). A death loses what is carried and ends the run; running the plan again restocks.',
     until: v => done(v) && !runesBanked(v),
     phases: [
         phase(

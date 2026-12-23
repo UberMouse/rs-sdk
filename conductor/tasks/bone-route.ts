@@ -12,7 +12,7 @@ import { FLICK_PRAYERS } from '../lib/prayer-flick';
 import { failStreak } from '../lib/streak';
 import { defineTask, type TaskContext } from '../lib/task';
 import { chebyshev, countItems, exactName, TICK_MS } from '../lib/util';
-import { isInWilderness, wildernessLevel } from '../lib/wilderness';
+import { playerCanAttack, standsInWilderness as inWilderness } from '../lib/wilderness';
 import { BURY_OPTION } from './combat/loot';
 import { BURY_FAILS, BURY_WAIT_TICKS } from './combat/params';
 
@@ -134,8 +134,6 @@ const kept = (s: BotWorldState, route: P['route']) =>
         .filter(name => !isBone({ name }))
         .reduce((n, name) => n + countItems(s, exactName(name)), 0);
 const pos = (s: BotWorldState) => ({ x: s.player!.worldX, z: s.player!.worldZ });
-const inWilderness = (s: BotWorldState) =>
-    !!s.player && isInWilderness(s.player.level, s.player.worldX, s.player.worldZ);
 /** The map's bone on `spawn`, if it may be taken: exactly one of that bone there, and the tile not held back. */
 function takeable(ctx: Ctx, spawn: P['route'][number]): GroundItem | undefined {
     const s = ctx.state();
@@ -191,13 +189,7 @@ const watchGuard: TaskGuard = {
  * target is only published once they are hit, which the bot never does; the skull shows they started a fight.
  */
 function couldBeAttacker(s: BotWorldState, o: NearbyPlayer): boolean {
-    const p = s.player!;
-    const range = Math.min(wildernessLevel(p.level, p.worldX, p.worldZ), wildernessLevel(p.level, o.x, o.z));
-    return (
-        ((o.headicons ?? 0) & SKULL) !== 0 &&
-        o.distance <= ATTACKER_REACH &&
-        Math.abs(o.combatLevel - p.combatLevel) <= range
-    );
+    return ((o.headicons ?? 0) & SKULL) !== 0 && o.distance <= ATTACKER_REACH && playerCanAttack(s, o);
 }
 
 /**
@@ -344,6 +336,7 @@ export default defineTask({
     stepTimeoutMs: STEP_TIMEOUT_MS,
     silent: [NOTHING_GIVE_UP_TICKS, BURY_FAILS, RETALIATE_FAILS],
     allowWilderness: () => true,
+    retaliatesOff: () => true,
     startInCombat: () => true,
     handsOver: () => true,
     // With no food the `low-hp` step ends the run; the shared guard would rest where the bot stands.
@@ -371,7 +364,8 @@ export default defineTask({
         yield* leave(ctx);
         yield* protectOff(ctx);
         // Also when it was off at the start: a run stopped hard leaves it off, and the next fight must find it on.
-        if (ctx.state().autoRetaliateEnabled === false) {
+        // Not where a player may still attack: the retaliate guard of the next run turns it on once it is out.
+        if (ctx.state().autoRetaliateEnabled === false && !inWilderness(ctx.state())) {
             const r = yield* setAutoRetaliate(true);
             if (!r.ok) yield* log(r.message);
         }

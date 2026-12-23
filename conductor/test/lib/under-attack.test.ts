@@ -21,14 +21,14 @@ const CHOP = 'Chop down Tree';
 describe('underAttackGuard', () => {
     test('with auto-retaliate off, that will not turn on, fails as soon as the bot is attacked', async () => {
         const r = await simulate(woodcutting, {
-            timeline: forest.autoRetaliate(false).series(10, (w, i) => attackedFrom(w, i)),
+            timeline: forest.series(10, (w, i) => attackedFrom(w, i).autoRetaliate(i < 3)),
         });
         expect(r.result.status).toBe('failed');
         expect(r.result.reason).toBe(
             'interrupt:under-attack: attacked by Goblin (level 2) with auto-retaliate off at (3222,3218): auto retaliate on did not take',
         );
         expect(r.result.code).toBe('attacked');
-        expect(r.sends).toEqual([CHOP, 'auto retaliate on', 'auto retaliate on']);
+        expect(r.sends).toEqual([CHOP, ...Array<string>(4).fill('auto retaliate on')]);
     });
 
     test('with auto-retaliate on, stops chopping until the fight is over', async () => {

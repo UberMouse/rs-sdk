@@ -3586,6 +3586,17 @@ describe('combat: the underground Wilderness opt-in', () => {
         expect(r.result.code).toBe('kills');
     });
 
+    // the player-fight guard turned it off: turning it on again here would take turns with it
+    test('with it auto-retaliate found off in the Wilderness stays off, and the druid is attacked all the same', async () => {
+        const r = await simulate(combat, {
+            params: { ...EDGE, wilderness: true },
+            timeline: druidAt(edgeBase).autoRetaliate(false).series(8),
+            react: walking(consume),
+        });
+        expect(attacked(r)[0]).toBe(DRUID);
+        expect(r.sends.filter(s => s.startsWith('auto retaliate'))).toEqual([]);
+    });
+
     test('with it the druid casting from range is fought first, not a nearer free one', async () => {
         const r = await simulate(combat, {
             params: { ...EDGE, wilderness: true },

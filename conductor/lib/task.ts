@@ -173,6 +173,8 @@ export interface TaskDef<S extends z.ZodType = z.ZodType, M extends object = Unt
      * course) opts out of it, per its params; every other task keeps the guard. `death` still ends the run.
      */
     allowWilderness?(params: z.infer<S>): boolean;
+    /** The run works with auto-retaliate off and sets it back itself: the guard that turns it on again stands back. */
+    retaliatesOff?(params: z.infer<S>): boolean;
     /**
      * The low-hp guard eats held food as always, but at low HP with none held it neither ends
      * the run nor rests in place (resting would abort the step every loop): for a task whose way of surviving

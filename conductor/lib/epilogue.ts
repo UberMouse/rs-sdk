@@ -46,6 +46,7 @@ import { closeBank, deposit, withBank, withdraw } from '../actions/bank';
 import { EAT_ATTEMPT_TICKS, eat } from '../actions/eat';
 import { collisionPaths, type Pathfinder } from '../actions/paths';
 import { prayerActive, prayerIndex, PRAYERS, setPrayer } from '../actions/prayer';
+import { RETALIATE_TRIES, setAutoRetaliate } from '../actions/retaliate';
 import { closeShop } from '../actions/shop';
 import { castTeleport, missingRunes, TELEPORT_WAIT_TICKS, TELEPORTS, type TeleportName } from '../actions/teleport';
 import { walkTo } from '../actions/walk';
@@ -83,7 +84,7 @@ import { settleCombatFlags } from './combat-flag';
 import { chebyshev, errMessage, findSkill, INVENTORY_SLOTS, TICK_MS } from './util';
 import type { WalkWorld } from './walk-graph';
 import { facingFoes, hpBelow, isLowHp } from './threat';
-import { wildernessLevel } from './wilderness';
+import { playerCanAttack, wildernessLevel } from './wilderness';
 
 /**
  * The whole epilogue's budget: 60 s of game time (a run that did not finish, or any run whose bot is to be left). A
@@ -576,6 +577,7 @@ export function* epilogue(
         cured = true;
         actions.push('drank antipoison');
     };
+    let retaliateClicks = 0;
     let pressed = false;
     /** Presses the logout button; true once the bot is out. */
     const logOut = function* (): Op<boolean> {
@@ -620,6 +622,11 @@ export function* epilogue(
         if (!endangered(s) && !recentlyHit(s) && !unsafe) {
             ended = 'safe';
             break;
+        }
+        // A fight with a player is never held: hitting back counts against an Iron Man (interrupts.ts playerFightGuard).
+        if (s.autoRetaliateEnabled && playerCanAttack(s) && retaliateClicks++ < RETALIATE_TRIES) {
+            yield* setAutoRetaliate(false);
+            continue;
         }
         // Past the budget only while still hit with food to eat: it never gives up with food uneaten. One that got clear
         // there waits out the hit-recency window, to end `safe`.
