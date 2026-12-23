@@ -304,11 +304,10 @@ export default definePlan({
             }),
             { name: 'wield-staff', when: v => !below(v) && wantsStaff(v) },
         ),
-        phase(
-            prayer,
-            { off: [PROTECT] },
-            { name: 'protect-off', when: v => protectedNow(v) && !(spellFor(v) && canCast(v)) },
-        ),
+        // Above ground only, for a run started with it on. Below, the walk out takes the fight with the prayer still on
+        // (unflicked, a point in about 5 ticks, and nothing here recharges), and the runner switches it off behind it: a
+        // phase in between would have the fight waited out, on the last of the food.
+        phase(prayer, { off: [PROTECT] }, { name: 'protect-off', when: v => !below(v) && protectedNow(v) }),
         casting('strike', 'Wind Strike'),
         casting('fire-strike', 'Fire Strike'),
         casting('wind-bolt', 'Wind Bolt'),

@@ -1,6 +1,7 @@
 // The magic-blast-giants phase choice: what to cast with the runes held, what to buy, when to wait and when to give up.
 import { describe, expect, test } from 'bun:test';
 import type { BotWorldState } from '../../../sdk/types';
+import { prayerActive, prayerIndex } from '../../actions/prayer';
 import { leastFood } from '../../lib/food';
 import { countItems } from '../../lib/items';
 import type { PlanView } from '../../lib/plan';
@@ -9,7 +10,8 @@ import { xpForLevel } from '../../lib/xp';
 import { type Fill, type ItemSpec, pattern, toFill } from '../../lib/intents';
 import plan, { AWAIT_LIMIT, elementShort, MAGIC_COINS, spellFor } from '../../plans/magic-blast-giants';
 import combatTask from '../../tasks/combat';
-import { simulate } from '../simulate';
+import { type React, walking } from '../react';
+import { simulate, simulatePlan } from '../simulate';
 import { world } from '../world';
 
 // 9834 is the dungeon, 3434 the surface by Zaff, 3402 Aubury's counter.
@@ -131,13 +133,13 @@ describe('magic-blast-giants', () => {
         expect(protectAt(43, 0)).not.toHaveProperty('prayers');
     });
 
-    test('Protect from Melee stays on from one spell to the next, and goes off once nothing more is cast', () => {
+    test('Protect from Melee stays on from one spell to the next and on the way out, and goes off above ground', () => {
         const bolts = { 'Death rune': 100, 'Chaos rune': 100, 'Mind rune': 100, Salmon: 8 };
         expect(first(view(bolts, 20, { protect: true }))).toBe('wind-bolt');
         expect(first(view(bolts, 45, { protect: true }))).toBe('cast');
-        expect(first(view(bolts, 66, { protect: true }))).toBe('protect-off');
-        expect(first(view({ ...bolts, Salmon: 1 }, 40, { protect: true }))).toBe('protect-off');
-        expect(first(view(bolts, 66))).toBe('leave-giants');
+        expect(first(view(bolts, 66, { protect: true }))).toBe('leave-giants');
+        expect(first(view({ ...bolts, Salmon: 1 }, 40, { protect: true }))).toBe('leave-giants');
+        expect(first(view({ Salmon: 8 }, 40, { protect: true }))).toBe('leave-giants');
         expect(first(view(bolts, 40, { ...east, protect: true }))).toBe('protect-off');
     });
 
@@ -313,5 +315,60 @@ describe('magic-blast-giants: a Body talisman a giant drops', () => {
             }),
         });
         expect(r.sends).toContain('take Body talisman');
+    });
+});
+
+/** A click flips the prayer, as on the server. */
+const server: React = action => {
+    if (action.type !== 'togglePrayer') return undefined;
+    const i = action.prayerIndex;
+    return s => ({
+        ...s,
+        prayers: { ...s.prayers, activePrayers: s.prayers.activePrayers.map((v, k) => (k === i ? !v : v)) },
+    });
+};
+
+describe('magic-blast-giants: out of food in the fight, the prayer on', () => {
+    const AT = { x: 3107, z: 9834 };
+    const MELEE = prayerIndex('Protect from Melee')!;
+    test('the walk out takes the fight at once: nothing waited out and no swing between', async () => {
+        const LOW = 20;
+        const timeline = world()
+            .player({ at: AT, hp: 31, maxHp: 31, combatLevel: 60 })
+            .skill('Magic', 45, xpForLevel(45))
+            .skill('Prayer', 47)
+            .equipment({ name: 'Staff of air', id: 1381 })
+            .inv('Death rune', 120, { id: 560 })
+            .series(400, (w, i) =>
+                w
+                    .inv('Salmon', i < LOW ? 8 : 1, { id: 329, options: [{ text: 'Eat', opIndex: 1 }] })
+                    .player({ inCombat: i > 0, lastDamageTick: i > 0 ? i : -1 })
+                    .npc('Hill giant', AT.x + 1, AT.z, {
+                        index: 7,
+                        options: ['Attack'],
+                        attacking: i > 0,
+                        combatLevel: 28,
+                    }),
+            )
+            .map(s => ({
+                ...s,
+                prayers: { activePrayers: Array.from({ length: 15 }, () => false), prayerPoints: 40, prayerLevel: 47 },
+            }));
+        const r = await simulatePlan(plan, { timeline, react: walking(server), stops: [{ kind: 'ticks', ticks: 80 }] });
+        expect(r.runs.slice(0, 2).map(q => q.phase)).toEqual(['cast', 'leave-giants']);
+        const [cast] = r.runs;
+        // met on the tick the food is short, and ended without a settle
+        expect(cast!.result.reason).toBe('until met');
+        expect(JSON.stringify(cast!.events)).toContain('Protect from Melee stays on');
+        const starts = r.events.filter(e => e.type === 'phase-start');
+        expect(Number(starts[1]!.tick) - LOW).toBeLessThanOrEqual(5);
+        const sent = r.driver.commands.flatMap(c => (c.type === 'send' ? [c.action] : []));
+        const walk = sent.findIndex(a => a.type === 'walkTo');
+        const lastCast = sent.findLastIndex(a => a.type === 'spellOnNpc');
+        expect(walk).toBeGreaterThan(lastCast);
+        expect(sent.filter(a => a.type === 'interactNpc')).toEqual([]);
+        // the way out is prayed for, and the plan's end has it off
+        expect(sent.slice(0, walk).some(a => a.reason === 'Protect from Melee off')).toBe(false);
+        expect(prayerActive(r.driver.state(), MELEE)).toBe(false);
     });
 });
