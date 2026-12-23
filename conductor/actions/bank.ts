@@ -491,6 +491,8 @@ export function* transfer(ctx: ActionContext, moves: readonly Move[], opts: Tran
     // What goes behind the last packet takes its place among the packets of a send.
     const limit = BATCH_PACKETS - ((opts.close && opts.behind?.(s).length) || 0);
     let sent = false;
+    /** The moves sent that have neither landed nor been refused yet. */
+    let unanswered: Pending[] = [];
     const me = s.player;
     const from = me ? { level: me.level, x: me.worldX, z: me.worldZ } : undefined;
     let walkedOff = false;
@@ -542,7 +544,9 @@ export function* transfer(ctx: ActionContext, moves: readonly Move[], opts: Tran
                 const tail = behind.length > 0 || !closing ? behind : [close];
                 const cursor = messageCursor(s);
                 const refused = (st: BotWorldState) => messageSince(st, cursor, REFUSED) !== null;
+                if (!sent) ctx.noteBank?.('moving');
                 sent = true;
+                unanswered = [...unanswered.filter(p => !sending.includes(p)), ...sending];
                 const results = yield* sendAll([...actions, ...tail]);
                 for (const [i, owner] of owners.entries()) {
                     const r = results[i]!;
@@ -578,14 +582,19 @@ export function* transfer(ctx: ActionContext, moves: readonly Move[], opts: Tran
                 s = w.state;
                 // A refusal ends the resends; the moves not sent yet still go.
                 if (refused(s)) stop = true;
+                unanswered = refused(s) ? [] : unanswered.filter(p => !landed(s, p, asNote));
                 unsent = later;
             }
         }
     } finally {
         // The record is worked out from the pack: after a close in the same tick the server sends no bank update,
         // and a stop (a plan's `until`) can cancel the op on the very state that first shows the pack changed.
-        // A cancel before the pack shows the moves records the old counts: they are not guessed.
-        if (sent) ctx.noteBank?.(bankAfter(listed, ctx.state(), pending, asNote));
+        // Moves the pack does not show yet are not guessed: the counts are then not sure.
+        if (sent) {
+            const now = ctx.state();
+            const counts = bankAfter(listed, now, pending, asNote);
+            ctx.noteBank?.({ counts, sure: unanswered.every(p => p.refusedSend !== null || landed(now, p, asNote)) });
+        }
     }
     return pending.map(p => moveResult(s, p, asNote));
 }

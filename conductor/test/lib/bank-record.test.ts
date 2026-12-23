@@ -1,15 +1,23 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { BotWorldState } from '../../../sdk/types';
-import { bankKey, type BankRecorder, dropBankRecord, noteBank, recordBank } from '../../lib/bank-record';
+import {
+    bankKey,
+    type BankRecorder,
+    dropBankRecord,
+    type LastTick,
+    lastTickPath,
+    noteBank,
+    recordBank,
+} from '../../lib/bank-record';
 import { world } from '../world';
 
 const AREA = { x: 3185, z: 3436 };
 const booth = world()
     .player({ at: AREA })
-    .skill('Attack', 5)
+    .skill('Attack', 5, 400)
     .inv('Logs', 2)
     .loc('Bank booth', AREA.x, AREA.z - 3, { options: ['Bank', 'Collect'] });
 const PACK = booth.build();
@@ -31,7 +39,7 @@ beforeEach(() => {
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 /** A process: an SDK that hands out `first`, then whatever `see` publishes. */
-function start(first: BotWorldState | null, server = 'localhost:1') {
+function start(first: BotWorldState | null, server = 'localhost:1', away = 0) {
     let state = first;
     const listeners: ((s: BotWorldState) => void)[] = [];
     const sdk = {
@@ -41,12 +49,32 @@ function start(first: BotWorldState | null, server = 'localhost:1') {
             return () => {};
         },
     };
-    const recorder: BankRecorder = recordBank(sdk, { path, server, warn: m => expect(m).toBe('') });
+    const recorder: BankRecorder = recordBank(sdk, {
+        path,
+        server,
+        // the processes of a test share one: a write may still be going as the next starts, or the folder goes
+        warn: m => expect(m).toStartWith('last tick not kept'),
+        ticksFromBank: () => away,
+    });
     const see = (s: BotWorldState) => {
         state = s;
         for (const l of listeners) l(s);
     };
     return { sdk, recorder, see, kept: recorder.kept && Object.fromEntries(recorder.kept) };
+}
+
+const at = (s: BotWorldState, tick: number) => ({ ...s, tick });
+/** The record on disk is in doubt. */
+const old = () => (JSON.parse(readFileSync(path, 'utf8')) as { old?: true }).old === true;
+
+/** The last tick is written beside the run: waits until it is `tick`. */
+async function tickWritten(tick: number) {
+    for (let i = 0; i < 200; i++) {
+        const file = lastTickPath(path);
+        if (existsSync(file) && (JSON.parse(readFileSync(file, 'utf8')) as LastTick).tick === tick) return;
+        await Bun.sleep(5);
+    }
+    throw new Error(`tick ${tick} not written`);
 }
 
 /** A process that saw the bank with 500 Coins and ended with PACK. */
@@ -70,7 +98,7 @@ describe('recordBank', () => {
     test('an op that worked the bank out after its last move is kept over what was seen open', () => {
         const p = start(PACK);
         p.see(openWith(500));
-        noteBank(p.sdk, new Map([['Coins', 20]]));
+        noteBank(p.sdk, { counts: new Map([['Coins', 20]]), sure: true });
         p.see(PACK);
         p.recorder.save(false);
         expect(start(PACK).kept).toEqual({ Coins: 20 });
@@ -98,19 +126,104 @@ describe('recordBank', () => {
         expect(start(null).kept).toBeNull();
     });
 
-    test('a process killed outright leaves the bank it saw last, as an old one that does not hold', () => {
+    test('after a kill the bank seen last holds while the account is as the last tick had it', async () => {
         firstRun();
         const killed = start(PACK);
-        expect(start(PACK)).toMatchObject({ kept: null, recorder: { old: new Map([['Coins', 500]]) } });
         killed.see(openWith(400));
         killed.see(openWith(300, 2));
         killed.see(PACK);
+        await tickWritten(PACK.tick);
+        expect(start(PACK).kept).toEqual({ Coins: 300 });
+        await tickWritten(PACK.tick);
+        expect(start(PACK, 'localhost:2')).toMatchObject({ kept: null, recorder: { old: null } });
+    });
+
+    test('a bank in doubt stays the old one, and is handed on as that', () => {
+        firstRun();
+        start(PACK).see(openWith(400));
         const next = start(PACK);
-        expect(next).toMatchObject({ kept: null, recorder: { old: new Map([['Coins', 300]]) } });
-        // one that never opens a bank hands the old one on, still old
+        expect(next).toMatchObject({ kept: null, recorder: { old: new Map([['Coins', 500]]) } });
         next.recorder.save(false);
-        expect(start(PACK)).toMatchObject({ kept: null, recorder: { old: new Map([['Coins', 300]]) } });
+        expect(start(PACK)).toMatchObject({ kept: null, recorder: { old: new Map([['Coins', 500]]) } });
         expect(start(PACK, 'localhost:2').recorder.old).toBeNull();
+    });
+
+    describe('a kill as the account goes on', () => {
+        /** Killed at tick 100 with the bank shut on 500 Coins, `away` ticks from any bank. */
+        const killedAt100 = async () => {
+            const p = start(at(PACK, 90));
+            // a state that comes during a write is left out
+            await tickWritten(90);
+            p.see(openWith(500, 91));
+            p.see(at(PACK, 100));
+            await tickWritten(100);
+        };
+        const chopped = booth.inv('Logs', 3).skill('Attack', 5, 999_999).build();
+        const cases: [string, BotWorldState, number, Record<string, number> | null][] = [
+            ['with fewer ticks since than the way from a bank', at(chopped, 129), 30, { Coins: 500 }],
+            ['with as many', at(chopped, 130), 30, null],
+            ['at a bank or a teleport landing', at(chopped, 100), 0, null],
+            ['with less XP: another save', at(booth.skill('Attack', 5, 0).inv('Logs', 3).build(), 110), 30, null],
+            ['on a client that counts from 0 again', at(chopped, 7), 30, null],
+            ['before the skills are known', at({ ...chopped, skills: [] }, 110), 30, null],
+        ];
+        for (const [what, s, away, kept] of cases)
+            test(`${what}: ${kept ? 'holds' : 'opens the bank'}`, async () => {
+                await killedAt100();
+                expect(start(s, 'localhost:1', away).kept).toEqual(kept);
+            });
+
+        test('nor does it hold when more time has passed than the ticks can have taken', async () => {
+            await killedAt100();
+            const file = lastTickPath(path);
+            const last = JSON.parse(readFileSync(file, 'utf8')) as LastTick;
+            writeFileSync(file, JSON.stringify({ ...last, at: last.at - 60_000 }));
+            expect(start(at(chopped, 110), 'localhost:1', 30).kept).toBeNull();
+        });
+
+        test('one wrongly trusted is read afresh once the run on it has failed', async () => {
+            await killedAt100();
+            const wrong = start(at(chopped, 110), 'localhost:1', 30);
+            expect(wrong.kept).toEqual({ Coins: 500 });
+            await tickWritten(110);
+            wrong.recorder.save(true);
+            const rerun = start(at(chopped, 112), 'localhost:1', 30);
+            expect(rerun).toMatchObject({ kept: null, recorder: { old: new Map([['Coins', 500]]) } });
+        });
+    });
+
+    test('is in doubt on disk from the opening until the moves are known', () => {
+        const p = start(PACK);
+        p.see(openWith(500));
+        p.see(PACK);
+        expect(old()).toBe(false);
+        p.see(openWith(500, 2));
+        expect(old()).toBe(true);
+        noteBank(p.sdk, 'moving');
+        // shut behind the moves: the last listing is the one before them
+        p.see({ ...PACK, tick: 3 });
+        expect(old()).toBe(true);
+        noteBank(p.sdk, { counts: new Map([['Coins', 20]]), sure: true });
+        expect(old()).toBe(false);
+        // cut short: only the next opening tells
+        p.see(openWith(20, 4));
+        noteBank(p.sdk, 'moving');
+        noteBank(p.sdk, { counts: new Map([['Coins', 20]]), sure: false });
+        p.see(openWith(20, 5));
+        p.see({ ...PACK, tick: 6 });
+        expect(old()).toBe(true);
+        p.recorder.save(false);
+        expect(start(PACK).kept).toBeNull();
+    });
+
+    test('a bank that opened without its list is not known', () => {
+        firstRun();
+        const p = start(PACK);
+        const none = openWith(0, 2);
+        p.see({ ...none, bank: { ...none.bank, items: [] } });
+        p.see({ ...PACK, tick: 3 });
+        p.recorder.save(false);
+        expect(start(PACK).kept).toBeNull();
     });
 
     test('a failed run passes on a bank it saw, not one it only had from before', () => {

@@ -3,6 +3,7 @@
 // interrupts are handled here once instead of inside each op. Waiting is only `driver.nextTick()`:
 // no timers, so a scripted driver runs a thousand ticks in microtasks.
 import type { ActionResult, BotAction, BotWorldState, NearbyLoc } from '../../sdk/types';
+import type { BankNote } from '../actions/context';
 import { errMessage } from '../lib/util';
 import { Cancelled, type Command, criticalDelta, type Op, type Outcome, type WaitResult } from './op';
 
@@ -20,8 +21,8 @@ export interface Driver {
     scan(radius?: number): Promise<NearbyLoc[]>;
     log(msg: string, data?: Record<string, unknown>): void;
     screenshot(label: string): Promise<string | null>;
-    /** The bank's contents as an op worked them out (ActionContext.noteBank); absent with no bank record. */
-    noteBank?(counts: ReadonlyMap<string, number>): void;
+    /** What an op says of the moves it makes in the bank (ActionContext.noteBank); absent with no bank record. */
+    noteBank?(note: BankNote): void;
     /** Milliseconds, for the engine's watchdog and `minutes:` stops; ops use `state.tick`. */
     now(): number;
 }

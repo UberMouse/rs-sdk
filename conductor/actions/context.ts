@@ -10,6 +10,12 @@ export type Failure<R extends string> = { ok: false; reason: R; message: string 
 /** The reasons an op's result type `T` can fail with. */
 export type ReasonOf<T> = Extract<T, Failure<string>>['reason'];
 
+/**
+ * `moving`: moves are about to be sent, and until the next note nobody can say what the bank holds. Then its whole
+ * contents (name -> count) as the op worked them out, `sure` unless it ended with moves it had not seen land.
+ */
+export type BankNote = 'moving' | { counts: ReadonlyMap<string, number>; sure: boolean };
+
 export interface ActionContext {
     /** The latest state. Ops read the game through it, never through the SDK. */
     state(): BotWorldState;
@@ -32,10 +38,10 @@ export interface ActionContext {
     /** The plan's `spells` (lib/plan.ts PlanDef): every walkTo of the run may cast, as if it passed WalkOptions.spells. */
     readonly walkSpells?: boolean;
     /**
-     * Records the bank's whole contents (name -> count) as an op knows them when no open bank will show them: a
-     * transfer that closes the bank behind itself. Absent where nothing keeps a bank record.
+     * Tells of an op's moves what an open bank may not show, as a transfer can close the bank behind itself (BankNote).
+     * Absent where nothing keeps a bank record.
      */
-    noteBank?(counts: ReadonlyMap<string, number>): void;
+    noteBank?(note: BankNote): void;
     /**
      * Item actions the run does on the way: walkTo steps the queue on every tick of its legs, and the bank task works
      * what is left before it opens the bank. Absent when the run carries none (a plan phase's `carry`).

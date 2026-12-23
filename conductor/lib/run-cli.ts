@@ -528,7 +528,7 @@ export function openLiveRun(sdk: BotSDK, o: LiveRunOptions): LiveRun {
         o.warn,
     );
     const sinks = recorder ? recorder.wrap(logSinks) : logSinks;
-    const driver = new LiveDriver(sdk, sinks, TICK_STALL_MS, recorder ?? undefined, counts => noteBank(sdk, counts));
+    const driver = new LiveDriver(sdk, sinks, TICK_STALL_MS, recorder ?? undefined, note => noteBank(sdk, note));
     return {
         runId,
         logFile,
