@@ -37,13 +37,13 @@ import {
     NO_TARGET_LIMIT,
     NO_TARGET_WAIT_TICKS,
     NOTHING_REACHED,
-    SLAYER_TASK_COMPLETE,
     STALL_MARK_STALE_TICKS,
     STALL_TICKS,
     kindOf,
     sameNpc,
 } from './params';
-import { ammoLeft, dropDue, observed, observeGround, stillListed, waitsForDrops, wantedGroundItems } from './loot';
+import { dropDue, gapDue, goesOn, noteSwing } from './gap';
+import { ammoLeft, observed, observeGround, stillListed, waitsForDrops, wantedGroundItems } from './loot';
 import {
     attackingTarget,
     busyTarget,
@@ -56,6 +56,7 @@ import {
     pickTarget,
     targetEnded,
     targetLabel,
+    taskCompleted,
 } from './targets';
 import { prayerChoice } from './choices';
 import {
@@ -198,12 +199,15 @@ export function* waitForKill(ctx: Ctx): Op<Outcome> {
     ctx.memory.fought = true;
     noteEngaged(ctx, state);
     observeGround(ctx, state);
+    noteSwing(ctx, state);
     const { stopOnDialog } = ctx.params;
     if (ctx.params.wilderness) yield* breakStall(ctx, state);
     const w = yield* wait(
         'kill',
         s =>
             !fighting(observed(ctx, s)) ||
+            // `lootInGap`: the bot has just swung, and there is something to take or bury before the next one.
+            gapDue(ctx, s) ||
             // `takeDrop`: auto-retaliate may carry the fight on to another NPC the tick this one dies.
             dropDue(ctx, s) ||
             wantsToEat(s, ctx.params) ||
@@ -222,7 +226,7 @@ export function* waitForKill(ctx: Ctx): Op<Outcome> {
     // The kill reaches the bot a tick or so before its drop: the NPC is listed at 0 HP and leaves the list as the drop
     // spawns. Wait for that, or the next step starts a walk to another target and leaves the drop behind.
     const dying = ended && w.state.nearbyNpcs.find(n => sameNpc(n, ended));
-    if (dying && npcDead(dying) && !fighting(w.state) && waitsForDrops(ctx.params)) {
+    if (dying && npcDead(dying) && !fighting(w.state) && waitsForDrops(ctx.params) && !goesOn(ctx, w.state)) {
         const gone = yield* wait('drop after the kill', s => !stillListed(observed(ctx, s), ended), DROP_LAG_TICKS);
         observeGround(ctx, gone.state);
     }
@@ -256,10 +260,6 @@ const blockedOverFence = (ctx: Ctx, s: BotWorldState): boolean =>
 /** The Slayer task's last kill is in and the run may leave a fight: what it has just clicked is not worth a kill. */
 export const taskOver = (ctx: Ctx, s: BotWorldState): boolean =>
     ctx.params.stopOnTaskComplete && ctx.params.handOver && taskCompleted(s, ctx.startTick);
-
-/** The Slayer task completion message arrived since `tick`. */
-export const taskCompleted = (s: BotWorldState, tick: number) =>
-    s.gameMessages.some(m => m.tick >= tick && SLAYER_TASK_COMPLETE.test(m.text));
 
 /** Gets to an NPC the client cannot route to, when a shut door stands in the way (actions/approach.ts). */
 function approachNpc(ctx: Ctx, npc: NearbyNpc) {

@@ -15,6 +15,7 @@ import {
     NO_FOOD_MAX_NPC_LEVEL,
     kindOf,
     sameNpc,
+    SLAYER_TASK_COMPLETE,
 } from './params';
 
 /**
@@ -84,6 +85,10 @@ const nearWilderness = (state: BotWorldState, at: { x: number; z: number }) =>
 /** A target or loot at `at` is allowed by the range mode: inside the area, or (visible) anywhere safe in view. */
 export const inRange = (state: BotWorldState, p: CombatParams, at: { x: number; z: number }) =>
     p.targetRange === 'visible' ? !nearWilderness(state, at) : inArea(p.area, at);
+
+/** The Slayer task completion message arrived since `tick`. */
+export const taskCompleted = (s: BotWorldState, tick: number) =>
+    s.gameMessages.some(m => m.tick >= tick && SLAYER_TASK_COMPLETE.test(m.text));
 
 /** The NPC is listed at 0 HP. */
 export const npcDead = (n: NearbyNpc) => n.hp === 0 || n.healthPercent === 0;

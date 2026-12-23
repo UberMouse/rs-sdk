@@ -1,0 +1,105 @@
+// `lootInGap`: the next target is attacked while the last one is still dying, and the drop is taken, and its bones buried, between
+// two swings of that fight.
+//
+// The clock (server/content skill_combat, bury_bone.rs2, pickup.rs2), the swing on tick S: its XP shows on S, its splat on S+1, the
+// next swing is due on S+4. A lethal one shows 0 HP on S+1, the server lifts its single-combat lock on S+2 and the drop shows on S+4,
+// when the next swing is already due. A take sent on S or S+1 of an item within GAP_LOOT_TILES is done by S+3, and so is a bury
+// (`p_delay(0)`, and the server takes no op while the player is delayed): the attack sent behind either lands before S+4.
+import type { BotWorldState, GroundItem, NearbyNpc } from '../../../sdk/types';
+import { attack } from '../../actions/attack';
+import { type Op } from '../../core/op';
+import { FLICK_PERIOD_TICKS, flickAhead, ticksSinceFlick } from '../../lib/prayer-flick';
+import { wantsToEat } from '../../lib/eat-step';
+import { lowForAttackers } from '../../lib/interrupts';
+import { type CombatParams, type Ctx, DROP_LAG_TICKS, KILL_LOOT_WINDOW_TICKS, sameNpc } from './params';
+import { countBones, killDropItems, lootNames, stillListed, waitsForDrops, wantedGroundItems } from './loot';
+import { fighting, npcDead, pickTarget, taskCompleted } from './targets';
+
+/** How far the next target may stand to be attacked before the drop shows: the walk fits the swing gap. */
+export const GO_ON_TILES = 5;
+/** How far from the bot an item is taken between two swings: a tick to run there, one to take it. */
+export const GAP_LOOT_TILES = 2;
+/** Ticks after a swing in which a take or a bury still fits before the next one. */
+const GAP_TICKS = 1;
+
+const MELEE = ['Attack', 'Strength', 'Defence'];
+const meleeXp = (s: BotWorldState) => s.skills.reduce((sum, k) => sum + (MELEE.includes(k.name) ? k.experience : 0), 0);
+
+/** The run takes drops between swings: melee only, as a bow stands off its kills. */
+const inGaps = (p: CombatParams) => p.lootInGap && p.skill !== 'Magic' && p.skill !== 'Ranged';
+
+/** Brings the bot's last swing up to date: a hit shows as XP on its tick, a miss as a splat the tick after. */
+export function noteSwing(ctx: Ctx, s: BotWorldState): void {
+    if (!inGaps(ctx.params)) return;
+    const m = ctx.memory.swing;
+    const xp = meleeXp(s);
+    if (m.xp !== null && xp > m.xp) m.tick = s.tick;
+    else if (s.combatEvents.some(e => e.type === 'damage_dealt' && e.sourceType === 'player' && e.tick === s.tick))
+        m.tick = Math.max(m.tick, s.tick - 1);
+    m.xp = xp;
+}
+
+/**
+ * The kill just made is not waited out: the next target stands near, no earlier drop is still owed (one at a time, so none is
+ * forgotten), and it was not the task's last. Once the bot fights on, its drop is the gap's.
+ */
+export function goesOn(ctx: Ctx, s: BotWorldState): boolean {
+    if (!inGaps(ctx.params) || taskCompleted(s, ctx.startTick)) return false;
+    if (fighting(s)) return true;
+    if (wantedGroundItems(ctx, s).length > 0 || countBones(ctx.params, s) > 0) return false;
+    const next = pickTarget(s, ctx.params).target;
+    return !!next && next.distance <= GO_ON_TILES;
+}
+
+/** The moment behind a swing, with nothing more urgent due and no flick on this tick (its packets fill the tick). */
+function inGap(ctx: Ctx, s: BotWorldState): boolean {
+    if (!inGaps(ctx.params) || !fighting(s) || s.player?.combat.targetType !== 'npc') return false;
+    if (s.tick - ctx.memory.swing.tick > GAP_TICKS || ticksSinceFlick(ctx.params, s.tick) === 0) return false;
+    return !wantsToEat(s, ctx.params) && !lowForAttackers(s);
+}
+
+/** The item to take now, between two swings. A pure read. */
+export const gapLoot = (ctx: Ctx, s: BotWorldState): GroundItem | undefined =>
+    inGap(ctx, s) ? wantedGroundItems(ctx, s).find(i => i.distance <= GAP_LOOT_TILES) : undefined;
+
+/** Bones are held and may be buried now: out of a fight at any time, in one only between two swings. */
+export const buryNow = (ctx: Ctx, s: BotWorldState): boolean =>
+    countBones(ctx.params, s) > 0 && (!inGaps(ctx.params) || !fighting(s) || inGap(ctx, s));
+
+/** A take or a bury is due between two swings: what the fight's wait wakes on. */
+export function gapDue(ctx: Ctx, s: BotWorldState): boolean {
+    noteSwing(ctx, s);
+    return inGap(ctx, s) && (countBones(ctx.params, s) > 0 || !!gapLoot(ctx, s));
+}
+
+/**
+ * `takeDrop`: the last kill's drop is still to be taken: it lies there, or has yet to show (the NPC still listed,
+ * within DROP_LAG_TICKS of the kill). Not once the bot fights on (`goesOn`): then it is taken between two swings, or after that
+ * fight. A pure read.
+ */
+export function dropDue(ctx: Ctx, state: BotWorldState = ctx.state()) {
+    const kill = ctx.memory.ground.lastKill;
+    if (!ctx.params.takeDrop || !kill || lootNames(ctx.params).length === 0) return false;
+    if (goesOn(ctx, state)) return false;
+    const age = state.tick - kill.tick;
+    if (age > KILL_LOOT_WINDOW_TICKS) return false;
+    if (killDropItems(ctx, state).length > 0) return true;
+    return waitsForDrops(ctx.params) && age <= DROP_LAG_TICKS && stillListed(state, kill);
+}
+
+/** The NPC a take or a bury made now breaks the fight with, or undefined. */
+export function gapFoe(ctx: Ctx): NearbyNpc | undefined {
+    const s = ctx.state();
+    if (!inGaps(ctx.params) || !fighting(s)) return undefined;
+    return s.nearbyNpcs.find(n => n.index === s.player?.combat.targetIndex);
+}
+
+/** Attacks `foe` again behind the take or bury that dropped the fight, unless it is over or an eat is due first. */
+export function* attackAgain(ctx: Ctx, foe: NearbyNpc | undefined): Op<void> {
+    const s = ctx.state();
+    const npc = foe && s.nearbyNpcs.find(n => sameNpc(n, foe));
+    if (!npc || npcDead(npc) || wantsToEat(s, ctx.params)) return;
+    // A flick due now would drop the attack and, with no target on, send none: it goes first.
+    if (ticksSinceFlick(ctx.params, s.tick) >= FLICK_PERIOD_TICKS) yield* flickAhead(ctx.params, s);
+    yield* attack(ctx, npc);
+}

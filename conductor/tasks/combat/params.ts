@@ -447,6 +447,13 @@ export const Params = z
                 "With `loot` or `buryBones`: take a kill's drop as soon as it shows, before the next fight, even while " +
                     'another NPC attacks (auto-retaliate would otherwise start the next fight and leave it lying).',
             ),
+        lootInGap: z
+            .boolean()
+            .default(false)
+            .describe(
+                "Melee with `loot` or `buryBones`: attack a next target that stands near before the kill's drop shows, and take the " +
+                    'drop (and bury its bones) between two swings of that fight, or after it. One drop at a time is left so.',
+            ),
         maxLevelGap: z
             .number()
             .min(0)
@@ -729,6 +736,8 @@ export interface CombatMemory {
     fightTarget: { index: number; name: string } | null;
     /** The NPC (and tick) a finisher was last used on, for FINISH_COOLDOWN_TICKS. */
     finishedUse: { index: number; tick: number } | null;
+    /** `lootInGap`: the tick of the bot's last swing, and the melee XP at the last look (./gap.ts). */
+    swing: { tick: number; xp: number | null };
     /** Run totals for the RESULT's diagnostics. */
     kills: number;
     lootPicked: number;

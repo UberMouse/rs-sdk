@@ -8,7 +8,6 @@ import {
     type CombatParams,
     type Ctx,
     type GroundWatch,
-    DROP_LAG_TICKS,
     KILL_LOOT_WINDOW_TICKS,
     LOOT_NEAR_TILES,
     LOOT_RADIUS,
@@ -241,19 +240,6 @@ export function killDropItems(ctx: Ctx, state: BotWorldState = ctx.state()) {
 /** The NPC is still in the list: its drop spawns the tick it leaves. */
 export const stillListed = (s: BotWorldState, e: { index: number; name: string }) =>
     s.nearbyNpcs.some(n => sameNpc(n, e));
-
-/**
- * `takeDrop`: the last kill's drop is still to be taken: it lies there, or has yet to show (the NPC still listed,
- * within DROP_LAG_TICKS of the kill). A pure read.
- */
-export function dropDue(ctx: Ctx, state: BotWorldState = ctx.state()) {
-    const kill = ctx.memory.ground.lastKill;
-    if (!ctx.params.takeDrop || !kill || lootNames(ctx.params).length === 0) return false;
-    const age = state.tick - kill.tick;
-    if (age > KILL_LOOT_WINDOW_TICKS) return false;
-    if (killDropItems(ctx, state).length > 0) return true;
-    return waitsForDrops(ctx.params) && age <= DROP_LAG_TICKS && stillListed(state, kill);
-}
 
 /**
  * Wanted items in reach that the pack cannot take (`fits`). The bones `buryBones` adds count only with `bones` (the pack-full

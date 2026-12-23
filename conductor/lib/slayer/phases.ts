@@ -1029,6 +1029,8 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
             food: FOOD,
             eatBelow: 0.5,
             // A bury costs ticks for nothing once Prayer is 99.
+            // The next monster is fought while the last one's drop has yet to show (4 ticks, when a swing is due).
+            lootInGap: true,
             buryBones: s.bones === true && v.level('Prayer') < 99,
             bones: WORTH_BURYING,
             boneSlot: true,

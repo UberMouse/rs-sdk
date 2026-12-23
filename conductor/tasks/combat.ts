@@ -80,7 +80,6 @@ import type { Ctx } from './combat/params';
 import {
     BURY_OPTION,
     countBones,
-    dropDue,
     isBones,
     killDropItems,
     stillListed,
@@ -97,6 +96,7 @@ import {
     unlootable,
     wantedGroundItems,
 } from './combat/loot';
+import { attackAgain, buryNow, dropDue, gapFoe, gapLoot } from './combat/gap';
 import { isProtection, prayerChoice, safeUnprotected } from './combat/choices';
 import {
     fighting,
@@ -109,6 +109,7 @@ import {
     pickTarget,
     startsInCombat,
     targetLabel,
+    taskCompleted,
 } from './combat/targets';
 import { noRefusals, noteAttack } from './combat/refusals';
 import {
@@ -130,7 +131,6 @@ import {
     settleKill,
     skillNow,
     styleFor,
-    taskCompleted,
     taskOver,
     attackLost,
     UNLOCK_PAGE_TICKS,
@@ -371,6 +371,7 @@ export default defineTask({
         prayersTurnedOn: [],
         fightTarget: null,
         finishedUse: null,
+        swing: { tick: -Infinity, xp: null },
         kills: 0,
         lootPicked: 0,
         lootFailing: new Set(),
@@ -728,13 +729,14 @@ export default defineTask({
         },
         {
             name: 'bury-bones',
-            when: ctx => ctx.params.buryBones && countBones(ctx.params, ctx.state()) > 0,
+            when: ctx => ctx.params.buryBones && buryNow(ctx, ctx.state()),
             *run(ctx) {
                 const s = ctx.state();
                 const bones = s.inventory.find(i => isBones(ctx.params, i));
                 const opt = bones?.optionsWithIndex.find(o => BURY_OPTION.test(o.text));
                 if (!bones || !opt) return { fail: 'bones have no Bury option' };
                 const before = countBones(ctx.params, s);
+                const foe = gapFoe(ctx);
                 // The bury delays the player, and a flick sent meanwhile is lost: flick first (lib/prayer-flick.ts).
                 yield* flickAhead(ctx.params, s);
                 // No op buries: one send, and the effect (one bone fewer) is checked below.
@@ -749,6 +751,7 @@ export default defineTask({
                     : null;
                 if (buried?.kind !== 'met') return BURY_FAILS.missWith(ctx, 'bones did not bury');
                 BURY_FAILS.clear(ctx);
+                yield* attackAgain(ctx, foe);
             },
         },
         {
@@ -801,6 +804,20 @@ export default defineTask({
                 const item = unlootable(ctx)[0]!;
                 yield* log(packFullLine(item, 'no room'));
                 return packFullFail(ctx, item.name, `no room; pack ${packSummary(ctx.state())}`);
+            },
+        },
+        {
+            name: 'gap-loot',
+            // `lootInGap`: the last kill's drop, from the next fight, with the bot's own swing just made.
+            when: ctx => !!gapLoot(ctx, ctx.state()),
+            *run(ctx) {
+                observeGround(ctx, ctx.state());
+                const item = gapLoot(ctx, ctx.state());
+                if (!item) return;
+                const foe = gapFoe(ctx);
+                const failed = yield* takeLoot(ctx, item);
+                if (failed) return failed;
+                yield* attackAgain(ctx, foe);
             },
         },
         {
