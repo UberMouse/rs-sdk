@@ -953,6 +953,22 @@ describe('transfer', () => {
         expect(lost).toBe(2);
     });
 
+    test('a click whose answer alone was lost is not sent twice', async () => {
+        const gone = carrying.inv('Logs', 0);
+        const { result, sends } = await runOp(
+            [carrying.build(), carrying.tick(1).build(), gone.tick(2).build(), gone.tick(3).build()],
+            ctx => deposit(ctx, LOGS),
+            {
+                respond: a =>
+                    a.type === 'bankDeposit'
+                        ? { success: false, message: 'line lost', reason: 'disconnected' }
+                        : undefined,
+            },
+        );
+        expect(result).toMatchObject({ ok: true });
+        expect(sends.filter(a => a.type === 'bankDeposit')).toHaveLength(1);
+    });
+
     test('a move the game refuses is not sent again', async () => {
         const full = trip.tick(1).message("You don't have enough inventory space.");
         const { result, sends, driver } = await runOp([trip.build(), full.build()], ctx =>

@@ -45,6 +45,8 @@ export const OPEN_BANK_WAIT_TICKS = Math.ceil(10_000 / TICK_MS);
 export const CLOSE_BANK_WAIT_TICKS = Math.ceil(5000 / TICK_MS);
 /** depositItem's and withdrawItem's 5s wait for the items to move, in ticks. */
 export const BANK_TRANSFER_WAIT_TICKS = Math.ceil(5000 / TICK_MS);
+/** A click shows after 1 tick here and often 2 on the public server. */
+const LOST_SEND_TICKS = 3;
 /** withdrawItem's 3s wait for the note/item toggle to register, in ticks. */
 export const NOTE_TOGGLE_WAIT_TICKS = Math.ceil(3000 / TICK_MS);
 
@@ -582,9 +584,10 @@ export function* transfer(ctx: ActionContext, moves: readonly Move[], opts: Tran
                 }
                 // Nothing left the client: waiting would only time out.
                 if (owners.every((_, i) => !results[i]!.success)) {
-                    // Lost with the line or the game client: what is still to go goes to the next one.
-                    stop = !owners.every((_, i) => results[i]!.reason === 'disconnected');
-                    if (!stop) yield* ticks(1);
+                    // Lost with the line or the game client: what is still to go goes to the next one, once a click
+                    // whose answer alone was lost has had time to show.
+                    if (owners.some((_, i) => results[i]!.reason !== 'disconnected')) stop = true;
+                    if (!stop) yield* ticks(LOST_SEND_TICKS);
                     s = ctx.state();
                     break;
                 }
