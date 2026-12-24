@@ -144,8 +144,8 @@ export interface WalkGraph {
     dist: Int32Array;
     hops: Uint8Array;
     node: Int32Array;
-    /** Each connector table's connector edges (connectorEdges), by table. */
-    climbs: WeakMap<readonly Connector[], Map<number, number>>;
+    /** What a walk may cross from each tile (crossings), by the connector table it climbs by. */
+    crossings: WeakMap<readonly Connector[], ReadonlyMap<number, readonly Crossing[]>>;
     /** Each alternatives list's `sig`, by list (reach.ts interns one list per requirement). */
     sigs: WeakMap<readonly number[], string>;
 }
@@ -303,7 +303,7 @@ export function walkGraph(input: {
         dist: new Int32Array(index.size),
         hops: new Uint8Array(index.size),
         node: new Int32Array(index.size),
-        climbs: new WeakMap(),
+        crossings: new WeakMap(),
         sigs: new WeakMap(),
     };
 }
@@ -314,9 +314,7 @@ export function walkGraph(input: {
  * tiles from its own tile). An edge no row lands on is a connector the table left out.
  */
 function connectorEdges(b: WalkGraph, table: readonly Connector[]): Map<number, number> {
-    let m = b.climbs.get(table);
-    if (m) return m;
-    m = new Map();
+    const m = new Map<number, number>();
     const { index, edgeFrom } = b.graph;
     const landing = new Map<number, number[]>();
     table.forEach((c, i) => {
@@ -338,7 +336,6 @@ function connectorEdges(b: WalkGraph, table: readonly Connector[]): Map<number, 
             }
             if (best >= 0) m.set(pair(from, e.to), best);
         }
-    b.climbs.set(table, m);
     return m;
 }
 
@@ -355,6 +352,34 @@ function moveOf(b: WalkGraph, from: number, e: Edge): Move | undefined {
     return b.jumps
         .get(e.to)
         ?.find(j => j.sigs.has(key) && j.move.at.level === level && chebyshev(j.move.at, { x, z }) <= j.reach)?.move;
+}
+
+/** An edge the walker crosses: the row of the connector table it climbs by, the move it makes, or null for a door. */
+interface Crossing {
+    e: Edge;
+    what: number | Move | null;
+}
+
+/** The edges out of each tile that a walk climbing by `table` can cross, in the graph's order; worked out once a table. */
+function crossings(b: WalkGraph, table: readonly Connector[]): ReadonlyMap<number, readonly Crossing[]> {
+    const known = b.crossings.get(table);
+    if (known) return known;
+    const climbs = connectorEdges(b, table);
+    const whatOf = (i: number, e: Edge): Crossing['what'] | undefined => {
+        if (e.via === 'connector') return climbs.get(pair(i, e.to));
+        if (e.via === 'gate' && b.doors.get(pair(i, e.to))?.has(sig(b.graph, e.alts))) return null;
+        return e.via === 'gate' || e.via === 'scripted' || e.via === 'teleport' ? moveOf(b, i, e) : undefined;
+    };
+    const all = new Map<number, Crossing[]>();
+    for (const [i, edges] of b.graph.edgeFrom) {
+        const out = edges.flatMap(e => {
+            const what = whatOf(i, e);
+            return what === undefined ? [] : [{ e, what }];
+        });
+        if (out.length) all.set(i, out);
+    }
+    b.crossings.set(table, all);
+    return all;
 }
 
 /** What a walk plans over (actions/walk.ts): the graph, the connectors it climbs, the banks a detour may go to. */
@@ -437,8 +462,8 @@ function enterable(graph: WalkGraph['graph'], i: number): boolean {
  */
 export function nearestWay(from: Tile, targets: readonly Tile[], opts: WalkSearch): Way | undefined {
     const b = opts.graph ?? worldGraph();
-    const { graph, doors, dist, hops, node } = b;
-    const { index, sets, edgeFrom, openAlts, stepMask } = graph;
+    const { graph, dist, hops, node } = b;
+    const { index, sets, openAlts, stepMask } = graph;
     const start = index.of(from.level, from.x, from.z);
     if (start < 0) return undefined;
     const goal = new Map<number, number>();
@@ -448,7 +473,7 @@ export function nearestWay(from: Tile, targets: readonly Tile[], opts: WalkSearc
     });
     if (!goal.size) return undefined;
     const { account } = opts;
-    const climbs = connectorEdges(b, opts.connectors);
+    const crossingsFrom = crossings(b, opts.connectors);
     const metCache = new Map<number, boolean>();
     const met = (alts: readonly number[]): boolean =>
         alts.some(id => {
@@ -516,6 +541,40 @@ export function nearestWay(from: Tile, targets: readonly Tile[], opts: WalkSearc
         return { kind: 'door', stand, landing, requires };
     };
 
+    const wayTo = (i: number, target: number, d: number): Way => {
+        const way: Hop[] = [];
+        for (let n = node[i]!; n >= 0; n = nodeUp[n]!) way.unshift(hopOf(n));
+        const chain = way.flatMap(h => (h.kind === 'climb' ? [h.connector] : []));
+        return { target, runTicks: Math.ceil(d / HALVES), chain, hops: way };
+    };
+    /**
+     * Offers every tile a step or a crossing from tile `i` leads to, `i` being `d` half ticks away. A function of its own: as the
+     * body of the search's loop the engine compiles it badly, and a search takes three times as long.
+     */
+    const spread = (i: number, d: number) => {
+        const level = index.level(i);
+        const x = index.x(i);
+        const z = index.z(i);
+        const h = hops[i]!;
+        const n = node[i]!;
+        const steps = stepMask(i);
+        for (let bit = 0; bit < 8; bit++) {
+            if (!(steps & (1 << bit))) continue;
+            const step = STEPS[bit]!;
+            const j = index.of(level, x + step[0], z + step[1]);
+            // most of a tile's neighbours have a way as short already
+            if (dist[j] === 0 || d + 2 < dist[j]!) enter(i, j, d + 1, h, n);
+        }
+        const out = crossingsFrom.get(i);
+        if (!out) return;
+        for (const { e, what } of out) {
+            const climb = typeof what === 'number';
+            if ((climb && h >= opts.maxHops) || !met(e.alts)) continue;
+            const half = climb ? CROSSING_TICKS.connector * HALVES : what ? moveHalf(what, e) : gateHalf;
+            if (half !== undefined) enter(i, e.to, d + half, h + (climb ? 1 : 0), chained(i, e, what, n));
+        }
+    };
+
     try {
         return graph.within(() => {
             if (![...goal.keys()].some(t => t === start || enterable(graph, t))) return undefined;
@@ -528,36 +587,8 @@ export function nearestWay(from: Tile, targets: readonly Tile[], opts: WalkSearc
                     queued--;
                     if (dist[i] !== d + 1) continue;
                     const target = goal.get(i);
-                    if (target !== undefined) {
-                        const way: Hop[] = [];
-                        for (let n = node[i]!; n >= 0; n = nodeUp[n]!) way.unshift(hopOf(n));
-                        const chain = way.flatMap(h => (h.kind === 'climb' ? [h.connector] : []));
-                        return { target, runTicks: Math.ceil(d / HALVES), chain, hops: way };
-                    }
-                    const [level, x, z, h, n] = [index.level(i), index.x(i), index.z(i), hops[i]!, node[i]!];
-                    const steps = stepMask(i);
-                    for (let bit = 0; bit < 8; bit++) {
-                        if (!(steps & (1 << bit))) continue;
-                        const [dx, dz] = STEPS[bit]!;
-                        enter(i, index.of(level, x + dx, z + dz), d + 1, h, n);
-                    }
-                    for (const e of edgeFrom.get(i) ?? []) {
-                        if (e.via === 'connector') {
-                            const row = climbs.get(pair(i, e.to));
-                            if (row === undefined || h >= opts.maxHops || !met(e.alts)) continue;
-                            enter(i, e.to, d + CROSSING_TICKS.connector * HALVES, h + 1, chained(i, e, row, n));
-                            continue;
-                        }
-                        if (e.via === 'gate' && doors.get(pair(i, e.to))?.has(sig(graph, e.alts))) {
-                            if (met(e.alts)) enter(i, e.to, d + gateHalf, h, chained(i, e, null, n));
-                            continue;
-                        }
-                        if (e.via !== 'gate' && e.via !== 'scripted' && e.via !== 'teleport') continue;
-                        const move = moveOf(b, i, e);
-                        if (!move || !met(e.alts)) continue;
-                        const half = moveHalf(move, e);
-                        if (half !== undefined) enter(i, e.to, d + half, h, chained(i, e, move, n));
-                    }
+                    if (target !== undefined) return wayTo(i, target, d);
+                    spread(i, d);
                 }
                 bucket.length = 0;
             }
