@@ -40,15 +40,16 @@ export const AEMAD: Shelf = {
     serves: v => v.questDone('elena'), // Ardougne Teleport: on foot no Vial is worth it
 };
 /**
- * General store, stock 100, one back in 100 ticks. He trades with who cured him for good, which plans/mortton-temple.ts does;
- * the quest log does not tell, so a visit finds out.
+ * General store, stock 100, one back in 100 ticks. He trades with who cured him for good, finished quest or not:
+ * plans/mortton-temple.ts gives him the last holy dose and keeps `razmire-cured`, which every plan's run reads. The quest
+ * log tells no cure.
  */
 export const RAZMIRE: Shelf = {
     npc: 'Razmire Keelgan',
     at: { x: 3488, z: 3296 },
     trade: '^Trade-General-Store$',
     sells: { 'Vial of water': 15 },
-    serves: v => v.questDone('mortton'),
+    serves: v => v.questDone('mortton') || v.count('razmire-cured') > 0,
 };
 
 const missed = (npc: string, item: string, at?: At) => bareLine(npc, item, at).replace(/^bare/, 'missed');
