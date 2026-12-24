@@ -310,7 +310,11 @@ const PLAN_NAME = /^[a-z0-9-]+$/;
 const PLAN_BRAND = Symbol.for('conductor.plan');
 
 /** Params a function computes that has them written down too: what the plan names, before the view changes any (a shop's next counter). */
-export type NamedParams<P> = ((v: PlanView) => P) & { named?: P };
+export type NamedParams<P> = ((v: PlanView) => P) & {
+    named?: P;
+    /** What the plan asks for on this view, before a next counter is looked for: that search loads the world's walks. */
+    asked?: (v: PlanView) => P;
+};
 /** A phase's params as data: `{}` for a computed phase (a function of the view) that names none, as they cannot be read before it runs. */
 export const staticParams = (p: { params: unknown }): unknown =>
     (typeof p.params === 'function' ? (p.params as NamedParams<unknown>).named : p.params) ?? {};

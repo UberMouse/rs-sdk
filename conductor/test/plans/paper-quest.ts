@@ -3,7 +3,7 @@
 // plays on from it: restarted there, dead there, or one item short.
 import { prayerIndex } from '../../actions/prayer';
 import { configId, objInfo } from '../../lib/packs';
-import type { PlanDef } from '../../lib/plan';
+import type { NamedParams, PlanDef } from '../../lib/plan';
 import { isInWilderness } from '../../lib/wilderness';
 import { viewOf } from '../view';
 import { world } from '../world';
@@ -183,6 +183,10 @@ const items = (names: readonly string[]) =>
         };
     });
 
+/** What a client keeps: dialog pages (dialog-transcript.ts) and game messages (StateCollector.ts). */
+const DIALOG_HISTORY_MAX = 40;
+const GAME_MESSAGES_MAX = 50;
+
 export function viewAt<B>(q: PaperQuest<B>, w: Paper<B>) {
     const [x, z, level = 0] = w.at;
     const { run } = w;
@@ -207,9 +211,9 @@ export function viewAt<B>(q: PaperQuest<B>, w: Paper<B>) {
     state.inventory = items(w.pack) as typeof state.inventory;
     state.equipment = items(w.worn) as unknown as typeof state.equipment;
     state.recentDialogs = run.heard
-        .slice(-(q.remembers ?? Infinity))
+        .slice(-(q.remembers ?? DIALOG_HISTORY_MAX))
         .map(({ line, tick }) => ({ text: [line], tick, interfaceId: -1 }));
-    state.gameMessages = run.heard.map(({ line, tick }) => ({
+    state.gameMessages = run.heard.slice(-GAME_MESSAGES_MAX).map(({ line, tick }) => ({
         type: 0,
         text: line,
         sender: '',
@@ -250,7 +254,8 @@ export interface Played<B> {
     /** The world it ended in. */
     end: Paper<B>;
 }
-export function play<B>(q: PaperQuest<B>, from: Paper<B>): Played<B> {
+/** `keep` false leaves `states` empty: a sweep plays thousands and asks each only whether it ended. */
+export function play<B>(q: PaperQuest<B>, from: Paper<B>, keep = true): Played<B> {
     const w = structuredClone(from);
     const path: string[] = [];
     const states: Played<B>['states'] = [];
@@ -280,9 +285,13 @@ export function play<B>(q: PaperQuest<B>, from: Paper<B>): Played<B> {
             seen.get(key)! > 1
         )
             return end(`${name} done twice in a row without effect ${where}`);
-        states.push({ phase: name, world: structuredClone(w) });
+        if (keep) states.push({ phase: name, world: structuredClone(w) });
         path.push(name);
-        const params = (typeof phase.params === 'function' ? phase.params(v) : phase.params) as Params;
+        // every shelf on paper is full: a shop phase is asked what it wants, not which counter in the world has it
+        const { params: given } = phase;
+        const params = (
+            typeof given === 'function' ? ((given as NamedParams<unknown>).asked ?? given)(v) : given
+        ) as Params;
         const act: Act<B> | undefined =
             q.acts[name] ??
             (phase.task?.name === 'journal'
@@ -298,7 +307,15 @@ export function play<B>(q: PaperQuest<B>, from: Paper<B>): Played<B> {
         try {
             if (w.attacked && !phase.task?.startInCombat?.(params as never, v.state)) throw new Error('under attack');
             const spot = (params.at ?? params.tile) as { x: number; z: number; level?: number } | undefined;
+            const inWild = () => isInWilderness(w.at[2] ?? 0, w.at[0], w.at[1]);
+            // the engine ends any run there that did not ask for it, before its first step
+            const refuse = () => {
+                if (phase.task && inWild() && !phase.task.allowWilderness?.(params as never))
+                    throw new Error(`${phase.task.name} does not run in the Wilderness`);
+            };
+            refuse();
             if (spot && phase.task?.name !== 'travel') walk(q, w, spot);
+            refuse();
             act(w, params);
             if (w.attacked && away(w.attacked, w.at)) delete w.attacked;
             run.done[name] = (run.done[name] ?? 0) + 1;
@@ -363,6 +380,7 @@ export const eachBanked = <B>(q: PaperQuest<B>, w: Paper<B>, spared: RegExp): Pa
         ...next,
         bank: [...w.pack.filter(i => !next.pack.includes(i)), ...(w.bank ?? [])],
     }));
+const COLLECT_EVERY = 100;
 /** Plays on from what `of` makes of each state; why each that does not end the quest does not. */
 export const stuckFrom = <B>(
     q: PaperQuest<B>,
@@ -375,7 +393,9 @@ export const stuckFrom = <B>(
             const key = JSON.stringify({ ...w, run: 0 });
             if (tried.has(key)) return [];
             tried.add(key);
-            const { stuck } = play(q, w);
+            const { stuck } = play(q, w, false);
+            // Left alone, what each play threw away piles up to gigabytes before the next collection.
+            if (tried.size % COLLECT_EVERY === 0) Bun.gc(true);
             const lost = s.world.pack.filter(i => !w.pack.includes(i));
             return stuck ? [`before ${s.phase}${lost.length === 1 ? ` without ${lost[0]}` : ''}: ${stuck}`] : [];
         }),

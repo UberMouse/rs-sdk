@@ -117,13 +117,14 @@ const NECKLACE = exact("'perfect' necklace", 'the one Avan asks for');
 const ANTIPOISON = /^antipoison\(\d\)$/i;
 const POTIONS = [1, 2, 3, 4].map(n => `Antipoison(${n})`);
 /** A sip keeps the poison off for 150 ticks (anti_poison.rs2: five of its 30-tick turns). */
-const sip = (name: string, when: Cond[]): Step =>
+/** `wilderness` for a flask before the den's gate, whose tile is in it. */
+const sip = (name: string, when: Cond[], wilderness = false): Step =>
     itemOp(
         name,
         '^Antipoison\\(\\d\\)$',
         '^Drink$',
         [...when, stack(ANTIPOISON).some, not(just(name)), v => !v.said(ANTIPOISON_MESSAGE, 100)],
-        { skip: 3, expect: ANTIPOISON_MESSAGE.source },
+        { skip: 3, expect: ANTIPOISON_MESSAGE.source, wilderness },
     );
 const MOULDS = ['Ring mould', 'Necklace mould', 'Chisel'];
 /** Each of the pieces has the same name. */
@@ -330,7 +331,16 @@ const leaveDen = (name: string, when: Cond): Step[] => {
 };
 
 /** What is done in the Wilderness: each may fail four times in a row, and the plan ends with it. */
-const IN_THE_WILD = ['den', 'den-gate', 'den-in', 'spider', 'demon', ...CASTS.map((_, i) => `blast-${i + 1}`)];
+const IN_THE_WILD = [
+    'den',
+    'den-wait',
+    'sip-in',
+    'den-gate',
+    'den-in',
+    'spider',
+    'demon',
+    ...CASTS.map((_, i) => `blast-${i + 1}`),
+];
 /** One of them failed three times: out first, and not in again, so that no run ends and leaves the bot standing there. */
 const failing: Cond = v => IN_THE_WILD.some(n => v.runs(n) - v.timesDone(n) >= 3);
 
@@ -811,7 +821,7 @@ export default questSteps(ID, {
                 [outside, not(clearIn), did('den-wait').none],
                 { until: clearIn },
             ),
-            sip('sip-in', [outside]),
+            sip('sip-in', [outside], true),
             op('den-gate', 'Gate', 'Open', [GATE_TILE[0], GATE_TILE[1] + 1, 0, 0], outside, {
                 on: GATE_TILE,
                 wilderness: true,
