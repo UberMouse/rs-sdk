@@ -7,10 +7,12 @@ import { LOW_HP_FRACTION } from '@conductor/lib/threat';
 import { isInWilderness } from '@conductor/lib/wilderness';
 import { exact } from '@conductor/lib/intents';
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
+import type { EndedRun } from '@conductor/lib/task';
 import { EARLY_ARMOUR } from '@conductor/plans/lib/named';
 import { bankAt, flee, unequipAll, upTo, walk } from '@conductor/plans/lib/phases';
 import { nearSpot } from '@conductor/plans/lib/view';
 import agility from '@conductor/tasks/agility';
+import eat from '@conductor/tasks/eat';
 import items from '@conductor/tasks/items';
 
 const FOOD = foodOf(10);
@@ -35,8 +37,15 @@ const inCompound = (v: PlanView) => {
 /** At the course: the compound, or the door, ridge and wolf field south of it. */
 const atWild = (v: PlanView) => inCompound(v) || nearSpot(v, DOOR, 14);
 const GOES_ON: ReadonlySet<string> = new Set(['losing-fight', 'low-hp', 'attacked']);
-/** A player attacked in the run before, and the bot is still where he may: out first, then back. */
-const chased = (v: PlanView) => inWild(v) && v.last?.code === 'attacked';
+/** Runs a player's attack ended, and the visits to the bank that answered them. */
+const ATTACKED = 'attacked';
+const RESTED = 'rested';
+const noteAttack = (r: EndedRun) => (r.code === 'attacked' ? [ATTACKED] : []);
+/** A player attacked since the last visit to the bank: out first, eat up and restock, then back. */
+const chased = (v: PlanView) => v.count(ATTACKED) > v.count(RESTED);
+/** Started in the Wilderness: what the process before met there is not known, so it leads out first. */
+const strayed = (v: PlanView) => inWild(v) && ['wild-laps', 'enter', 'bank-edge'].every(name => v.runs(name) === 0);
+const outFirst = (v: PlanView) => chased(v) || strayed(v);
 // not the waterfall's ledge, across the river
 const atGnome = (v: PlanView) => nearSpot(v, GNOME, 40) && v.x < 2500;
 const atEdge = (v: PlanView) => nearSpot(v, EDGEVILLE, 15);
@@ -50,8 +59,11 @@ const gearBanked = (v: PlanView) => v.runs('runes-back') === 0 && GEAR.some(g =>
 const toDress = (v: PlanView) => v.runs('dress') === 0 && gearHeld(v).length > 0;
 const owed = (v: PlanView) => runesBanked(v) || gearBanked(v);
 const done = (v: PlanView) => agl(v) >= 99 && !inWild(v);
-/** Ready for the course, outside the Wilderness, and short of food or not yet banked (only food goes in): bank first. */
-const restock = (v: PlanView) => !low(v) && agl(v) < 99 && !inWild(v) && (food(v) < 10 || v.runs('bank-edge') === 0);
+/** Ready for the course, outside the Wilderness, and short of food, attacked or not yet banked (only food goes in): bank first. */
+const restock = (v: PlanView) =>
+    !low(v) && agl(v) < 99 && !inWild(v) && (food(v) < 10 || chased(v) || v.runs('bank-edge') === 0);
+/** Eaten up to this share of the maximum before the walk in. */
+const REST_HP = 0.9;
 /** Low enough for the low-HP guard to rest it where it stands. */
 const hurt = (v: PlanView) => v.hp.current < v.hp.max * LOW_HP_FRACTION;
 /** Worn gear goes to the bank with the pack: a death in the Wilderness would lose the staff and the armour. */
@@ -81,28 +93,44 @@ export default definePlan({
             {
                 name: 'wild-laps',
                 // Inside the compound it runs whatever the food or level: the task's own stop leaves by the gate.
-                when: v => !low(v) && (inCompound(v) || (agl(v) < 99 && atWild(v) && food(v) >= 4 && !chased(v))),
+                when: v => !low(v) && (inCompound(v) || (agl(v) < 99 && atWild(v) && food(v) >= 4 && !outFirst(v))),
                 // A lost fight or a refused eat under attack: standing in the compound is worse than going on. After a
                 // player's attack it leaves, and comes back: the laps pay several times what the other courses do.
                 onFail: r => (GOES_ON.has(r.code ?? '') ? 'retry' : 'fail'),
                 maxFails: 10,
+                counts: noteAttack,
             },
         ),
         // A flee: it starts under attack and with no food held.
         flee(
             'leave',
             EDGEVILLE,
-            v => !low(v) && inWild(v) && !inCompound(v) && (agl(v) >= 99 || food(v) < 4 || chased(v)),
+            v => !low(v) && inWild(v) && !inCompound(v) && (agl(v) >= 99 || food(v) < 4 || outFirst(v)),
             undefined,
             { wilderness: true, tolerance: 6 },
         ),
         walk(
             'enter',
             DOOR,
-            // Already in the Wilderness (a restart on the way), food for the laps is enough to go on.
-            v => !low(v) && agl(v) < 99 && !atWild(v) && !chased(v) && (inWild(v) ? food(v) >= 4 : !restock(v)),
-            { onFail: r => (r.code === 'attacked' ? 'retry' : 'fail'), maxFails: 10 },
+            v => !low(v) && agl(v) < 99 && !atWild(v) && !outFirst(v) && (inWild(v) ? food(v) >= 4 : !restock(v)),
+            { onFail: r => (r.code === 'attacked' ? 'retry' : 'fail'), maxFails: 10, counts: noteAttack },
             { wilderness: true, minFood: 3, tolerance: 2 },
+        ),
+        phase(
+            eat,
+            { to: REST_HP },
+            {
+                name: 'eat-up',
+                when: v =>
+                    !low(v) &&
+                    agl(v) < 99 &&
+                    !inWild(v) &&
+                    atEdge(v) &&
+                    food(v) > 0 &&
+                    v.hp.current < v.hp.max * REST_HP,
+                onFail: 'continue',
+                maxFails: 3,
+            },
         ),
         ...undress('-edge', { ...EDGEVILLE, radius: 5 }, v => restock(v) && atEdge(v)),
         bankAt(
@@ -110,6 +138,7 @@ export default definePlan({
             { ...EDGEVILLE, radius: 5 },
             { keep: fishHealing(10), take: [{ fill: PLAIN_FOOD, count: 24 }] },
             v => restock(v) && atEdge(v),
+            { counts: (r, v) => (r.status === 'done' ? Array(v.count(ATTACKED) - v.count(RESTED)).fill(RESTED) : []) },
         ),
         // Law first: a pack short of slots leaves the Fire and Water runes behind.
         bankAt(

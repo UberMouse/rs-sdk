@@ -1,18 +1,17 @@
 // Edgeville bank (food only) -> travel into the Wilderness to the course door -> laps until food runs short -> travel back -> bank, repeat.
 import { WILDERNESS } from '@conductor/actions/course';
-import { definePlan, phase } from '@conductor/lib/plan';
+import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
+import type { EndedRun } from '@conductor/lib/task';
+import { nearSpot } from '@conductor/plans/lib/view';
 import agility from '@conductor/tasks/agility';
 import bank from '@conductor/tasks/bank';
+import eat from '@conductor/tasks/eat';
 import travel from '@conductor/tasks/travel';
 
 const FOOD = /^(salmon|trout)$/i;
 const DOOR = { x: 2998, z: 3915 };
 const EDGEVILLE = { x: 3094, z: 3492 };
-type V = {
-    inv: (i: RegExp | string) => number;
-    last?: { code?: string } | null;
-    state: { player?: { worldX: number; worldZ: number; level: number } | null };
-};
+type V = PlanView;
 const food = (v: V) => v.inv(FOOD);
 const pos = (v: V) => v.state.player;
 const atCourse = (v: V) => {
@@ -27,8 +26,16 @@ const inWild = (v: V) => {
     const p = pos(v);
     return !!p && p.worldZ > 3523;
 };
-/** A player attacked in the run before, and the bot is still where he may: out first, then back. */
-const chased = (v: V) => inWild(v) && v.last?.code === 'attacked';
+/** Runs a player's attack ended, and the visits to the bank that answered them (as plans/agility-99.ts). */
+const ATTACKED = 'attacked';
+const RESTED = 'rested';
+const noteAttack = (r: EndedRun) => (r.code === 'attacked' ? [ATTACKED] : []);
+/** A player attacked since the last visit to the bank: out first, eat up and restock, then back. */
+const chased = (v: V) => v.count(ATTACKED) > v.count(RESTED);
+/** Started in the Wilderness: what the process before met there is not known, so it leads out first. */
+const strayed = (v: V) => inWild(v) && ['agility', 'enter', 'bank'].every(name => v.runs(name) === 0);
+const outFirst = (v: V) => chased(v) || strayed(v);
+const REST_HP = 0.9;
 const GOES_ON: ReadonlySet<string> = new Set(['losing-fight', 'low-hp', 'attacked']);
 
 export default definePlan({
@@ -42,28 +49,39 @@ export default definePlan({
             agility,
             { course: 'wilderness', minFood: 4 },
             {
-                when: v => inCompound(v) || (atCourse(v) && food(v) >= 4 && !chased(v)),
+                when: v => inCompound(v) || (atCourse(v) && food(v) >= 4 && !outFirst(v)),
                 // A lost fight or a refused eat under attack: standing in the compound is worse than going on.
                 onFail: r => (GOES_ON.has(r.code ?? '') ? 'retry' : 'fail'),
                 maxFails: 10,
+                counts: noteAttack,
             },
         ),
         // out of the Wilderness once food is short
         phase(
             travel,
             { to: EDGEVILLE, wilderness: true, flee: true, tolerance: 6 },
-            { name: 'leave', when: v => inWild(v) && !inCompound(v) && (food(v) < 4 || chased(v)) },
+            { name: 'leave', when: v => inWild(v) && !inCompound(v) && (food(v) < 4 || outFirst(v)) },
+        ),
+        phase(
+            eat,
+            { to: REST_HP },
+            {
+                name: 'eat-up',
+                when: v => nearSpot(v, EDGEVILLE, 15) && food(v) > 0 && v.hp.current < v.hp.max * REST_HP,
+                onFail: 'continue',
+                maxFails: 3,
+            },
         ),
         // in: stocked up at the bank
         phase(
             travel,
             { to: DOOR, wilderness: true, minFood: 3, tolerance: 2 },
-            // Already in the Wilderness (a restart on the way), food for the laps is enough to go on.
             {
                 name: 'enter',
-                when: v => !atCourse(v) && !chased(v) && (inWild(v) ? food(v) >= 4 : food(v) >= 10),
+                when: v => !atCourse(v) && !outFirst(v) && (inWild(v) ? food(v) >= 4 : food(v) >= 10),
                 onFail: r => (r.code === 'attacked' ? 'retry' : 'fail'),
                 maxFails: 10,
+                counts: noteAttack,
             },
         ),
         phase(
@@ -73,7 +91,10 @@ export default definePlan({
                 depositAllExcept: ['Salmon', 'Trout'],
                 withdraw: [{ item: 'Salmon', count: 15, upTo: true }],
             },
-            { when: v => !inWild(v) && food(v) < 10 },
+            {
+                when: v => !inWild(v) && (food(v) < 10 || chased(v)),
+                counts: (r, v) => (r.status === 'done' ? Array(v.count(ATTACKED) - v.count(RESTED)).fill(RESTED) : []),
+            },
         ),
     ],
 });
