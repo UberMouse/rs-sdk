@@ -86,7 +86,7 @@ import {
     type Ladder,
     type Leg,
     MAINLAND_ALTARS,
-    LEAF_BLADED_SPEAR,
+    LEFT_BANKED,
     SLAYER_GEAR,
     MAGIC_SHORTBOW,
     type Shoot,
@@ -578,12 +578,6 @@ const drezelDue = (v: PlanView) => v.runs(DREZEL_PHASE) === 0 && v.runs(BARRIER_
 
 // --- Gear -------------------------------------------------------------------------------------------------------
 const gearHeld = (g: Gear, v: PlanView) => (g.slot === 'stack' ? v.inv(g.item) >= (g.min ?? 1) : held(v, g.item));
-/**
- * Gear for two kinds alone, a slot wasted on every other task (the public run left 6 herbs at 69 Basilisks with it, 2026-12-24): a bank
- * visit made anyway for a task that does not take it leaves it there, and a task that does fetches it (`gearBanked`). The Mirror
- * shield is asked for too often to pay for the fetching.
- */
-const LEFT_BANKED = [LEAF_BLADED_SPEAR.item];
 /** A piece the bank is known to hold and the pack lacks: a restock fetches it, once, as `keyBanked` has it; missing after that, it is bought. */
 const gearBanked = (g: Gear, v: PlanView) =>
     LEFT_BANKED.includes(g.item) &&

@@ -382,6 +382,12 @@ export const LEAF_BLADED_SPEAR: Gear = {
 /** A rockslug task is up to 60 kills and a bag is used up per try: a stack for the task. */
 export const BAG_OF_SALT: Gear = { item: 'Bag of salt', cost: 10, atEmpty: 4130, slot: 'stack', take: 70, min: 5 };
 export const SLAYER_GEAR: readonly Gear[] = [EARMUFFS, NOSE_PEG, MIRROR_SHIELD, LEAF_BLADED_SPEAR, BAG_OF_SALT];
+/**
+ * Gear for two kinds alone, a slot wasted on every other task (the public run left 6 herbs at 69 Basilisks with it, 2026-12-24): a bank
+ * visit made anyway for a task that does not take it leaves it there, and a task that does fetches it (`gearBanked` in rules.ts). The Mirror
+ * shield is asked for too often to pay for the fetching.
+ */
+export const LEFT_BANKED = [LEAF_BLADED_SPEAR.item];
 /** Combat level the Jailer (level 47, aggressive) is fought from for the Dusty key's Jail key. */
 export const JAILER_COMBAT = 60;
 /** The key of the Taverley gate, and the Jailer's drop that opens Velrak's cell (the way to it). */
