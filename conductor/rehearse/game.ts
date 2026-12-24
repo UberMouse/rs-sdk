@@ -292,11 +292,12 @@ export class Game {
             const key = JSON.stringify([this.at, dest, within, met, this.means()]);
             let way = planned.get(key);
             if (way === undefined) {
-                // Any tile within reach will do: the spot itself may be the loc's own, blocked tile.
+                // Any tile within reach will do: the spot itself may be the loc's own, blocked tile. Asked for the tile
+                // itself, a real walk comes to it or fails.
                 const own = this.account();
                 const account = { ...own, met: new Set([...(own.met ?? []), ...met]) };
                 way = null;
-                for (const r of [1, 3, 8].filter((_, i, rs) => i === 0 || rs[i - 1]! < within)) {
+                for (const r of within === 0 ? [0] : [1, 3, 8].filter((_, i, rs) => i === 0 || rs[i - 1]! < within)) {
                     const targets: At[] = [];
                     for (let dx = -r; dx <= r; dx++)
                         for (let dz = -r; dz <= r; dz++) targets.push({ ...dest, x: dest.x + dx, z: dest.z + dz });
