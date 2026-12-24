@@ -15,7 +15,7 @@ import {
     hand,
     has,
     hear,
-    owned,
+    owns,
     packFull,
     type Paper,
     type PaperQuest,
@@ -344,7 +344,7 @@ const quest: PaperQuest<Bits> = {
             gain(w, 'misc_treaty');
         }),
         'queen-lost': queen(w => {
-            if (owned(w, 'misc_treaty')) return hear(w, 'Not yet, Your Majesty.');
+            if (owns(w, 'misc_treaty')) return hear(w, 'Not yet, Your Majesty.');
             gain(w, 'misc_treaty');
         }),
         'king-treaty': by(...KING, w => {
@@ -408,8 +408,8 @@ describe.each([
     test('each item banked, and all of it', () =>
         expect(
             stuck(w => [
-                ...eachBanked(quest, w, /^$/),
-                { ...restarted(quest, w), at: BANK, pack: [], bank: [...w.pack, ...(w.bank ?? [])] },
+                ...eachBanked(quest, w, /./),
+                { ...restarted(quest, w), at: BANK, pack: [], bank: [...w.pack, ...w.bank] },
             ]),
         ).toEqual([]));
     test('what it names is in the content', () => expect(offContent(quest, plain.states)).toEqual([]), 60_000);

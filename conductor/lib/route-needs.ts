@@ -89,6 +89,7 @@ const TASK_TRAINS: Readonly<Record<string, readonly string[]>> = {
     runecraft: ['Runecraft'],
     'runecraft-loop': ['Runecraft'],
     smithing: ['Smithing'],
+    'cast-pen': ['Magic'],
     'spell-items': ['Magic', 'Smithing'],
     spinning: ['Crafting'],
     temple: ['Crafting'],
@@ -300,7 +301,7 @@ const mentions = (text: string, word: string): boolean =>
     new RegExp(`\\b${word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(text);
 
 /** The catalog tasks that are nothing but a cast. */
-const CASTS = new Set(['spell-items', 'teleport']);
+const CASTS = new Set(['cast-pen', 'spell-items', 'teleport']);
 
 /**
  * Whether the leg cannot do without Magic: a gate of the leg or its plans asks for a level of it, or a plan's step is a
@@ -428,7 +429,7 @@ export function needsLost(leg: Leg, lost: readonly string[], from: LegSources, v
         const kit = (def.kit ?? []).filter(n => (n.count ?? 1) > 1 || !KIT_SHOPS.some(b => matches(n.item, b.item)));
         const needs = def.needsUnless?.(atStart) ? [] : [...(def.needs ?? []), ...(def.bankNeeds ?? [])];
         for (const n of [...kit, ...needs]) {
-            if (n.optional || has(n.item)) continue;
+            if (n.optional || has(n.item) || (n.when && !n.when(atStart))) continue;
             const item = names.find(i => pattern(n.item).test(i));
             if (
                 item &&
@@ -499,14 +500,15 @@ export const isQuest = (leg: Leg): boolean => named([leg.until]).quests.size > 0
 export const midQuest = (leg: Leg, v: PlanView): boolean =>
     [...named([leg.until]).quests].some(q => v.quest(q) === 'started');
 
-/** The XP of the skills a leg's `until` names, and how its quests stand in the quest tab: two moments are compared by it. */
+/** The XP of the skills a leg's `until` and `alsoTrains` name, and how its quests stand in the quest tab: two moments are compared by it. */
 export function gains(leg: Leg, v: PlanView): string {
     const own = named([leg.until]);
     // any fight gives it, also one on the way that gets back what a death took
     if (own.skills.size > 1) own.skills.delete('Hitpoints');
+    const skills = new Set([...own.skills, ...(leg.alsoTrains ?? [])]);
     const xp = (skill: string) => v.state.skills.find(s => s.name.toLowerCase() === skill.toLowerCase())?.experience;
     return [
-        ...[...own.skills].sort().map(s => `${s} ${xp(s)}`),
+        ...[...skills].sort().map(s => `${s} ${xp(s)}`),
         ...[...own.quests].sort().map(q => `${q} ${v.quest(q)}`),
     ].join(', ');
 }

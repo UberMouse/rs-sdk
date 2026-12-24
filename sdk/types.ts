@@ -287,6 +287,13 @@ export interface InterfaceState {
     options: InterfaceOption[];
     /** The client's component dump of the open interface (one line per component: id, type, button, text). */
     debugInfo?: string[];
+    /** Items in the open interface with options of their own, by component: a puzzle's tiles. Absent when there are none, or the client predates it. */
+    items?: InterfaceItem[];
+}
+
+/** An inventory item in a component of the open interface: `sendUseItem(slot, opIndex, componentId)` clicks it. */
+export interface InterfaceItem extends InventoryItem {
+    componentId: number;
 }
 
 /** A clickable viewport-interface option as published in world state. */

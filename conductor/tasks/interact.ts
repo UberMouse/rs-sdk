@@ -157,6 +157,12 @@ const Params = z
             .describe(
                 'Work on under attack: auto-retaliate is off for the run, as every hit, a blocked one too, would turn the bot on its attacker and end what it is at (mining a rock beside a Hellhound). Switch the protection prayer on first (`prayer`); needs `escape` to start under attack.',
             ),
+        wayOutNext: z
+            .boolean()
+            .default(false)
+            .describe(
+                'The plan leaves this place by itself: a run that fails with the bot attacked at low HP goes to the next phase at once, which must be a way out that starts under attack (`escape`, a `travel` with `flee`), with no walk out of the fight in between.',
+            ),
         minFood: z
             .number()
             .int()
@@ -416,6 +422,7 @@ export default defineTask({
     *onEnd(ctx, { fightTaken }) {
         if (!fightTaken) yield* restoreRetaliate(ctx);
     },
+    failsToPlan: params => params.wayOutNext,
     stepTimeoutMs: STEP_TIMEOUT_MS,
     silent: SILENT,
 

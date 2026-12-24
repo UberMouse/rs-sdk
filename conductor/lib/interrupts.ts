@@ -10,7 +10,7 @@ import { EAT_ATTEMPT_TICKS, eat, eatDelayLeft } from '../actions/eat';
 import { setAutoRetaliate } from '../actions/retaliate';
 import type { GuardOutcome } from '../core/interpret';
 import { log, type Op, ticks } from '../core/op';
-import { nextBite } from './food';
+import { feeds, isQuestMeal, nextBite } from './food';
 import { DEATH_MESSAGE, lastSystemMessage, poisonedAt, poisonOnly } from './poison';
 import {
     attackable,
@@ -129,14 +129,18 @@ export interface TaskGuard<E extends object = object, N extends string = string>
 /** The name a guard has in logs, step counts and failure reasons. */
 export const guardLabel = (name: string) => `interrupt:${name}`;
 
-/** An inventory item with an Eat option; Drink items are not food here. */
-export const isFood = (item: InventoryItem): boolean => item.optionsWithIndex.some(o => /^eat$/i.test(o.text));
-/** Food items held: every item with an Eat option, counting stacks. */
+/** An inventory item with an Eat option whose bite is worth taking (lib/food.ts `feeds`); Drink items are not food here. */
+export const isFood = (item: InventoryItem): boolean =>
+    item.optionsWithIndex.some(o => /^eat$/i.test(o.text)) && feeds(item.name);
+/** Food items held (`isFood`), counting stacks. */
 export const foodCount = (state: BotWorldState): number =>
     state.inventory.filter(isFood).reduce((n, i) => n + i.count, 0);
 /** The food to eat in an emergency (lib/food.ts `nextBite`). */
 export const findFood = (state: BotWorldState): InventoryItem | undefined =>
-    nextBite(state.inventory.filter(isFood), hpMissing(state));
+    nextBite(
+        state.inventory.filter(i => isFood(i) && !isQuestMeal(i.name)),
+        hpMissing(state),
+    );
 
 const noEpisode = () => ({});
 
@@ -573,10 +577,10 @@ export const isUnlockPage = (s: BotWorldState) => /\b(can|are) now\b/i.test(dial
 /** For `dismiss`: a level-up's own pages only, the one its click opens included. */
 const levelUpPage = (s: BotWorldState, clicks: number) => isLevelUp(s) || (clicks > 0 && isUnlockPage(s));
 
-/** Took a hit (a 0 splat counts) within RECENT_HIT_TICKS. */
+/** Took a hit (a 0 splat counts) within RECENT_HIT_TICKS, and not in the life before a death: a respawn ends the fight. */
 export const recentlyHit = (s: BotWorldState): boolean => {
     const at = s.player?.combat.lastDamageTick ?? -1;
-    return at >= 0 && s.tick - at <= RECENT_HIT_TICKS;
+    return at >= 0 && s.tick - at <= RECENT_HIT_TICKS && at >= lastSystemMessage(s.gameMessages, DEATH_MESSAGE);
 };
 
 /**

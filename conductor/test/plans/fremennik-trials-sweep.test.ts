@@ -6,11 +6,17 @@ import {
     type Act,
     bankBy,
     dead,
+    eachBanked,
     eachLost,
     gain,
     has,
     hear,
+    killed,
+    landing,
+    locScript,
+    misplaced,
     need,
+    owns,
     type Paper,
     type PaperQuest,
     pay,
@@ -42,6 +48,8 @@ interface Bits {
     hp: number;
     prayer: number;
     draugen: boolean;
+    /** A wolf of the forest has hold of the bot. */
+    wolf: boolean;
     koschei: null | { form: number; blows: number; hits: boolean };
     done: boolean;
 }
@@ -117,7 +125,6 @@ const TALISMAN = 'viking_draugen_talisman_uncharged';
 const BOUND = 'viking_draugen_talisman';
 
 // ---- the places nothing walks into or out of ----
-const IN_ARENA: Tile = [2671, 10098, 2];
 const region = ([x, z, level = 0]: Tile): string => {
     if (z > 10_060 && level === 2) return 'arena';
     if (z > 9_900) return 'maze';
@@ -130,7 +137,11 @@ const to =
     (at: Tile): Act<Bits> =>
     w =>
         void (w.at = at);
-const portal = (at: Tile) => to(at);
+/** Uses the loc on a tile, by its own script. */
+const through =
+    (loc: Tile): Act<Bits> =>
+    w =>
+        void (w.at = landing(locScript(loc), w.at));
 
 const search =
     (item: string, unless: (w: W) => boolean = () => false): Act<Bits> =>
@@ -152,7 +163,7 @@ const stew =
 const lalli: Act<Bits> = (w, p) => {
     if (w.bits.olaf >= 5) {
         answer(p);
-        if (!has(w, 'viking_golden_fleece')) gain(w, 'viking_golden_fleece');
+        if (!owns(w, 'viking_golden_fleece')) gain(w, 'viking_golden_fleece');
     } else if (has(w, 'vt_useless_rock')) {
         answer(p);
         w.bits.olaf = 4;
@@ -163,7 +174,7 @@ const lalli: Act<Bits> = (w, p) => {
 };
 const askeladden: Act<Bits> = (w, p) => {
     ofTrials(w, p);
-    if (has(w, 'vt_useless_rock') || w.bits.olaf < 2 || w.bits.olaf === 7) return;
+    if (owns(w, 'vt_useless_rock') || w.bits.olaf < 2 || w.bits.olaf === 7) return;
     gain(w, 'vt_useless_rock');
     w.bits.olaf = Math.max(w.bits.olaf, 3);
 };
@@ -187,9 +198,10 @@ const sigli: Act<Bits> = (w, p) => {
     ofTrials(w, p);
     if (w.bits.sigli === 2 && has(w, BOUND)) {
         w.pack = w.pack.filter(i => i !== BOUND && i !== TALISMAN);
+        w.bank = w.bank.filter(i => i !== BOUND && i !== TALISMAN);
         w.bits.sigli = 3;
         vote(w);
-    } else if (w.bits.sigli === 2 || !has(w, TALISMAN)) {
+    } else if (w.bits.sigli === 2 ? !w.bank.includes(BOUND) : !owns(w, TALISMAN)) {
         gain(w, TALISMAN);
         w.bits.sigli = 1;
     }
@@ -200,7 +212,6 @@ const hunt: Act<Bits> = w => {
 };
 const kill: Act<Bits> = w => {
     if (!w.bits.draugen) throw new Error('no Draugen');
-    if (w.worn.length === 0) throw new Error('no weapon');
     w.bits.draugen = false;
     w.bits.sigli = 2;
     w.pack = w.pack.filter(i => i !== TALISMAN);
@@ -241,7 +252,7 @@ const koschei =
         if (!bits.koschei) throw new Error('nobody to fight');
         const low = () => {
             if (bits.hp > hitpoints / 2) return;
-            w.at = [2666, 3694];
+            through([2672, 10099, 2])(w, {});
             bits.koschei = null;
             throw new Error('low Hitpoints: out of the arena');
         };
@@ -271,7 +282,7 @@ const lose: Act<Bits> = w => {
     vote(w);
     bits.hp = hitpoints;
     bits.prayer = 70;
-    w.at = [2667, 3692, 1];
+    w.at = landing('[label,viking_honour_death]');
     hear(w, "Congratulations! You have passed the warrior's trial!");
 };
 let hitpoints = 76;
@@ -302,13 +313,15 @@ const names: Record<string, string[]> = {
     Potato: ['potato'],
     Cabbage: ['cabbage'],
 };
-/** What the bank answers to an intent. */
+/** What the bank answers to an intent; a quest item it has only when one was put there. */
 const intent = (asked: string): string[] =>
-    /axe/i.test(asked) && !/battleaxe|scimitar/i.test(asked)
-        ? ['rune_axe']
-        : /food/i.test(asked)
-          ? ['lobster']
-          : ['rune_scimitar'];
+    !asked.startsWith('{')
+        ? []
+        : /axe/i.test(asked) && !/battleaxe|scimitar/i.test(asked)
+          ? ['rune_axe']
+          : /food/i.test(asked)
+            ? ['lobster']
+            : ['rune_scimitar'];
 
 export const viking: PaperQuest<Bits> = {
     plan,
@@ -316,8 +329,17 @@ export const viking: PaperQuest<Bits> = {
     levels: { Woodcutting: 56, Crafting: 70, Fletching: 25 },
     tab: b => (b.done ? 'done' : b.begun ? 'started' : 'none'),
     npcs: w => [
-        ...(w.bits.draugen ? [{ name: 'The Draugen' }] : []),
-        ...(w.bits.koschei ? [{ name: 'Koschei the deathless', maxHp: w.bits.koschei.hits ? 255 : 100 }] : []),
+        ...(w.bits.wolf ? [{ npc: 'viking_wolf', attacks: true }] : []),
+        ...(w.bits.draugen ? [{ npc: 'viking_draugen', attacks: true }] : []),
+        ...(w.bits.koschei
+            ? [
+                  {
+                      npc: `viking_enemy${w.bits.koschei.form}`,
+                      maxHp: w.bits.koschei.hits ? 255 : 100,
+                      attacks: true,
+                  },
+              ]
+            : []),
     ],
     body: w => ({ hp: w.bits.hp, maxHp: hitpoints, prayer: w.bits.prayer }),
     way: (w, target) => {
@@ -325,7 +347,7 @@ export const viking: PaperQuest<Bits> = {
         if (from !== into) throw new Error(`no way from ${from} to ${into}`);
     },
     logOut: w => {
-        w.bits.draugen = false;
+        w.bits.draugen = w.bits.wolf = false;
         w.bits.koschei = null;
     },
     // death.rs2: one Hitpoint left
@@ -412,21 +434,23 @@ export const viking: PaperQuest<Bits> = {
             ofTrials(w, p, YES_NO);
             w.bits.thorvald = 1;
         }),
-        'maze-enter': portal([2631, 10004]),
-        'maze-p1': portal([2642, 10017]),
-        'maze-p2': portal([2651, 10004]),
-        'maze-p3': portal([2667, 10015]),
-        'maze-p4': portal([2630, 10028]),
-        'maze-p5': portal([2653, 10035]),
-        'maze-p6': portal([2668, 10026]),
-        'maze-p7': portal([2665, 10037]),
+        'maze-enter': through([2644, 3657]),
+        'maze-p1': through([2631, 10002]),
+        'maze-p2': through([2639, 10015]),
+        'maze-p3': through([2656, 10004]),
+        'maze-p4': through([2665, 10018]),
+        'maze-p5': through([2630, 10023]),
+        'maze-p6': through([2656, 10037]),
+        'maze-p7': through([2666, 10029]),
         'maze-exit': w => {
-            w.at = [2649, 3661];
+            through([2665, 10037])(w, {});
             if (w.bits.swensen === 1) vote(w);
             w.bits.swensen = 2;
         },
         ...both(['draugen-locate', 'draugen-locate-b', 'draugen-locate-c'], hunt),
-        ...both(['draugen-fight', 'draugen-fight-b'], kill),
+        ...both(['draugen-fight', 'draugen-fight-b', 'draugen-met'], kill),
+        // auto-retaliate ends a fight the plan only waits for
+        ...both(['wolf-fight', 'wolf-met', 'unread'], w => void (w.bits.wolf = false)),
         'draugen-bound': () => {},
         'olaf-branch': w => {
             need(w, 'rune_axe');
@@ -498,7 +522,8 @@ export const viking: PaperQuest<Bits> = {
             w.bits.cracker = true;
         },
         'keg-beer': w => {
-            if (!has(w, 'viking_beerkeg')) gain(w, 'viking_beerkeg');
+            if (owns(w, 'viking_beerkeg')) throw new Error('You already have a keg of beer.');
+            gain(w, 'viking_beerkeg');
         },
         'keg-swap': w => {
             need(w, 'viking_beerkeg');
@@ -525,9 +550,9 @@ export const viking: PaperQuest<Bits> = {
             if (w.bits.peer !== 2) throw new Error('the door is locked');
             enterHouse(w, {});
         },
-        'peer-up': to([2631, 3663, 2]),
-        'peer-east-up': to([2636, 3663, 2]),
-        'peer-down': to([2636, 3664]),
+        'peer-up': through([2631, 3663]),
+        'peer-east-up': through([2636, 3663]),
+        'peer-down': w => void (w.at = landing('[oploc1,viking_seer_trapdoor_open]', w.at)),
         'peer-trapdoor': () => {},
         'peer-unicorn': w => {
             if (w.bits.disks > 0) hear(w, 'There is a hole in this unicorn head where a left eye should be.');
@@ -587,11 +612,11 @@ export const viking: PaperQuest<Bits> = {
         'koschei-enter': w => {
             if (w.bits.thorvald !== 1) throw new Error('Thorvald stops you');
             if ([...w.pack, ...w.worn].some(i => /scimitar|axe/.test(i))) throw new Error('no weapons in there');
-            w.at = IN_ARENA;
+            w.at = landing('[oploc2,viking_warrior_ladder]');
             w.bits.koschei = { form: 1, blows: 0, hits: false };
         },
         'koschei-again': w => {
-            w.at = [2666, 3694];
+            through([2672, 10099, 2])(w, {});
             w.bits.koschei = null;
         },
         'koschei-fight': koschei('koschei-fight', false, false),
@@ -600,8 +625,11 @@ export const viking: PaperQuest<Bits> = {
         'koschei-last-0': lose,
         'koschei-last-1': lose,
         'koschei-after': () => {},
-        'koschei-exit': to([2667, 3692, 1]),
-        ...both(['koschei-down', 'koschei-down-b', 'koschei-down-c'], to([2667, 3694])),
+        'koschei-exit': through([2672, 10099, 2]),
+        ...both(
+            ['koschei-down', 'koschei-down-b', 'koschei-down-c'],
+            w => void (w.at = landing('[oploc1,viking_warrior_ladder_down]', w.at)),
+        ),
         'brundt-finish': w => {
             if (w.bits.votes !== 7) throw new Error(`${w.bits.votes} votes`);
             w.bits.done = true;
@@ -630,6 +658,7 @@ const fresh = (): W =>
             hp: hitpoints,
             prayer: 70,
             draugen: false,
+            wolf: false,
             koschei: null,
             done: false,
         },
@@ -637,6 +666,21 @@ const fresh = (): W =>
         [],
     );
 
+/** Restarted with a wolf of the forest at the bot. */
+const bitten = (w: W) => {
+    const next = killed(w);
+    next.bits.wolf = true;
+    return next;
+};
+
+/** Peer's house keeps what is found in it: none of that reaches a bank. */
+const outside = (w: W) => !/room|upstairs/.test(region(w.at));
+
+test('the plan names and places who and what the content has', () =>
+    expect(misplaced(plan, /Draugen|Koschei/)).toEqual([]));
+
+/** Each plays the plan from every state: on a loaded machine that takes long. */
+const WIDE = 60_000;
 describe.each([76, 99])('fremennik-trials from every state of a run, %i Hitpoints', max => {
     hitpoints = max;
     const plain = play(viking, fresh());
@@ -650,9 +694,61 @@ describe.each([76, 99])('fremennik-trials from every state of a run, %i Hitpoint
         expect(plain.stuck).toBeUndefined();
         expect(plain.path.filter(p => /^koschei-(enter|again)$/.test(p))).toEqual(['koschei-enter']);
     });
-    test('restarted', () => expect(stuck(w => [restarted(viking, w)])).toEqual([]));
-    test('dead, with nothing left', () => expect(stuck(w => [dead(viking, w)])).toEqual([]));
-    test('dead, the three things of most worth kept', () =>
-        expect(stuck(w => [{ ...dead(viking, w), pack: ['rune_scimitar', 'rune_axe'] }])).toEqual([]));
-    test('each item lost', () => expect(stuck(w => eachLost(viking, w, /^lobster/))).toEqual([]), 60_000);
+    test('restarted', () => expect(stuck(w => [restarted(viking, w)])).toEqual([]), WIDE);
+    /** Until the journal is read nothing is done but finish the fight. */
+    const onAGuess = (w: W) => {
+        const { path } = play(viking, w);
+        return path
+            .slice(0, Math.max(0, path.indexOf('journal-read')))
+            .filter(p => !/^(draugen-met|wolf-met|unread|unread-talk|koschei-.*|to-heal)$/.test(p));
+    };
+    test(
+        'killed in a fight, and begun again while it goes on',
+        () => {
+            const fights = states.filter(s => s.world.bits.draugen || s.world.bits.koschei);
+            expect(new Set(fights.map(s => s.phase)).size).toBeGreaterThan(max === 76 ? 3 : 2);
+            expect(stuck(w => (w.bits.draugen || w.bits.koschei ? [killed(w)] : []))).toEqual([]);
+            expect(fights.flatMap(s => onAGuess(killed(s.world)))).toEqual([]);
+        },
+        WIDE,
+    );
+    test(
+        'killed while a wolf has hold of the bot',
+        () => {
+            const inTown = states.filter(s => region(s.world.at) === 'town' && s.world.bits.begun);
+            expect(stuck(w => (region(w.at) === 'town' ? [bitten(w)] : []))).toEqual([]);
+            expect(inTown.flatMap(s => onAGuess(bitten(s.world)))).toEqual([]);
+        },
+        WIDE,
+    );
+    test('each form of Koschei, killed there', () => {
+        const [enter] = states.filter(s => s.phase === 'koschei-fight');
+        for (const form of [1, 2, 3, 4]) {
+            const w = killed(enter!.world);
+            w.bits.koschei = { form, blows: 0, hits: false };
+            if (form === 4) w.bits.prayer = 0;
+            expect({ form, stuck: play(viking, w).stuck }).toEqual({ form, stuck: undefined });
+        }
+    });
+    test('dead, with nothing left', () => expect(stuck(w => [dead(viking, w)])).toEqual([]), WIDE);
+    test(
+        'dead, the three things of most worth kept',
+        () => expect(stuck(w => [{ ...dead(viking, w), pack: ['rune_scimitar', 'rune_axe'] }])).toEqual([]),
+        WIDE,
+    );
+    test(
+        'each quest item in the bank',
+        () => {
+            expect(stuck(w => (outside(w) ? eachBanked(viking, w, /^(viking|vt)_/) : []))).toEqual([]);
+        },
+        WIDE,
+    );
+    test('the trades go on from the goods in the bank, not from a second 5,000 coins', () => {
+        const at = states
+            .filter(s => s.phase === 'chain-peer')
+            .flatMap(s => eachBanked(viking, s.world, /^viking_prom/));
+        for (const w of at) expect(play(viking, w).path).not.toContain('chain-askeladden');
+        expect(max === 76 ? at.length : 1).toBeGreaterThan(0);
+    });
+    test('each item lost', () => expect(stuck(w => eachLost(viking, w, /^lobster/))).toEqual([]), WIDE);
 });

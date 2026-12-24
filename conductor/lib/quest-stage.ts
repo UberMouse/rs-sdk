@@ -16,6 +16,8 @@ import { inFight } from './interrupts';
 import { journalReadBlocker } from './journal-memory';
 import type { PlanView } from './plan';
 
+export type { StageName };
+
 const FACTS = join(import.meta.dir, '../../wiki/quest-facts');
 
 type Facts = Pick<QuestFacts, 'journal' | 'complete' | 'stages'>;
@@ -53,6 +55,15 @@ export function stageIs<Q extends FactQuest>(quest: Q, ...names: StageName<Q>[])
     const wanted = new Set(names.map(n => of[n]!));
     return v => stagesSeen(v, quest)?.every(s => wanted.has(s)) ?? false;
 }
+
+/**
+ * `stage` is the lowest the quest can be at: for a stage whose page can also be printed at a later one, but only by an
+ * account the plan is not for.
+ */
+export const lowestStageIs =
+    <Q extends FactQuest>(quest: Q, stage: StageName<Q>) =>
+    (v: PlanView): boolean =>
+        stagesSeen(v, quest)?.[0] === (QUEST_STAGES[quest] as Readonly<Record<string, number>>)[stage];
 
 /** The quest is surely between two stages, both included. */
 export function stageIn<Q extends FactQuest>(

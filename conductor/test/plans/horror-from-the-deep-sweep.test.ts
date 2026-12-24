@@ -15,7 +15,7 @@ import {
     gain,
     hear,
     need,
-    owned,
+    owns,
     packFull,
     type Paper,
     type PaperQuest,
@@ -155,7 +155,7 @@ const wall =
         hear(w, `You place ${line} into the slot in the wall.`);
     };
 const NEXT = { air: 'water', water: 'melee', melee: 'earth', earth: 'fire', fire: 'ranged', ranged: 'air' } as const;
-const IDS = { jr: 1347, air: 1351, water: 1352, melee: 1356, earth: 1354, fire: 1353, ranged: 1355 } as const;
+const foeNamed = (foe: string) => (foe === 'jr' ? 'horror_dagannoth_jr4' : `horror_dagganoth_${foe}`);
 const spend = (w: W, runes: Record<string, number>) => {
     for (const [rune, n] of Object.entries(runes)) {
         const left = count(w, rune) - n;
@@ -237,7 +237,7 @@ const quest: PaperQuest<Bits> = {
                 ? 'I found Jossik in an underground cavern. I must defeat these sea monsters to save him!'
                 : '',
         ].join(' '),
-    npcs: ({ bits: { foe } }) => (foe ? [{ name: foe === 'jr' ? 'Dagannoth' : 'Dagannoth mother', id: IDS[foe] }] : []),
+    npcs: ({ bits: { foe } }) => (foe ? [{ npc: foeNamed(foe) }] : []),
     logOut: w => {
         delete w.bits.foe;
     },
@@ -270,7 +270,7 @@ const quest: PaperQuest<Bits> = {
         'pipe-in': through('yard', [2552, 3558, 0]),
         'pipe-in-again': through('yard', [2552, 3558, 0]),
         gunnjorn: w => {
-            if (w.bits.unlocked || (w.bits.keyGiven && owned(w, 'horror_key'))) return;
+            if (w.bits.unlocked || (w.bits.keyGiven && owns(w, 'horror_key'))) return;
             if (w.pack.length >= 28) throw new Error("apparently you don't have any room");
             gain(w, 'horror_key');
             w.bits.keyGiven = true;
@@ -368,7 +368,7 @@ describe.each([
     test('each item banked, and all of it', () =>
         expect(
             stuck(w => [
-                ...eachBanked(quest, w, /^$/),
+                ...eachBanked(quest, w, /./),
                 { ...restarted(quest, w), at: [2725, 3491, 0] as Tile, pack: [], bank: w.pack },
             ]),
         ).toEqual([]));

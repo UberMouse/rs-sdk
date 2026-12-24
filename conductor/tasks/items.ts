@@ -111,6 +111,11 @@ const Params = z
             .array(
                 z.object({
                     item: patternParam('The inventory item to drop, by name.'),
+                    id: z
+                        .number()
+                        .int()
+                        .optional()
+                        .describe('Its obj id, for items that share a name (every unidentified herb is a "Herb").'),
                     count: z
                         .number()
                         .int()
@@ -214,6 +219,10 @@ function combineDone(ctx: Ctx, s: BotWorldState = ctx.state()): boolean {
 const answers = (ctx: Ctx): string[] => (ctx.params.combine?.choice ? [ctx.params.combine.choice] : ctx.params.choices);
 
 // --- drop ---
+/** What a drop entry names in the pack. */
+const dropHeld = (s: BotWorldState, { item, id }: { item: string; id?: number }) =>
+    s.inventory.filter(i => matcher(item).test(i.name) && (id === undefined || i.id === id));
+
 /** Slots holding the entry's item: by the pinned obj id once there is one, else every name match. */
 const slotsHeld = (s: BotWorldState, pattern: string, id?: number) =>
     s.inventory.filter(i => matcher(pattern).test(i.name) && (id === undefined || id < 0 || i.id === id)).length;
@@ -290,7 +299,7 @@ export default defineTask({
         'Give exactly one of `combine`, `drop`, `unequip`, `equip`.',
         '`choices` belongs to `drop`.',
         'A `combine` name that matches several different items in the pack must be `{ name, id }`.',
-        'A `drop` name that matches different items is refused: name one exactly.',
+        'A `drop` name that matches different items is refused: name one exactly, or give its `id`.',
     ],
     spots: [
         'Camelot magic symbol {x:2780,z:3515} (Merlin\'s Crystal): Bat bones dropped on it summon Thrantax and stay in the pack; the drop opens his dialog: {"drop":[{"item":"^Bat bones$"}],"at":{"x":2780,"z":3515,"tolerance":1},"choices":["Snarthon Candtrick Termanto"]}.',
@@ -325,11 +334,11 @@ export default defineTask({
             }
         }
         for (const d of p.drop ?? []) {
-            const held = s.inventory.filter(i => matcher(d.item).test(i.name));
+            const held = dropHeld(s, d);
             if (held.length === 0) return `no ${d.item} in the inventory to drop`;
             const names = [...new Set(held.map(i => i.name))];
             if (new Set(held.map(i => i.id)).size > 1)
-                return `${d.item} matches several different items (${names.join(', ')}): name one exactly`;
+                return `${d.item} matches several different items (${names.join(', ')}): name one exactly or give its id`;
             if (held.length < d.count) return `${held.length} slots of ${d.item} in the inventory, ${d.count} to drop`;
         }
         if (p.unequip) {
@@ -356,9 +365,7 @@ export default defineTask({
             run(ctx) {
                 const { combine, drop: dropping } = ctx.params;
                 const s = ctx.state();
-                ctx.memory.ids = (dropping ?? []).map(
-                    d => s.inventory.find(i => matcher(d.item).test(i.name))?.id ?? -1,
-                );
+                ctx.memory.ids = (dropping ?? []).map(d => dropHeld(s, d)[0]?.id ?? -1);
                 ctx.memory.base = combine
                     ? combineCounts(s, combine)
                     : (dropping ?? []).map((d, i) => slotsHeld(s, d.item, ctx.memory.ids[i]));
@@ -453,15 +460,12 @@ export default defineTask({
                 const entry = ctx.params.drop?.[i];
                 if (!entry) return;
                 const pinned = ctx.memory.ids[i]!;
-                const held = new Set(
-                    ctx
-                        .state()
-                        .inventory.filter(it => matcher(entry.item).test(it.name))
-                        .map(it => it.id),
-                );
+                const held = new Set(dropHeld(ctx.state(), entry).map(it => it.id));
                 if (held.size > 1 || (held.size === 1 && !held.has(pinned)))
                     return { fail: `${entry.item} matches several different items now: name one exactly` };
-                const dropped = yield* drop(ctx, matcher(entry.item), dropLeft(ctx, i), { untilDialog: true });
+                const dropped = yield* drop(ctx, entry.id ?? matcher(entry.item), dropLeft(ctx, i), {
+                    untilDialog: true,
+                });
                 if (dropped.ok) {
                     DROP_FAILS.clear(ctx);
                     if (dropped.dialogOpened) {

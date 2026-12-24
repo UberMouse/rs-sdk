@@ -129,12 +129,20 @@ export const TASK_ROWS: Readonly<Record<string, TaskRow>> = {
         made: { skill: 'Prayer', unit: 'ghasts killed', thing: ['ghast', 'ghasts'] },
     },
     goutweed: { doing: () => 'Stealing goutweed from the trolls', fills: true },
+    'hand-over': {
+        doing: (p, at) => {
+            const [give, get] = [listed(names(p.give)), listed(names(p.get))];
+            const deal = [give && `giving ${give}`, get && `getting ${get}`].filter(Boolean).join(' and ');
+            return `Trading with the partner account${at}${deal ? `: ${deal}` : ''}`;
+        },
+    },
     herd: { doing: (p, at) => `Driving ${nameOf(p.name)}${at}` },
     herblore: {
         doing: () => 'Making potions',
         made: { skill: 'Herblore', unit: 'potions made and herbs cleaned', thing: HERB },
         uses: () => /^Vial of water$|potion \(unf\)$/i,
     },
+    iban: { doing: () => 'Throwing the doll of Iban into the pit' },
     interact: {
         doing: (p, at) => {
             const on = nameOf(p.name);
@@ -144,6 +152,7 @@ export const TASK_ROWS: Readonly<Record<string, TaskRow>> = {
             return `${does || 'Using'}: ${on}${at}`;
         },
     },
+    isafdar: { doing: (_, at) => `Finding the way through the elves' forest${at}` },
     items: {
         doing: p => {
             if (Array.isArray(p.equip) && p.equip.length) return `Putting on ${listed(names(p.equip))}`;
@@ -168,6 +177,7 @@ export const TASK_ROWS: Readonly<Record<string, TaskRow>> = {
         doing: p => `Making ${spell(p.altar)} runes`,
         made: { skill: 'Runecraft', unit: 'loads crafted', thing: ['load', 'loads'] },
     },
+    'regicide-still': { doing: () => 'Distilling naphtha from coal-tar' },
     runecraft: {
         doing: p => `Making ${spell(p.altar)} runes`,
         made: { skill: 'Runecraft', unit: 'loads crafted', thing: ['load', 'loads'] },
@@ -193,6 +203,10 @@ export const TASK_ROWS: Readonly<Record<string, TaskRow>> = {
         made: { skill: 'Smithing', unit: 'made', thing: ['piece', 'pieces'] },
         uses: p => (p.mode === 'smelt' ? / ore$|^Coal$/i : new RegExp(`^${nameOf(p.bar)} bar$`, 'i')),
     },
+    'cast-pen': {
+        doing: (p, at) => `Casting spells at ${nameOf((p.targets as string[] | undefined)?.[0])}s${at}`,
+        made: { skill: 'Magic', unit: 'casts', thing: ['cast', 'casts'] },
+    },
     'spell-items': {
         doing: p => `Casting ${spell(p.spell)} on ${nameOf(p.item)}`,
         made: { skill: 'Magic', unit: 'casts', thing: ['cast', 'casts'] },
@@ -213,6 +227,7 @@ export const TASK_ROWS: Readonly<Record<string, TaskRow>> = {
         made: { skill: 'Thieving', unit: 'picked', thing: ['pocket', 'pockets'] },
     },
     travel: { doing: (_, at) => (at ? `Walking to ${at.replace(/^ in /, '')}` : 'Walking to the next place') },
+    'underground-pass': { doing: () => 'Finding the way through the Underground Pass' },
     wait: { doing: () => 'Waiting for something to happen' },
     weed: { doing: (_, at) => `Weeding the herbs${at}` },
     woodcutting: {

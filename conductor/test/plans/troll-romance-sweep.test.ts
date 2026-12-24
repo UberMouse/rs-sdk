@@ -14,6 +14,7 @@ import {
     hand,
     hear,
     need,
+    owns,
     packFull,
     type Paper,
     type PaperQuest,
@@ -137,7 +138,7 @@ const trollRomance: PaperQuest<Bits> = {
                 'I should talk to Ug to get my reward.',
             ][stage],
         ].join(' '),
-    npcs: w => (w.bits.arrg ? [{ name: 'Arrg' }] : []),
+    npcs: w => (w.bits.arrg ? [{ npc: 'trollromance_arrg_attackable' }] : []),
     logOut: w => {
         w.bits.arrg = false;
         stow(w);
@@ -148,6 +149,9 @@ const trollRomance: PaperQuest<Bits> = {
     },
     acts: {
         'to-heal': w => void (w.at = [3185, 3440, 0]),
+        ...Object.fromEntries(
+            ['fetch-sled', 'fetch-wax', 'fetch-flower'].map(n => [n, bankBy<Bits>(() => [])] as const),
+        ),
         kit: bankBy(asked => [OBJS[asked]!]),
         'wax-mix': w => {
             need(w, 'cake_tin');
@@ -166,7 +170,11 @@ const trollRomance: PaperQuest<Bits> = {
         tenzing: step(2, "Why don't you ask Dunstan. He's always helped me with my spiked boots."),
         dunstan: step(3, 'I should have my designs ready by the time you have brought me all the materials.'),
         'dunstan-sled': makes,
-        'dunstan-lost': makes,
+        // no "I've lost my sled." while the plain one lies in the bank (death_smithy.rs2:96)
+        'dunstan-lost': (w, p) => {
+            if (owns(w, SLED)) throw new Error('the choice is not offered');
+            makes(w, p);
+        },
         'dunstan-another': makes,
         'hut-door': () => {},
         'hut-door-b': () => {},
@@ -272,7 +280,7 @@ describe.each([
     test('dead, with nothing left', () => expect(stuck(w => [dead(quest, w)])).toEqual([]));
     test('each item banked, and all of it', () =>
         expect(
-            stuck(w => [...eachBanked(quest, w, /^$/), { ...restarted(quest, w), at: BANK, pack: [], bank: w.pack }]),
+            stuck(w => [...eachBanked(quest, w, /./), { ...restarted(quest, w), at: BANK, pack: [], bank: w.pack }]),
         ).toEqual([]));
     test('each item lost', () => expect(stuck(w => eachLost(quest, w, /^$/))).toEqual([]), 60_000);
     test('what it names is in the content', () => expect(offContent(quest, plain.states)).toEqual([]), 60_000);

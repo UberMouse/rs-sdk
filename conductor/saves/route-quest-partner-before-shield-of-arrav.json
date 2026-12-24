@@ -1,0 +1,209 @@
+{
+    "name": "route-quest-partner-before-shield-of-arrav",
+    "purpose": "The partner account before Shield of Arrav: as route-quest-before-shield-of-arrav, on Varrock square, quest not started. Plays plans/shield-of-arrav-partner.ts.",
+    "source": {
+        "kind": "generated",
+        "spec": {
+            "position": {
+                "x": 3212,
+                "z": 3422
+            },
+            "skills": {
+                "Attack": 92,
+                "Strength": 83,
+                "Defence": 40,
+                "Hitpoints": 70,
+                "Prayer": 47,
+                "Magic": 40,
+                "Mining": 49,
+                "Cooking": 54,
+                "Fishing": 40,
+                "Thieving": 57,
+                "Smithing": 40,
+                "Crafting": 35,
+                "Woodcutting": 56,
+                "Herblore": 10,
+                "Ranged": 30
+            },
+            "inventory": [
+                {
+                    "id": 995,
+                    "count": 200
+                },
+                {
+                    "id": 373,
+                    "count": 1
+                },
+                {
+                    "id": 373,
+                    "count": 1
+                },
+                {
+                    "id": 373,
+                    "count": 1
+                },
+                {
+                    "id": 373,
+                    "count": 1
+                },
+                {
+                    "id": 373,
+                    "count": 1
+                },
+                {
+                    "id": 373,
+                    "count": 1
+                },
+                {
+                    "id": 373,
+                    "count": 1
+                },
+                {
+                    "id": 373,
+                    "count": 1
+                }
+            ],
+            "equipment": [
+                {
+                    "id": 1333,
+                    "count": 1,
+                    "slot": 3
+                }
+            ]
+        }
+    },
+    "sha1": "b21b04e9a1cb6badaa3fe3318f6af0d24cd715e7",
+    "createdAt": "2026-12-24T11:32:51.106Z",
+    "saveVersion": 6,
+    "summary": {
+        "position": {
+            "x": 3212,
+            "z": 3422,
+            "level": 0
+        },
+        "levels": {
+            "Attack": 92,
+            "Defence": 40,
+            "Strength": 83,
+            "Hitpoints": 70,
+            "Ranged": 30,
+            "Prayer": 47,
+            "Magic": 40,
+            "Cooking": 54,
+            "Woodcutting": 56,
+            "Fishing": 40,
+            "Crafting": 35,
+            "Smithing": 40,
+            "Mining": 49,
+            "Herblore": 10,
+            "Thieving": 57
+        },
+        "current": {
+            "Attack": 92,
+            "Defence": 40,
+            "Strength": 83,
+            "Hitpoints": 70,
+            "Ranged": 30,
+            "Prayer": 47,
+            "Magic": 40,
+            "Cooking": 54,
+            "Woodcutting": 56,
+            "Fletching": 1,
+            "Fishing": 40,
+            "Firemaking": 1,
+            "Crafting": 35,
+            "Smithing": 40,
+            "Mining": 49,
+            "Herblore": 10,
+            "Agility": 1,
+            "Thieving": 57,
+            "Slayer": 1,
+            "Runecraft": 1
+        },
+        "inventory": [
+            {
+                "id": 995,
+                "name": "coins",
+                "count": 200
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            }
+        ],
+        "worn": [
+            {
+                "id": 1333,
+                "name": "rune_scimitar",
+                "count": 1
+            }
+        ],
+        "bank": [],
+        "varps": {
+            "4": -1,
+            "9": -1,
+            "13": -1,
+            "16": -1,
+            "28": -1,
+            "41": -1,
+            "54": -1,
+            "55": -1,
+            "56": -1,
+            "64": -1,
+            "104": -1,
+            "119": -1,
+            "120": -1,
+            "121": -1,
+            "123": -1,
+            "126": -1,
+            "163": -1,
+            "181": -1,
+            "205": -1,
+            "209": -1,
+            "217": -1,
+            "218": -1,
+            "257": -1,
+            "275": -1,
+            "276": -1,
+            "281": 1000,
+            "284": -1
+        },
+        "ironman": null
+    }
+}

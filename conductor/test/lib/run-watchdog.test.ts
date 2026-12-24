@@ -834,6 +834,22 @@ describe('an item goal banked only when the phase ends', () => {
         expect(stalls([report(60_000, 1000), report(now - 60_000, 1000)]).length).toBe(1);
     });
 
+    describe('a goal of coins held', () => {
+        // plans/market-coins.ts as MagicRead played it: 653 to 25,653 coins on Knights, all its XP Thieving
+        const reads = { coins: 653, "level('Magic')": 66, "shelf('Magic Guild Store', 'Nature rune')": { count: 890 } };
+        const held = planEvents.map(e => (e.type === 'select' ? { ...e, planReads: reads, progress: '653|93|0' } : e));
+        const stalled = (reports: LogEvent[]) =>
+            check({ events: held, phaseEvents: reports, now }).filter(f => f.signal === 'stall');
+        test('rising is progress', () => {
+            expect(stalled([report(60_000, 653), report(now - 60_000, 25_653)])).toEqual([]);
+        });
+        test('standing still stalls, and so do coins that rose long ago', () => {
+            expect(stalled([report(60_000, 653), report(now - 60_000, 653)])).toHaveLength(1);
+            const rose = [report(60_000, 653), report(90_000, 25_653)];
+            expect(stalled([...rose, report(now - 60_000, 25_653)])).toHaveLength(1);
+        });
+    });
+
     test('a non-goal item rising still stalls', () => {
         expect(stalls([other(60_000, 1), other(now - 60_000, 20)]).length).toBe(1);
     });

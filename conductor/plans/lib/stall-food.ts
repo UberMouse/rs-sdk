@@ -21,11 +21,14 @@ const KNIGHTS = { x: 2659, z: 3308, radius: 20 };
 export const STALL = { x: 2667, z: 3310 };
 export const EAST_OF_STALL = { x: 2670, z: 3310, radius: 1 };
 /** What a trip to the stall brings, about 115 Hitpoints: the walk is a few ticks, so no more than a fight's worth. */
-const FILL = 12;
-/** Enough for a few of a guard's hits. */
-const SAFE_HP = 10;
+export const FILL = 12;
+/** What the server says of a theft that brought something (thieving.rs2); the animation alone may be a lost one. */
+const LOOTED = '^You steal ';
+/** Thefts in a row that brought nothing, 5 to 9 ticks each: longer than another thief takes to fill his pack several times. */
+const MAX_LOSSES = 400;
+/** Enough for a few of a guard's hits; of an account with under 15 Hitpoints not all, which are hundreds of ticks coming back. */
+const safeHp = (v: PlanView) => Math.min(10, Math.ceil(0.7 * v.hp.max));
 export const atStall = (v: PlanView) => v.within(EAST_OF_STALL);
-const filling = (v: PlanView) => v.free > 0 && (food(v) < 2 || (atStall(v) && food(v) < FILL));
 /**
  * Nothing to eat below half its Hitpoints: there every guarded step stands until they come back, 100 ticks each. So
  * straight to the stall, by steps that go on.
@@ -36,10 +39,17 @@ export const stallFull = (v: PlanView) =>
 const underAttack = (v: PlanView) => isAttacked(v.state);
 
 /**
- * Picks the knights' pockets until `done`, stealing food as it runs out, while `on` holds. Its phases: to-stall, rest,
- * steal, refill, knights.
+ * thieving's eating params at a share of the Hitpoints, but never fewer than 6 left: a catch takes 3, and with 10 in all a
+ * guard's hit on top must not kill.
  */
-export const knightsOnStallFood = (done: (v: PlanView) => boolean, on: (v: PlanView) => boolean = () => true) => {
+export const eatsBelow = (v: PlanView, share: number) => {
+    const few = 6.5 / Math.max(10, v.hp.max);
+    return few > share ? { eatBelow: Math.min(0.65, few), eatAtOnce: true } : { eatBelow: share };
+};
+
+/** Steals food from the stall as it runs out, `fill` of it a trip, while `on` holds. Its phases: to-stall, rest, steal, refill. */
+export const stallFood = (on: (v: PlanView) => boolean, fill: (v: PlanView) => number = () => FILL) => {
+    const filling = (v: PlanView) => v.free > 0 && (food(v) < 2 || (atStall(v) && food(v) < fill(v)));
     /** Within reach of the stall: from elsewhere the walk to the knights comes first. */
     const hungry = (v: PlanView) => on(v) && v.within(KNIGHT_AREA) && filling(v);
     return [
@@ -54,20 +64,30 @@ export const knightsOnStallFood = (done: (v: PlanView) => boolean, on: (v: PlanV
             { ticks: 500 },
             {
                 name: 'rest',
-                when: v => hungry(v) && food(v) === 0 && v.hp.current < SAFE_HP,
-                until: v => v.hp.current >= SAFE_HP,
+                when: v => hungry(v) && food(v) === 0 && v.hp.current < safeHp(v),
+                until: v => v.hp.current >= safeHp(v),
             },
         ),
         // A theft shows within 3 ticks (44 of 44 in three runs). With the stall's Baker looking on nothing happens and no
-        // message comes, so the click is made again soon: he looks away as he wanders.
+        // message comes, so the click is made again soon: he looks away as he wanders. Of two thieves on one tick only the
+        // first gets anything, and in step the same one loses every time, so done means loot and a loss is tried again:
+        // ended done, three of them read as a plan with nothing left to do.
         phase(
             interact,
-            { target: 'loc', name: "^Baker's stall$", option: '^Steal', tile: STALL, escape: true, waitTicks: 4 },
+            {
+                target: 'loc',
+                name: "^Baker's stall$",
+                option: '^Steal',
+                tile: STALL,
+                escape: true,
+                waitTicks: 4,
+                expect: LOOTED,
+            },
             {
                 name: 'steal',
                 when: v => hungry(v) && (starving(v) || (stallFull(v) && !underAttack(v))),
                 onFail: 'retry',
-                maxFails: 80,
+                maxFails: MAX_LOSSES,
             },
         ),
         // Under attack the stall refuses every theft: this wait is refused too, and the plan then leaves the fight.
@@ -83,17 +103,20 @@ export const knightsOnStallFood = (done: (v: PlanView) => boolean, on: (v: PlanV
                 maxFails: 3,
             },
         ),
-        phase(
-            thieving,
-            { npc: 'Knight of Ardougne', area: KNIGHTS, food: STALL_FOOD, eatBelow: 0.35 },
-            {
-                name: 'knights',
-                when: on,
-                // A stun landing with an eat discards it, and the low-HP guard then fails the run: run it again, to eat
-                onFail: 'retry',
-                maxFails: 5,
-                until: v => done(v) || (food(v) < 2 && v.hp.current < 0.7 * v.hp.max),
-            },
-        ),
     ];
 };
+
+/**
+ * Picks the knights' pockets until `done`, stealing food as it runs out, while `on` holds. Its phases: `stallFood`'s, knights.
+ */
+export const knightsOnStallFood = (done: (v: PlanView) => boolean, on: (v: PlanView) => boolean = () => true) => [
+    ...stallFood(on),
+    phase(thieving, v => ({ npc: 'Knight of Ardougne', area: KNIGHTS, food: STALL_FOOD, ...eatsBelow(v, 0.35) }), {
+        name: 'knights',
+        when: on,
+        // A stun landing with an eat discards it, and the low-HP guard then fails the run: run it again, to eat
+        onFail: 'retry',
+        maxFails: 5,
+        until: v => done(v) || (food(v) < 2 && v.hp.current < 0.7 * v.hp.max),
+    }),
+];

@@ -14,6 +14,7 @@ import { dropPaceRecord, paceRecordPath } from '../../lib/pace-record';
 import { dropRestocks, restocksPath } from '../../lib/restock';
 import { routeFailuresPath } from '../../lib/route-failures';
 import { dropShopLedger, shopLedgerPath } from '../../lib/shop-ledger';
+import { gridRecordPath } from '../../lib/grid-memory';
 import { theftRecordPath } from '../../lib/theft-memory';
 import { errMessage, fileStamp } from '../../lib/util';
 import { whileTimePasses } from '../../local/clock/stack';
@@ -247,6 +248,7 @@ export async function writeSave(
     // how the other life's legs failed would refuse this one's (`repeat-failure`), and nobody remembers its thefts
     rmSync(routeFailuresPath(env.username), { force: true });
     rmSync(theftRecordPath(env.username), { force: true });
+    rmSync(gridRecordPath(env.username), { force: true });
     atomicWrite(before.path, bytes);
     const after = await saveStatus(env);
     if (after.source !== 'file' || after.sha1 !== sha1(bytes)) {

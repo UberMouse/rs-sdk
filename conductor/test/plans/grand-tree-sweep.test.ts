@@ -6,11 +6,16 @@ import {
     type Act,
     bankBy,
     dead,
+    eachBanked,
     eachLost,
     gain,
     has,
     hear,
+    killed,
+    landing,
+    misplaced,
     need,
+    owns,
     type Paper,
     type PaperQuest,
     pay,
@@ -60,7 +65,7 @@ const JOURNAL: [from: number, to: number, text: string][] = [
 ];
 const TWIGS = ['grandtree_twigt', 'grandtree_twigu', 'grandtree_twigz', 'grandtree_twigo'];
 const SQUARE: Tile = [2465, 3489, 0];
-const UP_THE_TREE: Tile = [2466, 3496, 3];
+const TRAPDOOR_UP = landing('[label,grandtree_narnode_back_up]');
 
 const inBox = ([x, z]: Tile, x1: number, x2: number, z1: number, z2: number) =>
     x >= x1 && x <= x2 && z >= z1 && z <= z2;
@@ -83,12 +88,13 @@ const at = (stage: number, w: W) => {
     if (w.bits.stage !== stage) throw new Error(`nothing for him to say at stage ${w.bits.stage}`);
 };
 const twigsAgain = (w: W) => {
+    w.bank = w.bank.filter(i => !TWIGS.includes(i));
     w.pack = w.pack.filter(i => !TWIGS.includes(i));
     gain(w, ...TWIGS);
 };
 const kingAt120: Act<Bits> = w => {
     at(120, w);
-    if (!TWIGS.every(t => has(w, t))) twigsAgain(w);
+    if (!TWIGS.every(t => owns(w, t))) twigsAgain(w);
 };
 const finish: Act<Bits> = w => {
     at(150, w);
@@ -125,7 +131,7 @@ const GEAR: Record<string, string[]> = {
 const fromBank = bankBy<Bits>(asked => GEAR[asked] ?? []);
 const root: Act<Bits> = (w, p) => {
     const { x, z } = p.tile as { x: number; z: number };
-    if (w.bits.stage === 150 && x * 10_000 + z === w.bits.rock && !has(w, 'grandtree_daconiarock'))
+    if (w.bits.stage === 150 && x * 10_000 + z === w.bits.rock && !owns(w, 'grandtree_daconiarock'))
         gain(w, 'grandtree_daconiarock');
     else hear(w, "You search the root but don't find anything.");
 };
@@ -137,8 +143,8 @@ const grandTree: PaperQuest<Bits> = {
     tab: b => (b.stage === 0 ? 'none' : b.stage === 160 ? 'done' : 'started'),
     others: ({ bits }): Record<string, 'done'> => (bits.friend ? { tree: 'done' } : {}),
     npcs: w => [
-        ...(w.bits.demon ? [{ name: 'Black demon' }] : []),
-        ...(inBox(w.at, 2948, 2962, 3018, 3035) ? [{ name: 'Foreman' }] : []),
+        ...(w.bits.demon ? [{ npc: 'grandtree_blackdemon', attacks: true }] : []),
+        ...(inBox(w.at, 2948, 2962, 3018, 3035) ? [{ npc: 'grandtree_foreman' }] : []),
     ],
     way: (w, target) => {
         const [from, into] = [region(w.at), region(target)];
@@ -168,6 +174,8 @@ const grandTree: PaperQuest<Bits> = {
         ...Object.fromEntries(phases.filter(n => n.startsWith('gear-bank')).map(n => [n, fromBank])),
         'to-heal': to([3185, 3440]),
         'start-bank': fromBank,
+        'banked-pieces': fromBank,
+        'roots-bare': to([2465, 3493, 0]),
         fare: fromBank,
         'femi-fee': fromBank,
         'drop-journal': drops('grandtree_journal'),
@@ -179,7 +187,7 @@ const grandTree: PaperQuest<Bits> = {
         'wear-mithril-platelegs': wears('mithril_platelegs'),
         'king-start': w => {
             at(0, w);
-            w.at = [2464, 9895, 0];
+            w.at = landing('[opnpc1,grandtree_narnode]', w.at);
             hear(w, 'Not here, follow me.');
         },
         'king-help-talk': w => {
@@ -187,7 +195,7 @@ const grandTree: PaperQuest<Bits> = {
             gain(w, 'grandtree_barksample', 'grandtree_translationbook');
             w.bits.stage = 10;
             hear(w, "I'll show you the way back up.");
-            w.at = [2465, 3495, 0];
+            w.at = TRAPDOOR_UP;
         },
         'king-bark': w => {
             at(10, w);
@@ -216,7 +224,7 @@ const grandTree: PaperQuest<Bits> = {
         'charlie-prisoner': charlie,
         'charlie-anita': charlie,
         'cupboard-search': w => {
-            if (![60, 70].includes(w.bits.stage) || has(w, 'grandtree_journal')) return;
+            if (![60, 70].includes(w.bits.stage) || owns(w, 'grandtree_journal')) return;
             gain(w, 'grandtree_journal');
             w.bits.stage = 70;
         },
@@ -224,20 +232,20 @@ const grandTree: PaperQuest<Bits> = {
             at(70, w);
             w.bits.stage = 80;
             hear(w, "I'm sorry again Traveller. Take the glider: speak to the glider pilot.");
-            w.at = UP_THE_TREE;
+            w.at = landing('[opnpc1,grandtree_glough]');
         },
         pilot: w => {
             at(80, w);
-            w.at = [2917, 3054, 0];
+            w.at = landing('[opnpc1,gnomepilot]');
         },
         'shipyard-gate': w => {
             if (w.bits.stage < 80) throw new Error('The gate is locked.');
             w.at = [2947, 3042, 0];
         },
         foreman: w => {
-            if (![80, 90].includes(w.bits.stage) || has(w, 'grandtree_order')) throw new Error('too busy to talk');
+            if (![80, 90].includes(w.bits.stage) || owns(w, 'grandtree_order')) throw new Error('too busy to talk');
             hear(w, "Hmm...in that case we'd better go to my office.");
-            w.at = [2954, 3025, 0];
+            w.at = landing('[opnpc1,grandtree_foreman]');
         },
         'foreman-quiz': w => {
             gain(w, 'grandtree_order');
@@ -257,19 +265,19 @@ const grandTree: PaperQuest<Bits> = {
                 throw new Error('no fee');
             }
             pay(w, 1000);
-            w.at = [2459, 3409, 0];
+            w.at = landing('[label,grandtree_femi_sneakin]');
         },
         'femi-free': () => {
             throw new Error('she wants to be paid');
         },
         anita: w => {
             if (![100, 110].includes(w.bits.stage)) throw new Error('Anita is busy cleaning.');
-            if (!has(w, 'grandtree_gloughskey')) gain(w, 'grandtree_gloughskey');
+            if (!owns(w, 'grandtree_gloughskey')) gain(w, 'grandtree_gloughskey');
         },
         chest: w => {
             need(w, 'grandtree_gloughskey');
             if (![100, 110].includes(w.bits.stage)) throw new Error('You search the chest but find nothing.');
-            if (!has(w, 'grandtree_invasionplans')) gain(w, 'grandtree_invasionplans');
+            if (!owns(w, 'grandtree_invasionplans')) gain(w, 'grandtree_invasionplans');
             w.bits.stage = 110;
         },
         'king-plans': w => {
@@ -298,7 +306,7 @@ const grandTree: PaperQuest<Bits> = {
         ),
         trapdoor: w => {
             if (w.bits.stage < 130) throw new Error("The trapdoor won't open.");
-            w.at = [2491, 9864, 0];
+            w.at = landing('[oploc1,grandtree_trapdoorclosed]');
             if (w.bits.stage > 130) return;
             hear(w, 'You really are becoming a headache!');
             w.bits.demon = true;
@@ -349,6 +357,10 @@ const fresh = (o: Partial<Bits> = {}): W =>
         [],
     );
 
+test('the plan names and places who and what the content has', () =>
+    // Charlie is brought by a script, too (quest_grandtree.rs2:20)
+    expect(misplaced(plan, /Black Demon|Charlie/i)).toEqual([]));
+
 describe.each([
     ['past Tree Gnome Village', {}],
     ['kept out by the guard', { friend: false }],
@@ -377,6 +389,18 @@ describe.each([
             ).toEqual([]),
         60_000,
     );
+    test(
+        'each quest item in the bank',
+        () => expect(stuck(w => eachBanked(grandTree, w, /^grandtree_/))).toEqual([]),
+        60_000,
+    );
+    test('killed beside the demon, and begun again while it fights', () => {
+        const fights = plain.states.filter(s => s.world.bits.demon);
+        expect(fights.length).toBeGreaterThan(0);
+        expect(stuck(w => (w.bits.demon ? [killed(w)] : []))).toEqual([]);
+        // fought before any walk or talk: the journal does not open there
+        for (const { world } of fights) expect(play(grandTree, killed(world)).path[0]).toBe('demon');
+    });
     test('the demon gone before it died', () =>
         expect(play(grandTree, fresh({ ...o, vanishes: true })).stuck).toBeUndefined());
     test('no prayer left for the demon', () =>

@@ -23,6 +23,11 @@ export function readDurableState(
     }
 }
 
+/** The line of bots/<name>/bot.env that names the one account the bot may trade with (actions/hand-over.ts). */
+export const PARTNER_ENV = 'RS_PARTNER';
+/** That account's name, or undefined for a bot that has none: loadBotEnv exports it for the run's own bot only. */
+export const partnerName = (): string | undefined => process.env[PARTNER_ENV]?.trim() || undefined;
+
 export interface BotEnv {
     username: string;
     password: string;
@@ -51,6 +56,8 @@ export function loadBotEnv(name: string, root: string = REPO_ROOT): BotEnv {
     // loadEnvFile exports only the keys a file has, so another bot's GATEWAY_URL (an instance's) would
     // otherwise carry over into this bot's connection.
     if (!raw.GATEWAY_URL) delete process.env.GATEWAY_URL;
+    // Nor another bot's partner: the only account this one may trade with.
+    if (!raw[PARTNER_ENV]) delete process.env[PARTNER_ENV];
     const server = raw.SERVER || undefined;
     const webOrigin = webOriginFor(server);
     const gatewayOrigin = raw.GATEWAY_URL ? httpOriginOf(raw.GATEWAY_URL) : webOrigin;

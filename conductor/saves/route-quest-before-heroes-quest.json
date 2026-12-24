@@ -1,0 +1,460 @@
+{
+    "name": "route-quest-before-heroes-quest",
+    "purpose": "Quest points route before Heroes' Quest (reports/skill-records/quests.md section 4, step 8): levels from quest XP only, Falador square; adamant armour, Rune scimitar, bronze pickaxe, vial of water, tinderbox, logs, teleport runes, 10 Swordfish, the Ardougne teleport scroll read; in the bank maple shortbow, 100 steel arrows, anti-dragon shield (Dragon Slayer). Plays plans/heroes-quest.ts with a partner.",
+    "source": {
+        "kind": "generated",
+        "spec": {
+            "position": {
+                "x": 2965,
+                "z": 3380
+            },
+            "skills": {
+                "Attack": 92,
+                "Strength": 90,
+                "Defence": 86,
+                "Hitpoints": 80,
+                "Prayer": 59,
+                "Magic": 88,
+                "Mining": 88,
+                "Cooking": 54,
+                "Fishing": 58,
+                "Herblore": 46,
+                "Thieving": 57,
+                "Smithing": 82,
+                "Crafting": 59,
+                "Woodcutting": 68,
+                "Agility": 60,
+                "Ranged": 30,
+                "Fletching": 62,
+                "Firemaking": 30
+            },
+            "inventory": [
+                {
+                    "id": 995,
+                    "count": 5000
+                },
+                {
+                    "id": 563,
+                    "count": 20
+                },
+                {
+                    "id": 556,
+                    "count": 300
+                },
+                {
+                    "id": 554,
+                    "count": 200
+                },
+                {
+                    "id": 555,
+                    "count": 50
+                },
+                {
+                    "id": 1265,
+                    "count": 1
+                },
+                {
+                    "id": 227,
+                    "count": 1
+                },
+                {
+                    "id": 590,
+                    "count": 1
+                },
+                {
+                    "id": 1511,
+                    "count": 1
+                },
+                {
+                    "id": 373,
+                    "count": 1
+                },
+                {
+                    "id": 373,
+                    "count": 1
+                },
+                {
+                    "id": 373,
+                    "count": 1
+                },
+                {
+                    "id": 373,
+                    "count": 1
+                },
+                {
+                    "id": 373,
+                    "count": 1
+                },
+                {
+                    "id": 373,
+                    "count": 1
+                },
+                {
+                    "id": 373,
+                    "count": 1
+                },
+                {
+                    "id": 373,
+                    "count": 1
+                },
+                {
+                    "id": 373,
+                    "count": 1
+                },
+                {
+                    "id": 373,
+                    "count": 1
+                }
+            ],
+            "equipment": [
+                {
+                    "id": 1333,
+                    "count": 1,
+                    "slot": 3
+                },
+                {
+                    "id": 1161,
+                    "count": 1,
+                    "slot": 0
+                },
+                {
+                    "id": 1123,
+                    "count": 1,
+                    "slot": 4
+                },
+                {
+                    "id": 1073,
+                    "count": 1,
+                    "slot": 7
+                }
+            ],
+            "bank": [
+                {
+                    "id": 373,
+                    "count": 100
+                },
+                {
+                    "id": 853,
+                    "count": 1
+                },
+                {
+                    "id": 886,
+                    "count": 100
+                },
+                {
+                    "id": 1540,
+                    "count": 1
+                }
+            ],
+            "varps": {
+                "0": 11,
+                "5": 10,
+                "10": 8,
+                "11": 5,
+                "14": 7,
+                "17": 14,
+                "29": 2,
+                "30": 80,
+                "31": 100,
+                "32": 3,
+                "60": 3,
+                "62": 6,
+                "63": 6,
+                "65": 10,
+                "67": 3,
+                "68": 16,
+                "71": 4,
+                "80": 4,
+                "107": 5,
+                "111": 9,
+                "112": 7,
+                "122": 7,
+                "130": 4,
+                "144": 100,
+                "146": 10,
+                "147": 6,
+                "159": 12,
+                "160": 2,
+                "165": 30,
+                "175": 12,
+                "176": 10,
+                "178": 3,
+                "179": 22,
+                "180": 6,
+                "192": 2,
+                "200": 5,
+                "222": 30,
+                "223": 9,
+                "226": 7,
+                "273": 110,
+                "302": 60,
+                "307": 110
+            }
+        }
+    },
+    "sha1": "0e1abe6ac29e92051937f4210f299c963108729d",
+    "createdAt": "2026-12-24T12:19:55.354Z",
+    "saveVersion": 6,
+    "summary": {
+        "position": {
+            "x": 2965,
+            "z": 3380,
+            "level": 0
+        },
+        "levels": {
+            "Attack": 92,
+            "Defence": 86,
+            "Strength": 90,
+            "Hitpoints": 80,
+            "Ranged": 30,
+            "Prayer": 59,
+            "Magic": 88,
+            "Cooking": 54,
+            "Woodcutting": 68,
+            "Fletching": 62,
+            "Fishing": 58,
+            "Firemaking": 30,
+            "Crafting": 59,
+            "Smithing": 82,
+            "Mining": 88,
+            "Herblore": 46,
+            "Agility": 60,
+            "Thieving": 57
+        },
+        "current": {
+            "Attack": 92,
+            "Defence": 86,
+            "Strength": 90,
+            "Hitpoints": 80,
+            "Ranged": 30,
+            "Prayer": 59,
+            "Magic": 88,
+            "Cooking": 54,
+            "Woodcutting": 68,
+            "Fletching": 62,
+            "Fishing": 58,
+            "Firemaking": 30,
+            "Crafting": 59,
+            "Smithing": 82,
+            "Mining": 88,
+            "Herblore": 46,
+            "Agility": 60,
+            "Thieving": 57,
+            "Slayer": 1,
+            "Runecraft": 1
+        },
+        "inventory": [
+            {
+                "id": 995,
+                "name": "coins",
+                "count": 5000
+            },
+            {
+                "id": 563,
+                "name": "lawrune",
+                "count": 20
+            },
+            {
+                "id": 556,
+                "name": "airrune",
+                "count": 300
+            },
+            {
+                "id": 554,
+                "name": "firerune",
+                "count": 200
+            },
+            {
+                "id": 555,
+                "name": "waterrune",
+                "count": 50
+            },
+            {
+                "id": 1265,
+                "name": "bronze_pickaxe",
+                "count": 1
+            },
+            {
+                "id": 227,
+                "name": "vial_water",
+                "count": 1
+            },
+            {
+                "id": 590,
+                "name": "tinderbox",
+                "count": 1
+            },
+            {
+                "id": 1511,
+                "name": "logs",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            }
+        ],
+        "worn": [
+            {
+                "id": 1161,
+                "name": "adamant_full_helm",
+                "count": 1
+            },
+            {
+                "id": 1333,
+                "name": "rune_scimitar",
+                "count": 1
+            },
+            {
+                "id": 1123,
+                "name": "adamant_platebody",
+                "count": 1
+            },
+            {
+                "id": 1073,
+                "name": "adamant_platelegs",
+                "count": 1
+            }
+        ],
+        "bank": [
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 100
+            },
+            {
+                "id": 853,
+                "name": "maple_shortbow",
+                "count": 1
+            },
+            {
+                "id": 886,
+                "name": "steel_arrow",
+                "count": 100
+            },
+            {
+                "id": 1540,
+                "name": "antidragonbreathshield",
+                "count": 1
+            }
+        ],
+        "varps": {
+            "0": 11,
+            "4": -1,
+            "5": 10,
+            "9": -1,
+            "10": 8,
+            "11": 5,
+            "13": -1,
+            "14": 7,
+            "16": -1,
+            "17": 14,
+            "28": -1,
+            "29": 2,
+            "30": 80,
+            "31": 100,
+            "32": 3,
+            "41": -1,
+            "54": -1,
+            "55": -1,
+            "56": -1,
+            "60": 3,
+            "62": 6,
+            "63": 6,
+            "64": -1,
+            "65": 10,
+            "67": 3,
+            "68": 16,
+            "71": 4,
+            "80": 4,
+            "104": -1,
+            "107": 5,
+            "111": 9,
+            "112": 7,
+            "119": -1,
+            "120": -1,
+            "121": -1,
+            "122": 7,
+            "123": -1,
+            "126": -1,
+            "130": 4,
+            "144": 100,
+            "146": 10,
+            "147": 6,
+            "159": 12,
+            "160": 2,
+            "163": -1,
+            "165": 30,
+            "175": 12,
+            "176": 10,
+            "178": 3,
+            "179": 22,
+            "180": 6,
+            "181": -1,
+            "192": 2,
+            "200": 5,
+            "205": -1,
+            "209": -1,
+            "217": -1,
+            "218": -1,
+            "222": 30,
+            "223": 9,
+            "226": 7,
+            "257": -1,
+            "273": 110,
+            "275": -1,
+            "276": -1,
+            "281": 1000,
+            "284": -1,
+            "302": 60,
+            "307": 110
+        },
+        "ironman": null
+    }
+}

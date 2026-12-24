@@ -1,0 +1,424 @@
+{
+    "name": "route-quest-partner-before-heroes-quest",
+    "purpose": "The partner account before Heroes' Quest: Shield of Arrav done in the Black Arm Gang; black armour carried. Plays plans/heroes-quest-partner.ts.",
+    "source": {
+        "kind": "generated",
+        "spec": {
+            "position": {
+                "x": 2965,
+                "z": 3380
+            },
+            "skills": {
+                "Attack": 92,
+                "Strength": 90,
+                "Defence": 86,
+                "Hitpoints": 80,
+                "Prayer": 59,
+                "Magic": 88,
+                "Mining": 88,
+                "Cooking": 54,
+                "Fishing": 58,
+                "Herblore": 46,
+                "Thieving": 57,
+                "Smithing": 82,
+                "Crafting": 59,
+                "Woodcutting": 68,
+                "Agility": 60,
+                "Ranged": 30,
+                "Fletching": 62,
+                "Firemaking": 30
+            },
+            "inventory": [
+                {
+                    "id": 995,
+                    "count": 5000
+                },
+                {
+                    "id": 563,
+                    "count": 20
+                },
+                {
+                    "id": 556,
+                    "count": 300
+                },
+                {
+                    "id": 554,
+                    "count": 200
+                },
+                {
+                    "id": 555,
+                    "count": 50
+                },
+                {
+                    "id": 1165,
+                    "count": 1
+                },
+                {
+                    "id": 1125,
+                    "count": 1
+                },
+                {
+                    "id": 1077,
+                    "count": 1
+                },
+                {
+                    "id": 373,
+                    "count": 1
+                },
+                {
+                    "id": 373,
+                    "count": 1
+                },
+                {
+                    "id": 373,
+                    "count": 1
+                },
+                {
+                    "id": 373,
+                    "count": 1
+                },
+                {
+                    "id": 373,
+                    "count": 1
+                },
+                {
+                    "id": 373,
+                    "count": 1
+                },
+                {
+                    "id": 373,
+                    "count": 1
+                },
+                {
+                    "id": 373,
+                    "count": 1
+                },
+                {
+                    "id": 373,
+                    "count": 1
+                },
+                {
+                    "id": 373,
+                    "count": 1
+                }
+            ],
+            "equipment": [
+                {
+                    "id": 1333,
+                    "count": 1,
+                    "slot": 3
+                },
+                {
+                    "id": 1161,
+                    "count": 1,
+                    "slot": 0
+                },
+                {
+                    "id": 1123,
+                    "count": 1,
+                    "slot": 4
+                },
+                {
+                    "id": 1073,
+                    "count": 1,
+                    "slot": 7
+                }
+            ],
+            "bank": [
+                {
+                    "id": 373,
+                    "count": 100
+                }
+            ],
+            "varps": {
+                "0": 11,
+                "5": 10,
+                "10": 8,
+                "11": 5,
+                "14": 7,
+                "17": 14,
+                "29": 2,
+                "30": 80,
+                "31": 100,
+                "32": 3,
+                "60": 3,
+                "62": 6,
+                "63": 6,
+                "65": 10,
+                "67": 3,
+                "68": 16,
+                "71": 4,
+                "80": 4,
+                "107": 5,
+                "111": 9,
+                "112": 7,
+                "122": 7,
+                "130": 4,
+                "144": 100,
+                "145": 4,
+                "147": 6,
+                "159": 12,
+                "160": 2,
+                "165": 30,
+                "175": 12,
+                "176": 10,
+                "178": 3,
+                "179": 22,
+                "180": 6,
+                "192": 2,
+                "200": 5,
+                "222": 30,
+                "223": 9,
+                "226": 7,
+                "273": 110,
+                "302": 60,
+                "307": 110
+            }
+        }
+    },
+    "sha1": "ff94fe89fdb85a94965f5c001e217196332476b2",
+    "createdAt": "2026-12-24T12:19:56.724Z",
+    "saveVersion": 6,
+    "summary": {
+        "position": {
+            "x": 2965,
+            "z": 3380,
+            "level": 0
+        },
+        "levels": {
+            "Attack": 92,
+            "Defence": 86,
+            "Strength": 90,
+            "Hitpoints": 80,
+            "Ranged": 30,
+            "Prayer": 59,
+            "Magic": 88,
+            "Cooking": 54,
+            "Woodcutting": 68,
+            "Fletching": 62,
+            "Fishing": 58,
+            "Firemaking": 30,
+            "Crafting": 59,
+            "Smithing": 82,
+            "Mining": 88,
+            "Herblore": 46,
+            "Agility": 60,
+            "Thieving": 57
+        },
+        "current": {
+            "Attack": 92,
+            "Defence": 86,
+            "Strength": 90,
+            "Hitpoints": 80,
+            "Ranged": 30,
+            "Prayer": 59,
+            "Magic": 88,
+            "Cooking": 54,
+            "Woodcutting": 68,
+            "Fletching": 62,
+            "Fishing": 58,
+            "Firemaking": 30,
+            "Crafting": 59,
+            "Smithing": 82,
+            "Mining": 88,
+            "Herblore": 46,
+            "Agility": 60,
+            "Thieving": 57,
+            "Slayer": 1,
+            "Runecraft": 1
+        },
+        "inventory": [
+            {
+                "id": 995,
+                "name": "coins",
+                "count": 5000
+            },
+            {
+                "id": 563,
+                "name": "lawrune",
+                "count": 20
+            },
+            {
+                "id": 556,
+                "name": "airrune",
+                "count": 300
+            },
+            {
+                "id": 554,
+                "name": "firerune",
+                "count": 200
+            },
+            {
+                "id": 555,
+                "name": "waterrune",
+                "count": 50
+            },
+            {
+                "id": 1165,
+                "name": "black_full_helm",
+                "count": 1
+            },
+            {
+                "id": 1125,
+                "name": "black_platebody",
+                "count": 1
+            },
+            {
+                "id": 1077,
+                "name": "black_platelegs",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            }
+        ],
+        "worn": [
+            {
+                "id": 1161,
+                "name": "adamant_full_helm",
+                "count": 1
+            },
+            {
+                "id": 1333,
+                "name": "rune_scimitar",
+                "count": 1
+            },
+            {
+                "id": 1123,
+                "name": "adamant_platebody",
+                "count": 1
+            },
+            {
+                "id": 1073,
+                "name": "adamant_platelegs",
+                "count": 1
+            }
+        ],
+        "bank": [
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 100
+            }
+        ],
+        "varps": {
+            "0": 11,
+            "4": -1,
+            "5": 10,
+            "9": -1,
+            "10": 8,
+            "11": 5,
+            "13": -1,
+            "14": 7,
+            "16": -1,
+            "17": 14,
+            "28": -1,
+            "29": 2,
+            "30": 80,
+            "31": 100,
+            "32": 3,
+            "41": -1,
+            "54": -1,
+            "55": -1,
+            "56": -1,
+            "60": 3,
+            "62": 6,
+            "63": 6,
+            "64": -1,
+            "65": 10,
+            "67": 3,
+            "68": 16,
+            "71": 4,
+            "80": 4,
+            "104": -1,
+            "107": 5,
+            "111": 9,
+            "112": 7,
+            "119": -1,
+            "120": -1,
+            "121": -1,
+            "122": 7,
+            "123": -1,
+            "126": -1,
+            "130": 4,
+            "144": 100,
+            "145": 4,
+            "147": 6,
+            "159": 12,
+            "160": 2,
+            "163": -1,
+            "165": 30,
+            "175": 12,
+            "176": 10,
+            "178": 3,
+            "179": 22,
+            "180": 6,
+            "181": -1,
+            "192": 2,
+            "200": 5,
+            "205": -1,
+            "209": -1,
+            "217": -1,
+            "218": -1,
+            "222": 30,
+            "223": 9,
+            "226": 7,
+            "257": -1,
+            "273": 110,
+            "275": -1,
+            "276": -1,
+            "281": 1000,
+            "284": -1,
+            "302": 60,
+            "307": 110
+        },
+        "ironman": null
+    }
+}

@@ -3,7 +3,7 @@
 import { goalSkills } from '../../lib/run-signals';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { besidePlan, legOf, paceEvents, startXpOf } from '../../lib/leg-pace-logs';
+import { besidePlan, legOf, paceEvents, routeNameOf, startXpOf } from '../../lib/leg-pace-logs';
 import {
     BETWEEN_TASKS_TICKS,
     type KindPace,
@@ -11,6 +11,7 @@ import {
     type Mark,
     marksOf,
     type PaceReference,
+    routeOf,
     ticksOn,
 } from '../../lib/leg-pace';
 import { addParts, type LegParts, partsOf } from '../../lib/leg-report';
@@ -27,6 +28,8 @@ const CURVE_POINTS = 24;
 export interface PlayedLeg {
     leg: string;
     run: string;
+    /** The route's name in the log; absent for the maxing route. */
+    route?: string;
     marks: Mark[];
     goals: string[];
     slayer: boolean;
@@ -72,6 +75,7 @@ function allMarks(file: string, events: LogEvent[], from: Mark): Mark[] {
     return out;
 }
 
+const MAXING = routeOf(undefined);
 const NONE: LegParts = { road: 0, still: 0, failed: 0, work: 0 };
 
 /** The legs a run's folder shows done, and its finished Slayer tasks. */
@@ -87,9 +91,10 @@ export function playedIn(dir: string): PlayedRun {
         const text = readFileSync(file, 'utf8');
         const events = paceEvents(text);
         const leg = legOf(events);
+        const route = routeOf(routeNameOf(events));
         const xp = startXpOf(file, events);
         if (leg === undefined || !xp) continue;
-        const { marks: before, parts: so } = open.get(leg) ?? { marks: [], parts: NONE };
+        const { marks: before, parts: so } = open.get(`${route}/${leg}`) ?? { marks: [], parts: NONE };
         const parts = addParts(so, partsOf(tryOf(file, events)));
         const marks = [
             ...before,
@@ -105,13 +110,14 @@ export function playedIn(dir: string): PlayedRun {
             tasks.push({ kind: t.kind, kills: t.kills, ticks: to.tick - from.tick, xp: gained });
         });
         if (!events.some(e => e.type === 'result' && e.status === 'done')) {
-            open.set(leg, { marks, parts });
+            open.set(`${route}/${leg}`, { marks, parts });
             continue;
         }
-        open.delete(leg);
+        open.delete(`${route}/${leg}`);
         legs.push({
             leg,
             run,
+            ...(route !== MAXING && { route }),
             marks,
             goals: [...goalSkills(readEvents(file))],
             slayer: seen.tasks.length > 0,
@@ -145,7 +151,7 @@ function curveOf(marks: readonly Mark[], skills: readonly string[]): Pick<LegPac
 /** How a leg went, as the watchdog holds the next run to it. */
 export function paceOf(p: PlayedLeg): LegPace {
     const ticks = p.marks.at(-1)!.tick - p.marks[0]!.tick;
-    const flat = { ticks, run: p.run, parts: p.parts };
+    const flat = { ticks, run: p.run, ...(p.route !== undefined && { route: p.route }), parts: p.parts };
     if (p.slayer || ticks < CURVE_MIN_TICKS) return flat;
     const names = Object.keys(p.marks.at(-1)!.xp);
     const goals = names.filter(k => p.goals.includes(k.toLowerCase()) && gainOf(p.marks, k) > 0);
@@ -185,8 +191,11 @@ export function withRuns(ref: PaceReference, runs: readonly PlayedRun[]): PaceRe
     for (const r of runs)
         for (const [leg, played] of Map.groupBy(r.legs, l => l.leg)) {
             const all = [...(legs.get(leg) ?? []).filter(p => p.run !== r.run), ...played.map(paceOf)];
-            const curves = all.filter(p => p.curve);
-            legs.set(leg, curves.length > 0 ? curves : all);
+            const byRoute = [...Map.groupBy(all, p => routeOf(p.route)).values()].map(same => {
+                const curves = same.filter(p => p.curve);
+                return curves.length > 0 ? curves : same;
+            });
+            legs.set(leg, byRoute.flat());
         }
     const kinds = new Map(Object.entries(ref.kinds));
     for (const r of runs)
@@ -211,8 +220,12 @@ export function withRuns(ref: PaceReference, runs: readonly PlayedRun[]): PaceRe
 /** `ref` with the legs and kinds of `runs` that it has nothing for, and no others: for runs of an older plan. */
 export function filledFrom(ref: PaceReference, runs: readonly PlayedRun[]): PaceReference {
     const more = withRuns({ legs: {}, kinds: {} }, runs);
+    const legs = Object.entries({ ...more.legs, ...ref.legs }).map(([leg, known]): [string, readonly LegPace[]] => {
+        const routes = new Set(known.map(p => routeOf(p.route)));
+        return [leg, [...known, ...(more.legs[leg] ?? []).filter(p => !routes.has(routeOf(p.route)))]];
+    });
     return {
-        legs: byName(Object.entries({ ...more.legs, ...ref.legs })),
+        legs: byName(legs),
         kinds: byName(Object.entries({ ...more.kinds, ...ref.kinds })),
     };
 }

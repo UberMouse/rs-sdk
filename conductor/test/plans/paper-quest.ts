@@ -1,8 +1,18 @@
 // A quest played on paper: a plan's phases chosen by its own conditions on the view the runner builds (test/view.ts), and
 // what each changes in the game, told by the quest's scripts. A sweep takes every state a plain run comes through and
-// plays on from it: restarted there, dead there, or one item short.
+// plays on from it: restarted there, cut off in a fight there, dead there, or one item short.
+// What the plan could have wrong with its author is read from server/content, not written here: names, options, where who and
+// what stands (`misplaced`; paper-content.ts by the states of a run), and where a ladder or a portal comes out (`landing`).
+import { existsSync, readFileSync } from 'fs';
+import { join } from 'path';
+import { MAPS } from '../../../wiki/world/paths';
+import { readConfigs } from '../../../wiki/world/sources/configs';
+import { readConstants } from '../../../wiki/world/sources/constants';
+import { type MapPlacements, parseMapSquare } from '../../../wiki/world/sources/maps';
+import { coordTile } from '../../../wiki/world/sources/runescript';
+import { blocks, readScripts } from '../../../wiki/world/sources/triggers';
 import { prayerIndex } from '../../actions/prayer';
-import { configId, objInfo } from '../../lib/packs';
+import { configId, configName, objInfo } from '../../lib/packs';
 import type { NamedParams, PlanDef } from '../../lib/plan';
 import { isInWilderness } from '../../lib/wilderness';
 import { viewOf } from '../view';
@@ -34,18 +44,19 @@ export interface Paper<B> {
         stock: Record<string, number>;
         bankSeen?: boolean;
     };
-    /** What lies in the bank besides. Undefined: deposits are gone, and the plan is told nothing of the bank. */
-    bank?: string[];
+    /** What lies in the bank besides what it has without end: what was put there. */
+    bank: string[];
 }
 type Params = Record<string, unknown>;
 export type Act<B> = (w: Paper<B>, params: Params) => void;
 export interface Npc {
-    name: string;
-    /** For names several share. */
-    id?: number;
+    /** Its config name; the name it shows is the content's. */
+    npc: string;
     maxHp?: number;
     /** Where it stands; beside the bot without it. */
     at?: Tile;
+    /** It fights the bot: no journal opens. */
+    attacks?: boolean;
 }
 export interface PaperQuest<B> {
     plan: PlanDef;
@@ -91,6 +102,7 @@ export const start = <B>(at: Tile, bits: B, pack: string[], worn: string[]): Pap
     bits,
     pack,
     worn,
+    bank: [],
     run: newRun(),
 });
 
@@ -133,8 +145,8 @@ export const hear = <B>(w: Paper<B>, ...lines: string[]) => {
     w.run.heard.push(...lines.map(line => ({ line, tick: w.run.tick })));
 };
 
-/** In the pack or in the bank: what most scripts ask before they give a second one. */
-export const owned = <B>(w: Paper<B>, item: string) => has(w, item) || !!w.bank?.some(e => nameOf(e) === item);
+/** Pack and bank together (~obj_gettotal): of most quest items no second one is given. */
+export const owns = <B>(w: Paper<B>, item: string) => has(w, item) || w.bank.some(e => nameOf(e) === item);
 
 export const display = (entry: string) => objInfo(nameOf(entry))!.name;
 /** A bank visit by its params: the bank has whatever is asked, under the config name `objs` gives a name or intent. */
@@ -146,12 +158,12 @@ export const bankBy =
             withdraw?: ({ item?: string; count?: number; upTo?: boolean; fillTo?: unknown } & Params)[];
         };
         const stays = (e: string) => !keep || keep.some(k => k === display(e));
-        w.bank?.push(...w.pack.filter(e => !stays(e)));
+        w.bank.push(...w.pack.filter(e => !stays(e)));
         w.pack = w.pack.filter(stays);
         for (const ask of withdraw) {
             // what an earlier visit left there comes first: it is what it is, whatever shares its name
-            const lies = () => w.bank?.findIndex(e => display(e) === ask.item) ?? -1;
-            if (w.bank && lies() >= 0 && !objInfo(nameOf(w.bank[lies()]!))!.stackable) {
+            const lies = () => w.bank.findIndex(e => display(e) === ask.item);
+            if (lies() >= 0 && !objInfo(nameOf(w.bank[lies()]!))!.stackable) {
                 const holds = () => w.pack.filter(e => display(e) === ask.item).length;
                 for (let left = ask.count ?? 1; left > 0 && lies() >= 0 && w.pack.length < SLOTS; left--)
                     if (!ask.fillTo || holds() < (ask.count ?? 1)) w.pack.push(...w.bank.splice(lies(), 1));
@@ -203,8 +215,14 @@ export function viewAt<B>(q: PaperQuest<B>, w: Paper<B>) {
         ...(w.attacked && { inCombat: true, lastDamageTick: run.tick - 1 }),
     });
     if (w.attacked) base = base.npc('Attacker', x, z + 1, { attacking: true });
-    for (const n of q.npcs?.(w) ?? [])
-        base = base.npc(n.name, n.at?.[0] ?? x + 1, n.at?.[1] ?? z, { maxHp: n.maxHp, ...(n.id && { id: n.id }) });
+    for (const { npc, maxHp, at, attacks } of q.npcs?.(w) ?? []) {
+        base = base.npc(shownName('npc', npc), at?.[0] ?? x + 1, at?.[1] ?? z, {
+            id: configId('npc', npc),
+            maxHp,
+            attacking: attacks,
+        });
+        if (attacks) base = base.player({ inCombat: true, lastDamageTick: run.tick });
+    }
     for (const l of q.locs?.(w) ?? []) base = base.loc(l.name, l.at[0], l.at[1], { options: l.options });
     if (q.dialogOpen?.(w)) base = base.dialog({ text: 'go on', options: [] });
     const state = base.build();
@@ -228,7 +246,7 @@ export function viewAt<B>(q: PaperQuest<B>, w: Paper<B>) {
         failed: run.failed,
         last: run.last && { ...run.last, reason: '' },
         journal: run.journal,
-        ...(w.bank && run.bankSeen && { bank: { ...run.stock, ...tallied(w.bank) } }),
+        bank: run.bankSeen ? { ...run.stock, ...tallied(w.bank) } : null,
     });
 }
 
@@ -275,7 +293,7 @@ export function play<B>(q: PaperQuest<B>, from: Paper<B>, keep = true): Played<B
         const phase = q.plan.phases.find(p => p.name !== sits && (!p.when || p.when(v)) && !p.until?.(v));
         if (!phase) return end(`no phase applies ${where}`);
         const { name } = phase;
-        const key = JSON.stringify([name, w.at, w.bits, w.pack.toSorted(), w.worn, w.praying]);
+        const key = JSON.stringify([name, w.at, w.bits, w.pack.toSorted(), w.worn, w.praying, [...new Set(w.bank)]]);
         seen.set(key, (seen.get(key) ?? 0) + 1);
         if (seen.get(key)! > MOST_REPEATS) return end(`${name} again and again ${where}`);
         if (
@@ -354,6 +372,8 @@ export const restartedInFight = <B>(q: PaperQuest<B>, w: Paper<B>): Paper<B> => 
     ...restarted(q, w),
     attacked: w.at,
 });
+/** The process killed (kill -9) and begun again at once: the client stayed in the game, and so did what fights the bot. */
+export const killed = <B>(w: Paper<B>): Paper<B> => ({ ...structuredClone(w), run: newRun() });
 /** Restarted with the pack filled up with what the quest has no use for. */
 export const packFull = <B>(q: PaperQuest<B>, w: Paper<B>): Paper<B> => {
     const next = restarted(q, w);
@@ -374,12 +394,17 @@ export const eachLost = <B>(q: PaperQuest<B>, w: Paper<B>, spared: RegExp): Pape
             next.pack.splice(next.pack.indexOf(i), 1);
             return next;
         });
-/** Started again with one item of the pack in the bank, each in turn: a leg put off halfway banks what it holds. */
-export const eachBanked = <B>(q: PaperQuest<B>, w: Paper<B>, spared: RegExp): Paper<B>[] =>
-    eachLost(q, w, spared).map(next => ({
-        ...next,
-        bank: [...w.pack.filter(i => !next.pack.includes(i)), ...(w.bank ?? [])],
-    }));
+const banking = <B>(q: PaperQuest<B>, w: Paper<B>, lying: string[]): Paper<B> => {
+    const next = restarted(q, w);
+    next.pack = next.pack.filter(i => !lying.includes(i));
+    next.bank = [...lying, ...w.bank];
+    return next;
+};
+/** A leg put off here and its pack banked by the next: each thing `which` names in the bank, and all of them. */
+export const eachBanked = <B>(q: PaperQuest<B>, w: Paper<B>, which: RegExp): Paper<B>[] => {
+    const held = [...new Set(w.pack.filter(i => which.test(i)))];
+    return held.length ? [...held.map(i => banking(q, w, [i])), banking(q, w, held)] : [];
+};
 const COLLECT_EVERY = 100;
 /** Plays on from what `of` makes of each state; why each that does not end the quest does not. */
 export const stuckFrom = <B>(
@@ -401,3 +426,132 @@ export const stuckFrom = <B>(
         }),
     );
 };
+
+// ---- what the content says ----
+
+// The whole map at once is gigabytes: only the squares that are asked about are read.
+const squares = new Map<string, MapPlacements>();
+const NOTHING: MapPlacements = { locs: [], npcs: [], objs: [] };
+const square = (mx: number, mz: number): MapPlacements => {
+    const file = `m${mx}_${mz}.jm2`;
+    let found = squares.get(file);
+    if (!found) {
+        const path = join(MAPS, file);
+        found = existsSync(path) ? parseMapSquare(mx, mz, readFileSync(path, 'utf8')) : NOTHING;
+        squares.set(file, found);
+    }
+    return found;
+};
+export type Kind = 'npc' | 'loc';
+/** What stands within `reach` of a spot, or on its floor alone where that is given. */
+export const around = (kind: Kind, { x, z, level }: { x: number; z: number; level?: number }, reach: number) => {
+    const out: { id: number; tile: { x: number; z: number; level?: number } }[] = [];
+    for (let mx = (x - reach) >> 6; mx <= (x + reach) >> 6; mx++)
+        for (let mz = (z - reach) >> 6; mz <= (z + reach) >> 6; mz++)
+            for (const m of square(mx, mz)[kind === 'npc' ? 'npcs' : 'locs'])
+                if (
+                    Math.max(Math.abs(m.tile.x - x), Math.abs(m.tile.z - z)) <= reach &&
+                    (level === undefined || m.tile.level === level)
+                )
+                    out.push(m);
+    return out;
+};
+const read = new Map<Kind, ReturnType<typeof readConfigs>>();
+export const configs = (kind: Kind) => {
+    let found = read.get(kind);
+    if (!found) read.set(kind, (found = readConfigs(kind)));
+    return found;
+};
+const shownName = (kind: Kind, config: string): string => {
+    const name = configs(kind).get(config)?.name?.[0];
+    if (!name) throw new Error(`no ${kind} ${config}`);
+    return name;
+};
+let bodies: Map<string, string> | undefined;
+const allScripts = () =>
+    (bodies ??= new Map(readScripts().flatMap(([f, text]) => blocks(f, text).map(b => [b.header, b.body] as const))));
+const scriptOf = (header: string): string => {
+    const body = allScripts().get(header);
+    if (body === undefined) throw new Error(`no script ${header}`);
+    return body;
+};
+const constants = new Map<string, string>();
+const constant = (name: string): string => {
+    if (!constants.size) for (const [k, c] of readConstants()) constants.set(k.replace(/^\^/, ''), String(c.value));
+    const value = constants.get(name);
+    if (value === undefined) throw new Error(`no constant ^${name}`);
+    return value.trim();
+};
+/** A coord as the scripts write it: a literal, a constant, or either (or where the player stands) moved by x, level and z. */
+function placeOf(text: string, from: Tile): Tile {
+    const moved = /^movecoord\((.+), (-?\d+), (-?\d+), (-?\d+)\)$/.exec(text);
+    if (moved) {
+        const [x, z, level = 0] = placeOf(moved[1]!, from);
+        return [x + Number(moved[2]), z + Number(moved[4]), level + Number(moved[3])];
+    }
+    if (text === 'coord') return from;
+    const { x, z, level } = coordTile(text.startsWith('^') ? constant(text.slice(1)) : text);
+    return [x, z, level];
+}
+const PLACE = '((?:movecoord\\([^()]*\\))|\\^\\w+|\\d+(?:_\\d+){4})';
+const MOVE = new RegExp(`(?:p_teleport|p_telejump|~climb_ladder)\\(${PLACE}`, 'g');
+const WALKS_ON = new RegExp(`^[^\\n]*\\n\\s*p_delay\\(0\\);\\n\\s*p_walk\\(${PLACE}\\)`);
+/** Where the script sends a player who stands on `from`: the `nth` move in it, and the walk that follows at once. */
+export function landing(header: string, from: Tile = [0, 0], nth = 0): Tile {
+    const body = scriptOf(header);
+    const move = [...body.matchAll(MOVE)][nth];
+    if (!move) throw new Error(`${header} moves nobody`);
+    return placeOf(WALKS_ON.exec(body.slice(move.index))?.[1] ?? move[1]!, from);
+}
+const scripts = new Map<string, string>();
+/** The script of an option (its first) of the loc that stands on a tile. */
+export function locScript([x, z, level = 0]: Tile, op = 1): string {
+    const key = `${x},${z},${level},${op}`;
+    let found = scripts.get(key);
+    if (found) return found;
+    const names = around('loc', { x, z, level }, 0).map(l => `[oploc${op},${configName('loc', l.id)}]`);
+    found = names.find(n => allScripts().has(n));
+    if (!found) throw new Error(`no loc with a script at ${key}: ${names.join(' ')}`);
+    scripts.set(key, found);
+    return found;
+}
+
+interface Target {
+    kind: Kind;
+    name: string;
+    option?: string;
+    at?: { x: number; z: number; level?: number; tolerance?: number };
+    tile?: { x: number; z: number; level?: number };
+}
+/** How far from where the plan talks to somebody he may be put on the map: he walks about. */
+const WANDERS = 8;
+function targetOf({ params }: PlanDef['phases'][number]): Target | undefined {
+    if (typeof params !== 'object' || params === null) return undefined;
+    const p = params as Params & Omit<Target, 'kind'>;
+    if (typeof p.npc === 'string') return { ...p, kind: 'npc', name: p.npc, option: p.option ?? '^Talk-to$' };
+    if ((p.target === 'npc' || p.target === 'loc') && typeof p.name === 'string') return { ...p, kind: p.target };
+    if (typeof p.target === 'string' && 'skill' in p) return { kind: 'npc', name: `^${p.target}$`, option: '^Attack$' };
+    return undefined;
+}
+/**
+ * What the plan names that the content does not have: a name no config bears, an option none of that name offers, one that
+ * stands nowhere near. Who a script brings (`spawned`, by name) is on no map.
+ */
+export function misplaced(plan: PlanDef, spawned: RegExp): string[] {
+    return plan.phases.flatMap(phase => {
+        const t = targetOf(phase);
+        if (!t) return [];
+        const [name, option] = [new RegExp(t.name, 'i'), new RegExp(t.option ?? '', 'i')];
+        const named = [...configs(t.kind)].filter(([, c]) => name.test(c.name?.[0] ?? ''));
+        const what = `${phase.name}: ${t.kind} ${t.name}`;
+        if (!named.length) return [`${what} is no name`];
+        if (t.option && !named.some(([, c]) => [1, 2, 3, 4, 5].some(i => option.test(c[`op${i}`]?.[0] ?? '\0'))))
+            return [`${what} offers no ${t.option}`];
+        const spot = t.tile ?? t.at;
+        if (!spot || named.some(([, c]) => spawned.test(c.name![0]!))) return [];
+        const reach = t.tile ? 0 : (t.at?.tolerance ?? 0) + (t.kind === 'npc' ? WANDERS : 3);
+        const ids = new Set(named.map(([c]) => configId(t.kind, c)));
+        const near = around(t.kind, { ...spot, level: spot.level ?? 0 }, reach).some(m => ids.has(m.id));
+        return near ? [] : [`${what} is not at ${spot.x},${spot.z},${spot.level ?? 0}`];
+    });
+}

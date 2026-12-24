@@ -6,6 +6,8 @@ import { SLAYER_XP_RATE, XP_RATE } from '../../wiki/world/model/server';
 import { questProgress } from './quests';
 import { findSkill } from './util';
 
+export { XP_RATE };
+
 /** Base XP of an item gained one at a time, by its skill (the skills' .dbrow and .struct productexp, in whole XP). */
 export const GAINED: Readonly<Record<string, Readonly<Record<string, number>>>> = {
     Woodcutting: {

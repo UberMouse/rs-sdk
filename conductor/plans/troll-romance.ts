@@ -23,6 +23,7 @@ import {
     fight,
     flee,
     floor,
+    fromBank,
     inBox,
     inv,
     item,
@@ -120,6 +121,24 @@ const mixable = all(...TO_MIX);
 const sledParts = all(stack(LOGS).some, 'Iron bar', 'Rope');
 const boots: Cond = v => v.held(CLIMBING_BOOTS) > 0;
 const fed = inv(LOBSTER).ge(3);
+const KEEP = [
+    WEAPON,
+    CLIMBING_BOOTS,
+    'Coins',
+    'Law rune',
+    'Air rune',
+    'Water rune',
+    'Fire rune',
+    'Yew logs',
+    'Maple logs',
+    'Iron bar',
+    'Rope',
+    ...TO_MIX,
+    WAX,
+    'Sled',
+    FLOWER,
+    LOBSTER,
+];
 const short = any(
     all(wantsSled, not(sledParts)),
     all(wantsWax, not(mixable)),
@@ -219,28 +238,22 @@ export default questSteps(ID, {
         ),
 
         // ---- the bank: before the first way up, and for what a death took ----
+        // Put off halfway, another leg banks the pack: Dunstan makes no second sled while one lies there.
+        fromBank(
+            'ug',
+            {
+                sled: { item: 'Sled', wanted: all(from(5), wantsSled) },
+                wax: { item: WAX, wanted: wantsWax },
+                flower: { item: FLOWER, wanted: all(from(7), flowerless) },
+            },
+            KEEP,
+            [begun(ID), not(unknown), not(stronghold), not(snow), not(mountain)],
+        ),
         bank(
             'kit',
             undefined,
             v => ({
-                keep: [
-                    WEAPON,
-                    CLIMBING_BOOTS,
-                    'Coins',
-                    'Law rune',
-                    'Air rune',
-                    'Water rune',
-                    'Fire rune',
-                    'Yew logs',
-                    'Maple logs',
-                    'Iron bar',
-                    'Rope',
-                    ...TO_MIX,
-                    WAX,
-                    'Sled',
-                    FLOWER,
-                    LOBSTER,
-                ],
+                keep: KEEP,
                 take: [
                     topUp('Coins', 200),
                     // Three times up, and once down to Falador.

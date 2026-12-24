@@ -8,11 +8,20 @@
 
 ## Requirements
 
-- Another player: each shield half is behind a door only its gang opens (`quest_blackarmgang.rs2:17,101`) and the Curator needs both halves in one inventory (`curator.rs2:7-8`), so one account cannot finish it [server data, unverified in game 2026-10-23]
+- A second account in the other gang: each shield half is behind a door only its gang opens (`quest_blackarmgang.rs2`) and the Curator needs both halves in one inventory (`curator.rs2`). Ours is one fixed partner account of our own (`conductor/plans/shield-of-arrav.ts` and `shield-of-arrav-partner.ts`). [v 2026-12-25 gangmain local]
 
 ## Items Needed
 
-None (items are obtained during the quest).
+- Phoenix Gang side: 20 coins for Baraek, a weapon for Jonny the beard (level 2)
+- Black Arm Gang side: a weapon and some food for the Weaponsmaster (level 23), four free pack slots
+
+## What an Iron Man may trade
+
+Only seven items may change hands between two Iron Man accounts, and only for this quest and [Heroes' Quest](heros-quest.md): the weapon store key (`phoenixkey2`), both shield halves, the certificate, and Heroes' Miscellaneous key (`misc_key`), Pete's candlestick and Grips' keyring (`grip_keys`; the game lets nobody trade it, Grip drops it for everyone) (`server/engine/src/engine/entity/Ironman.ts` `IRONMAN_PARTNER_QUEST_ITEMS`). **Any other item in the trade ends Iron Man status for good for both accounts. The Phoenix crossbows are not on the list: never trade them.** The Black Arm member fetches them himself with the key. Trade only through the task `hand-over`, which declines everything else.
+
+## A thing of the quest in the bank
+
+Straven gives no second store key, and the gang's chest or cupboard no second shield half, while one lies in the bank (`straven.rs2`, `quest_blackarmgang.rs2`). [server data, unverified in game 2026-12-25]
 
 ## Rewards
 
@@ -30,22 +39,22 @@ One player must join the **Phoenix Gang** and the other must join the **Black Ar
 
 #### Phoenix Gang Route
 
-2. Speak to **Baraek** the fur trader in Varrock Square. Pay him for the location of the Phoenix Gang hideout.
-3. Go to the hideout in southeast Varrock. Speak to the **Straven**. He asks you to kill **Jonny the Beard** at the Blue Moon Inn.
-4. Kill Jonny the Beard and collect the **Intel report**. Return to Straven for the gang's **weapon store key**.
-5. Open the weapon store chest to find the **right half of the Shield of Arrav**.
+2. Speak to **Baraek** the fur trader in Varrock Square. For 20 coins he tells where the Phoenix Gang hideout is.
+3. Go down the ladder at (3244, 3383) in south-east Varrock. **Straven** asks you to kill **Jonny the beard** at the Blue Moon Inn.
+4. Kill Jonny and pick up the **Scroll** (the intelligence report). It appears some ticks after he dies. Straven takes it, lets you join and gives you the **weapon store key**; he gives another if it is lost.
+5. Behind Straven's door, open and search the chest at (3235, 9761) in the hideout for the **Phoenix half** of the shield. [v 2026-12-25 gangmain local]
 
 #### Black Arm Gang Route
 
-2. Speak to **Charlie the Tramp** near the south entrance to Varrock. He tells you about the Black Arm Gang.
-3. Go to the gang's hideout in southwest Varrock. Speak to **Katrine**. She asks you to bring two **Phoenix crossbows** from the Phoenix Gang weapon store.
-4. Have your Phoenix Gang partner retrieve the crossbows from the weapon store. Trade them to you.
-5. Give the crossbows to Katrine for access. Search the cupboard upstairs for the **left half of the Shield of Arrav**.
+2. Speak to **Charlie the Tramp** (named "Tramp" in the game) at (3208, 3391) near the south entrance to Varrock. He tells you about the Black Arm Gang.
+3. Speak to **Katrine** at (3186, 3385) in south-west Varrock. She asks for two **Phoenix crossbows**.
+4. Get the weapon store key from the Phoenix member and use it on the store's door at (3251, 3385). Upstairs kill the **Weaponsmaster** (he stops you from taking anything while he lives) and take two crossbows.
+5. Give the crossbows to Katrine to join. Through the door behind her and up the stairs, open and search the cupboard at (3188, 3385) for the **Black Arm half**. [v 2026-12-25 gangmate local]
 
 ### Completing the Quest
 
-6. One player takes both halves (trade them) to the **Varrock Museum** curator, **Haig Halen**. He keeps the shield and writes **two identical certificates** (`curator.rs2:18-20`); there are no certificate halves to trade. [server data, unverified in game 2026-10-23]
-7. Hand one certificate to the partner. Each player takes one to **King Roald** in Varrock Palace for the 600 gp (`quest_blackarmgang.rs2:118-128`). [server data, unverified in game 2026-10-23]
+6. One member takes both halves to the **Curator** of the Varrock Museum. He must have joined his gang and not have finished the quest: after that his cupboard or chest is empty and the Curator does not take the halves. He gets **two certificates**.
+7. He gives one to the other member. Each takes his own to **King Roald** for 600 coins and the quest point. [v 2026-12-25 gangmain local]
 
 ## Key NPCs & Locations
 
@@ -56,5 +65,5 @@ One player must join the **Phoenix Gang** and the other must join the **Black Ar
 | Straven                | Phoenix Gang hideout, southeast Varrock      |
 | Katrine                | Black Arm Gang hideout, southwest Varrock    |
 | Jonny the Beard        | Blue Moon Inn, Varrock                       |
-| Haig Halen (curator)   | Varrock Museum                               |
+| Curator                | Varrock Museum                               |
 | King Roald             | Varrock Palace                               |

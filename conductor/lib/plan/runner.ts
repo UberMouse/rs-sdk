@@ -29,6 +29,7 @@ import shop from '../../tasks/shop';
 import { fetchKit, keepKit, needLabel, shortBankNeeds, shortNeeds } from './kit';
 import { atCounter } from './counter';
 import { healUp } from './feed';
+import { declineOldTrade } from './old-trade';
 import { emitPhaseEnd, runPhase } from './phase-run';
 import { dropOwedPrayers, noteFoundPrayers, dropOwnPrayers, noteOwnPrayers } from './own-prayers';
 import { Rails } from './rails';
@@ -72,6 +73,8 @@ async function playPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanResult>
     const refused = refusal(run, parsed);
     if (refused) return finish(run, refused);
     noteFoundPrayers(run);
+    const heldUp = await declineOldTrade(run);
+    if (heldUp) return finish(run, heldUp);
     // The kit before the needs: a tool left in the bank is fetched, so neither the needs nor a phase's preflight refuse it.
     const kit = await fetchKit(run);
     if ('end' in kit) return finish(run, kit.end);
@@ -227,7 +230,7 @@ async function playPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanResult>
                 for (const [item, n] of Object.entries(result.inventoryDelta))
                     if (n > 0) run.bought.set(item.toLowerCase(), (run.bought.get(item.toLowerCase()) ?? 0) + n);
             if (!observes) run.last = lastOf(phase, result);
-            countNames(run, phase, result, v);
+            countNames(run, phase, result, v, now);
 
             const planEnd = endsPlan(phase, result, stop);
             let decision: OnFailDecision | undefined;
@@ -487,13 +490,18 @@ function planOver(run: PlanRun, s: BotWorldState, v: PlanView, planReads: Reads)
             };
         }
     // a record handed in does not count as seen: a plan may gather what it needs before its first open
-    const judged = run.bankNeedsPending && (run.opts.bank === undefined || run.bankOpened);
-    const banked = judged ? run.bankSeen.counts() : null;
+    const first = run.bankNeedsPending && (run.opts.bank === undefined || run.bankOpened);
+    const banked = first || run.bankSeenAgain ? run.bankSeen.counts() : null;
     if (!banked) return null;
+    const asked = bankNeeds.filter(({ when }) =>
+        when ? ask(null, 'bankNeeds when', () => when(v)) : run.bankNeedsPending,
+    );
     run.bankNeedsPending = false;
-    const wanted = bankNeeds.filter(n => n.optional);
+    run.bankSeenAgain = false;
+    const open = asked.filter(n => !n.unless || !ask(null, `unless of ${needLabel(n)}`, () => n.unless!(v)));
+    const wanted = open.filter(n => n.optional);
     for (const short of shortBankNeeds(s, banked, wanted)) warn(run, `short for the whole run: ${short}`);
-    const required = bankNeeds.filter(n => !n.optional);
+    const required = open.filter(n => !n.optional);
     return shortOf(shortBankNeeds(s, banked, required));
 }
 
@@ -646,10 +654,10 @@ const lastOf = (phase: Phase, result: TaskResult): PlanView['last'] => ({
     ...(result.endedBy !== undefined && { endedBy: result.endedBy }),
 });
 
-function countNames(run: PlanRun, phase: Phase, result: TaskResult, v: PlanView): void {
+function countNames(run: PlanRun, phase: Phase, result: TaskResult, v: PlanView, now: PlanView): void {
     const { counts } = phase;
     if (!counts) return;
-    for (const name of ask(phase, 'counts', () => counts(result, v))) {
+    for (const name of ask(phase, 'counts', () => counts(result, v, now))) {
         run.counted.set(name, run.count(name) + 1);
         if (run.def.keptCounts?.includes(name)) run.pace.keepCount(name, run.count(name));
     }

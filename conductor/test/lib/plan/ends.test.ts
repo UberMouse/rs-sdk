@@ -9,6 +9,7 @@ import { defineTask } from '../../../lib/task';
 import { simulatePlan } from '../../simulate';
 import {
     BASE,
+    logs,
     plant,
     chop,
     burn,
@@ -393,4 +394,22 @@ describe('runPlan: a phase run that holds its dialog', () => {
         expect(killed).not.toBeNull();
         expect('holdsDialog' in killed!).toBe(false);
     });
+});
+
+test('`counts` is given the view the phase was chosen on and the one its run ended in', async () => {
+    const seen: (number | undefined)[][] = [];
+    const def = definePlan({
+        name: 'counting',
+        description: 'counts by what a run ended in',
+        phases: [
+            phase(
+                chop,
+                {},
+                { name: 'chop', counts: (_, v, now) => (seen.push([v, now].map(x => x && logs(x.state))), []) },
+            ),
+        ],
+        until: v => v.last !== null,
+    });
+    await simulatePlan(def, { timeline: [BASE.build()], react: plant });
+    expect(seen).toContainEqual([0, 4]);
 });

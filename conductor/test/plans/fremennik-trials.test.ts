@@ -2,6 +2,8 @@
 // place say how far it is.
 import { describe, expect, test } from 'bun:test';
 import fremennik from '../../plans/fremennik-trials';
+import { paramsOf, viewOf } from '../view';
+import { world } from '../world';
 import { type Resumed, resumed } from './resumed';
 
 const NAV = "I now have the Navigator's vote at the council.";
@@ -40,6 +42,10 @@ const LATE = { Coins: 300, Tinderbox: 1, Beer: 1, 'Raw shark': 1 };
 const TALISMAN = "Hunters' talisman";
 const next = (r: Omit<Resumed, 'quest'>) => resumed(fremennik, { quest: 'viking', worn: ['Rune scimitar'], ...r });
 
+/** The fourth form, struck. */
+const facing = (at: Resumed['at'], his: { x: number; z: number }) =>
+    world().player({ at }).npc('Koschei the deathless', his.x, his.z, { id: 1293, hp: 255, attacking: true });
+
 describe('fremennik-trials begun again', () => {
     test.each([
         ['nothing read yet', HALL, KIT, undefined, 'journal-read'],
@@ -64,7 +70,7 @@ describe('fremennik-trials begun again', () => {
             HALL,
             { ...KIT, [TALISMAN]: 1 },
             `${NAV} ${MERCHANT} ${ASKED} ${HUNTER} ${REVELLER} ${BARD}`,
-            'draugen-locate',
+            'draugen-forest',
         ],
         [
             'the hunt over: the branch',
@@ -151,6 +157,74 @@ describe('fremennik-trials begun again', () => {
     ])('%s', (_name, at, held, journal, step) => {
         const bare = journal?.includes(SEER_WON) || journal?.includes(SEER);
         expect(next({ at, held, journal, ...(bare && { worn: [] }) })).toBe(step);
+    });
+
+    const HUNTING = `${NAV} ${MERCHANT} ${ASKED} ${HUNTER} ${REVELLER} ${BARD}`;
+    const hunt = (at: Resumed['at'], failed?: string) =>
+        next({ at, held: { ...KIT, [TALISMAN]: 1 }, journal: HUNTING, failed });
+    test('a failed hunt goes to the forest from the river, the town and the south, and off the ledge to the south', () => {
+        expect(hunt({ x: 2681, z: 3715 }, 'draugen-locate')).toBe('draugen-reset');
+        expect(hunt({ x: 2681, z: 3630 }, 'draugen-locate')).toBe('draugen-locate');
+        expect(hunt({ x: 2700, z: 3604 }, 'draugen-locate')).toBe('draugen-south');
+        expect(hunt({ x: 2700, z: 3562 }, 'draugen-locate')).toBe('draugen-reset');
+        expect(hunt({ x: 2700, z: 3562 })).toBe('draugen-locate');
+    });
+
+    test('cut off in a fight, with no journal to be had, the fight comes first and nothing goes by a guess', () => {
+        const fighting = (npc: string, at: Resumed['at'], reads = 0) =>
+            next({ at, held: { ...KIT, [TALISMAN]: 1 }, npcs: [npc], inCombat: true, reads });
+        expect(fighting('The Draugen', { x: 2690, z: 3625 })).toBe('draugen-met');
+        expect(fighting('Wolf', { x: 2690, z: 3625 })).toBe('wolf-met');
+        expect(fighting('Warrior', TOWN)).toBe('unread');
+        const arena = { x: 2671, z: 10098, level: 2 };
+        expect(next({ at: arena, worn: [], npcs: ['Koschei the deathless'], inCombat: true })).toBe('koschei-guarded');
+        expect(next({ at: arena, worn: [] })).toBe('journal-read');
+        expect(next({ at: arena, worn: [], reads: 2 })).toBe('koschei-again');
+    });
+
+    // a walk to its own tile takes nobody out of a fight (lib/plan/fight-on.ts `leadsNowhere`), and he stays behind a pillar
+    test("the last stand is a walk onto his tile, not onto that of another player's", () => {
+        const w = facing({ x: 2668, z: 10091, level: 2 }, { x: 2668, z: 10090 }).npc(
+            'Koschei the deathless',
+            2671,
+            10098,
+            {
+                id: 1293,
+            },
+        );
+        const state = w.build();
+        state.prayers = { ...state.prayers, prayerPoints: 0 };
+        const v = viewOf(fremennik, state);
+        const chosen = fremennik.phases.filter(p => p.name.startsWith('koschei-last-') && p.when!(v));
+        expect(chosen).toHaveLength(1);
+        expect(paramsOf(fremennik, chosen[0]!.name, v)).toMatchObject({ to: { x: 2668, z: 10090 }, tolerance: 0 });
+    });
+
+    test("another player's Koschei: a fight that found none of the bot's own is begun again from the ladder", () => {
+        const at = { x: 2671, z: 10098, level: 2 };
+        const beside = (maxHp?: number) =>
+            world().player({ at }).npc('Koschei the deathless', at.x, at.z, { id: 1292, hp: maxHp, maxHp });
+        const chosen = (maxHp?: number) => {
+            const v = viewOf(fremennik, beside(maxHp), {
+                last: { phase: 'koschei-fight', status: 'failed', reason: '' },
+            });
+            return fremennik.phases.filter(p => /^koschei-(again|rise)$/.test(p.name) && p.when!(v)).map(p => p.name);
+        };
+        expect(chosen()).toEqual(['koschei-again']);
+        expect(chosen(70)).toEqual(['koschei-rise']);
+    });
+
+    test('too few Hitpoints for the hunt: fish is fetched, and a Cabbage is none', () => {
+        const at = { x: 2690, z: 3630 };
+        const pack = { ...KIT, [TALISMAN]: 1, Lobster: 0 };
+        expect(next({ at, held: pack, hp: 38, journal: HUNTING })).toBe('kit');
+        expect(next({ at, held: { ...pack, Lobster: 1 }, hp: 38, journal: HUNTING })).toBe('draugen-locate');
+    });
+
+    test('the Draugen is fought without fish, behind the prayer', () => {
+        const fights = fremennik.phases.filter(p => /^draugen-(fight|met)/.test(p.name));
+        expect(fights).toHaveLength(3);
+        for (const p of fights) expect(p.params).toMatchObject({ foodless: true, flick: 'Protect from Melee' });
     });
 
     test('out of the arena when Koschei cannot be fought behind the prayer', () => {

@@ -16,7 +16,7 @@ import {
     has,
     hear,
     need,
-    owned,
+    owns,
     packFull,
     type Paper,
     type PaperQuest,
@@ -123,7 +123,7 @@ const caleb: Act<Bits> = w => {
     } else if (bits.stage === 3) {
         bits.stage = 4;
         hear(w, 'He said he was on some kind of search for treasure, or gold, or something out in the desert.');
-    } else if (bits.stage >= 4 && !owned(w, 'avan_crest') && !has(w, 'family_crest')) hand(w, 'avan_crest');
+    } else if (bits.stage >= 4 && !owns(w, 'avan_crest') && !has(w, 'family_crest')) hand(w, 'avan_crest');
 };
 const avan: Act<Bits> = w => {
     const { bits } = w;
@@ -135,7 +135,7 @@ const avan: Act<Bits> = w => {
         gain(w, 'caleb_crest');
         bits.stage = 8;
         hear(w, 'You hand Avan the perfect gold ring and necklace.');
-    } else if (bits.stage >= 9 && !owned(w, 'caleb_crest') && !has(w, 'family_crest')) hand(w, 'caleb_crest');
+    } else if (bits.stage >= 9 && !owns(w, 'caleb_crest') && !has(w, 'family_crest')) hand(w, 'caleb_crest');
 };
 const RUNES: Record<string, string[]> = {
     'Death rune': ['deathrune'],
@@ -220,7 +220,7 @@ export const quest: PaperQuest<Bits> = {
                 'Johnathon lost his piece of the family crest to a demon named Chronozon',
             ][stage],
         ].join(' '),
-    npcs: w => (partOf(w.at) === 'demon' ? [{ name: 'Chronozon' }] : []),
+    npcs: w => (partOf(w.at) === 'demon' ? [{ npc: 'chronozon' }] : []),
     logOut: w => void (w.bits.lies = false),
     others: () => ({ biohazard: 'done' }),
     way: (w, to) => {
@@ -439,7 +439,7 @@ export const sweep = (name: string, o: Partial<Bits>) =>
         // The rubies are not to be had again: the plan says so and stops (bankNeeds).
         test('each item lost', () => expect(stuck(w => eachLost(quest, w, /ruby|^steel_pickaxe/))).toEqual([]), 60_000);
         // The brothers look in the bank and give no second piece while one lies there.
-        test('each item banked', () => expect(stuck(w => eachBanked(quest, w, /^$/))).toEqual([]), 60_000);
+        test('each item banked', () => expect(stuck(w => eachBanked(quest, w, /./))).toEqual([]), 60_000);
         test('all of it banked', () =>
             expect(stuck(w => [{ ...restarted(quest, w), pack: [], bank: w.pack }])).toEqual([]));
         test('what it names is in the content', () => expect(offContent(quest, plain.states)).toEqual([]), 60_000);

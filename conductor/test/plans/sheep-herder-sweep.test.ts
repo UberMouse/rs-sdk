@@ -83,7 +83,7 @@ const quest: PaperQuest<Bits> = {
             // burned, the kind still has its copies in the field
             const at = where === 'pen' ? JUMPED : HOMES[n]!;
             const near = Math.max(Math.abs(w.at[0] - at[0]), Math.abs(w.at[1] - at[1])) <= 14;
-            return near ? [{ name: `Diseased sheep ${n}`, at }] : [];
+            return near ? [{ npc: `plaguesheep_${n}`, at }] : [];
         }),
     // 150 ticks in the pen are over by the time a new process is on its way
     logOut: w => {
@@ -178,7 +178,7 @@ describe('sheep-herder from every state of a run', () => {
     test('restarted', () => expect(stuck(w => [restarted(quest, w)])).toEqual([]));
     test('dead, with nothing left', () => expect(stuck(w => [dead(quest, w)])).toEqual([]));
     test('each item banked, and all of it', () =>
-        expect(stuck(w => [...eachBanked(quest, w, /^$/), { ...restarted(quest, w), pack: [], bank: w.pack }])).toEqual(
+        expect(stuck(w => [...eachBanked(quest, w, /./), { ...restarted(quest, w), pack: [], bank: w.pack }])).toEqual(
             [],
         ));
     test('each item lost', () => expect(stuck(w => eachLost(quest, w, /^cake/))).toEqual([]));
