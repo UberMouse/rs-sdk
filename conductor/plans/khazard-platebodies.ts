@@ -171,6 +171,8 @@ const noStaff = (v: PlanView) =>
 const alchs = (v: PlanView) => v.inv(PLATE) === 0 || v.inv(NATURE) >= barsShort(v) + v.inv(PLATE);
 const drops = (v: PlanView) => !alchs(v);
 
+/** The last runes may be fewer than the ore: a cast without one fails the run. */
+const castable = (v: PlanView) => Math.min(ore(v), v.inv(NATURE));
 const castOre = { spell: 'superheat' as const, item: `^${ORE}$` };
 const iron = { rock: 'iron' as const, onFull: 'stop' as const, area: mine };
 const alchPlates = alching([PLATE_ID]);
@@ -265,7 +267,7 @@ export default definePlan({
             { name: 'buy-hammer', when: v => gone(v, HAMMER) },
         ),
         // What the run was too short for: the five platebodies are one batch of the anvil's Make 5.
-        phase(spellItems, castOre, {
+        phase(spellItems, v => ({ ...castOre, count: castable(v) }), {
             name: 'cast-rest',
             when: v => smiths(v) && ore(v) > 0 && v.inv(NATURE) > 0 && (atAnvil(v) || (atBank(v) && stocking(v))),
         }),
@@ -275,7 +277,7 @@ export default definePlan({
             { name: 'smith', when: v => smiths(v) && atAnvil(v) && v.inv(BAR) >= BARS_PER_PLATE },
         ),
         // The casts the run to the anvil has no time for, with the load whole.
-        phase(spellItems, v => ({ ...castOre, count: Math.min(ore(v), castFirst(v)) }), {
+        phase(spellItems, v => ({ ...castOre, count: Math.min(castable(v), castFirst(v)) }), {
             name: 'cast',
             when: v =>
                 smiths(v) &&

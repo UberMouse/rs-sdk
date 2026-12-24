@@ -12,7 +12,7 @@ import { ownsStaff } from '@conductor/plans/guild-look';
 import { REDBERRY_PIE } from '@conductor/plans/lib/named';
 import { inEast } from '@conductor/plans/lib/sail';
 import { begun } from '@conductor/plans/lib/view';
-import { NATURE_COINS } from '@conductor/plans/market-coins';
+import { LEAST_COINS } from '@conductor/plans/lib/nature-shelf';
 import talk from '@conductor/tasks/talk';
 
 // Each `until` also holds once a later leg has begun: a restart never goes back for coins that are spent.
@@ -64,7 +64,8 @@ export default defineRoute({
         {
             name: 'nature-coins',
             plan: 'market-coins',
-            until: v => v.coins >= NATURE_COINS || looping(v),
+            // the plan's own `until` ends it, at what the shelf's count makes the runes cost
+            until: v => v.coins >= LEAST_COINS || looping(v),
             deadEnds: ['short-shelf'],
             standIn: 'smithing-loop',
             maxTicks: 9_000,
@@ -73,6 +74,23 @@ export default defineRoute({
             name: 'magic-99',
             plan: 'khazard-fresh',
             until: v => magicDone(v) || done(v),
+            deadEnds: ['short-shelf', 'no-natures', 'no-staff'],
+            standIn: 'smithing-loop',
+            maxTicks: 25_000,
+        },
+        // The runes ran out under 99, bought away or dearer than reckoned: the coins for the rest, and on. A short shelf ends both.
+        {
+            name: 'nature-coins-2',
+            plan: 'market-coins',
+            until: v => v.coins >= LEAST_COINS || magicDone(v) || sword(v),
+            deadEnds: ['short-shelf'],
+            standIn: 'smithing-loop',
+            maxTicks: 9_000,
+        },
+        {
+            name: 'magic-99-2',
+            plan: 'khazard-fresh',
+            until: v => magicDone(v) || done(v) || sword(v),
             deadEnds: ['short-shelf', 'no-natures', 'no-staff'],
             standIn: 'smithing-loop',
             maxTicks: 25_000,

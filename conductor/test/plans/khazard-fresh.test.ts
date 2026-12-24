@@ -4,11 +4,11 @@ import { describe, expect, test } from 'bun:test';
 import guildLook from '../../plans/guild-look';
 import plan from '../../plans/khazard-fresh';
 import smithing from '../../plans/khazard-smithing';
-import { GUILD_TITLE, naturesForMagic, shortShelf } from '../../plans/lib/nature-shelf';
+import { GUILD_TITLE, natureCoins, naturesForMagic, shortShelf } from '../../plans/lib/nature-shelf';
 import marketCoins from '../../plans/market-coins';
 import { xpForLevel } from '../../lib/xp';
 import type { PlanDef } from '../../lib/plan';
-import { next, type Past, viewOf } from '../view';
+import { next, paramsOf, type Past, viewOf } from '../view';
 import { type World, world } from '../world';
 
 const NATURE = { id: 561 };
@@ -52,6 +52,18 @@ describe('the shelf: does it reach Magic 99', () => {
     test('what is owned counts, and a shelf nobody has seen is not short', () => {
         expect(shortShelf(view(plan, anvil(200), { shelves: shelf(500) }))).toBe(false);
         expect(shortShelf(view(plan, anvil(0), { shelves: shelf() }))).toBe(false);
+    });
+
+    test('the coins to earn follow the count: more for a part-sold shelf, less with runes owned', () => {
+        const coins = (count: number, natures = 0) =>
+            natureCoins(view(plan, anvil(natures), { shelves: shelf(count) }));
+        expect(coins(1000)).toBeGreaterThan(20_000);
+        expect(coins(1000)).toBeLessThan(35_000);
+        expect(coins(750)).toBeGreaterThan(coins(1000) + 10_000);
+        expect(coins(1000, 200)).toBeLessThan(coins(1000));
+        expect(
+            marketCoins.until!(view(marketCoins, anvil(0).inv('Coins', 30_000, { id: 995 }), { shelves: shelf(750) })),
+        ).toBe(false);
     });
 
     test('at Magic 99 no shelf is short', () => {
@@ -123,6 +135,15 @@ describe('khazard-fresh', () => {
         const plates = anvil(60).inv('Iron platebody', 5, { id: 1115 });
         expect(at(plates)).toBe('to-mine');
         expect(next(smithing, view(smithing, plates))).toBe('to-mine-dropping');
+    });
+
+    test('fewer runes than ore: as many casts as there are runes', () => {
+        const rocks = anvil(3)
+            .player({ at: { x: 2631, z: 3142 } })
+            .inv('Iron ore', 22, { id: 440 });
+        const v = view(plan, rocks, { bank: {} });
+        expect(next(plan, v)).toBe('cast');
+        expect(paramsOf(plan, 'cast', v).count).toBe(3);
     });
 
     test('a visit that brought too little is not made again at once', () => {

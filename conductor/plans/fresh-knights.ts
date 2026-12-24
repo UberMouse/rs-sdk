@@ -47,7 +47,8 @@ interface Options {
 }
 
 export const freshKnights = (
-    coins: number,
+    /** How many, or by what a look at a shelf found. */
+    coins: number | ((v: PlanView) => number),
     name = 'fresh-knights',
     { menTo = MEN_TO, chaos = 0, deadEnds }: Options = {},
 ) => {
@@ -55,19 +56,20 @@ export const freshKnights = (
     const canSail = (v: PlanView) => v.coins >= FARES && level(v) >= menTo;
     const sailing = (v: PlanView) => canSail(v) || onIsland(v) || v.floor === 1;
     const runesLeft = (v: PlanView) => Math.max(0, chaos - v.inv('Chaos rune'));
-    const done = (v: PlanView) => v.coins >= coins && runesLeft(v) === 0;
+    const target = (v: PlanView) => (typeof coins === 'number' ? coins : coins(v));
+    const done = (v: PlanView) => v.coins >= target(v) && runesLeft(v) === 0;
     /** The Knights stop where the Paladins' own coins make up the rest. */
     const knightsDone = (v: PlanView) =>
         level(v) < PALADINS_FROM
             ? done(v)
-            : v.coins >= coins - Math.ceil(runesLeft(v) / RUNES_A_POCKET) * COINS_A_POCKET;
+            : v.coins >= target(v) - Math.ceil(runesLeft(v) / RUNES_A_POCKET) * COINS_A_POCKET;
     const runesDue = (v: PlanView) =>
         working(v) && level(v) >= PALADINS_FROM && runesLeft(v) > 0 && (inCastle(v) || knightsDone(v));
     const toPaladins = (v: PlanView) => runesDue(v) && (inCastle(v) ? food(v) > 0 : food(v) >= HALL_FOOD);
     return definePlan({
         name,
         description:
-            `A fresh account's first ${coins} coins: Men, the ships to Ardougne, Guards, then Knights` +
+            `A fresh account's first ${typeof coins === 'number' ? `${coins} ` : ''}coins: Men, the ships to Ardougne, Guards, then Knights` +
             (chaos > 0 ? `; ${chaos} Chaos runes from the Paladins` : ''),
         until: done,
         ...(deadEnds && { deadEnds }),
