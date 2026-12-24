@@ -22,8 +22,8 @@ export const STALL = { x: 2667, z: 3310 };
 export const EAST_OF_STALL = { x: 2670, z: 3310, radius: 1 };
 /** What a trip to the stall brings, about 115 Hitpoints: the walk is a few ticks, so no more than a fight's worth. */
 const FILL = 12;
-/** Enough for a few of a guard's hits. */
-const SAFE_HP = 10;
+/** Enough for a few of a guard's hits; of an account with under 15 Hitpoints not all, which are hundreds of ticks coming back. */
+const safeHp = (v: PlanView) => Math.min(10, Math.ceil(0.7 * v.hp.max));
 export const atStall = (v: PlanView) => v.within(EAST_OF_STALL);
 const filling = (v: PlanView) => v.free > 0 && (food(v) < 2 || (atStall(v) && food(v) < FILL));
 /**
@@ -35,11 +35,8 @@ export const stallFull = (v: PlanView) =>
     v.state.nearbyLocs.some(l => l.name === "Baker's stall" && l.x === STALL.x && l.z === STALL.z);
 const underAttack = (v: PlanView) => isAttacked(v.state);
 
-/**
- * Picks the knights' pockets until `done`, stealing food as it runs out, while `on` holds. Its phases: to-stall, rest,
- * steal, refill, knights.
- */
-export const knightsOnStallFood = (done: (v: PlanView) => boolean, on: (v: PlanView) => boolean = () => true) => {
+/** Steals food from the stall as it runs out, while `on` holds. Its phases: to-stall, rest, steal, refill. */
+export const stallFood = (on: (v: PlanView) => boolean) => {
     /** Within reach of the stall: from elsewhere the walk to the knights comes first. */
     const hungry = (v: PlanView) => on(v) && v.within(KNIGHT_AREA) && filling(v);
     return [
@@ -54,8 +51,8 @@ export const knightsOnStallFood = (done: (v: PlanView) => boolean, on: (v: PlanV
             { ticks: 500 },
             {
                 name: 'rest',
-                when: v => hungry(v) && food(v) === 0 && v.hp.current < SAFE_HP,
-                until: v => v.hp.current >= SAFE_HP,
+                when: v => hungry(v) && food(v) === 0 && v.hp.current < safeHp(v),
+                until: v => v.hp.current >= safeHp(v),
             },
         ),
         // A theft shows within 3 ticks (44 of 44 in three runs). With the stall's Baker looking on nothing happens and no
@@ -83,17 +80,24 @@ export const knightsOnStallFood = (done: (v: PlanView) => boolean, on: (v: PlanV
                 maxFails: 3,
             },
         ),
-        phase(
-            thieving,
-            { npc: 'Knight of Ardougne', area: KNIGHTS, food: STALL_FOOD, eatBelow: 0.35 },
-            {
-                name: 'knights',
-                when: on,
-                // A stun landing with an eat discards it, and the low-HP guard then fails the run: run it again, to eat
-                onFail: 'retry',
-                maxFails: 5,
-                until: v => done(v) || (food(v) < 2 && v.hp.current < 0.7 * v.hp.max),
-            },
-        ),
     ];
 };
+
+/**
+ * Picks the knights' pockets until `done`, stealing food as it runs out, while `on` holds. Its phases: `stallFood`'s, knights.
+ */
+export const knightsOnStallFood = (done: (v: PlanView) => boolean, on: (v: PlanView) => boolean = () => true) => [
+    ...stallFood(on),
+    phase(
+        thieving,
+        { npc: 'Knight of Ardougne', area: KNIGHTS, food: STALL_FOOD, eatBelow: 0.35 },
+        {
+            name: 'knights',
+            when: on,
+            // A stun landing with an eat discards it, and the low-HP guard then fails the run: run it again, to eat
+            onFail: 'retry',
+            maxFails: 5,
+            until: v => done(v) || (food(v) < 2 && v.hp.current < 0.7 * v.hp.max),
+        },
+    ),
+];
