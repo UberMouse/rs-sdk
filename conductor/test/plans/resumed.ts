@@ -18,6 +18,10 @@ export interface Resumed {
     worn?: string[];
     /** The npcs in sight. */
     npcs?: string[];
+    /** The npcs in sight on tiles of their own. */
+    npcAt?: { name: string; x: number; z: number; inCombat?: boolean }[];
+    /** The other players in sight. */
+    players?: { name: string; x: number; z: number }[];
     inCombat?: boolean;
     /** The index of the prayer that is on. */
     prayer?: number;
@@ -43,6 +47,8 @@ export function resumed(
         ids = {},
         worn = [],
         npcs = [],
+        npcAt = [],
+        players = [],
         inCombat = false,
         prayer,
         journal,
@@ -62,7 +68,9 @@ export function resumed(
             .skill('Strength', 85)
             .equipment(...worn.map((name, i) => ({ name, id: 100 + i }))),
     );
-    const seen = npcs.reduce((sum, name) => sum.npc(name, at.x, at.z), w);
+    let seen = npcs.reduce((sum, name) => sum.npc(name, at.x, at.z), w);
+    for (const { name, x, z, ...more } of npcAt) seen = seen.npc(name, x, z, more);
+    players.forEach(({ name, x, z }, i) => (seen = seen.otherPlayer(name, i + 2, { x, z })));
     const state = seen.build();
     if (prayer !== undefined)
         state.prayers = { ...state.prayers, activePrayers: Array.from({ length: 18 }, (_, i) => i === prayer) };

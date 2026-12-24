@@ -277,7 +277,8 @@ export default questSteps(ID, {
             down('ice-down-2', [2827, 3511, 1], [icePeak, reaches(2827, 3510)], { on: [2827, 3510, 0] }),
             up('ice-up-1', [2824, 9908, 1], [iceCave, reaches(2824, 9907)], { on: [2824, 9907, 0] }),
             down('ice-down-1', [2847, 3513, 1], [icePeak, reaches(2848, 3513)], { on: [2848, 3513, 0] }),
-            op('rock-slide', 'Rock slide', 'Mine', [2837, 3517, 1], undefined, { on: [2838, 3517, 0] }),
+            // The walk mines its way through the Rock slide at (2838,3517), with the pickaxe carried.
+            go('rock-slide', [2846, 3514], undefined, { tol: 2 }),
         ),
         task('out-of-ice-cave', teleport, { spell: 'varrock' }, iceCave),
 
@@ -450,8 +451,8 @@ export default questSteps(ID, {
                 mix('oil-rod', 'Blamish oil', 'Fishing rod', 'Oily fishing rod', oil.some),
                 mix('oil', 'Blamish snail slime', 'Unfinished potion', 'Blamish oil', potion.some),
                 mix('potion', 'Harralander', 'Vial of water', 'Unfinished potion', harralander.some),
-                task('identify', herblore, { mode: 'clean' }, herbs.some, { skip: true }),
                 drop('hard-herb', ['Herb'], v => v.lastFailed('identify')),
+                task('identify', herblore, { mode: 'clean' }, herbs.some, { skip: true }),
                 ...OTHER_HERBS.map(herb => drop(`drop ${herb}`, [herb], v => v.free < 4 && v.inv(herb) > 0)),
                 druids('druids-vial', ['Herb', 'Vial of water'], vial.none),
                 druids('druids', ['Herb'], vial.some),
