@@ -61,7 +61,8 @@ const say = (tries: Try[], o: Partial<EndedLeg> = {}) =>
         from: at(0),
         to: at(0),
         last: at(0),
-        before: at(0),
+        // all but the last from the start on
+        starts: tries.map((_, i) => (i === tries.length - 1 ? (o.last ?? at(0)) : at(0))),
         between: 0,
         reference: reference(1000),
         ...o,
@@ -188,7 +189,7 @@ describe('the report', () => {
         const third = say([...tries, run([['dig', 50]], 'no-ore')], {
             to: at(50),
             last: at(50),
-            before: at(50),
+            starts: [at(0), at(50), at(50)],
             reference: { legs, kinds: {} },
         });
         expect(third).toBeNull();
