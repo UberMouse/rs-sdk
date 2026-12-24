@@ -8,9 +8,11 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PLAYER_TARGET_OFFSET } from '../lib/interrupts';
+import { configId, objInfo } from '../lib/packs';
 import { QUESTS } from '../lib/quests';
 import { xpForLevel } from '../lib/xp';
 import { SKILLS } from '../../wiki/world/model/server';
+import { readConfigs } from '../../wiki/world/sources/configs';
 import { Items } from '../../sdk/test/utils/save-generator';
 import type { BotWorldState, CombatStyleOption, DialogOption, GroundItem, NearbyLoc, NearbyNpc } from '../../sdk/types';
 
@@ -120,8 +122,22 @@ function itemId(name: string, id: number | undefined): number {
     return found;
 }
 
-/** The id an item is known by, or else one made up of its name. */
-const anyId = (name: string): number => ITEM_IDS.get(name.toLowerCase()) ?? entityId(name, undefined);
+let gameItems: Map<string, ItemOptions> | undefined;
+
+/** The id and options the game's own configs give an item, by its display name: the first config of that name. */
+function gameItem(name: string): ItemOptions {
+    if (!gameItems) {
+        gameItems = new Map();
+        for (const config of readConfigs('obj').keys()) {
+            const { name: shown, options } = objInfo(config)!;
+            const key = shown.toLowerCase();
+            if (!gameItems.has(key)) gameItems.set(key, { id: configId('obj', config), options });
+        }
+    }
+    const item = gameItems.get(name.toLowerCase());
+    if (!item) throw new Error(`world: the game has no item "${name}"`);
+    return item;
+}
 
 interface EntityOptions {
     id?: number;
@@ -258,10 +274,13 @@ export class World {
         return this.withInventory([...kept, ...added].map((item, slot) => ({ ...item, slot })));
     }
 
-    /** The inventory holds these, by name and count, as `inv` puts them in; a name without a known id gets one of its own. */
+    /**
+     * The inventory holds these, by name and count, as `inv` puts them in; an item `inv` has no id for has the game's id and
+     * options, and a name the game does not have throws.
+     */
     pack(items: Record<string, number>): World {
         return Object.entries(items).reduce(
-            (w, [name, count]) => w.inv(name, count, { id: anyId(name) }),
+            (w, [name, count]) => w.inv(name, count, ITEM_IDS.has(name.toLowerCase()) ? {} : gameItem(name)),
             this as World,
         );
     }
