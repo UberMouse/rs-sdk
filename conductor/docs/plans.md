@@ -222,7 +222,7 @@ keeps every phase choice re-derivable from a run's recorded states.
 | `v.lastDone(...names)` / `v.lastFailed(...names)` | the previous run ended `done` / `failed` or `stuck`, as one of `names` when given; an unknown name throws                                                                                                                                                                  |
 | `v.combatLevel` / `v.coins`                       | the player's combat level; Coins in the pack                                                                                                                                                                                                                               |
 | `v.questStarted(id)`                              | the quest tab shows the quest yellow                                                                                                                                                                                                                                       |
-| `v.purse`                                         | the coins the route asks the plan to mind: `{ need, keep }`, its own leg's and the later legs' up to the next earner; 0 and 0 outside a route. Read it through `spendable(v)` and `owedCoins(v, cost)` (`lib/purse.ts`)                                                    |
+| `v.purse`                                         | the coins the route asks the plan to mind: `{ need, keep, ahead }`, its own leg's and the later legs' up to the next earner; 0 and 0 outside a route. `ahead` is all that the leg and the open legs after it may still take, unknown outside a route: coins over it are worth no pickup (lib/pack-worth.ts). Read it through `spendable(v)` and `owedCoins(v, cost)` (`lib/purse.ts`)                                                    |
 | `v.slayer`                                        | the Slayer task as the game last said it in a state this plan run read: `{ name, key, count, left }` (`key` is the name lower-cased, `'hill giants'`), `null` once it said there is none (completion message, or the gem), `undefined` before it said anything (see below) |
 
 `v.quest` and `v.questDone` take the id of `conductor/lib/quests.ts` (the content's `questlist:` name:
@@ -327,8 +327,9 @@ A plan RESULT the runner ended or refused itself carries a `code`: `plan-require
   traded nothing), or a `talk` or `interact` whose script said there is no room, has one slot freed in a phase run named
   `free-slot` and runs again, whatever its `when` says by then. A `talk` or `interact` (without `use`) for an item its
   `until` or `obtains` names and the bot lacks gets the slot before it starts: with a full pack a script may drop the item
-  or give nothing. What goes, in order (`spareSlot` in lib/plan/room.ts): a bite of the weakest food of the account's stock or of
-  food a phase eats (never the last one, nor Death Plateau's Trout), bones, an empty Vial or Jug, then the plan's `expendable` items. Bones, vials and jugs the
+  or give nothing. What goes, in order (`spareSlot` in lib/plan/room.ts): what is worth nothing to the route
+  any more (`junk` in lib/pack-worth.ts: an empty Vial or Jug, Ashes when the bank alone has one for each Tarromin leaf), a bite of the weakest food of the
+  account's stock or of food a phase eats (never the last one, nor Death Plateau's Trout), bones, then the plan's `expendable` items. Junk and bones the
   plan names in any param, predicate, need or `obtains` stay, as does food it names that no phase eats. Nothing else is
   ever given up, and a stack is never dropped. Once: a phase still short after it, or with nothing to give up, ends as it did and `onFail` decides. The
   run that found the pack full is in the phase's summary, but `v.last` and the rails do not see it. Combat whose `loot`
