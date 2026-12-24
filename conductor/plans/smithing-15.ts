@@ -4,7 +4,7 @@ import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { PICKAXE } from '@conductor/lib/intents';
 import ksPrep from '@conductor/plans/ks-prep';
 import { xpOf } from '@conductor/plans/lib/ironman';
-import { STALL_FOOD } from '@conductor/plans/lib/named';
+import { STALL_FOOD, TUTORIAL_GIFTS } from '@conductor/plans/lib/named';
 import { buy } from '@conductor/plans/lib/phases';
 import items from '@conductor/tasks/items';
 
@@ -21,6 +21,7 @@ const SPARE = [
     'Chaos rune',
     'Death rune',
     ...STALL_FOOD,
+    ...TUTORIAL_GIFTS,
 ];
 const HAMMER = 'Hammer';
 const trained = (v: PlanView) => v.level('Smithing') >= 15 && v.level('Mining') >= 31;
@@ -40,12 +41,13 @@ export default definePlan({
     phases: [
         phase(items, v => ({ drop: spare(v).map(item => ({ item: `^${item}$`, count: slots(v, item) })) }), {
             name: 'spare',
-            when: v => !trained(v) && ores(v) === 0 && v.free < ROOM && spare(v).length > 0,
+            when: v => !trained(v) && v.free + ores(v) < ROOM && spare(v).length > 0,
             obtains: [],
         }),
         phase(items, v => ({ drop: [{ item: '^Bronze bar$', count: v.inv('Bronze bar') }] }), {
             name: 'drop-bronze',
-            when: v => v.inv('Bronze bar') > 0 && ores(v) === 0,
+            // tin with no copper left is for the next round
+            when: v => v.inv('Bronze bar') > 0 && (v.inv('Tin ore') === 0 || v.inv('Copper ore') === 0),
             obtains: [],
         }),
         // For the anvil at Yanille: at the Guild before it the runes take every coin.

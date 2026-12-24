@@ -35,6 +35,14 @@ describe('smithing-15', () => {
         ]);
     });
 
+    test('with tin over and the pack full of gifts: the gifts go, then the bars, then the copper', () => {
+        const over = miner(31, 8).inv('Tin ore', 9, { id: 438 }).inv('Bronze bar', 5, { id: 2349 });
+        const gifts = ['Tinderbox', 'Bucket', 'Pot', 'Shortbow', 'Bronze axe', 'Wooden shield', 'Bronze sword'];
+        expect(bronze(gifts.reduce((w, name, i) => w.inv(name, 1, { id: 9000 + i }), over))).toBe('spare');
+        expect(bronze(over)).toBe('drop-bronze');
+        expect(bronze(miner(31, 8).inv('Tin ore', 9, { id: 438 }))).toBe('mine-copper');
+    });
+
     test('the Hammer first, while there are coins for it', () => {
         expect(bronze(at(2980, 3240, { Smithing: 1, Mining: 1 }))).toBe('hammer');
     });
