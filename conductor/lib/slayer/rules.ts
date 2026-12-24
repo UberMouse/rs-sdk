@@ -8,7 +8,6 @@ import { NO_GAIN_CODE } from '../gain-watch';
 import { attackers, facingPlayer, guardLabel, inFight, isAttacked, recentlyHit } from '../interrupts';
 import { facesListedPlayer } from '../threat';
 import { attackPrayers } from '../attack-prayers';
-import { FLICK_PRAYERS, thirdDrains } from '../prayer-flick';
 import { type PaceSpec, plannedRate } from '../pace';
 import type { PlanNeed, PlanView } from '../plan';
 import type { EndedRun, TaskResult } from '../task';
@@ -342,40 +341,16 @@ const flickReady = (attack: SlayerSpot['attack'], v: PlanView) => {
  */
 const PRAYER_SET_FLICK = true;
 const ULTIMATE_STRENGTH = { prayer: 'Ultimate Strength', level: 31 };
-/**
- * Incredible Reflexes as a third, flicked behind the swing, at the spots it was measured to pay (`SlayerSpot.thirdPrayer`). The flick
- * leaves the bot without a target for a tick: what ends a fight between two kills must not take that for one (`betweenKills`).
- */
-const INCREDIBLE_REFLEXES = { prayer: 'Incredible Reflexes', level: 34 };
 /** The prayers of a fight at the spot. None behind a fence, where nothing hits the bot and none helps a bow. */
-export const fightPrayers = (s: SlayerSpot, v: PlanView) => (s.shoot ? {} : prayerParams(s.attack, v, s.thirdPrayer));
-/**
- * The third prayer costs points where the server reads its flicks unevenly (prayer-flick.ts, `thirdDrains`): 30 in 213 ticks measured over
- * a slow line (2026-12-24), 14 in a kill of 90 ticks when each flick is as likely late as not, 27 when every other one is. A fight starts
- * with it from `from` points up, and goes on without it from the next kill under `under`: what is left then flicks the protection, and
- * prays past a dangerous way (5 points).
- */
-const THIRD_POINTS = { from: 40, under: 25 };
-const pointsLeft = (v: PlanView) => v.state.prayers?.prayerPoints ?? 0;
+export const fightPrayers = (s: SlayerSpot, v: PlanView) => (s.shoot ? {} : prayerParams(s.attack, v));
 /** The combat params of the prayers a melee fight runs on: the one place that names them. With no protection that works, the attack prayers alone. */
-export const prayerParams = (attack: SlayerSpot['attack'], v: PlanView, thirdPays = false) => {
+export const prayerParams = (attack: SlayerSpot['attack'], v: PlanView) => {
     const protection = protectionOf(attack);
     if (!protection || !flickReady(attack, v)) return attackPrayers(v);
-    const third = thirdPays && !thirdDrains(v.state) && pointsLeft(v) >= THIRD_POINTS.from;
-    const offensive = [...(PRAYER_SET_FLICK ? [ULTIMATE_STRENGTH] : []), ...(third ? [INCREDIBLE_REFLEXES] : [])]
+    const offensive = (PRAYER_SET_FLICK ? [ULTIMATE_STRENGTH] : [])
         .filter(p => v.level('Prayer') >= p.level)
         .map(p => p.prayer);
     return { flick: protection.prayer, prayers: [protection.prayer, ...offensive] };
-};
-
-/**
- * The fight in hand was started with the third prayer beside a protection, and that has begun to cost points or they run low: it ends, and
- * goes on without. Never so at a selection: the clicks that switch the prayers off may still be landing then.
- */
-export const thirdOver = (v: PlanView) => {
-    const { flick, prayers = [] } = (v.running ?? {}) as { flick?: string; prayers?: readonly string[] };
-    const third = FLICK_PRAYERS.some(p => p === flick) && prayers.includes(INCREDIBLE_REFLEXES.prayer);
-    return third && (thirdDrains(v.state) || pointsLeft(v) < THIRD_POINTS.under);
 };
 
 /** The most common of Chaeldar's tasks that is fought by hand: what the bot's own kit is chosen for. */

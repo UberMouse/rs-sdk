@@ -6,6 +6,7 @@
 //       [--full-routes]     the route tests whole, also where the change does not reach them
 //       [--files [f ...]]   only the test files named, or those that import a file named (default: what is uncommitted
 //                           or, with nothing uncommitted, all this branch changed); no whole check
+//       [--list]            only says which test files that is and how long they take; runs nothing and waits for nothing
 //       [--base <ref>]      compare with this ancestor; nearer than the one found here, it makes no whole check
 //       [--again]           run it although the answer is on record, and every test of it, passed before or not.
 //                           --full-routes --again is what a new `main` and the real run need: compared with the last
@@ -424,12 +425,24 @@ function keep(dir: string, key: string, change: (record: CheckRecord) => CheckRe
     });
 }
 
+/** The test files of a plan, the slowest first, with what they took when they last ran. */
+function listTests(tests: readonly string[]): void {
+    const figures = readFigures(figuresDir(git));
+    const of = (t: string) => figuresOf(figures, t);
+    for (const t of tests.toSorted((a, b) => of(b).seconds - of(a).seconds))
+        say(`${of(t).seconds} s, ${of(t).peakMb} MB  ${t}`);
+    say(
+        `${tests.length} test files, ${Math.round(tests.reduce((sum, t) => sum + of(t).seconds, 0))} s: nothing was run`,
+    );
+}
+
 async function main(): Promise<number> {
     const { values, positionals } = parseArgs({
         allowPositionals: true,
         options: {
             show: { type: 'boolean' },
             files: { type: 'boolean' },
+            list: { type: 'boolean' },
             'full-routes': { type: 'boolean' },
             base: { type: 'string' },
             again: { type: 'boolean' },
@@ -439,7 +452,9 @@ async function main(): Promise<number> {
     });
     const [ref, ...named] = positionals;
     if (!ref || (named.length && !values.files))
-        throw new Refusal('usage: check.ts <commit|.> [--files [f ...]] [--full-routes] [--base <ref>] [--show]');
+        throw new Refusal(
+            'usage: check.ts <commit|.> [--files [f ...]] [--list] [--full-routes] [--base <ref>] [--show]',
+        );
     const subject = subjectOf(ref);
     const dir = checksDir(git);
     const { key, files } = subject.state;
@@ -479,7 +494,7 @@ async function main(): Promise<number> {
     } else {
         const enough = old?.grounded || !wasNext(subject.commit ?? git('rev-parse', 'HEAD'));
         const known = old?.base !== undefined && enough && !values.base && !values['full-routes'];
-        if ((known || (old && stoppedEarly(old))) && !values.again) {
+        if ((known || (old && stoppedEarly(old))) && !values.again && !values.list) {
             if (subject.commit && !old.commits.includes(subject.commit))
                 keep(dir, key, record => addCommit(record, subject.commit));
             say(`on record, nothing run: ${recordText(old)}`);
@@ -509,6 +524,11 @@ async function main(): Promise<number> {
                 `${changed.length} files changed, ${testsOf(plan).length} of ${[...files].filter(isTest).length} test files`,
         );
         for (const note of notes) say(`note: ${note}`);
+    }
+    if (values.list) {
+        checkout?.release();
+        listTests(testsOf(plan));
+        return 0;
     }
 
     const todo = values.again ? plan : missing(plan, old);

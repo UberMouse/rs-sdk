@@ -378,7 +378,7 @@ export const STAND_ALLOW: readonly Allowed[] = [
     ]),
     ...all(
         unpriced("the climb up the Shilo Village cavern's waterfall rocks"),
-        'quests/quest_zombiequeen/scripts/quest_zombiequeen.rs2:1048',
+        'quests/quest_zombiequeen/scripts/quest_zombiequeen.rs2:1049',
         [
             siteAt('npc', 2886, 9360),
             siteAt('npc', 2892, 9384),
@@ -614,14 +614,14 @@ export const UNCLAIMED_ALLOW: readonly ConfigAllowed[] = [
     configs(GATE_CANDIDATE, 'quests/quest_troll_love/scripts/quest_troll_love.rs2:1', [
         'loc trollromance_piste_walk_barrier_down',
     ]),
-    configs(GATE_CANDIDATE, 'quests/quest_desertrescue/scripts/quest_desertrescue.rs2:231', ['loc ttcellclimbrock1']),
+    configs(GATE_CANDIDATE, 'quests/quest_desertrescue/scripts/quest_desertrescue.rs2:235', ['loc ttcellclimbrock1']),
     configs(GATE_CANDIDATE, 'quests/quest_upass/scripts/upass_obstacles.rs2:61', ['loc upass_pipe4']),
     configs(GATE_CANDIDATE, 'quests/quest_upass/scripts/upass_obstacles.rs2:331', ['loc upass_pipe6']),
     configs(FREE_GATE_CONFIG, 'skill_agility/scripts/shortcuts.rs2:115', ['loc tree_ropeswing2']),
     configs(NO_PASSAGE_READ, 'minigames/game_agilityarena/scripts/agilityarena.rs2:119', [
         'loc agilityarena_ropeswing',
     ]),
-    configs(NO_PASSAGE_READ, 'quests/quest_desertrescue/scripts/quest_desertrescue.rs2:244', [
+    configs(NO_PASSAGE_READ, 'quests/quest_desertrescue/scripts/quest_desertrescue.rs2:248', [
         'loc ttcellclimbrock2',
         'loc ttcellclimbrock3',
         'loc ttcellclimbrock4',
@@ -631,7 +631,7 @@ export const UNCLAIMED_ALLOW: readonly ConfigAllowed[] = [
         'loc zqrockjump2',
         'loc zqrockjump3',
     ]),
-    configs(QUEST, 'quests/quest_zombiequeen/scripts/quest_zombiequeen.rs2:842', ['loc secretrubblebook']),
+    configs(QUEST, 'quests/quest_zombiequeen/scripts/quest_zombiequeen.rs2:843', ['loc secretrubblebook']),
     configs(MINIGAME, 'areas/area_gnome/scripts/aluft_gianne.rs2:2', ['npc aluft_gianne']),
     configs(MINIGAME, 'minigames/game_gnomeball/scripts/gnomeball_shoot.rs2:1', ['loc goal_gnomeball_game']),
     configs(MINIGAME, 'minigames/game_mortton/scripts/mortton_catacombs.rs2:441', [
@@ -729,7 +729,7 @@ export const UNCLAIMED_ALLOW: readonly ConfigAllowed[] = [
     configs(QUEST, 'quests/quest_blackknight/scripts/quest_blackknight.rs2:91', ['loc blackknighthole']),
     configs(QUEST, 'quests/quest_death/scripts/death_guard_equiproom.rs2:40', ['npc death_guard_equiproom']),
     configs(QUEST, 'quests/quest_demon/scripts/demon_slayer.rs2:23', ['loc questdrain']),
-    configs(QUEST, 'quests/quest_desertrescue/scripts/quest_desertrescue.rs2:324', [
+    configs(QUEST, 'quests/quest_desertrescue/scripts/quest_desertrescue.rs2:328', [
         'loc captain_siads_chest_closed',
         'loc cell_escape_window',
         'loc experimental_anvil',
@@ -769,7 +769,7 @@ export const UNCLAIMED_ALLOW: readonly ConfigAllowed[] = [
         'loc piratechest',
         'npc redbeard_frank',
     ]),
-    configs(QUEST, 'quests/quest_itexam/scripts/area_digsite.rs2:813', [
+    configs(QUEST, 'quests/quest_itexam/scripts/area_digsite.rs2:825', [
         'loc digbarrelclosed',
         'loc digblastbrick',
         'loc digchestclosed',
@@ -859,7 +859,7 @@ export const UNCLAIMED_ALLOW: readonly ConfigAllowed[] = [
         'loc statue_queen_waterfall_quest',
         'loc stonepillar_small_waterfall_quest',
     ]),
-    configs(QUEST, 'quests/quest_zombiequeen/scripts/quest_zombiequeen.rs2:1404', [
+    configs(QUEST, 'quests/quest_zombiequeen/scripts/quest_zombiequeen.rs2:1409', [
         'loc thzq_tombrooml1',
         'loc thzq_tombroomr1',
         'loc zqdolmen',

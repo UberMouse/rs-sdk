@@ -19,10 +19,10 @@ const checks = join(home, '.durable-state', 'checks');
 
 const tool = (name: string, ...args: string[]) => toolWith({}, name, ...args);
 function toolWith(more: Record<string, string>, name: string, ...args: string[]) {
-    const { RS_CHECKS_DIR: _, ...env } = process.env;
+    const { RS_CHECKS_DIR: _, RS_FULL_RUN: _full, ...env } = process.env;
     const run = Bun.spawnSync([process.execPath, join(REPO_ROOT, 'conductor/tools', name), ...args], {
         cwd: home,
-        // these few files need no place in the machine's test queue
+        // without the mark of a full run this test may itself be part of; these few files need no place in the machine's test queue
         env: { ...env, RS_ONETEST_HELD: '1', ...more },
         stdout: 'pipe',
         stderr: 'pipe',
@@ -162,6 +162,18 @@ describe('check.ts', () => {
         rmSync(join(home, 'conductor/lib/new.ts'));
     });
 
+    test('--list names the tests a check would run, and runs none', () => {
+        const file = 'conductor/test/lib/listed.test.ts';
+        write(file, "throw new Error('it ran');\n");
+        for (const more of [['--files'], ['--files', file], []]) {
+            const run = tool('check.ts', '.', ...more, '--list');
+            expect(run).toMatchObject({ code: 0 });
+            expect(run.said).toContain(`MB  ${file}\n1 test files, 3 s: nothing was run`);
+        }
+        expect(tool('check.ts', '--show', '.').code).toBe(2);
+        rmSync(join(home, file));
+    });
+
     test('docs alone need no run, and the answer is on record after', () => {
         write('learnings/x.md', 'a fact\n');
         git('add', '-A');
@@ -187,7 +199,7 @@ describe('check.ts', () => {
         expect(tool('check.ts', '.', '--files', `${dir}/kill.test.ts`).code).toBe(1);
         expect(tool('check.ts', '--show', '.')).toMatchObject({ code: 1 });
         rmSync(join(home, dir, 'kill.test.ts'));
-        const { RS_CHECKS_DIR: _, ...env } = process.env;
+        const { RS_CHECKS_DIR: _, RS_FULL_RUN: _full, ...env } = process.env;
         const slow = Bun.spawn(
             [process.execPath, join(REPO_ROOT, 'conductor/tools/check.ts'), '.', '--files', `${dir}/slow.test.ts`],
             { cwd: home, env, stdout: 'ignore', stderr: 'ignore' },
@@ -531,7 +543,7 @@ async function slowLanding(name: string) {
     const slow = `import { test } from 'bun:test'; import { existsSync } from 'node:fs';
 test('t', async () => { if (existsSync('conductor/test/lib/lands.test.ts')) await Bun.sleep(3000); });\n`;
     const hash = commit(name, `conductor/test/lib/${name}.test.ts`, slow);
-    const { RS_CHECKS_DIR: _, ...env } = process.env;
+    const { RS_CHECKS_DIR: _, RS_FULL_RUN: _full, ...env } = process.env;
     const script = join(REPO_ROOT, 'conductor/tools/land.ts');
     const run = Bun.spawn([process.execPath, script, name, ...VERDICT, '--check'], {
         cwd: home,
