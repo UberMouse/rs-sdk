@@ -22,6 +22,7 @@ import {
     dead,
     moved,
     type Place,
+    SKILLS,
     type Slot,
     stacksAs,
     stateOf,
@@ -50,7 +51,18 @@ const earns = (leg: Leg, a: Account) => {
     return prep !== undefined && !prep.until({ ...viewOf(a), purse: purseOf(leg, a) });
 };
 
-const chain = chainAccounts().filter(a => legNo(a.leg) >= 0);
+/**
+ * The recorded run ended `herblore-to-slayer` on 7 Cadantine it meant to pick White berries for. That trip is gone, and a leg ends
+ * on XP from other herbs: the accounts up to `herblore-99` have theirs.
+ */
+const CADANTINE_XP = 7 * 3750;
+const withHerbs = (a: Account): Account =>
+    legNo(a.leg) > legNo('herblore-to-slayer') && legNo(a.leg) < legNo('herblore-99')
+        ? { ...a, xp: a.xp.map((xp, i) => (SKILLS[i] === 'Herblore' ? xp + CADANTINE_XP : xp)) }
+        : a;
+const chain = chainAccounts()
+    .filter(a => legNo(a.leg) >= 0)
+    .map(withHerbs);
 const paid = new Map(chain.filter(a => a.when === 'start').map(a => [a.leg, asks(legOf(a), a)]));
 /** The recorded run had no coins preps: every account of a leg with what the leg's prep had it earn at the start. */
 const ACCOUNTS = chain.map(a => withCoins(a, paid.get(a.leg) ?? 0));

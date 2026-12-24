@@ -40,6 +40,8 @@ export const GAINED: Readonly<Record<string, Readonly<Record<string, number>>>> 
         'Raw swordfish': 100,
     },
 };
+/** The trees and bushes of the Kharazi Jungle give plain Logs for up to 100 base XP (jungle_tree.rs2:129); any other tree says "some logs". */
+const KHARAZI_WOOD = 'You get some wood.';
 /** Base Prayer XP of a bone buried (bones.obj bone_exp). */
 export const BURIED: Readonly<Record<string, number>> = { Bones: 4.5, 'Big bones': 15, 'Dragon bones': 72 };
 /** Base Thieving XP of a pocket picked, as "You pick the <pocket>." names it (pickpocket.dbrow). */
@@ -92,7 +94,8 @@ export function readings(a: BotWorldState, b: BotWorldState): Reading[] {
         if (gain(skill) <= 0) continue;
         const moved = Object.keys(items).filter(i => held(b, i) !== held(a, i));
         // two kinds in one tick, or more than one of a kind: not one action
-        if (moved.length === 1 && held(b, moved[0]!) - held(a, moved[0]!) === 1)
+        const one = moved.length === 1 && held(b, moved[0]!) - held(a, moved[0]!) === 1;
+        if (one && !b.gameMessages.some(m => m.tick > a.tick && m.type === 0 && m.text === KHARAZI_WOOD))
             add(skill, `1 ${moved[0]}`, items[moved[0]!]!);
     }
     const reward = Object.entries(REWARDS).filter(

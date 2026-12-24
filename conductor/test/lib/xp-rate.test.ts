@@ -96,6 +96,12 @@ describe('a drop whose cause is not plain says nothing', () => {
         none(drop('Woodcutting', 250, same, same));
         none(log(0));
     });
+    test('the wood of the Kharazi Jungle, plain Logs at another XP', () => {
+        const wood = drop('Woodcutting', 2500, same, w => w.inv('Logs').message('You get some wood.'));
+        none(wood);
+        expect(watch(...times(WRONG_DROPS, wood)).wrong()).toBeNull();
+    });
+
     test('two of the item, or two kinds, in one tick', () => {
         none(drop('Woodcutting', 1250, same, w => w.inv('Logs', 2)));
         none(drop('Woodcutting', 1250, same, w => w.inv('Logs').inv('Oak logs')));

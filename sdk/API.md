@@ -588,6 +588,8 @@ interface BotWorldState {
   specialActive?: boolean;
   /** Absent when the connected client predates the signal. */
   opFeedback?: OpFeedbackState;
+  /** The arrow shown now, null for none. Absent when the connected client predates it. */
+  hintArrow?: HintArrow | null;
 }
 ```
 
