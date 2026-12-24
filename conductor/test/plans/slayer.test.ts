@@ -3385,6 +3385,28 @@ describe('banking is kept to what the fight needs', () => {
     });
 });
 
+/** A monster beside the bot and on it, in Taverley Dungeon; the task is not known yet unless given. */
+const stranger = (name: string, combatLevel: number, o: Opts = {}) => {
+    const v = view({ at: [2832, 9825], combat: 110, fighting: name, ran: { 'slayer-check': 1 }, ...o });
+    const npc = {
+        name,
+        combatLevel,
+        targetIndex: PLAYER_TARGET_OFFSET,
+        distance: 1,
+        options: ['Attack'],
+        index: 5,
+    };
+    return { ...v, state: { ...v.state, nearbyNpcs: [npc] } } as unknown as PlanView;
+};
+test('a stranger stronger than the bot is fled from, not waited out', () => {
+    expect(chosen(chaeldar, stranger('Black dragon', 227))).toBe('flee');
+    expect(chosen(chaeldar, stranger('Skeleton', 22))).toBe('settle');
+    // The gem is read behind the flee, not beside the dragon: it is refused there.
+    const fresh = stranger('Black dragon', 227, { ran: {} });
+    expect(chosen(chaeldar, fresh)).toBe('flee');
+    expect(chosen(chaeldar, stranger('Skeleton', 22, { ran: {} }))).toBe('slayer-check');
+});
+
 describe('Karamja: monkeys and the lesser demons under the volcano (a boat from Port Sarim, no bank there)', () => {
     const PORT_SARIM: [number, number] = [3030, 3218];
     const MUSA: [number, number] = [2956, 3143];

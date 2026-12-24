@@ -526,6 +526,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
             when: v =>
                 taskUnknown(v) &&
                 hasGem(v) &&
+                !r.outmatched(v) &&
                 (v.runs(CHECK_PHASE) === 0 || v.lastFailed(CHECK_PHASE) || v.last?.code === 'task-active'),
             // A hit closes the gem's dialog before it says the task: asked again (under attack, after a disengage).
             onFail: 'retry',
