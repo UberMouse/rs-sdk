@@ -50,9 +50,9 @@ const TALK_FAILS = failStreak({ name: 'talkFails', limit: FAIL_LIMIT, worstTicks
  * p_delay is 7 ticks on the sailors' routes and 13-14 on the Entrana monks' (interface_boat/scripts/sail.rs2:22,
  * areas/area_entrana/scripts/monk_of_entrana.rs2), plus slack.
  */
-export const TRAVEL_WAIT_TICKS = 24;
+const TRAVEL_WAIT_TICKS = 24;
 /** Tiles the game must move the player (or a plane change) for a journey to count as made. */
-export const TRAVEL_MIN_JUMP = 8;
+const TRAVEL_MIN_JUMP = 8;
 /** Ticks the game gets to open the interface (or the next page) a conversation's amount leads to. */
 const FOLLOW_UP_OPEN_TICKS = 10;
 /** A walk, then a conversation of up to CONVERSE_MAX_TICKS, a press and the pages around it: all fit one step. */

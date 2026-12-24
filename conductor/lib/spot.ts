@@ -131,7 +131,7 @@ export function atSpot(at: At | undefined, state: BotWorldState): boolean {
 export const walkToSpotSilentTicks = (failLimit: number): number => failStreakTicks(failLimit, WALK_MAX_TICKS);
 
 /** What `walkToSpotStep` can take instead of `params.at`: another task's own idea of where to stand. */
-export interface WalkToSpotOptions<P extends object, M extends object> {
+interface WalkToSpotOptions<P extends object, M extends object> {
     /** The spot to stand at (undefined: nowhere to walk); default `params.at`. */
     at?: (ctx: TaskContext<P, M>) => At | undefined;
     /** How the spot reads in a message and the log; default `(x,z)`. */

@@ -187,12 +187,12 @@ function* runWay(
     return { ok: false, outcome: WAY_FAILS.miss(ctx, way.message) };
 }
 
-/** Opens the wizard's door if someone has shut it. */
 /** The wizard's door is shut between him and the bot: a click on him would not reach. */
 function shutOut(ctx: Ctx, s: BotWorldState): boolean {
     const wizard = wizardIn(ctx, s);
     return !!shutDoor(ctx, s) && !!wizard && wizard.reachable !== true;
 }
+/** Opens the wizard's door that someone has shut. */
 function* openDoor(ctx: Ctx): Op<void> {
     yield* interactLoc(shutDoor(ctx, ctx.state())!, OPEN);
     yield* wait("open the wizard's door", s => !shutDoor(ctx, s), DOOR_TICKS);

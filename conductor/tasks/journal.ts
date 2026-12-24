@@ -16,11 +16,11 @@ export const JOURNAL_CLOSE_TICKS = 5;
 /** The longest reason text taken from the journal. */
 const LINE_CHARS = 120;
 /** How long a read with `expect` keeps reading for it, from the first read, unless `withinTicks` says. */
-export const JOURNAL_WITHIN_TICKS = 20;
+const JOURNAL_WITHIN_TICKS = 20;
 /** Ticks between a read with `expect` closing the journal and reading it again. */
-export const JOURNAL_REREAD_TICKS = 4;
+const JOURNAL_REREAD_TICKS = 4;
 /** The most `withinTicks` allows. */
-export const JOURNAL_MAX_WITHIN_TICKS = 100;
+const JOURNAL_MAX_WITHIN_TICKS = 100;
 /**
  * The longest run: the first read's two clicks, `withinTicks` of re-reads, then a last read's two clicks and its close.
  * A read moves none of what the watchdog watches, so the whole run is one silent stretch.

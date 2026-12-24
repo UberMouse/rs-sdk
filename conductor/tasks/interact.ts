@@ -454,11 +454,13 @@ export default defineTask({
                           : optionRx && interact(ctx, chosen, opIndex ?? optionRx, effects);
                 if (!attempt) return { fail: 'give an option or a use' };
                 if (ctx.params.choices.length > 0) ctx.memory.tried = true;
+                const label =
+                    opIndex !== undefined && chosen.kind === 'item'
+                        ? chosen.item.optionsWithIndex.find(o => o.opIndex === opIndex)?.text
+                        : undefined;
+                const destructive = label !== undefined && isDestructiveLabel(label);
                 // Recorded before the send: a cut-off can land on the tick the op takes effect.
-                if (opIndex !== undefined && chosen.kind === 'item') {
-                    const label = chosen.item.optionsWithIndex.find(o => o.opIndex === opIndex)?.text;
-                    if (label !== undefined && isDestructiveLabel(label)) ctx.memory.destructiveSent = true;
-                }
+                if (destructive) ctx.memory.destructiveSent = true;
                 const r = yield* ctx.params.flick ? withoutFlick(ctx.params, ctx.state(), attempt) : attempt;
                 if (r.ok) {
                     INTERACT_FAILS.clear(ctx);
@@ -485,13 +487,9 @@ export default defineTask({
                 const again = r.reason === 'send-failed' || r.reason === 'rejected' || r.reason === 'missed';
                 if (!again && !skipped && !shutOut) return { fail: `${r.reason}: ${r.message}` };
                 // A destructive op (the toad's "Drop") may already have landed unseen: never send it a second time.
-                const sentLabel =
-                    opIndex !== undefined && chosen.kind === 'item'
-                        ? chosen.item.optionsWithIndex.find(o => o.opIndex === opIndex)?.text
-                        : undefined;
-                if (sentLabel !== undefined && isDestructiveLabel(sentLabel))
+                if (destructive)
                     return {
-                        fail: `${r.reason}: ${r.message} (op ${opIndex} "${sentLabel}" is destructive and is not sent twice)`,
+                        fail: `${r.reason}: ${r.message} (op ${opIndex} "${label}" is destructive and is not sent twice)`,
                     };
                 return INTERACT_FAILS.missWith(
                     ctx,

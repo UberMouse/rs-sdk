@@ -134,7 +134,7 @@ export function kitMoves(s: BotWorldState, kit: Kit): { moves: Move[]; short: st
 
 /** The run to the booth from the far side of the scene, and the bank opening. */
 export const BOOTH_TICKS = 60;
-export type BankStopResult = { ok: true } | { ok: false; message: string; short?: string[] };
+type BankStopResult = { ok: true } | { ok: false; message: string; short?: string[] };
 
 /**
  * Makes the pack `kit` at its bank. The booth is clicked from anywhere in the scene, behind the click that takes the pickaxe

@@ -20,7 +20,7 @@ import { countItems } from '../lib/util';
 /** Failed walks or approaches in a row before the task fails. */
 const FAIL_LIMIT = 3;
 /** The Kebab seller's spawn, inside his shop in Al Kharid. */
-export const SELLER_SPOT = { x: 3273, z: 3180, tolerance: 3 };
+const SELLER_SPOT = { x: 3273, z: 3180, tolerance: 3 };
 /** A walk, an approach, and 28 purchases a page at a time. */
 const STEP_TIMEOUT_MS = 300_000;
 const NO_SELLER = missingTargetStreak('noSeller');

@@ -78,7 +78,7 @@ const shortNote = (op: { item: string; count: number }, got: number, why?: strin
     got > 0 ? `${op.item} ${got}/${op.count}` : `${op.item} skipped (${why})`;
 
 /** The pack and the bank as the moves of a round leave them: what the next operation of the round is worked out on. */
-export interface View {
+interface View {
     inventory: InventoryItem[];
     bank: readonly BankItem[];
 }
@@ -104,7 +104,7 @@ interface Outcome {
     failure?: string;
 }
 /** One operation worked out: the moves it sends (none for one already made or skipped) and what it makes of them. */
-export interface Planned {
+interface Planned {
     /** The item names (lower case) its moves change: a round names each once. */
     names: string[];
     moves: Move[];

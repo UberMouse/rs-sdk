@@ -21,7 +21,7 @@ export const SPECIAL_MIN_HP = 25;
 export const SPECIAL_SETTLE_TICKS = 3;
 
 /** The special's cost for the weapon in hand, or undefined for one without. */
-export function specialCost(s: BotWorldState): number | undefined {
+function specialCost(s: BotWorldState): number | undefined {
     const name = Object.keys(SPECIAL_ENERGY).find(n => s.equipment.some(i => exactName(n).test(i.name)));
     return name === undefined ? undefined : SPECIAL_ENERGY[name];
 }

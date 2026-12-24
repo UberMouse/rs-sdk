@@ -14,7 +14,7 @@ const LOCATE_FAIL_LIMIT = 3;
 /** Walks of a hop that failed in a row before the task fails. */
 const HOP_WALK_FAIL_LIMIT = 3;
 /** One hop's walk: a few tiles, so a stalled one is cut short and the next hint re-aims it. */
-export const HOP_WALK_TICKS = 40;
+const HOP_WALK_TICKS = 40;
 /** A hop's route may run this many tiles over twice its length: round a tree, not round a pond. */
 const HOP_DETOUR_TILES = 4;
 /** The longest route the long-way retry of a hop takes (it is walked HOP_WALK_TICKS at a time). */
