@@ -42,6 +42,17 @@ interface Trip {
 type Path = (sdk: BotSDK, bot: BotActions) => Promise<Step[]>;
 
 const shopOpen = (sdk: BotSDK) => sdk.getState()!.shop.isOpen;
+
+/** Records the purchases and closes that leave through `sdk`, each with the tick of the state it was sent on. */
+function recordShopSends(sdk: BotSDK): { what: 'buy' | 'close'; tick: number }[] {
+    const sent: { what: 'buy' | 'close'; tick: number }[] = [];
+    const note = (what: 'buy' | 'close') => sent.push({ what, tick: sdk.getState()!.tick });
+    const buySend = sdk.sendShopBuy.bind(sdk);
+    const closeSend = sdk.sendCloseShop.bind(sdk);
+    sdk.sendShopBuy = (slot, amount) => (note('buy'), buySend(slot, amount));
+    sdk.sendCloseShop = () => (note('close'), closeSend());
+    return sent;
+}
 /** The bot.* methods spell a reason with underscores, the ops with hyphens. */
 const spelled = (reason: string | undefined) => reason?.replaceAll('-', '_');
 
@@ -179,24 +190,29 @@ test(
 );
 
 // Both orders go in one send, the close behind them: the server takes five packets a tick, and the second order's
-// refusal ("You don't have enough coins.") must come back as that order's partial fill, not the first's.
+// refusal ("You don't have enough coins.") must come back as that order's partial fill, not the first's. The second is
+// an iron battleaxe (182 coins, 168 left after the axes): a dear item, as the mithril one is, goes by itself in a later
+// send (lib/shop-stock.ts isDear), and the close goes only behind a send that asks for the last of every order.
 test(
     'buyAll buys several kinds in one send, reports the short one and closes the shop',
     async () => {
         await withFixtureBot(FIXTURE, async ({ sdk }) => {
             expect((await runLive(sdk, ctx => openShop(ctx, BOB_NAME))).ok).toBe(true);
-            const [axes, dear] = await runLive(sdk, ctx =>
+            const sent = recordShopSends(sdk);
+            const [axes, short] = await runLive(sdk, ctx =>
                 buyAll(
                     ctx,
                     [
                         { target: AXE, amount: 2 },
-                        { target: /^mithril battleaxe$/i, amount: 5 },
+                        { target: /^iron battleaxe$/i, amount: 1 },
                     ],
                     { close: { target: BOB_NAME } },
                 ),
             );
             expect(axes).toMatchObject({ ok: true, amountBought: 2 });
-            expect(dear).toMatchObject({ ok: false, amountBought: 0 });
+            expect(short).toMatchObject({ ok: false, amountBought: 0 });
+            expect(sent.map(s => s.what)).toEqual(['buy', 'buy', 'buy', 'close']);
+            expect(new Set(sent.map(s => s.tick)).size).toBe(1);
             expect(shopOpen(sdk)).toBe(false);
             expect(countItems(sdk.getState()!, AXE)).toBe(2);
         });
