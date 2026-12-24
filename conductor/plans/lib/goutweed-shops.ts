@@ -8,7 +8,7 @@ import type { EndedRun } from '@conductor/lib/task';
 import { xpForLevel } from '@conductor/lib/xp';
 import { banked, owned, xpOf } from '@conductor/plans/lib/ironman';
 import * as shelves from '@conductor/plans/lib/shelves';
-import { bareLines, filledUp, isBare, nextShelf } from '@conductor/plans/lib/shelves';
+import { bareLines, filledUp, isBare, leftBare, nextShelf } from '@conductor/plans/lib/shelves';
 import { nearNpc } from '@conductor/plans/lib/view';
 import { potionName } from '@conductor/tasks/herblore';
 import { inMorytania, west } from '@conductor/plans/lib/goutweed-places';
@@ -217,8 +217,11 @@ export const shopsBare = (v: PlanView): boolean => !canBuyVials(v) && !jatixVial
 /** No Vial left either: only an unfinished potion can still be brewed. */
 export const dry = (v: PlanView): boolean => vialsHad(v) === 0 && ownVials(v) === 0 && shopsBare(v);
 
-/** Jatix's Eyes of newt (about 108 ticks a visit), else Betty's in Port Sarim (some 200). */
-export const newtsFrom = (v: PlanView) => nextShelf(v, 'Eye of newt', [shelves.JATIX, shelves.BETTY]);
+/** Jatix's Eyes of newt (about 108 ticks a visit), else Betty's in Port Sarim (some 200): hers first while his are known to be gone. */
+export const newtsFrom = (v: PlanView) => {
+    const [near, far] = [shelves.JATIX, shelves.BETTY];
+    return nextShelf(v, 'Eye of newt', leftBare(v, near, 'Eye of newt') ? [far, near] : [near, far]);
+};
 
 /** None to be had, at the shops or for want of coins: a leaf counts no further than those banked, and goutweed goes on. */
 export const noNewts = (v: PlanView): boolean => newtsFrom(v) === undefined || owned(v, 'Coins') < MIN_COINS;

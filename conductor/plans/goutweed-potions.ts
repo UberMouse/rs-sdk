@@ -5,10 +5,11 @@
 // Chocolate (Energy potion, harralander: the Tree Gnome Stronghold grocers) and Eye of newt (Jatix). Wine of zamorak
 // (Ranging potion, dwarf weed) is taken with Telekinetic Grab at the Chaos Temple north of Falador. Without Plague City
 // the Vials are empty ones from Jatix filled at the Taverley fountain and Chocolate dust is only used when banked. White
-// berries (Super defence, cadantine) are picked at the two spawns in Wilderness level 37, in one trip near the end.
-// Limpwurt roots (tarromin) and Unicorn horn dust (marrentill) are only used when banked: Slayer drops them. The Tarromin
-// left makes Serum 207 with banked Ashes (fires of plans/fm-wc-99.ts, Slayer's demons) once the diary is read
-// (plans/serum-diary.ts); after the first serum the Diary goes to the Varrock Apothecary for 8,375 XP.
+// berries (Super defence, cadantine), Limpwurt roots (tarromin) and Unicorn horn dust (marrentill) are only used when banked:
+// Slayer drops them. The berries' two spawns lie in Wilderness level 37: a trip saved 170 ticks at best, a death there costs
+// 550 to 750 (public run, 2026-12-24), so the plan never enters the Wilderness. The Tarromin left makes Serum 207 with banked
+// Ashes (fires of plans/fm-wc-99.ts, Slayer's demons) once the diary is read (plans/serum-diary.ts); after the first serum the
+// Diary goes to the Varrock Apothecary for 8,375 XP.
 // When others have emptied a shelf the next source is asked, each once a run (`vialsFrom`, `newtsFrom`; the shops in
 // lib/shelves.ts); the plan ends `shelf-short` only with every one bare. The Vials of brewed potions go round again.
 // The next leg is chosen from what the bank, the pack and the position
@@ -30,13 +31,6 @@
 // waiting for GRASS_TRIP (27) and SCALE_TRIP (22) leaves herbs banked but spends the walk once. Near level 99, when the
 // banked herbs could reach it, any shortfall sends the trip. Law runes: 4 a storeroom trip (Trollheim 2, two Falador
 // Teleports), 1 a scale trip, 3 an Ardougne trip, 1 a wine and 1 home from the temple.
-// Measured 2026-12-23 (conductor4w1's save): the berry trip walks, no runes carried. Falador West to the spawns about 320
-// ticks (the walk rounds a wall, up to z 3865, Wilderness level 44), 20 berries in 127, out to Edgeville 225, then about 100
-// back to the bank; no damage taken (the Red dragon never came). It carries food alone and wears the Staff of air alone (a
-// death leaves the three most valuable things, so the staff too): whatever else is worn is banked first, and the armour is
-// put back on for the next trolls. In recordings at Defence 99 (2026-12-22) a crossing past them cost 1.1 HP in armour (84
-// crossings, largest hit 12) and 4 without (7 crossings, largest 10); a Troll General, who hits up to 38, hit in none.
-// A cadantine brewed instead of herbs stolen is worth about 170 ticks, so a trip pays from about 5. The run ends on the Wilderness's south edge, where `berries-out` takes it on to Edgeville.
 //
 // Snape grass among players (2026-12-23, instance 8): every blade has one taker, and beside two pickers the bot got 4 in
 // 2,134 ticks. So a trip leaves once a blade takes longer than it saves (`bladeTicks`), a trip after a poor one goes on to
@@ -57,12 +51,10 @@ import * as shelves from '@conductor/plans/lib/shelves';
 import { bareLines, isBare, missedLines } from '@conductor/plans/lib/shelves';
 import goutweedPlan from '@conductor/plans/goutweed';
 import bank from '@conductor/tasks/bank';
-import boneRoute from '@conductor/tasks/bone-route';
 import eat from '@conductor/tasks/eat';
 import fill from '@conductor/tasks/fill';
 import herblore, { cleaning, emptying, grinding, potionName } from '@conductor/tasks/herblore';
 import interact from '@conductor/tasks/interact';
-import items from '@conductor/tasks/items';
 import pickup from '@conductor/tasks/pickup';
 import { canTeleport } from '@conductor/plans/lib/out-of-dungeon';
 import { ITEM_SPAWNS } from '@conductor/lib/item-spawns';
@@ -72,8 +64,6 @@ import wait from '@conductor/tasks/wait';
 import {
     ARDOUGNE_BANK,
     BANK,
-    BERRY_EXIT,
-    BERRY_ROUTE,
     DRAGONS,
     FALADOR_FOUNTAIN,
     FOUNTAIN,
@@ -85,14 +75,12 @@ import {
     THESSALIA,
     WINE_SPAWN,
     atJatix,
-    atWildEdge,
     below,
     home,
     inDungeon,
     inMorytania,
     inVarrock,
     west,
-    wild,
 } from '@conductor/plans/lib/goutweed-places';
 import {
     BATCH,
@@ -133,7 +121,6 @@ import {
 } from '@conductor/plans/lib/goutweed-shops';
 import {
     CHOCOLATE_BAR,
-    NO_BERRIES,
     NO_TRADE,
     POOR,
     POOR_LATE,
@@ -169,11 +156,8 @@ import {
 import {
     APRON,
     APRON_PRICE,
-    BERRY_HP,
     EAT_TO,
-    NOT_STAFF,
     NO_GUILD,
-    OUTRACED,
     PRAYER,
     SCALE_HP,
     SCALE_TRIP,
@@ -186,14 +170,12 @@ import {
     apronTrip,
     armourOff,
     atRest,
-    berriesDue,
-    berriesToHold,
-    berryTripNext,
     bettyNewts,
     canCastVarrock,
     cargo,
     chocolateHeld,
     choosing,
+    countOutraced,
     countPoor,
     grassDue,
     grassRoom,
@@ -207,7 +189,6 @@ import {
     onGrass,
     onGuild,
     onWine,
-    overdressed,
     pickGrass,
     prayerDue,
     prayerOn,
@@ -217,6 +198,7 @@ import {
     stuckWithout,
     unsafe,
     wineDue,
+    wineGaps,
 } from '@conductor/plans/lib/goutweed-trips';
 
 const WATER_BUY = 70;
@@ -278,7 +260,7 @@ const trip = (name: string, when?: (v: PlanView, base: boolean) => boolean): Pha
 export default definePlan({
     name: 'goutweed-potions',
     description:
-        "Herblore to 99, Iron Man: goutweed herbs from the Troll Stronghold, cleaned and brewed into the best potion the level allows, with Snape grass, Blue dragon scales, Wine of zamorak and Wilderness White berries gathered and Vials, Chocolate and Eye of newt bought. Until Slayer is 99 (and short of Herblore 99) 16 Kwuarm stay banked for the Slayer block's Super strength.",
+        "Herblore to 99, Iron Man: goutweed herbs from the Troll Stronghold, cleaned and brewed into the best potion the level allows, with Snape grass, Blue dragon scales and Wine of zamorak gathered and Vials, Chocolate and Eye of newt bought. Until Slayer is 99 (and short of Herblore 99) 16 Kwuarm stay banked for the Slayer block's Super strength.",
     until: v => v.level('Herblore') >= 99,
     deadEnds: { 'shelf-short': shelfShort, 'no-laws': noLaws },
     keptCounts: [POOR, POOR_LATE, shelves.RAZMIRE_CURED],
@@ -318,31 +300,6 @@ export default definePlan({
     },
     phases: [
         toHeal,
-        // Early, so that a restart in the Wilderness walks out whatever else is due (every other task is refused there).
-        phase(
-            boneRoute,
-            (v: PlanView) => ({
-                route: BERRY_ROUTE,
-                leaveTo: { x: BERRY_EXIT.x, z: BERRY_EXIT.z },
-                count: berriesToHold(v),
-                protect: PRAYER,
-                // out there already, what is worn is no reason to refuse the run that walks out
-                atRisk: [...(wild(v) ? v.state.equipment.map(i => i.name) : [STAFF]), 'Law rune'],
-            }),
-            {
-                name: 'berries',
-                when: v => wild(v) || (home(v) && v.lastDone('berry-kit')),
-                obtains: [SECONDARY.berries],
-                // attacked by a player or driven out: it has walked out, so the kit is taken again
-                counts: r =>
-                    r.status === 'done' || (r.inventoryDelta[SECONDARY.berries] ?? 0) > 0 ? [] : ['no-berries'],
-                onFail: 'continue',
-                // over NO_BERRIES, so the run does without before the plan's own limit ends it
-                maxFails: NO_BERRIES + 1,
-                settle: false,
-            },
-        ),
-        walk('berries-out', BERRY_EXIT, atWildEdge, { onFail: 'retry' }, { tolerance: 3 }),
         // Out of the dragon room on a restart there, or when the scales run's own teleport (`leaveBy`) failed: with
         // Protect from Magic still on, the prayer goes off once outside.
         cast(
@@ -672,6 +629,7 @@ export default definePlan({
                     area: { ...WINE_SPAWN, radius: 4 },
                     items: [{ item: WINE, tiles: [WINE_SPAWN], count: v.inv(WINE) + casts }],
                     telegrab: true,
+                    ...wineGaps(deficit(v, 'wine')),
                     ignoreAttackers: true,
                     leaveBy: 'falador' as const,
                 };
@@ -680,7 +638,7 @@ export default definePlan({
                 name: 'wine',
                 when: onWine,
                 obtains: [WINE],
-                counts: r => (r.code === 'outraced' ? [OUTRACED] : []),
+                counts: countOutraced,
                 onFail: 'retry',
                 maxFails: 3,
             },
@@ -766,7 +724,7 @@ export default definePlan({
             { counts: r => (r.status === 'done' ? [] : [NO_RAZMIRE]), onFail: 'continue' },
             { tolerance: 3, met: ['quest:druidspirit>=1', 'quest:priestperil>=61'] },
         ),
-        cast('razmire-cast', 'varrock', v => home(v) && !wild(v) && v.lastDone('razmire-kit'), {
+        cast('razmire-cast', 'varrock', v => home(v) && v.lastDone('razmire-kit'), {
             counts: r => (r.status === 'done' ? [] : [NO_RAZMIRE]),
             onFail: 'continue',
         }),
@@ -796,7 +754,7 @@ export default definePlan({
         cast('diary-home', 'falador', v => inVarrock(v) && v.inv('Law rune') > 0 && v.inv('Water rune') > 0, {
             onFail: 'continue',
         }),
-        cast('to-varrock', 'varrock', v => home(v) && !wild(v) && v.lastDone('diary-kit') && v.inv(DIARY) > 0, {
+        cast('to-varrock', 'varrock', v => home(v) && v.lastDone('diary-kit') && v.inv(DIARY) > 0, {
             onFail: 'continue',
             counts: r => (r.status === 'done' ? [] : ['no-trade']),
         }),
@@ -1032,20 +990,6 @@ export default definePlan({
             }),
             v => choosing(v) && !scaleDue(v) && !grassDue(v) && wineDue(v) && !v.lastDone('wine-kit'),
         ),
-        phase(items, { unequip: [NOT_STAFF] }, { name: 'berry-strip', when: v => berryTripNext(v) && overdressed(v) }),
-        bankAt(
-            'berry-kit',
-            BANK,
-            v => ({
-                keep: [],
-                take: [
-                    // With the staff's Air runes a Camelot Teleport, from Wilderness level 20 down, off a player who attacks.
-                    upTo('Law rune', 1),
-                    ...takeFish(v, fishForHp(v, BERRY_HP, GOUTWEED_MIN_HEAL), { minHeal: GOUTWEED_MIN_HEAL }),
-                ],
-            }),
-            v => berryTripNext(v) && !v.lastDone('berry-kit'),
-        ),
         bankAt(
             'rearm-kit',
             BANK,
@@ -1053,13 +997,10 @@ export default definePlan({
                 keep: [],
                 take: missing(v, piece => banked(v, piece)).map(item => ({ item, count: 1, upTo: true })),
             }),
-            v => choosing(v) && !berriesDue(v) && armourOff(v) && v.count('no-armour') === 0,
+            v => choosing(v) && armourOff(v) && v.count('no-armour') === 0,
         ),
         // The goutweed restock and the way back north, once no other leg is due.
-        trip(
-            'restock',
-            (v, base) => choosing(v) && !scaleDue(v) && !grassDue(v) && !wineDue(v) && !berriesDue(v) && base,
-        ),
+        trip('restock', (v, base) => choosing(v) && !scaleDue(v) && !grassDue(v) && !wineDue(v) && base),
         trip('to-trollheim', (v, base) => atRest(v) && cargo(v) === 0 && hpFrac(v) >= TRIP_HP && base),
     ],
     // Air runes are not carried: the worn staff stands in for them.
