@@ -15,7 +15,11 @@ const view = (owned: Record<string, number>, bought = 0, smithing = 15): PlanVie
         quest: () => 'started',
         runs: (n: string) => (n === 'kit' ? 1 : 0),
         timesDone: () => bought,
-        state: { skills: [{ name: 'Smithing', experience: xpForLevel(smithing) }], inventory: [] },
+        state: { skills: [{ name: 'Smithing', experience: xpForLevel(smithing) }], inventory: [], equipment: [] },
+        x: 3304,
+        z: 3123,
+        floor: 0,
+        count: () => 0,
     }) as unknown as PlanView;
 const chosen = (v: PlanView) => plan.phases.find(p => !p.when || p.when(v));
 const asks = (v: PlanView) =>

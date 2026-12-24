@@ -9,7 +9,6 @@ import bank from '@conductor/tasks/bank';
 import { BEAT_KEEP, BEAT_KNIFE, BEAT_LOG_STOCK, getKnife } from '@conductor/plans/lib/tick3';
 import cooking from '@conductor/tasks/cooking';
 import fishing from '@conductor/tasks/fishing';
-import pickup from '@conductor/tasks/pickup';
 import type { PlanView } from '@conductor/lib/plan';
 import { TROUT } from '@conductor/plans/lib/named';
 
@@ -20,15 +19,10 @@ const bankArea = place('bank:catherby-bank').area(3);
 const POT = 'Lobster pot';
 const KEEP = ['Harpoon', POT, 'Coins', ...BEAT_KEEP];
 const HARRY = { x: 2836, z: 3441 };
-/** The Fishing Guild's own Harpoon, 223 run ticks there and back: for when no shop has one. Its door asks the level. */
-const GUILD_HARPOON = { x: 2605, z: 3396 };
-const GUILD_LEVEL = 68;
 const SHARK_LEVEL = 76;
-const guildOpen = (v: PlanView) => v.level('Fishing') >= GUILD_LEVEL;
 const shore = { x: 2848, z: 3427, radius: 15 };
-/** Harry had none when last asked, and the Guild's was not to be had either: his Lobster pots, until he has one. */
-const noHarpoon = (v: PlanView) =>
-    v.runs('buy-harpoon') > 0 && v.inv('Harpoon') === 0 && (!guildOpen(v) || v.runs('guild-harpoon') > 0);
+/** Harry had none when last asked: his Lobster pots, until he has one. */
+const noHarpoon = (v: PlanView) => v.runs('buy-harpoon') > 0 && v.inv('Harpoon') === 0;
 
 /** Fish for the walk over the mountain. */
 const WALK_FOOD = 10;
@@ -97,7 +91,7 @@ export const foodStock = (
                 { optionalItems: [POT, 'Knife', 'Logs'] },
             ),
             getKnife({ x: 2820, z: 3450 }, v => v.runs('prep') > 0 && short(v) && !rawBanked(v)),
-            // no wait: the Guild's is nearer than the time his next one takes, and after every load he is asked again
+            // no wait: his Lobster pots are on the same counter, and after every load he is asked again
             buy(
                 'buy-harpoon',
                 'Harry',
@@ -109,20 +103,6 @@ export const foodStock = (
                     v.inv('Coins') >= 10 &&
                     v.runs('buy-harpoon') <= v.runs('bank-cooked'),
                 { obtains: ['Harpoon'] },
-            ),
-            phase(
-                pickup,
-                { area: { ...GUILD_HARPOON, radius: 3 }, items: [{ item: 'Harpoon', tiles: [GUILD_HARPOON] }] },
-                {
-                    name: 'guild-harpoon',
-                    when: v =>
-                        v.runs('buy-harpoon') > 0 &&
-                        v.inv('Harpoon') === 0 &&
-                        guildOpen(v) &&
-                        v.runs('guild-harpoon') === 0 &&
-                        !v.full,
-                    onFail: 'continue',
-                },
             ),
             buy(
                 'buy-pot',

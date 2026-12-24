@@ -89,6 +89,10 @@ export interface Look {
 export interface RestockBook {
     /** Counts one more wait for `row` (a leg's or prep's), and which it is; null once they are used up. `limit`: Leg.waits. */
     wait(row: string, look: Look, limit?: number): number | null;
+    /** What `row`'s last run found sold out: another line is no longer known to be bare. */
+    looked(row: string, lacks: readonly ShelfLack[]): void;
+    /** `row`'s waits are used up, and `item` was still sold out: neither its price nor a way not found kept it from being bought. */
+    isBare(row: string, item: string): boolean;
     /** Whether `row` may still wait: its plan then waits next to nothing at the counter itself. */
     left(row: string, limit?: number): boolean;
     /** It is done: its next wait is a first one. */
@@ -154,6 +158,8 @@ interface Kept {
     /** The processes in a row that went down in a leg before it was well under way, by leg. */
     crashes: Record<string, { as: string; count: number }>;
     rows: Record<string, Row>;
+    /** The items each row found sold out with its waits used up. */
+    bare: Record<string, string[]>;
     /** The legs left behind, each with its fingerprint and when. */
     behind: Record<string, Behind>;
     /** The errands made once. */
@@ -200,7 +206,7 @@ export function restockBook(o: {
     gains?: Pick<GainWatch, 'last' | 'waiting'>;
 }): RestockBook {
     const now = o.now ?? Date.now;
-    let kept: Kept = { waiting: null, playing: null, crashes: {}, rows: {}, behind: {}, made: [] };
+    let kept: Kept = { waiting: null, playing: null, crashes: {}, rows: {}, bare: {}, behind: {}, made: [] };
     try {
         const file = existsSync(o.path) ? (JSON.parse(readFileSync(o.path, 'utf8')) as Partial<Kept> | null) : null;
         if (file?.rows) {
@@ -209,6 +215,7 @@ export function restockBook(o: {
                 playing: file.playing ?? null,
                 crashes: file.crashes ?? {},
                 rows: file.rows,
+                bare: file.bare ?? {},
                 behind: file.behind ?? {},
                 made: file.made ?? [],
             };
@@ -261,12 +268,22 @@ export function restockBook(o: {
                   }
                 : seen;
             if (waits) kept.waiting = look.leg;
+            else kept.bare[row] = look.lacks.map(l => l.item.toLowerCase());
             return keep() && waits ? seen.tries + 1 : null;
         },
+        looked(row, lacks) {
+            const was = kept.bare[row];
+            const still = was?.filter(item => lacks.some(l => l.item.toLowerCase() === item));
+            if (!was || still?.length === was.length) return;
+            kept.bare[row] = still!;
+            keep();
+        },
+        isBare: (row, item) => !!kept.bare[row]?.includes(item.toLowerCase()),
         left: (row, limit) => mayWait(kept.rows[row] ?? NO_WAITS, limit),
         done(row) {
-            if (!kept.rows[row]) return;
+            if (!kept.rows[row] && !kept.bare[row]) return;
             delete kept.rows[row];
+            delete kept.bare[row];
             keep();
         },
         waiting: () => kept.waiting,

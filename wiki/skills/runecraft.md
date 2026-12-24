@@ -14,6 +14,7 @@ Runecraft turns rune essence into runes at an altar. Sources: `server/content/sc
 - Other loops, computed and not run: fire with a Ring of dueling out (Duel Arena landing (3315, 3235), 22 tiles from the fire ruins) and an Ardougne Teleport back is about 135 ticks and 31 XP a tick, but each ring is 8 trips and rings need emeralds no shop restocks in time, so it could only replace a few body trips. Earth on foot with a rune pickaxe, 27 essence and no waste is about 21 XP a tick, fire by Lumbridge Teleport 25 or less, water worse. Law is not a way to 99 but makes the Laws for the body trips (Training spots). Chaos, cosmic and nature need long walks and talismans that are rare drops. [server data, unverified in game 2026-12-22]
 
 - Law runes by the Law altar cost 2.8 ticks each over body trips: a trip nets 23 (25 bound, 2 cast) and pays the XP of 1.32 body trips (3.96 Laws, 234 ticks) in about 310 ticks. The Entrana monk refuses pickaxes, held or worn (`monk_of_entrana.rs2`), so the pickaxe goes into the Falador East bank and out at Varrock East. [v 2026-12-23 c5quest2 local]
+- From Runecraft 1 with no Law rune at all, the plan `own-laws` made 209 of them in 6,901 ticks: on foot by Aubury's Teleport to the air and body altars until 54, one Law trip on foot, then the Law loop. It gained 100,325 Runecraft and 60,500 Mining XP. The Body talisman came first, from Ardougne Guards (634 and 811 ticks on two tries). No deaths. [v 2026-12-24 runah1 local]
 
 ## Rune essence
 

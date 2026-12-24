@@ -556,3 +556,68 @@ describe('the visit for the teleport runes counts once', () => {
         expect(ran.filter(l => l.startsWith('guild-runes-teleport'))).toEqual(['guild-runes-teleport']);
     });
 });
+
+describe('no Law rune at part 7', () => {
+    const start = fed(startOf('herblore-to-slayer'));
+    const LEGS = ['own-laws', 'herblore-to-slayer', 'slayer-supplies'] as const;
+    /** What runs from the leg's start with `laws` and `talismans`, no shelf found bare. */
+    const ranWith = async (laws: number, talismans: number) => {
+        const at = withRunes(withRunes(start, 'Law rune', laws), 'Law talisman', talismans);
+        const r = route(named(...LEGS), at, (name, a) => ({
+            account:
+                name === 'herblore-to-slayer'
+                    ? withXp(a, { Herblore: MAX_XP })
+                    : ['Rope', 'Shantay pass'].reduce(
+                          (x, item) => withRunes(x, item, 1),
+                          withRunes(a, 'Law rune', 130),
+                      ),
+        }));
+        const { ran, result } = await r.process();
+        return { ran, end: result.stop.kind };
+    };
+    test.each([0, 1])(
+        'and none made (%i talismans): Slayer and its Guild visit come next, Herblore is left to part 9',
+        async n => expect(await ranWith(0, n)).toEqual({ ran: ['slayer-supplies'], end: 'complete' }),
+    );
+    test('with 3 it is played', async () => expect((await ranWith(3, 0)).ran[0]).toBe('herblore-to-slayer'));
+});
+
+describe('Slayer with no Law rune', () => {
+    const start = withRunes(startOf('slayer-supplies'), 'Law rune', 0);
+    const BLOCK_DONE = Object.fromEntries(
+        ['Slayer', 'Attack', 'Strength', 'Defence', 'Hitpoints'].map(s => [s, MAX_XP]),
+    );
+
+    test('a bare shelf: once the waits are used up the block is played, and not waited for', async () => {
+        const lack = { shop: 'Magic Store owner', item: 'Law rune', short: 1, each: 300 };
+        const r = route(named('slayer-supplies', 'slayer-99'), start, (name, a) =>
+            name === 'slayer-99'
+                ? { account: withXp(a, BLOCK_DONE) }
+                : { account: a, soldOut: [lack], atCounter: true, bought: {} },
+        );
+        const ran: string[] = [];
+        let end = '';
+        for (let i = 0; i < 6 && end !== 'complete'; i++) {
+            const { ran: legs, result } = await r.process();
+            ran.push(...legs);
+            end = result.stop.kind;
+        }
+        expect({ last: ran.at(-1), blocks: ran.filter(l => l === 'slayer-99').length, end }).toEqual({
+            last: 'slayer-99',
+            blocks: 1,
+            end: 'complete',
+        });
+    });
+
+    test('its plan refuses nothing for want of them', () => {
+        const plan = planOf(def.legs[legNo('slayer-99')]!)!.def;
+        // the scripted account has no combat level and wears nothing, which is refused with Law runes as well
+        const refused = (laws: number) => {
+            const v = viewOf(withRunes(startOf('slayer-99'), 'Law rune', laws));
+            return Object.entries(plan.requires!).flatMap(([need, holds]) => (holds(v) ? [] : [need]));
+        };
+        expect(refused(0)).toEqual(refused(130));
+        const laws = (plan.bankNeeds ?? []).filter(n => n.item === 'Law rune');
+        expect(laws.map(n => n.optional)).toEqual([true]);
+    });
+});

@@ -11,7 +11,7 @@ import { buy, F, one, SCARCE, topUp } from '@conductor/plans/lib/phases';
 import { MOULD, SICKLE } from '@conductor/plans/silver-bar';
 import { begun } from '@conductor/plans/lib/view';
 import bank from '@conductor/tasks/bank';
-import shop from '@conductor/tasks/shop';
+import { shopping } from '@conductor/plans/lib/shelves';
 import smithing from '@conductor/tasks/smithing';
 
 const BAR = 'Bronze bar';
@@ -85,7 +85,7 @@ export default definePlan({
             F(3),
         ),
         // a Hammer is back in 500 ticks
-        phase(shop, (v: PlanView) => ({ npc: 'Shantay', at: { x: 3304, z: 3123 }, buy: asked(v), ...SCARCE }), {
+        shopping((v: PlanView) => ({ npc: 'Shantay', at: { x: 3304, z: 3123 }, buy: asked(v), ...SCARCE }), {
             name: 'buy',
             when: v => asked(v).length > 0,
             obtains: ['Hammer', BAR],

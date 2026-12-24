@@ -9,7 +9,16 @@ export default stockPlan(
     'slayer-supplies',
     `Bank ${ROPES} Ropes and ${ROPES} Shantay passes for Kalphite tasks, and the runes of the teleports`,
     [
-        { item: 'Rope', count: () => ROPES, npc: 'Aemad', at: { x: 2614, z: 3293 }, stock: ROPES, price: 40, least: 1 },
+        {
+            item: 'Rope',
+            count: () => ROPES,
+            npc: 'Aemad',
+            at: { x: 2614, z: 3293 },
+            stock: ROPES,
+            price: 40,
+            least: 1,
+            enough: 5, // Kalphite trips; the restock in the middle of the block gets more
+        },
         {
             item: 'Shantay pass',
             count: () => ROPES,

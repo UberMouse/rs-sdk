@@ -128,6 +128,12 @@ export interface Leg extends LegSpec {
      */
     once?: { errand: string; made?: (v: PlanView, ran?: boolean) => boolean };
     /**
+     * Played only while the leg `at` has used up its waits for `item` and found it sold out still (lib/restock.ts): for a dear way
+     * to what a shop sells. A purchase that failed for another reason, too few coins or no way there, is no proof of it. `begun`: it is
+     * under way, and is gone on with whatever the record says.
+     */
+    ifBare?: { at: string; item: string; begun?: Predicate };
+    /**
      * The plan's dead ends (`PlanDef.deadEnds`) the route moves on after, `until` unmet: a later leg does the rest. A rerun
      * runs the leg again, but for `standIn`.
      */
@@ -1480,6 +1486,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         }
         const { enough, waitFor, waits: limit } = lr.leg as Leg;
         const lacks = r.soldOut ?? [];
+        book.looked(row, lacks);
         if (!lacks.length || capped(lr, r)) return null;
         // An `until` that hangs on a bank not read counts as unmet for a run that failed: behind a paid door no process
         // reads it, and the waits must end. One that ended done has the bank read next.
@@ -1782,6 +1789,16 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         }
         if (deps.shadow && leg.shadow === 'skip') {
             rows.push(skippedRow(leg, SHADOW_SKIP));
+            return null;
+        }
+        const { ifBare } = leg;
+        if (
+            ifBare &&
+            deps.from !== leg.name &&
+            !deps.goOn?.restocks?.isBare(ifBare.at, ifBare.item) &&
+            !(ifBare.begun && known(ifBare.begun, readView()) === true)
+        ) {
+            rows.push(skippedRow(leg, `${ifBare.at} did not find ${ifBare.item} sold out for good`));
             return null;
         }
         if (deps.killed?.()) return result('killed', 'stopped', leg.name, 'killed');

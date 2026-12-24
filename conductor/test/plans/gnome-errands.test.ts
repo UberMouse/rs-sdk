@@ -32,7 +32,7 @@ test("with no Vodka at Funch's the rest is fetched, and the parrot left to Eadga
     const at = { quest: 'eadgar', at: { x: 2611, z: 3285 }, ran: ['kit', 'groceries'] };
     expect(resumed(plan, { ...at, held: rest })).toBe('wheat-in');
     // asked on the first visit only
-    expect(resumed(plan, { ...at, ran: ['kit'], held: rest })).toBe('to-funch');
+    expect(resumed(plan, { ...at, ran: ['kit'], held: rest })).toBe('groceries');
     const all = { ...rest, Grain: 10, 'Vial of water': 1 };
     expect(resumed(plan, { ...at, held: all })).toBeUndefined();
 });

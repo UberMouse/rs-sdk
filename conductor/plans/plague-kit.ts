@@ -7,14 +7,13 @@
 import { ITEM_SPAWNS } from '@conductor/lib/item-spawns';
 import { TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
-import { bankAt, topUp, upTo, walk } from '@conductor/plans/lib/phases';
+import { bankAt, topUp, upTo } from '@conductor/plans/lib/phases';
 import { owned } from '@conductor/plans/lib/ironman';
-import { type Supply, supply } from '@conductor/plans/lib/supply';
 import { DWELLBERRIES } from '@conductor/plans/lib/named';
 import { takeRunes } from '@conductor/plans/lib/rune-kit';
 import { takeTreeKit, TREE_KIT } from '@conductor/plans/knife-prep';
 import pickup from '@conductor/tasks/pickup';
-import shop from '@conductor/tasks/shop';
+import { shopping } from '@conductor/plans/lib/shelves';
 
 /** What the quest takes, by exact name, and how many. */
 export const PLAGUE_KIT: Record<string, number> = {
@@ -36,23 +35,9 @@ export const PICK_GRASS = {
     maxWaitTicks: 225,
     ignoreAttackers: true,
 };
+const AEMAD = { x: 2614, z: 3293 };
 const funch = { x: 2493, z: 3488, level: 1 };
-const atFunch = (v: PlanView) => v.within({ ...funch, radius: 5 });
 const coins = (v: PlanView) => v.coins >= 200;
-
-const keeper = (title: string, x: number, z: number) => ({ npc: 'Shop keeper', title, at: { x, z } });
-/** Two Buckets on each shelf, one back in 100 ticks: the third store is one more than the four need. */
-const BUCKETS: Supply = {
-    needs: () => [{ item: 'Bucket', count: PLAGUE_KIT.Bucket! }],
-    from: [
-        keeper('Varrock General Store', 3218, 3413),
-        keeper('Falador General Store', 2957, 3387),
-        keeper('Rimmington General Store', 2947, 3217),
-    ],
-    when: coins,
-    rounds: 3,
-    without: 'stop',
-};
 
 export default definePlan({
     name: 'plague-kit',
@@ -84,21 +69,38 @@ export default definePlan({
             // only what the bank happens to hold: the phases below buy and pick up the rest
             { optionalItems: [...Object.keys(PLAGUE_KIT), ...BANKED, ...TELEPORT_KIT, 'Knife'] },
         ),
-        ...supply('buckets', BUCKETS),
-        walk('to-funch', funch, v => coins(v) && !atFunch(v) && groceriesShort(v)),
-        phase(
-            shop,
-            (v: PlanView) => ({
+        // two on each store's shelf, one back in 100 ticks: the second store is asked for the rest
+        shopping(
+            v => ({
+                npc: 'Shop keeper',
+                at: { x: 3218, z: 3413 },
+                buy: [{ item: 'Bucket', count: Math.max(1, short(v, 'Bucket')) }],
+            }),
+            {
+                name: 'buckets',
+                when: v => coins(v) && short(v, 'Bucket') > 0,
+                obtains: ['Bucket'],
+                onFail: 'retry',
+                maxFails: 3,
+            },
+            v => (groceriesShort(v) ? funch : owned(v, 'Rope') < 1 ? AEMAD : PICK_GRASS.area),
+        ),
+        shopping(
+            v => ({
                 npc: 'Heckel Funch',
+                at: funch,
                 buy: ['Bucket of milk', 'Chocolate dust']
                     .filter(i => short(v, i) > 0)
                     .map(item => ({ item, count: 1 })),
             }),
-            { name: 'groceries', when: v => coins(v) && atFunch(v) && groceriesShort(v) },
+            {
+                name: 'groceries',
+                when: v => coins(v) && groceriesShort(v),
+                obtains: ['Bucket of milk', 'Chocolate dust'],
+            },
         ),
-        phase(
-            shop,
-            { npc: 'Aemad', at: { x: 2614, z: 3293 }, buy: [{ item: 'Rope', count: 1 }] },
+        shopping(
+            { npc: 'Aemad', at: AEMAD, buy: [{ item: 'Rope', count: 1 }] },
             { name: 'rope', when: v => coins(v) && owned(v, 'Rope') < 1 },
         ),
         phase(pickup, PICK_GRASS, { name: 'snape', when: v => short(v, GRASS) > 0 }),

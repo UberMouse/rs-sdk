@@ -4,6 +4,7 @@ import { MAX_SHOP_ACTION_QUANTITY } from '../../../sdk/action-quantity';
 import { type Fill, type Intent, isIntent, type ItemSpec, pattern, toFill } from '../../lib/intents';
 import { planView } from '../../lib/plan/view';
 import { costAt } from '../../lib/shop-stock';
+import { bareLine } from '../../lib/shops';
 import { levelForXp, MAX_XP, xpForLevel } from '../../lib/xp';
 import prayer, { canHunt } from '../../plans/ghast-prayer';
 import ranged from '../../plans/ghast-ranged';
@@ -55,12 +56,14 @@ const dryAt86 = (over: Partial<Sim> = {}): Sim => ({
     ...over,
 });
 
-const view = (s: Sim) => {
+const view = (s: Sim, counted: string[] = []) => {
     let w = world()
-        .player({ at: s.at })
+        .player({ at: s.at, hp: 67, maxHp: 67 })
         .quests({ druidspirit: 'done', zanaris: 'done' })
         .skill('Attack', 80)
         .skill('Strength', 80)
+        .skill('Defence', 86)
+        .skill('Hitpoints', 67)
         .skill('Slayer', 1)
         .skill('Prayer', levelForXp(s.prayer), s.prayer)
         .skill('Ranged', levelForXp(s.xp), s.xp)
@@ -73,6 +76,7 @@ const view = (s: Sim) => {
         bank: new Map(Object.entries(s.bank)),
         journal: { text: () => undefined, age: () => undefined },
         slayer: undefined,
+        counted: new Map(counted.map(name => [name, 1])),
         purse: { need: 0, keep: s.keep },
     });
 };
@@ -311,6 +315,22 @@ describe('arrows when none come back', () => {
         // 120 now: worth the walk
         s.last = null;
         expect(choose(s)).toEqual({ name: 'to-barrier' });
+    });
+
+    test("Lowe sold out of both: the guild's shop is asked for the Steel that is still short", () => {
+        const s = dryAt86({ held: { ...KIT }, shelf: { [IRON]: 0, [STEEL]: 60 } });
+        for (const name of ['to-varrock', 'arrow-coins', 'lowe-iron', 'steel-coins', 'lowe-steel']) {
+            expect(choose(s)).toEqual({ name });
+            s.last = { phase: name, status: run(s, name) ? 'done' : 'failed' };
+        }
+        expect([s.last?.status, s.held[STEEL]]).toEqual(['failed', 60]);
+        expect(choose(s)).toEqual({ name: 'lowe-steel' });
+        const gone = [bareLine('Lowe', STEEL)];
+        const steel = s.plan.phases.find(p => p.name === 'lowe-steel')!.params as (v: unknown) => unknown;
+        expect(steel(view(s, gone))).toMatchObject({
+            npc: 'Bow and Arrow salesman',
+            buy: [{ item: STEEL, count: 340, minCount: 40 }],
+        });
     });
 
     test('both shelves empty: the run ends with the failed purchase, which the route waits for', () => {

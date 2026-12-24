@@ -228,7 +228,7 @@ export default definePlan({
             { rock: 'coal', onFull: 'stop', area: { x: 2702, z: 3332, radius: 17, level: 0 } },
             { name: 'coal', when: v => axeToGet(v) && !ore(v) && !coal(v) && v.held(PICKAXE) > 0, until: coal },
         ),
-        // Lets the plan end by its `deadEnds`, which one with no phase left to run does not.
+        // A dead end (`deadEnds`): nothing is left to try.
         phase(wait, { ticks: 1 }, { name: 'dead-end', when: givenUp }),
     ],
 });

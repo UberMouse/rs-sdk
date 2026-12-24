@@ -24,6 +24,8 @@ import { outOfDungeon } from '@conductor/plans/lib/out-of-dungeon';
 import { BREWED, LEAVES, midTrip, shoppingCoins } from '@conductor/plans/goutweed-potions';
 import { EARLY_VIALS } from '@conductor/plans/jungle-potion';
 import { leftToSlayer } from '@conductor/plans/goutweed-potions-slayer';
+import { NO_LAW_TRIP, tripUnderWay } from '@conductor/plans/body-runecraft';
+import { lawsForHerblore } from '@conductor/plans/own-laws';
 import type { PlanView } from '@conductor/lib/plan';
 import { wearPreps } from '@conductor/plans/lib/weapon';
 import { toKeep } from '@conductor/lib/intents';
@@ -47,6 +49,11 @@ const TROLL_FISH = 20;
 
 /** What the troll quests' walks leave of the runes part 6 bought. */
 const LEFT = { keep: [forHerblore] };
+
+/** The Law runes goutweed-potions does not start without (its `bankNeeds`). */
+const TRIP_LAWS = 3;
+/** Herblore needs no Law rune made for it now: it has enough, is under way up north, or is left to part 9. */
+const lawsMade = (v: PlanView) => leftToSlayer(v) || belowGoutweed(v) || midTrip(v) || north(v) || lawsForHerblore(v);
 
 export default defineRoute({
     name: 'ironman-7-herblore',
@@ -201,6 +208,29 @@ export default defineRoute({
             until: v => staffOwned(v, 'Staff of air') > 0 || leftToSlayer(v),
             maxTicks: 3_000,
         },
+        // Only when the waits of part 6 left the Guild's Law shelf bare: the Laws are made at the Law altar, which Runecraft
+        // would come to in any case.
+        {
+            name: 'own-laws',
+            plan: 'own-laws',
+            ifBare: { at: 'guild-runes', item: 'Law rune', begun: tripUnderWay },
+            deadEnds: [NO_LAW_TRIP],
+            trains: ['Runecraft', 'Mining'],
+            onlySaves: true, // put off, the legs after go on with what there is
+            spells: false, // the loop's own casts are its trips
+            prep: [
+                // a trip a kill cut off is gone on with from where the bot stands
+                ...outOfDungeon(v => lawsMade(v) || tripUnderWay(v)),
+                {
+                    name: 'laws-talisman',
+                    plan: 'body-talisman',
+                    until: v => lawsMade(v) || owned(v, 'Body talisman') > 0,
+                    maxTicks: 6_000,
+                },
+            ],
+            until: lawsMade,
+            maxTicks: 20_000, // played 6,901 from Runecraft 1 with no Law at all
+        },
         // Its runes, Staff of air, Dusty key and coins are in the bank from the parts before (guild-runes, ranged).
         {
             name: 'herblore-to-slayer',
@@ -214,7 +244,10 @@ export default defineRoute({
             // herblore-99 makes the rest, with a Guild visit of its own
             deadEnds: ['shelf-short', 'no-laws'],
             standIn: 'herblore-99',
-            until: v => leftToSlayer(v) || belowGoutweed(v), // the Slayer plan says so in the log
+            // Below goutweed's levels the Slayer plan says so in the log. Without the Laws its plan asks for at the start, all is
+            // left to part 9, whose herblore-99 buys them: held up here, the block's own Guild visit would never come.
+            until: v =>
+                leftToSlayer(v) || belowGoutweed(v) || (!midTrip(v) && !north(v) && owned(v, 'Law rune') < TRIP_LAWS),
             maxTicks: 120_000,
         },
     ],

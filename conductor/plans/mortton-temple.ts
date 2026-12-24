@@ -999,7 +999,7 @@ export default questSteps(ID, {
         ),
         // The journal cannot be read in a fight or under an open box: a stray shade is killed by the bot hitting back.
         task('interrupted', wait, { ticks: 5 }, [started(ID), v => inFight(v.state) || v.state.modalOpen]),
-        // Lets the plan end by its `deadEnds`, which one with no phase left to run does not; and Razmire be asked a second time.
+        // A dead end (`deadEnds`); and after a failed wake, a turn before Razmire is asked a second time.
         task(
             'dead-end',
             wait,

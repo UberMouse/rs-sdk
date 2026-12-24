@@ -242,6 +242,8 @@ export class PlanRun {
     }
     /** What the last run of each phase was short of for want of stock (lacksToWaitFor). */
     readonly soldOut = new Map<string, ShelfLack[]>();
+    /** The counter each shop phase was last sent to: one phase may go on to the next shop (lib/shops.ts). */
+    readonly counters = new Map<string, string>();
     /** What the shop phases bought (PlanResult.bought). */
     readonly bought = new Map<string, number>();
     /** What phases' `counts` have named, and how often (`PlanView.count`). */

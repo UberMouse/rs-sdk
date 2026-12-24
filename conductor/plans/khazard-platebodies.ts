@@ -201,7 +201,7 @@ export default definePlan({
         [`${STAFF}, or ${STAFF_COINS} coins for one`]: hasOrBuys(STAFF, STAFF_COINS),
     },
     phases: [
-        // Lets the plan end by its `deadEnds`, judged after a phase that did nothing. First: no trip for a kit it has no use for.
+        // A dead end (`deadEnds`), before all else: no trip for a kit it has no use for.
         phase(wait, { ticks: 1 }, { name: 'dead-end', when: v => noNatures(v) || noStaff(v) }),
         wear('wield-fire', [STAFF], v => v.inv(STAFF) > 0),
         phase(

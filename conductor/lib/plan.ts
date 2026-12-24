@@ -212,6 +212,11 @@ export interface Phase {
      */
     keeps?: readonly string[];
     /**
+     * Whether a run that failed is to be made again at another place (the next shop, lib/shops.ts): it is neither handed to
+     * `onFail` nor counted for `maxFails`. Asked after `counts`, with the view of the selection that chose the phase.
+     */
+    elsewhere?: (r: EndedRun, v: PlanView) => boolean;
+    /**
      * Consecutive failures of this phase that fail the plan even under 'continue' or 'retry'. Default the plan's
      * `defaults`, else DEFAULT_MAX_FAILS (plan/rails.ts).
      */
@@ -276,6 +281,7 @@ export type PhaseOptions = Partial<
         | 'atStop'
         | 'onFail'
         | 'maxFails'
+        | 'elsewhere'
         | 'follows'
         | 'lone'
         | 'settle'
@@ -295,9 +301,11 @@ const PLAN_NAME = /^[a-z0-9-]+$/;
 /** A registered symbol, so the brand doesn't depend on the plan and the CLI sharing one copy of this module. */
 const PLAN_BRAND = Symbol.for('conductor.plan');
 
-/** A phase's params as data: `{}` for a computed phase (a function of the view), whose params cannot be read before it runs. */
+/** Params a function computes that has them written down too: what the plan names, before the view changes any (a shop's next counter). */
+export type NamedParams<P> = ((v: PlanView) => P) & { named?: P };
+/** A phase's params as data: `{}` for a computed phase (a function of the view) that names none, as they cannot be read before it runs. */
 export const staticParams = (p: { params: unknown }): unknown =>
-    typeof p.params === 'function' ? {} : (p.params ?? {});
+    (typeof p.params === 'function' ? (p.params as NamedParams<unknown>).named : p.params) ?? {};
 
 /** A phase of `task`; `params` (or the function that computes them from the view) are type-checked against the task's schema input. */
 export function phase<S extends z.ZodType, M extends object>(

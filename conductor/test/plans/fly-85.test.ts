@@ -2,6 +2,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { PlanView } from '../../lib/plan';
 import plan from '../../plans/fly-85';
+import { xpForLevel } from '../../lib/xp';
 import { countOf, withIntents } from '../stock';
 
 const view = (o: {
@@ -21,7 +22,12 @@ const view = (o: {
         z: 3245,
         full: false,
         free: 10,
-        state: { player: { worldX: o.x ?? 3239, worldZ: 3245 } },
+        state: {
+            player: { worldX: o.x ?? 3239, worldZ: 3245 },
+            inventory: [],
+            equipment: [],
+            skills: [{ name: 'Fishing', experience: xpForLevel(o.fishing ?? 1) }],
+        },
         level: (s: string) => (s === 'Fishing' ? (o.fishing ?? 1) : (o.cooking ?? 1)),
         inv: count,
         held: count,
@@ -34,7 +40,10 @@ const view = (o: {
 };
 const chosen = (v: PlanView) => plan.phases.filter(p => !p.when || p.when(v)).map(p => p.name);
 const kit = { 'Small fishing net': 1, 'Bronze axe': 1, Coins: 22_000 };
-const cooked = (fishing: number) => view({ fishing, cooking: 70, bank: { Trout: 100 } });
+const cooked = (fishing: number) => view({ fishing, cooking: 70, inv: { Feather: 100 }, bank: { Trout: 100 } });
+/** After the netting, with so many feathers. */
+const has = (Feather: number, fishing = 30, x = 3013) =>
+    view({ fishing, x, cooking: 20, inv: { ...kit, 'Fly fishing rod': 1, Knife: 1, Logs: 5, Feather } });
 
 const NO_ROD = { 'buy-rod': 1 };
 const bare = (o: Parameters<typeof view>[0]) =>
@@ -85,6 +94,24 @@ describe('fly-85', () => {
         expect(chosen(view({ fishing: 85, cooking: 70, inv: { ...kit, 'Fly fishing rod': 1 } }))).toContain(
             'buy-feathers',
         );
+    });
+    test('a handful of feathers is no start: the next shop is asked for the rest, also after a restart', () => {
+        const feathers = plan.phases.find(p => p.name === 'buy-feathers')!;
+        const few = has(3);
+        const { buy } = (feathers.params as (v: PlanView) => { buy: object[] })(few);
+        expect(buy).toMatchObject([{ item: 'Feather', count: 497, minCount: 97 }]);
+        expect(chosen(has(3))).toContain('buy-feathers');
+        expect(chosen(has(3))).not.toContain('lure');
+        expect(chosen(has(100))).not.toContain('buy-feathers');
+        expect(chosen(has(100))).toContain('lure');
+        // the last fish take no more than is held
+        expect(chosen(has(40, 84))).toContain('lure');
+        expect(feathers.when!(has(40, 84))).toBe(false);
+        // by the river they are used up, and with none left it goes for more instead of failing there
+        const lure = plan.phases.find(p => p.name === 'lure')!;
+        expect([99, 1, 0].map(n => lure.until!(has(n, 30, 3239)))).toEqual([false, false, true]);
+        expect(chosen(has(1, 30, 3239))).not.toContain('buy-feathers');
+        expect(chosen(has(0, 30, 3239))).toContain('buy-feathers');
     });
 
     describe('Gerrant has no rod', () => {

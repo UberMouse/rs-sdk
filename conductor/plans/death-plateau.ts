@@ -609,7 +609,7 @@ export default questSteps(ID, {
         go('to-barman', BLURBERRY_BAR, [toBarman, not(within(2482, 3488, 8, 1))], { tol: 3 }),
         // a bare shelf: another stake is thrown, and the bar asked again before it is
         buy('buy-special', 'Barman', { x: 2482, z: 3488 }, [{ item: SPECIAL, count: 1 }], toBarman, { skip: true }),
-        // Lets the plan end by its `deadEnds`, which one with no phase left to run does not.
+        // A dead end (`deadEnds`): nothing below is begun.
         task('dead-end', wait, { ticks: 1 }, broke),
         task('stake', bank, { area: STRONGHOLD_BANK, withdraw: [topUp('Coins', 5000), topUp(SPECIAL, 1)] }, needStake, {
             optionalItems: ['Coins', SPECIAL],

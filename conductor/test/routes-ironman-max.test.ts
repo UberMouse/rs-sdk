@@ -6,7 +6,7 @@ import { type LegSpec, nextLeg, predicateReadsBank, routeView } from '../lib/rou
 import type { PlanDef, PlanView } from '../lib/plan';
 import { loadRoute } from '../lib/run-cli';
 import { REPO_ROOT } from '../lib/env';
-import { MAX_XP, xpForLevel } from '../lib/xp';
+import { levelForXp, MAX_XP, xpForLevel } from '../lib/xp';
 import { IRONMAN_COINS } from '../plans/knight-coins';
 import { OPENING_COINS } from '../plans/knight-coins-opening';
 import { RC_VISIT } from '../plans/guild-runes-rc';
@@ -384,11 +384,10 @@ describe('a leg stays met once a later leg has spent its stock', () => {
         const { 'Ball of wool': _, ...strung } = SUPPLIED;
         expect(met('slayer-supplies', afterPart5(), strung)).toBe(false);
         expect(met('slayer-supplies', afterPart5(), { ...strung, 'Amulet of power': 1 })).toBe(true);
-        // a shelf others emptied: waited for up to 60 Law runes, begun with 20
+        // a shelf others emptied: waited for up to 60 Law runes, and then the block goes on with what there is
         const { enough, waitFor } = legNamed('slayer-supplies');
         const laws = (n: number) => view(afterPart5(), { ...SUPPLIED, 'Law rune': n });
-        expect([19, 20, 59, 60].map(n => [enough!(laws(n)), waitFor!(laws(n))])).toEqual([
-            [false, false],
+        expect([0, 59, 60].map(n => [enough!(laws(n)), waitFor!(laws(n))])).toEqual([
             [true, false],
             [true, false],
             [true, true],
@@ -397,13 +396,48 @@ describe('a leg stays met once a later leg has spent its stock', () => {
         expect(legNamed('slayer-99').requires).toBeUndefined();
     });
     test('a restart in the teleport loop does not go back to earn or buy runes', () => {
-        const mid = afterPart5().skill('Runecraft', 40, 40_000);
+        // what the visit bought from Runecraft 1, `body` trips by casts and `law` trips on
+        const bought = runecraftRunes(view(afterPart5()));
+        const after = (body: number, law: number) => {
+            const xp = body * 4_500 + law * 5_937;
+            const w = afterPart5().skill('Runecraft', levelForXp(xp), xp);
+            const left = {
+                'Law rune': 40 - 3 * body + 23 * law,
+                'Water rune': bought - 3 * body - law,
+                'Air rune': bought + 3 * LAW_TRIPS - 3 * body - 6 * law,
+                'Fire rune': LAW_TRIPS + 6 - law,
+            };
+            return { w, left };
+        };
         for (const leg of ['rc-coins', 'rc-runes']) {
-            expect(met(leg, mid, { 'Law rune': 3, 'Water rune': 3, 'Air rune': 3 })).toBe(true);
+            for (const [body, law] of [
+                [1, 0],
+                [10, 0],
+                [10, 12],
+                [10, 24],
+                [100, 24],
+                [187, 24],
+            ] as const) {
+                const { w, left } = after(body, law);
+                expect([leg, body, law, met(leg, w, left)]).toEqual([leg, body, law, true]);
+            }
             // out of Water, as a loop that shared it with the potions ends: bought again
-            expect(met(leg, mid, { 'Law rune': 3, 'Air rune': 3 })).toBe(false);
-            expect(met(leg, mid, { 'Law rune': 2 })).toBe(false);
+            const { w, left } = after(100, 24);
+            expect(met(leg, w, { ...left, 'Water rune': 0 })).toBe(false);
         }
+    });
+    test('Runecraft XP from own-laws does not pass for the loop: its runes are still bought', () => {
+        // c6fresh2 before rc-runes, with the XP own-laws gave when played
+        const w = afterPart5().skill('Runecraft', 65, 100_325);
+        const held = { 'Law rune': 41, 'Law talisman': 1, 'Water rune': 222, 'Air rune': 181, 'Fire rune': 60 };
+        for (const leg of ['rc-coins', 'rc-runes']) expect([leg, met(leg, w, held)]).toEqual([leg, false]);
+        // with no Law bought the law trips left make them all, a Fire rune each: 23 of the 24 do not do
+        const rest = { 'Law talisman': 1, 'Water rune': 700, 'Air rune': 800 };
+        const need = Math.ceil(runecraftRunes(view(w)) / 27);
+        expect([need - 1, need].map(n => met('rc-runes', w, { ...rest, 'Fire rune': n }))).toEqual([false, true]);
+        // but nobody goes shopping from the middle of a trip
+        const mine = w.player({ at: { x: 2907, z: 4836 } }).inv('Rune essence', 24, { id: 1436 });
+        expect(met('rc-runes', mine, held)).toBe(true);
     });
     test('a restart anywhere in the ore loop does not go back for natures', () => {
         const start = afterPart5();
@@ -572,11 +606,9 @@ describe('guild runes', () => {
         expect(guildIronman.until!({ ...view(w, {}), runs: () => 0 })).toBe(false);
         expect(guildIronman.until!(visited)).toBe(true);
         const enough = def.legs.find(l => l.name === 'guild-runes')!.enough!;
-        // part 7's teleports, which nothing buys once Magic and Smithing are 99
-        const stocked = { 'Law rune': 40, 'Fire rune': 100 };
-        expect(enough(view(w, stocked))).toBe(true);
-        expect(enough(view(w, { ...stocked, 'Law rune': 39 }))).toBe(false);
-        expect(enough(view(w, { ...stocked, 'Fire rune': 99 }))).toBe(false);
+        // part 7's teleports: it makes the Law runes itself (own-laws), and nothing else buys the Fire runes
+        expect(enough(view(w, { 'Fire rune': 100 }))).toBe(true);
+        expect(enough(view(w, { 'Law rune': 150, 'Fire rune': 99 }))).toBe(false);
     });
 });
 
@@ -616,7 +648,7 @@ describe('guild-runes-ironman', () => {
             view(afterPart5().inv('Coins', 47_600, { id: 995 }), {}),
         );
         const order = [...new Set(buy.map(b => b.item))];
-        expect(order).toEqual(['Law rune', 'Fire rune', 'Water rune', 'Nature rune']);
+        expect(order).toEqual(['Law rune', 'Fire rune', 'Water rune', 'Air rune', 'Nature rune']);
     });
 });
 
@@ -663,6 +695,6 @@ describe('gathering plans', () => {
     test('plague-kit fetches first, then shops for what is short', () => {
         expect(picks(plagueKit, afterPart5())[0]).toBe('fetch');
         const paid = afterPart5().inv('Coins', 500, { id: 995 });
-        expect(picks(plagueKit, paid)).toEqual(expect.arrayContaining(['buckets', 'rope', 'snape', 'to-funch']));
+        expect(picks(plagueKit, paid)).toEqual(expect.arrayContaining(['buckets', 'groceries', 'rope', 'snape']));
     });
 });

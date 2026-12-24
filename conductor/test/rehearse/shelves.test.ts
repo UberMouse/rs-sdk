@@ -60,6 +60,14 @@ describe('a shelf', () => {
         expect(counts('empty', 'full:jatix/vial')).toEqual([false, true]);
     });
 
+    test('is of one store alone by its keeper, where many are called the same', () => {
+        const s = new Shelves([shelfRule('empty:generalshopkeeper4/Hammer')]);
+        const hammers = (keeper: string) =>
+            s.shows(keeper, 'Trade', [], 0)!.shopItems.find(i => i.name === 'Hammer')!.count;
+        expect(hammers('generalshopkeeper4')).toBe(0);
+        expect(hammers('generalshopkeeper6')).toBeGreaterThan(0);
+    });
+
     test('a rule that names nothing the game has is refused', () => {
         for (const bad of ['bare', 'empty:Vail', 'empty:Jatxi/Vial', 'empty:']) expect(() => shelfRule(bad)).toThrow();
     });
