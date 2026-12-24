@@ -1,6 +1,6 @@
 # Regicide
 
-The plan `conductor/plans/regicide.ts` plays all of it: 3,909 ticks in its first whole run, 806 of them waiting for the king's messenger. [v 2026-12-24 passquest1 local]
+The plan `conductor/plans/regicide.ts` plays all of it: some 3,130 to 3,400 ticks and the wait for the king's messenger on top, 392 to 994 in 4 runs. A death to the Tyras guard with everything lost cost some 3,300 ticks from Lumbridge to the end; the bank then needs a second kit, a weapon and a pickaxe. [v 2026-12-25 passquest1 local]
 
 ## Requirements
 

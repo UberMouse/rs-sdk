@@ -36,7 +36,7 @@
 
 ## Walkthrough
 
-The plan `conductor/plans/underground-pass.ts` plays all of it: 2,406 to 2,510 ticks from the bank in East Ardougne, no death in 5 finished runs. [v 2026-12-24 passquest1 local]
+The plan `conductor/plans/underground-pass.ts` plays all of it: 2,443 to 2,549 ticks from the bank in East Ardougne, no death in 4 runs. A death at Kalrag with everything lost cost some 1,800 ticks from Lumbridge to the end; the bank then needs a second kit and a weapon. [v 2026-12-25 passquest1 local]
 
 1. King Lathas in East Ardougne Castle, then Koftik at the cave mouth (2434, 3315). [v 2026-12-24 passquest1 local]
 2. **The bridge.** Light an arrow with the damp cloth and shoot the guide rope at (2443, 9715). It is needed on every later trip too. [v 2026-12-24 passquest1 local]
