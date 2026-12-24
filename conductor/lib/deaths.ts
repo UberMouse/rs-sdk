@@ -42,7 +42,7 @@ const KEPT_TICKS = 3;
 const soonAfter = (then: number, now: number, ticks = CARRIED_TICKS) => now >= then && now - then <= ticks;
 
 export interface Death {
-    /** The leg being played; null between two. */
+    /** The leg being played, or played last when it came between two; null before the first. */
     leg: string | null;
     /** The leg's XP (route-needs.ts `gains`); absent when it could not be read. */
     gains?: string;

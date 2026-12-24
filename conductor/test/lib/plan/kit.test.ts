@@ -28,6 +28,9 @@ const withNeeds = (list: PlanDef['needs'], needsUnless?: Predicate) =>
         until: v => v.runs('train') > 0,
     });
 
+/** A plan whose kit is a pile of coins, `least` of them enough. */
+const coins = (least: number) => withKit([{ item: 'Coins', count: 100_000, least }]);
+
 describe('needs', () => {
     const EMPTY = world().skill('Woodcutting', 1, 0).skill('Firemaking', 1, 0);
     const NEEDS = [{ item: 'Pot' }, { item: 'Nails', count: 12 }, { item: /pickaxe$/i, label: 'pickaxe' }];
@@ -281,6 +284,20 @@ const withKit = (kit: PlanDef['kit'], planNeeds?: PlanDef['needs']) =>
         until: v => v.runs('train') > 0,
     });
 
+/** Looks on while it is underground, then trains. */
+const caved = (kitUnless?: Predicate) =>
+    definePlan({
+        name: 'test-plan',
+        phases: [phase(watch, {}, { when: v => v.z > 9000, until: v => v.z < 9000 }), phase(train, {})],
+        kit: [{ item: 'Knife' }],
+        kitUnless,
+        until: v => v.runs('train') > 0,
+    });
+
+const boom = () => {
+    throw new Error('x');
+};
+
 const ran = (r: PlanSimulation) => r.runs.map(x => x.phase);
 
 describe('kit', () => {
@@ -428,12 +445,55 @@ describe('kit', () => {
         expect(ran(matching)).toEqual(['kit', 'train']);
     });
 
+    test('an entry with a `least` starts the plan with that many, and asks a bank known to have none for no more', async () => {
+        const w = AT_BANK.inv('Knife').inv('Coins', 200, { id: 995 }).equipment({ name: 'Steel axe', id: 1353 });
+        const fetched = await sim(coins(200), { timeline: [w.build()], react });
+        expect(ran(fetched)).toEqual(['kit', 'train']);
+        const bare = w.bank([{ name: 'Logs', count: 5, id: 1511 }]).build();
+        expect(ran(await sim(coins(200), { timeline: [bare], react }))).toEqual(['train']);
+        const few = await sim(coins(90_000), { timeline: [bare], react });
+        expect(few.result.code).toBe('plan-kit');
+    });
+
     test('a required entry short runs a bank trip even when the bank record lacks it', async () => {
         const w = AT_BANK.inv('Coins', 500, { id: 995 })
             .equipment({ name: 'Steel axe', id: 1353 })
             .bank([{ name: 'Knife', count: 1 }]);
         const r = await sim(withKit(KIT), { timeline: [w.build()], react });
         expect(ran(r)).toEqual(['kit', 'train']);
+    });
+
+    describe('where no walk reaches a bank', () => {
+        const CAVE = { x: 3049, z: 9567 };
+        const inCave = world().skill('Woodcutting', 1, 0).player({ at: CAVE });
+        const outAt4 = inCave.series(8, (w, i) => (i < 4 ? w : AT_BANK.inv('Bones', 1)));
+
+        test('the plan starts without the kit and fetches it once it is out', async () => {
+            const r = await sim(caved(), { timeline: outAt4, react });
+            expect(ran(r)).toEqual(['watch', 'kit', 'train']);
+            expect(r.result.status).toBe('done');
+            // the kit is none of the plan's gains, what it picked up before is
+            expect(r.result.inventoryDelta).toEqual({ Bones: 1 });
+        });
+
+        test('it is not fetched once `kitUnless` holds, there or at the start', async () => {
+            const late = await sim(
+                caved(v => v.inv('Bones') > 0),
+                { timeline: outAt4, react },
+            );
+            expect(ran(late)).toEqual(['watch', 'train']);
+            const w = AT_BANK.inv('Bones', 1);
+            const start = await sim(
+                caved(v => v.inv('Bones') > 0),
+                { timeline: [w.build()], react },
+            );
+            expect(ran(start)).toEqual(['train']);
+        });
+
+        test('a throwing `kitUnless` ends the plan error, not a rejection', async () => {
+            const r = await sim(caved(boom), { timeline: [AT_BANK.build()], react });
+            expect(r.result).toMatchObject({ status: 'error', reason: 'plan kitUnless threw: x' });
+        });
     });
 
     test('a kit fetch that fails ends the plan with code plan-kit', async () => {

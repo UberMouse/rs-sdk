@@ -6,7 +6,7 @@ import { CLEANUP_CLOSE_WAIT_TICKS } from '../actions/modal';
 import { log, sendAll, wait } from '../core/op';
 import { accountOf } from '../lib/account';
 import { type Area, refuseArea, WALK_TO_AREA_SILENT_TICKS, walkToArea } from '../lib/area';
-import { BANK_STAND_RADIUS, type BankSite, bankArea, nearestBank, NO_BANK_REACHED } from '../lib/banks';
+import { BANK_STAND_RADIUS, bankReached, type BankSite, bankArea, nearestBank, NO_BANK_REACHED } from '../lib/banks';
 import { isIntent, pattern as itemPattern } from '../lib/intents';
 import { held as holds } from '../lib/items';
 import { refuseOverdraw } from '../lib/preflight';
@@ -121,7 +121,7 @@ export default defineTask({
         );
         if (unobtainable) return `\`wear\` ${unobtainable} is not worn, not held and not withdrawn`;
         // A walk the world index sees no way out of (an agility course entered by a jump), or a point no bot stands on.
-        if (!area && s.player && !bankInView(s) && !chosenSiteOf(ctx)) return NO_BANK_REACHED;
+        if (!area && !ctx.memory.chosen && !bankReached(s)) return NO_BANK_REACHED;
         return refuseOverdraw(deposits, s, 'deposit');
     },
 

@@ -233,6 +233,7 @@ const PLAN_CHANGES: Record<Exclude<keyof PlanDef, 'name' | 'phases'>, Partial<Pl
     description: { description: 'other' },
     until: { until: () => false },
     needsUnless: { needsUnless: () => true },
+    kitUnless: { kitUnless: () => true },
     mayLogOut: { mayLogOut: () => false },
     progress: { progress: v => v.inv('Logs') },
     requires: { requires: { logs: v => v.inv('Logs') > 0 } },

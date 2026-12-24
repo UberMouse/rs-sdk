@@ -47,8 +47,8 @@ export default definePlan({
     description: "Knight's Sword prep: Smithing 15 via bronze, 2 iron bars, Redberry pie",
     until: v => v.inv(REDBERRY_PIE) > 0 && v.inv('Iron bar') >= 2,
     // The pickaxe mines the tin, copper, clay and iron; the coins buy the bucket or jug, flour and redberries; the food is for
-    // the walk in from Seers' Village over the White Wolf Mountain pass (Ice warriors, wolves).
-    kit: [{ item: PICKAXE }, { item: 'Coins', count: 100 }, { item: PLAIN_FOOD, count: 8 }],
+    // the walk in from Seers' Village over the White Wolf Mountain pass (Ice warriors, wolves), as few as the dive after it takes.
+    kit: [{ item: PICKAXE }, { item: 'Coins', count: 100 }, { item: PLAIN_FOOD, count: 8, least: 6 }],
     phases: [
         interactUse(
             'cook-pie',

@@ -7,6 +7,7 @@ import type { ActionResult, BotWorldState } from '../../sdk/types';
 import { EmptyRecordingError, readRecording, recordingFile, StateDecoder } from '../core/drivers/recording';
 import type { Driver } from '../core/interpret';
 import { ticks } from '../core/op';
+import { bankReached } from '../lib/banks';
 import type { PlanDef } from '../lib/plan';
 import { shortNeeds } from '../lib/plan/kit';
 import { runPlan } from '../lib/plan/runner';
@@ -152,7 +153,7 @@ export async function firstOf(plan: PlanDef, b: Boundary, history = false): Prom
             ],
         } as TaskDef;
     };
-    const short = shortNeeds(b.state, plan.kit ?? []).length > 0;
+    const short = shortNeeds(b.state, plan.kit ?? []).length > 0 && bankReached(b.state);
     const { kit: _kit, ...rest } = plan;
     const def: PlanDef = {
         ...rest,

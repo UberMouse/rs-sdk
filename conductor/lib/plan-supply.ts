@@ -91,6 +91,7 @@ export function produces(phase: Phase, name: string): boolean {
             named.push(...entryStrings(p, 'buy', 'item'));
             break;
         case 'combat':
+        case 'stall':
             named.push(...strings(p.loot));
             break;
         case 'bank':

@@ -6,7 +6,7 @@
 // the Squire's report) are told apart by place (nearLadder = arrived from the dungeon, not yet in the hut) and by the
 // iron bars: they are banked until the portrait is in hand, so "blurite, bars held, no portrait" means the portrait was
 // handed over and Thurgo is next. Start: 2 iron bars and a redberry pie in the pack or the bank, a pickaxe, Mining 10.
-import { fishPattern, PLAIN_FOOD } from '@conductor/lib/food';
+import { fishPattern, foodHeal, gameFoods, KEBAB, PLAIN_FOOD } from '@conductor/lib/food';
 import { PICKAXE } from '@conductor/lib/intents';
 import { seesLoc } from '@conductor/plans/lib/quest-facts';
 import {
@@ -81,6 +81,22 @@ const vyvinNear: Cond = v =>
 const cupboardOpen = seesLoc('Cupboard', { offers: 'Search' });
 const standingBack: Cond = within(STAND_BACK.x, STAND_BACK.z, 1, 2);
 const hurt: Cond = v => v.hp.current < v.hp.max - 12;
+/** What two in three kebabs heal at 40 Hitpoints (3 and 7 in a hundred, kebab.rs2); one in four heals double, one in ten nothing. */
+const KEBAB_HP = 5;
+/** Hitpoints a slot of `food` gives back, all its bites. */
+export const fills = (food: string): number =>
+    food === KEBAB ? KEBAB_HP : (gameFoods().get(food.toLowerCase())?.fills ?? foodHeal(food));
+/**
+ * With fewer Hitpoints left, food counted, it leaves the cave without the ore. One attacker hits at a time there: Ice warriors
+ * and Hobgoblins up to 6, an Ice giant 7 (server npc stats). In 14 dives at 42 to 45 Hitpoints, Defence 1 and no armour, a
+ * way in or out cost 12 at the most, and under a relay of 400 ms one way in 16: this is the dearest half as much again.
+ */
+export const TURN_BACK = 26;
+const spent: Cond = v => v.state.inventory.reduce((hp, i) => hp + fills(i.name) * i.count, v.hp.current) < TURN_BACK;
+/** The food of a dive, and the least one begins with: what the way there ate is no reason for a trip to a bank. */
+const DIVE_FOOD = 10;
+const LEAST_FOOD = 6;
+const food = inv(PLAIN_FOOD);
 // Mid-quest, blurite ore in hand, portrait not (yet): the Squire/cupboard/Thurgo-ask leg.
 const midLeg = all(started(ID), 'Blurite ore', '!Redberry pie', '!Portrait', bars.lt(2));
 
@@ -89,7 +105,10 @@ export default questSteps(ID, {
     description:
         "The Knight's Sword: Squire, Reldo, Thurgo (pie), blurite ore in the Asgarnian Ice Dungeon, Thurgo, Squire, Sir Vyvin's cupboard portrait, Thurgo (portrait, sword), Squire.",
     // The pickaxe mines the blurite ore; the food is the dungeon's food (the Ice dungeon hits through HP 50).
-    kit: [{ item: PICKAXE }, { item: PLAIN_FOOD, count: 10 }],
+    kit: [{ item: PICKAXE }, { item: PLAIN_FOOD, count: DIVE_FOOD, least: LEAST_FOOD }],
+    // The ore is what both are for. With it in the pack a trip to a bank would also lose the quest: Thurgo is asked on the way
+    // from the ladder (nearLadder), and nothing else says that he has not been.
+    kitUnless: any(finished(ID), 'Blurite ore', 'Portrait', 'Blurite sword'),
     // Thurgo takes two bars (ks-prep makes them); once the sword is made they are spent.
     bankNeeds: [{ item: 'Iron bar', count: 2 }],
     needsUnless: any(finished(ID), 'Blurite sword'),
@@ -108,6 +127,13 @@ export default questSteps(ID, {
         // with its fight waited out there first, a bot of 43 Hitpoints lost 59 to 71 of them and 12 pieces of food in 90 to 100
         // ticks, a trained one 20 to 97 ticks (2026-12-24, magread1 and magread2; the recorded runs of the maxing route).
         up('exit-dungeon', [3009, 9550], [inDungeon, 'Blurite ore'], { retry: 3, escape: true, wayOutNext: true }),
+        // Without it and with little left to live on: the same way out, and more food before the next descent (dive-food). Ahead of
+        // the flee, which has nothing left to do at the ladder's foot.
+        up('leave-cave', [3009, 9550], [inDungeon, '!Blurite ore', spent], {
+            retry: 5,
+            escape: true,
+            wayOutNext: true,
+        }),
         // Attacked in the dungeon without it: a flee travel may start in combat (no other task does); it only reaches the ladder foot,
         // the climb is the next phase once the fight is over.
         flee('flee-to-ladder', { x: 3009, z: 9551, level: 0 }, [inDungeon, inCombat], { retry: 3, tol: 1 }),
@@ -149,14 +175,23 @@ export default questSteps(ID, {
         // The descent for the blurite: started, with no ore and no pie held.
         stage(
             [started(ID), '!Blurite ore', '!Redberry pie'],
-            op('mine-blurite', 'Rocks blurite ore', 'Mine', [3049, 9567, 1, 0], [inDungeon, '!Portrait'], {
+            op('mine-blurite', 'Rocks blurite ore', 'Mine', [3049, 9567, 1, 0], [inDungeon, '!Portrait', not(spent)], {
                 skip: 10,
+                until: spent,
                 expect: 'manage to mine',
                 wayOutNext: true,
                 on: [3049, 9566],
                 lone: true,
             }),
-            eat('eat-before-descent', FOOD.source, [not(inDungeon), hurt, inv(FOOD).some], { skip: true }),
+            task(
+                'dive-food',
+                bankTask,
+                { kit: [{ item: PLAIN_FOOD, count: DIVE_FOOD, least: LEAST_FOOD }] },
+                [not(inDungeon), '!Portrait', bars.lt(2), food.lt(LEAST_FOOD)],
+                { retry: 3 },
+            ),
+            // Only what is over the least: of 6 in all, one eaten here left 5, and dive-food asked an empty bank until the leg failed.
+            eat('eat-before-descent', FOOD.source, [not(inDungeon), hurt, inv(FOOD).gt(LEAST_FOOD)], { skip: true }),
             down('enter-dungeon', [3009, 3150, 1, 0], [not(inDungeon), '!Portrait', bars.lt(2)], { retry: 3 }),
         ),
         task(

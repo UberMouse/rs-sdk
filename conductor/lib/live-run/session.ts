@@ -94,7 +94,7 @@ export class RunSession {
     signalFlow: Promise<void> | null = null;
     /** What the signal path will print, set before its epilogue starts: a second signal prints it too. */
     signalResult: Printable | null = null;
-    /** The game tick the script began at: a death since then makes the epilogue skip (the state is a respawn). */
+    /** The game tick the script, or the route's run now playing (startRun), began at: a death since then makes the epilogue skip (the state is a respawn). */
     startTick: number | null = null;
     /** Where the bot last stood out of combat, once a run tracks it. */
     safe: SafeTracker | null = null;

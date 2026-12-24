@@ -206,7 +206,7 @@ export async function playPlan(
     };
     const kit = (def.kit ?? []).map(k => ({
         item: pattern(k.item).source,
-        count: k.count ?? 1,
+        count: k.least ?? k.count ?? 1,
         optional: k.optional === true,
     }));
     // The runner's own kit run is the real bank task, which needs a real bank screen.

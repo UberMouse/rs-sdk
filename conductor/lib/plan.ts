@@ -337,6 +337,8 @@ export interface PlanNeed {
      * takes and a route should bank before it; a short bank is a warning, not an end. Either way the plan still starts.
      */
     optional?: boolean;
+    /** For `kit`: with this many of `count` the plan starts all the same, once the bank has no more. */
+    least?: number;
     /**
      * `bankNeeds` only: asked for while this holds, and again after every visit to a bank, for a plan that knows what it has
      * used up. A death in the middle then ends it with all it lacks, before it pays for anything.
@@ -465,6 +467,12 @@ export interface PlanDef {
      * phases' tasks refuse to start without (plan-lint warns `kit-assumed` where none is declared).
      */
     kit?: PlanNeed[];
+    /**
+     * When it holds, the kit is not fetched: what it was for is behind the bot, and the trip would cost more than ticks (the
+     * knights-sword's food, once the ore is out of the cave). Where no walk reaches a bank the plan starts with what it
+     * holds instead, and the kit is fetched between two phases, once a bank is reached.
+     */
+    kitUnless?: Predicate;
     /**
      * The training method it runs: a method id of wiki/world/methods.ts, whose record lists this plan in its `plans`
      * (conductor/test/plans.test.ts checks both ways). `stats.ts --methods` sets its runs beside the method's floor.
