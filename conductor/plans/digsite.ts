@@ -15,6 +15,7 @@
 //   tile (3379,9826) -> blast; Stone tablet (ground, skeleton cave) -> Terry.
 // Restart-safe: phases come from held items, the quest tab, the floor and the position.
 import { combine } from '@conductor/plans/lib/phases';
+import { free } from '@conductor/plans/lib/quest-facts';
 import {
     all,
     any,
@@ -62,11 +63,7 @@ const questOn = started(ID);
 const fresh = not(begun(ID));
 const surface = all(posZ.lt(6000), floor(0));
 const near = (x: number, z: number, r: number) => all(surface, within(x, z, r));
-const free =
-    (n: number): Cond =>
-    v =>
-        v.free >= n;
-const lowFree: Cond = v => v.free < 5;
+const lowFree = free.lt(5);
 const inCave153 = inBox(3330, Infinity, 9790, 9860);
 const inCave152 = inBox(3330, Infinity, 9725, 9789);
 
@@ -238,7 +235,7 @@ export default questSteps(ID, {
             all(
                 cert3,
                 surface,
-                free(4),
+                free.ge(4),
                 any('!Specimen brush', all(inv('Rope').le(1), '!Book on chemicals'), all(wantDown1, '!Rope')),
             ),
         ),
@@ -275,7 +272,7 @@ export default questSteps(ID, {
                 'Specimen jar',
                 'Specimen brush',
                 'Trowel',
-                free(3),
+                free.ge(3),
             ],
             { expect: 'find|clean', skip: 30 },
         ),
@@ -339,7 +336,7 @@ export default questSteps(ID, {
             search('bush', 'Bush', [3357, 3373, 1, 0], ['Rock sample 1', '!Rock sample 3', '!Rock sample 2'], {
                 on: [3357, 3372],
             }),
-            steal('steal', all(samples.none, free(4))),
+            steal('steal', all(samples.none, free.ge(4))),
         ),
 
         // ---- stage 5: the dig needs a jar and a brush; the winch needs a rope ----

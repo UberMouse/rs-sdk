@@ -12,15 +12,17 @@ import { journalReadBlocker } from '@conductor/lib/journal-memory';
 import { retryUnhurt } from '@conductor/lib/on-fail';
 import { phase, type PlanView } from '@conductor/lib/plan';
 import { topUp } from '@conductor/plans/lib/phases';
-import { banked, seesLoc } from '@conductor/plans/lib/quest-facts';
+import { banked, free, seesLoc } from '@conductor/plans/lib/quest-facts';
+import { eatUp } from '@conductor/plans/lib/quest-moves';
 import {
     all,
     any,
     bank,
     buy,
-    cont,
     type Cond,
+    cont,
     dialogOpen,
+    did,
     fight,
     floor,
     go,
@@ -33,7 +35,6 @@ import {
     posX,
     posZ,
     questSteps,
-    did,
     raw,
     stack,
     staged,
@@ -48,7 +49,6 @@ import { fightsBot } from '@conductor/plans/lib/view';
 import { beat, story } from '@conductor/plans/lib/story';
 import { boots, bootsAtHut, toHut, climbed, pathNorth, pathSouth } from '@conductor/plans/lib/troll-path';
 import bankTask from '@conductor/tasks/bank';
-import eat from '@conductor/tasks/eat';
 import firemaking from '@conductor/tasks/firemaking';
 import goutweed, { inRoom as storeroom } from '@conductor/tasks/goutweed';
 import herblore, { HERBS } from '@conductor/tasks/herblore';
@@ -372,7 +372,7 @@ const tale = story({ south, prison, kitchen, cave, plateau, yard }, [
         ),
         fight('druids', 'Chaos druid', [2562, 3357, 13], {
             p: { ...FIGHT, food: FOOD, eatBelow: 0.5, loot: ['Herb'], maxLevelGap: 30 },
-            until: any(grimyRanarr, v => v.free === 0),
+            until: any(grimyRanarr, free.none),
             retry: 6,
         }),
     ),
@@ -408,7 +408,7 @@ const tale = story({ south, prison, kitchen, cave, plateau, yard }, [
         }),
         fight('chickens', 'Chicken', [2818, 3561, 6], {
             p: { ...FIGHT, loot: ['Raw chicken'], respawnWaitTicks: 200 },
-            until: any(inv('Raw chicken').ge(5), v => v.free === 0),
+            until: any(inv('Raw chicken').ge(5), free.none),
             retry: 4,
         }),
     ),
@@ -585,14 +585,7 @@ export default questSteps(ID, {
             { skip: 6 },
         ),
         cont('dialog', dialogOpen, { skip: true }),
-        raw(
-            phase(eat, v => ({ food: FOOD.find(f => v.inv(f) > 0)!, to: Math.min(1, HP_FLOOR / v.hp.max) }), {
-                name: 'eat-up',
-                when: v => !underAttack(v) && v.hp.current < Math.min(HP_FLOOR, v.hp.max) && v.inv(FOOD_ITEM) > 0,
-                onFail: 'continue',
-                maxFails: 3,
-            }),
-        ),
+        eatUp('eat-up', FOOD, HP_FLOOR, HP_FLOOR, not(underAttack)),
         // Trolls that attack the bot are fought off before anything else (the quest clicks are refused in a fight).
         fight(
             'troll-defend',

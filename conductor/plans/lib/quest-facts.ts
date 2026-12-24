@@ -47,3 +47,6 @@ export const praying = (prayer: string): Cond => {
     return v => prayerActive(v.state, index);
 };
 export const prayerPoints = tally(v => v.state.prayers.prayerPoints);
+
+/** The pack's free slots. */
+export const free = tally(v => v.free);

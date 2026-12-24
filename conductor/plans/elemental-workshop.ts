@@ -18,7 +18,7 @@
 import { fishHealing, fishPattern, foodOf, PLAIN_FOOD } from '@conductor/lib/food';
 import { PICKAXE } from '@conductor/lib/intents';
 import type { PlanView } from '@conductor/lib/plan';
-import { lies, seesNpc } from '@conductor/plans/lib/quest-facts';
+import { free, lies, seesNpc } from '@conductor/plans/lib/quest-facts';
 import {
     all,
     any,
@@ -310,7 +310,7 @@ export default questSteps(ID, {
                     // the weapon comes off into the pack and the cut adds the key: short of two slots (the teleport runes
                     // held), it eats fish first
                     eat('cut-room', EATEN, [
-                        v => v.free < 2,
+                        free.lt(2),
                         food.some,
                         'Battered book',
                         not(held(BLADE)),

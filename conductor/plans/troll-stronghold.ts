@@ -5,10 +5,11 @@ import { against, STRONG } from '@conductor/plans/lib/weapon';
 import { fishHealing, fishPattern, foodOf } from '@conductor/lib/food';
 import { isAttacked } from '@conductor/lib/interrupts';
 import { journalReadBlocker } from '@conductor/lib/journal-memory';
-import { phase, type PlanView } from '@conductor/lib/plan';
+import { type PlanView } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
 import { topUp } from '@conductor/plans/lib/phases';
 import { lies, prayerPoints, praying } from '@conductor/plans/lib/quest-facts';
+import { eatUp, prayOff, prayOn } from '@conductor/plans/lib/quest-moves';
 import {
     all,
     any,
@@ -31,7 +32,6 @@ import {
     posX,
     posZ,
     questSteps,
-    raw,
     said,
     started,
     talk,
@@ -42,7 +42,6 @@ import {
 import { fightsBot } from '@conductor/plans/lib/view';
 import { boots, bootsAtHut, toHut, climbed, northSide, pathNorth, pathSouth } from '@conductor/plans/lib/troll-path';
 import bankTask from '@conductor/tasks/bank';
-import eat from '@conductor/tasks/eat';
 import interact from '@conductor/tasks/interact';
 import journal from '@conductor/tasks/journal';
 import pickup from '@conductor/tasks/pickup';
@@ -251,9 +250,7 @@ export default questSteps(ID, {
         ),
         task('prayer-off', prayer, { off: [MELEE] }, [v => v.floor <= 1, dungeon, did('prayer-off').none]),
         // Dad's fight leaves the prayer on, which would drain the points the Generals' fight needs on the long way round.
-        task('prayer-off-dad', prayer, { off: [MELEE] }, [arena, not(dialogOpen), dadBeaten, praying(MELEE)], {
-            skip: 3,
-        }),
+        prayOff('prayer-off-dad', [MELEE], [arena, not(dialogOpen), dadBeaten], { skip: 3 }),
         task(
             'missiles-off',
             prayer,
@@ -263,23 +260,7 @@ export default questSteps(ID, {
         ),
         // The Troll Generals hit up to 36 and are walked past: nothing sets off near them, or in the Stronghold, under
         // GENERAL_HP_FLOOR.
-        raw(
-            phase(
-                eat,
-                v => ({ food: FOOD.find(f => v.inv(f) > 0)!, to: Math.min(1, (GENERAL_HP_FLOOR + 8) / v.hp.max) }),
-                {
-                    name: 'eat-up',
-                    when: v =>
-                        v.quest(ID) === 'started' &&
-                        stronghold(v) &&
-                        !underAttack(v) &&
-                        v.hp.current < Math.min(GENERAL_HP_FLOOR, v.hp.max) &&
-                        food(v) > 0,
-                    onFail: 'continue',
-                    maxFails: 3,
-                },
-            ),
-        ),
+        eatUp('eat-up', FOOD, GENERAL_HP_FLOOR, GENERAL_HP_FLOOR + 8, [on, stronghold, not(underAttack)]),
         cont('dad-end', { if: [dialogOpen, dadChoice], ch: ['going now'], skip: true }),
         ...defend('troll-defend', [2916, 3632, 8], all(surface, posX.gt(2890)), true),
         // The trolls round the Stronghold door refuse the Enter click while they are on the bot: fight them off first.
@@ -339,12 +320,7 @@ export default questSteps(ID, {
         // --- the Generals' hall ---
         // Protect from Melee stops all of a General's hit, and nothing in the hall is safe without it: on from the moment
         // the bot is in there until it is down the stairs.
-        task('prayer-hall', prayer, { on: [MELEE], handOver: true }, [
-            dungeon,
-            floor(2),
-            not(praying(MELEE)),
-            v => v.level('Prayer') >= 43 && prayerPoints(v) > 0,
-        ]),
+        prayOn('prayer-hall', MELEE, [dungeon, floor(2), v => v.level('Prayer') >= 43, prayerPoints.some]),
         // With a General still on the bot: a refused start would disengage, which switches the prayer off.
         op('stairs-down', 'Stone Staircase', 'Climb-down', [2841, 10106, 2, 2], [floor(2), wayDown], {
             on: [2843, 10108],
@@ -410,13 +386,7 @@ export default questSteps(ID, {
             on: [2839, 3689],
         }),
         // Six Thrower Trolls line the ridge at z 3696-3702: 29 and 40 HP a crossing, all stopped by the prayer.
-        task(
-            'missiles-on',
-            prayer,
-            { on: [MISSILES], handOver: true },
-            [toDoor, not(missilesOn), v => v.level('Prayer') >= 40 && prayerPoints(v) > 0],
-            { skip: 3 },
-        ),
+        prayOn('missiles-on', MISSILES, [toDoor, v => v.level('Prayer') >= 40, prayerPoints.some], { skip: 3 }),
         go('to-door', { x: 2841, z: 3690 }, [toDoor, missilesOn], { tol: 1, p: { flick: MISSILES } }),
         // no points left to pray with
         go('to-door-bare', { x: 2841, z: 3690 }, toDoor, { tol: 1 }),

@@ -17,7 +17,7 @@
 // Stages are read from held items, position, nearby locs/NPCs and dialog/message history (the quest tab shows only
 // none/started/done). Walk tokens: priestperil >= 4/5/6/8 for the temple, druidspirit >= 1 for the Mort Myre gate.
 import { FOODS, PLAIN_FOOD } from '@conductor/lib/food';
-import { banked, prayerPoints } from '@conductor/plans/lib/quest-facts';
+import { banked, free, prayerPoints } from '@conductor/plans/lib/quest-facts';
 import {
     all,
     any,
@@ -216,7 +216,7 @@ const untold: Cond = v => {
     const picked = v.state.gameMessages.filter(m => /You (pick a|take a cutting)/i.test(m.text)).at(-1);
     return !!refused && (!picked || picked.tick <= refused.tick);
 };
-const full: Cond = v => v.free === 0;
+const full = free.none;
 const PICKS = ['pick-fungi', 'pick-stem', 'pick-pear'];
 /** The bloom is the bot's own: nothing but its pick has run since the cast. */
 const ownBloom = just('cast-sickle', 'settle-a', 'settle-b', ...PICKS);

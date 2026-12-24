@@ -18,7 +18,7 @@ import { FOODS, PLAIN_FOOD } from '@conductor/lib/food';
 import { exact, pattern, PICKAXE, tiers } from '@conductor/lib/intents';
 import { phase, type PlanView } from '@conductor/lib/plan';
 import { at, one, upTo } from '@conductor/plans/lib/phases';
-import { banked } from '@conductor/plans/lib/quest-facts';
+import { banked, free } from '@conductor/plans/lib/quest-facts';
 import {
     all,
     any,
@@ -112,7 +112,7 @@ const packLost = all(
 const late = all(started(ID), pot.none, not(packLost));
 const noPickaxe: Cond = v => v.held(PICKAXE) === 0;
 /** One or two free slots short of the 25 an essence trip needs. */
-const twoShort: Cond = v => v.free >= 23 && v.free < 25;
+const twoShort = all(free.ge(23), free.lt(25));
 const talked61 = saidLine(/keep it equipped whenever I fight werewolves/i);
 /** The cell is open (stages 6 on), by the journal as the plan started: no key is needed again, and one still held marks nothing. */
 const cellOpen = written(ID, /used a key from the monument to open the cell door/);
@@ -222,7 +222,7 @@ export default questSteps(ID, {
                 depositAllExcept: [...tiers(PICKAXE), 'Coins', 'Pot', 'Bucket', 'Law rune', 'Air rune', 'Fire rune'],
                 withdraw: [{ fill: PLAIN_FOOD, count: 3 }],
             },
-            [begun(ID), v => v.free < 20, inv(PLAIN_FOOD).ge(7)],
+            [begun(ID), free.lt(20), inv(PLAIN_FOOD).ge(7)],
             { skip: true },
         ),
         // --- done: the stage 61 talk, then through the barrier ---

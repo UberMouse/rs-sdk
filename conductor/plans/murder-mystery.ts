@@ -17,11 +17,12 @@
 import { type PlanView } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
 import { combine } from '@conductor/plans/lib/phases';
+import { free } from '@conductor/plans/lib/quest-facts';
 import {
     bank,
     begun,
-    did,
     type Cond,
+    did,
     finished,
     mix,
     not,
@@ -200,7 +201,7 @@ export default questSteps(ID, {
             'free-pack',
             place('bank:seers-village-bank').area(4),
             { keep: ['Pot', 'Coins'], take: [{ item: 'Swordfish', count: 5 }] },
-            [v => v.free < 14, not(tried('free-pack')), not(finished(ID))],
+            [free.lt(14), not(tried('free-pack')), not(finished(ID))],
             { retry: 3 },
         ),
         talk('accuse', guard, [started(ID), has(KILLERS_PRINT), searched], { retry: 4, ch: ['I know who did it'] }),

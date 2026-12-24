@@ -16,42 +16,42 @@ import { phase, type PlanView } from '@conductor/lib/plan';
 import { stageIn, stageIs, stageStale, stagesSeen } from '@conductor/lib/quest-stage';
 import { noPestle, PESTLE } from '@conductor/plans/lib/ironman';
 import { locOp, one, tile, unequipAll } from '@conductor/plans/lib/phases';
-import { prayerPoints } from '@conductor/plans/lib/quest-facts';
+import { free, prayerPoints } from '@conductor/plans/lib/quest-facts';
 import {
-    type O,
     all,
     any,
     bank,
     begun,
     buy,
     type Cond,
-    type If,
     cont,
     dialogOpen,
+    did,
     fight,
     floor,
     get,
     go,
+    type If,
     inBox,
     inCombat,
     inv,
     item,
     not,
+    type O,
     op,
     open,
     posX,
     posZ,
     questSteps,
-    did,
     ran,
     raw,
     saidLine,
     stage,
     staged,
-    started,
     stairs,
-    tally,
+    started,
     talk,
+    tally,
     task,
     upTo,
     wear,
@@ -418,7 +418,7 @@ export default questSteps(ID, {
         ),
 
         // --- after a death: the coins and the sword are gone, the coins banked are not ---
-        bank('fares', undefined, { take: [upTo('Coins', 800)] }, [mainland, not(topManor), short, v => v.free > 0], {
+        bank('fares', undefined, { take: [upTo('Coins', 800)] }, [mainland, not(topManor), short, free.some], {
             retry: 2,
         }),
         // She gives back an Excalibur that is neither held nor banked, for 500 coins.
