@@ -716,8 +716,14 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             lr = again;
             ran = await run(lr, index);
         }
-        // the last death it may have can have ended it too; no bank is opened to find out
-        if (ran.r.code === 'died' && !killed() && known(untilOf(pending, leg), readView()) === true)
+        // The last death it may have can have ended it too; no bank is opened to find out. Only for a leg that is played again
+        // after one: another's until may hold just because the death took what it needs (power-amulet and the Dramen staff).
+        if (
+            leg.restartsOnDeath &&
+            ran.r.code === 'died' &&
+            !killed() &&
+            known(untilOf(pending, leg), readView()) === true
+        )
             return metAfterDeath(lr, ran.r, index);
         const { r, failure, unjudged, restock } = ran;
         going.ran = true;
