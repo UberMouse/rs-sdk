@@ -41,7 +41,7 @@ This skill keeps durable state. **Before the first write, Read
 | `bun conductor/run-task.ts --list` | the catalog index: one line per task; `--list <task>` prints a task's params (JSON Schema), rules and verified spots, `--list --all` every entry |
 | `bun conductor/run-task.ts <bot> <task> --params '<json>' --until <stop>... [--takeover]` | runs one task; refuses to start when the bot is in combat or already has a controller attached (the gateway enforces this for every script; `--takeover` pre-empts it); last stdout line is `RESULT <json>` (status `done`/`failed`/`stuck`/`error`, reason, xpGained, levelsGained, inventoryDelta, stepRuns, screenshots, logFile) |
 | `bun conductor/run-task.ts <bot> --plan <file> --until <stop>...` | runs a plan: phases of catalog tasks chosen from the world state each time one ends. RESULT has `task: "plan:<name>"`, the plan totals, `phases` (per phase: runs, statuses, durationMs, xpGained, lastReason) and `recent` (the last 3 phase runs with their logs). The runner's tool; you read its results |
-| `bun conductor/run-task.ts <bot> --route <name> --until ticks:<n> [--from <leg>] [--retry]` | runs a route: its legs back to back from the first whose `until` is unmet (resume is rerunning the same command). Each leg ends with a `LEG <json>` line and its own journal line `kind: run` (objective: the route's name unless given); the last line is the route RESULT, `task: "route:<name>"`, `stop: {kind, leg, reason, resume}` and per-leg rows. Stop kinds: `complete`, `failed`, `stuck`, `requires-unmet`, `leg-incomplete`, `cap` (a leg's `maxTicks` or the `--until`), `killed`, `prep-failed`, `repeat-failure` (a leg that failed the same way twice in a row, across runs; rerunning it unchanged is refused, `--retry` overrides). `--check` reports per leg whether `requires`/`needs`/`kit` hold now and acts on nothing (observe mode) |
+| `bun conductor/run-task.ts <bot> --route <name> --until ticks:<n> [--from <leg>] [--retry]` | runs a route: its legs back to back from the first whose `until` is unmet (resume is rerunning the same command; `--from` never goes back to an earlier leg, so not past one that buys food or runes still needed). Each leg ends with a `LEG <json>` line and its own journal line `kind: run` (objective: the route's name unless given); the last line is the route RESULT, `task: "route:<name>"`, `stop: {kind, leg, reason, resume}` and per-leg rows. Stop kinds: `complete`, `failed`, `stuck`, `requires-unmet`, `leg-incomplete`, `cap` (a leg's `maxTicks` or the `--until`), `killed`, `prep-failed`, `repeat-failure` (a leg that failed the same way twice in a row, across runs; rerunning it unchanged is refused, `--retry` overrides). `--check` reports per leg whether `requires`/`needs`/`kit` hold now and acts on nothing (observe mode) |
 | `conductor/routes/<name>.ts` | route files (`defineRoute`, `conductor/lib/route.ts`): legs, each a promoted plan, a draft or a task, with an absolute `until`, `requires`, `prep`, `maxTicks` and `shadow`. Committed; yours to write. `conductor/test/routes.test.ts` holds each leg to its roadmap row |
 | `conductor/runs/<bot>/route-status.json` | the running route's leg, its status and ticks, and the pid of its process; `route-failures.json` beside it is the repeat-failure ledger |
 | `bun conductor/tools/pace.ts <bot> [--since <iso>]` | work and idle of the bot in game hours, from the journal's run lines: idle between runs is what routes remove |
@@ -148,7 +148,10 @@ Seed `invariants` with the list below on the first write.
 - **An exception in a safety rule needs its price first.** Measure what the strict rule costs on
   recordings; without that number the strict rule stands. Another fix gets its own commit and review.
   A part added to answer a review that brings the next must-fix is taken out, not repaired again.
-  "0 misses" from a model holds only for the cases in it: the report lists them.
+  "0 misses" from a model holds only for the cases in it: the report lists them. Before a risky fallback is built, ask
+  what it saves (waiting logged out costs no ticks). A reader searches the whole diff for `pickup` (lens `safety` S7).
+- **A figure told to the person names what was counted** ("418 test files", not "every test") and is measured first; a
+  claim about runs ("no deaths") says what else went wrong in them.
 - One `knowledge-curator` dispatch per runner report (a `GOAL`, `ROUTE` or `DECISION NEEDED`
   report), on the report's lessons and RESULT lines; never one per run or per route leg.
 - New or changed tasks are smoke-tested by their author on a worker before review. Runners run
@@ -244,12 +247,15 @@ Seed `invariants` with the list below on the first write.
    to one subagent that runs its whole loop, with that worker and replay, plus a second free worker if
    parallel fixes should be possible. It ends in a commit or a revert; clear the gate.
    **Landing lane:** the author rebases the reviewed commit on the newest `next` and hands over its hash without waiting
-   for a check; you start `check.ts <commit>` in the background from any folder as the review starts, and a red one goes
-   back to the author. Land it with `tools/land.ts <commit> ... --check`, also in the background: it makes the check if
-   there is none, checks the merge with `next`, lands when both pass and prints one line. Never a merge by hand after a few
-   test files. `--unchecked` is only for a batch whose `check.ts HEAD` on `next` runs before anything else goes in.
+   for a check. Several ready branches are one batch: merge them into one branch, `check.ts` it once, then land each with
+   `tools/land.ts <commit> ... --unchecked "batch <hash> checked whole"`, and see that `next` ends with the checked tree.
+   When a third commit already holds two of them with their conflict resolved, land that one. A commit alone: `check.ts
+   <commit>` as its review starts, then `tools/land.ts <commit> ... --check`. Checks and landings run in the background and
+   a red one goes back to the author. Merge `next` in first when it has since cured a known red. Never a merge by hand
+   after a few test files. A test red "only under load" is read before it is believed (what does it wait for?): on
+   2026-12-24 one waited for a real build slot: five checks went red on it, four after its limit was raised.
    A red test on `next` gets one owner, named to all. One lander runs `verify:conductor` once per build for main and
-   reports the head to merge ff-only. Briefs never ask anyone else for it, and never say to wait for free memory.
+   reports the head to merge ff-only; briefs never ask anyone else for it.
 8. **Retrospective** when `runsSinceRetro >= 10`, or a runner reports a goal unreachable: dispatch
    `retrospective`. It reads the game outcomes and the agents' transcripts
    (`.claude/skills/session-forensics`). On its report: review the roadmap diff and commit
@@ -263,7 +269,7 @@ Seed `invariants` with the list below on the first write.
    worked: who waited on whom, work done twice, messages that came late or never, findings nobody
    used, talk nobody needed, and whether the last look-back's changes were kept and helped. Its
    changes go into the instruction files and are listed in the Inbox. Method and the first numbers
-   to compare with: `.durable-state/reports/swarm-look-3.md`, whose table holds all three periods.
+   to compare with: `.durable-state/reports/swarm-look-4.md`, whose table holds all four periods.
 
 ### Looking for what we missed
 
@@ -350,8 +356,10 @@ it orchestrated (2026-10-11). After every goal, for each method it used:
 **Machine load.** Heavy commands queue by themselves, so every brief names them: `bun conductor/tools/check.ts <commit>`
 for a whole check, from any folder, `conductor/tools/onetest.sh <label> <command...>` for any other heavy run, which may
 take 7 GB of memory (`ONETEST_MEMORY=<size>` for another limit). A live bot or a test server
-starts only with about 4 GB of memory free. A script of one's own over many seeds, tiles or recordings runs under
-`systemd-run --user --scope -q -p MemoryMax=2500M -p MemorySwapMax=0 <command>`: one took 8.4 GB beside two live bots.
+starts only with about 4 GB of memory free. Most builders are general agents that read no role file, so each build brief
+says: the tests of `task-author.md` for plans, routes and legs; and for a heavy script of one's own, at most two copies,
+4,000 MB available before one starts, a scratch folder of its own, and `systemd-run --user --scope -q -p MemoryMax=2500M
+-p MemorySwapMax=0 <command>` (seven unlimited copies once left 1.2 GB beside the live bots).
 
 **Many agents at once.**
 - Unrelated work, a review too, goes to a new agent with a short brief: waking one with a full memory pays for all
