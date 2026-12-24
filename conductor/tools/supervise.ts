@@ -1,6 +1,12 @@
 // Keeps a bot's client and its route running with nobody there: the record run's one command.
 //
 //   bun conductor/tools/supervise.ts <bot> --route <file|name> [--hang <seconds>] [-- <more run-task.ts arguments>]
+//   bun conductor/tools/supervise.ts <bot> --script <file> [--hang <seconds>] [-- <the script's arguments>]
+//
+// `--script` runs `bun <file> <bot>` in the route's place, for a small job that needs no plan (a scout at a shop): the same client,
+// restarts and logout, in 120 MB less, as nothing here loads the game's data then. It is started again when it ends; to wait logged out
+// first it prints `RESULT {"status":"put-off","stop":{"kind":"put-off","leg":null,"reason":"<why>","code":"restock","waitMs":<ms>}}`
+// (5 to 15 minutes), and to end for good the same with `"kind":"complete"`. SIGTERM tells it to stop.
 //
 // Starts the bot's lite client (tools/lib/client.ts) and
 // `run-task.ts <bot> --route <r> --go-on`, and starts either again when it dies, or both when the client publishes no
@@ -35,29 +41,40 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
+import { isLocalServer } from '../../sdk/runner';
 import { deathsPath, markLooked } from '../lib/deaths';
 import { gatewayStatus, loadBotEnvOrFail, REPO_ROOT, sleep } from '../lib/env';
-import { giveLoginBack, ROUTE_CODE_DIRS, routeFailuresPath } from '../lib/route-failures';
-import { reloadFile, runsDir } from '../lib/run-cli';
+import { HOLD_CODES, holdText, isUberBot, loginTurnPath, noteRefusal, takeTurn } from '../lib/login-turn';
+import { reloadFile, ROUTE_CODE_DIRS, routeFailuresPath, runsDir } from '../lib/run-dirs';
 import { pidAlive, readCmdline } from '../lib/run-logs';
-import { reportOf } from '../lib/leg-report-logs';
-import { type BotStatus, HANG_MS, routeOutput, type Run, supervise, withoutLooked } from '../lib/supervise';
+import {
+    type BotStatus,
+    HANG_MS,
+    LoginRefused,
+    REFUSED_FOR_GOOD,
+    routeOutput,
+    type Run,
+    supervise,
+    withoutLooked,
+} from '../lib/supervise';
 import { errMessage, fail, parseCli } from '../lib/util';
 import { WakeQueue } from '../lib/wake';
 import { whileTimePasses } from '../local/clock/stack';
 import { liteClientState, startLiteClient, stopLiteClient } from './lib/client';
-import { logOutBot } from './lib/logout';
-import { claimWakeTarget, readOwed, wake, Waker, wakeTarget, writeOwed } from './lib/wake';
+import { claimWakeTarget, inbox, readOwed, wake, wakeOwner, Waker, wakeTarget, writeOwed } from './lib/wake';
 
 const usage =
-    'usage: bun conductor/tools/supervise.ts <bot> --route <file|name> [--hang <seconds>] [-- <more run-task.ts arguments>]';
-const { values: flags, positionals } = parseCli({ route: { type: 'string' }, hang: { type: 'string' } }, usage);
+    "usage: bun conductor/tools/supervise.ts <bot> --route <file|name> | --script <file> [--hang <seconds>] [-- <more run-task.ts arguments, or the script's>]";
+const { values: flags, positionals } = parseCli(
+    { route: { type: 'string' }, script: { type: 'string' }, hang: { type: 'string' } },
+    usage,
+);
 const [bot, ...given] = positionals;
 const { more, ...first } = withoutLooked(given);
 /** `--looked`, until the first start has seen to it. */
 let { looked } = first;
 const hang = Number(flags.hang ?? HANG_MS / 1000);
-if (!bot || !flags.route || !(hang > 0)) fail(usage, 2);
+if (!bot || !flags.route === !flags.script || !(hang > 0)) fail(usage, 2);
 if (more.includes('--takeover')) fail('supervise never takes a bot from another controller: leave out --takeover', 2);
 const env = loadBotEnvOrFail(bot);
 const dir = runsDir(bot);
@@ -98,7 +115,9 @@ const waker = new Waker(
     queue,
     async text => {
         const to = wakeTarget(dir);
-        return to ? wake(to, bot, text) : `no agent session is named: conductor/tools/wake.ts ${bot}`;
+        return to
+            ? wake(to, bot, text, inbox, wakeOwner(dir))
+            : `no agent session is named: conductor/tools/wake.ts ${bot}`;
     },
     keepOwed,
     note,
@@ -109,10 +128,14 @@ const ping = (line: string) => {
     if (queue.add(line)) keepOwed();
     console.log(`${new Date().toISOString().slice(11, 19)} ${bot}: ${line}`);
 };
+/** What only a route needs: it brings in the game's data. */
+const ofRoute = flags.route
+    ? { ...(await import('../lib/leg-report-logs')), ...(await import('../lib/route-failures')) }
+    : null;
 /** A leg is over: its report (lib/leg-report.ts) is in the log now and with the conductor later. */
 const legEnded: Parameters<typeof routeOutput>[1] = (outcome, logFile) => {
     try {
-        const line = reportOf(logFile, outcome);
+        const line = ofRoute?.reportOf(logFile, outcome) ?? null;
         if (line === null) return;
         log(`LEG-REPORT ${line}`);
         queue.addReport(line);
@@ -138,7 +161,9 @@ function startRun(): Run {
     if (looked) markLooked(deathsPath(bot!));
     // for the first start alone: a route started again after a death has not been looked at
     looked = false;
-    const args = ['conductor/run-task.ts', bot!, '--route', flags.route!, '--go-on', ...more];
+    const args = flags.route
+        ? ['conductor/run-task.ts', bot!, '--route', flags.route, '--go-on', ...more]
+        : [flags.script!, bot!, ...more];
     // a session of its own: a Ctrl-C at the supervisor reaches the route through `stop` alone
     const child: ChildProcess = spawn(process.execPath, args, {
         cwd: REPO_ROOT,
@@ -173,32 +198,57 @@ function startRun(): Run {
 /** Whether a file under the folders a route loads was written after `at`. */
 const codeChanged = (at: number): boolean =>
     existsSync(reloadFile(bot!)) ||
-    ROUTE_CODE_DIRS.some(d =>
-        readdirSync(d, { recursive: true, encoding: 'utf8' }).some(f => {
-            try {
-                return f.endsWith('.ts') && statSync(join(d, f)).mtimeMs > at;
-            } catch {
-                return false;
-            }
-        }),
-    );
+    (flags.script
+        ? statSync(flags.script).mtimeMs > at
+        : ROUTE_CODE_DIRS.some(d =>
+              readdirSync(d, { recursive: true, encoding: 'utf8' }).some(f => {
+                  try {
+                      return f.endsWith('.ts') && statSync(join(d, f)).mtimeMs > at;
+                  } catch {
+                      return false;
+                  }
+              }),
+          ));
 
-ping(`supervising route ${flags.route}`);
+/** Waits for this bot's turn among those that play on the server from here (lib/login-turn.ts). */
+async function waitForTurn(turns: string): Promise<void> {
+    for (let said = false; ;) {
+        const wait = takeTurn(turns, bot!, Date.now());
+        if (typeof wait !== 'number') throw new LoginRefused(holdText(wait), wait.code);
+        if (wait === 0) return;
+        if (!said) log(`another bot has just logged in: this one in ${Math.ceil(wait / 1000)}s`);
+        said = true;
+        for (const end = Date.now() + wait; Date.now() < end; await sleep(500))
+            if (stopping) throw new Error('told to stop before its turn to log in');
+    }
+}
+async function startClient(): Promise<void> {
+    await stopLiteClient(bot!);
+    if (isLocalServer(env.server)) return void (await startLiteClient(bot!));
+    const turns = loginTurnPath(env.server);
+    await waitForTurn(turns);
+    try {
+        await startLiteClient(bot!);
+    } catch (e) {
+        if (e instanceof LoginRefused && noteRefusal(turns, bot!, e.code, Date.now()))
+            log(`no other UberBot logs in from now on: login code ${e.code}`);
+        throw e;
+    }
+}
+
+ping(`supervising route ${flags.route ?? flags.script}`);
 const how = await supervise(
     {
         now: Date.now,
         sleep,
         status,
         client: () => liteClientState(bot!),
-        startClient: async () => {
-            await stopLiteClient(bot!);
-            await startLiteClient(bot!);
-        },
+        startClient,
         // a fast stack stands still while no run is on
-        logOut: () => whileTimePasses(env.server, () => logOutBot(env, log)),
+        logOut: () => whileTimePasses(env.server, async () => (await import('./lib/logout')).logOutBot(env, log)),
         keepLogin: (route, leg) => {
             try {
-                giveLoginBack(routeFailuresPath(bot!), route, leg);
+                ofRoute?.giveLoginBack(routeFailuresPath(bot!), route, leg);
             } catch (e) {
                 log(`the login of ${leg} stays spent: ${errMessage(e)}`);
             }
@@ -209,7 +259,10 @@ const how = await supervise(
         log,
         stopped: () => stopping,
     },
-    { hangMs: hang * 1000 },
+    {
+        hangMs: hang * 1000,
+        ...(isUberBot(bot) && { refusedForGood: [...REFUSED_FOR_GOOD, ...HOLD_CODES] }),
+    },
 );
 // the bot is out of the game. One that was stopped is likely to be started again: what is owed then is not waited for as long
 if (how !== 'stopped') await waker.finish(END_WAIT_MS);

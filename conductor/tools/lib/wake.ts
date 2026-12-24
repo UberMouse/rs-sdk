@@ -14,14 +14,17 @@ const fileOf = (dir: string) => join(dir, 'wake.json');
 export const ownSession = (env: Record<string, string | undefined> = process.env): string | null =>
     env.PLANNOTATOR_SESSION_TAG || (env.CLAUDE_CODE_SESSION_ID ? `claude-code:${env.CLAUDE_CODE_SESSION_ID}` : null);
 
-export function wakeTarget(dir: string): string | null {
+const readTarget = (dir: string, key: 'session' | 'owner'): string | null => {
     try {
-        const { session } = JSON.parse(readFileSync(fileOf(dir), 'utf8')) as { session?: unknown };
-        return typeof session === 'string' ? session : null;
+        const value = (JSON.parse(readFileSync(fileOf(dir), 'utf8')) as Record<string, unknown>)[key];
+        return typeof value === 'string' ? value : null;
     } catch {
         return null;
     }
-}
+};
+export const wakeTarget = (dir: string): string | null => readTarget(dir, 'session');
+/** The member of the session's swarm that has the run, where it is not the session itself: one agent starts the bots of several. */
+export const wakeOwner = (dir: string): string | null => readTarget(dir, 'owner');
 const owedFile = (dir: string) => join(dir, 'wake-owed.json');
 /** What the supervisor before this one had not sent. */
 export function readOwed(dir: string): Owed | null {
@@ -41,9 +44,9 @@ function replaceFile(file: string, text: string): void {
 }
 export const writeOwed = (dir: string, owed: Owed): void => replaceFile(owedFile(dir), JSON.stringify(owed));
 
-export function setWakeTarget(dir: string, session: string): void {
+export function setWakeTarget(dir: string, session: string, owner?: string | null): void {
     mkdirSync(dir, { recursive: true });
-    replaceFile(fileOf(dir), `${JSON.stringify({ session })}\n`);
+    replaceFile(fileOf(dir), `${JSON.stringify({ session, ...(owner && { owner }) })}\n`);
 }
 /** Set for a supervisor that run-host.sh starts: the host has written whom this run wakes, and nothing of a shell reaches it. */
 export const HOSTED = 'RS_RUN_HOST';
@@ -134,14 +137,22 @@ interface Swarm {
     swarm?: { members?: { session?: string; name?: string }[] };
 }
 
-/** Sends `text` to `session`; null when it was taken, else why not. */
-export async function wake(session: string, bot: string, text: string, call: Inbox = inbox): Promise<string | null> {
+/** Sends `text` to `session`, or to `owner` of its swarm; null when it was taken, else why not. An owner who has left is no reason to tell nobody. */
+export async function wake(
+    session: string,
+    bot: string,
+    text: string,
+    call: Inbox = inbox,
+    owner: string | null = null,
+): Promise<string | null> {
     const as = ['--session', session];
     const id = session.slice(session.indexOf(':') + 1);
     const status = await call(['swarm', 'status', '--json', ...as]);
     if (status.ok) {
         const { thread_id: thread, swarm } = JSON.parse(status.out) as Swarm;
-        const member = swarm?.members?.find(m => m.session === id)?.name;
+        const members = swarm?.members ?? [];
+        const member = (members.find(m => owner !== null && m.name === owner) ?? members.find(m => m.session === id))
+            ?.name;
         if (thread && member) {
             // its own member of the swarm: nobody can write to itself
             const name = ['--as', `Run of ${bot}`, ...as];

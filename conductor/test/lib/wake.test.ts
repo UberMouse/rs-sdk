@@ -15,6 +15,7 @@ import {
     setWakeTarget,
     wake,
     Waker,
+    wakeOwner,
     wakeTarget,
     writeOwed,
 } from '../../tools/lib/wake';
@@ -162,6 +163,25 @@ describe('sending', () => {
         expect(await wake(SESSION, 'b', 'text', b.call)).toBeNull();
         expect(b.asked.at(-1)!.join(' ')).toContain('swarm say text --to Conductor --thread t --as Run of b');
     });
+    test('or to the agent that has the run, and to the session where that one has left', async () => {
+        const two = JSON.stringify({
+            thread_id: 't',
+            swarm: {
+                members: [
+                    { session: 's1', name: 'Conductor' },
+                    { session: 's1~2', name: 'ShopWatch' },
+                ],
+            },
+        });
+        for (const [owner, to] of [
+            ['ShopWatch', 'ShopWatch'],
+            ['Gone', 'Conductor'],
+        ] as const) {
+            const b = box({ 'swarm status': two, 'swarm join': '', 'swarm say': '' });
+            expect(await wake(SESSION, 'b', 'text', b.call, owner)).toBeNull();
+            expect(b.asked.at(-1)!.join(' ')).toContain(`swarm say text --to ${to} --thread t`);
+        }
+    });
     test('outside a swarm, or where that is refused, it goes to the session itself', async () => {
         const boxes: Record<string, string>[] = [
             {},
@@ -183,6 +203,9 @@ describe('sending', () => {
         setWakeTarget(d, 'claude-code:a');
         setWakeTarget(d, 'claude-code:b');
         expect(wakeTarget(d)).toBe('claude-code:b');
+        expect(wakeOwner(d)).toBeNull();
+        setWakeTarget(d, 'claude-code:b', 'ShopWatch');
+        expect([wakeTarget(d), wakeOwner(d)]).toEqual(['claude-code:b', 'ShopWatch']);
     });
     test('a run no session starts wakes nobody, but for the supervisor its host starts', () => {
         const d = mkdtempSync(join(tmpdir(), 'wake-'));
