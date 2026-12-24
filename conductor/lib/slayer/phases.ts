@@ -84,7 +84,7 @@ import {
     inZanaris,
     OPEN_PHASE,
     PAY_PHASE,
-    prayerParams,
+    fightPrayers,
     tollHp,
     REST_HP_SHARE,
     REST_TICKS,
@@ -515,7 +515,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
                     kills: 1,
                     maxTicks: FINISH_MAX_TICKS,
                     handOver: true,
-                    ...(!s.shoot && prayerParams(s.attack, v)),
+                    ...fightPrayers(s, v),
                 };
             },
             {
@@ -1053,8 +1053,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
             spells: r.walkCasts(v),
             // The completion message ends the run `done`; `until` below is the backstop for a plan that started with it said.
             stopOnTaskComplete: true,
-            // Shot from behind its fence, nothing hits the bot and no prayer helps a bow.
-            ...(!s.shoot && prayerParams(s.attack, v)),
+            ...fightPrayers(s, v),
             ...(s.shoot && {
                 skill: 'Ranged' as const,
                 // No melee style on a bow, and what drops lies behind the fence.
@@ -1153,7 +1152,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
                     master: 'Turael' as const,
                     reroll: true,
                     spells: r.walkCasts(v),
-                    note: r.crowdNoteOf(v) ?? r.skipNoteOf(v) ?? r.coinNoteOf(v) ?? r.kebabNoteOf(v),
+                    note: r.crowdNoteOf(v) ?? r.skipNoteOf(v) ?? r.coinNoteOf(v) ?? r.foodNoteOf(v),
                 }),
                 {
                     name: 'reroll',

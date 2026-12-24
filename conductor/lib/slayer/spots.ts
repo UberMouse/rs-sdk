@@ -36,8 +36,9 @@ export interface SlayerSpot {
      */
     toll?: { zone: { x: number; z: number; radius: number } };
     /**
-     * Several of its monsters are on the bot at once: the fight there over, it walks out at once on the fish kept for that. A finishing
-     * fight, as elsewhere, would eat them with the others still hitting.
+     * Several of its monsters are on the bot at once, and hit from a distance: the fight there over, it walks out at once on the food kept
+     * for that, counted by what it heals. A finishing fight, as elsewhere, would eat it with the others still hitting. No prayer is flicked
+     * there: putting it out holds up the way out.
      */
     swarm?: true;
     /** A dangerous stretch every walk to the spot goes through (lib/way.ts): prayed through and eaten up for. The restock takes the food. */
@@ -578,9 +579,10 @@ export const TOWER_SPOTS: SlayerSpot[] = [
 /**
  * Several aggressive specters hit a worn-nose-peg bot for up to 8 each. A kill took 13 fish with the bot alone among them and 2 with
  * other players about (learnings/hazards.md: combat 97 does not survive, combat 126 does; 110 is between the two, not yet tried).
- * The reserve is that of the Tower's other hard fights, which leave by the same way: 6 fish (84 HP) and the 45 HP or so the bot is kept
- * over, against 53 HP lost in the worst 25 ticks with two specters on it and 65 with three (learnings/hazards.md). That holds only if none
- * goes on a finishing fight (`swarm`). A task of more than a few is swapped for its rate all the same (yield.ts).
+ * The reserve is that of the Tower's other hard fights, which leave by the same way: what 6 Swordfish heal (84 HP, whatever the food) and
+ * the 45 HP or so the bot is kept over, against 53 HP lost in the worst 25 ticks with two specters on it and 65 with three
+ * (learnings/hazards.md). That holds only if none goes on a finishing fight (`swarm`). A task of more than a few is swapped for its rate
+ * all the same (yield.ts).
  */
 const SPECTER_COMBAT = 110;
 const SPECTER_FOOD = { take: 28, min: HARD.min };

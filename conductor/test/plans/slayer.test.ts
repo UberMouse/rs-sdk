@@ -350,6 +350,9 @@ const GOBLINS = { task: 'Goblins', at: [3000, 3208] as [number, number], combat:
 
 const skill = (levels: Opts['levels']) => paramsOf(vannaka, view({ task: 'Hill Giants', levels })).skill;
 const flick = (key: string, o: Opts) => paramsOf(chaeldar, view({ ...o, task: key, combat: 126, pip: true }));
+const veldFlick = (prayer: Opts['prayer']) => flick('Bloodveld', { ...TOWER, prayer });
+/** The phase chosen, and whether the flee waits for no fight. */
+const fleesAtOnce = (v: PlanView) => [chosen(chaeldar, v), phaseOf(chaeldar, 'flee').atOnce!(v)];
 const phaseNames = (o: Opts) => chosen(chaeldar, view({ ...GOBLINS, ...o }));
 
 describe('a task other players hold', () => {
@@ -1042,17 +1045,30 @@ describe('choosing the phase', () => {
         expect(flick('Bloodveld', { ...on, prayer: { points: 40, level: 30 } })).not.toHaveProperty('flick');
     });
 
-    test('where no protection works the attack prayers are flicked alone: against specters, or under the level of the protection', () => {
-        const both = { flick: 'Ultimate Strength', prayers: ['Ultimate Strength', 'Incredible Reflexes'] };
+    test('under the level of the protection the attack prayers are flicked alone', () => {
+        expect(veldFlick({ points: 40, level: 42 })).toMatchObject({
+            flick: 'Ultimate Strength',
+            prayers: ['Ultimate Strength', 'Incredible Reflexes'],
+        });
+        expect(veldFlick({ points: 0, level: 42 })).not.toHaveProperty('prayers');
+        expect(veldFlick({ points: 40, level: 33 })).toMatchObject({ prayers: ['Ultimate Strength'] });
+        expect(veldFlick({ points: 40, level: 30 })).not.toHaveProperty('flick');
+    });
+
+    test('nothing is flicked among the specters: putting it out would hold up the way out', () => {
         // fought once its two swaps are used up (yield.ts)
         const counts = { 'skipped:aberrant specters': 2 };
-        const specters = (prayer: Opts['prayer']) =>
-            flick('Aberrant Specters', { ...TOWER, prayer, pack: ['Nose peg'], combat: 124, fish: 17, counts });
-        expect(specters({ points: 1, level: 89 })).toMatchObject(both);
-        expect(specters({ points: 0, level: 89 })).not.toHaveProperty('prayers');
-        expect(specters({ points: 40, level: 33 })).toMatchObject({ prayers: ['Ultimate Strength'] });
-        expect(specters({ points: 40, level: 30 })).not.toHaveProperty('flick');
-        expect(flick('Bloodveld', { ...TOWER, prayer: { points: 40, level: 42 } })).toMatchObject(both);
+        const fight = view({
+            ...TOWER,
+            task: 'Aberrant Specters',
+            prayer: { points: 80, level: 89 },
+            pack: ['Nose peg'],
+            combat: 124,
+            fish: 17,
+            counts,
+        });
+        expect(chosen(chaeldar, fight)).toBe('fight');
+        for (const key of ['flick', 'prayers']) expect(paramsOf(chaeldar, fight)).not.toHaveProperty(key);
     });
 
     test('herbs are picked up where they drop, and only there', () => {
@@ -4098,9 +4114,77 @@ describe('the slow-task skip (lib/slayer/yield.ts)', () => {
             // few enough to be fought out, not swapped
             kills: 3,
         };
-        const least = SPECTER_SPOTS[0]!.food.min;
+        const held = (...pack: [string, number][]) =>
+            chosen(chaeldar, view({ ...hit, fish: 0, pack, last, bankItems: { Swordfish: 100 } }));
+        // 84 HP are kept for the way, 12 a Lobster: 8 is the least one more may be eaten of
+        const least = 8;
 
-        test('on the fish kept for the way: at one too few to go on', () => {
+        test('the food kept is counted by what it heals: 6 Swordfish, 12 Trout, or some of each', () => {
+            expect(held(['Swordfish', 7])).toBe('fight');
+            expect(held(['Swordfish', 6])).toBe('flee');
+            expect(held(['Trout', 13])).toBe('fight');
+            expect(held(['Trout', 12])).toBe('flee');
+            // more pieces than Swordfish would need, 78 HP
+            expect(held(['Salmon', 4], ['Trout', 6])).toBe('flee');
+            // one more Swordfish eaten would leave 77
+            expect(held(['Swordfish', 2], ['Trout', 9])).toBe('flee');
+        });
+
+        test('with too weak a stock for a trip the task goes back, a bank not seen is looked at first', () => {
+            // fought once its two swaps are used up (yield.ts)
+            const counts = { 'skipped:aberrant specters': 2 };
+            const out: Opts = { ...hit, fighting: undefined, at: [2965, 3378], level: 0, fish: 0, counts };
+            const stock = (bankItems: Opts['bankItems'], o: Opts = {}) =>
+                view({ ...out, pack: [['Trout', 10]], bankItems, ...o });
+            expect(chosen(chaeldar, stock({ Swordfish: 100 }))).not.toBe('reroll');
+            const weak = stock({ Trout: 13 }, { bankFish: 0 });
+            expect(chosen(chaeldar, weak)).toBe('reroll');
+            expect(paramsOf(chaeldar, weak).note).toBe(
+                'rerolled aberrant specters: a full load of food heals under 168 HP',
+            );
+            expect(chosen(chaeldar, stock(undefined, { bankFish: undefined }))).not.toBe('reroll');
+        });
+
+        test('beyond the room too, as far as they hit, with other players there', () => {
+            const at: [number, number] = [3424, 3557];
+            const specter = { index: 7, name: 'Aberrant specter', distance: 6, targetIndex: -1, options: ['Attack'] };
+            /** Not beside the bot, so none in `attackedBy`. */
+            const edge = (npc: object, o: { hitAt?: number; target?: number } = {}) => {
+                const v = view({ ...hit, at, fish: 5, last });
+                const { player } = v.state;
+                return {
+                    ...v,
+                    npcs: () => 0,
+                    attackedBy: () => 0,
+                    state: {
+                        ...v.state,
+                        nearbyNpcs: [{ ...specter, healthPercent: null, ...npc }],
+                        nearbyPlayers: [{ index: 3, name: 'Other' }],
+                        player: {
+                            ...player,
+                            combat: {
+                                inCombat: true,
+                                lastDamageTick: o.hitAt ?? -1,
+                                ...(o.target !== undefined && { targetType: 'npc', targetIndex: o.target }),
+                            },
+                        },
+                    },
+                } as unknown as PlanView;
+            };
+            const FACING = 32768;
+            // it hits the bot, whose own index is not known; so does one 8 away
+            expect(fleesAtOnce(edge({ targetIndex: FACING + 99 }, { hitAt: 1 }))).toEqual(['flee', true]);
+            expect(fleesAtOnce(edge({ targetIndex: FACING + 99, distance: 8 }, { hitAt: 1 }))).toEqual(['flee', true]);
+            // the bot's own target, not hitting back yet
+            expect(fleesAtOnce(edge({}, { target: 7 }))).toEqual(['flee', true]);
+            // hits land, and the one in reach faces another player, or no one, by now
+            expect(fleesAtOnce(edge({ targetIndex: FACING + 3 }, { hitAt: 1 }))).toEqual(['flee', true]);
+            expect(fleesAtOnce(edge({}, { hitAt: 1 }))).toEqual(['flee', true]);
+            // out of its reach: not theirs
+            expect(fleesAtOnce(edge({ targetIndex: FACING + 99, distance: 9 }, { hitAt: 1 }))[0]).not.toBe('flee');
+        });
+
+        test('on the food kept for the way: at one too few to go on', () => {
             expect(chosen(chaeldar, view({ ...hit, fish: least }))).toBe('fight');
             for (let left = least - 1; left > 0; left--) {
                 const v = view({ ...hit, fish: left, last });
@@ -4125,7 +4209,7 @@ describe('the slow-task skip (lib/slayer/yield.ts)', () => {
 
         test('one bloodveld on the bot is still finished', () => {
             const veld = { ...hit, task: 'Bloodveld', fighting: 'Bloodveld', at: [3422, 3564] as [number, number] };
-            expect(chosen(chaeldar, view({ ...veld, fish: least - 1, last }))).toBe('finish');
+            expect(chosen(chaeldar, view({ ...veld, fish: 6, last }))).toBe('finish');
         });
     });
 
