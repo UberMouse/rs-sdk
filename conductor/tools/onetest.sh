@@ -21,7 +21,7 @@ ticket="$queue/$([ -n "$ONETEST_FIRST" ] && echo 0 || echo 1)-$(date +%s%N).$$"
 echo "$label" >"$ticket"
 beside="$dir/beside"; mkdir -p "$beside"
 trap 'rm -f "$ticket" "$beside/$$"' EXIT
-case "$*" in *typecheck.ts*) guess=1600 ;; *) guess=2500 ;; esac
+case "$*" in *typecheck.ts*--whole* | *typecheck.ts*--full*) guess=1600 ;; *typecheck.ts*) guess=1100 ;; *) guess=2500 ;; esac
 need=${ONETEST_NEED:-$guess}
 proc=${RS_ONETEST_PROC:-/proc}
 trap 'exit 143' INT TERM HUP

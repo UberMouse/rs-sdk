@@ -86,10 +86,10 @@ export const readRecords = (dir: string): CheckRecord[] =>
 export const stamp = (): string => new Date().toISOString().replace(/\.\d+Z$/, 'Z');
 
 /** Written whole or not at all: another agent may be reading. */
-export function writeWhole(file: string, value: unknown): void {
+export function writeWhole(file: string, value: unknown, indent = 1): void {
     mkdirSync(dirname(file), { recursive: true });
     const part = `${file}.${process.pid}`;
-    writeFileSync(part, `${JSON.stringify(value, null, 1)}\n`);
+    writeFileSync(part, `${JSON.stringify(value, null, indent)}\n`);
     renameSync(part, file);
 }
 
