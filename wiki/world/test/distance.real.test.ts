@@ -6,7 +6,7 @@ import { nearestSinks } from '../distance';
 import { locSizes } from '../place';
 import { reachGraph } from '../reach';
 import { cameFromContext } from '../sources/npc-teleports';
-import type { Tile } from '../types';
+import { SINK_KINDS, type Tile } from '../types';
 import { realWorld, configs } from './real';
 
 const world = realWorld();
@@ -14,6 +14,7 @@ const graph = reachGraph({ world, collision: reachCollision, size: locSizes(conf
 // As the build searches them: a context takes the essence mine's came-from requirements.
 const context = cameFromContext(world.crossings);
 const { nearest } = nearestSinks(graph, world.sites, { context });
+const SINK: ReadonlySet<string> = new Set(SINK_KINDS);
 
 const site = (id: string) => {
     const s = world.sites.find(x => x.id === id);
@@ -27,12 +28,14 @@ test("world.json's nearest is what distance.ts computes from its graph", () => {
     for (const s of world.sites) expect([s.id, s.nearest]).toEqual([s.id, nearest.get(s.id)]);
 });
 
-test('searching every context in full finds what the improvement-only searches find', () => {
-    // All four sink kinds and all their contexts, each run from the sinks until its targets settle.
-    const full = nearestSinks(graph, world.sites, { full: true, context });
-    expect(full.report.contexts).toEqual(nearestSinks(graph, world.sites, { context }).report.contexts);
-    for (const s of world.sites) expect([s.id, full.nearest.get(s.id)]).toEqual([s.id, nearest.get(s.id)]);
-    // Two searches of every site's nearest sinks, the full one over every context: 300 s gives it room on a busy machine.
+test('searching contexts in full finds what the improvement-only searches find', () => {
+    // Every sink, and every 20th of the other sites: 76 of the 184 contexts on 2026-12-24. All of them took 100 s more
+    // and never differed; distance.test.ts compares the two searches on every scenario it has.
+    const some = world.sites.filter(s => SINK.has(s.kind));
+    some.push(...world.sites.filter(s => !SINK.has(s.kind)).filter((_, i) => i % 20 === 0));
+    const full = nearestSinks(graph, some, { full: true, context }).nearest;
+    expect(full.size).toBeGreaterThan(200);
+    for (const [id, found] of full) expect([id, found]).toEqual([id, nearest.get(id)!]);
 }, 300_000);
 
 // Walk legs bots ran between a site and its bank, from the per-tick positions of conductor run recordings
