@@ -1,5 +1,5 @@
 import type { BotWorldState } from '../../sdk/types';
-import { bankInView, bankShutOff, OPEN_BANK_WAIT_TICKS, withBank } from '../actions/bank';
+import { bankBeside, bankInView, bankShutOff, OPEN_BANK_WAIT_TICKS, withBank } from '../actions/bank';
 import { EQUIP_WAIT_TICKS } from '../actions/equip';
 import { workQueue } from '../actions/held-queue';
 import { CLEANUP_CLOSE_WAIT_TICKS } from '../actions/modal';
@@ -91,12 +91,14 @@ export default defineTask({
     // first; a route sets it only with the bank in view, so at most the last few tiles are walked.
     keepGoingWithoutFood: params => params.toRead || params.withdraw.length > 0 || params.kit.length > 0,
 
-    allowGuards: p => (p.toEat ? ['low-hp'] : []),
+    healsItself: (s, p) => p.toEat && (s.bank.isOpen || bankBeside(s, BANK_STAND_RADIUS)),
 
     preflight(ctx) {
         const { deposit: deposits, depositAllExcept, withdraw: withdrawals, kit, area } = ctx.params;
         if (deposits.length === 0 && !depositAllExcept && withdrawals.length === 0 && kit.length === 0)
             return 'nothing to deposit or withdraw';
+        if (ctx.params.toEat && operationsOf(ctx.params).some(op => op.kind !== 'withdraw'))
+            return '`toEat` is for withdrawals by name alone';
         const refused = refuseArea(area);
         if (refused) return refused;
         const { walkOut } = ctx.params;
@@ -109,6 +111,8 @@ export default defineTask({
             return `\`walkOut\` is more than ${WALK_OUT_MAX_TILES} tiles from \`area\``;
         if (withdrawals.some(w => 'fillTo' in w && w.fillTo && !w.upTo))
             return '`fillTo` needs `upTo` on the same entry';
+        if (withdrawals.some(w => 'leave' in w && typeof w.leave === 'number' && !w.upTo))
+            return '`leave` needs `upTo` on the same entry';
         const s = ctx.state();
         const unobtainable = ctx.params.wear.find(
             name =>

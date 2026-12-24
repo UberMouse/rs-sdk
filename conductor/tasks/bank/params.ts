@@ -39,7 +39,7 @@ export const Params = z.object({
         .boolean()
         .default(false)
         .describe(
-            'What it withdraws is eaten beside the bank by the run after it: the low-HP guard does not eat from the first piece on, shutting the bank on the rest. For a bank the bot stands at.',
+            'What it withdraws is eaten beside the bank by the run after it: at the counter the low-HP guard does not eat from the first piece on, shutting the bank on the rest, while nothing hits the bot. Only withdrawals by name go with it.',
         ),
     toRead: z
         .boolean()
@@ -89,6 +89,12 @@ export const Params = z.object({
                         .describe(
                             'Take the lesser of `count`, what the open bank lists (a same-trip deposit of the item counts) and what the inventory can take (its free slots; a stackable item per the obj configs needs one free slot, or none if a stack is held). An item the bank holds none of, or that has no room, is skipped, not a failure; a short or skipped entry is named in the done reason.',
                         ),
+                    leave: z
+                        .number()
+                        .int()
+                        .positive()
+                        .optional()
+                        .describe('How many stay in the bank, by what it lists when open. Only with `upTo`.'),
                     fillTo: z
                         .object({
                             items: z

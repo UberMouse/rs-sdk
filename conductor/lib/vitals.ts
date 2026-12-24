@@ -7,6 +7,12 @@ import { LOW_HP_FRACTION } from './threat';
 /** Where eating stops: well over the line it began under, so that the next hit does not begin it again. */
 export const TARGET_FRACTION = 0.85;
 
+/** At this many Hitpoints (fewer for a bot with few) a surprise attack kills: food in the pack is eaten before anything else. */
+const NEAR_DEATH_HP = 10;
+/** Too near death to do anything but eat; two poison hits may fall in one visit to a bank. */
+export const nearDeath = ({ hp, maxHp, poisonHit }: Pick<Body, 'hp' | 'maxHp' | 'poisonHit'>): boolean =>
+    hp <= Math.max(Math.min(NEAR_DEATH_HP, maxHp / 4), 2 * poisonHit);
+
 /** Items by display name. */
 export type Counts = ReadonlyMap<string, number>;
 export interface Body {
@@ -91,11 +97,10 @@ export function healStep(b: Body, { reserve, keepPack }: Rules, begun: Counts | 
 
     const edible = held.filter(h => h.spare > 0).toSorted((x, y) => x.food.sure - y.food.sure);
     const sure = edible.filter(h => h.food.sure > 0);
-    // A withdrawal takes the ticks the next poison hit may come in.
-    const ready = b.poisonHit >= b.hp && sure.find(h => h.pack > 0);
-    if (ready) return { do: 'eat', name: ready.name };
-
     const usable = sure.some(h => h.bank > 0 || h.taken > 0 || (!keepPack && h.pack > 0));
+    // A withdrawal takes the ticks the next hits may come in.
+    const ready = nearDeath(b) && (usable || b.poisonHit > 0) && sure.find(h => h.pack > 0);
+    if (ready) return { do: 'eat', name: ready.name };
     // A kebab is rolled and may take Hitpoints.
     if (!usable && b.poisonHit > 0) return end(today('poisoned, and no food that is sure to heal'));
     const kinds = usable ? sure : edible.filter(h => h.food.sure === 0);

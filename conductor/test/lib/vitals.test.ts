@@ -167,12 +167,36 @@ const cases: Case[] = [
         is: { do: 'eat', name: 'Tuna' },
     },
     {
-        what: '5/99, poison 4: there is time for the withdrawal',
-        hp: 5,
+        what: '11/99, poison 4: there is time for the withdrawal',
+        hp: 11,
         pack: { Tuna: 1 },
         bank: FULL,
         more: { poisonHit: 4 },
         is: { do: 'withdraw', name: 'Trout' },
+    },
+    {
+        what: '8/99, poison 4: two hits kill',
+        hp: 8,
+        pack: { Tuna: 1 },
+        bank: FULL,
+        more: { poisonHit: 4 },
+        is: { do: 'eat', name: 'Tuna' },
+    },
+    {
+        what: '10/99: the pack goes first',
+        hp: 10,
+        pack: { Shark: 1 },
+        bank: FULL,
+        keepPack: true,
+        is: { do: 'eat', name: 'Shark' },
+    },
+    {
+        what: '10/99 with nothing banked: the guard eats',
+        hp: 10,
+        pack: { Shark: 1 },
+        bank: {},
+        keepPack: true,
+        is: { do: 'today' },
     },
     // reserves
     {
@@ -327,7 +351,9 @@ function play(seed: number): { end: string; reached: boolean } {
             if (next.do === 'today' && w.hp < line && w.slots > 0 && !keepPack && canReach(w, t, line))
                 throw new Error(`gives up, though the line can be reached: ${told()}`);
             const short = Object.entries(first.pack).some(([n, k]) => (w.pack[n] ?? 0) < k);
-            if (keepPack && t.poison === 0 && short) throw new Error(`the pack's own food is gone: ${told()}`);
+            // Near death the pack goes first, whether or not the bank gives it back.
+            if (keepPack && t.poison === 0 && first.hp > maxHp / 4 && short)
+                throw new Error(`the pack's own food is gone: ${told()}`);
             return { end: next.do, reached };
         }
         begun ??= w.pack;

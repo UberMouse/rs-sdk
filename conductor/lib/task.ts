@@ -195,6 +195,11 @@ export interface TaskDef<S extends z.ZodType = z.ZodType, M extends object = Unt
      */
     keepGoingWithoutFood?(params: z.infer<S>): boolean;
     /**
+     * The run is itself healing the bot, with food the caller chose. While this holds, nothing hits the bot and it is not
+     * near death (lib/calm.ts, asked at every check), the low-HP guard and the bite at a run's end leave the eating to it.
+     */
+    healsItself?(state: BotWorldState, params: z.infer<S>): boolean;
+    /**
      * A failed run that leaves the bot under attack at low HP is the plan's to follow up: it chooses its next phase at once,
      * without the shared `disengage` in between (lib/plan/escape.ts). For a step of a way out whose next step is one too.
      */

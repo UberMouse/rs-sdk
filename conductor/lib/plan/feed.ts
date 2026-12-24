@@ -7,21 +7,25 @@ import { bankBeside } from '../../actions/bank';
 import bankTask from '../../tasks/bank';
 import eatTask from '../../tasks/eat';
 import { BANK_STAND_RADIUS } from '../banks';
-import { endangered } from '../epilogue';
+import { embattled, poisonHit } from '../calm';
 import { reservedFood } from '../food';
-import { recentlyHit } from '../interrupts';
 import { type Phase, phase } from '../plan';
-import { POISON_MAX_HIT, poisonedAt, poisonOnly } from '../poison';
 import { INVENTORY_SLOTS } from '../util';
 import { type Body, type Counts, healStep, type Step, TARGET_FRACTION } from '../vitals';
 import { endApart, runPhase } from './phase-run';
-import { bankRecord, type PlanRun, stateOrNull } from './run';
+import { bankRecord, observe, type PlanRun, stateOrNull } from './run';
 import { viewOf } from './view';
 
 /** The name its runs have in the plan's log; no summary, as the kit fetch has none. */
 export const HEAL_PHASE = 'heal';
 /** Helper runs one healing takes at most: a kind of food takes two, and a full pack one a bite. */
 const MAX_RUNS = 12;
+
+/** The plan's `--until` stops, for one helper run. */
+interface Stop {
+    now: () => number;
+    planStop(s: BotWorldState): string | null;
+}
 
 function packCounts(s: BotWorldState): Counts {
     const counts = new Map<string, number>();
@@ -39,19 +43,22 @@ function bodyOf(run: PlanRun, s: BotWorldState): Body {
         freeSlots: INVENTORY_SLOTS - s.inventory.length,
         // The `eat` task waits for each bite of its own, and the runner reads a phase's last effects before it selects.
         bitePending: false,
-        poisonHit: poisonedAt(s) === null ? 0 : POISON_MAX_HIT,
-        embattled: endangered(s) || (recentlyHit(s) && !poisonOnly(s)),
+        poisonHit: poisonHit(s),
+        embattled: embattled(s),
     };
 }
 
 /** The run that does `step`. All that was taken of a food is eaten in one, but a bite at a time of one the pack had before. */
-function runOf(step: Extract<Step, { name: string }>, { hp, maxHp }: Body, begun: Counts): Phase {
+function runOf(step: Extract<Step, { name: string }>, body: Body, begun: Counts, reserve: Counts): Phase {
+    const { hp, maxHp } = body;
     if (step.do === 'withdraw') {
-        const withdraw = [{ item: step.name, count: step.count, upTo: true }];
+        // The record may be old: what must stay is kept back from what the open bank lists.
+        const leave = (reserve.get(step.name) ?? 0) - (body.pack.get(step.name) ?? 0);
+        const withdraw = [{ item: step.name, count: step.count, upTo: true, ...(leave > 0 && { leave }) }];
         return phase(bankTask, { withdraw, toEat: true }, { name: HEAL_PHASE });
     }
     const to = begun.has(step.name) ? Math.min(TARGET_FRACTION, (hp + 1) / maxHp) : TARGET_FRACTION;
-    return phase(eatTask, { food: step.name, to: Math.max(0.1, to) }, { name: HEAL_PHASE });
+    return phase(eatTask, { food: step.name, to: Math.max(0.1, to), beforeGuard: true }, { name: HEAL_PHASE });
 }
 
 /**
@@ -59,10 +66,28 @@ function runOf(step: Extract<Step, { name: string }>, { hp, maxHp }: Body, begun
  * the plan must choose again. Once between two phase runs, so a healing that comes to nothing goes on as without it. A `bank`
  * phase goes first: it may bring the food, and opens the bank anyway.
  */
-export async function healUp(run: PlanRun, chosen: Phase): Promise<boolean> {
+export async function healUp(run: PlanRun, chosen: Phase, stopOf: (helper: Phase) => Stop): Promise<boolean> {
     if (!run.def.healAtBank || run.healedAt === run.loops || run.holdsDialog || chosen.task.name === bankTask.name)
         return false;
     let begun: Counts | null = null;
+    const play = async (helper: Phase, state: BotWorldState): Promise<boolean> => {
+        const stop = stopOf(helper);
+        let stopped = false;
+        const externalStop = (s: BotWorldState) => {
+            const reason = stop.planStop(observe(run, s));
+            stopped = reason !== null;
+            return reason;
+        };
+        const ended = await runPhase(
+            run,
+            helper,
+            { params: () => helper.params, state },
+            { now: stop.now, externalStop },
+        );
+        endApart(run, HEAL_PHASE, ended);
+        run.healedAt = run.loops;
+        return !stopped && ended.result.status === 'done';
+    };
     for (let runs = 0; runs < MAX_RUNS; runs++) {
         const s = stateOrNull(run);
         if (!s) break;
@@ -80,11 +105,7 @@ export async function healUp(run: PlanRun, chosen: Phase): Promise<boolean> {
             run.emit({ type: 'heal', phase: chosen.name, hp: body.hp, maxHp: body.maxHp, bank: bankRecord(run) });
         }
         begun ??= body.pack;
-        const helper = runOf(step, body, begun);
-        const ended = await runPhase(run, helper, { params: () => helper.params, state: s }, { now: run.now });
-        endApart(run, HEAL_PHASE, ended);
-        run.healedAt = run.loops;
-        if (ended.result.status !== 'done') break;
+        if (!(await play(runOf(step, body, begun, reserve), s))) break;
     }
     return begun !== null;
 }

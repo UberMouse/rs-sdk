@@ -31,13 +31,27 @@ interface Setup {
     bank?: Record<string, number>;
     /** The bank takes no click. */
     shut?: boolean;
+    /** Closes of the bank that come to nothing. */
+    stuckCloses?: number;
+    /** A Guard hits the bot from its first sight of the open bank on. */
+    ambush?: boolean;
+    /** Ticks the bot plays at most. */
+    limit?: number;
     edit?: (s: BotWorldState) => BotWorldState;
 }
 
 /** The recorded state with a bank that opens, gives and shuts and food that heals; what the bot did to it is in `seen`. */
-function varrockWest({ hp = 39, pack = {}, bank = hurt.bank, shut = false, edit = s => s }: Setup) {
+function varrockWest({
+    hp = 39,
+    pack = {},
+    bank = hurt.bank,
+    shut = false,
+    stuckCloses = 0,
+    ambush = false,
+    edit = s => s,
+}: Setup) {
     const ids = new Map([...Object.keys(bank), ...Object.keys(pack)].map((name, i) => [name, 40_000 + i]));
-    const now = { hp, bank: new Map(Object.entries(bank)), open: false, fed: -BITE_TICKS };
+    const now = { hp, bank: new Map(Object.entries(bank)), open: false, fed: -BITE_TICKS, hit: -1, closes: 0 };
     const seen = { eaten: [] as string[], opened: 0, underBank: 0, hp: () => now.hp, bank: now.bank };
     let held = Object.entries(pack).flatMap(([name, n]) => Array<string>(n).fill(name));
     const item = (name: string, slot: number): InventoryItem => {
@@ -54,9 +68,11 @@ function varrockWest({ hp = 39, pack = {}, bank = hurt.bank, shut = false, edit 
         );
         const built = shown.build();
         const message = { type: 0, text: 'You eat the fish.', sender: '', tick: now.fed, fromSelf: false };
+        const guard =
+            now.hit < 0 ? built : world(built).npcBeside('Guard', { index: 7, attacking: true }).fighting(7).build();
         return {
-            ...built,
-            player: { ...built.player!, hp: now.hp },
+            ...guard,
+            player: { ...guard.player!, hp: now.hp },
             inventory: held.map(item),
             gameMessages: now.fed >= 0 ? [message] : [],
         };
@@ -73,18 +89,23 @@ function varrockWest({ hp = 39, pack = {}, bank = hurt.bank, shut = false, edit 
     const react = (action: BotAction, state: BotWorldState): Effect | undefined => {
         switch (action.type) {
             case 'interactLoc':
-                return does(() => {
+                return does(tick => {
                     if (shut) return;
                     now.open = true;
+                    if (ambush) now.hit = tick;
                     seen.opened++;
                 });
             case 'closeModal':
-                return does(() => void (now.open = false));
+                return does(() => void (now.open &&= now.closes++ < stuckCloses));
             case 'bankWithdraw': {
                 const row = state.bank.items.find(i => i.slot === action.slot)!;
                 const name = [...now.bank.keys()].find(n => ids.get(n) === row.id)!;
                 return does(() => {
-                    const count = Math.min(action.amount, now.bank.get(name)!, 28 - held.length);
+                    const count = Math.min(
+                        action.amount < 0 ? Infinity : action.amount,
+                        now.bank.get(name)!,
+                        28 - held.length,
+                    );
                     now.bank.set(name, now.bank.get(name)! - count);
                     held.push(...Array<string>(count).fill(name));
                 });
@@ -116,7 +137,7 @@ async function play(setup: Setup = {}, def = plan(), record: Record<string, numb
     const r = await simulatePlan(def, {
         timeline: [w.start],
         react: walking(w.react),
-        stops: [{ kind: 'ticks', ticks: 200 }],
+        stops: [{ kind: 'ticks', ticks: setup.limit ?? 200 }],
         ...(record && { bank: new Map(Object.entries(record)) }),
     });
     const heals = r.runs.filter(x => x.phase === HEAL_PHASE);
@@ -172,6 +193,61 @@ describe('the public run beside the bank', () => {
         const { seen } = await play({ bank: { Salmon: 29 } }, plan(), { Trout: 64, Salmon: 29 });
         expect(new Set(seen.eaten)).toEqual(new Set(['Salmon']));
         expect(seen.hp()).toBeGreaterThanOrEqual(85);
+    });
+});
+
+describe('what goes wrong while it heals', () => {
+    test('a hit after the bank opened: the guard is back, and the healing is over', async () => {
+        const calm = await play({ pack: { Shark: 2 } });
+        expect(calm.seen.eaten).not.toContain('Shark');
+        const hit = await play({ pack: { Shark: 2 }, ambush: true });
+        expect(hit.seen.eaten[0]).toBe('Shark');
+        expect(hit.seen.underBank).toBe(0);
+        expect(hit.heals).toHaveLength(1);
+    });
+
+    test.each([
+        ['near death', 9, 'Shark'],
+        ['with Hitpoints to spare', 12, 'Trout'],
+    ])('%s the first bite is of the %i-HP bot: %s', async (_name, hp, first) => {
+        const { seen } = await play({ hp: hp as number, pack: { Shark: 1 } });
+        expect(seen.eaten[0]).toBe(first as string);
+        expect(seen.hp()).toBeGreaterThanOrEqual(85);
+    });
+
+    test('an old record does not spend the Trout of Death Plateau', async () => {
+        const { seen } = await play(
+            { bank: { Trout: 11 }, edit: s => world(s).quests({ death: 'started' }).build() },
+            plan(),
+            { Trout: 64 },
+        );
+        expect(seen.bank.get('Trout')).toBe(10);
+        expect(seen.eaten).toEqual(['Trout']);
+    });
+
+    test('the banked food goes before the better one held, which nothing in the bank replaces', async () => {
+        const { seen, held } = await play({ pack: { Shark: 1 }, bank: { Trout: 3 } });
+        expect(seen.eaten).toEqual(['Trout', 'Trout', 'Trout']);
+        expect(held()).toEqual(['Shark']);
+    });
+
+    test("the plan's tick limit ends it at the counter, with the bank shut", async () => {
+        const { r, seen, heals } = await play({ limit: 2 });
+        expect(r.result).toMatchObject({ status: 'done' });
+        expect(r.result.reason).toContain('ticks');
+        expect(seen.opened).toBe(1);
+        expect(seen.eaten).toEqual([]);
+        expect(heals).toHaveLength(1);
+        expect(r.driver.commands.at(-1)).toMatchObject({ action: { type: 'closeModal' } });
+    });
+
+    test('a bank that would not shut is shut before the next task does anything', async () => {
+        const { r, seen, ran } = await play({ stuckCloses: 3 });
+        expect(r.result).toMatchObject({ status: 'done', reason: 'plan until met' });
+        expect(ran).toEqual([HEAL_PHASE, 'walk-off']);
+        expect(seen).toMatchObject({ opened: 1, underBank: 0 });
+        const sent = r.driver.commands.flatMap(c => (c.type === 'send' ? [c.action.type] : []));
+        expect(sent.lastIndexOf('closeModal')).toBeLessThan(sent.indexOf('walkTo'));
     });
 });
 
