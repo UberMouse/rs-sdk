@@ -1,3 +1,6 @@
+// Ported from sdk/actions.ts walkTo @ df3d8888a, with walkStepToward, waitForMovementComplete, openDoorAt,
+// tryOpenBlockingDoor and walkAdjacentTo from sdk/actions-helpers.ts @ 4c2069cc0.
+//
 // walkTo: a walk to a tile anywhere in the world. Here are its start (the levels after a login, the way out of an
 // enclosure, the level it goes to); the rest is in walk/, each file using only those after it:
 //   hops.ts          the walk hop by hop, and the table of hop kinds (climb, crossing, bank stop, cast)
