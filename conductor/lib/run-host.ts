@@ -56,7 +56,7 @@ export const otherOn = (
 /** What must stay free after the start of an UberBot: the live run and the desktop come before it. */
 export const LEFT_FREE_MB = 3_000;
 /** What one takes, all its processes (docs/parallel-bots.md, Several bots on the public server). */
-const TAKES_MB = { route: 800, script: 300 } as const;
+const TAKES_MB = { route: 800, script: 350 } as const;
 /** Why there is no memory for one more; null when there is. `meminfo` is /proc/meminfo. */
 export function shortOfMemory(meminfo: string, kind: keyof typeof TAKES_MB): string | null {
     const free = Math.floor(Number(/^MemAvailable:\s+(\d+) kB/m.exec(meminfo)?.[1] ?? 0) / 1024);
@@ -68,7 +68,7 @@ export function shortOfMemory(meminfo: string, kind: keyof typeof TAKES_MB): str
 
 /** The supervisor's lines that are no trouble. */
 const NO_TROUBLE =
-    /^(host: |supervising route |route started|starting a client: no client|client connected|logging out|the bot is out|stopped$|LEG-REPORT \S+ done|gaining again|back at its pace|another bot has just|waiting \d+ minutes|loading changed code|route complete|the bot is free)/;
+    /^(host: |supervising route |route started|starting a client: |epilogue: |client connected|logging out|the bot is out|stopped$|LEG-REPORT \S+ done|gaining again|back at its pace|another bot has just|waiting \d+ minutes|loading changed code|route complete|the bot is free)/;
 /** The latest line of supervise.log that says of a trouble, with its time; null when none does. */
 export const lastTrouble = (log: string): string | null =>
     log

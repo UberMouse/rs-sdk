@@ -45,7 +45,7 @@ const mb = (n: number) => `MemTotal: 9 kB\nMemAvailable:    ${n * 1024} kB\n`;
 test('a start leaves memory for the live run', () => {
     expect(shortOfMemory(mb(3_800), 'route')).toBeNull();
     expect(shortOfMemory(mb(3_799), 'route')).toContain('3799 MB');
-    expect(shortOfMemory(mb(3_300), 'script')).toBeNull();
+    expect(shortOfMemory(mb(3_350), 'script')).toBeNull();
     expect(shortOfMemory('', 'script')).toContain('0 MB');
 });
 test('the last trouble is no line of a run that goes well', () => {
