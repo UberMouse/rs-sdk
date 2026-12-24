@@ -55,6 +55,8 @@ const overheard = any(
     heard(/can't hear much right now/i),
     says(/I eavesdropped/i),
 );
+/** Begun, but nothing says how far: a client started again under attack, where no journal opens. It leaves the way it came until one does. */
+const unread: Cond = all(begun(ID), not(overheard), v => v.journalAge(ID) === undefined);
 const hasHelm = any(HELM, worn(/^Bronze med helm$/i));
 const hasBody = any(BODY, worn(/^Iron chainbody$/i));
 
@@ -167,10 +169,10 @@ export default questSteps(ID, {
             op('push-hole', 'Wall', 'Push', [3030, 3510, 0, 1], passage, { on: [3030, 3510, 1], ...PAST }),
             use('sabotage', CABBAGE, 'Hole', [3031, 3508, 1, 1], holeRoom, { expect: 'groan in dismay', ...PAST }),
         ),
-        // ---- out: with the potion spoiled, or with no cabbage left to spoil it ----
+        // ---- out: with the potion spoiled, with no cabbage left to spoil it, or not knowing which ----
         stage(
-            [any(spoiled, all(overheard, inv(CABBAGE).none)), inside],
-            task('home', teleport, { spell: 'falador', escape: true }, canCast, { skip: 2, ...RUN }),
+            [any(spoiled, all(overheard, inv(CABBAGE).none), all(unread, any(inHall, holeSide))), inside],
+            task('home', teleport, { spell: 'falador', escape: true }, [canCast, not(unread)], { skip: 2, ...RUN }),
             op('out-hole', 'Wall', 'Push', [3030, 3509, 0, 1], holeRoom, { on: [3030, 3510, 1], ...PAST }),
             flee('out-passage', { x: 3022, z: 3517, level: 0 }, passage, { tol: 0, ...RUN }),
             op('out-hall', 'Door', 'Open', [3020, 3515, 0, 0], inHall, { on: [3020, 3515], ...PAST }),

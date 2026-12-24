@@ -3,6 +3,7 @@
 // them off its collision data.
 import { describe, expect, test } from 'bun:test';
 import plan from '../../plans/black-knights-fortress';
+import { offContent } from './paper-content';
 import {
     type Act,
     bankBy,
@@ -14,7 +15,9 @@ import {
     type PaperQuest,
     pay,
     play,
+    packFull,
     restarted,
+    restartedInFight,
     start,
     stuckFrom,
     take,
@@ -186,6 +189,13 @@ describe.each([
     test('restarted', () => expect(stuck(w => [restarted(quest, w)])).toEqual([]));
     test('dead, with nothing left', () => expect(stuck(w => [dead(quest, w)])).toEqual([]));
     test('each item lost', () => expect(stuck(w => eachLost(quest, w, /^cake/))).toEqual([]));
+    // The Black Knights attack whoever is in the hall and upstairs of it.
+    test('killed in a fight inside, where no journal opens', () =>
+        expect(
+            stuck(w => (['outside', 'cell', 'foot'].includes(partOf(w.at)) ? [] : [restartedInFight(quest, w)])),
+        ).toEqual([]));
+    test('restarted with a full pack', () => expect(stuck(w => [packFull(quest, w)])).toEqual([]));
+    test('what it names is in the content', () => expect(offContent(quest, plain.states)).toEqual([]), 60_000);
     // The low-HP guard may take both for food.
     test('both cabbages eaten', () =>
         expect(stuck(w => [{ ...restarted(quest, w), pack: w.pack.filter(i => i !== 'cabbage') }])).toEqual([]));

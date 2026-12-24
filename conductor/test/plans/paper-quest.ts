@@ -14,6 +14,8 @@ export interface Paper<B> {
     /** Obj config names, one a slot; `name:n` for a stack. */
     pack: string[];
     worn: string[];
+    /** Something hits the bot: no journal opens and no plain walk starts until it is `MOVED_OFF` tiles or a floor away. */
+    attacked?: Tile;
     /** What this run of the plan remembers. */
     run: {
         done: Record<string, number>;
@@ -56,6 +58,8 @@ export interface PaperQuest<B> {
 }
 
 const SLOTS = 28;
+/** An NPC lets go of who is this far from where it attacked. */
+const MOVED_OFF = 12;
 const LUMBRIDGE: Tile = [3222, 3218];
 const newRun = (): Paper<never>['run'] => ({
     done: {},
@@ -99,6 +103,11 @@ export const pay = <B>(w: Paper<B>, coins: number) => {
 export const gain = <B>(w: Paper<B>, ...list: string[]) => {
     if (w.pack.length + list.length > SLOTS) throw new Error(`no room for ${list.join(', ')}`);
     w.pack.push(...list);
+};
+/** An item a script hands over without looking for room: with a full pack the talk goes on and nothing is given. */
+export const hand = <B>(w: Paper<B>, ...list: string[]) => {
+    for (const i of list)
+        if (w.pack.length < SLOTS || (objInfo(nameOf(i))!.stackable && has(w, nameOf(i)))) w.pack.push(i);
 };
 export const swap = <B>(w: Paper<B>, from: string | string[], to: string | string[]) => {
     take(w, ...[from].flat());
@@ -151,13 +160,26 @@ export function viewAt<B>(q: PaperQuest<B>, w: Paper<B>) {
         .tick(run.tick)
         .levels(q.levels ?? {}, 70)
         .quests({ ...q.others?.(w), ...(tab !== 'none' && { [q.id]: tab }) });
-    base = base.player({ at: { x, z, level }, hp: body.hp ?? 70, maxHp: body.maxHp ?? 70 });
+    base = base.player({
+        at: { x, z, level },
+        hp: body.hp ?? 70,
+        maxHp: body.maxHp ?? 70,
+        ...(w.attacked && { inCombat: true, lastDamageTick: run.tick - 1 }),
+    });
+    if (w.attacked) base = base.npc('Attacker', x, z + 1, { attacking: true });
     for (const n of q.npcs?.(w) ?? []) base = base.npc(n.name, n.at?.[0] ?? x + 1, n.at?.[1] ?? z, { maxHp: n.maxHp });
     if (q.dialogOpen?.(w)) base = base.dialog({ text: 'go on', options: [] });
     const state = base.build();
     state.inventory = items(w.pack) as typeof state.inventory;
     state.equipment = items(w.worn) as unknown as typeof state.equipment;
     state.recentDialogs = run.heard.map(({ line, tick }) => ({ text: [line], tick, interfaceId: -1 }));
+    state.gameMessages = run.heard.map(({ line, tick }) => ({
+        type: 0,
+        text: line,
+        sender: '',
+        tick,
+        fromSelf: false,
+    }));
     state.prayers = { ...state.prayers, prayerPoints: body.prayer ?? 70, prayerLevel: 70 };
     return viewOf(q.plan, state, {
         ran: run.done,
@@ -216,9 +238,12 @@ export function play<B>(q: PaperQuest<B>, from: Paper<B>): Played<B> {
             (phase.task?.name === 'travel' ? (x, p) => walk(q, x, p.to as never) : undefined);
         if (!act) return end(`${name} has no act on paper`);
         try {
+            if (w.attacked && (phase.task?.name === 'journal' || (phase.task?.name === 'travel' && !params.flee)))
+                throw new Error('under attack');
             const spot = (params.at ?? params.tile) as { x: number; z: number; level?: number } | undefined;
             if (spot && phase.task?.name !== 'travel') walk(q, w, spot);
             act(w, params);
+            if (w.attacked && away(w.attacked, w.at)) delete w.attacked;
             run.done[name] = (run.done[name] ?? 0) + 1;
             run.inARow[name] = 0;
             run.last = { phase: name, status: 'done' };
@@ -234,6 +259,8 @@ export function play<B>(q: PaperQuest<B>, from: Paper<B>): Played<B> {
     }
     return end(`${MOST_PHASES} phases and not done; last ${path.slice(-8).join(' ')}`);
 }
+const away = (from: Tile, to: Tile) =>
+    (from[2] ?? 0) !== (to[2] ?? 0) || Math.max(Math.abs(from[0] - to[0]), Math.abs(from[1] - to[1])) > MOVED_OFF;
 function walk<B>(q: PaperQuest<B>, w: Paper<B>, to: { x: number; z: number; level?: number }) {
     const tile: Tile = [to.x, to.z, to.level ?? w.at[2] ?? 0];
     q.way?.(w, tile);
@@ -245,6 +272,17 @@ function walk<B>(q: PaperQuest<B>, w: Paper<B>, to: { x: number; z: number; leve
 export const restarted = <B>(q: PaperQuest<B>, w: Paper<B>): Paper<B> => {
     const next = { ...structuredClone(w), run: newRun() };
     q.logOut?.(next);
+    return next;
+};
+/** The process killed with something hitting the bot, and started again there. */
+export const restartedInFight = <B>(q: PaperQuest<B>, w: Paper<B>): Paper<B> => ({
+    ...restarted(q, w),
+    attacked: w.at,
+});
+/** Restarted with the pack filled up with what the quest has no use for. */
+export const packFull = <B>(q: PaperQuest<B>, w: Paper<B>): Paper<B> => {
+    const next = restarted(q, w);
+    while (next.pack.length < SLOTS) next.pack.push('ashes');
     return next;
 };
 export const dead = <B>(q: PaperQuest<B>, w: Paper<B>): Paper<B> => {

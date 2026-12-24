@@ -6,7 +6,7 @@
 import { phase, type PlanView } from '@conductor/lib/plan';
 import { fishLeft, healsAfterDeath, toHeal } from '@conductor/plans/lib/after-death';
 import { topUp } from '@conductor/plans/lib/phases';
-import { heldId } from '@conductor/plans/lib/quest-facts';
+import { free, heldId } from '@conductor/plans/lib/quest-facts';
 import {
     all,
     any,
@@ -189,7 +189,12 @@ export default questSteps(ID, {
             [
                 did('kit').lt(3),
                 not(allBurned),
-                any(all(did('kit').none, not(all(hasSuit, hasProd))), all(not(hasSuit), inv('Coins').lt(100))),
+                any(
+                    all(did('kit').none, not(all(hasSuit, hasProd))),
+                    all(not(hasSuit), inv('Coins').lt(100)),
+                    // no slot for the bones, which a full pack leaves lying
+                    free.none,
+                ),
             ],
             { retry: 3, optionalItems: [...SUIT, PROD, FEED] },
         ),

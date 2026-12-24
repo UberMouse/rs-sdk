@@ -2,17 +2,20 @@
 // bones gone. What the acts do is read off server/content/scripts/quests/quest_sheepherder.
 import { describe, expect, test } from 'bun:test';
 import plan, { wayFrom } from '../../plans/sheep-herder';
+import { offContent } from './paper-content';
 import {
     type Act,
     bankBy,
     dead,
     eachLost,
     gain,
+    hand,
     has,
     hear,
     need,
     type Paper,
     type PaperQuest,
+    packFull,
     pay,
     play,
     restarted,
@@ -95,16 +98,16 @@ const quest: PaperQuest<Bits> = {
             fromBank(w, { ...p, withdraw: withdraw.filter(x => x.item === 'Coins') });
         },
         'halgrive-start': w => {
-            gain(w, 'poisoned_feed');
+            hand(w, 'poisoned_feed');
             w.bits.stage = Math.max(1, w.bits.stage);
         },
-        'halgrive-feed': w => gain(w, 'poisoned_feed'),
+        'halgrive-feed': w => hand(w, 'poisoned_feed'),
         'halgrive-end': w => {
             if (all(w, 'burned')) w.bits.stage = 3;
         },
         orbon: w => {
             pay(w, 100);
-            gain(w, ...SUIT);
+            hand(w, ...SUIT);
             w.bits.stage = 2;
         },
         suit: wears(...SUIT),
@@ -174,6 +177,8 @@ describe('sheep-herder from every state of a run', () => {
     test('restarted', () => expect(stuck(w => [restarted(quest, w)])).toEqual([]));
     test('dead, with nothing left', () => expect(stuck(w => [dead(quest, w)])).toEqual([]));
     test('each item lost', () => expect(stuck(w => eachLost(quest, w, /^cake/))).toEqual([]));
+    test('restarted with a full pack', () => expect(stuck(w => [packFull(quest, w)])).toEqual([]));
+    test('what it names is in the content', () => expect(offContent(quest, plain.states)).toEqual([]), 60_000);
     test('undressed', () =>
         expect(stuck(w => [{ ...restarted(quest, w), pack: [...w.pack, ...w.worn], worn: [] }])).toEqual([]));
     test('the penned sheep is somebody else’s kill, three times over', () =>
