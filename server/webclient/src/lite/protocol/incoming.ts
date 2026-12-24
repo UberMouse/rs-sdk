@@ -569,8 +569,21 @@ export function dispatch(c: LiteClient, opcode: number, buf: Packet, psize: numb
             return;
         }
 
+        case ServerProt.HINT_ARROW: {
+            // Client.ts's way: 2 to 6 are one tile with the arrow drawn on another part of it. The rest of the body is padding.
+            const type = buf.g1();
+            c.hintType = type >= 2 && type <= 6 ? 2 : type;
+            if (type === 1) {
+                c.hintNpc = buf.g2();
+            } else if (c.hintType === 2) {
+                c.hintTileX = buf.g2();
+                c.hintTileZ = buf.g2();
+            }
+            return;
+        }
+
         default:
-            // Camera, audio, hint arrows, friends list, tutorial flashes, and
+            // Camera, audio, friends list, tutorial flashes, and
             // anything else with no bearing on BotWorldState. The framing already
             // consumed exactly psize bytes, so dropping the body is in-sync.
             return;

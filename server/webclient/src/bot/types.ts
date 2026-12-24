@@ -428,6 +428,12 @@ export interface OpFeedbackState {
     lastOpRejectedTick: number;
 }
 
+/**
+ * The flashing arrow the server points with. A tile is in world coordinates, wherever on the tile it is drawn; an NPC is
+ * its index, as in `nearbyNpcs`; for one on a player only that it is one is told.
+ */
+export type HintArrow = { kind: 'tile'; x: number; z: number } | { kind: 'npc'; index: number } | { kind: 'player' };
+
 export interface BotState {
     tick: number;
     /** Version of nearby-player combat-target telemetry emitted by the Lite client. */
@@ -481,6 +487,8 @@ export interface BotState {
     specialActive: boolean;
     /** Whether the server accepted or silently discarded recent ops */
     opFeedback: OpFeedbackState;
+    /** The arrow shown now, null for none. */
+    hintArrow: HintArrow | null;
 }
 
 // Extended world state interface for agent (includes extra debug info)
