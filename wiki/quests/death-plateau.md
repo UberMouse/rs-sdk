@@ -15,7 +15,7 @@ Most of this is read from scripts (`death_guard_equiproom.rs2` and the death que
 
 ## Items Needed
 
-- About 5000 coins for the dice game (the plan's gamble bands assume 5000, 4998 after the 2 gp ale; two losses then a win in the proof run), 10 bread, 10 cooked trout, 1 iron bar. The certificate, boots, map and balls arrive one at a time, so start with 27 slots or fewer used: with 28 held, Denulth "has given you a certificate" but none arrived (a full pack silently loses a quest handout). Put the best food in the first slots: the low-HP guard eats slot order (it ate bread first). Start save `death-plateau-start`: Burthorpe (2897,3531), Att 40 Str 54 Def 40 HP 47 Prayer 49, mithril scimitar, 3 swordfish, 10 bread, 10 trout, 1 iron bar, 5000 coins. [v 2026-10-24 questw2 local]
+- About 5000 coins for the dice game, or a Blurberry special and a stake of any size (see Dice game below), 10 bread, 10 cooked trout, 1 iron bar. The certificate, boots, map and balls arrive one at a time, so start with 27 slots or fewer used: with 28 held, Denulth "has given you a certificate" but none arrived (a full pack silently loses a quest handout). Put the best food in the first slots: the low-HP guard eats slot order (it ate bread first). Start save `death-plateau-start`: Burthorpe (2897,3531), Att 40 Str 54 Def 40 HP 47 Prayer 49, mithril scimitar, 3 swordfish, 10 bread, 10 trout, 1 iron bar, 5000 coins. [v 2026-10-24 questw2 local]
 
 ## Rewards
 
@@ -29,7 +29,7 @@ Steps were walked end to end [v 2026-10-24 questw2 local] (phase seconds in the 
 2. **Eohric** the head servant (castle): "I'm looking for the guard that was on last night." (20).
 3. **Harold** (Toad and Chicken inn; Eohric says "Harold is staying at the local inn, the Toad and Chicken." [v 2026-10-24 questw2 local]): "You're the guard that was on duty last night?" (30). Back to Eohric: "I found Harold but he won't talk to me!" (40).
 4. Give Harold an **Asgarnian Ale** (bought in the inn; use it on him, or "Can I buy you a drink?") (50).
-5. **Gamble for the IOU** (55), then Read the IOU for the safe combination (60: "You have found the combination!"). See Dice game below.
+5. Give him a **Blurberry special** if you have one ("Can I buy you a drink?" again), then **gamble for the IOU** (55), then Read the IOU for the safe combination (60: "You have found the combination!"). See Dice game below.
 6. **Cannonballs**: five `death_cannonball_*` ground spawns at (2893, 3561-3565) (obj ids 3109 red, 3110 blue, 3111 yellow, 3112 purple, 3113 green, all named "Stone ball"). Use each on a stone mechanism: blue (2894,3562), yellow (2895,3562), red (2894,3563), purple (2895,3563), green (2895,3564). All five at stage 60 set 70 and unlock the room. Seen in game: the Combination text matched the placement, and placing all five gave "equipment room door has unlocked". Spawn tiles in column x=2893: yellow z3561, green z3562, purple z3563, blue z3564, red z3565. Picked balls respawn quickly; a `pickup` of count 5 took duplicates (a second purple, no red); one `pickup` per colour with area centre (2891, spawnZ) radius 2 takes the right one. A placed ball stays on the ground about 1000 ticks. [v 2026-10-24 questw2 local]
 7. **Saba** in his cave (`death_hermitcave_entrance`): "Do you know of another way up Death Plateau?" (map state 1).
 8. **Tenzing** the Sherpa (knock; he says "I'm not the milkman" once map state >= 1): helping the Imperial Guard, then "OK, I'll get those for you." (2, gives climbing boots).
@@ -43,10 +43,13 @@ Steps were walked end to end [v 2026-10-24 questw2 local] (phase seconds in the 
 
 [server data, unverified in game 2026-10-24] except where tagged.
 
-- The IOU comes only from Harold's dice game (`death_guard_equiproom.rs2`: harold_roll, dice_winnings, haroldgamble_end). `%death_equiproom` reaches 55 (given_iou) only when the player wins a bet larger than Harold's remaining gold. He starts with 100 (set by denulth_quests).
-- Max bet 1000. Harold wins ties (player wins 15/36 per game). The bet is entered in a `p_countdialog` "Enter amount" prompt; the roll button is `death_dice:com_28`.
-- Seen in game: the first `talk` with `amount` 101 at stage 40 gave the ale and won the IOU in one conversation (about 27 s); each further game takes about 18 s. Harold's gold is 100 plus what you have lost to him, so a bet above that wins the IOU on a single win (bets of 101, 202, 404, 808, then 1000). [v 2026-10-24 questw2 local]
-- A very drunk Harold (Blurberry Special) always loses.
+- The IOU comes only from Harold's dice game (`death_guard_equiproom.rs2`: harold_roll, dice_winnings, haroldgamble_end). `%death_equiproom` reaches 55 (given_iou) only when the player wins a bet larger than Harold's gold; he then hands over that gold and the IOU. He starts with 100 (set by denulth_quests), gains what you lose and pays what you win, up to 10,000: what he wins beyond that is gone.
+- **A Blurberry special makes him lose every throw.** It is his second drink, taken only after the Asgarnian Ale; the premade one does, 30 gp at the [Blurberry Bar](../shops/blurberry-bar.md), and with the ale and the Special both in the pack one talk gives both. The dice may still show "You lose!": he pays all the same. So every coin lost to him comes back, from any stake: each won bet doubles it up to 1000. Started with 95 coins against his 5,193 it took 9 bets to the IOU. He drinks for about 7 ticks with no dialog open, then says "Now THAT hit the spot!", which cuts short a talk begun in between. [v 2026-12-24 dicew2 local]
+- Sober, he wins ties and the player wins 575 of 1296 throws (44%). Bets just above his gold (101, 202, 404, 808, then 1000, the most he takes) lose a stake of 5000 about 5 times in 100 (simulated from the script).
+- A throw takes 32 ticks. The bet is entered in a `p_countdialog` "Enter amount" prompt; the roll button is `death_dice:com_28`. [v 2026-12-24 dicew2 local]
+- From Harold's room to the Blurberry Bar is about 460 ticks on foot, and as many back. [v 2026-12-24 dicew2 local]
+- Whether he is drunk is in no journal line, only in how he talks: he greets with "'Ello matey!", and asked where he last had the combination a drunk Harold says "What wash the queshtion?", a sober one "I honestly don't know!".
+- Once he has had the ale Eohric has nothing more to say about him; the journal keeps "I bought the guard a drink".
 - Re-reading the IOU gives the combination; `harold_reclaim_iou` works only after it was first given.
 
 ## Key NPCs & Locations
