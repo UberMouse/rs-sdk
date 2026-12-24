@@ -86,7 +86,7 @@ export interface ServerOptions {
     /** Serves the world panel's rs-world build; the default proxies the published one. */
     rsWorld?: RsWorldProxy;
     /** Tells whether a bot's engine serves its world feed. */
-    feeds?: FeedProbe;
+    feeds?: Pick<FeedProbe, 'info'>;
     /** Fetches an item icon from a bot's engine; the default asks the network. */
     fetchIcon?: (url: string) => Promise<Response>;
 }

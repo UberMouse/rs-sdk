@@ -11,7 +11,7 @@ Min is the level the whole method needs, every skill of it at that level togethe
 | `agility-barbarian-course` | [Barbarian Outpost agility course (Kandarin)](../places/barbarian-agility-course.md) `agility-course:barbarian-agility-course:0` | 497k at 35 | - | - | - | 504k | 523k | 538k | 561k | 568k | 578k | 581k | 0 | player | - |
 | `agility-wilderness-course` | [Wilderness agility course (Wilderness)](../places/wilderness-agility-course.md) `agility-course:wilderness-agility-course:0` | 1.58M at 52 | - | - | - | - | - | 1.6M | 1.67M | 1.71M | 1.81M | 1.91M | 0 | player | 1M at 52 (63%); 1.16M at 89 (65%) |
 
-- `agility-gnome-course`: Laps of the Gnome Stronghold Agility Course. Plans: gnome-agility, agility-from-ardougne. No obstacle rolls, so no food, and no product: the drop sink drops nothing. The plan's bank and travel from Varrock are a one-time prologue; unmeasured, as its runs' figures include it: seed it from stats.ts --phases (the agility phase) after its next goal.
+- `agility-gnome-course`: Laps of the Gnome Stronghold Agility Course. Plans: agility-from-ardougne. No obstacle rolls, so no food, and no product: the drop sink drops nothing. The plan's bank and travel from Varrock are a one-time prologue; unmeasured, as its runs' figures include it: seed it from stats.ts --phases (the agility phase) after its next goal.
   - **Requires**: Reach: none. Levels: Agility 1. Tools: none.
   - **Sink**: drop.
   - **Supplies/hr** at 99: none.

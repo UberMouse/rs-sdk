@@ -6,11 +6,10 @@
 // Glassblowing pipe lying within 3 tiles of its spawn (2822,3355), so one another player dropped that close would be
 // taken too. At Crafting 99 it sails back to Port Sarim, so the plan ends on the mainland.
 import { definePlan, levelAtLeast, phase, type PlanView } from '@conductor/lib/plan';
-import { talkTo, upTo } from '@conductor/plans/lib/phases';
+import { bankAt, locOp, talkTo, upTo } from '@conductor/plans/lib/phases';
 import bank from '@conductor/tasks/bank';
 import crafting from '@conductor/tasks/crafting';
 import { blowing, GLASS_MIN_HITPOINTS, inEntranaBounds, SEAWEED_TOUR } from '@conductor/tasks/crafting/glass';
-import interact from '@conductor/tasks/interact';
 import items from '@conductor/tasks/items';
 import pickup from '@conductor/tasks/pickup';
 import { ITEM_SPAWNS } from '@conductor/lib/item-spawns';
@@ -56,13 +55,11 @@ export const glassPlan = (name: string, goal: string, done: (v: PlanView) => boo
         needsUnless: v => onEntrana(v) || done(v),
         requires: { ...levelAtLeast('crafting', 46), ...levelAtLeast('hitpoints', GLASS_MIN_HITPOINTS) },
         phases: [
-            phase(
-                bank,
-                { area: DRAYNOR_BANK, depositAllExcept: [] },
-                {
-                    name: 'make-room',
-                    when: v => !done(v) && !onEntrana(v) && v.state.equipment.length > v.free,
-                },
+            bankAt(
+                'make-room',
+                DRAYNOR_BANK,
+                { keep: [] },
+                v => !done(v) && !onEntrana(v) && v.state.equipment.length > v.free,
             ),
             phase(
                 items,
@@ -95,11 +92,7 @@ export const glassPlan = (name: string, goal: string, done: (v: PlanView) => boo
                 {},
                 { choices: ['Yes, okay'], travels: true },
             ),
-            phase(
-                interact,
-                { target: 'loc', name: '^Gangplank$', option: '^Cross$', tile: ENTRANA_DECK },
-                { name: 'disembark', when: deck },
-            ),
+            locOp('disembark', '^Gangplank$', '^Cross$', undefined, deck, undefined, { tile: ENTRANA_DECK }),
             phase(
                 pickup,
                 {
@@ -121,10 +114,14 @@ export const glassPlan = (name: string, goal: string, done: (v: PlanView) => boo
                 {},
                 { choices: ["Yes, I'm ready"], travels: true },
             ),
-            phase(
-                interact,
-                { target: 'loc', name: '^Gangplank$', option: '^Cross$', tile: PORT_SARIM_DECK },
-                { name: 'disembark-home', when: v => done(v) && !onEntrana(v) && v.floor === 1 },
+            locOp(
+                'disembark-home',
+                '^Gangplank$',
+                '^Cross$',
+                undefined,
+                v => done(v) && !onEntrana(v) && v.floor === 1,
+                undefined,
+                { tile: PORT_SARIM_DECK },
             ),
         ],
     });

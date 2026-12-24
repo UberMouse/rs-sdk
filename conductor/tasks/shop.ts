@@ -1,5 +1,5 @@
 import { closeShop, pickShopkeeper, robbedText, SURPLUS_WAIT_TICKS, withShop } from '../actions/shop';
-import { timedOutAdvancing, walkTo } from '../actions/walk';
+import { timedOutAdvancing, walkTo, walkToSeen } from '../actions/walk';
 import { log, type Op } from '../core/op';
 import { refuseOverdraw } from '../lib/preflight';
 import { shopLayouts } from '../lib/shop-stock';
@@ -49,7 +49,7 @@ function* walkToKeeper(ctx: Ctx): Op<void> {
         yield* log(`no ${ctx.params.npc} in view to walk to; the next open tries again from here`);
         return;
     }
-    const r = yield* walkTo(ctx, keeper.x, keeper.z, KEEPER_WALK_TOLERANCE);
+    const r = yield* walkToSeen(ctx, keeper, KEEPER_WALK_TOLERANCE);
     yield* log(`walk to ${keeper.name} (${keeper.x},${keeper.z}) to open the shop: ${r.message}`);
 }
 

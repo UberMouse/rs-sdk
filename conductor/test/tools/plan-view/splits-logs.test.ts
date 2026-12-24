@@ -214,7 +214,7 @@ test("a fast clock's ticks go by the log's stamp, not by their game time", async
         writeFileSync(
             join(dir, `${stamp}-plan-${leg}.ndjson`),
             ndjson([
-                { t: stampTime(stamp)! + 7_000_000, type: 'source', route: { leg } },
+                { t: stampTime(stamp)! + 7_000_000, type: 'source', route: { name: 'ironman', leg } },
                 ...ticks.map(tick => ({ t: stampTime(stamp)! + 7_000_000, type: 'phase-end', tick })),
                 { t: 0, type: 'result', status: 'done', reason: '', clock: { speed: null } },
             ]),
@@ -234,7 +234,7 @@ test("XP is what a plan's first recording says and what its phases gained since,
     writeFileSync(
         join(dir, '2026-12-23T06-00-00-000Z-plan-agility-99.ndjson'),
         ndjson([
-            line('06:00:00', 'source', { route: { leg: 'agility-99' } }),
+            line('06:00:00', 'source', { route: { name: 'ironman', leg: 'agility-99' } }),
             line('06:00:00', 'phase-start', { phase: 'gnome', runId: 'one', tick: 0 }),
             line('06:01:00', 'phase-end', {
                 phase: 'gnome',
@@ -261,7 +261,7 @@ test("XP is what a plan's first recording says and what its phases gained since,
     writeFileSync(
         join(dir, '2026-12-23T06-02-00-000Z-plan-rune-mysteries.ndjson'),
         ndjson([
-            line('06:02:00', 'source', { route: { leg: 'rune-mysteries' } }),
+            line('06:02:00', 'source', { route: { name: 'ironman', leg: 'rune-mysteries' } }),
             line('06:02:00', 'phase-end', { phase: 'duke', status: 'done', tick: 300 }),
         ]),
     );
@@ -306,4 +306,55 @@ test('gainedXp prefers the result to the progress lines', () => {
     expect(gainedXp('{"gained":"Agility +573,088, Hitpoints +12"}')).toEqual({ Agility: 573_088, Hitpoints: 12 });
     expect(gainedXp('{"gained":"Magic +5"}\n{"xpGained":{"Magic":9}}')).toEqual({ Magic: 9 });
     expect(gainedXp('{"gained":""}')).toEqual({});
+});
+
+const planOf = (stamp: string, route: string, leg: string, ticks: number[]) => ({
+    file: `${stamp}-plan-${leg.replace('/', '-')}.ndjson`,
+    text: ndjson([
+        { t: stampTime(stamp)!, type: 'source', route: { name: route, leg } },
+        ...ticks.map(tick => ({ t: stampTime(stamp)! + (tick - ticks[0]!) * 600, type: 'phase-end', tick })),
+        {
+            t: stampTime(stamp)! + (ticks.at(-1)! - ticks[0]!) * 600,
+            type: 'result',
+            status: 'done',
+            reason: 'plan until met',
+        },
+    ]),
+});
+const readRun = (name: string, plans: { file: string; text: string }[], status: object) => {
+    const dir = join(root, name);
+    mkdirSync(dir);
+    for (const p of plans) writeFileSync(join(dir, p.file), p.text);
+    writeFileSync(join(dir, 'route-status.json'), JSON.stringify(status));
+    return logs.read('b', dir, 0);
+};
+
+describe('which route', () => {
+    const main = planOf('2026-12-23T06-00-00-000Z', 'ironman', 'agility-99', [0, 500]);
+    const helper = planOf('2026-12-23T06-05-00-000Z', 'magic-66', 'magic-paladins', [500, 900]);
+
+    test('a run of another route alone has no path to max, whatever its legs are called', async () => {
+        const slayer = planOf('2026-12-23T06-00-00-000Z', 'skill-slayer', 'slayer-99', [0, 500]);
+        expect(await readRun('other-route', [slayer], { route: 'skill-slayer', routeEnded: 'complete' })).toBeNull();
+        const opening = planOf('2026-12-23T06-00-00-000Z', 'ironman-opening', 'agility-99', [0, 500]);
+        expect(await readRun('opening', [opening], { route: 'ironman-opening' })).not.toBeNull();
+    });
+
+    test('a helper route beside the ironman route neither hides the panel nor finishes the run', async () => {
+        const r = await readRun('helper', [main, helper], { route: 'magic-66', routeEnded: 'complete' });
+        expect(r).toMatchObject({ complete: false, count: { legs: { 'agility-99': 500, 'magic-paladins': 400 } } });
+        expect((await readRun('whole', [main], { route: 'ironman', routeEnded: 'complete' }))!.complete).toBe(true);
+    });
+
+    test('coins stolen in a prep of another leg are booked apart from that leg', async () => {
+        const coins = planOf('2026-12-23T06-05-00-000Z', 'ironman', 'elemental-workshop/leg-coins', [500, 800]);
+        const prep = planOf('2026-12-23T06-08-00-000Z', 'ironman', 'elemental-workshop/ew-prep', [800, 850]);
+        const r = (await readRun('coins', [main, coins, prep], { route: 'ironman' }))!;
+        expect(r.count.legs).toEqual({
+            'agility-99': 500,
+            'elemental-workshop/leg-coins': 300,
+            'elemental-workshop': 50,
+        });
+        expect(viewOf(r).sections.find(x => x.id === 'coins')!.ticks).toBe(300);
+    });
 });

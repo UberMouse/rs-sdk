@@ -56,6 +56,8 @@ export interface PaceInput {
  */
 export type SplitState = 'done' | 'playing' | 'stopped' | 'paused' | 'skipped' | 'todo';
 
+export const isHere = (state: SplitState) => state === 'playing' || state === 'stopped';
+
 export interface LegRow {
     leg: string;
     name: string;
@@ -82,13 +84,18 @@ export interface SectionRow {
     behind: number;
     /**
      * What the figure of the section being played goes by: XP, or the finished steps of its leg. `end`: the reference has
-     * nothing to compare with before the leg's end. `new`: it never played this leg. Null: not being played.
+     * nothing to compare with before the leg's end. `new`: it never played this leg. `over`: the split was done
+     * already. Null: not being played.
      */
-    basis: 'xp' | 'steps' | 'end' | 'new' | null;
+    basis: 'xp' | 'steps' | 'end' | 'new' | 'over' | null;
     /** Ticks that may still pass before the figure moves: the run is not behind before the next step or XP is due. */
     grace: number;
-    /** Where it ends if it goes on as it has so far; null while there is too little to say. */
-    projected: number | null;
+    /**
+     * The leg being played, or all the section's legs of its skill together: behind (+) or ahead (-), the reference's ticks,
+     * and where it ends if it goes on as it has so far, null while there is too little to say. The section's other legs
+     * are in `behind` alone. Null: not being played.
+     */
+    here: { behind: number; reference: number; projected: number | null } | null;
     /** Its skills' levels now. */
     levels: [skill: string, level: number][];
     /** XP this section had less (+) or more (-) than the reference when it began, where that matters. */
@@ -102,7 +109,7 @@ export interface PaceView {
     reference: { name: string; ticks: number };
     sections: SectionRow[];
     ticks: number;
-    /** The sum of the sections' `behind`. */
+    /** The sum of the sections' `behind`, and `before`. */
     behind: number;
     /** The reference's end + `behind`. */
     projected: number;
@@ -112,15 +119,17 @@ export interface PaceView {
     /** The section being played, or stood in. */
     current: string | null;
     done: number;
+    /** An account that came with ticks: those against the reference's for the sections it came with. */
+    before: number | null;
     /** Sections before the first one these logs hold: taken as level with the reference where no playtime tells. */
     unseen: number;
 }
 
 /** An XP figure may stand this long before the clock runs on it: a progress line comes every 75 ticks. */
 const XP_GRACE = 100;
-/** A projection needs this much of the reference's section behind it: ticks, and share. */
+/** A projection needs this much of the reference's section behind it: ticks, and a share where the section names none. */
 const PROJECT_TICKS = 300;
-const PROJECT_SHARE = 0.04;
+const PROJECT_FROM = 0.04;
 /** An XP difference at a section's start under this share of the section is not worth a word. */
 const SHORT_SHARE = 0.03;
 
@@ -146,7 +155,6 @@ export function progressOf(trail: readonly TrailPoint[], sections: ReadonlyMap<s
     const steps = new Map<string, Steps>();
     const played = new Map<string, number>();
     const mainTicks = new Map<string, number>();
-    const gains = new Map<string, number>();
     let xp: Xp = {};
     for (const p of trail) {
         const s = sections.get(p.leg)!;
@@ -159,13 +167,11 @@ export function progressOf(trail: readonly TrailPoint[], sections: ReadonlyMap<s
             if (!of.some(([phase]) => phase === p.phase)) of.push([p.phase, p.ticks]);
         }
         if (!p.xp) continue;
-        if (main && s.ownGains)
-            gains.set(s.id, (gains.get(s.id) ?? 0) + Math.max(0, measure(s, p.xp) - measure(s, xp)));
         xp = p.xp;
         if (!s.skills || (!main && !curves.has(s.id))) continue;
         const curve = curves.get(s.id) ?? [];
         curves.set(s.id, curve);
-        curve.push([s.ownGains ? (gains.get(s.id) ?? 0) : measure(s, xp), mainTicks.get(s.id) ?? 0]);
+        curve.push([measure(s, xp), mainTicks.get(s.id) ?? 0]);
     }
     return { curves, steps, xp };
 }
@@ -238,11 +244,11 @@ function xpCredit(ticks: number, mine: Curve, theirs: Curve | undefined, total: 
 }
 
 /** Ticks spent here for each tick of the reference, since both were training; null while that is too little to go by. */
-function rate(mine: Curve, theirs: Curve, total: number): number | null {
+function rate(mine: Curve, theirs: Curve, least: number): number | null {
     const from = Math.max(mine[0]![0], theirs[0]![0]);
     const [x, at] = mine.at(-1)!;
     const worth = ticksAt(theirs, x) - ticksAt(theirs, from);
-    return worth < Math.max(PROJECT_TICKS, PROJECT_SHARE * total) ? null : (at - ticksAt(mine, from)) / worth;
+    return worth < Math.max(PROJECT_TICKS, least) ? null : (at - ticksAt(mine, from)) / worth;
 }
 
 // ---- the sections ----
@@ -267,12 +273,16 @@ export function pace(input: PaceInput): PaceView | null {
     const furthest = Math.max(...works.map(place));
 
     const reached = (s: Section): boolean => {
-        if (complete || !s.skills) return true;
+        if (complete) return true;
         if (s.closedBy) return works.some(w => home.get(w)!.id === s.closedBy);
+        if (!s.skills) return true;
         if (s.skills.every(k => (mine.xp[k] ?? 0) >= s.goal!)) return true;
         return (s.last ?? []).some(leg => own.get(leg)?.at(-1)?.status === 'done');
     };
     const goals = new Map(SECTIONS.map(s => [s.id, reached(s)]));
+
+    /** The plan played last has not ended, or was cut off. */
+    const underWay = !complete && runs.at(-1)?.status === 'open' && runs.at(-1)!.leg === count.current?.split('/')[0];
 
     /** A leg played, by its plans' ends. */
     const stateOf = (work: string): SplitState => {
@@ -282,7 +292,8 @@ export function pace(input: PaceInput): PaceView | null {
         const again = last !== undefined && runs.findLast(r => r.leg === leg) !== last;
         const here = work === count.current && !complete;
         const s = home.get(work)!;
-        if (isMain(s, work)) return here && !goals.get(s.id) ? standing() : goals.get(s.id) ? 'done' : 'paused';
+        if (isMain(s, work))
+            return here && (underWay || !goals.get(s.id)) ? standing() : goals.get(s.id) ? 'done' : 'paused';
         if (complete || (last?.status === 'done' && !again)) return 'done';
         if (here) return standing();
         // left in a dead end: what it had still to do is settled with its section's goal
@@ -295,13 +306,15 @@ export function pace(input: PaceInput): PaceView | null {
     const states = new Map(works.map(w => [w, stateOf(w)]));
     // The first leg left open. The route leaves out a leg it finds met without a word, so one passed by was met; but what
     // comes after an open leg may be waiting for that one.
-    const openAt = Math.min(
-        ...works.filter(w => states.get(w) !== 'done' && home.get(w)!.id !== 'coins').map(place),
-        Infinity,
-    );
+    const isOpen = (w: string) => {
+        const s = home.get(w)!;
+        return isMain(s, w) ? !s.closedBy && !goals.get(s.id) : states.get(w) !== 'done';
+    };
+    const openAt = Math.min(...works.filter(isOpen).map(place), Infinity);
     const passedBy = (leg: string) => complete || (place(leg) < furthest && place(leg) < openAt);
 
     const first = SECTIONS.findIndex(s => works.some(w => home.get(w) === s));
+    let settled = 0;
     const sections = SECTIONS.map((s): SectionRow => {
         const played = works.filter(w => home.get(w) === s);
         const reference = sum(best.legs.filter(([leg]) => home.get(leg) === s).map(([, t]) => t));
@@ -335,25 +348,27 @@ export function pace(input: PaceInput): PaceView | null {
         });
         const unsettled = units.some(u => u.state !== 'done' && u.state !== 'skipped');
         const closed = complete || (goals.get(s.id)! && !unsettled);
+        if (closed) settled++;
 
         const curve = mine.curves.get(s.id) ?? [];
         const curveOfBest = best.curves?.[s.id];
         const main = xpCredit(mainTicks, curve, curveOfBest, mainTotal);
         const credit = closed ? reference : ticks === 0 ? 0 : main.credit + sum(units.map(u => u.credit));
         const here = current === s;
-        const state: SplitState = closed
-            ? played.length
-                ? 'done'
-                : 'skipped'
-            : here
-              ? standing()
-              : played.length
-                ? 'paused'
-                : 'todo';
+        const state: SplitState =
+            here && (underWay || !closed)
+                ? standing()
+                : closed
+                  ? played.length
+                      ? 'done'
+                      : 'skipped'
+                  : played.length
+                    ? 'paused'
+                    : 'todo';
         const running = units.find(u => u.leg === count.current);
         const inMain = here && isMain(s, count.current!);
-        const per = curve.length && curveOfBest ? rate(curve, curveOfBest, mainTotal) : null;
-        const left = sum(units.filter(u => u.state !== 'skipped').map(u => (u.total ?? 0) - u.credit));
+        const per =
+            curve.length && curveOfBest ? rate(curve, curveOfBest, (s.projectFrom ?? PROJECT_FROM) * mainTotal) : null;
         const begun = curve[0]?.[0] ?? 0;
         const theirStart = curveOfBest?.[0]?.[0] ?? 0;
         const short = theirStart - begun;
@@ -366,18 +381,36 @@ export function pace(input: PaceInput): PaceView | null {
             reference,
             credit: Math.round(credit),
             behind: ticks - Math.round(credit),
-            basis: closed ? null : inMain ? (curveOfBest ? 'xp' : 'end') : running ? running.basis : null,
+            basis: !isHere(state)
+                ? null
+                : closed
+                  ? 'over'
+                  : inMain
+                    ? curveOfBest
+                        ? 'xp'
+                        : 'end'
+                    : (running?.basis ?? null),
             grace: closed || !here ? 0 : Math.floor(inMain ? main.grace : (running?.grace ?? 0)),
-            projected:
-                closed || s.ownGains || per === null
-                    ? null
-                    : Math.round(ticks + left + (mainTotal - main.credit) * per),
-            levels:
-                s.ownGains || !played.length
-                    ? []
-                    : (s.skills ?? []).map(k => [k, levelForXp(Math.min(mine.xp[k] ?? 0, s.goal ?? Infinity))]),
-            shortOf: curve.length && !s.ownGains && Math.abs(short) > SHORT_SHARE * span ? short : 0,
-            gold: state === 'done' && !s.ownGains && references.every(r => ticks < ticksIn(r, s, route)),
+            here: !isHere(state)
+                ? null
+                : inMain
+                  ? {
+                        behind: mainTicks - Math.round(closed ? mainTotal : main.credit),
+                        reference: mainTotal,
+                        projected:
+                            closed || per === null ? null : Math.round(mainTicks + (mainTotal - main.credit) * per),
+                    }
+                  : {
+                        behind: running ? running.ticks - Math.round(running.credit) : 0,
+                        reference: running?.total ?? 0,
+                        projected: null,
+                    },
+            levels: !played.length
+                ? []
+                : (s.skills ?? []).map(k => [k, levelForXp(Math.min(mine.xp[k] ?? 0, s.goal ?? Infinity))]),
+            shortOf: curve.length && Math.abs(short) > SHORT_SHARE * span ? short : 0,
+            gold:
+                state === 'done' && !s.closedBy && !count.before && references.every(r => ticks < ticksIn(r, s, route)),
             legs: rows(s, played),
         };
 
@@ -432,7 +465,7 @@ export function pace(input: PaceInput): PaceView | null {
     const xpKnown = Object.keys(mine.xp).length > 0;
     const missing = sections
         .slice(0, Math.max(first, 0))
-        .filter((s, i) => s.ticks === 0 && (goals.get(s.id)! || SECTIONS[i]!.ownGains || !xpKnown));
+        .filter((s, i) => s.ticks === 0 && (goals.get(s.id)! || SECTIONS[i]!.closedBy !== undefined || !xpKnown));
     for (const s of missing) Object.assign(s, { state: 'skipped', credit: 0, behind: 0 });
     const came = count.before ? count.before - sum(missing.map(s => s.reference)) : 0;
 
@@ -447,7 +480,8 @@ export function pace(input: PaceInput): PaceView | null {
         room: TARGET_TICKS - projected,
         aimRoom: AIM_TICKS - projected,
         current: complete ? null : (current?.id ?? null),
-        done: sections.filter(s => s.state === 'done' || s.state === 'skipped').length,
+        done: settled + missing.filter(s => !goals.get(s.id)).length,
+        before: count.before ? came : null,
         unseen: missing.length,
     };
 }
@@ -474,6 +508,7 @@ export function advance(v: PaceView, leg: string | null, n: number): PaceView {
             credit: s.credit + n - more,
             behind: s.behind + more,
             grace: Math.max(0, s.grace - n),
+            here: s.here && { ...s.here, behind: s.here.behind + more },
             legs: s.legs.map(r =>
                 r.leg === leg ? { ...r, ticks: r.ticks + n, behind: r.behind === null ? null : r.behind + more } : r,
             ),

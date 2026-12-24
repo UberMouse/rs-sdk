@@ -48,14 +48,12 @@ export interface RunCount {
     ticking: boolean;
     /** Milliseconds a tick takes while it runs; null when standing, or on a fast clock, which goes at no steady pace. */
     msPerTick: number | null;
-    /** Logins since the last playtime read: each can hide up to LOGIN_ERROR ticks. */
+    /** Logins since the last playtime read: each can hide up to 6 ticks, by the saves of c6fresh1's relogs. */
     loginsUnchecked: number;
     /** The notes, in order, and the end of every stretch of a leg. */
     trail: TrailPoint[];
 }
 
-/** Ticks a login can be off by, counted from the logs: measured against the saves of c6fresh1's relogs (0 to 6 low). */
-export const LOGIN_ERROR = 6;
 /** Up to this many ticks before the first plan are the login's, and the first leg's; more came with the account. */
 const LOGIN_TICKS = 100;
 /** A playtime this far under the count is another account state loaded: the count starts again from it. */

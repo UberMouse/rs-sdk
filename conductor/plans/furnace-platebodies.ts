@@ -9,9 +9,8 @@ import { place } from '@conductor/lib/places';
 import { INVENTORY_SLOTS } from '@conductor/lib/util';
 import { GOOD_PICK } from '@conductor/plans/buy-pickaxe';
 import { barsShort, platesLeft, xpOf } from '@conductor/plans/lib/ironman';
-import { upTo, walk, wear } from '@conductor/plans/lib/phases';
+import { bankAt, upTo, walk, wear } from '@conductor/plans/lib/phases';
 import { nearSpot } from '@conductor/plans/lib/view';
-import bank from '@conductor/tasks/bank';
 import mining from '@conductor/tasks/mining';
 import shop from '@conductor/tasks/shop';
 import smithing from '@conductor/tasks/smithing';
@@ -62,10 +61,11 @@ export default definePlan({
     },
     phases: [
         wear('wield-pickaxe', [PICK], v => v.inv(PICK) > 0),
-        phase(
-            bank,
-            { area: southBank, depositAllExcept: [PICK, ORE], withdraw: [PICK] },
-            { name: 'kit', when: v => smelting(v) && (!hasPick(v) || cluttered(v)) },
+        bankAt(
+            'kit',
+            southBank,
+            { keep: [PICK, ORE], take: [PICK] },
+            v => smelting(v) && (!hasPick(v) || cluttered(v)),
         ),
         phase(
             smithing,
@@ -79,11 +79,7 @@ export default definePlan({
             undefined,
             { tolerance: 1 },
         ),
-        phase(
-            bank,
-            { area: southBank, depositAllExcept: [PICK] },
-            { name: 'bank-bars', when: v => smelting(v) && v.inv(BAR) > 0 && v.inv(ORE) === 0 },
-        ),
+        bankAt('bank-bars', southBank, { keep: [PICK] }, v => smelting(v) && v.inv(BAR) > 0 && v.inv(ORE) === 0),
         walk('to-mine', { x: 2604, z: 3235 }, v => smelting(v) && !atMine(v), undefined, { tolerance: 2 }),
         phase(
             mining,
@@ -93,34 +89,29 @@ export default definePlan({
                 when: v => smelting(v) && v.inv(ORE) < load(v),
             },
         ),
-        phase(
-            bank,
-            { area: southBank, depositAllExcept: [BAR], withdraw: [upTo('Coins', HAMMER_COINS)] },
-            {
-                name: 'hammer-coins',
-                when: v => forging(v) && noHammer(v) && v.coins < HAMMER_COINS && v.bank('Coins') !== 0,
-            },
+        bankAt(
+            'hammer-coins',
+            southBank,
+            { keep: [BAR], take: [upTo('Coins', HAMMER_COINS)] },
+            v => forging(v) && noHammer(v) && v.coins < HAMMER_COINS && v.bank('Coins') !== 0,
         ),
         phase(
             shop,
             { npc: 'Shop keeper', at: KHAZARD_STORE, buy: [{ item: HAMMER, count: 1, maxUnitPrice: HAMMER_COINS }] },
             { name: 'buy-hammer', when: v => forging(v) && noHammer(v) },
         ),
-        phase(
-            bank,
+        bankAt(
+            'load-bars',
+            yanilleBank,
             v => ({
-                area: yanilleBank,
-                depositAllExcept: [HAMMER, BAR],
-                withdraw: [
+                keep: [HAMMER, BAR],
+                take: [
                     ...(v.inv(HAMMER) > 0 ? [] : [upTo(HAMMER, 1)]),
                     upTo(BAR, Math.min(TRIP_BARS, platesLeft(v) * BARS_PER_PLATE) - v.inv(BAR)),
                 ],
             }),
-            {
-                name: 'load-bars',
-                obtains: [HAMMER, BAR],
-                when: v => forging(v) && (v.inv(HAMMER) === 0 || v.inv(BAR) < BARS_PER_PLATE),
-            },
+            v => forging(v) && (v.inv(HAMMER) === 0 || v.inv(BAR) < BARS_PER_PLATE),
+            { obtains: [HAMMER, BAR] },
         ),
         phase(
             smithing,

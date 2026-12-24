@@ -2,8 +2,8 @@
 // bot shown and ticks on by itself between two answers. Everything shown is counted in split-pace.ts, and every name is
 // from split-sections.ts.
 import { h } from './dom';
-import { advance, type LegRow, type PaceView, type SectionRow, type SplitState } from './split-pace';
-import { AIM_TICKS, LOGIN_ERROR, TARGET_TICKS, TICK_MS } from './splits';
+import { advance, isHere, type LegRow, type PaceView, type SectionRow, type SplitState } from './split-pace';
+import { AIM_TICKS, TARGET_TICKS, TICK_MS } from './splits';
 import type { SplitsReply } from './splits-logs';
 
 const POLL_MS = 2000;
@@ -43,7 +43,6 @@ const MARKS: Record<SplitState, [icon: string, words: string]> = {
     skipped: ['–', 'not needed'],
     todo: ['', 'to come'],
 };
-const isHere = (s: { state: SplitState }) => s.state === 'playing' || s.state === 'stopped';
 
 /** What the pace of the section being played goes by. */
 const BASIS: Record<NonNullable<SectionRow['basis']>, string> = {
@@ -51,6 +50,7 @@ const BASIS: Record<NonNullable<SectionRow['basis']>, string> = {
     steps: 'at the same step',
     end: 'until this split ends, nothing to compare',
     new: 'the best run did not do this split',
+    over: 'this split was done before',
 };
 
 // ---- DOM ----
@@ -85,7 +85,13 @@ function figures(v: PaceView): Map<string, Text> {
     for (const s of v.sections) {
         const pace = s.gold ? `★ ${signed(s.behind)}` : signed(s.behind);
         out.set(`d:${s.id}`, {
-            text: s.state === 'todo' ? '' : s.state === 'skipped' && !s.behind ? '–' : pace,
+            // coins before they are settled: nothing is known yet
+            text:
+                s.state === 'todo' || (s.id === 'coins' && !s.behind)
+                    ? ''
+                    : s.state === 'skipped' && !s.behind
+                      ? '–'
+                      : pace,
             cls: s.gold ? 'gold' : paceClass(s.behind),
         });
         out.set(`t:${s.id}`, { text: num(s.state === 'todo' ? s.reference : s.ticks) });
@@ -96,7 +102,7 @@ function figures(v: PaceView): Map<string, Text> {
             });
             out.set(`t:${r.leg}`, { text: num(r.ticks || (r.reference ?? 0)) });
         }
-        if (s.id === v.current) out.set('here-pace', { text: paceWords(s.behind), cls: paceClass(s.behind) });
+        if (s.here) out.set('here-pace', { text: paceWords(s.here.behind), cls: paceClass(s.here.behind) });
     }
     return out;
 }
@@ -126,7 +132,7 @@ function legRow(r: LegRow): HTMLElement {
     if (r.tries > 1) name.append(h('span', { class: 'split-tries' }, `×${r.tries}`));
     return h(
         'div',
-        { class: `split split-leg ${r.state}${isHere(r) ? ' current' : ''}`, 'data-tip': tip },
+        { class: `split split-leg ${r.state}${isHere(r.state) ? ' current' : ''}`, 'data-tip': tip },
         h('span', { class: 'split-mark', role: 'img', 'aria-label': words }, icon),
         name,
         live(`d:${r.leg}`, 'split-delta'),
@@ -136,9 +142,9 @@ function legRow(r: LegRow): HTMLElement {
 
 const line = (...of: (Node | string)[]) => h('div', { class: 'split-here-line' }, ...of);
 
-/** Under the section being played: what is being done, how it stands against the best run, and where it is heading. */
-function hereLines(s: SectionRow): HTMLElement {
-    const leg = s.legs.find(isHere);
+/** Under the section being played, of its leg alone: how it stands against the best run, and where it is heading. */
+function hereLines(s: SectionRow, here: NonNullable<SectionRow['here']>): HTMLElement {
+    const leg = s.legs.find(r => isHere(r.state));
     const levels =
         s.levels.length === 1 ? `level ${s.levels[0]![1]}` : s.levels.map(([k, l]) => `${k} ${l}`).join(', ');
     const lines = [
@@ -146,16 +152,16 @@ function hereLines(s: SectionRow): HTMLElement {
         ...(levels ? [line(`Now ${levels}`)] : []),
         line(live('here-pace', 'split-here-pace'), ` ${s.basis ? BASIS[s.basis] : ''}`),
     ];
-    if (s.projected !== null) {
-        const over = s.projected - s.reference;
+    if (here.projected !== null) {
+        const over = here.projected - here.reference;
         lines.push(
             line(
-                `On pace for ≈ ${about(s.projected)}, `,
+                `On pace for ≈ ${about(here.projected)}, `,
                 h('b', { class: paceClass(over) }, `${about(Math.abs(over))} ${over < 0 ? 'faster' : 'slower'}`),
             ),
         );
     }
-    lines.push(line(`Best run: ${num(s.reference)} in all`));
+    if (here.reference) lines.push(line(`Best run: ${num(here.reference)} in all`));
     if (s.shortOf)
         lines.push(line(`Began ${num(Math.abs(s.shortOf))} XP ${s.shortOf > 0 ? 'below' : 'above'} the best run`));
     return h('div', { class: 'split-here' }, ...lines);
@@ -183,7 +189,7 @@ function sectionRow(s: SectionRow, near: boolean): HTMLElement[] {
         'button',
         {
             type: 'button',
-            class: `split split-part ${s.state}${isHere(s) ? ' current' : ''}${far}`,
+            class: `split split-part ${s.state}${isHere(s.state) ? ' current' : ''}${far}`,
             'data-part': s.id,
             'aria-expanded': String(open),
             'data-tip': tip,
@@ -195,7 +201,7 @@ function sectionRow(s: SectionRow, near: boolean): HTMLElement[] {
     );
     return [
         row,
-        ...(isHere(s) ? [hereLines(s)] : []),
+        ...(s.here ? [hereLines(s, s.here)] : []),
         ...(open ? [h('div', { class: `split-legs${far}` }, ...s.legs.map(legRow))] : []),
     ];
 }
@@ -211,8 +217,9 @@ function build(d: SplitsReply, v: PaceView) {
     // one left half way is never folded away
     const near = (s: SectionRow, i: number) => Math.abs(i - at) <= NEAR || (s.state === 'paused' && s.id !== 'coins');
     const rows = v.sections.flatMap((s, i) => sectionRow(s, near(s, i)));
-    const off = clock.loginsUnchecked * LOGIN_ERROR;
+    const counted = clock.loginsUnchecked > 0;
     const scrolled = panel().querySelector('.split-list')?.scrollTop ?? null;
+    const focused = panel().contains(document.activeElement) ? (document.activeElement as HTMLElement) : null;
     panel().classList.toggle('all', showAll);
     panel().replaceChildren(
         h(
@@ -240,7 +247,7 @@ function build(d: SplitsReply, v: PaceView) {
         h(
             'div',
             { class: 'split-totals' },
-            total(d.complete ? 'Finished at' : off ? 'So far ≈' : 'So far', 'ticks'),
+            total(d.complete ? 'Finished at' : counted ? 'So far ≈' : 'So far', 'ticks'),
             ...(d.complete ? [] : [total('Projected end', 'projected')]),
             total(`Record ${num(TARGET_TICKS)}`, 'room'),
             total(`Own aim ${num(AIM_TICKS)}`, 'aim'),
@@ -257,8 +264,9 @@ function build(d: SplitsReply, v: PaceView) {
             { class: 'split-note' },
             [
                 d.complete ? '' : 'Projected end: the rest at the pace of the best run.',
+                v.before !== null ? `Before these logs: ${signed(v.before)}.` : '',
                 v.unseen ? `The first ${v.unseen} splits are not in these logs.` : '',
-                off ? `≈\u00a0Up to ${num(off)} ticks too low (counted from logs).` : '',
+                counted ? '≈\u00a0Counted from logs, not exact.' : '',
             ]
                 .filter(Boolean)
                 .join(' '),
@@ -266,6 +274,10 @@ function build(d: SplitsReply, v: PaceView) {
     );
     const now = panel().querySelector('.split-list');
     if (now && scrolled !== null) now.scrollTop = scrolled;
+    if (!focused) return;
+    const part = focused.dataset.part;
+    const same = part ? `[data-part="${CSS.escape(part)}"]` : `.${focused.classList[0]}`;
+    panel().querySelector<HTMLElement>(same)?.focus({ preventScroll: true });
 }
 
 /** What the rows are built from: without the figures `letter` writes, which move with every tick. */
@@ -274,7 +286,7 @@ const shape = (v: PaceView) =>
         s.id,
         s.state,
         s.basis,
-        s.projected && Math.round(s.projected / 100),
+        s.here?.projected && Math.round(s.here.projected / 100),
         s.levels,
         s.legs.map(r => [r.leg, r.state, r.tries]),
     ]);
@@ -349,9 +361,6 @@ export function initSplits() {
         else if (!id) return;
         else if (!opened.delete(id)) opened.add(id);
         draw();
-        panel()
-            .querySelector<HTMLElement>(id ? `[data-part="${CSS.escape(id)}"]` : '.split-all')
-            ?.focus({ preventScroll: true });
     });
     const poll = async () => {
         await ask();

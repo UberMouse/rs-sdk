@@ -2,7 +2,7 @@
 // visits it too when Slayer cast its Law runes, or when all of Herblore was put off until then.
 import type { PlanView } from '@conductor/lib/plan';
 import { MAX_XP } from '@conductor/lib/xp';
-import { noGrass, xpInHand } from '@conductor/plans/goutweed-potions';
+import { noGrass, xpInHand } from '@conductor/plans/lib/goutweed-brewing';
 import { guildRunes, runesCostEmpty } from '@conductor/plans/lib/guild-runes';
 import {
     barsShort,

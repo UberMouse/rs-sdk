@@ -31,10 +31,6 @@ const best: ReferenceRun = {
             [0, 0],
             [MAX_XP, 7000],
         ],
-        coins: [
-            [0, 0],
-            [3_000_000, 3000],
-        ],
         // slow at first
         slayer: [
             [0, 0],
@@ -120,7 +116,7 @@ function agree(v: PaceView) {
     }
     if (!v.unseen) {
         const left = v.sections.reduce((a, s) => a + s.reference - s.credit, 0);
-        expect(v.behind).toBe(v.sections.reduce((a, s) => a + s.behind, 0));
+        expect(v.behind).toBe(v.sections.reduce((a, s) => a + s.behind, v.before ?? 0));
         expect(v.ticks + left).toBe(v.projected);
     }
 }
@@ -142,19 +138,52 @@ describe('a skill being trained', () => {
         // the best run stood at 250,000 after 3,500
         expect(section(v, 'slayer')).toMatchObject({ state: 'playing', basis: 'xp', credit: 3500, behind: 1000 });
         // 6,500 of the best run's ticks are left, each taking 4000/3000 here since the first XP; the supplies were not needed
-        expect(section(v, 'slayer').projected).toBe(Math.round(4500 + (6500 * 4000) / 3000));
+        expect(section(v, 'slayer').here).toEqual({
+            behind: 1000,
+            reference: 10_000,
+            projected: Math.round(4500 + (6500 * 4000) / 3000),
+        });
         expect(v.behind).toBe(1000);
     });
 
     test('is ahead the same way', () => {
         const v = play([{ leg: 'agility-99', ticks: 3000, xp: { Agility: MAX_XP / 2 } }]);
-        expect(section(v, 'agility')).toMatchObject({ credit: 3500, behind: -500, projected: 6000 });
+        expect(section(v, 'agility')).toMatchObject({ credit: 3500, behind: -500, here: { projected: 6000 } });
     });
 
     test('is level until its first XP is due, and too early to project', () => {
         const v = play([{ leg: 'slayer-99', ticks: 300 }]);
-        expect(section(v, 'slayer')).toMatchObject({ behind: 0, grace: 200, projected: null });
+        expect(section(v, 'slayer')).toMatchObject({ behind: 0, grace: 200, here: { projected: null } });
         expect(section(play([{ leg: 'slayer-99', ticks: 700 }]), 'slayer').behind).toBe(200);
+    });
+
+    test('is projected only once enough of it is done: Crafting after a third, Herblore never', () => {
+        const curve = [
+            [0, 0],
+            [MAX_XP, 6000],
+        ] as [number, number][];
+        const legs = [...best.legs, ['entrana-glass', 6000]] as ReferenceRun['legs'];
+        const references = [{ ...best, ticks: best.ticks + 6000, legs, curves: { ...best.curves, crafting: curve } }];
+        const at = (leg: string, skill: string, share: number, id: string) =>
+            section(play([{ leg, ticks: 4000, xp: { [skill]: MAX_XP * share } }], { references }), id).here!.projected;
+        expect(at('entrana-glass', 'Crafting', 0.3, 'crafting')).toBeNull();
+        expect(at('entrana-glass', 'Crafting', 0.4, 'crafting')).toBe(10_000);
+        expect(at('herblore-99', 'Herblore', 0.9, 'herblore')).toBeNull();
+        // 290 of the best run's 7,000 ticks: over 4%, but under 300
+        expect(at('agility-99', 'Agility', 290 / 7000, 'agility')).toBeNull();
+        expect(at('agility-99', 'Agility', 310 / 7000, 'agility')).not.toBeNull();
+        // 350 of its 10,000: over 300, but under 4%; it does 500,000 XP in 6,000 ticks
+        const slayer = (ticks: number) => at('slayer-99', 'Slayer', (ticks * 500_000) / 6000 / MAX_XP, 'slayer');
+        expect(slayer(350)).toBeNull();
+        expect(slayer(410)).not.toBeNull();
+    });
+
+    test('its lines are about its legs alone; the errands of the split are in the row', () => {
+        const v = play([
+            { leg: 'slayer-supplies', ticks: 700, status: 'done' },
+            { leg: 'slayer-99', ticks: 4500, at: [[500, { Slayer: 0 }]], xp: { Slayer: 250_000 } },
+        ]);
+        expect(section(v, 'slayer')).toMatchObject({ behind: 1500, here: { behind: 1000, reference: 10_000 } });
     });
 
     test('stopped half way counts for the half done, and goes on from there', () => {
@@ -183,7 +212,7 @@ describe('a skill being trained', () => {
         const references = [{ ...best, curves: {} }];
         const at = (ticks: number) =>
             section(play([{ leg: 'agility-99', ticks, xp: { Agility: 5000 } }], { references }), 'agility');
-        expect(at(6000)).toMatchObject({ basis: 'end', behind: 0, projected: null, grace: 1000 });
+        expect(at(6000)).toMatchObject({ basis: 'end', behind: 0, here: { projected: null }, grace: 1000 });
         expect(at(7100)).toMatchObject({ basis: 'end', behind: 100 });
     });
 
@@ -213,6 +242,7 @@ describe('a skill being trained', () => {
     });
 });
 
+const wood = (xp: number): Stretch => ({ leg: 'fm-wc-99', ticks: 900, xp: { Firemaking: xp }, status: 'done' });
 const priest = (ticks: number, at: Stretch['at'], status?: LegRunEnd['status']): Stretch => ({
     leg: 'priest-in-peril',
     ticks,
@@ -261,6 +291,16 @@ describe('quests and errands', () => {
         expect(section(done, 'quests').legs[0]).toMatchObject({ behind: 300, tries: 2 });
     });
 
+    test('a prep after a leg was done begins that leg again', () => {
+        const done = priest(2000, [], 'done');
+        const coins: Stretch = { leg: 'priest-in-peril', prep: 'leg-coins', ticks: 50, status: 'done' };
+        const state = (...of: Stretch[]) =>
+            section(play(of), 'quests').legs.find(r => r.leg === 'priest-in-peril')!.state;
+        expect(state(done)).toBe('done');
+        expect(state(coins, done)).toBe('done');
+        expect(state(done, coins)).toBe('paused');
+    });
+
     test('a leg stopped from outside is done once the route goes on to a later one, not when it goes back', () => {
         const on = play([priest(1900, []), { leg: 'druidic-ritual', ticks: 10 }]);
         expect(section(on, 'quests').legs[0]!.state).toBe('done');
@@ -295,16 +335,58 @@ describe('legs skipped, extra and unknown', () => {
         expect(section(v, 'quests').legs[1]!.state).toBe('todo');
     });
 
-    test('coins count by what was stolen, wherever, and are settled when nothing asks for more', () => {
+    test('coins say nothing before they are settled, unless they took longer than the best run; then the run steps once', () => {
         const coins: Stretch[] = [
             { leg: 'opening-coins', ticks: 6, status: 'failed' },
-            { leg: 'elemental-workshop', prep: 'leg-coins', ticks: 1500, xp: { Thieving: 1_000_000 }, status: 'done' },
+            { leg: 'elemental-workshop', prep: 'leg-coins', ticks: 1500, status: 'done' },
         ];
         const v = play([...coins, { leg: 'slayer-supplies', ticks: 10 }]);
-        expect(section(v, 'coins')).toMatchObject({ ticks: 1506, credit: 1000, behind: 506, state: 'paused' });
+        expect(section(v, 'coins')).toMatchObject({ ticks: 1506, credit: 1506, behind: 0, state: 'paused' });
         expect(section(v, 'smithing-quests').ticks).toBe(0);
         const end = play([...coins, { leg: 'rc-runes', ticks: 10 }]);
         expect(section(end, 'coins')).toMatchObject({ behind: 1506 - 3000, state: 'done', gold: false });
+        const long = play([...coins, { leg: 'opening-coins', ticks: 2000 }]);
+        expect(section(long, 'coins')).toMatchObject({ basis: 'end', behind: 506, here: { behind: 506 } });
+    });
+
+    test('a split played again after it closed is the one being played, and all of it is extra', () => {
+        const v = play([
+            { leg: 'opening-coins', ticks: 3000, status: 'done' },
+            { leg: 'rc-runes', ticks: 100 },
+            { leg: 'body-talisman', prep: 'pay-coins', ticks: 80 },
+        ]);
+        expect(section(v, 'coins')).toMatchObject({
+            state: 'playing',
+            basis: 'over',
+            behind: 80,
+            here: { behind: 80 },
+        });
+        expect(section(v, 'coins').legs.map(r => [r.leg, r.state])).toEqual([
+            ['opening-coins', 'done'],
+            ['body-talisman/pay-coins', 'playing'],
+        ]);
+        const later = advance(v, 'body-talisman/pay-coins', 10);
+        agree(later);
+        expect(section(later, 'coins').here!.behind).toBe(90);
+        // its plan ended, the next has not begun
+        const over = play([agility, { leg: 'agility-99', ticks: 50, status: 'done' }]);
+        expect(section(over, 'agility')).toMatchObject({ state: 'done', here: null });
+    });
+
+    test('a leg that stands in for another earns that one, once', () => {
+        const references = [{ ...best, ticks: 31_100, legs: [...best.legs, ['guild-runes-teleport', 500]] as never }];
+        const way = [...route.slice(0, 1), 'guild-runes-teleport', ...route.slice(1), 'guild-runes-teleport-late'];
+        const late: Stretch = { leg: 'guild-runes-teleport-late', ticks: 150, status: 'done' };
+        const v = play([{ ...agility, xp: { ...agility.xp, Magic: MAX_XP } }, late], { references, route: way });
+        expect(section(v, 'magic-66')).toMatchObject({ state: 'done', behind: -350 });
+        expect(section(v, 'magic-66').legs.map(x => [x.leg, x.reference, x.behind])).toEqual([[late.leg, 500, -350]]);
+    });
+
+    test("a leg left in a dead end is settled by its split's goal, not before", () => {
+        const kit: Stretch = { leg: 'yew-kit', ticks: 100, status: 'passed' };
+        const half = play([kit, { ...wood(5000), status: 'open' }]);
+        expect(section(half, 'firemaking').legs.find(r => r.leg === 'yew-kit')!.state).toBe('paused');
+        expect(section(play([kit, wood(MAX_XP)]), 'firemaking').state).toBe('done');
     });
 
     test('a leg nobody knows is extra work of the section it was played in, never a row of its own', () => {
@@ -323,7 +405,13 @@ describe('legs skipped, extra and unknown', () => {
         // Agility, the quests and the coins; Herblore is not trained yet
         const came = play([{ ...slayer, at: [[0, { Agility: MAX_XP }]] }], { before: 13_000 });
         expect(came.behind).toBe(13_000 - 12_600);
+        expect(came.before).toBe(400);
         expect(section(came, 'herblore').state).toBe('todo');
+        // rows and that line are the whole of it, and nobody gets a star for work the logs do not hold
+        const partly = play([{ ...agility, ticks: 156 }], { before: 5000 });
+        expect(partly.behind).toBe(partly.before! + section(partly, 'agility').behind);
+        expect(section(partly, 'agility')).toMatchObject({ state: 'done', gold: false });
+        expect(quiet.before).toBeNull();
     });
 });
 
@@ -388,7 +476,7 @@ describe('the reference runs', () => {
 
     test('have a curve that only rises for every skill section, up to its goal', () => {
         for (const r of runs.values()) {
-            expect(Object.keys(r.curves!).length).toBe(14);
+            expect(Object.keys(r.curves!).length).toBe(13);
             for (const curve of Object.values(r.curves!))
                 for (const [i, [xp, t]] of curve.entries()) {
                     expect(xp).toBeGreaterThanOrEqual(curve[i - 1]?.[0] ?? 0);
@@ -414,7 +502,7 @@ describe('the reference runs', () => {
             const v = play([{ leg: 'slayer-99', ticks: points[i]![1], at: [[0, { Slayer: 0 }], ...at] }], {
                 references: [runs.get('c6fresh2')!],
             });
-            const { behind, projected } = section(v, 'slayer');
+            const { behind, projected } = section(v, 'slayer').here!;
             return { late: behind > 2500, headed: projected! > 74_000 && projected! < 84_000 };
         });
         // level at a sixth of the way; from a quarter on, late and headed for about where it ended

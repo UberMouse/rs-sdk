@@ -12,6 +12,7 @@ import referenceRuns from './reference-runs.json';
 import { type LegRunEnd, pace, type PaceInput, type PaceView, type ReferenceRun } from './split-pace';
 import { workOf } from './split-sections';
 import { countRun, type Mark, type Xp } from './splits';
+import { outputOf } from '../lib/output';
 
 /** A route that wrote nothing for this long is taken as gone, whatever its pid says: a phase logs every 30 s. */
 const SILENT_MS = 5 * 60_000;
@@ -59,10 +60,15 @@ interface Count {
     done?: string;
 }
 
+/** The routes the panel is about; another one (`skill-slayer`, `magic-66`) is no path to max. */
+const MAX_ROUTE = 'ironman';
+const MAX_ROUTES = new Set([MAX_ROUTE, 'ironman-opening']);
+
 /** What one plan's log says, kept while the file stays as it is. */
 interface PlanFile {
     /** The leg's name, or `<leg>/<prep>`; null for a plan of no leg. */
     leg: string | null;
+    route: string | null;
     ticks: Count[];
     /** Played on a fast clock, which stamps events in game time. A log killed early may not say so. */
     fast: boolean;
@@ -79,7 +85,7 @@ interface PlanEvent extends LogEvent {
     clock?: unknown;
     status?: string;
     reason?: string;
-    route?: { leg?: string };
+    route?: { name?: string; leg?: string };
     phase?: string;
     xpGained?: Record<string, number>;
 }
@@ -95,6 +101,7 @@ const wantedLines = (text: string) =>
 function readPlan(text: string): PlanFile {
     const plan: PlanFile = {
         leg: null,
+        route: null,
         ticks: [],
         fast: text.includes('"clock":{'),
         end: null,
@@ -102,7 +109,7 @@ function readPlan(text: string): PlanFile {
         openPhase: null,
     };
     for (const e of parseNdjson<PlanEvent>(wantedLines(text), x => typeof x.type === 'string')) {
-        if (e.type === 'source') plan.leg = e.route?.leg ?? null;
+        if (e.type === 'source') [plan.leg, plan.route] = [e.route?.leg ?? null, e.route?.name ?? null];
         else if (e.type === 'phase-start') {
             plan.openPhase = e.runId ?? null;
             if (e.runId) plan.phases.push(e.runId);
@@ -213,7 +220,7 @@ export class SplitsLogs {
     }
 
     /**
-     * The run in `dir` as split-pace.ts takes it; null when no plan there was a leg's or none counted ticks. `fine` reads
+     * The run in `dir` as split-pace.ts takes it; null when no plan there is of the ironman route or none counted ticks. `fine` reads
      * every phase's progress lines too, for a reference's curves; without, XP is known at each phase's end and now.
      */
     async read(
@@ -230,7 +237,7 @@ export class SplitsLogs {
             const plan = this.text(join(dir, `${runId}.ndjson`), 'plan', readPlan);
             return plan?.ticks.length ? [{ runId, plan }] : [];
         });
-        if (!plans.length) return null;
+        if (!plans.some(p => p.plan.route !== null && MAX_ROUTES.has(p.plan.route))) return null;
         const route = await this.routeOf(dir);
         const legs = new Set(route);
         const passedIds = this.text(join(dir, 'supervise-route.log'), 'route', passedRuns);
@@ -284,7 +291,7 @@ export class SplitsLogs {
 
         const status = readJson(join(dir, 'route-status.json'));
         const supervisor = Number(this.text(join(dir, 'supervise.pid'), 'pid', t => t.trim()) ?? NaN);
-        const complete = status?.routeEnded === 'complete';
+        const complete = status?.routeEnded === 'complete' && status.route === MAX_ROUTE;
         const alive =
             !complete &&
             (!realTime || now - lastAt < SILENT_MS) &&
@@ -386,11 +393,7 @@ export function gainedXp(text: string): Record<string, number> {
 /** The route's legs in order, listed by a process that ends again (route-legs.ts). */
 export async function routeLegs(root: string): Promise<string[]> {
     const child = Bun.spawn(['bun', join(import.meta.dir, 'route-legs.ts'), root], { stdout: 'pipe', stderr: 'pipe' });
-    const [out, err, code] = await Promise.all([
-        new Response(child.stdout).text(),
-        new Response(child.stderr).text(),
-        child.exited,
-    ]);
+    const [out, err, code] = await Promise.all([outputOf(child.stdout), outputOf(child.stderr), child.exited]);
     if (code !== 0) throw new Error(`route-legs.ts ended with ${code}: ${err.slice(0, 500)}`);
     return JSON.parse(out) as string[];
 }

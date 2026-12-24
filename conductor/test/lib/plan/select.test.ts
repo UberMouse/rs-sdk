@@ -5,7 +5,6 @@ import { definePlan, isPlan, phase, type PlanView, type PlanDef, planParams, typ
 import { QUEST_TAB_REQUIRED } from '../../../lib/quests';
 import { defineTask } from '../../../lib/task';
 import prayer99 from '../../../plans/prayer-99';
-import babyBluesPrayer from '../../../plans/baby-blues-prayer';
 import woodcutting from '../../../tasks/woodcutting';
 import { BASE, chop, burn, train, scripted, failing, plan, sim, selected, chopBurn, needs, reasons } from './tasks';
 
@@ -194,9 +193,8 @@ describe('rateSkill', () => {
         const r = await sim(needs(fails));
         expect(r.events[0]).not.toHaveProperty('rateSkill');
     });
-    test('the prayer plans name Prayer', () => {
+    test('prayer-99 names Prayer', () => {
         expect(prayer99.rateSkill).toBe('Prayer');
-        expect(babyBluesPrayer.rateSkill).toBe('Prayer');
     });
 });
 

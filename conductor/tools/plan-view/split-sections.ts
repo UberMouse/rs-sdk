@@ -9,9 +9,12 @@ export interface Section {
     skills?: readonly string[];
     /** The XP each of `skills` is trained to; more does not count. */
     goal?: number;
-    /** Only XP gained in the section's own legs counts, with no goal: coins, by the Thieving that earns them. */
-    ownGains?: true;
-    /** Closed once this section begins: from then on nothing asks for its work any more. */
+    /** How much of the reference's section must be done before its end is projected; never, where XP comes in bursts. */
+    projectFrom?: number;
+    /**
+     * Closed once this section begins: from then on nothing asks for its work any more. How much of it is needed shows only
+     * then, so until then its ticks are taken as the reference's.
+     */
     closedBy?: string;
     /** The legs that train `skills`. Whichever of them a run plays, they are held against the same XP of the reference. */
     main?: readonly string[];
@@ -75,8 +78,6 @@ export const SECTIONS: readonly Section[] = [
     {
         id: 'coins',
         name: 'Thieving for coins',
-        skills: ['Thieving'],
-        ownGains: true,
         closedBy: 'runecraft',
         main: ['opening-coins', 'knight-coins', 'rc-coins'],
         legs: [],
@@ -126,6 +127,7 @@ export const SECTIONS: readonly Section[] = [
         name: 'Crafting to 99',
         skills: ['Crafting'],
         goal: MAX_XP,
+        projectFrom: 1 / 3,
         main: ['mortton-temple', 'entrana-glass'],
         last: ['entrana-glass'],
         legs: [],
@@ -166,6 +168,7 @@ export const SECTIONS: readonly Section[] = [
         name: 'Herblore to 99',
         skills: ['Herblore'],
         goal: MAX_XP,
+        projectFrom: Infinity,
         main: ['herblore-to-slayer', 'herblore-99'],
         last: ['herblore-99'],
         legs: ['goutweed-food', 'zaff-air', 'own-laws'],
@@ -234,7 +237,7 @@ export const LEG_NAMES: Readonly<Record<string, string>> = {
     'jungle-potion': 'Jungle Potion',
     observatory: 'Observatory Quest',
     crafting80: 'Flax to Crafting 80',
-    'gnome-errands': 'Gnome quest items',
+    'gnome-errands': 'Items for later quests',
     'opening-coins': 'Coins for quests',
     'knight-coins': 'Coins for Ranged',
     'rc-coins': 'Coins for runes',
@@ -259,7 +262,7 @@ export const LEG_NAMES: Readonly<Record<string, string>> = {
     'ghast-arrows': 'Buy arrows',
     'nature-spirit': 'Nature Spirit',
     'serum-diary': 'Read Herbi Flax diary',
-    'mortton-temple': "Shades of Mort'ton",
+    'mortton-temple': "Mort'ton temple to 99",
     'entrana-glass': 'Glass to Crafting 99',
     'ghast-ranged': 'Ghasts to Ranged 99',
     'buy-pickaxe': 'Buy Rune pickaxe',
@@ -292,7 +295,7 @@ export const LEG_NAMES: Readonly<Record<string, string>> = {
     'bone-yard-prayer': 'Bone Yard to Prayer 99',
     'slayer-air-runes': 'Buy Air runes',
     'law-talisman': 'Get Law talisman',
-    'rc-runes': 'Buy altar runes',
+    'rc-runes': 'Buy runes for Runecraft',
     'body-talisman': 'Get Body talisman',
     'body-runecraft-99': 'Body runes to 99',
     'mining-99': 'Iron ore to Mining 99',
@@ -335,6 +338,6 @@ export function sectionsOf(played: readonly string[], route: readonly string[]):
     return out;
 }
 
-/** The section's legs that its XP measures: the listed ones and the coin preps. */
+/** The section's legs that are counted together: the listed ones and the coin preps. */
 export const isMain = (s: Section, work: string): boolean =>
     s.main !== undefined && (s.main.includes(work) || (s.id === COINS.id && work.includes('/')));
