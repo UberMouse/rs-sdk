@@ -152,6 +152,20 @@ describe('the report', () => {
         expect(line(50)).toContain('figure 500, none of its XP made this time; dead end no-ore');
         expect(line(40)).toContain('figure 500; dead end no-ore');
     });
+    test('the same trouble is said again by a try that made no XP where those before it did', () => {
+        const curve: [number, number][] = [
+            [0, 0],
+            [100, 1000],
+        ];
+        const legs = { a: [{ ...reference(1000).legs.a![0]!, skills: ['Mining'], curve }] };
+        const tries = [run([DIG(500)], 'no-ore'), run([['dig', 400, { failed: true }]], 'no-ore')];
+        const line = (last: number, to: number) =>
+            say(tries, { to: at(to), last: at(last), reference: { legs, kinds: {} } });
+        expect(line(50, 50)).toContain('none of its XP made this time; dead end no-ore');
+        expect(line(80, 90)).toBeNull();
+        // no try has made any: the first has said so
+        expect(line(0, 0)).toBeNull();
+    });
     test('a leg with none of its XP is not held to a share of nothing', () => {
         const curve: [number, number][] = [
             [0, 0],
@@ -170,6 +184,12 @@ describe('the report', () => {
 
 describe('why a leg ended short', () => {
     const failed = run([['dig', 5, { failed: true }]], 'no-serum').events;
+    test('a dead end the route goes on after is a planned one', () => {
+        const passed = { leg: 'a', status: 'done', goalMet: false };
+        expect(troubleOf(failed, passed)).toBe('planned dead end no-serum');
+        expect(troubleOf(run([DIG(5)]).events, passed)).toBe("played to its end, the leg's goal is not met");
+        expect(troubleOf(failed, { ...passed, goalMet: true })).toBeNull();
+    });
     test('is told by our own names, never in the words of the log', () => {
         expect(troubleOf(failed)).toBe('dead end no-serum, last dig (mining)');
         const refused = 'trade: buy Bob x1 failed (out-of-stock, got 0): Bob is out of stock';
