@@ -254,6 +254,9 @@ export default questSteps(ID, {
         mix('feathers', 'Feather', 'Prototype dart tip', /Prototype dart/, [tip.some, inv('Feather').ge(10)], {
             skip: 12,
         }),
+        // The anvil takes the bar two ticks after the answer and shows the tip (or "You waste the bronze bar") ten ticks
+        // after that: with a spare bar held the anvil would be used again meanwhile. A walk is refused until then.
+        go('off-anvil', [3168, 3048], [inTent, plans.some, ...noDart, just('anvil')], { tol: 1 }),
         use('anvil', 'Bronze bar', /experimental anvil/, [3171, 3047], [inTent, plans.some, 'Bronze bar', ...noDart], {
             skip: 5,
             ch: ["Yes, I'd like to try"],
