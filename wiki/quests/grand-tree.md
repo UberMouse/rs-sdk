@@ -65,6 +65,10 @@ The varp `grandtree` runs 10, 20, ... 150 (`quest_grandtree.constant`); 160 = do
 - Low-level run from the end of `ironman-opening` (Attack 92, Strength 84, Defence 1, Hitpoints 33, Prayer 47, Agility 25, no armour, no food): the Black Demon did no damage in a 282-tick fight with Protect from Melee flicked and Gulluck's Adamant 2h sword (6,400 gp, (2468,3487) level 2). It hit 14 once with the prayer off. The combat task needs `maxLevelGap` above 100 for it. [v 2026-12-22 simplify1 local]
 - That run took about 3,130 ticks in three stitched pieces, two reloads included: walking 1,709, dialog 439, demon 282, roots 140 (13 searched), and 301 resting after Karamja. Jogres (53) at the glider crash (2917,3058) and jungle spiders (44) took 17 of 31 Hitpoints there, so the prayer has to be on from the landing. The walk to Hazelmere stood 140 ticks at (2516,3356). Agility 25 -> 76, Magic 1 -> 57, Attack 92 -> 99. [v 2026-12-22 simplify1 local]
 - The trapdoor opens again after a first visit without the kill, and the demon comes back. [v 2026-12-22 simplify1 local]
+- The demon is gone for good 17 tiles from its spot or after 1,000 ticks (`grandtree_black_demon.rs2`); the King below then has "no time for make believe", and the trapdoor brings it back. [v 2026-12-24 qtune1 local]
+- After a death no item has to be won again but the one the stage is about: the trapdoor asks for no key, Charlie for no order, the King for no scroll. The King gives bark (stage 10) and all four twigs (120) again, Anita the key (100, 110), the cupboard the journal (60, 70), the chest the plans (100, 110, with the key). [server data, unverified in game 2026-12-24] A bot killed by the demon was done 748 ticks after it woke in Lumbridge. [v 2026-12-24 qtune1 local]
+- Prayer spent before the demon: the nearest altar with no requirement is the Chaos altar (2454,3231), south of the gate. [v 2026-12-24 qtune1 local]
+- The glider at stage 80 is one way: only the ship (30 coins) leaves Karamja, and there is no bank on the way.
 
 ## After the quest
 

@@ -71,6 +71,17 @@ Att/Str/Def/HP 70 with 16 lobsters died to Koschei's third form. [v 2026-10-31 q
 
 - Verified: thirteen forward dialogs leave no item, so the plan keeps them in its run memory and reads the journal after a restart. [v 2026-12-24 qtune1 local] Thora's option is "Talk to" without a hyphen (option `'^talk[ -]?to$'`). Yrsa's shop door (2627,3675) must be opened first. Askeladden's step costs 5000 coins. The back chain is item-driven, one item at a time. About 35 s per dialog. Dialog history drops pages when the bot clicks quickly, so a marker must be an OR of several unique lines. [v 2026-10-31 questw4 local]
 
+## Lost items, and what a restart does not know
+
+- What the journal does not say, and where it shows instead (`viking_peer.rs2`, `viking_reveller.rs2`, `viking_troll.rs2`, `viking_sigil.rs2`) [server data, unverified in game 2026-12-24]:
+  - Peer's riddle solved: his door just opens to an empty pack.
+  - Disks in the mural: "There is a hole in this unicorn head" for the first, "... bull head" for the second. The lid comes back with Study on the mural (2634,3663) from the east room. [v 2026-12-24 qtune1 local]
+  - The cracker in the pipe: Manni stops a keg swap made without it, and takes nothing.
+  - What is in Lalli's stew: a vegetable or rock goes in twice without harm; she gives the fleece once all four are in, and again if it is lost.
+- Sigli gives a lost talisman again, but one lost with the Draugen in it is an empty one, and the hunt starts over. Askeladden gives another Pet rock, and wants 5000 coins again for a lost trade item.
+- A death leaves the trials where they were and costs the kit: the plan fetches a second one from the Seers' bank (axe, knife, tinderbox, Beer, Raw shark, vegetables, weapon, up to 5300 coins), so bank spares. [v 2026-12-24 qtune1 local]
+- The low-HP guard takes a bot without food out of Koschei's arena at half its Hitpoints: fight unguarded only down to a line above half of the account's own maximum (46 of 76, 57 of 99); at 99 the last trial took one visit and 640 ticks from Peer's door to the quest's end. [v 2026-12-24 qtune1 local]
+
 ## Plan status
 
 Promoted: `conductor/plans/fremennik-trials.ts`, all seven votes and Brundt's finish in 2,577 and 2,851 ticks (two runs; the Draugen hunt and fight took 193 and 415 of them) from `lib:route-quest-before-fremennik-trials` (Attack 92, Strength 97, Defence 86, Hitpoints 76, Prayer 83, Agility 1). Of it the arena takes about 460 (forms 1 to 3 some 260 unarmed, form 4 about 130). Kit from the Seers' bank: 5,300 coins, tinderbox, knife, axe, beer, raw shark, onion, potato, cabbage, a weapon. [v 2026-12-24 qtune1 local]
