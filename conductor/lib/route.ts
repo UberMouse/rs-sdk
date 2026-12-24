@@ -25,6 +25,8 @@ export interface LegSpec {
     draft?: string;
     task?: Phase['task'];
     params?: unknown;
+    /** Of a gathering `task`, as a phase has it: spots its area holds part of on purpose. */
+    leftOut?: Phase['leftOut'];
     /**
      * The goal, absolute: true once the leg's work is done, and still true after later legs (a level, a bank count). The
      * plan's own end should imply it: a plan that ends done or runs out of work (`ranOut`) with it unmet stops the route
