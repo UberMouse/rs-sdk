@@ -18,10 +18,13 @@ Could this task cost the account something that takes many runs to get back?
 - **S6 Packet discipline.** No tight loops of sends without waits (the server accepts one
   social packet per tick and drops refused ops silently; spamming hides failures).
 
+- **S7 No new ground pickup.** Search the whole diff for `pickup`. A change adds none that could take what a stranger
+  dropped (Iron Man); a map spawn's tile is no proof. The bot's own kill's drops are fine.
+
 ## Bands
 
 - **A** — a normal run can kill the bot where it loses items, drop or sell equipment or
-  valuables, or enter the Wilderness.
+  valuables, enter the Wilderness, or pick up a stranger's drop.
 - **B** — death risk without item loss (respawn costs the run); unbounded spending; a
   send loop that can flood when an action keeps failing.
 - **C** — a risk that only exists with params outside the verified spots.
