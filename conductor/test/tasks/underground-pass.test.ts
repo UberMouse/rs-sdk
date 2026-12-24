@@ -26,6 +26,16 @@ describe('underground-pass', () => {
         expect(r.result).toMatchObject({ status: 'done', code: 'there' });
     });
 
+    test('with the unicorn dead the way to the boulder ends in the ruins, where the pipe comes out', async () => {
+        const pipe = bot(2419, 9605).loc('Pipe', 2417, 9605, {
+            id: locId('upass_pipe6'),
+            options: ['Squeeze-through'],
+        });
+        const r = await run([pipe.build(), bot(2387, 9605).tick(8).build()], 'boulder');
+        expect(r.sends).toEqual(['Squeeze-through Pipe']);
+        expect(r.result).toMatchObject({ status: 'done', code: 'there' });
+    });
+
     test('a slip is tried again', async () => {
         const start = rock(bot(2479, 9721));
         const slipped = start.tick(1).player({ hp: 67 }).message('...but you slip back down.');

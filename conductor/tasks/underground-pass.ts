@@ -109,7 +109,7 @@ const Params = z.object({
     to: z
         .enum(PASS_SECTIONS)
         .describe(
-            'The section to stop in, in the order the walk comes through them: `traps` is past the grid (the orbs and the well), `boulder` or, once the unicorn is dead, `ruins` past the pipe, `temple` the paladins and the flames, `platforms` past the skull door.',
+            'The section to stop in, in the order the walk comes through them: `traps` is past the grid (the orbs and the well), `boulder` past the pipe (once the unicorn is dead that pipe comes out in the `ruins`, and the walk ends there), `temple` the paladins and the flames, `platforms` past the skull door.',
         ),
     spot: z
         .object({
@@ -421,10 +421,17 @@ function* climbOut(ctx: Ctx): Op<Outcome> {
     return dropped(w.state) ? HELD.miss(ctx, holds.name) : NOTHING_DONE.miss(ctx, 'still in the pit');
 }
 
+/**
+ * The walk to section `to` ends in `section`. With the unicorn dead the last pipe comes out past the boulder, in the ruins, and the
+ * journal reads the same as before: a plan cannot know which of the two it will be.
+ */
+export const endsIn = (to: PassSection, section: PassSection | undefined): boolean =>
+    section === to || (to === 'boulder' && section === 'ruins');
+
 const arrived = (ctx: Ctx): boolean => {
     const { to, spot } = ctx.params;
     const at = tileOf(ctx.state());
-    return spot ? at.level === spot.level && chebyshev(at, spot) <= SPOT_TOLERANCE : passSection(at) === to;
+    return spot ? at.level === spot.level && chebyshev(at, spot) <= SPOT_TOLERANCE : endsIn(to, passSection(at));
 };
 
 export default defineTask({
@@ -439,7 +446,7 @@ export default defineTask({
         'It must start inside the Pass, and never goes back: `to` is a section ahead.',
     ],
     outcomes: {
-        there: 'The bot stands in the section `to`, or within a tile of `spot`.',
+        there: 'The bot stands in the section `to` (for `boulder` also in `ruins`), or within a tile of `spot`.',
         'no-item': 'An item the next obstacle needs is not in the pack.',
         'no-room': 'The pack is full, and the fire arrow needs a slot to be made.',
         orbs: 'The well blasts the bot out: the four Orbs of light are not burnt yet.',

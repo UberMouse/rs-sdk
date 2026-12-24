@@ -1,6 +1,7 @@
 // A quest played on paper: a plan's phases chosen as it would choose them, and what each changes in the game, told by the
 // quest's scripts. For sweeps over every state a run comes through: restarted there, dead there, or an item short.
 import { objInfo } from '../../lib/packs';
+import { locName, locs, optionsOf, placed } from '../../rehearse/data';
 import type { PlanDef, PlanView } from '../../lib/plan';
 import { type QuestCase, questView, type Spot } from './quest-next';
 
@@ -33,6 +34,8 @@ export interface PaperQuest {
     /** The journal's lines beside its stage's own. */
     also(w: PaperWorld): string[];
     npcs?(w: PaperWorld): string[];
+    /** Locs a script puts there, by name: no map has them. */
+    made?: readonly string[];
 }
 
 const LUMBRIDGE: Spot = [3222, 3218];
@@ -104,6 +107,38 @@ export const atStage = (w: PaperWorld, ...stages: number[]) => {
     if (!stages.includes(w.stage)) throw new Error(`at stage ${w.stage}, not ${stages.join(' or ')}`);
 };
 
+// ---- a click ----
+
+/** How far from a phase's spot, or from the bot when it has none, a loc may stand. */
+const SIGHT = 20;
+interface Click {
+    target?: string;
+    name?: string;
+    option?: string;
+    tile?: { x: number; z: number; level?: number };
+    at?: { x: number; z: number; level?: number };
+}
+/**
+ * The loc a phase clicks is on the game's maps, by that name, with that option, on that tile, and near enough. `made`: names a
+ * script puts there.
+ */
+export function clickable(w: PaperWorld, params: Click, made: readonly string[] = []): void {
+    const { target, name, option, tile, at } = params;
+    if (target !== 'loc' || !name) return;
+    const [x, z, level = 0] = w.at;
+    const from = at ? { x: at.x, z: at.z, level: at.level ?? 0 } : { x, z, level };
+    const [isName, isOption] = [new RegExp(name, 'i'), option === undefined ? undefined : new RegExp(option, 'i')];
+    if (made.some(m => isName.test(m))) return;
+    const found = placed('locs', from, SIGHT).some(
+        l =>
+            isName.test(locName(l.name)) &&
+            (!isOption || optionsOf(locs.get(l.name)).some(o => isOption.test(o.text))) &&
+            (!tile || (l.at.x === tile.x && l.at.z === tile.z)),
+    );
+    if (!found)
+        throw new Error(`no loc ${name}${option ? ` with ${option}` : ''}${tile ? ` at (${tile.x},${tile.z})` : ''}`);
+}
+
 // ---- a run ----
 
 const MOST_PHASES = 260;
@@ -156,6 +191,7 @@ export function play(q: PaperQuest, start: PaperWorld, each?: (w: PaperWorld, ph
         const act = q.acts[name];
         if (!act) return { path, stuck: `${name} has no act on paper` };
         try {
+            if (chosen.task.name === 'interact') clickable(w, params as Click, q.made);
             act(w, params as Record<string, unknown>);
             run.done.push(name);
             run.lastFailed = false;

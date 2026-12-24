@@ -165,9 +165,12 @@ const cavernSpot = (x: number, z: number, level: 0 | 1 = 1, within = 3): Place =
 });
 const PLACES = {
     traps: { to: 'traps' },
+    flatRock: { to: 'traps', spot: { x: 2383, z: 9668, level: 0 }, within: 14 },
     boulder: { to: 'boulder' },
     ruins: { to: 'ruins' },
     paladins: { to: 'temple', spot: { x: 2423, z: 9719, level: 0 }, within: 14 },
+    /** The unicorn's doors, on the temple's side. */
+    tunnel: { to: 'temple', spot: { x: 2371, z: 9667, level: 0 }, within: 6 },
     offerings: { to: 'temple', spot: { x: 2374, z: 9717, level: 0 }, within: 4 },
     nilhoof: cavernSpot(2315, 9805, 0, 5),
     brewery: cavernSpot(2318, 9802, 0, 14),
@@ -258,7 +261,7 @@ const tale = story<PlaceName>(places, [
     beat<PlaceName>(
         'flat-rock',
         any(orbsBurnt, heldId(ORBS[0]!), said(/hear it resetting after a few seconds/)),
-        'traps',
+        'flatRock',
         // a disarm that fails (6% here) says so in no way the phase can wait for beside its dialog
         rep('flat-rock', 4, name =>
             op(name, 'Flat rock', 'Search', undefined, {
@@ -323,8 +326,8 @@ const tale = story<PlaceName>(places, [
     beat<PlaceName>(
         'back-for-horn',
         not(hornless),
-        undefined,
-        op('back-for-horn', 'Door', '^Pass-through$', undefined, { on: [2371, 9665], retry: 4 }),
+        'tunnel',
+        op('back-for-horn', 'Tunnel', '^Pass-through$', undefined, { on: [2371, 9665], retry: 4 }),
     ),
     beat<PlaceName>(
         'horn',

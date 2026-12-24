@@ -10,8 +10,10 @@ const PLACES = {
     caveMouth: [2434, 3315],
     entrance: [2494, 9716],
     traps: [2454, 9681],
+    lastOrb: [2386, 9677],
     boulder: [2396, 9605],
     ruins: [2386, 9605],
+    tunnel: [2371, 9667],
     paladins: [2423, 9719],
     well: [2375, 9716],
     nilhoof: [2315, 9805],
@@ -70,7 +72,7 @@ describe('underground-pass: the way in', () => {
 describe('underground-pass: the orbs to the skull door', () => {
     test('the orbs one by one, then the furnace', () => {
         expect(next({ at: 'traps', stage: 2, pack: KIT })).toBe('orb-4');
-        expect(next({ at: 'traps', stage: 2, pack: [...KIT, ...ORBS.slice(1)] })).toBe('flat-rock');
+        expect(next({ at: 'lastOrb', stage: 2, pack: [...KIT, ...ORBS.slice(1)] })).toBe('flat-rock');
         expect(next({ at: 'traps', stage: 2, pack: [...KIT, ...ORBS] })).toBe('burn');
     });
 
@@ -94,7 +96,8 @@ describe('underground-pass: the orbs to the skull door', () => {
 
     test('a restart after the offerings asks the skull door, and goes back for a horn when it is shut', () => {
         expect(next({ at: 'well', stage: 4, pack: KIT })).toBe('skull-door');
-        expect(next({ at: 'well', stage: 4, pack: KIT, tried: ['skull-door'] })).toBe('back-for-horn');
+        expect(next({ at: 'well', stage: 4, pack: KIT, tried: ['skull-door'] })).toBe('walk');
+        expect(next({ at: 'tunnel', stage: 4, pack: KIT, tried: ['skull-door'] })).toBe('back-for-horn');
         expect(next({ at: 'ruins', stage: 4, pack: KIT, tried: ['skull-door'] })).toBe('horn');
         expect(next({ at: 'well', stage: 4, pack: KIT, done: ['offerings'] })).toBe('walk');
     });

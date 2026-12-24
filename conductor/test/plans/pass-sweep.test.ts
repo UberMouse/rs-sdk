@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import { inCavern } from '../../lib/pass-cavern';
 import { PASS_SECTIONS, type PassSection, passSection } from '../../lib/pass-map';
 import plan from '../../plans/underground-pass';
+import { endsIn } from '../../tasks/underground-pass';
 import {
     type Act,
     atStage,
@@ -42,37 +43,56 @@ const standBeside = ([x, z, level]: [number, number, number], to: PassSection): 
                 return [x + dx, z + dz, level];
     throw new Error(`nowhere to stand by (${x}, ${z})`);
 };
-const before = (a: PassSection, b: PassSection) => PASS_SECTIONS.indexOf(a) <= PASS_SECTIONS.indexOf(b);
 const FLAMES = ['horn', 'badge1', 'badge2', 'badge3'];
+const ORB_BITS = ['orb1', 'orb2', 'orb3', 'orb4'];
 
-/** The task `underground-pass`: forward only, and what stands in the way. */
-const walk: Act = (w, params) => {
-    const { to, spot } = params as { to: PassSection; spot?: { x: number; z: number; level: number } };
-    const from = sectionAt(w);
-    if (!from) throw new Error('outside the Pass');
-    if (!before(from, to)) throw new Error(`no way back from ${from} to ${to}`);
-    const passes = (s: PassSection) => before(from, s) && !before(to, s);
-    if (passes('bridge')) need(w, 'willow_shortbow', 'bronze_arrow', 'tinderbox');
-    if (passes('bridge')) w.stage = Math.max(w.stage, 2);
-    if (passes('rope')) take(w, 'rope');
-    if (passes('traps') && w.stage < 3) throw new Error('the orbs are not burnt');
-    if (passes('cell')) need(w, 'spade');
-    if (passes('boulder') && w.stage < 4) throw new Error('the unicorn lives');
-    if (passes('temple')) {
+/** What it takes to leave a section forward, and what comes of it; where it leads when that is not the next one. */
+const LEAVES: Partial<Record<PassSection, (w: PaperWorld) => PassSection | void>> = {
+    bridge: w => {
+        need(w, 'willow_shortbow', 'bronze_arrow', 'tinderbox');
+        w.stage = Math.max(w.stage, 2);
+    },
+    rope: w => take(w, 'rope'),
+    traps: w => {
+        if (!ORB_BITS.every(b => w.bits.has(b))) throw new Error('the orbs are not burnt');
+        w.stage = Math.max(w.stage, 3);
+    },
+    cell: w => need(w, 'spade'),
+    // upass_obstacles.rs2, upass_pipe6
+    pipe: w => (w.stage >= 4 ? 'ruins' : undefined),
+    boulder: () => {
+        throw new Error('no way on past the boulder');
+    },
+    temple: w => {
         if (!FLAMES.every(b => w.bits.has(b))) throw new Error('the door is locked');
         w.stage = Math.max(w.stage, 5);
+    },
+};
+/** The task `underground-pass`: section after section, forward only, until it is where the task's own `endsIn` has it end. */
+const walk: Act = (w, params) => {
+    const { to, spot } = params as { to: PassSection; spot?: { x: number; z: number; level: number } };
+    let section = sectionAt(w);
+    if (!section) throw new Error('outside the Pass');
+    while (!endsIn(to, section)) {
+        const next: PassSection | undefined = LEAVES[section]?.(w) ?? PASS_SECTIONS[PASS_SECTIONS.indexOf(section) + 1];
+        if (!next) throw new Error(`no way on from ${section}`);
+        section = next;
+        // a walk that fails has still brought the bot there
+        w.at = SPOTS[section] ?? w.at;
     }
-    // the last pipe comes out in the ruins once the unicorn is dead (upass_obstacles.rs2, upass_pipe6)
-    if (to === 'boulder' && w.stage >= 4) {
-        w.at = SPOTS.ruins!;
-        return;
-    }
-    w.at = spot ? standBeside([spot.x, spot.z, spot.level], to) : SPOTS[to]!;
+    if (spot) w.at = standBeside([spot.x, spot.z, spot.level], to);
 };
 const badge =
     (n: number): Act =>
     w =>
         gain(w, `paladinbadge${n}`);
+const orb =
+    (n: number): Act =>
+    (w, params) => {
+        const { area } = params as { area: { x: number; z: number } };
+        w.at = [area.x, area.z];
+        gain(w, `caveorb${n}`);
+    };
 const drops =
     (item: string): Act =>
     w =>
@@ -151,9 +171,9 @@ const pass: PaperQuest = {
         enter: w => (w.at = [2494, 9716]),
         walk,
         'to-temple': walk,
-        'orb-4': drops('caveorb4'),
-        'orb-3': drops('caveorb3'),
-        'orb-2': drops('caveorb2'),
+        'orb-4': orb(4),
+        'orb-3': orb(3),
+        'orb-2': orb(2),
         'flat-rock': drops('caveorb1'),
         burn: w => {
             for (const n of [1, 2, 3, 4])
@@ -161,7 +181,6 @@ const pass: PaperQuest = {
                     take(w, `caveorb${n}`);
                     w.bits.add(`orb${n}`);
                 }
-            if ([1, 2, 3, 4].every(n => w.bits.has(`orb${n}`))) w.stage = Math.max(w.stage, 3);
         },
         railing: drops('caverailing'),
         boulder: w => {
