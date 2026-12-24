@@ -131,9 +131,10 @@ Seed `invariants` with the list below on the first write.
   current; nobody repeats there what another has said. Put this in every brief.
 - **A second reader from another model.** A change that can cost the account (a death, the Iron Man
   status, a stop for good) and a route decision also go to Codex, without your own view or the
-  other reviewers' findings; a code change still gets its `task-review`. Both read the same commit at
-  the same time, and Codex reads each later round too: fixes bring the next faults. Codex answers in about 4 minutes, a
-  reader who plays in about 50: its confirmed must-fixes go to the waiting author at once, the rest in one message at the end. Without Codex, or
+  other reviewers' findings; a code change still gets its `task-review`. Codex reads
+  first (about 4 minutes); you check its must-fixes in the code and send them to the waiting author at once, and the reader
+  who plays (about 50 minutes) gets the corrected commit. Codex reads each later round too: fixes bring the next faults. A
+  refactor with 0 differences in `replay.ts` and `plan-equiv.ts` needs Codex and your own read, no player. Without Codex, or
   after a round in which the reader found nothing, a new agent reads the next one. "Merge" holds only for
   what the reader played: a case under "not covered" that can cost the account is played first, from
   the account's own save and at the lowest Hitpoints it can have there. Commands and briefs:
