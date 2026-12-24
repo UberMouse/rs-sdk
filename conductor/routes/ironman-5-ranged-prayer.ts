@@ -1,4 +1,4 @@
-// Fresh Iron Man, part 5 (speedrun-route.md legs 33-36): Ranged 40, Nature Spirit, Crafting 99 on the temple of Mort'ton (Entrana glass is its fallback) and Ranged 99 on the ghasts (Prayer 89
+// Fresh Iron Man, part 5 (legs 33-36): Ranged 40, Nature Spirit, Crafting 99 on the temple of Mort'ton (Entrana glass is its fallback) and Ranged 99 on the ghasts (Prayer 89
 // with them; the rest comes after Slayer, part 8). It starts in Zanaris, with part 4's
 // Dragon dagger, bow and coins. maxTicks about 1.5-2x the measured or estimated figure.
 import { PLAIN_FOOD } from '@conductor/lib/food';

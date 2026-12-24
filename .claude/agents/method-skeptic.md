@@ -34,7 +34,7 @@ For each method:
      whose bonus works against the style. Melee plate on a ranger is the classic case: Mithril
      platebody -10 and platelegs -7 Range Attack, missed on ranged-dragons, 2026-12-21. Read the
      prayer list in `server/content/scripts/skill_prayer/scripts/prayers/` before naming one:
-     rev 291 has no ranged or magic prayers;
+     rev 291 has no ranged or magic attack prayers;
    - gathering/processing: the best tool, the tick-manipulation or drop pattern available in
      this engine, stand tile reaching several targets, the nearest bank/deposit/range, banking
      vs dropping, a higher-floor spot;
