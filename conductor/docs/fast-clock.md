@@ -33,7 +33,7 @@ standing world.
 | Killed (`kill -9`), checked 2026-12-23 in a fight | Then |
 | --- | --- |
 | the run | the bot freezes in place (each process looks for dead ones twice a second); tick, HP and tile were the same 6 s later; a new run goes on from there |
-| the lite client | time goes on, as on the real server, until the run sees no tick for 30 s of game time (75 ticks) and ends; then it freezes |
+| the lite client | time goes on, as on the real server, until the run sees no tick for 30 s of game time (75 ticks) and ends; then it freezes. A client started within that time is played on with, on the ticks that passed (`conductor/lib/client-clock.ts`); one restarted by hand takes 1 s of real time, about 38 ticks here and 4 on a clock held to `--fast 1` |
 | the gateway | the run ends with an error, then it freezes |
 | the engine | the clock stops and the run ends (`stuck`); play since the last save is lost. The engine saves every 1,500 ticks, as upstream: after a few minutes of play in a new account nothing was on disk |
 | a process that hangs (`kill -STOP`) | the clock stands; `status` names it (`heldBy`, `stillMs`), and after 10 s so does every process's log |

@@ -6,6 +6,7 @@ import interactTask from '../../tasks/interact';
 import itemsTask from '../../tasks/items';
 import { foodHeal, FOODS, leastBite, reservedFood } from '../food';
 import { type ItemSpec, pattern } from '../intents';
+import { junk } from '../pack-worth';
 import { type Phase, phase, type PlanDef, type PlanNeed, type PlanView, staticParams } from '../plan';
 import type { TaskResult } from '../task';
 import { exactName } from '../util';
@@ -20,7 +21,6 @@ const PACK_FULL = 'pack-full';
 /** How a script says the pack has no room for what it gives. */
 const NO_ROOM =
     /^(?!.*\bbank\b).*((not|n't) have (enough|any|the) (free |spare )?(inventory |backpack )?(space|room)|(not|n't) have (space|room) (to|for)|(inventory|backpack) is (too |already )?full|(not|n't) enough (space|room) in your (inventory|backpack)|need .*\b(free|empty|spare) .*(inventory|slots?|spaces?)|(free( up)?|clear|have|yourself) (some|a little) (inventory )?space)/i;
-const JUNK = ['Vial', 'Jug'].map(exactName);
 
 /** One slot's worth to give up, and the phase params that do it. */
 export interface Spare {
@@ -106,17 +106,21 @@ function spokenOf({ def }: PlanRun, v: PlanView, item: string): boolean {
 const offers = (i: InventoryItem, option: string) => i.optionsWithIndex.some(o => o.text === option);
 
 /**
- * What a full pack gives up first: a bite of food (`leastBite`, never the last one), bones, an empty vial or jug, then
- * what the plan calls `expendable`. A bite is of the account's stock (`FOODS`) or of food a phase eats, never another
+ * What a full pack gives up first: what is worth nothing now (`junk`: an empty vial, Ashes the bank has enough of), a bite of
+ * food (`leastBite`, never the last one), bones, then what the plan calls `expendable`. A bite is of the account's stock (`FOODS`) or of food a phase eats, never another
  * eatable (a pie or a loaf may be a quest's): what a plan needs is not always read off its predicates, which stop at the
- * first that fails. A stack is never dropped (noted vials are one slot). Bones, vials and jugs the plan speaks of are
+ * first that fails. A stack is never dropped (noted vials are one slot). Bones and junk the plan speaks of are
  * kept, as is food it speaks of that no phase eats. Null when none is left.
  */
 export function spareSlot(run: PlanRun, v: PlanView): Spare | null {
     const pack = v.state.inventory;
+    const kept = (i: InventoryItem) => spokenOf(run, v, i.name);
+    const single = pack.filter(i => i.count === 1);
+    const worthless = junk(v).map(exactName);
+    const nothing = single.find(i => worthless.some(re => re.test(i.name)) && !kept(i));
+    if (nothing) return { item: nothing.name, how: 'drop' };
     const eaten = run.def.phases.flatMap(p => strings(paramsNow(p, v).food));
     const isEaten = (i: InventoryItem) => eaten.some(f => named(f, i.name));
-    const kept = (i: InventoryItem) => spokenOf(run, v, i.name);
     const food = pack.filter(
         i => offers(i, 'Eat') && (isEaten(i) || FOODS.some(f => exactName(f).test(i.name))) && foodHeal(i.name) > 0,
     );
@@ -126,11 +130,10 @@ export function spareSlot(run: PlanRun, v: PlanView): Spare | null {
     if (bite) return { item: bite.name, how: 'eat' };
     const bones = pack.find(i => /bones$/i.test(i.name) && offers(i, 'Bury') && !kept(i));
     if (bones) return { item: bones.name, how: 'bury' };
-    const single = pack.filter(i => i.count === 1);
-    const junk =
-        single.find(i => JUNK.some(re => re.test(i.name)) && !kept(i)) ??
-        (run.def.expendable ?? []).map(n => single.find(i => exactName(n).test(i.name))).find(i => i !== undefined);
-    return junk ? { item: junk.name, how: 'drop' } : null;
+    const spare = (run.def.expendable ?? [])
+        .map(n => single.find(i => exactName(n).test(i.name)))
+        .find(i => i !== undefined);
+    return spare ? { item: spare.name, how: 'drop' } : null;
 }
 
 /**
