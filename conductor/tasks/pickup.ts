@@ -132,6 +132,14 @@ const Params = z.object({
         .describe(
             'What one more item is worth, in ticks: the run ends `done` (code `slow`) with what it holds once this many went by at the area without one taken, others having them. Counted from the arrival and from each item. For a spawn that players share, where waiting on costs more than doing without.',
         ),
+    firstGapTicks: z
+        .number()
+        .int()
+        .positive()
+        .optional()
+        .describe(
+            'The same for the first item of the run, where the way there is paid and more follow it. Absent: `maxGapTicks`.',
+        ),
     ignoreAttackers: z
         .boolean()
         .default(false)
@@ -197,7 +205,7 @@ interface PickupMemory {
     spawnTiles: Set<string> | null;
     /** Wilderness: HP at the last look, to tell HP falling while a player is near. */
     lastHp: number | null;
-    /** With `telegrab`: the items got, and the casts whose runes went for one another player got first. */
+    /** The items got, and with `telegrab` the casts whose runes went for one another player got first. */
     casts: { got: number; lost: number };
     /** What `onEnd` left behind when its `leaveBy` cast failed (a result warning); null otherwise. */
     leftBehind: string | null;
@@ -509,11 +517,11 @@ export default defineTask({
             *run(ctx) {
                 const want = missing(ctx);
                 if (!want) return;
-                const { maxGapTicks } = ctx.params;
+                const { maxGapTicks, firstGapTicks = maxGapTicks } = ctx.params;
                 if (maxGapTicks !== undefined) {
                     const { tick } = ctx.state();
                     const since = (ctx.memory.lastItemTick ??= tick);
-                    if (tick - since >= maxGapTicks)
+                    if (tick - since >= (ctx.memory.casts.got ? maxGapTicks : firstGapTicks!))
                         return {
                             done: `no ${want.item} got in ${tick - since} ticks: left with ${held(ctx.state(), want)} of ${want.count}`,
                             code: 'slow',

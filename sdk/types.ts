@@ -634,6 +634,14 @@ export interface OpFeedbackState {
     lastOpRejectedTick: number;
 }
 
+/**
+ * The flashing arrow the server points with. A tile is in world coordinates, wherever on the tile it is drawn; an NPC is
+ * its index, as in `nearbyNpcs`; for one on a player only that it is one is told. It stands until the server takes it back:
+ * its NPC may be gone and the index another's by now. A login that takes over a bot still in the world reads null, though
+ * the server may be pointing: it sends the arrow only once.
+ */
+export type HintArrow = { kind: 'tile'; x: number; z: number } | { kind: 'npc'; index: number } | { kind: 'player' };
+
 export interface BotWorldState {
     tick: number;
     /**
@@ -693,6 +701,8 @@ export interface BotWorldState {
     specialActive?: boolean;
     /** Absent when the connected client predates the signal. */
     opFeedback?: OpFeedbackState;
+    /** The arrow shown now, null for none. Absent when the connected client predates it. */
+    hintArrow?: HintArrow | null;
 }
 
 // ============ Action Types ============

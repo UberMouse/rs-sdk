@@ -150,11 +150,39 @@ Mirror shield owned) and fire giants (72 coins, too few for the Brimhaven way in
 ### Where it loses, and what is reachable (2026-12-22, scripts in `.durable-state/slayerrate/`)
 
 - **Swing timing, not damage or monsters.** On hellhounds conductor5 hit as hard as a bench at 200 ms (9.05 against 9.07 a hit) but swung every 8.0 ticks against 5.4: 92 ticks a kill against 68.5, which is 16.9 XP a tick. The missed prayer switches also cost its food (87 HP per 1,000 ticks against about 7). Slayer rates from a 100 ms stack are a floor.
+- **The public server's distance costs the swings next to nothing.** Swings at one monster, with no meal, pickup or kill between, on the 4 ticks of the dagger: 90% of
+  10,509 in the public run's whole leg, 92% of 10,429 in c6fresh2's (M, recordings, 2026-12-25; Turoth left out, their spear takes 5). Late by 280 ticks in all against 59.
 - **Reachable at 400 ms (model, with teleports and no failed phases): 87-91k/gh, and 96-99k/gh with super attack and strength.** 98.3k/gh has no margin.
 - **Super attack + super strength: 13.8% fewer ticks on hellhounds** (30 kills, two runs each at 200 ms: 2,056 and 2,202 against 1,867 and 1,805), no food either way; about 20-27 potions for the whole block, limited by limpwurt roots.
 - **Dragon longsword: buy it before Slayer starts.** 25 kills' damage took 1,505 ticks on fire giants and about 1,780 on hellhounds; Excalibur 2,547 and 2,751; adamant sword 2,548 on hellhounds. Without it the block costs about 22k more ticks (adamant sword) or 35-39k (Excalibur); its coins cost 6-10k. An equip costs no attack tick. Superseded 2026-12-23: the Dragon dagger is bought instead.
-- **The swap rule in `lib/slayer/yield.ts` is right** (skip if XP - 8 x ticks < -8,700). Only Turael can swap a task. Chaeldar is the best master at every level (87k modelled; Vannaka 83k, Duradel 74k, Mazchna 48k).
+- **The swap rule in `lib/slayer/yield.ts` is right** (skip if XP - 8 x ticks < -8,700). Only Turael can swap a task. Which master is best: "Which master" below.
 - Losses worth fixing, in ticks over 1 to 99 (rough): teleport legs walked for want of Law runes ~10k; failed phases ~8k; no potions 5-9k; walk-ins that cast nothing 1-2.5k; setting out short of food 1-1.5k and a death's risk (9.3k); pickups sent twice 1-2k; giant instead of deadly red spiders ~1.1k; no climbing boots ~0.8k.
+
+### Which master (2026-12-25)
+
+**Chaeldar, at every Slayer level.** Slayer XP a tick, computed from the server's lists and draw order with the rows of `KIND_YIELD`, slow tasks swapped at Turael, the
+bones worth nothing and 150 ticks from one task's end to the next one's start for each master:
+
+| Slayer | Chaeldar | Duradel | Vannaka |
+| ------ | -------: | ------: | ------: |
+| 1      |     13.8 |    12.7 |    11.2 |
+| 55     |     14.2 |    12.9 |    12.3 |
+| 70     |     14.2 |    12.6 |    12.3 |
+| 85     |     14.3 |    12.8 |    12.3 |
+
+Duradel gives no Hellhounds, and a third of his tasks at 85 are metal dragons, which the plan swaps. He also needs Shilo Village's quest, which is not in these
+figures. Turoth, Kalphite, Bloodveld and Infernal mages have no row and were guessed; Vannaka's giants and warriors have none either and count as swapped, so his column
+is a floor.
+
+### Ways that cannot be made shorter (2026-12-25)
+
+From the server's maps and scripts and the walker's collision map; none was tried in the game.
+
+- **To Chaeldar's shed** from the Lumbridge landing: 178 tiles, 89 ticks. The south of the castle is closed from x=3190 to 3252.
+- **To the Rellekka cave** from Camelot: 342 tiles, 171 ticks. The river between has its one crossing in the west (x about 2650).
+- **Falador's crumbling wall** (2935, 3355) is climbed from the west to the east only, so not on the way to Taverley.
+- **The Enchanted lyre** teleports to Rellekka only after the Fremennik Trials, once for each Raw shark offered at the altar. **The Amulet of glory** is charged in the Heroes'
+  Guild. Neither quest is on the route.
 
 ### Teleport runes (2026-12-24)
 
