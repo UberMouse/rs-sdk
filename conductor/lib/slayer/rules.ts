@@ -34,7 +34,7 @@ import { type Account, accountOf } from '../account';
 import { legEstimator } from '../detour';
 import { isPoisoned, poisonedAt } from '../poison';
 import { exactName, findSkill, INVENTORY_SLOTS } from '../util';
-import { type Way, wayHp, wayLeast, wayProtected, wayShort } from '../way';
+import { BLACK_DRAGONS_WAY, BLUE_DRAGONS_WAY, type Way, wayHp, wayLeast, wayProtected, wayShort } from '../way';
 import { fightFood, HALE_FOOD, HALE_HP_SHARE, reserveHp, RESERVE_BITE } from './food-floor';
 import { spareRunes, TELEPORT_RUNES } from './runes';
 import { UNDERGROUND_Z, ZANARIS_AREA } from '../connectors';
@@ -742,6 +742,12 @@ const sureOnly = (s: SlayerSpot, v: PlanView) =>
     !TURAEL_KINDS.includes(s.key) && (s.sureFood === true || (npcMaxHit(s.target) ?? 0) > v.level('Hitpoints') / 5);
 /** The sure food such a spot wants in the pack and the bank before kebabs may make up a trip's food. */
 const tripFloor = (s: SlayerSpot, v: PlanView) => Math.max(MIN_TRIP_FISH, minFood(s, v));
+/** The food a trip is begun with at the least, pack and bank together. */
+const tripNeed = (s: SlayerSpot | undefined, v: PlanView) =>
+    // Where only the fish count they are over the trip's floor, which can be under the spot's `min` (a flicked fight).
+    s && fishOnly(s, v)
+        ? { item: SURE_FOOD, count: tripFloor(s, v) }
+        : { item: ANY_FOOD, count: Math.max(MIN_TRIP_FISH, s?.food.min ?? 0) };
 const kebabsOwned = (v: PlanView) => v.inv(KEBAB) + (v.bank(KEBAB) ?? 0) > 0;
 /** A bank never seen open counts as enough. */
 const enoughFish = (s: SlayerSpot, v: PlanView) =>
@@ -1038,7 +1044,11 @@ const POISON_ON_THE_WAY = 40;
 const wayFood = (s: SlayerSpot, v: PlanView) =>
     s.way ? Math.max(0, wayHp(v.state, s.way) - v.hp.current) + (poisonedNow(v) ? POISON_ON_THE_WAY : 0) : 0;
 /** The dangerous ways of a spec's spots, for its plan (`PlanDef.ways`). */
-export const slayerWays = (spec: SlayerPlanSpec): Way[] => [...new Set(spec.spots.flatMap(s => s.way ?? []))];
+export const slayerWays = (spec: SlayerPlanSpec): Way[] => {
+    const ways = [...new Set(spec.spots.flatMap(s => s.way ?? []))];
+    // Behind the blue dragons are the black ones, off every walk's way: for a bot that is among them already.
+    return ways.includes(BLUE_DRAGONS_WAY) ? [...ways, BLACK_DRAGONS_WAY] : ways;
+};
 /** The rules of one plan's spec. */
 export function slayerRules(spec: SlayerPlanSpec) {
     const spotOf = (v: PlanView): SlayerSpot | undefined => bestSpot(spec.spots, v);
@@ -1526,10 +1536,8 @@ export function slayerRules(spec: SlayerPlanSpec) {
     };
     /** The pack and the bank together hold too few fish to go out on; a bank never seen open counts as enough. */
     const fishShort = (v: PlanView) => {
-        const s = spotOf(v);
-        // Where only the fish count they are over the trip's floor, which can be under the spot's `min` (a flicked fight).
-        const floor = s && fishOnly(s, v) ? tripFloor(s, v) : Math.max(MIN_TRIP_FISH, s?.food.min ?? 0);
-        return foodN(v) + (bankedFood(v, tripFood(v)) ?? Infinity) < floor;
+        const { item, count } = tripNeed(spotOf(v), v);
+        return v.inv(item) + (bankedFood(v, item) ?? Infinity) < count;
     };
     /** At the bank a restock goes to (or just restocked): where a fish shortage is told. */
     const atRestockBank = (v: PlanView) => {
@@ -1962,6 +1970,14 @@ export function taskRequirement(spec: SlayerPlanSpec): string {
     const never = Object.entries(UNFIGHTABLE_KINDS).map(([k, why]) => `${k}: ${why}`);
     return `a task with ${how} (${spec.spots.map(s => s.key).join(', ')}${never.length ? `; never ${never.join('; ')}` : ''})`;
 }
+
+/** What healing at a bank leaves: a trip's food as `slayerRequires` asks for it, and where kebabs are not food enough the fish. */
+export const tripNeeds =
+    (spec: SlayerPlanSpec) =>
+    (v: PlanView): PlanNeed[] => {
+        const s = bestSpot(spec.spots, v);
+        return [tripNeed(s, v), ...(s && sureOnly(s, v) ? [{ item: SURE_FOOD, count: tripFloor(s, v) }] : [])];
+    };
 
 /** The requirement entries a Slayer plan holds throughout. */
 export function slayerRequires(spec: SlayerPlanSpec, minCombat: number): Record<string, (v: PlanView) => boolean> {

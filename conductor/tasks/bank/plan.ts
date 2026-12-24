@@ -268,7 +268,8 @@ function planWithdraw(
             `withdraw ${op.item} x${op.count}: ${moved} already withdrawn before the step was cut off`,
         );
     const pattern = exactName(op.item);
-    const have = view.bank.reduce((n, i) => n + (isItem(op, i) ? i.count : 0), 0);
+    const banked = view.bank.reduce((n, i) => n + (isItem(op, i) ? i.count : 0), 0);
+    const have = Math.max(0, banked - (op.leave ?? 0));
     if (op.upTo && have === 0) {
         return nothingToSend(
             moved > 0

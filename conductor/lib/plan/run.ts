@@ -211,6 +211,8 @@ export class PlanRun {
     owedPrayers: readonly OwedPrayer[] = [];
     /** The phases a pack slot was freed for since a run of them last ended for another reason (room.ts). */
     readonly roomMade = new Set<string>();
+    /** `loops` after the last run of a healing at a bank (feed.ts): none is begun again before a phase has run. */
+    healedAt = -1;
     seen: BotWorldState | null = null;
     /** Game ticks since the plan started (a `ticks:` stop), summed over the states seen; a counter reset rebases. */
     planTicks = 0;

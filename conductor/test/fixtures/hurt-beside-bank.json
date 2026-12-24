@@ -1,0 +1,825 @@
+{
+    "bank": {
+        "Shrimps": 1,
+        "Trout": 64,
+        "Salmon": 29,
+        "Tuna": 69,
+        "Cake": 9,
+        "Kebab": 41
+    },
+    "state": {
+        "tick": 47,
+        "combatTargetTelemetryVersion": 2,
+        "revision": 55,
+        "player": {
+            "name": "Tester",
+            "combatLevel": 125,
+            "hp": 39,
+            "maxHp": 99,
+            "x": 5312,
+            "z": 7744,
+            "worldX": 3185,
+            "worldZ": 3436,
+            "level": 0,
+            "runEnergy": 100,
+            "runWeight": 1,
+            "animId": -1,
+            "spotanimId": -1,
+            "combat": {
+                "inCombat": false,
+                "targetIndex": -1,
+                "targetType": "none",
+                "lastDamageTick": -1
+            },
+            "isDead": false,
+            "lifeId": 1,
+            "respawnCount": 0,
+            "lastDeathTick": null
+        },
+        "skills": [
+            {
+                "name": "Attack",
+                "level": 99,
+                "baseLevel": 99,
+                "experience": 1151447
+            },
+            {
+                "name": "Defence",
+                "level": 99,
+                "baseLevel": 99,
+                "experience": 1596022
+            },
+            {
+                "name": "Strength",
+                "level": 99,
+                "baseLevel": 99,
+                "experience": 9291872
+            },
+            {
+                "name": "Hitpoints",
+                "level": 39,
+                "baseLevel": 99,
+                "experience": 3900917
+            },
+            {
+                "name": "Ranged",
+                "level": 99,
+                "baseLevel": 99,
+                "experience": 1002300
+            },
+            {
+                "name": "Prayer",
+                "level": 90,
+                "baseLevel": 90,
+                "experience": 551900
+            },
+            {
+                "name": "Magic",
+                "level": 99,
+                "baseLevel": 99,
+                "experience": 1602725
+            },
+            {
+                "name": "Cooking",
+                "level": 99,
+                "baseLevel": 99,
+                "experience": 1037700
+            },
+            {
+                "name": "Woodcutting",
+                "level": 99,
+                "baseLevel": 99,
+                "experience": 1852312
+            },
+            {
+                "name": "Fletching",
+                "level": 99,
+                "baseLevel": 99,
+                "experience": 1004112
+            },
+            {
+                "name": "Fishing",
+                "level": 99,
+                "baseLevel": 99,
+                "experience": 999000
+            },
+            {
+                "name": "Firemaking",
+                "level": 99,
+                "baseLevel": 99,
+                "experience": 1007750
+            },
+            {
+                "name": "Crafting",
+                "level": 99,
+                "baseLevel": 99,
+                "experience": 1001700
+            },
+            {
+                "name": "Smithing",
+                "level": 99,
+                "baseLevel": 99,
+                "experience": 1002262
+            },
+            {
+                "name": "Mining",
+                "level": 91,
+                "baseLevel": 91,
+                "experience": 602312
+            },
+            {
+                "name": "Herblore",
+                "level": 84,
+                "baseLevel": 84,
+                "experience": 366317
+            },
+            {
+                "name": "Agility",
+                "level": 99,
+                "baseLevel": 99,
+                "experience": 1016527
+            },
+            {
+                "name": "Thieving",
+                "level": 99,
+                "baseLevel": 99,
+                "experience": 2886940
+            },
+            {
+                "name": "Slayer",
+                "level": 99,
+                "baseLevel": 99,
+                "experience": 998645
+            },
+            {
+                "name": "Stat19",
+                "level": 1,
+                "baseLevel": 1,
+                "experience": 0
+            },
+            {
+                "name": "Runecraft",
+                "level": 1,
+                "baseLevel": 1,
+                "experience": 0
+            }
+        ],
+        "inventory": [
+            {
+                "slot": 0,
+                "id": 2963,
+                "name": "Silver sickle(b)",
+                "count": 1,
+                "optionsWithIndex": [
+                    {
+                        "text": "Wield",
+                        "opIndex": 2
+                    },
+                    {
+                        "text": "Cast Bloom",
+                        "opIndex": 3
+                    }
+                ]
+            },
+            {
+                "slot": 1,
+                "id": 2958,
+                "name": "Druid pouch",
+                "count": 1,
+                "optionsWithIndex": [
+                    {
+                        "text": "Fill",
+                        "opIndex": 1
+                    }
+                ]
+            }
+        ],
+        "equipment": [],
+        "combatStyle": {
+            "currentStyle": 0,
+            "weaponName": "Unarmed",
+            "styles": [
+                {
+                    "index": 0,
+                    "name": "Punch",
+                    "type": "Accurate",
+                    "trainsSkills": ["Attack"],
+                    "damageType": "Crush"
+                },
+                {
+                    "index": 1,
+                    "name": "Kick",
+                    "type": "Aggressive",
+                    "trainsSkills": ["Strength"],
+                    "damageType": "Crush"
+                },
+                {
+                    "index": 2,
+                    "name": "Block",
+                    "type": "Defensive",
+                    "trainsSkills": ["Defence"],
+                    "damageType": "Crush"
+                }
+            ],
+            "tabInterfaceId": 5855,
+            "known": true
+        },
+        "nearbyNpcs": [
+            {
+                "kind": "npc",
+                "id": 494,
+                "index": 1889,
+                "name": "Banker",
+                "combatLevel": 0,
+                "x": 3187,
+                "z": 3436,
+                "tileX": 3187,
+                "tileZ": 3436,
+                "size": 1,
+                "distance": 2,
+                "hp": null,
+                "maxHp": null,
+                "healthPercent": null,
+                "targetIndex": -1,
+                "inCombat": false,
+                "lastCombatTick": null,
+                "animId": -1,
+                "spotanimId": -1,
+                "optionsWithIndex": [
+                    {
+                        "text": "Talk-to",
+                        "opIndex": 1
+                    },
+                    {
+                        "text": "Bank",
+                        "opIndex": 3
+                    }
+                ],
+                "options": ["Talk-to", "Bank"],
+                "reachable": false
+            },
+            {
+                "kind": "npc",
+                "id": 495,
+                "index": 1890,
+                "name": "Banker",
+                "combatLevel": 0,
+                "x": 3187,
+                "z": 3438,
+                "tileX": 3187,
+                "tileZ": 3438,
+                "size": 1,
+                "distance": 2,
+                "hp": null,
+                "maxHp": null,
+                "healthPercent": null,
+                "targetIndex": -1,
+                "inCombat": false,
+                "lastCombatTick": null,
+                "animId": -1,
+                "spotanimId": -1,
+                "optionsWithIndex": [
+                    {
+                        "text": "Talk-to",
+                        "opIndex": 1
+                    },
+                    {
+                        "text": "Bank",
+                        "opIndex": 3
+                    }
+                ],
+                "options": ["Talk-to", "Bank"],
+                "reachable": false
+            }
+        ],
+        "nearbyPlayers": [],
+        "nearbyLocs": [
+            {
+                "id": 2213,
+                "name": "Bank booth",
+                "x": 3186,
+                "z": 3436,
+                "level": 0,
+                "distance": 1,
+                "optionsWithIndex": [
+                    {
+                        "text": "Use",
+                        "opIndex": 1
+                    },
+                    {
+                        "text": "Use-quickly",
+                        "opIndex": 2
+                    }
+                ],
+                "options": ["Use", "Use-quickly"],
+                "reachable": true
+            },
+            {
+                "id": 2213,
+                "name": "Bank booth",
+                "x": 3186,
+                "z": 3438,
+                "level": 0,
+                "distance": 2,
+                "optionsWithIndex": [
+                    {
+                        "text": "Use",
+                        "opIndex": 1
+                    },
+                    {
+                        "text": "Use-quickly",
+                        "opIndex": 2
+                    }
+                ],
+                "options": ["Use", "Use-quickly"],
+                "reachable": true
+            },
+            {
+                "id": 2213,
+                "name": "Bank booth",
+                "x": 3186,
+                "z": 3440,
+                "level": 0,
+                "distance": 4,
+                "optionsWithIndex": [
+                    {
+                        "text": "Use",
+                        "opIndex": 1
+                    },
+                    {
+                        "text": "Use-quickly",
+                        "opIndex": 2
+                    }
+                ],
+                "options": ["Use", "Use-quickly"],
+                "reachable": true
+            },
+            {
+                "id": 2213,
+                "name": "Bank booth",
+                "x": 3186,
+                "z": 3442,
+                "level": 0,
+                "distance": 6,
+                "optionsWithIndex": [
+                    {
+                        "text": "Use",
+                        "opIndex": 1
+                    },
+                    {
+                        "text": "Use-quickly",
+                        "opIndex": 2
+                    }
+                ],
+                "options": ["Use", "Use-quickly"],
+                "reachable": true
+            },
+            {
+                "id": 590,
+                "name": "Bank table",
+                "x": 3190,
+                "z": 3443,
+                "level": 0,
+                "distance": 7,
+                "optionsWithIndex": [],
+                "options": [],
+                "reachable": false
+            },
+            {
+                "id": 2213,
+                "name": "Bank booth",
+                "x": 3186,
+                "z": 3444,
+                "level": 0,
+                "distance": 8,
+                "optionsWithIndex": [
+                    {
+                        "text": "Use",
+                        "opIndex": 1
+                    },
+                    {
+                        "text": "Use-quickly",
+                        "opIndex": 2
+                    }
+                ],
+                "options": ["Use", "Use-quickly"],
+                "reachable": true
+            },
+            {
+                "id": 2213,
+                "name": "Bank booth",
+                "x": 3186,
+                "z": 3446,
+                "level": 0,
+                "distance": 10,
+                "optionsWithIndex": [
+                    {
+                        "text": "Use",
+                        "opIndex": 1
+                    },
+                    {
+                        "text": "Use-quickly",
+                        "opIndex": 2
+                    }
+                ],
+                "options": ["Use", "Use-quickly"],
+                "reachable": true
+            },
+            {
+                "id": 2214,
+                "name": "Bank booth",
+                "x": 3180,
+                "z": 3447,
+                "level": 0,
+                "distance": 11,
+                "optionsWithIndex": [],
+                "options": [],
+                "reachable": true
+            },
+            {
+                "id": 2214,
+                "name": "Bank booth",
+                "x": 3181,
+                "z": 3447,
+                "level": 0,
+                "distance": 11,
+                "optionsWithIndex": [],
+                "options": [],
+                "reachable": true
+            },
+            {
+                "id": 2214,
+                "name": "Bank booth",
+                "x": 3182,
+                "z": 3447,
+                "level": 0,
+                "distance": 11,
+                "optionsWithIndex": [],
+                "options": [],
+                "reachable": true
+            },
+            {
+                "id": 590,
+                "name": "Bank table",
+                "x": 3187,
+                "z": 3447,
+                "level": 0,
+                "distance": 11,
+                "optionsWithIndex": [],
+                "options": [],
+                "reachable": true
+            }
+        ],
+        "groundItems": [],
+        "gameMessages": [],
+        "recentDialogs": [],
+        "dialogPagesKept": true,
+        "shop": {
+            "isOpen": false,
+            "title": "",
+            "shopItems": [],
+            "playerItems": []
+        },
+        "bank": {
+            "isOpen": false,
+            "items": [],
+            "noteMode": false
+        },
+        "trade": {
+            "isOpen": false,
+            "screen": null,
+            "partner": null,
+            "myOffer": [],
+            "theirOffer": [],
+            "myAccepted": false,
+            "partnerAccepted": false
+        },
+        "ge": null,
+        "inGame": true,
+        "combatEvents": [],
+        "dialog": {
+            "isOpen": false,
+            "options": [],
+            "isWaiting": false,
+            "allComponents": []
+        },
+        "interface": {
+            "isOpen": false,
+            "interfaceId": -1,
+            "options": [],
+            "debugInfo": []
+        },
+        "modalOpen": false,
+        "modalInterface": -1,
+        "prayers": {
+            "activePrayers": [
+                false,
+                false,
+                false,
+                false,
+                false,
+                false,
+                false,
+                false,
+                false,
+                false,
+                false,
+                false,
+                false,
+                false,
+                false
+            ],
+            "prayerPoints": 90,
+            "prayerLevel": 90
+        },
+        "questTab": [
+            {
+                "name": "Troll Stronghold",
+                "colour": 63488
+            },
+            {
+                "name": "Big Chompy Bird Hunting",
+                "colour": 16252928
+            },
+            {
+                "name": "Tai Bwo Wannai Trio",
+                "colour": 16252928
+            },
+            {
+                "name": "Throne of Miscellania",
+                "colour": 16252928
+            },
+            {
+                "name": "Black Knight's Fortress",
+                "colour": 16252928
+            },
+            {
+                "name": "Cook's Assistant",
+                "colour": 16252928
+            },
+            {
+                "name": "Demon Slayer",
+                "colour": 16252928
+            },
+            {
+                "name": "Rune Mysteries Quest",
+                "colour": 63488
+            },
+            {
+                "name": "Doric's Quest",
+                "colour": 16252928
+            },
+            {
+                "name": "The Restless Ghost",
+                "colour": 63488
+            },
+            {
+                "name": "Goblin Diplomacy",
+                "colour": 16252928
+            },
+            {
+                "name": "Ernest the Chicken",
+                "colour": 16252928
+            },
+            {
+                "name": "Imp Catcher",
+                "colour": 16252928
+            },
+            {
+                "name": "Pirate's Treasure",
+                "colour": 16252928
+            },
+            {
+                "name": "Prince Ali Rescue",
+                "colour": 16252928
+            },
+            {
+                "name": "Romeo & Juliet",
+                "colour": 16252928
+            },
+            {
+                "name": "Sheep Shearer",
+                "colour": 16252928
+            },
+            {
+                "name": "Shield of Arrav",
+                "colour": 16252928
+            },
+            {
+                "name": "The Knight's Sword",
+                "colour": 63488
+            },
+            {
+                "name": "Vampire Slayer",
+                "colour": 16252928
+            },
+            {
+                "name": "Witch's Potion",
+                "colour": 16252928
+            },
+            {
+                "name": "Watch Tower",
+                "colour": 16252928
+            },
+            {
+                "name": "Waterfall Quest",
+                "colour": 63488
+            },
+            {
+                "name": "Witch's House",
+                "colour": 16252928
+            },
+            {
+                "name": "Biohazard",
+                "colour": 16252928
+            },
+            {
+                "name": "Clock Tower",
+                "colour": 16252928
+            },
+            {
+                "name": "Digsite Quest",
+                "colour": 16252928
+            },
+            {
+                "name": "Druidic Ritual",
+                "colour": 63488
+            },
+            {
+                "name": "Dwarf Cannon",
+                "colour": 16252928
+            },
+            {
+                "name": "Family Crest",
+                "colour": 16252928
+            },
+            {
+                "name": "Fight Arena",
+                "colour": 63488
+            },
+            {
+                "name": "Fishing Contest",
+                "colour": 16252928
+            },
+            {
+                "name": "Gertrude's Cat",
+                "colour": 16252928
+            },
+            {
+                "name": "The Grand Tree",
+                "colour": 16252928
+            },
+            {
+                "name": "Hazeel Cult",
+                "colour": 16252928
+            },
+            {
+                "name": "Hero's Quest",
+                "colour": 16252928
+            },
+            {
+                "name": "Holy Grail",
+                "colour": 63488
+            },
+            {
+                "name": "Jungle Potion",
+                "colour": 63488
+            },
+            {
+                "name": "Legends Quest",
+                "colour": 16252928
+            },
+            {
+                "name": "Lost City",
+                "colour": 63488
+            },
+            {
+                "name": "Merlin's Crystal",
+                "colour": 63488
+            },
+            {
+                "name": "Monk's Friend",
+                "colour": 16252928
+            },
+            {
+                "name": "Murder Mystery",
+                "colour": 16252928
+            },
+            {
+                "name": "Observatory Quest",
+                "colour": 16252928
+            },
+            {
+                "name": "Plague City",
+                "colour": 63488
+            },
+            {
+                "name": "Scorpion Catcher",
+                "colour": 16252928
+            },
+            {
+                "name": "Sea Slug Quest",
+                "colour": 16252928
+            },
+            {
+                "name": "Sheep Herder",
+                "colour": 16252928
+            },
+            {
+                "name": "Shilo Village",
+                "colour": 16252928
+            },
+            {
+                "name": "Temple of Ikov",
+                "colour": 16252928
+            },
+            {
+                "name": "The Tourist Trap",
+                "colour": 16252928
+            },
+            {
+                "name": "Tree Gnome Village",
+                "colour": 16252928
+            },
+            {
+                "name": "Tribal Totem",
+                "colour": 16252928
+            },
+            {
+                "name": "Dragon Slayer",
+                "colour": 16252928
+            },
+            {
+                "name": "Elemental Workshop",
+                "colour": 63488
+            },
+            {
+                "name": "Priest in Peril",
+                "colour": 63488
+            },
+            {
+                "name": "Nature Spirit",
+                "colour": 63488
+            },
+            {
+                "name": "Death Plateau",
+                "colour": 63488
+            },
+            {
+                "name": "Regicide",
+                "colour": 16252928
+            },
+            {
+                "name": "Eadgar's Ruse",
+                "colour": 63488
+            },
+            {
+                "name": "Shades of Mortton",
+                "colour": 63488
+            },
+            {
+                "name": "Underground Pass",
+                "colour": 16252928
+            },
+            {
+                "name": "The Fremennik Trials",
+                "colour": 16252928
+            },
+            {
+                "name": "Horror from the Deep",
+                "colour": 16252928
+            },
+            {
+                "name": "Monkey Madness",
+                "colour": 16252928
+            },
+            {
+                "name": "Haunted Mine",
+                "colour": 16252928
+            },
+            {
+                "name": "Troll Romance",
+                "colour": 16252928
+            },
+            {
+                "name": "In Search of the Myreque",
+                "colour": 16252928
+            },
+            {
+                "name": "Creature of Fenkenstrain",
+                "colour": 16252928
+            }
+        ],
+        "isSkulled": false,
+        "autoRetaliateEnabled": true,
+        "specialEnergy": 100,
+        "specialActive": false,
+        "opFeedback": {
+            "mapFlagUnsetCount": 2,
+            "lastMapFlagUnsetTick": 41,
+            "opRejectedCount": 1,
+            "lastOpRejectedTick": 12
+        },
+        "tickEnd": true
+    }
+}

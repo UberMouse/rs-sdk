@@ -28,6 +28,7 @@ import { errMessage } from '../util';
 import shop from '../../tasks/shop';
 import { fetchKit, keepKit, needLabel, shortBankNeeds, shortNeeds } from './kit';
 import { atCounter } from './counter';
+import { healUp } from './feed';
 import { declineOldTrade } from './old-trade';
 import { emitPhaseEnd, runPhase } from './phase-run';
 import { dropOwedPrayers, noteFoundPrayers, dropOwnPrayers, noteOwnPrayers } from './own-prayers';
@@ -113,6 +114,7 @@ async function playPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanResult>
                 selectPhase(run, s, v, rails.skip, planReads) ??
                 (rails.skipYields ? selectPhase(run, s, v, null, planReads) : null) ??
                 stillWanted(fled, s, v);
+            if (chosen && (await healUp(run, chosen.phase, helper => new PhaseStop(run, helper)))) continue;
             const escaped: Refused | null = fled;
             fled = null;
             roomFor = null;
@@ -291,6 +293,7 @@ async function playPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanResult>
                       decision,
                       phaseUntil: stop.phaseUntil,
                       before: s,
+                      left,
                       after,
                       ...(def.progress && {
                           progress: { before: startedAt, after: progressAt(run, viewOf(run, after ?? s)) },
@@ -571,14 +574,17 @@ class PhaseStop {
     /** One clock for the plan's stops and the phase's watchdog and durations. */
     readonly now = () => (this.checkedAt = this.run.now());
 
+    /** The plan's `--until` stops alone. */
+    planStop(s: BotWorldState): string | null {
+        this.planEnd = stopMet(this.run, s, this.checkedAt);
+        return this.planEnd?.reason ?? null;
+    }
+
     check(state: BotWorldState): string | ExternalEnd | null {
         const { run, phase } = this;
         const s = observe(run, state);
-        const stopped = stopMet(run, s, this.checkedAt);
-        if (stopped) {
-            this.planEnd = stopped;
-            return stopped.reason;
-        }
+        const stopped = this.planStop(s);
+        if (stopped) return stopped;
         try {
             const v = viewOf(run, s);
             const planUntil = run.def.until;

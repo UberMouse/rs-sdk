@@ -31,6 +31,9 @@ const REPORT_LINES = 15;
 export const KEPT_LINES = 40;
 const LINE_CHARS = 500;
 
+/** How a message without a finding begins. */
+export const NOT_URGENT = 'Nothing urgent';
+
 /** What is not sent yet, as it is kept over a restart of the supervisor. */
 export interface Owed {
     findings: string[];
@@ -102,7 +105,7 @@ export class WakeQueue {
         return [
             findings.length > 0
                 ? `The run of ${this.bot} needs a look (${this.dir}/supervise.log):`
-                : `Nothing urgent from the run of ${this.bot}: legs that ended over their figure or short of their goal, and work that has none (${this.dir}/supervise.log):`,
+                : `${NOT_URGENT} from the run of ${this.bot}: legs that ended over their figure or short of their goal, and work that has none (${this.dir}/supervise.log):`,
             ...latest(findings, WAKE_LINES, this.left.findings),
             ...(findings.length > 0 && reports.length > 0 ? ['Not urgent, since the last message:'] : []),
             ...latest(reports, REPORT_LINES, this.left.reports),

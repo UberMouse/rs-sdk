@@ -5,17 +5,24 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { memoryDeaths } from '../lib/deaths';
+import { type ItemSpec, pattern } from '../lib/intents';
 import type { PlanResult, PlanView } from '../lib/plan';
 import { restockBook } from '../lib/restock';
 import { type FailureLedger, type LegFailure } from '../lib/leg-failures';
 import { type Leg, type LegSpec } from '../lib/route';
+import { pursePlanned } from '../lib/route-coins';
 import { type RouteResult } from '../lib/route-result';
 import { runRoute } from '../lib/route-run';
 import { routeView } from '../lib/route-view';
 import { loadRoute, loadRoutePlans } from '../lib/run-cli';
+import { TELEPORT_KIT } from '../lib/teleport-kit';
 import { MAX_XP, xpForLevel } from '../lib/xp';
+import { FIRST_VISIT } from '../plans/guild-runes-ironman';
 import { herbloreLaws } from '../plans/guild-runes-rc';
+import { IRONMAN_COINS } from '../plans/knight-coins';
+import { runesCost } from '../plans/lib/guild-runes';
 import { naturesRest } from '../plans/lib/ironman';
+import { coinsWanted } from '../plans/mortton-temple';
 import { type Account, chainAccounts, stateOf, viewOf } from './routes-chain';
 
 const { def } = await loadRoute('ironman');
@@ -60,7 +67,8 @@ const bankDelta = (from: Account, to: Account): Record<string, number> => {
     return moved;
 };
 
-type Run = Partial<PlanResult> & { account: Account };
+/** `cut`: the process is stopped by a signal in the leg's run, which ends no more. */
+type Run = Partial<PlanResult> & { account: Account; cut?: true };
 const MAXED = Object.fromEntries(SKILLS.map(s => [s, MAX_XP]));
 let files = 0;
 /** Processes one after another on the same files. `play` is a leg's run: what it leaves, and how it ended (done when not said). */
@@ -83,11 +91,18 @@ function route(
     const process = async (): Promise<{ ran: string[]; result: RouteResult }> => {
         const ran: string[] = [];
         at.now += 60_000;
+        const restocks = restockBook({ path, warn: () => {}, now: () => at.now });
+        const cutOff = Promise.withResolvers<RouteResult>();
         const run = ({ leg, purse }: { leg: LegSpec; purse: PlanView['purse'] }) => {
             ran.push(leg.name);
             const before = at.account;
-            const { account, ...end } = play(leg.name, before, purse);
+            const { account, cut, ...end } = play(leg.name, before, purse);
             at.account = account;
+            if (cut) {
+                restocks.said();
+                cutOff.resolve({ stop: { kind: 'stopped' } } as unknown as RouteResult);
+                return new Promise<never>(() => {});
+            }
             const gained = SKILLS.flatMap((s): [string, number][] => {
                 const n = xpOf(account, s) - xpOf(before, s);
                 return n > 0 ? [[s, n]] : [];
@@ -99,7 +114,7 @@ function route(
                 ...end,
             } as PlanResult);
         };
-        const result = await runRoute(
+        const running = runRoute(
             { name: 'supplies', legs },
             {
                 bot: 't',
@@ -116,11 +131,11 @@ function route(
                 goOn: {
                     deaths: memoryDeaths(),
                     source: spec => planOf(spec)?.source,
-                    restocks: restockBook({ path, warn: () => {}, now: () => at.now }),
+                    restocks,
                 },
             },
         );
-        return { ran, result };
+        return { ran, result: await Promise.race([running, cutOff.promise]) };
     };
     return { at, process };
 }
@@ -552,6 +567,179 @@ describe('the visit for the teleport runes counts once', () => {
         );
         const ran = [(await r.process()).ran, (await r.process()).ran].flat();
         expect(ran.filter(l => l.startsWith('guild-runes-teleport'))).toEqual(['guild-runes-teleport']);
+    });
+});
+
+const begins = (a: Account, quest: string): Account => ({ ...a, begun: [...a.begun, quest] });
+const ends = (a: Account, quest: string): Account => ({ ...a, done: [...a.done, quest] });
+
+describe("part 6's runes are looked for twice", () => {
+    const EARLY = 'guild-runes-early';
+    const LATE = 'guild-runes';
+    const LEGS = named('read-scroll', EARLY, 'lost-city', LATE, 'death-plateau');
+    const NATURE = 'Nature rune';
+    /** c6fresh2 with the scroll read: 98 Laws, 199 Natures and 188,688 coins. */
+    const start = startOf('lost-city');
+    const WANTED: Record<string, number> = Object.fromEntries(
+        Object.entries(FIRST_VISIT).map(([rune, n]) => [rune, n(viewOf(start))]),
+    );
+    const visit = (a: Account, natures: number) =>
+        Object.entries(WANTED).reduce(
+            (x, [rune, want]) =>
+                withRunes(x, rune, rune === NATURE ? Math.min(want, runesOf(a, rune) + natures) : want),
+            a,
+        );
+    interface Game {
+        /** Natures on the shelf at the early visit; the late one finds a full shelf. */
+        shelf?: number;
+        /** What the legs between cast of each rune. */
+        cast?: Record<string, number>;
+        /** The leg whose first run is cut off, or fails, with nothing done. */
+        cut?: string;
+        fails?: string;
+        from?: Account;
+        legs?: Leg[];
+    }
+    /** What two processes play up to Death Plateau, and the Natures after each visit. */
+    const played = async ({ shelf = 1_000, cast = {}, cut, fails, from = start, legs = LEGS }: Game) => {
+        const natures: number[] = [];
+        let toCut = cut;
+        const r = route(legs, from, (leg, a) => {
+            if (leg === toCut) {
+                toCut = undefined;
+                return { account: a, cut: true };
+            }
+            if (leg === fails) return { account: a, status: 'failed', reason: 'the way there was not found' };
+            if (leg === EARLY || leg === LATE) {
+                const after = visit(a, leg === EARLY ? shelf : 1_000);
+                natures.push(runesOf(after, NATURE));
+                return { account: after };
+            }
+            if (leg === 'lost-city') {
+                const spent = Object.entries(cast).reduce(
+                    (x, [rune, n]) => withRunes(x, rune, runesOf(x, rune) - n),
+                    a,
+                );
+                return { account: ends(spent, 'zanaris') };
+            }
+            return { account: begins(a, 'death') };
+        });
+        const ran = [...(await r.process()).ran, ...(await r.process()).ran];
+        return { ran: ran.filter((l, i) => l !== 'death-plateau' && l !== ran[i - 1]), natures };
+    };
+
+    test('a full shelf: the early visit brings all, and what is cast after it sends nobody back', async () => {
+        const all = { ran: [EARLY, 'lost-city'], natures: [WANTED[NATURE]!] };
+        expect(await played({})).toEqual(all);
+        // c6fresh2 cast 3 Laws, 2 Water and 1 Earth up to there
+        expect(await played({ cast: { 'Law rune': 3, 'Water rune': 2, 'Fire rune': 2, 'Air rune': 30 } })).toEqual(all);
+        expect(await played({ cast: { 'Law rune': 20, 'Water rune': 60, 'Fire rune': 30 } })).toEqual(all);
+    });
+    test.each([0, 150])('%i Natures on it: the later visit goes for the rest', async shelf => {
+        const { ran, natures } = await played({ shelf });
+        expect(ran).toEqual([EARLY, 'lost-city', LATE]);
+        expect(natures).toEqual([199 + shelf, WANTED[NATURE]!]);
+    });
+    const shortOf = (n: number) => played({ shelf: WANTED[NATURE]! - 199 - n });
+    test('ten Natures short are the spare ones, eleven are fetched', async () => {
+        expect((await shortOf(10)).ran).toEqual([EARLY, 'lost-city']);
+        expect((await shortOf(11)).ran).toEqual([EARLY, 'lost-city', LATE]);
+    });
+    test('too many Laws cast: the later visit goes for them', async () => {
+        expect((await played({ cast: { 'Law rune': 21 } })).ran).toContain(LATE);
+    });
+    test('cut off in the visit it is made again, cut off after it the shelf is not asked twice', async () => {
+        expect((await played({ cut: EARLY })).ran).toEqual([EARLY, 'lost-city']);
+        expect(await played({ cut: 'lost-city', shelf: 0 })).toEqual({
+            ran: [EARLY, 'lost-city', LATE],
+            natures: [199, WANTED[NATURE]!],
+        });
+    });
+    test('the way there not found: Lost City is played all the same, and the later visit brings the runes', async () => {
+        const { ran, natures } = await played({ fails: EARLY });
+        expect(ran).toEqual([EARLY, 'lost-city', LATE]);
+        expect(natures).toEqual([WANTED[NATURE]!]);
+    });
+    test('cut off before it, the visit is still to come', async () => {
+        const from = { ...start, pack: [...start.pack, { name: 'A magic scroll', id: 1505, count: 1 }] };
+        expect((await played({ from, cut: 'read-scroll' })).ran[0]).toBe('read-scroll');
+        expect((await played({ from, cut: 'read-scroll' })).ran).toContain(EARLY);
+    });
+    test('with Lost City begun or done, or from a later leg, only the later visit is made, as before', async () => {
+        for (const how of [begins, ends])
+            expect((await played({ from: how(start, 'zanaris') })).ran.filter(l => l !== 'lost-city')).toEqual([LATE]);
+        const legs = named(LATE, 'death-plateau');
+        expect((await played({ legs, from: startOf(LATE) })).ran).toEqual([LATE]);
+    });
+
+    describe('the coins of the legs between', () => {
+        const leg = def.legs[legNo(EARLY)]!;
+        const DAGGER = 30_300;
+        const PICKAXE = 32_000;
+        const viewWith = (coins: number) => {
+            const v = viewOf(withRunes(start, 'Coins', coins));
+            return { ...v, purse: pursePlanned(def.legs, leg, v) };
+        };
+        /** The coins its bank stop leaves alone. */
+        const keeps = (v: PlanView) => {
+            const stop = planOf(leg)!.def.phases.find(p => p.name === 'bank-coins')!;
+            const { deposit: back } = (stop.params as (v: PlanView) => { deposit?: { count: number }[] })(v);
+            return back![0]!.count;
+        };
+
+        test('the dagger, the temple and the pickaxe keep theirs, by what each leg asks', () => {
+            const v = viewWith(188_688);
+            expect(v.purse.keep).toBeGreaterThanOrEqual(DAGGER + PICKAXE);
+            expect(keeps(v)).toBe(v.purse.keep + coinsWanted(v));
+            expect(coinsWanted(v)).toBeGreaterThan(30_000);
+            // what the runes take at a full shelf is there, with c6fresh2's coins and with no more than the knights top up to
+            for (const coins of [188_688, IRONMAN_COINS])
+                expect(coins - keeps(viewWith(coins))).toBeGreaterThan(runesCost(v, FIRST_VISIT));
+        });
+        test('the temple done takes none', () => {
+            const v = viewOf(withXp(withRunes(start, 'Coins', 188_688), { Crafting: MAX_XP }));
+            const planned = { ...v, purse: pursePlanned(def.legs, leg, v) };
+            expect(keeps(planned)).toBe(planned.purse.keep);
+        });
+        test('coins that reach fewer than 50 Natures make no visit, and it earns none', () => {
+            const v = viewWith(0);
+            const few = { 'Law rune': FIRST_VISIT['Law rune'], 'Fire rune': FIRST_VISIT['Fire rune'] };
+            const rest = { ...few, 'Water rune': FIRST_VISIT['Water rune'], 'Air rune': FIRST_VISIT['Air rune'] };
+            const least =
+                v.purse.keep + coinsWanted(v) + runesCost(v, rest) + runesCost(v, { [NATURE]: () => 199 + 50 });
+            expect([least - 1, least].map(n => leg.until(viewWith(n)))).toEqual([true, false]);
+            expect(leg.coins).toBeUndefined();
+        });
+        test("the legs up to part 6 keep the later visit's coins only while its runes are missing", () => {
+            const dagger = def.legs[legNo('buy-dragon-dagger')]!;
+            const keep = (a: Account) => pursePlanned(def.legs, dagger, viewOf(ends(a, 'zanaris'))).keep;
+            expect(keep(start) - keep(visit(start, 0))).toBeGreaterThan(10_000);
+        });
+    });
+
+    test("Lost City's tools and the runes of its cast stay in the pack", () => {
+        const { depositAllExcept } = (
+            planOf(LEGS[1]!)!.def.phases[0]!.params as (v: PlanView) => { depositAllExcept: ItemSpec[] }
+        )(viewOf(start));
+        const kept = (name: string) => depositAllExcept.some(i => pattern(i, viewOf(start)).test(name));
+        for (const name of ['Knife', 'Adamant axe', ...TELEPORT_KIT, NATURE, 'Coins'])
+            expect([name, kept(name)]).toEqual([name, true]);
+        expect(kept('Bucket')).toBe(false);
+    });
+
+    test('with nothing to fetch at the Guild the way from the mine to Yanille casts', () => {
+        const way = def.legs[legNo('magic-smithing-99')]!.prep!.find(p => p.name === 'to-yanille');
+        const at = (spot: Account['at']) => way!.until(viewOf({ ...startOf('buy-pickaxe'), at: spot }));
+        expect(way!.spells).toEqual({});
+        expect(at([2995, 9846, 0])).toBe(false);
+        // the Guild, the bank, the anvil and the rocks: a restart in the loop goes on there
+        for (const spot of [
+            [2595, 3088, 1],
+            [2613, 3092, 0],
+            [2613, 3080, 0],
+            [2631, 3142, 0],
+        ] as const)
+            expect(at([...spot])).toBe(true);
     });
 });
 

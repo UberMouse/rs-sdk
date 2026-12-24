@@ -6,7 +6,7 @@
 // teleport runes and Lost City's knife and axe.
 import { ITEM_SPAWNS } from '@conductor/lib/item-spawns';
 import { TELEPORT_KIT } from '@conductor/lib/teleport-kit';
-import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
+import { definePlan, type Phase, phase, type PlanView } from '@conductor/lib/plan';
 import { bankAt, topUp, upTo } from '@conductor/plans/lib/phases';
 import { owned } from '@conductor/plans/lib/ironman';
 import { DWELLBERRIES } from '@conductor/plans/lib/named';
@@ -69,44 +69,56 @@ export default definePlan({
             // only what the bank happens to hold: the phases below buy and pick up the rest
             { optionalItems: [...Object.keys(PLAGUE_KIT), ...BANKED, ...TELEPORT_KIT, 'Knife'] },
         ),
+        ...kitShopping(short),
+    ],
+});
+
+/**
+ * Buys or picks what is short of the kit, by `lacks`, where `at` holds: here, and in the quest
+ * for what a bank did not hold (its phases named `kit-`).
+ */
+export function kitShopping(
+    lacks: (v: PlanView, item: string) => number,
+    at: (v: PlanView) => boolean = () => true,
+    prefix = '',
+): Phase[] {
+    const groceries = (v: PlanView) => lacks(v, 'Bucket of milk') > 0 || lacks(v, 'Chocolate dust') > 0;
+    const ropeless = (v: PlanView) => lacks(v, 'Rope') > 0 && owned(v, 'Rope') < 1;
+    return [
         // two on each store's shelf, one back in 100 ticks: the second store is asked for the rest
         shopping(
             v => ({
                 npc: 'Shop keeper',
                 at: { x: 3218, z: 3413 },
-                buy: [{ item: 'Bucket', count: Math.max(1, short(v, 'Bucket')) }],
+                buy: [{ item: 'Bucket', count: Math.max(1, lacks(v, 'Bucket')) }],
             }),
             {
-                name: 'buckets',
-                when: v => coins(v) && short(v, 'Bucket') > 0,
+                name: `${prefix}buckets`,
+                when: v => at(v) && coins(v) && lacks(v, 'Bucket') > 0,
                 obtains: ['Bucket'],
                 onFail: 'retry',
                 maxFails: 3,
             },
-            v => (groceriesShort(v) ? funch : owned(v, 'Rope') < 1 ? AEMAD : PICK_GRASS.area),
+            v => (groceries(v) ? funch : ropeless(v) ? AEMAD : PICK_GRASS.area),
         ),
         shopping(
             v => ({
                 npc: 'Heckel Funch',
                 at: funch,
                 buy: ['Bucket of milk', 'Chocolate dust']
-                    .filter(i => short(v, i) > 0)
+                    .filter(i => lacks(v, i) > 0)
                     .map(item => ({ item, count: 1 })),
             }),
             {
-                name: 'groceries',
-                when: v => coins(v) && groceriesShort(v),
+                name: `${prefix}groceries`,
+                when: v => at(v) && coins(v) && groceries(v),
                 obtains: ['Bucket of milk', 'Chocolate dust'],
             },
         ),
         shopping(
             { npc: 'Aemad', at: AEMAD, buy: [{ item: 'Rope', count: 1 }] },
-            { name: 'rope', when: v => coins(v) && owned(v, 'Rope') < 1 },
+            { name: `${prefix}rope`, when: v => at(v) && coins(v) && ropeless(v) },
         ),
-        phase(pickup, PICK_GRASS, { name: 'snape', when: v => short(v, GRASS) > 0 }),
-    ],
-});
-
-function groceriesShort(v: PlanView) {
-    return short(v, 'Bucket of milk') > 0 || short(v, 'Chocolate dust') > 0;
+        phase(pickup, PICK_GRASS, { name: `${prefix}snape`, when: v => at(v) && lacks(v, GRASS) > 0 }),
+    ];
 }

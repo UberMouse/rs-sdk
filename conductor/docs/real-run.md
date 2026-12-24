@@ -41,7 +41,8 @@ The settings are kept: every later start is `start <name>`. Arguments for `super
 behind a second one, both with `--route`: `-- --hang 30 -- --until ticks:9000`.
 
 `start` first sends a message that says so, and starts nothing where that is not taken. It refuses while another bot plays on the
-same remote server from this machine, from whatever checkout, and names it. There is no way past it: stop the public test run
+same remote server from this machine, from whatever checkout, and names it; the accounts named `UberBot<n>` do not count
+([`parallel-bots.md`](parallel-bots.md), Several bots on the public server). There is no way past it: stop the public test run
 before the real start. The other way round nothing refuses: a `supervise.ts` or a client started by hand beside the real run logs
 in, so start none.
 
