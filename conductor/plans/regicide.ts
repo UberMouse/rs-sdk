@@ -42,6 +42,7 @@ import {
     started,
     talk,
     task,
+    toCond,
     use,
     who,
     wieldBest,
@@ -102,7 +103,8 @@ const guardUnread: Cond = v => v.timesDone('guard') > v.timesDone('journal-guard
 const guardDead = any(journalOfGuard, guardUnread);
 const campFound = from('regicide_entered_camp');
 const tyrasDead = any(from('regicide_killed_tyras'), all(did('catapult').some, not(heldId(FUSED))));
-const reported = any(from('regicide_reported_iorwerth'), 'Iorwerths message');
+/** The letter, not the stage: Arianwyn and the king both want it, and Lord Iorwerth has another when it is lost. */
+const reported = toCond('Iorwerths message');
 const metArianwyn = any(from('regicide_spoken_arianwyn'), said(/Deliver your message, act normal/));
 
 // --- what the bomb is made of: a thing is behind once it, or what it went into, is held ---
