@@ -36,4 +36,10 @@ describe('shilo-village', () => {
         expect(picked({ runs: 1, statuses: { failed: 1 } })).toBe(true);
         expect(picked({ runs: 1, statuses: { done: 1 } })).toBe(false);
     });
+
+    test('the bot steps back from the dolmen after each touch, before it touches it again', () => {
+        const names = plan.phases.map(p => p.name);
+        expect(names.indexOf('dolmen-back')).toBe(names.indexOf('dolmen') - 1);
+        expect(names.indexOf('nazastarool')).toBeLessThan(names.indexOf('dolmen-back'));
+    });
 });

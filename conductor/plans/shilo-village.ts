@@ -195,6 +195,11 @@ export default questSteps(ID, {
             ),
             stage(
                 corpse.none,
+                // Nazastarool rises five to eight ticks after the page: the game holds the bot that long, so this step ends once he is up.
+                go('dolmen-back', [2892, 9483], [just('dolmen'), not(nazastarool), posZ.gt(9480), posZ.le(9512)], {
+                    tol: 0,
+                    skip: 4,
+                }),
                 op(
                     'dolmen',
                     'Tomb dolmen',
