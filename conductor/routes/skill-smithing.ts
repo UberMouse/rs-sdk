@@ -1,0 +1,121 @@
+// Smithing 99 on a fresh Iron Man, with Magic 99 on the way when the Magic Guild's shelf reaches it. Coins at Ardougne, Magic 66
+// through the bars of Port Sarim jail (the Guild's door), a first look at the Nature runes. Enough of them: the superheat loop
+// between Port Khazard and Yanille to Magic 99, then the Knight's Sword and the rest of Smithing. Too few (`short-shelf`): the
+// legs for Magic end by themselves, and Smithing goes on with the runes there are and Ardougne's furnace, which needs none.
+import type { PlanView } from '@conductor/lib/plan';
+import { defineRoute } from '@conductor/lib/route';
+import { onTutorialIsland } from '@conductor/lib/route-bank';
+import { ADAMANT_COINS } from '@conductor/plans/adamant-pickaxe';
+import { hasGoodPick } from '@conductor/plans/buy-pickaxe';
+import { FIRST_STOP_COINS, JAIL_CHAOS } from '@conductor/plans/fresh-knights';
+import { ownsStaff } from '@conductor/plans/guild-look';
+import { REDBERRY_PIE } from '@conductor/plans/lib/named';
+import { inEast } from '@conductor/plans/lib/sail';
+import { begun } from '@conductor/plans/lib/view';
+import { NATURE_COINS } from '@conductor/plans/market-coins';
+import talk from '@conductor/tasks/talk';
+
+// Each `until` also holds once a later leg has begun: a restart never goes back for coins that are spent.
+const casting = (v: PlanView) => v.level('Magic') > 1;
+const magicDone = (v: PlanView) => v.level('Magic') >= 99;
+const done = (v: PlanView) => v.level('Smithing') >= 99;
+const sword = (v: PlanView) => begun(v, 'squire');
+/** The loop has begun: nothing else takes Smithing past the bronze's 17 before the sword. */
+const looping = (v: PlanView) => v.level('Smithing') >= 25;
+
+export default defineRoute({
+    name: 'skill-smithing',
+    legs: [
+        {
+            name: 'skip-tutorial',
+            task: talk,
+            params: { npc: 'RuneScape Guide', choices: ['Yes'] },
+            until: v => !onTutorialIsland(v.x, v.z),
+            maxTicks: 200,
+        },
+        {
+            name: 'first-coins',
+            plan: 'fresh-knights',
+            until: v => (v.coins >= FIRST_STOP_COINS && v.inv('Chaos rune') >= JAIL_CHAOS) || casting(v),
+            maxTicks: 9_000,
+        },
+        { name: 'magic-66', plan: 'jail-magic', until: v => v.level('Magic') >= 66, maxTicks: 4_000 },
+        {
+            name: 'smithing-15',
+            plan: 'smithing-15',
+            until: v => v.level('Smithing') >= 15 && v.level('Mining') >= 31,
+            maxTicks: 4_000,
+        },
+        {
+            name: 'pickaxe',
+            plan: 'adamant-pickaxe',
+            coins: v => (hasGoodPick(v) ? 0 : ADAMANT_COINS),
+            until: hasGoodPick,
+            maxTicks: 3_000,
+        },
+        // Reads the shelf before any coins are earned for it.
+        {
+            name: 'guild-look',
+            plan: 'guild-look',
+            until: v => ownsStaff(v) || looping(v),
+            deadEnds: ['no-staff'],
+            maxTicks: 3_000,
+        },
+        {
+            name: 'nature-coins',
+            plan: 'market-coins',
+            until: v => v.coins >= NATURE_COINS || looping(v),
+            deadEnds: ['short-shelf'],
+            standIn: 'smithing-loop',
+            maxTicks: 9_000,
+        },
+        {
+            name: 'magic-99',
+            plan: 'khazard-fresh',
+            until: v => magicDone(v) || done(v),
+            deadEnds: ['short-shelf', 'no-natures', 'no-staff'],
+            standIn: 'smithing-loop',
+            maxTicks: 25_000,
+        },
+        { name: 'back-east', plan: 'back-east', until: v => inEast(v) || sword(v), maxTicks: 2_500 },
+        {
+            name: 'sword-prep',
+            plan: 'sword-pie',
+            deadEnds: ['no-shell'],
+            until: v => sword(v) || (v.inv(REDBERRY_PIE) > 0 && v.inv('Iron bar') >= 2),
+            maxTicks: 5_000,
+        },
+        {
+            name: 'knights-sword',
+            plan: 'knights-sword-stall',
+            until: v => v.questDone('squire'),
+            maxTicks: 4_500,
+        },
+        {
+            name: 'smithing-loop',
+            plan: 'khazard-smithing',
+            until: done,
+            deadEnds: ['no-natures', 'no-staff'],
+            standIn: 'smithing-99',
+            maxTicks: 25_000,
+        },
+        {
+            name: 'smithing-furnace',
+            plan: 'furnace-looks',
+            until: done,
+            deadEnds: ['natures'],
+            standIn: 'smithing-99',
+            maxTicks: 25_000,
+        },
+        // After a look that found runes, or the end of them.
+        {
+            name: 'smithing-loop-2',
+            plan: 'khazard-smithing',
+            until: done,
+            deadEnds: ['no-natures', 'no-staff'],
+            standIn: 'smithing-99',
+            maxTicks: 25_000,
+        },
+        { name: 'smithing-99', plan: 'furnace-platebodies', until: done, maxTicks: 30_000 },
+    ],
+});

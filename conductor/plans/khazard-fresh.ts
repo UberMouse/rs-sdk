@@ -1,79 +1,95 @@
-// khazard-platebodies for an account that comes with some of its Nature runes and earns the rest as it goes: the Magic
-// Guild's store is beside the Yanille anvil, so between two loads the banked coins of the alched platebodies are spent there.
-// It starts at Mining 31, with an Adamant pickaxe.
+// khazard-platebodies to Magic 99, or (plans/khazard-smithing.ts) to Smithing 99, for an account that comes with some of its Nature runes and earns the rest as it goes: every
+// platebody is alched, and between two loads the banked coins are spent at the Magic Guild, beside the Yanille anvil. It starts
+// at Smithing 15 and Mining 31. When the Guild's shelf does not reach Magic 99 it ends `short-shelf`.
 import { definePlan, levelAtLeast, phase, type PlanView } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
 import khazard from '@conductor/plans/khazard-platebodies';
-import {
-    barsShort,
-    buyEntries,
-    GUILD_STORE,
-    MAGIC_PER_CAST,
-    magicSmithingDone,
-    owned,
-    runePrice,
-    xpOf,
-} from '@conductor/plans/lib/ironman';
-import { upTo } from '@conductor/plans/lib/phases';
+import { barsShort, buyEntries, GUILD_STORE, owned, runePrice } from '@conductor/plans/lib/ironman';
 import { IRON_PLATEBODY } from '@conductor/plans/lib/named';
-import { MAX_XP } from '@conductor/lib/xp';
+import { NATURE, naturesForMagic, onShelf, shortShelf } from '@conductor/plans/lib/nature-shelf';
+import { upTo } from '@conductor/plans/lib/phases';
+import { nearSpot } from '@conductor/plans/lib/view';
 import bank from '@conductor/tasks/bank';
 import shop from '@conductor/tasks/shop';
 import travel from '@conductor/tasks/travel';
 
-const NATURE = 'Nature rune';
 const STAFF = 'Staff of fire';
-const NATURE_COST = 20;
 /** A load's 25 casts and its 5 platebodies. */
 const LOAD = 30;
-/** Runes a visit must be able to pay for at an emptied shelf's price: under a load it is not worth the 50 ticks. */
-const VISIT_COINS = LOAD * runePrice(NATURE_COST, 1000);
+/** What a load costs at an emptied shelf's price (20 a rune, six times over): with less a visit brings under a load. */
+const VISIT_COINS = LOAD * runePrice(20, 1000);
 const yanille = { ...place('bank:yanille-bank').area(3), level: 0 };
+const ROCKS = { x: 2631, z: 3142 };
+/** khazard-platebodies' ways to leave platebodies unalched while the runes do not cover all of Smithing. */
+const LEFT_OUT = new Set(['to-mine-dropping', 'drop-rest']);
 
-/** Natures to both 99s: every ore's cast and every platebody's. */
-export const naturesLeft = (v: PlanView): number => {
-    const bars = Math.max(barsShort(v), Math.ceil(Math.max(0, MAX_XP - xpOf(v, 'Magic')) / MAGIC_PER_CAST));
-    return Math.ceil(bars * 1.2);
-};
-const short = (v: PlanView) => Math.max(0, naturesLeft(v) - owned(v, NATURE));
 /** Before the runes take the last coin. */
-const staff = (v: PlanView) => (v.held(STAFF) + owned(v, STAFF) === 0 ? [{ item: STAFF, count: 1, minCount: 0 }] : []);
+const staff = (v: PlanView) =>
+    v.held(STAFF) + (v.bank(STAFF) ?? 0) === 0 ? [{ item: STAFF, count: 1, minCount: 0 }] : [];
 const inStore = (v: PlanView) => v.within({ ...GUILD_STORE, radius: 6 });
 /** Between two loads: nothing to heat or to forge is held. */
 const between = (v: PlanView) => v.inv('Iron ore') + v.inv('Iron bar') === 0;
-/** Too few for the platebodies held and the next load. */
-const low = (v: PlanView) => owned(v, NATURE) < Math.min(LOAD + v.inv(IRON_PLATEBODY), naturesLeft(v));
-/** The shelf gave less than the coins would have paid for: nothing more is asked of it before the next low. */
-const bought = (v: PlanView) => v.last?.phase === 'top-up';
-const paid = (v: PlanView) => owned(v, 'Coins') >= VISIT_COINS;
-const topUp = (v: PlanView) =>
-    !magicSmithingDone(v) && short(v) > 0 && paid(v) && !bought(v) && (inStore(v) || (between(v) && low(v)));
+/** Nobody has looked yet: the shelf is seen before the first load. */
+const unseen = (v: PlanView) => onShelf(v) === undefined;
+const justBought = (v: PlanView) => v.last?.phase === 'top-up';
 
-export default definePlan({
-    ...khazard,
-    name: 'khazard-fresh',
-    description: `${khazard.description}, the Nature runes topped up at the Magic Guild from the alched coins`,
-    requires: {
-        ...Object.fromEntries(Object.entries(khazard.requires ?? {}).filter(([why]) => !why.startsWith('Mining '))),
-        ...levelAtLeast('Mining', 31),
-    },
-    phases: [
-        phase(
-            bank,
-            { area: yanille, withdraw: [upTo('Coins', 1_000_000)] },
-            { name: 'take-coins', when: v => topUp(v) && (v.bank('Coins') ?? 0) > 0 && !inStore(v) },
-        ),
-        phase(
-            travel,
-            { to: GUILD_STORE, tolerance: 3 },
-            { name: 'to-store', when: v => topUp(v) && !inStore(v) && v.coins >= VISIT_COINS },
-        ),
-        phase(shop, v => ({ npc: 'Magic Store owner', buy: [...staff(v), ...buyEntries(NATURE, short(v))] }), {
-            name: 'top-up',
-            when: v => topUp(v) && inStore(v) && v.coins > 0,
-            onFail: 'continue',
-            obtains: [NATURE, STAFF],
-        }),
-        ...khazard.phases,
-    ],
-});
+/** The loop to 99 in `goal`. For Smithing the runes only heat ore, and platebodies are alched when they cover those too. */
+export function natureLoop(name: string, goal: 'Magic' | 'Smithing') {
+    const magic = goal === 'Magic';
+    const trained = (v: PlanView) => v.level(goal) >= 99;
+    const wanted = (v: PlanView) => (magic ? naturesForMagic(v) : barsShort(v));
+    const short = (v: PlanView) => Math.max(0, wanted(v) - owned(v, NATURE));
+    /** Too few for the platebodies held and the next load. */
+    const low = (v: PlanView) => owned(v, NATURE) < Math.min(LOAD + v.inv(IRON_PLATEBODY), wanted(v));
+    const topUp = (v: PlanView) =>
+        !trained(v) &&
+        short(v) > 0 &&
+        !justBought(v) &&
+        (inStore(v) ? v.coins > 0 : between(v) && low(v) && (unseen(v) || owned(v, 'Coins') >= VISIT_COINS));
+    return definePlan({
+        ...khazard,
+        name,
+        description: `Iron at Port Khazard superheated, platebodies at Yanille, Nature runes topped up at the Magic Guild, to ${goal} 99`,
+        until: v => trained(v) && between(v) && (v.inv(IRON_PLATEBODY) === 0 || v.inv(NATURE) === 0),
+        // Only between two loads: what is heated is forged first.
+        deadEnds: {
+            ...khazard.deadEnds,
+            ...(magic && { 'short-shelf': (v: PlanView) => shortShelf(v) && between(v) && low(v) }),
+        },
+        requires: {
+            ...Object.fromEntries(
+                Object.entries(khazard.requires ?? {}).filter(([why]) => !/^(Mining|Smithing) /.test(why)),
+            ),
+            ...levelAtLeast('Smithing', 15),
+            ...levelAtLeast('Mining', 31),
+        },
+        phases: [
+            phase(
+                bank,
+                { area: yanille, withdraw: [upTo('Coins', 1_000_000)] },
+                { name: 'take-coins', when: v => topUp(v) && !inStore(v) && (v.bank('Coins') ?? 0) > 0 },
+            ),
+            phase(travel, { to: GUILD_STORE, tolerance: 3 }, { name: 'to-store', when: v => topUp(v) && !inStore(v) }),
+            phase(
+                shop,
+                v => ({ npc: 'Magic Store owner', patience: 0, buy: [...staff(v), ...buyEntries(NATURE, short(v))] }),
+                {
+                    name: 'top-up',
+                    when: v => topUp(v) && inStore(v),
+                    onFail: 'continue',
+                    obtains: [NATURE, STAFF],
+                },
+            ),
+            ...khazard.phases
+                .filter(p => !magic || !LEFT_OUT.has(p.name))
+                // for Magic every platebody is alched on the run back, however few the runes are
+                .map(p =>
+                    magic && p.name === 'to-mine'
+                        ? { ...p, when: (v: PlanView) => v.inv(NATURE) > 0 && !nearSpot(v, ROCKS, 11) }
+                        : p,
+                ),
+        ],
+    });
+}
+
+export default natureLoop('khazard-fresh', 'Magic');

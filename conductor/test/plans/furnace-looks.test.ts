@@ -1,0 +1,41 @@
+// furnace-looks: when it leaves the furnace for a look at the Nature shelf, and when it hands over to the loop.
+import { describe, expect, test } from 'bun:test';
+import plan from '../../plans/furnace-looks';
+import { next, type Past, viewOf } from '../view';
+import { type World, world } from '../world';
+
+const rocks = (): World =>
+    world()
+        .player({ at: { x: 2604, z: 3235 } })
+        .levels({ Smithing: 87, Mining: 60, Magic: 70 })
+        .equipment({ name: 'Adamant pickaxe', id: 1271 });
+const bank = { 'Iron bar': 100, Coins: 20_000, 'Adamant pickaxe': 0, 'Nature rune': 0, Hammer: 1 };
+const at = (w: World, past: Past = {}) => next(plan, viewOf(plan, w, { bank, ...past }));
+/** Whether it hands over with that many runes. */
+const ends = (natures: number) =>
+    plan.deadEnds!.natures!(viewOf(plan, rocks(), { bank: { ...bank, 'Nature rune': natures } }));
+
+describe('furnace-looks', () => {
+    test('a look every hundred bars, on the coins in the bank', () => {
+        expect(at(rocks())).toBe('look-coins');
+        expect(at(rocks(), { bank: { ...bank, 'Iron bar': 99 } })).toBe('mine');
+        expect(at(rocks(), { counted: ['furnace-look'] })).toBe('mine');
+        expect(at(rocks(), { bank: { ...bank, 'Iron bar': 200 }, counted: ['furnace-look'] })).toBe('look-coins');
+    });
+
+    test('with the coins held to the Guild, and one purchase there', () => {
+        const held = rocks().inv('Coins', 20_000, { id: 995 });
+        expect(at(held, { bank: { ...bank, Coins: 0 } })).toBe('to-store');
+        expect(at(held.player({ at: { x: 2595, z: 3088, level: 1 } }), { bank: { ...bank, Coins: 0 } })).toBe('look');
+    });
+
+    test('never with ore in hand, nor without the coins for three loads', () => {
+        expect(at(rocks().inv('Iron ore', 5, { id: 440 }))).toBe('mine');
+        expect(at(rocks(), { bank: { ...bank, Coins: 5_000 } })).toBe('mine');
+    });
+
+    test('three loads of runes hand over to the loop; fewer do not', () => {
+        expect(ends(74)).toBe(false);
+        expect(ends(75)).toBe(true);
+    });
+});

@@ -1,6 +1,7 @@
-// jail-magic: what it buys with full and with bare shelves, and where it goes on after a restart.
+// jail-magic: what it buys for the runes it brings, with full and with bare shelves, and where it goes on after a restart.
 import { describe, expect, test } from 'bun:test';
-import plan, { runesFor } from '../../plans/jail-magic';
+import { JAIL_CHAOS } from '../../plans/fresh-knights';
+import plan, { chaosShort, runesFor } from '../../plans/jail-magic';
 import { xpForLevel } from '../../lib/xp';
 import { next, paramsOf, viewOf } from '../view';
 import { type World, world } from '../world';
@@ -9,49 +10,50 @@ const start = (magic: number, x: number, z: number, level = 0): World =>
     world().player({ at: { x, z, level } }).skill('Magic', magic, xpForLevel(magic));
 const view = (w: World) => viewOf(plan, w);
 const at = (w: World) => next(plan, view(w));
-const shop = (magic = 1) => start(magic, 3012, 3259);
 const RUNE: Record<string, number> = {
     'Fire rune': 554,
     'Water rune': 555,
     'Air rune': 556,
     'Earth rune': 557,
     'Mind rune': 558,
-    'Death rune': 560,
     'Chaos rune': 562,
 };
-/** With all the runes of a full shelf. */
+const rune = (w: World, name: string, n: number) => w.inv(name, n, { id: RUNE[name]! });
+/** The runes the opening leaves Ardougne with. */
+const brought = (w: World) => rune(rune(w, 'Mind rune', 15), 'Chaos rune', JAIL_CHAOS);
+const shop = (magic = 1) => start(magic, 3012, 3259);
+/** With all it asks Betty for. */
 const packed = (w: World) =>
-    Object.entries(runesFor(view(w), false)).reduce((p, [k, n]) => p.inv(k, n, { id: RUNE[k] }), w);
+    Object.entries(runesFor(view(brought(w)), false)).reduce((p, [name, n]) => rune(p, name, n), brought(w));
 /** What it asks Betty for right after a visit to her. */
 const askedAgain = (w: World) =>
     (paramsOf(plan, 'betty', viewOf(plan, w, { last: 'betty' })).buy as { item: string }[]).map(b => b.item);
 
 describe('jail-magic: the runes', () => {
-    test('Death runes carry it from 41, Chaos from 29, Mind to there', () => {
-        const need = runesFor(view(shop()), false);
-        expect(need['Death rune']).toBe(Math.ceil((xpForLevel(66) - xpForLevel(41)) / 950));
-        expect(need['Chaos rune']).toBe(Math.ceil((xpForLevel(41) - xpForLevel(29)) / 650));
-        expect(need['Mind rune']).toBe(Math.ceil(xpForLevel(29) / 290));
+    test('the opening brings enough Chaos for all of the way', () => {
+        expect(chaosShort(view(brought(shop())))).toBe(0);
+        expect(chaosShort(view(rune(shop(), 'Mind rune', 15)))).toBeGreaterThan(140);
     });
 
-    test('no Death runes: Chaos for the rest; neither: Mind', () => {
-        const noDeath = runesFor(view(shop().inv('Chaos rune', 400, { id: RUNE['Chaos rune'] })), true);
-        expect(noDeath['Death rune']).toBeUndefined();
-        expect(noDeath['Chaos rune']).toBeGreaterThan(120);
-        const neither = runesFor(view(shop()), true);
-        expect(neither['Chaos rune']).toBeUndefined();
-        expect(neither['Mind rune']).toBeGreaterThan(340);
+    test('only elemental runes are needed for them, and neither Mind nor Death runes ever bought', () => {
+        const need = runesFor(view(brought(shop())), false);
+        expect(Object.keys(need).sort()).toEqual(['Air rune', 'Earth rune', 'Fire rune', 'Water rune']);
+        const buy = paramsOf(plan, 'betty', view(brought(shop()))).buy as { item: string }[];
+        expect(buy.map(b => b.item).sort()).toEqual(['Air rune', 'Earth rune', 'Fire rune', 'Water rune']);
+    });
+
+    test('no Water or Earth at the shop: more Air and Fire', () => {
+        const full = runesFor(view(brought(shop())), false);
+        const bare = runesFor(view(brought(shop())), true);
+        expect(bare['Water rune']).toBeUndefined();
+        expect(bare['Earth rune']).toBeUndefined();
+        expect(bare['Air rune']!).toBeGreaterThan(full['Air rune']!);
+        expect(bare['Fire rune']!).toBeGreaterThan(full['Fire rune']!);
     });
 
     test('a worn Staff of fire saves every Fire rune', () => {
-        expect(runesFor(view(shop()), false)['Fire rune']).toBeGreaterThan(100);
-        const staff = shop().equipment({ name: 'Staff of fire', id: 1387 });
+        const staff = brought(shop()).equipment({ name: 'Staff of fire', id: 1387 });
         expect(runesFor(view(staff), false)['Fire rune']).toBeUndefined();
-    });
-
-    test('later levels ask for less, 66 for nothing', () => {
-        expect(runesFor(view(shop(50)), false)['Mind rune']).toBeUndefined();
-        expect(runesFor(view(shop(66)), false)).toEqual({});
     });
 });
 
@@ -65,30 +67,31 @@ describe('jail-magic: the way', () => {
     });
 
     test('Betty, then the corridor, then the casts', () => {
-        expect(at(shop())).toBe('betty');
+        expect(at(brought(shop()))).toBe('betty');
         expect(at(packed(shop()))).toBe('to-jail');
         expect(at(packed(start(1, 3012, 3191)))).toBe('cast');
     });
 
     test('a pack with no slot for every rune drops the gifts first, and full it takes no line for bare', () => {
-        const full = shop()
+        const full = brought(shop())
             .inv('Tinderbox', 1, { id: 590 })
             .inv('Bronze arrow', 25, { id: 882 })
-            .inv('Logs', 26, { id: 1511 });
+            .inv('Logs', 24, { id: 1511 });
         expect(at(full)).toBe('room');
         expect(paramsOf(plan, 'room', view(full)).drop).toContainEqual({ item: '^Bronze arrow$', count: 1 });
-        expect(askedAgain(full)).toContain('Death rune');
-        expect(askedAgain(shop())).not.toContain('Death rune');
+        expect(askedAgain(full)).toContain('Water rune');
+        expect(askedAgain(brought(shop()))).not.toContain('Water rune');
     });
 
     test('at the bars it casts the pack empty before it goes back to her', () => {
-        expect(
-            at(
-                start(60, 3012, 3191)
-                    .inv('Death rune', 2, { id: RUNE['Death rune'] })
-                    .inv('Air rune', 20, { id: RUNE['Air rune'] }),
-            ),
-        ).toBe('cast');
-        expect(at(start(60, 3012, 3191).inv('Air rune', 20, { id: RUNE['Air rune'] }))).toBe('betty');
+        const bars = start(60, 3012, 3191);
+        expect(at(rune(rune(bars, 'Chaos rune', 2), 'Air rune', 20))).toBe('cast');
+        expect(at(rune(bars, 'Air rune', 20))).toBe('betty');
+    });
+
+    test('nothing to cast and none on her shelf is a dead end, not a wait', () => {
+        const ends = plan.deadEnds!['no-casts']!;
+        expect(ends(view(shop(40)))).toBe(false);
+        expect(ends(viewOf(plan, shop(40), { last: 'betty' }))).toBe(true);
     });
 });

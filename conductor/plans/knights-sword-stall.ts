@@ -1,4 +1,4 @@
-// knights-sword on the Ardougne stall's cakes: its kit asks for fish, which routes/skill-magic.ts never holds. Six of six
+// knights-sword on the Ardougne stall's cakes: its kit asks for fish, which routes/skill-smithing.ts never holds. Six of six
 // dives came out at 43 Hitpoints, Defence 1 and no armour, never under 24.
 import { PICKAXE } from '@conductor/lib/intents';
 import { definePlan } from '@conductor/lib/plan';

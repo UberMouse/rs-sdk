@@ -1,6 +1,6 @@
 // A fresh account's opening: which pocket or ship comes next, from every place on the way, as after a restart there.
 import { describe, expect, test } from 'bun:test';
-import plan, { FIRST_STOP_COINS } from '../../plans/fresh-knights';
+import plan, { FIRST_STOP_COINS, JAIL_CHAOS } from '../../plans/fresh-knights';
 import { viewOf, next } from '../view';
 import { type World, world } from '../world';
 
@@ -13,6 +13,9 @@ const fed = (w: World) =>
 const at = (w: World) => next(plan, viewOf(plan, w));
 /** At the stall with nothing to eat. */
 const hurt = (hp: number) => at(start(55, 100, 2670, 3310).player({ hp, maxHp: 10 }));
+const chaos = (w: World, n: number) => w.inv('Chaos rune', n, { id: 562 });
+const over = (coins: number, runes: number) =>
+    plan.until!(viewOf(plan, start(80, coins, 2660, 3305).inv('Chaos rune', runes, { id: 562 })));
 
 describe('fresh-knights', () => {
     test('Men first, until the level and both fares are there', () => {
@@ -45,8 +48,20 @@ describe('fresh-knights', () => {
         expect(hurt(7)).toBe('refill');
     });
 
-    test('done at its coins', () => {
-        expect(plan.until!(viewOf(plan, start(80, FIRST_STOP_COINS, 2660, 3305)))).toBe(true);
-        expect(plan.until!(viewOf(plan, start(80, FIRST_STOP_COINS - 1, 2660, 3305)))).toBe(false);
+    test('Paladins last: once their own coins make up the rest, with food for them', () => {
+        const enough = start(85, FIRST_STOP_COINS - 6_500, 2660, 3305);
+        expect(at(fed(start(85, 5_000, 2660, 3305)))).toBe('knights');
+        expect(at(fed(enough))).toBe('stock-up');
+        expect(at(enough.inv('Cake', 8, { id: 1891 }))).toBe('paladins');
+        // upstairs it stays while there is a bite left, whatever the coins
+        const hall = chaos(start(85, FIRST_STOP_COINS, 2585, 3289, 1), 100);
+        expect(at(hall.inv('Cake', 1, { id: 1891 }))).toBe('paladins');
+        expect(at(hall)).toBe('stock-up');
+    });
+
+    test('done at its coins with the Chaos runes for the jail', () => {
+        expect(over(FIRST_STOP_COINS, JAIL_CHAOS)).toBe(true);
+        expect(over(FIRST_STOP_COINS - 1, JAIL_CHAOS)).toBe(false);
+        expect(over(FIRST_STOP_COINS, JAIL_CHAOS - 1)).toBe(false);
     });
 });

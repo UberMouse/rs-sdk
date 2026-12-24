@@ -1,8 +1,9 @@
 // The first coins of an account made for one skill: Men in Lumbridge to both ships' fares, over Karamja to Ardougne, and
-// there the pockets that pay best at each Thieving level, on food from the baker's stall. No quest and no bank first.
-import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
+// there the pockets that pay best at each Thieving level, on food from the baker's stall; last the
+// Paladins, for the Chaos runes of the way to Magic 66. No quest and no bank first.
+import { definePlan, phase, type PlanDef, type PlanView } from '@conductor/lib/plan';
 import { inArdougne, FARES, inEast, onIsland, sailWest } from '@conductor/plans/lib/sail';
-import { knightsOnStallFood, stallFood, starving } from '@conductor/plans/lib/stall-food';
+import { atStall, EAST_OF_STALL, knightsOnStallFood, stallFood, starving } from '@conductor/plans/lib/stall-food';
 import { STALL_FOOD, TUTORIAL_FOOD } from '@conductor/plans/lib/named';
 import { flee } from '@conductor/plans/lib/phases';
 import { KNIGHT_AREA } from '@conductor/plans/lib/knights';
@@ -18,22 +19,78 @@ const KNIGHTS_FROM = 55;
 const ARDOUGNE_MEN = { x: 2627, z: 3294, radius: 19 };
 const LUMBRIDGE_MEN = { x: 3222, z: 3218, level: 0, radius: 12 };
 
+/**
+ * The castle's first floor, five Paladins: 80 coins and two Chaos runes a pocket from Thieving 70. By the coins the Knights
+ * pay nearly twice as much, so they are picked for the runes alone, which no shop had on the public server.
+ */
+const HALL = { x: 2585, z: 3289, radius: 5, level: 1 };
+const PALADINS_FROM = 70;
+const RUNES_A_POCKET = 2;
+const COINS_A_POCKET = 80;
+/** A Paladin catches every other try, for 3 of the 10 Hitpoints: with less food the way to the castle does not pay. */
+const HALL_FOOD = 8;
+
 const level = (v: PlanView) => v.level('Thieving');
-const working = (v: PlanView) => inArdougne(v) && v.floor === 0;
+const food = (v: PlanView) => v.inv(new RegExp(`^(${STALL_FOOD.join('|')})$`, 'i'));
+const inCastle = (v: PlanView) => v.within({ ...HALL, radius: 14 });
+/** On the ground or upstairs in the castle, not on a ship. */
+const working = (v: PlanView) => inArdougne(v) && (v.floor === 0 || inCastle(v));
 const early = (v: PlanView) => working(v) && level(v) < KNIGHTS_FROM;
 const nearMarket = (v: PlanView) => v.within(KNIGHT_AREA);
 
-export const freshKnights = (coins: number, name = 'fresh-knights', menTo = MEN_TO) => {
+interface Options {
+    menTo?: number;
+    /** Chaos runes to leave with, from the Paladins. */
+    chaos?: number;
+    deadEnds?: PlanDef['deadEnds'];
+}
+
+export const freshKnights = (
+    coins: number,
+    name = 'fresh-knights',
+    { menTo = MEN_TO, chaos = 0, deadEnds }: Options = {},
+) => {
     /** Ready for the ships: once a fare is paid the rest is still held. */
     const canSail = (v: PlanView) => v.coins >= FARES && level(v) >= menTo;
     const sailing = (v: PlanView) => canSail(v) || onIsland(v) || v.floor === 1;
-    const done = (v: PlanView) => v.coins >= coins;
+    const runesLeft = (v: PlanView) => Math.max(0, chaos - v.inv('Chaos rune'));
+    const done = (v: PlanView) => v.coins >= coins && runesLeft(v) === 0;
+    /** The Knights stop where the Paladins' own coins make up the rest. */
+    const knightsDone = (v: PlanView) =>
+        level(v) < PALADINS_FROM
+            ? done(v)
+            : v.coins >= coins - Math.ceil(runesLeft(v) / RUNES_A_POCKET) * COINS_A_POCKET;
+    const runesDue = (v: PlanView) =>
+        working(v) && level(v) >= PALADINS_FROM && runesLeft(v) > 0 && (inCastle(v) || knightsDone(v));
+    const toPaladins = (v: PlanView) => runesDue(v) && (inCastle(v) ? food(v) > 0 : food(v) >= HALL_FOOD);
     return definePlan({
         name,
-        description: `A fresh account's first ${coins} coins: Men, the ships to Ardougne, Guards, then Knights`,
+        description:
+            `A fresh account's first ${coins} coins: Men, the ships to Ardougne, Guards, then Knights` +
+            (chaos > 0 ? `; ${chaos} Chaos runes from the Paladins` : ''),
         until: done,
-        progress: v => `${v.coins}|${level(v)}`,
+        ...(deadEnds && { deadEnds }),
+        progress: v => `${v.coins}|${level(v)}|${v.inv('Chaos rune')}`,
         phases: [
+            phase(
+                thieving,
+                { npc: 'Paladin', area: HALL, food: STALL_FOOD, eatBelow: 0.45 },
+                {
+                    name: 'paladins',
+                    when: toPaladins,
+                    until: v => runesLeft(v) === 0 || food(v) === 0,
+                    onFail: 'retry',
+                    maxFails: 8,
+                    obtains: ['Chaos rune', 'Coins'],
+                },
+            ),
+            flee(
+                'stock-up',
+                { x: EAST_OF_STALL.x, z: EAST_OF_STALL.z, level: 0 },
+                v => runesDue(v) && !atStall(v),
+                { onFail: 'retry', maxFails: 3 },
+                { tolerance: 1 },
+            ),
             ...sailWest(v => !working(v) && sailing(v)),
             phase(
                 thieving,
@@ -54,7 +111,9 @@ export const freshKnights = (coins: number, name = 'fresh-knights', menTo = MEN_
                 { tolerance: 6 },
             ),
             ...stallFood(v => working(v) && nearMarket(v)),
-            ...knightsOnStallFood(done, v => working(v) && level(v) >= KNIGHTS_FROM).filter(p => p.name === 'knights'),
+            ...knightsOnStallFood(knightsDone, v => working(v) && level(v) >= KNIGHTS_FROM && !runesDue(v)).filter(
+                p => p.name === 'knights',
+            ),
             phase(
                 thieving,
                 { npc: 'Guard', area: { ...KNIGHT_AREA, radius: 26 }, food: [...STALL_FOOD, ...TUTORIAL_FOOD] },
@@ -81,4 +140,7 @@ export const freshKnights = (coins: number, name = 'fresh-knights', menTo = MEN_
     });
 };
 
-export default freshKnights(FIRST_STOP_COINS);
+/** Bolts from the Magic the tutorial's Mind runes give to 66 (plans/jail-magic.ts), and some over. */
+export const JAIL_CHAOS = 165;
+
+export default freshKnights(FIRST_STOP_COINS, 'fresh-knights', { chaos: JAIL_CHAOS });
