@@ -306,7 +306,7 @@ describe('bone-route: a bone that may be a drop nobody saw made', () => {
         expect(stays.result.reason).toContain('another player about for 3');
         expect(stays.driver.ticksElapsed).toBeLessThan(200 + CROWDED_TICKS + 200);
     }, 60_000);
-    test('White berries, back in 10 ticks, are taken as before', async () => {
+    test('a White berry that lies there at the first look is taken once it has lain alone for a respawn', async () => {
         const berries = { x: BIG.x, z: BIG.z, item: 'White berries' as const };
         const params = { route: [berries, { ...berries, x: berries.x + 3 }], leaveTo: LEAVE, count: 5 };
         const { at } = await firstTake(
@@ -314,7 +314,22 @@ describe('bone-route: a bone that may be a drop nobody saw made', () => {
             20,
             params,
         );
-        expect(at[0]).toBeLessThan(5);
+        expect(at[0]).toBeGreaterThan(RESPAWN_TICKS['White berries']);
+        expect(at[0]).toBeLessThan(RESPAWN_TICKS['White berries'] + 6);
+    });
+
+    test("a player's White berry on a taken spawn is left: the map's own comes back beside it", async () => {
+        const berries = { x: BIG.x, z: BIG.z, item: 'White berries' as const };
+        const params = { route: [berries, { ...berries, x: berries.x + 3 }], leaveTo: LEAVE, count: 5 };
+        const his = start.ground('White berries', BIG.x, BIG.z, 1, { id: 239 });
+        // Taken just before the bot looked, so the respawn is as late as it can be.
+        const returns = RESPAWN_TICKS['White berries'];
+        const { at } = await firstTake(
+            his.series(60, (w, i) => (i < returns ? w : w.ground('White berries', BIG.x, BIG.z, 1, { id: 239 }))),
+            50,
+            params,
+        );
+        expect(at).toEqual([]);
     });
 });
 
