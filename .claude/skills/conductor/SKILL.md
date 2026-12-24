@@ -59,7 +59,7 @@ This skill keeps durable state. **Before the first write, Read
 | `bun conductor/tools/screenshot.ts <bot>` | PNG of the game canvas, path on stdout — Read it. Needs the browser client |
 | `conductor/local/up.sh` | starts the local stack (idempotent) |
 | `bun conductor/tools/client.ts <bot> [--headless]` | the rendering bot client; windowed lets the user watch |
-| `conductor/roadmap.md` | the long-range plan, open items only: Now, Backlog, Max route, Experiments, Review follow-ups |
+| `conductor/roadmap.md` | the long-range plan, open items only: Now, Backlog, Max route, Experiments, Review follow-ups, Retrospective baselines |
 | `learnings/`, `wiki/skills/`, `wiki/quests/` | the knowledge base; `.claude/skills/knowledge/SKILL.md` says what goes where |
 | `wiki/items/`, `wiki/npcs/`, `wiki/shops/` | generated game data: read-only reference |
 | `bots/<bot>/lab_log.md` | facts about this **account** (bank contents, quest progress, gear owned), not the game |

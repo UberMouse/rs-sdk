@@ -49,6 +49,8 @@ Safety first.
 - **No route leg chops the 2 Willow logs** `eadgars-ruse` needs; it relies on what earlier legs leave banked.
 - **A route leg names its method**: one table of skill, method, XP a tick and source; the route test fails when a listed
   method beats a leg's with no written reason.
+- **Idle waits, estimates from a 2026-12-22 run and not rechecked**: Merlin's beehive (510 ticks, a failed bucket use),
+  the beggar's door (262), the Karamja ferry (477).
 - **A route ledger**: each leg declares what it uses and yields (measured), and the route test walks a fresh account and
   fails on a balance below zero or an item with no earlier source.
 
@@ -83,7 +85,7 @@ unless said otherwise; 9,000 ticks are an hour. Update a row when a method chang
 
 | Skill | Route | Measured | Open |
 | --- | --- | --- | --- |
-| Thieving | knights of Ardougne (`knights-99`, `opening-coins`) | knights-99 2,296 to 2,479 ticks; 17.3 coins a tick | - |
+| Thieving | knights of Ardougne (`knights-99`, `opening-coins`) | knights-99 2,399 ticks (worker runs 2,296 to 2,479); 17.3 coins a tick | - |
 | Agility | gnome course, then the Wilderness course (`agility-99`) | 7,002 ticks; 195 XP a tick on the Wilderness laps | - |
 | Woodcutting | willows with Firemaking, then yews (`fm-wc-99`, `yew-alch`) | fm-wc-99 5,666 ticks | - |
 | Firemaking | with Woodcutting | as above | - |
@@ -94,7 +96,7 @@ unless said otherwise; 9,000 ticks are an hour. Update a row when a method chang
 | Fishing | 3-tick fly and harpoon (`fly-85`, `harpoon-99`) | 3,988 and 4,384 ticks (c6fresh1) | beats at the public distance |
 | Cooking | with Fishing | as above | - |
 | Crafting | Shade temple (`mortton-temple`); Entrana glass as fallback | 96 XP a tick (temple), 64.7 (glass) | - |
-| Herblore | goutweed, Eadgar's Ruse, Slayer's herbs | 32.6 ticks a goutweed; herblore-to-slayer 13,249 and herblore-99 5,230 ticks; 58.6 XP a tick | herbs left on the ground |
+| Herblore | goutweed, Eadgar's Ruse, Slayer's herbs | 23 to 25 ticks a goutweed (herblore-to-slayer); herblore-to-slayer 13,249 and herblore-99 5,230 ticks; 58.6 XP a tick | herbs left on the ground |
 | Runecraft | body altar with teleports (`body-runecraft-99`) | 41,199 ticks, 176 a trip, 4,500 XP a trip | about 174 a trip is the floor |
 | Attack / Strength / Defence | Waterfall Quest, then Slayer | no leg of its own | - |
 | Slayer | Chaeldar (`slayer-99`) | 67,865 ticks, 14.7 XP a tick | Now 1 to 4 |
@@ -130,6 +132,15 @@ Review findings deferred because the fix is outside the reviewed change.
   `GATE_STAND_TOLERANCE` in `tasks/travel.ts`, shop's own `at` shape.
 - `Counter` has no read method; tasks read with `add(0)`.
 - `learnings/banking.md` lacks the stand tiles of `lib/banks.ts`.
+- World index, crossings not derived (`wiki/world/areas.ts` and `wiki/world/README.md` point here): the side-effect
+  gates that give no edge (Dwarf Cannon cave `mcannon_cave.rs2:10`, Regicide pit traps `quest_regicide.rs2:239`, desert
+  mine cart `quest_desertrescue.rs2:829`, Underground Pass pipes `upass_pipe4`/`upass_pipe6`); the desert camp mine
+  doors' teleport (`quest_desertrescue.rs2:435`); Holgart's boat (`holgart_ardougne.rs2:105`); the Underground Pass
+  spear traps and bridges (`upass_obstacles.rs2:150`, `:368`); the Kharazi jungle cuts (`jungle_tree.rs2:141`, `:149`);
+  the Baxtorian Falls rocks (`quest_waterfall.rs2:222`, `:254`) and Underground Pass guide rope (`upass_bridge.rs2:38`);
+  the Hazeel sewer raft (`quest_hazeelcult.rs2:38`); the Regicide dense forest (`quest_regicide.rs2:462`). Also:
+  `distance.ts` `nearestSinks` ignores use gates (`gates.ts` `USE_GATES`); random landings are priced by chance only on
+  method legs (`model/legs.ts`); a new unreached site should fail `bun wiki/world/build.ts --check`.
 
 ## Retrospective baselines
 

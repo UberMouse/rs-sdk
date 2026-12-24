@@ -162,6 +162,7 @@ yews' end from Fletching 98, 3,857 ticks for 88 bows (43.8 a bow); `entrana-buck
 
 ## Tried or priced, and not taken
 
+- **Quest lumps skipped**: Digsite: Mining 382.5k is wasted under RC + ore; Herblore 50k is worth about 4.5k ticks against about 5k of quest. Shades of Mort'ton: Herblore 58k + Crafting 50k, about −3k net, no plan; the next option if R needs it. Observatory: +56k Crafting but needs planks, bronze bar and molten glass; about +0.8k net. Troll Romance: Agility 200k after Troll Stronghold; about a wash, but it is the hedge if the Wilderness course is unsafe. Temple of Ikov, Sea Slug, Fremennik Trials, Tai Bwo Wannai Trio: washes. Watchtower: Magic is cheap. Monkey Madness: melee is free from Slayer. Hero's Quest: the partner items are allowed (`Ironman.ts:25-40`) but it needs 55 QP. Legends: 107 QP.
 - **Cannon for Slayer** (measured on worker c5lag, 400 ms ticks, one run an arm, 2026-12-23; scripts at commit `8015be623`,
   branch `cannon-case`): does not pay at 17, 30 or 60 coins a tick. No shop stocks steel bars or coal: a coal is 10.2
   ticks to mine, a bar casts in 10 ticks for 4 balls, so a ball is about 8.9 ticks and takes off 10.2 to 11.0 HP, which melee

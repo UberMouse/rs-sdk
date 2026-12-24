@@ -13,7 +13,8 @@ For `plans/slayer-chaeldar.ts` and the Vannaka and Turael plans, which share its
 - **Banks**: the bank of the spot (Canifis for the Tower, Seers for the Fremennik dungeon, Falador west for Taverley, Draynor, Edgeville,
   East Ardougne); Zanaris only when something is due there.
 - **Gear, food, prayer**: flick the protection prayer of the monster's attack style (melee for most, magic for infernal mages, none for
-  specters), eat sharks or swordfish at 50 %, wear the Slayer gear the task needs, the bot's own helm, shield and weapon otherwise.
+  specters), eat the strongest food held (`foodOf()`, `lib/food.ts`;
+  kebabs last) at 50 %, wear the Slayer gear the task needs, the bot's own helm, shield and weapon otherwise.
 - **Travel**: law runes (crafted at the Law altar or bought, `lib/slayer/runes.ts`, `plans/slayer-supplies.ts`) let the
   walker teleport out of a far spot instead of walking to Zanaris.
 
