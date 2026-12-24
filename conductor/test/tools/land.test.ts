@@ -8,6 +8,7 @@ import { emptyRecord } from '../../tools/lib/check';
 import { gitIn, readRecord, stateOf, treeOfFiles, writeRecord } from '../../tools/lib/check-store';
 import { takeCheckout } from '../../tools/lib/checkout';
 import type { NextNote } from '../../tools/lib/land';
+import { readFigures, writeFigures } from '../../tools/lib/test-shards';
 import { REPO_ROOT } from '../../lib/env';
 
 const box = mkdtempSync(join(tmpdir(), 'rs-land-'));
@@ -217,7 +218,7 @@ describe('check.ts', () => {
         git('checkout', '-q', 'main');
     }, 60_000);
 
-    test('red types or lint end the check before any test, and before the queue where there is room', () => {
+    test('red types or lint end the check before any test, and lint before the queue', () => {
         git('checkout', '-q', '-b', 'typed');
         write('conductor/tools/typecheck.ts', failing('TS1'));
         const file = 'conductor/test/lib/ran.test.ts';
@@ -239,18 +240,17 @@ describe('check.ts', () => {
         expect(tool('check.ts', '--show', 'HEAD').code).toBe(1);
         expect(tool('land.ts', 'typed', ...VERDICT).said).toContain('failed (types or lint)');
 
-        // no build slot is free: types wait for the queue, format and lint do not
         write('lint.ts', failing('no-unused'));
         save();
         const early = toolWith(OUTSIDE, 'check.ts', 'HEAD');
         expect(early).toMatchObject({ code: 1 });
         expect(early.said).toContain('FAILED: lint');
-        expect(early.said).not.toContain('waiting for a place');
+        expect(early.said).not.toContain('FAIL types');
         write('lint.ts', '');
         write('conductor/lib/b.ts', 'export {};\n');
         save();
         const late = toolWith(OUTSIDE, 'check.ts', 'HEAD');
-        expect(late.said).toMatch(/ok {3}lint[^]*waiting for a place[^]*FAIL types/);
+        expect(late.said).toMatch(/ok {3}lint[^]*FAIL types/);
         expect(late).toMatchObject({ code: 1 });
 
         write('conductor/tools/typecheck.ts', '');
@@ -311,12 +311,34 @@ test('t', () => expect(existsSync('.durable-state')).toBe(true));\n`;
         expect(tool('check.ts', hash).said).toContain('on record, nothing run');
     });
 
-    test('through the queue it is the commit named at the start, whatever is here by then', () => {
+    test('through the queue: the commit named at the start, and what every file said, in however many shards', () => {
         const hash = commit('queued', 'conductor/test/lib/queued.test.ts', PASS);
         const run = toolWith(OUTSIDE, 'check.ts', 'queued');
-        expect(run.said).toMatch(/waiting for a place[^]*in a checkout of its own/);
+        expect(run.said).toContain('in a checkout of its own');
         expect(run).toMatchObject({ code: 0 });
         expect(readRecord(checks, stateOf(git, hash).key)?.commits).toEqual([hash]);
+
+        // each file is told to need a shard of its own
+        const figures = join(home, '.durable-state', 'test-figures');
+        git('checkout', '-q', 'queued');
+        const names = Array.from({ length: 6 }, (_, n) => `conductor/test/lib/many-${n}.test.ts`);
+        for (const [n, file] of names.entries()) {
+            write(file, n === 3 ? PASS.replace('() => {}', "() => { throw new Error('three'); }") : PASS);
+            writeFigures(figures, { test: file, at: '', seconds: 20 + n, peakMb: 100 * n });
+        }
+        const many = toolWith(OUTSIDE, 'check.ts', '.', '--files');
+        expect(many.said).toContain('6 files, 5 pass, 1 fail');
+        expect(many.said).toContain('many-3.test.ts > t');
+        expect(many.code).toBe(1);
+        // what they took is known now; of the failed one nothing new
+        expect(readFigures(figures).get(names[0]!)!.peakMb).toBeGreaterThan(20);
+        expect(readFigures(figures).get(names[3]!)!.seconds).toBe(23);
+        for (const file of names) rmSync(join(home, file));
+        git('checkout', '-q', 'main');
+        // no test is no pass
+        const none = tool('check.ts', '.', '--files');
+        expect(none.said).toContain('nothing was tested');
+        expect(none.code).toBe(2);
     }, 60_000);
 
     test('two at once are in two checkouts, and one that broke or holds a stray file is made again', async () => {
