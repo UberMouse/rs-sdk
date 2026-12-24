@@ -2,9 +2,8 @@
 // buys both at Hickton's and buy-dragon-dagger brings them; banked ones are fetched, and Lowe's sells them when there are none.
 import { definePlan, phase } from '@conductor/lib/plan';
 import { FOODS } from '@conductor/lib/food';
-import bank from '@conductor/tasks/bank';
 import combat from '@conductor/tasks/combat';
-import { bankAt, upTo } from '@conductor/plans/lib/phases';
+import { F, bankAt, upTo } from '@conductor/plans/lib/phases';
 import shop from '@conductor/tasks/shop';
 import type { PlanView } from '@conductor/lib/plan';
 import { IRON_ARROW, STARTER_BOW } from '@conductor/plans/lib/named';
@@ -98,28 +97,20 @@ export default definePlan({
                     v.level('Ranged') < 40 && !hasBow(v) && !starterBanked(v) && v.inv('Coins') >= 3100 && v.free >= 3,
             },
         ),
-        phase(
-            bank,
-            {
-                area: { x: 3254, z: 3420, radius: 3 },
-                depositAllExcept: ['Dusty key', 'Coins', ...FOODS, STARTER_BOW, IRON_ARROW],
-            },
-            {
-                name: 'tidy',
-                when: v => v.level('Ranged') < 40 && v.free < 3 && arrows(v) < MIN_ARROWS && v.inv('Coins') >= 3100,
-            },
+        bankAt(
+            'tidy',
+            { x: 3254, z: 3420, radius: 3 },
+            { keep: ['Dusty key', 'Coins', ...FOODS, STARTER_BOW, IRON_ARROW] },
+            v => v.level('Ranged') < 40 && v.free < 3 && arrows(v) < MIN_ARROWS && v.inv('Coins') >= 3100,
         ),
-        phase(
-            bank,
-            { area: { x: 3254, z: 3420, radius: 3 }, withdraw: [upTo('Coins', 22_000)] },
-            {
-                name: 'coins',
-                when: v =>
-                    v.level('Ranged') < 40 &&
-                    (fewArrows(v) ? coinsBanked(v) : !hasBow(v) && !starterBanked(v) && v.inv('Coins') < 3100),
-                onFail: 'continue',
-                maxFails: 2,
-            },
+        bankAt(
+            'coins',
+            { x: 3254, z: 3420, radius: 3 },
+            { take: [upTo('Coins', 22_000)] },
+            v =>
+                v.level('Ranged') < 40 &&
+                (fewArrows(v) ? coinsBanked(v) : !hasBow(v) && !starterBanked(v) && v.inv('Coins') < 3100),
+            F(2),
         ),
     ],
 });
