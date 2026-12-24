@@ -278,6 +278,8 @@ const CURE_TRIES = 3;
 /** This run gave him a plain dose: a talk he answers may be that one's doing. */
 const plainGiven: Cond = v =>
     v.runs('razmire-job-serum') + v.runs('razmire-remains-serum') + v.runs('razmire-cure') > 0;
+/** Talks that woke him and count as progress, in all: two for each of the twelve trips of TRIP_SETS from Crafting 70 to 99. */
+const WAKES_COUNTED = 24;
 const razmireSick: Cond = v => v.count('razmire-sick') + v.count('razmire-ill') > 0;
 /** The bank may hold some: not looked at yet, or seen there. */
 const banked = (v: PlanView, item: ItemSpec) => (v.bank(item) ?? 1) > 0;
@@ -681,8 +683,9 @@ export default questSteps(ID, {
             Number(razmireSick(v)),
             v.count('razmire-silent'),
             Number(untreatedAgain(v)),
-            // undone by another player each time: asked again, till eight in a row changed nothing else (rails.ts)
-            v.count('razmire-woken'),
+            // undone by another player each time: asked again, till eight in a row changed nothing else (rails.ts) or, with
+            // failed talks between, these are used up
+            Math.min(WAKES_COUNTED, v.count('razmire-woken')),
             // a talk that woke him and was undone by another player ends the errand for Vials, not the plan
             v.count(VIALS_MISSED),
             Math.min(1, v.count('table-searched')),

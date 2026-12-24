@@ -170,9 +170,9 @@ const BABBLE = "~ This person doesn't make any sense at all. ~";
 const TRIES_A_TALK = 3;
 /**
  * Played on the runner beside a Razmire counted as cured for good, whose first `fails` talks fail with `answer`; another player
- * undoes the first `undone` that wake him.
+ * undoes the first `undone` that wake him. `inTurn`: every other talk fails, for ever.
  */
-const askRazmire = (answer: 'gibberish' | 'no dialog', fails: number, undone = 0) => {
+const askRazmire = (answer: 'gibberish' | 'no dialog', fails: number, undone = 0, inTurn = false) => {
     const start = world()
         .player({ at: { x: 3488, z: 3296 }, hp: 60, maxHp: 67 })
         .skill('Crafting', 90)
@@ -210,7 +210,7 @@ const askRazmire = (answer: 'gibberish' | 'no dialog', fails: number, undone = 0
             if (action.type === 'interactNpc') {
                 asked++;
                 // a talk that opens nothing is tried three times by one run of the task
-                up = asked > fails * (answer === 'no dialog' ? TRIES_A_TALK : 1);
+                up = inTurn ? asked % 2 === 0 : asked > fails * (answer === 'no dialog' ? TRIES_A_TALK : 1);
                 page = up ? 'cured' : answer === 'gibberish' ? 'gibberish' : null;
             }
             if (action.type === 'clickDialogOption' || action.type === 'closeModal') {
@@ -222,7 +222,7 @@ const askRazmire = (answer: 'gibberish' | 'no dialog', fails: number, undone = 0
             return shown;
         },
         bank: new Map([['Coins', 90_000]]),
-        stops: [{ kind: 'ticks', ticks: 400 }] as never,
+        stops: [{ kind: 'ticks', ticks: 4_000 }] as never,
         pace: {
             kept: () => ({
                 spots: {},
@@ -1113,6 +1113,14 @@ describe('mortton-temple: a new run with the quest done and Razmire sick', () =>
         expect(wakes(ever)).toHaveLength(8);
         expect(ever.result).toMatchObject({ status: 'stuck', code: 'plan-idle' });
         expect(ever.result.deadEnd).toBeUndefined();
+    });
+    test('talks that fail and talks that are undone, in turn: the plan ends', async () => {
+        const r = await askRazmire('gibberish', 0, Infinity, true);
+        const wakes = r.runs.filter(x => x.phase === 'razmire-wake').map(x => x.result.status);
+        expect(wakes.slice(0, 4)).toEqual(['failed', 'done', 'failed', 'done']);
+        expect(r.result).toMatchObject({ status: 'failed', code: 'plan-idle' });
+        expect(wakes.filter(s => s === 'done').length).toBeGreaterThanOrEqual(24);
+        expect(wakes.length).toBeLessThan(80);
     });
     test('one who was cured for good is gone back to', () => {
         const s = { ...FIELD, bank: BANK, counts: { 'razmire-holy': 1, ...SICK } };

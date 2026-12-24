@@ -766,7 +766,7 @@ export default definePlan({
             counts: r => (r.status === 'done' ? [] : [NO_RAZMIRE]),
             onFail: 'continue',
         }),
-        // Short of the runes, `stash` walks home.
+        // Short of the runes, or when the cast failed, `stash` walks home.
         cast('razmire-home', 'falador', v => inMorytania(v) && canTeleport(v), {
             counts: (_, v) => (v.timesDone('to-razmire') > 0 && vials(v) === 0 ? [NO_RAZMIRE] : []),
             onFail: 'continue',
@@ -803,7 +803,9 @@ export default definePlan({
             'stash',
             BANK,
             { keep: ['Law rune', 'Water rune', 'Fire rune', 'Coins'] },
-            v => atRest(v) && (v.bank('Coins') === undefined || cargo(v) > 0),
+            // Razmire's last dose leaves an empty Vial, which `fill` leaves alone there
+            v =>
+                (atRest(v) || (inMorytania(v) && v.inv('Vial') > 0)) && (v.bank('Coins') === undefined || cargo(v) > 0),
             { carry: carried },
         ),
         // Water runes run low, or Jatix has no Eyes of newt: Coins from the bank, then Betty.

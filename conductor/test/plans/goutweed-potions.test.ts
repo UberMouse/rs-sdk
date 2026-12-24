@@ -1024,6 +1024,8 @@ interface Shops {
     cutOff?: number;
     /** So many talks wake him, and another player's click turns him Afflicted again before the next one. */
     undone?: number;
+    /** The cast home from him fails each time. */
+    noCastHome?: boolean;
     bank?: Record<string, number>;
     mortton?: boolean;
 }
@@ -1283,6 +1285,7 @@ class VialWorld extends TimelineDriver {
                     run: function* (this: VialWorld, ctx: { params: unknown }) {
                         yield* ticks(1);
                         this.ran.push(p.name);
+                        if (p.name === 'razmire-home' && this.shops.noCastHome) return { fail: 'no-cast' };
                         this.act(p.name, ctx.params as Record<string, unknown>);
                         yield* ticks(1);
                         this.bankOpen = false;
@@ -1681,6 +1684,12 @@ describe('goutweed-potions: where the Vials come from', () => {
             expect(next(view({ at, bank: null, worn, held: { ...held, 'Vial of water': 5 } }))).toBe('razmire-home');
             // without the cast it walks
             expect(next(view({ at, bank: null, held }))).toBe('stash');
+            // with the empty Vial of his last dose, and no Law runes
+            const empty = { 'Water rune': 1, Coins: 500, Vial: 1 };
+            for (const vialsHeld of [0, 24])
+                expect(next(view({ at, bank: null, worn, held: { ...empty, 'Vial of water': vialsHeld } }))).toBe(
+                    'stash',
+                );
         }
     });
 
@@ -1779,6 +1788,16 @@ describe('goutweed-potions: where the Vials come from', () => {
         const { ran, w } = await playVials({ aemad: 'bare', razmire: 100, bank }, { until: home });
         expect(ran.slice(ran.indexOf('to-razmire'))).toEqual(['to-razmire', 'razmire-dose', 'razmire', 'razmire-home']);
         expect([w.owned('Vial of water'), w.owned('Vial')]).toEqual([5 + 24, 1]);
+    });
+
+    test('played: the last dose, and the cast home fails: the bot walks to the bank, and the Vials are brewed', async () => {
+        const bank = { ...FIVE, 'Serum 207 (1)': 1 };
+        const { ran, w, result } = await playVials(
+            { aemad: 'bare', razmire: 100, bank, noCastHome: true },
+            { until: brewedOnce },
+        );
+        expect(ran.slice(ran.indexOf('razmire'))).toEqual(['razmire', 'razmire-home', 'stash', 'batch-snape', 'brew']);
+        expect([result.status, w.brewed]).toEqual(['done', 9]);
     });
 
     test('played: talks that wake him and are undone: he sells after two, and after more the bot goes home', async () => {
