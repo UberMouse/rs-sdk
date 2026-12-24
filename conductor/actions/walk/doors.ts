@@ -56,6 +56,19 @@ export function seenOpen(s: BotWorldState, door: Point): boolean {
     return !s.nearbyLocs.some(l => l.x === door.x && l.z === door.z && isShut(l));
 }
 
+/** Gives up on a door for the rest of the walk: its next routes go round it. */
+function* routeAround(w: Walk, door: DoorInfo, why: string, what = 'door'): Op<void> {
+    w.avoided.set(doorKey(door), door);
+    yield* log(`walk: ${what} at (${door.x}, ${door.z}) ${why}; routing around it`);
+}
+
+/** Counts a failed open of the door at `key`: how many so far. */
+function failedOpen(w: Walk, key: string): number {
+    const fails = (w.doorFails.get(key) ?? 0) + 1;
+    w.doorFails.set(key, fails);
+    return fails;
+}
+
 /**
  * Opens the first route door within a tile (Manhattan) of `wp`, as upstream does: one opened (or open
  * already) leaves `shut`; a locked one is routed around from the next route on; one out of reach three
@@ -86,27 +99,21 @@ export function* openDoorBy(
             shut.delete(key);
             return r === 'opened' ? door : r;
         } else if (r === 'locked') {
-            w.avoided.set(doorKey(door), door);
             // The toll gate is locked only while the bot has no coins, which changes: not remembered.
             if (!isTollGate(door)) noteLocked(w.ctx.state(), door);
             shut.delete(key);
-            yield* log(`walk: door at (${door.x}, ${door.z}) is locked; routing around it`);
+            yield* routeAround(w, door, 'is locked');
         } else if (r === 'no-blade') {
             w.noBlade = { x: door.x, z: door.z };
             yield* log(`walk: web at (${door.x}, ${door.z}): only a sharp blade can cut it`);
         } else if (r === 'unslashed') {
-            w.avoided.set(doorKey(door), door);
             shut.delete(key);
-            yield* log(
-                `walk: web at (${door.x}, ${door.z}) not cut in ${WEB_SLASH_ATTEMPTS} slashes; routing around it`,
-            );
+            yield* routeAround(w, door, `not cut in ${WEB_SLASH_ATTEMPTS} slashes`, 'web');
         } else {
-            const fails = (w.doorFails.get(key) ?? 0) + 1;
-            w.doorFails.set(key, fails);
+            const fails = failedOpen(w, key);
             if (fails >= DOOR_FAIL_LIMIT) {
-                w.avoided.set(doorKey(door), door);
                 shut.delete(key);
-                yield* log(`walk: door at (${door.x}, ${door.z}) out of reach ${fails} times; routing around it`);
+                yield* routeAround(w, door, `out of reach ${fails} times`);
             } else
                 yield* log(`walk: door at (${door.x}, ${door.z}) out of reach (attempt ${fails}/${DOOR_FAIL_LIMIT})`);
         }
@@ -140,14 +147,10 @@ export function* tryOpenDoor(w: Walk): Op<boolean> {
     const blocking = openables(w)[0];
     if (blocking) {
         const level = s.player?.level ?? 0;
-        const key = tileKey(blocking);
-        const fails = (w.doorFails.get(key) ?? 0) + 1;
-        w.doorFails.set(key, fails);
+        const fails = failedOpen(w, tileKey(blocking));
         const door = w.paths.doorAt(level, blocking.x, blocking.z);
-        if (fails >= DOOR_FAIL_LIMIT && door && !w.avoided.has(doorKey(door))) {
-            w.avoided.set(doorKey(door), door);
-            yield* log(`walk: door at (${door.x}, ${door.z}) will not open; routing around it`);
-        }
+        if (fails >= DOOR_FAIL_LIMIT && door && !w.avoided.has(doorKey(door)))
+            yield* routeAround(w, door, 'will not open');
     }
     return false;
 }
