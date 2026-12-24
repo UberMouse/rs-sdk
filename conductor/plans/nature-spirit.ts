@@ -17,7 +17,7 @@
 // Stages are read from held items, position, nearby locs/NPCs and dialog/message history (the quest tab shows only
 // none/started/done). Walk tokens: priestperil >= 4/5/6/8 for the temple, druidspirit >= 1 for the Mort Myre gate.
 import { FOODS, PLAIN_FOOD } from '@conductor/lib/food';
-import { banked, free, prayerPoints } from '@conductor/plans/lib/quest-facts';
+import { banked, free, heldId, prayerPoints } from '@conductor/plans/lib/quest-facts';
 import {
     all,
     any,
@@ -130,7 +130,7 @@ const kitBanked = any(...Object.keys(KIT).map(name => all(banked(name), inv(name
 const plants = total(fungi, inv('Mort myre stem'), inv('Mort myre pear'));
 const pouch = inv('Druid pouch');
 // A filled pouch holds one charge per point (3-9); an empty one is a single item of the same name and another id.
-const pouchFilled: Cond = v => v.state.inventory.some(i => i.id === POUCH_ID);
+const pouchFilled = heldId(POUCH_ID);
 // Ghasts walk unseen: listed by name without a level or an Attack option until the pouch makes one visible.
 /** `ghast_invis`: the pouch does nothing to one that another player has made visible. */
 const UNSEEN_GHAST = 1052;

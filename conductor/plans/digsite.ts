@@ -15,7 +15,7 @@
 //   tile (3379,9826) -> blast; Stone tablet (ground, skeleton cave) -> Terry.
 // Restart-safe: phases come from held items, the quest tab, the floor and the position.
 import { combine } from '@conductor/plans/lib/phases';
-import { free } from '@conductor/plans/lib/quest-facts';
+import { free, heldId } from '@conductor/plans/lib/quest-facts';
 import {
     all,
     any,
@@ -49,7 +49,6 @@ import {
     who,
     within,
 } from '@conductor/plans/lib/quest-steps';
-import { hasId } from '@conductor/plans/lib/view';
 import interact from '@conductor/tasks/interact';
 
 const ID = 'itexam';
@@ -91,8 +90,8 @@ const opalReady = any('Opal', 'Uncut opal');
 const permit = all('Book on chemicals', '!Invitation letter');
 const root = inv('Arcenia root');
 const compound = inv('Chemical compound');
-const pre: Cond = v => hasId(v, MIX_PRE);
-const post: Cond = v => hasId(v, MIX_POST);
+const pre = heldId(MIX_PRE);
+const post = heldId(MIX_POST);
 // the powder side of the chain (the liquid side is made at the barrel before the first cave visit)
 const powderChain = any('Chemical powder', 'Ammonium nitrate', pre, post, compound.some);
 // Visit 1 (private winch at (3370,3428), lands in the west part: workman, key, root) and visit 2 (winch at
@@ -103,8 +102,8 @@ const wantDown1 = all(permit, surface, compound.none, root.none, '!Chest key', n
 const wantDown2 = all(permit, surface, compound.some);
 const west = all(inCave153, posX.lt(3362));
 const east = all(inCave153, posX.ge(3362));
-const trayMud: Cond = v => hasId(v, TRAY_MUD);
-const trayEmpty: Cond = v => hasId(v, TRAY_EMPTY);
+const trayMud = heldId(TRAY_MUD);
+const trayEmpty = heldId(TRAY_EMPTY);
 
 const BRICK = [3379, 9826] as const;
 const nearBrick = all(inCave153, within(BRICK[0], BRICK[1], 2));

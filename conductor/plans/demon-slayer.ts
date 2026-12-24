@@ -11,6 +11,7 @@
 // The bones are carried from the start (25 slots), so the bucket and the swordfish wait in the bank (Varrock West) until they are
 // delivered. Start save: lib:demon-slayer-start.
 import { one } from '@conductor/plans/lib/phases';
+import { heldId } from '@conductor/plans/lib/quest-facts';
 import {
     any,
     bank,
@@ -18,6 +19,7 @@ import {
     type Cond,
     cont,
     dialogOpen,
+    did,
     fight,
     get,
     heard,
@@ -26,7 +28,6 @@ import {
     not,
     posZ,
     questSteps,
-    did,
     stage,
     started,
     talk,
@@ -34,7 +35,6 @@ import {
     wear,
     who,
 } from '@conductor/plans/lib/quest-steps';
-import { hasId } from '@conductor/plans/lib/view';
 
 const ID = 'demon';
 const KEY1 = 2399;
@@ -44,10 +44,6 @@ const SILVERLIGHT = 2402;
 const BUCKET = 1925;
 const BUCKET_WATER = 1929;
 /** An item of that obj id in the pack. */
-const has =
-    (id: number): Cond =>
-    v =>
-        hasId(v, id);
 const armed: Cond = v => v.state.equipment.some(i => i.id === SILVERLIGHT);
 const underground = posZ.ge(6000);
 const bones = inv('Bones');
@@ -61,10 +57,10 @@ export default questSteps(ID, {
     fails: { retry: 3 },
     // The quest tab and the keys and sword gathered; underground trips and bone fetching do not count.
     flags: {
-        key1: has(KEY1),
-        key2: has(KEY2),
-        key3: has(KEY3),
-        sword: any(has(SILVERLIGHT), armed),
+        key1: heldId(KEY1),
+        key2: heldId(KEY2),
+        key3: heldId(KEY3),
+        sword: any(heldId(SILVERLIGHT), armed),
     },
     steps: [
         // The incantation page (and the story pages after it) once Delrith has been brought low.
@@ -83,26 +79,39 @@ export default questSteps(ID, {
             },
             retryUnhurt: 3,
         }),
-        wear('wield', ['^Silverlight$'], [has(SILVERLIGHT), not(armed)]),
+        wear('wield', ['^Silverlight$'], [heldId(SILVERLIGHT), not(armed)]),
         // The Silverlight arrives about 4 ticks after Sir Prysin's dialog closes (p_delay 2 twice): a talk with no dialog
         // open waits a few ticks and fails, which keeps the plan from ending on "no phase applies".
-        cont('sword-wait', [not(armed), not(has(SILVERLIGHT)), just('prysin-sword', 'sword-wait')], { skip: 8 }),
+        cont('sword-wait', [not(armed), not(heldId(SILVERLIGHT)), just('prysin-sword', 'sword-wait')], { skip: 8 }),
         stage(
             started(ID),
             // All three keys: Sir Prysin gives Silverlight (the sewers are left by the walk to him).
-            talk('prysin-sword', prysin, [has(KEY1), has(KEY2), has(KEY3), not(has(SILVERLIGHT)), not(armed)]),
+            talk('prysin-sword', prysin, [
+                heldId(KEY1),
+                heldId(KEY2),
+                heldId(KEY3),
+                not(heldId(SILVERLIGHT)),
+                not(armed),
+            ]),
             stage(
-                [has(KEY1), has(KEY2), not(has(KEY3))],
+                [heldId(KEY1), heldId(KEY2), not(heldId(KEY3))],
                 // The key washed down the drain lies in the sewers for a few minutes: take it at once.
                 get('sewer-key', [3225, 9897, 3], [{ item: 'Key', count: 3 }], heard(/washed the key/i), { wait: 50 }),
-                use('drain', { id: BUCKET_WATER }, 'Drain', [3225, 3496, 2, 0], [has(BUCKET_WATER), not(underground)], {
-                    expect: 'washed the key',
-                }),
-                use('fill', { id: BUCKET }, 'Sink', [3224, 3493, 2, 0], [has(BUCKET), not(has(BUCKET_WATER))], {
+                use(
+                    'drain',
+                    { id: BUCKET_WATER },
+                    'Drain',
+                    [3225, 3496, 2, 0],
+                    [heldId(BUCKET_WATER), not(underground)],
+                    {
+                        expect: 'washed the key',
+                    },
+                ),
+                use('fill', { id: BUCKET }, 'Sink', [3224, 3493, 2, 0], [heldId(BUCKET), not(heldId(BUCKET_WATER))], {
                     expect: 'fill',
                 }),
             ),
-            talk('rovin', who('Captain Rovin', [3204, 3496, 3, 2]), [has(KEY1), not(has(KEY2)), has(BUCKET)], {
+            talk('rovin', who('Captain Rovin', [3204, 3496, 3, 2]), [heldId(KEY1), not(heldId(KEY2)), heldId(BUCKET)], {
                 ch: ['this is important', 'demon who wants'],
             }),
             // Bones are gone: fetch the bucket and the food from the bank.
@@ -110,9 +119,9 @@ export default questSteps(ID, {
                 'bank',
                 { x: 3185, z: 3436, radius: 6 },
                 { take: [...one('Bucket'), { item: 'Swordfish', count: 15 }] },
-                [has(KEY1), not(has(BUCKET)), not(has(BUCKET_WATER)), not(has(KEY2))],
+                [heldId(KEY1), not(heldId(BUCKET)), not(heldId(BUCKET_WATER)), not(heldId(KEY2))],
             ),
-            talk('traiborn-bones', traiborn, [did('traiborn-ask').some, bones.some, not(has(KEY1))]),
+            talk('traiborn-bones', traiborn, [did('traiborn-ask').some, bones.some, not(heldId(KEY1))]),
             talk('traiborn-ask', traiborn, [did('prysin-keys').some, did('traiborn-ask').none, bones.some], {
                 ch: ['need to get a key', 'any keys', 'get the bones'],
             }),
@@ -122,9 +131,9 @@ export default questSteps(ID, {
                 [
                     did('prysin-keys').none,
                     did('prysin-sword').none,
-                    not(has(KEY1)),
-                    not(has(KEY2)),
-                    not(has(SILVERLIGHT)),
+                    not(heldId(KEY1)),
+                    not(heldId(KEY2)),
+                    not(heldId(SILVERLIGHT)),
                 ],
                 {
                     ch: [

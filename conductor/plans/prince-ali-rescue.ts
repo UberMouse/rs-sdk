@@ -13,7 +13,7 @@
 // Both wigs are named "Wig" (plain id 2421, blonde id 2419). The Draynor jail guards (level 26) attack through the fence.
 import type { PlanView } from '@conductor/lib/plan';
 import { one } from '@conductor/plans/lib/phases';
-import { seesNpc } from '@conductor/plans/lib/quest-facts';
+import { heldId, seesNpc } from '@conductor/plans/lib/quest-facts';
 import {
     all,
     any,
@@ -37,7 +37,7 @@ import {
     who,
     get,
 } from '@conductor/plans/lib/quest-steps';
-import { hasId, nearSpot } from '@conductor/plans/lib/view';
+import { nearSpot } from '@conductor/plans/lib/view';
 import items from '@conductor/tasks/items';
 import pick from '@conductor/tasks/pick';
 
@@ -51,8 +51,8 @@ const key = inv('Bronze key');
 const print = inv('Key print');
 const paste = inv('Paste');
 const dye = inv('Yellow dye');
-const plain: Cond = v => hasId(v, PLAIN_WIG);
-const blonde: Cond = v => hasId(v, BLONDE_WIG);
+const plain = heldId(PLAIN_WIG);
+const blonde = heldId(BLONDE_WIG);
 const near =
     (c: { x: number; z: number }, r: number): Cond =>
     v =>

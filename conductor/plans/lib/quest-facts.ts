@@ -3,6 +3,7 @@
 import { prayerActive, prayerIndex } from '@conductor/actions/prayer';
 import type { PlanView } from '@conductor/lib/plan';
 import { type Cond, tally } from '@conductor/plans/lib/quest-steps';
+import { hasId } from '@conductor/plans/lib/view';
 
 type Text = string | RegExp;
 type Npc = PlanView['state']['nearbyNpcs'][number];
@@ -33,6 +34,12 @@ export const lies =
     (name: Text): Cond =>
     v =>
         v.state.groundItems.some(g => fits(name, g.name));
+
+/** An item of that id is in the pack: for items that share a name. */
+export const heldId =
+    (id: number): Cond =>
+    v =>
+        hasId(v, id);
 
 /** The bank, as last seen, holds the item. */
 export const banked =

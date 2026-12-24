@@ -5,6 +5,7 @@
 // delivery address: inside Handelmort Mansion (2638,3321). The mansion's combination door (2634,3323) takes the fixed word
 // KURT (combolock task); the stairs (2631,3322) are trapped unless Investigated first (Thieving 21), then Climb-up; the
 // chest upstairs (2638,3324, level 1) is Opened then Searched for the totem; Kangai Mau takes it (ship back first).
+import { heldId } from '@conductor/plans/lib/quest-facts';
 import {
     all,
     begun,
@@ -27,14 +28,13 @@ import {
     use,
     who,
 } from '@conductor/plans/lib/quest-steps';
-import { hasId } from '@conductor/plans/lib/view';
 import combolock from '@conductor/tasks/combolock';
 
 const ID = 'totem';
 const TOTEM = 1857;
 const LABEL = 1858;
-const totem: Cond = v => hasId(v, TOTEM);
-const label: Cond = v => hasId(v, LABEL);
+const totem = heldId(TOTEM);
+const label = heldId(LABEL);
 const brimhaven = posX.ge(2740);
 const ardougne = posX.lt(2740);
 const mansionX = [posX.ge(2625), posX.le(2645)];

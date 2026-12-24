@@ -16,7 +16,7 @@ import { journalReadBlocker } from '@conductor/lib/journal-memory';
 import { retryUnhurt } from '@conductor/lib/on-fail';
 import { phase, type PlanView } from '@conductor/lib/plan';
 import { topUp } from '@conductor/plans/lib/phases';
-import { banked, prayerPoints, praying } from '@conductor/plans/lib/quest-facts';
+import { banked, heldId, prayerPoints, praying } from '@conductor/plans/lib/quest-facts';
 import {
     all,
     any,
@@ -161,7 +161,7 @@ const needStake = any(
 /** He drinks one and no more: another only fills the slot that the IOU or Denulth's certificate needs. */
 const spareSpecial = all(on, SPECIAL, any(drunk, toCombination, iouGiven));
 /** The bank has no more either. */
-const broke = all(needStake, did('stake').some, v => (v.bank('Coins') ?? 0) === 0);
+const broke = all(needStake, did('stake').some, not(banked('Coins')));
 const BLURBERRY_BAR = { x: 2482, z: 3488, level: 1 };
 const STRONGHOLD_BANK = { x: 2449, z: 3482, radius: 5, level: 1 };
 
@@ -264,10 +264,7 @@ const BALLS = [
     { colour: 'green', id: 3113, x: 2895, z: 3564, spawnZ: 3562 },
 ];
 type Ball = (typeof BALLS)[number];
-const holds =
-    (b: Ball): Cond =>
-    v =>
-        v.state.inventory.some(i => i.id === b.id);
+const holds = (b: Ball) => heldId(b.id);
 const placed = (b: Ball) => (v: PlanView) => v.state.groundItems.some(g => g.id === b.id && g.x === b.x && g.z === b.z);
 
 const haroldsDoor = (name: string, when: Cond) =>

@@ -12,7 +12,7 @@ import { journalReadBlocker } from '@conductor/lib/journal-memory';
 import { retryUnhurt } from '@conductor/lib/on-fail';
 import { phase, type PlanView } from '@conductor/lib/plan';
 import { topUp } from '@conductor/plans/lib/phases';
-import { banked, free, seesLoc } from '@conductor/plans/lib/quest-facts';
+import { banked, free, heldId, seesLoc } from '@conductor/plans/lib/quest-facts';
 import { eatUp } from '@conductor/plans/lib/quest-moves';
 import {
     all,
@@ -109,7 +109,7 @@ const cave = all(inside, floor(2), posX.ge(2880));
 const drawersOpen = seesLoc('Kitchen Drawers', { at: [2852, 10049], offers: 'Search' });
 // Every grimy herb is named "Herb"; only a Ranarr is wanted, told by its id.
 const GRIMY_RANARR = HERBS.find(h => h.key === 'ranarr')!.grimy;
-const grimyRanarr: Cond = v => v.state.inventory.some(i => i.id === GRIMY_RANARR);
+const grimyRanarr = heldId(GRIMY_RANARR);
 const fireNear = seesLoc('Fire', { within: 8 });
 const inStore: Cond = v => storeroom(v.floor, v.x, v.z);
 const plateau = all(floor(0), posX.ge(2878), posZ.ge(3660), posZ.lt(3700));
