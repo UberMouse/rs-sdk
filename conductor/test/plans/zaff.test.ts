@@ -17,7 +17,7 @@ const view = (
 ): PlanView =>
     ({
         // `counts` looks for another shop from where the bot stands, with what it holds
-        ...routeView(world().skill('Fletching', 70, xpForLevel(70)).build()),
+        ...routeView(world().skill('Fletching', 70, xpForLevel(70)).build(), new Map()),
         coins,
         inv: (item: string) => held[item] ?? 0,
         worn: (item: string) => worn[item] ?? 0,
