@@ -1,0 +1,573 @@
+// Family Crest (quest id crest; server/content/scripts/quests/quest_crest). Three brothers' pieces: Caleb's for five cooked
+// fish, Avan's for a ruby ring and necklace of 'perfect' gold, Johnathon's off Chronozon once he is cured of his poison.
+// The gold needs no stage of the quest, nor do the fish and the antipoison, so all of it that lies about Ardougne is
+// fetched before Dimintheis is seen. The levers' state is this player's own and shown nowhere: each is pulled until the
+// server says it is where the way needs it.
+import type { PlanView } from '@conductor/lib/plan';
+import { exact, PICKAXE } from '@conductor/lib/intents';
+import { fishLeft, healsAfterDeath, toHeal } from '@conductor/plans/lib/after-death';
+import { topUp } from '@conductor/plans/lib/phases';
+import { free, heldId } from '@conductor/plans/lib/quest-facts';
+import {
+    all,
+    any,
+    bank,
+    begun,
+    buy,
+    type Cond,
+    did,
+    drop,
+    eat,
+    fight,
+    flee,
+    down,
+    floor,
+    give,
+    inBox,
+    inv,
+    just,
+    mix,
+    not,
+    op,
+    posX,
+    questSteps,
+    raw,
+    readJournal,
+    saidPage,
+    stage,
+    stack,
+    type Step,
+    talk,
+    task,
+    use,
+    who,
+    written,
+} from '@conductor/plans/lib/quest-steps';
+import cooking from '@conductor/tasks/cooking';
+import fishing from '@conductor/tasks/fishing';
+import gemAmulet from '@conductor/tasks/gem-amulet';
+import pickup from '@conductor/tasks/pickup';
+
+const ID = 'crest';
+const level =
+    (skill: string, n: number): Cond =>
+    v =>
+        v.level(skill) >= n;
+
+// ---- how far the quest is ----
+/** What the journal says at each stage (crest_journal.rs2), and the page the stage is reached on. */
+const STAGES: readonly [journal: RegExp, page: RegExp][] = [
+    [/need to find his son Caleb/i, /I thank you greatly adventurer/i],
+    [/will let me have his piece/i, /You will\? It would help me a lot/i],
+    [/crest piece, I need to find the other/i, /exchange the fish for Caleb's piece/i],
+    [/on a treasure hunt in the/i, /search for treasure, or gold/i],
+    [/Al-Kharid Gem Trader/i, /scorpions will deal with him/i],
+    [/find a dwarf named Boot/i, /he has apparently returned to his home/i],
+    [/Boot told me 'perfect gold'/i, /just East of the large city Ardougne/i],
+    [/final crest piece is with/i, /hand Avan the perfect gold/i],
+    [/found Johnathon looking very ill/i, /all\.\. too much\.\.\. My head/i],
+    [/lost his piece of the family crest/i, /completely cured me/i],
+];
+const reached = STAGES.map(([journal, page]) => any(written(ID, journal), saidPage(page)));
+/** 0 not begun, 1 told by Dimintheis, 2 Caleb wants fish, 3 his piece, 4 sent to the desert, 5 told by the trader, 6 Avan wants gold, 7 told by Boot, 8 Avan's piece, 9 Johnathon found, 10 cured. */
+const stageOf = (v: PlanView) => reached.findLastIndex(r => r(v)) + 1;
+/** Begun, but neither page nor journal says how far: a client started again in a fight, where no journal opens. No step guesses. */
+const unknown: Cond = v => begun(ID)(v) && stageOf(v) === 0;
+const at =
+    (n: number): Cond =>
+    v =>
+        !unknown(v) && stageOf(v) === n;
+const before =
+    (n: number): Cond =>
+    v =>
+        !unknown(v) && stageOf(v) < n;
+const from =
+    (n: number): Cond =>
+    v =>
+        !unknown(v) && stageOf(v) >= n;
+
+// ---- what it takes ----
+const LOBSTER = exact('Lobster', 'the food that is sure to be in the bank and heals enough');
+const SWORDFISH = exact('Swordfish', "one of Caleb's five");
+const TUNA = exact('Tuna', "one of Caleb's five");
+const SALMON = exact('Salmon', "one of Caleb's five");
+const SHRIMPS = exact('Shrimps', "one of Caleb's five");
+const BASS = exact('Bass', "one of Caleb's five");
+const SALAD = [SWORDFISH, TUNA, SALMON, SHRIMPS, BASS];
+const ORE = "'perfect' gold ore";
+const BAR = "'perfect' gold bar";
+const RING = "'perfect' ring";
+const NECKLACE = exact("'perfect' necklace", 'the one Avan asks for');
+const ANTIPOISON = /^antipoison\(\d\)$/i;
+const MOULDS = ['Ring mould', 'Necklace mould', 'Chisel'];
+/** Each of the pieces has the same name. */
+const CALEBS = { id: 779, name: 'Crest part' };
+const AVANS = { id: 780, name: 'Crest part' };
+const JOHNATHONS = { id: 781, name: 'Crest part' };
+const crest = inv('Family crest').some;
+/** The Blasts in the order they are cast, and the runes of one cast (skill_magic/configs/magic_spells.dbrow). */
+const CASTS = [
+    { spell: 'Wind Blast', runes: { 'Death rune': 1, 'Air rune': 3 } },
+    { spell: 'Water Blast', runes: { 'Death rune': 1, 'Air rune': 3, 'Water rune': 3 } },
+    { spell: 'Earth Blast', runes: { 'Death rune': 1, 'Air rune': 3, 'Earth rune': 4 } },
+    { spell: 'Fire Blast', runes: { 'Death rune': 1, 'Air rune': 4, 'Fire rune': 5 } },
+] as const;
+/** Three casts of each: one that splashes is cast again, and a fight broken off starts them over. */
+const BLASTS = { 'Death rune': 12, 'Air rune': 39, 'Water rune': 9, 'Earth rune': 12, 'Fire rune': 15 };
+const ALL_RUNES = { ...BLASTS, 'Air rune': 80, 'Water rune': 14, 'Earth rune': 16, 'Fire rune': 20 };
+const enoughRunes = all(...Object.entries(BLASTS).map(([i, n]) => inv(i).ge(n)));
+
+/** Pieces of jewellery still to make, and whether there is gold for them. */
+const goldHeld = (v: PlanView) => [ORE, BAR, RING, NECKLACE].reduce((n, i) => n + v.inv(i), 0);
+const hasGold: Cond = v => goldHeld(v) >= 2;
+const jewels = all(RING, NECKLACE);
+const hasFish = (fish: string): Cond => inv(fish).some;
+
+// ---- the lever mine under Ardougne ----
+const mine = inBox(2690, 2745, 9660, 9725, 0);
+const north = inBox(2714, 2727, 9711, 9719, 0);
+const south = inBox(2713, 2726, 9664, 9671, 0);
+const goldRoom = inBox(2728, 2745, 9679, 9697, 0);
+const corridor = all(mine, not(north), not(south), not(goldRoom));
+const PAST = { escape: true, handOver: true, retry: 6 } as const;
+const lever = (name: string, on: readonly [number, number], to: 'up' | 'down', when: Cond[]): Step =>
+    op(name, 'Lever', 'Pull', [on[0], on[1], 1, 0], when, { on, expect: `lever is now ${to}`, ...PAST });
+const G = [2722, 9710] as const;
+const H = [2724, 9669] as const;
+const I = [2722, 9718] as const;
+const door = (name: string, on: readonly [number, number], stand: readonly [number, number], when: Cond[]): Step =>
+    op(name, 'Door', 'Open', [...stand, 0, 0], when, { on, ...PAST });
+/** The room of lever H has two doors: this one opens with H down, the other with H up, both with G up. */
+const G2H1 = [2722, 9671] as const;
+const G2H2 = [2719, 9671] as const;
+const G1H2 = [2723, 9711] as const;
+const done = (name: string): Cond => did(name).some;
+/** Levers G and H up, G down for the north room, I up there; then G up and H down again, which opens the gold's door. */
+const levers: Step[] = [
+    stage(
+        not(done('i-up')),
+        lever('i-up', I, 'up', [north]),
+        lever('h-up', H, 'up', [south, not(done('h-up'))]),
+        door('south-out', G2H2, [2719, 9671], [south, done('h-up')]),
+        lever('g-up', G, 'up', [corridor, not(done('h-up')), not(done('g-up'))]),
+        // Which of the two opens is H's to say, and nobody has looked yet.
+        door('south-in-b', G2H2, [2719, 9672], [corridor, done('g-up'), not(done('h-up')), just('south-in-a')]),
+        door('south-in-a', G2H1, [2722, 9672], [corridor, done('g-up'), not(done('h-up'))]),
+        lever('g-down', G, 'down', [corridor, done('h-up'), not(done('g-down'))]),
+        door('north-in', G1H2, [2723, 9710], [corridor, done('g-down')]),
+    ),
+    stage(
+        [done('i-up'), not(goldRoom)],
+        door('north-out', G1H2, [2723, 9711], [north]),
+        lever('g-up-again', G, 'up', [corridor, not(done('g-up-again'))]),
+        door('south-again', G2H2, [2719, 9672], [corridor, done('g-up-again'), not(done('h-down'))]),
+        lever('h-down', H, 'down', [south, not(done('h-down'))]),
+        door('south-leave', G2H1, [2722, 9671], [south, done('h-down')]),
+        op('gold-door', 'Door', 'Open', [2727, 9690, 0, 0], [corridor, done('h-down')], {
+            on: [2727, 9690],
+            flick: 'Protect from Melee',
+            ...PAST,
+        }),
+    ),
+];
+const rock = (name: string, on: readonly [number, number], when: Cond): Step =>
+    op(name, 'Rocks', 'Mine', [on[0], on[1], 1, 0], [goldRoom, when], {
+        on,
+        expect: 'manage to mine',
+        flick: 'Protect from Melee',
+        escape: true,
+        handOver: true,
+        retry: 12,
+    });
+
+// ---- places ----
+const brimhaven = inBox(2740, 2960, 2880, 3240);
+const varrock = inBox(3150, 3290, 3370, 3520);
+const onShip = all(floor(1), posX.ge(2670), inBox(2670, 2790, 3225, 3275, 1));
+const gangplank = (name: string, x: number, z: number, when: Cond[]): Step =>
+    op(name, 'Gangplank', /Cross/, undefined, when, { on: [x, z, 1] });
+const CATHERBY = { x: 2846, z: 3430, radius: 16 };
+const FURNACE = [3275, 3186, 2] as const;
+
+// ---- Chronozon ----
+const LAIR = [3087, 9938, 7] as const;
+const dungeon = inBox(3070, 3150, 9820, 9980);
+/** The Blasts that landed since he last healed: each phase casts its own until it has. */
+const landed = (v: PlanView) => {
+    const lines = v.state.gameMessages;
+    const healed = lines.findLastIndex(m => /Chronozon regenerates/i.test(m.text));
+    return lines.slice(healed + 1).filter(m => /Chronozon weakens/i.test(m.text)).length;
+};
+const weakened =
+    (n: number): Cond =>
+    v =>
+        landed(v) >= n;
+const DEMON = {
+    food: LOBSTER,
+    allowMaxed: true,
+    wilderness: true,
+    maxLevelGap: 200,
+    handOver: true,
+    respawnWaitTicks: 200,
+    flick: 'Protect from Melee',
+} as const;
+const blast = (n: number, { spell }: (typeof CASTS)[number]): Step =>
+    fight(`blast-${n}`, 'Chronozon', LAIR, [weakened(n - 1), not(weakened(n))], {
+        retryUnhurt: 6,
+        lone: true,
+        until: weakened(n),
+        atOnce: () => true,
+        p: { ...DEMON, skill: 'Magic', spell, fightTicks: 300, prayers: ['Protect from Melee'] },
+    });
+/** The runes for one of the Blasts still to land have run out. */
+const outOfRunes: Cond = v =>
+    CASTS.slice(landed(v)).some(c => Object.entries(c.runes).some(([item, n]) => v.inv(item) < n));
+const pieceLies: Cond = v => v.state.groundItems.some(g => g.id === JOHNATHONS.id && g.origin === 'own');
+
+export default questSteps(ID, {
+    name: 'family-crest',
+    description:
+        "Family Crest from Ardougne: the 'perfect' gold behind the lever doors, Caleb's five fish and the antipoison bought and caught, the jewellery at Al Kharid, and Chronozon weakened by one of each Blast and killed by the sword.",
+    fails: { retry: 4 },
+    maxIdlePhases: 16,
+    spells: { keep: [v => (stageOf(v) <= 10 && !crest(v) && !heldId(JOHNATHONS.id)(v) ? BLASTS : {})] },
+    requires: {
+        "Magic 59 (Chronozon falls only to one of each Blast: Watchtower's reward must be taken first)": level(
+            'Magic',
+            59,
+        ),
+        "Mining 40 (the 'perfect' gold)": level('Mining', 40),
+        'Smithing 40 (its bars)': level('Smithing', 40),
+        'Crafting 40 (the necklace)': level('Crafting', 40),
+    },
+    bankNeeds: [
+        { item: PICKAXE },
+        { item: /^(uncut )?ruby$/i, count: 2, label: 'Ruby, cut or uncut' },
+        { item: 'Coins', count: 3000 },
+        { item: LOBSTER, count: 8 },
+        { item: 'Law rune', count: 9, optional: true },
+    ],
+    needsUnless: from(8),
+    healAtBank: healsAfterDeath([fishLeft(1, 2)]),
+    expendable: [
+        'Leather boots',
+        'Leather gloves',
+        'Seaweed',
+        'Oyster',
+        'Casket',
+        'Raw mackerel',
+        'Raw cod',
+        'Raw anchovies',
+        'Burnt fish',
+    ],
+    progress: v =>
+        [stageOf(v), goldHeld(v), landed(v), ...[CALEBS, AVANS, JOHNATHONS].map(p => heldId(p.id)(v)), crest(v)].join(
+            ' ',
+        ),
+    steps: [
+        raw(toHeal),
+        readJournal(ID, 'dimintheis'),
+        flee('unread-leave', { x: 3094, z: 3493 }, [unknown, dungeon], { tol: 4 }),
+        gangplank('ashore-brimhaven', 2774, 3234, [onShip, posX.ge(2740)]),
+        gangplank('ashore-ardougne', 2683, 3269, [onShip, posX.lt(2740)]),
+
+        // ---- the end first: what is in hand is brought home ----
+        talk('dimintheis-end', who('Dimintheis', [3279, 3404, 3]), [from(1), crest], { retry: 5 }),
+        stage(
+            [from(10), not(crest), heldId(JOHNATHONS.id)],
+            mix('restore', JOHNATHONS, CALEBS, 'Family crest', [heldId(CALEBS.id), heldId(AVANS.id)]),
+            // Lost with a death: each brother has it again.
+            talk('avan-lost', who('Man', [3295, 3285, 5]), not(heldId(AVANS.id)), { ch: ['lost the fragment'] }),
+            talk('caleb-lost', who('Caleb', [2819, 3451, 3]), not(heldId(CALEBS.id)), { ch: ['lost the piece'] }),
+        ),
+
+        bank(
+            'kit',
+            undefined,
+            {
+                keep: [
+                    PICKAXE,
+                    'Ruby',
+                    'Uncut ruby',
+                    'Coins',
+                    ...SALAD,
+                    ...SALAD.map(i => `Raw ${i.toLowerCase()}`),
+                    ORE,
+                    BAR,
+                    RING,
+                    NECKLACE,
+                    ...MOULDS,
+                    'Crest part',
+                    'Family crest',
+                    'Small fishing net',
+                    'Big fishing net',
+                    ...[1, 2, 3, 4].map(n => `Antipoison(${n})`),
+                    'Law rune',
+                    ...Object.keys(ALL_RUNES),
+                ],
+                take: [
+                    topUp('Coins', 3000),
+                    topUp('Law rune', 12),
+                    ...Object.entries(ALL_RUNES).map(([i, n]) => topUp(i, n)),
+                    PICKAXE,
+                    topUp('Ruby', 2),
+                    topUp('Uncut ruby', 2),
+                    topUp('Antipoison(3)', 1),
+                    ...[...SALAD, ...MOULDS, 'Small fishing net', 'Big fishing net'].map(i => topUp(i, 1)),
+                    topUp(LOBSTER, 3),
+                ],
+            },
+            [
+                not(crest),
+                // a full pack takes no ore and no piece of the crest, and is worth the way out
+                any(not(mine), free.none),
+                not(dungeon),
+                did('kit').lt(3),
+                any(did('kit').none, inv('Coins').lt(450), free.none),
+            ],
+            {
+                retry: 3,
+                optionalItems: [
+                    'Law rune',
+                    ...Object.keys(ALL_RUNES),
+                    'Ruby',
+                    'Uncut ruby',
+                    'Antipoison(3)',
+                    ...SALAD,
+                    ...MOULDS,
+                    'Small fishing net',
+                    'Big fishing net',
+                ],
+            },
+        ),
+
+        // ---- in Varrock already: he and the runes are round the corner ----
+        talk('dimintheis', who('Dimintheis', [3279, 3404, 3]), [at(0), varrock], {
+            ch: ['dump like this', 'where is this crest', 'I will help you'],
+            retry: 5,
+        }),
+        buy(
+            'runes',
+            'Aubury',
+            { x: 3253, z: 3401 },
+            v =>
+                Object.entries(ALL_RUNES).flatMap(([item, n]) =>
+                    v.inv(item) < n ? [{ item, count: n - v.inv(item) }] : [],
+                ),
+            [
+                not(crest),
+                not(enoughRunes),
+                not(weakened(4)),
+                not(heldId(JOHNATHONS.id)),
+                any(varrock, from(9)),
+                not(dungeon),
+            ],
+            { retry: 3, obtains: Object.keys(ALL_RUNES) },
+        ),
+
+        // ---- about Ardougne: the gold, the salmon, and by ship the other two fish and the antipoison ----
+        stage(
+            [before(8), not(jewels), not(hasGold)],
+            down('mine-down', [2696, 3283, 1, 0], not(mine), { on: [2696, 3282] }),
+            rock('gold-a', [2737, 9689], not(just('gold-a'))),
+            rock('gold-b', [2738, 9693], just('gold-a')),
+            ...levers,
+        ),
+        stage(
+            before(3),
+            buy(
+                'salmon',
+                'Chadwell',
+                { x: 2464, z: 3287 },
+                [{ item: SALMON, count: 1 }],
+                [not(hasFish(SALMON)), not(brimhaven)],
+                { retry: 3 },
+            ),
+            buy(
+                'brimhaven-fish',
+                'Alfonse the waiter',
+                { x: 2793, z: 3188 },
+                [
+                    { item: SWORDFISH, count: 1 },
+                    { item: TUNA, count: 1 },
+                ],
+                [not(all(hasFish(SWORDFISH), hasFish(TUNA))), brimhaven],
+                { retry: 3 },
+            ),
+        ),
+        buy(
+            'antipoison',
+            'Jiminua',
+            { x: 2767, z: 3122 },
+            [{ item: 'Antipoison(3)', count: 1 }],
+            [before(10), stack(ANTIPOISON).none, brimhaven],
+            { retry: 3 },
+        ),
+        talk(
+            'sail',
+            who('Captain Barnaby', [2679, 3275, 3]),
+            [
+                not(brimhaven),
+                any(
+                    all(before(3), not(all(hasFish(SWORDFISH), hasFish(TUNA)))),
+                    all(before(10), stack(ANTIPOISON).none),
+                ),
+            ],
+            { ch: ['Yes please'], p: { travels: true } },
+        ),
+
+        talk('dimintheis-far', who('Dimintheis', [3279, 3404, 3]), [at(0)], {
+            ch: ['dump like this', 'where is this crest', 'I will help you'],
+            retry: 5,
+        }),
+
+        // ---- Catherby: the two no shop sells, and Caleb ----
+        stage(
+            [from(1), before(3)],
+            talk('caleb-salad', who('Caleb', [2819, 3451, 3]), [at(2), ...SALAD.map(hasFish)], {
+                ch: ['what happened to the rest'],
+            }),
+            talk('caleb', who('Caleb', [2819, 3451, 3]), [at(1), any(...['Raw bass', BASS].map(i => inv(i).some))], {
+                ch: ['Are you Caleb', 'have your bit', 'I will get those'],
+            }),
+            stage(
+                any(inv(BASS).some, inv('Raw bass').some),
+                task('cook-shrimps', cooking, { food: 'Raw shrimps', area: { x: 2817, z: 3443, radius: 4 } }, [
+                    not(hasFish(SHRIMPS)),
+                    'Raw shrimps',
+                ]),
+                task('cook-bass', cooking, { food: 'Raw bass', area: { x: 2817, z: 3443, radius: 4 } }, [
+                    not(hasFish(BASS)),
+                    'Raw bass',
+                ]),
+            ),
+            buy(
+                'nets',
+                'Harry',
+                { x: 2834, z: 3445 },
+                v =>
+                    [
+                        { item: 'Small fishing net', count: 1, fish: SHRIMPS, uncooked: 'Raw shrimps' },
+                        { item: 'Big fishing net', count: 1, fish: BASS, uncooked: 'Raw bass' },
+                    ].flatMap(({ item, count, fish, uncooked }) =>
+                        v.inv(item) + v.inv(fish) + v.inv(uncooked) > 0 ? [] : [{ item, count }],
+                    ),
+                any(
+                    all(not(hasFish(SHRIMPS)), inv('Raw shrimps').none, inv('Small fishing net').none),
+                    all(not(hasFish(BASS)), inv('Raw bass').none, inv('Big fishing net').none),
+                ),
+                { obtains: ['Small fishing net', 'Big fishing net'] },
+            ),
+            task(
+                'shrimps',
+                fishing,
+                { method: 'net', area: CATHERBY, onFull: 'stop' },
+                [not(hasFish(SHRIMPS)), inv('Raw shrimps').none],
+                {
+                    until: inv('Raw shrimps').some,
+                },
+            ),
+            task(
+                'bass',
+                fishing,
+                { method: 'big net', area: CATHERBY, onFull: 'stop' },
+                [not(hasFish(BASS)), inv('Raw bass').none],
+                {
+                    until: inv('Raw bass').some,
+                    retry: 8,
+                },
+            ),
+        ),
+        talk('caleb-where', who('Caleb', [2819, 3451, 3]), at(3), { ch: ['what happened to the rest'] }),
+
+        // ---- Al Kharid: the trader, and the moulds and the furnace beside him ----
+        drop(
+            'nets-away',
+            ['Small fishing net', 'Big fishing net'],
+            [from(4), any('Small fishing net', 'Big fishing net'), free.lt(6)],
+        ),
+        talk('trader', who('Gem trader', [3288, 3212, 3]), at(4), { ch: ['a man named Avan'] }),
+        stage(
+            [from(5), before(8), not(jewels), hasGold],
+            buy(
+                'moulds',
+                'Dommik',
+                { x: 3319, z: 3193 },
+                v =>
+                    [
+                        ...(v.inv(RING) ? [] : ['Ring mould']),
+                        ...(v.inv(NECKLACE) ? [] : ['Necklace mould']),
+                        ...(v.inv('Uncut ruby') ? ['Chisel'] : []),
+                    ].flatMap(item => (v.inv(item) ? [] : [{ item, count: 1 }])),
+                any(
+                    all(not(RING), not('Ring mould')),
+                    all(not(NECKLACE), not('Necklace mould')),
+                    all('Uncut ruby', not('Chisel')),
+                ),
+                { obtains: MOULDS },
+            ),
+            mix('cut-a', 'Chisel', 'Uncut ruby', 'Ruby', [inv('Uncut ruby').ge(2)]),
+            mix('cut-b', 'Chisel', 'Uncut ruby', 'Ruby', [inv('Uncut ruby').is(1)]),
+            use('smelt-a', ORE, 'Furnace', FURNACE, inv(ORE).ge(2), { expect: 'retrieve a bar' }),
+            use('smelt-b', ORE, 'Furnace', FURNACE, inv(ORE).is(1), { expect: 'retrieve a bar' }),
+            task('ring', gemAmulet, { gem: 'Ruby', product: 'ring', bar: 'perfect' }, [not(RING), BAR, 'Ruby']),
+            task('necklace', gemAmulet, { gem: 'Ruby', product: 'necklace', bar: 'perfect' }, [
+                not(NECKLACE),
+                BAR,
+                'Ruby',
+            ]),
+        ),
+        talk('avan', who('Man', [3295, 3285, 5]), at(5), { ch: ['a man named Avan'] }),
+        talk('boot', who('Boot', [2965, 9811, 4]), at(6), { ch: ['very high quality gold'] }),
+        talk('avan-jewels', who('Man', [3295, 3285, 5]), [at(7), jewels]),
+
+        // ---- the Jolly Boar, and the demon under Edgeville ----
+        talk('johnathon', who('Johnathon', [3279, 3503, 3, 1]), at(8)),
+        give(
+            'cure',
+            'Johnathon',
+            ANTIPOISON.source.replace(/^\^|\$$/g, ''),
+            [3279, 3503, 3, 1],
+            [at(9), stack(ANTIPOISON).some],
+        ),
+        stage(
+            [at(10), not(crest), not(heldId(JOHNATHONS.id))],
+            // A slot for it.
+            eat('room', LOBSTER, [dungeon, free.none]),
+            // His own, lying where he fell; nothing else of his.
+            task(
+                'piece',
+                pickup,
+                {
+                    area: { x: LAIR[0], z: LAIR[1], radius: 9 },
+                    items: [{ item: 'Crest part', id: JOHNATHONS.id, own: true }],
+                    wilderness: true,
+                    maxWaitTicks: 12,
+                },
+                any(pieceLies, just('demon')),
+                { skip: 6 },
+            ),
+            // The way out before the food or the runes are gone.
+            flee('demon-leave', { x: 3094, z: 3493 }, [dungeon, any(inv(LOBSTER).lt(2), outOfRunes)], { tol: 4 }),
+            bank(
+                'food',
+                { x: 3094, z: 3493, radius: 4 },
+                { keep: ['Coins', 'Law rune', ...Object.keys(ALL_RUNES), 'Crest part'], take: [topUp(LOBSTER, 10)] },
+                [not(dungeon), inv(LOBSTER).lt(6), did('food').lt(4)],
+            ),
+            ...CASTS.map((c, i) => blast(i + 1, c)),
+            fight('demon', 'Chronozon', LAIR, weakened(4), {
+                retryUnhurt: 6,
+                lone: true,
+                atOnce: () => true,
+                p: {
+                    ...DEMON,
+                    skill: 'Strength',
+                    kills: 1,
+                    fightTicks: 400,
+                    prayers: ['Protect from Melee', 'Ultimate Strength', 'Incredible Reflexes'],
+                },
+            }),
+        ),
+    ],
+});
