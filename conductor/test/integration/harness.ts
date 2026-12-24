@@ -14,6 +14,7 @@ import { createSaveData, Skills, type SaveConfig } from '../../../sdk/test/utils
 import { type LiteClient, OLD_LOG_FILE, startLiteClient } from '../../tools/lib/client';
 import { connectSdk, disconnectQuietly, loadBotEnv, REPO_ROOT, type BotEnv } from '../../lib/env';
 import { unstackableStacks, writeSave } from '../../tools/lib/saves';
+import { instancePorts, parseInstance } from '../../lib/instance';
 import { distance } from '../../lib/util';
 
 const LITE_START_TIMEOUT_MS = 60_000;
@@ -185,18 +186,22 @@ export async function writeFixtureSave(env: BotEnv, config: SaveConfig, xp?: Rec
     return (await writeSave(env, xp ? patchSkillXp(bytes, config, xp) : bytes)).path;
 }
 
+/** The stack the fixtures play on: `RS_ITEST_INSTANCE=<n>` (`up.sh --instance <n>`), else the shared one. */
+const INSTANCE = parseInstance(process.env.RS_ITEST_INSTANCE || undefined) ?? 0;
+
 /** bots/<name>/bot.env for the local stack, as `create-bot.ts --local --no-chat` writes it. */
 function writeBotEnv(name: string): void {
     const dir = join(REPO_ROOT, 'bots', name);
     mkdirSync(dir, { recursive: true });
     const password = randomBytes(9).toString('base64url');
+    const { web, gateway } = instancePorts(INSTANCE);
     writeFileSync(
         join(dir, 'bot.env'),
         [
             `BOT_USERNAME=${name}`,
             `PASSWORD=${password}`,
-            'SERVER=localhost:8888',
-            'GATEWAY_URL=ws://localhost:7780',
+            `SERVER=localhost:${web}`,
+            `GATEWAY_URL=ws://localhost:${gateway}`,
             'SHOW_CHAT=false',
             'TELEMETRY=false',
             '',
