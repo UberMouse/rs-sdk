@@ -1,5 +1,5 @@
 import type { RsOpsAutocompact, RsOpsAutocompactCheck, RsOpsAutocompactMode, RsOpsIdle } from '../types'
-import { asNonEmptyString, asRecord, asString, cleanLine, cleanWhat, formatAge, isIdle, msSince } from './util'
+import { asNonEmptyString, asRecord, asString, cleanWhat, formatAge, isIdle, msSince } from './util'
 
 /**
  * Autocompact's pure half: no `$`, no atoms, so autocompact.tsx and its tests share one copy of
@@ -60,11 +60,11 @@ export function pickRun<R extends { json: unknown }>(runs: readonly R[], session
 }
 
 /**
- * Standing instructions are kept verbatim in meaning, so the per-entry cap is generous: it only
- * bounds a runaway entry. The count cap bounds the instructions as a whole.
+ * The length rule 1 asks its summary to stay under. A compaction takes as long as its summary is to
+ * write, and each summary is input to the next: with no limit, one conductor's grew from 15k to 99k
+ * characters over four days, and its compactions from 45 s to over 4 min (2026-12-24).
  */
-const STANDING_MAX_CHARS = 2_000
-const STANDING_MAX_ENTRIES = 20
+export const CONDUCTOR_SUMMARY_MAX_CHARS = 15_000
 
 /** The skills whose state.json runs dispatch background agents and idle waiting on them. */
 const CONDUCTOR_SKILLS: readonly string[] = ['conductor', 'sdd-loop']
@@ -117,10 +117,10 @@ export function conductorInFlight(stateJson: unknown, sessionId: string): InFlig
   return asNonEmptyString(asRecord(stateJson)?.sessionId) === sessionId ? wakingInFlight(stateJson) : null
 }
 
-/** state.json's `standingInstructions`, the strings only. */
-export function standingInstructions(stateJson: unknown): string[] {
+/** How many `standingInstructions` state.json holds, the strings only. */
+export function standingCount(stateJson: unknown): number {
   const list = asRecord(stateJson)?.standingInstructions
-  return Array.isArray(list) ? list.filter((item): item is string => typeof item === 'string') : []
+  return Array.isArray(list) ? list.filter(item => typeof item === 'string').length : 0
 }
 
 /**
@@ -336,7 +336,8 @@ export interface ConductorBrief {
   statePath: string;
   /** state.json's hand-kept `inFlight` entries that will wake the conductor. */
   inFlight: readonly InFlightEntry[];
-  standing: readonly string[];
+  /** How many `standingInstructions` state.json holds; the summary points at them, never copies them. */
+  standingCount: number;
 }
 
 function itemLine(item: InFlightEntry): string {
@@ -367,24 +368,24 @@ const COUNTERS_LINE = 'Quote counts and numbers from state.json exactly, or leav
 const INTERIM_NOTICE_LINE =
   "An agent whose notification says it completed but is waiting on its own background work is still in flight: list it as running, not done."
 
-/** Rule 1's compaction instructions: what a conductor must still know when it wakes. */
+/**
+ * Rule 1's compaction instructions: what a conductor must still know when it wakes, and what to
+ * leave out because it is on disk or loaded again anyway.
+ */
 export function conductorInstructions(brief: ConductorBrief): string {
   const items = brief.inFlight.map(itemLine)
-  // One line per entry, so a newline inside one cannot pass for a line of these instructions.
-  const standing = brief.standing.slice(0, STANDING_MAX_ENTRIES).map(line => `  > ${cleanLine(line, STANDING_MAX_CHARS)}`)
-  const unlisted = brief.standing.length - STANDING_MAX_ENTRIES
-  if (unlisted > 0) {
-    standing.push(`  > (${unlisted} more in ${cleanWhat(brief.statePath)})`)
-  }
+  const statePath = cleanWhat(brief.statePath)
   return [
     provenanceLine('conductor', brief.percent),
     `rs-ops autocompact: this conductor was idle at ${brief.percent}% context, waiting on background work.`,
+    `Keep the whole summary under ${CONDUCTOR_SUMMARY_MAX_CHARS} characters, however long the previous summary was: rewrite that one, never carry its sections over.`,
     'Keep in the summary, verbatim, the background work in flight (ids and what lines); its notifications will wake you:',
     ...items,
-    `After the compaction, before any other action, re-read ${brief.statePath} and follow the resume steps of the skill it names.`,
-    ...(standing.length === 0
-      ? ['Keep any standingInstructions from state.json verbatim.']
-      : ['Keep these standingInstructions from state.json verbatim:', ...standing]),
+    `After the compaction, before any other action, re-read ${statePath} and follow the resume steps of the skill it names.`,
+    `Do not copy state.json's standingInstructions (${brief.standingCount} now). Write instead: "Read every entry of standingInstructions in ${statePath}; they are the user's words and still bind." Keep verbatim only a user instruction that is not in there yet.`,
+    'Leave out rules from CLAUDE.md, memory, system reminders and skills: they are loaded again or re-read after the compaction. Name a skill to re-read; do not restate it.',
+    'Leave out finished requests, landed commits and settled problems, unless something still open depends on one: then one line.',
+    'For a fact that is in a file, give the path, not the content. Keep a still-needed fact that is in no file, in one line, and mark it "(only here: save it to state.json)".',
     'Keep the current goal and task (id, status, the agent and bot or worker account on it) and any open gate.',
     'For each runner, keep what it was last told and when (UTC), and what you expect from it next.',
     INTERIM_NOTICE_LINE,

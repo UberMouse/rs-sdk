@@ -3,6 +3,7 @@ import { expect, test } from 'claude-code/testing'
 import {
   AUTOCOMPACT_CANCELLED_TOAST,
   AUTOCOMPACT_FAILSAFE_TOAST,
+  CONDUCTOR_SUMMARY_MAX_CHARS,
   conductorInstructions,
   failsafeInstructions,
   staleInstructions,
@@ -23,7 +24,7 @@ function secondLine(text: string): string {
   return text.split('\n')[1] ?? ''
 }
 
-const BRIEF = { percent: 40, statePath: '/r/.durable-state/state.json', inFlight: [{ kind: 'agent', id: 'a1', what: 'runner' }], standing: [] }
+const BRIEF = { percent: 40, statePath: '/r/.durable-state/state.json', inFlight: [{ kind: 'agent', id: 'a1', what: 'runner' }], standingCount: 3 }
 
 // A new text belongs in this table, or it ships unchecked.
 const TEXTS: Readonly<Record<string, { text: string; opens: RegExp }>> = {
@@ -54,4 +55,17 @@ test('every compaction asks for timed user messages; the conductor also for exac
   expect(conductor).toContain('never estimate them')
   expect(conductor).toContain('what it was last told and when')
   expect(conductor).toContain('waiting on its own background work is still in flight')
+})
+
+// Without these a conductor's summary grew at each compaction, from 15k to 99k characters, and the
+// compaction with it, from 45 s to over 4 min (2026-12-20..24).
+test('the conductor summary is capped, and points at what is on disk or loaded again', () => {
+  const conductor = conductorInstructions(BRIEF)
+  expect(conductor).toContain(`under ${CONDUCTOR_SUMMARY_MAX_CHARS} characters, however long the previous summary was`)
+  expect(conductor).toContain("Do not copy state.json's standingInstructions (3 now)")
+  expect(conductor).toContain(`Read every entry of standingInstructions in ${BRIEF.statePath}`)
+  expect(conductor).toContain('Keep verbatim only a user instruction that is not in there yet')
+  expect(conductor).toContain('Leave out rules from CLAUDE.md, memory')
+  expect(conductor).toContain('Leave out finished requests')
+  expect(conductor).toContain('only here: save it to state.json')
 })
