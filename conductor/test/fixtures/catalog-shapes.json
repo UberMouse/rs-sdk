@@ -3118,7 +3118,8 @@
                             "maximum": 9007199254740991
                         }
                     },
-                    "required": ["item"]
+                    "required": ["item"],
+                    "additionalProperties": false
                 }
             },
             "buy": {

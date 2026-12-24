@@ -37,7 +37,8 @@ export const Params = z.object({
         .describe("Walk here first (the shop's world tile coordinates). Omit when already standing in the shop."),
     sell: z
         .array(
-            z.object({
+            // A key it does not know is refused, not dropped: a limit on the price that nothing reads would sell at any price.
+            z.strictObject({
                 item: z
                     .string()
                     .min(1)

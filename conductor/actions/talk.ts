@@ -41,7 +41,7 @@ export const CHOICE_REOPEN_TICKS = 12;
 export const OPTION_APPEAR_TICKS = 2;
 /** Clicks that sit on one unchanged page before the conversation counts as stuck. */
 export const PAGE_STALL_LIMIT = 3;
-/** Whether a conversation sends its continues ahead when its caller does not say; only the talk task has a switch. */
+/** Whether a conversation sends its continues ahead when its caller does not say, as no task does. */
 export const BURST_DEFAULT: boolean = true;
 const CONTINUE_OPTION = /continue/i;
 /** A continue for the page the server has open once it has read the clicks before it; refused when there is none. */

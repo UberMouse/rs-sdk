@@ -637,6 +637,14 @@ describe('shop: preflight', () => {
         expect(r.reason).toBe('preflight: nothing to sell or buy');
     });
 
+    test('refuses an unknown key in a sale: a price floor passed over in silence would sell at any price', async () => {
+        const params = { ...NPC, sell: [{ item: 'Logs', minUnitPrice: 100 }] };
+        const r = await simulate(shop, { params, timeline: carrying.series(30), react });
+        expect(r.result).toMatchObject({ status: 'error', code: 'invalid-params' });
+        expect(r.result.reason).toContain('minUnitPrice');
+        expect(r.sends).toEqual([]);
+    });
+
     test('refuses a shop in the Wilderness', async () => {
         const r = await refusal({ ...NPC, at: { x: 3185, z: 3600 }, buy: [{ item: 'Hammer', count: 1 }] });
         expect(r.reason).toBe('preflight: shop location (3185,3600) is in the Wilderness');
