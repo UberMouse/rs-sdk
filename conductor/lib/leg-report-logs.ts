@@ -1,4 +1,5 @@
 // The files behind lib/leg-report.ts: the report of a leg the route has just closed.
+import type { LogEvent } from './run-logs';
 import { readFileSync } from 'node:fs';
 import { type Mark, marksOf, type PaceReference } from './leg-pace';
 import {
@@ -12,7 +13,6 @@ import {
     triesOf,
 } from './leg-pace-logs';
 import { type LegOutcome, legReport, troubleOf, type Try } from './leg-report';
-import type { LogEvent } from './run-watchdog';
 import { BASE_TICK_MS, logTickMs } from './tick-rate';
 
 const read = (file: string): string => {

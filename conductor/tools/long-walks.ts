@@ -13,17 +13,19 @@
 //   same way  other legs' trips between the same two places
 // It cannot tell whether the errand was needed at all: read the row. Read-only; never connects to a bot.
 import { existsSync, readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import type { BotWorldState } from '../../sdk/types';
 import { missingRunes, TELEPORT_NAMES, TELEPORTS, type TeleportName } from '../actions/teleport';
-import { SPELL_CAST_TICKS, SPELL_QUESTS, walkAccount } from '../actions/walk/hops';
+import { SPELL_QUESTS } from '../actions/walk/learned';
+import { SPELL_CAST_TICKS } from '../actions/walk/spells';
+import { walkAccount } from '../actions/walk/way';
 import { parseRecording, recordingFile } from '../core/drivers/recording';
 import { CONNECTORS, MAX_HOPS, type Tile } from '../lib/connectors';
-import { REPO_ROOT } from '../lib/env';
 import { alsoAt, sameWay, type Step, type Trip, trips } from '../lib/long-walks';
 import { fail, findSkill, parseCli, totalXp } from '../lib/util';
 import { nearestWay } from '../lib/walk-graph';
 import { wildernessLevel } from '../lib/wilderness';
+import { countArg, rootArg, runsOf, timeArg } from './lib/args';
 import { phasesOf, readLogs } from './lib/run-files';
 
 const usage =
@@ -35,17 +37,9 @@ const { values, positionals } = parseCli(
 );
 const [what] = positionals;
 if (!what || positionals.length > 1) fail(usage, 2);
-const number = (name: 'min' | 'top', none: number) => {
-    const n = Number(values[name] ?? none);
-    return n > 0 ? n : fail(`bad --${name} "${values[name]}"\n${usage}`, 2);
-};
-const time = (name: 'since' | 'until', none: number) => {
-    const t = values[name] === undefined ? none : Date.parse(values[name]);
-    return Number.isNaN(t) ? fail(`bad --${name} "${values[name]}"\n${usage}`, 2) : t;
-};
-const min = number('min', 80);
-const top = number('top', Infinity);
-const dir = what.includes('/') ? resolve(what) : join(values.root ?? REPO_ROOT, 'conductor/runs', what);
+const min = countArg(values, 'min', 80, usage);
+const top = countArg(values, 'top', Infinity, usage);
+const dir = what.includes('/') ? resolve(what) : runsOf(rootArg(values), what);
 if (!existsSync(dir)) fail(`no ${dir}`, 2);
 
 interface Seen {
@@ -53,7 +47,7 @@ interface Seen {
     /** The bank as last seen open. */
     bank: ReadonlyMap<string, number> | null;
 }
-const logs = readLogs(dir, time('since', 0), time('until', Infinity));
+const logs = readLogs(dir, timeArg(values, 'since', 0, usage), timeArg(values, 'until', Infinity, usage));
 const phases = phasesOf(logs);
 const steps: Step<Seen>[] = [];
 let bank: Seen['bank'] = null;

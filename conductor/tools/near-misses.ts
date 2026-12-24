@@ -21,9 +21,11 @@ import { readConfigs, type Config } from '../../wiki/world/sources/configs';
 import { parseRecording, type Recording } from '../core/drivers/recording';
 import { REPO_ROOT } from '../lib/env';
 import { isPoisoned, poisonedAt } from '../lib/poison';
+import { stampTime } from '../lib/stamp';
 import { PLAYER_TARGET_OFFSET } from '../lib/threat';
 import { errMessage, fail, parseCli } from '../lib/util';
-import { botRunDirs, runStamp, windowArgs } from './lib/history';
+import { countArg } from './lib/args';
+import { botRunDirs, windowArgs } from './lib/history';
 
 /** A poison's hit, counted as an attacker's (the strongest on the spots held). */
 const POISON_HIT = 6;
@@ -367,8 +369,8 @@ export function scanAll(root: string, maxHit: (id: number) => number, from = -In
     const unread: string[] = [];
     for (const { bot, dir } of botRunDirs(root)) {
         for (const name of readdirSync(dir)) {
-            const stamp = runStamp(name);
-            if (!name.endsWith('.ticks.ndjson.gz') || stamp === undefined || stamp < from) continue;
+            const stamp = stampTime(name);
+            if (!name.endsWith('.ticks.ndjson.gz') || stamp === null || stamp < from) continue;
             if (seen.has(`${bot}/${name}`)) continue;
             seen.add(`${bot}/${name}`);
             try {
@@ -391,8 +393,7 @@ if (import.meta.main) {
     );
     if (positionals.length) fail(usage, 2);
     const { since, against, root } = windowArgs(values, usage);
-    const top = Number(values.top ?? 20);
-    if (!Number.isInteger(top) || top < 0) fail(`bad --top "${values.top}"\n${usage}`, 2);
+    const top = countArg(values, 'top', 20, usage);
     const { scans, hitOf, unread } = scanAll(root, configMaxHit(), against);
     console.log(`logs: ${root}`);
     if (unread.length) console.log(`${unread.length} recordings unreadable; first: ${unread[0]}`);

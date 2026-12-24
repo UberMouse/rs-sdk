@@ -5,7 +5,7 @@ import { z } from 'zod/v4';
 import { type Area, returnToAreaStep, sameSideOfDoor, WALK_TO_AREA_SILENT_TICKS } from '../../lib/area';
 import { defineTask, type Step } from '../../lib/task';
 import { TICK_MS } from '../../lib/util';
-import { stuckWindowMs } from '../../lib/watchdog';
+import { stuckWindowMs } from '../../lib/stuck-window';
 import { runDef, runTask } from '../engine/harness';
 import { door, fakePaths } from '../paths';
 import { walking } from '../react';

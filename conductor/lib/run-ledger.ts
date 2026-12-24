@@ -39,7 +39,7 @@ export function runLedger(first: BotWorldState): RunLedger {
     return { xpBefore, levelBefore, invBefore: inventoryCounts(first) };
 }
 
-export interface RunGains {
+interface RunGains {
     xpGained: Record<string, number>;
     levelsGained: Record<string, { from: number; to: number }>;
     inventoryDelta: Record<string, number>;

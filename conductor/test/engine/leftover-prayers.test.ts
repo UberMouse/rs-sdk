@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 import type { BotWorldState } from '../../../sdk/types';
-import type { TimelineOptions } from '../../core/drivers/timeline';
 import { LEFTOVER_PRAYERS_STEP, type RunStart } from '../../lib/engine';
 import { definePlan, phase } from '../../lib/plan';
 import prayer from '../../tasks/prayer';
 import { simulate, simulatePlan } from '../simulate';
+import { prayerClicks } from '../react';
 import { attackedFrom, world } from '../world';
 
 const MELEE = 14;
@@ -18,19 +18,8 @@ const praying = (...active: number[]): BotWorldState => ({
         prayerLevel: 99,
     },
 });
-const react: TimelineOptions['react'] = (action, state) => {
-    if (action.type !== 'togglePrayer') return undefined;
-    const next = !state.prayers.activePrayers[action.prayerIndex];
-    return s => ({
-        ...s,
-        prayers: {
-            ...s.prayers,
-            activePrayers: s.prayers.activePrayers.map((v, i) => (i === action.prayerIndex ? next : v)),
-        },
-    });
-};
 const run = (runStart: RunStart | undefined, params: object, ...active: number[]) =>
-    simulate(prayer, { params, timeline: [praying(...active)], react, ...(runStart && { runStart }) });
+    simulate(prayer, { params, timeline: [praying(...active)], react: prayerClicks, ...(runStart && { runStart }) });
 
 describe('prayers left on by a killed run', () => {
     test("are switched off before the process's first task acts, and once", async () => {
@@ -47,7 +36,12 @@ describe('prayers left on by a killed run', () => {
     test('under attack the protection stays until a run starts in the clear', async () => {
         const runStart = { pending: true };
         const attacked = attackedFrom(world(praying(STRENGTH, MELEE)), 3).build();
-        const first = await simulate(prayer, { params: { on: ['Thick Skin'] }, timeline: [attacked], react, runStart });
+        const first = await simulate(prayer, {
+            params: { on: ['Thick Skin'] },
+            timeline: [attacked],
+            react: prayerClicks,
+            runStart,
+        });
         expect(first.sends).toEqual(['Ultimate Strength off', 'Thick Skin on']);
         expect(runStart.pending).toBe(true);
         const calm = await run(runStart, { on: ['Thick Skin'] }, MELEE);
@@ -78,7 +72,11 @@ describe('prayers left on by a killed run', () => {
                 ),
             ],
         });
-        const r = await simulatePlan(plan, { timeline: [praying(MELEE)], react, runStart: { pending: true } });
+        const r = await simulatePlan(plan, {
+            timeline: [praying(MELEE)],
+            react: prayerClicks,
+            runStart: { pending: true },
+        });
         expect(r.runs.map(x => x.phase)).toEqual(['first', 'second']);
         expect(r.runs.map(x => x.result.stepRuns[LEFTOVER_PRAYERS_STEP])).toEqual([1, undefined]);
         expect(r.driver.state().prayers.activePrayers.slice(0, 2)).toEqual([true, true]);

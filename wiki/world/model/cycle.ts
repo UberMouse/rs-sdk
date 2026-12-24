@@ -79,7 +79,7 @@ export function dropTicks(drops: number): number {
 export const BANK_TICKS = 0;
 
 /** The food triggers: each `[opheld1,<obj or _category>]` calls @player_consume_item. */
-export const CONSUME_SOURCE = 'player/scripts/consumption/consume.rs2';
+const CONSUME_SOURCE = 'player/scripts/consumption/consume.rs2';
 
 /** A food trigger's `$skill_delay`, and the trigger's line; null when it passes none (or differing ones). */
 export interface EatDelay {
@@ -146,7 +146,7 @@ export function checkNormalFood(obj: string, items: Items, delays: ReadonlyMap<s
 }
 
 /** Where a bury's delay is read: the bones' Bury op. */
-export const BURY_SOURCE = 'skill_prayer/scripts/bury_bone.rs2';
+const BURY_SOURCE = 'skill_prayer/scripts/bury_bone.rs2';
 
 /** The `p_delay` a bury holds the player for: the one `p_delay(n)` line of `text` (bury_bone.rs2). */
 export function readBuryDelay(text: string): ServerDefault {

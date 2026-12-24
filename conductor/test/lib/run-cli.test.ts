@@ -109,18 +109,13 @@ describe('parseRunArgs', () => {
         ],
         [
             ['bot1', 'woodcutting', '--retry'],
-            '--from, --check, --retry, --go-on, --looked, --not-ironman, --any-client, --any-gateway, --any-xp-rate and --shadow go with --route',
+            '--from, --check, --retry, --go-on, --looked, --not-ironman, --any-client, --any-gateway and --any-xp-rate go with --route',
         ],
         [
             ['bot1', '--plan', 'p.ts', '--retry'],
-            '--from, --check, --retry, --go-on, --looked, --not-ironman, --any-client, --any-gateway, --any-xp-rate and --shadow go with --route',
+            '--from, --check, --retry, --go-on, --looked, --not-ironman, --any-client, --any-gateway and --any-xp-rate go with --route',
         ],
         [['bot1', '--route', 'r', '--check', '--retry'], '--retry runs a leg; --check acts on nothing'],
-        [
-            ['bot1', '--plan', 'p.ts', '--shadow'],
-            '--from, --check, --retry, --go-on, --looked, --not-ironman, --any-client, --any-gateway, --any-xp-rate and --shadow go with --route',
-        ],
-        [['bot1', '--route', 'r', '--shadow'], '--shadow needs --journal <abs path>'],
         [
             ['bot1', 'woodcutting', '--journal', '/a/j.jsonl'],
             '--objective and --journal go together (--objective <title> --journal <abs path>)',
@@ -130,14 +125,13 @@ describe('parseRunArgs', () => {
         expect(parseRunArgs(argv).error).toBe(error);
     });
 
-    test('--shadow with --route and an explicit --journal parses, its objective the route default', () => {
-        const { args, error } = parseRunArgs(['s1', '--route', 'r', '--shadow', '--journal', '/j/shadow.jsonl']);
+    test('--route with --journal alone parses, its objective the route default', () => {
+        const { args, error } = parseRunArgs(['s1', '--route', 'r', '--journal', '/j/r.jsonl']);
         expect(error).toBeUndefined();
         expect(args).toMatchObject({
             bot: 's1',
             route: 'r',
-            shadow: true,
-            journal: { objective: '', file: '/j/shadow.jsonl' },
+            journal: { objective: '', file: '/j/r.jsonl' },
         });
     });
 
@@ -200,19 +194,19 @@ describe('parseRunArgs --route', () => {
         [['bot1', '--route', 'r', '--until', 'minutes:5'], '--route stops are game time: ticks:<n>, not minutes'],
         [
             ['bot1', 'woodcutting', '--from', 'a'],
-            '--from, --check, --retry, --go-on, --looked, --not-ironman, --any-client, --any-gateway, --any-xp-rate and --shadow go with --route',
+            '--from, --check, --retry, --go-on, --looked, --not-ironman, --any-client, --any-gateway and --any-xp-rate go with --route',
         ],
         [
             ['bot1', 'woodcutting', '--check'],
-            '--from, --check, --retry, --go-on, --looked, --not-ironman, --any-client, --any-gateway, --any-xp-rate and --shadow go with --route',
+            '--from, --check, --retry, --go-on, --looked, --not-ironman, --any-client, --any-gateway and --any-xp-rate go with --route',
         ],
         [
             ['bot1', '--plan', 'p.ts', '--check'],
-            '--from, --check, --retry, --go-on, --looked, --not-ironman, --any-client, --any-gateway, --any-xp-rate and --shadow go with --route',
+            '--from, --check, --retry, --go-on, --looked, --not-ironman, --any-client, --any-gateway and --any-xp-rate go with --route',
         ],
         [
             ['bot1', '--plan', 'p.ts', '--from', 'a'],
-            '--from, --check, --retry, --go-on, --looked, --not-ironman, --any-client, --any-gateway, --any-xp-rate and --shadow go with --route',
+            '--from, --check, --retry, --go-on, --looked, --not-ironman, --any-client, --any-gateway and --any-xp-rate go with --route',
         ],
         [
             ['bot1', 'woodcutting', '--journal', '/a/j.jsonl'],

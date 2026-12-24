@@ -187,10 +187,10 @@ export function unsuppliedItems(def: PlanDef, source?: string): string[] {
 // shop's page in wiki/shops (generated game data), by the shopkeeper's name.
 
 /** Buys totalling less than this are not warned: a few gp is a quest's pocket change, not a supply to plan. */
-export const COINS_WARN_MIN_GP = 100;
+const COINS_WARN_MIN_GP = 100;
 
 /** What `npc` (lower-case) asks for `item` (lower-case), in gp, or undefined when no shop page says. */
-export type PriceOf = (npc: string, item: string) => number | undefined;
+type PriceOf = (npc: string, item: string) => number | undefined;
 
 let prices: Map<string, Map<string, number>> | undefined;
 /** The cheapest quoted price per shopkeeper and item, from wiki/shops/*.md (read once). */

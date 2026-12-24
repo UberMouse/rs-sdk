@@ -117,7 +117,7 @@ export function* exprsOf(s: Stmt, deep: boolean): Generator<Expr> {
     if (deep) for (const b of bodiesOf(s)) for (const x of b) yield* exprsOf(x, true);
 }
 
-export const bodiesOf = (s: Stmt): readonly Stmt[][] =>
+const bodiesOf = (s: Stmt): readonly Stmt[][] =>
     s.t === 'if' ? [s.yes, s.no] : s.t === 'while' ? [s.body] : s.t === 'switch' ? s.cases.map(c => c.body) : [];
 
 /**

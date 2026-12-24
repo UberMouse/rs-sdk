@@ -5,6 +5,7 @@ import { place } from '@conductor/lib/places';
 import { foodCount } from '@conductor/plans/lib/view';
 import { against } from '@conductor/plans/lib/weapon';
 import bank from '@conductor/tasks/bank';
+import { attackPrayers } from '@conductor/lib/attack-prayers';
 import combat from '@conductor/tasks/combat';
 
 const TALISMAN = 'Body talisman';
@@ -44,6 +45,7 @@ export default definePlan({
                 minFood: 3,
                 loot: [TALISMAN],
                 respawnWaitTicks: 200,
+                ...attackPrayers(v),
             }),
             {
                 name: 'guards',

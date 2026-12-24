@@ -3,7 +3,9 @@
 import { LEFT_BANKED } from '../lib/slayer/spots';
 import { stealHp } from '../plans/goutweed-food';
 import { describe, expect, test } from 'bun:test';
-import { type LegSpec, nextLeg, predicateReadsBank, routeView } from '../lib/route';
+import { type LegSpec } from '../lib/route';
+import { nextLeg } from '../lib/route-start';
+import { predicateReadsBank, routeView } from '../lib/route-view';
 import type { PlanDef, PlanView } from '../lib/plan';
 import { loadRoute } from '../lib/run-cli';
 import { REPO_ROOT } from '../lib/env';
@@ -277,14 +279,19 @@ describe('the Law talisman', () => {
     });
 });
 
-test('the Bone Yard has its fish and a lost pack of them before it starts, never more than its food plan stops at', () => {
+test('the Bone Yard has its food and a lost pack of it before it starts, whatever Herblore still wants', async () => {
     const food = legNamed('bone-yard-prayer').prep!.find(p => p.name === 'yard-food')!;
     const w = at(at(afterPart5(), 'Prayer', 90), 'Herblore', 95);
     expect(food.until(view(w, { Tuna: 39 }))).toBe(false);
     expect(food.until(view(w, { Tuna: 40 }))).toBe(true);
-    const near = w.skill('Herblore', 98, MAX_XP - 10_000);
-    expect(stealHp(view(near))).toBeLessThan(400);
-    expect(food.until(view(near, { Tuna: Math.ceil(stealHp(view(near)) / 10) }))).toBe(true);
+    const brewed = at(w, 'Herblore', 99);
+    expect([food.until(view(brewed, { Tuna: 9 })), food.until(view(brewed, { Tuna: 40 }))]).toEqual([false, true]);
+    // its plan fishes until the prep is met
+    const plan = (await import('../plans/yard-food')).default;
+    for (const tuna of [9, 39, 40]) {
+        const v = view(brewed, { Coins: 1, Tuna: tuna });
+        expect(plan.until!(v)).toBe(food.until(v));
+    }
     // kebabs are as good there (the skeletons hit little at 99 Hitpoints)
     expect(food.until(view(w, { Kebab: 40 }))).toBe(true);
 });
@@ -683,6 +690,11 @@ describe('gathering plans', () => {
         expect(picks(bodyTalisman, afterPart5())[0]).toBe('bank');
         const armed = afterPart5().equipment({ name: 'Dragon dagger', id: 1215 });
         expect(picks(bodyTalisman, armed.inv('Tuna', 8, { id: 361 }))[0]).toBe('guards');
+        const guards = bodyTalisman.phases.find(p => p.name === 'guards')!.params as (v: PlanView) => object;
+        const pious = view(armed.skill('Prayer', 60));
+        expect(guards(pious)).toMatchObject({ flick: 'Ultimate Strength' });
+        const spent = { ...pious.state, prayers: { ...pious.state.prayers, prayerPoints: 0 } };
+        expect(guards({ ...pious, state: spent })).not.toHaveProperty('flick');
     });
     test('body-talisman takes one banked melee weapon when a staff or nothing is left worn, food held or not', () => {
         const bare = afterPart5().inv('Tuna', 8, { id: 361 });

@@ -14,7 +14,7 @@ import { dialogSince, messageCursor } from '../actions/messages';
 import { CONVERSE_MAX_TICKS, converse, type TalkProgress } from '../actions/talk';
 import { closeModalUntil } from '../actions/modal';
 import { log, type Op, send, ticks, wait } from '../core/op';
-import { AtSchema, onTile, type Tile, TileSchema, walkToSpotSilentTicks, walkToSpotStep } from '../lib/spot';
+import { AtSchema, onTile, type Tile, walkToSpotSilentTicks, walkToSpotStep } from '../lib/spot';
 import { failStreak, MISSING_WAIT_TICKS, missingTargetStreak } from '../lib/streak';
 import { defineTask, type TaskContext } from '../lib/task';
 
@@ -80,9 +80,6 @@ const Params = z
         at: AtSchema.optional().describe(
             `Where to stand first. Omit to work the door from where the bot is (the interaction walks the last tiles); Peer's door defaults to the tile outside it (${PEER_OUTSIDE.x},${PEER_OUTSIDE.z}), never inside, as opening it from inside leaves the trial.`,
         ),
-        tile: TileSchema.optional().describe(
-            "The exact tile of the door loc, when other doors are near; default the chosen `door`'s own.",
-        ),
     })
     .transform(p => ({
         ...p,
@@ -112,7 +109,7 @@ type Ctx = TaskContext<Params, Memory>;
 const wordOf = (ctx: Ctx): string | undefined =>
     ctx.params.word ?? DOORS[ctx.params.door].word ?? ctx.memory.riddleWord ?? undefined;
 
-const doorTile = (ctx: Ctx): Tile => ctx.params.tile ?? DOORS[ctx.params.door].tile;
+const doorTile = (ctx: Ctx): Tile => DOORS[ctx.params.door].tile;
 
 /** The door in reach: named Door, on the chosen tile, offering Open. */
 function doorsInView(ctx: Ctx): NearbyLoc[] {

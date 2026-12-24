@@ -17,11 +17,12 @@
 import { type PlanView } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
 import { combine } from '@conductor/plans/lib/phases';
+import { free, heldId } from '@conductor/plans/lib/quest-facts';
 import {
     bank,
     begun,
-    did,
     type Cond,
+    did,
     finished,
     mix,
     not,
@@ -161,10 +162,6 @@ const barrelNeeded = (v: PlanView, s: Suspect) =>
     !hasId(v, KILLERS_PRINT) &&
     (s.slot === 'B' || !checkedA(v));
 const searched = (v: PlanView) => SUSPECTS.some(s => v.timesDone(`loc-${s.key}`) > 0);
-const has =
-    (id: number): Cond =>
-    v =>
-        hasId(v, id);
 const tried =
     (name: string): Cond =>
     v =>
@@ -200,10 +197,10 @@ export default questSteps(ID, {
             'free-pack',
             place('bank:seers-village-bank').area(4),
             { keep: ['Pot', 'Coins'], take: [{ item: 'Swordfish', count: 5 }] },
-            [v => v.free < 14, not(tried('free-pack')), not(finished(ID))],
+            [free.lt(14), not(tried('free-pack')), not(finished(ID))],
             { retry: 3 },
         ),
-        talk('accuse', guard, [started(ID), has(KILLERS_PRINT), searched], { retry: 4, ch: ['I know who did it'] }),
+        talk('accuse', guard, [started(ID), heldId(KILLERS_PRINT), searched], { retry: 4, ch: ['I know who did it'] }),
         SUSPECTS.flatMap(s => {
             const isMurderer: Cond = v => murderer(v) === s;
             return [
@@ -240,27 +237,44 @@ export default questSteps(ID, {
                 ),
             ),
         ),
-        mix('lift-dagger', FLY, { name: DAGGER_NAME, id: DAGGER_DUST }, undefined, [has(DAGGER_DUST), has(PAPER)]),
+        mix('lift-dagger', FLY, { name: DAGGER_NAME, id: DAGGER_DUST }, undefined, [
+            heldId(DAGGER_DUST),
+            heldId(PAPER),
+        ]),
         SUSPECTS.map(s =>
             mix(`lift-${s.key}`, FLY, { name: s.item.name, id: s.item.id + 1 }, undefined, [
                 v => inPair(v, s),
-                has(s.item.id + 1),
-                has(PAPER),
+                heldId(s.item.id + 1),
+                heldId(PAPER),
             ]),
         ),
-        mix('dust-dagger', FLOUR, { name: DAGGER_NAME, id: DAGGER }, undefined, [has(POT_FLOUR), daggerPending]),
+        mix('dust-dagger', FLOUR, { name: DAGGER_NAME, id: DAGGER }, undefined, [heldId(POT_FLOUR), daggerPending]),
         SUSPECTS.map(s =>
             mix(`dust-${s.key}`, FLOUR, { name: s.item.name, id: s.item.id }, undefined, [
-                has(POT_FLOUR),
+                heldId(POT_FLOUR),
                 v => dustPending(v, s),
             ]),
         ),
-        op('take-flour', 'Barrel of flour', 'Take From', [2735, 3581, 2, 0], [has(POT), not(has(POT_FLOUR)), anyDust], {
-            on: [2735, 3582, 0],
-        }),
-        op('take-paper', 'Sacks', 'Investigate', [2732, 3581, 2, 0], [not(has(PAPER)), v => anyDust(v) || anyLift(v)], {
-            ch: ['Yes, it might be useful'],
-        }),
+        op(
+            'take-flour',
+            'Barrel of flour',
+            'Take From',
+            [2735, 3581, 2, 0],
+            [heldId(POT), not(heldId(POT_FLOUR)), anyDust],
+            {
+                on: [2735, 3582, 0],
+            },
+        ),
+        op(
+            'take-paper',
+            'Sacks',
+            'Investigate',
+            [2732, 3581, 2, 0],
+            [not(heldId(PAPER)), v => anyDust(v) || anyLift(v)],
+            {
+                ch: ['Yes, it might be useful'],
+            },
+        ),
         SUSPECTS.map(s =>
             search(
                 `barrel-${s.key}`,
@@ -276,7 +290,13 @@ export default questSteps(ID, {
             'dagger',
             pickup,
             { area: { x: 2746, z: 3578, radius: 4, level: 0 }, items: [{ item: "Criminals' dagger", count: 1 }] },
-            [started(ID), not(has(DAGGER)), not(has(DAGGER_DUST)), not(has(DAGGER_PRINT)), not(has(KILLERS_PRINT))],
+            [
+                started(ID),
+                not(heldId(DAGGER)),
+                not(heldId(DAGGER_DUST)),
+                not(heldId(DAGGER_PRINT)),
+                not(heldId(KILLERS_PRINT)),
+            ],
         ),
         talk(
             'salesman',

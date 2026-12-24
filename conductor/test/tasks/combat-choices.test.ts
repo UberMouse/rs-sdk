@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import { PRAYER_LEVELS } from '../../../sdk/types';
 import { npcMaxHit } from '../../lib/combat-data';
 import { foodHeal } from '../../lib/food';
+import { prayerFlickGuard } from '../../lib/prayer-flick';
 import { prayerChoice, type PrayerChoice, safeUnprotected } from '../../tasks/combat/choices';
 import { Params } from '../../tasks/combat/params';
 import { attackingTarget, pickTarget } from '../../tasks/combat/targets';
@@ -103,6 +104,7 @@ const spent = (w: World) => {
 describe('prayerChoice', () => {
     const p = params({ prayers: ['Protect from Melee'], flick: 'Protect from Melee', food: ['Shark'] });
     const fed = sharks(me, 5).skill('Prayer', 70);
+    const at = (tick: number, on: boolean) => praying(fed.tick(tick), 30, on);
     const cases: [string, ReturnType<typeof praying>, PrayerChoice['kind']][] = [
         ['on', praying(fed, 30, true), 'none'],
         ['off with points', praying(fed, 30), 'turn-on'],
@@ -112,6 +114,26 @@ describe('prayerChoice', () => {
     ];
     test.each(cases)('%s', (_name, state, want) => {
         expect(prayerChoice(state, p).kind).toBe(want);
+    });
+
+    test('one that reads off for 3 ticks behind its flick is still landing; one the flick did not click is switched on at once', () => {
+        const both = params({
+            prayers: ['Protect from Melee', 'Ultimate Strength'],
+            flick: 'Protect from Melee',
+            food: ['Shark'],
+        });
+        const flick = prayerFlickGuard(both.prayers, both);
+        const op = flick.run(at(10, true), { state: () => at(10, true) } as never, flick.episode()) as Generator;
+        for (let r = op.next(); !r.done;) r = op.next({ success: true, kind: 'timeout', state: at(10, true) });
+        const off = (tick: number) => {
+            const choice = prayerChoice(at(tick, false), both);
+            return choice.kind === 'turn-on' ? choice.names : [];
+        };
+        expect([11, 12, 13].map(off)).toEqual([
+            ['Ultimate Strength'],
+            ['Ultimate Strength'],
+            ['Protect from Melee', 'Ultimate Strength'],
+        ]);
     });
 
     test('a monster whose hit is not known is not fought unprotected', () => {

@@ -67,20 +67,20 @@ export const freshAlarm = (now: number): AlarmState => ({
 export const IDLE_MS = 400_000;
 /** The supervisor's own waits between tries are shorter, but for a server that stays down. */
 export const AWAY_MS = 10 * 60_000;
-export const BLIND_MS = 10 * 60_000;
+const BLIND_MS = 10 * 60_000;
 /**
  * Neither XP nor a leg done: 6,000 ticks. The longest stretch of a whole route was 1,849 and 1,866 ticks, the Waterfall Quest, in the
  * recordings of c6fresh1 and c6fresh2.
  */
-export const NO_GAIN_MS = 40 * 60_000;
+const NO_GAIN_MS = 40 * 60_000;
 export const RESTARTS_AN_HOUR = 5;
-export const DISK_LOW_GB = 3;
+const DISK_LOW_GB = 3;
 /** A look counts for no more than this: after a pause of the whole machine the clock is far on and nothing was idle. */
 const LOOK_MS = 90_000;
 /** A condition that was gone this long is a new one when it comes back. */
-export const REARM_MS = 5 * 60_000;
+const REARM_MS = 5 * 60_000;
 /** One that lasts is said again this often, and the troubles that share their messages speak no more than this often. */
-export const REMIND_MS = 60 * 60_000;
+const REMIND_MS = 60 * 60_000;
 
 /** The supervisor's lines (lib/supervise.ts) after which it has ended for good. */
 const OVER = /^(route complete|stopped for good \(|route stopped at its --until)/;

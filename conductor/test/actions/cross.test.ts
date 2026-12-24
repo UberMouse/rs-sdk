@@ -17,6 +17,7 @@ import { interpret } from '../../core/interpret';
 import { configId } from '../../lib/packs';
 import type { Move } from '../../lib/walk-graph';
 import { world, type World } from '../world';
+import { returned, runOp } from './harness';
 
 const tile = (x: number, z: number, level = 0) => ({ level, x, z });
 const STAND = { x: 2461, z: 3381 };
@@ -56,13 +57,8 @@ const fallsUntil = (n: number): TimelineOptions['react'] => {
     };
 };
 
-async function run(m: Move, first: BotWorldState, opts: TimelineOptions = {}, retry?: () => boolean) {
-    const driver = new TimelineDriver([first], opts);
-    const r = await interpret(cross(driver, m, retry ? { retry } : {}), { driver });
-    if (r.kind !== 'returned') throw new Error(`cross did not return: ${JSON.stringify(r)}`);
-    const sends = driver.commands.flatMap(c => (c.type === 'send' ? [c.action] : []));
-    return { result: r.value, sends, driver };
-}
+const run = (m: Move, first: BotWorldState, opts: TimelineOptions = {}, retry?: () => boolean) =>
+    runOp([first], ctx => cross(ctx, m, retry ? { retry } : {}), opts);
 const reactTo =
     (type: BotAction['type'], effect: Effect): TimelineOptions['react'] =>
     a =>
@@ -75,9 +71,8 @@ describe('cross: a stand among the landings', () => {
 
     test('the tile the attempt started on is no landing: the wait goes on until the bot has crossed', async () => {
         const driver = new TimelineDriver(base.series(8, (w, i) => w.player({ at: i < 4 ? STAND : LANDING })));
-        const r = await interpret(cross(driver, fence), { driver });
-        if (r.kind !== 'returned') throw new Error('cross did not return');
-        expect(r.value).toEqual({ ok: true, at: LANDING, attempts: 1 });
+        const result = await returned(cross(driver, fence), driver);
+        expect(result).toEqual({ ok: true, at: LANDING, attempts: 1 });
         expect(driver.state().tick).toBeGreaterThanOrEqual(4);
     });
 

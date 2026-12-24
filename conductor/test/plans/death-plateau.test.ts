@@ -57,7 +57,11 @@ const view = (o: Opts): PlanView => {
             interface: { isOpen: false },
             modalOpen: false,
             skills: [{ name: 'Prayer', level: 99, baseLevel: 99, xp: 0 }],
-            prayers: { activePrayers: Array.from({ length: 30 }, (_, i) => o.missiles === true && i === MISSILES) },
+            prayers: {
+                activePrayers: Array.from({ length: 30 }, (_, i) => o.missiles === true && i === MISSILES),
+                prayerPoints: 99,
+                prayerLevel: 99,
+            },
         },
     } as unknown as PlanView;
 };

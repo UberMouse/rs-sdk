@@ -1,11 +1,11 @@
+import { parseEvents } from '../../../lib/run-logs';
 import { describe, expect, test } from 'bun:test';
 import { existsSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { parseNdjson } from '../../../lib/run-watchdog';
 import { alarmVerdicts, historyBefore, replayRun, scoreSignals } from '../../../tools/lib/watchdog-replay';
 
 const DIR = join(import.meta.dir, '../../fixtures/watchdog');
-const load = (name: string) => parseNdjson(readFileSync(join(DIR, name), 'utf8'));
+const load = (name: string) => parseEvents(readFileSync(join(DIR, name), 'utf8'));
 const phaseLog = (file: string) => {
     const f = join(DIR, basename(file));
     return existsSync(f) ? load(basename(file)) : undefined;

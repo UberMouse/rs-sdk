@@ -3,6 +3,7 @@
 // message (skill_slayer/scripts/slayer_master.rs2, slayer_gem.rs2, slayer_task.rs2). The plan keeps one memory of it
 // across its phases, fed every state the plan or a phase reads (lib/plan.ts, PlanView.slayer), as the journals are.
 import { isPlayerChat, type BotWorldState } from '../../sdk/types';
+import { GAP_TICKS } from './pace';
 import { findSkill } from './util';
 
 /** The masters a task can ask: where each stands (wiki/npcs/<master>.md). Chaeldar and Duradel refuse a low combat level. */
@@ -30,7 +31,19 @@ export interface SlayerTask {
     xp?: number;
     /** Each rise of the Slayer XP since, oldest first (absent: none yet): `killsSince` counts the kills by it. */
     gains?: number[];
+    /**
+     * The tick of the first kill seen to pay, and the Slayer and Prayer XP then: what the task makes, its bank trips included, is
+     * measured from there. Kept when the gem says the task again; moved on by the ticks the bot was out of the game or unseen, and by
+     * the XP that came meanwhile. A plan started again measures anew.
+     */
+    paid?: { tick: number; slayer: number; prayer: number };
+    /** The tick of the last kill seen to pay; not of one the bot was out of the game or unseen for. */
+    killedAt?: number;
 }
+
+/** A kill of the task was made on this tick or the one before. */
+export const justKilled = (task: SlayerTask | null | undefined, tick: number): boolean =>
+    task?.killedAt !== undefined && (tick === task.killedAt || tick === task.killedAt + 1);
 
 /**
  * The kills made since the task's `left` was said, `kill` the Slayer XP of a whole one. Every rise is a kill at least: one shared with
@@ -132,6 +145,11 @@ export function slayerMemory(onChange: (c: SlayerChange) => void = () => {}): Sl
     let seen: BotWorldState | null = null;
     /** The most Slayer XP seen since the task was said: a state without skills in between (a login) is no kill. */
     let most: number | undefined;
+    /** The Slayer and Prayer XP last seen, and whether ticks went by unseen since: what came in them counts for no rate, as they do not. */
+    let last: { slayer: number; prayer: number } | undefined;
+    let unseen = false;
+    /** The XP read now came in ticks not seen. */
+    let missed = false;
     /**
      * Lines already applied. A recorded page or message is told by its tick and text and never applied twice; the open
      * dialog has no tick of its own, so it counts again once it has left view.
@@ -150,6 +168,7 @@ export function slayerMemory(onChange: (c: SlayerChange) => void = () => {}): Sl
                     count: task && task.key === slayerKey(e.name) ? task.count : 0,
                     left: e.left,
                     xp,
+                    ...(task?.paid && task.key === slayerKey(e.name) && { paid: task.paid }),
                 };
                 break;
             case 'none':
@@ -164,11 +183,54 @@ export function slayerMemory(onChange: (c: SlayerChange) => void = () => {}): Sl
     return {
         observe(s) {
             if (s === seen) return s;
+            const passed = seen ? s.tick - seen.tick : 0;
             seen = s;
             startTick ??= s.tick;
+            // Another game client: it counts its ticks from 0, and holds no line older than itself.
+            if (passed < 0) {
+                startTick = 0;
+                applied.clear();
+                // a tick of the old count: the new one may reach it again
+                if (task?.killedAt !== undefined) {
+                    const { killedAt: _, ...rest } = task;
+                    task = rest;
+                }
+            }
+            if (passed < 0 || passed > GAP_TICKS) {
+                unseen = true;
+                if (task?.paid) task = { ...task, paid: { ...task.paid, tick: task.paid.tick + passed } };
+            }
             const xp = findSkill(s, 'Slayer')?.experience;
+            if (xp !== undefined) {
+                const now = { slayer: xp, prayer: findSkill(s, 'Prayer')?.experience ?? 0 };
+                if (unseen && last && task?.paid) {
+                    const { tick, slayer, prayer } = task.paid;
+                    const paid = {
+                        tick,
+                        slayer: slayer + now.slayer - last.slayer,
+                        prayer: prayer + now.prayer - last.prayer,
+                    };
+                    task = { ...task, paid };
+                }
+                missed = unseen;
+                unseen = false;
+                last = now;
+            }
             if (task && xp !== undefined) {
-                if (most !== undefined && xp > most) task = { ...task, gains: [...(task.gains ?? []), xp - most] };
+                if (most !== undefined && xp > most) {
+                    const paid = task.paid ?? {
+                        tick: s.tick,
+                        slayer: xp,
+                        prayer: findSkill(s, 'Prayer')?.experience ?? 0,
+                    };
+                    const { killedAt: _, ...before } = task;
+                    task = {
+                        ...before,
+                        gains: [...(task.gains ?? []), xp - most],
+                        paid,
+                        ...(!missed && { killedAt: s.tick }),
+                    };
+                }
                 most = Math.max(most ?? xp, xp);
             }
             const open = new Set<string>();

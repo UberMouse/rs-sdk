@@ -2,8 +2,7 @@
 // with the plan, leg and process it is of (tools/overhead.ts, tools/long-walks.ts).
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { PLAN_LOG } from '../../lib/run-logs';
-import { parseNdjson } from '../../lib/run-watchdog';
+import { parseEvents, PLAN_LOG } from '../../lib/run-logs';
 
 export type LogRow = Record<string, unknown>;
 export interface RunLog {
@@ -35,7 +34,7 @@ export const readLogs = (dir: string, since: number, until: number): RunLog[] =>
             made: madeAt(join(dir, f)),
         }))
         .filter(l => l.made >= since && l.made <= until)
-        .map(l => ({ ...l, events: parseNdjson(readFileSync(l.file, 'utf8')) as unknown as LogRow[] }))
+        .map(l => ({ ...l, events: parseEvents(readFileSync(l.file, 'utf8')) as unknown as LogRow[] }))
         .sort((a, b) => a.made - b.made);
 
 const sourceOf = (l: RunLog): LogRow | undefined => l.events.find(e => e.type === 'source');

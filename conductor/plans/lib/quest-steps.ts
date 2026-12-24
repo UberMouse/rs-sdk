@@ -1,8 +1,9 @@
-// The quest-step layer (design: conductor/docs/refactor-r4-design.md): an ordered table of steps that compiles to the
+// The quest-step layer (conductor/docs/plans.md, "Quests"): an ordered table of steps that compiles to the
 // `Phase` list a quest plan hand-writes. A step is a function from its context (the stage conditions around it, the
 // ledger, the plan's default fails) to phases, built through the lib/phases.ts builders, so a step emits the phase its
 // builder call would. A stage condition is declared once on `stage(...)` or `ledger(...).at(...)` and ANDed, ahead of
 // the step's own `if`, into the `when` of every phase inside.
+import { attackPrayers } from '@conductor/lib/attack-prayers';
 import { retryUnhurt } from '@conductor/lib/on-fail';
 import { type Intent, isIntent, type ItemSpec, toWield } from '@conductor/lib/intents';
 import { isAttacked } from '@conductor/lib/interrupts';
@@ -641,7 +642,8 @@ export const flee = (
     );
 
 type CombatIn = z.input<typeof combat.params>;
-type FightO = O & { p?: Omit<CombatIn, 'target' | 'area'> };
+/** `pray`: the attack prayers are flicked, for a fight with no protection prayer (lib/attack-prayers.ts). */
+type FightO = O & { p?: Omit<CombatIn, 'target' | 'area'>; pray?: boolean };
 /** Fight `target` in the area `[x, z, radius, level?]`; `p` more combat params (food, eatBelow, prayers...). */
 export const fight =
     (
@@ -657,7 +659,8 @@ export const fight =
             const a = Array.isArray(area)
                 ? { x: area[0], z: area[1], radius: area[2], ...(area[3] === undefined ? {} : { level: area[3] }) }
                 : area;
-            return phase(combat, { target, area: a, ...(x.lone && { lone: true }), ...x.p } as CombatIn, {
+            const p = { target, area: a, ...(x.lone && { lone: true }), ...x.p } as CombatIn;
+            return phase(combat, x.pray ? v => ({ ...p, ...attackPrayers(v) }) : p, {
                 ...opts,
                 name,
                 ...(when ? { when } : {}),

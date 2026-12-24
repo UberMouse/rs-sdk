@@ -4,9 +4,9 @@ import { brewPotion, cleanHerb } from '../../../actions/herblore';
 import { LiveDriver } from '../../../core/drivers/live';
 import { interpret } from '../../../core/interpret';
 import { TICK_STALL_MS } from '../../../lib/engine';
-import type { Sinks } from '../../../lib/task';
 import { countItemId } from '../../../lib/util';
 import { itestTimeout, withFixtureBot } from '../harness';
+import { runLive, SINKS } from './live';
 
 const GRIMY_GUAM = 199;
 const GUAM = 249;
@@ -15,7 +15,6 @@ const GUAM_UNF = 91;
 const NEWT = 221;
 const ATTACK_POTION_3 = 121;
 const GRIMY_IRIT = 209;
-const SINKS: Sinks = { event: () => {}, print: () => {}, screenshot: async () => null };
 const item = (s: BotWorldState, id: number) => s.inventory.find(i => i.id === id)!;
 
 test(
@@ -68,16 +67,9 @@ test(
                 inventory: [{ id: GRIMY_IRIT, count: 1 }],
             },
             async ({ sdk }) => {
-                const driver = new LiveDriver(sdk, SINKS, TICK_STALL_MS);
-                try {
-                    const r = await interpret(cleanHerb(driver, item(sdk.getState()!, GRIMY_IRIT)), { driver });
-                    expect(r.kind === 'returned' && !r.value.ok && r.value.reason, JSON.stringify(r)).toBe(
-                        'level-too-low',
-                    );
-                    expect(countItemId(sdk.getState()!, GRIMY_IRIT)).toBe(1);
-                } finally {
-                    driver.close();
-                }
+                const r = await runLive(sdk, ctx => cleanHerb(ctx, item(sdk.getState()!, GRIMY_IRIT)));
+                expect(!r.ok && r.reason, JSON.stringify(r)).toBe('level-too-low');
+                expect(countItemId(sdk.getState()!, GRIMY_IRIT)).toBe(1);
             },
         );
     },

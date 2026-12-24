@@ -101,7 +101,7 @@ describe('a Slayer task', () => {
         expect(now.alarms).toEqual([
             "Slow: 2.2 Slayer XP a tick, 14.3 expected: the plan's average, as it swaps a task this slow",
             'Only 32% of the time goes on fighting: 7 food trips so far',
-            'This monster is planned at 3.9 Slayer XP a tick, all tasks together at 14.3',
+            'This monster is planned at 5.5 Slayer XP a tick, all tasks together at 14.3',
         ]);
     });
 

@@ -11,6 +11,7 @@ import { runPlan } from '../lib/plan/runner';
 import type { TickRateSource } from '../lib/tick-rate';
 import type { StopCondition } from '../lib/stop';
 import type { Sinks, TaskResult } from '../lib/task';
+import { withoutWaits } from './no-wait';
 import { straightPaths } from './paths';
 import { consume } from './react';
 
@@ -43,6 +44,8 @@ export interface SimulateOptions {
     handsOver?: ExecuteOptions['handsOver'];
     partOf?: string;
     runStart?: ExecuteOptions['runStart'];
+    owedPrayers?: ExecuteOptions['owedPrayers'];
+    prayersGoOn?: boolean;
     /** The tick rate the run is given (ExecuteOptions.tickRate). */
     tickRate?: TickRateSource;
 }
@@ -72,7 +75,7 @@ export async function simulate(task: Parameters<typeof executeTask>[0], opts: Si
         print: line => printed.push(line),
         screenshot: async label => `/shots/${label}.png`,
     };
-    const result = await executeTask(task, {
+    const result = await withoutWaits(executeTask)(task, {
         driver,
         sinks,
         botName: 'tester',
@@ -88,6 +91,8 @@ export async function simulate(task: Parameters<typeof executeTask>[0], opts: Si
         ...(opts.handsOver && { handsOver: opts.handsOver }),
         ...(opts.partOf !== undefined && { partOf: opts.partOf }),
         ...(opts.runStart && { runStart: opts.runStart }),
+        ...(opts.owedPrayers && { owedPrayers: opts.owedPrayers }),
+        ...(opts.prayersGoOn && { prayersGoOn: true }),
         ...(opts.tickRate && { tickRate: opts.tickRate }),
     });
     return {
@@ -165,7 +170,7 @@ export async function simulatePlan(plan: PlanDef, opts: SimulatePlanOptions): Pr
         print: line => printed.push(line),
         screenshot: async label => `/shots/${label}.png`,
     });
-    const result = await runPlan(plan, {
+    const result = await withoutWaits(runPlan)(plan, {
         botName: 'tester',
         runId: 'plan-1',
         logFile: '/logs/plan-1.ndjson',

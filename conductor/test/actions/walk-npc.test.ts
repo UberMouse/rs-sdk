@@ -1,13 +1,14 @@
 import { describe, expect, test } from 'bun:test';
 import { OP_ALONE } from '../../actions/context';
 import type { BotWorldState } from '../../../sdk/types';
-import { type WalkResult, npcTiles, walkTo } from '../../actions/walk';
+import { npcTiles, walkTo } from '../../actions/walk';
 import { TimelineDriver } from '../../core/drivers/timeline';
 import { interpret } from '../../core/interpret';
 import { configId } from '../../lib/packs';
 import { type Router, fakePaths } from '../paths';
 import { walking } from '../react';
 import { world } from '../world';
+import { returned } from './harness';
 
 // The Varrock lumber yard: the ladder's stand tile is north-east of the bot, and a "Crate" NPC (blockwalk)
 // stands on the straight way (3307, 3507). The server's walk does not pass through an NPC, so a route through
@@ -34,9 +35,8 @@ const router: Router = (_from, to, _avoid, occupied = []) => {
 async function walk(paths: ReturnType<typeof fakePaths>) {
     const driver = new TimelineDriver(crateWorld(), { react: walking(undefined, blockedByNpc) });
     const ctx = { ...OP_ALONE, state: () => driver.state(), pathfinder: paths };
-    const run = await interpret(walkTo(ctx, DEST.x, DEST.z, 0), { driver });
-    if (run.kind !== 'returned') throw new Error(`walk did not return: ${JSON.stringify(run)}`);
-    const result: WalkResult = run.value;
+    const result = await returned(walkTo(ctx, DEST.x, DEST.z, 0), driver);
+
     const p = driver.state().player!;
     return { result, at: { x: p.worldX, z: p.worldZ } };
 }

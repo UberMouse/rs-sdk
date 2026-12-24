@@ -11,7 +11,7 @@ import type { Phase, PlanView } from '../plan';
 import type { EndedRun, TaskResult } from '../task';
 import { phase } from '../plan';
 import { guardLabel, isAttacked, ownFight } from '../interrupts';
-import { SLAYER_MASTERS } from '../slayer';
+import { justKilled, SLAYER_MASTERS } from '../slayer';
 import bank from '../../tasks/bank';
 import combat, { DEFAULT_RESPAWN_WAIT_TICKS } from '../../tasks/combat';
 import drink from '../../tasks/drink';
@@ -96,7 +96,7 @@ import {
     inZanaris,
     OPEN_PHASE,
     PAY_PHASE,
-    prayerParams,
+    fightPrayers,
     tollHp,
     REST_HP_SHARE,
     REST_TICKS,
@@ -418,6 +418,14 @@ const sail = (leg: Leg, spells: CastRule) => ({
 /** The area less the tiles combat stands outside of one without walking back. */
 const inside = (a: Area): Area => ({ ...a, radius: a.radius - WORK_REACH });
 
+/**
+ * Between two kills: nothing fights the bot, or one was made this very tick. Among monsters that attack by themselves the first hardly
+ * comes: the next one is on the bot at once (Bloodveld, three runs of 1,300 to 2,700 ticks, 2026-12-23: not one such tick when it was due).
+ * The phase chosen then takes the fight over.
+ */
+const betweenKills = (v: PlanView) =>
+    (!isAttacked(v.state) && !ownFight(v.state)) || justKilled(v.slayer, v.state.tick);
+
 /** The phases that work Slayer tasks off, in the order a plan runs them. */
 export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
     const r = slayerRules(spec);
@@ -556,6 +564,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
             name: LEAVE_CAST_PHASE,
             // Not between a paid entrance click and the landing: a cast there would lose the entry.
             when: v => !(entryPending(v) && r.ladderHere(v) === undefined) && r.leaveCast(v) !== undefined,
+            atOnce: r.leavingSwarm,
             onFail: 'continue',
             // High: a cast is never chosen right after a failed one and a failure falls through to the flee or the walk out,
             // so this must not be what ends the plan in a fight.
@@ -574,8 +583,9 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
         phase(travel, wayOut, {
             name: 'flee',
             when: r.mustFlee,
-            // A plan that ends in a toll zone walks out first: the monsters there never let a fight settle.
-            atStop: r.inTollZone,
+            // A plan that ends in a toll zone or among a swarm walks out first: the monsters there never let a fight settle.
+            atStop: v => r.inTollZone(v) || r.inSwarm(v),
+            atOnce: r.leavingSwarm,
             counts: (_, v) => (r.recovering(v) ? ['fled'] : []),
             onFail: 'continue',
             maxFails: 3,
@@ -610,7 +620,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
                     kills: 1,
                     maxTicks: FINISH_MAX_TICKS,
                     handOver: true,
-                    ...prayerParams(s.attack, v),
+                    ...fightPrayers(s, v),
                 };
             },
             {
@@ -1111,10 +1121,9 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
         until: (v: PlanView) =>
             finished(v) ||
             r.fightSpent(spotNow(v), v) ||
-            // Other players hold the spot: between two kills, for another spot of the task or a reroll. Not with an attacker on the
-            // bot: the end of the run would stand under its hits with no prayer up, and it is a kill besides.
-            (!isAttacked(v.state) && !ownFight(v.state) && r.crowdLeft(v)) ||
-            (!isAttacked(v.state) && !ownFight(v.state) && dosesNow(v).length > 0) ||
+            // Other players hold the spot, or the task has turned out too slow: for another spot of the task or a reroll. Not in a fight:
+            // the end of the run would stand under its hits with no prayer up, and it is a kill besides.
+            (betweenKills(v) && (r.crowdLeft(v) || r.provedSlow(v) || dosesNow(v).length > 0)) ||
             // Poisoned with a cure held: between two kills, though another attacker is already on the bot.
             // After a failed drink this fight runs on until it ends for another reason, and the drink is tried again then: ending
             // it at once would leave no phase to run.
@@ -1160,7 +1169,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
             spells: r.walkCasts(v),
             // The completion message ends the run `done`; `until` below is the backstop for a plan that started with it said.
             stopOnTaskComplete: true,
-            ...prayerParams(s.attack, v),
+            ...fightPrayers(s, v),
             ...(s.shoot && {
                 skill: 'Ranged' as const,
                 // No melee style on a bow, and what drops lies behind the fence.
@@ -1186,6 +1195,8 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
         phase(drink, v => ({ potions: dosesNow(v) }), {
             name: 'drink',
             when: v => dosesNow(v).length > 0,
+            // A dose takes nothing from a fight, and the fight goes on after it: with the next monster on the bot it is not waited out.
+            atOnce: () => true,
             onFail: 'continue',
             counts: res => (res.status === 'done' ? [] : [DRINK_FAILED]),
         }),
@@ -1212,7 +1223,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
             until: v => {
                 const s = r.spotOf(v);
                 if (finished(v) || s === undefined || r.fightSpent(s, v)) return true;
-                return !r.toNextRoom(v) && !isAttacked(v.state) && !ownFight(v.state);
+                return !r.toNextRoom(v) && betweenKills(v);
             },
             counts: r.fightCounts,
             onFail: fightEnds.onFail,
@@ -1250,7 +1261,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
                     master: 'Turael' as const,
                     reroll: true,
                     spells: r.walkCasts(v),
-                    note: r.crowdNoteOf(v) ?? r.skipNoteOf(v) ?? r.coinNoteOf(v) ?? r.kebabNoteOf(v),
+                    note: r.crowdNoteOf(v) ?? r.skipNoteOf(v) ?? r.coinNoteOf(v) ?? r.foodNoteOf(v),
                 }),
                 {
                     name: 'reroll',

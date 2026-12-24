@@ -1,23 +1,7 @@
 # Parallel bots: a save-state library, worker accounts, live saves, a controller lease
 
-Status: built (branch `parallel-bots`); see "Build status" for what is left. Source: conductor
-run 1 (findings F13, F15, F36, F40 in that run's `.durable-state/process-findings.md`; report
-problem #1).
-
-## Problem
-
-Run 1 drove one bot (`conductor1`) from up to four agents at once: runners, task authors' smoke
-tests, and the fix authors that review orchestrators spawn. Each retried a refused `run-task.ts`
-every 30 s for up to 15 min.
-
-- ~30+ agent-minutes went on waiting, and some smoke runs were skipped.
-- Every smoke test first walked the bot to its own spot.
-- One fix author stepped around the refusal with an ad-hoc script, which pre-empted a running
-  mining task and dropped items (F36).
-- Stopping an orchestrator orphaned its fix author, which kept driving the bot (F40).
-
-Smoke tests also had no fixed starting state. A woodcutting test ran wherever the main account
-happened to stand, with whatever it happened to carry.
+Several agents work on bots at once. Three things make it safe: the gateway lets one controller drive a bot, a
+library of saves gives each test a fixed starting state, and tests run on worker accounts or on a stack of their own.
 
 ## What the engine gives us
 
@@ -54,24 +38,14 @@ happened to stand, with whatever it happened to carry.
 
 ## Grand Exchange off; `.sav` files are the only save store
 
-With the GE on, a second save store existed:
-
-- `PlayerLoading.load` replaces the save it was handed with the `accounts` row in
-  `data/market.sqlite` whenever a row exists (`PlayerLoading.ts`, "Exchange participants use the
-  atomic ledger checkpoint").
-- `World.checkpointPlayers` enrolls every online player on each autosave, logout and reconnect.
-- So a restore that only copied a `.sav` would have been silently replaced by the newer database
-  row at the next login. Found by reading the code.
-
+With the GE on, `data/market.sqlite` is a second save store: a login replaces the `.sav` it was handed with the
+`accounts` row, and every autosave enrolls every online player, so a restored `.sav` would be silently undone.
 `GE_ENABLED=false` alone is not enough: `playerSaveStore()` still opens the database while the
 file exists. Now:
 
 - `conductor/local/up.sh` starts the engine with `GE_ENABLED=false`, and refuses to start it
   while the GE database (`GE_DATABASE`, default `data/market.sqlite`) exists, printing the
   command that retires it.
-- On the shared server the database was retired on 2026-10-09 (to
-  `data/market.sqlite.retired-20261009T2233Z*`; it held no offers or trades, only checkpoint
-  rows that duplicated `.sav` files).
 - `GET /save` reports a GE checkpoint as its own source (`checkpoint`), and `writeSave` refuses
   one, so a leftover database can't silently undo a write.
 
@@ -123,7 +97,7 @@ player is out of scope: kick, write, relog.
       the calling process, for tests.
     - `stopLiteClient(bot)` stops the recorded pid, but only if it is still that bot's lite
       runner. Clients started any other way are not tracked.
-- The management origin is the bot's engine host on port 8898; `RS_MANAGEMENT_ORIGIN` overrides
+- The management origin is the bot's engine host on the web port + 10 (8898 for the shared stack); `RS_MANAGEMENT_ORIGIN` overrides
   it for a stack on other ports.
 
 ### The save-state library
@@ -274,10 +248,9 @@ Rules on a worker (conductor skill, `task-author.md`; the first two also in `CLA
 The shared stack is one world: workers and the main bot compete for the same spots, shop stock, ground items and
 NPCs, and an Iron Man main must not be touched by a worker test. When a smoke test needs a world of its own, run a
 second stack. `conductor/local/up.sh --instance <n>` (n = 1..9; detached with `setsid -f`) starts a gateway and engine
-with shifted ports and their own state; nothing of the shared stack is read or written. Workers use 1..4: instance 5 is
-reserved for the route runner's shadow lookahead, which `conductor/local/shadow.sh` starts at `NODE_TICKRATE=100` (its
-`SHADOW_TICK_MS`; the tick chosen in "Shadow tick spike" below), and `tools/shadow.ts` runs on no other instance without
-`--allow-instance`. Never load a worker onto instance 5 while a shadow runs.
+with shifted ports and their own state; nothing of the shared stack is read or written.
+With agents beside each other, claim one: `up.sh --instance auto --owner <name>` takes the lowest free instance,
+`--list` shows the claims and `--dry-run` only says which it would take.
 `--fast` puts the stack on a virtual clock: real 400 ms ticks, 10 to 15 times as fast ([`fast-clock.md`](fast-clock.md)).
 
 |                                       | shared (0)                                | instance n                                                                                                  |
@@ -311,53 +284,6 @@ needs both lines in `bot.env`, as runs without them take more ticks (run-task wa
 instance has no hiscores or Grand Exchange state of the shared world, and its world is fresh: nothing a worker
 changes there carries over.
 
-## Shadow tick spike (instance 5)
-
-Instance 5 is reserved for the route runner's shadow lookahead (`conductor/docs/route-runner-design.md`, B). Start it
-with the tick length chosen below: `NODE_TICKRATE=<ms> setsid -f bash conductor/local/up.sh --instance 5 > /dev/null 2>&1`
-from the main checkout (up.sh passes `NODE_TICKRATE` to that instance's engine only).
-
-Measured 2026-12-22: worker `rrspike5` loaded from `lib:mining-iron-99`, `mining` of iron with `onFull: drop`,
-`--until ticks:3000` (100 ms) or `ticks:6000` (50 ms), about 5 minutes wall each, with the lite client, run-task and
-the probes under `nice -n 10`. Machine load was 7-14 (of 16 cores) throughout, so the numbers are pessimistic for a
-quieter machine.
-
-| NODE_TICKRATE | measured tickMs (run-task / gateway ticks over wall) | engine cycle p50 / p95 / max (ms) | cycle p95 / tick | run-task skipped ticks | state inter-arrival p50 / p95 / max (ms) | loadavg before / after (1 min) | forced logouts | verdict                                            |
-| ------------- | ---------------------------------------------------- | --------------------------------- | ---------------- | ---------------------- | ---------------------------------------- | ------------------------------ | -------------- | -------------------------------------------------- |
-| 100           | 100 (tick counter: 99.99 ms/tick over 3049 ticks)    | 15 / 19 / 36                      | 19%              | 0 of 3001              | 105 / 115 / 154                          | 11.0 / 8.4                     | 0              | engine ok; run-task half not evaluated             |
-| 50            | 50 (tick counter: 50.00 ms/tick over 6099 ticks)     | 16 / 21 / 39                      | 42%              | 0 of 6001              | 45 / 68 / 83                             | 9.8 / 7.4                      | 0              | engine ok; run-task half not evaluated; less slack |
-
-The env is honoured per instance: the measured tickMs follows `NODE_TICKRATE` (run-task reported `tickMs` 100 and 50).
-No state update was ever dropped by run-task (its `.ticks.ndjson.gz` has every tick, none skipped) and the engine's
-window reported `overBudget` 0 on both.
-
-**Chosen shadow tick: 100 ms** (the conservative setting; 50 ms stays open). The rule's engine half passes at both
-ticks (cycle p95 19% of the tick at 100, 42% at 50). The run-task half could NOT be evaluated for either row: no
-per-tick processing time is recorded. The state inter-arrival column is only a relative indicator (it includes push
-jitter, so the 50% rule is not applied to it): there is less slack at 50 (p95 68 ms against a 50 ms tick) than at 100
-(115 ms against 100 ms). The 50 ms run also logged one "mine failed: timed out waiting for ore from rock"
-(`conductor/runs/rrspike5/2026-12-21T12-50-50-799Z-mining.ndjson`, line 11), a single unrepeated occurrence the 100 ms
-run did not have. On that basis 100 is chosen, and 50 stays open until run-task per-tick timing is recorded.
-Below 50 ms is out (the lite client's `TICK_MS` is 20 ms, `server/webclient/src/lite/runner.ts` line 29).
-
-Follow-up: record per-tick processing time in run-task (timestamp at state receipt and at step completion in the
-`.ticks.ndjson.gz` log), then re-run this spike at 50 ms to evaluate the run-task half.
-
-How measured, and what could not be:
-
-- Engine cycle: the management port's `/tickstats` (`World.getTickStats`), polled every quarter tick, one sample per
-  engine tick (`last.cycle`, integer ms, so p50/p95 are exact to 1 ms); the engine logs no cycle line of its own, and
-  `/tickstats` itself only reports window avg/peak, so the percentiles are the sampled distribution.
-- Run-task per-tick processing time was NOT measured: neither the run log nor `.ticks.ndjson.gz` records a per-tick
-  timestamp or processing time. What was measured instead is that run-task saw every tick (0 skipped) and the state
-  inter-arrival at a read-only observer (`BotSDK` `observe` mode, `getStateReceivedAt` changes, sampled every 3 ms),
-  which is the stateAge a controller sees just before each new state, so "stateAge p95" in this table is that
-  inter-arrival p95 (the sawtooth 0..tick of a polled `getStateAge()` says nothing about lag). It folds the lite
-  client's push delay and the gateway, not run-task's own step time.
-- Forced logout: no "logged out" or "timeout" line in the instance's engine log across both runs, and the lite
-  client stayed up (one process) through each.
-- One repeat per tick length; with load at 7-14 the p95s move by a few ms between runs.
-
 ## Risks and open questions
 
 - **Shared world.** Workers share one world with the main account:
@@ -369,26 +295,8 @@ How measured, and what could not be:
     The conductor avoids sending a worker to the runner's spot.
 
 - **Client cost.** Each worker needs its own lite-client process; this is unmeasured. Measure
-  before raising the pool above 3.
+  before raising the pool above 5.
 - **Content version.** A library save records content ids (items, varps), but no content
   version. A repack that renumbers ids would silently change a scenario's meaning; add a
   version to the JSON if repacks start happening.
 - **Temp-inv items.** A save exported mid-trade misses the offered items.
-- **Agent-definition reload (F38).** If `.claude/agents/*.md` load from the main checkout, the
-  worker rules reach agents only once this branch is merged to main; until then they go in the
-  briefs.
-
-## Build status
-
-| Step                                                                                      | State                                                                                                                                                                                                                                                                                                                                                    |
-| ----------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| GE off; database retired on the shared server                                             | done 2026-10-09                                                                                                                                                                                                                                                                                                                                          |
-| `GET /save`, `POST /kick` (opt-in, engine-reported path and identity)                     | done; tested on an isolated stack from this worktree (engine 18888/18898/43595, gateway 17780): live export, 404 with path, bad names refused, kick                                                                                                                                                                                                      |
-| `conductor/tools/lib/saves.ts`, `client.ts`; `save.ts`                                    | done; tested: live snapshot without logout; restore refusals before any kick (library or file without `--force`, skipping a newer snapshot); forced restore kicks, backs up and survives a relog; a management origin pointing at another engine is refused                                                                                              |
-| Library, `library.ts`, two seed saves                                                     | done; tested: generate, snapshot `--library`, replace guard, load into a worker, relog at the saved position                                                                                                                                                                                                                                             |
-| Worker pool, `load.ts`                                                                    | done; tested: live fork into a worker with a backup, kick of an online worker, refusal to load into a non-worker, a failed `--create` leaves nothing behind                                                                                                                                                                                              |
-| Gateway lease, SDK `takeover`, MCP release                                                | done; `server/gateway/lease.test.ts` and `sdk/test/controller-lease.test.ts` pass; MCP release not exercised against a live MCP client                                                                                                                                                                                                                   |
-| Conductor skill, `task-author.md`, task-review fix brief, `CLAUDE.md`, READMEs, learnings | done                                                                                                                                                                                                                                                                                                                                                     |
-| Branch review                                                                             | round 1: 7 reviewers + 2 verifiers, 34 findings confirmed, all fixed; round 2 (whole branch again): 32 confirmed, all fixed; round 3: 22 confirmed (1 B in a round-2 MCP fix), all fixed; round 4: 20 confirmed (SDK disconnect could hang on a black-holed host), all fixed; round 5 (mcp/ out of scope from here): 14 confirmed, all C or D, all fixed |
-| Shared server running this code                                                           | needs a merge to main, then an engine (`up.sh` sets `SAVE_ENDPOINTS=true`) and gateway restart, coordinated with other sessions using the shared stack                                                                                                                                                                                                   |
-| Automatic library saves at milestones; per-task failure-branch saves                      | open (roadmap)                                                                                                                                                                                                                                                                                                                                           |

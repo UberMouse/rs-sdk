@@ -27,7 +27,8 @@ import type { PlanDef, PlanNeed, PlanView } from '../lib/plan';
 import { shortBankNeeds, shortNeeds } from '../lib/plan/kit';
 import { earnsCoins, obtainedNames, wikiPrice } from '../lib/plan-supply';
 import { QUESTS } from '../lib/quests';
-import { type LegSpec, routeView, type RouteDef, taskLegPlan } from '../lib/route';
+import { type LegSpec, type RouteDef, taskLegPlan } from '../lib/route';
+import { routeView } from '../lib/route-view';
 import { INVENTORY_SLOTS } from '../lib/util';
 import { levelForXp, xpForLevel } from '../lib/xp';
 import { world } from './world';
@@ -118,7 +119,7 @@ interface Reward {
 
 let rewards: Map<string, Reward> | undefined;
 /** Per quest id, the `stat_advance`s and quest points of the script block that calls `send_quest_complete` for it. */
-export function questReward(id: string): Reward {
+function questReward(id: string): Reward {
     if (!rewards) {
         rewards = new Map();
         const files = (readdirSync(SCRIPTS, { recursive: true }) as string[]).filter(f => /\.(rs2|constant)$/.test(f));

@@ -10,12 +10,12 @@
 //
 // Pure: events or numbers in, numbers out. The plan runner adds each run's ticks as it ends (`addRun`); the offline
 // tools (`tools/time-share.ts`) read the same from a finished plan log (`shareOfLog`).
+import { type LogEvent, tasksOf, xpGainedOf } from './run-logs';
 import { BASE_TICK_MS, logTickMs } from './tick-rate';
 import { LONG_LEG_TICKS } from './detour';
-import type { LogEvent } from './run-watchdog';
 
-export const SHARE_KINDS = ['work', 'travel', 'bank', 'idle'] as const;
-export type ShareKind = (typeof SHARE_KINDS)[number];
+const SHARE_KINDS = ['work', 'travel', 'bank', 'idle'] as const;
+type ShareKind = (typeof SHARE_KINDS)[number];
 
 /** Ticks by kind. */
 export type TimeShare = Record<ShareKind, number>;
@@ -33,9 +33,9 @@ export const BANK_TASKS: ReadonlySet<string> = new Set(['bank', 'shop']);
 export const IDLE_TASKS: ReadonlySet<string> = new Set(['wait']);
 
 /** A plan whose travel and bank share is at least this is travel-bound. */
-export const TRAVEL_BOUND_SHARE = 0.5;
+const TRAVEL_BOUND_SHARE = 0.5;
 /** ...and only when it ran at least this many ticks (a short walk to a bank is not a finding). */
-export const TRAVEL_BOUND_MIN_TICKS = 300;
+const TRAVEL_BOUND_MIN_TICKS = 300;
 
 export const emptyShare = (): TimeShare => ({ work: 0, travel: 0, bank: 0, idle: 0 });
 
@@ -76,7 +76,7 @@ export function runTicks(e: LogEvent, tickMs: number): number {
     return typeof e.durationMs === 'number' ? Math.round(e.durationMs / (tickMs || BASE_TICK_MS)) : 0;
 }
 
-export interface PhaseShare {
+interface PhaseShare {
     phase: string;
     task: string;
     runs: number;
@@ -95,8 +95,7 @@ export function shareOfLog(events: readonly LogEvent[]): {
     exact: boolean;
 } {
     const start = events.find(e => e.type === 'start');
-    const tasks = new Map<string, string>();
-    for (const p of (start?.phases as { phase: string; task: string }[] | undefined) ?? []) tasks.set(p.phase, p.task);
+    const tasks = tasksOf(events);
     const tickMs = logTickMs(events) ?? BASE_TICK_MS;
     const share = emptyShare();
     const by = new Map<string, PhaseShare>();
@@ -113,7 +112,7 @@ export function shareOfLog(events: readonly LogEvent[]): {
         p.runs++;
         p.ticks += ticks;
         addRun(p.share, run);
-        p.xp += Object.values((e.xpGained ?? {}) as Record<string, number>).reduce((n, v) => n + v, 0);
+        p.xp += Object.values(xpGainedOf(e)).reduce((n, v) => n + v, 0);
         by.set(phase, p);
     }
     const total = resultOf(share);

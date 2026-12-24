@@ -5,7 +5,7 @@ import { interfaceOpen, interfaceTexts, resolveComponent } from '../actions/pres
 import { send, wait } from '../core/op';
 import { patternParam } from '../lib/spot';
 import { defineTask } from '../lib/task';
-import { stuckWindowMs } from '../lib/watchdog';
+import { stuckWindowMs } from '../lib/stuck-window';
 
 /** The arrow to the next page (server/content/scripts/general/scripts/book.rs2 `[if_button,book:com_86]`). */
 export const NEXT_PAGE = resolveComponent('book:com_86')!;

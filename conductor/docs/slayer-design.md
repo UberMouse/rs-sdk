@@ -1,34 +1,6 @@
-# Slayer plans: where the time goes and the code that serves it
+# Slayer plans: the method and the code that serves it
 
-Written for the rework of `plans/slayer-chaeldar.ts` (and the Vannaka and Turael plans, which share its code). Numbers are from
-conductor4 and its worker w5 on 2026-12-21, engine at 200 ms ticks (so wall seconds are half of the 400 ms game seconds a
-`minutes:N` stop counts).
-
-## 1. Where an hour of Slayer went
-
-Baseline: the plan as at `1bb134e86`, 815 s of wall time from the Taverley ghost task (a copy of conductor4):
-
-| Part | Wall time | Share |
-|---|---|---|
-| Fights (ghosts 36 kills, cave crawlers 45 kills) | 496 s | 61 % |
-| Walks to Chaeldar (`slayer-assign`: Taverley to Zanaris 77 s, Fremennik dungeon to Zanaris 159 s) | 236 s | 29 % |
-| Turael reroll of a task with no spot (Greater Demons) | 62 s | 8 % |
-| Zanaris exit, staff, regear | 15 s | 2 % |
-| Restocks | 0 s | 0 % |
-
-Slayer XP while fighting is 134k/h (ghosts) and 138k/h (cave crawlers), flicked. The run **failed** at 815 s: cave crawlers poison, the
-combat flag stays on, and `leave-zanaris` (a walk, refused in combat) ended the plan after three tries. Over the whole run it made
-18.8k Slayer XP, 83k per wall hour.
-
-What the logs say about the earlier claims:
-
-- "0 XP for an hour" (run `00-59-07`): the first step was a 96-tick walk toward the Zanaris bank, then the host suspended for five
-  hours. `minutes:N` is read off the wall clock plus ticks, so the stop fired at once on resume. It was not slow code.
-- Restocks were the cost before the flick (80 s per 8 bloodveld, `22-19-49` run: 21 swordfish per 8 kills). With the protection prayer
-  flicked a task is one fight with no restock, so the restock is now rare. The account has 87 fish in its bank (swordfish 40, tuna 47),
-  so food, not time, is what a restock trip is about.
-- A bad task costs one Zanaris round trip (~100 s) plus the reroll (~60 s) plus an easy Turael task of 15-50 kills worth ~10k Slayer XP:
-  rerolling is cheaper than dying and about as good as the average Chaeldar task, so skipping stays.
+For `plans/slayer-chaeldar.ts` and the Vannaka and Turael plans, which share its code.
 
 ## 2. The method a strong player would use, and what is in reach
 
@@ -41,19 +13,15 @@ What the logs say about the earlier claims:
 - **Banks**: the bank of the spot (Canifis for the Tower, Seers for the Fremennik dungeon, Falador west for Taverley, Draynor, Edgeville,
   East Ardougne); Zanaris only when something is due there.
 - **Gear, food, prayer**: flick the protection prayer of the monster's attack style (melee for most, magic for infernal mages, none for
-  specters), eat sharks or swordfish at 50 %, wear the Slayer gear the task needs, the bot's own helm, shield and weapon otherwise.
-- **Travel (the big lever not taken)**: every task ends with a walk to Zanaris of 80-160 s from a far spot. The walker already casts
-  Lumbridge Teleport when the pack holds earth, air and law runes and it saves 40 ticks, but the bank holds no law runes (an Iron Man
-  must craft them at the Law altar). A prep plan that crafts a few dozen law runes and a restock that carries three sets would cut
-  the 29 % travel share by about half. Not built: it is a different plan, not a change of this one.
+  specters), eat the strongest food held (`foodOf()`, `lib/food.ts`;
+  kebabs last) at 50 %, wear the Slayer gear the task needs, the bot's own helm, shield and weapon otherwise.
+- **Travel**: law runes (crafted at the Law altar or bought, `lib/slayer/runes.ts`, `plans/slayer-supplies.ts`) let the
+  walker teleport out of a far spot instead of walking to Zanaris.
 
 ## 3. The code shape
 
-Before: ~500 phases (a phase per monster x melee skill x flick x fight/finish/defend, per bank, per piece of gear, and a one-tick `wait`
-phase per latch), 2.9k lines, 2.2k lines of tests.
-
-After: about 30 phases, each for every task. What it needs from the engine is two small, general features (`lib/plan.ts`, tests in
-`test/lib/plan.test.ts`, documented in `docs/plans.md`):
+About 50 phases at most (a test holds 54), each for every task. It rests on two features of the plan layer
+(`docs/plans.md`):
 
 - **Computed params**: `phase(task, v => params, opts)`. The params are evaluated from the view at the selection that chose the phase,
   so `fight` reads the spot from `v.slayer`, the skill from the levels, the prayer from the attack style. Computed params are parsed by
@@ -63,15 +31,10 @@ After: about 30 phases, each for every task. What it needs from the engine is tw
   `lost`, `lost:<key>`, `fled`, `recovered`, `rested`, `parked:<key>`, `rerolled-lost:<key>`, `rerolled-parked:<key>` and `skipped:<key>` (a reroll for losses, for a park, for a slow task).
 
 Files: `lib/slayer/spots.ts` (data: one row per task, plus the ways in and the gear), `lib/slayer/rules.ts` (what the view says: task,
-supplies, spot, losses; one factory per spec), `lib/slayer/phases.ts` (the phases), the three plan files (a spec each).
+supplies, spot, losses; one factory per spec), `lib/slayer/phases.ts` (the phases), `lib/slayer/{coverage,food-floor,potions,runes,yield}.ts`, `lib/slayer.ts`, the
+three plan files (a spec each).
 
-Phases in order: `slayer-check`, `disembark`, `antidote`, `leave-cast`, `flee`, `walk-out`, `finish`, `settle`, `sail-home`, (`leave-zanaris`,
-`wield-dramen`), (`altar`, `await-entry`, `pay-entry`), (`leave-ladder`, `rope`, `enter-ladder`),
-`gear-coins`, `gear-buy`, `rest-lost`, `topup`, the Tower's five, `restock`, `sail-in`, `via`, the Dusty key's three, `regear`, `drink`,
-`fight`, `fight-sparse`, `reroll`,
-`gem-coins`, (`to-vannaka`), `slayer-gem`, `slayer-assign`.
-
-### What each rule does, kept from before
+### What each rule does
 
 - Iron Man: loot is the run's own kills (herbs from the monsters that carry them), gear comes from the default Slayer shop stock, no trade.
 - No Wilderness: no spot is in it; the walker refuses a route that crosses it, and the `wilderness` guard ends the run.
@@ -86,41 +49,21 @@ Phases in order: `slayer-check`, `disembark`, `antidote`, `leave-cast`, `flee`, 
   that function); none for specters.
 - Gear tasks: earmuffs (banshees), nose peg (specters), mirror shield (cockatrice, basilisks), leaf-bladed spear (turoth, kurask), bag of salt
   (rockslugs) are bought once; `regear` puts the bot's own kit back when the task needs none.
-- Turael rerolls: `reroll` when the task has no spot the bot can fight, was parked (a fight that reached nothing) or lost twice; never
-  with fewer than four fish.
-- New: `settle` waits out a combat flag with nothing to fight (poison), which killed the baseline run; `leave-zanaris` walks with `flee`.
+- Turael rerolls: `reroll` when the task has no spot the bot can fight, was parked (a fight that reached nothing), was lost twice or
+  is too slow (`skipSlow`, `lib/slayer/yield.ts`); never with fewer than four fish.
+- `settle` waits out a combat flag with nothing to fight (poison); `leave-zanaris` walks with `flee`.
 
-### What was deleted
+## 4. Setup rules
 
-The per-bank, per-skill, per-flick, per-gear phase families; the latch waits; the `train` policy option (`lowest` was never used); the
-`finish`/`defend` split; `predicates.ts`; most of the tests that enumerated phase names (they now assert what a state chooses and with
-which params, and the spot tables against the content).
-
-## 4. Setup rules (audit, 2026-12-21)
-
-- **Style**: the fight trains `trainSkill(v)`: Attack to 99, then Strength, then Defence, and Strength once all three are 99. Strength is
+- **Style**: the fight trains `trainSkill(v)`: Attack to 60 (`WEAPON_ATTACK`), then Strength to 99, then Attack, then Defence, and
+  Strength once all three are 99. Strength is
   the Aggressive slash style, so a maxed account fights at the most damage with no special case (a skill below 99 still trains its own style).
 - **Dragonfire shield**: a dragon task wears it when the pack holds it (`wear` of the fight; the one-handed sword leaves the slot free, and
-  `regear` puts the kite shield back only when the slot holds the bot's own kit). It is not in any shop; the plan never fetches it.
+  `regear` puts the kite shield back only when the slot holds the bot's own kit). It is not in any shop; a spot that needs it carries it from the bank (`lib/slayer/spots.ts`).
 - **Offensive prayers**: the protection and Ultimate Strength (Prayer 31) flick together (`PRAYER_SET_FLICK` in `lib/slayer/rules.ts` is the switch).
 - **Island spots**: Karamja (monkeys, lesser demons) is section 7; the guard dogs (East Ardougne, outdoors) work.
 - **Long walks**: the Fremennik dungeon spots have a `via` (the cave mouth), a repeatable step, as one combat walk from Zanaris ran over its
   budget and failed the fight run once.
-
-## 5. A/B (w5, same save: conductor4's Taverley ghost task, Slayer 71, 30 game-minutes)
-
-| | old plan | new plan |
-|---|---|---|
-| ended | failed at 27 min (combat flag at Chaeldar) | done, 30 min |
-| Slayer XP | 18,775 | 71,860 (ghosts, crawling hands, basilisks, pyrefiends begun) |
-| Slayer XP/h | 41.5k | 143.7k |
-| kills | 81 | 176 |
-| restock trips | 0 | 0 (the Mirror shield, 5,000 coins, was bought once) |
-| food | 15 swordfish | none net (the flick) |
-| deaths | none | none |
-
-The new plan's time went to: fights 20.5 min (68 %), Chaeldar round trips 7 min (basilisk to Zanaris 3 min), the rest to walks.
-The old figure is a failed run; the gain is mostly that the new plan keeps going.
 
 ## 6. Safety checks the tests hold
 
@@ -128,7 +71,7 @@ The old figure is a failed run; the gain is mostly that the new plan keeps going
 - A spot's NPC is one the task counts (`slayer_category`), its floors match `combat_req.enum` and `slayer_req.enum`, its Slayer gear is in
   the shop at the content price.
 - Computed params parse against the task's schema in each state of a table of states.
-- A plan has fewer than 40 phases.
+- A plan has at most 54 phases.
 
 ## 7. Islands: spots across the water (Karamja: monkeys, lesser demons)
 
@@ -141,7 +84,7 @@ was lost). `outside(v)` is false on the island, so nothing there tries a walk to
 - No bank on Karamja: the restock at Draynor carries the fares there and back (60 coins, `isleFare`: 30 once on the island), a spot is `ready` only when the pack
   or the bank holds them, and the food is carried (`take`/`min` of the spot).
 - Monkeys (Turael's kind, so every plan fights them): the three spawns by the volcano's road (2873-2877, 3148-3154 and (2879,3161)), area radius 22; the
-  Brimhaven ones and the zoo are not used. Wiki's jungle spawn east of Tai Bwo (2893-2909, 3077-3084) has 3 of its 6 monkeys in the Shaikahan's cage (unreachable).
+  Brimhaven ones are not used. The Ardougne Zoo pen is a second spot, shot from outside with a bow. Wiki's jungle spawn east of Tai Bwo (2893-2909, 3077-3084) has 3 of its 6 monkeys in the Shaikahan's cage (unreachable).
 - Lesser demons (Chaeldar 9, Vannaka): the dungeon under the volcano through the `volcano_entrance` connector, which the walker plans; level 82, 79 HP, floor
   combat 90 (three on the bot without the protection prayer took 50 HP in half a minute).
 

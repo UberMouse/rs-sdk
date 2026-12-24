@@ -75,6 +75,7 @@ const view = (w: World): PlanView => {
             inventory: Object.entries(pack).map(([name, c], slot) => ({ slot, id: slot, name, count: c })),
             equipment: worn.map((name, slot) => ({ slot, id: slot, name, count: 1 })),
             skills: [{ name: 'Prayer', level: prayer, baseLevel: 43, experience: 0 }],
+            prayers: { activePrayers: [], prayerPoints: prayer, prayerLevel: 43 },
             dialog: { isOpen: dialog, options: [] },
             recentDialogs: [],
             gameMessages: [],

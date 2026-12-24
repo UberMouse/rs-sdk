@@ -23,11 +23,11 @@ import {
 } from '../actions/smith';
 import { drop } from '../actions/drop';
 import { useEachOnLoc } from '../actions/use';
-import { WALK_MAX_TICKS, walkTo } from '../actions/walk';
 import { log, type Op } from '../core/op';
 import { AreaSchema, refuseArea, returnToAreaStep, WALK_TO_AREA_SILENT_TICKS } from '../lib/area';
+import { STATION_REACH, stationWalkTicks, walkUpTo } from '../lib/station';
 import { failStreak } from '../lib/streak';
-import { defineTask, stepBudgetTicks, type TaskContext } from '../lib/task';
+import { defineTask, type TaskContext } from '../lib/task';
 import { countItems, exactName, findSkill, TICK_MS } from '../lib/util';
 
 const BARS = ['bronze', 'iron', 'steel', 'mithril', 'adamant', 'runite'] as const;
@@ -116,8 +116,6 @@ export const PRODUCTS: Record<SmithingProduct, Product> = {
 const FURNACE = /furnace/i;
 const ANVIL = /anvil/i;
 export const FAIL_LIMIT = 4;
-/** Within this many tiles of the furnace or anvil the client's own pathing reaches it; further, the task walks first. */
-const STATION_REACH = 2;
 /**
  * A station this close and `reachable` is interacted with directly: the client routes to the side the server
  * lets it use. A walkTo to within STATION_REACH can stop on the wrong side of a wall (the Al Kharid furnace
@@ -133,8 +131,7 @@ const STATION_RETRY_REACH = 1;
 const STEP_TIMEOUT_MS = 90_000 + batchWaitTicks(Math.max(...SMITH_QUANTITIES)) * TICK_MS;
 /** The longest smelt or smith op: what the walk to the station leaves of the step (its reserveTicks). */
 export const OP_MAX_TICKS = Math.max(SMELT_MAX_TICKS, SMITH_MAX_TICKS);
-/** The longest walk to a station: walkTo caps itself to the step's budget less OP_MAX_TICKS. */
-export const STATION_WALK_TICKS = Math.min(WALK_MAX_TICKS, stepBudgetTicks(STEP_TIMEOUT_MS) - OP_MAX_TICKS);
+export const STATION_WALK_TICKS = stationWalkTicks(STEP_TIMEOUT_MS, OP_MAX_TICKS);
 /**
  * The longest op that changes nothing the watchdog sees, in ticks: closing a leftover interface or menu
  * (a close wait and a second try), opening one, the make wait, and closing it again. A smith's is the
@@ -289,13 +286,10 @@ function needsWalk(ctx: Ctx, station: NearbyLoc): boolean {
 function* walkToStation(ctx: Ctx, station: NearbyLoc): Op<string | null> {
     if (!needsWalk(ctx, station)) return null;
     const retrying = stayedAt(ctx, ctx.memory.directFrom);
-    const w = yield* walkTo(ctx, station.x, station.z, retrying ? STATION_RETRY_REACH : STATION_REACH, {
-        reserveTicks: OP_MAX_TICKS,
-    });
-    if (w.ok) return null;
+    const failed = yield* walkUpTo(ctx, station, OP_MAX_TICKS, retrying ? STATION_RETRY_REACH : STATION_REACH);
     // A retry walk that failed leaves the bot where it was: the next attempt goes direct again, not into the same walk.
-    if (retrying) ctx.memory.directFrom = null;
-    return w.message;
+    if (failed && retrying) ctx.memory.directFrom = null;
+    return failed;
 }
 
 export default defineTask({

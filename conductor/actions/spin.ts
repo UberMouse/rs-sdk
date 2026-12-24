@@ -11,7 +11,7 @@ import type { Op } from '../core/op';
 import { countItems, TICK_MS } from '../lib/util';
 import type { ActionContext, Failure, ReasonOf } from './context';
 import { interactLoc } from './interact';
-import { CANT_REACH } from './messages';
+import { cantReach } from './messages';
 import { MENU_CLOSE_TICKS, skillMenu } from './skill-menu';
 
 /** Ticks to wait for the menu: fletch's 5 s doubled, as the wait includes the walk up to the wheel. */
@@ -22,14 +22,14 @@ export const SPIN_START_TICKS = 12;
 /** Ticks a running batch may go without Crafting XP before it counts as ended early (the queue spins every 2 ticks). */
 export const SPIN_STALL_TICKS = 6;
 /** The option that opens the menu. */
-export const SPIN_OPTION = /^spin/i;
+const SPIN_OPTION = /^spin/i;
 
 /** What a wheel spins, by the menu's label: the material and the exact names of what goes in and comes out. */
 export const SPINNABLES = {
     flax: { level: 10, input: /^flax$/i, output: 'Bow string' },
     wool: { level: 1, input: /^wool$/i, output: 'Ball of wool' },
 } as const;
-export type Spinnable = keyof typeof SPINNABLES;
+type Spinnable = keyof typeof SPINNABLES;
 
 /** Game messages the wheel answers with (spinning.rs2): too low a Crafting level, a free world, not a Fremennik. */
 const TOO_LOW = /need (a )?(level|crafting level)/i;
@@ -78,7 +78,7 @@ export function* spin(ctx: ActionContext, wheel: NearbyLoc, material: Spinnable,
         },
         menuTicks: SPIN_MENU_TICKS,
         refusals: [
-            { reason: 'cant-reach', pattern: CANT_REACH, message: `Cannot reach ${wheel.name}` },
+            cantReach(wheel.name),
             { reason: 'not-allowed', pattern: NOT_ALLOWED, dialogs: true },
             { reason: 'members', pattern: MEMBERS, dialogs: true },
         ],

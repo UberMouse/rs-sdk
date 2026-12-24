@@ -1,4 +1,4 @@
-// Fresh Iron Man, part 2 (speedrun-route.md legs 8-9): Fishing and Cooking 99 at Catherby, banking the tuna
+// Fresh Iron Man, part 2 (legs 8-9): Fishing and Cooking 99 at Catherby, banking the tuna
 // and swordfish later legs eat.
 // Then Magic 66 and the runes for the teleports of parts 3 and 4.
 import { blown } from '@conductor/plans/entrana-glass-ironman';

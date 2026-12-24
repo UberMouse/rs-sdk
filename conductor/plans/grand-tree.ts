@@ -12,35 +12,40 @@
 import { levelAtLeast } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
 import { at, type Who } from '@conductor/plans/lib/phases';
+import { betweenPages } from '@conductor/plans/lib/quest-moves';
 import {
     all,
     any,
     bank,
     begun,
+    type Cond,
     cont,
     dialogOpen,
+    did,
     drop,
     fight,
     finished,
-    floor,
     flee,
+    floor,
     go,
     heard,
+    type If,
     inBox,
     inv,
     not,
+    type O,
     op,
     posX,
     posZ,
     questSteps,
-    did,
     ran,
     readJournal,
     saidLine,
     stage,
     started,
-    tally,
+    type Step,
     talk,
+    tally,
     task,
     up,
     use,
@@ -48,10 +53,6 @@ import {
     within,
     worn,
     written,
-    type Cond,
-    type If,
-    type O,
-    type Step,
 } from '@conductor/plans/lib/quest-steps';
 import { idCount, lvl, near, nearNpc } from '@conductor/plans/lib/view';
 import interact from '@conductor/tasks/interact';
@@ -214,12 +215,6 @@ const charlieTalk: Act = (name, o) =>
         o,
     );
 
-/** A dialog that closes between pages: two phases take turns by the game tick so the idle rail sees no repeat. */
-const gap = (name: string, skip: number, when: Cond[]) =>
-    [0, 1].map(parity =>
-        cont(`${name}-${parity}`, [...when, v => Math.floor(v.state.tick / 4) % 2 === parity], { skip }),
-    );
-
 // The fifteen roots of the Grand Tree cave (loc 'Root'), searched in this order, each phase starting where the last ended.
 const pairs = (flat: number[]) => flat.flatMap((n, i) => (i % 2 ? [] : [[n, flat[i + 1]!] as [number, number]]));
 const ROOTS = pairs([
@@ -303,7 +298,7 @@ export default questSteps(ID, {
                     // The King's talk closes while the guard walks up (6 ticks, longer than a talk waits): continue when it reopens.
                     cont('king-below-wait', [demonSpawned, dialogOpen], { skip: 12 }),
                     // ...and the gaps between its pages, with the dialog closed (the guard walks up): wait for the next page.
-                    gap('king-below-gap', 20, [demonSpawned, not(dialogOpen)]),
+                    betweenPages('king-below-gap', 20, [demonSpawned, not(dialogOpen)]),
                     // While the scene runs on (Glough's pages, then the demon spawns; the King's guard walks up), walk a ring of tiles so
                     // the plan sees a changing world, not a stall.
                     ring,
@@ -444,7 +439,7 @@ export default questSteps(ID, {
                 [journal.some, order.none],
                 visit('pilot', PILOT, 4, [m80, not(onKaramja)], talksTo('Gnome pilot', ['Take me to Karamja'])),
                 // The arrest scene closes its dialog between pages (Glough walks off, the cell, the King): wait for the next page.
-                gap('arrest-gap', 20, [not(m80), saidLine(/Guards! Guards!/), not(dialogOpen)]),
+                betweenPages('arrest-gap', 20, [not(m80), saidLine(/Guards! Guards!/), not(dialogOpen)]),
                 // --- stage 70: Glough has me jailed (the dialogs run on through `continue`) ---
                 visit('glough-arrest', GLOUGH, 4, [not(m80), not(onKaramja)], talksTo('Glough')),
             ),

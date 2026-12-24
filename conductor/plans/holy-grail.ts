@@ -15,42 +15,43 @@ import { journalReadBlocker } from '@conductor/lib/journal-memory';
 import { phase, type PlanView } from '@conductor/lib/plan';
 import { stageIn, stageIs, stageStale, stagesSeen } from '@conductor/lib/quest-stage';
 import { noPestle, PESTLE } from '@conductor/plans/lib/ironman';
-import { locOp, one, tile, unequipAll } from '@conductor/plans/lib/phases';
+import { one, unequipAll } from '@conductor/plans/lib/phases';
+import { free, prayerPoints } from '@conductor/plans/lib/quest-facts';
 import {
-    type O,
     all,
     any,
     bank,
     begun,
     buy,
     type Cond,
-    type If,
     cont,
     dialogOpen,
+    did,
     fight,
     floor,
     get,
     go,
+    type If,
     inBox,
     inCombat,
     inv,
     item,
     not,
+    type O,
     op,
     open,
     posX,
     posZ,
     questSteps,
-    did,
     ran,
     raw,
     saidLine,
     stage,
     staged,
-    started,
     stairs,
-    tally,
+    started,
     talk,
+    tally,
     task,
     upTo,
     wear,
@@ -115,7 +116,6 @@ const topManor = inBox(3095, 3115, 3350, 3375, 2);
 const firstTrip = all(toKing, whistles.ge(2));
 const secondTrip = all(percivalSent, whistles.some, grail.none);
 const wantIn = any(firstTrip, secondTrip);
-const prayerPoints = tally(v => v.state.skills.find(k => k.name === 'Prayer')?.level ?? 0);
 const titanReady = all(blighted, bell.none, not(west), not(fishSeen), excWorn);
 // The Entrana boat refuses arms and armour, worn or carried: all but the fare goes back to the bank.
 const armed = all(
@@ -135,9 +135,7 @@ const short = all(any(toCrone, toKing, toPercival, percivalSent), any(coins.lt(3
 const ARTHUR = who('King Arthur', [2764, 3515, 3]);
 // Step off a ship's deck (level 1) by its gangplank.
 const gang = (name: string, x: number, z: number, when: Cond) =>
-    raw(
-        locOp(name, '^Gangplank$', 'Cross', undefined, when, { onFail: 'retry', maxFails: 3 }, { tile: tile(x, z, 1) }),
-    );
+    op(name, 'Gangplank', /Cross/, undefined, when, { on: [x, z, 1], retry: 3 });
 const customs = (name: string, x: number, z: number, when: If) =>
     talk(name, who('Customs officer', [x, z, 3]), when, {
         ch: ['Can I journey', 'Search away', '^Ok'],
@@ -418,7 +416,7 @@ export default questSteps(ID, {
         ),
 
         // --- after a death: the coins and the sword are gone, the coins banked are not ---
-        bank('fares', undefined, { take: [upTo('Coins', 800)] }, [mainland, not(topManor), short, v => v.free > 0], {
+        bank('fares', undefined, { take: [upTo('Coins', 800)] }, [mainland, not(topManor), short, free.some], {
             retry: 2,
         }),
         // She gives back an Excalibur that is neither held nor banked, for 500 coins.

@@ -1,9 +1,10 @@
 // Ported from sdk/actions.ts equipItem @ 4c2069cc0
 import type { BotAction, InventoryItem } from '../../sdk/types';
-import { type Op, send, wait } from '../core/op';
+import { type Op, wait } from '../core/op';
 import { EQUIP_OPTION } from '../lib/items';
 import { TICK_MS } from '../lib/util';
 import type { ActionContext, Failure } from './context';
+import { trySend } from './send';
 
 /** bot.equipItem's 5s wait for the item to leave its slot or show as worn, in ticks. */
 export const EQUIP_WAIT_TICKS = Math.ceil(5000 / TICK_MS);
@@ -36,8 +37,8 @@ export function* equip(ctx: ActionContext, item: InventoryItem): Op<EquipResult>
             message: `No equip option on ${item.name}: it cannot be worn (an unstrung bow shares its name with the strung one)`,
         };
     const wornBefore = ctx.state().equipment.some(e => e.id === item.id);
-    const sent = yield* send(action);
-    if (!sent.success) return { ok: false, reason: 'send-failed', message: sent.message };
+    const sent = yield* trySend(action);
+    if (!sent.ok) return sent;
     const w = yield* wait(
         `equip ${item.name}`,
         s =>

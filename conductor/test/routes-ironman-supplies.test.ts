@@ -7,15 +7,11 @@ import { join } from 'node:path';
 import { memoryDeaths } from '../lib/deaths';
 import type { PlanResult, PlanView } from '../lib/plan';
 import { restockBook } from '../lib/restock';
-import {
-    type FailureLedger,
-    type Leg,
-    type LegFailure,
-    type LegSpec,
-    type RouteResult,
-    routeView,
-    runRoute,
-} from '../lib/route';
+import { type FailureLedger, type LegFailure } from '../lib/leg-failures';
+import { type Leg, type LegSpec } from '../lib/route';
+import { type RouteResult } from '../lib/route-result';
+import { runRoute } from '../lib/route-run';
+import { routeView } from '../lib/route-view';
 import { loadRoute, loadRoutePlans } from '../lib/run-cli';
 import { MAX_XP, xpForLevel } from '../lib/xp';
 import { herbloreLaws } from '../plans/guild-runes-rc';
@@ -140,7 +136,7 @@ describe('the Law runes run out in the middle of Herblore', () => {
             'slayer-supplies',
             'power-amulet',
             'slayer-99',
-            'bone-yard-prayer',
+            'ghast-prayer',
             'herblore-99',
             'rc-runes',
             'body-talisman',
@@ -158,7 +154,9 @@ describe('the Law runes run out in the middle of Herblore', () => {
                 };
             herblore ||= leg === 'herblore-99';
             const after = order[order.indexOf(leg) + 1];
-            const next = after ? fed(startOf(after)) : withXp(a, MAXED);
+            // the recorded run made the rest of Prayer at the Bone Yard: the ghasts begin with the same account
+            const recorded = after === 'ghast-prayer' ? 'bone-yard-prayer' : after;
+            const next = recorded ? fed(startOf(recorded)) : withXp(a, MAXED);
             return { account: herblore ? next : withXp(next, low) };
         });
         const first = await process();

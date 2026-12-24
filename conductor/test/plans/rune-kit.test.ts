@@ -1,7 +1,7 @@
 // The teleport runes along the bank stops of the route: taken by a prep, kept through purchases.
 import { describe, expect, test } from 'bun:test';
 import type { PlanDef, PlanView } from '../../lib/plan';
-import { routeView } from '../../lib/route';
+import { routeView } from '../../lib/route-view';
 import { runeKit } from '../../plans/lib/rune-kit';
 import shantay from '../../plans/shantay-shopping';
 import supplies from '../../plans/slayer-supplies';

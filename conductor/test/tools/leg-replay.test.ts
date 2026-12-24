@@ -3,7 +3,8 @@ import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { Recording } from '../../core/drivers/recording';
-import type { Leg, RouteResult } from '../../lib/route';
+import type { Leg } from '../../lib/route';
+import type { RouteResult } from '../../lib/route-result';
 import { REPO_ROOT } from '../../lib/env';
 import { loadRoute, ROUTES_DIR } from '../../lib/run-cli';
 import {

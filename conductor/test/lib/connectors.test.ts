@@ -12,7 +12,6 @@ import {
     LEFT_OUT,
     MAX_HOPS,
     OVERRIDES,
-    planConnectors,
     planeOf,
     UNDERGROUND_AREAS,
     UNDERGROUND_Z,
@@ -22,6 +21,7 @@ import {
 import { nearestWay } from '../../lib/walk-graph';
 import { isInWilderness } from '../../lib/wilderness';
 import { WORLD } from '../../lib/world-index';
+import { planConnectors } from '../plan-connectors';
 
 const at = (level: number, x: number, z: number): Tile => ({ level, x, z });
 const show = (t: Tile) => `${t.level}:${t.x},${t.z}`;

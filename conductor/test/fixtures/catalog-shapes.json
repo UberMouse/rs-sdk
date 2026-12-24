@@ -1506,7 +1506,13 @@
             },
             "flick": {
                 "type": "string",
-                "enum": ["Protect from Melee", "Protect from Missiles", "Protect from Magic"]
+                "enum": [
+                    "Protect from Melee",
+                    "Protect from Missiles",
+                    "Protect from Magic",
+                    "Ultimate Strength",
+                    "Incredible Reflexes"
+                ]
             },
             "special": {
                 "default": false,
@@ -1626,27 +1632,6 @@
                     }
                 },
                 "required": ["x", "z"]
-            },
-            "tile": {
-                "type": "object",
-                "properties": {
-                    "x": {
-                        "type": "integer",
-                        "minimum": -9007199254740991,
-                        "maximum": 9007199254740991
-                    },
-                    "z": {
-                        "type": "integer",
-                        "minimum": -9007199254740991,
-                        "maximum": 9007199254740991
-                    },
-                    "level": {
-                        "type": "integer",
-                        "minimum": -9007199254740991,
-                        "maximum": 9007199254740991
-                    }
-                },
-                "required": ["x", "z"]
             }
         }
     },
@@ -1763,6 +1748,23 @@
                 "type": "array",
                 "items": {
                     "type": "string"
+                }
+            },
+            "landing": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "name": {
+                            "type": "string"
+                        },
+                        "at": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                        }
+                    },
+                    "required": ["name", "at"]
                 }
             }
         }
@@ -1955,10 +1957,6 @@
                         "const": 10
                     }
                 ]
-            },
-            "attachFeathers": {
-                "default": false,
-                "type": "boolean"
             },
             "string": {
                 "default": false,
@@ -2710,72 +2708,7 @@
     "kebabs": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
-        "properties": {
-            "count": {
-                "type": "integer",
-                "exclusiveMinimum": 0,
-                "maximum": 28
-            },
-            "at": {
-                "default": {
-                    "x": 3273,
-                    "z": 3180,
-                    "tolerance": 3
-                },
-                "type": "object",
-                "properties": {
-                    "x": {
-                        "type": "number"
-                    },
-                    "z": {
-                        "type": "number"
-                    },
-                    "level": {
-                        "type": "integer",
-                        "minimum": -9007199254740991,
-                        "maximum": 9007199254740991
-                    },
-                    "tolerance": {
-                        "default": 3,
-                        "type": "integer",
-                        "minimum": 0,
-                        "maximum": 9007199254740991
-                    },
-                    "met": {
-                        "type": "array",
-                        "items": {
-                            "type": "string"
-                        }
-                    },
-                    "spells": {
-                        "anyOf": [
-                            {
-                                "type": "boolean"
-                            },
-                            {
-                                "type": "object",
-                                "properties": {
-                                    "leaves": {
-                                        "type": "object",
-                                        "propertyNames": {
-                                            "type": "string"
-                                        },
-                                        "additionalProperties": {
-                                            "type": "integer",
-                                            "minimum": 0,
-                                            "maximum": 9007199254740991
-                                        }
-                                    }
-                                },
-                                "required": ["leaves"],
-                                "additionalProperties": false
-                            }
-                        ]
-                    }
-                },
-                "required": ["x", "z"]
-            }
-        }
+        "properties": {}
     },
     "locate": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -2802,15 +2735,7 @@
             "option": {
                 "type": "string"
             },
-            "hint": {
-                "default": "\\b(?:north-?east|north-?west|south-?east|south-?west|north|south|east|west)\\b",
-                "type": "string"
-            },
             "stop": {
-                "type": "string"
-            },
-            "moved": {
-                "default": "moved elsewhere",
                 "type": "string"
             },
             "target": {
@@ -3168,10 +3093,6 @@
             "altar": {
                 "type": "string",
                 "enum": ["air", "body", "law"]
-            },
-            "keepRunes": {
-                "default": false,
-                "type": "boolean"
             }
         },
         "required": ["altar"]
@@ -3218,14 +3139,10 @@
                             "type": "integer",
                             "exclusiveMinimum": 0,
                             "maximum": 9007199254740991
-                        },
-                        "minUnitPrice": {
-                            "type": "integer",
-                            "minimum": 0,
-                            "maximum": 9007199254740991
                         }
                     },
-                    "required": ["item"]
+                    "required": ["item"],
+                    "additionalProperties": false
                 }
             },
             "buy": {
@@ -3586,9 +3503,6 @@
             },
             "travels": {
                 "default": false,
-                "type": "boolean"
-            },
-            "burst": {
                 "type": "boolean"
             },
             "amount": {

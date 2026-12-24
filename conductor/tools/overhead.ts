@@ -10,10 +10,9 @@
 // Work played twice (a save rolled back) counts each time. Runs are ordered by when their log was made: a fast stack's
 // names run on its own clock. A run with no recording is left out, and said. Read-only; never connects to a bot.
 import { existsSync, readFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import type { BotWorldState } from '../../sdk/types';
 import { parseRecording, type Recording, recordingFile } from '../core/drivers/recording';
-import { REPO_ROOT } from '../lib/env';
 import {
     ANIMATED,
     BANK_OPEN,
@@ -28,6 +27,7 @@ import {
     XP,
 } from '../lib/overhead';
 import { fail, parseCli, totalXp } from '../lib/util';
+import { countArg, rootArg, runsOf, timeArg } from './lib/args';
 import { type LogRow, phasesOf, pidOf, readLogs, type RunLog } from './lib/run-files';
 
 const usage =
@@ -45,18 +45,11 @@ const { values, positionals } = parseCli(
 );
 const [what] = positionals;
 if (!what || positionals.length > 1) fail(usage, 2);
-const top = Number(values.top ?? 10);
-if (!(top > 0)) fail(`bad --top "${values.top}"\n${usage}`, 2);
-const time = (name: 'since' | 'until', none: number): number => {
-    const given = values[name];
-    const t = given === undefined ? none : Date.parse(given);
-    if (Number.isNaN(t)) fail(`bad --${name} "${given}"\n${usage}`, 2);
-    return t;
-};
-const since = time('since', 0);
-const until = time('until', Infinity);
+const top = countArg(values, 'top', 10, usage);
+const since = timeArg(values, 'since', 0, usage);
+const until = timeArg(values, 'until', Infinity, usage);
 const one = what.endsWith('.ndjson') ? resolve(what) : null;
-const dir = one ? dirname(one) : join(values.root ?? REPO_ROOT, 'conductor/runs', what);
+const dir = one ? dirname(one) : runsOf(rootArg(values), what);
 if (!existsSync(one ?? dir)) fail(`no ${one ?? dir}`, 2);
 
 const logs = readLogs(dir, since, until);
