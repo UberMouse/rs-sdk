@@ -8,6 +8,7 @@ import { type Effect, TimelineDriver } from '../../core/drivers/timeline';
 import { send, wait } from '../../core/op';
 import { definePlan, phase, type PlanDef, type PlanResult } from '../../lib/plan';
 import { describeStop, type StopCondition } from '../../lib/stop';
+import { tempOf } from '../../lib/kept-file';
 import {
     type FailureLedger,
     failureReason,
@@ -29,7 +30,7 @@ import { type LegRun, type RouteDeps, runRoute } from '../../lib/route-run';
 import { nextLeg, routeReadsBank } from '../../lib/route-start';
 import { routeView } from '../../lib/route-view';
 import { predicateReads } from '../../lib/predicate-reads';
-import { routeStatusPath, routeStatusTemp, writeRouteStatus } from '../../lib/route-status';
+import { routeStatusPath, writeRouteStatus } from '../../lib/route-status';
 import { defineTask, type TaskStatus } from '../../lib/task';
 import { countItems } from '../../lib/util';
 import { appendRunLine } from '../../lib/journal';
@@ -1578,13 +1579,13 @@ describe('runRoute status file', () => {
 
     test('the writer renames a temp file in the same directory over the file, so a reader never sees part of one', async () => {
         const file = join(dir, 'atomic', 'route-status.json');
-        expect(routeStatusTemp(file)).not.toBe(file);
+        expect(tempOf(file)).not.toBe(file);
         // a temp file a crashed writer left is overwritten, not piled up beside the file
         mkdirSync(dirname(file), { recursive: true });
-        writeFileSync(routeStatusTemp(file), '{"part');
+        writeFileSync(tempOf(file), '{"part');
         writeRouteStatus(file, bigStatus(0));
         expect(readdirSync(dirname(file))).toEqual(['route-status.json']);
-        expect(dirname(routeStatusTemp(file))).toBe(dirname(file));
+        expect(dirname(tempOf(file))).toBe(dirname(file));
         expect(routeStatusPath('bob').endsWith(join('conductor', 'runs', 'bob', 'route-status.json'))).toBe(true);
         writeRouteStatus(file, bigStatus(0));
         const reader = Bun.spawn(

@@ -2,9 +2,10 @@
 // restart in the middle of a crowded Slayer task goes on counting instead of giving the spot another whole window. It is dropped
 // where it may be another life's: another server, a save with less XP than it was written at (load.ts removes the file itself), or
 // one too old to say who is at the spot now.
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
 import { REPO_ROOT } from './env';
+import { replaceFile } from './kept-file';
 import { crowdHolds, NO_PACE, type PaceRecord } from './pace';
 import { errMessage } from './util';
 
@@ -59,12 +60,8 @@ export function paceStore(o: {
             const xp = o.xp();
             if (xp === undefined) return;
             try {
-                mkdirSync(dirname(o.path), { recursive: true });
-                writeFileSync(
-                    `${o.path}.tmp`,
-                    JSON.stringify({ server: o.server, xp, at: now(), ...record } satisfies PaceFile),
-                );
-                renameSync(`${o.path}.tmp`, o.path);
+                const file: PaceFile = { server: o.server, xp, at: now(), ...record };
+                replaceFile(o.path, JSON.stringify(file));
             } catch (e) {
                 o.warn(`pace record not kept: ${errMessage(e)}`);
             }

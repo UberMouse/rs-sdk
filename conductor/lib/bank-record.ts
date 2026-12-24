@@ -9,7 +9,7 @@
 //   trusts a record that holds when the account is `asLeft`, or `untouched` says that nobody can have been at a bank
 //   since that tick.
 // A record in doubt only tells which leg is next where no bank can be reached (RouteDeps.oldBank).
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { mkdir, rename, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import type { BotWorldState } from '../../sdk/types';
@@ -17,6 +17,7 @@ import type { BankNote } from '../actions/context';
 import { type BankMemory, bankMemory } from './bank-memory';
 import { REPO_ROOT } from './env';
 import { needsEpilogue } from './epilogue';
+import { replaceFile } from './kept-file';
 import { errMessage } from './util';
 
 export const bankRecordPath = (bot: string): string => join(REPO_ROOT, 'conductor/runs', bot, 'bank.json');
@@ -229,7 +230,6 @@ export function recordBank(
     /** The record on disk is in doubt, or there is none. */
     let doubt = !held;
     const write = (counts: ReadonlyMap<string, number>, how: Left | 'old') => {
-        const tmp = `${o.path}.tmp`;
         const record: BankRecordFile = {
             server: o.server,
             ...(how === 'old' ? RUNNING : how),
@@ -237,9 +237,7 @@ export function recordBank(
             ...(how === 'old' && { old: true }),
         };
         try {
-            mkdirSync(dirname(o.path), { recursive: true });
-            writeFileSync(tmp, `${JSON.stringify(record)}\n`);
-            renameSync(tmp, o.path);
+            replaceFile(o.path, `${JSON.stringify(record)}\n`);
             doubt = how === 'old';
         } catch (e) {
             o.warn(`bank record not kept: ${errMessage(e)}`);

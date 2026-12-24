@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { z } from 'zod/v4';
+import { tempOf } from '../../lib/kept-file';
 import type { LegFailure } from '../../lib/leg-failures';
 import {
     codeHash,
@@ -10,7 +11,6 @@ import {
     readRouteFailures,
     routeFailureLedger,
     routeFailuresPath,
-    routeFailuresTemp,
     writeRouteFailures,
 } from '../../lib/route-failures';
 import { defineTask } from '../../lib/task';
@@ -75,11 +75,11 @@ describe('route failures file', () => {
 
     test('the writer renames a temp file in the same directory over the file, so a reader never sees part of one', async () => {
         const file = join(dir, 'atomic', 'route-failures.json');
-        expect(routeFailuresTemp(file)).not.toBe(file);
-        expect(dirname(routeFailuresTemp(file))).toBe(dirname(file));
+        expect(tempOf(file)).not.toBe(file);
+        expect(dirname(tempOf(file))).toBe(dirname(file));
         // a temp file a crashed writer left is overwritten, not piled up beside the file
         mkdirSync(dirname(file), { recursive: true });
-        writeFileSync(routeFailuresTemp(file), '{"part');
+        writeFileSync(tempOf(file), '{"part');
         writeRouteFailures(file, bigFile(0));
         expect(readdirSync(dirname(file))).toEqual(['route-failures.json']);
         const reader = Bun.spawn(
