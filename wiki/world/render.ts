@@ -12,9 +12,8 @@ import { renderPlaces } from './render/places';
 import { renderResources } from './render/resources';
 import { renderServices } from './render/services';
 import { renderTraining, type TrainingData } from './render/training';
-import { first, parseConfigs, readConfigs } from './sources/configs';
-import { readDbrows } from './sources/dbrows';
-import { readCallables, readScripts, readTriggers } from './sources/triggers';
+import { first, parseConfigs } from './sources/configs';
+import type { Sources } from './sources/read';
 import { refuseSymlink } from './stale';
 import type { World } from './types';
 import { cmp } from './util';
@@ -127,20 +126,20 @@ export function questListNames(text: string): Map<string, string> {
 }
 
 /**
- * Reads the game data the pages need and the README's hand-written part (empty if no README), from ROOT; the training
- * pages rate methods with `model`, the one buildWorld resolved them with.
+ * What the pages need of the sources, with the quest list's names and the README's hand-written part (empty if no
+ * README) read from ROOT; the training pages rate methods with `model`, the one buildWorld resolved them with.
  */
-export function readRenderData(model: MethodModel): RenderData {
+export function readRenderData(sources: Sources, model: MethodModel): RenderData {
     const file = join(ROOT, README);
     return {
-        dbrows: readDbrows(),
-        npcConfigs: readConfigs('npc'),
-        objConfigs: readConfigs('obj'),
-        locConfigs: readConfigs('loc'),
-        structs: readConfigs('struct'),
-        fishingSpots: readSpots(readScripts()),
+        dbrows: sources.dbrows,
+        npcConfigs: sources.npcs,
+        objConfigs: sources.objs,
+        locConfigs: sources.locs,
+        structs: sources.structs,
+        fishingSpots: readSpots(sources.scripts),
         model,
-        shopTitles: openshopTitles([...readTriggers(), ...readCallables()].map(s => s.body)),
+        shopTitles: openshopTitles([...sources.triggers, ...sources.callables].map(s => s.body)),
         questNames: questListNames(readFileSync(join(SCRIPTS, QUESTLIST), 'utf8')),
         readmeBody: existsSync(file) ? readmeBody(readFileSync(file, 'utf8')) : '',
     };

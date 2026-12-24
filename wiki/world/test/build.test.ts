@@ -2,11 +2,9 @@ import { describe, expect, test } from 'bun:test';
 import { mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
+import { addReach, byWritten, useSets } from '../build-world';
+import { failed, type BuildReport } from '../report';
 import {
-    addReach,
-    byWritten,
-    expectedUnreached,
-    failed,
     formatChecks,
     formatMethods,
     formatReport,
@@ -15,16 +13,17 @@ import {
     formatNpcTeleports,
     formatTeleports,
     formatUnreached,
+} from '../report-text';
+import { serializeWorld } from '../serialize';
+import {
+    expectedUnreached,
     nearestReached,
-    serializeWorld,
     unreachedPockets,
-    useSets,
-    type BuildReport,
     type HintScan,
     type OpUser,
     type Pocket,
     type Unreached,
-} from '../build';
+} from '../unreached';
 import { loadWorld } from '../load';
 import { besideCluster, grownBox, locSizes, type Placed, type StepCollision } from '../place';
 import { fillReach, reachGraph } from '../reach';

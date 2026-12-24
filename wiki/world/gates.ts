@@ -545,7 +545,7 @@ export const TRANSPORTS_OUT_OF_SCOPE: readonly { script: string; what: string; r
 /**
  * A loc config whose op script refuses a player without `requires` (one set, in requirements.ts's forms): a
  * site of its locs needs it to be used, on top of the walk there. The build adds it to the site's reach sets
- * (build.ts addReach) and fails on a config no feature is placed as.
+ * (build-world.ts addReach) and fails on a config no feature is placed as.
  */
 export interface UseGate {
     config: string;

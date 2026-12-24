@@ -131,7 +131,7 @@ export interface SiteOptions {
 const APPROACH: Record<string, number> = { north: 0b1110, east: 0b1101, south: 0b1011, west: 0b0111 };
 
 /** A loc feature's size and approach from its config; 1x1 and open from every side by default. */
-export function locSizes(configs: Map<string, Config>): (f: PlacedLoc) => LocSize {
+export function locSizes(configs: ReadonlyMap<string, Config>): (f: PlacedLoc) => LocSize {
     return f => {
         const cfg = configs.get(f.config);
         const approach = first(cfg, 'forceapproach');

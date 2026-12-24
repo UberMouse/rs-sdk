@@ -2,7 +2,7 @@ import { afterAll, describe, expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { serializeWorld } from '../build';
+import { serializeWorld } from '../serialize';
 import { contentHash, type GitRun } from '../content-hash';
 import { loadFreshWorld } from '../load';
 import { stalePages } from '../stale';

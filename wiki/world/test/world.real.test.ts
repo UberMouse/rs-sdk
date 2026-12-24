@@ -5,7 +5,9 @@ import { join } from 'path';
 import { BANKS } from '../../../conductor/lib/banks';
 import { AREAS } from '../areas';
 import { codeOf, membersCode } from '../classify';
-import { buildWorld, COVERED } from '../build';
+import { buildWorld } from '../build-world';
+import { readSources } from '../sources/read';
+import { COVERED } from '../checks';
 import { reachCollision, siteCollision } from '../collision';
 import { SCRIPTS, WIKI } from '../paths';
 import { locSizes } from '../place';
@@ -20,7 +22,12 @@ import { configs } from './real';
 
 // Built when the file loads, where no timeout applies: the build reads all the game data, 3-4s here,
 // too close to the 5s bun gives a beforeAll hook (and bun-types 1.2 declares no hook timeout).
-const { world, report } = buildWorld({ generatedFrom: 'test', areas: AREAS, collision: reachCollision });
+const { world, report } = buildWorld({
+    sources: readSources(),
+    generatedFrom: 'test',
+    areas: AREAS,
+    collision: reachCollision,
+});
 
 /** Lower case, letters and digits only: a shop page's slug against an inventory name. */
 const norm = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]/g, '');
