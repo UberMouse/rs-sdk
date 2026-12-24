@@ -69,7 +69,7 @@ you never commit, unless your brief gives you a branch in a worktree of your own
   what you touched, never the whole suite (Finish, below); finish the smoke test, or name the exact
   command that is blocked.
 - **Leave nothing running.** Before you report, stop every background command you have not seen finish. Wait on
-  your own task id, never on `pgrep` for a command other agents also run. A scan or A/B script runs as
+  your own task id, never on `pgrep` for a command other agents also run, and give every wait loop an end. A scan or A/B script runs as
   `conductor/tools/onetest.sh <label> timeout <secs> <command>`, one per heavy process: the timeout goes inside, since
   one around `onetest.sh` loses the place in the queue.
 - One file per task: `conductor/tasks/<name>.ts`, `name` matching the filename. Put shared
@@ -331,6 +331,8 @@ and about 5 GB: it is not yours to run (retro #16).
    - each failure reason the task can return, asserting the exact `result.reason`;
    - each streak or limit (the Nth failure fails; a success in between resets it);
    - each wait and retry where the thing never comes, and where it comes once and goes again (robustness R10);
+   - for a task timed to the tile or tick: clicks that show after 1, 2 and 3 ticks. It goes on from the tile the state
+     shows, never from the one it was sent to (`goutweed`: 67 catches for 63 herbs on the public server, 0 on ours);
    - each start of a plan or route leg: after a restart, after a death, with a full pack, with each item it
      asks about worn, banked and gone (R11). `bun conductor/tools/rehearse.ts <plan>` plays the restarts, `--die` the deaths;
    - each `preflight` refusal;
@@ -395,7 +397,8 @@ instead (`bun conductor/tools/client.ts <worker> --headless`), then
 Finish, in the foreground (timeout 600000; never end your turn while they run), with the test files that
 cover your change, `bunx oxfmt` on your files (never on documents) and `bun run lint`, and fix everything they report.
 A change under `conductor/plans`, `conductor/routes` or `lib/slayer` also runs `conductor/test/plans.test.ts` and
-`named-tiers.test.ts`; one that adds or removes a leg, `routes-ironman-go-on.test.ts` too. Never run
+`named-tiers.test.ts`; one that adds or removes a leg, `routes-ironman-go-on.test.ts` too; one that adds a
+field to `Phase` or `PlanDef`, `conductor/test/lib/plan-equiv.test.ts`. Never run
 `bun test conductor` or `bun run verify:conductor`: the reviewed commit is checked whole with
 `bun conductor/tools/check.ts <commit>`, by the conductor, and a red one comes back to you. Nor repeat a check that has a result for the same hash. Commits run the same format and lint checks on staged files and are refused until they
 pass.

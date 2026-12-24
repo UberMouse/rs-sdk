@@ -132,7 +132,8 @@ Seed `invariants` with the list below on the first write.
 - **A second reader from another model.** A change that can cost the account (a death, the Iron Man
   status, a stop for good) and a route decision also go to Codex, without your own view or the
   other reviewers' findings; a code change still gets its `task-review`. Both read the same commit at
-  the same time, and Codex reads each later round too: fixes bring the next faults. Without Codex, or
+  the same time, and Codex reads each later round too: fixes bring the next faults. Codex answers in about 4 minutes, a
+  reader who plays in about 50: its confirmed must-fixes go to the waiting author at once, the rest in one message at the end. Without Codex, or
   after a round in which the reader found nothing, a new agent reads the next one. "Merge" holds only for
   what the reader played: a case under "not covered" that can cost the account is played first, from
   the account's own save and at the lowest Hitpoints it can have there. Commands and briefs:
@@ -142,9 +143,12 @@ Seed `invariants` with the list below on the first write.
   recordings; without that number the strict rule stands. Another fix gets its own commit and review.
   A part added to answer a review that brings the next must-fix is taken out, not repaired again.
   "0 misses" from a model holds only for the cases in it: the report lists them. Before a risky fallback is built, ask
-  what it saves (waiting logged out costs no ticks). A reader searches the whole diff for `pickup` (lens `safety` S7).
+  what it saves (waiting logged out costs no ticks). New machinery is built with its first caller, the smallest one: a rule
+  nothing calls cannot be judged. A reader searches the whole diff for `pickup` (lens `safety` S7).
 - **A figure told to the person names what was counted** ("418 test files", not "every test") and is measured first; a
-  claim about runs ("no deaths") says what else went wrong in them.
+  claim about runs ("no deaths") says what else went wrong in them. A figure or cause, an agent's or your own estimate, is a claim until
+  you have read its source (the script or table, the run's inner counters, the process's full command line), and
+  that comes before you tell it, dispatch on it or let it overturn something already checked.
 - One `knowledge-curator` dispatch per runner report (a `GOAL`, `ROUTE` or `DECISION NEEDED`
   report), on the report's lessons and RESULT lines; never one per run or per route leg.
 - New or changed tasks are smoke-tested by their author on a worker before review. Runners run
@@ -248,6 +252,11 @@ Seed `invariants` with the list below on the first write.
    2026-12-24 one waited for a real build slot: five checks went red on it, four after its limit was raised.
    A red test on `next` gets one owner, named to all. One lander runs `verify:conductor` once per build for main and
    reports the head to merge ff-only; briefs never ask anyone else for it.
+   **Quest legs before main.** When a build for main changes shared walk, pickup, fight or prayer code (`conductor/actions`, `tasks/combat*`,
+   `tasks/pickup.ts`, the plan runner), one worker on a `--fast` instance first plays the route's quest legs from their
+   `before-<leg>` saves (`.durable-state/worktree-runs/c6fresh2-live/saves/`, `load.ts`, then `--route ironman --from <leg>`): about
+   27,000 ticks, 1.5 GB. A failed phase, a leg over 10% slower than its reference (ticks in
+   `reports/swarm-look-5.md`), or a phase run far more often than there is read before main moves. Two faults that no test or reader saw reached main and were found by play (2026-12-24).
 8. **Retrospective** when `runsSinceRetro >= 10`, or a runner reports a goal unreachable: dispatch
    `retrospective`. It reads the game outcomes and the agents' transcripts
    (`.claude/skills/session-forensics`). On its report: review the roadmap diff and commit
@@ -261,7 +270,7 @@ Seed `invariants` with the list below on the first write.
    worked: who waited on whom, work done twice, messages that came late or never, findings nobody
    used, talk nobody needed, and whether the last look-back's changes were kept and helped. Its
    changes go into the instruction files and are listed in the Inbox. Method and the first numbers
-   to compare with: `.durable-state/reports/swarm-look-4.md`, whose table holds all four periods.
+   to compare with: `.durable-state/reports/swarm-look-5.md`, whose table holds all five periods.
 
 ### Looking for what we missed
 
@@ -347,7 +356,8 @@ it orchestrated (2026-10-11). After every goal, for each method it used:
 
 **Machine load.** Heavy commands queue by themselves, so every brief names them: `bun conductor/tools/check.ts <commit>`
 for a whole check, from any folder, `conductor/tools/onetest.sh <label> <command...>` for any other heavy run, which may
-take 7 GB of memory (`ONETEST_MEMORY=<size>` for another limit). A live bot or a test server
+take 7 GB of memory (`ONETEST_MEMORY=<size>` for another limit). A type check goes through it too, never as a bare
+`tsc` (2.5 GB beside the queue). A live bot or a test server
 starts only with about 4 GB of memory free. Most builders are general agents that read no role file, so each build brief
 says: the tests of `task-author.md` for plans, routes and legs; and for a heavy script of one's own, at most two copies,
 4,000 MB available before one starts, a scratch folder of its own, and `systemd-run --user --scope -q -p MemoryMax=2500M
