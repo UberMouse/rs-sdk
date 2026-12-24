@@ -172,13 +172,18 @@ function walkTicks(from: At, to: At, account: Account, anyway = hardy(account)):
         }));
     const search = { account, connectors: CONNECTORS, maxHops: MAX_HOPS };
     const near = around(from, 2).sort((a, b) => crow(a, from) - crow(b, from));
-    const start = near.find(f => nearestWay(f, around(to, 2), search));
-    const way = (shut?: typeof wolves) =>
-        start && nearestWay(start, around(to, 2), { ...search, ...(shut && { shut }) })?.runTicks;
-    let ticks = way();
+    let start: (typeof near)[number] | undefined;
+    let ticks: number | undefined;
+    for (start of near) {
+        ticks = nearestWay(start, around(to, 2), search)?.runTicks;
+        if (ticks !== undefined) break;
+    }
     // the bot walks the shortest way: a longer one around the wolves is not what it would take
     const past = !anyway && Math.min(from.x, to.x) <= WOLVES.x2 && Math.max(from.x, to.x) >= WOLVES.x1;
-    if (past && way(wolves) !== ticks) ticks = undefined;
+    if (past && ticks !== undefined) {
+        const round = nearestWay(start!, around(to, 2), { ...search, shut: wolves })?.runTicks;
+        if (round !== ticks) ticks = undefined;
+    }
     ways.set(key, ticks);
     return ticks;
 }
