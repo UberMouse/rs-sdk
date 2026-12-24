@@ -22,6 +22,38 @@ import type { Trigger } from './sources/triggers';
 import type { Area, Feature, FeatureKind, Rect, Site, Tile, World } from './types';
 import { cmp, uniqueTiles } from './util';
 
+/**
+ * The kinds whose every site must lie in an area: what an agent picks a place by (banks, shops,
+ * resources, services, thieving). `bun run world` and `--check` exit 1 on a site of these kinds
+ * outside every area, so a new bank or mine can't go unnamed. `npc` and `connector` sites may be
+ * anywhere; `npc` ones outside every area are only warned about.
+ */
+export const COVERED: ReadonlySet<FeatureKind> = new Set<FeatureKind>([
+    'bank',
+    'shop',
+    'tree',
+    'rock',
+    'fishing-spot',
+    'tanner',
+    'furnace',
+    'anvil',
+    'range',
+    'fire',
+    'spinning-wheel',
+    'pottery-wheel',
+    'pottery-oven',
+    'sand-pit',
+    'water-source',
+    'altar',
+    'rc-altar',
+    'rc-ruins',
+    'stall',
+    'thieving-chest',
+    'pickpocket',
+    'flax',
+    'agility-course',
+]);
+
 /** The checks, by the id their report lines carry. */
 export type CheckId = 'unclaimed' | 'near-miss' | 'split' | 'stand' | 'moving';
 
@@ -250,7 +282,7 @@ export interface StandInput {
     reach: Pick<Reach, 'setsAny' | 'reached'>;
     /** Each npc config's movement (sources/npc-movement.ts), as SiteOptions.movement. */
     movement: (config: string) => NpcMovement;
-    /** What using a site asks, as alternatives (build.ts useSets); absent, nothing. */
+    /** What using a site asks, as alternatives (build-world.ts useSets); absent, nothing. */
     use?: (s: Pick<Site, 'features'>) => string[][];
     /** A reach set widened into the context its nearest sinks were searched under (distance.ts NearestOptions.context). */
     context?: (set: readonly string[]) => string[];
@@ -367,7 +399,7 @@ function usableFrom(graph: ReachGraph, site: StandWorld['sites'][number], tiles:
  * walkable candidate nearest the centre, which can be a pocket the members are not in. A member is a feature with
  * a use tile some walk gets to: one used from nowhere (a duck mid-pond, a banker behind the counter) is no stand's
  * to reach. A member's way in is the sets of its use tiles joined with what using the site asks, in the context its
- * nearest sinks were searched under, as the site's reach is the stand's (build.ts addReach). A site wandering past
+ * nearest sinks were searched under, as the site's reach is the stand's (build-world.ts addReach). A site wandering past
  * MAX_WANDER is found as that, not walked. One finding per site.
  */
 export function standConnectivity(world: StandWorld, input: StandInput): Finding[] {
@@ -389,7 +421,7 @@ export function standConnectivity(world: StandWorld, input: StandInput): Finding
             const stand = site.stand!;
             const start = graph.index.of(stand.level, stand.x, stand.z);
             const tiles = uses[n]!;
-            // The site's reach is the fill's at its stand (build.ts addReach), so the graph holds the stand.
+            // The site's reach is the fill's at its stand (build-world.ts addReach), so the graph holds the stand.
             if (start < 0) throw new Error(`${site.id} stand ${coord(stand)} is reached but not in the reach graph`);
             if (!tiles.length) return [];
             const wrong: string[] = [];

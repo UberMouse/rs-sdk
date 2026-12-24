@@ -50,7 +50,7 @@ const ROUTES_FILE = 'interface_boat/scripts/sail.constant';
 const MAX_DEPTH = 16;
 
 /** Bounds the paths one trigger's run follows; past it the trigger is reported, its sails dropped. */
-export const MAX_PATHS = 256;
+const MAX_PATHS = 256;
 
 export interface SailInput {
     /** Every script file, for the sail sites (sailSites). */
@@ -560,7 +560,7 @@ function requirementsOf(p: Path): { requires: string[]; paidAt: string[] } | { w
 }
 
 /** The coins a requirement set takes: its `coins:<n>`, 0 when it has none. */
-export function fareOf(requires: readonly string[]): number {
+function fareOf(requires: readonly string[]): number {
     for (const r of requires) {
         const req = parseRequirement(r);
         if (req.kind === 'coins') return req.n;

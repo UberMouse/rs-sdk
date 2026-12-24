@@ -4,6 +4,7 @@ import { itemPages } from '../../generate-items';
 import { npcPages } from '../../generate-npcs';
 import { shopPages } from '../../generate-shops';
 import { loadWorld } from '../load';
+import { readSources } from '../sources/read';
 
 // readdirSync passes through, or lists in reverse while `reversed` is set: the filesystem lists in no fixed order.
 const { readdirSync } = fs;
@@ -21,9 +22,10 @@ function generate(reverse: boolean) {
     reversed = reverse;
     try {
         const world = loadWorld();
-        const npcs = npcPages(world);
-        const shops = shopPages(world, npcs.files);
-        const items = itemPages(world, new Map([...npcs.files, ...shops.files]));
+        const sources = readSources();
+        const npcs = npcPages(world, sources);
+        const shops = shopPages(world, sources);
+        const items = itemPages(world, sources, npcs.drops);
         return {
             files: new Map([...npcs.files, ...shops.files, ...items.files]),
             stale: [npcs.stale, shops.stale, items.stale],
@@ -44,23 +46,23 @@ describe('the npc, shop and item generators', () => {
 });
 
 describe('itemPages on the real content', () => {
-    test('reads drops from the npc pages it is given, not those on disk', () => {
-        const npc = '# Zz Test\n\nAlways drops: Bones\n';
-        const bones = itemPages(loadWorld(), new Map([['wiki/npcs/zz-test.md', npc]])).files.get('wiki/items/bones.md');
+    test('lists the npcs it is told drop an item', () => {
+        const drops = new Map([['Bones', [{ npc: 'Zz Test', slug: 'zz-test', rarity: 'Always' }]]]);
+        const bones = itemPages(loadWorld(), readSources(), drops).files.get('wiki/items/bones.md');
         expect(bones?.split('\n').filter(l => l.startsWith('- Dropped by:'))).toEqual([
             '- Dropped by: [Zz Test](../npcs/zz-test.md) (Always)',
         ]);
     });
 
     test('lists ground spawns as world tiles under world-index area names', () => {
-        const plank = itemPages(loadWorld(), new Map()).files.get('wiki/items/plank.md') ?? '';
+        const plank = itemPages(loadWorld(), readSources(), new Map()).files.get('wiki/items/plank.md') ?? '';
         expect(plank).toContain('(2552, 3574)');
         expect(plank).toContain('(2556, 3573)');
         expect(plank).not.toMatch(/\bm\d+_\d+\b/);
     }, 30_000);
 
     test('says what wielding an item needs, from the levelrequire scripts, and its speed, set or default', () => {
-        const pages = itemPages(loadWorld(), new Map()).files;
+        const pages = itemPages(loadWorld(), readSources(), new Map()).files;
         const rows = (item: string) =>
             (pages.get(`wiki/items/${item}.md`) ?? '').split('\n').filter(l => /Wield|per Attack|Bow Level/.test(l));
         expect(rows('rune-scimitar')).toEqual(['| Level to Wield | Attack 40 |', '| Ticks per Attack | 4 |']);
@@ -72,18 +74,11 @@ describe('itemPages on the real content', () => {
         expect(rows('adamant-arrow')).toEqual(['| Bow Level Needed | 30 |']);
         expect(rows('bronze-dagger')).toEqual(['| Ticks per Attack | 4 |']);
     }, 30_000);
-
-    test('rewrites the Items section of the README an earlier step left, above its Shops section', () => {
-        const readme = '# Wiki\n\n## Shops\n\nshops\n';
-        const out = itemPages(loadWorld(), new Map([['wiki/README.md', readme]])).files.get('wiki/README.md') ?? '';
-        expect(out.startsWith('# Wiki\n\n## Items\n\n| Item | Type |\n')).toBe(true);
-        expect(out.endsWith('\n## Shops\n\nshops\n')).toBe(true);
-    });
 });
 
 describe('shopPages on the real content', () => {
     test("prices Razmire's two ownerless shops by the multipliers each ~openshop call passes", () => {
-        const pages = shopPages(loadWorld()).files;
+        const pages = shopPages(loadWorld(), readSources()).files;
         const lines = (page: string, pattern: RegExp) =>
             (pages.get(`wiki/shops/${page}.md`) ?? '').split('\n').filter(l => pattern.test(l));
         // quest_mortton/scripts/razmire_keelgan.rs2:240 and :243.

@@ -19,7 +19,8 @@ import { byTile, cmp, onLandIn, tileKey, uniqueTiles } from '../util';
 import type { Constant } from './constants';
 import { findsquareTiles, type TeleportCollision } from './dbrow-teleports';
 import type { CrossingDerivation, Miss, OffLand } from './crossing-misses';
-import { CROSS, optionTexts, triggerKey, type TriggerScan } from './gate-scan';
+import { optionTexts } from './gate-curation';
+import { CROSS, triggerKey, type TriggerScan } from './gate-types';
 import { coordTile, isCoordLiteral, tileCoord } from './runescript';
 import { blocks, type Trigger } from './triggers';
 

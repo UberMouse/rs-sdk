@@ -10,8 +10,8 @@ import type { FeatureKind } from './types';
 import { cmp, push } from './util';
 
 export interface ClassifyInput {
-    locConfigs: Map<string, Config>;
-    npcConfigs: Map<string, Config>;
+    locConfigs: ReadonlyMap<string, Config>;
+    npcConfigs: ReadonlyMap<string, Config>;
     dbrows: DbRow[];
     triggers: Trigger[];
     /** The labels and procs trigger bodies call, followed through every call. Omitted: none. */
@@ -108,7 +108,7 @@ export const params = (cfg: Config): Map<string, string> =>
         }),
     );
 
-/** Whether param keys include a combat stat; wiki/generate-npcs.ts asks it of an npc config too. */
+/** Whether param keys include a combat stat. */
 export const hasCombatParams = (keys: Iterable<string>): boolean => [...keys].some(k => COMBAT_PARAMS.has(k));
 
 const hasCombatStats = (cfg: Config): boolean => hasCombatParams(params(cfg).keys());
@@ -463,7 +463,7 @@ export function classification(input: ClassifyInput): Classification {
     };
 
     // An obstacle of an agility course: a loc whose op moves the course's lap on (sources/courses.ts), its course
-    // the subtype. A step guarded to one tile claims the config too; build.ts keeps only the placements that set a
+    // the subtype. A step guarded to one tile claims the config too; build-world.ts keeps only the placements that set a
     // step.
     const courseSteps = (input.courses ?? []).flatMap(c => c.steps.map(s => ({ ...s, course: c.course })));
     const course: Rule = (on, config, cfg) => {
@@ -503,7 +503,8 @@ export function classification(input: ClassifyInput): Classification {
         ['connector', bySource('connector', 'loc', CONNECTOR_SCRIPTS, false)],
     ];
 
-    const configsOf = (on: 'loc' | 'npc'): Map<string, Config> => (on === 'loc' ? input.locConfigs : input.npcConfigs);
+    const configsOf = (on: 'loc' | 'npc'): ReadonlyMap<string, Config> =>
+        on === 'loc' ? input.locConfigs : input.npcConfigs;
     const ruleHits = (on: 'loc' | 'npc', config: string): (readonly [string, Match])[] => {
         const cfg = configsOf(on).get(config) ?? {};
         return rules.flatMap(([n, r]) => {
@@ -608,6 +609,3 @@ export function classification(input: ClassifyInput): Classification {
         reach: raw => reach(raw).map(r => r.body),
     };
 }
-
-/** Classifies a config into one kind per use (classification). */
-export const classifier = (input: ClassifyInput): Classification['classify'] => classification(input).classify;

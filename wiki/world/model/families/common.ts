@@ -28,7 +28,7 @@ export interface GameData {
     enums?: ReadonlyMap<string, Config>;
 }
 
-export const readGameData = (): GameData => ({
+export const readGameData = (): Required<GameData> => ({
     dbrows: readDbrows(),
     objs: readConfigs('obj'),
     locs: readConfigs('loc'),
