@@ -110,6 +110,31 @@ describe('pickup: picking up', () => {
         expect(r.sends).toEqual([TAKE]);
     });
 
+    test('with `own` leaves one that was not laid for the bot, though it is no other player drop', async () => {
+        const items = [{ item: 'Bones', id: 281, own: true, count: 1 }] as const;
+        const r = await simulate(pickup, {
+            params: { area: AREA, items, maxWaitTicks: 25 },
+            timeline: inside.ground('Bones', KNIFE.x, KNIFE.z, 1, { id: 281, origin: 'public' }).series(1),
+        });
+        expect(r.sends).toEqual([]);
+        expect(r.result.reason).toContain('is left: not laid for the bot');
+    });
+
+    test('with `id` takes that kind of a name others share, whatever of the name is held', async () => {
+        const items = [{ item: 'Bones', id: 281, own: true, count: 1 }] as const;
+        const lying = inside
+            .inv('Bones', 1, { id: 280 })
+            .ground('Bones', KNIFE.x + 1, KNIFE.z, 1, { id: 526, origin: 'own' });
+        const both = lying.ground('Bones', KNIFE.x, KNIFE.z, 1, { id: 281, origin: 'own' });
+        const r = await simulate(pickup, {
+            params: { area: AREA, items },
+            timeline: both.series(10, (w, i) => (i >= 4 ? lying.inv('Bones', 1, { id: 281 }).tick(i) : w)),
+        });
+        expect(r.result.status).toBe('done');
+        const took = r.commands.flatMap(c => (c.type === 'send' && 'itemId' in c.action ? [c.action.itemId] : []));
+        expect(took).toEqual([281]);
+    });
+
     test('ignores items outside the area', async () => {
         const r = await simulate(pickup, {
             params: { ...PARAMS, maxWaitTicks: 25 },

@@ -671,17 +671,19 @@ export const fight =
             });
         })(c);
     };
-/** Each item that spawns on the map is taken only from its spawn tiles (lib/item-spawns.ts). */
-const spawnOnly = (wanted: { item: string; count?: number }[]) =>
+/** `id` for one that shares its name with others, `own` for one the server lays for the player alone, `tiles` for a map spawn. */
+type GroundItem = { item: string; count?: number; id?: number; own?: true; tiles?: { x: number; z: number }[] };
+/** Each item that spawns on the map is taken only from its spawn tiles (lib/item-spawns.ts), but for the player's own. */
+const spawnOnly = (wanted: GroundItem[]) =>
     wanted.map(i => {
-        const tiles = (ITEM_SPAWNS as Record<string, { x: number; z: number }[]>)[i.item];
+        const tiles = !i.own && !i.tiles && (ITEM_SPAWNS as Record<string, { x: number; z: number }[]>)[i.item];
         return tiles ? { ...i, tiles } : i;
     });
-/** Take ground items (names as written, `{ item, count }` for more than one) in the area `[x, z, radius, level?]`. */
+/** Take ground items (names as written, `{ item, count, id, own }` for more than one, one kind of a name, the player's own) in the area `[x, z, radius, level?]`. */
 export const get = (
     name: string,
     area: readonly [x: number, z: number, radius: number, level?: number],
-    list: readonly (string | { item: string; count?: number })[],
+    list: readonly (string | GroundItem)[],
     w?: If | (O & { wait?: number }),
     o?: O & { wait?: number },
 ): Step =>
@@ -690,7 +692,7 @@ export const get = (
             pickup,
             {
                 area: { x: area[0], z: area[1], radius: area[2], ...(area[3] === undefined ? {} : { level: area[3] }) },
-                items: spawnOnly(dropOf(list, false) as { item: string; count?: number }[]),
+                items: spawnOnly(list.map(i => (typeof i === 'string' ? { item: i } : i))),
                 ...(x.wait !== undefined ? { maxWaitTicks: x.wait } : {}),
             },
             { ...opts, name, ...(when ? { when } : {}) },

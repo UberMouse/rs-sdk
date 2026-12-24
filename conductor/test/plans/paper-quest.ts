@@ -31,6 +31,8 @@ export type Act<B> = (w: Paper<B>, params: Params) => void;
 export interface Npc {
     name: string;
     maxHp?: number;
+    /** Where it stands; beside the bot without it. */
+    at?: Tile;
 }
 export interface PaperQuest<B> {
     plan: PlanDef;
@@ -150,7 +152,7 @@ export function viewAt<B>(q: PaperQuest<B>, w: Paper<B>) {
         .levels(q.levels ?? {}, 70)
         .quests({ ...q.others?.(w), ...(tab !== 'none' && { [q.id]: tab }) });
     base = base.player({ at: { x, z, level }, hp: body.hp ?? 70, maxHp: body.maxHp ?? 70 });
-    for (const n of q.npcs?.(w) ?? []) base = base.npc(n.name, x + 1, z, { maxHp: n.maxHp });
+    for (const n of q.npcs?.(w) ?? []) base = base.npc(n.name, n.at?.[0] ?? x + 1, n.at?.[1] ?? z, { maxHp: n.maxHp });
     if (q.dialogOpen?.(w)) base = base.dialog({ text: 'go on', options: [] });
     const state = base.build();
     state.inventory = items(w.pack) as typeof state.inventory;
