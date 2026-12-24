@@ -185,7 +185,7 @@ const DOING: Readonly<Record<string, string>> = {
     'leave-zanaris': 'Leaving Zanaris',
     'wield-dramen': 'Wielding the Dramen staff to enter Zanaris',
     regear: 'Putting its own weapon back on',
-    flee: 'Getting away from a fight it is losing',
+    flee: 'Getting away from what attacks it',
     'rest-lost': 'Resting after a lost fight',
     settle: 'Waiting for the fight to die down',
     'eat-up': 'Eating before the way on',

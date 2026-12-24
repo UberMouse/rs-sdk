@@ -85,9 +85,10 @@ import waitTask from '../../tasks/wait';
 import { act } from '../core/fixtures';
 import combatTask from '../../tasks/combat';
 import { simulate, simulatePlan } from '../simulate';
-import { FightDriver } from '../fight-world';
-import { bankReact, consume, shopReact, walking } from '../react';
+import { bankReact, consume, type React, shopReact, walking } from '../react';
+import type { Effect } from '../../core/drivers/timeline';
 import { world } from '../world';
+import { SKILLS } from '../leg-walk';
 import vannaka, { spec as vannakaSpec } from '../../plans/slayer-vannaka';
 import turael, { spec as turaelSpec } from '../../plans/slayer-turael';
 import chaeldar, { spec as chaeldarSpec } from '../../plans/slayer-chaeldar';
@@ -301,6 +302,8 @@ function view(o: Opts = {}): PlanView {
         crowdAt: (a: { x: number }) =>
             o.feed?.[a.x] === undefined ? undefined : { players: o.feed[a.x], age: 30_000 },
         runs: (name: string) => o.ran?.[name] ?? 0,
+        timesDone: (n: string) =>
+            (o.ran?.[n] ?? 0) - (o.last?.phase === n && o.last.status === 'failed' && o.ran?.[n] ? 1 : 0),
         count: (name: string) => o.counts?.[name] ?? 0,
         // By the name in any case, as the plan's view reads it: the weapon data writes `attack`.
         level: (skill: string) => {
@@ -1089,98 +1092,6 @@ describe('choosing the phase', () => {
         expect(flick('Bloodveld', { ...on, prayer: { points: 40, level: 43 } })).toMatchObject({ prayers: set });
         expect(flick('Bloodveld', { ...on, prayer: { points: 0 } })).not.toHaveProperty('flick');
         expect(flick('Bloodveld', { ...on, prayer: { points: 40, level: 30 } })).not.toHaveProperty('flick');
-    });
-
-    describe('the third prayer', () => {
-        const TWO = ['Protect from Melee', 'Ultimate Strength'];
-        const THREE = [...TWO, 'Incredible Reflexes'];
-        const north = chaeldarSpec.spots.find(s => s.key === 'hellhounds')!.area;
-        const hounds: Opts = { task: 'Hellhounds', combat: 126, key: true, kills: 60, at: [north.x, north.z] };
-        const flicked = (points: number, o: Opts = hounds) =>
-            paramsOf(chaeldar, view({ ...o, prayer: { points, level: 80 } })).prayers;
-
-        test('is flicked at the Hellhounds alone, where it was measured to pay, and from 40 points up', () => {
-            expect([80, 40, 39, 10].map(points => flicked(points))).toEqual([THREE, THREE, TWO, TWO]);
-            const demons: Opts = { ...hounds, task: 'Black Demons', at: [2861, 9775] };
-            expect(flicked(80, demons)).toEqual(TWO);
-            const third = chaeldarSpec.spots.filter(s => s.thirdPrayer).map(s => s.target);
-            expect(new Set(third)).toEqual(new Set(['Hellhound']));
-        });
-
-        test('ends the fight started with it at a kill once under 25 points are left, and no other', () => {
-            const { until } = phaseOf(chaeldar, 'fight-sparse');
-            const over = (points: number, prayers: string[] | null, killed?: number) => {
-                const v = view({ ...hounds, prayer: { points, level: 80 }, fighting: 'Hellhound', killed });
-                return until!({ ...v, ...(prayers && { running: { flick: prayers[0], prayers } }) });
-            };
-            expect([over(25, THREE, 0), over(24, THREE, 0), over(24, THREE)]).toEqual([false, true, false]);
-            // the next one, whatever still shows on, and the choice of it
-            expect([over(24, TWO, 0), over(24, null, 0)]).toEqual([false, false]);
-            // the two attack prayers of a fight no protection helps in
-            expect(over(24, THREE.slice(1), 0)).toBe(false);
-        });
-
-        /** The plan's own fight against hounds of 90 ticks each, played with every prayer click, the drain timer and the points. */
-        const played = async (o: { points: number; lateFlick?: number; aggressive?: boolean }) => {
-            const hound = (index: number, x: number) => ({
-                index,
-                hp: 18,
-                x: north.x + x,
-                z: north.z,
-                fightsBack: true,
-                aggressive: o.aggressive === true,
-            });
-            const base = ['Strength', 'Defence', 'Hitpoints', 'Slayer']
-                .reduce((w, name) => w.skill(name, 99), world())
-                .inv('Lobster', 24, { id: 379 })
-                .inv('Dusty key', 1, { id: 1590 })
-                // the weapon goes in slot 3
-                .equipment(
-                    ...['Helm', 'Cape', 'Amulet', 'Dragon longsword'].map((name, id) => ({ name, id: 9000 + id })),
-                )
-                .player({ combatLevel: 126, hp: 99, maxHp: 99 })
-                .message("You're assigned to kill hellhounds; only 60 more to go.");
-            const driver = new FightDriver(base, { x: north.x, z: north.z }, [hound(1, 1), hound(2, -1), hound(3, 3)], {
-                name: 'Hellhound',
-                hp: () => 99,
-                level: 99,
-                swingTicks: 5,
-                account: JSON.stringify(o),
-                slayer: { left: 60 },
-                ...o,
-            });
-            const gem = planPhase(waitTask, { ticks: 1 }, { name: 'gem', when: v => v.slayer === undefined });
-            const phases = chaeldar.phases.map(p => (p.name === 'fight-sparse' ? p : { ...p, when: () => false }));
-            const r = await simulatePlan(definePlan({ name: 'hounds', phases: [gem, ...phases] }), {
-                driver,
-                stops: [{ kind: 'ticks', ticks: 250 }],
-            });
-            return { ...r, driver };
-        };
-
-        test.each([
-            { lateFlick: 4, left: 28 },
-            { lateFlick: 2, left: 16 },
-        ])(
-            'played with one flick in $lateFlick late: after the first kill the fight goes on with two, on $left points',
-            async ({ lateFlick, left }) => {
-                // with the next hound on the bot at the kill, and with none
-                for (const aggressive of [true, false]) {
-                    const { runs, driver, result: end } = await played({ points: 40, lateFlick, aggressive });
-                    expect(end.reason).toBe('reached 250 ticks');
-                    const fights = runs.filter(r => r.phase === 'fight-sparse').map(r => r.result.reason);
-                    expect(fights).toEqual(['until met', expect.stringContaining('reached 250 ticks')]);
-                    const [one, two, three] = [1, 2, 3].map(i => driver.swings.filter(w => w.index === i).length);
-                    expect([one, two, three]).toEqual([18, 18, 18]);
-                    const next = driver.swings.find(w => w.index === 2)!.tick;
-                    const [before, after] = [driver.prayed.slice(10, next - 10), driver.prayed.slice(next)];
-                    expect(before.some(p => p.on.length === 3)).toBe(true);
-                    expect(before.every(p => p.on.includes('Protect from Melee'))).toBe(true);
-                    expect(after.some(p => p.on.length === 3)).toBe(false);
-                    expect(driver.points).toBe(left);
-                }
-            },
-        );
     });
 
     test('under the level of the protection the attack prayers are flicked alone', () => {
@@ -5688,6 +5599,98 @@ describe('leaving under attack, through the plan runner', () => {
         expect(r.runs[0]!.result.status).not.toBe('done');
         expect(selected(r).slice(0, 2)).toEqual(['leave-ladder', 'leave-ladder']);
         expect(r.result.status).toBe('done');
+    });
+});
+
+describe('the gem asked where something attacks', () => {
+    const MOUNTAIN = { x: 2848, z: 3495 };
+    const BANK = bankArea('catherby-bank');
+    const atBank = (s: BotWorldState) =>
+        Math.max(Math.abs(s.player!.worldX - BANK.x), Math.abs(s.player!.worldZ - BANK.z)) <= 8;
+    const PAGES = [
+        { text: 'Hello there, what can I help you with?', options: [] },
+        { text: 'page', options: ['How am I doing so far?', 'Nothing really.'] },
+        { text: "You're currently assigned to kill hellhounds; only 17 more to go.", options: [] },
+        { text: 'page', options: ["That's all thanks."] },
+    ];
+    /**
+     * Chaeldar's plan from White Wolf Mountain, its task unknown: each time the gem is activated away from the bank a wolf is on the bot
+     * two ticks later, for eight. `stands`: the bot does not get away, as no walk moves it.
+     */
+    const asked = (stands = false) => {
+        let page = 0;
+        const reads: boolean[] = [];
+        const show = (): Effect => {
+            const p = PAGES[page++];
+            return s =>
+                p
+                    ? world(s).dialog({ text: p.text, options: p.options }).recentDialog([p.text]).build()
+                    : world(s).dialog(false).build();
+        };
+        const walk = walking((action, s) => {
+            if (action.type === 'clickDialogOption') return show();
+            if (action.type !== 'useInventoryItem') return consume(action, s);
+            reads.push(atBank(s));
+            page = 0;
+            if (atBank(s)) return show();
+            const from = s.tick + 2;
+            return now => {
+                // the same state back would retire the effect
+                if (now.tick < from) return { ...now };
+                if (now.tick >= from + 8) return now;
+                const hit = world(now).player({ inCombat: true, lastDamageTick: now.tick });
+                return hit.npcBeside('White wolf', { attacking: true }).build();
+            };
+        });
+        const base = SKILLS.reduce((w, name) => w.skill(name, 90), world())
+            .player({ at: MOUNTAIN, hp: 90, maxHp: 90, combatLevel: 110 })
+            .inv('Lobster', 10, { id: 379 })
+            .inv('Enchanted gem', 1, { id: 4155, options: [{ text: 'Activate', opIndex: 1 }] });
+        const plan = definePlan({
+            name: 'gem',
+            phases: chaeldar.phases,
+            until: v => v.runs('restock') > 0,
+        });
+        const react: React = (a, s) => (stands && a.type === 'walkTo' ? undefined : walk(a, s));
+        const stops = [{ kind: 'ticks' as const, ticks: 400 }];
+        return simulatePlan(plan, { timeline: base.series(500), react, stops }).then(r => ({ ...r, reads }));
+    };
+
+    test('attacked there at every read, the bot walks to the bank first, learns its task and goes on', async () => {
+        const { runs, result: end, reads } = await asked();
+        expect(runs.slice(0, 3).map(r => [r.phase, r.result.status, r.result.code])).toEqual([
+            ['slayer-check', 'failed', 'attacked'],
+            ['flee', 'done', undefined],
+            ['slayer-check', 'done', 'tasked'],
+        ]);
+        expect(reads).toEqual([false, true]);
+        // the rest of the plan has no bank to open in this world
+        expect([runs[3]!.phase, end.reason]).toEqual(['restock', 'plan until met']);
+    });
+
+    test('where the walk fails too, it reads on the spot, and four of those end the plan', async () => {
+        const { runs, result: end, reads } = await asked(true);
+        expect(runs.slice(0, 3).map(r => [r.phase, r.result.status])).toEqual([
+            ['slayer-check', 'failed'],
+            ['flee', 'failed'],
+            ['slayer-check', 'failed'],
+        ]);
+        expect(runs.filter(r => r.phase === 'flee')).toHaveLength(1);
+        expect(reads).toHaveLength(5);
+        expect(end.reason).toStartWith('slayer-check failed 4 times in a row');
+    });
+
+    test('a read broken off by an attack counts as a failure only at the bank, and any other failure anywhere', () => {
+        const { elsewhere, maxFails } = phaseOf(chaeldar, 'slayer-check');
+        const broken = (at: { x: number; z: number; level?: number }, code?: string) =>
+            elsewhere!({ status: 'failed', code } as EndedRun, view({ at: [at.x, at.z], level: at.level }));
+        expect([broken(MOUNTAIN, 'attacked'), broken(BANK, 'attacked')]).toEqual([true, false]);
+        expect([broken(MOUNTAIN), broken(MOUNTAIN, 'losing-fight')]).toEqual([false, false]);
+        // in a dungeon left by its ladder, that ladder's foot is where it asks again
+        const { area, ladder } = chaeldarSpec.spots.find(s => s.key === 'kalphite')!;
+        const foot = { ...ladder!.foot, level: ladder!.footLevel };
+        expect([broken(area, 'attacked'), broken(foot, 'attacked')]).toEqual([true, false]);
+        expect(maxFails).toBe(4);
     });
 });
 

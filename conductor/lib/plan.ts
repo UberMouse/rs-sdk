@@ -160,11 +160,6 @@ export interface PlanView {
      * feed does not count, and when its last count is over 5 minutes old. A plan must do without it: it decides then as if none were asked.
      */
     crowdAt(area: Area): CrowdSeen | undefined;
-    /**
-     * The params of the phase run that asks, in its own `until`; absent at a selection, which asks the `until` of a phase it would start.
-     * For an end of the run in hand that must not keep the next from starting.
-     */
-    running?: unknown;
 }
 
 /** Pure: no I/O, no clock, no state of its own, so every phase choice re-derives from the states. */

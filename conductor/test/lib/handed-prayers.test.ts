@@ -99,17 +99,17 @@ describe("a prayer handed to the plan's next fight", () => {
     });
 
     test('the next fight goes on with one prayer less: that one goes off, the others stay', async () => {
-        const less = { ...FIGHT, prayers: ['Protect from Melee', 'Ultimate Strength'] };
-        const three = { ...less, prayers: [...less.prayers, 'Incredible Reflexes'] };
+        const less = { ...FIGHT, prayers: ['Protect from Melee'] };
+        const both = { ...less, prayers: [...less.prayers, 'Ultimate Strength'] };
         const second = phase(combat, less, { name: 'second', when: v => v.runs('second') === 0, until: since(40) });
-        const r = await play([first(20, three), second], { until: v => v.state.tick > 35 });
+        const r = await play([first(20, both), second], { until: v => v.state.tick > 35 });
         expect(names(r).slice(0, 2)).toEqual(['first', 'second']);
         const sent = r.driver.commands.flatMap(c => (c.type === 'send' ? [c.action.reason] : []));
-        expect(sent.filter(what => /^Incredible Reflexes (on|off)$/.test(what))).toEqual([
-            'Incredible Reflexes on',
-            'Incredible Reflexes off',
+        expect(sent.filter(what => /^Ultimate Strength (on|off)$/.test(what))).toEqual([
+            'Ultimate Strength on',
+            'Ultimate Strength off',
         ]);
-        expect(prayerActive(r.driver.state(), prayerIndex('Incredible Reflexes')!)).toBe(false);
+        expect(prayerActive(r.driver.state(), prayerIndex('Ultimate Strength')!)).toBe(false);
     });
 
     test('the next phase is refused at its start (supplies short): on while the giant is on the bot, off at the end', async () => {

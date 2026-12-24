@@ -102,7 +102,6 @@ import {
     REST_TICKS,
     RESTOCK_PHASE,
     REGEAR_FAILED,
-    thirdOver,
     RUNE_TRIP_FAILED,
     cureDue,
     DRAGON_TASK,
@@ -390,8 +389,15 @@ const roomForShield = (v: PlanView): string | undefined => givenUp(v, FOOD)[0];
 /** No restock just ended: a trip for a convenience reason is not made twice in a row. */
 const restockLoopGuard = (v: PlanView) => !v.lastFailed(RESTOCK_PHASE) && !v.lastDone(RESTOCK_PHASE);
 
-/** Gem reads in a row that may fail before the plan ends. */
+/** Gem reads in a row that may fail before the plan ends: any but those broken off by an attack away from safety (`readAway`). */
 const CHECK_MAX_FAILS = 4;
+/**
+ * What is counted since the gem last said the task: the reads broken off by an attack away from safety, the walks to safety that answer
+ * them, and those of the walks that failed.
+ */
+const gemKey = (what: 'broken' | 'walked' | 'walk-failed', v: PlanView) => `gem-${what}:${v.timesDone(CHECK_PHASE)}`;
+/** A read was broken off so, and the walk to safety has not been made. */
+const gemWalkDue = (v: PlanView) => taskUnknown(v) && v.count(gemKey('broken', v)) > v.count(gemKey('walked', v));
 const BREW_KIT_PHASE = 'potion-kit';
 
 /** Tiles from a dungeon's rope within which a flee counts as at its foot. */
@@ -498,7 +504,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
     };
 
     /** A flee's destination: the dungeon's ladder, the island's way off it, else the bank. */
-    const wayOut = (v: PlanView) => {
+    const fleeEnd = (v: PlanView) => {
         const l = r.ladderHere(v);
         const isle = r.isleHere(v);
         // On an island no walk reaches the bank: the way out is the boat, from the quay; from its dungeon the rope's foot first.
@@ -512,11 +518,23 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
                 ? { ...l.foot, ...(l.footLevel !== undefined && { level: l.footLevel }) }
                 : bankArea(r.fleeBank(v));
         return {
-            to: { x: to.x, z: to.z, ...(to.level !== undefined && { level: to.level }) },
+            x: to.x,
+            z: to.z,
+            ...(to.level !== undefined && { level: to.level }),
             tolerance: l || underground ? 2 : 4,
-            flee: true,
         };
     };
+    const wayOut = (v: PlanView) => {
+        const { tolerance, ...to } = fleeEnd(v);
+        return { to, tolerance, flee: true };
+    };
+
+    /**
+     * A gem read an attack broke off, away from where a flee ends: the bot flees there and asks again, however often it happens. Not once
+     * that walk has failed: the gem is asked where the bot stands then, and the reads count as any failure.
+     */
+    const readAway = (res: EndedRun, v: PlanView) =>
+        res.code === 'attacked' && v.count(gemKey('walk-failed', v)) === 0 && !v.within(fleeEnd(v));
 
     const phases: Phase[] = [
         // After a restart the task is unknown: the gem says it (a first task has no gem, and goes to the master).
@@ -526,8 +544,14 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
             when: v =>
                 taskUnknown(v) &&
                 hasGem(v) &&
-                (v.runs(CHECK_PHASE) === 0 || v.lastFailed(CHECK_PHASE) || v.last?.code === 'task-active'),
-            // A hit closes the gem's dialog before it says the task: asked again (under attack, after a disengage).
+                !gemWalkDue(v) &&
+                (v.runs(CHECK_PHASE) === 0 ||
+                    v.lastFailed(CHECK_PHASE) ||
+                    v.count(gemKey('broken', v)) > 0 ||
+                    v.last?.code === 'task-active'),
+            counts: (res, v) => (readAway(res, v) ? [gemKey('broken', v)] : []),
+            // An attack broke the read off: it is asked again at the bank or the ladder's foot (`flee`).
+            elsewhere: readAway,
             onFail: 'retry',
             maxFails: CHECK_MAX_FAILS,
         }),
@@ -586,11 +610,16 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
         // out of combat. The restock walk is refused in combat (a ladder climb is made under it, `escape`), and the low-hp guard fails a plain walk with no food.
         phase(travel, wayOut, {
             name: 'flee',
-            when: r.mustFlee,
+            when: v => r.mustFlee(v) || gemWalkDue(v),
             // A plan that ends in a toll zone or among a swarm walks out first: the monsters there never let a fight settle.
             atStop: v => r.inTollZone(v) || r.inSwarm(v),
             atOnce: r.leavingSwarm,
-            counts: (_, v) => (r.recovering(v) ? ['fled'] : []),
+            counts: (res, v) => [
+                ...(r.recovering(v) ? ['fled'] : []),
+                ...(gemWalkDue(v)
+                    ? [gemKey('walked', v), ...(res.status === 'done' ? [] : [gemKey('walk-failed', v)])]
+                    : []),
+            ],
             onFail: 'continue',
             maxFails: 3,
         }),
@@ -1133,11 +1162,11 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
             r.fightSpent(spotNow(v), v) ||
             // Other players hold the spot, or the task has turned out too slow: for another spot of the task or a reroll. Not in a fight:
             // the end of the run would stand under its hits with no prayer up, and it is a kill besides.
-            (betweenKills(v) && (r.crowdLeft(v) || r.provedSlow(v) || dosesNow(v).length > 0 || thirdOver(v))) ||
+            (betweenKills(v) && (r.crowdLeft(v) || r.provedSlow(v) || dosesNow(v).length > 0)) ||
             whipNow(v) ||
             // Poisoned with a cure held: between two kills too, and not when only the bot's own target is gone, as it is for a tick
-            // behind a flick of three prayers. After a failed drink this fight runs on until it ends for another reason, and the
-            // drink is tried again then: ending it at once would leave no phase to run.
+            // behind a flick that sends no attack (a bite is due). After a failed drink this fight runs on until it ends for another
+            // reason, and the drink is tried again then: ending it at once would leave no phase to run.
             (betweenKills(v) && !ownFight(v.state) && cureDue(v) && !v.lastFailed(ANTIDOTE_PHASE)),
         pace: (v: PlanView) => paceOf(spotNow(v)),
         counts: r.fightCounts,

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import type { BotAction, BotWorldState } from '../../../sdk/types';
+import type { BotAction } from '../../../sdk/types';
 import { TimelineDriver } from '../../core/drivers/timeline';
 import { type GuardOutcome, interpret } from '../../core/interpret';
 import { type Op, ticks, wait } from '../../core/op';
@@ -7,6 +7,7 @@ import {
     FLICK_PERIOD_TICKS,
     FLICK_HOLD_TICKS,
     FLICK_SETTLE_TICKS,
+    SWING_FLICK_TICKS,
     flickAhead,
     flickInFlight,
     prayerFlickGuard,
@@ -14,7 +15,6 @@ import {
     withoutReattack,
     withRetake,
     onOnceLanded,
-    thirdDrains,
 } from '../../lib/prayer-flick';
 import type { GuardRun } from '../../lib/interrupts';
 import { world } from '../world';
@@ -393,110 +393,42 @@ describe('prayerFlickGuard', () => {
     });
 });
 
-/** That weapon worn. */
-const wielding = (name: string, id = 1) => ({
-    equipment: [{ name, id, slot: 3, count: 1, options: [], optionsWithIndex: [] }],
-});
-
-const THREE = ['Protect from Melee', 'Ultimate Strength', 'Incredible Reflexes'];
-/** Every tick from 1 to `end`, the points of an account of its own falling by 3 on each of `falls`: from which tick on they drain. */
-const drained = (name: string, falls: number[], end: number, on = [MELEE, ULTIMATE, INCREDIBLE]) => {
-    const g = prayerFlickGuard(THREE, {});
-    for (let t = 1; t <= end; t++) {
-        const f = fighting(t, on);
-        const prayerPoints = 90 - 3 * falls.filter(x => x <= t).length;
-        const s = { ...f, player: { ...f.player!, name }, prayers: { ...f.prayers, prayerPoints } };
-        // asked several times a tick, as the engine does
-        for (let n = 0; n < 2; n++) g.when(s, run);
-        if (thirdDrains(s)) return t;
-    }
-    return undefined;
-};
-
-/** The ticks flicks go out on from tick 10, with the splats of the bot's swings showing on `splats`. */
-const flicks = (
-    splats: number[],
-    { names = THREE, on = [MELEE, ULTIMATE, INCREDIBLE], weapon = 'Dragon dagger' } = {},
-) => {
-    const g = prayerFlickGuard(names, {});
-    const at: number[] = [];
-    for (let t = 10; t <= 30; t++) {
-        const past = splats.filter(x => x <= t).map(tick => ({ tick, type: 'damage_dealt' }));
-        const s = { ...fighting(t, on), ...wielding(weapon), combatEvents: past } as unknown as BotWorldState;
-        if (!g.when(s, run)) continue;
-        at.push(t);
-        fire(g, s);
-    }
-    return at;
-};
-
 describe('three prayers on', () => {
-    test('go out on the splat of each swing, so the late third is back before the next', () => {
-        expect(flicks([12, 16, 20, 24, 28])).toEqual([10, 12, 16, 20, 24, 28]);
-    });
-
-    test('go at the rhythm of a weapon of 5 ticks too, and never drift into its swing where a splat is missed', () => {
-        const weapon = 'Dragon longsword';
-        // Every splat at 12 + 5n: a flick on that tick is read behind the swing. Sent every 4, those of 16 and 20 would be read at 17 and 21.
-        expect(flicks([12, 17, 22, 27], { weapon })).toEqual([10, 12, 17, 22, 27]);
-        expect(flicks([12, 27], { weapon })).toEqual([10, 12, 17, 22, 27]);
-        // a slower one is flicked inside the drain timer, not at its own 6
-        expect(flicks([12], { weapon: 'Dragon battleaxe' })).toEqual([10, 12, 17, 22, 27]);
-    });
-
-    test('a splat that shows while the bot has no target counts by the NPC it fought: the flick falls in behind it', () => {
-        const g = prayerFlickGuard(THREE, {});
+    const ALL = ['Protect from Melee', 'Ultimate Strength', 'Incredible Reflexes'];
+    /** The ticks flicks go out on from tick 10, with the splats of the bot's swings showing on `splats`. */
+    const flicks = (splats: number[], names: readonly string[] = ALL, on = [MELEE, ULTIMATE, INCREDIBLE]) => {
+        const g = prayerFlickGuard(names, {});
         const at: number[] = [];
-        // Swings show on 12, 17, 22 and so on; the flick of 11 has the bot without a target on 12.
-        for (let t = 11; t <= 27; t++) {
-            const blank = at.at(-1) === t - 1;
-            const splat = { tick: t, damage: 0, targetType: 'npc', targetIndex: 7, sourceIndex: -1 };
-            const mine = { ...splat, type: 'damage_dealt', sourceType: 'player' };
-            const laidToOther = { ...splat, type: 'damage_taken', sourceType: 'other_player' };
-            const f = fighting(t, [MELEE, ULTIMATE, INCREDIBLE]);
-            const s = {
-                ...f,
-                ...wielding('Dragon longsword'),
-                player: {
-                    ...f.player!,
-                    combat: { ...f.player!.combat, ...(blank && { targetIndex: -1, targetType: null }) },
-                },
-                combatEvents: t % 5 === 2 ? [blank ? laidToOther : mine] : [],
-            } as unknown as ReturnType<typeof withPrayer>;
+        for (let t = 10; t <= 30; t++) {
+            const past = splats.filter(x => x <= t).map(tick => ({ tick, type: 'damage_dealt' }));
+            const s = { ...fighting(t, on), combatEvents: past } as ReturnType<typeof withPrayer>;
             if (!g.when(s, run)) continue;
             at.push(t);
             fire(g, s);
         }
-        expect(at).toEqual([11, 13, 17, 22, 27]);
+        return at;
+    };
+
+    test('go out on the splat of each swing, so the late third is back before the next', () => {
+        expect(flicks([12, 16, 20, 24, 28])).toEqual([10, 12, 16, 20, 24, 28]);
+        // a weapon of five ticks: the one sent on 20 is read on 21, the tick of the swing whose splat shows on 22
+        expect(flicks([12, 17, 22])).toEqual([10, 12, 16, 20, 22, 26, 30]);
     });
 
     test('with no swing seen go out within the drain timer, and fall in behind the next', () => {
         expect(flicks([12, 16, 27])).toEqual([10, 12, 16, 20, 24, 27]);
-    });
-
-    describe('that cost points: the server reads their clicks unevenly', () => {
-        test('four times within 400 ticks they drain; more seldom, or with two on, they do not', () => {
-            expect(drained('often', [10, 40, 70, 100], 200)).toBe(100);
-            expect(drained('seldom', [10, 200, 400, 600, 800, 1000], 1200)).toBeUndefined();
-            expect(drained('two', [10, 40, 70, 100], 200, [MELEE, ULTIMATE])).toBeUndefined();
-        });
-
-        test('that holds for the next fight of the account, and for no other account', () => {
-            expect(drained('late', [10, 20, 30, 40], 60)).toBe(40);
-            expect(drained('late', [], 1)).toBe(1);
-            expect(drained('prompt', [], 1)).toBeUndefined();
-        });
+        expect(SWING_FLICK_TICKS).toBeLessThan(5);
     });
 
     test('two on keep the short period, however many are named', () => {
-        expect(flicks([12, 16], { on: [MELEE, ULTIMATE] })).toEqual([10, 13, 16, 19, 22, 25, 28]);
+        expect(flicks([12, 16], ALL, [MELEE, ULTIMATE])).toEqual([10, 13, 16, 19, 22, 25, 28]);
     });
 });
 
 /** In a fight with a weapon in hand. */
 const armed = (tick: number, weapon: { name: string; id: number }) => ({
     ...fighting(tick, [MELEE, ULTIMATE]),
-    ...wielding(weapon.name, weapon.id),
+    equipment: [{ ...weapon, slot: 3, count: 1, options: [], optionsWithIndex: [] }],
 });
 
 /** The ticks flicks go out on, every third from 11, with the special seen to have swung on tick `swung`. */
