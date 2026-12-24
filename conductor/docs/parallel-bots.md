@@ -82,14 +82,15 @@ player is out of scope: kick, write, relog.
       worktree that ran the tool) and in `backupDir`; writes atomically to the path the engine reported; then reads it back through
       the engine and fails unless the engine serves exactly those bytes from the file. A tool run
       from another worktree, or racing a login, can't report a write the engine never sees;
-    - `decodeSave`: position, base levels, inv/worn/bank with item names from the content pack,
-      and non-zero varps; save versions 5–10, and the v10 Iron Man block (eligible and reason, null if absent);
     - `pre-` snapshot labels are reserved for those backups (`save.ts snapshot` refuses them);
-    - every read checks the body against the engine's `X-Save-Sha1`;
-    - the library: `writeLibrarySave` (refuses to replace an entry unless asked; a failed replace
-      puts the old pair back), `readLibrarySave`,
-      `listLibrary` (lists invalid entries rather than failing); names are validated on every
-      path; entries are schema-checked (zod) when read.
+    - every read checks the body against the engine's `X-Save-Sha1`.
+- `conductor/tools/lib/save-file.ts`, the bytes of a save: `verifySave` (magic, version and CRC) and
+  `decodeSave`: position, base levels, inv/worn/bank with item names from the content pack,
+  and non-zero varps; save versions 5–10, and the v10 Iron Man block (eligible and reason, null if absent).
+- `conductor/tools/lib/save-library.ts`, the library: `writeLibrarySave` (refuses to replace an entry unless asked; a failed replace
+  puts the old pair back), `readLibrarySave`,
+  `listLibrary` (lists invalid entries rather than failing); names are validated on every
+  path; entries are schema-checked (zod) when read.
 - `conductor/tools/lib/client.ts`:
     - `startLiteClient(bot, { timeoutMs, attached })` spawns the lite runner from this checkout's
       `server/webclient`, logs to `conductor/runs/<bot>/lite-client.log`, records its pid, and

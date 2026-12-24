@@ -20,7 +20,7 @@ import { lacksText, refillMs, RESTOCK_CODE, RESTOCK_TRIES, type RestockBook } fr
 import { effectivePlan, type Leg, type LegSpec, type PrepLeg, type RouteDef, taskLegPlan } from './route';
 import type { RouteBankOpen } from './route-bank';
 import { type LegChoice, legChoice, type WaitingLeg } from './route-choice';
-import { coinsAhead, ownedCoins, pursePlanned, untilOf } from './route-coins';
+import { coinsAhead, ownedCoins, pursePlanned, takes, untilOf } from './route-coins';
 import { type GoOn, type LegEnd, playOn } from './route-go-on';
 import { isQuest, midQuest } from './route-needs';
 import {
@@ -709,6 +709,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         purse = {
             ...pursePlanned(pending, leg, start.view, choice?.isBehind),
             ahead: coinsAhead(pending, leg, start.view),
+            others: coinsAhead(pending, leg, start.view) - takes(leg, start.view),
         };
         const upTo = choice?.upTo;
         if (upTo !== undefined) purse.upTo = upTo;

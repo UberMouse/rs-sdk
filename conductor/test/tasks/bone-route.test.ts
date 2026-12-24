@@ -369,7 +369,7 @@ describe('bone-route: the Wilderness', () => {
         const hit = struck(calm.tick(calm.build().tick + 2), 50);
         const r = await run([...calm.series(2), hit], PARAMS, OUT);
         expect(r.result.status).toBe('failed');
-        expect(r.result.reason).toContain('a player attacks at');
+        expect(r.result.reason).toMatch(/a level-3 player \(melee\) attacked at/);
         expect(r.result.code).toBe('attacked');
     });
 

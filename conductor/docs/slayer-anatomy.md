@@ -77,7 +77,9 @@ includes 880 ticks of failed Jailer fights and the key chain 62.)
 - Assignment with the Lumbridge Teleport: 167-191 ticks (7 to cast, **108 to walk from the landing tile (3222,3219) to the shed
   door (3202,3169)**, 4 to enter, ~25 to walk to Chaeldar and talk; recording `2026-12-21T16-39-15-060Z-slayer-master.ticks`,
   positions 157,277-157,416), then 27 to leave Zanaris, 2 regear, 8 finish + 17 settle after the fight: **~230 ticks of fixed cost
-  per task**, 15 assignments x 230 = 3,450 ticks (6.7%), not reducible by a lever listed below except the 108-tick walk.
+  per task**, 15 assignments x 230 = 3,450 ticks (6.7%), not reducible by a lever listed below. The walk goes west to x=3144 and
+  back because it must: fences, a house and the churchyard's rail close the south of Lumbridge from x=3190 to 3252 with no gate
+  (map data), so 178 tiles, 89 ticks, is the shortest (collision map).
 - Rune supply broke at 19:00 (see lever L2): from the `slayer-chaeldar` run starting 2026-12-21T19-00-05 the pack held no Law/Air/
   Earth/Water runes (the 18-22 run still held 6/482/7), so every later assignment (262, 186, 312, 294, 516 ticks) and the two
   rerolls (321, 314; model with Falador Teleport: 187) were walked.
@@ -201,17 +203,17 @@ Savings are independent estimates; the cumulative line applies them together.
 | # | Lever | Ticks saved in window | Per 9,000 | Rate alone | Status | Code area |
 |---|---|---:|---:|---:|---|---|
 | L1 | ~~Time the flick so it never clears the swing~~ Done differently: every prayer click clears the combat target, so the flick ends with the attack op on the NPC being fought in the same tick; swings back to 5 ticks (A/B on a worker, section 6a) | 6,962 (modelled as 100% of the measured loss) | 1,211 | 86.8k | fixed 2026-12-22, measured: steady swings 5 ticks in 78% of gaps against 28% before, swings per 100 ticks 14.7 to 16.8 | `conductor/lib/prayer-flick.ts` (`fightTarget`, the end of the guard's `run`) |
-| L2 | Keep the teleport runes in the pack across tasks and use the teleports available: measured no-rune excess 1,180 (assigns 684, `via` 496: rockslug 464 and cave-crawler 452 against 202/204/89 with Camelot Teleport); Lumbridge Teleport at a Karamja spot instead of the sail-home (111-118 x 3 tasks, ~330, modelled); the 108-tick walk from the Lumbridge landing tile to the shed door (route goes west to x=3144 and back; a direct route is ~30 ticks, not verified that one exists, ~700, modelled) | 2,210 (1,180 measured + 1,030 modelled) | 385 | 78.5k | part measured | `conductor/lib/slayer/rules.ts` `TELEPORT_RUNES` and the restock (`conductor/lib/slayer/phases.ts`: runs out when a restock is not triggered by food); `conductor/lib/walk-graph.ts` / walker for the shed route |
+| L2 | Keep the teleport runes in the pack across tasks and use the teleports available: measured no-rune excess 1,180 (assigns 684, `via` 496: rockslug 464 and cave-crawler 452 against 202/204/89 with Camelot Teleport); Lumbridge Teleport at a Karamja spot instead of the sail-home (111-118 x 3 tasks, ~330, modelled) | 1,510 (1,180 measured + 330 modelled) | 263 | 77.4k | part measured | `conductor/lib/slayer/rules.ts` `TELEPORT_RUNES` and the restock (`conductor/lib/slayer/phases.ts`: runs out when a restock is not triggered by food) |
 | L3a | A dense Turael spot for spiders and monkeys (idle 1,360 + 788 ticks with nothing in view) | 2,148 (modelled: needs a spot that never runs dry) | 374 | 78.3k | spot data to find | `conductor/lib/slayer/spots.ts` TURAEL_SPOTS (spiders, monkeys rows), wiki/world areas |
 | L3b | Falador Teleport on every reroll (187 vs 321-336 measured; no runes in the pack at 19:16) | 700 (modelled, 5 rerolls x 140) | 122 | 76.2k | modelled | same as L2 (rune continuity) |
 | L4 | Super attack and super strength potions on long fights (Herblore 93): max hit 26 -> ~31 and +~18% attack roll, ~+15% dmg/tick; the `combat` task has no potion support (grep: only cooking/herblore tasks mention potions) | 2,620 (modelled: 15% of the 20,080 ideal swing ticks) | 456 | 78.6k | modelled, +15% is an estimate | `conductor/tasks/combat.ts` (potion step), `conductor/lib/slayer/rules.ts` pack plan (2 free slots), boost decay timer unmeasured |
 | L5 | Fight more of the kinds currently rerolled: by dbrow weight (`slayer_tasks.dbrow`) 94 of 270 Chaeldar weight is not fought: abyssal 12, nechryael 12 (Slayer Tower floor 2), iron 12, steel 9, bronze 11 (dragonfire shield), gargoyles 11, dagannoths 11, elves 8, shadow warriors 8 (quest-gated) = 34.8%, matching 5 of 15 measured. Each rerolled assignment costs ~1,540 ticks for ~2.4k XP (1.6 xp/tick); fighting the 72% of them that are not quest-gated at ~12 xp/tick converts ~2,500 ticks | 2,500 (modelled tick-equivalent, minus 28% quest-gated; dragon shield, Tower floor 2 and a crush weapon are unsolved) | 435 | 79.0k | modelled; trolls already fixed | `conductor/lib/slayer/spots.ts` (new spots), `conductor/plans/slayer-chaeldar.ts` header "Not fought" list |
 | L6 | Remaining failure phases (cave-crawler flee 264, slayer-check in combat 50) | 314 | 55 | 75.6k | measured | `conductor/lib/slayer/phases.ts` flee/`slayer-check` guards |
 
-Cumulative if every lever lands in full: 6,962 + 2,210 + 2,148 + 700 + 2,620 + 2,500 + 314 = 17,454 ticks, remaining 34,275,
-**113k per 9,000**. For **100k** the plan needs 12,880 ticks saved (74% of the modelled total); L1 + L2 + L4 alone give 11,792
-(~97k), L1 + L2 + L3 + L4 give 14,640 (~105k). For **125k** it needs 20,650 ticks saved, more than all the modelled levers
-together (17,454) can save: 125k is not reachable by tuning this plan, only by raising damage per swing further than L4 assumes
+Cumulative if every lever lands in full: 6,962 + 1,510 + 2,148 + 700 + 2,620 + 2,500 + 314 = 16,754 ticks, remaining 34,975,
+**111k per 9,000**. For **100k** the plan needs 12,880 ticks saved (77% of the modelled total); L1 + L2 + L4 alone give 11,092
+(~96k), L1 + L2 + L3 + L4 give 13,940 (~103k). For **125k** it needs 20,650 ticks saved, more than all the modelled levers
+together (16,754) can save: 125k is not reachable by tuning this plan, only by raising damage per swing further than L4 assumes
 (or a 4-tick weapon, which this revision lacks at this strength: `wiki/skills/attack.md`, a rune scimitar is ~equal to the
 Dragon longsword on damage per tick) or by a different master/mix, neither measured.
 
@@ -227,8 +229,8 @@ launch emptied the pack's runes (and Jail key) with no log of a bank trip: unexp
 
 Measured: all phase tick totals and per-task tables; swing gaps, flick-vs-no-flick gaps, 81% target clear after a toggle,
 idle/walk/eat/loot counts; no-rune assign/via/reroll durations; the shed-walk length (108 ticks, 157,277-157,385).
-Modelled: every "ticks saved" in section 3, the 15% damage boost from potions, 12 xp/tick for newly fought kinds, the shorter
-shed route, Falador Teleport reroll length (187 is the author's figure; no run of the window used it), the wall-clock gap costs.
+Modelled: every "ticks saved" in section 3, the 15% damage boost from potions, 12 xp/tick for newly fought kinds,
+Falador Teleport reroll length (187 is the author's figure; no run of the window used it), the wall-clock gap costs.
 Not checked: whether retiming the flick leaves Protect from Melee up at every NPC hit (the prayer is up through every tick of a
 flick in the data, so the protection is not what the retime changes, but the NPC attack ticks per kind were not mapped), and the
 cause of the 305-minute `restock-zanaris-bank` phase in the 2026-12-21T00-59 run.

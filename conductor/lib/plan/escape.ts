@@ -5,8 +5,10 @@
 // engine ends a failed run with a single eat.
 import type { BotWorldState } from '../../../sdk/types';
 import { prayerActive, prayerIndex } from '../../actions/prayer';
+import { shotAt } from '../epilogue';
 import { findFood, guardLabel, isAttacked, lowForAttackers } from '../interrupts';
 import { countsDelta, inventoryCounts } from '../run-ledger';
+import { hitsHard } from '../settle-protect';
 import disengageTask from '../../tasks/disengage';
 import { type Phase, phase as newPhase } from '../plan';
 import type { TaskResult } from '../task';
@@ -76,16 +78,30 @@ export async function escapeRefusal(run: PlanRun, name: string, ended: FinishedR
     return null;
 }
 
+/** A walk away from a fight (tasks/travel.ts `flee`). */
+export const isFlee = (phase: Phase, params: unknown): boolean =>
+    phase.task.name === 'travel' && (params as { flee?: boolean } | undefined)?.flee === true;
+
 /**
- * After a run of `phase` that did not end `done`, unless its task leaves that to the plan (`failsToPlan`): a bot it leaves under attack and below the eat line disengages, eating
- * until it is above the line or out of food. The plan's end when the disengage died or broke; else null.
+ * After a run of `phase`, unless its task leaves that to the plan (`failsToPlan`), a bot still under attack disengages when
+ * - the run did not end `done` and the bot is below the eat line: it eats until it is above the line or out of food;
+ * - the run was a flee that ended `done`, or left the bot shot at or hit hard, and the next phase does not take the fight (`taken`):
+ *   the plan would choose the same flee again.
+ * The plan's end when the disengage died or broke; else null.
  */
-export async function escapeAfterFailure(run: PlanRun, phase: Phase, result: TaskResult): Promise<PlanEnd | null> {
+export async function escapeAfterRun(
+    run: PlanRun,
+    phase: Phase,
+    result: TaskResult,
+    taken: boolean,
+): Promise<PlanEnd | null> {
     const { name, task } = phase;
     const parsed = task.params.safeParse(result.params);
     if (parsed.success && task.failsToPlan?.(parsed.data)) return null;
     const s = stateOrNull(run);
-    if (result.status === 'done' || !s || !isAttacked(s) || !lowForAttackers(s)) return null;
+    if (!s || !isAttacked(s)) return null;
+    const inVain = !taken && isFlee(phase, result.params) && (result.status === 'done' || shotAt(s) || hitsHard(s));
+    if (!inVain && (result.status === 'done' || !lowForAttackers(s))) return null;
     return leaveFight(run, name, `left the bot under attack at hp ${s.player?.hp}/${s.player?.maxHp}`);
 }
 
