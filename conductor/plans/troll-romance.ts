@@ -1,0 +1,315 @@
+// Troll Romance (quest id troll_love; server/content/scripts/quests/quest_troll_love). Ug and Aga in the Stronghold, Tenzing
+// and Dunstan for the sled, the flower on Trollweiss Mountain, and Arrg. The wax is mixed before anybody asks for it: the
+// server only looks at the pack. Both sleds are named "Sled" and tell apart by their id alone.
+// Up by the secret path and the Secret Door, down by Falador Teleport where the pack holds its runes.
+import type { TeleportName } from '@conductor/actions/teleport';
+import { exact } from '@conductor/lib/intents';
+import { against } from '@conductor/plans/lib/weapon';
+import type { PlanView } from '@conductor/lib/plan';
+import { fishLeft, healsAfterDeath, toHeal } from '@conductor/plans/lib/after-death';
+import { CLIMBING_BOOTS } from '@conductor/plans/lib/named';
+import { topUp } from '@conductor/plans/lib/phases';
+import { free, heldId } from '@conductor/plans/lib/quest-facts';
+import {
+    all,
+    any,
+    bank,
+    begun,
+    type Cond,
+    did,
+    eat,
+    fight,
+    flee,
+    floor,
+    inBox,
+    inv,
+    item,
+    just,
+    mix,
+    not,
+    op,
+    posX,
+    posZ,
+    questSteps,
+    raw,
+    readJournal,
+    saidPage,
+    stack,
+    stage,
+    type Step,
+    talk,
+    task,
+    wear,
+    who,
+    wieldBest,
+    written,
+} from '@conductor/plans/lib/quest-steps';
+import { bootsAtHut, toHut } from '@conductor/plans/lib/troll-path';
+import teleport from '@conductor/tasks/teleport';
+
+const ID = 'troll_love';
+
+// ---- what it takes ----
+const WEAPON = against('trollromance_arrg_attackable');
+const LOBSTER = exact('Lobster', 'the food that is sure to be in the bank and heals enough');
+const SLED = { id: 4083, name: 'Sled' };
+const WAXED = { id: 4084, name: 'Sled' };
+const LOGS = /^(yew|maple) logs$/i;
+const FLOWER = 'Trollweiss';
+const WAX = 'Wax';
+const TO_MIX = ['Bucket of wax', 'Swamp tar', 'Cake tin'];
+const flower: Cond = v => v.held(FLOWER) > 0;
+const riding: Cond = v => v.state.equipment.some(e => e.id === WAXED.id);
+const waxed = any(heldId(WAXED.id), riding);
+const sled = any(waxed, heldId(SLED.id));
+
+// ---- how far the quest is ----
+const arena = inBox(2900, 2928, 3600, 3625, 0);
+/** Arrg as he fights: he stands there for nobody but who has to defeat him. */
+const arrgHere: Cond = v => arena(v) && v.state.nearbyNpcs.some(n => n.name === 'Arrg' && n.combatLevel > 0);
+/** What the journal says at each stage (troll_love_journal.rs2), and what else shows that it is reached. */
+const STAGES: readonly [journal: RegExp, seen: Cond][] = [
+    [/I should speak to Aga/i, saidPage(/I will go and talk to Aga/i)],
+    [/I should ask someone about Trollweiss/i, saidPage(/if he love Aga he will get Trollweiss/i)],
+    [/I should talk to Dunstan about the sled/i, saidPage(/Why don't you ask Dunstan/i)],
+    [/I need some yew or maple logs/i, saidPage(/I should have my designs ready/i)],
+    [/I need to get wax, swamp tar/i, saidPage(/Dunstan takes the materials/i)],
+    [/I need to get the Trollweiss/i, waxed],
+    [/I should give the Trollweiss/i, flower],
+    [/I have to defeat Arrg/i, any(saidPage(/I suppose I am a bit of a legend/i), arrgHere)],
+    [/I should talk to Ug to get my reward/i, did('arrg').some],
+];
+const reached = STAGES.map(([journal, seen]) => any(written(ID, journal), seen));
+/** 0 not begun, 1 off to Aga, 2 to Tenzing, 3 to Dunstan, 4 his materials, 5 the sled, 6 waxed, 7 the flower, 8 Arrg, 9 he fell. */
+const stageOf = (v: PlanView) => reached.findLastIndex(r => r(v)) + 1;
+/** Begun, but nothing says how far: a client started again in a fight, where no journal opens. No step guesses. */
+const unknown: Cond = v => begun(ID)(v) && stageOf(v) === 0;
+const at =
+    (n: number): Cond =>
+    v =>
+        !unknown(v) && stageOf(v) === n;
+const before =
+    (n: number): Cond =>
+    v =>
+        !unknown(v) && stageOf(v) < n;
+const from =
+    (n: number): Cond =>
+    v =>
+        !unknown(v) && stageOf(v) >= n;
+
+// ---- places ----
+const stronghold = inBox(2810, 2910, 10030, 10120);
+const iceCave = inBox(2760, 2815, 10170, 10240, 0);
+const wayOutCave = inBox(2760, 2812, 10125, 10169, 0);
+const top = inBox(2760, 2815, 3830, 3903, 0);
+const flowers = inBox(2760, 2815, 3772, 3829, 0);
+const foot = inBox(2770, 2815, 3712, 3771, 0);
+const snow = any(iceCave, wayOutCave, top, flowers, foot);
+/** North of the rocks: the plateau, the way to the Secret Door and Trollheim's own mountain. */
+const mountain = all(floor(0), posX.ge(2816), posZ.ge(3566), posZ.lt(3800), posX.lt(2900));
+const CAVE = [2822, 3744, 1, 0] as const;
+
+// ---- what is still to be had ----
+const flowerless = all(before(8), not(flower));
+const wantsSled = all(flowerless, not(sled));
+const wantsWax = all(flowerless, not(waxed), not(WAX));
+const mixable = all(...TO_MIX);
+const boots: Cond = v => v.held(CLIMBING_BOOTS) > 0;
+const fed = inv(LOBSTER).ge(3);
+const short = any(
+    all(wantsSled, not(all(stack(LOGS).some, 'Iron bar', 'Rope'))),
+    all(wantsWax, not(mixable)),
+    not(fed),
+    all(not(boots), inv('Coins').lt(12)),
+);
+
+const MELEE = 'Protect from Melee';
+const DANGER = { escape: true, handOver: true, retry: 6 } as const;
+const tunnel = (
+    name: string,
+    loc: string,
+    stand: readonly [number, number],
+    on: readonly [number, number],
+    when: Cond[],
+) => op(name, loc, 'Enter', [...stand, 1, 0], when, { on, ...DANGER });
+/** With the sled and no flower: up to the crevasse and down the slope. */
+const goesUp = all(from(6), flowerless, waxed);
+const FALADOR: TeleportName = 'falador';
+const runes = all('Law rune', 'Water rune', inv('Air rune').ge(3));
+const ride = (n: number, stand: readonly [number, number], when: Cond[]): Step[] => [
+    op(`slide-${n}`, 'slope', 'Slide', [...stand, 1, 0], [...when, riding], {
+        on: [stand[0], stand[1] - 1],
+        ...DANGER,
+    }),
+    // Not within ten ticks of a fight.
+    item(`sled-on-${n}`, '^Sled$', '^Ride$', [...when, not(riding), heldId(WAXED.id)], { retry: 12, escape: true }),
+];
+
+export default questSteps(ID, {
+    name: 'troll-romance',
+    description:
+        'Troll Romance from Falador: Ug, Aga, Tenzing and Dunstan, the sled waxed and ridden to the Trollweiss, back up to Ug, and Arrg beaten.',
+    fails: { retry: 4 },
+    maxIdlePhases: 16,
+    spells: {},
+    requires: {
+        'Troll Stronghold done': v => v.questDone('troll'),
+        'Agility 28 (the slope)': v => v.level('Agility') >= 28,
+    },
+    bankNeeds: [
+        { item: LOGS, label: 'Yew or Maple logs' },
+        { item: 'Iron bar' },
+        { item: 'Rope' },
+        { item: 'Bucket of wax' },
+        { item: 'Swamp tar' },
+        { item: 'Cake tin' },
+        { item: LOBSTER, count: 14 },
+        { item: 'Coins', count: 50 },
+        { item: 'Law rune', count: 1, optional: true },
+    ],
+    needsUnless: from(6),
+    healAtBank: healsAfterDeath([fishLeft(1, 2)]),
+    progress: v => [stageOf(v), sled(v), waxed(v), flower(v), v.inv(WAX)].join(' '),
+    steps: [
+        raw(toHeal),
+        readJournal(ID, 'ug'),
+        flee('unread-leave', { x: 2857, z: 3609 }, [unknown, not(arrgHere)], { tol: 3 }),
+
+        // ---- the end first ----
+        talk('ug-end', who('Ug', [2827, 10064, 3, 1]), at(9), { retry: 5 }),
+        // The sled took its hand.
+        wieldBest('wield', WEAPON, [from(7), not(snow), not(arena)], { skip: 2 }),
+        stage(
+            [at(8), arena],
+            fight('arrg', 'Arrg', [2914, 3611, 14], arrgHere, {
+                retryUnhurt: 4,
+                atOnce: () => true,
+                p: {
+                    skill: 'Strength',
+                    allowMaxed: true,
+                    food: LOBSTER,
+                    maxLevelGap: 120,
+                    kills: 1,
+                    fightTicks: 480,
+                    prayers: [MELEE, 'Ultimate Strength', 'Incredible Reflexes'],
+                    flick: MELEE,
+                },
+            }),
+        ),
+
+        // ---- the bank: before the first way up, and for what a death took ----
+        bank(
+            'kit',
+            undefined,
+            v => ({
+                keep: [
+                    WEAPON,
+                    CLIMBING_BOOTS,
+                    'Coins',
+                    'Law rune',
+                    'Air rune',
+                    'Water rune',
+                    'Yew logs',
+                    'Maple logs',
+                    'Iron bar',
+                    'Rope',
+                    ...TO_MIX,
+                    WAX,
+                    'Sled',
+                    FLOWER,
+                    LOBSTER,
+                ],
+                take: [
+                    topUp('Coins', 200),
+                    topUp('Law rune', 3),
+                    topUp('Air rune', 9),
+                    topUp('Water rune', 3),
+                    ...(boots(v) ? [] : [topUp(CLIMBING_BOOTS, 1)]),
+                    ...(wantsSled(v)
+                        ? [
+                              ...(stack(LOGS).some(v)
+                                  ? []
+                                  : [{ item: v.bank('Yew logs') ? 'Yew logs' : 'Maple logs', count: 1 }]),
+                              ...['Iron bar', 'Rope'].filter(i => !v.inv(i)).map(i => ({ item: i, count: 1 })),
+                          ]
+                        : []),
+                    ...(wantsWax(v) ? TO_MIX.filter(i => !v.inv(i)).map(i => ({ item: i, count: 1 })) : []),
+                    topUp(LOBSTER, 14),
+                ],
+            }),
+            [not(stronghold), not(snow), not(mountain), short, did('kit').lt(3)],
+            { retry: 3, optionalItems: ['Law rune', 'Air rune', 'Water rune', CLIMBING_BOOTS] },
+        ),
+        mix('wax-mix', 'Bucket of wax', 'Swamp tar', WAX, [wantsWax, mixable]),
+        mix('wax-sled', { id: 4085, name: WAX }, SLED, undefined, [flowerless, heldId(SLED.id), WAX], {
+            until: waxed,
+        }),
+
+        // ---- Trollweiss Mountain ----
+        eat('room', LOBSTER, [snow, free.none]),
+        stage(
+            [snow, goesUp],
+            op('flower', /^Rare Flowers$/, 'Pick', [2780, 3786, 3, 0], [flowers], { ...DANGER, until: flower }),
+            ...ride(1, [2773, 3836], [top]),
+            tunnel('crevasse', 'Crevasse', [2771, 10232], [2772, 10233], [iceCave]),
+        ),
+        task(
+            'leave-snow',
+            teleport,
+            { spell: FALADOR, escape: true },
+            [snow, not(goesUp), runes, not(just('leave-snow'))],
+            { skip: 4 },
+        ),
+        // Without the runes: down the second slope and through the hill to Rellekka's side.
+        stage(
+            [snow, not(goesUp)],
+            tunnel('out-rellekka', 'Tunnel', [2772, 10161], [2771, 10161], [wayOutCave]),
+            tunnel('out-foot', 'Tunnel', [2795, 3719], [2795, 3717], [foot]),
+            ...ride(2, [2786, 3772], [flowers]),
+            tunnel('out-top', 'Tunnel', [2778, 3869], [2779, 3868], [top]),
+            tunnel('out-ice', 'Tunnel', [2803, 10187], [2802, 10185], [iceCave]),
+        ),
+        tunnel(
+            'cave-in',
+            'Cave entrance',
+            [CAVE[0], CAVE[1]],
+            [2820, 3743],
+            [goesUp, not(snow), inBox(2816, 2830, 3738, 3748, 0)],
+        ),
+
+        // ---- Tenzing's boots for the rocks ----
+        toHut(all(not(boots), not(stronghold), not(snow), inv('Coins').ge(12))),
+        ...bootsAtHut(all(not(stronghold), not(snow), inv('Coins').ge(12))),
+        wear('boots', [CLIMBING_BOOTS], [v => v.inv(CLIMBING_BOOTS) > 0]),
+
+        flee('to-cave', { x: CAVE[0], z: CAVE[1] }, [goesUp, not(snow)], { tol: 1 }),
+
+        // ---- Ug, Aga, Tenzing, Dunstan ----
+        talk('ug', who('Ug', [2827, 10064, 3, 1]), at(0), { ch: ['you poor troll', "Don't worry now"], retry: 5 }),
+        talk('aga', who('Aga', [2828, 10104, 3, 1]), at(1), { ch: ['love life', 'got to go'], retry: 5 }),
+        talk('tenzing', who('Tenzing', [2820, 3555, 2, 0]), at(2), {
+            ch: ['find Trollweiss', 'What would I need'],
+            retry: 5,
+        }),
+        talk('dunstan', who('Dunstan', [2919, 3574, 3, 0]), at(3), { ch: ['I need a sled', 'Yes'], retry: 5 }),
+        talk('dunstan-sled', who('Dunstan', [2919, 3574, 3, 0]), [at(4), wantsSled], { until: sled, retry: 5 }),
+        talk('dunstan-lost', who('Dunstan', [2919, 3574, 3, 0]), [at(5), wantsSled], {
+            ch: ['lost my sled'],
+            until: sled,
+            retry: 5,
+        }),
+        talk('dunstan-another', who('Dunstan', [2919, 3574, 3, 0]), [from(6), wantsSled], {
+            ch: ['make me another sled'],
+            until: sled,
+            retry: 5,
+        }),
+        talk('ug-flower', who('Ug', [2827, 10064, 3, 1]), [at(7), flower], { retry: 5 }),
+        talk('arrg-out', who('Arrg', [2828, 10095, 3, 1]), [at(8), not(arena)], {
+            ch: ['here to kill you'],
+            p: { travels: true },
+            retry: 5,
+        }),
+        // He is gone after 500 ticks, or was never seen here.
+        flee('arena-leave', { x: 2857, z: 3626 }, [at(8), arena, not(arrgHere)], { tol: 4 }),
+    ],
+});
