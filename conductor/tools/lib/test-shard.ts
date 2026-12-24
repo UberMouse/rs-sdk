@@ -32,13 +32,29 @@ interface Dirs {
     kept?: string;
 }
 
-function runFile(root: string, file: string, scratch: string, dirs: Dirs): FileRun {
+/** The memory of all that runs in this job's scope (onetest.sh), in MB; undefined where it has none of its own. */
+function scopeMb(): number | undefined {
+    try {
+        const group = readFileSync('/proc/self/cgroup', 'utf8').trim().split('::')[1] ?? '';
+        if (!/\/run-[^/]+\.scope$/.test(group)) return undefined;
+        const anon = /^anon (\d+)/m.exec(readFileSync(`/sys/fs/cgroup${group}/memory.stat`, 'utf8'))?.[1];
+        return anon === undefined ? undefined : Number(anon) / 1024 / 1024;
+    } catch {
+        return undefined;
+    }
+}
+
+async function runFile(root: string, file: string, scratch: string, dirs: Dirs): Promise<FileRun> {
     const cwd = cwdOf(file);
     const junit = join(scratch, 'junit.xml');
     const trace = join(scratch, 'seen.json');
     for (const f of [junit, trace]) rmSync(f, { force: true });
     const from = performance.now();
-    const child = Bun.spawnSync(
+    // a test that starts other programs takes what all of them take together
+    const before = scopeMb() ?? 0;
+    let most = 0;
+    const look = setInterval(() => (most = Math.max(most, (scopeMb() ?? 0) - before)), 200);
+    const child = Bun.spawn(
         [
             process.execPath,
             'test',
@@ -63,17 +79,20 @@ function runFile(root: string, file: string, scratch: string, dirs: Dirs): FileR
             },
         },
     );
+    const [out, err] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text()]);
+    await child.exited;
+    clearInterval(look);
     const seconds = (performance.now() - from) / 1000;
     if (dirs.figures && !child.signalCode && child.exitCode === 0) {
-        const peakMb = Math.round((child.resourceUsage?.maxRSS ?? 0) / 1024);
+        const peakMb = Math.round(Math.max(most, (child.resourceUsage()?.maxRSS ?? 0) / 1024));
         writeFigures(dirs.figures, { test: file, at: stamp(), seconds: Math.round(seconds * 10) / 10, peakMb });
     }
     return {
         file,
-        code: child.exitCode,
+        code: child.exitCode ?? -1,
         killed: child.signalCode ?? undefined,
         seconds,
-        output: child.stdout.toString() + child.stderr.toString(),
+        output: out + err,
         junit: existsSync(junit) ? readFileSync(junit, 'utf8') : '',
         ...(existsSync(trace) && { seen: JSON.parse(readFileSync(trace, 'utf8')) as Seen }),
     };
@@ -90,7 +109,8 @@ if (import.meta.main) {
     const dirs = { ...(figures !== '-' && { figures }), ...(kept !== '-' && { kept }) };
     const scratch = mkdtempSync(join(tmpdir(), 'rs-shard-'));
     try {
-        for (const file of files) appendFileSync(report, `${JSON.stringify(runFile(root, file, scratch, dirs))}\n`);
+        for (const file of files)
+            appendFileSync(report, `${JSON.stringify(await runFile(root, file, scratch, dirs))}\n`);
     } finally {
         rmSync(scratch, { recursive: true, force: true });
     }

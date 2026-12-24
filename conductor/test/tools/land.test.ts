@@ -367,7 +367,7 @@ test('t', () => expect(existsSync('.durable-state')).toBe(true));\n`;
         const names = Array.from({ length: 6 }, (_, n) => `conductor/test/lib/many-${n}.test.ts`);
         for (const [n, file] of names.entries()) {
             write(file, n === 3 ? PASS.replace('() => {}', "() => { throw new Error('three'); }") : PASS);
-            writeFigures(figures, { test: file, at: '', seconds: 20 + n, peakMb: 100 * n });
+            writeFigures(figures, { test: file, at: '', seconds: 20 + n, peakMb: n === 5 ? 3500 : 100 * n });
         }
         const many = toolWith(OUTSIDE, 'check.ts', '.', '--files');
         expect(many.said).toContain('6 files, 5 pass, 1 fail');
