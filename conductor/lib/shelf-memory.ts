@@ -100,9 +100,18 @@ const memories = new WeakMap<object, ShelfMemory>();
 /** The shelves the live run on `sdk` has seen (`recordShelves`). */
 export const shelvesOf = (sdk: object): ShelfMemory | undefined => memories.get(sdk);
 
-/** Follows the shelves on `sdk` for the life of the process, from what earlier ones saw, and writes them as a shop shuts. */
+/** What the shelves are read from. */
+interface States {
+    onStateUpdate(listener: (s: BotWorldState) => void): () => void;
+}
+
+/**
+ * Follows the shelves on `sdk` for the life of the process, from what earlier ones saw, and writes them as a shop shuts.
+ * `states`: the same states in the ticks of the runs that ask (live.ts pinnedStates).
+ */
 export function recordShelves(
-    sdk: { onStateUpdate(listener: (s: BotWorldState) => void): () => void },
+    sdk: object,
+    states: States,
     o: { path: string; server: string; warn(msg: string): void },
 ): void {
     const looks: Looks = new Map(
@@ -121,6 +130,6 @@ export function recordShelves(
             o.warn(`shelves not kept: ${errMessage(e)}`);
         }
     });
-    sdk.onStateUpdate(s => memory.observe(s));
+    states.onStateUpdate(s => memory.observe(s));
     memories.set(sdk, memory);
 }

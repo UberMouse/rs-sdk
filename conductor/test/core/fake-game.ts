@@ -39,6 +39,8 @@ export interface FakeGameOptions {
     refuseChop?: (n: number) => boolean;
     /** The game stops ticking after this tick. */
     lastTick?: number;
+    /** The client dies right after it published this tick; another shows the game again `down` ticks later, counting from 2. */
+    newClient?: { after: number; down: number };
 }
 
 export class FakeGame {
@@ -48,6 +50,11 @@ export class FakeGame {
     private due: { tick: number; apply: (s: BotWorldState) => BotWorldState }[] = [];
     private timer: ReturnType<typeof setTimeout> | undefined;
     private chops = 0;
+    private revision = 0;
+    /** What the client there now shows of the game, and what its ticks are behind the game's. */
+    private shown: BotWorldState | null = null;
+    private behind = 0;
+    private down = false;
 
     constructor(private readonly opts: FakeGameOptions = {}) {}
 
@@ -60,13 +67,12 @@ export class FakeGame {
     }
 
     private tick(): void {
-        let s: BotWorldState = { ...this.state, tick: this.state.tick + 1, revision: 0 };
+        let s: BotWorldState = { ...this.state, tick: this.state.tick + 1 };
         const now = this.due.filter(d => d.tick <= s.tick);
         this.due = this.due.filter(d => d.tick > s.tick);
         for (const d of now) s = d.apply(s);
         this.publish(s);
-        if (this.opts.revisions && s.tick % 3 === 0)
-            setImmediate(() => this.publish({ ...this.state, revision: (this.state.revision ?? 0) + 1 }));
+        if (this.opts.revisions && s.tick % 3 === 0) setImmediate(() => this.publish(this.state));
         if (this.opts.lastTick === undefined || s.tick < this.opts.lastTick)
             this.timer = setTimeout(() => this.tick(), 1);
     }
@@ -77,11 +83,26 @@ export class FakeGame {
 
     private publish(s: BotWorldState): void {
         this.state = s;
-        for (const l of this.stateListeners) l(s);
+        const { after, down } = this.opts.newClient ?? { after: Infinity, down: 0 };
+        this.down = s.tick > after && s.tick < after + down;
+        if (this.down) return;
+        if (s.tick === after + down) {
+            this.behind = s.tick - 2;
+            this.revision = 0;
+        }
+        this.shown = { ...s, tick: s.tick - this.behind, revision: ++this.revision };
+        for (const l of this.stateListeners) l(this.shown);
+        this.down = s.tick === after;
+    }
+
+    /** The client's answer comes a macrotask later; never, if it is gone by then. */
+    private async answered(): Promise<void> {
+        await macrotask();
+        if (this.down) await new Promise(() => {});
     }
 
     getState() {
-        return this.state;
+        return this.shown ?? this.state;
     }
     getConnectionState() {
         return this.connection;
@@ -95,7 +116,7 @@ export class FakeGame {
     }
 
     async sendInteractLoc(): Promise<ActionResult> {
-        await macrotask();
+        await this.answered();
         if (this.opts.refuseChop?.(++this.chops))
             return { success: false, message: "I can't reach that!", reason: 'cant_reach' };
         this.after(2, s =>
@@ -108,13 +129,13 @@ export class FakeGame {
     }
 
     async sendDropItem(slot: number): Promise<ActionResult> {
-        await macrotask();
+        await this.answered();
         this.after(1, s => ({ ...s, inventory: s.inventory.filter(i => i.slot !== slot) }));
         return OK;
     }
 
     async scanNearbyLocs(): Promise<NearbyLoc[]> {
-        await macrotask();
+        await this.answered();
         return this.state.nearbyLocs;
     }
 }
