@@ -8,6 +8,6 @@ export default defineRoute({
     name: 'uber-aemad',
     legs: [
         ...start.legs.filter(l => l.name === 'skip-tutorial'),
-        { name: 'scout-to-aemad', plan: 'scout-to-aemad', until: toAemad.until, maxTicks: 3_000 },
+        { name: 'scout-to-aemad', plan: 'scout-to-aemad', until: toAemad.until!, maxTicks: 3_000 },
     ],
 });
