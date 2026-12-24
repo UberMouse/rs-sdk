@@ -3,7 +3,7 @@ import { type BotWorldState, type NearbyNpc } from '../../../sdk/types';
 import { ATTACK_OPTION } from '../../actions/attack';
 import { outsideSighting, type Sighting, WILDERNESS_MARGIN } from '../../lib/area-watch';
 import { inArea } from '../../lib/area';
-import { ATTACKER_REACH, attackers, facingPlayer, recentlyHit } from '../../lib/interrupts';
+import { ATTACKER_REACH, attackers, facingPlayer, recentHits, recentlyHit } from '../../lib/interrupts';
 import { facesListedPlayer } from '../../lib/threat';
 import { squareReachesWilderness } from '../../lib/wilderness';
 import { foodInInventory } from '../../lib/eat-step';
@@ -216,14 +216,27 @@ export function finishDue(ctx: Ctx, state: BotWorldState) {
     return { npc, ...fin };
 }
 
+/** The bot was hit lately, each time by a target of this task or by one that is gone from view since. */
+function hitByTargets(p: CombatParams, state: BotWorldState): boolean {
+    const hits = recentHits(state);
+    const by = (index: number) => state.nearbyNpcs.find(n => n.index === index);
+    return (
+        hits.length > 0 &&
+        hits.every(
+            h => h.sourceType === 'npc' && h.sourceIndex >= 0 && (!by(h.sourceIndex) || matches(by(h.sourceIndex)!, p)),
+        )
+    );
+}
+
 /**
  * Combat may start in a fight (arriving at aggressive hill giants, an attack mid-plan, a mining phase swarmed in a
  * dungeon) when something faces the bot and at least one such attacker is a target of this task, or every one is
  * winnable (its level no higher than the bot's). Fighting is this task's purpose, and the plan has no other way
  * out: eat/interact tasks are refused under attack. Low HP does not refuse: the low-HP guard eats during the run.
  * So does the bot's own fight with a target of this task that faces nobody for a tick (a hound between two swings: the
- * Slayer plan's fight, taken up again after a dose). An unknown attacker (a hit with none next to the bot, whose
- * own target is no target of this task) keeps the engine's refusal. The pick step fights the attacker first.
+ * Slayer plan's fight, taken up again after a dose), and right after a kill, the next one yet to turn: the
+ * hits are laid to a target, or to one no longer in view. An unknown attacker (a hit laid to none, or to another NPC) keeps the
+ * engine's refusal. The pick step fights the attacker first.
  */
 export function startsInCombat(p: CombatParams, state: BotWorldState): boolean {
     const foes = attackers(state);
@@ -231,8 +244,9 @@ export function startsInCombat(p: CombatParams, state: BotWorldState): boolean {
     if (!me) return false;
     if (foes.length === 0)
         return (
-            me.combat.targetType === 'npc' &&
-            state.nearbyNpcs.some(n => n.index === me.combat.targetIndex && matches(n, p))
+            (me.combat.targetType === 'npc' &&
+                state.nearbyNpcs.some(n => n.index === me.combat.targetIndex && matches(n, p))) ||
+            hitByTargets(p, state)
         );
     return foes.some(n => matches(n, p)) || foes.every(n => n.combatLevel <= me.combatLevel);
 }

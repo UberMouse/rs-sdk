@@ -630,6 +630,24 @@ describe('combat: an NPC fighting a listed player', () => {
     });
 });
 
+/** Whether it starts for a bot hit once by each of these NPCs, none of them on it now. */
+const startsHitBy = (...by: number[]) =>
+    startsInCombat(combat.params.parse(PARAMS), {
+        ...coop
+            .npc('Goblin', 3235, 3295, { index: 55, options: ['Attack'] })
+            .player({ inCombat: true, lastDamageTick: 0 })
+            .build(),
+        combatEvents: by.map(sourceIndex => ({
+            tick: 0,
+            type: 'damage_taken' as const,
+            damage: 1,
+            sourceType: 'npc' as const,
+            sourceIndex,
+            targetType: 'player' as const,
+            targetIndex: -1,
+        })),
+    });
+
 describe('combat: starting in a fight', () => {
     test('starts when the attacker is one of its targets, and fights it first', async () => {
         const hurt = attackedBy('Chicken', CHICKEN, 1)
@@ -665,6 +683,18 @@ describe('combat: starting in a fight', () => {
         const own = coop.fighting(CHICKEN).player({ lastDamageTick: 0 });
         expect(startsInCombat(combat.params.parse(PARAMS), own.build())).toBe(true);
         expect(startsInCombat(combat.params.parse({ ...PARAMS, target: 'Goblin' }), own.build())).toBe(false);
+    });
+
+    test('starts right after a kill, the next target yet to turn: hit by targets, or by one that is gone', () => {
+        const GONE = 999;
+        expect([startsHitBy(CHICKEN), startsHitBy(GONE), startsHitBy(GONE, CHICKEN)]).toEqual([true, true, true]);
+        // another NPC's, or one no NPC is known to have dealt
+        expect([startsHitBy(), startsHitBy(55), startsHitBy(CHICKEN, 55), startsHitBy(CHICKEN, -1)]).toEqual([
+            false,
+            false,
+            false,
+            false,
+        ]);
     });
 
     test('starts at low HP against a target attacker: the low-HP guard eats during the run, no refusal', async () => {
