@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import type { BotAction } from '../../../sdk/types';
+import type { BotAction, BotWorldState } from '../../../sdk/types';
 import { TimelineDriver } from '../../core/drivers/timeline';
 import { type GuardOutcome, interpret } from '../../core/interpret';
 import { type Op, ticks, wait } from '../../core/op';
@@ -422,7 +422,7 @@ const flicks = (
     const at: number[] = [];
     for (let t = 10; t <= 30; t++) {
         const past = splats.filter(x => x <= t).map(tick => ({ tick, type: 'damage_dealt' }));
-        const s = { ...fighting(t, on), ...wielding(weapon), combatEvents: past } as ReturnType<typeof withPrayer>;
+        const s = { ...fighting(t, on), ...wielding(weapon), combatEvents: past } as unknown as BotWorldState;
         if (!g.when(s, run)) continue;
         at.push(t);
         fire(g, s);
