@@ -6,7 +6,7 @@ import { against, STRONG } from '../../plans/lib/weapon';
 import { type Fill, type ItemSpec, pattern, toFill } from '../../lib/intents';
 import { MELEE_WEAPON } from '../../plans/lib/ironman';
 import { xpForLevel } from '../../lib/xp';
-import plan, { canHunt, FOOD_HELD, west } from '../../plans/ghast-prayer';
+import plan, { ARROWS_HELD, canHunt, foodHeld, west } from '../../plans/ghast-prayer';
 import { MAGIC_SHORTBOW as MAGIC_BOW } from '../../plans/lib/named';
 import { PLANT_SLOTS } from '../../tasks/ghasts';
 import { world } from '../world';
@@ -16,6 +16,8 @@ const BANK = { x: 3512, z: 3480 };
 const SWORD = MELEE_WEAPON.name;
 const STARTER_BOW = 'Shortbow';
 const [BRONZE, IRON, STEEL, MITHRIL] = ['Bronze arrow', 'Iron arrow', 'Steel arrow', 'Mithril arrow'] as const;
+/** A trip's fish with nothing on the body. */
+const BARE = 8;
 /** A bank seen, and what it holds. */
 const SEEN = { Coins: 1 };
 
@@ -24,7 +26,7 @@ function view({
     at = SWAMP,
     free = 20,
     herbs = 0,
-    food = { Shark: FOOD_HELD } as Record<string, number>,
+    food = { Shark: BARE } as Record<string, number>,
     level = 60,
     ranged = 99,
     items = [SWORD] as string[],
@@ -113,10 +115,10 @@ describe('ghast-prayer', () => {
         expect(picked(view({ at: BANK, free: 0 }))).toBe('restock');
     });
 
-    test('the bank visit deposits the food too and takes FOOD_HELD, the best first and Sharks last: a death keeps the sickle', () => {
-        expect(packed({ Tuna: 50, Swordfish: 4 })).toEqual({ Swordfish: 4, Tuna: FOOD_HELD - 4 });
-        expect(packed({ Tuna: 2, Swordfish: 4, Shark: 50 })).toEqual({ Swordfish: 4, Tuna: 2, Shark: FOOD_HELD });
-        expect(packed({ Shark: 50 })).toEqual({ Shark: FOOD_HELD });
+    test("the bank visit deposits the food too and takes a trip's, the best first and Sharks last: a death keeps the sickle", () => {
+        expect(packed({ Tuna: 50, Swordfish: 4 })).toEqual({ Swordfish: 4, Tuna: BARE - 4 });
+        expect(packed({ Tuna: 2, Swordfish: 4, Shark: 50 })).toEqual({ Swordfish: 4, Tuna: 2, Shark: BARE });
+        expect(packed({ Shark: 50 })).toEqual({ Shark: BARE });
     });
 
     test('can hunt with all of its kit held or known to be banked, and not on an unread bank', () => {
@@ -222,10 +224,10 @@ describe('ghast-prayer', () => {
         expect(picked(view(at))).toBe('restock');
         expect(arrows(view(at))).toEqual([
             { item: MITHRIL, count: 159 },
-            { item: STEEL, count: 41 },
+            { item: STEEL, count: ARROWS_HELD - 159 },
         ]);
-        // those of the bow before, still worn, are none of the 200
-        expect(arrows(view({ ...at, worn: [IRON] })).reduce((n, t) => n + t.count, 0)).toBe(200);
+        // those of the bow before, still worn, are none of them
+        expect(arrows(view({ ...at, worn: [IRON] })).reduce((n, t) => n + t.count, 0)).toBe(ARROWS_HELD);
         // a Shortbow shoots nothing over Iron
         const below = view({ ...at, ranged: 45, items: [STARTER_BOW] });
         expect(arrows(below).map(t => t.item)).toEqual([IRON, BRONZE]);
@@ -255,6 +257,29 @@ describe('ghast-prayer', () => {
         const spent = { ranged: 70, items: [MAGIC_BOW], banked: SEEN };
         expect(picked(view(spent))).toBe('to-bank');
         expect(unmet(view({ ...spent, at: BANK }))).toEqual([expect.stringContaining('or the coins for them at Lowe')]);
+    });
+
+    test('six fish banked are enough to start, though a trip takes eight', () => {
+        const state = world().skill('Attack', 85).skill('Strength', 85).quests({ zanaris: 'done' }).build();
+        const short = (fish: number) =>
+            shortBankNeeds(
+                state,
+                new Map([
+                    ['Tuna', fish],
+                    [SWORD, 1],
+                    [MAGIC_BOW, 1],
+                ]),
+                plan.bankNeeds!,
+            ).filter(line => !line.includes('arrows'));
+        expect(short(6)).toEqual([]);
+        expect(short(5)).toHaveLength(1);
+        expect(packed({ Tuna: 50 })).toEqual({ Tuna: BARE });
+        expect(packed({ Tuna: 7 })).toEqual({ Tuna: 7 });
+    });
+
+    test('in body armour a trip takes six fish: the Herbs fill the pack before more are eaten', () => {
+        expect(foodHeld(view({ worn: ['Amulet of power', 'Mirror shield'] }))).toBe(BARE);
+        expect(foodHeld(view({ worn: ['Mithril platebody'] }))).toBe(6);
     });
 
     test('550 Steel and 500 Iron arrows are enough to start', () => {
