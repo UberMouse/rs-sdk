@@ -103,6 +103,66 @@ describe('player-guard', () => {
         expect(see(1051, 3237)).toBe(12);
     });
 
+    describe('a skulled bowman in reach', () => {
+        const base = new PvpDriver({ foes: [{ at: { x: 3249, z: 3720 }, style: 'ranged', idle: true }] }).state();
+        const { tick } = base;
+        /** Reads the ticks after `base`, each with his animation, the bot's last hit and a message; whether it is an attack in the end. */
+        const read = (states: Record<number, { shows?: number; hit?: true; says?: string }>, monster = false) => {
+            const attack = new PlayerAttack();
+            const wolf = world({ ...base })
+                .npcBeside('White wolf', { attacking: true })
+                .build().nearbyNpcs;
+            let hitAt = -1;
+            let on = false;
+            for (let i = 0; i <= Math.max(...Object.keys(states).map(Number)); i++) {
+                const { shows = -1, hit, says } = states[i] ?? {};
+                if (hit) hitAt = tick + i;
+                on = attack.on({
+                    ...base,
+                    tick: tick + i,
+                    player: { ...base.player!, combat: { ...base.player!.combat, lastDamageTick: hitAt } },
+                    nearbyPlayers: base.nearbyPlayers.map(o => ({ ...o, animId: shows })),
+                    nearbyNpcs: monster && i < 2 ? wolf : [],
+                    gameMessages: says ? [{ text: says, tick: tick + i, type: 0, sender: '', fromSelf: false }] : [],
+                });
+            }
+            return on;
+        };
+        const SHOT = { shows: 426 };
+
+        test('is not whose hit it is beside a monster, nor a few ticks after it was left behind', () => {
+            expect(read({ 1: { hit: true } }, true)).toBe(false);
+            expect(read({ 4: { hit: true } }, true)).toBe(false);
+            expect(read({ 1: SHOT, 4: { hit: true } }, true)).toBe(true);
+        });
+
+        test("is not whose hit the bot's own fall is", () => {
+            const says = 'You slip and fall to the pit below.';
+            expect(read({ 3: { hit: true, says } })).toBe(false);
+            expect(read({ 3: { hit: true } })).toBe(true);
+        });
+
+        test('has an arrow counted that an obstacle held back, once, and none long after it landed', () => {
+            // shot as the bot stepped onto the ridge, landed at its end 16 ticks later (recorded 2026-12-25)
+            expect(read({ 1: SHOT, 17: { hit: true } }, true)).toBe(true);
+            expect(read({ 1: SHOT, 30: { hit: true } }, true)).toBe(true);
+            expect(read({ 0: SHOT, 1: { hit: true }, 20: {} }, true)).toBe(false);
+        });
+
+        test('who only stands there starts nothing in a whole fight with a monster', async () => {
+            const wolf = { name: 'White wolf', at: NEAR, style: 'melee', max: 5, range: 1, leash: 6 } as const;
+            for (const style of ['ranged', 'magic'] as const) {
+                const r = await fight(
+                    { foes: [{ at: { x: 3249, z: 3720 }, style, idle: true }], monsters: [wolf] },
+                    undefined,
+                    100,
+                );
+                expect(r.driver.hits.length).toBeGreaterThan(5);
+                expect([style, r.clicks, r.result.code]).toEqual([style, [], undefined]);
+            }
+        });
+    });
+
     test('on a late line it still bites every third tick', async () => {
         // Two strong attackers: without it 151 of 200 such fights end in a death at lag 3, with it 16.
         const foes = [
@@ -232,7 +292,7 @@ describe('player-guard', () => {
         const at = { x: 3243, z: 3715 };
         const s = world().player({ at, hp: 50, maxHp: 99 }).npc('Skeleton', 3243, 3716).build();
         const skeleton = s.nearbyNpcs[0]!;
-        const beside = (player: object) => {
+        const state = (player: object) => {
             const o = {
                 kind: 'player',
                 index: 7,
@@ -250,18 +310,23 @@ describe('player-guard', () => {
                 ...player,
             } as BotWorldState['nearbyPlayers'][number];
             const combat = { ...s.player!.combat, inCombat: true, lastDamageTick: s.tick };
-            const state = {
+            return {
                 ...s,
                 player: { ...s.player!, combatLevel: 110, combat },
                 nearbyNpcs: [{ ...skeleton, targetIndex: 32768 + 1, distance: 1 }],
                 combatEvents: [{ ...HIT, tick: s.tick, sourceIndex: skeleton.index }],
                 nearbyPlayers: [o],
             } as BotWorldState;
-            return [new PlayerAttack().on(state), playerStyles(state)];
+        };
+        const beside = (player: object) => {
+            const now = state(player);
+            return [new PlayerAttack().on(now), playerStyles(now)];
         };
         expect(beside({ weaponName: 'Abyssal whip' })).toEqual([false, []]);
-        // A bow or a staff in hand is enough: his shot lands when no animation shows it any more.
-        expect(beside({})).toEqual([true, ['ranged']]);
+        // A bow in hand says nothing, nor do a block of the skeleton's blow and a bite beside the bot.
+        for (const o of [{}, { animId: 424, distance: 1 }, { animId: 829, distance: 1 }])
+            expect([o, new PlayerAttack().on(state(o))]).toEqual([o, false]);
+        expect(beside({ animId: 426 })).toEqual([true, ['ranged']]);
         expect(beside({ combatTargetType: 'npc', combatTargetIndex: 3, animId: 426, distance: 1 })).toEqual([
             false,
             [],

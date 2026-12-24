@@ -21,12 +21,13 @@ import type { ActionContext } from '../actions/context';
 import { eatDelayLeft, sendEat } from '../actions/eat';
 import { prayerActive, prayerIndex, PRAYERS, PROTECT_STYLE } from '../actions/prayer';
 import { RETALIATE_OFF, RETALIATE_TRY_TICKS } from '../actions/retaliate';
+import { OBSTACLE_FELL } from '../actions/obstacle';
 import { castWhenFree, LAW_RUNE, type TeleportResult, TELEPORTS } from '../actions/teleport';
 import { walkTo } from '../actions/walk';
 import { log, type Op, send, ticks, wait } from '../core/op';
 import { escapeSpell } from './epilogue';
 import { sureHeal } from './food';
-import { attackers, findFood, foodCount, isFood, type GuardRun, recentlyHit, type TaskGuard } from './interrupts';
+import { facingPlayer, findFood, foodCount, isFood, type GuardRun, recentlyHit, type TaskGuard } from './interrupts';
 import { chebyshev, countItems } from './util';
 import { playerCanAttack, standsInWilderness } from './wilderness';
 
@@ -46,6 +47,37 @@ const MAX_RETALIATE_CLICKS = 10;
 const BITE_TICKS = 3;
 /** `human_castentangle` and its staff form (seq.pack): Bind, Snare and Entangle. */
 export const HOLD_CASTS: readonly number[] = [710, 1161];
+/**
+ * Shots and casts at a player (seq.pack), by the weapons' `rangeattack_anim`, the spells' `anim` and `staffanim` and the two
+ * specials: bow, crossbow, thrown, the magic shortbow's and the rune thrownaxe's, then every combat spell. A block, a bite or
+ * a bone picked up shows an animation as well and is no attack.
+ */
+const SHOTS: ReadonlySet<number> = new Set([
+    426, 427, 385, 929, 1074, 1068, 708, 710, 711, 716, 717, 718, 724, 727, 728, 729, 811, 1161, 1162, 1163, 1164, 1165,
+    1166, 1167, 1168, 1169, 1576,
+]);
+/**
+ * The longest a shot is under way after it shows, from 10 tiles: Entangle's 75 - 24 + 10 * 10 client ticks at 30 a tick, and
+ * one more for a spell (pvp_magic.rs2). An arrow takes 3 at most (pvp_ranged.rs2).
+ */
+export const SHOT_TICKS = 6;
+/**
+ * A hit waits while an obstacle's script moves the bot (`strongqueue`): arrows shot onto the course's ridge landed 16 ticks
+ * later, at its end. So a shot counts this long while nothing has hit the bot since.
+ */
+const HELD_SHOT_TICKS = 20;
+/** Blocks (the weapons' `defend_anim`), a bite and a thing picked up or buried: shown by who is hit himself or does no harm. */
+const HARMLESS: ReadonlySet<number> = new Set([
+    378, 383, 387, 388, 389, 397, 398, 399, 403, 404, 411, 415, 420, 424, 425, 430, 431, 434, 435, 1156, 1429, 1659,
+    1666, 827, 829,
+]);
+/** How far off a swing shows that has just hit the bot: both run on in its tick. */
+const SWING_REACH = 3;
+/** A monster this near that is after the bot, or was so few ticks ago, may be whose hit it is. */
+const MONSTER_REACH = 10;
+const MONSTER_TICKS = 5;
+/** Behind a fall off an obstacle a hit is its own for so long, unless somebody is seen to attack. */
+const FALL_TICKS = 10;
 /** Ticks of a hold by the spot animation it shows on the bot (spotanim.pack `bind_impact`, `snare_impact`, `entangle_impact`). */
 export const HOLDS: Readonly<Record<number, number>> = { 181: 8, 180: 16, 179: 24 };
 /**
@@ -91,19 +123,33 @@ const targetsBot = (s: BotWorldState, o: NearbyPlayer) =>
 /** His target is somebody else, by the client's list. */
 const targetsOther = (s: BotWorldState, o: NearbyPlayer) =>
     o.combatTargetType === 'npc' || (o.combatTargetType === 'player' && !targetsBot(s, o));
-/** He faces the bot, casts a hold or swings beside it. */
+/** He faces the bot, shoots, casts or swings beside it. */
 const acts = (s: BotWorldState, o: NearbyPlayer) =>
-    targetsBot(s, o) || HOLD_CASTS.includes(o.animId ?? -1) || ((o.animId ?? -1) !== -1 && o.distance <= 1);
+    targetsBot(s, o) ||
+    SHOTS.has(o.animId ?? -1) ||
+    ((o.animId ?? -1) !== -1 && !HARMLESS.has(o.animId!) && o.distance <= SWING_REACH);
+const monsterAfter = (s: BotWorldState) => facingPlayer(s).some(n => n.distance <= MONSTER_REACH);
 /**
- * The players a fresh hit on the bot may be from: those that show it by what they do, else, with no monster on the bot,
- * every skulled one in reach whose target is nobody else. An archer or a mage counts beside a monster too: his arrow lands
- * a tick after the shot shows, from where nothing else tells.
+ * The players a fresh hit on the bot may be from: those that show it by what they do, else, with no monster about it,
+ * every skulled one in reach whose target is nobody else. A shot shows before it lands, so one still under way counts:
+ * a bow in hand alone says nothing. On a state that no record has seen it has to do. The bot's own fall hurts it too, on
+ * the tick of its message or the next: that hit is nobody's.
  */
 function hitters(s: BotWorldState): NearbyPlayer[] {
+    const fell = Math.max(
+        ...s.gameMessages.filter(m => m.type === 0 && OBSTACLE_FELL.test(m.text)).map(m => m.tick),
+        -Infinity,
+    );
+    const hitAt = s.player!.combat.lastDamageTick;
+    if (hitAt - fell === 0 || hitAt - fell === 1) return [];
     const near = s.nearbyPlayers.filter(o => skulled(o) && inReach(s, o) && !targetsOther(s, o));
-    const acting = near.filter(o => acts(s, o) || weaponStyle(o) !== 'melee');
-    return acting.length > 0 || attackers(s).length > 0 ? acting : near;
+    const seen = known.get(s);
+    const acting = near.filter(o => acts(s, o) || (seen ? seen.acted.has(o.index) : weaponStyle(o) !== 'melee'));
+    const monster = seen?.monster ?? monsterAfter(s);
+    return acting.length > 0 || monster || s.tick - fell <= FALL_TICKS ? acting : near;
 }
+/** By state, whose shot may land in it and whether a monster was about: the record of a run knows, one state does not. */
+const known = new WeakMap<BotWorldState, { acted: ReadonlySet<number>; monster: boolean }>();
 
 interface Attacker {
     name: string;
@@ -120,6 +166,11 @@ interface Attacker {
 /** One run's record of the players attacking the bot. Reading it on the same state again changes nothing. */
 export class PlayerAttack {
     private readonly foes = new Map<number, Attacker>();
+    /** When each player last shot, cast or swung. */
+    private readonly actedAt = new Map<number, number>();
+    private monsterAt = -Infinity;
+    /** The last hit on the bot, as of the state before. */
+    private hitAt = -Infinity;
     private tick = -Infinity;
     private lastSign = -Infinity;
     private clickAt = -Infinity;
@@ -149,6 +200,17 @@ export class PlayerAttack {
         const tile = `${s.player.worldX},${s.player.worldZ}`;
         if (tile !== this.tile) this.stoodSince = s.tick;
         this.tile = tile;
+        for (const o of s.nearbyPlayers) if (acts(s, o) && !targetsOther(s, o)) this.actedAt.set(o.index, s.tick);
+        const { hitAt } = this;
+        this.hitAt = s.player.combat.lastDamageTick;
+        const lately = [...this.actedAt].filter(
+            ([, at]) => s.tick - at <= (hitAt <= at ? HELD_SHOT_TICKS : SHOT_TICKS),
+        );
+        if (monsterAfter(s)) this.monsterAt = s.tick;
+        known.set(s, {
+            acted: new Set(lately.map(([index]) => index)),
+            monster: s.tick - this.monsterAt <= MONSTER_TICKS,
+        });
         const cast = HOLDS[s.player.spotanimId];
         const newHold = cast !== undefined && s.player.spotanimId !== this.spot;
         this.spot = s.player.spotanimId;
@@ -195,6 +257,8 @@ export class PlayerAttack {
 
     private forget(): void {
         this.foes.clear();
+        this.actedAt.clear();
+        this.monsterAt = this.hitAt = -Infinity;
         this.lastSign = -Infinity;
         this.hold = null;
         this.spot = -1;

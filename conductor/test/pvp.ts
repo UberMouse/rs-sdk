@@ -41,6 +41,8 @@ export interface Foe {
     max?: number;
     /** The client shows that he faces the bot: from the start, before he has struck. */
     faces?: boolean;
+    /** He only stands there, weapon in hand. */
+    idle?: boolean;
     /** He takes up another weapon at this tick of the fight. */
     changes?: { after: number; to: Style };
 }
@@ -84,8 +86,8 @@ interface FoeState extends Foe {
     ready: number;
     anim: number;
     weapon: Style;
-    /** An arrow or a spell under way: it lands a tick after the shot shows. */
-    flying: { at: number; land: () => void } | null;
+    /** Arrows or spells under way. */
+    flying: { at: number; land: () => void }[];
 }
 
 export interface Landed {
@@ -159,7 +161,7 @@ export class PvpDriver extends TimelineDriver {
             ready: s.tick + 1,
             anim: -1,
             weapon: f.style,
-            flying: null,
+            flying: [],
         }));
         this.publish();
         this.seen.push(this.s);
@@ -271,11 +273,10 @@ export class PvpDriver extends TimelineDriver {
     private attack(f: FoeState): void {
         const { tick } = this.s;
         f.anim = -1;
-        if (f.flying && tick >= f.flying.at) {
-            const { land } = f.flying;
-            f.flying = null;
-            if (this.s.player!.hp > 0) land();
-        }
+        const landed = f.flying.filter(x => tick >= x.at);
+        f.flying = f.flying.filter(x => tick < x.at);
+        for (const { land } of landed) if (this.s.player!.hp > 0) land();
+        if (f.idle) return;
         const changed = f.changes && tick - this.start >= f.changes.after ? f.changes.to : f.style;
         f.weapon = changed;
         const may = Math.min(level(this.at), level(f.at)) >= Math.abs(f.level - this.s.player!.combatLevel);
@@ -305,7 +306,7 @@ export class PvpDriver extends TimelineDriver {
         }
         if (far(f.at, this.at) > reach) return;
         f.ready = tick + (changed === 'magic' ? 5 : 4);
-        f.anim = changed === 'melee' ? 1658 : 426;
+        f.anim = { melee: 1658, ranged: 426, magic: 1162 }[changed];
         const shielded = this.on(SHIELD[changed]);
         const max = Math.floor(f.max! * (shielded ? 0.6 : 1));
         const damage = this.random() < 0.85 ? Math.floor(this.random() * (max + 1)) : 0;
@@ -314,7 +315,12 @@ export class PvpDriver extends TimelineDriver {
             this.hurt(damage);
         };
         if (changed === 'melee') land();
-        else f.flying = { at: tick + 1, land };
+        else {
+            // pvp_ranged.rs2 and pvp_magic.rs2, whose damage waits a tick more
+            const d = far(f.at, this.at);
+            const flight = changed === 'ranged' ? (46 + 5 * d) / 30 : (46 + 10 * d) / 30 + 1;
+            f.flying.push({ at: tick + Math.floor(flight), land });
+        }
     }
 
     private hurt(damage: number): void {

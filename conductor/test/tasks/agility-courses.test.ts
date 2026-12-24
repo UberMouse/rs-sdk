@@ -719,6 +719,57 @@ describe('agility: wilderness course', () => {
         expect([r.result.status, r.result.code]).toEqual(['failed', 'attacked']);
     });
 
+    test('a prayer clicked behind the gate click has it dropped: it goes out again, once or twice, on a late line too', async () => {
+        for (const lag of [1, 2, 3]) {
+            const w = {
+                ...attackedAt({ x: 3000, z: 3932, level: 0 }),
+                prayers: { activePrayers: Array(15).fill(false) as boolean[], prayerPoints: 60, prayerLevel: 60 },
+            };
+            const inner = wildernessReactor();
+            /** Every click as the server takes it: `lag` ticks on, in the order sent. */
+            const taken: { gate: boolean; at: number }[] = [];
+            const gates = () => taken.filter(c => c.gate).length;
+            const r = await simulate(agility, {
+                params: { course: 'wilderness', laps: 3 },
+                // He puts the whip away for a bow a tick later: the guard changes the prayer behind the gate click.
+                timeline: world(w)
+                    .series(300)
+                    .map((s, i) => ({
+                        ...s,
+                        nearbyPlayers: s.nearbyPlayers.map(o => ({
+                            ...o,
+                            animId: 426,
+                            weaponName: i < 2 + lag ? 'Abyssal whip' : 'Magic shortbow',
+                        })),
+                    })),
+                react: (a, s) => {
+                    const gate = a.type === 'interactLoc';
+                    if (!gate && a.type !== 'togglePrayer') return inner(a, s);
+                    const nth = taken.push({ gate, at: s.tick + lag });
+                    const effect = gate ? inner(a, s) : undefined;
+                    if (!gate)
+                        return st => {
+                            if (st.tick < s.tick + lag) return { ...st };
+                            const i = a.type === 'togglePrayer' ? a.prayerIndex : -1;
+                            const activePrayers = st.prayers.activePrayers.map((on, k) => k === i && !on);
+                            return { ...st, prayers: { ...st.prayers, activePrayers } };
+                        };
+                    // Through two ticks after it is taken, unless a prayer comes in between.
+                    return st => {
+                        const cut = taken.slice(nth).some(c => c.at <= s.tick + lag + 2);
+                        return effect && !cut && st.tick >= s.tick + lag + 2 ? (effect(st) ?? st) : { ...st };
+                    };
+                },
+                walkWorld: noCrossings(),
+            });
+            expect([lag, r.result.status, r.result.code]).toEqual([lag, 'failed', 'attacked']);
+            expect([lag, gates() > 1, gates() <= 4]).toEqual([lag, true, true]);
+            // Not after the 40 ticks a crossing may take.
+            const last = Math.max(...taken.filter(c => c.gate).map(c => c.at));
+            expect([lag, last - w.tick < 20 ? 'soon' : last]).toEqual([lag, 'soon']);
+        }
+    });
+
     test('held on the way to the gate it sends no walk and no click until the hold is over', async () => {
         const w = attackedAt({ x: 3004, z: 3950, level: 0 });
         const held = {

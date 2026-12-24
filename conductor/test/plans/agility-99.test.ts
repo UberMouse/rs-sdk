@@ -1,6 +1,12 @@
 // Plan agility-99: from every place a run may be started again, with any food, some phase takes the bot on.
 import { describe, expect, test } from 'bun:test';
-import { type PlanView } from '../../lib/plan';
+import * as zod from 'zod/v4';
+import { send, ticks } from '../../core/op';
+import { walking } from '../react';
+import { type PlanDef, type PlanView } from '../../lib/plan';
+import { ATTACKED_OUTCOME } from '../../lib/player-guard';
+import { defineTask, type TaskDef } from '../../lib/task';
+import { simulatePlan } from '../simulate';
 import { accountOf } from '../../lib/account';
 import { CONNECTORS, MAX_HOPS } from '../../lib/connectors';
 import { nearestWay } from '../../lib/walk-graph';
@@ -157,6 +163,58 @@ describe('plan agility-99', () => {
             expect(out.task.params.safeParse(out.params)).toMatchObject({ success: true, data: { leave: true } });
             // At the door again it goes on out, rather than back in; the way in ends it.
             expect(pick(PLACES.door)).toBe('leave');
+        }
+    });
+
+    test('attack after attack on the way in, with no XP between: ten end it by name, never the idle rail', async () => {
+        for (const p of [plan, laps]) {
+            /** Edgeville, stocked up: the way in fails `attacks` times half up the road, everything else is done. */
+            const play = async (attacks: number) => {
+                let failed = 0;
+                const task = (name: string) =>
+                    defineTask({
+                        name,
+                        description: 'Scripted.',
+                        params: zod.object({}).loose(),
+                        steps: [
+                            {
+                                name: 'end',
+                                when: () => true,
+                                *run() {
+                                    const to = name === 'enter' ? { x: 3097, z: 3625 } : PLACES.edgeville;
+                                    yield* send({ type: 'walkTo', ...to, running: true, reason: name });
+                                    yield* ticks(3);
+                                    if (name !== 'enter' || ++failed > attacks) return { done: name };
+                                    return { fail: 'a player attacked', code: 'attacked' };
+                                },
+                            },
+                        ],
+                        outcomes: ATTACKED_OUTCOME,
+                    }) as unknown as TaskDef;
+                const phases = p.phases.map(q => ({ ...q, task: task(q.name ?? q.task.name), params: {} }));
+                const start = world()
+                    .player({ at: PLACES.edgeville, hp: 50, maxHp: 50 })
+                    .skill('Agility', 60)
+                    .inv(p === plan ? 'Swordfish' : 'Salmon', 24, {
+                        id: p === plan ? 373 : 329,
+                        options: [{ text: 'Eat', opIndex: 1 }],
+                    });
+                return simulatePlan(
+                    {
+                        ...p,
+                        needs: [],
+                        bankNeeds: [],
+                        phases,
+                        until: (v: PlanView) => v.runs('enter') > attacks,
+                    } as unknown as PlanDef,
+                    { timeline: start.series(1), react: walking() },
+                );
+            };
+            const four = await play(4);
+            expect([p.name, four.result.status]).toEqual([p.name, 'done']);
+            const ten = await play(20);
+            expect([p.name, ten.result.code]).toEqual([p.name, 'repeat-fail']);
+            expect(ten.result.reason).toStartWith('enter failed 10 times in a row');
         }
     });
 
