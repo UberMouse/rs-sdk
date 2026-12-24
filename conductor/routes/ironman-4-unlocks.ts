@@ -3,6 +3,8 @@
 // yews, a Magic shortbow, Nature Spirit's Silver bar and the Dragon dagger. Each leg's ticks are from the route doc; maxTicks is about twice that.
 import { STAFF_COINS, staffOwned } from '@conductor/plans/lib/zaff';
 import { lawTooDear, TELEPORT_ERRAND, TELEPORT_VISIT, teleportRunesDone } from '@conductor/plans/guild-runes-teleport';
+import { earlyVisitPays } from '@conductor/plans/guild-runes-early';
+import { FIRST_VISIT, firstVisitMade } from '@conductor/plans/guild-runes-ironman';
 import { runesCostEmpty } from '@conductor/plans/lib/guild-runes';
 import { MAGIC_COINS, magicPaid } from '@conductor/plans/magic-blast-giants';
 import { kitCoins } from '@conductor/plans/magic-kit';
@@ -14,14 +16,21 @@ import { inZanaris } from '@conductor/lib/slayer/rules';
 import { isTeleportRune, TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { begun } from '@conductor/plans/lib/view';
 import { against, SLASHES, STRONG_WEAPON, weaponPreps } from '@conductor/plans/lib/weapon';
-import { IRONMAN_HP, MELEE_WEAPON, owned, YEW_BOWS, yewFiresShort } from '@conductor/plans/lib/ironman';
+import {
+    IRONMAN_HP,
+    magicSmithingDone,
+    MELEE_WEAPON,
+    owned,
+    YEW_BOWS,
+    yewFiresShort,
+} from '@conductor/plans/lib/ironman';
 import { FIRE_COINS, firesDo } from '@conductor/plans/zaff-fire';
 import { tipsBought } from '@conductor/plans/fletch-arrows';
 import { inWorkshop } from '@conductor/plans/elemental-workshop';
 import { ewPrepDone } from '@conductor/plans/ew-prep';
 import { takeTreeKit, TREE_KIT, treeKitHeld } from '@conductor/plans/knife-prep';
 import { IRONMAN_COINS } from '@conductor/plans/knight-coins';
-import { plagueKitHeld } from '@conductor/plans/plague-kit';
+import { PLAGUE_KIT, plagueKitHeld } from '@conductor/plans/plague-kit';
 import { inWild, mainland } from '@conductor/plans/lost-city';
 import { yewsDone } from '@conductor/plans/yew-alch';
 import { AXE_COINS, axeForYews } from '@conductor/plans/fm-wc-99';
@@ -55,6 +64,15 @@ const bankOf = (v: PlanView, item: string) => v.bank(item) ?? 0;
 const SPENT_SINCE = { coins: 2_000, hp: 2 * 22 * 20 };
 /** On Entrana, in its dungeon or in the Wilderness past it: only the quest's own plan finds the way out. */
 const cutOffByQuest = (v: PlanView) => begun(v, 'zanaris') && !v.questDone('zanaris') && !mainland(v);
+/**
+ * knight-coins is done. Coins held and banked both count; the weapon's price held with the Dramen staff past Zanaris's sturdy
+ * door (z > 9000) shows the sword buy has begun.
+ */
+const knightsPaid = (v: PlanView): boolean =>
+    cutOffByQuest(v) ||
+    bankOf(v, 'Coins') + v.inv('Coins') >= IRONMAN_COINS - (begun(v, 'zanaris') ? SPENT_SINCE.coins : 0) ||
+    (v.z > 9_000 && v.inv('Coins') >= MELEE_WEAPON.price && v.held('Dramen staff') > 0) ||
+    haveWeapon(v);
 const haveWeapon = (v: PlanView) => v.held(STRONG_WEAPON) + (v.bank(STRONG_WEAPON) ?? 0) > 0;
 // `held` skips an unstrung bow, which shares the strung one's name.
 const strungMagicBow = (v: PlanView) => v.held(/^magic shortbow$/i) > 0;
@@ -383,13 +401,10 @@ export default defineRoute({
             // alchs longbows in the stuns, when it has all it takes
             doesWithout: ['Staff of fire', 'Nature rune', 'longbow', YEW_LONGBOW],
             refills: true,
-            // coins held and banked both count; the weapon's price held with the Dramen staff past Zanaris's sturdy door (z > 9000)
-            // shows the sword buy has begun
-            until: v =>
-                cutOffByQuest(v) ||
-                bankOf(v, 'Coins') + v.inv('Coins') >= IRONMAN_COINS - (begun(v, 'zanaris') ? SPENT_SINCE.coins : 0) ||
-                (v.z > 9_000 && v.inv('Coins') >= MELEE_WEAPON.price && v.held('Dramen staff') > 0) ||
-                haveWeapon(v),
+            topsUp: 'yew-alch',
+            until: knightsPaid,
+            // what the legs after it have bought is not earned again
+            once: { errand: 'knight-coins', made: knightsPaid },
             maxTicks: 10_000, // met when the yews made their 183k; 11.5 coins a tick for what they left short
         },
         // Nature Spirit's sickle: a bought bar, or one mined and smelted when the shelf is empty, cast at Ardougne with
@@ -426,6 +441,8 @@ export default defineRoute({
                     maxTicks: 2_000,
                 },
             ],
+            // plague-kit buys it before the quest begins; after that only what is owned no more
+            spends: v => (begun(v, 'elena') && Object.entries(PLAGUE_KIT).some(([i, n]) => owned(v, i) < n) ? 200 : 0),
             until: v => v.questDone('elena'),
             maxTicks: 5_000, // measured 1,038 with the berries still to fetch (c6fresh1)
         },
@@ -448,6 +465,21 @@ export default defineRoute({
                 haveWeapon(v) ||
                 v.level('Ranged') >= 40,
             maxTicks: 6_000, // about 30 ticks a fish caught, under 5 a fish only cooked
+        },
+        // Part 6's Guild visit, made here first: a shelf others have swept has the time up to there to fill, and that visit
+        // (leg guild-runes) goes for the rest. After the scroll and the fish: Lost City begins with a cast to Lumbridge, which
+        // goes from the Guild as well, so there is no way back.
+        {
+            name: 'guild-runes-early',
+            plan: 'guild-runes-early',
+            onlySaves: true,
+            spends: v => runesCostEmpty(v, FIRST_VISIT),
+            // Not once Lost City has begun: the shelf's next look is part 6's.
+            until: v => begun(v, 'zanaris') || magicSmithingDone(v) || firstVisitMade(v) || !earlyVisitPays(v),
+            // whatever the shelf had, and no wait for more
+            enough: () => true,
+            once: { errand: 'early-guild-runes' },
+            maxTicks: 2_000,
         },
         {
             name: 'lost-city',

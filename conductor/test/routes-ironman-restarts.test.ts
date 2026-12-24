@@ -78,6 +78,7 @@ const UNSEEN = [
     'zaff-fire',
     'knight-coins',
     'food-stock',
+    'guild-runes-early',
     'ghast-arrows',
     'entrana-glass',
     'quest-food',
@@ -113,6 +114,7 @@ const RESTARTS: Record<string, string> = {
     'agility-99 -> over': 'only runes-back is left, and the next bank stop finds the runes in the bank',
     'priest-in-peril -> over': "only Drezel's last talk is left, which nature-spirit's own talk stands in for",
     'opening-coins -> over': 'only check-bank is left',
+    'lost-city -> guild-runes-early': 'the recorded run bought these runes after the pickaxe only',
     'buy-dragon-dagger -> over': 'only wield-dagger is left, and the legs that fight wear it themselves',
     'bone-yard-prayer -> ghast-prayer':
         'the recorded run has its Druid pouch and sickle: the ghasts do the rest of Prayer now',
@@ -173,7 +175,12 @@ const PLACES: Record<string, string> = {
         'the bar is the last thing it makes, and is used from the bank',
     'priest-in-peril: Mithril scimitar pack -> mithril-scimitar': 'one phase wields it',
     'elemental-workshop: Mithril scimitar pack -> mithril-scimitar': 'the same',
-    'read-scroll: A magic scroll bank -> lost-city':
+    'plague-city: Rope bank -> plague-kit': 'the quest is not begun: its one bank visit takes the piece back',
+    'plague-city: Bucket bank -> plague-kit': 'the same',
+    'plague-city: Bucket of milk bank -> plague-kit': 'the same',
+    'plague-city: Chocolate dust bank -> plague-kit': 'the same',
+    'plague-city: Snape grass bank -> plague-kit': 'the same',
+    'read-scroll: A magic scroll bank -> guild-runes-early':
         'nothing banks between the quest and the reading; it would stay unread',
     'power-amulet: Diamond amulet worn -> slayer-99':
         'nothing wears it before the enchant, which takes it from the pack',
@@ -281,8 +288,8 @@ const AFTER_DEATH: Record<string, string> = {
     'opening-coins': "the coins of the Knight's Sword and the yews",
     'yew-kit': 'the axe and the runes',
     'plague-kit': 'the Rope and the Snape grass',
-    'knight-coins': 'the coins of the next purchase',
     'silver-bar': 'the sickle',
+    'guild-runes-early': 'the recorded run had not been there: before Lost City is begun it is due',
     'ghast-arrows': 'the arrows',
     'guild-runes': 'the runes',
     'buy-pestle': 'the Pestle and mortar',

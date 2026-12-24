@@ -107,8 +107,9 @@ The Magic Guild store in Yanille is the only shop of the route that sells them: 
 | Visit (part) | Law wanted | Nature wanted | Least the leg goes on with | Bought | For | A miss is covered by |
 |---|---|---|---|---|---|---|
 | `guild-runes-teleport` (2) | 50 | - | 1 Law | 35 Law | the quest legs' teleports, 23 casts | walks instead; `yew-kit` tops Law up |
-| `yew-kit` (4) | 100 | one a Yew longbow still to make (231 at most) and 200 of part 6's | the Adamant axe alone | 431 Nature, 91 Law | alching the bows; the rest for part 6 | Law and part 6's Natures: `guild-runes`. Bows without a Nature are not alched: `knight-coins` earns the coins |
-| `guild-runes` (6) | 150 | one a cast to Magic and Smithing 99 (749 for c6fresh1) | 130 Law and 100 Fire | 549 Nature, 51 Law | superheating and alching; the walks to Trollheim and Herblore's trips (110; 76 and 81 cast in two runs with the Ardougne trips for Vials, 3 Law each, 68 to 83 in three without) | Nature: short of one a bar, no platebody is alched; the loop stops at what there is, and part 9 makes the rest. Law: under 130 the leg is put off and visited again; Herblore starts with 3 |
+| `yew-kit` (4) | 100 | one a Yew longbow still to make (231 at most) and 200 of part 6's | the Adamant axe alone | 431 Nature, 91 Law | alching the bows; the rest for part 6 | Law and part 6's Natures: `guild-runes-early` and `guild-runes`. Bows without a Nature are not alched: `knight-coins` earns the coins |
+| `guild-runes-early` (4, before `lost-city`) | 150 | one a cast to Magic and Smithing 99, as `guild-runes` | nothing: it is made once, with what the coins reach beside those of the dagger, the temple and the pickaxe | 552 Nature, 52 Law in 182 ticks from c6fresh2's save; 154, 52 and 5 Natures in 174 to 178 on a shelf bought down to that | the same as `guild-runes` | `guild-runes`, on a shelf that had until part 6 to fill again |
+| `guild-runes` (6) | 150 | one a cast to Magic and Smithing 99 (749 for c6fresh1) | 130 Law and 100 Fire; not played when no more than 20 Law, 10 Nature, 60 Water, 30 Fire and 100 Air are missing | 549 Nature, 51 Law | superheating and alching; the walks to Trollheim and Herblore's trips (110; 76 and 81 cast in two runs with the Ardougne trips for Vials, 3 Law each, 68 to 83 in three without) | Nature: short of one a bar, no platebody is alched; the loop stops at what there is, and part 9 makes the rest. Law: under 130 the leg is put off and visited again; Herblore starts with 3 |
 | `slayer-supplies` (8) | 120 | - | 60 Law | 52 Law | Slayer's teleports (80), and 40 of Runecraft's | under 60 the leg is put off and visited again, and `slayer-99` waits for it; Runecraft's share: `rc-runes` |
 | `herblore-laws`, before `herblore-99` (9) | 1 a 6,500 Herblore XP still to steal, and 6 | - | all of them | not needed | what is left of Herblore | nothing later: put off and visited again |
 | `rc-runes` (9) | 40 | - | 31 Law | 12 Law | the way to the Law altar; the loop's 24 trips there make the rest | nothing later: put off and visited again |
@@ -125,6 +126,8 @@ So a short shelf of Natures costs nothing before part 9, and an empty one there 
 | no Nature at all: `furnace-platebodies` from the same save, Smithing 87 to 99 | the same | 16,570 |
 
 [v 2026-12-23 c6fresh2 and conductor4w1 local] The walks and the Guild visit of part 9 come on top.
+
+The early visit costs about 95 ticks on a shelf nobody sweeps: 178 for it and 81 for the cast from Nurmof's mine to Yanille, less the 164 of the visit it saves. When it finds the shelf short, both are made and it costs its 178; each Nature that is there then and not in part 6 saves the furnace's 17 [v 2026-12-24 erlnat1 local, one play each].
 
 The Tourist Trap stays out: two of its reward picks give 232,500 Smithing XP [src `quest_desertrescue/scripts/irena.rs2:81-96`], little against those 6,700 ticks once the quest is played, and only with a bare shelf.
 

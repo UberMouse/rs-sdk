@@ -72,6 +72,10 @@ will do; it says once a minute what it waits for), and one that fits starts befo
 process: 400 to 2,500; without it a `bun test` that names its files counts what they took in the last checks, a type check
 1,700 and the rest 2,500), and it hardly waits. What it runs may take 7 GB of memory together (`ONETEST_MEMORY`); over it the kernel kills the biggest process, and
 a check says which test files died. Without a working `systemd-run` there is no limit, and it says so.
+Tests run with `BUN_JSC_forceRAMSize=500000000` (a check and `onetest.sh` set it): bun's engine lets its heap grow
+with the machine's memory, and told of 0.5 GB a heavy test file holds a third to half less and takes up to a tenth
+longer. Say another value to override it. A peak in `test-figures` measured under another value is dropped at the next
+run.
 
 A file passes only when bun counted tests in it and none failed. The web client's tests take game files from the local
 server (`LITE_TEST_ORIGIN`, default `http://localhost:8888`); with none there the check is `NOT WHOLE` and counts them as

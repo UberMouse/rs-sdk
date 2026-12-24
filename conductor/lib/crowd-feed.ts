@@ -2,26 +2,18 @@
 // run on a server elsewhere, from the player positions its public map page shows. Counts and times only, never a name. A plan reads it
 // as `PlanView.crowdAt`. No file, an old one, or one of another server says nothing, and a plan decides as it would without it.
 // The bots of this computer, whatever their checkout, share one file for each server: one feed asks in a minute, the rest read it.
-import { Database } from 'bun:sqlite';
-import { existsSync, mkdirSync, readFileSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
 import type { BotWorldState } from '../../sdk/types';
 import type { Area } from './area';
 import { inArea } from './area';
-import { replaceFile } from './kept-file';
+import { replaceFile, serverCacheFile, whileLocked } from './kept-file';
 import { errMessage } from './util';
 
 /** The server's file: `$XDG_CACHE_HOME/rs-sdk/world-feed/<server>.json`, else under ~/.cache. */
 export const worldFeedPath = (
     server: string,
     env: Readonly<Record<string, string | undefined>> = process.env,
-): string =>
-    join(
-        env.XDG_CACHE_HOME || join(homedir(), '.cache'),
-        'rs-sdk/world-feed',
-        `${server.replace(/[^a-z0-9.-]/gi, '_')}.json`,
-    );
+): string => serverCacheFile('world-feed', server, env);
 
 /** A count older than this says nothing of who is there now. */
 export const CROWD_STALE_MS = 5 * 60_000;
@@ -152,24 +144,22 @@ export function countPlayers(answer: unknown, areas: readonly Area[]): Record<st
     );
 }
 
-/**
- * Changes the file while no other process does. The lock is SQLite's on a file beside it, which the system lets go of when its holder
- * dies, so none is ever left behind.
- */
+/** Changes the file while no other process does. */
 function changeFeed<T>(path: string, server: string, lockWaitMs: number, change: (feed: WorldFeed) => T): T {
-    mkdirSync(dirname(path), { recursive: true });
-    const lock = new Database(`${path}.lock`, { create: true });
-    try {
-        lock.exec(`PRAGMA busy_timeout = ${lockWaitMs}; BEGIN EXCLUSIVE`);
+    return whileLocked(path, lockWaitMs, () => {
         const feed = readFeed(path, server) ?? { server, notBefore: 0, samples: [] };
         const before = JSON.stringify(feed);
         const result = change(feed);
         const after = JSON.stringify(feed);
         if (after !== before) replaceFile(path, after);
         return result;
-    } finally {
-        lock.close();
-    }
+    });
+}
+
+/** Whether some feed keeps the file, this run's or another's: a second one would only take memory. One that asks no more has ended. */
+export function feedIsKept(path: string, server: string, now = Date.now()): boolean {
+    const next = readFeed(path, server)?.notBefore ?? 0;
+    return now < next + 2 * ASK_EVERY_MS && next <= now + BACK_OFF_MS;
 }
 
 export interface FeedOptions {

@@ -369,11 +369,7 @@ export function sourceEvent(
     return { type: 'source', ...plan, pid: process.pid, session: conductorSession(env, root) };
 }
 
-/** Where a bot's run logs, recordings and plan copies go. */
-export const runsDir = (bot: string): string => join(REPO_ROOT, 'conductor/runs', bot);
-
-/** Made (`touch`) by whoever has fixed code a `--go-on` route is to load: it ends `reload` before its next leg. */
-export const reloadFile = (bot: string): string => join(runsDir(bot), 'route-reload');
+export { reloadFile, runsDir } from './run-dirs';
 
 export interface RunLog {
     runId: string;

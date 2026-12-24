@@ -14,6 +14,7 @@ import {
     crowdKey,
     runWorldFeed,
     worldFeedPath,
+    feedIsKept,
 } from '../../lib/crowd-feed';
 
 const M = 60_000;
@@ -281,4 +282,18 @@ describe('the feed against a local endpoint', () => {
         expect(asked.map(a => a.at)).toEqual([0, BACK_OFF_MS, BACK_OFF_MS + ASK_EVERY_MS]);
         expect(said).toHaveLength(2);
     });
+});
+
+test('a feed is kept while one asks, also through its pause after a refusal, and no longer', () => {
+    const path = join(mkdtempSync(join(tmpdir(), 'feed-')), 'f.json');
+    const at = (notBefore: number) => writeFileSync(path, JSON.stringify({ server: 's', notBefore, samples: [] }));
+    expect(feedIsKept(path, 's', 1_000_000)).toBe(false);
+    at(1_000_000 + ASK_EVERY_MS);
+    expect(feedIsKept(path, 's', 1_000_000)).toBe(true);
+    expect(feedIsKept(path, 'other', 1_000_000)).toBe(false);
+    expect(feedIsKept(path, 's', 1_000_000 + 3 * ASK_EVERY_MS)).toBe(false);
+    at(1_000_000 + BACK_OFF_MS);
+    expect(feedIsKept(path, 's', 1_000_000 + BACK_OFF_MS)).toBe(true);
+    at(1_000_000 + 9 * BACK_OFF_MS);
+    expect(feedIsKept(path, 's', 1_000_000)).toBe(false);
 });

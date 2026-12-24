@@ -3,6 +3,7 @@
 // useItemOnLoc does. useItemOnNpc is ported from sdk/actions.ts useItemOnNpc @ 4c2069cc0 the same way.
 import type { BotAction, BotWorldState, InventoryItem, NearbyLoc, NearbyNpc } from '../../sdk/types';
 import { type Op, send, wait } from '../core/op';
+import { combatExplains } from '../lib/combat-anims';
 import { TICK_MS } from '../lib/util';
 import type { ActionContext, Failure } from './context';
 import { movementWatch } from './movement';
@@ -23,7 +24,7 @@ export const inventorySignature = (s: BotWorldState) => s.inventory.map(i => `${
 /**
  * Sends `action` (`item` used on `on`) and waits for evidence that the game acted on it: the inventory
  * changed, a dialog or modal opened, the player started an animation (one already playing at the send,
- * from an earlier action, does not count; with `effect` no animation counts, since a fighting player's swings are
+ * from an earlier action, does not count, nor does one the fight plays, `combatExplains`; with `effect` no animation counts, since a fighting player's swings are
  * animations too, and a game message matching `effect` does instead), the game moved the player (a teleporting use: Glarial's pebble on her tombstone), or a refusal message arrived.
  * Some uses (a flour bin) only swap an item, so the inventory change counts on its own. `walks` is false when
  * the use never walks the player (an item on an item), so any change of tile is the game's move. With `refusals` a use the
@@ -58,7 +59,10 @@ function* used(
             (s.interface.isOpen && !before.interface.isOpen) ||
             (effect
                 ? !!messageSince(s, cursor, effect)
-                : !!s.player && s.player.animId !== -1 && s.player.animId !== before.player?.animId) ||
+                : !!s.player &&
+                  s.player.animId !== -1 &&
+                  s.player.animId !== before.player?.animId &&
+                  !combatExplains(s)) ||
             inventorySignature(s) !== inventory ||
             moved(s) !== null ||
             discarded(s),

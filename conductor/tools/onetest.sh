@@ -15,15 +15,24 @@
 # In braces: bash reads a script as it goes, and an edit of this file would break those that wait in it.
 {
 label=$1; shift
+# Tests keep a third to half less when bun is told of less memory (lib/test-shard.ts HEAP). Not for a type check.
+case "$*" in *'bun test'* | *test-shard.ts*) export BUN_JSC_forceRAMSize=${BUN_JSC_forceRAMSize:-500000000} ;; esac
 # Said to the command either way: a check.ts that is not told it has its turn would queue itself again and again.
 if [ -n "$RS_ONETEST_HELD" ] || [ -n "$KX_BUILD_SLOT_HELD" ]; then RS_ONETEST_HELD=1 exec "$@"; fi
 dir=${RS_ONETEST_DIR:-${XDG_RUNTIME_DIR:-/tmp}/rs-onetest}
-queue="$dir/onetest.queue"; mkdir -p "$queue"
+queue="$dir/onetest.queue" beside="$dir/beside"; mkdir -p "$queue" "$beside"
 exec 9>>"$dir/onetest.lock"
+# What the first of the queue needs is in $dir/waits, for the others to see.
+stop_holding() {
+    local waits=''
+    { read -r waits _ <"$dir/waits"; } 2>/dev/null
+    [ "$waits" != "$$" ] || rm -f "$dir/waits"
+}
 ticket="$queue/$([ -n "$ONETEST_FIRST" ] && echo 0 || echo 1)-$(date +%s%N).$$"
-echo "$label" >"$ticket"
-beside="$dir/beside"; mkdir -p "$beside"
+# before the ticket is there: killed right after, it would leave it behind
 trap 'rm -f "$ticket" "$beside/$$"; stop_holding' EXIT
+trap 'exit 143' INT TERM HUP
+echo "$label" >"$ticket"
 # measured: typecheck.ts 1,681 at most in 38 runs; tsc itself is the older compiler
 case "$*" in *typecheck.ts*) guess=1700 ;; *tsc\ *) guess=2900 ;; *) guess=2500 ;; esac
 # A `bun test` that names its files takes what the biggest of them did, and some more for each other one (41 such jobs:
@@ -53,7 +62,6 @@ if [ -z "$ONETEST_NEED" ] && [ -d "$figures" ]; then
 fi
 need=${ONETEST_NEED:-$guess}
 proc=${RS_ONETEST_PROC:-/proc}
-trap 'exit 143' INT TERM HUP
 at_front() {
     local t
     for t in "$queue"/*; do
@@ -141,12 +149,6 @@ front_room() {
         echo "onetest: $label is the first of the queue and waits for memory: $((free > 0 ? free : 0)) MB free, it needs $need and must leave $leave ($((waited / 60)) min so far)" >&2
     fi
     return 1
-}
-# What the first of the queue needs is in $dir/waits, for the others to see.
-stop_holding() {
-    local waits=''
-    { read -r waits _ <"$dir/waits"; } 2>/dev/null
-    [ "$waits" != "$$" ] || rm -f "$dir/waits"
 }
 while :; do
     if [ -n "$ONETEST_FOR" ] && ! kill -0 "$ONETEST_FOR" 2>/dev/null; then exit 143; fi

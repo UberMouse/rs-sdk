@@ -63,6 +63,7 @@ const dragons = {
 
 export default definePlan({
     name: 'ranged-dragons',
+    healAtBank: true,
     method: 'baby-blue-dragons-taverley-ranged',
     description:
         'Ranged (best bow and arrows held, rapid style) and Prayer (bones buried) on Taverley baby blue dragons',

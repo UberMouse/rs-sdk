@@ -42,6 +42,8 @@ export interface LegEnd {
     misplaced: boolean;
     /** It ended for want of a gain and has had no new login for it (LegFailure.relogged). */
     relogs: boolean;
+    /** It earned what it was to for another leg (LegChoice.upTo), its own goal unmet: it stays to be done. */
+    earned: boolean;
 }
 
 /** What `--go-on` is given by the caller (RouteDeps.goOn). */
@@ -71,6 +73,8 @@ interface GoOnRun {
     stopsReached(): boolean;
     /** Whether the failures noted outlive the process (FailureBook.isKept). */
     failuresKept(): boolean;
+    /** Opens the bank if it has not been read yet: who waits for a leg put off hangs on it. A result ends the route. */
+    readBank(leg: string): Promise<RouteResult | null>;
     allDone(): Promise<RouteResult>;
     /** Counts the route's ticks up to now: it ends between legs. */
     noneLeft(): void;
@@ -92,10 +96,10 @@ export async function playOn(run: GoOnRun): Promise<RouteResult> {
     /** The legs of this process that ended in a death. */
     let deaths = 0;
     const tooMany = () => run.deaths.count >= ROUTE_DEATHS;
-    const putOff: LegChoice['putOff'] = (...of) => {
+    const putOff = (...of: Parameters<LegChoice['putOff']>) => {
         const said = choice.putOff(...of);
         goOn.onPutOff?.(said);
-        return said;
+        return run.readBank(of[0].name);
     };
     for (let leg = choice.next(); leg && inARow < FAILED_IN_A_ROW && !tooMany(); leg = choice.next()) {
         const playing = leg;
@@ -103,11 +107,12 @@ export async function playOn(run: GoOnRun): Promise<RouteResult> {
         if (why) return run.result('reload', 'stopped', leg.name, why);
         const block = choice.refusal(leg);
         if (block) {
-            putOff(leg, { kind: 'repeat-failure', reason: repeatBlockReason(block) }, false);
+            const noBank = await putOff(leg, { kind: 'repeat-failure', reason: repeatBlockReason(block) }, false);
+            if (noBank) return noBank;
             continue;
         }
         if (leg.skip === undefined && choice.isMet(leg) !== true)
-            restocks?.playing(leg.name, choice.asItIs(leg), view().state.tick);
+            restocks?.playing(leg.name, choice.asItIs(leg), view().state.tick, choice.upTo);
         run.deaths.playing(leg.name, () => gains(playing, view()));
         const end = await run.playLeg(leg);
         const { stop, died } = end;
@@ -117,6 +122,12 @@ export async function playOn(run: GoOnRun): Promise<RouteResult> {
             deaths++;
             choice.died();
             run.deaths.died(leg.name);
+        }
+        if (end.earned) {
+            choice.earned();
+            restocks?.ended(leg.name);
+            inARow = 0;
+            continue;
         }
         if (!stop) {
             choice.finished(leg, end.ran);
@@ -145,7 +156,8 @@ export async function playOn(run: GoOnRun): Promise<RouteResult> {
         // unmet requires ran nothing, and say nothing of the bot; nor does a server that did not answer
         if (stop.stop.kind !== 'requires-unmet' && stop.stop.code !== STATUS_IN_DOUBT_CODE && !misplaced) inARow++;
         // not from here: no try of it, and tried again as any once a leg has been done
-        putOff(leg, died ? { ...stop.stop, code: 'died' } : stop.stop, !misplaced);
+        const noBank = await putOff(leg, died ? { ...stop.stop, code: 'died' } : stop.stop, !misplaced);
+        if (noBank) return noBank;
     }
     const ended = notDone(run, inARow, tooMany());
     if (!ended) return run.allDone();

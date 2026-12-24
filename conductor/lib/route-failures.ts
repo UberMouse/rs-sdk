@@ -9,13 +9,12 @@ import { REPO_ROOT } from './env';
 import { replaceFile } from './kept-file';
 import { type FailureLedger, type LegFailure } from './leg-failures';
 import { type Leg, type LegSpec, legTarget } from './route';
-import { runsDir } from './run-cli';
 import { errMessage } from './util';
 
 /** What the file holds: route name, then row name, to its record. */
 type RouteFailuresFile = Record<string, Record<string, LegFailure>>;
 
-export const routeFailuresPath = (bot: string): string => join(runsDir(bot), 'route-failures.json');
+export { ROUTE_CODE_DIRS, routeFailuresPath } from './run-dirs';
 
 /** The file's records; a missing file is empty, an unreadable one empty with the reason (`warning`). */
 export function readRouteFailures(path: string): { file: RouteFailuresFile; warning?: string } {
@@ -77,9 +76,6 @@ export function codeHash(dirs: readonly string[]): string {
 }
 
 /** The folders a route's process loads its code from. */
-export const ROUTE_CODE_DIRS: readonly string[] = ['actions', 'core', 'lib', 'plans', 'routes', 'tasks'].map(d =>
-    join(REPO_ROOT, 'conductor', d),
-);
 
 let shared: string | undefined;
 /**
