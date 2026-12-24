@@ -46,6 +46,7 @@ import {
 } from '@conductor/plans/lib/quest-steps';
 import { beat, story } from '@conductor/plans/lib/story';
 import { against } from '@conductor/plans/lib/weapon';
+import iban from '@conductor/tasks/iban';
 import interact from '@conductor/tasks/interact';
 import items from '@conductor/tasks/items';
 import journal from '@conductor/tasks/journal';
@@ -433,13 +434,7 @@ const tale = story<PlaceName>(places, [
         'altar',
         ibanDead,
         undefined,
-        use('altar', 'Doll of iban', 'Well', undefined, inTemple, {
-            on: [2136, 4647],
-            expect: 'gone to rest|Iban is already dead',
-            // His bolts fall eight ticks in ten, and each hit throws the bot a tile back: only quick tries get through.
-            escape: true,
-            retry: 15,
-        }),
+        task('altar', iban, {}, inTemple, { retry: 3 }),
         eatUp('before-iban', FOOD, 60, 70, places.temple),
         task(
             'undress',
