@@ -57,9 +57,11 @@ describe('jail-magic: the runes', () => {
     });
 });
 
+const fetches = (w: World, minds: number) => next(plan, viewOf(plan, w, { bank: { 'Mind rune': minds } }));
+const after = (w: World) => next(plan, viewOf(plan, w, { last: 'betty' }));
 describe('jail-magic: the way', () => {
     test('from Ardougne by the two ships, on from each deck', () => {
-        expect(at(start(1, 2660, 3305))).toBe('sail-brimhaven');
+        expect(at(start(17, 2660, 3305))).toBe('sail-brimhaven');
         expect(at(start(1, 2774, 3234, 1))).toBe('off-at-brimhaven');
         expect(at(start(1, 2772, 3228))).toBe('cross-karamja-east');
         expect(at(start(1, 2954, 3147))).toBe('sail-sarim');
@@ -67,7 +69,19 @@ describe('jail-magic: the way', () => {
     });
 
     test('from the Paladins, upstairs in the castle, down to the harbour first', () => {
-        expect(at(start(1, 2585, 3289, 1))).toBe('down-to-harbour');
+        expect(at(start(17, 2585, 3289, 1))).toBe('down-to-harbour');
+    });
+
+    test('the Mind runes left in the bank at Ardougne come along', () => {
+        expect(fetches(start(1, 2585, 3289, 1), 40)).toBe('take-mind-runes');
+        expect(fetches(start(1, 2585, 3289, 1), 0)).toBe('down-to-harbour');
+        expect(fetches(rune(start(1, 2660, 3305), 'Mind rune', 40), 0)).toBe('sail-brimhaven');
+        expect(fetches(start(1, 2683, 3268, 1), 40)).not.toBe('take-mind-runes');
+    });
+
+    test('Betty short of Air: what there is is cast, and with none it waits by her', () => {
+        expect(after(rune(brought(shop()), 'Air rune', 30))).toBe('to-jail');
+        expect(after(brought(shop()))).toBe('betty-refill');
     });
 
     test('Betty, then the corridor, then the casts', () => {
@@ -96,6 +110,7 @@ describe('jail-magic: the way', () => {
     test('nothing left to cast is a dead end, not a wait', () => {
         const ends = plan.deadEnds!['no-casts']!;
         expect(ends(view(shop(40)))).toBe(true);
+        expect(next(plan, viewOf(plan, shop(40), { last: 'betty' }))).toBeUndefined();
         expect(ends(view(rune(shop(40), 'Chaos rune', 1)))).toBe(false);
     });
 });

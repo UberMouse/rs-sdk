@@ -2,7 +2,7 @@
 // there the pockets that pay best at each Thieving level, on food from the baker's stall; last the
 // Paladins, for the Chaos runes of the way to Magic 66. No quest and no bank first.
 import { definePlan, phase, type PlanDef, type PlanView } from '@conductor/lib/plan';
-import { inArdougne, FARES, inEast, onIsland } from '@conductor/plans/lib/sail';
+import { inArdougne, FARES, inEast, inYanilleLand, onIsland } from '@conductor/plans/lib/sail';
 import { sailWest } from '@conductor/plans/lib/sail-west';
 import {
     atStall,
@@ -14,7 +14,9 @@ import {
 } from '@conductor/plans/lib/stall-food';
 import { STALL_FOOD, TUTORIAL_FOOD, TUTORIAL_GIFTS } from '@conductor/plans/lib/named';
 import { flee } from '@conductor/plans/lib/phases';
+import { place } from '@conductor/lib/places';
 import { KNIGHT_AREA } from '@conductor/plans/lib/knights';
+import bank from '@conductor/tasks/bank';
 import items from '@conductor/tasks/items';
 import thieving from '@conductor/tasks/thieving';
 
@@ -38,6 +40,11 @@ const RUNES_A_POCKET = 2;
 const COINS_A_POCKET = 80;
 /** A Paladin catches every other try, for 3 of the 10 Hitpoints: about so much food a pocket (computed, one run ate less). */
 const FOOD_A_POCKET = 0.45;
+
+/** On the way from the quay to the market. */
+export const MIND_BANK = { ...place('bank:ardougne-south-bank').area(3), level: 0 };
+/** Below this only the tutorial's Mind runes give Magic XP (plans/jail-magic.ts), and no shop had any. */
+export const BOLTS_FROM = 17;
 
 const gifts = (v: PlanView) => TUTORIAL_GIFTS.filter(item => v.inv(item) > 0);
 const level = (v: PlanView) => v.level('Thieving');
@@ -112,6 +119,21 @@ export const freshKnights = (
                 { onFail: 'retry', maxFails: 3 },
                 { tolerance: 1 },
             ),
+            // A death here would take them, and with them the way to the first bolt.
+            phase(
+                bank,
+                { area: MIND_BANK, deposit: [{ item: 'Mind rune' }] },
+                {
+                    name: 'bank-mind-runes',
+                    when: v =>
+                        chaos > 0 &&
+                        working(v) &&
+                        v.floor === 0 &&
+                        !done(v) &&
+                        v.level('Magic') < BOLTS_FROM &&
+                        v.inv('Mind rune') > 0,
+                },
+            ),
             ...sailWest(v => !working(v) && sailing(v)),
             phase(
                 thieving,
@@ -127,7 +149,8 @@ export const freshKnights = (
             flee(
                 'to-market',
                 { x: 2660, z: 3300, level: 0 },
-                v => working(v) && !nearMarket(v),
+                // from the Guild, the loop's bank and its rocks too, for the runes' coins
+                v => (working(v) || inYanilleLand(v)) && !nearMarket(v),
                 { onFail: 'retry', maxFails: 3 },
                 { tolerance: 6 },
             ),

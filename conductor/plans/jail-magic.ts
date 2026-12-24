@@ -6,14 +6,17 @@ import { TUTORIAL_GIFTS } from '@conductor/plans/lib/named';
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { COMBAT_SPELL_NAMES, COMBAT_SPELLS } from '@conductor/lib/spells';
 import { levelForXp, xpForLevel } from '@conductor/lib/xp';
-import { inArdougne, inEast, onIsland } from '@conductor/plans/lib/sail';
+import { BOLTS_FROM, MIND_BANK } from '@conductor/plans/fresh-knights';
+import { deckAt, inArdougne, inEast, onIsland } from '@conductor/plans/lib/sail';
 import { sailEast } from '@conductor/plans/lib/sail-east';
 import { xpOf } from '@conductor/plans/lib/ironman';
-import { F, walk } from '@conductor/plans/lib/phases';
+import { F, upTo, walk } from '@conductor/plans/lib/phases';
 import { shopping } from '@conductor/plans/lib/shelves';
 import { wears } from '@conductor/plans/lib/view';
 import castPen, { bestSpell, type SpellName } from '@conductor/tasks/cast-pen';
+import bank from '@conductor/tasks/bank';
 import items from '@conductor/tasks/items';
+import wait from '@conductor/tasks/wait';
 
 const GOAL = 66;
 const BETTY = { x: 3012, z: 3259 };
@@ -85,7 +88,9 @@ const cramped = (v: PlanView) => {
     return v.free <= [...kinds].filter(item => v.inv(item) === 0).length;
 };
 const trained = (v: PlanView) => v.level('Magic') >= GOAL;
-const stocked = (v: PlanView) => castable(v) && short(v, true).length === 0;
+/** All she has of what is short, when it pays for a cast at all: the pack is cast empty, and she is asked again. */
+const partly = (v: PlanView) => looked(v) && bestSpell(v.state, COMBAT_SPELL_NAMES) !== undefined;
+const stocked = (v: PlanView) => castable(v) && (short(v, true).length === 0 || partly(v));
 /** At the bars the pack is cast empty first: the runes were counted from averages. */
 const atBars = (v: PlanView) =>
     v.within({ ...CORRIDOR, radius: 1 }) && bestSpell(v.state, COMBAT_SPELL_NAMES) !== undefined;
@@ -97,8 +102,22 @@ export default definePlan({
     until: trained,
     // Nothing to cast, and no shop has any: back to the Paladins (plans/more-chaos.ts).
     deadEnds: { 'no-casts': v => onFoot(v) && !castable(v) },
-    progress: v => `${magic(v)}|${v.coins}`,
+    progress: v => `${magic(v)}|${v.coins}|${v.runs('betty')}`,
     phases: [
+        // plans/fresh-knights.ts left them there
+        phase(
+            bank,
+            { area: MIND_BANK, withdraw: [upTo('Mind rune', 1_000)] },
+            {
+                name: 'take-mind-runes',
+                when: v =>
+                    inArdougne(v) &&
+                    !deckAt(2676, 2690, 3260, 3280)(v) &&
+                    v.level('Magic') < BOLTS_FROM &&
+                    v.inv('Mind rune') === 0 &&
+                    v.bank('Mind rune') !== 0,
+            },
+        ),
         ...sailEast(v => !trained(v) && (inArdougne(v) || onIsland(v) || v.floor === 1)),
         phase(
             castPen,
@@ -111,7 +130,8 @@ export default definePlan({
                 name: 'cast',
                 when: v => onFoot(v) && atBars(v),
                 onFail: 'retry',
-                maxFails: 4,
+                // others at every cell: it goes on asking for an hour
+                maxFails: 40,
             },
         ),
         walk('to-jail', CORRIDOR, v => onFoot(v) && stocked(v), F(3), { tolerance: 0 }),
@@ -120,9 +140,11 @@ export default definePlan({
             when: v => onFoot(v) && cramped(v) && gifts(v).length > 0,
             obtains: [],
         }),
+        // her Air gone, without which nothing is cast
+        phase(wait, { ticks: 100 }, { name: 'betty-refill', when: v => onFoot(v) && castable(v) && looked(v) }),
         shopping(v => ({ npc: 'Betty', at: BETTY, patience: 0, buy: short(v, looked(v)) }), {
             name: 'betty',
-            when: v => onFoot(v),
+            when: v => onFoot(v) && castable(v),
             obtains: ['Air rune', 'Fire rune', 'Water rune', 'Earth rune'],
             onFail: 'retry',
             maxFails: 4,

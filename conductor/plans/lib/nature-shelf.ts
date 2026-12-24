@@ -24,6 +24,13 @@ const BASE = 20;
 /** A load of the loop: its runes, and what its five platebodies are alched for. */
 const LOAD = 30;
 const LOAD_COINS = 1_680;
+/** Nature runes `coins` pay for from the shelf as last seen, up to `most`. */
+export const naturesFor = (v: PlanView, coins: number, most: number): number => {
+    const gone = FULL - Math.min(FULL, onShelf(v) ?? FULL);
+    let n = 0;
+    for (let left = coins; n < most && left >= runePrice(BASE, gone + n); n++) left -= runePrice(BASE, gone + n);
+    return n;
+};
 /** The purse the Knights are left with at the least. */
 export const LEAST_COINS = 5_000;
 

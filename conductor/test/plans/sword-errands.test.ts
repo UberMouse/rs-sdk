@@ -2,6 +2,8 @@
 // after it.
 import { describe, expect, test } from 'bun:test';
 import backEast from '../../plans/back-east';
+import shellTrip from '../../plans/shell-trip';
+import stallSword from '../../plans/knights-sword-stall';
 import swordPie from '../../plans/sword-pie';
 import smithing15 from '../../plans/smithing-15';
 import { next, paramsOf, type Past, viewOf } from '../view';
@@ -61,11 +63,11 @@ const yanille = () => at(2612, 3092);
 const shopper = () => yanille().inv('Coins', 500, { id: 995 }).inv('Iron bar', 2, { id: 2351 });
 
 describe('back-east', () => {
-    test('bank, shop, sink, dough and shell, twice', () => {
+    test('bank, shop, sink, dough and shell, for each', () => {
         const past = { ran: ['pack'] };
         expect(east(yanille())).toBe('pack');
         expect(east(shopper(), past)).toBe('shop-frenita');
-        const bought = shopper().inv('Pie dish', 2, DISH).inv('Pot of flour', 2, FLOUR);
+        const bought = shopper().inv('Pie dish', 3, DISH).inv('Pot of flour', 3, FLOUR);
         expect(east(bought.inv('Jug', 1, { id: 1935 }), past)).toBe('fill-jug');
         expect(east(bought.inv('Jug of water', 1, { id: 1937 }), past)).toBe('dough');
         const second = shopper().inv('Pie shell', 1, SHELL).inv('Pie dish', 1, DISH);
@@ -74,15 +76,54 @@ describe('back-east', () => {
 
     test('the second round asks Frenita only for what is missing', () => {
         const w = shopper().inv('Pie shell', 1, SHELL).inv('Pot of flour', 1, FLOUR).inv('Jug', 1, { id: 1935 });
-        expect(paramsOf(backEast, 'shop-frenita', viewOf(backEast, w)).buy).toEqual([{ item: 'Pie dish', count: 1 }]);
+        expect(paramsOf(backEast, 'shop-frenita', viewOf(backEast, w)).buy).toMatchObject([
+            { item: 'Pie dish', count: 2 },
+            { item: 'Pot of flour', count: 1 },
+        ]);
     });
 
-    test('with two shells to the market for food, then the ship', () => {
-        expect(east(shopper().inv('Pie shell', 2, SHELL))).toBe('to-market');
+    test('with its shells to the market for food, then the ship', () => {
+        expect(east(shopper().inv('Pie shell', 3, SHELL))).toBe('to-market');
         const ardougne = at(2660, 3305).inv('Coins', 400, { id: 995 }).inv('Pie shell', 2, SHELL);
         expect(east(ardougne.inv('Cake', 5, { id: 1891 }))).toBe('sail-brimhaven');
         // a restart past Yanille does not go back for a shell
         expect(east(at(2660, 3305).inv('Cake', 5, { id: 1891 }).inv('Coins', 400, { id: 995 }))).toBe('sail-brimhaven');
+    });
+
+    test("from the loop's rocks, between Yanille and Ardougne: to Yanille, or on when packed", () => {
+        expect(east(at(2631, 3142))).toBe('pack');
+        expect(east(at(2631, 3199))).toBe('pack');
+        expect(east(at(2631, 3142).inv('Pie shell', 3, SHELL))).toBe('to-market');
+    });
+
+    test('a dish sold out: it waits by the counter and asks again', () => {
+        const last = { phase: 'shop-frenita', status: 'failed', reason: 'sold out' } as const;
+        expect(east(shopper(), { failed: ['shop-frenita'], last })).toBe('shop-frenita-refill');
+    });
+});
+
+const trip = (w: World) => next(shellTrip, viewOf(shellTrip, w, { bank: {} }));
+const purse = (x: number, z: number) => at(x, z).inv('Coins', 400, { id: 995 }).inv('Iron bar', 2, { id: 2351 });
+const cakes = (w: World) => w.inv('Cake', 6, { id: 1891 });
+describe('shell-trip', () => {
+    test('west without a shell, whatever food is held, and east with them', () => {
+        expect(trip(purse(3020, 3300))).toBe('sail-musa');
+        expect(trip(purse(2772, 3228))).toBe('sail-ardougne');
+        expect(trip(cakes(purse(2683, 3271)))).toBe('to-frenita');
+        expect(trip(cakes(purse(2566, 3098)))).toBe('shop-frenita');
+        const full = cakes(purse(2566, 3098)).inv('Pie shell', 3, SHELL);
+        expect(trip(full)).toBe('to-harbour');
+        expect(trip(cakes(purse(2683, 3271)).inv('Pie shell', 3, SHELL))).toBe('sail-brimhaven');
+    });
+});
+
+const ladder = (hp: number) =>
+    at(3009, 3150).player({ hp, maxHp: 45 }).quests({ squire: 'started' }).inv('Cake', 3, { id: 1891 });
+const descent = (hp: number) => next(stallSword, viewOf(stallSword, ladder(hp), { bank: { 'Iron bar': 2 } }));
+describe('knights-sword-stall', () => {
+    test('hurt, it eats its cakes before it goes down', () => {
+        expect(descent(20)).toBe('eat-before-descent');
+        expect(descent(40)).toBe('enter-dungeon');
     });
 });
 
@@ -126,5 +167,6 @@ describe('sword-pie', () => {
         const ends = swordPie.deadEnds!['no-shell']!;
         expect(ends(viewOf(swordPie, at(3014, 3215)))).toBe(true);
         expect(ends(viewOf(swordPie, sarim()))).toBe(false);
+        expect(pie(at(3014, 3215, { Cooking: 5 }).inv('Coins', 300, { id: 995 }))).toBeUndefined();
     });
 });

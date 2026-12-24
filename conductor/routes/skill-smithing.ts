@@ -12,7 +12,7 @@ import { ownsStaff } from '@conductor/plans/guild-look';
 import { REDBERRY_PIE } from '@conductor/plans/lib/named';
 import { inArdougne, inEast } from '@conductor/plans/lib/sail';
 import { begun } from '@conductor/plans/lib/view';
-import { LEAST_COINS } from '@conductor/plans/lib/nature-shelf';
+import { NATURE, natureCoins } from '@conductor/plans/lib/nature-shelf';
 import { MORE_CHAOS } from '@conductor/plans/more-chaos';
 import talk from '@conductor/tasks/talk';
 
@@ -33,6 +33,10 @@ const opened = (v: PlanView) =>
     casting(v) ||
     (v.inv('Chaos rune') >= JAIL_CHAOS &&
         (v.coins >= FIRST_STOP_COINS || !inArdougne(v) || v.inv('Air rune') >= BOUGHT_AIR));
+/** The coins for a full shelf's runes, the least the plan ends at, or the runes they bought: one with 5,000 is still short. */
+const RUNES_BOUGHT = 300;
+const coined = (v: PlanView) => v.coins >= natureCoins(v) || v.inv(NATURE) >= RUNES_BOUGHT;
+const pied = (v: PlanView) => v.inv(REDBERRY_PIE) > 0;
 /** The loop has begun: nothing else takes Smithing past the bronze's 17 before the sword. */
 const looping = (v: PlanView) => v.level('Smithing') >= 25;
 
@@ -83,7 +87,7 @@ const legs: Leg[] = [
         name: 'nature-coins',
         plan: 'market-coins',
         // the plan's own `until` ends it, at what the shelf's count makes the runes cost
-        until: v => v.coins >= LEAST_COINS || looping(v),
+        until: v => looping(v) || coined(v),
         deadEnds: ['short-shelf'],
         standIn: 'smithing-loop',
         maxTicks: 9_000,
@@ -100,7 +104,7 @@ const legs: Leg[] = [
     {
         name: 'nature-coins-2',
         plan: 'market-coins',
-        until: v => v.coins >= LEAST_COINS || magicDone(v) || sword(v),
+        until: v => magicDone(v) || sword(v) || coined(v),
         deadEnds: ['short-shelf'],
         standIn: 'smithing-loop',
         maxTicks: 9_000,
@@ -113,12 +117,31 @@ const legs: Leg[] = [
         standIn: 'smithing-loop',
         maxTicks: 25_000,
     },
-    { name: 'back-east', plan: 'back-east', until: v => inEast(v) || sword(v), maxTicks: 2_500 },
+    {
+        name: 'back-east',
+        plan: 'back-east',
+        // not on the ship's deck in Port Sarim
+        until: v => sword(v) || (inEast(v) && v.floor === 0),
+        maxTicks: 2_500,
+    },
     {
         name: 'sword-prep',
         plan: 'sword-pie',
         deadEnds: ['no-shell'],
-        until: v => sword(v) || (v.inv(REDBERRY_PIE) > 0 && v.inv('Iron bar') >= 2),
+        until: v => sword(v) || (pied(v) && v.inv('Iron bar') >= 2),
+        maxTicks: 5_000,
+    },
+    // Every shell burnt.
+    {
+        name: 'more-shells',
+        plan: 'shell-trip',
+        until: v => sword(v) || pied(v) || v.inv('Pie shell') + v.inv('Uncooked berry pie') > 0,
+        maxTicks: 4_000,
+    },
+    {
+        name: 'sword-prep-2',
+        plan: 'sword-pie',
+        until: v => sword(v) || (pied(v) && v.inv('Iron bar') >= 2),
         maxTicks: 5_000,
     },
     {

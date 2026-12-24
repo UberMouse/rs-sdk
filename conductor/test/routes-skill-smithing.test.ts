@@ -15,6 +15,8 @@ const at = (x: number, z: number, coins: number, level = 0) =>
         .inv('Coins', coins, { id: 995 });
 const chaos = (w: World) => w.inv('Chaos rune', JAIL_CHAOS, { id: 562 });
 
+const until = (name: string, w: World) =>
+    route.legs.find(l => l.name === name)!.until(viewOf(guildLook, w, { bank: {} }));
 describe('skill-smithing: a restart before the first cast', () => {
     test('at Ardougne short of coins or runes: the first stop goes on', () => {
         expect(leg(at(2660, 3305, FIRST_STOP_COINS))).toBe('first-coins');
@@ -27,6 +29,24 @@ describe('skill-smithing: a restart before the first cast', () => {
         expect(leg(chaos(at(3011, 3200, 8_680)))).toBe('magic-66');
         const back = chaos(at(2650, 3308, 8_600)).inv('Air rune', 386, { id: 556 });
         expect(leg(back)).toBe('magic-66');
+    });
+
+    test('back in the east only off the ship', () => {
+        expect(until('back-east', at(3031, 3217, 100, 1))).toBe(false);
+        expect(until('back-east', at(3029, 3217, 100))).toBe(true);
+    });
+
+    test("5,000 coins are not yet the runes' coins", () => {
+        expect(until('nature-coins', at(2660, 3305, 5_000))).toBe(false);
+        expect(until('nature-coins', at(2660, 3305, 60_000))).toBe(true);
+        expect(until('nature-coins', at(2595, 3088, 100, 1).inv('Nature rune', 600, { id: 561 }))).toBe(true);
+    });
+
+    test('every shell burnt: a trip for more, then the pie again', () => {
+        const burnt = at(3039, 3366, 300);
+        expect(until('more-shells', burnt)).toBe(false);
+        expect(until('more-shells', burnt.inv('Pie shell', 1, { id: 2315 }))).toBe(true);
+        expect(until('more-shells', burnt.inv('Redberry pie', 1, { id: 2325 }))).toBe(true);
     });
 
     test('no leg may wait for a shelf logged out', () => {

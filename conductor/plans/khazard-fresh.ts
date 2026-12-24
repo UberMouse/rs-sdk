@@ -3,6 +3,7 @@
 // the Magic Guild, beside the Yanille anvil. It starts at Smithing 15 and Mining 31. When the Guild's shelf does not reach Magic 99 it ends `short-shelf`.
 import { definePlan, levelAtLeast, phase, type PlanView } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
+import { ownsStaff } from '@conductor/plans/guild-look';
 import khazard from '@conductor/plans/khazard-platebodies';
 import { barsShort, buyEntries, GUILD_STORE, owned, runePrice } from '@conductor/plans/lib/ironman';
 import { IRON_PLATEBODY } from '@conductor/plans/lib/named';
@@ -13,7 +14,6 @@ import bank from '@conductor/tasks/bank';
 import shop from '@conductor/tasks/shop';
 import travel from '@conductor/tasks/travel';
 
-const STAFF = 'Staff of fire';
 /** A load's 25 casts and its 5 platebodies. */
 const LOAD = 30;
 /** What a load costs at an emptied shelf's price (20 a rune, six times over): with less a visit brings under a load. */
@@ -23,10 +23,9 @@ const ROCKS = { x: 2631, z: 3142 };
 /** khazard-platebodies' ways to leave platebodies unalched while the runes do not cover all of Smithing. */
 const LEFT_OUT = new Set(['to-mine-dropping', 'drop-rest']);
 
-/** Before the runes take the last coin. */
-const staff = (v: PlanView) =>
-    v.held(STAFF) + (v.bank(STAFF) ?? 0) === 0 ? [{ item: STAFF, count: 1, minCount: 0 }] : [];
 const inStore = (v: PlanView) => v.within({ ...GUILD_STORE, radius: 6 });
+const STAFF = 'Staff of fire';
+const STAFF_COINS = 2_000;
 /** Between two loads: nothing to heat or to forge is held. */
 const between = (v: PlanView) => v.inv('Iron ore') + v.inv('Iron bar') === 0;
 /** Under this the counter has sold all the purse pays for. */
@@ -36,6 +35,8 @@ const forges = (v: PlanView) => v.level('Smithing') >= 33;
 const NEAR_YANILLE = 3105;
 /** Nobody has looked yet: the shelf is seen before the first load. */
 const unseen = (v: PlanView) => onShelf(v) === undefined;
+/** The staff is owned, or the shelf last seen had the runes for a few loads with it. */
+const staffPays = (v: PlanView) => ownsStaff(v) || (onShelf(v) ?? Infinity) >= 3 * LOAD;
 const justBought = (v: PlanView) => v.last?.phase === 'top-up';
 
 // The method's figures are of khazard-platebodies alone.
@@ -53,6 +54,7 @@ export function natureLoop(name: string, goal: 'Magic' | 'Smithing') {
         !trained(v) &&
         short(v) > 0 &&
         !justBought(v) &&
+        staffPays(v) &&
         (inStore(v)
             ? v.coins >= COUNTER_COINS
             : between(v) && low(v) && (unseen(v) || owned(v, 'Coins') >= VISIT_COINS));
@@ -80,16 +82,22 @@ export function natureLoop(name: string, goal: 'Magic' | 'Smithing') {
                 { name: 'take-coins', when: v => topUp(v) && !inStore(v) && (v.bank('Coins') ?? 0) > 0 },
             ),
             phase(travel, { to: GUILD_STORE, tolerance: 3 }, { name: 'to-store', when: v => topUp(v) && !inStore(v) }),
+            // Without it no rune heats anything, so it is paid for before them. Two on the shelf, one back in 1,000 ticks.
             phase(
                 shop,
-                v => ({ npc: 'Magic Store owner', patience: 0, buy: [...staff(v), ...buyEntries(NATURE, short(v))] }),
                 {
-                    name: 'top-up',
-                    when: v => topUp(v) && inStore(v),
-                    onFail: 'continue',
-                    obtains: [NATURE, STAFF],
+                    npc: 'Magic Store owner',
+                    patience: 1_050,
+                    buy: [{ item: STAFF, count: 1, maxUnitPrice: STAFF_COINS }],
                 },
+                { name: 'staff', when: v => topUp(v) && inStore(v) && !ownsStaff(v), onFail: 'continue' },
             ),
+            phase(shop, v => ({ npc: 'Magic Store owner', patience: 0, buy: buyEntries(NATURE, short(v)) }), {
+                name: 'top-up',
+                when: v => topUp(v) && inStore(v) && ownsStaff(v),
+                onFail: 'continue',
+                obtains: [NATURE],
+            }),
             // Too early for the anvil: banked beside it, they are the spares the loop takes one of a load.
             phase(
                 bank,

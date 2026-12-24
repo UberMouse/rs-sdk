@@ -1,11 +1,12 @@
 // A fresh account's opening: which pocket or ship comes next, from every place on the way, as after a restart there.
 import { describe, expect, test } from 'bun:test';
 import plan, { FIRST_STOP_COINS, JAIL_CHAOS } from '../../plans/fresh-knights';
+import marketCoins from '../../plans/market-coins';
 import { viewOf, next } from '../view';
 import { type World, world } from '../world';
 
 const start = (thieving: number, coins: number, x: number, z: number, level = 0): World => {
-    const w = world().player({ at: { x, z, level } }).skill('Thieving', thieving);
+    const w = world().player({ at: { x, z, level } }).levels({ Thieving: thieving, Magic: 1 });
     return coins > 0 ? w.inv('Coins', coins, { id: 995 }) : w;
 };
 const fed = (w: World) =>
@@ -17,6 +18,7 @@ const chaos = (w: World, n: number) => w.inv('Chaos rune', n, { id: 562 });
 const over = (coins: number, runes: number) =>
     plan.until!(viewOf(plan, start(80, coins, 2660, 3305).inv('Chaos rune', runes, { id: 562 })));
 
+const from = (x: number, z: number, level = 0) => next(marketCoins, viewOf(marketCoins, start(93, 700, x, z, level)));
 describe('fresh-knights', () => {
     test('Men first, until the level and both fares are there', () => {
         expect(at(start(1, 25, 3222, 3218))).toBe('men');
@@ -63,6 +65,19 @@ describe('fresh-knights', () => {
         const hall = chaos(start(85, FIRST_STOP_COINS, 2585, 3289, 1), 100);
         expect(at(hall.inv('Cake', 1, { id: 1891 }))).toBe('paladins');
         expect(at(hall)).toBe('stock-up');
+    });
+
+    test("the runes' coins: to the market from the Guild upstairs, Yanille's bank and the loop's rocks", () => {
+        expect([from(2595, 3088, 1), from(2613, 3092), from(2631, 3142), from(2631, 3200)]).toEqual(
+            Array(4).fill('to-market'),
+        );
+        expect(from(2683, 3268, 1)).toBe('off-at-ardougne');
+    });
+
+    test("the tutorial's Mind runes go into the bank before the first pocket", () => {
+        const runes = start(25, 0, 2683, 3271).inv('Mind rune', 40, { id: 558 });
+        expect(at(runes)).toBe('bank-mind-runes');
+        expect(next(marketCoins, viewOf(marketCoins, runes))).toBe('to-market');
     });
 
     test('done at its coins with the Chaos runes for the jail', () => {

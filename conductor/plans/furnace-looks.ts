@@ -25,10 +25,14 @@ const inStore = (v: PlanView) => v.within({ ...GUILD_STORE, radius: 6 });
 /** The first is due at a hundred bars: the loop before saw the shelf empty. */
 const due = (v: PlanView) =>
     v.level('Smithing') < 99 &&
+    !natures(v) &&
     barsShort(v) >= WORTH_A_MOVE &&
     owned(v, 'Iron bar') >= BARS_A_LOOK * (v.count(LOOKED) + 1) &&
     v.inv('Iron ore') + v.inv('Iron bar') === 0 &&
     owned(v, 'Coins') >= LOOK_COINS;
+
+/** Enough for the loop: nothing here is done any more, or the furnace's phases would never let the plan end. */
+const natures = (v: PlanView) => barsShort(v) > 0 && owned(v, NATURE) >= Math.min(WORTH_A_MOVE, barsShort(v));
 
 // The method's figures are of furnace-platebodies alone.
 const { method: _, ...base } = furnace;
@@ -39,7 +43,7 @@ export default definePlan({
     description: `${furnace.description}; now and then a look for Nature runes at the Magic Guild`,
     deadEnds: {
         ...furnace.deadEnds,
-        natures: v => owned(v, NATURE) >= Math.min(WORTH_A_MOVE, barsShort(v)) && barsShort(v) > 0,
+        natures,
     },
     keptCounts: [LOOKED],
     progress: v => `${xpOf(v, 'Smithing')}|${xpOf(v, 'Mining')}|${owned(v, NATURE)}`,
@@ -61,6 +65,6 @@ export default definePlan({
             { name: 'look-coins', when: v => due(v) && !inStore(v) && (v.bank('Coins') ?? 0) > 0 },
         ),
         phase(travel, { to: GUILD_STORE, tolerance: 3 }, { name: 'to-store', when: v => due(v) && !inStore(v) }),
-        ...furnace.phases,
+        ...furnace.phases.map(p => ({ ...p, when: (v: PlanView) => !natures(v) && (p.when?.(v) ?? true) })),
     ],
 });

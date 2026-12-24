@@ -5,6 +5,7 @@ import guildLook from '../../plans/guild-look';
 import plan from '../../plans/khazard-fresh';
 import smithing from '../../plans/khazard-smithing';
 import { GUILD_TITLE, natureCoins, naturesForMagic, shortShelf } from '../../plans/lib/nature-shelf';
+import { TRIP_PURSE } from '../../plans/lib/sail';
 import marketCoins from '../../plans/market-coins';
 import { xpForLevel } from '../../lib/xp';
 import type { PlanDef } from '../../lib/plan';
@@ -94,17 +95,37 @@ describe('the branch', () => {
     });
 });
 
+const over = (w: World, past: Past = {}) => guildLook.until!(view(guildLook, w, past));
 describe('guild-look', () => {
     const fresh = world().player(STORE).levels(LEVELS).inv('Coins', 4_000, { id: 995 });
-    test('goes there, looks once, and is over with the staff', () => {
+    const staffed = fresh.equipment({ name: 'Staff of fire', id: 1387 });
+    test('goes there, buys the staff, then runes, and is over', () => {
         expect(next(guildLook, view(guildLook, anvil(0)))).toBe('to-store');
-        expect(next(guildLook, view(guildLook, fresh))).toBe('look');
-        const staffed = fresh.equipment({ name: 'Staff of fire', id: 1387 });
-        expect(guildLook.until!(view(guildLook, staffed, { counted: ['looked'] }))).toBe(true);
+        expect(next(guildLook, view(guildLook, fresh))).toBe('staff');
+        expect(next(guildLook, view(guildLook, staffed))).toBe('look');
+        expect(over(staffed)).toBe(false);
+        expect(over(staffed, { counted: ['looked'] })).toBe(true);
     });
 
-    test('no staff on the shelf is said, not waited for', () => {
-        expect(deadEnds(guildLook, fresh, { counted: ['looked'] })).toEqual(['no-staff']);
+    test("the runes leave the purse of the Knight's Sword's errands, and a bare shelf is over at once", () => {
+        const buy = paramsOf(guildLook, 'look', view(guildLook, staffed, { shelves: shelf(1000) })).buy;
+        const [{ count }] = buy as [{ count: number }];
+        // 3,360 coins at 20 and 1% more a rune
+        expect(count).toBeGreaterThan(95);
+        expect(count).toBeLessThan(115);
+        const poorer = world().player(STORE).levels(LEVELS).inv('Coins', TRIP_PURSE, { id: 995 });
+        expect(over(poorer.equipment({ name: 'Staff of fire', id: 1387 }))).toBe(true);
+    });
+
+    test('no staff on the shelf is said, not waited for, and no coin goes into runes', () => {
+        const past = { counted: ['asked'] };
+        expect(deadEnds(guildLook, fresh, past)).toEqual(['no-staff']);
+        expect(next(guildLook, view(guildLook, fresh, past))).toBeUndefined();
+    });
+
+    test('nor in the loop: the staff first', () => {
+        const kitted = fresh.inv('Hammer', 1, { id: 2347 }).inv('Adamant pickaxe', 1, { id: 1271 });
+        expect(at(kitted, { bank: {} })).toBe('staff');
     });
 });
 /** Twenty bars at the anvil. */

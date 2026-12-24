@@ -1,4 +1,4 @@
-// The Redberry pie of the Knight's Sword from two pie shells (plans/back-east.ts): sardines and the one Redberry of a shelf at
+// The Redberry pie of the Knight's Sword from pie shells (plans/back-east.ts): sardines and the one Redberry of a shelf at
 // Port Sarim, then a Falador range on the way to the Squire. At Cooking 10, the least it takes, a pie burns every other time;
 // a dozen sardines on the same range first make that one in five.
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
@@ -6,6 +6,7 @@ import { PICKAXE } from '@conductor/lib/intents';
 import { xpOf } from '@conductor/plans/lib/ironman';
 import { REDBERRY_PIE } from '@conductor/plans/lib/named';
 import { buy, combine, interactUse } from '@conductor/plans/lib/phases';
+import { ASKS_AGAIN, refill, visits } from '@conductor/plans/lib/refill';
 import cooking from '@conductor/tasks/cooking';
 import items from '@conductor/tasks/items';
 import mining from '@conductor/tasks/mining';
@@ -34,16 +35,19 @@ const cooks = (v: PlanView) => v.level('Cooking') >= COOKING || (pastry(v) && ra
 /** The berry is in hand, or already in the shell. */
 const berried = (v: PlanView) => v.inv('Redberries') + uncooked(v) > 0;
 const pie = (v: PlanView) => v.inv(REDBERRY_PIE) > 0;
+/** With every shell burnt nothing else is worth doing here. */
+const crusted = (v: PlanView) => pie(v) || uncooked(v) + v.inv('Pie shell') > 0;
 const barred = (v: PlanView) => v.inv('Iron bar') >= 2;
 
 export default definePlan({
     name: 'sword-pie',
-    description: "The Knight's Sword's Redberry pie from two pie shells, and two iron bars if none were brought",
+    description: "The Knight's Sword's Redberry pie from pie shells, and two iron bars if none were brought",
     until: v => pie(v) && barred(v),
-    progress: v => `${xpOf(v, 'Cooking')}|${xpOf(v, 'Mining')}|${v.state.inventory.map(i => i.name)}`,
-    // Both shells burnt: the dishes are a ship away, and the route says so.
-    deadEnds: { 'no-shell': v => !pie(v) && uncooked(v) + v.inv('Pie shell') === 0 },
-    kit: [{ item: PICKAXE }, { item: 'Pie shell' }, { item: 'Coins', count: 200 }],
+    progress: v =>
+        `${xpOf(v, 'Cooking')}|${xpOf(v, 'Mining')}|${v.state.inventory.map(i => i.name)}|${visits(v, 'shop-berries')}`,
+    // Every shell burnt: the dishes are a ship away (plans/shell-trip.ts).
+    deadEnds: { 'no-shell': v => !crusted(v) },
+    kit: [{ item: PICKAXE }, { item: 'Coins', count: 200 }],
     phases: [
         phase(items, v => ({ drop: crockery(v).map(item => ({ item: `^${item}$`, count: v.inv(item) })) }), {
             name: 'spare',
@@ -54,7 +58,7 @@ export default definePlan({
         phase(
             smithing,
             { mode: 'smelt', bar: 'iron', area: FURNACE },
-            { name: 'smelt-iron', when: v => !barred(v) && v.inv('Iron ore') > 0 && berried(v) },
+            { name: 'smelt-iron', when: v => crusted(v) && !barred(v) && v.inv('Iron ore') > 0 && berried(v) },
         ),
         combine(
             'berries',
@@ -67,23 +71,24 @@ export default definePlan({
             GERRANT,
             // one slot stays for the Redberries
             v => [{ item: 'Raw sardine', count: Math.max(1, Math.min(SARDINES, v.free - 1)) }],
-            v => !pastry(v) && raw(v) === 0,
+            v => crusted(v) && !pastry(v) && raw(v) === 0,
             { obtains: ['Raw sardine'] },
         ),
+        refill('shop-berries'),
         buy(
             'shop-berries',
             'Wydin',
             WYDIN,
             [{ item: 'Redberries', count: 1 }],
             v => !pie(v) && !berried(v) && v.inv('Pie shell') > 0,
-            { obtains: ['Redberries'] },
+            { ...ASKS_AGAIN, obtains: ['Redberries'] },
         ),
         phase(
             mining,
             { rock: 'iron', onFull: 'stop', area: MINE },
             {
                 name: 'mine-iron',
-                when: v => !barred(v) && v.inv('Iron ore') === 0,
+                when: v => crusted(v) && !barred(v) && v.inv('Iron ore') === 0,
                 until: v => v.inv('Iron ore') >= IRON,
             },
         ),

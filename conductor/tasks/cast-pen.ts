@@ -93,6 +93,12 @@ function pick(ctx: Ctx): NearbyNpc | undefined {
     );
 }
 
+/** `waitTicks` without a cast that landed: every target was somebody else's. */
+const waitedOut = ({ state, memory, params }: Ctx): Outcome =>
+    state().tick - (memory.idleSince ?? state().tick) >= params.waitTicks
+        ? { fail: `no free target for ${params.waitTicks} ticks`, code: 'no-target' }
+        : undefined;
+
 /**
  * Clicks an open page away. A level-up opened during the cast delay drops the next cast with no message (28 of 135 at the
  * jail, 9 ticks each until it was sent again), and the delay has the ticks to spare.
@@ -171,22 +177,28 @@ export default defineTask({
             *run(ctx): Op<Outcome> {
                 const npc = pick(ctx)!;
                 const spell = bestSpell(ctx.state(), ctx.params.spells)!;
-                ctx.memory.idleSince = null;
                 const r = yield* cast(ctx, npc, COMBAT_SPELLS[spell].component, spell);
                 if (r.ok) {
                     CAST_FAILS.clear(ctx);
                     ctx.memory.casts++;
+                    ctx.memory.idleSince = null;
                     ctx.memory.last = { tick: ctx.state().tick, index: npc.index };
                     return;
                 }
                 yield* log(`cast ${spell} on ${npc.name} failed: ${r.message}`);
                 if (r.reason === 'no-runes' || r.reason === 'level') return { fail: r.message, code: 'no-runes' };
+                // no cast lands: time without a free target, however many are tried
+                ctx.memory.idleSince ??= ctx.state().tick;
                 // Killed or gone before the cast landed: the next one is due at once.
                 if (r.reason === 'target-gone') return;
                 // Not after a cast a page dropped: the target is as good as before.
                 if (r.reason !== 'timeout' || !ctx.state().dialog.isOpen)
                     ctx.memory.passed.set(npc.index, ctx.state().tick + PASS_OVER_TICKS);
-                if (r.reason === 'others-fight') return;
+                if (r.reason === 'others-fight') {
+                    // theirs now: another one first, also once the ticks it is passed over are up
+                    if (ctx.memory.last) ctx.memory.last = { ...ctx.memory.last, index: -1 };
+                    return waitedOut(ctx);
+                }
                 return CAST_FAILS.miss(ctx, r.message);
             },
         },
@@ -196,8 +208,8 @@ export default defineTask({
             *run(ctx): Op<Outcome> {
                 const { tick } = ctx.state();
                 ctx.memory.idleSince ??= tick;
-                if (tick - ctx.memory.idleSince >= ctx.params.waitTicks)
-                    return { fail: `no free target for ${ctx.params.waitTicks} ticks`, code: 'no-target' };
+                const over = waitedOut(ctx);
+                if (over) return over;
                 yield* wait('a target', s => s.dialog.isOpen || pick(ctx) !== undefined, 5);
             },
         },

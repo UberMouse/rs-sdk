@@ -87,6 +87,15 @@ describe('cast-pen: the targets', () => {
         expect(casts(r.sends).slice(0, 2)).toEqual(['cast Wind Blast on Black Knight', 'cast Wind Blast on Pirate']);
     });
 
+    test('every one of them in a fight of others: it ends, however often one seems free', async () => {
+        const r = await simulate(castPen, {
+            params: { ...params, waitTicks: 40 },
+            timeline: jail(41).series(80, w => w.message('Someone else is fighting that.')),
+            stops: after(80),
+        });
+        expect(r.result.code).toBe('no-target');
+    });
+
     test('with nobody to cast at it waits, then fails by code', async () => {
         const empty = world()
             .player({ at: { x: 3012, z: 3191 } })

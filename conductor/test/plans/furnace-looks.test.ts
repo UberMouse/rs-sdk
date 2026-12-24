@@ -1,6 +1,8 @@
 // furnace-looks: when it leaves the furnace for a look at the Nature shelf, and when it hands over to the loop.
 import { describe, expect, test } from 'bun:test';
 import plan from '../../plans/furnace-looks';
+import loop from '../../plans/khazard-smithing';
+import route from '../../routes/skill-smithing';
 import { next, type Past, viewOf } from '../view';
 import { type World, world } from '../world';
 
@@ -21,6 +23,7 @@ const packed = (attack: number) =>
         .levels({ Smithing: 87, Mining: 60, Magic: 70, Attack: attack })
         .inv('Adamant pickaxe', 1, { id: 1271 });
 
+const bought = (n: number) => rocks().inv('Nature rune', n, { id: 561 });
 describe('furnace-looks', () => {
     test('a look every hundred bars, on the coins in the bank', () => {
         expect(at(rocks())).toBe('look-coins');
@@ -50,5 +53,14 @@ describe('furnace-looks', () => {
     test('three loads of runes hand over to the loop; fewer do not', () => {
         expect(ends(74)).toBe(false);
         expect(ends(75)).toBe(true);
+    });
+
+    test('75 bought: no phase of the furnace is left, the plan ends, and the loop plays', () => {
+        expect(at(bought(74))).toBeDefined();
+        expect(at(bought(75))).toBeUndefined();
+        expect(route.legs.find(l => l.name === 'smithing-furnace')!.deadEnds).toContain('natures');
+        const kit = bought(75).inv('Hammer', 1, { id: 2347 }).equipment({ name: 'Staff of fire', id: 1387 });
+        expect(next(loop, viewOf(loop, kit, { bank }))).toBeDefined();
+        expect(loop.deadEnds!['no-natures']!(viewOf(loop, kit, { bank }))).toBe(false);
     });
 });
