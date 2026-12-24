@@ -64,6 +64,14 @@ describe('shield-of-arrav begun again', () => {
         const again = { failed: 'hand-half', ran: ['certificate', 'hand-half'] };
         expect(next(main, SQUARE, held, JOINED, again)).toBe('certificate');
     });
+
+    test('key and half in the bank are fetched after a failed wait too, and not once the deal is made', () => {
+        const bank = { Key: 1, 'Broken shield': 1 };
+        const fetched = next(main, SQUARE, {}, JOINED, { bank });
+        expect(fetched).toStartWith('fetch-');
+        expect(next(main, SQUARE, {}, JOINED, { bank, fell: ['hand-half'] })).toBe(fetched!);
+        expect(next(main, SQUARE, {}, JOINED, { bank, ran: ['hand-half'] })).toBe('certificate');
+    });
 });
 
 // The route goes on between the two deals.

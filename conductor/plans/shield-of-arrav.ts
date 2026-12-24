@@ -14,6 +14,7 @@ import { stageStale } from '@conductor/lib/quest-stage';
 import { AT_KING, AT_STORE, CERTIFICATE, HALF_AND_KEY, holds, ID, KEEP, shows } from '@conductor/plans/lib/arrav';
 import {
     all,
+    did,
     any,
     bank,
     begun,
@@ -79,7 +80,7 @@ const HALF_TICKS = 600;
 const CERTIFICATE_TICKS = 1500;
 
 /** The first deal may still be ahead. */
-const firstDeal = all(joined, certificate.none, ran('hand-half').none);
+const firstDeal = all(joined, certificate.none, did('hand-half').none);
 /** Joined, and the key or the half still to be had there. */
 const wantsIn = all(
     joined,
