@@ -42,7 +42,7 @@ scenarios, and a smoke test. Any changed task needs its smoke test to pass. `bun
 worktree that is on the commit it uses the files there. From any other folder it takes a checkout of its own, one of three
 kept in `<main checkout>-checks/` (`tools/lib/checkout.ts`; 240 MB of files each, packages linked from Bun's cache): one
 check at a time, on the packages of its own lockfile, made again when it broke or holds a file git does not know. It takes one place in the
-machine's test queue (`tools/onetest.sh`, first come first served) for everything: the
+machine's test queue (`tools/onetest.sh`, first come first served, with several jobs side by side while there is room) for everything: the
 tests the change reaches, the plan, engine and task tests whole once any source changed, the route tests the change
 reaches (`--full-routes`: all). Types, format and lint come first, before the queue where a build slot and 4 GB are free;
 a red one ends the check without a test run. At most 8 test files a process, the web client's one by one. Every test step
@@ -54,7 +54,8 @@ change touches the server.
 
 Any other heavy run (tests of more than 2 files, a typecheck, a replay) goes through
 `conductor/tools/onetest.sh <label> <command...>`, the same queue, which also takes the build slot; `replay.ts` does so
-itself. What it runs may take 7 GB of memory together (`ONETEST_MEMORY`); over it the kernel kills the biggest process, and
+itself. A job starts before its turn as soon as its need leaves 3 GB available: say it with `ONETEST_NEED=<MB>` (one bun test
+process: 400 to 2,500; without it 1,600 is taken for a type check and 2,500 for the rest), and it hardly waits. What it runs may take 7 GB of memory together (`ONETEST_MEMORY`); over it the kernel kills the biggest process, and
 a check says which test files died. Without a working `systemd-run` there is no limit, and it says so.
 
 A file passes only when bun counted tests in it and none failed. The web client's tests take game files from the local
