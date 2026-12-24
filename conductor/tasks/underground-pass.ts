@@ -1,5 +1,6 @@
 import { z } from 'zod/v4';
 import type { BotWorldState, InventoryItem, NearbyLoc } from '../../sdk/types';
+import { EAT_ATTEMPT_TICKS, eat } from '../actions/eat';
 import { equip } from '../actions/equip';
 import { interactLoc, sendUseOnLoc } from '../actions/interact';
 import { CANT_REACH, messageCursor, messageSince } from '../actions/messages';
@@ -8,6 +9,7 @@ import { useItemOnItem } from '../actions/use';
 import { walkOnPlane } from '../actions/walk/plane';
 import { log, type Op, scan, send, ticks, wait } from '../core/op';
 import type { Tile } from '../lib/connectors';
+import { findFood } from '../lib/interrupts';
 import { configId } from '../lib/packs';
 import {
     columnFrom,
@@ -89,6 +91,8 @@ const SCAN_RADIUS = 60;
 const ROUTED_WITHIN = 12;
 const NEARER_TILES = 6;
 const SPOT_TOLERANCE = 1;
+/** A fall costs 15 every time: with more than this the bot has 16 left after two more, with nothing eaten between. */
+const SAFE_FOR_TWO_FALLS = 45;
 
 const TRIES = failStreak({ name: 'tries', limit: 25, worstTicks: OBSTACLE_WAIT_TICKS, what: 'tries' });
 /** Clicks the server discards while a landing still holds the bot: some three ticks. */
@@ -370,6 +374,13 @@ function* crossOver(ctx: Ctx, c: Crossing): Op<Outcome> {
 }
 
 function* climbOut(ctx: Ctx): Op<Outcome> {
+    // Nothing else hits it down here, and the next fall takes as much again: the low-HP guard alone would let it go up with 31.
+    const food = findFood(ctx.state());
+    if (hp(ctx.state()) <= SAFE_FOR_TWO_FALLS && food) {
+        const ate = yield* eat(ctx, food, EAT_ATTEMPT_TICKS);
+        if (!ate.ok) yield* log(`pit: could not eat: ${ate.message}`);
+        else return;
+    }
     const id = configId('loc', 'upass_grilltrap_hand_holds');
     const dropped = drops(ctx.state());
     const holds = ctx
@@ -403,7 +414,7 @@ export default defineTask({
         'Walks through the Underground Pass from wherever in it the bot stands to the section `to`. ' +
         'It climbs the rockslides, shoots the bridge down, swings on a rope, finds the safe way over the grid by falling, digs out of the cell and picks the cages. ' +
         'Done `there` in that section. Fails on something it needs and does not hold (`no-item`), on the well before the orbs are burnt (`orbs`), on the skull door before its offerings (`door-locked`), outside the Pass (`outside`), and when a try keeps failing. ' +
-        'It takes damage on the way and eats only through the low-HP guard: the plan sees to the food.',
+        'It takes damage on the way; it eats in the pit under the grid, and else only through the low-HP guard: the plan sees to the food.',
     rules: [
         'Needs, for the parts still ahead: a bow, arrows and a Tinderbox (bridge), a Rope (it is lost), a Spade, and Thieving 50 for the cages.',
         'It must start inside the Pass, and never goes back: `to` is a section ahead.',

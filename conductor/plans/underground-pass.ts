@@ -11,6 +11,7 @@ import { inCavern, sameGround } from '@conductor/lib/pass-cavern';
 import { inPit, type PassSection, passSection } from '@conductor/lib/pass-map';
 import { phase, type PlanView } from '@conductor/lib/plan';
 import { stageIs, stageIn, stageStale } from '@conductor/lib/quest-stage';
+import { exactName } from '@conductor/lib/util';
 import { topUp } from '@conductor/plans/lib/phases';
 import { heldId } from '@conductor/plans/lib/quest-facts';
 import { eatUp } from '@conductor/plans/lib/quest-moves';
@@ -21,7 +22,6 @@ import {
     begun,
     type Cond,
     did,
-    drop,
     fight,
     get,
     inCombat,
@@ -57,6 +57,8 @@ import wait from '@conductor/tasks/wait';
 const ID = 'upass';
 /** Fish from the bank, and what the crate, Sir Jerro and Nilhoof hand out. */
 const FOOD = [...fishHealing(9), 'Meat pizza', '1/2 meat pizza', 'Meat pie', 'Half a meat pie'];
+/** What the last fights have no use for. */
+const SPARE = ['Willow shortbow', 'Bronze arrow', 'Spade', 'Attack potion(3)', 'History of iban'];
 /** The pack's food at the start: what the paladins, the demons and four falls on the grid took in the runs. */
 const FOOD_COUNT = 20;
 const MELEE = against('doomion');
@@ -414,10 +416,12 @@ const tale = story<PlaceName>(places, [
         'disciple',
         any(ibanDead, all(robes(ROBE_TOP), robes(ROBE_BOTTOM))),
         'disciples',
-        drop(
+        task(
             'make-room',
-            ['Willow shortbow', 'Bronze arrow', 'Spade', 'Attack potion(3)', 'History of iban'],
-            v => v.free < 6,
+            items,
+            v => ({ drop: SPARE.filter(i => v.inv(i) > 0).map(item => ({ item: exactName(item).source })) }),
+            [v => v.free < 6, v => SPARE.some(i => v.inv(i) > 0)],
+            { retry: 2 },
         ),
         fight('disciple', 'Iban disciple', [2154, 4647, 9, 1], {
             p: { ...FIGHT, ...loot('Robe of zamorak') },
