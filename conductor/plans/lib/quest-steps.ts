@@ -401,17 +401,19 @@ type LocO = O & {
     expect?: string;
     unreachable?: boolean;
     escape?: boolean;
+    wayOutNext?: boolean;
     flick?: ProtectionPrayer;
     handOver?: boolean;
 };
 const locExtra = (x: LocO) =>
-    x.on || x.ch || x.expect || x.unreachable || x.escape || x.flick || x.handOver
+    x.on || x.ch || x.expect || x.unreachable || x.escape || x.wayOutNext || x.flick || x.handOver
         ? {
               ...(x.on ? { tile: tl(x.on) } : {}),
               ...(x.ch ? { choices: x.ch } : {}),
               ...(x.expect ? { expect: x.expect } : {}),
               ...(x.unreachable ? { unreachable: true } : {}),
               ...(x.escape ? { escape: true } : {}),
+              ...(x.wayOutNext ? { wayOutNext: true } : {}),
               ...(x.flick ? { flick: x.flick } : {}),
               ...(x.handOver ? { handOver: true } : {}),
           }

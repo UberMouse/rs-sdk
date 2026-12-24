@@ -132,6 +132,12 @@ const Params = z
             .describe(
                 'A done run that ends in a fight is not waited out: the next phase takes it over at once (`escape` phases in a place whose hunters do not stop).',
             ),
+        wayOutNext: z
+            .boolean()
+            .default(false)
+            .describe(
+                'The plan leaves this place by itself: a run that fails with the bot attacked at low HP goes to the next phase at once, which must be a way out that starts under attack (`escape`, a `travel` with `flee`), with no walk out of the fight in between.',
+            ),
         minFood: z
             .number()
             .int()
@@ -378,6 +384,7 @@ export default defineTask({
     startInCombat: params => params.escape,
     guardsFor: p => (p.flick ? [prayerFlickGuard(p.flick, p, p.flick, { reattack: () => false })] : []),
     handsOver: ctx => ctx.params.handOver,
+    failsToPlan: params => params.wayOutNext,
     stepTimeoutMs: STEP_TIMEOUT_MS,
     silent: SILENT,
 

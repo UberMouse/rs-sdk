@@ -4,9 +4,9 @@
 // of, with coins from the nearest Man.
 //
 // In the cave one attacker hits at a time: Ice warriors and Hobgoblins up to 6, an Ice giant 7 (server npc stats). In 14 dives
-// at 42 to 45 Hitpoints, Defence 1 and no armour, a way in or out cost 12 at the most; a stand of 70 ticks at an empty rock
-// cost 34. So it goes down at 12 under its full Hitpoints or better with DIVE_FOOD, and turns back while there is still twice
-// the dearest way out.
+// at 42 to 45 Hitpoints, Defence 1 and no armour, a way in or out cost 12 at the most, and under a relay of 400 ms one way
+// in 16; an Ice warrior at the rock costs 7 in ten ticks. So it goes down at 12 under its full Hitpoints or better with
+// DIVE_FOOD, and turns back while there is still more than the dearest way out half as much again.
 import { foodHeal, gameFoods, KEBAB } from '@conductor/lib/food';
 import { exact, PICKAXE } from '@conductor/lib/intents';
 import { definePlan, phase, type Phase, type PlanView } from '@conductor/lib/plan';
@@ -101,18 +101,24 @@ const supplies: Phase[] = [
     }),
 ];
 
+const leaveCave = locOp(
+    'leave-cave',
+    '^Ladder$',
+    '^Climb-up$',
+    { x: 3009, z: 9550, tolerance: 1 },
+    spent,
+    { onFail: 'retry', maxFails: 5 },
+    { escape: true, wayOutNext: true },
+);
+
 export default definePlan({
     ...knightsSword,
     phases: knightsSword.phases.flatMap((p): Phase[] => {
+        // before the flee: at the ladder's foot that one has nothing left to do
+        if (p.name === 'flee-to-ladder') return [leaveCave, p];
         if (p.name === 'mine-blurite') {
             const { when } = p;
-            return [
-                locOp('leave-cave', '^Ladder$', '^Climb-up$', { x: 3009, z: 9550, tolerance: 1 }, spent, {
-                    onFail: 'retry',
-                    maxFails: 5,
-                }),
-                { ...p, when: v => when!(v) && !spent(v), until: spent },
-            ];
+            return [{ ...p, when: v => when!(v) && !spent(v), until: spent }];
         }
         if (p.name === 'eat-before-descent')
             return [

@@ -1,13 +1,17 @@
 // The errands around the Knight's Sword of a fresh account: smithing-15 before the superheat loop, back-east and sword-pie
 // after it.
 import { describe, expect, test } from 'bun:test';
+import { join } from 'node:path';
+import { readRecording, StateDecoder } from '../../core/drivers/recording';
 import backEast from '../../plans/back-east';
 import shellTrip from '../../plans/shell-trip';
+import knightsSword from '../../plans/knights-sword';
 import stallSword from '../../plans/knights-sword-stall';
 import swordPie from '../../plans/sword-pie';
 import smithing15 from '../../plans/smithing-15';
 import { inEast, onIsland } from '../../plans/lib/sail';
 import route from '../../routes/skill-smithing';
+import { simulatePlan } from '../simulate';
 import { next, paramsOf, type Past, viewOf } from '../view';
 import { type World, world } from '../world';
 
@@ -342,6 +346,87 @@ describe('where the errands stand', () => {
         ]) {
             const v = viewOf(swordPie, shelled({ x: x!, z: z! }));
             expect([x, z, inEast(v), onIsland(v)]).toEqual([x!, z!, false, true]);
+        }
+    });
+});
+
+// magread1, 2026-12-24T20-13-09: an Ice warrior on it as the ore came. It stood at the rock for 89 ticks more, waiting for the
+// end of a fight that has none, ate 13 pieces of food and lost 59 Hitpoints; then it rested in the cave with nothing to eat.
+type State = ReturnType<World['build']>;
+/** `s` some ticks away, changed. */
+const altered = (s: State, by: number, change: (n: State) => void): State => {
+    const n = JSON.parse(JSON.stringify(s)) as State;
+    n.tick += by;
+    change(n);
+    return n;
+};
+/** `s` before the attack: no phase but a way out starts under one. */
+const calm = (s: State) =>
+    altered(s, -1, n => {
+        n.player!.combat = { inCombat: false, targetIndex: -1, targetType: 'none', lastDamageTick: -1 };
+        n.nearbyNpcs = [];
+        n.combatEvents = [];
+    });
+/** `s` with the food gone. */
+const bare = (s: State, by: number, hp: number, ore: boolean) =>
+    altered(s, by, n => {
+        n.player!.hp = hp;
+        n.inventory = n.inventory.filter(i => /pickaxe/i.test(i.name) || (ore && i.name === 'Blurite ore'));
+    });
+
+const holds = (s: State, item: string) => s.inventory.some(i => i.name === item);
+/** The walks sent and the phases run on `timeline` and its last state for 30 ticks more. */
+const play = async (plan: typeof stallSword, timeline: State[]) => {
+    const { runs, driver } = await simulatePlan(
+        { ...plan, kit: [] },
+        {
+            timeline,
+            bank: new Map([['Iron bar', 2]]),
+            stops: [{ kind: 'ticks', ticks: timeline.length + 30 }],
+        },
+    );
+    const walks = driver.commands.flatMap(c => (c.type === 'send' && c.action.type === 'walkTo' ? [c.action] : []));
+    return { phases: runs.map(r => r.phase), walks, runs };
+};
+
+describe('the blurite ore under attack', () => {
+    const states = (() => {
+        const dec = new StateDecoder();
+        const file = join(import.meta.dir, '../fixtures/ore-under-attack.ticks.ndjson.gz');
+        return readRecording(file).records.flatMap(r => (r.k === 'p' ? [dec.decode(r.d, r.x)] : []));
+    })();
+    test.each([
+        ['knights-sword-stall', stallSword],
+        ['knights-sword', knightsSword],
+    ])('%s: the next click is the way out, not a wait or a bite', async (_name, plan) => {
+        expect(holds(states[0]!, 'Blurite ore')).toBe(false);
+        const { phases, walks, runs } = await play(plan, [calm(states[0]!), ...states]);
+        expect(phases.slice(0, 2)).toEqual(['mine-blurite', 'exit-dungeon']);
+        expect(runs[0]!.result.reason).not.toMatch(/still in combat|fight settled/);
+        expect(walks[0]!.x).toBeLessThan(3049);
+    });
+
+    test('hit to under half its Hitpoints with nothing left to eat, it makes for the ladder and stands nowhere', async () => {
+        const last = states.at(-1)!;
+        const falling = [calm(bare(last, 0, 30, false)), bare(last, 1, 27, false), bare(last, 2, 19, false)];
+        expect((await play(knightsSword, falling)).phases.slice(0, 2)).toEqual(['mine-blurite', 'flee-to-ladder']);
+        expect((await play(stallSword, falling)).phases.slice(0, 2)).toEqual(['mine-blurite', 'leave-cave']);
+        // magread1, 20-13 to 20-18: three rests and three walks away from the ladder, then the leg failed at (2994,9574)
+        const far = altered(bare(last, 0, 17, true), 0, n => Object.assign(n.player!, { worldX: 3022, worldZ: 9594 }));
+        const quiet = altered(calm(far), -4, () => {});
+        const hitAgain = altered(far, 1, n => {
+            n.player!.hp = 12;
+        });
+        for (const plan of [knightsSword, stallSword])
+            for (const timeline of [
+                [quiet, far, hitAgain],
+                [far, hitAgain],
+            ])
+                expect(new Set((await play(plan, timeline)).phases)).toEqual(new Set(['exit-dungeon']));
+        for (const plan of [knightsSword, stallSword]) {
+            const { phases, walks } = await play(plan, [bare(last, 0, 15, true)]);
+            expect(phases[0]).toBe('exit-dungeon');
+            expect(walks.length).toBeGreaterThan(0);
         }
     });
 });
