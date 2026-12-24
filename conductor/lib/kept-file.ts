@@ -9,7 +9,8 @@
 //   deaths.json                deaths.ts          a `--go-on` route: its deaths, and what they took
 //   route-failures.json        route-failures.ts  how legs failed
 //   route-status.json          route-status.ts    where the route is; nothing goes on from it, other processes read it
-// tools/lib/saves.ts removes those a replaced save makes another life's. Of the server, not of a bot: crowd-feed.ts, under ~/.cache.
+// tools/lib/saves.ts removes those a replaced save makes another life's: all but shelves.json, as a shelf is the server's, and
+// route-status.json. Of the server, not of a bot: crowd-feed.ts, under ~/.cache.
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 
