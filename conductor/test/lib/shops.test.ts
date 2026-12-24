@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { definePlan, type PhaseOptions, type PlanView } from '../../lib/plan';
-import { bareLine, counterFor, type Look, nextShop, sources, type Visit } from '../../lib/shops';
+import { bareLine, counterFor, type Look, nextShop, shopLeft, sources, type Visit } from '../../lib/shops';
 import { shopping } from '../../plans/lib/shelves';
 import { readConfigs } from '../../../wiki/world/sources/configs';
 import { CounterDriver, counterOf } from '../shop-counter';
@@ -29,6 +29,12 @@ const look = (visit: Visit, gone: string[] = [], more: Partial<Look> = {}): Look
 const visit = (npc: string, at: Visit['at'], item: string, count = 1): Visit => ({ npc, at, buy: [{ item, count }] });
 const bareAt = (v: Visit) => v.buy!.map(b => bareLine(v.npc, b.item, v.at));
 
+/** One the wolves are no danger to. */
+const hardy = (levels = {}) => ({
+    account: { ...account(), levels: { ...account().levels, defence: 86, hitpoints: 67, ...levels } },
+});
+const betty = (count: number) => visit('Betty', BETTY, 'Earth rune', count);
+
 const next = (v: Visit, more?: Partial<Look>) => nextShop(v, look(v, bareAt(v), more))?.npc;
 
 describe('the next shop', () => {
@@ -53,9 +59,11 @@ describe('the next shop', () => {
         expect(next(visit('Heckel Funch', { x: 2493, z: 3488, level: 1 }, 'Pineapple'))).toBe('Hudo');
         expect(next(visit('Aemad', { x: 2614, z: 3293 }, 'Rope'))).toBe('Shop keeper');
         const arrows = visit('Lowe', { x: 3232, z: 3423 }, 'Steel arrow', 100);
-        expect(next(arrows)).toBe('Bow and Arrow salesman');
         // his guild asks Ranged 40
-        expect(next(arrows, { account: account(39) })).toBeUndefined();
+        expect(next(arrows, hardy({ ranged: 40 }))).toBe('Bow and Arrow salesman');
+        expect(next(arrows, hardy({ ranged: 39 }))).toBeUndefined();
+        // nor for one the wolves on the way there are a danger to
+        expect(next(arrows)).toBeUndefined();
     });
 
     test('is not one whose price the purse does not reach', () => {
@@ -73,8 +81,53 @@ describe('the next shop', () => {
 
     test('is not so far that the wait for the shelf is shorter', () => {
         const flour = visit('Wydin', { x: 3014, z: 3204 }, 'Pot of flour');
-        expect(next(flour)).toBeUndefined();
-        expect(next(flour, { onward: { x: 2975, z: 3368 } })).toBe('Shop keeper');
+        expect(next(flour, hardy())).toBeUndefined();
+        const on = { onward: { x: 2975, z: 3368 } };
+        expect(next(flour, { ...hardy(), ...on })).toBe('Shop keeper');
+    });
+
+    test('is none over White Wolf Mountain for an account its wolves are a danger to', () => {
+        const harry = { ...visit('Harry', { x: 2836, z: 3441 }, 'Harpoon'), patience: 1_000 };
+        expect(next(harry)).toBeUndefined();
+        const hurt = { ...account(99), current: { hitpoints: 40 } };
+        expect(next(harry, { account: hurt })).toBeUndefined();
+        expect(next(harry, { account: account(99) })).toBe('Gerrant');
+        // and his shelf is waited for as the plan says
+        expect(counterFor(harry, look(harry))).toEqual(harry);
+        // from the foot of it, on its east side, the way to Varrock is open
+        const foot = { x: 2874, z: 3430 };
+        expect(next(visit('Betty', BETTY, 'Earth rune', 6), { onward: foot })).toBe('Aubury');
+    });
+
+    test('is none after two others were found bare too', () => {
+        const hammer = visit('Shop keeper', RIMMINGTON, 'Hammer');
+        const gone = bareAt(hammer);
+        const seen: string[] = [];
+        for (let v; (v = nextShop(hammer, look(hammer, gone)));) {
+            seen.push(bareLine(v.npc, 'Hammer', v.at));
+            gone.push(seen.at(-1)!);
+        }
+        expect(seen).toHaveLength(2);
+    });
+
+    test('is one whose price the purse reaches for the least the purchase is for', () => {
+        const runes = visit('Betty', BETTY, 'Earth rune', 100);
+        const poor = { account: account(50, 200) };
+        expect(next(runes, poor)).toBeUndefined();
+        expect(next({ ...runes, buy: [{ ...runes.buy![0]!, minCount: 6 }] }, poor)).toBe('Aubury');
+    });
+
+    test("with every shop bare the plan's own is asked once more, if it fills up on the way", () => {
+        const aubury = { ...betty(1), npc: 'Aubury', at: AUBURY };
+        const left = (count: number, once: boolean) =>
+            shopLeft(betty(count), aubury, ['Earth rune'], {
+                ...look(betty(count), bareAt(betty(count))),
+                once: () => once,
+            });
+        expect(left(1, true)).toBe(true);
+        expect(left(1, false)).toBe(false);
+        // a thousand are not back in the 360 ticks there and back
+        expect(left(1_000, true)).toBe(false);
     });
 
     test('many stores have a keeper of one name: the empty one is told from the others', () => {
@@ -92,7 +145,12 @@ describe('the counter of a visit', () => {
         const now = counterFor(hammer, look(hammer));
         expect(now).toMatchObject({ npc: 'Shop keeper', at: RIMMINGTON });
         // a hammer is back in 100 ticks
-        expect(now.buy![0]!.patience).toBe(84);
+        expect(now.buy![0]!.patience).toBeLessThanOrEqual(200);
+        // the way there and on, not as the crow flies: Edgeville's is 110 ticks from Falador's
+        const near = { ...visit('Shop keeper', FALADOR, 'Hammer'), patience: 1_000 };
+        const there = counterFor(near, look(near)).buy![0]!.patience!;
+        expect(there).toBeGreaterThan(180);
+        expect(there).toBeLessThan(230);
         // one nobody else has is waited for as the plan says
         const berries = visit('Wydin', { x: 3014, z: 3204 }, 'Redberries');
         expect(counterFor(berries, look(berries))).toEqual(berries);
@@ -120,8 +178,8 @@ const counter = (npc: string) => counterOf({ npc, buy: [{ item: 'Earth rune', co
 
 describe('a purchase that goes on', () => {
     const NEEDED = 6;
-    /** Runs the purchase of six Earth runes with `betty` and `aubury` of them on the shelves (null: he is not there). */
-    const buying = async (betty: number, aubury: number | null, opts: PhaseOptions = {}, held = 0) => {
+    /** Runs the purchase of six Earth runes with `first` of them on Betty's shelf and `aubury` on Aubury's (null: he is not there). */
+    const buying = async (first: number, aubury: number | null, opts: PhaseOptions = {}, held = 0) => {
         const order = (v: PlanView) => ({
             npc: 'Betty',
             at: BETTY,
@@ -131,7 +189,7 @@ describe('a purchase that goes on', () => {
         const driver = new Drained(
             BETTY,
             counter('Betty'),
-            () => betty,
+            () => first,
             500,
             start,
             aubury === null ? [] : [{ at: AUBURY, counter: counter('Aubury'), left: () => aubury }],
@@ -163,12 +221,13 @@ describe('a purchase that goes on', () => {
 
     test('with both empty the plan ends as it did with one, for the route to wait logged out', async () => {
         const r = await buying(0, 0);
-        expect(r).toMatchObject({ status: 'failed', sent: ['Betty', 'Aubury'], atCounter: true });
-        expect(r.soldOut).toMatchObject([{ shop: 'Aubury', short: NEEDED }]);
+        // hers has had the time to fill up on the way there and back
+        expect(r).toMatchObject({ status: 'failed', sent: ['Betty', 'Aubury', 'Betty'], atCounter: true });
+        expect(r.soldOut).toMatchObject([{ shop: 'Betty', short: NEEDED }]);
         const again = await buying(0, 0, { onFail: 'retry', maxFails: 3 });
         expect(again.code).toBe('repeat-fail');
-        // the trip is no failure of the three
-        expect(again.sent).toEqual(['Betty', 'Aubury', 'Betty', 'Betty']);
+        // neither trip is a failure of the three
+        expect(again.sent).toEqual(['Betty', 'Aubury', 'Betty', 'Betty', 'Betty']);
     });
 
     test('a second shop that cannot be reached leaves the plan where it was at the first', async () => {

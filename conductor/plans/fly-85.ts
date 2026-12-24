@@ -6,6 +6,8 @@
 import { exact, AXE } from '@conductor/lib/intents';
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
+import { xpForLevel } from '@conductor/lib/xp';
+import { xpOf } from '@conductor/plans/lib/ironman';
 import { bankAt, buy, one, upTo, walk } from '@conductor/plans/lib/phases';
 import { BEAT_KEEP, getKnife } from '@conductor/plans/lib/tick3';
 import { beatLogs, hasAxe } from '@conductor/plans/lib/tick3-logs';
@@ -59,8 +61,18 @@ const raw = (v: PlanView) => v.inv(/^raw (shrimps|anchovies|trout|salmon)$/i);
 const cooked = (v: PlanView) => v.inv(/^(trout|salmon)$/i);
 const wantBank = (v: PlanView) => v.level('Cooking') >= COOK_TO && banked(v) < QUEST_FISH;
 const cookingDone = (v: PlanView) => v.level('Cooking') >= COOK_TO && banked(v) >= QUEST_FISH;
-/** The rod and enough feathers for what is left to catch. */
-const equipped = (v: PlanView) => v.inv('Fly fishing rod') > 0 && v.inv('Feather') > 0;
+/** Fishing XP of a salmon, the most a feather brings: the feathers still needed are no fewer than by it. */
+const FISH_XP = 1_750;
+/** The fish still to catch, for the level or for the cooking. */
+const toCatch = (v: PlanView) =>
+    fishingDone(v)
+        ? QUEST_FISH - banked(v) - cooked(v) - raw(v)
+        : (xpForLevel(HARPOON_FROM) - xpOf(v, 'Fishing')) / FISH_XP;
+/** The feathers under which more are bought: a handful off a shelf others emptied is no start. */
+const feathersMin = (v: PlanView) => Math.min(FEATHERS_MIN, Math.max(1, Math.ceil(toCatch(v))));
+export const feathered = (v: PlanView) => v.inv('Feather') >= feathersMin(v);
+/** The rod and enough feathers to go to the river with. */
+const equipped = (v: PlanView) => v.inv('Fly fishing rod') > 0 && feathered(v);
 
 const cook = (name: string, food: string, level: number) =>
     phase(
@@ -106,15 +118,22 @@ export default definePlan({
             v => v.inv('Fly fishing rod') === 0,
         ),
         shopping(
-            {
+            // what one shop had is off what the next is asked for
+            v => ({
                 npc: 'Gerrant',
                 at: { x: 3013, z: 3225 },
-                buy: [{ item: 'Feather', count: FEATHERS, minCount: FEATHERS_MIN }],
-            },
+                buy: [
+                    {
+                        item: 'Feather',
+                        count: Math.max(1, FEATHERS - v.inv('Feather')),
+                        minCount: Math.max(1, feathersMin(v) - v.inv('Feather')),
+                    },
+                ],
+            }),
             // also with Fishing done and the cooking not seen to be: a restart has not read the bank
             {
                 name: 'buy-feathers',
-                when: v => (!fishingDone(v) || !cookingDone(v)) && v.inv('Feather') === 0,
+                when: v => (!fishingDone(v) || !cookingDone(v)) && !feathered(v),
                 obtains: ['Feather'],
             },
             river,
@@ -221,14 +240,18 @@ export default definePlan({
             {
                 name: 'lure',
                 when: v => equipped(v) && !fishingDone(v) && (!v.full || cookingDone(v)),
-                until: fishingDone,
+                until: v => fishingDone(v) || !feathered(v),
             },
         ),
         // Fishing is there with the cooking still short: nothing more is dropped.
         phase(
             fishing,
             { method: 'lure', area: river, onFull: 'stop', tick3: true },
-            { name: 'lure-for-cooking', when: v => equipped(v) && fishingDone(v) && !v.full },
+            {
+                name: 'lure-for-cooking',
+                when: v => equipped(v) && fishingDone(v) && !v.full,
+                until: v => !feathered(v),
+            },
         ),
     ],
 });

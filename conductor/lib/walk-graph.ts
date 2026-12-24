@@ -397,6 +397,8 @@ export interface WalkSearch {
     graph?: WalkGraph;
     /** Moves the way may not make (ones a walk has given up on). */
     avoid?: (m: Move) => boolean;
+    /** Ground the way may not enter; the tile it starts from is not asked. */
+    shut?: (t: Tile) => boolean;
 }
 
 /** The hitpoints the account has left: its current level, else its base level, else a new account's. */
@@ -476,6 +478,7 @@ export function nearestWay(from: Tile, targets: readonly Tile[], opts: WalkSearc
     /** Offers tile j a way of `half` half ticks, `h` climbs and chain node `n`, from tile i (-1 for none). */
     const enter = (i: number, j: number, half: number, h: number, n: number) => {
         if (tame && isInWilderness(index.level(j), index.x(j), index.z(j))) return;
+        if (i >= 0 && opts.shut?.(index.tile(j))) return;
         const opens = openAlts.get(j);
         if (opens) {
             if (!met(opens)) return;

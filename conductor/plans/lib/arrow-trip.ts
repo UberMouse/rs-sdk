@@ -87,16 +87,18 @@ export const arrowsPayable: Predicate = v => dry(v) && order(v) > 0;
 const nearLowe = (v: PlanView) => v.within({ ...LOWE.at, radius: 40 });
 const IRON_PHASE = 'lowe-iron';
 const STEEL_COINS = 'steel-coins';
+const STEEL_PHASE = 'lowe-steel';
 /**
  * The most Steel a trip buys, and the coins for it. From a full shelf 400 are 14,184 coins, 404 ticks of earning more than Iron at its
  * dearest; past that a second trip for Iron (450) is cheaper. A shelf at its last price, 72 each, gives 208 for them.
  */
 const STEEL_MOST = 400;
 const STEEL_COINS_MOST = 15_000;
-/** The visit's Iron came short: that run failed, and since then at most the coins for Steel were fetched. */
-const ironShort = (v: PlanView) => v.lastFailed(IRON_PHASE) || v.lastDone(STEEL_COINS);
+/** The visit's Iron came short: that run failed, and since then at most the coins for Steel were fetched or Lowe had too few of it. */
+const ironShort = (v: PlanView) => v.lastFailed(IRON_PHASE) || v.lastDone(STEEL_COINS) || v.lastFailed(STEEL_PHASE);
+/** Less the Steel a shop had some of: the next one is asked for the rest. */
 const steelOrder = (v: PlanView): number =>
-    ironShort(v) ? affordable(STEEL_ARROW, free(v), Math.min(STEEL_MOST, lacks(v))) : 0;
+    ironShort(v) ? affordable(STEEL_ARROW, free(v), Math.min(STEEL_MOST - v.held(STEEL_ARROW), lacks(v))) : 0;
 const steelCoins = (v: PlanView) => Math.min(STEEL_COINS_MOST, purseFor(v, STEEL_ARROW, steelOrder(v)));
 /** What a leg that hunts by bow takes at most, for Iron or, where that is sold out, Steel: nothing while it has arrows. */
 export const arrowCoins = (v: PlanView): number =>
@@ -157,7 +159,7 @@ export const arrowTrip = (keep: readonly string[]): Phase[] => [
     ),
     // its failure ends the plan with what was sold out, which the route waits for (lib/restock.ts)
     shopping(v => buy(STEEL_ARROW, steelOrder(v), Math.max(0, LEAST - v.held(arrowsFor(v)))), {
-        name: 'lowe-steel',
+        name: STEEL_PHASE,
         when: v => steelOrder(v) > 0,
         maxFails: 1,
     }),

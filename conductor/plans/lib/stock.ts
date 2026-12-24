@@ -1,6 +1,7 @@
 // A plan that buys what the bank is short of from default shop stock and banks it: each item from its own shop, the
 // coins from the bank. A count already banked is never bought again.
 import { definePlan, type PlanView, type Predicate } from '@conductor/lib/plan';
+import { bareLine } from '@conductor/lib/shops';
 import { TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { place } from '@conductor/lib/places';
 import { bankAt, upTo, walk } from '@conductor/plans/lib/phases';
@@ -20,6 +21,8 @@ export interface Want {
     stackable?: boolean;
     /** Fewer than this are waited for at an empty shelf (the shop task's patience); default no wait: what is there will do. */
     least?: number;
+    /** With this many a shelf others ran short is left at that: no way to another shop for the rest. */
+    enough?: number;
     /** Done without where the coins do not reach one; without this the plan fails for want of them. */
     asCoinsReach?: true;
     /** A ground tile to walk by first, for a shop upstairs that a walk from far off does not find. */
@@ -51,6 +54,7 @@ export function stockPlan(
     // made again, three times at most.
     const spent = (v: PlanView, w: Want) =>
         v.count(emptyName(w)) > 0 ||
+        (v.count(bareLine(w.npc, w.item, w.at)) > 0 && owned(v, w.item) >= (w.enough ?? Infinity)) ||
         v.count(buyName(w)) >= Math.ceil(w.count(v) / Math.min(w.stock, w.stackable ? Infinity : 14));
     const settled = (v: PlanView) => wants.every(w => short(v, w) === 0 || spent(v, w) || tooDear(v, w));
     const budget = (v: PlanView) => wants.reduce((n, w) => n + short(v, w) * w.price, 100);

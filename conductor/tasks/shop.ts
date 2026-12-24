@@ -707,8 +707,10 @@ function* awaitRestock(ctx: Ctx, stepStart: number): Op<boolean> {
     const open = yield* openShop(ctx, exactName(ctx.params.npc), tradeOption(ctx));
     if (!open.ok) return false;
     for (const o of memory.soldOut) o.wait ??= { short: stillShort(ctx, o), cameAt: memory.waited };
+    const patienceOf = (o: SoldOut) => Math.min(ctx.params.patience, o.trade.patience ?? Infinity);
     const inTime = (o: SoldOut) => {
-        const left = Math.min(ctx.params.patience, o.trade.patience ?? Infinity) - memory.waited;
+        const left = patienceOf(o) - memory.waited;
+        if (left <= 0) return false;
         const line = lineOf(ctx.state(), o.trade.item);
         const short = stillShort(ctx, o);
         const ticks = line ? refillTicks(ctx.state().shop, line, Math.max(0, short - line.count)) : null;
@@ -744,13 +746,16 @@ function* awaitRestock(ctx: Ctx, stepStart: number): Op<boolean> {
         }
         memory.soldOut = outstanding(ctx);
         if (memory.soldOut.length && !ctx.state().shop.isOpen) return yield* shutMidWait(ctx);
-        const wanted = memory.soldOut.filter(inTime).map(o => o.trade.item);
-        if (!wanted.length || memory.waited >= ctx.params.patience) return false;
+        const waitedFor = memory.soldOut.filter(inTime);
+        if (!waitedFor.length) return false;
+        const wanted = waitedFor.map(o => o.trade.item);
+        // the first of them to be given up: what is left is worked out again then
+        const until = Math.min(...waitedFor.map(patienceOf));
         if (ctx.state().tick - stepStart >= TRADE_STEP_YIELD_TICKS) return true;
-        yield* log(`waiting up to ${ctx.params.patience - memory.waited} ticks for ${wanted.join(', ')}`);
+        yield* log(`waiting up to ${until - memory.waited} ticks for ${wanted.join(', ')}`);
         const back = (s: BotWorldState) => !s.shop.isOpen || wanted.some(item => lineOf(s, item)?.count);
         // counted tick by tick: a guard may cut the wait, and the next run has only what is left of it
-        while (memory.waited < ctx.params.patience && ctx.state().tick - stepStart < TRADE_STEP_YIELD_TICKS) {
+        while (memory.waited < until && ctx.state().tick - stepStart < TRADE_STEP_YIELD_TICKS) {
             memory.waited++;
             if ((yield* wait('a sold-out item to come back', back, 1)).kind === 'met') {
                 break;

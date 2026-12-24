@@ -18,7 +18,7 @@ export interface At {
 export interface Visit {
     npc: string;
     at?: At;
-    buy?: { item: string; count: number; patience?: number }[];
+    buy?: { item: string; count: number; minCount?: number; patience?: number }[];
     patience?: number;
 }
 
@@ -125,15 +125,28 @@ const PRICE_LIMIT = 3;
 export const PATIENCE_TICKS = 200;
 /** A bot runs two tiles a tick. */
 const RUN = 2;
+/** Shops a purchase goes on to at most: with a general store's and two more shelves bare, others are buying that item everywhere. */
+const MOST_OTHERS = 2;
+/**
+ * White Wolf Mountain, the wolves' roam and hunt range (wiki/world.json npcSpawns): 13 of them, up to level 73, which no combat level
+ * keeps off. A bot of 31 Hitpoints and Defence 1 without food failed all of four crossings for a Harpoon. A purchase goes on
+ * over it only with an account that takes their hits (`hardy`): the plan brings neither food nor prayer for it.
+ */
+const WOLVES = { x1: 2839, z1: 3433, x2: 2877, z2: 3527 };
+const wolves = (t: At) => !t.level && t.x >= WOLVES.x1 && t.x <= WOLVES.x2 && t.z >= WOLVES.z1 && t.z <= WOLVES.z2;
+
+const hardy = (a: Account) => (a.levels.defence ?? 1) >= 60 && currentLevel(a, 'hitpoints') >= 50;
 
 const ways = new Map<string, number | undefined>();
-/** Run ticks from `from` to where `to` is traded with; undefined where no walk gets there. */
+/** Run ticks from `from` to where `to` is traded with; undefined where no walk gets there, or it is over the mountain and not for this account. */
 function walkTicks(from: At, to: At, account: Account): number | undefined {
     const key = JSON.stringify([
         from,
         to,
         account.levels,
-        account.coins,
+        hardy(account),
+        // no toll is dearer (875, wiki/world.json): what a purse has over it opens no other way
+        Math.min(account.coins, 875),
         [...(account.held ?? [])],
         [...(account.met ?? [])],
     ]);
@@ -147,8 +160,13 @@ function walkTicks(from: At, to: At, account: Account): number | undefined {
         }));
     const search = { account, connectors: CONNECTORS, maxHops: MAX_HOPS };
     const near = around(from, 2).sort((a, b) => crow(a, from) - crow(b, from));
-    let ticks: number | undefined;
-    for (const f of near) if ((ticks = nearestWay(f, around(to, 2), search)?.runTicks) !== undefined) break;
+    const start = near.find(f => nearestWay(f, around(to, 2), search));
+    const way = (shut?: typeof wolves) =>
+        start && nearestWay(start, around(to, 2), { ...search, ...(shut && { shut }) })?.runTicks;
+    let ticks = way();
+    // the bot walks the shortest way: a longer one around the wolves is not what it would take
+    const past = !hardy(account) && Math.min(from.x, to.x) <= WOLVES.x2 && Math.max(from.x, to.x) >= WOLVES.x1;
+    if (past && way(wolves) !== ticks) ticks = undefined;
     ways.set(key, ticks);
     return ticks;
 }
@@ -156,6 +174,8 @@ function walkTicks(from: At, to: At, account: Account): number | undefined {
 export interface Look {
     /** Whether a visit of this run found `item` gone there. */
     bare: (npc: string, item: string, at?: At) => boolean;
+    /** Whether one visit alone did. */
+    once?: Look['bare'];
     from: At;
     account: Account;
     /** Where the plan goes on to; the counter it names, when that is not known. */
@@ -169,9 +189,12 @@ function limitOf(visit: Visit): number {
     return Math.min(MOST_WAIT, Math.max(LEAST_WAIT, ...refill));
 }
 
-/** What the account may still spend its coins on after `visit`: what the way there and on asks for. */
+/** The account after `visit`, with the coins left for the way there and on; undefined where they do not pay for the least it is for. */
 const affords = (s: Source, visit: Visit, account: Account): Account | undefined => {
-    const cost = visit.buy!.reduce((n, b) => n + (sells(s, b.item) ? costAt(s.title, b.item, b.count) : 0), 0);
+    const cost = visit.buy!.reduce(
+        (n, b) => n + (sells(s, b.item) ? costAt(s.title, b.item, Math.max(1, b.minCount ?? b.count)) : 0),
+        0,
+    );
     return cost <= account.coins ? { ...account, coins: account.coins - cost } : undefined;
 };
 
@@ -185,11 +208,28 @@ function others(
 ): { s: Source; buy: NonNullable<Visit['buy']>; least: number }[] {
     const first = sourceOf(visit);
     const on = onward ?? visit.at!;
+    const been = (item: string) => sources().filter(s => s !== first && bare(s.npc, item, s.at)).length;
+    const wanted = visit.buy!.filter(b => been(b.item) < MOST_OTHERS);
     return sources().flatMap(s => {
         if (s === first || !s.serves(account)) return [];
-        const buy = visit.buy!.filter(b => sells(s, b.item) && !bare(s.npc, b.item, s.at) && !dear(s, first, b.item));
+        const buy = wanted.filter(b => sells(s, b.item) && !bare(s.npc, b.item, s.at) && !dear(s, first, b.item));
         return buy.length ? [{ s, buy, least: (crow(from, s.at) + crow(s.at, on)) / RUN }] : [];
     });
+}
+
+/** The shop of `left`, nearest first, that is there and on in the fewest ticks, under `limit`. */
+function nearest(left: ReturnType<typeof others>, visit: Visit, { from, onward, account: a }: Look, limit: number) {
+    let best: { s: Source; buy: NonNullable<Visit['buy']>; ticks: number } | undefined;
+    for (const { s, buy, least } of left.toSorted((p, q) => p.least - q.least)) {
+        if (least >= limit) break;
+        const account = affords(s, { ...visit, buy }, a);
+        const there = account && walkTicks(from, s.at, account);
+        const back = there !== undefined && there < limit ? walkTicks(s.at, onward ?? visit.at!, account!) : undefined;
+        if (back === undefined || there! + back >= limit) continue;
+        limit = there! + back;
+        best = { s, buy, ticks: limit };
+    }
+    return best;
 }
 
 /**
@@ -198,51 +238,53 @@ function others(
  */
 export function nextShop(visit: Visit, look: Look): Visit | undefined {
     if (!visit.at) return undefined;
-    const on = look.onward ?? visit.at;
-    let best: Visit | undefined;
-    let limit = limitOf(visit);
-    for (const { s, buy, least } of others(visit, look).sort((a, b) => a.least - b.least)) {
-        if (least >= limit) break;
-        const account = affords(s, { ...visit, buy }, look.account);
-        const there = account && walkTicks(look.from, s.at, account);
-        const back = there !== undefined && there < limit ? walkTicks(s.at, on, account!) : undefined;
-        if (back === undefined || there! + back >= limit) continue;
-        limit = there! + back;
-        best = { ...visit, npc: s.npc, at: s.at, buy };
-    }
-    return best;
+    const next = nearest(others(visit, look), visit, look, limitOf(visit));
+    return next && { ...visit, npc: next.s.npc, at: next.s.at, buy: next.buy };
 }
 
-/** The counter a visit goes to now, and the longest it is worth waiting at: no longer than the next shop is away. */
+/** The counter a visit goes to now, and the longest it is worth waiting at: no longer than the way to the next shop and on. */
 export function counterFor(visit: Visit, look: Look): Visit {
     if (!visit.at || !visit.buy?.length) return visit;
     const here = visit.buy.filter(b => !look.bare(visit.npc, b.item, visit.at));
     const now = here.length ? { ...visit, buy: here } : nextShop(visit, look);
     // none is left: as the plan has it
     if (!now) return visit;
-    const left = others(visit, {
+    const there: Look = {
         ...standingAt(now, look),
         bare: (...line) => sameLine(now, ...line) || look.bare(...line),
-    }).filter(o => o.least < limitOf(visit));
-    /** Run ticks to the next shop that has it, as the crow flies: no walk is looked up while the shelves are full. */
-    const away = (item: string) =>
-        Math.min(...left.filter(o => o.buy.some(b => b.item === item)).map(o => crow(now.at!, o.s.at) / RUN));
+    };
+    const left = others(visit, there);
     return {
         ...now,
         buy: now.buy!.map(b => {
-            const ticks = away(b.item);
-            return ticks === Infinity ? b : { ...b, patience: Math.floor(Math.min(ticks, PATIENCE_TICKS)) };
+            const have = left.filter(o => o.buy.some(x => x.item === b.item));
+            const most = b.patience ?? Math.max(visit.patience ?? 0, PATIENCE_TICKS);
+            // no walk is looked up for a shop too far off even as the crow flies
+            const next = nearest(have, { ...visit, buy: [b] }, there, limitOf(visit));
+            return next ? { ...b, patience: Math.floor(Math.min(next.ticks, most)) } : b;
         }),
     };
 }
 
-/** Whether another shop is left once the visit to `now` found `gone` out of stock. */
+/** Whether another shop is left once the visit to `now` found `gone` out of stock, or the plan's own is worth a second look. */
 export const shopLeft = (visit: Visit, now: Visit, gone: readonly string[], look: Look): boolean =>
     nextShop(visit, {
         ...standingAt(now, look),
         bare: (npc, item, tile) =>
             (gone.includes(item) && sameLine(now, npc, item, tile)) || look.bare(npc, item, tile),
-    }) !== undefined;
+    }) !== undefined || refilled(visit, now, gone, look);
+
+/** The plan's own shelf, found empty once, has filled up again by the time the bot is back from `now`. */
+function refilled(visit: Visit, now: Visit, gone: readonly string[], look: Look): boolean {
+    const first = sourceOf(visit);
+    const short = visit.buy!.filter(b => gone.includes(b.item));
+    if (!first || sourceOf(now) === first) return false;
+    if (!short.length || !short.every(b => sells(first, b.item) && look.once?.(visit.npc, b.item, visit.at)))
+        return false;
+    const [there, back] = [walkTicks(first.at, now.at!, look.account), walkTicks(now.at!, first.at, look.account)];
+    if (there === undefined || back === undefined) return false;
+    return short.every(b => (b.minCount || b.count) * sells(first, b.item)!.rate <= there + back);
+}
 
 const standingAt = (now: Visit, look: Look): Look => ({ ...look, from: now.at! });
 const sameLine = (now: Visit, npc: string, item: string, tile?: At) =>
@@ -250,6 +292,7 @@ const sameLine = (now: Visit, npc: string, item: string, tile?: At) =>
 
 export const lookOf = (v: PlanView, onward?: At): Look => ({
     bare: (npc, item, at) => v.count(bareLine(npc, item, at)) > 0,
+    once: (npc, item, at) => v.count(bareLine(npc, item, at)) === 1,
     from: { x: v.x, z: v.z, level: v.floor },
     account: accountOf(v.state),
     ...(onward && { onward }),

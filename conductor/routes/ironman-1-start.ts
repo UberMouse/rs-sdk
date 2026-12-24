@@ -5,6 +5,7 @@ import type { PlanView } from '@conductor/lib/plan';
 import { defineRoute } from '@conductor/lib/route';
 import { onTutorialIsland } from '@conductor/lib/route-bank';
 import { owned } from '@conductor/plans/lib/ironman';
+import { feathered } from '@conductor/plans/fly-85';
 import opening from '@conductor/routes/ironman-opening';
 import talk from '@conductor/tasks/talk';
 import { EXCALIBUR, FLY_FISH, EARLY_SCIMITARS } from '@conductor/plans/lib/named';
@@ -30,8 +31,7 @@ export default defineRoute({
             name: 'fly-85',
             plan: 'fly-85',
             // the rod, the net, a Harpoon and 500 feathers at an emptied shelf
-            coins: v =>
-                v.level('Fishing') >= 85 || (v.held('Fly fishing rod') > 0 && v.inv('Feather') > 0) ? 0 : 6_150,
+            coins: v => (v.level('Fishing') >= 85 || (v.held('Fly fishing rod') > 0 && feathered(v)) ? 0 : 6_150),
             // Later legs eat the fish and burn the logs up: the next leg's scimitar, the Harpoon this one buys carried over
             // the mountain, or Fishing 99 stands for both.
             until: v =>

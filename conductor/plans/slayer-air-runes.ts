@@ -18,6 +18,7 @@ export default stockPlan(
             at: { x: 3253, z: 3401 },
             stock: AIR_STOCK,
             price: 30,
+            enough: AIR_LOW,
             stackable: true,
             asCoinsReach: true,
         },

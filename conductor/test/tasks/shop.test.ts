@@ -1945,6 +1945,15 @@ describe('shop: a sold-out line comes back', () => {
         expect(near.driver.state().shop.isOpen).toBe(false);
     });
 
+    test('a line others take each refill of is given up at its own patience, not at the last of the purchase', async () => {
+        // one is back in 100 ticks: the line may have it in time, so the wait begins
+        const taken = await run(() => 0, { buy: [{ item: PICK.name, count: 1, patience: 120 }] });
+        expect(taken.result).toMatchObject({ status: 'failed', code: 'sold-out' });
+        expect(taken.driver.state().tick).toBeGreaterThan(115);
+        expect(taken.driver.state().tick).toBeLessThan(135);
+        expect(taken.driver.state().shop.isOpen).toBe(false);
+    });
+
     test('a full shelf costs no tick more for the patience', async () => {
         const [patient, not] = [await run(() => 5), await run(() => 5, { patience: 0 })];
         expect(patient.result.status).toBe('done');
