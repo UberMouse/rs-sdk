@@ -6,8 +6,9 @@
 // (Ranging potion, dwarf weed) is taken with Telekinetic Grab at the Chaos Temple north of Falador. Without Plague City
 // the Vials are empty ones from Jatix filled at the Taverley fountain and Chocolate dust is only used when banked. White
 // berries (Super defence, cadantine), Limpwurt roots (tarromin) and Unicorn horn dust (marrentill) are only used when banked:
-// Slayer drops them. The berries' two spawns lie in Wilderness level 37: a trip saved 170 ticks at best, a death there costs
-// 550 to 750 (public run, 2026-12-24), so the plan never enters the Wilderness. The Tarromin left makes Serum 207 with banked
+// Slayer drops them. The berries' two spawns lie in Wilderness level 37: a
+// trip saves some 900 ticks for 15 berries (alone on our own server), 170 at best for the 6 or 7 a trip among players brought,
+// and a death there costs 550 to 750 (public run, 2026-12-24), so the plan never enters the Wilderness. The Tarromin left makes Serum 207 with banked
 // Ashes (fires of plans/fm-wc-99.ts, Slayer's demons) once the diary is read (plans/serum-diary.ts); after the first serum the
 // Diary goes to the Varrock Apothecary for 8,375 XP.
 // When others have emptied a shelf the next source is asked, each once a run (`vialsFrom`, `newtsFrom`; the shops in
