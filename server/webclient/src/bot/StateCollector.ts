@@ -57,6 +57,7 @@ import {
     type CombatStyleOption,
     type CombatEvent,
     type DialogState,
+    type InterfaceItem,
     type InterfaceState,
     type PrayerState,
     type QuestTabEntry,
@@ -434,7 +435,18 @@ export class BotStateCollector implements ScanProvider {
             options = rawOptions.map((opt: any) => ({ index: opt.index, text: opt.text, componentId: opt.componentId }));
         }
 
-        return { isOpen, interfaceId, options };
+        const items = isOpen ? this.collectInterfaceItems(interfaceId) : [];
+        return { isOpen, interfaceId, options, ...(items.length > 0 && { items }) };
+    }
+
+    /** What lies in the components below `id` whose items carry their own options (IfType.objOps). */
+    private collectInterfaceItems(id: number, depth = 0): InterfaceItem[] {
+        const component = IfType.list[id];
+        if (!component || depth > 6) return [];
+        return [
+            ...(component.objOps ? this.collectInventory(id).map(item => ({ ...item, componentId: id })) : []),
+            ...(component.children ?? []).flatMap(child => this.collectInterfaceItems(child, depth + 1))
+        ];
     }
 
     /**

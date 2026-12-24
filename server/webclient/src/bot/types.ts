@@ -391,6 +391,13 @@ export interface InterfaceState {
     isOpen: boolean;
     interfaceId: number;
     options: Array<{ index: number; text: string }>;
+    /** Items in the open interface with options of their own, by component: a puzzle's tiles. Absent when there are none, or the client predates it. */
+    items?: InterfaceItem[];
+}
+
+/** An inventory item in a component of the open interface: `sendUseItem(slot, opIndex, componentId)` clicks it. */
+export interface InterfaceItem extends InventoryItem {
+    componentId: number;
 }
 
 /** One entry of the quest tab: the quest's name and its text colour (red not started, yellow started, green complete). */
