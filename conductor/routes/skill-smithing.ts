@@ -42,9 +42,6 @@ const pied = (v: PlanView) => v.inv(REDBERRY_PIE) > 0;
 /** The loop has begun: nothing else takes Smithing past the bronze's 17 before the sword. */
 const looping = (v: PlanView) => v.level('Smithing') >= 25;
 
-/** The legs for coins, runes and stolen food: their goals name no Thieving, which is how one sees they get on. */
-const POCKETS = ['Thieving'];
-
 /**
  * For a leg whose kit, fare or tool a death left no coins for: from the Men it wakes beside. Not `Leg.coins`, which the
  * legs before would keep back out of what they buy.
@@ -73,7 +70,8 @@ const legs: Leg[] = [
         name: 'first-coins',
         plan: 'fresh-knights',
         until: opened,
-        alsoTrains: POCKETS,
+        // its goal names no Thieving, which is how one sees that it gets on between two deaths; the later legs stop at the second
+        alsoTrains: ['Thieving'],
         maxTicks: 9_000,
         // Its catches at 10 Hitpoints: a death takes the coins, and the Men at Lumbridge pay the ships again.
         restartsOnDeath: 3,
@@ -83,7 +81,6 @@ const legs: Leg[] = [
         name: 'more-chaos',
         plan: 'more-chaos',
         until: v => doorOpens(v) || v.inv('Chaos rune') >= MORE_CHAOS,
-        alsoTrains: POCKETS,
         maxTicks: 4_000,
     },
     { name: 'magic-66-2', plan: 'jail-magic', until: doorOpens, maxTicks: 4_000 },
@@ -116,7 +113,6 @@ const legs: Leg[] = [
         until: v => looping(v) || coined(v),
         deadEnds: ['short-shelf'],
         standIn: 'smithing-loop',
-        alsoTrains: POCKETS,
         maxTicks: 9_000,
     },
     {
@@ -135,7 +131,6 @@ const legs: Leg[] = [
         until: v => magicDone(v) || sword(v) || coined(v),
         deadEnds: ['short-shelf'],
         standIn: 'smithing-loop',
-        alsoTrains: POCKETS,
         maxTicks: 9_000,
     },
     {
@@ -151,7 +146,6 @@ const legs: Leg[] = [
         plan: 'back-east',
         // not on the ship's deck in Port Sarim
         until: v => sword(v) || (inEast(v) && v.floor === 0),
-        alsoTrains: POCKETS,
         maxTicks: 2_500,
     },
     {
@@ -160,7 +154,6 @@ const legs: Leg[] = [
         deadEnds: ['no-shell'],
         prep: [pocketMoney(ERRAND_COINS)],
         until: v => sword(v) || (pied(v) && v.inv('Iron bar') >= 2),
-        alsoTrains: ['Cooking', 'Mining'],
         maxTicks: 5_000,
     },
     // Every shell burnt.
@@ -169,7 +162,6 @@ const legs: Leg[] = [
         plan: 'shell-trip',
         prep: [pocketMoney(ERRAND_COINS)],
         until: v => sword(v) || pied(v) || v.inv('Pie shell') + v.inv('Uncooked berry pie') > 0,
-        alsoTrains: POCKETS,
         maxTicks: 4_000,
     },
     {
@@ -177,7 +169,6 @@ const legs: Leg[] = [
         plan: 'sword-pie',
         prep: [pocketMoney(ERRAND_COINS)],
         until: v => sword(v) || (pied(v) && v.inv('Iron bar') >= 2),
-        alsoTrains: ['Cooking', 'Mining'],
         maxTicks: 5_000,
     },
     {
@@ -192,7 +183,6 @@ const legs: Leg[] = [
         until: done,
         deadEnds: ['no-natures', 'no-staff'],
         standIn: 'smithing-99',
-        alsoTrains: ['Magic', 'Mining'],
         maxTicks: 25_000,
     },
     {
@@ -200,7 +190,6 @@ const legs: Leg[] = [
         plan: 'furnace-platebodies',
         prep: [pocketMoney(hammerCoins)],
         until: done,
-        alsoTrains: ['Mining'],
         maxTicks: 30_000,
     },
 ];

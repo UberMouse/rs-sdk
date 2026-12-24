@@ -83,9 +83,8 @@ describe('skill-smithing: a restart before the first cast', () => {
         expect(again(4_000_000)).toContain('nothing gained between');
     });
 
-    test('a leg whose goal names no skill says which it trains on the way', () => {
-        const silent = route.legs.filter(l => !/ \d/.test(gains(l, viewOf(guildLook, at(3222, 3218, 0)))));
-        expect(silent.map(l => l.name)).toEqual(['skip-tutorial', 'pickaxe', 'knights-sword']);
+    test('no later leg is given more deaths than its goal allows', () => {
+        expect(route.legs.filter(l => l.alsoTrains).map(l => l.name)).toEqual(['first-coins']);
     });
 
     test('a leg whose kit, fare or tool a death left no coins for gets them from the Men, and only then', () => {
