@@ -26,10 +26,12 @@ interface Crowd {
     late?: number;
     /** The bot is stunned before this tick: the server drops its walk clicks and says so. */
     stunned?: number;
+    /** Something carries the bot off on this tick, and it stops there. */
+    carried?: { tick: number; to: Tile };
 }
 
 /** The server and client at that gate, for one bot. */
-function gateWorld({ passages = [], late = 0, stunned = 0 }: Crowd) {
+function gateWorld({ passages = [], late = 0, stunned = 0, carried }: Crowd) {
     const other = new Set(passages);
     let at: Tile = LADDER;
     /** The ticks the bot's own passage swaps the gate out in. */
@@ -81,6 +83,10 @@ function gateWorld({ passages = [], late = 0, stunned = 0 }: Crowd) {
             return s => {
                 // A newer click took over.
                 if (click !== latest) return s;
+                if (s.tick === carried?.tick) {
+                    at = carried.to;
+                    over = true;
+                }
                 if (s.tick < from || over) return shown(s);
                 if (a.type === 'walkTo') step(way);
                 else if (swapped(s.tick)) {
@@ -158,6 +164,12 @@ describe('a gate other players pass through', () => {
         const b = bot({ stunned: 6 });
         expect(await b.walk({ x: GATE.x, z: 9900 })).toMatchObject({ ok: true });
         expect(b.clicks.map(c => c.tick).slice(0, 4)).toEqual([0, 2, 4, 6]);
+    });
+
+    test('carried off by a door in mid-leg: the next click goes out as soon as ever', async () => {
+        const b = bot({ late: 1, carried: { tick: 2, to: BEYOND } });
+        await b.walk({ x: LADDER.x, z: LADDER.z - 2 });
+        expect(b.clicks[1]?.tick).toBe(3);
     });
 
     test('nobody else there: one Open, and no tick more than ever', async () => {

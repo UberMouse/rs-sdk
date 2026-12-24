@@ -28,6 +28,8 @@ export const DOOR_REACH = 15;
 export const DOOR_OPEN_TICKS = Math.ceil(8000 / TICK_MS);
 /** Running speed, in tiles a tick. */
 const RUN_TILES_PER_TICK = 2;
+/** Further from one state to the next than this is no run, even with a state missed between. */
+const CARRIED_TILES = 2 * RUN_TILES_PER_TICK;
 /**
  * A leg gets this many times the ticks running straight to its waypoint takes: the server's route there
  * can be longer than the straight line (round a corner, a door), and the send itself can cost a tick.
@@ -520,9 +522,11 @@ export function* awaitLeg(
         const p = s.player;
         if (p && (p.worldX !== last.x || p.worldZ !== last.z)) {
             w.before = last;
+            // Carried by a door or a script, not on its way: the leg's ticks count from the click.
+            const carried = chebyshev(last, posOf(p)) > CARRIED_TILES;
             last = posOf(p);
             lastMoveTick = s.tick;
-            begun ??= s.tick - 1;
+            begun ??= carried ? start.tick : s.tick - 1;
         } else if (w.ctx.carry?.holds(s)) {
             // Not stopped: the bot runs on when the cast's hold ends, and a click sent in it would be refused.
             lastMoveTick = s.tick;
