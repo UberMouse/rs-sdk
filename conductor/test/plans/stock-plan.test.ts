@@ -32,7 +32,8 @@ async function boughtWith({ of = plan, coins = 1_000 }, ...outcomes: Outcome[]) 
             ],
         });
     const phases = of.phases.map(p => (p.task.name === 'shop' ? { ...p, task: shopOf(p.name), params: {} } : p));
-    const start = world().player({ at: AT }).inv('Coins', coins).build();
+    // what a full pack gives up is judged by the account's levels
+    const start = world().player({ at: AT }).skill('Herblore', 1).inv('Coins', coins).build();
     const { result } = await simulatePlan({ ...of, phases }, { timeline: [start], bank: new Map([['Coins', 0]]) });
     const visits = result.phases.filter(p => p.task === 'shop').map(p => [p.phase, p.runs]);
     return [result.status, Object.fromEntries(visits)];
