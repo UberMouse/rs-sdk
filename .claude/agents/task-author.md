@@ -286,6 +286,9 @@ limit times an op's cap; shared walk figures are `WALK_TO_AREA_SILENT_TICKS` (`l
 
 ### Walking
 
+To something the bot sees (a loc, an NPC, an item, a tile beside one) walk with `walkToSeen(ctx, thing, tolerance)`:
+it stays on the bot's floor, where `walkTo` without a `level` may go to the ground below.
+
 `yield* walkTo(ctx, x, z, tolerance)` (`actions/walk.ts`) walks to within `tolerance` tiles
 (Chebyshev, default 3), opening the doors and gates on its route. It changes plane (a floor, an
 underground area) through the connectors of `conductor/lib/connectors.ts`, a view of the world index

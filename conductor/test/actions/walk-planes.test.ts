@@ -9,6 +9,7 @@ import {
     type WalkOptions,
     type WalkResult,
     walkTo,
+    walkToSeen,
     timedOutAdvancing,
 } from '../../actions/walk';
 import { type Effect, TimelineDriver } from '../../core/drivers/timeline';
@@ -479,6 +480,24 @@ describe('the level of a destination given without one', () => {
             lumbridge: 0,
             counter: 1,
         });
+    });
+
+    test('a thing in view is on the floor the bot is on, also on a tile only the ground has', async () => {
+        // Holy Grail's whistle on its table, Draynor Manor's top floor
+        const beside = { x: 3106, z: 3361, level: 2 };
+        const table = { x: 3107, z: 3360 };
+        const first = world()
+            .player({ at: beside })
+            .loc('Staircase', 3105, 3363, { options: ['Climb-down'] })
+            .build();
+        expect(defaultLevel({ state: () => first }, beside, table.x, table.z, 0)).toBe(0);
+        const driver = new TimelineDriver([first], { react: walking() });
+        const ctx = { ...OP_ALONE, state: () => driver.state() };
+        const r = await returned(walkToSeen(ctx, table, 0), driver);
+        expect(r).toMatchObject({ ok: false, reason: 'no-path' });
+        const sent = driver.commands.flatMap(c => (c.type === 'send' ? [c.action.type] : []));
+        expect(sent.filter(type => type !== 'walkTo')).toEqual([]);
+        expect(driver.state().player!.level).toBe(2);
     });
 
     test("a run that starts up the Wizards' Guild with the Falador bank to walk to heads for its portal", async () => {
