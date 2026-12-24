@@ -482,6 +482,17 @@ describe('the level of a destination given without one', () => {
         });
     });
 
+    test('a bot upstairs that stands at its destination is there: it does not walk to the ground below', async () => {
+        // the Grand Tree's shops: the route to where one stands is empty
+        const first = world()
+            .player({ at: { x: 2493, z: 3488, level: 1 } })
+            .build();
+        const driver = new TimelineDriver([first], { react: walking() });
+        const r = await returned(walkTo({ ...OP_ALONE, state: () => driver.state() }, 2493, 3488), driver);
+        expect(r).toMatchObject({ ok: true });
+        expect(driver.commands.filter(c => c.type === 'send')).toEqual([]);
+    });
+
     test('a thing in view is on the floor the bot is on, also on a tile only the ground has', async () => {
         // Holy Grail's whistle on its table, Draynor Manor's top floor
         const beside = { x: 3106, z: 3361, level: 2 };

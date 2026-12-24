@@ -154,6 +154,8 @@ export function defaultLevel(
 ): number {
     if (z >= UNDERGROUND_Z !== here.z >= UNDERGROUND_Z) return 0;
     if (here.level === 0 || z >= UNDERGROUND_Z) return here.level;
+    // Already there: the route is empty.
+    if (chebyshev(here, { x, z }) <= tolerance) return here.level;
     // The pathfinder first: it reaches rooms the graph does not know.
     const path = (ctx.pathfinder ?? collisionPaths).findPath(here, { x, z }, []);
     const end = path.success ? path.waypoints.at(-1) : undefined;
