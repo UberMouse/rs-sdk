@@ -21,7 +21,8 @@
 //
 // Twelve signals, each a way a run can be busy and still not get anywhere:
 //   loop     the last phase runs repeat a cycle of at most LOOP_MAX_PERIOD phases, LOOP_MIN_REPEATS times, over at
-//            least LOOP_MIN_MS, and the plan's progress did not move over them
+//            least LOOP_MIN_MS, and the plan's progress did not move over them; or, for a plan with a `progress` of its
+//            own, ROUND_MIN_RUNS of them in a row over ROUND_MIN_TICKS each left a pack that phase had left before
 //   stall    the plan's progress has not moved for STALL_MS, or for FAST_STALL_MS while the running phase has run that
 //            long gaining XP only in other skills (only when the goal has a measure that moves on the way: a goal
 //            skill, a banked goal item or a declared `progress`; a goal that is one event, such as a drop, has none)
@@ -60,7 +61,16 @@ import { restingFinding } from './rest-watch';
 import { shortTripFinding } from './run-efficiency';
 import { type LogEvent, tasksOf } from './run-logs';
 import { type MethodRate, rateFindings } from './run-rate';
-import { detourFinding, factsOf, IDLE_MS, idleFinding, loopFinding, overrunFinding, stallFinding } from './run-signals';
+import {
+    detourFinding,
+    factsOf,
+    IDLE_MS,
+    idleFinding,
+    loopFinding,
+    overrunFinding,
+    roundFindings,
+    stallFinding,
+} from './run-signals';
 import { gameMs, logTickMs } from './tick-rate';
 import { errMessage } from './util';
 
@@ -162,6 +172,7 @@ export function check(input: WatchdogInput): Finding[] {
         findings.push(...[guarded(name, find) ?? []].flat());
     };
     add('loop', () => loopFinding(facts));
+    add('round', () => roundFindings(facts));
     add('stall', () => stallFinding(facts));
     add('idle', () => idleFinding(facts));
     add('overrun', () => overrunFinding(facts, input));
