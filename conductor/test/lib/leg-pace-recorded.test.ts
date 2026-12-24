@@ -49,7 +49,7 @@ test('a task at half its pace is not said yet at 1,300 ticks', () => {
     const pace = { before: it.marks, open: it.tasks[0]! };
     expect(watch(second, pace)).toEqual([]);
     // had it gone on like that for 900 more
-    const last = second.at(-1)!;
+    const last = second.findLast(e => typeof e.tick === 'number')!;
     const on: LogEvent[] = [];
     for (let i = 1; i <= 9; i++) {
         const tick = (last.tick as number) + i * 100;
@@ -67,6 +67,7 @@ test('a task at half its pace is not said yet at 1,300 ticks', () => {
     }
     const [f] = watch([...second, ...on], pace);
     expect(f!.f.evidence).toContain('the task of 80 hellhounds');
+    expect(f!.f.detail.rate as number).toBeWithin(7, 9);
 });
 
 const trapXp = (tick: number) => Math.min(18_900, Math.floor((tick * 18_150) / 1992 / 900) * 900);

@@ -1,59 +1,86 @@
 import { describe, expect, test } from 'bun:test';
-import { legPace, slayerPace } from '../../../lib/now/pace';
-import { KIND_YIELD, TURAEL_TASK } from '../../../lib/slayer/yield';
+import { type PaceReference, paceFindings } from '../../../lib/leg-pace';
+import type { NowEvent, NowInput } from '../../../lib/now/now';
+import { paceNow, poorKind, slowLine } from '../../../lib/now/pace';
+import { REFERENCE_XP_PER_TICK } from '../../../lib/slayer/yield';
 import { verdictOf } from '../../../tools/plan-view/now-panel';
 
-const base = { by: 'Chaeldar', total: 80, prayerDone: false };
+const reference: PaceReference = {
+    legs: {
+        errand: [{ ticks: 1000, run: 'best' }],
+        dig: [
+            {
+                ticks: 2000,
+                run: 'best',
+                skills: ['Mining'],
+                lump: 0,
+                curve: [
+                    [0, 0],
+                    [20_000, 2000],
+                ],
+            },
+        ],
+    },
+    kinds: {},
+};
+/** A leg that has run so many ticks, for so much Mining XP or on a Slayer task of so many Hellhounds. */
+function input(leg: string, ticks: number, xp = 0, task?: string): NowInput {
+    const events: NowEvent[] = [
+        { t: 1, type: 'start', phases: [{ phase: 'work', task: 'mining' }] },
+        { t: 2, type: 'phase-start', phase: 'work', tick: 0 },
+        ...(task ? [{ t: 3, type: 'slayer', event: 'assigned', tick: 0, task: { key: task, left: 80 } }] : []),
+    ];
+    const gained = xp ? `${task ? 'Slayer' : 'Mining'} +${xp}` : '';
+    return {
+        plan: 'p',
+        events,
+        phase: { open: true, events: [{ t: 4, type: 'progress', tick: ticks, gained }] },
+        pace: { leg, startXp: {}, reference },
+        about: null,
+    } as unknown as NowInput;
+}
+const alarms = (i: NowInput) =>
+    paceFindings({ plan: 'p', events: i.events, phaseEvents: i.phase!.events, pace: i.pace! }).filter(
+        f => f.signal === 'lowrate',
+    ).length;
+const verdict = (i: NowInput) => verdictOf(paceNow(i)!)[1];
 
-describe('slayerPace', () => {
-    const specters = { ...base, key: 'aberrant specters' };
-    test('a kind with a row of its own: its yield over the whole task', () => {
-        const row = KIND_YIELD['aberrant specters']!;
-        const p = slayerPace({ ...specters, xp: 1000, ticks: 2000 })!;
-        expect(p.real).toBe(0.5);
-        expect(p.expected).toBeCloseTo((80 * row.xp) / (row.overhead + 80 * row.ticks), 6);
-        expect(p).toMatchObject({ basis: 'planned for this monster', slow: true, early: false });
+describe('the page and the alarm', () => {
+    test('say Slow at the same tick, whatever the work', () => {
+        for (const at of [
+            (n: number) => input('errand', n),
+            (n: number) => input('dig', n, 1000),
+            (n: number) => input('slayer-99', n, 3000, 'hellhounds'),
+            (n: number) => input('slayer-99', n, 0, 'aberrant specters'),
+        ])
+            for (let ticks = 100; ticks < 4000; ticks += 100)
+                expect([ticks, paceNow(at(ticks))!.slow]).toEqual([ticks, alarms(at(ticks)) > 0]);
     });
-    test('no verdict while the way there can explain it', () => {
-        expect(slayerPace({ ...specters, xp: 0, ticks: 600 })).toMatchObject({ slow: false, early: true });
+    test('the words in between', () => {
+        expect(verdict(input('dig', 100, 500))).toBe('Too early to say');
+        expect(verdict(input('dig', 1000, 10_000))).toBe('On pace');
+        expect(verdict(input('dig', 1000, 5000))).toBe('Behind the plan');
+        expect(verdict(input('errand', 900))).toBe('Within the best time');
+        expect(verdict(input('errand', 1200))).toBe('Over the best time');
     });
-    test('a kind without a row: the average, and Turael is no Chaeldar', () => {
-        expect(slayerPace({ ...base, key: 'bats', xp: 1, ticks: 9 })!.basis).toBe('planned over all tasks');
-        expect(slayerPace({ ...base, by: 'Turael', key: 'bats', xp: 1, ticks: 9 })!.basis).toBe(
-            'usual for a Turael task',
+    test('the slow line has both figures and where the expected one is from', () => {
+        expect(slowLine(paceNow(input('dig', 2000, 1000))!)).toBe(
+            'Slow: 0.5 Mining XP a tick, 10.0 expected: dig in best',
         );
-    });
-    test('green is for a kept pace on a kind that is worth it', () => {
-        const hounds = { ...base, key: 'hellhounds', ticks: 4000 };
-        const good = slayerPace({ ...hounds, xp: 60_000 })!;
-        expect(good.expected).toBeCloseTo(15.5, 1);
-        expect(good.poor).toBeUndefined();
-        expect(verdictOf(good)).toEqual(['good', 'On pace']);
-        expect(verdictOf(slayerPace({ ...hounds, xp: 100 })!)).toEqual(['bad', 'Slow']);
-    });
-    test('a poor kind is poor from the first tick, and Slow says more', () => {
-        expect(verdictOf(slayerPace({ ...specters, xp: 0, ticks: 10 })!)).toEqual(['bad', 'Poor task']);
-        expect(verdictOf(slayerPace({ ...specters, xp: 10, ticks: 9000 })!)).toEqual(['bad', 'Slow']);
-    });
-    test("Turael's tasks are held against his average", () => {
-        const average = TURAEL_TASK.xp / TURAEL_TASK.ticks;
-        expect(slayerPace({ ...specters, by: 'Turael', xp: 1, ticks: 9 })!.poor).toEqual({ average });
-        const bats = slayerPace({ ...base, by: 'Turael', key: 'bats', xp: 16_000, ticks: 2000 })!;
-        // under 60% of the average over all tasks, and no poor task for him
-        expect(bats.expected).toBe(average);
-        expect(average).toBeLessThan(0.6 * 14.3);
-        expect(verdictOf(bats)).toEqual(['good', 'On pace']);
-    });
-    test('nothing without the XP gained', () => {
-        expect(slayerPace({ ...specters, xp: null, ticks: 600 })).toBeNull();
-        expect(slayerPace({ ...specters, xp: 5, ticks: 0 })).toBeNull();
+        expect(slowLine(paceNow(input('errand', 2000))!)).toBe(
+            'Slow: 2,000 ticks on this part so far, 1,000 expected: the whole leg in best',
+        );
     });
 });
 
-test('a leg is late well past the best run, never before', () => {
-    expect(legPace(900, 1000).slow).toBe(false);
-    expect(legPace(1100, 1000).slow).toBe(false);
-    expect(legPace(1300, 1000).slow).toBe(true);
-    expect(legPace(150, 20).slow).toBe(false);
-    expect(legPace(9999, null)).toMatchObject({ slow: false, expected: null });
+test('work without a figure has nothing to be held against, and none before the first state', () => {
+    expect(paceNow(input('new', 9000))).toMatchObject({ slow: false, expected: null });
+    expect(paceNow({ ...input('dig', 900), pace: null })).toBeNull();
+});
+
+test('a kind planned far under the average is poor, but not one of Turael, which no plan can swap', () => {
+    const average = REFERENCE_XP_PER_TICK.bones;
+    expect(poorKind('aberrant specters', 80, false)).toMatchObject({ average });
+    expect(poorKind('hellhounds', 80, false)).toBeNull();
+    expect(poorKind('bats', 80, false)).toBeNull();
 });

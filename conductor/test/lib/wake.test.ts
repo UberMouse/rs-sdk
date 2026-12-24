@@ -128,7 +128,12 @@ describe('sending', () => {
         expect(b.asked.at(-1)!.join(' ')).toContain('swarm say text --to Conductor --thread t --as Run of b');
     });
     test('outside a swarm, or where that is refused, it goes to the session itself', async () => {
-        for (const answers of [{}, { 'swarm status': status }, { 'swarm status': status, 'swarm join': '' }]) {
+        const boxes: Record<string, string>[] = [
+            {},
+            { 'swarm status': status },
+            { 'swarm status': status, 'swarm join': '' },
+        ];
+        for (const answers of boxes) {
             const b = box({ ...answers, 'agents message': '' });
             expect(await wake(SESSION, 'b', 'text', b.call)).toBeNull();
             expect(b.asked.at(-1)!.slice(0, 4)).toEqual(['agents', 'message', 's1', 'text']);

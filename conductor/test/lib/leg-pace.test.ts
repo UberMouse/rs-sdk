@@ -15,7 +15,7 @@ import {
     withoutExpectation,
 } from '../../lib/leg-pace';
 import type { LogEvent } from '../../lib/run-watchdog';
-import { KIND_YIELD, REFERENCE_XP_PER_TICK } from '../../lib/slayer/yield';
+import { KIND_YIELD, REFERENCE_XP_PER_TICK, TURAEL_TASK } from '../../lib/slayer/yield';
 import { xpForLevel } from '../../lib/xp';
 
 /** `fish` makes 10 Fishing XP a tick over 10,000 ticks in its run; `quest` is only a time; bats are 5 a tick. */
@@ -37,7 +37,7 @@ const REF: PaceReference = {
             { ticks: 500, run: 'r2' },
         ],
     },
-    kinds: { bats: { xp: 100, ticks: 20, overhead: 100, tasks: 3 } },
+    kinds: { bats: { xp: 100, ticks: 20, overhead: 100, tasks: 3, runs: ['r1'] } },
 };
 
 /** A plan log: phase runs of `ticks` each with what they gained, and Slayer events, as they come. */
@@ -153,7 +153,7 @@ describe('a quest or an errand', () => {
         const most = Math.ceil(PACE_SLACK * 500 + LOST_TICKS);
         expect(find(log(['work', most - 1]), { leg: 'quest' })).toEqual([]);
         expect(find(log(['work', most]), { leg: 'quest' })[0]!.evidence).toBe(
-            `quest has taken ${most} ticks, where the whole leg took 500 in r2`,
+            `quest has taken ${most} ticks, where the whole leg in r2 took 500`,
         );
         const before = marksOf(log(['work', most - 100])).marks;
         expect(find(log(['work', 99]), { leg: 'quest', before })).toEqual([]);
@@ -246,8 +246,11 @@ describe('a Slayer task', () => {
         expect(untasked(from - 1)).toEqual([]);
         expect(untasked(from)[0]!.evidence).toContain(`no Slayer task for ${from} ticks`);
     });
+    test("a kind of Turael's without a figure is held to the average of his tasks", () => {
+        expect(taskExpectation('rats', 80, false, REF).expect.ticks(0, TURAEL_TASK.xp)).toBeCloseTo(TURAEL_TASK.ticks);
+    });
     test('with Prayer at 99 the average is the one without its bones', () => {
-        const events = log({ slayer: 'rats', left: 80 }, ['work', 5000]);
+        const events = log({ slayer: 'infernal mages', left: 80 }, ['work', 5000]);
         const expected = (Prayer: number) =>
             find(events, { leg: 'slayer', startXp: { Prayer } }).find(f => f.signal === 'lowrate')!.detail.expected;
         expect(expected(0)).toBeCloseTo(REFERENCE_XP_PER_TICK.bones);

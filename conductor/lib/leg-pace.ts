@@ -18,7 +18,7 @@ import type { LegParts } from './leg-report';
 import type { MethodRate } from './run-rate';
 import type { Finding, LogEvent } from './run-watchdog';
 import { TURAEL_KINDS } from './slayer/spots';
-import { KIND_YIELD, REFERENCE_XP_PER_TICK, skipVerdict } from './slayer/yield';
+import { KIND_YIELD, REFERENCE_XP_PER_TICK, skipVerdict, TURAEL_TASK } from './slayer/yield';
 import { BANK_TASKS, TRAVEL_TASKS } from './time-share';
 import { TICK_MS } from './util';
 import { xpForLevel } from './xp';
@@ -277,13 +277,23 @@ export function taskExpectation(
             measured: true,
             expect: swapped
                 ? slayerAt(average, row.overhead, `the plan's average, as it swaps a task this slow`)
-                : slayerAt(row.xp / row.ticks, row.overhead, `the kind's row in lib/slayer/yield.ts`),
+                : slayerAt(row.xp / row.ticks, row.overhead, 'planned for this monster, lib/slayer/yield.ts'),
         };
     }
     if (seen)
         return {
             measured: true,
             expect: slayerAt(seen.xp / seen.ticks, seen.overhead, `${seen.tasks} recorded tasks of the kind`),
+        };
+    // his tasks are worth less than the plan's, and no plan can swap them
+    if (isTurael(kind))
+        return {
+            measured: false,
+            expect: slayerAt(
+                TURAEL_TASK.xp / TURAEL_TASK.ticks,
+                500,
+                "the average of Turael's tasks, the kind has no figure of its own",
+            ),
         };
     return { measured: false, expect: slayerAt(average, 500, `the plan's average, the kind has no figure of its own`) };
 }
@@ -315,10 +325,41 @@ function company(phaseEvents: readonly LogEvent[]): string {
     return `; near it: ${[...names].slice(0, 4).join(', ')}`;
 }
 
-function slow(plan: string, piece: string, l: Lost, e: Expectation, tail: string): Finding | null {
-    if (l.lost < LOST_TICKS) return null;
-    const ticks = l.now.tick - l.since.tick;
-    const [from, to] = [xpOf(l.since, e.skills), xpOf(l.now, e.skills)];
+/** How the piece of work that runs now goes: what the alarm fires on and the "right now" page shows (lib/now/pace.ts). */
+export interface PaceVerdict {
+    /** `the task of 80 bats`, or the leg. */
+    piece: string;
+    /** What its rate is in, `Slayer`; null where only its ticks can be held against something. */
+    skill: string | null;
+    /** XP a tick, or the ticks taken. Of a slow piece since it was last on pace, else since it began. */
+    real: number;
+    /** The same of the expectation; null where there is none. */
+    expected: number | null;
+    /** Where that is from. */
+    source: string;
+    ticks: number;
+    xp: number;
+    /** Ticks over the expected ones; 0 without an expectation. */
+    over: number;
+    /** The share of `ticks` that went on walking and banking. */
+    road: number;
+    /** It lost LOST_TICKS beyond PACE_SLACK: an alarm. */
+    slow: boolean;
+    /** Beyond PACE_SLACK, but not by so much. */
+    behind: boolean;
+    /** The way there or the first pack can explain it still. */
+    early: boolean;
+    /** Nothing was measured for it: `expected` is an average, or null. */
+    unmeasured: boolean;
+    /** The finding's key: the same for one slow stretch. */
+    key: string;
+}
+
+function byXp(piece: string, marks: readonly Mark[], e: Expectation, l: Lost, unmeasured = false): PaceVerdict {
+    const slow = l.lost >= LOST_TICKS;
+    const since = slow ? l.since : marks[0]!;
+    const ticks = l.now.tick - since.tick;
+    const [from, to] = [xpOf(since, e.skills), xpOf(l.now, e.skills)];
     // the XP the expected pace makes in that time, found by halving: a curve is only known the other way
     let [low, high] = [0, 1];
     while (e.ticks(from, from + high) < ticks && high < 1e8) high *= 2;
@@ -327,15 +368,53 @@ function slow(plan: string, piece: string, l: Lost, e: Expectation, tail: string
         if (e.ticks(from, from + mid) < ticks) low = mid;
         else high = mid;
     }
-    const [real, expected] = [(to - from) / ticks, low / ticks];
-    const over = Math.round(ticks - e.ticks(from, to));
-    const road = Math.round((100 * (l.now.away - l.since.away)) / ticks);
+    const per = Math.max(1, ticks);
+    const early = !slow && ticks <= Math.max(UNMEASURED_TICKS, e.overhead + e.lump);
+    return {
+        piece,
+        skill: e.what,
+        real: (to - from) / per,
+        expected: low / per,
+        source: e.source,
+        ticks,
+        xp: to - from,
+        over: Math.round(ticks - e.ticks(from, to)),
+        road: (l.now.away - since.away) / per,
+        slow,
+        behind: !slow && !early && l.lost > 0,
+        early,
+        unmeasured,
+        key: `lowrate:${piece}:${l.stretch}`,
+    };
+}
+
+/** A piece that is held to its ticks alone: `usual` for the whole of it, null for nothing. */
+const byTicks = (piece: string, ticks: number, usual: number | null, source: string): PaceVerdict => ({
+    piece,
+    skill: null,
+    real: ticks,
+    expected: usual,
+    source,
+    ticks,
+    xp: 0,
+    over: usual === null ? 0 : ticks - usual,
+    road: 0,
+    slow: usual !== null && ticks - PACE_SLACK * usual >= LOST_TICKS,
+    behind: usual !== null && ticks > usual && ticks - PACE_SLACK * usual < LOST_TICKS,
+    early: false,
+    unmeasured: usual === null,
+    key: `lowrate:${piece}`,
+});
+
+function slowFinding(plan: string, v: PaceVerdict, tail: string): Finding {
+    const { piece, ticks, over, source } = v;
+    const road = Math.round(100 * v.road);
     return {
         signal: 'lowrate',
         plan,
-        key: `lowrate:${piece}:${l.stretch}`,
-        evidence: `${piece}: ${rate(real)} ${e.what} XP a tick over ${ticks} ticks, trips included, where ${rate(expected)} is expected (${e.source}): ${over} ticks lost so far${road >= 25 ? `; ${road}% of the time went on walking and banking` : ''}${tail}`,
-        detail: { piece, ticks, xp: to - from, rate: real, expected, lost: over, source: e.source },
+        key: v.key,
+        evidence: `${piece}: ${rate(v.real)} ${v.skill} XP a tick over ${ticks} ticks, trips included, where ${rate(v.expected!)} is expected (${source}): ${over} ticks lost so far${road >= 25 ? `; ${road}% of the time went on walking and banking` : ''}${tail}`,
+        detail: { piece, ticks, xp: v.xp, rate: v.real, expected: v.expected!, lost: over, source },
     };
 }
 
@@ -363,14 +442,17 @@ export function legFigure(leg: string, runs: readonly LegPace[], from: Mark, to:
     return middle(each, x => -x.ticks);
 }
 
-/** The `lowrate` and `unmeasured` findings of the piece of work that runs now. */
-export function paceFindings(a: {
+export interface PaceArgs {
     plan: string;
     events: readonly LogEvent[];
+    /** The running phase's own log. */
     phaseEvents: readonly LogEvent[];
     pace: PaceInput;
     methodRate?: MethodRate;
-}): Finding[] {
+}
+
+/** The verdict on the piece of work that runs now; `betweenTasks` for the time without a Slayer task, null for a plan that is no leg and names no method. */
+export function paceVerdict(a: PaceArgs): PaceVerdict | { betweenTasks: number; nth: number } | null {
     const { plan, pace } = a;
     const ref = pace.reference ?? PACE_REFERENCE;
     const begin = pace.before?.at(-1)?.tick ?? 0;
@@ -380,36 +462,17 @@ export function paceFindings(a: {
         xp: pace.startXp ?? {},
         away: pace.before?.at(-1)?.away ?? 0,
     });
-    const tail = company(a.phaseEvents);
     const task = tasks.at(-1);
     if (task) {
         // the gem of a new process names the task that the one before it was at
         const { open } = pace;
         const goesOn = open && tasks.length === 1 && open.kind === task.kind && task.kills <= open.kills;
         const mine = goesOn ? [...pace.before!.slice(open.from), ...marks] : marks.slice(task.from);
-        const ticks = mine.at(-1)!.tick - mine[0]!.tick;
-        if (task.kind === null) {
-            const over = ticks - PACE_SLACK * BETWEEN_TASKS_TICKS;
-            if (over < LOST_TICKS) return [];
-            return [
-                {
-                    signal: 'lowrate',
-                    plan,
-                    key: `lowrate:between-tasks:${tasks.length}`,
-                    evidence: `no Slayer task for ${ticks} ticks, where the way to the next one takes ${BETWEEN_TASKS_TICKS}`,
-                    detail: { piece: 'between tasks', ticks },
-                },
-            ];
-        }
+        if (task.kind === null) return { betweenTasks: mine.at(-1)!.tick - mine[0]!.tick, nth: tasks.length };
         const kills = goesOn ? open.kills : task.kills;
         const prayerDone = (mine.at(-1)!.xp.Prayer ?? 0) >= xpForLevel(99);
         const { expect, measured } = taskExpectation(task.kind, kills, prayerDone, ref);
-        const piece = `the task of ${kills} ${task.kind}`;
-        const out: Finding[] = [];
-        if (!measured && ticks >= UNMEASURED_TICKS)
-            out.push(unmeasured(plan, piece, ticks, 'no figure says what the kind should give (lib/slayer/yield.ts)'));
-        const late = slow(plan, piece, lostOver(mine, expect), expect, tail);
-        return late ? [...out, late] : out;
+        return byXp(`the task of ${kills} ${task.kind}`, mine, expect, lostOver(mine, expect), !measured);
     }
     const all = [...(pace.before ?? []), ...marks];
     const ticks = all.at(-1)!.tick;
@@ -421,21 +484,10 @@ export function paceFindings(a: {
                 curves.map(c => ({ expect: c, l: lostOver(all, c) })),
                 x => x.l.lost,
             );
-            const late = slow(plan, pace.leg!, l, expect, tail);
-            return late ? [late] : [];
+            return byXp(pace.leg!, all, expect, l);
         }
         const usual = middle([...known], p => -p.ticks);
-        const over = ticks - PACE_SLACK * usual.ticks;
-        if (over < LOST_TICKS) return [];
-        return [
-            {
-                signal: 'lowrate',
-                plan,
-                key: `lowrate:${pace.leg}`,
-                evidence: `${pace.leg} has taken ${ticks} ticks${pace.before?.length ? ' over all its tries' : ''}, where the whole leg took ${usual.ticks} in ${usual.run}`,
-                detail: { piece: pace.leg, ticks, expectedTicks: usual.ticks, source: usual.run },
-            },
-        ];
+        return byTicks(pace.leg!, ticks, usual.ticks, `the whole leg in ${usual.run}`);
     }
     const m = a.methodRate;
     if (m) {
@@ -447,13 +499,51 @@ export function paceFindings(a: {
             lump: 0,
             source: `method ${m.method}, measured ${m.xpPerHour}/h`,
         };
-        const late = slow(plan, pace.leg ?? plan, lostOver(all, expect), expect, tail);
-        return late ? [late] : [];
+        return byXp(pace.leg ?? plan, all, expect, lostOver(all, expect));
     }
-    if (pace.leg === undefined || ticks < UNMEASURED_TICKS) return [];
-    return [
-        unmeasured(plan, prepName(pace.leg), ticks, 'no reference run played it and its plan names no measured method'),
-    ];
+    return pace.leg === undefined ? null : byTicks(prepName(pace.leg), ticks, null, '');
+}
+
+/** The `lowrate` and `unmeasured` findings of the piece of work that runs now. */
+export function paceFindings(a: PaceArgs): Finding[] {
+    const { plan, pace } = a;
+    const v = paceVerdict(a);
+    if (v === null) return [];
+    if ('betweenTasks' in v) {
+        const ticks = v.betweenTasks;
+        if (ticks - PACE_SLACK * BETWEEN_TASKS_TICKS < LOST_TICKS) return [];
+        return [
+            {
+                signal: 'lowrate',
+                plan,
+                key: `lowrate:between-tasks:${v.nth}`,
+                evidence: `no Slayer task for ${ticks} ticks, where the way to the next one takes ${BETWEEN_TASKS_TICKS}`,
+                detail: { piece: 'between tasks', ticks },
+            },
+        ];
+    }
+    const out: Finding[] = [];
+    if (v.unmeasured && v.ticks >= UNMEASURED_TICKS)
+        out.push(
+            unmeasured(
+                plan,
+                v.piece,
+                v.ticks,
+                v.skill === null
+                    ? 'no reference run played it and its plan names no measured method'
+                    : 'no figure says what the kind should give (lib/slayer/yield.ts)',
+            ),
+        );
+    if (v.slow && v.skill !== null) out.push(slowFinding(plan, v, company(a.phaseEvents)));
+    else if (v.slow)
+        out.push({
+            signal: 'lowrate',
+            plan,
+            key: v.key,
+            evidence: `${v.piece} has taken ${v.ticks} ticks${pace.before?.length ? ' over all its tries' : ''}, where ${v.source} took ${v.expected}`,
+            detail: { piece: v.piece, ticks: v.ticks, expectedTicks: v.expected!, source: v.source },
+        });
+    return out;
 }
 
 export interface Unmeasured {
