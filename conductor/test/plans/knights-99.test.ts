@@ -1,6 +1,8 @@
 // knights-99 eats what it steals beside the knights: when it goes there, and that a loaf left over does not keep it
 // standing hurt.
 import { describe, expect, test } from 'bun:test';
+import { join } from 'node:path';
+import { readRecording, StateDecoder } from '../../core/drivers/recording';
 import { planView } from '../../lib/plan/view';
 import type { BotAction, BotWorldState } from '../../../sdk/types';
 import plan from '../../plans/knights-99';
@@ -212,4 +214,39 @@ describe('knights-99', () => {
             expect(clicks[0]!).toBeGreaterThan(until);
         },
     );
+});
+
+// The record bot on the public server, 2026-12-24T21:15:49Z: three thefts another thief won ended the plan `plan-idle`. The states are
+// of the same fault at our own stall: from the click to the stall full again, 9 ticks, with the loot gone to a thief in step.
+describe('a theft another thief was first at', () => {
+    const states = ['lost-theft', 'lost-theft-after'].flatMap(name => {
+        const dec = new StateDecoder();
+        const file = join(import.meta.dir, `../fixtures/${name}.ticks.ndjson.gz`);
+        return readRecording(file).records.flatMap(r =>
+            r.k === 'p' ? [world(dec.decode(r.d, r.x)).skill('Thieving', 60).build()] : [],
+        );
+    });
+    const first = states[0]!;
+
+    test('is tried again, as long as the other stays', async () => {
+        let clicks = 0;
+        const { result } = await simulatePlan(
+            { ...plan, phases: plan.phases.filter(p => p.name !== 'stash') },
+            {
+                timeline: [first],
+                react: (a, clicked) => {
+                    if (a.type !== 'interactLoc') return undefined;
+                    clicks++;
+                    return s => ({
+                        ...states.findLast(r => r.tick - first.tick <= s.tick - clicked.tick)!,
+                        tick: s.tick,
+                    });
+                },
+                stops: [{ kind: 'ticks', ticks: 400 }],
+            },
+        );
+        // the 400 ticks end it, not a rail
+        expect([result.status, result.code]).toEqual(['done', undefined]);
+        expect(clicks).toBeGreaterThan(30);
+    });
 });
