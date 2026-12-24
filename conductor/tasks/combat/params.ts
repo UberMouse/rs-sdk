@@ -758,8 +758,6 @@ export interface CombatMemory {
     finishedUse: { index: number; tick: number } | null;
     /** `lootInGap`: the tick of the bot's last swing, the melee XP at the last look, the Slayer XP as the last kill died, and the last tick with another player in view (./gap.ts). */
     swing: { tick: number; xp: number | null; killTick: number | null; slayerXp: number; companyTick: number };
-    /** Where the bot and its foe have stood since `tick`, with a wall between them that melee does not pass (./walled.ts). */
-    standOff: { at: string; tick: number } | null;
     /** Run totals for the RESULT's diagnostics. */
     kills: number;
     lootPicked: number;

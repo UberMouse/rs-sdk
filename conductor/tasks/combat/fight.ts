@@ -62,7 +62,6 @@ import {
     taskCompleted,
 } from './targets';
 import { prayerChoice } from './choices';
-import { roundTheWall, walledFoe } from './walled';
 import {
     judgeAttack,
     lockedOut,
@@ -209,8 +208,6 @@ export function* waitForKill(ctx: Ctx): Op<Outcome> {
     noteSwing(ctx, state);
     const { stopOnDialog } = ctx.params;
     if (ctx.params.wilderness) yield* breakStall(ctx, state);
-    const walled = walledFoe(ctx, state);
-    if (walled && (yield* roundTheWall(ctx, walled))) return;
     const w = yield* wait(
         'kill',
         s =>
@@ -224,7 +221,6 @@ export function* waitForKill(ctx: Ctx): Op<Outcome> {
             !!finishDue(ctx, s) ||
             attackLost(ctx, s) ||
             taskOver(ctx, s) ||
-            !!walledFoe(ctx, s) ||
             (stopOnDialog && s.dialog.isOpen),
         FIGHT_SLICE_TICKS,
     );
