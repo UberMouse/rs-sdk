@@ -12,7 +12,7 @@
 
 - Completion of **Shield of Arrav** (either gang), **Lost City**, **Merlin's Crystal**, and **Dragon Slayer**; 55 Quest Points (`quest_hero.rs2:1-7`) [server data, unverified in game 2026-10-23]
 - Mid-quest: 25 Herblore (`brew_potion.rs2:121`), 53 Fishing (`lavafish.rs2:84`), 53 Cooking, 50 Mining (`white_wolf_mountain.rs2:20`) [server data, unverified in game 2026-10-23]
-- Two accounts: the armband needs one player from each gang, who trade a candlestick (`brimhaven_restaurant.rs2:2`, `brimhaven_blackarm_hq.rs2:2`, `grip.rs2:59-61`). A solo bot cannot finish it. See [Shield of Arrav](shield-of-arrav.md) [server data, unverified in game 2026-10-23]
+- Two accounts: the armband needs one player from each gang (`brimhaven_restaurant.rs2:2`, `brimhaven_blackarm_hq.rs2:2`, `grip.rs2:59-61`). Both must have started this quest: the partner needs the 55 points and the four quests too. Between them only the Miscellaneous key, the ID papers and Pete's candlestick may be traded; any other item ends Iron Man status for both ([what an Iron Man may trade](shield-of-arrav.md#what-an-iron-man-may-trade)). [server data, unverified in game 2026-12-25]
 
 ## Items Needed
 
@@ -21,7 +21,9 @@
 - Fishing bait
 - Harralander potion (unf)
 - Blamish snail slime
-- Antifire shield or dragonfire shield
+- Dusty key, or 875 coins, for the lava eels
+- Antifire shield for the dragons near the Taverley eels
+- Phoenix side: a bow or runes for Grip. Black Arm side: black full helm, platebody and platelegs, all worn (`quest_hero.rs2` `wearing_black_armour`)
 - Combat gear
 - Food
 
@@ -54,13 +56,13 @@ This item needs two players who have both completed Shield of Arrav, one from ea
 8. **Black Arm Gang member**: Talk to **Katrine** in Varrock, then to **Grubor** at the Black Arm hideout in Brimhaven ("Four leaved clover"), get the **ID papers** from **Trobert**, and talk to **Garv**, who lets you into the mansion. Only Black Arm members can enter Grip's hall. Give Grip the ID papers. Then ask him "Anything I can do now?", and he gives you the **Miscellaneous key**.
 9. The Black Arm member gives the **Miscellaneous key** to the Phoenix member. It opens the side door into the small storeroom with the **arrow slit**, next to Grip's drinks cabinet.
 10. The Black Arm member opens Grip's drinks cabinet and tells the nearby guard "He won't notice me having a quick look." Grip walks over to the cabinet for a few seconds. The **Phoenix member kills Grip** from the storeroom, with ranged or magic through the arrow slit. The kill only counts for the Phoenix member who lands it.
-11. Grip drops **Grip's keyring** in his hall. The **Black Arm member** picks it up, uses it on the treasure room door, and searches the chest, which holds **two candlesticks**, one for each player. The Black Arm member gives one to the Phoenix member.
+11. Grip drops **Grip's keyring** in his hall for anyone. The **Black Arm member** picks it up (it cannot be traded), uses it on the treasure room door, and searches the chest, which holds **two candlesticks**, one for each player. The Black Arm member gives one to the Phoenix member.
 12. Each player gives a candlestick to their gang leader and gets a **Master Thieves Armband**: **Straven** for Phoenix, **Katrine** for Black Arm.
 
 ### Item 3: Cooked Lava Eel
 
 13. Speak to **Gerrant** in Port Sarim's fishing shop. He helps you create an **Oily Fishing Rod** using blamish oil (made from Harralander potion and blamish snail slime).
-14. Travel to a lava eel spot: the Lava Maze in the Wilderness ([Lava Maze](../places/lava-maze.md)) or the Brimhaven Dungeon, which costs 875 coins at Saniboch (`karam_dungeon.rs2:8`; [Brimhaven Dungeon](../places/brimhaven-dungeon.md)). The Taverley Dungeon has no lava eels. [server data, unverified in game 2026-10-23]
+14. Travel to a lava eel spot: Taverley Dungeon at (2889-2891, 9766), behind the gate the Dusty key opens; the Brimhaven Dungeon at (2750, 9533), behind the red dragons (875 coins at Saniboch, `karam_dungeon.rs2:8`); or the Lava Maze at (3070, 3839) in the Wilderness ([Lava Maze](../places/lava-maze.md)). [server data, unverified in game 2026-12-25]
 15. Fish at the lava with the Oily Fishing Rod and bait (Fishing 53) to catch a **Lava Eel**.
 16. Cook the lava eel to obtain a **Cooked Lava Eel**.
 
@@ -79,4 +81,4 @@ This item needs two players who have both completed Shield of Arrav, one from ea
 | ScarFace Pete's Mansion | Grip and the candlestick chest | Brimhaven |
 | Grip | Killed by the Phoenix member; gives the Black Arm member the Miscellaneous key | ScarFace Pete's mansion |
 | Straven / Katrine | Trade a candlestick for a Master Thieves Armband (Phoenix / Black Arm) | Varrock |
-| Lava eel spots | Fishing spot for Lava Eel | Lava Maze (Wilderness), Brimhaven Dungeon |
+| Lava eel spots | Fishing spot for Lava Eel | Taverley Dungeon, Brimhaven Dungeon, Lava Maze (Wilderness) |
