@@ -17,11 +17,10 @@ import { TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { levelForXp, xpForLevel } from '@conductor/lib/xp';
 import { owned, xpOf } from '@conductor/plans/lib/ironman';
 import { TROUT } from '@conductor/plans/lib/named';
-import { bankAt, flee, upTo, walk } from '@conductor/plans/lib/phases';
+import { bankAt, flee, locOp, upTo, walk } from '@conductor/plans/lib/phases';
 import { nearSpot, px, wears } from '@conductor/plans/lib/view';
 import combat from '@conductor/tasks/combat';
 import prayer from '@conductor/tasks/prayer';
-import interact from '@conductor/tasks/interact';
 import thieving from '@conductor/tasks/thieving';
 import wait from '@conductor/tasks/wait';
 
@@ -382,10 +381,14 @@ export default definePlan({
         ),
         bankAt('pack', northBank.area(4), { keep: KEEP.filter(i => i !== 'Coins'), take }, v => !packed(v)),
         bankAt('restock', northBank.area(4), { keep: KEEP, take }, v => foodN(v) < MIN_FOOD),
-        phase(
-            interact,
-            { target: 'loc', name: '^Altar$', option: '^Pray', at: altar.at({ tolerance: 2 }), expect: 'recharge' },
-            { name: 'pray', when: v => !trained(v) && (drained(v) || praysFirst(v)), onFail: 'retry', maxFails: FAILS },
+        locOp(
+            'pray',
+            '^Altar$',
+            '^Pray',
+            altar.at({ tolerance: 2 }),
+            v => !trained(v) && (drained(v) || praysFirst(v)),
+            { onFail: 'retry', maxFails: FAILS },
+            { expect: 'recharge' },
         ),
         ...CASTS.map(c =>
             phase(

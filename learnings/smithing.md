@@ -101,7 +101,7 @@ A Make 5 or Make 10 batch makes one item every 5 ticks (`smithing_anvil`: `p_del
 
 ### Route: Mine → Furnace → Anvil
 
-Run end to end by plan iron-smith: SE Varrock mine -> Lumbridge furnace -> Varrock West anvil -> Varrock West bank. [v 2026-10-11 conductor2 local] Legs and timings are in `learnings/walking.md`.
+Run end to end by former plan iron-smith: SE Varrock mine -> Lumbridge furnace -> Varrock West anvil -> Varrock West bank. [v 2026-10-11 conductor2 local] Legs and timings are in `learnings/walking.md`.
 This is a long loop. Consider using Varrock West Bank (nearby anvils) to store bars between trips.
 
 Use `sdk/API.md` for the current `smithAtAnvil` product and option signature

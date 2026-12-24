@@ -18,7 +18,14 @@ export const figuresDir = (git: Git): string =>
 
 const fileOf = (dir: string, test: string): string => join(dir, `${test.replaceAll('/', '__')}.json`);
 
-export const writeFigures = (dir: string, one: TestFigures): void => writeWhole(fileOf(dir, one.test), one, 0);
+/** The peak is not the same each time, and the queue leaves room by it: a lower one takes off a tenth at a time. */
+export function writeFigures(dir: string, one: TestFigures): void {
+    const before = figureIn(fileOf(dir, one.test))?.peakMb ?? 0;
+    writeWhole(fileOf(dir, one.test), { ...one, peakMb: Math.max(one.peakMb, Math.round(before * 0.9)) }, 0);
+}
+
+const figureIn = (file: string): TestFigures | undefined =>
+    existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as TestFigures) : undefined;
 
 export function readFigures(dir: string): Map<string, TestFigures> {
     const map = new Map<string, TestFigures>();

@@ -8,7 +8,9 @@ import type { Phase, PlanDef, PlanView } from '../../lib/plan';
 import { defineTask, type EndedRun, type TaskResult } from '../../lib/task';
 import { shopLayouts } from '../../lib/shop-stock';
 import { xpForLevel } from '../../lib/xp';
-import plan, { midTrip, shoppingCoins, xpInHand } from '../../plans/goutweed-potions';
+import plan from '../../plans/goutweed-potions';
+import { shoppingCoins, xpInHand } from '../../plans/lib/goutweed-brewing';
+import { midTrip } from '../../plans/lib/goutweed-trips';
 import beforeSlayer, { leftToSlayer, SLAYER_HERB_XP } from '../../plans/goutweed-potions-slayer';
 import morttonTemple from '../../plans/mortton-temple';
 import { simulatePlan, type SimulatePlanOptions } from '../simulate';
@@ -352,7 +354,7 @@ describe('goutweed-potions: trips', () => {
             expect(plan.deadEnds!['no-laws']!(view({ bank: { ...SUPPLIES, 'Law rune': laws } }))).toBe(dead);
         const law =
             plan.requires![
-                'Law runes for the trips (3 held or banked; none sold on the way, buy with plan magic-guild-law-air)'
+                'Law runes for the trips (3 held or banked; none sold on the way, buy with plan guild-laws-herblore)'
             ]!;
         const out = { 'Law rune': 2, 'Water rune': 50, Coins: 5000 };
         expect(law(view({ bank: out }))).toBe(false);

@@ -56,7 +56,8 @@ change touches the server.
 
 Any other heavy run (tests of more than 2 files, a typecheck, a replay) goes through
 `conductor/tools/onetest.sh <label> <command...>`, the same queue, which also takes the build slot; `replay.ts` does so
-itself. A job starts before its turn as soon as its need leaves 3 GB available: say it with `ONETEST_NEED=<MB>` (one bun test
+itself. No job starts unless its need leaves 3 GB available, the first of the queue neither (after ten minutes there 2 GB
+will do; it says once a minute what it waits for), and one that fits starts before its turn: say the need with `ONETEST_NEED=<MB>` (one bun test
 process: 400 to 2,500; without it 1,700 is taken for a type check and 2,500 for the rest), and it hardly waits. What it runs may take 7 GB of memory together (`ONETEST_MEMORY`); over it the kernel kills the biggest process, and
 a check says which test files died. Without a working `systemd-run` there is no limit, and it says so.
 
@@ -214,6 +215,8 @@ more than it: run it first. A new quest needs its generated `wiki/quest-facts/<q
 quest is done, and only tasks the model plays; the tool's header has the details and what is not checked.
 
 `bun conductor/tools/leg-starts.ts [--leg <regex>]` starts every leg of the Iron Man route from every place another leg, a stop or a death can leave the bot, and prints what goes wrong there and not from Lumbridge (`conductor/test/anywhere.ts`; a part of it is a test).
+
+`conductor/test/upstairs-starts.test.ts` takes each plan phase that real runs began on an upper floor to its first act and compares it with the recorded one: a walk to the wrong floor shows as another staircase. `bun conductor/test/fixtures/make-upstairs-starts.ts <folder with runs>...` writes its starts anew.
 
 `bun conductor/tools/resume-check.ts <plan> --root <main checkout>` starts a plan again at each phase boundary of its
 recorded runs, with the client's dialog and message history and without, and prints where the first phase differs: a plan
