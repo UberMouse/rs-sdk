@@ -204,6 +204,8 @@ const quest: PaperQuest<Bits> = {
         const [here, there] = [partOf(w.at), partOf(to)];
         if (['north', 'south', 'gold'].includes(here) && here !== there && (to[1] ?? 0) > OVER_MINE)
             throw new Error(`no way from the ${here} to the ${there}`);
+        if (here === 'mine' && here !== there && (to[1] ?? 0) < OVER_MINE)
+            throw new Error('the ladder up is no way for the walker');
         if (['north', 'south', 'gold'].includes(there) && here !== there) throw new Error(`no way into the ${there}`);
         if (there === 'mine' && here !== there) throw new Error('the ladder down is no way for the walker');
     },
@@ -244,7 +246,21 @@ const quest: PaperQuest<Bits> = {
         'south-leave': door('south', [2722, 9672, 0], G2H1),
         'north-in': door('mine', [2723, 9711, 0], G1H2),
         'north-out': door('north', [2723, 9710, 0], G1H2),
-        'gold-door': door('mine', [2728, 9690, 0], b => G2H1(b) && b.i),
+        // the Hellhounds go for whoever comes in
+        'gold-door': (w, p) => {
+            door('mine', [2728, 9690, 0], b => G2H1(b) && b.i)(w, p);
+            w.attacked = w.at;
+        },
+        'gold-leave': w => {
+            spend(w, 'lawrune', 2);
+            spend(w, 'waterrune', 2);
+            w.at = [2661, 3305, 0];
+        },
+        'mine-up': w => {
+            inPart(w, 'mine');
+            w.at = [2696, 3283, 0];
+        },
+        'gold-out': door('gold', [2727, 9690, 0], () => true),
         'gold-a': mines,
         'gold-b': mines,
         salmon: buys('salmon', 60),

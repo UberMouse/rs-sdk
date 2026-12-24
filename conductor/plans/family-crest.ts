@@ -4,10 +4,12 @@
 // fetched before Dimintheis is seen. The levers' state is this player's own and shown nowhere: each is pulled until the
 // server says it is where the way needs it.
 import type { PlanView } from '@conductor/lib/plan';
+import teleport from '@conductor/tasks/teleport';
 import { exact, PICKAXE } from '@conductor/lib/intents';
 import { fishLeft, healsAfterDeath, toHeal } from '@conductor/plans/lib/after-death';
 import { topUp } from '@conductor/plans/lib/phases';
-import { free, heldId } from '@conductor/plans/lib/quest-facts';
+import { free, heldId, prayerPoints } from '@conductor/plans/lib/quest-facts';
+import { prayOff, prayOn } from '@conductor/plans/lib/quest-moves';
 import {
     all,
     any,
@@ -38,6 +40,7 @@ import {
     stack,
     type Step,
     talk,
+    up,
     task,
     use,
     who,
@@ -129,6 +132,7 @@ const north = inBox(2714, 2727, 9711, 9719, 0);
 const south = inBox(2713, 2726, 9664, 9671, 0);
 const goldRoom = inBox(2728, 2745, 9679, 9697, 0);
 const corridor = all(mine, not(north), not(south), not(goldRoom));
+const MELEE = 'Protect from Melee';
 const PAST = { escape: true, handOver: true, retry: 6 } as const;
 const lever = (name: string, on: readonly [number, number], to: 'up' | 'down', when: Cond[]): Step =>
     op(name, 'Lever', 'Pull', [on[0], on[1], 1, 0], when, { on, expect: `lever is now ${to}`, ...PAST });
@@ -163,18 +167,16 @@ const levers: Step[] = [
         door('south-again', G2H2, [2719, 9672], [corridor, done('g-up-again'), not(done('h-down'))]),
         lever('h-down', H, 'down', [south, not(done('h-down'))]),
         door('south-leave', G2H1, [2722, 9671], [south, done('h-down')]),
-        op('gold-door', 'Door', 'Open', [2727, 9690, 0, 0], [corridor, done('h-down')], {
-            on: [2727, 9690],
-            flick: 'Protect from Melee',
-            ...PAST,
-        }),
+        // Two Hellhounds stand at the gold, within reach of both rocks.
+        prayOn('pray-gold', MELEE, [corridor, done('h-down'), prayerPoints.some]),
+        door('gold-door', [2727, 9690], [2727, 9690], [corridor, done('h-down')]),
     ),
 ];
 const rock = (name: string, on: readonly [number, number], when: Cond): Step =>
-    op(name, 'Rocks', 'Mine', [on[0], on[1], 1, 0], [goldRoom, when], {
+    op(name, /^Rocks/, 'Mine', [on[0], on[1], 1, 0], [goldRoom, when], {
         on,
         expect: 'manage to mine',
-        flick: 'Protect from Melee',
+        ignoreHits: true,
         escape: true,
         handOver: true,
         retry: 12,
@@ -209,7 +211,7 @@ const DEMON = {
     maxLevelGap: 200,
     handOver: true,
     respawnWaitTicks: 200,
-    flick: 'Protect from Melee',
+    flick: MELEE,
 } as const;
 const blast = (n: number, { spell }: (typeof CASTS)[number]): Step =>
     fight(`blast-${n}`, 'Chronozon', LAIR, [weakened(n - 1), not(weakened(n))], {
@@ -217,7 +219,7 @@ const blast = (n: number, { spell }: (typeof CASTS)[number]): Step =>
         lone: true,
         until: weakened(n),
         atOnce: () => true,
-        p: { ...DEMON, skill: 'Magic', spell, fightTicks: 300, prayers: ['Protect from Melee'] },
+        p: { ...DEMON, skill: 'Magic', spell, fightTicks: 300, prayers: [MELEE] },
     });
 /** The runes for one of the Blasts still to land have run out. */
 const outOfRunes: Cond = v =>
@@ -268,6 +270,20 @@ export default questSteps(ID, {
         raw(toHeal),
         readJournal(ID, 'dimintheis'),
         flee('unread-leave', { x: 3094, z: 3493 }, [unknown, dungeon], { tol: 4 }),
+        prayOff('pray-off', [MELEE], [not(mine), not(dungeon)], { skip: 3 }),
+        stage(
+            [goldRoom, any(hasGold, jewels, free.none)],
+            task(
+                'gold-leave',
+                teleport,
+                { spell: 'ardougne', escape: true },
+                [inv('Law rune').ge(2), inv('Water rune').ge(2), did('gold-leave').lt(2)],
+                { skip: 2 },
+            ),
+            door('gold-out', [2727, 9690], [2728, 9690], []),
+        ),
+        // The walker knows no way up; the Hellhounds may be behind.
+        up('mine-up', [2696, 9683, 1, 0], [corridor, any(hasGold, jewels, free.none)], { on: [2696, 9682], ...PAST }),
         gangplank('ashore-brimhaven', 2774, 3234, [onShip, posX.ge(2740)]),
         gangplank('ashore-ardougne', 2683, 3269, [onShip, posX.lt(2740)]),
 
@@ -314,7 +330,7 @@ export default questSteps(ID, {
                     topUp('Uncut ruby', 2),
                     topUp('Antipoison(3)', 1),
                     ...[...SALAD, ...MOULDS, 'Small fishing net', 'Big fishing net'].map(i => topUp(i, 1)),
-                    topUp(LOBSTER, 3),
+                    topUp(LOBSTER, 6),
                 ],
             },
             [
@@ -322,8 +338,14 @@ export default questSteps(ID, {
                 // a full pack takes no ore and no piece of the crest, and is worth the way out
                 any(not(mine), free.none),
                 not(dungeon),
-                did('kit').lt(3),
-                any(did('kit').none, inv('Coins').lt(450), free.none),
+                did('kit').lt(4),
+                any(
+                    did('kit').none,
+                    inv('Coins').lt(450),
+                    free.none,
+                    // the Hellhounds at the gold
+                    all(before(8), not(jewels), not(hasGold), inv(LOBSTER).lt(2)),
+                ),
             ],
             {
                 retry: 3,

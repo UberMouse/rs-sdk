@@ -1,6 +1,7 @@
 // A quest played on paper: a plan's phases chosen by its own conditions on the view the runner builds (test/view.ts), and
 // what each changes in the game, told by the quest's scripts. A sweep takes every state a plain run comes through and
 // plays on from it: restarted there, dead there, or one item short.
+import { prayerIndex } from '../../actions/prayer';
 import { configId, objInfo } from '../../lib/packs';
 import type { PlanDef } from '../../lib/plan';
 import { viewOf } from '../view';
@@ -16,6 +17,8 @@ export interface Paper<B> {
     worn: string[];
     /** Something hits the bot: no journal opens and no plain walk starts until it is `MOVED_OFF` tiles or a floor away. */
     attacked?: Tile;
+    /** The prayers that are on, by name. */
+    praying?: string[];
     /** What this run of the plan remembers. */
     run: {
         done: Record<string, number>;
@@ -181,6 +184,8 @@ export function viewAt<B>(q: PaperQuest<B>, w: Paper<B>) {
         fromSelf: false,
     }));
     state.prayers = { ...state.prayers, prayerPoints: body.prayer ?? 70, prayerLevel: 70 };
+    state.prayers.activePrayers = state.prayers.activePrayers.slice();
+    for (const p of w.praying ?? []) state.prayers.activePrayers[prayerIndex(p)!] = true;
     return viewOf(q.plan, state, {
         ran: run.done,
         failed: run.failed,
@@ -189,6 +194,10 @@ export function viewAt<B>(q: PaperQuest<B>, w: Paper<B>) {
     });
 }
 
+const pray = <B>(w: Paper<B>, { on = [], off = [] }: Params) =>
+    void (w.praying = [...new Set([...(w.praying ?? []), ...(on as string[])])].filter(
+        p => !(off as string[]).includes(p),
+    ));
 const MOST_PHASES = 400;
 /** The same phase on the same world, this often, is a loop. */
 const MOST_REPEATS = 4;
@@ -219,7 +228,7 @@ export function play<B>(q: PaperQuest<B>, from: Paper<B>): Played<B> {
         const phase = q.plan.phases.find(p => p.name !== sits && (!p.when || p.when(v)) && !p.until?.(v));
         if (!phase) return end(`no phase applies ${where}`);
         const { name } = phase;
-        const key = JSON.stringify([name, w.at, w.bits, w.pack.toSorted(), w.worn]);
+        const key = JSON.stringify([name, w.at, w.bits, w.pack.toSorted(), w.worn, w.praying]);
         seen.set(key, (seen.get(key) ?? 0) + 1);
         if (seen.get(key)! > MOST_REPEATS) return end(`${name} again and again ${where}`);
         if (
@@ -235,11 +244,11 @@ export function play<B>(q: PaperQuest<B>, from: Paper<B>): Played<B> {
         const act: Act<B> | undefined =
             q.acts[name] ??
             (phase.task?.name === 'journal' ? x => void (x.run.journal = q.journal(x)) : undefined) ??
+            (phase.task?.name === 'prayer' ? pray : undefined) ??
             (phase.task?.name === 'travel' ? (x, p) => walk(q, x, p.to as never) : undefined);
         if (!act) return end(`${name} has no act on paper`);
         try {
-            if (w.attacked && (phase.task?.name === 'journal' || (phase.task?.name === 'travel' && !params.flee)))
-                throw new Error('under attack');
+            if (w.attacked && !phase.task?.startInCombat?.(params as never)) throw new Error('under attack');
             const spot = (params.at ?? params.tile) as { x: number; z: number; level?: number } | undefined;
             if (spot && phase.task?.name !== 'travel') walk(q, w, spot);
             act(w, params);
@@ -271,6 +280,7 @@ function walk<B>(q: PaperQuest<B>, w: Paper<B>, to: { x: number; z: number; leve
 
 export const restarted = <B>(q: PaperQuest<B>, w: Paper<B>): Paper<B> => {
     const next = { ...structuredClone(w), run: newRun() };
+    delete next.praying;
     q.logOut?.(next);
     return next;
 };
@@ -287,6 +297,7 @@ export const packFull = <B>(q: PaperQuest<B>, w: Paper<B>): Paper<B> => {
 };
 export const dead = <B>(q: PaperQuest<B>, w: Paper<B>): Paper<B> => {
     const next: Paper<B> = { ...restarted(q, w), at: LUMBRIDGE, pack: [], worn: [] };
+    delete next.attacked;
     q.died?.(next);
     return next;
 };
