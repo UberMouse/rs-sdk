@@ -110,6 +110,12 @@ describe('the branch', () => {
         const w = anvil(3).inv('Iron platebody', 3, { id: 1115 });
         expect(deadEnds(plan, w, { bank: poor })).toEqual([]);
         expect(deadEnds(plan, anvil(3), { bank: poor })).toContain('no-natures');
+        const bare = { shelves: shelf(0), bank: poor };
+        const plates = (natures: number) => anvil(natures).inv('Iron platebody', 5, { id: 1115 });
+        expect(deadEnds(plan, plates(20), bare)).toEqual([]);
+        expect(at(plates(20), bare)).toBe('to-mine');
+        expect(deadEnds(plan, anvil(15), bare)).toContain('short-shelf');
+        expect(deadEnds(plan, plates(0), bare)).toContain('short-shelf');
     });
 
     test('a full one ends neither', () => {

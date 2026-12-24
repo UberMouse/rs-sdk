@@ -40,32 +40,34 @@ const crusted = (v: PlanView) => pie(v) || uncooked(v) + v.inv('Pie shell') > 0;
 const barred = (v: PlanView) => v.inv('Iron bar') >= 2;
 
 /** No bars were brought: the ore for them takes the pack's room. */
-const oreDue = (v: PlanView) => !barred(v) && v.inv('Iron ore') === 0;
-/** What the ice cave takes; the rest makes way for the ore. */
+const oreDue = (v: PlanView) => crusted(v) && !barred(v) && v.inv('Iron ore') === 0;
+const sardinesDue = (v: PlanView) => crusted(v) && !pastry(v) && raw(v) === 0;
+const berryDue = (v: PlanView) => !pie(v) && !berried(v) && v.inv('Pie shell') > 0;
+/** Beside the sardines: a slot for the Redberries, and the ore's. */
+const kept = (v: PlanView) => (berryDue(v) ? 1 : 0) + (oreDue(v) ? IRON : 0);
+/** Slots the next errand wants. */
+const wants = (v: PlanView) => (sardinesDue(v) ? SARDINES + kept(v) : berryDue(v) ? 1 : oreDue(v) ? IRON : 0);
+/** What the ice cave takes; the rest makes way. */
 const CAVE_FOOD = 5;
+/** Two cooked are Cooking 10: with these left the pack does not go back to Gerrant. */
+const LEAST_SARDINES = 5;
 /** The stall's, a whole cake last. */
 const BY_HEALING = ['Slice of cake', 'Chocolate slice', 'Bread', '2/3 cake', 'Cake'];
-const spareFood = (v: PlanView) => Math.max(0, BY_HEALING.reduce((n, item) => n + v.inv(item), 0) - CAVE_FOOD);
-/** One slot stays for the Redberries. */
-const sardines = (v: PlanView) => {
-    const room = v.free - 1 - (oreDue(v) ? Math.max(0, IRON - spareFood(v)) : 0);
-    return Math.max(1, Math.min(SARDINES, room));
-};
-/** What goes for the ore, what heals least first: stolen food over the cave's, then sardines. */
+/** What makes way, the least use first: stolen food over the cave's, then sardines. */
 const ballast = (v: PlanView) => {
-    let over = Math.max(0, IRON - v.free);
+    let over = Math.max(0, wants(v) - v.free);
     const some = (item: string, most: number) => {
-        const count = Math.min(over, v.inv(item), most);
+        const count = Math.max(0, Math.min(over, v.inv(item), most));
         over -= count;
-        return count;
-    };
-    let food = spareFood(v);
-    const drop = BY_HEALING.map(item => {
-        const count = some(item, food);
-        food -= count;
         return { item: `^${item}$`, count };
+    };
+    let spare = BY_HEALING.reduce((n, item) => n + v.inv(item), 0) - CAVE_FOOD;
+    const drop = BY_HEALING.map(item => {
+        const d = some(item, spare);
+        spare -= d.count;
+        return d;
     });
-    return [...drop, { item: '^Raw sardine$', count: some('Raw sardine', Infinity) }].filter(d => d.count > 0);
+    return [...drop, some('Raw sardine', raw(v) - LEAST_SARDINES)].filter(d => d.count > 0);
 };
 
 export default definePlan({
@@ -83,6 +85,11 @@ export default definePlan({
             when: v => crockery(v).length > 0,
             obtains: [],
         }),
+        phase(items, v => ({ drop: ballast(v) }), {
+            name: 'room',
+            when: v => ballast(v).length > 0,
+            obtains: [],
+        }),
         // Only where the loop left none in the bank, as with a bare Nature shelf.
         phase(
             smithing,
@@ -98,30 +105,21 @@ export default definePlan({
             'shop-sardines',
             'Gerrant',
             GERRANT,
-            v => [{ item: 'Raw sardine', count: sardines(v) }],
-            v => crusted(v) && !pastry(v) && raw(v) === 0,
+            v => [{ item: 'Raw sardine', count: Math.max(1, Math.min(SARDINES, v.free - kept(v))) }],
+            sardinesDue,
             { obtains: ['Raw sardine'] },
         ),
         refill('shop-berries'),
-        buy(
-            'shop-berries',
-            'Wydin',
-            WYDIN,
-            [{ item: 'Redberries', count: 1 }],
-            v => !pie(v) && !berried(v) && v.inv('Pie shell') > 0,
-            { ...ASKS_AGAIN, obtains: ['Redberries'] },
-        ),
-        phase(items, v => ({ drop: ballast(v) }), {
-            name: 'ore-room',
-            when: v => crusted(v) && oreDue(v) && ballast(v).length > 0,
-            obtains: [],
+        buy('shop-berries', 'Wydin', WYDIN, [{ item: 'Redberries', count: 1 }], berryDue, {
+            ...ASKS_AGAIN,
+            obtains: ['Redberries'],
         }),
         phase(
             mining,
             { rock: 'iron', onFull: 'stop', area: MINE },
             {
                 name: 'mine-iron',
-                when: v => crusted(v) && !barred(v) && v.inv('Iron ore') === 0,
+                when: oreDue,
                 until: v => v.inv('Iron ore') >= IRON,
             },
         ),

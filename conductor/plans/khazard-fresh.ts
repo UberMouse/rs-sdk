@@ -65,11 +65,12 @@ export function natureLoop(name: string, goal: 'Magic' | 'Smithing') {
         (inStore(v)
             ? v.coins >= COUNTER_COINS
             : between(v) && low(v) && (unseen(v) || owned(v, 'Coins') >= VISIT_COINS));
+    /** Platebodies the runes left still alch, on the run back to the rocks: coins and Magic, before any end. */
+    const alching = (v: PlanView) => magic && v.inv(IRON_PLATEBODY) > 0 && v.inv(NATURE) > 0;
     // Only between two loads: what is heated is forged first.
     const ends: Record<string, Predicate> = {
-        ...(magic && { 'short-shelf': v => shortShelf(v) && between(v) && low(v) }),
+        ...(magic && { 'short-shelf': v => shortShelf(v) && between(v) && low(v) && !alching(v) }),
         ...khazard.deadEnds,
-        // For Magic the last platebodies are alched first.
         'no-natures': v =>
             !topUp(v) &&
             (khazard.deadEnds!['no-natures']!(v) ||
@@ -77,7 +78,7 @@ export function natureLoop(name: string, goal: 'Magic' | 'Smithing') {
                     between(v) &&
                     v.bank(NATURE) !== undefined &&
                     owned(v, NATURE) < Math.min(WORTH_A_ROUND, wanted(v)) &&
-                    !(magic && v.inv(IRON_PLATEBODY) > 0))),
+                    !alching(v))),
     };
     return definePlan({
         ...base,

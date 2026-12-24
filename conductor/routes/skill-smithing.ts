@@ -53,6 +53,8 @@ const legs: Leg[] = [
         plan: 'fresh-knights',
         until: opened,
         maxTicks: 9_000,
+        // Its catches at 10 Hitpoints: a death takes the coins, and the Men at Lumbridge pay the ships again.
+        restartsOnDeath: 3,
     },
     { name: 'magic-66', plan: 'jail-magic', until: doorOpens, deadEnds: ['no-casts'], maxTicks: 4_000 },
     {
@@ -95,7 +97,8 @@ const legs: Leg[] = [
     {
         name: 'magic-99',
         plan: 'khazard-fresh',
-        until: v => magicDone(v) || done(v),
+        // begun in the short branch, the sword is behind the loop: what runes are left are the last legs'
+        until: v => magicDone(v) || done(v) || sword(v),
         deadEnds: ['short-shelf', 'no-natures', 'no-staff'],
         standIn: 'smithing-loop',
         maxTicks: 25_000,

@@ -17,7 +17,7 @@ import thieving, {
     PICKPOCKET_NPCS,
     STUN_START_TICKS,
 } from '../../tasks/thieving';
-import { consume, walking } from '../react';
+import { consume, eating, walking } from '../react';
 import { simulate, logged } from '../simulate';
 import { door, fakePaths, noCrossings } from '../paths';
 import { type World, world } from '../world';
@@ -125,6 +125,39 @@ const mealOrder = async (eatAtOnce: boolean) => {
         stops: xp(24),
     });
     return r.sends.slice(0, 3);
+};
+
+/** At 6 of 10 the bite is refused and the Paladin's catch takes 3; the next bite is refused too, the third heals 4. */
+const refusedBites = async () => {
+    let bites = 0;
+    const picksAt: number[] = [];
+    const t = thief(['caught', 'success'], (a, s) =>
+        a.type === 'useInventoryItem' && ++bites < 3 ? undefined : eating(4)(a, s),
+    );
+    const r = await simulate(thieving, {
+        params: { ...PARAMS, npc: 'Paladin', food: ['Shrimps'], eatBelow: 0.65, eatAtOnce: true },
+        timeline: world()
+            .player({ at: SPOT, hp: 6, maxHp: 10 })
+            .skill('Thieving', 70, 0)
+            .npc('Paladin', SPOT.x + 1, SPOT.z, { index: MAN, options: ['Pickpocket'] })
+            .inv('Shrimps', 3)
+            .series(1),
+        react: (a, s) => {
+            const used = t.react(a, s);
+            if (a.type !== 'interactNpc') return used;
+            picksAt.push(s.player!.hp);
+            if (picksAt.length > 1 || !used) return used;
+            const hit = s.tick + 3;
+            return st => {
+                const n = used(st);
+                if (n.tick < hit) return n;
+                const combat = { ...n.player!.combat, inCombat: true, lastDamageTick: hit };
+                return { ...n, player: { ...n.player!, hp: n.player!.hp - 3, combat } };
+            };
+        },
+        stops: xp(8),
+    });
+    return { picksAt, bites, reason: r.result.reason };
 };
 
 describe('thieving: pickpocketing', () => {
@@ -297,6 +330,15 @@ describe('thieving: pickpocketing', () => {
         // Stunned from the first pick: STUN_TICKS from the fail message, two ticks after the send.
         expect(eatTicks[0]!).toBeGreaterThanOrEqual(second + EAT_AFTER_STUN_TICKS);
         expect(eatTicks[0]!).toBe(t.sendTicks[r.sends.indexOf('Eat Shrimps')]!);
+    });
+
+    // the engine's low-HP guard, for every task: under half its Hitpoints the bot does nothing but eat
+    test('a bite refused with one catch from death: no pick before one has landed', async () => {
+        const { picksAt, bites, reason } = await refusedBites();
+        expect(reason).toBe('reached +8 Thieving xp');
+        expect(bites).toBe(3);
+        expect(picksAt[0]).toBe(6);
+        expect(Math.min(...picksAt.slice(1))).toBe(7);
     });
 
     test('`eatAtOnce`: after a catch no pick goes out before the meal', async () => {

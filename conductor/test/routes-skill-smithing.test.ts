@@ -49,6 +49,13 @@ describe('skill-smithing: a restart before the first cast', () => {
         expect(until('more-shells', burnt.inv('Redberry pie', 1, { id: 2325 }))).toBe(true);
     });
 
+    test('a death in the first stop is played on from Lumbridge, a few times', () => {
+        expect(route.legs.find(l => l.name === 'first-coins')!.restartsOnDeath).toBe(3);
+        const lumbridge = at(3222, 3218, 0);
+        expect(leg(lumbridge)).toBe('first-coins');
+        expect(leg(lumbridge.inv('Chaos rune', 3, { id: 562 }))).toBe('first-coins');
+    });
+
     test('no leg may wait for a shelf logged out', () => {
         expect(route.legs.filter(l => l.waits !== 0)).toEqual([]);
     });

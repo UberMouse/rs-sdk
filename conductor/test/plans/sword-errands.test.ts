@@ -6,6 +6,8 @@ import shellTrip from '../../plans/shell-trip';
 import stallSword from '../../plans/knights-sword-stall';
 import swordPie from '../../plans/sword-pie';
 import smithing15 from '../../plans/smithing-15';
+import { inEast, onIsland } from '../../plans/lib/sail';
+import route from '../../routes/skill-smithing';
 import { next, paramsOf, type Past, viewOf } from '../view';
 import { type World, world } from '../world';
 
@@ -133,6 +135,9 @@ const sarim = (cooking = 1, bars = 2) => {
     return bars > 0 ? w.inv('Iron bar', bars, { id: 2351 }) : w;
 };
 const bought = (w: World) => paramsOf(swordPie, 'shop-sardines', viewOf(swordPie, w)).buy;
+const dropped = (w: World) => paramsOf(swordPie, 'room', viewOf(swordPie, w)).drop;
+/** No bars, three shells and this many cakes. */
+const barless = (n: number) => sarim(1, 0).inv('Pie shell', 3, SHELL).inv('Cake', n, { id: 1891 });
 const RAW = { id: 327 };
 const UNCOOKED = { id: 2321 };
 
@@ -166,17 +171,82 @@ describe('sword-pie', () => {
 
     // run 3: no bar in the bank after a bare shelf, and the pack full of cakes and sardines at the rocks
     test('no bars brought: the pack keeps room for the ore', () => {
-        const eight = sarim(1, 0).inv('Pie shell', 3, SHELL).inv('Cake', 8, { id: 1891 });
-        expect(bought(eight)).toEqual([{ item: 'Raw sardine', count: 11 }]);
-        expect(bought(eight.inv('Iron bar', 2, { id: 2351 }))).toEqual([{ item: 'Raw sardine', count: 12 }]);
-        const full = eight.inv('Raw sardine', 13, RAW).inv('Redberries', 1, { id: 1951 });
-        expect(pie(full)).toBe('ore-room');
-        expect(paramsOf(swordPie, 'ore-room', viewOf(swordPie, full)).drop).toEqual([
+        expect(pie(barless(8))).toBe('room');
+        expect(dropped(barless(8))).toEqual([{ item: '^Cake$', count: 3 }]);
+        expect(pie(barless(5))).toBe('shop-sardines');
+        expect(bought(barless(5))).toEqual([{ item: 'Raw sardine', count: 11 }]);
+        const full = barless(8).inv('Raw sardine', 13, RAW).inv('Redberries', 1, { id: 1951 });
+        expect(pie(full)).toBe('room');
+        expect(dropped(full)).toEqual([
             { item: '^Cake$', count: 3 },
             { item: '^Raw sardine$', count: 2 },
         ]);
-        const roomy = sarim(1, 0).inv('Cake', 5, { id: 1891 }).inv('Raw sardine', 9, RAW);
-        expect(pie(roomy.inv('Redberries', 1, { id: 1951 }))).toBe('mine-iron');
+        expect(pie(barless(5).inv('Raw sardine', 9, RAW).inv('Redberries', 1, { id: 1951 }))).toBe('mine-iron');
+    });
+
+    /** The pack by item, the rest of it cakes. */
+    type Pack = Record<string, number>;
+    const IDS: Pack = { Coins: 995, 'Pie shell': 2315, Redberries: 1951, 'Raw sardine': 327, 'Iron bar': 2351 };
+    const slots = (p: Pack) => Object.entries(p).reduce((n, [item, k]) => n + (item === 'Coins' ? 1 : k), 0);
+    const packed = (p: Pack, cooking: number) =>
+        Object.entries(p).reduce(
+            (w, [item, n]) => (n > 0 ? w.inv(item, n, { id: IDS[item] ?? 1000 + item.length }) : w),
+            world()
+                .player({ at: { x: 3014, z: 3215 } })
+                .levels({ Smithing: 60, Mining: 60, Cooking: cooking }),
+        );
+    /** Plays the plan on the pack alone: each phase does what it is for, and must find the slots for it. */
+    const play = (p: Pack): string[] => {
+        let cooking = 1;
+        const add = (item: string, n: number) => (p[item] = Math.max(0, (p[item] ?? 0) + n));
+        const ran: string[] = [];
+        while (ran.length < 15) {
+            const v = viewOf(swordPie, packed(p, cooking));
+            if (swordPie.until!(v)) return ran;
+            const phase = next(swordPie, v) ?? 'none';
+            ran.push(phase);
+            const params = () => paramsOf(swordPie, phase, v);
+            if (phase === 'room')
+                for (const d of params().drop as { item: string; count: number }[]) add(d.item.slice(1, -1), -d.count);
+            else if (phase === 'shop-sardines') add('Raw sardine', (params().buy as [{ count: number }])[0].count);
+            else if (phase === 'shop-berries') add('Redberries', 1);
+            else if (phase === 'mine-iron') {
+                expect(28 - slots(p)).toBeGreaterThanOrEqual(4);
+                add('Iron ore', 6);
+                p['Iron ore'] = Math.min(6, p['Iron ore']! + Math.min(0, 28 - slots(p)));
+            } else if (phase === 'smelt-iron') {
+                p['Iron ore'] = 0;
+                add('Iron bar', 2);
+            } else if (phase === 'cook-sardines') {
+                p['Raw sardine'] = 0;
+                cooking = 30;
+            } else if (phase === 'berries') {
+                for (const item of ['Pie shell', 'Redberries']) add(item, -1);
+                add('Uncooked berry pie', 1);
+            } else if (phase === 'cook-pie') {
+                add('Uncooked berry pie', -1);
+                add('Redberry pie', 1);
+            } else break;
+            expect(slots(p)).toBeLessThanOrEqual(28);
+        }
+        return [...ran, 'STUCK'];
+    };
+
+    test('any pack: every errand finds its slots, and none comes back', () => {
+        const stuck: string[] = [];
+        for (let free = 0; free <= 8; free++)
+            for (const berry of [0, 1])
+                for (const bars of [0, 2])
+                    for (const sardines of [0, 1, 6]) {
+                        const p: Pack = { 'Adamant pickaxe': 1, Coins: 300, 'Pie shell': 3 };
+                        Object.assign(p, { Redberries: berry, 'Iron bar': bars, 'Raw sardine': sardines });
+                        p['Cake'] = 28 - free - slots(p);
+                        const ran = play(p);
+                        const twice = ran.filter((x, i) => x !== 'room' && ran.indexOf(x) !== i);
+                        if (ran.at(-1) === 'STUCK' || twice.length > 0 || p['Cake']! < 5)
+                            stuck.push(`${free} free, ${berry} berry, ${bars} bars, ${sardines} raw: ${ran}`);
+                    }
+        expect(stuck).toEqual([]);
     });
 
     test('no shell and no pie is a dead end', () => {
@@ -184,5 +254,46 @@ describe('sword-pie', () => {
         expect(ends(viewOf(swordPie, at(3014, 3215)))).toBe(true);
         expect(ends(viewOf(swordPie, sarim()))).toBe(false);
         expect(pie(at(3014, 3215, { Cooking: 5 }).inv('Coins', 300, { id: 995 }))).toBeUndefined();
+    });
+});
+
+const tiles = (o: unknown): { x: number; z: number }[] => {
+    if (typeof o !== 'object' || o === null) return [];
+    const { x, z } = o as { x?: unknown; z?: unknown };
+    return [...(typeof x === 'number' && typeof z === 'number' ? [{ x, z }] : []), ...Object.values(o).flatMap(tiles)];
+};
+const ring = (c: { x: number; z: number }, r: number) =>
+    [-r, 0, r].flatMap(dx => [-r, 0, r].map(dz => ({ x: c.x + dx, z: c.z + dz })));
+const shelled = (t: { x: number; z: number }) => at(t.x, t.z).inv('Pie shell', 2, SHELL).inv('Coins', 300, { id: 995 });
+
+// Rimmington and the Falador furnace lie north of Karamja, west of x 2975.
+describe('where the errands stand', () => {
+    const stands = [swordPie, stallSword].flatMap(p => p.phases.flatMap(f => tiles(f.params)));
+    const all = [...stands, ...ring({ x: 2980, z: 3240 }, 14), ...ring({ x: 2975, z: 3368 }, 5)];
+    const legs = route.legs.slice(route.legs.findIndex(l => l.name === 'back-east'));
+    const leg = (w: World) => legs.find(l => !l.until(viewOf(swordPie, w)))?.name;
+
+    test('every tile of the pie and the sword is east of the water, and the route goes on with that leg', () => {
+        expect(all.length).toBeGreaterThan(25);
+        for (const t of all) {
+            const v = viewOf(swordPie, shelled(t));
+            expect([t, inEast(v), onIsland(v)]).toEqual([t, true, false]);
+            expect([t, leg(shelled(t))]).toEqual([t, 'sword-prep']);
+            expect([t, leg(shelled(t).quests({ squire: 'started' }))]).toEqual([t, 'knights-sword']);
+        }
+    });
+
+    test('Karamja is not: both quays, the plantation and the way across', () => {
+        for (const [x, z] of [
+            [2954, 3147],
+            [2956, 3158],
+            [2925, 3179],
+            [2905, 3192],
+            [2850, 3200],
+            [2772, 3234],
+        ]) {
+            const v = viewOf(swordPie, shelled({ x: x!, z: z! }));
+            expect([x, z, inEast(v), onIsland(v)]).toEqual([x!, z!, false, true]);
+        }
     });
 });
