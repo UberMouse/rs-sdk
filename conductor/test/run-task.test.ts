@@ -1,7 +1,7 @@
 // The end of a run as its caller sees it: run-task.ts as a process of its own, on a stand-in for the gateway that plays a small
 // world, ended by a signal, by its task or by a dropped line. What counts is what others read: the RESULT line (last, and one),
 // the exit code, the journal, and that the control connection is given up. No game server.
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -18,11 +18,14 @@ const PLAN = ['--plan', 'conductor/test/fixtures/wait-plan.ts'];
 /** A leg that is met, one that waits longer than any test, and one that must not start. */
 const ROUTE = ['--route', 'conductor/test/fixtures/routes/smoke-kill.ts', '--any-client'];
 
+/** The same with a leg that keeps sending: it attacks a goblin. */
+const FIGHT_ROUTE = ['--route', 'conductor/test/fixtures/routes/fight-kill.ts', '--any-client'];
+
 type Signal = 'SIGINT' | 'SIGTERM' | 'SIGHUP';
 interface Case {
     args: string[];
-    /** The world by the tick since the run connected and by how much the bot has been sent. */
-    play?: (w: World, tick: number, sent: number) => World;
+    /** The world by the tick since the run connected and by what the bot has been sent. */
+    play?: (w: World, tick: number, sends: readonly string[]) => World;
     /** Signals in turn, each once what it waits for is so: so many ticks played, or anything sent since the one before. */
     signals?: { on: Signal; after: 'ticks' | 'send' }[];
     /** The line is cut once at this tick. */
@@ -64,7 +67,7 @@ let tmp: string;
 
 function stateOf(l: Live): BotWorldState {
     const w = world(base.build());
-    const s = (l.c.play?.(w, l.tick, l.sends.length) ?? w).build();
+    const s = (l.c.play?.(w, l.tick, l.sends) ?? w).build();
     return { ...s, tick: 1000 + l.tick };
 }
 
@@ -203,19 +206,25 @@ async function play(c: Case): Promise<Ended> {
         for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
     }
 }
-/** The waiting task has begun: a signal before that is another case. */
-const started = (out: string) => /^\[.*wait.*\] /m.test(out);
+/** The task has begun: a signal before that is another case. */
+const started = (out: string) => /^\[task:\S+\] start /m.test(out);
 
 const wait = (ticks: number) => ['wait', '--params', JSON.stringify({ ticks })];
 /** Something hits the bot from the tenth tick on, until it has been told to walk away three times. */
-const attacked = (w: World, tick: number, sent: number) => (tick >= 10 && sent < 3 ? attackedFrom(w, 3) : w);
+const attacked = (w: World, tick: number, sends: readonly string[]) =>
+    tick >= 10 && sends.length < 3 ? attackedFrom(w, 3) : w;
+/** The goblin the bot attacks, which hits back from the tenth tick on, until the bot has walked away three times. */
+const fought = (w: World, tick: number, sends: readonly string[]) =>
+    tick >= 10 && sends.filter(x => x === 'walkTo').length < 3
+        ? attackedFrom(w, 3)
+        : w.npcBeside('Goblin', { options: ['Attack'], combatLevel: 2 });
 const TERM = { on: 'SIGTERM', after: 'ticks' } as const;
 
 const CASES = {
     'a plan, SIGHUP': { args: PLAN, signals: [{ on: 'SIGHUP', after: 'ticks' }] },
     'a route, SIGINT': { args: ROUTE, signals: [{ on: 'SIGINT', after: 'ticks' }] },
     'a task under attack': { args: LONG, play: attacked, signals: [TERM] },
-    'a route under attack': { args: ROUTE, play: attacked, signals: [TERM] },
+    'a route in a fight': { args: FIGHT_ROUTE, play: fought, signals: [TERM] },
     "a task's epilogue": {
         args: [...LONG, '--until', 'ticks:12'],
         play: attacked,
@@ -233,14 +242,18 @@ const CASES = {
     'unknown flag': { args: [...wait(3), '--bogus'] },
 } satisfies Record<string, Case>;
 
-/** All of them at once: each is a second or more of loading. */
+/** How many are played at a time: each is a process with the walk map in it, some 550 MB, and a big job waits long for its place. */
+const AT_ONCE = 2;
+/** A test may wait for the cases before its own. */
+setDefaultTimeout(120_000);
 const runs = new Map<string, Promise<Ended | Error>>();
 beforeAll(() => {
-    for (const [name, c] of Object.entries(CASES))
-        runs.set(
-            name,
-            play(c).catch(e => e as Error),
-        );
+    const lanes: Promise<unknown>[] = Array.from({ length: AT_ONCE }, () => Promise.resolve());
+    Object.entries(CASES).forEach(([name, c], i) => {
+        const run = lanes[i % AT_ONCE]!.then(() => play(c)).catch(e => e as Error);
+        runs.set(name, run);
+        lanes[i % AT_ONCE] = run;
+    });
 });
 async function ended(name: keyof typeof CASES): Promise<Ended> {
     const r = await runs.get(name)!;
@@ -288,12 +301,18 @@ describe('a signal in the middle of a run', () => {
         expect(r.sends.length).toBeGreaterThan(0);
     });
 
-    test('so is one on a route, for the route', async () => {
-        const r = await ended('a route under attack');
+    test('so is one on a route, for the route, and the fight it was in sends nothing more', async () => {
+        const r = await ended('a route in a fight');
         expect(r.code).toBe(143);
         expect(r.result).toMatchObject({ status: 'stopped', stop: { kind: 'killed' }, epilogue: { ended: 'safe' } });
-        expect(legs(r)).toEqual(CUT);
+        expect(legs(r)).toEqual([
+            ['chop', 'skipped'],
+            ['fight', 'error'],
+        ]);
         expect(r.journal).toHaveLength(1);
+        const away = r.sends.indexOf('walkTo');
+        expect(r.sends.slice(0, away)).toContain('interactNpc');
+        expect(r.sends.slice(away)).not.toContain('interactNpc');
     });
 });
 
