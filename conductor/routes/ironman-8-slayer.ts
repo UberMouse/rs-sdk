@@ -4,7 +4,6 @@
 import { arrowCoins } from '@conductor/plans/lib/arrow-trip';
 import { ghastHp } from '@conductor/plans/ghast-food';
 import { huntLost } from '@conductor/plans/ghast-prayer';
-import { stealHp } from '@conductor/plans/goutweed-food';
 import { planeOf } from '@conductor/lib/connectors';
 import type { PlanView } from '@conductor/lib/plan';
 import { defineRoute, type PrepLeg } from '@conductor/lib/route';
@@ -16,6 +15,7 @@ import { toKeep } from '@conductor/lib/intents';
 import { dkReady } from '@conductor/plans/dk-prep';
 import { inCell } from '@conductor/plans/dusty-key';
 import { spareFishHp } from '@conductor/plans/slayer-food';
+import { YARD_HP } from '@conductor/plans/yard-food';
 import { outOfDungeon } from '@conductor/plans/lib/out-of-dungeon';
 import { inWild } from '@conductor/plans/lost-city';
 import { findSkill } from '@conductor/lib/util';
@@ -48,12 +48,7 @@ const prayerDone = (v: PlanView) => v.level('Prayer') >= 99;
 const rangedDone = (v: PlanView) => v.level('Ranged') >= 99;
 /** Among the baby blue dragons with their gate's key: a restart there goes on. */
 const atDragons = (v: PlanView) => v.within({ x: 2898, z: 9766, radius: 20 }) && v.inv('Dusty key') > 0;
-/**
- * Food HP for the Bone Yard, kebabs included: the 14 Swordfish it ate from Prayer 89 (c5time5) and a pack lost to a death, as a restart
- * after one does not fish again. Never over what the food plan stops at, or the prep would never be met.
- */
-const YARD_HP = 400;
-/** Nothing to play on the ghasts: Prayer is done, or the hunt's pouch or sickle is gone for good. */
+/** Nothing to play on the ghasts: Prayer is done, or the hunt's pouch or sickle is gone. */
 const ghastsOver = (v: PlanView) => prayerDone(v) || huntLost(v);
 /** The fish the hunt eats is owned. */
 const fishForGhasts = (v: PlanView) => ownedHp(v, GOUTWEED_EATEN) >= ghastHp(v);
@@ -62,8 +57,8 @@ const toGhasts = (v: PlanView) => v.x >= 3400 && v.z < 4000 && fishForGhasts(v);
 /** Fished where the block ate it, kebabs and all: the last of Herblore, next, takes what is over. */
 const YARD_FOOD: PrepLeg = {
     name: 'yard-food',
-    plan: 'goutweed-food',
-    until: v => prayerDone(v) || ownedHp(v) >= Math.min(YARD_HP, stealHp(v)),
+    plan: 'yard-food',
+    until: v => prayerDone(v) || ownedHp(v) >= YARD_HP,
     maxTicks: 6_000,
 };
 /** The food held for the block's start, the goutweed trips' share of the fish left to them. */
