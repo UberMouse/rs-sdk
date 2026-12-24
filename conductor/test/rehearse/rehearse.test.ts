@@ -198,6 +198,33 @@ test('of recorded runs of one act, the one that held what the bot holds answers'
     expect(lands(2, 'a')).toBe(2678);
 });
 
+test('of recorded runs of one act, those of the stage the quest is at answer before one that held the same', () => {
+    const runs = [
+        { ...blow('first trip', 2, 2806), stages: [4] },
+        { ...blow('second trip', 1, 2678), stages: [9] },
+    ];
+    const lands = (stage: number, of = runs) => {
+        const game = new Game(facts, { ...snap({ magic_whistle: 2 }, 2741), stage }, () => 0);
+        return learn(of)('interact', {}, game)?.at.x;
+    };
+    expect([lands(4), lands(9)]).toEqual([2806, 2678]);
+    // No run of this stage: one that never read the journal may be of it, one known to be of another is not.
+    expect(lands(9, [runs[0]!, blow('unread', 1, 2700) as (typeof runs)[number]])).toBe(2700);
+});
+
+/** How far from the tile a walk ends that may end `within` of it: the row by the Grail castle, from beside it. */
+const walkedTo = (within: number) => {
+    const game = new Game(facts, { ...snap({}, 2762), at: { x: 2762, z: 4694, level: 0 } }, () => 0);
+    expect(game.walk({ x: 2764, z: 4693 }, within)).toBeNull();
+    return Math.max(Math.abs(game.at.x - 2764), Math.abs(game.at.z - 4693));
+};
+
+test('a walk to a tile itself ends on it, one with reach beside it will do', () => {
+    // A tile short of the row is out of the maidens' reach, and the plan walked there for ever.
+    expect(walkedTo(0)).toBe(0);
+    expect(walkedTo(1)).toBeLessThanOrEqual(1);
+});
+
 test('a leg starts from its own save, with the quests before it done and its own not begun', () => {
     const dir = mkdtempSync(join(tmpdir(), 'rehearse-'));
     try {
