@@ -441,7 +441,7 @@ export function needsLost(leg: Leg, lost: readonly string[], from: LegSources, v
     return null;
 }
 
-/** What the account has now, for waitsFor: `coins` and `spares` are lib/route.ts hasItsCoins and sparesCoins. */
+/** What the account has now, for waitsFor: `coins` and `spares` are lib/route-coins.ts hasItsCoins and sparesCoins. */
 export interface Holdings {
     view: PlanView;
     coins: boolean;

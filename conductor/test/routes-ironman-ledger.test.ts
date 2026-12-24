@@ -6,7 +6,9 @@
 // not listed moves none of these.
 import { RC_VISIT, VISIT as GUILD_VISIT } from '../plans/guild-runes-rc';
 import { describe, expect, test } from 'bun:test';
-import { holdings, type Leg, type LegSpec, pursePlanned, routeView, taskLegPlan } from '../lib/route';
+import { type Leg, type LegSpec, taskLegPlan } from '../lib/route';
+import { holdings, pursePlanned } from '../lib/route-coins';
+import { routeView } from '../lib/route-view';
 import { ALSO_GIVES, EATERS, waitsFor } from '../lib/route-needs';
 import { loadRoutePlans } from '../lib/run-cli';
 import type { PlanView } from '../lib/plan';

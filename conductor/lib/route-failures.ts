@@ -1,12 +1,13 @@
 // The routes' repeat-failure ledger, conductor/runs/<bot>/route-failures.json: each route's LegFailure records by row
-// name, so a route rerun as it is refuses a leg that failed the same way REPEAT_FAILURES times (lib/route.ts). It
+// name, so a route rerun as it is refuses a leg that failed the same way REPEAT_FAILURES times (lib/leg-failures.ts). It
 // outlives the process on purpose: the task-runner reruns a failed route with the identical command.
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { TASKS_DIR } from './catalog';
 import { REPO_ROOT } from './env';
-import { type FailureLedger, type Leg, type LegFailure, type LegSpec, legTarget } from './route';
+import { type FailureLedger, type LegFailure } from './leg-failures';
+import { type Leg, type LegSpec, legTarget } from './route';
 import { runsDir } from './run-cli';
 import { errMessage } from './util';
 

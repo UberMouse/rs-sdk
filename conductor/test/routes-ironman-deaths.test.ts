@@ -1,10 +1,11 @@
-// What the real route does after a death that takes a thing an earlier leg fetches (lib/route.ts playOn).
+// What the real route does after a death that takes a thing an earlier leg fetches (lib/route-go-on.ts).
 import { beforeAll, expect, test } from 'bun:test';
 import { memoryDeaths } from '../lib/deaths';
 import { gains } from '../lib/route-needs';
 import type { PlanResult } from '../lib/plan';
 import type { RouteDef } from '../lib/route';
-import { type LegRun, routeView, runRoute } from '../lib/route';
+import { type LegRun, runRoute } from '../lib/route-run';
+import { routeView } from '../lib/route-view';
 import { type LegPlan, loadRoute, loadRoutePlans } from '../lib/run-cli';
 import { world } from './world';
 

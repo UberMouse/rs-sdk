@@ -5,7 +5,7 @@ import { endangered, type SafeTracker, withEpilogueResult } from './epilogue';
 import { exposedBy } from './exposure';
 import type { PlanResult } from './plan';
 import { isPoisoned } from './poison';
-import type { RouteStopKind } from './route';
+import type { RouteStopKind } from './route-result';
 import type { TaskResult } from './task';
 
 /**

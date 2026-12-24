@@ -34,7 +34,7 @@ export interface Try {
     progress(logFile: string): readonly LogEvent[];
 }
 
-/** How the route closed a leg: its LEG line (route.ts RouteLegRow), which knows the leg's goal where the plan's log does not. */
+/** How the route closed a leg: its LEG line (route-result.ts RouteLegRow), which knows the leg's goal where the plan's log does not. */
 export interface LegOutcome {
     leg: string;
     status: string;

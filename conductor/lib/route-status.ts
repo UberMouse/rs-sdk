@@ -3,7 +3,7 @@
 // it and the wall-clock time of the write, for a reader in another process.
 import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import type { RouteEndStatus, RouteStatusUpdate } from './route';
+import type { RouteEndStatus, RouteStatusUpdate } from './route-result';
 import { runsDir } from './run-cli';
 
 /** What the file holds. */

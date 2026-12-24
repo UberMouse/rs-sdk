@@ -9,7 +9,7 @@ import type { LegOutcome } from './leg-report';
 import type { Death } from './deaths';
 import type { QuietLine } from './gain-watch';
 import { RESTOCK_CODE, RESTOCK_MAX_MS, RESTOCK_MIN_MS } from './restock';
-import { DEATHS_CODE, ENDS_FOR_GOOD, FAILED_IN_A_ROW_CODE, NO_ANSWER_CODES } from './route';
+import { DEATHS_CODE, ENDS_FOR_GOOD, FAILED_IN_A_ROW_CODE, NO_ANSWER_CODES } from './route-result';
 
 /** The last line a route printed (RouteResult), as far as this reads it. */
 export interface RouteEnd {

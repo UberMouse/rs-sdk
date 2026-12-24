@@ -18,15 +18,9 @@ import { TICK_STALL_MS } from './engine';
 import { readDurableState, REPO_ROOT } from './env';
 import { appendRunLine, type JournalLine } from './journal';
 import { isPlan, type PlanDef } from './plan';
-import {
-    defineRoute,
-    legTarget,
-    type LegSpec,
-    type RouteCheckResult,
-    type RouteDef,
-    type RouteResult,
-    routeWarnings,
-} from './route';
+import { defineRoute, legTarget, type LegSpec, type RouteDef } from './route';
+import { type RouteCheckResult, routeWarnings } from './route-check';
+import { type RouteResult } from './route-result';
 import { runScreenshot } from './screenshot';
 import { DEFAULT_DIGEST_EVERY_MIN } from './live-watchdog';
 import { tickRateFields, type TickRateSource } from './tick-rate';

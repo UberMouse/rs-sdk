@@ -1,4 +1,4 @@
-// The coins a leg may spend and the ones it lacks, by what the route says of them (`PlanView.purse`, lib/route.ts
+// The coins a leg may spend and the ones it lacks, by what the route says of them (`PlanView.purse`, lib/route-coins.ts
 // pursePlanned): a purchase never takes what a later leg needs, and a leg short of its own need earns it first.
 import type { PlanView } from './plan';
 import type { Leg, LegSpec } from './route';

@@ -25,7 +25,7 @@
 // phase is a task run with its own log and recording, as above.
 // A route (lib/route.ts, conductor/docs/route-runner-design.md) runs its legs as plans, one after the
 // other, in one controller connection: each leg ends with a `LEG <json>` line (and its journal line),
-// the last line is the route's RESULT (lib/route.ts RouteResult). Exit 0 only when every leg ended done
+// the last line is the route's RESULT (lib/route-result.ts RouteResult). Exit 0 only when every leg ended done
 // or was skipped. `--check` reads the state in observe mode and reports what each leg's plan gates on.
 // First, so a fast stack's clock is set before anything reads the time.
 // oxlint-disable-next-line import/no-unassigned-import -- run for its effect
@@ -99,24 +99,21 @@ import { xpRateWatch } from './lib/xp-rate';
 import { exposedBy } from './lib/exposure';
 import { closeWhenSilent, legMayLogOut, routeEndLeaves, settleCut, signalEpilogue } from './lib/leaving';
 import { newPlanLegHandles, type PlanLegHandles, runPlanLeg } from './lib/plan-leg';
+import { rowName, repeatFailureBlock } from './lib/leg-failures';
+import { type LegSpec, type RouteDef } from './lib/route';
+import { routeCheck } from './lib/route-check';
 import {
-    type LegRun,
-    type LegSpec,
     RESUME,
-    rowName,
-    type RouteDef,
     type RouteLegRow,
     type RouteResult,
     type RouteStatusUpdate,
-    routeCheck,
     routeEndStatus,
-    repeatFailureBlock,
     repeatRefusal,
-    routeReadsBank,
-    routeView,
-    runRoute,
     startRefusal,
-} from './lib/route';
+} from './lib/route-result';
+import { type LegRun, runRoute } from './lib/route-run';
+import { routeReadsBank } from './lib/route-start';
+import { routeView } from './lib/route-view';
 import { shortNeeds } from './lib/plan/kit';
 import { attackers } from './lib/interrupts';
 import { bankOpenStopped, newAccountBank, openRouteBank, type RouteBankOpen } from './lib/route-bank';

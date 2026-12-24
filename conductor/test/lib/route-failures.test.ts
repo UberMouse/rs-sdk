@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { z } from 'zod/v4';
-import type { LegFailure } from '../../lib/route';
+import type { LegFailure } from '../../lib/leg-failures';
 import {
     codeHash,
     legFingerprint,

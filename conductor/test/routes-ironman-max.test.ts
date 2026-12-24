@@ -3,7 +3,9 @@
 import { LEFT_BANKED } from '../lib/slayer/spots';
 import { stealHp } from '../plans/goutweed-food';
 import { describe, expect, test } from 'bun:test';
-import { type LegSpec, nextLeg, predicateReadsBank, routeView } from '../lib/route';
+import { type LegSpec } from '../lib/route';
+import { nextLeg } from '../lib/route-start';
+import { predicateReadsBank, routeView } from '../lib/route-view';
 import type { PlanDef, PlanView } from '../lib/plan';
 import { loadRoute } from '../lib/run-cli';
 import { REPO_ROOT } from '../lib/env';
