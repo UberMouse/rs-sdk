@@ -86,10 +86,12 @@ import {
     poisonedAt,
     poisonOnly,
     poisonPin,
+    withoutLoginPoison,
 } from './poison';
 import { entersShunned, isShunned } from './shunned';
 import type { TaskResult } from './task';
 import { settleCombatFlags } from './combat-flag';
+import { clientSince } from './client-clock';
 import { chebyshev, countItems, errMessage, findSkill, INVENTORY_SLOTS, TICK_MS } from './util';
 import { wayPrayerAt } from './way';
 import type { WalkWorld } from './walk-graph';
@@ -1132,21 +1134,30 @@ export interface SafeTracker {
  * and renews a seen poisoning from its rhythm: two fresh hits with nothing facing a player that could have dealt them
  * (facingFoes), POISON_HIT_TICKS apart. A
  * lone such hit (a monster's last blow before it died) does not. A poison no message announced is proven by its hits
- * as for the drivers (poisonPin), but is kept here after they drop it: the safer side for leaving.
+ * as for the drivers (poisonPin), but is kept here after they drop it: the safer side for leaving. Not one only a login
+ * speaks for, nor anything from before a new client: that ends with the pin.
  */
 export function safeSpotTracker(): SafeTracker & { observe(s: BotWorldState): void } {
     let spot: SafeSpot | null = null;
     let poisoned: number | null = null;
+    /** The same with what a login says now. */
+    let shown: number | null = null;
+    let last = { tick: -1, since: 0 };
     // The last fresh hit taken with none of facingFoes about, since the poisoning.
     let unfaced: number | null = null;
     const watch = attackWatch();
-    const pin = poisonPin();
+    let pin = poisonPin();
     return {
         observe(raw) {
+            const since = clientSince(raw);
+            // On one clock over several clients (lib/client-clock.ts) the pin cannot see a new one; the states' own carries on.
+            if (since !== last.since) pin = poisonPin();
+            if (raw.tick < last.tick || since !== last.since) poisoned = unfaced = null;
+            last = { tick: raw.tick, since };
             // out of combat as the run's own states say it (lib/combat-flag.ts)
             const s = pin(settleCombatFlags(raw));
             watch.observe(s);
-            poisoned = poisonedAt(s, poisoned);
+            poisoned = poisonedAt(withoutLoginPoison(s), poisoned);
             const hit = s.player?.combat.lastDamageTick ?? -1;
             if (poisoned === null) unfaced = null;
             else if (hit >= 0 && hit !== unfaced && s.tick - hit <= FRESH_HIT_TICKS && facingFoes(s).length === 0) {
@@ -1154,11 +1165,12 @@ export function safeSpotTracker(): SafeTracker & { observe(s: BotWorldState): vo
                     poisoned = Math.max(poisoned, hit);
                 unfaced = hit;
             }
+            shown = poisonedAt(s, poisoned);
             const p = s.player;
             if (p && !p.combat.inCombat && !endangered(s)) spot = { x: p.worldX, z: p.worldZ, level: p.level };
         },
         spot: () => spot,
-        poisonedAt: () => poisoned,
+        poisonedAt: () => shown,
         attacks: watch.attacks,
     };
 }

@@ -4,6 +4,7 @@
 import type { BotWorldState } from '../../sdk/types';
 import { GAME_MESSAGE_SYSTEM } from '../actions/messages';
 import { facingFoes } from './threat';
+import { playerCanAttack } from './wilderness';
 
 export { GAME_MESSAGE_SYSTEM };
 export const POISONED_MESSAGE = /you have been poisoned/i;
@@ -38,6 +39,17 @@ export const POISON_MAX_HIT = 8;
 export const HIT_GAP_TICKS = 40;
 /** The message poisonPin adds for a poisoning read from its hits; it matches POISONED_MESSAGE. */
 export const INFERRED_POISON_MESSAGE = 'You have been poisoned! (inferred from its hits)';
+/** The same while only a login speaks for it: known in the client before, or its first hit or two. */
+export const LOGIN_POISON_MESSAGE = 'You have been poisoned! (inferred from the login)';
+
+const isPoisoning = (m: BotWorldState['gameMessages'][number]) =>
+    m.type === GAME_MESSAGE_SYSTEM && POISONED_MESSAGE.test(m.text);
+
+/** `s` without what only a login says of a poison: nothing to remember once its pin has let it go. */
+export const withoutLoginPoison = (s: BotWorldState): BotWorldState => ({
+    ...s,
+    gameMessages: s.gameMessages.filter(m => m.text !== LOGIN_POISON_MESSAGE),
+});
 
 /** The tick of the newest system message matching `re`, or -1. */
 export const lastSystemMessage = (messages: BotWorldState['gameMessages'], re: RegExp): number =>
@@ -70,20 +82,27 @@ export function isPoisoned(s: BotWorldState, seen: number | null = null): boolea
  */
 export const poisonOnly = (s: BotWorldState): boolean => facingFoes(s).length === 0 && poisonedAt(s) !== null;
 
+/** The tick of the hit that proved a poison, and whether by its beat (`sure`) or only by a login. */
+interface Proof {
+    at: number;
+    sure: boolean;
+}
+
 /**
- * A poison read from its hits, for one bot's states fed in order: the tick of the hit that proved it, or null.
+ * A poison read from its hits, for one bot's states fed in order, or null.
  * The server takes (severity + 4) / 5 HP every POISON_HIT_TICKS, the severity falling by one each time. So
  * POISON_PROOF_HITS hits in a row, each POISON_HIT_TICKS after the last (POISON_HIT_SLACK_TICKS), of 1 to
  * POISON_MAX_HIT and each as hard as the one before or one less, are a poison, if until then each also had no source
  * (the bot faced nothing), no NPC that could have dealt it faced a player and no spell landed on the bot. Any other hit
  * breaks the run, a 0 included, so a fight is never taken for one. One such hit is enough when it is the first since the
- * login and comes at LOGIN_POISON_HIT_TICK, or at any tick when the poison was `known` in the client before (a bot still
- * in the world keeps its old beat). Until there are POISON_PROOF_HITS a login's poison takes a late hit, and ends when
- * none has come for POISON_LATE_TICKS. Once proven, who faces whom no longer counts (that is poisonOnly's to judge); the
- * proof ends on a hit off the beat or out of step, a 0 or one over POISON_MAX_HIT, an antipoison or a death, states more
- * than HIT_GAP_TICKS apart, or a hit the event list does not hold. Hits that simply stop end only a login's proof.
+ * login, with no player in view who may attack, and comes at LOGIN_POISON_HIT_TICK, or at any tick when the poison was
+ * `known` in the client before (a bot still in the world keeps its old beat). Such a proof is not `sure`: until there are
+ * POISON_PROOF_HITS it takes a late hit, and ends when none has come for POISON_LATE_TICKS. Once it is sure, who faces
+ * whom no longer counts (that is poisonOnly's to judge); it ends on a hit off the beat or out of step, a 0 or one over
+ * POISON_MAX_HIT, an antipoison or a death, states more than HIT_GAP_TICKS apart, or a hit the event list does not hold.
+ * Hits that simply stop end only a login's proof.
  */
-function hitRhythm(): (s: BotWorldState, known: boolean) => number | null {
+function hitRhythm(): (s: BotWorldState, known: boolean) => Proof | null {
     let run = 0;
     let last = { tick: -1, damage: 0 };
     let proven: number | null = null;
@@ -124,10 +143,11 @@ function hitRhythm(): (s: BotWorldState, known: boolean) => number | null {
             const onBeat =
                 (Math.abs(off) <= POISON_HIT_SLACK_TICKS || (byLogin() && off > 0)) &&
                 (e.damage === last.damage || e.damage === last.damage - 1);
-            const firstOfLogin = last.tick < 0 && (proven !== null || e.tick === LOGIN_POISON_HIT_TICK);
+            const firstOfLogin =
+                last.tick < 0 && !playerCanAttack(s) && (proven !== null || e.tick === LOGIN_POISON_HIT_TICK);
             const small = e.damage >= 1 && e.damage <= POISON_MAX_HIT;
             const sourceless = e.sourceType === 'npc' && e.sourceIndex === -1;
-            if (!small || (proven === null && (!sourceless || doubt))) broken();
+            if (!small || (run < POISON_PROOF_HITS && (!sourceless || doubt))) broken();
             else if (run > 0 && onBeat) run++;
             else {
                 broken();
@@ -135,7 +155,7 @@ function hitRhythm(): (s: BotWorldState, known: boolean) => number | null {
             }
             last = { tick: e.tick, damage: e.damage };
             read = e.tick;
-            if (run >= POISON_PROOF_HITS || (run > 0 && firstOfLogin)) proven ??= e.tick;
+            if (run === POISON_PROOF_HITS || (run > 0 && firstOfLogin)) proven = e.tick;
         }
         // A hit the list does not hold.
         const newest = s.player?.combat.lastDamageTick ?? -1;
@@ -144,14 +164,15 @@ function hitRhythm(): (s: BotWorldState, known: boolean) => number | null {
             broken();
         }
         if (proven === null && doubt) run = 0;
-        return proven;
+        return proven === null ? null : { at: proven, sure: !byLogin() };
     };
 }
 
-/** `s` with INFERRED_POISON_MESSAGE at tick `at` in front; `s` itself with none proven. */
-function withInferred(s: BotWorldState, at: number | null): BotWorldState {
-    if (at === null) return s;
-    const message = { type: GAME_MESSAGE_SYSTEM, text: INFERRED_POISON_MESSAGE, sender: '', tick: at, fromSelf: false };
+/** `s` with the message of the proof in front; `s` itself with none proven. */
+function withInferred(s: BotWorldState, proof: Proof | null): BotWorldState {
+    if (!proof) return s;
+    const text = proof.sure ? INFERRED_POISON_MESSAGE : LOGIN_POISON_MESSAGE;
+    const message = { type: GAME_MESSAGE_SYSTEM, text, sender: '', tick: proof.at, fromSelf: false };
     return { ...s, gameMessages: [message, ...s.gameMessages] };
 }
 
@@ -163,7 +184,7 @@ function withInferred(s: BotWorldState, at: number | null): BotWorldState {
  * POISON_LASTS_TICKS with no hit at all. With no message printed, a poison its hits prove (`hitRhythm`) gets
  * INFERRED_POISON_MESSAGE at the proving hit's tick, until `hitRhythm` ends the proof: not when the hits merely stop,
  * so the message stays until a cure, a death, a gap or any other hit. A poison known when a client dies is known in the
- * one that takes its place, until its hits do not come.
+ * one that takes its place, until its hits do not come: LOGIN_POISON_MESSAGE, which another pin does not keep either.
  */
 export function poisonPin(): (s: BotWorldState) => BotWorldState {
     let pinned: BotWorldState['gameMessages'][number] | null = null;
@@ -172,8 +193,7 @@ export function poisonPin(): (s: BotWorldState) => BotWorldState {
     return s => {
         const beat = rhythm(s, pinned !== null);
         for (const m of s.gameMessages)
-            if (m.type === GAME_MESSAGE_SYSTEM && POISONED_MESSAGE.test(m.text) && (!pinned || m.tick > pinned.tick))
-                pinned = m;
+            if (isPoisoning(m) && m.text !== LOGIN_POISON_MESSAGE && (!pinned || m.tick > pinned.tick)) pinned = m;
         if (!pinned) return withInferred(s, beat);
         const ended = Math.max(
             lastSystemMessage(s.gameMessages, ANTIPOISON_MESSAGE),

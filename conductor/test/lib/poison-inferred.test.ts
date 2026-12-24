@@ -5,6 +5,7 @@ import { describe, expect, test } from 'bun:test';
 import type { BotWorldState, CombatEvent } from '../../../sdk/types';
 import { safeSpotTracker } from '../../lib/epilogue';
 import { isAttacked } from '../../lib/interrupts';
+import { clientClock } from '../../lib/client-clock';
 import { INFERRED_POISON_MESSAGE, LOGIN_POISON_HIT_TICK, poisonedAt, poisonOnly, poisonPin } from '../../lib/poison';
 import { inCombat } from '../../lib/slayer/rules';
 import type { PlanView } from '../../lib/plan';
@@ -38,7 +39,8 @@ describe('the recorded poisoned login', () => {
         for (const raw of states) {
             const s = pin(raw);
             expect(raw.player?.combat.inCombat).toBe(true);
-            expect(poisonedAt(s)).toBe(LOGIN_POISON_HIT_TICK);
+            // the third hit makes it sure
+            expect(poisonedAt(s)).toBe(raw.tick < 92 ? LOGIN_POISON_HIT_TICK : 92);
             expect(poisonOnly(s)).toBe(true);
             expect(isAttacked(s)).toBe(false);
             expect(inCombat({ state: s } as PlanView)).toBe(false);
@@ -53,30 +55,106 @@ describe('the recorded poisoned login', () => {
     });
 });
 
+/** One bot's states through the driver's clock and pin, as a run's tracker is fed. */
+const run = () => {
+    let ms = 0;
+    const clock = clientClock(poisonPin(), () => (ms += 400));
+    const tracker = safeSpotTracker();
+    let revision = 0;
+    const show = (w: World, more: Partial<BotWorldState> = {}) => {
+        const s = clock.read({ ...w.build(), ...more, revision: ++revision });
+        tracker.observe(s);
+        return { poisonedAt: tracker.poisonedAt!(), tick: s.tick };
+    };
+    /** The clients' own ticks `from` to `to`, a hit of 4 at each of `hits`. */
+    const play = (from: number, to: number, hits: number[] = []) => {
+        const events: CombatEvent[] = [];
+        let out = { poisonedAt: null as number | null, tick: -1 };
+        for (let tick = from; tick <= to; tick++) {
+            if (hits.includes(tick)) events.push(hitOf({ at: tick, damage: 4 }));
+            const lastDamageTick = hits.findLast(h => h <= tick) ?? -1;
+            out = show(
+                world()
+                    .tick(tick)
+                    .player({ inCombat: lastDamageTick >= 0, lastDamageTick }),
+                {
+                    combatEvents: events.filter(e => tick - e.tick < 50),
+                },
+            );
+        }
+        return out;
+    };
+    const relogin = () => void (revision = 0);
+    return { play, show, relogin };
+};
+
+describe('what the run remembers of a poison (safeSpotTracker)', () => {
+    test('a false alarm of a login ends with the pin', () => {
+        const { play } = run();
+        expect(play(5, 94, [32]).poisonedAt).toBe(32);
+        expect(play(95, 95).poisonedAt).toBeNull();
+    });
+
+    test('a poison its hits proved is kept after the pin has let it go', () => {
+        const { play } = run();
+        expect(play(5, 140, [32, 62, 92, 105]).poisonedAt).toBe(92);
+    });
+
+    test('of a poison from before a new client it keeps what the hits there show', () => {
+        const { play, relogin } = run();
+        play(5, 170, [32, 62, 92, 122, 152]);
+        relogin();
+        const back = play(5, 60);
+        expect(back.poisonedAt).toBe(back.tick - 55);
+        expect(play(61, 63).poisonedAt).toBeNull();
+    });
+
+    test('a cure in the new client ends it', () => {
+        const { play, show, relogin } = run();
+        play(5, 170, [32, 62, 92, 122, 152]);
+        relogin();
+        expect(play(5, 9).poisonedAt).not.toBeNull();
+        const cure = world().tick(10).message('You drink some of your antipoison potion.');
+        expect(show(cure).poisonedAt).toBeNull();
+        expect(show(world().tick(11)).poisonedAt).toBeNull();
+    });
+
+    test('fed the clients own ticks it does the same', () => {
+        const tracker = safeSpotTracker();
+        tracker.observe(world().tick(900).message('You have been poisoned!').build());
+        tracker.observe(world().tick(12).build());
+        expect(tracker.poisonedAt!()).toBe(12);
+        tracker.observe(world().tick(20).message('You drink some of your antipoison potion.').build());
+        expect(tracker.poisonedAt!()).toBeNull();
+    });
+});
+
 interface Hit {
     at: number;
     damage?: number;
-    /** The NPC the bot faced when it landed. */
+    /** The NPC, or the player, the bot faced when it landed. */
     source?: number;
+    byPlayer?: boolean;
     /** The world as the hit shows. */
     edit?: (w: World) => World;
 }
+
+const hitOf = (h: Hit): CombatEvent => ({
+    tick: h.at,
+    type: 'damage_taken',
+    damage: h.damage ?? 1,
+    sourceType: h.byPlayer ? 'other_player' : 'npc',
+    sourceIndex: h.source ?? -1,
+    targetType: 'player',
+    targetIndex: -1,
+});
 
 /** `hits` fed to one pin, each in the state of its tick, with every earlier hit still listed (50 ticks, as the client). */
 function feed(hits: Hit[], pin = poisonPin()): BotWorldState {
     let events: CombatEvent[] = [];
     let out: BotWorldState | undefined;
     for (const h of hits) {
-        const e: CombatEvent = {
-            tick: h.at,
-            type: 'damage_taken',
-            damage: h.damage ?? 1,
-            sourceType: 'npc',
-            sourceIndex: h.source ?? -1,
-            targetType: 'player',
-            targetIndex: -1,
-        };
-        events = [...events.filter(x => h.at - x.tick < 50), e];
+        events = [...events.filter(x => h.at - x.tick < 50), hitOf(h)];
         const w = world().tick(h.at).player({ inCombat: true, lastDamageTick: h.at });
         out = pin({ ...(h.edit?.(w) ?? w).build(), combatEvents: events });
     }
@@ -199,7 +277,8 @@ describe('the first hit after a login', () => {
 
     test('a second hit held up by an open bank keeps it, one before its time is an attack', () => {
         const late = [{ at }, { at: at + 38 }, { at: at + 68 }];
-        expect(poisonedAt(feed(late))).toBe(at);
+        expect(poisonedAt(feed(late.slice(0, 2)))).toBe(at);
+        expect(poisonedAt(feed(late))).toBe(at + 68);
         expect(poisonedAt(feed([{ at }, { at: at + 20 }]))).toBeNull();
         // proven by three hits it keeps to the beat, as one no login began
         expect(poisonedAt(feed([...late, { at: at + 106 }]))).toBeNull();
@@ -235,6 +314,8 @@ const announced = () => {
 };
 const idle = (pin: ReturnType<typeof poisonPin>, tick: number) => pin(world().tick(tick).build());
 
+const inWilderness = (w: World) => w.player({ at: { x: 3100, z: 3700 } }).otherPlayer('Attacker', 5);
+
 describe('a poison known when its client dies', () => {
     test.each([
         ['proven', proven],
@@ -244,7 +325,7 @@ describe('a poison known when its client dies', () => {
         expect(poisonOnly(idle(pin, 12))).toBe(true);
         for (const at of [19, 49, 79, 109]) {
             const s = feed([{ at }], pin);
-            expect(poisonedAt(s)).toBe(19);
+            expect(poisonedAt(s)).toBe(at < 79 ? 19 : 79);
             expect(isAttacked(s)).toBe(false);
         }
     });
@@ -261,12 +342,38 @@ describe('a poison known when its client dies', () => {
         const hits: Hit[] = [
             { at: 19, damage: 9 },
             { at: 19, damage: 0 },
+            { at: 19, damage: 5, source: 7 },
+            { at: 19, damage: 5, edit: w => w.npc('Goblin', 3230, 3230, { attacking: true }) },
+            { at: 19, damage: 5, edit: w => w.player({ spotanimId: 85 }) },
+            // a player who attacks, faced and not
+            { at: 12, damage: 5, source: 5, byPlayer: true, edit: w => w.otherPlayer('Attacker', 5) },
+            { at: 12, damage: 5, edit: inWilderness },
         ];
-        for (const h of hits) {
-            const pin = proven();
-            idle(pin, 12);
-            expect(poisonedAt(feed([h], pin))).toBeNull();
+        for (const h of hits)
+            for (const known of [proven, announced]) {
+                const pin = known();
+                expect(poisonOnly(idle(pin, 8))).toBe(true);
+                const s = feed([h], pin);
+                expect(poisonedAt(s)).toBeNull();
+                expect(isAttacked(s)).toBe(true);
+            }
+    });
+
+    test('a player in view who may not attack is no doubt', () => {
+        const pin = proven();
+        idle(pin, 8);
+        expect(poisonedAt(feed([{ at: 12, damage: 5, edit: w => w.otherPlayer('Other', 5) }], pin))).toBe(12);
+    });
+
+    test('until three hits stand each must be without doubt; after them who faces whom no longer counts', () => {
+        const at = LOGIN_POISON_HIT_TICK;
+        for (const hits of [[{ at }], [{ at }, { at: at + 30 }]]) {
+            const next = at + 30 * hits.length;
+            expect(poisonOnly(feed([...hits, { at: next }]))).toBe(true);
+            expect(poisonedAt(feed([...hits, { at: next, source: 7 }]))).toBeNull();
         }
+        const three = [{ at }, { at: at + 30 }, { at: at + 60 }];
+        expect(poisonedAt(feed([...three, { at: at + 90, source: 7 }]))).toBe(at + 60);
     });
 });
 

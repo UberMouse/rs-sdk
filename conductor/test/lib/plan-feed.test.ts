@@ -377,6 +377,31 @@ describe('the food the plan needs', () => {
         },
     );
 
+    test('poisoned, the food over what the plan needs goes first, and then the plan’s', async () => {
+        const def = plan({ healAtBank: true, bankNeeds: [{ item: 'Salmon', count: 10 }] });
+        const at = { hp: 20, poisoned: true, limit: 80 };
+        const short = await play({ ...at, bank: { Salmon: 10, Swordfish: 3 } }, def);
+        expect(short.seen.eaten).toEqual([...Array<string>(3).fill('Swordfish'), ...Array<string>(3).fill('Salmon')]);
+        const enough = await play({ ...at, bank: { Salmon: 10, Swordfish: 9 } }, def);
+        expect(enough.seen.eaten).toEqual(Array<string>(5).fill('Swordfish'));
+        // a kebab over it heals nothing for sure
+        const kebabs = await play({ ...at, bank: { Salmon: 10, Kebab: 5 } }, def);
+        expect(kebabs.seen.eaten).toEqual(Array<string>(8).fill('Salmon'));
+    });
+
+    // At 9 the bite in the pack goes first; one the plan is then short of is taken back once, not tried for again and again.
+    test.each([true, false])(
+        'near death (poisoned: %p) it eats what it holds, then the food over the plan’s',
+        async poisoned => {
+            const def = plan({ healAtBank: true, bankNeeds: [{ item: 'Salmon', count: 10 }] });
+            const at = { hp: 9, poisoned, pack: { Salmon: 1 }, bank: { Salmon: 9, Swordfish: 9 }, limit: 200 };
+            const { seen, held } = await play(at, def);
+            expect(seen.eaten).toEqual(['Salmon', ...Array<string>(5).fill('Swordfish')]);
+            expect(held()).toEqual(expect.arrayContaining(['Salmon']));
+            expect(seen.opened).toBeLessThanOrEqual(3);
+        },
+    );
+
     test('poisoned with a fish in the pack or over the line it leaves what the plan needs', async () => {
         const def = plan({ healAtBank: lostCity.healAtBank });
         const at = { poisoned: true, bank: { Swordfish: 14 }, limit: 80 };

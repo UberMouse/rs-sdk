@@ -136,8 +136,10 @@ const readsBank = (s: BotWorldState): Phase =>
 function runOf(step: Extract<Step, { name: string }>, body: Body, begun: Counts, reserve: Counts): Phase {
     const { hp, maxHp } = body;
     if (step.do === 'withdraw') {
-        // The record may be old: what must stay is kept back from what the open bank lists.
-        const leave = (reserve.get(step.name) ?? 0) - (body.pack.get(step.name) ?? 0);
+        // The record may be old: what must stay is kept back from what the open bank lists. A piece the pack had before and
+        // gets back stays too, there.
+        const held = body.pack.get(step.name) ?? 0;
+        const leave = (reserve.get(step.name) ?? 0) - Math.max(held, begun.get(step.name) ?? 0);
         const withdraw = [{ item: step.name, count: step.count, upTo: true, ...(leave > 0 && { leave }) }];
         return phase(bankTask, { withdraw, toEat: true }, { name: HEAL_PHASE });
     }
@@ -162,7 +164,7 @@ export async function healUp(run: PlanRun, chosen: Phase, stopOf: (helper: Phase
     if (fetch === 'here' && !needsOf(run, viewOf(run, first)).length) return false;
 
     let begun: Counts | null = null;
-    let spares = true;
+    let pressed = false;
     const play = async (helper: Phase, state: BotWorldState): Promise<boolean> => {
         const stop = stopOf(helper);
         let stopped = false;
@@ -202,10 +204,14 @@ export async function healUp(run: PlanRun, chosen: Phase, stopOf: (helper: Phase
         }
         const larder = larderOf(run, s, body);
         if (fetch === 'here' && !larder.isNeeded) break;
-        spares &&= !isPressed(s, body);
-        const reserve: Counts = spares ? larder.reserve : new Map();
+        pressed ||= isPressed(s, body);
+        let reserve = larder.reserve;
         // The pack's own food is the next phase's: it goes only as the guard would have it.
-        const step: Step = heals ? healStep(body, { reserve, keepPack: true }, begun) : { do: 'go' };
+        const stepWith = (leave: Counts): Step =>
+            heals ? healStep(body, { reserve: leave, keepPack: true }, begun) : { do: 'go' };
+        let step = stepWith(reserve);
+        // Pressed, what the plan needs goes too, once nothing over it is left to eat.
+        if (pressed && step.do === 'today') step = stepWith((reserve = new Map()));
         if (step.do === 'eat' || step.do === 'withdraw') {
             if (!begun) {
                 run.ran.add('healed at the bank');
