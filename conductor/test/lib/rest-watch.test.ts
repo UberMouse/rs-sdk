@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import type { DangerSample } from '../../lib/danger-watch';
 import { bankedMeals, RESTING_TICKS } from '../../lib/rest-watch';
 import type { LogEvent } from '../../lib/run-logs';
+import { IDLE_MS } from '../../lib/run-signals';
 import { check } from '../../lib/run-watchdog';
 
 const start: LogEvent = { t: 0, type: 'start', plan: 'p', tickMs: 400, phases: [{ phase: 'walk', task: 'travel' }] };
@@ -51,12 +52,21 @@ test('it is said once a rest, and not before its time', () => {
     expect(75 * 2).toBeLessThan(RESTING_TICKS);
     expect(find(reports(guard(2)))).toEqual([]);
 });
-test('a bot that rests is said to be neither idle nor on a detour besides, one that walks as slowly is', () => {
-    // six quiet minutes after the last report, on a way that should take 200 ticks
-    const more = { now: 30_000 * 5 + 7 * 60_000, estimate: () => 200 };
-    const signals = (steps: Record<string, number>[]) => find(reports(steps), more).map(f => f.signal);
-    expect(signals(guard(5))).toEqual(['resting']);
-    expect(signals(guard(5).map((_, i) => ({ walk: i + 1 })))).toEqual(['idle', 'detour']);
+test('a bot that rests is said to be on no detour besides, one that walks as slowly is; nor is a silent log hidden', () => {
+    const last = 30_000 * 5;
+    // on a way that should take 200 ticks
+    const signals = (steps: Record<string, number>[], quiet: number) =>
+        find(reports(steps), { now: last + quiet, estimate: () => 200 }).map(f => f.signal);
+    const walk = guard(5).map((_, i) => ({ walk: i + 1 }));
+    expect(signals(guard(5), 0)).toEqual(['resting']);
+    expect(signals(walk, 0)).toEqual(['detour']);
+    expect(signals(guard(5), IDLE_MS)).toEqual(['idle', 'resting', 'detour']);
+});
+const after = (later: number) => find(reports(guard(3)), { now: 90_000 + later }).map(f => f.signal);
+
+test('while it reports, a rest is no detour; once its log is silent the silence is said too', () => {
+    expect(after(IDLE_MS - 1)).toEqual(['resting']);
+    expect(after(IDLE_MS)).toEqual(expect.arrayContaining(['resting', 'idle']));
 });
 const none = (events: LogEvent[], more = {}) =>
     expect(find(events, more).filter(f => f.signal === 'resting')).toEqual([]);

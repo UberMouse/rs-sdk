@@ -395,6 +395,21 @@ describe('runRoute', () => {
         }
     });
 
+    test('after a death its preps are asked again, and a route stopped in one goes back to no leg', async () => {
+        const died = planResult('failed', 'died', { code: 'died' });
+        for (const stopped of [false, true]) {
+            const { deps, calls } = scripted(BASE.build(), { attack: { result: died } });
+            const played = () => calls.filter(c => c.startsWith('run '));
+            // the food is there until the first death
+            const food = { name: 'food', plan: 'mining-plan', until: () => played().length !== 1 };
+            const legs: Leg[] = [{ ...LEGS[0]!, restartsOnDeath: 1, prep: [food] }];
+            const killed = () => stopped && calls.includes('run attack/food');
+            const r = await runRoute(defineRoute({ name: 'r', legs }), { ...deps, killed });
+            expect(played()).toEqual(['run attack', 'run attack/food', ...(stopped ? [] : ['run attack'])]);
+            expect(r.stop).toMatchObject(stopped ? { kind: 'killed' } : { leg: 'attack', code: 'died' });
+        }
+    });
+
     test("a plan that ran out of work with the leg's until unmet stops leg-incomplete", async () => {
         const route = defineRoute({ name: 'r', legs: LEGS });
         const extra = { code: 'plan-idle' as const, ranOut: true as const };

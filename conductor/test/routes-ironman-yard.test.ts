@@ -58,7 +58,7 @@ async function play(bank: Record<string, number>, ...ends: PlanResult[]) {
     const runLeg = async (lr: LegRun) => {
         ran.push(lr.leg.name);
         const r = (ends.length > 1 ? ends.shift() : ends[0]) ?? result({});
-        const next = r.status === 'done' ? world(state).skill('Prayer', 99).build() : state;
+        const next = r.status === 'done' && !lr.prepFor ? world(state).skill('Prayer', 99).build() : state;
         state = { ...next, tick: state.tick + 50 };
         return r;
     };
@@ -83,6 +83,16 @@ describe('the rest of Prayer', () => {
     });
     test('a death there is played on from', async () => {
         expect(await play(KIT, died, result({}))).toMatchObject({ stop: { kind: 'complete' }, ran: [GHASTS, GHASTS] });
+    });
+    test('a death that takes the last pouch ends the hunt, and the yard makes the rest', async () => {
+        const last = { ...died, bankDelta: { 'Druid pouch': -60 } };
+        expect(await play(KIT, last, result({}))).toMatchObject({ stop: { kind: 'complete' }, ran: [GHASTS, YARD] });
+    });
+    test("a death that takes the yard's food is fished for before it goes back, with Herblore done or not", async () => {
+        const gone = { ...died, bankDelta: { Swordfish: -90 } };
+        const fished = result({ bankDelta: { Swordfish: 30 } });
+        const r = await play({ ...KIT, 'Druid pouch': 0 }, gone, fished, result({}));
+        expect(r).toMatchObject({ stop: { kind: 'complete' }, ran: [YARD, 'yard-food', YARD] });
     });
     test('ghasts that fail for any other reason do not send it to the yard', async () => {
         const r = await play(KIT, result({ status: 'failed', reason: 'stuck', code: 'no-phase' }));

@@ -34,8 +34,8 @@
 //   detour   the running travel or bank phase's leg is a detour (lib/detour.ts): it projects over DETOUR_RATIO times the
 //            shortest route from where it started, or the route itself is LONG_LEG_TICKS of game time. Measured in game
 //            ticks from the `tick` and `pos` of the phase-start and progress events; a log without them has no signal
-//   resting  the running phase has stood on the low-HP guard for RESTING_TICKS out of any fight (lib/rest-watch.ts); it is no
-//            detour or idle phase besides
+//   resting  the running phase has stood on the low-HP guard for RESTING_TICKS out of any fight (lib/rest-watch.ts); while it
+//            reports, that is no detour besides
 //   lowrate  the Slayer task or the route leg that runs is far behind what its reference gives, trips included
 //            (lib/leg-pace.ts); or the running phase of a plan with a measured `method` stayed under RATE_MIN_PCT of it over
 //            RATE_WINDOWS consecutive RATE_WINDOW_TICKS windows (lib/run-rate.ts)
@@ -60,7 +60,7 @@ import { restingFinding } from './rest-watch';
 import { shortTripFinding } from './run-efficiency';
 import { type LogEvent, tasksOf } from './run-logs';
 import { type MethodRate, rateFindings } from './run-rate';
-import { detourFinding, factsOf, idleFinding, loopFinding, overrunFinding, stallFinding } from './run-signals';
+import { detourFinding, factsOf, IDLE_MS, idleFinding, loopFinding, overrunFinding, stallFinding } from './run-signals';
 import { gameMs, logTickMs } from './tick-rate';
 import { errMessage } from './util';
 
@@ -171,9 +171,11 @@ export function check(input: WatchdogInput): Finding[] {
             running &&
             restingFinding({ plan, phase: running.phase, running: running.event, phaseEvents, samples, bankFood, now }),
     );
-    // one that rests is no idle phase and takes no detour besides
-    if (rest) findings.splice(0, findings.length, ...findings.filter(f => f.signal !== 'idle'), rest);
-    else add('detour', () => detourFinding(facts, input.estimate));
+    if (rest) findings.push(rest);
+    // a rest is no detour besides, but one whose log has gone silent hides nothing
+    const reported = phaseEvents.findLast(e => e.type === 'progress')?.t ?? running?.event.t;
+    const isSilent = reported !== undefined && facts.span(reported) >= facts.wall(IDLE_MS);
+    if (!rest || isSilent) add('detour', () => detourFinding(facts, input.estimate));
     if (running) {
         const { phase, runId, task } = running;
         // a route's leg is judged by its pace alone (lib/leg-pace.ts), its method's rate included
@@ -189,7 +191,9 @@ export function check(input: WatchdogInput): Finding[] {
         paceFindings({ plan, events, phaseEvents, pace: held, ...(methodRate && { methodRate }) }),
     );
     if (!pace) return findings;
+    // what an earlier try has said is not said again, so it stands for nothing else either
+    const fresh = pace.filter(f => !held.said?.has(f.key));
     // one cause is one finding: the lost ticks say it, and these say no more than how
-    const told = pace.some(f => f.signal === 'lowrate');
-    return [...findings.filter(f => !told || !SLOW_SIGNALS.has(f.signal)), ...pace.filter(f => !held.said?.has(f.key))];
+    const told = fresh.some(f => f.signal === 'lowrate');
+    return [...findings.filter(f => !told || !SLOW_SIGNALS.has(f.signal)), ...fresh];
 }

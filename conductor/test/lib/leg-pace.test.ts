@@ -417,6 +417,22 @@ describe('a leg that has earned nothing', () => {
         expect(said(['work', 100, { Fishing: 1 }], ['work', 650])).toEqual([]);
         expect(said(['work', 100, { Cooking: 90 }], ['work', 650])).toEqual(['lowrate:fish:none']);
     });
+    test('goes by the first XP of the reference, not by the next point its curve kept', () => {
+        const legs = { fish: late.legs.fish!.map(p => ({ ...p, first: 300 })) };
+        const at = (ticks: number) => find(log(['work', ticks]), { leg: 'fish', reference: { ...late, legs } }).length;
+        expect([at(300 + NONE_TICKS - 1), at(300 + NONE_TICKS)]).toEqual([0, 1]);
+    });
+    test('said in an earlier try, it hides no other finding and is not said again', () => {
+        const events = log(...Array.from({ length: 5 }, (): Step => ['work', 200]));
+        const wall = events.map(e => ({ ...e, t: e.t * 400, ...(e.type === 'phase-end' && { durationMs: 80_000 }) }));
+        const now = wall.at(-1)!.t + 1;
+        const at = (...keys: string[]) =>
+            check({ events: wall, now, pace: { leg: 'fish', startXp: {}, reference: late, said: new Set(keys) } }).map(
+                f => f.key.split(':')[0],
+            );
+        expect(at()).toEqual(['lowrate']);
+        expect(at('lowrate:fish:none')).toEqual(['loop']);
+    });
     test('a leg that is slow already is said once', () => {
         expect(said(['work', 3000])).toEqual([expect.stringMatching(/^lowrate:fish:0/)]);
     });

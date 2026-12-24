@@ -153,12 +153,18 @@ export function legReport(e: EndedLeg): string | null {
     const over = figure === null ? 0 : ticks - figure.ticks;
     const slow = figure !== null && far(ticks, figure.ticks);
     if (trouble === null && !slow) return null;
-    // the same trouble again is said once more, by the try that takes the leg over its figure
-    if (trouble !== null && e.tries.slice(0, -1).some(t => t.trouble === trouble)) {
+    // the same trouble again is said once more, by the try that takes the leg over its figure; a death every time
+    if (
+        trouble !== null &&
+        !/^(died|deaths)\b/.test(trouble) &&
+        e.tries.slice(0, -1).some(t => t.trouble === trouble)
+    ) {
         const then = ref.length > 0 ? legFigure(e.leg, ref, e.from, e.last).ticks : 0;
         if (!slow || far(ticks - totalOf(each.at(-1)!), then)) return null;
     }
-    const head = `${e.leg} ${trouble === null ? 'done' : 'ENDED SHORT'}: ${ticks} ticks${tries}${figure === null ? ', no figure for it' : figure.ticks < 1 ? ', none of its XP made' : `, figure ${Math.round(figure.ticks)}`}`;
+    // an earlier try's XP is no credit for one that ended short with none
+    const idle = trouble !== null && ref.length > 0 && legFigure(e.leg, ref, e.last, e.to).ticks < 1;
+    const head = `${e.leg} ${trouble === null ? 'done' : 'ENDED SHORT'}: ${ticks} ticks${tries}${figure === null ? ', no figure for it' : figure.ticks < 1 ? ', none of its XP made' : `, figure ${Math.round(figure.ticks)}${idle ? ', none of its XP made this time' : ''}`}`;
     const why = trouble === null ? '' : `; ${trouble}`;
     // the run that did it best, as far as its parts are known, for the XP made here
     const best = ref

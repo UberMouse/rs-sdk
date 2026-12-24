@@ -16,7 +16,6 @@ import {
     UNTIL_UNMET,
 } from './leg-failures';
 import type { PlanDef, PlanResult, PlanView, Predicate } from './plan';
-import { COINS_PREP_NAME } from './purse';
 import { lacksText, refillMs, RESTOCK_CODE, RESTOCK_TRIES, type RestockBook } from './restock';
 import { effectivePlan, type Leg, type LegSpec, type PrepLeg, type RouteDef, taskLegPlan } from './route';
 import type { RouteBankOpen } from './route-bank';
@@ -671,10 +670,19 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         let ran = await run(lr, index);
         for (let left = leg.restartsOnDeath ?? 0; left > 0 && ran.r.code === 'died' && !killed(); left--) {
             if (deaths && (deaths.count >= ROUTE_DEATHS || deaths.refuses(leg.name))) break;
-            // the death took the pack's coins: asked again where the bot woke
-            const poor = leg.prep?.find(p => p.name === COINS_PREP_NAME);
-            const stop = poor ? await playPrep(leg, poor, index) : null;
-            if (stop) return stop;
+            // the death may have taken what the leg was for (the ghasts' pouch), or what its preps brought: all asked again
+            const still = await judge(leg.name, untilOf(pending, leg), untilWhat);
+            if ('stop' in still) return still.stop;
+            if (still.met) {
+                going.ran = true;
+                return null;
+            }
+            for (const prep of leg.prep ?? []) {
+                const stop = await playPrep(leg, prep, index);
+                if (stop) return stop;
+            }
+            const killedAgain = killedAt(leg);
+            if (killedAgain) return killedAgain;
             const again = prepare(leg);
             if (typeof again === 'string') break;
             lr = again;

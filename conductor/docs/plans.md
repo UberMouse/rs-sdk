@@ -437,7 +437,7 @@ own process. A `--watch` run keeps a pidfile `conductor/runs/<bot>/.watchdog-<na
 `bun conductor/tools/watchdog.ts <bot>... [--watch [--interval <s>] [--exit-on-finding]] [--ignore <signal>]...
 [--since-last] [--json]` reads a live plan run's logs (read-only) and prints `WATCHDOG <bot> <signal> <plan>
 <evidence>` for a run that is busy but not getting anywhere, nothing when healthy. Every line matches
-`^WATCHDOG \S+ (loop|stall|idle|overrun|short-trip|unmeasured|detour|lowrate|crowded|visible-not-taken|danger) \S+ .+$`. The signals (thresholds in `lib/run-watchdog.ts`):
+`^WATCHDOG \S+ (loop|stall|idle|overrun|short-trip|unmeasured|detour|resting|lowrate|crowded|visible-not-taken|danger) \S+ .+$`. The signals (thresholds in `lib/run-watchdog.ts`):
 
 - **loop**: the last phase runs repeat a cycle of at most 4 phases, 3 times over at least 2 minutes, with the
   plan's progress unmoved. The waterfall run's fish/bank loop fires at the third cycle.
@@ -493,6 +493,9 @@ v.inv('Law rune') > 0`, a Slayer task done) reads the same until it is met, so a
   poisoned transition, so the signal assumes 100 ticks from it; strong poison lasts longer, and neither a cure nor the
   poison wearing off says so.
   Needs the phase's recording, so a plan run only.
+- **resting** (`lib/rest-watch.ts`): the running phase has done nothing but stand on the low-HP guard for 200 ticks, out of any
+  fight: with no food in the pack its HP come back a point a minute. Says its HP and how much food the bank holds. While it
+  reports, that is no `detour` besides; a log gone silent is `idle` as ever.
 - **detour** (`lib/detour.ts`, L2 of `docs/setup-quality.md`): the running `travel` or `bank` phase's leg, measured in
   game ticks (`tick` and `pos` on the phase-start and progress events), not wall time. The projection is the ticks
   spent plus the walker planner's estimate from where the bot stands (`lib/detour.ts`, at the bot's own levels
