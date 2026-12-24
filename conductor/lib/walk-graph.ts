@@ -133,6 +133,8 @@ export interface WalkGraph {
     jumps: ReadonlyMap<number, readonly JumpEdge[]>;
     /** The objs a requirement of the graph names (`item:<obj>:held`, `consume:<obj>:<n>`): what a bank may supply. */
     bankable: readonly string[];
+    /** Every requirement of the graph, by its token. */
+    tokens: ReadonlySet<string>;
     /** The `other:came from <npc>` tokens a requirement of the graph names: the npcs whose moves a walk records. */
     cameFrom: ReadonlySet<string>;
     /**
@@ -282,8 +284,10 @@ export function walkGraph(input: {
     }
     const bankable = new Set<string>();
     const cameFrom = new Set<string>();
+    const tokens = new Set<string>();
     for (let id = 0; id < graph.sets.count; id++)
         for (const r of graph.sets.strings(id)) {
+            tokens.add(r);
             const obj = /^(?:item:([a-z0-9_]+):held|consume:([a-z0-9_]+):\d+)$/.exec(r);
             if (obj) bankable.add(obj[1] ?? obj[2]!);
             if (r.startsWith(CAME_FROM)) cameFrom.add(r);
@@ -294,6 +298,7 @@ export function walkGraph(input: {
         moves,
         jumps,
         bankable: [...bankable].sort(),
+        tokens,
         cameFrom,
         dist: new Int32Array(index.size),
         hops: new Uint8Array(index.size),
@@ -398,6 +403,8 @@ export interface WalkSearch {
     graph?: WalkGraph;
     /** Moves the way may not make (ones a walk has given up on). */
     avoid?: (m: Move) => boolean;
+    /** Ground the way may not enter; the tile it starts from is not asked. */
+    shut?: (t: Tile) => boolean;
 }
 
 /** The hitpoints the account has left: its current level, else its base level, else a new account's. */
@@ -477,6 +484,7 @@ export function nearestWay(from: Tile, targets: readonly Tile[], opts: WalkSearc
     /** Offers tile j a way of `half` half ticks, `h` climbs and chain node `n`, from tile i (-1 for none). */
     const enter = (i: number, j: number, half: number, h: number, n: number) => {
         if (tame && isInWilderness(index.level(j), index.x(j), index.z(j))) return;
+        if (i >= 0 && opts.shut?.(index.tile(j))) return;
         const opens = openAlts.get(j);
         if (opens) {
             if (!met(opens)) return;

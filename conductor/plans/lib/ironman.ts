@@ -74,6 +74,16 @@ export function yewNaturesAffordable(v: PlanView): number {
     while (held < want && coins >= runePrice(NATURE_COST, held)) coins -= runePrice(NATURE_COST, held++);
     return Math.min(want, held);
 }
+/** What a High Alchemy takes without a Staff of fire. */
+const ALCH_FIRES = 5;
+/** Fire runes still short for the bows to make, for an account with no Staff of fire: 0 with one. */
+export const yewFiresShort = (v: PlanView) =>
+    owned(v, 'Staff of fire') + v.worn('Staff of fire') > 0
+        ? 0
+        : Math.max(0, ALCH_FIRES * yewNatures(v) - owned(v, 'Fire rune'));
+export const PESTLE = 'Pestle and mortar';
+/** None held, and none in a bank that has been seen. */
+export const noPestle = (v: PlanView) => v.inv(PESTLE) === 0 && v.bank(PESTLE) === 0;
 /** The coal an Adamantite bar takes. */
 export const AXE_COAL = 6;
 
@@ -116,8 +126,8 @@ export function platesLeft(v: PlanView): number {
 /** Iron bars still to make for Smithing 99. */
 export const barsShort = (v: PlanView) => Math.max(0, platesLeft(v) * BARS_PER_PLATE - owned(v, 'Iron bar'));
 /**
- * Natures part 9's last visit buys: one a bar, none for the platebodies, whose coins buy nothing there any more. Runecraft's
- * teleports end Magic well past 99; were it short all the same, its casts are bought too.
+ * Natures part 9's last visit buys: one a bar, none for the platebodies, whose coins buy nothing there any more, or one a
+ * cast Magic is short of after Runecraft's teleports. What the shelf has not, plans/magic-casts.ts and the furnace make up for.
  */
 export const naturesRest = (v: PlanView) =>
     Math.max(barsShort(v), Math.ceil(Math.max(0, MAX_XP - xpOf(v, 'Magic')) / MAGIC_PER_CAST));
@@ -195,16 +205,20 @@ export const ARMOUR = armourFor('troll_champion');
  * 80). Without any, a walk is taken instead.
  */
 export const SLAYER_LAWS = 80;
-/** Of them, what the block is worth waiting for at a sold-out shelf, and what it begins with when the waits are used up. */
+/** Of them, what the block is worth waiting for at a sold-out shelf, and then making (plans/own-laws.ts). */
 export const SLAYER_LAWS_WAITED = 60;
-export const SLAYER_LAWS_LEAST = 20;
 /**
  * Of the runes slayer-supplies bought, the share that still counts as bought: teleports are cast while Slayer is still 1,
  * and a restart there must not walk back to the Guild for the few spent.
  */
 export const KEPT_AT_SLAYER_1 = 0.75;
-/** The block's, and 320 of Runecraft's: what the block leaves banked counts towards rc-runes. */
-export const SLAYER_VISIT_LAWS = SLAYER_LAWS + (LAW_TRIPS ? RC_LAWS_WITH_ALTAR : 320);
+/**
+ * For part 9's Herblore, which casts home from Sanfew only while it has 40 (goutweed-potions SPARE_LAW), and else runs: some
+ * 53 ticks a trip, usually three. The block has left as few as 36. They cost about 800 coins; more would cost the ledger's.
+ */
+export const HERBLORE_HOME_LAWS = 15;
+/** The block's, Herblore's after it, and 320 of Runecraft's: what the block leaves banked counts towards rc-runes. */
+export const SLAYER_VISIT_LAWS = SLAYER_LAWS + HERBLORE_HOME_LAWS + (LAW_TRIPS ? RC_LAWS_WITH_ALTAR : 320);
 /**
  * The other runes of the block's teleports, and 10 Earth for the amulet's enchant (plans/power-amulet.ts). Air: c6fresh1 used
  * 205 for 735,670 of the block's 998,458 XP, so about 280 for all of it. That is one run scaled up, hence 60 more: they cost

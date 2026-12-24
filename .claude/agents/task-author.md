@@ -414,7 +414,9 @@ instead (`bun conductor/tools/client.ts <worker> --headless`), then
 `bun conductor/tools/screenshot.ts <worker>`. Every later `load.ts` logs that client out for good
 (it auto-logs in once, then exits after 120 s out of the game): stop it, load, then start it again.
 Finish, in the foreground (timeout 600000; never end your turn while they run), with the test files that
-cover your change, `bunx oxfmt` on your files and `bun run lint`, and fix everything they report. Never run
+cover your change, `bunx oxfmt` on your files (never on documents) and `bun run lint`, and fix everything they report.
+A change under `conductor/plans`, `conductor/routes` or `lib/slayer` also runs `conductor/test/plans.test.ts` and
+`named-tiers.test.ts`; one that adds or removes a leg, `routes-ironman-go-on.test.ts` too. Never run
 `bun test conductor` or `bun run verify:conductor`: the reviewed commit is checked whole with
 `bun conductor/tools/check.ts <commit>`, by the conductor, and a red one comes back to you. Nor repeat a check that has a result for the same hash. Commits run the same format and lint checks on staged files and are refused until they
 pass.

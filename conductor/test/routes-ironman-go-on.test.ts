@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { NO_BANK_REACHED } from '../lib/banks';
 import type { PlanResult, PlanView } from '../lib/plan';
-import { restockBook } from '../lib/restock';
+import { LEFT_MS, restockBook } from '../lib/restock';
 import {
     type Leg,
     type LegFailure,
@@ -23,8 +23,9 @@ import { xpForLevel } from '../lib/xp';
 import { TAKEN_OVER } from '../tools/plan-view/splits';
 import { inEntranaBounds } from '../tasks/crafting';
 import { stranded } from '../plans/lib/way-out';
+import { withBareShops } from './bare-shops';
 import { consume, walking } from './react';
-import { type Account, chainAccounts, stateOf, viewOf } from './routes-chain';
+import { type Account, chainAccounts, moved, stateOf, viewOf } from './routes-chain';
 import { type PlanSimulation, simulatePlan } from './simulate';
 import { world } from './world';
 
@@ -45,6 +46,8 @@ interface Game {
     due: Set<string>;
     book: string;
     records: Record<string, LegFailure>;
+    /** The wall clock, ms. */
+    now: number;
     /** How a leg or prep ends; what it changes of the account it changes here. */
     how(name: string, game: Game, run: LegRun): End;
 }
@@ -54,6 +57,7 @@ const gameOf = (account: Account, how: Game['how'], due: string[] = []): Game =>
     due: new Set(due),
     book: join(dir, `${files++}.json`),
     records: {},
+    now: 0,
     how,
 });
 
@@ -61,7 +65,12 @@ const gameOf = (account: Account, how: Game['how'], due: string[] = []): Game =>
 async function start(g: Game): Promise<{ ran: string[]; end: RouteResult | null }> {
     const real = new Map<LegSpec, LegSpec>();
     const stub = <T extends LegSpec>(spec: T, key: string): T => {
-        const until = (v: PlanView) => g.met.has(key) || (!g.due.has(key) && spec.until(v));
+        const until = (v: PlanView) => {
+            if (g.met.has(key)) return true;
+            // asked of one that is due too: what the others wait for is read off it (lib/route-needs.ts)
+            const is = spec.until(v);
+            return is && !g.due.has(key);
+        };
         const s = { ...spec, until };
         real.set(s, spec);
         return s;
@@ -104,7 +113,7 @@ async function start(g: Game): Promise<{ ran: string[]; end: RouteResult | null 
             recent: [],
         } as unknown as PlanResult);
     };
-    const restocks = restockBook({ path: g.book, warn: () => {} });
+    const restocks = restockBook({ path: g.book, warn: () => {}, now: () => g.now });
     const running = runRoute(
         { ...def, legs },
         {
@@ -124,6 +133,7 @@ async function start(g: Game): Promise<{ ran: string[]; end: RouteResult | null 
                 },
             },
             fingerprintOf: () => 'same',
+            wallNow: () => g.now,
             goOn: {
                 source: spec => plans.get(of(spec))?.source,
                 restocks,
@@ -221,6 +231,7 @@ async function cutIn(leg: Leg, before: Leg | null) {
 /** What is not gone on with, and why that is right. */
 const NOT_GONE_ON: Record<string, string> = {
     'guild-runes-teleport-late: not come to': 'the visit is made once, by guild-runes-teleport before it (Leg.once)',
+    'own-laws: not come to': 'played only for a Law shelf found bare (Leg.ifBare)',
 };
 
 test('cut off in the middle of any leg, the route goes on with it and comes to its end by itself', async () => {
@@ -297,6 +308,82 @@ test('a leg with a stand-in names the one that is said to do the rest of it', ()
         expect(leg.deadEnds?.length).toBeGreaterThan(0);
     }
 });
+
+// ---- every shop bare ----
+
+const COINS = { name: 'Coins', id: 995, count: 1_000 };
+/** What a leg, or its prep, cannot go on without, where in the recorded run it stands and the phase that buys it. */
+const BARE: [name: string, when: string, items: string[], phase: string][] = [
+    [
+        'knights-sword/ks-prep',
+        'first phase done',
+        ['Bucket', 'Jug', 'Bucket of water', 'Jug of water'],
+        'shop-containers',
+    ],
+    // the flour is held: the berries alone, which no other shop has
+    ['knights-sword/ks-prep', 'shopping done', ['Redberries'], 'shop-flour'],
+    ['merlins-crystal/merlins-prep', 'first phase done', ['Tinderbox', 'Bucket'], 'buy-tinderbox-bucket'],
+    ['fm-wc-99', 'first phase done', ['Tinderbox'], 'buy-tinderbox'],
+    ['plague-kit', 'start', ['Bucket'], 'buckets'],
+    ['shantay-shopping', 'first phase done', ['Hammer'], 'buy'],
+    ['crafting80', 'first phase done', ['Shears'], 'buy-shears'],
+    // plans/food-stock.ts, as part 4's food-stock leg
+    ['harpoon-99', 'before the last phase', ['Harpoon', 'Lobster pot'], 'buy-pot'],
+];
+
+test.each(BARE)(
+    '%s with every shop bare: its waits logged out, then the legs that can do without it, and it is come back to',
+    async (name, when, items, phase) => {
+        const [leg, prep] = name.split('/') as [string, string?];
+        const recorded = chain.find(a => a.leg === leg && a.when === when)!;
+        const without = items.reduce((a, item) => moved(a, item, 'gone') ?? a, recorded);
+        const account = { ...without, pack: [...without.pack.filter(i => i.name !== 'Coins'), COINS] };
+        let bare = true;
+        const asked: string[][] = [];
+        const g = gameOf(
+            account,
+            (n, _, lr) => {
+                if (n !== name || !bare) return 'done';
+                const played = withBareShops(lr.def, stateOf(account), {
+                    bank: viewBank(account),
+                    ...(lr.waitsOut && { waitsOut: lr.waitsOut }),
+                });
+                return { real: played.then(p => (asked.push(p.asked), p.result)) };
+            },
+            [leg, ...(prep ? [name] : [])],
+        );
+        for (const l of LEGS) if (legNo(l.name) < legNo(leg)) g.met.add(l.name);
+
+        // each a process of its own, so logged out between: nothing but the leg is played
+        for (const _ of [1, 2]) {
+            const { ran, end } = await start(g);
+            expect(ran.at(-1)).toBe(name);
+            expect(ran.filter(r => r.split('/')[0] !== leg)).toEqual([]);
+            expect(end?.stop.kind).toBe('restock');
+            g.now += 10 * 60_000;
+        }
+        // then it is put off, and others are played
+        const { ran, end } = await start(g);
+        expect(ran[0]).toBe(name);
+        expect(ran.filter(r => r.split('/')[0] !== leg).length).toBeGreaterThan(0);
+        expect(ran.filter(r => r === name)).toHaveLength(1);
+        expect(end?.stop).toMatchObject({ kind: 'put-off', leg });
+        expect(end?.stop.reason).toContain('its waits used up');
+        expect(asked).toHaveLength(3);
+        for (const phases of asked) expect(phases).toContain(phase);
+        // not at once: the shelf is as bare as it was
+        g.now += 10 * 60_000;
+        expect((await start(g)).ran).not.toContain(name);
+
+        bare = false;
+        g.now += LEFT_MS;
+        const last = await start(g);
+        expect(last.ran[0]?.split('/')[0]).toBe(leg);
+        expect(last.ran).toContain(name);
+        expect(last.end?.stop.kind).toBe('complete');
+    },
+    30_000,
+);
 
 const WORN: Record<string, number> = {
     'Amulet of power': 2,

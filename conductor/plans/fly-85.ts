@@ -3,17 +3,22 @@
 // the trout and salmon banked for quests; the rest of the catch is dropped. Starts in Ardougne with the opening's coins,
 // net and axe; what is missing of the last two is bought. A beat
 // costs 3 ticks a roll and a cook 3 ticks a fish; neither can run during the other (learnings/fishing.md).
+// Gerrant alone sells the rod before the quests. With none to be had the net goes on to where harpoon-99 can begin.
 import { exact, AXE } from '@conductor/lib/intents';
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
+import { xpForLevel } from '@conductor/lib/xp';
+import { xpOf } from '@conductor/plans/lib/ironman';
 import { bankAt, buy, one, upTo, walk } from '@conductor/plans/lib/phases';
 import { BEAT_KEEP, getKnife } from '@conductor/plans/lib/tick3';
 import { beatLogs, hasAxe } from '@conductor/plans/lib/tick3-logs';
 import cooking from '@conductor/tasks/cooking';
 import fishing from '@conductor/tasks/fishing';
 import items from '@conductor/tasks/items';
-import shop from '@conductor/tasks/shop';
+import { shopping } from '@conductor/plans/lib/shelves';
+import wait from '@conductor/tasks/wait';
 import woodcutting from '@conductor/tasks/woodcutting';
+import { seesShelf } from '@conductor/plans/lib/view';
 import { FLY_FISH, STALL_FOOD } from '@conductor/plans/lib/named';
 
 /** Where harpoon-99 takes over: its fish from here reach Fishing 99. */
@@ -28,6 +33,13 @@ const COOK_TO = 60;
 const SHRIMPS = 8;
 /** Catherby has no plain trees: harpoon-99's beats cut about one log in 250 ticks, over some 4,000. */
 const HARPOON_LOGS = 15;
+/** Without a rod: the levels harpoon-99 catches and cooks its first tuna at. */
+const HARPOON_LEVEL = 35;
+const TUNA_COOKING = 30;
+/** Without a Harpoon either: Catherby's lobsters. */
+const CAGE_LEVEL = 40;
+/** Shrimps and anchovies for Cooking 30: ten that are not burnt. */
+const TUNA_SHRIMPS = 16;
 const river = { x: 3239, z: 3248, radius: 10 };
 const fire = { x: 3245, z: 3246, radius: 3 };
 /** The fire stands in a house: with its door shut behind a cook, no spot is reachable and the fishing only waits. */
@@ -47,20 +59,45 @@ const SHOPPING = 4000;
 /** A shelf others have run short gives what it has, from this many; the feathers are bought again when they run out. */
 const FEATHERS_MIN = 100;
 
+/** Gerrant had no rod for this run. A later one asks him again. */
+const noRod = (v: PlanView) => v.count('buy-rod') > 0 && v.inv('Fly fishing rod') === 0;
+
 /**
  * Fishing under 20 cannot lure, and Cooking under 15 cannot cook a trout: shrimps give both, also to an account that
  * starts here at Fishing 74 (Sea Slug).
  */
-const needsNet = (v: PlanView) =>
-    v.level('Fishing') < 20 || (v.level('Cooking') < 15 && v.inv(/^raw (shrimps|anchovies)$/i) < SHRIMPS);
+function needsNet(v: PlanView): boolean {
+    const [fishTo, cookTo, shrimps] = noRod(v)
+        ? [v.inv('Harpoon') > 0 ? HARPOON_LEVEL : CAGE_LEVEL, TUNA_COOKING, TUNA_SHRIMPS]
+        : [20, 15, SHRIMPS];
+    return (
+        v.level('Fishing') < fishTo || (v.level('Cooking') < cookTo && v.inv(/^raw (shrimps|anchovies)$/i) < shrimps)
+    );
+}
 const fishingDone = (v: PlanView) => v.level('Fishing') >= HARPOON_FROM;
 const banked = (v: PlanView) => FLY_FISH.reduce((n, f) => n + (v.bank(f) ?? 0), 0);
 const raw = (v: PlanView) => v.inv(/^raw (shrimps|anchovies|trout|salmon)$/i);
 const cooked = (v: PlanView) => v.inv(/^(trout|salmon)$/i);
 const wantBank = (v: PlanView) => v.level('Cooking') >= COOK_TO && banked(v) < QUEST_FISH;
 const cookingDone = (v: PlanView) => v.level('Cooking') >= COOK_TO && banked(v) >= QUEST_FISH;
-/** The rod and enough feathers for what is left to catch. */
-const equipped = (v: PlanView) => v.inv('Fly fishing rod') > 0 && v.inv('Feather') > 0;
+/** Fishing XP of a salmon, the most a feather brings: the feathers still needed are no fewer than by it. */
+const FISH_XP = 1_750;
+/** The fish still to catch, for the level or for the cooking. */
+const toCatch = (v: PlanView) =>
+    fishingDone(v)
+        ? QUEST_FISH - banked(v) - cooked(v) - raw(v)
+        : (xpForLevel(HARPOON_FROM) - xpOf(v, 'Fishing')) / FISH_XP;
+/** The feathers to come from the shops with: a handful off a shelf others emptied is no start. */
+const feathersMin = (v: PlanView) => Math.min(FEATHERS_MIN, Math.max(1, Math.ceil(toCatch(v))));
+/** Between Draynor and the desert: the river, its trees and Al Kharid's bank, and neither Gerrant nor Shantay. */
+const riverSide = (v: PlanView) => v.x >= 3150 && v.z >= 3150;
+/** By the river what is held is used up first: under the least at once, each fish would cost a trip. */
+export const feathered = (v: PlanView) => v.inv('Feather') >= (riverSide(v) ? 1 : feathersMin(v));
+/** The rod and enough feathers to go to the river with. */
+const equipped = (v: PlanView) => v.inv('Fly fishing rod') > 0 && feathered(v);
+/** All there is to do here without a rod is done, but for the logs. */
+const toHarpoon = (v: PlanView) => noRod(v) && !needsNet(v) && raw(v) === 0;
+const wantLogs = (v: PlanView) => (fishingDone(v) && cookingDone(v)) || (toHarpoon(v) && (v.bank('Logs') ?? 0) < 10);
 
 const cook = (name: string, food: string, level: number) =>
     phase(
@@ -81,6 +118,7 @@ export default definePlan({
         'Buy a fly rod and feathers, net shrimps to Fishing 20, then 3-tick fly fish and cook at Lumbridge to Fishing 85',
     // banked: harpoon-99 takes 3 to a trip, so the rest take no room from its fish
     until: v => fishingDone(v) && cookingDone(v) && (v.runs('bank-logs') > 0 || (v.bank('Logs') ?? 0) >= 10),
+    deadEnds: { 'no-rod': toHarpoon },
     bankNeeds: [{ item: 'Coins' }],
     phases: [
         bankAt(
@@ -103,21 +141,29 @@ export default definePlan({
             'Gerrant',
             { x: 3013, z: 3225 },
             [...one('Fly fishing rod'), { item: 'Harpoon', count: 1, minCount: 0 }],
-            v => v.inv('Fly fishing rod') === 0,
+            v => v.inv('Fly fishing rod') === 0 && !noRod(v),
+            { onFail: 'retry', maxFails: 3, counts: seesShelf('buy-rod') },
         ),
-        phase(
-            shop,
-            {
+        shopping(
+            // what one shop had is off what the next is asked for
+            v => ({
                 npc: 'Gerrant',
                 at: { x: 3013, z: 3225 },
-                buy: [{ item: 'Feather', count: FEATHERS, minCount: FEATHERS_MIN }],
-            },
+                buy: [
+                    {
+                        item: 'Feather',
+                        count: Math.max(1, FEATHERS - v.inv('Feather')),
+                        minCount: Math.max(1, feathersMin(v) - v.inv('Feather')),
+                    },
+                ],
+            }),
             // also with Fishing done and the cooking not seen to be: a restart has not read the bank
             {
                 name: 'buy-feathers',
-                when: v => (!fishingDone(v) || !cookingDone(v)) && v.inv('Feather') === 0,
+                when: v => !noRod(v) && (!fishingDone(v) || !cookingDone(v)) && !feathered(v),
                 obtains: ['Feather'],
             },
+            river,
         ),
         buy('buy-net', 'Gerrant', { x: 3013, z: 3225 }, one(NET), v => needsNet(v) && v.inv(NET) === 0),
         // The walk over the mountain is behind: the stall food would take eight slots of every load. harpoon-99's walk
@@ -151,8 +197,8 @@ export default definePlan({
             { onFail: 'continue' },
         ),
         // For `tick3`: the knife that spawns in Lumbridge, and logs for it.
-        getKnife({ x: 3224, z: 3202 }, v => !needsNet(v) && !fishingDone(v)),
-        beatLogs({ x: 3195, z: 3220, radius: 12, partOf: 'tree:lumbridge-trees:0' }, v => !fishingDone(v)),
+        getKnife({ x: 3224, z: 3202 }, v => !noRod(v) && !needsNet(v) && !fishingDone(v)),
+        beatLogs({ x: 3195, z: 3220, radius: 12, partOf: 'tree:lumbridge-trees:0' }, v => !noRod(v) && !fishingDone(v)),
         cook('cook-shrimps', 'Raw shrimps', 1),
         cook('cook-anchovies', 'Raw anchovies', 1),
         cook('cook-salmon', 'Raw salmon', 25),
@@ -180,7 +226,7 @@ export default definePlan({
             { tree: 'tree', onFull: 'stop', area: { x: 3195, z: 3220, radius: 12 } },
             {
                 name: 'harpoon-logs',
-                when: v => fishingDone(v) && cookingDone(v) && !v.full,
+                when: v => wantLogs(v) && !v.full,
                 until: v => v.inv('Logs') >= HARPOON_LOGS || v.full,
                 obtains: ['Logs'],
                 onFail: 'continue',
@@ -194,8 +240,7 @@ export default definePlan({
             place('bank:al-kharid-bank').area(3),
             { keep: keep.filter(i => i !== 'Logs') },
             v =>
-                fishingDone(v) &&
-                cookingDone(v) &&
+                wantLogs(v) &&
                 v.inv('Logs') > 0 &&
                 (v.inv('Logs') >= HARPOON_LOGS || v.full || v.runs('harpoon-logs') > 0),
         ),
@@ -221,14 +266,20 @@ export default definePlan({
             {
                 name: 'lure',
                 when: v => equipped(v) && !fishingDone(v) && (!v.full || cookingDone(v)),
-                until: fishingDone,
+                until: v => fishingDone(v) || !feathered(v),
             },
         ),
         // Fishing is there with the cooking still short: nothing more is dropped.
         phase(
             fishing,
             { method: 'lure', area: river, onFull: 'stop', tick3: true },
-            { name: 'lure-for-cooking', when: v => equipped(v) && fishingDone(v) && !v.full },
+            {
+                name: 'lure-for-cooking',
+                when: v => equipped(v) && fishingDone(v) && !v.full,
+                until: v => !feathered(v),
+            },
         ),
+        // A dead end (`deadEnds`): the rest is the Harpoon's.
+        phase(wait, { ticks: 1 }, { name: 'dead-end', when: toHarpoon }),
     ],
 });

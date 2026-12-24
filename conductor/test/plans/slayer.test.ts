@@ -2160,6 +2160,10 @@ describe('the Slayer Tower and Canifis', () => {
     });
 });
 
+/** Whether Chaeldar's plan ends for want of the lair's Rope or pass. */
+const noKit = (o: object) =>
+    chaeldar.deadEnds!['no-kit']!(view({ task: 'Kalphite', combat: 126, bankFish: 40, fish: 10, ...o }));
+
 describe("Chaeldar's plan: Zanaris and the Dramen staff", () => {
     const outside = {
         at: [3202, 3173] as [number, number],
@@ -2252,6 +2256,16 @@ describe("Chaeldar's plan: Zanaris and the Dramen staff", () => {
         const idle = view({ ...worn, task: null });
         expect(chosen(chaeldar, idle)).not.toBe('regear');
         expect(slayerRegear(idle)).toEqual([]);
+    });
+
+    test('a Kalphite task with no Rope or pass left ends the plan by name, but not once they are used up on the way in', () => {
+        const kit = ['Rope', 'Shantay pass'];
+        expect([[], ['Rope'], ['Shantay pass'], kit].map(pack => noKit({ pack }))).toEqual([true, true, true, false]);
+        expect(noKit({ pack: [], task: 'Goblins' })).toBe(false);
+        expect(noKit({ pack: [], task: null })).toBe(false);
+        expect(noKit({ pack: [], at: [3492, 9518], level: 2 })).toBe(false);
+        // another reason it cannot be fought is not waited for
+        expect(noKit({ pack: kit, combat: 99 })).toBe(false);
     });
 
     test('a Kalphite task is fought inside the lair, entered by a rope on the tunnel entrance', () => {

@@ -182,6 +182,36 @@ describe('the waits for a sold-out shelf', () => {
         expect(p.start().isLeft('magic', 'a')).toBe(false);
     });
 
+    test('an item is known to be bare once the waits for it are used up, and no longer when it is not sold out', () => {
+        const p = processes();
+        const bare = (item: string, row = 'magic') => p.start().isBare(row, item);
+        waits(p, [
+            [100, 0],
+            [100, 0],
+        ]);
+        expect(bare('Mind rune')).toBe(false);
+        waits(p, [[100, 0]]);
+        expect([bare('Mind rune'), bare('Law rune'), bare('Mind rune', 'runes')]).toEqual([true, false, false]);
+        p.start().looked('magic', [line(5, 10)]);
+        expect(bare('Mind rune')).toBe(true);
+        // too few coins for it, say: that is no word on the shelf
+        p.start().looked('magic', []);
+        expect(bare('Mind rune')).toBe(false);
+        waits(p, [[100, 0]]);
+        p.start().done('magic');
+        expect(bare('Mind rune')).toBe(false);
+    });
+
+    test('of two items short together, the one that came back is not bare', () => {
+        const p = processes();
+        const law = { shop: 'Magic Store owner', item: 'Law rune', short: 150, each: 300 };
+        const go = (lacks: (typeof law)[]) => p.start().wait('guild', { leg: 'guild', lacks });
+        go([law, { ...law, item: 'Fire rune', short: 30, each: 18 }]);
+        go([law]);
+        go([law]);
+        expect([p.start().isBare('guild', 'Law rune'), p.start().isBare('guild', 'Fire rune')]).toEqual([true, false]);
+    });
+
     test('a wait that cannot be counted is none', () => {
         const warned: string[] = [];
         const book = restockBook({ path: '/proc/none/restocks.json', warn: m => warned.push(m) });

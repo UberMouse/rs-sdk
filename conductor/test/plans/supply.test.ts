@@ -1,48 +1,42 @@
 import { describe, expect, test } from 'bun:test';
-import { definePlan, type PlanView } from '../../lib/plan';
+import { bareLine } from '../../lib/shops';
+import type { PlanDef, PlanView } from '../../lib/plan';
 import { planView } from '../../lib/plan/view';
 import mithrilScimitar from '../../plans/mithril-scimitar';
 import plagueKit from '../../plans/plague-kit';
-import { type Supply, supply, supplyCost } from '../../plans/lib/supply';
+import { supplyCost } from '../../plans/lib/supply';
 import { world } from '../world';
 
-const AT = { x: 3212, z: 3247 };
-const shopAt = (npc: string, stocks?: string[]) => ({ npc, title: npc, at: AT, ...(stocks && { stocks }) });
-const plan = (s: Partial<Supply> = {}) =>
-    definePlan({
-        name: 'supply-test',
-        description: 'x',
-        until: () => false,
-        phases: supply('get', {
-            needs: () => [{ item: 'Bucket', count: 4, least: 2 }],
-            from: [shopAt('One'), shopAt('Two')],
-            when: () => true,
-            without: 'stop',
-            ...s,
-        }),
-    });
+/** Varrock's general store. */
+const AT = { x: 3218, z: 3413 };
 const view = (
-    def: ReturnType<typeof plan>,
+    def: PlanDef,
     held: Record<string, number>,
     runs: Record<string, number> = {},
     shelves: Record<string, number> = {},
+    counted: string[] = [],
 ): PlanView =>
     planView(
         Object.entries(held)
-            .reduce((w, [name, n], i) => w.inv(name, n, { id: 10 + i }), world().player({ at: AT }))
+            .reduce(
+                (w, [name, n], i) => w.inv(name, n, { id: 10 + i }),
+                // strong enough for White Wolf Mountain
+                world().player({ at: AT, hp: 60, maxHp: 60 }).skill('Defence', 60),
+            )
             .build(),
         {
             def,
             summaries: new Map(def.phases.map(p => [p.name, { runs: runs[p.name] ?? 0 }])),
             last: null,
             bank: null,
+            counted: new Map(counted.map(name => [name, 1])),
             shelves: { seen: (_shop, item) => (item in shelves ? { count: shelves[item]!, ago: 5 } : undefined) },
             journal: { text: () => undefined, age: () => undefined },
             slayer: undefined,
         },
     );
-const next = (def: ReturnType<typeof plan>, held: Record<string, number>, runs?: Record<string, number>) => {
-    const v = view(def, held, runs);
+const next = (def: PlanDef, held: Record<string, number>, runs?: Record<string, number>, counted?: string[]) => {
+    const v = view(def, held, runs, {}, counted);
     const p = def.phases.find(x => x.when?.(v) ?? true);
     if (!p) return undefined;
     const params = typeof p.params === 'function' ? (p.params as (w: PlanView) => object)(v) : p.params;
@@ -50,50 +44,14 @@ const next = (def: ReturnType<typeof plan>, held: Record<string, number>, runs?:
 };
 
 describe('supply', () => {
-    test('the first shop is asked for all, and left with what it has', () => {
-        expect(next(plan(), {})).toMatchObject({
-            name: 'get',
-            npc: 'One',
-            patience: 0,
-            buy: [{ item: 'Bucket', count: 4, minCount: 0 }],
-        });
-        expect(next(plan(), { Bucket: 4 })).toBeUndefined();
-    });
-
-    test('the next one has the rest, and is waited at for the least that will do', () => {
-        expect(next(plan({ patience: 700 }), { Bucket: 1 }, { get: 1 })).toMatchObject({
-            name: 'get-2',
-            patience: 700,
-            buy: [{ item: 'Bucket', count: 3, minCount: 1 }],
-        });
-        // more than the least: still worth a look on the way, and no more after it
-        expect(next(plan(), { Bucket: 2 }, { get: 1 })).toMatchObject({ name: 'get-2', buy: [{ minCount: 0 }] });
-        expect(next(plan(), { Bucket: 2 }, { get: 1, 'get-2': 1 })).toBeUndefined();
-    });
-
-    test('with too little after the last round it goes on without, or the last shop fails the plan', () => {
-        const all = { get: 1, 'get-2': 1 };
-        expect(next(plan({ without: 'go-on' }), {}, all)).toBeUndefined();
-        expect(next(plan({ without: 'go-on', rounds: 2 }), {}, all)).toMatchObject({ name: 'get' });
-        expect(plan({ rounds: 2 }).phases.map(p => [p.onFail, p.maxFails])).toEqual([
-            ['continue', 3],
-            ['continue', 2],
-        ]);
-    });
-
-    test('a shop is passed by for what it does not stock', () => {
-        const from = [shopAt('One', ['Rope']), shopAt('Two')];
-        expect(next(plan({ from }), {})).toMatchObject({ name: 'get-2' });
-    });
-
     test('costs go by the shelf last seen, and by a full one before', () => {
         const betty = { title: "Betty's Magic Emporium." };
         const needs = [{ item: 'Water rune', count: 6 }];
-        expect(supplyCost(view(plan(), {}), needs, betty)).toBe(24);
-        expect(supplyCost(view(plan(), { 'Water rune': 4 }), needs, betty)).toBe(8);
-        expect(supplyCost(view(plan(), {}, {}, { 'Water rune': 0 }), needs, betty)).toBe(144);
-        expect(supplyCost(view(plan(), {}), needs, betty, 0)).toBe(144);
-        expect(() => supplyCost(view(plan(), {}), [{ item: 'Bucket', count: 1 }], betty)).toThrow('does not stock');
+        expect(supplyCost(view(plagueKit, {}), needs, betty)).toBe(24);
+        expect(supplyCost(view(plagueKit, { 'Water rune': 4 }), needs, betty)).toBe(8);
+        expect(supplyCost(view(plagueKit, {}, {}, { 'Water rune': 0 }), needs, betty)).toBe(144);
+        expect(supplyCost(view(plagueKit, {}), needs, betty, 0)).toBe(144);
+        expect(() => supplyCost(view(plagueKit, {}), [{ item: 'Bucket', count: 1 }], betty)).toThrow('does not stock');
     });
 });
 
@@ -114,15 +72,20 @@ describe('the plans at an empty shelf', () => {
         });
     });
 
-    test("Plague City's Buckets: the three stores in turn, and round again for what is short", () => {
-        const kit = { Coins: 1_000, Rope: 1, 'Bucket of milk': 1, 'Chocolate dust': 1, 'Snape grass': 1 };
+    test("Plague City's Buckets: what one store is short of is asked for on the way to what is fetched next", () => {
+        const kit = { Coins: 1_000, Rope: 1, 'Bucket of milk': 1, 'Chocolate dust': 1 };
         const runs = { fetch: 1 };
-        expect(next(plagueKit, kit, runs)).toMatchObject({ name: 'buckets' });
-        expect(next(plagueKit, { ...kit, Bucket: 2 }, { ...runs, buckets: 1 })).toMatchObject({
-            name: 'buckets-2',
+        expect(next(plagueKit, kit, runs)).toMatchObject({ name: 'buckets', at: { x: 3218 }, buy: [{ count: 4 }] });
+        const bare = [bareLine('Shop keeper', 'Bucket', { x: 3218, z: 3413 })];
+        const again = { ...runs, buckets: 1 };
+        // to the Snape grass by Falador, to Funch by Catherby
+        expect(next(plagueKit, { ...kit, Bucket: 2 }, again, bare)).toMatchObject({
+            name: 'buckets',
+            at: { x: 2957 },
             buy: [{ count: 2 }],
         });
-        const round = { ...runs, buckets: 1, 'buckets-2': 1, 'buckets-3': 1 };
-        expect(next(plagueKit, { ...kit, Bucket: 3 }, round)).toMatchObject({ name: 'buckets', buy: [{ count: 1 }] });
-    });
+        const { 'Chocolate dust': _, ...noDust } = kit;
+        expect(next(plagueKit, { ...noDust, Bucket: 2 }, again, bare)).toMatchObject({ npc: 'Arhein' });
+        // looking up its ways takes seconds on a busy machine
+    }, 30_000);
 });

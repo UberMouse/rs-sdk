@@ -2,6 +2,7 @@
 // gone, and the quest journal read (`journal`) or not yet (undefined).
 import type { PlanDef } from '../../lib/plan';
 import { planView } from '../../lib/plan/view';
+import type { EndedRun } from '../../lib/task';
 import { ended } from '../view';
 import { world } from '../world';
 
@@ -67,18 +68,26 @@ export function resumed(
         state.prayers = { ...state.prayers, activePrayers: Array.from({ length: 18 }, (_, i) => i === prayer) };
     if (levelUp)
         state.dialog = { ...state.dialog, isOpen: true, text: 'Congratulations, you just advanced a thieving level.' };
-    const v = planView(state, {
-        def: plan,
-        summaries: new Map(
-            plan.phases.map(({ name }) => {
-                const did = name === 'journal-read' ? reads : ran.includes(name) ? 1 : 0;
-                return [name, ended(did, name === failed ? 1 : 0)];
-            }),
-        ),
-        last: failed ? { phase: failed, status: 'failed', reason: '' } : null,
-        bank: null,
-        journal: { text: () => journal, age: () => (journal === undefined ? undefined : 1) },
-        slayer: undefined,
-    });
+    const viewWith = (counted: string[]) =>
+        planView(state, {
+            def: plan,
+            counted: new Map(counted.map(name => [name, 1])),
+            summaries: new Map(
+                plan.phases.map(({ name }) => {
+                    const did = name === 'journal-read' ? reads : ran.includes(name) ? 1 : 0;
+                    return [name, ended(did, name === failed ? 1 : 0)];
+                }),
+            ),
+            last: failed ? { phase: failed, status: 'failed', reason: '' } : null,
+            bank: null,
+            journal: { text: () => journal, age: () => (journal === undefined ? undefined : 1) },
+            slayer: undefined,
+        });
+    const before = viewWith([]);
+    const v = viewWith(
+        plan.phases
+            .filter(p => ran.includes(p.name))
+            .flatMap(p => p.counts?.({ status: 'done' } as EndedRun, before) ?? []),
+    );
     return plan.phases.find(p => !p.when || p.when(v))?.name;
 }

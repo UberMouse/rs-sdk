@@ -3,6 +3,7 @@
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
 import { owned } from '@conductor/plans/lib/ironman';
+import { TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { PICK_GRASS } from '@conductor/plans/plague-kit';
 import { at, bankAt, buy, F, one, stairs, upTo, walk } from '@conductor/plans/lib/phases';
 import { begun, lvl, nearSpot, px } from '@conductor/plans/lib/view';
@@ -28,11 +29,12 @@ const shear = (name: string) =>
     );
 /** Between Port Sarim, where the ferry lands, and the grass on the coast west of it. */
 const fromFerry = (v: PlanView) => nearSpot(v, { x: 2970, z: 3260 }, 110);
+const runes = (v: PlanView) => TELEPORT_KIT.some(rune => v.inv(rune) > 0);
 const WHEEL = { x: 2475, z: 3398, level: 1 };
 
 export default definePlan({
     name: 'crafting80',
-    // Port Sarim to Ardougne by Camelot: 128 ticks for 354 walked. The first bank stop puts the runes away.
+    // Port Sarim to Ardougne by Camelot: 128 ticks for 354 walked.
     description: 'Wool to Crafting 10, then Gnome Stronghold flax -> bow string -> bank loop',
     // The shears are bought when none are banked or held; the shop refuses a bot with no coins.
     kit: [{ item: 'Coins', count: 10 }],
@@ -66,7 +68,8 @@ export default definePlan({
             'bank-strings',
             place('bank:gnome-stronghold-bank').area(4),
             { keep: [] },
-            v => v.inv('Bow string') > 0 && v.inv('Flax') === 0,
+            // and the runes before the first load, for their slots: the bank is on the wheel's floor
+            v => (v.inv('Bow string') > 0 || (v.level('Crafting') >= 10 && runes(v))) && v.inv('Flax') === 0,
         ),
         stairs(
             'descend',
@@ -99,19 +102,24 @@ export default definePlan({
         bankAt(
             'get-shears',
             place('bank:ardougne-south-bank').area(5),
-            { keep: [], take: [upTo('Shears', 1), upTo('Wool', 5), upTo('Coins', 200)] },
+            // the runes stay in for the way to Falador, should Khazard's Shears be sold; `bank-strings` puts them away
+            { keep: [...TELEPORT_KIT], take: [upTo('Shears', 1), upTo('Wool', 5), upTo('Coins', 200)] },
             v => v.inv('Shears') === 0 && v.runs('get-shears') === 0 && v.inv('Wool') < 18 && v.level('Crafting') < 10,
         ),
-        walk(
-            'to-sheep',
-            { x: 2653, z: 3368 },
-            v =>
-                !nearSpot(v, { x: 2650, z: 3372 }, 30) &&
-                v.inv('Shears') > 0 &&
-                v.inv('Wool') < 18 &&
-                v.level('Crafting') < 10,
-            undefined,
-            { tolerance: 2 },
+        // from Khazard's shop on foot, where a cast would spend a Law rune for a few ticks; from Falador's by Camelot
+        ...[false, true].map(east =>
+            walk(
+                east ? 'to-sheep-east' : 'to-sheep',
+                { x: 2653, z: 3368 },
+                v =>
+                    px(v) > 2880 === east &&
+                    !nearSpot(v, { x: 2650, z: 3372 }, 30) &&
+                    v.inv('Shears') > 0 &&
+                    v.inv('Wool') < 18 &&
+                    v.level('Crafting') < 10,
+                east ? undefined : { spells: false },
+                { tolerance: 2 },
+            ),
         ),
         shear('shear1'),
         shear('shear2'),

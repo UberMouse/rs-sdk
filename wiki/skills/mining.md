@@ -91,6 +91,8 @@ Coal beside other players, the ten that `ew-prep` mines: ticks from the bank in 
 | 2 | 977, 1,312, 1,513; two more cut off a coal short after 1,497 and 2,998 (5 runs) | 484, 611, 798 (3 runs) |
 | 3 | 969, 1,012, 1,230 (3 runs) | 1,248, 1,362 (2 runs) |
 
+Beside ten rivals at the Seers rocks (five with Rune, five with Steel pickaxes, Mining 70) ten coal took 1,195 and 1,183 ticks with a Bronze pickaxe and 974 and 705 with a Mithril one. Fetching the Mithril one from Nurmof on the way from Falador costs some 200 ticks, and its 1,300 coins more, so for ten coal it is not worth buying. [v 2026-12-24 ssrace1 local]
+
 The mine runs had different rules for leaving it for Seers (300, 500 or 600 ticks without a coal). All three beside three rivals, and the 977 and 1,513, did leave, and then had the Seers rocks to themselves. `ew-prep` keeps the Seers rocks because of this: two others are usual in the mine (world feed, scorpion killers included). On the public server the prep at Seers took 1,279 ticks among twelve others (one run). [v 2026-12-23 mPfVqXgFu hosted]
 
 Rates marked "drop each ore" use the miner since 02b861cd5; the other rows used drop-when-full (about 25% slower at Al Kharid north). Why 4-rock layouts beat 3-rock ones: `learnings/mining.md` (Iron layouts).

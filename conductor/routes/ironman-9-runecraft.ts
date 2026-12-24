@@ -8,7 +8,7 @@ import { dkReady } from '@conductor/plans/dk-prep';
 import { inCell } from '@conductor/plans/dusty-key';
 import { stealHp } from '@conductor/plans/goutweed-food';
 import type { PlanView } from '@conductor/lib/plan';
-import { TRIP_RUNES } from '@conductor/lib/runecraft-loop';
+import { tripUnderWay } from '@conductor/plans/body-runecraft';
 import { defineRoute } from '@conductor/lib/route';
 import { ownedHp } from '@conductor/lib/food';
 import {
@@ -20,6 +20,7 @@ import {
     owned,
     runecraftDone as done,
     runecraftLaws,
+    runecraftRunes,
     SPARE_CASTS,
     xpOf,
 } from '@conductor/plans/lib/ironman';
@@ -33,11 +34,25 @@ import bank from '@conductor/tasks/bank';
 import talk from '@conductor/tasks/talk';
 import travel from '@conductor/tasks/travel';
 
-// Once the loop has begun (no earlier leg gives Runecraft XP) the runes are bought: a restart mid-loop holds fewer than the
-// estimate from the first cast, and goes on while there is a trip's worth. The casts before the first XP are the spare.
+/** Law runes a law trip is worth: 23 brought, and 4 its XP saves the body trips. */
+const LAWS_A_TRIP = 27;
+/** The loop has what its trips still cast, and the law trips left what they cast: a restart mid-loop holds no more than that. */
+const loopServed = (v: PlanView) => {
+    const each = runecraftRunes(v);
+    const lawTrips = LAW_TRIPS && Math.ceil(Math.max(0, each - owned(v, 'Law rune')) / LAWS_A_TRIP);
+    const needs = { 'Water rune': each, 'Air rune': each + 3 * lawTrips };
+    return (
+        Object.entries(needs).every(([rune, n]) => owned(v, rune) >= n - SPARE_CASTS) &&
+        // `each` has the spare casts in it, a law trip's Fire rune has none
+        owned(v, 'Fire rune') >= lawTrips &&
+        (LAW_TRIPS > 0 || owned(v, 'Law rune') >= each - SPARE_CASTS)
+    );
+};
+// Runecraft XP alone does not say that the loop has begun: own-laws gives some and spends its runes.
 const lawBought = (v: PlanView) =>
+    tripUnderWay(v) ||
     Object.entries(RC_VISIT).every(([rune, count]) => owned(v, rune) >= count(v) - SPARE_CASTS) ||
-    (xpOf(v, 'Runecraft') > 0 && TRIP_RUNES.every(r => owned(v, r.name) >= r.count));
+    (xpOf(v, 'Runecraft') > 0 && loopServed(v));
 const outOfDungeonForRunes = outOfDungeon(lawBought);
 /** The Law talisman is held or banked, or the route buys every Law rune (LAW_TRIPS 0). */
 const lawTalisman = (v: PlanView) => done(v) || LAW_TRIPS === 0 || owned(v, 'Law talisman') > 0;
@@ -161,10 +176,11 @@ export default defineRoute({
             spends: v => runesCostEmpty(v, RC_VISIT),
             prep: outOfDungeonForRunes,
             until: v => lawBought(v) || runesMet(v, RC_VISIT),
-            // A short shelf of Law runes: the loop starts on what there is, as its Law altar trips make the rest. The
-            // elementals have no such source and the store holds 3,000 of each, so the whole loop's are asked for.
+            // A short shelf of Law runes is waited for, and then the loop starts on what there is, or on foot, as its Law altar
+            // trips make the rest. The elementals have no such source and the store holds 3,000 of each: all are asked for.
+            waitFor: v => owned(v, 'Law rune') >= runecraftLaws(v) - SPARE_CASTS,
             enough: v =>
-                owned(v, 'Law rune') >= runecraftLaws(v) - SPARE_CASTS &&
+                (owned(v, 'Law rune') >= runecraftLaws(v) - SPARE_CASTS || owned(v, 'Law talisman') > 0) &&
                 // one a Law altar trip: without them the loop runs out of Law runes
                 owned(v, 'Fire rune') >= LAW_TRIPS &&
                 Object.entries(RC_VISIT).every(
@@ -214,15 +230,26 @@ export default defineRoute({
             spends: 2_010, // a staff and a Hammer, when gone
             spells: false,
             until: magicSmithingDone,
-            deadEnds: ['no-natures'],
+            deadEnds: ['no-natures', 'no-staff'],
             standIn: 'smithing-furnace',
             maxTicks: 15_000,
+        },
+        {
+            name: 'magic-casts',
+            plan: 'magic-casts',
+            doesWithout: ['Staff of air'], // Air runes serve
+            spells: false,
+            // Magic only: the bars still missing are the furnace's
+            until: v => v.level('Magic') >= 99,
+            // the furnace after it does not wait for these runes: nothing later brings any
+            deadEnds: ['no-runes'],
+            maxTicks: 6_000,
         },
         {
             name: 'smithing-furnace',
             plan: 'furnace-platebodies',
             coins: v => (late(v) && v.level('Smithing') < 99 ? hammerCoins(v) : 0),
-            // Magic is 99 by the loop's teleports: were it not, this must not pass for the end of the route
+            // Magic is 99 by the casts before: were it not, this must not pass for the end of the route
             until: magicSmithingDone,
             maxTicks: 45_000, // 28 a bar, and 911 bars with no Nature rune bought all route
         },

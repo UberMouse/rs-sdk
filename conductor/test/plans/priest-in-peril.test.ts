@@ -17,14 +17,22 @@ const DEAD = ['HAHAHAHA nothing buddy!', 'Yeah, maybe you should go tell the Kin
 const HELPLESS = 'You have no reason to attack a helpless dog!';
 
 const noJournal = { text: () => null, age: () => null };
-const viewOf = (w: World, last: PlanView['last'] = null, journal: unknown = noJournal, ran: string[] = []) =>
+const viewOf = (
+    w: World,
+    last: PlanView['last'] = null,
+    journal: unknown = noJournal,
+    ran: string[] = [],
+    bank: Record<string, number> | null = null,
+    kills = 0,
+) =>
     planView(w.build(), {
         def: plan,
         summaries: new Map(plan.phases.map(p => [p.name, ended(ran.includes(p.name) ? 1 : 0)])),
         last,
-        bank: null,
+        bank: bank && new Map(Object.entries(bank)),
         journal: journal as never,
         slayer: undefined,
+        counted: new Map([['dog killed', kills]]),
     });
 /** A journal showing `text`. */
 const says = (text: string) => ({ text: () => text, age: () => 1 });
@@ -40,11 +48,10 @@ const atCellDoor = world()
     .inv('Pot')
     .inv('Bucket', 1, { id: 1925 })
     .inv('Golden key', 1, { id: 2944 });
-const ranDog = (code?: string): PlanView['last'] => ({
+const ranDog = (): PlanView['last'] => ({
     phase: 'dog',
     status: 'done',
     reason: 'fight',
-    ...(code ? { code } : {}),
 });
 
 describe('priest-in-peril: the dog', () => {
@@ -62,7 +69,12 @@ describe('priest-in-peril: the dog', () => {
 
     test('a fight that counted its kill goes on to the Bucket, wherever in the room it ended', () => {
         const w = early(DOG_ROOM).recentDialog(AGREED);
-        expect(picks(viewOf(w, ranDog('kills')))).toBe('bucket');
+        const killed = (last: PlanView['last']) => viewOf(w, last, noJournal, ['dog'], null, 1);
+        expect(picks(killed(ranDog()))).toBe('bucket');
+        // the general store had none: no walk back to a dead dog
+        expect(picks(killed({ phase: 'bucket', status: 'failed', reason: 'sold out' }))).toBe('bucket');
+        const counts = (r: object) => phase('dog').counts!(r as never, killed(null));
+        expect([counts({ status: 'done', code: 'kills' }), counts({ status: 'failed' })]).toEqual([['dog killed'], []]);
     });
 
     test("the dog's refusal ends the fight and reads as dead", () => {
@@ -80,6 +92,25 @@ describe('priest-in-peril: the dog', () => {
     test('a rerun after the dog is dead: the knock says so, and no second fight starts', () => {
         expect(picks(viewOf(early(DOOR)))).toBe('knock');
         expect(picks(viewOf(early(DOOR).recentDialog(DEAD)))).toBe('bucket');
+    });
+});
+
+const dogDead = early(DOOR).recentDialog(DEAD);
+const drops = (bank: Record<string, number> | null) =>
+    (phase('drop-marker').params as (v: PlanView) => { drop: { item: string }[] })(
+        viewOf(atCellDoor, null, noJournal, [], bank),
+    ).drop.map(d => d.item);
+const afterDog = (ran: string[], bank: Record<string, number>) => picks(viewOf(dogDead, null, noJournal, ran, bank));
+
+describe('priest-in-peril: the Bucket', () => {
+    test('the banked one is taken only once the shop has had none', () => {
+        expect(afterDog([], { Bucket: 1 })).toBe('bucket');
+        expect(afterDog(['bucket'], { Bucket: 1 })).toBe('banked-bucket');
+        expect(afterDog(['bucket'], { Coins: 1 })).toBe('bucket');
+    });
+    test('it is dropped with the Pot while another is banked, else kept', () => {
+        expect(drops({ Bucket: 9 })).toEqual(['^Pot$', '^Bucket$']);
+        for (const bank of [{ Coins: 1 }, null]) expect(drops(bank)).toEqual(['^Pot$']);
     });
 });
 

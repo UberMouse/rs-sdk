@@ -37,7 +37,7 @@ import * as view from '../../plans/lib/view';
 import bank from '../../tasks/bank';
 import interact from '../../tasks/interact';
 import items from '../../tasks/items';
-import shop from '../../tasks/shop';
+import { shopping } from '../../plans/lib/shelves';
 import talk from '../../tasks/talk';
 import travel from '../../tasks/travel';
 
@@ -309,8 +309,7 @@ describe('phase builders equal the hand-written phase', () => {
                 [{ item: 'Tinderbox', count: 1, maxUnitPrice: 10 }],
                 when,
             ),
-            phase(
-                shop,
+            shopping(
                 {
                     npc: 'Shop keeper',
                     at: { x: 2956, z: 3388 },
@@ -322,7 +321,7 @@ describe('phase builders equal the hand-written phase', () => {
         [
             'buy with one(), no spot',
             buy('ale', 'Tostig', undefined, one('Asgarnian ale'), when),
-            phase(shop, { npc: 'Tostig', buy: [{ item: 'Asgarnian ale', count: 1 }] }, { name: 'ale', when }),
+            shopping({ npc: 'Tostig', buy: [{ item: 'Asgarnian ale', count: 1 }] }, { name: 'ale', when }),
         ],
         [
             'wear',

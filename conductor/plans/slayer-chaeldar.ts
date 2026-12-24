@@ -44,7 +44,7 @@
 import { SLAYER_WEAPON } from '@conductor/lib/slayer/rules';
 import { RUNE_KEPT_COUNTS } from '@conductor/lib/slayer/runes';
 import { belowGoutweed, herbloreDone } from '@conductor/plans/lib/ironman';
-import { definePlan } from '@conductor/lib/plan';
+import { definePlan, type PlanView } from '@conductor/lib/plan';
 import {
     BRIMHAVEN_SPOTS,
     CHAELDAR_SPOTS,
@@ -57,6 +57,7 @@ import {
     slayerPhases,
     slayerRequires,
     slayerWays,
+    taskRequirement,
     type SlayerPlanSpec,
     SPECTER_SPOTS,
     TOWER_SPOTS,
@@ -91,6 +92,15 @@ export const spec: SlayerPlanSpec = {
 
 /** Chaeldar refuses a combat level under 70 (slayer_master.rs2 slayer_master_eligible). */
 const MIN_COMBAT = 70;
+const asks = slayerRequires(spec, MIN_COMBAT);
+
+/**
+ * A Kalphite task with no Rope or Shantay pass left: no master swaps it, so the task waits for the shops (the route's
+ * slayer-supplies). Not once the way in has used them up: the task can be fought then.
+ */
+const noKit = (v: PlanView) =>
+    !asks[taskRequirement(spec)]!(v) &&
+    KALPHITE_SPOTS.some(s => s.key === v.slayer?.key && s.carry?.some(i => v.inv(i) === 0 && v.bank(i) === 0));
 
 export default definePlan({
     name: 'slayer-chaeldar',
@@ -108,8 +118,9 @@ export default definePlan({
     kit: [{ item: 'Dramen staff' }, { item: SLAYER_WEAPON, label: 'a melee weapon of Attack 60', optional: true }],
     requires: {
         'Lost City done': v => v.questDone('zanaris'),
-        ...slayerRequires(spec, MIN_COMBAT),
+        ...asks,
     },
+    deadEnds: { 'no-kit': noKit },
     ways: slayerWays(spec),
     keptCounts: RUNE_KEPT_COUNTS,
     phases: slayerPhases(spec),

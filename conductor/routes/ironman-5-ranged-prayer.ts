@@ -7,7 +7,8 @@ import { against, STRONG, wearPreps, wieldPrep } from '@conductor/plans/lib/weap
 import type { PlanView } from '@conductor/lib/plan';
 import { COINS_PREP, defineRoute } from '@conductor/lib/route';
 import { inZanaris } from '@conductor/lib/slayer/rules';
-import { BUCKET_STOCK, bucketsOwned, owned } from '@conductor/plans/lib/ironman';
+import { LEAST_BUCKETS } from '@conductor/plans/entrana-glass';
+import { bucketsOwned, owned } from '@conductor/plans/lib/ironman';
 import { arrowCoins } from '@conductor/plans/lib/arrow-trip';
 import { ghastArrowsOwned } from '@conductor/plans/ghast-arrows';
 import { ironmanGlassDone } from '@conductor/plans/entrana-glass-ironman';
@@ -174,7 +175,7 @@ export default defineRoute({
                     // bought at Catherby in part 2; only an account without them walks back there
                     name: 'entrana-buckets',
                     plan: 'entrana-buckets',
-                    until: v => v.level('Crafting') >= 99 || bucketsOwned(v) >= BUCKET_STOCK || onEntrana(v),
+                    until: v => v.level('Crafting') >= 99 || bucketsOwned(v) >= LEAST_BUCKETS || onEntrana(v),
                     maxTicks: 3_000,
                 },
             ],
