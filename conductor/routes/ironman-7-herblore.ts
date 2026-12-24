@@ -19,9 +19,11 @@ import {
     owned,
     PESTLE,
 } from '@conductor/plans/lib/ironman';
-import { north } from '@conductor/plans/goutweed';
+import { north } from '@conductor/plans/lib/goutweed-places';
 import { outOfDungeon } from '@conductor/plans/lib/out-of-dungeon';
-import { BREWED, LEAVES, midTrip, shoppingCoins } from '@conductor/plans/goutweed-potions';
+import { LEAVES, shoppingCoins } from '@conductor/plans/lib/goutweed-brewing';
+import { BREWED } from '@conductor/plans/lib/goutweed-shops';
+import { midTrip } from '@conductor/plans/lib/goutweed-trips';
 import { EARLY_VIALS } from '@conductor/plans/jungle-potion';
 import { leftToSlayer } from '@conductor/plans/goutweed-potions-slayer';
 import { NO_LAW_TRIP, tripUnderWay } from '@conductor/plans/body-runecraft';

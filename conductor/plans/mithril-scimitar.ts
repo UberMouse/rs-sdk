@@ -2,9 +2,8 @@
 // go with it: its Defence is 1 until Slayer. Merlin's Crystal replaces it with Excalibur.
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
-import { bankAt, upTo } from '@conductor/plans/lib/phases';
+import { bankAt, upTo, wear } from '@conductor/plans/lib/phases';
 import { EARLY_SCIMITARS } from '@conductor/plans/lib/named';
-import items from '@conductor/tasks/items';
 import shop from '@conductor/tasks/shop';
 
 const PRICE = 1_100;
@@ -20,7 +19,11 @@ export default definePlan({
     needsUnless: v => held(v).length > 0,
     until: v => EARLY_SCIMITARS.some(s => v.worn(s) > 0),
     phases: [
-        phase(items, v => ({ equip: held(v).slice(0, 1) }), { name: 'wear', when: v => held(v).length > 0 }),
+        wear(
+            'wear',
+            v => held(v).slice(0, 1),
+            v => held(v).length > 0,
+        ),
         // the shop asks for a free slot
         bankAt(
             'bank',
