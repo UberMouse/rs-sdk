@@ -469,8 +469,8 @@ function offLanding(w: Walk, rejected: number, s: BotWorldState): 'again' | 'mov
 
 /**
  * Waits a tick at a time until the bot is within `tolerance` of `to`, has not moved for STOPPED_TICKS (START_TICKS
- * before its first step, unless the client or the server refused the click), or has had LEG_SLACK times the ticks running there takes
- * (at least MIN_LEG_TICKS, from its first step), within the walk's budget.
+ * before its first step, unless the client or the server refused the click), or has had LEG_SLACK times the ticks
+ * running there takes (at least MIN_LEG_TICKS, from its first step), within the walk's budget.
  * Like upstream it judges only the states after the send, never the one it was sent on: a leg re-sent
  * to a waypoint already passed takes a tick, in which the bot carries on along its last walk. One tick
  * per wait, so the stop can compare positions; the guards act at every one. Before each it steps the run's carried item
