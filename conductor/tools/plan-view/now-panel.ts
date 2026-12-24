@@ -2,6 +2,7 @@
 // read from across a room. Everything said is worked out in lib/now; this draws it. Every part has its own fixed place, so a value
 // that changes moves nothing.
 import { count, type Now, type NowCount, type NowPace, rate } from '../../lib/now/now';
+import { type Child, h } from './dom';
 import type { LiveEvents } from './server';
 
 let said: LiveEvents['now'] | null = null;
@@ -14,13 +15,7 @@ export const takeNow = (d: LiveEvents['now']) => {
     said = d;
 };
 
-type Part = HTMLElement | string | null;
-function el(tag: string, cls: string, ...children: Part[]): HTMLElement {
-    const e = document.createElement(tag);
-    if (cls) e.className = cls;
-    e.append(...children.filter(c => c !== null));
-    return e;
-}
+const el = (tag: string, cls: string, ...children: Child[]) => h(tag, { class: cls || null }, ...children);
 
 /** "4:05" to go; "any moment" once it is up. */
 function countdown(ms: number): string {

@@ -16,8 +16,9 @@ import { join } from 'node:path';
 import { REPO_ROOT } from '../lib/env';
 import { isPlan } from '../lib/plan';
 import { planWarnings } from '../lib/plan-warnings';
+import { stampTime } from '../lib/stamp';
 import { errMessage, fail, parseCli } from '../lib/util';
-import { botRunDirs, runStamp, windowArgs } from './lib/history';
+import { botRunDirs, windowArgs } from './lib/history';
 
 export const HABITS = [
     'under attack',
@@ -207,7 +208,7 @@ export function loadRuns(root: string): Run[] {
             const m = LOG_NAME.exec(name);
             if (!m || seen.has(`${bot}/${name}`)) continue;
             seen.add(`${bot}/${name}`);
-            const start = runStamp(name)!;
+            const start = stampTime(name)!;
             const res = tailResult(join(dir, name)) as
                 | (Partial<Run> & { tickMs?: number; xpGained?: Record<string, number> })
                 | undefined;
