@@ -27,6 +27,7 @@ const PHASE_CALLS = new Map<string, 'each' | 'first'>([
         'eat',
         'walk',
         'flee',
+        'cast',
         'bankAt',
         'buy',
         'wear',
