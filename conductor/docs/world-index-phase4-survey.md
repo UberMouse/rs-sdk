@@ -38,7 +38,7 @@ Read-only research at main 3be5b410a. Paths: `S/` = `server/content/scripts/`, `
 | Fact                              | Value                                                                                        | file:line                                                                          |
 | --------------------------------- | -------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
 | Hit test (player on NPC)          | `randominc(attack_roll) > randominc(defence_roll)`                                           | `S/skill_combat/scripts/player/player_combat.rs2:52-68` (test :65)                 |
-| `randominc(n)`                    | `secureRandom() * (n+1)`, truncated: uniform on 0..n                                         | `E/engine/script/handlers/NumberOps.ts:37-40`                                      |
+| `randominc(n)`                    | `secureRandom() * (n+1)`, truncated: uniform on 0..n                                | `E/engine/script/handlers/NumberOps.ts:37-40`                                      |
 | `scale(a,b,c)`                    | `a*c/b` truncated by pushInt                                                                 | `E/engine/script/handlers/NumberOps.ts:124-127`                                    |
 | Hit chance, closed form (derived) | A>D: `1-(D+2)/(2(A+1))`; else `A/(2(D+1))`                                                   | derived from the two lines above                                                   |
 | Player attack roll by damage type | `%com_{stab,slash,crush,range,magic}attack`                                                  | `player_combat.rs2:71-79`                                                          |
@@ -141,12 +141,12 @@ Seed NPCs (`all.npc`):
 
 ### 1.6 Damage to the player
 
-| Fact                | Value                                                                                 | file:line                                                    |
-| ------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| Player defence roll | `(def*prayer/100 + 8 + defstyle) * (<type>defence bonus + 64)`                        | `player_combat_stat.rs2:65,84-92`; `player_combat.rs2:82-90` |
-| NPC hit test        | `randominc(npc_attack_roll) > randominc(player_defence_roll)`                         | `npc_combat.rs2:103-110`; `npc_combat_melee.rs2:27`          |
+| Fact                | Value                                                                           | file:line                                                    |
+| ------------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| Player defence roll | `(def*prayer/100 + 8 + defstyle) * (<type>defence bonus + 64)`                  | `player_combat_stat.rs2:65,84-92`; `player_combat.rs2:82-90` |
+| NPC hit test        | `randominc(npc_attack_roll) > randominc(player_defence_roll)`                   | `npc_combat.rs2:103-110`; `npc_combat_melee.rs2:27`          |
 | Damage              | `strongqueue(combat_damage_player, 0, randominc(max))`; ring of recoil reflects 10%+1 | `npc_combat_melee.rs2:28,47`; `npc_combat.rs2:356-365`       |
-| Food heal           | consume_table `stat_heal` (W/model/items.ts readFoods)                                | `S/player/configs/consumption/consume_normal.dbrow`          |
+| Food heal           | consume_table `stat_heal` (W/model/items.ts readFoods)                          | `S/player/configs/consumption/consume_normal.dbrow`          |
 
 Worked example (scratch arithmetic, not a model): a hill giant against a player at Defence 40 with no armour.
 The NPC attack roll is 27*82 = 2214 and the player's defence roll is 48*64 = 3072, so p = 0.36. The max hit is 4,

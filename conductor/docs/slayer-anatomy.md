@@ -24,21 +24,21 @@ log or recording; "modelled" means arithmetic on measured parts and is marked as
 
 ### 1.1 By activity (in-phase ticks, 51,729)
 
-| Bucket                                                                                                      |             Ticks |            % | Source phases (run ids by start tick)                                                                                                                                                                          |
-| ----------------------------------------------------------------------------------------------------------- | ----------------: | -----------: | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Fighting on task (fight / fight-sparse phases: first attack to the task's last kill, walks inside included) |            39,576 |         76.5 | 19 fight phases, section 2                                                                                                                                                                                     |
-| Task assignment trips (Chaeldar: walk or teleport to Zanaris, talk)                                         |             3,724 |          7.2 | 15 `slayer-assign`, 167-564 each (167-191 with the Lumbridge Teleport, 294-564 without)                                                                                                                        |
-| Task checks (enchanted gem, gem buy)                                                                        |               271 |          0.5 | `slayer-check` x10, `slayer-gem` x2                                                                                                                                                                            |
-| Rerolls at Turael                                                                                           |             1,636 |          3.2 | 5 `reroll`: 334, 331, 336 (16-40), 321, 314 (19-16)                                                                                                                                                            |
-| Travel to the spot and back: `via` 1,805, `sail-in` 598, `sail-home` 313, `disembark` 56                    |             2,772 |          5.4 | via 43-464 each; boats 65-210                                                                                                                                                                                  |
-| Leave Zanaris                                                                                               |               462 |          0.9 | 17 x 25-54                                                                                                                                                                                                     |
-| Restock/bank trips (restock 807+kit 79 less 38 counted in the next row)                                     |               848 |          1.6 | 6 `restock`: 280, 279, 95, 68 ...                                                                                                                                                                              |
-| Gear shop (`gear-coins`, `gear-buy`)                                                                        |               237 |          0.5 | 16-26 and 16-40 only (Slayer-shop gear, done once)                                                                                                                                                             |
-| Post-fight settle/finish/regear/wield-dramen                                                                |               621 |          1.2 | 25 per task (finish 8 + settle 17)                                                                                                                                                                             |
-| Key/errand phases (Jailer, Velrak, cell, done)                                                              |                62 |          0.1 | 18-22 run                                                                                                                                                                                                      |
-| **Failed phases**                                                                                           |         **1,520** |      **2.9** | `key-jailer` 880 (18-11 run: 622+130, 18-21: 128; "no free reachable Jailer"), `via` 326 (172,666 and 174,965: Troll Stronghold door, no path), `flee` 264 (214,593), `slayer-check` 50 (215,679: "in combat") |
-| **Idle (no action) inside fights**                                                                          | included in fight |      see 2.3 | 5,795 ticks with no target, out of combat, not walking (spiders 2,020, monkeys 1,404, rockslugs 675, hellhounds 501, dwarves 385, rest 810)                                                                    |
-| **Gaps: no run alive**                                                                                      |            11,671 | 18.4 of wall | 174,965 -> 184,880 = 9,915 (the Jailer/trolls fix), 198,897 -> 199,521 = 624, 204,164 -> 204,461 = 297, 188,148 -> 188,331 = 175, 157,490 -> 157,641 = 151, others 509                                         |
+| Bucket | Ticks | % | Source phases (run ids by start tick) |
+|---|---:|---:|---|
+| Fighting on task (fight / fight-sparse phases: first attack to the task's last kill, walks inside included) | 39,576 | 76.5 | 19 fight phases, section 2 |
+| Task assignment trips (Chaeldar: walk or teleport to Zanaris, talk) | 3,724 | 7.2 | 15 `slayer-assign`, 167-564 each (167-191 with the Lumbridge Teleport, 294-564 without) |
+| Task checks (enchanted gem, gem buy) | 271 | 0.5 | `slayer-check` x10, `slayer-gem` x2 |
+| Rerolls at Turael | 1,636 | 3.2 | 5 `reroll`: 334, 331, 336 (16-40), 321, 314 (19-16) |
+| Travel to the spot and back: `via` 1,805, `sail-in` 598, `sail-home` 313, `disembark` 56 | 2,772 | 5.4 | via 43-464 each; boats 65-210 |
+| Leave Zanaris | 462 | 0.9 | 17 x 25-54 |
+| Restock/bank trips (restock 807+kit 79 less 38 counted in the next row) | 848 | 1.6 | 6 `restock`: 280, 279, 95, 68 ... |
+| Gear shop (`gear-coins`, `gear-buy`) | 237 | 0.5 | 16-26 and 16-40 only (Slayer-shop gear, done once) |
+| Post-fight settle/finish/regear/wield-dramen | 621 | 1.2 | 25 per task (finish 8 + settle 17) |
+| Key/errand phases (Jailer, Velrak, cell, done) | 62 | 0.1 | 18-22 run |
+| **Failed phases** | **1,520** | **2.9** | `key-jailer` 880 (18-11 run: 622+130, 18-21: 128; "no free reachable Jailer"), `via` 326 (172,666 and 174,965: Troll Stronghold door, no path), `flee` 264 (214,593), `slayer-check` 50 (215,679: "in combat") |
+| **Idle (no action) inside fights** | included in fight | see 2.3 | 5,795 ticks with no target, out of combat, not walking (spiders 2,020, monkeys 1,404, rockslugs 675, hellhounds 501, dwarves 385, rest 810) |
+| **Gaps: no run alive** | 11,671 | 18.4 of wall | 174,965 -> 184,880 = 9,915 (the Jailer/trolls fix), 198,897 -> 199,521 = 624, 204,164 -> 204,461 = 297, 188,148 -> 188,331 = 175, 157,490 -> 157,641 = 151, others 509 |
 
 Of the 51,729 in-phase ticks, the part that is neither a fight nor a mandatory per-task trip is the reroll tax:
 5 of 15 Chaeldar assignments were rerolled (trolls x2, bronze dragons, steel dragons, gargoyles; 33%). Their cost was
@@ -50,24 +50,24 @@ dwarves 579, spiders 1,516 = 4,867) = **~7,700 ticks (15% of in-phase ticks) for
 Overhead = everything between the previous task's fight end and this task's fight end (assign, travel, restock, settle, failed
 phases) that belongs to the task. Cycle xp/tick = task XP / (fight + overhead).
 
-| Task (kills)                              | Run start tick |      XP | Fight ticks | Overhead | Fight xp/tick | Whole-task xp/tick |
-| ----------------------------------------- | -------------: | ------: | ----------: | -------: | ------------: | -----------------: |
-| Cockatrice (55)                           |        155,988 |  20,350 |       1,248 |      554 |          16.3 |               11.3 |
-| Rockslugs (67)                            |        158,239 |  18,090 |       4,199 |      838 |           4.3 |                3.6 |
-| Lesser demons (83)                        |        163,316 |  65,570 |       4,014 |      983 |          16.3 |               13.1 |
-| Pyrefiends (56)                           |        172,880 |  25,200 |       1,699 |      522 |          14.8 |               11.3 |
-| Cockatrice (60)                           |        185,539 |  22,200 |       1,420 |    1,030 |          15.6 |                9.1 |
-| Black demons (85)                         |        188,439 | 133,450 |      10,428 |    1,234 |          12.8 |               11.4 |
-| Lesser demons (84)                        |        200,055 |  66,360 |       4,082 |      550 |          16.3 |               14.3 |
-| Baby blue dragons (82)                    |        208,192 |  41,000 |       4,020 |      350 |          10.2 |                9.4 |
-| Cave crawlers (77)                        |        213,245 |  16,940 |       1,660 |    1,623 |          10.2 |                5.2 |
-| Hellhounds (77, 6 done at the window end) |        215,984 |   6,960 |         925 |      302 |           7.5 |                5.7 |
-| Turael: monkeys (40)                      |        154,198 |   2,400 |       1,176 |      673 |           2.0 |                1.3 |
-| Turael: dwarves (22)                      |        168,040 |   3,520 |         544 |      581 |           6.5 |                3.1 |
-| Turael: spiders (27)                      |        169,154 |   1,350 |       1,098 |      536 |           1.2 |                0.8 |
-| Turael: monkeys (40)                      |        171,063 |   2,400 |       1,130 |      878 |           2.1 |                1.2 |
-| Turael: dwarves (25)                      |        205,098 |   4,000 |         579 |      635 |           6.9 |                3.3 |
-| Turael: spiders (40)                      |        206,345 |   2,000 |       1,516 |      655 |           1.3 |                0.9 |
+| Task (kills) | Run start tick | XP | Fight ticks | Overhead | Fight xp/tick | Whole-task xp/tick |
+|---|---:|---:|---:|---:|---:|---:|
+| Cockatrice (55) | 155,988 | 20,350 | 1,248 | 554 | 16.3 | 11.3 |
+| Rockslugs (67) | 158,239 | 18,090 | 4,199 | 838 | 4.3 | 3.6 |
+| Lesser demons (83) | 163,316 | 65,570 | 4,014 | 983 | 16.3 | 13.1 |
+| Pyrefiends (56) | 172,880 | 25,200 | 1,699 | 522 | 14.8 | 11.3 |
+| Cockatrice (60) | 185,539 | 22,200 | 1,420 | 1,030 | 15.6 | 9.1 |
+| Black demons (85) | 188,439 | 133,450 | 10,428 | 1,234 | 12.8 | 11.4 |
+| Lesser demons (84) | 200,055 | 66,360 | 4,082 | 550 | 16.3 | 14.3 |
+| Baby blue dragons (82) | 208,192 | 41,000 | 4,020 | 350 | 10.2 | 9.4 |
+| Cave crawlers (77) | 213,245 | 16,940 | 1,660 | 1,623 | 10.2 | 5.2 |
+| Hellhounds (77, 6 done at the window end) | 215,984 | 6,960 | 925 | 302 | 7.5 | 5.7 |
+| Turael: monkeys (40) | 154,198 | 2,400 | 1,176 | 673 | 2.0 | 1.3 |
+| Turael: dwarves (22) | 168,040 | 3,520 | 544 | 581 | 6.5 | 3.1 |
+| Turael: spiders (27) | 169,154 | 1,350 | 1,098 | 536 | 1.2 | 0.8 |
+| Turael: monkeys (40) | 171,063 | 2,400 | 1,130 | 878 | 2.1 | 1.2 |
+| Turael: dwarves (25) | 205,098 | 4,000 | 579 | 635 | 6.9 | 3.3 |
+| Turael: spiders (40) | 206,345 | 2,000 | 1,516 | 655 | 1.3 | 0.9 |
 
 (The cave-crawler and cockatrice overheads include a failed `via`/`flee`, the 18-11 cockatrice a restock; the black-demon overhead
 includes 880 ticks of failed Jailer fights and the key chain 62.)
@@ -94,19 +94,19 @@ costs of earlier plan layouts, not the present rate.
 
 ### 2.1 Measured per kind (fight and fight-sparse phases, in-window; kills from Slayer XP jumps)
 
-| Kind                  |               Kills | Fight ticks | Ticks/kill | Fight xp/tick | Slayer XP/kill | Swings/kill | Mean dmg/swing | 0-dmg swings | KIND_YIELD ticks/kill (xp/tick) |
-| --------------------- | ------------------: | ----------: | ---------: | ------------: | -------------: | ----------: | -------------: | -----------: | ------------------------------- |
-| Black demon           |                  85 |      10,428 |      122.7 |          12.8 |          1,570 |        18.2 |            8.2 |          40% | none                            |
-| Lesser demon          |                 167 |       8,096 |       48.5 |          16.3 |            790 |         6.8 |            9.9 |          21% | 48 (16.5)                       |
-| Cockatrice            |                 115 |       2,668 |       23.2 |          16.0 |            370 |         2.9 |           10.0 |          14% | 23 (16.1)                       |
-| Baby blue dragon      |                  82 |       4,020 |       49.0 |          10.2 |            500 |         4.5 |            9.0 |          23% | none                            |
-| Pyrefiend             |                  56 |       1,699 |       30.3 |          14.8 |            450 |         3.3 |           10.3 |           8% | 30 (15.0)                       |
-| Rockslug              |                  67 |       4,199 |       62.7 |           4.3 |            270 |         6.2 |            4.6 |          11% | 63 (4.3)                        |
-| Cave crawler          | 68 (+9 in `finish`) |       1,498 |       22.0 |          10.2 |            220 |         1.9 |            8.5 |          14% | none                            |
-| Hellhound             |                   6 |         925 |      154.2 |           7.5 |          1,160 |        12.8 |            9.4 |          18% | none                            |
-| Dwarf (Turael)        |                  47 |       1,123 |       23.9 |           6.7 |            160 |         1.6 |            8.8 |           4% | none                            |
-| Monkey (Turael)       |                  80 |       2,306 |       28.8 |           2.1 |             60 |         0.9 |            4.5 |           3% | none                            |
-| Giant spider (Turael) |                  67 |       2,614 |       39.0 |           1.3 |             50 |         1.1 |            4.1 |           5% | none                            |
+| Kind | Kills | Fight ticks | Ticks/kill | Fight xp/tick | Slayer XP/kill | Swings/kill | Mean dmg/swing | 0-dmg swings | KIND_YIELD ticks/kill (xp/tick) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| Black demon | 85 | 10,428 | 122.7 | 12.8 | 1,570 | 18.2 | 8.2 | 40% | none |
+| Lesser demon | 167 | 8,096 | 48.5 | 16.3 | 790 | 6.8 | 9.9 | 21% | 48 (16.5) |
+| Cockatrice | 115 | 2,668 | 23.2 | 16.0 | 370 | 2.9 | 10.0 | 14% | 23 (16.1) |
+| Baby blue dragon | 82 | 4,020 | 49.0 | 10.2 | 500 | 4.5 | 9.0 | 23% | none |
+| Pyrefiend | 56 | 1,699 | 30.3 | 14.8 | 450 | 3.3 | 10.3 | 8% | 30 (15.0) |
+| Rockslug | 67 | 4,199 | 62.7 | 4.3 | 270 | 6.2 | 4.6 | 11% | 63 (4.3) |
+| Cave crawler | 68 (+9 in `finish`) | 1,498 | 22.0 | 10.2 | 220 | 1.9 | 8.5 | 14% | none |
+| Hellhound | 6 | 925 | 154.2 | 7.5 | 1,160 | 12.8 | 9.4 | 18% | none |
+| Dwarf (Turael) | 47 | 1,123 | 23.9 | 6.7 | 160 | 1.6 | 8.8 | 4% | none |
+| Monkey (Turael) | 80 | 2,306 | 28.8 | 2.1 | 60 | 0.9 | 4.5 | 3% | none |
+| Giant spider (Turael) | 67 | 2,614 | 39.0 | 1.3 | 50 | 1.1 | 4.1 | 5% | none |
 
 - **Fight-only Slayer XP per tick, all fought kinds: 10.86** (429,810 XP / 39,576 ticks; 97.8k per 9,000 fight ticks).
   Chaeldar's kinds only (Turael tasks excluded): **12.35** (414,140 XP / 33,533 ticks).
@@ -125,16 +125,16 @@ The recordings show 11 flicked fights and 6 unflicked ones. Per kill, ticks spli
 ("ideal5"), the extra ticks the swings actually took ("flick loss": swing gap minus 5, for swings less than 13 ticks apart),
 everything between kill clusters (walk to next target, wait, loot, eat), and approach/first-hit/last-hit time.
 
-| Kind             | Ticks/kill | Ideal5 | Flick loss | Between-kill | Approach+tail |
-| ---------------- | ---------: | -----: | ---------: | -----------: | ------------: |
-| Black demon      |      122.7 |   89.2 |       22.8 |          6.5 |           4.3 |
-| Lesser demon     |       48.5 |   32.8 |       11.0 |          4.0 |           0.6 |
-| Cockatrice       |       23.2 |   13.4 |        5.4 |          3.1 |           1.2 |
-| Baby blue dragon |       49.0 |   17.7 |        6.1 |         21.9 |           3.3 |
-| Pyrefiend        |       30.3 |   15.4 |        7.3 |          5.8 |           1.9 |
-| Rockslug         |       62.7 |   25.7 |       15.9 |         20.1 |           0.9 |
-| Cave crawler     |       22.0 |    7.4 |        3.3 |         10.1 |           1.2 |
-| All fought kinds |       47.1 |   23.9 |        8.3 |         12.3 |           2.6 |
+| Kind | Ticks/kill | Ideal5 | Flick loss | Between-kill | Approach+tail |
+|---|---:|---:|---:|---:|---:|
+| Black demon | 122.7 | 89.2 | 22.8 | 6.5 | 4.3 |
+| Lesser demon | 48.5 | 32.8 | 11.0 | 4.0 | 0.6 |
+| Cockatrice | 23.2 | 13.4 | 5.4 | 3.1 | 1.2 |
+| Baby blue dragon | 49.0 | 17.7 | 6.1 | 21.9 | 3.3 |
+| Pyrefiend | 30.3 | 15.4 | 7.3 | 5.8 | 1.9 |
+| Rockslug | 62.7 | 25.7 | 15.9 | 20.1 | 0.9 |
+| Cave crawler | 22.0 | 7.4 | 3.3 | 10.1 | 1.2 |
+| All fought kinds | 47.1 | 23.9 | 8.3 | 12.3 | 2.6 |
 
 Ideal5 is 50.7% of fight ticks, flick loss 17.6%, between-kill 26.1%, approach/tail 5.6%.
 
@@ -158,12 +158,12 @@ op after its clicks in the same tick.
 **6a. A/B of the fix** (worker, Edgeville dungeon hill giants, Att/Str/Def 99, Dragon longsword, 1,500 ticks each, swings counted as
 rising edges of the attack animation 390, which stays exactly 5 apart; the `damage_dealt` event ticks jitter by one and cannot time a swing):
 
-| Variant                                   |               Ticks | Swings | Per 100 ticks | Gaps of 5 / 6   | Hits taken (NPC to bot) | Prayer points drained | Strength XP/tick |
-| ----------------------------------------- | ------------------: | -----: | ------------: | --------------- | ----------------------- | --------------------: | ---------------: |
-| No flick, Protect + Ultimate on           | 300 (out of points) |     45 |          15.0 | 34 / 3 of 43    | 0                       |                    95 |            151.5 |
-| Old flick (every 3 ticks, no re-attack)   |               1,520 |    223 |         14.67 | 60 / 107 of 211 | 0 of 158                |                     0 |            138.6 |
-| No prayers (the 5-tick ideal)             |               1,524 |    266 |         17.45 | 209 / 10 of 263 | 19 landed of 164, 52 HP |                     0 |            145.2 |
-| New flick (re-attack in the flick's tick) |               1,516 |    255 |         16.82 | 196 / 4 of 252  | 0 of 153                |                     0 |            161.6 |
+| Variant | Ticks | Swings | Per 100 ticks | Gaps of 5 / 6 | Hits taken (NPC to bot) | Prayer points drained | Strength XP/tick |
+|---|---:|---:|---:|---|---|---:|---:|
+| No flick, Protect + Ultimate on | 300 (out of points) | 45 | 15.0 | 34 / 3 of 43 | 0 | 95 | 151.5 |
+| Old flick (every 3 ticks, no re-attack) | 1,520 | 223 | 14.67 | 60 / 107 of 211 | 0 of 158 | 0 | 138.6 |
+| No prayers (the 5-tick ideal) | 1,524 | 266 | 17.45 | 209 / 10 of 263 | 19 landed of 164, 52 HP | 0 | 145.2 |
+| New flick (re-attack in the flick's tick) | 1,516 | 255 | 16.82 | 196 / 4 of 252 | 0 of 153 | 0 | 161.6 |
 
 Gaps of 7 to 12 are between kills and similar across variants. XP per tick also moves with luck and with Ultimate Strength, so it
 is a sanity check, not the measure; another player was hitting hill giants in the cave through the runs (events of
@@ -198,15 +198,15 @@ Turael spiders/dwarves 184-207, black demons 347 after the Jailer/key walk, hell
 Conversion: ticks saved in the window x 9,000/51,729 = ticks saved per 9,000. Resulting rate = 75.1k x 51,729 / (51,729 - saved).
 Savings are independent estimates; the cumulative line applies them together.
 
-| #   | Lever                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |                                                                                                 Ticks saved in window | Per 9,000 | Rate alone | Status                                                                                                                 | Code area                                                                                                                                                                                                        |
-| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------: | --------: | ---------: | ---------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| L1  | ~~Time the flick so it never clears the swing~~ Done differently: every prayer click clears the combat target, so the flick ends with the attack op on the NPC being fought in the same tick; swings back to 5 ticks (A/B on a worker, section 6a)                                                                                                                                                                                                                                                          |                                                                         6,962 (modelled as 100% of the measured loss) |     1,211 |      86.8k | fixed 2026-12-22, measured: steady swings 5 ticks in 78% of gaps against 28% before, swings per 100 ticks 14.7 to 16.8 | `conductor/lib/prayer-flick.ts` (`fightTarget`, the end of the guard's `run`)                                                                                                                                    |
-| L2  | Keep the teleport runes in the pack across tasks and use the teleports available: measured no-rune excess 1,180 (assigns 684, `via` 496: rockslug 464 and cave-crawler 452 against 202/204/89 with Camelot Teleport); Lumbridge Teleport at a Karamja spot instead of the sail-home (111-118 x 3 tasks, ~330, modelled); the 108-tick walk from the Lumbridge landing tile to the shed door (route goes west to x=3144 and back; a direct route is ~30 ticks, not verified that one exists, ~700, modelled) |                                                                               2,210 (1,180 measured + 1,030 modelled) |       385 |      78.5k | part measured                                                                                                          | `conductor/lib/slayer/rules.ts` `TELEPORT_RUNES` and the restock (`conductor/lib/slayer/phases.ts`: runs out when a restock is not triggered by food); `conductor/lib/walk-graph.ts` / walker for the shed route |
-| L3a | A dense Turael spot for spiders and monkeys (idle 1,360 + 788 ticks with nothing in view)                                                                                                                                                                                                                                                                                                                                                                                                                   |                                                                    2,148 (modelled: needs a spot that never runs dry) |       374 |      78.3k | spot data to find                                                                                                      | `conductor/lib/slayer/spots.ts` TURAEL_SPOTS (spiders, monkeys rows), wiki/world areas                                                                                                                           |
-| L3b | Falador Teleport on every reroll (187 vs 321-336 measured; no runes in the pack at 19:16)                                                                                                                                                                                                                                                                                                                                                                                                                   |                                                                                       700 (modelled, 5 rerolls x 140) |       122 |      76.2k | modelled                                                                                                               | same as L2 (rune continuity)                                                                                                                                                                                     |
-| L4  | Super attack and super strength potions on long fights (Herblore 93): max hit 26 -> ~31 and +~18% attack roll, ~+15% dmg/tick; the `combat` task has no potion support (grep: only cooking/herblore tasks mention potions)                                                                                                                                                                                                                                                                                  |                                                                 2,620 (modelled: 15% of the 20,080 ideal swing ticks) |       456 |      78.6k | modelled, +15% is an estimate                                                                                          | `conductor/tasks/combat.ts` (potion step), `conductor/lib/slayer/rules.ts` pack plan (2 free slots), boost decay timer unmeasured                                                                                |
-| L5  | Fight more of the kinds currently rerolled: by dbrow weight (`slayer_tasks.dbrow`) 94 of 270 Chaeldar weight is not fought: abyssal 12, nechryael 12 (Slayer Tower floor 2), iron 12, steel 9, bronze 11 (dragonfire shield), gargoyles 11, dagannoths 11, elves 8, shadow warriors 8 (quest-gated) = 34.8%, matching 5 of 15 measured. Each rerolled assignment costs ~1,540 ticks for ~2.4k XP (1.6 xp/tick); fighting the 72% of them that are not quest-gated at ~12 xp/tick converts ~2,500 ticks      | 2,500 (modelled tick-equivalent, minus 28% quest-gated; dragon shield, Tower floor 2 and a crush weapon are unsolved) |       435 |      79.0k | modelled; trolls already fixed                                                                                         | `conductor/lib/slayer/spots.ts` (new spots), `conductor/plans/slayer-chaeldar.ts` header "Not fought" list                                                                                                       |
-| L6  | Remaining failure phases (cave-crawler flee 264, slayer-check in combat 50)                                                                                                                                                                                                                                                                                                                                                                                                                                 |                                                                                                                   314 |        55 |      75.6k | measured                                                                                                               | `conductor/lib/slayer/phases.ts` flee/`slayer-check` guards                                                                                                                                                      |
+| # | Lever | Ticks saved in window | Per 9,000 | Rate alone | Status | Code area |
+|---|---|---:|---:|---:|---|---|
+| L1 | ~~Time the flick so it never clears the swing~~ Done differently: every prayer click clears the combat target, so the flick ends with the attack op on the NPC being fought in the same tick; swings back to 5 ticks (A/B on a worker, section 6a) | 6,962 (modelled as 100% of the measured loss) | 1,211 | 86.8k | fixed 2026-12-22, measured: steady swings 5 ticks in 78% of gaps against 28% before, swings per 100 ticks 14.7 to 16.8 | `conductor/lib/prayer-flick.ts` (`fightTarget`, the end of the guard's `run`) |
+| L2 | Keep the teleport runes in the pack across tasks and use the teleports available: measured no-rune excess 1,180 (assigns 684, `via` 496: rockslug 464 and cave-crawler 452 against 202/204/89 with Camelot Teleport); Lumbridge Teleport at a Karamja spot instead of the sail-home (111-118 x 3 tasks, ~330, modelled); the 108-tick walk from the Lumbridge landing tile to the shed door (route goes west to x=3144 and back; a direct route is ~30 ticks, not verified that one exists, ~700, modelled) | 2,210 (1,180 measured + 1,030 modelled) | 385 | 78.5k | part measured | `conductor/lib/slayer/rules.ts` `TELEPORT_RUNES` and the restock (`conductor/lib/slayer/phases.ts`: runs out when a restock is not triggered by food); `conductor/lib/walk-graph.ts` / walker for the shed route |
+| L3a | A dense Turael spot for spiders and monkeys (idle 1,360 + 788 ticks with nothing in view) | 2,148 (modelled: needs a spot that never runs dry) | 374 | 78.3k | spot data to find | `conductor/lib/slayer/spots.ts` TURAEL_SPOTS (spiders, monkeys rows), wiki/world areas |
+| L3b | Falador Teleport on every reroll (187 vs 321-336 measured; no runes in the pack at 19:16) | 700 (modelled, 5 rerolls x 140) | 122 | 76.2k | modelled | same as L2 (rune continuity) |
+| L4 | Super attack and super strength potions on long fights (Herblore 93): max hit 26 -> ~31 and +~18% attack roll, ~+15% dmg/tick; the `combat` task has no potion support (grep: only cooking/herblore tasks mention potions) | 2,620 (modelled: 15% of the 20,080 ideal swing ticks) | 456 | 78.6k | modelled, +15% is an estimate | `conductor/tasks/combat.ts` (potion step), `conductor/lib/slayer/rules.ts` pack plan (2 free slots), boost decay timer unmeasured |
+| L5 | Fight more of the kinds currently rerolled: by dbrow weight (`slayer_tasks.dbrow`) 94 of 270 Chaeldar weight is not fought: abyssal 12, nechryael 12 (Slayer Tower floor 2), iron 12, steel 9, bronze 11 (dragonfire shield), gargoyles 11, dagannoths 11, elves 8, shadow warriors 8 (quest-gated) = 34.8%, matching 5 of 15 measured. Each rerolled assignment costs ~1,540 ticks for ~2.4k XP (1.6 xp/tick); fighting the 72% of them that are not quest-gated at ~12 xp/tick converts ~2,500 ticks | 2,500 (modelled tick-equivalent, minus 28% quest-gated; dragon shield, Tower floor 2 and a crush weapon are unsolved) | 435 | 79.0k | modelled; trolls already fixed | `conductor/lib/slayer/spots.ts` (new spots), `conductor/plans/slayer-chaeldar.ts` header "Not fought" list |
+| L6 | Remaining failure phases (cave-crawler flee 264, slayer-check in combat 50) | 314 | 55 | 75.6k | measured | `conductor/lib/slayer/phases.ts` flee/`slayer-check` guards |
 
 Cumulative if every lever lands in full: 6,962 + 2,210 + 2,148 + 700 + 2,620 + 2,500 + 314 = 17,454 ticks, remaining 34,275,
 **113k per 9,000**. For **100k** the plan needs 12,880 ticks saved (74% of the modelled total); L1 + L2 + L4 alone give 11,792

@@ -30,13 +30,13 @@ standing world.
 
 ## What happens when a process dies
 
-| Killed (`kill -9`), checked 2026-12-23 in a fight | Then                                                                                                                                                                                            |
-| ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| the run                                           | the bot freezes in place (each process looks for dead ones twice a second); tick, HP and tile were the same 6 s later; a new run goes on from there                                             |
-| the lite client                                   | time goes on, as on the real server, until the run sees no tick for 30 s of game time (75 ticks) and ends; then it freezes                                                                      |
-| the gateway                                       | the run ends with an error, then it freezes                                                                                                                                                     |
-| the engine                                        | the clock stops and the run ends (`stuck`); play since the last save is lost. The engine saves every 1,500 ticks, as upstream: after a few minutes of play in a new account nothing was on disk |
-| a process that hangs (`kill -STOP`)               | the clock stands; `status` names it (`heldBy`, `stillMs`), and after 10 s so does every process's log                                                                                           |
+| Killed (`kill -9`), checked 2026-12-23 in a fight | Then |
+| --- | --- |
+| the run | the bot freezes in place (each process looks for dead ones twice a second); tick, HP and tile were the same 6 s later; a new run goes on from there |
+| the lite client | time goes on, as on the real server, until the run sees no tick for 30 s of game time (75 ticks) and ends; then it freezes |
+| the gateway | the run ends with an error, then it freezes |
+| the engine | the clock stops and the run ends (`stuck`); play since the last save is lost. The engine saves every 1,500 ticks, as upstream: after a few minutes of play in a new account nothing was on disk |
+| a process that hangs (`kill -STOP`) | the clock stands; `status` names it (`heldBy`, `stillMs`), and after 10 s so does every process's log |
 
 `down.sh` is not a kill: it gives the engine the ticks it needs to log everyone out and save them.
 
@@ -62,35 +62,35 @@ anyone has work left; and with real processes that dawdle at random every reply 
 
 What reads or waits for real time in the four processes, and what becomes of it (`install.ts`, `net.ts`):
 
-| What                                                                        | Where                                           | On a fast stack                                                                                              |
-| --------------------------------------------------------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| the tick: `Date.now`, `setTimeout`                                          | engine `World.ts` `cycle`                       | virtual: exactly 400 ms apart                                                                                |
-| 20 ms loops: `Bun.sleep`, `setInterval`; animation speed: `performance.now` | lite `session.ts`, `runner.ts`, `LiteClient.ts` | virtual: 20 per tick                                                                                         |
-| combat flag (400 cycles), hit splats (70), idle logout                      | lite client, in cycles of that loop             | follow from it                                                                                               |
-| action, connect and reconnect timeouts, `waitForCondition`, state age       | `sdk/`, `ActionQueue.ts`                        | virtual                                                                                                      |
-| tick stall (30 s), run watchdog, `minutes:` stops, awake clock              | `core/drivers/live.ts`, `lib/`                  | virtual                                                                                                      |
-| login and socket timeouts, takeover, stale state, chat pacing               | gateway, `ClientStream.ts`, `WSClientSocket.ts` | virtual                                                                                                      |
-| world watchdog (60 s without a tick)                                        | engine                                          | virtual, so a standing clock never trips it                                                                  |
-| `process.hrtime`, `Bun.nanoseconds`, `node:timers`, `timers/promises`       | libraries                                       | virtual                                                                                                      |
-| `AbortSignal.timeout` on HTTP requests, Bun's socket idle timeouts          | all                                             | real: they guard against a dead server                                                                       |
-| worker threads (login, friends, logger, map cache)                          | engine                                          | real, and not waited for: file work. The web transport worker is switched off (`WEB_TRANSPORT_WORKER=false`) |
+| What | Where | On a fast stack |
+| --- | --- | --- |
+| the tick: `Date.now`, `setTimeout` | engine `World.ts` `cycle` | virtual: exactly 400 ms apart |
+| 20 ms loops: `Bun.sleep`, `setInterval`; animation speed: `performance.now` | lite `session.ts`, `runner.ts`, `LiteClient.ts` | virtual: 20 per tick |
+| combat flag (400 cycles), hit splats (70), idle logout | lite client, in cycles of that loop | follow from it |
+| action, connect and reconnect timeouts, `waitForCondition`, state age | `sdk/`, `ActionQueue.ts` | virtual |
+| tick stall (30 s), run watchdog, `minutes:` stops, awake clock | `core/drivers/live.ts`, `lib/` | virtual |
+| login and socket timeouts, takeover, stale state, chat pacing | gateway, `ClientStream.ts`, `WSClientSocket.ts` | virtual |
+| world watchdog (60 s without a tick) | engine | virtual, so a standing clock never trips it |
+| `process.hrtime`, `Bun.nanoseconds`, `node:timers`, `timers/promises` | libraries | virtual |
+| `AbortSignal.timeout` on HTTP requests, Bun's socket idle timeouts | all | real: they guard against a dead server |
+| worker threads (login, friends, logger, map cache) | engine | real, and not waited for: file work. The web transport worker is switched off (`WEB_TRANSPORT_WORKER=false`) |
 
 ## Fidelity
 
 1,500 ticks each, same saves and plans, machine load 20 to 35 on 16 cores, 2026-12-23. 400 ms runs in real time by
 TickTest (conductor4w5) and here (c5time2, instance 7); fast runs c5time1, instance 6.
 
-| Test                                                                           | 400 ms server          | Fast stack             |
-| ------------------------------------------------------------------------------ | ---------------------- | ---------------------- |
-| cooking lobster at Catherby: fish                                              | 280, 280, 280          | 280, 280               |
-| Knight of Ardougne: attempts                                                   | 472, 464, 464          | 467, 486               |
-| ... gap of two picks on a knight that stands still                             | always 2 ticks         | 2 ticks, 599 of 600    |
-| chickens, one fight at a time: kills                                           | 152                    | 162, 147               |
-| ... swings per 100 fighting ticks                                              | 20.5                   | 20.4, 20.6             |
-| ... from the kill to the combat flag's end, median                             | 20 ticks               | 19 ticks               |
-| Hill Giants, rune scimitar, two prayers flicked: swings per 100 fighting ticks | 23.5, 23.7             | 23.2, 23.1             |
-| ... swings exactly 4 ticks after the last                                      | 278 of 328, 278 of 323 | 277 of 327, 278 of 329 |
-| ... prayer points lost                                                         | 0, 2                   | 0, 0                   |
+| Test | 400 ms server | Fast stack |
+| --- | --- | --- |
+| cooking lobster at Catherby: fish | 280, 280, 280 | 280, 280 |
+| Knight of Ardougne: attempts | 472, 464, 464 | 467, 486 |
+| ... gap of two picks on a knight that stands still | always 2 ticks | 2 ticks, 599 of 600 |
+| chickens, one fight at a time: kills | 152 | 162, 147 |
+| ... swings per 100 fighting ticks | 20.5 | 20.4, 20.6 |
+| ... from the kill to the combat flag's end, median | 20 ticks | 19 ticks |
+| Hill Giants, rune scimitar, two prayers flicked: swings per 100 fighting ticks | 23.5, 23.7 | 23.2, 23.1 |
+| ... swings exactly 4 ticks after the last | 278 of 328, 278 of 323 | 277 of 327, 278 of 329 |
+| ... prayer points lost | 0, 2 | 0, 0 |
 
 ## Limits
 

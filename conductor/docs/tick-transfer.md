@@ -16,20 +16,20 @@ pessimistic for a quiet machine.
 
 XP/tick, attempts and load (mean 1-minute load average) are per run; the gap is ticks between XP drops.
 
-| method  | tick ms | runs | XP/tick       | median gap | mean gap         | attempts (or kills) per 100 ticks | load       |
-| ------- | ------- | ---- | ------------- | ---------- | ---------------- | --------------------------------- | ---------- |
-| knights | 50      | 1    | 387           | 3          | 5.26             | 20.0                              | 36         |
-| knights | 100     | 2    | 720, 636      | 2, 2       | 2.91, 3.26       | 36.0, 32.3                        | 10, 25     |
-| knights | 200     | 2    | 525, 605      | 2, 2       | 3.97, 3.44       | 27.1, 30.5                        | 13, 43     |
-| knights | 400     | 3    | 629, 614, 607 | 2, 2, 2    | 3.33, 3.41, 3.36 | 31.5, 30.9, 30.9                  | 13, 16, 28 |
-| cooking | 50      | 1    | 392           | 5          | 6.88             | 13.1                              | 39         |
-| cooking | 100     | 2    | 560, 548      | 4, 4       | 5.16, 5.28       | 18.7, 18.3                        | 10, 22     |
-| cooking | 200     | 2    | 559, 560      | 4, 4       | 5.17, 5.19       | 18.6, 18.7                        | 17, 40     |
-| cooking | 400     | 2    | 560, 560      | 4, 4       | 5.26, 5.16       | 18.7, 18.7                        | 21, 23     |
-| fights  | 50      | 1    | 22.2          | 7          | 11.7             | 7.4                               | 32         |
-| fights  | 100     | 2    | 24.1, 27.1    | 6, 7       | 11.1, 10.0       | 8.0, 9.0                          | 27, 23     |
-| fights  | 200     | 2    | 25.4, 26.8    | 7, 6       | 10.9, 10.3       | 8.5, 8.9                          | 32, 23     |
-| fights  | 400     | 2    | 28.0, 27.8    | 7, 6       | 9.4, 9.3         | 9.3, 9.3                          | 26, 20     |
+| method | tick ms | runs | XP/tick | median gap | mean gap | attempts (or kills) per 100 ticks | load |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| knights | 50 | 1 | 387 | 3 | 5.26 | 20.0 | 36 |
+| knights | 100 | 2 | 720, 636 | 2, 2 | 2.91, 3.26 | 36.0, 32.3 | 10, 25 |
+| knights | 200 | 2 | 525, 605 | 2, 2 | 3.97, 3.44 | 27.1, 30.5 | 13, 43 |
+| knights | 400 | 3 | 629, 614, 607 | 2, 2, 2 | 3.33, 3.41, 3.36 | 31.5, 30.9, 30.9 | 13, 16, 28 |
+| cooking | 50 | 1 | 392 | 5 | 6.88 | 13.1 | 39 |
+| cooking | 100 | 2 | 560, 548 | 4, 4 | 5.16, 5.28 | 18.7, 18.3 | 10, 22 |
+| cooking | 200 | 2 | 559, 560 | 4, 4 | 5.17, 5.19 | 18.6, 18.7 | 17, 40 |
+| cooking | 400 | 2 | 560, 560 | 4, 4 | 5.26, 5.16 | 18.7, 18.7 | 21, 23 |
+| fights | 50 | 1 | 22.2 | 7 | 11.7 | 7.4 | 32 |
+| fights | 100 | 2 | 24.1, 27.1 | 6, 7 | 11.1, 10.0 | 8.0, 9.0 | 27, 23 |
+| fights | 200 | 2 | 25.4, 26.8 | 7, 6 | 10.9, 10.3 | 8.5, 8.9 | 32, 23 |
+| fights | 400 | 2 | 28.0, 27.8 | 7, 6 | 9.4, 9.3 | 9.3, 9.3 | 26, 20 |
 
 - **Cooking** is deterministic here: 280 fish a run at 100-400 ms (one 100 ms run got 274, from late sends), 196 at 50.
 - **Knights**: a cycle with no stun and no walk is exactly 2 ticks at 100, 200 and 400 ms and 3 at 50 ms. The
@@ -52,16 +52,16 @@ between the lite client and the engine (108 ms each way, ±15 ms, 1% of packets 
 published at tick-end. Ticks and XP are the change in the save from just before the run to just after it, XP in the
 save's own units. One run an arm, three for knights; load 7-21 on 16 cores.
 
-| block                                   | ticks (fast, delayed)  | recorded on `--fast`                                           | same save, `--fast`            | 400 ms + 215 ms                | difference                  |
-| --------------------------------------- | ---------------------- | -------------------------------------------------------------- | ------------------------------ | ------------------------------ | --------------------------- |
-| Slayer from 85 (hellhounds, flicked)    | 1,570, 1,555           | 15.1 Slayer XP/tick (c5time5 slayer-85 to -90)                 | 17.7 (17.9 a fight tick)       | 17.2 (18.2)                    | -3.2% (+1.7%)               |
-| body-runecraft, after the Law trips     | 1,505, 1,507           | 25.1 Runecraft XP/tick (c5time5 law-trips-done to water-short) | 23.9                           | 23.9                           | 0% (XP of all skills -1.4%) |
-| goutweed/herblore loop, its first 1,500 | 1,516, 1,509           | 30.3 Herblore XP/tick (c5time5, the whole leg)                 | 1,411 ticks to the same point  | 1,413                          | +0.1%                       |
-| ghasts by bow                           | 1,580, 1,586           | 66.3 Ranged XP/tick (c5time5 ghast-start to ranged-99)         | 57.5 (walk in and bank)        | 58.1                           | +0.9%                       |
-| Bone Yard Prayer                        | 1,619, 1,626           | 28.4 Prayer XP/tick (c5time5)                                  | 20.3 (24.1 while gathering)    | 20.6 (24.7)                    | +1.5%                       |
-| Knights of Ardougne, three runs         | 1,510 each, 1,511 each | 694.5 Thieving XP/tick (c6fresh1 opening-coins)                | 724.8, 668.9, 688.6 (mean 694) | 687.7, 654.5, 737.0 (mean 693) | -0.1%                       |
-| Mort'ton temple, from the start         | 1,504, 1,507           | 107.5 XP/tick (c6fresh1, the whole leg)                        | 51.2                           | 52.0                           | +1.6%                       |
-| Mort'ton temple, its middle             | 1,505, 1,508           |                                                                | 152.0                          | 151.7                          | -0.2%                       |
+| block | ticks (fast, delayed) | recorded on `--fast` | same save, `--fast` | 400 ms + 215 ms | difference |
+| --- | --- | --- | --- | --- | --- |
+| Slayer from 85 (hellhounds, flicked) | 1,570, 1,555 | 15.1 Slayer XP/tick (c5time5 slayer-85 to -90) | 17.7 (17.9 a fight tick) | 17.2 (18.2) | -3.2% (+1.7%) |
+| body-runecraft, after the Law trips | 1,505, 1,507 | 25.1 Runecraft XP/tick (c5time5 law-trips-done to water-short) | 23.9 | 23.9 | 0% (XP of all skills -1.4%) |
+| goutweed/herblore loop, its first 1,500 | 1,516, 1,509 | 30.3 Herblore XP/tick (c5time5, the whole leg) | 1,411 ticks to the same point | 1,413 | +0.1% |
+| ghasts by bow | 1,580, 1,586 | 66.3 Ranged XP/tick (c5time5 ghast-start to ranged-99) | 57.5 (walk in and bank) | 58.1 | +0.9% |
+| Bone Yard Prayer | 1,619, 1,626 | 28.4 Prayer XP/tick (c5time5) | 20.3 (24.1 while gathering) | 20.6 (24.7) | +1.5% |
+| Knights of Ardougne, three runs | 1,510 each, 1,511 each | 694.5 Thieving XP/tick (c6fresh1 opening-coins) | 724.8, 668.9, 688.6 (mean 694) | 687.7, 654.5, 737.0 (mean 693) | -0.1% |
+| Mort'ton temple, from the start | 1,504, 1,507 | 107.5 XP/tick (c6fresh1, the whole leg) | 51.2 | 52.0 | +1.6% |
+| Mort'ton temple, its middle | 1,505, 1,508 | | 152.0 | 151.7 | -0.2% |
 
 - The recorded rates are longer stretches of the leg by older code; compare the two arms, not a sample with a recording.
 - **Slayer**: the -3.2% is this harness, not delay. The delayed bot stood logged in among the hounds for a few seconds
@@ -81,12 +81,12 @@ Measured 2026-12-23 as the seven blocks above: one mid-leg save per leg, the 3-t
 plan, 1,500 ticks. XP a tick, one figure a run. "Before" is 2612cc549, each of a beat's packets sent on its own; "now"
 sends a beat as one batch (3c30023e6) and, for fm-wc-99, has the walk fix below (60f54f99a).
 
-| leg (the beat)                                | `--fast`                   | 215 ms delay, before | 215 ms delay, now |
-| --------------------------------------------- | -------------------------- | -------------------- | ----------------- |
-| harpoon-99, harpoon and cooking (every tick)  | 343.2, 354.5, 332.6, 351.5 | 276.9, 298.4, 316.0  | 332.2, 312.6      |
-| fm-wc-99, willows chopped and burnt (every 3) | 308.8, 330.0, 323.1, 310.6 | 302.5, 302.5, 299.3  | 310.1, 294.6      |
-| yew-alch, yews cut to bows (every 3)          | 274.3, 259.6               | not measured         | 275.0, 291.4      |
-| fly-85, fly fishing and cooking (every 3)     | 215.8, 212.8               | 209.6, 220.5         | (not run again)   |
+| leg (the beat) | `--fast` | 215 ms delay, before | 215 ms delay, now |
+| --- | --- | --- | --- |
+| harpoon-99, harpoon and cooking (every tick) | 343.2, 354.5, 332.6, 351.5 | 276.9, 298.4, 316.0 | 332.2, 312.6 |
+| fm-wc-99, willows chopped and burnt (every 3) | 308.8, 330.0, 323.1, 310.6 | 302.5, 302.5, 299.3 | 310.1, 294.6 |
+| yew-alch, yews cut to bows (every 3) | 274.3, 259.6 | not measured | 275.0, 291.4 |
+| fly-85, fly fishing and cooking (every 3) | 215.8, 212.8 | 209.6, 220.5 | (not run again) |
 
 - **A run's XP is noisy** (fish caught, logs chopped, whole burn cycles in the window): runs of one arm differ by up to
   10%. Read the beats below, not a difference of that size.
@@ -118,13 +118,13 @@ write). A click sent on arrival of the state gets there about 380 ms into a 400 
 
 harpoon-99 from one mid-leg save, 600 ticks an arm, one run each, through `conductor/local/line-relay.ts`:
 
-| line | client                         | half-tick wait | cycles in which the harpoon shows                | engine ticks that read two beats |
-| ---- | ------------------------------ | -------------- | ------------------------------------------------ | -------------------------------- |
-| yes  | polls                          | no             | 70 of 126                                        | 69                               |
-| yes  | answers on arrival (e7bee5496) | no             | 106 of 131                                       | 22                               |
-| yes  | polls                          | yes            | 120 of 125                                       | 0                                |
-| yes  | answers on arrival             | yes            | 125 of 135 (5 of the 10 missing: the spot moved) | 0                                |
-| no   | polls                          | yes            | all, about 128                                   | not measured                     |
+| line | client | half-tick wait | cycles in which the harpoon shows | engine ticks that read two beats |
+| --- | --- | --- | --- | --- |
+| yes | polls | no | 70 of 126 | 69 |
+| yes | answers on arrival (e7bee5496) | no | 106 of 131 | 22 |
+| yes | polls | yes | 120 of 125 | 0 |
+| yes | answers on arrival | yes | 125 of 135 (5 of the 10 missing: the spot moved) | 0 |
+| no | polls | yes | all, about 128 | not measured |
 
 - **The wait is fixed, not measured from the line, and on a shorter line it does harm.** With 125 ms there and back and
   5 ms of server work a click on arrival lands about 200 ms into the tick; the wait moves it to the edge: the harpoon
@@ -134,16 +134,16 @@ harpoon-99 from one mid-leg save, 600 ticks an arm, one run each, through `condu
 
 Fights and the other methods on the same line, one run an arm, without line / with line:
 
-| what                                                                     | without    | with                                                  |
-| ------------------------------------------------------------------------ | ---------- | ----------------------------------------------------- |
-| prayer flicks, Hill Giants, 900 ticks: hits, damage, prayer points       | 101, 0, 0  | 102, 0, 0                                             |
-| prayer flicks, the three Fight Arena fights: hits, damage, prayer points | 48, 0, 3   | 43, 0, 3                                              |
-| eats that landed a tick late, Blue dragons                               | 0 of 12    | 5 of 13; client that answers on arrival 1 of 23       |
-| fight-arena plan, ticks                                                  | 758        | 777                                                   |
-| restless-ghost plan (no fight in it), ticks                              | 638        | 700                                                   |
-| fm-wc-99, chop beats 3 ticks apart                                       | 144 of 144 | 129 of 138                                            |
-| yew-alch, casts that landed a tick late                                  | 0 of 30    | 6 of 15                                               |
-| knights, pickpockets paid on the first tick they can be                  | 80 of 89   | 105 of 171; client that answers on arrival 123 of 138 |
+| what | without | with |
+| --- | --- | --- |
+| prayer flicks, Hill Giants, 900 ticks: hits, damage, prayer points | 101, 0, 0 | 102, 0, 0 |
+| prayer flicks, the three Fight Arena fights: hits, damage, prayer points | 48, 0, 3 | 43, 0, 3 |
+| eats that landed a tick late, Blue dragons | 0 of 12 | 5 of 13; client that answers on arrival 1 of 23 |
+| fight-arena plan, ticks | 758 | 777 |
+| restless-ghost plan (no fight in it), ticks | 638 | 700 |
+| fm-wc-99, chop beats 3 ticks apart | 144 of 144 | 129 of 138 |
+| yew-alch, casts that landed a tick late | 0 of 30 | 6 of 15 |
+| knights, pickpockets paid on the first tick they can be | 80 of 89 | 105 of 171; client that answers on arrival 123 of 138 |
 
 - **Flicks need no wait.** Most of their clicks come a tick late, but off and on leave in one message, so a late flick
   leaves the prayer on.
@@ -158,11 +158,11 @@ both sides closed and refused for 5 s or 60 s, the client's side closed and the 
 nothing closed but nothing passed for 5 s. **All 12 cuts recovered by themselves: no death, no leg put off.** Ticks are
 from the cut to the next XP.
 
-|                                | 5 s cut | 60 s cut | client's side only | 5 s stall |
-| ------------------------------ | ------- | -------- | ------------------ | --------- |
-| Knights                        | 56      | 297      | 114                | 12        |
-| Slayer, hellhounds, prayers on | 98      | 184      | 61                 | 12        |
-| Bone Yard (Wilderness)         | 27      | 188      | 27                 | 15        |
+| | 5 s cut | 60 s cut | client's side only | 5 s stall |
+| --- | --- | --- | --- | --- |
+| Knights | 56 | 297 | 114 | 12 |
+| Slayer, hellhounds, prayers on | 98 | 184 | 61 | 12 |
+| Bone Yard (Wilderness) | 27 | 188 | 27 | 15 |
 
 - **The bot stays in the world.** It finishes a walk it had started, its prayers stay on and drain, and nothing lowered
   its Hitpoints in these runs (lowest after a cut: no lower than the method's own).
@@ -192,9 +192,9 @@ Line numbers are at 9aa404445.
    does the same, `client/Client.ts:9097`). The later frame for the same tick does not wake a waiting op
    (`conductor/core/drivers/live.ts`, `onState`). Game messages are not late. In every drop of the pickpocket and
    cooking runs, the XP showed exactly one tick after the success message.
-    - Cooking's 4 ticks are 1 for the send, 2 for the server's `p_delay(1)` and 1 of this lag. The floor is 3.
-    - `conductor/actions/cook.ts` waits on the inventory count; `pickpocket.ts` waits on the message (1ddb5a93b)
-      and so gets 2.
+   - Cooking's 4 ticks are 1 for the send, 2 for the server's `p_delay(1)` and 1 of this lag. The floor is 3.
+   - `conductor/actions/cook.ts` waits on the inventory count; `pickpocket.ts` waits on the message (1ddb5a93b)
+     and so gets 2.
 2. **The send misses the next server cycle** when polling and processing take longer than the tick. The lite client
    reads and flushes its socket every 20 ms (`lite/session.ts:25`, `:212`) and runs queued actions every 20 ms
    (`lite/runner.ts:29`, `:84`): up to 60 ms of fixed delay. At 50 ms every pickpocket took 3 ticks or more and
@@ -204,13 +204,13 @@ Line numbers are at 9aa404445.
 
 ### Waits that do not scale with the tick
 
-| where                                                            | what                                                                                                                                                                                                                   |
-| ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| where | what |
+| --- | --- |
 | `server/webclient/src/lite/protocol/entities.ts:278,348,500,530` | combat flag held 400 client cycles of 20 ms (8 s: 20 ticks at 400 ms, 160 at 50). `conductor/lib/combat-flag.ts` (23ec74472) ends it 32 ticks after the last hit when there is no target, still 12 more than at 400 ms |
-| `server/webclient/src/client/Client.ts:10642,10731,10899`        | the same in the browser client, 300 cycles (6 s)                                                                                                                                                                       |
-| `server/webclient/src/bot/StateCollector.ts:110`                 | a faced target is kept 500 cycles (10 s); `combat-flag.ts` leaves a flag with a target alone                                                                                                                           |
-| `lite/session.ts:25`, `lite/runner.ts:29`                        | the 20 ms polls                                                                                                                                                                                                        |
-| `lite/LiteClient.ts` `ageEntityAnim`                             | animations age per 20 ms cycle times `ceil(420 / tick ms)`, so `animId` lasts a different number of ticks at each length; `conductor/actions/use.ts:55` and `interaction.ts:103` read it                               |
+| `server/webclient/src/client/Client.ts:10642,10731,10899` | the same in the browser client, 300 cycles (6 s) |
+| `server/webclient/src/bot/StateCollector.ts:110` | a faced target is kept 500 cycles (10 s); `combat-flag.ts` leaves a flag with a target alone |
+| `lite/session.ts:25`, `lite/runner.ts:29` | the 20 ms polls |
+| `lite/LiteClient.ts` `ageEntityAnim` | animations age per 20 ms cycle times `ceil(420 / tick ms)`, so `animId` lasts a different number of ticks at each length; `conductor/actions/use.ts:55` and `interaction.ts:103` read it |
 
 `conductor/lib/util.ts` `TICK_MS = 400` only converts millisecond constants into tick budgets, which then scale.
 The count-dialog poll (`bot/ActionExecutor.ts:515`) and the stall, screenshot and watchdog timers are caps, not
@@ -222,11 +222,11 @@ A remote server can cost a whole tick on every click, and the gateway's place de
 `rs-sdk.maxbittker.com` averaged 215 ms (5 packets). A TCP relay added 107 ms each way on instance 3 at 400 ms,
 one run per cell:
 
-| delayed path                                                     | knights XP/tick, clean cycle | cooking XP/tick, median gap |
-| ---------------------------------------------------------------- | ---------------------------- | --------------------------- |
-| none (the 400 ms rows above)                                     | 607-629, 2 ticks             | 560, 4                      |
-| lite client to game server only (gateway local)                  | 574, 2 ticks                 | 546, 4                      |
-| that and both gateway legs (the default against a remote server) | 414, 3 ticks                 | 422, 5                      |
+| delayed path | knights XP/tick, clean cycle | cooking XP/tick, median gap |
+| --- | --- | --- |
+| none (the 400 ms rows above) | 607-629, 2 ticks | 560, 4 |
+| lite client to game server only (gateway local) | 574, 2 ticks | 546, 4 |
+| that and both gateway legs (the default against a remote server) | 414, 3 ticks | 422, 5 |
 
 - With the default config the lite client and the SDK both use the remote server's gateway (`sdk/index.ts:85-90`,
   `deriveGatewayUrl`), so a state goes server, client, gateway, SDK and the action comes back the same way: three
@@ -238,12 +238,12 @@ one run per cell:
 
 ## Knights: where the ticks go
 
-| run    | clean 2-tick cycles | stunned       | walking       | eating | other               |
-| ------ | ------------------- | ------------- | ------------- | ------ | ------------------- |
-| 50 ms  | 37%                 | 15%           | 26%           | 0%     | 21% (the late tick) |
-| 100 ms | 61%, 55%            | 20%, 22%      | 16%, 20%      | 0%     | 3%, 3%              |
-| 200 ms | 41%, 46%            | 23%, 18%      | 28%, 31%      | 0%     | 7%, 5%              |
-| 400 ms | 48%, 44%, 51%       | 17%, 19%, 24% | 31%, 34%, 21% | 0%     | 4%, 3%, 3%          |
+| run | clean 2-tick cycles | stunned | walking | eating | other |
+| --- | --- | --- | --- | --- | --- |
+| 50 ms | 37% | 15% | 26% | 0% | 21% (the late tick) |
+| 100 ms | 61%, 55% | 20%, 22% | 16%, 20% | 0% | 3%, 3% |
+| 200 ms | 41%, 46% | 23%, 18% | 28%, 31% | 0% | 7%, 5% |
+| 400 ms | 48%, 44%, 51% | 17%, 19%, 24% | 31%, 34%, 21% | 0% | 4%, 3%, 3% |
 
 Walking is mostly the same knight wandering a step or more (more than half of the walking ticks). A knight leaving
 our radius-14 area, so that the task switches, is 62-112 ticks a run (4-7%); switching from a knight that was still
