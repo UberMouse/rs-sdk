@@ -102,9 +102,13 @@ const memories = new WeakMap<object, TheftMemory>();
 /** The thefts the live run on `sdk` knows of (`recordThefts`). */
 export const theftsOf = (sdk: object): TheftMemory | undefined => memories.get(sdk);
 
-/** Follows the thefts on `sdk` for the life of the process, from what earlier ones left, and writes each change at once. */
+/**
+ * Follows the thefts on `sdk` for the life of the process, from what earlier ones left, and writes each change at once.
+ * `states`: the same states in the ticks of the runs that observe them too (live.ts pinnedStates).
+ */
 export function recordThefts(
-    sdk: { onStateUpdate(listener: (s: BotWorldState) => void): () => void },
+    sdk: object,
+    states: { onStateUpdate(listener: (s: BotWorldState) => void): () => void },
     o: { path: string; server: string; warn(msg: string): void },
 ): void {
     const memory = theftMemory(readThefts(o.path, o.server), kept => {
@@ -116,6 +120,6 @@ export function recordThefts(
             o.warn(`thefts not kept: ${errMessage(e)}`);
         }
     });
-    sdk.onStateUpdate(s => memory.observe(s));
+    states.onStateUpdate(s => memory.observe(s));
     memories.set(sdk, memory);
 }

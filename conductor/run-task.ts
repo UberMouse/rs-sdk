@@ -40,7 +40,7 @@ import { type ClientMode, clientWarning, routeClientRefusal, routeGatewayRefusal
 import { outageLimit } from './lib/outage';
 import { GATEWAY_RETRY_MS, GATEWAY_WAIT_MS } from './lib/supervise';
 import { listCatalog, loadTask, taskNames } from './lib/catalog';
-import { LiveDriver, pinOf } from './core/drivers/live';
+import { LiveDriver, pinnedStates } from './core/drivers/live';
 import { executeTask, type RunStart, TICK_STALL_MS } from './lib/engine';
 import {
     epilogueSummary,
@@ -464,10 +464,7 @@ const print = (line: string) => {
 };
 
 /** The state now, read as the drivers read it (pinOf): the combat flags in server ticks. */
-const readPinned = (sdk: BotSDK) => {
-    const s = sdk.getState();
-    return s && pinOf(sdk)(s);
-};
+const readPinned = (sdk: BotSDK) => pinnedStates(sdk).getState();
 
 // `--check` acts on nothing: an observe connection (never a controller, so no lease to refuse), one state read.
 if (args.check && 'route' in job) {
@@ -847,15 +844,15 @@ let printedEarly = false;
 const run = await runScript(
     async ({ sdk }) => {
         handleKillSignals(sdk);
-        startTick = sdk.getState()?.tick ?? null;
+        startTick = readPinned(sdk)?.tick ?? null;
         const recorder = recordBank(sdk, {
             path: bankRecordPath(botName),
             server: env.server ?? '',
             warn,
             ticksFromBank,
         });
-        recordShelves(sdk, { path: shelfRecordPath(botName), server: env.server ?? '', warn });
-        recordThefts(sdk, { path: theftRecordPath(botName), server: env.server ?? '', warn });
+        recordShelves(sdk, pinnedStates(sdk), { path: shelfRecordPath(botName), server: env.server ?? '', warn });
+        recordThefts(sdk, pinnedStates(sdk), { path: theftRecordPath(botName), server: env.server ?? '', warn });
         openShopLedger({
             path: shopLedgerPath(botName),
             server: env.server ?? '',
@@ -927,7 +924,7 @@ async function runJob(sdk: BotSDK): Promise<void> {
             warn,
         });
         current = live;
-        const safe = trackSafeSpot(sdk);
+        const safe = trackSafeSpot(pinnedStates(sdk));
         liveSafe = safe;
         try {
             live.append(sourceEvent(null));
@@ -958,7 +955,7 @@ async function runJob(sdk: BotSDK): Promise<void> {
 
     crowds = startWorldFeed();
     sdk.onStateUpdate(s => crowds?.observe(s));
-    const safe = trackSafeSpot(sdk);
+    const safe = trackSafeSpot(pinnedStates(sdk));
     liveSafe = safe;
     try {
         if ('route' in job) {
@@ -1175,7 +1172,7 @@ async function runRouteJob(sdk: BotSDK, r: RouteRun, rate: TickRateSource, safe:
     };
     const restocks = args.goOn ? restockBook({ path: restocksPath(botName), warn, gains }) : null;
     routeBook = restocks;
-    if (restocks) sdk.onStateUpdate(s => restocks.seen(s.tick));
+    if (restocks) pinnedStates(sdk).onStateUpdate(s => restocks.seen(s.tick));
     try {
         r.result = await runRoute(r.def, {
             keptCounts: () => new Map(Object.entries(paceKept(sdk).kept().counts ?? {})),
@@ -1314,7 +1311,7 @@ async function openBankOnce(
         }
     };
     const opened = await openRouteBank({
-        state: () => sdk.getState(),
+        state: () => readPinned(sdk),
         stops: routeStops,
         // Out by a teleport the pack can cast, Lumbridge (no bank) last; the epilogue deals with what still attacks.
         // Not to be left: the route goes on from where the bot gets to.
