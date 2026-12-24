@@ -9,6 +9,7 @@ import {
     openReports,
     paceEvents,
     progressOf,
+    routeNameOf,
     startXpOf,
     triesOf,
 } from './leg-pace-logs';
@@ -51,13 +52,14 @@ export function reportOf(planFile: string | null, outcome?: LegOutcome, referenc
     if (planFile === null || !events.some(e => e.type === 'start'))
         return trouble && `${leg} ENDED SHORT: ${trouble}; ${planFile === null ? 'it ran no plan' : 'its log is gone'}`;
     const xp = startXpOf(planFile, events);
-    const before = triesOf(planFile, leg, xp);
+    const before = triesOf(planFile, events, leg, xp);
     const tries: LoggedTry[] = [...before, { file: planFile, events, xp }];
     const start = tries.find(t => t.xp)?.xp ?? {};
     const tickMs = logTickMs(events) ?? BASE_TICK_MS;
     const gaps = tries.slice(1).map((t, i) => t.events[0]!.t - tries[i]!.events.at(-1)!.t);
     return legReport({
         leg,
+        route: routeNameOf(events),
         tries: [...before.map(t => tryOf(t.file, t.events)), tryOf(planFile, events, outcome)],
         from: mark(start),
         to: marksOf(events, [], mark(xp ?? start)).marks.at(-1)!,

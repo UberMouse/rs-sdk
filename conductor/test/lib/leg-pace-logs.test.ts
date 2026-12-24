@@ -2,17 +2,21 @@ import { appendLegMet, appendLegRefill } from '../../lib/runs';
 import { gotNowhere } from '../../lib/wake';
 import { parseEvents } from '../../lib/run-logs';
 import { describe, expect, test } from 'bun:test';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { recordingFile } from '../../core/drivers/recording';
+import { paceFindings } from '../../lib/leg-pace';
 import { loadPace } from '../../lib/leg-pace-logs';
 import { reportOf } from '../../lib/leg-report-logs';
 import { filledFrom, playedIn, withRuns } from '../../tools/lib/leg-pace';
 
 interface Run {
     leg?: string;
+    route?: string;
+    /** The clock of its log began here. */
+    t?: number;
     /** The account's Fishing XP at its start. */
     xp: number;
     ticks: number;
@@ -35,8 +39,8 @@ function write(d: string, n: number, r: Run): string {
     // the folder it was written in is not where it is now
     const logFile = `/gone/${phaseLog.slice(d.length + 1)}`;
     const events = [
-        { t: 1, type: 'start', plan: 'p', phases: [{ phase: 'work', task: 'fishing' }] },
-        { t: 2, type: 'source', ...(r.leg !== undefined && { route: { leg: r.leg } }) },
+        { t: r.t ?? 1, type: 'start', plan: 'p', phases: [{ phase: 'work', task: 'fishing' }] },
+        { t: 2, type: 'source', ...(r.leg !== undefined && { route: { leg: r.leg, name: r.route } }) },
         { t: 3, type: 'phase-start', phase: 'work', tick: 0, logFile },
         ...(r.task ? [{ t: 4, type: 'slayer', event: 'gem', task: r.task, tick: 0 }] : []),
         ...(r.killed
@@ -152,6 +156,61 @@ describe('loadPace', () => {
         write(d, 1, { leg: 'a', xp: 9000, ticks: 30, gained: 0, status: 'failed' });
         expect(load(d, 2, { leg: 'a', xp: 100, ticks: 5, gained: 0 })!.before).toBeUndefined();
     });
+    describe('a window reaches back over nothing that was not played', () => {
+        const slow: Run = { leg: 'a', xp: 100, ticks: 5000, gained: 50, status: 'failed' };
+        const next = (xp: number, over: Partial<Run> = {}): Run => ({ leg: 'a', xp, ticks: 5, gained: 0, ...over });
+        const before = (d: string, r: Run) => load(d, 3, r).before?.at(-1);
+        test('a try that ended with more XP than now, though it began with less', () => {
+            const d = dir();
+            write(d, 1, slow);
+            expect(before(d, next(149))).toBeUndefined();
+            expect(before(d, next(150))).toMatchObject({ tick: 5000, xp: { Fishing: 150 } });
+        });
+        test('nor over one whose start is not known and that made more than there is', () => {
+            const d = dir();
+            write(d, 1, { ...slow, noRecording: true });
+            expect(before(d, next(49))).toBeUndefined();
+            // and its marks end where this one begins, not over it
+            expect(before(d, next(150))).toMatchObject({ tick: 5000, xp: { Fishing: 150 } });
+        });
+        test('a loaded save, whatever its XP', () => {
+            const d = dir();
+            mkdirSync(join(d, 'saves'));
+            const saved = (at: string, label: string) =>
+                writeFileSync(join(d, 'saves', `2026-12-24T${at}-00-00-000Z-${label}.sav`), '');
+            write(d, 1, slow);
+            saved('00', 'loaded');
+            saved('02', 'before-a');
+            expect(before(d, next(9000))).toMatchObject({ tick: 5000 });
+            saved('02', 'loaded');
+            expect(before(d, next(9000))).toBeUndefined();
+        });
+        test('a clock that went back', () => {
+            const d = dir();
+            write(d, 1, { ...slow, t: 100 });
+            expect(before(d, next(150, { t: 99 }))).toBeUndefined();
+            expect(before(d, next(150, { t: 100 }))).toMatchObject({ tick: 5000 });
+        });
+        test('and a leg that is slow over all its tries still alarms', () => {
+            const d = dir();
+            const leg = 'agility-99';
+            write(d, 1, { ...slow, leg, xp: 0 });
+            const file = write(d, 2, { ...slow, leg, xp: 50, gained: 0 });
+            const events = parseEvents(readFileSync(file, 'utf8'));
+            const found = paceFindings({ plan: 'p', events, phaseEvents: [], pace: loadPace(file, events) });
+            expect(found.map(f => f.signal)).toEqual(['lowrate']);
+            expect(found[0]!.detail.ticks).toBe(10_000);
+        });
+    });
+    test("another route's leg of the same name is none of its tries", () => {
+        const d = dir();
+        write(d, 1, { leg: 'a', route: 'skill-x', xp: 5, ticks: 400, gained: 0, status: 'failed' });
+        expect(load(d, 2, { leg: 'a', route: 'ironman', xp: 5, ticks: 5, gained: 0 }).before).toBeUndefined();
+        expect(load(d, 3, { leg: 'a', route: 'skill-x', xp: 5, ticks: 5, gained: 0 })).toMatchObject({
+            route: 'skill-x',
+            before: expect.anything(),
+        });
+    });
     test('the ticks of tries killed inside their first phase add up', () => {
         const d = dir();
         write(d, 1, { leg: 'a', xp: 100, ticks: 400, gained: 0, killed: true });
@@ -241,5 +300,14 @@ describe('the reference of a run', () => {
         // an older plan's run is for what nothing else has
         expect(filledFrom(two, [run('old', 9)])).toEqual(two);
         expect(filledFrom(NOTHING, [run('old', 9)]).legs.a![0]!.ticks).toBe(9);
+    });
+    test("another route's leg of the same name stands beside it, and is filled in by itself", () => {
+        const other = { ...run('x', 90), legs: run('x', 90).legs.map(l => ({ ...l, route: 'skill-x' })) };
+        const both = withRuns(withRuns(NOTHING, [run('r', 360)]), [other]);
+        expect(both.legs.a!.map(p => [p.run, p.route, p.ticks])).toEqual([
+            ['r', undefined, 360],
+            ['x', 'skill-x', 90],
+        ]);
+        expect(filledFrom(withRuns(NOTHING, [run('r', 360)]), [other])).toMatchObject({ legs: both.legs });
     });
 });
