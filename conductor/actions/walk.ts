@@ -1,86 +1,50 @@
-// Ported from sdk/actions.ts walkTo @ df3d8888a, with walkStepToward, waitForMovementComplete,
-// openDoorAt, tryOpenBlockingDoor and walkAdjacentTo from sdk/actions-helpers.ts @ 4c2069cc0.
-// Differences from bot.walkTo:
-// - Routes come from `ctx.pathfinder` (default `collisionPaths`, the SDK's collision data as
-//   sdk.findPath reads it), so a unit test supplies its own.
-// - A door given up on (out of reach three times, a web not cut) is routed around for the rest of this walk
-//   only; one found locked is routed around by every later walk of the process for LOCKED_DOOR_TTL_TICKS (lockedDoors in walk/doors.ts). Upstream blocks
-//   either for 30 s of wall clock across the SDK session.
-// - No death check and no dismissBlockingUI: the death guard ends the run (cancelling the walk), and the
-//   dialog and interface guards clear what would block it.
-// - Waits are ticks (openDoorAt's 8 s wait is DOOR_OPEN_TICKS); there is no movement wall-clock failsafe,
-//   as the engine ends a run whose client stops publishing ticks.
-// - The whole walk has a tick budget (walkBudgetTicks, from the first route's length), where upstream has
-//   50 route queries and a 120 s wall-clock timeout, and refuses to walk on stale state; past it the walk
-//   ends `timeout` where it stands, and walking again carries on from there. Inside a task step the budget is also capped to the step's ticks left
-//   less `reserveTicks`, so a step that walks never overruns its own budget; with none left it is `no-time`.
-// - A door open the client refuses to send fails that attempt at once instead of waiting for nothing.
-// - A walk just after a login waits for the skill levels before it plans (LEVELS_WAIT_TICKS).
-// - A walk from outside the Wilderness (the surface one, or the Edgeville dungeon's) to a destination outside it
-//   keeps out of it: where the shortest route crosses it the way round is walked, and with none it is `no-path`;
-//   near its edge a click is sent only where the client's own way to it stays out
-//   (walk/plane.ts safeClick). Upstream walks whatever the pathfinder returns.
-// - A closed slashable web (SLASH_WEBS in paths.ts, the Varrock Sewers one among them) is a door the route may cross:
-//   the walk sends Slash on it (the server needs a slash weapon wielded) and repeats on "You fail to cut
-//   through it." up to WEB_SLASH_ATTEMPTS times; upstream has no web handling and fails `no-path`.
-// - On a raised section of an agility course, or inside the Gnome Stronghold's fence with a destination outside
-//   it, the ground pathfinder has no route out, so the walk first crosses the course's obstacles forward to the
-//   ground, or walks to the gate and passes it outward (leaveEnclosure); upstream fails `no-path`.
-// - A spellbook teleport (teleport.ts TELEPORTS) is a hop of the plan, priced as SPELL_CAST_TICKS plus the way on from its
-//   landing and cast only when the account holds the runes and has the level and it saves SPELL_MIN_SAVING_TICKS
-//   (planRoute, spellWay in walk/hops.ts), or, on a route, by a bank for its runes (fetchWay); upstream never casts.
-// - A walk is planned over the world index's graph (lib/walk-graph.ts planWay) before it is walked: a destination on
-//   another plane (a level above or below, or underground at z >= 6400) is reached through the level connectors of
-//   lib/connectors.ts (staircases, ladders), used with the climb op, and a way on any plane through the moves the
-//   graph has (scripted moves, teleports, agility shortcuts priced at the bot's level, gate jumps) made with the
-//   cross op, or through a bank detour for an obj a move needs; upstream has none of them and fails `no-path` or
-//   walks round. The walk keeps one tick budget across the legs and the hops.
-// - A waypoint beyond the client's 104x104 scene is walked as hops ending inside it (walkLeg), where upstream sends
-//   it whole and the client clamps it to the scene's edge.
-// This file holds walkTo and the ways out of an enclosure (leaveEnclosure); the rest is in walk/: hops.ts (the plan
-// over the graph and its hops), plane.ts (the walk on one plane: routes, legs, budget), doors.ts (doors, gates, webs,
-// the toll, the locked-door memory, and the Walk state and leg send and wait that plane.ts uses too).
+// walkTo: a walk to a tile anywhere in the world. Here are its start (the levels after a login, the way out of an
+// enclosure, the level it goes to); the rest is in walk/, each file using only those after it:
+//   hops.ts          the walk hop by hop, and the table of hop kinds (climb, crossing, bank stop, cast)
+//     way.ts         the plan over the world index's graph (lib/walk-graph.ts planWay: knows stairs, moves and exits)
+//     spells.ts      the teleports of the plan; spell-hop.ts casts one
+//     bank-hops.ts   the bank stops
+//     progress.ts    noticing that a run's walks get nowhere
+//     learned.ts     what the walk and the run gave up on; run-memory.ts keeps it, with the rest, from walk to walk
+//   plane.ts         the walk on one plane
+//     route.ts       its routes (paths.ts: one plane, doors only), round NPCs and the Wilderness
+//     clicks.ts      what to click next
+//     doors.ts       doors, gates, webs and the toll on the way; locked-doors.ts, doorways.ts
+//     legs.ts        one click and the wait for it
+//   contract.ts      the options, results and tick budget
 import { log, type Op, ticks } from '../core/op';
 import { chebyshev, type Tile, UNDERGROUND_Z } from '../lib/connectors';
 import type { ActionContext } from './context';
 import { courseSectionOf, leaveCourse } from './course';
 import { GATE_ATTEMPT_TICKS, GATE_STAND_TOLERANCE, GNOME_GATE, insideFence, passGate } from './gate';
 import { collisionPaths, type Pathfinder } from './paths';
-import { failedLeg, hasWay, walkRoute } from './walk/hops';
-import { type WalkOptions, type WalkResult, WALK_RESERVE_TICKS, WALK_TOLERANCE, walkOnPlane } from './walk/plane';
-import { posOf } from './walk/doors';
+import { failedLeg, WALK_RESERVE_TICKS, WALK_TOLERANCE, type WalkOptions, type WalkResult } from './walk/contract';
+import { walkRoute } from './walk/hops';
+import { posOf } from './walk/legs';
+import { walkOnPlane } from './walk/plane';
+import { runMemory } from './walk/run-memory';
+import { hasWay } from './walk/way';
 
 export {
-    FETCH_MIN_SAVING_TICKS,
-    HOP_REPEAT_LIMIT,
-    MAX_FALLS,
-    NO_PROGRESS_TICKS,
-    MAX_SILENT_CASTS,
-    SPELL_CAST_TICKS,
-    SPELL_MIN_SAVING_TICKS,
-    walkAccount,
-} from './walk/hops';
-export {
-    HOP_TILES,
-    npcTiles,
     ROUTE_TOO_LONG,
     timedOutAdvancing,
     WALK_BASE_TICKS,
     WALK_MAX_TICKS,
     WALK_RESERVE_TICKS,
     WALK_TICKS_PER_TILE,
-    WALK_TOLERANCE,
     walkBudgetTicks,
     type WalkOptions,
     type WalkResult,
-} from './walk/plane';
-export {
-    clearLockedDoors,
-    DOOR_OPEN_TICKS,
-    INTERIM_REASON,
-    LOCKED_DOOR_TTL_TICKS,
-    WEB_SLASH_ATTEMPTS,
-} from './walk/doors';
+} from './walk/contract';
+export { DOOR_OPEN_TICKS, WEB_SLASH_ATTEMPTS } from './walk/doors';
+export { MAX_FALLS } from './walk/hops';
+export { HOP_TILES, INTERIM_REASON } from './walk/legs';
+export { clearLockedDoors, LOCKED_DOOR_TTL_TICKS } from './walk/locked-doors';
+export { HOP_REPEAT_LIMIT, NO_PROGRESS_TICKS } from './walk/progress';
+export { npcTiles } from './walk/route';
+export { MAX_SILENT_CASTS } from './walk/spell-hop';
+export { FETCH_MIN_SAVING_TICKS, SPELL_CAST_TICKS, SPELL_MIN_SAVING_TICKS } from './walk/spells';
+export { walkAccount } from './walk/way';
 
 /** Open clicks of the outward pass of the Gnome Stronghold gate (no dialog starts from inside, so one rarely repeats). */
 const GATE_OUT_ATTEMPTS = 2;
@@ -136,17 +100,15 @@ export function* walkTo(
     const level =
         opts.level ?? settledLevel(ctx, { level: now.level, x: now.worldX, z: now.worldZ }, x, z, tolerance, opts.met);
     const r = yield* walkRoute(ctx, { level, x, z }, tolerance, opts);
-    if (r.ok) settledLevels.delete(ctx);
+    if (r.ok) runMemory(ctx).settled = undefined;
     return r;
 }
 
 /**
  * The level a run's walks to a target are going to when the caller names none, from the first of them until one arrives
  * or the target changes. A walk whose ticks run out on a floor of its way (up the Wizards' Guild stairs to its portal)
- * is carried on by the next, which must not take that floor for the destination's. A run is one ctx.
+ * is carried on by the next, which must not take that floor for the destination's.
  */
-const settledLevels = new WeakMap<object, Tile>();
-
 function settledLevel(
     ctx: ActionContext,
     here: Tile,
@@ -155,10 +117,10 @@ function settledLevel(
     tolerance: number,
     met?: Iterable<string>,
 ): number {
-    const kept = settledLevels.get(ctx);
-    if (kept?.x === x && kept.z === z) return kept.level;
+    const run = runMemory(ctx);
+    if (run.settled?.x === x && run.settled.z === z) return run.settled.level;
     const level = defaultLevel(ctx, here, x, z, tolerance, met);
-    settledLevels.set(ctx, { level, x, z });
+    run.settled = { level, x, z };
     return level;
 }
 

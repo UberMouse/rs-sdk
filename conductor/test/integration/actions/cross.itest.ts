@@ -4,7 +4,7 @@ import { expect, test } from 'bun:test';
 import type { BotSDK } from '../../../../sdk/index';
 import type { ActionResult, BotAction } from '../../../../sdk/types';
 import { walkTo } from '../../../actions/walk';
-import { clearLockedDoors } from '../../../actions/walk/doors';
+import { clearLockedDoors } from '../../../actions/walk/locked-doors';
 import { LiveDriver } from '../../../core/drivers/live';
 import { interpret } from '../../../core/interpret';
 import { TICK_STALL_MS } from '../../../lib/engine';

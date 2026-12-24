@@ -2,7 +2,7 @@
 // Item actions the server does in the tick it handles the click, with no delay and no menu (identifying a herb, emptying a
 // potion, a herb into water, a secondary into an unfinished potion, a string on a bow, feathers on shafts), sent together instead of
 // one op waiting for each: a whole pack at once standing still, a few a round on a walk. A HeldQueue is worked in two places: while the bot runs
-// (walk/doors.ts `awaitLeg` steps the run's `ActionContext.carry` on every tick of a leg, where they cost no
+// (walk/legs.ts `awaitLeg` steps the run's `ActionContext.carry` on every tick of a leg, where they cost no
 // ticks: learnings/walking.md) and standing still (`workQueue`).
 //
 // What to do next is read from the inventory each time, never from a list of what is left, so a missed send is only
