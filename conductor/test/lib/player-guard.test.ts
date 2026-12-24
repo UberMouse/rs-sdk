@@ -133,7 +133,11 @@ describe('player-guard', () => {
         const route = [3214, 3218].map(x => ({ x, z: 3809, item: 'White berries' as const }));
         const params = { route, leaveTo: { x: 3094, z: 3494 }, protect: 'Protect from Magic' as const };
         const driver = new PvpDriver({ foes: [{ ...whip, at: { x: 3247, z: 3715 } }], food: undefined });
-        const r = await simulate(boneRoute, { driver, params, stops: [{ kind: 'ticks', ticks: 1 }] });
+        const r = await simulate(boneRoute as unknown as TaskDef, {
+            driver,
+            params,
+            stops: [{ kind: 'ticks', ticks: 1 }],
+        });
         expect([r.result.status, r.result.reason]).toEqual(['done', 'reached 1 ticks']);
         const clicks = driver.commands.filter(c => c.type === 'send' && c.action.type === 'togglePrayer');
         expect(clicks.length).toBeGreaterThan(0);
@@ -312,7 +316,7 @@ const fleeTo = async (to: { x: number; z: number }) => {
         foes: [{ at: { x: 3106, z: 3561 }, style: 'melee' }],
     });
     const params = { to, wilderness: true, flee: true, tolerance: 4 };
-    const r = await simulate(travel, { driver, params, stops: [{ kind: 'ticks', ticks: 200 }] });
+    const r = await simulate(travel as unknown as TaskDef, { driver, params, stops: [{ kind: 'ticks', ticks: 200 }] });
     return { ...r.result, at: driver.at };
 };
 

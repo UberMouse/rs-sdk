@@ -1,7 +1,7 @@
 // Plan agility-99: from every place a run may be started again, with any food, some phase takes the bot on.
 import { describe, expect, test } from 'bun:test';
 import { type PlanView } from '../../lib/plan';
-import type { EndedRun } from '../../lib/task';
+import type { EndedRun, TaskResult } from '../../lib/task';
 import plan from '../../plans/agility-99';
 import laps from '../../plans/agility-wilderness';
 
@@ -130,7 +130,7 @@ describe('plan agility-99', () => {
             expect(pick({ ...PLACES.door, ...wild, rested: 1 })).toBe(course);
             for (const name of [course, 'enter']) {
                 const { onFail, counts } = p.phases.find(q => (q.name ?? q.task.name) === name)!;
-                const ended = { status: 'failed', code: 'attacked' } as EndedRun;
+                const ended = { status: 'failed', code: 'attacked' } as TaskResult;
                 const v = view({ ...PLACES.door, food: 20, agility: 60 });
                 expect([name, typeof onFail === 'function' && onFail(ended, v)]).toEqual([name, 'retry']);
                 expect(counts!(ended, v)).toEqual(['attacked']);

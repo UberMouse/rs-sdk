@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import { definePlan, phase } from '../../lib/plan';
 import { ESCAPE_PHASE } from '../../lib/plan/escape';
 import { isAttacked } from '../../lib/interrupts';
+import type { TaskDef } from '../../lib/task';
 import travel from '../../tasks/travel';
 import waitTask from '../../tasks/wait';
 import { PvpDriver, type PvpOptions } from '../pvp';
@@ -86,7 +87,7 @@ describe('a flee that arrives under fire', () => {
 
     test('dragged off the tile by auto-retaliate and walking back, it still ends', async () => {
         // no prayer against it: every blow draws the bot a step off, every walk back is another step
-        const r = await simulate(travel, {
+        const r = await simulate(travel as unknown as TaskDef, {
             driver: new PvpDriver({
                 at: { x: 2872, z: 3589 },
                 monsters: [thrower],
