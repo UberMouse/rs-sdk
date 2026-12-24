@@ -1,5 +1,6 @@
 import { z } from 'zod/v4';
 import { epilogue, EPILOGUE_GRACE_TICKS, EPILOGUE_TICKS } from '../lib/epilogue';
+import { FLICK_PRAYERS } from '../lib/prayer-flick';
 import { defineTask } from '../lib/task';
 import { stuckWindowMs } from '../lib/watchdog';
 
@@ -44,6 +45,7 @@ export default defineTask({
     silent: [STEP_TICKS],
     stepTimeoutMs: stuckWindowMs(STEP_TICKS),
     startInCombat: () => true,
+    holdsPrayers: () => FLICK_PRAYERS,
     allow: ['low-hp'],
     allowWilderness: () => 'leaves',
     outcomes: {

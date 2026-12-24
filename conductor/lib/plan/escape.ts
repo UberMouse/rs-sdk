@@ -13,7 +13,7 @@ import type { TaskResult } from '../task';
 import { FLICK_PRAYERS } from '../prayer-flick';
 import { chebyshev } from '../util';
 import { endApart, type FinishedRun, runPhase } from './phase-run';
-import { ownPrayersOn } from './own-prayers';
+import { giveOwedProtections, ownPrayersOn } from './own-prayers';
 import { type PlanEnd, type PlanRun, stateOrNull } from './run';
 
 /**
@@ -108,6 +108,7 @@ function escapeEnd(name: string, r: TaskResult): PlanEnd | null {
 async function disengage(run: PlanRun): Promise<TaskResult> {
     const safe = run.safe.spot();
     const poisonedAt = run.safe.poisonedAt?.();
+    giveOwedProtections(run);
     const prayed = ownPrayersOn(run);
     const before = stateOrNull(run);
     const params = {

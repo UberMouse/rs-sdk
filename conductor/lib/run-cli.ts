@@ -3,6 +3,7 @@
 // the CLI's process handling so tests can reach them.
 import { BUILD } from './build';
 import { Ran } from './ran';
+import type { OwedPrayer } from './owed-prayers';
 import type { Way } from './way';
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
@@ -534,6 +535,9 @@ export interface LiveRunOptions extends ResultBase {
     walkSpells?: WalkSpells;
     /** The plan's `ways`, recorded with the run's inputs (RunInputs.ways). */
     ways?: readonly Way[];
+    /** The prayers owed by the runs before it, and that its own are seen to after it, recorded with its inputs (RunInputs). */
+    owedPrayers?: readonly OwedPrayer[];
+    prayersGoOn?: boolean;
     /** The process's run start is still pending (ExecuteOptions.runStart), recorded with the run's inputs. */
     runStart?: boolean;
 }
@@ -575,6 +579,8 @@ export function openLiveRun(sdk: BotSDK, o: LiveRunOptions): LiveRun {
             ...(o.carry && { carry: o.carry }),
             ...(o.walkSpells && { walkSpells: o.walkSpells }),
             ...(o.ways && { ways: o.ways }),
+            ...(o.owedPrayers && { owedPrayers: o.owedPrayers }),
+            ...(o.prayersGoOn && { prayersGoOn: true as const }),
             ...(o.runStart && { runStart: true as const }),
         },
         o.warn,

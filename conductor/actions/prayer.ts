@@ -39,6 +39,9 @@ export function* setPrayer(ctx: ActionContext, name: string, on: boolean): Op<Pr
     const index = prayerIndex(name);
     if (index === undefined)
         return { ok: false, reason: 'unknown', message: `No prayer called ${name} (${PRAYERS.join(', ')})` };
+    // A click is a toggle: behind one still landing it would undo it.
+    if (ctx.prayerLanding?.(index))
+        yield* wait(`last clicks on ${PRAYERS[index]}`, () => !ctx.prayerLanding!(index), PRAYER_WAIT_TICKS);
     const s = ctx.state();
     if (prayerActive(s, index) === on) return { ok: true, changed: false };
     if (on) {

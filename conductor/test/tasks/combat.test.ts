@@ -2535,7 +2535,7 @@ describe('combat: prayer flick', () => {
     });
 
     test('onEnd turns the prayer off again when a late flick on switched it back on', async () => {
-        // The first off lands, then reads as on again two ticks after the send, where onEnd re-reads (the flick's late on); the second sticks.
+        // The first off lands, then it reads as on again two ticks after the send (the flick's late on); the second sticks.
         const sentAt: number[] = [];
         const flick = flickReact();
         const react: TimelineOptions['react'] = (action, state) => {
@@ -2543,13 +2543,13 @@ describe('combat: prayer flick', () => {
                 return flick?.(action, state);
             const sent = state.tick;
             sentAt.push(sent);
-            const first = sentAt.length === 1;
+            const first = () => sentAt.length === 1;
             return s => ({
                 ...s,
                 prayers: {
                     ...s.prayers,
                     activePrayers: s.prayers.activePrayers.map((v, i) =>
-                        i === action.prayerIndex ? first && s.tick === sent + 2 : v,
+                        i === action.prayerIndex ? first() && s.tick >= sent + 2 : v,
                     ),
                 },
             });
@@ -2609,6 +2609,7 @@ describe('combat: prayer flick', () => {
             react: flickReact(),
             externalStop: s => (s.tick >= 14 ? 'until met' : null),
             handsOver: () => taken,
+            prayersGoOn: taken,
         });
 
     describe("keepPrayersOn: 'next-fight'", () => {
@@ -2809,7 +2810,10 @@ describe('combat: prayers', () => {
     test('a toggle that will not turn the prayer off at the end is logged', async () => {
         const r = await simulate(combat, { params, timeline: tab(kill(coop, 40, 6)), react: onOnly, stops: xp(25) });
         expect(r.result.reason).toBe('reached +25 Attack xp');
-        expect(logged(r)).toContain('could not turn Protect from Melee off: Protect from Melee did not turn off');
+        const clicks = r.sends.filter(s => s === 'Protect from Melee off').length;
+        expect(clicks).toBeGreaterThan(2);
+        expect(logged(r)).toContain(`Protect from Melee is still on: off again (click ${clicks})`);
+        expect(logged(r)).toContain('prayers still on after the run: Protect from Melee');
     });
 
     test('a level-up page open when the run stops does not keep the prayer on', async () => {

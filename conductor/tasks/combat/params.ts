@@ -621,7 +621,9 @@ export const Params = z
                     "an earlier phase kept on, or already on at the start, is not this run's: a later combat phase never " +
                     'turns it off, only the `prayer` task does. ' +
                     "`'next-fight'`: only when the run ends in a fight that the plan's next phase goes on with; at a stop " +
-                    "or the plan's end they go off, and also after a next phase that did not fight after all.",
+                    "or the plan's end they go off, and also after a next phase that did not fight after all. " +
+                    'False: the run ends without waiting for the clicks off, and a protection prayer against what still attacks the ' +
+                    'bot stays on through the next phases until nothing does (lib/owed-prayers.ts).',
             ),
         fightBack: z
             .boolean()
@@ -748,8 +750,8 @@ export interface CombatMemory {
     levelUpClickedAtTick: number | null;
     /** The prayers this run clicked on, which `onEnd` turns off again (a prayer already on at the start is not ours). */
     prayersTurnedOn: string[];
-    /** One of those clicks is on its way: a run cut off now ends before the state shows the prayer. */
-    prayerPending: boolean;
+    /** The one whose click is on its way: a run cut off now ends before the state shows the prayer. */
+    prayerPending: string | null;
     /** The NPC the bot is fighting (the cast step's `engaged` is its own local), until the fight is seen to end (a kill when it is gone or at 0 HP). */
     fightTarget: { index: number; name: string } | null;
     /** The NPC (and tick) a finisher was last used on, for FINISH_COOLDOWN_TICKS. */

@@ -516,6 +516,8 @@ export default defineTask({
         return null;
     },
 
+    holdsPrayers: p => (p.protect ? [p.protect] : []),
+
     // The walk out takes far longer than cleanup should: it is here so that a stop or a failure gets it too.
     *onEnd(ctx) {
         yield* leave(ctx);

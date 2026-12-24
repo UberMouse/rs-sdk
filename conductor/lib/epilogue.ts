@@ -359,8 +359,22 @@ export function threats(s: BotWorldState): BotWorldState['nearbyNpcs'] {
     return [...recentHitters(s), ...facing];
 }
 
+/** The styles (lib/combat-data.ts npcAttack) of the `threats`, in their order. */
+const threatStyles = (s: BotWorldState): HitStyle[] =>
+    threats(s).flatMap(n => {
+        const all = npcAttack(n.name).styles;
+        // An NPC with both hits in melee only beside the bot.
+        return (n.distance > 1 ? all.find(x => x !== 'melee') : undefined) ?? all[0] ?? [];
+    });
+
+/** The protection prayers (their indices) that stop any of what may be hitting the bot; none with no attacker to read. */
+export function protectionsAgainst(s: BotWorldState): number[] {
+    const way = wayPrayerAt(s);
+    return way === null ? threatStyles(s).map(style => prayerIndex(PROTECT[style])!) : [way];
+}
+
 /**
- * The protection prayer (its index) against what is hitting the bot: the styles (lib/combat-data.ts npcAttack) of the
+ * The protection prayer (its index) against what is hitting the bot: the styles of the
  * NPC of each recent hit and of those facing it, a ranged or magic one first (walking does not stop those, and a hit's
  * NPC is only the one the bot faced). In a dangerous stretch (lib/way.ts) its prayer, whatever hits. Null with no attacker
  * to read, or a prayer the bot cannot turn on.
@@ -368,11 +382,7 @@ export function threats(s: BotWorldState): BotWorldState['nearbyNpcs'] {
 export function protectionAgainst(s: BotWorldState): number | null {
     const way = wayPrayerAt(s);
     if (way !== null) return way;
-    const styles = threats(s).flatMap(n => {
-        const all = npcAttack(n.name).styles;
-        // An NPC with both hits in melee only beside the bot.
-        return (n.distance > 1 ? all.find(x => x !== 'melee') : undefined) ?? all[0] ?? [];
-    });
+    const styles = threatStyles(s);
     const style = styles.find(x => x !== 'melee') ?? styles[0];
     const index = style && prayerIndex(PROTECT[style]);
     if (index === undefined) return null;

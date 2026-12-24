@@ -44,20 +44,22 @@ export interface SettleProtection {
  * The protection of one wait that starts in `start`. None when any prayer is on there: it belongs to the task or its
  * plan, and a flick of ours beside another prayer would drain. A run that flicks its own (`flicks`) with none on (it ended
  * on the way to its fight) is protected like any other; a click of its own may still be landing then.
- * `held` are the prayers the plan's ways have on (null: a run without ways): flicked as its own, and left on in their
- * stretch, where the plan's next walk needs them.
+ * `held` are the prayers the plan's ways, or a fight before this run, have on (null: neither): flicked as its own, and left on in
+ * their stretch, where the plan's next walk needs them. `owed` are on their way off (lib/owed-prayers.ts): nobody's any more.
  */
 export function settleProtection(
     start: BotWorldState,
     flicks: boolean,
     held: readonly string[] | null = null,
+    owed: readonly string[] = [],
 ): SettleProtection {
     const key = {};
     const ours = new Set<number>((held ?? []).map(name => prayerIndex(name)!));
     let sentAt = flicks ? start.tick : -Infinity;
     let unseen = 0;
     const left = (s: BotWorldState) => [...ours].filter(i => prayerActive(s, i)).map(i => PRAYERS[i]!);
-    if (prayersOn(start).some(name => !held?.includes(name))) return { guards: [], *off() {}, left };
+    if (prayersOn(start).some(name => !held?.includes(name) && !owed.includes(name)))
+        return { guards: [], *off() {}, left };
 
     const due = (s: BotWorldState): number | null => {
         if (left(s).length > 0) unseen = 0;

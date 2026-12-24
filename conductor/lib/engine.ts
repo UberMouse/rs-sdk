@@ -14,7 +14,7 @@ import type { WalkWorld } from './walk-graph';
 import { clearStrayChoice, dismiss, leftoverModal, strayChoice } from '../actions/dismiss';
 import { eat } from '../actions/eat';
 import { closeModalUntil } from '../actions/modal';
-import { PRAYERS, setPrayer } from '../actions/prayer';
+import { prayerActive, prayerIndex, PRAYERS, setPrayer } from '../actions/prayer';
 import { type Command, log, type Op, ticks, wait } from '../core/op';
 import { type BankMemory, bankMemory, watchBank } from './bank-memory';
 import { sleep } from './env';
@@ -32,8 +32,9 @@ import {
     retaliateGuard,
     wildernessGuard,
 } from './interrupts';
+import { type OwedPrayer, OwedPrayers } from './owed-prayers';
 import { unknownParamsReason } from './param-keys';
-import { PRAYER_FLICK } from './prayer-flick';
+import { flickedBefore, PRAYER_FLICK } from './prayer-flick';
 import { refusedRail } from './refused';
 import { defenceless, type SettleProtection, settleProtection } from './settle-protect';
 import { endWorld, gainsSince, inventoryCounts, runLedger, tickRateLog } from './run-ledger';
@@ -104,6 +105,8 @@ export const LEFTOVER_CLOSE_TICKS = 5;
  * Ticks a `done` run that ends in a fight waits for it to end (60 s: long enough for one slow kill).
  */
 export const SETTLE_TICKS = 100;
+/** Ticks a run with none after it waits for its prayers to go off: the click, and two more where it did not take. */
+const OWED_TICKS = 12;
 
 /**
  * The HP floor of `TaskDef.holdsDialog`: the hold widens the low-hp eat window from 50% of max HP down to
@@ -200,6 +203,10 @@ export interface ExecuteOptions {
     walkSpells?: WalkSpells;
     /** The plan's dangerous ways (PlanDef.ways): their guards run beside the task's; recorded with the run's inputs, as `bank` is. */
     ways?: readonly Way[];
+    /** The prayers the plan's runs before this one left to be switched off (lib/owed-prayers.ts); recorded with the run's inputs, as `bank` is. */
+    owedPrayers?: readonly OwedPrayer[];
+    /** Another run sees to the prayers this one owes (TaskResult.prayersOwed); without it the run waits for them at its end. */
+    prayersGoOn?: boolean;
     /** The process's run start, still pending or not (RunStart); recorded with the run's inputs, as `bank` is. */
     runStart?: RunStart;
     botName: string;
@@ -395,7 +402,22 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
     // The params' own guards count with the task's: their names and outcome codes are checked and mapped alike.
     const { prayers: kept = [] } = (parsed.success ? parsed.data : {}) as { prayers?: string[] };
     const ways = wayGuards(opts.ways ?? [], kept);
-    const paramGuards = [...(parsed.success ? (def.guardsFor?.(parsed.data) ?? []) : []), ...ways.guards];
+    let protection: SettleProtection | null = null;
+    const given = opts.owedPrayers ?? [];
+    const heldPrayers = (parsed.success ? def.holdsPrayers?.(parsed.data) : undefined) ?? [];
+    const owed = new OwedPrayers(given, {
+        held: heldPrayers,
+        others: s => [...ways.left(s), ...(protection?.left(s) ?? [])],
+        goesOn: !!opts.prayersGoOn,
+    });
+    const paramGuards = [
+        ...(parsed.success ? (def.guardsFor?.(parsed.data) ?? []) : []),
+        ...ways.guards,
+        ...(given.length > 0 ? [owed.guard] : []),
+    ];
+    // A flick of a prayer whose last clicks may still be landing goes by them as by its own.
+    const lastClicks = given.filter(o => heldPrayers.some(name => prayerIndex(name) === prayerIndex(o.name)));
+    if (lastClicks.length > 0) flickedBefore(parsed.data as object, Math.max(...lastClicks.map(o => o.at)));
     try {
         stuckAfterMs = taskStuckWindowMs(def);
         checkOutcomes(`task "${def.name}"`, def.outcomes);
@@ -480,6 +502,7 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
         ...(opts.walkSpells && { walkSpells: opts.walkSpells }),
         ...(bankSeen && { bank: bankCount(bankSeen) }),
         noteBank: note => driver.noteBank(note),
+        prayerLanding: index => owed.landing(index, driver.state()),
         robbed,
         ...(opts.carry && { carry: new HeldQueue(opts.carry) }),
         stepTicksLeft: () => (opStartTick === null ? undefined : opStartTick + stepBudgetTicks - driver.state().tick),
@@ -566,7 +589,7 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
         const cleanup = def[hook];
         if (!cleanup || !parsed.success) return;
         try {
-            await interpret(cleanup(ctx, { fightTaken }), { driver: view });
+            await interpret(cleanup(ctx, { fightTaken, prayers: owed }), { driver: view });
         } catch (e) {
             say(`${hook} failed: ${errMessage(e)}`);
         }
@@ -583,7 +606,6 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
      * an eat with no Prayer points left ends it while the attack goes on: the next phase fights on or gets away, and a plan
      * whose next phase is refused under attack disengages (plan/escape.ts).
      */
-    let protection: SettleProtection | null = null;
     const settle = async (end: End): Promise<End> => {
         const from = driver.state().tick;
         const settled = (s: BotWorldState): End => ({
@@ -592,10 +614,13 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
                 ? `${end.reason}; still in combat after ${SETTLE_TICKS} ticks`
                 : `${end.reason}; fight settled in ${s.tick - from} ticks`,
         });
+        const start = driver.state();
+        const handed = [...ways.left(start), ...owed.notHeld(start, true)];
         protection = settleProtection(
-            driver.state(),
+            start,
             paramGuards.some(g => g.name === PRAYER_FLICK),
-            opts.ways?.length ? ways.left(driver.state()) : null,
+            opts.ways?.length || handed.length > 0 ? handed : null,
+            owed.notHeld(start, false),
         );
         const { left: ours } = protection;
         // The run's own flick stands back for the protection's: two of them would click the same prayer.
@@ -641,6 +666,31 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
         } catch (e) {
             say(`could not wait for the prayer: ${errMessage(e)}`);
         }
+    };
+
+    /**
+     * With no run after this one: waits until the prayers it owes are off, under the shared guards, as the bot may still be
+     * attacked (a low one eats). Best effort: never throws.
+     */
+    const landOwed = async () => {
+        const start = stateOrNull();
+        owed.taskOver();
+        const done = (s: BotWorldState) => !s.inGame || owed.left(s).every(o => o.kept);
+        if (!start || done(start)) return;
+        try {
+            const active = [...shared, owed.guard].map(wrap);
+            for (;;) {
+                const left = OWED_TICKS - (driver.state().tick - start.tick);
+                if (left <= 0 || done(driver.state())) break;
+                const r = await interpret(wait('prayers off', done, left), { driver: view, guards: active, firedAt });
+                if (r.kind !== 'aborted' || endOf(r.by, r.outcome)) break;
+            }
+        } catch (e) {
+            say(`could not wait for the prayers to go off: ${errMessage(e)}`);
+        }
+        const s = stateOrNull();
+        const on = s ? owed.left(s).filter(o => !o.kept && prayerActive(s, prayerIndex(o.name)!)) : [];
+        if (on.length > 0) ctx.log(`prayers still on after the run: ${on.map(o => o.name).join(', ')}`);
     };
 
     /** Switches the wait's protection off, best effort: never throws. */
@@ -700,6 +750,7 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
         const danger = status !== 'done' && !!stateOrNull() && isAttacked(driver.state());
         if (protection && !danger) await dropProtection(protection);
         await runCleanup('onEnd', fightTaken);
+        if (!opts.prayersGoOn) await landOwed();
         // A failed run that leaves the bot in danger waits for nothing more: the epilogue starts only after the result.
         const left = stateOrNull();
         const urgent = status !== 'done' && !!left && inDanger(left);
@@ -710,6 +761,7 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
         const s = stateOrNull();
         const gains = gainsSince(ledger, s);
         const prayersLeftOn = s ? [...new Set([...(protection?.left(s) ?? []), ...ways.left(s)])] : [];
+        const prayersOwed = s ? owed.left(s) : given;
         const extra = parsed.success ? readDiagnostics() : {};
         if (teleportsLeftOut) extra.diagnostics = { ...extra.diagnostics, teleportsLeftOut };
         const result: TaskResult = {
@@ -736,6 +788,7 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
             ...(extra.warnings && extra.warnings.length > 0 && { warnings: extra.warnings }),
             ...(keepsDialog && { holdsDialog: true as const }),
             ...(prayersLeftOn.length > 0 && { prayersLeftOn }),
+            ...(prayersOwed.length > 0 && { prayersOwed: [...prayersOwed] }),
         };
         for (const w of extra.warnings ?? []) say(`warning: ${w}`);
         emit({ type: 'result', ...result });
