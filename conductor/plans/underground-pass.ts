@@ -31,6 +31,7 @@ import {
     op,
     posZ,
     questSteps,
+    ran,
     raw,
     rep,
     said,
@@ -76,6 +77,15 @@ const PROTECT = {
     flick: 'Protect from Melee',
     foodless: true,
 } as const;
+
+/**
+ * Sir Jerro's gift is seven slots and falls to the ground without them. Its two pies and the Prayer potion stay, and
+ * what the cavern hands out after it took up to ten slots more in the runs.
+ */
+const GIFT_SLOTS = 13;
+/** Regicide's first bank visit puts it away. */
+export const GIFT = exact('Prayer potion(2)', 'Sir Jerro gives this one');
+const GIFT_SPARE = exact(['Attack potion(2)', 'Stew', 'Bread'], 'Sir Jerro gives these');
 
 const obj = (name: string): number => {
     const id = configId('obj', name);
@@ -300,6 +310,33 @@ const tale = story<PlaceName>(places, [
         any(doorOpen, thrown, 'Unicorn horn'),
         'ruins',
         search('horn', 'Smashed cage', undefined, { on: [2371, 9603], retry: 3 }),
+    ),
+    // once, and only before the skull door opens: food, and the Prayer potion(2) that Legends' Quest wants
+    beat<PlaceName>(
+        'paladin-gift',
+        any(
+            doorOpen,
+            thrown,
+            ran('paladin-gift').ge(2),
+            did('paladin-gift').some,
+            GIFT,
+            ...BADGES.map(heldId),
+            v => v.free < GIFT_SLOTS,
+        ),
+        'paladins',
+        talk('paladin-gift', who('Sir Jerro', [2424, 9719, 14, 0]), { skip: 2 }),
+    ),
+    beat<PlaceName>(
+        'gift-spare',
+        any(doorOpen, not(any(...GIFT_SPARE))),
+        undefined,
+        task(
+            'gift-spare',
+            items,
+            v => ({ drop: GIFT_SPARE.filter(i => v.inv(i) > 0).map(item => ({ item: exactName(item).source })) }),
+            [],
+            { skip: 2 },
+        ),
     ),
     paladin(1, 'Sir Carl'),
     paladin(0, 'Sir Jerro'),

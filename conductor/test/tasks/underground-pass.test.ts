@@ -14,6 +14,11 @@ const run = (states: ReturnType<World['build']>[], to: string) =>
 const atBridge = () => bot(2448, 9716).npc('Koftik', 2447, 9716, { options: ['Talk-to'] });
 const spades = { id: configId('obj', 'spade')! };
 
+const fed = (x: number, z: number, hp: number) =>
+    bot(x, z)
+        .player({ hp, maxHp: 64 })
+        .inv('Swordfish', 2, { id: configId('obj', 'swordfish')!, options: [{ text: 'Eat', opIndex: 1 }] });
+
 describe('underground-pass', () => {
     test('climbs the first rockslide and is done in the section it asked for', async () => {
         const r = await run([rock(bot(2479, 9721)).build(), rock(bot(2477, 9721)).tick(3).build()], 'slide');
@@ -94,6 +99,17 @@ describe('underground-pass', () => {
         expect(walks[1]!.z).not.toBe(9677);
     });
 
+    test('it eats in the pit though the damage of the fall shows a tick late', async () => {
+        const pit = (tick: number) =>
+            fed(2395, 9561, 46)
+                .tick(tick)
+                .message("It's a trap!")
+                .loc('Protruding rocks', 2395, 9560, { id: locId('upass_grilltrap_hand_holds'), options: ['Climb'] })
+                .build();
+        const r = await run([fed(2477, 9677, 46).build(), pit(1), pit(2)], 'traps');
+        expect(r.sends.filter(x => /Swordfish|Climb/.test(x))[0]).toMatch(/Swordfish/);
+    });
+
     test('the next walk of the same character knows the band that dropped it', async () => {
         const r = await run([bot(2477, 9677).build()], 'traps');
         const walks = r.commands.flatMap(c => (c.type === 'send' && c.action.type === 'walkTo' ? [c.action] : []));
@@ -104,7 +120,7 @@ describe('underground-pass', () => {
         const w = bot(2395, 9561)
             .player({ hp: 40, maxHp: 74 })
             .loc('Protruding rocks', 2395, 9560, { id: locId('upass_grilltrap_hand_holds'), options: ['Climb'] })
-            .inv('Cooked rabbit', 1, { id: configId('obj', 'cooked_rabbit')!, options: ['Eat'] });
+            .inv('Cooked rabbit', 1, { id: configId('obj', 'cooked_rabbit')!, options: [{ text: 'Eat', opIndex: 1 }] });
         const r = await run([w.build()], 'traps');
         expect(r.sends[0]).toBe('Climb Protruding rocks');
     });

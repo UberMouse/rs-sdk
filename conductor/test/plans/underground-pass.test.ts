@@ -69,7 +69,14 @@ describe('underground-pass: the orbs to the skull door', () => {
         expect(next({ at: 'boulder', stage: 3, pack: KIT })).toBe('railing');
         expect(next({ at: 'boulder', stage: 3, pack: [...KIT, 'caverailing'] })).toBe('boulder');
         expect(next({ at: 'ruins', stage: 4, pack: KIT })).toBe('horn');
-        expect(next({ at: 'paladins', stage: 4, pack: [...KIT, 'unicorn_horn'] })).toBe('paladin-2');
+        const horned = [...KIT, 'unicorn_horn'];
+        expect(next({ at: 'paladins', stage: 4, pack: horned })).toBe('paladin-gift');
+        // had in this run, refused twice, held after a restart, or no room for it
+        expect(next({ at: 'paladins', stage: 4, pack: horned, done: ['paladin-gift'] })).toBe('paladin-2');
+        expect(next({ at: 'paladins', stage: 4, pack: [...horned, '2doseprayerrestore'] })).toBe('paladin-2');
+        expect(next({ at: 'paladins', stage: 4, pack: [...horned, 'paladinbadge2'] })).not.toBe('paladin-gift');
+        expect(next({ at: 'paladins', stage: 4, pack: [...horned, '2doseprayerrestore', 'stew'] })).toBe('gift-spare');
+        expect(next({ at: 'paladins', stage: 4, pack: [...horned, ...FISH] })).toBe('paladin-2');
         expect(next({ at: 'well', stage: 4, pack: [...KIT, 'unicorn_horn', ...BADGES] })).toBe('offerings');
     });
 });

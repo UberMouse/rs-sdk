@@ -50,8 +50,10 @@ import {
     wieldBest,
     within,
 } from '@conductor/plans/lib/quest-steps';
+import { GIFT } from '@conductor/plans/underground-pass';
 import { beat, story } from '@conductor/plans/lib/story';
 import { against } from '@conductor/plans/lib/weapon';
+import bankTask from '@conductor/tasks/bank';
 import isafdar from '@conductor/tasks/isafdar';
 import journal from '@conductor/tasks/journal';
 import still from '@conductor/tasks/regicide-still';
@@ -429,6 +431,8 @@ export default questSteps(ID, {
         ),
         talk('lathas-end', LATHAS, [reported, metArianwyn, outside]),
         // --- the start ---
+        // Sir Jerro's Prayer potion from the Pass is for Legends' Quest
+        task('bank-gift', bankTask, { deposit: [{ item: GIFT }] }, [outside, GIFT, not(killed)], { skip: 2 }),
         bank(
             'kit',
             undefined,

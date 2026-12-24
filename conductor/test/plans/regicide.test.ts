@@ -32,6 +32,7 @@ const next = ({ at, ...c }: Omit<QuestCase, 'at'> & { at: keyof typeof PLACES })
 describe('regicide: before the forest', () => {
     test('the kit, then the castle, where the messenger is waited for', () => {
         expect(next({ at: 'ardougne', stage: 0 })).toBe('kit');
+        expect(next({ at: 'ardougne', stage: 0, pack: ['2doseprayerrestore'] })).toBe('bank-gift');
         const pack = [...PASS_KIT, ...RUNES, 'ball_of_wool:4', 'adamant_pickaxe', ...FISH];
         expect(next({ at: 'ardougne', stage: 0, pack })).toBe('to-castle');
         expect(next({ at: 'castle', stage: 0, pack })).toBe('messenger');

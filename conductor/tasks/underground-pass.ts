@@ -92,7 +92,8 @@ const SCAN_RADIUS = 60;
 const ROUTED_WITHIN = 12;
 const NEARER_TILES = 6;
 const SPOT_TOLERANCE = 1;
-/** A fall costs 15 every time: with more than this the bot has 16 left after two more, with nothing eaten between. */
+const FALL_DAMAGE = 15;
+/** A fall costs that every time: with more than this the bot has 16 left after two more, with nothing eaten between. */
 const SAFE_FOR_TWO_FALLS = 45;
 
 const TRIES = failStreak({ name: 'tries', limit: 25, worstTicks: OBSTACLE_WAIT_TICKS, what: 'tries' });
@@ -122,6 +123,8 @@ const Params = z.object({
 type Params = z.infer<typeof Params>;
 interface Memory {
     falls: number;
+    /** What the last fall leaves at the most: the state of the landing still shows the Hitpoints from before it. */
+    hpAfterFall: number;
     misses: Record<string, number>;
 }
 type Ctx = TaskContext<Params, Memory>;
@@ -351,6 +354,7 @@ function* walkLeg(ctx: Ctx, { to, tries }: GridLeg): Op<Outcome> {
     const w = yield* wait(`grid (${to.x}, ${to.z})`, s => there(s) || fell(s), LEG_WAIT_TICKS);
     if (fell(w.state)) {
         ctx.memory.falls++;
+        ctx.memory.hpAfterFall = hp(w.state) - FALL_DAMAGE;
         if (tries) gridOf(ctx).grid = learned(gridOf(ctx).grid, tries, false);
         yield* log(`grid: fell on the way to (${to.x}, ${to.z})`, { bands: gridOf(ctx).grid });
         yield* wait('the pit', s => inPit(tileOf(s)), CLIMB_WAIT_TICKS);
@@ -402,8 +406,9 @@ function* crossOver(ctx: Ctx, c: Crossing): Op<Outcome> {
 function* climbOut(ctx: Ctx): Op<Outcome> {
     // Nothing else hits it down here, and the next fall takes as much again: the low-HP guard alone would let it go up with 31.
     const food = bite(ctx.state());
-    if (hp(ctx.state()) <= SAFE_FOR_TWO_FALLS && food) {
+    if (Math.min(hp(ctx.state()), ctx.memory.hpAfterFall) <= SAFE_FOR_TWO_FALLS && food) {
         const ate = yield* eat(ctx, food, EAT_ATTEMPT_TICKS);
+        ctx.memory.hpAfterFall = Infinity;
         if (!ate.ok) yield* log(`pit: could not eat: ${ate.message}`);
         else return;
     }
@@ -457,6 +462,7 @@ export default defineTask({
     params: Params,
     memory: (): Memory => ({
         falls: 0,
+        hpAfterFall: Infinity,
         misses: {},
     }),
     // Kalrag's spiders follow the bot: the walk is what leaves them behind.
