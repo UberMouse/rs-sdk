@@ -62,7 +62,7 @@ All four verified. [v 2026-12-24 ntqa local]
 ### Disposing of the Sheep
 
 1. Use the feed on a sheep in the pen (it is not used up).
-2. Take its bones: they lie for half the time of other loot.
+2. Take its bones: they lie for half the time of other loot. Keep a slot free for each: they come one at a time, and with a full pack they stay where they are till they are gone. [v 2026-12-24 ntqa local]
 3. Burn the bones in the nearby furnace to prevent further contamination.
 
 ### Completing the Quest

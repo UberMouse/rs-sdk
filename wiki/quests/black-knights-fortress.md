@@ -38,6 +38,8 @@ Plan `conductor/plans/black-knights-fortress.ts`, 588 and 590 ticks from the cen
 - The grill and the hole are in two parts of the fortress that no inside way joins. [v 2026-12-24 ntqa local]
   - **Grill:** guards' door (3016, 3513), push the wall (3016, 3517), up the ladder and the next to the roof (3016, 3518), over it, down to (3020, 3515) on floor 1, up again and down on the east side to the grill (3025, 3507), used from (3025, 3508).
   - **Hole:** the banquet hall's door (3020, 3515), "I don't care. I'm going in anyway.", the ladder at the north side up to the passage (3026, 3517), push the wall (3030, 3510), the hole (3031, 3507).
+  - The hall's ladder ends in the passage (3022 to 3031, 3517) itself. The rooms west of it on that floor belong to the grill's side: taken for the hole's, they cost a round over the roof, 200 ticks. [v 2026-12-24 ntqa local]
+- While a guard hits, the quest journal does not open: whoever has to read how far the quest is leaves the hall first. [v 2026-12-24 ntqa local]
 - The hall's Black Knights (level 33) attack whoever comes in, and come again: run past, do not fight. At Defence 86 they cost no food. [v 2026-12-24 ntqa local]
 - The way out from the hole is a teleport, once "You hear the witch groan in dismay" has come: a cast during the scene before is dropped. [v 2026-12-24 ntqa local]
 - The cabbage must be the normal one (obj 1965); the Draynor `magic_cabbage` is refused (`quest_blackknight.rs2`). It is food too, so carry a second. [v 2026-12-24 ntqa local]
