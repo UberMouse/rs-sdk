@@ -88,7 +88,7 @@ describe('underground-pass', () => {
             .message("It's a trap!")
             .loc('Protruding rocks', 2395, 9560, { id: locId('upass_grilltrap_hand_holds'), options: ['Climb'] });
         const r = await run(
-            [bot(2477, 9677).build(), pit.tick(1).build(), pit.tick(2).build(), bot(2477, 9677).tick(4).build()],
+            [bot(2477, 9677).build(), ...[1, 2, 3, 4].map(t => pit.tick(t).build()), bot(2477, 9677).tick(6).build()],
             'traps',
         );
         const walks = r.commands.flatMap(c => (c.type === 'send' && c.action.type === 'walkTo' ? [c.action] : []));
@@ -100,13 +100,13 @@ describe('underground-pass', () => {
     });
 
     test('it eats in the pit though the damage of the fall shows a tick late', async () => {
-        const pit = (tick: number) =>
-            fed(2395, 9561, 46)
+        const pit = (tick: number, hp: number) =>
+            fed(2395, 9561, hp)
                 .tick(tick)
                 .message("It's a trap!")
                 .loc('Protruding rocks', 2395, 9560, { id: locId('upass_grilltrap_hand_holds'), options: ['Climb'] })
                 .build();
-        const r = await run([fed(2477, 9677, 46).build(), pit(1), pit(2)], 'traps');
+        const r = await run([fed(2477, 9677, 46).build(), pit(1, 46), pit(2, 31), pit(3, 31)], 'traps');
         expect(r.sends.filter(x => /Swordfish|Climb/.test(x))[0]).toMatch(/Swordfish/);
     });
 
