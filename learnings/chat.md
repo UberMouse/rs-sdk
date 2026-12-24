@@ -42,6 +42,9 @@ by default, and doesn't disturb the `getNewChat()` cursor.
   `{ truncated, filtered, finalText }` so you know if it was clipped/censored.
 - `sdk.say(longText)` — auto-chunks onto word boundaries and sends in order.
   Use this for anything that might exceed the cap.
+- 100 public messages per account in a rolling 24 hours go to the whole server; after that only nearby players see them,
+  until older ones age out. The sender is told once. Private messages are not counted (`GlobalChatThrottle.ts`,
+  `MessagePublicHandler.ts:52`). [server data, unverified in game 2026-12-24]
 
 ## Message anatomy
 

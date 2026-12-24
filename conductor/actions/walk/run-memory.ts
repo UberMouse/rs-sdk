@@ -28,6 +28,11 @@ export interface RunMemory {
      * nothing moved the bot, or their stand cannot be walked to. The next walk step does not plan through them again.
      */
     avoid: Map<string, string>;
+    /**
+     * Those of `avoid` whose stand the bot stuck on the walk to: where it stood then, and whether they were planned again.
+     * What it stuck at may be behind it, or gone, once it stands elsewhere.
+     */
+    stuck: Map<string, { name: string; at: Tile; again: boolean }>;
     /** The moves whose loc stayed in place while every click on it was discarded, on one walk: a second is enough. */
     stayed: Set<string>;
     /** The walks in a row each teleport did nothing on, without a word. */
@@ -52,6 +57,7 @@ export function runMemory(ctx: ActionContext): RunMemory {
     if (!m) {
         m = {
             avoid: new Map(),
+            stuck: new Map(),
             stayed: new Set(),
             silent: new Map(),
             lacking: new Map(),

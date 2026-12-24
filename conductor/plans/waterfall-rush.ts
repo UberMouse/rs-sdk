@@ -2,7 +2,9 @@
 // Protect from Melee (Restless Ghost's 28,125 Prayer XP is level 47) through the three places that hunt it: Golrie's
 // cellar, Glarial's tomb and the falls' dungeon. Everything there but the level 16 Skeleton Mages hits in melee
 // (wiki/quests/waterfall-quest.md), so the runs go straight on under attack (`escape`).
-// Starts anywhere on the mainland with the tutorial's Air and Water runes and 12 coins held, its 25 coins banked.
+// Starts anywhere on the mainland with the tutorial's Air and Water runes; first-coins' 12 coins and the 25 banked ones pay for a
+// rope (15) and two runes (8). Fewer (a toll on the way, a death) are made up by the Man at Draynor (`start-coins`): the
+// leg that earned them is met for good by then.
 // The tomb refuses runes, so they are dropped at the tombstone and taken back within the 300 ticks a drop lies there.
 // Runes that are gone (a start more than that after the drop, or any death) are bought again, with coins from Lumbridge's
 // Men: the `again` steps. A death keeps the quest's stage and the runes already on the pillars.
@@ -49,7 +51,6 @@ import { phase, type PlanView } from '@conductor/lib/plan';
 import { inArea } from '@conductor/lib/area';
 import { mayTake } from '@conductor/lib/ground-owner';
 import { place } from '@conductor/lib/places';
-import { FIRST_COINS } from '@conductor/plans/first-coins';
 import interact from '@conductor/tasks/interact';
 import pickup from '@conductor/tasks/pickup';
 import { shopping } from '@conductor/plans/lib/shelves';
@@ -182,9 +183,6 @@ export default questSteps(ID, {
     requires: {
         'Prayer 43+ (Protect from Melee; Restless Ghost gives it)': v => v.level('Prayer') >= 43 || v.questDone(ID),
     },
-    // with the 25 banked ones, for a rope (15) and two runes (8)
-    needs: [{ item: 'Coins', count: FIRST_COINS }],
-    needsUnless: any(begun(ID), 'Rope'),
     until: all(finished(ID), surface),
     fails: { retry: 3 },
     flags: {
@@ -457,6 +455,7 @@ export default questSteps(ID, {
                     MOUNTAIN_FOOT,
                 ),
             ),
+            coinsFromMen('start-coins', [3100, 3279, 11], [banked, '!Rope', poor], not(poor)),
             talk('rope', who('Ned', [3100, 3258, 3, 0]), [banked, '!Rope'], {
                 ch: ['some rope', 'sell me some rope'],
             }),

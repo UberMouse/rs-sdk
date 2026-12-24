@@ -6,8 +6,11 @@
 //       [--full-routes]     the route tests whole, also where the change does not reach them
 //       [--files [f ...]]   only the test files named, or those that import a file named (default: what is uncommitted
 //                           or, with nothing uncommitted, all this branch changed); no whole check
+//       [--list]            only says which test files that is and how long they take; runs nothing and waits for nothing
 //       [--base <ref>]      compare with this ancestor; nearer than the one found here, it makes no whole check
-//       [--again]           run it although the answer is on record
+//       [--again]           run it although the answer is on record, and every test of it, passed before or not.
+//                           --full-routes --again is what a new `main` and the real run need: compared with the last
+//                           commit that had such a run, or every test
 //       [--apart]           in a checkout of its own also when this worktree is on it, whatever is uncommitted here
 //       [--first]           to the front of the queue: only for a check that holds up a landing
 //   bun conductor/tools/check.ts --show <commit|.>   what is on record for it; runs nothing
@@ -46,6 +49,7 @@ import {
     judge,
     merged,
     missing,
+    notForMain,
     type Plan,
     planCheck,
     planFiles,
@@ -78,7 +82,8 @@ import {
 import { noteCheck } from './lib/next-note';
 import { type Checkout, takeCheckout } from './lib/checkout';
 import { TestGraph } from './lib/test-graph';
-import { figuresDir, readFigures, shardsOf } from './lib/test-shards';
+import { Files, keepPass, keptDir, passedAt, prune, reportWrong, sampleOf, wrongPass } from './lib/kept';
+import { figuresDir, figuresOf, readFigures, shardsOf } from './lib/test-shards';
 import { runShards } from './lib/test-runner';
 import type { FileRun } from './lib/test-shard';
 
@@ -180,6 +185,15 @@ function baseOf(subject: Subject, given: string | undefined, records: readonly C
     return { ...chooseBase([base], records, base), whole: false, counts: !found.whole && isAncestor(base, found.base) };
 }
 
+/** The commit a full run compares with: the nearest that had one itself, else every test runs. */
+function fullBase(subject: Subject, records: readonly CheckRecord[]): Base {
+    const from = subject.commit ?? git('rev-parse', 'HEAD');
+    const ancestors = lines(git('rev-list', '--first-parent', '-n', '100', from)).slice(subject.commit ? 1 : 0);
+    const full = records.filter(r => r.full);
+    const base = chooseBase(ancestors, full, ancestors[0] ?? from);
+    return { ...base, whole: !base.checked, counts: true };
+}
+
 function findBase(subject: Subject, records: readonly CheckRecord[]): Base {
     const from = subject.commit ?? git('rev-parse', 'HEAD');
     const trunk = ['next', 'main'].find(b => commitOf(git, b));
@@ -242,8 +256,18 @@ const emptyStep = (name: StepResult['name']): StepResult => ({
 });
 
 /** Runs the tests of the plan in shards and puts what they said to `ran`. */
-async function runTests(todo: Plan, ran: Ran, log: string, first: boolean): Promise<void> {
-    const tests = testsOf(todo);
+async function runTests(todo: Plan, ran: Ran, log: string, first: boolean, again: boolean, key: string): Promise<void> {
+    const files = new Files(root, keptDir(git));
+    const figures = readFigures(figuresDir(git));
+    const wrong = wrongPass(files.dir);
+    if (wrong)
+        say(
+            `KEPT PASSES ARE NOT USED, one was wrong. The conductor reads why, then removes ${files.dir}/WRONG:\n${wrong}`,
+        );
+    const passed = new Set(again || wrong ? [] : testsOf(todo).filter(t => passedAt(files, t)));
+    const sample = sampleOf([...passed], t => figuresOf(figures, t).seconds, Math.random);
+    for (const t of sample) passed.delete(t);
+    const tests = testsOf(todo).filter(t => !passed.has(t));
     const having = (word: (source: string) => boolean) =>
         new Set(tests.filter(t => word(readFileSync(join(root, t), 'utf8'))));
     const hiding = having(hidesTests);
@@ -251,6 +275,10 @@ async function runTests(todo: Plan, ran: Ran, log: string, first: boolean): Prom
     const serverless = server.size && !serverAnswers() ? server : new Set<string>();
     const steps = new Map(TEST_STEPS.map(name => [name, emptyStep(name)]));
     const stepOf = (file: string): StepResult => steps.get(TEST_STEPS.find(s => todo.tests[s].includes(file))!)!;
+    if (passed.size)
+        say(
+            `     ${passed.size} passed before, and nothing they depend on has changed: ${tests.length} to run, ${sample.length} of them to see that this holds`,
+        );
     const died = (file: string, output: Failure[], error: string): void => {
         const step = stepOf(file);
         ran.tests[file] = output.length ? 'fail' : 'died';
@@ -281,19 +309,45 @@ async function runTests(todo: Plan, ran: Ran, log: string, first: boolean): Prom
         step.failures.push(...judged.failures);
         Object.assign(ran.tests, judged.verdicts);
     };
-    const dir = figuresDir(git);
-    await runShards(shardsOf(tests, readFigures(dir)), {
+    const how = {
         root,
-        figures: dir,
+        figures: figuresDir(git),
+        // the run that must prove everything has no watcher in the tests either
+        kept: again ? undefined : files.dir,
         label: `check-${root.split('/').at(-1)}`,
         first,
         held: held(),
-        env: ENV,
+        env: { ...ENV, ...(again && { RS_FULL_RUN: '1' }) },
+    };
+    await runShards(shardsOf(tests, figures), {
+        ...how,
         onShard: (runs, gone) => {
             runs.forEach(take);
+            // a pass is kept for the files it ran on: not when somebody edits them meanwhile
+            if (filesNow().state.key === key)
+                for (const r of runs)
+                    if (r.seen && ran.tests[r.file] === 'pass') keepPass(files, r.file, stamp(), r.seen);
             for (const file of gone) died(file, [], 'its process and the one that ran it were killed (low memory?)');
         },
     });
+    // a kept pass of a test that fails now, and fails again: what kept.ts writes down has a hole
+    const failed = sample.filter(t => ran.tests[t] === 'fail');
+    await runShards(shardsOf(failed, figures), {
+        ...how,
+        onShard: runs => {
+            for (const r of runs)
+                if (r.code !== 0 && !r.killed) {
+                    const text = `${stamp()} ${r.file} fails on state ${key}, where its kept pass still held`;
+                    reportWrong(files.dir, text);
+                    say(`A KEPT PASS WAS WRONG: ${text}. The ${passed.size} others count as not run`);
+                    passed.clear();
+                }
+        },
+    });
+    for (const t of passed) {
+        ran.tests[t] = 'pass';
+        stepOf(t).files++;
+    }
     if (serverless.size) say(`     no server at ${ORIGIN}: ${[...serverless].join(', ')} looked at nothing`);
     for (const step of steps.values()) if (step.files || step.fail) addStep(ran, step);
 }
@@ -343,13 +397,13 @@ function addStep(ran: Ran, step: StepResult): void {
 }
 
 /** Runs what `todo` holds: no test once types or lint are red. */
-async function runPlan(todo: Plan, log: string, first: boolean): Promise<Ran> {
+async function runPlan(todo: Plan, log: string, first: boolean, again: boolean, key: string): Promise<Ran> {
     const ran: Ran = { tests: {}, failures: [], code: {}, steps: [], seconds: 0 };
     for (const name of [...todo.code].sort()) {
         await runCode(name, ran, log, first);
         if (ran.code[name]?.ok === false) return ran;
     }
-    await runTests(todo, ran, log, first);
+    await runTests(todo, ran, log, first, again, key);
     return ran;
 }
 
@@ -371,12 +425,24 @@ function keep(dir: string, key: string, change: (record: CheckRecord) => CheckRe
     });
 }
 
+/** The test files of a plan, the slowest first, with what they took when they last ran. */
+function listTests(tests: readonly string[]): void {
+    const figures = readFigures(figuresDir(git));
+    const of = (t: string) => figuresOf(figures, t);
+    for (const t of tests.toSorted((a, b) => of(b).seconds - of(a).seconds))
+        say(`${of(t).seconds} s, ${of(t).peakMb} MB  ${t}`);
+    say(
+        `${tests.length} test files, ${Math.round(tests.reduce((sum, t) => sum + of(t).seconds, 0))} s: nothing was run`,
+    );
+}
+
 async function main(): Promise<number> {
     const { values, positionals } = parseArgs({
         allowPositionals: true,
         options: {
             show: { type: 'boolean' },
             files: { type: 'boolean' },
+            list: { type: 'boolean' },
             'full-routes': { type: 'boolean' },
             base: { type: 'string' },
             again: { type: 'boolean' },
@@ -386,7 +452,9 @@ async function main(): Promise<number> {
     });
     const [ref, ...named] = positionals;
     if (!ref || (named.length && !values.files))
-        throw new Refusal('usage: check.ts <commit|.> [--files [f ...]] [--full-routes] [--base <ref>] [--show]');
+        throw new Refusal(
+            'usage: check.ts <commit|.> [--files [f ...]] [--list] [--full-routes] [--base <ref>] [--show]',
+        );
     const subject = subjectOf(ref);
     const dir = checksDir(git);
     const { key, files } = subject.state;
@@ -404,12 +472,15 @@ async function main(): Promise<number> {
     let plan: Plan;
     let base: string | undefined;
     let grounded = false;
+    let full = false;
     let notes: string[] = [];
     let checkout: Checkout | undefined;
     if (values.files) {
+        const wanted = named.map(f => relative(root, resolve(f)));
+        if (subject.commit && ref !== '.' && values.apart) checkout = goApart(subject.commit);
         requireFiles(subject, ref);
-        const touched = named.length
-            ? named.map(f => relative(root, resolve(f)))
+        const touched = wanted.length
+            ? wanted
             : // with nothing uncommitted all this branch did: the last commit alone may be a merge, which touched nothing
               changedSince(subject.commit ? findBase(subject, []).base : 'HEAD', subject.tree);
         plan = planFiles(files, touched, graphOf(files, []));
@@ -423,7 +494,7 @@ async function main(): Promise<number> {
     } else {
         const enough = old?.grounded || !wasNext(subject.commit ?? git('rev-parse', 'HEAD'));
         const known = old?.base !== undefined && enough && !values.base && !values['full-routes'];
-        if ((known || (old && stoppedEarly(old))) && !values.again) {
+        if ((known || (old && stoppedEarly(old))) && !values.again && !values.list) {
             if (subject.commit && !old.commits.includes(subject.commit))
                 keep(dir, key, record => addCommit(record, subject.commit));
             say(`on record, nothing run: ${recordText(old)}`);
@@ -432,7 +503,9 @@ async function main(): Promise<number> {
         const elsewhere = git('rev-parse', 'HEAD') !== subject.commit && filesNow().state.key !== subject.state.key;
         if (subject.commit && ref !== '.' && (values.apart || elsewhere)) checkout = goApart(subject.commit);
         requireFiles(subject, ref);
-        const from = baseOf(subject, values.base, readRecords(dir));
+        full = values['full-routes'] === true && values.again === true && !values.base;
+        const records = readRecords(dir);
+        const from = full ? fullBase(subject, records) : baseOf(subject, values.base, records);
         if (from.counts) base = from.base;
         grounded = from.whole || from.grounded;
         const changed = changedSince(from.base, subject.tree);
@@ -452,6 +525,11 @@ async function main(): Promise<number> {
         );
         for (const note of notes) say(`note: ${note}`);
     }
+    if (values.list) {
+        checkout?.release();
+        listTests(testsOf(plan));
+        return 0;
+    }
 
     const todo = values.again ? plan : missing(plan, old);
     if (testsOf(todo).some(t => t.startsWith(`${WEB}/`)) && !existsSync(join(root, WEB, 'node_modules')))
@@ -462,7 +540,7 @@ async function main(): Promise<number> {
     const runNow = async (): Promise<Ran | undefined> => {
         mkdirSync(dir, { recursive: true });
         appendFileSync(log, `\n=== ${new Date().toISOString()} ${ref} in ${root}\n`);
-        const ran = await runPlan(todo, log, values.first === true);
+        const ran = await runPlan(todo, log, values.first === true, values.again === true, key);
         if (filesNow().state.key === key) return ran;
         say('the files changed while this ran: the result is not kept');
         return undefined;
@@ -474,15 +552,23 @@ async function main(): Promise<number> {
             if (!isEmpty(missing(plan, sum))) {
                 delete sum.base;
                 delete sum.grounded;
-            } else if (base) Object.assign(sum, { base, notes, grounded: grounded || now?.grounded === true });
+                delete sum.full;
+            } else if (base)
+                Object.assign(sum, {
+                    base,
+                    notes,
+                    grounded: grounded || now?.grounded === true,
+                    ...(full && { full }),
+                });
             return sum;
         });
+    prune(keptDir(git), Date.now());
     const finish = (ran: Ran): number => {
         const { record, at } = keepRun(ran);
         noteCheck(git, subject.commit);
         if (stoppedEarly(record)) say('no test is run while types or lint are red');
         say(
-            `${verdictOf(record)}, ${Math.round(ran.seconds)} s of running in ${Math.round((performance.now() - began) / 1000)} s. Record ${at}${isEmpty(todo) ? '' : `, full output ${log}`}`,
+            `${verdictOf(record)}, ${Math.round(ran.seconds)} s of running in ${Math.round((performance.now() - began) / 1000)} s. Record ${at}${isEmpty(todo) ? '' : `, full output ${log}`}${notForMain(record)}`,
         );
         return hasFailed(record) || !isEmpty(missing(plan, record)) ? 1 : 0;
     };

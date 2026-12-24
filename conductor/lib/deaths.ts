@@ -21,9 +21,9 @@ export const dropDeaths = (path: string): void => rmSync(path, { force: true });
 export const ROUTE_DEATHS = 4;
 
 /** Where a death leaves the bot, in Lumbridge (death.rs2). */
-const RESPAWN = { x: 3221, z: 3218 };
+export const RESPAWN = { x: 3221, z: 3218 };
 /** How far from there a bot that died a moment ago may stand, and how near one may have been that never left. */
-const NEAR_RESPAWN = 15;
+export const NEAR_RESPAWN = 15;
 /** The most kinds of item a death leaves: the three dearest. */
 const KEPT_KINDS = 3;
 /** How often the last moment alive is written. */

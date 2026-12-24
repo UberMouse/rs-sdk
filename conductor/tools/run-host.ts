@@ -1,14 +1,18 @@
 // Runs a bot's gateway and supervisor (tools/supervise.ts) in a systemd unit of the user's own, apart from the shell and
 // from everything else on the machine, starts them again when they die, and tells a person when the run needs one.
 //
-//   bun conductor/tools/run-host.ts start <bot> [--route <r>] [--thread <msg id>] [--notify <command>] [--looked] [-- <supervise.ts arguments>]
+//   bun conductor/tools/run-host.ts start <bot> [--route <r> | --script <file>] [--owner <agent>] [--thread <msg id>] [--notify <command>] [--looked] [-- <supervise.ts arguments>]
 //   bun conductor/tools/run-host.ts stop | status <bot>
 //
+// tools/bots.ts makes the accounts named UberBot<n> and lists them all.
+//
 // Behind `--` stand supervise.ts's own arguments, and behind a second one those for run-task.ts: `-- --hang 30 -- --until ticks:9`.
+// With `--script` all of them are the script's.
 //
 // `start` keeps its settings in conductor/runs/<bot>/host.json: after a reboot `start <bot>` is the whole command. The
 // gateway's port is bot.env's GATEWAY_URL. `--thread` is the Inbox thread the messages go to; `--notify` another command
-// to send them with: it is given the message as JSON on stdin and says by its exit code whether it took it.
+// to send them with: it is given the message as JSON on stdin and says by its exit code whether it took it. `--owner` is the agent of the
+// swarm that has the bot: the findings and, where neither of the other two is given, these messages go to it.
 //
 // Two units: the scope `rs-run-<bot>` holds every process of the run (tools/run-host.sh is its first), and a timer
 // `rs-run-<bot>-check` runs `check` each minute, outside it: that sends the messages (lib/run-alarm.ts) and starts the
@@ -29,21 +33,24 @@ import {
     statfsSync,
     writeFileSync,
 } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { isLocalServer } from '../../sdk/runner';
 import { type AlarmState, freshAlarm, type Look, look, type Message, overLine } from '../lib/run-alarm';
 import { connectSdk, disconnectQuietly, gatewayStatus, loadBotEnvOrFail, REPO_ROOT, sleep } from '../lib/env';
-import { runsDir } from '../lib/run-cli';
-import { botOf, otherOn, type Playing, runArgs } from '../lib/run-host';
+import { isUberBot, loginFiles, whatHolds } from '../lib/login-turn';
+import { runsDir } from '../lib/run-dirs';
+import { botOf, nobodyTold, noRoom, otherOn, type Playing, runArgs } from '../lib/run-host';
 import { pidAlive, readCmdline, TASK_LOG } from '../lib/run-logs';
 import { errMessage, fail, parseCli, totalXp } from '../lib/util';
-import { claimWakeTarget } from './lib/wake';
+import { claimWakeTarget, inbox, keepWakeTarget, ownSession, setWakeTarget, wake, wakeTarget } from './lib/wake';
 
 const usage =
-    'usage: bun conductor/tools/run-host.ts start|stop|status <bot> [--route <r>] [--thread <msg id>] [--notify <command>] [--looked] [-- <supervise.ts arguments>]';
+    'usage: bun conductor/tools/run-host.ts start|stop|status <bot>\n  start: [--route <r> | --script <file>] [--owner <agent>] [--thread <msg id>] [--notify <command>] [--looked] [-- <supervise.ts arguments>]';
 const { values: flags, positionals } = parseCli(
     {
         route: { type: 'string' },
+        script: { type: 'string' },
+        owner: { type: 'string' },
         thread: { type: 'string' },
         notify: { type: 'string' },
         looked: { type: 'boolean' },
@@ -66,6 +73,8 @@ interface Host {
     args: string[];
     thread: string | null;
     notify: string | null;
+    /** The agent of the swarm that has the bot. */
+    owner?: string | null;
     /** When it was last started by hand: the log before that is another run's. */
     startedAt: number;
 }
@@ -192,11 +201,15 @@ function botsPlaying(): Playing[] {
 /** Why this bot may not log in now; null when it may. A server of our own takes any number. */
 function crowded(): string | null {
     if (isLocalServer(env.server)) return null;
+    const held = isUberBot(bot!) ? whatHolds(loginFiles(env.server)) : null;
+    if (held) return held;
     const other = otherOn(env.server, { bot: bot!, root: realpathSync(REPO_ROOT) }, botsPlaying());
     return other
         ? `${other.bot} already plays on ${env.server} from this machine (pid ${other.pid}, ${other.root}): only one at a time`
         : null;
 }
+
+const meminfo = () => readFileSync('/proc/meminfo', 'utf8');
 
 /** Starts the unit; false when it does not come up. Its supervisor may still be on its way. */
 async function startScope(host: Host, looked: boolean): Promise<boolean> {
@@ -223,7 +236,12 @@ const quote = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`;
 function writeCheckFailed(host: Host): void {
     const text = `The run of ${bot}: its check fails, so no other message can come. Look at: systemctl --user status ${CHECK}`;
     const input = { reply_to: host.thread ?? undefined, body: text, idempotency_key: `${bot}-check-HOUR` };
-    const tell = host.notify ? `sh -c ${quote(host.notify)}` : 'plannotator inbox call send_message -';
+    const session = wakeTarget(dir);
+    const tell = host.notify
+        ? `sh -c ${quote(host.notify)}`
+        : host.owner && !host.thread && session
+          ? `plannotator inbox swarm say ${quote(text)} --to ${quote(host.owner)} --as ${quote(`Run of ${bot}`)} --session ${quote(session)}`
+          : 'plannotator inbox call send_message -';
     mkdirSync(FAILED_DIR, { recursive: true, mode: 0o700 });
     rmSync(FAILED_MARK, { force: true });
     writeFileSync(
@@ -270,10 +288,14 @@ const SUPERVISOR_START_MS = 90_000;
 async function start(): Promise<void> {
     mkdirSync(dir, { recursive: true });
     const old = load<Host>('host.json');
-    const given = flags.route ? runArgs(flags.route, more) : null;
+    if (flags.route && flags.script) fail(`a route or a script, not both\n${usage}`, 2);
+    const script = flags.script ? resolve(flags.script) : null;
+    if (script && !existsSync(script)) fail(`no script at ${script}`, 2);
+    const given = script ? runArgs(script, more, '--script') : flags.route ? runArgs(flags.route, more) : null;
     // the run's own arguments are kept with its route: alone they would change nothing
-    if (!given && more.some(a => a !== '--looked')) fail(`arguments behind -- need --route with them\n${usage}`, 2);
-    if (!given && !old) fail(`--route is needed at the first start\n${usage}`, 2);
+    if (!given && more.some(a => a !== '--looked'))
+        fail(`arguments behind -- need --route or --script with them\n${usage}`, 2);
+    if (!given && !old) fail(`--route or --script is needed at the first start\n${usage}`, 2);
     const refuseRunning = () => {
         if (isActive(SCOPE)) fail(`${bot} already runs in ${SCOPE}: stop it first`, 2);
         if (supervisorPid()) fail(`${bot} already has a supervisor (pid ${supervisorPid()}): stop it first`, 2);
@@ -287,13 +309,11 @@ async function start(): Promise<void> {
     };
     if (watchAgain()) return;
     refuseRunning();
-    stopCheck();
-    // the check may have started the unit in the meantime
-    if (watchAgain()) return;
-    refuseRunning();
     if (!env.raw.GATEWAY_URL) fail(`bots/${bot}/bot.env has no GATEWAY_URL: docs/real-run.md`, 2);
     const crowd = crowded();
     if (crowd) fail(crowd, 2);
+    const short = noRoom(bot!, given?.args ?? old!.args, meminfo());
+    if (short) fail(`not started: ${short}`, 2);
     const answers = await fetch(`${env.gatewayOrigin}/status`, { signal: AbortSignal.timeout(2_000) }).catch(
         () => null,
     );
@@ -302,9 +322,14 @@ async function start(): Promise<void> {
         args: given?.args ?? old!.args,
         thread: flags.thread ?? old?.thread ?? null,
         notify: flags.notify ?? old?.notify ?? null,
+        owner: flags.owner ?? old?.owner ?? null,
         startedAt: Date.now(),
     };
-    if (!host.thread && !host.notify) fail('nobody would be told of a stop: give --thread or --notify', 2);
+    const session = ownSession();
+    const untold = nobodyTold(host, session);
+    if (untold) fail(untold, 2);
+    if (host.owner && !session)
+        console.log(`WARNING: no agent session started this shell: ${host.owner} hears nothing of this run`);
     if (Number(readFileSync('/proc/self/oom_score_adj', 'utf8')) > 0)
         console.log('WARNING: this shell has an OOM score above 0 and so will the run: start it from a terminal');
     if (/\/\.claude\/worktrees\/|^\/tmp\//.test(REPO_ROOT))
@@ -312,12 +337,24 @@ async function start(): Promise<void> {
             'WARNING: this checkout is in a folder that is cleaned up: a run of days belongs in a clone elsewhere',
         );
     const hello = `The run of ${bot} is being started. Messages about it come here`;
-    if (!send(host, { key: `${bot}-start-${host.startedAt}`, text: hello }))
+    // the unit gets nothing of this shell, its session neither: the supervisor reads whom to wake there
+    const putBack = keepWakeTarget(dir);
+    claimWakeTarget(dir);
+    if (host.owner && session) setWakeTarget(dir, session, host.owner);
+    if (!(await send(host, { key: `${bot}-start-${host.startedAt}`, text: hello }, true))) {
+        putBack();
         fail('not started: its messages do not arrive (the reason is above), so nobody would be told of a stop');
+    }
+    // nothing refuses the start from here on: until then the check of a run that is down keeps looking after it
+    stopCheck();
+    // it may have started the unit in the meantime
+    if (watchAgain()) return;
+    if (isActive(SCOPE) || supervisorPid()) {
+        if (old && !existsSync(file('host.stop'))) startTimer(old);
+        refuseRunning();
+    }
     rmSync(file('host.stop'), { force: true });
     save('host.json', host);
-    // the unit gets nothing of this shell, its session neither: the supervisor reads whom to wake there
-    claimWakeTarget(dir);
     // messages that never got out are still owed
     save('alarm.json', { ...freshAlarm(Date.now()), outbox: loadAlarm()?.outbox ?? [] });
     rmSync(ALARM_IN_MEMORY, { force: true });
@@ -388,8 +425,16 @@ async function playing(): Promise<Look['playing']> {
 }
 
 /** Whether the command took the message. The Inbox may be down: the message then waits for the next look. */
-function send(host: Host, m: Message): boolean {
+async function send(host: Host, m: Message, quiet = false): Promise<boolean> {
     const body = m.text.replaceAll(env.password, '***').replace(/\s+/g, ' ');
+    if (host.owner && !host.thread && !host.notify) {
+        const session = wakeTarget(dir);
+        const why = session
+            ? await wake(session, bot!, body, inbox, { name: host.owner, quiet })
+            : 'no agent session is named';
+        if (why) console.error(`not sent (${why}): ${body}`);
+        return !why;
+    }
     const input = JSON.stringify({ reply_to: host.thread ?? undefined, body, idempotency_key: m.key });
     const [cmd, args] = host.notify
         ? ['sh', ['-c', host.notify]]
@@ -437,7 +482,8 @@ async function check(): Promise<void> {
             log(`no supervisor runs, the unit is ${isActive(SCOPE) ? 'up' : 'gone'}: starting all of it again`),
         );
         stopScope();
-        const crowd = crowded();
+        // no memory now: the next look tries again
+        const crowd = crowded() ?? noRoom(bot!, host.args, meminfo());
         // read again: ending the unit can take a minute and a half, and a person may have stopped the run in it
         if (existsSync(file('host.stop'))) return;
         if (crowd) revived = { up: false, why: crowd };
@@ -461,6 +507,7 @@ async function check(): Promise<void> {
         now: Date.now(),
         log: lines(),
         legs: legsDone(),
+        mayStand: isScript(host.args),
         playing: over ? null : await playing().catch(e => void console.error(errMessage(e))),
         revived,
         diskFreeGb: (disk.bavail * disk.bsize) / 2 ** 30,
@@ -471,7 +518,7 @@ async function check(): Promise<void> {
     // each by itself: one that is never taken does not hold up the others
     const owed = state.outbox;
     for (const m of owed) {
-        if (!send(host, m)) continue;
+        if (!(await send(host, m))) continue;
         state.outbox = state.outbox.filter(o => o !== m);
         saveAlarm(state);
     }
@@ -483,6 +530,8 @@ async function check(): Promise<void> {
     removeRuntimeFiles();
     systemctl('stop', `${CHECK}.timer`);
 }
+
+const isScript = (args: readonly string[]): boolean => args[0] === '--script';
 
 async function status(): Promise<void> {
     const s = await gatewayStatus(env).catch(() => null);

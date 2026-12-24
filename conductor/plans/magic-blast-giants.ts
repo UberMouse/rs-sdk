@@ -291,6 +291,7 @@ const casting = (name: string, spell: Spell) =>
 
 export default definePlan({
     name: 'magic-blast-giants',
+    healAtBank: true,
     description:
         'Magic 66 from 1 on the Edgeville Dungeon giants with the runes the shops have: Wind Strike, then Fire Strike, Fire Bolt or Wind Blast by the runes held. Ends short (dead end runes-short) when none can be had',
     // The combat task refuses the level-28 giants below combat 23.

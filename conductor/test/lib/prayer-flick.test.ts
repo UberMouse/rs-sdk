@@ -14,6 +14,7 @@ import {
     withoutFlick,
     withoutReattack,
     withRetake,
+    onOnceLanded,
 } from '../../lib/prayer-flick';
 import type { GuardRun } from '../../lib/interrupts';
 import { world } from '../world';
@@ -484,6 +485,18 @@ describe('flickInFlight', () => {
         const key = {};
         fire(prayerFlickGuard(['Protect from Melee', 'Ultimate Strength'], key), withPrayers(4, [MELEE]));
         expect([MELEE, ULTIMATE].map(i => flickInFlight(key, 5, i))).toEqual([true, false]);
+    });
+
+    test('keeps a stamp for each prayer: one the flick before clicked is still landing behind a flick of another', () => {
+        const key = {};
+        const g = prayerFlickGuard(['Protect from Melee', 'Ultimate Strength'], key);
+        fire(g, withPrayers(4, [MELEE, ULTIMATE]));
+        // Two ticks later the state shows Ultimate Strength off, between its off and its on.
+        fire(g, withPrayers(6, [MELEE]));
+        expect([6, 7].map(t => flickInFlight(key, t, ULTIMATE))).toEqual([true, false]);
+        expect([6, 8, 9].map(t => flickInFlight(key, t, MELEE))).toEqual([true, true, false]);
+        expect(onOnceLanded(key, withPrayers(6, [MELEE]), ULTIMATE)).toBe(true);
+        expect(onOnceLanded(key, withPrayers(7, [MELEE]), ULTIMATE)).toBe(false);
     });
 
     test('a new guard under the same key starts with no click in flight', () => {

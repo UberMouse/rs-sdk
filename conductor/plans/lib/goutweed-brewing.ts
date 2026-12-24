@@ -16,6 +16,7 @@ import {
     noNewts,
     noPestle,
     ownVials,
+    poolGoesRound,
     razmireOpen,
     shopsBare,
     vials,
@@ -239,9 +240,11 @@ export const vialsNeeded = (v: PlanView) => {
  * come last. Undefined: every one is bare.
  */
 export const vialsFrom = (v: PlanView): 'aemad' | 'pour' | 'jatix' | 'razmire' | undefined => {
-    if (canBuyVials(v)) return 'aemad';
     const own = ownVials(v);
-    if (own > 0 && own >= vialsNeeded(v) - vialsHad(v)) return 'pour';
+    const pours = own > 0 && own >= vialsNeeded(v) - vialsHad(v);
+    if (pours && poolGoesRound(v)) return 'pour';
+    if (canBuyVials(v)) return 'aemad';
+    if (pours) return 'pour';
     if (jatixVials(v)) return 'jatix';
     if (razmireOpen(v)) return 'razmire';
     return own > 0 ? 'pour' : undefined;

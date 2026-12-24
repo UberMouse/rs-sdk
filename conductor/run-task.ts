@@ -118,6 +118,7 @@ const run = await runScript(
         auditPurchases(sdk, { read: () => readIronmanStatus(env.webOrigin, env.username), warn });
         session.keptBank = recorder.kept;
         session.oldBank = recorder.old;
+        session.seenBank = () => recorder.seen();
         // every end but SIGKILL, the signal paths' included
         process.on('exit', () => {
             const end = session.resultLine.printed;

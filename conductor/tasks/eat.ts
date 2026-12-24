@@ -11,6 +11,12 @@ const EAT_FAILS = failStreak({ name: 'eatFails', limit: 3, worstTicks: EAT_WAIT_
 const Params = z.object({
     food: z.string().min(1).describe('The food to eat, by its whole name compared case-insensitively.'),
     to: z.number().min(0.1).max(1).default(0.85).describe('Eat until HP is at least this fraction of the maximum.'),
+    beforeGuard: z
+        .boolean()
+        .default(false)
+        .describe(
+            'At low HP this food goes before the better one the low-HP guard would pick, while nothing hits the bot and it is not near death.',
+        ),
 });
 type EatParams = z.infer<typeof Params>;
 
@@ -29,6 +35,7 @@ export default defineTask({
     silent: [EAT_FAILS],
     // Out of food the step ends the run; resting for HP to come back is the guard's job, not this one.
     keepGoingWithoutFood: () => true,
+    healsItself: (_s, p) => p.beforeGuard,
 
     steps: [
         {

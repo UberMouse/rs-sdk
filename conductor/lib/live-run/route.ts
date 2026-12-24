@@ -33,6 +33,7 @@ import { routeReadsBank } from '../route-start';
 import { routeStatusPath, writeRouteStatus } from '../route-status';
 import { routeView } from '../route-view';
 import { type LiveRun, reloadFile } from '../run-cli';
+import { appendLegMet, appendLegRefill } from '../runs';
 import type { StopCondition } from '../stop';
 import type { TaskResult } from '../task';
 import type { TickRateSource } from '../tick-rate';
@@ -142,6 +143,7 @@ export async function playRoute(job: RouteJob): Promise<void> {
             bank: known.bank,
             ...(known.unread !== undefined && { bankUnread: known.unread }),
             ...(session.oldBank && { oldBank: session.oldBank }),
+            bankSeen: () => session.seenBank?.() ?? null,
             openBank: routeStops => openBankOnce(job, routeStops),
             runLeg: legRun,
             runPrep: legRun,
@@ -151,6 +153,8 @@ export async function playRoute(job: RouteJob): Promise<void> {
                 print(`LEG ${JSON.stringify(row)}`);
                 session.journalLeg(`leg ${row.leg}`, result);
             },
+            legMet: file => appendLegMet(file),
+            legRefill: file => appendLegRefill(file),
             // each leg runs its own epilogue (runPlanLeg), before its floor check: none here
             killed: stopping,
             onKillable: soFar => {

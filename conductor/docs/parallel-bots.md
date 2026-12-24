@@ -286,6 +286,50 @@ needs both lines in `bot.env`, as runs without them take more ticks (run-task wa
 instance has no hiscores or Grand Exchange state of the shared world, and its world is fresh: nothing a worker
 changes there carries over.
 
+## Several bots on the public server
+
+The accounts are named `UberBot<n>`, beside at most one other bot (the live run). All play from one clone per build, each with its own
+`bots/<bot>/`, `conductor/runs/<bot>/` and gateway (port 7800 + n). Commands are run in that clone, today `~/code/rs-sdk-uber`:
+
+```bash
+bun conductor/tools/bots.ts new UberBot2                                      # the account; its password stands in bot.env alone
+bun conductor/tools/run-host.ts start UberBot2 --route <r> --owner <agent>    # a route; every later start is `start UberBot2`
+bun conductor/tools/run-host.ts start UberBot2 --script <file> --owner <agent> -- <its arguments>   # a small script in its place
+bun conductor/tools/run-host.ts stop UberBot2                                 # ends the work, logs it out, ends every process
+bun conductor/tools/bots.ts list                                              # all of them: best skill, level, ticks, last trouble
+bun conductor/tools/bots.ts allow                                             # after a refused login, once somebody has looked
+```
+
+- **Iron Man.** Every new account is one; a route reads it from the live world at its start and after each leg. A script does not: send a
+  new account through a route that has the leg `skip-tutorial` first (`uber-aemad`).
+- **Trouble** goes to `--owner`, a name in the swarm, and to the session that started the bot, as a sub-agent at work is not woken: findings of the watchdog, more than 5 restarts in an hour, nobody playing for 10
+  minutes, an end for good. A script may stand still and earn nothing; a route may not.
+- **Logins** (`lib/login-turn.ts`). The server counts them by address and by device, and every lite client says the same device number.
+  The UberBots take turns, 30 s apart, with 65 s after eight in a row. A refusal that may be meant for the address (codes 4, 7, 9, 11,
+  16, 18) ends that bot and holds every other UberBot's next login until `allow`. So does a login nobody saw the end of, until that bot
+  is seen in the game, and a file that cannot be read (`~/.local/state/rs-sdk/logins/<server>.json`). A bot that is not an UberBot never
+  waits: it notes its logins there if it can, and such a refusal of its own holds the UberBots too, never the other way round.
+- **A script** gets the bot's name as its first argument and SIGTERM as its order to stop. It is started again when it ends. To wait
+  logged out first, or to end for good, its last line is a `RESULT` (`tools/supervise.ts` has the form). What it prints stands in
+  `supervise-route.log` as it is: print no password.
+- **New code**: commit, stop the bots, pull into the clone, start them. Bots on different builds need a clone each; move `bots/<bot>` and
+  `conductor/runs/<bot>` together while it is stopped.
+- **Memory** (resident MB, 2026-12-24, our own server; the live run's are from the public one, before the refactoring):
+
+    | Process    | Live run | Route | Script |
+    | ---------- | -------- | ----- | ------ |
+    | work       | 381      | 507   | 203    |
+    | client     | 99       | 124   | 127    |
+    | supervisor | 110      | 131   | 77     |
+    | gateway    | -        | 88    | 73     |
+    | world feed | 95       | 0     | -      |
+    | unit       | -        | 716   | 320    |
+
+    The unit is what systemd counts, shared pages once; a route's peak at its start was 954. The live run had 390 MB more in swap; these
+    units are never swapped. One world feed serves all bots: a run starts its own only when no other asks. A script's 200 MB are mostly
+    the walking map that `runScript` loads. `start` refuses an UberBot that would leave less than 3,000 MB available. A test server
+    takes 510 to 585 MB, without its gateway and workers.
+
 ## Risks and open questions
 
 - **Shared world.** Workers share one world with the main account:

@@ -78,7 +78,7 @@ test('a guard that eats, works on or fights is no rest', () => {
 });
 test('the food of the bank record is counted, kinds together', () => {
     const file = join(mkdtempSync(join(tmpdir(), 'bank-')), 'bank.json');
-    expect(bankedMeals(file)).toBeUndefined();
+    expect(bankedMeals(file, () => true)).toBeUndefined();
     writeFileSync(
         file,
         JSON.stringify({
@@ -86,8 +86,11 @@ test('the food of the bank record is counted, kinds together', () => {
                 ['Tuna', 69],
                 ['Coins', 500],
                 ['Shark', 2],
+                ['Trout', 12],
             ],
         }),
     );
-    expect(bankedMeals(file)).toBe(71);
+    expect(bankedMeals(file, () => true)).toBe(83);
+    // ten Trout are Tenzing's until Death Plateau is done
+    expect(bankedMeals(file, () => false)).toBe(73);
 });

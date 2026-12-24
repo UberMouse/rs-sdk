@@ -134,8 +134,8 @@ Review findings deferred because the fix is outside the reviewed change.
 - `learnings/banking.md` lacks the stand tiles of `lib/banks.ts`.
 - World index, crossings not derived (`wiki/world/areas.ts` and `wiki/world/README.md` point here): the side-effect
   gates that give no edge (Dwarf Cannon cave `mcannon_cave.rs2:10`, Regicide pit traps `quest_regicide.rs2:239`, desert
-  mine cart `quest_desertrescue.rs2:829`, Underground Pass pipes `upass_pipe4`/`upass_pipe6`); the desert camp mine
-  doors' teleport (`quest_desertrescue.rs2:435`); Holgart's boat (`holgart_ardougne.rs2:105`); the Underground Pass
+  mine cart `quest_desertrescue.rs2:832`, Underground Pass pipes `upass_pipe4`/`upass_pipe6`); the desert camp mine
+  doors' teleport (`quest_desertrescue.rs2:439`); Holgart's boat (`holgart_ardougne.rs2:105`); the Underground Pass
   spear traps and bridges (`upass_obstacles.rs2:150`, `:368`); the Kharazi jungle cuts (`jungle_tree.rs2:141`, `:149`);
   the Baxtorian Falls rocks (`quest_waterfall.rs2:222`, `:254`) and Underground Pass guide rope (`upass_bridge.rs2:38`);
   the Hazeel sewer raft (`quest_hazeelcult.rs2:38`); the Regicide dense forest (`quest_regicide.rs2:462`). Also:

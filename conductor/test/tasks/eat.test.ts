@@ -9,10 +9,17 @@ const hurt = (hp: number, food = 3) =>
     world()
         .player({ hp, maxHp: 99 })
         .inv('Swordfish', food, { id: 373, options: [{ text: 'Eat', opIndex: 1 }] });
+const mixed = (hp: number) =>
+    hurt(hp, 1)
+        .inv('Shark', 1, { id: 385, options: [{ text: 'Eat', opIndex: 1 }] })
+        .series(1);
 /** A Swordfish heals 14. */
 const heals = eating(14);
 const run = (timeline: Parameters<typeof simulate>[1]['timeline'], params: object = { food: 'swordfish' }) =>
     simulate(eat, { params, timeline, react: heals });
+
+/** The first bite of a bot on `hp` holding both. */
+const first = async (hp: number, p: object) => (await run(mixed(hp), { food: 'Swordfish', to: 0.45, ...p })).sends[0];
 
 describe('eat', () => {
     test('eats until HP reaches `to`, then ends done', async () => {
@@ -51,6 +58,12 @@ describe('eat', () => {
         const r = await run(hurt(60, 1).series(1));
         expect(r.result.status).toBe('done');
         expect(r.result.code).toBe('no-food');
+    });
+
+    test('beforeGuard: at low HP the food asked for goes before the better one, unless near death', async () => {
+        expect(await first(40, { beforeGuard: true })).toBe(EAT);
+        expect(await first(40, {})).toBe('Eat Shark');
+        expect(await first(10, { beforeGuard: true })).toBe('Eat Shark');
     });
 
     test('three eats in a row with no effect fail', async () => {

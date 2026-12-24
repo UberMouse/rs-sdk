@@ -12,6 +12,7 @@ const done = (v: PlanView) => v.level('Thieving') >= 99 && coinsMissing(v) === 0
 
 export default definePlan({
     name: 'knights-99',
+    healAtBank: true,
     description: "Knights of Ardougne from Thieving 55 to 99 on food stolen from the baker's stall, from nothing.",
     until: done,
     requires: { 'Thieving 55+': v => v.level('Thieving') >= 55 },

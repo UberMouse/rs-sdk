@@ -1,6 +1,7 @@
 // Runes from the Magic Guild store in Yanille (default stock), topped up to what is still wanted: a count held or banked
 // is never bought again. Each unit under full stock lifts the price by 1% of base, and the store restocks a Law or Nature
 // rune in 300 ticks (an elemental one in 18), so a caller spreads a big purchase over visits far apart (conductor/docs/route-joint.md).
+import type { ItemSpec } from '@conductor/lib/intents';
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
 import { upTo } from '@conductor/plans/lib/phases';
@@ -49,13 +50,21 @@ export const runesCostEmpty = (v: PlanView, wants: Runes) =>
 const known = (v: PlanView) => v.bank('Coins') !== undefined;
 /** The store has been bought from once: what it was short of is left for a later visit. */
 const visited = (v: PlanView) => v.runs('buy') > 0;
-/** Coins still banked are all taken into the pack, but what later legs need: the store's price climbs as it sells, so no sum is exact. */
-const coinsBanked = (v: PlanView) => (v.bank('Coins') ?? 0) > v.purse.keep;
-/** Coins the pack holds of what later legs need. */
-const keptHeld = (v: PlanView) => v.coins - spendable(v);
+
+export interface VisitOptions {
+    /** Coins left alone beside what the later legs state as theirs (`PlanView.purse`): of a leg that would go on with fewer. */
+    keep?: (v: PlanView) => number;
+    /** What stays in the pack besides the Coins and the runes bought: the next leg's kit. */
+    stays?: readonly Exclude<ItemSpec, RegExp>[];
+}
 
 /** `wants` in the order they are bought: with few coins or a dear shelf the last get what is left. */
-export function guildRunes(name: string, description: string, wants: Runes) {
+export function guildRunes(name: string, description: string, wants: Runes, o: VisitOptions = {}) {
+    const kept = (v: PlanView) => v.purse.keep + (o.keep?.(v) ?? 0);
+    /** Coins still banked are all taken into the pack, but what later legs need: the store's price climbs as it sells, so no sum is exact. */
+    const coinsBanked = (v: PlanView) => (v.bank('Coins') ?? 0) > kept(v);
+    /** Coins the pack holds of what later legs need. */
+    const keptHeld = (v: PlanView) => v.coins - spendable(v, kept(v));
     return definePlan({
         name,
         description,
@@ -67,10 +76,10 @@ export function guildRunes(name: string, description: string, wants: Runes) {
                 bank,
                 (v: PlanView) => ({
                     area: yanilleBank,
-                    depositAllExcept: ['Coins', ...Object.keys(wants)],
+                    depositAllExcept: ['Coins', ...Object.keys(wants), ...(o.stays ?? [])],
                     ...(keptHeld(v) > 0 && { deposit: [{ item: 'Coins', count: keptHeld(v) }] }),
                     ...((v.bank('Coins') === undefined || coinsBanked(v)) && {
-                        withdraw: [upTo('Coins', Math.max(1, (v.bank('Coins') ?? 2_000_000) - v.purse.keep))],
+                        withdraw: [upTo('Coins', Math.max(1, (v.bank('Coins') ?? 2_000_000) - kept(v)))],
                     }),
                 }),
                 {

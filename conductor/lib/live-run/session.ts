@@ -4,6 +4,7 @@
 import { join } from 'node:path';
 import type { BotSDK } from '../../../sdk/index';
 import { pinnedStates } from '../../core/drivers/live';
+import type { BankRecorder } from '../bank-record';
 import type { ClientMode } from '../client-settings';
 import type { CrowdFeed } from '../crowd-feed';
 import type { RunStart } from '../engine';
@@ -103,6 +104,8 @@ export class RunSession {
     keptBank: ReadonlyMap<string, number> | null = null;
     /** The bank of some process before, which may have changed since (BankRecorder.old). */
     oldBank: ReadonlyMap<string, number> | null = null;
+    /** The bank as this process has seen it (BankRecorder.seen). */
+    seenBank: BankRecorder['seen'] | null = null;
     crowds: CrowdFeed | undefined;
     /** How long the bot has gained nothing, over the route's legs; tools/supervise.ts reads the lines. */
     readonly gains = new GainWatch(line => this.print(`NO-GAIN ${JSON.stringify(line)}`));

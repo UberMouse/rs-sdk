@@ -5,7 +5,7 @@ import { isLocalServer } from '../../../sdk/runner';
 import { pinnedStates } from '../../core/drivers/live';
 import { processAwakeClock } from '../awake-clock';
 import { type ClientMode, clientWarning } from '../client-settings';
-import { type CrowdFeed, crowdFeed, worldFeedPath } from '../crowd-feed';
+import { ASK_EVERY_MS, type CrowdFeed, crowdFeed, feedIsKept, worldFeedPath } from '../crowd-feed';
 import { REPO_ROOT } from '../env';
 import { trackSafeSpot } from '../epilogue';
 import { routeEndLeaves } from '../leaving';
@@ -48,18 +48,27 @@ function startWorldFeed({ bot, env }: RunSession): CrowdFeed | undefined {
     if (given === 'off') return undefined;
     if (given) return crowdFeed({ path: given, server: env.server ?? '', withSelf: false });
     if (isLocalServer(env.server)) return undefined;
-    try {
-        Bun.spawn([process.execPath, join(REPO_ROOT, 'conductor/tools/world-feed.ts'), bot], {
-            stdin: 'pipe',
-            // stdout ends with the RESULT line
-            stdout: 'ignore',
-            stderr: 'inherit',
-        }).unref();
-    } catch (e) {
-        warn(`world feed not started: ${errMessage(e)}`);
-        return undefined;
-    }
-    return crowdFeed({ path: worldFeedPath(env.server), server: env.server, withSelf: true });
+    const { server } = env;
+    const path = worldFeedPath(server);
+    let feed: Bun.Subprocess | undefined;
+    /** One feed does for all the bots here: this run starts its own only while no other's is at work. */
+    const keep = () => {
+        if ((feed && feed.exitCode === null && feed.signalCode === null) || feedIsKept(path, server)) return;
+        try {
+            feed = Bun.spawn([process.execPath, join(REPO_ROOT, 'conductor/tools/world-feed.ts'), bot], {
+                stdin: 'pipe',
+                // stdout ends with the RESULT line
+                stdout: 'ignore',
+                stderr: 'inherit',
+            });
+            feed.unref();
+        } catch (e) {
+            warn(`world feed not started: ${errMessage(e)}`);
+        }
+    };
+    keep();
+    setInterval(keep, ASK_EVERY_MS).unref();
+    return crowdFeed({ path, server, withSelf: true });
 }
 
 export async function playJob(

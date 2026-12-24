@@ -39,7 +39,7 @@ import {
     NOTHING_REACHED,
     STALL_MARK_STALE_TICKS,
     STALL_TICKS,
-    kindOf,
+    isWanted,
     sameNpc,
 } from './params';
 import { dropDue, gapDue, goesOn, noteSwing, paysOwed } from './gap';
@@ -149,7 +149,7 @@ export function settleKill(ctx: Ctx, state: BotWorldState = ctx.state(), atEnd =
 }
 
 /** The NPC is of the kind `target` names (an attacker of another kind that the bot fought back is no kill of it). */
-const isTarget = (ctx: Ctx, e: { name: string }) => kindOf(e.name) === kindOf(ctx.params.target);
+const isTarget = (ctx: Ctx, e: { name: string }) => isWanted(e.name, ctx.params);
 
 /** Kills of `target` so far, counting the one just ended that no step has settled yet. A pure read. */
 export function killsSoFar(ctx: Ctx, state: BotWorldState): number {
