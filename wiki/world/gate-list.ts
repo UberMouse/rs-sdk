@@ -1834,7 +1834,7 @@ export const GATE_LIST: readonly CuratedGate[] = [
             to: '0_52_152_42_36',
             why: 'A rope on the winch ties it (once) or climbs down; ~itexam_progress at ^itexam_mineshaft_permit is a computed progress the scan does not read.',
             stages: { 'quest:itexam>=6': '^itexam_mineshaft_permit' },
-            scan: '414015c7',
+            scan: '6aef55e1',
         },
     ),
     gate('oploc1,digwinch2', 'quests/quest_itexam/scripts/area_digsite.rs2:621', 'quest:itexam>=6 skill:agility:10', {
@@ -1851,7 +1851,7 @@ export const GATE_LIST: readonly CuratedGate[] = [
             to: '0_52_152_42_36',
             why: 'A rope on the winch ties it (once) or climbs down; ~itexam_progress at ^itexam_mineshaft_permit is a computed progress the scan does not read.',
             stages: { 'quest:itexam>=6': '^itexam_mineshaft_permit' },
-            scan: '17fa3d23',
+            scan: '46804fb9',
         },
     ),
     no(
@@ -2310,7 +2310,7 @@ export const GATE_LIST: readonly CuratedGate[] = [
         'oploc1,route_rowboat',
         'quests/quest_routequest/scripts/routequest_morton.rs2:5',
         "The rowboat between Mort'ton and the Hollows (In Search of the Myreque): a quest boat, out of scope as gates.ts TRANSPORTS_OUT_OF_SCOPE says of quest boats.",
-        'c7466624',
+        'f5b77c65',
     ),
     gate(
         'oploc2,route_stalagmite_cave_entrace',
