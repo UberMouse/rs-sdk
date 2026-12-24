@@ -11,7 +11,10 @@ const goods = {
     keyring: 'grip_keys',
     candlestick: 'petecandlestick',
 } as const satisfies Record<string, PartnerItem>;
-const ids = Object.fromEntries(Object.entries(goods).map(([name, item]) => [name, partnerItemId(item)]));
+const ids: Record<string, number> = {
+    ...Object.fromEntries(Object.entries(goods).map(([name, item]) => [name, partnerItemId(item)])),
+    Herb: 205,
+};
 
 const next = (
     plan: typeof main,
@@ -98,11 +101,19 @@ describe('heroes-quest begun again', () => {
         const DRUIDS = { x: 2933, z: 9849 };
         const EELS = { x: 2889, z: 9767 };
         const held = { ...FEATHER, "Thieves' armband": 1, 'Vial of water': 1 };
+        const rodless = {
+            'Fire feather': 1,
+            "Thieves' armband": 1,
+            'Vial of water': 1,
+            'Fishing bait': 1,
+            'Fishing rod': 1,
+            'Blamish snail slime': 1,
+        };
         const rodReady = { 'Fire feather': 1, "Thieves' armband": 1, 'Fishing bait': 1, 'Oily fishing rod': 1 };
         test.each([
             ['no herb yet', DRUIDS, held, 'druids'],
             ['no vial either', DRUIDS, { ...held, 'Vial of water': 0 }, 'druids-vial'],
-            ['a herb', DRUIDS, { ...held, Herb: 1 }, 'identify'],
+            ['a harralander, unidentified', DRUIDS, { ...held, Herb: 1 }, 'identify'],
             ['a harralander', DRUIDS, { ...held, Harralander: 1 }, 'potion'],
             ['the potion', DRUIDS, { ...held, 'Unfinished potion': 1 }, 'oil'],
             ['the oil', DRUIDS, { ...held, 'Blamish oil': 1 }, 'oil-rod'],
@@ -113,10 +124,10 @@ describe('heroes-quest begun again', () => {
         ])('%s', (_name, at, pack, phase) => {
             expect(next(main, at, pack, REWARDED, worn)).toBe(phase);
         });
-        test('a herb too hard to identify is dropped', () => {
-            expect(next(main, DRUIDS, { ...held, Herb: 1 }, REWARDED, { ...worn, failed: 'identify' })).toBe(
-                'hard-herb',
-            );
+        test('only a harralander is identified; the others go when the pack is full', () => {
+            const other = { ...worn, ids: { ...ids, Herb: 199 } };
+            expect(next(main, DRUIDS, { ...held, Herb: 1 }, REWARDED, other)).toBe('druids');
+            expect(next(main, DRUIDS, { ...rodless, Herb: 21 }, REWARDED, other)).toBe('other-herbs');
         });
     });
 });

@@ -40,7 +40,6 @@ import {
     cont,
     dialogOpen,
     down,
-    drop,
     fight,
     get,
     go,
@@ -72,6 +71,8 @@ import { progressFlags } from '@conductor/plans/lib/quest-plan';
 import handOver from '@conductor/tasks/hand-over';
 import herblore from '@conductor/tasks/herblore';
 import interact from '@conductor/tasks/interact';
+import items from '@conductor/tasks/items';
+import { phase } from '@conductor/lib/plan';
 import journal from '@conductor/tasks/journal';
 import teleport from '@conductor/tasks/teleport';
 import wait from '@conductor/tasks/wait';
@@ -100,6 +101,9 @@ const vial = inv('Vial of water');
 const potion = inv('Unfinished potion');
 const harralander = inv('Harralander');
 const herbs = inv('Herb');
+/** Every unidentified herb is a "Herb"; the client tells them apart by id. */
+const UNIDENTIFIED_HARRALANDER = 205;
+const rightHerb: Cond = v => v.state.inventory.some(i => i.id === UNIDENTIFIED_HARRALANDER);
 const dustyKey = inv('Dusty key');
 const jailKey = inv('Jail key');
 const miscKey = holds('misc_key');
@@ -179,13 +183,11 @@ const LADDER = { on: [3244, 3383, 0] as const };
 const forStraven = any(toStraven, all(gripDead, candlestick.some), all(rewarded, armband.none, eel.none));
 const allThree = all(feather.some, eel.some, armband.some);
 
-/** What else the druids' herbs turn out to be, up to Herblore 60. */
-const OTHER_HERBS = ['Guam leaf', 'Marrentill', 'Tarromin', 'Ranarr weed', 'Irit leaf', 'Avantoe', 'Kwuarm'];
 /** One Harralander in some twenty kills. */
 const druids = (name: string, loot: string[], when: Cond) =>
     fight(name, 'Chaos druid', [2933, 9849, 8, 0], when, {
         p: { weapon: 'Rune scimitar', skill: 'Strength', allowMaxed: true, food: FOOD, loot },
-        until: herbs.some,
+        until: v => rightHerb(v) || v.free < 2,
         retryUnhurt: 3,
     });
 
@@ -272,11 +274,12 @@ export default questSteps(ID, {
                 until: gloves.some,
                 retryUnhurt: 3,
             }),
-            down('ice-down-3', [2859, 3518, 1], [icePeak, reaches(2859, 3519)], { on: [2859, 3519, 0] }),
-            up('ice-up-2', [2857, 9918, 1], [iceCave, reaches(2857, 9917)], { on: [2857, 9917, 0] }),
-            down('ice-down-2', [2827, 3511, 1], [icePeak, reaches(2827, 3510)], { on: [2827, 3510, 0] }),
-            up('ice-up-1', [2824, 9908, 1], [iceCave, reaches(2824, 9907)], { on: [2824, 9907, 0] }),
-            down('ice-down-1', [2847, 3513, 1], [icePeak, reaches(2848, 3513)], { on: [2848, 3513, 0] }),
+            // Wolves and Ice warriors on the way: the ladders are the way out of their fights.
+            down('ice-down-3', [2859, 3518, 1], [icePeak, reaches(2859, 3519)], { on: [2859, 3519, 0], escape: true }),
+            up('ice-up-2', [2857, 9918, 1], [iceCave, reaches(2857, 9917)], { on: [2857, 9917, 0], escape: true }),
+            down('ice-down-2', [2827, 3511, 1], [icePeak, reaches(2827, 3510)], { on: [2827, 3510, 0], escape: true }),
+            up('ice-up-1', [2824, 9908, 1], [iceCave, reaches(2824, 9907)], { on: [2824, 9907, 0], escape: true }),
+            down('ice-down-1', [2847, 3513, 1], [icePeak, reaches(2848, 3513)], { on: [2848, 3513, 0], escape: true }),
             // The walk mines its way through the Rock slide at (2838,3517), with the pickaxe carried.
             go('rock-slide', [2846, 3514], undefined, { tol: 2 }),
         ),
@@ -302,6 +305,11 @@ export default questSteps(ID, {
                     [v => v.worn('Ice gloves') > 0, v => v.state.groundItems.some(g => g.name === 'Fire feather')],
                 ),
                 wear('gloves-on', ['Ice gloves'], v => v.worn('Ice gloves') === 0),
+                // It falls some ticks after the bird's last hitpoint.
+                task('feather-falls', wait, { ticks: 8 }, v => v.lastDone('fire-bird'), {
+                    until: v => v.state.groundItems.some(g => g.name === 'Fire feather'),
+                    skip: true,
+                }),
                 fight('fire-bird', 'Entrana Fire Bird', [2847, 3386, 20, 0], undefined, {
                     p: { kills: 1, skill: 'Strength', allowMaxed: true, foodless: true },
                     retryUnhurt: 4,
@@ -451,9 +459,15 @@ export default questSteps(ID, {
                 mix('oil-rod', 'Blamish oil', 'Fishing rod', 'Oily fishing rod', oil.some),
                 mix('oil', 'Blamish snail slime', 'Unfinished potion', 'Blamish oil', potion.some),
                 mix('potion', 'Harralander', 'Vial of water', 'Unfinished potion', harralander.some),
-                drop('hard-herb', ['Herb'], v => v.lastFailed('identify')),
-                task('identify', herblore, { mode: 'clean' }, herbs.some, { skip: true }),
-                ...OTHER_HERBS.map(herb => drop(`drop ${herb}`, [herb], v => v.free < 4 && v.inv(herb) > 0)),
+                task('identify', herblore, { mode: 'clean' }, rightHerb, { skip: true }),
+                raw(c =>
+                    phase(items, v => ({ drop: [{ item: '^Herb$', count: v.inv('Herb') }] }), {
+                        name: 'other-herbs',
+                        when: staged(c, herbs.some, not(rightHerb), v => v.free < 2),
+                        onFail: 'retry',
+                        maxFails: 3,
+                    }),
+                ),
                 druids('druids-vial', ['Herb', 'Vial of water'], vial.none),
                 druids('druids', ['Herb'], vial.some),
             ),
