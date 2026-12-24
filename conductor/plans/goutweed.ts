@@ -15,6 +15,7 @@ import {
     GOUTWEED_MIN_HEAL,
     GOUTWEED_TRIP_HP as TRIP_HP,
 } from '@conductor/plans/lib/ironman';
+import { north } from '@conductor/plans/lib/goutweed-places';
 import { lvl, px, pz } from '@conductor/plans/lib/view';
 import bank from '@conductor/tasks/bank';
 import goutweed, { inRoom, LANDING } from '@conductor/tasks/goutweed';
@@ -30,10 +31,6 @@ const RUNES = { 'Law rune': 3, 'Water rune': 1, 'Fire rune': 2 } as const;
 const RUNE_STOCK = 30;
 
 const inStoreroom = (v: PlanView) => inRoom(lvl(v), px(v), pz(v));
-/** Trollheim's surface, or inside the Troll Stronghold (z offset by 6400). Other underground areas are not north. */
-export const north = (v: PlanView) =>
-    (px(v) >= 2815 && px(v) <= 2940 && pz(v) >= 3600 && pz(v) <= 3999) ||
-    (px(v) >= 2819 && px(v) <= 2872 && pz(v) >= 10047 && pz(v) <= 10112);
 const stocked = (v: PlanView) =>
     Object.entries(RUNES).every(([rune, n]) => v.inv(rune) >= n) && packHp(v, EATEN) >= TRIP_HP && v.inv('Herb') === 0;
 const holding = (v: PlanView) => v.inv('Goutweed') > 0;
