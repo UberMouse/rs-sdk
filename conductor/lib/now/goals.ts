@@ -36,6 +36,8 @@ export interface SlayerSpotAbout {
     food: number;
     /** That food is for the way out: no protection prayer lowers it. */
     reserve: boolean;
+    /** Counted by what it heals (rules.ts, `swarmFood`). */
+    swarm?: true;
     ladder: boolean;
     /**
      * A dangerous way (lib/way.ts) belongs to the spot: `past`, the whole spot lies behind it; `ahead`, it may still be to walk, and a hurt

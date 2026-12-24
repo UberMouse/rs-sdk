@@ -137,6 +137,17 @@ export function takeFish(v: PlanView, count: number, { first = 'strong', minHeal
     return [{ fill, count, ...(trout > 0 && { leave: [{ item: 'Trout', count: trout }] }) }];
 }
 
+/** The HP that the strongest `slots` food of the pack and the bank heal, of those healing at least `minHeal`. */
+export function bestLoadHp(v: PlanView, slots: number, minHeal = 0): number {
+    let [left, got] = [slots, 0];
+    for (const f of fishHealing(minHeal)) {
+        const n = Math.max(0, Math.min(left, v.inv(f) + bankedFish(v, f)));
+        got += n * foodHeal(f);
+        left -= n;
+    }
+    return got;
+}
+
 /**
  * The fish a pack needs in all to hold `want` HP of those healing at least `minHeal`, the strongest banked ones first
  * (the weakest of them when the bank is unseen or short). Pack fish count as staying: a caller that deposits them

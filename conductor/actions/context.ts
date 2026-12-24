@@ -51,6 +51,8 @@ export interface ActionContext {
      * A no-op where nothing keeps a bank record.
      */
     noteBank(note: BankNote): void;
+    /** Clicks an earlier run sent on this prayer (its index) may still be landing (lib/owed-prayers.ts): the state may not show what it will be. */
+    prayerLanding?(index: number): boolean;
     /**
      * This market owner still knows the account stole from his stall (lib/theft-memory.ts): spoken to he sets the guards on
      * it, so openShop does not open his shop. Null: not known, nothing keeps the thefts here.
