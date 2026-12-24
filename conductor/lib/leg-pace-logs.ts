@@ -5,7 +5,7 @@ import { closeSync, openSync, readdirSync, readFileSync, readSync } from 'node:f
 import { basename, dirname, join } from 'node:path';
 import { constants, gunzipSync } from 'node:zlib';
 import { recordingFile } from '../core/drivers/recording';
-import { type Mark, marksOf, PACE_REFERENCE, type PaceInput, type Task } from './leg-pace';
+import { legRuns, type Mark, marksOf, PACE_REFERENCE, type PaceInput, routeOf, type Task } from './leg-pace';
 import { type LogEvent, parseEvents, PLAN_LOG, xpGainedOf } from './run-logs';
 import { LEG_MET } from './runs';
 import { BASE_TICK_MS, logTickMs } from './tick-rate';
@@ -71,10 +71,13 @@ const read = (file: string): LogEvent[] => {
 export const besidePlan = (planFile: string, phaseLog: unknown): string =>
     join(dirname(planFile), basename(String(phaseLog)));
 
-export const legOf = (events: readonly LogEvent[]): string | undefined => {
-    const leg = (events.find(e => e.type === 'source')?.route as { leg?: unknown } | undefined)?.leg;
-    return typeof leg === 'string' ? leg : undefined;
+const ofRoute = (events: readonly LogEvent[], key: 'leg' | 'name'): string | undefined => {
+    const route = events.find(e => e.type === 'source')?.route as Record<string, unknown> | undefined;
+    const value = route?.[key];
+    return typeof value === 'string' ? value : undefined;
 };
+export const legOf = (events: readonly LogEvent[]): string | undefined => ofRoute(events, 'leg');
+export const routeNameOf = (events: readonly LogEvent[]): string | undefined => ofRoute(events, 'name');
 
 /** The phase runs looked at for a recording. */
 const FIRST_RUNS = 5;
@@ -112,7 +115,16 @@ export function openReports(planFile: string, events: readonly LogEvent[]): LogE
     return [...reports, { t: end.t, type: 'progress', tick: last.tick + more, gained: last.gained }];
 }
 
-const total = (xp: Record<string, number>) => Object.values(xp).reduce((a, b) => a + b, 0);
+/** What tools/load.ts and `save.ts restore` leave in the bot's `saves/`: the account was another one from then on. */
+const LOADED = /^(.+)-(loaded|pre-load|pre-restore)\.sav$/;
+/** The file stamps at which a save was put in the account's place. */
+function loadsOf(dir: string): string[] {
+    try {
+        return readdirSync(join(dir, 'saves')).flatMap(f => LOADED.exec(f)?.[1] ?? []);
+    } catch {
+        return [];
+    }
+}
 
 /** A run of a leg's plan. */
 export interface LoggedTry {
@@ -122,26 +134,48 @@ export interface LoggedTry {
     xp: Record<string, number> | undefined;
 }
 
+/** The account's XP at the end of a run that began with `xp`; what it gained where that is not known. */
+const endXp = (file: string, events: readonly LogEvent[], xp: Record<string, number> = {}): Record<string, number> =>
+    marksOf(events, openReports(file, events), { tick: 0, xp, away: 0, edge: true }).marks.at(-1)!.xp;
+
 /**
- * The leg's tries since it was last done, before the one in `planFile`, which began with `startXp`. A try at more XP than the
- * account had then (where that is known) is of another life (a worker loaded with a save), and ends the count.
+ * The leg's tries since it was last done, before the one in `planFile`, which began with `startXp`. One of another life ends the
+ * count, as no time between the two was played: a save was loaded after it, the clock of the logs went back, or it had or made
+ * more XP in a skill than the account began the next one with (where that is known), as XP never falls.
  */
-export function triesOf(planFile: string, leg: string, startXp: Record<string, number> | undefined): LoggedTry[] {
+export function triesOf(
+    planFile: string,
+    own: readonly LogEvent[],
+    leg: string,
+    startXp: Record<string, number> | undefined,
+): LoggedTry[] {
     const dir = dirname(planFile);
     const name = basename(planFile).replace(/^.*?-plan-/, '-plan-');
     const tries: LoggedTry[] = [];
-    let now = startXp ? total(startXp) : Infinity;
+    const route = routeOf(routeNameOf(own));
+    const loads = loadsOf(dir);
+    /** What the try after began with, as far as it is known, when, and in which file. */
+    let now = startXp;
+    let began = own[0]?.t ?? Infinity;
+    let next = basename(planFile);
     for (const f of readdirSync(dir)
         .filter(x => PLAN_LOG.test(x) && x.endsWith(name) && x < basename(planFile))
         .sort()
         .toReversed()) {
         const file = join(dir, f);
         const events = read(file);
-        if (legOf(events) !== leg) continue;
+        if (legOf(events) !== leg || routeOf(routeNameOf(events)) !== route) continue;
         if (events.some(e => (e.type === 'result' && e.status === 'done') || e.type === LEG_MET)) break;
         const xp = startXpOf(file, events);
-        if (xp && total(xp) > now) break;
-        now = xp ? total(xp) : now;
+        const had = Object.entries(endXp(file, events, xp));
+        const isOther =
+            loads.some(at => at > f && at < next) ||
+            (events[0]?.t ?? 0) > began ||
+            (now !== undefined && had.some(([k, n]) => n > (now![k] ?? 0)));
+        if (isOther) break;
+        now = xp ?? now;
+        began = events[0]?.t ?? began;
+        next = f;
         tries.unshift({ file, events, xp });
     }
     return tries;
@@ -149,19 +183,24 @@ export function triesOf(planFile: string, leg: string, startXp: Record<string, n
 
 /**
  * The marks of the leg's tries, one after another, and what their watchdogs said. A try whose XP is not known goes on from the end
- * of the one before it (the first ones from the first XP known): its time counts all the same, as a leg that is started again and
+ * of the one before it (the first ones from the first XP known, less what they made): its time counts all the same, as a leg that is started again and
  * again has no other tries.
  */
 function triesBefore(
     planFile: string,
+    own: readonly LogEvent[],
     leg: string,
     startXp: Record<string, number> | undefined,
 ): Pick<PaceInput, 'before' | 'open' | 'said'> {
-    const tries = triesOf(planFile, leg, startXp);
+    const tries = triesOf(planFile, own, leg, startXp);
     if (tries.length === 0) return {};
     let marks: Mark[] = [];
     let open: Task | undefined;
-    const first = tries.find(t => t.xp)?.xp ?? startXp ?? {};
+    const first = { ...(tries.find(t => t.xp)?.xp ?? startXp) };
+    for (const { file, events, xp } of tries) {
+        if (xp) break;
+        for (const [k, n] of Object.entries(endXp(file, events))) if (first[k] !== undefined) first[k] -= n;
+    }
     for (const { file, events, xp } of tries) {
         const at = marks.length;
         const last = marks.at(-1);
@@ -197,12 +236,14 @@ function unmeasuredSaid(planFile: string): string[] {
 export function loadPace(planFile: string, events: readonly LogEvent[]): PaceInput {
     const leg = legOf(events);
     if (leg === undefined) return {};
+    const route = routeNameOf(events);
     const own = startXpOf(planFile, events);
-    const before = triesBefore(planFile, leg, own);
+    const before = triesBefore(planFile, events, leg, own);
     // asked only for work without a figure: the logs of a leg that has one are not all read
-    const again = PACE_REFERENCE.legs[leg] ? [] : unmeasuredSaid(planFile);
+    const again = legRuns(PACE_REFERENCE, leg, route).length > 0 ? [] : unmeasuredSaid(planFile);
     return {
         leg,
+        ...(route !== undefined && { route }),
         ...(own ? { startXp: own } : { guessed: true as const }),
         ...before,
         ...(again.length > 0 && { said: new Set([...(before.said ?? []), ...again]) }),

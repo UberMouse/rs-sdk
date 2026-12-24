@@ -4,8 +4,8 @@
 // Progress is a signature read at every plan selection: the `select` event's `progress` (PlanDef.progress) or, for
 // a plan that declares none, what its `until` read (`planReads`). A signature not seen at an earlier selection is a
 // move; so is XP in a skill the plan's goal is a level of (`level('X')` in the reads, or a `level` / `xp` stop). The pack
-// holding more of an item the goal counts in the bank (`bank('X')` in the reads) than at the previous progress report in
-// the running phase is progress too. XP in other skills is no progress: fishing XP is what a fish/bank loop earns while
+// holding more of an item the goal counts in the bank (`bank('X')` in the reads), or more coins where it counts those held
+// (`coins`), than at the previous progress report in the running phase is progress too. XP in other skills is no progress: fishing XP is what a fish/bank loop earns while
 // the quest stands still.
 import { type Sleep, sleptBetween } from './awake-clock';
 import {
@@ -78,7 +78,7 @@ export interface Facts {
     running: { event: LogEvent; phase: string; task: string; runId: string; events: LogEvent[] } | null;
     /** The phase's own log, also of one that has ended. */
     phaseEvents: LogEvent[];
-    /** The skills (lower case) and the banked items the plan's goal is measured in. */
+    /** The skills (lower case) and the items the plan's goal is measured in. */
     goals: ReadonlySet<string>;
     items: ReadonlySet<string>;
     /** Some selection has a signature. */
@@ -120,8 +120,12 @@ const namesRead = (events: readonly LogEvent[], pattern: RegExp): string[] =>
         .flatMap(e => Object.keys(readsOf(e) ?? {}))
         .flatMap(k => pattern.exec(k)?.[1] ?? []);
 
-/** The items the plan's goal counts in the bank (`bank('Coins') >= n`): carrying more of one is progress toward it. */
-const goalItems = (events: readonly LogEvent[]) => new Set(namesRead(events, /^bank\('([^']+)'\)/));
+/** The items the plan's goal counts, in the bank (`bank('Coins') >= n`) or as the coins held (`coins >= n`): carrying more of one is progress toward it. */
+const goalItems = (events: readonly LogEvent[]) =>
+    new Set([
+        ...namesRead(events, /^bank\('([^']+)'\)/),
+        ...(namesRead(events, /^(coins)$/).length > 0 ? ['Coins'] : []),
+    ]);
 
 /** The skills the plan's goal is a level or XP of, in lower case: CLI stops name them so (`level:crafting:80`), XP records in title case. */
 export function goalSkills(events: readonly LogEvent[]): Set<string> {

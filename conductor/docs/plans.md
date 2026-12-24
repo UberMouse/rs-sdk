@@ -436,7 +436,8 @@ v.inv('Law rune') > 0`, a Slayer task done) reads the same until it is met, so a
 - **lowrate**, of a route leg or Slayer task (`lib/leg-pace.ts`): it has lost 600 ticks beyond 1.3 times what its expectation
   gives for the XP it made, walks, banking and earlier tries counted. The line has the real and the expected rate and where
   that figure is from: the kind's row in `lib/slayer/yield.ts` (the plan's average for a kind it swaps), or the middle one
-  of the finished runs in `lib/leg-pace.json`. A quest or errand is held to its ticks as a whole. A Slayer leg is held as a whole too (13.6 XP a
+  of the finished runs of the same route in `lib/leg-pace.json` (a leg of that name in another route is other work). Earlier tries
+  count back to a loaded save, a login with less XP or a clock that went back. A quest or errand is held to its ticks as a whole. A Slayer leg is held as a whole too (13.6 XP a
   tick over all tasks and ways, 2,500 ticks lost). A slow stretch is said again at 4 and at 16 times that loss, and one that has won
   its limit back is over: the next is said by itself. On a leg no other signal judges the rate. And a `loop`,
   `stall`, `overrun` or `short-trip` it shows as is left out. At a third of the pace it comes some 1,100 ticks in, at half
