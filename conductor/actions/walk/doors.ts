@@ -190,6 +190,7 @@ function* openDoorAt(w: Walk, at: Point, toward: Point = w.target): Op<DoorOpen>
     if (slash) return yield* slashWebAt(w, door, slash.opIndex);
     const open = door.optionsWithIndex.find(o => OPEN.test(o.text));
     if (!open) return 'already-open';
+    w.standOpen.delete(tileKey(door));
     if (isTollGate(door)) {
         // Only to cross it: a bot already on the side it is heading for (just through, or the route runs beside it) pays nothing.
         if (!crossesToll(w, toward)) return 'already-open';
