@@ -308,6 +308,25 @@ describe('text matching', () => {
         expect(sameText('You need {n}', 'You need 12')).toBe(true);
         expect(sameText('{~name}', 'Sigmund')).toBe(true);
     });
+    test('an optional line that shares words with two others does not hide them', () => {
+        const page = {
+            stages: [4],
+            lines: ['I have a certificate.'],
+            sometimes: [
+                'take my certificate to the King',
+                'to collect my reward',
+                'to the King to collect my reward',
+            ].map(line => ({ line })),
+        };
+        const seen = (text: string) => readStage({ pages: [page] }, text).stages;
+        expect(seen('I have a certificate. take my certificate to the King to collect my reward')).toEqual([4]);
+        expect(seen('I have a certificate. to the King to collect my reward')).toEqual([4]);
+        expect(seen('I have a certificate. take my certificate to the Queen to collect my reward')).toEqual([]);
+    });
+    test('a name alone on the last line', () => {
+        const page = { stages: [5], lines: ['They gave me a name:', '{~name}'] };
+        expect(readStage({ pages: [page] }, 'They gave me a name: Lothar').stages).toEqual([5]);
+    });
     test('a value never reaches over a line already taken', () => {
         const page = { stages: [1], lines: ['Start {x} end', 'a longer line in the middle'] };
         expect(readStage({ pages: [page] }, 'Start a longer line in the middle end').stages).toEqual([]);
@@ -334,6 +353,20 @@ describe('generated journals', () => {
         const text = printed('routequest', 5, l => l.startsWith('{'));
         expect(text).toContain('2 x Steel sword');
         expect(readStage(journalOf('routequest'), text).stages).toContain(5);
+    });
+    test('the new name at the end of the Fremennik Trials', () => {
+        const text = printed('viking', 10).replace(/\{~get_viking_name\}/, 'Lothar');
+        expect(text).toEndWith('new name: Lothar');
+        expect(readStage(journalOf('viking'), text).stages).toContain(10);
+    });
+    // Its last line ends as the two that say the same with two certificates do.
+    test('Shield of Arrav with one certificate, in the Black Arm Gang', () => {
+        const one =
+            /^(With the help of a Fellow Adventurer, I was able to obtain|two Phoenix Crossbows. I gave them|allowed me to join|I searched the Black Arm|what seemed to be half|Fellow Adventurer also found|me. We took them both|Museum who confirmed they were genuine.|The Curator gave us a|take my Certificate to King Roald in Varrock Palace|to collect my reward)/;
+        const page = journalOf('blackarmgang').pages.find(p => p.stages.includes(3))!;
+        const text = [...page.lines, ...page.sometimes!.map(s => s.line).filter(l => one.test(l))].join(' ');
+        expect(text).toMatch(/gave us a Certificate each.* to collect my reward/);
+        expect(readStage(journalOf('blackarmgang'), text).stages).toEqual([3]);
     });
     test('Dragon Slayer map pieces, ahead of the line about the shield', () => {
         const pieces =
