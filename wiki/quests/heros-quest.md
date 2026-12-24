@@ -22,7 +22,7 @@
 - Harralander potion (unf)
 - Blamish snail slime
 - Dusty key, or 875 coins, for the lava eels
-- Antifire shield for the dragons near the Taverley eels
+- Anti-dragon shield (the game calls it "Dragonfire shield") for the dragons near the Taverley eels
 - Phoenix side: a bow or runes for Grip. Black Arm side: black full helm, platebody and platelegs, all worn (`quest_hero.rs2` `wearing_black_armour`)
 - Combat gear
 - Food
@@ -41,9 +41,9 @@ Speak to **Achetties** at the Hero's Guild north of Taverley. She requires you t
 
 ### Item 1: Firebird Feather
 
-1. Travel to **White Wolf Mountain** and descend into the ice cavern.
-2. Navigate through the icy tunnels to find and kill the **Ice Queen**.
-3. She drops **Ice Gloves**. Keep these equipped.
+1. Mine through the Rock slide at (2838, 3517) on **White Wolf Mountain** (pickaxe, Mining 50). Behind it the way is one line of ladders, each landing with one way on: down (2848, 3513), up (2824, 9907), down (2827, 3510), up (2857, 9917), down (2859, 3519). [v 2026-12-25 gangmain local]
+2. The **Ice Queen** (level 111) stands at (2866, 9956). There is no other way out: bring runes for a teleport. [v 2026-12-25 gangmain local]
+3. She drops **Ice Gloves**. Keep these.
 4. Travel to **Entrana** (no weapons or armour allowed on the boat, but Ice Gloves are permitted).
 5. Find and kill the **Firebird** on Entrana.
 6. Pick up the **Firebird Feather** while wearing Ice Gloves (it will burn you without them).
@@ -55,7 +55,7 @@ This item needs two players who have both completed Shield of Arrav, one from ea
 7. **Phoenix Gang member**: Talk to **Straven** in Varrock, then to **Alfonse** the waiter at the Shrimp and Parrot in Brimhaven ("Do you sell Gherkins?"), then to **Charlie the cook** ("I'm looking for a gherkin..."). After that you can use the kitchen's secret way into the mansion grounds, and you can attack Grip. Black Arm members can't attack him.
 8. **Black Arm Gang member**: Talk to **Katrine** in Varrock, then to **Grubor** at the Black Arm hideout in Brimhaven ("Four leaved clover"), get the **ID papers** from **Trobert**, and talk to **Garv**, who lets you into the mansion. Only Black Arm members can enter Grip's hall. Give Grip the ID papers. Then ask him "Anything I can do now?", and he gives you the **Miscellaneous key**.
 9. The Black Arm member gives the **Miscellaneous key** to the Phoenix member. It opens the side door into the small storeroom with the **arrow slit**, next to Grip's drinks cabinet.
-10. The Black Arm member opens Grip's drinks cabinet and tells the nearby guard "He won't notice me having a quick look." Grip walks over to the cabinet for a few seconds. The **Phoenix member kills Grip** from the storeroom, with ranged or magic through the arrow slit. The kill only counts for the Phoenix member who lands it.
+10. The Black Arm member opens Grip's drinks cabinet and tells the nearby guard "He won't notice me having a quick look." Grip walks over to (2777, 3198) for about three ticks. The **Phoenix member kills Grip** from the storeroom, with ranged or magic through the arrow slit, from (2780, 3198) only: from the tile beside it no shot goes out. Once hit he stays to fight; opening the cabinet again while he fights sends him back to his post, where he heals. A Pirate Guard can box him in at (2774, 3198), still in line with the slit. [v 2026-12-25 gangmain local] The kill only counts for the Phoenix member who lands it.
 11. Grip drops **Grip's keyring** in his hall for anyone. The **Black Arm member** picks it up (it cannot be traded), uses it on the treasure room door, and searches the chest, which holds **two candlesticks**, one for each player. The Black Arm member gives one to the Phoenix member.
 12. Each player gives a candlestick to their gang leader and gets a **Master Thieves Armband**: **Straven** for Phoenix, **Katrine** for Black Arm.
 
@@ -63,8 +63,8 @@ This item needs two players who have both completed Shield of Arrav, one from ea
 
 13. Speak to **Gerrant** in Port Sarim's fishing shop. He helps you create an **Oily Fishing Rod** using blamish oil (made from Harralander potion and blamish snail slime).
 14. Travel to a lava eel spot: Taverley Dungeon at (2889-2891, 9766), behind the gate the Dusty key opens; the Brimhaven Dungeon at (2750, 9533), behind the red dragons (875 coins at Saniboch, `karam_dungeon.rs2:8`); or the Lava Maze at (3070, 3839) in the Wilderness ([Lava Maze](../places/lava-maze.md)). [server data, unverified in game 2026-12-25]
-15. Fish at the lava with the Oily Fishing Rod and bait (Fishing 53) to catch a **Lava Eel**.
-16. Cook the lava eel to obtain a **Cooked Lava Eel**.
+15. Fish at the lava with the Oily Fishing Rod and bait (Fishing 53) to catch a **Raw lava eel**. [v 2026-12-25 gangmain local]
+16. Cook it (Cooking 53) on any fire, also one lit beside the eels. [v 2026-12-25 gangmain local] It cannot be spoilt: the burnt one is the same item [server data, unverified in game 2026-12-25].
 
 ### Completion
 
