@@ -190,7 +190,8 @@ export default questSteps(ID, {
                 [not(inDungeon), '!Portrait', bars.lt(2), food.lt(LEAST_FOOD)],
                 { retry: 3 },
             ),
-            eat('eat-before-descent', FOOD.source, [not(inDungeon), hurt, inv(FOOD).some], { skip: true }),
+            // Only what is over the least: of 6 in all, one eaten here left 5, and dive-food asked an empty bank until the leg failed.
+            eat('eat-before-descent', FOOD.source, [not(inDungeon), hurt, inv(FOOD).gt(LEAST_FOOD)], { skip: true }),
             down('enter-dungeon', [3009, 3150, 1, 0], [not(inDungeon), '!Portrait', bars.lt(2)], { retry: 3 }),
         ),
         task(

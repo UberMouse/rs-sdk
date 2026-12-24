@@ -470,6 +470,9 @@ describe('the kit of knights-sword', () => {
         const prep = ksPrep.kit!.find(k => k.count === 8)!;
         expect([prep.least, start.least, dive.kit[0]!.least]).toEqual([6, 6, 6]);
         expect(maxing(fish(begun(3009, 3150, 31), dive.kit[0]!.least))).toBe('enter-dungeon');
+        // played: hurt, one of them was eaten here first, and the 5 left were too few to go down with
+        expect(maxing(fish(begun(3009, 3150, 21), 7))).toBe('eat-before-descent');
+        expect(maxing(fish(begun(3009, 3150, 21), 6))).toBe('enter-dungeon');
     });
 
     test('is fetched for the ore, and never once that is in the pack', () => {
