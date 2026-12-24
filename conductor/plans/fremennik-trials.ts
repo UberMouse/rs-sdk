@@ -8,7 +8,7 @@
 // is worn for nothing, and both his house and Thorvald's arena want a bot with neither.
 // Where the plan stands is what it has done in this run (`did`), what the pack holds, and after a restart the journal.
 import { FOODS } from '@conductor/lib/food';
-import { AXE } from '@conductor/lib/intents';
+import { AXE, exact } from '@conductor/lib/intents';
 import { levelAtLeast } from '@conductor/lib/plan';
 import type { Who } from '@conductor/plans/lib/phases';
 import { heldId, prayerPoints, seesNpc } from '@conductor/plans/lib/quest-facts';
@@ -71,6 +71,8 @@ const ID = 'viking';
 
 const VEG = ['Onion', 'Potato', 'Cabbage'];
 const WEAPON = against('viking_draugen');
+/** What the goop of Peer's house leaves in the pack. */
+const HERRING = exact('Herring', "left over from Peer's goop, and thrown away");
 const FOOD = { best: 'food' } as const;
 
 const inMaze = inBox(2621, 2689, 9901, 10059);
@@ -407,7 +409,7 @@ export default questSteps(ID, {
             // White wolves of the forest: whatever has hold of the bot is finished before the next talk.
             fight('wolf-fight', 'Wolf', [2640, 3630, 60], [inCombat, not(draugenHere), seesNpc('Wolf', 3)], {
                 skip: 4,
-                p: { skill: 'Strength', allowMaxed: true, food: FOODS, eatBelow: 0.4, kills: 1 },
+                p: { skill: 'Strength', allowMaxed: true, food: [...FOODS], eatBelow: 0.4, kills: 1 },
             }),
             rep('draugen-fight', 2, name =>
                 fight(name, 'The Draugen', [DRAUGEN.x, DRAUGEN.z, 80], draugenHere, {
@@ -416,7 +418,7 @@ export default questSteps(ID, {
                         skill: 'Strength',
                         allowMaxed: true,
                         special: true,
-                        food: FOODS,
+                        food: [...FOODS],
                         eatBelow: 0.3,
                         prayers: [MIGHT, AIM],
                         flick: MIGHT,
@@ -672,7 +674,7 @@ export default questSteps(ID, {
             stage(
                 warrior.on,
                 // Left over from the goop: eaten below, it would put off the loss by some 15 ticks.
-                drop('koschei-herring', ['Herring'], [floor(0), not(koscheiDone), 'Herring'], { skip: 2 }),
+                drop('koschei-herring', [HERRING], [floor(0), not(koscheiDone), HERRING], { skip: 2 }),
                 // Begun again after a fight that drained it: the altar of Seers, for the three forms are fought behind the prayer.
                 op(
                     'koschei-pray',
