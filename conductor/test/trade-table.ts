@@ -18,6 +18,8 @@ export interface TableOptions {
     pack: string[];
     /** Ticks from a send to the server's reading of it, 0 the next tick's. */
     lag?: (tick: number) => number;
+    /** Tiles east of the start the players stand on, and the bot; 1 and 0 when absent. */
+    away?: { players?: (tick: number) => number; bot?: (tick: number) => number };
     /** What the other side does at the start of each tick. */
     other: (table: TradeTable, tick: number) => void;
 }
@@ -25,6 +27,8 @@ export interface TableOptions {
 export class TradeTable extends TimelineDriver {
     /** Trade requests the bot sent, by player index. */
     readonly asked: number[] = [];
+    /** The tick each packet was sent on. */
+    readonly sentAt: number[] = [];
     /** What changed hands, by who gave it; null while no trade was made. */
     made: { bot: Pile; other: Pile } | null = null;
     screen: 'offer' | 'confirm' | null = null;
@@ -51,9 +55,12 @@ export class TradeTable extends TimelineDriver {
 
     override state(): BotWorldState {
         const tick = this.clean.tick + this.at;
+        const start = this.clean.player!;
+        const x = start.worldX + (this.table.away?.players?.(this.at) ?? 1);
         return {
             ...this.clean,
             tick,
+            player: { ...start, worldX: start.worldX + (this.table.away?.bot?.(this.at) ?? 0) },
             inventory: this.pack.flatMap((item, slot) =>
                 item ? [{ slot, id: itemId(item), name: item, count: 1, optionsWithIndex: [] }] : [],
             ),
@@ -62,8 +69,8 @@ export class TradeTable extends TimelineDriver {
                 index: Number(index),
                 name,
                 combatLevel: 3,
-                x: this.clean.player!.worldX + 1,
-                z: this.clean.player!.worldZ,
+                x,
+                z: start.worldZ,
                 distance: 1,
             })),
             trade: {
@@ -90,6 +97,7 @@ export class TradeTable extends TimelineDriver {
 
     override async send(action: BotAction): Promise<ActionResult> {
         this.commands.push({ type: 'send', action });
+        this.sentAt.push(this.at);
         const due = this.at + 1 + (this.table.lag?.(this.at) ?? 0);
         // Packets are read in the order they were sent.
         this.inFlight.push({ due: Math.max(due, ...this.inFlight.map(p => p.due)), action });

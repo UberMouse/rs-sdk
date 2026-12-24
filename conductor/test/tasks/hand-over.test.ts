@@ -73,7 +73,7 @@ describe('hand-over', () => {
         expect(result).toMatchObject({
             status: 'failed',
             code: 'no-partner',
-            reason: 'hand-over: gang_mate did not come into view within 80 ticks',
+            reason: 'hand-over: gang_mate did not come to the meeting place within 80 ticks',
         });
         expect(t.sent).toEqual([]);
     });

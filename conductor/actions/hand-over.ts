@@ -9,6 +9,7 @@
 // read as agreed on two ticks. A trade opens for the bot only when it asks someone itself, so a stranger's request does nothing.
 import type { BotWorldState, NearbyPlayer, TradeItem, TradeState } from '../../sdk/types';
 import { log, type Op, ticks, wait } from '../core/op';
+import { type Area, inArea } from '../lib/area';
 import { type HandedOver, HANDED_OVER, heldOf, partnerItemId, sameAccount } from '../lib/partner';
 import { INVENTORY_SLOTS } from '../lib/util';
 import type { ActionContext, Failure } from './context';
@@ -38,6 +39,8 @@ export const TRADE_TICKS = 50;
 /** Ticks for the pack to show the items after the screen closed. */
 const LANDED_TICKS = 5;
 const CLOSE_TICKS = 4;
+/** How far out of the meeting place a trade may lead the bot: he may stand at its edge. */
+const LEASH_TILES = 2;
 
 export type Goods = readonly { item: HandedOver; count: number }[];
 export interface HandOver {
@@ -45,6 +48,8 @@ export interface HandOver {
     partner: string;
     give: Goods;
     get: Goods;
+    /** Where the two meet: he is asked only while he stands here. */
+    area: Area;
 }
 
 export type HandOverResult =
@@ -55,6 +60,7 @@ export type HandOverResult =
           | 'no-room'
           | 'no-partner'
           | 'no-answer'
+          | 'strayed'
           | 'stranger'
           | 'wrong-offer'
           | 'declined'
@@ -115,15 +121,22 @@ function refusal(s: BotWorldState, { give, get }: HandOver): Refusal | null {
 
 const wrongPartner = (t: TradeState, partner: string) => t.partner !== null && !sameAccount(t.partner, partner);
 
-/** Asks the partner to trade until the screen is open, for at most `patience` ticks. */
-function* openTrade(ctx: ActionContext, partner: string, patience: number): Op<Refusal | null> {
+/**
+ * Asks the partner to trade until the screen is open, for at most `patience` ticks. Asking walks the bot to him and after
+ * him: one who only passes by is not asked, and a bot led away stops.
+ */
+function* openTrade(ctx: ActionContext, { partner, area }: HandOver, patience: number): Op<Refusal | null> {
+    const around = { ...area, radius: area.radius + LEASH_TILES };
     const end = ctx.state().tick + patience;
     const me = ctx.state().player?.name ?? '';
     const again = me.toLowerCase() < partner.toLowerCase() ? REQUEST_TICKS.first : REQUEST_TICKS.second;
     let seen = false;
     while (ctx.state().tick < end) {
+        const { player } = ctx.state();
+        if (player && !inArea(around, { x: player.worldX, z: player.worldZ }))
+            return no('strayed', `led away from the meeting place, to (${player.worldX},${player.worldZ})`);
         const him = partnerInView(ctx.state(), partner);
-        if (!him) {
+        if (!him || !inArea(area, him)) {
             yield* ticks(1);
             continue;
         }
@@ -140,7 +153,7 @@ function* openTrade(ctx: ActionContext, partner: string, patience: number): Op<R
     }
     return seen
         ? no('no-answer', `${partner} did not trade within ${patience} ticks`)
-        : no('no-partner', `${partner} did not come into view within ${patience} ticks`);
+        : no('no-partner', `${partner} did not come to the meeting place within ${patience} ticks`);
 }
 
 /** Puts `give` on the first screen, one of a slot at a time. */
@@ -235,7 +248,7 @@ function* landed(ctx: ActionContext, deal: HandOver, packed: BotWorldState, acce
 
 /**
  * Hands `give` to the partner account and takes `get` from it, in one trade. Waits up to `patience` ticks for him to come
- * into view and answer; every way out but a trade made leaves no screen open. Nothing is accepted unless both sides hold
+ * to the meeting place and answer; every way out but a trade made leaves no screen open. Nothing is accepted unless both sides hold
  * exactly the goods named.
  */
 export function* handOver(ctx: ActionContext, deal: HandOver, patience: number): Op<HandOverResult> {
@@ -247,7 +260,7 @@ export function* handOver(ctx: ActionContext, deal: HandOver, patience: number):
         const packed = ctx.state();
         const again = refusal(packed, deal);
         if (again) return again;
-        const failed = yield* openTrade(ctx, deal.partner, patience);
+        const failed = yield* openTrade(ctx, deal, patience);
         if (failed) return failed;
         const made = yield* carryOut(ctx, deal, packed);
         if (!made.ok) yield* log(`hand-over: ${made.message}`, { reason: made.reason });

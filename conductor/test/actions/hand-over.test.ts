@@ -9,10 +9,11 @@ import { REPO_ROOT } from '../../lib/env';
 import { objInfo } from '../../lib/packs';
 import { HANDED_OVER, PARTNER_ITEMS, partnerItemId } from '../../lib/partner';
 import { type TableOptions, TradeTable } from '../trade-table';
-import { world } from '../world';
+import { LUMBRIDGE, world } from '../world';
 import { returned } from './harness';
 
 const PARTNER = 'gang_mate';
+const area = { ...LUMBRIDGE, radius: 4 };
 const KEY: HandOver = {
     partner: PARTNER,
     give: [
@@ -20,8 +21,9 @@ const KEY: HandOver = {
         { item: 'arravshield1', count: 1 },
     ],
     get: [],
+    area,
 };
-const HALF: HandOver = { partner: PARTNER, give: [], get: [{ item: 'arravcertificate', count: 1 }] };
+const HALF: HandOver = { partner: PARTNER, give: [], get: [{ item: 'arravcertificate', count: 1 }], area };
 
 type Script = TableOptions['other'];
 const table = (o: Partial<TableOptions> & { other: Script }) =>
@@ -196,6 +198,20 @@ describe('what is never accepted', () => {
 });
 
 describe('whom the bot trades with', () => {
+    test('a partner passing by out of the meeting place is not asked until he comes', async () => {
+        const away = { players: (tick: number) => (tick < 20 ? 9 : 2) };
+        const { result, t } = await play(table({ other: honest([]), away }), KEY);
+        expect(result.ok).toBe(true);
+        expect(t.sentAt[0]).toBeGreaterThanOrEqual(20);
+    });
+
+    test('a bot led after him out of the meeting place stops asking', async () => {
+        const away = { bot: (tick: number) => Math.min(tick, 12) };
+        const { result, t } = await play(table({ other: () => {}, away }), KEY);
+        expect(result).toMatchObject({ ok: false, reason: 'strayed' });
+        expect(t.asked).toEqual([7]);
+    });
+
     test('a stranger is not asked, whoever else stands there', async () => {
         const { result, t } = await play(
             table({ players: { 3: 'Gang Mate2', 4: 'gang' }, other: honest([]) }),
@@ -205,7 +221,7 @@ describe('whom the bot trades with', () => {
         expect(result).toEqual({
             ok: false,
             reason: 'no-partner',
-            message: 'gang_mate did not come into view within 40 ticks',
+            message: 'gang_mate did not come to the meeting place within 40 ticks',
         });
         expect(t.sent).toEqual([]);
     });
@@ -296,7 +312,11 @@ describe('the goods', () => {
         ["Grip's keyring", { give: [], get: [{ item: 'grip_keys', count: 1 }] }, 'bad-deal'],
         ['more than the pack holds', { give: [{ item: 'phoenixkey2', count: 2 }], get: [] }, 'not-held'],
     ])('%s is refused before anyone is asked', async (_, goods, reason) => {
-        const { result, t } = await play(table({ other: honest([]) }), { partner: PARTNER, ...goods } as HandOver);
+        const { result, t } = await play(table({ other: honest([]) }), {
+            partner: PARTNER,
+            area,
+            ...goods,
+        } as HandOver);
         expect(result).toMatchObject({ ok: false, reason });
         expect(t.sent).toEqual([]);
     });

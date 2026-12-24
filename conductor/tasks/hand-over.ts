@@ -117,7 +117,8 @@ export default defineTask({
                 m.before ??= new Map(goods(ctx.params).map(g => [g.item, heldOf(ctx.state(), g.item)]));
                 m.since ??= ctx.state().tick;
                 const left = ctx.params.waitTicks - (ctx.state().tick - m.since);
-                const deal: HandOver = { partner: partnerName()!, give: ctx.params.give, get: ctx.params.get };
+                const { give, get, area } = ctx.params;
+                const deal: HandOver = { partner: partnerName()!, give, get, area };
                 const r = yield* handOver(ctx, deal, Math.max(1, left));
                 return r.ok ? { done: r.message } : failed(ctx, r);
             },
@@ -129,6 +130,8 @@ function failed(ctx: Ctx, r: Extract<HandOverResult, { ok: false }>): Outcome {
     if (r.reason === 'no-partner' || r.reason === 'no-answer') return { fail: r.message, code: 'no-partner' };
     if (r.reason === 'no-room') return { fail: r.message, code: 'pack-full' };
     if (FINAL.includes(r.reason)) return { fail: r.message };
+    // Back to the place first; `waitTicks` bounds how often.
+    if (r.reason === 'strayed') return undefined;
     // The items may have landed after all: `made` looks first.
     const out = TRADES.miss(ctx, r.message);
     return out && (r.reason === 'wrong-offer' ? { ...out, code: 'wrong-offer' } : out);
