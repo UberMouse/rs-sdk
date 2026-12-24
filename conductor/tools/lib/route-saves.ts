@@ -5,7 +5,7 @@ import type { RouteDef } from '../../lib/route';
 import { QUESTS } from '../../lib/quests';
 import { join } from 'node:path';
 import { beforeLabel, savesLabelled } from './leg-saves';
-import { decodeSave, saveProgress } from './saves';
+import { decodeSave, saveProgress } from './save-file';
 import { itemTotals, questStage, viewOfSave } from './save-view';
 
 /** The library name of a leg's save. */

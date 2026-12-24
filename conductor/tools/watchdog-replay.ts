@@ -14,7 +14,6 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { accountOfPack, legEstimator } from '../lib/detour';
-import { REPO_ROOT } from '../lib/env';
 import { loadDangerSamples } from '../lib/danger-watch';
 import type { PaceReference } from '../lib/leg-pace';
 import { besidePlan, loadPace } from '../lib/leg-pace-logs';
@@ -22,7 +21,9 @@ import { startRateOf } from '../lib/method-rate';
 import { loadLootSamples } from '../lib/loot-watch';
 import { historyOf } from '../lib/run-watchdog';
 import { type LogEvent, PLAN_LOG, readEvents } from '../lib/run-logs';
+import { stampTime } from '../lib/stamp';
 import { fail, parseCli } from '../lib/util';
+import { rootArg, runsOf, timeArg } from './lib/args';
 import { alarmVerdicts, historyBefore, replayRun, type ReplayedRun, scoreSignals } from './lib/watchdog-replay';
 
 const usage =
@@ -41,26 +42,18 @@ const { values, positionals: bots } = parseCli(
     usage,
 );
 if (bots.length === 0) fail(usage, 2);
-const root = values.root ?? REPO_ROOT;
-const dateArg = (s: string | undefined, fallback: number) => {
-    if (s === undefined) return fallback;
-    const t = Date.parse(s);
-    if (Number.isNaN(t)) fail(`bad date "${s}"\n${usage}`, 2);
-    return t;
-};
-const since = dateArg(values.since, 0);
-const until = dateArg(values.until, Infinity);
-
-/** `2026-12-20T20-54-57-456Z-plan-x.ndjson` -> its start time. */
-const stampOf = (f: string) => Date.parse(f.slice(0, 24).replace(/T(\d\d)-(\d\d)-(\d\d)-(\d+)Z/, 'T$1:$2:$3.$4Z'));
+const root = rootArg(values);
+const since = timeArg(values, 'since', 0, usage);
+const until = timeArg(values, 'until', Infinity, usage);
 
 const logs: { bot: string; file: string; startedAt: number }[] = [];
 for (const bot of bots) {
-    const dir = values.dir ? resolve(values.dir) : join(root, 'conductor/runs', bot);
+    const dir = values.dir ? resolve(values.dir) : runsOf(root, bot);
     if (!existsSync(dir)) fail(`no runs for ${bot} in ${dir}`, 2);
-    for (const f of readdirSync(dir))
-        if (PLAN_LOG.test(f) && !Number.isNaN(stampOf(f)))
-            logs.push({ bot, file: join(dir, f), startedAt: stampOf(f) });
+    for (const f of readdirSync(dir)) {
+        const startedAt = stampTime(f);
+        if (PLAN_LOG.test(f) && startedAt !== null) logs.push({ bot, file: join(dir, f), startedAt });
+    }
 }
 logs.sort((a, b) => a.startedAt - b.startedAt);
 

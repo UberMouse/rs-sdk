@@ -11,13 +11,13 @@
 // was not measured, is reported as unresolved; such a run of this bot then counts as idle, which the output says.
 // The run times here are wall-clock stamps (run ids and durations): bookkeeping of the gaps, never a game decision.
 import { join } from 'node:path';
-import { parseArgs } from 'node:util';
 import { existsSync, readFileSync } from 'node:fs';
-import { REPO_ROOT } from '../lib/env';
 import type { JournalLine } from '../lib/journal';
 import { readResultEvent } from '../lib/runs';
 import { gameMs, tickMsOf, tickRateOf } from '../lib/tick-rate';
-import { errMessage } from '../lib/util';
+import { stampTime } from '../lib/stamp';
+import { fail, parseCli } from '../lib/util';
+import { countArg, rootArg, runsOf, timeArg } from './lib/args';
 
 /** What a run's result event says of its time: how long it ran, at which tick length (none: 400 ms, unless it was not measured). */
 export interface RunFacts {
@@ -73,15 +73,6 @@ export interface PaceReport {
 }
 
 const HOUR_MS = 3_600_000;
-const RUN_ID = /^(\d{4}-\d\d-\d\dT\d\d)-(\d\d)-(\d\d)-(\d{3})Z-/;
-
-/** The wall time a run started, from its id (`2026-12-20T01-50-02-971Z-plan-x`), or undefined for another shape. */
-export function runIdStart(runId: string): number | undefined {
-    const m = RUN_ID.exec(runId);
-    if (!m) return undefined;
-    const t = Date.parse(`${m[1]}:${m[2]}:${m[3]}.${m[4]}Z`);
-    return Number.isNaN(t) ? undefined : t;
-}
 
 /**
  * The run id a `run` line's result starts with (`<runId> <status>: ...`) and the start it stamps, or undefined (also
@@ -90,8 +81,8 @@ export function runIdStart(runId: string): number | undefined {
 export const lineRunId = (line: JournalLine): { id: string; start: number } | undefined => {
     if (typeof line.result !== 'string') return undefined;
     const id = line.result.split(' ')[0] ?? '';
-    const start = runIdStart(id);
-    return start === undefined ? undefined : { id, start };
+    const start = stampTime(id);
+    return start === null ? undefined : { id, start };
 };
 
 /**
@@ -218,47 +209,39 @@ function readJournal(file: string): JournalLine[] {
 if (import.meta.main) {
     const usage =
         'usage: bun conductor/tools/pace.ts <bot> [--since <iso>] [--top <n>] [--json] [--root <checkout>] [--journal <file>]';
-    try {
-        const { values, positionals } = parseArgs({
-            args: process.argv.slice(2),
-            allowPositionals: true,
-            options: {
-                since: { type: 'string' },
-                top: { type: 'string' },
-                json: { type: 'boolean' },
-                root: { type: 'string' },
-                journal: { type: 'string' },
-            },
-        });
-        const [bot] = positionals;
-        if (!bot || positionals.length > 1) throw new Error('expected one bot');
-        const since = values.since === undefined ? undefined : Date.parse(values.since);
-        if (Number.isNaN(since)) throw new Error(`bad --since "${values.since}": expected an ISO time`);
-        const top = values.top === undefined ? 20 : Number(values.top);
-        if (!Number.isInteger(top) || top < 0) throw new Error(`bad --top "${values.top}"`);
-        const root = values.root ?? REPO_ROOT;
-        const journal = values.journal ?? join(root, '.durable-state/journal.jsonl');
-        if (!existsSync(journal)) console.error(`pace: no journal at ${journal}; reporting no runs`);
-        const lines = existsSync(journal) ? readJournal(journal) : [];
-        const dir = join(root, 'conductor/runs', bot);
-        const results = new Map<string, RunFacts>();
-        for (const line of lines) {
-            const id = line.kind === 'run' ? lineRunId(line)?.id : undefined;
-            const file = id && join(dir, `${id}.ndjson`);
-            if (!id || !file || results.has(id) || !existsSync(file)) continue;
-            const e = readResultEvent(file);
-            if (e && typeof e.durationMs === 'number') {
-                const tickMs = tickMsOf(e);
-                results.set(id, {
-                    durationMs: e.durationMs,
-                    ...tickRateOf(tickMs),
-                });
-            }
+    const { values, positionals } = parseCli(
+        {
+            since: { type: 'string' },
+            top: { type: 'string' },
+            json: { type: 'boolean' },
+            root: { type: 'string' },
+            journal: { type: 'string' },
+        },
+        usage,
+    );
+    const [bot] = positionals;
+    if (!bot || positionals.length > 1) fail(usage, 2);
+    const since = timeArg(values, 'since', undefined, usage);
+    const top = countArg(values, 'top', 20, usage);
+    const root = rootArg(values);
+    const journal = values.journal ?? join(root, '.durable-state/journal.jsonl');
+    if (!existsSync(journal)) console.error(`pace: no journal at ${journal}; reporting no runs`);
+    const lines = existsSync(journal) ? readJournal(journal) : [];
+    const dir = runsOf(root, bot);
+    const results = new Map<string, RunFacts>();
+    for (const line of lines) {
+        const id = line.kind === 'run' ? lineRunId(line)?.id : undefined;
+        const file = id && join(dir, `${id}.ndjson`);
+        if (!id || !file || results.has(id) || !existsSync(file)) continue;
+        const e = readResultEvent(file);
+        if (e && typeof e.durationMs === 'number') {
+            const tickMs = tickMsOf(e);
+            results.set(id, {
+                durationMs: e.durationMs,
+                ...tickRateOf(tickMs),
+            });
         }
-        const report = paceReport(lines, results, { since });
-        console.log(values.json ? JSON.stringify(report) : formatPace(report, top));
-    } catch (e) {
-        console.error(`pace: ${errMessage(e)}\n${usage}`);
-        process.exit(2);
     }
+    const report = paceReport(lines, results, { since });
+    console.log(values.json ? JSON.stringify(report) : formatPace(report, top));
 }

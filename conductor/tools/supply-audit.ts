@@ -14,14 +14,14 @@
 // Lines are sorted by the ticks the unused rest took to get, where gathering or processing runs made the item (a
 // product carries its inputs' ticks); the rest follow by the value of what is left.
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, resolve } from 'node:path';
-import { REPO_ROOT } from '../lib/env';
+import { join } from 'node:path';
 import { objInfo } from '../lib/packs';
 import { loadResults } from '../lib/runs';
 import { tickMsOf } from '../lib/tick-rate';
 import { fail, parseCli } from '../lib/util';
 import { MAX_XP } from '../lib/xp';
-import { decodeSave, saveProgress } from './lib/saves';
+import { rootArg, runsOf } from './lib/args';
+import { decodeSave, saveProgress } from './lib/save-file';
 
 export interface Snapshot {
     /** The file's modification time, which places the runs between saves. */
@@ -219,7 +219,7 @@ function readRuns(bot: string, root: string): Run[] {
         if (/^(plan|route):/.test(r.task)) continue;
         const params = r.params as { equip?: unknown[]; unequip?: unknown[] } | undefined;
         const moves = r.task === 'bank' || (r.task === 'items' && !!(params?.equip?.length || params?.unequip?.length));
-        const log = join(root, 'conductor/runs', bot, `${r.runId}.ndjson`);
+        const log = join(runsOf(root, bot), `${r.runId}.ndjson`);
         runs.push({
             at: existsSync(log) ? statSync(log).mtimeMs : r.t,
             task: r.task,
@@ -237,10 +237,11 @@ if (import.meta.main) {
     const { values, positionals } = parseCli({ root: { type: 'string' }, skip: { type: 'string' } }, usage);
     const [bot] = positionals;
     if (!bot || positionals.length > 1) fail(usage, 2);
-    const root = values.root === undefined ? REPO_ROOT : resolve(values.root);
+    const root = rootArg(values);
+    const dir = join(runsOf(root, bot), 'saves');
     const prices = new Map<string, number>();
     const skip = values.skip === undefined ? undefined : new RegExp(values.skip);
-    const saves = readSaves(join(root, 'conductor/runs', bot, 'saves'), skip, prices);
-    if (!saves.length) fail(`no saves in ${join(root, 'conductor/runs', bot, 'saves')}`);
+    const saves = readSaves(dir, skip, prices);
+    if (!saves.length) fail(`no saves in ${dir}`);
     console.log(format(audit(saves, readRuns(bot, root), item => prices.get(item) ?? 1)).join('\n'));
 }
