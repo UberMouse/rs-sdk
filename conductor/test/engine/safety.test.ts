@@ -101,7 +101,7 @@ describe('a poison hit is not an attack', () => {
 
     test('a drink, a death or no message at all leaves the hit an attack', () => {
         for (const text of ['You drink some of your antipoison potion.', 'Oh dear, you are dead!'])
-            expect(isAttacked(poisoned.message(text).build())).toBe(true);
+            expect(isAttacked(poisoned.tick(1290).message(text).tick(1300).build())).toBe(true);
         expect(isAttacked(world().tick(1300).player({ inCombat: true, lastDamageTick: 1295 }).build())).toBe(true);
     });
 

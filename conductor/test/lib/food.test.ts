@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import {
     bankHp,
     DEATH_TROUT,
+    feeds,
     FISH,
     fishForHp,
     fishHealing,
@@ -20,6 +21,11 @@ import {
 } from '../../lib/food';
 import { tiers } from '../../lib/intents';
 import type { PlanView } from '../../lib/plan';
+
+test('what heals 1 or hurts feeds nobody: a quest carries it', () => {
+    expect(['Cabbage', 'Pot of cream', 'Equa leaves', 'Nightshade', 'Rock cake'].filter(feeds)).toEqual([]);
+    expect(['Lobster', 'Shrimps', 'Cooked chicken', 'Kebab', 'Slimy eel'].filter(n => !feeds(n))).toEqual([]);
+});
 
 const view = (bank: Record<string, number> | undefined, inv: Record<string, number> = {}, death = true) =>
     ({

@@ -154,6 +154,12 @@ const Params = z.object({
         .describe(
             'The fraction of max HP to eat `food` below; needs `food` held, and with none the bot waits for HP to regenerate instead.',
         ),
+    eatAtOnce: z
+        .boolean()
+        .optional()
+        .describe(
+            'Never pick below `eatBelow`: eat right after a stun too, which costs 3 ticks. For a bot two catches in a row would bring near death.',
+        ),
     onFull: z
         .enum(['continue', 'stop'])
         .default('continue')
@@ -243,7 +249,7 @@ function behindShutDoor(ctx: Ctx): NearbyNpc | undefined {
 /**
  * Sends an eat of `food` with no wait of its own, so the pick goes out on the same tick (the server runs both),
  * and judges the one before it: a food still held EAT_ATTEMPT_TICKS later counts toward EAT_FAILS. Nothing is
- * eaten inside a stun or just after one (EAT_AFTER_STUN_TICKS); the low-HP guard still eats there when it must.
+ * eaten inside a stun or, without `eatAtOnce`, just after one (EAT_AFTER_STUN_TICKS); the low-HP guard still eats there when it must.
  */
 function* eatWithPick(ctx: Ctx): Op<{ fail: string } | undefined> {
     const s = ctx.state();
@@ -258,7 +264,9 @@ function* eatWithPick(ctx: Ctx): Op<{ fail: string } | undefined> {
             if (failed) return failed;
         }
     }
-    if (s.tick < ctx.memory.stunnedUntil + EAT_AFTER_STUN_TICKS || !wantsToEat(s, ctx.params)) return;
+    const { stunnedUntil } = ctx.memory;
+    if (s.tick < stunnedUntil + (ctx.params.eatAtOnce ? 0 : EAT_AFTER_STUN_TICKS)) return;
+    if (!wantsToEat(s, ctx.params)) return;
     // Sent inside the delay of the last eat (the low-HP guard's too) it would be dropped, and counted as a failure.
     if (eatDelayLeft(s) > 0) return;
     const food = foodInInventory(s, ctx.params)!;

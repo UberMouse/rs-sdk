@@ -221,6 +221,8 @@ export class PlanRun {
     kitTicks = 0;
     /** `PlanDef.bankNeeds` not yet checked: they wait for the first sight of the open bank. */
     bankNeedsPending: boolean;
+    /** The bank was open since `bankNeeds` were last judged: those with a `when` are judged anew. */
+    bankSeenAgain = false;
     /** The state the plan starts from; replaceable: read again once a trade found open is declined (old-trade.ts). */
     first: BotWorldState;
     readonly now: () => number;
@@ -340,6 +342,7 @@ export function observe(run: PlanRun, s: BotWorldState): BotWorldState {
     run.shelves.observe(s);
     run.thefts.observe(s);
     run.bankOpened ||= s.bank.isOpen;
+    run.bankSeenAgain ||= s.bank.isOpen && !run.bankNeedsPending && !!run.def.bankNeeds?.some(n => n.when);
     run.bankFirst ??= run.bankSeen.counts();
     run.journalSeen.observe(s);
     run.slayerSeen.observe(s);

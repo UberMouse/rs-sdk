@@ -62,6 +62,14 @@ export const foodHeal = (name: string): number => dataOf(name)?.heals ?? 0;
 /** The hitpoints a bite cannot fall short of. */
 export const sureHeal = (name: string): number => dataOf(name)?.sure ?? 0;
 
+/** Their bite only hurts: Nightshade for 15, a Rock cake for 4 (quest_itwatchtower). */
+const HURTS = /^(nightshade|rock cake)$/i;
+/**
+ * Whether eating it can save anyone. What heals a single Hitpoint (Cabbage, Equa leaves, a Pot of cream) is in a pack only for
+ * a quest. What the table does not list (snails, a slimey eel) heals by its own script and counts.
+ */
+export const feeds = (name: string): boolean => foodHeal(name) !== 1 && !HURTS.test(name);
+
 /**
  * The least a bite of what is packed, topped up with or eaten for room heals. Under it is food a quest asks for (Bread,
  * the pies, cake) and scraps: eaten only when Hitpoints are low and nothing else is held.
@@ -107,7 +115,13 @@ export const leastBite = <T extends { name: string }>(held: readonly T[]): T | u
 /** The cooked Trout Death Plateau's Tenzing takes: not for eating until the quest is done (nothing later catches Trout). */
 export const DEATH_TROUT = 10;
 export const reservedFood = (v: Pick<PlanView, 'questDone'>, f: string) =>
-    f === 'Trout' && !v.questDone('death') ? DEATH_TROUT : 0;
+    f === 'Trout' && !v.questDone('death') ? DEATH_TROUT : isQuestMeal(f) && !v.questDone('regicide') ? 1 : 0;
+
+/**
+ * A meal carried for somebody else, which no guard and no task eats: the rabbit for the guard at Regicide's catapult. It
+ * mends 5, and a new one costs the way home to a range.
+ */
+export const isQuestMeal = (name: string): boolean => /^cooked rabbit$/i.test(name);
 
 /** Banked fish of the kind that may be eaten; 0 while the bank has not been seen. */
 export const bankedFish = (v: PlanView, f: string) => Math.max(0, (v.bank(f) ?? 0) - reservedFood(v, f));

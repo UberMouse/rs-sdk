@@ -23,6 +23,8 @@ export interface Resumed {
     /** The other players in sight. */
     players?: { name: string; x: number; z: number }[];
     inCombat?: boolean;
+    /** Of 76. */
+    hp?: number;
     /** The index of the prayer that is on. */
     prayer?: number;
     journal?: string;
@@ -66,6 +68,7 @@ export function resumedView(
         npcAt = [],
         players = [],
         inCombat = false,
+        hp,
         prayer,
         journal,
         bank,
@@ -83,7 +86,12 @@ export function resumedView(
     const w = items.reduce(
         (sum, [name, count], i) => sum.inv(name, count, { id: ids[name] ?? 10 + i }),
         world()
-            .player({ at, inCombat, ...(inCombat ? { lastDamageTick: world().build().tick } : {}) })
+            .player({
+                at,
+                inCombat,
+                ...(hp !== undefined && { hp, maxHp: 76 }),
+                ...(inCombat ? { lastDamageTick: world().build().tick } : {}),
+            })
             .quests({ ...Object.fromEntries(done.map(q => [q, 'done' as const])), [quest]: 'started' })
             .skill('Attack', 85)
             .skill('Strength', 85)

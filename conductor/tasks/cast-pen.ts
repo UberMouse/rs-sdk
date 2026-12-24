@@ -1,0 +1,217 @@
+import { z } from 'zod/v4';
+import type { BotWorldState, NearbyNpc } from '../../sdk/types';
+import { CAST_RESEND_TICKS, CAST_WAIT_TICKS, cast } from '../actions/cast';
+import { log, type Op, send, ticks, wait } from '../core/op';
+import { AreaSchema } from '../lib/area';
+import { COMBAT_SPELL_NAMES, COMBAT_SPELLS, STAFF_RUNES } from '../lib/spells';
+import { failStreak } from '../lib/streak';
+import { defineTask, type Outcome, type TaskContext } from '../lib/task';
+import { findSkill } from '../lib/util';
+import { npcDead } from './combat/targets';
+
+const CAST_FAIL_LIMIT = 6;
+const CAST_FAILS = failStreak({
+    name: 'castFails',
+    limit: CAST_FAIL_LIMIT,
+    worstTicks: CAST_WAIT_TICKS + 1,
+    what: 'casts',
+});
+/** A target another player fights, or that no line reaches, is left alone this long; single-way combat lets go after 8. */
+const PASS_OVER_TICKS = 10;
+/** The slowest of the jail's prisoners is back in 100 ticks. */
+const DEFAULT_WAIT_TICKS = 150;
+
+const Params = z.object({
+    targets: z.array(z.string().trim().min(1)).min(1).describe('Exact names of the monsters to cast at.'),
+    area: AreaSchema.describe('Where those monsters stand: only the ones inside are cast at.'),
+    level: z.number().int().min(2).max(99).describe('Stop at this base Magic level.'),
+    spells: z
+        .array(z.enum(COMBAT_SPELL_NAMES))
+        .min(1)
+        .default([...COMBAT_SPELL_NAMES])
+        .describe('The spells it may cast; the highest one the level and the runes held allow is taken for each cast.'),
+    waitTicks: z
+        .number()
+        .int()
+        .min(1)
+        .default(DEFAULT_WAIT_TICKS)
+        .describe('How long to wait in a row with no free target before failing `no-target`.'),
+});
+type PenParams = z.infer<typeof Params>;
+export type SpellName = PenParams['spells'][number];
+
+interface PenMemory {
+    /** The last cast that paid: its tick and target. */
+    last: { tick: number; index: number } | null;
+    /** Targets passed over, by index, until that tick. */
+    passed: Map<number, number>;
+    /** Since when there has been no target. */
+    idleSince: number | null;
+    casts: number;
+}
+type Ctx = TaskContext<PenParams, PenMemory>;
+
+const magicLevel = (s: BotWorldState) => findSkill(s, 'Magic')?.baseLevel ?? 1;
+/** The level casts are checked against: a drained one refuses the spell. */
+const magicNow = (s: BotWorldState) => findSkill(s, 'Magic')?.level ?? 1;
+
+/** The pack and the worn staff pay for one cast of `spell`. */
+export function paysFor(s: BotWorldState, spell: SpellName): boolean {
+    const free = new Set(s.equipment.map(i => STAFF_RUNES[i.name]));
+    return Object.entries(COMBAT_SPELLS[spell].runes).every(
+        ([rune, n]) =>
+            free.has(rune) || s.inventory.reduce((sum, i) => (i.name === rune ? sum + i.count : sum), 0) >= n,
+    );
+}
+
+/** The highest of `spells` the level and the runes held allow. */
+export const bestSpell = (s: BotWorldState, spells: readonly SpellName[]): SpellName | undefined =>
+    spells
+        .filter(name => magicNow(s) >= COMBAT_SPELLS[name].level && paysFor(s, name))
+        .sort((a, b) => COMBAT_SPELLS[b].level - COMBAT_SPELLS[a].level)[0];
+
+/**
+ * The one cast at last while it lives, else the free one of the highest level: it has the most Hitpoints, so the least of
+ * a cast's damage is lost on it. Reach is not asked: a pen's inmates have no route to them, and a spell needs none.
+ */
+function pick(ctx: Ctx): NearbyNpc | undefined {
+    const s = ctx.state();
+    const { last, passed } = ctx.memory;
+    const { targets, area } = ctx.params;
+    const names = new Set(targets.map(t => t.toLowerCase()));
+    const live = s.nearbyNpcs.filter(
+        n =>
+            names.has(n.name.toLowerCase()) &&
+            !npcDead(n) &&
+            Math.hypot(n.x - area.x, n.z - area.z) <= area.radius &&
+            (passed.get(n.index) ?? 0) <= s.tick,
+    );
+    const mine = live.find(n => n.index === last?.index);
+    return (
+        mine ??
+        live.filter(n => !n.inCombat).sort((a, b) => b.combatLevel - a.combatLevel || a.distance - b.distance)[0]
+    );
+}
+
+/** `waitTicks` without a cast that landed: every target was somebody else's. */
+const waitedOut = ({ state, memory, params }: Ctx): Outcome =>
+    state().tick - (memory.idleSince ?? state().tick) >= params.waitTicks
+        ? { fail: `no free target for ${params.waitTicks} ticks`, code: 'no-target' }
+        : undefined;
+
+/**
+ * Clicks an open page away. A level-up opened during the cast delay drops the next cast with no message (28 of 135 at the
+ * jail, 9 ticks each until it was sent again), and the delay has the ticks to spare.
+ */
+function* clearPage(ctx: Ctx): Op<void> {
+    const s = ctx.state();
+    yield* send({
+        type: 'clickDialogOption',
+        optionIndex: s.dialog.options[0]?.index ?? 0,
+        reason: 'continue level-up dialog',
+    });
+    yield* ticks(1);
+}
+
+export default defineTask({
+    name: 'cast-pen',
+    description:
+        'Trains Magic on monsters shut in a pen or cell, from where the bot stands: the strongest spell the level and the ' +
+        'runes held allow, at one target after another, to a Magic level. ' +
+        'It neither walks nor buys, and fails when no spell can be paid for or no target is free.',
+    rules: [
+        'Only for monsters that cannot get at the bot: it carries no food and has no way out of a fight. Stand it within 10 tiles, in sight of them.',
+        'A worn elemental staff stands in for its rune; a metal platebody or legs make most casts splash.',
+    ],
+    outcomes: {
+        'no-runes': 'the runes held pay for none of the spells the level allows',
+        'no-target': 'no free target showed for `waitTicks` in a row',
+    },
+    spots: [
+        'Port Sarim jail, corridor (3012, 3191): targets Black Knight, Pirate, Thief, Mugger, area { x: 3016, z: 3188, radius: 9 }. Used by plans/jail-magic.ts.',
+    ],
+    params: Params,
+    memory: (): PenMemory => ({ last: null, passed: new Map(), idleSince: null, casts: 0 }),
+    silent: [CAST_FAILS, DEFAULT_WAIT_TICKS],
+    // Its own pages, clicked away inside the cast delay.
+    allow: ['dialog'],
+    // The target shows as a fight for some 20 ticks after the last cast, and nothing can come of it.
+    handsOver: () => true,
+
+    preflight(ctx) {
+        const s = ctx.state();
+        if (magicLevel(s) >= ctx.params.level) return null;
+        return bestSpell(s, ctx.params.spells) ? null : 'the runes held pay for none of the spells the level allows';
+    },
+
+    steps: [
+        {
+            name: 'stop-level',
+            when: ctx => magicLevel(ctx.state()) >= ctx.params.level,
+            run: ctx => ({ done: `Magic ${magicLevel(ctx.state())} after ${ctx.memory.casts} casts` }),
+        },
+        {
+            name: 'clear-page',
+            when: ctx => ctx.state().dialog.isOpen,
+            run: clearPage,
+        },
+        {
+            name: 'no-runes',
+            when: ctx => !bestSpell(ctx.state(), ctx.params.spells),
+            run: ctx => ({ fail: `out of runes after ${ctx.memory.casts} casts`, code: 'no-runes' }),
+        },
+        {
+            name: 'cast-delay',
+            when: ctx => {
+                const { last } = ctx.memory;
+                return last !== null && ctx.state().tick < last.tick + CAST_RESEND_TICKS;
+            },
+            *run(ctx) {
+                const left = ctx.memory.last!.tick + CAST_RESEND_TICKS - ctx.state().tick;
+                yield* wait('cast delay', s => s.dialog.isOpen, left);
+            },
+        },
+        {
+            name: 'cast',
+            when: ctx => pick(ctx) !== undefined,
+            *run(ctx): Op<Outcome> {
+                const npc = pick(ctx)!;
+                const spell = bestSpell(ctx.state(), ctx.params.spells)!;
+                const r = yield* cast(ctx, npc, COMBAT_SPELLS[spell].component, spell);
+                if (r.ok) {
+                    CAST_FAILS.clear(ctx);
+                    ctx.memory.casts++;
+                    ctx.memory.idleSince = null;
+                    ctx.memory.last = { tick: ctx.state().tick, index: npc.index };
+                    return;
+                }
+                yield* log(`cast ${spell} on ${npc.name} failed: ${r.message}`);
+                if (r.reason === 'no-runes' || r.reason === 'level') return { fail: r.message, code: 'no-runes' };
+                // no cast lands: time without a free target, however many are tried
+                ctx.memory.idleSince ??= ctx.state().tick;
+                // Killed or gone before the cast landed: the next one is due at once.
+                if (r.reason === 'target-gone') return;
+                // Not after a cast a page dropped: the target is as good as before.
+                if (r.reason !== 'timeout' || !ctx.state().dialog.isOpen)
+                    ctx.memory.passed.set(npc.index, ctx.state().tick + PASS_OVER_TICKS);
+                if (r.reason === 'others-fight') {
+                    // theirs now: another one first, also once the ticks it is passed over are up
+                    if (ctx.memory.last) ctx.memory.last = { ...ctx.memory.last, index: -1 };
+                    return waitedOut(ctx);
+                }
+                return CAST_FAILS.miss(ctx, r.message);
+            },
+        },
+        {
+            name: 'wait-target',
+            when: () => true,
+            *run(ctx): Op<Outcome> {
+                const { tick } = ctx.state();
+                ctx.memory.idleSince ??= tick;
+                const over = waitedOut(ctx);
+                if (over) return over;
+                yield* wait('a target', s => s.dialog.isOpen || pick(ctx) !== undefined, 5);
+            },
+        },
+    ],
+});

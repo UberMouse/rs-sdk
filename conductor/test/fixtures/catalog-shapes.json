@@ -1012,6 +1012,89 @@
         },
         "required": ["route", "leaveTo"]
     },
+    "cast-pen": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+            "targets": {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                    "type": "string",
+                    "minLength": 1
+                }
+            },
+            "area": {
+                "type": "object",
+                "properties": {
+                    "x": {
+                        "type": "number"
+                    },
+                    "z": {
+                        "type": "number"
+                    },
+                    "radius": {
+                        "default": 15,
+                        "type": "number",
+                        "minimum": 2
+                    },
+                    "level": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                    }
+                },
+                "required": ["x", "z"]
+            },
+            "level": {
+                "type": "integer",
+                "minimum": 2,
+                "maximum": 99
+            },
+            "spells": {
+                "default": [
+                    "Wind Strike",
+                    "Water Strike",
+                    "Earth Strike",
+                    "Fire Strike",
+                    "Wind Bolt",
+                    "Water Bolt",
+                    "Earth Bolt",
+                    "Fire Bolt",
+                    "Wind Blast",
+                    "Water Blast",
+                    "Earth Blast",
+                    "Fire Blast"
+                ],
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                    "type": "string",
+                    "enum": [
+                        "Wind Strike",
+                        "Water Strike",
+                        "Earth Strike",
+                        "Fire Strike",
+                        "Wind Bolt",
+                        "Water Bolt",
+                        "Earth Bolt",
+                        "Fire Bolt",
+                        "Wind Blast",
+                        "Water Blast",
+                        "Earth Blast",
+                        "Fire Blast"
+                    ]
+                }
+            },
+            "waitTicks": {
+                "default": 150,
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+            }
+        },
+        "required": ["targets", "area", "level"]
+    },
     "combat": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -2232,6 +2315,11 @@
             }
         }
     },
+    "iban": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {}
+    },
     "interact": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -2402,6 +2490,10 @@
                 "default": false,
                 "type": "boolean"
             },
+            "wayOutNext": {
+                "default": false,
+                "type": "boolean"
+            },
             "minFood": {
                 "default": 3,
                 "type": "integer",
@@ -2415,6 +2507,43 @@
             }
         },
         "required": ["target", "name"]
+    },
+    "isafdar": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+            "spot": {
+                "type": "object",
+                "properties": {
+                    "x": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                    },
+                    "z": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                    }
+                },
+                "required": ["x", "z"]
+            },
+            "within": {
+                "default": 1,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 15
+            },
+            "dense": {
+                "default": true,
+                "type": "boolean"
+            },
+            "scouts": {
+                "default": false,
+                "type": "boolean"
+            }
+        },
+        "required": ["spot"]
     },
     "items": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -2802,6 +2931,9 @@
                 "type": "integer",
                 "minimum": 1,
                 "maximum": 100
+            },
+            "inFight": {
+                "type": "boolean"
             }
         },
         "required": ["quest"]
@@ -2869,6 +3001,11 @@
                     }
                 },
                 "required": ["x", "z"]
+            },
+            "guise": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
             },
             "maxHops": {
                 "default": 60,
@@ -3180,6 +3317,11 @@
             }
         },
         "required": ["item", "lastPage"]
+    },
+    "regicide-still": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {}
     },
     "runecraft": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -3716,6 +3858,9 @@
                 "minimum": 0.1,
                 "maximum": 0.9
             },
+            "eatAtOnce": {
+                "type": "boolean"
+            },
             "onFull": {
                 "default": "continue",
                 "type": "string",
@@ -3826,6 +3971,58 @@
                 "type": "integer",
                 "minimum": 0,
                 "maximum": 9007199254740991
+            }
+        },
+        "required": ["to"]
+    },
+    "underground-pass": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+            "to": {
+                "type": "string",
+                "enum": [
+                    "entrance",
+                    "slide",
+                    "slideWest",
+                    "bridge",
+                    "rope",
+                    "swung",
+                    "gridEast",
+                    "grid",
+                    "traps",
+                    "cells",
+                    "cell",
+                    "tunnel",
+                    "cages",
+                    "cagesEast",
+                    "pipe",
+                    "boulder",
+                    "ruins",
+                    "temple",
+                    "platforms"
+                ]
+            },
+            "spot": {
+                "type": "object",
+                "properties": {
+                    "x": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                    },
+                    "z": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                    },
+                    "level": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 1
+                    }
+                },
+                "required": ["x", "z", "level"]
             }
         },
         "required": ["to"]

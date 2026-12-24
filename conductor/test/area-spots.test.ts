@@ -87,7 +87,12 @@ test('no promoted plan or route gathers in an area holding part of a spot', asyn
         const { def } = await loadRoute(file.replace(/\.ts$/, ''), REPO_ROOT);
         for (const leg of def.legs.flatMap(l => [l, ...(l.prep ?? [])]))
             if (leg.task)
-                phases.push({ where: `route ${def.name} leg ${leg.name}`, task: leg.task.name, params: leg.params });
+                phases.push({
+                    where: `route ${def.name} leg ${leg.name}`,
+                    task: leg.task.name,
+                    params: leg.params,
+                    leftOut: leg.leftOut,
+                });
     }
     expect(checkAreas(WORLD, phases)).toEqual([]);
 });

@@ -66,7 +66,10 @@ interface Larder {
 /** The food the plan asks for: at its start, and of what heals it. */
 function needsOf({ def: { healAtBank, bankNeeds = [] } }: PlanRun, v: PlanView): PlanNeed[] {
     const leave = typeof healAtBank === 'object' ? healAtBank.leave : [];
-    return [...bankNeeds.filter(n => !n.optional), ...(typeof leave === 'function' ? leave(v) : leave)];
+    return [
+        ...bankNeeds.filter(n => !n.optional && (!n.when || n.when(v))),
+        ...(typeof leave === 'function' ? leave(v) : leave),
+    ];
 }
 
 /**
