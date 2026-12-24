@@ -2,9 +2,12 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { z as schema } from 'zod/v4';
+import { ticks } from '../../core/op';
 import type { QuestFacts } from '../../../wiki/world/quest-facts/types';
 import type { ItemSpec } from '../../lib/intents';
 import type { PlanView } from '../../lib/plan';
+import { defineTask } from '../../lib/task';
 import { MAX_XP } from '../../lib/xp';
 import plan, {
     coinsWanted,
@@ -203,6 +206,67 @@ const askRazmire = (answer: 'gibberish' | 'no dialog', fails: number) => {
         } as never,
     });
 };
+/** What is chosen after `failed` did, which the runner passes over for one turn (rails.ts). */
+const afterFailed = (failed: string, s: Setup) => {
+    const v = view({ ...s, last: { phase: failed, status: 'failed' } });
+    return plan.phases.find(p => p.name !== failed && (p.when?.(v) ?? true))?.name;
+};
+/** Played on the runner beside a sick Razmire with a plain dose held, who cannot be reached the first `misses` tries. */
+const doseRazmire = (misses: number) => {
+    const start = world()
+        .player({ at: { x: 3488, z: 3296 }, hp: 60, maxHp: 67 })
+        .skill('Crafting', 90)
+        .skill('Herblore', 60)
+        .inv('Coins', 20_000)
+        .inv('Flamtaer hammer', 1, { id: 3678 })
+        .inv('Serum 207 (2)', 1, { id: 3412 })
+        .quests({ mortton: 'done' })
+        .npc('Afflicted(Razmire)', 3488, 3297, { options: ['Talk-to'] })
+        .build();
+    return simulatePlan(
+        {
+            ...plan,
+            phases: plan.phases.map(p =>
+                p.name === 'razmire-cure'
+                    ? ({ ...p, task: missing(misses), params: {}, carry: undefined, keeps: undefined } as typeof p)
+                    : p,
+            ),
+            until: v => v.lastDone('razmire-cure'),
+        },
+        {
+            timeline: [start],
+            bank: new Map([['Coins', 90_000]]),
+            stops: [{ kind: 'ticks', ticks: 400 }] as never,
+            pace: {
+                kept: () => ({
+                    spots: {},
+                    crowds: {},
+                    counts: { 'table-searched': 1, stocked: 2, 'pool-empty': 2, 'razmire-ill': 1 },
+                }),
+                write: () => undefined,
+            } as never,
+        },
+    );
+};
+/** An interact that cannot reach its man the first `misses` runs. */
+const missing = (misses: number) => {
+    let runs = 0;
+    return defineTask({
+        name: 'interact',
+        description: 'a stand-in',
+        params: schema.any(),
+        steps: [
+            {
+                name: 'act',
+                when: () => true,
+                run: function* () {
+                    yield* ticks(1);
+                    return runs++ < misses ? { fail: 'cant-reach' } : { done: 'cured' };
+                },
+            },
+        ],
+    });
+};
 /** What a failed talk to a Razmire counted as cured counts, after `last`. */
 const wakeFailed = (last: Setup['last']) =>
     phaseOf('razmire-wake').counts!(
@@ -220,6 +284,45 @@ const over = (s: Setup) => plan.until!(view(s));
 /** The Vials one visit asks for. */
 const bought = (s: Setup) =>
     (phaseOf('pool-vials').params as (v: PlanView) => { buy: { count: number }[] })(view(s)).buy[0]!.count;
+
+describe('mortton-temple: a man who cannot be reached, or whom another player talks to', () => {
+    const pack = { ...HAMMER, 'Serum 207 (2)': 1 };
+    const holy = { ...HAMMER, 'Serum 207(p) (2)': 1 };
+    const remains = { ...pack, 'Loar remains': 5 };
+    test.each([
+        ['razmire-job-serum', { stage: 'mortton_made_serum', pack }],
+        ['razmire-remains-serum', { stage: 'mortton_killed_5_shades', pack: remains }],
+        ['ulsquire-remains-serum', { stage: 'mortton_shades_to_razmire', pack: { ...remains, 'Olive oil(3)': 1 } }],
+        ['ulsquire-temple-serum', { stage: 'mortton_shades_to_ulsquire', pack: { ...remains, 'Olive oil(3)': 1 } }],
+        ['razmire-cure-holy', { done: true, xp: MAX_XP, pack: { Coins: 100, 'Serum 207(p) (1)': 1 } }],
+    ] as [string, Setup][])('%s failed once: a short wait, and it is tried again', (step, s) => {
+        expect(next(s)).toBe(step);
+        expect(afterFailed(step, s)).toBe('cure-again');
+        expect(phaseOf(step).maxFails).toBeGreaterThan(4);
+    });
+    test('with walls to work on that comes first, and then the same step', () => {
+        const s = { stage: 'mortton_lit_pyre', pack: holy, counts: { 'razmire-cured': 1 } };
+        expect(afterFailed('ulsquire-end-holy', s)).toBe('repair');
+        expect(next({ ...s, last: { phase: 'repair', status: 'done' } })).toBe('ulsquire-end-holy');
+    });
+    test('played: two tries miss him, the third gives him the dose; one who is never reached ends the run failed', async () => {
+        const { result, runs } = await doseRazmire(2);
+        expect(runs.map(r => r.phase)).toEqual([
+            'razmire-cure',
+            'cure-again',
+            'razmire-cure',
+            'cure-again',
+            'razmire-cure',
+        ]);
+        expect(result.status).toBe('done');
+        const never = await doseRazmire(Infinity);
+        expect([never.result.status, never.result.code, never.result.deadEnd]).toEqual([
+            'failed',
+            'repeat-fail',
+            undefined,
+        ]);
+    });
+});
 
 describe("mortton-temple: Vials for Herblore from Razmire at the leg's end", () => {
     const at99 = {
