@@ -200,6 +200,34 @@ test.each([
     expect(next.book.count).toBe(0);
 });
 
+test('found by a new client and told of by the run it ended too, it is one death', () => {
+    const { book, see, said } = follow(
+        GEAR.inv('Nose peg', 1, { id: 4168 })
+            .tick(900)
+            .player({ at: { x: 3200, z: 3400 } }),
+    );
+    book.playing('slayer', () => 'Slayer 5');
+    see(
+        GEAR.inv('Nose peg', 1, { id: 4168 })
+            .tick(901)
+            .player({ at: { x: 3200, z: 3400 } }),
+    );
+    for (let t = 2; t < 9; t++) see(world().tick(t).inv('Rune scimitar', 1, { id: 1333 }));
+    expect(said).toHaveLength(1);
+    book.died('slayer');
+    expect(book.count).toBe(1);
+});
+
+test('told of by the run before the new client shows the pack, it is one death too', () => {
+    const { book, see } = follow(AWAY.tick(100));
+    book.playing('slayer', () => '');
+    see(AWAY.tick(101));
+    see(HOME.tick(2));
+    book.died('slayer');
+    for (let t = 3; t < 9; t++) see(HOME.tick(t));
+    expect(book.count).toBe(1);
+});
+
 test('a pack shown late is judged once it is there', () => {
     const { book, see } = follow(AWAY.tick(100));
     book.playing('slayer', () => '');
