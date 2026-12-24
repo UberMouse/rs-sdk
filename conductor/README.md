@@ -229,7 +229,7 @@ A task-runner owns a goal and writes the plans for it as drafts in
 rationale: [`docs/plans.md`](docs/plans.md); the plan smoke test is
 `bun run test:integration plan`.
 
-## Routes and the shadow
+## Routes
 
 A route (`conductor/routes/<name>.ts`, `defineRoute` in `conductor/lib/route.ts`) runs legs (promoted plans, drafts or
 single tasks) back to back toward absolute goals, resuming at the first leg whose `until` is unmet: design in
@@ -279,18 +279,6 @@ without new states it ends, however often the line came back.
 
 For a run of days `tools/run-host.ts start <bot>` keeps the supervisor and a gateway running in a systemd unit of the user's and
 sends a message when the run needs somebody (`docs/real-run.md`).
-
-The shadow lookahead runs the route ahead of the bot on a copy of its account, on isolated instance 5 at 100 ms a tick,
-so a leg that fails there is fixed first:
-
-```bash
-conductor/local/shadow.sh <bot> <shadow worker> <route> --journal <abs path>   # starts instance 5, runs tools/shadow.ts
-```
-
-`tools/shadow.ts` loads `bot:<bot>` onto the shadow worker between legs, runs `run-task.ts <shadow> --route <route>
---shadow` (one leg a run), and journals a `shadow-finding` (with a library save `shadow-<route>-<leg>-<stamp>` of the
-failing state) or a `shadow-divergence` line; the shadow's own leg lines go to
-`conductor/runs/<shadow>/shadow-journal.jsonl`. Instance 5 and the tick: [`docs/parallel-bots.md`](docs/parallel-bots.md).
 
 What a leg takes with the current code, from the `before-<leg>` saves an account's route runs left:
 

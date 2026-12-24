@@ -248,10 +248,7 @@ Rules on a worker (conductor skill, `task-author.md`; the first two also in `CLA
 The shared stack is one world: workers and the main bot compete for the same spots, shop stock, ground items and
 NPCs, and an Iron Man main must not be touched by a worker test. When a smoke test needs a world of its own, run a
 second stack. `conductor/local/up.sh --instance <n>` (n = 1..9; detached with `setsid -f`) starts a gateway and engine
-with shifted ports and their own state; nothing of the shared stack is read or written. Workers use 1..4: instance 5 is
-reserved for the route runner's shadow lookahead, which `conductor/local/shadow.sh` starts at `NODE_TICKRATE=100` (its
-`SHADOW_TICK_MS`; the tick chosen in "Shadow tick spike" below), and `tools/shadow.ts` runs on no other instance without
-`--allow-instance`. Never load a worker onto instance 5 while a shadow runs.
+with shifted ports and their own state; nothing of the shared stack is read or written.
 With agents beside each other, claim one: `up.sh --instance auto --owner <name>` takes the lowest free instance,
 `--list` shows the claims and `--dry-run` only says which it would take.
 `--fast` puts the stack on a virtual clock: real 400 ms ticks, 10 to 15 times as fast ([`fast-clock.md`](fast-clock.md)).
@@ -286,13 +283,6 @@ needs both lines in `bot.env`, as runs without them take more ticks (run-task wa
 (`lib:`, `bot:<main>`, a `.sav` path) loads into the instance, which has no accounts until a worker logs in. The
 instance has no hiscores or Grand Exchange state of the shared world, and its world is fresh: nothing a worker
 changes there carries over.
-
-## Shadow tick spike (instance 5)
-
-The shadow runs at 100 ms a tick. Measured 2026-12-22 with `mining` of iron at load 7-14 on 16 cores: the engine's
-cycle p95 was 19% of the tick at 100 ms and 42% at 50 ms, and neither skipped a tick. State inter-arrival p95 was
-115 ms at 100 ms and 68 ms at 50 ms. 50 ms stays open until run-task records its time per tick. Below 50 ms is out
-(the lite client's `TICK_MS` is 20 ms).
 
 ## Risks and open questions
 
