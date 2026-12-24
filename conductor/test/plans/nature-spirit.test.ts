@@ -222,6 +222,7 @@ describe('nature-spirit after a death', () => {
                     decision: undefined,
                     phaseUntil: false,
                     before: before.build(),
+                    left: after.build(),
                     after: after.build(),
                     progress: {
                         before: String(plan.progress!(viewOf(before))),

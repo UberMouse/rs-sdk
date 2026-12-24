@@ -288,6 +288,7 @@ async function playPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanResult>
                       decision,
                       phaseUntil: stop.phaseUntil,
                       before: s,
+                      left,
                       after,
                       ...(def.progress && {
                           progress: { before: startedAt, after: progressAt(run, viewOf(run, after ?? s)) },
