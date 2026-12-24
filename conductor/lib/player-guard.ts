@@ -355,12 +355,17 @@ export const playerDefenceGuard: TaskGuard = {
 /** What a run makes of an attack (TaskDef.whenAttacked), for the state it comes in. */
 export type WhenAttacked = 'ends' | 'goes-on' | 'own-way';
 
+/** The code of a run that an attack ended. */
+export const ATTACKED_OUTCOME = {
+    attacked: 'A player attacked in the Wilderness; the bot got away from him, or out of time trying.',
+};
+
 export const playerAttackGuard = (whenAttacked: (s: BotWorldState) => WhenAttacked): TaskGuard => ({
     name: PLAYER_ATTACK,
     policy: 'abort',
     critical: true,
     urgent: true,
-    outcomes: { attacked: 'A player attacked in the Wilderness; the bot got away from him, or out of time trying.' },
+    outcomes: ATTACKED_OUTCOME,
     episode: () => ({}),
     when: (s, run) => playerAttack(run).on(s) && whenAttacked(s) !== 'own-way',
     *run(fired, run: GuardRun) {
