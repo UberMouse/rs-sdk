@@ -216,6 +216,7 @@ const PHASE_CHANGES: Record<Exclude<keyof Phase, 'name' | 'task' | 'params'>, Pa
     when: { when: () => false },
     until: { until: v => v.inv('Logs') > 0 },
     atStop: { atStop: () => true },
+    atOnce: { atOnce: () => true },
     pace: { pace: () => PACE },
     counts: { counts: () => ['seen'] },
     elsewhere: { elsewhere: () => true },
