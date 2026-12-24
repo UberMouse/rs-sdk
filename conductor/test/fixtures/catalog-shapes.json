@@ -1033,6 +1033,13 @@
                 "type": "string",
                 "minLength": 1
             },
+            "alsoTargets": {
+                "type": "array",
+                "items": {
+                    "type": "string",
+                    "minLength": 1
+                }
+            },
             "skill": {
                 "default": "Attack",
                 "type": "string",
@@ -1301,13 +1308,6 @@
                 "items": {
                     "type": "string"
                 }
-            },
-            "alsoTargets": {
-                "items": {
-                    "minLength": 1,
-                    "type": "string"
-                },
-                "type": "array"
             },
             "ammo": {
                 "type": "string"
@@ -3458,7 +3458,20 @@
                 "default": [],
                 "type": "array",
                 "items": {
-                    "type": "string"
+                    "anyOf": [
+                        {
+                            "type": "string"
+                        },
+                        {
+                            "type": "object",
+                            "properties": {
+                                "maybe": {
+                                    "type": "string"
+                                }
+                            },
+                            "required": ["maybe"]
+                        }
+                    ]
                 }
             },
             "use": {

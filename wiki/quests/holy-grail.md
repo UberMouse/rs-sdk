@@ -97,7 +97,7 @@ and the previous phase, and the plan ends on `v.questDone('grail')`.
     too well." (`fisher_king.rs2:3`, `:22-33`); the rest has no choices. Stage -> 8.
 11. Blow the whistle anywhere in the realm: back at (2741, 3235) on Karamja (`quest_grail.rs2:46-47`). Return to the
     mainland: **Customs officer** at Brimhaven (2772, 3225) / (2772, 3231): "Can I journey on this ship?", "Search
-    away, I have nothing to hide.", "Ok." (30 coins) -> Ardougne deck (2683, 3268) L1, **Gangplank** (2683, 3269) L1 to
+    away, I have nothing to hide." (not asked past Pirate's Treasure's key, `learnings/ships.md`), "Ok." (30 coins) -> Ardougne deck (2683, 3268) L1, **Gangplank** (2683, 3269) L1 to
     (2683, 3271) (`areas/area_karamja/scripts/customs_officer.rs2:1-84`).
 12. **Sacks** (`percy_sacks`, op "Open") at (2960, 3507), Goblin Village (goblins level 5, Generals Bentnoze and
     Wartface; not aggressive at combat 40+). At stage 8 **Sir Percival** appears at (2959, 3506) and his dialog opens

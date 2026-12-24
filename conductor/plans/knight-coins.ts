@@ -1,6 +1,7 @@
 // Pickpocket Knights of Ardougne with banked fish, the weakest first (the strong ones are for the fights); coins and food
 // at Ardougne South. Banked Yew longbows and Iron platebodies come along as notes and are High Alched one in each stun,
 // where it costs no ticks (learnings/thieving.md), as far as the Nature runes go: with Magic 55 and a Staff of fire.
+import { CUSTOMS_ANSWERS } from '@conductor/lib/customs';
 import { LAW_TRIPS, MELEE_WEAPON, owned } from '@conductor/plans/lib/ironman';
 import { definePlan, phase } from '@conductor/lib/plan';
 import { bankHp, FOODS, fishPattern, takeFish } from '@conductor/lib/food';
@@ -174,7 +175,7 @@ export const knightCoins = (
                 { npc: 'Customs officer', at: { x: 2772, z: 3228, tolerance: 3 } },
                 v => onKaramja(v),
                 { onFail: 'retry', maxFails: 3 },
-                { choices: ['Can I journey', 'Search away', '^Ok'], travels: true },
+                { choices: CUSTOMS_ANSWERS, travels: true },
             ),
             walk(
                 'to-ardougne',

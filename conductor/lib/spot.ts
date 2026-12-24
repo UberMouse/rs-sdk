@@ -108,6 +108,21 @@ export const ItemSpec = z
     );
 export type ItemSpec = z.infer<typeof ItemSpec>;
 
+/** A choice of a conversation: its option's text, or `{ maybe }` for one the script asks only sometimes. */
+export const ChoiceSpec = z.union(
+    [
+        patternParam('The option to click at one multi-option page, by its text.'),
+        z.object({
+            maybe: patternParam(
+                'The same for a page that may not come: passed over when the page shown offers the choice after it.',
+            ),
+        }),
+    ],
+    { error: 'not a valid regular expression, nor a `{ maybe }` of one' },
+);
+export type ChoiceSpec = z.infer<typeof ChoiceSpec>;
+export const answerOf = (c: ChoiceSpec) => (typeof c === 'string' ? matcher(c) : { maybe: matcher(c.maybe) });
+
 export const itemMatches = (spec: ItemSpec, item: InventoryItem): boolean =>
     typeof spec === 'string' ? matcher(spec).test(item.name) : item.id === spec.id;
 

@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { BotAction, BotWorldState } from '../../../sdk/types';
 import type { Effect } from '../../core/drivers/timeline';
 import {
+    type Answer,
     converse,
     MAX_CLICKS,
     PAGE_STALL_LIMIT,
@@ -19,7 +20,7 @@ import { refuse, runOp } from './harness';
 const base = world();
 /** The conversation already open on its first page. */
 const open = (page: Page) => base.dialog({ text: 'page 0', options: page ?? [] }).series(3);
-const run = async (pages: Page[], choices: RegExp[], progress: TalkProgress = { answered: 0 }) => {
+const run = async (pages: Page[], choices: Answer[], progress: TalkProgress = { answered: 0 }) => {
     const script = dialogScript(pages, () => false, 1);
     // Show page 0 as the first state, then let clicks move on.
     const r = await runOp(open(pages[0] ?? null), ctx => converse(ctx, choices, progress), {
@@ -36,6 +37,9 @@ const page = (i: number, tick: number) =>
         .dialog({ text: `p${i}`, options: [] })
         .build();
 const closed = (tick: number) => base.tick(tick).build();
+
+/** One menu for each option asked for, then the end. */
+const menus = (...asked: string[]): Page[] => [...asked.map(a => ['other', a]), null];
 
 describe('converse', () => {
     test('clicks continue pages, answers the choice by its text, and is done when the dialog closes', async () => {
@@ -80,6 +84,45 @@ describe('converse', () => {
             ok: false,
             reason: 'closed-early',
             message: 'the dialog closed after 0 of 1 choices (next: /a/)',
+        });
+    });
+
+    describe('a `maybe` choice', () => {
+        const choices: Answer[] = [/first/, { maybe: /second/ }, /third/];
+
+        test('is answered when its page comes, and passed over when the next one does', async () => {
+            const all = await run(menus('first', 'second', 'third'), choices);
+            expect(all.result).toMatchObject({ ok: true });
+            expect(clickIndexes(all.sends)).toHaveLength(3);
+            const two = await run(menus('first', 'third'), choices);
+            expect(two.result).toMatchObject({ ok: true });
+            expect(clickIndexes(two.sends)).toHaveLength(2);
+            expect(two.progress).toEqual({ answered: 3 });
+        });
+
+        test('leaves a page that answers to neither a failure, with nothing clicked', async () => {
+            const r = await run(menus('first', 'else', 'third'), choices);
+            expect(r.result).toMatchObject({ ok: false, reason: 'missing-option' });
+            expect((r.result as { message: string }).message).toContain('/second/ or /third/');
+            expect(clickIndexes(r.sends)).toHaveLength(1);
+        });
+
+        test('does not let the choice after it go unasked', async () => {
+            expect((await run(menus('first'), choices)).result).toMatchObject({ ok: false, reason: 'closed-early' });
+            expect((await run(menus('first', 'second'), choices)).result).toMatchObject({
+                ok: false,
+                reason: 'closed-early',
+            });
+        });
+
+        test('does not reach past the next choice that is always asked', async () => {
+            const r = await run(menus('third'), choices);
+            expect(r.result).toMatchObject({ ok: false, reason: 'missing-option' });
+        });
+
+        test('may be the last one and never come', async () => {
+            const r = await run(menus('first'), [/first/, { maybe: /second/ }]);
+            expect(r.result).toMatchObject({ ok: true });
         });
     });
 
