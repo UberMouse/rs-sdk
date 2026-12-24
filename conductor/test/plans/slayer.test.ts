@@ -3534,6 +3534,41 @@ describe("Ashes and what else nobody needs more of (the public run's Blue dragon
     });
 });
 
+describe('the Leaf-bladed spear waits in the bank for its next task (the public run, 2026-12-24)', () => {
+    const kit: (string | [string, number])[] = [...DRAGONS_PACK.filter(i => i !== 'Dramen staff'), 'Leaf-bladed spear'];
+    // After the Turoth: a new task, at the Seers bank its trip starts from, too few fish left.
+    const at = { ...DRAGONS_LANDED, at: [2722, 3493] as [number, number], worn: ['Rune longsword', 'Mirror shield'] };
+    const o = { ...at, task: 'Basilisks', kills: 69, pack: kit, bankItems: DRAGONS_BANK, last: undefined };
+    const kept = (more: Opts) => paramsOf(chaeldar, view({ ...o, ...more })).depositAllExcept as string[];
+
+    test('a restock leaves it there for a task without use for it, and takes a fish more', () => {
+        expect(chosen(chaeldar, view(o))).toBe('restock');
+        expect(kept({})).not.toContain('Leaf-bladed spear');
+        // whatever else a later step asks for stays
+        for (const item of KEEP.filter(i => !['Leaf-bladed spear', 'Jail key'].includes(i)))
+            if (view(o).inv(item) > 0) expect(kept({})).toContain(item);
+    });
+    test('kept for its own task, with no task, and with the bank unseen', () => {
+        for (const more of [{ task: 'Turoth' }, { task: 'Kurask' }, { bankItems: undefined, bankFish: undefined }])
+            expect(kept(more), JSON.stringify(more)).toContain('Leaf-bladed spear');
+        expect(phaseOf(chaeldar, 'restock').keeps).toContain('Leaf-bladed spear');
+    });
+    test('its task fetches it and buys none; missing after that restock it is bought', () => {
+        const pack = [...kit.slice(0, -1), ...tunas(9)];
+        const bankItems = { ...DRAGONS_BANK, 'Leaf-bladed spear': 1 };
+        const turoth = { ...o, task: 'Turoth', pack, bankItems };
+        expect(chosen(chaeldar, view(turoth))).toBe('restock');
+        const withdraw = paramsOf(chaeldar, view(turoth)).withdraw as { item?: string }[];
+        const spear = withdraw.findIndex(w => w.item === 'Leaf-bladed spear');
+        expect(spear).toBeGreaterThanOrEqual(0);
+        expect(spear).toBeLessThan(withdraw.findIndex(isFood));
+        // no coins at all: the banked one makes the task doable
+        expect(chosen(chaeldar, view({ ...turoth, bankItems: { ...bankItems, Coins: 0 } }))).toBe('restock');
+        const after = view({ ...turoth, last: { phase: 'restock', status: 'done' } });
+        expect(['wield-dramen', 'gear-coins', 'gear-buy']).toContain(chosen(chaeldar, after)!);
+    });
+});
+
 describe('the loot list of a kind (SLAYER_LOOT)', () => {
     /** The kinds whose herb drop is a script (`randomherb`), not a wiki drop table. */
     const SCRIPTED = new Set(['cockatrice', 'aberrant specters']);
@@ -4556,7 +4591,8 @@ describe('a cure for the poisonous kinds (cave crawlers, Kalphite)', () => {
         ])('%i kills, %i free, %i food: the banked cures are fetched first', (kills, free, tuna) => {
             const v = at(kills, free, tuna);
             expect(v.free).toBe(free);
-            expect(chosen(chaeldar, v)).toBe('restock');
+            // one visit under either name: the spear left there makes room for more fish too
+            expect(['restock', 'topup']).toContain(chosen(chaeldar, v)!);
             const params = paramsOf(chaeldar, v);
             expect(params.withdraw).toContainEqual(expect.objectContaining({ item: 'Antipoison(3)' }));
             expect(params.depositAllExcept).not.toContain('Herb');
