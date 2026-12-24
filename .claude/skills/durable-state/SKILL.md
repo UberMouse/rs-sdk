@@ -135,8 +135,10 @@ give them its absolute path and the owner skill's path. That is the whole handof
 The `rs-ops` mod (`.claude/skills/rs-ops/README.md`) compacts an idle main session before its
 context fills. Its rule 1 compacts a run of `skill` `conductor` or `sdd-loop`, not `done`, whose
 `sessionId` is this session, when the main loop is idle over 25% context and `inFlight` holds
-anything but a `gate` entry. The compaction is told to keep those entries and the
-`standingInstructions` verbatim. Its summary opens with "Compacted by rs-ops autocompact (rule N,
+anything but a `gate` entry. The compaction is told to keep those entries verbatim,
+stay under 15k characters, and point at `standingInstructions` instead of copying them. So write
+every instruction and every fact the run still needs to this file: the summary will not carry
+them. Its summary opens with "Compacted by rs-ops autocompact (rule N,
 X%)", and the SessionStart hook then re-surfaces the file as after any compaction: resume as
 above. So keep `inFlight` current. A stale entry gets an idle conductor compacted early, and a
 missing one keeps it from compacting until the 75% failsafe.
