@@ -20,11 +20,12 @@ import {
     trackSafeSpot,
     withEpilogueResult,
 } from '../../lib/epilogue';
+import { collisionPaths } from '../../actions/paths';
 import { nearestBank } from '../../lib/banks';
 import { isPoisoned, POISON_LASTS_TICKS } from '../../lib/poison';
 import { prayerIndex } from '../../actions/prayer';
 import { PLAYER_TARGET_OFFSET } from '../../lib/interrupts';
-import { BLACK_DRAGONS, inBox } from '../../lib/shunned';
+import { BLACK_DRAGONS, inBox, type Tile } from '../../lib/shunned';
 import { fakePaths, noCrossings, straightPaths } from '../paths';
 import { bankReact, walking } from '../react';
 import { type BankContents, type World, world } from '../world';
@@ -512,6 +513,32 @@ const countWalks = async (retaliate: boolean) => {
 
 const amongDragons = (d: { x: number; z: number }) => inBox(BLACK_DRAGONS, 0, d);
 
+/** The client's own way to a click, on the real map. */
+const clientWay = (click: Tile, here: Tile) =>
+    collisionPaths.findPath({ ...here, level: 0 }, click, []).waypoints.slice(0, -1);
+
+/** The tiles an escape from a Hellhound on `foe` runs over, on the real map with a client that runs each click its own way. */
+const escape = async (from: Tile, foe: Tile): Promise<Tile[]> => {
+    const on: Tile[] = [];
+    const driver = new TimelineDriver(
+        at(from.x, from.z)
+            .npc('Hellhound', foe.x, foe.z, { attacking: true })
+            .series(120, (w, i) => w.player({ hp: 30, lastDamageTick: i })),
+        {
+            react: walking(
+                undefined,
+                (_, next) => {
+                    on.push(next);
+                    return false;
+                },
+                clientWay,
+            ),
+        },
+    );
+    await runEpilogue(driver, { pathfinder: collisionPaths, walkWorld: noCrossings() });
+    return on;
+};
+
 describe('fleeDestinations and shunned ground', () => {
     test('no escape from a Hellhound runs in among the black dragons beside its room', () => {
         // The hound stands east of the bot: straight away from it is their ground.
@@ -527,6 +554,39 @@ describe('fleeDestinations and shunned ground', () => {
         const out = fleeDestinations(s, null);
         expect(out[0]).toEqual({ x: 2836, z: 9820 - FLEE_DISTANCE });
         expect(out).toHaveLength(5);
+    });
+
+    test('nor does one end among them where the route to a goal beyond them stops short', async () => {
+        const [from, foe] = [
+            { x: 2847, z: 9831 },
+            { x: 2848, z: 9830 },
+        ];
+        // The first goal is off their ground, the end of the route to it is not.
+        const goal = fleeDestinations(
+            at(from.x, from.z).npc('Hellhound', foe.x, foe.z, { attacking: true }).build(),
+            null,
+        )[0]!;
+        expect(amongDragons(goal)).toBe(false);
+        expect(amongDragons(collisionPaths.findPath({ ...from, level: 0 }, goal, []).waypoints.at(-1)!)).toBe(true);
+        const on = await escape(from, foe);
+        expect(on.length).toBeGreaterThan(FLEE_DISTANCE / 2);
+        expect(on.filter(amongDragons)).toEqual([]);
+    });
+
+    test('nor is a goal behind them run for, on whichever side: the next direction is', async () => {
+        const [from, foe] = [
+            { x: 2846, z: 9826 },
+            { x: 2847, z: 9826 },
+        ];
+        const goal = fleeDestinations(
+            at(from.x, from.z).npc('Hellhound', foe.x, foe.z, { attacking: true }).build(),
+            null,
+        )[0]!;
+        expect(goal.z).toBeLessThan(BLACK_DRAGONS.minZ);
+        const on = await escape(from, foe);
+        expect(on.filter(amongDragons)).toEqual([]);
+        expect(on.length).toBeGreaterThan(FLEE_DISTANCE / 2);
+        expect(Math.min(...on.map(t => t.z))).toBeGreaterThanOrEqual(from.z);
     });
 });
 

@@ -47,6 +47,10 @@ function* stepsOf(from: Tile, turns: readonly Tile[]): Generator<Tile> {
         }
 }
 
+/** A route along `turns` from `from`, off the shunned ground, steps on it on the way or where it stops short. */
+export const entersShunned = (level: number, from: Tile, turns: readonly Tile[]): boolean =>
+    !isShunned(level, from) && [...stepsOf(from, turns)].some(t => isShunned(level, t));
+
 /**
  * The tiles to wall off for a way round the shunned ground that the route `turns` from `from` to `target` crosses: its edges.
  * None where it crosses none, and never an edge round where the bot stands or goes to: that would only shut it in or out.

@@ -95,14 +95,16 @@ export const THROWER_TROLLS_WAY: Way = {
 const NOTHING_EATEN: WayHp = { to: 0, least: 0, keep: 0 };
 /**
  * The black dragons behind the blue ones. Walks go round them (lib/shunned.ts), so nothing is eaten for it: it is for a bot that already
- * stands there, after a restart or a chase, and walks out with the prayer up.
+ * stands there, after a restart or a chase, and walks out with the prayer up: on a single point too, as nothing turns it back and each
+ * breath stopped counts. Runs of plans that are not given it walk out without: accepted, as walks go round them and no escape runs in.
+ * Escapes pray for it in every plan (`wayPrayerAt`).
  */
 export const BLACK_DRAGONS_WAY: Way = {
     key: 'black-dragons',
     name: 'the black dragons',
     hazard: 'Black dragon (227, hunts within 4 tiles): dragonfire up to 30, or 50 on a bad roll, 10 under the prayer; melee up to 21',
     prayer: 'Protect from Magic',
-    points: WAY_POINTS,
+    points: 1,
     worn: ['Dragonfire shield'],
     zone: BLACK_DRAGONS,
     approach: [],

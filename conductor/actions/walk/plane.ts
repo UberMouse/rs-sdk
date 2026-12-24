@@ -13,7 +13,7 @@ import { backTo, DOOR_REACH, mayReturn, openDoorBy, seenOpen, standsOpen, tryOpe
 import { crossesDoorway, doorSide, nearDoor, pastDoor, walkedThrough } from './doorways';
 import { isDone, outOfTime, pause, type Point, posOf, sceneReach, tileKey, type Walk, walkLeg } from './legs';
 import { doorKey, knownLocked, retryRemembered } from './locked-doors';
-import { lastWaypoint, npcTiles, route, routeTiles, WILDERNESS_MARGIN } from './route';
+import { lastWaypoint, npcTiles, route, routeTiles, throughShunned, WILDERNESS_MARGIN } from './route';
 
 /** Route queries before the walk gives up (upstream MAX_ITERATIONS). */
 const MAX_ROUTES = 50;
@@ -84,6 +84,12 @@ export function* walkOnPlane(
             return noPath(w, path);
         }
         const { waypoints } = path;
+        if (!w.saidThrough && throughShunned(w, path)) {
+            w.saidThrough = true;
+            yield* log(
+                `walk: no way round shunned ground from (${w.pos.x}, ${w.pos.z}) to (${x}, ${z}); going through it`,
+            );
+        }
         const doors = w.paths.doorsAlong(waypoints);
         if (yield* wallBarred(w, doors)) continue;
         const refused = refusedRoute(w, waypoints, budgeted ? undefined : opts.maxRouteTiles);

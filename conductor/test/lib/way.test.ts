@@ -452,8 +452,12 @@ describe('the black dragons, which walks go round', () => {
         }
     });
 
-    test('not without the points, nor with the shield, and nowhere is it asked to eat for them', async () => {
-        for (const t of [{ points: 4 }, { worn: 'Dragonfire shield' }])
+    test('a single point is enough: nothing turns it back, so it walks out with what it has', async () => {
+        expect(clicks(await go({ ...among, points: 1 }))[0]).toEqual({ tick: 0, what: 'Protect from Magic on' });
+    });
+
+    test('not without a point, nor with the shield, and nowhere is it asked to eat for them', async () => {
+        for (const t of [{ points: 0 }, { worn: 'Dragonfire shield' }])
             expect(clicks(await go({ ...among, ...t }))).toEqual([]);
         for (const at of [path[0]!, { x: 2850, z: 9829 }, { x: 2927, z: 9803 }, { x: 2945, z: 3368 }])
             expect(wayShort(trip({ hp: 10, points: 0, path: [at] })[0]!, BLACK_DRAGONS_WAY)).toBe(0);

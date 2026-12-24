@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, test } from 'bun:test';
 import { OP_ALONE } from '../../actions/context';
-import { collisionPaths } from '../../actions/paths';
+import { collisionPaths, type Pathfinder } from '../../actions/paths';
 import { walkTo } from '../../actions/walk';
 import { forgetClicks } from '../../actions/walk/clicks';
 import { TimelineDriver } from '../../core/drivers/timeline';
 import { interpret } from '../../core/interpret';
-import { BLACK_DRAGONS, inBox, shunnedEdges, type Tile } from '../../lib/shunned';
+import { BLACK_DRAGONS, entersShunned, inBox, shunnedEdges, type Tile } from '../../lib/shunned';
 import { VANNAKA_SPOTS } from '../../lib/slayer/spots';
 import { chebyshev } from '../../lib/util';
 import { walking } from '../react';
@@ -21,20 +21,26 @@ const seen = (t: Tile) => inBox(BLACK_DRAGONS, 0, t);
 /** The client's own way to a click. */
 const clientWay = (click: Tile, at: Tile) => collisionPaths.findPath({ ...at, level: 0 }, click, []).waypoints;
 
-/** Walks from `from` to `to`, a client running each click its own way, and says every tile it stood on and the ticks. */
-async function walked(from: Tile, to: Tile) {
+/**
+ * Walks from `from` to `to`, a client running each click its own way, and says every tile it stood on, the ticks and how often the
+ * walk said it goes through shunned ground. The first `held` steps do not come off.
+ */
+async function walked(from: Tile, to: Tile, paths: Pathfinder = collisionPaths, held = 0) {
     const on: Tile[] = [];
     const states = [world().player({ at: from }).build()];
+    let steps = 0;
     const step = (_: Tile, next: Tile) => {
+        if (steps++ < held) return true;
         on.push(next);
         return false;
     };
     const driver = new TimelineDriver(states, {
         react: walking(undefined, step, (click, at) => clientWay(click, at).slice(0, -1)),
     });
-    const ctx = { ...OP_ALONE, state: () => driver.state(), pathfinder: collisionPaths };
+    const ctx = { ...OP_ALONE, state: () => driver.state(), pathfinder: paths };
     const run = await interpret(walkTo(ctx, to.x, to.z, 1), { driver });
-    return { run, on, ticks: driver.ticksElapsed };
+    const through = driver.commands.filter(c => c.type === 'log' && /no way round shunned ground/.test(c.msg)).length;
+    return { run, on, ticks: driver.ticksElapsed, through };
 }
 
 const rooms = VANNAKA_SPOTS.filter(s => s.key === 'hellhounds').map(s => s.area);
@@ -67,10 +73,11 @@ describe('walks round the black dragons', () => {
                     [t, GATE],
                     [GATE, t],
                 ] as const) {
-                    const { run, on } = await walked(from, to);
+                    const { run, on, through } = await walked(from, to);
                     const what = `(${from.x},${from.z}) to (${to.x},${to.z})`;
                     expect(run, what).toMatchObject({ kind: 'returned', value: { ok: true } });
                     expect(on.filter(seen), what).toEqual([]);
+                    expect(through, what).toBe(0);
                 }
         },
         120_000,
@@ -90,6 +97,40 @@ describe('walks round the black dragons', () => {
         const { run, on } = await walked({ x: 2851, z: 9805 }, { x: 2859, z: 9845 });
         expect(run).toMatchObject({ kind: 'returned', value: { ok: true } });
         expect(on.filter(seen)).toEqual([]);
+    });
+
+    test('with the east way shut the walk goes through, and says so once', async () => {
+        // A crowd across the east way.
+        const crowd = Array.from({ length: 40 }, (_, i) => ({ x: 2850 + i, z: 9820 }));
+        const shut: Pathfinder = {
+            ...collisionPaths,
+            findPath: (from, to, avoid, occupied = []) =>
+                collisionPaths.findPath(from, to, avoid, [...occupied, ...crowd]),
+        };
+        const { run, on, through } = await walked({ x: 2855, z: 9835 }, GATE, shut);
+        expect(run).toMatchObject({ kind: 'returned', value: { ok: true } });
+        expect(on.some(seen)).toBe(true);
+        expect(through).toBe(1);
+        // Held up at the start it plans its route again: that is not said again.
+        const again = await walked({ x: 2855, z: 9835 }, GATE, shut, 14);
+        expect(again.run).toMatchObject({ kind: 'returned', value: { ok: true } });
+        expect(again.through).toBe(1);
+        // One that starts there has nothing to go round.
+        expect((await walked(AMONG_DRAGONS, GATE, shut)).through).toBe(0);
+    });
+});
+
+describe('entersShunned', () => {
+    test('a route that crosses it or stops in it, from outside; none past it, or from inside', () => {
+        const [west, east] = [
+            { x: BLACK_DRAGONS.minX - 5, z: 9825 },
+            { x: BLACK_DRAGONS.maxX + 5, z: 9825 },
+        ];
+        expect(entersShunned(0, west, [east])).toBe(true);
+        expect(entersShunned(0, west, [AMONG_DRAGONS])).toBe(true);
+        expect(entersShunned(1, west, [east])).toBe(false);
+        expect(entersShunned(0, west, [{ x: west.x, z: 9900 }])).toBe(false);
+        expect(entersShunned(0, AMONG_DRAGONS, [east])).toBe(false);
     });
 });
 

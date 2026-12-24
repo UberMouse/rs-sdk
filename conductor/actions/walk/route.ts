@@ -49,6 +49,12 @@ function roundShunned(w: Walk, from: Waypoint, avoid: DoorInfo[], path: PathResu
     return gapOf(w, round) <= Math.max(w.tolerance, gapOf(w, path)) ? round : path;
 }
 
+/** `path`, a route of `route`, crosses shunned ground on its way to elsewhere: the way round it ends farther off. */
+export function throughShunned(w: Walk, path: PathResult): boolean {
+    const p = w.ctx.state().player;
+    return !!p && shunnedEdges(p.level, { x: p.worldX, z: p.worldZ }, w.target, path.waypoints).length > 0;
+}
+
 /**
  * The shortest route that keeps out of the Wilderness, for a walk whose shortest (`crossing`) goes through it, or
  * undefined when none ends as near the destination. It is walled off WILDERNESS_MARGIN tiles out, as far as a leg's
