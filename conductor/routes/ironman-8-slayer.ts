@@ -1,8 +1,9 @@
 // Fresh Iron Man, part 8: Slayer 1 to 99 from Chaeldar (Turael for the tasks she cannot be fought), which also ends any
-// melee level still under 99, and then the Bone Yard, which tops Prayer up, or the ghasts where other players have the
-// yard. Chaeldar takes combat 70 and Lost City; the parts before give combat 120 or more.
+// melee level still under 99, and then the ghasts, which top Prayer up (the Bone Yard only for an account that cannot hunt
+// them). Chaeldar takes combat 70 and Lost City; the parts before give combat 120 or more.
 import { arrowCoins } from '@conductor/plans/lib/arrow-trip';
 import { ghastHp } from '@conductor/plans/ghast-food';
+import { huntLost } from '@conductor/plans/ghast-prayer';
 import { stealHp } from '@conductor/plans/goutweed-food';
 import { planeOf } from '@conductor/lib/connectors';
 import type { PlanView } from '@conductor/lib/plan';
@@ -52,8 +53,12 @@ const atDragons = (v: PlanView) => v.within({ x: 2898, z: 9766, radius: 20 }) &&
  * after one does not fish again. Never over what the food plan stops at, or the prep would never be met.
  */
 const YARD_HP = 400;
-/** On the hunt of ghast-prayer (its pouch in the pack, in Morytania): a restart there goes on, unless the yard's plan has it back. */
-const atGhasts = (v: PlanView) => v.inv('Druid pouch') > 0 && v.x >= 3400;
+/** Nothing to play on the ghasts: Prayer is done, or the hunt's pouch or sickle is gone for good. */
+const ghastsOver = (v: PlanView) => prayerDone(v) || huntLost(v);
+/** The fish the hunt eats is owned. */
+const fishForGhasts = (v: PlanView) => ownedHp(v, GOUTWEED_EATEN) >= ghastHp(v);
+/** East of the Salve above ground (a restart on the hunt, a kill in the Slayer Tower): the plan goes on from there, with its fish owned. */
+const toGhasts = (v: PlanView) => v.x >= 3400 && v.z < 4000 && fishForGhasts(v);
 /** Fished where the block ate it, kebabs and all: the last of Herblore, next, takes what is over. */
 const YARD_FOOD: PrepLeg = {
     name: 'yard-food',
@@ -167,7 +172,7 @@ export default defineRoute({
             plan: 'slayer-chaeldar',
             wants: ['no-kit'], // played again once slayer-supplies has the Rope and the pass for its Kalphite task
             spends: 43_000,
-            // its herbs are what part 9 brews, and its bones are buried before the Bone Yard tops Prayer up
+            // its herbs are what part 9 brews, and its bones are buried before the ghasts top Prayer up
             trains: ['Slayer', 'Attack', 'Strength', 'Defence', 'Hitpoints', 'Herblore', 'Prayer'],
             spells: false, // its walks say themselves which cast
             // the Magic and Herblore parts leave a staff wielded and the sword banked
@@ -213,7 +218,7 @@ export default defineRoute({
             maxTicks: 250_000, // model about 100,000 (conductor/docs/slayer-rate.md)
         },
         // Only for an account that lost its Druid pouch (part 5): the ghasts have trained Ranged otherwise. After Slayer, whose
-        // Hitpoints and Defence make the dragons' hits small, and before the Bone Yard, as the plan buries their bones.
+        // Hitpoints and Defence make the dragons' hits small, and before the rest of Prayer, as the plan buries their bones.
         {
             name: 'ranged-dragons',
             plan: 'ranged-dragons',
@@ -240,44 +245,43 @@ export default defineRoute({
             // then 82 with the Magic shortbow) and the trips for food
             maxTicks: 30_000,
         },
-        // The rest of Prayer, at the Wilderness Bone Yard. It comes after Slayer so that the bones Slayer buries (about
-        // 110,000 XP on average, far more than the 60,000 a top-up sized beforehand could leave them) all count. Nothing is
-        // worn and a death costs the fish and the walk back: the plan ends on one, and is started again.
-        {
-            name: 'bone-yard-prayer',
-            plan: 'bone-yard-prayer',
-            spends: 30, // the Harpoon
-            spells: false, // Wilderness laps and a death's way back
-            // the last Slayer kill can be where the plan's walk to Edgeville does not start
-            prep: [...outOfDungeon(v => prayerDone(v) || atGhasts(v)), YARD_FOOD],
-            restartsOnDeath: 3,
-            onlySaves: true, // put off, it leaves the ghasts to be played
-            until: prayerDone,
-            // other players take the bones: ghast-prayer does the rest
-            deadEnds: ['crowded'],
-            standIn: 'ghast-prayer',
-            // 17,048 measured from Prayer 89. An account that cannot hunt the ghasts stays with whoever comes: about 62,000 with two
-            // others there all along.
-            maxTicks: 70_000,
-        },
-        // Met, but where other players had the Bone Yard. A restart in the middle of it goes on
-        // here, and the yard is not asked again until Prayer is done (`standIn`). A death costs the pouch,
-        // which nobody gives again; the plan takes one of its charges with it and leaves the rest banked, so it is started again.
+        // The rest of Prayer, on the ghasts of Mort Myre: out of other players' way and out of the Wilderness. It comes after Slayer
+        // so that the bones Slayer buries (about 110,000 XP on average, far more than the 60,000 a top-up sized beforehand could
+        // leave them) all count. A death costs the pouch in the pack, which nobody gives again; the plan takes one of its charges
+        // with it and leaves the rest banked, so it is started again. An empty Bone Yard would take 2,370 ticks less, both with their
+        // food, from the same save; other players there cost more than that.
         {
             name: 'ghast-prayer',
             plan: 'ghast-prayer',
             spends: v => 30 + arrowCoins(v), // the Harpoon; arrows only below Ranged 99, with none left
             prep: [
+                // the last Slayer kill can be where no walk starts
+                ...outOfDungeon(v => ghastsOver(v) || toGhasts(v)),
                 {
                     name: 'ghast-food',
                     plan: 'ghast-food',
-                    until: v => prayerDone(v) || ownedHp(v, GOUTWEED_EATEN) >= ghastHp(v),
+                    until: v => ghastsOver(v) || fishForGhasts(v),
                     maxTicks: 6_000,
                 },
             ],
             restartsOnDeath: 2,
-            until: prayerDone,
-            maxTicks: 35_000, // 17,042 measured from Prayer 92
+            until: ghastsOver,
+            maxTicks: 35_000, // 18,866 measured from Prayer 90, with 7 bank visits and no death
+        },
+        // Only for an account that lost its Druid pouch or blessed sickle, like ranged-dragons above. On the real server other players
+        // pass through the yard every few minutes, and a bone one of them may have dropped is not taken: a run there took none in
+        // 865 ticks and was killed (2026-12-24). Nothing is worn and a death costs the fish and the walk back: the plan ends on
+        // one, and is started again.
+        {
+            name: 'bone-yard-prayer',
+            plan: 'bone-yard-prayer',
+            spends: 30, // the Harpoon
+            spells: false, // Wilderness laps and a death's way back
+            prep: [...outOfDungeon(prayerDone), YARD_FOOD],
+            restartsOnDeath: 3,
+            until: v => prayerDone(v) || !huntLost(v),
+            // 15,775 measured from Prayer 90; it stays with whoever comes: about 62,000 with two others there all along
+            maxTicks: 70_000,
         },
     ],
 });

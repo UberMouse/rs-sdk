@@ -140,7 +140,7 @@ describe('the Law runes run out in the middle of Herblore', () => {
             'slayer-supplies',
             'power-amulet',
             'slayer-99',
-            'bone-yard-prayer',
+            'ghast-prayer',
             'herblore-99',
             'rc-runes',
             'body-talisman',
