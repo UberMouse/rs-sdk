@@ -248,6 +248,7 @@ const PLAN_CHANGES: Record<Exclude<keyof PlanDef, 'name' | 'phases'>, Partial<Pl
     maxIdlePhases: { maxIdlePhases: 9 },
     noGain: { noGain: { ticks: 9000, why: 'a long wait' } },
     spells: { spells: false },
+    healAtBank: { healAtBank: true },
     ways: { ways: [BLUE_DRAGONS_WAY] },
     needs: { needs: [{ item: 'Logs' }] },
     bankNeeds: { bankNeeds: [{ item: 'Logs' }] },
