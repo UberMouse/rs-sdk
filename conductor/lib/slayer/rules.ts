@@ -666,15 +666,15 @@ const swarmFood = (s: SlayerSpot, v: PlanView) => {
 const loadHp = (s: SlayerSpot) => 2 * reserveHp(s.food.min);
 /** Tiles around a `swarm` spot's area where its trip has begun: the Slayer Tower, far from the bank in Canifis. */
 const SWARM_FIELD = 30;
+/** The trip to a `swarm` spot has begun: what is left of its load decides nothing but when the fight ends. */
+const onSwarmField = (s: SlayerSpot, v: PlanView) =>
+    v.within({ x: s.area.x, z: s.area.z, radius: s.area.radius + SWARM_FIELD });
 /**
  * The pack is no load for a `swarm` spot's trip, and its bank is still nearer than the spot: it is filled up there first. At the spot
  * the fight goes on down to `minFood`; before Morytania the bank there is still to come.
  */
 const loadShort = (s: SlayerSpot, v: PlanView) =>
-    s.swarm === true &&
-    inMorytania(v) &&
-    !v.within({ x: s.area.x, z: s.area.z, radius: s.area.radius + SWARM_FIELD }) &&
-    packHp(v, fishHealing(1)) < loadHp(s);
+    s.swarm === true && inMorytania(v) && !onSwarmField(s, v) && packHp(v, fishHealing(1)) < loadHp(s);
 /**
  * Fish a fight starts with at least, and leaves at. A flicked fight takes fewer, except at a quest spot: its way out (the
  * Tower's stairs, past hunters of other styles) is made on that buffer, flicked or not.
@@ -1309,9 +1309,10 @@ export function slayerRules(spec: SlayerPlanSpec) {
         if (kebabsEnough(s, v)) return undefined;
         return `rerolled ${s.key}: kebabs only, under ${tripFloor(s, v)} fish for a monster they are not food enough for`;
     };
-    /** What a restock can pack heals enough for a trip to the spot. A bank not seen open yet counts as enough. */
+    /** What a restock can pack heals enough for a trip to the spot, asked before one begins. A bank not seen open yet counts as enough. */
     const loadEnough = (s: SlayerSpot, v: PlanView) =>
         !s.swarm ||
+        onSwarmField(s, v) ||
         bankedFood(v, SURE_FOOD) === undefined ||
         bestLoadHp(v, Math.min(s.food.take, foodTake(v, s.bank)), 1) >= loadHp(s);
     /** Whether the bot can fight the spot now: its levels, and the item, gear or quest its way needs. */

@@ -82,6 +82,12 @@ const Params = z.object({
         .describe(
             'A protection prayer the bot has on, flicked on the way so that it drains no points (the `prayer` task switches it on before and off after).',
         ),
+    protect: z
+        .boolean()
+        .optional()
+        .describe(
+            'Pray a protection against what attacks on the way, by how it hits: on when it does, off once nothing attacks. Not with `flick`.',
+        ),
     wilderness: z
         .boolean()
         .default(false)
@@ -189,6 +195,7 @@ export default defineTask({
     silent: SILENT,
     startInCombat: params => params.flee,
     guardsFor: p => (p.flick ? [prayerFlickGuard(p.flick, p, p.flick, { reattack: () => false })] : []),
+    raisesProtection: p => !!p.protect && !p.flick,
     allowWilderness: params => params.wilderness,
     // Walking away is the answer to low HP when fleeing: at low HP with no food the low-hp guard neither ends the run nor rests in place.
     keepGoingWithoutFood: params => params.flee,

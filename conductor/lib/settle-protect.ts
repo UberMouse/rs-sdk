@@ -20,7 +20,7 @@ export const MAX_UNSEEN_CLICKS = 3;
 const prayersOn = (s: BotWorldState) => PRAYERS.filter((_, i) => prayerActive(s, i));
 
 /** Something that can hurt is on the bot: any attacker whose hardest hit is unknown (it hits in ranged or magic) counts. */
-const hitsHard = (s: BotWorldState) => threats(s).some(n => (npcMaxHit(n.name) ?? Infinity) >= PROTECT_FROM_HIT);
+export const hitsHard = (s: BotWorldState) => threats(s).some(n => (npcMaxHit(n.name) ?? Infinity) >= PROTECT_FROM_HIT);
 
 /** The server closes an open box on a prayer click. */
 const boxOpen = (s: BotWorldState) => s.dialog.isOpen || s.interface.isOpen || s.shop.isOpen || s.bank.isOpen;

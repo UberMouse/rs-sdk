@@ -173,7 +173,8 @@ defineTask({
   must be a no-op with nothing to undo, undo only what the run did, and not close a dialog the run
   leaves open. Prayers go through its `prayers` (`lib/owed-prayers.ts`): the off click is sent and not
   waited for, the plan's next runs see it land under their own guards, and a protection prayer
-  against what still attacks the bot stays on until nothing does or the next fight takes it over.
+  against what still attacks the bot stays on until nothing does or the next fight takes it over. A run whose
+  task `raisesProtection` (the walk out of a fight) puts one up the same way against whatever attacks it next.
 
 - `run` becomes `*run(ctx): Op<Outcome>`. `when` must be pure. The engine evaluates every
   step's `when` each loop (cheap) so it can reset per-step **streak counters**

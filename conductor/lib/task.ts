@@ -229,6 +229,11 @@ export interface TaskDef<S extends z.ZodType = z.ZodType, M extends object = Unt
      */
     holdsPrayers?(params: z.infer<S>): readonly string[];
     /**
+     * The run puts a protection prayer up against what attacks it and leaves it up until nothing does (lib/owed-prayers.ts): a
+     * walk out of a fight. Not for a task that switches protections itself.
+     */
+    raisesProtection?(params: z.infer<S>): boolean;
+    /**
      * Counts and warnings for the result (`TaskResult.diagnostics` / `warnings`), read once as the run ends: what
      * the run saw that its decisions did not use (targets in view outside the area, lib/area-watch.ts). Never
      * changes the run's status; a throw is logged. Return empty parts when there is nothing to say.

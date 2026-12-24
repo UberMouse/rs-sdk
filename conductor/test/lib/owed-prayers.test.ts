@@ -12,8 +12,9 @@ import { definePlan, phase, type Phase, type PlanView } from '../../lib/plan';
 import { defineTask } from '../../lib/task';
 import combat from '../../tasks/combat';
 import prayer from '../../tasks/prayer';
+import travel from '../../tasks/travel';
 import { consume, type React, walking } from '../react';
-import { simulate, simulatePlan } from '../simulate';
+import { simulate, simulatePlan, type SimulatePlanOptions } from '../simulate';
 import { world } from '../world';
 
 const MELEE = 'Protect from Melee';
@@ -27,7 +28,7 @@ const ENDS = 20;
 
 /** What is done to a prayer click, by its number: a server that is late, or that drops it (a player held by a script). */
 interface Clicks {
-    lag?: (n: number) => number;
+    lag?: (n: number, what: string) => number;
     drop?: (n: number) => boolean;
 }
 interface Sent {
@@ -41,7 +42,7 @@ function server(sent: Sent[], { lag = () => 1, drop = () => false }: Clicks = {}
         sent.push({ tick: state.tick, what: action.reason });
         if (action.type !== 'togglePrayer') return consume(action, state);
         const click = ++n;
-        const from = state.tick + lag(click);
+        const from = state.tick + lag(click, action.reason);
         if (drop(click)) return undefined;
         return s => {
             const activePrayers = s.prayers.activePrayers.map(
@@ -177,7 +178,13 @@ const first = (prayers: string[], flicked = true, foe?: string) =>
 const next = (task: Phase['task'], name = 'next', p: object = {}) => phase(task, p, { name, when: once(name) });
 
 /** Plays the phases once each on `w`; `shown` are the states by tick. */
-async function play(phases: Phase[], w: World = {}, clicks: Clicks = {}, plan: object = {}) {
+async function play(
+    phases: Phase[],
+    w: World = {},
+    clicks: Clicks = {},
+    plan: object = {},
+    opts: Partial<SimulatePlanOptions> = {},
+) {
     const sent: Sent[] = [];
     const shown: BotWorldState[] = [];
     const react = server(sent, clicks);
@@ -192,6 +199,7 @@ async function play(phases: Phase[], w: World = {}, clicks: Clicks = {}, plan: o
     const last = phases.at(-1)!.name;
     const r = await simulatePlan(definePlan({ name: 'test-plan', phases, until: v => v.runs(last) > 0, ...plan }), {
         driver,
+        ...opts,
     });
     const starts = r.events.flatMap(e => (e.type === 'phase-start' ? [[e.phase, e.tick] as [string, number]] : []));
     return {
@@ -370,8 +378,8 @@ describe('a protection prayer at the end of a fight', () => {
 });
 
 describe('a process that ended in a fight and starts again', () => {
-    test('a boost it left on goes off; a protection may be what the plan goes on under, and stays', async () => {
-        const r = await play([next(leave), next(stand(3), 'then')], { on: [MELEE, STRENGTH], quiet: 8 });
+    test('a boost it left on goes off; a protection may be what the plan goes on under, and stays while attacked', async () => {
+        const r = await play([next(leave), next(stand(3), 'then')], { on: [MELEE, STRENGTH] });
         expect(r.clicks(STRENGTH)).toEqual([0]);
         expect(await r.left()).toEqual([MELEE]);
     });
@@ -385,6 +393,218 @@ describe('a process that ended in a fight and starts again', () => {
         const r = await play([again, next(leave)], { on: [MELEE, STRENGTH], quiet: 40 });
         expect(await r.left()).toEqual([]);
     });
+});
+
+/** The bot starts at 9 of 60 HP, and its first bites have it over the eat line. */
+const nearlyDead: Also = (s, i) => ({ ...s, player: { ...s.player!, hp: i < 2 ? 9 : 45 } });
+const bites = (sent: Sent[]) => sent.filter(c => /swordfish/i.test(c.what)).map(c => c.tick);
+
+describe('a process killed in a fight, low on HP, that starts again', () => {
+    for (const on of [[STRENGTH], [STRENGTH, REFLEXES], [MELEE, STRENGTH]])
+        test(`with ${on.join(' and ')} on: the first tick is a bite, not a wait for clicks nobody made`, async () => {
+            for (const task of [next(leave), first([MELEE, STRENGTH])]) {
+                const r = await play(
+                    [task, next(stand(12), 'then')],
+                    { on, also: nearlyDead },
+                    {},
+                    {},
+                    {
+                        runStart: { pending: true },
+                    },
+                );
+                expect(bites(r.sent)[0]).toBe(0);
+                expect(await r.left()).not.toContain(STRENGTH);
+            }
+        });
+
+    test('a run of its own bites first too, and switches the boost off after it', async () => {
+        const sent: Sent[] = [];
+        const r = await simulate(stand(12), {
+            params: {},
+            timeline: fight({ on: [STRENGTH], also: nearlyDead }),
+            react: server(sent),
+            runStart: { pending: true },
+        });
+        expect(bites(sent)[0]).toBe(0);
+        expect(isOn(r.driver.state(), STRENGTH)).toBe(false);
+    });
+});
+
+describe('a protection found on at the start of a plan with no fight', () => {
+    test('goes off once nothing has attacked for some ticks, in the middle of a walk', async () => {
+        const r = await play([next(leave), next(stand(3), 'then')], { on: [MELEE], quiet: 6 });
+        expect(r.clicks(MELEE)).toHaveLength(1);
+        expect(r.starts[1]![1]).toBeGreaterThan(r.clicks(MELEE)[0]!);
+        expect(await r.left()).toEqual([]);
+    });
+
+    test('stays while something attacks', async () => {
+        const r = await play([next(stand(60))], { on: [MELEE] });
+        expect(r.sent.filter(c => c.tick < 60 && c.what.startsWith(MELEE))).toEqual([]);
+        expect(isOn(r.shown[59]!, MELEE)).toBe(true);
+    });
+});
+
+const wayOut = (more: object = {}) =>
+    next(travel, 'next', { to: { x: x + 60, z }, tolerance: 0, flee: true, protect: true, ...more });
+/** Nothing on the bot until `from`, then `name` runs along with it and hits it until `until`; the walk begins at `begins`. */
+const second =
+    (from: number, until: number, name: string, begins = 0): Also =>
+    (st, i) =>
+        i < from || i >= until
+            ? st
+            : world(st)
+                  .player({ inCombat: true, lastDamageTick: i })
+                  .npc(name, x + 2 * (i - begins) + 1, z, {
+                      index: 9,
+                      options: ['Attack'],
+                      attacking: true,
+                      combatLevel: 80,
+                  })
+                  .build();
+const upAt = (r: Awaited<ReturnType<typeof play>>, name: string) =>
+    r.shown.flatMap((s, t) => (s && isOn(s, name) ? [t] : []));
+/** The protection clicks of a walk out with `name` at the bot from tick 8 to 16. */
+const clickedAgainst = async (name: string, more = {}, w: World = {}) => {
+    const r = await play([wayOut(more), next(stand(3), 'then')], { quiet: 0, also: second(8, 16, name), ...w });
+    return r.sent.filter(c => c.what.startsWith('Protect')).length;
+};
+const demonNoPoints: Also = (s, i) => noPoints(0)(second(8, 16, 'Black demon')(s, i), i);
+
+describe('a walk out of a fight with leave to pray', () => {
+    test('a second attacker behind the first is prayed against by how it hits, until it is gone', async () => {
+        for (const [name, prayer_] of [
+            ['Black demon', MELEE],
+            ['Infernal Mage', MAGIC],
+        ] as const) {
+            const r = await play([wayOut(), next(stand(12), 'then')], { quiet: 0, also: second(8, 16, name) });
+            const up = upAt(r, prayer_);
+            expect([name, up[0]]).toEqual([name, 9]);
+            expect(up.at(-1)!).toBeGreaterThanOrEqual(16);
+            expect(r.sent.filter(c => c.what.startsWith('Protect')).map(c => c.what)).toEqual([
+                `${prayer_} on`,
+                `${prayer_} off`,
+            ]);
+            expect(await r.left()).toEqual([]);
+            // The walk went on through it.
+            for (let t = 9; t < 16; t++)
+                expect(r.shown[t]!.player!.worldX).toBeGreaterThan(r.shown[t - 1]!.player!.worldX);
+        }
+    });
+
+    test('the one the fight left up is not clicked beside, and put up again for the next', async () => {
+        const r = await play([first([MELEE]), wayOut()], {
+            quiet: ENDS + 2,
+            also: second(ENDS + 14, ENDS + 20, 'Black demon', ENDS),
+        });
+        expect(r.sent.filter(c => c.tick >= ENDS && c.what.startsWith(MELEE)).map(c => c.what)).toEqual([
+            `${MELEE} off`,
+            `${MELEE} on`,
+            `${MELEE} off`,
+        ]);
+        expect(await r.left()).toEqual([]);
+    });
+
+    test('nothing is clicked against a weak one, one no prayer stops, with no points, or without the leave', async () => {
+        expect(await clickedAgainst('Rat')).toBe(0);
+        expect(await clickedAgainst('Aberrant specter')).toBe(0);
+        expect(await clickedAgainst('Black demon', { protect: false })).toBe(0);
+        expect(await clickedAgainst('Black demon', {}, { also: demonNoPoints })).toBe(0);
+    });
+
+    test('a click the server is late with, or drops, leaves none on behind it', async () => {
+        for (const lag of [1, 2, 3, 4, 5]) {
+            const r = await play(
+                [wayOut(), next(stand(12), 'then')],
+                { quiet: 0, also: second(8, 10, 'Black demon') },
+                { lag: n => (n === 1 ? lag : 1) },
+            );
+            expect([lag, await r.left()]).toEqual([lag, []]);
+        }
+        const r = await play(
+            [wayOut(), next(stand(12), 'then')],
+            { quiet: 0, also: second(8, 20, 'Black demon') },
+            { drop: n => n === 1 },
+        );
+        expect(upAt(r, MELEE)[0]).toBeLessThanOrEqual(12);
+        expect(await r.left()).toEqual([]);
+    });
+});
+
+describe('the clicks a fight leaves behind', () => {
+    test('one it found on is still its own after a state between the off and the on of its flick', async () => {
+        // The offs land a tick before the ons.
+        const again = phase(combat, params([MELEE, STRENGTH], true), {
+            name: 'again',
+            when: once('again'),
+            until: v => v.state.tick >= ENDS,
+        });
+        const r = await play(
+            [again, next(leave)],
+            { on: [MELEE, STRENGTH], quiet: ENDS + 2 },
+            { lag: (_, what) => (/flick on/.test(what) ? 2 : 1) },
+        );
+        expect(await r.left()).toEqual([]);
+    });
+
+    test("a flick's on that lands long after the run's end is seen off", async () => {
+        for (const until of [18, 19, 20, 21, 22, 23]) {
+            const fightOn = phase(combat, params([STRENGTH], true), {
+                name: 'first',
+                when: once('first'),
+                until: v => v.state.tick >= until,
+            });
+            // The ons of the flicks are four ticks late.
+            const r = await play([fightOn, next(leave)], {}, { lag: (_, what) => (/flick on/.test(what) ? 4 : 1) });
+            expect([until, await r.left()]).toEqual([until, []]);
+        }
+    });
+
+    test('the click on of a protection, still in flight as a failed fight is escaped from, is not clicked against', async () => {
+        const out: unknown[] = [];
+        for (const low of [1, 2, 3, 4])
+            for (const lag of [1, 2, 3]) {
+                // Low with nothing to eat from tick `low` on: the fight fails with its first click on the way.
+                const starving: Also = (s, i) => ({
+                    ...s,
+                    inventory: i < low ? s.inventory : [],
+                    player: { ...s.player!, hp: i < low ? 60 : 15 },
+                });
+                const fails = phase(combat, params([MELEE], false), {
+                    name: 'first',
+                    when: once('first'),
+                    onFail: 'continue',
+                });
+                const r = await play([fails, next(stand(3))], { quiet: 30, also: starving }, { lag: () => lag });
+                const ons = r.sent.filter(c => c.what === `${MELEE} on`).map(c => c.tick);
+                const off = r.shown.flatMap((s, t) =>
+                    s && t >= ons[0]! + lag && t < 30 && !isOn(s, MELEE) ? [t] : [],
+                );
+                const left = await r.left();
+                if (off.length + left.length > 0 || ons.length !== 1) out.push({ low, lag, ons, off, left });
+            }
+        expect(out).toEqual([]);
+    });
+
+    test('stamps of an earlier client hide nothing: the fight puts its missing protection on at once', async () => {
+        const sent: Sent[] = [];
+        await simulate(combat, {
+            params: params([MELEE], true),
+            timeline: fight(),
+            react: server(sent),
+            owedPrayers: [{ name: MELEE, at: 5000, offs: 0, shields: true }],
+            externalStop: s => (s.tick >= ENDS ? { reason: 'stopped', code: 'test' } : null),
+        });
+        expect(sent.find(c => c.what === `${MELEE} on`)?.tick ?? Infinity).toBeLessThanOrEqual(3);
+    });
+});
+
+test('against one that no protection stops, a protection goes off at once', async () => {
+    const r = await play([first([MELEE], true, 'Aberrant specter'), next(stand(15))], { foe: 'Aberrant specter' });
+    expect(r.clicks(MELEE)).toEqual([ENDS]);
+    // One the data does not know may be hitting in melee.
+    const unknown = await play([first([MELEE], true, 'Nobody'), next(stand(15))], { foe: 'Nobody' });
+    expect(isOn(unknown.shown[ENDS + 10]!, MELEE)).toBe(true);
 });
 
 test('what the last runs owe is given to each run and recorded with it', async () => {

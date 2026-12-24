@@ -4218,6 +4218,18 @@ describe('the slow-task skip (lib/slayer/yield.ts)', () => {
                 expect(chosen(chaeldar, at([3424, 3541], { Swordfish: 6 }, bank, { level: 1 }))).not.toBe('fight');
             });
 
+            test('the last twelve Swordfish are a trip: a bite at the Tower does not end it, a bite before it does', () => {
+                const none = { Swordfish: 0 };
+                expect(chosen(chaeldar, at(CANIFIS, { Swordfish: 12 }, none))).toBe('via');
+                for (const n of [11, 7]) {
+                    expect([n, chosen(chaeldar, at([3428, 3540], { Swordfish: n }, none))]).toEqual([n, 'via']);
+                    const up = at([3424, 3541], { Swordfish: n }, none, { level: 1 });
+                    expect([n, chosen(chaeldar, up)]).toEqual([n, 'fight']);
+                }
+                expect(chosen(chaeldar, at([3424, 3541], { Swordfish: 6 }, none, { level: 1 }))).not.toBe('fight');
+                expect(chosen(chaeldar, at(CANIFIS, { Swordfish: 11 }, none))).not.toBe('via');
+            });
+
             test('a load counts only what fits in the pack: 24 Trout do, and with one more item kept 23 do not', () => {
                 const bank = { Trout: 40 };
                 const kept = ['Dramen staff', 'Coins', 'Dusty key', 'Dragonfire shield', 'Climbing boots'];
@@ -4339,7 +4351,7 @@ describe('the slow-task skip (lib/slayer/yield.ts)', () => {
             for (let left = least - 1; left > 0; left--) {
                 const v = view({ ...hit, fish: left, last });
                 expect(chosen(chaeldar, v), `${left} fish`).toBe('flee');
-                expect(paramsOf(chaeldar, v)).toMatchObject({ flee: true });
+                expect(paramsOf(chaeldar, v)).toMatchObject({ flee: true, protect: true });
                 // one specter only and the bot winning: not waited out, more of them join
                 expect(phaseOf(chaeldar, 'flee').atOnce!(v)).toBe(true);
             }

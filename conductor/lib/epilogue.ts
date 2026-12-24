@@ -131,6 +131,8 @@ export const MAX_FLEE_LEGS = 6;
 export const MAX_EPILOGUE_EATS = 12;
 /** Ticks before a protection click that has not shown is sent again (the click is a toggle). */
 export const PRAYER_RESEND_TICKS = 2;
+/** Ticks a prayer click is given to show before the state is read as what it made of the prayer. */
+export const PRAYER_LAND_TICKS = 3;
 /** A remembered safe spot closer than this (tiles) is no place to run to. */
 export const MIN_SAFE_SPOT_DISTANCE = 6;
 /** A remembered safe spot farther than this (tiles) is stale: the directional flee is used instead. */
@@ -367,6 +369,12 @@ const threatStyles = (s: BotWorldState): HitStyle[] =>
         return (n.distance > 1 ? all.find(x => x !== 'melee') : undefined) ?? all[0] ?? [];
     });
 
+/** All that may be hitting the bot is known, and hits in a way no protection prayer stops (an aberrant specter). */
+export const unstoppable = (s: BotWorldState): boolean => {
+    const all = threats(s).map(n => npcAttack(n.name));
+    return all.length > 0 && all.every(how => how.known && how.styles.length === 0);
+};
+
 /** The protection prayers (their indices) that stop any of what may be hitting the bot; none with no attacker to read. */
 export function protectionsAgainst(s: BotWorldState): number[] {
     const way = wayPrayerAt(s);
@@ -465,6 +473,8 @@ export function* epilogue(
         overtimeTicks?: number;
         /** `disengage`: protection prayers its run was handed on, to switch off as its own. */
         prayed?: readonly string[];
+        /** `disengage`: the prayers a click of the run before may still switch on, and its tick. */
+        landing?: readonly { name: string; at: number }[];
     } = {},
 ): Op<Epilogue | null> {
     const first = ctx.state();
@@ -537,12 +547,17 @@ export function* epilogue(
               return prayerActive(now, index) && !prayed.has(index);
           })
         : [];
+    /** A click of the run before may still switch prayer `index` on: another would switch it off again. */
+    const landing = (s: BotWorldState, index: number) =>
+        (more.landing ?? []).some(
+            c => prayerIndex(c.name) === index && s.tick >= c.at && s.tick - c.at < PRAYER_LAND_TICKS,
+        );
     /** The protection to click now, null when none is due. Poison's hits are no attack to pray against. */
     const protectDue = (s: BotWorldState): number | null => {
         if (!endangered(s) && !(recentlyHit(s) && !poisonOnly(s))) return null;
         const index = protectionAgainst(s);
         if (index === null || prayerActive(s, index) || s.tick - prayerSentAt < PRAYER_RESEND_TICKS) return null;
-        return index;
+        return landing(s, index) ? null : index;
     };
     const protect = function* (): Op<void> {
         const s = ctx.state();

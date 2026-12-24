@@ -54,6 +54,8 @@ interface Trip {
     path?: { x: number; z: number }[];
     /** The Prayer level. */
     level?: number;
+    /** What runs along with the bot and hits it all the way, up to a tick; the walk has leave to pray against it. */
+    chased?: { by: string; until: number };
     /** What a send does; default as the server. */
     react?: React;
     /** The ticks the client refuses a bite on. */
@@ -68,6 +70,7 @@ const trip = ({
     worn,
     path = IN,
     level = 89,
+    chased,
 }: Trip): BotWorldState[] =>
     path.map((at, tick) => {
         let w = world()
@@ -79,6 +82,10 @@ const trip = ({
                 ...(food === 'Kebab' && { id: 1971 }),
             });
         if (worn) w = w.equipment({ name: worn, id: 1540 });
+        if (chased && tick < chased.until)
+            w = w
+                .player({ inCombat: true, lastDamageTick: tick })
+                .npc(chased.by, at.x, at.z - 1, { index: 9, options: ['Attack'], attacking: true, combatLevel: 172 });
         return {
             ...w.build(),
             prayers: { activePrayers: PRAYERS.map((_, i) => on.includes(i)), prayerPoints: points, prayerLevel: level },
@@ -112,6 +119,8 @@ const go = async (t: Trip, length = (t.path ?? IN).length - 1) => {
         name: 'walk',
         description: 'test',
         params: z.object({ prayers: z.array(z.string()).optional() }),
+        startInCombat: () => true,
+        raisesProtection: () => !!t.chased,
         steps: [
             {
                 name: 'walk',
@@ -186,6 +195,27 @@ describe('the prayer of a way', () => {
             { tick: 1, what: 'Protect from Magic on' },
             { tick: 8, what: 'Protect from Magic off' },
         ]);
+    });
+
+    test('one put up against a demon on the heels makes way for it in the stretch, and is not clicked beside it', async () => {
+        const OUT = [
+            ...Array.from({ length: 10 }, (_, i) => ({ x: 2893, z: 9770 + 2 * i })),
+            ...Array.from({ length: 16 }, (_, i) => ({ x: 2893 + 2 * i, z: 9803 })),
+            ...Array.from({ length: 14 }, (_, i) => ({ x: 2926 + 2 * i, z: 9803 })),
+        ];
+        // In the zone from tick 10 to 25. The demon gives up in it, or follows out of it.
+        for (const until of [14, 30]) {
+            const r = await go({ path: OUT, chased: { by: 'Black demon', until } });
+            const [first, ...rest] = clicks(r);
+            expect(first).toEqual({ tick: 0, what: 'Protect from Melee on' });
+            const magic = rest.filter(c => c.what.startsWith('Protect from Magic'));
+            expect(magic.map(c => c.what)).toEqual(['Protect from Magic on', 'Protect from Magic off']);
+            expect(magic[0]!.tick).toBeLessThanOrEqual(11);
+            expect(magic[1]!.tick).toBe(26);
+            // None of Melee while the other is wanted.
+            expect(rest.filter(c => c.what.startsWith('Protect from Melee') && c.tick > 10 && c.tick < 26)).toEqual([]);
+            expect(r.prayers.some(Boolean)).toBe(false);
+        }
     });
 
     test('is not clicked with the shield worn, nor beside another protection', async () => {

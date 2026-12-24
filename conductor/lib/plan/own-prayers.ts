@@ -73,10 +73,15 @@ export async function dropOwedPrayers(run: PlanRun): Promise<void> {
 
 /**
  * A `disengage` clicks protection prayers by itself: those owed go to it as the engine's own do, switched off once nothing
- * attacks the bot.
+ * attacks the bot. Returns those that show off and that a click may still switch on: one of its own would undo that.
  */
-export function giveOwedProtections(run: PlanRun): void {
+export function giveOwedProtections(run: PlanRun): { name: string; at: number }[] {
+    const s = stateOrNull(run);
     const protections = run.owedPrayers.filter(o => !o.kept && !o.found && FLICK_PRAYERS.some(name => name === o.name));
     for (const o of protections) run.ownPrayers.add(prayerIndex(o.name)!);
     run.owedPrayers = run.owedPrayers.filter(o => !protections.includes(o));
+    if (!s) return [];
+    return stillOwed(protections, s).flatMap(({ name, at }) =>
+        prayerActive(s, prayerIndex(name)!) ? [] : [{ name, at }],
+    );
 }

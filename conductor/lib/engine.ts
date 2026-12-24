@@ -32,7 +32,7 @@ import {
     retaliateGuard,
     wildernessGuard,
 } from './interrupts';
-import { type OwedPrayer, OwedPrayers } from './owed-prayers';
+import { onClock, type OwedPrayer, OwedPrayers } from './owed-prayers';
 import { unknownParamsReason } from './param-keys';
 import { flickedBefore, PRAYER_FLICK } from './prayer-flick';
 import { refusedRail } from './refused';
@@ -143,11 +143,14 @@ function* closeLeftover(ctx: ActionContext, what: string): Op<Outcome> {
     if (!r.ok) yield* log(`${what} left open before the run did not close: ${r.message}`);
 }
 
+/** A prayer that keeps something off the bot: left on under attack. */
+const isProtect = (name: string) => name.startsWith('Protect');
+
 /**
  * Switches off the prayers found on when the process's first task run starts. A run killed or crashed mid-fight leaves
  * its prayers on, and they drain the points to nothing while the next one walks or banks, with no altar in places
  * (Morytania). Under attack the protection prayers stay until a later task run starts in the clear: a run that flees
- * turns nothing back on. All of them otherwise, the ones this task uses too: a task switches on what it wants itself, and `combat` then
+ * may turn nothing back on. All of them otherwise, the ones this task uses too: a task switches on what it wants itself, and `combat` then
  * switches off at its end what it switched on. Clicks as the epilogue and combat's cleanup do (setPrayer).
  */
 function* dropLeftoverPrayers(ctx: ActionContext, on: string[]): Op<Outcome> {
@@ -403,17 +406,19 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
     const { prayers: kept = [] } = (parsed.success ? parsed.data : {}) as { prayers?: string[] };
     const ways = wayGuards(opts.ways ?? [], kept);
     let protection: SettleProtection | null = null;
-    const given = opts.owedPrayers ?? [];
+    const given = onClock(opts.owedPrayers ?? [], initial.tick);
+    const raises = parsed.success && !!def.raisesProtection?.(parsed.data);
     const heldPrayers = (parsed.success ? def.holdsPrayers?.(parsed.data) : undefined) ?? [];
     const owed = new OwedPrayers(given, {
         held: heldPrayers,
         others: s => [...ways.left(s), ...(protection?.left(s) ?? [])],
         goesOn: !!opts.prayersGoOn,
+        raises,
     });
     const paramGuards = [
         ...(parsed.success ? (def.guardsFor?.(parsed.data) ?? []) : []),
         ...ways.guards,
-        ...(given.length > 0 ? [owed.guard] : []),
+        ...(given.length > 0 || raises ? [owed.guard] : []),
     ];
     // A flick of a prayer whose last clicks may still be landing goes by them as by its own.
     const lastClicks = given.filter(o => heldPrayers.some(name => prayerIndex(name) === prayerIndex(o.name)));
@@ -615,6 +620,7 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
                 : `${end.reason}; fight settled in ${s.tick - from} ticks`,
         });
         const start = driver.state();
+        owed.raiseNoMore();
         const handed = [...ways.left(start), ...owed.notHeld(start, true)];
         protection = settleProtection(
             start,
@@ -761,7 +767,7 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
         const s = stateOrNull();
         const gains = gainsSince(ledger, s);
         const prayersLeftOn = s ? [...new Set([...(protection?.left(s) ?? []), ...ways.left(s)])] : [];
-        const prayersOwed = s ? owed.left(s) : given;
+        const prayersOwed = s ? owed.handed(s) : given;
         const extra = parsed.success ? readDiagnostics() : {};
         if (teleportsLeftOut) extra.diagnostics = { ...extra.diagnostics, teleportsLeftOut };
         const result: TaskResult = {
@@ -1069,6 +1075,17 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
         }
     };
 
+    /**
+     * Of the prayers on in `s`, those the opening step switches off. Under attack a protection stays, and the rest are not waited
+     * for where the plan has them in hand (`owed`): its guard clicks them off beside whatever the run does.
+     */
+    const leftoverPrayers = (s: BotWorldState): string[] => {
+        const found = PRAYERS.filter((_, i) => prayerActive(s, i));
+        if (!isAttacked(s)) return found;
+        const inHand = owed.left(s).flatMap(o => (o.kept || o.found ? [] : [o.name]));
+        return found.filter(n => !isProtect(n) && !inHand.includes(n));
+    };
+
     /** A guard or step starts this loop: logged when it differs from the last. */
     const begin = (name: string) => {
         idleLoops = 0;
@@ -1087,20 +1104,7 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
             const end = await runOp(LEFTOVER_STEP, closeLeftover(ctx, leftover), criticalGuards);
             if (end) return finish(end.status, end.reason, end.by, end.code);
         }
-        if (opts.runStart?.pending) {
-            const seen = driver.state();
-            const active = seen.prayers?.activePrayers ?? [];
-            const found = PRAYERS.filter((_, i) => active[i]);
-            const on = isAttacked(seen) ? found.filter(n => !n.startsWith('Protect')) : found;
-            opts.runStart.pending = on.length < found.length;
-            if (on.length) {
-                begin(LEFTOVER_PRAYERS_STEP);
-                stepRuns[LEFTOVER_PRAYERS_STEP] = 1;
-                const criticalGuards = guards.filter(g => g.critical);
-                const end = await runOp(LEFTOVER_PRAYERS_STEP, dropLeftoverPrayers(ctx, on), criticalGuards);
-                if (end) return finish(end.status, end.reason, end.by, end.code);
-            }
-        }
+        let leftovers = !!opts.runStart?.pending;
         for (;;) {
             loops++;
             const s = driver.state();
@@ -1116,6 +1120,20 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
                 g.cleared?.();
                 return false;
             });
+            // The prayers a process before this one left on, ahead of all but what keeps the bot alive: the clicks are waited for.
+            if (leftovers && !guard?.critical && guard?.name !== guardLabel(lowHpGuard.name)) {
+                leftovers = false;
+                const on = leftoverPrayers(s);
+                opts.runStart!.pending = isAttacked(s) && PRAYERS.some((n, i) => prayerActive(s, i) && isProtect(n));
+                if (on.length) {
+                    begin(LEFTOVER_PRAYERS_STEP);
+                    stepRuns[LEFTOVER_PRAYERS_STEP] = 1;
+                    const criticalGuards = guards.filter(g => g.critical);
+                    const over = await runOp(LEFTOVER_PRAYERS_STEP, dropLeftoverPrayers(ctx, on), criticalGuards);
+                    if (over) return finish(over.status, over.reason, over.by, over.code);
+                    continue;
+                }
+            }
             if (guard) {
                 begin(guard.name);
                 noEffectSteps = 0;
