@@ -23,7 +23,7 @@ import { getDoorAt } from '../../sdk/pathfinding';
 import { reachCollision } from '../../wiki/world/collision';
 import { STEPS } from '../../wiki/world/reach';
 import type { PlanView } from '../lib/plan';
-import { routeView } from '../lib/route';
+import { routeView } from '../lib/route-view';
 
 const { def } = await loadRoute('ironman');
 const { plans } = await loadRoutePlans(def);

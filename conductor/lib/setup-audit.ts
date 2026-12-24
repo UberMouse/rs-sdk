@@ -63,7 +63,7 @@ const SETUP_CODES = [
     'food-surplus',
     'style-at-99',
 ] as const;
-export type SetupCode = (typeof SETUP_CODES)[number];
+type SetupCode = (typeof SETUP_CODES)[number];
 
 /** An NPC below this combat level is not worth praying against (cows, goblins): the prayer points cost more than the food. */
 const PRAYER_MIN_NPC_LEVEL = 20;

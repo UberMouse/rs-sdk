@@ -1,38 +1,26 @@
+import { FAST_STALL_MS, IDLE_MS, OVERRUN_FLOOR_MS, OVERRUN_MIN_RUNS, STALL_MS } from '../../lib/run-signals';
+import { lastPhaseEvent, type LogEvent, parseEvents } from '../../lib/run-logs';
+import {
+    CRASH_REPORT_MS,
+    crashFinding,
+    evidenceBlock,
+    isRunTaskOf,
+    LIVE_LOG_MS,
+    mayExitClean,
+    NO_RUN_GRACE_MS,
+    runStatus,
+} from '../../lib/run-status';
 import { describe, expect, test } from 'bun:test';
 import { appendFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
-import {
-    check,
-    crashFinding,
-    evidenceBlock,
-    isRunTaskOf,
-    lastPhaseEvent,
-    mayExitClean,
-    NO_RUN_GRACE_MS,
-    parseSeen,
-    pruneSeen,
-    REPORT_AGAIN_MS,
-    runStatus,
-    CRASH_REPORT_MS,
-    LIVE_LOG_MS,
-    historyOf,
-    type Finding,
-    type HistoryEntry,
-    IDLE_MS,
-    FAST_STALL_MS,
-    OVERRUN_MIN_RUNS,
-    STALL_MS,
-    type LogEvent,
-    OVERRUN_FLOOR_MS,
-    parseNdjson,
-} from '../../lib/run-watchdog';
+import { check, historyOf, type Finding, type HistoryEntry } from '../../lib/run-watchdog';
 import { digest } from '../../lib/run-efficiency';
-import { claimSeen } from '../../tools/lib/watchdog-seen';
+import { claimSeen, parseSeen, pruneSeen, REPORT_AGAIN_MS } from '../../tools/lib/watchdog-seen';
 
 // Trimmed copies of real plan logs and their phase task logs (conductor4, 2026-12-20); see the fixture folder.
 const DIR = join(import.meta.dir, '../fixtures/watchdog');
-const load = (name: string) => parseNdjson(readFileSync(join(DIR, name), 'utf8'));
+const load = (name: string) => parseEvents(readFileSync(join(DIR, name), 'utf8'));
 const phaseLogs = new Map(readdirSync(DIR).map(f => [f, null as LogEvent[] | null]));
 const phaseLog = (path: string) => {
     const name = basename(path);

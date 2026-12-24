@@ -4,7 +4,7 @@ import type { Effect } from '../../core/drivers/timeline';
 import { z } from 'zod/v4';
 import { type At, AtSchema, walkToSpotSilentTicks, walkToSpotStep } from '../../lib/spot';
 import { defineTask } from '../../lib/task';
-import { stuckWindowMs } from '../../lib/watchdog';
+import { stuckWindowMs } from '../../lib/stuck-window';
 import interact from '../../tasks/interact';
 import talk from '../../tasks/talk';
 import { fakePaths, withoutInterim } from '../paths';

@@ -6,10 +6,7 @@ import { dirname } from 'node:path';
 import { formatStop, type StopCondition } from './stop';
 import type { TaskResult } from './task';
 
-/**
- * `shadow-finding` and `shadow-divergence` are written by tools/shadow.ts (lib/shadow.ts): a failing stop of the shadow
- * lookahead, and a boundary where its account differs from main's.
- */
+/** The two `shadow-` kinds are only read: a tool that ran a route ahead on a copy of the account wrote them until 2026-12-22. */
 export const JOURNAL_KINDS = [
     'run',
     'author',
@@ -38,7 +35,7 @@ export interface JournalLine {
     commit?: string;
     /** A run line's end code (the result's `code`: a plan's own, or a task's or the engine's), when it had one. */
     code?: string;
-    /** Extra fields; a boolean only from a tool (a shadow finding's `trusted`): the CLI's `--field` writes no boolean. */
+    /** Extra fields; a boolean only in the `shadow-` lines (`trusted`): the CLI's `--field` writes no boolean. */
     [extra: string]: string | number | boolean | undefined;
 }
 

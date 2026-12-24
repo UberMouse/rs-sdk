@@ -1,7 +1,7 @@
 // How the page words the pace. The verdict is the run watchdog's own (lib/leg-pace.ts `paceVerdict`): from the same log, the same tries
 // before and the same figures, so the page says Slow exactly when the alarm goes.
+import type { LogEvent } from '../run-logs';
 import { paceVerdict } from '../leg-pace';
-import type { LogEvent } from '../run-watchdog';
 import { TURAEL_KINDS } from '../slayer/spots';
 import { KIND_YIELD, REFERENCE_XP_PER_TICK } from '../slayer/yield';
 import { count, type NowInput, type NowPace, rate } from './now';

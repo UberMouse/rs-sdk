@@ -1,9 +1,9 @@
+import type { LogEvent } from '../../../lib/run-logs';
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { RECORDING_VERSION, type Rec, type Recording } from '../../../core/drivers/recording';
 import { LONG_LEG_TICKS, type LegEstimator, type Sample } from '../../../lib/detour';
-import type { LogEvent } from '../../../lib/run-watchdog';
 import { planReport, recordedRun, SAMPLE_EVERY_TICKS } from '../../../tools/lib/recorded-legs';
 
 const FIX = JSON.parse(readFileSync(join(import.meta.dir, '../../fixtures/zanaris-walk.json'), 'utf8')) as {

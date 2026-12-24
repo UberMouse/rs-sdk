@@ -7,7 +7,7 @@ import { timedOutAdvancing, WALK_MAX_TICKS, walkTo, type WalkResult } from '../a
 import { log } from '../core/op';
 import type { Step, TaskContext } from './task';
 import { CastRuleSchema } from './cast-rule';
-import { assertWindowCovers, failStreakTicks } from './watchdog';
+import { assertWindowCovers, failStreakTicks } from './stuck-window';
 import { chebyshev } from './util';
 
 const DEFAULT_TOLERANCE = 3;

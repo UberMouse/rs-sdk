@@ -2,7 +2,8 @@
 // and what a later leg spends does not send the account back to an earlier one.
 import { describe, expect, test } from 'bun:test';
 import { REPO_ROOT } from '../lib/env';
-import { nextLeg, routeView } from '../lib/route';
+import { nextLeg } from '../lib/route-start';
+import { routeView } from '../lib/route-view';
 import { lintRoute, loadRoute, loadRoutePlans } from '../lib/run-cli';
 import { type World, world } from './world';
 
