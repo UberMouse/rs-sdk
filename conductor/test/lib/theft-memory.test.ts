@@ -26,7 +26,7 @@ const start = (path: string, server = 'a') => {
             return () => {};
         },
     };
-    recordThefts(sdk, {
+    recordThefts(sdk, sdk, {
         path,
         server,
         warn: m => {

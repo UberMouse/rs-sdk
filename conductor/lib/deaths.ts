@@ -177,6 +177,23 @@ export const asAfterDeath = (s: BotWorldState): boolean =>
     nearRespawn(s.player && { x: s.player.worldX, z: s.player.worldZ, level: s.player.level }) &&
     new Set(carried(s)).size <= KEPT_KINDS;
 
+/** Whether the pack `has` at `to` is what a death left of `had` at `from`. An empty one may only not show yet: never. */
+const deathTook = (from: Death['tile'], had: readonly string[], to: Death['tile'], has: ReadonlySet<string>): boolean =>
+    has.size > 0 &&
+    has.size <= KEPT_KINDS &&
+    nearRespawn(to) &&
+    !nearRespawn(from) &&
+    !had.filter(i => !has.has(i)).every(usedUp) &&
+    [...has].every(i => had.includes(i));
+const tileOf = (s: BotWorldState): Death['tile'] =>
+    s.player && { x: s.player.worldX, z: s.player.worldZ, level: s.player.level };
+
+/** How long after its first state a new client may still come to show such a death. */
+export const DIED_UNSEEN_TICKS = CARRIED_TICKS;
+/** Whether the bot died between `was`, a client's last state, and `s`, one of the next client's. */
+export const diedUnseen = (was: BotWorldState, s: BotWorldState): boolean =>
+    deathTook(tileOf(was), carried(was), tileOf(s), new Set(carried(s)));
+
 /** The deaths a route is told of, kept nowhere: for a route without a file. */
 export function memoryDeaths(): DeathBook {
     const file = none('');
@@ -271,19 +288,13 @@ export function deathBook(
         // one without a time is of an older version
         if (!has.size || !(clock() - at <= ALIVE_MS)) return;
         const lost = had.filter(i => !has.has(i));
-        const home = nearRespawn(s.player && { x: s.player.worldX, z: s.player.worldZ, level: s.player.level });
-        if (
-            !home ||
-            nearRespawn(was.tile) ||
-            lost.every(usedUp) ||
-            has.size > KEPT_KINDS ||
-            ![...has].every(i => had.includes(i))
-        )
-            return;
+        if (!deathTook(was.tile, had, tileOf(s), has)) return;
         const death: Death = { ...was, lost };
         file.deaths.push(death);
         file.lost = [...new Set([...file.lost, ...lost])];
         delete file.alive;
+        // the run may end by it too (lib/client-clock.ts): one death, not two
+        untold = true;
         say(death);
     };
     const keepAlive = (s: BotWorldState) => {
@@ -366,6 +377,7 @@ export function deathBook(
                 told = { death, tick: recent.at(-1)?.tick ?? 0 };
                 // counted: the next client is not to find it again
                 delete file.alive;
+                cut = null;
                 write();
                 say(death);
             }

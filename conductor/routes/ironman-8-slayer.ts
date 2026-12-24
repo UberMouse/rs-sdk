@@ -20,7 +20,7 @@ import { inWild } from '@conductor/plans/lost-city';
 import { findSkill } from '@conductor/lib/util';
 import { GEM_ITEM } from '@conductor/lib/slayer/rules';
 import { TELEPORT_RUNES } from '@conductor/lib/slayer/runes';
-import { SLAYER_GEAR } from '@conductor/lib/slayer/spots';
+import { LEFT_BANKED, SLAYER_GEAR } from '@conductor/lib/slayer/spots';
 import {
     amuletWool,
     ARMOUR,
@@ -68,7 +68,11 @@ const slayerFoodHeld = (v: PlanView) => ownedHp(v, [KEBAB]) + spareFishHp(v, own
  * What a food trip in the middle of the block banks and the plan would buy again (the gear) or fetch from Zanaris (the gem that
  * names the task): its restock never withdraws them.
  */
-const SLAYER_KIT = [...SLAYER_GEAR.filter(g => g.slot !== 'stack').map(g => g.item), GEM_ITEM];
+const SLAYER_KIT = [
+    // what waits in the bank for its task is no reason for a trip on every start
+    ...SLAYER_GEAR.filter(g => g.slot !== 'stack' && !LEFT_BANKED.includes(g.item)).map(g => g.item),
+    GEM_ITEM,
+];
 
 /** The Slayer block is under way: the first task's kills are in. */
 const slayerBegun = (v: PlanView) => (findSkill(v.state, 'Slayer')?.baseLevel ?? 1) >= 2;

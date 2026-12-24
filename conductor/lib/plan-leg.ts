@@ -4,7 +4,7 @@
 import { copyFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { BotSDK } from '../../sdk/index';
-import { pinOf } from '../core/drivers/live';
+import { nextPinned, pinOf } from '../core/drivers/live';
 import { accountOf, NO_ACCOUNT } from './account';
 import { processAwakeClock } from './awake-clock';
 import { legEstimator } from './detour';
@@ -28,6 +28,9 @@ import type { StopCondition } from './stop';
 import type { TaskResult } from './task';
 import type { TickRateSource } from './tick-rate';
 import { fileStamp } from './util';
+
+/** How long the plan waits for a tick between two phases before it goes on from the last state. */
+const NEXT_TICK_MS = 6_000;
 
 /** What a plan run has open while it goes, for the signal path and the awake clock: each set as the run opens it. */
 export interface PlanLegHandles {
@@ -175,7 +178,7 @@ export async function runPlanLeg(sdk: BotSDK, def: PlanDef, ctx: PlanLegContext)
             if (!s) throw new Error('no world state from client');
             return pinOf(sdk)(s);
         },
-        nextTick: async () => pinOf(sdk)(await sdk.waitForTicks(1)),
+        nextTick: () => nextPinned(sdk, NEXT_TICK_MS),
         newPhaseRun: (p, _index, inputs) => {
             // A killed plan starts nothing more: the next phase would log a run that never was.
             if (ctx.killed()) throw new Error('the run was killed');

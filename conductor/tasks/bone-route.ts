@@ -14,6 +14,7 @@ import {
 } from '../actions/prayer';
 import { timedOutAdvancing, walkTo } from '../actions/walk';
 import { log, type Op, type Outcome, send, ticks, wait } from '../core/op';
+import { clientSince } from '../lib/client-clock';
 import { mayTake } from '../lib/ground-owner';
 import { findFood, foodCount, isFood, recentlyHit, type TaskGuard } from '../lib/interrupts';
 import { FLICK_PRAYERS } from '../lib/prayer-flick';
@@ -138,7 +139,7 @@ interface Memory {
     at: number;
     /** Tile -> the tick before which it is not taken from. */
     notBefore: Map<string, number>;
-    /** The tick of the latest news: one before it is another login's clock. */
+    /** The tick of the latest news. */
     clock: number;
     /** Tiles in view, each with whether its item lay there. */
     inView: Map<string, boolean>;
@@ -261,8 +262,8 @@ const freshWatch = () => ({
 function news(ctx: Ctx, s: BotWorldState): (() => void)[] {
     const m = ctx.memory;
     if (!s.player) return [];
-    // A new client counts its ticks from 0, and what happened between the two was not seen.
-    if (s.tick < m.clock) return [() => Object.assign(m, freshWatch())];
+    // Another client: what happened between the two was not seen.
+    if (m.clock < clientSince(s)) return [() => Object.assign(m, freshWatch(), { clock: s.tick })];
     const found: (() => void)[] = newHolds(ctx, s).map(
         ([key, until]) =>
             () =>

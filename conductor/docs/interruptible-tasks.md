@@ -130,6 +130,9 @@ function* ticks(n: number): Op<BotWorldState> { ... }
 - `LiveDriver(sdk)`: sends via `sdk.send*` (one switch over `BotAction`), ticks from
   `sdk.onStateUpdate`, scans via `sdk.scanNearbyLocs`, `findPath` via the SDK. Optionally records
   every tick (see Replay).
+- A game client replaced in the middle of a run changes nothing of the run's clock: `pinOf` reads every state through
+  `lib/client-clock.ts`, which lets a new client's ticks (they count from 0) go on from the last one by the time that passed.
+  Code that listens to the SDK itself sees the client's own ticks; what it tells a run goes through `pinnedStates`.
 - `TimelineDriver(states, opts)`: tests. Each `wait` advances through a scripted list of tick
   states; every `send` is recorded and answered (default success, or scripted per action). Later
   `opts.react` (the sim phase) lets rules turn sends into state changes.

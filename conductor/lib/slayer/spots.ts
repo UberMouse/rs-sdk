@@ -2,6 +2,7 @@
 import { UNDERGROUND_Z } from '../connectors';
 import { exact } from '../intents';
 import type { PlanView } from '../plan';
+import { leastPiles, worthTaking } from '../pack-worth';
 import { place } from '../places';
 import { BLUE_DRAGONS_WAY, THROWER_TROLLS_WAY, type Way } from '../way';
 
@@ -386,6 +387,12 @@ export const LEAF_BLADED_SPEAR: Gear = {
 /** A rockslug task is up to 60 kills and a bag is used up per try: a stack for the task. */
 export const BAG_OF_SALT: Gear = { item: 'Bag of salt', cost: 10, atEmpty: 4130, slot: 'stack', take: 70, min: 5 };
 export const SLAYER_GEAR: readonly Gear[] = [EARMUFFS, NOSE_PEG, MIRROR_SHIELD, LEAF_BLADED_SPEAR, BAG_OF_SALT];
+/**
+ * Gear for two kinds alone, a slot wasted on every other task (the public run left 6 herbs at 69 Basilisks with it, 2026-12-24): a bank
+ * visit made anyway for a task that does not take it leaves it there, and a task that does fetches it (`gearBanked` in rules.ts). The Mirror
+ * shield is asked for too often to pay for the fetching.
+ */
+export const LEFT_BANKED = [LEAF_BLADED_SPEAR.item];
 /** Combat level the Jailer (level 47, aggressive) is fought from for the Dusty key's Jail key. */
 export const JAILER_COMBAT = 60;
 /** The key of the Taverley gate, and the Jailer's drop that opens Velrak's cell (the way to it). */
@@ -1318,32 +1325,28 @@ export const SLAYER_LOOT: Record<string, string[]> = {
     skeletons: ['Herb'],
     zombies: ['Herb'],
 };
-/** What of `SLAYER_LOOT` only Herblore uses (not the horn dust: it cures the next crawler task, potions.ts). */
-export const HERBLORE_LOOT: readonly string[] = [
+/**
+ * The drops a full pack eats a fish for: Herblore's but the Eye of newt (3 coins at Betty's), the horn dust of the cures and the talisman of the Nature altar. Not the runes and
+ * coins: c6fresh1 maxed with thousands left, and one Chaos rune cost a fish at the Fire giants (2026-12-23).
+ */
+export const ROOM_LOOT: string[] = [
     'Herb',
     'Limpwurt root',
     'White berries',
     'Snape grass',
-    'Eye of newt',
+    'Unicorn horn dust',
+    'Nature talisman',
 ];
-/**
- * The drops a full pack eats a fish for: Herblore's, the horn dust of the cures and the talisman of the Nature altar. Not the runes and
- * coins: c6fresh1 maxed with thousands left (`SPARE_LOOT_KINDS`), and one Chaos rune cost a fish at the Fire giants (2026-12-23).
- */
-export const ROOM_LOOT: string[] = [...HERBLORE_LOOT, 'Unicorn horn dust', 'Nature talisman'];
-/**
- * Kinds that drop only coins and runes the route has no later use for (test/routes-ironman-ledger.test.ts counts on none of the
- * block's; c6fresh1 maxed with 48,525 coins and 4,907 Fire runes left): taken as `lootNear`, so no kill is waited out for them.
- */
-const SPARE_LOOT_KINDS: readonly string[] = ['pyrefiends', 'jellies', 'bloodveld'];
+/** Coins and runes: taken from beside the bot, but no kill is waited out for them. */
+const NOT_WAITED = /^Coins$| rune$/;
 /**
  * The gem table every monster shares gives one on the surface only, about once in 1,000 kills (underground a Chaos talisman:
  * drop tables/scripts/shared_droptables.rs2 randomjewel). It opens the Nature altar.
  */
 const NATURE_TALISMAN = 'Nature talisman';
 /**
- * Every kill of these leaves Ashes, one Serum 207 each with the leftover Tarromin (1,250 Herblore XP). They do not stack, so only a
- * free slot takes them, and only from beside the bot.
+ * Every kill of these leaves Ashes, one Serum 207 each while a Tarromin leaf is left for it (`worthOfOne`). They do not stack, so
+ * only a free slot takes them, and only from beside the bot.
  */
 const ASH_KINDS: readonly string[] = ['pyrefiends', 'lesser demons', 'greater demons', 'black demons'];
 /**
@@ -1353,27 +1356,28 @@ const ASH_KINDS: readonly string[] = ['pyrefiends', 'lesser demons', 'greater de
  */
 export const RUNECRAFT_LOOT: string[] = ['Uncut emerald', 'Emerald', 'Emerald ring', 'Fire talisman'];
 /**
- * The loot of a kind at this Herblore level. Below 99 a herb is worth 32.6 ticks (docs/route-joint.md) and its pickup takes 3.5, so a
- * full pack eats a Kebab for it (2 ticks to buy), and a fish (about 25) down to the fight's minimum: under it the bank trip
- * costs some 300. At 99 nothing brews during the block and the pickup is a loss.
+ * The loot of a kind now: of its table what one more of is worth the pickup (`worthOfOne`). Below Herblore 99 a herb is worth 32.6
+ * ticks (docs/route-joint.md) and its pickup takes 3.5, so a full pack eats a Kebab for it (2 ticks to buy), and a fish (about 25) down
+ * to the fight's minimum: under it the bank trip costs some 300.
  */
 export const slayerLoot = (
     { key: task, kind, area }: { key: string; kind?: string; area: { z: number } },
-    herblore: number,
-): { loot: string[]; lootNear: string[]; lootMakeRoom?: 'eat' } => {
+    v: PlanView,
+): { loot: string[]; lootNear: string[]; lootLeast: Record<string, number>; lootMakeRoom?: 'eat' } => {
     const key = kind ?? task;
-    const listed = (SLAYER_LOOT[key] ?? []).filter(i => herblore < 99 || !HERBLORE_LOOT.includes(i));
+    const listed = (SLAYER_LOOT[key] ?? []).filter(i => worthTaking(v, i));
     const talisman = area.z < UNDERGROUND_Z ? [NATURE_TALISMAN] : [];
     // A fight waits for the drop of a kill for `loot`, never for `lootNear`: a kind with nothing else to take is not held up.
-    const waits = listed.length > 0 && !SPARE_LOOT_KINDS.includes(key);
+    const waits = listed.some(i => !NOT_WAITED.test(i));
     const near = [
-        ...(herblore < 99 && ASH_KINDS.includes(key) ? ['Ashes'] : []),
+        ...(ASH_KINDS.includes(key) && worthTaking(v, 'Ashes') ? ['Ashes'] : []),
         ...(waits ? [] : [...listed, ...talisman]),
         ...RUNECRAFT_LOOT,
     ];
     return {
         loot: waits ? [...listed, ...talisman] : [],
         lootNear: near,
+        lootLeast: leastPiles(v, listed),
         ...(listed.includes('Herb') && { lootMakeRoom: 'eat' as const }),
     };
 };

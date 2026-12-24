@@ -1,5 +1,6 @@
 // Parts 6-9 of the fresh Iron Man route: the whole route ends every skill at 99, a leg stays met once a later leg has
 // spent what it gathered, and the parts' own errand plans pick their phases from what is held and banked.
+import { LEFT_BANKED } from '../lib/slayer/spots';
 import { stealHp } from '../plans/goutweed-food';
 import { describe, expect, test } from 'bun:test';
 import { type LegSpec, nextLeg, predicateReadsBank, routeView } from '../lib/route';
@@ -540,15 +541,20 @@ test('the sword already held still has its pack banked before the Slayer block',
     expect(prep[0]!.until(view(held.inv('Swordfish', 3, { id: 373 })))).toBe(false);
 });
 
-test('after a food trip in the middle of the block the spear and the gem come back with the weapon', () => {
+test('after a food trip in the middle of the block the shield and the gem come back with the weapon', () => {
     const fetch = legNamed('slayer-99').prep!.find(p => p.name === 'fetch-weapon')!;
     const armed = at(afterPart5(), 'Slayer', 94).inv('Dragon dagger', 1, { id: 1215 });
-    expect(fetch.until(view(armed, { 'Leaf-bladed spear': 1 }))).toBe(false);
+    expect(fetch.until(view(armed, { 'Mirror shield': 1 }))).toBe(false);
     expect(fetch.until(view(armed, { 'Enchanted gem': 1 }))).toBe(false);
-    expect(fetch.until(view(armed.inv('Leaf-bladed spear', 1, { id: 4158 }), { 'Leaf-bladed spear': 0 }))).toBe(true);
     const kit = (fetch.params as { kit: { item: string; optional?: boolean }[] }).kit;
-    for (const item of ['Leaf-bladed spear', 'Mirror shield', 'Enchanted gem'])
+    for (const item of ['Mirror shield', 'Enchanted gem'])
         expect(kit).toContainEqual({ item: `^${item}$`, optional: true });
+});
+
+test('the spear the plan leaves in the bank is no reason for a trip on a restart: its next task fetches it', () => {
+    const fetch = legNamed('slayer-99').prep!.find(p => p.name === 'fetch-weapon')!;
+    const armed = at(afterPart5(), 'Slayer', 94).inv('Dragon dagger', 1, { id: 1215 });
+    for (const item of LEFT_BANKED) expect(fetch.until(view(armed, { [item]: 1 }))).toBe(true);
 });
 
 test('Death Plateau starts with no more coins than it was written for: its dice stage is read off them', () => {
