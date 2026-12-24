@@ -6,7 +6,7 @@
 // Other players buy from the same shelves: what Steel and Mithril are short of is made up in
 // willow longbows (146 XP a tick, Iron arrows 140 and more Feathers), with Iron tips only to the level those start at.
 // Coins: about 19,000 for the tips and 5,000 for some 600 Feathers past the 146 the chickens leave; with less, the shops
-// sell what the coins reach and willow longbows (plans/fletch-99.ts) make up the rest, as they do when a shop is short.
+// sell what the coins reach and willow longbows (plans/lib/fletch-willows.ts) make up the rest, as they do when a shop is short.
 // Feathers missing from the bank are bought at the Fishing Guild (Fishing 68).
 // Hickton also sells ranged-prep's Shortbow and Iron arrows, bought last with what the tips leave of the coins.
 // The counts are worked out from the XP still to go and what the pack holds, so a restart carries on.
@@ -14,11 +14,10 @@ import { TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { AXE, tiers } from '@conductor/lib/intents';
 import { definePlan, phase, type Phase, type PlanView } from '@conductor/lib/plan';
 import { xpForLevel } from '@conductor/lib/xp';
-import { fletchTo } from '@conductor/plans/fletch-99';
+import { willowFletching } from '@conductor/plans/lib/fletch-willows';
 import { buyEntries, owned, xpOf } from '@conductor/plans/lib/ironman';
-import { F, upTo } from '@conductor/plans/lib/phases';
+import { F, bankAt, upTo } from '@conductor/plans/lib/phases';
 import { STARTER_ARROWS } from '@conductor/plans/ranged-prep';
-import bank from '@conductor/tasks/bank';
 import fletching from '@conductor/tasks/fletching';
 import shop from '@conductor/tasks/shop';
 import woodcutting from '@conductor/tasks/woodcutting';
@@ -63,7 +62,7 @@ const TREES = { x: 2800, z: 3465, radius: 14, level: 0 };
 /** Below this level the logs are cut a few at a time, so that most levels come from the Feathers and tips. */
 const SMALL_LOADS_BELOW = 45;
 const SMALL_LOAD = 4;
-/** fletch-99's willow longbows start here. */
+/** The willow longbows start here. */
 const WILLOW_LEVEL = 40;
 const KEEP = [
     'Knife',
@@ -192,8 +191,8 @@ const loaded = (v: PlanView) =>
     (!shaftsOnly(v) && arrows(v).logs === 0) ||
     (v.level('fletching') < SMALL_LOADS_BELOW && v.inv(LOGS) >= SMALL_LOAD);
 
-/** Willow longbows for what arrows did not give: fletch-99's phases. */
-const willows: Phase[] = fletchTo(TARGET, 'fletch-arrows-willows').phases.map(p => ({
+/** Willow longbows for what arrows did not give. */
+const willows: Phase[] = willowFletching.map(p => ({
     ...p,
     when: (v: PlanView) => stalled(v) && (p.when?.(v) ?? true),
 }));
@@ -206,21 +205,18 @@ export default definePlan({
     progress: v =>
         [xpOf(v, 'Fletching'), v.inv('Coins'), v.inv(LOGS), v.inv(SHAFT), v.inv(HEADLESS), arrows(v).tips].join('|'),
     phases: [
-        phase(
-            bank,
+        bankAt(
+            'draw-stock',
+            undefined,
             v => ({
-                depositAllExcept: KEEP,
-                withdraw: [
+                keep: KEEP,
+                take: [
                     upTo('Coins', 2_000_000),
                     ...(arrows(v).feathers > 0 ? [upTo(FEATHER, v.inv(FEATHER) + arrows(v).feathers)] : []),
                 ],
             }),
-            {
-                name: 'draw-stock',
-                keeps: KEEP,
-                optionalItems: ['Coins', FEATHER],
-                when: v => below(v) && !stalled(v) && bankShort(v),
-            },
+            v => below(v) && !stalled(v) && bankShort(v),
+            { keeps: KEEP, optionalItems: ['Coins', FEATHER] },
         ),
         phase(shop, v => ({ npc: 'Hickton', at: HICKTON, buy: starter(v).map(sometimes) }), {
             name: 'buy-starter',

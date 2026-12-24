@@ -8,6 +8,7 @@ import { QUEST_TAB_REQUIRED } from '../../lib/quests';
 import { canonical } from '../../lib/util';
 import {
     bankAt,
+    cast,
     buy,
     combine,
     dialog,
@@ -39,6 +40,7 @@ import interact from '../../tasks/interact';
 import items from '../../tasks/items';
 import { shopping } from '../../plans/lib/shelves';
 import talk from '../../tasks/talk';
+import teleport from '../../tasks/teleport';
 import travel from '../../tasks/travel';
 
 /** What a phase is to the runner and the oracle: parsed params, options, and which option keys it holds. */
@@ -56,6 +58,9 @@ const shape = (p: Phase) => ({
 });
 const when = (v: PlanView) => v.free > 3;
 const own = (v: PlanView) => v.free > 0;
+/** A phase's params, asked at that level. */
+const paramsAt = (built: Phase, level: number) =>
+    (built.params as (v: PlanView) => unknown)({ level: () => level } as unknown as PlanView);
 const until = (v: PlanView) => v.free > 9;
 
 /** A Gate-opening phase's shape with `spot` as its `at`. */
@@ -296,6 +301,11 @@ describe('phase builders equal the hand-written phase', () => {
             ),
         ],
         [
+            'cast',
+            cast('home', 'falador', when, F(3)),
+            phase(teleport, { spell: 'falador' }, { name: 'home', when, ...F(3) }),
+        ],
+        [
             'bankAt keeping nothing, no area',
             bankAt('dump', undefined, { keep: [] }, when),
             phase(bank, { depositAllExcept: [] }, { name: 'dump', when }),
@@ -350,6 +360,16 @@ describe('phase builders equal the hand-written phase', () => {
     test('a builder sets no option it was not given, and none for a phase without when', () => {
         expect(Object.keys(ladderUp('up', at(1, 2), when)).sort()).toEqual(['name', 'params', 'task', 'when']);
         expect(Object.keys(dialog('d', undefined)).sort()).toEqual(['name', 'params', 'task']);
+    });
+
+    test('bankAt and wear take a function of the view, asked at each start', () => {
+        const kit = bankAt('kit', { x: 1, z: 2 }, v => ({ keep: [], take: [upTo('Trout', v.level('Attack'))] }), when);
+        expect(paramsAt(kit, 7)).toEqual({ area: { x: 1, z: 2 }, depositAllExcept: [], withdraw: [upTo('Trout', 7)] });
+        const arm = wear('arm', v => (v.level('Attack') >= 40 ? ['Rune scimitar'] : ['Iron scimitar']), when);
+        expect([paramsAt(arm, 1), paramsAt(arm, 40)]).toEqual([
+            { equip: ['Iron scimitar'] },
+            { equip: ['Rune scimitar'] },
+        ]);
     });
 
     test("at's tolerance defaults to 1, not the schema's 3: a bare { x, z } is at(x, z, 3)", () => {

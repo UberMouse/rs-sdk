@@ -8,6 +8,7 @@
 // import: `bun run world` imports this module through wiki/world/collision.ts, and a stale index must not throw
 // there. They are read on the first query of unindexedDoors() (see it). The import cycle paths -> walker-doors ->
 // actions/toll / wiki/world/reach is safe only because every use is at call time, none at top level.
+import { statSync } from 'node:fs';
 import { eachRow } from '../../sdk/collision-data';
 import * as rsmod from '../../server/vendor/rsmod-pathfinder';
 import {
@@ -23,6 +24,7 @@ import {
 import { chebyshev } from '../lib/util';
 import { isWalkerDoor } from '../lib/walker-doors';
 import { sharedFreshWorld } from '../../wiki/world/load';
+import { WORLD_JSON } from '../../wiki/world/paths';
 import { readConfigs } from '../../wiki/world/sources/configs';
 import type { Gate } from '../../wiki/world/types';
 
@@ -126,7 +128,14 @@ export const unindexedSources = {
         const configs = readConfigs('loc');
         return { gates, opName: (loc, op) => configs.get(loc)?.[`op${op}`]?.[0] };
     },
+    /** What the index file is now: another value once it was written, made or removed. */
+    stamp: (): string => {
+        const file = statSync(WORLD_JSON, { throwIfNoEntry: false });
+        return file ? `${file.mtimeMs}:${file.size}` : 'none';
+    },
 };
+/** The index file's stamp at the last failed read; unset while none failed. */
+let failedOn: string | undefined;
 /**
  * Wall doors the world index lists (wiki/world gates) as ones the walker opens (isWalkerDoor: the rows walkGraph's `doors`
  * are made of, Open or Unlock), that sdk/collision-data.json leaves out of its door list: their wall stays in the
@@ -138,11 +147,13 @@ export const unindexedSources = {
  * for the Prison key), the way from the stairs down from the generals' level (2843, 10108) to the stairs to the cells
  * (2852, 10107). Every other gate row missing from the SDK list is a move (a jump, a diagonal or item-on-loc door, a
  * roll) that cross.ts makes, or a wall the walker does not open. Derived on first use (a few ms), cached once it
- * succeeds. Returns [] with a `[unindexed-doors]` warning when the index is missing or stale (not cached: the next
- * call tries again).
+ * succeeds. Returns [] when the index is missing or stale, with one `[unindexed-doors]` warning; it is read again only
+ * once the file has changed. (A read parses 8 MB and hashes server/content, and a route asks this for every tile.)
  */
 export function unindexedDoors(): readonly DoorInfo[] {
     if (unindexed) return unindexed;
+    const stamp = unindexedSources.stamp();
+    if (stamp === failedOn) return [];
     try {
         const { gates, opName } = unindexedSources.load();
         const listed = new Set<string>();
@@ -150,7 +161,8 @@ export function unindexedDoors(): readonly DoorInfo[] {
         return (unindexed = deriveUnindexedDoors(gates, listed, opName));
     } catch (e) {
         // No index, or a stale one (`bun run world` runs on the previous build's index, or none): derive nothing so that
-        // run does not throw. Not cached, so a rebuilt index is picked up by a later call (maskWebs retries).
+        // run does not throw. A rebuilt index is picked up by a later call (maskWebs retries).
+        failedOn = stamp;
         console.warn(`[unindexed-doors] not derived: ${e instanceof Error ? e.message : String(e)}`);
         return [];
     }

@@ -2,6 +2,8 @@
 import { describe, expect, test } from 'bun:test';
 import type { PlanView } from '../../lib/plan';
 import plan from '../../plans/goutweed';
+import { next as nextOf, viewOf } from '../view';
+import { world } from '../world';
 
 const STOCK = { 'Law rune': 30, 'Water rune': 30, 'Fire rune': 30, Swordfish: 6 };
 const view = (
@@ -9,27 +11,17 @@ const view = (
     z: number,
     held: Record<string, number> = {},
     extra: { full?: boolean; code?: string; phase?: string; attacked?: boolean } = {},
-): PlanView =>
-    ({
-        floor: 0,
-        full: extra.full ?? false,
-        state: {
-            tick: 100,
-            player: {
-                worldX: x,
-                worldZ: z,
-                level: 0,
-                combat: { inCombat: !!extra.attacked, lastDamageTick: extra.attacked ? 100 : -1 },
-            },
-            nearbyNpcs: [],
-            nearbyPlayers: [],
-            gameMessages: [],
-        },
-        inv: (n: string) => held[n] ?? 0,
-        last: extra.phase || extra.code ? { phase: extra.phase ?? '', code: extra.code } : null,
-    }) as unknown as PlanView;
-const levelled = (level: number) => ({ level: () => level }) as unknown as PlanView;
-const next = (v: PlanView) => plan.phases.find(p => !p.when || p.when(v))?.name;
+): PlanView => {
+    const { code, phase = 'steal', attacked } = extra;
+    const at = world()
+        .player({ at: { x, z }, inCombat: !!attacked, ...(attacked && { lastDamageTick: 100 }) })
+        .tick(100);
+    return viewOf(plan, at.pack(extra.full ? { ...held, Herb: 28 } : held), {
+        last: extra.phase || code ? { phase, status: code ? 'failed' : 'done', reason: '', code } : null,
+    });
+};
+const levelled = (level: number) => viewOf(plan, world().levels({}, level));
+const next = (v: PlanView) => nextOf(plan, v);
 
 describe('goutweed: a trip', () => {
     test('steals in the storeroom until full or out of food, then teleports out', () => {

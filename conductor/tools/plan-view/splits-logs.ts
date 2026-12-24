@@ -10,6 +10,7 @@ import { decodeSave, saveProgress } from '../lib/save-file';
 import { type LogEvent, stampTime } from './model';
 import referenceRuns from './reference-runs.json';
 import { countRun, type LegRunEnd, type Mark, type ReferenceRun, type RoutePart, type SplitsInput } from './splits';
+import { outputOf } from '../lib/output';
 
 /** A route that wrote nothing for this long is taken as gone, whatever its pid says: a phase logs every 30 s. */
 const SILENT_MS = 5 * 60_000;
@@ -282,11 +283,7 @@ export function gainedXp(text: string): Record<string, number> {
 /** The route's parts, listed by a process that ends again (route-legs.ts). */
 export async function routeLegs(root: string): Promise<RoutePart[]> {
     const child = Bun.spawn(['bun', join(import.meta.dir, 'route-legs.ts'), root], { stdout: 'pipe', stderr: 'pipe' });
-    const [out, err, code] = await Promise.all([
-        new Response(child.stdout).text(),
-        new Response(child.stderr).text(),
-        child.exited,
-    ]);
+    const [out, err, code] = await Promise.all([outputOf(child.stdout), outputOf(child.stderr), child.exited]);
     if (code !== 0) throw new Error(`route-legs.ts ended with ${code}: ${err.slice(0, 500)}`);
     return JSON.parse(out) as RoutePart[];
 }
