@@ -106,24 +106,40 @@ describe('player-guard', () => {
     describe('a skulled bowman in reach', () => {
         const base = new PvpDriver({ foes: [{ at: { x: 3249, z: 3720 }, style: 'ranged', idle: true }] }).state();
         const { tick } = base;
-        /** Reads the ticks after `base`, each with his animation, the bot's last hit and a message; whether it is an attack in the end. */
-        const read = (states: Record<number, { shows?: number; hit?: true; says?: string }>, monster = false) => {
+        /**
+         * Reads the ticks after `base`, each with his animation, the bot's last hit, a message, the spot animation on the bot
+         * (which stays) and what a monster that is after it shows; whether it is an attack in the end.
+         */
+        type Tick = { shows?: number; hit?: true; says?: string; graphic?: number; wolfShows?: number };
+        const read = (
+            states: Record<number, Tick>,
+            monster = false,
+            him: Partial<BotWorldState['nearbyPlayers'][number]> = {},
+        ) => {
             const attack = new PlayerAttack();
             const wolf = world({ ...base })
                 .npcBeside('White wolf', { attacking: true })
                 .build().nearbyNpcs;
             let hitAt = -1;
+            let spotanimId = -1;
+            const gameMessages: BotWorldState['gameMessages'] = [];
             let on = false;
             for (let i = 0; i <= Math.max(...Object.keys(states).map(Number)); i++) {
-                const { shows = -1, hit, says } = states[i] ?? {};
+                const { shows = -1, hit, says, graphic, wolfShows = -1 } = states[i] ?? {};
+                spotanimId = graphic ?? spotanimId;
                 if (hit) hitAt = tick + i;
+                if (says) gameMessages.push({ text: says, tick: tick + i, type: 0, sender: '', fromSelf: false });
                 on = attack.on({
                     ...base,
                     tick: tick + i,
-                    player: { ...base.player!, combat: { ...base.player!.combat, lastDamageTick: hitAt } },
-                    nearbyPlayers: base.nearbyPlayers.map(o => ({ ...o, animId: shows })),
-                    nearbyNpcs: monster && i < 2 ? wolf : [],
-                    gameMessages: says ? [{ text: says, tick: tick + i, type: 0, sender: '', fromSelf: false }] : [],
+                    player: {
+                        ...base.player!,
+                        spotanimId,
+                        combat: { ...base.player!.combat, lastDamageTick: hitAt },
+                    },
+                    nearbyPlayers: base.nearbyPlayers.map(o => ({ ...o, ...him, animId: shows })),
+                    nearbyNpcs: monster && i < 2 ? wolf.map(n => ({ ...n, animId: wolfShows })) : [],
+                    gameMessages: [...gameMessages],
                 });
             }
             return on;
@@ -140,6 +156,51 @@ describe('player-guard', () => {
             const says = 'You slip and fall to the pit below.';
             expect(read({ 3: { hit: true, says } })).toBe(false);
             expect(read({ 3: { hit: true } })).toBe(true);
+        });
+
+        test('has his spell counted that misses, or that only weakens, in the tick of the cast', () => {
+            const casts = [710, 1161, 711, 1162, 727, 1167, 708, 811, 1576, 724, 1166];
+            for (const shows of casts) expect([shows, read({ 1: { shows, graphic: 85 } })]).toEqual([shows, true]);
+            for (const graphic of [104, 107, 110, 169, 172, 175])
+                expect([graphic, read({ 1: { shows: 716, graphic } })]).toEqual([graphic, true]);
+            expect(read({ 1: { shows: 710, graphic: 85 } }, true)).toBe(true);
+        });
+
+        test('is still attacking while every cast misses, and no longer 10 ticks after the last', () => {
+            const cast = { shows: 710, graphic: 85 };
+            // recorded 2026-12-25: nine in a row, 5 ticks apart, the graphic on throughout
+            expect(read({ 1: cast, 6: cast, 11: cast, 16: cast, 21: cast, 30: {} })).toBe(true);
+            expect(read({ 1: cast, 6: cast, 16: {} })).toBe(false);
+        });
+
+        test('is not whose spell it is that a monster missed with, nor one cast at somebody else', () => {
+            const cast = { shows: 710, graphic: 85 };
+            expect(read({ 1: { graphic: 85 }, 3: {} }, true)).toBe(false);
+            expect(read({ 1: { graphic: 85, wolfShows: 711 }, 5: { shows: 710 } }, true)).toBe(false);
+            expect(read({ 1: { ...cast, wolfShows: 711 } }, true)).toBe(false);
+            expect(read({ 1: { ...cast, wolfShows: 75 } }, true)).toBe(true);
+            expect(read({ 1: { shows: 710 }, 5: {} })).toBe(false);
+            expect(read({ 1: { shows: 426, graphic: 85 } })).toBe(false);
+            expect(read({ 1: cast }, false, { combatTargetType: 'npc', combatTargetIndex: 60 })).toBe(false);
+            expect(read({ 1: cast }, false, { headicons: 0 })).toBe(false);
+        });
+
+        test('has a hold counted that lands with the hit of a fall still the last', () => {
+            const says = 'You slip and fall to the pit below.';
+            const hold = { shows: 710, graphic: 179 };
+            expect(read({ 3: { hit: true, says }, 9: hold })).toBe(true);
+            expect(read({ 3: { hit: true, says, ...hold } })).toBe(true);
+            expect(read({ 3: { hit: true, says, graphic: 179 } })).toBe(false);
+        });
+
+        test('whose holds all miss is fled from at the first, beside no hit at all', async () => {
+            for (const lag of LAGS) {
+                const foe = { at: { x: 3249, z: 3720 }, style: 'ranged' as const, holds: true, splashes: true, max: 0 };
+                const r = await fight({ foes: [foe], lag }, undefined, 60);
+                expect([lag, r.clicks.length > 0, r.driver.at.z < 3700]).toEqual([lag, true, true]);
+                const cast = r.driver.seen.find(s => s.player!.spotanimId === 85)!;
+                expect(r.driver.seen.find(s => s.player!.worldZ < 3715)!.tick - cast.tick).toBeLessThanOrEqual(lag + 1);
+            }
         });
 
         test('has an arrow counted that an obstacle held back, once, and none long after it landed', () => {
