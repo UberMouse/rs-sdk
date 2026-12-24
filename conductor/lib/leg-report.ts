@@ -43,6 +43,8 @@ export interface LegOutcome {
     code?: string;
 }
 
+/** What the trouble of an end the route goes on after begins with (wake.ts lets those pass). */
+const PLANNED = 'planned';
 /** Refusals of a purchase, as actions/shop.ts names them. */
 const REFUSED = /failed \((out-of-stock|no-inventory-space|timeout)\b/;
 /**
@@ -55,14 +57,14 @@ export function troubleOf(events: readonly LogEvent[], outcome?: LegOutcome): st
     if (status === 'done') {
         if (outcome?.goalMet !== false) return null;
         // the route goes on after it (Leg.deadEnds)
-        return r?.deadEnd ? `planned dead end ${String(r.deadEnd)}` : "played to its end, the leg's goal is not met";
+        return r?.deadEnd ? `${PLANNED} dead end ${String(r.deadEnd)}` : "played to its end, the leg's goal is not met";
     }
     if (!/^(failed|stuck|error)$/.test(status)) return null;
     if (!outcome && String(r?.reason).startsWith('killed by ')) return null;
     const code = outcome?.code ?? r?.code;
     const what = r?.deadEnd ? `dead end ${String(r.deadEnd)}` : code ? String(code) : status;
     // the route has fetched what it was short of, and plays on
-    if (r?.deadEnd && events.some(e => e.type === LEG_REFILL)) return `planned ${what}`;
+    if (r?.deadEnd && events.some(e => e.type === LEG_REFILL)) return `${PLANNED} ${what}`;
     const last = events.findLast(e => e.type === 'phase-end');
     if (!last || last.status === 'done') return what;
     const phases = phasesOf(events);
@@ -137,9 +139,10 @@ export interface EndedLeg {
     /** The account's XP when the first of them began and when the last ended. */
     from: Mark;
     to: Mark;
-    /** The account's XP when the last one began, and when the one before it did (`from` without one). */
+    /** The account's XP when each of them began; null where it is not known. */
+    starts: readonly (Mark | null)[];
+    /** The account's XP when the last one began. */
     last: Mark;
-    before: Mark;
     /** Ticks the run waited, or played other legs, between the tries. */
     between: number;
     reference?: PaceReference;
@@ -164,12 +167,19 @@ export function legReport(e: EndedLeg): string | null {
     const made = (from: Mark, to: Mark) => ref.length === 0 || legFigure(e.leg, ref, from, to).ticks >= 1;
     // an earlier try's XP is no credit for one that ended short with none
     const idle = trouble !== null && !made(e.last, e.to);
-    // the same trouble again is said once more, by the try that takes the leg over its figure, or the one that makes no XP where
-    // the try just before it did; a death every time
+    const before = e.starts.slice(0, -1).findLast(m => m !== null) ?? e.from;
+    /** An earlier try with this trouble that made none either: it has said so. */
+    const saidIdle = e.tries.slice(0, -1).some((t, i) => {
+        const [from, to] = [e.starts[i], e.starts[i + 1]];
+        return t.trouble === trouble && !!from && !!to && !made(from, to);
+    });
+    const isPlanned = trouble?.startsWith(PLANNED) ?? false;
+    // the same trouble again is said once more, by the try that takes the leg over its figure, the one that makes no XP where the
+    // try just before it did, or the first that makes none at all (a refill may lie between); a death every time
     if (
         trouble !== null &&
         !/^(died|deaths)\b/.test(trouble) &&
-        !(idle && made(e.before, e.last)) &&
+        !(idle && (made(before, e.last) || (!saidIdle && !isPlanned))) &&
         e.tries.slice(0, -1).some(t => t.trouble === trouble)
     ) {
         const then = ref.length > 0 ? legFigure(e.leg, ref, e.from, e.last).ticks : 0;

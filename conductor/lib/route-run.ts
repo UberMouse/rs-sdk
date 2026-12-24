@@ -547,6 +547,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             ironman?.unanswered();
         // neither is a kill, nor a cap the plan did not end `done`: the record stays as it was
         const isNoFailure = r.status !== 'done' && (isFaultless || killed() || capped(lr, r));
+        if (refills && flatShorts === 0) await failures.madeWay(lr);
         const noted = isNoFailure ? null : await failures.noteEnd(lr, r, due === 'used up');
         if (noted) going.relogs = noted.relogs;
         await writeStatus({ ...status, status: r.status, endTick: lastEnd, updatedAtTick: lastEnd });

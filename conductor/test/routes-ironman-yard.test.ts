@@ -156,6 +156,26 @@ describe('the rest of Prayer', () => {
         expect(g).toMatchObject({ stop: { kind: 'complete' }, failed: [] });
         expect(g.ran.filter(l => l === 'yard-food')).toHaveLength(3);
     });
+    test('two flat ends on record: a try that makes XP takes them off, so two more give a further try, and without it none', async () => {
+        const flat = short('no-food', 'no-phase', 200);
+        for (const xp of [0, 300]) {
+            const records: Record<string, LegFailure> = {};
+            const set = (row: string, rec: LegFailure | null) => {
+                if (rec) records[row] = rec;
+                else delete records[row];
+            };
+            // each start is a try of the leg; the ledger is what they share
+            const start = (...ends: PlanResult[]) =>
+                play(YARD_KIT, { over: { failures: { records: { ...records }, set } } }, ...ends);
+            await start(flat, fished, flat);
+            expect(records[YARD]).toMatchObject({ count: 1, short: true });
+            // another word for what ran last is the same short end
+            const some = { ...short('no-food', 'no-phase', 200, xp), reason: 'no-food (last: eat-up)' };
+            await (xp ? start(some, fished, flat, fished, flat) : start(flat, fished, flat));
+            const next = await start(result({}));
+            expect([xp, next.stop.kind, next.ran]).toEqual(xp ? [xp, 'complete', [YARD]] : [xp, 'repeat-failure', []]);
+        }
+    });
     test('started with the bank unread, what the plan saw in it goes before an old count, and it is fished for', async () => {
         const end = { ...short('no-food', 'no-phase', 0), bankDelta: {} };
         const unread = { bank: null, oldBank: new Map([['Swordfish', 200], ...Object.entries(YARD_KIT)]) };

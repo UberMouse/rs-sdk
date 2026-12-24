@@ -127,6 +127,18 @@ describe('loadPace', () => {
             const said = [tryAt(d, 1, 100, 40_000), tryAt(d, 2, 40_100, 0), tryAt(d, 3, 40_100, 0)].map(report);
             expect(said.map(l => l && / this time/.test(l))).toEqual([false, true, null]);
         });
+        test('a fault with XP, a refill without and the fault without: the first of it that made none is said, the next not', () => {
+            const d = dir();
+            const at = (n: number, xp: number, gained: number) =>
+                write(d, n, { leg, xp, ticks: 100, gained, status: 'failed' });
+            const files = [at(1, 100, 40_000), tryAt(d, 2, 40_100, 0)];
+            appendLegRefill(files[1]!);
+            files.push(at(3, 40_100, 0), at(4, 40_100, 0));
+            const said = files.map(report);
+            expect(said[2]).toContain('none of its XP made this time; failed');
+            expect(gotNowhere(said[2]!)).toBe(true);
+            expect(said[3]).toBeNull();
+        });
         test('an end the route fetches for is a planned one, read from the log it is marked in, and wakes nobody', () => {
             const file = tryAt(dir(), 1, 100, 0);
             expect(gotNowhere(report(file)!)).toBe(true);
