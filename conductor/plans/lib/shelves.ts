@@ -51,7 +51,7 @@ export const RAZMIRE: Shelf = {
     serves: v => v.questDone('mortton'),
 };
 
-const missed = (npc: string, item: string, at?: At) => `missed-${bareLine(npc, item, at)}`;
+const missed = (npc: string, item: string, at?: At) => bareLine(npc, item, at).replace(/^bare/, 'missed');
 /** A visit in this run found the shelf's `item` gone, or too dear, or two brought none for another reason. */
 export const isBare = (v: PlanView, shelf: Shelf, item: string): boolean =>
     v.count(bareLine(shelf.npc, item, shelf.at)) > 0 || v.count(missed(shelf.npc, item, shelf.at)) > 1;
