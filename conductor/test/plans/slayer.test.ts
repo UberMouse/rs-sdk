@@ -745,6 +745,16 @@ describe('a task other players hold', () => {
             );
         });
 
+        test('Basilisks with their herbs are fought among six others, as alone, and swapped among more', () => {
+            const o = { ...hounds, task: 'Basilisks', kills: 69, bankItems: { 'Mirror shield': 1 }, ...OUT };
+            const x = chaeldarSpec.spots.find(s => s.key === 'basilisks')!.area.x;
+            const among = (players: number) => chosen(chaeldar, view({ ...o, feed: { [x]: players } }));
+            const alone = chosen(chaeldar, view(o));
+            expect(alone).not.toBe('reroll');
+            for (const players of [0, 5.6, 6.6]) expect(among(players), `${players}`).toBe(alone!);
+            for (const players of [7.2, 10]) expect(among(players), `${players}`).toBe('reroll');
+        });
+
         test('a player or two at the adult dragons do not send the bot to the babies', () => {
             const spots = chaeldarSpec.spots.filter(s => s.key === 'blue dragons');
             const o = { task: 'Blue dragons', combat: 126, worn: ['Dragonfire shield'], kills: 60 };
