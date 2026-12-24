@@ -31,6 +31,8 @@ const DOSE = /^you drink some of /i;
 const SLOW_FOOD =
     /^you eat the .*(karambwan|batta|gnomebowl|crunchies|toad'?s'? legs|spicy worm|king worm|chocolate bomb|worm hole|veg ball)/i;
 const POTION = /\(\d\)$/;
+/** Whether the food of that display name holds the player the longer time after a bite. */
+export const eatsSlowly = (name: string): boolean => SLOW_FOOD.test(`you eat the ${name}`);
 
 /**
  * Ticks to wait before the server takes another eat, or another dose with `potion`, whoever sent the last one; 0 when it
