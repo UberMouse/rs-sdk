@@ -4,7 +4,8 @@
 // No Law rune is sold anywhere the account can get to before Magic 66. A store others have bought from gives what it has.
 import type { PlanView } from '@conductor/lib/plan';
 import { isInWilderness } from '@conductor/lib/wilderness';
-import { guildRunes } from '@conductor/plans/lib/guild-runes';
+import { owedCoins } from '@conductor/lib/purse';
+import { guildRunes, RUNE_COST } from '@conductor/plans/lib/guild-runes';
 import { owned } from '@conductor/plans/lib/ironman';
 import { begun } from '@conductor/plans/lib/view';
 
@@ -31,6 +32,11 @@ const onCourse = (v: PlanView) =>
     (v.level('Agility') > 1 && v.level('Agility') < 99) || isInWilderness(v.floor, v.x, v.z);
 /** No visit now, whatever is held. The Guild's door asks for Magic 66: until then every walk is on foot. */
 export const pastTeleportVisit = (v: PlanView) => v.level('Magic') < 66 || tooLate(v) || onCourse(v) || midQuest(v);
+/**
+ * No coins for one Law rune at a full shelf, pack and bank together, with those the later legs need left alone: the plan
+ * banks these first (guild-runes.ts), and would stand in the store with nothing.
+ */
+export const lawTooDear = (v: PlanView) => owedCoins(v, RUNE_COST['Law rune']) > 0;
 /** Nothing to buy now. */
 export const teleportRunesDone = (v: PlanView) => owned(v, 'Law rune') > 0 || pastTeleportVisit(v);
 export default guildRunes(

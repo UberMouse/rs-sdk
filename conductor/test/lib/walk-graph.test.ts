@@ -10,7 +10,7 @@ import type { Act, Crossing, Gate, Roll, Transport, World } from '../../../wiki/
 import { type Account, NO_ACCOUNT } from '../../lib/account';
 import { CONNECTORS, MAX_HOPS, type Tile } from '../../lib/connectors';
 import {
-    BANK_DETOUR_TICKS,
+    bankDetourTicks,
     crossingRefusal,
     type Detour,
     doorRefusal,
@@ -510,10 +510,14 @@ describe('bank detours for an obj a crossing needs', () => {
     const plan = (d?: Detour) => planWay(START, [EAST], { ...search(graph), ...(d && { detour: d }) });
     const free = plan()!;
 
+    test('a stop at the bank costs a tick more for each five withdrawals', () => {
+        expect([1, 3, 5, 6, 11].map(bankDetourTicks)).toEqual([4, 4, 4, 5, 6]);
+    });
+
     test('taken when the bank holds the obj and the detour is shorter: to the bank, withdraw, the teleport', () => {
         const way = plan(detour(1))!;
         // 4 steps to the bank, the bank's ticks, 5 steps to the ruins' from tile, the teleport.
-        expect(way.runTicks).toBe(2 + BANK_DETOUR_TICKS + ticks(5, CROSSING_TICKS.teleport));
+        expect(way.runTicks).toBe(2 + bankDetourTicks(1) + ticks(5, CROSSING_TICKS.teleport));
         expect(way.runTicks).toBeLessThan(free.runTicks);
         expect(way.hops.map(h => h.kind)).toEqual(['bank', 'cross']);
         expect(way.hops[0]).toMatchObject({ stand: NEAR_BANK, withdraw: [{ obj: 'air_talisman', count: 1 }] });

@@ -64,9 +64,36 @@ const HOLD_MOST_MS = 250;
 const GAPS_KEPT = 15;
 const GAPS_NEEDED = 5;
 
+/** When a bot's newest tick came, and the milliseconds between the last ticks that came one after another. */
+interface TickClock {
+    tick: number;
+    at: number;
+    gaps: number[];
+}
+
+/** One clock per bot, kept between its runs: a run that began its own sent its first beats unheld, on the wrong tick. */
+const clocks = new WeakMap<BotSDK, TickClock>();
+const clockOf = (sdk: BotSDK): TickClock => {
+    let clock = clocks.get(sdk);
+    if (!clock) {
+        const c: TickClock = { tick: sdk.getState()?.tick ?? -1, at: performance.now(), gaps: [] };
+        clocks.set(sdk, (clock = c));
+        sdk.onStateUpdate(s => {
+            if (s.tick === c.tick) return;
+            const now = performance.now();
+            // a new game client counts from 0
+            if (s.tick < c.tick) c.gaps = [];
+            else if (s.tick === c.tick + 1) c.gaps.push(now - c.at);
+            if (c.gaps.length > GAPS_KEPT) c.gaps.shift();
+            c.tick = s.tick;
+            c.at = now;
+        });
+    }
+    return clock;
+};
+
 export class LiveDriver implements Driver {
-    /** Milliseconds between the last ticks that came one after another. */
-    private readonly gaps: number[] = [];
+    private readonly clock: TickClock;
     /** The newest tick seen and when it arrived; tracked even with no caller waiting, so a stall counts from it. */
     private lastTick: number;
     private lastTickAt: number;
@@ -95,6 +122,7 @@ export class LiveDriver implements Driver {
         private readonly thefts?: (owner: string) => boolean | null,
     ) {
         this.pin = pinOf(sdk);
+        this.clock = clockOf(sdk);
         const raw = sdk.getState();
         const initial = raw && this.pin(raw);
         if (initial) recorder?.publish(initial);
@@ -153,9 +181,10 @@ export class LiveDriver implements Driver {
     }
 
     async midTick(): Promise<boolean> {
-        if (this.gaps.length < GAPS_NEEDED) return false;
-        const tickMs = this.gaps.toSorted((a, b) => a - b)[this.gaps.length >> 1]!;
-        const left = this.lastTickAt + Math.min(tickMs / 2, HOLD_MOST_MS) - performance.now();
+        const { gaps, at } = this.clock;
+        if (gaps.length < GAPS_NEEDED) return false;
+        const tickMs = gaps.toSorted((a, b) => a - b)[gaps.length >> 1]!;
+        const left = at + Math.min(tickMs / 2, HOLD_MOST_MS) - performance.now();
         if (tickMs < HOLD_FROM_TICK_MS || left <= 0) return false;
         await new Promise(r => setTimeout(r, left));
         this.recorder?.held();
@@ -179,11 +208,8 @@ export class LiveDriver implements Driver {
         const s = this.pin(raw);
         this.recorder?.publish(s);
         if (s.tick <= this.lastTick) return;
-        const now = performance.now();
-        if (s.tick === this.lastTick + 1) this.gaps.push(now - this.lastTickAt);
-        if (this.gaps.length > GAPS_KEPT) this.gaps.shift();
         this.lastTick = s.tick;
-        this.lastTickAt = now;
+        this.lastTickAt = performance.now();
         this.stalled = false;
         this.settle(p => p.resolve(s));
     }

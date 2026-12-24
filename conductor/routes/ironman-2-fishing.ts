@@ -5,8 +5,8 @@ import { blown } from '@conductor/plans/entrana-glass-ironman';
 import { bankHp } from '@conductor/lib/food';
 import { defineRoute } from '@conductor/lib/route';
 import { BUCKET_STOCK, bucketsOwned, GOUTWEED_EATEN, goutweedHp, owned } from '@conductor/plans/lib/ironman';
-import { RUNE_COST, runesCostEmpty } from '@conductor/plans/lib/guild-runes';
-import { pastTeleportVisit, TELEPORT_ERRAND, TELEPORT_VISIT } from '@conductor/plans/guild-runes-teleport';
+import { runesCostEmpty } from '@conductor/plans/lib/guild-runes';
+import { lawTooDear, pastTeleportVisit, TELEPORT_ERRAND, TELEPORT_VISIT } from '@conductor/plans/guild-runes-teleport';
 import { kitCoins } from '@conductor/plans/magic-kit';
 import { inRoom, kitReady } from '@conductor/plans/magic-paladins';
 
@@ -77,7 +77,7 @@ export default defineRoute({
             until: v =>
                 owned(v, 'Law rune') >= QUEST_LAWS ||
                 pastTeleportVisit(v) ||
-                (v.level('Agility') > 1 && (owned(v, 'Law rune') > 0 || owned(v, 'Coins') < RUNE_COST['Law rune'])),
+                (v.level('Agility') > 1 && (owned(v, 'Law rune') > 0 || lawTooDear(v))),
             // Six waits bring some 40 Law runes to an empty shelf nobody else buys from; on foot the walks up to the Fletching
             // yews' visit are over 3,000 ticks longer (test/route-casts.test.ts: 2,449 for 17 of the 34 casts).
             waitFor: v => owned(v, 'Law rune') >= QUEST_LAWS,
