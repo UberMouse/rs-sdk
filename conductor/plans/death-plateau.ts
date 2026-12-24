@@ -444,7 +444,7 @@ export default questSteps(ID, {
             v => v.state.inventory.some(i => LEFTOVERS.test(i.name)),
         ]),
         // The bread earlier legs banked: from the bank stood in, before the walk north.
-        task('banked-bread', bank, { withdraw: [topUp(BREAD, 10)] }, [notStarted, '!Bread', banked('Bread')], {
+        task('banked-bread', bank, { withdraw: [topUp(BREAD, 10)] }, [notStarted, '!Bread', banked(BREAD)], {
             optionalItems: [BREAD],
         }),
         // A long way off the walk casts on the route's leave alone, which keeps the Law runes of later legs.
