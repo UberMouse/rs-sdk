@@ -42,7 +42,6 @@ export function readFigures(dir: string): Map<string, TestFigures> {
 const UNKNOWN = { seconds: 3, peakMb: 1400 };
 const HEAVY: Record<string, { seconds: number; peakMb: number }> = {
     'wiki/world/test/world.real.test.ts': { seconds: 60, peakMb: 4700 },
-    'wiki/world/test/connectors.real.test.ts': { seconds: 63, peakMb: 4000 },
     'wiki/world/test/methods.real.test.ts': { seconds: 22, peakMb: 2300 },
     'wiki/world/test/distance.real.test.ts': { seconds: 178, peakMb: 2000 },
     'wiki/world/test/fishing-spots.real.test.ts': { seconds: 14, peakMb: 1700 },

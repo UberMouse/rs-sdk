@@ -324,6 +324,11 @@ export interface CheckRecord {
      * can be missing here, so it does for a branch and not for `next`.
      */
     grounded?: boolean;
+    /**
+     * Made with --full-routes --again: no kept pass was used, back to a run of every test. Only this is enough for a new
+     * `main` and for the real run.
+     */
+    full?: boolean;
     /** The answer on each test file. */
     tests: Record<string, Verdict>;
     /** Per file that failed. */
@@ -447,12 +452,20 @@ export function verdictOf(record: CheckRecord): string {
     return skipped ? `passed, skipped: ${skipped}` : 'passed';
 }
 
+/** What a passed check is not enough for, or nothing. */
+export const notForMain = (record: CheckRecord): string =>
+    isGreen(record) && !record.full
+        ? '\nenough for next; a new main and the real run need it with --full-routes --again'
+        : '';
+
 export function recordText(record: CheckRecord): string {
     return [
         `${verdictOf(record)} (${record.commits.map(c => c.slice(0, 9)).join(', ') || 'uncommitted files'}, ${record.at}, ${Math.round(record.seconds)} s${record.base ? `, against ${record.base.slice(0, 9)}` : ''})`,
         ...record.steps.flatMap(s => [stepLine(s), ...failureLines(s.failures)]),
         ...record.notes.map(n => `note: ${n}`),
-    ].join('\n');
+    ]
+        .join('\n')
+        .concat(notForMain(record));
 }
 
 /** The commit to compare with: the nearest ancestor a whole check was made of, or `fallback`. */
