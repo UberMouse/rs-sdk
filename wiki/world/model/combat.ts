@@ -82,7 +82,7 @@ export function effectiveLevel(level: number, styleBonus: number, prayer = 100):
 
 /**
  * An NPC's effective level: no prayer and a fixed +9 ("'style bonus' of 1" on the +8) for its attack, strength and
- * defence (skill_combat/scripts/npc/npc_combat_melee.rs2:5-6,14-15; npc_combat.rs2:334-335).
+ * defence (skill_combat/scripts/npc/npc_combat_melee.rs2:5-6,14-15; npc_combat.rs2:340-341).
  */
 export function npcEffectiveLevel(level: number): number {
     return level + 9;
