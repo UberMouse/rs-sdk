@@ -91,6 +91,7 @@ describe('silver-bar', () => {
                 name,
                 description: 'silver-bar test stub',
                 params: z.object({}),
+                outcomes: { 'sold-out': 'x' },
                 diagnostics: () => (name === 'buy' ? { diagnostics: { soldOut: [lack] } } : {}),
                 steps: [
                     {
@@ -98,7 +99,7 @@ describe('silver-bar', () => {
                         when: () => true,
                         run: function* (ctx) {
                             yield* ticks(3);
-                            if (name === 'buy') return { fail: 'sold out' };
+                            if (name === 'buy') return { fail: 'sold out', code: 'sold-out' };
                             while (!ctx.state().inventory.some(i => i.name === brings[name])) yield* ticks(1);
                             return { done: name };
                         },

@@ -3,6 +3,7 @@ import type { BotWorldState } from '../../sdk/types';
 import { CLEANUP_CLOSE_WAIT_TICKS } from '../actions/modal';
 import {
     buy,
+    type BuyResult,
     CLOSE_SHOP_WAIT_TICKS,
     closeShop,
     OPEN_SHOP_WAIT_TICKS,
@@ -15,6 +16,7 @@ import {
     robbedText,
     withShop,
 } from '../actions/shop';
+import { messageCursor, systemMessagesSince } from '../actions/messages';
 import { timedOutAdvancing, WALK_MAX_TICKS, walkTo } from '../actions/walk';
 import { log, type Op, wait } from '../core/op';
 import { stacks } from '../lib/packs';
@@ -22,7 +24,7 @@ import { isAttacked } from '../lib/interrupts';
 import { refuseOverdraw } from '../lib/preflight';
 import { isInWilderness } from '../lib/wilderness';
 import { matcher, patternParam } from '../lib/spot';
-import type { ShelfLack } from '../lib/restock';
+import type { PurchaseEnd, ShelfLack } from '../lib/restock';
 import { refillTicks, shopLayouts } from '../lib/shop-stock';
 import { failStreak } from '../lib/streak';
 import { defineTask, type TaskContext } from '../lib/task';
@@ -225,6 +227,11 @@ interface ShopMemory {
     soldOut: SoldOut[];
     /** Every line found empty or above its price limit, though the purchase may count as made: for `diagnostics.soldOut`. */
     lacks: { trade: BuyTrade; held: number; each: number }[];
+    /**
+     * Why trades failed but for an empty shelf, by item, as soon as it is known: before the shop is closed, and also when it
+     * shut under the others. However the run ends, it is told so (`verdict`), and no shelf is waited for (`diagnostics`).
+     */
+    failed: Map<string, Failed>;
     /** Ticks waited for them so far. */
     waited: number;
     /** The wait is on: a guard may cut it, and the step ends in the middle of a long one. */
@@ -240,9 +247,11 @@ type BuyTrade = { kind: 'buy' } & ShopParams['buy'][number];
 type Trade = SellTrade | BuyTrade;
 /** The note on a purchase in the done reason that its price limit stopped short of `count`. */
 const PRICE_NOTE = ' (price)';
-/** The outcomes a purchase that failed ends the run with. */
-const IRONMAN_CODES = ['unstocked', 'overstocked', 'status-at-risk', 'status-in-doubt'] as const;
+/** The refusals that keep an Iron Man account its status, the gravest first: of a visit's failures they are the one told. */
+const IRONMAN_CODES = ['status-at-risk', 'status-in-doubt', 'unstocked', 'overstocked'] as const;
 type FailCode = 'pack-full' | (typeof IRONMAN_CODES)[number];
+/** Refusals after which the least that arrived is not enough. */
+const isUnsafe = (code?: FailCode) => code === 'status-at-risk' || code === 'status-in-doubt';
 const failCode = (r: { ok: false; reason: string }): FailCode | undefined =>
     r.reason === 'no-inventory-space' ? 'pack-full' : IRONMAN_CODES.find(c => c === r.reason);
 /**
@@ -250,10 +259,44 @@ const failCode = (r: { ok: false; reason: string }): FailCode | undefined =>
  * trade cut off unfinished that the step's next run resumes, or (`yield`) a long price-limited buy
  * handing its rest to the next run before the step's budget runs short.
  */
-type Ending =
-    | { kind: 'fail'; message: string; code?: FailCode }
-    | { kind: 'cut-off'; what: string; message: string }
-    | { kind: 'yield' };
+type Ending = { kind: 'fail'; fail: string } | { kind: 'cut-off'; what: string; message: string } | { kind: 'yield' };
+
+interface Failure {
+    fail: string;
+    code?: FailCode;
+    /** The shelf asks too much, as it does with few left. */
+    dear?: boolean;
+}
+/** Why `trade` failed; `held` of a purchase is what the inventory held of it before. */
+type Failed = Failure & { trade: Trade; held?: number };
+
+/** Ends the run for `f` once the shop is closed; the trade is no longer in flight, nor any other. */
+function fail(ctx: Ctx, trade: Trade, held: number | undefined, f: Failure): Ending {
+    ctx.memory.failed.set(trade.item, { ...f, trade, held });
+    return { kind: 'fail', fail: f.fail };
+}
+
+/**
+ * The failures that stand: not one of a purchase that has what it was for by now, in whichever visit and behind whatever cut
+ * it arrived.
+ */
+const failures = (ctx: Ctx): Failed[] =>
+    [...ctx.memory.failed.values()].filter(({ trade: t, held, code }) => {
+        if (t.kind === 'sell' || held === undefined) return true;
+        const need = isUnsafe(code) ? t.count : (t.minCount ?? t.count);
+        return countItems(ctx.state(), exactName(t.item)) - held < need;
+    });
+
+/** What the visit failed for: of several the refusal that keeps the account its status, else the first. */
+function verdict(ctx: Ctx): { fail: string; code?: FailCode } | null {
+    const failed = failures(ctx);
+    const worst = IRONMAN_CODES.map(c => failed.find(f => f.code === c)).find(f => f) ?? failed[0];
+    if (!worst) return null;
+    // Only with nothing traded: the runner repeats a run that ends so, and would trade the rest twice.
+    const untouched = ctx.memory.coinsSpent === 0 && ctx.memory.coinsReceived === 0;
+    const told = worst.code && (worst.code !== 'pack-full' || untouched);
+    return { fail: worst.fail, ...(told && { code: worst.code }) };
+}
 
 /** Sells first, then buys, so a run funds its own purchases. */
 const tradesOf = (params: ShopParams): Trade[] => [
@@ -314,24 +357,31 @@ function* performSell(ctx: Ctx, t: SellTrade, start: Baseline, resumed: boolean)
         return cutOff(t, `shop reported "${r.message}" but the inventory still holds ${held} ${t.item}`);
     settle(ctx, t, start);
     if (r.ok) return null;
-    return {
-        kind: 'fail',
-        message: `sell ${t.item} failed (${r.reason}): ${r.message}; coins received so far ${ctx.memory.coinsReceived}`,
-    };
+    return fail(ctx, t, undefined, {
+        fail: `sell ${t.item} failed (${r.reason}): ${r.message}; coins received so far ${ctx.memory.coinsReceived}`,
+    });
 }
 
-/** Notes that the shelf has too little of `t`, or asks too much: one of it comes back in `each` ticks. */
-function noteLack(ctx: Ctx, t: BuyTrade, held: number): void {
-    const line = lineOf(ctx.state(), t.item);
-    const each = line && refillTicks(ctx.state().shop, line, 1);
+/**
+ * Notes that the shelf has too little of `t`, or asks too much: one of it comes back in `each` ticks. `s` is a state with
+ * the shop still open: the visit's last purchases close it behind them. False for a line that does not come back.
+ */
+function noteLack(ctx: Ctx, s: BotWorldState, t: BuyTrade, held: number): boolean {
+    const line = lineOf(s, t.item);
+    const each = line && refillTicks(s.shop, line, 1);
     if (each) ctx.memory.lacks.push({ trade: t, held, each });
+    return !!each;
 }
 
-/** Whether a purchase came up short as the shelf has none left, whatever else is on sale beside it. */
-function shelfEmpty(s: BotWorldState, t: BuyTrade, reason: string): boolean {
+/**
+ * Whether a purchase came up short as the shelf has none left, whatever else is on sale beside it: `timeout` too, where
+ * another player took the last ones first. The shelf as it is shown tells it: where the shop closed behind the purchase
+ * nothing does, and it is a plain failure, which the plan tries again.
+ */
+function shelfEmpty(s: BotWorldState, t: BuyTrade, { reason }: Extract<BuyResult, { ok: false }>): boolean {
     if (reason === 'out-of-stock') return true;
     const line = s.shop.isOpen ? s.shop.shopItems.find(i => exactName(t.item).test(i.name)) : undefined;
-    return reason === 'partial-fill' && line?.count === 0;
+    return (reason === 'partial-fill' || reason === 'timeout') && line?.count === 0;
 }
 
 /**
@@ -342,28 +392,29 @@ function shelfEmpty(s: BotWorldState, t: BuyTrade, reason: string): boolean {
 function* shortBuy(
     ctx: Ctx,
     t: BuyTrade,
+    held: number,
     got: number,
     why: string,
     note: string,
     failure: string,
     code?: FailCode,
-    /** The shelf has none left; what the inventory held before. */
-    soldOut?: { held: number } | false,
+    /** The shelf has none left: a state with the shop open. */
+    soldOut?: BotWorldState | false,
+    dear = false,
 ): Op<Ending | null> {
     // no short shelf: the run has to say so
-    const unsafe = code === 'status-at-risk' || code === 'status-in-doubt';
-    if (soldOut) noteLack(ctx, t, soldOut.held);
-    if (!unsafe && t.minCount !== undefined && got >= t.minCount) {
+    if (soldOut) noteLack(ctx, soldOut, t, held);
+    if (!isUnsafe(code) && t.minCount !== undefined && got >= t.minCount) {
         yield* log(`buy ${t.item}: ${got} of ${t.count} arrived, enough (minCount ${t.minCount}): ${why}`);
         ctx.memory.short.push(`${t.item} ${got} of ${t.count}${note}`);
         return null;
     }
     if (soldOut) {
         yield* log(failure);
-        ctx.memory.soldOut.push({ trade: t, held: soldOut.held, failure });
+        ctx.memory.soldOut.push({ trade: t, held, failure });
         return null;
     }
-    return { kind: 'fail', message: failure, ...(code && { code }) };
+    return fail(ctx, t, held, { fail: failure, ...(code && { code }), ...(dear && { dear }) });
 }
 
 /**
@@ -398,15 +449,19 @@ function* performBuy(ctx: Ctx, t: BuyTrade, start: Baseline, stepStart: number):
                     : null);
             if (over) {
                 settle(ctx, t, start);
-                noteLack(ctx, t, start.held[0]!);
+                const dear = noteLack(ctx, ctx.state(), t, start.held[0]!);
                 const left = countItems(ctx.state(), COINS);
                 return yield* shortBuy(
                     ctx,
                     t,
+                    start.held[0]!,
                     got,
                     over,
                     PRICE_NOTE,
                     `buy ${t.item} x${t.count} stopped at its price limit (got ${got}): ${over}; ${left} coins left`,
+                    undefined,
+                    false,
+                    dear,
                 );
             }
             amount = Math.min(amount, paid === undefined ? 1 : PRICE_CHUNK);
@@ -423,12 +478,13 @@ function* performBuy(ctx: Ctx, t: BuyTrade, start: Baseline, stepStart: number):
             return yield* shortBuy(
                 ctx,
                 t,
+                start.held[0]!,
                 arrived(),
                 r.message,
                 '',
                 `buy ${t.item} x${t.count} failed (${r.reason}, got ${total}): ${r.message}; ${coins} coins left`,
                 failCode(r),
-                shelfEmpty(ctx.state(), t, r.reason) && { held: start.held[0]! },
+                shelfEmpty(ctx.state(), t, r) && ctx.state(),
             );
         }
         if (limit === undefined) break;
@@ -505,32 +561,50 @@ function* performPurchases(ctx: Ctx, trades: BuyTrade[]): Op<Ending | null> {
         last ? { close: { target: exactName(ctx.params.npc), trade: tradeOption(ctx) } } : {},
     );
     const coins = countItems(ctx.state(), COINS);
+    const resultOf = (n: number) => results[orders.findIndex(o => o.n === n)];
+    const cut = ordered.flatMap((t, n) => {
+        const r = resultOf(n);
+        return r && !r.ok && r.reason === 'shop-not-open' ? [cutOff(t, `${r.reason}: ${r.message}`)] : [];
+    })[0];
+    if (cut) {
+        // All of them are resumed, so no lack is noted yet: the next run would note it a second time. A refusal is, as its
+        // shelf may be empty by then.
+        for (const [n, t] of ordered.entries()) {
+            const r = resultOf(n);
+            const code = r && !r.ok && IRONMAN_CODES.find(c => c === r.reason);
+            if (code) fail(ctx, t, held[n]!, { fail: `buy ${t.item} x${t.count} failed: ${r.message}`, code });
+        }
+        return cut;
+    }
     let failed: Ending | null = null;
+    // Each is looked at, also behind one that ends the run: what else is sold out has to be told.
     for (const [n, t] of ordered.entries()) {
-        const r = results[orders.findIndex(o => o.n === n)];
+        const r = resultOf(n);
         if (!r) {
             yield* log(`buy ${t.item}: ${arrived(n)} already bought before the step was cut off`);
         } else {
             yield* log(`bought ${t.item}: ${r.message}; coins ${before} -> ${coins}`);
-            if (!r.ok && r.reason === 'shop-not-open') return cutOff(t, `${r.reason}: ${r.message}`);
             if (!r.ok) {
                 const short = yield* shortBuy(
                     ctx,
                     t,
+                    held[n]!,
                     arrived(n),
                     r.message,
                     '',
                     `buy ${t.item} x${t.count} failed (${r.reason}, got ${r.amountBought}): ${r.message}; ${coins} coins left`,
                     failCode(r),
-                    shelfEmpty(ctx.state(), t, r.reason) && { held: held[n]! },
+                    shelfEmpty(ctx.state(), t, r) && state,
                 );
                 failed ??= short;
             }
         }
-        if (failed) break;
     }
     ctx.memory.coinsSpent += Math.max(0, start.coins - coins);
-    if (over >= 0) failed ??= { kind: 'fail', message: refusals[over]! };
+    if (over >= 0) {
+        const dear = noteLack(ctx, state, trades[over]!, held[over]!);
+        failed = fail(ctx, trades[over]!, held[over]!, { fail: refusals[over]!, dear });
+    }
     if (failed) return failed;
     ctx.memory.tradesMade += trades.length;
     ctx.memory.inFlight = null;
@@ -551,8 +625,8 @@ function* performTrade(ctx: Ctx, t: Trade, stepStart: number): Op<Ending | null>
     if (moved <= 0) {
         const refusal = priceRefusal(state, t);
         if (refusal) {
-            if (t.kind === 'buy') noteLack(ctx, t, start.held[0]!);
-            return { kind: 'fail', message: refusal };
+            const dear = t.kind === 'buy' && noteLack(ctx, state, t, start.held[0]!);
+            return fail(ctx, t, start.held[0]!, { fail: refusal, dear });
         }
     }
     ctx.memory.inFlight = start;
@@ -591,10 +665,10 @@ function* performRemaining(ctx: Ctx, stepStart: number): Op<Ending | null> {
             return null;
         }
     }
-    if (ctx.memory.soldOut.length && ctx.memory.waited < ctx.params.patience) {
-        ctx.memory.waiting = true;
-        ctx.memory.waiting = yield* awaitRestock(ctx, stepStart);
-    }
+    const { memory } = ctx;
+    // set anew each time: a guard that cut the last tick of the patience leaves it on
+    memory.waiting = memory.soldOut.length > 0 && memory.waited < ctx.params.patience;
+    if (memory.waiting) memory.waiting = yield* awaitRestock(ctx, stepStart);
     return null;
 }
 
@@ -604,6 +678,9 @@ const lineOf = (s: BotWorldState, item: string) =>
 /** What a sold-out purchase still wants to count as made. */
 const stillShort = (ctx: Ctx, { trade: t, held }: SoldOut): number =>
     (t.minCount ?? t.count) - Math.max(0, countItems(ctx.state(), exactName(t.item)) - held);
+
+/** The server's refusals (shop.rs2 buy_item) that are the account's to cure, not the shelf's. */
+const NO_WAIT_HELPS = /enough coins|enough inventory space/i;
 
 /**
  * Waits at the open shop for the sold-out lines and buys each unit as it comes back: the shop shows its shelf as it is at
@@ -632,13 +709,25 @@ function* awaitRestock(ctx: Ctx, stepStart: number): Op<boolean> {
             if (!line?.count || priceRefusal(ctx.state(), o.trade)) continue;
             o.wait!.cameAt = memory.waited;
             const { tick } = ctx.state();
+            const cursor = messageCursor(ctx.state());
             const coins = countItems(ctx.state(), COINS);
-            const r = yield* buy(ctx, exactName(o.trade.item), Math.min(line.count, stillShort(ctx, o)));
-            memory.waited += Math.max(0, ctx.state().tick - tick);
-            memory.coinsSpent += Math.max(0, coins - countItems(ctx.state(), COINS));
+            let r: BuyResult;
+            try {
+                r = yield* buy(ctx, exactName(o.trade.item), Math.min(line.count, stillShort(ctx, o)));
+            } finally {
+                // also when a guard cuts it
+                memory.waited += Math.max(0, ctx.state().tick - tick);
+                memory.coinsSpent += Math.max(0, coins - countItems(ctx.state(), COINS));
+            }
             yield* log(`${o.trade.item} is back: ${r.message}`);
-            // no coins, no room, or not safe to buy: no wait changes that. On an empty shelf another player was quicker.
-            if (!r.ok && ctx.state().shop.isOpen && lineOf(ctx.state(), o.trade.item)?.count) return false;
+            if (r.ok) continue;
+            // No coins, no room, or not safe to buy: no wait changes that. For any other reason another player was quicker.
+            const code = failCode(r);
+            const why = systemMessagesSince(ctx.state(), cursor).find(m => NO_WAIT_HELPS.test(m.text))?.text;
+            if (code || why) {
+                fail(ctx, o.trade, o.held, { fail: `buy ${o.trade.item}: ${why ?? r.message}`, ...(code && { code }) });
+                return false;
+            }
         }
         memory.soldOut = memory.soldOut.filter(o => stillShort(ctx, o) > 0);
         if (memory.soldOut.length && !ctx.state().shop.isOpen) return yield* shutMidWait(ctx);
@@ -665,9 +754,13 @@ function* awaitRestock(ctx: Ctx, stepStart: number): Op<boolean> {
  */
 function* shutMidWait(ctx: Ctx): Op<boolean> {
     const { tick } = ctx.state();
-    const quiet = yield* wait('the attacker to be gone', s => !isAttacked(s), SHUT_WAIT_TICKS);
-    // never for nothing, so that a shop that will not stay open uses the patience up
-    ctx.memory.waited += Math.max(1, ctx.state().tick - tick);
+    let quiet;
+    try {
+        quiet = yield* wait('the attacker to be gone', s => !isAttacked(s), SHUT_WAIT_TICKS);
+    } finally {
+        // never for nothing, so that a shop that will not stay open uses the patience up; also when a guard cuts it
+        ctx.memory.waited += Math.max(1, ctx.state().tick - tick);
+    }
     return quiet.kind === 'met' && ctx.memory.waited < ctx.params.patience;
 }
 
@@ -688,10 +781,11 @@ function* walkToKeeper(ctx: Ctx): Op<void> {
     yield* log(`walk to ${keeper.name} (${keeper.x},${keeper.z}) to open the shop: ${r.message}`);
 }
 
-const soldOut = (ctx: Ctx) => ({
-    fail: ctx.memory.soldOut.map(o => o.failure).join('; '),
-    code: 'sold-out' as const,
-});
+const soldOut = (ctx: Ctx) =>
+    verdict(ctx) ?? {
+        fail: ctx.memory.soldOut.map(o => o.failure).join('; '),
+        code: 'sold-out' as const,
+    };
 
 export default defineTask({
     name: 'shop',
@@ -725,6 +819,7 @@ export default defineTask({
         short: [],
         soldOut: [],
         lacks: [],
+        failed: new Map(),
         waited: 0,
         waiting: false,
     }),
@@ -732,7 +827,9 @@ export default defineTask({
     silent: SILENT,
     diagnostics(ctx) {
         const lacks = ctx.memory.lacks.flatMap(({ trade: t, held, each }): ShelfLack[] => {
-            const short = t.count - Math.max(0, countItems(ctx.state(), exactName(t.item)) - held);
+            const got = Math.max(0, countItems(ctx.state(), exactName(t.item)) - held);
+            // all that was asked for, which a wait is sized by: one for the minimum alone brings that at best
+            const short = t.count - got;
             return short > 0
                 ? [
                       {
@@ -740,12 +837,14 @@ export default defineTask({
                           item: t.item,
                           short,
                           each,
-                          ...(t.minCount === 0 && { optional: true as const }),
+                          ...(got >= (t.minCount ?? t.count) && { optional: true as const }),
                       },
                   ]
                 : [];
         });
-        return lacks.length ? { diagnostics: { soldOut: lacks } } : {};
+        const failed = failures(ctx);
+        const ended: PurchaseEnd = failed.every(f => f.dear) ? 'dear' : 'other';
+        return lacks.length ? { diagnostics: { soldOut: lacks, ...(failed.length && { ended }) } } : {};
     },
 
     preflight(ctx) {
@@ -839,19 +938,16 @@ export default defineTask({
                 const ending = trip.value;
                 if (!trip.closed.ok) yield* log(`could not close the shop: ${trip.closed.message}`);
                 if (ending?.kind === 'cut-off') {
-                    return CUT_OFFS.missWith(
+                    const failed = CUT_OFFS.missWith(
                         ctx,
                         `${ending.what} cut off ${FAIL_LIMIT} times in a row; last: ${ending.message}`,
                     );
+                    return failed && (verdict(ctx) ?? failed);
                 }
-                // Only with nothing traded: the runner repeats a run that ends so, and would trade the rest twice.
-                const untouched = ctx.memory.coinsSpent === 0 && ctx.memory.coinsReceived === 0;
-                if (ending?.kind === 'fail') {
-                    const told = ending.code && (ending.code !== 'pack-full' || untouched);
-                    return { fail: ending.message, ...(told && { code: ending.code }) };
-                }
+                if (ending?.kind === 'fail') return verdict(ctx) ?? { fail: ending.fail };
                 // The shop modal hides the inventory, so a shop that stays open is a failure.
-                if (!trip.closed.ok) return { fail: `cannot close the shop after trading: ${trip.closed.message}` };
+                if (!trip.closed.ok)
+                    return verdict(ctx) ?? { fail: `cannot close the shop after trading: ${trip.closed.message}` };
                 if (!nextTrade(ctx) && !ctx.memory.waiting && ctx.memory.soldOut.length) return soldOut(ctx);
             },
         },
