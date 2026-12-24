@@ -1,0 +1,288 @@
+{
+    "name": "route-quest-before-watchtower",
+    "purpose": "Quest points route before Watchtower (reports/skill-records/quests.md section 2): levels from quest XP only, The Grand Tree, Tree Gnome Village and Dragon Slayer done; at the bank of Yanille with the Rune scimitar worn and 1000 coins. In the bank what the quest uses: rope (up the wall, and a crossing to Grew), Dragon bones for Toban (plan dragon-bones), Gold bar for Og, Death rune for the city guard, candle and tinderbox for the skavid caves, vials, guam, Bat bones and pestle for the ogre potion, Rune pickaxe for the rock, Dragonfire shield for the enclave; the rest is spare.",
+    "source": {
+        "kind": "generated",
+        "spec": {
+            "position": {
+                "x": 2612,
+                "z": 3092
+            },
+            "skills": {
+                "Attack": 92,
+                "Strength": 97,
+                "Defence": 86,
+                "Prayer": 83,
+                "Woodcutting": 68,
+                "Crafting": 70,
+                "Mining": 64,
+                "Smithing": 87,
+                "Magic": 63,
+                "Thieving": 57,
+                "Herblore": 46,
+                "Firemaking": 30,
+                "Ranged": 36,
+                "Fishing": 58,
+                "Cooking": 54,
+                "Hitpoints": 80,
+                "Fletching": 75,
+                "Agility": 80
+            },
+            "inventory": [
+                {
+                    "id": 995,
+                    "count": 1000
+                }
+            ],
+            "equipment": [
+                {
+                    "id": 1333,
+                    "count": 1,
+                    "slot": 3
+                }
+            ],
+            "bank": [
+                {
+                    "id": 995,
+                    "count": 9000
+                },
+                {
+                    "id": 954,
+                    "count": 3
+                },
+                {
+                    "id": 536,
+                    "count": 1
+                },
+                {
+                    "id": 2357,
+                    "count": 1
+                },
+                {
+                    "id": 560,
+                    "count": 1
+                },
+                {
+                    "id": 36,
+                    "count": 1
+                },
+                {
+                    "id": 590,
+                    "count": 1
+                },
+                {
+                    "id": 227,
+                    "count": 2
+                },
+                {
+                    "id": 249,
+                    "count": 2
+                },
+                {
+                    "id": 530,
+                    "count": 1
+                },
+                {
+                    "id": 233,
+                    "count": 1
+                },
+                {
+                    "id": 1275,
+                    "count": 1
+                },
+                {
+                    "id": 1540,
+                    "count": 1
+                },
+                {
+                    "id": 373,
+                    "count": 30
+                },
+                {
+                    "id": 1215,
+                    "count": 1
+                }
+            ],
+            "varps": {
+                "111": 9,
+                "150": 160,
+                "281": 1000
+            }
+        }
+    },
+    "sha1": "5bb44db97d7ca81c068eeb782394b5a465f09a66",
+    "createdAt": "2026-12-24T19:06:11.604Z",
+    "saveVersion": 6,
+    "summary": {
+        "position": {
+            "x": 2612,
+            "z": 3092,
+            "level": 0
+        },
+        "levels": {
+            "Attack": 92,
+            "Defence": 86,
+            "Strength": 97,
+            "Hitpoints": 80,
+            "Ranged": 36,
+            "Prayer": 83,
+            "Magic": 63,
+            "Cooking": 54,
+            "Woodcutting": 68,
+            "Fletching": 75,
+            "Fishing": 58,
+            "Firemaking": 30,
+            "Crafting": 70,
+            "Smithing": 87,
+            "Mining": 64,
+            "Herblore": 46,
+            "Agility": 80,
+            "Thieving": 57
+        },
+        "current": {
+            "Attack": 92,
+            "Defence": 86,
+            "Strength": 97,
+            "Hitpoints": 80,
+            "Ranged": 36,
+            "Prayer": 83,
+            "Magic": 63,
+            "Cooking": 54,
+            "Woodcutting": 68,
+            "Fletching": 75,
+            "Fishing": 58,
+            "Firemaking": 30,
+            "Crafting": 70,
+            "Smithing": 87,
+            "Mining": 64,
+            "Herblore": 46,
+            "Agility": 80,
+            "Thieving": 57,
+            "Slayer": 1,
+            "Runecraft": 1
+        },
+        "inventory": [
+            {
+                "id": 995,
+                "name": "coins",
+                "count": 1000
+            }
+        ],
+        "worn": [
+            {
+                "id": 1333,
+                "name": "rune_scimitar",
+                "count": 1
+            }
+        ],
+        "bank": [
+            {
+                "id": 995,
+                "name": "coins",
+                "count": 9000
+            },
+            {
+                "id": 954,
+                "name": "rope",
+                "count": 3
+            },
+            {
+                "id": 536,
+                "name": "dragon_bones",
+                "count": 1
+            },
+            {
+                "id": 2357,
+                "name": "gold_bar",
+                "count": 1
+            },
+            {
+                "id": 560,
+                "name": "deathrune",
+                "count": 1
+            },
+            {
+                "id": 36,
+                "name": "unlit_candle",
+                "count": 1
+            },
+            {
+                "id": 590,
+                "name": "tinderbox",
+                "count": 1
+            },
+            {
+                "id": 227,
+                "name": "vial_water",
+                "count": 2
+            },
+            {
+                "id": 249,
+                "name": "guam_leaf",
+                "count": 2
+            },
+            {
+                "id": 530,
+                "name": "bat_bones",
+                "count": 1
+            },
+            {
+                "id": 233,
+                "name": "pestle_and_mortar",
+                "count": 1
+            },
+            {
+                "id": 1275,
+                "name": "rune_pickaxe",
+                "count": 1
+            },
+            {
+                "id": 1540,
+                "name": "antidragonbreathshield",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 30
+            },
+            {
+                "id": 1215,
+                "name": "dragon_dagger",
+                "count": 1
+            }
+        ],
+        "varps": {
+            "4": -1,
+            "9": -1,
+            "13": -1,
+            "16": -1,
+            "28": -1,
+            "41": -1,
+            "54": -1,
+            "55": -1,
+            "56": -1,
+            "64": -1,
+            "104": -1,
+            "111": 9,
+            "119": -1,
+            "120": -1,
+            "121": -1,
+            "123": -1,
+            "126": -1,
+            "150": 160,
+            "163": -1,
+            "181": -1,
+            "205": -1,
+            "209": -1,
+            "217": -1,
+            "218": -1,
+            "257": -1,
+            "275": -1,
+            "276": -1,
+            "281": 1000,
+            "284": -1
+        },
+        "ironman": null
+    }
+}
