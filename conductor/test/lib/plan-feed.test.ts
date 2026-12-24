@@ -39,6 +39,8 @@ interface Setup {
     /** A Guard hits the bot from its first sight of the open bank on. */
     ambush?: boolean;
     poisoned?: boolean;
+    /** Food whose bite heals nothing. */
+    dud?: string;
     /** Ticks the bot plays at most. */
     limit?: number;
     edit?: (s: BotWorldState) => BotWorldState;
@@ -53,6 +55,7 @@ function varrockWest({
     stuckCloses = 0,
     ambush = false,
     poisoned = false,
+    dud,
     edit = s => s,
 }: Setup) {
     const ids = new Map([...Object.keys(bank), ...Object.keys(pack)].map((name, i) => [name, 40_000 + i]));
@@ -126,7 +129,7 @@ function varrockWest({
                     held.splice(held.indexOf(name), 1);
                     seen.eaten.push(name);
                     now.fed = tick;
-                    now.hp = Math.min(99, now.hp + foodHeal(name));
+                    now.hp = Math.min(99, now.hp + (name === dud ? 0 : foodHeal(name)));
                 });
             }
             default:
@@ -441,15 +444,42 @@ describe('a fetch by a hurt bot', () => {
         expect((await farHurt(20)).ran).toEqual(['stock']);
     });
 
-    test('of a load that is only what the plan needs: it rests before it is in the pack', async () => {
-        for (const hp of [1, 20, 40]) {
-            const { ran, seen } = await play({ hp, bank: { Swordfish: 15 } }, loads(lostCity, here));
-            expect(ran).toEqual([HEAL_PHASE]);
+    test.each([null, { Swordfish: 0 }, undefined])(
+        'of a load that is only what the plan needs: it rests before it is in the pack (record %p)',
+        async record => {
+            for (const hp of [1, 20, 40]) {
+                const { r, seen, held } = await play({ hp, bank: { Swordfish: 15 } }, loads(lostCity, here), record);
+                expect(r.runs.map(x => x.phase)).not.toContain('stock');
+                expect(seen.eaten).toEqual([]);
+                expect(held()).toEqual([]);
+            }
+        },
+    );
+
+    test('one fish over it is eaten and not rested for, above the share the plan heals under too', async () => {
+        const { ran, seen, held } = await play({ hp: 40, bank: { Swordfish: 16 } }, loads(lostCity, here));
+        expect(ran.at(-1)).toBe('stock');
+        expect(seen.eaten).toEqual(['Swordfish']);
+        expect(held()).toHaveLength(15);
+    });
+
+    test('a kebab over it that heals nothing does not let the guard eat into it', async () => {
+        const { ran, seen } = await play({ hp: 43, bank: { Kebab: 6 }, dud: 'Kebab' }, loads(recut, here));
+        expect(ran).not.toContain('stock');
+        expect(seen.eaten).toEqual(['Kebab']);
+    });
+
+    test('with none of the food the plan needs in the bank it fetches at once', async () => {
+        for (const bank of [{ Knife: 3 }, { Trout: 8, Knife: 3 }] as Record<string, number>[]) {
+            const { ran, seen } = await play({ hp: 20, bank }, loads(lostCity, here));
+            expect(ran.filter(x => x !== HEAL_PHASE)[0]).toBe('stock');
             expect(seen.eaten).toEqual([]);
         }
-        const { ran, seen } = await play({ hp: 1, bank: { Swordfish: 40 } }, loads(lostCity, here));
-        expect(ran[0]).toBe('stock');
-        expect(seen.eaten.length).toBeGreaterThan(3);
+    });
+
+    test('plenty in the bank and no slot free: it fetches, and does not rest', async () => {
+        const { ran } = await play({ hp: 20, pack: { Rope: 26 }, bank: { Swordfish: 40 } }, loads(lostCity, here));
+        expect(ran).toContain('stock');
     });
 });
 
