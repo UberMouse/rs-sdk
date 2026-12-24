@@ -814,7 +814,7 @@ const DIALOG = 'dialog';
 /** questPlan for the quest `id` with `steps` compiled to its phases. */
 export function questSteps(
     id: string,
-    { steps, fails, dialog: opens, flags, progress, ...def }: QuestStepsDef,
+    { steps, fails, dialog: opens, flags, progress, lacks: short, ...def }: QuestStepsDef,
 ): PlanDef {
     if (flags && progress) throw new Error('questSteps takes flags or progress, not both');
     const planFails = fails && failsOf(fails);
@@ -826,6 +826,8 @@ export function questSteps(
     const tags = flags && Object.entries(flags).map(([tag, f]) => [tag, toCond(f)] as const);
     return questPlan(id, {
         ...def,
+        // Before the journal is read a quest begun looks as if nothing was done, and what it took already as still wanted.
+        ...(short && { lacks: v => (view.started(v, id) && v.journalAge(id) === undefined ? [] : short(v)) }),
         phases,
         ...(tags ? { progress: v => progressFlags(v, id, tags) } : progress ? { progress } : {}),
     });

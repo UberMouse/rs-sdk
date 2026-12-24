@@ -930,6 +930,25 @@ const rail = async (name: string) => {
     return { onFail: p.onFail, maxFails: p.maxFails };
 };
 
+const tabAt = (quest: string, journalAge?: number) =>
+    ({
+        quest: () => quest,
+        started: () => quest === 'started',
+        questDone: () => quest === 'done',
+        journalAge: () => journalAge,
+    }) as unknown as PlanView;
+describe('what a quest plan lacks', () => {
+    const plan = questSteps(ID, { name: 'qs', steps: [cont('a')], lacks: () => ['Candle (a shop)'] });
+    test('is not asked of a quest begun before its journal was read', () => {
+        expect(plan.lacks!(tabAt('started'))).toEqual([]);
+        expect(plan.lacks!(tabAt('started', 0))).toEqual(['Candle (a shop)']);
+        expect(plan.lacks!(tabAt('none'))).toEqual(['Candle (a shop)']);
+    });
+    test('is no part of a plan that says none', () => {
+        expect(questSteps(ID, { name: 'qs', steps: [cont('a')] })).not.toHaveProperty('lacks');
+    });
+});
+
 describe('plague-city rails', () => {
     test('a climb refused because the manhole closed hands back to the opening step', async () => {
         expect(await rail('manhole-down')).toEqual({ onFail: 'continue', maxFails: 4 });

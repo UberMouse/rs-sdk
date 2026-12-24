@@ -196,6 +196,10 @@ export function play<B>(q: PaperQuest<B>, from: Paper<B>): Played<B> {
         const v = viewAt(q, w);
         if (q.plan.until!(v)) return end();
         const { run } = w;
+        // as the runner does before every phase, the first one included
+        const lacks = q.plan.lacks?.(v) ?? [];
+        if (lacks.length)
+            return end(`plan needs ${lacks.join(', ')} at (${w.at.join(',')}) with ${JSON.stringify(w.bits)}`);
         const where = `at (${w.at.join(',')}) with ${JSON.stringify(w.bits)} holding ${w.pack.join(' ')}; last ${path.slice(-6).join(' ')}`;
         const optOf = (name: string) => q.plan.phases.find(p => p.name === name)!;
         // a failed phase that is not to be tried again at once sits one selection out

@@ -781,12 +781,34 @@ describe('watchtower from every state of a run', () => {
         expect(path.slice(once, again)).toContain('explain');
         expect(tries).toBe(4);
     });
+    test('a route that knows the bank from the start, which has no second one of what the quest took', () => {
+        const once = ['Dragon bones', 'Gold bar', 'Death rune'];
+        const packs = whole.states.map(s => s.world.pack.map(shown));
+        const short = new Map(
+            whole.states.map((s, i) => [
+                s.world.run.tick,
+                once.filter(o => !packs[i]!.includes(o) && packs.slice(0, i).some(p => p.includes(o))),
+            ]),
+        );
+        expect([...short.values()].at(-1)).toEqual(once);
+        const knowing = (w: W, tick: number) => {
+            w.bits.sawBank = true;
+            w.bits.short = short.get(tick)!;
+            return w;
+        };
+        expect(
+            stuck(w => [knowing(restarted(watchtower, w), w.run.tick), knowing(dead(watchtower, w), w.run.tick)]),
+        ).toEqual([]);
+    }, 60_000);
     test('short of a second kit, all that is missing is named at once, with where it comes from', () => {
         const w = dead(watchtower, whole.states.find(s => s.phase === 'gate2-first')!.world);
         w.at = [2612, 3092, 0];
         w.bits.short = ['Candle', 'Gold bar', 'Dragonfire shield'];
         expect(plan.lacks!(viewAt(watchtower, w))).toEqual([]);
         w.bits.sawBank = true;
+        // the stage is not known yet
+        expect(plan.lacks!(viewAt(watchtower, w))).toEqual([]);
+        w.run.journal = watchtower.journal(w);
         expect(plan.lacks!(viewAt(watchtower, w))).toEqual([
             'Gold bar (a gold ore smelted)',
             'Candle (3 gp, Candle Shop, Catherby)',

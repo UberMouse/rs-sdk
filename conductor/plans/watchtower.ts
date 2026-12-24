@@ -234,7 +234,10 @@ const KIT: [what: Withdraw[], lacks: Cond][] = [
     // The guard is paid once the words are learnt. Whether he was is not in the journal: after a restart he is asked before a
     // missing bar stops anything.
     [one('Gold bar'), all(not(spoke), not(gate1Paid), v => !fluent(v) || gate1Asked(v), '!Gold bar')],
-    [upToOne('Gold bar'), all(not(spoke), not(gate1Paid), v => fluent(v) && !gate1Asked(v), '!Gold bar')],
+    [
+        upToOne('Gold bar'),
+        all(not(spoke), not(gate1Paid), v => fluent(v) && !gate1Asked(v) && v.bank('Gold bar') !== 0, '!Gold bar'),
+    ],
     [one('Death rune'), all(not(mapped), '!Death rune')],
     [one('Candle'), all(cavesDue, not(lit), '!Candle')],
     [one('Tinderbox'), all(cavesDue, not(lit), '!Tinderbox')],
