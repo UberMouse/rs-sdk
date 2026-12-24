@@ -48,12 +48,14 @@ import {
     within,
 } from '@conductor/plans/lib/quest-steps';
 import { owned, xpOf } from '@conductor/plans/lib/ironman';
+import { doseGiven, RAZMIRE as RAZMIRE_SHELF, VIAL_POOL } from '@conductor/plans/lib/shelves';
 import { nearNpc } from '@conductor/plans/lib/view';
 import bankTask from '@conductor/tasks/bank';
 import fill from '@conductor/tasks/fill';
 import herblore from '@conductor/tasks/herblore';
 import firemaking from '@conductor/tasks/firemaking';
 import items from '@conductor/tasks/items';
+import disengage from '@conductor/tasks/disengage';
 import journal from '@conductor/tasks/journal';
 import pickup from '@conductor/tasks/pickup';
 import shop from '@conductor/tasks/shop';
@@ -146,6 +148,8 @@ export const MOVERS = [
     'razmire-job',
     'razmire-job-serum',
     'shades',
+    'shades-count',
+    'stray-shade',
     'razmire-remains',
     'razmire-remains-serum',
     'ulsquire-remains',
@@ -164,6 +168,9 @@ const noSerumYet = stageIs(ID, 'mortton_not_started', 'mortton_read_diary');
 const toJob = stageIs(ID, 'mortton_made_serum');
 const hunting = stageIn(ID, 'mortton_kill_shades', 'mortton_killed_4_shades');
 const hunted = stageIs(ID, 'mortton_killed_5_shades');
+/** The journal tells every kill: read since the last thing done but a look for shades, which kills none, however it ended. */
+const readSince: Cond = v => v.journalAge(ID) === 0 || v.last?.phase === 'look-for-shades';
+const fighting: Cond = v => inFight(v.state);
 const toUlsquire = stageIs(ID, 'mortton_shades_to_razmire');
 const askTemple = stageIs(ID, 'mortton_shades_to_ulsquire');
 const building = stageIn(ID, 'mortton_ulsquire_temple', 'mortton_rebuild_temple');
@@ -259,11 +266,20 @@ const oilDue = all(
  * What a new run would walk to Mort'ton to ask: kept only where it is certain. A plain talk can read wrong: a dose from just
  * before a restart still works, or the talk failed for another reason.
  */
-const KEPT = ['razmire-cured', 'razmire-ill', 'table-searched'];
+const KEPT = ['razmire-cured', 'razmire-ill', 'table-searched', 'razmire-untreated'];
 /** Razmire is cured for good: a holy dose was given, or he answered a plain talk. */
 const razmireHoly: Cond = v => v.count('razmire-holy') + v.count('razmire-cured') > 0;
 /** The last page a talk to him ends with while he is sick (afflicted.rs2). */
 const RAZMIRE_ILL = /^Afflicted\(Razmire\) .*doesn't make any sense at all/;
+/** He took a holy dose. That he answered a talk is no proof while a plain dose of ours still works. */
+const razmireCured: Cond = v => v.count('razmire-cured') > 0;
+/** Tries to give it him before the leg goes on without. */
+const CURE_TRIES = 3;
+/** This run gave him a plain dose: a talk he answers may be that one's doing. */
+const plainGiven: Cond = v =>
+    v.runs('razmire-job-serum') + v.runs('razmire-remains-serum') + v.runs('razmire-cure') > 0;
+/** Talks that woke him and count as progress, in all: two for each of the twelve trips of TRIP_SETS from Crafting 70 to 99. */
+const WAKES_COUNTED = 24;
 const razmireSick: Cond = v => v.count('razmire-sick') + v.count('razmire-ill') > 0;
 /** The bank may hold some: not looked at yet, or seen there. */
 const banked = (v: PlanView, item: ItemSpec) => (v.bank(item) ?? 1) > 0;
@@ -273,10 +289,47 @@ const noTarromin = all(
     v => v.count('table-searched') > 0,
     v => !banked(v, 'Tarromin') && (v.count('herbs-looked') > 0 || !banked(v, GRIMY)),
 );
+/** The tries are used up and he has none of it: his shop is shut, and what is held may still open it for a new run. */
+const razmireUntreated = all(
+    any(toTell, finished(ID)),
+    not(done99),
+    holySerum.some,
+    not(razmireHoly),
+    v => v.runs('razmire-cure-holy') >= CURE_TRIES,
+);
+/** An earlier run ended so too: no third one, the shop is given up. */
+const untreatedAgain = all(razmireUntreated, v => v.count('razmire-untreated') > 0);
 /** The last dose went to Razmire: the temple is worked to the end with Ulsquire never told, his XP made there too. */
-const untold = all(toTell, razmireHoly, noTarromin);
-/** One holy dose and no other: Razmire's, or his shop shuts for good. */
-const lastHoly = all(holySerum.is(1), serum.none, not(razmireHoly));
+const untold = all(toTell, razmireHoly, holySerum.none, serum.none, noTarromin);
+/** The first holy dose is Razmire's, before Ulsquire's and before the leg may end: his shop shuts for good without. */
+const razmireOwed = all(
+    any(toTell, finished(ID)),
+    holySerum.some,
+    not(razmireCured),
+    v => v.runs('razmire-cure-holy') < CURE_TRIES,
+);
+// ---- Vials for Herblore, in passing at the leg's end (about 45 ticks): Aemad's shelf was bare at nearly every visit ----
+/** Fewer are not worth the way. */
+const LEAST_VIALS = 9;
+const VIALS_ASKED = 'pool-asked';
+const VIALS_MISSED = 'pool-missed';
+const VIAL_PRICE = RAZMIRE_SHELF.sells['Vial of water']!;
+/** What the pool lacks, as the slots and the coins allow. */
+const poolLacks = (v: PlanView) =>
+    Math.min(VIAL_POOL - owned(v, 'Vial of water') - owned(v, 'Vial'), v.free, Math.floor(v.inv('Coins') / VIAL_PRICE));
+/** Only at 99, with the shop open to this account by a cure for good, and the bank's Vials known. Beside him the load is filled up. */
+const poolDue = all(
+    done99,
+    inTown,
+    shopOpen,
+    razmireHoly,
+    not(razmireOwed),
+    v => v.level('Herblore') < 99,
+    v => v.bank('Vial of water') !== undefined,
+    v => v.count(VIALS_ASKED) === 0 && v.count(VIALS_MISSED) < 3,
+    v => poolLacks(v) >= (atRazmire(v) && razmireUp(v) ? 1 : LEAST_VIALS),
+);
+const missedVials = (r: { status: string }) => (r.status === 'done' ? [] : [VIALS_MISSED]);
 const vialDue = all(
     shopOpen,
     not(finished(ID)),
@@ -458,6 +511,7 @@ export const MORTTON_DEAD_ENDS = {
     'no-serum': any(serumLost, ashesLost, stranded, unanswered),
     'no-coins': broke,
     'shelves-empty': shelvesEmpty,
+    'razmire-untreated': untreatedAgain,
 };
 
 const topUp = (name: string, count: number) => ({
@@ -549,28 +603,31 @@ const KEEP = [
     ...[4, 3, 2, 1].flatMap(n => [`Serum 207 (${n})`, `Serum 207(p) (${n})`]),
 ];
 
+/**
+ * Tries in a row of a cure or a talk with either man: another player's talk, a cut-off, or no way to him where he has wandered.
+ * After each failure `cure-again` waits: a step that failed is passed over for a turn, in which nothing else may be due.
+ */
+const MAN_TRIES = 6;
+const MAN_STEPS: string[] = ['razmire-cure-holy', 'razmire-cure'];
 /** Cures `man` with the best dose held, and answers with `ch`: a plain talk while he is cured. */
 const cured = (name: string, man: 'Razmire' | 'Ulsquire', when: Cond, ch: string[]) => {
     const [up, sick, spot, well] =
         man === 'Razmire'
             ? [razmireUp, 'Afflicted(Razmire)', RAZMIRE, 'Razmire Keelgan']
             : [ulsquireUp, 'Afflicted(Ulsquire)', ULSQUIRE, 'Ulsquire Shauncy'];
+    MAN_STEPS.push(name, `${name}-holy`, `${name}-serum`);
     return [
-        talk(name, who(well, spot), all(when, up), { ch, skip: 4 }),
-        // Only the holy serum cures for good: the last dose is for Razmire, whose shop is asked for to the end.
+        talk(name, who(well, spot), all(when, up), { ch, skip: MAN_TRIES }),
+        // Only the holy serum cures for good: the first dose is for Razmire, whose shop is asked for to the end and after.
         give(
             `${name}-holy`,
             sick,
             '^Serum 207\\(p\\)',
             spot,
-            all(
-                when,
-                not(up),
-                man === 'Razmire' ? holySerum.some : any(holySerum.ge(2), all(holySerum.some, razmireHoly)),
-            ),
-            { ch, skip: 4 },
+            all(when, not(up), man === 'Razmire' ? holySerum.some : all(holySerum.some, not(razmireOwed))),
+            { ch, skip: MAN_TRIES },
         ),
-        give(`${name}-serum`, sick, '^Serum 207 \\(', spot, all(when, not(up), serum.some), { ch, skip: 4 }),
+        give(`${name}-serum`, sick, '^Serum 207 \\(', spot, all(when, not(up), serum.some), { ch, skip: MAN_TRIES }),
     ];
 };
 /** All the ground the town's twenty-odd shadows roam: they walk 30 tiles from where they rise. */
@@ -602,7 +659,7 @@ export default questSteps(ID, {
         "Herbi Flax's diary read (plans/serum-diary.ts)": v => v.quest(ID) !== 'none',
     },
     // setsLeft counts the quest's reward, so the quest is done before 99 unless Crafting was trained some other way.
-    until: done99,
+    until: all(done99, not(razmireOwed), not(poolDue)),
     deadEnds: MORTTON_DEAD_ENDS,
     mayLogOut,
     keptCounts: KEPT,
@@ -625,9 +682,53 @@ export default questSteps(ID, {
             // Asked once and found so: a failure that tells something. Taken for an idle one it hides the dead end behind it (lib/plan/rails.ts).
             Number(razmireSick(v)),
             v.count('razmire-silent'),
+            Number(untreatedAgain(v)),
+            // undone by another player each time: asked again, till eight in a row changed nothing else (rails.ts) or, with
+            // failed talks between, these are used up
+            Math.min(WAKES_COUNTED, v.count('razmire-woken')),
+            // a talk that woke him and was undone by another player ends the errand for Vials, not the plan
+            v.count(VIALS_MISSED),
             Math.min(1, v.count('table-searched')),
         ].join('|'),
     steps: [
+        // First: at 99 nothing else of the leg is due any more.
+        go('pool-walk', [RAZMIRE[0], RAZMIRE[1]], [poolDue, not(atRazmire)], { tol: 1, retry: 4, counts: missedVials }),
+        raw(c =>
+            phase(
+                shop,
+                v => ({
+                    npc: RAZMIRE_SHELF.npc,
+                    trade: RAZMIRE_SHELF.trade!,
+                    buy: [
+                        {
+                            item: 'Vial of water',
+                            count: Math.max(1, poolLacks(v)),
+                            minCount: 0,
+                            maxUnitPrice: VIAL_PRICE,
+                        },
+                    ],
+                    patience: 0,
+                }),
+                {
+                    name: 'pool-vials',
+                    when: v => c.stage.every(x => x(v)) && poolDue(v) && razmireUp(v),
+                    counts: r => [r.status === 'done' ? VIALS_ASKED : VIALS_MISSED],
+                    onFail: 'retry',
+                    maxFails: 4,
+                },
+            ),
+        ),
+        talk('pool-wake', who('Afflicted(Razmire)', RAZMIRE), poolDue, {
+            ch: [THANKS],
+            retry: 4,
+            counts: () => [VIALS_MISSED], // done or not: others may turn him again
+        }),
+        // The first time no dead end, after which the glass leg would finish Crafting: a new run has its own tries.
+        task('razmire-untreated', wait, { ticks: 1, orFail: true }, [razmireUntreated, not(untreatedAgain)], {
+            once: true,
+            counts: () => ['razmire-untreated'],
+        }),
+        task('untreated-again', wait, { ticks: 1 }, untreatedAgain),
         // Reads what he answered the talk before it: `counts` sees the state a phase starts from.
         task('stranded', wait, { ticks: 1 }, stranded, {
             counts: (_, v) => (v.said(RAZMIRE_ILL, 500) ? ['razmire-ill'] : []),
@@ -833,7 +934,11 @@ export default questSteps(ID, {
             pray: true,
             until: remains.ge(5),
         }),
-        fight('shades-count', 'Loar Shadow', SHADES, [hunting, remains.ge(5), shadeSeen], {
+        // A stray one may be on the bot when the last falls, and no journal is read in a fight: a count now would start the
+        // next. Each run ends by itself: one that is not dead by then, or hits a bot with no food, is walked away from.
+        // A third run in a row that fails ends the plan.
+        task('stray-shade', disengage, {}, [hunting, remains.ge(5), not(readSince), fighting], { skip: 3 }),
+        fight('shades-count', 'Loar Shadow', SHADES, [hunting, remains.ge(5), readSince, shadeSeen], {
             skip: 4,
             p: { ...SHADE_FIGHT, kills: 1 },
             pray: true,
@@ -942,26 +1047,31 @@ export default questSteps(ID, {
             when: v =>
                 shopDue(v) &&
                 !razmireUp(v) &&
+                !razmireOwed(v) &&
                 !unanswered(v) &&
                 (razmireHoly(v) ||
                     (holySerum(v) === 0 && !razmireSick(v) && (toTell(v) || oiled(v) || v.questDone(ID)))),
             counts: (r, v) =>
                 r.status === 'done'
-                    ? ['razmire-holy']
+                    ? ['razmire-woken', ...(plainGiven(v) ? [] : ['razmire-holy'])]
                     : ['razmire-sick', ...(razmireHoly(v) && v.lastDone('dead-end') ? ['razmire-silent'] : [])],
         })),
         raw(c => ({
-            ...give('razmire-cure-holy', 'Afflicted(Razmire)', '^Serum 207\\(p\\)', RAZMIRE, undefined, {
-                ch: [THANKS],
-                skip: 4,
-            })(c)[0]!,
-            when: v =>
-                // read as cured, and sick after all when asked again: the count was wrong, the dose is his
-                (!razmireHoly(v) || v.lastFailed('razmire-wake')) &&
-                (shopDue(v) || (toTell(v) && lastHoly(v))) &&
-                !razmireUp(v) &&
-                holySerum(v) > 0,
-            counts: r => (r.status === 'done' ? ['razmire-cured'] : []),
+            // well through another player's dose he takes ours all the same
+            ...give(
+                'razmire-cure-holy',
+                /^(Afflicted\(Razmire\)|Razmire Keelgan)$/,
+                '^Serum 207\\(p\\)',
+                RAZMIRE,
+                undefined,
+                {
+                    ch: [THANKS],
+                    skip: MAN_TRIES,
+                },
+            )(c)[0]!,
+            when: razmireOwed,
+            // cut off after the dose went in, he is cured all the same
+            counts: r => (r.status === 'done' || doseGiven(r, 'Serum 207(p)') ? ['razmire-cured'] : []),
         })),
         give(
             'razmire-cure',
@@ -969,7 +1079,7 @@ export default questSteps(ID, {
             '^Serum 207 \\(',
             RAZMIRE,
             [shopDue, not(razmireUp), holySerum.none, serum.some],
-            { ch: [THANKS] },
+            { ch: [THANKS], skip: MAN_TRIES },
         ),
 
         // ---- Ulsquire ----
@@ -1002,6 +1112,8 @@ export default questSteps(ID, {
         ),
         // The journal cannot be read in a fight or under an open box: a stray shade is killed by the bot hitting back.
         task('interrupted', wait, { ticks: 5 }, [started(ID), v => inFight(v.state) || v.state.modalOpen]),
+        // He wanders on meanwhile, or the other player is done with him.
+        task('cure-again', wait, { ticks: 5 }, v => v.lastFailed(...MAN_STEPS)),
         // A dead end (`deadEnds`); and after a failed wake, a turn before Razmire is asked a second time.
         task(
             'dead-end',

@@ -10,7 +10,7 @@ import { ticksSinceFlick } from '../../lib/prayer-flick';
 import { wantsToEat } from '../../lib/eat-step';
 import { lowForAttackers } from '../../lib/interrupts';
 import { findSkill } from '../../lib/util';
-import { type CombatParams, type Ctx, DROP_LAG_TICKS, KILL_LOOT_WINDOW_TICKS, kindOf } from './params';
+import { type CombatParams, type Ctx, DROP_LAG_TICKS, isWanted, KILL_LOOT_WINDOW_TICKS } from './params';
 import { countBones, killDropItems, lootNames, roomOwed, stillListed, waitsForDrops, wantedGroundItems } from './loot';
 import { fighting, pickTarget, targetEnded, taskCompleted } from './targets';
 
@@ -58,16 +58,16 @@ function maybeLastOfTask(ctx: Ctx, s: BotWorldState): boolean {
     if (!ctx.params.stopOnTaskComplete) return false;
     if (taskCompleted(s, ctx.startTick)) return true;
     const { swing, ground } = ctx.memory;
-    if (!ground.lastKill || kindOf(ground.lastKill.name) !== kindOf(ctx.params.target)) return false;
+    if (!ground.lastKill || !isWanted(ground.lastKill.name, ctx.params)) return false;
     return swing.killTick !== ground.lastKill.tick || slayerXp(s) <= swing.slayerXp;
 }
 
 /** The last kill was the last of `kills`, counted yet or not. */
 function lastOfKills(ctx: Ctx, s: BotWorldState): boolean {
-    const { kills, target } = ctx.params;
+    const { kills } = ctx.params;
     if (kills === undefined) return false;
     const e = ctx.memory.fightTarget;
-    const pending = e && targetEnded(s, e) && kindOf(e.name) === kindOf(target) ? 1 : 0;
+    const pending = e && targetEnded(s, e) && isWanted(e.name, ctx.params) ? 1 : 0;
     return ctx.memory.kills + pending >= kills;
 }
 

@@ -447,6 +447,52 @@ describe('slayer-master: check (the gem)', () => {
         ]);
     });
 
+    /** The gem read with a dragon on the bot from the `from`-th state on; `pages` the gem shows, none when it never opens. */
+    const attacked = async (from: number, pages: Page[]) => {
+        const read = script(pages, gemOpens);
+        const timeline = gem.series(200, (w, i) =>
+            i < from
+                ? w
+                : w.player({ inCombat: true, lastDamageTick: i }).npcBeside('Black dragon', { attacking: true }),
+        );
+        const start = gem.build().tick;
+        const { result, driver } = await simulate(slayerMaster, {
+            params: { mode: 'check' },
+            timeline,
+            ...(pages.length && { react: read.react }),
+        });
+        return { ...result, ticks: driver.state().tick - start };
+    };
+    const PAGES = [
+        GEM_OPEN,
+        pick('How am I doing so far?', 'Nothing really.'),
+        cont("You're currently assigned to kill hill giants; only 17 more to go."),
+        pick('Got any tips for me?', "That's all thanks."),
+        null,
+    ];
+
+    describe('attacked while it reads', () => {
+        test('before the gem has opened, it ends at once: the plan gets the bot away and asks again', async () => {
+            const r = await attacked(2, []);
+            expect([r.status, r.code]).toEqual(['failed', 'attacked']);
+            expect(r.ticks).toBeLessThanOrEqual(4);
+        });
+
+        test('before the gem has said the task, it ends at once as well', async () => {
+            const r = await attacked(1, PAGES);
+            expect([r.status, r.code]).toEqual(['failed', 'attacked']);
+            expect(r.ticks).toBeLessThanOrEqual(3);
+        });
+
+        test('once the gem has said the task, it ends with it and does not wait for the fight to end', async () => {
+            // On the page that says it, the choice after it, and the last tick of the read.
+            const ends = await Promise.all([5, 7, 13].map(from => attacked(from, PAGES)));
+            expect(ends.map(r => r.status)).toEqual(['done', 'done', 'done']);
+            for (const r of ends) expect(r.reason).toContain('kill hill giants; 17 left');
+            expect(ends.map(r => r.ticks)).toEqual([5, 7, 13]);
+        });
+    });
+
     test('a level-up page left by a killed run is clicked through and the gem still read', async () => {
         const read = script(
             [

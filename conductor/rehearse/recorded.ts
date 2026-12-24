@@ -3,10 +3,12 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { BotWorldState } from '../../sdk/types';
+import { readStage } from '../../wiki/world/quest-facts/match';
 import type { QuestFacts } from '../../wiki/world/quest-facts/types';
 import { EmptyRecordingError, readRecording, recordingFile, StateDecoder } from '../core/drivers/recording';
 import { loadTask } from '../lib/catalog';
 import { type Intent, isIntent, pattern } from '../lib/intents';
+import { journalMemory } from '../lib/journal-memory';
 import { configName } from '../lib/packs';
 import { seededRng } from '../lib/plan-literals';
 import { type QuestProgress, questProgress } from '../lib/quests';
@@ -42,6 +44,8 @@ export interface RecordedPhase {
     unsettled: boolean;
     /** Npcs in view at the start that a script raises. */
     raised: string[];
+    /** The stages the quest could be at, by the journal the run last read before; absent while it had read none. */
+    stages?: readonly number[];
 }
 
 const bag = (items: readonly { id: number; count: number }[]): Bag => {
@@ -132,6 +136,7 @@ export async function recordedPhases(
                 });
             let bank: Bag | undefined;
             let kit: RegExp[] = [];
+            const journal = journalMemory();
             const phases: RecordedPhase[] = [];
             for (const e of events.filter(x => x.type === 'phase-start')) {
                 const file = recordingFile(join(dir, `${e.runId}.ndjson`));
@@ -143,12 +148,14 @@ export async function recordedPhases(
                 let first: BotWorldState | undefined;
                 let last: BotWorldState | undefined;
                 let firstBank: Bag | undefined;
+                const told = journal.text(facts.id);
                 for (const r of records) {
                     if (r.k !== 'p') continue;
                     const s = decoder.decode(r.d, r.x);
                     if (!s.player) continue;
                     first ??= s;
                     last = s;
+                    journal.observe(s);
                     if (!s.bank.isOpen || !s.bank.items.length) continue;
                     firstBank ??= bag(s.bank.items);
                     bank = bag(s.bank.items);
@@ -162,6 +169,7 @@ export async function recordedPhases(
                     continue;
                 }
                 const run = `${bot} ${log.slice(0, 19)}`;
+                const stages = told !== undefined && facts.journal ? readStage(facts.journal, told).stages : undefined;
                 const start = { ...snap(first, facts.id, run), bank: firstBank ?? bank ?? {} };
                 const before = phases.at(-1);
                 if (before) {
@@ -179,6 +187,7 @@ export async function recordedPhases(
                     ends: [snap(last, facts.id, run)],
                     unsettled: true,
                     raised: first.nearbyNpcs.flatMap(n => configName('npc', n.id) ?? []).filter(n => raises.has(n)),
+                    ...(stages?.length && { stages }),
                 });
                 const fetched = (params as { kit?: { item: string | Intent }[] }).kit;
                 if (fetched) kit = fetched.map(k => (isIntent(k.item) ? pattern(k.item) : new RegExp(k.item, 'i')));

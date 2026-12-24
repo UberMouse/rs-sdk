@@ -1,6 +1,10 @@
 // food-stock: the cooked-fish count is a parameter, checked against the bank.
 import { describe, expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { PlanView } from '../../lib/plan';
+import { type LogEvent, parseEvents } from '../../lib/run-logs';
+import { check } from '../../lib/run-watchdog';
 import type { TaskResult } from '../../lib/task';
 import catherbyFallback from '../../plans/catherby-shark-fallback';
 import fly85 from '../../plans/fly-85';
@@ -8,6 +12,10 @@ import { kebabStock } from '../../plans/kebab-stock';
 import { withBareShops } from '../bare-shops';
 import { simulatePlan } from '../simulate';
 import { world } from '../world';
+import ghastFood from '../../plans/ghast-food';
+import goutweedFood from '../../plans/goutweed-food';
+import harpoon99 from '../../plans/harpoon-99';
+import yardFood from '../../plans/yard-food';
 import defaultPlan, { foodStock } from '../../plans/food-stock';
 import slayerFood, { slayerKebabs } from '../../plans/slayer-food';
 
@@ -220,5 +228,33 @@ describe('kebab-stock coins', () => {
         const enough = await runKebabStock(5);
         expect(enough.result.reason).not.toContain('plan requires');
         expect(enough.events.some(e => e.type === 'select' && e.phase === 'bank')).toBe(true);
+    });
+});
+
+type Fish = Record<string, number>;
+const holding = (bank: Fish) => view({ bank, sword: bank.Swordfish ?? 0, shark: bank.Shark ?? 0 });
+const banked = (bank: Fish) =>
+    [defaultPlan, yardFood, ghastFood, goutweedFood, harpoon99].map(p => p.progress!(holding(bank)));
+
+describe('a stock that grows is no loop', () => {
+    /** goutweed-food on the public server (2026-12-24): four loads fished, cooked and banked, and the loop that was said of them. */
+    const played = parseEvents(readFileSync(join(import.meta.dir, '../fixtures/food-loop.ndjson'), 'utf8'));
+    const now = played.at(-1)!.t;
+    const signals = (events: LogEvent[]) => check({ events, now }).map(f => f.signal);
+    /** The run's selections with the progress the plan declares now, of the bank as `of` has it. */
+    const declared = (of: (bank: Fish) => Fish) =>
+        played.map(e =>
+            e.type === 'select' ? { ...e, progress: goutweedFood.progress!(holding(of(e.bank as Fish))) } : e,
+        );
+    test('as recorded, by the reads of its goal, it was one', () => expect(signals(played)).toEqual(['loop']));
+    test('by the food that is banked it is none, and with a bank that stands still it is', () => {
+        expect(signals(declared(bank => bank))).toEqual([]);
+        const first = played.find(e => e.type === 'select')!.bank as Fish;
+        expect(signals(declared(() => first))).toEqual(['loop']);
+    });
+    test('every plan made of it says what its own goal counts', () => {
+        expect(banked({ Tuna: 3, Swordfish: 2 })).toEqual([58, 58, 58, 58, 58]);
+        // the hunt and the goutweed trips eat no Trout
+        expect(banked({ Trout: 10 })).toEqual([70, 70, 0, 0, 0]);
     });
 });

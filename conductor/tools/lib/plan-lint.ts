@@ -125,6 +125,10 @@ export const ONE_TRY: Readonly<Record<string, Readonly<Record<string, string>>>>
         mordred: FIGHT,
         'crate-in': 'a walk that finds no way to the crate gives up after some 330 ticks, and again after as many',
     },
+    'mortton-temple': {
+        'razmire-untreated':
+            'it is there to end the run failed, after three doses that missed him: a new run has its own tries, and its own end so is a dead end',
+    },
     'plague-city': {
         berries: 'stuck on the way to the berries it gives up after some 400 ticks, and again after as many',
     },

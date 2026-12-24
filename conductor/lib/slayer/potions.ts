@@ -124,6 +124,16 @@ export const spareCures = (v: PlanView): Vials => {
 
 const heldCount = (b: Boost, v: PlanView) => doseNames(b).reduce((n, name) => n + v.inv(name), 0);
 const banked = (b: Boost, v: PlanView) => doseNames(b).reduce((n, name) => n + (v.bank(name) ?? 0), 0);
+/**
+ * Vials of a boost for a restock to `per` of each: the Attack ones also fill the slots that the Strength ones, dearer to make, are too few for.
+ * A flicked fight hardly goes to the bank: after the last restock before it a run fought 22,000 ticks, most of them on no boost,
+ * with 78 Attack potions banked (c6fresh2, 2026-12-23).
+ */
+const vialsOf = (b: Boost, v: PlanView, per: number) => {
+    const strength = BOOSTS[0]!;
+    if (b === strength || v.bank('Coins') === undefined) return per;
+    return per + Math.max(0, per - heldCount(strength, v) - banked(strength, v));
+};
 /** Potions of each boost that fit `room` slots: the fish a fight needs come first, so a crowded pack takes fewer, or none. */
 export const potionsPerBoost = (room: number) => Math.max(0, Math.min(PER_TRIP, Math.floor(room / BOOSTS.length)));
 /**
@@ -133,9 +143,9 @@ export const potionsPerBoost = (room: number) => Math.max(0, Math.min(PER_TRIP, 
 export const potionSlots = (v: PlanView, per: number) =>
     v.bank('Coins') === undefined
         ? per * BOOSTS.length
-        : BOOSTS.reduce((n, b) => n + Math.min(per, heldCount(b, v) + banked(b, v)), 0);
+        : BOOSTS.reduce((n, b) => n + Math.min(vialsOf(b, v, per), heldCount(b, v) + banked(b, v)), 0);
 /** Whether a restock to `per` of each keeps the pack's potions; with more than that held it banks them and takes `per` out again. */
-export const potionsKept = (v: PlanView, per: number) => BOOSTS.every(b => heldCount(b, v) <= per);
+export const potionsKept = (v: PlanView, per: number) => BOOSTS.every(b => heldCount(b, v) <= vialsOf(b, v, per));
 /** What the block's own drops brew into Super strength: the roots Slayer drops, on Kwuarm goutweed-potions keeps for them. */
 export const STRENGTH_PAIR = { unf: 'kwuarm', secondary: 'Limpwurt root' };
 const STRENGTH_HERB = 'Kwuarm';
@@ -187,19 +197,20 @@ export const strengthDue = (v: PlanView) =>
  * The restock's withdrawals, best potion first. With room for more than one vial, one part-used vial (so they get used up)
  * and then the fullest: a vial counts the same whatever it holds, and part-used ones alone would set out on a few doses.
  */
-export const potionWithdrawals = (per: number) =>
-    (per > 0 ? BOOSTS : []).flatMap(b =>
-        b.potions.flatMap(p => {
+export const potionWithdrawals = (v: PlanView, per: number) =>
+    (per > 0 ? BOOSTS : []).flatMap(b => {
+        const vials = vialsOf(b, v, per);
+        return b.potions.flatMap(p => {
             const take = (dose: number, count: number) => ({
                 item: `${p.name}(${dose})`,
                 count,
                 upTo: true,
                 fillTo: { items: doseNames(b), count },
             });
-            const partUsed = per > 1 ? DOSES.toReversed().slice(0, -1) : [];
-            return [...partUsed.map(d => take(d, 1)), ...DOSES.map(d => take(d, per))];
-        }),
-    );
+            const partUsed = vials > 1 ? DOSES.toReversed().slice(0, -1) : [];
+            return [...partUsed.map(d => take(d, 1)), ...DOSES.map(d => take(d, vials))];
+        });
+    });
 
 /** The potions to drink a dose of now: held, with half the boost gone or none on, for a task that is not about to end. */
 export const dosesDue = (v: PlanView): string[] => {

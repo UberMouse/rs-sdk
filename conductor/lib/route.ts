@@ -41,7 +41,13 @@ export interface LegSpec {
 }
 
 /** A leg run before its leg, in order, only when the leg is pending and the prep's own `until` is unmet. */
-export type PrepLeg = LegSpec;
+export interface PrepLeg extends LegSpec {
+    /**
+     * The dead end of the leg's plan that says what this prep fetches has run out: with `until` unmet again the leg's preps are played
+     * and the leg goes on, and no failure is recorded.
+     */
+    brings?: string;
+}
 
 export interface Leg extends LegSpec {
     /** Route-level gates checked before the leg (and its preps) start; one unmet stops the route with the bot untouched. */
