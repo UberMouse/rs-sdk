@@ -1,6 +1,7 @@
 import { z } from 'zod/v4';
 import { epilogue, EPILOGUE_GRACE_TICKS, EPILOGUE_TICKS } from '../lib/epilogue';
 import { FLICK_PRAYERS } from '../lib/prayer-flick';
+import { playerAttack } from '../lib/player-guard';
 import { defineTask } from '../lib/task';
 import { stuckWindowMs } from '../lib/stuck-window';
 
@@ -62,6 +63,12 @@ export default defineTask({
     outcomes: {
         'still-attacked': 'Still under attack when the time ran out.',
         poisoned: 'Out of combat but still poisoned: no antipoison was drunk.',
+    },
+    // Before the first look of the player guard, which clicks ahead of the step: one more click would undo one still landing.
+    preflight(ctx) {
+        const now = ctx.state().tick;
+        for (const c of ctx.params.landing ?? []) if (c.at <= now) playerAttack(ctx).clicked(c.at);
+        return null;
     },
     steps: [
         {

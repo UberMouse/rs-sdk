@@ -6,6 +6,7 @@
 // EPILOGUE_TICKS (a done route leg that has a next one, and the first SIGTERM or SIGHUP, get SIGNAL_EPILOGUE_TICKS),
 // plus a logout wait past it when the bot is to be left, and only adds an `epilogue` to the RESULT: the run's status
 // and reason are the run's own.
+// Players that attack come first (lib/player-guard.ts): it gets away from them before anything below is weighed.
 // Every pass while it is hit, the protection prayer against what hits it goes on (protectionAgainst), off again once safe.
 // In order, each pass: eat while HP is under the eat line and food is held; when nothing is attacking any more,
 // wait out the hit-recency window (RECENT_HIT_TICKS without a hit is what makes it `safe`) with no flee or teleport;
@@ -45,7 +46,7 @@ import { dismiss } from '../actions/dismiss';
 import { closeBank, deposit, withBank, withdraw } from '../actions/bank';
 import { EAT_ATTEMPT_TICKS, eat } from '../actions/eat';
 import { collisionPaths, type Pathfinder } from '../actions/paths';
-import { prayerActive, prayerIndex, PRAYERS, setPrayer } from '../actions/prayer';
+import { prayerActive, prayerIndex, PRAYERS, PROTECT_STYLE, setPrayer } from '../actions/prayer';
 import { RETALIATE_TRIES, setAutoRetaliate } from '../actions/retaliate';
 import { closeShop } from '../actions/shop';
 import {
@@ -78,6 +79,7 @@ import { type HitStyle, npcAttack } from './combat-data';
 import { UNDERGROUND_Z } from './connectors';
 import { nearestBank } from './banks';
 import { type Attack, attackWatch } from './exposure';
+import { getAway, playerAttack, playerStyles } from './player-guard';
 import {
     FRESH_HIT_TICKS,
     isPoisoned,
@@ -145,11 +147,7 @@ export const LOSING_FRACTION = 0.15;
 export const EXIT_LEG_TICKS = 30;
 /** Walk tolerance at a flee destination. */
 const FLEE_TOLERANCE = 2;
-const PROTECT: Readonly<Record<HitStyle, string>> = {
-    melee: 'Protect from Melee',
-    ranged: 'Protect from Missiles',
-    magic: 'Protect from Magic',
-};
+const PROTECT: Readonly<Record<HitStyle, string>> = PROTECT_STYLE;
 /** The town teleports tried, in order: no quest needed. */
 const ESCAPE_SPELLS: readonly TeleportName[] = ['lumbridge', 'varrock', 'falador', 'camelot'];
 /** The server refuses a teleport above this Wilderness level. */
@@ -365,18 +363,23 @@ export function threats(s: BotWorldState): BotWorldState['nearbyNpcs'] {
     return [...recentHitters(s), ...facing];
 }
 
-/** The styles (lib/combat-data.ts npcAttack) of the `threats`, in their order. */
-const threatStyles = (s: BotWorldState): HitStyle[] =>
-    threats(s).flatMap(n => {
+/** The styles of the players that attack, then those (lib/combat-data.ts npcAttack) of the `threats`, in their order. */
+const threatStyles = (s: BotWorldState): HitStyle[] => [
+    ...playerStyles(s),
+    ...threats(s).flatMap(n => {
         const all = npcAttack(n.name).styles;
         // An NPC with both hits in melee only beside the bot.
         return (n.distance > 1 ? all.find(x => x !== 'melee') : undefined) ?? all[0] ?? [];
-    });
+    }),
+];
+
+/** Something hits the bot in ranged or magic: standing or a short walk ends no such fight. */
+export const shotAt = (s: BotWorldState): boolean => threatStyles(s).some(style => style !== 'melee');
 
 /** All that may be hitting the bot is known, and hits in a way no protection prayer stops (an aberrant specter). */
 export const unstoppable = (s: BotWorldState): boolean => {
     const all = threats(s).map(n => npcAttack(n.name));
-    return all.length > 0 && all.every(how => how.known && how.styles.length === 0);
+    return playerStyles(s).length === 0 && all.length > 0 && all.every(how => how.known && how.styles.length === 0);
 };
 
 /** The protection prayers (their indices) that stop any of what may be hitting the bot; none with no attacker to read. */
@@ -394,7 +397,7 @@ export function protectionAgainst(s: BotWorldState): number | null {
     const way = wayPrayerAt(s);
     if (way !== null) return way;
     const styles = threatStyles(s);
-    const style = styles.find(x => x !== 'melee') ?? styles[0];
+    const style = playerStyles(s)[0] ?? styles.find(x => x !== 'melee') ?? styles[0];
     const index = style && prayerIndex(PROTECT[style]);
     if (index === undefined) return null;
     const { prayerPoints, prayerLevel } = s.prayers;
@@ -510,7 +513,9 @@ export function* epilogue(
     // The held-dialog watch takes ticks: a hit or a hunter may have arrived during it.
     const now = ctx.state();
     if (!now.player || !now.inGame) return null;
-    if (!endangered(now) && !isPoisoned(now, poisonSeen) && !exposed(now)) return null;
+    const attack = playerAttack(ctx);
+    for (const c of more.landing ?? []) if (c.at <= now.tick) attack.clicked(c.at);
+    if (!endangered(now) && !isPoisoned(now, poisonSeen) && !exposed(now) && !attack.on(now)) return null;
     // Set once an antipoison is drunk here, whatever the messages show yet.
     let cured = false;
     const poisoned = (s: BotWorldState) => !cured && isPoisoned(s, poisonSeen);
@@ -560,7 +565,7 @@ export function* epilogue(
         if (!endangered(s) && !(recentlyHit(s) && !poisonOnly(s))) return null;
         const index = protectionAgainst(s);
         if (index === null || prayerActive(s, index) || s.tick - prayerSentAt < PRAYER_LAND_TICKS) return null;
-        return landing(s, index) ? null : index;
+        return landing(s, index) || ctx.prayerClicked?.(index) ? null : index;
     };
     const protect = function* (): Op<void> {
         const s = ctx.state();
@@ -570,6 +575,7 @@ export function* epilogue(
         const index = protectDue(s);
         if (index === null) return;
         prayerSentAt = s.tick;
+        attack.clicked(s.tick);
         if (!prayed.has(index)) yield* log(`epilogue: praying ${PRAYERS[index]}`);
         prayed.add(index);
         yield* send({ type: 'togglePrayer', prayerIndex: index, reason: `${PRAYERS[index]} on` });
@@ -656,6 +662,16 @@ export function* epilogue(
         if (diedSince(s, startTick)) {
             ended = 'died';
             break;
+        }
+        if (attack.on(s)) {
+            const spare = deadline + (more.overtimeTicks ?? 0) - s.tick;
+            if (spare <= 0) break;
+            const hp = p.hp;
+            const how = yield* getAway(ctx, spare);
+            for (const name of attack.leftOn(ctx.state())) prayed.add(prayerIndex(name)!);
+            prayerSentAt = Math.max(prayerSentAt, attack.clickedAt);
+            actions.push(`got away from ${attack.who()} (${how}, hp ${hp} to ${ctx.state().player?.hp})`);
+            continue;
         }
         // Out of combat is not safe while hits still land (a ranged attacker out of reach): wait for RECENT_HIT_TICKS
         // without one.
@@ -1009,6 +1025,8 @@ export async function runEpilogue(
         leave?: Leave;
         /** The run's own eat line (TaskResult.eatBelow or its `eatBelow` param). */
         eatBelow?: number;
+        /** The last prayer clicks of the run, which may still be landing (TaskResult.prayersOwed). */
+        landing?: readonly { name: string; at: number }[];
     } = {},
 ): Promise<Epilogue | null> {
     let startTick: number;
@@ -1049,6 +1067,7 @@ export async function runEpilogue(
             epilogue(ctx, opts.safe ?? null, progress, budget, opts.runStartTick, opts.poisonedAt, leave, false, {
                 eatBelow: opts.eatBelow,
                 overtimeTicks,
+                ...(opts.landing && { landing: opts.landing }),
             }),
             {
                 driver,

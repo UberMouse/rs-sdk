@@ -31,11 +31,13 @@ import {
     isAttacked,
     lowHpGuard,
     retaliateGuard,
+    type TaskGuard,
     wildernessGuard,
 } from './interrupts';
 import { onClock, type OwedPrayer, OwedPrayers } from './owed-prayers';
 import { unknownParamsReason } from './param-keys';
 import { flickedBefore, PRAYER_FLICK } from './prayer-flick';
+import { playerAttack, playerAttackGuard, playerDefenceGuard } from './player-guard';
 import { refusedRail } from './refused';
 import { defenceless, type SettleProtection, settleProtection } from './settle-protect';
 import { endWorld, gainsSince, inventoryCounts, runLedger, tickRateLog } from './run-ledger';
@@ -426,21 +428,22 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
     // A flick of a prayer whose last clicks may still be landing goes by them as by its own.
     const lastClicks = given.filter(o => heldPrayers.some(name => prayerIndex(name) === prayerIndex(o.name)));
     if (lastClicks.length > 0) flickedBefore(parsed.data as object, Math.max(...lastClicks.map(o => o.at)));
+    // Where the run may stand in the Wilderness: another player's attack (lib/player-guard.ts), ahead of the low-HP guard.
+    const wilderness = parsed.success ? (def.allowWilderness?.(parsed.data) ?? false) : false;
+    const playerGuards = [
+        ...(wilderness ? [playerDefenceGuard] : []),
+        ...(wilderness === true ? [playerAttackGuard(s => def.whenAttacked?.(ctx.params, s) ?? 'ends')] : []),
+    ];
+    const allGuards = [...GUARDS, ...playerGuards, ...(def.guards ?? []), ...paramGuards];
     try {
         stuckAfterMs = taskStuckWindowMs(def);
         checkOutcomes(`task "${def.name}"`, def.outcomes);
-        for (const g of [...GUARDS, ...(def.guards ?? []), ...paramGuards])
-            checkOutcomes(`guard "${g.name}" of task "${def.name}"`, g.outcomes);
+        for (const g of allGuards) checkOutcomes(`guard "${g.name}" of task "${def.name}"`, g.outcomes);
     } catch (e) {
         badDeclaration = errMessage(e);
     }
     const taskCodes = new Set(Object.keys(def.outcomes ?? {}));
-    const guardCodes = new Map(
-        [...GUARDS, ...(def.guards ?? []), ...paramGuards].map(g => [
-            guardLabel(g.name),
-            new Set(Object.keys(g.outcomes ?? {})),
-        ]),
-    );
+    const guardCodes = new Map(allGuards.map(g => [guardLabel(g.name), new Set(Object.keys(g.outcomes ?? {}))]));
     /** `ended` for a step (the task's codes) or a guard, by its label (the guard's own). */
     const endOf = (name: string, outcome: Outcome): End | null => {
         const own = guardCodes.get(name);
@@ -511,6 +514,7 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
         ...(bankSeen && { bank: bankCount(bankSeen) }),
         noteBank: note => driver.noteBank(note),
         prayerLanding: index => owed.landing(index, driver.state()),
+        prayerClicked: index => owed.clicked(index, driver.state()),
         robbed,
         ...(opts.carry && { carry: new HeldQueue(opts.carry) }),
         stepTicksLeft: () => (opStartTick === null ? undefined : opStartTick + stepBudgetTicks - driver.state().tick),
@@ -537,6 +541,7 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
             if (TARGETED_SEND.test(action.type)) lastTarget = action.reason;
             const sent = await driver.send(action);
             if (!sent.success) ran.add(`refused:${sent.reason ?? action.type}`);
+            else if (action.type === 'togglePrayer') owed.sent(action.prayerIndex, driver.state().tick);
             return sent;
         },
         scan: radius => driver.scan(radius),
@@ -762,6 +767,8 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
         const danger = status !== 'done' && !!stateOrNull() && isAttacked(driver.state());
         if (protection && !danger) await dropProtection(protection);
         await runCleanup('onEnd', fightTaken);
+        const end = stateOrNull();
+        if (end && wilderness) owed.handOn(end, playerAttack(ctx).leftOn(end));
         if (!opts.prayersGoOn) await landOwed();
         // A failed run that leaves the bot in danger waits for nothing more: the epilogue starts only after the result.
         const left = stateOrNull();
@@ -841,7 +848,7 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
     if (critical.length)
         return refuse('error', 'bad-declaration', `task allows critical guard(s): ${critical.join(', ')}`);
     // Guards share episodes, step counts and the suspend bookkeeping by name.
-    const names = [...GUARDS, ...(def.guards ?? []), ...paramGuards].map(g => g.name);
+    const names = allGuards.map(g => g.name);
     const clashes = names.filter((n, i) => names.indexOf(n) !== i);
     if (clashes.length)
         return refuse('error', 'bad-declaration', `task guard name(s) taken: ${[...new Set(clashes)].join(', ')}`);
@@ -870,16 +877,17 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
 
     // Each guard's episode state, from when it first runs until its `when` is next checked false.
     const episodes = new Map<string, object>();
-    const wilderness = def.allowWilderness?.(ctx.params) ?? false;
     const inWilderness = !!wilderness;
     ctx.entersWilderness = wilderness === true;
     const retaliatesOff = !!def.retaliatesOff?.(ctx.params);
-    const shared = GUARDS.filter(
+    const shared: TaskGuard[] = GUARDS.filter(
         g =>
             !allowed.includes(g.name) &&
             !(inWilderness && g.name === wildernessGuard.name) &&
             !(retaliatesOff && g.name === retaliateGuard.name),
     );
+    const beforeLowHp = shared.findIndex(g => g.name !== deathGuard.name && g.name !== wildernessGuard.name);
+    shared.splice(beforeLowHp, 0, ...playerGuards);
     const enabled = [...shared, ...(def.guards ?? []), ...paramGuards];
     // At low HP with no food a task that keeps going holds the guard off, in a fight or not: out of combat the guard would
     // wait in place for HP to regenerate (re-firing every loop and aborting the walk), where the task's own walk
@@ -898,7 +906,9 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
                 g.when(s, ctx) &&
                 !(goesOnWithoutFood && g.name === lowHpGuard.name && !findFood(s)) &&
                 !(g.name === lowHpGuard.name && healing(s)) &&
-                !(g.name === lowHpGuard.name && holdsDialog(s));
+                !(g.name === lowHpGuard.name && holdsDialog(s)) &&
+                // A player's attack has one that eats and one that clicks prayers.
+                !(wilderness && (g.name === lowHpGuard.name || g.clicksPrayer) && playerAttack(ctx).on(s));
             const waits = holds && !!g.waits?.(s);
             if (waits && !waiting.has(g.name)) ran.add(`${guardLabel(g.name)} put off`);
             if (waits) waiting.add(g.name);

@@ -56,8 +56,6 @@ Safety first.
 
 Faults that change how a plan behaves:
 
-- `tasks/agility.ts` passes `keepOnSuccess: true`: a successful eat does not clear the fail count, so three failed eats
-  apart end the run "in a row".
 - `plans/willow-burn.ts` counts an axe with `v.inv`, so a wielded axe reads as none.
 - The lite runner sends an empty screenshot (`server/webclient/src/lite/runner.ts`), which the gateway drops, so a
   task that did not end done waits 10 s.

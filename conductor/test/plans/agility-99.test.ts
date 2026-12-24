@@ -1,9 +1,20 @@
 // Plan agility-99: from every place a run may be started again, with any food, some phase takes the bot on.
 import { describe, expect, test } from 'bun:test';
-import { type PlanView } from '../../lib/plan';
+import * as zod from 'zod/v4';
+import { send, ticks } from '../../core/op';
+import { walking } from '../react';
+import { type PlanDef, type PlanView } from '../../lib/plan';
+import { ATTACKED_OUTCOME } from '../../lib/player-guard';
+import { defineTask, type TaskDef } from '../../lib/task';
+import { simulatePlan } from '../simulate';
+import { accountOf } from '../../lib/account';
+import { CONNECTORS, MAX_HOPS } from '../../lib/connectors';
+import { nearestWay } from '../../lib/walk-graph';
+import { world } from '../world';
+import type { EndedRun, TaskResult } from '../../lib/task';
 import { ICE_PLATEAU_WAY } from '../../lib/way';
 import plan from '../../plans/agility-99';
-import wilderness from '../../plans/agility-wilderness';
+import laps from '../../plans/agility-wilderness';
 
 interface Opts {
     x: number;
@@ -20,6 +31,14 @@ interface Opts {
     /** Runs of bank-draynor so far. */
     draynor?: number;
     /** The armour and the staff taken off before the laps: how many of each are banked, and are held. */
+    /** The code the run before ended with. */
+    last?: string;
+    hp?: number;
+    /** Runs a player's attack ended, and the bank visits that answered them. */
+    attacked?: number;
+    rested?: number;
+    /** Nothing has run in this process. */
+    fresh?: boolean;
     gear?: { banked?: number; held?: number; tries?: number; dressed?: number };
 }
 const GEAR = ['Khazard helmet', 'Khazard armour', 'Staff of air'];
@@ -35,25 +54,35 @@ const view = ({
     free = 8,
     draynor = 1,
     gear = {},
+    last,
+    hp = 50,
+    attacked = 0,
+    rested = 0,
+    fresh = false,
 }: Opts): PlanView =>
     ({
         state: { player: { worldX: x, worldZ: z, level: 0 }, equipment: Array.from({ length: worn }) },
+        last: last && { code: last },
+        hp: { current: hp, max: 50 },
         x,
         z,
         free,
         inv: (item: unknown) => (isGear(item) ? (gear.held ?? 0) : food),
         level: () => agility,
         bank: (item: unknown) => (isGear(item) ? (gear.banked ?? 0) : laws),
+        count: (name: string) => (name === 'attacked' ? attacked : rested),
         runs: (name: string) =>
-            ({
-                'bank-edge': banked,
-                'bank-draynor': draynor,
-                'runes-back': gear.tries ?? 0,
-                dress: gear.dressed ?? 0,
-            })[name] ?? 1,
+            fresh
+                ? 0
+                : ({
+                      'bank-edge': banked,
+                      'bank-draynor': draynor,
+                      'runes-back': gear.tries ?? 0,
+                      dress: gear.dressed ?? 0,
+                  }[name] ?? 1),
     }) as unknown as PlanView;
 
-const chosen = (o: Opts) => plan.phases.find(p => p.when?.(view(o)) ?? true)?.name;
+const chosen = (o: Opts, of = plan) => of.phases.find(p => p.when?.(view(o)) ?? true)?.name;
 
 const PLACES = {
     draynor: { x: 3092, z: 3243 },
@@ -90,6 +119,111 @@ describe('plan agility-99', () => {
         for (const at of [PLACES.door, PLACES.wildPath, PLACES.ridge])
             expect(chosen({ ...at, food: 0, agility: 60 })).toBe('leave');
         expect(chosen({ ...PLACES.wildPath, food: 6, agility: 60 })).toBe('enter');
+    });
+
+    test('attacked by a player it leaves the Wilderness, eats and restocks, and only then goes back', () => {
+        for (const p of [plan, laps]) {
+            const pick = (o: Omit<Opts, 'agility'>) => chosen({ agility: 60, banked: 1, ...o }, p);
+            const [course, bank] = p === plan ? ['wild-laps', 'bank-edge'] : ['agility', 'bank'];
+            const wild = { food: 20, attacked: 1 };
+            for (const place of ['wildPath', 'door'] as const)
+                expect([p.name, place, pick({ ...PLACES[place], ...wild })]).toEqual([p.name, place, 'leave']);
+            // out through the gate, and out of the pit first, without a lap
+            for (const place of ['compound', 'pit'] as const)
+                expect(pick({ ...PLACES[place], ...wild })).toBe('compound-out');
+            expect(pick({ ...PLACES.edgeville, ...wild, hp: 30 })).toBe('eat-up');
+            const eats = p.phases.find(q => q.name === 'eat-up')!;
+            const params = eats.params as (v: PlanView) => unknown;
+            const fed = params(view({ ...PLACES.edgeville, ...wild, agility: 60, hp: 30 }));
+            expect(eats.task.params.safeParse(fed).success).toBe(true);
+            // whatever ran since: the walk out, the bite
+            expect(pick({ ...PLACES.edgeville, ...wild, last: 'done' })).toBe(bank);
+            expect(pick({ ...PLACES.edgeville, ...wild, rested: 1 })).toBe('enter');
+            expect(pick({ ...PLACES.door, ...wild, rested: 1 })).toBe(course);
+            for (const name of [course, 'enter', 'compound-out']) {
+                const { onFail, counts } = p.phases.find(q => (q.name ?? q.task.name) === name)!;
+                const ended = { status: 'failed', code: 'attacked' } as TaskResult;
+                const v = view({ ...PLACES.door, food: 20, agility: 60 });
+                expect([name, typeof onFail === 'function' && onFail(ended, v)]).toEqual([name, 'retry']);
+                expect(counts!(ended, v)).toEqual(['attacked']);
+            }
+            const v = view({ ...PLACES.edgeville, food: 24, agility: 60, attacked: 2 });
+            const { counts } = p.phases.find(q => (q.name ?? q.task.name) === bank)!;
+            expect(counts!({ status: 'done' } as EndedRun, v)).toEqual(['rested', 'rested']);
+            expect(counts!({ status: 'failed' } as EndedRun, v)).toEqual([]);
+        }
+    });
+
+    test('started again in the Wilderness it leads out first; inside the compound through the gate, and laps no more until it was out', () => {
+        for (const p of [plan, laps]) {
+            const pick = (at: { x: number; z: number }) => chosen({ ...at, food: 10, agility: 60, fresh: true }, p);
+            expect([pick(PLACES.door), pick(PLACES.wildPath)]).toEqual(['leave', 'leave']);
+            expect([pick(PLACES.compound), pick(PLACES.pit)]).toEqual(['compound-out', 'compound-out']);
+            const out = p.phases.find(q => q.name === 'compound-out')!;
+            expect(out.task.params.safeParse(out.params)).toMatchObject({ success: true, data: { leave: true } });
+            // At the door again it goes on out, rather than back in; the way in ends it.
+            expect(pick(PLACES.door)).toBe('leave');
+        }
+    });
+
+    test('attack after attack on the way in, with no XP between: ten end it by name, never the idle rail', async () => {
+        for (const p of [plan, laps]) {
+            /** Edgeville, stocked up: the way in fails `attacks` times half up the road, everything else is done. */
+            const play = async (attacks: number) => {
+                let failed = 0;
+                const task = (name: string) =>
+                    defineTask({
+                        name,
+                        description: 'Scripted.',
+                        params: zod.object({}).loose(),
+                        steps: [
+                            {
+                                name: 'end',
+                                when: () => true,
+                                *run() {
+                                    const to = name === 'enter' ? { x: 3097, z: 3625 } : PLACES.edgeville;
+                                    yield* send({ type: 'walkTo', ...to, running: true, reason: name });
+                                    yield* ticks(3);
+                                    if (name !== 'enter' || ++failed > attacks) return { done: name };
+                                    return { fail: 'a player attacked', code: 'attacked' };
+                                },
+                            },
+                        ],
+                        outcomes: ATTACKED_OUTCOME,
+                    }) as unknown as TaskDef;
+                const phases = p.phases.map(q => ({ ...q, task: task(q.name ?? q.task.name), params: {} }));
+                const start = world()
+                    .player({ at: PLACES.edgeville, hp: 50, maxHp: 50 })
+                    .skill('Agility', 60)
+                    .inv(p === plan ? 'Swordfish' : 'Salmon', 24, {
+                        id: p === plan ? 373 : 329,
+                        options: [{ text: 'Eat', opIndex: 1 }],
+                    });
+                return simulatePlan(
+                    {
+                        ...p,
+                        needs: [],
+                        bankNeeds: [],
+                        phases,
+                        until: (v: PlanView) => v.runs('enter') > attacks,
+                    } as unknown as PlanDef,
+                    { timeline: start.series(1), react: walking() },
+                );
+            };
+            const four = await play(4);
+            expect([p.name, four.result.status]).toEqual([p.name, 'done']);
+            const ten = await play(20);
+            expect([p.name, ten.result.code]).toEqual([p.name, 'repeat-fail']);
+            expect(ten.result.reason).toStartWith('enter failed 10 times in a row');
+        }
+    });
+
+    test('after a death at 1 HP with nothing held it goes for the banked food rather than rest', () => {
+        const dead = { ...PLACES.road, agility: 60, banked: 1 };
+        expect(chosen({ ...dead, food: 0, hp: 1 })).toBe('to-edge-hurt');
+        expect(chosen({ ...PLACES.edgeville, agility: 60, banked: 1, food: 0, hp: 1 })).toBe('bank-edge');
+        expect(chosen({ ...dead, food: 0 })).toBe('to-edge');
+        expect(chosen({ ...dead, food: 3, hp: 1 })).toBe('to-edge');
     });
 
     test('a bot already at 52 skips the gnome course and banks before it walks in', () => {
@@ -144,11 +278,38 @@ describe('plan agility-99', () => {
 });
 
 test('both plans eat up for the ice monsters on the walk to the course and back', () => {
-    for (const p of [plan, wilderness]) expect(p.ways).toEqual([ICE_PLATEAU_WAY]);
+    for (const p of [plan, laps]) expect(p.ways).toEqual([ICE_PLATEAU_WAY]);
 });
 
 test("the waterfall's ledge is not the gnome course across the river", () => {
     const far = { food: 24, agility: 1 };
     expect(chosen({ x: 2511, z: 3463, ...far })).toBe(chosen({ ...PLACES.road, ...far })!);
     expect(chosen({ x: 2511, z: 3463, ...far })).not.toBe(chosen({ ...PLACES.gnome, ...far }));
+});
+
+const ground = (p: { x: number; z: number }) => ({ level: 0, x: p.x, z: p.z });
+
+test('it gets to the course and back with no Law rune, held or banked', () => {
+    const tasks = new Set(plan.phases.map(p => p.task.name));
+    expect([...tasks].toSorted()).toEqual(['agility', 'bank', 'eat', 'items', 'travel']);
+    expect(JSON.stringify([plan.kit ?? [], plan.bankNeeds])).not.toContain('Law');
+    // every walk of it casts nothing, and has a way on foot for an account with no rune and no coin
+    const bare = accountOf(world().skill('Agility', 52, 130_000).build());
+    const on = { account: bare, connectors: CONNECTORS, maxHops: MAX_HOPS };
+    const { draynor, gnome, edgeville, door } = PLACES;
+    const lumbridge = { x: 3222, z: 3218 };
+    const walks = [
+        [lumbridge, draynor],
+        [draynor, gnome],
+        [gnome, edgeville],
+        [lumbridge, edgeville],
+        [edgeville, door],
+        [door, edgeville],
+    ] as const;
+    for (const [from, to] of walks)
+        expect([from, to, !!nearestWay(ground(from), [ground(to)], on)]).toEqual([from, to, true]);
+    for (const p of plan.phases.filter(q => q.task.name === 'travel'))
+        expect([p.name, (p.params as { spells?: boolean }).spells ?? false]).toEqual([p.name, false]);
+    // at 99 in Edgeville with none in the bank it is done: nothing is owed
+    expect(plan.until!(view({ ...edgeville, food: 5, agility: 99 }))).toBe(true);
 });
