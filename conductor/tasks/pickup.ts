@@ -225,8 +225,10 @@ const lone = (ctx: Ctx, g: GroundItem) =>
 function takeable(ctx: Ctx, want: Want, g: GroundItem): boolean {
     if (!mayTake(ctx.state(), g) || (want.own && g.origin !== 'own')) return false;
     if (want.tiles && !(want.tiles.some(t => t.x === g.x && t.z === g.z) && lone(ctx, g))) return false;
-    // What the server lays for this player alone needs no spawn tile to vouch for it.
-    return want.own || !ctx.params.wilderness || (g.count <= 1 && !!ctx.memory.spawnTiles?.has(tileKey(g.x, g.z)));
+    if (!ctx.params.wilderness) return true;
+    // `own` was sent to this client alone; the rest wants a spawn tile to vouch for it. One of a kind either way: once the
+    // bot's drop is open to all, another player's joins it and only the count shows that.
+    return g.count <= 1 && (want.own ? lone(ctx, g) : !!ctx.memory.spawnTiles?.has(tileKey(g.x, g.z)));
 }
 
 /** One more cast would leave too few runes for the way out, which there are enough for now. */

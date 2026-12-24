@@ -13,7 +13,8 @@ import { against } from '@conductor/plans/lib/weapon';
 import { topUp } from '@conductor/plans/lib/phases';
 import { free, heldId, prayerPoints } from '@conductor/plans/lib/quest-facts';
 import { prayOff, prayOn } from '@conductor/plans/lib/quest-moves';
-import { standsInWilderness } from '@conductor/lib/wilderness';
+import { skulled } from '@conductor/lib/player-guard';
+import { playerCanAttack, standsInWilderness } from '@conductor/lib/wilderness';
 import { facesListedPlayer } from '@conductor/lib/threat';
 import { fightsBot } from '@conductor/plans/lib/view';
 import {
@@ -287,6 +288,7 @@ const outOfRunes: Cond = v =>
     CASTS.slice(landed(v)).some(c => Object.entries(c.runes).some(([item, n]) => v.inv(item) < n));
 const pieceLies: Cond = v => v.state.groundItems.some(g => g.id === JOHNATHONS.id && g.origin === 'own');
 
+const hunter: Cond = v => v.state.nearbyPlayers.some(o => skulled(o) && playerCanAttack(v.state, o));
 const wild: Cond = v => standsInWilderness(v.state);
 /** Up to Edgeville. Out of the Wilderness it starts with no food too; the rest of the dungeon asks for none. */
 const leaveDen = (name: string, when: Cond): Step[] => {
@@ -446,7 +448,7 @@ export default questSteps(ID, {
                 did('kit').lt(4),
                 any(
                     did('kit').none,
-                    all(inv('Coins').lt(450), v => v.bank('Coins') !== 0),
+                    all(inv('Coins').lt(450), any(before(10), not(runesSomewhere)), v => v.bank('Coins') !== 0),
                     free.none,
                     // the Hellhounds at the gold
                     all(before(8), not(jewels), not(hasGold), inv(LOBSTER).lt(2)),
@@ -705,20 +707,23 @@ export default questSteps(ID, {
                 any(pieceLies, just('demon')),
                 { skip: 6 },
             ),
+            // One who has attacked somebody and may attack the bot. An attack itself is the shared player guard's to get out of.
+            ...leaveDen('player-near', all(hunter, not(demonOnMe), did('player-near').lt(3))),
             // The way out before the food or the runes are gone.
             ...leaveDen('demon-leave', any(inv(LOBSTER).lt(3), outOfRunes, blackDemon)),
             bank(
                 'food',
                 { x: 3094, z: 3493, radius: 4 },
                 v => ({
-                    keep: [WEAPON, 'Coins', 'Law rune', ...Object.keys(ALL_RUNES), 'Crest part'],
+                    // Into the Wilderness goes nothing that cannot be had again: the coins and the pickaxe stay here.
+                    keep: [WEAPON, 'Law rune', ...Object.keys(ALL_RUNES), 'Crest part'],
                     take: [
                         ...weaponBack(v),
                         ...Object.entries(ALL_RUNES).map(([rune, n]) => topUp(rune, n)),
                         topUp(LOBSTER, 10),
                     ],
                 }),
-                [not(dungeon), any(inv(LOBSTER).lt(6), not(enoughRunes)), did('food').lt(4)],
+                [not(dungeon), any('Coins', inv(LOBSTER).lt(6), not(enoughRunes)), did('food').lt(4)],
                 { optionalItems: Object.keys(ALL_RUNES) },
             ),
             fight('spider', 'Poison spider', LAIR, spiderOnMe, {

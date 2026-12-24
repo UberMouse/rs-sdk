@@ -135,6 +135,11 @@ describe('pickup: picking up', () => {
             });
         expect((await run('own')).result.status).toBe('done');
         expect((await run('public')).sends).toEqual([]);
+        const grown = await simulate(pickup, {
+            params: { area: { ...at, radius: 5 }, items, maxWaitTicks: 25, wilderness: true },
+            timeline: den.ground('Bones', at.x, at.z, 2, { id: 281, origin: 'own' }).series(1),
+        });
+        expect(grown.sends).toEqual([]);
     });
 
     test('with `id` takes that kind of a name others share, whatever of the name is held', async () => {
