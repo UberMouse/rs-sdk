@@ -186,11 +186,13 @@ const visit = (name: string, spot: Place, r: number, want: If, act: Act, skip?: 
             ? [
                   // The walker counts the tree's inside as outside the fence and leaves by the entrance gate, which the
                   // guard forbids at stage 90 (actions/walk.ts leaveGnomeStronghold): walk to the square, open the door.
+                  // Not from outside: the spirit tree sets the bot down inside the fence, and a walk to the King goes on
+                  // through the door, where one to the square leaves by the gate and comes back (275 ticks against 191).
                   op(`${name}-door`, 'Tree Door', 'Open', undefined, [not(here), onSquare, nearSquare], { skip: 6 }),
                   go(
                       `${name}-square`,
                       { ...SQUARE, level: 0 },
-                      [not(here), not(inTree), not(nearSquare), not(inDungeon)],
+                      [not(here), inStronghold, not(inTree), not(nearSquare), not(inDungeon)],
                       {
                           retry: 3,
                           tol: 1,
@@ -202,7 +204,7 @@ const visit = (name: string, spot: Place, r: number, want: If, act: Act, skip?: 
         go(
             `${name}-go`,
             { ...spot, level: spot.level ?? 0 },
-            [not(here), ...(tree ? [inTree] : []), ...(spot.z > 9000 ? [] : [not(inDungeon)])],
+            [not(here), ...(tree ? [any(inTree, not(inStronghold))] : []), ...(spot.z > 9000 ? [] : [not(inDungeon)])],
             { retry: 3, tol: 2, p: { minFood: 0, flee: spot === BRIMHAVEN } },
         ),
     );

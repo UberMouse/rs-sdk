@@ -60,8 +60,8 @@ describe('grand-tree begun again', () => {
     describe('back from Karamja with the order', () => {
         const back = { quest: 'grandtree', held: { 'Lumber order': 1, Coins: 3000 }, journal: INVOICE };
         const DOCK = { x: 2683, z: 3271 };
-        test('the spirit trees go past the guard at the gate, to the square before the Tree Door', () => {
-            expect(resumed(grandTree, { ...back, done: ['tree'], at: DOCK })).toBe('charlie-anita-square');
+        test('the spirit trees go past the guard at the gate, straight to Charlie', () => {
+            expect(resumed(grandTree, { ...back, done: ['tree'], at: DOCK })).toBe('charlie-anita-go');
             expect(resumed(grandTree, { ...back, done: ['tree'], at: { x: 2465, z: 3489 } })).toBe(
                 'charlie-anita-door',
             );
