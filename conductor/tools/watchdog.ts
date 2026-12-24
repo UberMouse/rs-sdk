@@ -3,7 +3,7 @@
 //   bun conductor/tools/watchdog.ts <bot>... [--watch [--interval <s>]] [--json] [--root <checkout>]
 //
 // Prints one line per finding, nothing when every run is healthy:
-//   WATCHDOG <bot> <loop|stall|idle|overrun|short-trip|detour|lowrate|unmeasured|crowded|visible-not-taken|danger> <plan> <evidence>
+//   WATCHDOG <bot> <loop|stall|idle|overrun|short-trip|detour|resting|lowrate|unmeasured|crowded|visible-not-taken|danger> <plan> <evidence>
 // `--watch` checks every --interval seconds (default 60; the `danger` signal alone every 5 s besides) and prints only
 // findings it has not printed yet, so a
 // `Monitor` on it wakes the conductor on each new one. `--json` prints the findings with their detail as one JSON
@@ -37,7 +37,7 @@
 // --exit-on-finding or --since-last. It never connects to the bot and writes only the seen-file.
 
 import { existsSync, readdirSync, statSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { REPO_ROOT } from '../lib/env';
 import { BASE_TICK_MS, logTickMs, wallMs } from '../lib/tick-rate';
 import {
@@ -57,6 +57,7 @@ import {
 import { digestHead, loadHistory as loadRunHistory, readEvents } from '../lib/live-watchdog';
 import { accountOfPack, legEstimator, type LegEstimator } from '../lib/detour';
 import { DANGER_INTERVAL_MS, dangerFinding, dangerLogFile, loadDangerSamples } from '../lib/danger-watch';
+import { bankedMeals } from '../lib/rest-watch';
 import type { PaceInput } from '../lib/leg-pace';
 import { loadPace } from '../lib/leg-pace-logs';
 import { loadLootSamples } from '../lib/loot-watch';
@@ -247,6 +248,7 @@ function checkBot(bot: string, history: () => HistoryEntry[]): Checked | null {
         pace: paceFor(planRun.file, planRun.events),
         ...(phaseFile && { phaseEvents: read(phaseFile), loot: loadLootSamples(phaseFile) }),
         ...(dangerFile && { danger: loadDangerSamples(dangerFile) }),
+        bankFood: bankedMeals(join(dirname(planRun.file), 'bank.json')),
         planFile: planRun.file,
         history: history(),
         now: Date.now(),

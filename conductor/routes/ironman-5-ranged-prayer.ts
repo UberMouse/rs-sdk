@@ -145,8 +145,8 @@ export default defineRoute({
             restartsOnDeath: 2,
             maxTicks: 16_000, // measured 7,771 from Crafting 82 and no Ashes
         },
-        // Ranged 40 to 99 on the ghasts (8,690 ticks measured). Where other players have the Bone Yard, part 8 comes back to
-        // the ghasts for the rest of Prayer (leg ghast-prayer).
+        // Ranged 40 to 99 on the ghasts (8,690 ticks measured). Part 8 comes back to the ghasts for the
+        // rest of Prayer (leg ghast-prayer).
         {
             name: 'ghast-ranged',
             plan: 'ghast-ranged',

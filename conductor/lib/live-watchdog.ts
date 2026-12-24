@@ -5,13 +5,14 @@
 // a runner reads it from its own run's output. The external tool stays for what needs another process: a crash of this
 // process itself.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import type { LegEstimator } from './detour';
 import { DANGER_INTERVAL_MS, dangerFinding, dangerLogFile, loadDangerSamples } from './danger-watch';
 import type { PaceInput } from './leg-pace';
 import { loadPace } from './leg-pace-logs';
 import { loadLootSamples } from './loot-watch';
 import { digest } from './run-efficiency';
+import { bankedMeals } from './rest-watch';
 import type { MethodRate } from './run-rate';
 import { PLAN_LOG } from './run-logs';
 import { BASE_TICK_MS, logTickMs, wallMs } from './tick-rate';
@@ -159,6 +160,7 @@ export function startLiveWatchdog(o: LiveWatchdogOptions): LiveWatchdog {
                 ...(phaseFile && { loot: loadLootSamples(phaseFile) }),
                 ...(dangerFile && { danger: loadDangerSamples(dangerFile) }),
                 pace,
+                bankFood: bankedMeals(join(dirname(o.planFile), 'bank.json')),
                 planFile: o.planFile,
                 history: loadHistory(o.runsRoot, cache),
                 ...(o.estimate && { estimate: o.estimate }),

@@ -140,7 +140,7 @@ describe('the Law runes run out in the middle of Herblore', () => {
             'slayer-supplies',
             'power-amulet',
             'slayer-99',
-            'bone-yard-prayer',
+            'ghast-prayer',
             'herblore-99',
             'rc-runes',
             'body-talisman',
@@ -158,7 +158,9 @@ describe('the Law runes run out in the middle of Herblore', () => {
                 };
             herblore ||= leg === 'herblore-99';
             const after = order[order.indexOf(leg) + 1];
-            const next = after ? fed(startOf(after)) : withXp(a, MAXED);
+            // the recorded run made the rest of Prayer at the Bone Yard: the ghasts begin with the same account
+            const recorded = after === 'ghast-prayer' ? 'bone-yard-prayer' : after;
+            const next = recorded ? fed(startOf(recorded)) : withXp(a, MAXED);
             return { account: herblore ? next : withXp(next, low) };
         });
         const first = await process();

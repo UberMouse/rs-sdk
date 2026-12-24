@@ -1,5 +1,5 @@
 // The report of a route leg that has ended: how far it is over its figure (lib/leg-pace.ts), and where the difference went. Not
-// an alarm: the leg is over, and what it says is for the next run. Pure; leg-report-logs.ts reads the files.
+// an alarm by itself: the leg is over, and what it says is for the next run (wake.ts has those that got nowhere wake). Pure; leg-report-logs.ts reads the files.
 import { type LegPace, legFigure, type Mark, PACE_REFERENCE, type PaceReference, ticksOn } from './leg-pace';
 import type { LogEvent } from './run-watchdog';
 import { BANK_TASKS, IDLE_TASKS, TRAVEL_TASKS } from './time-share';
@@ -153,19 +153,26 @@ export function legReport(e: EndedLeg): string | null {
     const over = figure === null ? 0 : ticks - figure.ticks;
     const slow = figure !== null && far(ticks, figure.ticks);
     if (trouble === null && !slow) return null;
-    // the same trouble again is said once more, by the try that takes the leg over its figure
-    if (trouble !== null && e.tries.slice(0, -1).some(t => t.trouble === trouble)) {
+    // the same trouble again is said once more, by the try that takes the leg over its figure; a death every time
+    if (
+        trouble !== null &&
+        !/^(died|deaths)\b/.test(trouble) &&
+        e.tries.slice(0, -1).some(t => t.trouble === trouble)
+    ) {
         const then = ref.length > 0 ? legFigure(e.leg, ref, e.from, e.last).ticks : 0;
         if (!slow || far(ticks - totalOf(each.at(-1)!), then)) return null;
     }
-    const head = `${e.leg} ${trouble === null ? 'done' : 'ENDED SHORT'}: ${ticks} ticks${tries}${figure === null ? ', no figure for it' : figure.ticks < 1 ? ', none of its XP made' : `, figure ${Math.round(figure.ticks)}`}`;
+    // an earlier try's XP is no credit for one that ended short with none
+    const idle = trouble !== null && ref.length > 0 && legFigure(e.leg, ref, e.last, e.to).ticks < 1;
+    const head = `${e.leg} ${trouble === null ? 'done' : 'ENDED SHORT'}: ${ticks} ticks${tries}${figure === null ? ', no figure for it' : figure.ticks < 1 ? ', none of its XP made' : `, figure ${Math.round(figure.ticks)}${idle ? ', none of its XP made this time' : ''}`}`;
     const why = trouble === null ? '' : `; ${trouble}`;
     // the run that did it best, as far as its parts are known, for the XP made here
     const best = ref
         .filter(p => p.parts)
         .map(p => ({ p, share: legFigure(e.leg, [p], e.from, e.to).ticks / p.ticks }))
         .toSorted((a, b) => a.p.ticks * a.share - b.p.ticks * b.share)[0];
-    if (!slow || !best) return `${head}${why}`;
+    // with no XP there is no share of the best run to hold it to
+    if (!slow || !best || figure.ticks < 1) return `${head}${why}`;
     const more = PARTS.map(k => ({ k, n: Math.round(parts[k] - best.p.parts![k] * best.share) }))
         .filter(d => Math.abs(d.n) >= 0.1 * over)
         .toSorted((a, b) => b.n - a.n);

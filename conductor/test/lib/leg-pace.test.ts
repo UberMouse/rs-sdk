@@ -6,6 +6,7 @@ import {
     BETWEEN_TASKS_TICKS,
     curveTicks,
     LOST_TICKS,
+    NONE_TICKS,
     type LegPace,
     lostOver,
     marksOf,
@@ -382,4 +383,56 @@ test('one check that throws costs no other', () => {
     const at = { events, now: 1e9, estimate: estimate as never };
     expect(() => check({ ...at, pace: pace([bad]) })).not.toThrow();
     expect(() => check({ ...at, pace: pace([]) })).not.toThrow();
+});
+
+describe('a leg that has earned nothing', () => {
+    // 500 ticks to the first XP, 100 of them its walk
+    const late: PaceReference = {
+        ...REF,
+        legs: {
+            fish: [
+                {
+                    ...fishRun('r', 10_000),
+                    curve: [
+                        [0, 0],
+                        [1000, 500],
+                        [100_000, 10_000],
+                    ],
+                    lump: 600,
+                },
+            ],
+        },
+    };
+    const said = (...s: Step[]) => find(log(...s), { leg: 'fish', reference: late }).map(f => f.key);
+    test('is said once its work is NONE_TICKS longer than its reference took to the first', () => {
+        expect(said(['work', 500 + NONE_TICKS - 1])).toEqual([]);
+        expect(said(['work', 500 + NONE_TICKS])).toEqual(['lowrate:fish:none']);
+        expect(find(log(['work', 700]), { leg: 'fish', reference: late })[0]!.evidence).toBe(
+            'fish has earned no Fishing XP in the 700 ticks since it began, where the first came after 500 in its reference',
+        );
+    });
+    test('its walks and banks do not count, nor does any XP of its own skill leave it so', () => {
+        expect(said(['walk', 400], ['work', 500])).toEqual([]);
+        expect(said(['work', 100, { Fishing: 1 }], ['work', 650])).toEqual([]);
+        expect(said(['work', 100, { Cooking: 90 }], ['work', 650])).toEqual(['lowrate:fish:none']);
+    });
+    test('goes by the first XP of the reference, not by the next point its curve kept', () => {
+        const legs = { fish: late.legs.fish!.map(p => ({ ...p, first: 300 })) };
+        const at = (ticks: number) => find(log(['work', ticks]), { leg: 'fish', reference: { ...late, legs } }).length;
+        expect([at(300 + NONE_TICKS - 1), at(300 + NONE_TICKS)]).toEqual([0, 1]);
+    });
+    test('said in an earlier try, it hides no other finding and is not said again', () => {
+        const events = log(...Array.from({ length: 5 }, (): Step => ['work', 200]));
+        const wall = events.map(e => ({ ...e, t: e.t * 400, ...(e.type === 'phase-end' && { durationMs: 80_000 }) }));
+        const now = wall.at(-1)!.t + 1;
+        const at = (...keys: string[]) =>
+            check({ events: wall, now, pace: { leg: 'fish', startXp: {}, reference: late, said: new Set(keys) } }).map(
+                f => f.key.split(':')[0],
+            );
+        expect(at()).toEqual(['lowrate']);
+        expect(at('lowrate:fish:none')).toEqual(['loop']);
+    });
+    test('a leg that is slow already is said once', () => {
+        expect(said(['work', 3000])).toEqual([expect.stringMatching(/^lowrate:fish:0/)]);
+    });
 });

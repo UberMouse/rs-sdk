@@ -102,6 +102,8 @@ describe('where the ticks of a run went', () => {
     });
 });
 
+const died = () => ({ ...run([DIG(10)], 'x'), trouble: 'died, last dig (mining)' });
+
 describe('the report', () => {
     test('is for a leg over its figure by both the ticks and the share', () => {
         expect(say([run([['go', 200], DIG(1050)])])).toBeNull();
@@ -133,6 +135,33 @@ describe('the report', () => {
         expect(noVial(2)).toBeNull();
         expect(noVial(3)).toContain('ENDED SHORT: 1350 ticks in 3 tries');
         expect(noVial(4)).toBeNull();
+    });
+    test('the same death is said every time', () => {
+        expect(say([died(), died(), died()])).toBe(
+            'a ENDED SHORT: 30 ticks in 3 tries, figure 1000; died, last dig (mining)',
+        );
+    });
+    test('a try that made none of its XP says so, whatever the ones before it made', () => {
+        const curve: [number, number][] = [
+            [0, 0],
+            [100, 1000],
+        ];
+        const legs = { a: [{ ...reference(1000).legs.a![0]!, skills: ['Mining'], curve }] };
+        const tries = [run([DIG(500)], 'no-bread'), run([['dig', 400, { failed: true }]], 'no-ore')];
+        const line = (last: number) => say(tries, { to: at(50), last: at(last), reference: { legs, kinds: {} } });
+        expect(line(50)).toContain('figure 500, none of its XP made this time; dead end no-ore');
+        expect(line(40)).toContain('figure 500; dead end no-ore');
+    });
+    test('a leg with none of its XP is not held to a share of nothing', () => {
+        const curve: [number, number][] = [
+            [0, 0],
+            [100, 1000],
+        ];
+        const best = { ...reference(1000).legs.a![0]!, skills: ['Mining'], curve };
+        const line = say([run([['dig', 864, { failed: true }]], 'no-ore')], {
+            reference: { legs: { a: [best] }, kinds: {} },
+        });
+        expect(line).toBe('a ENDED SHORT: 864 ticks, none of its XP made; dead end no-ore, last dig (mining)');
     });
     test('a leg without a figure that got done says nothing', () => {
         expect(say([run([DIG(90_000)])], { leg: 'new' })).toBeNull();
