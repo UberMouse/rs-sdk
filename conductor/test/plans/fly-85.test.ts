@@ -11,6 +11,8 @@ const view = (o: {
     inv?: Record<string, number>;
     bank?: Record<string, number>;
     runs?: Record<string, number>;
+    /** The shelves seen. */
+    seen?: Record<string, number>;
 }): PlanView => {
     const inv = o.inv ?? {};
     const count = countOf(inv);
@@ -26,7 +28,7 @@ const view = (o: {
         worn: () => 0,
         bank: withIntents(n => o.bank?.[n]),
         runs: (n: string) => o.runs?.[n] ?? 0,
-        count: () => 0,
+        count: (n: string) => o.seen?.[n] ?? 0,
         within: () => false,
     } as unknown as PlanView;
 };
@@ -35,7 +37,8 @@ const kit = { 'Small fishing net': 1, 'Bronze axe': 1, Coins: 22_000 };
 const cooked = (fishing: number) => view({ fishing, cooking: 70, bank: { Trout: 100 } });
 
 const NO_ROD = { 'buy-rod': 1 };
-const bare = (o: Parameters<typeof view>[0]) => view({ runs: NO_ROD, ...o, inv: { ...kit, Harpoon: 1, ...o.inv } });
+const bare = (o: Parameters<typeof view>[0]) =>
+    view({ runs: NO_ROD, seen: NO_ROD, ...o, inv: { ...kit, Harpoon: 1, ...o.inv } });
 const dead = (v: PlanView) => plan.deadEnds!['no-rod']!(v);
 const nets = (fishing: number, inv: Record<string, number> = {}) =>
     chosen(bare({ fishing, cooking: 30, inv })).includes('net');
@@ -105,6 +108,9 @@ describe('fly-85', () => {
             expect(chosen(done)).toEqual(['drop-net', 'dead-end']);
             expect(dead(done)).toBe(true);
             expect(plan.until!(done)).toBe(false);
+        });
+        test('a walk to him that failed says nothing of his shelf', () => {
+            expect(chosen(view({ inv: kit, runs: NO_ROD }))[0]).toBe('buy-rod');
         });
         test('a rod held is never a dead end', () => {
             expect(dead(bare({ fishing: 60, cooking: 60, inv: { 'Fly fishing rod': 1 } }))).toBe(false);

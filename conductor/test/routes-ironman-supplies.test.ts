@@ -65,6 +65,7 @@ const bankDelta = (from: Account, to: Account): Record<string, number> => {
 };
 
 type Run = Partial<PlanResult> & { account: Account };
+const MAXED = Object.fromEntries(SKILLS.map(s => [s, MAX_XP]));
 let files = 0;
 /** Processes one after another on the same files. `play` is a leg's run: what it leaves, and how it ended (done when not said). */
 function route(
@@ -157,7 +158,7 @@ describe('the Law runes run out in the middle of Herblore', () => {
                 };
             herblore ||= leg === 'herblore-99';
             const after = order[order.indexOf(leg) + 1];
-            const next = after ? fed(startOf(after)) : withXp(a, Object.fromEntries(SKILLS.map(s => [s, MAX_XP])));
+            const next = after ? fed(startOf(after)) : withXp(a, MAXED);
             return { account: herblore ? next : withXp(next, low) };
         });
         const first = await process();
@@ -170,6 +171,45 @@ describe('the Law runes run out in the middle of Herblore', () => {
 /** The Law runes the rest of Herblore takes, by the counts its plan has kept. */
 const wanted = (a: Account, counts: ReadonlyMap<string, number>) =>
     herbloreLaws(routeView(stateOf(a), new Map(a.bank.map(s => [s.name, s.count])), undefined, counts));
+
+const ropeless = (list: Account['bank']) => list.filter(s => s.name !== 'Rope');
+
+describe('a Kalphite task and no Rope to be had', () => {
+    test('Slayer is played again the first time the shop has one, however often it had none', async () => {
+        const start = startOf('slayer-99');
+        const without = { ...start, xp: withXp(start, { Slayer: xpForLevel(40) }).xp };
+        const bareOf = { ...without, pack: ropeless(without.pack), bank: ropeless(without.bank) };
+        let visits = 0;
+        const r = route(named('slayer-supplies', 'slayer-99'), bareOf, (leg, a) => {
+            if (leg === 'slayer-supplies') {
+                const bought = ++visits > 8;
+                return { account: bought ? { ...a, bank: [...a.bank, { name: 'Rope', id: 954, count: 1 }] } : a };
+            }
+            if (runesOf(a, 'Rope') > 0) return { account: withXp(a, MAXED) };
+            return {
+                account: a,
+                status: 'failed',
+                code: 'plan-requires',
+                reason: 'plan requires a task it can fight',
+                deadEnd: 'no-kit',
+            };
+        });
+        let kind = '';
+        for (let i = 0; i < 12 && kind !== 'complete'; i++) kind = (await r.process()).result.stop.kind;
+        expect(kind).toBe('complete');
+        expect(visits).toBe(9);
+    });
+});
+
+test("Dommik's empty shelf is seen once: the processes after it go straight to Slayer", async () => {
+    const legs = named('power-amulet', 'slayer-99');
+    const start = startOf('power-amulet');
+    const { process } = route(legs, start, (leg, a) =>
+        leg === 'power-amulet' ? { account: a } : { account: a, status: 'failed', reason: 'the client went away' },
+    );
+    const ran = [await process(), await process(), await process()].map(p => p.ran.includes('power-amulet'));
+    expect(ran).toEqual([true, false, false]);
+});
 
 describe('Herblore without Snape grass, after Slayer', () => {
     const leg = def.legs[legNo('herblore-99')]!;

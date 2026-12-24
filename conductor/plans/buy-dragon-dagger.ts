@@ -13,7 +13,7 @@ import bank from '@conductor/tasks/bank';
 import items from '@conductor/tasks/items';
 import { armourFor, inUse } from '@conductor/plans/lib/weapon';
 import { at, buy, locOp, tile, upTo, walk, wear, SCARCE } from '@conductor/plans/lib/phases';
-import { px, wears } from '@conductor/plans/lib/view';
+import { px, seesShelf, wears } from '@conductor/plans/lib/view';
 
 const wornStaff = (v: PlanView) => wears(v, /^dramen staff$/i);
 const { name: DAGGER, price: PRICE, coins: PURSE } = MELEE_WEAPON;
@@ -33,7 +33,7 @@ const LONG_COINS = 101_000;
 const wornDagger = (v: PlanView) => v.worn(DAGGER) + v.worn(LONGSWORD) > 0;
 const heldWeapon = (v: PlanView) => [DAGGER, LONGSWORD].filter(w => v.inv(w) > 0);
 /** The dagger's waits are used up (it is back in 500 ticks, and a wait logged out stands past the paid door): the longsword. */
-const settles = (v: PlanView) => !v.waitsOut && v.runs('buy') > 0 && v.inv('Coins') >= LONG_PRICE;
+const settles = (v: PlanView) => !v.waitsOut && v.count('buy') > 0 && v.inv('Coins') >= LONG_PRICE;
 
 export default definePlan({
     name: 'buy-dragon-dagger',
@@ -88,7 +88,7 @@ export default definePlan({
             [{ item: DAGGER, count: 1, maxUnitPrice: PRICE }],
             v => pastDoor(v) && wornStaff(v) && v.inv('Coins') >= PRICE && !wornDagger(v),
             // the way in costs a Diamond
-            { onFail: 'continue', obtains: [DAGGER] },
+            { onFail: 'continue', obtains: [DAGGER], counts: seesShelf('buy') },
             SCARCE,
         ),
         buy(

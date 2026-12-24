@@ -16,6 +16,7 @@ import items from '@conductor/tasks/items';
 import shop from '@conductor/tasks/shop';
 import wait from '@conductor/tasks/wait';
 import woodcutting from '@conductor/tasks/woodcutting';
+import { seesShelf } from '@conductor/plans/lib/view';
 import { FLY_FISH, STALL_FOOD } from '@conductor/plans/lib/named';
 
 /** Where harpoon-99 takes over: its fish from here reach Fishing 99. */
@@ -57,7 +58,7 @@ const SHOPPING = 4000;
 const FEATHERS_MIN = 100;
 
 /** Gerrant had no rod for this run. A later one asks him again. */
-const noRod = (v: PlanView) => v.runs('buy-rod') > 0 && v.inv('Fly fishing rod') === 0;
+const noRod = (v: PlanView) => v.count('buy-rod') > 0 && v.inv('Fly fishing rod') === 0;
 
 /**
  * Fishing under 20 cannot lure, and Cooking under 15 cannot cook a trout: shrimps give both, also to an account that
@@ -126,7 +127,7 @@ export default definePlan({
             { x: 3013, z: 3225 },
             [...one('Fly fishing rod'), { item: 'Harpoon', count: 1, minCount: 0 }],
             v => v.inv('Fly fishing rod') === 0 && !noRod(v),
-            { onFail: 'continue' },
+            { onFail: 'retry', maxFails: 3, counts: seesShelf('buy-rod') },
         ),
         phase(
             shop,

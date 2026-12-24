@@ -6,6 +6,7 @@ import { definePlan, type PlanView } from '@conductor/lib/plan';
 import { TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { owned } from '@conductor/plans/lib/ironman';
 import { bankAt, buy, upTo } from '@conductor/plans/lib/phases';
+import { seesShelf } from '@conductor/plans/lib/view';
 
 const RUNE = exact('Rune pickaxe', 'the fastest, one on his shelf');
 const ADAMANT = exact('Adamant pickaxe', 'the next best on the same counter');
@@ -18,7 +19,7 @@ const NURMOF = { x: 2998, z: 9844 };
 
 export const hasRunePick = (v: PlanView) => owned(v, RUNE) + v.worn(RUNE) > 0;
 export const hasGoodPick = (v: PlanView) => v.held(GOOD_PICK) + (v.bank(GOOD_PICK) ?? 0) > 0;
-const asked = (v: PlanView) => v.runs('rune') > 0;
+const asked = (v: PlanView) => v.count('rune') > 0;
 /** What is still to be paid. */
 const price = (v: PlanView) => (asked(v) ? ADAMANT_PRICE : PICK_PRICE);
 
@@ -34,7 +35,9 @@ export default definePlan({
             v => v.coins < price(v) && v.bank('Coins') !== 0,
         ),
         buy('rune', 'Nurmof', NURMOF, [{ item: RUNE, count: 1, maxUnitPrice: PICK_PRICE }], v => !asked(v), {
-            onFail: 'continue',
+            onFail: 'retry',
+            maxFails: 3,
+            counts: seesShelf('rune'),
         }),
         buy(
             'adamant',

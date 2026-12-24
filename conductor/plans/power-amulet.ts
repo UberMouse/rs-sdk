@@ -10,7 +10,7 @@ import { against, STRONG } from '@conductor/plans/lib/weapon';
 import { AMULET, prayerParams } from '@conductor/lib/slayer/rules';
 import { owned } from '@conductor/plans/lib/ironman';
 import { buy, combine, one, upTo, walk, wear } from '@conductor/plans/lib/phases';
-import { near } from '@conductor/plans/lib/view';
+import { near, seesShelf } from '@conductor/plans/lib/view';
 import bank from '@conductor/tasks/bank';
 import combat from '@conductor/tasks/combat';
 import gemAmulet from '@conductor/tasks/gem-amulet';
@@ -50,10 +50,13 @@ const packed = (v: PlanView) =>
     (holds(v, STRUNG) || v.inv('Ball of wool') > 0) &&
     (begun(v) || (v.inv('Diamond') > 0 && v.inv('Gold bar') > 0)) &&
     (v.inv(COSMIC) > 0 || (v.held(STAFF) > 0 && v.held(WEAPON) > 0));
-/** Dommik had none: the fights go on without the amulet, and the next run of the route asks him again. */
-const noMould = (v: PlanView) => v.runs('mould') > 0 && v.inv(MOULD) === 0 && !begun(v);
+/** Dommik had none: the fights go on without the amulet. */
+const noMould = (v: PlanView) => v.count('mould') > 0 && v.inv(MOULD) === 0 && !begun(v);
 /** The amulet lacks only the rune. */
 const runeless = (v: PlanView) => holds(v, STRUNG) && v.inv(COSMIC) === 0 && packed(v);
+
+/** The Diamond amulet is made: all that is left is the string and the rune. */
+export const amuletBegun = (v: PlanView) => owned(v, DIAMOND_AMULET) > 0;
 
 /** No amulet yet, the levels to make one, and every need held or banked (a bank not seen yet counts as having them). */
 export const amuletWanted = (v: PlanView) =>
@@ -162,6 +165,7 @@ export default definePlan({
         buy('mould', 'Dommik', { x: 3322, z: 3194 }, one(MOULD), v => packed(v), {
             onFail: 'retry',
             maxFails: 2,
+            counts: seesShelf('mould'),
         }),
     ],
 });

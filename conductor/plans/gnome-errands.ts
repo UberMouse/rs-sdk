@@ -8,6 +8,7 @@ import { TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { owned } from '@conductor/plans/lib/ironman';
 import { at, bankAt, combine, interactUse, talkTo, topUp, upTo, walk } from '@conductor/plans/lib/phases';
 import pick from '@conductor/tasks/pick';
+import { seesShelf } from '@conductor/plans/lib/view';
 import shop from '@conductor/tasks/shop';
 import { BLURBERRY_SPECIAL, DWELLBERRIES, PINEAPPLE_CHUNKS } from '@conductor/plans/lib/named';
 
@@ -36,7 +37,7 @@ const FETCHED = [
 
 const parrot = (v: PlanView) => owned(v, PARROT) > 0;
 const noAlco = (v: PlanView) => !parrot(v) && v.inv(ALCO) === 0;
-const asked = (v: PlanView) => v.runs('groceries') > 0;
+const asked = (v: PlanView) => v.count('groceries') > 0;
 /** Funch had no Vodka: the parrot waits for Eadgar's Ruse. */
 const noTreat = (v: PlanView) => noAlco(v) && asked(v) && v.inv('Vodka') === 0;
 const mixing = (v: PlanView) => noAlco(v) && !noTreat(v);
@@ -89,6 +90,7 @@ export default definePlan({
         phase(shop, (v: PlanView) => ({ npc: 'Heckel Funch', buy: groceries(v) }), {
             name: 'groceries',
             when: v => groceries(v).length > 0,
+            counts: seesShelf('groceries'),
             // what one visit did not get is asked for again
             onFail: 'retry',
             maxFails: 3,

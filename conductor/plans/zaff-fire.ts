@@ -4,6 +4,7 @@
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { buyEntries, owned, yewFiresShort } from '@conductor/plans/lib/ironman';
 import { bankAt, buy, upTo } from '@conductor/plans/lib/phases';
+import { seesShelf } from '@conductor/plans/lib/view';
 import shop from '@conductor/tasks/shop';
 
 const STAFF = 'Staff of fire';
@@ -11,7 +12,7 @@ const STAFF = 'Staff of fire';
 export const FIRE_COINS = 9_500;
 
 const staffHeld = (v: PlanView) => v.held(STAFF) + (v.bank(STAFF) ?? 0);
-const asked = (v: PlanView) => v.runs('zaff') > 0;
+const asked = (v: PlanView) => v.count('zaff') > 0;
 /** Twenty casts: with fewer the shelf is waited for. */
 const LEAST_FIRES = 100;
 /** Enough to begin the yews: the bows left without a rune are banked. */
@@ -38,7 +39,7 @@ export default definePlan({
             { x: 3203, z: 3433 },
             [{ item: STAFF, count: 1 }],
             v => !asked(v),
-            { onFail: 'continue' },
+            { onFail: 'retry', maxFails: 3, counts: seesShelf('zaff') },
             { patience: 0 },
         ),
         phase(

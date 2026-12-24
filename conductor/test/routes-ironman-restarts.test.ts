@@ -177,6 +177,8 @@ const PLACES: Record<string, string> = {
     'elemental-workshop: Mithril scimitar pack -> mithril-scimitar': 'the same',
     'read-scroll: A magic scroll bank -> lost-city':
         'nothing banks between the quest and the reading; it would stay unread',
+    'power-amulet: Diamond amulet worn -> slayer-99':
+        'nothing wears it before the enchant, which takes it from the pack',
 };
 
 test('a thing a leg asks after may be worn, packed or banked: the same leg is next and asks for no more coins', () => {
