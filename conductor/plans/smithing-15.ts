@@ -27,6 +27,9 @@ const trained = (v: PlanView) => v.level('Smithing') >= 15 && v.level('Mining') 
 const ores = (v: PlanView) => v.inv('Tin ore') + v.inv('Copper ore');
 const spare = (v: PlanView) => SPARE.filter(item => v.inv(item) > 0);
 
+/** A drop counts slots: a stack of runes is one. */
+const slots = (v: PlanView, item: string) => v.state.inventory.filter(i => i.name === item).length;
+
 export default definePlan({
     ...ksPrep,
     name: 'smithing-15',
@@ -35,7 +38,7 @@ export default definePlan({
     progress: v => `${xpOf(v, 'Mining')}|${xpOf(v, 'Smithing')}|${v.free}`,
     kit: [{ item: PICKAXE }, { item: 'Coins', count: 10 }],
     phases: [
-        phase(items, v => ({ drop: spare(v).map(item => ({ item: `^${item}$`, count: v.inv(item) })) }), {
+        phase(items, v => ({ drop: spare(v).map(item => ({ item: `^${item}$`, count: slots(v, item) })) }), {
             name: 'spare',
             when: v => !trained(v) && ores(v) === 0 && v.free < ROOM && spare(v).length > 0,
             obtains: [],

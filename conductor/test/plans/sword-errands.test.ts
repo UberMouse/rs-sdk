@@ -27,6 +27,14 @@ describe('smithing-15', () => {
         expect(bronze(miner().inv('Cake', 12, { id: 1891 }))).toBe('spare');
     });
 
+    test('a stack of runes is one slot to drop, cakes one each', () => {
+        const w = miner().inv('Air rune', 51, { id: 556 }).inv('Cake', 12, { id: 1891 });
+        expect(paramsOf(smithing15, 'spare', viewOf(smithing15, w)).drop).toEqual([
+            { item: '^Air rune$', count: 1 },
+            { item: '^Cake$', count: 12 },
+        ]);
+    });
+
     test('the Hammer first, while there are coins for it', () => {
         expect(bronze(at(2980, 3240, { Smithing: 1, Mining: 1 }))).toBe('hammer');
     });
