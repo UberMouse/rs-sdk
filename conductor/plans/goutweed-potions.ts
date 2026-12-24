@@ -9,6 +9,8 @@
 // Limpwurt roots (tarromin) and Unicorn horn dust (marrentill) are only used when banked: Slayer drops them. The Tarromin
 // left makes Serum 207 with banked Ashes (fires of plans/fm-wc-99.ts, Slayer's demons) once the diary is read
 // (plans/serum-diary.ts); after the first serum the Diary goes to the Varrock Apothecary for 8,375 XP.
+// When others have emptied a shelf the next source is asked, each once a run (`vialsFrom`, `newtsFrom`; the shops in
+// lib/shelves.ts); the plan ends `shelf-short` only with every one bare. The Vials of brewed potions go round again.
 // The next leg is chosen from what the bank, the pack and the position
 // show, so a restart carries on. Water runes are topped up at Betty's in Port Sarim; Law and Fire runes are not bought, so
 // short of them the plan ends at the bank and says so. Marrentill and tarromin past those stay banked.
@@ -49,11 +51,13 @@ import { definePlan, phase, type Phase, type PlanView } from '@conductor/lib/pla
 import { FISH, fishForHp, packFish, packHp, takeFish } from '@conductor/lib/food';
 import { ARMOUR, GOUTWEED_EATEN as EATEN, GOUTWEED_FOOD_NEED, GOUTWEED_MIN_HEAL } from '@conductor/plans/lib/ironman';
 import { place } from '@conductor/lib/places';
-import { STRENGTH_KWUARM } from '@conductor/lib/slayer/potions';
+import { POTIONS_PER_BLOCK, STRENGTH_KWUARM } from '@conductor/lib/slayer/potions';
 import { lacksIn } from '@conductor/lib/restock';
 import { xpForLevel } from '@conductor/lib/xp';
 import { exactName, findSkill } from '@conductor/lib/util';
 import { px, pz } from '@conductor/plans/lib/view';
+import * as shelves from '@conductor/plans/lib/shelves';
+import { bareLines, filledUp, isBare, missedLines, nextShelf } from '@conductor/plans/lib/shelves';
 import goutweedPlan, { north } from '@conductor/plans/goutweed';
 import bank from '@conductor/tasks/bank';
 import boneRoute from '@conductor/tasks/bone-route';
@@ -62,7 +66,7 @@ import { DIARY, diaryRead } from '@conductor/plans/serum-diary';
 import eat from '@conductor/tasks/eat';
 import fill from '@conductor/tasks/fill';
 import { inRoom } from '@conductor/tasks/goutweed';
-import herblore, { cleaning, grinding, HERBS } from '@conductor/tasks/herblore';
+import herblore, { cleaning, emptying, grinding, HERBS, potionName } from '@conductor/tasks/herblore';
 import interact from '@conductor/tasks/interact';
 import items from '@conductor/tasks/items';
 import pickup from '@conductor/tasks/pickup';
@@ -71,6 +75,7 @@ import { ITEM_SPAWNS } from '@conductor/lib/item-spawns';
 import type { EndedRun } from '@conductor/lib/task';
 import prayer from '@conductor/tasks/prayer';
 import shop from '@conductor/tasks/shop';
+import talk from '@conductor/tasks/talk';
 import { TELEPORTS } from '@conductor/actions/teleport';
 import teleport from '@conductor/tasks/teleport';
 import travel from '@conductor/tasks/travel';
@@ -89,6 +94,8 @@ const THESSALIA = { x: 3204, z: 3417 };
 const APRON_PRICE = 5;
 const DRAGONS = { x: 2906, z: 9803, radius: 9 };
 const FOUNTAIN = { x: 2891, z: 3438, radius: 3 };
+/** The one 13 tiles from the bank. */
+const FALADOR_FOUNTAIN = { x: 2949, z: 3381, radius: 3 };
 /** Sanfew's floor of the Taverley herblore house and the ground under it. */
 const SANFEW = { x: 2898, z: 3427, radius: 6 };
 /** Runes owned under which the teleport from Sanfew is not cast: the walk is slow, but the trips need the rest. */
@@ -97,9 +104,7 @@ const SPARE_WATER = 3;
 /** Water runes owned under which Betty (Port Sarim, stock 1,000) is visited, and how many a visit buys (4-6 coins each). */
 const WATER_LOW = 10;
 const WATER_BUY = 70;
-/** What a shelf others have emptied asks; 4 at a full one. */
-const WATER_PRICE = 24;
-const BETTY = { x: 3012, z: 3259 };
+const WATER_PRICE = shelves.BETTY.sells['Water rune']!;
 const RUNE_COINS = 1000;
 
 const SCALE_TRIP = 22;
@@ -127,7 +132,6 @@ const LEAVE_HP = 0.5;
 // stock runs down), far quicker than an empty one from Jatix filled at the fountain. Chocolate (Energy potion,
 // harralander) is up to 23 a visit from the two Tree Gnome Stronghold grocers (times: the header).
 const ARDOUGNE_BANK = { x: 2655, z: 3283, radius: 3 };
-const AEMAD = { x: 2614, z: 3293 };
 const HUDO = { x: 2446, z: 3509, level: 1 };
 const FUNCH = { x: 2491, z: 3488, level: 1 };
 /**
@@ -152,6 +156,7 @@ const WINE_TRIP = 15;
 const BUY_SLOTS = 26;
 /** Eyes of newt kept banked: a visit tops up to this beside its Vials. */
 const NEWT_STOCK = 13;
+const NEWT_PRICE = shelves.JATIX.sells['Eye of newt']!;
 /** Banked Vials of water from which a visit is for Eyes of newt alone, which needs no fountain. */
 const VIALS_ENOUGH = 2 * BATCH;
 const COINS = 500;
@@ -199,6 +204,8 @@ const POTIONS: readonly Potion[] = [
     { herb: 'marrentill', leaf: 'Marrentill', secondary: 'horn', level: 5, xp: 937 },
     { herb: 'dwarf weed', leaf: 'Dwarf weed', secondary: 'wine', level: 72, xp: 4062 },
 ];
+/** The cleaned herbs it banks until they are brewed. */
+export const LEAVES = [...new Set(POTIONS.map(p => p.leaf))];
 type Secondary = Potion['secondary'];
 /** Other plans' leavings only: a leaf counts no further than the ones banked. */
 const NOT_FETCHED: readonly Secondary[] = ['roots', 'ashes', 'horn'];
@@ -232,8 +239,12 @@ const UNF = 'Unfinished potion';
 const unfId = (p: Potion) => HERBS.find(h => h.key === p.herb)!.unf;
 
 const herbLevel = (v: PlanView) => v.level('Herblore');
-/** The game lets the bot make it: the level, and for a serum the diary. */
-const able = (v: PlanView, p: Potion) => herbLevel(v) >= p.level && (p.secondary !== 'ashes' || diaryRead(v));
+/**
+ * The game lets the bot make it: the level, and for a serum the diary. A serum cannot be poured out: with the shops bare
+ * none is made of the last Vials.
+ */
+const able = (v: PlanView, p: Potion) =>
+    herbLevel(v) >= p.level && (p.secondary !== 'ashes' || (diaryRead(v) && !(vialsLast(v) && shopsBare(v))));
 const unlocked = (v: PlanView, s: Secondary) => POTIONS.filter(p => p.secondary === s && able(v, p));
 const banked = (v: PlanView, item: string) => v.bank(item) ?? 0;
 const have = (v: PlanView, item: string) => banked(v, item) + v.inv(item);
@@ -251,9 +262,12 @@ const leaves = (v: PlanView, s: Secondary) =>
 /** Banked unfinished potions, which only another run leaves: a batch takes its group's by obj id until one finds none. */
 const bankedUnf = (v: PlanView, s: Secondary) =>
     unlocked(v, s).length > 0 && v.count(`unf-none-${s}`) === 0 ? banked(v, UNF) : 0;
-/** Potions a batch of the group can make now. */
-const potions = (v: PlanView, s: Secondary) =>
+/** Potions a batch of the group can make, given Vials for the leaves. */
+const mixable = (v: PlanView, s: Secondary) =>
     Math.min(leaves(v, s) + bankedUnf(v, s), Math.max(0, banked(v, SECONDARY[s]) - grassKept(v, s)));
+/** Those it can make now: an unfinished potion has its Vial. */
+const potions = (v: PlanView, s: Secondary, noVial = dry(v)) =>
+    noVial ? Math.min(bankedUnf(v, s), mixable(v, s)) : mixable(v, s);
 /** The Snape grass Plague City's kit takes (plans/plague-kit.ts), kept while that costs no trip: once finishing, a grass trip picks it on top. */
 const grassKept = (v: PlanView, s: Secondary) => (s === 'snape' && !v.questDone('elena') && !finishing(v) ? 1 : 0);
 /** Leaves (banked and held) the group lacks a secondary for. */
@@ -276,14 +290,25 @@ const ardougne = (v: PlanView) =>
 /** Runes for the cast out (2 Law, 2 Water) and the one home (1 of each), and Coins to spend there. */
 const canGoWest = (v: PlanView) =>
     ardougne(v) && have(v, 'Law rune') >= 3 && have(v, 'Water rune') >= 3 && have(v, 'Coins') >= MIN_COINS;
-/** A visit to Aemad found his Vials gone or too dear: the run buys no more there (his casts and the grocers still count). */
-const AEMAD_BARE = 'aemad-bare';
-const aemadBare = (v: PlanView) => v.count(AEMAD_BARE) > 0;
+/** Vials the account has, those of the potions that can be poured out included: they go round. */
+const vialPool = (v: PlanView) =>
+    vialsHad(v) + banked(v, 'Vial') + BREWED.reduce((n, potion) => n + banked(v, potion), 0);
+/**
+ * His Vials gone or too dear: the run buys no more there (his casts and the grocers still count). With under two batches of
+ * its own it asks again once the shelf may have filled up, for three Law runes: a round of two Vials takes some 200 ticks.
+ */
+const aemadBare = (v: PlanView) =>
+    isBare(v, shelves.AEMAD, 'Vial of water') &&
+    !(
+        vialPool(v) < VIALS_ENOUGH &&
+        have(v, 'Law rune') >= (west(v) ? 1 : TRADE_LAW) &&
+        filledUp(v, shelves.AEMAD, 'Vial of water')
+    );
 const canBuyVials = (v: PlanView) => canGoWest(v) && !aemadBare(v);
-/** A visit that bought nothing: a bare or dear shelf settles it at once, anything else gets NO_ARDOUGNE tries. */
+/** A visit that bought nothing for another reason than a bare shelf gets NO_ARDOUGNE tries. */
 const aemadMiss = (r: EndedRun): string[] => {
-    if (r.status === 'done' || (r.inventoryDelta['Vial of water'] ?? 0) > 0) return [];
-    return [lacksIn(r.diagnostics).length > 0 ? AEMAD_BARE : 'no-aemad'];
+    if (r.status === 'done' || (r.inventoryDelta['Vial of water'] ?? 0) > 0) return bareLines(r);
+    return lacksIn(r.diagnostics).length > 0 ? bareLines(r) : ['no-aemad'];
 };
 /** Poor trips are counted apart before and after the Slayer block, and kept over a restart (`keptCounts`). */
 const POOR = 'poor-grass';
@@ -294,24 +319,28 @@ const poorTrips = (v: PlanView) => v.count(lateLeg(v) ? POOR_LATE : POOR);
 export const noGrass = (v: PlanView) =>
     v.count(POOR) + v.count(POOR_LATE) > 0 &&
     poorTrips(v) >= (lateLeg(v) && v.count(POOR) >= POOR_TRIPS ? 1 : POOR_TRIPS);
-/** Of the banked leaves, those the banked grass finishes: avantoe first, as a batch takes them. */
-const grassLeaves = (v: PlanView, p: Potion): number => {
-    const grass = Math.max(0, banked(v, SECONDARY.snape) - (v.questDone('elena') ? 0 : 1));
-    const before = POTIONS.slice(0, POTIONS.indexOf(p)).filter(q => q.secondary === 'snape' && able(v, q));
+/** Of the banked leaves, those the banked secondary finishes: the group's best potion first, as a batch takes them. */
+const finishedLeaves = (v: PlanView, p: Potion): number => {
+    const had = Math.max(
+        0,
+        banked(v, SECONDARY[p.secondary]) - (p.secondary === 'snape' && !v.questDone('elena') ? 1 : 0),
+    );
+    const before = POTIONS.slice(0, POTIONS.indexOf(p)).filter(q => q.secondary === p.secondary && able(v, q));
     const taken = before.reduce((n, q) => n + banked(v, q.leaf), 0);
-    return Math.max(0, Math.min(banked(v, p.leaf), grass - taken));
+    return Math.max(0, Math.min(banked(v, p.leaf), had - taken));
 };
 const noBerries = (v: PlanView) => v.count('no-berries') >= NO_BERRIES;
 /**
- * The drops are never fetched, nor berries short of a trip's worth, nor Chocolate without Ardougne Teleport: no more
+ * The drops are never fetched, nor berries short of a trip's worth, nor Chocolate without Ardougne Teleport, nor newts
+ * with both shops bare: no more
  * leaves than the banked secondary finishes.
  */
 const brewableLeaves = (v: PlanView, p: Potion): number =>
     // The Tarromin the roots take is not there for the Ashes.
     p.secondary === 'ashes'
         ? Math.max(0, Math.min(banked(v, p.leaf) - banked(v, SECONDARY.roots), banked(v, SECONDARY.ashes)))
-        : p.secondary === 'snape' && noGrass(v)
-          ? grassLeaves(v, p)
+        : (p.secondary === 'snape' && noGrass(v)) || (p.secondary === 'newt' && noNewts(v))
+          ? finishedLeaves(v, p)
           : NOT_FETCHED.includes(p.secondary) ||
               (p.secondary === 'berries' && (noBerries(v) || deficit(v, 'berries') < BERRY_LAST)) ||
               (p.secondary === 'chocolate' && !ardougne(v))
@@ -321,12 +350,14 @@ const brewableLeaves = (v: PlanView, p: Potion): number =>
 const SERUM = 'Serum 207 (3)';
 const DIARY_XP = 8375;
 const NO_TRADE = 2;
-/** Law runes owned that the trade's two casts are spent from: the rest cover a storeroom trip and the way home. */
+/** Law runes owned that the two casts of the trade, or of Razmire's trip, are spent from: the rest cover a storeroom trip and the way home. */
 const TRADE_LAW = 8;
 const diaryWorth = (v: PlanView) =>
     banked(v, DIARY) > 0 && banked(v, SERUM) > 0 && v.count('no-trade') < NO_TRADE && herbLevel(v) < 99;
 const tradeDue = (v: PlanView) =>
     diaryWorth(v) && have(v, 'Law rune') >= TRADE_LAW && have(v, 'Fire rune') > 2 && have(v, 'Water rune') > 1;
+/** East of the Salve: only the trip to Razmire goes there. */
+const inMorytania = (v: PlanView) => v.floor === 0 && !below(v) && px(v) >= 3400 && pz(v) >= 3180 && pz(v) < 3520;
 const inVarrock = (v: PlanView) => !below(v) && v.within({ x: 3205, z: 3412, radius: 30 });
 /** The Herblore XP held, with what the banked leaves' potions will pay. */
 export const xpInHand = (v: PlanView) => {
@@ -347,8 +378,15 @@ const berriesToHold = (v: PlanView) => {
     const last = finishing(v) ? Math.ceil((xpForLevel(99) - xp) / SUPER_DEFENCE_XP) - have(v, SECONDARY.berries) : 28;
     return Math.max(1, held + Math.min(v.free, deficit(v, 'berries'), last));
 };
-/** The group a batch is withdrawn for: the first with a batch's worth (any, when finishing). */
-const batchGroup = (v: PlanView) => GROUPS.find(s => potions(v, s) >= atLeast(v, BATCH));
+/**
+ * The group a batch is withdrawn for: the first with a batch's worth (any, when finishing). Without a Vial the first with
+ * an unfinished potion, and the last newts are brewed though they make no batch.
+ */
+const batchGroup = (v: PlanView, noVial = dry(v)) => {
+    const least = atLeast(v, BATCH);
+    const first = (n: number) => GROUPS.find(s => potions(v, s, noVial) >= n);
+    return first(least) ?? (noVial ? first(1) : newtsGone(v) && potions(v, 'newt') > 0 ? 'newt' : undefined);
+};
 
 const wild = (v: PlanView) => isInWilderness(v.floor, px(v), pz(v));
 /** Just south of the Wilderness above Edgeville: the berry run's way out, where a walk home would cross back into it. */
@@ -386,30 +424,139 @@ const cargo = (v: PlanView) => v.state.inventory.filter(i => !KEPT.has(i.name.to
 const atRest = (v: PlanView) => home(v) && v.inv('Goutweed') === 0 && v.inv('Vial') === 0 && !brewable(v);
 export const choosing = (v: PlanView) => atRest(v) && v.bank('Coins') !== undefined && cargo(v) === 0;
 
-/** The next batch's group and its size, for what it lacks of vials and newts. */
+/** The next batch's group and its size, for what it lacks of vials and newts: every leaf of one is worth newts to buy. */
 const nextBatch = (v: PlanView) => {
-    const s = batchGroup(v) ?? (leaves(v, 'newt') >= atLeast(v, BATCH) ? 'newt' : undefined);
-    return s && { s, n: Math.min(BATCH, s === 'newt' ? leaves(v, s) : potions(v, s)) };
+    const noVial = dry(v);
+    const least = atLeast(v, BATCH);
+    const now = batchGroup(v, noVial);
+    const s = now ?? GROUPS.find(g => mixable(v, g) >= least) ?? (newtLeaves(v) && !noNewts(v) ? 'newt' : undefined);
+    if (!s) return undefined;
+    const most = now && (noVial || newtsGone(v)) ? potions(v, s, noVial) : s === 'newt' ? leaves(v, s) : mixable(v, s);
+    return { s, n: Math.min(BATCH, most) };
+};
+/** Vials the next batch takes: the unfinished potions go first and have theirs. */
+const vialsNeeded = (v: PlanView) => {
+    const b = nextBatch(v);
+    return b ? Math.max(0, b.n - bankedUnf(v, b.s)) : 0;
 };
 /** Vials the next batch has: the pack's empty ones are filled on the way to the bank. */
 const vialsHad = (v: PlanView) => have(v, 'Vial of water') + v.inv('Vial');
-/** The next batch is short of Vials and more are still wanted: near 99 it brews with those there are. */
-const vialsLack = (v: PlanView) => {
-    const b = nextBatch(v);
-    return !!b && vialsHad(v) < b.n && vialsWanted(v) > 0;
+/**
+ * The brewed potions whose Vials are used again: nobody drinks or trades them later in the route. A Serum 207 (the diary's
+ * trade, Mort'ton) and the antipoisons are never poured out.
+ */
+const POURED = [
+    'Prayer potion',
+    'Fishing potion',
+    'Energy potion',
+    'Antifire potion',
+    'Ranging potion',
+    'Super defence',
+    'Weapon poison',
+    'Attack potion',
+    'Super attack',
+    'Strength potion',
+    'Super strength',
+];
+/** As the bank and the pack name them. */
+export const BREWED = POURED.map(potionName);
+/** The Slayer block's boosts, with the better potion that takes the place of one. */
+const SLAYER_BOOSTS: Record<string, string | undefined> = {
+    'Super attack': undefined,
+    'Attack potion': 'Super attack',
+    'Super strength': undefined,
+    'Strength potion': 'Super strength',
 };
+/** Of a brewed potion, those a later leg wants: a block's worth of each boost until Slayer is 99, a poison for the dagger. */
+const potionsWanted = (v: PlanView, potion: string): number => {
+    if (v.level('Slayer') >= 99) return 0;
+    if (potion === 'Weapon poison') return 1;
+    if (!(potion in SLAYER_BOOSTS)) return 0;
+    const better = SLAYER_BOOSTS[potion];
+    return Math.max(0, POTIONS_PER_BLOCK - (better ? banked(v, potionName(better)) : 0));
+};
+/** What there is to pour, by potion. The rest stays banked: with every shop bare a batch of Vials goes round first. */
+const pourable = (v: PlanView): { potion: string; n: number }[] => {
+    let spare = shopsBare(v) ? Math.max(0, vialPool(v) - BATCH) : Infinity;
+    const kept = new Map<string, number>();
+    for (const potion of ['Weapon poison', ...Object.keys(SLAYER_BOOSTS)]) {
+        const n = Math.min(spare, potionsWanted(v, potion), banked(v, potionName(potion)));
+        kept.set(potion, n);
+        spare -= n;
+    }
+    return POURED.map(potion => ({ potion, n: banked(v, potionName(potion)) - (kept.get(potion) ?? 0) })).filter(
+        p => p.n > 0,
+    );
+};
+/** Pouring that failed this often is left for the shelves. */
+const NO_POUR = 'no-pour';
+const NO_POURS = 2;
+const potionsToPour = (v: PlanView) => (v.count(NO_POUR) < NO_POURS ? pourable(v).reduce((sum, p) => sum + p.n, 0) : 0);
+/** Vials the bank gives for a walk to the fountain: empty ones, and those of its potions. */
+const ownVials = (v: PlanView) => banked(v, 'Vial') + potionsToPour(v);
+
+/** Visits to Razmire that sold nothing for another reason than a bare shelf: he is still ill, or the way there failed. */
+const NO_RAZMIRE = 'no-razmire';
+const razmireOpen = (v: PlanView) =>
+    nextShelf(v, 'Vial of water', [shelves.RAZMIRE]) !== undefined &&
+    v.count(NO_RAZMIRE) === 0 &&
+    v.level('Magic') >= TELEPORTS.falador.level &&
+    have(v, 'Law rune') >= TRADE_LAW &&
+    have(v, 'Water rune') >= 1 &&
+    have(v, 'Fire rune') > 2 &&
+    have(v, 'Coins') >= MIN_COINS;
+const jatixVials = (v: PlanView) =>
+    nextShelf(v, 'Vial', [shelves.JATIX]) !== undefined && have(v, 'Coins') >= MIN_COINS;
+/** So few that a batch lost for good is felt. */
+const vialsLast = (v: PlanView) => vialPool(v) < VIALS_ENOUGH + BATCH;
+/** No shop sells a Vial: those the account has go round. */
+const shopsBare = (v: PlanView): boolean => !canBuyVials(v) && !jatixVials(v) && !razmireOpen(v);
+/** No Vial left either: only an unfinished potion can still be brewed. */
+const dry = (v: PlanView): boolean => vialsHad(v) === 0 && ownVials(v) === 0 && shopsBare(v);
+/**
+ * Where the next batch's Vials come from, by ticks a Vial banked: Aemad 2; the bot's own empty ones and potions, poured out
+ * and filled at the Falador fountain, 2.8 at 28 a load and some 4 at a batch; Jatix's empties about 6; Razmire in Mort'ton 16 (390 for
+ * 24, measured 2026-12-24), once, as those Vials are then poured out in their turn. The few potions that make no batch
+ * come last. Undefined: every one is bare.
+ */
+const vialsFrom = (v: PlanView): 'aemad' | 'pour' | 'jatix' | 'razmire' | undefined => {
+    if (canBuyVials(v)) return 'aemad';
+    const own = ownVials(v);
+    if (own > 0 && own >= vialsNeeded(v) - vialsHad(v)) return 'pour';
+    if (jatixVials(v)) return 'jatix';
+    if (razmireOpen(v)) return 'razmire';
+    return own > 0 ? 'pour' : undefined;
+};
+/** Vials the next batch lacks and the way to 99 still takes. */
+const vialsShort = (v: PlanView) => vialsHad(v) < vialsNeeded(v) && vialsWanted(v) > 0;
+/** They are fetched first. With every source bare it brews with those there are, then pours those potions out. */
+const vialsLack = (v: PlanView) => vialsShort(v) && (vialsFrom(v) !== undefined || vialsHad(v) === 0);
+/** Jatix's Eyes of newt (about 108 ticks a visit), else Betty's in Port Sarim (some 200). */
+const newtsFrom = (v: PlanView) => nextShelf(v, 'Eye of newt', [shelves.JATIX, shelves.BETTY]);
+/** Leaves for a batch wait for newts. */
+const newtLeaves = (v: PlanView) => leaves(v, 'newt') >= atLeast(v, BATCH);
+/** None to be had, at the shops or for want of coins: a leaf counts no further than those banked, and goutweed goes on. */
+const noNewts = (v: PlanView): boolean => newtsFrom(v) === undefined || have(v, 'Coins') < MIN_COINS;
+const newtsGone = (v: PlanView): boolean => newtLeaves(v) && noNewts(v);
 const newtsLack = (v: PlanView) => {
     const b = nextBatch(v);
     return b?.s === 'newt' && have(v, 'Eye of newt') < b.n;
 };
 /** Vials (or newts) the next batch lacks. */
-export const vialsDue = (v: PlanView) => vialsLack(v) || newtsLack(v);
+const vialsDue = (v: PlanView) => vialsLack(v) || newtsLack(v);
+/**
+ * Coins a route asks before the leg, for the Vials and newts it buys next: what the nearest Man gives (plans/leg-coins.ts).
+ * Newts count though there are no coins for them, which the plan then does without.
+ */
+export const shoppingCoins = (v: PlanView) =>
+    vialsDue(v) || (newtLeaves(v) && have(v, 'Eye of newt') < Math.min(BATCH, leaves(v, 'newt'))) ? 100 : 0;
 /** Vials still to buy at Aemad's for the rest of the way to 99, the pack's counted. */
 const vialsWanted = (v: PlanView) => {
     const xp = findSkill(v.state, 'Herblore')?.experience ?? 0;
     const rest = Math.min(VIAL_STOCK, Math.ceil(Math.max(0, xpForLevel(99) - xp) / XP_PER_VIAL));
     return rest - banked(v, 'Vial of water') - vials(v);
 };
+const waterLow = (v: PlanView) => have(v, 'Water rune') < WATER_LOW;
 const noPestle = (v: PlanView) => have(v, 'Pestle and mortar') === 0;
 const chocolateDue = (v: PlanView) =>
     ardougne(v) &&
@@ -417,26 +564,29 @@ const chocolateDue = (v: PlanView) =>
     herbLevel(v) >= 26 &&
     deficit(v, 'chocolate') >= (finishing(v) ? CHOCOLATE_LAST : CHOCOLATE_TRIP);
 const chocolateHeld = (v: PlanView) => v.inv(CHOCOLATE_BAR) + v.inv(SECONDARY.chocolate);
-/** The Jatix visit: Eyes of newt, and empty Vials only where Aemad cannot be reached or had none. */
-const jatixDue = (v: PlanView) => newtsLack(v) || (vialsLack(v) && !canBuyVials(v));
-const JATIX = { x: 2899, z: 3427 };
-/** Jatix sold too few for the next batch: the run ends there, for the route to wait logged out (lib/restock.ts). */
-const JATIX_SHORT = 'jatix-short';
-const jatixShort = (v: PlanView) => v.count(JATIX_SHORT) > 0;
-const atJatix = (v: PlanView) => home(v) && v.within({ ...JATIX, radius: 6 });
-/** Coins for one Eye of newt or Vial off a shelf others emptied, at the most. */
-const DEAR_PRICE = 18;
+/** The Jatix visit: Eyes of newt, and empty Vials only where no nearer source has them. */
+const jatixDue = (v: PlanView) =>
+    (newtsLack(v) && newtsFrom(v) === shelves.JATIX) || (vialsLack(v) && vialsFrom(v) === 'jatix');
+const bettyNewts = (v: PlanView) => newtsLack(v) && newtsFrom(v) === shelves.BETTY;
+/**
+ * No source is left for the Vials the next batch lacks: the run ends, for the route to wait logged out (lib/restock.ts). A trip
+ * to Razmire that the runes do not pay for is none.
+ */
+const shelfShort = (v: PlanView) =>
+    choosing(v) && have(v, 'Coins') >= MIN_COINS && vialsLack(v) && vialsFrom(v) === undefined;
+const atJatix = (v: PlanView) => home(v) && v.within({ ...shelves.JATIX.at, radius: 6 });
 /**
  * A visit that brings fewer than this of an item is no use: the next batch would send the bot straight back. With coins
  * for fewer it takes those.
  */
-const batchLacks = (v: PlanView, had: number) =>
-    Math.max(1, Math.min((nextBatch(v)?.n ?? 1) - had, Math.floor(v.inv('Coins') / DEAR_PRICE)));
-/** Eyes of newt to buy this visit; empty Vials take the other slots where Aemad cannot be reached or had none. */
-const newtsToBuy = (v: PlanView, slots: number) =>
-    canBuyVials(v) || banked(v, 'Vial of water') >= VIALS_ENOUGH
-        ? slots
-        : Math.max(0, NEWT_STOCK - have(v, 'Eye of newt'));
+const batchLacks = (v: PlanView, needed: number, had: number) =>
+    Math.max(1, Math.min(needed - had, Math.floor(v.inv('Coins') / NEWT_PRICE)));
+/** Eyes of newt to buy at Jatix; empty Vials take the other slots where no nearer source has them. */
+const newtsToBuy = (v: PlanView, slots: number) => {
+    if (isBare(v, shelves.JATIX, 'Eye of newt')) return 0;
+    const vialsNearer = canBuyVials(v) || banked(v, 'Vial of water') >= VIALS_ENOUGH || ownVials(v) >= VIALS_ENOUGH;
+    return vialsNearer || isBare(v, shelves.JATIX, 'Vial') ? slots : Math.max(0, NEWT_STOCK - have(v, 'Eye of newt'));
+};
 
 const scaleDue = (v: PlanView) => deficit(v, 'scale') >= atLeast(v, SCALE_TRIP);
 const grassDue = (v: PlanView) => !noGrass(v) && deficit(v, 'snape') >= atLeast(v, GRASS_TRIP);
@@ -587,15 +737,18 @@ const batch = (s: Secondary) =>
         bank,
         (v: PlanView) => {
             const names = unlocked(v, s);
+            const noVial = dry(v);
             // No more than the secondary finishes: the rest would be mixed and banked unfinished.
-            const count = Math.max(1, Math.min(BATCH, potions(v, s)));
+            // Nor than the Vials there are, once every source is bare: without one only what is mixed already.
+            const vialled = banked(v, 'Vial of water') + bankedUnf(v, s);
+            const count = Math.max(1, Math.min(BATCH, potions(v, s), vialled > 0 ? vialled : BATCH));
             const fillTo = { items: [UNF, ...names.map(p => p.leaf)], count };
             return {
                 area: BANK,
                 depositAllExcept: [],
                 withdraw: [
                     ...(bankedUnf(v, s) > 0 ? [{ item: UNF, ids: names.map(unfId), count, upTo: true, fillTo }] : []),
-                    ...names.map(p => ({ item: p.leaf, count, upTo: true, fillTo })),
+                    ...(noVial ? [] : names.map(p => ({ item: p.leaf, count, upTo: true, fillTo }))),
                     { item: 'Vial of water', count, upTo: true },
                     { item: SECONDARY[s], count, upTo: true },
                 ],
@@ -623,10 +776,20 @@ export default definePlan({
     description:
         "Herblore to 99, Iron Man: goutweed herbs from the Troll Stronghold, cleaned and brewed into the best potion the level allows, with Snape grass, Blue dragon scales, Wine of zamorak and Wilderness White berries gathered and Vials, Chocolate and Eye of newt bought. Until Slayer is 99 (and short of Herblore 99) 16 Kwuarm stay banked for the Slayer block's Super strength.",
     until: v => v.level('Herblore') >= 99,
-    deadEnds: { 'shelf-short': jatixShort, 'no-laws': noLaws },
+    deadEnds: { 'shelf-short': shelfShort, 'no-laws': noLaws },
     keptCounts: [POOR, POOR_LATE],
     // Trips for grass pay no XP, and two that bring as many blades end alike: what they add shows in the bank and the counts.
-    progress: v => [xpInHand(v), v.bank(SECONDARY.snape) ?? '', v.count(POOR), v.count(POOR_LATE)].join('|'),
+    // Nor does a source of Vials found bare, or one that gave some.
+    progress: v =>
+        [
+            xpInHand(v),
+            v.bank(SECONDARY.snape) ?? '',
+            v.count(POOR),
+            v.count(POOR_LATE),
+            v.bank('Vial of water') ?? '',
+            vialsShort(v) ? vialsFrom(v) : '',
+            newtsFrom(v)?.npc,
+        ].join('|'),
     // A poor trip with the way to the Guild, where a phase failed: up to six phases that change none of it.
     maxIdlePhases: 6,
     requires: {
@@ -637,7 +800,13 @@ export default definePlan({
         'Fire runes for Trollheim Teleport (2 held or banked)': v => !stuckWithout(v) || have(v, 'Fire rune') >= 2,
         'Water runes, or Coins to buy them': v =>
             !stuckWithout(v) || have(v, 'Water rune') > 0 || have(v, 'Coins') >= WATER_PRICE,
-        'Coins for Vials and Eye of newt': v => !stuckWithout(v) || !vialsDue(v) || have(v, 'Coins') >= MIN_COINS,
+        // the herbs up to 99 and what they are brewed with come first, and bring nearer what the leg is for
+        'Coins for Vials and Eye of newt': v =>
+            have(v, 'Coins') >= MIN_COINS ||
+            !(choosing(v) && vialsLack(v) && !vialsFrom(v)) ||
+            !finishing(v) ||
+            scaleDue(v) ||
+            grassDue(v),
     },
     phases: [
         // First, so that a restart in the Wilderness walks out whatever else is due (every other task is refused there).
@@ -692,15 +861,17 @@ export default definePlan({
             shop,
             (v: PlanView) => ({
                 npc: 'Aemad',
-                at: AEMAD,
+                at: shelves.AEMAD.at,
                 buy: [
                     {
                         item: 'Vial of water',
                         count: Math.max(1, Math.min(v.free, vialsWanted(v))),
                         minCount: 1,
-                        maxUnitPrice: 15,
+                        maxUnitPrice: shelves.AEMAD.sells['Vial of water'],
                     },
                 ],
+                // the next source is quicker than what comes back
+                patience: 0,
             }),
             {
                 name: 'aemad',
@@ -731,7 +902,7 @@ export default definePlan({
                     west(v) &&
                     chocolateDue(v) &&
                     chocolateHeld(v) === 0 &&
-                    (v.lastDone('to-ardougne', 'ardougne-bank') || v.lastFailed('to-gnomes')),
+                    (v.lastDone('to-ardougne', 'ardougne-bank') || v.lastFailed('to-gnomes', 'aemad')),
                 onFail: 'retry',
                 maxFails: 3,
             },
@@ -860,10 +1031,10 @@ export default definePlan({
                 // a restart at the counter holds what the last visit brought
                 const room = Math.min(BUY_SLOTS, v.free) - pestle;
                 const newts = Math.min(room, newtsToBuy(v, room));
-                const empties = room - newts;
+                const empties = isBare(v, shelves.JATIX, 'Vial') ? 0 : room - newts;
                 return {
-                    npc: 'Jatix',
-                    at: JATIX,
+                    npc: shelves.JATIX.npc,
+                    at: shelves.JATIX.at,
                     buy: [
                         ...(pestle ? [{ item: 'Pestle and mortar', count: 1, maxUnitPrice: 8 }] : []),
                         ...(newts > 0
@@ -873,7 +1044,7 @@ export default definePlan({
                                       count: newts,
                                       minCount: Math.min(
                                           newts,
-                                          newtsLack(v) ? batchLacks(v, have(v, 'Eye of newt')) : 0,
+                                          newtsLack(v) ? batchLacks(v, nextBatch(v)!.n, have(v, 'Eye of newt')) : 0,
                                       ),
                                   },
                               ]
@@ -883,8 +1054,13 @@ export default definePlan({
                                   {
                                       item: 'Vial',
                                       count: empties,
-                                      minCount: Math.min(empties, vialsLack(v) ? batchLacks(v, vialsHad(v)) : 0),
-                                      maxUnitPrice: 12,
+                                      minCount: Math.min(
+                                          empties,
+                                          vialsLack(v) && vialsFrom(v) === 'jatix'
+                                              ? batchLacks(v, vialsNeeded(v), vialsHad(v))
+                                              : 0,
+                                      ),
+                                      maxUnitPrice: shelves.JATIX.sells.Vial,
                                   },
                               ]
                             : []),
@@ -896,7 +1072,6 @@ export default definePlan({
                 // a restart at the counter asks again before anything else
                 when: v =>
                     home(v) &&
-                    v.count(JATIX_SHORT) === 0 &&
                     (v.lastDone('vial-kit') ||
                         (atJatix(v) &&
                             v.last === null &&
@@ -905,12 +1080,36 @@ export default definePlan({
                             v.inv('Coins') >= MIN_COINS &&
                             v.free > 1)),
                 obtains: ['Pestle and mortar', 'Eye of newt', 'Vial'],
-                counts: r => (r.status !== 'done' && lacksIn(r.diagnostics).length > 0 ? [JATIX_SHORT] : []),
+                counts: (r, v) => [
+                    ...bareLines(r),
+                    ...missedLines(r, shelves.JATIX, [
+                        ...(newtsLack(v) ? ['Eye of newt'] : []),
+                        ...(vialsLack(v) && vialsFrom(v) === 'jatix' ? ['Vial'] : []),
+                    ]),
+                ],
                 onFail: 'continue',
                 maxFails: 3,
             },
         ),
-        phase(fill, { container: 'Vial', area: FOUNTAIN }, { name: 'fill', when: v => home(v) && v.inv('Vial') > 0 }),
+        // The bot's own potions, with what empty Vials it has, poured out on the way to the fountain and on it, and filled there.
+        phase(
+            fill,
+            { container: 'Vial', area: FALADOR_FOUNTAIN },
+            {
+                name: 'pour',
+                carry: emptying(POURED),
+                when: v => home(v) && v.lastDone('pour-kit') && BREWED.some(p => v.inv(p) > 0),
+                obtains: ['Vial of water'],
+                counts: r => (r.status === 'done' && BREWED.some(p => (r.inventoryDelta[p] ?? 0) < 0) ? [] : [NO_POUR]),
+                onFail: 'continue',
+            },
+        ),
+        phase(
+            fill,
+            // a restart with a load half filled stands by the other one
+            v => ({ container: 'Vial' as const, area: px(v) > 2920 ? FALADOR_FOUNTAIN : FOUNTAIN }),
+            { name: 'fill', when: v => home(v) && v.inv('Vial') > 0 },
+        ),
         phase(pickup, (v: PlanView) => pickGrass(v, SNAPE_SPAWNS, grassRoom(v, !finishing(v))), {
             name: 'grass',
             when: onGrass,
@@ -1004,6 +1203,84 @@ export default definePlan({
                 maxFails: 3,
             },
         ),
+        // Razmire's Vials: Varrock Teleport, the walk by Canifis (349 ticks), Falador Teleport home. A restart on the way goes home
+        // for a new kit: from Morytania the route casts or walks out before the leg.
+        phase(
+            shop,
+            (v: PlanView) => ({
+                npc: shelves.RAZMIRE.npc,
+                at: shelves.RAZMIRE.at,
+                trade: shelves.RAZMIRE.trade!,
+                buy: [
+                    {
+                        item: 'Vial of water',
+                        // a bank not seen since a restart: as many as go in
+                        count: Math.max(1, v.bank('Coins') === undefined ? v.free : Math.min(v.free, vialsWanted(v))),
+                        minCount: 1,
+                        maxUnitPrice: shelves.RAZMIRE.sells['Vial of water'],
+                    },
+                ],
+                patience: 0,
+            }),
+            {
+                name: 'razmire',
+                when: v => inMorytania(v) && v.lastDone('razmire-wake') && !v.full,
+                obtains: ['Vial of water'],
+                counts: r => [...bareLines(r), ...(r.status === 'done' ? [] : [NO_RAZMIRE])],
+                onFail: 'continue',
+            },
+        ),
+        // Cured for good he still walks about as Afflicted, and is himself for 200 ticks once talked to.
+        phase(
+            talk,
+            {
+                npc: '^(Afflicted\\(Razmire\\)|Razmire Keelgan)$',
+                at: { ...shelves.RAZMIRE.at, tolerance: 3 },
+                choices: ['^Ok,? thanks'],
+            },
+            {
+                name: 'razmire-wake',
+                when: v => inMorytania(v) && v.lastDone('to-razmire'),
+                counts: r => (r.status === 'done' ? [] : [NO_RAZMIRE]),
+                onFail: 'continue',
+            },
+        ),
+        phase(
+            travel,
+            {
+                to: shelves.RAZMIRE.at,
+                tolerance: 3,
+                flee: true,
+                met: ['quest:druidspirit>=1', 'quest:priestperil>=61'],
+            },
+            {
+                name: 'to-razmire',
+                when: v =>
+                    v.count(NO_RAZMIRE) === 0 &&
+                    vials(v) === 0 &&
+                    v.inv('Coins') >= MIN_COINS &&
+                    inVarrock(v) &&
+                    v.lastDone('razmire-cast'),
+                counts: r => (r.status === 'done' ? [] : [NO_RAZMIRE]),
+                onFail: 'continue',
+            },
+        ),
+        phase(
+            teleport,
+            { spell: 'varrock' },
+            {
+                name: 'razmire-cast',
+                when: v => home(v) && !wild(v) && v.lastDone('razmire-kit'),
+                counts: r => (r.status === 'done' ? [] : [NO_RAZMIRE]),
+                onFail: 'continue',
+            },
+        ),
+        // Short of the runes, `stash` walks home.
+        phase(
+            teleport,
+            { spell: 'falador' },
+            { name: 'razmire-home', when: v => inMorytania(v) && canTeleport(v), onFail: 'continue' },
+        ),
         // The Diary for the Apothecary's training. Above `stash`, which would bank it again.
         phase(
             interact,
@@ -1042,7 +1319,7 @@ export default definePlan({
             },
         ),
         // The dead end is asked once the plan stands still.
-        phase(wait, { ticks: 1 }, { name: 'shelf-short', when: jatixShort }),
+        phase(wait, { ticks: 1 }, { name: 'shelf-short', when: shelfShort }),
         // Everything gathered, bought, exchanged or brewed goes in, cleaning and grinding on the walk.
         phase(
             bank,
@@ -1053,7 +1330,7 @@ export default definePlan({
                 when: v => atRest(v) && (v.bank('Coins') === undefined || cargo(v) > 0),
             },
         ),
-        // Water runes run low: Coins from the bank, then Betty.
+        // Water runes run low, or Jatix has no Eyes of newt: Coins from the bank, then Betty.
         phase(
             bank,
             {
@@ -1067,19 +1344,44 @@ export default definePlan({
                 name: 'rune-kit',
                 when: v =>
                     choosing(v) &&
-                    have(v, 'Water rune') < WATER_LOW &&
-                    have(v, 'Coins') >= WATER_PRICE &&
+                    ((waterLow(v) && have(v, 'Coins') >= WATER_PRICE) ||
+                        (bettyNewts(v) && have(v, 'Coins') >= MIN_COINS)) &&
                     !v.lastDone('rune-kit'),
             },
         ),
         phase(
             shop,
+            (v: PlanView) => ({
+                npc: shelves.BETTY.npc,
+                at: shelves.BETTY.at,
+                buy: [
+                    ...((waterLow(v) && v.inv('Coins') >= WATER_PRICE) || !bettyNewts(v)
+                        ? [{ item: 'Water rune', count: WATER_BUY, minCount: WATER_LOW, maxUnitPrice: WATER_PRICE }]
+                        : []),
+                    ...(bettyNewts(v)
+                        ? [
+                              {
+                                  item: 'Eye of newt',
+                                  // a slot for the runes
+                                  count: Math.max(1, Math.min(BUY_SLOTS, v.free - 1)),
+                                  minCount: batchLacks(v, nextBatch(v)?.n ?? 1, have(v, 'Eye of newt')),
+                                  maxUnitPrice: NEWT_PRICE,
+                              },
+                          ]
+                        : []),
+                ],
+            }),
             {
-                npc: 'Betty',
-                at: BETTY,
-                buy: [{ item: 'Water rune', count: WATER_BUY, minCount: WATER_LOW, maxUnitPrice: WATER_PRICE }],
+                name: 'runes',
+                when: v => home(v) && v.lastDone('rune-kit'),
+                obtains: ['Eye of newt'],
+                counts: (r, v) => [
+                    ...bareLines(r),
+                    ...missedLines(r, shelves.BETTY, bettyNewts(v) ? ['Eye of newt'] : []),
+                ],
+                onFail: 'continue',
+                maxFails: 3,
             },
-            { name: 'runes', when: v => home(v) && v.lastDone('rune-kit'), onFail: 'retry', maxFails: 3 },
         ),
         phase(
             bank,
@@ -1166,6 +1468,53 @@ export default definePlan({
                 withdraw: [{ item: 'Coins', count: COINS, upTo: true }],
             },
             { name: 'vial-kit', when: v => choosing(v) && jatixDue(v) && !v.lastDone('vial-kit') },
+        ),
+        phase(
+            bank,
+            (v: PlanView) => {
+                const load = Math.min(28, ownVials(v), vialsWanted(v));
+                const pours = v.count(NO_POUR) < NO_POURS;
+                return {
+                    area: BANK,
+                    depositAllExcept: [],
+                    withdraw: [
+                        ...(banked(v, 'Vial') > 0 ? [{ item: 'Vial', count: load, upTo: true }] : []),
+                        ...(pours ? pourable(v) : []).map(({ potion, n }) => ({
+                            item: potionName(potion),
+                            count: Math.min(load, n),
+                            upTo: true,
+                            fillTo: { items: ['Vial', ...BREWED], count: load },
+                        })),
+                    ],
+                };
+            },
+            {
+                name: 'pour-kit',
+                when: v => choosing(v) && vialsLack(v) && vialsFrom(v) === 'pour' && !v.lastDone('pour-kit'),
+            },
+        ),
+        phase(
+            bank,
+            {
+                area: BANK,
+                // a death out there costs what the trip takes, not the stacks
+                depositAllExcept: [],
+                withdraw: [
+                    { item: 'Law rune', count: 2 },
+                    { item: 'Water rune', count: 1 },
+                    { item: 'Fire rune', count: 1 },
+                    { item: 'Coins', count: COINS, upTo: true },
+                ],
+            },
+            {
+                name: 'razmire-kit',
+                when: v =>
+                    choosing(v) &&
+                    vialsLack(v) &&
+                    vialsFrom(v) === 'razmire' &&
+                    hpFrac(v) >= TRIP_HP &&
+                    !v.lastDone('razmire-kit'),
+            },
         ),
         // Scales and Chocolate bars banked unground: withdrawn, then `stash` grinds them.
         phase(
@@ -1305,8 +1654,7 @@ export default definePlan({
         { item: 'Water rune', count: 1, optional: true },
         { item: 'Fire rune', count: 2 },
         GOUTWEED_FOOD_NEED,
-        { item: 'Coins', count: 100 },
-        // the Vials of the whole way
+        // the Vials of the whole way; without coins it pours its own potions out
         { item: 'Coins', count: 3000, optional: true },
         { item: 'Dusty key' },
     ],

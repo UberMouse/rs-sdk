@@ -121,7 +121,7 @@ describe('jungle-potion: the cures for the Cave crawlers', () => {
     test('only missing lines are ordered, including a vial alone', () => {
         const held = rich.inv(cure, 1, { id: 175 });
         expect(picks(viewOf(held))).toBe('cures');
-        expect(order(viewOf(held))).toMatchObject({ buy: [{ item: vial, count: 1 }] });
+        expect(order(viewOf(held))).toMatchObject({ buy: [{ item: vial, count: 20 }] });
         for (const v of [
             viewOf(rich.inv(vial, 1, { id: 227 })),
             { ...viewOf(rich), bank: (i: unknown) => (i === vial ? 1 : 0) },
@@ -135,6 +135,22 @@ describe('jungle-potion: the cures for the Cave crawlers', () => {
         expect(picks(viewOf(out.inv('Coins', 34)))).toBe('hand-in');
         expect(order(viewOf(out.inv('Coins', 35)))).toMatchObject({ buy: [{ item: vial }] });
         expect(visit.onFail).toBe('continue');
+    });
+
+    test('spare coins and slots go to more Vials, the cures and two slots left over', () => {
+        const fish = (n: number) => rich.inv('Coins', JUNGLE_COINS + 300).inv('Swordfish', n, { id: 373 });
+        // c6fresh2's pack: 11 free
+        expect(order(viewOf(fish(15)))).toMatchObject({
+            buy: [
+                { item: vial, count: 6, minCount: 0 },
+                { item: cure, count: CURES },
+            ],
+        });
+        expect(order(viewOf(fish(2)))).toMatchObject({ buy: [{ count: 19 }, { count: CURES }] });
+        // no room to spare: one all the same
+        expect(order(viewOf(fish(24)))).toMatchObject({ buy: [{ count: 1 }, { count: CURES }] });
+        // the purse the route gives at the least
+        expect(order(viewOf(rich))).toMatchObject({ buy: [{ count: 1 }, { count: CURES }] });
     });
 
     test('not for an earlier herb', () => {
