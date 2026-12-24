@@ -88,6 +88,21 @@ describe('player-guard', () => {
             }
     });
 
+    test('Magic between two holds while it runs, but Melee where it stands beside the blade', () => {
+        const s = new PvpDriver({ foes: [{ ...whip, faces: true }] }).state();
+        const foe = { ...s.nearbyPlayers[0]!, distance: 1 };
+        const attack = new PlayerAttack();
+        const see = (tick: number, x: number, animId = -1) => {
+            const player = { ...s.player!, worldX: x };
+            const now = { ...s, tick, player, nearbyPlayers: [{ ...foe, animId }] };
+            return attack.note(now).wanted(now);
+        };
+        see(1000, 3243, 1161);
+        expect([see(1030, 3241), see(1031, 3239), see(1032, 3239)]).toEqual([12, 12, 12]);
+        expect([see(1034, 3239), see(1050, 3239)]).toEqual([14, 14]);
+        expect(see(1051, 3237)).toBe(12);
+    });
+
     test('on a late line it still bites every third tick', async () => {
         // Two strong attackers: without it 151 of 200 such fights end in a death at lag 3, with it 16.
         const foes = [

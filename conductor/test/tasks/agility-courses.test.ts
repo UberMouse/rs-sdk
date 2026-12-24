@@ -679,6 +679,46 @@ describe('agility: wilderness course', () => {
         expect(p.result.status).toBe('done');
     });
 
+    test('a walk that goes through the gate by itself ends there, and does not turn back for its tile', async () => {
+        const inside = at(course, { x: 3004, z: 3950, level: 0 }).build();
+        const r = await simulate(agility, {
+            params: { course: 'wilderness', leave: true, minFood: 1 },
+            // the gate is beyond what the client shows
+            timeline: world({ ...inside, nearbyLocs: [] }).series(300),
+            react: a =>
+                a.type === 'walkTo'
+                    ? s =>
+                          world(s)
+                              .player({ at: { x: 2998, z: 3924 } })
+                              .build()
+                    : undefined,
+            walkWorld: noCrossings(),
+        });
+        expect(r.sends.filter(s => s.startsWith('walk to'))).toHaveLength(1);
+        expect(r.result.status).toBe('done');
+        expect(r.driver.ticksElapsed).toBeLessThan(10);
+    });
+
+    test('a bite on the way to the gate makes the server drop the click: it goes out again at once', async () => {
+        const w = attackedAt({ x: 3000, z: 3932, level: 0 });
+        const clicks: number[] = [];
+        const inner = wildernessReactor();
+        const r = await simulate(agility, {
+            params: { course: 'wilderness', laps: 3 },
+            timeline: world(w).series(300),
+            react: (a, s) => {
+                if (a.type !== 'interactLoc') return inner(a, s);
+                clicks.push(s.tick);
+                // what the guard's bite leaves of it: a fish fewer and no crossing
+                if (clicks.length === 1) return st => ({ ...st, inventory: st.inventory.filter((_, i) => i !== 0) });
+                return inner(a, s);
+            },
+            walkWorld: noCrossings(),
+        });
+        expect(clicks[1]! - clicks[0]!).toBeLessThanOrEqual(2);
+        expect([r.result.status, r.result.code]).toEqual(['failed', 'attacked']);
+    });
+
     test('held on the way to the gate it sends no walk and no click until the hold is over', async () => {
         const w = attackedAt({ x: 3004, z: 3950, level: 0 });
         const held = {

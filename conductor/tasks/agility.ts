@@ -188,6 +188,13 @@ const stopStep = (name: Stop, holds: (ctx: Ctx) => boolean, outcome: (ctx: Ctx) 
 const heldLeaving = (ctx: Ctx, s = ctx.state()): boolean =>
     ctx.memory.leaving === 'attacked' && playerAttack(ctx).note(s).held(s);
 
+/** On the way out a walk ends with a hold, and once it is out: the walker opens the gate itself, and would turn back for its tile. */
+function leavingCut(ctx: Ctx, s = ctx.state()): boolean {
+    if (heldLeaving(ctx, s)) return true;
+    const p = spotOf(s);
+    return !!ctx.memory.leaving && !!p && !courseOf(ctx).closed?.holds(p);
+}
+
 /** How close to a ladder's stand tile the bot walks before climbing. */
 const LADDER_STAND_RADIUS = 1;
 
@@ -200,9 +207,9 @@ function* walkToward(ctx: Ctx, o: Obstacle, to: { x: number; z: number; radius: 
     const before = awayFrom(ctx, to);
     const w = yield* walkToSeen(ctx, to, to.radius, {
         reserveTicks: CROSS_TICKS,
-        done: s => heldLeaving(ctx, s),
+        done: s => leavingCut(ctx, s),
     });
-    if (heldLeaving(ctx)) return;
+    if (leavingCut(ctx)) return;
     if (!w.ok && !timedOutAdvancing(w, before, awayFrom(ctx, to))) {
         yield* log(`${o.label}: walk to (${to.x},${to.z}) failed: ${w.message}`);
         return OBSTACLE_FAILS.miss(ctx, w.message);
@@ -245,6 +252,7 @@ function* crossNext(ctx: Ctx, o: Obstacle): Op<Outcome> {
         }
         return;
     }
+    if (r.reason === 'cut') return;
     yield* log(`${o.label} failed (${r.reason}): ${r.message}`);
     // A fall or a move off the course is routed from where the bot lands; it is not a stuck obstacle.
     if (r.reason === 'fell' || r.reason === 'no-xp') {

@@ -66,6 +66,8 @@ const PROTECTED_SHARE = 0.6;
 export const AWAY_TICKS = 400;
 /** Ticks of a walk before the attack is looked at again; what is due cuts it short anyway. */
 const WALK_LEG_TICKS = 20;
+/** Ticks on one tile after which the bot stands rather than runs. */
+const STANDS_TICKS = 3;
 /** Where the Wilderness is left, on the surface and from the Edgeville dungeon. */
 const EXITS = [
     { x: 3100, z: 3515 },
@@ -125,6 +127,8 @@ export class PlayerAttack {
     /** `until` goes by the server's own count, which a new hold waits for too; `released`: the bot walks again before that. */
     private hold: { until: number; triedAt: number; released: boolean } | null = null;
     private spot = -1;
+    private tile = '';
+    private stoodSince = -Infinity;
     private readonly lit = new Set<number>();
     private retaliateAt = -Infinity;
     private retaliateClicks = 0;
@@ -142,6 +146,9 @@ export class PlayerAttack {
             this.forget();
             return this;
         }
+        const tile = `${s.player.worldX},${s.player.worldZ}`;
+        if (tile !== this.tile) this.stoodSince = s.tick;
+        this.tile = tile;
         const cast = HOLDS[s.player.spotanimId];
         const newHold = cast !== undefined && s.player.spotanimId !== this.spot;
         this.spot = s.player.spotanimId;
@@ -241,8 +248,10 @@ export class PlayerAttack {
         if (!f || s.prayers.prayerPoints <= 0) return null;
         // Between two holds the next one is met with Magic, which halves it; while held, and for the swing he has left
         // beside the bot as a hold ends, the blade is what hurts. In scripts at lag 1 to 3 this beat Melee throughout.
+        // A bot that stands beside the blade (at a gate, in a box) takes every swing of it, so the blade goes first there.
+        const stands = f.distance <= 1 && s.tick - this.stoodSince >= STANDS_TICKS;
         const meetsHold =
-            f.style === 'melee' && f.holds && s.tick >= (this.hold?.until ?? -Infinity) + AFTER_HOLD_TICKS;
+            f.style === 'melee' && f.holds && !stands && s.tick >= (this.hold?.until ?? -Infinity) + AFTER_HOLD_TICKS;
         const style = meetsHold ? 'magic' : f.style;
         const usable = (x: PvpStyle) => {
             const index = prayerIndex(PROTECT_STYLE[x])!;
