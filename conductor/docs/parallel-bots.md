@@ -250,7 +250,8 @@ NPCs, and an Iron Man main must not be touched by a worker test. When a smoke te
 second stack. `conductor/local/up.sh --instance <n>` (n = 1..9; detached with `setsid -f`) starts a gateway and engine
 with shifted ports and their own state; nothing of the shared stack is read or written.
 With agents beside each other, claim one: `up.sh --instance auto --owner <name>` takes the lowest free instance,
-`--list` shows the claims and `--dry-run` only says which it would take.
+`--list` shows the claims and `--dry-run` only says which it would take. `auto` knows only claims and open ports: a number kept for
+another session needs a claim of its own (`bun conductor/local/claims.ts take <n> <session>`), or it is offered while that session's stack is down.
 `--fast` puts the stack on a virtual clock: real 400 ms ticks, 10 to 15 times as fast ([`fast-clock.md`](fast-clock.md)).
 
 |                                       | shared (0)                                | instance n                                                                                                  |

@@ -1,11 +1,9 @@
 // The ranged-prep phase choice: shoot chickens while there are arrows, buy a bow and arrows first when there are none.
 import { describe, expect, test } from 'bun:test';
-import type { BotWorldState } from '../../../sdk/types';
-import { countItems, exactName, heldCount } from '../../lib/items';
 import type { PlanView } from '../../lib/plan';
 import plan from '../../plans/ranged-prep';
-
-const match = (item: string | RegExp) => (typeof item === 'string' ? exactName(item) : item);
+import { open, viewOf } from '../view';
+import { world } from '../world';
 
 const view = (
     items: Record<string, number>,
@@ -14,27 +12,14 @@ const view = (
     unstrung = false,
     bank = {} as Record<string, number>,
 ): PlanView => {
-    const state = {
-        player: { combatLevel: 120 },
-        equipment: [],
-        inventory: Object.entries(items).map(([name, n], slot) => ({
-            slot,
-            name,
-            count: n,
-            optionsWithIndex: /bow$/i.test(name) && !unstrung ? [{ text: 'Wield', opIndex: 2 }] : [],
-        })),
-    };
-    return {
-        state,
-        inv: (item: string | RegExp) => countItems(state as unknown as BotWorldState, match(item)),
-        held: (item: string | RegExp) => heldCount(state as unknown as BotWorldState, match(item)),
-        bank: (item: string) => bank[item] ?? 0,
-        runs: () => 0,
-        level: () => ranged,
-        free,
-    } as unknown as PlanView;
+    let w = world().player({ combatLevel: 120 }).levels({ Ranged: ranged });
+    for (const [name, count] of Object.entries(items)) {
+        const wields = /bow$/i.test(name) && !unstrung;
+        w = w.inv(name, count, { id: 1, options: wields ? [{ text: 'Wield', opIndex: 2 }] : [] });
+    }
+    return viewOf(plan, w.pack({ Ashes: 28 - free - Object.keys(items).length }), { bank });
 };
-const names = (v: PlanView) => plan.phases.filter(p => !p.when || p.when(v)).map(p => p.name);
+const names = (v: PlanView) => open(plan, v);
 
 describe('ranged-prep', () => {
     test('with a bow and arrows it shoots chickens', () => {

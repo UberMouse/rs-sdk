@@ -5,7 +5,6 @@ import type { Effect } from '../../core/drivers/timeline';
 import { definePlan, phase, type PlanDef, type PlanView } from '../../lib/plan';
 import { endedPackFull, lootWanted, ROOM_PHASE, spareSlot } from '../../lib/plan/room';
 import type { PlanRun } from '../../lib/plan/run';
-import melee40 from '../../plans/melee40';
 import { planView } from '../../lib/plan/view';
 import combatTask from '../../tasks/combat';
 import interactTask from '../../tasks/interact';
@@ -280,7 +279,14 @@ describe('combat loot the plan is after', () => {
     });
 });
 
-describe("melee40's scimitar from the pack thieving-40 leaves", () => {
+describe('a plan with expendable fish gives a slot of a full pack', () => {
+    const def = definePlan({
+        name: 'test-plan',
+        expendable: ['Raw shrimps', 'Raw anchovies'],
+        phases: [
+            phase(combatTask, { target: 'Cow', food: ['Shrimps', 'Bread'], area: { x: 3027, z: 3307, radius: 22 } }),
+        ],
+    });
     const eat = [{ text: 'Eat', opIndex: 1 }];
     const tools = ['Coins', 'Small fishing net', 'Bronze axe', 'Bronze pickaxe', 'Tinderbox'];
     const gives = (food: Record<string, number>) => {
@@ -288,15 +294,15 @@ describe("melee40's scimitar from the pack thieving-40 leaves", () => {
         for (const [name, n] of Object.entries(food))
             w = w.inv(name, n, { options: name.startsWith('Raw') ? [] : eat });
         const v = planView(w.build(), {
-            def: melee40,
-            summaries: new Map(melee40.phases.map(p => [p.name, { runs: 0 }])),
+            def,
+            summaries: new Map(def.phases.map(p => [p.name, { runs: 0 }])),
             last: null,
             bank: null,
             journal: { text: () => undefined, age: () => undefined },
             slayer: undefined,
         });
         expect(v.full).toBe(true);
-        return spareSlot({ def: melee40 } as PlanRun, v);
+        return spareSlot({ def } as PlanRun, v);
     };
     const slots = INVENTORY_SLOTS - tools.length;
 

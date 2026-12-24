@@ -5,6 +5,7 @@ import leaveFixture from '../fixtures/goutweed-leave-dragons.json';
 import type { BotAction, BotWorldState } from '../../../sdk/types';
 import { isAttacked } from '../../lib/interrupts';
 import type { TimelineOptions } from '../../core/drivers/timeline';
+import { collisionPaths } from '../../actions/paths';
 import { fakePaths } from '../paths';
 import { walking } from '../react';
 import { simulate, logged } from '../simulate';
@@ -129,6 +130,12 @@ describe('pickup: picking up', () => {
     });
 });
 
+/** The top floor of Draynor Manor, its stairs down in sight. */
+const manorTop = (x: number, z: number) =>
+    world()
+        .player({ at: { x, z, level: 2 } })
+        .loc('Staircase', 3105, 3363, { options: ['Climb-down'] });
+
 describe('pickup: an item on a blocked tile (a spawn on a Table)', () => {
     const TABLE = { x: 3224, z: 3202 };
     const start = world().player({ at: { x: 3224, z: 3207 } });
@@ -190,6 +197,37 @@ describe('pickup: an item on a blocked tile (a spawn on a Table)', () => {
         // The north side has no route, so nothing is sent for it and the east side is walked to.
         expect(walks[0]).toBe('walk to (3225, 3202)');
         expect(walks).not.toContain('walk to (3224, 3203)');
+    });
+
+    test('upstairs a side blocked there but walkable on the ground is skipped, not walked to by the stairs', async () => {
+        // Holy Grail's whistle on Draynor Manor's top floor, on the real map: only its west side can be stood on
+        const whistle = { x: 3107, z: 3359 };
+        const area = { ...whistle, level: 2, radius: 2 };
+        const whistleRoom = manorTop(3106, 3361).ground('Magic whistle', whistle.x, whistle.z, 1, {
+            id: 16,
+            reachable: false,
+        });
+        const walk = walking();
+        const r = await simulate(pickup, {
+            params: { area, items: [{ item: 'Magic whistle' }] },
+            timeline: whistleRoom.series(80),
+            pathfinder: collisionPaths,
+            react: (action, state) =>
+                action.type === 'pickupItem'
+                    ? s => ({
+                          ...manorTop(s.player!.worldX, s.player!.worldZ).inv('Magic whistle', 1, { id: 16 }).build(),
+                          tick: s.tick,
+                      })
+                    : walk(action, state),
+        });
+        expect(r.result.status).toBe('done');
+        const sent = r.commands.flatMap(c => (c.type === 'send' ? [c.action] : []));
+        expect(sent.filter(a => a.type === 'interactLoc')).toEqual([]);
+        expect(sent.at(-1)).toMatchObject({ type: 'pickupItem' });
+        const took = r.commands.findIndex(c => c.type === 'send' && c.action.type === 'pickupItem');
+        expect(r.commands.slice(0, took).findLast(c => c.type === 'send')).toMatchObject({
+            action: { type: 'walkTo', x: 3106, z: 3359 },
+        });
     });
 
     test('the side that works is kept for the next one there, however many go to others', async () => {
