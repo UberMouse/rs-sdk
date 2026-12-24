@@ -1362,6 +1362,11 @@ const ASH_KINDS: readonly string[] = ['pyrefiends', 'lesser demons', 'greater de
  */
 export const RUNECRAFT_LOOT: string[] = ['Uncut emerald', 'Emerald', 'Emerald ring', 'Fire talisman'];
 /**
+ * The Abyssal demon's drop, 1 in 512 kills: 27.7 XP a fight tick against the Dragon longsword's 21.9 (modelled, lib/damage.ts), some 5,900
+ * ticks of Slayer 85 to 99. As `lootNear`: a wait for every kill's drop would cost more than so rare a one brings.
+ */
+export const WHIP = exact('Abyssal whip', 'the best one-handed weapon there is, dropped by the Abyssal demon alone');
+/**
  * The loot of a kind now: of its table what one more of is worth the pickup (`worthOfOne`). Below Herblore 99 a herb is worth 32.6
  * ticks (docs/route-joint.md) and its pickup takes 3.5, so a full pack eats a Kebab for it (2 ticks to buy), and a fish (about 25) down
  * to the fight's minimum: under it the bank trip costs some 300.
@@ -1378,6 +1383,7 @@ export const slayerLoot = (
     const near = [
         ...(ASH_KINDS.includes(key) && worthTaking(v, 'Ashes') ? ['Ashes'] : []),
         ...(waits ? [] : [...listed, ...talisman]),
+        ...(key === 'abyssal demons' && v.held(WHIP) === 0 ? [WHIP] : []),
         ...RUNECRAFT_LOOT,
     ];
     return {

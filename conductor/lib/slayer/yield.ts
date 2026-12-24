@@ -51,7 +51,9 @@ export const KIND_YIELD: Readonly<Record<string, KindYield>> = {
     // 14.3 a kill over two whole tasks of 75, its walks to the next crawler and no bank trip in them (2026-12-23), and the cure's doses.
     'cave crawlers': { xp: 220, ticks: 14.3, overhead: 390, loot: 6 },
     cockatrice: { xp: 370, ticks: 23, overhead: 255 },
-    'crawling hands': { xp: 160, ticks: 13.5, overhead: 460 },
+    // Two whole tasks, 65 kills in 617 ticks (c6fresh2) and 75 in 772 (public server), 230 and 268 around them (2026-12-23/24). Turael's
+    // own, never rerolled: the row is what the leg's aim is read from.
+    'crawling hands': { xp: 160, ticks: 10, overhead: 250 },
     // Its loot: 17 herbs and 10,366 coins off 163 kills (c6fresh1, two tasks, 2026-12-23).
     kurask: { xp: 970, ticks: 70, overhead: 295, loot: 7 },
     jellies: { xp: 750, ticks: 50, overhead: 200, loot: 3 },

@@ -101,6 +101,8 @@ import {
     REST_HP_SHARE,
     REST_TICKS,
     RESTOCK_PHASE,
+    REGEAR_FAILED,
+    thirdOver,
     RUNE_TRIP_FAILED,
     cureDue,
     DRAGON_TASK,
@@ -418,13 +420,15 @@ const sail = (leg: Leg, spells: CastRule) => ({
 /** The area less the tiles combat stands outside of one without walking back. */
 const inside = (a: Area): Area => ({ ...a, radius: a.radius - WORK_REACH });
 
+/** Nothing fights the bot and it fights nothing. */
+const unfought = (v: PlanView) => !isAttacked(v.state) && !ownFight(v.state);
+
 /**
  * Between two kills: nothing fights the bot, or one was made this very tick. Among monsters that attack by themselves the first hardly
  * comes: the next one is on the bot at once (Bloodveld, three runs of 1,300 to 2,700 ticks, 2026-12-23: not one such tick when it was due).
  * The phase chosen then takes the fight over.
  */
-const betweenKills = (v: PlanView) =>
-    (!isAttacked(v.state) && !ownFight(v.state)) || justKilled(v.slayer, v.state.tick);
+const betweenKills = (v: PlanView) => unfought(v) || justKilled(v.slayer, v.state.tick);
 
 /** The phases that work Slayer tasks off, in the order a plan runs them. */
 export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
@@ -1115,6 +1119,11 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
         const s = r.spotOf(v);
         return s !== undefined && v.count(DRINK_FAILED) === 0 && fightHere(s, v) && v.within(s.area) ? dosesDue(v) : [];
     };
+    /**
+     * A whip was picked up in this fight: `regear` puts it on, and the fight goes on with it. With nothing on the bot only, as no wield
+     * starts in a fight (Abyssal demons do not attack first). Not for a task fought with a weapon of its own.
+     */
+    const whipNow = (v: PlanView) => unfought(v) && r.whipDue(v) && r.regear(v).length > 0;
     const fightEnds = {
         // Also the fish falling under the spot's minimum: the fight is left with that buffer, so the way out is made on fish.
         // And a potion's boost worn down (`drink` runs, then the fight goes on), between two kills only: a run stopped in a fight waits
@@ -1124,11 +1133,12 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
             r.fightSpent(spotNow(v), v) ||
             // Other players hold the spot, or the task has turned out too slow: for another spot of the task or a reroll. Not in a fight:
             // the end of the run would stand under its hits with no prayer up, and it is a kill besides.
-            (betweenKills(v) && (r.crowdLeft(v) || r.provedSlow(v) || dosesNow(v).length > 0)) ||
-            // Poisoned with a cure held: between two kills, though another attacker is already on the bot.
-            // After a failed drink this fight runs on until it ends for another reason, and the drink is tried again then: ending
-            // it at once would leave no phase to run.
-            (!ownFight(v.state) && cureDue(v) && !v.lastFailed(ANTIDOTE_PHASE)),
+            (betweenKills(v) && (r.crowdLeft(v) || r.provedSlow(v) || dosesNow(v).length > 0 || thirdOver(v))) ||
+            whipNow(v) ||
+            // Poisoned with a cure held: between two kills too, and not when only the bot's own target is gone, as it is for a tick
+            // behind a flick of three prayers. After a failed drink this fight runs on until it ends for another reason, and the
+            // drink is tried again then: ending it at once would leave no phase to run.
+            (betweenKills(v) && !ownFight(v.state) && cureDue(v) && !v.lastFailed(ANTIDOTE_PHASE)),
         pace: (v: PlanView) => paceOf(spotNow(v)),
         counts: r.fightCounts,
         // A death ends the plan (the gear and food are gone), so does a run that reached nothing at a spot whose task is not
@@ -1189,6 +1199,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
         phase(items, v => ({ equip: r.regear(v) }), {
             name: 'regear',
             when: v => r.regear(v).length > 0,
+            counts: res => (res.status === 'done' ? [] : [REGEAR_FAILED]),
             onFail: 'continue',
             maxFails: 2,
             // The kit is whatever the bot wore into the plan and the restock kept in the pack (never a need of its own).

@@ -7,7 +7,9 @@ import type { BotWorldState } from '../../../sdk/types';
 import { NO_GAIN_CODE } from '../gain-watch';
 import { attackers, facingPlayer, guardLabel, inFight, isAttacked, recentlyHit } from '../interrupts';
 import { facesListedPlayer } from '../threat';
+import { prayerActive, prayerIndex } from '../../actions/prayer';
 import { attackPrayers } from '../attack-prayers';
+import { FLICK_PRAYERS, thirdDrains } from '../prayer-flick';
 import { type PaceSpec, plannedRate } from '../pace';
 import type { PlanNeed, PlanView } from '../plan';
 import type { EndedRun, TaskResult } from '../task';
@@ -100,6 +102,7 @@ import {
     type SlayerSpot,
     targetsOf,
     TURAEL_KINDS,
+    WHIP,
     UNFIGHTABLE_KINDS,
 } from './spots';
 
@@ -341,11 +344,11 @@ const flickReady = (attack: SlayerSpot['attack'], v: PlanView) => {
 const PRAYER_SET_FLICK = true;
 const ULTIMATE_STRENGTH = { prayer: 'Ultimate Strength', level: 31 };
 /**
- * Incredible Reflexes as a third, flicked behind the swing: tested, not part of the plan. Hellhounds without potions, 2026-12-23, three
- * runs each: 59.6, 59.0 and 61.2 ticks a kill against 63.5, 63.1 and 62.2 with two. Before it is turned on: the flick leaves the bot
- * without a target for a tick, which the plan's fight reads as its end (`until`) and stops for a dose with the hound still on it.
+ * Incredible Reflexes as a third, flicked behind the swing. Hellhounds without potions, 2026-12-23, three runs each: 59.6, 59.0 and
+ * 61.2 ticks a kill against 63.5, 63.1 and 62.2 with two. The flick leaves the bot without a target for a tick: what ends a fight
+ * between two kills must not take that for one (`betweenKills`).
  */
-const THIRD_PRAYER = false;
+const THIRD_PRAYER = true;
 const INCREDIBLE_REFLEXES = { prayer: 'Incredible Reflexes', level: 34 };
 /** The prayers of a fight at the spot. None behind a fence, where nothing hits the bot and none helps a bow. */
 export const fightPrayers = (s: SlayerSpot, v: PlanView) => (s.shoot ? {} : prayerParams(s.attack, v));
@@ -353,11 +356,17 @@ export const fightPrayers = (s: SlayerSpot, v: PlanView) => (s.shoot ? {} : pray
 export const prayerParams = (attack: SlayerSpot['attack'], v: PlanView) => {
     const protection = protectionOf(attack);
     if (!protection || !flickReady(attack, v)) return attackPrayers(v);
-    const offensive = [...(PRAYER_SET_FLICK ? [ULTIMATE_STRENGTH] : []), ...(THIRD_PRAYER ? [INCREDIBLE_REFLEXES] : [])]
+    const third = THIRD_PRAYER && !thirdDrains(v.state);
+    const offensive = [...(PRAYER_SET_FLICK ? [ULTIMATE_STRENGTH] : []), ...(third ? [INCREDIBLE_REFLEXES] : [])]
         .filter(p => v.level('Prayer') >= p.level)
         .map(p => p.prayer);
     return { flick: protection.prayer, prayers: [protection.prayer, ...offensive] };
 };
+
+/** The third prayer is on beside a protection and has begun to cost points: the fight goes on without it. */
+export const thirdOver = (v: PlanView) =>
+    thirdDrains(v.state) &&
+    [...FLICK_PRAYERS, INCREDIBLE_REFLEXES.prayer].filter(p => prayerActive(v.state, prayerIndex(p)!)).length > 1;
 
 /** The most common of Chaeldar's tasks that is fought by hand: what the bot's own kit is chosen for. */
 const FOUGHT_MOST = 'firegiant';
@@ -416,6 +425,11 @@ export const SLAYER_ALERTS = {
 export const RUNE_TRIP_FAILED = 'runeTripFailed';
 /** Pack slots a restock leaves free: the Enchanted gem a lost task is replaced with and one piece of Slayer gear bought at the master. */
 const RESERVED_SLOTS = 2;
+/** What the regear phase counts when a piece would not go on: a whip is then no reason to end a fight. */
+export const REGEAR_FAILED = 'regearFailed';
+/** A dropped whip to put on over the weapon worn; not once that failed. */
+const whipDue = (v: PlanView): boolean =>
+    v.count(REGEAR_FAILED) === 0 && v.inv(WHIP) > 0 && v.worn(WHIP) === 0 && toWield(OWN_WEAPON, v) === WHIP;
 /** What leave-cast counts when an Ardougne cast failed (it also needs the Plague City scroll read, which `questDone` cannot show): not tried again. */
 export const ARDOUGNE_CAST_FAILED = 'ardougneFailed';
 /** The teleports a bot leaves a finished spot by, with the quest one needs. */
@@ -1732,7 +1746,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
                     upTo: true,
                     fillTo: { items: [item], count },
                 })),
-                ...potionWithdrawals(potions),
+                ...potionWithdrawals(v, potions),
                 ...(antidoteWanted(v) ? antidoteWithdrawals(v) : []),
                 // before the fish, which would leave it no slot
                 ...gearToFetch(v).map(item => ({ item, count: 1, upTo: true, fillTo: { items: [item], count: 1 } })),
@@ -1804,7 +1818,8 @@ export function slayerRules(spec: SlayerPlanSpec) {
             if (!gear.some(g => used.has(g.item))) return [];
             const occupant = v.state.equipment.find(i => i.slot === WORN_SLOTS[slot]);
             const staffOnly = slot === 'weapon' && occupant !== undefined && MAGE_STAFF.test(occupant.name);
-            if (occupant !== undefined && !staffOnly && !gear.some(g => exactName(g.item).test(occupant.name)))
+            const whip = slot === 'weapon' && whipDue(v);
+            if (occupant !== undefined && !staffOnly && !whip && !gear.some(g => exactName(g.item).test(occupant.name)))
                 return [];
             if (gear.some(g => needed.some(x => x.item === g.item))) return [];
             if (slot === 'weapon' && (inZanaris(v) || zanarisDue(v))) return [];
@@ -1947,6 +1962,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
         zanarisDue,
         staffWieldable,
         regear,
+        whipDue,
         bankCoins,
     };
 }
