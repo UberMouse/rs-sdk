@@ -3,7 +3,7 @@
 // which trains Ranged on the same ghasts; the bot picks its own arrows up again, and with none left buys more at Lowe's
 // (plans/lib/arrow-trip.ts).
 import { foodOf } from '@conductor/lib/food';
-import { arrowsFor, BOW, type Intent, toKeep, toTake } from '@conductor/lib/intents';
+import { armourAt, arrowsFor, BOW, type Intent, toKeep, toTake } from '@conductor/lib/intents';
 import { against, STRONG } from '@conductor/plans/lib/weapon';
 import { definePlan, levelAtLeast, phase } from '@conductor/lib/plan';
 import { BARRIER, DUNGEON_MET, inPaterdomusDungeon } from '@conductor/lib/slayer/spots';
@@ -23,14 +23,25 @@ const FOOD = foodOf(10);
  * Silver sickle(b) (250). Of a Swordfish (200) and less it is kept.
  */
 const UNDER_SHARK: Intent = { ...FOOD, where: { ...FOOD.where, sure: { min: 10, max: 14 } } };
-export const FOOD_HELD = 6;
+/** Banked, enough to begin on, and a trip's in body armour. */
+const LEAST_FOOD = 6;
+const BODY = armourAt('body', 'ghast_vis');
+/**
+ * A trip's fish. A Herb comes every 155 ticks and takes the slot of one: a trip is longest when both end together. With nothing
+ * on the body a fish lasts some 320 ticks (ten hunts on the public server, 2026-12-24, eight of them over for want of food with
+ * six), in a Mithril platebody and platelegs more than twice as long.
+ */
+export const foodHeld = (v: PlanView): number => (v.worn(BODY) > 0 ? LEAST_FOOD : 9);
 const BANK = { x: 3512, z: 3480 };
 const SICKLE = 'Silver sickle(b)';
 /** Empty or filled. */
 const POUCH = 'Druid pouch';
 
-/** Taken a visit beyond those worn, the best first: three in ten shots are lost, and each kind is a slot less for Herbs. */
-export const ARROWS_HELD = 200;
+/**
+ * Taken a visit beyond those worn, the best first: three in ten shots are lost, one in 12 to 14 ticks, and each kind is a slot less
+ * for Herbs. As long as the food lasts.
+ */
+export const ARROWS_HELD = 260;
 /** What a Magic shortbow shoots that is worth starting with. */
 const ARROWS: Intent = { best: 'arrow', where: { tier: { max: 50 }, rangeStrength: { min: 10 } } };
 /** With whatever beats a ghast best. */
@@ -120,7 +131,7 @@ export const ghastPlan = (name: 'ghast-prayer' | 'ghast-ranged') =>
         // Ranged 50 to 99 measured 1,990 Steel arrows fired and 1,420 picked up, 570 lost (one run). The Shortbow of the
         // levels below 50 (ranged-prep leaves it) is in `requires`.
         bankNeeds: [
-            { item: FOOD, count: FOOD_HELD },
+            { item: FOOD, count: LEAST_FOOD },
             ...(name === RANGED_ONLY ? [] : [{ item: MELEE, count: 1, label: 'a melee weapon of Attack 60' }]),
             // by name: below Ranged 50 no bow of its tier is usable yet
             { item: MAGIC_SHORTBOW, count: 1 },
@@ -144,15 +155,15 @@ export const ghastPlan = (name: 'ghast-prayer' | 'ghast-ranged') =>
                 met: ['quest:druidspirit>=1'],
                 tolerance: 3,
             }),
-            // everything else goes in, the food too, so the pack carries FOOD_HELD of it
+            // everything else goes in, the food too, so the pack carries foodHeld of it
             phase(
                 bank,
                 v => ({
                     area: { ...BANK, radius: 8 },
                     depositAllExcept: [SICKLE, POUCH, ...gear(v)],
                     withdraw: [
-                        { fill: UNDER_SHARK, count: FOOD_HELD },
-                        { fill: FOOD, count: FOOD_HELD },
+                        { fill: UNDER_SHARK, count: foodHeld(v) },
+                        { fill: FOOD, count: foodHeld(v) },
                         ...(byBow(v)
                             ? [BOW, { fill: arrowsFor(v), count: ARROWS_HELD + v.worn(arrowsFor(v)) }]
                             : [MELEE]),
