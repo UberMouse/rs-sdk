@@ -205,8 +205,8 @@ export interface Phase {
      */
     atStop?: Predicate;
     /**
-     * Whether this phase, one that only leaves, is due at once: a fight the bot is winning is else waited out first (lib/plan/fight-on.ts),
-     * which among several monsters goes on for as long as one more joins.
+     * Whether this phase is due at once, for one that only leaves or that takes no part in a fight (a drink): the fight is else waited out
+     * first (lib/plan/fight-on.ts), which among several monsters goes on for as long as one more joins.
      */
     atOnce?: Predicate;
     /** What a `failed` or `stuck` run means for the plan; default the plan's `defaults`, else 'fail'. */

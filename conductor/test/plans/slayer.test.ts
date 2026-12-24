@@ -147,6 +147,8 @@ interface Opts {
     slayerXp?: number;
     /** Ticks since the first kill paid, and the Prayer XP trained in them; the Slayer XP of them is `slayerXp`. */
     made?: { ticks: number; prayer?: number };
+    /** Ticks since the last kill (absent: none seen). */
+    killed?: number;
     /** The previous phase run: its name and how it ended. */
     last?: { phase: string; status: 'done' | 'failed'; code?: string };
 }
@@ -176,6 +178,7 @@ function view(o: Opts = {}): PlanView {
                     count: o.kills ?? 30,
                     left: o.kills ?? 30,
                     xp: 0,
+                    ...(o.killed !== undefined && { killedAt: 1 - o.killed }),
                     ...(o.made && { paid: { tick: 1 - o.made.ticks, slayer: 0, prayer: 0 } }),
                 };
     const packed = (name: string) =>
@@ -390,6 +393,13 @@ describe('a task other players hold', () => {
         expect(phaseOf(chaeldar, 'fight').until!(own)).toBe(false);
     });
 
+    test('a held spot is left at the kill, with the next monster on the bot already', () => {
+        const held = { ...demons, crowd: { 'Abyssal demon': 0 }, fighting: 'Abyssal demon' };
+        const { until } = phaseOf(chaeldar, 'fight');
+        expect([0, 1, 2].map(killed => until!(view({ ...held, killed })))).toEqual([true, true, false]);
+        expect(until!(view({ ...held, crowd: {}, killed: 0 }))).toBe(false);
+    });
+
     test('a slow spot is fought out when the kills left cost less there than a reroll, by the XP gained since the master spoke', () => {
         const slow = { ...demons, crowd: { 'Abyssal demon': 5 } };
         const until = phaseOf(chaeldar, 'fight').until!;
@@ -530,6 +540,10 @@ describe('a task other players hold', () => {
         // out of the room (the south one overlaps it by a few tiles) the fight takes over, and is not ended
         for (const at of [[2871, 9833] as const, [2876, 9838] as const])
             expect(chosen(chaeldar, view({ ...o, crowd, at: [...at] })), at.join()).toBe('fight-sparse');
+        // in the other room it ends at a kill too, with the next hound on the bot
+        const there = { ...o, crowd, at: [2871, 9833] as [number, number], fighting: 'Hellhound' };
+        const { until } = phaseOf(chaeldar, 'next-room');
+        expect([0, 2].map(killed => until!(view({ ...there, killed })))).toEqual([true, false]);
         // with too few fish for a fight there, the bank first
         expect(chosen(chaeldar, view({ ...o, crowd, fish: 2, bankFish: 100, at: [2871, 9841] }))).toBe('restock');
     });
@@ -2477,6 +2491,16 @@ describe('the Brimhaven Dungeon: fire giants, greater demons and bronze dragons'
             expect(until!(v)).toBe(true);
         });
 
+        test('at the kill the dose is drunk at once, though the next hound is on the bot', () => {
+            const on = { ...at, fighting: 'Hellhound' };
+            const { until } = phaseOf(chaeldar, 'fight-sparse');
+            expect([0, 1, 2].map(killed => until!(view({ ...on, killed })))).toEqual([true, true, false]);
+            const v = view({ ...on, killed: 0 });
+            expect(chosen(chaeldar, v)).toBe('drink');
+            expect(phaseOf(chaeldar, 'drink').atOnce!(v)).toBe(true);
+            expect(until!(view({ ...on, boost: { Attack: 19, Strength: 19 }, killed: 0 }))).toBe(false);
+        });
+
         test('not on the way there, without a potion, for the last kills, or after a failed drink', () => {
             const none = [
                 { ...at, at: [2946, 3368] as [number, number] },
@@ -4231,6 +4255,22 @@ describe('the slow-task skip (lib/slayer/yield.ts)', () => {
             );
             // not in the middle of a kill
             expect(leaves({ ...slowly, fighting: 'Bloodveld' })).toBe(false);
+        });
+
+        test('with the next monster on the bot in the tick of the kill it ends there: one more is fought, then it walks out', () => {
+            const on: Opts = { ...slowly, fighting: 'Bloodveld' };
+            expect([0, 1, 2].map(killed => leaves({ ...on, killed }))).toEqual([true, true, false]);
+            // a task at a good rate goes on
+            expect(leaves({ ...on, slayerXp: 13 * 1200, killed: 0 })).toBe(false);
+            const last = { phase: 'fight', status: 'done' as const };
+            const atKill = view({ ...on, killed: 0, last });
+            expect(chosen(chaeldar, atKill)).toBe('finish');
+            const { counts } = phaseOf(chaeldar, 'finish');
+            const done = counts!({ status: 'done', reason: '' }, atKill);
+            const after = Object.fromEntries(done.map(name => [name, 1]));
+            expect(chosen(chaeldar, view({ ...on, last: { phase: 'finish', status: 'done' }, counts: after }))).toBe(
+                'walk-out',
+            );
         });
 
         test('not before it has run long enough, not at a good rate, and not for the last few', () => {

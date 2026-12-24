@@ -37,7 +37,13 @@ export interface SlayerTask {
      * the XP that came meanwhile. A plan started again measures anew.
      */
     paid?: { tick: number; slayer: number; prayer: number };
+    /** The tick of the last kill seen to pay; not of one the bot was out of the game or unseen for. */
+    killedAt?: number;
 }
+
+/** A kill of the task was made on this tick or the one before. */
+export const justKilled = (task: SlayerTask | null | undefined, tick: number): boolean =>
+    task?.killedAt !== undefined && (tick === task.killedAt || tick === task.killedAt + 1);
 
 /**
  * The kills made since the task's `left` was said, `kill` the Slayer XP of a whole one. Every rise is a kill at least: one shared with
@@ -142,6 +148,8 @@ export function slayerMemory(onChange: (c: SlayerChange) => void = () => {}): Sl
     /** The Slayer and Prayer XP last seen, and whether ticks went by unseen since: what came in them counts for no rate, as they do not. */
     let last: { slayer: number; prayer: number } | undefined;
     let unseen = false;
+    /** The XP read now came in ticks not seen. */
+    let missed = false;
     /**
      * Lines already applied. A recorded page or message is told by its tick and text and never applied twice; the open
      * dialog has no tick of its own, so it counts again once it has left view.
@@ -199,6 +207,7 @@ export function slayerMemory(onChange: (c: SlayerChange) => void = () => {}): Sl
                     };
                     task = { ...task, paid };
                 }
+                missed = unseen;
                 unseen = false;
                 last = now;
             }
@@ -209,7 +218,13 @@ export function slayerMemory(onChange: (c: SlayerChange) => void = () => {}): Sl
                         slayer: xp,
                         prayer: findSkill(s, 'Prayer')?.experience ?? 0,
                     };
-                    task = { ...task, gains: [...(task.gains ?? []), xp - most], paid };
+                    const { killedAt: _, ...before } = task;
+                    task = {
+                        ...before,
+                        gains: [...(task.gains ?? []), xp - most],
+                        paid,
+                        ...(!missed && { killedAt: s.tick }),
+                    };
                 }
                 most = Math.max(most ?? xp, xp);
             }

@@ -5,6 +5,7 @@ import { ticks } from '../../core/op';
 import { definePlan, phase, type PhaseOptions, type PlanDef } from '../../lib/plan';
 import { defineTask } from '../../lib/task';
 import combatTask from '../../tasks/combat';
+import drinkTask from '../../tasks/drink';
 import prayerTask from '../../tasks/prayer';
 import travelTask from '../../tasks/travel';
 import { walking } from '../react';
@@ -59,6 +60,13 @@ const plan = (...phases: PlanDef['phases']) =>
     definePlan({ name: 'test-fight-on', phases, until: v => v.state.tick > 60 });
 const away = (to: Partial<PhaseOptions> = {}) =>
     phase(travelTask, { to: { x: 3200, z: 3218 }, flee: true }, { ...once('away'), ...to });
+/** Work in a fight, a dose, and a phase that fights on. */
+const dose = (to: Partial<PhaseOptions>) =>
+    plan(
+        phase(work, {}, once('work')),
+        phase(drinkTask, { potions: ['Super attack'] }, { ...once('drink'), ...to }),
+        phase(fighter, {}, once('fighter')),
+    );
 const WAITED = 'fight settled in';
 
 /** Fighting its own Goblin at the walk's start: `combat` cut by its `until` mid-fight. */
@@ -104,6 +112,14 @@ describe('a phase that ends done in a fight', () => {
     test('is waited out before a prayer, which leaves the fight as it is', async () => {
         const next = phase(prayerTask, { off: ['Protect from Melee'] }, once('prayer'));
         expect(await first(plan(phase(work, {}, once('work')), next))).toContain(WAITED);
+    });
+
+    test('is not waited out before a dose that is due at once, and the fight goes on after it', async () => {
+        const held = fight({ own: true }).map(s => world(s).inv('Super attack(3)', 1, { id: 145 }).build());
+        expect(await first(dose({}), held)).toContain(WAITED);
+        const r = await play(dose({ atOnce: () => true, onFail: 'continue' }), held);
+        expect(r.runs[0]!.result.reason).toBe('go: went');
+        expect(r.runs.map(x => x.phase).slice(0, 3)).toEqual(['work', 'drink', 'fighter']);
     });
 
     test('before a walk away: waited out only while the bot wins its own fight above the eat line', async () => {

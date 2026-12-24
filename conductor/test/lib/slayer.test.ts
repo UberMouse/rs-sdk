@@ -3,6 +3,7 @@
 // slayer_task.rs2.
 import { describe, expect, test } from 'bun:test';
 import {
+    justKilled,
     killsSince,
     parseSlayerText,
     SLAYER_MASTERS,
@@ -281,6 +282,26 @@ describe('slayerMemory', () => {
             expect(m.task()!.paid).toEqual({ tick: 508, slayer: 6200 + 2400, prayer: 0 });
             expect(m.task()!.gains!.at(-1)).toBe(2400);
         });
+    });
+
+    test('the tick of the last kill is known for that tick and the next, not of one made unseen', () => {
+        const { m } = track();
+        m.observe(withXp(0, 1000));
+        m.observe(withXp(1, 1000, 'Your new task is to kill 30 Ogres.'));
+        const known = (tick: number) => justKilled(m.task(), tick);
+        expect(known(1)).toBe(false);
+        m.observe(withXp(5, 1600));
+        expect([4, 5, 6, 7].map(known)).toEqual([false, true, true, false]);
+        m.observe(withXp(8, 1600));
+        expect([5, 8].map(known)).toEqual([true, false]);
+        // 500 ticks unseen: that kill may be long ago
+        m.observe(withXp(508, 2200));
+        expect([5, 508].map(known)).toEqual([false, false]);
+        m.observe(withXp(510, 2800));
+        expect(known(510)).toBe(true);
+        // another client, its ticks from 0
+        m.observe(withXp(3, 2800));
+        expect(known(3)).toBe(false);
     });
 
     test('a kill shared with another player pays half and counts whole', () => {
