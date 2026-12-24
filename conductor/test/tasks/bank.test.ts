@@ -34,6 +34,12 @@ const opensOnly: TimelineOptions['react'] = (action, state) =>
 /** A bank that opens and moves items but ignores every close. */
 const staysOpen: TimelineOptions['react'] = (action, state) =>
     action.type === 'closeModal' ? undefined : react(action, state);
+/** At 30 of 99 Hitpoints with a Shark. */
+const fed = (s: BotWorldState) =>
+    world(s)
+        .player({ hp: 30, maxHp: 99 })
+        .inv('Shark', 1, { id: 385, options: [{ text: 'Eat', opIndex: 1 }] })
+        .build();
 /** The Ardougne bank's booth, with a route to it only from the south of the house north of it. */
 const inSight = (s: BotWorldState) =>
     world(s)
@@ -576,6 +582,25 @@ describe('bank: failures', () => {
         expect(r.result.reason).toBe('preflight: `fillTo` needs `upTo` on the same entry');
     });
 
+    test('leave keeps back that many of what the open bank lists', async () => {
+        const banked = BANK_CONTENTS.find(i => i.name === 'Bones')!.count;
+        const r = await simulate(bank, {
+            params: { withdraw: [{ item: 'Bones', count: 99, upTo: true, leave: banked - 1 }] },
+            timeline: carrying.series(1),
+            react,
+        });
+        expect(sentAs(r, 'withdraw Bones')).toMatchObject([{ amount: 1 }]);
+        expect(r.result.status).toBe('done');
+    });
+
+    test.each([
+        [{ withdraw: [{ item: 'Bones', count: 9, leave: 3 }] }, '`leave` needs `upTo` on the same entry'],
+        [{ withdraw: [{ item: 'Bones', count: 1 }], deposit: [{ item: 'Logs' }], toEat: true }, '`toEat` is for'],
+    ])('%j is refused', async (params, why) => {
+        const r = await simulate(bank, { params, timeline: carrying.series(1), react });
+        expect(r.result.reason).toStartWith(`preflight: ${why}`);
+    });
+
     test('upTo with none in the bank skips the entry and is done', async () => {
         const r = await simulate(bank, {
             params: { withdraw: [{ item: 'Cowhide', count: 4, upTo: true }] },
@@ -780,6 +805,22 @@ describe('bank: guards', () => {
         });
         expect(r.result.status).toBe('done');
         expect(r.result.stepRuns['interrupt:low-hp']).toBeUndefined();
+    });
+
+    test('toEat holds the guard off at the counter alone: on a walk to a far bank it eats', async () => {
+        const params = { withdraw: [{ item: 'Bones', count: 1, upTo: true }], toEat: true };
+        const at = (z: number) =>
+            simulate(bank, {
+                params: { ...params, area: AREA },
+                timeline: [fed(standing.build())].map(s =>
+                    world(s)
+                        .player({ at: { x: AREA.x, z } })
+                        .build(),
+                ),
+                react: walking(react),
+            });
+        expect((await at(AREA.z)).sends[0]).toBe(OPEN);
+        expect((await at(AREA.z - 20)).sends).toContain('Eat Shark');
     });
 
     test('a deposit-only trip at low HP with no food still lets the guard act', async () => {

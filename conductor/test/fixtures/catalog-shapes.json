@@ -254,6 +254,10 @@
                     ]
                 }
             },
+            "toEat": {
+                "default": false,
+                "type": "boolean"
+            },
             "toRead": {
                 "default": false,
                 "type": "boolean"
@@ -663,6 +667,11 @@
                                 "upTo": {
                                     "default": false,
                                     "type": "boolean"
+                                },
+                                "leave": {
+                                    "type": "integer",
+                                    "exclusiveMinimum": 0,
+                                    "maximum": 9007199254740991
                                 },
                                 "fillTo": {
                                     "type": "object",
@@ -1797,6 +1806,10 @@
                 "type": "number",
                 "minimum": 0.1,
                 "maximum": 1
+            },
+            "beforeGuard": {
+                "default": false,
+                "type": "boolean"
             }
         },
         "required": ["food"]
