@@ -240,6 +240,9 @@ export default defineTask({
     // The gem is read where the bot stands, and the plan goes for food next. With a bank beside it, resting first would
     // only delay that; anywhere else the bot, out of combat, rests before the food trip, which walks past whatever is in the way.
     keepGoingWithoutFood: params => params.mode === 'check' && params.bankBeside,
+    // Something may turn on the bot while it reads the gem: the plan knows its task then and gets away or fights, where the wait for
+    // that fight to end stood 100 ticks beside a black dragon.
+    handsOver: ctx => ctx.params.mode === 'check',
     preflight(ctx) {
         const { master, mode } = ctx.params;
         const s = ctx.state();

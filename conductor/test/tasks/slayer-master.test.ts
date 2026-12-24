@@ -447,6 +447,25 @@ describe('slayer-master: check (the gem)', () => {
         ]);
     });
 
+    test('attacked while it reads, it ends with the task and does not wait for the fight to end', async () => {
+        const read = script(
+            [
+                GEM_OPEN,
+                pick('How am I doing so far?', 'Nothing really.'),
+                cont("You're currently assigned to kill hill giants; only 17 more to go."),
+                pick('Got any tips for me?', "That's all thanks."),
+                null,
+            ],
+            gemOpens,
+        );
+        const timeline = gem.series(200, (w, i) =>
+            i < 3 ? w : w.player({ inCombat: true, lastDamageTick: i }).npcBeside('Black dragon', { attacking: true }),
+        );
+        const r = await simulate(slayerMaster, { params: { mode: 'check' }, timeline, react: read.react });
+        expect(r.result.code).toBe('tasked');
+        expect(r.driver.state().tick).toBeLessThan(20);
+    });
+
     test('a level-up page left by a killed run is clicked through and the gem still read', async () => {
         const read = script(
             [
