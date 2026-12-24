@@ -143,6 +143,8 @@ interface Click {
     tile?: { x: number; z: number; level?: number };
     at?: { x: number; z: number; level?: number };
 }
+/** What was found before: a sweep asks the same few hundred clicks over and over. */
+const clicks: Record<string, boolean> = {};
 /**
  * The loc a phase clicks is on the game's maps, by that name, with that option, on that tile, and near enough. `made`: names a
  * script puts there.
@@ -154,12 +156,13 @@ export function clickable(w: PaperWorld, params: Click, made: readonly string[] 
     const from = at ? { x: at.x, z: at.z, level: at.level ?? 0 } : { x, z, level };
     const [isName, isOption] = [new RegExp(name, 'i'), option === undefined ? undefined : new RegExp(option, 'i')];
     if (made.some(m => isName.test(m))) return;
-    const found = placed('locs', from, SIGHT).some(
+    const key = JSON.stringify([from, name, option, tile]);
+    const found = (clicks[key] ??= placed('locs', from, SIGHT).some(
         l =>
             isName.test(locName(l.name)) &&
             (!isOption || optionsOf(locs.get(l.name)).some(o => isOption.test(o.text))) &&
             (!tile || (l.at.x === tile.x && l.at.z === tile.z)),
-    );
+    ));
     if (!found)
         throw new Error(`no loc ${name}${option ? ` with ${option}` : ''}${tile ? ` at (${tile.x},${tile.z})` : ''}`);
 }

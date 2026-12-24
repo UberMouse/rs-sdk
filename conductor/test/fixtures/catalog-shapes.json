@@ -2767,6 +2767,9 @@
                 "type": "integer",
                 "minimum": 1,
                 "maximum": 100
+            },
+            "inFight": {
+                "type": "boolean"
             }
         },
         "required": ["quest"]

@@ -18,17 +18,17 @@ expect(r.sends).toEqual(['Chop down Tree']);
 expect(r.result.reason).toBe('...');
 ```
 
-| Question                                             | Ask                                                                                                            |
-| ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| What does the bot see?                               | `world()` (`world.ts`): each call gives a new world. `world('<name>')` starts from a captured fixture          |
-| What happens over time?                              | `.series(n, (w, i) => ...)`: tick `i` from 0; the last state repeats while the tick goes on                    |
-| What do its sends do?                                | `react.ts`: `walking`, `eating`, `prayerClicks`, `bankReact`, `shopReact`, `smithyReact`; `consume` by default |
-| How does a task or plan play it?                     | `simulate`, `simulatePlan` (`simulate.ts`): `result`, `sends`, `steps`, `events`, `runs`                       |
-| What would a plan do next, with what params?         | `viewOf`, `next`, `paramsOf` (`view.ts`), without playing it                                                   |
-| One op alone?                                        | `runOp` (`actions/harness.ts`)                                                                                 |
-| Where can it walk?                                   | straight lines, or `paths.ts` for walls, routes of your own and none                                           |
-| A keeper, a dice game, a lock, a shelf others empty? | `kebab-seller.ts`, `dice.ts`, `lock.ts`, `shop-counter.ts`; `fight-world.ts` for foes that move and hit        |
-| The accounts of a whole route, leg by leg?           | `routes-chain.ts` (a recorded run), `anywhere.ts` (from any place), `route-supply.ts` (what it buys)           |
+| Question                                                   | Ask                                                                                                     |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| What does the bot see?                                     | `world()` (`world.ts`): each call gives a new world. `world('<name>')` starts from a captured fixture   |
+| What happens over time?                                    | `.series(n, (w, i) => ...)`: tick `i` from 0; the last state repeats while the tick goes on             |
+| What do its sends do?                                      | `react.ts`: `walking`, `eating`, `prayerClicks`, `bankReact`, `shopReact`, `smithyReact`; `consume` by default |
+| How does a task or plan play it?                           | `simulate`, `simulatePlan` (`simulate.ts`): `result`, `sends`, `steps`, `events`, `runs`                |
+| What would a plan do next, with what params?               | `viewOf`, `next`, `paramsOf` (`view.ts`), without playing it                                            |
+| One op alone?                                              | `runOp` (`actions/harness.ts`)                                                                          |
+| Where can it walk?                                         | straight lines, or `paths.ts` for walls, routes of your own and none                                    |
+| A keeper, a dice game, a lock, a shelf others empty?       | `kebab-seller.ts`, `dice.ts`, `lock.ts`, `shop-counter.ts`; `fight-world.ts` for foes that move and hit |
+| The accounts of a whole route, leg by leg?                 | `routes-chain.ts` (a recorded run), `anywhere.ts` (from any place), `route-supply.ts` (what it buys)    |
 
 What surprises:
 
