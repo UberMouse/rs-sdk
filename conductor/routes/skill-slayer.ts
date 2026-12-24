@@ -43,6 +43,11 @@ const haveWeapon = (v: PlanView) => v.held(STRONG_WEAPON) + (v.bank(STRONG_WEAPO
 const fishEaten = (v: PlanView) => v.level('Magic') > 1 || begun(v, 'arthur');
 /** Lost City begun, its food is packed or eaten; past it nothing asks for that many. */
 const questFood = (v: PlanView) => begun(v, 'zanaris') || strongBanked(v) + v.inv('Swordfish') + v.inv('Shark') >= 22;
+/**
+ * A shelf in Zanaris that stays empty: the block starts with the scimitar, and does not keep back the coins the dagger was to
+ * cost. Both legs still wait for the Grail, and so for the coins earned before it.
+ */
+const NO_DAGGER = ['Dragon dagger', 'Coins'];
 const slayerDone = (v: PlanView) => v.level('Slayer') >= 99;
 
 const legs: Leg[] = [
@@ -114,14 +119,16 @@ const legs: Leg[] = [
         until: v => slayerBegun(v) || (owned(v, 'Dusty key') > 0 && !inCell(v)),
     })),
     legOf(slayer, 'slayer-food', orOnce(slayerDone)),
-    legOf(slayer, 'slayer-supplies', orOnce(slayerDone)),
+    legOf(slayer, 'slayer-supplies', leg => ({
+        ...orOnce(slayerDone)(leg),
+        doesWithout: [...(leg.doesWithout ?? []), ...NO_DAGGER],
+    })),
     legOf(slayer, 'dramen-staff', orOnce(slayerDone)),
     // Ends at 99, whatever the melee levels are by then.
     legOf(slayer, 'slayer-99', leg => ({
         until: slayerDone,
         trains: ['Slayer'],
-        // a shelf in Zanaris that stays empty: the block starts with the scimitar
-        doesWithout: [...(leg.doesWithout ?? []), 'Dragon dagger'],
+        doesWithout: [...(leg.doesWithout ?? []), ...NO_DAGGER],
     })),
 ];
 

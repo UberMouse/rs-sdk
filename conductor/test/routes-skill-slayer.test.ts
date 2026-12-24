@@ -1,6 +1,10 @@
 // The record route to Slayer 99 (conductor/routes/skill-slayer.ts): it lints clean, an account goes from leg to leg by what the
 // legs give, and what a later leg eats, spends or uses up sends no restart back to an earlier one.
 import { describe, expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { type Leg, type LegSpec, taskLegPlan } from '../lib/route';
+import { holdings } from '../lib/route-coins';
+import { waitsFor } from '../lib/route-needs';
 import { nextLeg } from '../lib/route-start';
 import { routeView } from '../lib/route-view';
 import { lintRoute, loadRoute, loadRoutePlans } from '../lib/run-cli';
@@ -19,6 +23,8 @@ const FISH: Bank = { Swordfish: 50, Tuna: 50, Trout: 70, Salmon: 44, Harpoon: 1 
 const magic = fished.levels({ Magic: 66 });
 const RUNES: Bank = { 'Law rune': 50, 'Air rune': 150 };
 const SCIMITAR: Bank = { 'Mithril scimitar': 1 };
+
+const purse = (coins: number) => routeView(magic.build(), new Map(Object.entries({ ...SCIMITAR, Coins: coins })));
 
 describe('skill-slayer', () => {
     test('every leg plan loads and the route lints clean', async () => {
@@ -56,5 +62,24 @@ describe('skill-slayer', () => {
             .levels({ Crafting: 31, Defence: 90, Slayer: 99 })
             .quests({ arthur: 'done', grail: 'done', zanaris: 'done' });
         expect(legAt(done, { 'Dragon dagger': 1, 'Dramen staff': 2, ...SCIMITAR })).toBeUndefined();
+    });
+
+    test('an empty dagger shelf holds up nothing, and the block still waits for the Grail and the coins before it', async () => {
+        const { plans } = await loadRoutePlans(route);
+        const from = {
+            plan: (l: LegSpec) => (l.task ? taskLegPlan(l) : plans.get(l)!.def),
+            source: (l: LegSpec) =>
+                l.plan ? readFileSync(`${import.meta.dir}/../plans/${l.plan}.ts`, 'utf8') : undefined,
+        };
+        const at = (name: string): Leg => route.legs.find(l => l.name === name)!;
+        // slyrec3's purse before the leg
+        const why = (leg: string, blocked: string, v = purse(64_884)) => {
+            const open = route.legs.slice(route.legs.indexOf(at(blocked)));
+            return waitsFor(at(leg), at(blocked), from, holdings(open, at(leg), v));
+        };
+        const after = ['dusty-key', 'slayer-food', 'slayer-supplies', 'dramen-staff', 'slayer-99'];
+        expect(after.filter(l => why(l, 'buy-dragon-dagger') !== null)).toEqual([]);
+        expect(after.filter(l => why(l, 'holy-grail') === null)).toEqual([]);
+        expect(why('merlins-crystal', 'opening-coins', purse(0))).not.toBeNull();
     });
 });
