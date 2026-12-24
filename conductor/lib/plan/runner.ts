@@ -33,7 +33,7 @@ import { dropHandedPrayers, dropOwnPrayers, noteOwnPrayers, noteHandedPrayers } 
 import { Rails } from './rails';
 import { endedPackFull, freeSlot, lootWanted, needsSlot, spareSlot } from './room';
 import { addRun, finish as finishPlan, killedResult } from './result';
-import { lacksIn } from '../restock';
+import { lacksToWaitFor } from '../restock';
 import { ask, observe, type PlanEnd, PlanRun, PredicateError, type RunPlanOptions, stateOrNull, warn } from './run';
 import { escapeAfterFailure, escapeRefusal, leaveFight, onlyWalkedShort, refusedUnderAttack } from './escape';
 import { fightGoesOn } from './fight-on';
@@ -209,7 +209,7 @@ async function playPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanResult>
             }
             if (!packFull) run.roomMade.delete(phase.name);
             run.teleportsLeftOut += Number(result.diagnostics?.teleportsLeftOut ?? 0);
-            run.soldOut.set(phase.name, lacksIn(result.diagnostics));
+            run.soldOut.set(phase.name, lacksToWaitFor(result));
             if (phase.task.name === shop.name)
                 for (const [item, n] of Object.entries(result.inventoryDelta))
                     if (n > 0) run.bought.set(item.toLowerCase(), (run.bought.get(item.toLowerCase()) ?? 0) + n);

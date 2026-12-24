@@ -9,6 +9,7 @@ import type { PhaseRunRef, PhaseSummary, PlanEndCode, PlanResult } from '../plan
 import type { FinishedRun } from './phase-run';
 import { phaseEndTick, type PlanEnd, type PlanRun, stateOrNull } from './run';
 import { mayLogOut } from './counter';
+import { KIT_SHOP_PHASE } from './kit';
 import { settleXp } from './settle';
 import { addRun as addShare, emptyShare, resultOf } from '../time-share';
 
@@ -138,8 +139,8 @@ export async function finish(
     const s = stateOrNull(run);
     const rate = await rateForResult(run.opts.tickRate, status !== 'done' && !!s && inDanger(s));
     run.rateLog.note();
-    // a phase's own failure ends the plan for want of its own purchase alone
-    const lastLacks = run.soldOut.get(run.lastPhase ?? '') ?? [];
+    // a phase's own failure ends the plan for want of its own purchase alone, and the kit's is no phase of it
+    const lastLacks = run.soldOut.get(code === 'plan-kit' ? KIT_SHOP_PHASE : (run.lastPhase ?? '')) ?? [];
     const outOfWork = ranOut || code === 'plan-idle' || code === 'no-phase';
     // out of work under no name, a line that earlier phase could do without is not what it ended for
     const needed = [...run.soldOut].flatMap(([p, lacks]) =>

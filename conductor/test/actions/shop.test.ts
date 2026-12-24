@@ -274,6 +274,14 @@ describe('buy', () => {
         });
     });
 
+    test('what a player says at the counter is not the server refusing the purchase', async () => {
+        const told = opened.tick(1).message('do you have enough coins?', 2);
+        const landed = told.tick(5).inv('Hammer', 1);
+        const waiting = [2, 3, 4].map(t => told.tick(t).build());
+        const states = [opened.build(), told.build(), ...waiting, landed.build()];
+        expect((await runOp(states, ctx => buy(ctx, HAMMER, 1))).result).toMatchObject({ ok: true });
+    });
+
     test('an item that never arrives is a timeout after the wait', async () => {
         const { result, driver } = await runOp(opened.series(1), ctx => buy(ctx, HAMMER));
         expect(result).toEqual({

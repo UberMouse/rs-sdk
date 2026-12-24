@@ -10,6 +10,7 @@
         />
         <link rel="stylesheet" href="./style.css" />
         <link rel="stylesheet" href="./splits.css" />
+        <link rel="stylesheet" href="./now.css" />
     </head>
     <body>
         <header class="bar">
@@ -25,36 +26,40 @@
         </header>
         <div class="layout">
             <nav id="sessions" class="sidebar" aria-label="Runs by session"></nav>
-            <div id="content" class="content">
-                <!-- The split timer, drawn by splits-panel.ts; hidden for a bot that plays no route. -->
-                <aside id="splits" class="card splits" aria-labelledby="splits-h" hidden></aside>
-                <!-- Outside #main, which re-renders: moving an iframe in the DOM reloads it. -->
-                <section id="world" class="card world" aria-labelledby="world-h">
-                    <div class="world-head">
-                        <h2 id="world-h" class="flush">World</h2>
-                        <span id="world-status" class="muted"></span>
-                        <a id="world-tab" target="_blank" rel="noopener" hidden>Open in a new tab</a>
-                        <button id="world-toggle" type="button" class="toggle" aria-pressed="false">
-                            <span class="dot" aria-hidden="true"></span>3D view
-                        </button>
-                    </div>
-                    <div id="world-frame" class="world-frame" hidden></div>
-                    <div
-                        id="world-resize"
-                        class="world-resize"
-                        role="separator"
-                        aria-orientation="horizontal"
-                        aria-label="Resize the 3D view"
-                        title="Drag to resize; double-click to reset"
-                        tabindex="0"
-                        hidden
-                    ></div>
-                </section>
-                <!-- Beside the 3D view; re-rendered in place, like #main. -->
-                <aside id="bot-panel" class="card bot-panel" aria-label="Bot"></aside>
-                <main id="main">
-                    <p class="empty">Loading…</p>
-                </main>
+            <div class="page">
+                <!-- What the bot does right now, drawn by now-panel.ts; hidden while a past run is shown. -->
+                <section id="now" class="card now" aria-label="Right now" hidden></section>
+                <div id="content" class="content">
+                    <!-- The split timer, drawn by splits-panel.ts; hidden for a bot that plays no route. -->
+                    <aside id="splits" class="card splits" aria-labelledby="splits-h" hidden></aside>
+                    <!-- Outside #main, which re-renders: moving an iframe in the DOM reloads it. -->
+                    <section id="world" class="card world" aria-labelledby="world-h">
+                        <div class="world-head">
+                            <h2 id="world-h" class="flush">World</h2>
+                            <span id="world-status" class="muted"></span>
+                            <a id="world-tab" target="_blank" rel="noopener" hidden>Open in a new tab</a>
+                            <button id="world-toggle" type="button" class="toggle" aria-pressed="false">
+                                <span class="dot" aria-hidden="true"></span>3D view
+                            </button>
+                        </div>
+                        <div id="world-frame" class="world-frame" hidden></div>
+                        <div
+                            id="world-resize"
+                            class="world-resize"
+                            role="separator"
+                            aria-orientation="horizontal"
+                            aria-label="Resize the 3D view"
+                            title="Drag to resize; double-click to reset"
+                            tabindex="0"
+                            hidden
+                        ></div>
+                    </section>
+                    <!-- Beside the 3D view; re-rendered in place, like #main. -->
+                    <aside id="bot-panel" class="card bot-panel" aria-label="Bot"></aside>
+                    <main id="main">
+                        <p class="empty">Loading…</p>
+                    </main>
+                </div>
             </div>
         </div>
         <div id="tip" class="tip" role="tooltip" hidden></div>
