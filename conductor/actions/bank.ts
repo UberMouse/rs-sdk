@@ -605,6 +605,7 @@ export function* transfer(ctx: ActionContext, moves: readonly Move[], opts: Tran
                     progress: st => sending.map(p => movedIn(st, p, asNote)).join(),
                     done: st => sending.every(p => landed(st, p, asNote)) && (!closing || bankClosed(st)),
                     refused,
+                    ...(!closing && { shut: st => !st.bank.isOpen }),
                     packetWait: BANK_TRANSFER_WAIT_TICKS,
                 });
                 s = w.state;

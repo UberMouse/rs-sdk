@@ -171,6 +171,7 @@ export default defineRoute({
         {
             name: 'zaff-air',
             plan: 'zaff-air',
+            spells: LEFT,
             coins: STAFF_COINS,
             until: v => staffOwned(v, 'Staff of air') > 0 || leftToSlayer(v),
             maxTicks: 3_000,

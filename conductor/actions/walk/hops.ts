@@ -97,7 +97,7 @@ interface Learned {
     dry?: { spell: TeleportName; saves: number };
     /** `dry` was logged: once a walk. */
     saidDry?: boolean;
-    /** A bank's runes for a cast were not taken, or not spent: this walk goes for none again. */
+    /** A bank's runes for a cast were not taken, or not spent: this walk goes for none again (later ones: shunnedOf). */
     noFetch?: boolean;
     /** The last hop that failed, for the message when no way is left. */
     failed?: string;
@@ -356,7 +356,11 @@ function planRoute(ctx: ActionContext, s: BotWorldState, dest: Tile, tolerance: 
     };
     const best = spellWay(s, from, onwardOf, search, plain, rec, runesFor) ?? plain;
     const fetched =
-        ofRoute && !rec.noFetch && best && detour && fetchWay(s, from, onwardOf, search, best, rec, detour, leaves);
+        ofRoute &&
+        !rec.noFetch &&
+        best &&
+        detour &&
+        fetchWay(s, from, onwardOf, search, best, rec, { ...detour, banks: fetchBanks(ctx, banks) }, leaves);
     if (fetched) {
         rec.dry = undefined;
         return fetched;
@@ -436,6 +440,23 @@ export function leavesKept(
  * the least and some 130 on average (test/route-casts.test.ts).
  */
 export const FETCH_MIN_SAVING_TICKS = 50;
+
+/** Ticks a bank at which a fetched cast failed is left out of the run's later fetches: a walk's longest, twice. */
+const SHUN_TICKS = 400;
+/** The banks at which one failed, by stand tile, and the tick until which they are left out; per run. */
+const runShunned = new WeakMap<object, Map<string, number>>();
+const standKey = (t: Tile) => `${t.level},${t.x},${t.z}`;
+/** The banks of `banks` a fetch may go to now. */
+const fetchBanks = (ctx: ActionContext, banks: readonly Tile[]) => {
+    const until = runShunned.get(ctx);
+    const now = ctx.state().tick;
+    return until ? banks.filter(b => now >= (until.get(standKey(b)) ?? 0)) : banks;
+};
+function shunBank(ctx: ActionContext, stand: Tile): void {
+    let until = runShunned.get(ctx);
+    if (!until) runShunned.set(ctx, (until = new Map()));
+    until.set(standKey(stand), ctx.state().tick + SHUN_TICKS);
+}
 
 /** A rune's config name, as the bank detour withdraws it. */
 const runeObj = (name: string) => name.toLowerCase().replace(' ', '');
@@ -1009,6 +1030,8 @@ function* fetchHop(ctx: ActionContext, h: BankStop, cast: SpellCast, rec: Learne
         rec.failed = `${name}, for ${spell.name}: ${why}`;
         yield* log(`walk: ${rec.failed}; planning without it`);
     }
+    // a record that was wrong is right now: the bank has been seen open
+    if (rec.noFetch) shunBank(ctx, h.stand);
     yield* putBack(ctx, reserve);
     return false;
 }
