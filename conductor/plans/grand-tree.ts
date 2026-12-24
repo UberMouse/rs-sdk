@@ -14,6 +14,7 @@ import { place } from '@conductor/lib/places';
 import { at, type Who } from '@conductor/plans/lib/phases';
 import { betweenPages } from '@conductor/plans/lib/quest-moves';
 import {
+    lastDone,
     all,
     any,
     bank,
@@ -334,7 +335,8 @@ export default questSteps(ID, {
                     KING_DEEP,
                     6,
                     [
-                        not(demonNear),
+                        // The killed demon lies there for some ticks: neither fought again nor waited for (58 ticks).
+                        any(not(demonNear), lastDone('demon')),
                         not(m150),
                         not(demonSpawned),
                         // The demon fought, or its cutscene seen: the dialog history alone rolls over (the fight's level-ups).
@@ -375,7 +377,7 @@ export default questSteps(ID, {
                 'demon',
                 'Black Demon',
                 [2482, 9866, 16],
-                [inDungeon, demonNear, any(ran('demon').some, readyToFight)],
+                [inDungeon, demonNear, not(lastDone('demon')), any(ran('demon').some, readyToFight)],
                 {
                     skip: 4,
                     p: {

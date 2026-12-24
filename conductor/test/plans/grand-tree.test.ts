@@ -50,6 +50,12 @@ describe('grand-tree begun again', () => {
         expect(resumed(grandTree, { quest: 'grandtree', at, held, worn: ARMOUR, journal })).toBe(next);
     });
 
+    test('the killed demon is left where it lies', () => {
+        const seen = { quest: 'grandtree', at: CAVE, held: GEARED, npcs: ['Black Demon'], journal: DEMON };
+        expect(resumed(grandTree, seen)).not.toBe('king-below-go');
+        expect(resumed(grandTree, { ...seen, last: 'demon', ran: ['demon'] })).toBe('king-below-go');
+    });
+
     test('the twigs are not looked for in the chest again', () => {
         const at = { x: 2482, z: 3463, level: 1 };
         expect(resumed(grandTree, { quest: 'grandtree', at, held: GEARED, worn: ARMOUR, journal: TWIGS })).not.toBe(
