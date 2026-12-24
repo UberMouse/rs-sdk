@@ -1,0 +1,190 @@
+{"t":1798073894593,"type":"start","plan":"slayer-chaeldar","startXp":{"Slayer":698580,"Prayer":590525},"phases":[{"phase":"slayer-check","task":"slayer-master"},{"phase":"disembark","task":"interact"},{"phase":"leave-cast","task":"teleport"},{"phase":"leave-zanaris","task":"travel"},{"phase":"wield-dramen","task":"items"},{"phase":"sail-in","task":"talk"},{"phase":"via","task":"travel"},{"phase":"regear","task":"items"},{"phase":"drink","task":"drink"},{"phase":"fight-sparse","task":"combat"},{"phase":"reroll","task":"slayer-master"},{"phase":"slayer-assign","task":"slayer-master"}]}
+{"t":1798073894593,"type":"select","phase":"slayer-check","inventory":{"Swordfish":4,"Tuna":7}}
+{"t":1798073894593,"type":"phase-start","phase":"slayer-check","tick":149008}
+{"t":1798073896213,"type":"slayer","event":"none","task":null,"tick":149012}
+{"t":1798073898594,"type":"phase-end","phase":"slayer-check","status":"done","tick":149018,"ticks":10,"xpGained":{}}
+{"t":1798073898594,"type":"select","phase":"wield-dramen","inventory":{"Swordfish":4,"Tuna":7}}
+{"t":1798073898594,"type":"phase-start","phase":"wield-dramen","tick":149018}
+{"t":1798073899015,"type":"phase-end","phase":"wield-dramen","status":"done","tick":149019,"ticks":1,"xpGained":{}}
+{"t":1798073899015,"type":"select","phase":"slayer-assign","inventory":{"Swordfish":4,"Tuna":7}}
+{"t":1798073899015,"type":"phase-start","phase":"slayer-assign","tick":149019}
+{"t":1798073929393,"type":"progress","tick":149095,"gained":""}
+{"t":1798073946613,"type":"slayer","event":"assigned","task":{"key":"lesser demons","left":78},"tick":149138}
+{"t":1798073947414,"type":"phase-end","phase":"slayer-assign","status":"done","tick":149140,"ticks":121,"xpGained":{}}
+{"t":1798073947414,"type":"select","phase":"leave-zanaris","inventory":{"Swordfish":4,"Tuna":7}}
+{"t":1798073947414,"type":"phase-start","phase":"leave-zanaris","tick":149140}
+{"t":1798073955814,"type":"phase-end","phase":"leave-zanaris","status":"done","tick":149161,"ticks":21,"xpGained":{}}
+{"t":1798073956213,"type":"select","phase":"sail-in","inventory":{"Swordfish":4,"Tuna":7}}
+{"t":1798073956213,"type":"phase-start","phase":"sail-in","tick":149162}
+{"t":1798073986593,"type":"progress","tick":149238,"gained":""}
+{"t":1798074007034,"type":"phase-end","phase":"sail-in","status":"done","tick":149289,"ticks":127,"xpGained":{}}
+{"t":1798074007413,"type":"select","phase":"disembark","inventory":{"Swordfish":4,"Tuna":7}}
+{"t":1798074007413,"type":"phase-start","phase":"disembark","tick":149290}
+{"t":1798074009394,"type":"phase-end","phase":"disembark","status":"done","tick":149295,"ticks":5,"xpGained":{}}
+{"t":1798074009793,"type":"select","phase":"via","inventory":{"Swordfish":4,"Tuna":7}}
+{"t":1798074009793,"type":"phase-start","phase":"via","tick":149296}
+{"t":1798074029395,"type":"phase-end","phase":"via","status":"done","tick":149345,"ticks":49,"xpGained":{}}
+{"t":1798074030193,"type":"select","phase":"regear","inventory":{"Swordfish":4,"Tuna":7}}
+{"t":1798074030193,"type":"phase-start","phase":"regear","tick":149347}
+{"t":1798074030615,"type":"phase-end","phase":"regear","status":"done","tick":149348,"ticks":1,"xpGained":{}}
+{"t":1798074030615,"type":"select","phase":"fight-sparse","inventory":{"Swordfish":4,"Tuna":7}}
+{"t":1798074030615,"type":"phase-start","phase":"fight-sparse","tick":149348}
+{"t":1798074061013,"type":"progress","tick":149424,"gained":"Slayer +790"}
+{"t":1798074091013,"type":"progress","tick":149499,"gained":"Slayer +3160"}
+{"t":1798074121013,"type":"progress","tick":149574,"gained":"Slayer +3950"}
+{"t":1798074151013,"type":"progress","tick":149649,"gained":"Slayer +6320"}
+{"t":1798074181013,"type":"progress","tick":149724,"gained":"Slayer +7900"}
+{"t":1798074211013,"type":"progress","tick":149799,"gained":"Slayer +8690"}
+{"t":1798074241013,"type":"progress","tick":149874,"gained":"Slayer +11060"}
+{"t":1798074271013,"type":"progress","tick":149949,"gained":"Slayer +11850"}
+{"t":1798074301013,"type":"progress","tick":150024,"gained":"Slayer +13430"}
+{"t":1798074331013,"type":"progress","tick":150099,"gained":"Slayer +15010"}
+{"t":1798074361013,"type":"progress","tick":150174,"gained":"Slayer +16590"}
+{"t":1798074391013,"type":"progress","tick":150249,"gained":"Slayer +17380"}
+{"t":1798074421013,"type":"progress","tick":150324,"gained":"Slayer +18960"}
+{"t":1798074451013,"type":"progress","tick":150399,"gained":"Slayer +19750"}
+{"t":1798074481013,"type":"progress","tick":150474,"gained":"Slayer +22120"}
+{"t":1798074511013,"type":"progress","tick":150549,"gained":"Slayer +23700"}
+{"t":1798074541013,"type":"progress","tick":150624,"gained":"Slayer +25280"}
+{"t":1798074571013,"type":"progress","tick":150699,"gained":"Slayer +27650"}
+{"t":1798074601013,"type":"progress","tick":150774,"gained":"Slayer +28440"}
+{"t":1798074631013,"type":"progress","tick":150849,"gained":"Slayer +30020"}
+{"t":1798074661013,"type":"progress","tick":150924,"gained":"Slayer +32390"}
+{"t":1798074691013,"type":"progress","tick":150999,"gained":"Slayer +33180"}
+{"t":1798074721013,"type":"progress","tick":151074,"gained":"Slayer +35550"}
+{"t":1798074751013,"type":"progress","tick":151149,"gained":"Slayer +37130"}
+{"t":1798074781013,"type":"progress","tick":151224,"gained":"Slayer +38710"}
+{"t":1798074811013,"type":"progress","tick":151299,"gained":"Slayer +41080"}
+{"t":1798074841013,"type":"progress","tick":151374,"gained":"Slayer +41870"}
+{"t":1798074871013,"type":"progress","tick":151449,"gained":"Slayer +43450"}
+{"t":1798074901013,"type":"progress","tick":151524,"gained":"Slayer +45030"}
+{"t":1798074931013,"type":"progress","tick":151599,"gained":"Slayer +45820"}
+{"t":1798074961013,"type":"progress","tick":151674,"gained":"Slayer +47400"}
+{"t":1798074991013,"type":"progress","tick":151749,"gained":"Slayer +48190"}
+{"t":1798075021013,"type":"progress","tick":151824,"gained":"Slayer +49770"}
+{"t":1798075051013,"type":"progress","tick":151899,"gained":"Slayer +51350"}
+{"t":1798075081013,"type":"progress","tick":151974,"gained":"Slayer +52930"}
+{"t":1798075111013,"type":"progress","tick":152049,"gained":"Slayer +54510"}
+{"t":1798075141013,"type":"progress","tick":152124,"gained":"Slayer +55300"}
+{"t":1798075171013,"type":"progress","tick":152199,"gained":"Slayer +56880"}
+{"t":1798075201013,"type":"progress","tick":152274,"gained":"Slayer +57670"}
+{"t":1798075231013,"type":"progress","tick":152349,"gained":"Slayer +60040"}
+{"t":1798075251813,"type":"slayer","event":"completed","task":null,"tick":152401}
+{"t":1798075253813,"type":"phase-end","phase":"fight-sparse","status":"done","tick":152406,"ticks":3058,"xpGained":{"Slayer":61620}}
+{"t":1798075254213,"type":"select","phase":"leave-cast","inventory":{"Swordfish":4,"Tuna":7}}
+{"t":1798075254213,"type":"phase-start","phase":"leave-cast","tick":152407}
+{"t":1798075260193,"type":"phase-end","phase":"leave-cast","status":"done","tick":152422,"ticks":15,"xpGained":{}}
+{"t":1798075260593,"type":"select","phase":"wield-dramen","inventory":{"Swordfish":4,"Tuna":7}}
+{"t":1798075260593,"type":"phase-start","phase":"wield-dramen","tick":152423}
+{"t":1798075261015,"type":"phase-end","phase":"wield-dramen","status":"done","tick":152424,"ticks":1,"xpGained":{}}
+{"t":1798075261015,"type":"select","phase":"slayer-assign","inventory":{"Swordfish":4,"Tuna":7}}
+{"t":1798075261015,"type":"phase-start","phase":"slayer-assign","tick":152424}
+{"t":1798075291393,"type":"progress","tick":152500,"gained":""}
+{"t":1798075314613,"type":"slayer","event":"assigned","task":{"key":"trolls","left":79},"tick":152558}
+{"t":1798075315414,"type":"phase-end","phase":"slayer-assign","status":"done","tick":152560,"ticks":136,"xpGained":{}}
+{"t":1798075315414,"type":"select","phase":"leave-zanaris","inventory":{"Swordfish":4,"Tuna":7}}
+{"t":1798075315414,"type":"phase-start","phase":"leave-zanaris","tick":152560}
+{"t":1798075317014,"type":"phase-end","phase":"leave-zanaris","status":"done","tick":152564,"ticks":4,"xpGained":{}}
+{"t":1798075317413,"type":"select","phase":"regear","inventory":{"Swordfish":4,"Tuna":7}}
+{"t":1798075317413,"type":"phase-start","phase":"regear","tick":152565}
+{"t":1798075317815,"type":"phase-end","phase":"regear","status":"done","tick":152566,"ticks":1,"xpGained":{}}
+{"t":1798075317815,"type":"select","phase":"reroll","inventory":{"Swordfish":4,"Tuna":7}}
+{"t":1798075317815,"type":"phase-start","phase":"reroll","tick":152566}
+{"t":1798075348193,"type":"progress","tick":152642,"gained":""}
+{"t":1798075354613,"type":"slayer","event":"assigned","task":{"key":"spiders","left":32},"tick":152658}
+{"t":1798075355414,"type":"phase-end","phase":"reroll","status":"done","tick":152660,"ticks":94,"xpGained":{}}
+{"t":1798075355414,"type":"select","phase":"fight-sparse","inventory":{"Swordfish":4,"Tuna":7}}
+{"t":1798075355414,"type":"phase-start","phase":"fight-sparse","tick":152660}
+{"t":1798075385793,"type":"progress","tick":152736,"gained":""}
+{"t":1798075408613,"type":"phase-end","phase":"fight-sparse","status":"done","tick":152793,"ticks":133,"xpGained":{}}
+{"t":1798075408993,"type":"select","phase":"drink","inventory":{"Swordfish":4,"Tuna":7}}
+{"t":1798075408993,"type":"phase-start","phase":"drink","tick":152794}
+{"t":1798075409415,"type":"phase-end","phase":"drink","status":"done","tick":152795,"ticks":1,"xpGained":{}}
+{"t":1798075409793,"type":"select","phase":"fight-sparse","inventory":{"Swordfish":4,"Tuna":7}}
+{"t":1798075409793,"type":"phase-start","phase":"fight-sparse","tick":152796}
+{"t":1798075439813,"type":"progress","tick":152871,"gained":"Slayer +1400"}
+{"t":1798075469813,"type":"progress","tick":152946,"gained":"Slayer +2800"}
+{"t":1798075499813,"type":"progress","tick":153021,"gained":"Slayer +4200"}
+{"t":1798075529813,"type":"progress","tick":153096,"gained":"Slayer +5950"}
+{"t":1798075559813,"type":"progress","tick":153171,"gained":"Slayer +7350"}
+{"t":1798075589813,"type":"progress","tick":153246,"gained":"Slayer +9100"}
+{"t":1798075619813,"type":"progress","tick":153321,"gained":"Slayer +10150"}
+{"t":1798075636213,"type":"slayer","event":"completed","task":null,"tick":153362}
+{"t":1798075638213,"type":"phase-end","phase":"fight-sparse","status":"done","tick":153367,"ticks":571,"xpGained":{"Slayer":11200}}
+{"t":1798075639013,"type":"select","phase":"leave-cast","inventory":{"Swordfish":4,"Tuna":7}}
+{"t":1798075639013,"type":"phase-start","phase":"leave-cast","tick":153369}
+{"t":1798075644993,"type":"phase-end","phase":"leave-cast","status":"done","tick":153384,"ticks":15,"xpGained":{}}
+{"t":1798075646993,"type":"select","phase":"wield-dramen","inventory":{"Swordfish":4,"Tuna":7}}
+{"t":1798075646993,"type":"phase-start","phase":"wield-dramen","tick":153389}
+{"t":1798075647415,"type":"phase-end","phase":"wield-dramen","status":"done","tick":153390,"ticks":1,"xpGained":{}}
+{"t":1798075647415,"type":"select","phase":"slayer-assign","inventory":{"Swordfish":4,"Tuna":7}}
+{"t":1798075647415,"type":"phase-start","phase":"slayer-assign","tick":153390}
+{"t":1798075677793,"type":"progress","tick":153466,"gained":""}
+{"t":1798075697813,"type":"slayer","event":"assigned","task":{"key":"lesser demons","left":73},"tick":153516}
+{"t":1798075698614,"type":"phase-end","phase":"slayer-assign","status":"done","tick":153518,"ticks":128,"xpGained":{}}
+{"t":1798075698614,"type":"select","phase":"leave-zanaris","inventory":{"Swordfish":4,"Tuna":7}}
+{"t":1798075698614,"type":"phase-start","phase":"leave-zanaris","tick":153518}
+{"t":1798075707814,"type":"phase-end","phase":"leave-zanaris","status":"done","tick":153541,"ticks":23,"xpGained":{}}
+{"t":1798075708213,"type":"select","phase":"sail-in","inventory":{"Swordfish":4,"Tuna":7}}
+{"t":1798075708213,"type":"phase-start","phase":"sail-in","tick":153542}
+{"t":1798075738593,"type":"progress","tick":153618,"gained":""}
+{"t":1798075758634,"type":"phase-end","phase":"sail-in","status":"done","tick":153668,"ticks":126,"xpGained":{}}
+{"t":1798075759013,"type":"select","phase":"disembark","inventory":{"Swordfish":4,"Tuna":7}}
+{"t":1798075759013,"type":"phase-start","phase":"disembark","tick":153669}
+{"t":1798075760994,"type":"phase-end","phase":"disembark","status":"done","tick":153674,"ticks":5,"xpGained":{}}
+{"t":1798075761393,"type":"select","phase":"via","inventory":{"Swordfish":4,"Tuna":7}}
+{"t":1798075761393,"type":"phase-start","phase":"via","tick":153675}
+{"t":1798075780995,"type":"phase-end","phase":"via","status":"done","tick":153724,"ticks":49,"xpGained":{}}
+{"t":1798075781793,"type":"select","phase":"regear","inventory":{"Swordfish":4,"Tuna":7}}
+{"t":1798075781793,"type":"phase-start","phase":"regear","tick":153726}
+{"t":1798075782215,"type":"phase-end","phase":"regear","status":"done","tick":153727,"ticks":1,"xpGained":{}}
+{"t":1798075782215,"type":"select","phase":"fight-sparse","inventory":{"Swordfish":4,"Tuna":7}}
+{"t":1798075782215,"type":"phase-start","phase":"fight-sparse","tick":153727}
+{"t":1798075812613,"type":"progress","tick":153803,"gained":"Slayer +790"}
+{"t":1798075842613,"type":"progress","tick":153878,"gained":"Slayer +3160"}
+{"t":1798075872613,"type":"progress","tick":153953,"gained":"Slayer +4740"}
+{"t":1798075902613,"type":"progress","tick":154028,"gained":"Slayer +6320"}
+{"t":1798075932613,"type":"progress","tick":154103,"gained":"Slayer +7900"}
+{"t":1798075962613,"type":"progress","tick":154178,"gained":"Slayer +9480"}
+{"t":1798075992613,"type":"progress","tick":154253,"gained":"Slayer +11060"}
+{"t":1798076022613,"type":"progress","tick":154328,"gained":"Slayer +12640"}
+{"t":1798076052613,"type":"progress","tick":154403,"gained":"Slayer +14220"}
+{"t":1798076082613,"type":"progress","tick":154478,"gained":"Slayer +15800"}
+{"t":1798076112613,"type":"progress","tick":154553,"gained":"Slayer +16590"}
+{"t":1798076142613,"type":"progress","tick":154628,"gained":"Slayer +18170"}
+{"t":1798076172613,"type":"progress","tick":154703,"gained":"Slayer +19750"}
+{"t":1798076202613,"type":"progress","tick":154778,"gained":"Slayer +20540"}
+{"t":1798076232613,"type":"progress","tick":154853,"gained":"Slayer +22120"}
+{"t":1798076262613,"type":"progress","tick":154928,"gained":"Slayer +23700"}
+{"t":1798076292613,"type":"progress","tick":155003,"gained":"Slayer +25280"}
+{"t":1798076322613,"type":"progress","tick":155078,"gained":"Slayer +27650"}
+{"t":1798076352613,"type":"progress","tick":155153,"gained":"Slayer +29230"}
+{"t":1798076382613,"type":"progress","tick":155228,"gained":"Slayer +30810"}
+{"t":1798076412613,"type":"progress","tick":155303,"gained":"Slayer +32390"}
+{"t":1798076442613,"type":"progress","tick":155378,"gained":"Slayer +33970"}
+{"t":1798076472613,"type":"progress","tick":155453,"gained":"Slayer +34760"}
+{"t":1798076502613,"type":"progress","tick":155528,"gained":"Slayer +36340"}
+{"t":1798076532613,"type":"progress","tick":155603,"gained":"Slayer +37920"}
+{"t":1798076562613,"type":"progress","tick":155678,"gained":"Slayer +39500"}
+{"t":1798076592613,"type":"progress","tick":155753,"gained":"Slayer +41080"}
+{"t":1798076622613,"type":"progress","tick":155828,"gained":"Slayer +42660"}
+{"t":1798076652613,"type":"progress","tick":155903,"gained":"Slayer +44240"}
+{"t":1798076682613,"type":"progress","tick":155978,"gained":"Slayer +45820"}
+{"t":1798076712613,"type":"progress","tick":156053,"gained":"Slayer +47400"}
+{"t":1798076742613,"type":"progress","tick":156128,"gained":"Slayer +48980"}
+{"t":1798076772613,"type":"progress","tick":156203,"gained":"Slayer +50560"}
+{"t":1798076802613,"type":"progress","tick":156278,"gained":"Slayer +52930"}
+{"t":1798076832613,"type":"progress","tick":156353,"gained":"Slayer +53720"}
+{"t":1798076862613,"type":"progress","tick":156428,"gained":"Slayer +55300"}
+{"t":1798076892613,"type":"progress","tick":156503,"gained":"Slayer +56880"}
+{"t":1798076905013,"type":"slayer","event":"completed","task":null,"tick":156534}
+{"t":1798076906993,"type":"phase-end","phase":"fight-sparse","status":"done","tick":156539,"ticks":2812,"xpGained":{"Slayer":57670}}
+{"t":1798076907393,"type":"select","phase":"leave-cast","inventory":{"Swordfish":4,"Tuna":7}}
+{"t":1798076907393,"type":"phase-start","phase":"leave-cast","tick":156540}
+{"t":1798076909014,"type":"phase-end","phase":"leave-cast","status":"done","tick":156544,"ticks":4,"xpGained":{}}
+{"t":1798076909413,"type":"select","phase":"wield-dramen","inventory":{"Swordfish":4,"Tuna":7}}
+{"t":1798076909413,"type":"phase-start","phase":"wield-dramen","tick":156545}
+{"t":1798076909815,"type":"phase-end","phase":"wield-dramen","status":"done","tick":156546,"ticks":1,"xpGained":{}}
+{"t":1798076909815,"type":"select","phase":"slayer-assign","inventory":{"Swordfish":4,"Tuna":7}}
+{"t":1798076909815,"type":"phase-start","phase":"slayer-assign","tick":156546}
+{"t":1798076940193,"type":"progress","tick":156622,"gained":""}

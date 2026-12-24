@@ -63,9 +63,13 @@ describe('replayRun', () => {
         expect(found).toMatchObject([{ key: 'danger:r1:0', afterMs: 60_000 }]);
     });
 
-    test('a log with no result is not replayed', () => {
+    test('a log with no result, of a run that was killed, is replayed to its last event', () => {
         const events = load('2026-12-20T20-54-57-456Z-plan-qs2-law-rune.ndjson').filter(e => e.type !== 'result');
-        expect(replayRun({ events, phaseLog, planFile: 'x', history: [] })).toBeNull();
+        expect(replayRun({ events, phaseLog, planFile: '/r/x.ndjson', history: [] })).toMatchObject({
+            runId: 'x',
+            status: 'open',
+            durationMs: events.at(-1)!.t - events[0]!.t,
+        });
     });
 });
 

@@ -49,7 +49,7 @@ Taken from what the user had to point out on the conductor4 run.
 
 | Angle | Question, data, hit | Likely prize |
 |---|---|---|
-| Rival's splits | What per-skill rates does a 38 h run imply; which skill are we furthest from | large: says where to look |
+| Rival's splits | What per-skill rates does the record run (32h 17m) imply; which skill are we furthest from | large: says where to look |
 | Luck budget | P90, not mean, of drop-gated steps (talismans, keys, seeds) in the runs | failures, hours of tail |
 | Stops per 10k ticks | Unattended stops per route-length and the cost of each recovery (reliability engineering) | 42k overhead |
 | Stock dwell time | Items gathered long before use, or never (lean: work in progress) | medium |

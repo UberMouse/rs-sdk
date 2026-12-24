@@ -1,10 +1,10 @@
 // What every leg gets in the "right now" panel (now.ts) with no code of its own: its goal (goals.ts, asked of the plan's `until`),
-// how far that is, what the task being played does and counts (tasks.ts), and the leg's ticks against the best run's.
+// how far that is, what the task being played does and counts (tasks.ts), and how fast the leg goes against its figure.
 import { INVENTORY_SLOTS } from '../util';
 import { levelForXp, xpForLevel } from '../xp';
 import type { Goal } from './goals';
 import { count, type Now, type NowCount, type NowFact, type NowInput, plural } from './now';
-import { legPace } from './pace';
+import { paceNow, slowLine } from './pace';
 import { doingOf, materialsLeft, shoppingOf, TASK_ROWS } from './tasks';
 
 /** "slayer-99/bank-pack" -> "Slayer 99", and the prep: "bank pack". */
@@ -91,7 +91,7 @@ function titled(input: NowInput, goal: Goal | undefined): { title: string; kind:
 }
 
 export function basicsNow(input: NowInput): Now {
-    const { about, seen, phase, legTicks } = input;
+    const { about, seen, phase } = input;
     const goal = levelsLeft(input)[0] ?? about?.goals.find(g => g.kind !== 'level') ?? about?.goals[0];
     const facts: NowFact[] = [];
     let next: string | null = null;
@@ -142,9 +142,8 @@ export function basicsNow(input: NowInput): Now {
             { label: 'Free slots', value: `${seen.free} of ${INVENTORY_SLOTS}` },
         );
     }
-    const pace = legTicks && legPace(legTicks.ticks, legTicks.best);
-    if (pace?.slow)
-        alarms.push(`Slow: ${count(pace.real)} ticks on this part, the best run needed ${count(pace.expected!)}`);
+    const pace = paceNow(input);
+    if (pace?.slow) alarms.unshift(slowLine(pace));
     return {
         ...titled(input, goal),
         doing,

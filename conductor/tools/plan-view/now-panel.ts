@@ -68,8 +68,7 @@ export function verdictOf(p: NowPace): [tone: string, words: string] {
 function paceBox(p: NowPace | null): HTMLElement {
     if (!p) return el('div', 'now-pace none');
     const figure = p.lessIsBetter ? count : rate;
-    const against =
-        p.expected === null ? null : `${figure(p.expected)} ${p.basis ?? 'planned'}${p.note ? `, ${p.note}` : ''}`;
+    const against = p.expected === null ? null : `${figure(p.expected)} ${p.basis ?? 'expected'}`;
     const [tone, verdict] = verdictOf(p);
     return el(
         'div',

@@ -14,8 +14,10 @@ export interface RoutePart {
     legs: string[];
 }
 
-/** The real run has to be maxed under this: 38 hours of 400 ms ticks. */
-export const TARGET_TICKS = 342_000;
+/** The record to beat on the public Iron Man hiscores (32h 16m 50s at 400 ms): the real run has to be maxed under this. */
+export const TARGET_TICKS = 290_525;
+/** Our own aim, under the record: 28 hours of 400 ms ticks. */
+export const AIM_TICKS = 252_000;
 /** The tick length every time on the panel is worked out at, whatever server the run is on. */
 export const TICK_MS = 400;
 
@@ -246,6 +248,8 @@ export interface SplitsView {
     delta: number;
     /** What the forecast leaves under TARGET_TICKS. */
     room: number;
+    /** The same under AIM_TICKS. */
+    aimRoom: number;
     legsDone: number;
     legsLeft: number;
 }
@@ -381,6 +385,7 @@ export function splits(input: SplitsInput): SplitsView | null {
         forecast,
         delta: forecast - best.ticks,
         room: TARGET_TICKS - forecast,
+        aimRoom: AIM_TICKS - forecast,
         legsDone,
         legsLeft: rows.length - legsDone,
     };
