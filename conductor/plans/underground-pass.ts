@@ -600,6 +600,7 @@ export default questSteps(ID, {
         }),
         // --- the start: the kit, the king, the tracker ---
         kitRoom(() => KIT_KEEPS, kitSlots, [not(inside), not(ibanDead), not(kitReady)]),
+        ...dressUp([MELEE, ...armourFor('doomion')], [not(inside), not(ibanDead)]),
         bank(
             'kit',
             undefined,
@@ -614,7 +615,6 @@ export default questSteps(ID, {
             [not(inside), not(ibanDead), not(kitReady)],
             { retry: 2, optionalItems: [BOW, ARROW] },
         ),
-        ...dressUp([MELEE, ...armourFor('doomion')], [not(inside), not(ibanDead)]),
         talk('lathas', LATHAS, not(sent)),
         op(
             'koftik',

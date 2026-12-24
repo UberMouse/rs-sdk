@@ -55,6 +55,8 @@ describe('underground-pass: the way in', () => {
         // stripped by a death: the bank first, and never in with bare hands
         const stripped = { at: 'caveMouth', stage: 0, pack: KIT, done: ['lathas'], stripped: true } as const;
         expect(next(stripped)).toBe('gear');
+        // before the kit, which fills the pack
+        expect(next({ ...stripped, pack: [] })).toBe('gear');
         expect(next({ ...stripped, spare: 0 })).toBeUndefined();
         expect(next({ at: 'caveMouth', stage: 1, also: MET, pack: KIT })).toBe('enter');
     });

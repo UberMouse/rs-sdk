@@ -58,6 +58,7 @@ describe('regicide: before the forest', () => {
         expect(next({ at: 'castle', stage: 1, pack })).toBe('lathas');
         expect(next({ at: 'castle', stage: 2, pack })).toBe('enter');
         expect(next({ at: 'castle', stage: 2, pack, stripped: true })).toBe('gear');
+        expect(next({ at: 'castle', stage: 2, stripped: true })).toBe('gear');
         expect(next({ at: 'castle', stage: 2, pack, stripped: true, spare: 0 })).toBeUndefined();
         // no way home, or too few arrows: the bank first
         expect(next({ at: 'castle', stage: 2, pack: pack.filter(i => i !== 'lawrune:4') })).toBe('kit');

@@ -511,6 +511,7 @@ export default questSteps(ID, {
                 any(all(not(scouted), not(all(passKit, wool, pick))), all(made, not(passKit))),
             ),
         ),
+        ...dressUp([MELEE, ...armourFor('regicide_old_camp_guard')], [outside, not(killed), not(noMessenger)]),
         raw(c =>
             bankAt(
                 'kit',
@@ -528,7 +529,6 @@ export default questSteps(ID, {
                 { onFail: 'retry', maxFails: 2, optionalItems: [BOW, ARROW] },
             ),
         ),
-        ...dressUp([MELEE, ...armourFor('regicide_old_camp_guard')], [outside, not(killed), not(noMessenger)]),
         // he looks for the bot, but stops for good on a tile aslant from it
         talk('messenger-here', who('Kings messenger', [2578, 3296, 8]), [not(summoned), kingsMan], {
             retry: 5,

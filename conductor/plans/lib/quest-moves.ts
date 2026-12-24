@@ -78,10 +78,12 @@ export const kitRoom = (keep: (v: PlanView) => readonly string[], short: (v: Pla
 /**
  * Weapon and armour again after a death, or after a quest that had the bot undress: a piece neither worn nor held comes from
  * the bank, once one has been open, and one held is put on. For the first of `gear`, the weapon, a bank is looked into anyway.
+ * Before the kit, which fills the pack.
  */
 export const dressUp = (gear: readonly Intent[], when: If): Step[] => {
     const gone = (v: PlanView) => gear.filter((g, i) => v.held(g) === 0 && (v.bank(g) ?? (i === 0 ? 1 : 0)) > 0);
     return [
+        ...gear.map((g, i) => wieldBest(`dress-${i + 1}`, g, when, { skip: 2 })),
         raw(c =>
             bankAt(
                 GEAR,
@@ -91,7 +93,6 @@ export const dressUp = (gear: readonly Intent[], when: If): Step[] => {
                 F(2),
             ),
         ),
-        ...gear.map((g, i) => wieldBest(`dress-${i + 1}`, g, when, { skip: 2 })),
     ];
 };
 
