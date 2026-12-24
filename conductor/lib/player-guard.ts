@@ -20,7 +20,7 @@ import { PRAYER_LEVELS } from '../../sdk/types';
 import type { ActionContext } from '../actions/context';
 import { eatDelayLeft, sendEat } from '../actions/eat';
 import { prayerActive, prayerIndex, PRAYERS, PROTECT_STYLE } from '../actions/prayer';
-import { castWhenFree, LAW_RUNE, TELEPORTS } from '../actions/teleport';
+import { castWhenFree, LAW_RUNE, type TeleportResult, TELEPORTS } from '../actions/teleport';
 import { walkTo } from '../actions/walk';
 import { log, type Op, send, ticks } from '../core/op';
 import { escapeSpell } from './epilogue';
@@ -306,7 +306,7 @@ export function* getAway(ctx: ActionContext, maxTicks = AWAY_TICKS): Op<Away> {
         const spell: keyof typeof TELEPORTS | null = refused ? null : escapeSpell(s);
         if (spell) {
             const laws = countItems(s, LAW_RUNE);
-            const r = yield* castWhenFree(ctx, TELEPORTS[spell], { stop: x => attack.due(x) });
+            const r: TeleportResult = yield* castWhenFree(ctx, TELEPORTS[spell], { stop: x => attack.due(x) });
             // Cut short for a bite it is cast again; with the rune gone the jump is on its way.
             refused = !r.ok && !attack.due(ctx.state()) && countItems(ctx.state(), LAW_RUNE) >= laws;
             if (r.ok) yield* log(`teleported out with ${TELEPORTS[spell].name}`);

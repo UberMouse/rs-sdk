@@ -166,7 +166,7 @@ export class PvpDriver extends TimelineDriver {
     }
     private say(text: string): void {
         const { tick, gameMessages } = this.s;
-        this.edit({ gameMessages: [...gameMessages, { text, tick, type: 0, sender: '' }].slice(-60) });
+        this.edit({ gameMessages: [...gameMessages, { text, tick, type: 0, sender: '', fromSelf: false }].slice(-60) });
     }
     private on = (index: number) => this.s.prayers.activePrayers[index] === true;
 
