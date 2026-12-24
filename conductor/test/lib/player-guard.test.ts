@@ -235,8 +235,8 @@ describe('player-guard', () => {
     });
 
     test("bone-route's own walk out, after the run's end, answers an attack like any other", async () => {
-        const route = [3214, 3218].map(x => ({ x, z: 3809, item: 'White berries' as const }));
-        const params = { route, leaveTo: { x: 3094, z: 3494 }, protect: 'Protect from Magic' as const };
+        const route = [3214, 3218].map(x => ({ x, z: 3809, item: 'Bones' as const }));
+        const params = { route, leaveTo: { x: 3094, z: 3494 } };
         const driver = new PvpDriver({ foes: [{ ...whip, at: { x: 3247, z: 3715 } }], food: undefined });
         const r = await simulate(boneRoute as unknown as TaskDef, {
             driver,

@@ -987,7 +987,7 @@
                         },
                         "item": {
                             "type": "string",
-                            "enum": ["Bones", "Big bones", "White berries"]
+                            "enum": ["Bones", "Big bones"]
                         }
                     },
                     "required": ["x", "z", "item"]
@@ -1008,23 +1008,6 @@
                     }
                 },
                 "required": ["x", "z"]
-            },
-            "count": {
-                "type": "integer",
-                "exclusiveMinimum": 0,
-                "maximum": 9007199254740991
-            },
-            "protect": {
-                "type": "string",
-                "enum": ["Protect from Melee", "Protect from Missiles", "Protect from Magic"]
-            },
-            "atRisk": {
-                "default": [],
-                "type": "array",
-                "items": {
-                    "type": "string",
-                    "minLength": 1
-                }
             }
         },
         "required": ["route", "leaveTo"]

@@ -6,32 +6,26 @@ import { usable } from '@conductor/lib/intents';
 import { ITEM_SPAWNS } from '@conductor/lib/item-spawns';
 import type { PlanView } from '@conductor/lib/plan';
 import type { EndedRun } from '@conductor/lib/task';
-import { xpForLevel } from '@conductor/lib/xp';
-import { ARMOUR, banked, GOUTWEED_EATEN as EATEN, owned, xpOf } from '@conductor/plans/lib/ironman';
+import { ARMOUR, banked, GOUTWEED_EATEN as EATEN, owned } from '@conductor/plans/lib/ironman';
 import * as shelves from '@conductor/plans/lib/shelves';
 import { inRoom } from '@conductor/tasks/goutweed';
 import { px, pz } from '@conductor/plans/lib/view';
 import { SNAPE_SPAWNS, WINE_SPAWN, home, inDungeon, inGuild } from '@conductor/plans/lib/goutweed-places';
 import { MIN_COINS, newtsFrom } from '@conductor/plans/lib/goutweed-shops';
 import {
-    BERRY_LAST,
-    BERRY_TRIP,
     CHOCOLATE_BAR,
     POOR,
     POOR_BLADES,
     POOR_LATE,
     RAW_SCALE,
     SECONDARY,
-    SUPER_DEFENCE_XP,
     WINE,
     atLeast,
     batchGroup,
     brewable,
     deficit,
-    finishing,
     lateLeg,
     newtsLack,
-    noBerries,
     noGrass,
     poorTrips,
     unlocked,
@@ -213,44 +207,20 @@ export const onGrass = (v: PlanView) =>
             v.within({ ...SNAPE_SPAWNS, radius: 8 }) &&
             v.inv('Snape grass') > 0));
 
-/** Picking is worth a trip: `deficit` is 0 or less until the level unlocks Super defence. */
-export const berriesDue = (v: PlanView) =>
-    !noBerries(v) && deficit(v, 'berries') >= (finishing(v) ? BERRY_LAST : BERRY_TRIP);
-
-/** White berries to hold before walking out: what the cadantine lacks, a full pack when a restart has not seen the bank. */
-export const berriesToHold = (v: PlanView) => {
-    const held = v.inv(SECONDARY.berries);
-    if (v.bank('Coins') === undefined) return Math.max(1, held + v.free);
-    // Every other banked potion is brewed before the last trip: these are the potions 99 still takes.
-    const xp = xpOf(v, 'Herblore');
-    const last = finishing(v) ? Math.ceil((xpForLevel(99) - xp) / SUPER_DEFENCE_XP) - owned(v, SECONDARY.berries) : 28;
-    return Math.max(1, held + Math.min(v.free, deficit(v, 'berries'), last));
-};
-
-/** Worn that a player's kill would take. */
-export const overdressed = (v: PlanView) => v.state.equipment.some(i => i.name !== STAFF);
 export const hpFrac = (v: PlanView) => (v.hp.max > 0 ? v.hp.current / v.hp.max : 0);
 export const food = (v: PlanView) => packFish(v, EATEN);
 export const prayerOn = (v: PlanView) => prayerActive(v.state, prayerIndex(PRAYER)!);
 
-/** At the bank, no safer trip due: the berries are next. */
-export const berryTripNext = (v: PlanView) =>
-    choosing(v) && !scaleDue(v) && !grassDue(v) && !wineDue(v) && berriesDue(v);
-
-/** The next trip is one with Protect from Magic, and the points are short of it: the altar first. */
-export const prayerDue = (v: PlanView) => {
-    const { prayerPoints, prayerLevel } = v.state.prayers;
-    if (choosing(v) && scaleDue(v)) return prayerPoints === 0;
-    return berryTripNext(v) && prayerPoints < Math.min(BERRY_POINTS, prayerLevel);
-};
+/** The scale trip holds Protect from Magic, and there are no points for it: the altar first. */
+export const prayerDue = (v: PlanView) => choosing(v) && scaleDue(v) && v.state.prayers.prayerPoints === 0;
 
 /** The best piece for each slot of the armour with none on, `count` of which says where it is. */
 export const missing = (v: PlanView, count: (item: string) => number) =>
     ARMOUR.filter(piece => v.worn(piece) === 0).flatMap(piece => usable(piece, v).find(n => count(n) > 0) ?? []);
 
-/** Stripped for the berries, or by a death: only then, so that better gear is left on. */
+/** Nothing but the staff worn, as a death leaves it, or the apron: only then, so that better gear is left on. */
 export const armourOff = (v: PlanView) =>
-    (!overdressed(v) || apronOn(v)) && missing(v, piece => banked(v, piece)).length > 0;
+    (v.state.equipment.every(i => i.name === STAFF) || apronOn(v)) && missing(v, piece => banked(v, piece)).length > 0;
 
 /** Trips on which other players got the wine: after OUTRACED_TRIPS the Law runes are kept, and the wine is left for a later run. */
 export const OUTRACED = 'outraced';
@@ -279,12 +249,4 @@ export const onWine = (v: PlanView) =>
         v.lastFailed('wine') ||
         (!v.lastDone('wine') && v.within({ ...WINE_SPAWN, radius: 8 }) && v.inv(WINE) > 0));
 
-/** HP of fish the berry trip takes: for the dragon and a player met on the way. */
-export const BERRY_HP = 100;
-
-/** Prayer points a berry trip starts with, or all the level gives: the prayer is not flicked there, and 20 berries drained 73. */
-const BERRY_POINTS = 75;
 export const STAFF = 'Staff of air';
-
-/** `items` selector: everything worn but the staff. */
-export const NOT_STAFF = `^(?!${STAFF}$)`;

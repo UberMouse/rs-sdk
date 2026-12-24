@@ -306,31 +306,6 @@ describe('bone-route: a bone that may be a drop nobody saw made', () => {
         expect(stays.result.reason).toContain('another player about for 3');
         expect(stays.driver.ticksElapsed).toBeLessThan(200 + CROWDED_TICKS + 200);
     }, 60_000);
-    test('a White berry that lies there at the first look is taken once it has lain alone for a respawn', async () => {
-        const berries = { x: BIG.x, z: BIG.z, item: 'White berries' as const };
-        const params = { route: [berries, { ...berries, x: berries.x + 3 }], leaveTo: LEAVE, count: 5 };
-        const { at } = await firstTake(
-            start.ground('White berries', BIG.x, BIG.z, 1, { id: 239 }).series(1),
-            20,
-            params,
-        );
-        expect(at[0]).toBeGreaterThan(RESPAWN_TICKS['White berries']);
-        expect(at[0]).toBeLessThan(RESPAWN_TICKS['White berries'] + 6);
-    });
-
-    test("a player's White berry on a taken spawn is left: the map's own comes back beside it", async () => {
-        const berries = { x: BIG.x, z: BIG.z, item: 'White berries' as const };
-        const params = { route: [berries, { ...berries, x: berries.x + 3 }], leaveTo: LEAVE, count: 5 };
-        const his = start.ground('White berries', BIG.x, BIG.z, 1, { id: 239 });
-        // Taken just before the bot looked, so the respawn is as late as it can be.
-        const returns = RESPAWN_TICKS['White berries'];
-        const { at } = await firstTake(
-            his.series(60, (w, i) => (i < returns ? w : w.ground('White berries', BIG.x, BIG.z, 1, { id: 239 }))),
-            50,
-            params,
-        );
-        expect(at).toEqual([]);
-    });
 });
 
 describe('bone-route: the Wilderness', () => {
@@ -468,33 +443,9 @@ describe('bone-route: the Wilderness', () => {
     });
 });
 
-const prays = (action: BotAction, state: BotWorldState): Effect | undefined => {
-    if (action.type === 'togglePrayer') {
-        const on = !state.prayers.activePrayers[action.prayerIndex];
-        return s => {
-            const activePrayers = [...s.prayers.activePrayers];
-            activePrayers[action.prayerIndex] = on;
-            return { ...s, prayers: { ...s.prayers, activePrayers } };
-        };
-    }
-    // A take adds one more berry to the pack; the fixture's `inv` would replace those held.
-    if (action.type === 'pickupItem') {
-        const item = state.groundItems.find(g => g.x === action.x && g.z === action.z && g.id === action.itemId);
-        if (!item) return undefined;
-        let held: number | null = null;
-        return s => {
-            held ??= s.inventory.length;
-            const groundItems = s.groundItems.filter(g => !(g.x === item.x && g.z === item.z));
-            if (s.inventory.length > held) return { ...s, groundItems };
-            const one = world().inv('White berries', 1, { id: 239 }).build().inventory[0]!;
-            return { ...s, groundItems, inventory: [...s.inventory, { ...one, slot: s.inventory.length }] };
-        };
-    }
-    return game(action, state);
-};
 /** `passed`: where the wall is behind the bot. */
 const walled = (passed: (p: { worldX: number; worldZ: number }) => boolean) => {
-    const move = walking(prays);
+    const move = walking(game);
     return (action: BotAction, state: BotWorldState): Effect | undefined => {
         const effect = move(action, state);
         if (!effect) return undefined;
@@ -506,98 +457,35 @@ const walled = (passed: (p: { worldX: number; worldZ: number }) => boolean) => {
         };
     };
 };
-describe('bone-route: kept items and protection', () => {
-    const A = { x: 3214, z: 3809, item: 'White berries' as const };
-    const B = { x: 3218, z: 3814, item: 'White berries' as const };
-    const berry = {
-        route: [A, B],
-        leaveTo: { x: 3214, z: 3515 },
-        count: 2,
-        protect: 'Protect from Magic' as const,
-        atRisk: ['Staff of air'],
-    };
-    const there = world()
-        .player({ at: A, hp: 99, maxHp: 99 })
-        .autoRetaliate(false)
-        .equipment({ name: 'Staff of air', id: 1381 });
-    const praying = () => {
-        const s = there.build();
-        return world({ ...s, prayers: { activePrayers: Array(15).fill(false), prayerPoints: 99, prayerLevel: 99 } });
-    };
-    const stocked = praying()
-        .ground('White berries', A.x, A.z, 1, { id: 239 })
-        .ground('White berries', B.x, B.z, 1, { id: 239 });
-    const go = (w: World, params: unknown = berry, ticks = OUT + 200) =>
-        simulate(boneRoute, {
-            params,
-            timeline: w.series(1),
-            react: walking(prays),
-            stops: [{ kind: 'ticks', ticks }],
-        });
-
-    test('prays, keeps the berries, ends stocked and walks out with the prayer off', async () => {
-        const r = await go(stocked);
-        expect(r.result).toMatchObject({ status: 'done', code: 'stocked' });
-        expect(takes(r.sends)).toEqual(['take White berries', 'take White berries']);
-        expect(r.sends.filter(s => s.startsWith('bury'))).toEqual([]);
-        const toggles = r.sends.filter(s => s.startsWith('togglePrayer') || s.includes('Protect'));
-        expect(toggles.length).toBe(2);
-        expect(r.driver.state().player!.worldZ).toBeLessThan(3520);
+/** Two bones in view of the bot behind a wall, out of reach until it is `passed`. */
+const walls = (passed: Parameters<typeof walled>[0], ticks: number) =>
+    simulate(boneRoute, {
+        params: PARAMS,
+        timeline: start
+            .player({ at: { x: BIG.x, z: BIG.z - 12 } })
+            .ground(BIG.item, BIG.x, BIG.z, 1, { reachable: false })
+            .ground(REG.item, REG.x, REG.z, 1, { reachable: false })
+            .series(1),
+        react: walled(passed),
+        stops: [{ kind: 'ticks', ticks }],
     });
 
-    /** The berries as the client shows them from `at`: beyond the wall south of them, out of reach until it is passed. */
-    const behindWall = (at: { x: number; z: number }) =>
-        world(praying().player({ at, hp: 99, maxHp: 99 }).build())
-            .ground('White berries', A.x, A.z, 1, { id: 239, reachable: false })
-            .ground('White berries', B.x, B.z, 1, { id: 239, reachable: false });
-    // Where the failed run stood: 12 tiles from the berries, the wall between
-    const SOUTH = { x: 3221, z: 3797 };
-
-    test('walks round the wall south of the berries and clicks none before it can be reached', async () => {
-        const r = await simulate(boneRoute, {
-            params: berry,
-            timeline: behindWall(SOUTH).series(1),
-            react: walled(p => p.worldZ >= 3803),
-            stops: [{ kind: 'ticks', ticks: OUT + 400 }],
-        });
-        expect(r.result).toMatchObject({ status: 'done', code: 'stocked' });
-        expect(takes(r.sends)).toEqual(['take White berries', 'take White berries']);
+describe('bone-route: a wall before the bones', () => {
+    test('walks round it and clicks none before it can be reached', async () => {
+        const r = await walls(p => p.worldZ >= BIG.z - 6, UNPROVEN_TICKS + 60);
+        expect(takes(r.sends)).toEqual(['take Big bones', 'take Bones']);
         expect(r.sends.findIndex(s => s.startsWith('take '))).toBeGreaterThan(0);
     });
 
-    test('berries that stay out of reach are never clicked, and the run ends no-bones', async () => {
-        const r = await simulate(boneRoute, {
-            params: berry,
-            timeline: behindWall(SOUTH).series(1),
-            react: walled(() => false),
-            stops: [{ kind: 'ticks', ticks: 2000 }],
-        });
+    test('bones that stay out of reach are never clicked, and the run ends no-bones', async () => {
+        const r = await walls(() => false, 2000);
         expect(takes(r.sends)).toEqual([]);
         expect(r.result).toMatchObject({ status: 'failed', code: 'no-bones' });
-        expect(r.result.reason).toContain('way to White berries');
+        expect(r.result.reason).toContain('way to ');
     });
+});
 
-    test('a full pack of berries is done, on a restart too', async () => {
-        let full = praying();
-        full = full.inv('White berries', 28, { id: 239 });
-        const r = await go(full, { ...berry, count: 40 });
-        expect(r.result).toMatchObject({ status: 'done', code: 'stocked' });
-    });
-
-    test('a prayer that does not come on is clicked twice, then it walks out', async () => {
-        const r = await simulate(boneRoute, {
-            params: berry,
-            timeline: stocked.series(1),
-            react: walking(),
-            stops: [{ kind: 'ticks', ticks: OUT + 200 }],
-        });
-        expect(r.result).toMatchObject({ status: 'failed', code: 'no-prayer' });
-        expect(r.sends.filter(s => s.includes('Protect'))).toHaveLength(2);
-        expect(r.driver.state().player!.worldZ).toBeLessThan(3520);
-    });
-
-    test('refuses what is worn or held unless it is named at risk', async () => {
-        const r = await go(stocked, { ...berry, atRisk: [] });
-        expect(r.result.reason).toContain('would take Staff of air into the Wilderness');
-    });
+test('bone-route refuses what is worn or held besides food and bones', async () => {
+    const r = await run(both.equipment({ name: 'Staff of air', id: 1381 }).series(1));
+    expect(r.result.reason).toContain('would take Staff of air into the Wilderness');
 });

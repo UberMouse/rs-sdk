@@ -35,7 +35,6 @@ interface Potion {
     level: number;
     xp: number;
 }
-export const SUPER_DEFENCE_XP = 3750;
 
 /** Each secondary's potions, best first. */
 export const POTIONS: readonly Potion[] = [
@@ -46,7 +45,7 @@ export const POTIONS: readonly Potion[] = [
     { herb: 'irit', leaf: 'Irit leaf', secondary: 'newt', level: 45, xp: 2500 },
     { herb: 'guam', leaf: 'Guam leaf', secondary: 'newt', level: 3, xp: 625 },
     { herb: 'harralander', leaf: 'Harralander', secondary: 'chocolate', level: 26, xp: 1687 },
-    { herb: 'cadantine', leaf: 'Cadantine', secondary: 'berries', level: 66, xp: SUPER_DEFENCE_XP },
+    { herb: 'cadantine', leaf: 'Cadantine', secondary: 'berries', level: 66, xp: 3750 },
     { herb: 'tarromin', leaf: 'Tarromin', secondary: 'roots', level: 12, xp: 1250 },
     { herb: 'tarromin', leaf: 'Tarromin', secondary: 'ashes', level: 15, xp: 1250 },
     { herb: 'marrentill', leaf: 'Marrentill', secondary: 'horn', level: 5, xp: 937 },
@@ -58,7 +57,7 @@ export const LEAVES = [...new Set(POTIONS.map(p => p.leaf))];
 export type Secondary = Potion['secondary'];
 
 /** Other plans' leavings only: a leaf counts no further than the ones banked. */
-const NOT_FETCHED: readonly Secondary[] = ['roots', 'ashes', 'horn'];
+const NOT_FETCHED: readonly Secondary[] = ['berries', 'roots', 'ashes', 'horn'];
 export const SECONDARY: Record<Secondary, string> = {
     snape: 'Snape grass',
     scale: 'Dragon scale dust',
@@ -162,18 +161,9 @@ const finishedLeaves = (v: PlanView, p: Potion): number => {
     return Math.max(0, Math.min(banked(v, p.leaf), had - taken));
 };
 
-/** Cadantine lacking berries that pays for the trip before the end, and the fewer that do once finishing. */
-export const BERRY_TRIP = 22;
-export const BERRY_LAST = 6;
-
-/** Berry trips that brought nothing (a player, no prayer points) after which the run does without. */
-export const NO_BERRIES = 2;
-export const noBerries = (v: PlanView) => v.count('no-berries') >= NO_BERRIES;
-
 /**
- * The drops are never fetched, nor berries short of a trip's worth, nor Chocolate without Ardougne Teleport, nor newts
- * with both shops bare: no more
- * leaves than the banked secondary finishes.
+ * The drops are never fetched, nor Chocolate without Ardougne Teleport, nor newts with both shops bare: no more leaves than
+ * the banked secondary finishes.
  */
 const brewableLeaves = (v: PlanView, p: Potion): number =>
     // The Tarromin the roots take is not there for the Ashes.
@@ -181,9 +171,7 @@ const brewableLeaves = (v: PlanView, p: Potion): number =>
         ? Math.max(0, Math.min(banked(v, p.leaf) - banked(v, SECONDARY.roots), banked(v, SECONDARY.ashes)))
         : (p.secondary === 'snape' && noGrass(v)) || (p.secondary === 'newt' && noNewts(v))
           ? finishedLeaves(v, p)
-          : NOT_FETCHED.includes(p.secondary) ||
-              (p.secondary === 'berries' && (noBerries(v) || deficit(v, 'berries') < BERRY_LAST)) ||
-              (p.secondary === 'chocolate' && !ardougne(v))
+          : NOT_FETCHED.includes(p.secondary) || (p.secondary === 'chocolate' && !ardougne(v))
             ? Math.min(banked(v, p.leaf), banked(v, SECONDARY[p.secondary]))
             : banked(v, p.leaf);
 
