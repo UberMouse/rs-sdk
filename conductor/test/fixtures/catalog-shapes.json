@@ -18,6 +18,10 @@
                 "minimum": 2,
                 "maximum": 99
             },
+            "leave": {
+                "default": false,
+                "type": "boolean"
+            },
             "minFood": {
                 "type": "integer",
                 "minimum": 0,

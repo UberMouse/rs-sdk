@@ -164,7 +164,7 @@ const waypointsLeft = (ctx: Ctx) => ctx.params.waypoints.slice(ctx.memory.nextWa
 export default defineTask({
     name: 'travel',
     description:
-        'Walks to `to`, through `waypoints` first. Uses walkTo, so it opens the doors and gates on its route and ' +
+        'Walks to `to`, through `waypoints` first. It opens doors and gates on its route and ' +
         'climbs the stairs, ladders and trapdoors in the connectors table of known shortcuts, quest dungeons included. ' +
         `A destination inside the Gnome Stronghold goes via its gate at ${GNOME_GATE.loc.x},${GNOME_GATE.loc.z}, opened here. ` +
         'Far trips take several walks. Attacks do not stop the walk, so ' +
