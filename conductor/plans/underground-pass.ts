@@ -55,13 +55,18 @@ import pass from '@conductor/tasks/underground-pass';
 import wait from '@conductor/tasks/wait';
 
 const ID = 'upass';
-const FOOD = fishHealing(10);
+/** Fish from the bank, and what the crate, Sir Jerro and Nilhoof hand out. */
+const FOOD = [...fishHealing(9), 'Meat pizza', '1/2 meat pizza', 'Meat pie', 'Half a meat pie'];
 /** The pack's food at the start: what the paladins, the demons and four falls on the grid took in the runs. */
-const FOOD_COUNT = 14;
+const FOOD_COUNT = 18;
 const MELEE = against('doomion');
 const FIGHT = { skill: 'Strength', allowMaxed: true, food: FOOD, eatBelow: 0.45, kills: 1 } as const;
 /** All of them hit with their hands only. Flicked, the prayer costs no points. */
-const PROTECT = { prayers: ['Protect from Melee'], flick: 'Protect from Melee' } as const;
+const PROTECT = {
+    prayers: ['Protect from Melee', 'Ultimate Strength', 'Incredible Reflexes'],
+    flick: 'Protect from Melee',
+    foodless: true,
+} as const;
 
 const obj = (name: string): number => {
     const id = configId('obj', name);
@@ -393,6 +398,7 @@ const tale = story<PlaceName>(places, [
         op('dove', 'Cage', 'Search', undefined, {
             on: [2134, 4702],
             expect: 'bites into your arm|gauntlets protect',
+            handOver: true,
             retry: 4,
         }),
     ),
@@ -419,7 +425,9 @@ const tale = story<PlaceName>(places, [
         use('altar', 'Doll of iban', 'Well', undefined, inTemple, {
             on: [2136, 4647],
             expect: 'gone to rest|Iban is already dead',
-            retry: 6,
+            // His bolts fall eight ticks in ten, and each hit throws the bot a tile back: only quick tries get through.
+            escape: true,
+            retry: 15,
         }),
         eatUp('before-iban', FOOD, 60, 70, places.temple),
         task(
@@ -465,6 +473,7 @@ export default questSteps(ID, {
         'Underground Pass to done: King Lathas, Koftik, the orbs, the unicorn, three paladins, Nilhoof, the witch, the four parts of the doll, Iban, Koftik, King Lathas. Reads the quest journal.',
     requires: {
         'Ranged 25 for King Lathas, unless begun': any(begun(ID), v => v.level('Ranged') >= 25),
+        'Prayer 43 for Protect from Melee': v => v.level('Prayer') >= 43,
         'Thieving 50 for the cages': v => v.level('Thieving') >= 50,
         'Biohazard done': v => v.questDone('biohazard'),
     },
@@ -531,7 +540,7 @@ export default questSteps(ID, {
         }),
         // --- in the Pass ---
         wieldBest('wield', MELEE, [inside, not(at('bridge')), not(altarNext), not(ibanDead)], { retry: 2 }),
-        eatUp('eat', FOOD, 40, 60, [inside, not(at('bridge'))]),
+        eatUp('eat', FOOD, 40, 60, [inside, not(at('bridge')), not(inCombat)]),
         op('leave-witch', 'Door', 'Open', undefined, [inHouse, hasDoll], { on: [2158, 4566], retry: 4 }),
         raw(c =>
             phase(pass, v => walkTo(PLACES[tale.placeOf(v)!]), {

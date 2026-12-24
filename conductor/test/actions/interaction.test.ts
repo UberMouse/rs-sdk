@@ -26,6 +26,14 @@ const urhney: InteractTarget = { kind: 'npc', npc: base.nearbyNpcs[0]! };
 const amulet: InteractTarget = { kind: 'item', item: base.inventory[0]! };
 
 /** The start state, then `n - 1` more ticks where `edit` is applied from tick 2 on. */
+const lidOpened = (states: BotWorldState[]) =>
+    runOp(states, ctx => interact(ctx, coffin, /^open$/i, { expect: /the lid opens/i }));
+/** The click dropped at once, and what is waited for said eleven ticks later; `walking`: the bot runs on all the while. */
+const droppedThenSaid = (walking: boolean) =>
+    Array.from({ length: 14 }, (_, i) => {
+        const m = (walking ? w.player({ at: { x: 3200 + i, z: 3200 } }) : w).tick(1 + i);
+        return feedback(i === 0 ? 0 : 1)((i < 11 ? m : m.message('The lid opens.')).build());
+    });
 const after = (edit: (w: World) => World, n = 3): BotWorldState[] => [
     w.build(),
     ...Array.from({ length: n - 1 }, (_, i) => edit(w.tick(2 + i)).build()),
@@ -261,6 +269,11 @@ describe('interact: failures', () => {
             ctx => interact(ctx, coffin, /^open$/i),
         );
         expect(result).toMatchObject({ ok: false, reason: 'rejected' });
+    });
+
+    test('a discarded op is not waited out; one of a click before it, seen as the bot walks on, is', async () => {
+        expect((await lidOpened(droppedThenSaid(false))).result).toMatchObject({ ok: false, reason: 'rejected' });
+        expect((await lidOpened(droppedThenSaid(true))).result).toMatchObject({ ok: true });
     });
 });
 

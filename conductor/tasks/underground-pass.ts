@@ -424,6 +424,8 @@ export default defineTask({
     }),
     // Kalrag's spiders follow the bot: the walk is what leaves them behind.
     startInCombat: () => true,
+    // The next phase takes over whoever followed: the demons stand a few tiles apart and one hits the bot on its way to the next.
+    handsOver: () => true,
     // Koftik's talk is this task's.
     allow: ['dialog'],
     diagnostics: ctx => ({ diagnostics: { gridFalls: ctx.memory.falls, misses: ctx.memory.misses } }),

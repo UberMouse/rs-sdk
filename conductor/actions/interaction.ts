@@ -275,6 +275,20 @@ function* settled(from: BotWorldState): Op<boolean> {
     return w.kind !== 'timeout';
 }
 
+/** A click dropped is over this many ticks after the server says so, if the bot has not stirred: it was not another click's drop. */
+const DROP_TICKS = 2;
+/** The server has discarded the op sent on `before` (a landing or a script still held the bot): there is nothing to wait for. */
+const discarded = (before: BotWorldState) => {
+    const count = before.opFeedback?.opRejectedCount ?? 0;
+    let since: number | undefined;
+    return (s: BotWorldState): boolean => {
+        if ((s.opFeedback?.opRejectedCount ?? 0) <= count) return false;
+        since ??= s.tick;
+        const still = s.player?.worldX === before.player?.worldX && s.player?.worldZ === before.player?.worldZ;
+        return still && s.tick >= since + DROP_TICKS;
+    };
+};
+
 function* attempt(
     ctx: ActionContext,
     target: InteractTarget,
@@ -290,9 +304,10 @@ function* attempt(
     const sent = yield* send();
     if (!sent.ok) return sent;
     const watch = watchFor(target, before);
+    const dropped = discarded(before);
     const w = yield* wait(
         `${what} ${name}`,
-        s => verdictOf(target, before, cursor, expect, MESSAGE_GRACE_TICKS, s, watch(s)) !== null,
+        s => verdictOf(target, before, cursor, expect, MESSAGE_GRACE_TICKS, s, watch(s)) !== null || dropped(s),
         bite ? BITE_WAIT_TICKS : waitTicks,
     );
     // At the end of the wait a bare message counts at once.
