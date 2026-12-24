@@ -57,14 +57,14 @@ export const KIND_YIELD: Readonly<Record<string, KindYield>> = {
     // Its loot: 17 herbs and 10,366 coins off 163 kills (c6fresh1, two tasks, 2026-12-23).
     kurask: { xp: 970, ticks: 70, overhead: 295, loot: 7 },
     jellies: { xp: 750, ticks: 50, overhead: 200, loot: 3 },
-    // 15 kills in 1,370 ticks with both potions, the Amulet of power and three flicked prayers (c5slay, 2026-12-24), 123 each before those.
-    // The way in from Falador is 254 of the overhead.
-    'black demons': { xp: 1570, ticks: 92, overhead: 300, loot: 4 },
+    // 45 kills at 89 (sr5a) and 15 at 92 (c5slay, 2026-12-24) with both potions and the Amulet of power, 123 before those; two or three
+    // flicked prayers made no difference. The way in from Falador is 254 of the overhead.
+    'black demons': { xp: 1570, ticks: 90, overhead: 300, loot: 4 },
     // 82 on 14 unflicked kills (2026-12-21), scaled by what the fire giants of the same dungeon gained since (94 to 70).
     'greater demons': { xp: 870, ticks: 61, overhead: 400, loot: 4 },
-    // 47 kills in 3,529 ticks, fought as the black demons above (c5slay, 2026-12-24), 111 each before. The Tower's second floor is 380 from
-    // Zanaris. The nechryael are 29 kills in 2,155 of 2026-12-22, without the potions.
-    'abyssal demons': { xp: 1500, ticks: 75, overhead: 400 },
+    // 47 kills in 3,529 ticks, 75 each, with both potions, the Amulet of power and three flicked prayers (c5slay, 2026-12-24): 81 with the two
+    // of this plan by the damage model, 111 before those. The Tower's second floor is 380 from Zanaris. The nechryael are 29 kills in 2,155 of 2026-12-22, without the potions.
+    'abyssal demons': { xp: 1500, ticks: 81, overhead: 400 },
     nechryael: { xp: 1050, ticks: 71, overhead: 400 },
     // Seven spawns, a 30-tick respawn and the Bag of salt finisher.
     rockslugs: { xp: 270, ticks: 63, overhead: 350 },

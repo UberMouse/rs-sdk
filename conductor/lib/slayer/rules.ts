@@ -7,7 +7,6 @@ import type { BotWorldState } from '../../../sdk/types';
 import { NO_GAIN_CODE } from '../gain-watch';
 import { attackers, facingPlayer, guardLabel, inFight, isAttacked, recentlyHit } from '../interrupts';
 import { facesListedPlayer } from '../threat';
-import { prayerActive, prayerIndex } from '../../actions/prayer';
 import { attackPrayers } from '../attack-prayers';
 import { FLICK_PRAYERS, thirdDrains } from '../prayer-flick';
 import { type PaceSpec, plannedRate } from '../pace';
@@ -36,7 +35,7 @@ import { type Account, accountOf } from '../account';
 import { legEstimator } from '../detour';
 import { isPoisoned, poisonedAt } from '../poison';
 import { exactName, findSkill, INVENTORY_SLOTS } from '../util';
-import { type Way, wayHp, wayLeast, wayShort } from '../way';
+import { type Way, wayHp, wayLeast, wayProtected, wayShort } from '../way';
 import { fightFood, HALE_FOOD, HALE_HP_SHARE, reserveHp, RESERVE_BITE } from './food-floor';
 import { spareRunes, TELEPORT_RUNES } from './runes';
 import { UNDERGROUND_Z, ZANARIS_AREA } from '../connectors';
@@ -344,29 +343,40 @@ const flickReady = (attack: SlayerSpot['attack'], v: PlanView) => {
 const PRAYER_SET_FLICK = true;
 const ULTIMATE_STRENGTH = { prayer: 'Ultimate Strength', level: 31 };
 /**
- * Incredible Reflexes as a third, flicked behind the swing. Hellhounds without potions, 2026-12-23, three runs each: 59.6, 59.0 and
- * 61.2 ticks a kill against 63.5, 63.1 and 62.2 with two. The flick leaves the bot without a target for a tick: what ends a fight
- * between two kills must not take that for one (`betweenKills`).
+ * Incredible Reflexes as a third, flicked behind the swing, at the spots it was measured to pay (`SlayerSpot.thirdPrayer`). The flick
+ * leaves the bot without a target for a tick: what ends a fight between two kills must not take that for one (`betweenKills`).
  */
-const THIRD_PRAYER = true;
 const INCREDIBLE_REFLEXES = { prayer: 'Incredible Reflexes', level: 34 };
 /** The prayers of a fight at the spot. None behind a fence, where nothing hits the bot and none helps a bow. */
-export const fightPrayers = (s: SlayerSpot, v: PlanView) => (s.shoot ? {} : prayerParams(s.attack, v));
+export const fightPrayers = (s: SlayerSpot, v: PlanView) => (s.shoot ? {} : prayerParams(s.attack, v, s.thirdPrayer));
+/**
+ * The third prayer costs points where the server reads its flicks unevenly (prayer-flick.ts, `thirdDrains`): 30 in 213 ticks measured over
+ * a slow line (2026-12-24), 14 in a kill of 90 ticks when each flick is as likely late as not, 27 when every other one is. A fight starts
+ * with it from `from` points up, and goes on without it from the next kill under `under`: what is left then flicks the protection, and
+ * prays past a dangerous way (5 points).
+ */
+const THIRD_POINTS = { from: 40, under: 25 };
+const pointsLeft = (v: PlanView) => v.state.prayers?.prayerPoints ?? 0;
 /** The combat params of the prayers a melee fight runs on: the one place that names them. With no protection that works, the attack prayers alone. */
-export const prayerParams = (attack: SlayerSpot['attack'], v: PlanView) => {
+export const prayerParams = (attack: SlayerSpot['attack'], v: PlanView, thirdPays = false) => {
     const protection = protectionOf(attack);
     if (!protection || !flickReady(attack, v)) return attackPrayers(v);
-    const third = THIRD_PRAYER && !thirdDrains(v.state);
+    const third = thirdPays && !thirdDrains(v.state) && pointsLeft(v) >= THIRD_POINTS.from;
     const offensive = [...(PRAYER_SET_FLICK ? [ULTIMATE_STRENGTH] : []), ...(third ? [INCREDIBLE_REFLEXES] : [])]
         .filter(p => v.level('Prayer') >= p.level)
         .map(p => p.prayer);
     return { flick: protection.prayer, prayers: [protection.prayer, ...offensive] };
 };
 
-/** The third prayer is on beside a protection and has begun to cost points: the fight goes on without it. */
-export const thirdOver = (v: PlanView) =>
-    thirdDrains(v.state) &&
-    [...FLICK_PRAYERS, INCREDIBLE_REFLEXES.prayer].filter(p => prayerActive(v.state, prayerIndex(p)!)).length > 1;
+/**
+ * The fight in hand was started with the third prayer beside a protection, and that has begun to cost points or they run low: it ends, and
+ * goes on without. Never so at a selection: the clicks that switch the prayers off may still be landing then.
+ */
+export const thirdOver = (v: PlanView) => {
+    const { flick, prayers = [] } = (v.running ?? {}) as { flick?: string; prayers?: readonly string[] };
+    const third = FLICK_PRAYERS.some(p => p === flick) && prayers.includes(INCREDIBLE_REFLEXES.prayer);
+    return third && (thirdDrains(v.state) || pointsLeft(v) < THIRD_POINTS.under);
+};
 
 /** The most common of Chaeldar's tasks that is fought by hand: what the bot's own kit is chosen for. */
 const FOUGHT_MOST = 'firegiant';
@@ -730,7 +740,10 @@ const baseFood = (s: SlayerSpot, v: PlanView) => {
 };
 /** Fish the fight at the spot goes on with: fewer than it starts with for a hale bot no hit gets through to, as only loot has taken them. */
 const leaveFood = (s: SlayerSpot, v: PlanView, min: number) => {
-    const spared = s.quest === undefined && s.toll === undefined && s.ladder === undefined && flickReady(s.attack, v);
+    // The way out leads through the hazard again: with neither the points nor the shield for it, it is made on food.
+    const wayOut = s.way === undefined || wayProtected(v.state, s.way);
+    const spared =
+        s.quest === undefined && s.toll === undefined && s.ladder === undefined && wayOut && flickReady(s.attack, v);
     const hale = v.within(s.area) && !poisonedNow(v) && v.hp.current >= HALE_HP_SHARE * v.hp.max;
     return spared && hale ? Math.min(min, HALE_FOOD) : min;
 };

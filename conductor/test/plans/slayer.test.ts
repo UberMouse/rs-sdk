@@ -1,8 +1,6 @@
 // The Slayer plans (plans/slayer-*.ts, lib/slayer-plan.ts): which phase each state picks and with which computed params, the
 // lost-fight, reroll and gear rules, and the spot tables against the content's own task lists (skill_slayer/configs) so a rename
 // in a revision shows here.
-import { PRAYERS } from '../../actions/prayer';
-import { prayerFlickGuard } from '../../lib/prayer-flick';
 import type { CastRule } from '../../actions/context';
 import { foodOf } from '../../lib/food';
 import { describe, expect, test } from 'bun:test';
@@ -58,7 +56,7 @@ import {
     TURAEL_TASK,
 } from '../../lib/slayer/yield';
 import { inArea } from '../../lib/area';
-import { RUNECRAFT_LOOT, SLAYER_LOOT, slayerLoot } from '../../lib/slayer/spots';
+import { RUNECRAFT_LOOT, SLAYER_LOOT, slayerLoot, type SlayerSpot } from '../../lib/slayer/spots';
 import {
     BAG_OF_SALT,
     BRIMHAVEN_SPOTS,
@@ -87,6 +85,7 @@ import waitTask from '../../tasks/wait';
 import { act } from '../core/fixtures';
 import combatTask from '../../tasks/combat';
 import { simulate, simulatePlan } from '../simulate';
+import { FightDriver } from '../fight-world';
 import { bankReact, consume, shopReact, walking } from '../react';
 import { world } from '../world';
 import vannaka, { spec as vannakaSpec } from '../../plans/slayer-vannaka';
@@ -400,7 +399,7 @@ describe('a task other players hold', () => {
         expect(chosen(chaeldar, view({ ...demons, ...OUT, crowd }))).toBe('reroll');
         expect(paramsOut({ crowd }).note).toContain('[slayer-crowded] abyssal demons: every target taken');
         expect(paramsOut({ crowd: { 'Abyssal demon': 3 } }).note).toContain(
-            '3.0 xp/tick over 1200 ticks (planned 20.0)',
+            '3.0 xp/tick over 1200 ticks (planned 18.5)',
         );
     });
 
@@ -1083,8 +1082,8 @@ describe('choosing the phase', () => {
 
     test('the protection prayer of the monster style is flicked when the bot has the level and a point', () => {
         const on = { prayer: { points: 40 }, ...TOWER };
-        // The set flicks together, protection first; Ultimate Strength needs Prayer 31, Incredible Reflexes 34.
-        const set = ['Protect from Melee', 'Ultimate Strength', 'Incredible Reflexes'];
+        // The set flicks together, protection first; Ultimate Strength needs Prayer 31.
+        const set = ['Protect from Melee', 'Ultimate Strength'];
         expect(flick('Bloodveld', on)).toMatchObject({ flick: 'Protect from Melee', prayers: set });
         expect(flick('Infernal Mages', on)).toMatchObject({ flick: 'Protect from Magic' });
         expect(flick('Bloodveld', { ...on, prayer: { points: 40, level: 43 } })).toMatchObject({ prayers: set });
@@ -1092,29 +1091,96 @@ describe('choosing the phase', () => {
         expect(flick('Bloodveld', { ...on, prayer: { points: 40, level: 30 } })).not.toHaveProperty('flick');
     });
 
-    test('where the third prayer costs points the fight goes on without it, from the next kill', () => {
-        const all = ['Protect from Melee', 'Ultimate Strength', 'Incredible Reflexes'];
-        /** The view of an account whose three prayers are on, in a fight or (`killed`) at a kill in it. */
-        const fight = (name: string, killed?: number) => {
-            const v = view({ ...TOWER, task: 'Bloodveld', prayer: { points: 80 }, fighting: 'Bloodveld', killed });
-            const activePrayers = PRAYERS.map(p => all.includes(p));
-            const player = { ...v.state.player, name };
-            return { ...v, state: { ...v.state, player, prayers: { ...v.state.prayers, activePrayers } } } as PlanView;
+    describe('the third prayer', () => {
+        const TWO = ['Protect from Melee', 'Ultimate Strength'];
+        const THREE = [...TWO, 'Incredible Reflexes'];
+        const north = chaeldarSpec.spots.find(s => s.key === 'hellhounds')!.area;
+        const hounds: Opts = { task: 'Hellhounds', combat: 126, key: true, kills: 60, at: [north.x, north.z] };
+        const flicked = (points: number, o: Opts = hounds) =>
+            paramsOf(chaeldar, view({ ...o, prayer: { points, level: 80 } })).prayers;
+
+        test('is flicked at the Hellhounds alone, where it was measured to pay, and from 40 points up', () => {
+            expect([80, 40, 39, 10].map(points => flicked(points))).toEqual([THREE, THREE, TWO, TWO]);
+            const demons: Opts = { ...hounds, task: 'Black Demons', at: [2861, 9775] };
+            expect(flicked(80, demons)).toEqual(TWO);
+            const third = chaeldarSpec.spots.filter(s => s.thirdPrayer).map(s => s.target);
+            expect(new Set(third)).toEqual(new Set(['Hellhound']));
+        });
+
+        test('ends the fight started with it at a kill once under 25 points are left, and no other', () => {
+            const { until } = phaseOf(chaeldar, 'fight-sparse');
+            const over = (points: number, prayers: string[] | null, killed?: number) => {
+                const v = view({ ...hounds, prayer: { points, level: 80 }, fighting: 'Hellhound', killed });
+                return until!({ ...v, ...(prayers && { running: { flick: prayers[0], prayers } }) });
+            };
+            expect([over(25, THREE, 0), over(24, THREE, 0), over(24, THREE)]).toEqual([false, true, false]);
+            // the next one, whatever still shows on, and the choice of it
+            expect([over(24, TWO, 0), over(24, null, 0)]).toEqual([false, false]);
+            // the two attack prayers of a fight no protection helps in
+            expect(over(24, THREE.slice(1), 0)).toBe(false);
+        });
+
+        /** The plan's own fight against hounds of 90 ticks each, played with every prayer click, the drain timer and the points. */
+        const played = async (o: { points: number; lateFlick?: number; aggressive?: boolean }) => {
+            const hound = (index: number, x: number) => ({
+                index,
+                hp: 18,
+                x: north.x + x,
+                z: north.z,
+                fightsBack: true,
+                aggressive: o.aggressive === true,
+            });
+            const base = ['Strength', 'Defence', 'Hitpoints', 'Slayer']
+                .reduce((w, name) => w.skill(name, 99), world())
+                .inv('Lobster', 24, { id: 379 })
+                .inv('Dusty key', 1, { id: 1590 })
+                // the weapon goes in slot 3
+                .equipment(
+                    ...['Helm', 'Cape', 'Amulet', 'Dragon longsword'].map((name, id) => ({ name, id: 9000 + id })),
+                )
+                .player({ combatLevel: 126, hp: 99, maxHp: 99 })
+                .message("You're assigned to kill hellhounds; only 60 more to go.");
+            const driver = new FightDriver(base, { x: north.x, z: north.z }, [hound(1, 1), hound(2, -1), hound(3, 3)], {
+                name: 'Hellhound',
+                hp: () => 99,
+                level: 99,
+                swingTicks: 5,
+                account: JSON.stringify(o),
+                slayer: { left: 60 },
+                ...o,
+            });
+            const gem = planPhase(waitTask, { ticks: 1 }, { name: 'gem', when: v => v.slayer === undefined });
+            const phases = chaeldar.phases.map(p => (p.name === 'fight-sparse' ? p : { ...p, when: () => false }));
+            const r = await simulatePlan(definePlan({ name: 'hounds', phases: [gem, ...phases] }), {
+                driver,
+                stops: [{ kind: 'ticks', ticks: 250 }],
+            });
+            return { ...r, driver };
         };
-        const at = (name: string) => {
-            const { until, params } = phaseOf(chaeldar, 'fight');
-            const { prayers } = (params as (v: PlanView) => { prayers: string[] })(fight(name));
-            return [prayers.length, until!(fight(name)), until!(fight(name, 0))];
-        };
-        expect(at('Even')).toEqual([3, false, false]);
-        // The timer fires on every fifth tick, 3 points each time.
-        const guard = prayerFlickGuard(all, {});
-        for (let tick = 1; tick <= 20; tick++) {
-            const s = world().tick(tick).build();
-            const prayers = { ...fight('Late').state.prayers, prayerPoints: 80 - 3 * Math.floor(tick / 5) };
-            guard.when({ ...s, player: { ...s.player!, name: 'Late' }, prayers }, {} as never);
-        }
-        expect(at('Late')).toEqual([2, false, true]);
+
+        test.each([
+            { lateFlick: 4, left: 28 },
+            { lateFlick: 2, left: 16 },
+        ])(
+            'played with one flick in $lateFlick late: after the first kill the fight goes on with two, on $left points',
+            async ({ lateFlick, left }) => {
+                // with the next hound on the bot at the kill, and with none
+                for (const aggressive of [true, false]) {
+                    const { runs, driver, result: end } = await played({ points: 40, lateFlick, aggressive });
+                    expect(end.reason).toBe('reached 250 ticks');
+                    const fights = runs.filter(r => r.phase === 'fight-sparse').map(r => r.result.reason);
+                    expect(fights).toEqual(['until met', expect.stringContaining('reached 250 ticks')]);
+                    const [one, two, three] = [1, 2, 3].map(i => driver.swings.filter(w => w.index === i).length);
+                    expect([one, two, three]).toEqual([18, 18, 18]);
+                    const next = driver.swings.find(w => w.index === 2)!.tick;
+                    const [before, after] = [driver.prayed.slice(10, next - 10), driver.prayed.slice(next)];
+                    expect(before.some(p => p.on.length === 3)).toBe(true);
+                    expect(before.every(p => p.on.includes('Protect from Melee'))).toBe(true);
+                    expect(after.some(p => p.on.length === 3)).toBe(false);
+                    expect(driver.points).toBe(left);
+                }
+            },
+        );
     });
 
     test('under the level of the protection the attack prayers are flicked alone', () => {
@@ -3466,7 +3532,7 @@ describe('Karamja: monkeys and the lesser demons under the volcano (a boat from 
         expect(paramsOf(chaeldar, v)).toMatchObject({
             target: 'Lesser demon',
             flick: 'Protect from Melee',
-            prayers: ['Protect from Melee', 'Ultimate Strength', 'Incredible Reflexes'],
+            prayers: ['Protect from Melee', 'Ultimate Strength'],
         });
         // Not before the way in: from the surface of Karamja the entrance is walked to first.
         expect(chosen(chaeldar, view({ task: 'Lesser Demons', at: MUSA, coins: 30, combat: 126 }))).toBe('via');
@@ -6318,6 +6384,16 @@ describe('a spot behind a dangerous way (the adult blue dragons)', () => {
         hp: [99, 99],
     };
 
+    /** In the fight at the spot, hale, its task worked on. */
+    const there = (s: SlayerSpot, points = 60, worn: string[] = []): Opts => ({
+        ...trip,
+        task: s.key,
+        at: [s.area.x, s.area.z],
+        prayer: { points, level: 80 },
+        worn,
+        bankItems: {},
+    });
+
     test('every spot behind the Dusty-key gate names it, and the plans hand it to every walk', () => {
         const behind = chaeldarSpec.spots.filter(s => s.item === 'Dusty key').map(s => s.target);
         expect(behind.length).toBeGreaterThan(0);
@@ -6333,6 +6409,27 @@ describe('a spot behind a dangerous way (the adult blue dragons)', () => {
             if (!way) continue;
             expect(way.hp.keep, target).toBeGreaterThanOrEqual(Math.ceil(food.min / 2));
             expect(way.bare.keep, target).toBeGreaterThanOrEqual(food.min);
+        }
+    });
+
+    test('a hale bot fights on down to 2 fish only where the way out needs none: the points for its prayer, or the shield', () => {
+        // The adult dragons themselves are fought with the shield on only, and the trolls' whole reserve is kept whatever the points. The
+        // first of the two Hellhound rooms stands for both.
+        const spots = chaeldarSpec.spots.filter(
+            (s, i, all) =>
+                s.way === BLUE_DRAGONS_WAY && !s.shield && all.findIndex(o => o.key === s.key && !o.shield) === i,
+        );
+        expect(spots.map(s => s.key)).toEqual(expect.arrayContaining(['hellhounds', 'black demons']));
+        for (const s of spots) {
+            const { until } = pickPhase(chaeldar, view({ ...there(s), fish: 24 }))!;
+            /** The least fish the fight goes on with. */
+            const floor = (points: number, worn: string[] = []) =>
+                [...Array(25).keys()].find(n => !until!(view({ ...there(s, points, worn), fish: n })));
+            const name = `${s.target} (${s.area.x}, ${s.area.z})`;
+            expect(floor(5), name).toBe(2);
+            expect(floor(4), name).toBe(Math.max(4, Math.ceil(s.food.min / 2)));
+            // with the shield a blue dragon task goes to the adults
+            if (s.key !== 'blue dragons') expect(floor(4, ['Dragonfire shield']), name).toBe(2);
         }
     });
 

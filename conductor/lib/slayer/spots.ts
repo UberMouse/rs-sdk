@@ -16,6 +16,12 @@ export interface SlayerSpot {
     also?: readonly string[];
     /** How the monster hits, which picks the protection prayer flicked against it: `melee` when absent, `none` when no prayer stops its hits. */
     attack?: 'melee' | 'ranged' | 'magic' | 'none';
+    /**
+     * Incredible Reflexes is flicked as a third prayer (rules.ts `prayerParams`): only where that was measured to pay. Hellhounds,
+     * 2026-12-23/24: 59.6, 59.0 and 61.2 ticks a kill against 63.5, 63.1 and 62.2 with two; with potions 2.04 damage a tick against 1.99.
+     * Black demons: 89 ticks a kill against 86 to 91, nothing.
+     */
+    thirdPrayer?: true;
     area: { x: number; z: number; radius: number; level?: number };
     /** The monster's spawns in `area` and the ticks one takes to come back: what other players leave of them (yield.ts `sharedTicks`). */
     spawns?: { count: number; respawn: number };
@@ -420,6 +426,7 @@ const HELLHOUNDS = {
     bank: 'falador-west-bank',
     minCombat: 90,
     food: HARD,
+    thirdPrayer: true,
     item: DUSTY_KEY,
     way: BLUE_DRAGONS_WAY,
     gap: 50,
