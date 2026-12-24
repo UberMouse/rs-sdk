@@ -215,7 +215,6 @@ export const QUEST_STAGES = {
     },
     druidspirit: {
         druidspirit_not_started: 0,
-        druid_complete: 4,
         druidspirit_started: 5,
         druidspirit_entered_swamp: 10,
         druidspirit_failed_talk: 15,

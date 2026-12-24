@@ -11,6 +11,7 @@ import {
     type TalkProgress,
 } from '../actions/talk';
 import { log, type Op, send, wait } from '../core/op';
+import { isAttacked, type TaskGuard } from '../lib/interrupts';
 import { openConversation } from '../lib/preflight';
 import { SLAYER_MASTER_NAMES, SLAYER_MASTERS, type SlayerEvent, slayerSaid, type SlayerMaster } from '../lib/slayer';
 import { type At, walkToSpotSilentTicks, walkToSpotStep } from '../lib/spot';
@@ -200,6 +201,24 @@ function outcome(ctx: Ctx): { done: string; code?: string } | { fail: string; co
     }
 }
 
+/**
+ * Attacked while it reads the gem, the bot stops at once: its hits close the gem's page, and it would stand under them without a prayer for
+ * all of the waits. The plan gets it away and asks again, unless the gem has said the task by then. A master is talked to where nothing attacks, and that walk is the shared guards'.
+ */
+const attackedAtGem: TaskGuard = {
+    name: 'attacked-at-gem',
+    policy: 'abort',
+    episode: () => ({}),
+    when: (s, run) => (run as unknown as Ctx).params.mode === 'check' && isAttacked(s),
+    run(s, run) {
+        const ctx = run as unknown as Ctx;
+        note(ctx, s);
+        const told = outcome(ctx);
+        return 'done' in told ? { done: told.done } : { fail: 'attacked while reading the gem', code: 'attacked' };
+    },
+    outcomes: { attacked: '`check` was attacked before the gem had said the task: get away, then ask again (failed).' },
+};
+
 function* closeDialog(ctx: Ctx, reason: string): Op<void> {
     if (ctx.state().dialog.isOpen) {
         yield* send({ type: 'closeModal', reason });
@@ -240,6 +259,10 @@ export default defineTask({
     // The gem is read where the bot stands, and the plan goes for food next. With a bank beside it, resting first would
     // only delay that; anywhere else the bot, out of combat, rests before the food trip, which walks past whatever is in the way.
     keepGoingWithoutFood: params => params.mode === 'check' && params.bankBeside,
+    guards: [attackedAtGem],
+    // Attacked just as the gem has said the task: the plan gets away or fights, where the wait for that fight to end stood 100 ticks
+    // beside a black dragon.
+    handsOver: ctx => ctx.params.mode === 'check',
     preflight(ctx) {
         const { master, mode } = ctx.params;
         const s = ctx.state();

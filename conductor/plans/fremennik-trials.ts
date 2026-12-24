@@ -234,7 +234,7 @@ export default questSteps(ID, {
             // White wolves in the forest hunt: finish whatever has hold of the bot before the next talk.
             fight('wolf-fight', 'Wolf', [2640, 3630, 60], seesNpc('Wolf', 8), {
                 skip: 10,
-                p: { food: ['Lobster'], eatBelow: 0.5, maxLevelGap: 20 },
+                p: { allowMaxed: true, food: ['Lobster'], eatBelow: 0.5, maxLevelGap: 20 },
             }),
             ask('sigli-finish', sigli, /honoured to speak out for you/i, absorbed),
         ),
@@ -249,11 +249,11 @@ export default questSteps(ID, {
         }),
         fight('draugen-fight', 'The Draugen', [DRAUGEN.x, DRAUGEN.z, 40], [hunting, draugenHere], {
             skip: 8,
-            p: { skill: 'Attack', food: ['Lobster'], eatBelow: 0.5 },
+            p: { allowMaxed: true, skill: 'Attack', food: ['Lobster'], eatBelow: 0.5 },
         }),
         fight('draugen-fight-b', 'The Draugen', [DRAUGEN.x, DRAUGEN.z, 80], [hunting, draugenHere], {
             skip: 8,
-            p: { skill: 'Attack', food: ['Lobster'], eatBelow: 0.5 },
+            p: { allowMaxed: true, skill: 'Attack', food: ['Lobster'], eatBelow: 0.5 },
         }),
         cont('draugen-wait', [hunting, draugenHere], { skip: 60 }),
         // A hint can point across a cliff or river (the ledge south of Rellekka): go back to the west side and wait out the
@@ -514,12 +514,12 @@ export default questSteps(ID, {
             rep('koschei-last', 3, name =>
                 fight(name, KOSCHEI, [2671, 10098, 25, 2], [inArena, not(koscheiDone), prayerPoints.none], {
                     skip: 40,
-                    p: { respawnWaitTicks: 200, maxLevelGap: 400 },
+                    p: { allowMaxed: true, respawnWaitTicks: 200, maxLevelGap: 400 },
                 }),
             ),
             fight('koschei-fight', KOSCHEI, [2671, 10098, 25, 2], [inArena, not(koscheiDone), prayerPoints.some], {
                 skip: 6,
-                p: { prayers: ['Protect from Melee'], respawnWaitTicks: 200, maxLevelGap: 400 },
+                p: { allowMaxed: true, prayers: ['Protect from Melee'], respawnWaitTicks: 200, maxLevelGap: 400 },
             }),
             down('koschei-enter', [2667, 3694], [floor(0), not(koscheiDone)]),
         ),

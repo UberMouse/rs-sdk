@@ -20,7 +20,7 @@ Roald, monks, Golden key, cell door, "Tell me anyway", "Yes" [v 2026-10-23 quest
 - Combat: the `combat` task refuses NPCs more than 5 levels above the bot (`maxLevelGap`), so combat **25+** to fight
   the level-30 dog and the level-30 monks; 30+ with 5-10 cooked fish is comfortable.
 - The dog takes melee or ranged only: spells are refused with "Your spells do not seem to affect it."
-  (`skill_combat/scripts/npc/npc_combat.rs2:230-235`).
+  (`skill_combat/scripts/npc/npc_combat.rs2:236-241`).
 
 ## Hazards
 
@@ -173,6 +173,10 @@ Timing: Roald, knock, bucket shop and the dog fight took about 3.5 min in total,
   [v 2026-10-23 questw5 local]. With the tokens `quest:priestperil>=5` (Gate 1), `>=6` (cell door) and `>=8` (Gate 2)
   the dungeon walks route [v 2026-10-23 questw5 local]. The walk from temple level 2 into the dungeon with the right
   token was not tested: the plan climbs down by hand (Ladder, Staircase) and walks from the ground floor. [unconfirmed]
+- **The two dungeon Gates let one player through at a time**: for 3 ticks a wall nobody passes stands in the gate's place
+  (the client sees no gate, which looks like an open one), and an Open of another player still walking up to it is
+  dropped without a message. Among other players, wait beside the gate until it is back and Open it again
+  (`open_and_close_metal_gate`) [v 2026-12-24 mPfVqXgFu hosted, wtgate1 local].
 - **Dungeon**: the mausoleum dungeon is not one of `UNDERGROUND_AREAS` in `conductor/lib/connectors.ts`, so it is the
   lumped plane `0u` and its Trapdoor and Ladder are left out of the connector table. No walk goes down or up: use
   `interact` (Trapdoor Open, then Climb-down; Ladder Climb-up). Inside, walks fall back to the SDK pathfinder, which

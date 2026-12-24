@@ -159,6 +159,8 @@ const wild = (v: PlanView) => isInWilderness(lvl(v), px(v), pz(v));
 const stripped = (v: PlanView) => v.state.equipment.length === 0;
 /** The food of a trip is in the pack: all of it, or what there is. */
 const stocked = (v: PlanView) => food(v) >= STOCK_FOOD || (food(v) >= MIN_FOOD && v.bank(FOOD) === 0);
+/** Too little is left for any trip, pack and bank together: a dead end, as the route fishes and comes back. */
+const noFood = (v: PlanView) => !wild(v) && v.bank(FOOD) !== undefined && food(v) + v.bank(FOOD)! < MIN_FOOD;
 const fit = (v: PlanView) => v.hp.current >= TRIP_HP * v.hp.max;
 /** Nothing in the pack but what the trip is for: a death drops the rest. */
 const packClean = (v: PlanView) => v.state.inventory.every(i => [...FOODS, 'Bones', 'Big bones'].includes(i.name));
@@ -170,9 +172,10 @@ export const boneYard = (name: string, goal: (v: PlanView) => boolean) =>
         description:
             'Prayer from the bones lying at the Wilderness Bone Yard (level 26-29), food from Edgeville; wears nothing and carries only food. ' +
             `Skeletons there attack at any combat level: needs Hitpoints ${MIN_HITPOINTS}. A death ends the plan; start it again.`,
-        bankNeeds: [{ item: FOOD, count: MIN_FOOD, label: 'food for the Bone Yard' }],
+        // optional: a bank short of it is the dead end `no-food`, which the route mends, where a need not met ends the plan under no name
+        bankNeeds: [{ item: FOOD, count: MIN_FOOD, label: 'food for the Bone Yard', optional: true }],
         until: goal,
-        deadEnds: { crowded },
+        deadEnds: { crowded, 'no-food': noFood },
         maxIdlePhases: MAX_LAPS,
         noGain: {
             ticks: NO_BONE_TICKS,
@@ -225,12 +228,12 @@ export const boneYard = (name: string, goal: (v: PlanView) => boolean) =>
                     keep: [...FOODS],
                     take: [{ fill: FOOD, count: STOCK_FOOD }],
                 },
-                v => !wild(v) && (!stocked(v) || !packClean(v)),
+                v => !wild(v) && !noFood(v) && (!stocked(v) || !packClean(v)),
             ),
             // beside the bank, which then fills the pack up again
             phase(eat, v => ({ food: weakest(v), to: TRIP_HP }), {
                 name: 'eat-up',
-                when: v => !wild(v) && !fit(v) && food(v) > 0,
+                when: v => !wild(v) && !noFood(v) && !fit(v) && food(v) > 0,
             }),
         ],
     });

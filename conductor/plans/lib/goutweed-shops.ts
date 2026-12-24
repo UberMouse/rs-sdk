@@ -9,8 +9,9 @@ import { xpForLevel } from '@conductor/lib/xp';
 import { banked, owned, xpOf } from '@conductor/plans/lib/ironman';
 import * as shelves from '@conductor/plans/lib/shelves';
 import { bareLines, filledUp, isBare, nextShelf } from '@conductor/plans/lib/shelves';
+import { nearNpc } from '@conductor/plans/lib/view';
 import { potionName } from '@conductor/tasks/herblore';
-import { west } from '@conductor/plans/lib/goutweed-places';
+import { inMorytania, west } from '@conductor/plans/lib/goutweed-places';
 
 /** Potions a bank trip brews, one slot each for the herb, the Vial of water and the secondary. */
 export const BATCH = 9;
@@ -47,8 +48,10 @@ export const canGoWest = (v: PlanView) =>
     ardougne(v) && owned(v, 'Law rune') >= 3 && owned(v, 'Water rune') >= 3 && owned(v, 'Coins') >= MIN_COINS;
 
 /** Vials the account has, those of the potions that can be poured out included: they go round. */
-const vialPool = (v: PlanView) =>
-    vialsHad(v) + banked(v, 'Vial') + BREWED.reduce((n, potion) => n + banked(v, potion), 0);
+const vialPool = (v: PlanView) => vialsHad(v) + banked(v, 'Vial') + brewedPotions(v);
+/** The Vials the account has go round by themselves: no trip is made for more, though a bot that stands beside Aemad buys. */
+export const poolGoesRound = (v: PlanView) => vialPool(v) >= VIALS_ENOUGH;
+const brewedPotions = (v: PlanView) => BREWED.reduce((n, potion) => n + banked(v, potion), 0);
 
 /**
  * His Vials gone or too dear: the run buys no more there (his casts and the grocers still count). With under two batches of
@@ -129,16 +132,79 @@ const potionsToPour = (v: PlanView) => (v.count(NO_POUR) < NO_POURS ? pourable(v
 /** Vials the bank gives for a walk to the fountain: empty ones, and those of its potions. */
 export const ownVials = (v: PlanView) => banked(v, 'Vial') + potionsToPour(v);
 
-/** Visits to Razmire that sold nothing for another reason than a bare shelf: he is still ill, or the way there failed. */
+/** Trips to Razmire that brought no Vials, for whatever reason: one is enough. */
 export const NO_RAZMIRE = 'no-razmire';
+
+/** A count of this trip alone, by its number: no trip is charged with, or served by, what another left. */
+export const ofTrip = (v: PlanView, name: string) => `${name}-${v.timesDone('to-razmire')}`;
+
+/** This trip's dose given him; and what went wrong beside him (a talk cut off, another player's click that turned him). */
+export const DOSED = 'razmire-dosed';
+export const RAZMIRE_MISS = 'razmire-miss';
+export const RAZMIRE_TRIES = 3;
+export const razmireMisses = (v: PlanView) => v.count(ofTrip(v, RAZMIRE_MISS));
+
+/** Ticks for the serum, the way there and back to the bank (played 2026-12-24), and the Vials that fit beside runes, Coins and the serum. */
+const RAZMIRE_TICKS = 414;
+const RAZMIRE_LOAD = 24;
+
+/** Coins the trip takes, and a Vial's price over a load at the dearer of the two played (95 for 24). */
+export const RAZMIRE_COINS = 500;
+const RAZMIRE_PRICE = 4;
+
+/**
+ * Ticks a potion takes at the bank and the fountain while `pool` Vials go round: 38 for 5 (public run 2026-12-24), 2.8 a Vial
+ * for a full load. The part that no pool changes is left out.
+ */
+const roundTicks = (pool: number) => 18 / pool + 9 / Math.min(pool, BATCH);
+
+/** The potions 99 still takes save more ticks with his Vials going round than the trip costs: over some 110 with 5 Vials. */
+const razmirePays = (v: PlanView) => {
+    const left = potionsLeft(v);
+    const pool = vialPool(v);
+    if (pool === 0) return left > 0;
+    const load = Math.min(RAZMIRE_LOAD, Math.floor(Math.min(RAZMIRE_COINS, owned(v, 'Coins')) / RAZMIRE_PRICE));
+    // the serum still to make takes a Vial out of the pool
+    const after = pool + load - (shelves.RAZMIRE.serves!(v) ? 0 : 1);
+    return left * (roundTicks(pool) - roundTicks(Math.min(28, after))) > RAZMIRE_TICKS;
+};
+export const razmireCured = (v: PlanView) => v.count(shelves.RAZMIRE_CURED) > 0;
+
+/** Vials that can go into a batch: not those of potions that would not pour. */
+const vialsUsable = (v: PlanView) =>
+    owned(v, 'Vial of water') + owned(v, 'Vial') + (v.count(NO_POUR) < NO_POURS ? brewedPotions(v) : 0);
+
+/** For the one serum, whose doses are for as many trips. Never of the last Vial: he may have none, and nothing is left to brew in. */
+const canMakeSerum = (v: PlanView) =>
+    vialsUsable(v) >= 2 &&
+    v.questDone('mortton') &&
+    v.level('Herblore') >= 15 &&
+    ['Tarromin', 'Ashes', 'Vial of water'].every(item => owned(v, item) > 0);
+
+/** Beside Razmire with nothing bought yet and tries left. Any other end goes home. */
+export const atRazmire = (v: PlanView, tries = RAZMIRE_TRIES) =>
+    inMorytania(v) &&
+    (v.lastDone('to-razmire', 'razmire-dose', 'razmire-wake') ||
+        v.lastFailed('razmire-dose', 'razmire-wake', 'razmire')) &&
+    razmireMisses(v) < tries &&
+    !isBare(v, shelves.RAZMIRE, 'Vial of water') &&
+    vials(v) === 0 &&
+    !v.full;
+
+/** He answers this account, on this trip: whoever turned him Afflicted since, a talk makes him well. */
+export const razmireServes = (v: PlanView) => razmireCured(v) || v.count(ofTrip(v, DOSED)) > 0;
+export const razmireUp = (v: PlanView) => nearNpc(v, /^Razmire Keelgan$/);
+export const EITHER_RAZMIRE = '^(Afflicted\\(Razmire\\)|Razmire Keelgan)$';
 export const razmireOpen = (v: PlanView) =>
-    nextShelf(v, 'Vial of water', [shelves.RAZMIRE]) !== undefined &&
+    (nextShelf(v, 'Vial of water', [shelves.RAZMIRE]) !== undefined ||
+        (canMakeSerum(v) && !isBare(v, shelves.RAZMIRE, 'Vial of water'))) &&
     v.count(NO_RAZMIRE) === 0 &&
     v.level('Magic') >= TELEPORTS.falador.level &&
     owned(v, 'Law rune') >= TRADE_LAW &&
     owned(v, 'Water rune') >= 1 &&
     owned(v, 'Fire rune') > 2 &&
-    owned(v, 'Coins') >= MIN_COINS;
+    owned(v, 'Coins') >= MIN_COINS &&
+    razmirePays(v);
 export const jatixVials = (v: PlanView) =>
     nextShelf(v, 'Vial', [shelves.JATIX]) !== undefined && owned(v, 'Coins') >= MIN_COINS;
 
@@ -174,12 +240,12 @@ export const newtsToBuy = (v: PlanView, slots: number) => {
 const XP_PER_VIAL = 1900;
 const VIAL_STOCK = 500;
 
+/** Potions 99 still takes, at most VIAL_STOCK. */
+const potionsLeft = (v: PlanView) =>
+    Math.min(VIAL_STOCK, Math.ceil(Math.max(0, xpForLevel(99) - xpOf(v, 'Herblore')) / XP_PER_VIAL));
+
 /** Vials still to buy at Aemad's for the rest of the way to 99, the pack's counted. */
-export const vialsWanted = (v: PlanView) => {
-    const xp = xpOf(v, 'Herblore');
-    const rest = Math.min(VIAL_STOCK, Math.ceil(Math.max(0, xpForLevel(99) - xp) / XP_PER_VIAL));
-    return rest - banked(v, 'Vial of water') - vials(v);
-};
+export const vialsWanted = (v: PlanView) => potionsLeft(v) - banked(v, 'Vial of water') - vials(v);
 
 /** Water runes owned under which Betty (Port Sarim, stock 1,000) is visited, and how many a visit buys (4-6 coins each). */
 export const WATER_LOW = 10;

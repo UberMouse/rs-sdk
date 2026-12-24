@@ -9,6 +9,7 @@ import { killsSince, type SlayerTask } from '../slayer';
 import { foodHeal } from '../food';
 import { fightFood, HALE_FOOD, HALE_HP_SHARE, reserveFood } from '../slayer/food-floor';
 import { killXp } from '../slayer/yield';
+import { WAY_POINTS } from '../way';
 import type { SlayerSpotAbout } from './goals';
 import {
     count,
@@ -184,7 +185,7 @@ const DOING: Readonly<Record<string, string>> = {
     'leave-zanaris': 'Leaving Zanaris',
     'wield-dramen': 'Wielding the Dramen staff to enter Zanaris',
     regear: 'Putting its own weapon back on',
-    flee: 'Getting away from a fight it is losing',
+    flee: 'Getting away from what attacks it',
     'rest-lost': 'Resting after a lost fight',
     settle: 'Waiting for the fight to die down',
     'eat-up': 'Eating before the way on',
@@ -241,7 +242,8 @@ function spotOf(input: NowInput, key: string): SlayerSpotAbout | null {
 const BY_COMBAT_LEVEL = new Set(['hill giants']);
 /**
  * The food a fight is left at, as rules.ts `leaveFood` works it out; null where it hangs on something the page can't know. It hangs on
- * the prayer flicked, which only a running fight tells, and for a hurt bot on a dangerous way still to walk. (A poisoned bot keeps up
+ * the prayer flicked, which only a running fight tells, for a hurt bot on a dangerous way still to walk, and with too few points for
+ * the way's prayer on the shield worn. (A poisoned bot keeps up
  * to 4; no log says so.)
  */
 function foodFloor({ phase, foods }: NowInput, seen: Seen, spot: SlayerSpotAbout): number | null {
@@ -257,6 +259,7 @@ function foodFloor({ phase, foods }: NowInput, seen: Seen, spot: SlayerSpotAbout
     const flicked = typeof phase.params.flick === 'string';
     const spared = flicked && !spot.reserve && !spot.ladder && seen.hp >= HALE_HP_SHARE * seen.maxHp;
     const least = fightFood(spot.food, { reserve: spot.reserve, flicked });
+    if (spared && spot.way && seen.prayer < WAY_POINTS) return null;
     if (spared) return Math.min(least, HALE_FOOD);
     return spot.way === 'ahead' ? null : least;
 }

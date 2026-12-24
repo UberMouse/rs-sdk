@@ -24,7 +24,33 @@ ticket="$queue/$([ -n "$ONETEST_FIRST" ] && echo 0 || echo 1)-$(date +%s%N).$$"
 echo "$label" >"$ticket"
 beside="$dir/beside"; mkdir -p "$beside"
 trap 'rm -f "$ticket" "$beside/$$"; stop_holding' EXIT
-case "$*" in *typecheck.ts*) guess=1700 ;; *) guess=2500 ;; esac
+# measured: typecheck.ts 1,681 at most in 38 runs; tsc itself is the older compiler
+case "$*" in *typecheck.ts*) guess=1700 ;; *tsc\ *) guess=2900 ;; *) guess=2500 ;; esac
+# A `bun test` that names its files takes what the biggest of them did, and some more for each other one (41 such jobs:
+# 1,130 MB foretold and 1,190 taken on average). One that no check has run yet counts 1,400.
+figures=${RS_TEST_FIGURES_DIR:-$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)/../.durable-state/test-figures}
+if [ -z "$ONETEST_NEED" ] && [ -d "$figures" ]; then
+    most=0 files=0 tests=''
+    set -f
+    # shellcheck disable=SC2048 # the words of a `bash -c '...'` too
+    for word in $*; do
+        case "$word" in
+            test) tests=1 ;;
+            *.test.ts)
+                word=${word#"$PWD/"}; word=${word#./}; word=${word//\//__}; peak=1400
+                if [ -e "$figures/$word.json" ]; then
+                    peak=$(<"$figures/$word.json"); peak=${peak##*\"peakMb\":}; peak=${peak%%[!0-9]*}
+                fi
+                files=$((files + 1)); [ "${peak:-1400}" -le "$most" ] || most=${peak:-1400} ;;
+        esac
+    done
+    set +f
+    if [ -n "$tests" ] && [ "$files" -gt 0 ]; then
+        most=$((most + 200)); more=$((100 * (files - 1)))
+        if [ "$most" -lt 2500 ] && [ $((most + more)) -gt 2500 ]; then most=2500 more=0; elif [ "$most" -ge 2500 ]; then more=0; fi
+        guess=$((most + more))
+    fi
+fi
 need=${ONETEST_NEED:-$guess}
 proc=${RS_ONETEST_PROC:-/proc}
 trap 'exit 143' INT TERM HUP
@@ -70,12 +96,14 @@ room() {
     flock -n 7 || return 1
     available
     cores_idle
+    theirs=0
     { read -r front <"$dir/front"; } 2>/dev/null
     for f in "$beside"/*; do
         [ -e "$f" ] || continue
         if ! kill -0 "${f##*/}" 2>/dev/null; then rm -f "$f"; continue; fi
         since=0 his=0 group='' now=0
         { read -r since his; read -r group; } <"$f"
+        theirs=$((theirs + his))
         [ "${f##*/}" = "$front" ] || running=$((running + 1))
         [ $((EPOCHSECONDS - since)) -ge 10 ] || young=$((young + 1))
         if [ -n "$group" ]; then { read -r now <"/sys/fs/cgroup$group/memory.current"; } 2>/dev/null; fi
@@ -97,7 +125,7 @@ room() {
     echo "$EPOCHSECONDS $need" >"$beside/$$"
 }
 patience=${RS_ONETEST_PATIENCE:-600}
-front_since='' said=0 mine=''
+front_since='' said=0 mine='' theirs=0
 # The first of the queue, with its lock: takes its room, or says what it waits for.
 front_room() {
     local waited leave=3000
@@ -105,8 +133,9 @@ front_room() {
     waited=$((EPOCHSECONDS - front_since))
     [ "$waited" -lt "$patience" ] || leave=2000
     if room "$leave"; then return 0; fi
-    # two thirds of the time others may pass, or a job too big for this machine would stop them all
-    if [ $((waited % (patience * 3 / 2))) -ge "$patience" ]; then mine=' held'; else mine=''; fi
+    # two thirds of the time others may pass, or a job too big for this machine would stop them all; and all of it when
+    # the memory is with bots and servers, so that the end of the jobs beside would not make the room
+    if [ $((waited % (patience * 3 / 2))) -ge "$patience" ] && [ $((free + theirs - need)) -ge 2000 ]; then mine=' held'; else mine=''; fi
     if [ $((EPOCHSECONDS - said)) -ge 60 ]; then
         said=$EPOCHSECONDS
         echo "onetest: $label is the first of the queue and waits for memory: $((free > 0 ? free : 0)) MB free, it needs $need and must leave $leave ($((waited / 60)) min so far)" >&2
