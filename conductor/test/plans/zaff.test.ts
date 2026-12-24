@@ -1,7 +1,7 @@
 // The zaff-fire and zaff-air plans: coins from the bank, the one staff from Zaff; while his shelf is bare the air one waits
 // and the fire one takes runes.
 import { describe, expect, test } from 'bun:test';
-import type { PlanView } from '../../lib/plan';
+import { type PlanView, staticParams } from '../../lib/plan';
 import { xpForLevel } from '../../lib/xp';
 import { YEW_BOWS } from '../../plans/lib/ironman';
 import air from '../../plans/zaff-air';
@@ -79,6 +79,6 @@ describe('zaff-fire and zaff-air', () => {
 
     test("it buys that one staff, with no wait of the shop task's own", () => {
         const zaff = fire.phases.find(p => p.name === 'zaff')!;
-        expect(zaff.params).toMatchObject({ buy: [{ item: 'Staff of fire', count: 1 }], patience: 0 });
+        expect(staticParams(zaff)).toMatchObject({ buy: [{ item: 'Staff of fire', count: 1 }], patience: 0 });
     });
 });

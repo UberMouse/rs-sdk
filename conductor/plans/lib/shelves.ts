@@ -71,8 +71,9 @@ export const bareLines = (r: EndedRun): string[] =>
         const got = r.inventoryDelta[l.item] ?? 0;
         return got < Math.min(WORTH_A_VISIT, got + l.short) ? [bareLine(l.shop, l.item)] : [];
     });
-/** What the shop task's reason names of a purchase that others spoiled (tasks/shop.ts). */
-const OTHERS_WERE_THERE = /failed \((overstocked|timeout)\b/;
+/** Others spoiled the purchase: the shelf overfilled, or the last one gone under the click, which has no code of its own (tasks/shop.ts). */
+const othersWereThere = (r: EndedRun): boolean =>
+    r.code === 'overstocked' || (r.code === undefined && /failed \((overstocked|timeout)\b/.test(r.reason));
 /**
  * For a shop phase's `counts`: the shelf's `items` a failed visit was for and did not bring, whatever it failed on. Players
  * may have filled the shelf past its own stock, which an Iron Man may not buy, or taken the last one off the open counter:
@@ -84,7 +85,7 @@ export const missedLines = (r: EndedRun, shelf: Shelf, items: readonly string[])
         ? []
         : items
               .filter(i => (r.inventoryDelta[i] ?? 0) < WORTH_A_VISIT)
-              .map(i => (OTHERS_WERE_THERE.test(r.reason) ? bareLine : missed)(shelf.npc, i, shelf.at));
+              .map(i => (othersWereThere(r) ? bareLine : missed)(shelf.npc, i, shelf.at));
 /** The first of `shelves` that sells `item` to this account and was not found bare. */
 export const nextShelf = (v: PlanView, item: string, shelves: readonly Shelf[]): Shelf | undefined =>
     shelves.find(s => s.sells[item] !== undefined && !isBare(v, s, item) && (s.serves?.(v) ?? true));
