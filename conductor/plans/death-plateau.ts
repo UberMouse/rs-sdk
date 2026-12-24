@@ -11,20 +11,21 @@
 // Start save: lib:death-plateau-start (Burthorpe, 5000 coins, 10 Bread, 10 Trout, 1 Iron bar, scimitar worn).
 // Restart-safe: progress is read from held items, position, the dialog and message history and the quest journal; run
 // counts only gate the shopping before the quest and the journal read.
-import { prayerActive, prayerIndex } from '@conductor/actions/prayer';
 import { exact, PICKAXE } from '@conductor/lib/intents';
 import { journalReadBlocker } from '@conductor/lib/journal-memory';
 import { retryUnhurt } from '@conductor/lib/on-fail';
 import { phase, type PlanView } from '@conductor/lib/plan';
+import { topUp } from '@conductor/plans/lib/phases';
+import { banked, prayerPoints, praying } from '@conductor/plans/lib/quest-facts';
 import {
+    all,
+    any,
+    begun,
+    buy,
+    type Cond,
     dialogOpen,
     did,
     drop,
-    raw,
-    all,
-    any,
-    buy,
-    type Cond,
     floor,
     get,
     go,
@@ -38,8 +39,9 @@ import {
     posZ,
     questSteps,
     ran,
-    refit,
+    raw,
     readJournal,
+    refit,
     said,
     staged,
     started,
@@ -68,7 +70,7 @@ import { breadToHold } from '@conductor/plans/lib/stall-bread';
 
 const ID = 'death';
 const on = started(ID);
-const notStarted: Cond = v => v.quest(ID) === 'none';
+const notStarted = not(begun(ID));
 const coins = inv('Coins');
 
 // --- places ---
@@ -204,8 +206,7 @@ const unpaid = all('!Secret way map', not(paid), not(scouted));
 const lostBoots = all(on, certGiven, unpaid, noItem(CLIMBING_BOOTS, 'Spiked boots'));
 
 const MISSILES = 'Protect from Missiles';
-const missiles = (v: PlanView) => prayerActive(v.state, prayerIndex(MISSILES) ?? -1);
-const prayerPoints = (v: PlanView) => v.state.skills.find(k => k.name === 'Prayer')?.level ?? 0;
+const missiles = praying(MISSILES);
 /** East of this on the secret path the Thrower Trolls are within a few tiles of their throwing range. */
 const EXPOSED_X = 2842;
 /** The path's waypoint (2836,3601): where the walk back leaves the exposed stretch. */
@@ -246,9 +247,6 @@ const IRON_MINE = { x: 2980, z: 3240, radius: 14 };
 const FURNACE = { x: 2975, z: 3368, radius: 5 };
 const TROUT_RIVER = { x: 3239, z: 3248, radius: 10 };
 const COOKING_POT = { x: 3232, z: 3238, radius: 5 };
-
-// Up to `count` held in all: the supplies bank runs again (the coins are topped up after a purchase).
-const topUp = (name: string, count: number) => ({ item: name, count, upTo: true, fillTo: { items: [name], count } });
 
 const DENULTH = who('Denulth', [2896, 3526, 2]);
 const EOHRIC = who('Eohric', [2902, 3565, 2, 1]);
@@ -299,7 +297,7 @@ export default questSteps(ID, {
     dialog: true,
     // What only the bank gives: the stake.
     bankNeeds: [{ item: 'Coins', count: 5000 }],
-    needsUnless: v => v.quest(ID) !== 'none',
+    needsUnless: begun(ID),
     // the route plays the leg again once there are coins
     deadEnds: { 'no-stake': broke },
     steps: [
@@ -449,13 +447,9 @@ export default questSteps(ID, {
             v => v.state.inventory.some(i => LEFTOVERS.test(i.name)),
         ]),
         // The bread earlier legs banked: from the bank stood in, before the walk north.
-        task(
-            'banked-bread',
-            bank,
-            { withdraw: [topUp(BREAD, 10)] },
-            [notStarted, '!Bread', (v: PlanView) => (v.bank(BREAD) ?? 0) > 0],
-            { optionalItems: [BREAD] },
-        ),
+        task('banked-bread', bank, { withdraw: [topUp(BREAD, 10)] }, [notStarted, '!Bread', banked('Bread')], {
+            optionalItems: [BREAD],
+        }),
         // A long way off the walk casts on the route's leave alone, which keeps the Law runes of later legs.
         go('to-denulth', { x: 2897, z: 3530, level: 0 }, [notStarted, not(within(2897, 3530, 60))], {
             tol: 5,
@@ -491,7 +485,8 @@ export default questSteps(ID, {
             northSide,
             posX.ge(EXPOSED_X - 1),
             not(missiles),
-            v => v.level('Prayer') >= 40 && prayerPoints(v) > 0,
+            v => v.level('Prayer') >= 40,
+            prayerPoints.some,
         ]),
         task('missiles-off', prayer, { off: [MISSILES] }, [northSide, posX.lt(EXPOSED_X - 1), missiles]),
         go('path-back-east', SECRET_PATH[PATH_CLEAR]!, [on, scouted, northSide, posX.ge(EXPOSED_X - 1)], {

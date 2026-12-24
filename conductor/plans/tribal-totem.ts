@@ -9,6 +9,7 @@ import {
     all,
     begun,
     type Cond,
+    did,
     floor,
     go,
     not,
@@ -17,7 +18,6 @@ import {
     posX,
     posZ,
     questSteps,
-    did,
     ran,
     stage,
     stairs,
@@ -55,13 +55,13 @@ export default questSteps(ID, {
         'Tribal Totem: Kangai Mau, ship to Ardougne, RPDT crate label swapped, Cromperty teleport into Handelmort Mansion, KURT door, trapped stairs searched, chest, ship back, Kangai Mau.',
     fails: { retry: 3 },
     // The quest tab, the totem and its label, and the side of the sea or the mansion floor the bot is on.
-    progress: v =>
-        [
-            v.quest(ID),
-            label(v) ? 'label' : '',
-            totem(v) ? 'totem' : '',
-            inMansion(v) ? 'mansion' : upstairs(v) ? 'upstairs' : brimhaven(v) ? 'brimhaven' : 'ardougne',
-        ].join('|'),
+    flags: {
+        label,
+        totem,
+        mansion: inMansion,
+        upstairs,
+        brimhaven,
+    },
     steps: [
         talk('finish', KANGAI, [totem, brimhaven, floor(0)], { retry: 4 }),
         gangplank('disembark-brimhaven', 2774, 3234, [onDeck, brimhaven]),

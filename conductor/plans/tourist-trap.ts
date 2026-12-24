@@ -19,13 +19,13 @@
 // Heat: every ~150 ticks in the desert a waterskin charge is drunk (none left: 1-10 damage); the camp is exempt.
 // Start save: lib:tourist-trap-start (Thieving 80, Fletching 10, 1000 coins, a Hammer, 3 Bronze bars and 100 Feathers; the plan buys the pass, desert clothes and waterskins at the Shantay shop).
 // Restart-safe: gates read held items, worn items, position and the dialog and message history, never run counts.
-import { dialog } from '@conductor/plans/lib/phases';
-import { progressFlags } from '@conductor/plans/lib/quest-plan';
 import {
     all,
     any,
+    begun,
     buy,
     type Cond,
+    cont,
     dialogOpen,
     down,
     fight,
@@ -41,8 +41,9 @@ import {
     one,
     op,
     open,
+    posX,
+    posZ,
     questSteps,
-    raw,
     said,
     search,
     started,
@@ -54,25 +55,16 @@ import {
     who,
     worn,
 } from '@conductor/plans/lib/quest-steps';
-import { px, pz } from '@conductor/plans/lib/view';
 import items from '@conductor/tasks/items';
 
 const ID = 'desertrescue';
 // The two XP picks (116,250 XP each): any of Fletching, Agility, Smithing, Thieving.
 const PICKS = ['Agility', 'Thieving'];
 
-const begun = started(ID);
-const fresh: Cond = v => v.quest(ID) === 'none';
-const X =
-    (ok: (x: number) => boolean): Cond =>
-    v =>
-        ok(px(v));
-const Z =
-    (ok: (z: number) => boolean): Cond =>
-    v =>
-        ok(pz(v));
-const under = Z(z => z > 9000);
-const surface = Z(z => z < 6000);
+const questOn = started(ID);
+const fresh = not(begun(ID));
+const under = posZ.gt(9000);
+const surface = posZ.lt(6000);
 const inCamp = all(surface, inBox(3274, 3312, 3010, 3046));
 const inTent = all(surface, inBox(3166, 3174, 3046, 3050));
 const slaveWorn = all(worn(/^Slaves' shirt$/i), worn(/^Slave robe$/i), worn(/^Slave boots$/i));
@@ -104,15 +96,8 @@ const ready = said(/get in the back of the cart|jump in the cart/i);
 
 // Where the plan is working: inside the camp, or outside it.
 const wantInside = any(not(hintDone), all(bkey.some, plans.none, tip.none, dart.none), darts);
-const loading = all(
-    under,
-    Z(z => z <= 9425),
-    X(x => x >= 3284),
-);
-const anaZone = all(
-    under,
-    Z(z => z >= 9427),
-);
+const loading = all(under, posZ.le(9425), posX.ge(3284));
+const anaZone = all(under, posZ.ge(9427));
 // No dart-making item yet: the stage before the tent.
 const noDart = [tip.none, dart.none];
 
@@ -167,10 +152,9 @@ export default questSteps(ID, {
     needs: [{ item: 'Coins', count: 165 }],
     needsUnless: v => !fresh(v),
     // The flags, then the place.
-    progress: v =>
-        `${progressFlags(v, ID, FLAGS)}|${anaZone(v) ? 'ana-zone' : loading(v) ? 'loading' : under(v) ? 'under' : inCamp(v) ? 'camp' : ''}`,
+    flags: { ...Object.fromEntries(FLAGS), anaZone, loading, under, inCamp },
     steps: [
-        fight('fight', 'Mercenary Captain', [3270, 3029, 8], [begun, key.none, any(challenged, inCombat)], {
+        fight('fight', 'Mercenary Captain', [3270, 3029, 8], [questOn, key.none, any(challenged, inCombat)], {
             until: key.some,
             retryUnhurt: 4,
             p: FIGHT,
@@ -179,7 +163,7 @@ export default questSteps(ID, {
             retry: 2,
         }),
         // Must follow `unwield`.
-        raw(dialog('dialog', dialogOpen, { onFail: 'continue' })),
+        cont('dialog', dialogOpen, { skip: true }),
         fight('defend', 'Rowdy Guard', [3290, 3025, 20], [inCombat, inCamp], {
             until: not(inCombat),
             retryUnhurt: 4,
@@ -226,11 +210,11 @@ export default questSteps(ID, {
             on: [3279, 3017],
         }),
         // --- underground with Ana ---
-        open('exit-mine', 'Mine door entrance', [3278, 9424, 2], [under, ana.none, liftDone, X(x => x <= 3283)], {
+        open('exit-mine', 'Mine door entrance', [3278, 9424, 2], [under, ana.none, liftDone, posX.le(3283)], {
             on: MINE_DOOR_BELOW,
             skip: 4,
         }),
-        op('cave-out', 'Mine cave', WALK, [3285, 9415], [under, ana.none, liftDone, X(x => x >= 3284)]),
+        op('cave-out', 'Mine cave', WALK, [3285, 9415], [under, ana.none, liftDone, posX.ge(3284)]),
         use('winch-help', 'Ana in a barrel', 'Winch bucket', [3292, 9421, 2], [loading, ana.some], {
             ch: ['Yes please', 'gregarious'],
         }),
@@ -262,7 +246,7 @@ export default questSteps(ID, {
             'Mine cave',
             WALK,
             [3279, 9415],
-            [under, X(x => x <= 3280), darts, pine.none, not(liftDone), ana.none],
+            [under, posX.le(3280), darts, pine.none, not(liftDone), ana.none],
         ),
         give('give-pineapple', 'Mercenary', 'Tenti pineapple', [3278, 9417, 2], [under, pine.some, slaveWorn]),
         // --- the tent: darts ---
@@ -324,20 +308,20 @@ export default questSteps(ID, {
         }),
         // --- the camp gate, both ways ---
         task('strip', items, { unequip: ['all'] }, [inCamp, slaveWorn, not(wantInside), not(under)], { retry: 2 }),
-        go('step-in', [3277, 3029], [surface, X(x => x === 3273), wantInside, ana.none], { tol: 1 }),
-        go('step-out', [3268, 3029], [surface, X(x => x === 3273), not(wantInside)], { tol: 1 }),
+        go('step-in', [3277, 3029], [surface, posX.is(3273), wantInside, ana.none], { tol: 1 }),
+        go('step-out', [3268, 3029], [surface, posX.is(3273), not(wantInside)], { tol: 1 }),
         open('gate-out', 'Gate', [3275, 3029], [inCamp, not(wantInside), not(slaveWorn)], { on: [3273, 3029] }),
         open(
             'gate-in',
             'Gate',
             [3271, 3029],
             [
-                begun,
+                questOn,
                 key.some,
                 surface,
                 not(inCamp),
                 not(inTent),
-                X(x => x <= 3272 && x > 3240),
+                inBox(3241, 3272, -Infinity, Infinity),
                 wantInside,
                 ana.none,
                 not(scimitar),
@@ -348,14 +332,14 @@ export default questSteps(ID, {
             'to-camp',
             [3268, 3029],
             [
-                begun,
+                questOn,
                 key.some,
                 surface,
                 not(inCamp),
                 not(inTent),
                 wantInside,
                 ana.none,
-                v => px(v) <= 3240 || px(v) > 3312 || pz(v) < 3015 || pz(v) > 3046,
+                not(inBox(3241, 3312, 3015, 3046)),
             ],
             { tol: 4 },
         ),
@@ -363,14 +347,7 @@ export default questSteps(ID, {
         go(
             'camp-route',
             [3284, 3014],
-            [
-                inCamp,
-                floor(0),
-                X(x => x < 3282),
-                Z(z => z > 3014),
-                ana.none,
-                any(all(not(hintDone), not(slaveHeld)), darts),
-            ],
+            [inCamp, floor(0), posX.lt(3282), posZ.gt(3014), ana.none, any(all(not(hintDone), not(slaveHeld)), darts)],
             { tol: 2, p: { waypoints: [{ x: 3275, z: 3021 }] } },
         ),
         // --- inside the camp, going into the mine ---
@@ -408,14 +385,14 @@ export default questSteps(ID, {
         talk(
             'captain',
             who('Mercenary Captain', [3267, 3029, 3]),
-            [begun, key.none, surface, not(challenged), not(inCamp)],
+            [questOn, key.none, surface, not(challenged), not(inCamp)],
             { ch: ['Wow! A real captain', 'tough guy', "Can't I do something", 'Sorry Sir', 'funny captain'] },
         ),
         // --- the start ---
-        talk('irena', who('Irena', [3303, 3112, 2]), [fresh, Z(z => z < 3116)], {
+        talk('irena', who('Irena', [3303, 3112, 2]), [fresh, posZ.lt(3116)], {
             ch: ["What's the matter", 'Is there a reward', 'calm down'],
         }),
-        op('cross', 'Shantay pass', 'Go-through', [3302, 3119, 2], [fresh, Z(z => z >= 3116), 'Desert robe'], {
+        op('cross', 'Shantay pass', 'Go-through', [3302, 3119, 2], [fresh, posZ.ge(3116), 'Desert robe'], {
             ch: ["poster doesn't scare"],
         }),
         buy(
@@ -423,7 +400,7 @@ export default questSteps(ID, {
             'Shantay',
             { x: 3304, z: 3121 },
             [...one('Shantay pass', 'Desert shirt', 'Desert robe', 'Desert boots'), { item: 'Waterskin(4)', count: 2 }],
-            [fresh, Z(z => z >= 3116), '!Desert robe'],
+            [fresh, posZ.ge(3116), '!Desert robe'],
             { retry: 2 },
         ),
     ],

@@ -12,8 +12,8 @@
 // A failed railing try changes nothing the idle rail sees, so a `nudge` walk to a fresh tile follows each failure.
 import { type PlanView } from '@conductor/lib/plan';
 import {
+    all,
     begun,
-    type Cond,
     down,
     floor,
     go,
@@ -23,6 +23,8 @@ import {
     not,
     type O,
     op,
+    posX,
+    posZ,
     questSteps,
     search,
     stage,
@@ -33,11 +35,10 @@ import {
     who,
     within,
 } from '@conductor/plans/lib/quest-steps';
-import { px, pz } from '@conductor/plans/lib/view';
 import pickup from '@conductor/tasks/pickup';
 
 const ID = 'mcannon';
-const surface: Cond = v => pz(v) < 6000;
+const surface = posZ.lt(6000);
 
 const railings = inv('Railing');
 const remains = inv('Dwarf remains');
@@ -53,7 +54,7 @@ const sentToNulodion = heard(/located just South of the Ice Mountain/i);
 const fixedPart = (part: string) => heard(new RegExp(`fix the <?${part}`, 'i'));
 const PARTS = ['pipe', 'barrel', 'axle', 'shaft'];
 const nearCrate = within(2571, 9851, 12);
-const atCave: Cond = v => Math.abs(px(v) - 2621) <= 4;
+const atCave = all(posX.ge(2617), posX.le(2625));
 
 const commander = who('Dwarf Commander', [2571, 3462, 3]);
 const cannon = (name: string, w: If, o: O & { ch?: string[]; expect?: string }) =>

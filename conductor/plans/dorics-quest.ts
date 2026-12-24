@@ -4,6 +4,7 @@
 // once to start (anvils, "Yes, I will get you materials"), once to hand over. Start save: lib:dorics-quest-start.
 import {
     all,
+    begun,
     cont,
     inv,
     just,
@@ -37,10 +38,10 @@ export default questSteps(ID, {
         // The quest tab lags the dialog's end: a talk with no dialog open waits a few ticks and fails.
         cont('start-wait', [haveAll, v => !v.questDone(ID), lastDone('start')], { skip: 4 }),
         // Doric's house has a closed door on its south wall; the walker does not open it (Doric reads as unreachable).
-        open('open-door', 'Door', [2949, 3448, 2], [haveAll, v => v.quest(ID) === 'none', ran('open-door').none], {
+        open('open-door', 'Door', [2949, 3448, 2], [haveAll, not(begun(ID)), ran('open-door').none], {
             on: [2949, 3450],
         }),
-        talk('start', DORIC, [haveAll, v => v.quest(ID) === 'none'], {
+        talk('start', DORIC, [haveAll, not(begun(ID))], {
             ch: ['I wanted to use your anvils', 'Yes, I will get you materials'],
         }),
         mineOre('mine-clay', 'clay', 'Clay', 6),

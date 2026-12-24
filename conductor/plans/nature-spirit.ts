@@ -17,6 +17,7 @@
 // Stages are read from held items, position, nearby locs/NPCs and dialog/message history (the quest tab shows only
 // none/started/done). Walk tokens: priestperil >= 4/5/6/8 for the temple, druidspirit >= 1 for the Mort Myre gate.
 import { FOODS, PLAIN_FOOD } from '@conductor/lib/food';
+import { banked, prayerPoints } from '@conductor/plans/lib/quest-facts';
 import {
     all,
     any,
@@ -34,8 +35,8 @@ import {
     get,
     give,
     go,
-    inBox,
     type If,
+    inBox,
     inv,
     item,
     just,
@@ -57,11 +58,11 @@ import {
     task,
     total,
     use,
-    who,
     wear,
+    who,
     wieldBest,
-    worn,
     within,
+    worn,
     written,
 } from '@conductor/plans/lib/quest-steps';
 import { BARRIER, DUNGEON_MET } from '@conductor/lib/slayer/spots';
@@ -125,10 +126,6 @@ const KIT: Record<string, number> = {
     // a filled one is a stack of its charges, up to 9 a fill
     'Druid pouch': 90,
 };
-const banked =
-    (name: string): Cond =>
-    v =>
-        (v.bank(name) ?? 0) > 0;
 const kitBanked = any(...Object.keys(KIT).map(name => all(banked(name), inv(name).none)));
 const plants = total(fungi, inv('Mort myre stem'), inv('Mort myre pear'));
 const pouch = inv('Druid pouch');
@@ -205,11 +202,7 @@ const roam = all(not(allThree), not(onIsland), not(inGrotto));
 const ALTAR = { x: 3415, z: 3488, level: 0 };
 const atAltar = within(ALTAR.x, ALTAR.z, 4, ALTAR.level);
 const BLOOM_POINTS = 80;
-const prayDue = all(
-    not(begun(ID)),
-    anySickle.some,
-    v => v.state.prayers.prayerPoints < Math.min(BLOOM_POINTS, v.level('Prayer')),
-);
+const prayDue = all(not(begun(ID)), anySickle.some, v => prayerPoints(v) < Math.min(BLOOM_POINTS, v.level('Prayer')));
 
 const drezel = who('Drezel', { x: 3438, z: 9895, tolerance: 3, met: MET });
 // The island's Grotto door: Enter summons Filliman (with his talk's choices) or leads below.
@@ -256,7 +249,7 @@ export default questSteps(ID, {
     ],
     needs: [{ item: 'Silver bar' }],
     // begun, or the sickle already made (a restart after the furnace)
-    needsUnless: v => v.quest(ID) !== 'none' || anySickle.ge(1)(v),
+    needsUnless: any(begun(ID), anySickle.ge(1)),
     // `bare: true` steps carry no fail options at all (no `onFail`, no failure limit), unlike this default.
     fails: { skip: true },
     until: any(finished(ID), pouchLost),
@@ -540,7 +533,7 @@ export default questSteps(ID, {
             pouchFilled(v) ? 'pouch' : '',
             allThree(v) ? 'ghasts' : '',
             // A cast of the sickle changes only the prayer points: without them a few that grow nothing end the plan as idle.
-            all(blessed.some, not(pouchFilled), not(allThree), atLogs)(v) ? `cast ${v.state.prayers.prayerPoints}` : '',
+            all(blessed.some, not(pouchFilled), not(allThree), atLogs)(v) ? `cast ${prayerPoints(v)}` : '',
             inGrotto(v) ? 'grotto' : '',
         ].join('|'),
 });

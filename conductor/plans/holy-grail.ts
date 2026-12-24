@@ -16,6 +16,7 @@ import { phase, type PlanView } from '@conductor/lib/plan';
 import { stageIn, stageIs, stageStale, stagesSeen } from '@conductor/lib/quest-stage';
 import { noPestle, PESTLE } from '@conductor/plans/lib/ironman';
 import { locOp, one, tile, unequipAll } from '@conductor/plans/lib/phases';
+import { prayerPoints } from '@conductor/plans/lib/quest-facts';
 import {
     type O,
     all,
@@ -115,7 +116,6 @@ const topManor = inBox(3095, 3115, 3350, 3375, 2);
 const firstTrip = all(toKing, whistles.ge(2));
 const secondTrip = all(percivalSent, whistles.some, grail.none);
 const wantIn = any(firstTrip, secondTrip);
-const prayerPoints = tally(v => v.state.skills.find(k => k.name === 'Prayer')?.level ?? 0);
 const titanReady = all(blighted, bell.none, not(west), not(fishSeen), excWorn);
 // The Entrana boat refuses arms and armour, worn or carried: all but the fare goes back to the bank.
 const armed = all(

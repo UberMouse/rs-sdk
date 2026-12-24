@@ -11,6 +11,8 @@ import { isAttacked } from '@conductor/lib/interrupts';
 import { journalReadBlocker } from '@conductor/lib/journal-memory';
 import { retryUnhurt } from '@conductor/lib/on-fail';
 import { phase, type PlanView } from '@conductor/lib/plan';
+import { topUp } from '@conductor/plans/lib/phases';
+import { banked, seesLoc } from '@conductor/plans/lib/quest-facts';
 import {
     all,
     any,
@@ -104,18 +106,11 @@ const inside = posZ.ge(10000);
 const prison = all(inside, floor(0));
 const kitchen = all(inside, floor(1));
 const cave = all(inside, floor(2), posX.ge(2880));
-const drawersOpen: Cond = v =>
-    v.state.nearbyLocs.some(
-        l =>
-            l.name === 'Kitchen Drawers' &&
-            l.x === 2852 &&
-            l.z === 10049 &&
-            l.optionsWithIndex.some(o => o.text === 'Search'),
-    );
+const drawersOpen = seesLoc('Kitchen Drawers', { at: [2852, 10049], offers: 'Search' });
 // Every grimy herb is named "Herb"; only a Ranarr is wanted, told by its id.
 const GRIMY_RANARR = HERBS.find(h => h.key === 'ranarr')!.grimy;
 const grimyRanarr: Cond = v => v.state.inventory.some(i => i.id === GRIMY_RANARR);
-const fireNear: Cond = v => v.state.nearbyLocs.some(l => /^Fire$/i.test(l.name) && l.distance <= 8);
+const fireNear = seesLoc('Fire', { within: 8 });
 const inStore: Cond = v => storeroom(v.floor, v.x, v.z);
 const plateau = all(floor(0), posX.ge(2878), posZ.ge(3660), posZ.lt(3700));
 const south = all(v => v.floor <= 1, posZ.lt(3550), posX.gt(2822));
@@ -178,8 +173,6 @@ const LATE_KEEP = [...TOOLS.filter(t => t !== 'Coins' && t !== 'Knife'), ...FOOD
 const shortOfRoom: Cond = v =>
     v.free < Math.max(0, 10 - v.inv('Grain')) + Math.max(0, 5 - v.inv('Raw chicken')) &&
     v.state.inventory.some(i => !LATE_KEEP.includes(i.name) && (i.name !== 'Coins' || boots(v)));
-// Up to `count` held in all: the supplies bank runs again after a restart, and must not take as much again.
-const topUp = (item: string, count: number) => ({ item, count, upTo: true, fillTo: { items: [item], count } });
 const FIGHT = { skill: 'Strength', allowMaxed: true } as const;
 
 const coins = inv('Coins');
@@ -223,7 +216,7 @@ const stocked = all(
 );
 
 /** The parrot he gives once more lies in the bank: then he gives none. */
-const parrotBanked = all(past(50), not(past(60)), '!Drunk parrot', v => (v.bank('Drunk parrot') ?? 0) > 0);
+const parrotBanked = all(past(50), not(past(60)), '!Drunk parrot', banked('Drunk parrot'));
 
 const tale = story({ south, prison, kitchen, cave, plateau, yard }, [
     // --- the errands, before the story asks for them: near Taverley, the gnomes and Ardougne ---

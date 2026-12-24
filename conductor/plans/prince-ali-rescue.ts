@@ -13,6 +13,7 @@
 // Both wigs are named "Wig" (plain id 2421, blonde id 2419). The Draynor jail guards (level 26) attack through the fence.
 import type { PlanView } from '@conductor/lib/plan';
 import { one } from '@conductor/plans/lib/phases';
+import { seesNpc } from '@conductor/plans/lib/quest-facts';
 import {
     all,
     any,
@@ -73,8 +74,7 @@ const leelaReady = all(disguise, key.none, print.none, inv('Bronze bar').none, r
 /** Draynor errands start once the Varrock shopping is in the pack (or already used up). */
 const shopped = all(spoken, 'Pink skirt', any('Redberries', 'Paste'));
 const needYellow = all(inv('Onion').lt(2), dye.none, not(blonde), paste.none);
-const guardsNear: Cond = v =>
-    v.state.nearbyNpcs.some(n => /^Jail guard$/i.test(n.name) && n.reachable !== false && n.distance <= 12);
+const guardsNear = seesNpc('Jail guard', 12, n => n.reachable !== false);
 const jailReady = all(kit, 'Paste');
 const keliReady = all(spoken, 'Soft clay', print.none, disguise, ran('keli-print').lt(4));
 const doorRuns = ran('door');

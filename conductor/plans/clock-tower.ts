@@ -33,8 +33,8 @@ import {
     stage,
     stairs,
     started,
-    tally,
     talk,
+    tally,
     up,
     use,
     who,
@@ -76,7 +76,7 @@ export default questSteps(ID, {
         'Clock Tower: Kojo, red/black/white (rat poison on the trough)/blue (surface ladder 2621,3261, secret wall) cogs from the dungeon to their spindles, Kojo.',
     fails: { skip: 6 },
     // The quest tab and the cogs already placed: fetching and climbing cycles do not count.
-    progress: v => [v.quest(ID), ...['red', 'black', 'blue', 'white'].filter(c => placed(c)(v))].join('|'),
+    flags: Object.fromEntries(['red', 'black', 'blue', 'white'].map(c => [c, placed(c)])),
     steps: [
         fight(
             'fight',
