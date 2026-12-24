@@ -47,7 +47,7 @@ const loopServed = (v: PlanView) => {
         (LAW_TRIPS > 0 || owned(v, 'Law rune') >= each - SPARE_CASTS)
     );
 };
-// Runecraft XP alone does not say that the loop has begun: own-laws and slayer-laws give some and spend its runes.
+// Runecraft XP alone does not say that the loop has begun: own-laws gives some and spends its runes.
 const lawBought = (v: PlanView) =>
     tripUnderWay(v) ||
     Object.entries(RC_VISIT).every(([rune, count]) => owned(v, rune) >= count(v) - SPARE_CASTS) ||
