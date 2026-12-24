@@ -10,7 +10,8 @@
 // of the repo is not recorded. `--full` or TYPECHECK_FULL=1 runs it regardless.
 //
 // What the compiler learned is kept (its tsbuildinfo) and the next run looks only at what changed and at what that
-// reaches: 1 GB and 3 to 9 s in place of 1.5 GB and 14 s. A worktree without one starts from the last one of any other.
+// reaches: 1 GB and 3 s for a file that few import, in place of 1.5 GB and 14 s; one that much of the code imports still
+// takes 12 s and up to 1.7 GB. A worktree without one starts from the last one of any other.
 // `--whole`, what a whole check asks for, looks at every file, and is skipped only for a pass that did so too.
 import { createHash } from 'crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'fs';

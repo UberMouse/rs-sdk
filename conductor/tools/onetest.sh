@@ -11,6 +11,8 @@
 # gone the wait ends.
 # All that the command starts may take ONETEST_MEMORY together (a systemd size, `none` for no limit): over it the kernel
 # kills the biggest of its processes. No limit where systemd-run does not work.
+# In braces: bash reads a script as it goes, and an edit of this file would break those that wait in it.
+{
 label=$1; shift
 # Said to the command either way: a check.ts that is not told it has its turn would queue itself again and again.
 if [ -n "$RS_ONETEST_HELD" ] || [ -n "$KX_BUILD_SLOT_HELD" ]; then RS_ONETEST_HELD=1 exec "$@"; fi
@@ -21,7 +23,7 @@ ticket="$queue/$([ -n "$ONETEST_FIRST" ] && echo 0 || echo 1)-$(date +%s%N).$$"
 echo "$label" >"$ticket"
 beside="$dir/beside"; mkdir -p "$beside"
 trap 'rm -f "$ticket" "$beside/$$"' EXIT
-case "$*" in *typecheck.ts*--whole* | *typecheck.ts*--full*) guess=1600 ;; *typecheck.ts*) guess=1100 ;; *) guess=2500 ;; esac
+case "$*" in *typecheck.ts*) guess=1700 ;; *) guess=2500 ;; esac
 need=${ONETEST_NEED:-$guess}
 proc=${RS_ONETEST_PROC:-/proc}
 trap 'exit 143' INT TERM HUP
@@ -105,3 +107,5 @@ if [ "$max" != none ]; then
     fi
 fi
 if command -v kx-build-slot >/dev/null; then kx-build-slot --label "$label" -- "${run[@]}"; else "${run[@]}"; fi
+exit
+}

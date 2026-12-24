@@ -57,7 +57,7 @@ change touches the server.
 Any other heavy run (tests of more than 2 files, a typecheck, a replay) goes through
 `conductor/tools/onetest.sh <label> <command...>`, the same queue, which also takes the build slot; `replay.ts` does so
 itself. A job starts before its turn as soon as its need leaves 3 GB available: say it with `ONETEST_NEED=<MB>` (one bun test
-process: 400 to 2,500; without it 1,100 is taken for a type check, 1,600 for one of every file and 2,500 for the rest), and it hardly waits. What it runs may take 7 GB of memory together (`ONETEST_MEMORY`); over it the kernel kills the biggest process, and
+process: 400 to 2,500; without it 1,700 is taken for a type check and 2,500 for the rest), and it hardly waits. What it runs may take 7 GB of memory together (`ONETEST_MEMORY`); over it the kernel kills the biggest process, and
 a check says which test files died. Without a working `systemd-run` there is no limit, and it says so.
 
 A file passes only when bun counted tests in it and none failed. The web client's tests take game files from the local
