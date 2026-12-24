@@ -134,7 +134,7 @@ const grandTree: PaperQuest<Bits> = {
     plan,
     id: 'grandtree',
     tab: b => (b.stage === 0 ? 'none' : b.stage === 160 ? 'done' : 'started'),
-    others: ({ bits }) => (bits.friend ? { tree: 'done' } : {}),
+    others: ({ bits }): Record<string, 'done'> => (bits.friend ? { tree: 'done' } : {}),
     npcs: w => [
         ...(w.bits.demon ? [{ name: 'Black demon' }] : []),
         ...(inBox(w.at, 2948, 2962, 3018, 3035) ? [{ name: 'Foreman' }] : []),

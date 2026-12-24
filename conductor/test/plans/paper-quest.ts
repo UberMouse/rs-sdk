@@ -50,7 +50,7 @@ export interface PaperQuest<B> {
     died?(w: Paper<B>): void;
     levels?: Record<string, number>;
     /** The other quests that are done. */
-    others?(w: Paper<B>): Record<string, 'done'>;
+    others?(w: Paper<B>): Record<string, 'started' | 'done'>;
 }
 
 const SLOTS = 28;

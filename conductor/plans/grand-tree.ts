@@ -135,7 +135,7 @@ const m110 = any(saidPage(/odd twigs|not proof/i), says(/isn't convinced but gav
 const m130 = any(
     heard(/grinding|pulley/i),
     says(/used the twigs to open a trap door/),
-    ran('trapdoor').some,
+    did('trapdoor').some,
     ran('demon').some,
 );
 const demonDead = says(/I defeated the Black Demon/);
