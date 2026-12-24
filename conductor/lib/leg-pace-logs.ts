@@ -1,18 +1,20 @@
 // The files behind lib/leg-pace.ts: what the account had when a plan run began, and the leg's tries before it. Read once per plan
 // run, at its first check.
+import type { BotWorldState } from '../../sdk/types';
 import { closeSync, openSync, readdirSync, readFileSync, readSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { constants, gunzipSync } from 'node:zlib';
 import { recordingFile } from '../core/drivers/recording';
 import { type Mark, marksOf, PACE_REFERENCE, type PaceInput, type Task } from './leg-pace';
 import { type LogEvent, parseEvents, PLAN_LOG, xpGainedOf } from './run-logs';
+import { LEG_MET } from './runs';
 import { BASE_TICK_MS, logTickMs } from './tick-rate';
 
 /** The first state is whole in this much of a recording (compressed): some 20 KB of text. */
 const FIRST_STATE_BYTES = 32 * 1024;
 
-/** The XP by skill in the first state of a phase's recording; undefined while there is none to read. */
-function firstXp(phaseLogFile: string): Record<string, number> | undefined {
+/** The first state of a phase's recording; undefined while there is none to read. */
+export function firstState(phaseLogFile: string): BotWorldState | undefined {
     let fd: number | undefined;
     try {
         fd = openSync(recordingFile(phaseLogFile), 'r');
@@ -21,10 +23,9 @@ function firstXp(phaseLogFile: string): Record<string, number> | undefined {
         const text = gunzipSync(buf.subarray(0, n), { finishFlush: constants.Z_SYNC_FLUSH }).toString('utf8');
         // the last line may be cut off
         for (const line of text.split('\n').slice(0, -1)) {
-            const d = (JSON.parse(line) as { d?: { skills?: { name: string; experience: number }[] } }).d;
+            const { d } = JSON.parse(line) as { d?: BotWorldState };
             // none are listed yet just after a login
-            if (d?.skills?.some(k => k.experience > 0))
-                return Object.fromEntries(d.skills.map(k => [k.name, k.experience]));
+            if (d?.skills?.some(k => k.experience > 0)) return d;
         }
     } catch {
         // no recording, or nothing whole in it yet
@@ -34,8 +35,14 @@ function firstXp(phaseLogFile: string): Record<string, number> | undefined {
     return undefined;
 }
 
+/** The XP by skill in it. */
+const firstXp = (phaseLogFile: string): Record<string, number> | undefined => {
+    const s = firstState(phaseLogFile);
+    return s && Object.fromEntries(s.skills.map(k => [k.name, k.experience]));
+};
+
 /** Lines worth parsing: a plan's log holds megabytes of selections. */
-const WANTED = /"type":"(start|source|phase-start|phase-end|slayer|watchdog|result)"/;
+const WANTED = /"type":"(start|source|phase-start|phase-end|slayer|watchdog|result|leg-met)"/;
 export const paceEvents = (text: string): LogEvent[] =>
     parseEvents(
         text
@@ -131,7 +138,7 @@ export function triesOf(planFile: string, leg: string, startXp: Record<string, n
         const file = join(dir, f);
         const events = read(file);
         if (legOf(events) !== leg) continue;
-        if (events.some(e => e.type === 'result' && e.status === 'done')) break;
+        if (events.some(e => (e.type === 'result' && e.status === 'done') || e.type === LEG_MET)) break;
         const xp = startXpOf(file, events);
         if (xp && total(xp) > now) break;
         now = xp ? total(xp) : now;

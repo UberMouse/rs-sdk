@@ -128,7 +128,7 @@ import {
 import { routeStatusPath, writeRouteStatus } from './lib/route-status';
 import { clientPairsPrayers } from './tools/lib/client';
 import { takeBeforeSave } from './tools/lib/leg-saves';
-import { appendRouteEnd } from './lib/runs';
+import { appendLegMet, appendRouteEnd } from './lib/runs';
 
 const argv = process.argv.slice(2);
 
@@ -1197,6 +1197,7 @@ async function runRouteJob(sdk: BotSDK, r: RouteRun, rate: TickRateSource, safe:
                 print(`LEG ${JSON.stringify(row)}`);
                 journalLeg(`leg ${row.leg}`, result);
             },
+            legMet: file => appendLegMet(file),
             // each leg runs its own epilogue (runPlanLeg), before its floor check: none here
             killed: stopping,
             onKillable: soFar => {

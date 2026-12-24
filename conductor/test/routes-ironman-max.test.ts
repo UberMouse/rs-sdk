@@ -1,6 +1,8 @@
 // Parts 6-9 of the fresh Iron Man route: the whole route ends every skill at 99, a leg stays met once a later leg has
 // spent what it gathered, and the parts' own errand plans pick their phases from what is held and banked.
 import { LEFT_BANKED } from '../lib/slayer/spots';
+import { FOODS, foodHeal } from '../lib/food';
+import { YARD_HP } from '../plans/yard-food';
 import { stealHp } from '../plans/goutweed-food';
 import { describe, expect, test } from 'bun:test';
 import { type LegSpec } from '../lib/route';
@@ -282,15 +284,19 @@ describe('the Law talisman', () => {
 test('the Bone Yard has its food and a lost pack of it before it starts, whatever Herblore still wants', async () => {
     const food = legNamed('bone-yard-prayer').prep!.find(p => p.name === 'yard-food')!;
     const w = at(at(afterPart5(), 'Prayer', 90), 'Herblore', 95);
-    expect(food.until(view(w, { Tuna: 39 }))).toBe(false);
-    expect(food.until(view(w, { Tuna: 40 }))).toBe(true);
+    expect(food.until(view(w, { Tuna: 19 }))).toBe(false);
+    // a restart in mid-yard with a few pieces eaten goes on there, and a pack lost to a death is fished for
+    expect([food.until(view(w, { Tuna: 37 })), food.until(view(w, { Tuna: 14 }))]).toEqual([true, false]);
+    // where the yard ends for want of food it is always due
+    const most = Math.max(...FOODS.map(foodHeal));
+    expect(9 * most).toBeLessThan(YARD_HP / 2);
     const brewed = at(w, 'Herblore', 99);
     expect([food.until(view(brewed, { Tuna: 9 })), food.until(view(brewed, { Tuna: 40 }))]).toEqual([false, true]);
-    // its plan fishes until the prep is met
+    // its plan fishes on to twice that
     const plan = (await import('../plans/yard-food')).default;
     for (const tuna of [9, 39, 40]) {
         const v = view(brewed, { Coins: 1, Tuna: tuna });
-        expect(plan.until!(v)).toBe(food.until(v));
+        expect([plan.until!(v), food.until(v)]).toEqual([tuna === 40, tuna > 9]);
     }
     // kebabs are as good there (the skeletons hit little at 99 Hitpoints)
     expect(food.until(view(w, { Kebab: 40 }))).toBe(true);

@@ -146,6 +146,16 @@ describe('ghast-prayer', () => {
         expect(unmet(view({ ...spent, at: BANK, banked: undefined }))).toEqual([]);
     });
 
+    test('out of fish with none banked it walks to the bank and ends no-fish there', () => {
+        const none = { food: {}, banked: { Kebab: 50 } };
+        expect(picked(view(none))).toBe('to-bank');
+        expect(plan.deadEnds!['no-fish']!(view(none))).toBe(false);
+        const there = view({ ...none, at: BANK });
+        expect(unmet(there)).toEqual([expect.stringContaining('food healing 10 or more')]);
+        expect(plan.deadEnds!['no-fish']!(there)).toBe(true);
+        expect(plan.deadEnds!['no-fish']!(view({ ...none, at: BANK, banked: { Tuna: 1 } }))).toBe(false);
+    });
+
     test('west of the Salve, where a death leaves it, goes back by the holy barrier', () => {
         for (const at of [
             { x: 3222, z: 3218 },
