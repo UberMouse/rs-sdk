@@ -162,7 +162,11 @@ export class LiteClient {
     playerOp: (string | null)[] = [null, null, null, null, null];
     playerOpPriority: boolean[] = [false, false, false, false, false];
     tutComId = -1;
+    /** The arrow: 0 or any other number none, 1 an NPC, 2 a tile (as Client.ts keeps it), 10 a player. A login makes a new client. */
     hintType = 0;
+    hintNpc = 0;
+    hintTileX = 0;
+    hintTileZ = 0;
     dialogHistory: Array<{ text: string[]; tick: number; interfaceId: number }> = [];
     designGender = true;
     designKits: number[] = [0, 0, 0, 0, 0, 0, 0];

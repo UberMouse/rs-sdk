@@ -71,7 +71,8 @@ root drops and 10 White berries over 1.81M Slayer XP (about 81, 19 and 5.5 for 1
 left 117 of the 200 drops lying. A pickup costs 2 to 5 ticks. goutweed-potions stole 718 herbs in 38 trips, **32.6 ticks a herb**, not 40.7.
 
 Herblore 81 to 99 (684k XP, after Eadgar's Ruse), one model over the savings, since they share herbs: 1,330 XP a herb, 32.6 ticks to
-steal it and 15.0 for its vial, second ingredient and brewing. No run has played it.
+steal it and 15.0 for its vial, second ingredient and brewing. No run has played it. The rows with the Wilderness trip are the model's
+alone: `goutweed-potions` no longer makes it, as a player killed the public bot on its first (2026-12-24). Dropped berries are brewed.
 
 | With | Herbs brewed | Of them stolen | Ticks |
 | --- | --- | --- | --- |

@@ -50,6 +50,8 @@ interface Setup {
     done?: Record<string, number>;
     /** Ticks since Aemad's shop was last seen open. */
     aemadAgo?: number;
+    /** Eyes of newt at Jatix as last seen, by this run or one before. */
+    jatix?: { count: number; ago: number };
 }
 
 /** Banked unless a test says otherwise: the supplies the plan's legs ask for. */
@@ -85,6 +87,7 @@ function view({
     npcs = [],
     done = {},
     aemadAgo,
+    jatix,
 }: Setup = {}): PlanView {
     const inventory = [
         ...Object.entries(held).flatMap(([name, count]) =>
@@ -127,7 +130,11 @@ function view({
         timesDone: (name: string) => done[name] ?? 0,
         said: () => false,
         shelf: (shop: string) =>
-            aemadAgo !== undefined && AEMAD_TITLES.includes(shop) ? { count: 0, ago: aemadAgo } : undefined,
+            shop === "Jatix's Herblore Shop."
+                ? jatix
+                : aemadAgo !== undefined && AEMAD_TITLES.includes(shop)
+                  ? { count: 0, ago: aemadAgo }
+                  : undefined,
         quest: () => (diary ? 'started' : 'none'),
         questDone: (id: string) => id !== 'elena' || elena,
         within: (s: { x: number; z: number; radius?: number }) =>
@@ -394,8 +401,42 @@ describe('goutweed-potions: trips', () => {
         expect(next(view({ level: 72, bank, counted: { outraced: 1 } }))).toBe('wine-kit');
         expect(next(view({ level: 72, bank, counted: { outraced: 2 } }))).not.toBe('wine-kit');
         const counts = plan.phases.find(p => p.name === 'wine')!.counts!;
-        expect(counts({ code: 'outraced' } as EndedRun, view())).toEqual(['outraced']);
+        for (const code of ['outraced', 'slow'])
+            expect(counts({ code } as EndedRun, view())).toEqual(['outraced', 'outraced-after-0']);
+        // the leaves then count no further than the wine there is
+        const inHand = (outraced: number) =>
+            xpInHand(view({ level: 72, xp: 0, bank: { ...bank, 'Wine of zamorak': 2 }, counted: { outraced } }));
+        expect([inHand(1), inHand(2)]).toEqual([15 * 4062, 2 * 4062]);
         expect(counts({ code: 'attacked' } as EndedRun, view())).toEqual([]);
+    });
+
+    test('others at the wine: one storeroom trip comes before the next try, in which they may be gone', () => {
+        const bank = { ...SUPPLIES, 'Dwarf weed': 15 };
+        const counted = { outraced: 1, 'outraced-after-3': 1 };
+        const after = (steal: number, more: Setup = {}) =>
+            next(view({ level: 72, bank, counted, done: { steal }, ...more }));
+        expect([after(3), after(4)]).toEqual(['restock', 'wine-kit']);
+        // nor from where the failed trip left it
+        const held = { 'Law rune': 10, 'Water rune': 2 };
+        expect(after(3, { held, last: { phase: 'wine', status: 'failed' } })).not.toBe('wine');
+    });
+
+    test('waits two wines worth of goutweed for the first wine and one for each after it', () => {
+        const wine = plan.phases.find(p => p.name === 'wine')!;
+        const held = { 'Law rune': 16 };
+        expect(
+            [15, 1].map(weed => {
+                const v = view({ level: 72, bank: { 'Dwarf weed': weed }, held });
+                const p = wine.task.params.parse((wine.params as (v: PlanView) => unknown)(v)) as Record<
+                    string,
+                    number
+                >;
+                return [p.firstGapTicks, p.maxGapTicks];
+            }),
+        ).toEqual([
+            [392, 196],
+            [196, 196],
+        ]);
     });
 
     test('camps the Chaos Temple for wine at 15 dwarf weed short, from level 72', () => {
@@ -410,6 +451,22 @@ describe('goutweed-potions: trips', () => {
         };
         expect(wine(view({ level: 72, bank, held })).items[0]!.count).toBe(15);
         expect(next(view({ level: 72, bank: { ...bank, 'Wine of zamorak': 15 } }))).toBe('batch-wine');
+    });
+
+    test('newts come straight from Betty once Jatix was seen bare, by an earlier run too', () => {
+        const bank = { 'Guam leaf': 9, 'Vial of water': 9 };
+        const pick = (more: Setup) => next(view({ bank, ...more }));
+        expect(pick({ jatix: { count: 0, ago: 3000 } })).toBe('rune-kit');
+        const there = { held: { Coins: 1000 }, last: { phase: 'rune-kit' }, jatix: { count: 8, ago: 5 } };
+        expect(pick(there)).toBe('runes');
+        const buys = plan.phases.find(p => p.name === 'runes')!.params as (v: PlanView) => { buy: { item: string }[] };
+        expect(buys(view({ bank, ...there })).buy.map(b => b.item)).toEqual(['Eye of newt']);
+        // full, filled up since, or with Betty bare as well: him
+        expect(pick({ jatix: { count: 9, ago: 5 } })).toBe('vial-kit');
+        expect(pick({ jatix: { count: 0, ago: 16_000 } })).toBe('vial-kit');
+        expect(pick({ jatix: { count: 0, ago: 5 }, counted: { 'bare-Betty-Eye of newt': 1 } })).toBe('vial-kit');
+        // that he has a title does not send the bot back to him in a run that found him bare
+        expect(pick({ jatix: { count: 0, ago: 90_000 }, counted: { 'bare-Jatix-Eye of newt': 1 } })).toBe('rune-kit');
     });
 
     test('buys vials after the vial kit and fills them', () => {
@@ -587,85 +644,40 @@ const wearing = (v: PlanView, ...names: string[]) => {
     return v;
 };
 const worth = (b: Record<string, number>, diary = true) => xpInHand(view({ bank: b, diary, xp: 0 }));
-const cadantines = (cadantine: number) => ({ Cadantine: cadantine, 'Vial of water': 9 });
 
 describe('goutweed-potions: White berries', () => {
-    test('cadantine short of 22 waits; 22 at Super defence level takes the food kit', () => {
-        expect(next(view({ level: 72, bank: cadantines(21) }))).toBe('restock');
-        expect(next(view({ level: 72, bank: cadantines(22) }))).toBe('berry-kit');
-        expect(next(view({ level: 65, bank: cadantines(40) }))).toBe('restock');
-        expect(next(view({ level: 72, bank: { ...cadantines(22), 'White berries': 22 } }))).toBe('batch-berries');
+    const near = { level: 98, xp: xpForLevel(99) - 3000 };
+
+    test('cadantine that lacks them sends nobody out, counts for nothing and holds nothing up', () => {
+        for (const at of [{ level: 72, xp: xpForLevel(72) }, near])
+            for (const Cadantine of [6, 22, 200]) {
+                const bank = { Cadantine, 'Vial of water': 200 };
+                expect(next(view({ ...at, bank }))).toBe('restock');
+                expect(xpInHand(view({ ...at, bank }))).toBe(at.xp);
+                // the other trips and batches go on beside it, at their own size
+                const beside = { ...bank, 'Ranarr weed': 9, 'Snape grass': 9 };
+                expect(next(view({ ...at, bank: beside }))).toBe('batch-snape');
+            }
+        expect(next(view({ level: 72, bank: { Cadantine: 200, Kwuarm: 21 } }))).toBe('restock');
     });
 
-    test('once finishing, 6 cadantine pay for the trip and count towards 99; 5 do not', () => {
-        const xp = xpForLevel(99) - 20_000;
-        expect(next(view({ level: 98, xp, bank: cadantines(6) }))).toBe('berry-kit');
-        expect(next(view({ level: 98, xp, bank: cadantines(5) }))).toBe('restock');
+    test('of the cadantine as many count as berries lie in the bank', () => {
+        expect(worth({ Cadantine: 14, 'White berries': 10 })).toBe(10 * 3750);
+        expect(next(view({ level: 72, bank: { Cadantine: 14, 'White berries': 10, 'Vial of water': 9 } }))).toBe(
+            'batch-berries',
+        );
     });
 
-    test('after the kit goes picking; in the Wilderness picks whatever else is due; out of it walks on to Edgeville', () => {
-        const held = { Swordfish: 8 };
-        expect(next(view({ level: 72, bank: cadantines(22), held, last: { phase: 'berry-kit' } }))).toBe('berries');
-        expect(next(view({ level: 72, at: { x: 3214, z: 3809 }, held, magicOn: true }))).toBe('berries');
-        expect(next(view({ level: 72, at: { x: 3101, z: 3519 }, held: { 'White berries': 20 } }))).toBe('berries-out');
-        expect(next(view({ level: 72, at: { x: 3094, z: 3494 }, held: { 'White berries': 20 } }))).toBe('stash');
+    test('no phase picks them up in the Wilderness', () => {
+        expect([...plan.phases, ...beforeSlayer.phases].map(p => p.task.name)).not.toContain('bone-route');
     });
+});
 
-    const picking = plan.phases.find(p => p.name === 'berries')!;
-    const params = picking.params as (v: PlanView) => { count: number; atRisk: string[] };
-    const SPAWN = { x: 3214, z: 3809 };
-
-    test('picks as many as the cadantine lacks, and once finishing no more than 99 takes', () => {
-        const bank = { Cadantine: 16, 'White berries': 3 };
-        expect(params(view({ level: 72, bank, held: { 'White berries': 2 } })).count).toBe(13);
-        const xp = xpForLevel(99) - 20_000;
-        expect(params(view({ level: 98, xp, bank: cadantines(20) })).count).toBe(6);
-    });
-
-    test('a restart among the spawns, the bank unseen, fills the pack', () => {
-        const held = { 'White berries': 5, Swordfish: 3 };
-        expect(params(view({ level: 72, at: SPAWN, bank: null, held })).count).toBe(25);
-    });
-
-    test('Slayer gear comes off and is banked before the trip; only the staff and a Law rune go along', () => {
-        const bank = cadantines(22);
-        expect(next(wearing(view({ level: 72, bank }), 'Staff of air', 'Rune platebody'))).toBe('berry-strip');
-        expect(next(view({ level: 72, bank, held: { 'Rune platebody': 1 } }))).toBe('stash');
-        const ready = wearing(view({ level: 72, bank }), 'Staff of air');
-        expect(next(ready)).toBe('berry-kit');
-        expect(params(ready).atRisk).toEqual(['Staff of air', 'Law rune']);
-        // already out there: nothing worn may refuse the way out
-        const out = wearing(view({ level: 72, at: SPAWN }), 'Staff of air', 'Rune platebody');
-        expect(params(out).atRisk).toEqual(['Staff of air', 'Rune platebody', 'Law rune']);
-    });
-
-    test('unidentified herbs in the bank are cleaned before the trip is judged', () => {
-        expect(next(view({ level: 97, bank: { Herb: 40, ...cadantines(22) } }))).toBe('grimy');
-    });
-
-    test('a restart in the Wilderness without prayer points still walks out', () => {
-        expect(next(view({ level: 72, at: SPAWN, prayerPoints: 0 }))).toBe('berries');
-    });
-
-    test('a trip needs 75 prayer points, or all a lower level has: the altar first', () => {
-        const bank = cadantines(22);
-        const prayers = (prayerPoints: number, prayerLevel: number) => {
-            const v = view({ level: 72, bank, prayerPoints });
-            v.state.prayers.prayerLevel = prayerLevel;
-            return next(v);
-        };
-        expect(prayers(26, 99)).toBe('recharge');
-        expect(prayers(75, 99)).toBe('berry-kit');
-        expect(prayers(42, 43)).toBe('recharge');
-        expect(prayers(43, 43)).toBe('berry-kit');
-    });
-
-    test('the armour taken off is put back on before the next trolls, a piece at a time', () => {
+describe('goutweed-potions: armour lost', () => {
+    test('armour taken off or lost is put on before the next trolls, a piece at a time', () => {
         const armour = { 'Adamant full helm': 1, 'Mithril platebody': 1 };
         const bare = (s: Setup = {}) => wearing(view({ bank: armour, ...s }), 'Staff of air');
         expect(next(bare())).toBe('rearm-kit');
-        // not for a trip that would strip it again
-        expect(next(bare({ level: 72, bank: { ...armour, ...cadantines(22) } }))).toBe('berry-kit');
         const kit = bare({ bank: {}, held: armour, last: { phase: 'rearm-kit' } });
         expect(next(kit)).toBe('rearm');
         const rearm = plan.phases.find(p => p.name === 'rearm')!;
@@ -677,8 +689,7 @@ describe('goutweed-potions: White berries', () => {
         );
         expect(next(half)).toBe('rearm');
         expect((rearm.params as (v: PlanView) => unknown)(half)).toEqual({ equip: ['^Mithril platebody$'] });
-        // stripped off for the berries it is banked, and better gear stays on
-        expect(next(bare({ held: armour, last: { phase: 'berry-strip' } }))).toBe('stash');
+        // better gear stays on
         expect(next(wearing(view({ bank: armour }), 'Staff of air', 'Rune platebody'))).toBe('restock');
     });
 
@@ -688,18 +699,6 @@ describe('goutweed-potions: White berries', () => {
         expect(rearm.counts!({ status: 'failed' } as unknown as TaskResult, view())).toEqual(['no-armour']);
         expect(next(view({ held: armour, last: { phase: 'rearm', status: 'failed' } }))).toBe('stash');
         expect(next(view({ bank: armour, counted: { 'no-armour': 1 } }))).toBe('restock');
-    });
-
-    test('does without berries after two trips that brought none, before the plan limit ends it', () => {
-        const ended = (status: string, got: number) =>
-            picking.counts!({ status, inventoryDelta: { 'White berries': got } } as unknown as TaskResult, view());
-        expect(ended('failed', 0)).toEqual(['no-berries']);
-        expect(ended('failed', 4)).toEqual([]);
-        expect(ended('done', 20)).toEqual([]);
-        expect(picking.maxFails).toBeGreaterThan(2);
-        const bank = cadantines(22);
-        expect(next(view({ level: 72, bank, counted: { 'no-berries': 1 } }))).toBe('berry-kit');
-        expect(next(view({ level: 72, bank, counted: { 'no-berries': 2 } }))).toBe('restock');
     });
 });
 

@@ -1,6 +1,5 @@
 // Where the goutweed herb loop goes (plans/goutweed-potions.ts), and which of these places the bot stands in.
 import type { PlanView } from '@conductor/lib/plan';
-import { isInWilderness } from '@conductor/lib/wilderness';
 import * as shelves from '@conductor/plans/lib/shelves';
 import { px, pz } from '@conductor/plans/lib/view';
 import { inRoom } from '@conductor/tasks/goutweed';
@@ -28,14 +27,6 @@ export const FUNCH = { x: 2491, z: 3488, level: 1 };
 // it is taken; Telekinetic Grab takes it without the burn, the drained stats and the monks a hand gets.
 export const WINE_SPAWN = { x: 2930, z: 3515 };
 
-// White berries lie beside a Red dragon's ground in Wilderness level 37 (bone-route's spots).
-export const BERRY_ROUTE = [
-    { x: 3214, z: 3809, item: 'White berries' as const },
-    { x: 3218, z: 3814, item: 'White berries' as const },
-];
-
-/** Where the berry run walks out to, and on to: Edgeville bank, from which the walk home does not cross the Wilderness. */
-export const BERRY_EXIT = { x: 3094, z: 3494, radius: 3 };
 /** Trollheim's surface, or inside the Troll Stronghold (z offset by 6400). Other underground areas are not north. */
 export const north = (v: PlanView) =>
     (px(v) >= 2815 && px(v) <= 2940 && pz(v) >= 3600 && pz(v) <= 3999) ||
@@ -48,10 +39,6 @@ export const inDungeon = (v: PlanView) => px(v) >= 2880 && px(v) <= 2945 && pz(v
 /** East Ardougne and the walk west from it to the Tree Gnome Stronghold. */
 export const west = (v: PlanView) => !below(v) && px(v) >= 2370 && px(v) < 2700 && pz(v) >= 3200 && pz(v) <= 3560;
 export const home = (v: PlanView) => !below(v) && !north(v) && !inRoom(v.floor, px(v), pz(v)) && !west(v);
-export const wild = (v: PlanView) => isInWilderness(v.floor, px(v), pz(v));
-
-/** Just south of the Wilderness above Edgeville: the berry run's way out, where a walk home would cross back into it. */
-export const atWildEdge = (v: PlanView) => home(v) && px(v) >= 3040 && px(v) <= 3150 && pz(v) >= 3500 && pz(v) < 3520;
 
 /** East of the Salve: only the trip to Razmire goes there. */
 export const inMorytania = (v: PlanView) =>
