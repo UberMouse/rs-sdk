@@ -4,6 +4,7 @@
 //   pace.json                  pace-record.ts     how the spots of the job under way paid, and the crowds found
 //   shelves.json               shelf-memory.ts    the shops' shelves as last seen open
 //   thefts.json                theft-memory.ts    the market owners who still remember a theft
+//   grid.json                  grid-memory.ts     what is known of the grid of the Underground Pass, the account's own
 //   shop-advantage.json        shop-ledger.ts     what an Iron Man has saved at overfull shelves, in its life
 //   restocks.json              restock.ts         a `--go-on` route: waits for shelves, the leg under way, those left behind, errands made
 //   deaths.json                deaths.ts          a `--go-on` route: its deaths, and what they took

@@ -10,7 +10,7 @@ import { EAT_ATTEMPT_TICKS, eat, eatDelayLeft } from '../actions/eat';
 import { setAutoRetaliate } from '../actions/retaliate';
 import type { GuardOutcome } from '../core/interpret';
 import { log, type Op, ticks } from '../core/op';
-import { feeds, nextBite } from './food';
+import { feeds, isQuestMeal, nextBite } from './food';
 import { DEATH_MESSAGE, lastSystemMessage, poisonedAt, poisonOnly } from './poison';
 import {
     attackable,
@@ -137,7 +137,10 @@ export const foodCount = (state: BotWorldState): number =>
     state.inventory.filter(isFood).reduce((n, i) => n + i.count, 0);
 /** The food to eat in an emergency (lib/food.ts `nextBite`). */
 export const findFood = (state: BotWorldState): InventoryItem | undefined =>
-    nextBite(state.inventory.filter(isFood), hpMissing(state));
+    nextBite(
+        state.inventory.filter(i => isFood(i) && !isQuestMeal(i.name)),
+        hpMissing(state),
+    );
 
 const noEpisode = () => ({});
 

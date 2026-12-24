@@ -31,6 +31,8 @@ export function story<Place extends string>(places: Record<Place, Cond>, beats: 
     return {
         next: (v: PlanView) => nextBeat(v)?.name ?? '',
         isNext,
+        /** The place of the next beat; undefined when it has none or the story is over. */
+        placeOf: (v: PlanView) => nextBeat(v)?.where,
         /** The next beat happens at one of `ps`. */
         nextAt:
             (...ps: Place[]): Cond =>

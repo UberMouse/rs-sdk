@@ -330,6 +330,8 @@ export interface PlanNeed {
     count?: number;
     /** What the failure reason calls it; default the name, or the pattern's source. */
     label?: string;
+    /** For `bankNeeds`: not needed (any more) while this holds, as what it goes into is made. */
+    unless?: Predicate;
     /**
      * For `kit`: fetched when the bank holds it, skipped when the bank has none of it. For `bankNeeds`: what a whole run
      * takes and a route should bank before it; a short bank is a warning, not an end. Either way the plan still starts.

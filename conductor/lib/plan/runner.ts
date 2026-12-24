@@ -495,9 +495,10 @@ function planOver(run: PlanRun, s: BotWorldState, v: PlanView, planReads: Reads)
     );
     run.bankNeedsPending = false;
     run.bankSeenAgain = false;
-    const wanted = asked.filter(n => n.optional);
+    const open = asked.filter(n => !n.unless || !ask(null, `unless of ${needLabel(n)}`, () => n.unless!(v)));
+    const wanted = open.filter(n => n.optional);
     for (const short of shortBankNeeds(s, banked, wanted)) warn(run, `short for the whole run: ${short}`);
-    const required = asked.filter(n => !n.optional);
+    const required = open.filter(n => !n.optional);
     return shortOf(shortBankNeeds(s, banked, required));
 }
 

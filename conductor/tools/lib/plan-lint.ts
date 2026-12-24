@@ -173,6 +173,9 @@ export const FOUGHT_AGAIN: Readonly<Record<string, Readonly<Record<string, strin
     'slayer-chaeldar': { finish: CHECKED },
     'slayer-turael': { finish: CHECKED },
     'slayer-vannaka': { finish: CHECKED },
+    'underground-pass': {
+        '*': '`eat` comes before each of them below 40 Hitpoints, and all they do is melee, which the flicked prayer stops',
+    },
     'troll-stronghold': {
         general: `waits for a General that is busy or between respawns; ${REFUSED}`,
     },
