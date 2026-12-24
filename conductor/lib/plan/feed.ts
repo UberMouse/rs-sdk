@@ -52,7 +52,8 @@ function bodyOf(run: PlanRun, s: BotWorldState): Body {
 
 /**
  * Food that must be left, pack and bank together: Death Plateau's Trout, and what the plan needs, so that healing is never why
- * the plan, or a restart of it, is refused. A need already short holds nothing back: the plan has eaten into it itself.
+ * the plan, or a restart of it, is refused. Of a need already short all is left: the plan may go on with fewer than it asks
+ * for at its start (agility-99 with 10 of 20), and healing below that would end it.
  */
 function reserveOf(run: PlanRun, s: BotWorldState, { pack, bank }: Body): Counts {
     const { healAtBank, bankNeeds = [] } = run.def;
@@ -63,8 +64,7 @@ function reserveOf(run: PlanRun, s: BotWorldState, { pack, bank }: Body): Counts
     for (const need of needs) {
         const re = pattern(need.item, ableOf(s));
         const kinds = [...had].filter(([name]) => re.test(name));
-        const surplus = kinds.reduce((n, [, count]) => n + count, 0) - (need.count ?? 1);
-        if (surplus < 0) continue;
+        const surplus = Math.max(0, kinds.reduce((n, [, count]) => n + count, 0) - (need.count ?? 1));
         for (const [name, count] of kinds) reserve.set(name, Math.max(reserve.get(name) ?? 0, count - surplus));
     }
     return reserve;

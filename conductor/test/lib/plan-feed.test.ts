@@ -11,6 +11,7 @@ import deathPlateau from '../../plans/death-plateau';
 import demonSlayer from '../../plans/demon-slayer';
 import ghasts from '../../plans/ghast-prayer';
 import slayer from '../../plans/slayer-chaeldar';
+import lostCity from '../../plans/lost-city';
 import witchsHouse from '../../plans/witchs-house';
 import bankTask from '../../tasks/bank';
 import travelTask from '../../tasks/travel';
@@ -316,10 +317,31 @@ describe('the food the plan needs', () => {
         expect(r.result.reason).toBe('plan until met');
     });
 
-    test('other food goes, and food already short of it holds nothing back', async () => {
-        expect((await judged({ Swordfish: 20, Trout: 30 })).seen.eaten).not.toContain('Swordfish');
-        const bought = plan({ healAtBank: { below: 0.3, leave: [{ item: 'Swordfish', count: 20 }] } });
-        expect((await judged({ Swordfish: 6 }, bought)).seen.eaten.length).toBeGreaterThan(3);
+    test('other food goes in its place, also where the plan is short of it already', async () => {
+        for (const Swordfish of [20, 12]) {
+            const { seen } = await judged({ Swordfish, Trout: 30 });
+            expect(seen.eaten).toContain('Trout');
+            expect(seen.eaten).not.toContain('Swordfish');
+        }
+    });
+
+    // Under 15 fish Lost City never leaves the bank again: what is short of its 22 is not for healing.
+    test.each([
+        [15, 0],
+        [21, 0],
+        [22, 0],
+        [23, 1],
+    ])('Lost City at 1 Hitpoint with %i fish: healing eats %i', async (fish, eaten) => {
+        const def = plan({ healAtBank: lostCity.healAtBank });
+        const { seen } = await play({ hp: 1, bank: { Swordfish: fish }, limit: 60 }, def);
+        expect(seen.eaten).toHaveLength(eaten);
+        expect(seen.bank.get('Swordfish')).toBe(fish - eaten);
+    });
+
+    test('agility-99 short of its 20 fish keeps those it can go on with', async () => {
+        const def = plan({ bankNeeds: agility.bankNeeds });
+        const { seen } = await play({ hp: 10, bank: { Swordfish: 15 }, limit: 60 }, def);
+        expect(seen.eaten).toEqual([]);
     });
 
     test('a plan that says how low is low enough heals only then, and leaves what it says', async () => {
