@@ -8,12 +8,13 @@
 // for a new key, and it and the partner take turns at the two places until they meet.
 // In a route it is two calls: plans/shield-of-arrav-first.ts ends with the first deal, and this one, any time later, goes to
 // the throne room for the second. Room for the book, the report, the key, the half and the certificate it makes at a bank.
-// Needs 20 coins, and a weapon for Jonny (level 2). The wait for the partner is bounded: the plan then fails at
-// `certificate` or `hand-half` with code no-partner, and can be run again any time later.
+// Needs 20 coins, and a weapon for Jonny (level 2). The wait for the partner is bounded, by PARTNER_TICKS as his
+// is: the plan then fails at `certificate` or `hand-half` with code no-partner, and can be run again any time later.
 import { stageStale } from '@conductor/lib/quest-stage';
 import { AT_KING, AT_STORE, CERTIFICATE, HALF_AND_KEY, holds, ID, KEEP, shows } from '@conductor/plans/lib/arrav';
 import {
     all,
+    did,
     any,
     bank,
     begun,
@@ -42,7 +43,7 @@ import {
     who,
     written,
 } from '@conductor/plans/lib/quest-steps';
-import { partnerItemId } from '@conductor/lib/partner';
+import { PARTNER_NO_GAIN, partnerItemId, patience } from '@conductor/lib/partner';
 import handOver from '@conductor/tasks/hand-over';
 import journal from '@conductor/tasks/journal';
 import read from '@conductor/tasks/read';
@@ -75,8 +76,11 @@ const DOOR = { on: [3247, 9779, 0] as const };
 const giveTurn: Cond = v => ran('certificate')(v) === 0 || ran('hand-half')(v) <= ran('certificate')(v);
 const askTurn: Cond = v => ran('certificate')(v) <= ran('straven-key')(v);
 
+const HALF_TICKS = 600;
+const CERTIFICATE_TICKS = 1500;
+
 /** The first deal may still be ahead. */
-const firstDeal = all(joined, certificate.none, ran('hand-half').none);
+const firstDeal = all(joined, certificate.none, did('hand-half').none);
 /** Joined, and the key or the half still to be had there. */
 const wantsIn = all(
     joined,
@@ -106,6 +110,8 @@ export default questSteps(ID, {
         'Shield of Arrav in the Phoenix Gang, with a partner account in the Black Arm Gang (shield-of-arrav-partner): gives him the weapon store key and the Phoenix half, gets a certificate back.',
     // Not `skip`: most steps have no other beside them, and the plan would end on the first failure.
     fails: { retry: 6 },
+    maxIdlePhases: patience(HALF_TICKS) + 5,
+    noGain: PARTNER_NO_GAIN,
     flags: {
         book: toReldo,
         baraek: toBaraek,
@@ -176,9 +182,10 @@ export default questSteps(ID, {
             task(
                 'hand-half',
                 handOver,
-                { area: AT_STORE, give: [...HALF_AND_KEY], waitTicks: 600 },
+                { area: AT_STORE, give: [...HALF_AND_KEY], waitTicks: HALF_TICKS },
                 [not(below), key.some, half.some, giveTurn],
-                { skip: 4 },
+                // Again at once: before the first look for a certificate there is no other place to be.
+                { retry: patience(HALF_TICKS) },
             ),
             stage(
                 [key.some, half.none],
@@ -192,10 +199,10 @@ export default questSteps(ID, {
             task(
                 'certificate',
                 handOver,
-                { area: AT_KING, get: [...CERTIFICATE], waitTicks: 1500 },
+                { area: AT_KING, get: [...CERTIFICATE], waitTicks: CERTIFICATE_TICKS },
                 [not(below), any(all(key.none, half.none, askTurn), all(key.some, half.some, not(giveTurn)))],
                 // One for each death on either side that took a key or a half, and the partner's own delays.
-                { skip: 4 },
+                { skip: patience(CERTIFICATE_TICKS) },
             ),
             talk('straven-key', STRAVEN, key.none, { obtains: ['Key'] }),
         ),

@@ -97,6 +97,7 @@ const OUTSIDE: Record<string, At[]> = {
         [2860, 9775],
     ],
     entrana: [[3048, 3231, 1]],
+    'ice-dungeon': [[3009, 3151]],
     grail: [[2741, 3235]],
     // and Rimmington, over the water from Musa Point
     karamja: [
@@ -122,6 +123,8 @@ const INSIDE: Partial<Record<Stranded, At[]>> = {
     'chalice-room': [[2603, 9912]],
     'entrana-dungeon': [[2859, 9735]],
     'zanaris-market': [[3240, 9550]],
+    'ice-dungeon': [[3048, 9566]],
+    crate: [[2778, 9839]],
     // the pocket below the pass, Dad's arena, the pass, the Stronghold's side
     trolls: [
         [2870, 3623],
@@ -573,6 +576,8 @@ const next = (x: number, z: number, level = 0, coins = 100) => {
 test('the way out leads from each closed-off place toward the mainland, a step at a time', () => {
     expect({
         yard: next(3250, 3772),
+        ice: next(3048, 9566),
+        crate: next(2778, 9839),
         entranaCave: next(2859, 9735),
         entrana: next(2834, 3335),
         entranaShip: next(2834, 3331, 1),
@@ -595,6 +600,8 @@ test('the way out leads from each closed-off place toward the mainland, a step a
         zanaris: next(3154, 9577),
     }).toEqual({
         yard: ['wilderness', 'leave-wilderness'],
+        ice: ['ice-dungeon', 'ice-ladder'],
+        crate: ['crate', 'crate-wall'],
         entranaCave: ['entrana-dungeon', 'magic-door'],
         entrana: ['entrana', 'sail-home'],
         entranaShip: ['deck', 'off-entrana'],

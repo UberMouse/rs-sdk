@@ -15,14 +15,13 @@
 
 ## Items Needed
 
-- Lit candle
-- Bat bones
-- 2 ropes
-- Jangerberry
-- Guam leaf
-- Pestle and mortar
-- Death rune
-- Combat gear and food
+- A lit light source, bought or lit (the candle at (2547,3114) is a pickup)
+- 2 Ropes: each crossing to Grew consumes one, and he is needed before and after Gorad (Gorad can only be attacked once Grew has asked, `npc_combat.rs2:158`)
+- Dragon bones for Toban, a Gold bar for gate 1 (both: see the city below)
+- Rock cake for the battlement guard, 20 coins for the jump, Death rune for the city guard
+- 2 Cave nightshade: one for each of the two entries to the enclave (to see the shamans, then with the potion) (spawns in two of the caves)
+- Vial of water, Guam leaf, Jangerberries, Bat bones, Pestle and mortar; a pickaxe for the Rock of Dalgroth
+- Combat gear and food (Gorad, level 68, 80 Hitpoints)
 
 ## Rewards
 
@@ -33,7 +32,7 @@
 
 ## Status
 
-Not on the route: Magic 66 comes from Grand Tree + Witch's Potion instead. A draft plan exists at `conductor/runs/conductor4/plans/watchtower-draft.ts`, unverified past the relic stage. City entry is blocked without the Ogre relic, which needs Toban's dragon bones (anti-dragon shield, after Dragon Slayer). Only the steps through the relic branch were live-run (conductor4w1); later ones are read from the scripts (`server/content/scripts/quests/quest_itwatchtower/`).
+Played to the end with `conductor/plans/watchtower.ts` from the bank of Yanille: 2,537 ticks of playtime with the kit banked, 80 Hitpoints and Agility 80, no food eaten [v 2026-12-25 stqsouth local]. Of these 289 are the wait for a berry on Grew's island.
 
 ## Stages and journal
 
@@ -55,20 +54,21 @@ Not on the route: Magic 66 comes from Grand Tree + Witch's Potion instead. A dra
 
 ### The city (Gu'Tanoth) entry
 - West gate with the Ogre relic (stage 4). [v 2026-12-20 conductor4w1 local]
-- East gate guard1: the first talk pushes the bot to the hill (2546,3065); the second talk with a Gold bar consumes it and lands the bot OUTSIDE at (2549,3027). It does not enter the city. [v 2026-12-20 conductor4w1 local]
-- The Battlement (2507,3011/3012) needs a rock cake, but the cake counter (2506,3023) is inside the city (circular). The rock at (2530,3026) in the fenced pen (x2521-2533, z3015-3025) is unroutable; no connector found. The strip z3012-3013 from (2529,3013) east to x2549 is closed north by a fence at z3013/3014 (collision flags 2 and 32); the south-bank route from (2549,3027) leads there. [v 2026-12-20 conductor4w1 local]
+- East gate guard1: the first talk pushes the bot to the hill (2546,3065); the second talk with a Gold bar consumes it and lands the bot at (2549,3027). [v 2026-12-20 conductor4w1 local] The strip behind it (z 3027 and south) is not joined to the rest of the city: it holds only the sixth cave (2527,3011), the mad skavid's. So the quest needs BOTH the relic (gate 2) and a Gold bar (gate 1). [script and collision map]
+- Inside gate 2 are the rock cake counter (Thieving 15; an ogre trader stands south of it at (2506,3020-3021) and strikes at a thief he can see within 3 tiles: steal from the north, stand (2506,3024), where the counter hides you [v 2026-12-25 stqsouth local: seen once from (2506,3022); the north side by the collision map]), Grud's stall, both enclave guards and the Battlement (2507,3011/3012). The battlement guard takes a Rock cake after "But I am a friend to ogres..."; without one he throws the bot out to (2523,2998). [script]
+- Over the battlement is the pen (x 2521-2533, z 3015-3025). Its rock (2530,3026) is the jump: Agility 25 and 20 coins ("Okay, I'll pay it."), to (2530,3029) beside the city guard; back by (2531,3029). The city guard has no other way in. [script and collision map]
 - The walker routes any city trip through the west gate and the guard pushes the bot back ("the guard pushes you back down the hill"): travel to (2505,3012), (2506,3024), (2506,3021) ended at (2505-2526,3062). [v 2026-12-20 conductor4w1 local]
 
 ### The riddle and the map
 - A Death rune used on the City guard works at any stage up to 5 and gives the Skavid map (stage 6); no relic or rock cake needed, and talking first is not required. Aubury (Varrock) sells Death rune by default, 30 gp. [v 2026-12-20 conductor4w1 local]
 
 ### Skavid caves
-- Need the map and a lit light source. Entrances (2560,3022), (2522,3068), (2539,3052), (2552,3052), (2553,3033), (2527,3011). Words: 'Ig' talker1, 'Ar' talker2, 'Cur' talker3, 'Nod' talker4; talk to the scared skavid first; the mad skavid gives crystal 2. Nightshade spawns (2528,9415), (2530,9462). [script]
+- Need the map and a lit light source. Entrances (2560,3022), (2522,3068), (2539,3052), (2552,3052), (2553,3033), (2527,3011); all but the last are outside the city. The sixth cave's tunnel (2530,9415) leads out to Yanille (2585,3108). Words: 'Ig' talker1, 'Ar' talker2, 'Cur' talker3, 'Nod' talker4; talk to the scared skavid first; the mad skavid gives crystal 2. Nightshade spawns (2528,9415), (2530,9462). [script]
 
 ### Potion and shamans
 - Nightshade on the enclave guard lets you into the shaman cave at stage 7+. Six ogre shamans are killed with the Magic ogre potion (Magic 14). [script]
 - Potion: vial of water, guam leaf, jangerberries, pestle on bat bones. Vial (2 gp) and pestle and mortar (5 gp) at Grud's stall, Ogre merchant (2528,3048). Guam from Man kills at Yanille; bat bones from giant bats in the Yanille dungeon (2602,9482). Water: Yanille wells (2549,3100), (2555,3113), (2566,3094). [script]
-- Rock of Dalgroth (2590,9449), Mining 40, after the 6 kills. Shaman robe spawns (2617,9437). Lever (2543,3115) on L2 completes the quest. [script]
+- Rock of Dalgroth (2590,9449), Mining 40, after the 6 kills. Blue dragons and greater demons there do not stop: Dragonfire shield, Protect from Melee, and walk on under them (64 to 70 of 80 Hitpoints left, no food) [v 2026-12-25 stqsouth local]. Shaman robe spawns (2617,9437): once all six are dead, Search gives crystal 3 again if it is in neither pack nor bank (`quest_itwatchtower.rs2:500`). Lever (2543,3115) on L2 completes the quest. [script]
 
 ## Key NPCs & Locations
 

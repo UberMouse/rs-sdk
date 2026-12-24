@@ -6,7 +6,7 @@
 import type { BotWorldState } from '../../sdk/types';
 import { bankInView } from '../actions/bank';
 import { bankMemory } from './bank-memory';
-import { NO_BANK_REACHED } from './banks';
+import { bankReached, NO_BANK_REACHED } from './banks';
 import { PREFLIGHT_REASON } from './engine';
 import { RESUME, type RouteResult, type RouteStatus } from './route-result';
 import { describeStop, type StopCondition } from './stop';
@@ -65,7 +65,7 @@ export type RouteBankOpen =
  * unless it failed for want of a bank within reach (Karamja, mid Troll Stronghold): the legs there may well need none,
  * and the route reads it again before a later leg that does (RouteDeps.openBank). A run refused because the bot is
  * under attack (a restart mid-fight) is followed by `escape`, lib/epilogue.ts live, and tried once more: still
- * attacked, or dead on the way, the route stops. A bot restarted in the Wilderness, where the `bank` task ends at once,
+ * attacked, or dead on the way, the route stops; from where no walk reaches a bank there is no escape, and the bank stays unread. A bot restarted in the Wilderness, where the `bank` task ends at once,
  * is walked out first (`leaveWilderness`).
  */
 export async function openRouteBank(o: {
@@ -101,6 +101,11 @@ export async function openRouteBank(o: {
             };
     }
     let result = await open();
+    // No way to a bank from here (a cave): nothing to get clear for, and an escape may run deeper in. The legs' first phase
+    // deals with the attacker (the ladder out).
+    const from = o.state();
+    if (result.code === 'under-attack' && from && !bankOpenParams(from).area && !bankReached(from))
+        return { unread: `${NO_BANK_REACHED} (under attack)`, result };
     if (result.code === 'under-attack' && o.escape) {
         const life = o.state()?.player?.lifeId;
         await o.escape(result);

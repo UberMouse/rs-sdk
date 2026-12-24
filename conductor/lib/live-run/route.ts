@@ -40,11 +40,10 @@ import type { TickRateSource } from '../tick-rate';
 import { errMessage, fileStamp } from '../util';
 import { xpRateWatch } from '../xp-rate';
 import type { Epilogues } from './epilogue';
+import { startRun } from './run-start';
 import { readPinned, type RouteRun, type RunSession, warn } from './session';
 import { playTask } from './task';
 
-/** Ticks after a death before the next leg of a `--go-on` route starts. */
-const RESPAWN_SETTLE_TICKS = 20;
 const EDGEVILLE_BANK = { x: 3094, z: 3494, level: 0 };
 
 /** Takes the account's save at a leg's start (tools/lib/leg-saves.ts takeBeforeSave); the path written. */
@@ -247,6 +246,13 @@ async function knownBank(job: RouteJob, first: BotWorldState): Promise<{ bank: B
     return { bank, unread: opened.unread };
 }
 
+const beginRun = (session: RunSession, sdk: BotSDK) =>
+    startRun(
+        session,
+        () => readPinned(sdk),
+        n => sdk.waitForTicks(n),
+    );
+
 /** Plays a leg, or a prep, as a plan run of its own. */
 function legPlayer({ session, epilogues, sdk, route: r, rate, safe }: RouteJob): (lr: LegRun) => Promise<PlanResult> {
     const { args, stopping } = session;
@@ -296,15 +302,9 @@ function legPlayer({ session, epilogues, sdk, route: r, rate, safe }: RouteJob):
         session.lastLegLog = handles.log;
         return found.length > 0 ? { ...result, watchdog: found } : result;
     };
-    /** `--go-on` plays on after a death: the last leg run's. */
-    let died = false;
     return async lr => {
-        // Right after a respawn the death message is still of this tick and the combat flag still up: a run started then
-        // ends `died` at once, a second death that never was. An unreadable state is the run's to report.
-        if (died) await sdk.waitForTicks(RESPAWN_SETTLE_TICKS).catch(() => {});
-        const result = await play(lr);
-        died = !!args.goOn && (result.code === 'died' || result.epilogue?.ended === 'died');
-        return result;
+        await beginRun(session, sdk);
+        return play(lr);
     };
 }
 
@@ -334,6 +334,7 @@ async function openBankOnce(
     stops: StopCondition[],
 ): Promise<RouteBankOpen> {
     const task = await loadTask('bank');
+    await beginRun(session, sdk);
     let last: LiveRun | null = null;
     const append = (event: Record<string, unknown>) => last?.append(event);
     const play = (

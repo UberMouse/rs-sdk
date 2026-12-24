@@ -237,7 +237,10 @@ From (2669, 3310) 33 thefts drew no guard and fed Knights of Ardougne from Thiev
 
 **Never talk to or trade with the Baker within 1,500 ticks of a theft from his stall**: he calls every guard within 5 tiles instead of opening the shop, and the timer starts anew at a login (`baker.rs2`, `stealing.rs2`). One Trade click cost a bot 13 of 19 Hitpoints. The same holds for the silk, spice, fur, silver and gem merchants. [v 2026-12-23 public]
 
-Stand on **(2669, 3310)** to steal from the **east** Baker's stall at (2667, 3310) without guards aggroing. This is a safe spot — guards don't path here.
+Stand on **(2669, 3310)** to steal from the **east** Baker's stall at (2667, 3310) without guards aggroing. No guard came in 479 ticks of a crowded public market. [v 2026-12-24 public]
+
+- **The Baker refuses a theft by line of sight, not by where he faces** (`stealing.rs2`): within 5 tiles and seeing the thief, his "Hey! Get your hands off there!" shows over his head, nothing is stolen and no message comes. He covered (2669, 3310) in 54% of those 479 ticks, up to 30 in a row, mostly from the open ground to its east; in 61% of them neither he nor a guard saw **(2668, 3312)**, 2 to 3 steps away. The `stall` task (`conductor/tasks/stall.ts`) keeps both tiles' sight maps and moves between them. [v 2026-12-24 public, UberBot3's recording]
+- **Another thief**: the stall holds one theft and fills again in 4 ticks on the public server, 8 on an empty local one. Of several who click, the first the server handles gets it, so the click goes out on the tick the stall is seen full; a later one always loses to a thief who does that. [v 2026-12-24 public and local]
 
 - **Heads up on the stand tile**: (2669, 3310) is the Baker's own spawn tile, and Baker (id 571) is `blockwalk=yes`. You can only stand there once he has wandered off it — expect the walk to fail or stop short while he's home. Retry, or accept an adjacent tile.
 - **Only use the east stall** — the west stall at (2655, 3311) has no safe spot and guards will attack.

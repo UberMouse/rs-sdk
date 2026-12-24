@@ -128,6 +128,9 @@ needsUnless?, bankNeeds?, kit?, method?, ... })` (every field is documented on `
   tasks only, not plans; the RESULT's reason carries it). It is not `requires`, as the plan consumes the items. A plan is
   restart-safe and resumed mid-quest with some needs already used, so `needsUnless(v)` skips the check when it holds, e.g.
   `v => v.quest(ID) !== 'none'`. The `start` event lists the need labels.
+- `lacks(v)` (optional) names what the plan is short of and no phase of it can fetch, each with where it comes from:
+  checked before every phase choice, and any ends the plan `failed` with `plan needs <a>, <b>`. For a quest plan that a
+  death set back: `needsUnless` skips its needs by then, and a `bank` phase names one missing item at a time.
 - `bankNeeds` (optional, a `PlanNeed[]` as `needs`) declares the items a plan expects to find in the bank (gear a `bank`
   phase withdraws that nothing in the plan obtains), counted over the pack, what is worn and the bank. The bank is not
   known until a phase has opened it, so the plan checks it at the first selection after the bank has been seen open
@@ -627,7 +630,7 @@ stage still wants, once a run: when the bank is known to hold it, or not yet loo
 **Room in the pack.** With a full pack a trade is refused, loot stays where it lies, and a script says "you take it" and gives
 nothing. Neither `kit` nor `needs` counts slots, so a plan says once what it has yet to get:
 `const room = roomFor({ ahead: [[slots, while], ...], keep })`. `room.steps(atBank)` goes after the steps that fetch from the
-bank: whenever fewer slots are free than the rows that hold ask for, spare Swordfish are dropped, else all but `keep` is banked.
+bank: whenever fewer slots are free than the rows that hold ask for, spare food (`food`, Swordfish unless the plan names more; `spare` stays) is dropped, else all but `keep` is banked.
 `room.short` is for the ways out of where no bank is, and for steps that may not go on without room. `keep` names all the plan
 needs later, or what a phase fetches again. `refitAll` is `refit` with the same care: done only when it holds what the bank has.
 

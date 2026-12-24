@@ -1,7 +1,7 @@
 // Shield of Arrav begun again on either side with the dialog history lost: the journal (blackarmgang_journal.rs2) and the
 // pack say how far each account is, whatever has become of the other one.
 import { describe, expect, test } from 'bun:test';
-import { type PartnerItem, partnerItemId } from '../../lib/partner';
+import { type PartnerItem, partnerItemId, PARTNER_TICKS } from '../../lib/partner';
 import main from '../../plans/shield-of-arrav';
 import first from '../../plans/shield-of-arrav-first';
 import partner from '../../plans/shield-of-arrav-partner';
@@ -64,6 +64,14 @@ describe('shield-of-arrav begun again', () => {
         const again = { failed: 'hand-half', ran: ['certificate', 'hand-half'] };
         expect(next(main, SQUARE, held, JOINED, again)).toBe('certificate');
     });
+
+    test('key and half in the bank are fetched after a failed wait too, and not once the deal is made', () => {
+        const bank = { Key: 1, 'Broken shield': 1 };
+        const fetched = next(main, SQUARE, {}, JOINED, { bank });
+        expect(fetched).toStartWith('fetch-');
+        expect(next(main, SQUARE, {}, JOINED, { bank, fell: ['hand-half'] })).toBe(fetched!);
+        expect(next(main, SQUARE, {}, JOINED, { bank, ran: ['hand-half'] })).toBe('certificate');
+    });
 });
 
 // The route goes on between the two deals.
@@ -86,10 +94,10 @@ describe('shield-of-arrav-first ends with the first deal', () => {
     test('then the other plan goes to the throne room', () => {
         expect(next(main, SQUARE, {}, JOINED)).toBe('certificate');
     });
-    test('the partner waits there for 15,000 ticks', () => {
+    test('the partner waits there as long', () => {
         const p = partner.phases.find(x => x.name === 'certificate')!;
-        expect((p.params as { waitTicks: number }).waitTicks * p.maxFails!).toBe(15_000);
-        expect(partner.noGain!.ticks).toBeGreaterThan(15_000);
+        expect((p.params as { waitTicks: number }).waitTicks * p.maxFails!).toBe(PARTNER_TICKS);
+        expect(partner.noGain!.ticks).toBeGreaterThan(PARTNER_TICKS);
     });
 });
 
@@ -118,24 +126,31 @@ describe('shield-of-arrav-partner begun again', () => {
     });
 
     // The main account can be offline: nothing else is there for him to do meanwhile.
+    // And the partner can be late: the main account's first wait is as long.
+    const HALF = { key: 1, phoenixHalf: 1 };
     test.each([
-        ['take-half', { x: 3250, z: 3388 }, {}, SEEK],
-        ['certificate', { x: 3222, z: 3475 }, { certificate: 2 }, JOINED],
-    ])('the partner waits 15,000 ticks at %s, not one wait', async (phase, at, held, journal) => {
+        ['take-half', 'the partner', partner, { x: 3250, z: 3388 }, {}, SEEK, 16],
+        ['certificate', 'the partner', partner, { x: 3222, z: 3475 }, { certificate: 2 }, JOINED, 16],
+        ['hand-half', 'the main account', main, { x: 3250, z: 3388 }, HALF, ARRAV.JOINED, 40],
+        ['hand-half', 'the main account, first deal only', first, { x: 3250, z: 3388 }, HALF, ARRAV.JOINED, 40],
+    ])('PARTNER_TICKS at %s, not one wait: %s', async (phase, _who, of, at, held, journal, waits) => {
         const before = process.env.RS_PARTNER;
         process.env.RS_PARTNER = 'mainbot';
         try {
-            const { state } = resumedView(partner, {
+            const { state } = resumedView(of, {
                 quest: 'blackarmgang',
                 at,
                 held: held as Record<string, number>,
                 ids,
             });
             const read = withQuestJournal(state, 'blackarmgang', [journal]);
-            const plan = { ...partner, phases: partner.phases.filter(p => !/^(journal-read|fetch-)/.test(p.name)) };
+            const plan = { ...of, phases: of.phases.filter(p => !/^(journal-read|fetch-)/.test(p.name)) };
             const r = await simulatePlan(plan, { timeline: [read, state] });
             expect(new Set(r.runs.map(x => x.phase))).toEqual(new Set([phase]));
-            expect(r.runs.length).toBeGreaterThanOrEqual(10);
+            expect(r.runs.length).toBeGreaterThanOrEqual(waits);
+            const { waitTicks } = of.phases.find(p => p.name === phase)!.params as { waitTicks: number };
+            expect(waitTicks * waits).toBe(PARTNER_TICKS);
+            expect(of.noGain!.ticks).toBeGreaterThan(PARTNER_TICKS);
             expect(r.result.code).toBe('repeat-fail');
         } finally {
             if (before === undefined) delete process.env.RS_PARTNER;

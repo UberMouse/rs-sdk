@@ -4,6 +4,8 @@
 // builder call would. A stage condition is declared once on `stage(...)` or `ledger(...).at(...)` and ANDed, ahead of
 // the step's own `if`, into the `when` of every phase inside.
 import { attackPrayers } from '@conductor/lib/attack-prayers';
+import { foodHeal } from '@conductor/lib/food';
+import { exactName } from '@conductor/lib/util';
 import { retryUnhurt } from '@conductor/lib/on-fail';
 import { type Intent, isIntent, type ItemSpec, toWield } from '@conductor/lib/intents';
 import { inFight, isAttacked } from '@conductor/lib/interrupts';
@@ -35,6 +37,7 @@ import {
     talkUse,
     tile,
     topUp,
+    type Withdraw,
     walk,
     wear as wearPhase,
     type At,
@@ -589,7 +592,7 @@ export const item = (
 export const give = (
     name: string,
     npc: string | RegExp,
-    it: string | RegExp,
+    it: ItemRef,
     spot: Spot | undefined,
     w?: If | (O & { ch?: string[]; npcId?: number }),
     o?: O & { ch?: string[]; npcId?: number },
@@ -600,7 +603,7 @@ export const give = (
             {
                 target: 'npc',
                 name: rx(npc),
-                use: { item: rx(it) },
+                use: { item: ref(it) },
                 ...(x.npcId === undefined ? {} : { npcId: x.npcId }),
                 ...(spot ? { at: sp(spot) as At } : {}),
                 ...(x.ch ? { choices: x.ch } : {}),
@@ -737,6 +740,39 @@ export const bank = (
     w?: If | O,
     o?: O,
 ): Step => st(w, o, (_, when, opts) => bankAt(name, area, spec, when, opts));
+
+/** What of a pack stays at a bank visit, where a route may carry the same in numbers or something else of the same name. */
+export interface KitLimits {
+    keep: readonly (string | Intent)[];
+    /** The most the plan wants of a name. */
+    most: Readonly<Record<string, number>>;
+    /** The ids that are meant by a name several items share: one of each. */
+    own?: Readonly<Record<string, readonly number[]>>;
+}
+/** The kept names that take slots for nothing: more than `most` of one, or another item than the plan's `own`. */
+export const tooMany = (v: PlanView, { most, own = {} }: KitLimits): string[] => [
+    ...Object.keys(most).filter(name => v.inv(name) > most[name]!),
+    ...Object.entries(own).flatMap(([name, ids]) => {
+        const mine = v.state.inventory.filter(i => i.name === name).map(i => i.id);
+        return mine.some((id, i) => !ids.includes(id) || mine.indexOf(id) !== i) ? [name] : [];
+    }),
+];
+/**
+ * What a kit visit does with the pack: all but `keep` is banked, and of what there is too much (`tooMany`) everything, the
+ * plan's part of it fetched again beside `take`. A name kept without a limit fills the pack for good when the route comes
+ * with many of it (14 Swordfish stopped Watchtower, ordinary Bones Sheep Herder, 2026-12-25).
+ */
+export const kitVisit = (v: PlanView, limits: KitLimits, take: Withdraw[]): BankSpec => {
+    const over = tooMany(v, limits);
+    const again = over.flatMap((name): Withdraw[] =>
+        limits.own?.[name]
+            ? limits.own[name]
+                  .filter(id => v.state.inventory.some(i => i.id === id))
+                  .map(id => ({ item: name, ids: [id], count: 1, upTo: true }))
+            : [topUp(name, limits.most[name]!)],
+    );
+    return { keep: limits.keep.filter(k => typeof k !== 'string' || !over.includes(k)), take: [...take, ...again] };
+};
 
 /** The phase `refit` adds: a constant, for the reason JOURNAL_READ is one. */
 const REFIT = 'refit';
@@ -948,30 +984,41 @@ export interface RoomSpec {
     ahead: readonly (readonly [slots: number | ((v: PlanView) => number), when: If])[];
     /** What stays in the pack: all the plan names, or what one of its phases fetches again. */
     keep: NonNullable<BankSpec['keep']>;
-    /** Swordfish that are not dropped for room (default 2). */
-    fish?: (v: PlanView) => number;
+    /** What may be dropped for room, the weakest bite first (default Swordfish). `keep` names it too. */
+    food?: readonly string[];
+    /** So much of it is not dropped (default 2). */
+    spare?: (v: PlanView) => number;
 }
 /**
  * Room for what the plan has yet to get. A trade with a full pack is refused, loot stays where it lies, and what a script
  * gives beyond the pack falls to the ground or is lost with the message that it was given. So the slots are counted once for
  * the whole plan, and asked for at every stage: at the start, after a death and by a run that went on halfway.
  *
- * `steps(atBank)`: spare Swordfish go first, else all but `keep` into the nearest bank, twice a run at most. `short` is
+ * `steps(atBank)`: spare food goes first, else all but `keep` into the nearest bank, twice a run at most. `short` is
  * for the steps that lead to a bank from where there is none, and for those that may not go on without room.
  */
-export const roomFor = ({ ahead, keep, fish = () => 2 }: RoomSpec) => {
+export const roomFor = ({ ahead, keep, food = [SWORDFISH], spare = () => 2 }: RoomSpec) => {
     const rows = ahead.map(([slots, when]) => [slots, toCond(when)] as const);
     /** Slots short. */
     const lack = (v: PlanView): number =>
         rows.reduce((n, [slots, when]) => (when(v) ? n + (typeof slots === 'number' ? slots : slots(v)) : n), 0) -
         v.free;
-    const byFish: Cond = v => lack(v) > 0 && v.inv(SWORDFISH) >= lack(v) + fish(v);
-    const short: Cond = v => lack(v) > 0 && !byFish(v) && v.runs(BANK_ROOM) < 2;
+    const meals = food.toSorted((a, b) => foodHeal(a) - foodHeal(b));
+    const byFood: Cond = v => lack(v) > 0 && meals.reduce((n, name) => n + v.inv(name), 0) >= lack(v) + spare(v);
+    const weakest = (v: PlanView) => {
+        let left = Math.max(0, lack(v));
+        return meals.flatMap(name => {
+            const count = Math.min(left, v.inv(name));
+            left -= count;
+            return count > 0 ? [{ item: exactName(name).source, count }] : [];
+        });
+    };
+    const short: Cond = v => lack(v) > 0 && !byFood(v) && v.runs(BANK_ROOM) < 2;
     const steps = (atBank: If): Step[] => [
         raw(c =>
-            phase(items, v => ({ drop: [{ item: `^${SWORDFISH}$`, count: lack(v) }] }), {
+            phase(items, v => ({ drop: weakest(v) }), {
                 name: 'pack-room',
-                when: staged(c, byFish),
+                when: staged(c, byFood),
                 onFail: 'retry',
                 maxFails: 3,
             }),
@@ -1003,7 +1050,7 @@ const DIALOG = 'dialog';
 /** questPlan for the quest `id` with `steps` compiled to its phases. */
 export function questSteps(
     id: string,
-    { steps, fails, dialog: opens, flags, progress, ...def }: QuestStepsDef,
+    { steps, fails, dialog: opens, flags, progress, lacks: short, ...def }: QuestStepsDef,
 ): PlanDef {
     if (flags && progress) throw new Error('questSteps takes flags or progress, not both');
     const planFails = fails && failsOf(fails);
@@ -1015,6 +1062,8 @@ export function questSteps(
     const tags = flags && Object.entries(flags).map(([tag, f]) => [tag, toCond(f)] as const);
     return questPlan(id, {
         ...def,
+        // Before the journal is read a quest begun looks as if nothing was done, and what it took already as still wanted.
+        ...(short && { lacks: v => (view.started(v, id) && v.journalAge(id) === undefined ? [] : short(v)) }),
         phases,
         ...(tags ? { progress: v => progressFlags(v, id, tags) } : progress ? { progress } : {}),
     });

@@ -2,9 +2,10 @@
 // the pack what is in hand, and the other account's tile whether it can be helped.
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { type Area, inArea } from '../../lib/area';
-import { type PartnerItem, partnerItemId } from '../../lib/partner';
+import { PARTNER_TICKS, type PartnerItem, partnerItemId, VAIN_TICKS } from '../../lib/partner';
 import main from '../../plans/heroes-quest';
 import partner from '../../plans/heroes-quest-partner';
+import partnerAgain from '../../plans/heroes-quest-partner-again';
 import type { PlanView } from '../../lib/plan';
 import type { EndedRun } from '../../lib/task';
 import { XP_RATE } from '../../lib/xp-rate';
@@ -403,6 +404,32 @@ describe('heroes-quest-partner begun again', () => {
     const HALL = { x: 2774, z: 3190 };
     const GRIP = { name: 'Grip', x: 2774, z: 3192 };
     const TREASURY = { x: 2765, z: 3197 };
+
+    // Given away, his own candlestick would cost Grip once more.
+    test.each([
+        ['the chest looted, one candlestick left', LOOTED, 1],
+        ['the chest looted, two', LOOTED, 2],
+        ['before the chest', DEPUTY, 0],
+    ])('the plan for another candlestick refuses without his armband: %s', async (_name, journal, candlestick) => {
+        const held = { ...RUNES, candlestick };
+        const at = { quest: 'hero', at: PARROT, held, ids, worn, journal };
+        const { state } = resumedView(partnerAgain, at);
+        const r = await simulatePlan(partnerAgain, { timeline: [withQuestJournal(state, 'hero', [journal]), state] });
+        expect(r.runs.map(x => x.phase).filter(name => name !== 'journal-read')).toEqual([]);
+        expect(r.result.deadEnd).toBe('run heroes-quest-partner first');
+        expect(
+            resumed(partnerAgain, { ...at, journal: HEROES_PARTNER.REWARDED, held: { ...held, candlestick: 1 } }),
+        ).toBe('give-candlestick');
+    });
+
+    // The other's plan may begin a vain wait and the way later.
+    test('the main account waits longer for its key than the partner may wait in vain before it', () => {
+        const key = main.phases.find(p => p.name === 'take-key')!;
+        const { waitTicks } = key.params as { waitTicks: number };
+        expect(waitTicks * key.maxFails!).toBe(PARTNER_TICKS);
+        expect(PARTNER_TICKS).toBeGreaterThanOrEqual(VAIN_TICKS + 2700 + 600);
+    });
+
     test.each([
         ['nothing read yet', FALADOR, {}, undefined, 'journal-read'],
         ['Katrine next, far away', FALADOR, RUNES, KATRINE, 'to-katrine'],
@@ -649,7 +676,7 @@ describe('heroes-quest-partner begun again', () => {
             expect(r.result.code).toBe('repeat-fail');
             expect(r.result.reason).toContain('wait-for-shot');
             const waited = r.runs.filter(x => x.phase === 'wait-for-shot').length * 500;
-            expect(waited).toBe(15_000);
+            expect(waited).toBe(PARTNER_TICKS);
         });
 
         // Restarted, he knows nothing of the key he gave, and gets a second one from Grip.

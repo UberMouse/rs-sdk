@@ -75,7 +75,11 @@ export interface PaperQuest<B> {
     dialogOpen?(w: Paper<B>): boolean;
     /** Dialog lines the client still has: it keeps 40 pages, of which a talk on paper is one or two. */
     remembers?: number;
-    body?(w: Paper<B>): { hp?: number; maxHp?: number; prayer?: number };
+    /** Something fights the bot: no journal opens, and only what may run under attack does. */
+    attacked?(w: Paper<B>): boolean;
+    /** What lies in the bank by display name, as the plan last saw it; undefined before a visit. */
+    bank?(w: Paper<B>, item: string): number | undefined;
+    body?(w: Paper<B>): { hp?: number; maxHp?: number; prayer?: number; praying?: string[] };
     /** Throws where the walk from `w.at` to `to` has no way. */
     way?(w: Paper<B>, to: Tile): void;
     /** What a log-out takes away: npcs, timers. */
@@ -260,6 +264,10 @@ export function viewAt<B>(q: PaperQuest<B>, w: Paper<B>) {
         if (attacks) base = base.player({ inCombat: true, lastDamageTick: run.tick });
     }
     for (const l of q.locs?.(w) ?? []) base = base.loc(l.name, l.at[0], l.at[1], { options: l.options });
+    if (q.attacked?.(w))
+        base = base
+            .npc('Attacker', x, z + 1, { attacking: true })
+            .player({ at: { x, z, level }, inCombat: true, lastDamageTick: run.tick });
     if (q.dialogOpen?.(w)) base = base.dialog({ text: 'go on', options: [] });
     const state = base.build();
     state.inventory = items(w.pack) as typeof state.inventory;
@@ -276,14 +284,16 @@ export function viewAt<B>(q: PaperQuest<B>, w: Paper<B>) {
     }));
     state.prayers = { ...state.prayers, prayerPoints: body.prayer ?? 70, prayerLevel: 70 };
     state.prayers.activePrayers = state.prayers.activePrayers.slice();
-    for (const p of w.praying ?? []) state.prayers.activePrayers[prayerIndex(p)!] = true;
-    return viewOf(q.plan, state, {
+    for (const p of [...(w.praying ?? []), ...(body.praying ?? [])])
+        state.prayers.activePrayers[prayerIndex(p)!] = true;
+    const view = viewOf(q.plan, state, {
         ran: run.done,
         failed: run.failed,
         last: run.last && { ...run.last, reason: '' },
         journal: run.journal,
         bank: run.bankSeen ? { ...run.stock, ...tallied(w.bank) } : null,
     });
+    return q.bank ? { ...view, bank: (item: unknown) => q.bank!(w, String(item)) } : view;
 }
 
 const tallied = (entries: readonly string[]) => {
@@ -319,6 +329,10 @@ export function play<B>(q: PaperQuest<B>, from: Paper<B>, keep = true): Played<B
         const v = viewAt(q, w);
         if (q.plan.until!(v)) return end();
         const { run } = w;
+        // as the runner does before every phase, the first one included
+        const lacks = q.plan.lacks?.(v) ?? [];
+        if (lacks.length)
+            return end(`plan needs ${lacks.join(', ')} at (${w.at.join(',')}) with ${JSON.stringify(w.bits)}`);
         const where = `at (${w.at.join(',')}) with ${JSON.stringify(w.bits)} holding ${w.pack.join(' ')}; last ${path.slice(-6).join(' ')}`;
         const optOf = (name: string) => q.plan.phases.find(p => p.name === name)!;
         // a failed phase that is not to be tried again at once sits one selection out

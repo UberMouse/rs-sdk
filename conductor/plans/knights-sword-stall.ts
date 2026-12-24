@@ -3,27 +3,21 @@
 // before each descent it sees to its food itself: what a bank holds, else kebabs, which the seller at Al Kharid never runs out
 // of, with coins from the nearest Man.
 //
-// In the cave one attacker hits at a time: Ice warriors and Hobgoblins up to 6, an Ice giant 7 (server npc stats). In 14 dives
-// at 42 to 45 Hitpoints, Defence 1 and no armour, a way in or out cost 12 at the most, and under a relay of 400 ms one way
-// in 16; an Ice warrior at the rock costs 7 in ten ticks. So it goes down at 12 under its full Hitpoints or better with
-// DIVE_FOOD, and turns back while there is still more than the dearest way out half as much again.
-import { foodHeal, gameFoods, KEBAB } from '@conductor/lib/food';
+// An Ice warrior at the rock costs 7 Hitpoints in ten ticks, and a way in or out up to 16 (TURN_BACK in plans/knights-sword.ts). So it
+// goes down at 12 under its full Hitpoints or better with DIVE_FOOD.
+import { KEBAB } from '@conductor/lib/food';
 import { exact, PICKAXE } from '@conductor/lib/intents';
 import { definePlan, phase, type Phase, type PlanView } from '@conductor/lib/plan';
-import knightsSword from '@conductor/plans/knights-sword';
+import knightsSword, { fills } from '@conductor/plans/knights-sword';
 import { nearestMan } from '@conductor/plans/leg-coins';
 import { STALL_FOOD, TUTORIAL_FOOD } from '@conductor/plans/lib/named';
-import { eat, locOp, upTo } from '@conductor/plans/lib/phases';
+import { eat, upTo } from '@conductor/plans/lib/phases';
 import bank from '@conductor/tasks/bank';
 import kebabs from '@conductor/tasks/kebabs';
 import thieving from '@conductor/tasks/thieving';
 
 /** Hitpoints of food a descent starts with: the least five pieces from the stall hold (plans/back-east.ts brings so many). */
 export const DIVE_FOOD = 20;
-/** With fewer Hitpoints left, food counted, it leaves the cave. */
-export const TURN_BACK = 26;
-/** What two in three kebabs heal at 40 Hitpoints (3 and 7 in a hundred, kebab.rs2); one in four heals double, one in ten nothing. */
-const KEBAB_HP = 5;
 /** Enough for a descent from few Hitpoints, twice over from full ones. */
 const KEBABS = 12;
 /** The toll gate both ways. */
@@ -33,9 +27,6 @@ const SARDINE = exact('Sardine', 'what plans/sword-pie.ts cooked for its level a
 const KINDS = [KEBAB, ...STALL_FOOD, SARDINE].toSorted((a, b) => fills(b) - fills(a));
 const FOOD = `^(${KINDS.join('|')})$`;
 
-function fills(kind: string): number {
-    return kind === KEBAB ? KEBAB_HP : (gameFoods().get(kind.toLowerCase())?.fills ?? foodHeal(kind));
-}
 /** Hitpoints of food held. */
 export const foodHp = (v: PlanView) => KINDS.reduce((hp, kind) => hp + v.inv(kind) * fills(kind), 0);
 
@@ -49,10 +40,6 @@ const BITE = 4;
 /** Hitpoints of food still to get before the descent, past what is eaten there. */
 const lacking = (v: PlanView) =>
     descends(v) ? Math.max(0, DIVE_FOOD + Math.ceil(hurt(v) / BITE) * BITE - foodHp(v)) : 0;
-
-const inCave = (v: PlanView) => v.z > 9000 && v.x >= 2980 && v.x <= 3090;
-/** Too little left to stay in the cave for the ore. */
-const spent = (v: PlanView) => inCave(v) && v.inv('Blurite ore') === 0 && v.hp.current + foodHp(v) < TURN_BACK;
 
 /** Of the bank's food what makes up `hp`, in the slots there are. */
 const fromBank = (v: PlanView, hp: number) => {
@@ -101,25 +88,11 @@ const supplies: Phase[] = [
     }),
 ];
 
-const leaveCave = locOp(
-    'leave-cave',
-    '^Ladder$',
-    '^Climb-up$',
-    { x: 3009, z: 9550, tolerance: 1 },
-    spent,
-    { onFail: 'retry', maxFails: 5 },
-    { escape: true, wayOutNext: true },
-);
-
 export default definePlan({
     ...knightsSword,
     phases: knightsSword.phases.flatMap((p): Phase[] => {
-        // before the flee: at the ladder's foot that one has nothing left to do
-        if (p.name === 'flee-to-ladder') return [leaveCave, p];
-        if (p.name === 'mine-blurite') {
-            const { when } = p;
-            return [{ ...p, when: v => when!(v) && !spent(v), until: spent }];
-        }
+        // its own supplies stand in for the bank's fish
+        if (p.name === 'dive-food') return [];
         if (p.name === 'eat-before-descent')
             return [
                 ...supplies,

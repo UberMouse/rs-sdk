@@ -207,6 +207,10 @@ export const TASK_ROWS: Readonly<Record<string, TaskRow>> = {
         doing: (p, at) => `Casting spells at ${nameOf((p.targets as string[] | undefined)?.[0])}s${at}`,
         made: { skill: 'Magic', unit: 'casts', thing: ['cast', 'casts'] },
     },
+    stall: {
+        doing: () => "Stealing food from the Baker's stall",
+        made: { skill: 'Thieving', unit: 'stolen', thing: ['theft', 'thefts'] },
+    },
     'spell-items': {
         doing: p => `Casting ${spell(p.spell)} on ${nameOf(p.item)}`,
         made: { skill: 'Magic', unit: 'casts', thing: ['cast', 'casts'] },

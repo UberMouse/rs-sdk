@@ -341,6 +341,8 @@ export interface PlanNeed {
      * takes and a route should bank before it; a short bank is a warning, not an end. Either way the plan still starts.
      */
     optional?: boolean;
+    /** For `kit`: with this many of `count` the plan starts all the same, once the bank has no more. */
+    least?: number;
     /**
      * `bankNeeds` only: asked for while this holds, and again after every visit to a bank, for a plan that knows what it has
      * used up. A death in the middle then ends it with all it lacks, before it pays for anything.
@@ -392,6 +394,14 @@ export interface PlanDef {
      * `plan requires <key>`. A `when` on every phase would refuse the same, but as `no phase applies`.
      */
     requires?: Record<string, Predicate>;
+    /**
+     * What it is short of and no phase of it can fetch, all of it at once and each with where it comes from: checked with
+     * `requires`, and any ends the plan `failed` with `plan needs <a>, <b>`. For a plan that a death set back, whose needs
+     * (`needsUnless`) are not checked any more. Asked before the first phase too, when a route may know the bank already
+     * and the plan nothing of its quest: empty while the bank was not seen, or the stage is not known (`questSteps` sees
+     * to the stage: it asks none of a quest begun before its journal was read).
+     */
+    lacks?: (v: PlanView) => readonly string[];
     /** `onFail` and `maxFails` for every phase that sets none of its own. */
     defaults?: Pick<Phase, 'onFail' | 'maxFails'>;
     /**
@@ -469,6 +479,12 @@ export interface PlanDef {
      * phases' tasks refuse to start without (plan-lint warns `kit-assumed` where none is declared).
      */
     kit?: PlanNeed[];
+    /**
+     * When it holds, the kit is not fetched: what it was for is behind the bot, and the trip would cost more than ticks (the
+     * knights-sword's food, once the ore is out of the cave). Where no walk reaches a bank the plan starts with what it
+     * holds instead, and the kit is fetched between two phases, once a bank is reached.
+     */
+    kitUnless?: Predicate;
     /**
      * The training method it runs: a method id of wiki/world/methods.ts, whose record lists this plan in its `plans`
      * (conductor/test/plans.test.ts checks both ways). `stats.ts --methods` sets its runs beside the method's floor.

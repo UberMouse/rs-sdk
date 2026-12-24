@@ -92,6 +92,7 @@ const TASK_TRAINS: Readonly<Record<string, readonly string[]>> = {
     'cast-pen': ['Magic'],
     'spell-items': ['Magic', 'Smithing'],
     spinning: ['Crafting'],
+    stall: ['Thieving'],
     temple: ['Crafting'],
     thieving: ['Thieving'],
     woodcutting: ['Woodcutting'],
@@ -426,7 +427,8 @@ export function needsLost(leg: Leg, lost: readonly string[], from: LegSources, v
     const before: { phases: PlanDef['phases']; until: string }[] = [];
     for (const spec of [...(leg.prep ?? []), leg] as LegSpec[]) {
         const def = from.plan(spec);
-        const kit = (def.kit ?? []).filter(n => (n.count ?? 1) > 1 || !KIT_SHOPS.some(b => matches(n.item, b.item)));
+        const fetched = def.kitUnless?.(atStart) ? [] : (def.kit ?? []);
+        const kit = fetched.filter(n => (n.count ?? 1) > 1 || !KIT_SHOPS.some(b => matches(n.item, b.item)));
         const needs = def.needsUnless?.(atStart) ? [] : [...(def.needs ?? []), ...(def.bankNeeds ?? [])];
         for (const n of [...kit, ...needs]) {
             if (n.optional || has(n.item) || (n.when && !n.when(atStart))) continue;

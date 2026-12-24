@@ -188,6 +188,23 @@ describe('openRouteBank', () => {
         expect(stuck.opened).toMatchObject({ status: 'failed', reason: expect.stringContaining('in combat at') });
     });
 
+    test('a restart under attack where no walk reaches a bank stays where it is: the legs know the way out', async () => {
+        const at = world()
+            .player({ at: { x: 3024, z: 9578 }, inCombat: true })
+            .npc('Ice warrior', 3024, 9579, { inCombat: true, attacking: true, combatLevel: 57 })
+            .build();
+        const opened = await openRouteBank({
+            state: () => at,
+            stops: [],
+            escape: () => Promise.reject(new Error('no escape: it may run deeper in')),
+            run: async (params, stops, observe) => {
+                const driver = new Watched([at], { react: bankReact(BANKED) }, observe);
+                return (await simulate(bank, { params, driver, stops })).result;
+            },
+        });
+        expect(opened).toMatchObject({ unread: expect.stringContaining('no bank a walk reaches from here') });
+    });
+
     test('a death getting clear stops the route, though the respawned bot could open the bank', async () => {
         const hit = atBooth
             .npc('Goblin', AREA.x + 1, AREA.z, { inCombat: true, attacking: true, combatLevel: 2 })

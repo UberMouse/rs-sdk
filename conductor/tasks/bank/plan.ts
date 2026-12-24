@@ -403,7 +403,7 @@ export function planRound(visit: Visit): { round: Planned[]; failure?: string } 
 }
 
 /** What a kit entry held short takes from the bank, and `why` when the bank holds none (`none`) or too few of it. */
-export function kitShort(visit: Visit, { item, count }: BankParams['kit'][number]) {
+export function kitShort(visit: Visit, { item, count, least = count }: BankParams['kit'][number]) {
     const { state } = visit;
     const view: View = { inventory: state.inventory, bank: state.bank.items };
     if (isIntent(item)) {
@@ -412,8 +412,8 @@ export function kitShort(visit: Visit, { item, count }: BankParams['kit'][number
             const takes = toFill({ fill: item, count }, stock);
             const held = usable(item, stock).reduce((n, i) => n + stock.held(i), 0);
             const got = held + takes.reduce((n, t) => n + t.count, 0);
-            const why = `kit: ${got} ${inWords(item)} held and banked, need ${count}`;
-            return { takes, ...(got < count && { why, none: takes.length === 0 }) };
+            const why = `kit: ${got} ${inWords(item)} held and banked, need ${least}`;
+            return { takes, ...(got < least && { why, none: takes.length === 0 }) };
         }
         const best = toTake(item, stock);
         const c = resolve(item, stock);
@@ -426,7 +426,8 @@ export function kitShort(visit: Visit, { item, count }: BankParams['kit'][number
     const lacks = count - held;
     if (lacks <= 0) return { takes: [] };
     if (row && row.count >= lacks) return { takes: [{ item: row.name, count: lacks }] };
-    const why = `kit: bank holds ${row?.count ?? 0} ${item}, need ${lacks} more (held ${held})`;
+    if (held + (row?.count ?? 0) >= least) return { takes: row ? [{ item: row.name, count: row.count }] : [] };
+    const why = `kit: bank holds ${row?.count ?? 0} ${item}, need ${least - held} more (held ${held})`;
     return { takes: [], why, none: !row };
 }
 

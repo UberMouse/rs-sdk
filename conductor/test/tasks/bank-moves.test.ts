@@ -163,6 +163,14 @@ describe('bank: an intent', () => {
             const none = await atBank({ kit: [{ item: fill, count: 2, optional: true }] }, standing, bankReact([]));
             expect(none.result.status).toBe('done');
         });
+        test('as a kit entry with a `least`, all there is of it, and only fewer than that fails', async () => {
+            const held = standing.inv('Trout', 1, { id: 333 });
+            const all = await atBank({ kit: [{ item: fill, count: 24, least: 23 }] }, held, fish);
+            expect(all.result.status).toBe('done');
+            expect(Object.values(all.result.inventoryDelta).reduce((a, b) => a + b)).toBe(22);
+            const few = await atBank({ kit: [{ item: fill, count: 26, least: 24 }] }, held, fish);
+            expect(few.result.reason).toContain('held and banked, need 24');
+        });
         test('an unstrung bow is no bow, banked or in the pack', async () => {
             const [unstrung, strung] = [
                 { name: 'Yew shortbow', count: 3, id: 68 },
@@ -266,6 +274,13 @@ describe('bank: kit', () => {
         // a row that exists but holds too few still fails
         const few = await run([{ item: '^Logs$', count: 12, optional: true }]);
         expect(few.result.reason).toContain('kit: bank holds 9 ^Logs$');
+    });
+
+    test('with a `least`, a named item is taken as far as it goes', async () => {
+        const r = await run([{ item: '^Logs$', count: 12, least: 9 }]);
+        expect(r.result).toMatchObject({ status: 'done', inventoryDelta: { Logs: 9 } });
+        const few = await run([{ item: '^Logs$', count: 12, least: 10 }]);
+        expect(few.result.reason).toContain('kit: bank holds 9 ^Logs$, need 10 more (held 0)');
     });
 
     test('fails when the bank holds fewer than the count lacks', async () => {

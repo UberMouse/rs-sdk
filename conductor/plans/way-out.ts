@@ -2,8 +2,8 @@
 // `way-out` prep of every Iron Man leg, whose `until` ends it: a leg that goes on from an island is not brought off it.
 import { definePlan, phase } from '@conductor/lib/plan';
 import { FARE_DEAD_END, fareHome } from '@conductor/plans/lib/karamja';
-import { at, itemOp, locOp, talkTo, tile, walk } from '@conductor/plans/lib/phases';
-import { box, near, onKaramja } from '@conductor/plans/lib/view';
+import { at, dialog, itemOp, locOp, talkTo, tile, walk } from '@conductor/plans/lib/phases';
+import { box, dialogOpen, near, onKaramja } from '@conductor/plans/lib/view';
 import { DEAD_ENDS, DECKS, onDeck, stranded, type Stranded } from '@conductor/plans/lib/way-out';
 import type { PlanView } from '@conductor/lib/plan';
 import { prayerActive, prayerIndex } from '@conductor/actions/prayer';
@@ -195,6 +195,14 @@ export default definePlan({
                 escape: true,
             },
         ),
+        // Ice warriors and giants follow to the ladder: up it, whatever hits
+        locOp('ice-ladder', '^Ladder$', '^Climb-up$', at(3009, 9550, 1), from('ice-dungeon'), leaving('ice-dungeon'), {
+            escape: true,
+            wayOutNext: true,
+        }),
+        // A login ends the ride: the wall lets the bot out where the crate was last put down. With the client kept, its pages go on.
+        dialog('crate-dialog', v => from('crate')(v) && dialogOpen(v), leaving('crate'), { choices: ['^Yes\\.$'] }),
+        locOp('crate-wall', '^Crate wall$', '^Climb-out$', undefined, from('crate'), leaving('crate')),
         itemOp('blow-out', 'Magic whistle', '^Blow$', from('grail'), leaving('grail')),
         walk('to-musa', { x: 2950, z: 3147, level: 0 }, v => from('karamja')(v) && !onKaramja(v), leaving('karamja'), {
             tolerance: 3,
