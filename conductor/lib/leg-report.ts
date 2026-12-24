@@ -1,5 +1,5 @@
 // The report of a route leg that has ended: how far it is over its figure (lib/leg-pace.ts), and where the difference went. Not
-// an alarm: the leg is over, and what it says is for the next run. Pure; leg-report-logs.ts reads the files.
+// an alarm by itself: the leg is over, and what it says is for the next run (wake.ts has those that got nowhere wake). Pure; leg-report-logs.ts reads the files.
 import { type LegPace, legFigure, type Mark, PACE_REFERENCE, type PaceReference, ticksOn } from './leg-pace';
 import type { LogEvent } from './run-watchdog';
 import { BANK_TASKS, IDLE_TASKS, TRAVEL_TASKS } from './time-share';
@@ -165,7 +165,8 @@ export function legReport(e: EndedLeg): string | null {
         .filter(p => p.parts)
         .map(p => ({ p, share: legFigure(e.leg, [p], e.from, e.to).ticks / p.ticks }))
         .toSorted((a, b) => a.p.ticks * a.share - b.p.ticks * b.share)[0];
-    if (!slow || !best) return `${head}${why}`;
+    // with no XP there is no share of the best run to hold it to
+    if (!slow || !best || figure.ticks < 1) return `${head}${why}`;
     const more = PARTS.map(k => ({ k, n: Math.round(parts[k] - best.p.parts![k] * best.share) }))
         .filter(d => Math.abs(d.n) >= 0.1 * over)
         .toSorted((a, b) => b.n - a.n);
