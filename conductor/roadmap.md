@@ -12,7 +12,7 @@ The route: `routes/ironman.ts`; what each leg takes: [`docs/route-342k.md`](docs
 
 Next, in order: make the route safe among other players, then faster. The public test run lost 28,900 ticks of play by
 12-23 22:50Z, mostly to bare shop shelves, other players at shared spots and the server's distance (3-tick beats pay most;
-`.durable-state/reports/waste-hunt.md`, `retro-25.md`).
+`.durable-state/reports/waste-hunt.md`, `.durable-state/reports/retro-25.md`).
 
 1. **Play Slayer at the public server's distance** (a hellhound and a Turoth task through the delay relay). The flick,
    some 59,000 fight ticks, has never been measured there; one lost swing in ten would cost about 5,000 (guessed).
