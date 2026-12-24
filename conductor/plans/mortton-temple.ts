@@ -167,8 +167,8 @@ const noSerumYet = stageIs(ID, 'mortton_not_started', 'mortton_read_diary');
 const toJob = stageIs(ID, 'mortton_made_serum');
 const hunting = stageIn(ID, 'mortton_kill_shades', 'mortton_killed_4_shades');
 const hunted = stageIs(ID, 'mortton_killed_5_shades');
-/** The journal was read since the last thing done: the kills it tells are all there are. */
-const readSince: Cond = v => v.journalAge(ID) === 0;
+/** The journal tells every kill: read since the last thing done but a look for shades, which kills none, however it ended. */
+const readSince: Cond = v => v.journalAge(ID) === 0 || v.last?.phase === 'look-for-shades';
 const fighting: Cond = v => inFight(v.state);
 const toUlsquire = stageIs(ID, 'mortton_shades_to_razmire');
 const askTemple = stageIs(ID, 'mortton_shades_to_ulsquire');
@@ -840,7 +840,8 @@ export default questSteps(ID, {
             until: remains.ge(5),
         }),
         // A stray one may be on the bot when the last falls, and no journal is read in a fight: a count now would start the
-        // next. It ends by itself: one that is not dead by then, or hits a bot with no food, is walked away from.
+        // next. Each run ends by itself: one that is not dead by then, or hits a bot with no food, is walked away from.
+        // A third run in a row that fails ends the plan.
         task('stray-shade', disengage, {}, [hunting, remains.ge(5), not(readSince), fighting], { skip: 3 }),
         fight('shades-count', 'Loar Shadow', SHADES, [hunting, remains.ge(5), readSince, shadeSeen], {
             skip: 4,

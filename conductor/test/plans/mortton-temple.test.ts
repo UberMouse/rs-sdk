@@ -329,8 +329,20 @@ describe('mortton-temple: the quest', () => {
         const failed = { ...s, journalAge: 2, last: { phase: 'stray-shade', status: 'failed' } };
         expect(next(failed)).toBe('journal-read');
         expect(phaseOf('stray-shade')).toMatchObject({ onFail: 'continue', maxFails: 3 });
+        // nothing on the bot: no step for a stray one, and none fought before the journal is read
+        const calm = view({ ...s, journalAge: 1, last: { phase: 'shades', status: 'done' } });
+        expect(phaseOf('stray-shade').when!(calm)).toBe(false);
+        expect(phaseOf('shades-count').when!(calm)).toBe(false);
+        // on the bot with the journal just read, or before the fifth remains: none either
+        const read = { ...s, fighting: true };
+        expect(phaseOf('stray-shade').when!(view(read))).toBe(false);
+        const four = { ...read, journalAge: 1, pack: { ...s.pack, 'Loar remains': 4 } };
+        expect(phaseOf('stray-shade').when!(view(four))).toBe(false);
         // read, and fewer than five told: one more
         expect(next({ ...s, last: { phase: 'stray-shade', status: 'done' } })).toBe('shades-count');
+        // none was in view then: the one a look found, whether or not it got to the street
+        for (const status of ['done', 'failed'])
+            expect(next({ ...s, journalAge: 1, last: { phase: 'look-for-shades', status } })).toBe('shades-count');
     });
     test('the hammer and the oil are bought while Razmire is well, then Ulsquire is asked', () => {
         const s = { stage: 'mortton_shades_to_razmire', npcs: ['Razmire Keelgan'] };
