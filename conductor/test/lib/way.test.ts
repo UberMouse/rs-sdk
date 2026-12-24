@@ -643,6 +643,15 @@ describe('the ice plateau before the Wilderness course, which is only eaten for'
         expect((await eaten({ path: TO_COURSE, max: 32, hp: wolves(20) })).at).toEqual([field]);
     });
 
+    test('a bot whose full Hitpoints are 20 or fewer eats nothing over it while it is full, and one bite after a hit', async () => {
+        for (const path of [TO_COURSE, HOME])
+            for (const max of [20, 15]) {
+                expect((await eaten({ path, hp: max, max })).at).toEqual([]);
+                const hit = first(path) + 3;
+                expect((await eaten({ path, max, hp: tick => (tick < hit ? max : max - 1) })).at).toEqual([hit]);
+            }
+    });
+
     test('the food the laps start with is kept, unless it would go in with less than the plateau may take', async () => {
         const bitten: number[] = [];
         for (const [count, hp] of [

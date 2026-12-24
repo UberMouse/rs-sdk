@@ -306,7 +306,7 @@ export function wayGuards(
             const hp = s.player?.hp ?? 0;
             const topsUp =
                 before && !through && hp < wayHp(s, way) && (foodHeld(s) > keepOf(s, way) || wayShort(s, way) > 0);
-            const underway = (inside || before) && hp <= (way.underway ?? 0);
+            const underway = (inside || before) && hp <= (way.underway ?? 0) && hp < (s.player?.maxHp ?? 0);
             return (topsUp || underway) && s.tick - bitAt >= RESEND_TICKS && !boxOpen(s) && eatDelayLeft(s) === 0
                 ? topUpFood(s)
                 : undefined;
