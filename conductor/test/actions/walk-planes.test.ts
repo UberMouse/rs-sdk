@@ -490,7 +490,7 @@ describe('the level of a destination given without one', () => {
             .player({ at: beside })
             .loc('Staircase', 3105, 3363, { options: ['Climb-down'] })
             .build();
-        expect(defaultLevel({ state: () => first }, beside, table.x, table.z, 0)).toBe(0);
+        expect(defaultLevel({ ...OP_ALONE, state: () => first }, beside, table.x, table.z, 0)).toBe(0);
         const driver = new TimelineDriver([first], { react: walking() });
         const ctx = { ...OP_ALONE, state: () => driver.state() };
         const r = await returned(walkToSeen(ctx, table, 0), driver);
