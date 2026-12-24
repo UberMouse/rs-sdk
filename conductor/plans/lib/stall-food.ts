@@ -5,7 +5,7 @@ import { phase, type PlanView } from '@conductor/lib/plan';
 import { isAttacked } from '@conductor/lib/interrupts';
 import { KNIGHT_AREA } from '@conductor/plans/lib/knights';
 import { STALL_FOOD } from '@conductor/plans/lib/named';
-import interact from '@conductor/tasks/interact';
+import stall, { STANDS } from '@conductor/tasks/stall';
 import thieving from '@conductor/tasks/thieving';
 import travel from '@conductor/tasks/travel';
 import wait from '@conductor/tasks/wait';
@@ -22,20 +22,14 @@ export const STALL = { x: 2667, z: 3310 };
 export const EAST_OF_STALL = { x: 2670, z: 3310, radius: 1 };
 /** What a trip to the stall brings, about 115 Hitpoints: the walk is a few ticks, so no more than a fight's worth. */
 export const FILL = 12;
-/** What the server says of a theft that brought something (thieving.rs2); the animation alone may be a lost one. */
-export const LOOTED = '^You steal ';
-/** Thefts in a row that brought nothing, 5 to 9 ticks each: longer than another thief takes to fill his pack several times. */
-export const MAX_LOSSES = 400;
 /** Enough for a few of a guard's hits; of an account with under 15 Hitpoints not all, which are hundreds of ticks coming back. */
 const safeHp = (v: PlanView) => Math.min(10, Math.ceil(0.7 * v.hp.max));
-export const atStall = (v: PlanView) => v.within(EAST_OF_STALL);
+export const atStall = (v: PlanView) => v.within(EAST_OF_STALL) || STANDS.some(s => s.x === v.x && s.z === v.z);
 /**
  * Nothing to eat below half its Hitpoints: there every guarded step stands until they come back, 100 ticks each. So
  * straight to the stall, by steps that go on.
  */
 export const starving = (v: PlanView) => food(v) === 0 && v.hp.current * 2 <= v.hp.max + 1;
-export const stallFull = (v: PlanView) =>
-    v.state.nearbyLocs.some(l => l.name === "Baker's stall" && l.x === STALL.x && l.z === STALL.z);
 export const underAttack = (v: PlanView) => isAttacked(v.state);
 
 /**
@@ -68,40 +62,18 @@ export const stallFood = (on: (v: PlanView) => boolean, fill: (v: PlanView) => n
                 until: v => v.hp.current >= safeHp(v),
             },
         ),
-        // A theft shows within 3 ticks (44 of 44 in three runs). With the stall's Baker looking on nothing happens and no
-        // message comes, so the click is made again soon: he looks away as he wanders. Of two thieves on one tick only the
-        // first gets anything, and in step the same one loses every time, so done means loot and a loss is tried again:
-        // ended done, three of them read as a plan with nothing left to do.
-        phase(
-            interact,
-            {
-                target: 'loc',
-                name: "^Baker's stall$",
-                option: '^Steal',
-                tile: STALL,
-                escape: true,
-                waitTicks: 4,
-                expect: LOOTED,
-            },
-            {
-                name: 'steal',
-                when: v => hungry(v) && (starving(v) || (stallFull(v) && !underAttack(v))),
-                onFail: 'retry',
-                maxFails: MAX_LOSSES,
-            },
-        ),
+        // It waits for the stall itself, whoever else robs it (tasks/stall.ts).
+        phase(stall, v => ({ loot: STALL_FOOD, count: fill(v), escape: starving(v) }), {
+            name: 'steal',
+            when: v => hungry(v) && (starving(v) || !underAttack(v)),
+            onFail: 'retry',
+            maxFails: 5,
+        }),
         // Under attack the stall refuses every theft: this wait is refused too, and the plan then leaves the fight.
         phase(
             wait,
             { ticks: 100, orFail: true },
-            {
-                name: 'refill',
-                when: hungry,
-                until: v => stallFull(v) && !underAttack(v),
-                // An attack that begins during the wait holds it to its end, and it fails.
-                onFail: 'retry',
-                maxFails: 3,
-            },
+            { name: 'refill', when: hungry, until: v => !underAttack(v), onFail: 'retry', maxFails: 3 },
         ),
     ];
 };

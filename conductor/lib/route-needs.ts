@@ -92,6 +92,7 @@ const TASK_TRAINS: Readonly<Record<string, readonly string[]>> = {
     'cast-pen': ['Magic'],
     'spell-items': ['Magic', 'Smithing'],
     spinning: ['Crafting'],
+    stall: ['Thieving'],
     temple: ['Crafting'],
     thieving: ['Thieving'],
     woodcutting: ['Woodcutting'],

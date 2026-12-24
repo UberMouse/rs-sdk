@@ -3,6 +3,7 @@
 import { describe, expect, test } from 'bun:test';
 import { join } from 'node:path';
 import { readRecording, StateDecoder } from '../../core/drivers/recording';
+import type { PlanView } from '../../lib/plan';
 import { planView } from '../../lib/plan/view';
 import type { BotAction, BotWorldState } from '../../../sdk/types';
 import plan from '../../plans/knights-99';
@@ -106,13 +107,12 @@ describe('knights-99', () => {
         const atStall = market.player({ at: { x: 2669, z: 3310 } });
         const full = atStall.loc("Baker's stall", 2667, 3310, { options: ['Steal from'] });
 
-        test('steals until it has a trip of food, and waits while the stall is empty', () => {
+        test('steals until it has a trip of food, from either tile, an empty stall no reason to leave', () => {
             expect(pick(full)).toBe('steal');
             expect(pick(cakes(full, 11))).toBe('steal');
             expect(pick(cakes(full, 12))).toBe('knights');
-            expect(pick(atStall)).toBe('refill');
-            const refill = plan.phases.find(p => p.name === 'refill')!;
-            expect([refill.until!(view(atStall)), refill.until!(view(full))]).toEqual([false, true]);
+            expect(pick(cakes(atStall, 5))).toBe('steal');
+            expect(pick(cakes(atStall.player({ at: { x: 2668, z: 3312 } }), 5))).toBe('steal');
         });
 
         test('below half its Hitpoints with nothing to eat goes straight to the stall and does not stand there', () => {
@@ -120,7 +120,8 @@ describe('knights-99', () => {
             expect(pick(market.player(hungry))).toBe('to-stall');
             expect(pick(atStall.player(hungry))).toBe('steal');
             expect(paramsOf('to-stall')).toMatchObject({ flee: true });
-            expect(paramsOf('steal')).toMatchObject({ escape: true });
+            const escape = (w: World) => (paramsOf('steal') as (v: PlanView) => { escape: boolean })(view(w)).escape;
+            expect([escape(atStall.player(hungry)), escape(full)]).toEqual([true, false]);
         });
 
         // c6fresh3, 2026-12-23: 26 clicks with the Baker looking on, 6 ticks each
@@ -179,7 +180,7 @@ describe('knights-99', () => {
             expect(refused).toEqual([]);
             expect(stolen.length).toBeGreaterThan(5);
             expect(stolen[0]!).toBeLessThan(until + 15);
-            expect(r.runs.slice(0, 4).map(x => x.phase)).toEqual(['steal', 'refill', 'escape-attack', 'steal']);
+            expect(r.runs.slice(0, 3).map(x => x.phase)).toEqual(['steal', 'escape-attack', 'steal']);
         },
     );
 
@@ -209,7 +210,7 @@ describe('knights-99', () => {
                 },
             );
             expect(r.result.reason).toStartWith('reached 250 ticks');
-            expect(r.runs[0]!.phase).toBe('refill');
+            expect(r.runs[0]!.phase).toBe('steal');
             // not a click before the attack is over, then the stall again
             expect(clicks[0]!).toBeGreaterThan(until);
         },

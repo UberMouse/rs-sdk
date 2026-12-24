@@ -52,14 +52,14 @@ describe('bread of the market', () => {
         expect(pick(market, { sold: 1 })).toBe('to-stall');
         expect(pick(square.inv('Coins', 50, { id: 995 }))).toBe('to-stall');
         expect(pick(full, { sold: 1 })).toBe('steal-bread');
-        expect(pick(beside, { sold: 1 })).toBe('stall-refill');
+        expect(pick(beside, { sold: 1 })).toBe('steal-bread');
     });
 
     test('a new process that knows of a theft goes to the stall, not back to the Baker', () => {
         const robbed: Seen = { robbed: ['Baker'] };
         expect(pick(market, robbed)).toBe('to-stall');
         expect(pick(full, robbed)).toBe('steal-bread');
-        expect(pick(beside, robbed)).toBe('stall-refill');
+        expect(pick(beside, robbed)).toBe('steal-bread');
         // the silver merchant's grudge is his own
         expect(pick(market, { robbed: ['Silver merchant'] })).toBe('buy-bread');
     });
