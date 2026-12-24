@@ -27,11 +27,11 @@ export function pursePlanned(
     const need = leg.refills ? 0 : statedCoins(leg.coins, view);
     const earner = legs.slice(0, at).findLastIndex(l => l.refills);
     if (earner >= 0 && open(legs[earner]!) && !isBehind(legs[earner]!)) return { need, keep: 0 };
-    /** The other of a pair that only one of pays. */
+    /** The other of a pair that only one of pays: not by one that states no coins of its own, as nobody keeps those. */
     const covered = (l: Leg) =>
         leg.insteadOf === l.name ||
         leg.name === l.insteadOf ||
-        (l.insteadOf !== undefined && legs.some(o => o.name === l.insteadOf && open(o)));
+        (l.insteadOf !== undefined && legs.some(o => o.name === l.insteadOf && o.coins !== undefined && open(o)));
     let keep = 0;
     for (const other of [...legs.slice(earner + 1, at), ...legs.slice(at + 1)]) {
         if ((other.coins === undefined && !other.refills) || !open(other)) continue;

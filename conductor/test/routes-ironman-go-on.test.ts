@@ -408,7 +408,7 @@ test.each([
 
 describe('the coins the legs after the knights spend', () => {
     const before = chain.find(a => a.leg === 'silver-bar' && a.when === 'start')!;
-    /** From the knights on, with `coins`; `off` fails first. plague-kit takes 47,000, as a visit to the Magic Guild may. */
+    /** From the knights on, with `coins`; `off` fails first. The Guild's early visit takes 47,000, a full shelf's price. */
     const after = (coins: number, off: string[] = [], cutAt?: string) => {
         const keeps: Record<string, number> = {};
         const fails = new Set(off);
@@ -422,7 +422,7 @@ describe('the coins the legs after the knights spend', () => {
                     return { real: Promise.resolve(ranDone(name)) };
                 }
                 keeps[name] ??= lr.purse.keep;
-                const spends = name === 'plague-kit' && !(cut && cutAt === name) ? 47_000 : 0;
+                const spends = name === 'guild-runes-early' && !(cut && cutAt === name) ? 47_000 : 0;
                 game.account = withPurse(game.account, coinsOf(game.account) - spends);
                 if (name !== cutAt || cut) return 'done';
                 cut = true;
@@ -435,9 +435,9 @@ describe('the coins the legs after the knights spend', () => {
     };
 
     test.each([
-        ['during the visit', 'plague-kit', []],
-        ['after it', 'plague-city', []],
-        ['after it, the Holy Grail put off', 'plague-city', ['holy-grail']],
+        ['during the visit', 'guild-runes-early', []],
+        ['after it', 'lost-city', []],
+        ['after it, the Holy Grail put off', 'lost-city', ['holy-grail']],
     ] as [string, string, string[]][])('are not earned again: a restart %s', async (_, inLeg, off) => {
         const { g } = after(173_050, off, inLeg);
         const cutOff = await start(g);
@@ -457,7 +457,7 @@ describe('the coins the legs after the knights spend', () => {
         })(g.how);
         await start(g);
         expect(keeps['silver-bar']).toBeGreaterThan(60_000);
-        expect(keeps['plague-kit']).toBeGreaterThan(60_000);
+        expect(keeps['guild-runes-early']).toBeGreaterThan(60_000);
         // a purchase put off before the knights and made after them
         const late = after(173_000, ['yew-kit']);
         await start(late.g);
