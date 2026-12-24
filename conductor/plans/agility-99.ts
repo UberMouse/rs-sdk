@@ -33,6 +33,9 @@ const inCompound = (v: PlanView) => {
 };
 /** At the course: the compound, or the door, ridge and wolf field south of it. */
 const atWild = (v: PlanView) => inCompound(v) || nearSpot(v, DOOR, 14);
+const GOES_ON: ReadonlySet<string> = new Set(['losing-fight', 'low-hp', 'attacked']);
+/** A player attacked in the run before, and the bot is still where he may: out first, then back. */
+const chased = (v: PlanView) => inWild(v) && v.last?.code === 'attacked';
 // not the waterfall's ledge, across the river
 const atGnome = (v: PlanView) => nearSpot(v, GNOME, 40) && v.x < 2500;
 const atEdge = (v: PlanView) => nearSpot(v, EDGEVILLE, 15);
@@ -65,7 +68,7 @@ export default definePlan({
         'Agility 1 -> 99: gnome course to 52, then the Wilderness course to 99, ending in Edgeville. ' +
         'What is worn comes off, and the pack is banked down to food before the walk in, ' +
         'teleport runes included; the runes, the Khazard armour and the Staff of air are drawn again once out. A ' +
-        'player who attacks in the Wilderness is ridden out: eat and carry on lapping, with auto-retaliate off ' +
+        'player who attacks in the Wilderness is got away from, out of it, and the laps go on after; auto-retaliate stays off ' +
         '(hitting a player back counts against an Iron Man). A death loses what is carried and ends the run; running the plan again restocks.',
     until: v => done(v) && !owed(v) && !toDress(v),
     phases: [
@@ -75,9 +78,10 @@ export default definePlan({
             {
                 name: 'wild-laps',
                 // Inside the compound it runs whatever the food or level: the task's own stop leaves by the gate.
-                when: v => !low(v) && (inCompound(v) || (agl(v) < 99 && atWild(v) && food(v) >= 4)),
-                // A lost fight or a refused eat under attack: standing in the compound is worse than going on.
-                onFail: r => (r.code === 'losing-fight' || r.code === 'low-hp' ? 'retry' : 'fail'),
+                when: v => !low(v) && (inCompound(v) || (agl(v) < 99 && atWild(v) && food(v) >= 4 && !chased(v))),
+                // A lost fight or a refused eat under attack: standing in the compound is worse than going on. After a
+                // player's attack it leaves, and comes back: the laps pay several times what the other courses do.
+                onFail: r => (GOES_ON.has(r.code ?? '') ? 'retry' : 'fail'),
                 maxFails: 10,
             },
         ),
@@ -85,7 +89,7 @@ export default definePlan({
         flee(
             'leave',
             EDGEVILLE,
-            v => !low(v) && inWild(v) && !inCompound(v) && (agl(v) >= 99 || food(v) < 4),
+            v => !low(v) && inWild(v) && !inCompound(v) && (agl(v) >= 99 || food(v) < 4 || chased(v)),
             undefined,
             { wilderness: true, tolerance: 6 },
         ),
@@ -93,7 +97,7 @@ export default definePlan({
             'enter',
             DOOR,
             // Already in the Wilderness (a restart on the way), food for the laps is enough to go on.
-            v => !low(v) && agl(v) < 99 && !atWild(v) && (inWild(v) ? food(v) >= 4 : !restock(v)),
+            v => !low(v) && agl(v) < 99 && !atWild(v) && !chased(v) && (inWild(v) ? food(v) >= 4 : !restock(v)),
             undefined,
             { wilderness: true, minFood: 3, tolerance: 2 },
         ),

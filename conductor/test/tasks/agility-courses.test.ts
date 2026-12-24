@@ -608,6 +608,43 @@ describe('agility: wilderness course', () => {
         expect(r.result.reason).toBe(`stop-laps: 1 laps${LEAVE_NOTE}`);
     });
 
+    /** A skulled player of the bot's level range beside it, who has just hit it. */
+    const attackedAt = (p: Spot) => {
+        const w = at(course, p).otherPlayer('Foe', 7).build();
+        const player = { ...w.player!, combat: { ...w.player!.combat, lastDamageTick: w.tick } };
+        return { ...w, player, nearbyPlayers: w.nearbyPlayers.map(o => ({ ...o, combatLevel: 60, headicons: 1 })) };
+    };
+
+    test('attacked by a player mid-lap it leaves by the gate, not over the rest of the lap', async () => {
+        for (const p of [
+            { x: 3004, z: 3950, level: 0 },
+            { x: 2996, z: 3960, level: 0 },
+        ]) {
+            const r = await simulate(agility, {
+                params: { course: 'wilderness', laps: 3 },
+                timeline: world(attackedAt(p)).series(300),
+                react: wildernessReactor(),
+            });
+            expect(withoutWalks(r.sends).filter(s => !s.startsWith('Protect'))[0]).toBe(GATE);
+            expect([r.result.status, r.result.code]).toEqual(['failed', 'attacked']);
+            expect(logged(r).join()).not.toContain('lap 1 complete');
+        }
+    });
+
+    test('attacked in the pit it climbs out first, then takes the gate', async () => {
+        const r = await simulate(agility, {
+            params: { course: 'wilderness', laps: 3 },
+            timeline: world(attackedAt({ x: 3005, z: 10360, level: 0 })).series(300),
+            react: wildernessReactor(),
+        });
+        expect(
+            withoutWalks(r.sends)
+                .filter(s => !s.startsWith('Protect'))
+                .slice(0, 2),
+        ).toEqual([CAVE_LADDER, GATE]);
+        expect(r.result.code).toBe('attacked');
+    });
+
     test('toLevel stops at the next lap start, out through the gate', async () => {
         const r = await simulate(agility, {
             params: { course: 'wilderness', toLevel: 60 },

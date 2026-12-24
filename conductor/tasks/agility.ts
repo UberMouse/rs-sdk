@@ -17,6 +17,7 @@ import { log, type Op, ticks } from '../core/op';
 import { walkToArea, WALK_TO_AREA_SILENT_TICKS } from '../lib/area';
 import { findFood, foodCount } from '../lib/interrupts';
 import { eatStep } from '../lib/eat-step';
+import { playerAttack } from '../lib/player-guard';
 import { refuseSkillLevel } from '../lib/preflight';
 import { gainedOne, lostOne } from '../lib/lost';
 import { failStreak } from '../lib/streak';
@@ -107,7 +108,7 @@ const Params = z.object({
 });
 
 type AgilityParams = z.infer<typeof Params>;
-type Stop = 'stop-laps' | 'stop-level' | 'out-of-food';
+type Stop = 'attacked' | 'stop-laps' | 'stop-level' | 'out-of-food';
 interface AgilityMemory {
     /** The stop step that is taking the bot out of a course's compound before it ends the run. */
     leaving?: Stop;
@@ -173,10 +174,12 @@ const stopStep = (name: Stop, holds: (ctx: Ctx) => boolean, outcome: (ctx: Ctx) 
     name,
     when: (ctx: Ctx) => ctx.memory.leaving === name || holds(ctx),
     *run(ctx: Ctx): Op<Outcome> {
-        const exit = courseOf(ctx).closed?.exit;
-        if (!exit || !enclosed(ctx)) return outcome(ctx);
+        const { closed } = courseOf(ctx);
+        const p = spotOf(ctx.state());
+        if (!closed || !p || !closed.holds(p)) return outcome(ctx);
         ctx.memory.leaving = name;
-        return yield* crossNext(ctx, exit);
+        // The pit's ladder leads back inside.
+        return yield* crossNext(ctx, closed.inside(p) ? closed.exit : (nextOf(ctx) ?? closed.exit));
     },
 });
 
@@ -259,7 +262,8 @@ export default defineTask({
         `(${WILDERNESS.start.x},~${WILDERNESS.start.z}), or ends in the wolf field south of the ridge after a fall on ` +
         'the way; a run stopped by anything else is left inside. With no food left there it carries on to the end of the ' +
         'lap whatever its HP. The Wilderness guard is off for that course, and a done run leaves the bot in the ' +
-        'Wilderness: travel out next. A player attack is ridden out: it eats and carries on, so carry nothing but food.',
+        'Wilderness: travel out next. Attacked by a player it leaves by the gate, praying and eating on the way, and fails ' +
+        '`attacked`: carry nothing but food.',
     rules: [
         `The bot's base Agility level must reach the course's: ${Object.entries(COURSES)
             .map(([c, k]) => `${c} ${k.agilityLevel}`)
@@ -309,7 +313,19 @@ export default defineTask({
         return null;
     },
 
+    // The compound's gate is the only way out of it, and the pit's ladder leads back in: the `attacked` step takes them.
+    // Outside, the shared guard gets the bot away.
+    whenAttacked: (params, s) => {
+        const p = spotOf(s);
+        return p && COURSES[params.course].closed?.holds(p) ? 'own-way' : 'ends';
+    },
+
     steps: [
+        stopStep(
+            'attacked',
+            ctx => ctx.params.course === 'wilderness' && playerAttack(ctx).on(ctx.state()),
+            ctx => ({ fail: `a player attacked; out of the compound after ${ctx.memory.laps} laps`, code: 'attacked' }),
+        ),
         stopStep(
             'stop-laps',
             ctx => ctx.params.laps !== undefined && ctx.memory.laps >= ctx.params.laps,
