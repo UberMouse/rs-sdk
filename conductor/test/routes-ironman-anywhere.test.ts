@@ -633,7 +633,6 @@ const holds = (w: World, ...items: ReturnType<typeof one>[]) =>
     items.reduce((all, { id, name, count }) => all.inv(name, count, { id }), w);
 const TALISMAN = one('Body talisman', 1446);
 const law = (w: World) => holds(w.skill('Runecraft', 60), one('Law talisman', 1458), one('Rune essence', 1436, 20));
-const berryRun = (w: World) => fed(w).skill('Prayer', 60).equipment({ name: 'Staff of air', id: 1381 });
 /** A leg cut off on its own trip through a closed-off place, and what it goes on with there; `not` is the same place without its kit. */
 const CUT_OFF: [leg: string, at: At, its: (w: World) => World, next: string, not: (w: World) => World][] = [
     // its own way out: who attacked before the restart is not known, so the laps wait for a visit to the bank
@@ -646,8 +645,6 @@ const CUT_OFF: [leg: string, at: At, its: (w: World) => World, next: string, not
         'bones',
         w => fed(w).equipment({ name: 'Rune scimitar', id: 1333 }),
     ],
-    ['herblore-to-slayer', [3180, 3700], berryRun, 'berries', fed],
-    ['herblore-99', [3180, 3700], berryRun, 'berries', fed],
     ['body-runecraft-99', [2850, 3370], law, 'law', w => holds(law(w), TALISMAN)],
     ['buy-dragon-dagger', [2834, 3335], w => w.quests({ zanaris: 'done' }), 'dagger-staff', w => w],
     [
@@ -687,17 +684,17 @@ test('a leg cut off on its own trip through a closed-off place goes on there', (
 // 12 Swordfish held, 168 HP: the yard fishes under half of its 400, Herblore's goutweed asks for more
 const yard = (bank: Map<string, number>) =>
     nextOf('bone-yard-prayer', [3243, 3737], w => fed(w).skill('Hitpoints', 99), bank);
-const berries = (bank: Map<string, number>) => nextOf('herblore-99', [3180, 3700], berryRun, bank);
 
+const staffAlone = (w: World) => fed(w).equipment({ name: 'Staff of air', id: 1381 });
+test('Herblore plays nothing in the Wilderness: whatever is held or worn, it comes out first', () => {
+    for (const leg of ['herblore-to-slayer', 'herblore-99'])
+        for (const has of [fed, staffAlone, (w: World) => w.inv('White berries', 5, { id: 239 })])
+            expect([leg, nextOf(leg, [3214, 3809], has)]).toEqual([leg, 'way-out']);
+});
+
+const but = (item: string, count: number) => new Map([...BANKED, [item, count]]);
 test('with a prep of its own due, which no task may play in the Wilderness, the leg comes out first', () => {
-    const but = (item: string, count: number) => new Map([...BANKED, [item, count]]);
     expect([1, 2].map(sharks => yard(but('Shark', sharks)))).toEqual(['way-out', 'bones']);
-    expect([but('Shark', 3), but('Law rune', 0), but('Dusty key', 0), BANKED].map(berries)).toEqual([
-        'way-out',
-        'way-out',
-        'way-out',
-        'berries',
-    ]);
 });
 
 const full = (w: World) => w.inv('Rune scimitar', 28, { id: 1333 });

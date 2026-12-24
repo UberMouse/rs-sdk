@@ -2,25 +2,14 @@ import { z } from 'zod/v4';
 import type { BotWorldState, GroundItem, InventoryItem } from '../../sdk/types';
 import { EAT_ATTEMPT_TICKS, eat } from '../actions/eat';
 import { pickup } from '../actions/pickup';
-import {
-    noPrayerMisses,
-    type PrayerMisses,
-    prayerActive,
-    prayerIndex,
-    PROTECT_REFUSALS,
-    PROTECT_TRIES,
-    protectOrLeave,
-    setPrayer,
-} from '../actions/prayer';
 import { timedOutAdvancing, walkTo } from '../actions/walk';
 import { log, type Op, type Outcome, send, ticks, wait } from '../core/op';
 import { clientSince } from '../lib/client-clock';
 import { mayTake } from '../lib/ground-owner';
 import { findFood, foodCount, isFood, type TaskGuard } from '../lib/interrupts';
 import { getAway, playerAttack } from '../lib/player-guard';
-import { FLICK_PRAYERS } from '../lib/prayer-flick';
 import { defineTask, type TaskContext } from '../lib/task';
-import { chebyshev, countItems, exactName, TICK_MS } from '../lib/util';
+import { chebyshev, TICK_MS } from '../lib/util';
 import { standsInWilderness as inWilderness } from '../lib/wilderness';
 import { BURY_OPTION } from './combat/loot';
 import { BURY_FAILS, BURY_WAIT_TICKS } from './combat/params';
@@ -30,9 +19,7 @@ const SEEN_REACH = 14;
 /** Farther than this the walk op routes there (doors, gates); nearer, a plain walk click. */
 const LONG_WALK = 40;
 /** Game ticks a taken spawn is left alone: its longest respawn, so the next bone there is the map's own. */
-export const RESPAWN_TICKS = { Bones: 99, 'Big bones': 49, 'White berries': 10 } as const;
-/** Tiles from a spawn at which `protect` is switched on: past a red dragon's wander (10), hunt (4) and size (4). */
-export const PROTECT_REACH = 20;
+export const RESPAWN_TICKS = { Bones: 99, 'Big bones': 49 } as const;
 /**
  * Ticks a tile another player stood on is left alone: a dropped item shows to others 100 ticks after it is made and
  * is gone at 300 (drop.rs2), with slack.
@@ -60,7 +47,6 @@ const VISIT_OVER_TICKS = COMPANY_TICKS + UNPROVEN_TICKS + 150;
 const NOTHING_GIVE_UP_TICKS = 500;
 /** Ticks with another player in view and no bone taken before the run fails: whoever stays leaves none that is surely the map's. */
 export const CROWDED_TICKS = 300;
-const NO_PRAYER = `With \`protect\`: no prayer points left, the Prayer level is too low, or it did not come on in ${PROTECT_TRIES} tries (${PROTECT_REFUSALS} where the client refuses the click).`;
 const STEP_TIMEOUT_MS = 300_000;
 /** The walk out goes in legs this long, with a look at HP between them, and gives up after this many. */
 const LEAVE_LEG_TICKS = 8;
@@ -77,17 +63,11 @@ export const LEAVE_HP_FRACTION = 0.6;
 export const MIN_HITPOINTS = 50;
 
 const BONES = ['Bones', 'Big bones'] as const;
-/** What a route's spawns may hold: the bones are buried, the rest is kept. */
-const ITEMS = [...BONES, 'White berries'] as const;
 
 const Spawn = z.object({
     x: z.number().int().describe('World x of the spawn tile.'),
     z: z.number().int().describe('World z of the spawn tile.'),
-    item: z
-        .enum(ITEMS)
-        .describe(
-            'What the map spawns on this tile; only it is taken there. Bones are buried, White berries are kept.',
-        ),
+    item: z.enum(BONES).describe('What the map spawns on this tile; only it is taken there.'),
 });
 
 const Params = z.object({
@@ -102,26 +82,6 @@ const Params = z.object({
         })
         .describe(
             'A tile outside the Wilderness, walked to when the run ends inside it, whatever ended it (not after a death).',
-        ),
-    count: z
-        .number()
-        .int()
-        .positive()
-        .optional()
-        .describe(
-            'For a route with something kept: end done `stocked` once the pack holds this many of it, or is full. Without it the run has no success of its own.',
-        ),
-    protect: z
-        .enum(FLICK_PRAYERS)
-        .optional()
-        .describe(
-            `A protection prayer switched on once within ${PROTECT_REACH} tiles of a route spawn and off after the walk out. It is not flicked, so it drains points.`,
-        ),
-    atRisk: z
-        .array(z.string().min(1))
-        .default([])
-        .describe(
-            'Items, by whole name, that may be worn or held besides food and what the route takes. A death drops all but the three most valuable things carried.',
         ),
 });
 
@@ -158,19 +118,12 @@ interface Memory {
     leaving: Outcome | null;
     /** Why the walk out did not get out, for the result's warnings. */
     leftBehind: string | null;
-    /** Clicks in a row that did not switch `protect` on. */
-    misses: PrayerMisses;
 }
 type Ctx = TaskContext<P, Memory>;
 
 const tileKey = (tx: number, tz: number) => `${tx},${tz}`;
 const isBone = (i: { name: string }) => (BONES as readonly string[]).includes(i.name);
 const bone = (s: BotWorldState): InventoryItem | undefined => s.inventory.find(isBone);
-/** How many of the route's kept (unburied) items the pack holds. */
-const kept = (s: BotWorldState, route: P['route']) =>
-    [...new Set(route.map(r => r.item))]
-        .filter(name => !isBone({ name }))
-        .reduce((n, name) => n + countItems(s, exactName(name)), 0);
 const pos = (s: BotWorldState) => ({ x: s.player!.worldX, z: s.player!.worldZ });
 /**
  * Whether a bone on the tile may be a drop of which the bot saw neither the making nor the opening: there is a tick, not over
@@ -297,12 +250,6 @@ function news(ctx: Ctx, s: BotWorldState): (() => void)[] {
                 return;
             }
             if (was !== undefined) return;
-            if (!isBone({ name: spawn.item })) {
-                // A lone berry may be a player's while the map's is taken. That one is back within its respawn, and two are left
-                // alone (takeable): one that still lies alone by then is the map's.
-                if (has) hold(m, key, s.tick + RESPAWN_TICKS[spawn.item] + SLACK_TICKS);
-                return;
-            }
             const gap = m.gaps.get(key)?.at(-1);
             if (gap) gap.to = s.tick;
             else {
@@ -332,32 +279,6 @@ const watchGuard: TaskGuard = {
     },
 };
 
-const nearSpawn = (s: BotWorldState, route: P['route']) =>
-    !!s.player && route.some(spawn => chebyshev(pos(s), spawn) <= PROTECT_REACH);
-
-function* protectOff(ctx: Ctx): Op<void> {
-    const { protect } = ctx.params;
-    if (!protect || !prayerActive(ctx.state(), prayerIndex(protect)!)) return;
-    const off = yield* setPrayer(ctx, protect, false);
-    if (!off.ok) yield* log(`could not switch ${protect} off: ${off.message}`);
-}
-
-/** Switches `protect` on near the spawns (a guard, so it also applies during the walk in). */
-function protectGuard(p: P, protect: string): TaskGuard {
-    const index = prayerIndex(protect)!;
-    return {
-        name: 'protect',
-        clicksPrayer: true,
-        policy: 'suspend',
-        outcomes: { 'no-prayer': NO_PRAYER },
-        episode: () => ({}),
-        when: s => !prayerActive(s, index) && nearSpawn(s, p.route) && !s.dialog.isOpen && !s.interface.isOpen,
-        *run(_fired, run) {
-            return yield* protectOrLeave(run, protect, (run as unknown as Ctx).memory.misses);
-        },
-    };
-}
-
 /** Walks out of the Wilderness in short legs, eating between them (in `onEnd` no guard does). */
 function* leave(ctx: Ctx): Op<void> {
     const to = ctx.params.leaveTo;
@@ -376,8 +297,6 @@ function* leave(ctx: Ctx): Op<void> {
         const food = s.player!.hp < s.player!.maxHp * LEAVE_EAT_FRACTION ? findFood(s) : undefined;
         if (food) yield* eat(ctx, food, EAT_ATTEMPT_TICKS);
         const before = chebyshev(pos(ctx.state()), to);
-        // Past the dragon the prayer only drains.
-        if (ctx.params.protect && !nearSpawn(ctx.state(), ctx.params.route)) yield* protectOff(ctx);
         const walked = yield* walkTo(ctx, to.x, to.z, 3, { maxTicks: LEAVE_LEG_TICKS, done: x => attack.on(x) });
         if (walked.ok || timedOutAdvancing(walked, before, chebyshev(pos(ctx.state()), to))) continue;
         why = walked.message;
@@ -388,7 +307,7 @@ function* leave(ctx: Ctx): Op<void> {
     else if (inWilderness(ctx.state())) ctx.memory.leftBehind = `left in the Wilderness: ${why}`;
 }
 
-/** Goes round what is between the bot and `spawn` (the berries' wall), until its item is in view and can be reached. */
+/** Goes round what is between the bot and `spawn` (a wall), until its item is in view and can be reached. */
 function* goRound(ctx: Ctx, spawn: P['route'][number]): Op<void> {
     // on the way round it may go out of view
     const reachable = () => {
@@ -435,32 +354,29 @@ function* approach(ctx: Ctx, to: P['route'][number]): Op<void> {
 export default defineTask({
     name: 'bone-route',
     description:
-        'Picks up bones (buried, for Prayer) or White berries (kept) from map spawns along a route, over and over; a tile with nothing to take is passed over. ' +
+        'Picks up bones from map spawns and buries them, for Prayer, along a route, over and over; a tile with nothing to take is passed over. ' +
         "Only a map spawn is taken (another player's drop ends Iron Man status): the tile must hold exactly one of its own bone, " +
         'must not have been emptied (by the run, or seen empty) within its respawn time, ' +
         `and must not have had a player beside it for ${DIRTY_TICKS} ticks (what a run has seen, not the next one). ` +
         `A bone on a tile new to the run waits ${UNPROVEN_TICKS} ticks unless its respawn is seen; so does one that another player, ` +
         `seen within ${COMPANY_TICKS}, may have dropped unseen. ` +
         'It works in the Wilderness with auto-retaliate off and ignores monsters; food held is eaten at low HP, on the way out too. ' +
-        'Without `count` it has no success of its own: end it with `--until` or a plan. A hit with a skulled player in range makes it leave. ' +
+        'It has no success of its own: end it with `--until` or a plan. A hit with a skulled player in range makes it leave. ' +
         'However it ends it walks to `leaveTo`.',
     rules: [
-        'Nothing worn, and nothing in the pack but food and what the route takes, except `atRisk`: a death would drop it.',
+        'Nothing worn, and nothing in the pack but food and bones: a death would drop it.',
         'The inventory needs a free slot.',
         `Refused below ${MIN_HITPOINTS} maximum HP.`,
         `With no food held it ends done \`low-hp\` below ${LEAVE_HP_FRACTION * 100}% HP.`,
     ],
     spots: [
         'Wilderness Bone Yard (level 26-29, x 3209-3280 z 3724-3749): 6 Big bones and 34 Bones spawns; plan `bone-yard-prayer` holds the route.',
-        'White berries (Wilderness level 37, by a Red dragon): spawns (3214,3809) and (3218,3814), respawn 10 ticks; `protect` Protect from Magic. Plan `goutweed-potions` uses it.',
     ],
     params: Params,
     outcomes: {
         'no-bones': `No spawn on the route had a bone to take for ${NOTHING_GIVE_UP_TICKS} ticks, or ${CROWDED_TICKS} with another player in view.`,
         'low-hp': 'HP was low with no food held.',
         attacked: 'A player attacked in the Wilderness; the bot got away from him, or out of time trying.',
-        stocked: '`count` of the kept items are held, or the pack is full.',
-        'no-prayer': NO_PRAYER,
     },
     memory: (): Memory => ({
         at: 0,
@@ -468,9 +384,7 @@ export default defineTask({
         lastFailure: null,
         leaving: null,
         leftBehind: null,
-        misses: noPrayerMisses(),
     }),
-    guardsFor: p => (p.protect ? [protectGuard(p, p.protect)] : []),
     guards: [watchGuard],
     stepTimeoutMs: STEP_TIMEOUT_MS,
     silent: [UNPROVEN_TICKS + NOTHING_GIVE_UP_TICKS, BURY_FAILS],
@@ -484,25 +398,15 @@ export default defineTask({
         const s = ctx.state();
         if ((s.player?.maxHp ?? 0) < MIN_HITPOINTS)
             return `needs ${MIN_HITPOINTS} Hitpoints (the skeletons hit up to 5 a tick), bot has ${s.player?.maxHp}`;
-        const route = ctx.params.route.map(r => r.item as string);
-        const risked = ctx.params.atRisk.map(n => n.toLowerCase());
-        const valuable = [
-            ...s.equipment,
-            ...s.inventory.filter(i => !isFood(i) && !isBone(i) && !route.includes(i.name)),
-        ].filter(i => !risked.includes(i.name.toLowerCase()));
+        const valuable = [...s.equipment, ...s.inventory.filter(i => !isFood(i) && !isBone(i))];
         if (valuable.length) return `would take ${valuable.map(i => i.name).join(', ')} into the Wilderness`;
-        // A full pack of the kept item is the run done (a restart in the Wilderness walks out).
-        if (ctx.inventoryFull() && !(ctx.params.count !== undefined && kept(s, ctx.params.route) > 0))
-            return 'the inventory is full: a bone needs a free slot';
+        if (ctx.inventoryFull()) return 'the inventory is full: a bone needs a free slot';
         return null;
     },
-
-    holdsPrayers: p => (p.protect ? [p.protect] : []),
 
     // The walk out takes far longer than cleanup should: it is here so that a stop or a failure gets it too.
     *onEnd(ctx) {
         yield* leave(ctx);
-        yield* protectOff(ctx);
     },
 
     diagnostics: ctx => (ctx.memory.leftBehind ? { warnings: [ctx.memory.leftBehind] } : {}),
@@ -527,19 +431,6 @@ export default defineTask({
             run(ctx) {
                 const p = ctx.state().player;
                 ctx.memory.leaving = { done: `HP ${p?.hp}/${p?.maxHp} with no food`, code: 'low-hp' };
-                return undefined;
-            },
-        },
-        {
-            name: 'stocked',
-            when: ctx => {
-                const { count, route } = ctx.params;
-                if (count === undefined) return false;
-                const held = kept(ctx.state(), route);
-                return held >= count || (held > 0 && ctx.inventoryFull() && !bone(ctx.state()));
-            },
-            run(ctx) {
-                ctx.memory.leaving = { done: `holding ${kept(ctx.state(), ctx.params.route)} kept`, code: 'stocked' };
                 return undefined;
             },
         },

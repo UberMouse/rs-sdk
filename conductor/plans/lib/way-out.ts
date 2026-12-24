@@ -84,9 +84,6 @@ export const stranded = (v: PlanView): Stranded | undefined =>
 const surface = (v: PlanView) => v.z < 4000;
 const worn = (v: PlanView) => v.state.equipment;
 const fed = (v: PlanView) => v.inv(leastFood()) > 0;
-/** Out for the White berries, or home with them: all that is worn is the staff the trip leaves on. */
-const onBerryTrip = (v: PlanView) =>
-    v.inv('White berries') > 0 || (v.worn('Staff of air') > 0 && worn(v).length === 1 && fed(v));
 const dramen = (v: PlanView) => v.held('Dramen staff') + (v.bank('Dramen staff') ?? 0) > 0;
 
 /**
@@ -123,8 +120,8 @@ export const OWN: Record<string, (at: Stranded, v: PlanView) => boolean> = {
         at === 'wilderness' && v.held(EXCALIBUR) > 0 && box(v, 3205, 3255, 3520, 3620),
     'bone-yard-prayer': (at, v) =>
         at === 'wilderness' && (box(v, 3200, 3300, 3700, 3800) || (surface(v) && worn(v).length === 0 && fed(v))),
-    'herblore-to-slayer': (at, v) => at === 'trolls' || (at === 'wilderness' && onBerryTrip(v)),
-    'herblore-99': (at, v) => at === 'trolls' || (at === 'wilderness' && onBerryTrip(v)),
+    'herblore-to-slayer': at => at === 'trolls',
+    'herblore-99': at => at === 'trolls',
     // a law trip on its way from the ship to the altar; a body trip never comes here
     'body-runecraft-99': (at, v) =>
         at === 'entrana' && v.inv('Rune essence') > 0 && v.inv('Law talisman') > 0 && v.inv('Body talisman') === 0,

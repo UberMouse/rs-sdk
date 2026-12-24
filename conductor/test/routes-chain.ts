@@ -31,7 +31,7 @@ export interface Chain {
     ids: number[];
     legs: { leg: string; accounts: ChainAccount[] }[];
 }
-const SKILLS = (
+export const SKILLS = (
     'Attack Defence Strength Hitpoints Ranged Prayer Magic Cooking Woodcutting Fletching Fishing Firemaking ' +
     'Crafting Smithing Mining Herblore Agility Thieving Slayer Stat19 Runecraft'
 ).split(' ');

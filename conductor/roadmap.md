@@ -14,16 +14,9 @@ Next, in order: make the route safe among other players, then faster. The public
 12-23 22:50Z, mostly to bare shop shelves, other players at shared spots and the server's distance (3-tick beats pay most;
 `.durable-state/reports/waste-hunt.md`, `.durable-state/reports/retro-25.md`).
 
-1. **Play Slayer at the public server's distance** (a hellhound and a Turoth task through the delay relay). The flick,
-   some 59,000 fight ticks, has never been measured there; one lost swing in ten would cost about 5,000 (guessed).
-2. **Wait between kills** at spots where loot is taken: about 4,400 ticks in c6fresh2 (`tasks/combat/loot.ts`
-   `waitsForDrops`; Lesser demons, with nothing to take, pay the free 5.7 ticks).
-3. **Incredible Reflexes as a third flicked prayer**: 1,300 to 1,500 ticks. `THIRD_PRAYER = false` in
-   `lib/slayer/rules.ts`: the flick leaves the bot without a target for a tick and the plan reads that as the fight's end.
-4. **Slayer spot faults** (`.durable-state/reports/fight-split.md`): White wolves' radius 22 misses a spawn and Wolf and
-   Big Wolf are not targets (up to 700); Attack potions stay banked with no Strength dose due (300 to 600); Greater demons
-   draw wild dogs.
-5. **Name what was left on the ground**: total the `[loot-skip]` lines by item in the run's RESULT and the leg table.
+1. **Wild dogs at the Greater demons** (Brimhaven Dungeon): fighting them back took 1,371 ticks of c6fresh2's Slayer leg and
+   gives no Slayer XP (`.durable-state/reports/fight-split.md`, 4). They came at every place the demons were fought.
+2. **Name what was left on the ground**: total the `[loot-skip]` lines by item in the run's RESULT and the leg table.
 
 Route facts that stop a plan: Shield of Arrav, Hero's Quest, Throne of Miscellania and Legends' Quest each need two
 players (one per gang); Ned won't help with Prince Ali Rescue while hired for Dragon Slayer; starting Biohazard before
@@ -97,7 +90,7 @@ unless said otherwise; 9,000 ticks are an hour. Update a row when a method chang
 | Herblore | goutweed, Eadgar's Ruse, Slayer's herbs | 23 to 25 ticks a goutweed (herblore-to-slayer); herblore-to-slayer 13,249 and herblore-99 5,230 ticks; 58.6 XP a tick | herbs left on the ground |
 | Runecraft | body altar with teleports (`body-runecraft-99`) | 41,199 ticks, 176 a trip, 4,500 XP a trip | about 174 a trip is the floor |
 | Attack / Strength / Defence | Waterfall Quest, then Slayer | no leg of its own | - |
-| Slayer | Chaeldar (`slayer-99`) | 67,865 ticks, 14.7 XP a tick | Now 1 to 4 |
+| Slayer | Chaeldar (`slayer-99`) | 67,865 ticks, 14.7 XP a tick | Now 1 |
 | Hitpoints | with Slayer | no leg of its own | - |
 | Prayer | Bone Yard and ghasts | yard 13,372 ticks, 28.5 XP a tick | - |
 | Ranged | ghasts (`ghast-ranged`) | 9,125 ticks, 108 XP a tick | - |
