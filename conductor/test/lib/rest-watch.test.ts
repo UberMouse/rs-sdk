@@ -4,7 +4,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { DangerSample } from '../../lib/danger-watch';
 import { bankedMeals, RESTING_TICKS } from '../../lib/rest-watch';
-import { check, IDLE_MS, type LogEvent } from '../../lib/run-watchdog';
+import type { LogEvent } from '../../lib/run-logs';
+import { IDLE_MS } from '../../lib/run-signals';
+import { check } from '../../lib/run-watchdog';
 
 const start: LogEvent = { t: 0, type: 'start', plan: 'p', tickMs: 400, phases: [{ phase: 'walk', task: 'travel' }] };
 const begun: LogEvent = { t: 0, type: 'phase-start', phase: 'walk', runId: 'r', tick: 100, pos: { x: 1, z: 1 } };
@@ -49,6 +51,16 @@ test('it is said once a rest, and not before its time', () => {
     expect(find(reports(guard(9)))[0]!.key).toBe(find(reports(guard(3)))[0]!.key);
     expect(75 * 2).toBeLessThan(RESTING_TICKS);
     expect(find(reports(guard(2)))).toEqual([]);
+});
+test('a bot that rests is said to be on no detour besides, one that walks as slowly is; nor is a silent log hidden', () => {
+    const last = 30_000 * 5;
+    // on a way that should take 200 ticks
+    const signals = (steps: Record<string, number>[], quiet: number) =>
+        find(reports(steps), { now: last + quiet, estimate: () => 200 }).map(f => f.signal);
+    const walk = guard(5).map((_, i) => ({ walk: i + 1 }));
+    expect(signals(guard(5), 0)).toEqual(['resting']);
+    expect(signals(walk, 0)).toEqual(['detour']);
+    expect(signals(guard(5), IDLE_MS)).toEqual(['idle', 'resting', 'detour']);
 });
 const after = (later: number) => find(reports(guard(3)), { now: 90_000 + later }).map(f => f.signal);
 

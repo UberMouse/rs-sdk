@@ -29,11 +29,10 @@ describe('which endings may log out', () => {
         expect(legMayLogOut({ status: 'failed', soldOut }, true)).toBe(true);
     });
 
-    test("a route's end: always, but after a shadow's leg or while being stopped", () => {
+    test("a route's end: always, but where it did not start or while being stopped", () => {
         expect(routeEndLeaves('complete', false)).toBe(true);
         expect(routeEndLeaves('failed', false)).toBe(true);
         expect(routeEndLeaves('repeat-failure', false)).toBe(true);
-        expect(routeEndLeaves('shadow-leg', false)).toBe(false);
         expect(routeEndLeaves('client-settings', false)).toBe(false);
         expect(routeEndLeaves('gateway', false)).toBe(false);
         expect(routeEndLeaves('xp-rate', false)).toBe(true);

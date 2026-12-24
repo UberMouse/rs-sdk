@@ -3,7 +3,8 @@
 import { readFileSync } from 'node:fs';
 import type { DangerSample } from './danger-watch';
 import { FOODS } from './food';
-import type { Finding, LogEvent } from './run-watchdog';
+import type { LogEvent } from './run-logs';
+import type { Finding } from './run-watchdog';
 
 /** Standing on the guard this long is a finding: a guard that eats or walks away from a fight is done in a few ticks. */
 export const RESTING_TICKS = 200;

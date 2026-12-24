@@ -15,11 +15,12 @@
 //   any plan       the measured rate of its `method`
 //
 // Ticks are the game's own and run on over a login; XP is the account's, so a leg that is started again goes on where it was.
+import { type LogEvent, parseGained, xpGainedOf } from './run-logs';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { LegParts } from './leg-report';
 import type { MethodRate } from './run-rate';
-import type { Finding, LogEvent } from './run-watchdog';
+import type { Finding } from './run-watchdog';
 import { TURAEL_KINDS } from './slayer/spots';
 import { KIND_YIELD, REFERENCE_XP_PER_TICK, skipVerdict, TURAEL_TASK } from './slayer/yield';
 import { BANK_TASKS, TRAVEL_TASKS } from './time-share';
@@ -93,7 +94,7 @@ export function readReference(file: string, say: (line: string) => void = consol
         return { legs: {}, kinds: {} };
     }
 }
-export const PACE_FILE = join(import.meta.dir, 'leg-pace.json');
+const PACE_FILE = join(import.meta.dir, 'leg-pace.json');
 export const PACE_REFERENCE = readReference(PACE_FILE);
 
 /** A point of the run: ticks since the piece's first try began, and the account's XP by skill (or what was gained, where that is not known). */
@@ -123,16 +124,6 @@ export interface PaceInput {
     said?: ReadonlySet<string>;
     reference?: PaceReference;
 }
-
-/** `Fishing +4500, Hitpoints +12` -> { Fishing: 4500, Hitpoints: 12 } */
-export const parseGained = (text: unknown): Record<string, number> => {
-    const out: Record<string, number> = {};
-    for (const part of String(text ?? '').split(', ')) {
-        const m = /^(.+) \+(\d+)$/.exec(part);
-        if (m) out[m[1]!] = Number(m[2]);
-    }
-    return out;
-};
 
 const plus = (a: Readonly<Record<string, number>>, b: Readonly<Record<string, number>>): Record<string, number> => {
     const out = { ...a };
@@ -197,7 +188,7 @@ export function marksOf(
         } else if (e.type === 'phase-end') {
             at(e);
             running = false;
-            xp = plus(xp, (e.xpGained ?? {}) as Record<string, number>);
+            xp = plus(xp, xpGainedOf(e));
             if (roads.has(String(e.phase))) away += clock - began;
             mark();
             // the finished task's last kill is in the XP of this phase run: the time between tasks begins behind it
@@ -233,7 +224,7 @@ export function marksOf(
 }
 
 /** What a piece is held to: the ticks it should take from one amount of XP to another, and what the figure is. */
-export interface Expectation {
+interface Expectation {
     /** `Slayer`, `Fishing and Cooking`. */
     what: string;
     skills: readonly string[];
@@ -249,7 +240,7 @@ export interface Expectation {
 }
 
 /** `e` for marks that begin at `start`: where the account's XP was not known there, they hold what was gained, and it is taken to have begun where the figure does. */
-export const fromStart = (e: Expectation, start: Mark): Expectation => {
+const fromStart = (e: Expectation, start: Mark): Expectation => {
     const at = e.begins ?? 0;
     if (at === 0 || e.skills.some(k => start.xp[k] !== undefined)) return e;
     return { ...e, ticks: (a, b) => e.ticks(at + a, at + b) };
@@ -528,7 +519,7 @@ export function legFigure(leg: string, runs: readonly LegPace[], from: Mark, to:
     return middle(each, x => -x.ticks);
 }
 
-export interface PaceArgs {
+interface PaceArgs {
     plan: string;
     events: readonly LogEvent[];
     /** The running phase's own log. */

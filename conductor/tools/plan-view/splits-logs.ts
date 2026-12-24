@@ -13,7 +13,7 @@ import { countRun, type LegRunEnd, type Mark, type ReferenceRun, type RoutePart,
 
 /** A route that wrote nothing for this long is taken as gone, whatever its pid says: a phase logs every 30 s. */
 const SILENT_MS = 5 * 60_000;
-/** What the route adds to the reason of a leg it leaves in a dead end (conductor/lib/route.ts, `passes`). */
+/** What the route adds to the reason of a leg it leaves in a dead end (conductor/lib/route-run.ts, `passes`). */
 const GOES_ON = 'the leg goes on after it';
 
 export interface SplitsReply extends SplitsInput {

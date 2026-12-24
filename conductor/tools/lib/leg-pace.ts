@@ -1,5 +1,6 @@
 // Builds lib/leg-pace.json from finished route runs: how fast each leg and each kind of Slayer task went. For
 // tools/leg-pace.ts.
+import { goalSkills } from '../../lib/run-signals';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { besidePlan, legOf, paceEvents, startXpOf } from '../../lib/leg-pace-logs';
@@ -10,14 +11,11 @@ import {
     type Mark,
     marksOf,
     type PaceReference,
-    parseGained,
     ticksOn,
 } from '../../lib/leg-pace';
 import { addParts, type LegParts, partsOf } from '../../lib/leg-report';
 import { tryOf } from '../../lib/leg-report-logs';
-import { readEvents } from '../../lib/live-watchdog';
-import { PLAN_LOG } from '../../lib/run-logs';
-import { goalSkills, type LogEvent } from '../../lib/run-watchdog';
+import { type LogEvent, parseGained, PLAN_LOG, readEvents } from '../../lib/run-logs';
 
 /** A leg shorter than this is held to its ticks as a whole. */
 const CURVE_MIN_TICKS = 1500;

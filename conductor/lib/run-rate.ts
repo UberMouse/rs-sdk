@@ -9,7 +9,8 @@
 //
 // A phase that never gained the skill (a bank or travel phase) is not rated. The rate is over game ticks (the
 // progress events' `tick`, 400 ms each), so a faster or slower server compares.
-import type { Finding, LogEvent } from './run-watchdog';
+import { type LogEvent, parseGained } from './run-logs';
+import type { Finding } from './run-watchdog';
 import { TICK_MS } from './util';
 
 /** Game ticks of one rated window: 5 game minutes. */
@@ -48,10 +49,7 @@ function near(e: LogEvent): { name: string; distance: number }[] {
     );
 }
 
-const gainedOf = (e: LogEvent, skill: string): number => {
-    const m = new RegExp(`(?:^|, )${skill} \\+(\\d+)`).exec(String(e.gained ?? ''));
-    return m ? Number(m[1]) : 0;
-};
+const gainedOf = (e: LogEvent, skill: string): number => parseGained(e.gained)[skill] ?? 0;
 
 interface Window {
     xpPerHour: number;

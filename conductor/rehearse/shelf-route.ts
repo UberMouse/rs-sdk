@@ -11,18 +11,11 @@ import type { PlanDef, PlanResult, PlanView } from '../lib/plan';
 import { seededRng } from '../lib/plan-literals';
 import { type ShelfLack, restockBook } from '../lib/restock';
 import { shelfMemory } from '../lib/shelf-memory';
-import {
-    type FailureLedger,
-    type Leg,
-    type LegFailure,
-    type LegRun,
-    type LegSpec,
-    type RouteDef,
-    type RouteResult,
-    routeView,
-    runRoute,
-    taskLegPlan,
-} from '../lib/route';
+import { type FailureLedger, type LegFailure } from '../lib/leg-failures';
+import { type Leg, type LegSpec, type RouteDef, taskLegPlan } from '../lib/route';
+import { type RouteResult } from '../lib/route-result';
+import { type LegRun, runRoute } from '../lib/route-run';
+import { routeView } from '../lib/route-view';
 import { IDLE_RETRY_MS, PUT_OFF_TRIES } from '../lib/supervise';
 import { TICK_MS } from '../lib/util';
 import { objName } from './data';

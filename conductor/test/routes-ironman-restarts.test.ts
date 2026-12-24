@@ -8,16 +8,10 @@ import { type ItemSpec, pattern } from '../lib/intents';
 import type { Phase, PlanDef, PlanNeed, PlanView, Predicate } from '../lib/plan';
 import { predicateCalls } from '../lib/predicate-reads';
 import { coinsMissing } from '../lib/purse';
-import {
-    COINS_PREP,
-    type Leg,
-    type LegRun,
-    type LegSpec,
-    nextLeg,
-    pursePlanned,
-    runRoute,
-    taskLegPlan,
-} from '../lib/route';
+import { COINS_PREP, type Leg, type LegSpec, taskLegPlan } from '../lib/route';
+import { pursePlanned } from '../lib/route-coins';
+import { type LegRun, runRoute } from '../lib/route-run';
+import { nextLeg } from '../lib/route-start';
 import { needsLost } from '../lib/route-needs';
 import { loadRoute, loadRoutePlans } from '../lib/run-cli';
 import { FROM_A_MAN, nearestMan } from '../plans/leg-coins';

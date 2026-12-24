@@ -3,7 +3,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'bun:test';
 import type { InventoryItem } from '../../../sdk/types';
-import { nextLeg, routeView } from '../../lib/route';
+import { nextLeg } from '../../lib/route-start';
+import { routeView } from '../../lib/route-view';
 import plan, { GHAST_IRON } from '../../plans/ghast-arrows';
 import part5 from '../../routes/ironman-5-ranged-prayer';
 import { stateOfSave } from '../../tools/lib/save-view';

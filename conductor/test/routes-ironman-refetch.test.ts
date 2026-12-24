@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import type { PlanDef } from '../lib/plan';
-import { type Leg, type LegSpec, routeView } from '../lib/route';
+import { type Leg, type LegSpec } from '../lib/route';
+import { routeView } from '../lib/route-view';
 import { needsLost } from '../lib/route-needs';
 import route from '../routes/ironman';
 import { world } from './world';

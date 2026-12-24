@@ -21,7 +21,7 @@ import type { AllowableGuard, TaskGuard } from './interrupts';
 import type { ClockInfo } from '../local/clock/info';
 import type { FailStreak } from './streak';
 import { TICK_MS } from './util';
-import { taskStuckWindowMs } from './watchdog';
+import { taskStuckWindowMs } from './stuck-window';
 
 /** What a step may report. Returning nothing means "keep looping". */
 export type { Outcome };
