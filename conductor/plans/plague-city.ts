@@ -14,6 +14,8 @@ import {
     all,
     any,
     begun,
+    type Cond,
+    did,
     finished,
     floor,
     get,
@@ -28,13 +30,17 @@ import {
     posX,
     posZ,
     questSteps,
+    ran,
+    raw,
     readJournal,
     search,
     stage,
+    staged,
     stairs,
     started,
     talk,
     task,
+    upTo,
     use,
     wear,
     who,
@@ -42,6 +48,10 @@ import {
     written,
 } from '@conductor/plans/lib/quest-steps';
 import type { PlanView } from '@conductor/lib/plan';
+import { TELEPORT_KIT } from '@conductor/lib/teleport-kit';
+import { TREE_KIT } from '@conductor/plans/knife-prep';
+import { bankAt, topUp } from '@conductor/plans/lib/phases';
+import { kitShopping, PLAGUE_KIT } from '@conductor/plans/plague-kit';
 import { px, pz } from '@conductor/plans/lib/view';
 import fill from '@conductor/tasks/fill';
 import wait from '@conductor/tasks/wait';
@@ -51,10 +61,13 @@ const ID = 'elena';
 const on = started(ID);
 const done = finished(ID);
 const surface = posZ.lt(6000);
-const east = all(surface, posX.ge(2557));
-const west = all(surface, posX.lt(2557));
-const sewer = posZ.ge(9695);
-const basement = all(posZ.gt(9600), posZ.lt(9695));
+/** Behind the wall. The Gnome Stronghold, where the groceries are sold, lies west of Ardougne too. */
+const west = inBox(2460, 2556, 3260, 3340);
+const east = all(surface, not(west));
+// other legs may leave the bot under the ground elsewhere, as in the Dwarven mine
+const sewer = inBox(2500, 2600, 9695, 9800);
+const basement = inBox(2500, 2600, 9601, 9694);
+const elsewhereBelow = not(any(surface, sewer, basement));
 const insideHouse = all(west, inBox(2531, 2541, 3262, 3271));
 const inWood = all(surface, inBox(2620, 2700, 3440, 3515));
 const nearBerries = all(surface, inBox(2655, 2680, 3470, 3510));
@@ -78,6 +91,47 @@ const tedTalked = any(heard(/slightly over a week ago/i), says(/daughter Milli m
 // "clearance" holds until Bravek asks for his cure; after a restart in between, the Clerk repeats that he will see the bot.
 const clerkAsked = any(heard(/keep it short|suppose they can come in/i), says(/Bravek might give me/));
 const houseAsked = any(heard(/hopes up/i), says(/need clearance from/), clerkAsked);
+
+const cured = any(heard(/clearest my head/i), says(/given Bravek the Hangover/), 'Warrant', 'A small key');
+/** What the steps still ahead lack of the kit: other legs bank the pack when they are played before this one or in between. */
+export const kitShort = (v: PlanView, item: string): number => {
+    if (freed(v)) return 0;
+    if (item === 'Rope') return any(ropeTied, pipeOpen)(v) ? 0 : Math.max(0, 1 - v.inv(item));
+    if (item === 'Bucket')
+        return any(softened, ropeTied, pipeOpen)(v)
+            ? 0
+            : Math.max(0, PLAGUE_KIT[item]! - v.inv(item) - v.inv('Bucket of water'));
+    if (any(cured, 'Hangover cure')(v)) return 0;
+    if (item !== 'Snape grass' && v.inv('Chocolaty milk') > 0) return 0;
+    return Math.max(0, 1 - v.inv(item));
+};
+const MASK = 'Gas mask';
+/** Alrena gives it once: one the bank does not hold either is not looked for. */
+const maskShort = (v: PlanView) =>
+    says(/has given me a Gasmask/)(v) && !hasMask(v) && !freed(v) && v.bank(MASK) !== 0 ? 1 : 0;
+const lackedNow = (v: PlanView) => [
+    ...Object.keys(PLAGUE_KIT).map(item => ({ item, count: kitShort(v, item) })),
+    { item: MASK, count: maskShort(v) },
+];
+const kitLacks: Cond = v => lackedNow(v).some(l => l.count > 0);
+/** The bank holds some of it, or has not been seen. */
+const kitBanked: Cond = v => lackedNow(v).some(l => l.count > 0 && v.bank(l.item) !== 0);
+/** The quest's own things: they stay in the pack at that stop. */
+const QUEST_THINGS = [
+    MASK,
+    'Spade',
+    'Picture',
+    'Book',
+    'A scruffy note',
+    'Chocolaty milk',
+    'Hangover cure',
+    'Warrant',
+    'A small key',
+    'Bucket of water',
+    DWELLBERRIES,
+];
+/** The coins of the kit's shops (plans/plague-kit.ts). */
+const KIT_COINS = 1_000;
 
 /** East of the Clerk: the nearest the lobby gets to Bravek. */
 const CLERK_STAND: [number, number] = [2529, 3316];
@@ -111,6 +165,36 @@ export default questSteps(ID, {
             op('manhole-down', 'Manhole', 'Climb-down', [2529, 3302, 2], west, { until: sewer, skip: 4 }),
             op('stairs-up', 'Spooky stairs', 'Walk-Up', [2537, 9671], basement),
         ),
+        // --- the kit, when other legs have banked it since plague-kit: before the ground is dug, as no bank lies behind the wall ---
+        stage(
+            [on, kitLacks],
+            op('mud-pile-kit', 'Mud pile', 'Climb', [2561, 9738, 2], sewer, { until: east }),
+            raw(c => [
+                bankAt(
+                    'kit-back',
+                    undefined,
+                    v => ({
+                        keep: ['Coins', ...Object.keys(PLAGUE_KIT), ...QUEST_THINGS, ...TELEPORT_KIT, ...TREE_KIT],
+                        take: [
+                            ...(v.coins < 200 ? [upTo('Coins', KIT_COINS)] : []),
+                            ...lackedNow(v)
+                                .filter(l => l.count > 0)
+                                .map(l => upTo(l.item, l.count)),
+                            // for the mask; none banked are picked, as ever
+                            ...(hasMask(v) || says(/has given me a Gasmask/)(v) ? [] : [topUp(DWELLBERRIES, 1)]),
+                        ],
+                    }),
+                    staged(c, any(east, elsewhereBelow), ran('kit-back').lt(3), did('kit-back').none, kitBanked),
+                    {
+                        optionalItems: [...Object.keys(PLAGUE_KIT), MASK, DWELLBERRIES, 'Coins'],
+                        onFail: 'retry',
+                        maxFails: 3,
+                    },
+                ),
+                ...kitShopping(kitShort, staged(c, any(east, elsewhereBelow)), 'kit-'),
+            ]),
+        ),
+        go('to-garden', [2575, 3333], [on, elsewhereBelow], { tol: 8 }),
         stage(
             on,
             // --- Elena in the basement cell ---
@@ -284,6 +368,7 @@ export default questSteps(ID, {
     // berries and food of a fetch cycle are not progress.
     flags: {
         mask: hasMask,
+        ...Object.fromEntries(Object.keys(PLAGUE_KIT).map(i => [i, (v: PlanView) => kitShort(v, i) === 0])),
         filled,
         soft: softened,
         rope: ropeTied,

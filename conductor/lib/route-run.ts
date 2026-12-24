@@ -760,7 +760,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             leg.restartsOnDeath &&
             ran.r.code === 'died' &&
             !killed() &&
-            known(untilOf(pending, leg), readView()) === true
+            known(untilOf(pending, leg, choice?.isBehind), readView()) === true
         )
             return metAfterDeath(lr, ran.r, index);
         const { r, failure, unjudged, restock } = ran;

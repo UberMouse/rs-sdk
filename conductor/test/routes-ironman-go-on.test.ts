@@ -3,6 +3,7 @@
 // route's own; what a leg does is a stub. The accounts are a real run's (routes-chain.ts). That each plan's first phases start
 // from the middle of its leg is routes-ironman-restarts.test.ts.
 import { afterAll, describe, expect, test } from 'bun:test';
+import { PLAGUE_KIT } from '../plans/plague-kit';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -405,6 +406,55 @@ test.each([
     },
     30_000,
 );
+
+const isKit = (i: { name: string }) => i.name in PLAGUE_KIT;
+const isOfTheHouse = (i: string) => i === 'Spade' || i === 'Picture';
+
+/** 24 Dec 2026, local: cut in plague-kit with the Holy Grail put off; the knights' bank stop took the kit, and Plague City had no step left. */
+test('cut in plague-kit with an earlier leg open: the legs in between bank the kit, and Plague City fetches it', async () => {
+    const at = chain.find(a => a.leg === 'silver-bar' && a.when === 'start')!;
+    const kitIds = Object.entries(PLAGUE_KIT).map(([name, count], i) => ({ name, count, id: 9_100 + i }));
+    const place = (a: Account, to: 'pack' | 'bank'): Account => {
+        const without = { ...a, pack: a.pack.filter(i => !isKit(i)), bank: a.bank.filter(i => !isKit(i)) };
+        return { ...without, [to]: [...without[to], ...kitIds] };
+    };
+    let cut = false;
+    let first: string | undefined;
+    const g = gameOf(
+        withPurse(place(at, 'bank'), 1_000),
+        (name, game, lr) => {
+            if ((name === 'holy-grail' || name === 'knight-coins') && !cut) return 'fails';
+            if (name === 'plague-kit') {
+                if (!cut) {
+                    cut = true;
+                    return 'cut';
+                }
+                game.account = place(game.account, 'pack');
+            } else if (name === 'knight-coins') {
+                game.account = withPurse(place(game.account, 'bank'), earned(game.account, lr));
+                return { real: Promise.resolve(ranDone(name)) };
+            } else if (name === 'plague-city') {
+                const begun = { ...game.account, at: [2575, 3333, 0] as Account['at'], begun: ['elena'] };
+                const v = { ...viewOf(begun, lr.purse), runs: () => 0, timesDone: () => 0 };
+                const v2 = { ...v, inv: (i: Parameters<typeof v.inv>[0]) => (isOfTheHouse(String(i)) ? 1 : v.inv(i)) };
+                first = lr.def.phases.find(p => p.name !== 'journal-read' && p.when!(v2))?.name;
+            }
+            return 'done';
+        },
+        ['holy-grail'],
+    );
+    for (const l of LEGS)
+        if (legNo(l.name) < legNo('plague-kit') && l.name !== 'holy-grail' && l.name !== 'knight-coins')
+            g.met.add(l.name);
+    await start(g);
+    expect(cut).toBe(true);
+    const { ran } = await start(g);
+    expect(ran[0]).toBe('plague-kit');
+    const legs = ran.filter(r => !r.includes('/'));
+    expect(legs.indexOf('knight-coins')).toBeGreaterThan(0);
+    expect(legs.indexOf('plague-city')).toBeGreaterThan(legs.indexOf('knight-coins'));
+    expect(first).toBe('kit-back');
+}, 30_000);
 
 describe('the coins the legs after the knights spend', () => {
     const before = chain.find(a => a.leg === 'silver-bar' && a.when === 'start')!;
