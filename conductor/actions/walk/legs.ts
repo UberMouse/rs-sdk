@@ -4,18 +4,30 @@ import { type Op, send, wait } from '../../core/op';
 import { chebyshev } from '../../lib/connectors';
 import { isAttacked } from '../../lib/interrupts';
 import type { ActionContext } from '../context';
+import { messageCursor, messageSince } from '../messages';
 import type { DoorInfo, Pathfinder } from '../paths';
 
 /** Running speed, in tiles a tick. */
 const RUN_TILES_PER_TICK = 2;
+
+/** Further from one state to the next than this is no run, even with a state missed between. */
+const CARRIED_TILES = 2 * RUN_TILES_PER_TICK;
 /**
  * A leg gets this many times the ticks running straight to its waypoint takes: the server's route there
  * can be longer than the straight line (round a corner, a door), and the send itself can cost a tick.
  */
 const LEG_SLACK = 1.5;
 
-/** A leg has stopped when the bot has not moved for this many ticks. */
+/** A leg has stopped when the bot, once on its way, has not moved for this many ticks. */
 const STOPPED_TICKS = 2;
+
+/**
+ * The ticks a click the client took gets to show the bot's first step. On the public server a bot standing still shows it
+ * after one or two (2026-12-24), one that a climb or a teleport has just put somewhere after four or five.
+ */
+const START_TICKS = 5;
+/** What the server says to the walk click of a stunned or frozen bot, which it drops (their walktriggers) but counts as no refusal. */
+const HELD = /^(you're stunned!|you're frozen and can't move|a magical force stops you from moving)/i;
 const MIN_LEG_TICKS = 3;
 
 /** Clicks sent again a tick after the last on one landing: the longest known hold is 4 ticks (the druid's bridge). */
@@ -73,6 +85,12 @@ export interface Walk {
     doorFails: Map<string, number>;
     /** Blocking-door opens tried so far. */
     doorRetries: number;
+    /** Times the walk went back to each door that was shut again before the bot was through (`backTo`). */
+    returns: Map<string, number>;
+    /** Doors that did not come back while the walk stood by (`backTo`), by tileKey: open, until seen shut. */
+    standOpen: Set<string>;
+    /** The client took none of the last walk click: the bot goes nowhere for it, and what it was on goes on. */
+    refused?: boolean;
     /** The web the server said needs a sharper weapon: ends the walk `no-blade`. */
     noBlade?: Point;
     /** The caller's `WalkOptions.done`: a waypoint leg ends the tick it holds, as a run's leg is many ticks. */
@@ -93,6 +111,9 @@ export const allowed = (w: Walk, n: number) => Math.max(0, Math.min(n, w.deadlin
 
 export const outOfTime = (w: Walk, s: BotWorldState = w.ctx.state()) => s.tick >= w.deadline;
 
+/** The caller's `done` holds now. */
+export const isDone = (w: Walk) => w.done?.(w.ctx.state()) === true;
+
 /** Walks `n` ticks, or what is left of the budget. */
 export function* pause(w: Walk, n: number): Op<void> {
     yield* wait(`ticks:${n}`, () => false, allowed(w, n));
@@ -101,12 +122,11 @@ export function* pause(w: Walk, n: number): Op<void> {
 /** The reason an interim send carries, so a reader of the sends tells a long leg's hops from its waypoints. */
 export const INTERIM_REASON = 'walk toward';
 
-export function* sendWalk(to: Point, toward?: Point, noHopTile = false): Op<void> {
-    // A walk the client refuses shows as no movement, which the leg's wait reports.
+export function* sendWalk(w: Walk, to: Point, toward?: Point, noHopTile = false): Op<void> {
     const reason = toward
         ? `${INTERIM_REASON} (${toward.x}, ${toward.z}) via (${to.x}, ${to.z})`
         : `walk to (${to.x}, ${to.z})${noHopTile ? ', no hop tile' : ''}`;
-    yield* send({ type: 'walkTo', x: to.x, z: to.z, running: true, reason });
+    w.refused = !(yield* send({ type: 'walkTo', x: to.x, z: to.z, running: true, reason })).success;
 }
 
 /**
@@ -132,8 +152,9 @@ function offLanding(w: Walk, rejected: number, s: BotWorldState): 'again' | 'mov
 }
 
 /**
- * Waits a tick at a time until the bot is within `tolerance` of `to`, has not moved for STOPPED_TICKS,
- * or has had LEG_SLACK times the ticks running there takes (at least MIN_LEG_TICKS), within the walk's budget.
+ * Waits a tick at a time until the bot is within `tolerance` of `to`, has not moved for STOPPED_TICKS (START_TICKS
+ * before its first step, unless the client or the server refused the click), or has had LEG_SLACK times the ticks
+ * running there takes (at least MIN_LEG_TICKS, from its first step), within the walk's budget.
  * Like upstream it judges only the states after the send, never the one it was sent on: a leg re-sent
  * to a waypoint already passed takes a tick, in which the bot carries on along its last walk. One tick
  * per wait, so the stop can compare positions; the guards act at every one. Before each it steps the run's carried item
@@ -145,7 +166,7 @@ export function* awaitLeg(
     w: Walk,
     to: Point,
     tolerance: number,
-    /** Ends the leg the tick it holds: a waypoint leg's, never a door approach's, which would read it as out of reach. */
+    /** Ends the leg the tick it holds; whoever walks to a door looks at `isDone` before it reads that as out of reach. */
     cut?: (s: BotWorldState) => boolean,
 ): Op<{ arrived: boolean; state: BotWorldState; replan?: boolean }> {
     let start = w.ctx.state();
@@ -157,6 +178,10 @@ export function* awaitLeg(
     );
     let lastMoveTick = start.tick;
     let heldTicks = 0;
+    /** The messages there were as the leg's click went out. */
+    let cursor = messageCursor(start);
+    /** The tick before the first step after the click; undefined until it shows. */
+    let begun: number | undefined;
     let before = last;
     // The leg's click has just been sent.
     w.ctx.carry?.walked();
@@ -177,8 +202,11 @@ export function* awaitLeg(
         const p = s.player;
         if (p && (p.worldX !== last.x || p.worldZ !== last.z)) {
             w.before = last;
+            // Carried by a door or a script, not on its way: the leg's ticks count from the click.
+            const carried = chebyshev(last, posOf(p)) > CARRIED_TILES;
             last = posOf(p);
             lastMoveTick = s.tick;
+            begun ??= carried ? start.tick : s.tick - 1;
         } else if (w.ctx.carry?.holds(s)) {
             // Not stopped: the bot runs on when the cast's hold ends, and a click sent in it would be refused.
             lastMoveTick = s.tick;
@@ -190,14 +218,22 @@ export function* awaitLeg(
         if (p && chebyshev(posOf(p), to) <= tolerance && !w.ctx.carry?.busy(s)) return { arrived: true, state: s };
         if (landing === 'moved') return { arrived: false, state: s, replan: true };
         if (landing === 'again' && !cut?.(s) && !outOfTime(w, s)) {
-            yield* sendWalk(to);
+            yield* sendWalk(w, to);
             w.ctx.carry?.walked();
             start = s;
             lastMoveTick = s.tick;
             heldTicks = 0;
+            cursor = messageCursor(s);
+            begun = undefined;
             continue;
         }
-        const stopped = s.tick - lastMoveTick >= STOPPED_TICKS || s.tick - start.tick - heldTicks >= legTicks;
+        const discarded =
+            (s.opFeedback?.opRejectedCount ?? 0) > (start.opFeedback?.opRejectedCount ?? 0) ||
+            !!messageSince(s, cursor, HELD);
+        const starting = begun === undefined && !w.refused && !discarded;
+        const stopped =
+            s.tick - lastMoveTick >= (starting ? START_TICKS : STOPPED_TICKS) ||
+            (!starting && s.tick - (begun ?? start.tick) - heldTicks >= legTicks);
         if (cut?.(s) || stopped || outOfTime(w, s)) return { arrived: false, state: s };
     }
 }
@@ -249,13 +285,15 @@ function legStatus(
 
 /**
  * One leg toward a waypoint: `arrived` within `tolerance`, `stuck` (moved under STUCK_MOVE_TILES), `replan` (awaitLeg), else `progress`.
- * A waypoint beyond the client's scene is walked as a chain of hops inside it (see SCENE_TILES).
+ * A waypoint beyond the client's scene is walked as a chain of hops inside it (see SCENE_TILES). With a door on the leg
+ * (`doorAhead`) a click the client refuses is `stuck` at once: it finds no way through the door.
  */
 export function* walkLeg(
     w: Walk,
     wp: Point,
     tolerance: number,
     from: Point,
+    doorAhead: boolean,
 ): Op<{ status: 'arrived' | 'progress' | 'stuck' | 'replan'; pos: Point }> {
     let start = from;
     let noHopTile = false;
@@ -267,7 +305,8 @@ export function* walkLeg(
             noHopTile = true;
             break;
         }
-        yield* sendWalk(mid, wp);
+        yield* sendWalk(w, mid, wp);
+        if (w.refused && doorAhead) return { status: 'stuck', pos: start };
         const hop = yield* awaitLeg(w, mid, INTERIM_PASS, w.done);
         const q = hop.state.player;
         if (!q) return { status: 'stuck', pos: start };
@@ -279,7 +318,8 @@ export function* walkLeg(
             return legStatus(at, wp, tolerance, from);
         start = at;
     }
-    yield* sendWalk(wp, undefined, noHopTile);
+    yield* sendWalk(w, wp, undefined, noHopTile);
+    if (w.refused && doorAhead) return { status: 'stuck', pos: start };
     const moved = yield* awaitLeg(w, wp, tolerance, w.done);
     const p = moved.state.player;
     if (!p) return { status: 'stuck', pos: start };
