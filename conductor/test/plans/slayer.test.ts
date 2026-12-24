@@ -395,7 +395,7 @@ const named = (plan: PlanDef, v: PlanView) => Object.entries(plan.deadEnds ?? {}
 const endsOn = (plan: PlanDef, v: PlanView) =>
     Object.entries(plan.requires ?? {}).flatMap(([label, holds]) => (holds(v) ? [] : [label]));
 /** A pack at the end of a restock, and the plan's next step with it. */
-const afterRestock = (plan: PlanDef, o: Opts & { pack: string[]; bankItems: Record<string, number> }) => {
+const afterRestock = (plan: PlanDef, o: Omit<Opts, 'pack'> & { pack: string[]; bankItems: Record<string, number> }) => {
     const before = view({ ...o, pack: purse(o.pack), fish: 1 });
     if (chosen(plan, before) !== 'restock') return undefined;
     const { withdraw, depositAllExcept } = paramsOf(plan, before) as {
