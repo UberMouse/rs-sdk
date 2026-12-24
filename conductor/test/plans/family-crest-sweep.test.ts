@@ -208,11 +208,13 @@ const quest: PaperQuest<Bits> = {
         if (here === 'mine' && here !== there && (to[1] ?? 0) < OVER_MINE)
             throw new Error('the ladder up is no way for the walker');
         if (['north', 'south', 'gold'].includes(there) && here !== there) throw new Error(`no way into the ${there}`);
+        if (here === 'brimhaven' && here !== there) throw new Error('no way off Karamja for the walker');
         if (there === 'mine' && here !== there) throw new Error('the ladder down is no way for the walker');
     },
     acts: {
         'to-heal': w => void (w.at = [3185, 3440, 0]),
         kit: (w, p) => {
+            if (partOf(w.at) === 'brimhaven') throw new Error('no bank on Karamja');
             const { withdraw } = p as { withdraw: { item?: unknown; best?: string }[] };
             kit(w, { ...p, withdraw: withdraw.filter(x => banked(x.item)) });
         },
@@ -276,6 +278,30 @@ const quest: PaperQuest<Bits> = {
             w.at = [2775, 3234, 1];
         },
         'ashore-brimhaven': w => void (w.at = [2772, 3234, 0]),
+        'to-varrock': w => {
+            for (const [r, k] of [
+                ['lawrune', 1],
+                ['firerune', 1],
+                ['airrune', 3],
+            ] as const)
+                spend(w, r, k);
+            w.at = [3213, 3424, 0];
+        },
+        'to-catherby': w => {
+            for (const [r, k] of [
+                ['lawrune', 1],
+                ['airrune', 5],
+            ] as const)
+                spend(w, r, k);
+            w.at = [2757, 3478, 0];
+        },
+        'fare-room': w => void w.pack.splice(w.pack.indexOf('lobster'), 1),
+        fare: w => gain(w, 'coins:30'),
+        ferry: w => {
+            pay(w, 30);
+            w.at = [3032, 3217, 1];
+        },
+        cross: w => void (w.at = [3029, 3217, 0]),
         'ashore-ardougne': w => void (w.at = [2683, 3272, 0]),
         nets: (w, p) => {
             for (const { item } of (p as { buy: { item: string }[] }).buy)

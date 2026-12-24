@@ -4,9 +4,11 @@
 // fetched before Dimintheis is seen. The levers' state is this player's own and shown nowhere: each is pulled until the
 // server says it is where the way needs it.
 import type { PlanView } from '@conductor/lib/plan';
+import type { TeleportName } from '@conductor/actions/teleport';
 import teleport from '@conductor/tasks/teleport';
 import { exact, PICKAXE } from '@conductor/lib/intents';
 import { fishLeft, healsAfterDeath, toHeal } from '@conductor/plans/lib/after-death';
+import { fareHome } from '@conductor/plans/lib/karamja';
 import { topUp } from '@conductor/plans/lib/phases';
 import { free, heldId, prayerPoints } from '@conductor/plans/lib/quest-facts';
 import { prayOff, prayOn } from '@conductor/plans/lib/quest-moves';
@@ -188,6 +190,25 @@ const varrock = inBox(3150, 3290, 3370, 3520);
 const onShip = all(floor(1), posX.ge(2670), inBox(2670, 2790, 3225, 3275, 1));
 const gangplank = (name: string, x: number, z: number, when: Cond[]): Step =>
     op(name, 'Gangplank', /Cross/, undefined, when, { on: [x, z, 1] });
+/** What Karamja still has for the quest: a slot each. */
+const wantedThere = (v: PlanView) =>
+    (before(3)(v) ? [SWORDFISH, TUNA].filter(f => !v.inv(f)).length : 0) +
+    (before(10)(v) && stack(ANTIPOISON).none(v) ? 1 : 0);
+/** On Karamja with all of it, or without the slots or the coins for it. */
+const karamjaDone = all(brimhaven, v => {
+    const n = wantedThere(v);
+    return n === 0 || v.free < n || v.coins < 450;
+});
+/** A teleport where the runes are held; the first that fails leaves it to the next step. */
+const hop = (name: string, spell: TeleportName, runes: Record<string, number>, when: Cond[]): Step[] => [
+    task(
+        name,
+        teleport,
+        { spell },
+        [...when, ...Object.entries({ 'Law rune': 1, ...runes }).map(([rune, n]) => inv(rune).ge(n))],
+        { skip: 4 },
+    ),
+];
 const CATHERBY = { x: 2846, z: 3430, radius: 16 };
 const FURNACE = [3275, 3186, 2] as const;
 
@@ -301,6 +322,11 @@ export default questSteps(ID, {
             talk('caleb-lost', who('Caleb', [2819, 3451, 3]), not(heldId(CALEBS.id)), { ch: ['lost the piece'] }),
         ),
 
+        // The walker knows no way off this side of Karamja, so it casts nothing to beat one.
+        ...hop('to-varrock', 'varrock', { 'Fire rune': 1, 'Air rune': 3 }, [karamjaDone, any(at(0), from(4))]),
+        ...hop('to-catherby', 'camelot', { 'Air rune': 5 }, [karamjaDone, from(1), before(4)]),
+        ...fareHome(any(karamjaDone, all(floor(1), inBox(3000, 3060, 3200, 3230, 1)))).map(p => raw(p)),
+
         bank(
             'kit',
             undefined,
@@ -342,6 +368,7 @@ export default questSteps(ID, {
                 // a full pack takes no ore and no piece of the crest, and is worth the way out
                 any(not(mine), free.none),
                 not(dungeon),
+                not(brimhaven),
                 did('kit').lt(4),
                 any(
                     did('kit').none,
@@ -394,7 +421,7 @@ export default questSteps(ID, {
         // ---- about Ardougne: the gold, the salmon, and by ship the other two fish and the antipoison ----
         stage(
             [before(8), not(jewels), not(hasGold)],
-            down('mine-down', [2696, 3283, 1, 0], not(mine), { on: [2696, 3282] }),
+            down('mine-down', [2696, 3283, 1, 0], [not(mine), not(brimhaven)], { on: [2696, 3282] }),
             rock('gold-a', [2737, 9689], not(just('gold-a'))),
             rock('gold-b', [2738, 9693], just('gold-a')),
             ...levers,
