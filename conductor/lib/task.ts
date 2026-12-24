@@ -85,6 +85,8 @@ export interface TaskContext<P = unknown, M extends object = UntypedMemory> {
     tally(name: string): void;
     /** ActionContext.prayerLanding. */
     prayerLanding?(index: number): boolean;
+    /** ActionContext.prayerClicked. */
+    prayerClicked?(index: number): boolean;
     /** ActionContext.robbed. */
     robbed(owner: string): boolean | null;
     /** The item actions the run does while it walks (ActionContext); unset when its phase carries none. */

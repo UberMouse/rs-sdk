@@ -2,6 +2,7 @@
 // lib/player-guard.ts: the bot walks, eats, prays and teleports, each click taken by the server `lag` - 1 ticks after the
 // tick it was sent in, so its effect shows in the state `lag` ticks later.
 import type { ActionResult, BotAction, BotWorldState, NearbyPlayer } from '../../sdk/types';
+import { RETALIATE_OFF } from '../actions/retaliate';
 import { TELEPORTS } from '../actions/teleport';
 import { TimelineDriver } from '../core/drivers/timeline';
 import { wildernessLevel } from '../lib/wilderness';
@@ -34,6 +35,8 @@ export interface Foe {
     style: Style;
     /** He casts Entangle, staff in hand for the tick, while the bot is free and out of his blade's reach. */
     holds?: boolean;
+    /** Once his hold has landed he walks off. */
+    leaves?: boolean;
     /** The highest hit unprotected. */
     max?: number;
     /** He takes up another weapon at this tick of the fight. */
@@ -52,6 +55,10 @@ export interface PvpOptions {
     foes: Foe[];
     lag?: number;
     seed?: number;
+    /** The attackers swing before the bot's clicks of the tick are taken; default behind them. */
+    foesFirst?: boolean;
+    /** Ticks from the blow that kills to "Oh dear" and the respawn. */
+    diesIn?: number;
     /** Clicks the server never gets, by the count of prayer clicks so far (from 1). */
     loses?: (click: number) => boolean;
     /** Changes the first state: a box open, a prayer on. */
@@ -85,7 +92,10 @@ export class PvpDriver extends TimelineDriver {
     private readonly due: { at: number; action: BotAction }[] = [];
     private readonly start: number;
     private goal: Tile | null = null;
+    /** The server's %frozen, which a new hold waits for, and whether the bot still cannot step. */
     private frozen = -Infinity;
+    private stuck = false;
+    private binder: FoeState | null = null;
     private eatAfter = -Infinity;
     private jump: { at: number; to: Tile } | null = null;
     private spotUntil = -Infinity;
@@ -198,6 +208,8 @@ export class PvpDriver extends TimelineDriver {
                 player: { ...p, hp: Math.min(p.maxHp, p.hp + heals) },
             });
             this.say(`You eat the ${item.name.toLowerCase()}.`);
+        } else if (action.type === 'clickComponent' && action.componentId === RETALIATE_OFF) {
+            this.edit({ autoRetaliateEnabled: false });
         } else if (action.type === 'clickComponent') {
             const spell = Object.values(TELEPORTS).find(t => t.component === action.componentId);
             if (!spell || wildernessLevel(0, this.at.x, this.at.z) > 20) return;
@@ -218,7 +230,9 @@ export class PvpDriver extends TimelineDriver {
             return;
         }
         if (!this.goal) return;
-        if (this.s.tick < this.frozen) {
+        // The trigger is not set again past the reach: he walks from then on, whatever %frozen says.
+        if (this.stuck && (this.s.tick >= this.frozen || far(this.binder!.at, this.at) > 10)) this.stuck = false;
+        if (this.stuck) {
             this.say('A magical force stops you from moving.');
             this.goal = null;
             return;
@@ -242,6 +256,10 @@ export class PvpDriver extends TimelineDriver {
             tick >= this.frozen + 5 &&
             far(f.at, this.at) > 1 &&
             far(f.at, this.at) <= 10;
+        if (f.leaves && this.binder === f) {
+            f.at = { x: f.at.x + 2, z: f.at.z };
+            return;
+        }
         if (!casts && far(f.at, this.at) > reach) {
             const there = toward(f.at, this.at, 2);
             f.at = far(there, this.at) === 0 ? toward(f.at, this.at, 1) : there;
@@ -251,7 +269,7 @@ export class PvpDriver extends TimelineDriver {
             f.weapon = 'magic';
             f.anim = 1161;
             f.ready = tick + 5;
-            if (this.random() < 0.6) this.freeze(this.on(MAGIC));
+            if (this.random() < 0.6) this.freeze(f, this.on(MAGIC));
             return;
         }
         if (far(f.at, this.at) > reach) return;
@@ -266,18 +284,27 @@ export class PvpDriver extends TimelineDriver {
         this.lowest = Math.min(this.lowest, hp);
         const combat = { ...p.combat, inCombat: true, lastDamageTick: tick };
         this.edit({ player: { ...p, hp, combat } });
-        if (hp === 0) {
-            this.diedAt ??= tick;
-            this.say('Oh dear, you are dead!');
-        }
+        if (hp === 0) this.diedAt ??= tick;
     }
 
-    private freeze(halved: boolean): void {
+    private freeze(by: FoeState, halved: boolean): void {
         const { tick } = this.s;
         this.goal = null;
         this.frozen = tick + (halved ? 12 : 24);
+        this.stuck = true;
+        this.binder = by;
         this.spotUntil = tick + 4;
         this.holds.push({ from: tick, until: this.frozen, halved });
+    }
+
+    /** In Lumbridge at 1 HP with nothing held, as after a player's kill (death.rs2). */
+    private respawn(): void {
+        this.say('Oh dear, you are dead!');
+        this.goal = this.jump = null;
+        this.stuck = false;
+        const p = this.s.player!;
+        const combat = { ...p.combat, inCombat: false };
+        this.edit({ inventory: [], player: { ...p, hp: 1, worldX: 3221, worldZ: 3218, combat } });
     }
 
     private publish(): void {
@@ -306,9 +333,12 @@ export class PvpDriver extends TimelineDriver {
     private step(): void {
         this.edit({ tick: this.s.tick + 1 });
         const { tick } = this.s;
+        if (this.diedAt !== null && tick === this.diedAt + (this.o.diesIn ?? 4)) this.respawn();
+        const strike = () => this.foes.forEach(f => this.attack(f));
+        if (this.o.foesFirst) strike();
         while (this.due[0] && this.due[0].at <= tick) this.take(this.due.shift()!.action);
         this.move();
-        for (const f of this.foes) this.attack(f);
+        if (!this.o.foesFirst) strike();
         const on = [MAGIC, MISSILES, MELEE].some(this.on);
         if (on && tick % 5 === 0) {
             const points = this.s.prayers.prayerPoints - 1;

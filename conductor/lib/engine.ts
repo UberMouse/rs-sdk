@@ -513,6 +513,7 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
         ...(bankSeen && { bank: bankCount(bankSeen) }),
         noteBank: note => driver.noteBank(note),
         prayerLanding: index => owed.landing(index, driver.state()),
+        prayerClicked: index => owed.clicked(index, driver.state()),
         robbed,
         ...(opts.carry && { carry: new HeldQueue(opts.carry) }),
         stepTicksLeft: () => (opStartTick === null ? undefined : opStartTick + stepBudgetTicks - driver.state().tick),
@@ -539,6 +540,7 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
             if (TARGETED_SEND.test(action.type)) lastTarget = action.reason;
             const sent = await driver.send(action);
             if (!sent.success) ran.add(`refused:${sent.reason ?? action.type}`);
+            else if (action.type === 'togglePrayer') owed.sent(action.prayerIndex, driver.state().tick);
             return sent;
         },
         scan: radius => driver.scan(radius),

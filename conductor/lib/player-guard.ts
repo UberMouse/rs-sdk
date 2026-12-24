@@ -12,7 +12,7 @@
 //
 // The server (skill_combat/scripts/pvp): a protection takes 40% off the highest hit of its style and one prayer of the three
 // is on at a time. A hold lasts 8, 16 or 24 ticks (Bind, Snare, Entangle), half of that with Protect from Magic on when it is
-// cast; it lets go once the caster is more than 10 tiles away. It does not stop a bite, a prayer or a teleport
+// cast; it lets go for good at a step the bot tries with the caster more than 10 tiles away or gone. It does not stop a bite, a prayer or a teleport
 // (teleport.rs2 asks for the Wilderness level, 20 at most, and the runes). A player may attack only where the levels differ by
 // no more than the Wilderness level, so the way out is over at the line where that ends for this attacker.
 import type { BotWorldState, InventoryItem, NearbyPlayer } from '../../sdk/types';
@@ -20,9 +20,10 @@ import { PRAYER_LEVELS } from '../../sdk/types';
 import type { ActionContext } from '../actions/context';
 import { eatDelayLeft, sendEat } from '../actions/eat';
 import { prayerActive, prayerIndex, PRAYERS, PROTECT_STYLE } from '../actions/prayer';
+import { RETALIATE_OFF, RETALIATE_TRY_TICKS } from '../actions/retaliate';
 import { castWhenFree, LAW_RUNE, type TeleportResult, TELEPORTS } from '../actions/teleport';
 import { walkTo } from '../actions/walk';
-import { log, type Op, send, ticks } from '../core/op';
+import { log, type Op, send, ticks, wait } from '../core/op';
 import { escapeSpell } from './epilogue';
 import { sureHeal } from './food';
 import { attackers, findFood, foodCount, isFood, type GuardRun, recentlyHit, type TaskGuard } from './interrupts';
@@ -39,14 +40,23 @@ const ATTACKER_REACH = 14;
 export const PLAYER_QUIET_TICKS = 10;
 /** Ticks a prayer click is given to show before the state is believed again: it is a toggle, and one more would undo it. */
 const PRAYER_LAND_TICKS = 3;
+/** Clicks on the auto-retaliate button in a row that did not show before it stops: the server refuses one amid an obstacle. */
+const MAX_RETALIATE_CLICKS = 10;
 /** Ticks between two bites, as the server takes them. */
 const BITE_TICKS = 3;
 /** `human_castentangle` and its staff form (seq.pack): Bind, Snare and Entangle. */
 export const HOLD_CASTS: readonly number[] = [710, 1161];
 /** Ticks of a hold by the spot animation it shows on the bot (spotanim.pack `bind_impact`, `snare_impact`, `entangle_impact`). */
 export const HOLDS: Readonly<Record<number, number>> = { 181: 8, 180: 16, 179: 24 };
-/** After a hold no other takes for 5 ticks (pvp_magic.rs2); with this many gone a click still lands before one can. */
-const AFTER_HOLD_TICKS = 2;
+/**
+ * After a hold no other takes for 5 ticks (pvp_magic.rs2). From this many on Magic goes up again: with 2 a click that lands 3 ticks
+ * late comes behind the next hold (scripted, 120 fights at 99 HP: 94 died, 54 with 1), with 0 the last swing beside the bot lands bare.
+ */
+const AFTER_HOLD_TICKS = 1;
+/** Past this many tiles from the caster a hold lets go. */
+const HOLD_REACH = 10;
+/** Ticks between two tries to walk while held: the hold may be over before the reckoning says so. */
+const HELD_TRY_TICKS = 2;
 const HELD_MESSAGE = /^a magical force stops you from moving/i;
 /** A level-126 player's whip hit 33 unprotected in the recorded death: this share of his level, rounded up. */
 const HIT_PER_LEVEL = 0.27;
@@ -76,6 +86,21 @@ const inReach = (s: BotWorldState, o: NearbyPlayer) => o.distance <= ATTACKER_RE
 /** The client gives a player's target by index and lists every player but the bot: a target not listed is the bot. */
 const targetsBot = (s: BotWorldState, o: NearbyPlayer) =>
     o.combatTargetType === 'player' && !s.nearbyPlayers.some(p => p.index === o.combatTargetIndex);
+/** His target is somebody else, by the client's list. */
+const targetsOther = (s: BotWorldState, o: NearbyPlayer) =>
+    o.combatTargetType === 'npc' || (o.combatTargetType === 'player' && !targetsBot(s, o));
+/** He faces the bot, casts a hold or swings beside it. */
+const acts = (s: BotWorldState, o: NearbyPlayer) =>
+    targetsBot(s, o) || HOLD_CASTS.includes(o.animId ?? -1) || ((o.animId ?? -1) !== -1 && o.distance <= 1);
+/**
+ * The players a fresh hit on the bot may be from: those that show it by what they do, else, with no monster on the bot,
+ * every skulled one in reach whose target is nobody else.
+ */
+function hitters(s: BotWorldState): NearbyPlayer[] {
+    const near = s.nearbyPlayers.filter(o => skulled(o) && inReach(s, o) && !targetsOther(s, o));
+    const acting = near.filter(o => acts(s, o));
+    return acting.length > 0 || attackers(s).length > 0 ? acting : near;
+}
 
 interface Attacker {
     name: string;
@@ -96,9 +121,12 @@ export class PlayerAttack {
     private lastSign = -Infinity;
     private clickAt = -Infinity;
     private bite: { at: number; slot: number; food: number } | null = null;
-    private hold: { from: number; until: number } | null = null;
+    /** `until` goes by the server's own count, which a new hold waits for too; `released`: the bot walks again before that. */
+    private hold: { until: number; triedAt: number; released: boolean } | null = null;
     private spot = -1;
     private readonly lit = new Set<number>();
+    private retaliateAt = -Infinity;
+    private retaliateClicks = 0;
 
     constructor(private readonly landing: (index: number) => boolean = () => false) {}
 
@@ -113,12 +141,12 @@ export class PlayerAttack {
             this.forget();
             return this;
         }
-        const near = s.nearbyPlayers.filter(o => skulled(o) && inReach(s, o));
         const cast = HOLDS[s.player.spotanimId];
         const newHold = cast !== undefined && s.player.spotanimId !== this.spot;
         this.spot = s.player.spotanimId;
-        const hit = s.player.combat.lastDamageTick > before && this.byPlayer(s, near);
-        for (const o of near) if (this.foes.has(o.index) || targetsBot(s, o) || hit || newHold) this.see(o);
+        const by = s.player.combat.lastDamageTick > before || newHold ? hitters(s) : [];
+        const facing = s.nearbyPlayers.filter(o => skulled(o) && inReach(s, o) && targetsBot(s, o));
+        for (const o of new Set([...by, ...facing])) this.see(o);
         for (const [index, f] of this.foes) {
             const o = s.nearbyPlayers.find(p => p.index === index);
             f.can = !!o && playerCanAttack(s, o);
@@ -127,22 +155,17 @@ export class PlayerAttack {
             f.seenAt = s.tick;
             if (f.can && targetsBot(s, o)) this.lastSign = s.tick;
         }
-        if ((hit || newHold) && this.foes.size > 0) this.lastSign = s.tick;
+        if (by.length > 0 || (newHold && this.foes.size > 0)) this.lastSign = s.tick;
         if (newHold) {
             const half = prayerActive(s, prayerIndex(PROTECT_STYLE.magic)!);
-            this.hold = { from: s.tick, until: s.tick + (half ? cast / 2 : cast) };
+            this.hold = { until: s.tick + (half ? cast / 2 : cast), triedAt: s.tick, released: false };
         } else if (this.foes.size > 0) {
             const told = s.gameMessages.some(m => m.type === 0 && m.tick > before && HELD_MESSAGE.test(m.text));
             // The cast was missed, or it lasts longer than reckoned: looked at again in two ticks.
-            if (told && !this.held(s)) this.hold = { from: s.tick, until: s.tick + 2 };
+            if (told && !this.held(s)) this.hold = { until: s.tick + 2, triedAt: s.tick, released: false };
         }
+        if (this.hold && !this.casterNear(s)) this.hold.released = true;
         return this;
-    }
-
-    /** Whether a hit of now is a player's: one is near, and no monster at the bot's side that he stands away from. */
-    private byPlayer(s: BotWorldState, near: readonly NearbyPlayer[]): boolean {
-        if (near.length === 0) return false;
-        return attackers(s).length === 0 || near.some(o => (o.animId ?? -1) !== -1 || o.distance <= 1);
     }
 
     private see(o: NearbyPlayer): void {
@@ -173,9 +196,23 @@ export class PlayerAttack {
         return this.foes.size > 0 && s.tick - this.lastSign < PLAYER_QUIET_TICKS;
     }
 
-    /** The bot cannot walk. */
+    /** Somebody who may have cast the hold is still near enough for it to last. */
+    private casterNear(s: BotWorldState): boolean {
+        const all = [...this.foes].filter(([, f]) => f.holds);
+        const casters = new Set((all.length > 0 ? all : [...this.foes]).map(([index]) => index));
+        return s.nearbyPlayers.some(o => casters.has(o.index) && o.distance <= HOLD_REACH);
+    }
+
+    /** The bot cannot walk, as far as it is known. */
     held(s: BotWorldState): boolean {
-        return !!this.hold && s.tick < this.hold.until;
+        return !!this.hold && !this.hold.released && s.tick < this.hold.until;
+    }
+
+    /** Held, it is time to try a step: true once every HELD_TRY_TICKS. */
+    tries(s: BotWorldState): boolean {
+        if (!this.hold || s.tick - this.hold.triedAt < HELD_TRY_TICKS) return false;
+        this.hold.triedAt = s.tick;
+        return true;
     }
 
     /** One of them may still attack the bot where it stands. */
@@ -233,15 +270,30 @@ export class PlayerAttack {
         return missing >= heals || (p.hp <= blow && missing * 2 >= heals) ? food : null;
     }
 
+    /** Hitting him back counts against an Iron Man, and no guard clicks it off in the epilogue. */
+    private retaliateDue(s: BotWorldState): boolean {
+        if (!s.autoRetaliateEnabled) this.retaliateClicks = 0;
+        return (
+            !!s.autoRetaliateEnabled &&
+            this.retaliateClicks < MAX_RETALIATE_CLICKS &&
+            s.tick - this.retaliateAt >= RETALIATE_TRY_TICKS
+        );
+    }
+
     /** A click or a bite is due. */
     due(s: BotWorldState): boolean {
-        return this.on(s) && (this.clickDue(s) !== null || this.biteDue(s) !== null);
+        return this.on(s) && (this.clickDue(s) !== null || this.biteDue(s) !== null || this.retaliateDue(s));
     }
 
     /** Sends what is due, and waits for nothing. */
     *act(): Op<void> {
         const s = yield* ticks(0);
-        if (!this.on(s)) return;
+        if (!this.on(s) || !s.player || s.player.hp <= 0) return;
+        if (this.retaliateDue(s)) {
+            this.retaliateAt = s.tick;
+            this.retaliateClicks++;
+            yield* send({ type: 'clickComponent', componentId: RETALIATE_OFF, reason: 'auto retaliate off' });
+        }
         const index = this.clickDue(s);
         if (index !== null) {
             this.clickAt = s.tick;
@@ -266,13 +318,18 @@ export class PlayerAttack {
     get clickedAt(): number {
         return this.clickAt;
     }
+
+    /** Somebody else's click in this run, of the same landing time as its own. */
+    clicked(at: number): void {
+        this.clickAt = Math.max(this.clickAt, at);
+    }
 }
 
 const attacks = new WeakMap<object, PlayerAttack>();
 /** The run's record: one a context. */
 export function playerAttack(ctx: ActionContext): PlayerAttack {
     let a = attacks.get(ctx);
-    if (!a) attacks.set(ctx, (a = new PlayerAttack(index => !!ctx.prayerLanding?.(index))));
+    if (!a) attacks.set(ctx, (a = new PlayerAttack(index => !!ctx.prayerClicked?.(index))));
     return a;
 }
 
@@ -283,14 +340,25 @@ const exitsFrom = (s: BotWorldState) => {
     return EXITS.toSorted((a, b) => chebyshev(here, a) - chebyshev(here, b));
 };
 
-/** How a flight ended. `out`: out of the Wilderness; `shaken`: nobody attacks any more; `time`: neither within AWAY_TICKS. */
-export type Away = 'out' | 'shaken' | 'time';
+/** How a flight ended. `out`: out of the Wilderness; `shaken`: nobody attacks any more; `time`: neither within AWAY_TICKS; `died`. */
+export type Away = 'out' | 'shaken' | 'time' | 'died';
+
+/** Ticks at 0 HP before the bot stands in Lumbridge: "Oh dear, you are dead!" comes about 4 after the blow (death.rs2). */
+const DEATH_TICKS = 12;
 
 /**
  * Gets away from the players that attack: a teleport where the runes and the Wilderness level allow one, else the way out,
- * standing still only while held. Prays and eats on every tick through `playerAttack`.
+ * standing still only while held. Prays and eats on every tick through `playerAttack`. It never ends on the tick it began in:
+ * a caller that looks at the attack again would go round on the same state for ever.
  */
 export function* getAway(ctx: ActionContext, maxTicks = AWAY_TICKS): Op<Away> {
+    const start = ctx.state().tick;
+    const how = yield* flee(ctx, maxTicks);
+    if (ctx.state().tick === start) yield* ticks(1);
+    return how;
+}
+
+function* flee(ctx: ActionContext, maxTicks: number): Op<Away> {
     const attack = playerAttack(ctx);
     const start = ctx.state().tick;
     let exit = 0;
@@ -298,7 +366,11 @@ export function* getAway(ctx: ActionContext, maxTicks = AWAY_TICKS): Op<Away> {
     for (;;) {
         yield* attack.act();
         const s = ctx.state();
-        if (!s.player || s.player.hp <= 0) return 'time';
+        if (!s.player) return 'time';
+        if (s.player.hp <= 0) {
+            yield* wait('the respawn', x => (x.player?.hp ?? 0) > 0, DEATH_TICKS);
+            return 'died';
+        }
         if (!standsInWilderness(s)) return 'out';
         if (!attack.on(s) && !attack.reachable(s)) return 'shaken';
         const left = maxTicks - (s.tick - start);
@@ -314,18 +386,19 @@ export function* getAway(ctx: ActionContext, maxTicks = AWAY_TICKS): Op<Away> {
             if (ctx.state().tick === s.tick) yield* ticks(1);
             continue;
         }
-        if (attack.held(s)) {
+        const held = attack.held(s);
+        if (held && !attack.tries(s)) {
             yield* ticks(1);
             continue;
         }
         const exits = exitsFrom(s);
         const to = exits[exit % exits.length]!;
         const w = yield* walkTo(ctx, to.x, to.z, 3, {
-            maxTicks: Math.min(WALK_LEG_TICKS, left),
+            maxTicks: Math.min(held ? 1 : WALK_LEG_TICKS, left),
             reserveTicks: 0,
             done: x =>
                 attack.due(x) ||
-                attack.held(x) ||
+                (!held && attack.held(x)) ||
                 !standsInWilderness(x) ||
                 (!refused && escapeSpell(x) !== null) ||
                 (!attack.on(x) && !attack.reachable(x)),
@@ -378,7 +451,7 @@ export const playerAttackGuard = (whenAttacked: (s: BotWorldState) => WhenAttack
         const how = yield* getAway(run);
         const now = run.state().player;
         yield* log(`away (${how}) at (${now?.worldX},${now?.worldZ}), HP ${now?.hp}`);
-        if (goesOn && how !== 'time') return;
+        if (goesOn && (how === 'out' || how === 'shaken')) return;
         return { fail: `${who} attacked at ${where}; ${how} at HP ${now?.hp}`, code: 'attacked' };
     },
 });
@@ -386,6 +459,8 @@ export const playerAttackGuard = (whenAttacked: (s: BotWorldState) => WhenAttack
 /** The styles of the players that may be hitting the bot, by one state alone: the strongest first. */
 export function playerStyles(s: BotWorldState): PvpStyle[] {
     if (!standsInWilderness(s)) return [];
-    const near = s.nearbyPlayers.filter(o => skulled(o) && inReach(s, o) && (targetsBot(s, o) || recentlyHit(s)));
+    const near = recentlyHit(s)
+        ? hitters(s)
+        : s.nearbyPlayers.filter(o => skulled(o) && inReach(s, o) && targetsBot(s, o));
     return near.toSorted((a, b) => b.combatLevel - a.combatLevel).map(weaponStyle);
 }

@@ -509,6 +509,7 @@ export function* epilogue(
     const now = ctx.state();
     if (!now.player || !now.inGame) return null;
     const attack = playerAttack(ctx);
+    for (const c of more.landing ?? []) if (c.at <= now.tick) attack.clicked(c.at);
     if (!endangered(now) && !isPoisoned(now, poisonSeen) && !exposed(now) && !attack.on(now)) return null;
     // Set once an antipoison is drunk here, whatever the messages show yet.
     let cured = false;
@@ -559,7 +560,7 @@ export function* epilogue(
         if (!endangered(s) && !(recentlyHit(s) && !poisonOnly(s))) return null;
         const index = protectionAgainst(s);
         if (index === null || prayerActive(s, index) || s.tick - prayerSentAt < PRAYER_LAND_TICKS) return null;
-        return landing(s, index) ? null : index;
+        return landing(s, index) || ctx.prayerClicked?.(index) ? null : index;
     };
     const protect = function* (): Op<void> {
         const s = ctx.state();
@@ -569,6 +570,7 @@ export function* epilogue(
         const index = protectDue(s);
         if (index === null) return;
         prayerSentAt = s.tick;
+        attack.clicked(s.tick);
         if (!prayed.has(index)) yield* log(`epilogue: praying ${PRAYERS[index]}`);
         prayed.add(index);
         yield* send({ type: 'togglePrayer', prayerIndex: index, reason: `${PRAYERS[index]} on` });
@@ -659,7 +661,7 @@ export function* epilogue(
             const hp = p.hp;
             const how = yield* getAway(ctx, spare);
             for (const name of attack.leftOn(ctx.state())) prayed.add(prayerIndex(name)!);
-            prayerSentAt = attack.clickedAt;
+            prayerSentAt = Math.max(prayerSentAt, attack.clickedAt);
             actions.push(`got away from ${attack.who()} (${how}, hp ${hp} to ${ctx.state().player?.hp})`);
             continue;
         }
@@ -1015,6 +1017,8 @@ export async function runEpilogue(
         leave?: Leave;
         /** The run's own eat line (TaskResult.eatBelow or its `eatBelow` param). */
         eatBelow?: number;
+        /** The last prayer clicks of the run, which may still be landing (TaskResult.prayersOwed). */
+        landing?: readonly { name: string; at: number }[];
     } = {},
 ): Promise<Epilogue | null> {
     let startTick: number;
@@ -1055,6 +1059,7 @@ export async function runEpilogue(
             epilogue(ctx, opts.safe ?? null, progress, budget, opts.runStartTick, opts.poisonedAt, leave, false, {
                 eatBelow: opts.eatBelow,
                 overtimeTicks,
+                ...(opts.landing && { landing: opts.landing }),
             }),
             {
                 driver,

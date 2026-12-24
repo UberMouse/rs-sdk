@@ -624,6 +624,7 @@ describe('agility: wilderness course', () => {
                 params: { course: 'wilderness', laps: 3 },
                 timeline: world(attackedAt(p)).series(300),
                 react: wildernessReactor(),
+                walkWorld: noCrossings(),
             });
             expect(withoutWalks(r.sends).filter(s => !s.startsWith('Protect'))[0]).toBe(GATE);
             expect([r.result.status, r.result.code]).toEqual(['failed', 'attacked']);
@@ -636,6 +637,7 @@ describe('agility: wilderness course', () => {
             params: { course: 'wilderness', laps: 3 },
             timeline: world(attackedAt({ x: 3005, z: 10360, level: 0 })).series(300),
             react: wildernessReactor(),
+            walkWorld: noCrossings(),
         });
         expect(
             withoutWalks(r.sends)

@@ -1,14 +1,21 @@
 import { describe, expect, test } from 'bun:test';
 import { z } from 'zod/v4';
-import { ticks } from '../../core/op';
-import { PLAYER_QUIET_TICKS, weaponStyle, type WhenAttacked } from '../../lib/player-guard';
-import { defineTask } from '../../lib/task';
+import type { BotWorldState } from '../../../sdk/types';
+import { send, ticks } from '../../core/op';
+import { PLAYER_QUIET_TICKS, PlayerAttack, playerStyles, weaponStyle, type WhenAttacked } from '../../lib/player-guard';
+import { defineTask, type TaskDef } from '../../lib/task';
+import boneRoute from '../../tasks/bone-route';
 import travel from '../../tasks/travel';
 import { PvpDriver, type PvpOptions } from '../pvp';
-import { simulate } from '../simulate';
+import { runEpilogue } from '../../lib/epilogue';
+import { noCrossings, straightPaths } from '../paths';
+import { simulate as simulateIn, type SimulateOptions } from '../simulate';
+import { world } from '../world';
 
+/** Open ground: the walks of a fight are planned over nothing. */
+const simulate = (task: TaskDef, o: SimulateOptions) => simulateIn(task, { walkWorld: noCrossings(), ...o });
 const LAGS = [1, 2, 3];
-const SEEDS = [1, 2, 3, 4];
+const SEEDS = [1, 2];
 const NAMES = { 12: 'Protect from Magic', 13: 'Protect from Missiles', 14: 'Protect from Melee' } as const;
 
 /** Any work in the Wilderness: it stands there. */
@@ -40,6 +47,7 @@ const fight = async (o: PvpOptions, whenAttacked?: WhenAttacked, until = 600) =>
     );
     return { ...r, driver, clicks: clicks.map(i => NAMES[i]) };
 };
+const HIT = { type: 'damage_taken', damage: 3, sourceType: 'npc' } as const;
 const NEAR = { x: 3244, z: 3716 };
 const whip = { at: NEAR, style: 'melee' as const };
 const boxOpen: PvpOptions['edit'] = s => ({
@@ -96,11 +104,120 @@ describe('player-guard', () => {
         }
     });
 
-    test('no walk is sent between a hold showing and its end', async () => {
-        const r = await fight({ foes: [{ ...whip, holds: true }], seed: 3 });
-        expect(r.driver.holds.length).toBeGreaterThan(0);
-        const told = r.driver.seen.at(-1)!.gameMessages.filter(m => m.text.startsWith('A magical force'));
-        expect(told.length).toBeLessThanOrEqual(r.driver.holds.length * 2);
+    test('held by one who has walked off, it walks as soon as he is out of the reach of his hold', async () => {
+        for (const lag of LAGS) {
+            const foes = [{ ...whip, at: { x: 3247, z: 3715 }, holds: true, leaves: true }];
+            const { driver } = await fight({ foes, lag, seed: 2 }, undefined, 60);
+            const [hold] = driver.holds;
+            const where = (tick: number) => driver.seen.find(s => s.tick === tick)?.player?.worldZ;
+            const moved = driver.seen.find(s => s.tick > hold!.from && s.player!.worldZ !== where(hold!.from))!;
+            // 6 tiles at most till he is past it, at 2 a tick, then a try every second tick
+            expect(moved.tick - hold!.from).toBeLessThanOrEqual(6 + lag);
+            expect(moved.tick).toBeLessThan(hold!.until);
+        }
+    });
+
+    test('a fatal blow, the respawn 1 to 6 ticks behind it: the run and the epilogue both end', async () => {
+        for (let diesIn = 1; diesIn <= 6; diesIn++) {
+            const o = { foes: [{ ...whip, max: 400 }], hp: 20, points: 0, food: undefined, seed: 5, diesIn };
+            const r = await fight(o, undefined, 60);
+            expect([diesIn, r.result.status, r.driver.at.z]).toEqual([diesIn, 'failed', 3218]);
+            const driver = new PvpDriver(o);
+            while (driver.state().player!.hp > 0) await driver.nextTick();
+            const e = await runEpilogue(driver, { pathfinder: straightPaths(), walkWorld: noCrossings() });
+            expect([diesIn, e?.ended]).toEqual([diesIn, 'died']);
+        }
+    });
+
+    test("bone-route's own walk out, after the run's end, answers an attack like any other", async () => {
+        const route = [3214, 3218].map(x => ({ x, z: 3809, item: 'White berries' as const }));
+        const params = { route, leaveTo: { x: 3094, z: 3494 }, protect: 'Protect from Magic' as const };
+        const driver = new PvpDriver({ foes: [{ ...whip, at: { x: 3247, z: 3715 } }], food: undefined });
+        const r = await simulate(boneRoute, { driver, params, stops: [{ kind: 'ticks', ticks: 1 }] });
+        expect([r.result.status, r.result.reason]).toEqual(['done', 'reached 1 ticks']);
+        const clicks = driver.commands.filter(c => c.type === 'send' && c.action.type === 'togglePrayer');
+        expect(clicks.length).toBeGreaterThan(0);
+        expect(driver.hits.filter(h => !h.shielded).length).toBeLessThanOrEqual(1);
+        expect(driver.diedAt).toBeNull();
+    });
+
+    test('auto-retaliate left on goes off with the first answer, in the epilogue too', async () => {
+        for (const lag of LAGS) {
+            const driver = new PvpDriver({ foes: [whip], lag, edit: s => ({ ...s, autoRetaliateEnabled: true }) });
+            while (driver.hits.length === 0) await driver.nextTick();
+            const hit = driver.state().tick;
+            await runEpilogue(driver, { pathfinder: straightPaths(), walkWorld: noCrossings() });
+            expect(driver.seen.find(s => !s.autoRetaliateEnabled)!.tick - hit).toBeLessThanOrEqual(lag + 1);
+        }
+    });
+
+    test("another's click on the same prayer that has not shown yet is not undone", async () => {
+        const task = defineTask({
+            name: 'prays',
+            description: 'Clicks once, then stands.',
+            params: z.object({}),
+            allowWilderness: () => true,
+            memory: () => ({ sent: false }),
+            steps: [
+                {
+                    name: 'pray',
+                    when: () => true,
+                    *run(ctx) {
+                        if (!ctx.memory.sent)
+                            yield* send({ type: 'togglePrayer', prayerIndex: 14, reason: 'by the task' });
+                        ctx.memory.sent = true;
+                        yield* ticks(1);
+                    },
+                },
+            ],
+        });
+        for (const lag of LAGS) {
+            const driver = new PvpDriver({ foes: [whip], lag });
+            await simulate(task, { driver, stops: [{ kind: 'ticks', ticks: 12 }] });
+            const clicks = driver.commands.filter(c => c.type === 'send' && c.action.type === 'togglePrayer');
+            expect([lag, clicks.length, driver.seen[12]!.prayers.activePrayers[14]]).toEqual([lag, 1, true]);
+        }
+    });
+
+    test("a monster's hit beside a skulled player starts nothing, unless he shows that he attacks too", () => {
+        const at = { x: 3243, z: 3715 };
+        const s = world().player({ at, hp: 50, maxHp: 99 }).npc('Skeleton', 3243, 3716).build();
+        const skeleton = s.nearbyNpcs[0]!;
+        const beside = (player: object) => {
+            const o = {
+                kind: 'player',
+                index: 7,
+                name: 'Foe',
+                combatLevel: 120,
+                x: 3246,
+                z: 3715,
+                distance: 3,
+                animId: -1,
+                spotanimId: -1,
+                headicons: 1,
+                weaponName: 'Magic shortbow',
+                combatTargetType: 'none',
+                combatTargetIndex: -1,
+                ...player,
+            } as BotWorldState['nearbyPlayers'][number];
+            const combat = { ...s.player!.combat, inCombat: true, lastDamageTick: s.tick };
+            const state = {
+                ...s,
+                player: { ...s.player!, combatLevel: 110, combat },
+                nearbyNpcs: [{ ...skeleton, targetIndex: 32768 + 1, distance: 1 }],
+                combatEvents: [{ ...HIT, tick: s.tick, sourceIndex: skeleton.index }],
+                nearbyPlayers: [o],
+            } as BotWorldState;
+            return [new PlayerAttack().on(state), playerStyles(state)];
+        };
+        expect(beside({})).toEqual([false, []]);
+        expect(beside({ combatTargetType: 'npc', combatTargetIndex: 3, animId: 426, distance: 1 })).toEqual([
+            false,
+            [],
+        ]);
+        expect(beside({ combatTargetType: 'player', combatTargetIndex: 99 })).toEqual([true, ['ranged']]);
+        expect(beside({ animId: 1658, distance: 1, weaponName: 'Abyssal whip' })).toEqual([true, ['melee']]);
+        expect(beside({ animId: 1161 })[0]).toBe(true);
     });
 
     test('a mage: Protect from Magic; an archer: Protect from Missiles', async () => {

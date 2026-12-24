@@ -591,6 +591,7 @@ function withEpilogue(
                 safe: safe.spot(),
                 poisonedAt: safe.poisonedAt?.(),
                 eatBelow: eatLineOf(result),
+                ...(result.prayersOwed && { landing: result.prayersOwed }),
                 ...(runStartTick !== null && { runStartTick }),
                 ...((signalPath || (result.status === 'done' && !leaving)) && { budgetTicks: SIGNAL_EPILOGUE_TICKS }),
                 ...(leaving && {

@@ -17,6 +17,7 @@ import { log, type Op, type Outcome, send, ticks, wait } from '../core/op';
 import { clientSince } from '../lib/client-clock';
 import { mayTake } from '../lib/ground-owner';
 import { findFood, foodCount, isFood, type TaskGuard } from '../lib/interrupts';
+import { getAway, playerAttack } from '../lib/player-guard';
 import { FLICK_PRAYERS } from '../lib/prayer-flick';
 import { defineTask, type TaskContext } from '../lib/task';
 import { chebyshev, countItems, exactName, TICK_MS } from '../lib/util';
@@ -355,16 +356,23 @@ function protectGuard(p: P, protect: string): TaskGuard {
 function* leave(ctx: Ctx): Op<void> {
     const to = ctx.params.leaveTo;
     const lives = ctx.state().player?.respawnCount;
+    const attack = playerAttack(ctx);
     let why = `still walking after ${LEAVE_LEGS} legs`;
     for (let leg = 0; leg < LEAVE_LEGS && inWilderness(ctx.state()); leg++) {
         const s = ctx.state();
         if ((s.player?.hp ?? 0) <= 0) break;
+        if (attack.on(s)) {
+            const how = yield* getAway(ctx);
+            if (how !== 'died' && how !== 'time') continue;
+            why = `a player attacked: ${how}`;
+            break;
+        }
         const food = s.player!.hp < s.player!.maxHp * LEAVE_EAT_FRACTION ? findFood(s) : undefined;
         if (food) yield* eat(ctx, food, EAT_ATTEMPT_TICKS);
         const before = chebyshev(pos(ctx.state()), to);
         // Past the dragon the prayer only drains.
         if (ctx.params.protect && !nearSpawn(ctx.state(), ctx.params.route)) yield* protectOff(ctx);
-        const walked = yield* walkTo(ctx, to.x, to.z, 3, { maxTicks: LEAVE_LEG_TICKS });
+        const walked = yield* walkTo(ctx, to.x, to.z, 3, { maxTicks: LEAVE_LEG_TICKS, done: x => attack.on(x) });
         if (walked.ok || timedOutAdvancing(walked, before, chebyshev(pos(ctx.state()), to))) continue;
         why = walked.message;
         yield* ticks(1);
