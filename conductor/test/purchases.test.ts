@@ -99,7 +99,7 @@ const SKILLS =
 const START = SKILLS.reduce(
     (w, skill) => w.skill(skill, 85),
     world()
-        .player({ at: { x: 3000, z: 3400 } })
+        .player({ at: { x: 3000, z: 3400 }, hp: 85, maxHp: 85 })
         .inv('Coins', 100_000),
 ).build();
 

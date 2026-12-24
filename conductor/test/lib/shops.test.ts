@@ -102,6 +102,21 @@ describe('the next shop', () => {
         expect(next(visit('Betty', BETTY, 'Earth rune', 6), { onward: foot })).toBe('Aubury');
     });
 
+    test('is over the mountain on the way back for Shears alone', () => {
+        const KHAZARD = { x: 2641, z: 3171 };
+        const east = { from: FALADOR, onward: KHAZARD };
+        expect(
+            nextShop(visit('Shop keeper', KHAZARD, 'Shears'), look(visit('Shop keeper', KHAZARD, 'Shears'), [], east))
+                ?.at,
+        ).toMatchObject(FALADOR);
+        const jug = visit('Shop keeper', KHAZARD, 'Jug');
+        const back = nextShop(jug, look(jug, [], east));
+        expect(back?.at?.x ?? 0).toBeLessThan(2839);
+        // the way there is not
+        const west = visit('Shop keeper', KHAZARD, 'Shears');
+        expect(next(west, { from: KHAZARD })).toBeUndefined();
+    });
+
     test('is none after two others were found bare too', () => {
         const hammer = visit('Shop keeper', RIMMINGTON, 'Hammer');
         const gone = bareAt(hammer);

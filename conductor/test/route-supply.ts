@@ -1,3 +1,4 @@
+import { staticParams } from '../lib/plan';
 // The supply walk of a fresh-account route: runs nothing, but carries what each leg is guaranteed to leave behind to the
 // next one and reports every plan need that nothing earlier supplies. It asks the plan's own predicates and needs, not
 // a model of its own: `requires`, `needs`, `bankNeeds`, `kit` and buy phases' coins.
@@ -301,7 +302,7 @@ const plain = (name: string) => name.replace(/^\^|\$$/g, '');
 function gathered(def: PlanDef): [string, number][] {
     return def.phases.flatMap(phase => {
         if (phase.task.name === 'bank') return [];
-        const p = asParams(phase.params);
+        const p = asParams(staticParams(phase));
         const counted = (list: unknown) =>
             entries(list).flatMap(e => (text(e.item) ? [[plain(e.item), Number(e.count) || 1] as const] : []));
         const named = [
@@ -347,7 +348,7 @@ function itemNames(plans: PlanDef[]): string[] {
             if (text(n.item)) names.add(n.item);
         for (const [n] of gathered(def)) names.add(n);
         for (const phase of def.phases)
-            for (const e of entries(asParams(phase.params).withdraw)) if (text(e.item)) names.add(e.item);
+            for (const e of entries(asParams(staticParams(phase)).withdraw)) if (text(e.item)) names.add(e.item);
     }
     return [...names];
 }
@@ -470,7 +471,7 @@ export function walkRoute(
         let cost = 0;
         for (const phase of def.phases) {
             if (phase.task.name !== 'shop') continue;
-            const p = asParams(phase.params);
+            const p = asParams(staticParams(phase));
             for (const e of entries(p.buy)) {
                 if (!text(e.item)) continue;
                 const count = (Number(e.count) || 1) - have(account.items, e.item);

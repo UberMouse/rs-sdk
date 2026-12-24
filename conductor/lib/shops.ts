@@ -125,8 +125,8 @@ const PRICE_LIMIT = 3;
 export const PATIENCE_TICKS = 200;
 /** A bot runs two tiles a tick. */
 const RUN = 2;
-/** Not gone on for: with Harry's Harpoon sold the plan catches lobsters and asks him again (plans/food-stock.ts). */
-const STAY = new Set(['harpoon']);
+/** Not gone on for: with Harry's Harpoon sold the plan catches lobsters and asks him again, for the pot too (plans/food-stock.ts). */
+const STAY = new Set(['harpoon', 'lobster pot']);
 /** Shops a purchase goes on to at most: with a general store's and two more shelves bare, others are buying that item everywhere. */
 const MOST_OTHERS = 2;
 /**
@@ -139,14 +139,20 @@ const wolves = (t: At) => !t.level && t.x >= WOLVES.x1 && t.x <= WOLVES.x2 && t.
 
 const hardy = (a: Account) => (a.levels.defence ?? 1) >= 60 && currentLevel(a, 'hitpoints') >= 50;
 
+/**
+ * Worth the walk back over it even so: without Shears the route stands still, no shop west of the mountain has other ones, and the way
+ * to Falador's is not over it. Played twice at 38 and 42 Hitpoints, Defence 1, back over the mountain without a hit.
+ */
+const BACK_ANYWAY = new Set(['shears']);
+
 const ways = new Map<string, number | undefined>();
 /** Run ticks from `from` to where `to` is traded with; undefined where no walk gets there, or it is over the mountain and not for this account. */
-function walkTicks(from: At, to: At, account: Account): number | undefined {
+function walkTicks(from: At, to: At, account: Account, anyway = hardy(account)): number | undefined {
     const key = JSON.stringify([
         from,
         to,
         account.levels,
-        hardy(account),
+        anyway,
         // no toll is dearer (875, wiki/world.json): what a purse has over it opens no other way
         Math.min(account.coins, 875),
         [...(account.held ?? [])],
@@ -167,7 +173,7 @@ function walkTicks(from: At, to: At, account: Account): number | undefined {
         start && nearestWay(start, around(to, 2), { ...search, ...(shut && { shut }) })?.runTicks;
     let ticks = way();
     // the bot walks the shortest way: a longer one around the wolves is not what it would take
-    const past = !hardy(account) && Math.min(from.x, to.x) <= WOLVES.x2 && Math.max(from.x, to.x) >= WOLVES.x1;
+    const past = !anyway && Math.min(from.x, to.x) <= WOLVES.x2 && Math.max(from.x, to.x) >= WOLVES.x1;
     if (past && way(wolves) !== ticks) ticks = undefined;
     ways.set(key, ticks);
     return ticks;
@@ -226,7 +232,9 @@ function nearest(left: ReturnType<typeof others>, visit: Visit, { from, onward, 
         if (least >= limit) break;
         const account = affords(s, { ...visit, buy }, a);
         const there = account && walkTicks(from, s.at, account);
-        const back = there !== undefined && there < limit ? walkTicks(s.at, onward ?? visit.at!, account!) : undefined;
+        const anyway = hardy(a) || buy.every(b => BACK_ANYWAY.has(b.item.toLowerCase()));
+        const back =
+            there !== undefined && there < limit ? walkTicks(s.at, onward ?? visit.at!, account!, anyway) : undefined;
         if (back === undefined || there! + back >= limit) continue;
         limit = there! + back;
         best = { s, buy, ticks: limit };

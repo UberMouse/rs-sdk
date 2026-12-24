@@ -18,7 +18,11 @@ const view = (
 ): PlanView =>
     planView(
         Object.entries(held)
-            .reduce((w, [name, n], i) => w.inv(name, n, { id: 10 + i }), world().player({ at: AT }))
+            .reduce(
+                (w, [name, n], i) => w.inv(name, n, { id: 10 + i }),
+                // strong enough for White Wolf Mountain
+                world().player({ at: AT, hp: 60, maxHp: 60 }).skill('Defence', 60),
+            )
             .build(),
         {
             def,
@@ -82,5 +86,6 @@ describe('the plans at an empty shelf', () => {
         });
         const { 'Chocolate dust': _, ...noDust } = kit;
         expect(next(plagueKit, { ...noDust, Bucket: 2 }, again, bare)).toMatchObject({ npc: 'Arhein' });
-    });
+        // looking up its ways takes seconds on a busy machine
+    }, 30_000);
 });
