@@ -770,7 +770,7 @@ describe('watchtower from every state of a run', () => {
             acts: {
                 ...watchtower.acts,
                 berry: (x, p) => {
-                    if (tries++ < 3) throw new Error('waited 300 ticks for Jangerberries');
+                    if (tries++ < 3) throw new Error('no Jangerberries came');
                     pickup!(x, p);
                 },
             },

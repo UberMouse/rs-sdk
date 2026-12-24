@@ -9,6 +9,7 @@
 import { exact } from '@conductor/lib/intents';
 import { levelAtLeast } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
+import { PROVEN_TICKS } from '@conductor/lib/spawn-proof';
 import { healsAfterDeath, fishLeft, toHeal } from '@conductor/plans/lib/after-death';
 import { one, topUp, type Withdraw } from '@conductor/plans/lib/phases';
 import { free, heldId, praying } from '@conductor/plans/lib/quest-facts';
@@ -680,7 +681,7 @@ export default questSteps(ID, {
                 {
                     area: { x: 2513, z: 3085, radius: 7 },
                     items: [{ item: BERRY, tiles: BERRIES }],
-                    maxWaitTicks: 300,
+                    maxWaitTicks: PROVEN_TICKS + 40, // a berry that lies there already is watched for PROVEN_TICKS first
                 },
                 [grewHelped, berryDue, not(putOff), free.some],
                 { retry: 12 },
