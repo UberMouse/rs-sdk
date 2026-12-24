@@ -28,7 +28,7 @@ const FILES: Record<string, string> = {
 
 const git = (repo: string, ...args: string[]) => {
     const run = Bun.spawnSync(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: repo });
-    if (run.exitCode !== 0) throw new Error(run.stderr?.toString());
+    if (run.exitCode !== 0) throw new Error(String(run.stderr));
     return run.stdout.toString().trim();
 };
 const put = (repo: string, file: string, text: string) => {
