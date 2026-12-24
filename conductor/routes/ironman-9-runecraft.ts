@@ -11,6 +11,7 @@ import type { PlanView } from '@conductor/lib/plan';
 import { tripUnderWay } from '@conductor/plans/body-runecraft';
 import { defineRoute } from '@conductor/lib/route';
 import { ownedHp } from '@conductor/lib/food';
+import { MAX_XP } from '@conductor/lib/xp';
 import {
     GOUTWEED_EATEN,
     herbloreDone,
@@ -72,6 +73,9 @@ function herbloreCoins(v: PlanView): number {
     return laws + shoppingCoins(v);
 }
 
+/** Vials, newts and chocolate for the rest of Herblore: 3,766 coins for 328,830 XP, and 245 to 891 for the last 310,000 (2026-12-23 and 24). */
+const COINS_AN_XP = 0.012;
+
 /** What the walks after the Guild visit leave of the loop's runes: what counts as bought. */
 const LEFT = {
     keep: [
@@ -100,7 +104,7 @@ export default defineRoute({
             plan: 'goutweed-potions',
             // asked once Slayer is over, whose casts leave more or less of the Laws
             coins: herbloreCoins,
-            spends: 28_000,
+            spends: v => Math.ceil((MAX_XP - xpOf(v, 'Herblore')) * COINS_AN_XP),
             spells: false, // it counts its casts itself
             wants: ['no-laws'], // played again once the Guild has some
             prep: [

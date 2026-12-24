@@ -4,6 +4,7 @@
 import type { ItemSpec } from '@conductor/lib/intents';
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
+import { costAt } from '@conductor/lib/shop-stock';
 import { upTo } from '@conductor/plans/lib/phases';
 import { spendable } from '@conductor/lib/purse';
 import { buyEntries, EMPTY_SHELF, GUILD_STORE, owned, runePrice } from '@conductor/plans/lib/ironman';
@@ -54,8 +55,30 @@ const visited = (v: PlanView) => v.runs('buy') > 0;
 export interface VisitOptions {
     /** Coins left alone beside what the later legs state as theirs (`PlanView.purse`): of a leg that would go on with fewer. */
     keep?: (v: PlanView) => number;
+    /** Bought last, with the coins no later leg may take: `count` more of `item` are of use. Nothing outside a route. */
+    more?: { item: string; count: (v: PlanView) => number };
     /** What stays in the pack besides the Coins and the runes bought: the next leg's kit. */
     stays?: readonly Exclude<ItemSpec, RegExp>[];
+}
+
+const TITLE = 'Magic Guild Store';
+/** The phase that buys `VisitOptions.more`: only in a plan that has some. */
+const MORE = 'buy-more';
+/** Fewer than this are not worth opening the store again for. */
+const LEAST_MORE = 3;
+/** How many of `more` the coins that nobody else needs pay for, at the shelf as the visit's own purchase left it. */
+function moreToBuy(v: PlanView, more: NonNullable<VisitOptions['more']>): number {
+    const shelf = v.shelf(TITLE, more.item)?.count ?? 0;
+    if (v.purse.others === undefined || shelf === 0) return 0;
+    const coins = Math.min(v.coins, owned(v, 'Coins') - Math.max(v.purse.others, v.purse.keep));
+    let n = 0;
+    let over = Math.min(shelf, Math.max(0, more.count(v))) + 1;
+    while (over - n > 1) {
+        const mid = Math.floor((n + over) / 2);
+        if (costAt(TITLE, more.item, mid, shelf) <= coins) n = mid;
+        else over = mid;
+    }
+    return n < LEAST_MORE ? 0 : n;
 }
 
 /** `wants` in the order they are bought: with few coins or a dear shelf the last get what is left. */
@@ -65,13 +88,30 @@ export function guildRunes(name: string, description: string, wants: Runes, o: V
     const coinsBanked = (v: PlanView) => (v.bank('Coins') ?? 0) > kept(v);
     /** Coins the pack holds of what later legs need. */
     const keptHeld = (v: PlanView) => v.coins - spendable(v, kept(v));
+    /** The visit's own runes come first. A purchase just made is not counted as a run yet when `until` is asked. */
+    const bought = (v: PlanView) => runesMet(v, wants) || visited(v);
+    const moreDue = (v: PlanView) =>
+        o.more !== undefined && inStore(v) && bought(v) && v.runs(MORE) === 0 && moreToBuy(v, o.more) > 0;
     return definePlan({
         name,
         description,
         requires: { 'Magic 66+ (the Guild door)': v => v.level('Magic') >= 66 },
         progress: v => `${v.coins}|${Object.keys(wants).map(r => owned(v, r))}`,
-        until: v => known(v) && (runesMet(v, wants) || visited(v)),
+        until: v => known(v) && bought(v) && !moreDue(v),
         phases: [
+            ...(o.more
+                ? [
+                      phase(
+                          shop,
+                          (v: PlanView) => ({
+                              npc: 'Magic Store owner',
+                              buy: buyEntries(o.more!.item, moreToBuy(v, o.more!)),
+                              patience: 0,
+                          }),
+                          { name: MORE, when: moreDue, onFail: 'continue' },
+                      ),
+                  ]
+                : []),
             phase(
                 bank,
                 (v: PlanView) => ({

@@ -193,6 +193,18 @@ export class OwedPrayers {
         return this.left(s).some(o => prayerIndex(o.name) === index && since(o, s) < LAND_TICKS);
     }
 
+    /** Every prayer click this run sends, whoever sends it: the last of each prayer. */
+    private readonly clicks = new Map<number, number>();
+    sent(index: number, tick: number): void {
+        this.clicks.set(index, tick);
+    }
+
+    /** Prayer `index` was clicked less than LAND_TICKS ago, in this run or, as far as it was told, before it. */
+    clicked(index: number, s: BotWorldState): boolean {
+        const age = s.tick - (this.clicks.get(index) ?? -Infinity);
+        return (age >= 0 && age < LAND_TICKS) || this.landing(index, s);
+    }
+
     private due(s: BotWorldState): OwedPrayer[] {
         const left = this.left(s);
         const quiet = !isAttacked(s);
@@ -215,6 +227,7 @@ export class OwedPrayers {
     /** Clicks off what the runs before left on, beside whatever the run does. */
     readonly guard: TaskGuard = {
         name: PRAYER_OFF,
+        clicksPrayer: true,
         policy: 'suspend',
         episode: () => ({}),
         when: s => this.due(s).length > 0,

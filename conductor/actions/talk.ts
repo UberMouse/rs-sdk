@@ -63,9 +63,13 @@ type ConverseResult =
 
 /** How far a conversation has got, kept by the caller so a cut-off step resumes the same dialog. */
 export interface TalkProgress {
-    /** Choices answered so far. */
+    /** Choices answered or passed over so far: where in the list the conversation is. */
     answered: number;
 }
+
+/** A choice to answer: always asked, or one the script may leave out (`maybe`), passed over when a later one is asked. */
+export type Answer = RegExp | { maybe: RegExp };
+const patternOf = (a: Answer): RegExp => (a instanceof RegExp ? a : a.maybe);
 
 const optionTexts = (d: DialogState) => d.options.map(o => `"${cleanText(o.text)}"`).join(' | ') || '(none)';
 
@@ -106,7 +110,8 @@ export function* startTalk(ctx: ActionContext, npc: NearbyNpc, option: RegExp = 
  * next of `choices` that matches one of its options (tested on the text without colour tags). `ok` when
  * the dialog has closed (and stayed closed REOPEN_GRACE_TICKS) after every choice was answered; with `npc`, the
  * name of the NPC being talked to, at once when its chat is known to close for good. With choices left it gets
- * CHOICE_REOPEN_TICKS to open again.
+ * CHOICE_REOPEN_TICKS to open again. A `maybe` choice is passed over when the page offers what a choice after it asks
+ * for; the page must still answer to one of them.
  * `missing-option` is a choice with no option matching the next pattern, `unexpected-choice` one
  * offered after the last was answered; both name the options. `closed-early` is the dialog closing with
  * choices left; `stuck` a page that did not move PAGE_STALL_LIMIT clicks in a row (or MAX_CLICKS in all).
@@ -117,7 +122,7 @@ export function* startTalk(ctx: ActionContext, npc: NearbyNpc, option: RegExp = 
  */
 export function* converse(
     ctx: ActionContext,
-    choices: readonly RegExp[],
+    choices: readonly Answer[],
     progress: TalkProgress,
     burst = BURST_DEFAULT,
     npc?: string,
@@ -131,15 +136,17 @@ export function* converse(
     while (true) {
         if (!s.dialog.isOpen) {
             const answered = progress.answered >= choices.length;
+            // A `maybe` still to come may never be asked: the dialog closing for good is then the end as well.
+            const optional = choices.slice(progress.answered).every(c => !(c instanceof RegExp));
             const over = answered && npc !== undefined && CLOSES_FOR_GOOD.has(npc);
             const grace = !answered ? CHOICE_REOPEN_TICKS : over ? 0 : REOPEN_GRACE_TICKS;
             const w = yield* wait('dialog open again', st => st.dialog.isOpen, grace);
             if (w.kind === 'timeout') {
-                if (answered) return { ok: true, answered: progress.answered };
+                if (optional) return { ok: true, answered: progress.answered };
                 return {
                     ok: false,
                     reason: 'closed-early',
-                    message: `the dialog closed after ${progress.answered} of ${choices.length} choices (next: ${choices[progress.answered]})`,
+                    message: `the dialog closed after ${progress.answered} of ${choices.length} choices (next: ${patternOf(choices[progress.answered]!)})`,
                 };
             }
             s = w.state;
@@ -155,21 +162,28 @@ export function* converse(
         const d = s.dialog;
         let index: number;
         if (d.options.length > 1) {
-            const expected = choices[progress.answered];
-            if (!expected)
+            // The choices this page may answer to: the next one, and past each `maybe` the one after it.
+            const left = choices.slice(progress.answered);
+            const required = left.findIndex(c => c instanceof RegExp);
+            const expected = (required < 0 ? left : left.slice(0, required + 1)).map(patternOf);
+            if (expected.length === 0)
                 return {
                     ok: false,
                     reason: 'unexpected-choice',
                     message: `a choice came after all ${choices.length} were answered: ${optionTexts(d)}`,
                 };
-            const option = d.options.find(o => expected.test(cleanText(o.text)));
+            const offered = (p: RegExp) => d.options.find(o => p.test(cleanText(o.text)));
+            const passed = expected.findIndex(p => offered(p));
+            const option = passed < 0 ? undefined : offered(expected[passed]!);
             if (!option)
                 return {
                     ok: false,
                     reason: 'missing-option',
-                    message: `no option matching ${expected} (choice ${progress.answered + 1} of ${choices.length}); the dialog offers ${optionTexts(d)}`,
+                    message: `no option matching ${expected.join(' or ')} (choice ${progress.answered + 1} of ${choices.length}); the dialog offers ${optionTexts(d)}`,
                 };
             index = option.index;
+            for (const p of expected.slice(0, passed)) yield* log(`dialog: ${p} was not asked`);
+            progress.answered += passed;
             yield* log(`dialog: choosing "${cleanText(option.text)}"`);
         } else {
             if (d.options.length === 0) {

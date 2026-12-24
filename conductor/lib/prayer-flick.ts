@@ -319,6 +319,7 @@ export function prayerFlickGuard(
     flickers.set(key, click);
     return {
         name: PRAYER_FLICK,
+        clicksPrayer: true,
         policy: 'suspend',
         episode: () => ({}),
         // The guard is checked several times a tick (between steps and in waits): the period also stops a second fire in one tick.

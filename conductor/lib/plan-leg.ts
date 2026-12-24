@@ -84,7 +84,7 @@ export interface PlanLegContext {
     killed(): boolean;
     /** Each result the run holds as it goes (the plan's own, then with its epilogue, then with its floor check). */
     onResult(result: PlanResult): void;
-    /** The epilogue after the plan, before the floor check (run-task's `withEpilogue`, gated as the caller wants it). */
+    /** The epilogue after the plan, before the floor check (live-run/epilogue.ts, gated as the caller wants it). */
     epilogue?(result: PlanResult, append: (event: Record<string, unknown>) => void): Promise<TaskResult>;
     print(line: string): void;
     warn(msg: string): void;

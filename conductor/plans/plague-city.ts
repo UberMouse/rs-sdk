@@ -106,9 +106,15 @@ export const kitShort = (v: PlanView, item: string): number => {
     return Math.max(0, 1 - v.inv(item));
 };
 const MASK = 'Gas mask';
-/** Alrena gives it once: one the bank does not hold either is not looked for. */
-const maskShort = (v: PlanView) =>
-    says(/has given me a Gasmask/)(v) && !hasMask(v) && !freed(v) && v.bank(MASK) !== 0 ? 1 : 0;
+const maskGone: Cond = all(says(/has given me a Gasmask/), not(hasMask), not(freed));
+const maskShort = (v: PlanView) => (maskGone(v) && v.bank(MASK) !== 0 ? 1 : 0);
+/**
+ * A death took it: Alrena's cupboard gives a spare at any stage from the first mask on, to an account that has none held, worn or
+ * banked (cupboard.rs2).
+ */
+const maskLost: Cond = v => maskGone(v) && v.bank(MASK) === 0;
+/** In the house of Edmond and Alrena. */
+const CUPBOARD: [number, number] = [2574, 3334];
 const lackedNow = (v: PlanView) => [
     ...Object.keys(PLAGUE_KIT).map(item => ({ item, count: kitShort(v, item) })),
     { item: MASK, count: maskShort(v) },
@@ -167,7 +173,7 @@ export default questSteps(ID, {
         ),
         // --- the kit, when other legs have banked it since plague-kit: before the ground is dug, as no bank lies behind the wall ---
         stage(
-            [on, kitLacks],
+            [on, any(kitLacks, maskLost)],
             op('mud-pile-kit', 'Mud pile', 'Climb', [2561, 9738, 2], sewer, { until: east }),
             raw(c => [
                 bankAt(
@@ -194,6 +200,16 @@ export default questSteps(ID, {
                 ),
                 ...kitShopping(kitShort, staged(c, any(east, elsewhereBelow)), 'kit-'),
             ]),
+            // the search finds it open, or fails and the next step opens it
+            search('mask-search', 'Cupboard', CUPBOARD, [maskLost, any(east, elsewhereBelow)], {
+                on: CUPBOARD,
+                skip: 6,
+                obtains: [MASK],
+            }),
+            open('mask-cupboard', 'Cupboard', CUPBOARD, [maskLost, any(east, elsewhereBelow)], {
+                on: CUPBOARD,
+                skip: 6,
+            }),
         ),
         go('to-garden', [2575, 3333], [on, elsewhereBelow], { tol: 8 }),
         stage(

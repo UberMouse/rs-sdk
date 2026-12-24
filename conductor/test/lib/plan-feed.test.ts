@@ -363,13 +363,64 @@ describe('the food the plan needs', () => {
         expect(seen.bank.get('Swordfish')! + held().length).toBe(fish - eaten);
     });
 
-    test('poisoned and near death nothing is left, and it eats until it is well', async () => {
+    // At 20 and at 40 the low-HP guard would end the walk, and the plan with it.
+    test.each([14, 20, 40])(
+        'poisoned with no food at %i Hitpoints nothing is left, and it eats until it is well',
+        async hp => {
+            const def = plan({ healAtBank: lostCity.healAtBank });
+            const at = { hp, poisoned: true, bank: { Swordfish: 15 }, limit: 80 };
+            for (const record of [undefined, null]) {
+                const { seen, r } = await play(at, def, record);
+                expect(seen.hp()).toBeGreaterThanOrEqual(85);
+                expect(r.result.reason).toBe('plan until met');
+            }
+        },
+    );
+
+    test('poisoned, the food over what the plan needs goes first, and then the plan’s', async () => {
+        const def = plan({ healAtBank: true, bankNeeds: [{ item: 'Salmon', count: 10 }] });
+        const at = { hp: 20, poisoned: true, limit: 80 };
+        const short = await play({ ...at, bank: { Salmon: 10, Swordfish: 3 } }, def);
+        expect(short.seen.eaten).toEqual([...Array<string>(3).fill('Swordfish'), ...Array<string>(3).fill('Salmon')]);
+        const enough = await play({ ...at, bank: { Salmon: 10, Swordfish: 9 } }, def);
+        expect(enough.seen.eaten).toEqual(Array<string>(5).fill('Swordfish'));
+        // a kebab over it heals nothing for sure
+        const kebabs = await play({ ...at, bank: { Salmon: 10, Kebab: 5 } }, def);
+        expect(kebabs.seen.eaten).toEqual(Array<string>(8).fill('Salmon'));
+    });
+
+    // At 9 the bite in the pack goes first; one the plan is then short of is taken back once, not tried for again and again.
+    test.each([true, false])(
+        'near death (poisoned: %p) it eats what it holds, then the food over the plan’s',
+        async poisoned => {
+            const def = plan({ healAtBank: true, bankNeeds: [{ item: 'Salmon', count: 10 }] });
+            const at = { hp: 9, poisoned, pack: { Salmon: 1 }, bank: { Salmon: 9, Swordfish: 9 }, limit: 200 };
+            const { seen, held } = await play(at, def);
+            expect(seen.eaten).toEqual(['Salmon', ...Array<string>(5).fill('Swordfish')]);
+            expect(held()).toEqual(expect.arrayContaining(['Salmon']));
+            expect(seen.opened).toBeLessThanOrEqual(3);
+        },
+    );
+
+    test('poisoned with a fish in the pack or over the line it leaves what the plan needs', async () => {
         const def = plan({ healAtBank: lostCity.healAtBank });
-        const { seen } = await play({ hp: 14, poisoned: true, bank: { Swordfish: 15 }, limit: 60 }, def);
-        expect(seen.hp()).toBeGreaterThanOrEqual(85);
-        expect((await play({ hp: 20, poisoned: true, bank: { Swordfish: 15 }, limit: 60 }, def)).seen.eaten).toEqual(
-            [],
+        const at = { poisoned: true, bank: { Swordfish: 14 }, limit: 80 };
+        const { seen } = await play({ ...at, hp: 40, pack: { Swordfish: 1 } }, def);
+        expect(seen.eaten).toEqual(['Swordfish']);
+        expect((await play({ ...at, hp: 60 }, def)).seen).toMatchObject({ eaten: [], opened: 0 });
+    });
+
+    test('poisoned before a fetch, which the guard leaves alone, it spares the food as any bot does', async () => {
+        const fetches = phase(
+            bankTask,
+            { withdraw: [{ item: 'Swordfish', count: 5 }] },
+            { name: 'fetches', when: v => v.inv('Swordfish') === 0 },
         );
+        const def = plan({ healAtBank: lostCity.healAtBank, phases: [fetches, walkOff] });
+        const { ran, seen } = await play({ hp: 20, poisoned: true, bank: { Swordfish: 15 }, limit: 80 }, def);
+        // the bank read, and none of the food taken before the fetch
+        expect(ran).toEqual([HEAL_PHASE, 'fetches', 'walk-off']);
+        expect(seen.eaten).toHaveLength(3);
     });
 
     test('the same after a login, which tells of no poison, at a bank not seen yet', async () => {
