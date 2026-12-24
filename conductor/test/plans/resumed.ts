@@ -28,6 +28,8 @@ export interface Resumed {
     levelUp?: boolean;
     /** The phase that ran last, and failed. */
     failed?: string;
+    /** The phase that ran last, and ended done; name it in `ran` too. */
+    last?: string;
     /** The phases that ended done before. */
     ran?: string[];
 }
@@ -49,6 +51,7 @@ export function resumed(
         reads = 0,
         levelUp,
         failed,
+        last,
         ran = [],
     }: Resumed,
 ): string | undefined {
@@ -78,7 +81,11 @@ export function resumed(
                     return [name, ended(did, name === failed ? 1 : 0)];
                 }),
             ),
-            last: failed ? { phase: failed, status: 'failed', reason: '' } : null,
+            last: failed
+                ? { phase: failed, status: 'failed', reason: '' }
+                : last
+                  ? { phase: last, status: 'done', reason: '' }
+                  : null,
             bank: null,
             journal: { text: () => journal, age: () => (journal === undefined ? undefined : 1) },
             slayer: undefined,

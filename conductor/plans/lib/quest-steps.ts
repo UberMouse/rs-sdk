@@ -278,6 +278,8 @@ export interface O extends Fails {
     if?: If;
     until?: Predicate;
     settle?: boolean;
+    /** A walk takes the fight the run before it ends in as it goes (Phase.atOnce), not once it is over. */
+    atOnce?: Phase['atOnce'];
     /** The server has one of what the step works on: another player's turn at it is waited out (Phase.lone); a `fight` tries it meanwhile. */
     lone?: true;
     obtains?: Phase['obtains'];
@@ -317,6 +319,7 @@ function resolve(c: Ctx, o: O = {}, extra: readonly Cond[] = []) {
     const opts: Opts = { ...fails };
     if (o.until) opts.until = o.until;
     if (o.settle !== undefined) opts.settle = o.settle;
+    if (o.atOnce) opts.atOnce = o.atOnce;
     if (o.lone) opts.lone = true;
     if (o.obtains) opts.obtains = o.obtains;
     if (o.optionalItems) opts.optionalItems = o.optionalItems;
@@ -704,8 +707,13 @@ export const buy = (
     extra?: Parameters<typeof buyPhase>[6],
 ): Step => st(w, o, (_, when, opts) => buyPhase(name, npc, atShop, wares, when, opts, extra));
 /** Bank at `area` (the nearest bank when undefined): keep and take as `bankAt` takes them. */
-export const bank = (name: string, area: Parameters<typeof bankAt>[1], spec: BankSpec, w?: If | O, o?: O): Step =>
-    st(w, o, (_, when, opts) => bankAt(name, area, spec, when, opts));
+export const bank = (
+    name: string,
+    area: Parameters<typeof bankAt>[1],
+    spec: Parameters<typeof bankAt>[2],
+    w?: If | O,
+    o?: O,
+): Step => st(w, o, (_, when, opts) => bankAt(name, area, spec, when, opts));
 
 /** The phase `refit` adds: a constant, for the reason JOURNAL_READ is one. */
 const REFIT = 'refit';

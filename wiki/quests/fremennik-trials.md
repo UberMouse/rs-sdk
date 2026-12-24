@@ -1,18 +1,17 @@
 # The Fremennik Trials
 
 Script facts are read from `server/content/scripts/quests/quest_viking/`; lines tagged `[v ...]` were played
-in game. The promoted plan `conductor/plans/fremennik-trials.ts` took a fresh load of `lib:fremennik-trials-start`
-to quest done in 1873 s (one run, questw4). Start save: Rellekka (2631,3669), Att/Str/Def/HP/Prayer 99,
-Woodcutting 40, Crafting 40, Fletching 25, pack 10 Big bones (the plan's stage ledger), bank with 6000 coins,
-40 Bones, 30 Lobster, rune axe, knife, tinderbox, 2 raw shark, cabbage, potato, onion, 2 beer. Att/Str/Def/HP 70
-with 16 lobsters died to Koschei's third form. [v 2026-10-31 questw4 local]
+in game. The plan's time, levels and kit are under "Plan status".
+Att/Str/Def/HP 70 with 16 lobsters died to Koschei's third form. [v 2026-10-31 questw4 local]
 
 ## Overview
 
 - Start and finish: talk to Brundt in Rellekka. Dialog choices "Do you have any quests?", "Yes, I am interested.", "I want to become a Fremennik!" (final one only once the votes are in). [v 2026-10-31 questw4 local]
 - `%viking` counts votes; Brundt's final dialog needs 7. Exactly 7 trials each add one vote (Swensen maze, Manni drinking, Sigli Draugen, Thorvald Koschei, Sigmund trading chain, Peer house, Olaf bard); Thorvald's two add sites are exclusive. So all 7 trials are required.
 - Mid-quest levels apply to the lyre only: Woodcutting 40 (branch), Crafting 40 (unstrung lyre), Fletching 25 (string it).
-- None of the progress values reach the client. Manni, Thorvald and Olaf print "Congratulations" game messages; Swensen, Sigli, Sigmund and Peer give chat dialog only.
+- None of the progress values reach the client as numbers, but the quest journal names every trial begun or won and the last elder of Sigmund's forward chain who was asked (`viking_journal.rs2`), so a plan started again needs no ledger. [v 2026-12-24 qtune1 local]
+- One round does all seven: starts and the forward chain in Rellekka with the maze (555 ticks from the Seers' bank), the forest (Draugen, branch, Lalli), Askeladden and the goods back, Lalli's stew, Seers (wheel, keg), the workman, the altar, the longhall, Peer, Koschei. [v 2026-12-24 qtune1 local]
+- Manni, Thorvald and Olaf print "Congratulations" game messages; Swensen, Sigli, Sigmund and Peer give chat dialog only.
 - Rellekka has no bank; Seers' Village bank is the nearest.
 
 ## Trials
@@ -43,12 +42,12 @@ with 16 lobsters died to Koschei's third form. [v 2026-10-31 questw4 local]
 - Talk, "Yes". `viking_warrior_ladder` ("Climb-down", option 2) refuses entry with any weapon, armour, gloves, logs, runes, arrows etc. worn or held. Peer banks everything ("Ask about depositing your equipment"); withdraw at the Seers' Village bank.
 - Koschei forms (attack/strength/defence-style stats, hp): 20/20/20 30 hp; 40/40/40 50 hp; 60/60/60 70 hp; final 255/255/5 255 hp. Beat the first three unarmed (food allowed); the final form's killing hit gives a fake death, teleports you out, and the trial counts. Form 3 drains prayer. Reward: the Fremennik blade.
 
-- Verified: ladder (2667,3694), Climb-down is op2; arena on level 2 around (2671,10098); the fake death teleports the bot to the roof (2667,3692) on level 1, healed, and the trial counts. Fight unarmed with Protect from Melee and no food: an eating guard stops the fake death. Forms 1-3 die; form 4 (255 hp) fake-kills. The fake death flashes hp 1 and trips the low-HP guard, so the next step needs retries. About 2 min. The `combat` target is the exact name `'Koschei the deathless'` (a regex like `'^Koschei the deathless$'` never matches; same for `'The Draugen'`). [v 2026-10-31 questw4 local]
+- Verified: ladder (2667,3694), Climb-down is op2; arena on level 2 around (2671,10098); the fake death teleports the bot to the roof (2667,3692) on level 1, healed, and the trial counts. The fourth form (255 hp) hits for at most 1, and only its blow at 1 hp ends the trial: carry no food (each bite puts the end off), and take nothing for the bot's hitpoints before it, for each costs about 3 ticks there. It strikes back only once it is hit. Under half its hitpoints the engine's low-HP guard ends a `combat` run and the disengage climbs out of the arena, for ever at 76 Hitpoints; a `travel` with `flee` onto the bot's own tile stands and takes the hits. A first form fight without the protection prayer costs few hitpoints at Defence 86. [v 2026-12-24 qtune1 local] The `combat` target is the exact name `'Koschei the deathless'` (a regex like `'^Koschei the deathless$'` never matches; same for `'The Draugen'`). [v 2026-10-31 questw4 local]
 
 ### Sigli (Draugen)
 - The talisman's "Locate" spawns a Butterfly NPC (`viking_draugen_safe`) at one of 4 forest spots (map squares 42_55, 42_56, 41_56, 42_57) within 20 tiles. Locate prints a compass message ("The talisman guides you north-west" etc.) until within 3 tiles, then "The Draugen is here! Beware!" and spawns "The Draugen" (level 69, 60 hp, stab/slash/crush defence 100, melee only). The butterfly wanders and may time out.
 
-- Verified: the Draugen fights back only once attacked first; white wolves in the Draugen forest attack, and a fight with them stopped the plan at "in combat" until a wolf-fight phase was added. The `locate` task can hop toward its target across a cliff to a ledge such as (2675,3600) or (2689,3602) and fail "Route ... over the 120 allowed"; three such hops fail the run. The plan works round it with a reset travel to (2640,3640) and a 240 s wait so the target re-spawns elsewhere. [v 2026-10-31 questw4 local]
+- Verified: the Draugen fights back only once attacked first; white wolves in the Draugen forest attack, and a fight with them stopped the plan at "in combat" until a wolf-fight phase was added. The `locate` task can hop toward its target across a cliff to a ledge such as (2675,3600) or (2689,3602) and fail "Route ... over the 120 allowed"; three such hops fail the run; with `step: 24` it takes the 48 tiles round the ledge. The plan works round it with a reset travel to (2640,3640) and a 240 s wait so the target re-spawns elsewhere. [v 2026-10-31 questw4 local]
 
 ### Peer (house puzzle)
 - Door `viking_seers_door1` ("Solve the riddle") opens interface `combolockdoor` (pack id 10051): up arrows com_48/50/52/54, down com_47/49/51/53, confirm com_57. Riddle chosen by random(6) and read from a mesbox ("Read the riddle"); answers by riddle id (wheel values 0-25 = A-Z, wrapping), `viking_peer.rs2:288-380`:
@@ -64,17 +63,28 @@ with 16 lobsters died to Koschei's third form. [v 2026-10-31 questw4 local]
 
 - Riddle ids by text: 0 "most powerful tool you will possess" (MIND); 1 "wears more rings the older I get" (TREE); 2 "when stolen from you causes you death" (LIFE); 3 "cannot die as long as it has food" (FIRE); 4 "crushes mountains, drains rivers" (TIME); 5 "helps to make bread, let birds fly and boats sail" (WIND).
 - The rest of the house (tap, buckets, jugs, vase, range, table, mural, key) is item/loc work; the final door needs the Seers' key (`viking_seers_door2`). Entering the house with items worn/held is checked at the door (`viking_peer.rs2`, peer_house_check).
-- Verified: the combolock leaves the bot on the door tile (2631,3667). The house has two floors; level 0 west room (ladder up 2631,3663; door 1 at 2631,3667) and east room (ladder 2636,3663; door 2 at 2636,3667). The puzzle floor is level 2, which is also the Koschei arena's level, so gate on the house box x 2628-2639, z 3659-3666, not the level alone. The mural (2634,3663) is usable only from the east room, entered from the level-2 trapdoor (2636,3663): Open, then Climb-down. Puzzle chain: unicorn head -> Red disk; bull head -> Wooden disk; bookcase search -> Red herring; cook it on the range -> red goop; goop on the Wooden disk -> second Red disk; two disks on the mural -> Vase lid; cupboard (2629,3660) -> bucket; chest (2635,3660) -> jug; water: fill bucket at the tap, full bucket on the empty jug, empty the full jug in the drain, 2/5ths bucket on the empty jug, fill the bucket again, full bucket on the 2/3rds jug, the 4/5ths bucket on the scales chest (2632,3665) -> Vase; vase on the tap, lid on the vase -> Sealed vase; sealed vase on the Frozen table (2638,3665) -> Frozen key; key on the range -> Seers' key; door 2 with the key gives the vote and wipes the puzzle items (cooked herring stays). About 4 min. The loc list lags the game by one selection and a done phase picked twice in a row ends the plan, so Open/Search pairs need a cheap failing settle phase between them. [v 2026-10-31 questw4 local]
+- Verified: the combolock leaves the bot on the door tile (2631,3667). The house has two floors; level 0 west room (ladder up 2631,3663; door 1 at 2631,3667) and east room (ladder 2636,3663; door 2 at 2636,3667). The puzzle floor is level 2, which is also the Koschei arena's level, so gate on the house box x 2628-2639, z 3659-3666, not the level alone. The mural is used from (2634,3663) itself, which belongs to the east room; both Red disks go in on one trip. [v 2026-12-24 qtune1 local] It is usable only from the east room, entered from the level-2 trapdoor (2636,3663): Open, then Climb-down. Puzzle chain: unicorn head -> Red disk; bull head -> Wooden disk; bookcase search -> Red herring; cook it on the range -> red goop; goop on the Wooden disk -> second Red disk; two disks on the mural -> Vase lid; cupboard (2629,3660) -> bucket; chest (2635,3660) -> jug; water: fill bucket at the tap, full bucket on the empty jug, empty the full jug in the drain, 2/5ths bucket on the empty jug, fill the bucket again, full bucket on the 2/3rds jug, the 4/5ths bucket on the scales chest (2632,3665) -> Vase; vase on the tap, lid on the vase -> Sealed vase; sealed vase on the Frozen table (2638,3665) -> Frozen key; key on the range -> Seers' key; door 2 with the key gives the vote and wipes the puzzle items (cooked herring stays). About 4 min. The loc list lags the game by one selection and a done phase picked twice in a row ends the plan, so Open/Search pairs need a cheap failing settle phase between them. [v 2026-10-31 questw4 local]
 - The wheel logic is shared with the Tribal Totem door, see [tribal-totem.md](tribal-totem.md).
 
 ### Sigmund (merchant, trading chain for a rare flower)
 - Chain: sailor (docks), Olaf (boots), Yrsa (clothes), Brundt (tax note), Sigli (hunters' map), Skulgrimen (bowstring), fisherman, Hallifred (map), Peer (forecast), Thorvald (contract), Manni (token), barkeep + Askeladden (5000 coins, written promise), then back to Sigmund. Each offers "Ask about the Merchant's trial".
 
-- Verified: thirteen forward dialogs leave no item, so a ledger carries them. Thora's option is "Talk to" without a hyphen (option `'^talk[ -]?to$'`). Yrsa's shop door (2627,3675) must be opened first. Askeladden's step costs 5000 coins. The back chain is item-driven, one item at a time. About 35 s per dialog. Dialog history drops pages when the bot clicks quickly, so a marker must be an OR of several unique lines. [v 2026-10-31 questw4 local]
+- Verified: thirteen forward dialogs leave no item, so the plan keeps them in its run memory and reads the journal after a restart. [v 2026-12-24 qtune1 local] Thora's option is "Talk to" without a hyphen (option `'^talk[ -]?to$'`). Yrsa's shop door (2627,3675) must be opened first. Askeladden's step costs 5000 coins. The back chain is item-driven, one item at a time. About 35 s per dialog. Dialog history drops pages when the bot clicks quickly, so a marker must be an OR of several unique lines. [v 2026-10-31 questw4 local]
+
+## Lost items, and what a restart does not know
+
+- What the journal does not say, and where it shows instead (`viking_peer.rs2`, `viking_reveller.rs2`, `viking_troll.rs2`, `viking_sigil.rs2`) [server data, unverified in game 2026-12-24]:
+  - Peer's riddle solved: his door just opens to an empty pack.
+  - Disks in the mural: "There is a hole in this unicorn head" for the first, "... bull head" for the second. The lid comes back with Study on the mural (2634,3663) from the east room. [v 2026-12-24 qtune1 local]
+  - The cracker in the pipe: Manni stops a keg swap made without it, and takes nothing.
+  - What is in Lalli's stew: a vegetable or rock goes in twice without harm; she gives the fleece once all four are in, and again if it is lost.
+- Sigli gives a lost talisman again, but one lost with the Draugen in it is an empty one, and the hunt starts over. Askeladden gives another Pet rock, and wants 5000 coins again for a lost trade item.
+- A death leaves the trials where they were and costs the kit: the plan fetches a second one from the Seers' bank (axe, knife, tinderbox, Beer, Raw shark, vegetables, weapon, up to 5300 coins), so bank spares. [v 2026-12-24 qtune1 local]
+- The low-HP guard takes a bot without food out of Koschei's arena at half its Hitpoints: fight unguarded only down to a line above half of the account's own maximum (46 of 76, 57 of 99); at 99 the last trial took one visit and 640 ticks from Peer's door to the quest's end. [v 2026-12-24 qtune1 local]
 
 ## Plan status
 
-Promoted: `conductor/plans/fremennik-trials.ts`, all seven votes and Brundt's finish, proven on questw4 (1873 s from the start save). [v 2026-10-31 questw4 local]
+Promoted: `conductor/plans/fremennik-trials.ts`, all seven votes and Brundt's finish in 2,577 and 2,851 ticks (two runs; the Draugen hunt and fight took 193 and 415 of them) from `lib:route-quest-before-fremennik-trials` (Attack 92, Strength 97, Defence 86, Hitpoints 76, Prayer 83, Agility 1). Of it the arena takes about 460 (forms 1 to 3 some 260 unarmed, form 4 about 130). Kit from the Seers' bank: 5,300 coins, tinderbox, knife, axe, beer, raw shark, onion, potato, cabbage, a weapon. [v 2026-12-24 qtune1 local]
 
 ## After the quest
 
