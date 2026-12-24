@@ -15,6 +15,8 @@
 # In braces: bash reads a script as it goes, and an edit of this file would break those that wait in it.
 {
 label=$1; shift
+# Tests keep a third to half less when bun is told of less memory (lib/test-shard.ts HEAP). Not for a type check.
+case "$*" in *'bun test'* | *test-shard.ts*) export BUN_JSC_forceRAMSize=${BUN_JSC_forceRAMSize:-500000000} ;; esac
 # Said to the command either way: a check.ts that is not told it has its turn would queue itself again and again.
 if [ -n "$RS_ONETEST_HELD" ] || [ -n "$KX_BUILD_SLOT_HELD" ]; then RS_ONETEST_HELD=1 exec "$@"; fi
 dir=${RS_ONETEST_DIR:-${XDG_RUNTIME_DIR:-/tmp}/rs-onetest}

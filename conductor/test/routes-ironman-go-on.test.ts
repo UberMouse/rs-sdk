@@ -4,7 +4,7 @@
 // from the middle of its leg is routes-ironman-restarts.test.ts.
 import { afterAll, describe, expect, test } from 'bun:test';
 import { PLAGUE_KIT } from '../plans/plague-kit';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { NO_BANK_REACHED } from '../lib/banks';
@@ -29,7 +29,8 @@ const { plans } = await loadRoutePlans(def);
 const planOf = (spec: LegSpec) => (spec.task ? taskLegPlan(spec) : plans.get(spec)!.def);
 const legNo = (name: string) => def.legs.findIndex(l => l.name === name);
 const chain = chainAccounts().filter(a => legNo(a.leg) >= 0);
-const dir = mkdtempSync(join(tmpdir(), 'go-on-'));
+// In memory where the machine has it: thousands of restock books are replaced here, and ext4 writes each through to the disk.
+const dir = mkdtempSync(join(existsSync('/dev/shm') ? '/dev/shm' : tmpdir(), 'go-on-'));
 afterAll(() => rmSync(dir, { recursive: true }));
 let files = 0;
 
