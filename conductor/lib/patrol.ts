@@ -331,6 +331,8 @@ export interface RunSearch {
     /** The watched tiles `ahead` ticks from now (PatrolTracker.danger). */
     danger(ahead: number): ReadonlySet<number>;
     horizon: number;
+    /** Steps to look at before the search is given up, with null; all without it. */
+    looks?: number;
     /** Ticks a step may count late: `now` for the next one, `most` for one sent from a stand. None without it. */
     late?: { now: number; most: number };
     /** The tiles the bot is on from now until `from`, a tick each, when steps are underway to it (SentSteps.way). */
@@ -364,7 +366,7 @@ export function within(t: Tile, speed: number, steps: ClientRoutes['steps']): Ti
 
 /**
  * The quickest way to a goal tile that ends no tick on a watched tile (tiles passed over mid-tick are not checked).
- * Null when every move from here is watched.
+ * Null when every move from here is watched, or `looks` steps were not enough.
  *
  * With `late`, each tile is also safe for the ticks the next step may be late: `late.now` of them at first, one more after
  * each tick stood still, up to `late.most`. On the goal the bot stands still, so that one is safe for all of them.
@@ -385,6 +387,7 @@ export function planRun(q: RunSearch): RunPlan | null {
         for (let late = 0; late <= spare; late++) if (danger(t + late).has(k)) return false;
         return true;
     };
+    let looks = q.looks ?? Infinity;
     let fallback: Tile | null = null;
     for (let t = 1; t <= q.horizon; t++) {
         const next = new Map<number, Node>();
@@ -392,6 +395,7 @@ export function planRun(q: RunSearch): RunPlan | null {
             // The first step from a stand may leave it there a tick.
             const stuck = t === 1 && !!q.late?.now && danger(1).has(tileKey(at.x, at.z));
             for (const to of q.routes.within(at, q.speed)) {
+                if (--looks < 0) return null;
                 const stays = same(to, at);
                 if (stuck && !stays) continue;
                 const left = stays ? Math.min(most, spare + 1) : spare;

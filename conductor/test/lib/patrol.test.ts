@@ -168,6 +168,13 @@ describe('planRun with steps that may count late', () => {
         expect(safe.ticks).toBe(4);
     });
 
+    test('a search past its `looks` is given up', () => {
+        const q = { from: { x: 0, z: 0 }, goal: (t: Tile) => t.x === 6, routes: new ClientRoutes(corridor), speed: 2 };
+        const free = { ...q, danger: () => new Set<number>(), horizon: 20 };
+        expect(planRun({ ...free, looks: 5 })).toBeNull();
+        expect(planRun({ ...free, looks: 50 })!.ticks).toBe(3);
+    });
+
     test('with a step underway the next one queues, so the first needs no spare tick', () => {
         expect(lateRun({ now: 0, most: 1 })!.next).toEqual({ x: 2, z: 0 });
     });

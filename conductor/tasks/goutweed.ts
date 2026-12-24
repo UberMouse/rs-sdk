@@ -133,6 +133,11 @@ export const DOOR_TICKS = 8;
 const LONGEST_DELAY = 3;
 /** Ticks a way safe from late steps may cost over the quickest: about a catch's cost (25) by the odds of one there. */
 const SAFE_WAY_TICKS = 4;
+/**
+ * Steps the search for one may look at, past which the quickest is taken: about 28 ms on a busy machine, where the whole
+ * floor to the horizon took 220 of the tick's 400. The public server's 2,199 ticks (2026-12-24) took 90,877 at most.
+ */
+const SAFE_WAY_LOOKS = 100_000;
 
 const EATS = failStreak({ name: 'eats', limit: 3, worstTicks: 10, what: 'eats' });
 const TIMEOUTS = failStreak({ name: 'timeouts', limit: 5, worstTicks: ATTEMPT_TICKS, what: 'attempts' });
@@ -206,9 +211,12 @@ function look(ctx: Ctx, s: BotWorldState): { knockedOut: boolean } {
     if (m.steps) {
         const hurt = Math.max(0, m.hp - p.hp);
         m.damage += hurt;
+        const landed = knockedTo(ctx, m.steps.way, seen);
         const { ran, took } = m.steps.see(s.tick, seen);
-        knockedOut = hurt > 0 || !ran;
+        knockedOut = hurt > 0 || !ran || landed;
         if (took !== undefined) m.took[Math.min(LONGEST_DELAY, took - stateLag(s))]!++;
+        // What was sent before a knockout no longer counts.
+        if (knockedOut) m.steps = new SentSteps(seen, s.tick);
     } else m.steps = new SentSteps(seen, s.tick);
     m.hp = p.hp;
     return { knockedOut };
@@ -219,6 +227,13 @@ function look(ctx: Ctx, s: BotWorldState): { knockedOut: boolean } {
  * guards' room lie east of the door too, walled off from the corridor.
  */
 const inCorridor = (ctx: Ctx, t: Tile) => sameSideOfDoor(INNER_DOOR, DOOR_STAND, t, ctx.pathfinder);
+
+/**
+ * Whether `seen` is the landing of a bot that was among the guards and not sent there: a knockout, also when ticks without
+ * a state hid the hit and leave time to have run that far.
+ */
+const knockedTo = (ctx: Ctx, way: readonly Tile[], seen: Tile) =>
+    same(seen, LANDING) && !way.some(t => same(t, LANDING)) && !inCorridor(ctx, way[0]!);
 
 /** The order the client's route finder tries steps in (webclient Client.tryMove). */
 const CLIENT_STEPS = [
@@ -370,8 +385,9 @@ function* steal(ctx: Ctx): Op<Outcome> {
         const most = usualDelay(m.took) - 1;
         const late = { now: Math.max(0, most + stateLag(s) - behind), most };
         const quickest = planRun(search);
-        const horizon = Math.min(HORIZON, (quickest?.ticks ?? HORIZON) + SAFE_WAY_TICKS);
-        const safest = most ? planRun({ ...search, late, horizon }) : null;
+        // With no quick way there is no safe one either.
+        const horizon = quickest?.ticks == null ? 0 : Math.min(HORIZON, quickest.ticks + SAFE_WAY_TICKS);
+        const safest = most && horizon ? planRun({ ...search, late, horizon, looks: SAFE_WAY_LOOKS }) : null;
         const plan = safest?.ticks != null ? safest : quickest;
         // Waiting for a patrol to pass helps only where there is a way there with no guard about.
         if (plan?.ticks == null && planRun({ ...search, danger: () => new Set<number>() })?.ticks == null) {
