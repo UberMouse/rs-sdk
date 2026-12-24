@@ -36,6 +36,8 @@ export const STOPS: [leg: string, ...at: Place][] = [
     ['jungle-potion', 2956, 3143, 1],
     ['jungle-potion', 2830, 9520, 0],
     ['merlins-crystal', 3241, 3607, 0],
+    ['merlins-crystal', 2778, 9839, 0],
+    ['knights-sword', 3048, 9566, 0],
     ['holy-grail', 2834, 3331, 1],
     ['holy-grail', 2834, 3335, 0],
     ['holy-grail', 3048, 3231, 1],
