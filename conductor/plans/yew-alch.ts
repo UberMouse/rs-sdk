@@ -24,10 +24,11 @@ const STAFF = 'Staff of fire';
 /** In place of the staff, where none is owned (plans/zaff-fire.ts). */
 const FIRE = 'Fire rune';
 /**
- * Six yews at x 2754..2765, z 3427..3433 and one at (2770,3437), 25 ticks from the bank. Seers' three are 18 from theirs,
+ * Six yews at x 2754..2765, z 3427..3433, 25 ticks from the bank, and one at (2770,3437), 20 from it and 10.8 tiles from
+ * the area's middle. Seers' three are 18 from theirs,
  * but with three others chopping there a log takes half as long again (wiki/skills/woodcutting.md).
  */
-const TREES = { x: 2761, z: 3431, radius: 9 };
+const TREES = { x: 2761, z: 3431, radius: 11 };
 const BANK = { x: 2809, z: 3441, radius: 4, level: 0 };
 /** Strings taken per trip, as the pack allows: the logs of a trip are cut in rounds of the slots left over. */
 const PER_TRIP = 16;

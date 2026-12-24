@@ -77,7 +77,7 @@ describe('yew-alch: the place', () => {
     test("chops Catherby's yews and banks at Catherby, wherever it starts", () => {
         const chop = plan.phases.find(p => p.name === 'chop')!;
         expect(typeof chop.params === 'function' ? null : chop.params).toMatchObject({
-            area: { x: 2761, z: 3431, radius: 9 },
+            area: { x: 2761, z: 3431, radius: 11 },
         });
         const bank = { area: { x: 2809, z: 3441 } };
         expect(params('bank', view({}))).toMatchObject(bank);
