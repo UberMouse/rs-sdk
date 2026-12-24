@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { z } from 'zod/v4';
 import type { BotWorldState } from '../../../sdk/types';
 import { send, ticks } from '../../core/op';
+import { configId } from '../../lib/packs';
 import { PLAYER_QUIET_TICKS, PlayerAttack, playerStyles, weaponStyle, type WhenAttacked } from '../../lib/player-guard';
 import { defineTask, type TaskDef } from '../../lib/task';
 import boneRoute from '../../tasks/bone-route';
@@ -429,6 +430,13 @@ describe('player-guard', () => {
         expect(r.clicks).toEqual([]);
         expect(r.sends.some(x => x.startsWith('Eat'))).toBe(true);
         expect(r.result.code).toBe('attacked');
+    });
+
+    test("the rabbit carried for Regicide's guard is no bite", async () => {
+        const rabbit = { name: 'Cooked rabbit', id: configId('obj', 'cooked_rabbit')!, heals: 5, count: 3 };
+        const r = await fight({ foes: [whip], points: 0, food: rabbit });
+        expect(r.driver.lowest).toBeLessThan(50);
+        expect(r.sends.filter(x => x.startsWith('Eat'))).toEqual([]);
     });
 
     test('a box open: the click closes it and the attack is answered as fast', async () => {

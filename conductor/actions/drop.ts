@@ -17,7 +17,7 @@ type DropResult =
     | (Failure<'invalid-amount' | 'no-item' | 'send-failed' | 'timeout' | 'too-few'> & { slotsDropped: number });
 
 /**
- * Drops `amount` inventory slots (a stack is one slot) of the first item matching `item`, DROPS_PER_TICK
+ * Drops `amount` inventory slots (a stack is one slot) of the first item matching `item` (a name's pattern, or an obj id), DROPS_PER_TICK
  * together a tick without waiting for them, then confirms from the inventory and resends only the slots still holding
  * it (upstream drops one and waits for it). The item id is pinned at the start, so the
  * pattern can't drift onto another item it also matches, and a slot is sent only while it holds that id.
@@ -30,7 +30,7 @@ type DropResult =
  */
 export function* drop(
     ctx: ActionContext,
-    item: RegExp,
+    item: RegExp | number,
     amount: number | 'all' = 'all',
     opts: { untilDialog?: boolean } = {},
 ): Op<DropResult> {
@@ -41,7 +41,7 @@ export function* drop(
         wanted = valid.amount;
     }
     const start = ctx.state();
-    const first = start.inventory.find(i => item.test(i.name));
+    const first = start.inventory.find(i => (typeof item === 'number' ? i.id === item : item.test(i.name)));
     if (!first)
         return { ok: false, reason: 'no-item', slotsDropped: 0, message: `Item not found in inventory: ${item}` };
     const perTick = opts.untilDialog ? 1 : DROPS_PER_TICK;

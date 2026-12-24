@@ -31,8 +31,8 @@ const PROC_TEXT = /[^\u0000\u0001]{0,600}\u0001/g;
  */
 function any(placeholder: string, first: boolean, last: boolean): string {
     if (placeholder.startsWith('{tostring(')) return '-?\\d+';
-    // Nothing follows to stop a lazy match, so it takes all it may.
-    if (last) return '[^\\u0000]{1,40}';
+    // Nothing follows to stop a lazy match, so it takes all it may; never the mere space between two lines.
+    if (last) return '[^\\u0000\\s][^\\u0000]{0,39}';
     if (first && placeholder.startsWith('{~')) return '[^\\u0000]{0,600}?';
     return '[^\\u0000]{1,40}?';
 }
@@ -103,19 +103,65 @@ function linesOf(page: JournalPage): Sought[] {
     return lines;
 }
 
-/** The page's flags if it can print `text`, else null: every fixed line is in it, and nothing is left over. */
+/** Retries of one page: more optional lines share their words with others than any journal has. */
+const RETRIES = 64;
+
+/** `lines` with the `late` ones after the others, though before the greedy ones. */
+const postponed = (lines: readonly Sought[], late: ReadonlySet<Sought>): readonly Sought[] =>
+    late.size === 0
+        ? lines
+        : [...lines].sort(
+              (a, b) => Number(greedy(a.line)) - Number(greedy(b.line)) || Number(late.has(a)) - Number(late.has(b)),
+          );
+
+/**
+ * The page's flags if it can print `text`, else null: every fixed line is in it, and nothing is left over.
+ *
+ * The longest line first can be wrong where lines share words: of an optional one that ends "to the King to collect my
+ * reward" and two that print "take it to the King" and "to collect my reward", the first is found in the text of the
+ * others. So a page that does not fit is read again with an optional line that took another's words after the others.
+ */
 function readPage(page: JournalPage, text: string): string[] | null {
+    const lines = linesOf(page);
+    const tried = new Set<string>();
+    const read = (late: ReadonlySet<Sought>): string[] | null => {
+        const key = lines.map((l, i) => (late.has(l) ? i : '')).join(' ');
+        if (tried.has(key) || tried.size > RETRIES) return null;
+        tried.add(key);
+        const { flags, thieves } = readOnce(postponed(lines, late), text);
+        if (flags) return flags;
+        for (const t of thieves) {
+            const again = late.has(t) ? null : read(new Set([...late, t]));
+            if (again) return again;
+        }
+        return null;
+    };
+    return read(new Set());
+}
+
+/** One reading of the lines in this order; `thieves`: the optional ones that took the words of a line not found after them. */
+function readOnce(lines: readonly Sought[], text: string): { flags: string[] | null; thieves: Set<Sought> } {
     let left = text;
     const flags = new Set<string>();
-    for (const { line, extra, prefixed } of linesOf(page)) {
+    const thieves = new Set<Sought>();
+    /** Each line taken, with the text as it was before. */
+    const taken: { by: Sought; before: string }[] = [];
+    for (const sought of lines) {
+        const { line, extra, prefixed } = sought;
         const m = find(line, left);
-        if (!m && !extra) return null;
-        // A separator that no line holds, so two pieces never read as one line across the gap.
-        if (m) left = `${left.slice(0, m.at)}${prefixed ? PREFIXED : ''}\u0000${left.slice(m.at + m.length)}`;
+        if (m) {
+            taken.push({ by: sought, before: left });
+            // A separator that no line holds, so two pieces never read as one line across the gap.
+            left = `${left.slice(0, m.at)}${prefixed ? PREFIXED : ''}\u0000${left.slice(m.at + m.length)}`;
+        } else {
+            const by = taken.findLast(t => find(line, t.before))?.by;
+            if (by?.extra) thieves.add(by);
+            if (!extra) return { flags: null, thieves };
+        }
         for (const f of (m ? extra?.shown : extra?.hidden) ?? []) flags.add(f);
     }
     const over = left.replace(PROC_TEXT, '').replaceAll('\u0000', '');
-    return over.trim() ? null : [...flags];
+    return { flags: over.trim() ? null : [...flags], thieves };
 }
 
 /**

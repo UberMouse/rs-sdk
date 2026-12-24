@@ -6,17 +6,23 @@
 // Lalli, the Draugen), Askeladden (rock and note), the trade goods back round the town, Lalli's stew, Seers (wheel, keg),
 // home past the workman and the altar, the stage and the contest, and Peer last: his deposit banks the whole pack and what
 // is worn for nothing, and both his house and Thorvald's arena want a bot with neither.
+// The pack is all lost with a death, and the bank must hold what is left to do a second time, or the plan ends naming all it
+// lacks (SUPPLIES). A route banks these spares: 5,300 Coins, a Tinderbox, a Beer, a Knife, an axe, a Raw shark, an Onion, a
+// Potato, a Cabbage, a weapon (bare hands do), and 8 fish (none are needed while there is Prayer).
 // Where the plan stands is what it has done in this run (`did`), what the pack holds, and after a restart the journal.
-import { FOODS } from '@conductor/lib/food';
+import { foodOf, FOODS } from '@conductor/lib/food';
 import { AXE, exact } from '@conductor/lib/intents';
 import { findFood } from '@conductor/lib/interrupts';
-import { levelAtLeast, phase, type PlanView } from '@conductor/lib/plan';
+import { levelAtLeast, phase, type PlanNeed, type PlanView } from '@conductor/lib/plan';
 import { fishLeft, healsAfterDeath, toHeal } from '@conductor/plans/lib/after-death';
 import { topUp, type Who, type Withdraw } from '@conductor/plans/lib/phases';
 import { heldId, prayerPoints, seesNpc } from '@conductor/plans/lib/quest-facts';
 import {
     all,
     any,
+    type Banked,
+    inBankInstead,
+    takeBanked,
     bank,
     begun,
     type Cond,
@@ -35,6 +41,7 @@ import {
     inCombat,
     inv,
     item,
+    journalKnown,
     just,
     mix,
     not,
@@ -46,6 +53,7 @@ import {
     posZ,
     questSteps,
     raw,
+    staged,
     ran,
     readJournal,
     rep,
@@ -67,6 +75,7 @@ import {
 } from '@conductor/plans/lib/quest-steps';
 import { against } from '@conductor/plans/lib/weapon';
 import eatTask from '@conductor/tasks/eat';
+import travel from '@conductor/tasks/travel';
 import wait from '@conductor/tasks/wait';
 import combolock from '@conductor/tasks/combolock';
 import locate from '@conductor/tasks/locate';
@@ -77,7 +86,7 @@ const VEG = ['Onion', 'Potato', 'Cabbage'];
 const WEAPON = against('viking_draugen');
 /** What the goop of Peer's house leaves in the pack. */
 const HERRING = exact('Herring', "left over from Peer's goop, and thrown away");
-const FOOD = { best: 'food' } as const;
+const FOOD = foodOf();
 
 const inMaze = inBox(2621, 2689, 9901, 10059);
 const inArena = all(floor(2), posZ.gt(10000));
@@ -98,7 +107,10 @@ const askeladden = who('Askeladden', [2658, 3660, 3]);
 const sigli = who('Sigli the Huntsman', [2660, 3653, 3]);
 const lalli = who('Lalli', [2770, 3622, 3]);
 const SEERS_BANK = { x: 2727, z: 3493, radius: 4 };
-const DRAUGEN = { x: 2695, z: 3620 };
+const DRAUGEN = { x: 2695, z: 3625 };
+const HUNT_TILES = 112;
+/** The forest east of the town, on the lake's side of the river: every spot of the Draugen but the southern is a short walk. */
+const FOREST = [2690, 3630] as const;
 const KOSCHEI = 'Koschei the deathless';
 const MERCHANT = ['Merchant'];
 
@@ -134,7 +146,11 @@ const lyreAny = stack(/^(Unstrung lyre|Lyre|Enchanted lyre)$/);
 const vegGone = all(...VEG.map(x => `!${x}`));
 const rock = inv('Pet rock');
 const ARENA = [2671, 10098, 25, 2] as const;
-const BARE = { skill: 'Strength', allowMaxed: true, respawnWaitTicks: 90, maxLevelGap: 400 } as const;
+/**
+ * He comes 20 to 70 ticks after the climb down, and shows no hitpoints for 7 to 40 ticks after each change of form (over 30
+ * seen): `combat` takes him for dead then, and adds up what it waits in one fight.
+ */
+const BARE = { skill: 'Strength', allowMaxed: true, respawnWaitTicks: 250, maxLevelGap: 400 } as const;
 const PROTECT = 'Protect from Melee';
 const MIGHT = 'Ultimate Strength';
 const AIM = 'Incredible Reflexes';
@@ -148,10 +164,23 @@ const guarded: Cond = v => v.hp.current < guardedAt(v);
 const weak: Cond = v => v.hp.current < Math.floor(v.hp.max / 2) + 3;
 const hurt: Cond = v => v.hp.current < v.hp.max * 0.9;
 const fed = tally(v => v.held(FOOD));
-/** The fourth form, which cannot be beaten, says so as it comes. */
-const lastForm = said(/hold back no longer/i);
-/** The fourth form fights: its hitpoints show. */
-const struck = seesNpc(KOSCHEI, undefined, n => n.maxHp === 255);
+/** The fourth form, which cannot be beaten, says so as it comes; a restart knows it by its id (viking_enemy4). */
+const lastForm = any(
+    said(/hold back no longer/i),
+    seesNpc(KOSCHEI, undefined, n => n.id === 1293),
+);
+/** A Koschei somebody has hit: one that stands there whole is another player's, or left from an earlier visit. */
+const hisHits = seesNpc(KOSCHEI, undefined, n => n.maxHp !== null);
+/** The fourth form fights: its hitpoints show. Not another player's: the bot's own has drained its prayer. */
+const struck = all(
+    prayerPoints.none,
+    seesNpc(KOSCHEI, undefined, n => n.maxHp === 255),
+);
+/** The bot's own Koschei in his fourth form. */
+const his = (v: PlanView) => v.state.nearbyNpcs.find(n => n.name === KOSCHEI && n.maxHp === 255);
+const onHisTile: Cond = v => his(v)?.x === v.state.player?.worldX && his(v)?.z === v.state.player?.worldZ;
+/** Whose ten ticks it is of the two walks of the last stand. */
+const turnOf = (v: PlanView) => Math.floor(v.state.tick / 10) % 2;
 const KOSCHEI_FIGHTS = ['koschei-fight', 'koschei-guarded', 'koschei-strike'];
 const forms = all(inArena, not(koscheiDone));
 
@@ -169,11 +198,12 @@ const house = (level: number) => inBox(2628, 2639, 3659, 3666, level);
 const upstairs = house(2);
 const nearPeerDoor = inBox(2625, 2641, 3667, 3674, 0);
 const peerDone = any(
+    inArena,
     seer.won,
     did('peer-exit').some,
     said(/solved my puzzle so quickly|unlock the door with your key/i),
 );
-const peerStarted = seer.on;
+const peerStarted = any(seer.on, inArena);
 /** Anything Peer's house does not hand out: it lets nobody in with it. */
 const HOUSE = /disk|herring|goop|vase|frozen key|seers' key|bucket|jug/i;
 const burdened: Cond = v => v.state.equipment.length > 0 || v.state.inventory.some(i => !HOUSE.test(i.name));
@@ -310,19 +340,100 @@ const stewAhead = all(
     not(any('Lyre', 'Enchanted lyre')),
     any(lyreAny.none, all(rock.none, askedLalli, not(stewReady))),
 );
-const SUPPLIES: [what: Withdraw | Withdraw[], lacks: Cond][] = [
-    [topUp('Coins', 5300), all(not(flowerGiven), not(goods), inv('Coins').lt(5000))],
-    [topUp('Coins', 300), all(kegAhead, `!${LOW_KEG}`, inv('Coins').lt(250))],
-    [one('Tinderbox'), all(bangAhead, '!Tinderbox')],
-    [one('Beer'), all(bangAhead, '!Strange object', '!Beer')],
-    [one('Knife'), all(lyreAhead, '!Knife')],
-    [AXE, all(lyreAhead, '!Branch', v => v.held(AXE) === 0)],
-    [one('Raw shark'), all(not(bardDone), '!Enchanted lyre', '!Raw shark')],
-    ...VEG.map((x): [Withdraw[], Cond] => [one(x), all(stewAhead, `!${x}`, not(stewed(x)))]),
-    [WEAPON, all(not(hunterDone), not(absorbed), v => v.held(WEAPON) === 0)],
+/** Whether the Draugen is still to be met: its fight needs Prayer or fish, and Hitpoints over the low-HP guard's line. */
+const huntAhead = all(not(hunterDone), not(absorbed));
+const FISH = 8;
+/** What is fetched, when the pack lacks it for what is left to do, and what the pack and the bank must hold of it together. */
+const SUPPLIES: { take: Withdraw | Withdraw[]; when: Cond; need: Omit<PlanNeed, 'when'> }[] = [
+    {
+        take: topUp('Coins', 5300),
+        when: all(not(flowerGiven), not(goods), inv('Coins').lt(5000)),
+        need: { item: 'Coins', count: 5300 },
+    },
+    {
+        take: topUp('Coins', 300),
+        when: all(kegAhead, `!${LOW_KEG}`, inv('Coins').lt(250)),
+        need: { item: 'Coins', count: 300 },
+    },
+    { take: one('Tinderbox'), when: all(bangAhead, '!Tinderbox'), need: { item: 'Tinderbox' } },
+    { take: one('Beer'), when: all(bangAhead, '!Strange object', '!Beer'), need: { item: 'Beer' } },
+    { take: one('Knife'), when: all(lyreAhead, '!Knife'), need: { item: 'Knife' } },
+    {
+        take: AXE,
+        when: all(lyreAhead, '!Branch', v => v.held(AXE) === 0),
+        need: { item: AXE, label: 'axe' },
+    },
+    {
+        take: one('Raw shark'),
+        when: all(not(bardDone), '!Enchanted lyre', '!Raw shark'),
+        need: { item: 'Raw shark' },
+    },
+    ...VEG.map(x => ({
+        take: one(x),
+        when: all(stewAhead, `!${x}`, not(stewed(x))),
+        need: { item: x },
+    })),
+    {
+        take: WEAPON,
+        when: all(huntAhead, v => v.held(WEAPON) === 0),
+        need: { item: WEAPON, label: 'weapon', optional: true },
+    },
+    {
+        // Every visit takes fish where none is held.
+        take: [],
+        when: all(huntAhead, fed.none, any(weak, prayerPoints.none)),
+        need: { item: FOOD, label: 'food', optional: true },
+    },
 ];
-const lacking = (v: PlanView) => SUPPLIES.flatMap(([what, lacks]) => (lacks(v) ? what : []));
+const lacking = (v: PlanView) => SUPPLIES.filter(({ when }) => when(v));
+/** The journal is read, or this run began the quest: only then does the plan know what is left to do. */
+const known = journalKnown(ID, 'brundt-start');
+/** The kit is fetched before Peer's house, never out of the maze. */
+const kitDue = all(known, not(peerStarted), not(inMaze));
+const strung = any('Lyre', 'Enchanted lyre');
+const fleeceDue = all(bard.on, not(bardDone), noFleece, not(strung));
+const contestOn = all(reveller.on, not(contestDone), not(drunk));
+const goodsDue = all(trading, not(goods));
+const askedInVain = (...names: string[]) => total(...names.map(did)).some;
+const PIECES: Banked[] = [
+    [
+        "Hunters' talisman",
+        all(hunter.on, not(hunterDone), talisman.none),
+        askedInVain('sigli-again', 'sigli-again-later'),
+    ],
+    ['Pet rock', all(fleeceDue, rock.none, not(stewReady)), askedInVain('olaf-rock', 'olaf-rock-later')],
+    ['Golden fleece', fleeceDue, askedInVain('olaf-fleece')],
+    ['Golden wool', fleeceDue],
+    ['Branch', all(bard.on, lyreAhead, '!Branch')],
+    ['Unstrung lyre', all(bard.on, lyreAhead)],
+    ['Lyre', all(bard.on, not(bardDone), not(strung))],
+    ['Enchanted lyre', all(bard.on, not(bardDone), '!Enchanted lyre')],
+    [LOW_KEG, all(contestOn, `!${LOW_KEG}`)],
+    // refused on the table, not only taken by another player
+    [KEG, all(contestOn, `!${KEG}`), ran('keg-beer').ge(2)],
+    // no trip for these: whoever holds none lacks the 5,000 coins too, which the kit fetches
+    ...[...SWAPS.map(([, , gives]) => gives), 'Exotic flower'].map((x): Banked => [x, goodsDue]),
+];
 const beforeLyre = all(bard.on, not(bardDone), lyreAny.none);
+
+const WOLF = { skill: 'Strength' as const, allowMaxed: true, food: [...FOODS], eatBelow: 0.4, kills: 1 };
+/** Its every hit is melee: behind the flicked prayer it takes nothing, with fish or without (at 42 of 76 without, refused before). */
+const draugenFight = (name: string, w: Cond) =>
+    fight(name, 'The Draugen', [DRAUGEN.x, DRAUGEN.z, HUNT_TILES], w, {
+        skip: 8,
+        p: {
+            skill: 'Strength',
+            allowMaxed: true,
+            special: true,
+            food: [...FOODS],
+            eatBelow: 0.3,
+            foodless: true,
+            prayers: [PROTECT, MIGHT],
+            flick: PROTECT,
+            kills: 1,
+        },
+    });
+const huntFailed: Cond = v => v.lastFailed('draugen-locate', 'draugen-locate-b', 'draugen-locate-c');
 
 export default questSteps(ID, {
     name: 'fremennik-trials',
@@ -331,6 +442,7 @@ export default questSteps(ID, {
     fails: { retry: 4 },
     maxIdlePhases: 14,
     healAtBank: healsAfterDeath([fishLeft(10, 3)]),
+    bankNeeds: SUPPLIES.map(({ need, when }) => ({ ...need, when: all(kitDue, when) })),
     requires: {
         ...levelAtLeast('woodcutting', 40),
         ...levelAtLeast('crafting', 40),
@@ -358,6 +470,91 @@ export default questSteps(ID, {
     steps: [
         raw(toHeal),
         readJournal(ID, 'brundt-start'),
+        // ---- in the arena: Koschei with bare hands, whatever else is known (a restart in the fight cannot open the journal) ----
+        stage(
+            inArena,
+            up('koschei-exit', [2672, 10099, 1, 2], koscheiDone),
+            // Koschei leaves with a log-out, and comes only to one who climbs down.
+            up(
+                'koschei-again',
+                [2672, 10099, 1, 2],
+                [
+                    forms,
+                    any(
+                        // A restart in the empty arena does not wait for him either.
+                        all(not(seesNpc(KOSCHEI)), did('koschei-enter').none),
+                        all(not(hisHits), v => v.lastFailed(...KOSCHEI_FIGHTS)),
+                        all(prayerPoints.none, not(lastForm), guarded),
+                    ),
+                ],
+                { skip: 6 },
+            ),
+            // A fight given up with him still there (see BARE) is taken up again.
+            task('koschei-rise', wait, { ticks: 6, inFight: true }, [
+                forms,
+                hisHits,
+                not(struck),
+                v => v.lastFailed(...KOSCHEI_FIGHTS),
+            ]),
+            // The fourth form cannot be beaten: its last blow is no death and wins the trial. It hits for at most 1 a tick, so
+            // what the first three take off the bot is time saved: they are fought unguarded down to `guardedAt`, the low-HP guard's
+            // line being half of what the bot has. The end of the third drains the prayer; then there is only the loss to wait for.
+            fight('koschei-fight', KOSCHEI, ARENA, [forms, any(prayerPoints.some, not(lastForm)), not(guarded)], {
+                until: any(guarded, struck),
+                skip: 12,
+                p: { ...BARE, prayers: [MIGHT, AIM], flick: MIGHT },
+            }),
+            fight('koschei-guarded', KOSCHEI, ARENA, [forms, prayerPoints.some, guarded], {
+                until: struck,
+                skip: 12,
+                p: { ...BARE, prayers: [PROTECT, MIGHT], flick: PROTECT },
+            }),
+            // It hits back only once it is hit, and shows its 255 hitpoints with that.
+            fight('koschei-strike', KOSCHEI, ARENA, [forms, lastForm, prayerPoints.none, not(struck)], {
+                until: struck,
+                skip: 6,
+                p: BARE,
+            }),
+            // Not a fight: under half its hitpoints the bot would be taken out of the arena, and never lose. A walk that is there
+            // stands and takes the hits, and gives up after 15 ticks: so two take turns. Each goes to the tile he stands on (he
+            // steps aside): a walk to where the bot is takes over no fight, and behind a pillar he does not follow.
+            ...[0, 1].map(turn =>
+                raw(c =>
+                    phase(
+                        travel,
+                        v => {
+                            const { x, z } = his(v) ?? { x: 2671, z: 10098 };
+                            return { to: { x, z, level: 2 }, tolerance: 0, flee: true, minFood: 0 };
+                        },
+                        {
+                            name: `koschei-last-${turn}`,
+                            when: staged(c, forms, struck, v => turnOf(v) === turn),
+                            // Taken from the fight as it goes, not once the low-HP guard has ended it.
+                            atOnce: () => true,
+                            settle: false,
+                            until: any(
+                                not(inArena),
+                                all(v => turnOf(v) !== turn, not(onHisTile)),
+                            ),
+                            onFail: 'continue',
+                            maxFails: 40,
+                        },
+                    ),
+                ),
+            ),
+        ),
+        // Cut off in a fight, a restart cannot open the journal: the fight is finished first, and nothing else is done on a
+        // guess.
+        stage(
+            not(known),
+            cont('unread-talk', dialogOpen, { skip: 6 }),
+            draugenFight('draugen-met', draugenHere),
+            fight('wolf-met', 'Wolf', [2690, 3625, HUNT_TILES], [inCombat, seesNpc('Wolf', 3)], {
+                skip: 4,
+                p: WOLF,
+            }),
+            task('unread', wait, { ticks: 10, inFight: true }, [], { skip: 12 }),
+        ),
         // The walker cannot plan from an upper floor: climb down the wheel house's ladder first.
         down('seers-down', [2715, 3470, 1, 1], [floor(1), within(2712, 3471, 8, 1), '!Golden fleece']),
         // ---- the kit, all of it in one visit ----
@@ -366,7 +563,13 @@ export default questSteps(ID, {
             SEERS_BANK,
             v =>
                 begun(ID)(v)
-                    ? { take: [...lacking(v), ...(fed.none(v) ? [{ fill: FOOD, count: 3 }] : [])] }
+                    ? {
+                          take: [
+                              ...takeBanked(PIECES, v),
+                              ...lacking(v).flatMap(({ take }) => take),
+                              ...(fed.none(v) ? [{ fill: FOOD, count: FISH }] : []),
+                          ],
+                      }
                     : {
                           keep: [],
                           take: [
@@ -374,11 +577,11 @@ export default questSteps(ID, {
                               ...one('Tinderbox', 'Beer', 'Knife', 'Raw shark', ...VEG),
                               AXE,
                               WEAPON,
-                              { fill: FOOD, count: 3 },
+                              { fill: FOOD, count: FISH },
                           ],
                       },
             // Again for what a restart finds missing, but not for ever: a bank short of it fails the visit.
-            [did('kit').lt(4), not(peerStarted), not(inMaze), v => lacking(v).length > 0],
+            [did('kit').lt(4), kitDue, any(v => lacking(v).length > 0, inBankInstead(PIECES))],
             { retry: 3 },
         ),
         wieldBest('wield', WEAPON, [not(peerStarted)], { retry: 2 }),
@@ -469,30 +672,27 @@ export default questSteps(ID, {
             // White wolves of the forest: whatever has hold of the bot is finished before the next talk.
             fight('wolf-fight', 'Wolf', [2640, 3630, 60], [inCombat, not(draugenHere), seesNpc('Wolf', 3)], {
                 skip: 4,
-                p: { skill: 'Strength', allowMaxed: true, food: [...FOODS], eatBelow: 0.4, kills: 1 },
+                p: WOLF,
             }),
-            rep('draugen-fight', 2, name =>
-                fight(name, 'The Draugen', [DRAUGEN.x, DRAUGEN.z, 80], draugenHere, {
-                    skip: 8,
-                    p: {
-                        skill: 'Strength',
-                        allowMaxed: true,
-                        special: true,
-                        food: [...FOODS],
-                        eatBelow: 0.3,
-                        prayers: [MIGHT, AIM],
-                        flick: MIGHT,
-                        kills: 1,
-                    },
-                }),
-            ),
-            // A hint can point across a cliff or river (the ledge south of Rellekka): back to the west side, and hunt again.
+            rep('draugen-fight', 2, name => draugenFight(name, draugenHere)),
+            // The hunt starts from the forest: from the town the hints lead up the west bank of the river, and there is no way
+            // over within the walks a hop allows (six failures in a row).
             go(
-                'draugen-reset',
-                [2640, 3640],
-                [not(draugenHere), inBox(2660, 2705, 3575, 3614, 0), v => v.lastFailed('draugen-locate')],
-                { tol: 3 },
+                'draugen-forest',
+                FOREST,
+                [not(draugenHere), floor(0), posZ.ge(3640), ran('draugen-locate').none, ran('draugen-locate-b').none],
+                { tol: 3, skip: 3 },
             ),
+            // A hunt that failed goes on from the other side of what stopped it: the ledge at z 3600, which hops only pace
+            // along, or the river.
+            go('draugen-south', [2700, 3562], [not(draugenHere), huntFailed, inBox(2650, 2745, 3601, 3626, 0)], {
+                tol: 3,
+                skip: 3,
+            }),
+            go('draugen-reset', FOREST, [not(draugenHere), huntFailed, floor(0), not(within(...FOREST, 14, 0))], {
+                tol: 3,
+                skip: 3,
+            }),
             rep('draugen-locate', 3, name =>
                 task(
                     name,
@@ -504,8 +704,12 @@ export default questSteps(ID, {
                         option: '^Locate$',
                         stop: 'Draugen is here',
                         target: 'The Draugen',
-                        // Wider than its spots and their wandering: on the edge it is sent back to the middle (100 ticks).
-                        area: { ...DRAUGEN, radius: 95 },
+                        // A butterfly until then (viking_draugen_safe), seen for more than half of a hunt.
+                        guise: 1280,
+                        // Over its spots (each loose by 20) and the 40 tiles it wanders: on the edge the hunt fails.
+                        area: { ...DRAUGEN, radius: HUNT_TILES },
+                        // Found after 2 to 58: one that paces along a ledge is stopped to go round it.
+                        maxHops: 40,
                     },
                     not(draugenHere),
                     { skip: 6 },
@@ -785,57 +989,7 @@ export default questSteps(ID, {
                     },
                 ),
                 down('koschei-enter', [2667, 3694], [floor(0), not(koscheiDone)]),
-                // Koschei leaves with a log-out, and comes only to one who climbs down.
-                up(
-                    'koschei-again',
-                    [2672, 10099, 1, 2],
-                    [
-                        forms,
-                        any(
-                            all(not(seesNpc(KOSCHEI)), v => v.lastFailed(...KOSCHEI_FIGHTS)),
-                            all(prayerPoints.none, not(lastForm), guarded),
-                        ),
-                    ],
-                    { skip: 6 },
-                ),
-                // The fourth form cannot be beaten: its last blow is no death and wins the trial. It hits for at most 1 a tick, so
-                // what the first three take off the bot is time saved: they are fought unguarded down to `guardedAt`, the low-HP guard's
-                // line being half of what the bot has. The end of the third drains the prayer; then there is only the loss to wait for.
-                fight('koschei-fight', KOSCHEI, ARENA, [forms, any(prayerPoints.some, not(lastForm)), not(guarded)], {
-                    until: guarded,
-                    skip: 12,
-                    p: { ...BARE, prayers: [MIGHT, AIM], flick: MIGHT },
-                }),
-                fight('koschei-guarded', KOSCHEI, ARENA, [forms, prayerPoints.some, guarded], {
-                    skip: 12,
-                    p: { ...BARE, prayers: [PROTECT, MIGHT], flick: PROTECT },
-                }),
-                // It hits back only once it is hit, and shows its 255 hitpoints with that.
-                fight('koschei-strike', KOSCHEI, ARENA, [forms, lastForm, prayerPoints.none, not(struck)], {
-                    until: struck,
-                    skip: 6,
-                    p: BARE,
-                }),
-                // Not a fight: under half its hitpoints the bot would be taken out of the arena, and never lose. A walk away that is
-                // already there stands and takes the hits; two in turn, for each gives up after 15 ticks.
-                ...[0, 1].map(turn =>
-                    go(
-                        `koschei-last-${turn}`,
-                        { x: 2671, z: 10098, level: 2 },
-                        [forms, struck, v => Math.floor(v.state.tick / 10) % 2 === turn],
-                        {
-                            tol: 3,
-                            skip: 40,
-                            // Taken from the fight as it goes, not once the low-HP guard has ended it.
-                            atOnce: () => true,
-                            settle: false,
-                            until: v => Math.floor(v.state.tick / 10) % 2 !== turn,
-                            p: { flee: true, minFood: 0 },
-                        },
-                    ),
-                ),
                 cont('koschei-after', [koscheiDone, dialogOpen, not(floor(0))], { skip: 6 }),
-                up('koschei-exit', [2672, 10099, 1, 2], [inArena, koscheiDone]),
                 rep('koschei-down', 3, name => down(name, [2667, 3694, 1, 1], [floor(1), koscheiDone], { skip: 6 })),
             ),
         ),

@@ -8,19 +8,25 @@ import type { JournalLine, JournalPage, NotRead, QuestFacts } from './types';
 import { push } from '../util';
 import { Walker, type Track } from './walk';
 
+/** One text the journal prints at a stage, computed values as `{...}`. */
+export interface JournalText {
+    stage: number;
+    text: string;
+}
+
 export function readJournal(
     c: Content,
     id: string,
     track: Track,
     stages: readonly number[],
-): { journal: QuestFacts['journal']; notRead: NotRead[] } {
+): { journal: QuestFacts['journal']; notRead: NotRead[]; texts: JournalText[] } {
     const unit = c.scripts.units.get(`if_button,questlist:${id}`);
     const miss = (src: string, why: string): NotRead => ({ what: 'journal', src, text: `questlist:${id}`, why });
-    if (!unit) return { journal: null, notRead: [miss('', 'no journal script')] };
+    if (!unit) return { journal: null, notRead: [miss('', 'no journal script')], texts: [] };
     const src = `${unit.file}:${unit.line}`;
     const goal: Goal = { hint: '~quest_journal', call: name => name === '~quest_journal' };
     const reach = new Reach(c.scripts, goal, v => c.vars.has(v.slice(1)));
-    if (!reach.meets(unit)) return { journal: null, notRead: [miss(src, 'it never calls ~quest_journal')] };
+    if (!reach.meets(unit)) return { journal: null, notRead: [miss(src, 'it never calls ~quest_journal')], texts: [] };
     const opaque = (name: string) => c.tools.has(name);
     const walker = new Walker(
         { scripts: c.scripts, names: c.names, track, opaque },
@@ -92,6 +98,7 @@ export function readJournal(
               }
             : null,
         notRead: [...notRead.values()],
+        texts: [...texts].flatMap(([stage, all]) => all.map(t => ({ stage, text: t.lines.join(' ') }))),
     };
 }
 

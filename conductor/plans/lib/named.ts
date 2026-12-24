@@ -30,6 +30,24 @@ export const TROUT = exact('Trout', 'Tenzing takes ten of them, so nothing else 
 export const SWORDFISH = exact('Swordfish', 'the fish the Catherby legs leave in the pack');
 /** All there is to eat before the first bank. */
 export const TUTORIAL_FOOD = exact(['Shrimps', 'Bread'], 'what the tutorial leaves in the pack');
+/** One slot each; the pickaxe is kept. */
+export const TUTORIAL_GIFTS = exact(
+    [
+        'Bronze axe',
+        'Tinderbox',
+        'Small fishing net',
+        'Shrimps',
+        'Bucket',
+        'Pot',
+        'Bronze dagger',
+        'Bronze sword',
+        'Wooden shield',
+        'Shortbow',
+        'Bronze arrow',
+        'Body rune',
+    ],
+    'what the tutorial leaves an account made for one skill no use for',
+);
 export const STALL_FOOD = exact(
     ['Bread', 'Cake', '2/3 cake', 'Slice of cake', 'Chocolate slice'],
     "what the Ardougne baker's stall gives",

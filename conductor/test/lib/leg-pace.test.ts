@@ -170,6 +170,25 @@ describe('a quest or an errand', () => {
     });
 });
 
+describe('a leg of another route', () => {
+    const slow = log(['work', 5000]);
+    const own = { ...REF, legs: { quest: [...REF.legs.quest!, { ticks: 4000, run: 's1', route: 'skill-x' }] } };
+    const signals = (route: string | undefined, reference = REF, events = slow) =>
+        find(events, { leg: 'quest', ...(route && { route }), reference }).map(f => f.signal);
+    test('is not held to the figure of that name in this one: it has none', () => {
+        expect(signals('skill-x')).toEqual(['unmeasured']);
+        expect(signals('skill-x', REF, log(['work', UNMEASURED_TICKS - 1]))).toEqual([]);
+    });
+    test('is held to its own, and is slow by it', () => {
+        expect(signals('skill-x', own)).toEqual([]);
+        expect(signals('skill-x', own, log(['work', 4000 * PACE_SLACK + LOST_TICKS]))).toEqual(['lowrate']);
+    });
+    test('the maxing route in parts, or not named, is the maxing route', () => {
+        for (const route of [undefined, 'ironman', 'ironman-8-slayer', 'ironman-opening'])
+            expect(signals(route, own)).toEqual(['lowrate']);
+    });
+});
+
 describe('work with no figure', () => {
     test('is said at UNMEASURED_TICKS, for a leg and for a Slayer kind', () => {
         expect(find(log(['work', UNMEASURED_TICKS - 1]), { leg: 'new' })).toEqual([]);

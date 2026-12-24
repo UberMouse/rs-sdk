@@ -33,6 +33,7 @@ const TABLE: Row[] = [
     ['altar:druids-circle', undefined, { x: 2924, z: 3483, level: 0 }],
     ['altar:east-ardougne', undefined, { x: 2616, z: 3309, level: 0 }],
     ['pottery-wheel:barbarian-village', undefined, { x: 3086, z: 3410, level: 0 }],
+    ['water-source:yanille', { x: 2566, z: 3093 }, { x: 2566, z: 3094, level: 0 }],
 ];
 
 const MOVED =

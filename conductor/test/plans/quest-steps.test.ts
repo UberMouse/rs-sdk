@@ -721,7 +721,11 @@ describe('each step kind compiles to its builder call', () => {
             build(get('k', [2660, 3676, 3], ['Keg of beer'], { retry: 4, wait: 600 })),
             phase(
                 pickup,
-                { area: { x: 2660, z: 3676, radius: 3 }, items: [{ item: 'Keg of beer' }], maxWaitTicks: 600 },
+                {
+                    area: { x: 2660, z: 3676, radius: 3 },
+                    items: [{ item: 'Keg of beer', tiles: [{ x: 2660, z: 3676 }] }],
+                    maxWaitTicks: 600,
+                },
                 { name: 'k', onFail: 'retry', maxFails: 4 },
             ),
         );

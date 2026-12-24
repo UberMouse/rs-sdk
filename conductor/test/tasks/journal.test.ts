@@ -68,7 +68,7 @@ function journalWorld(opts: JournalWorld = {}) {
 const read = (
     opts: JournalWorld = {},
     timeline = still.series(1),
-    more: { expect?: string; withinTicks?: number } = {},
+    more: { expect?: string; withinTicks?: number; inFight?: boolean } = {},
 ) => simulate(journal, { params: { quest: 'cook', ...more }, timeline, react: journalWorld(opts) });
 
 const PAID = ['You have paid', 'the boys.'];
@@ -116,6 +116,15 @@ describe('journal', () => {
                     : base(action, state),
         });
         expect(r.result).toMatchObject({ status: 'done', reason: `journal: ${LINES[1]}` });
+    });
+
+    test('under attack it is refused, but for a read in the fight', async () => {
+        const goblin = { attacking: true, inCombat: true, combatLevel: 2 };
+        const hit = still.player({ inCombat: true }).npcBeside('Goblin', goblin).series(1);
+        expect((await read({}, hit)).result).toMatchObject({ status: 'failed', code: 'under-attack' });
+        const r = await read({}, hit, { inFight: true });
+        expect(r.result).toMatchObject({ status: 'done', reason: `journal: ${LINES[1]}` });
+        expect(r.sends[0]).toBe('click questlist:cook');
     });
 
     test('refuses with a main modal open, sending nothing', async () => {

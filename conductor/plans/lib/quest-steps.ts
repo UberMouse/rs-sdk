@@ -6,7 +6,7 @@
 import { attackPrayers } from '@conductor/lib/attack-prayers';
 import { retryUnhurt } from '@conductor/lib/on-fail';
 import { type Intent, isIntent, type ItemSpec, toWield } from '@conductor/lib/intents';
-import { isAttacked } from '@conductor/lib/interrupts';
+import { inFight, isAttacked } from '@conductor/lib/interrupts';
 import { journalReadBlocker } from '@conductor/lib/journal-memory';
 import type { FLICK_PRAYERS } from '@conductor/lib/prayer-flick';
 import { type Phase, type PlanDef, phase, type PlanView, type Predicate } from '@conductor/lib/plan';
@@ -33,6 +33,7 @@ import {
     talkTo,
     talkUse,
     tile,
+    topUp,
     walk,
     wear as wearPhase,
     type At,
@@ -41,12 +42,15 @@ import {
     type Who,
 } from '@conductor/plans/lib/phases';
 import { progressFlags, questPlan } from '@conductor/plans/lib/quest-plan';
+import { SWORDFISH } from '@conductor/plans/lib/named';
 import * as view from '@conductor/plans/lib/view';
 import combat from '@conductor/tasks/combat';
+import disengage from '@conductor/tasks/disengage';
 import interact from '@conductor/tasks/interact';
 import items from '@conductor/tasks/items';
 import journal from '@conductor/tasks/journal';
 import pickup from '@conductor/tasks/pickup';
+import wait from '@conductor/tasks/wait';
 import { ITEM_SPAWNS } from '@conductor/lib/item-spawns';
 import type { z } from 'zod/v4';
 
@@ -404,17 +408,19 @@ type LocO = O & {
     expect?: string;
     unreachable?: boolean;
     escape?: boolean;
+    wayOutNext?: boolean;
     flick?: ProtectionPrayer;
     handOver?: boolean;
 };
 const locExtra = (x: LocO) =>
-    x.on || x.ch || x.expect || x.unreachable || x.escape || x.flick || x.handOver
+    x.on || x.ch || x.expect || x.unreachable || x.escape || x.wayOutNext || x.flick || x.handOver
         ? {
               ...(x.on ? { tile: tl(x.on) } : {}),
               ...(x.ch ? { choices: x.ch } : {}),
               ...(x.expect ? { expect: x.expect } : {}),
               ...(x.unreachable ? { unreachable: true } : {}),
               ...(x.escape ? { escape: true } : {}),
+              ...(x.wayOutNext ? { wayOutNext: true } : {}),
               ...(x.flick ? { flick: x.flick } : {}),
               ...(x.handOver ? { handOver: true } : {}),
           }
@@ -743,12 +749,90 @@ export const refit = (
         { optionalItems: take.flatMap(([what]) => (isIntent(what) ? [] : what)) },
     );
 
+/**
+ * `refit` for a plan that goes where no bank is: it is over only when nothing it went for is missing that the bank has, or
+ * may have. In a pack without room for it, all but `keep` is banked first. What the bank has none of is the plan's to say:
+ * by a dead end that holds before it leaves, not after.
+ */
+export const refitAll = (
+    take: readonly [item: string | Intent, count: number][],
+    lost: If,
+    keep: NonNullable<BankSpec['keep']>,
+): Step => {
+    const names = take.flatMap(([what]) => (isIntent(what) ? [] : [what]));
+    const missing: Cond = v => take.some(([what, count]) => v.held(what) < count && mayBank(v, what));
+    // A stack takes one slot, of anything else each its own.
+    const slots = (v: PlanView) =>
+        take.reduce((n, [what, count]) => n + (count > MOST_APART ? 1 : Math.max(0, count - v.held(what))), 0);
+    return st(all(lost, missing, ran(REFIT).lt(4)), { skip: 3, optionalItems: names }, (_, on, opts) =>
+        bankAt(
+            REFIT,
+            undefined,
+            v => ({
+                ...(v.free < slots(v) && { keep }),
+                take: take.flatMap(([what, count]) => {
+                    if (count === 1 && v.held(what) > 0) return [];
+                    return [isIntent(what) ? what : topUp(what, count)];
+                }),
+            }),
+            on,
+            opts,
+        ),
+    );
+};
+/** More of one thing than a kit has of what does not stack. */
+const MOST_APART = 14;
+/** The bank has it, or was not seen yet. */
+export const mayBank = (v: PlanView, what: ItemSpec): boolean => (v.bank(what) ?? 1) > 0;
+
+/** A thing of the quest that can lie in the bank. */
+export interface InBank {
+    item: string;
+    /** Its obj id, where other things have its name too. */
+    id?: number;
+    count?: number;
+    /** The quest still needs it; that it is not held is asked besides. */
+    wanted: Cond;
+}
+/**
+ * Fetches a quest's things from the bank. A leg put off halfway leaves them there with the rest of its pack, and most
+ * givers look in the bank too: they give no second one, so the plan would ask for ever. A phase for each, `fetch-<name>`,
+ * done at most once a run (tried twice): when the bank is known to hold it, or, in a run that went on with a quest begun
+ * before (`begin` is the phase that begins it), while the bank has not been seen. With no room the pack goes in but for `keep`.
+ */
+export const fromBank =
+    (begin: string, things: Record<string, InBank>, keep: NonNullable<BankSpec['keep']>, when: If): Step =>
+    c =>
+        Object.entries(things).flatMap(([key, { item: name, id, count = 1, wanted }]) => {
+            const fetch = `fetch-${key}`;
+            const missing: Cond = v =>
+                ![...v.state.inventory, ...v.state.equipment].some(i =>
+                    id === undefined ? i.name === name : i.id === id,
+                );
+            const banked: Cond = v => (v.bank(name) ?? (v.runs(begin) === 0 ? 1 : 0)) > 0;
+            return st(
+                all(when, wanted, missing, banked, did(fetch).none, ran(fetch).lt(2)),
+                { skip: 3 },
+                (_, on, opts) =>
+                    bankAt(
+                        fetch,
+                        undefined,
+                        v => ({
+                            ...(v.free < count && { keep }),
+                            take: [{ item: name, count, upTo: true, ...(id !== undefined && { ids: [id] }) }],
+                        }),
+                        on,
+                        opts,
+                    ),
+            )(c);
+        });
+
 /** Any task as a phase of the stage: the escape hatch for a shape no kind covers. */
 export const task =
     <S extends z.ZodType, M extends object>(
         name: string,
         def: TaskDef<S, M>,
-        params: z.input<S>,
+        params: z.input<S> | ((v: PlanView) => z.input<S>),
         w?: If | O,
         o?: O,
     ): Step =>
@@ -782,6 +866,42 @@ export const readJournal = (id: string, begin: string): Step =>
         ],
         { skip: 6 },
     );
+/**
+ * Begun again in a fight, a plan that goes by the journal knows no stage: the journal does not open there. The fight is won
+ * or left first, before any step that would go by a stage. Goes ahead of the journal read and of every step that does not
+ * lead out of a fight. `fight-out` is for what the bot fights and what does not hit back.
+ */
+export const fightFirst = (id: string): Step => {
+    const unread: Cond = all(started(id), v => v.journalAge(id) === undefined);
+    return c => [
+        ...task('fight-left', disengage, {}, [unread, v => isAttacked(v.state)], { retry: 6 })(c),
+        ...task('fight-out', wait, { ticks: 50, inFight: true }, [unread, v => inFight(v.state)], {
+            until: v => !inFight(v.state) || isAttacked(v.state),
+            retry: 6,
+        })(c),
+    ];
+};
+/**
+ * Quest items that may lie in the bank: a leg put off halfway has its pack banked by the next one. `[name, wanted, refused, count]`:
+ * wanted while the quest still needs it and the pack has none; `refused` once whoever gives it was asked in vain, as the server
+ * looks into the bank too and gives no second one. Until then no trip is made for it.
+ */
+export type Banked = readonly [name: string, wanted: Cond, refused?: Cond, count?: number];
+/** What a bank visit takes of them: up to, as nobody knows yet what lies there. */
+export const takeBanked = (pieces: readonly Banked[], v: PlanView) =>
+    pieces.filter(([, wanted]) => wanted(v)).map(([name, , , count = 1]) => ({ item: name, count, upTo: true }));
+/** One was refused, and the bank is not known to be without it. */
+export const inBankInstead =
+    (pieces: readonly Banked[]): Cond =>
+    v =>
+        pieces.some(([name, wanted, refused]) => refused?.(v) && wanted(v) && v.bank(name) !== 0);
+/**
+ * What a restart lost with the dialog history is known, or nothing was: the journal was read, or this run began the quest. The
+ * same `begin` as `readJournal`'s. False after a restart in a fight, where the journal does not open: until then only that
+ * fight is certain, and no walk by the stage is.
+ */
+export const journalKnown = (id: string, begin: string): Cond =>
+    any(not(started(id)), ran(begin).some, ran(JOURNAL_READ).ge(2), v => v.journalAge(id) !== undefined);
 /** A hand-written phase, or a function of the context to phases (`staged(c, ...)` is the stage's `when`). */
 export const raw =
     (p: Phase | ((c: Ctx) => Phase | Phase[])): Step =>
@@ -791,6 +911,49 @@ export const raw =
     };
 /** The conjunction of a context's stage conditions and `own`, for a `raw` phase's `when`. */
 export const staged = (c: Ctx, ...own: Cond[]): Predicate | undefined => conj([...c.stage, ...own]);
+
+/** The phase `roomFor` adds: a constant, for the reason JOURNAL_READ is one. */
+const BANK_ROOM = 'bank-room';
+export interface RoomSpec {
+    /**
+     * What the plan has yet to get before it next empties its pack at a bank by itself, as `[slots, while]`: the sum of
+     * those that hold is what must be free. A thing given for another takes no slot of its own.
+     */
+    ahead: readonly (readonly [slots: number | ((v: PlanView) => number), when: If])[];
+    /** What stays in the pack: all the plan names, or what one of its phases fetches again. */
+    keep: NonNullable<BankSpec['keep']>;
+    /** Swordfish that are not dropped for room (default 2). */
+    fish?: (v: PlanView) => number;
+}
+/**
+ * Room for what the plan has yet to get. A trade with a full pack is refused, loot stays where it lies, and what a script
+ * gives beyond the pack falls to the ground or is lost with the message that it was given. So the slots are counted once for
+ * the whole plan, and asked for at every stage: at the start, after a death and by a run that went on halfway.
+ *
+ * `steps(atBank)`: spare Swordfish go first, else all but `keep` into the nearest bank, twice a run at most. `short` is
+ * for the steps that lead to a bank from where there is none, and for those that may not go on without room.
+ */
+export const roomFor = ({ ahead, keep, fish = () => 2 }: RoomSpec) => {
+    const rows = ahead.map(([slots, when]) => [slots, toCond(when)] as const);
+    /** Slots short. */
+    const lack = (v: PlanView): number =>
+        rows.reduce((n, [slots, when]) => (when(v) ? n + (typeof slots === 'number' ? slots : slots(v)) : n), 0) -
+        v.free;
+    const byFish: Cond = v => lack(v) > 0 && v.inv(SWORDFISH) >= lack(v) + fish(v);
+    const short: Cond = v => lack(v) > 0 && !byFish(v) && v.runs(BANK_ROOM) < 2;
+    const steps = (atBank: If): Step[] => [
+        raw(c =>
+            phase(items, v => ({ drop: [{ item: `^${SWORDFISH}$`, count: lack(v) }] }), {
+                name: 'pack-room',
+                when: staged(c, byFish),
+                onFail: 'retry',
+                maxFails: 3,
+            }),
+        ),
+        bank(BANK_ROOM, undefined, { keep }, all(atBank, short), { skip: 3 }),
+    ];
+    return { short, steps };
+};
 
 // ---- the plan ----
 

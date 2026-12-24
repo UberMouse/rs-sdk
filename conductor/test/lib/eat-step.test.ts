@@ -1,3 +1,4 @@
+import { configId } from '../../lib/packs';
 import { findFood } from '../../lib/interrupts';
 import { describe, expect, test } from 'bun:test';
 import { z } from 'zod/v4';
@@ -123,6 +124,14 @@ describe('wantsToEat', () => {
 
 const EAT = [{ text: 'Eat', opIndex: 1 }];
 describe('findFood', () => {
+    test("the rabbit carried for the guard at the catapult is nobody else's meal", () => {
+        const rabbit = world()
+            .player({ hp: 5, maxHp: 60 })
+            .inv('Cooked rabbit', 1, { id: configId('obj', 'cooked_rabbit')!, options: EAT });
+        expect(findFood(rabbit.build())?.name).toBeUndefined();
+        expect(findFood(rabbit.inv('Trout', 1, { id: 333, options: EAT }).build())?.name).toBe('Trout');
+    });
+
     test('a kebab is eaten in an emergency only when nothing else is', () => {
         const kebabs = world().inv('Kebab', 3, { id: 1971, options: EAT });
         expect(findFood(kebabs.inv('Trout', 1, { id: 333, options: EAT }).build())?.name).toBe('Trout');

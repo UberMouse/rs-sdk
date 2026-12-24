@@ -19,6 +19,7 @@ import { beforeAll, describe, expect, test } from 'bun:test';
 
 import './dom-shim.js';
 
+import { Client } from '#/client/Client.js';
 import CollisionMap from '#/dash3d/CollisionMap.js';
 import JString from '#/datastruct/JString.js';
 import { ClientProt } from '#/io/ClientProt.js';
@@ -378,6 +379,72 @@ describe('outgoing action encoding', () => {
         expect(r.g2()).toBe(1);
         expect(r.g2()).toBe(BANK_SIDE_INV);
         expect(r.at).toBe(c.out.pos);
+    });
+
+    describe('the board of the hangar puzzle (Monkey Madness)', () => {
+        const PUZZLE = 11126; // reinitialisation_puzzle
+        const BOARD = 11130; // reinitialisation_puzzle:com_3
+        const TILE = 3904; // reinitialisation_01, whose fifth option is Move
+
+        test('a tile is clicked with OPHELD5: obj, slot, com, as OpHeldDecoder reads it', () => {
+            if (!available) return;
+            const c = makeClient('bota');
+            giveItems(c, BOARD, { 7: TILE });
+            const start = c.out.pos;
+            expect(c.useInventoryItem(7, 5, BOARD)).toBe(true);
+
+            const r = new Capture(c.out, start);
+            expect(r.g1()).toBe(ClientProt.OPHELD5);
+            expect(r.g2()).toBe(TILE);
+            expect(r.g2()).toBe(7);
+            expect(r.g2()).toBe(BOARD);
+            expect(r.at).toBe(c.out.pos);
+        });
+
+        test('the browser client writes the same bytes', () => {
+            if (!available) return;
+            const c = makeClient('bota');
+            giveItems(c, BOARD, { 7: TILE });
+            const written = (client: { out: Packet; useInventoryItem(slot: number, op: number, com: number): boolean }) => {
+                const start = client.out.pos;
+                expect(client.useInventoryItem(7, 5, BOARD)).toBe(true);
+                return Array.from(client.out.data.subarray(start, client.out.pos));
+            };
+            const browser = Object.assign(Object.create(Client.prototype), {
+                out: new Packet(new Uint8Array(64)),
+                ingame: true,
+                randomIn: null
+            });
+            expect(written(browser)).toEqual(written(c));
+        });
+
+        test('nothing goes out for the gap', () => {
+            if (!available) return;
+            const c = makeClient('bota');
+            giveItems(c, BOARD, { 7: TILE });
+            const start = c.out.pos;
+            expect(c.useInventoryItem(3, 5, BOARD)).toBe(false);
+            expect(c.out.pos).toBe(start);
+        });
+
+        test('its tiles are in the state while it is open', () => {
+            if (!available) return;
+            const c = new LiteClient({
+                connection: { out: Packet.alloc(1), isClosed: false } as never,
+                locIndex: { lookup: () => 0, mapFlags: () => 0 } as never,
+                username: 'bota',
+                password: 'x'
+            });
+            giveItems(c, BOARD, { 0: TILE + 2, 7: TILE });
+            expect(c.collectBotState(1).interface.items).toBeUndefined();
+            c.mainModalId = PUZZLE;
+            const items = c.collectBotState(1).interface.items!;
+            expect(items.map(i => [i.componentId, i.slot, i.id])).toEqual([
+                [BOARD, 0, TILE + 2],
+                [BOARD, 7, TILE]
+            ]);
+            expect(items[0]!.optionsWithIndex).toContainEqual({ text: 'Move', opIndex: 5 });
+        });
     });
 
     test('long walks clamp to the current scene edge like the browser client', () => {

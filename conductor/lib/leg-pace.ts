@@ -10,7 +10,7 @@
 // What a piece is held to, the first there is:
 //   a Slayer task  the kind's row (slayer/yield.ts), or the plan's own average where the plan swaps such a task away; the
 //                  recorded tasks of the kind (leg-pace.json); with neither, the plan's average, and it is `unmeasured`
-//   a route leg    the middle one of the reference runs (leg-pace.json), so that one slow run excuses none: ticks by the XP of
+//   a route leg    the middle one of the reference runs of the same route (leg-pace.json; `legRuns`), so that one slow run excuses none: ticks by the XP of
 //                  the skills it trains, or for a quest or an errand the leg's ticks as a whole
 //   any plan       the measured rate of its `method`
 //
@@ -44,6 +44,8 @@ export interface LegPace {
     ticks: number;
     /** The run it is from. */
     run: string;
+    /** The route it played; absent for the maxing route. */
+    route?: string;
     /** The skills whose XP measures it; with `curve`. */
     skills?: string[];
     /** The account's XP in `skills` and the ticks since the leg's start when it was reached. */
@@ -71,6 +73,16 @@ export interface PaceReference {
     legs: Readonly<Record<string, readonly LegPace[]>>;
     kinds: Readonly<Record<string, KindPace>>;
 }
+
+/** The maxing route, which the figures without a `route` are of. */
+const MAXING = 'ironman';
+/** The route a leg's figure holds for: the maxing route also in parts (`ironman-8-slayer`), and where a log names none. */
+export const routeOf = (name: string | undefined): string =>
+    name === undefined || name === MAXING || name.startsWith(`${MAXING}-`) ? MAXING : name;
+/** The reference runs of `leg` in the same route: another route's leg of that name is other work. */
+export const legRuns = (ref: PaceReference, leg: string, route: string | undefined): readonly LegPace[] =>
+    (ref.legs[leg] ?? []).filter(p => routeOf(p.route) === routeOf(route));
+
 const isLegPace = (p: unknown): boolean =>
     typeof (p as LegPace | null)?.ticks === 'number' && typeof (p as LegPace).run === 'string';
 const isKindPace = (p: unknown): boolean =>
@@ -112,6 +124,8 @@ export interface Mark {
 export interface PaceInput {
     /** The route leg the plan runs as; none for a plan by itself, which is held to its method alone. */
     leg?: string;
+    /** The route it is a leg of, by its log. */
+    route?: string;
     /** The account's XP by skill at the plan's start. */
     startXp?: Record<string, number>;
     /** The run's own start is not recorded (yet): it goes on from where the try before it ended. Load it again. */
@@ -369,7 +383,9 @@ export function taskExpectation(
 
 /** The skills whose XP measures the plan run's leg, by its reference. */
 export const legSkills = (pace: PaceInput | undefined): readonly string[] =>
-    (pace?.leg !== undefined && (pace.reference ?? PACE_REFERENCE).legs[pace.leg]?.find(p => p.skills)?.skills) || [];
+    (pace?.leg !== undefined &&
+        legRuns(pace.reference ?? PACE_REFERENCE, pace.leg, pace.route).find(p => p.skills)?.skills) ||
+    [];
 
 const legExpectation = (leg: string, p: LegPace): Expectation | null =>
     p.curve && p.skills
@@ -584,8 +600,8 @@ export function paceVerdict(a: PaceArgs): PaceVerdict | null {
         return own.slow ? own : (slowSlayer() ?? own);
     }
     const ticks = all.at(-1)!.tick;
-    const known = pace.leg === undefined ? undefined : ref.legs[pace.leg];
-    if (known?.length) {
+    const known = pace.leg === undefined ? [] : legRuns(ref, pace.leg, pace.route);
+    if (known.length > 0) {
         const curves = known.flatMap(p => legExpectation(pace.leg!, p) ?? []).map(e => fromStart(e, all[0]!));
         if (curves.length > 0) {
             const { expect, l } = middle(
@@ -655,12 +671,12 @@ export interface Unmeasured {
     kinds: string[];
 }
 
-/** Of these legs and Slayer kinds, those no figure is held against. */
+/** Of these legs of the maxing route and Slayer kinds, those no figure is held against. */
 export const withoutExpectation = (
     legs: readonly { name: string; measuredMethod: boolean }[],
     kinds: readonly string[],
     ref: PaceReference = PACE_REFERENCE,
 ): Unmeasured => ({
-    legs: legs.filter(l => !ref.legs[l.name] && !l.measuredMethod).map(l => l.name),
+    legs: legs.filter(l => legRuns(ref, l.name, undefined).length === 0 && !l.measuredMethod).map(l => l.name),
     kinds: kinds.filter(k => !KIND_YIELD[k] && !ref.kinds[k]),
 });

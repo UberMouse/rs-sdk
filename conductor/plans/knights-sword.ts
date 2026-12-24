@@ -104,10 +104,13 @@ export default questSteps(ID, {
     },
     steps: [
         talk('squire-finish', squire, ['Blurite sword', started(ID)]),
-        // Attacked in the dungeon: a flee travel may start in combat (no other task does); it only reaches the ladder foot,
+        // The ore in hand: out in the tick it is seen, attacked or not, food or none. An Ice warrior at the rock never lets go:
+        // with its fight waited out there first, a bot of 43 Hitpoints lost 59 to 71 of them and 12 pieces of food in 90 to 100
+        // ticks, a trained one 20 to 97 ticks (2026-12-24, magread1 and magread2; the recorded runs of the maxing route).
+        up('exit-dungeon', [3009, 9550], [inDungeon, 'Blurite ore'], { retry: 3, escape: true, wayOutNext: true }),
+        // Attacked in the dungeon without it: a flee travel may start in combat (no other task does); it only reaches the ladder foot,
         // the climb is the next phase once the fight is over.
         flee('flee-to-ladder', { x: 3009, z: 9551, level: 0 }, [inDungeon, inCombat], { retry: 3, tol: 1 }),
-        up('exit-dungeon', [3009, 9550], [inDungeon, 'Blurite ore'], { retry: 3 }),
         talk('thurgo-sword', thurgo, [started(ID), 'Blurite ore', bars.ge(2), '!Portrait']),
         talk('thurgo-portrait', thurgo, [started(ID), 'Portrait', bars.ge(2)]),
         go('castle-down', { x: 2977, z: 3342, level: 0 }, [started(ID), 'Portrait', bars.lt(2), not(floor(0))], {
@@ -149,6 +152,7 @@ export default questSteps(ID, {
             op('mine-blurite', 'Rocks blurite ore', 'Mine', [3049, 9567, 1, 0], [inDungeon, '!Portrait'], {
                 skip: 10,
                 expect: 'manage to mine',
+                wayOutNext: true,
                 on: [3049, 9566],
                 lone: true,
             }),

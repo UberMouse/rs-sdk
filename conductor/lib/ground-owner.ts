@@ -10,17 +10,7 @@ import { join } from 'node:path';
 import type { BotWorldState, GroundItem } from '../../sdk/types';
 import { REPO_ROOT } from './env';
 import { configId, configName, objInfo } from './packs';
-
-/** Quest items the server lets an Iron Man take from anyone (IRONMAN_PARTNER_QUEST_ITEMS, engine/entity/Ironman.ts). */
-const PARTNER_ITEMS: ReadonlySet<string> = new Set([
-    'phoenixkey2',
-    'arravshield1',
-    'arravshield2',
-    'arravcertificate',
-    'misc_key',
-    'grip_keys',
-    'petecandlestick',
-]);
+import { isPartnerItem } from './partner';
 
 type Tile = Pick<GroundItem, 'id' | 'x' | 'z'>;
 
@@ -35,6 +25,11 @@ const PROVEN_ONLY: Readonly<Record<string, readonly { x: number; z: number; leve
         { x: 2512, z: 3080, level: 0 },
         { x: 2516, z: 3086, level: 0 },
         { x: 2517, z: 3082, level: 0 },
+    ],
+    // above the Phoenix Gang's weapon store in Varrock, both for Shield of Arrav
+    phoenix_crossbow: [
+        { x: 3243, z: 3383, level: 1 },
+        { x: 3245, z: 3385, level: 1 },
     ],
 };
 let proofTiles: (Tile & { level: number })[] | undefined;
@@ -56,7 +51,8 @@ export interface WatchedItem extends GroundItem {
 }
 
 const itemConfig = (id: number) => configName('obj', id)?.replace(/^cert_/, '');
-const anyones = (config: string | undefined) => !!config && PARTNER_ITEMS.has(config);
+/** The server lets an Iron Man take it from anyone. */
+const anyones = isPartnerItem;
 /** What cannot be traded is never shown to anyone but its owner. */
 const untradeable = (config: string | undefined) => !!config && objInfo(config)?.tradeable === false;
 /** Another player's item of `id` never costs the bot anything: it is never shown to it, or it may be taken. */

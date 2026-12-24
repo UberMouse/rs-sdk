@@ -10,7 +10,7 @@
 // Ended phases are mostly missed: that guard (LOW_HP_FRACTION, one half) ends a phase with no food above this signal's
 // 40% line, and only the run's wind-down is recorded after it, so an ended phase is caught only if HP reached
 // DANGER_HP_FRACTION for DANGER_MIN_TICKS ticks within its recording.
-// Food is what the low-HP guard eats (`isFood`, lib/interrupts.ts: an inventory item with an Eat option). Poison is read
+// Food is what the low-HP guard eats (`isFood`, lib/interrupts.ts). Poison is read
 // from the game messages (lib/poison.ts) and is an approximation. It does not use that module's POISON_LASTS_TICKS or
 // its renewal by later hits: this is an alarm that a bot is dying now, so a poison message counts for the short
 // DANGER_POISON_TICKS only (later damage shows as losing HP anyway) rather than flag a poison long worn off.
