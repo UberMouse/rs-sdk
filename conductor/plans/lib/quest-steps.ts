@@ -11,6 +11,7 @@ import { journalReadBlocker } from '@conductor/lib/journal-memory';
 import type { FLICK_PRAYERS } from '@conductor/lib/prayer-flick';
 import { type Phase, type PlanDef, phase, type PlanView, type Predicate } from '@conductor/lib/plan';
 import type { TaskDef } from '@conductor/lib/task';
+import type { ChoiceSpec } from '@conductor/lib/spot';
 import {
     at,
     bankAt,
@@ -423,8 +424,8 @@ const locExtra = (x: LocO) =>
 export const talk = (
     name: string,
     npc: Who,
-    w?: If | (O & { ch?: string[]; p?: Parameters<typeof talkTo>[4] }),
-    o?: O & { ch?: string[]; p?: Parameters<typeof talkTo>[4] },
+    w?: If | (O & { ch?: ChoiceSpec[]; p?: Parameters<typeof talkTo>[4] }),
+    o?: O & { ch?: ChoiceSpec[]; p?: Parameters<typeof talkTo>[4] },
 ): Step => st(w, o, (x, when, opts) => talkTo(name, npc, when, opts, { ...(x.ch ? { choices: x.ch } : {}), ...x.p }));
 type ContO = O & { ch?: string[]; handOver?: boolean };
 /** Answer the dialog already open. */

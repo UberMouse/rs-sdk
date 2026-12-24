@@ -1,5 +1,6 @@
 // The way home from Karamja by the Musa Point ferry, for a bot that may not hold the fare: the island's bank is none, so
 // the coins come from the Man beside the quay.
+import { CUSTOMS_ANSWERS } from '@conductor/lib/customs';
 import { foodHeal } from '@conductor/lib/food';
 import { exact } from '@conductor/lib/intents';
 import { type PlanView, phase } from '@conductor/lib/plan';
@@ -99,6 +100,6 @@ export const fareHome = (when: (v: PlanView) => boolean) => [
         { npc: '^Customs officer$', at: at(2954, 3147, 2) },
         v => when(v) && onKaramja(v) && v.coins >= FARE,
         undefined,
-        { choices: ['Can I journey', 'Search away', '^Ok'], travels: true },
+        { choices: CUSTOMS_ANSWERS, travels: true },
     ),
 ];
