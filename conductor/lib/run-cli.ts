@@ -36,7 +36,7 @@ import { errMessage, fileStamp } from './util';
 
 export const USAGE = `usage: bun conductor/run-task.ts <bot> <task> [--params '<json>'] [--until level:<skill>:<n>|xp:<skill>:<n>|minutes:<n>|ticks:<n>]... [--takeover]
        bun conductor/run-task.ts <bot> --plan <file> [--until ...]... [--takeover]
-       bun conductor/run-task.ts <bot> --route <file|name> [--until ticks:<n>]... [--from <leg>] [--check] [--retry] [--go-on [--looked]] [--not-ironman] [--any-client] [--any-gateway] [--any-xp-rate] [--shadow --journal <abs path>] [--takeover]
+       bun conductor/run-task.ts <bot> --route <file|name> [--until ticks:<n>]... [--from <leg>] [--check] [--retry] [--go-on [--looked]] [--not-ironman] [--any-client] [--any-gateway] [--any-xp-rate] [--takeover]
        bun conductor/run-task.ts --list [<task>... | --all]
   --digest-every <game-minutes>: a plan prints a "DIGEST <bot>" check-in (last phase runs, pack, time split, XP rate)
   that often on its own output (default 10; 0 turns it off)
@@ -56,9 +56,7 @@ export const USAGE = `usage: bun conductor/run-task.ts <bot> <task> [--params '<
   a route does not start (client-settings) with a game client without LITE_PUBLISH=tick-end or LITE_PAIR_PRAYERS=1; --any-client
   starts it all the same, and a task or plan only warns;
   nor (gateway) on a server elsewhere through a gateway that is not on this machine; --any-gateway starts it all the same;
-  a route stops (xp-rate) when its first XP drops show the server pays another rate than the plans count on; --any-xp-rate does not look;
-  --shadow runs it as the shadow lookahead's (tools/shadow.ts): one leg, then a shadow-leg stop; each leg's shadow
-  field applies; needs an explicit --journal, so a shadow never writes the main journal by default`;
+  a route stops (xp-rate) when its first XP drops show the server pays another rate than the plans count on; --any-xp-rate does not look`;
 
 export interface RunArgs {
     bot: string;
@@ -86,8 +84,6 @@ export interface RunArgs {
     anyGateway?: true;
     /** `--any-xp-rate`: the route plays on whatever the server multiplies XP by (lib/xp-rate.ts). */
     anyXpRate?: true;
-    /** `--shadow`: the route runs as the shadow lookahead's (RouteDeps.shadow); needs `--journal`. */
-    shadow?: true;
     params: unknown;
     stops: StopCondition[];
     takeover: boolean;
@@ -145,7 +141,6 @@ export function parseRunArgs(argv: string[]): { args: RunArgs; error?: string } 
             else if (a === '--any-client') args.anyClient = true;
             else if (a === '--any-gateway') args.anyGateway = true;
             else if (a === '--any-xp-rate') args.anyXpRate = true;
-            else if (a === '--shadow') args.shadow = true;
             else if (a === '--plan') {
                 if (args.plan !== null) throw new Error('--plan given twice');
                 const file = argv[++i];
@@ -179,16 +174,13 @@ export function parseRunArgs(argv: string[]): { args: RunArgs; error?: string } 
                 error = '--route stops are game time: ticks:<n>, not minutes';
             // a check reads the ledger, it never resets it
             else if (args.retry && args.check) error = '--retry runs a leg; --check acts on nothing';
-            // a shadow runs one leg and a check none: there is nothing to go on to
-            else if (args.goOn && (args.check || args.shadow)) error = '--go-on does not go with --check or --shadow';
+            // a check runs no leg: there is nothing to go on to
+            else if (args.goOn && args.check) error = '--go-on does not go with --check';
             else if (args.looked && !args.goOn) error = '--looked goes with --go-on';
-            // a shadow's legs must not land in the conductor's journal unless asked for by name
-            else if (args.shadow && !args.journal) error = '--shadow needs --journal <abs path>';
         } else if (
             args.from !== undefined ||
             args.check ||
             args.retry ||
-            args.shadow ||
             args.goOn ||
             args.looked ||
             args.notIronman ||
@@ -197,7 +189,7 @@ export function parseRunArgs(argv: string[]): { args: RunArgs; error?: string } 
             args.anyXpRate
         )
             error =
-                '--from, --check, --retry, --go-on, --looked, --not-ironman, --any-client, --any-gateway, --any-xp-rate and --shadow go with --route';
+                '--from, --check, --retry, --go-on, --looked, --not-ironman, --any-client, --any-gateway and --any-xp-rate go with --route';
         else if (args.plan === null) {
             if (positional.length !== 2) error = 'expected <bot> <task>';
         } else if (positional.length > 1) error = '--plan and a <task> are mutually exclusive';

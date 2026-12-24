@@ -1,6 +1,6 @@
 // The route's status file, conductor/runs/<bot>/route-status.json: what runRoute hands RouteDeps.writeStatus at each
 // leg start and end, then the route's end (RouteEndStatus) once its RESULT is out, plus the pid of the process running
-// it and the wall-clock time of the write, for a reader in another process (the shadow).
+// it and the wall-clock time of the write, for a reader in another process.
 import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { RouteEndStatus, RouteStatusUpdate } from './route';

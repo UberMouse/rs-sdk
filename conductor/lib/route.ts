@@ -20,14 +20,12 @@ import {
     type SpellLeave,
 } from './plan';
 import { planView, type Reads, recordReads } from './plan/view';
-import { type Fingerprint, fingerprint } from './fingerprint';
 import { planWarnings } from './plan-warnings';
 import { predicateReads } from './predicate-reads';
 import { COINS_PREP_NAME, coinsMissing, WAY_OUT_PREP_NAME } from './purse';
 import { checkStops, describeStop, type StopCondition } from './stop';
 import type { IronmanWatch } from './ironman-status';
 import type { XpRateWatch } from './xp-rate';
-import { DIGEST_STOP_KINDS, type StallDigest, stallDigest } from './stall-digest';
 import type { TaskStatus } from './task';
 import { lacksText, refillMs, LEFT_MS, RESTOCK_CODE, RESTOCK_TRIES, type RestockBook } from './restock';
 import { type Holdings, gains, isQuest, midQuest, type LegSources, needsLost, waitsFor } from './route-needs';
@@ -148,12 +146,6 @@ export interface Leg extends LegSpec {
      * whose restart is the whole recovery). Default none: a death stops the route.
      */
     restartsOnDeath?: number;
-    /**
-     * How a shadow run (RouteDeps.shadow, design section B) runs this leg: `full` (the default) as main does, `skip` not
-     * at all (a `shadow skip` row), `{capTicks}` for at most that many game ticks, a `shadow-cap` stop when it ends there
-     * with its until unmet. A main run ignores it.
-     */
-    shadow?: 'full' | { capTicks: number } | 'skip';
     /** Why the leg is never run: it is reported `skipped` with this reason and never stops the route (a placeholder). */
     skip?: string;
 }
@@ -505,8 +497,6 @@ export interface RouteLegRow {
     floorCheck?: FloorResult;
     /** The plan's own prep end (PlanEndCode), when that ended it. */
     code?: string;
-    /** A shadow run's (LegResult.stateAgeP95): how far past one tick the client's state was, p95 over the run, in ms. */
-    stateAgeP95?: number;
 }
 
 export type RouteStopKind =
@@ -538,11 +528,7 @@ export type RouteStopKind =
     // a server elsewhere is played through a gateway that is not on this machine (lib/client-settings.ts): nothing ran
     | 'gateway'
     // the server pays XP at another rate than the plans count on (RouteDeps.xpRate): for good, like ironman-lost
-    | 'xp-rate'
-    // shadow runs only (RouteDeps.shadow): the one leg ran to its until, stop.leg is where the next run starts
-    | 'shadow-leg'
-    // shadow runs only: a leg's `shadow: {capTicks}` ended it with its until unmet; no failure, the shadow cannot go on
-    | 'shadow-cap';
+    | 'xp-rate';
 
 export type RouteStatus = TaskStatus | 'stopped';
 
@@ -587,11 +573,6 @@ export interface RouteResult extends TickRate {
     deaths?: number;
     /** What went wrong around the legs without stopping the route (a journal line not written); absent when none. */
     warnings?: string[];
-    /**
-     * A stall's end state (stop kind `cap`, `stuck` or `leg-incomplete`): the ground items in view and the pack as the
-     * last state read had them (lib/stall-digest.ts); the shadow driver files it with its finding.
-     */
-    digest?: StallDigest;
 }
 
 /** What the route reports at each leg or prep start and end (RouteDeps.writeStatus; lib/route-status.ts writes it). */
@@ -608,8 +589,6 @@ export interface RouteStatusUpdate extends TickRate {
     endTick?: number;
     /** The tick this update is as of. */
     updatedAtTick: number;
-    /** At a leg's end (not a prep's) whose state was read: the account as the later legs name it (lib/fingerprint.ts). */
-    fingerprint?: Fingerprint;
 }
 
 /**
@@ -623,7 +602,7 @@ export interface RouteEndStatus extends TickRate {
     /** The RESULT's `stop.leg` and `stop.reason`. */
     stopLeg: string | null;
     reason: string;
-    /** The last leg or prep status written before the end, its fingerprint included; null when none ran. */
+    /** The last leg or prep status written before the end; null when none ran. */
     lastLeg: RouteStatusUpdate | null;
 }
 
@@ -637,15 +616,6 @@ export const routeEndStatus = (result: RouteResult, lastLeg: RouteStatusUpdate |
     ...tickRateFields(result),
     lastLeg,
 });
-
-/** What RouteDeps.runLeg hands back: the plan's result, plus what a shadow run measures around it. */
-export type LegResult = PlanResult & {
-    /**
-     * Shadow runs only (lib/shadow.ts sampleStateAge): p95 over the run of how far the client's state was past one tick
-     * old when sampled, in ms. 0 when every state came on time; a shadow finding is trusted only under half a tick.
-     */
-    stateAgeP95?: number;
-};
 
 /** One leg or prep to run: the effective plan and the stops it gets. */
 export interface LegRun {
@@ -781,8 +751,8 @@ export interface RouteDeps extends TickRate {
      * Runs the leg's plan and returns its own result. A kill mid-leg is not returned here: the caller's signal path
      * prints `soFar` (onKillable) instead, since a plan result ended by a kill would stop the route `failed`.
      */
-    runLeg(run: LegRun): Promise<LegResult>;
-    runPrep(run: LegRun): Promise<LegResult>;
+    runLeg(run: LegRun): Promise<PlanResult>;
+    runPrep(run: LegRun): Promise<PlanResult>;
     /** Called at each leg or prep end, before anything else runs. A throw is kept as a RESULT warning, not raised. */
     appendJournal(row: RouteLegRow, result: PlanResult): void | Promise<void>;
     /** The safety epilogue: after a run that did not end `done`, or one that did with the bot under attack. */
@@ -831,13 +801,8 @@ export interface RouteDeps extends TickRate {
         restocks?: RestockBook;
     };
     /**
-     * `--shadow`: the shadow lookahead's run (design section B). It runs one leg and stops `shadow-leg` before the
-     * next would run, so its driver (tools/shadow.ts) decides at every boundary; each leg's `shadow` field applies.
-     */
-    shadow?: boolean;
-    /**
      * Called at each leg boundary (not a prep's), before the leg's `requires` are read, once per leg run: the place to
-     * keep the account's state as `before-<leg>` (run-task: tools/lib/leg-saves.ts), so a runner or the shadow can
+     * keep the account's state as `before-<leg>` (run-task: tools/lib/leg-saves.ts), so a runner can
      * restart the leg from its real predecessor state. A throw is kept as a RESULT warning, not raised.
      */
     saveBefore?(leg: string, index: number): void | Promise<void>;
@@ -850,9 +815,6 @@ export const ENDS_FOR_GOOD: readonly string[] = [
     'xp-rate',
     'gateway',
 ] satisfies RouteStopKind[];
-
-/** The row reason of a leg a shadow run skips (`shadow: 'skip'`). */
-export const SHADOW_SKIP = 'shadow skip';
 
 /** What a refusal hangs on and the bot, or time, changes (LegFailure.refusedOn). */
 const refusalState = (v: PlanView): string => {
@@ -996,7 +958,7 @@ const skippedRow = (spec: LegSpec, reason: string): RouteLegRow => ({
     xpGained: {},
     timeShare: null,
 });
-const ranRow = (name: string, spec: LegSpec, r: LegResult, ticks: number): RouteLegRow => ({
+const ranRow = (name: string, spec: LegSpec, r: PlanResult, ticks: number): RouteLegRow => ({
     leg: name,
     plan: legTarget(spec),
     status: r.status,
@@ -1010,7 +972,6 @@ const ranRow = (name: string, spec: LegSpec, r: LegResult, ticks: number): Route
     ...(r.ran && { ran: r.ran }),
     ...(r.floorCheck && { floorCheck: r.floorCheck }),
     ...(r.code !== undefined && { code: r.code }),
-    ...(r.stateAgeP95 !== undefined && { stateAgeP95: r.stateAgeP95 }),
 });
 /** A run's row name: the leg's, `<leg>/<prep>` for a prep. */
 export const rowName = (run: Pick<LegRun, 'leg' | 'prepFor'>) =>
@@ -1235,7 +1196,6 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         watchdog: [...watchdog],
         ...heldUp(),
         ...(warnings.length > 0 && { warnings: [...warnings] }),
-        ...digestOf(kind),
     });
     /** The legs put off (RouteDeps.goOn), each with the count of legs done when it was; and those left to play. */
     const off = new Map<Leg, { said: PutOffLeg; at: number }>();
@@ -1288,16 +1248,6 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         }
         return null;
     }
-    /** A stall's digest (lib/stall-digest.ts) from the state as it stands; none when it cannot be read. */
-    function digestOf(kind: RouteStopKind): { digest?: StallDigest } {
-        if (!(DIGEST_STOP_KINDS as readonly string[]).includes(kind)) return {};
-        try {
-            return { digest: stallDigest(deps.readState()) };
-        } catch {
-            return {};
-        }
-    }
-
     deps.onKillable?.((reason, current) => {
         const r = result('killed', 'stopped', current ? (current.run.prepFor ?? current.run.leg.name) : null, reason);
         if (current) {
@@ -1593,19 +1543,11 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         const faultless =
             refill || (deps.goOn && (forWant || misplaced || clientGone(r.reason))) || deps.ironman?.unanswered();
         const failure = r.status !== 'done' && faultless ? null : await noteEnd(lr, r, due === 'used up');
-        let fp: Fingerprint | undefined;
-        if (v && !lr.prepFor)
-            try {
-                fp = fingerprint(v, route, index, ownPlan);
-            } catch (e) {
-                warnings.push(`${name}: fingerprint not taken: ${errMessage(e)}`);
-            }
         await writeStatus({
             ...status,
             status: r.status,
             endTick: lastEnd,
             updatedAtTick: lastEnd,
-            ...(fp && { fingerprint: fp }),
         });
         if (!v) throw lost;
         if (r.status !== 'done' || deps.underAttack?.()) await deps.epilogue?.(r);
@@ -1634,7 +1576,6 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         const routeStops = legStops(deps.stops, s, xpBefore, s.tick - startTick);
         if (typeof routeStops === 'string') return routeStops;
         const eff = effectivePlan(ownPlan(spec), spec);
-        const cap = prepFor ? undefined : shadowCap(spec);
         return {
             leg: spec,
             ...(prepFor && { prepFor }),
@@ -1642,24 +1583,18 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             stops: [
                 ...eff.stops,
                 ...routeStops,
-                ...(cap ? [cap] : []),
                 ...(xpRate ? [{ kind: 'halt' as const, why: () => xpRate.wrong() }] : []),
             ],
             bank: bankStale ? null : bank,
             purse,
-            ...((prepFor || pending.slice(pending.indexOf(spec as Leg) + 1).some(l => l.skip === undefined)) &&
-                !deps.shadow && { handover: spec.until }),
+            ...((prepFor || pending.slice(pending.indexOf(spec as Leg) + 1).some(l => l.skip === undefined)) && {
+                handover: spec.until,
+            }),
             ...(deps.goOn?.restocks?.left(rowName({ leg: spec, ...(prepFor && { prepFor }) }), (spec as Leg).waits) && {
                 waitsOut: true as const,
             }),
         };
     };
-    /** A shadow run's `ticks:` stop for a leg's `shadow: {capTicks}`, else undefined. */
-    function shadowCap(spec: LegSpec): StopCondition | undefined {
-        const s = deps.shadow ? (spec as Leg).shadow : undefined;
-        return typeof s === 'object' ? { kind: 'ticks', ticks: s.capTicks } : undefined;
-    }
-
     const { skipped, pending } = nextLeg(route.legs, first, deps.from);
     // every pending leg's plan builds before any runs: a missing plan or a requires clash refuses the route untouched
     for (const leg of pending.filter(l => l.skip === undefined))
@@ -1732,7 +1667,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
 
     /** The leg being worked on, for a stop the loop cannot attribute otherwise. */
     let current: string | null = null;
-    /** The legs (not preps) run so far: a shadow run stops before the second. */
+    /** The legs (not preps) run so far. */
     let legsRun = 0;
     /** The last run left a bot no other leg may start on (`--go-on` ends the route on it). */
     let unfit = false;
@@ -1796,10 +1731,6 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             rows.push(skippedRow(leg, leg.skip));
             return null;
         }
-        if (deps.shadow && leg.shadow === 'skip') {
-            rows.push(skippedRow(leg, SHADOW_SKIP));
-            return null;
-        }
         const { ifBare } = leg;
         if (
             ifBare &&
@@ -1827,9 +1758,6 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             return null;
         }
         purse = { ...pursePlanned(pending, leg, start.view), ahead: coinsAhead(pending, leg, start.view) };
-        // one leg per shadow run: stopped where the next would start, so the driver decides at the boundary
-        if (deps.shadow && legsRun > 0)
-            return result('shadow-leg', 'done', leg.name, `shadow: one leg per run, next is ${leg.name}`);
         await saveBefore(leg.name, index);
         if (deps.killed?.()) return result('killed', 'stopped', leg.name, 'killed');
         const unmet: string[] = [];
@@ -1880,9 +1808,6 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             if ('stop' in part) return part.stop;
             if (part.met) return null;
         }
-        const cap = shadowCap(leg);
-        if (cap && r.reason === `reached ${describeStop(cap)}`)
-            return result('shadow-cap', 'stopped', leg.name, `shadow cap: ${r.reason}`);
         if (capped(lr, r)) return result('cap', 'stopped', leg.name, r.reason);
         return result('leg-incomplete', 'failed', leg.name, `plan ended done with the leg's until unmet: ${r.reason}`);
     }
@@ -2275,18 +2200,6 @@ export function routeWarnings(
             out.push(`requires-collision: ${where}: ${errMessage(e)}`);
         }
         for (const w of planWarnings(def, source)) out.push(`${where}: ${w}`);
-        // on every leg that pays, and the bread it buys is no supply
-        if (spec.name === COINS_PREP_NAME) return;
-        for (const p of def.phases) {
-            if (p.task.name !== 'shop') continue;
-            const buys =
-                typeof p.params === 'function' || (((p.params ?? {}) as { buy?: unknown[] }).buy ?? []).length > 0;
-            if (buys)
-                out.push(
-                    `shadow-optimistic: ${where} phase "${p.name}" buys from a shop: a shadow on a fresh instance finds full stock, ` +
-                        'so its pass does not prove main can buy',
-                );
-        }
     };
     for (const leg of route.legs) {
         if (leg.skip !== undefined) continue;

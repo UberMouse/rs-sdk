@@ -319,7 +319,7 @@ describe('tools/journal.ts alarm lines', () => {
 });
 
 describe('shadow journal kinds', () => {
-    test('tools/journal.ts takes the shadow driver kinds as any other', () => {
+    test('the kinds the old lines have are still taken', () => {
         for (const kind of ['shadow-finding', 'shadow-divergence']) {
             const r = cli(kind, 'shadow:r', '--verdict', 'failed: no ore', '--field=leg=b');
             expect(r.code).toBe(0);
