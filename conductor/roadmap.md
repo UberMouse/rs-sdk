@@ -130,3 +130,9 @@ Review findings deferred because the fix is outside the reviewed change.
   `GATE_STAND_TOLERANCE` in `tasks/travel.ts`, shop's own `at` shape.
 - `Counter` has no read method; tasks read with `add(0)`.
 - `learnings/banking.md` lacks the stand tiles of `lib/banks.ts`.
+
+## Retrospective baselines
+
+The last recorded `failure-patterns.ts` code sites (retrospective #17, 2026-12-22): settle/flee phases 41, under-attack
+opt-ins 17, dialog-history predicates 79, plans with supply warnings 30 (52 warnings). The next retrospective compares
+with these and writes its own here.

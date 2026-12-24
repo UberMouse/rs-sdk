@@ -211,6 +211,8 @@ death, low HP, dialogs or leftover modals itself. The shared ones are `GUARDS` i
 | `low-hp` | abort | eats; with no food it fails if in combat or still losing HP, else waits to regenerate; under fire, gives up with code losing-fight after repeated eats with no HP gain (plans flee on it) |
 | `dialog` | suspend | clears level-up and "click to continue" dialogs (`dismiss`); never answers a choice or a skill make or smelt menu (quantity buttons "Make X", "Smelt 10 ..."); the wait carries on |
 | `interface` | suspend | closes a leftover informational modal (book, scroll) that would block loc/NPC interaction; never a shop, bank, Grand Exchange or trade screen, nor an op's own interface (`OP_OWNED_INTERFACES`: the anvil's smithing interface, which `smith` opens and closes itself) |
+| `player-fight` | suspend | turns auto-retaliate off in the Wilderness, or before a run enters it |
+| `retaliate` | suspend | turns auto-retaliate on again for a run that stays out of the Wilderness |
 
 `abort` cancels the running step (its `finally` runs), runs the guard, and the loop chooses a step
 again; `suspend` runs inside the wait, which then continues (the ticks it took count against the
@@ -221,7 +223,8 @@ the bank and shop tasks do. Reserve `uninterruptible` for a short sequence that 
 because stopping half way leaves the world in a state no later step can finish or undo.
 
 - **`allow: ['dialog' | 'interface']`** when the task drives one on purpose (it talks to an NPC,
-  opens a book). `death` and `wilderness` cannot be allowed.
+  opens a book). `low-hp` can be allowed too; `death`, `wilderness`, `player-fight` and `retaliate` cannot
+  (`AllowableGuard`).
 - **`allowGuards(params)`** is `allow` per params (non-critical guards only): combat with
   `stopOnDialog` leaves a quest dialog open for the next phase, so it allows `dialog` for that run
   only. The engine applies it everywhere `allow` applies: the run's guards, the settle after a stop,
@@ -248,7 +251,7 @@ because stopping half way leaves the world in a state no later step can finish o
 
 ### Ticks, not wall clock
 
-Game time is ticks (`state.tick`, 400 ms each). No `Date.now()`, `setTimeout` or `sleep` in core,
+Game time is ticks (`state.tick`; 400 ms on the public server, 200 ms locally by default). No `Date.now()`, `setTimeout` or `sleep` in core,
 action or task logic. Budgets are tick counts as named constants; to bound "no tree for 2 minutes"
 remember the tick you started at (`NO_TREE_GIVE_UP_TICKS` in woodcutting, passed to the shared `waitForRespawn` in lib/respawn.ts). The only
 millisecond number is the contract's `stepTimeoutMs` (a generator step gets it as a tick budget,

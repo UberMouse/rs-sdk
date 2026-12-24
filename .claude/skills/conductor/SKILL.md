@@ -59,7 +59,7 @@ This skill keeps durable state. **Before the first write, Read
 | `bun conductor/tools/screenshot.ts <bot>` | PNG of the game canvas, path on stdout — Read it. Needs the browser client |
 | `conductor/local/up.sh` | starts the local stack (idempotent) |
 | `bun conductor/tools/client.ts <bot> [--headless]` | the rendering bot client; windowed lets the user watch |
-| `conductor/roadmap.md` | the long-range plan: Now, Unlocks, Backlog, Experiments, Review follow-ups |
+| `conductor/roadmap.md` | the long-range plan, open items only: Now, Backlog, Max route, Experiments, Review follow-ups |
 | `learnings/`, `wiki/skills/`, `wiki/quests/` | the knowledge base; `.claude/skills/knowledge/SKILL.md` says what goes where |
 | `wiki/items/`, `wiki/npcs/`, `wiki/shops/` | generated game data: read-only reference |
 | `bots/<bot>/lab_log.md` | facts about this **account** (bank contents, quest progress, gear owned), not the game |
@@ -642,7 +642,7 @@ report, and they are reviewed and committed with the task.
    orchestrator's fix author is not in `inFlight` and keeps driving its bot when its parent
    stops. A stopped runner's goal survives in its state file: keep its `runners` entry.
 2. Find this run's leftover tasks, and only those:
-   `pgrep -af "^[^ ]*bun (run )?[^ ]*run-task\.ts (<bot>|<bot>s|<worker1>|<worker2>|<worker3>) "` with the main bot,
+   `pgrep -af "^[^ ]*bun (run )?[^ ]*run-task\.ts (<bot>|<bot>s|<worker1>|...|<worker5>) "` with the main bot,
    the shadow worker and the `workers` names (a route run is a `run-task.ts` too). The `^...bun` anchor matches the bun process itself, not the shell that
    launched it (whose command line also contains the command). A match is an orphan still driving
    one of your bots: `kill <pid>` (it prints its RESULT on SIGTERM) and journal it. Other sessions share this
