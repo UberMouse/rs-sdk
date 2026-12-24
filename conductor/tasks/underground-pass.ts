@@ -18,6 +18,7 @@ import {
     learned,
     UNKNOWN_GRID,
 } from '../lib/pass-grid';
+import { cavernWay, type Crossing, inCavern } from '../lib/pass-cavern';
 import { inPit, PASS_SECTIONS, type PassSection, passSection } from '../lib/pass-map';
 import { failStreak } from '../lib/streak';
 import { defineTask, type Outcome, type TaskContext } from '../lib/task';
@@ -87,6 +88,7 @@ const SCAN_RADIUS = 60;
 /** Nearer than this, a loc without a route has none: walking nearer changes nothing. */
 const ROUTED_WITHIN = 12;
 const NEARER_TILES = 6;
+const SPOT_TOLERANCE = 1;
 
 const TRIES = failStreak({ name: 'tries', limit: 25, worstTicks: OBSTACLE_WAIT_TICKS, what: 'tries' });
 /** Clicks the server discards while a landing still holds the bot: some three ticks. */
@@ -98,6 +100,16 @@ const Params = z.object({
         .enum(PASS_SECTIONS)
         .describe(
             'The section to stop in, in the order the walk comes through them: `traps` is past the grid (the orbs and the well), `boulder` or, once the unicorn is dead, `ruins` past the pipe, `temple` the paladins and the flames, `platforms` past the skull door.',
+        ),
+    spot: z
+        .object({
+            x: z.number().int().describe('World x of the tile.'),
+            z: z.number().int().describe('World z of the tile.'),
+            level: z.number().int().min(0).max(1).describe('1 on the platforms, 0 on the floor under them.'),
+        })
+        .optional()
+        .describe(
+            'Go on to this tile of the section `to`. With `to: "platforms"` it may lie anywhere in the cavern: over the bridges and through the tunnels.',
         ),
 });
 type Params = z.infer<typeof Params>;
@@ -133,6 +145,15 @@ const missed = (ctx: Ctx, what: string) => {
 
 /** One try at the obstacle that ends `section`. */
 function* passObstacle(ctx: Ctx, section: PassSection, o: Obstacle): Op<Outcome> {
+    const through = (s: BotWorldState) => {
+        const now = sectionOf(s);
+        return now !== undefined && now !== section;
+    };
+    return yield* take(ctx, section, o, through);
+}
+
+/** One try at an obstacle; `through` says the bot is past it, `what` names it in the count of misses. */
+function* take(ctx: Ctx, what: string, o: Obstacle, through: (s: BotWorldState) => boolean): Op<Outcome> {
     const here = tileOf(ctx.state());
     if (o.from && chebyshev(here, { x: o.from[0], z: o.from[1] }) > 0) {
         const walked = yield* walkOnPlane(ctx, o.from[0], o.from[1], 0);
@@ -154,14 +175,10 @@ function* passObstacle(ctx: Ctx, section: PassSection, o: Obstacle): Op<Outcome>
         sent = yield* sendUseOnLoc(item, loc);
     } else sent = yield* interactLoc(loc, o.does);
     if (!sent.ok) return NOTHING_DONE.miss(ctx, sent.message);
-    const through = (s: BotWorldState) => {
-        const now = sectionOf(s);
-        return now !== undefined && now !== section;
-    };
     const shut = (s: BotWorldState) => SHUT.find(x => messageSince(s, cursor, x.says));
     const refused = (s: BotWorldState) => !!messageSince(s, cursor, CANT_REACH) || dropped(s);
     const w = yield* wait(
-        `past the ${loc.name} of ${section}`,
+        `past the ${loc.name} of ${what}`,
         s => through(s) || !!messageSince(s, cursor, MISSED) || !!shut(s) || refused(s),
         OBSTACLE_WAIT_TICKS,
     );
@@ -179,7 +196,7 @@ function* passObstacle(ctx: Ctx, section: PassSection, o: Obstacle): Op<Outcome>
         yield* ticks(1);
         return NOTHING_DONE.miss(ctx, `${loc.name} at (${loc.x}, ${loc.z}): nothing happened`);
     }
-    missed(ctx, section);
+    missed(ctx, what);
     yield* ticks(MISSED_SETTLE_TICKS);
     return TRIES.miss(ctx, slip);
 }
@@ -323,6 +340,35 @@ function* lever(ctx: Ctx): Op<Outcome> {
     });
 }
 
+// ---- the cavern: bridges and tunnels ----
+
+/** The crossing that comes next on the way to `spot`, or the last walk to it. */
+function* cavern(ctx: Ctx, spot: Tile): Op<Outcome> {
+    const at = tileOf(ctx.state());
+    const way = cavernWay(at, spot);
+    if (!way) return { fail: `no way over the bridges from (${at.x}, ${at.z}, ${at.level})`, code: 'outside' };
+    const [next] = way.over;
+    if (next) return yield* crossOver(ctx, next);
+    const walked = yield* walkOnPlane(ctx, spot.x, spot.z, SPOT_TOLERANCE);
+    return walked.ok ? undefined : NOTHING_DONE.miss(ctx, walked.message);
+}
+
+function* crossOver(ctx: Ctx, c: Crossing): Op<Outcome> {
+    // a slip lands on the floor: through too, and the next loop finds the way from there
+    const landed = (s: BotWorldState) => {
+        const now = tileOf(s);
+        return now.level !== c.from.level || chebyshev(now, c.to) <= 1;
+    };
+    const r = yield* take(
+        ctx,
+        c.loc,
+        { loc: c.loc, on: c.on, does: new RegExp(`^${c.does}$`, 'i'), from: [c.from.x, c.from.z] },
+        landed,
+    );
+    if (c.does === 'Cross' && ctx.state().player!.level !== c.from.level) missed(ctx, 'platform');
+    return r;
+}
+
 function* climbOut(ctx: Ctx): Op<Outcome> {
     const id = configId('loc', 'upass_grilltrap_hand_holds');
     const dropped = drops(ctx.state());
@@ -345,6 +391,12 @@ function* climbOut(ctx: Ctx): Op<Outcome> {
     return dropped(w.state) ? HELD.miss(ctx, holds.name) : NOTHING_DONE.miss(ctx, 'still in the pit');
 }
 
+const arrived = (ctx: Ctx): boolean => {
+    const { to, spot } = ctx.params;
+    const at = tileOf(ctx.state());
+    return spot ? at.level === spot.level && chebyshev(at, spot) <= SPOT_TOLERANCE : passSection(at) === to;
+};
+
 export default defineTask({
     name: 'underground-pass',
     description:
@@ -357,7 +409,7 @@ export default defineTask({
         'It must start inside the Pass, and never goes back: `to` is a section ahead.',
     ],
     outcomes: {
-        there: 'The bot stands in the section `to`.',
+        there: 'The bot stands in the section `to`, or within a tile of `spot`.',
         'no-item': 'An item the next obstacle needs is not in the pack.',
         orbs: 'The well blasts the bot out: the four Orbs of light are not burnt yet.',
         'door-locked': 'The skull door is locked: the badges and the unicorn horn are not in the flames yet.',
@@ -370,6 +422,8 @@ export default defineTask({
         falls: 0,
         misses: {},
     }),
+    // Kalrag's spiders follow the bot: the walk is what leaves them behind.
+    startInCombat: () => true,
     // Koftik's talk is this task's.
     allow: ['dialog'],
     diagnostics: ctx => ({ diagnostics: { gridFalls: ctx.memory.falls, misses: ctx.memory.misses } }),
@@ -387,8 +441,25 @@ export default defineTask({
         },
         {
             name: 'there',
-            when: ctx => sectionOf(ctx.state()) === ctx.params.to,
-            run: ctx => ({ done: `in ${ctx.params.to}, hp ${hp(ctx.state())}`, code: 'there' }),
+            when: ctx => arrived(ctx),
+            run: ctx => ({
+                done: `in ${ctx.params.spot ? `reach of (${ctx.params.spot.x}, ${ctx.params.spot.z})` : ctx.params.to}, hp ${hp(ctx.state())}`,
+                code: 'there',
+            }),
+        },
+        {
+            name: 'cavern',
+            when: ctx => ctx.params.spot !== undefined && inCavern(tileOf(ctx.state())),
+            run: ctx => cavern(ctx, ctx.params.spot!),
+        },
+        {
+            name: 'spot',
+            when: ctx => ctx.params.spot !== undefined && sectionOf(ctx.state()) === ctx.params.to,
+            *run(ctx) {
+                const { x, z: worldZ } = ctx.params.spot!;
+                const walked = yield* walkOnPlane(ctx, x, worldZ, SPOT_TOLERANCE);
+                return walked.ok ? undefined : NOTHING_DONE.miss(ctx, walked.message);
+            },
         },
         { name: 'pit', when: ctx => inPit(tileOf(ctx.state())), run: climbOut },
         { name: 'bridge', when: ctx => sectionOf(ctx.state()) === 'bridge', run: bridge },
