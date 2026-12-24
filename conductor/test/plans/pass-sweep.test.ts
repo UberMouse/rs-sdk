@@ -7,6 +7,7 @@ import { endsIn } from '../../tasks/underground-pass';
 import {
     type Act,
     atStage,
+    attacked,
     bankBut,
     dead,
     eachLost,
@@ -160,6 +161,7 @@ const pass: PaperQuest = {
             : []),
     ],
     acts: {
+        'journal-fight': w => (w.run.read = { stage: w.stage, also: pass.also(w), age: 0 }),
         'journal-read': w => (w.run.read = { stage: w.stage, also: pass.also(w), age: 0 }),
         'journal-blood': w => (w.run.read = { stage: w.stage, also: pass.also(w), age: 0 }),
         'kit-room': bankBut,
@@ -343,6 +345,7 @@ describe('underground-pass: from every state of a run', () => {
     test('restarted', () => expect(stuck(w => [restarted(w)])).toEqual([]));
     test('restarted with a pack full of food at the start', () =>
         expect(play(pass, start(Array.from({ length: 28 }, () => 'shark'))).stuck).toBeUndefined());
+    test('restarted under attack', () => expect(stuck(w => [attacked(w)])).toEqual([]));
     test('restarted with every slot taken', () => expect(stuck(w => [filled(restarted(w))])).toEqual([]));
     test('dead', () => expect(stuck(w => [dead(w)])).toEqual([]));
     test('each quest item lost', () => expect(stuck(w => eachLost(w, QUEST_ITEMS))).toEqual([]));

@@ -23,6 +23,8 @@ export interface PaperWorld {
         fails: Record<string, number>;
         read: { stage: number; also: string[]; age: number } | null;
         tick: number;
+        /** Something hits the bot, until a phase other than a read has run. */
+        attacked: boolean;
     };
 }
 export type Act = (w: PaperWorld, params: Record<string, unknown>) => void;
@@ -50,9 +52,15 @@ export const newRun = (): PaperWorld['run'] => ({
     fails: {},
     read: null,
     tick: 100,
+    attacked: false,
 });
 export const copy = (w: PaperWorld): PaperWorld => structuredClone(w);
 export const restarted = (w: PaperWorld): PaperWorld => ({ ...copy(w), run: newRun() });
+export const attacked = (w: PaperWorld): PaperWorld => {
+    const next = restarted(w);
+    next.run.attacked = true;
+    return next;
+};
 export const dead = (w: PaperWorld): PaperWorld => ({ ...restarted(w), at: LUMBRIDGE, pack: [], worn: [] });
 const without = (w: PaperWorld, item: string): PaperWorld => {
     const next = restarted(w);
@@ -184,6 +192,7 @@ export function play(q: PaperQuest, start: PaperWorld, each?: (w: PaperWorld, ph
             tried: run.tried,
             heard: run.heard,
             tick: run.tick,
+            attacked: run.attacked,
             read: run.read,
             npcs: q.npcs?.(w) ?? [],
             lastFailed: run.lastFailed,
@@ -205,6 +214,11 @@ export function play(q: PaperQuest, start: PaperWorld, each?: (w: PaperWorld, ph
         const params = typeof chosen.params === 'function' ? chosen.params(view) : chosen.params;
         const act = q.acts[name];
         if (!act) return { path, stuck: `${name} has no act on paper` };
+        const blind = view.questStarted(q.id) && view.journalText(q.id) === undefined;
+        if (blind && !name.startsWith('journal-')) return { path, stuck: `${name} by a guessed stage ${where}` };
+        if (chosen.task.name !== 'journal') run.attacked = false;
+        else if (run.attacked && !(params as { inFight?: boolean }).inFight)
+            return { path, stuck: `${name} is refused under attack ${where}` };
         try {
             if (chosen.task.name === 'interact') clickable(w, params as Click, q.made);
             // the runner frees a slot for what a phase obtains (lib/plan/room.ts, needsSlot)

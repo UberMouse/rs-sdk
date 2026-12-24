@@ -28,6 +28,8 @@ export interface QuestCase {
     /** Every run of a phase, failed ones too; `done` when absent. */
     tried?: readonly string[];
     tick?: number;
+    /** Something hits the bot. */
+    attacked?: boolean;
     /** A death took weapon and armour; `spare`: how many of each the bank has. */
     stripped?: boolean;
     spare?: number;
@@ -63,6 +65,7 @@ export function questView(quest: string, complete: number): (c: QuestCase) => Pl
         hp = 61,
         tried = done,
         tick = 100,
+        attacked = false,
         stripped = false,
         spare = 1,
         read = { stage, also, age: 0 },
@@ -103,7 +106,14 @@ export function questView(quest: string, complete: number): (c: QuestCase) => Pl
                 tick,
                 inventory,
                 equipment,
-                player: { worldX: x, worldZ: z, level, hp, maxHp: 61, combat: { inCombat: false, lastDamageTick: -1 } },
+                player: {
+                    worldX: x,
+                    worldZ: z,
+                    level,
+                    hp,
+                    maxHp: 61,
+                    combat: { inCombat: attacked, lastDamageTick: attacked ? tick : -1 },
+                },
                 nearbyNpcs: npcs.map(name => ({ name, distance: 1 })),
                 nearbyLocs: [],
                 groundItems: [],

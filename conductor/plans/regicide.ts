@@ -15,11 +15,11 @@ import { place } from '@conductor/lib/places';
 import { inCavern } from '@conductor/lib/pass-cavern';
 import { inPit, passSection } from '@conductor/lib/pass-map';
 import { phase, type PlanView } from '@conductor/lib/plan';
-import { stageIn, stageStale } from '@conductor/lib/quest-stage';
+import { stageIn } from '@conductor/lib/quest-stage';
 import { COAL_BEATS } from '@conductor/lib/regicide-still';
 import { bankAt, topUp } from '@conductor/plans/lib/phases';
 import { heldId } from '@conductor/plans/lib/quest-facts';
-import { dressUp, eatUp, keepSlot, kitRoom } from '@conductor/plans/lib/quest-moves';
+import { dressUp, eatUp, keepSlot, kitRoom, readFirst } from '@conductor/plans/lib/quest-moves';
 import {
     all,
     any,
@@ -468,8 +468,9 @@ export default questSteps(ID, {
         tyras: tyrasDead,
         reported,
     },
-    steps: [
-        task('journal-read', journal, { quest: ID }, [started(ID), stageStale(ID, MOVERS)], { retry: 2 }),
+    steps: readFirst(
+        ID,
+        MOVERS,
         task(
             'journal-guard',
             journal,
@@ -631,5 +632,5 @@ export default questSteps(ID, {
         ),
         stage(v => trip(v) === scouting, ...scouting.steps),
         stage(v => trip(v) === killing, ...killing.steps),
-    ],
+    ),
 });

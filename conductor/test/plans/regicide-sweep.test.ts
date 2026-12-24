@@ -6,6 +6,7 @@ import type { Spot } from './quest-next';
 import {
     type Act,
     atStage,
+    attacked,
     bankBut,
     dead,
     eachLost,
@@ -105,6 +106,7 @@ const regicide: PaperQuest = {
             ? ['Tyras guard']
             : [],
     acts: {
+        'journal-fight': w => (w.run.read = { stage: w.stage, also: regicide.also(w), age: 0 }),
         'journal-read': w => (w.run.read = { stage: w.stage, also: regicide.also(w), age: 0 }),
         'journal-guard': w => (w.run.read = { stage: w.stage, also: regicide.also(w), age: 0 }),
         // --- outside ---
@@ -301,6 +303,7 @@ describe('regicide: from every state of a run', () => {
         expect(stuck(w => [lacking(restarted(w), 'ambush'), lacking(restarted(w), 'fed')])).toEqual([]));
     test('restarted with a pack full of food at the start', () =>
         expect(play(regicide, start(Array.from({ length: 28 }, () => 'shark'))).stuck).toBeUndefined());
+    test('restarted under attack', () => expect(stuck(w => [attacked(w)])).toEqual([]));
     test('restarted with every slot taken', () => expect(stuck(w => [filled(restarted(w))])).toEqual([]));
     test('dead', () => expect(stuck(w => [dead(w), lacking(dead(w), 'ambush', 'fed')])).toEqual([]));
     test('each quest item lost', () => expect(stuck(w => eachLost(w, QUEST_ITEMS))).toEqual([]));

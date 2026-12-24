@@ -2,6 +2,8 @@
 import { phase, type PlanView } from '@conductor/lib/plan';
 import type { Intent } from '@conductor/lib/intents';
 import { isAttacked } from '@conductor/lib/interrupts';
+import { journalReadBlocker } from '@conductor/lib/journal-memory';
+import { stageStale } from '@conductor/lib/quest-stage';
 import { exactName } from '@conductor/lib/util';
 import { bankAt, F } from '@conductor/plans/lib/phases';
 import { praying } from '@conductor/plans/lib/quest-facts';
@@ -11,10 +13,13 @@ import {
     type Cond,
     cont,
     type If,
+    inCombat,
     not,
     type O,
     raw,
+    stage,
     staged,
+    started,
     type Step,
     task,
     toCond,
@@ -22,6 +27,8 @@ import {
 } from '@conductor/plans/lib/quest-steps';
 import eat from '@conductor/tasks/eat';
 import items from '@conductor/tasks/items';
+import journal from '@conductor/tasks/journal';
+import wait from '@conductor/tasks/wait';
 import prayerTask from '@conductor/tasks/prayer';
 import { TUTORIAL_FOOD } from '@conductor/plans/lib/named';
 import thieving from '@conductor/tasks/thieving';
@@ -108,6 +115,31 @@ export const eatUp = (name: string, food: readonly string[], below: number, to: 
             ...F(3),
         }),
     );
+
+/**
+ * The journal read first, whatever else goes on, and `steps` only once it was: until then a restarted run knows no stage, and what
+ * it would do is a guess. In a fight it is read between two blows. When it cannot be opened the wait has the runner leave the fight, or
+ * close what is in the way.
+ */
+export const readFirst = (
+    id: Parameters<typeof stageStale>[0],
+    movers: readonly string[],
+    ...steps: Step[]
+): Step[] => {
+    const unread: Cond = all(started(id), v => v.journalText(id) === undefined);
+    return [
+        task(
+            'journal-fight',
+            journal,
+            { quest: id, inFight: true },
+            [unread, inCombat, v => journalReadBlocker(v.state) === null],
+            { skip: 3 },
+        ),
+        task('journal-read', journal, { quest: id }, [started(id), stageStale(id, movers)], { retry: 2 }),
+        task('journal-wait', wait, { ticks: 3, orFail: true }, unread, { retry: 5 }),
+        stage(not(unread), ...steps),
+    ];
+};
 
 /** A bite is worth eating once so many Hitpoints are gone; with fewer it is dropped. */
 const BITE_WORTH = 10;

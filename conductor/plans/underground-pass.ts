@@ -11,11 +11,11 @@ import { configId } from '@conductor/lib/packs';
 import { inCavern, sameGround } from '@conductor/lib/pass-cavern';
 import { inPit, type PassSection, passSection } from '@conductor/lib/pass-map';
 import { phase, type PlanView } from '@conductor/lib/plan';
-import { stageIs, stageIn, stageStale } from '@conductor/lib/quest-stage';
+import { stageIs, stageIn } from '@conductor/lib/quest-stage';
 import { exactName } from '@conductor/lib/util';
 import { topUp } from '@conductor/plans/lib/phases';
 import { heldId } from '@conductor/plans/lib/quest-facts';
-import { dressUp, eatUp, keepSlot, kitRoom } from '@conductor/plans/lib/quest-moves';
+import { dressUp, eatUp, keepSlot, kitRoom, readFirst } from '@conductor/plans/lib/quest-moves';
 import {
     all,
     any,
@@ -36,7 +36,6 @@ import {
     said,
     search,
     staged,
-    started,
     talk,
     task,
     use,
@@ -583,8 +582,9 @@ export default questSteps(ID, {
         parts: any(blood, dove, ashes, shadow),
         iban: ibanDead,
     },
-    steps: [
-        task('journal-read', journal, { quest: ID }, [started(ID), stageStale(ID, MOVERS)], { retry: 2 }),
+    steps: readFirst(
+        ID,
+        MOVERS,
         // the spiders by Kalrag hold the journal shut: it is read once the bot is out of their reach
         task(
             'journal-blood',
@@ -669,5 +669,5 @@ export default questSteps(ID, {
             }),
         ),
         ...tale.steps,
-    ],
+    ),
 });
