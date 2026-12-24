@@ -8,7 +8,8 @@
 // the quest with the other one, and runes lost inside the Ice Queen's caves, which only a death does.
 import { describe, expect, test } from 'bun:test';
 import { type ItemSpec, pattern } from '../../lib/intents';
-import { staticParams } from '../../lib/plan';
+import { foodHeal } from '../../lib/food';
+import { type PlanView, staticParams } from '../../lib/plan';
 import { type PartnerItem, partnerItemId } from '../../lib/partner';
 import arrav from '../../plans/shield-of-arrav';
 import arravPartner from '../../plans/shield-of-arrav-partner';
@@ -577,13 +578,15 @@ describe("the main account's food", () => {
     const stage: Stage = { journal: JOINED, at: FALADOR, pack: {}, goes: '', died: '', lost: {} };
     const pack = { ...RUNES, Coins: 1000, 'Rune scimitar': 1, 'Bronze pickaxe': 1 };
     const at = (held: Pack, more: Partial<Resumed> = {}) => next(heroes, 'hero', stage, FALADOR, held, more);
-    const KINDS = [['Lobster'], ['Swordfish'], ['Swordfish', 'Lobster'], ['Shark', 'Trout', 'Cheese+tom batta']];
+    const KINDS = [['Lobster'], ['Swordfish'], ['Swordfish', 'Lobster'], ['Tuna', 'Cheese+tom batta']];
 
     test.each(KINDS.map(k => [k.join(' and '), k] as const))('%s in a full pack: kept, and enough', (_name, foods) => {
         const held = fill(pack, 0, 12, [...foods]);
-        // Room is made of what is over six; with no more than six the junk goes to the bank, and the food does not.
+        // Room is made of what is over six Swordfish' healing; with no more the junk goes to the bank, and the food does not.
         expect(at(held)).toBe('pack-room');
-        const six = fill(pack, 0, 6, [...foods]);
+        const heals = (p: Pack) => foods.reduce((n, name) => n + p[name]! * foodHeal(name), 0);
+        const least = Array.from({ length: 12 }, (_x, i) => fill(pack, 0, i + 1, [...foods]));
+        const six = least.find(p => heals(p) >= 6 * foodHeal('Swordfish'))!;
         expect(at(six)).toBe('bank-room');
         const { depositAllExcept } = heroes.phases.find(p => p.name === 'bank-room')!.params as {
             depositAllExcept: ItemSpec[];
@@ -609,6 +612,20 @@ describe("the main account's food", () => {
         expect(r.result.status).toBe('done');
         const got = foods.reduce((n, name) => n + (r.result.inventoryDelta?.[name] ?? 0), 0);
         expect(got).toBe(10);
+    });
+
+    test('counted by what it heals: six Trout are not six Swordfish', () => {
+        expect(at({ ...pack, Swordfish: 6 })).not.toBe('ice-food');
+        expect(at({ ...pack, Lobster: 7 })).not.toBe('ice-food');
+        for (const few of [{ Lobster: 6 }, { Trout: 6 }, { Trout: 11 }, { Swordfish: 5 }] as Pack[])
+            expect([few, at({ ...pack, ...few })]).toEqual([few, 'ice-food']);
+        // the weakest go for room, and what is left still is enough
+        const mixed = { ...pack, Swordfish: 5, Lobster: 1, Trout: 15 };
+        const { drop } = (
+            heroes.phases.find(p => p.name === 'pack-room')!.params as (v: PlanView) => { drop: object[] }
+        )(resumedView(heroes, { quest: 'hero', at: FALADOR, held: mixed, journal: JOINED, bank: BANK }));
+        expect(at(mixed)).toBe('pack-room');
+        expect(drop).toEqual([{ item: '^Trout$', count: 1 }]);
     });
 
     test('none anywhere: he goes on without the gloves, and says so in the end', () => {

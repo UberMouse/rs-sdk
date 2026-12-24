@@ -17,7 +17,7 @@
 import { nearestWay } from '@conductor/lib/walk-graph';
 import { CONNECTORS, MAX_HOPS } from '@conductor/lib/connectors';
 import { NO_ACCOUNT } from '@conductor/lib/account';
-import { foodOf, FOODS, leastBite } from '@conductor/lib/food';
+import { foodHeal, foodOf, FOODS, leastBite } from '@conductor/lib/food';
 import { exact, PICKAXE } from '@conductor/lib/intents';
 import { isTeleportRune, TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { stageStale } from '@conductor/lib/quest-stage';
@@ -268,9 +268,19 @@ const LADDER = { on: [3244, 3383, 0] as const };
 const forStraven = any(toStraven, all(gripDead, candlestick.some), all(rewarded, armband.none, eel.none));
 const noPickaxe: Cond = v => v.held(PICKAXE) === 0;
 const onMainland = not(any(island, entranaDeck, onKaramja, brimhavenDeck, taverley, phoenixCellar, iceCave, icePeak));
-const food = tally(v => FOOD.reduce((n, name) => n + v.inv(name), 0));
-/** The Ice warriors on the way and the Ice Queen take five or six Swordfish of a bot in adamant. */
-const ICE_FOOD = 6;
+/** The Hitpoints the pack's food heals. */
+const food = tally(v => FOOD.reduce((n, name) => n + v.inv(name) * foodHeal(name), 0));
+/** The Hitpoints the Ice warriors on the way and the Ice Queen take of a bot in adamant: five or six Swordfish. */
+const ICE_FOOD = 84;
+/** Of any kind: a dozen of the least of it heals as much. */
+const ICE_MEALS = Math.ceil(ICE_FOOD / Math.min(...FOOD.map(foodHeal)));
+/** How many of the strongest in the pack heal that; more than it holds when they do not. */
+const iceMeals = (v: PlanView) => {
+    const bites = FOOD.flatMap(name => Array<number>(v.inv(name)).fill(foodHeal(name))).toSorted((a, b) => b - a);
+    let healed = 0;
+    const last = bites.findIndex(hp => (healed += hp) >= ICE_FOOD);
+    return last < 0 ? Infinity : last + 1;
+};
 /** To the gloves only with the runes for the way back: the last cave has no walk out. */
 const forGloves = all(gloves.none, feather.none, canCast('varrock'));
 const toShoot = any(toAlfonse, toCharlie, toGrip, again);
@@ -312,7 +322,7 @@ const room = roomFor({
     ],
     // The Ice Queen takes six, and the dungeon some.
     food: FOOD,
-    spare: v => (gloves(v) + feather(v) === 0 ? ICE_FOOD : rewarded(v) ? 4 : 2),
+    spare: v => (gloves(v) + feather(v) === 0 ? iceMeals(v) : rewarded(v) ? 4 : 2),
 });
 /** From where no bank is, and no other step leads to one. */
 const boxedIn = any(iceCave, icePeak, taverley, island);
@@ -489,7 +499,7 @@ export default questSteps(ID, {
         bank(
             'ice-food',
             undefined,
-            { take: [{ fill: foodOf(), count: 12 }] },
+            { take: [{ fill: foodOf(), count: ICE_MEALS }] },
             [onMainland, forGloves, not(noPickaxe), food.lt(ICE_FOOD), did('ice-food').none],
             { skip: 2 },
         ),
