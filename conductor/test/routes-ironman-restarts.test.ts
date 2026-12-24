@@ -89,8 +89,11 @@ const UNSEEN = [
     'quest-food',
     'goutweed-food',
     'zaff-air',
+    // only for a Law or Nature shelf found bare
+    'own-laws',
     'slayer-food',
     'slayer-air-runes',
+    'slayer-laws',
     'dramen-staff',
     'poison-dagger',
     'ranged-dragons',
@@ -99,6 +102,7 @@ const UNSEEN = [
     'rc-coins',
     'guild-natures',
     'magic-smithing-rest',
+    'magic-casts',
     'smithing-furnace',
     'mining-99',
 ];
@@ -225,6 +229,7 @@ const GONE: Record<string, string> = {
     'goutweed-food': 'the fish',
     'dusty-key': 'the key',
     'zaff-air': 'the Staff of air',
+    'own-laws': 'its Law runes, where the Guild had none',
     'slayer-food': 'the fish',
     'herblore-to-slayer': 'the herbs it cleaned are what is left of its work',
     'slayer-supplies': 'the runes, the pass, the wool and the ropes',

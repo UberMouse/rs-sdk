@@ -5,8 +5,8 @@ import { TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import type { PlanView } from '@conductor/lib/plan';
 import { COINS_PREP, defineRoute } from '@conductor/lib/route';
 import { GUILD_LAWS, magicSmithingDone as done, owned } from '@conductor/plans/lib/ironman';
-import { runesCostEmpty, runesMet } from '@conductor/plans/lib/guild-runes';
-import { FIRST_VISIT, FIRST_VISIT_MUST } from '@conductor/plans/guild-runes-ironman';
+import { runesCostEmpty } from '@conductor/plans/lib/guild-runes';
+import { FIRST_VISIT_MUST, firstVisitMade } from '@conductor/plans/guild-runes-ironman';
 import { takeRunes } from '@conductor/plans/lib/rune-kit';
 import { begun } from '@conductor/plans/lib/view';
 import bank from '@conductor/tasks/bank';
@@ -91,7 +91,7 @@ export default defineRoute({
             name: 'guild-runes',
             plan: 'guild-runes-ironman',
             coins: v => runesCostEmpty(v, FIRST_VISIT_MUST),
-            until: v => over(v) || runesMet(v, FIRST_VISIT),
+            until: v => over(v) || firstVisitMade(v),
             // A shelf short of Nature runes: the loop goes on with what there is, and part 9 buys the rest. Law runes are waited
             // for, and what is still missing after that part 7 makes (own-laws). The Fire runes nothing else buys.
             enough: v => owned(v, 'Fire rune') >= 100,

@@ -2,7 +2,8 @@
 // goutweed loop and the potion trips (which take no Air: the worn staff stands in). Law is topped to GUILD_LAWS, which is also a
 // share of what the Slayer block and Runecraft cast (plans/lib/ironman.ts). The Slayer block's other runes are bought by
 // slayer-supplies.
-import { guildRunes } from '@conductor/plans/lib/guild-runes';
+import type { PlanView } from '@conductor/lib/plan';
+import { guildRunes, runesShort } from '@conductor/plans/lib/guild-runes';
 import { GUILD_LAWS, naturesWanted } from '@conductor/plans/lib/ironman';
 
 /** The law trips that make what Herblore and Slayer cast: about 9 of them, 6 Air each, and ten body trips of 3. */
@@ -20,6 +21,10 @@ export const FIRST_VISIT = {
 
 /** What the visit may not come away without: part 7's teleports, which nothing else buys. */
 export const FIRST_VISIT_MUST = { 'Law rune': FIRST_VISIT['Law rune'], 'Fire rune': FIRST_VISIT['Fire rune'] };
+
+/** Nobody goes back for the Air runes: Slayer's own visit buys what is missing of them. */
+export const firstVisitMade = (v: PlanView) =>
+    runesShort(v, FIRST_VISIT).every(r => r.count === 0 || r.item === 'Air rune');
 
 export default guildRunes(
     'guild-runes-ironman',

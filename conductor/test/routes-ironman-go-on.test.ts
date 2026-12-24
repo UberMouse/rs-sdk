@@ -221,6 +221,8 @@ async function cutIn(leg: Leg, before: Leg | null) {
 /** What is not gone on with, and why that is right. */
 const NOT_GONE_ON: Record<string, string> = {
     'guild-runes-teleport-late: not come to': 'the visit is made once, by guild-runes-teleport before it (Leg.once)',
+    'own-laws: not come to': 'played only for a Law shelf found bare (Leg.ifBare)',
+    'slayer-laws: not come to': 'the same',
 };
 
 test('cut off in the middle of any leg, the route goes on with it and comes to its end by itself', async () => {
