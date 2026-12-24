@@ -577,6 +577,7 @@ describe('Slayer with no Law rune', () => {
             return Object.entries(plan.requires!).flatMap(([need, holds]) => (holds(v) ? [] : [need]));
         };
         expect(refused(0)).toEqual(refused(130));
-        expect(JSON.stringify(plan.bankNeeds ?? [])).not.toContain('Law rune');
+        const laws = (plan.bankNeeds ?? []).filter(n => n.item === 'Law rune');
+        expect(laws.map(n => n.optional)).toEqual([true]);
     });
 });
