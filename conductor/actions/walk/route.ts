@@ -1,8 +1,9 @@
-// The routes of a walk on one plane: from the pathfinder, round the doors given up on, the NPCs in the way and the
-// Wilderness.
+// The routes of a walk on one plane: from the pathfinder, round the doors given up on, the NPCs in the way, shunned
+// ground and the Wilderness.
 import type { BotWorldState } from '../../../sdk/types';
 import { chebyshev, UNDERGROUND_Z } from '../../lib/connectors';
 import { npcBlocksPlayers } from '../../lib/packs';
+import { shunnedEdges } from '../../lib/shunned';
 import { isInWilderness, squareReachesWilderness, wildernessBorder } from '../../lib/wilderness';
 import type { DoorInfo, PathResult, Waypoint } from '../paths';
 import { canPayToll, TOLL_GATE_LOCS, TOLL_LEVEL } from '../toll';
@@ -15,8 +16,8 @@ export const WILDERNESS_MARGIN = 18;
 export const lastWaypoint = (p: PathResult) => (p.success ? p.waypoints.at(-1) : undefined);
 
 /**
- * A route from where the bot stands now, around the doors this walk gave up on. For a `tame` walk (it may not enter
- * the Wilderness) a route that crosses it gives way to the one round it, where there is one.
+ * A route from where the bot stands now, around the doors this walk gave up on. One that crosses shunned ground
+ * (lib/shunned.ts), or for a `tame` walk the Wilderness (it may not enter it), gives way to the one round it, where there is one.
  */
 export function route(w: Walk): PathResult {
     const p = w.ctx.state().player;
@@ -29,9 +30,23 @@ export function route(w: Walk): PathResult {
             if (door && !avoid.includes(door)) avoid.push(door);
         }
     const from = { x: p.worldX, z: p.worldZ, level: p.level };
-    const path = routeFrom(w, from, avoid, []);
+    const path = roundShunned(w, from, avoid, routeFrom(w, from, avoid, []));
     if (!w.tame || !path.waypoints.some(wp => isInWilderness(wp.level, wp.x, wp.z))) return path;
     return roundWilderness(w, from, avoid, path) ?? path;
+}
+
+/** How far from the walk's destination a route ends. */
+const gapOf = (w: Walk, r: PathResult) => {
+    const end = lastWaypoint(r);
+    return end ? chebyshev(end, w.target) : Infinity;
+};
+
+/** The route `path` crosses shunned ground on its way to elsewhere: the one round it when that ends as near, else `path`. */
+function roundShunned(w: Walk, from: Waypoint, avoid: DoorInfo[], path: PathResult): PathResult {
+    const edges = shunnedEdges(from.level, from, w.target, path.waypoints);
+    if (!edges.length) return path;
+    const round = routeFrom(w, from, avoid, edges);
+    return gapOf(w, round) <= Math.max(w.tolerance, gapOf(w, path)) ? round : path;
 }
 
 /**
@@ -41,16 +56,12 @@ export function route(w: Walk): PathResult {
  * or the only way round runs inside it) at the edge itself, and the legs there stop at each turn (`stop`).
  */
 function roundWilderness(w: Walk, from: Waypoint, avoid: DoorInfo[], crossing: PathResult): PathResult | undefined {
-    const gap = (r: PathResult) => {
-        const end = lastWaypoint(r);
-        return end ? chebyshev(end, w.target) : Infinity;
-    };
-    const near = Math.max(w.tolerance, gap(crossing));
+    const near = Math.max(w.tolerance, gapOf(w, crossing));
     for (const margin of [WILDERNESS_MARGIN, 0]) {
         // A wall between the bot and its destination would only shut it in or out.
         if (margin && [from, w.target].some(t => squareReachesWilderness(t.x, t.z, margin))) continue;
         const round = routeFrom(w, from, avoid, wildernessBorder(from.z >= UNDERGROUND_Z, margin));
-        if (gap(round) <= near && !round.waypoints.some(wp => isInWilderness(wp.level, wp.x, wp.z))) return round;
+        if (gapOf(w, round) <= near && !round.waypoints.some(wp => isInWilderness(wp.level, wp.x, wp.z))) return round;
     }
     return undefined;
 }

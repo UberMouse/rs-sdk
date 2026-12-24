@@ -87,6 +87,7 @@ import {
     poisonOnly,
     poisonPin,
 } from './poison';
+import { isShunned } from './shunned';
 import type { TaskResult } from './task';
 import { settleCombatFlags } from './combat-flag';
 import { chebyshev, countItems, errMessage, findSkill, INVENTORY_SLOTS, TICK_MS } from './util';
@@ -326,6 +327,8 @@ export function fleeDestinations(s: BotWorldState, safe: SafeSpot | null, foe: P
     const hereWild = wildernessLevel(p.level, here.x, here.z);
     const allowed = (d: Point) => {
         const w = wildernessLevel(p.level, d.x, d.z);
+        // Nor among worse monsters than the ones it gets away from.
+        if (isShunned(p.level, d) && !isShunned(p.level, here)) return false;
         return hereWild === 0 ? w === 0 : w < hereWild;
     };
     const awayX = foe ? here.x - foe.x : 0;

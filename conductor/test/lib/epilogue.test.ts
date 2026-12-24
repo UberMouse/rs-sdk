@@ -24,6 +24,7 @@ import { nearestBank } from '../../lib/banks';
 import { isPoisoned, POISON_LASTS_TICKS } from '../../lib/poison';
 import { prayerIndex } from '../../actions/prayer';
 import { PLAYER_TARGET_OFFSET } from '../../lib/interrupts';
+import { BLACK_DRAGONS, inBox } from '../../lib/shunned';
 import { fakePaths, noCrossings, straightPaths } from '../paths';
 import { bankReact, walking } from '../react';
 import { type BankContents, type World, world } from '../world';
@@ -508,6 +509,26 @@ const countWalks = async (retaliate: boolean) => {
     const walks = driver.commands.filter(c => c.type === 'send' && c.action.type === 'walkTo').length;
     return { epilogue, walks };
 };
+
+const amongDragons = (d: { x: number; z: number }) => inBox(BLACK_DRAGONS, 0, d);
+
+describe('fleeDestinations and shunned ground', () => {
+    test('no escape from a Hellhound runs in among the black dragons beside its room', () => {
+        // The hound stands east of the bot: straight away from it is their ground.
+        const s = at(2854, 9834).npc('Hellhound', 2855, 9834, { attacking: true }).build();
+        const out = fleeDestinations(s, { x: 2840, z: 9826, level: 0 });
+        expect(amongDragons({ x: 2854 - FLEE_DISTANCE, z: 9834 })).toBe(true);
+        expect(out.length).toBeGreaterThan(0);
+        expect(out.some(amongDragons)).toBe(false);
+    });
+
+    test('a bot that is among them already runs from them whichever way leads off', () => {
+        const s = at(2836, 9820).npc('Black dragon', 2836, 9821, { attacking: true }).build();
+        const out = fleeDestinations(s, null);
+        expect(out[0]).toEqual({ x: 2836, z: 9820 - FLEE_DISTANCE });
+        expect(out).toHaveLength(5);
+    });
+});
 
 describe('fleeDestinations and the Wilderness', () => {
     test('outside it, never into it: a foe to the south at the border leaves only tame ways', () => {
