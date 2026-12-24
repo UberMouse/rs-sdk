@@ -304,6 +304,8 @@ describe('a leg that got nowhere', () => {
         for (const end of [
             '864 ticks, none of its XP made; died, last escape-attack (?)',
             '2381 ticks, figure 74465; died',
+            'died; its log is gone',
+            '900 ticks in 2 tries, figure 500, none of its XP made this time; stuck, last hunt (ghasts)',
             '900 ticks in 3 tries, no figure for it; deaths',
             '397 ticks, none of its XP made; stuck, last to-mortton (travel)',
         ])
@@ -312,6 +314,7 @@ describe('a leg that got nowhere', () => {
     test('any other end waits, as does one that was refused its start', () => {
         for (const line of [
             'a ENDED SHORT: 400 ticks, figure 1000; dead end no-vial',
+            'a ENDED SHORT: 499 ticks in 2 tries, none of its XP made; dead end runes-short',
             'a ENDED SHORT: 5 ticks, none of its XP made; plan-needs',
             'a ENDED SHORT: 0 ticks, none of its XP made; failed',
             'a done: 1251 ticks, figure 1000; against best (1000): the work itself +251',
