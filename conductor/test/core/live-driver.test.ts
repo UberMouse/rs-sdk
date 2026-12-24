@@ -3,15 +3,18 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { BotSDK } from '../../../sdk/index';
-import type { ActionResult, BotWorldState, ConnectionState } from '../../../sdk/types';
-import { LiveDriver } from '../../core/drivers/live';
+import type { ActionResult, BotWorldState, ConnectionState, NearbyLoc } from '../../../sdk/types';
+import { z } from 'zod/v4';
+import { LiveDriver, nextPinned, pinnedStates } from '../../core/drivers/live';
 import { parseRecording, Recorder } from '../../core/drivers/recording';
 import { interpret, TickStall } from '../../core/interpret';
 import { type Op, send, ticks as wait } from '../../core/op';
 import { COMBAT_FLAG_TICKS } from '../../lib/combat-flag';
+import { recordThefts, theftsOf } from '../../lib/theft-memory';
 import { outageLimit, outageOf } from '../../lib/outage';
 import { mayStillSave, openShopLedger, resetShopLedger, savedSoFar, serverSum } from '../../lib/shop-ledger';
-import type { Sinks } from '../../lib/task';
+import { executeTask } from '../../lib/engine';
+import { defineTask, type Sinks } from '../../lib/task';
 import { world, worldState } from '../world';
 
 const OK: ActionResult = { success: true, message: 'ok' };
@@ -83,6 +86,10 @@ class FakeSdk {
     async scanNearbyLocs(...args: unknown[]) {
         this.calls.push(['scanNearbyLocs', ...args]);
         return [];
+    }
+    async sendUseItem(...args: unknown[]) {
+        this.calls.push(['sendUseItem', ...args]);
+        return OK;
     }
 }
 
@@ -601,5 +608,145 @@ describe('a purchase that saves coins', () => {
         } finally {
             rmSync(dir, { recursive: true, force: true });
         }
+    });
+});
+
+const fighter = (tick: number, hp: number, fish = 5) => {
+    const w = world().tick(tick).player({ hp, maxHp: 95 });
+    return (fish ? w.inv('Lobster', fish, { id: 379 }) : w).build();
+};
+const waiter = defineTask({
+    name: 'waiter',
+    description: 'stands and waits',
+    params: z.object({}),
+    steps: [
+        {
+            name: 'wait',
+            when: () => true,
+            *run() {
+                yield* wait(400);
+            },
+        },
+    ],
+});
+const macrotask = () => new Promise<void>(r => setTimeout(r, 1));
+const run = (fake: FakeSdk) =>
+    executeTask(waiter, {
+        driver: driverOn(fake),
+        sinks: sinks(),
+        botName: 'tester',
+        runId: 'run-1',
+        logFile: '/logs/run-1.ndjson',
+        rawParams: {},
+        stops: [{ kind: 'ticks', ticks: 40 }],
+    });
+const eats = (fake: FakeSdk) => fake.calls.filter(c => c[0] === 'sendUseItem').length;
+
+/** The turns from an answer until who asked for it hears it. */
+async function turns(ask: (answer: Promise<NearbyLoc[]>) => Promise<unknown>): Promise<number> {
+    const answer = Promise.withResolvers<NearbyLoc[]>();
+    let n = 0;
+    let heard = -1;
+    void ask(answer.promise).then(() => (heard = n));
+    await macrotask();
+    answer.resolve([]);
+    for (; n < 20; n++) await Promise.resolve();
+    return heard;
+}
+
+describe('another game client in the middle of a run', () => {
+    test('a bot at low HP eats on its first state, and the run goes on', async () => {
+        const fake = new FakeSdk();
+        fake.state = fighter(82, 90);
+        const done = run(fake);
+        await macrotask();
+        fake.publish(fighter(83, 90));
+        await macrotask();
+        expect(eats(fake)).toBe(0);
+        fake.publish(fighter(2, 25));
+        await macrotask();
+        expect(eats(fake)).toBe(1);
+        for (let t = 3; t < 60; t++) {
+            fake.publish(fighter(t, 90, 4));
+            await macrotask();
+        }
+        expect(await done).toMatchObject({ status: 'done', reason: 'reached 40 ticks' });
+    });
+
+    test('a late state of the same client at low HP does not make it eat', async () => {
+        const fake = new FakeSdk();
+        fake.state = fighter(80, 25);
+        const d = driverOn(fake);
+        for (const t of [81, 82]) fake.publish(fighter(t, 25));
+        fake.publish(fighter(83, 90));
+        d.close();
+        const done = run(fake);
+        await macrotask();
+        fake.publish(fighter(82, 25));
+        await macrotask();
+        expect(eats(fake)).toBe(0);
+        for (let t = 84; t < 130; t++) {
+            fake.publish(fighter(t, 90));
+            await macrotask();
+        }
+        expect(await done).toMatchObject({ status: 'done', reason: 'reached 40 ticks' });
+        expect(eats(fake)).toBe(0);
+    });
+
+    test('what the last client never answered is given up, as sent or not', async () => {
+        const fake = new FakeSdk();
+        const d = driverOn(fake);
+        fake.publish(worldState(9));
+        fake.sendWalk = () => new Promise(() => {});
+        fake.scanNearbyLocs = () => new Promise(() => {});
+        const sent = d.send(WALK);
+        const scanned = d.scan(5);
+        fake.publish(worldState(10));
+        await macrotask();
+        expect(await Promise.race([sent, 'open'])).toBe('open');
+        fake.publish(worldState(2));
+        expect(await sent).toMatchObject({ success: false, reason: 'disconnected' });
+        expect(await scanned).toEqual([]);
+        d.close();
+    });
+
+    test('an answer reaches the caller in the turns one await takes, as in a replay', async () => {
+        const fake = new FakeSdk();
+        const d = driverOn(fake);
+        const scanned = await turns(answer => {
+            fake.scanNearbyLocs = () => answer as Promise<never[]>;
+            return d.scan(5);
+        });
+        expect(scanned).toBe(await turns(async answer => await answer));
+        d.close();
+    });
+
+    test('a theft known to the process and the plan runs out on time', () => {
+        const fake = new FakeSdk();
+        const sdk = fake as unknown as BotSDK;
+        const path = join(mkdtempSync(join(tmpdir(), 'thefts-')), 'thefts.json');
+        recordThefts(sdk, pinnedStates(sdk), { path, server: 'a', warn: () => {} });
+        const thefts = theftsOf(sdk)!;
+        /** The process hears it, then the plan observes the state it reads. */
+        const seen = (tick: number, text?: string) => {
+            const said = text ? [{ type: 0, text, sender: '', tick, fromSelf: false }] : [];
+            fake.publish({ ...worldState(tick), gameMessages: said });
+            thefts.observe(pinnedStates(sdk).getState()!);
+        };
+        seen(100, 'You steal some bread.');
+        for (let t = 2; t < 1400; t++) seen(t);
+        expect(thefts.robbed('Baker')).toBe(true);
+        for (let t = 1400; t < 1600; t++) seen(t);
+        expect(thefts.robbed('Baker')).toBe(false);
+    });
+
+    test('the plan between two phases goes on with it too', async () => {
+        const fake = new FakeSdk();
+        fake.state = worldState(9);
+        const next = nextPinned(fake as unknown as BotSDK, 1000);
+        fake.publish(worldState(9, { hp: 9 }));
+        fake.publish(worldState(2));
+        expect((await next).tick).toBeGreaterThan(9);
+        await expect(nextPinned(fake as unknown as BotSDK, 5)).rejects.toThrow('no tick from the client');
     });
 });

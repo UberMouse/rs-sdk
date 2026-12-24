@@ -17,6 +17,7 @@ import { buyRefusal, isDear, mostSaved, orderAdvantage } from '../../lib/shop-st
 import { errMessage } from '../../lib/util';
 import { outageOf } from '../../lib/outage';
 import { poisonPin } from '../../lib/poison';
+import { type ClientClock, clientClock } from '../../lib/client-clock';
 import { settleCombatFlags } from '../../lib/combat-flag';
 
 /**
@@ -32,22 +33,52 @@ function othersItem(sdk: BotSDK, a: { x: number; z: number; itemId: number }): A
 }
 
 /**
- * How the conductor reads a bot's states: the combat flags in server ticks (lib/combat-flag.ts), and one memory per bot
- * of the poisoning and of other players' hidden drops, shared by every driver on its SDK (a run's and its epilogue's).
+ * How the conductor reads a bot's states: the combat flags in server ticks (lib/combat-flag.ts), one memory per bot
+ * of the poisoning and of other players' hidden drops, and one clock over all its game clients (lib/client-clock.ts),
+ * shared by every driver on its SDK (a run's and its epilogue's).
  */
-const pins = new WeakMap<BotSDK, (s: BotWorldState) => BotWorldState>();
-export const pinOf = (sdk: BotSDK) => {
-    let pin = pins.get(sdk);
-    if (!pin) {
+const clientClocks = new WeakMap<BotSDK, ClientClock>();
+const clientClockOf = (sdk: BotSDK): ClientClock => {
+    let clock = clientClocks.get(sdk);
+    if (!clock) {
         const poison = poisonPin();
         const drops = dropWatch();
-        pins.set(sdk, (pin = s => settleCombatFlags(poison(drops(s)))));
+        const c = clientClock(s => settleCombatFlags(poison(drops(s))));
+        clientClocks.set(sdk, (clock = c));
         // Also between two runs, when no driver listens: a tick not seen counts against a take (lib/hidden-drops.ts).
-        sdk.onStateUpdate(pin);
+        sdk.onStateUpdate(s => c.read(s));
         outageOf(sdk);
     }
-    return pin;
+    return clock;
 };
+export const pinOf = (sdk: BotSDK): ((s: BotWorldState) => BotWorldState) => clientClockOf(sdk).read;
+
+/** The SDK's states read as `pinOf` does, for what keeps ticks beside a run and is asked with the run's own. */
+export const pinnedStates = (sdk: BotSDK) => ({
+    getState: () => {
+        const s = sdk.getState();
+        return s && pinOf(sdk)(s);
+    },
+    onStateUpdate: (listener: (s: BotWorldState) => void) => sdk.onStateUpdate(s => listener(pinOf(sdk)(s))),
+});
+
+/** The next tick's state with no driver there (between two phases); rejects when none comes for `ms`. */
+export function nextPinned(sdk: BotSDK, ms: number): Promise<BotWorldState> {
+    const states = pinnedStates(sdk);
+    const from = states.getState()?.tick ?? -1;
+    return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => {
+            off();
+            reject(new Error(`no tick from the client for ${ms / 1000}s`));
+        }, ms);
+        const off = states.onStateUpdate(s => {
+            if (s.tick <= from) return;
+            clearTimeout(timer);
+            off();
+            resolve(s);
+        });
+    });
+}
 
 interface Pending {
     promise: Promise<BotWorldState>;
@@ -103,6 +134,11 @@ export class LiveDriver implements Driver {
     private pending: Pending | null = null;
     private closed: Error | null = null;
     private readonly pin: (s: BotWorldState) => BotWorldState;
+    private readonly client: ClientClock;
+    /** The clients that had taken over by the last state (ClientClock.replaced). */
+    private replaced: number;
+    /** What waits for an answer of the client now there. */
+    private readonly unanswered = new Set<() => void>();
     /** The units asked for on one state, by shop slot: its shelf does not show them gone yet. */
     private asked: { on: BotWorldState | null; units: Map<number, number> } = { on: null, units: new Map() };
     private readonly unsubscribe: (() => void)[];
@@ -121,10 +157,12 @@ export class LiveDriver implements Driver {
         /** The thefts the process keeps (lib/theft-memory.ts); null, or without it: not known. */
         private readonly thefts?: (owner: string) => boolean | null,
     ) {
-        this.pin = pinOf(sdk);
+        this.client = clientClockOf(sdk);
+        this.pin = this.client.read;
         this.clock = clockOf(sdk);
         const raw = sdk.getState();
         const initial = raw && this.pin(raw);
+        this.replaced = this.client.replaced;
         if (initial) recorder?.publish(initial);
         this.lastTick = initial?.tick ?? -1;
         this.lastTickAt = performance.now();
@@ -207,11 +245,58 @@ export class LiveDriver implements Driver {
     private onState(raw: BotWorldState): void {
         const s = this.pin(raw);
         this.recorder?.publish(s);
+        if (this.client.replaced !== this.replaced) this.newClient(s);
         if (s.tick <= this.lastTick) return;
         this.lastTick = s.tick;
         this.lastTickAt = performance.now();
         this.stalled = false;
         this.settle(p => p.resolve(s));
+    }
+
+    /**
+     * A new client goes on where the last one was (lib/client-clock.ts). What was asked of that one is never answered: it
+     * is given up now, not at the SDK's limit of a minute, in which no guard could act.
+     */
+    private newClient(s: BotWorldState): void {
+        this.replaced = this.client.replaced;
+        this.log(`another game client plays the bot: ${this.client.missed} ticks not seen`, { tick: s.tick });
+        const given = [...this.unanswered];
+        // after this state, as an answer would come: a replay delivers them in the recorded order
+        if (given.length) setTimeout(() => given.forEach(give => give()), 0);
+    }
+
+    /**
+     * The answer to command `id`, recorded as it comes, or `lost` (when given) once another client has taken the place of
+     * the one that was asked. The caller hears it as many turns after the answer as an `await` in between would take:
+     * with more (Promise.race) the engine's checks fall otherwise than in a replay, which then stops on another one.
+     */
+    private answered<T extends ActionResult | NearbyLoc[]>(
+        id: number | undefined,
+        answer: Promise<T>,
+        lost?: T,
+    ): Promise<T> {
+        return new Promise((resolve, reject) => {
+            let open = true;
+            const once = (settle: () => void) => {
+                if (!open) return;
+                open = false;
+                this.unanswered.delete(give);
+                settle();
+            };
+            const told = (v: T) =>
+                once(() => {
+                    if (id !== undefined) this.recorder?.settled(id, v);
+                    resolve(v);
+                });
+            const give = () => lost !== undefined && told(lost);
+            if (lost !== undefined) this.unanswered.add(give);
+            answer.then(told, e =>
+                once(() => {
+                    if (id !== undefined) this.recorder?.failed(id, e);
+                    reject(e);
+                }),
+            );
+        });
     }
 
     private settle(act: (p: Pending) => void): void {
@@ -237,18 +322,16 @@ export class LiveDriver implements Driver {
         this.settle(p => p.reject(closed));
     }
 
-    async send(a: BotAction): Promise<ActionResult> {
-        if (this.closed) throw this.closed;
-        const rec = this.recorder;
-        const id = rec?.command({ type: 'send', action: a });
-        try {
-            const result = outageOf(this.sdk).on ? await this.lost(a) : await this.dispatch(a);
-            if (id !== undefined) rec?.settled(id, result);
-            return result;
-        } catch (e) {
-            if (id !== undefined) rec?.failed(id, e);
-            throw e;
-        }
+    send(a: BotAction): Promise<ActionResult> {
+        if (this.closed) return Promise.reject(this.closed);
+        const id = this.recorder?.command({ type: 'send', action: a });
+        if (outageOf(this.sdk).on) return this.answered(id, this.lost(a));
+        return this.answered(id, this.dispatch(a), {
+            success: false,
+            message: `the game client was gone before it answered ${a.type}; whether it was sent is not known`,
+            reason: 'disconnected',
+            phase: 'dispatch',
+        });
     }
 
     /**
@@ -410,18 +493,10 @@ export class LiveDriver implements Driver {
         }
     }
 
-    async scan(radius?: number): Promise<NearbyLoc[]> {
-        if (this.closed) throw this.closed;
-        const rec = this.recorder;
-        const id = rec?.command({ type: 'scan', ...(radius !== undefined && { radius }) });
-        try {
-            const locs = await this.sdk.scanNearbyLocs(radius);
-            if (id !== undefined) rec?.settled(id, locs);
-            return locs;
-        } catch (e) {
-            if (id !== undefined) rec?.failed(id, e);
-            throw e;
-        }
+    scan(radius?: number): Promise<NearbyLoc[]> {
+        if (this.closed) return Promise.reject(this.closed);
+        const id = this.recorder?.command({ type: 'scan', ...(radius !== undefined && { radius }) });
+        return this.answered(id, this.sdk.scanNearbyLocs(radius), []);
     }
 
     log(msg: string, data?: Record<string, unknown>): void {
