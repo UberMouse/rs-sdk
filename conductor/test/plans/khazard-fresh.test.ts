@@ -140,7 +140,7 @@ describe('khazard-fresh', () => {
     test('fewer runes than ore: as many casts as there are runes', () => {
         const rocks = anvil(3)
             .player({ at: { x: 2631, z: 3142 } })
-            .inv('Iron ore', 22, { id: 440 });
+            .inv('Iron ore', 25, { id: 440 });
         const v = view(plan, rocks, { bank: {} });
         expect(next(plan, v)).toBe('cast');
         expect(paramsOf(plan, 'cast', v).count).toBe(3);
