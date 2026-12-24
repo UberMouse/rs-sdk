@@ -218,7 +218,7 @@ export const SLAYER_VISIT_LAWS = SLAYER_LAWS + (LAW_TRIPS ? RC_LAWS_WITH_ALTAR :
 /**
  * The other runes of the block's teleports, and 10 Earth for the amulet's enchant (plans/power-amulet.ts). Air: c6fresh1 used
  * 205 for 735,670 of the block's 998,458 XP, so about 280 for all of it. That is one run scaled up, hence 60 more: they cost
- * about 300 coins, running short the walks on foot or slayer-air-runes (205 ticks). The Guild's own stock is 3,000.
+ * about 300 coins, running short a trip to Aubury in the middle of the block (lib/slayer/runes.ts). The Guild's own stock is 3,000.
  */
 export const SLAYER_RUNES = { 'Air rune': 340, 'Earth rune': 50, 'Water rune': 14, 'Fire rune': 40 } as const;
 /** Balls of wool the block's start wants: one, to string the Amulet of power (plans/power-amulet.ts), until it is made. */

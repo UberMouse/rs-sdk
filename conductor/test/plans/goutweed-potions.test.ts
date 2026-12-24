@@ -1321,12 +1321,12 @@ describe('goutweed-potions: a shelf of Aemad that sells no Vials', () => {
 
 const pourKit = (v: PlanView) =>
     (phaseOf('pour-kit').params as (v: PlanView) => { withdraw: { item: string; count: number }[] })(v).withdraw;
-/** What a visit that failed on `code` counts. */
-const failedVisit = (name: string, v: PlanView, why: string, got = {}) =>
+/** What a visit that failed as `how` tells counts. */
+const failedVisit = (name: string, v: PlanView, how: Partial<EndedRun>, got = {}) =>
     phaseOf(name).counts!(
         {
             ...ended(0, undefined, 'failed'),
-            reason: `trade: buy Eye of newt x26 failed (${why}, got 0): the shop. says why; 500 coins left`,
+            ...how,
             inventoryDelta: got,
         } as EndedRun,
         v,
@@ -1541,19 +1541,23 @@ describe('goutweed-potions: where the Vials come from', () => {
 
     test('a visit others spoiled counts its line as bare at once, one that failed otherwise at the second', () => {
         const newts = view({ bank: { 'Guam leaf': 9, 'Vial of water': 9 } });
-        for (const code of ['overstocked', 'timeout']) {
-            expect(failedVisit('buy', newts, code)).toEqual(['bare-Jatix-Eye of newt']);
-            expect(failedVisit('buy', view({ bank: noVials, counted: bare }), code)).toEqual(['bare-Jatix-Vial']);
+        const timedOut = { diagnostics: { timedOut: true } };
+        // the last one is told as sold out too, where the shelf was seen empty behind it
+        for (const how of [{ code: 'overstocked' }, timedOut, { code: 'sold-out', ...timedOut }]) {
+            expect(failedVisit('buy', newts, how)).toEqual(['bare-Jatix-Eye of newt']);
+            expect(failedVisit('buy', view({ bank: noVials, counted: bare }), how)).toEqual(['bare-Jatix-Vial']);
             const atBetty = view({
                 bank: { 'Guam leaf': 9, 'Vial of water': 9 },
                 counted: { 'bare-Jatix-Eye of newt': 1 },
             });
-            expect(failedVisit('runes', atBetty, code)).toEqual(['bare-Betty-Eye of newt']);
+            expect(failedVisit('runes', atBetty, how)).toEqual(['bare-Betty-Eye of newt']);
             // there for Water runes alone
-            expect(failedVisit('runes', newts, code)).toEqual([]);
+            expect(failedVisit('runes', newts, how)).toEqual([]);
         }
-        expect(failedVisit('buy', newts, 'timeout', { 'Eye of newt': 20 })).toEqual([]);
-        expect(failedVisit('buy', newts, 'npc-not-found')).toEqual(['missed-Jatix-Eye of newt']);
+        expect(failedVisit('buy', newts, timedOut, { 'Eye of newt': 20 })).toEqual([]);
+        // neither: no shopkeeper, no slot for it, another line of the visit too dear
+        for (const how of [{}, { code: 'pack-full' }, { diagnostics: { soldOut: [], ended: 'other' } }])
+            expect(failedVisit('buy', newts, how)).toEqual(['missed-Jatix-Eye of newt']);
         const bank = { 'Guam leaf': 9, 'Vial of water': 9, 'Pestle and mortar': 1 };
         expect(next(view({ bank, counted: { 'missed-Jatix-Eye of newt': 1 } }))).toBe('vial-kit');
         expect(next(view({ bank, counted: { 'missed-Jatix-Eye of newt': 2 } }))).toBe('rune-kit');
