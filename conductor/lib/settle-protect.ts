@@ -73,6 +73,7 @@ export function settleProtection(
     };
     const protect: TaskGuard = {
         name: 'settle-protect',
+        clicksPrayer: true,
         policy: 'suspend',
         episode: () => ({}),
         when: s => due(s) !== null,

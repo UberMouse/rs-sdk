@@ -202,6 +202,7 @@ export class OwedPrayers {
     /** Clicks off what the runs before left on, beside whatever the run does. */
     readonly guard: TaskGuard = {
         name: PRAYER_OFF,
+        clicksPrayer: true,
         policy: 'suspend',
         episode: () => ({}),
         when: s => this.due(s).length > 0,

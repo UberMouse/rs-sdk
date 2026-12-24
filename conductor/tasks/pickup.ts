@@ -244,6 +244,7 @@ function protectGuard(p: PickupParams, protect: string): TaskGuard {
     const index = prayerIndex(protect)!;
     return {
         name: 'protect',
+        clicksPrayer: true,
         policy: 'suspend',
         outcomes: { 'no-prayer': NO_PRAYER },
         episode: () => ({}),

@@ -1,5 +1,5 @@
 import { z } from 'zod/v4';
-import type { BotWorldState, GroundItem, InventoryItem, NearbyPlayer } from '../../sdk/types';
+import type { BotWorldState, GroundItem, InventoryItem } from '../../sdk/types';
 import { EAT_ATTEMPT_TICKS, eat } from '../actions/eat';
 import { pickup } from '../actions/pickup';
 import {
@@ -16,11 +16,11 @@ import { timedOutAdvancing, walkTo } from '../actions/walk';
 import { log, type Op, type Outcome, send, ticks, wait } from '../core/op';
 import { clientSince } from '../lib/client-clock';
 import { mayTake } from '../lib/ground-owner';
-import { findFood, foodCount, isFood, recentlyHit, type TaskGuard } from '../lib/interrupts';
+import { findFood, foodCount, isFood, type TaskGuard } from '../lib/interrupts';
 import { FLICK_PRAYERS } from '../lib/prayer-flick';
 import { defineTask, type TaskContext } from '../lib/task';
 import { chebyshev, countItems, exactName, TICK_MS } from '../lib/util';
-import { playerCanAttack, standsInWilderness as inWilderness } from '../lib/wilderness';
+import { standsInWilderness as inWilderness } from '../lib/wilderness';
 import { BURY_OPTION } from './combat/loot';
 import { BURY_FAILS, BURY_WAIT_TICKS } from './combat/params';
 
@@ -55,8 +55,6 @@ export const COMPANY_TICKS = 350;
 const GONE_TICKS = 150;
 /** After a player who passed through the last bone in doubt is free by now: made in the last of COMPANY_TICKS, and half a lap to it. */
 const VISIT_OVER_TICKS = COMPANY_TICKS + UNPROVEN_TICKS + 150;
-/** How near a skulled player must be to be the one hitting: past a bow's or a spell's reach. */
-const ATTACKER_REACH = 14;
 /** Ticks with nothing to take anywhere on the route before the run fails. */
 const NOTHING_GIVE_UP_TICKS = 500;
 /** Ticks with another player in view and no bone taken before the run fails: whoever stays leaves none that is surely the map's. */
@@ -68,8 +66,6 @@ const LEAVE_LEG_TICKS = 8;
 const LEAVE_LEGS = 60;
 /** On the way out food is eaten below this share of max HP: a player may be hitting. */
 const LEAVE_EAT_FRACTION = 0.7;
-/** `^headicon_skull`: the bit of a player's `headicons` for the skull. */
-const SKULL = 1;
 /** With no food held, the run ends below this share of max HP, before the low-HP guard would rest it where it stands. */
 export const LEAVE_HP_FRACTION = 0.6;
 /**
@@ -329,37 +325,6 @@ const watchGuard: TaskGuard = {
     },
 };
 
-/**
- * A skulled player near enough to reach the bot and within the Wilderness's level range of it. A player's combat
- * target is only published once they are hit, which the bot never does; the skull shows they started a fight.
- */
-function couldBeAttacker(s: BotWorldState, o: NearbyPlayer): boolean {
-    return ((o.headicons ?? 0) & SKULL) !== 0 && o.distance <= ATTACKER_REACH && playerCanAttack(s, o);
-}
-
-/**
- * A hit while a skulled player could be the one hitting: leave, rather than find out. Critical, so it also cuts
- * short the low-hp guard's eating where the bot stands; the walk out eats as it goes.
- */
-const attackedGuard: TaskGuard = {
-    name: 'player-attack',
-    policy: 'abort',
-    critical: true,
-    episode: () => ({}),
-    when: (s, run) =>
-        !(run as unknown as Ctx).memory.leaving &&
-        inWilderness(s) &&
-        recentlyHit(s) &&
-        s.nearbyPlayers.some(o => couldBeAttacker(s, o)),
-    run(s, run) {
-        const p = s.player;
-        (run as unknown as Ctx).memory.leaving = {
-            fail: `a player attacks at (${p?.worldX},${p?.worldZ}), HP ${p?.hp}`,
-            code: 'attacked',
-        };
-    },
-};
-
 const nearSpawn = (s: BotWorldState, route: P['route']) =>
     !!s.player && route.some(spawn => chebyshev(pos(s), spawn) <= PROTECT_REACH);
 
@@ -375,6 +340,7 @@ function protectGuard(p: P, protect: string): TaskGuard {
     const index = prayerIndex(protect)!;
     return {
         name: 'protect',
+        clicksPrayer: true,
         policy: 'suspend',
         outcomes: { 'no-prayer': NO_PRAYER },
         episode: () => ({}),
@@ -478,7 +444,7 @@ export default defineTask({
     outcomes: {
         'no-bones': `No spawn on the route had a bone to take for ${NOTHING_GIVE_UP_TICKS} ticks, or ${CROWDED_TICKS} with another player in view.`,
         'low-hp': 'HP was low with no food held.',
-        attacked: 'A hit landed while a skulled player in range of the bot was near.',
+        attacked: 'A player attacked in the Wilderness; the bot got away from him, or out of time trying.',
         stocked: '`count` of the kept items are held, or the pack is full.',
         'no-prayer': NO_PRAYER,
     },
@@ -491,7 +457,7 @@ export default defineTask({
         misses: noPrayerMisses(),
     }),
     guardsFor: p => (p.protect ? [protectGuard(p, p.protect)] : []),
-    guards: [attackedGuard, watchGuard],
+    guards: [watchGuard],
     stepTimeoutMs: STEP_TIMEOUT_MS,
     silent: [UNPROVEN_TICKS + NOTHING_GIVE_UP_TICKS, BURY_FAILS],
     allowWilderness: () => true,

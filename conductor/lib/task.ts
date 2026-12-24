@@ -19,6 +19,7 @@ import type { Op, Outcome } from '../core/op';
 import type { Epilogue } from './epilogue';
 import type { AllowableGuard, TaskGuard } from './interrupts';
 import type { OwedPrayer, OwedPrayers } from './owed-prayers';
+import type { WhenAttacked } from './player-guard';
 import type { ClockInfo } from '../local/clock/info';
 import type { FailStreak } from './streak';
 import { TICK_MS } from './util';
@@ -185,6 +186,12 @@ export interface TaskDef<S extends z.ZodType = z.ZodType, M extends object = Unt
      * `'leaves'`: it may be found there but never goes in.
      */
     allowWilderness?(params: z.infer<S>): boolean | 'leaves';
+    /**
+     * What another player's attack in the Wilderness makes of the run (lib/player-guard.ts), asked as it comes: `ends` (the
+     * default) gets the bot away and ends the run `attacked`; `goes-on` gets it away and goes on, for a run that leads out by
+     * itself; `own-way` leaves the way out to the task's steps, where only they know one. It prays and eats in every case.
+     */
+    whenAttacked?(params: z.infer<S>, state: BotWorldState): WhenAttacked;
     /** The run works with auto-retaliate off and sets it back itself: the guard that turns it on again stands back. */
     retaliatesOff?(params: z.infer<S>): boolean;
     /**
