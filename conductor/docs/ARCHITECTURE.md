@@ -36,32 +36,6 @@ threat or timeout handling of its own. The run ends in one `TaskResult` printed 
 branches on its `code` (declared in the task's `outcomes`), never on the reason text. More:
 [`interruptible-tasks.md`](interruptible-tasks.md).
 
-## Folders and what may import what
-
-Every task, plan and route has the thing that runs it next to it: `engine/` runs `tasks/`, `plan/` runs `plans/`,
-`route/` runs `routes/`. A folder imports itself and the folders above it in this table, nothing below. The map is data
-in `conductor/test/layers.ts`, checked by `layers.test.ts`; files not yet moved are still in `lib/`.
-
-| Folder | What belongs there |
-|---|---|
-| `sdk/` | the client library, from upstream; never edited here |
-| `wiki/` | the generated world index and the readers of the server content |
-| `base/` | nothing of the game: clock, paths, ticks, process helpers, names of run files |
-| `game/` | facts of the game and how to read a published state |
-| `ironman/` | what would cost the account its Iron Man status |
-| `core/` | what an op is, and the interpreter and drivers that run one |
-| `actions/` | ops: one thing done in the game, with the evidence that it happened |
-| `memory/` | what the bot has seen and must still know in the next phase or process |
-| `engine/` | runs one task: contract, steps, guards, prayers, stops, the safe end of a run |
-| `tasks/` | the catalog, one file a task; `tasks/lib` what several share |
-| `watch/` | judges a run from its logs: stuck, slow, in danger, off its pace |
-| `plan/` | runs one plan: contract, view, choice of the next phase |
-| `plans/` | the plans; `plans/lib` and `plans/slayer` what they are built from |
-| `check/` | what can be said of a plan without playing it |
-| `route/` | runs one route in one process |
-| `routes/` | which plans, toward which goals |
-| `tools/`, `rehearse/`, `local/`, `test/`, `run-task.ts` | programs and tests: may import everything |
-
 ## Where things live
 
 | Concept                                           | Where                                                                                                    |
