@@ -78,6 +78,8 @@ const legs: Leg[] = [
         plan: 'slayer-fish',
         coins: v => (owned(v, 'Harpoon') > 0 ? 0 : 100),
         doesWithout: ['Logs'],
+        // says what a later leg may wait for it for: the food (lib/route-needs.ts)
+        trains: ['Fishing'],
         until: v => fishEaten(v) || strongBanked(v) >= STRONG_FISH,
         maxTicks: 8_000, // about 900 at the reference's 8.7 ticks a fish
     },
@@ -90,11 +92,10 @@ const legs: Leg[] = [
     legOf(fishing, 'guild-runes-teleport'),
     // 65,000: the dagger's 30,300, the runes, the Mirror shield, and the fees and fares of the first tasks. Not again once the
     // legs after it spend them.
-    legOf(
-        unlocks,
-        'opening-coins',
-        orOnce(v => begun(v, 'arthur') || haveWeapon(v)),
-    ),
+    legOf(unlocks, 'opening-coins', leg => ({
+        ...orOnce(v => begun(v, 'arthur') || haveWeapon(v))(leg),
+        trains: ['Thieving'],
+    })),
     legOf(quests, 'crafting80', () => ({
         name: 'crafting-31',
         prep: [],
@@ -116,7 +117,12 @@ const legs: Leg[] = [
     legOf(slayer, 'slayer-supplies', orOnce(slayerDone)),
     legOf(slayer, 'dramen-staff', orOnce(slayerDone)),
     // Ends at 99, whatever the melee levels are by then.
-    legOf(slayer, 'slayer-99', () => ({ until: slayerDone, trains: ['Slayer'] })),
+    legOf(slayer, 'slayer-99', leg => ({
+        until: slayerDone,
+        trains: ['Slayer'],
+        // a shelf in Zanaris that stays empty: the block starts with the scimitar
+        doesWithout: [...(leg.doesWithout ?? []), 'Dragon dagger'],
+    })),
 ];
 
 export default defineRoute({ name: 'skill-slayer', spells: true, legs: legs.map(withWayOut) });
