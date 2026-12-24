@@ -68,7 +68,7 @@ const ARROW = exact('Bronze arrow', 'any arrow is lit for the bridge; the cheape
 /** What the last fights have no use for. */
 const SPARE = [BOW, ARROW, 'Spade', 'Attack potion(3)', 'History of iban'];
 /** The pack's food at the start, with room for the four orbs: what the paladins, the demons and four falls on the grid took in the runs. */
-const FOOD_COUNT = 19;
+const FOOD_COUNT = 18;
 const MELEE = against('doomion');
 const FIGHT = { skill: 'Strength', allowMaxed: true, food: FOOD, eatBelow: 0.45, kills: 1 } as const;
 /** All of them hit with their hands only. Flicked, the prayer costs no points. */
@@ -82,7 +82,7 @@ const PROTECT = {
  * Sir Jerro's gift is seven slots and falls to the ground without them. Its two pies and the Prayer potion stay, and
  * what the cavern hands out after it took up to ten slots more in the runs.
  */
-const GIFT_SLOTS = 12;
+const GIFT_SLOTS = 11;
 /** Regicide's first bank visit puts it away. */
 export const GIFT = exact('Prayer potion(2)', 'Sir Jerro gives this one');
 const GIFT_SPARE = exact(['Attack potion(2)', 'Stew', 'Bread'], 'Sir Jerro gives these');
