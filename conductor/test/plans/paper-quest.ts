@@ -41,6 +41,8 @@ type Params = Record<string, unknown>;
 export type Act<B> = (w: Paper<B>, params: Params) => void;
 export interface Npc {
     name: string;
+    /** For names several share. */
+    id?: number;
     maxHp?: number;
     /** Where it stands; beside the bot without it. */
     at?: Tile;
@@ -195,7 +197,8 @@ export function viewAt<B>(q: PaperQuest<B>, w: Paper<B>) {
         ...(w.attacked && { inCombat: true, lastDamageTick: run.tick - 1 }),
     });
     if (w.attacked) base = base.npc('Attacker', x, z + 1, { attacking: true });
-    for (const n of q.npcs?.(w) ?? []) base = base.npc(n.name, n.at?.[0] ?? x + 1, n.at?.[1] ?? z, { maxHp: n.maxHp });
+    for (const n of q.npcs?.(w) ?? [])
+        base = base.npc(n.name, n.at?.[0] ?? x + 1, n.at?.[1] ?? z, { maxHp: n.maxHp, ...(n.id && { id: n.id }) });
     for (const l of q.locs?.(w) ?? []) base = base.loc(l.name, l.at[0], l.at[1], { options: l.options });
     if (q.dialogOpen?.(w)) base = base.dialog({ text: 'go on', options: [] });
     const state = base.build();

@@ -1,0 +1,293 @@
+{
+    "name": "route-quest-before-horror",
+    "purpose": "Horror from the Deep as the quest route comes to it, after Fremennik and the Barcrawl: at the bank of Seers' Village, Attack 92, Strength 83, Defence 86, Hitpoints 72, Prayer 47, Magic 48, Agility 60, Rune scimitar worn, the Barcrawl done. Bank: 5,000 coins, 30 lobsters, what the quest takes, fetched on the way (2 Planks, 38 Nails of one smithing trip, of which 8 are this quest's, Hammer, Tinderbox, 2 Swamp tar, Molten glass, Bronze dagger, Bronze arrow) and runes for two dozen Blasts and the Bolts",
+    "source": {
+        "kind": "generated",
+        "spec": {
+            "position": {
+                "x": 2725,
+                "z": 3491,
+                "level": 0
+            },
+            "skills": {
+                "Attack": 92,
+                "Strength": 83,
+                "Defence": 86,
+                "Hitpoints": 72,
+                "Prayer": 47,
+                "Magic": 48,
+                "Mining": 88,
+                "Smithing": 87,
+                "Crafting": 59,
+                "Fishing": 58,
+                "Cooking": 54,
+                "Agility": 60,
+                "Thieving": 57,
+                "Woodcutting": 68,
+                "Herblore": 36,
+                "Firemaking": 30,
+                "Ranged": 30,
+                "Fletching": 62
+            },
+            "inventory": [],
+            "equipment": [
+                {
+                    "id": 1333,
+                    "count": 1,
+                    "slot": 3
+                }
+            ],
+            "bank": [
+                {
+                    "id": 995,
+                    "count": 5000
+                },
+                {
+                    "id": 379,
+                    "count": 30
+                },
+                {
+                    "id": 563,
+                    "count": 20
+                },
+                {
+                    "id": 960,
+                    "count": 2
+                },
+                {
+                    "id": 1539,
+                    "count": 38
+                },
+                {
+                    "id": 2347,
+                    "count": 1
+                },
+                {
+                    "id": 590,
+                    "count": 1
+                },
+                {
+                    "id": 1939,
+                    "count": 2
+                },
+                {
+                    "id": 1775,
+                    "count": 1
+                },
+                {
+                    "id": 1205,
+                    "count": 1
+                },
+                {
+                    "id": 882,
+                    "count": 1
+                },
+                {
+                    "id": 560,
+                    "count": 24
+                },
+                {
+                    "id": 562,
+                    "count": 20
+                },
+                {
+                    "id": 556,
+                    "count": 200
+                },
+                {
+                    "id": 555,
+                    "count": 60
+                },
+                {
+                    "id": 557,
+                    "count": 30
+                },
+                {
+                    "id": 554,
+                    "count": 50
+                }
+            ],
+            "varps": {
+                "77": 2
+            }
+        }
+    },
+    "sha1": "1443373203df61108bf20296e5cc9552ebdef581",
+    "createdAt": "2026-12-24T20:32:30.770Z",
+    "saveVersion": 6,
+    "summary": {
+        "position": {
+            "x": 2725,
+            "z": 3491,
+            "level": 0
+        },
+        "levels": {
+            "Attack": 92,
+            "Defence": 86,
+            "Strength": 83,
+            "Hitpoints": 72,
+            "Ranged": 30,
+            "Prayer": 47,
+            "Magic": 48,
+            "Cooking": 54,
+            "Woodcutting": 68,
+            "Fletching": 62,
+            "Fishing": 58,
+            "Firemaking": 30,
+            "Crafting": 59,
+            "Smithing": 87,
+            "Mining": 88,
+            "Herblore": 36,
+            "Agility": 60,
+            "Thieving": 57
+        },
+        "current": {
+            "Attack": 92,
+            "Defence": 86,
+            "Strength": 83,
+            "Hitpoints": 72,
+            "Ranged": 30,
+            "Prayer": 47,
+            "Magic": 48,
+            "Cooking": 54,
+            "Woodcutting": 68,
+            "Fletching": 62,
+            "Fishing": 58,
+            "Firemaking": 30,
+            "Crafting": 59,
+            "Smithing": 87,
+            "Mining": 88,
+            "Herblore": 36,
+            "Agility": 60,
+            "Thieving": 57,
+            "Slayer": 1,
+            "Runecraft": 1
+        },
+        "inventory": [],
+        "worn": [
+            {
+                "id": 1333,
+                "name": "rune_scimitar",
+                "count": 1
+            }
+        ],
+        "bank": [
+            {
+                "id": 995,
+                "name": "coins",
+                "count": 5000
+            },
+            {
+                "id": 379,
+                "name": "lobster",
+                "count": 30
+            },
+            {
+                "id": 563,
+                "name": "lawrune",
+                "count": 20
+            },
+            {
+                "id": 960,
+                "name": "woodplank",
+                "count": 2
+            },
+            {
+                "id": 1539,
+                "name": "nails",
+                "count": 38
+            },
+            {
+                "id": 2347,
+                "name": "hammer",
+                "count": 1
+            },
+            {
+                "id": 590,
+                "name": "tinderbox",
+                "count": 1
+            },
+            {
+                "id": 1939,
+                "name": "swamp_tar",
+                "count": 2
+            },
+            {
+                "id": 1775,
+                "name": "molten_glass",
+                "count": 1
+            },
+            {
+                "id": 1205,
+                "name": "bronze_dagger",
+                "count": 1
+            },
+            {
+                "id": 882,
+                "name": "bronze_arrow",
+                "count": 1
+            },
+            {
+                "id": 560,
+                "name": "deathrune",
+                "count": 24
+            },
+            {
+                "id": 562,
+                "name": "chaosrune",
+                "count": 20
+            },
+            {
+                "id": 556,
+                "name": "airrune",
+                "count": 200
+            },
+            {
+                "id": 555,
+                "name": "waterrune",
+                "count": 60
+            },
+            {
+                "id": 557,
+                "name": "earthrune",
+                "count": 30
+            },
+            {
+                "id": 554,
+                "name": "firerune",
+                "count": 50
+            }
+        ],
+        "varps": {
+            "4": -1,
+            "9": -1,
+            "13": -1,
+            "16": -1,
+            "28": -1,
+            "41": -1,
+            "54": -1,
+            "55": -1,
+            "56": -1,
+            "64": -1,
+            "77": 2,
+            "104": -1,
+            "119": -1,
+            "120": -1,
+            "121": -1,
+            "123": -1,
+            "126": -1,
+            "163": -1,
+            "181": -1,
+            "205": -1,
+            "209": -1,
+            "217": -1,
+            "218": -1,
+            "257": -1,
+            "275": -1,
+            "276": -1,
+            "281": 1000,
+            "284": -1
+        },
+        "ironman": null
+    }
+}

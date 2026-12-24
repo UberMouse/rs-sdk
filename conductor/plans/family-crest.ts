@@ -13,6 +13,7 @@ import { against } from '@conductor/plans/lib/weapon';
 import { topUp } from '@conductor/plans/lib/phases';
 import { free, heldId, prayerPoints } from '@conductor/plans/lib/quest-facts';
 import { prayOff, prayOn } from '@conductor/plans/lib/quest-moves';
+import { ANTIPOISON_MESSAGE, poisonedAt } from '@conductor/lib/poison';
 import { skulled } from '@conductor/lib/player-guard';
 import { playerCanAttack, standsInWilderness } from '@conductor/lib/wilderness';
 import { facesListedPlayer } from '@conductor/lib/threat';
@@ -35,6 +36,7 @@ import {
     give,
     inBox,
     inv,
+    item as itemOp,
     just,
     mix,
     not,
@@ -113,6 +115,16 @@ const BAR = "'perfect' gold bar";
 const RING = "'perfect' ring";
 const NECKLACE = exact("'perfect' necklace", 'the one Avan asks for');
 const ANTIPOISON = /^antipoison\(\d\)$/i;
+const POTIONS = [1, 2, 3, 4].map(n => `Antipoison(${n})`);
+/** A sip keeps the poison off for 150 ticks (anti_poison.rs2: five of its 30-tick turns). */
+const sip = (name: string, when: Cond[]): Step =>
+    itemOp(
+        name,
+        '^Antipoison\\(\\d\\)$',
+        '^Drink$',
+        [...when, stack(ANTIPOISON).some, not(just(name)), v => !v.said(ANTIPOISON_MESSAGE, 100)],
+        { skip: 3, expect: ANTIPOISON_MESSAGE.source },
+    );
 const MOULDS = ['Ring mould', 'Necklace mould', 'Chisel'];
 /** Each of the pieces has the same name. */
 const CALEBS = { id: 779, name: 'Crest part' };
@@ -137,6 +149,8 @@ const runesSomewhere: Cond = v => Object.entries(BLASTS).every(([i, n]) => v.inv
 const goldHeld = (v: PlanView) => [ORE, BAR, RING, NECKLACE].reduce((n, i) => n + v.inv(i), 0);
 const hasGold: Cond = v => goldHeld(v) >= 2;
 const jewels = all(RING, NECKLACE);
+/** The pickaxe has gold to dig still. */
+const digs: Cond = v => stageOf(v) < 8 && !jewels(v) && !hasGold(v);
 /** Rubies for the pieces that are not made. */
 const stillToMake = (v: PlanView) => {
     const n = 2 - ['Ruby', 'Uncut ruby', RING, NECKLACE].reduce((held, i) => held + v.inv(i), 0);
@@ -403,6 +417,7 @@ export default questSteps(ID, {
             { skip: 2 },
         ),
         ...leaveDen('piece-away', any(crest, heldId(JOHNATHONS.id))),
+        sip('sip-out', [any(crest, heldId(JOHNATHONS.id)), not(dungeon), v => poisonedAt(v.state) !== null]),
         // ---- the end first: what is in hand is brought home ----
         talk('dimintheis-end', who('Dimintheis', [3279, 3404, 3]), [from(1), crest], { retry: 5 }),
         stage(
@@ -424,7 +439,7 @@ export default questSteps(ID, {
             v => ({
                 keep: [
                     WEAPON,
-                    PICKAXE,
+                    ...(digs(v) ? [PICKAXE] : []),
                     'Ruby',
                     'Uncut ruby',
                     'Coins',
@@ -439,7 +454,7 @@ export default questSteps(ID, {
                     'Family crest',
                     'Small fishing net',
                     'Big fishing net',
-                    ...[1, 2, 3, 4].map(n => `Antipoison(${n})`),
+                    ...POTIONS,
                     'Law rune',
                     ...Object.keys(ALL_RUNES),
                 ],
@@ -450,9 +465,9 @@ export default questSteps(ID, {
                     topUp('Law rune', 12),
                     ...Object.entries(ALL_RUNES).map(([i, n]) => topUp(i, n)),
                     ...(before(8)(v) || unknown(v)
-                        ? [PICKAXE, ...stillToMake(v), ...MOULDS.map(i => topUp(i, 1))]
+                        ? [...(digs(v) ? [PICKAXE] : []), ...stillToMake(v), ...MOULDS.map(i => topUp(i, 1))]
                         : []),
-                    ...(before(10)(v) || unknown(v) ? [topUp('Antipoison(3)', 1)] : []),
+                    ...(before(10)(v) || unknown(v) ? [topUp('Antipoison(3)', 2)] : []),
                     ...(before(3)(v) || unknown(v)
                         ? [...SALAD, 'Small fishing net', 'Big fishing net'].map(i => topUp(i, 1))
                         : []),
@@ -551,7 +566,8 @@ export default questSteps(ID, {
             'antipoison',
             'Jiminua',
             { x: 2767, z: 3122 },
-            [{ item: 'Antipoison(3)', count: 1 }],
+            // One for Johnathon, who takes it whole, and one against the spiders.
+            v => [{ item: 'Antipoison(3)', count: v.coins >= 1300 && v.free >= 2 ? 2 : 1 }],
             [before(10), stack(ANTIPOISON).none, brimhaven],
             { retry: 3 },
         ),
@@ -743,7 +759,7 @@ export default questSteps(ID, {
                 { x: 3094, z: 3493, radius: 4 },
                 v => ({
                     // Into the Wilderness goes nothing that cannot be had again: the coins and the pickaxe stay here.
-                    keep: [WEAPON, 'Law rune', ...Object.keys(ALL_RUNES), 'Crest part'],
+                    keep: [WEAPON, 'Law rune', ...Object.keys(ALL_RUNES), ...POTIONS, 'Crest part'],
                     take: [
                         ...weaponBack(v),
                         ...Object.entries(ALL_RUNES).map(([rune, n]) => topUp(rune, n)),
@@ -784,6 +800,7 @@ export default questSteps(ID, {
                 [outside, not(clearIn), did('den-wait').none],
                 { until: clearIn },
             ),
+            sip('sip-in', [outside]),
             op('den-gate', 'Gate', 'Open', [GATE_TILE[0], GATE_TILE[1] + 1, 0, 0], outside, {
                 on: GATE_TILE,
                 wilderness: true,

@@ -184,6 +184,13 @@ const kit = bankBy<Bits>(asked =>
 const banked = (i: unknown) =>
     typeof i !== 'string' || (i in RUNES ? i !== 'Death rune' : ['Coins', 'Lobster', 'Uncut ruby'].includes(i));
 
+const sip: Act<Bits> = w => {
+    const dose = [1, 2, 3].find(n => has(w, `${n}doseantipoison`));
+    if (!dose) throw new Error('none held');
+    take(w, `${dose}doseantipoison`);
+    gain(w, dose === 1 ? 'vial_empty' : `${dose - 1}doseantipoison`);
+    hear(w, 'You drink some of your antipoison potion.');
+};
 const quest: PaperQuest<Bits> = {
     plan,
     id: 'crest',
@@ -290,7 +297,12 @@ const quest: PaperQuest<Bits> = {
             pay(w, 390);
             gain(w, 'swordfish', 'tuna');
         },
-        antipoison: buys('3doseantipoison', 432),
+        antipoison: (w, p) => {
+            for (let i = (p as { buy: { count: number }[] }).buy[0]!.count; i > 0; i--)
+                buys('3doseantipoison', 432)(w, p);
+        },
+        'sip-in': sip,
+        'sip-out': sip,
         sail: w => {
             if (partOf(w.at) === 'brimhaven') throw new Error('no captain here');
             pay(w, 30);
