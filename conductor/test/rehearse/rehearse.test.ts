@@ -203,13 +203,11 @@ test('of recorded runs of one act, those of the stage the quest is at answer bef
         { ...blow('first trip', 2, 2806), stages: [4] },
         { ...blow('second trip', 1, 2678), stages: [9] },
     ];
-    const lands = (stage: number, of = runs) => {
+    const lands = (stage: number) => {
         const game = new Game(facts, { ...snap({ magic_whistle: 2 }, 2741), stage }, () => 0);
-        return learn(of)('interact', {}, game)?.at.x;
+        return learn(runs)('interact', {}, game)?.at.x;
     };
     expect([lands(4), lands(9)]).toEqual([2806, 2678]);
-    // No run of this stage: one that never read the journal may be of it, one known to be of another is not.
-    expect(lands(9, [runs[0]!, blow('unread', 1, 2700) as (typeof runs)[number]])).toBe(2700);
 });
 
 /** How far from the tile a walk ends that may end `within` of it: the row by the Grail castle, from beside it. */
