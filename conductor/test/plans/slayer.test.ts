@@ -43,7 +43,7 @@ import {
 import { TELEPORT_RUNES } from '../../lib/slayer/runes';
 import { SLAYER_WEAPON } from '../../lib/slayer/rules';
 import { ANTIDOTE_ITEMS, potionWithdrawals, strengthDue } from '../../lib/slayer/potions';
-import { BLUE_DRAGONS_WAY, THROWER_TROLLS_WAY } from '../../lib/way';
+import { BLACK_DRAGONS_WAY, BLUE_DRAGONS_WAY, THROWER_TROLLS_WAY } from '../../lib/way';
 import bankTask from '../../tasks/bank';
 import {
     KIND_YIELD,
@@ -6402,6 +6402,7 @@ describe('a spot behind a dangerous way (the adult blue dragons)', () => {
         expect(behind.length).toBeGreaterThan(0);
         expect(chaeldarSpec.spots.filter(s => s.way === BLUE_DRAGONS_WAY).map(s => s.target)).toEqual(behind);
         expect(chaeldar.ways!.toSorted((a, b) => a.key.localeCompare(b.key))).toEqual([
+            BLACK_DRAGONS_WAY,
             BLUE_DRAGONS_WAY,
             THROWER_TROLLS_WAY,
         ]);

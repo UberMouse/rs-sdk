@@ -9,13 +9,14 @@ import { send as sendOp, ticks } from '../../core/op';
 import { chebyshev } from '../../lib/connectors';
 import { executeTask } from '../../lib/engine';
 import type { OwedPrayer } from '../../lib/owed-prayers';
+import type { Box } from '../../lib/shunned';
 import { defineTask } from '../../lib/task';
 import {
+    BLACK_DRAGONS_WAY,
     BLUE_DRAGONS_WAY as WAY,
     ICE_PLATEAU_WAY,
     THROWER_TROLLS_WAY,
     topUpFood,
-    type Box,
     type Way,
     wayHp,
     wayPrayerAt,
@@ -248,6 +249,14 @@ describe('the prayer of a way', () => {
         ...Array.from({ length: 16 }, (_, i) => ({ x: 2844 + 2 * i, z: 3604 })),
         ...Array.from({ length: 12 }, () => ({ x: 2873, z: 3586 })),
     ];
+    /** Between the black dragons, out of the Hellhounds' room: in their reach from tick 2 to 11. */
+    const AMONG_DRAGONS = [
+        ...[2849, 2847, 2845, 2843, 2841].map(x => ({ x, z: 9827 })),
+        ...[2839, 2837].map(x => ({ x, z: x + 6986 })),
+        ...[9821, 9819, 9817].map(south => ({ x: 2836, z: south })),
+        ...[2838, 2840].map(x => ({ x, z: 9816 })),
+        ...Array.from({ length: 12 }, (_, i) => ({ x: 2842 + 2 * i, z: 9812 })),
+    ];
     const LAGS = [1, 2, 3];
     /** Melee as a fight before leaves it up, and as a process that starts again finds it. */
     const shield: OwedPrayer = { name: 'Protect from Melee', at: -5, offs: 0, mixed: true, shields: true };
@@ -259,6 +268,7 @@ describe('the prayer of a way', () => {
             for (const [path, by, way, index, from, to] of [
                 [OUT, 'Black demon', WAY, MAGIC, 10, 25],
                 [TROLLS, 'Thrower Troll', THROWER_TROLLS_WAY, MISSILES, 4, 19],
+                [AMONG_DRAGONS, 'Black dragon', BLACK_DRAGONS_WAY, MAGIC, 2, 11],
             ] as const)
                 for (const owed of [shield, found])
                     for (const until of [from + 4, 99]) {
@@ -430,6 +440,38 @@ describe('the prayer of a way', () => {
     });
 });
 
+describe('the black dragons, which walks go round', () => {
+    /** A bot that a restart finds between them, on its way out to their south. */
+    const path = [
+        ...[9824, 9822, 9820, 9818, 9816, 9814].map(south => ({ x: 2836, z: south })),
+        ...Array.from({ length: 8 }, (_, i) => ({ x: 2838 + 2 * i, z: 9812 })),
+    ];
+    const among = { way: BLACK_DRAGONS_WAY, path, hp: 60, count: 6, restarted: true };
+
+    test('one that stands among them prays from the first tick until it is out, and eats nothing for it', async () => {
+        for (const lag of [1, 2, 3]) {
+            const r = await go({ ...among, react: late(lag) });
+            expect(clicks(r)).toEqual([
+                { tick: 0, what: 'Protect from Magic on' },
+                { tick: 6, what: 'Protect from Magic off' },
+            ]);
+            expect(r.sent.filter(s => s.what.startsWith('Eat'))).toEqual([]);
+            expect(wayPrayerAt(trip(among)[0]!)).toBe(MAGIC);
+        }
+    });
+
+    test('a single point is enough: nothing turns it back, so it walks out with what it has', async () => {
+        expect(clicks(await go({ ...among, points: 1 }))[0]).toEqual({ tick: 0, what: 'Protect from Magic on' });
+    });
+
+    test('not without a point, nor with the shield, and nowhere is it asked to eat for them', async () => {
+        for (const t of [{ points: 0 }, { worn: 'Dragonfire shield' }])
+            expect(clicks(await go({ ...among, ...t }))).toEqual([]);
+        for (const at of [path[0]!, { x: 2850, z: 9829 }, { x: 2927, z: 9803 }, { x: 2945, z: 3368 }])
+            expect(wayShort(trip({ hp: 10, points: 0, path: [at] })[0]!, BLACK_DRAGONS_WAY)).toBe(0);
+    });
+});
+
 describe('the food of a way', () => {
     test('is eaten on the run, three ticks apart, up to its Hitpoints', async () => {
         const r = await go({ hp: 52, count: 10 });
@@ -563,7 +605,7 @@ describe('the ice plateau before the Wilderness course, which is only eaten for'
         // a bite takes 3 ticks
         expect(before(TO_COURSE)).toBeGreaterThanOrEqual(15);
         expect(before(HOME)).toBeGreaterThanOrEqual(9);
-        expect(TO_COURSE.some(t => inBox(t, ICE_PLATEAU_WAY.gate))).toBe(true);
+        expect(TO_COURSE.some(t => inBox(t, ICE_PLATEAU_WAY.gate!))).toBe(true);
         expect(last(TO_COURSE) - first(TO_COURSE)).toBeGreaterThan(35);
         for (const dx of [-3, 0, 3])
             for (const b of [ICE_PLATEAU_WAY.zone, ...ICE_PLATEAU_WAY.approach])

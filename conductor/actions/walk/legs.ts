@@ -103,6 +103,8 @@ export interface Walk {
     done?: (s: BotWorldState) => boolean;
     /** The walk may not enter the Wilderness: no door inside it is opened, no tile in it walked to beside one. */
     tame: boolean;
+    /** It has said that it goes through shunned ground (`throughShunned`). */
+    saidThrough?: boolean;
     /** The tile the bot was seen on before the one it is on now. */
     before?: Point;
     /** Where a move of the way has just put the bot, until its first step from there (`offLanding`). */
