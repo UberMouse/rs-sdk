@@ -305,9 +305,12 @@ bun conductor/tools/bots.ts allow                                             # 
   minutes, an end for good. A script may stand still and earn nothing; a route may not.
 - **Logins** (`lib/login-turn.ts`). The server counts them by address and by device, and every lite client says the same device number.
   The UberBots take turns, 30 s apart, with 65 s after eight in a row. A refusal that may be meant for the address (codes 4, 7, 9, 11,
-  16, 18) ends that bot and holds every other UberBot's next login until `allow`. The bot that is not an UberBot never waits.
+  16, 18) ends that bot and holds every other UberBot's next login until `allow`. So does a login nobody saw the end of, until that bot
+  is seen in the game, and a file that cannot be read (`~/.local/state/rs-sdk/logins/<server>.json`). A bot that is not an UberBot never
+  waits: it notes its logins there if it can.
 - **A script** gets the bot's name as its first argument and SIGTERM as its order to stop. It is started again when it ends. To wait
-  logged out first, or to end for good, its last line is a `RESULT` (`tools/supervise.ts` has the form).
+  logged out first, or to end for good, its last line is a `RESULT` (`tools/supervise.ts` has the form). What it prints stands in
+  `supervise-route.log` as it is: print no password.
 - **New code**: commit, stop the bots, pull into the clone, start them. Bots on different builds need a clone each; move `bots/<bot>` and
   `conductor/runs/<bot>` together while it is stopped.
 - **Memory** (resident MB, 2026-12-24, our own server; the live run's are from the public one, before the refactoring):

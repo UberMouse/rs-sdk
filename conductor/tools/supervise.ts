@@ -44,13 +44,12 @@ import { createInterface } from 'node:readline';
 import { isLocalServer } from '../../sdk/runner';
 import { deathsPath, markLooked } from '../lib/deaths';
 import { gatewayStatus, loadBotEnvOrFail, REPO_ROOT, sleep } from '../lib/env';
-import { HOLD_CODES, holdText, isUberBot, loginTurnPath, noteRefusal, takeTurn } from '../lib/login-turn';
+import { HOLD_CODES, isUberBot, logInInTurn, loginFiles } from '../lib/login-turn';
 import { reloadFile, ROUTE_CODE_DIRS, routeFailuresPath, runsDir } from '../lib/run-dirs';
 import { pidAlive, readCmdline } from '../lib/run-logs';
 import {
     type BotStatus,
     HANG_MS,
-    LoginRefused,
     REFUSED_FOR_GOOD,
     routeOutput,
     type Run,
@@ -210,30 +209,25 @@ const codeChanged = (at: number): boolean =>
               }),
           ));
 
-/** Waits for this bot's turn among those that play on the server from here (lib/login-turn.ts). */
-async function waitForTurn(turns: string): Promise<void> {
-    for (let said = false; ;) {
-        const wait = takeTurn(turns, bot!, Date.now());
-        if (typeof wait !== 'number') throw new LoginRefused(holdText(wait), wait.code);
-        if (wait === 0) return;
-        if (!said) log(`another bot has just logged in: this one in ${Math.ceil(wait / 1000)}s`);
-        said = true;
-        for (const end = Date.now() + wait; Date.now() < end; await sleep(500))
-            if (stopping) throw new Error('told to stop before its turn to log in');
-    }
-}
 async function startClient(): Promise<void> {
     await stopLiteClient(bot!);
-    if (isLocalServer(env.server)) return void (await startLiteClient(bot!));
-    const turns = loginTurnPath(env.server);
-    await waitForTurn(turns);
-    try {
-        await startLiteClient(bot!);
-    } catch (e) {
-        if (e instanceof LoginRefused && noteRefusal(turns, bot!, e.code, Date.now()))
-            log(`no other UberBot logs in from now on: login code ${e.code}`);
-        throw e;
-    }
+    const start = async () => void (await startLiteClient(bot!));
+    if (isLocalServer(env.server)) return start();
+    await logInInTurn({
+        files: loginFiles(env.server),
+        bot: bot!,
+        gateway: env.gatewayOrigin,
+        start,
+        inGame: (username, gatewayOrigin) =>
+            gatewayStatus({ username, gatewayOrigin }).then(
+                s => s.inGame,
+                () => false,
+            ),
+        stopped: () => stopping,
+        log,
+        now: Date.now,
+        sleep,
+    });
 }
 
 ping(`supervising route ${flags.route ?? flags.script}`);

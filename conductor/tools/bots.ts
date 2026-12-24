@@ -10,7 +10,7 @@ import { chmodSync, existsSync, readdirSync, readFileSync, writeFileSync } from 
 import { join } from 'node:path';
 import type { BotWorldState } from '../../sdk/types';
 import { type BotEnv, gatewayStatus, loadBotEnvOrFail, REPO_ROOT } from '../lib/env';
-import { endHold, holdOn, holdText, loginTurnPath } from '../lib/login-turn';
+import { endHold, loginFiles, whatHolds } from '../lib/login-turn';
 import { lastTrouble } from '../lib/run-host';
 import { fail, parseCli } from '../lib/util';
 
@@ -19,7 +19,7 @@ const { values: flags, positionals } = parseCli({ server: { type: 'string' } }, 
 const [command, bot] = positionals;
 /** The server the template of a bot names. */
 const PUBLIC = /^SERVER=(.*)$/m.exec(readFileSync(join(REPO_ROOT, 'bots/_template/bot.env'), 'utf8'))![1]!;
-const turns = loginTurnPath(flags.server ?? PUBLIC);
+const turns = loginFiles(flags.server ?? PUBLIC);
 
 /** The bots' own gateways: UberBot<n> has 7800 + n. */
 const FIRST_PORT = 7800;
@@ -83,9 +83,9 @@ async function list(): Promise<void> {
 if (command === 'new' && bot) newBot(bot);
 else if (command === 'list') {
     await list();
-    const held = holdOn(turns);
-    if (held) console.log(holdText(held));
+    const held = whatHolds(turns);
+    if (held) console.log(held);
 } else if (command === 'allow') {
     const held = endHold(turns);
-    console.log(held ? `the UberBots may log in again. It was: ${holdText(held)}` : 'nothing held them');
+    console.log(held ? `the UberBots may log in again. It was: ${held}` : 'nothing held them');
 } else fail(usage, 2);

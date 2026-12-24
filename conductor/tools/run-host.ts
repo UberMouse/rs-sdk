@@ -37,7 +37,7 @@ import { dirname, join, resolve } from 'node:path';
 import { isLocalServer } from '../../sdk/runner';
 import { type AlarmState, freshAlarm, type Look, look, type Message, overLine } from '../lib/run-alarm';
 import { connectSdk, disconnectQuietly, gatewayStatus, loadBotEnvOrFail, REPO_ROOT, sleep } from '../lib/env';
-import { holdOn, holdText, isUberBot, loginTurnPath } from '../lib/login-turn';
+import { isUberBot, loginFiles, whatHolds } from '../lib/login-turn';
 import { runsDir } from '../lib/run-dirs';
 import { botOf, otherOn, type Playing, runArgs, shortOfMemory } from '../lib/run-host';
 import { pidAlive, readCmdline, TASK_LOG } from '../lib/run-logs';
@@ -201,13 +201,17 @@ function botsPlaying(): Playing[] {
 /** Why this bot may not log in now; null when it may. A server of our own takes any number. */
 function crowded(): string | null {
     if (isLocalServer(env.server)) return null;
-    const held = isUberBot(bot!) ? holdOn(loginTurnPath(env.server)) : null;
-    if (held) return holdText(held);
+    const held = isUberBot(bot!) ? whatHolds(loginFiles(env.server)) : null;
+    if (held) return held;
     const other = otherOn(env.server, { bot: bot!, root: realpathSync(REPO_ROOT) }, botsPlaying());
     return other
         ? `${other.bot} already plays on ${env.server} from this machine (pid ${other.pid}, ${other.root}): only one at a time`
         : null;
 }
+
+/** Why there is no memory for an UberBot's start, its first or a new one; null for any other bot: that one goes before all else. */
+const noRoom = (args: readonly string[]): string | null =>
+    isUberBot(bot!) ? shortOfMemory(readFileSync('/proc/meminfo', 'utf8'), isScript(args) ? 'script' : 'route') : null;
 
 /** Starts the unit; false when it does not come up. Its supervisor may still be on its way. */
 async function startScope(host: Host, looked: boolean): Promise<boolean> {
@@ -307,16 +311,10 @@ async function start(): Promise<void> {
     };
     if (watchAgain()) return;
     refuseRunning();
-    stopCheck();
-    // the check may have started the unit in the meantime
-    if (watchAgain()) return;
-    refuseRunning();
     if (!env.raw.GATEWAY_URL) fail(`bots/${bot}/bot.env has no GATEWAY_URL: docs/real-run.md`, 2);
     const crowd = crowded();
     if (crowd) fail(crowd, 2);
-    const short =
-        isUberBot(bot!) &&
-        shortOfMemory(readFileSync('/proc/meminfo', 'utf8'), isScript(given?.args ?? old!.args) ? 'script' : 'route');
+    const short = noRoom(given?.args ?? old!.args);
     if (short) fail(`not started: ${short}`, 2);
     const answers = await fetch(`${env.gatewayOrigin}/status`, { signal: AbortSignal.timeout(2_000) }).catch(
         () => null,
@@ -346,6 +344,14 @@ async function start(): Promise<void> {
     if (host.owner) setWakeTarget(dir, session!, host.owner);
     if (!(await send(host, { key: `${bot}-start-${host.startedAt}`, text: hello }, true)))
         fail('not started: its messages do not arrive (the reason is above), so nobody would be told of a stop');
+    // nothing refuses the start from here on: until then the check of a run that is down keeps looking after it
+    stopCheck();
+    // it may have started the unit in the meantime
+    if (watchAgain()) return;
+    if (isActive(SCOPE) || supervisorPid()) {
+        if (old && !existsSync(file('host.stop'))) startTimer(old);
+        refuseRunning();
+    }
     rmSync(file('host.stop'), { force: true });
     save('host.json', host);
     // messages that never got out are still owed
@@ -475,7 +481,8 @@ async function check(): Promise<void> {
             log(`no supervisor runs, the unit is ${isActive(SCOPE) ? 'up' : 'gone'}: starting all of it again`),
         );
         stopScope();
-        const crowd = crowded();
+        // no memory now: the next look tries again
+        const crowd = crowded() ?? noRoom(host.args);
         // read again: ending the unit can take a minute and a half, and a person may have stopped the run in it
         if (existsSync(file('host.stop'))) return;
         if (crowd) revived = { up: false, why: crowd };

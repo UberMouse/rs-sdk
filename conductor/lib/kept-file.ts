@@ -10,7 +10,7 @@
 //   route-failures.json        route-failures.ts  how legs failed
 //   route-status.json          route-status.ts    where the route is; nothing goes on from it, other processes read it
 // tools/lib/saves.ts removes those a replaced save makes another life's: all but shelves.json, as a shelf is the server's, and
-// route-status.json. Of the server, not of a bot: crowd-feed.ts and login-turn.ts, under ~/.cache.
+// route-status.json. Of the server, not of a bot: crowd-feed.ts, under ~/.cache, and login-turn.ts, under ~/.local/state.
 import { Database } from 'bun:sqlite';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -39,18 +39,15 @@ export function replaceFile(path: string, text: string): void {
     }
 }
 
+/** A server's name as a file of its own, however its bot.env spells it. */
+export const serverFileName = (server: string): string => `${server.toLowerCase().replace(/[^a-z0-9.-]/g, '_')}.json`;
+
 /** The file all bots of this computer share for a server, whatever their checkout: `$XDG_CACHE_HOME/rs-sdk/<folder>/<server>.json`, else under ~/.cache. */
 export const serverCacheFile = (
     folder: string,
     server: string,
     env: Readonly<Record<string, string | undefined>> = process.env,
-): string =>
-    join(
-        env.XDG_CACHE_HOME || join(homedir(), '.cache'),
-        'rs-sdk',
-        folder,
-        `${server.replace(/[^a-z0-9.-]/gi, '_')}.json`,
-    );
+): string => join(env.XDG_CACHE_HOME || join(homedir(), '.cache'), 'rs-sdk', folder, serverFileName(server));
 
 /**
  * Runs `change` while no other process does so for the same `path`. The lock is SQLite's on a file beside it, which the system lets go of
