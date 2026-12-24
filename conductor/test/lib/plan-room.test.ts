@@ -106,7 +106,14 @@ describe('what a full pack gives up', () => {
     const cases: [string, World, Partial<PlanDef>, string | null][] = [
         ['the weakest food first', pack(beside, { Swordfish: 2, Salmon: 1, Bones: 1 }), {}, 'eat Salmon'],
         ['never a pie a quest may want', pack(beside, { Salmon: 2, 'Redberry pie': 1 }), {}, 'eat Salmon'],
-        ['bones when one bite is left', pack(beside, { Swordfish: 1, Vial: 1, Bones: 1 }), {}, 'bury Bones'],
+        ['what is worth nothing before any food', pack(beside, { Salmon: 2, Vial: 1, Bones: 1 }), {}, 'drop Vial'],
+        ['bones when one bite is left', pack(beside, { Swordfish: 1, Bones: 1 }), {}, 'bury Bones'],
+        [
+            'no vial the plan needs',
+            pack(beside, { Salmon: 2, Vial: 1 }),
+            { bankNeeds: [{ item: 'Vial' }] },
+            'eat Salmon',
+        ],
         ['an empty vial', pack(beside, { Vial: 1 }), { expendable: ['Rope'] }, 'drop Vial'],
         ['what the plan can do without, last', beside, { expendable: ['Rope'] }, 'drop Rope'],
         ['nothing else', pack(beside, { 'Vial of water': 1, Hammer: 1, 'Air rune': 5 }), {}, null],

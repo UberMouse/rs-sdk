@@ -47,7 +47,7 @@ describe('shelf memory', () => {
                     return () => {};
                 },
             };
-            recordShelves(sdk, {
+            recordShelves(sdk, sdk, {
                 path,
                 server,
                 warn: m => {
