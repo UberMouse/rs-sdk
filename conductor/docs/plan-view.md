@@ -135,7 +135,7 @@ bun conductor/tools/split-reference.ts <runs directory> --name <run>   # --dry o
 ```
 
 `c6fresh1`'s legs include what it stood logged in between its parts. The preps of a leg are the leg's: `slayer-99`'s
-bank-pack after `slayer-air-runes` is in `slayer-99`.
+bank-pack after `power-amulet` is in `slayer-99`.
 
 `splits.ts` holds the folds, which the page runs too, `splits-logs.ts` reads the files, `splits-panel.ts` and `splits.css`
 draw. `route-legs.ts` lists the legs in a process of its own (importing the route takes 450 MB), from the checkout the run
