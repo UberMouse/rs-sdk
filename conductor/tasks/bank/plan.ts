@@ -106,7 +106,7 @@ interface Outcome {
 /** One operation worked out: the moves it sends (none for one already made or skipped) and what it makes of them. */
 interface Planned {
     /** The item names (lower case) its moves change: a round names each once. */
-    names: string[];
+    names: readonly string[];
     moves: Move[];
     outcome(results: MoveResult[]): Outcome;
 }
@@ -349,7 +349,7 @@ function applyMoves(view: View, moves: readonly Move[], asNotes = false): void {
 }
 
 /** The names (tier by tier for an intent) an operation is worked out from. */
-const readNames = (op: Exclude<Operation, { kind: 'kit' }>): string[] =>
+const readNames = (op: Exclude<Operation, { kind: 'kit' }>): readonly string[] =>
     op.kind === 'best'
         ? tiers(rivals(op.intent))
         : op.kind === 'fill'
