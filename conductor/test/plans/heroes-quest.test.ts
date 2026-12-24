@@ -1,6 +1,7 @@
 // Heroes' Quest begun again on either side with the dialog history lost: the journal (hero_journal.rs2) says the stage,
 // the pack what is in hand, and the other account's tile whether it can be helped.
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { type Area, inArea } from '../../lib/area';
 import { type PartnerItem, partnerItemId } from '../../lib/partner';
 import main from '../../plans/heroes-quest';
 import partner from '../../plans/heroes-quest-partner';
@@ -94,6 +95,14 @@ describe('heroes-quest begun again', () => {
         const more = { worn: ['Maple shortbow', 'Steel arrow'] };
         expect(next(main, { x: 2780, z: 3197 }, { 'Fire feather': 1, miscKey: 1 }, TO_GRIP, more)).toBe('to-slit');
         expect(next(main, SLIT, { 'Fire feather': 1, miscKey: 1 }, TO_GRIP, more)).toBe('grip');
+    });
+
+    // At z 3197 he is out of line: the server walks the bot off the slit instead of shooting.
+    test('he shoots at Grip only on the row of the slit', () => {
+        const { area } = main.phases.find(p => p.name === 'grip')!.params as { area: Area };
+        const at = (x: number, z: number) => inArea(area, { x, z });
+        expect([at(2777, 3198), at(2774, 3198), at(SLIT.x, SLIT.z)]).toEqual([true, true, true]);
+        expect([at(2777, 3197), at(2777, 3194), at(2774, 3192)]).toEqual([false, false, false]);
     });
 
     describe('the eel, in Taverley Dungeon', () => {

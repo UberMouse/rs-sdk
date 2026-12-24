@@ -404,8 +404,9 @@ export default questSteps(ID, {
                 }),
                 wear('bow-on', [BOW, ARROWS], v => v.worn(BOW) === 0),
                 go('to-slit', [SLIT.x, SLIT.z], [inStoreRoom, not(atSlit)], { tol: 0 }),
-                // His drinks room, not his way to it. Off the slit there is nothing to shoot at: the next try starts on it.
-                fight('grip', 'Grip', [2777, 3202, 5, 0], atSlit, {
+                // The circle ends on the slit's own row, z 3198: a shot at him a tile south walks the bot off the slit, and the
+                // next try starts on it again.
+                fight('grip', 'Grip', [2778, 3208, 11, 0], atSlit, {
                     p: {
                         skill: 'Ranged',
                         weapon: BOW,
