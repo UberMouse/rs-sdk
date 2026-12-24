@@ -1,6 +1,6 @@
 {
     "name": "route-quest-before-miscellania",
-    "purpose": "Throne of Miscellania as the quest route comes to it: Falador's west bank, Heroes' Quest (varp 188 = 15) and The Fremennik Trials (347 = 10) set done with the save tool since Heroes needs a partner; bank: coins, a Yew shortbow, a Gold ring, an Iron bar, a Yew log",
+    "purpose": "Throne of Miscellania as the quest route comes to it: Falador's west bank, Heroes' Quest (varp 188 = 15) and The Fremennik Trials (347 = 10) set done with the save tool since Heroes needs a partner; bank: coins, a Yew shortbow for the Princess, a Cake for the Prince, a Gold ring, an Iron bar, a Yew log",
     "source": {
         "kind": "generated",
         "spec": {
@@ -59,6 +59,10 @@
                     "count": 1
                 },
                 {
+                    "id": 1891,
+                    "count": 1
+                },
+                {
                     "id": 1517,
                     "count": 1
                 }
@@ -70,8 +74,8 @@
             }
         }
     },
-    "sha1": "8c75b271744b16a87f5069592fed8191de70cfe6",
-    "createdAt": "2026-12-24T20:55:40.056Z",
+    "sha1": "5ceda3a15bea94a6389e4a57cd4fdfb8c09acbf0",
+    "createdAt": "2026-12-24T21:00:25.571Z",
     "saveVersion": 6,
     "summary": {
         "position": {
@@ -153,6 +157,11 @@
             {
                 "id": 2351,
                 "name": "iron_bar",
+                "count": 1
+            },
+            {
+                "id": 1891,
+                "name": "cake",
                 "count": 1
             },
             {

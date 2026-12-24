@@ -39,6 +39,8 @@ interface Bits {
     /** Of 127. */
     approval: number;
     guard: boolean;
+    /** The account's: Prince Brand is courted then. */
+    woman: boolean;
 }
 type W = Paper<Bits>;
 const BANK: Tile = [2946, 3369, 0];
@@ -50,57 +52,117 @@ const by =
         w.at = [x, z, level];
         act(w, p);
     };
-const ASKS = [
-    [],
-    [
-        'So, you practice archery? I see you have a bow mounted on your wall.',
-        'So, tell me about all these other admirers you have.',
-        'What do you think of Advisor Ghrim?',
+/** princess_astrid.rs2 and prince_brand.rs2. */
+const HER = {
+    at: [2502, 3868, 1] as Tile,
+    asks: [
+        [
+            'So, you practice archery? I see you have a bow mounted on your wall.',
+            'So, tell me about all these other admirers you have.',
+            'What do you think of Advisor Ghrim?',
+        ],
+        [
+            'So why are you so interested in archery?',
+            'What would you do if you ruled this Kingdom?',
+            "So what's the history of these islands?",
+        ],
+        [
+            'What do you think of your brother?',
+            'Do you go out into battle often?',
+            'So, my dear, what do you think of Miscellania?',
+        ],
     ],
-    [
-        'So why are you so interested in archery?',
-        'What would you do if you ruled this Kingdom?',
-        "So what's the history of these islands?",
+    right: [
+        [/Archery is a noble art/, /Hahahaha/, /He's been very helpful/],
+        [/I'm quite fond of it myself/, /That sounds like a good idea/, /What happened next/],
+        [/And what a great bard/, /much opportunity to/, /lovely little country/],
     ],
-    [
-        'What do you think of your brother?',
-        'Do you go out into battle often?',
-        'So, my dear, what do you think of Miscellania?',
+    last: [
+        'Haha! Oh yes, quite the bard, he is.',
+        'Perhaps you could take me with you sometime, dear.',
+        "I'm glad you like it.",
     ],
-] as const;
-const ANSWERS = [
-    'Haha! Oh yes, quite the bard, he is.',
-    'Perhaps you could take me with you sometime, dear.',
-    "I'm glad you like it.",
-];
-const LAUGH = /Hahahaha/;
-const court: Act<Bits> = (w, p) => {
-    const { bits } = w;
-    if (bits.stage === 0 || bits.round === 4) return hear(w, 'Good day, Sir.');
-    if (bits.round === 0) {
-        bits.round = 1;
-        return hear(w, 'I am willing to give you a chance; if you impress me enough');
-    }
-    const next = () => Object.assign(bits, { round: bits.round + 1, right: 0, given: false, emoted: false });
-    if (bits.right === 3 && bits.given && (bits.round === 2 || bits.emoted) && bits.round < 3) {
-        hear(
-            w,
-            bits.round === 1 ? "You may call me 'Princess'." : 'let us just say you have made it onto the shortlist.',
-        );
-        return next();
-    }
-    if (bits.right === 3)
-        return hear(w, ['', 'Good day, Sir.', 'Good day, Harald.', 'Hello, dear.'][bits.round]!, 'Good day, Princess.');
-    hear(w, ASKS[bits.round as 1][bits.right]!);
-    // The options come in any order: a laugh offered to the third of the second round may be taken.
-    if (bits.round === 2 && bits.right === 2 && LAUGH.test(JSON.stringify(p)))
-        return hear(w, "It's not that funny.", 'Well excuse me, Princess!');
-    if (bits.round === 3) hear(w, ANSWERS[bits.right]!);
-    bits.right++;
+    idle: ['Good day, Sir.', 'Good day, Princess.', 'Hello, dear.'],
+    risen: ["You may call me 'Princess'.", 'let us just say you have made it onto the shortlist.'],
+    gift: 'shortbow',
+    sees: (x: number, z: number) => x >= 2498 && x <= 2502 && z >= 3866 && z <= 3871,
+    emote: 'You dance well, Sir.',
+    yes: "Oh, my dear, I thought you'd never ask! Of course I'll marry you!",
 };
+const HIM: typeof HER = {
+    at: [2502, 3852, 1],
+    asks: [
+        [
+            'I composed a poem, would you like to hear it?',
+            'I am surprised you do not have hordes of admirers vying to be your significant other',
+            'So, you practice the harp? I see you have one over there.',
+        ],
+        [
+            'What would you do if you became ruler of Miscellania?',
+            'I composed a saga, would you like to hear it?',
+            'So, why did you decide to become a bard?',
+        ],
+        [
+            'I wrote a song about you. Would you like to hear it?',
+            'Tell me, have you ever composed any poems yourself?',
+            'What do you think of your sister?',
+        ],
+    ],
+    right: [
+        [/Be still, my heart/, /They don't understand your poetry/, /You will be the greatest bard/],
+        [/A much nobler pursuit/, /How inspiring/, /How poetic/],
+        [/That was lovely/, /presume to have the skill/, /I'm glad to hear it/],
+    ],
+    last: [
+        "I'm glad you liked it, my darling.",
+        "You're right, it takes great skill and inspiration to be a great poet such as myself.",
+        "Of course, she couldn't understand as well as you do, my dear.",
+    ],
+    idle: ['Good day, Madam.', 'Good day, my Prince.', 'Hello, dear.'],
+    risen: [
+        'Then I shall I call you Hilda, Madam, and you shall call me Prince.',
+        'my heart is a maze of inescapable tunnels, and you are the light at the end of one of them.',
+    ],
+    gift: 'cake',
+    sees: (x: number, z: number) => x >= 2498 && x <= 2502 && z >= 3849 && z <= 3854,
+    emote: "Thank you. It's nice to be appreciated.",
+    yes: 'My heart is an open book to you, my darling, and all the pages say yes... "Yes"!',
+};
+type Who = typeof HER;
+/** The other one takes nothing: "No thank you, Sir." */
+const mine = (w: W, who: Who) => {
+    if (w.bits.woman !== (who === HIM)) throw new Error('No thank you.');
+};
+const court =
+    (who: Who): Act<Bits> =>
+    (w, p) => {
+        mine(w, who);
+        const { bits } = w;
+        if (bits.stage === 0 || bits.round === 4) return hear(w, who.idle[0]!);
+        if (bits.round === 0) {
+            bits.round = 1;
+            return hear(w, who.idle[0]!, 'I am willing to give you a chance; if you impress me enough');
+        }
+        const n = bits.round - 1;
+        if (bits.right === 3 && bits.given && (n === 1 || bits.emoted) && n < 2) {
+            hear(w, who.risen[n]!);
+            Object.assign(bits, { round: bits.round + 1, right: 0, given: false, emoted: false });
+            return;
+        }
+        if (bits.right === 3) return hear(w, who.idle[n]!);
+        hear(w, who.asks[n]![bits.right]!);
+        const choice = new RegExp((p['choices'] as string[])[0]!, 'i').source;
+        if (!who.right[n]![bits.right]!.source.split('|').every(a => choice.includes(a))) throw new Error('no answer');
+        // Her options come in any order, and a laugh is offered to the third of the second round: it may be taken.
+        if (who === HER && n === 1 && bits.right === 2 && choice.includes('Hahahaha'))
+            return hear(w, "It's not that funny.", 'Well excuse me, Princess!');
+        if (n === 2) hear(w, who.last[bits.right]!);
+        bits.right++;
+    };
 const gives =
-    (round: number, item: string, thanks: string): Act<Bits> =>
+    (who: Who, round: number, item: string, thanks: string): Act<Bits> =>
     w => {
+        mine(w, who);
         if (!has(w, item)) throw new Error(`no ${item}`);
         if (w.bits.round !== round) throw new Error("I couldn't possibly accept this.");
         if (w.bits.given) return hear(w, "You've already given me some, but thank you.");
@@ -109,14 +171,40 @@ const gives =
         hear(w, thanks);
     };
 const emotes =
-    (round: number, line: string): Act<Bits> =>
+    (who: Who, round: number, line: string): Act<Bits> =>
     w => {
+        mine(w, who);
         const [x, z, level] = w.at;
-        if (level !== 1 || x < 2498 || x > 2502 || z < 3866 || z > 3871) throw new Error('she does not see it');
+        if (level !== 1 || !who.sees(x, z)) throw new Error('nobody sees it');
         if (w.bits.round !== round) throw new Error('another answer');
         w.bits.emoted = true;
         hear(w, line);
     };
+const suit = (who: Who, tag: string): Record<string, Act<Bits>> => {
+    const by1 = (act: Act<Bits>) => by(...(who.at as [number, number, number]), act);
+    return Object.fromEntries(
+        Object.entries({
+            court: by1(court(who)),
+            'court-on': by1(court(who)),
+            floor: (w: W) => void (w.at = who === HER ? [2500, 3867, 1] : [2502, 3853, 1]),
+            applaud: emotes(who, 1, who.emote),
+            kiss: emotes(who, 3, 'You flatter me.'),
+            flowers: by1(gives(who, 1, 'flowers_waterfall_quest_mixed', "Thank you! They're lovely!")),
+            gift: by1(gives(who, 2, who.gift, "Thank you! It's lovely!")),
+            ring: by1(w => {
+                mine(w, who);
+                if (w.bits.round !== 3 || w.bits.right < 3 || !w.bits.emoted)
+                    throw new Error("I couldn't possibly accept this.");
+                take(w, 'gold_ring');
+                w.bits.round = 4;
+                hear(w, who.yes);
+            }),
+        }).flatMap(([name, act]) => [
+            [`${name}${tag}`, act],
+            [`${name}${tag}-again`, act],
+        ]),
+    );
+};
 const talks =
     (from: number, line: string): Act<Bits> =>
     w => {
@@ -137,6 +225,7 @@ const weeds: Act<Bits> = (w, p) => {
 const OBJS: Record<string, string> = {
     Coins: 'coins',
     Shortbow: 'shortbow',
+    Cake: 'cake',
     'Gold ring': 'gold_ring',
     'Iron bar': 'iron_bar',
     Logs: 'logs',
@@ -166,7 +255,7 @@ const quest: PaperQuest<Bits> = {
     others: () => ({ hero: 'done', viking: 'done' }),
     tab: b => (b.stage === 0 ? 'none' : b.stage === 10 ? 'done' : 'started'),
     // misc_journal.rs2: what is struck out stays, the marriage's line is the last
-    journal: ({ bits: { stage, round, approval } }) =>
+    journal: ({ bits: { stage, round, approval, woman } }) =>
         [
             'I offered to become the new ruler of Miscellania.',
             stage === 1 ? 'I need to negotiate peace with Etceteria.' : 'I talked to Queen Sigrid.',
@@ -185,7 +274,9 @@ const quest: PaperQuest<Bits> = {
             stage > 7 ? 'I gave the King the treaty.' : '',
             stage > 8 ? 'I gave the King the giant pen, and he signed the treaty.' : '',
             stage === 9 && approval < 96 ? 'I need to get the support of the population.' : '',
-            round === 4 ? 'The Princess agreed to marry me.' : 'I need to get the Princess to agree to marry me.',
+            round === 4
+                ? `The ${woman ? 'Prince' : 'Princess'} agreed to marry me.`
+                : `I need to get the ${woman ? 'Prince' : 'Princess'} to agree to marry me.`,
         ].join(' '),
     way: (w, to) => {
         const there = to[0] >= 2480 && to[0] <= 2632 && to[1] >= 3835 && to[1] <= 3910;
@@ -206,24 +297,16 @@ const quest: PaperQuest<Bits> = {
         king: by(...KING, w => {
             if (!w.bits.guard) throw new Error("the King won't give an audience");
             w.bits.approval = 32;
+            hear(
+                w,
+                w.bits.woman
+                    ? 'You will have to convince my son, Prince Brand, to marry you.'
+                    : 'You will have to convince my daughter, Princess Astrid, to marry you.',
+            );
             talks(0, 'one may not become ruler of the kingdom if one is not part of the royal family.')(w, {});
         }),
-        court: by(2502, 3868, 1, court),
-        'court-again': by(2502, 3868, 1, court),
-        'court-on': by(2502, 3868, 1, court),
-        'court-on-again': by(2502, 3868, 1, court),
-        floor: w => void (w.at = [2500, 3867, 1]),
-        dance: emotes(1, 'You dance well, Sir.'),
-        kiss: emotes(3, 'You flatter me, my dear.'),
-        flowers: by(2502, 3868, 1, gives(1, 'flowers_waterfall_quest_mixed', "Thank you! They're lovely!")),
-        bow: by(2502, 3868, 1, gives(2, 'shortbow', "Thank you! It's lovely!")),
-        ring: by(2502, 3868, 1, w => {
-            if (w.bits.round !== 3 || w.bits.right < 3 || !w.bits.emoted)
-                throw new Error("I couldn't possibly accept this.");
-            take(w, 'gold_ring');
-            w.bits.round = 4;
-            hear(w, "Oh, my dear, I thought you'd never ask! Of course I'll marry you!");
-        }),
+        ...suit(HER, ''),
+        ...suit(HIM, '-prince'),
         'queen-peace': queen(talks(1, 'I shall go ask him to officially recognise Etceteria.')),
         'king-anthem': by(...KING, talks(2, "I'm sure I can convince her there are better anthems.")),
         'queen-bard': queen(talks(3, "I'll see what I can do, Your Majesty.")),
@@ -283,16 +366,19 @@ const quest: PaperQuest<Bits> = {
         'king-end': by(...KING, king),
     },
 };
-const fresh = (): W =>
+const fresh = (woman: boolean): W =>
     start(
         BANK,
-        { stage: 0, round: 0, right: 0, given: false, emoted: false, approval: 0, guard: false },
+        { stage: 0, round: 0, right: 0, given: false, emoted: false, approval: 0, guard: false, woman },
         [],
         ['rune_scimitar'],
     );
 
-describe('throne-of-miscellania from every state of a run', () => {
-    const plain = play(quest, fresh());
+describe.each([
+    ['a man', false],
+    ['a woman', true],
+])('throne-of-miscellania from every state of a run, %s', (_name, woman) => {
+    const plain = play(quest, fresh(woman));
     const stuck = (of: Parameters<typeof stuckFrom<Bits>>[2]) => stuckFrom(quest, plain.states, of);
     test('the plain run ends the quest', () => expect(plain.stuck).toBeUndefined());
     test('restarted', () => expect(stuck(w => [restarted(quest, w)])).toEqual([]));

@@ -1825,6 +1825,20 @@
         },
         "required": ["food"]
     },
+    "emote": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+            "emote": {
+                "type": "string",
+                "enum": ["dance", "clap", "blow-kiss"]
+            },
+            "answer": {
+                "type": "string"
+            }
+        },
+        "required": ["emote", "answer"]
+    },
     "essence-mine": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -2442,6 +2456,10 @@
                 "enum": ["Protect from Melee", "Protect from Missiles", "Protect from Magic"]
             },
             "handOver": {
+                "default": false,
+                "type": "boolean"
+            },
+            "ignoreHits": {
                 "default": false,
                 "type": "boolean"
             },
@@ -3892,9 +3910,47 @@
             "inFight": {
                 "default": false,
                 "type": "boolean"
+            },
+            "wilderness": {
+                "default": false,
+                "type": "boolean"
             }
         },
         "required": ["ticks"]
+    },
+    "weed": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+            "count": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 127
+            },
+            "area": {
+                "type": "object",
+                "properties": {
+                    "x": {
+                        "type": "number"
+                    },
+                    "z": {
+                        "type": "number"
+                    },
+                    "radius": {
+                        "default": 15,
+                        "type": "number",
+                        "minimum": 2
+                    },
+                    "level": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                    }
+                },
+                "required": ["x", "z"]
+            }
+        },
+        "required": ["count", "area"]
     },
     "woodcutting": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",

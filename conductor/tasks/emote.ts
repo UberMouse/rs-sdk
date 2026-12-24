@@ -8,7 +8,7 @@ import { patternParam } from '../lib/spot';
 import { defineTask } from '../lib/task';
 
 /** The emote tab's buttons (server/content/scripts/interface_controls/scripts/player_controls.rs2). */
-const EMOTES = { dance: 'controls:com_18', 'blow-kiss': 'controls:com_45' } as const;
+const EMOTES = { dance: 'controls:com_18', clap: 'controls:com_24', 'blow-kiss': 'controls:com_45' } as const;
 const NAMES = Object.keys(EMOTES) as [keyof typeof EMOTES, ...(keyof typeof EMOTES)[]];
 const ANSWER_TICKS = 8;
 const TRIES = 3;

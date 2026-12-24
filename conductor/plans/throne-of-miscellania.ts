@@ -1,6 +1,8 @@
-// Throne of Miscellania (quest id misc; server/content/scripts/quests/quest_misc). For a male player: Princess Astrid is
-// courted in one go, beside the King; then the peace, three times over to Etceteria; the people's approval by weeding.
-// Nothing shows how far the courting is but what she says: a wrong answer costs nothing, so a restart talks and listens.
+// Throne of Miscellania (quest id misc; server/content/scripts/quests/quest_misc). First the
+// courting in one go, beside the King: Princess Astrid by a man, Prince Brand by a woman, as the King's first talk says.
+// Then the peace, three times over to Etceteria, and the people's approval by weeding. Nothing shows how far the
+// courting is but what is said: a wrong answer costs nothing, so a restart talks and listens.
+import { exact } from '@conductor/lib/intents';
 import type { PlanView } from '@conductor/lib/plan';
 import { topUp } from '@conductor/plans/lib/phases';
 import { free } from '@conductor/plans/lib/quest-facts';
@@ -47,7 +49,8 @@ const BOWS = ['', 'Oak ', 'Willow ', 'Maple ', 'Yew ', 'Magic '].flatMap(w =>
 );
 const RINGS = ['Gold ring', 'Sapphire ring', 'Emerald ring', 'Ruby ring', 'Diamond ring'];
 const oneOf = (names: readonly string[]) => new RegExp(`^(${names.join('|')})$`, 'i');
-const [BOW, RING] = [oneOf(BOWS), oneOf(RINGS)];
+const CAKES = exact(['Cake', 'Chocolate cake'], 'what Prince Brand takes for a gift');
+const RING = oneOf(RINGS);
 const FLOWERS = 'Flowers';
 const [AWFUL, GOOD, TREATY, NIB, PEN] = ['Awful anthem', 'Good anthem', 'Treaty', 'Giant nib', 'Giant pen'] as const;
 const SICKLE = /^(iron|silver) sickle$/i;
@@ -77,38 +80,149 @@ const from =
     v =>
         stageOf(v) >= n;
 
-// ---- how far she is ----
-const wed = any(written(ID, /Princess agreed to marry me/i), saidPage(/Of course I'll marry you/i));
-/** What she says, or is asked, in each of the three rounds. */
-const ROUNDS: readonly Cond[] = [
-    saidPage(
+// ---- the courting ----
+/** The one to be won, and what each of the three rounds takes: misc_quest.rs2, princess_astrid.rs2, prince_brand.rs2. */
+interface Suit {
+    npc: string;
+    /** Ends the phases' names. */
+    tag: string;
+    /** Where the bot stands for an emote to be seen (`misc_quest_handle_emote`). */
+    floor: readonly [x: number, z: number];
+    /** What is said, or asked, in each round. */
+    rounds: readonly RegExp[];
+    /** The right answers of the first round, and of the later two. */
+    first: string;
+    later: string;
+    /** The first round's emote and its answer; the last round's is a kiss for both. */
+    emote: 'dance' | 'clap';
+    pleased: string;
+    /** The second round's gift, one of these. */
+    gifts: readonly string[];
+    /** Nothing more to ask, in the first round and in the second. */
+    idle: readonly [RegExp, RegExp];
+    /** What answers each right answer of the last round. */
+    last: readonly RegExp[];
+}
+const PRINCESS: Suit = {
+    npc: 'Princess Astrid',
+    tag: '',
+    floor: [2500, 3867],
+    rounds: [
         /willing to give you a chance|practice archery\?|all these other admirers|What do you think of Advisor Ghrim/i,
-    ),
-    saidPage(/You may call me 'Princess'|so interested in archery|if you ruled this Kingdom|history of these islands/i),
-    saidPage(
+        /You may call me 'Princess'|so interested in archery|if you ruled this Kingdom|history of these islands/i,
         /made it onto the shortlist|What do you think of your brother|out into battle often|what do you think of Misc|Hello, dear/i,
-    ),
-];
-const roundOf = (v: PlanView) => ROUNDS.findLastIndex(r => r(v)) + 1;
-const round =
-    (n: number): Cond =>
-    v =>
-        !wed(v) && roundOf(v) === n;
-const flowersGiven = any(did('flowers').some, saidPage(/They're lovely|already given me some/i));
-const bowGiven = any(did('bow').some, saidPage(/Thank you! It's lovely|already given me one/i));
-const danced = any(did('dance').some, saidPage(/You dance well, Sir/i));
-const kissed = any(did('kiss').some, saidPage(/You flatter me/i));
-/** All three questions of the last round answered: heard one by one, or she has nothing left to ask. */
-const asksNoMore = any(
-    all(saidPage(/quite the bard, he is/i), saidPage(/take me with you sometime/i), saidPage(/I'm glad you like it/i)),
-    saidPage(/Hello, dear/i),
+    ],
+    // The laugh is right in the first round and wrong in the second.
+    first: "Archery is a noble art|He's been very helpful|Hahahaha",
+    later: "I'm quite fond of it myself|That sounds like a good idea|What happened next|And what a great bard|much opportunity to|lovely little country",
+    emote: 'dance',
+    pleased: 'You dance well',
+    gifts: BOWS,
+    idle: [/Good day, Sir/i, /Good day, Princess/i],
+    last: [/quite the bard, he is/i, /take me with you sometime/i, /I'm glad you like it/i],
+};
+const PRINCE: Suit = {
+    npc: 'Prince Brand',
+    tag: '-prince',
+    floor: [2502, 3853],
+    rounds: [
+        /willing to give you a chance|I composed a poem|hordes of admirers|you practice the harp/i,
+        /you shall call me Prince|if you became ruler of Misc|I composed a saga|decide to become a bard/i,
+        /light at the end of one of them|I wrote a song about you|ever composed any poems|What do you think of your sister|Hello, dear/i,
+    ],
+    first: "Be still, my heart|They don't understand your poetry|You will be the greatest bard",
+    later: "A much nobler pursuit|How inspiring|How poetic|That was lovely|presume to have the skill|I'm glad to hear it",
+    emote: 'clap',
+    pleased: 'nice to be appreciated',
+    gifts: CAKES,
+    idle: [/Good day, Madam/i, /Good day, my Prince/i],
+    last: [/glad you liked it, my darling/i, /great poet such as myself/i, /understand as well as you do/i],
+};
+const forPrince = any(
+    written(ID, /get the Prince to agree|Prince agreed/i),
+    saidPage(/convince my son, Prince Brand/i),
 );
+const forPrincess = any(
+    written(ID, /get the Princess to agree|Princess agreed/i),
+    saidPage(/convince my daughter, Princess Astrid/i),
+);
+const wed = any(
+    written(ID, /(Princess|Prince) agreed to marry me/i),
+    saidPage(/Of course I'll marry you|all the pages say yes/i),
+);
+
+/** A talk had again until something else applies: a done phase picked twice in a row would end the plan. */
+const twice = (name: string, make: (name: string, when: Cond) => Step): Step[] => [
+    make(name, not(just(name))),
+    make(`${name}-again`, just(name)),
+];
+
+/** How a suit stands, and its phases. */
+const courting = (suit: Suit, mine: Cond, others: Cond) => {
+    const { npc, tag, floor, gifts } = suit;
+    const gift = oneOf(gifts);
+    const [danceName, kissName, flowersName, giftName] = ['applaud', 'kiss', 'flowers', 'gift'].map(n => n + tag) as [
+        string,
+        string,
+        string,
+        string,
+    ];
+    const roundOf = (v: PlanView) => suit.rounds.findLastIndex(r => saidPage(r)(v)) + 1;
+    const round =
+        (n: number): Cond =>
+        v =>
+            roundOf(v) === n;
+    const flowersGiven = any(did(flowersName).some, saidPage(/They're lovely|already given me some/i));
+    const giftGiven = any(did(giftName).some, saidPage(/Thank you! It's lovely|already given me one/i));
+    const applauded = any(did(danceName).some, saidPage(new RegExp(suit.pleased, 'i')));
+    const kissed = any(did(kissName).some, saidPage(/You flatter me/i));
+    const asksNoMore = any(all(...suit.last.map(r => saidPage(r))), saidPage(/Hello, dear/i));
+    const beside = [floor[0], floor[1], 4, 1] as const;
+    return {
+        wantsGift: all(not(wed), not(others), not(giftGiven), stack(gift).none, v => roundOf(v) < 3),
+        /** Bought before the first round, and again when there is no more to ask and they were never given. */
+        wantsFlowers: all(mine, not(flowersGiven), round(1), saidPage(suit.idle[0])),
+        giftDue: all(mine, not(wed), round(2), not(giftGiven), stack(gift).none, saidPage(suit.idle[1])),
+        ringDue: all(mine, not(wed), round(3), kissed, asksNoMore, stack(RING).none),
+        progress: (v: PlanView) => [roundOf, flowersGiven, giftGiven, applauded, kissed].map(f => f(v)).join(''),
+        steps: stage(
+            [from(1), mine, not(wed)],
+            go(
+                `floor${tag}`,
+                { x: floor[0], z: floor[1], level: 1 },
+                [not(within(floor[0], floor[1], 1, 1)), any(all(round(1), not(applauded)), all(round(3), not(kissed)))],
+                { tol: 1 },
+            ),
+            task(danceName, emote, { emote: suit.emote, answer: suit.pleased }, [round(1), not(applauded)], {
+                skip: 3,
+            }),
+            give(flowersName, npc, FLOWERS, beside, [round(1), not(flowersGiven), FLOWERS], { ch: ['Yes'] }),
+            give(giftName, npc, gift, beside, [round(2), not(giftGiven), stack(gift).some], { ch: ['Yes'] }),
+            task(kissName, emote, { emote: 'blow-kiss', answer: 'You flatter me' }, [round(3), not(kissed)], {
+                skip: 3,
+            }),
+            give(`ring${tag}`, npc, RING, beside, [round(3), kissed, asksNoMore, stack(RING).some], {
+                ch: ['Yes'],
+                until: wed,
+            }),
+            ...twice(`court${tag}`, (name, when) =>
+                talk(name, who(npc, beside), [v => roundOf(v) < 2, when], {
+                    ch: [`${suit.first}|${suit.later}`],
+                    retry: 5,
+                }),
+            ),
+            ...twice(`court-on${tag}`, (name, when) =>
+                talk(name, who(npc, beside), [v => roundOf(v) >= 2, when], { ch: [suit.later], retry: 5 }),
+            ),
+        ),
+    };
+};
+
+const SUITS = [courting(PRINCESS, forPrincess, forPrince), courting(PRINCE, forPrince, forPrincess)] as const;
+const [astrid, brand] = SUITS;
 
 // ---- places ----
 const island = inBox(2480, 2632, 3835, 3910);
-const FLOOR = [2500, 3867] as const;
-const onFloor = within(FLOOR[0], FLOOR[1], 1, 1);
-const ASTRID = who('Princess Astrid', [2502, 3868, 4, 1]);
 const KING = who('King Vargas', [2501, 3859, 3, 1]);
 const QUEEN = who('Queen Sigrid', [2612, 3877, 3, 1]);
 const GHRIM = who('Advisor Ghrim', [2499, 3857, 3, 1]);
@@ -116,19 +230,12 @@ const BRAND = who('Prince Brand', [2502, 3852, 4, 1]);
 const GARDEN = { x: 2527, z: 3851, radius: 6 };
 
 // ---- what is still to be had ----
-const wantsBow = all(not(wed), not(bowGiven), v => roundOf(v) < 3);
 const wantsRing = not(wed);
-/** For the first round: bought before it, and again when she has no more to ask and never got any. */
-const wantsFlowers = all(
-    not(wed),
-    not(flowersGiven),
-    not(FLOWERS),
-    any(at(0), all(round(1), saidPage(/Good day, Sir/i))),
-);
+const wantsFlowers = all(not(wed), not(FLOWERS), any(at(0), ...SUITS.map(c => c.wantsFlowers)));
 const wantsPen = all(not(from(9)), not(PEN));
 const wantsNib = all(wantsPen, not(NIB));
 const short = any(
-    all(wantsBow, stack(BOW).none),
+    ...SUITS.map(c => c.wantsGift),
     all(wantsRing, stack(RING).none),
     all(wantsNib, not('Iron bar')),
     all(wantsPen, stack(LOGS).none),
@@ -142,22 +249,11 @@ const lacking = any(
     all(wantsFlowers, inv('Coins').lt(15)),
     // The Queen writes no second treaty while one lies in the bank.
     all(at(7), not(TREATY), did('queen-lost').some),
-    all(round(2), not(bowGiven), stack(BOW).none, saidPage(/Good day, Princess/i)),
-    all(round(3), kissed, asksNoMore, stack(RING).none),
+    ...SUITS.flatMap(c => [c.giftDue, c.ringDue]),
     all(at(8), wantsNib, not('Iron bar')),
     all(at(8), wantsPen, stack(LOGS).none),
     all(from(8), stack(SICKLE).none, not(worn(SICKLE)), inv('Coins').lt(15), not(supported)),
 );
-/** A talk had again until something else applies: a done phase picked twice in a row would end the plan. */
-const twice = (name: string, make: (name: string, when: Cond) => Step): Step[] => [
-    make(name, not(just(name))),
-    make(`${name}-again`, just(name)),
-];
-/** The right answers, each round's its own; the laugh is right in the first and wrong in the second. */
-const LATER =
-    "I'm quite fond of it myself|That sounds like a good idea|What happened next|And what a great bard|much opportunity to|lovely little country";
-const FIRST = `Archery is a noble art|He's been very helpful|Hahahaha|${LATER}`;
-
 export default questSteps(ID, {
     name: 'throne-of-miscellania',
     description:
@@ -169,13 +265,15 @@ export default questSteps(ID, {
         "Heroes' Quest done (the King's door)": v => v.questDone('hero'),
         'The Fremennik Trials done (the boat)': v => v.questDone('viking'),
         'Herblore 35 (the herbs)': v => v.level('Herblore') >= 35,
-        'a plain bow for her': any(not(just('kit')), not(wantsBow), stack(BOW).some),
-        'a ring for her': any(not(just('kit')), not(wantsRing), stack(RING).some),
+        'a plain bow for the Princess': any(not(just('kit')), not(astrid.wantsGift)),
+        'a Cake for the Prince': any(not(just('kit')), not(brand.wantsGift)),
+        'a ring to propose with': any(not(just('kit')), not(wantsRing), stack(RING).some),
         'an Iron bar for the nib': any(not(just('kit')), not(wantsNib), 'Iron bar'),
         'logs for the pen': any(not(just('kit')), not(wantsPen), stack(LOGS).some),
     },
     bankNeeds: [
-        { item: BOW, label: 'a plain bow, short or long' },
+        { item: oneOf(BOWS), label: 'a plain bow, short or long, for a man to give' },
+        { item: oneOf(CAKES), label: 'a Cake, for a woman to give' },
         { item: RING, label: 'a ring of gold, with a gem or without' },
         { item: 'Iron bar' },
         { item: LOGS, label: 'logs of any kind' },
@@ -183,8 +281,7 @@ export default questSteps(ID, {
         { item: 'Silver sickle', optional: true },
     ],
     needsUnless: begun(ID),
-    progress: v =>
-        [stageOf(v), roundOf(v), wed(v), flowersGiven(v), bowGiven(v), danced(v), kissed(v), v.inv(PEN)].join(' '),
+    progress: v => [stageOf(v), wed(v), ...SUITS.map(c => c.progress(v)), v.inv(PEN)].join(' '),
     steps: [
         readJournal(ID, 'king'),
         bank(
@@ -196,6 +293,7 @@ export default questSteps(ID, {
                     keep: [
                         'Coins',
                         ...BOWS,
+                        ...CAKES,
                         ...RINGS,
                         'Iron bar',
                         ...LOG_NAMES,
@@ -212,7 +310,8 @@ export default questSteps(ID, {
                         topUp('Coins', 150),
                         // What the King, the Queen and Ghrim ask for; a treaty in the bank keeps the Queen from another.
                         ...(begun(ID)(v) ? [AWFUL, GOOD, TREATY, NIB, PEN].map(i => topUp(i, 1)) : []),
-                        ...(wantsBow(v) && stack(BOW).none(v) ? [{ item: first(BOWS), count: 1 }] : []),
+                        ...(astrid.wantsGift(v) ? [{ item: first(BOWS), count: 1 }] : []),
+                        ...(brand.wantsGift(v) ? [{ item: first(CAKES), count: 1 }] : []),
                         ...(wantsRing(v) && stack(RING).none(v) ? [{ item: first(RINGS), count: 1 }] : []),
                         ...(wantsNib(v) ? [topUp('Iron bar', 1)] : []),
                         ...(wantsPen(v) && stack(LOGS).none(v) ? [{ item: first(LOG_NAMES), count: 1 }] : []),
@@ -243,41 +342,7 @@ export default questSteps(ID, {
         }),
         talk('king', KING, at(0), { ch: ['If I may be so bold'], retry: 5 }),
 
-        // ---- Princess Astrid ----
-        stage(
-            [from(1), not(wed)],
-            go(
-                'floor',
-                { x: FLOOR[0], z: FLOOR[1], level: 1 },
-                [not(onFloor), any(all(round(1), not(danced)), all(round(3), not(kissed)))],
-                { tol: 1 },
-            ),
-            task('dance', emote, { emote: 'dance', answer: 'You dance well' }, [round(1), not(danced)], { skip: 3 }),
-            give('flowers', 'Princess Astrid', FLOWERS, [2502, 3868, 4, 1], [round(1), not(flowersGiven), FLOWERS], {
-                ch: ['Yes'],
-            }),
-            give('bow', 'Princess Astrid', BOW, [2502, 3868, 4, 1], [round(2), not(bowGiven), stack(BOW).some], {
-                ch: ['Yes'],
-            }),
-            task('kiss', emote, { emote: 'blow-kiss', answer: 'You flatter me' }, [round(3), not(kissed)], { skip: 3 }),
-            give(
-                'ring',
-                'Princess Astrid',
-                RING,
-                [2502, 3868, 4, 1],
-                [round(3), kissed, asksNoMore, stack(RING).some],
-                {
-                    ch: ['Yes'],
-                    until: wed,
-                },
-            ),
-            ...twice('court', (name, when) =>
-                talk(name, ASTRID, [v => roundOf(v) < 2, when], { ch: [FIRST], retry: 5 }),
-            ),
-            ...twice('court-on', (name, when) =>
-                talk(name, ASTRID, [v => roundOf(v) >= 2, when], { ch: [LATER], retry: 5 }),
-            ),
-        ),
+        ...SUITS.map(c => c.steps),
 
         // ---- the peace ----
         talk('queen-peace', QUEEN, at(1), { retry: 5 }),

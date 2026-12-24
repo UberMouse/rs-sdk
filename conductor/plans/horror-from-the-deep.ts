@@ -52,7 +52,8 @@ const WEAPON = against('horror_dagannoth_jr4');
 const LOBSTER = exact('Lobster', 'the food that is sure to be in the bank and heals enough');
 const KEY = 'Lighthouse key';
 /** The wall takes it: never the weapon, even with nothing else held. */
-const DAGGER = 'Bronze dagger';
+const DAGGER = exact('Bronze dagger', 'the cheapest blade: it is gone once it is in the wall');
+const ARROW = exact('Bronze arrow', 'the cheapest arrow, gone with it');
 const PLANK = 'Plank';
 const LIGHT = ['Swamp tar', 'Molten glass', 'Tinderbox'] as const;
 /** What the wall below takes, one of each, and the words it says when it has it (now or from before). */
@@ -61,8 +62,8 @@ const WALL = [
     ['water', 'Water rune', /place an? water rune into|no space to put an? water rune/i],
     ['earth', 'Earth rune', /place an? earth rune into|no space to put an? earth rune/i],
     ['air', 'Air rune', /place an? air rune into|no space to put an? air rune/i],
-    ['blade', 'Bronze dagger', /place a sword into|no space to put a weapon/i],
-    ['arrow', 'Bronze arrow', /place an arrow into|no space to put an arrow/i],
+    ['blade', DAGGER, /place a sword into|no space to put a weapon/i],
+    ['arrow', ARROW, /place an arrow into|no space to put an arrow/i],
 ] as const;
 /** Her colours in their order (npc.pack), what hurts each, and the runes of one cast. */
 const COLOURS = [
@@ -255,8 +256,8 @@ export default questSteps(ID, {
         { item: 'Nails', count: 8 },
         { item: 'Hammer' },
         ...LIGHT.map(item => ({ item })),
-        { item: 'Bronze dagger' },
-        { item: 'Bronze arrow' },
+        { item: DAGGER },
+        { item: ARROW },
         { item: 'Death rune', count: 12 },
         { item: 'Air rune', count: 37 },
         { item: 'Water rune', count: 16 },
@@ -338,24 +339,13 @@ export default questSteps(ID, {
             'kit',
             { x: 2725, z: 3491, radius: 4 },
             v => ({
-                keep: [
-                    WEAPON,
-                    PLANK,
-                    'Nails',
-                    'Hammer',
-                    ...LIGHT,
-                    KEY,
-                    'Bronze dagger',
-                    'Bronze arrow',
-                    ...Object.keys(RUNES),
-                    LOBSTER,
-                ],
+                keep: [WEAPON, PLANK, 'Nails', 'Hammer', ...LIGHT, KEY, DAGGER, ARROW, ...Object.keys(RUNES), LOBSTER],
                 take: [
                     ...weaponBack(v),
                     ...(before(2)(v) || unknown(v) ? [topUp(KEY, 1)] : []),
                     ...(before(2)(v) || unknown(v) ? [topUp(PLANK, 2), topUp('Nails', 8), topUp('Hammer', 1)] : []),
                     ...(before(3)(v) || unknown(v) ? LIGHT.map(i => topUp(i, 1)) : []),
-                    ...(before(4)(v) || unknown(v) ? ['Bronze dagger', 'Bronze arrow'].map(i => topUp(i, 1)) : []),
+                    ...(before(4)(v) || unknown(v) ? [DAGGER, ARROW].map(i => topUp(i, 1)) : []),
                     ...Object.entries(RUNES).map(([item, n]) => topUp(item, n)),
                     topUp(LOBSTER, 10),
                 ],
@@ -374,7 +364,7 @@ export default questSteps(ID, {
             ],
             {
                 retry: 3,
-                optionalItems: [KEY, PLANK, 'Nails', 'Hammer', ...LIGHT, 'Bronze dagger', 'Bronze arrow', 'Chaos rune'],
+                optionalItems: [KEY, PLANK, 'Nails', 'Hammer', ...LIGHT, DAGGER, ARROW, 'Chaos rune'],
             },
         ),
         eat('room', LOBSTER, [any(needsKey, at(4)), free.none]),

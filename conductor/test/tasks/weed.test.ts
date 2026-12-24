@@ -26,9 +26,7 @@ const gardener =
                 ...s,
                 nearbyLocs: s.nearbyLocs.filter(l => l.x !== action.x || l.z !== action.z),
             };
-            return told
-                ? { ...bare, gameMessages: [...bare.gameMessages, { text: LINE, type: 0, sender: '', tick: at }] }
-                : bare;
+            return told ? world(bare).message(LINE).build() : bare;
         };
     };
 let sent = 0;
