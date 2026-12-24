@@ -5,7 +5,8 @@ import { leastBite, nextBite } from '../food';
 import { type Area, WORK_REACH } from '../area';
 import { bankInView } from '../../actions/bank';
 import type { CastRule } from '../../actions/context';
-import { INVENTORY_SLOTS } from '../util';
+import { givenUp } from '../pack-worth';
+import { exactName, INVENTORY_SLOTS } from '../util';
 import type { Phase, PlanView } from '../plan';
 import type { EndedRun, TaskResult } from '../task';
 import { phase } from '../plan';
@@ -288,8 +289,8 @@ const toFalador = (due: (v: PlanView) => boolean) =>
 /** A spot marked with a `respawn` of 60 or more: few spawns, so its runs end `no free reachable` often (`SPARSE_MAX_FAILS`). */
 const sparse = (s: SlayerSpot) => (s.respawn ?? 0) >= 60;
 
-/** What a full pack gives up for the shield, first to last: ashes, an empty vial, a kebab, the weakest fish. */
-const ROOM_FOR_SHIELD = ['Ashes', 'Vial', ...FOOD.toReversed()];
+/** What a full pack gives up for the shield. */
+const roomForShield = (v: PlanView): string | undefined => givenUp(v, FOOD)[0];
 
 /** No restock just ended: a trip for a convenience reason is not made twice in a row. */
 const restockLoopGuard = (v: PlanView) => !v.lastFailed(RESTOCK_PHASE) && !v.lastDone(RESTOCK_PHASE);
@@ -912,10 +913,16 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
             },
         ),
         // Before the way in: a pack above the spot's minimum but short of its target is topped up while the bank holds fish.
-        phase(bank, r.restockParams, {
+        // Or a bank beside the way, when the slots its stop frees are worth more than the stop.
+        phase(bank, v => (r.topUpDue(v) ? r.restockParams(v) : r.passParams(v)), {
             name: 'topup',
             keeps: KEEP,
-            when: v => r.outside(v) && r.topUpDue(v) && !v.lastDone(RESTOCK_PHASE, 'topup') && !v.lastFailed('topup'),
+            when: v =>
+                r.outside(v) &&
+                (r.topUpDue(v) || (!restockDue(v) && r.passedBank(v) !== undefined)) &&
+                !v.lastDone(RESTOCK_PHASE, 'topup') &&
+                !v.lastFailed('topup'),
+            counts: (_res, v) => [r.passKey(v)],
             onFail: 'continue',
             maxFails: 2,
         }),
@@ -1080,24 +1087,15 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
             counts: res => (res.status === 'done' ? [] : [DRINK_FAILED]),
         }),
         // A two-handed weapon wielded over a one-handed one and a shield needs a slot for the shield: refused with a full pack.
-        phase(
-            items,
-            (v: PlanView) => ({ drop: [{ item: `^${ROOM_FOR_SHIELD.find(i => v.inv(i) > 0)}$`, count: 1 }] }),
-            {
-                name: 'shield-room',
-                when: v => {
-                    const s = r.spotOf(v);
-                    return (
-                        s !== undefined &&
-                        fightHere(s, v) &&
-                        r.shieldInWay(s, v) &&
-                        ROOM_FOR_SHIELD.some(i => v.inv(i) > 0)
-                    );
-                },
-                onFail: 'continue',
-                maxFails: 3,
+        phase(items, (v: PlanView) => ({ drop: [{ item: exactName(roomForShield(v) ?? '').source, count: 1 }] }), {
+            name: 'shield-room',
+            when: v => {
+                const s = r.spotOf(v);
+                return s !== undefined && fightHere(s, v) && r.shieldInWay(s, v) && roomForShield(v) !== undefined;
             },
-        ),
+            onFail: 'continue',
+            maxFails: 3,
+        }),
         // Out of a room of the task that others hold, to its other one. The fights end while the bot stands in the held room (`crowdLeft`),
         // so none could begin there: this one ends once out of it with nothing on the bot, and the fight goes on from there.
         // Combat walks back only from past its reach around the area, and the rooms may lie closer than that: by an area smaller by the
