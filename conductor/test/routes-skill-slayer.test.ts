@@ -77,6 +77,7 @@ describe('skill-slayer', () => {
             const open = route.legs.slice(route.legs.indexOf(at(blocked)));
             return waitsFor(at(leg), at(blocked), from, holdings(open, at(leg), v));
         };
+        expect(why('slayer-supplies', 'slayer-passes')).toBeNull();
         const after = ['dusty-key', 'slayer-food', 'slayer-supplies', 'dramen-staff', 'slayer-99'];
         expect(after.filter(l => why(l, 'buy-dragon-dagger') !== null)).toEqual([]);
         expect(after.filter(l => why(l, 'holy-grail') === null)).toEqual([]);

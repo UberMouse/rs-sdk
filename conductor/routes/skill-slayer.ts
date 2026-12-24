@@ -8,15 +8,15 @@
 // Left out, each dearer than what it saves: super potions, the Amulet of power, the leaf-bladed spear's coins, Climbing boots,
 // antipoison. Priest in Peril too: before it no master hands out what lives in the Slayer Tower or in Canifis
 // (slayer_task.rs2 slayer_can_assign).
-import { AXE } from '@conductor/lib/intents';
+import { AXE, exact } from '@conductor/lib/intents';
 import type { PlanView, Predicate } from '@conductor/lib/plan';
 import { defineRoute, type Leg, type RouteDef } from '@conductor/lib/route';
 import { inCell } from '@conductor/plans/dusty-key';
-import { owned } from '@conductor/plans/lib/ironman';
+import { owned, ROPES } from '@conductor/plans/lib/ironman';
 import { begun } from '@conductor/plans/lib/view';
 import { withWayOut } from '@conductor/plans/lib/way-out';
 import { STRONG_WEAPON } from '@conductor/plans/lib/weapon';
-import { STRONG_FISH, strongBanked } from '@conductor/plans/slayer-fish';
+import { STRONG_FISH, strongBanked, strongHeld } from '@conductor/plans/slayer-fish';
 import start from '@conductor/routes/ironman-1-start';
 import fishing from '@conductor/routes/ironman-2-fishing';
 import quests from '@conductor/routes/ironman-3-quests-crafting';
@@ -42,12 +42,12 @@ const haveWeapon = (v: PlanView) => v.held(STRONG_WEAPON) + (v.bank(STRONG_WEAPO
 /** The fish are being eaten, or have been: a restart does not go back to catch them. */
 const fishEaten = (v: PlanView) => v.level('Magic') > 1 || begun(v, 'arthur');
 /** Lost City begun, its food is packed or eaten; past it nothing asks for that many. */
-const questFood = (v: PlanView) => begun(v, 'zanaris') || strongBanked(v) + v.inv('Swordfish') + v.inv('Shark') >= 22;
+const questFood = (v: PlanView) => begun(v, 'zanaris') || strongBanked(v) + strongHeld(v) >= 22;
 /**
  * A shelf in Zanaris that stays empty: the block starts with the scimitar, and does not keep back the coins the dagger was to
  * cost. Both legs still wait for the Grail, and so for the coins earned before it.
  */
-const NO_DAGGER = ['Dragon dagger', 'Coins'];
+const NO_DAGGER = [exact('Dragon dagger', 'the one weapon buy-dragon-dagger is for'), 'Coins'];
 const slayerDone = (v: PlanView) => v.level('Slayer') >= 99;
 
 const legs: Leg[] = [
@@ -119,6 +119,17 @@ const legs: Leg[] = [
         until: v => slayerBegun(v) || (owned(v, 'Dusty key') > 0 && !inCell(v)),
     })),
     legOf(slayer, 'slayer-food', orOnce(slayerDone)),
+    {
+        // slayer-food ends at the Al Kharid bank, Shantay is 20 ticks away
+        name: 'slayer-passes',
+        plan: 'slayer-passes',
+        coins: v => Math.max(0, ROPES - owned(v, 'Shantay pass')) * 10,
+        // slayer-supplies buys what this one did not
+        onlySaves: true,
+        until: v => slayerBegun(v) || owned(v, 'Shantay pass') >= ROPES,
+        enough: () => true,
+        maxTicks: 1_000, // est 70
+    },
     legOf(slayer, 'slayer-supplies', leg => ({
         ...orOnce(slayerDone)(leg),
         doesWithout: [...(leg.doesWithout ?? []), ...NO_DAGGER],
