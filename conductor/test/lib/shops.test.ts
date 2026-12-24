@@ -87,11 +87,14 @@ describe('the next shop', () => {
     });
 
     test('is none over White Wolf Mountain for an account its wolves are a danger to', () => {
-        const harry = { ...visit('Harry', { x: 2836, z: 3441 }, 'Harpoon'), patience: 1_000 };
+        const HARRY = { x: 2836, z: 3441 };
+        const harry = { ...visit('Harry', HARRY, 'Small fishing net'), patience: 1_000 };
         expect(next(harry)).toBeUndefined();
         const hurt = { ...account(99), current: { hitpoints: 40 } };
         expect(next(harry, { account: hurt })).toBeUndefined();
         expect(next(harry, { account: account(99) })).toBe('Gerrant');
+        // a Harpoon's plan has its own way on
+        expect(next(visit('Harry', HARRY, 'Harpoon'), hardy())).toBeUndefined();
         // and his shelf is waited for as the plan says
         expect(counterFor(harry, look(harry))).toEqual(harry);
         // from the foot of it, on its east side, the way to Varrock is open

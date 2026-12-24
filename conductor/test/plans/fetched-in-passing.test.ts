@@ -57,6 +57,7 @@ const played = (bars: number, hammerAt: number) => {
     while (!shantay.until!(now()) && ran.length < 20) {
         const phase = next(shantay, now());
         if (!phase) return { ran: [...ran, 'none applies'], xp };
+        const wanted = phase === 'buy' ? buys(shantay, 'buy', now()) : {};
         ran.push(phase);
         if (phase === 'kit') pack.Coins = 700;
         if (phase === 'forge') {
@@ -65,7 +66,7 @@ const played = (bars: number, hammerAt: number) => {
         }
         if (phase !== 'buy') continue;
         if (ran.filter(r => r === 'buy').length === hammerAt) shelf.Hammer = 1;
-        for (const [item, count] of Object.entries(buys(shantay, 'buy', now()))) {
+        for (const [item, count] of Object.entries(wanted)) {
             const got = Math.min(count, shelf[item]!);
             shelf[item]! -= got;
             // the passes stack, which the scripted pack does not know

@@ -128,10 +128,12 @@ export default defineRoute({
                       owned(v, 'Ball of wool') >= amuletWool(v) &&
                       owned(v, 'Law rune') >= SLAYER_VISIT_LAWS * KEPT_AT_SLAYER_1 &&
                       Object.entries(SLAYER_RUNES).every(([rune, n]) => owned(v, rune) >= n * KEPT_AT_SLAYER_1)),
-            // a short shelf: the block starts with a few, and walks where it has none left to cast
-            waitFor: v => owned(v, 'Law rune') >= SLAYER_LAWS_WAITED,
-            enough: v =>
-                owned(v, 'Rope') >= 1 && owned(v, 'Shantay pass') >= 1 && owned(v, 'Law rune') >= SLAYER_LAWS_LEAST,
+            // A short shelf: the block starts with a few, and walks where it has none left to cast. Rope and pass are for the
+            // Kalphite tasks alone: waited for, and with none to be had the block begins. It ends at the first such task, and
+            // the process after it comes here again.
+            waitFor: v =>
+                owned(v, 'Rope') >= 1 && owned(v, 'Shantay pass') >= 1 && owned(v, 'Law rune') >= SLAYER_LAWS_WAITED,
+            enough: v => v.level('Slayer') >= 2 || owned(v, 'Law rune') >= SLAYER_LAWS_LEAST,
             maxTicks: 4_000,
         },
         {
@@ -165,6 +167,7 @@ export default defineRoute({
             prep: [runeKit],
             // Wanted only while the pieces are owned: the fights go on without it.
             until: v => slayerDone(v) || !amuletWanted(v),
+            enough: () => true, // no mould at Dommik's
             maxTicks: 6_000, // the Cosmic rune is a 5/128 drop: about 900 on average
         },
         {

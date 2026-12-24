@@ -19,7 +19,15 @@ export default stockPlan(
             least: 1,
             enough: 5, // Kalphite trips; the restock in the middle of the block gets more
         },
-        { item: 'Shantay pass', count: () => ROPES, npc: 'Shantay', at: { x: 3304, z: 3123 }, stock: ROPES, price: 10 },
+        {
+            item: 'Shantay pass',
+            count: () => ROPES,
+            npc: 'Shantay',
+            at: { x: 3304, z: 3123 },
+            stock: ROPES,
+            price: 10,
+            least: 1,
+        },
         // bought for the start only: a mid-block restock is for the Ropes and passes
         ...Object.entries({ 'Law rune': SLAYER_VISIT_LAWS, ...SLAYER_RUNES }).map(([item, block]) => ({
             item,

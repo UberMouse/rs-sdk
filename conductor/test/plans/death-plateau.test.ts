@@ -16,6 +16,8 @@ interface Opts {
     missiles?: boolean;
     messages?: string[];
     supplied?: boolean;
+    /** Priest in Peril is done. */
+    priest?: boolean;
     /** Phases that ran once and failed. */
     failed?: string[];
 }
@@ -25,7 +27,7 @@ const view = (o: Opts): PlanView => {
     const count = countOf(held);
     return {
         quest: () => o.quest ?? 'started',
-        questDone: () => false,
+        questDone: (id: string) => id === 'priestperil' && o.priest === true,
         questStarted: () => (o.quest ?? 'started') !== 'none',
         held: count,
         inv: count,
@@ -137,6 +139,32 @@ describe('death-plateau supplies the bank lacks', () => {
         expect(active({ ...o, held: { ...gear, 'Raw trout': 7 } })).toContain('cook-trout');
         expect(active({ ...o, held: { ...gear, 'Raw trout': 7 } })).not.toContain('lure-trout');
         expect(active({ ...o, held: { ...gear, Trout: 10 } })).not.toContain('cook-trout');
+    });
+
+    describe('no rod at Gerrant', () => {
+        const held = { 'Iron bar': 1, Trout: 3 };
+        const asked = { ...o, priest: true, failed: ['fishing-gear'] };
+        test("Rufus' raw Trout are fetched in Canifis and cooked", () => {
+            expect(active({ ...asked, held })[0]).toBe('to-canifis');
+            const there = { ...asked, x: 3508, z: 3494 };
+            expect(active({ ...there, held })[0]).toBe('rufus-trout');
+            const { params } = plan.phases.find(p => p.name === 'rufus-trout')!;
+            const { buy } = (params as (v: PlanView) => { buy: object[] })(
+                view({ ...there, held: { ...held, 'Raw trout': 5 } }),
+            );
+            expect(buy).toEqual([{ item: 'Raw trout', count: 2, minCount: 1 }]);
+            expect(active({ ...there, held: { ...held, 'Raw trout': 7 } })[0]).toBe('cook-trout');
+        });
+        test('a rerun with some of them goes on with him, one with none asks Gerrant again', () => {
+            const rerun = { ...o, priest: true };
+            expect(active({ ...rerun, held: { ...held, 'Raw trout': 5 } })[0]).toBe('to-canifis');
+            expect(active({ ...rerun, held })[0]).toBe('fishing-gear');
+        });
+        test('with a rod, or the barrier shut, nobody walks there', () => {
+            const rod = { ...held, 'Fly fishing rod': 1, Feather: 30 };
+            expect(active({ ...asked, held: rod })[0]).toBe('lure-trout');
+            expect(active({ ...asked, priest: false, held })).not.toContain('to-canifis');
+        });
     });
 
     test('a supplies visit that failed is made again before anything is made', () => {

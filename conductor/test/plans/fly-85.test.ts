@@ -11,6 +11,7 @@ const view = (o: {
     x?: number;
     inv?: Record<string, number>;
     bank?: Record<string, number>;
+    runs?: Record<string, number>;
 }): PlanView => {
     const inv = o.inv ?? {};
     const count = countOf(inv);
@@ -30,7 +31,7 @@ const view = (o: {
         held: count,
         worn: () => 0,
         bank: withIntents(n => o.bank?.[n]),
-        runs: () => 0,
+        runs: (n: string) => o.runs?.[n] ?? 0,
         count: () => 0,
         within: () => false,
     } as unknown as PlanView;
@@ -41,6 +42,12 @@ const cooked = (fishing: number) => view({ fishing, cooking: 70, inv: { Feather:
 /** After the netting, with so many feathers. */
 const has = (Feather: number, fishing = 30) =>
     view({ fishing, cooking: 20, inv: { ...kit, 'Fly fishing rod': 1, Knife: 1, Logs: 5, Feather } });
+
+const NO_ROD = { 'buy-rod': 1 };
+const bare = (o: Parameters<typeof view>[0]) => view({ runs: NO_ROD, ...o, inv: { ...kit, Harpoon: 1, ...o.inv } });
+const dead = (v: PlanView) => plan.deadEnds!['no-rod']!(v);
+const nets = (fishing: number, inv: Record<string, number> = {}) =>
+    chosen(bare({ fishing, cooking: 30, inv })).includes('net');
 
 describe('fly-85', () => {
     test('from the opening it banks in Ardougne keeping the stall food for the walk', () => {
@@ -100,5 +107,32 @@ describe('fly-85', () => {
         // run low at the river it goes for more instead of failing there
         const lure = plan.phases.find(p => p.name === 'lure')!;
         expect([lure.until!(has(100)), lure.until!(has(99))]).toEqual([false, true]);
+    });
+
+    describe('Gerrant has no rod', () => {
+        test('he is not asked twice in a run, nor for feathers', () => {
+            const names = chosen(bare({}));
+            for (const n of ['buy-rod', 'buy-feathers', 'lure', 'get-knife']) expect(names).not.toContain(n);
+            expect(names[0]).toBe('net');
+            expect(chosen(view({ inv: kit }))[0]).toBe('buy-rod');
+        });
+        test('the net goes on to the level of the harpoon, and without one to that of the lobsters', () => {
+            expect([34, 35].map(f => nets(f))).toEqual([true, false]);
+            expect([39, 40].map(f => nets(f, { Harpoon: 0 }))).toEqual([true, false]);
+        });
+        test('it cooks until tuna can be cooked, banks logs, and leaves the rest to harpoon-99', () => {
+            const caught = bare({ fishing: 35, cooking: 20, inv: { 'Raw shrimps': 16 } });
+            expect(chosen(caught)).toContain('cook-shrimps');
+            expect(dead(caught)).toBe(false);
+            const cookedAll = { fishing: 35, cooking: 30 };
+            expect(chosen(bare(cookedAll))).toContain('harpoon-logs');
+            const done = bare({ ...cookedAll, bank: { Logs: 15 } });
+            expect(chosen(done)).toEqual(['drop-net', 'dead-end']);
+            expect(dead(done)).toBe(true);
+            expect(plan.until!(done)).toBe(false);
+        });
+        test('a rod held is never a dead end', () => {
+            expect(dead(bare({ fishing: 60, cooking: 60, inv: { 'Fly fishing rod': 1 } }))).toBe(false);
+        });
     });
 });

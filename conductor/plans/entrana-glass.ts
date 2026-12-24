@@ -1,8 +1,8 @@
 // Crafting 46 -> 99 on Entrana: seaweed -> soda ash at the range, sand from the pit, molten glass at the furnace, blown
 // into unpowered orbs on the walks and the orbs dropped (`carry`). From the mainland: take everything off, bank all but
 // the Buckets (and the pipe), sail from the Port Sarim Monk of Entrana (no weapon, armour, staff or axe goes), and take
-// the Glassblowing pipe from its ground spawn at (2822,3355). Needs 30 Hitpoints for the bear at the seaweed and 8
-// Buckets (empty or of sand), held or banked. The seaweed is taken from its spawn tiles only; the pipe is any
+// the Glassblowing pipe from its ground spawn at (2822,3355). Needs 30 Hitpoints for the bear at the seaweed and 4
+// Buckets (empty or of sand), better 8, held or banked. The seaweed is taken from its spawn tiles only; the pipe is any
 // Glassblowing pipe lying within 3 tiles of its spawn (2822,3355), so one another player dropped that close would be
 // taken too. At Crafting 99 it sails back to Port Sarim, so the plan ends on the mainland.
 import { definePlan, levelAtLeast, phase, type PlanView } from '@conductor/lib/plan';
@@ -17,6 +17,8 @@ import { ITEM_SPAWNS } from '@conductor/lib/item-spawns';
 const PIPE = 'Glassblowing pipe';
 const BUCKET = /^bucket( of sand)?$/i;
 const BUCKETS = SEAWEED_TOUR.length;
+/** With fewer a lap brings too little glass: more are waited for. */
+export const LEAST_BUCKETS = 4;
 /** What may go to Entrana: the buckets and the pipe; everything else is banked first. */
 const KIT = ['Bucket', 'Bucket of sand', PIPE];
 /** Buckets banked empty or full of sand count toward the one total, empty ones first. */
@@ -49,7 +51,7 @@ export const glassPlan = (name: string, goal: string, done: (v: PlanView) => boo
         name,
         description: `Entrana glass: seaweed, sand and molten glass blown into orbs on the walks, ${goal}`,
         until: ashore(done),
-        bankNeeds: [{ item: BUCKET, label: 'Bucket', count: BUCKETS }],
+        bankNeeds: [{ item: BUCKET, label: 'Bucket', count: LEAST_BUCKETS }],
         needsUnless: v => onEntrana(v) || done(v),
         requires: { ...levelAtLeast('crafting', 46), ...levelAtLeast('hitpoints', GLASS_MIN_HITPOINTS) },
         phases: [
@@ -79,7 +81,10 @@ export const glassPlan = (name: string, goal: string, done: (v: PlanView) => boo
                 }),
                 {
                     name: 'bank-for-entrana',
-                    when: v => !done(v) && !onEntrana(v) && (restricted(v) || v.inv(BUCKET) !== BUCKETS),
+                    when: v =>
+                        !done(v) &&
+                        !onEntrana(v) &&
+                        (restricted(v) || v.inv(BUCKET) > BUCKETS || (v.inv(BUCKET) < BUCKETS && v.bank(BUCKET) !== 0)),
                 },
             ),
             talkTo(

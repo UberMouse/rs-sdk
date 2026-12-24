@@ -482,7 +482,8 @@ const SPENT = [
     SWORDFISH,
 ];
 const heldOf = (v: PlanView, names: string[]) => names.filter(i => v.inv(i) > 0);
-const spentHeld = (v: PlanView) => heldOf(v, SPENT);
+/** The last Tinderbox is kept: Eadgar's Ruse asks for one. */
+const spentHeld = (v: PlanView) => heldOf(v, SPENT).filter(i => i !== 'Tinderbox' || (v.bank('Tinderbox') ?? 0) > 0);
 /** What Nature Spirit leaves in the pack; the Silver sickle(b) and the Druid pouch are for later legs. */
 const LEFTOVERS = [
     ...exact(['Meat pie', 'Half a meat pie', 'Apple pie', 'Half an apple pie'], "what is left of Drezel's"),

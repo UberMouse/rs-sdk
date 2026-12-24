@@ -125,6 +125,8 @@ const PRICE_LIMIT = 3;
 export const PATIENCE_TICKS = 200;
 /** A bot runs two tiles a tick. */
 const RUN = 2;
+/** Not gone on for: with Harry's Harpoon sold the plan catches lobsters and asks him again (plans/food-stock.ts). */
+const STAY = new Set(['harpoon']);
 /** Shops a purchase goes on to at most: with a general store's and two more shelves bare, others are buying that item everywhere. */
 const MOST_OTHERS = 2;
 /**
@@ -209,7 +211,7 @@ function others(
     const first = sourceOf(visit);
     const on = onward ?? visit.at!;
     const been = (item: string) => sources().filter(s => s !== first && bare(s.npc, item, s.at)).length;
-    const wanted = visit.buy!.filter(b => been(b.item) < MOST_OTHERS);
+    const wanted = visit.buy!.filter(b => !STAY.has(b.item.toLowerCase()) && been(b.item) < MOST_OTHERS);
     return sources().flatMap(s => {
         if (s === first || !s.serves(account)) return [];
         const buy = wanted.filter(b => sells(s, b.item) && !bare(s.npc, b.item, s.at) && !dear(s, first, b.item));

@@ -41,6 +41,9 @@ export default defineRoute({
                     EARLY_SCIMITARS.some(s => v.held(s) + banked(v, s) > 0) ||
                     (owned(v, 'Harpoon') > 0 && v.x < MOUNTAIN_EAST) ||
                     v.level('Fishing') >= 99),
+            // Gerrant, the only one to sell the rod, has none: the net has gone on to where the harpoon can begin.
+            deadEnds: ['no-rod'],
+            standIn: 'harpoon-99',
             maxTicks: 14_000,
         },
         // Beside the bank fly-85 ends at. A banked one was put there by a later leg; Excalibur takes its place.
