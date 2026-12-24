@@ -162,6 +162,18 @@ describe('check.ts', () => {
         rmSync(join(home, 'conductor/lib/new.ts'));
     });
 
+    test('--list names the tests a check would run, and runs none', () => {
+        const file = 'conductor/test/lib/listed.test.ts';
+        write(file, "throw new Error('it ran');\n");
+        for (const more of [['--files'], ['--files', file], []]) {
+            const run = tool('check.ts', '.', ...more, '--list');
+            expect(run).toMatchObject({ code: 0 });
+            expect(run.said).toContain(`MB  ${file}\n1 test files, 3 s: nothing was run`);
+        }
+        expect(tool('check.ts', '--show', '.').code).toBe(2);
+        rmSync(join(home, file));
+    });
+
     test('docs alone need no run, and the answer is on record after', () => {
         write('learnings/x.md', 'a fact\n');
         git('add', '-A');

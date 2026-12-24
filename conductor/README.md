@@ -47,8 +47,9 @@ reaches (`--full-routes`: all). Format, lint and the type check of every file co
 a test run. The tests run in shards of about 25 seconds, a process for each file, and each shard waits by itself in the
 machine's test queue (`tools/onetest.sh`: first come first served, and several side by side while there is room) with the
 memory its files took last time (`.durable-state/test-figures/`, `tools/lib/test-shards.ts`). Every test
-runs, whatever failed before it, and the exit code says whether any did. While building, `check.ts . --files` runs only the tests of
-the files touched (with nothing uncommitted: all this branch changed), and exits 2 when there is none to run. The answer is
+runs, whatever failed before it, and the exit code says whether any did. While building, `check.ts . --files --list` only names the tests that import
+what you changed, with the seconds each takes, and `check.ts . --files` runs them
+(with nothing uncommitted: of all this branch changed); it exits 2 when there is none to run. The answer is
 kept in the main checkout's `.durable-state/checks/`, named by the files that matter:
 nobody runs the same state twice, `check.ts --show <commit>` prints it, and a commit of learnings alone has it already.
 A test that passed is not run again while all it depends on is the same (`tools/lib/kept.ts`, `.durable-state/test-kept/`):
