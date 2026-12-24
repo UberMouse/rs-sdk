@@ -9,6 +9,9 @@ dir=$root/conductor/runs/$bot
 log=$dir/supervise.log
 say() { printf '%s host: %s\n' "$(date -u +%Y-%m-%dT%H:%M:%S.000Z)" "$*" >> "$log"; }
 
+# short of memory, the kernel ends one of these before the bot that is to live; all it starts has the same score
+if printf '%s' "$bot" | grep -qiE '^uberbot[0-9]+$'; then echo 300 > /proc/$$/oom_score_adj; fi
+
 (
     cd "$root/server/gateway" || exit
     while :; do

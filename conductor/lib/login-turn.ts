@@ -1,0 +1,269 @@
+// When a bot may log in on a server elsewhere, beside the other bots of this computer. The server counts logins by address, and by
+// device, where every lite client says the same number (its uid 1337): World.ts refuses the 30th login of an address with no pause of
+// 60 s before it, and the 5th of a device with none of 15 s, and a refused one counts too. So all bots here share one count, on file:
+// one login after another, and a pause that clears the server's count well before it is full.
+//
+// The bots named UberBot<n> wait for their turn, and stop for good at a refusal that may be meant for the address: none of them logs in
+// again until somebody has looked (`tools/bots.ts allow`). A try is on file before the login leaves, so one that nobody lived to see the
+// end of holds them too. Without the file, or with one that cannot be read, no UberBot logs in. Any other bot only notes its logins, and
+// such a refusal of its own, as well as that goes: they stop for it, and nothing here keeps it out of the game.
+import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import { replaceFile, serverCacheFile, serverFileName, whileLocked } from './kept-file';
+import { LoginRefused, REFUSED_FOR_GOOD } from './supervise';
+import { errMessage } from './util';
+
+export interface LoginFiles {
+    path: string;
+    /** Where builds before 2026-12-25 keep it: read too, as a bot on such a build may still play. */
+    old?: string;
+}
+/** Under the home folder whatever XDG_* says: a unit of tools/run-host.ts has none of the shell's, and all have to read the same file. */
+export const loginFiles = (server: string): LoginFiles => ({
+    path: join(homedir(), '.local/state/rs-sdk/logins', serverFileName(server)),
+    old: serverCacheFile('logins', server, {}),
+});
+
+export const isUberBot = (bot: string): boolean => /^uberbot\d+$/i.test(bot);
+
+/** The least time between two logins. */
+const LOGIN_GAP_MS = 30_000;
+/** Logins with less than this between them are one count at the server, which lets 29 pass. */
+const COUNT_CLEARS_MS = 60_000;
+/** After so many in one count the next waits until it is cleared. */
+const LOGINS_IN_A_COUNT = 8;
+const LONG_GAP_MS = 65_000;
+/**
+ * The refusals that may be meant for the address or for all of us, not for one try: 4 a ban, 7 a full world or a banned address, 9 a
+ * login limit, 11 a login server that will not have us, 16 too many tries, 18 a locked account.
+ */
+export const HOLD_CODES: readonly number[] = [4, 7, 9, 11, 16, 18];
+
+/** The login codes that end a bot's run for good: an ordinary one tries again where that can help. */
+export const endsForGood = (bot: string): readonly number[] =>
+    isUberBot(bot) ? [...REFUSED_FOR_GOOD, ...HOLD_CODES] : REFUSED_FOR_GOOD;
+
+export interface Hold {
+    bot: string;
+    code: number;
+    at: number;
+}
+/** A login under way. */
+export interface Try {
+    bot: string;
+    at: number;
+    /** The gateway of that bot, which can say that it got in. */
+    gateway: string;
+}
+interface LoginFile {
+    logins: number[];
+    hold?: Hold;
+    trying?: Try;
+}
+
+const LOCK_WAIT_MS = 5_000;
+/** What an ordinary bot gives it. */
+const MOMENT_MS = 200;
+/** Older logins say nothing. */
+const KEPT_MS = 60 * 60_000;
+/** How often a bot that waits for the end of another's try asks for it. */
+const ASK_MS = 5_000;
+
+function readOne(path: string | undefined): LoginFile {
+    if (!path || !existsSync(path)) return { logins: [] };
+    try {
+        const f = JSON.parse(readFileSync(path, 'utf8')) as Partial<LoginFile> | null;
+        if (!Array.isArray(f?.logins) || !f.logins.every(Number.isFinite)) throw new Error('not a list of logins');
+        return f as LoginFile;
+    } catch (e) {
+        throw new Error(`${path} cannot be read (${errMessage(e)})`, { cause: e });
+    }
+}
+function read({ path, old }: LoginFiles): LoginFile {
+    const [now, before] = [readOne(path), readOne(old)];
+    const logins = [...new Set([...now.logins, ...before.logins])].toSorted((a, b) => a - b);
+    const hold = now.hold ?? before.hold;
+    return { logins, ...(hold && { hold }), ...(now.trying && { trying: now.trying }) };
+}
+/** Changes the file, whole or not at all, while no other process does. */
+const change = <T>(files: LoginFiles, waitMs: number, edit: (file: LoginFile) => T): T =>
+    whileLocked(files.path, waitMs, () => {
+        const file = read(files);
+        const before = JSON.stringify(file);
+        const result = edit(file);
+        const after = JSON.stringify(file);
+        if (after !== before) replaceFile(files.path, after);
+        return result;
+    });
+const note = (file: LoginFile, now: number) => {
+    file.logins = [...file.logins.filter(at => now - at < KEPT_MS), now].toSorted((a, b) => a - b);
+};
+
+const holdFor = (file: LoginFile, bot: string, code: number | null, now: number) => {
+    if (code !== null && HOLD_CODES.includes(code)) file.hold ??= { bot, code, at: now };
+};
+
+/** How long the next login has to wait after those before it, oldest first. One later than now says nothing: the clock was set back. */
+export function turnWait(all: readonly number[], now: number): number {
+    const logins = all.filter(at => at <= now);
+    const last = logins.at(-1);
+    if (last === undefined) return 0;
+    let count = 1;
+    while (count < logins.length && logins.at(-count)! - logins.at(-count - 1)! < COUNT_CLEARS_MS) count++;
+    const gap = count >= LOGINS_IN_A_COUNT ? LONG_GAP_MS : LOGIN_GAP_MS;
+    return Math.max(0, last + gap - now);
+}
+
+type Turn = { go: true } | { waitMs: number } | { hold: Hold } | { trying: Try };
+/** Takes an UberBot's turn to log in, which is then on file as a try; or says what is in the way. */
+export const takeTurn = (files: LoginFiles, bot: string, gateway: string, now: number): Turn =>
+    change(files, LOCK_WAIT_MS, (file): Turn => {
+        if (file.hold) return { hold: file.hold };
+        if (file.trying) return { trying: file.trying };
+        const waitMs = turnWait(file.logins, now);
+        if (waitMs > 0) return { waitMs };
+        file.trying = { bot, at: now, gateway };
+        note(file, now);
+        return { go: true };
+    });
+/** The try of `bot` has ended, with a refusal for all of them where `code` is one. */
+export const endTry = (files: LoginFiles, bot: string, code: number | null, now: number): void =>
+    change(files, LOCK_WAIT_MS, file => {
+        if (file.trying?.bot === bot) delete file.trying;
+        // the count and the pause go from its end: a slow start can take a minute
+        note(file, now);
+        holdFor(file, bot, code, now);
+    });
+
+/** What keeps the UberBots out until somebody has looked, in words; null when nothing does. */
+export function whatHolds(files: LoginFiles): string | null {
+    try {
+        const { hold } = read(files);
+        return hold ? holdText(hold) : null;
+    } catch (e) {
+        return unreadable(e);
+    }
+}
+/** The same, or a login that nobody has seen the end of: it may be under way, and holds them as long as nothing says how it went. */
+export function whatIsInTheWay(files: LoginFiles): string | null {
+    const held = whatHolds(files);
+    if (held) return held;
+    const { trying } = read(files);
+    return trying ? tryText(trying) : null;
+}
+/** Somebody has looked: the UberBots may log in again. What was in the way, or null. */
+export function endHold(files: LoginFiles): string | null {
+    return whileLocked(files.path, LOCK_WAIT_MS, () => {
+        let was: string | null;
+        try {
+            const { hold, trying } = read(files);
+            was = hold ? holdText(hold) : trying ? tryText(trying) : null;
+        } catch (e) {
+            was = unreadable(e);
+        }
+        if (was === null) return null;
+        rmSync(files.path, { force: true });
+        if (files.old) rmSync(files.old, { force: true });
+        // the logins before are not known any more: the next one waits as after one just now
+        replaceFile(files.path, JSON.stringify({ logins: [Date.now()] } satisfies LoginFile));
+        return was;
+    });
+}
+
+const ALLOW = 'no UberBot logs in until somebody has looked: conductor/tools/bots.ts allow';
+const holdText = (h: Hold): string =>
+    `the server refused ${h.bot} at ${new Date(h.at).toISOString()} (login code ${h.code}), so ${ALLOW}`;
+const tryText = (t: Try): string =>
+    `${t.bot} began to log in at ${new Date(t.at).toISOString()} and nothing says how that ended, so ${ALLOW}, or it is in the game`;
+const unreadable = (e: unknown): string => `the logins on file are not to be had: ${errMessage(e)}; ${ALLOW}`;
+
+export interface LoginDeps {
+    files: LoginFiles;
+    bot: string;
+    gateway: string;
+    /** Starts the client; throws LoginRefused where the server refused it. */
+    start(): Promise<void>;
+    /** Whether a bot is in the game by the word of its gateway. */
+    inGame(bot: string, gateway: string): Promise<boolean>;
+    stopped(): boolean;
+    log(line: string): void;
+    now(): number;
+    sleep(ms: number): Promise<void>;
+}
+
+/** Logs a bot in when its turn has come, and keeps on file what came of it. Whatever fails here, the server's own refusal is what it throws. */
+export async function logInInTurn(d: LoginDeps): Promise<void> {
+    if (!isUberBot(d.bot)) return logInNoted(d);
+    await waitForTurn(d);
+    let failure: unknown = null;
+    try {
+        await d.start();
+    } catch (e) {
+        failure = e;
+    }
+    const code = failure instanceof LoginRefused ? failure.code : null;
+    try {
+        endTry(d.files, d.bot, code, d.now());
+        if (code !== null && HOLD_CODES.includes(code)) d.log(`login code ${code}: ${ALLOW}`);
+    } catch (e) {
+        // the try stays on file, or the file cannot be read: both keep the others out
+        d.log(`the end of this login is not on file: ${errMessage(e)}`);
+    }
+    if (failure !== null) throw failure;
+}
+
+async function waitForTurn(d: LoginDeps): Promise<void> {
+    let said = '';
+    const say = (line: string) => {
+        if (line !== said) d.log(line);
+        said = line;
+    };
+    for (;;) {
+        let turn: Turn;
+        try {
+            turn = takeTurn(d.files, d.bot, d.gateway, d.now());
+        } catch (e) {
+            // an Error, no refusal: the supervisor comes back to it, and the server sees no login
+            throw new Error(unreadable(e), { cause: e });
+        }
+        if ('go' in turn) return;
+        if ('hold' in turn) throw new LoginRefused(holdText(turn.hold), turn.hold.code);
+        let waitMs = ASK_MS;
+        if ('waitMs' in turn) {
+            waitMs = turn.waitMs;
+            say('another bot has just logged in: this one waits for its turn');
+        } else if (await d.inGame(turn.trying.bot, turn.trying.gateway)) {
+            endTry(d.files, turn.trying.bot, null, d.now());
+            continue;
+        } else say(`waiting: ${tryText(turn.trying)}`);
+        for (const end = d.now() + waitMs; d.now() < end; await d.sleep(Math.min(500, end - d.now())))
+            if (d.stopped()) throw new Error('told to stop before its turn to log in');
+    }
+}
+
+/** The files whose trouble was said, once a process. */
+const said = new Set<string>();
+/** An ordinary bot: it logs in now, and the UberBots hear of it where that can be written. */
+async function logInNoted(d: LoginDeps): Promise<void> {
+    const tell = (code: number | null) => {
+        try {
+            change(d.files, MOMENT_MS, file => {
+                note(file, d.now());
+                holdFor(file, d.bot, code, d.now());
+            });
+            if (code !== null && HOLD_CODES.includes(code)) d.log(`login code ${code}: ${ALLOW}`);
+        } catch (e) {
+            if (!said.has(d.files.path)) d.log(`this login is not noted for the UberBots: ${errMessage(e)}`);
+            said.add(d.files.path);
+        }
+    };
+    tell(null);
+    try {
+        await d.start();
+    } catch (e) {
+        tell(e instanceof LoginRefused ? e.code : null);
+        throw e;
+    }
+    tell(null);
+}
