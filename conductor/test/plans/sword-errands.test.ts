@@ -18,12 +18,17 @@ const SHELL = { id: 2315 };
 const DOUGH = { id: 1953 };
 
 const bronze = (w: World) => next(smithing15, viewOf(smithing15, w));
-const miner = (mining = 1, smithing = 1) => at(2980, 3240, { Smithing: smithing, Mining: mining });
+const miner = (mining = 1, smithing = 1) =>
+    at(2980, 3240, { Smithing: smithing, Mining: mining }).inv('Hammer', 1, { id: 2347 });
 
 describe('smithing-15', () => {
     test('the cakes go only when a round of ore does not fit', () => {
         expect(bronze(miner().inv('Cake', 3, { id: 1891 }))).toBe('mine-tin');
         expect(bronze(miner().inv('Cake', 12, { id: 1891 }))).toBe('spare');
+    });
+
+    test('the Hammer first, while there are coins for it', () => {
+        expect(bronze(at(2980, 3240, { Smithing: 1, Mining: 1 }))).toBe('hammer');
     });
 
     test('the bronze is dropped once the ore is smelted, and that ends it', () => {

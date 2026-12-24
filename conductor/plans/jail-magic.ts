@@ -71,17 +71,10 @@ export function runesFor(v: PlanView, looked: boolean): Record<string, number> {
     }
     return need;
 }
-/** Chaos runes the way to 66 lacks with the runes held: her shelf is asked for them once, in passing. */
-export const chaosShort = (v: PlanView): number => {
-    const reach = magic(v) + v.inv('Mind rune') * PER['Mind rune'] + v.inv('Chaos rune') * PER['Chaos rune'];
-    return Math.max(0, Math.ceil((END - reach) / PER['Chaos rune']));
-};
-const short = (v: PlanView, looked: boolean) => [
-    ...(!looked && chaosShort(v) > 0 ? [{ item: 'Chaos rune', count: chaosShort(v), minCount: 0 }] : []),
-    ...Object.entries(runesFor(v, looked)).flatMap(([item, n]) =>
+const short = (v: PlanView, looked: boolean) =>
+    Object.entries(runesFor(v, looked)).flatMap(([item, n]) =>
         n > v.inv(item) ? [{ item, count: n - v.inv(item), minCount: 0 }] : [],
-    ),
-];
+    );
 const castable = (v: PlanView) => v.inv('Mind rune') + v.inv('Chaos rune') > 0;
 /** Fresh from her counter with room to spare: what it lacked, her shelf lacked, so it is not asked for again. */
 const looked = (v: PlanView) => v.last?.phase === 'betty' && v.free > 0;
@@ -102,8 +95,8 @@ export default definePlan({
     name: 'jail-magic',
     description: 'Magic 66 through the bars of Port Sarim jail on stolen Chaos runes, from 10 Hitpoints',
     until: trained,
-    // Nothing to cast, and she had none: the Paladins are a ship away, and the route says so.
-    deadEnds: { 'no-casts': v => onFoot(v) && looked(v) && !castable(v) },
+    // Nothing to cast, and no shop has any: back to the Paladins (plans/more-chaos.ts).
+    deadEnds: { 'no-casts': v => onFoot(v) && !castable(v) },
     progress: v => `${magic(v)}|${v.coins}`,
     phases: [
         ...sailEast(v => !trained(v) && (inArdougne(v) || onIsland(v) || v.floor === 1)),

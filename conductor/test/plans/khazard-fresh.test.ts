@@ -107,6 +107,8 @@ describe('guild-look', () => {
         expect(deadEnds(guildLook, fresh, { counted: ['looked'] })).toEqual(['no-staff']);
     });
 });
+/** Twenty bars at the anvil. */
+const bars = (level: number) => anvil(60, { ...LEVELS, Smithing: level }).inv('Iron bar', 20, { id: 2351 });
 
 describe('khazard-fresh', () => {
     test('starts at Smithing 15 and Mining 31, not under', () => {
@@ -116,6 +118,11 @@ describe('khazard-fresh', () => {
         expect(starts({ Smithing: 15, Mining: 31 })).toBe(true);
         expect(starts({ Mining: 30 })).toBe(false);
         expect(starts({ Smithing: 14 })).toBe(false);
+    });
+
+    test('under Smithing 33 the bars go to the bank by the anvil, from 33 they are forged', () => {
+        expect(at(bars(31))).toBe('bank-bars');
+        expect(at(bars(33))).toBe('smith');
     });
 
     test('low between two loads, with coins banked: bank, Guild, runes', () => {

@@ -1,7 +1,7 @@
 // jail-magic: what it buys for the runes it brings, with full and with bare shelves, and where it goes on after a restart.
 import { describe, expect, test } from 'bun:test';
 import { JAIL_CHAOS } from '../../plans/fresh-knights';
-import plan, { chaosShort, runesFor } from '../../plans/jail-magic';
+import plan, { runesFor } from '../../plans/jail-magic';
 import { xpForLevel } from '../../lib/xp';
 import { next, paramsOf, viewOf } from '../view';
 import { type World, world } from '../world';
@@ -30,9 +30,9 @@ const askedAgain = (w: World) =>
     (paramsOf(plan, 'betty', viewOf(plan, w, { last: 'betty' })).buy as { item: string }[]).map(b => b.item);
 
 describe('jail-magic: the runes', () => {
-    test('the opening brings enough Chaos for all of the way', () => {
-        expect(chaosShort(view(brought(shop())))).toBe(0);
-        expect(chaosShort(view(rune(shop(), 'Mind rune', 15)))).toBeGreaterThan(140);
+    test('she is never asked for Chaos, Mind or Death runes, which she never had', () => {
+        const buy = paramsOf(plan, 'betty', view(rune(shop(), 'Mind rune', 15))).buy as { item: string }[];
+        expect(buy.map(b => b.item).filter(i => /chaos|mind|death/i.test(i))).toEqual([]);
     });
 
     test('only elemental runes are needed for them, and neither Mind nor Death runes ever bought', () => {
@@ -90,12 +90,12 @@ describe('jail-magic: the way', () => {
     test('at the bars it casts the pack empty before it goes back to her', () => {
         const bars = start(60, 3012, 3191);
         expect(at(rune(rune(bars, 'Chaos rune', 2), 'Air rune', 20))).toBe('cast');
-        expect(at(rune(bars, 'Air rune', 20))).toBe('betty');
+        expect(at(rune(rune(start(60, 3012, 3259), 'Chaos rune', 2), 'Air rune', 1))).toBe('betty');
     });
 
-    test('nothing to cast and none on her shelf is a dead end, not a wait', () => {
+    test('nothing left to cast is a dead end, not a wait', () => {
         const ends = plan.deadEnds!['no-casts']!;
-        expect(ends(view(shop(40)))).toBe(false);
-        expect(ends(viewOf(plan, shop(40), { last: 'betty' }))).toBe(true);
+        expect(ends(view(shop(40)))).toBe(true);
+        expect(ends(view(rune(shop(40), 'Chaos rune', 1)))).toBe(false);
     });
 });

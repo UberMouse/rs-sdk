@@ -5,6 +5,7 @@ import { PICKAXE } from '@conductor/lib/intents';
 import ksPrep from '@conductor/plans/ks-prep';
 import { xpOf } from '@conductor/plans/lib/ironman';
 import { STALL_FOOD } from '@conductor/plans/lib/named';
+import { buy } from '@conductor/plans/lib/phases';
 import items from '@conductor/tasks/items';
 
 const STRETCH = new Set(['to-mine', 'smelt-bronze', 'mine-tin', 'mine-copper']);
@@ -21,6 +22,7 @@ const SPARE = [
     'Death rune',
     ...STALL_FOOD,
 ];
+const HAMMER = 'Hammer';
 const trained = (v: PlanView) => v.level('Smithing') >= 15 && v.level('Mining') >= 31;
 const ores = (v: PlanView) => v.inv('Tin ore') + v.inv('Copper ore');
 const spare = (v: PlanView) => SPARE.filter(item => v.inv(item) > 0);
@@ -29,9 +31,9 @@ export default definePlan({
     ...ksPrep,
     name: 'smithing-15',
     description: 'Smithing 15 and Mining 31: Rimmington tin and copper smelted at Falador',
-    until: v => trained(v) && v.inv('Bronze bar') === 0,
+    until: v => trained(v) && v.inv('Bronze bar') === 0 && v.inv(HAMMER) > 0,
     progress: v => `${xpOf(v, 'Mining')}|${xpOf(v, 'Smithing')}|${v.free}`,
-    kit: [{ item: PICKAXE }],
+    kit: [{ item: PICKAXE }, { item: 'Coins', count: 10 }],
     phases: [
         phase(items, v => ({ drop: spare(v).map(item => ({ item: `^${item}$`, count: v.inv(item) })) }), {
             name: 'spare',
@@ -42,6 +44,10 @@ export default definePlan({
             name: 'drop-bronze',
             when: v => v.inv('Bronze bar') > 0 && ores(v) === 0,
             obtains: [],
+        }),
+        // For the anvil at Yanille: at the Guild before it the runes take every coin.
+        buy('hammer', 'Shop keeper', { x: 2947, z: 3217 }, [{ item: HAMMER, count: 1 }], v => v.inv(HAMMER) === 0, {
+            obtains: [HAMMER],
         }),
         ...ksPrep.phases.filter(p => STRETCH.has(p.name)),
     ],

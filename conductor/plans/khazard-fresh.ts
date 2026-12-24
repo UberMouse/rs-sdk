@@ -31,6 +31,9 @@ const inStore = (v: PlanView) => v.within({ ...GUILD_STORE, radius: 6 });
 const between = (v: PlanView) => v.inv('Iron ore') + v.inv('Iron bar') === 0;
 /** Under this the counter has sold all the purse pays for. */
 const COUNTER_COINS = 200;
+/** An iron platebody takes it; the first load passes it on the way, or not quite. */
+const forges = (v: PlanView) => v.level('Smithing') >= 33;
+const NEAR_YANILLE = 3105;
 /** Nobody has looked yet: the shelf is seen before the first load. */
 const unseen = (v: PlanView) => onShelf(v) === undefined;
 const justBought = (v: PlanView) => v.last?.phase === 'top-up';
@@ -60,8 +63,8 @@ export function natureLoop(name: string, goal: 'Magic' | 'Smithing') {
         until: v => trained(v) && between(v) && (v.inv(IRON_PLATEBODY) === 0 || v.inv(NATURE) === 0),
         // Only between two loads: what is heated is forged first.
         deadEnds: {
-            ...khazard.deadEnds,
             ...(magic && { 'short-shelf': (v: PlanView) => shortShelf(v) && between(v) && low(v) }),
+            ...khazard.deadEnds,
         },
         requires: {
             ...Object.fromEntries(
@@ -87,8 +90,18 @@ export function natureLoop(name: string, goal: 'Magic' | 'Smithing') {
                     obtains: [NATURE, STAFF],
                 },
             ),
+            // Too early for the anvil: banked beside it, they are the spares the loop takes one of a load.
+            phase(
+                bank,
+                { area: yanille, deposit: [{ item: 'Iron bar' }] },
+                {
+                    name: 'bank-bars',
+                    when: v => !forges(v) && v.inv('Iron bar') > 0 && v.inv('Iron ore') === 0 && v.z < NEAR_YANILLE,
+                },
+            ),
             ...khazard.phases
                 .filter(p => !magic || !LEFT_OUT.has(p.name))
+                .map(p => (p.name === 'smith' ? { ...p, when: (v: PlanView) => forges(v) && p.when!(v) } : p))
                 // for Magic every platebody is alched on the run back, however few the runes are
                 .map(p =>
                     magic && p.name === 'to-mine'
