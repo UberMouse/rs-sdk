@@ -45,8 +45,10 @@ const idle = (deadEnd?: string) =>
 
 /** Plays the two legs; `yard` is how the yard's plan ends each time, the last for good. A plan that ends done has Prayer 99. */
 async function play(...yard: PlanResult[]) {
-    let state: BotWorldState = world()
+    // with every skill, as an account has them: the coins of the later legs are asked of them (`coinsAhead`)
+    let state: BotWorldState = world({ ...world('lumbridge').build(), inventory: [] })
         .player({ at: { x: 3094, z: 3492 } })
+        .skill('Slayer', 99)
         .skill('Prayer', 92)
         .skill('Herblore', 93)
         .build();
