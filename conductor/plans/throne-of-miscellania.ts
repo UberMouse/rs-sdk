@@ -1,0 +1,331 @@
+// Throne of Miscellania (quest id misc; server/content/scripts/quests/quest_misc). For a male player: Princess Astrid is
+// courted in one go, beside the King; then the peace, three times over to Etceteria; the people's approval by weeding.
+// Nothing shows how far the courting is but what she says: a wrong answer costs nothing, so a restart talks and listens.
+import type { PlanView } from '@conductor/lib/plan';
+import { topUp } from '@conductor/plans/lib/phases';
+import { free } from '@conductor/plans/lib/quest-facts';
+import {
+    all,
+    any,
+    bank,
+    begun,
+    type Cond,
+    did,
+    give,
+    go,
+    inBox,
+    inv,
+    just,
+    mix,
+    not,
+    questSteps,
+    readJournal,
+    said,
+    saidPage,
+    stack,
+    stage,
+    type Step,
+    talk,
+    task,
+    wear,
+    who,
+    within,
+    worn,
+    written,
+} from '@conductor/plans/lib/quest-steps';
+import emote from '@conductor/tasks/emote';
+import weed from '@conductor/tasks/weed';
+
+const ID = 'misc';
+
+// ---- what it takes ----
+const LOGS = /^((oak|willow|maple|yew|magic) )?logs$/i;
+const LOG_NAMES = ['Logs', 'Oak logs', 'Willow logs', 'Maple logs', 'Yew logs', 'Magic logs'];
+/** What she takes for a bow and for a ring (princess_astrid.rs2 `opnpcu`), each a list to choose from in the bank. */
+const BOWS = ['', 'Oak ', 'Willow ', 'Maple ', 'Yew ', 'Magic '].flatMap(w =>
+    ['shortbow', 'longbow'].map(b => (w ? `${w}${b}` : b[0]!.toUpperCase() + b.slice(1))),
+);
+const RINGS = ['Gold ring', 'Sapphire ring', 'Emerald ring', 'Ruby ring', 'Diamond ring'];
+const oneOf = (names: readonly string[]) => new RegExp(`^(${names.join('|')})$`, 'i');
+const [BOW, RING] = [oneOf(BOWS), oneOf(RINGS)];
+const FLOWERS = 'Flowers';
+const [AWFUL, GOOD, TREATY, NIB, PEN] = ['Awful anthem', 'Good anthem', 'Treaty', 'Giant nib', 'Giant pen'] as const;
+const SICKLE = /^(iron|silver) sickle$/i;
+
+// ---- how far the quest is ----
+/** What the journal says from each stage on (misc_journal.rs2), and what shows in the run that it is reached. */
+const STAGES: readonly [journal: RegExp, seen: Cond][] = [
+    [/I offered to become the new ruler/i, saidPage(/one may not become ruler of the kingdom if one is not part/i)],
+    [/I talked to Queen Sigrid/i, saidPage(/go ask him to officially recognise Etceteria/i)],
+    [/I talked to King Vargas/i, saidPage(/convince her there are better anthems/i)],
+    [/I need to find a bard|composed an anthem/i, saidPage(/I'll see what I can do, Your Majesty/i)],
+    [/Prince Brand composed an anthem/i, any(AWFUL, GOOD)],
+    [/Advisor Ghrim made a better version/i, inv(GOOD).some],
+    [/Queen Sigrid gave me the treaty/i, saidPage(/Here is a treaty declaring/i)],
+    [/I gave the King the treaty/i, saidPage(/find a pen large enough for me to hold/i)],
+    [/I gave the King the giant pen/i, saidPage(/I sign the end of the rivalry/i)],
+];
+const reached = STAGES.map(([journal, seen]) => any(written(ID, journal), seen));
+/** 0 not begun, 1 off to the Queen, 2 the King, 3 the Queen, 4 a bard, 5 Ghrim, 6 the Queen, 7 the treaty, 8 a pen, 9 signed. */
+const stageOf = (v: PlanView) => reached.findLastIndex(r => r(v)) + 1;
+const at =
+    (...ns: number[]): Cond =>
+    v =>
+        ns.includes(stageOf(v));
+const from =
+    (n: number): Cond =>
+    v =>
+        stageOf(v) >= n;
+
+// ---- how far she is ----
+const wed = any(written(ID, /Princess agreed to marry me/i), saidPage(/Of course I'll marry you/i));
+/** What she says, or is asked, in each of the three rounds. */
+const ROUNDS: readonly Cond[] = [
+    saidPage(
+        /willing to give you a chance|practice archery\?|all these other admirers|What do you think of Advisor Ghrim/i,
+    ),
+    saidPage(/You may call me 'Princess'|so interested in archery|if you ruled this Kingdom|history of these islands/i),
+    saidPage(
+        /made it onto the shortlist|What do you think of your brother|out into battle often|what do you think of Misc|Hello, dear/i,
+    ),
+];
+const roundOf = (v: PlanView) => ROUNDS.findLastIndex(r => r(v)) + 1;
+const round =
+    (n: number): Cond =>
+    v =>
+        !wed(v) && roundOf(v) === n;
+const flowersGiven = any(did('flowers').some, saidPage(/They're lovely|already given me some/i));
+const bowGiven = any(did('bow').some, saidPage(/Thank you! It's lovely|already given me one/i));
+const danced = any(did('dance').some, saidPage(/You dance well, Sir/i));
+const kissed = any(did('kiss').some, saidPage(/You flatter me/i));
+/** All three questions of the last round answered: heard one by one, or she has nothing left to ask. */
+const asksNoMore = any(
+    all(saidPage(/quite the bard, he is/i), saidPage(/take me with you sometime/i), saidPage(/I'm glad you like it/i)),
+    saidPage(/Hello, dear/i),
+);
+
+// ---- places ----
+const island = inBox(2480, 2632, 3835, 3910);
+const FLOOR = [2500, 3867] as const;
+const onFloor = within(FLOOR[0], FLOOR[1], 1, 1);
+const ASTRID = who('Princess Astrid', [2502, 3868, 4, 1]);
+const KING = who('King Vargas', [2501, 3859, 3, 1]);
+const QUEEN = who('Queen Sigrid', [2612, 3877, 3, 1]);
+const GHRIM = who('Advisor Ghrim', [2499, 3857, 3, 1]);
+const BRAND = who('Prince Brand', [2502, 3852, 4, 1]);
+const GARDEN = { x: 2527, z: 3851, radius: 6 };
+
+// ---- what is still to be had ----
+const wantsBow = all(not(wed), not(bowGiven), v => roundOf(v) < 3);
+const wantsRing = not(wed);
+/** For the first round: bought before it, and again when she has no more to ask and never got any. */
+const wantsFlowers = all(
+    not(wed),
+    not(flowersGiven),
+    not(FLOWERS),
+    any(at(0), all(round(1), saidPage(/Good day, Sir/i))),
+);
+const wantsPen = all(not(from(9)), not(PEN));
+const wantsNib = all(wantsPen, not(NIB));
+const short = any(
+    all(wantsBow, stack(BOW).none),
+    all(wantsRing, stack(RING).none),
+    all(wantsNib, not('Iron bar')),
+    all(wantsPen, stack(LOGS).none),
+    inv('Coins').lt(30),
+);
+/** The people's 75%, by the King, by Ghrim, or by the journal, which has one line less then. */
+const supported = saidPage(/population would be glad to have you|enough for you to become Regent/i);
+/** On the islands, whose bank is beyond Etceteria's castle: only for what the next step cannot do without. */
+const lacking = any(
+    free.none,
+    all(wantsFlowers, inv('Coins').lt(15)),
+    // The Queen writes no second treaty while one lies in the bank.
+    all(at(7), not(TREATY), did('queen-lost').some),
+    all(round(2), not(bowGiven), stack(BOW).none, saidPage(/Good day, Princess/i)),
+    all(round(3), kissed, asksNoMore, stack(RING).none),
+    all(at(8), wantsNib, not('Iron bar')),
+    all(at(8), wantsPen, stack(LOGS).none),
+    all(from(8), stack(SICKLE).none, not(worn(SICKLE)), inv('Coins').lt(15), not(supported)),
+);
+/** A talk had again until something else applies: a done phase picked twice in a row would end the plan. */
+const twice = (name: string, make: (name: string, when: Cond) => Step): Step[] => [
+    make(name, not(just(name))),
+    make(`${name}-again`, just(name)),
+];
+/** The right answers, each round's its own; the laugh is right in the first and wrong in the second. */
+const LATER =
+    "I'm quite fond of it myself|That sounds like a good idea|What happened next|And what a great bard|much opportunity to|lovely little country";
+const FIRST = `Archery is a noble art|He's been very helpful|Hahahaha|${LATER}`;
+
+export default questSteps(ID, {
+    name: 'throne-of-miscellania',
+    description:
+        'Throne of Miscellania from a bank: Princess Astrid courted, the peace with Etceteria, 64 herbs weeded for the people, and the King told.',
+    fails: { retry: 4 },
+    maxIdlePhases: 16,
+    spells: {},
+    requires: {
+        "Heroes' Quest done (the King's door)": v => v.questDone('hero'),
+        'The Fremennik Trials done (the boat)': v => v.questDone('viking'),
+        'Herblore 35 (the herbs)': v => v.level('Herblore') >= 35,
+        'a plain bow for her': any(not(just('kit')), not(wantsBow), stack(BOW).some),
+        'a ring for her': any(not(just('kit')), not(wantsRing), stack(RING).some),
+        'an Iron bar for the nib': any(not(just('kit')), not(wantsNib), 'Iron bar'),
+        'logs for the pen': any(not(just('kit')), not(wantsPen), stack(LOGS).some),
+    },
+    bankNeeds: [
+        { item: BOW, label: 'a plain bow, short or long' },
+        { item: RING, label: 'a ring of gold, with a gem or without' },
+        { item: 'Iron bar' },
+        { item: LOGS, label: 'logs of any kind' },
+        { item: 'Coins', count: 100 },
+        { item: 'Silver sickle', optional: true },
+    ],
+    needsUnless: begun(ID),
+    progress: v =>
+        [stageOf(v), roundOf(v), wed(v), flowersGiven(v), bowGiven(v), danced(v), kissed(v), v.inv(PEN)].join(' '),
+    steps: [
+        readJournal(ID, 'king'),
+        bank(
+            'kit',
+            undefined,
+            v => {
+                const first = (names: readonly string[]) => names.find(n => v.bank(n)) ?? names[0]!;
+                return {
+                    keep: [
+                        'Coins',
+                        ...BOWS,
+                        ...RINGS,
+                        'Iron bar',
+                        ...LOG_NAMES,
+                        FLOWERS,
+                        'Iron sickle',
+                        'Silver sickle',
+                        AWFUL,
+                        GOOD,
+                        TREATY,
+                        NIB,
+                        PEN,
+                    ],
+                    take: [
+                        topUp('Coins', 150),
+                        // What the King, the Queen and Ghrim ask for; a treaty in the bank keeps the Queen from another.
+                        ...(begun(ID)(v) ? [AWFUL, GOOD, TREATY, NIB, PEN].map(i => topUp(i, 1)) : []),
+                        ...(wantsBow(v) && stack(BOW).none(v) ? [{ item: first(BOWS), count: 1 }] : []),
+                        ...(wantsRing(v) && stack(RING).none(v) ? [{ item: first(RINGS), count: 1 }] : []),
+                        ...(wantsNib(v) ? [topUp('Iron bar', 1)] : []),
+                        ...(wantsPen(v) && stack(LOGS).none(v) ? [{ item: first(LOG_NAMES), count: 1 }] : []),
+                    ],
+                };
+            },
+            [any(all(not(island), short), all(island, lacking)), did('kit').lt(5)],
+            { retry: 3, optionalItems: [AWFUL, GOOD, TREATY, NIB, PEN] },
+        ),
+        talk('sail', who('Sailor', [2629, 3693, 3]), not(island), {
+            ch: ["Let's go"],
+            until: island,
+            p: { travels: true },
+            retry: 5,
+        }),
+
+        // ---- on the way to the castle, once: she takes them in the first round ----
+        ...twice('flowers-buy', (name, when) =>
+            talk(name, who('Flower Girl', [2514, 3866, 4]), [wantsFlowers, when], {
+                ch: ['Yes, please'],
+                until: inv(FLOWERS).some,
+                retry: 5,
+            }),
+        ),
+        // The King's door opens to who has told the guard.
+        talk('guard', who('Guard', [2505, 3856, 2, 1]), [at(0), not(said(/Then you may pass|Welcome back/i))], {
+            retry: 5,
+        }),
+        talk('king', KING, at(0), { ch: ['If I may be so bold'], retry: 5 }),
+
+        // ---- Princess Astrid ----
+        stage(
+            [from(1), not(wed)],
+            go(
+                'floor',
+                { x: FLOOR[0], z: FLOOR[1], level: 1 },
+                [not(onFloor), any(all(round(1), not(danced)), all(round(3), not(kissed)))],
+                { tol: 1 },
+            ),
+            task('dance', emote, { emote: 'dance', answer: 'You dance well' }, [round(1), not(danced)], { skip: 3 }),
+            give('flowers', 'Princess Astrid', FLOWERS, [2502, 3868, 4, 1], [round(1), not(flowersGiven), FLOWERS], {
+                ch: ['Yes'],
+            }),
+            give('bow', 'Princess Astrid', BOW, [2502, 3868, 4, 1], [round(2), not(bowGiven), stack(BOW).some], {
+                ch: ['Yes'],
+            }),
+            task('kiss', emote, { emote: 'blow-kiss', answer: 'You flatter me' }, [round(3), not(kissed)], { skip: 3 }),
+            give(
+                'ring',
+                'Princess Astrid',
+                RING,
+                [2502, 3868, 4, 1],
+                [round(3), kissed, asksNoMore, stack(RING).some],
+                {
+                    ch: ['Yes'],
+                    until: wed,
+                },
+            ),
+            ...twice('court', (name, when) =>
+                talk(name, ASTRID, [v => roundOf(v) < 2, when], { ch: [FIRST], retry: 5 }),
+            ),
+            ...twice('court-on', (name, when) =>
+                talk(name, ASTRID, [v => roundOf(v) >= 2, when], { ch: [LATER], retry: 5 }),
+            ),
+        ),
+
+        // ---- the peace ----
+        talk('queen-peace', QUEEN, at(1), { retry: 5 }),
+        talk('king-anthem', KING, at(2), { retry: 5 }),
+        talk('queen-bard', QUEEN, at(3), { retry: 5 }),
+        talk('brand', BRAND, [at(4, 5, 6), not(AWFUL), not(GOOD)], { until: inv(AWFUL).some, retry: 5 }),
+        talk('ghrim', GHRIM, [at(5, 6), AWFUL, not(GOOD)], {
+            ch: ['What am I meant to be doing'],
+            until: inv(GOOD).some,
+            retry: 5,
+        }),
+        talk('queen-treaty', QUEEN, [at(6), GOOD], { until: inv(TREATY).some, retry: 5 }),
+        talk('queen-lost', QUEEN, [at(7), not(TREATY), not(just('queen-lost'))], { until: inv(TREATY).some, retry: 5 }),
+        talk('king-treaty', KING, [at(7), TREATY], { retry: 5 }),
+        talk('nib', who('Derrik', [2551, 3897, 4]), [at(8), wantsNib], {
+            ch: ['slightly strange request'],
+            until: inv(NIB).some,
+            retry: 5,
+        }),
+        mix('pen', LOGS, NIB, PEN, [at(8), NIB, stack(LOGS).some]),
+
+        // ---- the people, on the way back to the King ----
+        stage(
+            any(all(at(8), PEN, did('king').some, did('weed').none), all(at(9), just('ask'), not(supported))),
+            talk('sickle', who('Gardener Gunnhild', [2526, 3852, 3]), [not(worn(SICKLE)), stack(SICKLE).none], {
+                ch: ['What do you have', "I'd like an iron sickle"],
+                until: stack(SICKLE).some,
+                retry: 5,
+            }),
+        ),
+        wear('sickle-on', ['Iron sickle'], [at(8, 9), 'Iron sickle', not(worn(SICKLE)), not(supported)], { skip: 2 }),
+        wear('silver-on', ['Silver sickle'], [at(8, 9), 'Silver sickle', not(worn(SICKLE)), not(supported)], {
+            skip: 2,
+        }),
+        // From the 25% the King's talk gave to the 75% he asks; only a run that saw that talk knows it.
+        task('weed', weed, { count: 64, area: GARDEN }, [at(8), PEN, did('king').some, did('weed').none], { retry: 3 }),
+        talk('king-pen', KING, [at(8), PEN], { retry: 5 }),
+        // Ghrim says how many are for him.
+        talk(
+            'ask',
+            GHRIM,
+            [at(9), not(supported), not(any(just('ask'), just('sickle'), just('sickle-on'), just('silver-on')))],
+            {
+                ch: ['What am I meant to be doing'],
+                retry: 5,
+            },
+        ),
+        task('weed-on', weed, { count: 16, area: GARDEN }, [at(9), not(supported)], { retry: 3 }),
+        talk('king-end', KING, [at(9), wed, supported], { retry: 5 }),
+    ],
+});

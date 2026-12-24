@@ -89,10 +89,11 @@ const seen =
     (...ids: number[]): Cond =>
     v =>
         v.state.nearbyNpcs.some(n => ids.includes(n.id) && n.hp !== 0);
-/** The first of them, from its rising out of the water. */
-const JR_RISING = [1344, 1345, 1346, 1347];
 const mother: Cond = v => v.state.nearbyNpcs.some(n => n.name === 'Dagannoth mother' && n.hp !== 0);
-const foe = any(mother, seen(...JR_RISING));
+/** One that can be fought, and one still coming up out of the water, which cannot (npc.pack). */
+const ready = seen(JR, ORANGE, GREEN, ...COLOURS.map(c => c.id));
+const rising = seen(1344, 1345, 1346, 1348, 1349, 1350);
+const foe = any(ready, rising);
 const REACHED: readonly Cond[] = [
     begun(ID),
     written(ID, /I repaired the bridge leading to Rellekka and got a key/i),
@@ -153,7 +154,7 @@ const shut = heard(/locked securely shut/i);
 /** He gives a second one only when none lies in the bank. */
 const needsKey = all(not(KEY), not(unlocked), any(not(keyGiven), shut));
 
-const rocks = inBox(2510, 2524, 3601, 3615, 0);
+const rocks = inBox(2510, 2524, 3602, 3613, 0);
 const coast = inBox(2505, 2545, 3559, 3600, 0);
 const yard = inBox(2546, 2562, 3559, 3575, 0);
 const course = inBox(2528, 2558, 3540, 3558, 0);
@@ -488,9 +489,9 @@ export default questSteps(ID, {
                 'comes',
                 wait,
                 { ticks: 25, inFight: true },
-                [cave, not(foe), any(just('jossik'), just('jr'), just('calm'))],
+                [cave, not(ready), any(rising, just('jossik'), just('jr'), just('calm'))],
                 {
-                    until: foe,
+                    until: ready,
                 },
             ),
             talk('jossik', who('Jossik', [2518, 4633, 2, 0]), [cave, not(foe)], { retry: 6 }),

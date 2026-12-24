@@ -573,7 +573,7 @@ export const item = (
 export const give = (
     name: string,
     npc: string | RegExp,
-    it: string,
+    it: string | RegExp,
     spot: Spot | undefined,
     w?: If | (O & { ch?: string[]; npcId?: number }),
     o?: O & { ch?: string[]; npcId?: number },

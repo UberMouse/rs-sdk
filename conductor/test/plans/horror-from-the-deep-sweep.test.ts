@@ -55,7 +55,7 @@ const partOf = (at: Tile): Part => {
     if (level === 1 && within(at, 2505, 2525, 4610, 4626)) return 'wall';
     if (level === 1 && within(at, 2505, 2525, 4627, 4634)) return 'behind';
     if (level === 0 && within(at, 2496, 2559, 4608, 4671)) return 'cave';
-    if (within(at, 2510, 2524, 3601, 3615)) return 'rocks';
+    if (within(at, 2510, 2524, 3602, 3613)) return 'rocks';
     if (within(at, 2505, 2545, 3559, 3600)) return 'coast';
     if (within(at, 2546, 2562, 3559, 3575)) return 'yard';
     return within(at, 2528, 2558, 3540, 3558) ? 'course' : 'land';
