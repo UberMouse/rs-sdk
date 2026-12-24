@@ -12,7 +12,6 @@
 //   robe worn, Guidor (3285,3381) -> 14; Elena -> 15; King Lathas (castle, 2578,3293 level 1) -> 16.
 // Start save: lib:biohazard-start (Plague City done, East Ardougne market, a Priest gown and a Priest robe in the pack:
 // the Fancy clothes store sells both under one name, which the shop task cannot tell apart).
-// Restart-safe: gates read held items, the position and the dialog and message history, never run counts.
 import {
     all,
     any,

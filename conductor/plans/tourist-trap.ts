@@ -18,7 +18,6 @@
 // pass from the south (-> 27, Ana, Irena, two XP picks: -> 30).
 // Heat: every ~150 ticks in the desert a waterskin charge is drunk (none left: 1-10 damage); the camp is exempt.
 // Start save: lib:tourist-trap-start (Thieving 80, Fletching 10, 1000 coins, a Hammer, 3 Bronze bars and 100 Feathers; the plan buys the pass, desert clothes and waterskins at the Shantay shop).
-// Restart-safe: gates read held items, worn items, position and the dialog and message history, never run counts.
 import {
     all,
     any,

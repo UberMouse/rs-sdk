@@ -8,7 +8,6 @@
 //   (-> 9, send to Nulodion, Ice Mountain south 3011,3453, door 3015,3453); Nulodion gives the notes and the mould (-> 10);
 //   the Commander takes them (-> done).
 // Start save: lib:dwarf-cannon-start (Crafting 85, Smithing 87 so the repair rolls rarely fail; 10 swordfish; nothing else).
-// Restart-safe: gates read held items, the position, locs and the dialog and message history, never run counts.
 // A failed railing try changes nothing the idle rail sees, so a `nudge` walk to a fresh tile follows each failure.
 import { type PlanView } from '@conductor/lib/plan';
 import {

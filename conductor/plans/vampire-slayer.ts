@@ -4,7 +4,7 @@
 //   General Store -> Beer from the Jolly Boar Inn bartender (2 gp) -> Dr Harlow (same inn): the first talk sets the
 //   stage, the second takes the beer and gives the Stake -> Draynor Manor, stairs down (3115,3357) to the crypt ->
 //   open the Coffin: Count Draynor (level 34) appears; at low health the stake and hammer in the pack finish him.
-// Restart-safe: gates read held items, position and the nearby coffin/Count. Start: any weapon, food, ~10 coins.
+// Start: any weapon, food, ~10 coins.
 // Harlow's first talk offers a choice the second does not: the `harlow` phase answers it, and on the second visit the
 // task fails after the beer and stake changed hands (held stake ends the gate), so it is onFail 'continue'.
 import type { PlanView } from '@conductor/lib/plan';
