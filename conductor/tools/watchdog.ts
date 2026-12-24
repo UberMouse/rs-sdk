@@ -40,29 +40,15 @@ import { existsSync, readdirSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { REPO_ROOT } from '../lib/env';
 import { BASE_TICK_MS, logTickMs, wallMs } from '../lib/tick-rate';
-import {
-    type Finding,
-    type HistoryEntry,
-    type LogEvent,
-    type RunStatus,
-    SIGNALS,
-    check,
-    crashFinding,
-    evidenceBlock,
-    isRunTaskOf,
-    lastPhaseEvent,
-    mayExitClean,
-    runStatus,
-} from '../lib/run-watchdog';
-import { digestHead, loadHistory as loadRunHistory, readEvents } from '../lib/live-watchdog';
+import { check, type Finding, SIGNALS } from '../lib/run-watchdog';
+import { digestHead } from '../lib/live-watchdog';
 import { accountOfPack, legEstimator, type LegEstimator } from '../lib/detour';
-import { DANGER_INTERVAL_MS, dangerFinding, dangerLogFile, loadDangerSamples } from '../lib/danger-watch';
-import type { PaceInput } from '../lib/leg-pace';
-import { loadPace } from '../lib/leg-pace-logs';
-import { loadLootSamples } from '../lib/loot-watch';
+import { DANGER_INTERVAL_MS, dangerLogFile } from '../lib/danger-watch';
 import { digest } from '../lib/run-efficiency';
 import { startRateOf as rateOf } from '../lib/method-rate';
-import { PLAN_LOG, readCmdline } from '../lib/run-logs';
+import { type LogEvent, PLAN_LOG, readCmdline, readEvents } from '../lib/run-logs';
+import { crashFinding, evidenceBlock, isRunTaskOf, mayExitClean, type RunStatus, runStatus } from '../lib/run-status';
+import { dangerNow, runningPhaseFile, watchLogs } from '../lib/watch-logs';
 import { claimPidfile, DEFAULT_INVOKER, pidPath, releasePidfile, stopWatchdog } from './lib/watchdog-pid';
 import { claimSeen } from './lib/watchdog-seen';
 import { SLEEP_GAP_MS, startAwakeClock } from '../lib/awake-clock';
@@ -113,8 +99,6 @@ if (digestEveryMin !== null && !(digestEveryMin > 0))
     fail(`bad --digest-every "${values['digest-every']}"\n${usage}`, 2);
 if (digestEveryMin !== null && !values['exit-on-finding']) fail(`--digest-every needs --exit-on-finding\n${usage}`, 2);
 
-const read = readEvents;
-
 /** Whether the process `pid` is a run-task.ts run of `bot`. */
 function processAlive(pid: unknown, bot: string): boolean {
     if (typeof pid !== 'number') return false;
@@ -122,9 +106,7 @@ function processAlive(pid: unknown, bot: string): boolean {
     return cmdline !== null && isRunTaskOf(cmdline, bot);
 }
 
-/** Finished phase runs of every plan log of every bot, for the overrun baseline; each file read once. */
-const historyCache = new Map<string, HistoryEntry[]>();
-const loadHistory = (): HistoryEntry[] => loadRunHistory(join(root, 'conductor/runs'), historyCache);
+const fromLogs = watchLogs(join(root, 'conductor/runs'));
 
 /** Bots seen with a live (or crashed) plan run, so the end of one can be told from none ever starting. */
 const seenLive = new Set<string>();
@@ -151,7 +133,7 @@ function newestRun(bot: string): Run | null {
         .at(-1);
     if (!newest) return null;
     const file = join(dir, newest);
-    const events = read(file);
+    const events = readEvents(file);
     const source = events.find(e => e.type === 'source');
     const pid = source?.pid;
     const leg = (source?.route as { leg?: unknown } | undefined)?.leg;
@@ -210,18 +192,8 @@ const estimateFor = (events: LogEvent[]): LegEstimator => {
     return estimate;
 };
 
-/** What each plan log is held to, read once it can be (lib/leg-pace-logs.ts). */
-const paces = new Map<string, PaceInput>();
-function paceFor(file: string, events: LogEvent[]): PaceInput {
-    const known = paces.get(file);
-    if (known && !known.guessed) return known;
-    const pace = loadPace(file, events);
-    paces.set(file, pace);
-    return pace;
-}
-
 /** The bot's live or crashed plan run checked, or null when it has neither. */
-function checkBot(bot: string, history: () => HistoryEntry[]): Checked | null {
+function checkBot(bot: string): Checked | null {
     const planRun = newestRun(bot);
     if (!planRun) return null;
     if (planRun.status === 'crashed')
@@ -237,18 +209,11 @@ function checkBot(bot: string, history: () => HistoryEntry[]): Checked | null {
         return { findings, events: planRun.events, planFile: planRun.file, crashed: false, between: true };
     }
     if (planRun.status !== 'live') return null;
-    const last = lastPhaseEvent(planRun.events);
-    const phaseFile = last?.type === 'phase-start' ? String(last.logFile) : undefined;
-    const dangerFile = dangerLogFile(planRun.events);
+    const phaseFile = runningPhaseFile(planRun.events);
     const findings = check({
-        events: planRun.events,
+        ...fromLogs(planRun.file, planRun.events),
         estimate: estimateFor(planRun.events),
         ...rateOf(planRun.events),
-        pace: paceFor(planRun.file, planRun.events),
-        ...(phaseFile && { phaseEvents: read(phaseFile), loot: loadLootSamples(phaseFile) }),
-        ...(dangerFile && { danger: loadDangerSamples(dangerFile) }),
-        planFile: planRun.file,
-        history: history(),
         now: Date.now(),
     });
     return {
@@ -312,9 +277,9 @@ function dangerPass(): void {
         try {
             const run = newestRun(bot);
             if (run?.status !== 'live') continue;
-            const file = dangerLogFile(run.events);
-            const f = file && dangerFinding(run.events, loadDangerSamples(file), Date.now());
-            if (f) report([{ bot, f, c: { events: run.events, planFile: run.file, phaseFile: file } }]);
+            const f = dangerNow(run.events, Date.now());
+            const phaseFile = dangerLogFile(run.events);
+            if (f) report([{ bot, f, c: { events: run.events, planFile: run.file, ...(phaseFile && { phaseFile }) } }]);
         } catch (e) {
             console.error(`watchdog ${bot}: ${errMessage(e)}`);
         }
@@ -322,14 +287,12 @@ function dangerPass(): void {
 }
 
 function once(): void {
-    let history: HistoryEntry[] | null = null;
-    const lazy = () => (history ??= loadHistory());
     const all: { bot: string; f: Finding; c: Checked }[] = [];
     const live = new Set<string>();
     liveRuns = [];
     for (const bot of bots) {
         try {
-            const c = checkBot(bot, lazy);
+            const c = checkBot(bot);
             if (!c) continue;
             seenLive.add(bot);
             if (!c.crashed) {

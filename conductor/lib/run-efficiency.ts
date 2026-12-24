@@ -6,10 +6,11 @@
 //               quest junk does this: 3 ores, then a walk to the hand-over and back. Of a fight: most of the food it took came
 //               back uneaten (FOOD_UNUSED), and walking and banking took AWAY_SHARE or more of the time.
 
+import { clock, durationText, gainedText, type LogEvent, tasksOf, xpGainedOf } from './run-logs';
 import { foodHeal } from './food';
 import { INVENTORY_SLOTS as PACK_SLOTS } from './util';
 import { BASE_TICK_MS, gameMs } from './tick-rate';
-import type { Finding, LogEvent } from './run-watchdog';
+import type { Finding } from './run-watchdog';
 import { BANK_TASKS, TRAVEL_TASKS } from './time-share';
 
 export { PACK_SLOTS };
@@ -26,11 +27,6 @@ const STARVED_OVERHEAD_FACTOR = 2;
 
 /** `stop-full: inventory full: 3 ores` / `finish: inventory full: 9 Flax` -> the haul and what it was. */
 const FULL_REASON = /inventory full: (\d+) (.+?)(?:;|$)/;
-
-const fmt = (ms: number) => {
-    const s = Math.round(ms / 1000);
-    return s < 120 ? `${s}s` : `${Math.round(s / 60)}m`;
-};
 
 interface Trip {
     phase: string;
@@ -116,7 +112,7 @@ function foodTrips(events: readonly LogEvent[], tasks: ReadonlyMap<string, strin
             if (trip) {
                 trip.ticks += ticks;
                 if (away) trip.away += ticks;
-                else trip.xp += Object.values((e.xpGained ?? {}) as Record<string, number>).reduce((n, v) => n + v, 0);
+                else trip.xp += Object.values(xpGainedOf(e)).reduce((n, v) => n + v, 0);
             }
             if (!BANK_TASKS.has(task) || e.status !== 'done') continue;
             // two visits with no work between are one
@@ -130,11 +126,7 @@ function foodTrips(events: readonly LogEvent[], tasks: ReadonlyMap<string, strin
 const pct = (n: number) => Math.round(n * 100);
 
 function foodFinding(events: readonly LogEvent[], plan: string): Finding | null {
-    const start = events.find(e => e.type === 'start');
-    const tasks = new Map(
-        ((start?.phases as { phase: string; task: string }[] | undefined) ?? []).map(p => [p.phase, p.task]),
-    );
-    const last = foodTrips(events, tasks).slice(-STARVED_RUNS);
+    const last = foodTrips(events, tasksOf(events)).slice(-STARVED_RUNS);
     if (last.length < STARVED_RUNS) return null;
     if (!last.every(t => t.took >= FOOD_MIN && t.back >= FOOD_UNUSED * t.took && t.away >= AWAY_SHARE * t.ticks))
         return null;
@@ -164,7 +156,7 @@ function haulFinding(events: LogEvent[], plan: string): Finding | null {
             signal: 'short-trip',
             plan,
             key: `short-trip:${phase}`,
-            evidence: `${phase} filled the pack ${STARVED_RUNS} times running with only ${last.map(t => t.haul).join(' and ')} ${latest.what} (a pack is ${PACK_SLOTS}${latest.free === null ? '' : `; ${latest.free} slots were free`}); the latest trip spent ${fmt(latest.overheadMs)} outside the ${fmt(latest.gatherMs)} gather: clear the pack or bank nearer`,
+            evidence: `${phase} filled the pack ${STARVED_RUNS} times running with only ${last.map(t => t.haul).join(' and ')} ${latest.what} (a pack is ${PACK_SLOTS}${latest.free === null ? '' : `; ${latest.free} slots were free`}); the latest trip spent ${durationText(latest.overheadMs)} outside the ${durationText(latest.gatherMs)} gather: clear the pack or bank nearer`,
             detail: {
                 phase,
                 hauls: last.map(t => t.haul),
@@ -180,7 +172,6 @@ function haulFinding(events: LogEvent[], plan: string): Finding | null {
 
 /** Phase runs listed in a digest. */
 const DIGEST_RUNS = 8;
-const clock = (t: number) => new Date(t).toISOString().slice(11, 16);
 
 /**
  * A compact read of a live run for a periodic check-in: the last phase runs, the pack at the latest selection, where
@@ -190,8 +181,7 @@ const clock = (t: number) => new Date(t).toISOString().slice(11, 16);
 export function digest(events: LogEvent[], now: number, windowMs: number, tickMs: number | undefined): string[] {
     const start = events.find(e => e.type === 'start');
     const plan = String(start?.plan ?? '?');
-    const tasks = new Map<string, string>();
-    for (const p of (start?.phases as { phase: string; task: string }[] | undefined) ?? []) tasks.set(p.phase, p.task);
+    const tasks = tasksOf(events);
     const gameMin = (ms: number) => Math.round(gameMs(ms, tickMs ?? BASE_TICK_MS) / 60_000);
     const from = Math.max(now - windowMs, start?.t ?? 0);
     const lines = [`digest ${plan}: last ${gameMin(now - from)} ${tickMs === undefined ? 'wall' : 'game'}-min`];
@@ -199,12 +189,10 @@ export function digest(events: LogEvent[], now: number, windowMs: number, tickMs
     const ends = events.filter(e => e.type === 'phase-end');
     lines.push(`  last ${Math.min(ends.length, DIGEST_RUNS)} phase runs:`);
     for (const e of ends.slice(-DIGEST_RUNS)) {
-        const xp = Object.entries((e.xpGained ?? {}) as Record<string, number>)
-            .map(([k, v]) => `${k} +${v}`)
-            .join(', ');
+        const xp = gainedText(xpGainedOf(e));
         const haul = FULL_REASON.exec(String(e.reason ?? ''));
         lines.push(
-            `    ${clock(e.t)} ${String(e.phase)} ${String(e.status)} ${fmt(Number(e.durationMs) || 0)}${haul ? ` haul ${haul[1]} ${haul[2]}` : ''}${xp ? ` [${xp}]` : ''}: ${String(e.reason ?? '').slice(0, 90)}`,
+            `    ${clock(e.t)} ${String(e.phase)} ${String(e.status)} ${durationText(Number(e.durationMs) || 0)}${haul ? ` haul ${haul[1]} ${haul[2]}` : ''}${xp ? ` [${xp}]` : ''}: ${String(e.reason ?? '').slice(0, 90)}`,
         );
     }
 
@@ -244,9 +232,7 @@ export function digest(events: LogEvent[], now: number, windowMs: number, tickMs
         );
 
     const xp: Record<string, number> = {};
-    for (const e of ends)
-        if (e.t > from)
-            for (const [k, v] of Object.entries((e.xpGained ?? {}) as Record<string, number>)) xp[k] = (xp[k] ?? 0) + v;
+    for (const e of ends) if (e.t > from) for (const [k, v] of Object.entries(xpGainedOf(e))) xp[k] = (xp[k] ?? 0) + v;
     if (tickMs === undefined) lines.push('  xp per game-hour: unknown (tick length not measured)');
     else {
         const hours = gameMs(now - from, tickMs) / 3_600_000;

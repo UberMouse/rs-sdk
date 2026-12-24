@@ -1,7 +1,7 @@
 // The report of a route leg that has ended: how far it is over its figure (lib/leg-pace.ts), and where the difference went. Not
 // an alarm: the leg is over, and what it says is for the next run. Pure; leg-report-logs.ts reads the files.
+import { type LogEvent, phasesOf, xpGainedOf } from './run-logs';
 import { type LegPace, legFigure, type Mark, PACE_REFERENCE, type PaceReference, ticksOn } from './leg-pace';
-import type { LogEvent } from './run-watchdog';
 import { BANK_TASKS, IDLE_TASKS, TRAVEL_TASKS } from './time-share';
 
 /** A leg is said when it took this many ticks more than its figure, and REPORT_SHARE of the figure more. */
@@ -58,7 +58,7 @@ export function troubleOf(events: readonly LogEvent[], outcome?: LegOutcome): st
     const what = r?.deadEnd ? `dead end ${String(r.deadEnd)}` : code ? String(code) : status;
     const last = events.findLast(e => e.type === 'phase-end');
     if (!last || last.status === 'done') return what;
-    const phases = (events.find(e => e.type === 'start')?.phases ?? []) as { phase: string; task: string }[];
+    const phases = phasesOf(events);
     const task = phases.find(p => p.phase === last.phase)?.task ?? '?';
     const refused = REFUSED.exec(String(last.reason))?.[1];
     return `${what}, last ${String(last.phase)} (${task}${refused ? `: ${refused}` : ''})`;
@@ -71,7 +71,7 @@ const samePlace = (a: LogEvent, b: LogEvent) =>
     JSON.stringify(a.inventory) === JSON.stringify(b.inventory);
 
 export function partsOf(t: Try): LegParts {
-    const phases = (t.events.find(e => e.type === 'start')?.phases ?? []) as { phase: string; task: string }[];
+    const phases = phasesOf(t.events);
     const tasks = new Map(phases.map(p => [p.phase, p.task]));
     const out: LegParts = { road: 0, still: 0, failed: 0, work: 0 };
     let open: LogEvent | null = null;
@@ -98,7 +98,7 @@ export function partsOf(t: Try): LegParts {
             open = e.type === 'phase-start' ? e : null;
             continue;
         }
-        const gained = Object.values((e.xpGained ?? {}) as Record<string, number>).some(v => v > 0);
+        const gained = Object.values(xpGainedOf(e)).some(v => v > 0);
         made ||= gained;
         if (e.status !== 'done' && !gained && !IDLE_TASKS.has(tasks.get(String(e.phase)) ?? '')) out.failed += ticks;
         else book(open, ticks, reportsOf(open));

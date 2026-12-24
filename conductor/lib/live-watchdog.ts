@@ -4,65 +4,20 @@
 // its lines, as `tools/watchdog.ts --digest-every` prints it) prints here too, every `digestEveryMin` game minutes, so
 // a runner reads it from its own run's output. The external tool stays for what needs another process: a crash of this
 // process itself.
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { DANGER_INTERVAL_MS } from './danger-watch';
 import type { LegEstimator } from './detour';
-import { DANGER_INTERVAL_MS, dangerFinding, dangerLogFile, loadDangerSamples } from './danger-watch';
-import type { PaceInput } from './leg-pace';
-import { loadPace } from './leg-pace-logs';
-import { loadLootSamples } from './loot-watch';
 import { digest } from './run-efficiency';
+import { readEvents } from './run-logs';
 import type { MethodRate } from './run-rate';
-import { PLAN_LOG } from './run-logs';
+import { check, type Finding } from './run-watchdog';
 import { BASE_TICK_MS, logTickMs, wallMs } from './tick-rate';
-import {
-    check,
-    historyOf,
-    lastPhaseEvent,
-    parseNdjson,
-    type Finding,
-    type HistoryEntry,
-    type LogEvent,
-} from './run-watchdog';
 import { errMessage } from './util';
+import { dangerNow, watchLogs } from './watch-logs';
 
 /** How often the live watchdog checks the plan's log (wall clock, as the external tool's --interval). */
 export const LIVE_WATCHDOG_INTERVAL_MS = 60_000;
 /** Game minutes between digests unless `--digest-every` says otherwise. */
 export const DEFAULT_DIGEST_EVERY_MIN = 10;
-
-/** The events of an ndjson log; none for a file that is missing or being rewritten. */
-export function readEvents(file: string): LogEvent[] {
-    try {
-        return parseNdjson(readFileSync(file, 'utf8'));
-    } catch {
-        return [];
-    }
-}
-
-/**
- * Finished phase runs of every plan log of every bot under `runsRoot` (`conductor/runs`), for the overrun baseline.
- * `cache` holds finished logs by file, so each is read once; a log still being written is read again next time.
- */
-export function loadHistory(runsRoot: string, cache: Map<string, HistoryEntry[]>): HistoryEntry[] {
-    if (!existsSync(runsRoot)) return [];
-    for (const bot of readdirSync(runsRoot)) {
-        const dir = join(runsRoot, bot);
-        let files: string[];
-        try {
-            files = readdirSync(dir).filter(f => PLAN_LOG.test(f));
-        } catch {
-            continue;
-        }
-        for (const f of files) {
-            const file = join(dir, f);
-            if (cache.has(file)) continue;
-            const events = readEvents(file);
-            if (events.some(e => e.type === 'result')) cache.set(file, historyOf(file, events));
-        }
-    }
-    return [...cache.values()].flat();
-}
 
 /** A digest block's first line: `DIGEST <bot>`, with ` leg <name>` for a route leg's plan. */
 export const digestHead = (bot: string, leg?: string): string =>
@@ -114,11 +69,10 @@ export function startLiveWatchdog(o: LiveWatchdogOptions): LiveWatchdog {
     const now = o.now ?? Date.now;
     const seen = new Set<string>();
     const lines: string[] = [];
-    const cache = new Map<string, HistoryEntry[]>();
+    const fromLogs = watchLogs(o.runsRoot);
     let broken = false;
     const startedAt = now();
     let lastDigestAt = startedAt;
-    let pace: PaceInput | undefined;
     let unread = false;
 
     const report = (findings: Finding[]): string[] => {
@@ -144,28 +98,19 @@ export function startLiveWatchdog(o: LiveWatchdogOptions): LiveWatchdog {
         try {
             o.beforeCheck?.();
             const events = readEvents(o.planFile);
-            const last = lastPhaseEvent(events);
-            const phaseFile = last?.type === 'phase-start' ? String(last.logFile) : undefined;
-            const dangerFile = dangerLogFile(events);
-            // the first recording is a few seconds behind
-            if (!pace || pace.guessed) pace = loadPace(o.planFile, events);
-            if (pace.guessed && !unread && events.some(e => e.type === 'phase-end')) {
+            const logs = fromLogs(o.planFile, events);
+            if (logs.pace?.guessed && !unread && events.some(e => e.type === 'phase-end')) {
                 unread = true;
                 console.error("run-task: the account's XP is not recorded, its pace is counted from what it gains");
             }
-            const findings = check({
-                events,
-                ...(phaseFile && { phaseEvents: readEvents(phaseFile) }),
-                ...(phaseFile && { loot: loadLootSamples(phaseFile) }),
-                ...(dangerFile && { danger: loadDangerSamples(dangerFile) }),
-                pace,
-                planFile: o.planFile,
-                history: loadHistory(o.runsRoot, cache),
-                ...(o.estimate && { estimate: o.estimate }),
-                ...(o.methodRate && { methodRate: o.methodRate }),
-                now: now(),
-            });
-            return report(findings);
+            return report(
+                check({
+                    ...logs,
+                    ...(o.estimate && { estimate: o.estimate }),
+                    ...(o.methodRate && { methodRate: o.methodRate }),
+                    now: now(),
+                }),
+            );
         } catch (e) {
             return failed(e);
         }
@@ -173,9 +118,7 @@ export function startLiveWatchdog(o: LiveWatchdogOptions): LiveWatchdog {
 
     const danger = (): string[] => {
         try {
-            const events = readEvents(o.planFile);
-            const file = dangerLogFile(events);
-            const finding = file && dangerFinding(events, loadDangerSamples(file), now());
+            const finding = dangerNow(readEvents(o.planFile), now());
             return finding ? report([finding]) : [];
         } catch (e) {
             return failed(e);

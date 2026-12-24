@@ -14,13 +14,14 @@
 // from the game messages (lib/poison.ts) and is an approximation. It does not use that module's POISON_LASTS_TICKS or
 // its renewal by later hits: this is an alarm that a bot is dying now, so a poison message counts for the short
 // DANGER_POISON_TICKS only (later damage shows as losing HP anyway) rather than flag a poison long worn off.
+import { type LogEvent, tasksOf } from './run-logs';
 import { closeSync, openSync, readSync, statSync } from 'node:fs';
 import { constants, gunzipSync } from 'node:zlib';
 import { type Header, RECORDING_VERSION, recordingFile } from '../core/drivers/recording';
 import type { BotWorldState, InventoryItem } from '../../sdk/types';
 import { isFood } from './interrupts';
 import { ANTIPOISON_MESSAGE, DEATH_MESSAGE, lastSystemMessage, POISONED_MESSAGE } from './poison';
-import type { Finding, LogEvent } from './run-watchdog';
+import type { Finding } from './run-watchdog';
 
 /** HP at or below this fraction of max, with no food, is the danger line (the low-HP guard eats below one half). */
 export const DANGER_HP_FRACTION = 0.4;
@@ -288,8 +289,7 @@ export function dangerFinding(
     if (!e) return null;
     const name = String(phase.phase);
     const runId = String(phase.runId);
-    const task =
-        (start.phases as { phase: string; task: string }[] | undefined)?.find(p => p.phase === name)?.task ?? '?';
+    const task = tasksOf(events).get(name) ?? '?';
     const ended = events.some(x => x.type === 'phase-end' && x.runId === phase.runId);
     const why = [e.inCombat && 'in combat', e.poisoned && 'poisoned'].filter(Boolean).join(', ') || 'losing HP';
     return {

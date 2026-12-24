@@ -1,15 +1,17 @@
+import { parseEvents } from '../../lib/run-logs';
+import { loadHistory } from '../../lib/watch-logs';
 import { describe, expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { resetLootCache } from '../../lib/loot-watch';
-import { loadHistory, startLiveWatchdog } from '../../lib/live-watchdog';
-import { check, parseNdjson, SIGNALS } from '../../lib/run-watchdog';
+import { startLiveWatchdog } from '../../lib/live-watchdog';
+import { check, SIGNALS } from '../../lib/run-watchdog';
 
 // The waterfall fish/bank loop (conductor4, 2026-12-20): a loop finding at the third cycle, as run-watchdog.test.ts pins.
 const WATERFALL = '2026-12-20T03-34-22-087Z-plan-waterfall-quest.ndjson';
-const events = parseNdjson(readFileSync(join(import.meta.dir, '../fixtures/watchdog', WATERFALL), 'utf8')).filter(
+const events = parseEvents(readFileSync(join(import.meta.dir, '../fixtures/watchdog', WATERFALL), 'utf8')).filter(
     e => e.type !== 'result' && e.type !== 'source',
 );
 const LINE = /^WATCHDOG \S+ (loop|stall|idle|overrun|short-trip|unmeasured|detour|visible-not-taken|danger) \S+ .+$/;

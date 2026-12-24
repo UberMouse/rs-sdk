@@ -10,9 +10,9 @@
 //
 // Pure: events or numbers in, numbers out. The plan runner adds each run's ticks as it ends (`addRun`); the offline
 // tools (`tools/time-share.ts`) read the same from a finished plan log (`shareOfLog`).
+import { type LogEvent, tasksOf, xpGainedOf } from './run-logs';
 import { BASE_TICK_MS, logTickMs } from './tick-rate';
 import { LONG_LEG_TICKS } from './detour';
-import type { LogEvent } from './run-watchdog';
 
 export const SHARE_KINDS = ['work', 'travel', 'bank', 'idle'] as const;
 export type ShareKind = (typeof SHARE_KINDS)[number];
@@ -95,8 +95,7 @@ export function shareOfLog(events: readonly LogEvent[]): {
     exact: boolean;
 } {
     const start = events.find(e => e.type === 'start');
-    const tasks = new Map<string, string>();
-    for (const p of (start?.phases as { phase: string; task: string }[] | undefined) ?? []) tasks.set(p.phase, p.task);
+    const tasks = tasksOf(events);
     const tickMs = logTickMs(events) ?? BASE_TICK_MS;
     const share = emptyShare();
     const by = new Map<string, PhaseShare>();
@@ -113,7 +112,7 @@ export function shareOfLog(events: readonly LogEvent[]): {
         p.runs++;
         p.ticks += ticks;
         addRun(p.share, run);
-        p.xp += Object.values((e.xpGained ?? {}) as Record<string, number>).reduce((n, v) => n + v, 0);
+        p.xp += Object.values(xpGainedOf(e)).reduce((n, v) => n + v, 0);
         by.set(phase, p);
     }
     const total = resultOf(share);

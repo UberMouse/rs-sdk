@@ -20,9 +20,8 @@ import type { PaceReference } from '../lib/leg-pace';
 import { besidePlan, loadPace } from '../lib/leg-pace-logs';
 import { startRateOf } from '../lib/method-rate';
 import { loadLootSamples } from '../lib/loot-watch';
-import { readEvents } from '../lib/live-watchdog';
-import { historyOf, type LogEvent } from '../lib/run-watchdog';
-import { PLAN_LOG } from '../lib/run-logs';
+import { historyOf } from '../lib/run-watchdog';
+import { type LogEvent, PLAN_LOG, readEvents } from '../lib/run-logs';
 import { fail, parseCli } from '../lib/util';
 import { alarmVerdicts, historyBefore, replayRun, type ReplayedRun, scoreSignals } from './lib/watchdog-replay';
 

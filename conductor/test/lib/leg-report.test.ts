@@ -1,7 +1,7 @@
+import type { LogEvent } from '../../lib/run-logs';
 import { describe, expect, test } from 'bun:test';
 import type { Mark, PaceReference } from '../../lib/leg-pace';
 import { type EndedLeg, legReport, partsOf, troubleOf, type Try } from '../../lib/leg-report';
-import type { LogEvent } from '../../lib/run-watchdog';
 
 const PHASES = [
     { phase: 'go', task: 'travel' },

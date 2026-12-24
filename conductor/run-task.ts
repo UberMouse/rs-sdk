@@ -30,6 +30,7 @@
 // First, so a fast stack's clock is set before anything reads the time.
 // oxlint-disable-next-line import/no-unassigned-import -- run for its effect
 import './local/clock/run';
+import { clock } from './lib/run-logs';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type BotSDK, deriveGatewayUrl } from '../sdk/index';
@@ -95,7 +96,6 @@ import { ironmanWatch, readIronmanStatus } from './lib/ironman-status';
 import { auditPurchases } from './lib/shop-audit';
 import { openShopLedger, shopLedgerPath } from './lib/shop-ledger';
 import { xpRateWatch } from './lib/xp-rate';
-import { clock } from './lib/run-watchdog';
 import { exposedBy } from './lib/exposure';
 import { closeWhenSilent, legMayLogOut, routeEndLeaves, settleCut, signalEpilogue } from './lib/leaving';
 import { newPlanLegHandles, type PlanLegHandles, runPlanLeg } from './lib/plan-leg';

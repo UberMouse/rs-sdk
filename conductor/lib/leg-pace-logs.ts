@@ -5,8 +5,7 @@ import { basename, dirname, join } from 'node:path';
 import { constants, gunzipSync } from 'node:zlib';
 import { recordingFile } from '../core/drivers/recording';
 import { type Mark, marksOf, PACE_REFERENCE, type PaceInput, type Task } from './leg-pace';
-import { PLAN_LOG } from './run-logs';
-import { type LogEvent, parseNdjson } from './run-watchdog';
+import { type LogEvent, parseEvents, PLAN_LOG, xpGainedOf } from './run-logs';
 import { BASE_TICK_MS, logTickMs } from './tick-rate';
 
 /** The first state is whole in this much of a recording (compressed): some 20 KB of text. */
@@ -38,7 +37,7 @@ export function firstXp(phaseLogFile: string): Record<string, number> | undefine
 /** Lines worth parsing: a plan's log holds megabytes of selections. */
 const WANTED = /"type":"(start|source|phase-start|phase-end|slayer|watchdog|result)"/;
 export const paceEvents = (text: string): LogEvent[] =>
-    parseNdjson(
+    parseEvents(
         text
             .split('\n')
             .filter(l => WANTED.test(l.slice(0, 80)))
@@ -46,7 +45,7 @@ export const paceEvents = (text: string): LogEvent[] =>
     );
 
 export const progressOf = (text: string): LogEvent[] =>
-    parseNdjson(
+    parseEvents(
         text
             .split('\n')
             .filter(l => l.slice(0, 80).includes('"type":"progress"'))
@@ -82,8 +81,7 @@ export function startXpOf(planFile: string, events: readonly LogEvent[]): Record
             if (xp) return Object.fromEntries(Object.entries(xp).map(([k, v]) => [k, v - (gained[k] ?? 0)]));
             if (++runs === FIRST_RUNS) return undefined;
         } else if (e.type === 'phase-end')
-            for (const [k, v] of Object.entries((e.xpGained ?? {}) as Record<string, number>))
-                gained[k] = (gained[k] ?? 0) + v;
+            for (const [k, v] of Object.entries(xpGainedOf(e))) gained[k] = (gained[k] ?? 0) + v;
     return undefined;
 }
 

@@ -1,3 +1,4 @@
+import type { LogEvent } from '../../lib/run-logs';
 import { describe, expect, test } from 'bun:test';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -19,7 +20,7 @@ import {
     UNMEASURED_TICKS,
     withoutExpectation,
 } from '../../lib/leg-pace';
-import { check, type LogEvent } from '../../lib/run-watchdog';
+import { check } from '../../lib/run-watchdog';
 import { KIND_YIELD, REFERENCE_XP_PER_TICK, TURAEL_TASK } from '../../lib/slayer/yield';
 import { xpForLevel } from '../../lib/xp';
 
