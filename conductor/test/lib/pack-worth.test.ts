@@ -170,8 +170,18 @@ describe("the route's legs against what is worth nothing", () => {
         const alone = coinsAhead([leg], leg, v);
         expect(alone).toBe(43_000);
         expect(coinsAhead(route.legs, leg, v)).toBeGreaterThan(alone);
-        // a leg before it is no matter of its
-        expect(coinsAhead(route.legs, leg, v)).toBe(coinsAhead(route.legs.slice(route.legs.indexOf(leg)), leg, v));
+        // one put off before it is still to be paid, one done is not
+        const after = route.legs.slice(route.legs.indexOf(leg));
+        const putOff = {
+            ...route.legs[0]!,
+            name: 'put-off',
+            until: () => false,
+            coins: 0,
+            spends: 76_000,
+            refills: false,
+        };
+        expect(coinsAhead([putOff, ...after], leg, v)).toBe(coinsAhead(after, leg, v) + 76_000);
+        expect(coinsAhead([{ ...putOff, until: () => true }, ...after], leg, v)).toBe(coinsAhead(after, leg, v));
     });
 
     test('and are worked out for every leg, on an account with nothing and with the bank unseen', () => {

@@ -330,10 +330,12 @@ export const untilOf =
 const takes = (leg: Leg, view: PlanView): number =>
     leg.refills ? 0 : statedCoins(leg.coins, view) + statedCoins(leg.spends, view);
 
-/** `PlanView.purse.ahead` for a run of `leg`: what it and every leg still to be done may take, at emptied shelves. */
+/**
+ * `PlanView.purse.ahead` for a run of `leg`: what it and every other leg still to be done may take, at emptied shelves. Those
+ * before it too: put off (`--go-on`), they are played later.
+ */
 export const coinsAhead = (legs: readonly Leg[], leg: Leg, view: PlanView): number =>
     legs
-        .slice(legs.indexOf(leg))
         .filter(l => l === leg || (l.skip === undefined && known(l.until, view) !== true))
         .reduce((sum, l) => sum + takes(l, view), 0);
 

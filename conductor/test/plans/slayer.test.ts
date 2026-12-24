@@ -3524,6 +3524,52 @@ describe("Ashes and what else nobody needs more of (the public run's Blue dragon
         expect(chosen(chaeldar, view({ ...short, at: [2900, 3420] }))).toStartWith('fight');
         expect(chosen(chaeldar, view({ ...short, bankItems: undefined, bankFish: undefined }))).not.toBe('topup');
     });
+    test('the stop leaves what the way into the spot takes, and does not count it as a slot to free', () => {
+        const bow = ['Magic shortbow', ['Iron arrow', 400]] as (string | [string, number])[];
+        const pack = [...DRAGONS_PACK, ...bow, ...tunas(5), ...Array.from({ length: 8 }, () => 'Emerald')];
+        const monkeys = { ...DRAGONS_LANDED, task: 'Monkeys', kills: 40, pack, bankItems: DRAGONS_BANK };
+        const { depositAllExcept } = slayerRules(chaeldarSpec).passParams(view(monkeys));
+        expect(depositAllExcept).toContain('Magic shortbow');
+        expect(depositAllExcept).toContain('Iron arrow');
+        expect(depositAllExcept).not.toContain('Emerald');
+        // three emeralds and the bow make no four slots
+        const few = view({
+            ...monkeys,
+            pack: [...DRAGONS_PACK, ...bow, ...tunas(12), ...Array.from({ length: 3 }, () => 'Emerald')],
+        });
+        expect(few.free).toBe(0);
+        expect(slayerRules(chaeldarSpec).passedBank(few)).toBeUndefined();
+    });
+    test('at a bank that stays shut or is full a top-up fails twice in an assignment, and many of them do not end the plan', () => {
+        const p = phaseOf(chaeldar, 'topup');
+        expect(p.maxFails).toBeGreaterThanOrEqual(100);
+        // an ordinary top-up: under its share of the trip's fish
+        const o: Opts = {
+            task: 'hellhounds',
+            combat: 120,
+            key: true,
+            kills: 60,
+            at: [3201, 3172],
+            level: 0,
+            fish: 4,
+            bankFish: 200,
+            prayer: { points: 60, level: 80 },
+        };
+        expect(slayerRules(chaeldarSpec).topUpDue(view(o))).toBe(true);
+        const counts: Record<string, number> = {};
+        let last: Opts['last'];
+        const picks: string[] = [];
+        for (let i = 0; i < 12; i++) {
+            const v = view({ ...o, counts, last });
+            const name = chosen(chaeldar, v)!;
+            picks.push(name);
+            const status = name === 'topup' ? ('failed' as const) : ('done' as const);
+            for (const counted of phaseOf(chaeldar, name).counts?.({ status } as never, v) ?? [])
+                counts[counted] = (counts[counted] ?? 0) + 1;
+            last = { phase: name, status };
+        }
+        expect(picks.filter(n => n === 'topup')).toHaveLength(2);
+    });
     test('and passed by when the fish at hand are enough: the Ashes make the room', () => {
         const enough = {
             ...DRAGONS_LANDED,
@@ -3574,8 +3620,26 @@ describe('the Leaf-bladed spear waits in the bank for its next task (the public 
         expect(spear).toBeLessThan(withdraw.findIndex(isFood));
         // no coins at all: the banked one makes the task doable
         expect(chosen(chaeldar, view({ ...turoth, bankItems: { ...bankItems, Coins: 0 } }))).toBe('restock');
-        const after = view({ ...turoth, last: { phase: 'restock', status: 'done' } });
-        expect(['wield-dramen', 'gear-coins', 'gear-buy']).toContain(chosen(chaeldar, after)!);
+        const { counts, onFail } = phaseOf(chaeldar, 'restock');
+        const endOf = (status: 'done' | 'failed', v = view(turoth)) => [{ status } as never, v] as const;
+        expect(counts!(...endOf('done'))).toContain('gear-fetched:0');
+        const after = { ...turoth, last: { phase: 'restock', status: 'done' as const } };
+        const buys = ['wield-dramen', 'gear-coins', 'gear-buy'];
+        expect(buys).toContain(chosen(chaeldar, view({ ...after, counts: { 'gear-fetched:0': 1 } }))!);
+        // a restock that opened a bank unseen before, and so asked for no spear, is followed by one that does
+        expect(chosen(chaeldar, view(after))).toBe('restock');
+        // a failed one is tried again and nothing bought, nor the task rerolled for want of its price
+        expect(counts!(...endOf('failed'))).not.toContain('gear-fetched:0');
+        expect((onFail as (...a: unknown[]) => string)(...endOf('failed'))).toBe('retry');
+        expect((onFail as (...a: unknown[]) => string)(...endOf('failed', view(o)))).toBe('continue');
+        for (const Coins of [60_000, 20_000]) {
+            const failed = {
+                ...turoth,
+                bankItems: { ...bankItems, Coins },
+                last: { phase: 'restock', status: 'failed' as const },
+            };
+            expect(chosen(chaeldar, view(failed)), `${Coins} coins`).toBe('restock');
+        }
     });
 });
 

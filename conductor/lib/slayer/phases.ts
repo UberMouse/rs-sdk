@@ -439,10 +439,13 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
         (r.foodLow(v) && bankHasFood(v)) ||
         // Too few fish anywhere and away from the bank: walk there, where the plan ends on the shortage.
         (r.foodLow(v) && r.fishShort(v) && !r.atRestockBank(v)) ||
-        (r.wayInDue(v) && restockLoopGuard(v));
+        (r.wayInDue(v) && restockLoopGuard(v)) ||
+        // bounded by the count of a `done` one and the phase's `maxFails`
+        r.gearFetchDue(v);
     /** Counts a recovery's bank trip as made, whatever way it ended, and a failed trip made for the runes alone. */
     const restockCounts = (res: EndedRun, v: PlanView) => [
         ...(r.recovering(v) ? ['recovered'] : []),
+        ...(res.status === 'done' && r.gearFetchDue(v) ? [r.gearFetchedKey(v)] : []),
         ...(res.status === 'failed' && !restockForOther(v) && r.runesDue(v) ? [RUNE_TRIP_FAILED] : []),
     ];
     // Due for: recovery, low food, the way-in carry, or runes missing from the pack.
@@ -1016,9 +1019,14 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
                 (r.topUpDue(v) || (!restockDue(v) && r.passedBank(v) !== undefined)) &&
                 !v.lastDone(RESTOCK_PHASE, 'topup') &&
                 !v.lastFailed('topup'),
-            counts: (_res, v) => [r.passKey(v)],
+            // One stop in passing and TOPUP_TRIES failed top-ups an assignment (`topUpFailedKey`) are the bound: the tasks between two
+            // failures do not reset the plan's count of them.
+            counts: (res, v) => [
+                r.passKey(v),
+                ...(res.status !== 'done' && r.topUpDue(v) ? [r.topUpFailedKey(v)] : []),
+            ],
             onFail: 'continue',
-            maxFails: 2,
+            maxFails: 100,
         }),
     );
     if (quests) phases.push(...towerPhases(r));
@@ -1028,7 +1036,8 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
             keeps: KEEP,
             when: restockDue,
             counts: restockCounts,
-            onFail: 'continue',
+            // The gear is fetched before anything else for the task can go on: skipped, no phase may be left.
+            onFail: (_res, v) => (r.gearFetchDue(v) ? 'retry' : 'continue'),
             maxFails: 3,
         }),
         // An island spot, stocked and ready on the mainland: the boat over (its fare is in the pack: `carryDue`).

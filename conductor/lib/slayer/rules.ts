@@ -211,6 +211,8 @@ const LOST_MARGIN = 2;
 const FLICK_TRIP_POINTS = 10;
 /** A flicked fight's departure is worth a bank trip only when the pack is at least this many fish short. */
 const TOPUP_MIN_SHORT = 4;
+/** Failed top-ups in one assignment (a bank that stays shut, or full) after which it is fought on the fish at hand. */
+const TOPUP_TRIES = 2;
 /** And only under this share of the restock's amount: a few fish short of a full load must not send every new task to the bank. */
 const TOPUP_UNDER_SHARE = 2 / 3;
 /** `fishForHp`, with `onlyFish` over the fish alone: it counts every food in the pack as staying, and kebabs are not fish. */
@@ -478,9 +480,11 @@ const keepNow = (v: PlanView, s?: SlayerSpot): string[] => {
     const done = new Set([...(v.inv(DUSTY_KEY) > 0 ? [JAIL_KEY] : []), ...lootedWeapons(v), ...left]);
     return [...KEEP.filter(i => !done.has(i)), ...extrasWanted(v)];
 };
+/** What a stop in passing leaves in the pack beside the food: a restock's list, and what the way into the task's spot at `s` takes. */
+const passKeep = (v: PlanView, s?: SlayerSpot) => [...keepNow(v, s), ...(s?.carry ?? [])];
 /** What a stop at a bank would take out of the pack: all that a restock does not keep, the food aside. */
 const bankable = (v: PlanView, s: SlayerSpot) => {
-    const keep = keepNow(v, s);
+    const keep = passKeep(v, s);
     return v.state.inventory.filter(i => !keep.includes(i.name) && !FOOD.includes(i.name));
 };
 /** Enchanted gems beyond the one a task needs: a restock banks them. */
@@ -578,13 +582,14 @@ const drezelDue = (v: PlanView) => v.runs(DREZEL_PHASE) === 0 && v.runs(BARRIER_
 
 // --- Gear -------------------------------------------------------------------------------------------------------
 const gearHeld = (g: Gear, v: PlanView) => (g.slot === 'stack' ? v.inv(g.item) >= (g.min ?? 1) : held(v, g.item));
-/** A piece the bank is known to hold and the pack lacks: a restock fetches it, once, as `keyBanked` has it; missing after that, it is bought. */
+/** What a restock that was to fetch such a piece counts under, once it has ended `done`: with it still not held, it is bought. */
+const gearFetchedKey = (v: PlanView) => `gear-fetched:${v.runs(ASSIGN_PHASE)}`;
+/**
+ * A piece the bank is known to hold and the pack lacks: a restock fetches it. A failed one says nothing of the bank: it is tried
+ * again, within the phase's `maxFails`.
+ */
 const gearBanked = (g: Gear, v: PlanView) =>
-    LEFT_BANKED.includes(g.item) &&
-    !held(v, g.item) &&
-    (v.bank(g.item) ?? 0) > 0 &&
-    !v.lastFailed(RESTOCK_PHASE) &&
-    !v.lastDone(RESTOCK_PHASE);
+    LEFT_BANKED.includes(g.item) && !held(v, g.item) && (v.bank(g.item) ?? 0) > 0 && v.count(gearFetchedKey(v)) === 0;
 const gearCost = (g: Gear) => g.cost * (g.take ?? 1);
 /** Coins the bank may add: whatever it was last seen holding, or unknown (counts as enough). None in Morytania: the bank is beyond the barrier. */
 const bankCoins = (v: PlanView) => (inMorytania(v) ? 0 : (v.bank(COINS) ?? Infinity));
@@ -1213,6 +1218,8 @@ export function slayerRules(spec: SlayerPlanSpec) {
     const entriesKey = (key: string, v: PlanView) => `entries:${key}:${assignment(v)}`;
     /** What a stop at a bank in passing counts under, however it ends: one an assignment. */
     const passKey = (v: PlanView) => `passed-bank:${assignment(v)}`;
+    /** What a failed top-up counts under. */
+    const topUpFailedKey = (v: PlanView) => `topup-failed:${assignment(v)}`;
     /** What a failed altar trip counts under: not tried again for this assignment, but the next one must not begin at 0 points for it. */
     const altarFailedKey = (v: PlanView) => `altarFailed:${assignment(v)}`;
     /**
@@ -1450,7 +1457,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
      */
     const topUpDue = (v: PlanView) => {
         const s = spotOf(v);
-        if (!s || !ready(s, v) || !equipped(s, v)) return false;
+        if (!s || !ready(s, v) || !equipped(s, v) || v.count(topUpFailedKey(v)) >= TOPUP_TRIES) return false;
         // On an island reached by ship the bank is across the sea: the trip comes when the fish run low.
         if (s.isle && onIsle(s.isle, v)) return false;
         const n = foodN(v);
@@ -1512,7 +1519,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
         const more = s ? passFood(s, v) : 0;
         return {
             area: bankArea(passedBank(v) ?? bankNow(v)),
-            depositAllExcept: [...keepNow(v, s), ...FOOD],
+            depositAllExcept: [...passKeep(v, s), ...FOOD],
             spells: walkCasts(v),
             ...(more > 0 && { withdraw: takeFish(v, v.inv(ANY_FOOD) + more) }),
         };
@@ -1549,6 +1556,11 @@ export function slayerRules(spec: SlayerPlanSpec) {
         (spotOf(v)?.gear ?? [])
             .map(g => g.item)
             .filter(i => LEFT_BANKED.includes(i) && !held(v, i) && (v.bank(i) ?? 0) > 0);
+    /** The task is fightable with a piece of gear a restock is to fetch from the bank. */
+    const gearFetchDue = (v: PlanView) => {
+        const s = spotOf(v);
+        return s !== undefined && ready(s, v) && (s.gear ?? []).some(g => gearBanked(g, v));
+    };
     /** The `carry` items of the spots banked at `id`. */
     const carryAt = (id: BankId, v: PlanView) => [
         // A bow or the shield only for its own task: the other spots banked there want the slots for fish.
@@ -1826,7 +1838,10 @@ export function slayerRules(spec: SlayerPlanSpec) {
         passedBank,
         passParams,
         passKey,
+        topUpFailedKey,
         wayInDue,
+        gearFetchDue,
+        gearFetchedKey,
         runesDue,
         antidoteWanted,
         restockParams,
