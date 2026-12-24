@@ -1,4 +1,5 @@
-// One adult blue dragon of the Taverley Dungeon for its Dragon bones, which Toban wants (Watchtower), and out by the gate again.
+// One adult blue dragon of the Taverley Dungeon for its Dragon bones, which Toban wants (Watchtower), and up to the surface again:
+// lesser demons stand by the gate and attack whoever stops there.
 // With the Dragonfire shield worn a breath takes at most 5, and Protect from Melee stops every bite: no food was eaten in the
 // measured fights. The Dusty key comes from the plan `dusty-key`; the shield from Dragon Slayer.
 import { FOODS } from '@conductor/lib/food';
@@ -11,20 +12,22 @@ import combat from '@conductor/tasks/combat';
 const WEAPON = against('blue_dragon', { rested: true });
 const SHIELD = 'Dragonfire shield';
 const BONES = 'Dragon bones';
+/** Above the dungeon's ladder. */
+const SURFACE = { x: 2884, z: 3396 };
 const PROTECT = 'Protect from Melee';
-/** The far side of the Dusty key's gate (2924,9803), where no dragon comes. */
+/** The far side of the Dusty key's gate (2924,9803): no dragon comes there, but the lesser demons do. */
 const GATE = { x: 2927, z: 9803 };
 
 export default definePlan({
     name: 'dragon-bones',
-    description: 'one adult blue dragon behind the Dusty key gate for its Dragon bones, and out again',
-    until: v => v.inv(BONES) > 0 && v.state.player!.worldX > 2925,
+    description: 'one adult blue dragon behind the Dusty key gate for its Dragon bones, and up to the surface',
+    until: v => v.inv(BONES) > 0 && v.state.player!.worldZ < 9000,
     needs: [{ item: 'Dusty key' }, { item: SHIELD }, { item: WEAPON }],
     // held already, the bot only leaves
     needsUnless: v => v.inv(BONES) > 0,
     requires: { ...levelAtLeast('prayer', 43) },
     phases: [
-        walk('out', GATE, v => v.inv(BONES) > 0, { onFail: 'retry', maxFails: 6 }, { tolerance: 1 }),
+        walk('out', SURFACE, v => v.inv(BONES) > 0, { onFail: 'retry', maxFails: 6 }, { tolerance: 3 }),
         wear('shield', [SHIELD], v => v.worn(SHIELD) === 0, { onFail: 'retry', maxFails: 3 }),
         walk(
             'to-gate',
