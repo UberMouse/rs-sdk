@@ -1,7 +1,10 @@
 // A fresh account's opening: which pocket or ship comes next, from every place on the way, as after a restart there.
 import { describe, expect, test } from 'bun:test';
+import { join } from 'node:path';
 import plan, { FIRST_STOP_COINS, JAIL_CHAOS } from '../../plans/fresh-knights';
 import marketCoins from '../../plans/market-coins';
+import { readRecording, StateDecoder } from '../../core/drivers/recording';
+import { simulatePlan } from '../simulate';
 import { viewOf, next, paramsOf } from '../view';
 import { type World, world } from '../world';
 
@@ -95,5 +98,32 @@ describe('fresh-knights', () => {
         expect(over(FIRST_STOP_COINS, JAIL_CHAOS)).toBe(true);
         expect(over(FIRST_STOP_COINS - 1, JAIL_CHAOS)).toBe(false);
         expect(over(FIRST_STOP_COINS, JAIL_CHAOS - 1)).toBe(false);
+    });
+});
+
+// magread1, 2026-12-24T19-30-00: Magread2 on the same tile, in step, had the cake, and three such thefts ended the plan
+// `plan-idle` with nothing left to do. The states from the click to the stall full again, 9 ticks.
+describe('a theft another thief was first at', () => {
+    const states = ['lost-theft', 'lost-theft-after'].flatMap(name => {
+        const dec = new StateDecoder();
+        const file = join(import.meta.dir, `../fixtures/${name}.ticks.ndjson.gz`);
+        return readRecording(file).records.flatMap(r => (r.k === 'p' ? [dec.decode(r.d, r.x)] : []));
+    });
+    const first = states[0]!;
+
+    test('is tried again, as long as the other stays', async () => {
+        let clicks = 0;
+        const { result } = await simulatePlan(plan, {
+            timeline: [first],
+            react: (a, clicked) => {
+                if (a.type !== 'interactLoc') return undefined;
+                clicks++;
+                return s => ({ ...states.findLast(r => r.tick - first.tick <= s.tick - clicked.tick)!, tick: s.tick });
+            },
+            stops: [{ kind: 'ticks', ticks: 400 }],
+        });
+        // the 400 ticks end it, not a rail
+        expect([result.status, result.code]).toEqual(['done', undefined]);
+        expect(clicks).toBeGreaterThan(30);
     });
 });
