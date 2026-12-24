@@ -58,16 +58,23 @@ export const eating =
 
 /** The first of the overhead prayers in the prayer book: Protect from Magic, Missiles and Melee. */
 const OVERHEAD = 12;
-/** A click turns round what the prayer is when it lands, and an overhead one that goes on turns the other two off. */
+/**
+ * A click turns round what the prayer is when it lands, and an overhead one that goes on turns the other two off. What it
+ * turned to is worked out on that tick alone and held until the script shows it: not at the send, as the two clicks of a
+ * flick are sent on one tick and the second turns round what the first made.
+ */
 export const prayerClicks: React = action => {
     if (action.type !== 'togglePrayer') return undefined;
     const { prayerIndex: clicked } = action;
+    let on: boolean | undefined;
     return s => {
         const { activePrayers } = s.prayers;
-        const on = !activePrayers[clicked];
-        const after = (was: boolean, i: number) =>
-            i === clicked ? on : was && !(on && i >= OVERHEAD && clicked >= OVERHEAD);
-        return { ...s, prayers: { ...s.prayers, activePrayers: activePrayers.map(after) } };
+        on ??= !activePrayers[clicked];
+        const after = activePrayers.map((was, i) =>
+            i === clicked ? on! : was && !(on && i >= OVERHEAD && clicked >= OVERHEAD),
+        );
+        if (after.every((now, i) => now === activePrayers[i])) return s;
+        return { ...s, prayers: { ...s.prayers, activePrayers: after } };
     };
 };
 
