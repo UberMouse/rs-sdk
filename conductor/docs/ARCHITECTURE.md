@@ -52,7 +52,7 @@ branches on its `code` (declared in the task's `outcomes`), never on the reason 
 | Quest ids and tab progress                        | `conductor/lib/quests.ts`                                                                                |
 | Routes                                            | `conductor/lib/route.ts`, `conductor/routes/`                                                            |
 | Slayer                                            | `conductor/lib/slayer.ts`, `conductor/lib/slayer/`                                                       |
-| Named places (banks, furnaces, ...)               | `conductor/lib/places.ts`, `conductor/docs/named-places.md`                                              |
+| Named places (banks, furnaces, ...)               | `conductor/lib/places.ts`, [`plans.md`](plans.md) (Places by name)                                              |
 | World index the tasks read                        | `wiki/world/`, [`world-index.md`](world-index.md)                                                        |
 | Scripted-world tests                              | `conductor/test/simulate.ts`, `conductor/test/world.ts`; integration in `conductor/test/integration/`    |
 | Local stack                                       | `conductor/local/up.sh`                                                                                  |
@@ -69,8 +69,7 @@ branches on its `code` (declared in the task's `outcomes`), never on the reason 
   `until`.
 - `quest-steps.ts`: `questSteps`, a table of steps that compiles to the phase list a quest plan would write by
   hand. A stage condition (`stage(...)`, `ledger(...).at(...)`) is declared once and ANDed into the `when` of
-  every phase inside it. Design: [`refactor-r4-design.md`](refactor-r4-design.md); usage in
-  [`plans.md`](plans.md) (Quests); example `conductor/plans/gertrudes-cat.ts`. What it does not cover goes in a
+  every phase inside it. Usage: [`plans.md`](plans.md) (Quests); example `conductor/plans/gertrudes-cat.ts`. What it does not cover goes in a
   `task` or `raw` step. Most quest plans are written this way; `dorics-quest.ts`,
   `ernest-the-chicken.ts`, `goblin-diplomacy.ts`, `jungle-potion.ts`, `romeo-juliet.ts` and `witchs-potion.ts` in
   `conductor/plans/` are still hand-written phase lists under `questPlan`.

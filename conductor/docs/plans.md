@@ -603,8 +603,7 @@ lastReason }`, `recent`, the last 3 phase runs `{ phase, runId, logFile, status,
 
 A quest is a story in a fixed order, and a plan has no notion of a stage: the quest tab shows only
 none, started or done, and the client never sees the quest varp. A quest plan is written with
-`questSteps` (`conductor/plans/lib/quest-steps.ts`, design in
-[`refactor-r4-design.md`](refactor-r4-design.md)): an ordered table of steps that compiles to the
+`questSteps` (`conductor/plans/lib/quest-steps.ts`): an ordered table of steps that compiles to the
 phases a plan would hand-write, so `run-task.ts --plan`, the logs, the viewer and replay work as for
 any plan. Each stage is a condition on what the world shows (held items, the floor, the position, the
 dialog and message history, this run's phase runs), declared once on a `stage(...)` and ANDed into the
@@ -624,6 +623,21 @@ export default questSteps(ID, { // ID = 'fluffs', a key of QUESTS in lib/quests.
     ],
 });
 ```
+
+**Steps.** A step is `kind(name, ...arguments, when?, options?)`; the kinds are the exported functions of
+`quest-steps.ts` (`talk`, `use`, `mix`, `op`, `fight`, `go`, `get`, `buy`, `bank` and so on; `task` runs any catalog
+task, `raw` takes a hand-written phase). `when` is a condition function, an item name (held), `'!name'` (not held) or a
+list of those (all). An object in its place is the options: `if`, `until`, `settle`, `obtains`, `lone`, and at most one
+of `skip: n` (go on; `n` failures end the plan), `retry: n` (try again at once), `retryUnhurt: n`, `once` (the first
+failure ends the plan) and `bare`. Under a plan's `fails` a `fight` must say its own. A plain NPC, loc or item name in
+a step is matched whole and regex-escaped; a leading `^` or a RegExp keeps a pattern. Spots are tuples
+`[x, z, tolerance = 1, level?]`.
+
+**Stages.** `stage(cond, ...steps)` puts `cond` in front of every step's `when` (outer stages first). A ledger is a stack
+of one item with one dropped per finished step, so the count is the stage and a restart reads it back:
+`const B = ledger('Bones'); B.at(5, ...steps)`, with `ask` and `tick` bound to the item. `rep(name, n, make)` repeats a
+step under `name`, `name-b`, ... so a plan may run it twice in a row. `test/plans/quest-steps.test.ts` holds the
+compiled phases against hand-written ones.
 
 A step with no evidence the game keeps (only the dialog history or this run's phase runs) is judged
 again from scratch after a restart, so it must be harmless to repeat. `questSteps` puts the quest tab
@@ -693,7 +707,7 @@ Every fight phase at a spot with no respawn wait ends the plan, with the reason,
 ## Places by name
 
 A plan names a bank, furnace, anvil, range, altar or other service by its name in the world index where it
-would type coordinates (`conductor/lib/places.ts`; design `conductor/docs/named-places.md`):
+would type coordinates (`conductor/lib/places.ts`):
 
 ```ts
 import { place } from '@conductor/lib/places';
