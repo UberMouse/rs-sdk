@@ -28,7 +28,7 @@ export type At = NonNullable<InteractIn['at']>;
 export type Tile = NonNullable<InteractIn['tile']>;
 /** Who to talk to: the talk params that name the NPC and where to find it (`{ npc, at }`). */
 export type Who = Pick<TalkIn, 'npc' | 'npcId' | 'at'>;
-type Withdraw = NonNullable<BankIn['withdraw']>[number];
+export type Withdraw = NonNullable<BankIn['withdraw']>[number];
 type Buy = NonNullable<ShopIn['buy']>[number];
 
 /** `{ onFail: 'continue', maxFails: n }`: a phase whose failure hands the turn on, `n` in a row failing the plan. */

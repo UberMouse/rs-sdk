@@ -13,9 +13,11 @@ import { CUSTOMS_ANSWERS } from '@conductor/lib/customs';
 import { levelAtLeast } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
 import type { ChoiceSpec } from '@conductor/lib/spot';
+import { healsAfterDeath, toHeal } from '@conductor/plans/lib/after-death';
 import { at, type Who } from '@conductor/plans/lib/phases';
 import { betweenPages } from '@conductor/plans/lib/quest-moves';
 import {
+    lastDone,
     all,
     any,
     bank,
@@ -27,7 +29,6 @@ import {
     drop,
     fight,
     finished,
-    flee,
     floor,
     go,
     heard,
@@ -41,8 +42,9 @@ import {
     posZ,
     questSteps,
     ran,
+    raw,
     readJournal,
-    saidLine,
+    saidPage,
     stage,
     started,
     type Step,
@@ -56,6 +58,7 @@ import {
     worn,
     written,
 } from '@conductor/plans/lib/quest-steps';
+import { free, prayerPoints, seesLoc } from '@conductor/plans/lib/quest-facts';
 import { idCount, lvl, near, nearNpc } from '@conductor/plans/lib/view';
 import interact from '@conductor/tasks/interact';
 
@@ -76,6 +79,8 @@ const TWIGS = { T: 789, U: 790, Z: 791, O: 792 };
 const on = started(ID);
 const done = finished(ID);
 const fresh = not(begun(ID));
+/** The spirit trees carry whoever finished Tree Gnome Village past the gate and its guard. */
+const treeFriend = finished('tree');
 const level = tally(lvl);
 const bark = inv('Bark sample');
 const scroll = inv("Hazelmere's scroll");
@@ -91,9 +96,13 @@ const twigs = tally(v => Object.values(TWIGS).reduce((n, id) => n + idCount(v, i
 const armed = worn(/sword|scimitar|whip|mace|dagger|battleaxe/i);
 const hasGear = [any(armed, WEAPON), any(worn(BODY), ARMOUR_BODY), any(worn(LEGS), ARMOUR_LEGS)];
 const hasFood = inv('Swordfish').ge(MIN_FOOD);
-const geared = all(...hasGear, hasFood);
+// Its every attack is melee: with the prayer flicked, a weapon is all the fight asks for.
+const PROTECT = 'Protect from Melee';
+const canPray: Cond = v => (v.state.skills.find(x => x.name === 'Prayer')?.baseLevel ?? 0) >= 43;
+const prays = all(canPray, prayerPoints.ge(10));
+const geared = any(all(armed, prays), all(...hasGear, hasFood));
 // What the fight starts on: weapon, body and legs worn, and some food to eat.
-const readyToFight = all(armed, worn(BODY), worn(LEGS), 'Swordfish');
+const readyToFight = all(armed, any(prays, all(worn(BODY), worn(LEGS), 'Swordfish')));
 
 /** The Glough cutscene (its first page, then the Black demon spawns some 40 ticks on) is still running. */
 const cutscene: Cond = v => {
@@ -104,20 +113,40 @@ const cutscene: Cond = v => {
     return t >= 0 && v.state.tick - t < 80;
 };
 
-// Dialog markers (stage reached), each a line the game says only once that stage is passed, or the journal's word for it.
+// Dialog markers (stage reached), each words the game says only once that stage is passed, or the journal's word for it.
+// Matched on the whole page: a line may wrap within them.
 const says = (re: RegExp) => written(ID, re);
-const m30 = any(saidLine(/chief tree guardian/i), says(/Daconia rocks are killing the Grand tree/));
-const m40 = any(saidLine(/take care of this/i), says(/he blames it on humans/));
-const m50 = any(saidLine(/top level/i), says(/I can speak to Charlie|I found Charlie/));
-const m60 = any(saidLine(/better search/i), says(/agreed to search Glough's house/));
+/** Stage 10, 20: the King gives the bark again; what Hazelmere said is known without his scroll. */
+const barkDue = says(/translate what he says using the translation book/);
+const messageDue = says(/need to give the message to King Narnode/);
+const m30 = any(saidPage(/chief tree guardian/i), says(/Daconia rocks are killing the Grand tree/));
+const m40 = any(saidPage(/take care of this/i), says(/he blames it on humans/));
+const m50 = any(saidPage(/top level/i), says(/I can speak to Charlie|I found Charlie/));
+const m60 = any(saidPage(/better search/i), says(/agreed to search Glough's house/));
+const m70 = says(/found Glough's journal in/);
 // The History keeps only the last ~20 pages, so a second line stands in once Glough's default talk has pushed the first out.
-const m80 = any(saidLine(/glider pilot|shouldn't be here human/i), says(/prison but the King freed me/));
-const m100 = any(saidLine(/chest keys|toad swamp/i), says(/suggested I ask Anita|I asked Anita/));
-const m110 = any(saidLine(/odd twigs|not proof/i), says(/isn't convinced but gave me/));
-const m130 = any(heard(/grinding|pulley/i), says(/used the twigs to open a trap door/));
+const m80 = any(
+    saidPage(/glider pilot|I'm sorry again|shouldn't be here human/i),
+    says(/prison but the King freed me/),
+);
+/** The foreman's order was had, or what came after it. */
+const m90 = any(order.some, key.some, plans.some, says(/an invoice that the foreman had/));
+const m100 = any(saidPage(/chest keys|toad swamp/i), says(/suggested I ask Anita|I asked Anita/));
+const m110 = any(saidPage(/odd twigs|not proof/i), says(/isn't convinced but gave me/));
+const m130 = any(
+    heard(/grinding|pulley/i),
+    says(/used the twigs to open a trap door/),
+    did('trapdoor').some,
+    ran('demon').some,
+);
 const demonDead = says(/I defeated the Black Demon/);
-const m150 = any(saidLine(/help us search|more Daconia/i), says(/has seen the light/));
-const demonSpawned = saidLine(/set a demon on me/i);
+const m150 = any(saidPage(/help us search|more Daconia/i), says(/has seen the light/));
+const demonSpawned = saidPage(/set a demon on me/i);
+/**
+ * The King below hears of the demon and knows of none: it was gone (17 tiles off, or its 1,000 ticks) before it died, and
+ * comes again to whoever comes down the trapdoor.
+ */
+const demonLives: Cond = v => saidPage(/no time for make believe/i)(v) && v.timesDone('king-below') >= v.runs('demon');
 const demonNear: Cond = v => nearNpc(v, /^black demon$/i);
 
 // Places.
@@ -126,13 +155,15 @@ const inDungeon = all(posZ.ge(9800), posX.ge(2400), posX.le(2560));
 const onKaramja = inBox(2760, 3100, 2900, 3260);
 const inYard = inBox(2945, 3010, 3005, 3075);
 // The King below the tree and the foreman in his office go on with the talk: there the bot has followed them.
-const kfollow = any(saidLine(/not here, follow me/i), inDungeon);
+const kfollow = any(saidPage(/not here, follow me/i), inDungeon);
 const ffollow = any(
-    saidLine(/my office/i),
+    saidPage(/my office/i),
     all(inBox(2948, 2962, 3018, 3035), v => nearNpc(v, /^foreman$/i)),
 );
 // The Stronghold ground south of the Grand Tree's doors (inside the entrance fence, outside the tree).
 const SQUARE = { x: 2465, z: 3489 };
+/** Inside the Grand Tree: its ground floor, or a floor above it. */
+const inTree = any(inBox(2458, 2473, 3492, 3503, 0), all(inBox(2437, 2494, 3478, 3512), level.ge(1), level.le(3)));
 const onSquare = inBox(2380, 2500, 3390, 3491, 0);
 
 type Place = { x: number; z: number; level?: number };
@@ -146,6 +177,10 @@ const PILOT = { x: 2466, z: 3500, level: 3 };
 const CUPBOARD = { x: 2477, z: 3465, level: 1 };
 const CHEST = { x: 2482, z: 3463, level: 1 };
 const TREE = { x: 2483, z: 3465, level: 1 };
+const cupboardShut = all(
+    seesLoc('Cupboard', { at: [2476, 3465], offers: 'Open' }),
+    not(seesLoc('Cupboard', { at: [2476, 3465], offers: 'Search' })),
+);
 const PILLARS = { x: 2486, z: 3466, level: 2 };
 const TRAPDOOR = { x: 2487, z: 3465, level: 2 };
 const GATE = { x: 2943, z: 3042 };
@@ -171,21 +206,27 @@ const visit = (name: string, spot: Place, r: number, want: If, act: Act, skip?: 
         act(name, skip ? { if: here, skip } : { if: here, retry: 3 }),
         ...(tree
             ? [
-                  // A walk inside the Stronghold's fence to a spot inside the Grand Tree leaves by the entrance gate and
-                  // comes back (actions/walk.ts leaveGnomeStronghold: the tree interior is outside the fence fill), which
-                  // the guard forbids at stage 90: open the Tree Door from the square in front of it instead.
+                  // The walker counts the tree's inside as outside the fence and leaves by the entrance gate, which the
+                  // guard forbids at stage 90 (actions/walk.ts leaveGnomeStronghold): walk to the square, open the door.
+                  // Not from outside: the spirit tree sets the bot down inside the fence, and a walk to the King goes on
+                  // through the door, where one to the square leaves by the gate and comes back (275 ticks against 191).
                   op(`${name}-door`, 'Tree Door', 'Open', undefined, [not(here), onSquare, nearSquare], { skip: 6 }),
-                  go(`${name}-square`, { ...SQUARE, level: 0 }, [not(here), onSquare, not(nearSquare)], {
-                      retry: 3,
-                      tol: 1,
-                      p: { minFood: 0 },
-                  }),
+                  go(
+                      `${name}-square`,
+                      { ...SQUARE, level: 0 },
+                      [not(here), inStronghold, not(inTree), not(nearSquare), not(inDungeon)],
+                      {
+                          retry: 3,
+                          tol: 1,
+                          p: { minFood: 0 },
+                      },
+                  ),
               ]
             : []),
         go(
             `${name}-go`,
             { ...spot, level: spot.level ?? 0 },
-            [not(here), ...(tree ? [not(onSquare)] : []), ...(spot.z > 9000 ? [] : [not(inDungeon)])],
+            [not(here), ...(tree ? [any(inTree, not(inStronghold))] : []), ...(spot.z > 9000 ? [] : [not(inDungeon)])],
             { retry: 3, tol: 2, p: { minFood: 0, flee: spot === BRIMHAVEN } },
         ),
     );
@@ -217,11 +258,12 @@ const charlieTalk: Act = (name, o) =>
         o,
     );
 
-// The fifteen roots of the Grand Tree cave (loc 'Root'), searched in this order, each phase starting where the last ended.
+// The fifteen roots of the Grand Tree cave (loc 'Root'), in the order with the shortest expected search (the rock is
+// under any of them alike), each phase starting where the last ended.
 const pairs = (flat: number[]) => flat.flatMap((n, i) => (i % 2 ? [] : [[n, flat[i + 1]!] as [number, number]]));
 const ROOTS = pairs([
-    2467, 9896, 2465, 9891, 2468, 9890, 2473, 9897, 2481, 9904, 2485, 9885, 2490, 9889, 2467, 9872, 2457, 9881, 2456,
-    9886, 2455, 9874, 2443, 9878, 2439, 9881, 2444, 9893, 2452, 9893,
+    2467, 9896, 2473, 9897, 2468, 9890, 2465, 9891, 2456, 9886, 2452, 9893, 2444, 9893, 2439, 9881, 2443, 9878, 2457,
+    9881, 2455, 9874, 2467, 9872, 2485, 9885, 2490, 9889, 2481, 9904,
 ]);
 const RING = pairs([2493, 9865, 2490, 9865, 2487, 9865, 2487, 9862, 2490, 9862, 2493, 9862]);
 const nearTile =
@@ -245,7 +287,7 @@ const ring = RING.map(([x, z], k) =>
     go(
         `wait-${k}`,
         { x, z, level: 0 },
-        all(not(demonNear), cutscene, not(dialogOpen), v =>
+        all(not(demonNear), cutscene, any(ran('demon').none, demonLives), not(dialogOpen), v =>
             RING.some(r => nearTile(r, 1)(v)) ? nearTile(RING.at(k - 1), 1)(v) : k === 0,
         ),
         { skip: 12, tol: 1, p: { minFood: 0 } },
@@ -264,11 +306,10 @@ export default questSteps(ID, {
         ...levelAtLeast('defence', 20),
         ...levelAtLeast('agility', 25),
     },
-    bankNeeds: [
-        ...GEAR.map(item => ({ item })),
-        { item: 'Swordfish', count: MIN_FOOD },
-        { item: 'Coins', count: 3000 },
-    ],
+    // A weapon worn and Prayer 43 are enough for the demon; without them the bank phases before the chest name what is missing.
+    // The ship's fare; a bank without it is no end, for past the ship none is needed. `fare` asks for it before the glider.
+    bankNeeds: [{ item: 'Coins', count: 30, optional: true }],
+    healAtBank: healsAfterDeath([{ item: 'Swordfish', count: MIN_FOOD }]),
     fails: { retry: 3 },
     until: all(done, not(inDungeon)),
     steps: [
@@ -280,19 +321,26 @@ export default questSteps(ID, {
             did('start-bank').none,
             fresh,
             not(onKaramja),
+            // Six slots (the bark, the book, four twigs) and the ship's fare, with Femi's fee where she is needed: no trip.
+            any(free.lt(6), inv('Coins').lt(30), all(not(treeFriend), inv('Coins').lt(1030))),
         ]),
+        raw(toHeal),
         readJournal(ID, 'king-start'),
         // Open dialogs with no choice to make (conversations that close and reopen mid-script).
         cont('continue', [not(done), dialogOpen, v => v.state.dialog.options.length <= 1], { skip: 12 }),
         stage(
             on,
             // Spent quest items go, so the King has the four free slots for the twigs.
-            dropOne('drop-journal', "Glough's journal", [journal.some, order.some]),
-            dropOne('drop-scroll', "Hazelmere's scroll", [scroll.some, order.some]),
-            dropOne('drop-book', 'Translation book', ['Translation book', order.some]),
-            dropOne('drop-order', 'Lumber order', [order.some, key.some]),
+            stage(
+                [free.lt(4), any(order.some, key.some)],
+                dropOne('drop-journal', "Glough's journal", journal.some),
+                dropOne('drop-scroll', "Hazelmere's scroll", scroll.some),
+                dropOne('drop-book', 'Translation book', 'Translation book'),
+                dropOne('drop-order', 'Lumber order', [order.some, key.some]),
+            ),
             // --- stage 150: the rock to the King ---
-            visit('finish', KING_DEEP, 6, rock.some, king()),
+            visit('finish', KING_DEEP, 6, [rock.some, inDungeon], king()),
+            visit('finish-above', KING, 5, [rock.some, not(inDungeon)], king()),
             stage(
                 [inDungeon, rock.none],
                 stage(
@@ -312,11 +360,13 @@ export default questSteps(ID, {
                     KING_DEEP,
                     6,
                     [
-                        not(demonNear),
+                        // The killed demon lies there for some ticks: neither fought again nor waited for (58 ticks).
+                        any(not(demonNear), lastDone('demon')),
                         not(m150),
+                        not(demonLives),
                         not(demonSpawned),
                         // The demon fought, or its cutscene seen: the dialog history alone rolls over (the fight's level-ups).
-                        any(ran('demon').some, demonDead, all(saidLine(/headache/i), not(cutscene))),
+                        any(ran('demon').some, demonDead, all(saidPage(/headache/i), not(cutscene))),
                     ],
                     king([], at(2467, 9899)),
                     6,
@@ -326,7 +376,13 @@ export default questSteps(ID, {
             up(
                 'demon-again',
                 [2463, 9897, 1, 0],
-                [inDungeon, m130, not(demonDead), ran('demon').none, not(demonNear), not(saidLine(/headache/i))],
+                [
+                    inDungeon,
+                    m130,
+                    not(demonDead),
+                    not(demonNear),
+                    any(all(ran('demon').none, not(saidPage(/headache/i))), all(demonLives, not(cutscene))),
+                ],
                 { skip: 3 },
             ),
             // --- stage 130: the trapdoor and the Black demon ---
@@ -335,7 +391,15 @@ export default questSteps(ID, {
             // each missing piece on its own so a bank without it fails the plan naming it. Never after the fight began (food
             // eaten is not a reason to walk to the bank again), and only from the Stronghold: the way down has no way back.
             stage(
-                [key.some, plans.none, ran('demon').none, not(inDungeon), not(geared), inStronghold],
+                [
+                    any(key.some, m110, m130),
+                    plans.none,
+                    ran('demon').none,
+                    not(demonDead),
+                    not(inDungeon),
+                    not(geared),
+                    inStronghold,
+                ],
                 ...GEAR.map((g, i) =>
                     bank(`gear-bank-${slug(g)}`, BANK, { take: [{ item: g, count: 1 }] }, not(hasGear[i]!), {
                         retry: 1,
@@ -349,20 +413,33 @@ export default questSteps(ID, {
         ...GEAR.map(g => wear(`wear-${slug(g)}`, [`^${g}$`], g, { skip: 3 })),
         stage(
             on,
+            // Without a point the fight is refused, geared or not: spent on another demon, or left on by a run cut off.
+            stage(
+                [canPray, not(demonDead), not(m150), plans.none, twigs.none],
+                up('demon-unprayed', [2463, 9897, 1, 0], [inDungeon, m130, demonNear, prayerPoints.none], { skip: 3 }),
+                op('recharge', 'Chaos altar', 'Pray-at', [2454, 3230, 2, 0], [m130, not(inDungeon), not(prays)], {
+                    skip: 3,
+                }),
+            ),
             fight(
                 'demon',
                 'Black Demon',
                 [2482, 9866, 16],
-                [inDungeon, demonNear, any(ran('demon').some, readyToFight)],
+                [inDungeon, demonNear, not(lastDone('demon')), any(ran('demon').some, readyToFight)],
                 {
                     skip: 4,
                     p: {
                         skill: 'Strength',
+                        special: true,
                         allowMaxed: true,
                         food: ['Swordfish'],
+                        foodless: true,
+                        prayers: [PROTECT, 'Ultimate Strength'],
+                        flick: PROTECT,
                         maxLevelGap: 100,
                         respawnWaitTicks: 40,
                         stopOnDialog: false,
+                        kills: 1,
                     },
                 },
             ),
@@ -370,7 +447,7 @@ export default questSteps(ID, {
                 'trapdoor',
                 TRAPDOOR,
                 3,
-                [not(inDungeon), twigs.none, key.some, plans.none, m130],
+                [not(inDungeon), twigs.none, plans.none, m130],
                 opsLoc('Trapdoor', 'Open', { on: [2487, 3464, 2], expect: 'headache' }),
             ),
             // --- stage 120: the four twigs on the pillars T U Z O ---
@@ -384,18 +461,35 @@ export default questSteps(ID, {
             go('to-house-twigs', { ...TREE, level: 1 }, [twigs.some, floor(0)], { tol: 2, p: { minFood: 0 } }),
             // --- stage 110: the plans to the King ---
             visit('king-plans', KING, 5, plans.some, king()),
+            // A twig lost, or gone from its pillar before the last was on: with one missing he gives all four again.
+            visit('king-twigs', KING, 5, [m110, not(m130), twigs.none, plans.none], king()),
             // --- stage 100: Anita's key, the chest ---
             visit('chest', CHEST, 3, [key.some, plans.none, twigs.none, not(m110), not(m130)], (name, o) =>
                 use(name, "Glough's key", 'Closed chest', undefined, { ...o, on: [2482, 3462, 1] }),
             ),
+            // From here on the stage counts, not the order: nobody asks to see it, and Anita gives a lost key again.
             stage(
-                [order.some, key.none],
-                visit('anita', ANITA, 4, [m100, inStronghold], talksTo('Anita')),
+                [m90, key.none, plans.none, twigs.none, not(m110), not(m130)],
+                visit('anita', ANITA, 4, [m100, any(inStronghold, all(not(onKaramja), floor(0)))], talksTo('Anita')),
                 // --- stage 90: back from Karamja, Charlie names Anita ---
-                visit('charlie-anita', CHARLIE, 3, [not(m100), inStronghold], charlieTalk),
+                visit(
+                    'charlie-anita',
+                    CHARLIE,
+                    3,
+                    [not(m100), any(inStronghold, all(treeFriend, not(onKaramja), floor(0)))],
+                    charlieTalk,
+                ),
                 // Femi's cart: 1000 coins when the boxes were declined at the gate, free otherwise.
                 stage(
-                    not(inStronghold),
+                    [not(m100), not(inStronghold), not(treeFriend)],
+                    // A death took the coins and the way in with it.
+                    bank(
+                        'femi-fee',
+                        undefined,
+                        { take: [{ item: 'Coins', count: 1000 }] },
+                        [saidPage(/haven't got that much/i), inv('Coins').lt(1000), not(onKaramja)],
+                        { retry: 2 },
+                    ),
                     talk('femi-pay', { npc: '^Femi$' }, atSpot(FEMI, 6), { skip: 4, ch: ['pay'] }),
                     talk('femi-free', { npc: '^Femi$' }, atSpot(FEMI, 6), { skip: 4, ch: [] }),
                     go('to-femi', { ...FEMI, level: 0 }, [not(onKaramja), floor(0), not(atSpot(FEMI, 6))], {
@@ -404,26 +498,21 @@ export default questSteps(ID, {
                     }),
                 ),
             ),
-            op('disembark', 'Gangplank', 'Cross', undefined, [order.some, floor(1), within(2683, 3268, 6)], {
+            op('disembark', 'Gangplank', 'Cross', undefined, [m90, floor(1), within(2683, 3268, 6)], {
                 on: [2683, 3269, 1],
             }),
-            // Out of the shipyard peninsula: the walk crosses the river log (A wooden log, Cross) on its way west; jungle spiders
-            // attack there, so the walk flees on.
-            flee('cross-karamja', { x: 2850, z: 3050, level: 0 }, [order.some, onKaramja, posX.gt(2880)], {
-                retry: 3,
-                tol: 3,
-                p: { minFood: 0 },
-            }),
+            // The gate lets a player out unasked; from there the walk crosses the river log to Brimhaven.
+            op('yard-out', 'Gate', 'Open', [2945, 3041, 2], [m90, inYard]),
             visit(
                 'sail-ardougne',
                 BRIMHAVEN,
                 6,
-                [order.some, onKaramja],
+                [m90, onKaramja, not(inYard)],
                 talksTo('Customs officer', CUSTOMS_ANSWERS, { travels: true }),
             ),
             // --- stage 80: Karamja shipyard ---
             stage(
-                [order.none, inYard],
+                [not(m90), inYard],
                 talk('foreman-quiz', { npc: '^Foreman$' }, ffollow, {
                     skip: 6,
                     ch: ['no longer with us', 'worm holes', '^Anita'],
@@ -434,22 +523,46 @@ export default questSteps(ID, {
                 'shipyard-gate',
                 GATE,
                 2,
-                [order.none, onKaramja, not(inYard)],
+                [not(m90), onKaramja, not(inYard)],
                 opsLoc('Gate', 'Open', { ch: ['Glough sent me', '^Ka\\.', '^Lu\\.', '^Min\\.'] }),
             ),
             stage(
-                [journal.some, order.none],
-                visit('pilot', PILOT, 4, [m80, not(onKaramja)], talksTo('Gnome pilot', ['Take me to Karamja'])),
+                [any(journal.some, m70, m80), not(m90)],
+                // Off Karamja only the ship leads, and there is no bank there: no flight without its fare.
+                bank(
+                    'fare',
+                    BANK,
+                    v => ({
+                        take: [
+                            treeFriend(v) ? { item: 'Coins', count: 30 } : { item: 'Coins', count: 3000, upTo: true },
+                        ],
+                    }),
+                    [m80, not(onKaramja), inv('Coins').lt(30), did('fare').lt(2)],
+                ),
+                visit(
+                    'pilot',
+                    PILOT,
+                    4,
+                    [m80, not(onKaramja), inv('Coins').ge(30)],
+                    talksTo('Gnome pilot', ['Take me to Karamja']),
+                ),
                 // The arrest scene closes its dialog between pages (Glough walks off, the cell, the King): wait for the next page.
-                betweenPages('arrest-gap', 20, [not(m80), saidLine(/Guards! Guards!/), not(dialogOpen)]),
+                betweenPages('arrest-gap', 20, [not(m80), saidPage(/Guards! Guards!/), not(dialogOpen)]),
                 // --- stage 70: Glough has me jailed (the dialogs run on through `continue`) ---
                 visit('glough-arrest', GLOUGH, 4, [not(m80), not(onKaramja)], talksTo('Glough')),
             ),
             // --- stage 60: the cupboard in Glough's house ---
             stage(
-                [journal.none, order.none],
-                visit('cupboard-search', CUPBOARD, 3, m60, opsLoc('Cupboard', 'Search', { on: [2476, 3465, 1] }), 6),
-                op('cupboard-open', 'Cupboard', 'Open', undefined, [m60, atSpot(CUPBOARD, 3)], {
+                [journal.none, not(m70), not(m80), not(m90)],
+                visit(
+                    'cupboard-search',
+                    CUPBOARD,
+                    3,
+                    [m60, not(all(cupboardShut, atSpot(CUPBOARD, 3)))],
+                    opsLoc('Cupboard', 'Search', { on: [2476, 3465, 1] }),
+                    6,
+                ),
+                op('cupboard-open', 'Cupboard', 'Open', undefined, [m60, cupboardShut, atSpot(CUPBOARD, 3)], {
                     on: [2476, 3465, 1],
                     skip: 6,
                 }),
@@ -462,7 +575,7 @@ export default questSteps(ID, {
                 'translate',
                 KING,
                 5,
-                [scroll.some, not(m30), bark.none],
+                [any(scroll.some, all(messageDue, did('translate').none)), not(m30), bark.none],
                 king([
                     'I think so',
                     'None of the above',
@@ -472,6 +585,7 @@ export default questSteps(ID, {
                     'Daconia rocks will kill',
                 ]),
             ),
+            visit('king-bark', KING, 5, [barkDue, bark.none, scroll.none, not(m30), did('hazelmere').none], king()),
             visit('hazelmere', HAZELMERE, 4, bark.some, talksTo('Hazelmere')),
         ),
         // --- the start ---
@@ -482,7 +596,9 @@ export default questSteps(ID, {
             cont('king-start-gap', [kfollow, not(inDungeon), not(dialogOpen)], { skip: 12 }),
         ),
         // The King's script walks the bot back up the trapdoor after the start: wait for it.
-        cont('king-up-gap', [on, bark.some, inDungeon], { skip: 12 }),
+        cont('king-up-gap', [on, bark.some, inDungeon, ran('king-up-gap').lt(6)], { skip: 12 }),
+        // Logged out below before he did.
+        up('up-from-start', [2463, 9897, 1, 0], [on, bark.some, inDungeon], { skip: 3 }),
         stage(
             fresh,
             // The conversation runs on below the tree once the King has walked down; talking again reopens it.
