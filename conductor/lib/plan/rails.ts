@@ -91,6 +91,8 @@ export interface EndedRun {
     phaseUntil: boolean;
     /** The state the phase was chosen in. */
     before: BotWorldState;
+    /** The state as the run returned, before the settle; null when it could not be read. */
+    left: BotWorldState | null;
     /** The settled state after it; null when it could not be read. */
     after: BotWorldState | null;
     /** The plan's `progress` at the choice and on the settled state; absent for a plan without one. */
@@ -415,11 +417,13 @@ export class Rails {
     /**
      * The idle rail: the plan ends once `maxIdle` phase runs in a row were idle, or when a phase just ended done at once
      * in the state it started in, right after it ended done (chosen again and finished at once, it has nothing left to
-     * do). It ends `failed` (`plan-idle`) either way, but for a plan without an `until` whose idle runs all ended done:
+     * do; not a run that closed a dialog). It ends `failed` (`plan-idle`) either way, but for a plan without an `until` whose idle runs all ended done:
      * that one is `done`, its phases ran out of work. A plan whose `until` holds by now is left to the next selection,
      * which ends it `plan until met`. One of the plan's `deadEnds` that holds names the end, whatever the idle runs ended.
      */
-    private idled({ phase: { name }, result, before, after, progress, untilHolds, deadEnd }: EndedRun): PlanEnd | null {
+    private idled(run: EndedRun): PlanEnd | null {
+        const { result, before, left, after, progress, untilHolds, deadEnd } = run;
+        const { name } = run.phase;
         // The plan's own measure is part of the state: a stocking loop gains no XP and ends in the same places with
         // the same pack, but its bank count climbs.
         const start = `${idleSignature(before)}|${progress?.before ?? ''}`;
@@ -427,7 +431,11 @@ export class Rails {
         const isIdle = end !== null && (end === start || this.endsSinceXp.has(end));
         if (end !== null) this.endsSinceXp.add(end);
         this.idle = isIdle ? [...this.idle, { name, status: result.status, reason: result.reason }] : [];
-        const instantRepeat = result.status === 'done' && end === start && this.prevDone === name;
+        // A run that closed the dialog it found did something, though nothing the signature reads moved: the
+        // level-up box behind a scene's last page is a second run of the phase that pages them. Read as the run
+        // returned: the next box may be open by the settled state.
+        const closed = before.dialog.isOpen && left?.dialog.isOpen === false;
+        const instantRepeat = result.status === 'done' && end === start && this.prevDone === name && !closed;
         this.prevDone = result.status === 'done' ? name : null;
 
         const last = this.idle.at(-1);

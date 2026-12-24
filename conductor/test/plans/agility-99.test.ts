@@ -6,6 +6,7 @@ import { CONNECTORS, MAX_HOPS } from '../../lib/connectors';
 import { nearestWay } from '../../lib/walk-graph';
 import { world } from '../world';
 import type { EndedRun, TaskResult } from '../../lib/task';
+import { ICE_PLATEAU_WAY } from '../../lib/way';
 import plan from '../../plans/agility-99';
 import laps from '../../plans/agility-wilderness';
 
@@ -216,6 +217,10 @@ describe('plan agility-99', () => {
         expect(chosen({ ...out, ...PLACES.wildPath, gear: { held: 1 } })).toBe('leave');
         expect(chosen({ ...out, agility: 60, gear: { held: 1, banked: 1 } })).not.toBe('dress');
     });
+});
+
+test('both plans eat up for the ice monsters on the walk to the course and back', () => {
+    for (const p of [plan, laps]) expect(p.ways).toEqual([ICE_PLATEAU_WAY]);
 });
 
 test("the waterfall's ledge is not the gnome course across the river", () => {

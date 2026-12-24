@@ -9,12 +9,14 @@ import {
     claimWakeTarget,
     HOSTED,
     type Inbox,
+    type Owner,
     ownSession,
     readOwed,
     runFor,
     setWakeTarget,
     wake,
     Waker,
+    wakeOwner,
     wakeTarget,
     writeOwed,
 } from '../../tools/lib/wake';
@@ -162,6 +164,41 @@ describe('sending', () => {
         expect(await wake(SESSION, 'b', 'text', b.call)).toBeNull();
         expect(b.asked.at(-1)!.join(' ')).toContain('swarm say text --to Conductor --thread t --as Run of b');
     });
+    const two = JSON.stringify({
+        thread_id: 't',
+        swarm: {
+            members: [
+                { session: 's1', name: 'Conductor' },
+                { session: 's1~2', name: 'ShopWatch' },
+            ],
+        },
+    });
+    const toldBy = async (owner: Owner) => {
+        const b = box({ 'swarm status': two, 'swarm join': '', 'swarm say': '' });
+        expect(await wake(SESSION, 'b', 'text', b.call, owner)).toBeNull();
+        return b.asked.filter(a => a[1] === 'say').map(a => `${a[4]}: ${a[2]}`);
+    };
+    test('trouble goes to the agent that has the run and to the session, what is none to the agent alone', async () => {
+        expect(await toldBy({ name: 'ShopWatch' })).toEqual([
+            'ShopWatch: text',
+            'Conductor: (ShopWatch has this bot and was told) text',
+        ]);
+        expect(await toldBy({ name: 'ShopWatch', quiet: true })).toEqual(['ShopWatch: text']);
+    });
+    test('what the owner took is sent, also where the session does not take its copy', async () => {
+        const b = box({ 'swarm status': two, 'swarm join': '', 'swarm say': '' });
+        const call: typeof b.call = async args =>
+            args[1] === 'say' && args[4] === 'Conductor'
+                ? (b.asked.push(args), { ok: false, why: 'full' })
+                : b.call(args);
+        expect(await wake(SESSION, 'b', 'text', call, { name: 'ShopWatch' })).toBeNull();
+        expect(b.asked.filter(a => a[1] === 'say').map(a => a[4])).toEqual(['ShopWatch', 'Conductor']);
+        expect(b.asked.at(-1)!.slice(0, 2)).toEqual(['agents', 'message']);
+    });
+    test('an owner who has left, or is the session itself, leaves the session', async () => {
+        expect(await toldBy({ name: 'Gone' })).toEqual(['Conductor: text']);
+        expect(await toldBy({ name: 'Conductor' })).toEqual(['Conductor: text']);
+    });
     test('outside a swarm, or where that is refused, it goes to the session itself', async () => {
         const boxes: Record<string, string>[] = [
             {},
@@ -183,6 +220,9 @@ describe('sending', () => {
         setWakeTarget(d, 'claude-code:a');
         setWakeTarget(d, 'claude-code:b');
         expect(wakeTarget(d)).toBe('claude-code:b');
+        expect(wakeOwner(d)).toBeNull();
+        setWakeTarget(d, 'claude-code:b', 'ShopWatch');
+        expect([wakeTarget(d), wakeOwner(d)]).toEqual(['claude-code:b', 'ShopWatch']);
     });
     test('a run no session starts wakes nobody, but for the supervisor its host starts', () => {
         const d = mkdtempSync(join(tmpdir(), 'wake-'));
@@ -308,13 +348,14 @@ describe('a leg that got nowhere', () => {
             '900 ticks in 2 tries, figure 500, none of its XP made this time; stuck, last hunt (ghasts)',
             '900 ticks in 3 tries, no figure for it; deaths',
             '397 ticks, none of its XP made; stuck, last to-mortton (travel)',
+            '499 ticks in 2 tries, none of its XP made; dead end runes-short',
         ])
             expect([end, sentAtOnce(`a ENDED SHORT: ${end}`)]).toEqual([end, true]);
     });
     test('any other end waits, as does one that was refused its start', () => {
         for (const line of [
             'a ENDED SHORT: 400 ticks, figure 1000; dead end no-vial',
-            'a ENDED SHORT: 499 ticks in 2 tries, none of its XP made; dead end runes-short',
+            'a ENDED SHORT: 499 ticks in 2 tries, none of its XP made; planned dead end no-cast',
             'a ENDED SHORT: 5 ticks, none of its XP made; plan-needs',
             'a ENDED SHORT: 0 ticks, none of its XP made; failed',
             'a done: 1251 ticks, figure 1000; against best (1000): the work itself +251',

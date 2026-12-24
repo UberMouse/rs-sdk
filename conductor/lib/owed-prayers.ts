@@ -36,7 +36,7 @@ export interface OwedPrayer {
     attackedAt?: number;
 }
 
-/** Ticks with nothing attacking the bot after which a `found` one is nobody's. One that does not work against what attacks is so at once. */
+/** Ticks with nothing attacking the bot after which a `found` one is nobody's. One that does not work against what attacks, or in the stretch, is so at once. */
 const QUIET_TICKS = 10;
 /** Offs sent LAND_TICKS apart; after them one every SLOW_TICKS, as each drops what the bot was about to use or take. */
 const QUICK_OFFS = 4;
@@ -216,7 +216,8 @@ export class OwedPrayers {
         return left.filter(o => {
             if (o.kept || this.holds(o) || others.includes(o.name) || (replacing && isProtection(o.name))) return false;
             if ((o.shields || o.found) && shields(o.name, s)) return false;
-            if (o.found && quiet && s.tick - o.attackedAt! < QUIET_TICKS) return false;
+            // In a dangerous stretch only its own prayer is worth the points, and that one may not come (too few points).
+            if (o.found && quiet && wayPrayerAt(s) === null && s.tick - o.attackedAt! < QUIET_TICKS) return false;
             if (replaced(o.name, s)) return false;
             // Never clicked off, it is on, whatever the state shows of a flick still landing.
             return o.offs === 0 || (isOn(o, s) && since(o, s) >= (o.offs < QUICK_OFFS ? LAND_TICKS : SLOW_TICKS));

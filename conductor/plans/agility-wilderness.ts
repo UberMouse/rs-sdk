@@ -4,6 +4,7 @@ import { WILDERNESS } from '@conductor/actions/courses';
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import type { EndedRun } from '@conductor/lib/task';
 import { nearSpot } from '@conductor/plans/lib/view';
+import { ICE_PLATEAU_WAY } from '@conductor/lib/way';
 import agility from '@conductor/tasks/agility';
 import bank from '@conductor/tasks/bank';
 import eat from '@conductor/tasks/eat';
@@ -45,6 +46,9 @@ export default definePlan({
     method: 'agility-wilderness-course',
     description:
         'Wilderness agility course (Agility 52+): bank food at Edgeville, travel in, laps until food is short, travel out, repeat',
+    ways: [ICE_PLATEAU_WAY],
+    // Each player's attack is something new to the idle rail: it is the phases' `maxFails` that gives up on them.
+    progress: v => v.count(ATTACKED),
     phases: [
         phase(
             agility,

@@ -9,7 +9,7 @@ import type { LegOutcome } from './leg-report';
 import type { Death } from './deaths';
 import type { QuietLine } from './gain-watch';
 import { RESTOCK_CODE, RESTOCK_MAX_MS, RESTOCK_MIN_MS } from './restock';
-import { DEATHS_CODE, ENDS_FOR_GOOD, FAILED_IN_A_ROW_CODE, NO_ANSWER_CODES } from './route-result';
+import { DEATHS_CODE, ENDS_FOR_GOOD, FAILED_IN_A_ROW_CODE, NO_ANSWER_CODES } from './run-codes';
 
 /** The last line a route printed (RouteResult), as far as this reads it. */
 export interface RouteEnd {
@@ -77,6 +77,8 @@ interface SuperviseOptions {
     /** No state from the client for this long: it hangs. */
     hangMs: number;
     pollMs?: number;
+    /** The login codes it stops for good at. */
+    refusedForGood?: readonly number[];
 }
 
 /** The waits between starts that got nowhere, the last one kept. */
@@ -296,7 +298,7 @@ export async function supervise(
             } catch (e) {
                 const text = e instanceof Error ? e.message : String(e);
                 if (e instanceof LoginRefused) {
-                    if (REFUSED_FOR_GOOD.includes(e.code ?? -1)) return text;
+                    if ((o.refusedForGood ?? REFUSED_FOR_GOOD).includes(e.code ?? -1)) return text;
                     unasked = 0;
                 } else {
                     unasked++;

@@ -16,6 +16,7 @@ import {
     cont,
     type Count,
     dialogOpen,
+    did,
     fight,
     give,
     go,
@@ -89,8 +90,9 @@ const MOUND = [2921, 2999, 2] as const;
 const carved = nearLoc(/^Carved doors$/);
 const fissure = nearLoc(/^Fissure$/);
 const made = saidLine(/made out of bone/i);
+// Read to the end once: an eat in between closes the scroll, and the wire goes on the beads only after the crumpled one.
 const readOnce = (name: string, scroll: string, has: Count) =>
-    item(name, scroll, 'Read', [has.some, not(temple), ran(name).none, ran('leave-bank').some], {
+    item(name, scroll, 'Read', [has.some, not(temple), did(name).none, ran('leave-bank').some], {
         skip: 3,
         ch: ['Yes please'],
     });
@@ -193,6 +195,11 @@ export default questSteps(ID, {
             ),
             stage(
                 corpse.none,
+                // Nazastarool rises five to eight ticks after the page: the game holds the bot that long, so this step ends once he is up.
+                go('dolmen-back', [2892, 9483], [just('dolmen'), not(nazastarool), posZ.gt(9480), posZ.le(9512)], {
+                    tol: 0,
+                    skip: 4,
+                }),
                 op(
                     'dolmen',
                     'Tomb dolmen',
@@ -279,7 +286,9 @@ export default questSteps(ID, {
             temple145,
             op('loose-rocks', 'Loose rocks', 'Search', [2885, 9319, 2], tatt.none, { skip: 8, ch: ['quite sure'] }),
             op('sacks', 'Old sacks', 'Search', [2939, 9287, 2], crum.none),
+            // An undead's hit or a bite of food closes the question; with nothing else to do there it is asked again.
             op('gallows', 'Ancient gallows', 'Search', [2934, 9327, 2], keyOrShard.none, {
+                retry: 5,
                 ch: ['may find something'],
             }),
         ),

@@ -683,14 +683,14 @@ test('a leg cut off on its own trip through a closed-off place goes on there', (
     );
 });
 
-// 12 Swordfish held, 168 HP: the yard asks for 400, Herblore's goutweed for more
+// 12 Swordfish held, 168 HP: the yard fishes under half of its 400, Herblore's goutweed asks for more
 const yard = (bank: Map<string, number>) =>
     nextOf('bone-yard-prayer', [3243, 3737], w => fed(w).skill('Hitpoints', 99), bank);
 const berries = (bank: Map<string, number>) => nextOf('herblore-99', [3180, 3700], berryRun, bank);
 
 test('with a prep of its own due, which no task may play in the Wilderness, the leg comes out first', () => {
     const but = (item: string, count: number) => new Map([...BANKED, [item, count]]);
-    expect([11, 12].map(sharks => yard(but('Shark', sharks)))).toEqual(['way-out', 'bones']);
+    expect([1, 2].map(sharks => yard(but('Shark', sharks)))).toEqual(['way-out', 'bones']);
     expect([but('Shark', 3), but('Law rune', 0), but('Dusty key', 0), BANKED].map(berries)).toEqual([
         'way-out',
         'way-out',

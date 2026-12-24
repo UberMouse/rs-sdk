@@ -3,13 +3,18 @@
 import { describe, expect, test } from 'bun:test';
 import { z } from 'zod/v4';
 import type { BotWorldState } from '../../../sdk/types';
+import { collisionPaths } from '../../actions/paths';
 import { prayerActive, PRAYERS, prayerIndex } from '../../actions/prayer';
 import { send as sendOp, ticks } from '../../core/op';
+import { chebyshev } from '../../lib/connectors';
 import { executeTask } from '../../lib/engine';
 import type { OwedPrayer } from '../../lib/owed-prayers';
+import type { Box } from '../../lib/shunned';
 import { defineTask } from '../../lib/task';
 import {
+    BLACK_DRAGONS_WAY,
     BLUE_DRAGONS_WAY as WAY,
+    ICE_PLATEAU_WAY,
     THROWER_TROLLS_WAY,
     topUpFood,
     type Way,
@@ -46,7 +51,9 @@ interface Trip {
     /** The prayers the walk's task keeps for its fight, and the ticks it clicks the first of them on. */
     keeps?: string[];
     clicksAt?: number[];
-    hp?: number;
+    /** Its Hitpoints on each tick, less what it eats, of `max`. */
+    hp?: number | ((tick: number) => number);
+    max?: number;
     points?: number;
     on?: number[];
     /** The ticks those of `on` show off: between the off and the on of a flick sent before the walk. */
@@ -70,6 +77,7 @@ interface Trip {
 }
 const trip = ({
     hp = 99,
+    max = 99,
     points = 78,
     on = [],
     offAt = [],
@@ -83,7 +91,7 @@ const trip = ({
     path.map((at, tick) => {
         let w = world()
             .tick(tick)
-            .player({ at, hp, maxHp: 99 })
+            .player({ at, hp: typeof hp === 'number' ? hp : hp(tick), maxHp: max })
             .inv(food, count, {
                 options: EAT,
                 ...(food === 'Swordfish' && { id: 373 }),
@@ -111,7 +119,7 @@ const react: React = (a, s) => {
             (st => {
                 const now = eaten(st);
                 if (now === st) return st;
-                return { ...now, player: { ...now.player!, hp: Math.min(99, now.player!.hp + 14) } };
+                return { ...now, player: { ...now.player!, hp: Math.min(now.player!.maxHp, now.player!.hp + 14) } };
             })
         );
     }
@@ -141,6 +149,7 @@ const go = async (t: Trip, length = (t.path ?? IN).length - 1) => {
         description: 'test',
         params: z.object({ prayers: z.array(z.string()).optional() }),
         startInCombat: () => true,
+        allowWilderness: () => true,
         steps: [
             {
                 name: 'walk',
@@ -240,6 +249,14 @@ describe('the prayer of a way', () => {
         ...Array.from({ length: 16 }, (_, i) => ({ x: 2844 + 2 * i, z: 3604 })),
         ...Array.from({ length: 12 }, () => ({ x: 2873, z: 3586 })),
     ];
+    /** Between the black dragons, out of the Hellhounds' room: in their reach from tick 2 to 11. */
+    const AMONG_DRAGONS = [
+        ...[2849, 2847, 2845, 2843, 2841].map(x => ({ x, z: 9827 })),
+        ...[2839, 2837].map(x => ({ x, z: x + 6986 })),
+        ...[9821, 9819, 9817].map(south => ({ x: 2836, z: south })),
+        ...[2838, 2840].map(x => ({ x, z: 9816 })),
+        ...Array.from({ length: 12 }, (_, i) => ({ x: 2842 + 2 * i, z: 9812 })),
+    ];
     const LAGS = [1, 2, 3];
     /** Melee as a fight before leaves it up, and as a process that starts again finds it. */
     const shield: OwedPrayer = { name: 'Protect from Melee', at: -5, offs: 0, mixed: true, shields: true };
@@ -251,6 +268,7 @@ describe('the prayer of a way', () => {
             for (const [path, by, way, index, from, to] of [
                 [OUT, 'Black demon', WAY, MAGIC, 10, 25],
                 [TROLLS, 'Thrower Troll', THROWER_TROLLS_WAY, MISSILES, 4, 19],
+                [AMONG_DRAGONS, 'Black dragon', BLACK_DRAGONS_WAY, MAGIC, 2, 11],
             ] as const)
                 for (const owed of [shield, found])
                     for (const until of [from + 4, 99]) {
@@ -422,6 +440,38 @@ describe('the prayer of a way', () => {
     });
 });
 
+describe('the black dragons, which walks go round', () => {
+    /** A bot that a restart finds between them, on its way out to their south. */
+    const path = [
+        ...[9824, 9822, 9820, 9818, 9816, 9814].map(south => ({ x: 2836, z: south })),
+        ...Array.from({ length: 8 }, (_, i) => ({ x: 2838 + 2 * i, z: 9812 })),
+    ];
+    const among = { way: BLACK_DRAGONS_WAY, path, hp: 60, count: 6, restarted: true };
+
+    test('one that stands among them prays from the first tick until it is out, and eats nothing for it', async () => {
+        for (const lag of [1, 2, 3]) {
+            const r = await go({ ...among, react: late(lag) });
+            expect(clicks(r)).toEqual([
+                { tick: 0, what: 'Protect from Magic on' },
+                { tick: 6, what: 'Protect from Magic off' },
+            ]);
+            expect(r.sent.filter(s => s.what.startsWith('Eat'))).toEqual([]);
+            expect(wayPrayerAt(trip(among)[0]!)).toBe(MAGIC);
+        }
+    });
+
+    test('a single point is enough: nothing turns it back, so it walks out with what it has', async () => {
+        expect(clicks(await go({ ...among, points: 1 }))[0]).toEqual({ tick: 0, what: 'Protect from Magic on' });
+    });
+
+    test('not without a point, nor with the shield, and nowhere is it asked to eat for them', async () => {
+        for (const t of [{ points: 0 }, { worn: 'Dragonfire shield' }])
+            expect(clicks(await go({ ...among, ...t }))).toEqual([]);
+        for (const at of [path[0]!, { x: 2850, z: 9829 }, { x: 2927, z: 9803 }, { x: 2945, z: 3368 }])
+            expect(wayShort(trip({ hp: 10, points: 0, path: [at] })[0]!, BLACK_DRAGONS_WAY)).toBe(0);
+    });
+});
+
 describe('the food of a way', () => {
     test('is eaten on the run, three ticks apart, up to its Hitpoints', async () => {
         const r = await go({ hp: 52, count: 10 });
@@ -515,5 +565,101 @@ describe('a way on the surface, past the Thrower Trolls', () => {
         expect(trollShort({ x: 2809, z: 3441 }, 0)).toBe(40);
         expect(trollShort({ x: 2860, z: 3604 }, 0)).toBe(0);
         expect(trollShort({ x: 2872, z: 3584 }, 0)).toBe(0);
+    });
+});
+
+/** The bites of a trip over the plateau, by tick. */
+const eaten = async (t: Trip) => {
+    const r = await go({ way: ICE_PLATEAU_WAY, count: 24, ...t });
+    const at = r.sent.filter(s => s.what.startsWith('Eat')).map(s => s.tick);
+    return { at, shown: r.shown, steps: r.steps, prayed: clicks(r).length };
+};
+
+describe('the ice plateau before the Wilderness course, which is only eaten for', () => {
+    type Tile = { x: number; z: number };
+    const DOOR = { x: 2998, z: 3915 };
+    const EDGEVILLE = { x: 3094, z: 3492 };
+    /** The run from `from` to `to` on the real map, two tiles a tick: its stretch from 60 tiles before the plateau to as far behind. */
+    const run = (from: Tile, to: Tile): Tile[] => {
+        const on: Tile[] = [];
+        let at = from;
+        for (let routes = 0; routes < 12 && chebyshev(at, to) > 2; routes++)
+            for (const turn of collisionPaths.findPath({ ...at, level: 0 }, to, []).waypoints)
+                while (at.x !== turn.x || at.z !== turn.z) {
+                    at = { x: at.x + Math.sign(turn.x - at.x), z: at.z + Math.sign(turn.z - at.z) };
+                    on.push(at);
+                }
+        const there = on.map(t => inBox(t, ICE_PLATEAU_WAY.zone));
+        return on
+            .slice(Math.max(0, there.indexOf(true) - 60), there.lastIndexOf(true) + 60)
+            .filter((_, i) => i % 2 === 0);
+    };
+    const inBox = (t: Tile, b: Box) => t.x >= b.minX && t.x <= b.maxX && t.z >= b.minZ && t.z <= b.maxZ;
+    const TO_COURSE = run(EDGEVILLE, DOOR);
+    const HOME = run(DOOR, EDGEVILLE);
+    const first = (path: Tile[]) => path.findIndex(t => inBox(t, ICE_PLATEAU_WAY.zone));
+    const last = (path: Tile[]) => path.findLastIndex(t => inBox(t, ICE_PLATEAU_WAY.zone));
+    test('the walks there and back lead through its boxes, and the door is clicked outside them', () => {
+        const before = (path: Tile[]) =>
+            path.slice(0, first(path)).filter(t => ICE_PLATEAU_WAY.approach.some(b => inBox(t, b))).length;
+        // a bite takes 3 ticks
+        expect(before(TO_COURSE)).toBeGreaterThanOrEqual(15);
+        expect(before(HOME)).toBeGreaterThanOrEqual(9);
+        expect(TO_COURSE.some(t => inBox(t, ICE_PLATEAU_WAY.gate!))).toBe(true);
+        expect(last(TO_COURSE) - first(TO_COURSE)).toBeGreaterThan(35);
+        for (const dx of [-3, 0, 3])
+            for (const b of [ICE_PLATEAU_WAY.zone, ...ICE_PLATEAU_WAY.approach])
+                expect(inBox({ x: DOOR.x + dx, z: DOOR.z }, b)).toBe(false);
+    });
+
+    test('it is full at the first tile there and back, eaten on the run and with no prayer', async () => {
+        for (const path of [TO_COURSE, HOME])
+            for (const [hp, max] of [
+                [17, 32],
+                [26, 32],
+                [28, 50],
+                [40, 59],
+            ] as const) {
+                const r = await eaten({ path, hp, max });
+                expect(r.shown.find(s => s.tick === first(path))!.player!.hp).toBeGreaterThanOrEqual(
+                    Math.floor(max * 0.95),
+                );
+                expect(r.at.every(t => t < first(path))).toBe(true);
+                expect(r.steps).toEqual([0]);
+                expect(r.prayed).toBe(0);
+            }
+    });
+
+    test('on it, and in the field behind it, it eats at 20 and not at 21, wherever that is', async () => {
+        for (const path of [TO_COURSE, HOME])
+            for (const hit of [first(path) + 3, last(path) - 3]) {
+                const falls = (to: number) => (tick: number) => (tick < hit ? 32 : to);
+                expect((await eaten({ path, max: 32, hp: falls(21) })).at).toEqual([]);
+                expect((await eaten({ path, max: 32, hp: falls(20) })).at).toEqual([hit]);
+            }
+        const field = last(TO_COURSE) + 3;
+        const wolves = (to: number) => (tick: number) => (tick < field ? 32 : to);
+        expect((await eaten({ path: TO_COURSE, max: 32, hp: wolves(21) })).at).toEqual([]);
+        expect((await eaten({ path: TO_COURSE, max: 32, hp: wolves(20) })).at).toEqual([field]);
+    });
+
+    test('a bot whose full Hitpoints are 20 or fewer eats nothing over it while it is full, and one bite after a hit', async () => {
+        for (const path of [TO_COURSE, HOME])
+            for (const max of [20, 15]) {
+                expect((await eaten({ path, hp: max, max })).at).toEqual([]);
+                const hit = first(path) + 3;
+                expect((await eaten({ path, max, hp: tick => (tick < hit ? max : max - 1) })).at).toEqual([hit]);
+            }
+    });
+
+    test('the food the laps start with is kept, unless it would go in with less than the plateau may take', async () => {
+        const bitten: number[] = [];
+        for (const [count, hp] of [
+            [6, 40],
+            [5, 40],
+            [5, 34],
+        ] as const)
+            bitten.push((await eaten({ path: TO_COURSE, max: 50, count, hp })).at.length);
+        expect(bitten).toEqual([1, 0, 1]);
     });
 });

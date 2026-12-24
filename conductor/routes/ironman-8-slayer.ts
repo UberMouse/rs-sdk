@@ -54,11 +54,15 @@ const ghastsOver = (v: PlanView) => prayerDone(v) || huntLost(v);
 const fishForGhasts = (v: PlanView) => ownedHp(v, GOUTWEED_EATEN) >= ghastHp(v);
 /** East of the Salve above ground (a restart on the hunt, a kill in the Slayer Tower): the plan goes on from there, with its fish owned. */
 const toGhasts = (v: PlanView) => v.x >= 3400 && v.z < 4000 && fishForGhasts(v);
-/** Fished where the block ate it, kebabs and all: the last of Herblore, next, takes what is over. */
+/**
+ * Fished where the block ate it, kebabs and all: the last of Herblore, next, takes what is over. Under half of what its plan stops at:
+ * a restart in mid-yard, a few pieces eaten, goes on there. Half is more than any nine pieces heal, where the yard ends `no-food`.
+ */
 const YARD_FOOD: PrepLeg = {
     name: 'yard-food',
     plan: 'yard-food',
-    until: v => prayerDone(v) || ownedHp(v) >= YARD_HP,
+    until: v => prayerDone(v) || ownedHp(v) >= YARD_HP / 2,
+    brings: 'no-food',
     maxTicks: 6_000,
 };
 /** The food held for the block's start, the goutweed trips' share of the fish left to them. */
@@ -242,8 +246,8 @@ export default defineRoute({
         },
         // The rest of Prayer, on the ghasts of Mort Myre: out of other players' way and out of the Wilderness. It comes after Slayer
         // so that the bones Slayer buries (about 110,000 XP on average, far more than the 60,000 a top-up sized beforehand could
-        // leave them) all count. A death costs the pouch in the pack, which nobody gives again; the plan takes one of its charges
-        // with it and leaves the rest banked, so it is started again. An empty Bone Yard would take 2,370 ticks less, both with their
+        // leave them) all count. A death costs the pouch in the pack, whose charges lie banked for the next, and with armour worn the
+        // Silver sickle(b) too (played 2026-12-24: platebody, helm and legs were kept): the hunt is lost then, and the yard makes the rest. An empty Bone Yard would take 2,370 ticks less, both with their
         // food, from the same save; other players there cost more than that.
         {
             name: 'ghast-prayer',
@@ -256,6 +260,7 @@ export default defineRoute({
                     name: 'ghast-food',
                     plan: 'ghast-food',
                     until: v => ghastsOver(v) || fishForGhasts(v),
+                    brings: 'no-fish',
                     maxTicks: 6_000,
                 },
             ],

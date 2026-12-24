@@ -79,8 +79,11 @@ export async function dropOwedPrayers(run: PlanRun): Promise<void> {
  */
 export function giveOwedProtections(run: PlanRun): { name: string; at: number }[] {
     const s = stateOrNull(run);
+    // In a dangerous stretch its own prayer is the right one, whatever stands beside the bot: the disengage puts that one on.
+    const way = s && wayPrayerAt(s);
+    const wrong = (name: string) => s !== null && (way === null ? wrongOn(name, s) : prayerIndex(name) !== way);
     const protections = run.owedPrayers.filter(
-        o => !o.kept && (!o.found || (s !== null && wrongOn(o.name, s))) && FLICK_PRAYERS.some(name => name === o.name),
+        o => !o.kept && (!o.found || wrong(o.name)) && FLICK_PRAYERS.some(name => name === o.name),
     );
     for (const o of protections) run.ownPrayers.add(prayerIndex(o.name)!);
     run.owedPrayers = run.owedPrayers.filter(o => !protections.includes(o));

@@ -1,3 +1,5 @@
+import { appendLegMet, appendLegRefill } from '../../lib/runs';
+import { gotNowhere } from '../../lib/wake';
 import { parseEvents } from '../../lib/run-logs';
 import { describe, expect, test } from 'bun:test';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -16,6 +18,7 @@ interface Run {
     ticks: number;
     gained: number;
     status?: string;
+    deadEnd?: string;
     /** Findings its watchdog said. */
     said?: string[];
     task?: { key: string; left: number };
@@ -40,7 +43,7 @@ function write(d: string, n: number, r: Run): string {
             ? []
             : [{ t: 5, type: 'phase-end', phase: 'work', tick: r.ticks, xpGained: { Fishing: r.gained } }]),
         ...(r.said ?? []).map(key => ({ t: 6, type: 'watchdog', key, signal: key.split(':')[0] })),
-        ...(r.status ? [{ t: 7, type: 'result', status: r.status }] : []),
+        ...(r.status ? [{ t: 7, type: 'result', status: r.status, ...(r.deadEnd && { deadEnd: r.deadEnd }) }] : []),
     ];
     writeFileSync(file, events.map(e => JSON.stringify(e)).join('\n') + '\n');
     const report = { t: 5, type: 'progress', tick: r.ticks, gained: r.gained ? `Fishing +${r.gained}` : '' };
@@ -98,6 +101,51 @@ describe('loadPace', () => {
         const said = ['unmeasured:coins', 'loop:x'];
         write(d, 1, { leg: 'a/coins', xp: 5, ticks: 400, gained: 0, status: 'done', said });
         expect([...load(d, 2, { leg: 'b/coins', xp: 5, ticks: 5, gained: 0 })!.said!]).toEqual(['unmeasured:coins']);
+    });
+    test('a leg that met its goal in a death counts as done: the next try of it begins anew', () => {
+        const d = dir();
+        appendLegMet(write(d, 1, { leg: 'a', xp: 100, ticks: 900, gained: 50, status: 'failed' }));
+        expect(load(d, 2, { leg: 'a', xp: 150, ticks: 5, gained: 0 })!.before).toBeUndefined();
+    });
+    describe('the reports of its tries', () => {
+        const leg = 'bone-yard-prayer';
+        const pace = {
+            ticks: 5000,
+            run: 'best',
+            skills: ['Fishing'],
+            curve: [
+                [100, 0],
+                [100_100, 5000],
+            ] as [number, number][],
+        };
+        const report = (file: string) => reportOf(file, undefined, { legs: { [leg]: [pace] }, kinds: {} });
+        const tryAt = (d: string, n: number, xp: number, gained: number) =>
+            write(d, n, { leg, xp, ticks: 100, gained, status: 'failed', deadEnd: 'no-food' });
+
+        test('XP, none and none again: the second says so, the third nothing', () => {
+            const d = dir();
+            const said = [tryAt(d, 1, 100, 40_000), tryAt(d, 2, 40_100, 0), tryAt(d, 3, 40_100, 0)].map(report);
+            expect(said.map(l => l && / this time/.test(l))).toEqual([false, true, null]);
+        });
+        test('a fault with XP, a refill without and the fault without: the first of it that made none is said, the next not', () => {
+            const d = dir();
+            const at = (n: number, xp: number, gained: number) =>
+                write(d, n, { leg, xp, ticks: 100, gained, status: 'failed' });
+            const files = [at(1, 100, 40_000), tryAt(d, 2, 40_100, 0)];
+            appendLegRefill(files[1]!);
+            files.push(at(3, 40_100, 0), at(4, 40_100, 0));
+            const said = files.map(report);
+            expect(said[2]).toContain('none of its XP made this time; failed');
+            expect(gotNowhere(said[2]!)).toBe(true);
+            expect(said[3]).toBeNull();
+        });
+        test('an end the route fetches for is a planned one, read from the log it is marked in, and wakes nobody', () => {
+            const file = tryAt(dir(), 1, 100, 0);
+            expect(gotNowhere(report(file)!)).toBe(true);
+            appendLegRefill(file);
+            expect(report(file)).toContain('planned dead end no-food');
+            expect(gotNowhere(report(file)!)).toBe(false);
+        });
     });
     test('a try at more XP than now is of another life', () => {
         const d = dir();

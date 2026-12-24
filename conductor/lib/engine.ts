@@ -4,6 +4,7 @@
 // passes. A generator step is interpreted (core/interpret.ts) with the same guards and the stops,
 // watchdog and step budget as `onTick`, so they act at every tick of its waits.
 // All I/O goes through the injected driver and sinks, so tests run a task on a TimelineDriver.
+import { calm } from './calm';
 import type { BotWorldState } from '../../sdk/types';
 import { type Driver, type Guard, guardsUnder, interpret, type Interpretation, TickStall } from '../core/interpret';
 import type { ActionContext, WalkSpells } from '../actions/context';
@@ -563,6 +564,9 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
         }
     };
 
+    /** The run is the healing (TaskDef.healsItself), and nothing hurries it. */
+    const healing = (s: BotWorldState) => parsed.success && !!def.healsItself?.(s, parsed.data) && calm(s);
+
     /**
      * Best effort, once: leave the bot above the low-HP line when food is at hand. A run can end on the
      * tick HP drops (a stop, the watchdog, a step's `done`, another guard's `fail`) before the low-HP
@@ -574,7 +578,7 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
         try {
             const s = stateOrNull();
             if (!s || s.bank.isOpen || s.shop.isOpen) return;
-            if (isLowHp(s) && findFood(s)) await interpret(eatBeforeLeaving(ctx), { driver: view });
+            if (isLowHp(s) && findFood(s) && !healing(s)) await interpret(eatBeforeLeaving(ctx), { driver: view });
         } catch {
             // The result still reports the HP and combat state the bot was left in.
         }
@@ -901,6 +905,7 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
             const holds =
                 g.when(s, ctx) &&
                 !(goesOnWithoutFood && g.name === lowHpGuard.name && !findFood(s)) &&
+                !(g.name === lowHpGuard.name && healing(s)) &&
                 !(g.name === lowHpGuard.name && holdsDialog(s)) &&
                 // A player's attack has one that eats and one that clicks prayers.
                 !(wilderness && (g.name === lowHpGuard.name || g.clicksPrayer) && playerAttack(ctx).on(s));

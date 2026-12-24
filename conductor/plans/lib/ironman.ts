@@ -112,7 +112,7 @@ export function oreNeed(v: PlanView): number {
 }
 /** Iron bars a platebody takes, and spare Nature runes over one a cast and one a platebody alched. */
 const BARS_PER_PLATE = 5;
-const SPARE_NATURES = 10;
+export const SPARE_NATURES = 10;
 /** Natures for the casts, and for high-alching the platebodies they make (336 coins each: more than the rune's top price). */
 export const naturesWanted = (v: PlanView) =>
     magicSmithingDone(v) ? 0 : oreNeed(v) + Math.ceil(oreNeed(v) / BARS_PER_PLATE) + SPARE_NATURES;
