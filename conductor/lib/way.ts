@@ -27,10 +27,10 @@ export interface Way {
     name: string;
     /** What hits there, and how hard with and without the prayer. */
     hazard: string;
-    /** The protection prayer that stops or caps it. */
-    prayer: string;
+    /** The protection prayer that stops or caps it; absent, the bot only eats for it. */
+    prayer?: string;
     /** Prayer points the stretch needs; with fewer it is walked as `bare`. */
-    points: number;
+    points?: number;
     /** Any of these worn does the prayer's work. */
     worn?: readonly string[];
     zone: Box;
@@ -41,9 +41,13 @@ export interface Way {
     /** What lies behind it, for a way on the surface: a bot there has it behind it, or before its way out. */
     behind?: Box;
     hp: WayHp;
-    /** The same without the prayer. */
-    bare: WayHp;
+    /** The same where the bot cannot pray the prayer. */
+    bare?: WayHp;
+    /** At this many Hitpoints or fewer it eats on the run, in the zone and the approach, on the way in and out. */
+    underway?: number;
 }
+/** A stretch that is prayed through. */
+export type PrayedWay = Way & Required<Pick<Way, 'prayer' | 'points' | 'bare'>>;
 
 /** The Prayer points a pass takes. */
 export const WAY_POINTS = 5;
@@ -52,7 +56,7 @@ export const WAY_POINTS = 5;
  * The three adults of the Taverley Dungeon's room behind the Dusty-key gate (2924,9803), on the only way to the Hellhounds,
  * the baby blue dragons and the black demons (learnings/hazards.md). A pass is about 18 ticks.
  */
-export const BLUE_DRAGONS_WAY: Way = {
+export const BLUE_DRAGONS_WAY: PrayedWay = {
     key: 'blue-dragons',
     name: 'the adult blue dragons',
     hazard: 'Blue dragon (111, hunts within 4 tiles): dragonfire up to 30, or 50 on a bad roll, 10 under the prayer; melee up to 10',
@@ -74,7 +78,7 @@ export const BLUE_DRAGONS_WAY: Way = {
  * The six Thrower Trolls of Death Plateau's south-east (spawns x 2851-2870, z 3598-3600), on the only way to the Mountain Trolls'
  * pocket (learnings/hazards.md). The zone is their reach north of the pocket: the fight goes on up to z 3591. A pass is about 20 ticks.
  */
-export const THROWER_TROLLS_WAY: Way = {
+export const THROWER_TROLLS_WAY: PrayedWay = {
     key: 'thrower-trolls',
     name: 'the Thrower Trolls',
     hazard: 'Thrower Troll (67, hunts within 8 tiles): about 30 HP a pass and 72 at most, none under the prayer',
@@ -92,6 +96,26 @@ export const THROWER_TROLLS_WAY: Way = {
     bare: { to: 95, least: 90, keep: 10 },
 };
 
+/**
+ * The ice monsters' plateau on the only way to the Wilderness agility course (learnings/hazards.md), about 45 ticks each way. The
+ * approach is the slope south-east of it and, on the way out, the wolves' field before the course's door; the door itself is in
+ * neither. No prayer: the points are for a player who attacks.
+ */
+export const ICE_PLATEAU_WAY: Way = {
+    key: 'ice-plateau',
+    name: 'the ice monsters',
+    hazard: 'Ice warriors (57), Ice giants (53) and Ice spiders (61), melee up to 7 a hit: about 11 HP a pass, 28 at most',
+    zone: { minX: 2940, maxX: 2972, minZ: 3857, maxZ: 3932 },
+    approach: [
+        { minX: 2973, maxX: 3012, minZ: 3826, maxZ: 3868 },
+        { minX: 2973, maxX: 2994, minZ: 3905, maxZ: 3930 },
+    ],
+    gate: { minX: 2973, maxX: 2979, minZ: 3858, maxZ: 3868 },
+    // the laps are not begun with fewer than 4
+    hp: { to: 99, least: 35, keep: 5 },
+    underway: 20,
+};
+
 const NOTHING_EATEN: WayHp = { to: 0, least: 0, keep: 0 };
 /**
  * The black dragons behind the blue ones. Walks go round them (lib/shunned.ts), so nothing is eaten for it: it is for a bot that already
@@ -99,7 +123,7 @@ const NOTHING_EATEN: WayHp = { to: 0, least: 0, keep: 0 };
  * breath stopped counts. Runs of plans that are not given it walk out without: accepted, as walks go round them and no escape runs in.
  * Escapes pray for it in every plan (`wayPrayerAt`).
  */
-export const BLACK_DRAGONS_WAY: Way = {
+export const BLACK_DRAGONS_WAY: PrayedWay = {
     key: 'black-dragons',
     name: 'the black dragons',
     hazard: 'Black dragon (227, hunts within 4 tiles): dragonfire up to 30, or 50 on a bad roll, 10 under the prayer; melee up to 21',
@@ -112,7 +136,7 @@ export const BLACK_DRAGONS_WAY: Way = {
     bare: NOTHING_EATEN,
 };
 
-/** Every stretch, for what prays without a plan's `ways` at hand (`wayPrayerAt`). */
+/** Every stretch with a prayer, for what prays without a plan's `ways` at hand (`wayPrayerAt`). */
 const WAYS: readonly Way[] = [BLUE_DRAGONS_WAY, THROWER_TROLLS_WAY, BLACK_DRAGONS_WAY];
 
 /** Ticks before a click or a bite that has not shown is sent again. */
@@ -133,8 +157,9 @@ const cap = (hp: number, max: number) => Math.min(hp, Math.floor(max * 0.95));
 const isWorn = (s: BotWorldState, way: Way) => s.equipment.some(i => way.worn?.includes(i.name));
 /** The bot can pray through it, or needs no prayer. */
 export const wayProtected = (s: BotWorldState, way: Way): boolean =>
+    way.prayer === undefined ||
     isWorn(s, way) ||
-    ((s.prayers?.prayerPoints ?? 0) >= way.points &&
+    ((s.prayers?.prayerPoints ?? 0) >= (way.points ?? 0) &&
         (s.prayers?.prayerLevel ?? 1) >= (PRAYER_LEVELS[prayerIndex(way.prayer) ?? -1] ?? 1));
 /**
  * The prayer (its index) of the stretch the bot stands in, whatever hits it there: the hazard outweighs the rest. Null outside
@@ -142,15 +167,16 @@ export const wayProtected = (s: BotWorldState, way: Way): boolean =>
  */
 export function wayPrayerAt(s: BotWorldState): number | null {
     const way = WAYS.find(w => inBox(s, w.zone));
-    if (!way || isWorn(s, way) || s.prayers.prayerPoints <= 0) return null;
+    if (!way?.prayer || isWorn(s, way) || s.prayers.prayerPoints <= 0) return null;
     const index = prayerIndex(way.prayer)!;
     return s.prayers.prayerLevel >= (PRAYER_LEVELS[index] ?? 1) ? index : null;
 }
-const hpOf = (s: BotWorldState, way: Way): WayHp => (wayProtected(s, way) ? way.hp : way.bare);
+const bareHp = (way: Way): WayHp => way.bare ?? way.hp;
+const hpOf = (s: BotWorldState, way: Way): WayHp => (wayProtected(s, way) ? way.hp : bareHp(way));
 /** The fight behind the way flicks its protection from this Prayer level on, and leaves at fewer food for it. */
 const FLICK_LEVEL = PRAYER_LEVELS[prayerIndex('Protect from Melee')!] ?? 43;
 const keepOf = (s: BotWorldState, way: Way): number =>
-    (s.prayers?.prayerLevel ?? 1) >= FLICK_LEVEL ? hpOf(s, way).keep : way.bare.keep;
+    (s.prayers?.prayerLevel ?? 1) >= FLICK_LEVEL ? hpOf(s, way).keep : bareHp(way).keep;
 /** The Hitpoints the bot eats up to before `way`. */
 export const wayHp = (s: BotWorldState, way: Way): number => cap(hpOf(s, way).to, s.player?.maxHp ?? 0);
 
@@ -215,7 +241,8 @@ export function wayGuards(
     leftOver: LeftOver = { yields: () => false, settling: () => false },
 ): WayWatch {
     const each = ways.map(way => {
-        const index = prayerIndex(way.prayer);
+        // -1: none to pray
+        const index = way.prayer === undefined ? -1 : prayerIndex(way.prayer);
         if (index === undefined) throw new Error(`way ${way.name}: no prayer called ${way.prayer}`);
         const group = FLICK_PRAYERS.map(n => prayerIndex(n)!);
         /** The prayer is this way's: clicked here, or found on inside by a run that starts there. */
@@ -229,11 +256,15 @@ export function wayGuards(
         // Kept from each state the guards are asked about, however often: `when` changes nothing else.
         /** The bot has been through in this run: at the gate it comes out. */
         let through = false;
+        const onIt = (s: BotWorldState): boolean => {
+            const inside = inBox(s, way.zone);
+            through ||= inside;
+            return inside;
+        };
         const due = (s: BotWorldState): 'on' | 'off' | null => {
             const on = prayerActive(s, index);
-            const inside = inBox(s, way.zone);
+            const inside = onIt(s);
             if (inside) {
-                through = true;
                 if (on) {
                     // The task's own fight can come in here: what it has on is left to it.
                     ours ||= !shared;
@@ -269,16 +300,17 @@ export function wayGuards(
             },
         };
         const landing = (s: BotWorldState) => s.tick - sentAt < LANDING_TICKS && prayerActive(s, index) !== sentOn;
-        const bite = (s: BotWorldState): InventoryItem | undefined =>
-            s.tick - bitAt >= RESEND_TICKS &&
-            !through &&
-            !boxOpen(s) &&
-            way.approach.some(b => inBox(s, b)) &&
-            (s.player?.hp ?? 0) < wayHp(s, way) &&
-            (foodHeld(s) > keepOf(s, way) || wayShort(s, way) > 0) &&
-            eatDelayLeft(s) === 0
+        const bite = (s: BotWorldState): InventoryItem | undefined => {
+            const inside = onIt(s);
+            const before = way.approach.some(b => inBox(s, b));
+            const hp = s.player?.hp ?? 0;
+            const topsUp =
+                before && !through && hp < wayHp(s, way) && (foodHeld(s) > keepOf(s, way) || wayShort(s, way) > 0);
+            const underway = (inside || before) && hp <= (way.underway ?? 0) && hp < (s.player?.maxHp ?? 0);
+            return (topsUp || underway) && s.tick - bitAt >= RESEND_TICKS && !boxOpen(s) && eatDelayLeft(s) === 0
                 ? topUpFood(s)
                 : undefined;
+        };
         const topUp: TaskGuard = {
             name: `way-food:${way.key}`,
             policy: 'suspend',
@@ -295,6 +327,7 @@ export function wayGuards(
             },
         };
         const short = (s: BotWorldState) =>
+            !onIt(s) &&
             !through &&
             way.gate !== undefined &&
             inBox(s, way.gate) &&
@@ -319,7 +352,7 @@ export function wayGuards(
             },
         };
         return {
-            guards: [pray, topUp, hold as TaskGuard],
+            guards: [...(way.prayer === undefined ? [] : [pray]), topUp, hold as TaskGuard],
             left: (s: BotWorldState) =>
                 prayerActive(s, index) && (ours || (inBox(s, way.zone) && !isWorn(s, way))) ? [PRAYERS[index]!] : [],
             landing,

@@ -1,7 +1,9 @@
 // Plan agility-99: from every place a run may be started again, with any food, some phase takes the bot on.
 import { describe, expect, test } from 'bun:test';
 import { type PlanView } from '../../lib/plan';
+import { ICE_PLATEAU_WAY } from '../../lib/way';
 import plan from '../../plans/agility-99';
+import wilderness from '../../plans/agility-wilderness';
 
 interface Opts {
     x: number;
@@ -139,6 +141,10 @@ describe('plan agility-99', () => {
         expect(chosen({ ...out, ...PLACES.wildPath, gear: { held: 1 } })).toBe('leave');
         expect(chosen({ ...out, agility: 60, gear: { held: 1, banked: 1 } })).not.toBe('dress');
     });
+});
+
+test('both plans eat up for the ice monsters on the walk to the course and back', () => {
+    for (const p of [plan, wilderness]) expect(p.ways).toEqual([ICE_PLATEAU_WAY]);
 });
 
 test("the waterfall's ledge is not the gnome course across the river", () => {

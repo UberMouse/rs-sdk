@@ -3,6 +3,7 @@
 import { fishHealing, foodOf, PLAIN_FOOD } from '@conductor/lib/food';
 import { WILDERNESS } from '@conductor/actions/courses';
 import { TELEPORT_KIT } from '@conductor/lib/teleport-kit';
+import { ICE_PLATEAU_WAY } from '@conductor/lib/way';
 import { isInWilderness } from '@conductor/lib/wilderness';
 import { exact } from '@conductor/lib/intents';
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
@@ -67,6 +68,7 @@ export default definePlan({
         'teleport runes included; the runes, the Khazard armour and the Staff of air are drawn again once out. A ' +
         'player who attacks in the Wilderness is ridden out: eat and carry on lapping, with auto-retaliate off ' +
         '(hitting a player back counts against an Iron Man). A death loses what is carried and ends the run; running the plan again restocks.',
+    ways: [ICE_PLATEAU_WAY],
     until: v => done(v) && !owed(v) && !toDress(v),
     phases: [
         phase(
