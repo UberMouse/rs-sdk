@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { first, readConfigs } from '../../../wiki/world/sources/configs';
 import { readAllMapSquares } from '../../../wiki/world/sources/maps';
 import { REPO_ROOT } from '../../lib/env';
-import { configName, objInfo } from '../../lib/packs';
+import { configId, configName, objInfo, packFile } from '../../lib/packs';
 import { planWay } from '../../lib/walk-graph';
 import plan from '../../plans/watchtower';
 import {
@@ -411,7 +411,10 @@ const USE: Record<string, Act> = {
         TALK.toban!(w, p);
     },
     watchtower_wizard: (w, p) => {
-        const part = PARTS.find(x => new RegExp(p.use.item, 'i').test(objInfo(x)!.name) && has(w, x));
+        const on = p.use.item;
+        // what is not in the pack cannot be used on him
+        if (typeof on === 'object') need(w, configName('obj', on.id)!);
+        const part = typeof on === 'string' && PARTS.find(x => new RegExp(on, 'i').test(objInfo(x)!.name) && has(w, x));
         if (!part) {
             if (has(w, 'ogre_potion')) enchant(w);
             return;
@@ -445,6 +448,17 @@ const USE: Record<string, Act> = {
         hear(w, 'You snatch it up quickly.');
     },
 };
+/** What the quest gives or makes. */
+const MADE = [
+    ...PARTS,
+    ...CRYSTALS,
+    'guamvial',
+    'jangervial',
+    'guamjangervial',
+    'ogre_potion',
+    'stolen_gold',
+    'ogrerelic',
+];
 const MIX: Record<string, [from: string[], to: string]> = {
     light: [['unlit_candle'], 'lit_candle'],
     grind: [['bat_bones'], 'ground_bat_bones'],
@@ -486,10 +500,12 @@ const bank: Act = (w, p) => {
     }
     for (const ask of (p.withdraw ?? []) as Params[]) {
         // by name, over every row that has it
-        const has0 = ask.fillTo ? w.pack.filter(e => shown(e) === ask.item).length : 0;
+        const asked = (e: string) =>
+            shown(e) === ask.item && (!ask.ids || ask.ids.includes(configId('obj', e.split(':')[0]!)));
+        const has0 = ask.fillTo ? w.pack.filter(asked).length : 0;
         let got = has0;
         for (let i = has0; i < (ask.count ?? 1); i++) {
-            const at = w.bits.banked.findIndex(e => shown(e) === ask.item);
+            const at = w.bits.banked.findIndex(asked);
             if (at < 0) break;
             add(w, ...w.bits.banked.splice(at, 1));
             got++;
@@ -754,6 +770,34 @@ describe('watchtower from every state of a run', () => {
             ),
         ).toEqual([]);
     }, 120_000);
+    // Keep names are shared: 15 unfinished potions, 3 vials, 2 potions.
+    test('restarted with a pack full of another item of a name the quest uses', () => {
+        const names = new Set([...Object.values(GEAR), ...MADE].map(e => objInfo(e)!.name));
+        const allObjs = readFileSync(packFile('obj'), 'utf8')
+            .split('\n')
+            .map(line => line.slice(line.indexOf('=') + 1).trim())
+            .filter(e => e && !e.startsWith('cert_') && objInfo(e));
+        const others = allObjs.filter(e => {
+            const info = objInfo(e)!;
+            // the fake coins are a trap on the ground of Zombie Queen, never held
+            return (
+                e !== 'fake_coins' &&
+                names.has(info.name) &&
+                !info.stackable &&
+                ![...Object.values(GEAR), ...MADE].includes(e)
+            );
+        });
+        expect(others.length).toBeGreaterThan(14);
+        expect(
+            stuck(w =>
+                others.map(e => {
+                    const next = restarted(watchtower, w);
+                    while (next.pack.length < 28) next.pack.push(e);
+                    return next;
+                }),
+            ),
+        ).toEqual([]);
+    }, 300_000);
     test('dead, with nothing left', () => expect(stuck(w => [dead(watchtower, w)])).toEqual([]), 60_000);
     test('each item lost', () => expect(stuck(w => eachLost(watchtower, w, /^swordfish/))).toEqual([]), 60_000);
     test(

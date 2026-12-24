@@ -56,6 +56,7 @@ import {
     wieldBest,
     worn,
     written,
+    kitVisit,
 } from '@conductor/plans/lib/quest-steps';
 import { against } from '@conductor/plans/lib/weapon';
 import pickup from '@conductor/tasks/pickup';
@@ -166,9 +167,10 @@ const shades = tally(v => (shamansDead(v) ? (c3(v) && c4(v) ? 0 : 1) : fed(v) ? 
 const lit = any('Lit candle', inv(/^(Lit black candle|Lit torch|Torch \(lit\))$/).some);
 const POTION = 2394;
 const GUAM_BERRY = 2390;
+const GUAM_POTION = 91;
 const brewed = any(armed, heldId(POTION));
 const berried = any(brewed, heldId(GUAM_BERRY));
-const steeped = any(berried, 'Unfinished potion');
+const steeped = any(berried, heldId(GUAM_POTION));
 const berryDue = all(not(berried), `!${BERRY}`);
 /** Something is left to do in the skavids' caves; every one of them asks for the map and a light. */
 const shadeShort: Cond = v => shade(v) < shades(v);
@@ -183,7 +185,7 @@ const mixable = any(
     heldId(POTION),
     all(
         'Ground bat bones',
-        any(heldId(GUAM_BERRY), all(BERRY, any('Unfinished potion', all('Guam leaf', 'Vial of water')))),
+        any(heldId(GUAM_BERRY), all(BERRY, any(heldId(GUAM_POTION), all('Guam leaf', 'Vial of water')))),
     ),
 );
 /** Another player holds the berries: once tried for, they wait until all else is done, when a rope is left to come back on (a bank not seen yet may have it). */
@@ -202,13 +204,14 @@ const crystalGone = any(all(grewHelped, not(c1)), all(spoke, not(c2)), all(shama
 /**
  * What the quest gave or was made for it, and lies in the bank after a leg put off halfway: the scripts count it there and
  * give no second one, or it would be made again. The `sure` ones are looked for in a bank not seen yet; no walk is made for
- * the others until one is seen there. (An `Unfinished potion` and a `Vial` are not told from others by name.)
+ * the others until one is seen there. (The guam mixes are not looked for: they are made again.
+ * The bank is remembered by name, and another potion has the ogre one's: it is asked for once.)
  */
-const LEFT: { item: string; count?: number; due: Cond; sure?: true }[] = [
+const LEFT: { item: string; id?: number; count?: number; due: Cond; sure?: true }[] = [
     { item: 'Crystal', count: 4, due: crystalGone, sure: true },
     { item: 'Ogre tooth', due: all(grewAsked, not(grewHelped), '!Ogre tooth'), sure: true },
     { item: 'Magic ogre potion', due: all(explained, not(armed)), sure: true },
-    { item: 'Potion', due: all(explained, not(brewed)) },
+    { item: 'Potion', id: POTION, due: all(explained, not(brewed), did('left').none) },
     { item: 'Ground bat bones', due: all(not(brewed), '!Ground bat bones') },
     { item: BERRY, due: berryDue },
     { item: 'Finger nails', due: all(on, not(tribal), '!Finger nails') },
@@ -304,14 +307,15 @@ const MOST: Record<string, number> = {
     [NIGHTSHADE]: 2,
     'Pestle and mortar': 1,
 };
-const spare = (v: PlanView) => Object.keys(MOST).filter(item => v.inv(item) > MOST[item]!);
-/** A visit's pack: of what there is too much all is banked, and what the quest wants of it fetched again. */
-const visit = (v: PlanView, take: Withdraw[]) => {
-    const over = spare(v);
-    return {
-        keep: KEEP.filter(item => !(typeof item === 'string' && over.includes(item))),
-        take: [...take, ...[...new Set([...over, FISH])].map(item => topUp(item, MOST[item]!))],
-    };
+const LIMITS = {
+    keep: KEEP,
+    most: MOST,
+    own: {
+        'Unfinished potion': [GUAM_POTION],
+        Vial: [GUAM_BERRY],
+        Potion: [POTION],
+        Crystal: Object.values(crystalIds),
+    },
 };
 const lacking = (v: PlanView) => KIT.flatMap(([what, lacks]) => (lacks(v) ? what : []));
 /** Where the kit comes from, for whoever has to get it again. */
@@ -641,17 +645,24 @@ export default questSteps(ID, {
             'left',
             BANK,
             v =>
-                visit(
+                kitVisit(
                     v,
-                    leftBehind(v).map(({ item, count = 1 }) => ({ item, count, upTo: true })),
+                    LIMITS,
+                    leftBehind(v).map(({ item, id, count = 1 }) => ({
+                        item,
+                        count,
+                        upTo: true,
+                        ...(id !== undefined && { ids: [id] }),
+                    })),
                 ),
             [outside, did('left').lt(6), worthAWalk],
         ),
-        bank('kit', BANK, v => visit(v, lacking(v)), [
-            outside,
-            did('kit').lt(5),
-            any(v => lacking(v).length > 0, free.lt(2)),
-        ]),
+        bank(
+            'kit',
+            BANK,
+            v => kitVisit(v, LIMITS, [...lacking(v), ...(v.inv(FISH) < 3 ? [topUp(FISH, MOST[FISH]!)] : [])]),
+            [outside, did('kit').lt(5), any(v => lacking(v).length > 0, free.lt(2))],
+        ),
         stage(
             ground,
             mix('light', 'Tinderbox', 'Candle', 'Lit candle', [not(lit), 'Tinderbox', 'Candle']),
@@ -682,10 +693,22 @@ export default questSteps(ID, {
             stage(
                 [explained, not(armed)],
                 mix('steep', 'Guam leaf', 'Vial of water', 'Unfinished potion', [not(steeped), mixable]),
-                mix('berry-mix', BERRY, 'Unfinished potion', undefined, ['Unfinished potion', BERRY]),
-                mix('bones-mix', 'Ground bat bones', 'Vial', undefined, [heldId(GUAM_BERRY), 'Ground bat bones']),
+                mix('berry-mix', BERRY, { id: GUAM_POTION, name: 'Unfinished potion' }, undefined, [
+                    heldId(GUAM_POTION),
+                    BERRY,
+                ]),
+                mix('bones-mix', 'Ground bat bones', { id: GUAM_BERRY, name: 'Vial' }, undefined, [
+                    heldId(GUAM_BERRY),
+                    'Ground bat bones',
+                ]),
                 // Used on him: once he has enchanted one, he takes a second in no other way.
-                give('enchant', 'Watchtower wizard', 'Potion', [2547, 3113, 3, 2], heldId(POTION)),
+                give(
+                    'enchant',
+                    'Watchtower wizard',
+                    { id: POTION, name: 'Potion' },
+                    [2547, 3113, 3, 2],
+                    heldId(POTION),
+                ),
             ),
             talk('crystals', wizard, [shamansDead, c1, c2, c3, c4, not(allGiven)]),
             op('lever', 'Lever', 'Pull', [2543, 3114, 1, 2], [allGiven, c1, c2, c3, c4], { on: [2543, 3115] }),

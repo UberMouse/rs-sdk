@@ -34,6 +34,7 @@ import {
     talkUse,
     tile,
     topUp,
+    type Withdraw,
     walk,
     wear as wearPhase,
     type At,
@@ -574,7 +575,7 @@ export const item = (
 export const give = (
     name: string,
     npc: string | RegExp,
-    it: string,
+    it: ItemRef,
     spot: Spot | undefined,
     w?: If | (O & { ch?: string[]; npcId?: number }),
     o?: O & { ch?: string[]; npcId?: number },
@@ -585,7 +586,7 @@ export const give = (
             {
                 target: 'npc',
                 name: rx(npc),
-                use: { item: rx(it) },
+                use: { item: ref(it) },
                 ...(x.npcId === undefined ? {} : { npcId: x.npcId }),
                 ...(spot ? { at: sp(spot) as At } : {}),
                 ...(x.ch ? { choices: x.ch } : {}),
@@ -720,6 +721,39 @@ export const bank = (
     w?: If | O,
     o?: O,
 ): Step => st(w, o, (_, when, opts) => bankAt(name, area, spec, when, opts));
+
+/** What of a pack stays at a bank visit, where a route may carry the same in numbers or something else of the same name. */
+export interface KitLimits {
+    keep: readonly (string | Intent)[];
+    /** The most the plan wants of a name. */
+    most: Readonly<Record<string, number>>;
+    /** The ids that are meant by a name several items share: one of each. */
+    own?: Readonly<Record<string, readonly number[]>>;
+}
+/** The kept names that take slots for nothing: more than `most` of one, or another item than the plan's `own`. */
+export const tooMany = (v: PlanView, { most, own = {} }: KitLimits): string[] => [
+    ...Object.keys(most).filter(name => v.inv(name) > most[name]!),
+    ...Object.entries(own).flatMap(([name, ids]) => {
+        const mine = v.state.inventory.filter(i => i.name === name).map(i => i.id);
+        return mine.some((id, i) => !ids.includes(id) || mine.indexOf(id) !== i) ? [name] : [];
+    }),
+];
+/**
+ * What a kit visit does with the pack: all but `keep` is banked, and of what there is too much (`tooMany`) everything, the
+ * plan's part of it fetched again beside `take`. A name kept without a limit fills the pack for good when the route comes
+ * with many of it (14 Swordfish stopped Watchtower, ordinary Bones Sheep Herder, 2026-12-25).
+ */
+export const kitVisit = (v: PlanView, limits: KitLimits, take: Withdraw[]): BankSpec => {
+    const over = tooMany(v, limits);
+    const again = over.flatMap((name): Withdraw[] =>
+        limits.own?.[name]
+            ? limits.own[name]
+                  .filter(id => v.state.inventory.some(i => i.id === id))
+                  .map(id => ({ item: name, ids: [id], count: 1, upTo: true }))
+            : [topUp(name, limits.most[name]!)],
+    );
+    return { keep: limits.keep.filter(k => typeof k !== 'string' || !over.includes(k)), take: [...take, ...again] };
+};
 
 /** The phase `refit` adds: a constant, for the reason JOURNAL_READ is one. */
 const REFIT = 'refit';
