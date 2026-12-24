@@ -13,7 +13,6 @@ import { DWELLBERRIES } from '@conductor/plans/lib/named';
 import { takeRunes } from '@conductor/plans/lib/rune-kit';
 import { takeTreeKit, TREE_KIT } from '@conductor/plans/knife-prep';
 import pickup from '@conductor/tasks/pickup';
-import { offGround } from '@conductor/plans/lib/off-ground';
 import { shopping } from '@conductor/plans/lib/shelves';
 
 /** What the quest takes, by exact name, and how many. */
@@ -38,7 +37,6 @@ export const PICK_GRASS = {
 };
 const AEMAD = { x: 2614, z: 3293 };
 const funch = { x: 2493, z: 3488, level: 1 };
-const ground = offGround(['Bucket'], v => short(v, 'Bucket'));
 const coins = (v: PlanView) => v.coins >= 200;
 
 export default definePlan({
@@ -71,7 +69,6 @@ export default definePlan({
             // only what the bank happens to hold: the phases below buy and pick up the rest
             { optionalItems: [...Object.keys(PLAGUE_KIT), ...BANKED, ...TELEPORT_KIT, 'Knife'] },
         ),
-        ...ground.phases,
         // two on each store's shelf, one back in 100 ticks: the second store is asked for the rest
         shopping(
             v => ({
@@ -83,7 +80,6 @@ export default definePlan({
                 name: 'buckets',
                 when: v => coins(v) && short(v, 'Bucket') > 0,
                 obtains: ['Bucket'],
-                ...ground.opts,
                 onFail: 'retry',
                 maxFails: 3,
             },

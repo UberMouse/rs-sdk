@@ -10,7 +10,6 @@ import { lacksToWaitFor } from '@conductor/lib/restock';
 import { bareLine } from '@conductor/lib/shops';
 import { buy, combine, interactUse, one, walk } from '@conductor/plans/lib/phases';
 import { owned } from '@conductor/plans/lib/ironman';
-import { offGround } from '@conductor/plans/lib/off-ground';
 import { shopping } from '@conductor/plans/lib/shelves';
 import { nearSpot } from '@conductor/plans/lib/view';
 import bank from '@conductor/tasks/bank';
@@ -36,8 +35,6 @@ const water = (v: PlanView) => v.inv(/^(bucket|jug) of water$/i);
 /** Bucket and Jug, empty or full: one softens the clay, the other wets the dough. Read from the pack, as a restart is. */
 const CONTAINERS = 2;
 const containers = (v: PlanView) => v.inv(/^(bucket|jug)( of water)?$/i);
-/** A Bucket for either, should no shop have what is asked for: two of them do as well as one with a Jug. */
-const ground = offGround(['Bucket'], v => Math.max(0, CONTAINERS - containers(v)), { Jug: 'Bucket' });
 /** The dish the clay is for is made, or already part of the pie. */
 const dished = (v: PlanView) => v.inv(/^(unfired pie dish|pie dish|pie shell|uncooked berry pie|redberry pie)$/i) > 0;
 const nearRommik = (v: PlanView) => nearSpot(v, { x: 2946, z: 3205 }, 25, 0);
@@ -131,7 +128,6 @@ export default definePlan({
             },
         ),
         // Rimmington and Port Sarim errands, once Smithing 15 is reached.
-        ...ground.phases,
         buy(
             'shop-containers',
             'Shop keeper',
@@ -143,7 +139,7 @@ export default definePlan({
                         .slice(0, CONTAINERS - containers(v)),
                 ),
             v => L15(v) && containers(v) < CONTAINERS,
-            { obtains: ['Bucket', 'Jug'], ...ground.opts },
+            { obtains: ['Bucket', 'Jug'] },
         ),
         // Next door, for Elemental Workshop (ew-prep), which came back here for them.
         buy(

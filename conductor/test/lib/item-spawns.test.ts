@@ -9,7 +9,6 @@ const CONTENT = join(import.meta.dir, '../../../server/content');
 /** The obj config's debugname for each listed item; names shared by several objs are pinned here. */
 const DEBUGNAMES: Record<keyof typeof ITEM_SPAWNS, string> = {
     'Blue dragon scale': 'blue_dragon_scale',
-    Bucket: 'bucket_empty',
     'Cadava berries': 'cadavaberries',
     Cannonball: 'mcannonball',
     'Doogle leaves': 'doogleleaves',
@@ -24,7 +23,6 @@ const DEBUGNAMES: Record<keyof typeof ITEM_SPAWNS, string> = {
     Redberries: 'redberries',
     'Snape grass': 'snape_grass',
     Spade: 'spade',
-    Tinderbox: 'tinderbox',
     Tomato: 'tomato',
     'Washing bowl': 'bowl_empty_filliman',
 };

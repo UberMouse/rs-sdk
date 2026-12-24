@@ -4,7 +4,7 @@
 //
 // The strict side is taken: what cannot be told is left. What stays uncovered is another player's item on the map spawn
 // tile of the same item: dropped there before the bot came and lying alone while the spawn is taken, it is sent to the
-// client exactly as the spawn is. For a Bucket and a Tinderbox that is covered too (`needsProof`).
+// client exactly as the spawn is.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { BotWorldState, GroundItem } from '../../sdk/types';
@@ -31,16 +31,7 @@ type Tile = Pick<GroundItem, 'id' | 'x' | 'z'>;
  */
 export interface WatchedItem extends GroundItem {
     hidden?: 'made' | 'unwatched';
-    /** One of `WATCHED` that is the map's own for certain, with nobody near who could put another in its place (./hidden-drops.ts). */
-    proven?: true;
 }
-
-/**
- * What a map spawn is taken of only once it is proven to be the spawn (./hidden-drops.ts), and never on its looks: the
- * containers and tools everybody drops, picked up where the shops have none (plans/lib/off-ground.ts).
- */
-const WATCHED: ReadonlySet<string> = new Set(['bucket_empty', 'tinderbox']);
-export const needsProof = (id: number): boolean => WATCHED.has(itemConfig(id) ?? '');
 
 const itemConfig = (id: number) => configName('obj', id)?.replace(/^cert_/, '');
 const anyones = (config: string | undefined) => !!config && PARTNER_ITEMS.has(config);
@@ -119,10 +110,7 @@ export function takeRefusal(s: BotWorldState, at: Tile, strict = false): string 
     if (grave) return `${what} lies where a player may have died`;
     const spawned = mapSpawn(level, at);
     if (spawned !== undefined) {
-        if (there.length === 1 && there[0]!.count === spawned)
-            return needsProof(at.id) && !(there[0] as WatchedItem).proven
-                ? `${what} is not known to be the map's own yet: watched until it has lain there longer than a drop can`
-                : null;
+        if (there.length === 1 && there[0]!.count === spawned) return null;
         return `${what}: more lies there than the map spawns, so some of it is another player's`;
     }
     // a fire that burns out leaves its ashes to everyone
