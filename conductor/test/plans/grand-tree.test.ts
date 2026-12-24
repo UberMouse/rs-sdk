@@ -57,6 +57,33 @@ describe('grand-tree begun again', () => {
         );
     });
 
+    describe('back from Karamja with the order', () => {
+        const back = { quest: 'grandtree', held: { 'Lumber order': 1, Coins: 3000 }, journal: INVOICE };
+        const DOCK = { x: 2683, z: 3271 };
+        test('the spirit trees go past the guard at the gate, to the square before the Tree Door', () => {
+            expect(resumed(grandTree, { ...back, done: ['tree'], at: DOCK })).toBe('charlie-anita-square');
+            expect(resumed(grandTree, { ...back, done: ['tree'], at: { x: 2465, z: 3489 } })).toBe(
+                'charlie-anita-door',
+            );
+            expect(resumed(grandTree, { ...back, done: ['tree'], at: { x: 2465, z: 3493 } })).toBe('charlie-anita-go');
+        });
+        test('without Tree Gnome Village it is still Femi', () => {
+            expect(resumed(grandTree, { ...back, at: DOCK })).toBe('to-femi');
+        });
+        test('out by the shipyard gate, then straight to Brimhaven', () => {
+            expect(resumed(grandTree, { ...back, at: { x: 2954, z: 3025 } })).toBe('yard-out');
+            expect(resumed(grandTree, { ...back, at: { x: 2943, z: 3041 } })).toBe('sail-ardougne-go');
+        });
+    });
+
+    test('spent quest items are dropped only when the twigs would not fit', () => {
+        const at = { x: 2465, z: 3495 };
+        const held = { 'Invasion plans': 1, "Glough's key": 1, "Glough's journal": 1, 'Lumber order': 1 };
+        const run = (swordfish: number) =>
+            resumed(grandTree, { quest: 'grandtree', at, held: { ...held, Swordfish: swordfish }, journal: ANITA });
+        expect(run(10)).toBe('king-plans');
+    });
+
     test('the foreman in his office goes on with his questions', () => {
         const office = { quest: 'grandtree', at: { x: 2954, z: 3026 }, held: ["Glough's journal"], journal: JAILED };
         expect(resumed(grandTree, { ...office, npcs: ['Foreman'] })).toBe('foreman-quiz');
