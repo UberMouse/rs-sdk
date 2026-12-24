@@ -2136,6 +2136,11 @@
             }
         }
     },
+    "iban": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {}
+    },
     "interact": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -2319,6 +2324,43 @@
             }
         },
         "required": ["target", "name"]
+    },
+    "isafdar": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+            "spot": {
+                "type": "object",
+                "properties": {
+                    "x": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                    },
+                    "z": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                    }
+                },
+                "required": ["x", "z"]
+            },
+            "within": {
+                "default": 1,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 15
+            },
+            "dense": {
+                "default": true,
+                "type": "boolean"
+            },
+            "scouts": {
+                "default": false,
+                "type": "boolean"
+            }
+        },
+        "required": ["spot"]
     },
     "items": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -3075,6 +3117,11 @@
         },
         "required": ["item", "lastPage"]
     },
+    "regicide-still": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {}
+    },
     "runecraft": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -3707,6 +3754,58 @@
                 "type": "integer",
                 "minimum": 0,
                 "maximum": 9007199254740991
+            }
+        },
+        "required": ["to"]
+    },
+    "underground-pass": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+            "to": {
+                "type": "string",
+                "enum": [
+                    "entrance",
+                    "slide",
+                    "slideWest",
+                    "bridge",
+                    "rope",
+                    "swung",
+                    "gridEast",
+                    "grid",
+                    "traps",
+                    "cells",
+                    "cell",
+                    "tunnel",
+                    "cages",
+                    "cagesEast",
+                    "pipe",
+                    "boulder",
+                    "ruins",
+                    "temple",
+                    "platforms"
+                ]
+            },
+            "spot": {
+                "type": "object",
+                "properties": {
+                    "x": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                    },
+                    "z": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                    },
+                    "level": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 1
+                    }
+                },
+                "required": ["x", "z", "level"]
             }
         },
         "required": ["to"]

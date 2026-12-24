@@ -24,7 +24,7 @@ const PLACES = {
 const PASS_KIT = ['willow_shortbow', 'bronze_arrow', 'tinderbox', 'rope', 'spade'];
 const FISH = Array.from({ length: 8 }, () => 'swordfish');
 const FROM_FOREST = ['regicide_barrel_tar', 'regicide_sulphar', 'regicide_cloth', 'raw_rabbit', 'limestone'];
-const RUNES = ['lawrune', 'airrune', 'waterrune'];
+const RUNES = ['lawrune:4', 'airrune:6', 'waterrune:4'];
 
 const phase = questNext(plan, 'regicide', 15);
 const next = ({ at, ...c }: Omit<QuestCase, 'at'> & { at: keyof typeof PLACES }) => phase({ at: PLACES[at], ...c });
@@ -75,6 +75,12 @@ describe('regicide: the first trip', () => {
         );
     });
 
+    test('no air runes left for Falador: by Ardougne, which needs none', () => {
+        const short = [...FROM_FOREST, 'regicide_alchemy', 'lawrune:2', 'waterrune:2'];
+        expect(next({ at: 'iorwerth', stage: 11, pack: short })).toBe('home-first');
+        expect(next({ at: 'ardougne', stage: 11, pack: short })).toBe('quicklime');
+    });
+
     test('a pit is climbed out of by the walk', () => {
         expect(next({ at: 'pit', stage: 4, pack: ['regicide_barrel_empty', 'regicide_cloth'] })).toBe('walk');
     });
@@ -113,6 +119,12 @@ describe('regicide: the shot and the end', () => {
     test('the guard gets his meal on the spot, then the catapult its bomb', () => {
         expect(next({ at: 'catapult', stage: 11, pack: [bomb, 'cooked_rabbit'] })).toBe('rabbit-given');
         expect(next({ at: 'catapult', stage: 11, pack: [bomb], done: ['rabbit-given'] })).toBe('catapult');
+    });
+
+    test('a restart after the meal shoots; a guard who still waits for it gets one', () => {
+        expect(next({ at: 'catapult', stage: 11, pack: [bomb] })).toBe('catapult');
+        const heard = ["Oi! Don't mess with that."];
+        expect(next({ at: 'catapult', stage: 11, pack: [bomb], heard })).toBe('walk');
     });
 
     test('the scene is waited out, and Lord Iorwerth and the king told', () => {

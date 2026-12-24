@@ -5,6 +5,7 @@
 // leaves the bot in Lumbridge with the quest where it was: it takes a new kit and walks in again (the orbs, the
 // unicorn and the offerings stay done), and Nilhoof gives a lost doll again.
 import { fishHealing, leastFood } from '@conductor/lib/food';
+import { exact } from '@conductor/lib/intents';
 import { journalReadBlocker } from '@conductor/lib/journal-memory';
 import { configId } from '@conductor/lib/packs';
 import { inCavern, sameGround } from '@conductor/lib/pass-cavern';
@@ -57,9 +58,14 @@ import wait from '@conductor/tasks/wait';
 
 const ID = 'upass';
 /** Fish from the bank, and what the crate, Sir Jerro and Nilhoof hand out. */
-const FOOD = [...fishHealing(9), 'Meat pizza', '1/2 meat pizza', 'Meat pie', 'Half a meat pie'];
+const FOOD = [
+    ...fishHealing(9),
+    ...exact(['Meat pizza', '1/2 meat pizza', 'Meat pie', 'Half a meat pie'], 'what the paladins and Nilhoof give'),
+];
+const BOW = exact('Willow shortbow', 'the bridge needs any bow, shot once');
+const ARROW = exact('Bronze arrow', 'any arrow is lit for the bridge; the cheapest one');
 /** What the last fights have no use for. */
-const SPARE = ['Willow shortbow', 'Bronze arrow', 'Spade', 'Attack potion(3)', 'History of iban'];
+const SPARE = [BOW, ARROW, 'Spade', 'Attack potion(3)', 'History of iban'];
 /** The pack's food at the start: what the paladins, the demons and four falls on the grid took in the runs. */
 const FOOD_COUNT = 20;
 const MELEE = against('doomion');
@@ -483,7 +489,7 @@ export default questSteps(ID, {
         'Thieving 50 for the cages': v => v.level('Thieving') >= 50,
         'Biohazard done': v => v.questDone('biohazard'),
     },
-    bankNeeds: [{ item: 'Willow shortbow' }, { item: 'Bronze arrow' }, ...KIT.map(item => ({ item }))],
+    bankNeeds: [{ item: BOW }, { item: ARROW }, ...KIT.map(item => ({ item }))],
     needsUnless: inside,
     fails: { retry: 3 },
     flags: {
@@ -525,14 +531,14 @@ export default questSteps(ID, {
             undefined,
             {
                 take: [
-                    topUp('Willow shortbow', 1),
-                    topUp('Bronze arrow', 10),
+                    topUp(BOW, 1),
+                    topUp(ARROW, 10),
                     ...KIT.map(i => topUp(i, 1)),
                     { fill: leastFood(12), count: FOOD_COUNT },
                 ],
             },
             [not(inside), not(ibanDead), not(kitReady)],
-            { retry: 2, optionalItems: ['Willow shortbow', 'Bronze arrow'] },
+            { retry: 2, optionalItems: [BOW, ARROW] },
         ),
         talk('lathas', LATHAS, not(sent)),
         op('koftik', 'Cave entrance', 'Enter', [2434, 3315, 2], [sent, not(metKoftik), not(ibanDead), not(inside)], {

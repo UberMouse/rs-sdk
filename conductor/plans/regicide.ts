@@ -5,7 +5,9 @@
 // the second with the bomb. Between them Falador (furnace) and Rimmington (still).
 // Iron Man safe: the barrel, tar, sulphur and limestone are the forest's own, the rabbit the bot's own kill. A death
 // leaves the bot in Lumbridge with the quest where it was; each thing lost is fetched or made again.
+import { shortRunes, TELEPORTS } from '@conductor/actions/teleport';
 import { fishHealing, leastFood } from '@conductor/lib/food';
+import { exact } from '@conductor/lib/intents';
 import { FOREST, inIsafdar, pitExit } from '@conductor/lib/isafdar';
 import { journalReadBlocker } from '@conductor/lib/journal-memory';
 import { configId } from '@conductor/lib/packs';
@@ -59,7 +61,12 @@ import pass from '@conductor/tasks/underground-pass';
 import wait from '@conductor/tasks/wait';
 
 const ID = 'regicide';
-const FOOD = [...fishHealing(9), 'Stew', 'Bread'];
+const FOOD = [...fishHealing(9), ...exact(['Stew', 'Bread'], 'what Koftik gives in the Pass')];
+const BOW = exact('Willow shortbow', 'the bridge needs any bow, shot once a trip');
+const ARROW = exact('Bronze arrow', 'any arrow is lit for the bridge; the cheapest one');
+const RABBIT = exact('Cooked rabbit', 'the guard at the catapult eats nothing else');
+const PENDANT = exact('Crystal pendant', "Lord Iorwerth's own");
+const PICKAXE = exact('Adamant pickaxe', 'the best one the account has here');
 const FOOD_COUNT = 12;
 const MELEE = against('regicide_old_camp_guard');
 /** The longest the king's messenger is away after a login. */
@@ -118,8 +125,11 @@ const limeDust = any(limeIn, 'Pot of quicklime');
 const lime = any(limeDust, 'Quicklime');
 const sulphurDust = any(sealed, 'Ground sulphur');
 const cloth = any(bomb, 'Cloth');
-const rabbitGiven = any(tyrasDead, did('rabbit-given').some);
-const rabbit = any(rabbitGiven, 'Cooked rabbit');
+/** The rabbit is cooked before the bomb is made: a bomb in the forest without one is for a guard who eats already, unless he says otherwise. */
+const eatsAlready: Cond = v =>
+    inIsafdar(here(v)) && heldId(FUSED)(v) && v.inv(RABBIT) === 0 && !said(/Don't mess with that/)(v);
+const rabbitGiven = any(tyrasDead, did('rabbit-given').some, eatsAlready);
+const rabbit = any(rabbitGiven, RABBIT);
 /** From Cooking 34 on it never burns; below that a spare or two go with it. */
 const rabbits = (v: PlanView) => (v.level('Cooking') >= 34 ? 1 : 3);
 /** The journal reads the same before and after the book: the book, or what only its owner makes, tells. */
@@ -190,8 +200,8 @@ const scouting = story<PlaceName>(places, [
         }),
     ),
     // he helps nobody without a token of his lord's, and his lord gives none before he has refused
-    beat('tracker', any(shown, 'Crystal pendant', did('tracker').some), 'tracker', talk('tracker', TRACKER)),
-    beat('pendant', any(shown, 'Crystal pendant'), 'iorwerth', talk('pendant', IORWERTH)),
+    beat('tracker', any(shown, PENDANT, did('tracker').some), 'tracker', talk('tracker', TRACKER)),
+    beat('pendant', any(shown, PENDANT), 'iorwerth', talk('pendant', IORWERTH)),
     beat('pendant-shown', shown, 'tracker', talk('pendant-shown', TRACKER)),
     beat('tracks', tracks, 'tracks', op('tracks', 'Tracks', 'Follow', undefined, { on: [2240, 3150], retry: 3 })),
     beat('tracker-way', wayKnown, 'tracker', talk('tracker-way', TRACKER)),
@@ -263,7 +273,7 @@ const killing = story<PlaceName>(places, [
         'rabbit-given',
         rabbitGiven,
         'catapult',
-        give('rabbit-given', 'Tyras guard', 'Cooked rabbit', [2182, 3185, 2], { retry: 3 }),
+        give('rabbit-given', 'Tyras guard', RABBIT, [2182, 3185, 2], { retry: 3 }),
     ),
     beat(
         'catapult',
@@ -295,8 +305,16 @@ const passKit: Cond = v =>
     v.state.inventory.some(i => /bow$/i.test(i.name)) &&
     v.state.inventory.some(i => /arrow$/i.test(i.name)) &&
     food(v) >= 6;
-const PASS_TAKE = [topUp('Willow shortbow', 1), topUp('Bronze arrow', 10), ...PASS_KIT.map(i => topUp(i, 1))];
-const RUNES = [topUp('Law rune', 3), topUp('Air rune', 3), topUp('Water rune', 3)];
+const PASS_TAKE = [topUp(BOW, 1), topUp(ARROW, 10), ...PASS_KIT.map(i => topUp(i, 1))];
+/**
+ * Home from the forest is by teleport only: a cast to Falador (law, 3 air, water) and one to Ardougne (2 law, 2 water),
+ * with one more of the first, for a run that ends under attack is teleported away by the runner.
+ */
+const RUNES = [topUp('Law rune', 4), topUp('Air rune', 6), topUp('Water rune', 4)];
+const canCast =
+    (spell: keyof typeof TELEPORTS): Cond =>
+    v =>
+        shortRunes(v.state, TELEPORTS[spell]).length === 0;
 const wool: Cond = v => cloth(v) || v.inv('Ball of wool') >= 4;
 const pick = any(lime, 'Limestone', (v: PlanView) => v.state.inventory.some(i => /pickaxe$/i.test(i.name)));
 /** All that a bank stop between the trips leaves in the pack. */
@@ -312,13 +330,15 @@ const MATERIALS = [
     'Ground sulphur',
     'Cloth',
     'Raw rabbit',
-    'Cooked rabbit',
+    RABBIT,
     'Big book of bangs',
     'Pestle and mortar',
     'Pot',
     'Coal',
 ];
 const coal: Cond = v => naphtha(v) || v.inv('Coal') >= COAL_BEATS.length;
+/** The forest has given all there is to take before the bomb is made. */
+const goingHome = all(forest, scouted, book, materials, not(bomb));
 const benchReady = all(any(all(limeDust, sulphurDust), 'Pestle and mortar'), any(limeDust, 'Pot'), coal);
 const cast = (name: string, spell: 'falador' | 'ardougne', when: Cond) =>
     task(name, teleport, { spell }, when, { retry: 5 });
@@ -335,8 +355,8 @@ export default questSteps(ID, {
         'Magic 51 for the teleports': v => v.level('Magic') >= 51,
     },
     bankNeeds: [
-        { item: 'Willow shortbow' },
-        { item: 'Bronze arrow' },
+        { item: BOW },
+        { item: ARROW },
         ...PASS_KIT.map(item => ({ item })),
         { item: 'Ball of wool' },
         { item: 'Pestle and mortar' },
@@ -396,13 +416,13 @@ export default questSteps(ID, {
                 take: [
                     ...PASS_TAKE,
                     topUp('Ball of wool', 4),
-                    { item: 'Adamant pickaxe', count: 1, upTo: true },
+                    { item: PICKAXE, count: 1, upTo: true },
                     ...RUNES,
                     { fill: leastFood(12), count: FOOD_COUNT },
                 ],
             },
             [outside, not(scouted), not(killed), not(all(passKit, wool, pick))],
-            { retry: 2, optionalItems: ['Willow shortbow', 'Bronze arrow', 'Adamant pickaxe'] },
+            { retry: 2, optionalItems: [BOW, ARROW, PICKAXE] },
         ),
         // he looks for the bot, but stops for good on a tile aslant from it
         talk('messenger-here', who('Kings messenger', [2578, 3296, 8]), [not(summoned), kingsMan], {
@@ -422,7 +442,9 @@ export default questSteps(ID, {
         talk('lathas', LATHAS, [summoned, not(sent), outside]),
         drop('scroll', ["King's message"], all("King's message", sent)),
         // --- the bomb ---
-        cast('to-falador', 'falador', all(forest, scouted, book, materials, not(bomb))),
+        cast('to-falador', 'falador', all(goingHome, canCast('falador'))),
+        // the furnace is a walk away then
+        cast('home-first', 'ardougne', all(goingHome, not(canCast('falador')))),
         bank(
             'bench',
             FALADOR_BANK,
@@ -450,7 +472,7 @@ export default questSteps(ID, {
             undefined,
             { take: [...PASS_TAKE, ...RUNES, { fill: leastFood(12), count: FOOD_COUNT }] },
             [outside, made, not(killed), not(passKit)],
-            { retry: 2, optionalItems: ['Willow shortbow', 'Bronze arrow'] },
+            { retry: 2, optionalItems: [BOW, ARROW] },
         ),
         // --- the way in: the Pass, its temple and the Well of Voyage ---
         op('enter', 'Cave entrance', 'Enter', [2434, 3315, 2], [bound, outside], { on: [2433, 3313], retry: 3 }),
