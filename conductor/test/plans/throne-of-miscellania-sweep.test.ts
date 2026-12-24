@@ -222,14 +222,9 @@ const weeds: Act<Bits> = (w, p) => {
     if (!w.worn.includes('iron_sickle')) throw new Error('You need a sickle to weed this herb.');
     w.bits.approval = Math.min(127, w.bits.approval + (p['count'] as number));
 };
-const OBJS: Record<string, string> = {
-    Coins: 'coins',
-    Shortbow: 'shortbow',
-    Cake: 'cake',
-    'Gold ring': 'gold_ring',
-    'Iron bar': 'iron_bar',
-    Logs: 'logs',
-};
+const OBJS: Record<string, string> = { Coins: 'coins' };
+/** Enough of each for the deaths of a sweep. */
+const STOCK = ['shortbow', 'cake', 'gold_ring', 'iron_bar', 'logs'].flatMap(i => [i, i, i]);
 const [KING, QUEEN, GHRIM] = [
     [2501, 3859, 1],
     [2612, 3877, 1],
@@ -247,6 +242,8 @@ const wears =
         w.pack.push(...w.worn.splice(0));
         w.worn.push(item);
     };
+
+const banks: Act<Bits> = bankBy(asked => (OBJS[asked] ? [OBJS[asked]] : []));
 
 const quest: PaperQuest<Bits> = {
     plan,
@@ -283,7 +280,8 @@ const quest: PaperQuest<Bits> = {
         if (there !== onIsland(w)) throw new Error('no way over the sea');
     },
     acts: {
-        kit: bankBy(asked => (OBJS[asked] ? [OBJS[asked]] : [])),
+        gifts: banks,
+        kit: banks,
         sail: w => {
             if (onIsland(w)) throw new Error('there already');
             w.at = [2580, 3845, 0];
@@ -366,13 +364,15 @@ const quest: PaperQuest<Bits> = {
         'king-end': by(...KING, king),
     },
 };
-const fresh = (woman: boolean): W =>
-    start(
+const fresh = (woman: boolean): W => ({
+    ...start(
         BANK,
         { stage: 0, round: 0, right: 0, given: false, emoted: false, approval: 0, guard: false, woman },
         [],
         ['rune_scimitar'],
-    );
+    ),
+    bank: [...STOCK],
+});
 
 describe.each([
     ['a man', false],
@@ -387,7 +387,10 @@ describe.each([
     test('each item lost', () => expect(stuck(w => eachLost(quest, w, /^$/))).toEqual([]), 60_000);
     test('each item banked, and all of it', () =>
         expect(
-            stuck(w => [...eachBanked(quest, w, /^$/), { ...restarted(quest, w), at: BANK, pack: [], bank: w.pack }]),
+            stuck(w => [
+                ...eachBanked(quest, w, /^$/),
+                { ...restarted(quest, w), at: BANK, pack: [], bank: [...w.pack, ...(w.bank ?? [])] },
+            ]),
         ).toEqual([]));
     test('what it names is in the content', () => expect(offContent(quest, plain.states)).toEqual([]), 60_000);
 });

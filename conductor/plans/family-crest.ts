@@ -329,6 +329,11 @@ const leaveDen = (name: string, when: Cond): Step[] => {
     ];
 };
 
+/** What is done in the Wilderness: each may fail four times in a row, and the plan ends with it. */
+const IN_THE_WILD = ['den', 'den-gate', 'den-in', 'spider', 'demon', ...CASTS.map((_, i) => `blast-${i + 1}`)];
+/** One of them failed three times: out first, and not in again, so that no run ends and leaves the bot standing there. */
+const failing: Cond = v => IN_THE_WILD.some(n => v.runs(n) - v.timesDone(n) >= 3);
+
 export default questSteps(ID, {
     name: 'family-crest',
     description:
@@ -752,8 +757,8 @@ export default questSteps(ID, {
             ),
             // One who has attacked somebody and may attack the bot. An attack itself is the shared player guard's to get out of.
             ...leaveDen('player-near', all(hunter, not(demonOnMe), did('player-near').lt(3))),
-            // The way out before the food or the runes are gone.
-            ...leaveDen('demon-leave', any(inv(LOBSTER).lt(3), outOfRunes, blackDemon)),
+            // The way out before the food or the runes are gone, and before a run ends in there.
+            ...leaveDen('demon-leave', any(inv(LOBSTER).lt(3), outOfRunes, blackDemon, failing)),
             bank(
                 'food',
                 { x: 3094, z: 3493, radius: 4 },
@@ -787,12 +792,18 @@ export default questSteps(ID, {
             }),
             // After a death it lies in the pack.
             wieldBest('wield', WEAPON, [not(demonOnMe), not(spiderOnMe)], { skip: 2 }),
-            go('den', { x: GATE_TILE[0], z: GATE_TILE[1] + 2, level: 0 }, [not(outside), not(inDen)], {
-                tol: 1,
-                // What follows the bot there is the next step's to fight.
-                until: outside,
-                p: { wilderness: true },
-            }),
+            // Food and runes are counted before the Wilderness: short of them the run ends at the bank.
+            go(
+                'den',
+                { x: GATE_TILE[0], z: GATE_TILE[1] + 2, level: 0 },
+                [not(outside), not(inDen), not(failing), any(dungeon, all(inv(LOBSTER).ge(6), enoughRunes))],
+                {
+                    tol: 1,
+                    // What follows the bot there is the next step's to fight.
+                    until: outside,
+                    p: { wilderness: true },
+                },
+            ),
             task(
                 'den-wait',
                 wait,
@@ -830,5 +841,7 @@ export default questSteps(ID, {
                 },
             }),
         ),
+        // Nothing else to do in there: never the place to stop.
+        ...leaveDen('stop-out', () => true),
     ],
 });

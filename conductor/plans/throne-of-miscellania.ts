@@ -254,6 +254,55 @@ const lacking = any(
     all(at(8), wantsPen, stack(LOGS).none),
     all(from(8), stack(SICKLE).none, not(worn(SICKLE)), inv('Coins').lt(15), not(supported)),
 );
+/** One of each kind still wanted, the cheapest the bank is known to hold. */
+const choices = (v: PlanView) =>
+    (
+        [
+            [BOWS, astrid.wantsGift],
+            [CAKES, brand.wantsGift],
+            [RINGS, all(wantsRing, stack(RING).none)],
+            [LOG_NAMES, all(wantsPen, stack(LOGS).none)],
+        ] as const
+    ).flatMap(([names, wanted]) => {
+        const item = wanted(v) && names.find(n => v.bank(n));
+        return item ? [{ item, count: 1 }] : [];
+    });
+const kit = (name: string, when: Cond[]) =>
+    bank(
+        name,
+        undefined,
+        v => ({
+            keep: [
+                'Coins',
+                ...BOWS,
+                ...CAKES,
+                ...RINGS,
+                'Iron bar',
+                ...LOG_NAMES,
+                FLOWERS,
+                'Iron sickle',
+                'Silver sickle',
+                AWFUL,
+                GOOD,
+                TREATY,
+                NIB,
+                PEN,
+            ],
+            take: [
+                topUp('Coins', 150),
+                // What the King, the Queen and Ghrim ask for; a treaty in the bank keeps the Queen from another.
+                ...(begun(ID)(v) ? [AWFUL, GOOD, TREATY, NIB, PEN].map(i => topUp(i, 1)) : []),
+                ...(wantsNib(v) ? [topUp('Iron bar', 1)] : []),
+                ...choices(v),
+            ],
+        }),
+        when,
+        { retry: 3, optionalItems: [AWFUL, GOOD, TREATY, NIB, PEN] },
+    );
+/** Asked right after the bank: wanted, not held, and the bank has none either. */
+const had = (wanted: Cond, names: readonly string[]) =>
+    any(not(just('kit')), not(wanted), v => names.some(n => v.bank(n)));
+
 export default questSteps(ID, {
     name: 'throne-of-miscellania',
     description:
@@ -265,11 +314,11 @@ export default questSteps(ID, {
         "Heroes' Quest done (the King's door)": v => v.questDone('hero'),
         'The Fremennik Trials done (the boat)': v => v.questDone('viking'),
         'Herblore 35 (the herbs)': v => v.level('Herblore') >= 35,
-        'a plain bow for the Princess': any(not(just('kit')), not(astrid.wantsGift)),
-        'a Cake for the Prince': any(not(just('kit')), not(brand.wantsGift)),
-        'a ring to propose with': any(not(just('kit')), not(wantsRing), stack(RING).some),
+        'a plain bow for the Princess': had(astrid.wantsGift, BOWS),
+        'a Cake for the Prince': had(brand.wantsGift, CAKES),
+        'a ring to propose with': had(all(wantsRing, stack(RING).none), RINGS),
         'an Iron bar for the nib': any(not(just('kit')), not(wantsNib), 'Iron bar'),
-        'logs for the pen': any(not(just('kit')), not(wantsPen), stack(LOGS).some),
+        'logs for the pen': had(all(wantsPen, stack(LOGS).none), LOG_NAMES),
     },
     bankNeeds: [
         { item: oneOf(BOWS), label: 'a plain bow, short or long, for a man to give' },
@@ -284,43 +333,9 @@ export default questSteps(ID, {
     progress: v => [stageOf(v), wed(v), ...SUITS.map(c => c.progress(v)), v.inv(PEN)].join(' '),
     steps: [
         readJournal(ID, 'king'),
-        bank(
-            'kit',
-            undefined,
-            v => {
-                const first = (names: readonly string[]) => names.find(n => v.bank(n)) ?? names[0]!;
-                return {
-                    keep: [
-                        'Coins',
-                        ...BOWS,
-                        ...CAKES,
-                        ...RINGS,
-                        'Iron bar',
-                        ...LOG_NAMES,
-                        FLOWERS,
-                        'Iron sickle',
-                        'Silver sickle',
-                        AWFUL,
-                        GOOD,
-                        TREATY,
-                        NIB,
-                        PEN,
-                    ],
-                    take: [
-                        topUp('Coins', 150),
-                        // What the King, the Queen and Ghrim ask for; a treaty in the bank keeps the Queen from another.
-                        ...(begun(ID)(v) ? [AWFUL, GOOD, TREATY, NIB, PEN].map(i => topUp(i, 1)) : []),
-                        ...(astrid.wantsGift(v) ? [{ item: first(BOWS), count: 1 }] : []),
-                        ...(brand.wantsGift(v) ? [{ item: first(CAKES), count: 1 }] : []),
-                        ...(wantsRing(v) && stack(RING).none(v) ? [{ item: first(RINGS), count: 1 }] : []),
-                        ...(wantsNib(v) ? [topUp('Iron bar', 1)] : []),
-                        ...(wantsPen(v) && stack(LOGS).none(v) ? [{ item: first(LOG_NAMES), count: 1 }] : []),
-                    ],
-                };
-            },
-            [any(all(not(island), short), all(island, lacking)), did('kit').lt(5)],
-            { retry: 3, optionalItems: [AWFUL, GOOD, TREATY, NIB, PEN] },
-        ),
+        // Which bow, cake, ring and logs the bank has is known once it was open.
+        kit('gifts', [just('kit'), v => choices(v).length > 0]),
+        kit('kit', [any(all(not(island), short), all(island, lacking)), did('kit').lt(5)]),
         talk('sail', who('Sailor', [2629, 3693, 3]), not(island), {
             ch: ["Let's go"],
             until: island,

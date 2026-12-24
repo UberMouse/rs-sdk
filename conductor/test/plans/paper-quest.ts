@@ -243,13 +243,15 @@ export interface Played<B> {
     path: string[];
     /** The world before each phase. */
     states: { phase: string; world: Paper<B> }[];
+    /** The world it ended in. */
+    end: Paper<B>;
 }
 export function play<B>(q: PaperQuest<B>, from: Paper<B>): Played<B> {
     const w = structuredClone(from);
     const path: string[] = [];
     const states: Played<B>['states'] = [];
     const seen = new Map<string, number>();
-    const end = (stuck?: string): Played<B> => ({ path, states, ...(stuck && { stuck }) });
+    const end = (stuck?: string): Played<B> => ({ path, states, end: w, ...(stuck && { stuck }) });
     while (path.length < MOST_PHASES) {
         const v = viewAt(q, w);
         if (q.plan.until!(v)) return end();
@@ -353,7 +355,10 @@ export const eachLost = <B>(q: PaperQuest<B>, w: Paper<B>, spared: RegExp): Pape
         });
 /** Started again with one item of the pack in the bank, each in turn: a leg put off halfway banks what it holds. */
 export const eachBanked = <B>(q: PaperQuest<B>, w: Paper<B>, spared: RegExp): Paper<B>[] =>
-    eachLost(q, w, spared).map(next => ({ ...next, bank: w.pack.filter(i => !next.pack.includes(i)) }));
+    eachLost(q, w, spared).map(next => ({
+        ...next,
+        bank: [...w.pack.filter(i => !next.pack.includes(i)), ...(w.bank ?? [])],
+    }));
 /** Plays on from what `of` makes of each state; why each that does not end the quest does not. */
 export const stuckFrom = <B>(
     q: PaperQuest<B>,

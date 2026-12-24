@@ -17,6 +17,7 @@ import {
     bank,
     begun,
     type Cond,
+    cont,
     did,
     eat,
     fight,
@@ -56,6 +57,7 @@ const LOBSTER = exact('Lobster', 'the food that is sure to be in the bank and he
 const SLED = { id: 4083, name: 'Sled' };
 const WAXED = { id: 4084, name: 'Sled' };
 const LOGS = /^(yew|maple) logs$/i;
+const LOG_NAMES = ['Maple logs', 'Yew logs'];
 const FLOWER = 'Trollweiss';
 const WAX = 'Wax';
 const TO_MIX = ['Bucket of wax', 'Swamp tar', 'Cake tin'];
@@ -183,6 +185,14 @@ export default questSteps(ID, {
     progress: v => [stageOf(v), sled(v), waxed(v), flower(v), v.inv(WAX)].join(' '),
     steps: [
         raw(toHeal),
+        // Dunstan has made the sled and asks on.
+        cont(
+            'dunstan-bye',
+            v => v.state.dialog.isOpen && v.state.dialog.options.some(o => /What else do I need/i.test(o.text)),
+            {
+                ch: ['What else do I need', 'See you'],
+            },
+        ),
         readJournal(ID, 'ug'),
         flee('unread-leave', { x: 2857, z: 3609 }, [unknown, not(arrgHere)], { tol: 3 }),
 
@@ -241,9 +251,8 @@ export default questSteps(ID, {
                     ...(boots(v) ? [] : [topUp(CLIMBING_BOOTS, 1)]),
                     ...(wantsSled(v)
                         ? [
-                              ...(stack(LOGS).some(v)
-                                  ? []
-                                  : [{ item: v.bank('Yew logs') ? 'Yew logs' : 'Maple logs', count: 1 }]),
+                              // Either serves; which the bank has shows only once it is open.
+                              ...(stack(LOGS).some(v) ? [] : LOG_NAMES.map(i => topUp(i, 1))),
                               ...['Iron bar', 'Rope'].filter(i => !v.inv(i)).map(i => ({ item: i, count: 1 })),
                           ]
                         : []),
@@ -252,7 +261,10 @@ export default questSteps(ID, {
                 ],
             }),
             [not(stronghold), not(snow), not(mountain), short, did('kit').lt(3)],
-            { retry: 3, optionalItems: ['Law rune', 'Fire rune', 'Air rune', 'Water rune', CLIMBING_BOOTS] },
+            {
+                retry: 3,
+                optionalItems: [...LOG_NAMES, 'Law rune', 'Fire rune', 'Air rune', 'Water rune', CLIMBING_BOOTS],
+            },
         ),
         mix('wax-mix', 'Bucket of wax', 'Swamp tar', WAX, [wantsWax, mixable]),
         mix('wax-sled', { id: 4085, name: WAX }, SLED, undefined, [flowerless, heldId(SLED.id), WAX], {
