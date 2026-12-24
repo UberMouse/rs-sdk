@@ -12,11 +12,12 @@ import type { BotSDK } from '../../../sdk/index';
 import { crc32 } from 'node:zlib';
 import { createSaveData, Skills, type SaveConfig } from '../../../sdk/test/utils/save-generator';
 import { type LiteClient, OLD_LOG_FILE, startLiteClient } from '../../tools/lib/client';
-import { connectSdk, disconnectQuietly, loadBotEnv, REPO_ROOT, type BotEnv } from '../../lib/env';
+import { connectSdk, disconnectQuietly, loadBotEnv, PARTNER_ENV, REPO_ROOT, type BotEnv } from '../../lib/env';
 import { unstackableStacks } from '../../tools/lib/save-library';
 import { writeSave } from '../../tools/lib/saves';
 import { instancePorts, parseInstance } from '../../lib/instance';
 import { distance } from '../../lib/util';
+import { ironSave } from './iron-save';
 
 const LITE_START_TIMEOUT_MS = 60_000;
 const STATE_READY_TIMEOUT_MS = 30_000;
@@ -40,7 +41,7 @@ const TEARDOWN_MS = STOP_GRACE_MS + 10_000;
 /** Covers what itestTimeout's stages omit (SDK connect, the extra client stop after a failed start), so bun's timeout never fires before the harness's and hides its output tail. */
 const TIMEOUT_MARGIN_MS = 30_000;
 /** Variables loadBotEnv exports (sdk/runner.ts loadEnvFile) from the last bot's bot.env; children read their own bot.env. */
-const BOT_ENV_KEYS = ['BOT_USERNAME', 'PASSWORD', 'SERVER', 'GATEWAY_URL', 'SHOW_CHAT', 'TELEMETRY'];
+const BOT_ENV_KEYS = ['BOT_USERNAME', 'PASSWORD', 'SERVER', 'GATEWAY_URL', 'SHOW_CHAT', 'TELEMETRY', PARTNER_ENV];
 
 /** The slowest tick length (upstream's 400 ms): a `ticks:N` stop takes at most this long however fast the engine runs. */
 const SLOWEST_TICK_MS = 400;
@@ -180,15 +181,22 @@ function patchSkillXp(save: Uint8Array, config: SaveConfig, xp: Record<string, n
     return out;
 }
 
+interface SaveOptions {
+    xp?: Record<string, number>;
+    /** The account is an Iron Man; a generated save's is not (iron-save.ts). */
+    iron?: boolean;
+}
+
 /** Write a generated save where the running engine loads it (writeSave asks the engine which file); returns its path. */
-async function writeFixtureSave(env: BotEnv, config: SaveConfig, xp?: Record<string, number>): Promise<string> {
+async function writeFixtureSave(env: BotEnv, config: SaveConfig, opts: SaveOptions): Promise<string> {
     const stacked = unstackableStacks(config.inventory);
     if (stacked.length)
         throw new Error(
             `fixture inventory puts several of a non-stackable item in one slot (the first use removes them all): ${stacked.join(', ')}; list one entry per copy`,
         );
-    const bytes = createSaveData(config);
-    return (await writeSave(env, xp ? patchSkillXp(bytes, config, xp) : bytes)).path;
+    const plain = createSaveData(config);
+    const bytes = opts.xp ? patchSkillXp(plain, config, opts.xp) : plain;
+    return (await writeSave(env, opts.iron ? ironSave(bytes) : bytes)).path;
 }
 
 /** The stack the fixtures play on: `RS_ITEST_INSTANCE=<n>` (`up.sh --instance <n>`), else the shared one. */
@@ -259,18 +267,18 @@ function removeLiteLog(botName: string): void {
 export function withFixtureBot<T>(
     save: SaveConfig,
     fn: (bot: FixtureBot) => Promise<T>,
-    opts?: { connect?: true; xp?: Record<string, number> },
+    opts?: SaveOptions & { connect?: true },
 ): Promise<T>;
 export function withFixtureBot<T>(
     save: SaveConfig,
     fn: (bot: FixtureBase) => Promise<T>,
-    opts: { connect: false; xp?: Record<string, number> },
+    opts: SaveOptions & { connect: false },
 ): Promise<T>;
 export async function withFixtureBot<T>(
     save: SaveConfig,
     // The overloads above are the checked surface; `any` here lets one body serve both.
     fn: (bot: any) => Promise<T>,
-    opts: { connect?: boolean; xp?: Record<string, number> } = {},
+    opts: SaveOptions & { connect?: boolean } = {},
 ): Promise<T> {
     const name = freshBotName();
     liveFixtures.add(name);
@@ -283,7 +291,7 @@ export async function withFixtureBot<T>(
     const start = () => startLiteClient(name, { timeoutMs: LITE_START_TIMEOUT_MS, attached: true });
     try {
         const env = loadBotEnv(name);
-        const savePath = await writeFixtureSave(env, save, opts.xp);
+        const savePath = await writeFixtureSave(env, save, opts);
         client = await start();
         restarts.set(name, async () => {
             await client?.stop();
