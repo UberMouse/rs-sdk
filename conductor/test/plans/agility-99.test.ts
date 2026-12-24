@@ -18,6 +18,8 @@ interface Opts {
     /** Runs of bank-draynor so far. */
     draynor?: number;
     /** The armour and the staff taken off before the laps: how many of each are banked, and are held. */
+    /** The code the run before ended with. */
+    last?: string;
     gear?: { banked?: number; held?: number; tries?: number; dressed?: number };
 }
 const GEAR = ['Khazard helmet', 'Khazard armour', 'Staff of air'];
@@ -33,9 +35,11 @@ const view = ({
     free = 8,
     draynor = 1,
     gear = {},
+    last,
 }: Opts): PlanView =>
     ({
         state: { player: { worldX: x, worldZ: z, level: 0 }, equipment: Array.from({ length: worn }) },
+        last: last && { code: last },
         x,
         z,
         free,
@@ -88,6 +92,20 @@ describe('plan agility-99', () => {
         for (const at of [PLACES.door, PLACES.wildPath, PLACES.ridge])
             expect(chosen({ ...at, food: 0, agility: 60 })).toBe('leave');
         expect(chosen({ ...PLACES.wildPath, food: 6, agility: 60 })).toBe('enter');
+    });
+
+    test('attacked by a player it leaves the Wilderness first, then goes back', () => {
+        const wild = { food: 20, agility: 60, banked: 1, last: 'attacked' };
+        for (const place of ['wildPath', 'ridge', 'door'] as const)
+            expect([place, chosen({ ...PLACES[place], ...wild })]).toEqual([place, 'leave']);
+        // the gate is the laps' own way out
+        expect(chosen({ ...PLACES.compound, ...wild })).toBe('wild-laps');
+        expect(chosen({ ...PLACES.edgeville, ...wild })).toBe('enter');
+        for (const name of ['wild-laps', 'enter']) {
+            const { onFail } = plan.phases.find(p => p.name === name)!;
+            const ended = { status: 'failed', code: 'attacked' } as Parameters<Extract<typeof onFail, Function>>[0];
+            expect([name, typeof onFail === 'function' && onFail(ended)]).toEqual([name, 'retry']);
+        }
     });
 
     test('a bot already at 52 skips the gnome course and banks before it walks in', () => {

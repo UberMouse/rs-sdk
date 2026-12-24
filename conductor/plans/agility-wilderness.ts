@@ -59,7 +59,12 @@ export default definePlan({
             travel,
             { to: DOOR, wilderness: true, minFood: 3, tolerance: 2 },
             // Already in the Wilderness (a restart on the way), food for the laps is enough to go on.
-            { name: 'enter', when: v => !atCourse(v) && !chased(v) && (inWild(v) ? food(v) >= 4 : food(v) >= 10) },
+            {
+                name: 'enter',
+                when: v => !atCourse(v) && !chased(v) && (inWild(v) ? food(v) >= 4 : food(v) >= 10),
+                onFail: r => (r.code === 'attacked' ? 'retry' : 'fail'),
+                maxFails: 10,
+            },
         ),
         phase(
             bank,

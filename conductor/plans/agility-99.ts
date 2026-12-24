@@ -98,7 +98,7 @@ export default definePlan({
             DOOR,
             // Already in the Wilderness (a restart on the way), food for the laps is enough to go on.
             v => !low(v) && agl(v) < 99 && !atWild(v) && !chased(v) && (inWild(v) ? food(v) >= 4 : !restock(v)),
-            undefined,
+            { onFail: r => (r.code === 'attacked' ? 'retry' : 'fail'), maxFails: 10 },
             { wilderness: true, minFood: 3, tolerance: 2 },
         ),
         ...undress('-edge', { ...EDGEVILLE, radius: 5 }, v => restock(v) && atEdge(v)),
