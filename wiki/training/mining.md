@@ -37,7 +37,7 @@ Min is the level the whole method needs, every skill of it at that level togethe
   - **Sink**: smelting at [East Ardougne (Kandarin)](../places/east-ardougne.md) `furnace:east-ardougne:0`, then bank at [Ardougne South bank (East Ardougne)](../places/ardougne-south-bank.md) `bank:ardougne-south-bank:0`; legs 39 + 31 + 36 run ticks.
   - **Supplies/hr** at 99: none.
   - **Measured**: 569k at 63 by conductor4w1 on 2026-12-23, with the Rune pickaxe.
-- `iron-se-varrock-bank`: Iron at the south-east Varrock mine, banked at Varrock East. Measured from iron-bulk's mine leg phases (the plan also smelts and smiths, so names no method): it carries the pickaxe and banks 25 ore a trip; the floor wields it and fills 28.
+- `iron-se-varrock-bank`: Iron at the south-east Varrock mine, banked at Varrock East. Measured from iron-bulk's mine leg phases (a former plan that also smelted and smithed): it carries the pickaxe and banks 25 ore a trip; the floor wields it and fills 28.
   - **Requires**: Reach: none. Levels: Mining 15. Tools: best pickaxe usable (wielded).
   - **Sink**: bank at [Varrock East bank (Varrock)](../places/varrock-east-bank.md) `bank:varrock-east-bank:0`; legs 46 + 46 run ticks.
   - **Supplies/hr** at 99: none.
@@ -47,7 +47,7 @@ Min is the level the whole method needs, every skill of it at that level togethe
   - **Sink**: drop.
   - **Supplies/hr** at 99: none.
   - **Measured**: 1.17M at 99 by conductor2w1 on 2026-10-11, with the Adamant pickaxe.
-- `iron-se-varrock-smelt-lumbridge-kiteshield`: Iron at the south-east Varrock mine, smelted at Lumbridge, smithed into kiteshields at Varrock West, banked there. Plans: iron-smith. Kiteshields from Smithing 27; below that the plan smiths warhammers (24) and battleaxes (25), which this record leaves out. Unmeasured: its runs started below 27 or lasted under a cycle; seed it from stats.ts --methods after its next goal.
+- `iron-se-varrock-smelt-lumbridge-kiteshield`: Iron at the south-east Varrock mine, smelted at Lumbridge, smithed into kiteshields at Varrock West, banked there. Kiteshields from Smithing 27; below that the plan smiths warhammers (24) and battleaxes (25), which this record leaves out. Unmeasured: its runs started below 27 or lasted under a cycle; seed it from stats.ts --methods after its next goal.
   - **Requires**: Reach: none. Levels: Mining 15, Smithing 27, each with the other skills at 99; every skill at once: 27. Tools: best pickaxe usable (wielded), Hammer.
   - **Sink**: smelting at [Lumbridge (Misthalin)](../places/lumbridge.md) `furnace:lumbridge:0`, then smithing at [Varrock (Misthalin)](../places/varrock.md) `anvil:varrock:0`, then bank at [Varrock West bank (Varrock)](../places/varrock-west-bank.md) `bank:varrock-west-bank:0`; legs 73 + 104 + 8 + 70 run ticks.
   - **Supplies/hr** at 99: none.

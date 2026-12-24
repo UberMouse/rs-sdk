@@ -3,10 +3,9 @@
 import { tiers } from '@conductor/lib/intents';
 import { PLAIN_FOOD } from '@conductor/lib/food';
 import { TELEPORT_KIT } from '@conductor/lib/teleport-kit';
-import { definePlan, phase } from '@conductor/lib/plan';
-import { buy } from '@conductor/plans/lib/phases';
+import { definePlan } from '@conductor/lib/plan';
+import { bankAt, buy, upTo } from '@conductor/plans/lib/phases';
 import { takeRunes } from '@conductor/plans/lib/rune-kit';
-import bank from '@conductor/tasks/bank';
 import { BREAD, EXCALIBUR } from '@conductor/plans/lib/named';
 import { breadToHold } from '@conductor/plans/lib/stall-bread';
 
@@ -21,10 +20,11 @@ export default definePlan({
     needsUnless: v => v.questDone('arthur') || v.held(EXCALIBUR) > 0,
     progress: v => [bread(v), v.inv('Tinderbox'), v.inv('Bucket'), v.runs('bank-prep')].join('|'),
     phases: [
-        phase(
-            bank,
+        bankAt(
+            'bank-prep',
+            undefined,
             {
-                depositAllExcept: [
+                keep: [
                     'Coins',
                     BREAD,
                     'Tinderbox',
@@ -39,17 +39,18 @@ export default definePlan({
                     'Bat bones',
                     ...TELEPORT_KIT,
                 ],
-                withdraw: [
-                    { item: 'Bucket', count: 1, upTo: true },
-                    { item: 'Tinderbox', count: 1, upTo: true },
-                    { item: BREAD, count: 1, upTo: true },
+                take: [
+                    upTo('Bucket', 1),
+                    upTo('Tinderbox', 1),
+                    upTo(BREAD, 1),
                     { fill: PLAIN_FOOD, count: 12 },
                     // for whatever of bread, tinderbox and bucket the bank has none of
-                    { item: 'Coins', count: 30, upTo: true },
+                    upTo('Coins', 30),
                     ...takeRunes,
                 ],
             },
-            { name: 'bank-prep', when: v => v.runs('bank-prep') === 0, optionalItems: TELEPORT_KIT },
+            v => v.runs('bank-prep') === 0,
+            { optionalItems: TELEPORT_KIT },
         ),
         ...breadToHold(1, v => v.runs('bank-prep') > 0),
         buy(

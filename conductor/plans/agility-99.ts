@@ -9,11 +9,10 @@ import { exact } from '@conductor/lib/intents';
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import type { EndedRun } from '@conductor/lib/task';
 import { EARLY_ARMOUR } from '@conductor/plans/lib/named';
-import { bankAt, flee, unequipAll, upTo, walk } from '@conductor/plans/lib/phases';
+import { bankAt, flee, unequipAll, upTo, walk, wear } from '@conductor/plans/lib/phases';
 import { nearSpot } from '@conductor/plans/lib/view';
 import agility from '@conductor/tasks/agility';
 import eat from '@conductor/tasks/eat';
-import items from '@conductor/tasks/items';
 
 const FOOD = foodOf(10);
 const NAMES = fishHealing(10);
@@ -155,12 +154,7 @@ export default definePlan({
             v => done(v) && owed(v) && atEdge(v),
             { optionalItems: [...TELEPORT_KIT, ...GEAR] },
         ),
-        phase(items, (v: PlanView) => ({ equip: gearHeld(v) }), {
-            name: 'dress',
-            when: v => done(v) && toDress(v),
-            onFail: 'retry',
-            maxFails: 2,
-        }),
+        wear('dress', gearHeld, v => done(v) && toDress(v), { onFail: 'retry', maxFails: 2 }),
         // A player's kill leaves 1 HP and an empty pack (death.rs2): a flee goes on to the food where a walk would rest for it.
         flee('to-edge-hurt', EDGEVILLE, v => restock(v) && !atEdge(v) && food(v) === 0 && hurt(v), undefined, {
             tolerance: 4,

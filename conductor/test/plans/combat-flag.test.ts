@@ -1,9 +1,7 @@
 // Every fight phase that ends on `not(inCombat)`: chosen for an attacker, it goes on while attacked or in its own fight and
 // ends once the fight is over, with the client's combat flag still up (it outlasts the last hit by up to 32 ticks).
 import { describe, expect, test } from 'bun:test';
-import type { PlanDef, PlanView } from '../../lib/plan';
-import { planView } from '../../lib/plan/view';
-import babyBlues from '../../plans/baby-blues-prayer';
+import type { PlanDef } from '../../lib/plan';
 import clockTower from '../../plans/clock-tower';
 import dragonSlayer from '../../plans/dragon-slayer';
 import elemental from '../../plans/elemental-workshop';
@@ -14,24 +12,15 @@ import rangedDragons from '../../plans/ranged-dragons';
 import ikov from '../../plans/temple-of-ikov';
 import touristTrap from '../../plans/tourist-trap';
 import treeGnome from '../../plans/tree-gnome-village';
+import { viewOf } from '../view';
 import { type World, world } from '../world';
-
-const view = (def: PlanDef, w: World): PlanView =>
-    planView(w.build(), {
-        def,
-        summaries: new Map(def.phases.map(p => [p.name, { runs: 0 }])),
-        last: null,
-        bank: null,
-        journal: { text: () => undefined, age: () => undefined },
-        slayer: undefined,
-    });
 
 const HIT = 100;
 /** The flag up, the last hit taken `ago` ticks before. */
 const flagged = (ago: number) =>
     world({ ...world().build(), tick: HIT + ago }).player({ inCombat: true, lastDamageTick: HIT });
 
-const at = (w: World) => inCombat(view(babyBlues, w));
+const at = (w: World) => inCombat(viewOf(prayer99, w));
 
 describe('inCombat', () => {
     test('holds for an attacker beside the bot, a recent hit and a fight of its own', () => {
@@ -50,7 +39,6 @@ describe('inCombat', () => {
 });
 
 const PHASES: [plan: PlanDef, phase: string][] = [
-    [babyBlues, 'defend'],
     [prayer99, 'defend'],
     [rangedDragons, 'defend'],
     [clockTower, 'fight'],
@@ -68,8 +56,8 @@ const PHASES: [plan: PlanDef, phase: string][] = [
 describe('a phase until the fight is over', () => {
     test.each(PHASES.map(([def, name]) => [`${def.name} ${name}`, def, name] as const))('%s', (_, def, name) => {
         const until = def.phases.find(p => p.name === name)!.until!;
-        expect(until(view(def, flagged(1).npcBeside('Goblin', { attacking: true })))).toBe(false);
-        expect(until(view(def, flagged(20).npcBeside('Goblin', { attacking: true })))).toBe(false);
-        expect(until(view(def, flagged(20)))).toBe(true);
+        expect(until(viewOf(def, flagged(1).npcBeside('Goblin', { attacking: true })))).toBe(false);
+        expect(until(viewOf(def, flagged(20).npcBeside('Goblin', { attacking: true })))).toBe(false);
+        expect(until(viewOf(def, flagged(20)))).toBe(true);
     });
 });

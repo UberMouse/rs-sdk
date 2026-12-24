@@ -78,12 +78,12 @@ describe('bread of the market', () => {
             expect(without(w, seen)).not.toBe('buy-bread');
     });
 
-    test('no other plan asks the Baker: each of these three holds back after a theft, by its own test', () => {
+    test('no other plan asks the Baker: each of these two holds back after a theft, by its own test', () => {
         const plans = join(import.meta.dir, '../../plans');
         const asking = [...new Bun.Glob('**/*.ts').scanSync(plans)].filter(f =>
             /'\^?Baker\$?'/.test(readFileSync(join(plans, f), 'utf8').replace(/robbed\('Baker'\)/g, '')),
         );
-        expect(asking.toSorted()).toEqual(['lib/baker.ts', 'lib/stall-bread.ts', 'thieving99.ts']);
+        expect(asking.toSorted()).toEqual(['lib/baker.ts', 'lib/stall-bread.ts']);
     });
 
     test('Death Plateau and the crystal take it this way', () => {

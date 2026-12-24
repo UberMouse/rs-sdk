@@ -39,23 +39,26 @@ scenarios, and a smoke test. Any changed task needs its smoke test to pass. `bun
 (throwaway) bot's live state.
 
 **Checking a change.** Commit it and run `bun conductor/tools/check.ts <commit>` (`.` for uncommitted files). In a
-worktree that is on the commit it uses the files there. From any other folder it takes a checkout of its own, one of three
+worktree that is on the commit it uses the files there. From any other folder it takes a checkout of its own, one of five
 kept in `<main checkout>-checks/` (`tools/lib/checkout.ts`; 240 MB of files each, packages linked from Bun's cache): one
-check at a time, on the packages of its own lockfile, made again when it broke or holds a file git does not know. It takes one place in the
-machine's test queue (`tools/onetest.sh`, first come first served, with several jobs side by side while there is room) for everything: the
-tests the change reaches, the plan, engine and task tests whole once any source changed, the route tests the change
-reaches (`--full-routes`: all). Types, format and lint come first, before the queue where a build slot and 4 GB are free;
-a red one ends the check without a test run. At most 8 test files a process, the web client's one by one. Every test step
+check at a time, on the packages of its own lockfile, made again when it broke or holds a file git does not know. It runs
+the tests the change reaches, the plan, engine and task tests whole once any source changed, the route tests the change
+reaches (`--full-routes`: all). Format, lint and the type check of every file come first: a red one ends the check without
+a test run. The tests run in shards of about 25 seconds, a process for each file, and each shard waits by itself in the
+machine's test queue (`tools/onetest.sh`: first come first served, and several side by side while there is room) with the
+memory its files took last time (`.durable-state/test-figures/`, `tools/lib/test-shards.ts`). Every test
 runs, whatever failed before it, and the exit code says whether any did. While building, `check.ts . --files` runs only the tests of
-the files touched. The answer is kept in the main checkout's `.durable-state/checks/`, named by the files that matter:
+the files touched (with nothing uncommitted: all this branch changed), and exits 2 when there is none to run. The answer is
+kept in the main checkout's `.durable-state/checks/`, named by the files that matter:
 nobody runs the same state twice, `check.ts --show <commit>` prints it, and a commit of learnings alone has it already.
 It does not run the world check (`verify:conductor`), the integration tests or the engine's own tests, and says when a
 change touches the server.
 
 Any other heavy run (tests of more than 2 files, a typecheck, a replay) goes through
 `conductor/tools/onetest.sh <label> <command...>`, the same queue, which also takes the build slot; `replay.ts` does so
-itself. A job starts before its turn as soon as its need leaves 3 GB available: say it with `ONETEST_NEED=<MB>` (one bun test
-process: 400 to 2,500; without it 1,600 is taken for a type check and 2,500 for the rest), and it hardly waits. What it runs may take 7 GB of memory together (`ONETEST_MEMORY`); over it the kernel kills the biggest process, and
+itself. No job starts unless its need leaves 3 GB available, the first of the queue neither (after ten minutes there 2 GB
+will do; it says once a minute what it waits for), and one that fits starts before its turn: say the need with `ONETEST_NEED=<MB>` (one bun test
+process: 400 to 2,500; without it 1,700 is taken for a type check and 2,500 for the rest), and it hardly waits. What it runs may take 7 GB of memory together (`ONETEST_MEMORY`); over it the kernel kills the biggest process, and
 a check says which test files died. Without a working `systemd-run` there is no limit, and it says so.
 
 A file passes only when bun counted tests in it and none failed. The web client's tests take game files from the local
@@ -212,6 +215,8 @@ more than it: run it first. A new quest needs its generated `wiki/quest-facts/<q
 quest is done, and only tasks the model plays; the tool's header has the details and what is not checked.
 
 `bun conductor/tools/leg-starts.ts [--leg <regex>]` starts every leg of the Iron Man route from every place another leg, a stop or a death can leave the bot, and prints what goes wrong there and not from Lumbridge (`conductor/test/anywhere.ts`; a part of it is a test).
+
+`conductor/test/upstairs-starts.test.ts` takes each plan phase that real runs began on an upper floor to its first act and compares it with the recorded one: a walk to the wrong floor shows as another staircase. `bun conductor/test/fixtures/make-upstairs-starts.ts <folder with runs>...` writes its starts anew.
 
 `bun conductor/tools/resume-check.ts <plan> --root <main checkout>` starts a plan again at each phase boundary of its
 recorded runs, with the client's dialog and message history and without, and prints where the first phase differs: a plan

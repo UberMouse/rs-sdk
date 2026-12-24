@@ -11,7 +11,7 @@ import {
     protectOrLeave,
 } from '../actions/prayer';
 import { castWhenFree, missingRunes, staffSupplies, TELEPORT_NAMES, TELEPORTS } from '../actions/teleport';
-import { walkTo } from '../actions/walk';
+import { walkToSeen } from '../actions/walk';
 import { log, type Op, ticks, wait } from '../core/op';
 import { FLICK_PRAYERS, flickInFlight, prayerFlickGuard, withRetake } from '../lib/prayer-flick';
 import { areaWatchReport, type AreaWatch, newAreaWatch, orOthers, outsideSighting, trackIdle } from '../lib/area-watch';
@@ -286,7 +286,7 @@ function* standBeside(ctx: Ctx, item: GroundItem): Op<string | null> {
     const [dx, dz] = STANDS[ctx.memory.sides.get(tileKey(item.x, item.z)) ?? 0]!;
     const side = { x: item.x + dx, z: item.z + dz };
     if (me.worldX === side.x && me.worldZ === side.z) return null;
-    const walked = yield* walkTo(ctx, side.x, side.z, 0, { reserveTicks: PICKUP_WAIT_TICKS + PICKUP_GRACE_TICKS });
+    const walked = yield* walkToSeen(ctx, side, 0, { reserveTicks: PICKUP_WAIT_TICKS + PICKUP_GRACE_TICKS });
     if (walked.ok) return null;
     ctx.memory.standTries += 1;
     nextSide(ctx, item);

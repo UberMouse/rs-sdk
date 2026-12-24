@@ -3,7 +3,7 @@ import { crossObstacle, nextObstacle, onCourseGround, spotOf } from '../actions/
 import { COURSES, GNOME, type Course, type Obstacle, WILDERNESS } from '../actions/courses';
 import { EAT_WAIT_TICKS } from '../actions/eat';
 import { OBSTACLE_SETTLE_TICKS, OBSTACLE_WAIT_TICKS } from '../actions/obstacle';
-import { timedOutAdvancing, walkTo } from '../actions/walk';
+import { timedOutAdvancing, walkToSeen } from '../actions/walk';
 import { log, type Op, ticks } from '../core/op';
 import { walkToArea, WALK_TO_AREA_SILENT_TICKS } from '../lib/area';
 import { findFood, foodCount } from '../lib/interrupts';
@@ -192,12 +192,13 @@ const heldLeaving = (ctx: Ctx, s = ctx.state()): boolean =>
 const LADDER_STAND_RADIUS = 1;
 
 /**
- * Walks to within `to.radius` of a tile before an obstacle. Returns 'arrived' when there, `{ fail }` past the failure
- * limit, else nothing (a walk that ended short, closing in or counted as failed: the step runs again).
+ * Walks to within `to.radius` of a tile before an obstacle, which starts on the bot's floor. Returns 'arrived' when there,
+ * `{ fail }` past the failure limit, else nothing (a walk that ended short, closing in or counted as failed: the step runs
+ * again).
  */
 function* walkToward(ctx: Ctx, o: Obstacle, to: { x: number; z: number; radius: number }): Op<Outcome | 'arrived'> {
     const before = awayFrom(ctx, to);
-    const w = yield* walkTo(ctx, to.x, to.z, to.radius, {
+    const w = yield* walkToSeen(ctx, to, to.radius, {
         reserveTicks: CROSS_TICKS,
         done: s => heldLeaving(ctx, s),
     });

@@ -27,6 +27,7 @@ import { areaResolver } from '../../../wiki/world/area-resolve';
 import { openRun, type Run } from './model';
 import { Recording } from './recording';
 import { Tail } from './store';
+import { outputOf } from '../lib/output';
 
 export interface NowReply {
     /** Seconds since the run was last heard of, where that is too long for "right now"; else null. */
@@ -60,11 +61,7 @@ export const readAbout: ReadAbout = async (root, leg, file, reads) => {
         ['bun', join(import.meta.dir, 'plan-about.ts'), root, leg, file, JSON.stringify(reads ?? {})],
         { cwd: root, stdout: 'pipe', stderr: 'pipe', timeout: 60_000 },
     );
-    const [out, err, code] = await Promise.all([
-        new Response(proc.stdout).text(),
-        new Response(proc.stderr).text(),
-        proc.exited,
-    ]);
+    const [out, err, code] = await Promise.all([outputOf(proc.stdout), outputOf(proc.stderr), proc.exited]);
     if (code !== 0) throw new Error(err.trim().split('\n').at(-1) || `plan-about.ts ended with ${code}`);
     return JSON.parse(out) as PlanAbout;
 };

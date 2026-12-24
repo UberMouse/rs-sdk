@@ -1,5 +1,5 @@
 // Where check.ts looks at a commit that the folder it was called in is not on: worktrees kept beside the main checkout
-// (<main checkout>-checks/1 to 3), each for one check at a time. One that is not exactly the commit's files and freshly
+// (<main checkout>-checks/1 to 5), each for one check at a time. One that is not exactly the commit's files and freshly
 // installed packages is thrown away and made again, so nothing of an earlier check or of an author's folder is in it.
 import { Database } from 'bun:sqlite';
 import { createHash } from 'node:crypto';
@@ -7,8 +7,8 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync,
 import { join } from 'node:path';
 import { type Git, GitError, gitIn, mainCheckout } from './check-store';
 
-/** The queue lets two checks run; the third is for one that only looks at types before it queues. */
-const KEPT = 3;
+/** A check keeps its own while its shards wait for their places: so many checks at a time. */
+const KEPT = 5;
 
 /** The folders with packages of their own that tests load. */
 const PACKAGES = ['', 'server/webclient'];

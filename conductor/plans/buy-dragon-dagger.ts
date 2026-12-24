@@ -10,9 +10,8 @@ import { MELEE_WEAPON } from '@conductor/plans/lib/ironman';
 import { STARTER_ARROWS } from '@conductor/plans/ranged-prep';
 import { IRON_ARROW, STARTER_BOW } from '@conductor/plans/lib/named';
 import bank from '@conductor/tasks/bank';
-import items from '@conductor/tasks/items';
 import { armourFor, inUse } from '@conductor/plans/lib/weapon';
-import { at, buy, locOp, tile, upTo, walk, wear, SCARCE } from '@conductor/plans/lib/phases';
+import { SCARCE, at, buy, locOp, tile, upTo, walk, wear } from '@conductor/plans/lib/phases';
 import { px, seesShelf, wears } from '@conductor/plans/lib/view';
 
 const wornStaff = (v: PlanView) => wears(v, /^dramen staff$/i);
@@ -46,18 +45,13 @@ export default definePlan({
     until: wornDagger,
     phases: [
         // Worn when the bank has it; the errand does without.
-        phase(items, v => ({ equip: toPutOn(v) }), {
-            name: 'wear-armour',
-            when: v => toPutOn(v).length > 0,
-            onFail: 'retry',
-            maxFails: 2,
-        }),
-        phase(items, v => ({ equip: heldWeapon(v).slice(0, 1) }), {
-            name: 'wield-dagger',
-            when: v => heldWeapon(v).length > 0,
-            onFail: 'retry',
-            maxFails: 2,
-        }),
+        wear('wear-armour', toPutOn, v => toPutOn(v).length > 0, { onFail: 'retry', maxFails: 2 }),
+        wear(
+            'wield-dagger',
+            v => heldWeapon(v).slice(0, 1),
+            v => heldWeapon(v).length > 0,
+            { onFail: 'retry', maxFails: 2 },
+        ),
         walk(
             'to-zanaris',
             { x: 3212, z: 9551 },

@@ -56,7 +56,7 @@ Safety first.
 
 Faults that change how a plan behaves:
 
-- `plans/willow-burn.ts` and `plans/oak-draynor-drop.ts` count an axe with `v.inv`, so a wielded axe reads as none.
+- `plans/willow-burn.ts` counts an axe with `v.inv`, so a wielded axe reads as none.
 - The lite runner sends an empty screenshot (`server/webclient/src/lite/runner.ts`), which the gateway drops, so a
   task that did not end done waits 10 s.
 - The under-attack guard and the stalled-fight ending share the code `attacked` (`lib/interrupts.ts`).
