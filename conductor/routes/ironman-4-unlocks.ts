@@ -30,7 +30,7 @@ import { inWorkshop } from '@conductor/plans/elemental-workshop';
 import { ewPrepDone } from '@conductor/plans/ew-prep';
 import { takeTreeKit, TREE_KIT, treeKitHeld } from '@conductor/plans/knife-prep';
 import { IRONMAN_COINS } from '@conductor/plans/knight-coins';
-import { plagueKitHeld } from '@conductor/plans/plague-kit';
+import { PLAGUE_KIT, plagueKitHeld } from '@conductor/plans/plague-kit';
 import { inWild, mainland } from '@conductor/plans/lost-city';
 import { yewsDone } from '@conductor/plans/yew-alch';
 import { AXE_COINS, axeForYews } from '@conductor/plans/fm-wc-99';
@@ -441,6 +441,8 @@ export default defineRoute({
                     maxTicks: 2_000,
                 },
             ],
+            // plague-kit buys it before the quest begins; after that only what is owned no more
+            spends: v => (begun(v, 'elena') && Object.entries(PLAGUE_KIT).some(([i, n]) => owned(v, i) < n) ? 200 : 0),
             until: v => v.questDone('elena'),
             maxTicks: 5_000, // measured 1,038 with the berries still to fetch (c6fresh1)
         },
