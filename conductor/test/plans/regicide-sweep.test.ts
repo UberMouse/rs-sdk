@@ -1,5 +1,5 @@
 // Every state a run of Regicide comes through, and from each: a restart, a death, and each quest item lost.
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, setDefaultTimeout, test } from 'bun:test';
 import { COAL_BEATS } from '../../lib/regicide-still';
 import plan from '../../plans/regicide';
 import type { Spot } from './quest-next';
@@ -28,6 +28,9 @@ import {
     spend,
     take,
 } from './quest-world';
+
+/** A column plays the quest on from every state of a run: seconds of work, and more on a busy machine. */
+setDefaultTimeout(60_000);
 
 const PASS_KIT = ['willow_shortbow', 'bronze_arrow:10', 'tinderbox', 'rope', 'spade'];
 const RUNES = ['lawrune:4', 'airrune:6', 'waterrune:4'];

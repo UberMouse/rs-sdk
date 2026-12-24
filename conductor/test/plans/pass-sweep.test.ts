@@ -1,5 +1,5 @@
 // Every state a run of the Underground Pass comes through, and from each: a restart, a death, and each quest item lost.
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, setDefaultTimeout, test } from 'bun:test';
 import { inCavern } from '../../lib/pass-cavern';
 import { PASS_SECTIONS, type PassSection, passSection } from '../../lib/pass-map';
 import plan from '../../plans/underground-pass';
@@ -28,6 +28,9 @@ import {
     stuckFrom,
     take,
 } from './quest-world';
+
+/** A column plays the quest on from every state of a run: seconds of work, and more on a busy machine. */
+setDefaultTimeout(60_000);
 
 const SPOTS: Partial<Record<PassSection, [number, number, number?]>> = {
     traps: [2454, 9681],
