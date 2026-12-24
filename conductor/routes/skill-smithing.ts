@@ -3,7 +3,7 @@
 // between Port Khazard and Yanille to Magic 99, then the Knight's Sword and the rest of Smithing. Too few (`short-shelf`): the
 // legs for Magic end by themselves, and Smithing goes on with the runes there are and Ardougne's furnace, which needs none.
 import type { PlanView } from '@conductor/lib/plan';
-import { defineRoute, type LegSpec } from '@conductor/lib/route';
+import { defineRoute, type Leg } from '@conductor/lib/route';
 import { onTutorialIsland } from '@conductor/lib/route-bank';
 import { ADAMANT_COINS } from '@conductor/plans/adamant-pickaxe';
 import { hasGoodPick } from '@conductor/plans/buy-pickaxe';
@@ -26,7 +26,7 @@ const sword = (v: PlanView) => begun(v, 'squire');
 /** The loop has begun: nothing else takes Smithing past the bronze's 17 before the sword. */
 const looping = (v: PlanView) => v.level('Smithing') >= 25;
 
-const legs: LegSpec[] = [
+const legs: Leg[] = [
     {
         name: 'skip-tutorial',
         task: talk,
