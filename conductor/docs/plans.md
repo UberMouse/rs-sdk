@@ -1022,16 +1022,23 @@ phase(combat, { target: 'Cow', area: COWS, food: ['Trout'], loot: ['Cowhide'] },
 ### Equivalence oracle
 
 A refactor that must leave plans unchanged proves it with `bun conductor/tools/plan-equiv.ts --base <ref>
-[<plan file>...]` (no file: every plan). It loads each file's version at `<ref>` (written to the git-ignored
-`conductor/runs/plan-equiv/<sha>/`) beside the working tree's and compares them (`conductor/lib/plan-equiv.ts`):
-structure (each phase's parsed params, the phase order, every phase's `onFail`/`maxFails`/`settle`/`obtains` and the
-plan's fields and `requires` keys), then behaviour: every `when`, `until`, `requires`, `progress` and `needsUnless`
-of both versions on the same seeded corpus of views (states sampled from the plan's recordings in this checkout and
-the main one, `last` over every phase and status, run counts, quest tab and dialog varied, and synthetic states from
-the sources' item names and coordinates), a throw counted as an outcome, and each function `onFail` on synthetic
-results. It prints one line per difference and a summary line, and exits 1 on any. Zero differences is evidence, not
-proof: a predicate whose true region no case reaches can still differ there, so a helper swap still needs its own
-unit test.
+[<plan file>...]` (no file: every plan). The version at `<ref>` is loaded from a copy of that whole commit (made once per
+commit in `~/.cache/rs-sdk/plan-equiv`), so it runs on the helpers, shared files, task schemas and wiki facts of its own
+time: a change in any of them shows, not only one in the plan file. `conductor/lib/plan-equiv.ts` compares the two:
+
+- structure: each phase's parsed params, the phase order, and every other field of the plan and its phases as written;
+- behaviour: every function of either version (`when`, `until`, `atStop`, `pace`, computed params, `requires`, `alerts`,
+  `deadEnds`, `progress`, ...) on the same seeded corpus of views, a throw counted as an outcome, and those that judge a
+  run (`onFail`, `counts`, `elsewhere`) on synthetic results.
+
+`PHASE_FIELDS` and `PLAN_FIELDS` there say of each field how it is compared; a new field is a type error until it is named.
+The corpus: states sampled from the plan's recordings in this checkout and the main one, `last` over every phase and
+status, run counts, quest tab and dialog varied, and synthetic states from the item names and coordinates of the sources
+and of what they read from `plans/lib` and `lib` (`conductor/lib/plan-literals.ts`). It prints one line per difference and
+a summary line, and exits 1 on any. Zero differences is evidence, not proof: a predicate whose true region no case
+reaches can still differ there, so a helper swap still needs its own unit test. It does not see what a task does once a
+phase runs, nor the plan runner: replay recordings for those. A shop's computed params
+are asked on 3 cases and its `counts` on 12 results only, as each looks up walks.
 
 With `--decisions` it compares only what the runner would do on each case: whether the plan is over, which phase it
 chooses, and that phase's params and fail rules. Use it when phases were reordered or re-expressed. After the random
