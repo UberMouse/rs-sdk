@@ -188,6 +188,18 @@ describe('the public run beside the bank', () => {
         expect(seen.hp()).toBeGreaterThanOrEqual(85);
     });
 
+    test("leaves the rabbit for Regicide's guard alone, held and banked", async () => {
+        const { seen, held } = await play({
+            hp: 9,
+            pack: { 'Cooked rabbit': 1 },
+            bank: { 'Cooked rabbit': 3, Trout: 20 },
+        });
+        expect(new Set(seen.eaten)).toEqual(new Set(['Trout']));
+        expect(seen.hp()).toBeGreaterThanOrEqual(85);
+        expect(held()).toContain('Cooked rabbit');
+        expect(seen.bank.get('Cooked rabbit')).toBe(3);
+    });
+
     test('gives back its own food eaten on the way', async () => {
         const { seen, held } = await play({ pack: { Tuna: 2 }, bank: { Tuna: 20 } });
         expect(seen.hp()).toBeGreaterThanOrEqual(85);

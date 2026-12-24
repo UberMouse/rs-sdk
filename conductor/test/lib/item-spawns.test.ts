@@ -18,6 +18,7 @@ const DEBUGNAMES: Record<keyof typeof ITEM_SPAWNS, string> = {
     'Fish food': 'fish_food',
     'Glassblowing pipe': 'glassblowingpipe',
     'Insect repellent': 'insect_repellent',
+    'Keg of beer': 'viking_beerkeg',
     Plank: 'woodplank',
     Poison: 'poison',
     Redberries: 'redberries',

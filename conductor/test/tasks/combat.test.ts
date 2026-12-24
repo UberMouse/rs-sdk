@@ -4487,6 +4487,17 @@ describe('combat: a target that refuses', () => {
         expect(logged(r)).toContain(passedOverLine('Chicken'));
     });
 
+    test("another player's quest monster is left for good after its first no", async () => {
+        const r = await simulate(combat, {
+            params: PARAMS,
+            timeline: [coop.build()],
+            react: (action, state) =>
+                action.type === 'interactNpc' ? said('That is not your opponent!', state.tick + 1) : undefined,
+            stops: [{ kind: 'ticks', ticks: 60 }],
+        });
+        expect(r.sends).toEqual([ATTACK]);
+    });
+
     test('a lone refused NPC is still picked', async () => {
         const r = await simulate(combat, {
             params: PARAMS,

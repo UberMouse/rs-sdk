@@ -25,7 +25,7 @@ export interface LegSpec {
     draft?: string;
     task?: Phase['task'];
     params?: unknown;
-    /** Of a gathering `task`, as a phase has it: spots its area holds part of on purpose. */
+    /** For a task leg: `Phase.leftOut`. */
     leftOut?: Phase['leftOut'];
     /**
      * The goal, absolute: true once the leg's work is done, and still true after later legs (a level, a bank count). The

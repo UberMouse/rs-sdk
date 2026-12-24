@@ -403,6 +403,8 @@ interface InterfaceState {
   options: InterfaceOption[];
   /** The client's component dump of the open interface (one line per component: id, type, button, text). */
   debugInfo?: string[];
+  /** Items in the open interface with options of their own, by component: a puzzle's tiles. Absent when there are none, or the client predates it. */
+  items?: InterfaceItem[];
 }
 ```
 

@@ -2196,6 +2196,95 @@
             }
         }
     },
+    "hand-over": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+            "area": {
+                "type": "object",
+                "properties": {
+                    "x": {
+                        "type": "number"
+                    },
+                    "z": {
+                        "type": "number"
+                    },
+                    "radius": {
+                        "default": 15,
+                        "type": "number",
+                        "minimum": 2
+                    },
+                    "level": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                    }
+                },
+                "required": ["x", "z"]
+            },
+            "give": {
+                "default": [],
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "item": {
+                            "type": "string",
+                            "enum": [
+                                "phoenixkey2",
+                                "arravshield1",
+                                "arravshield2",
+                                "arravcertificate",
+                                "misc_key",
+                                "petecandlestick"
+                            ]
+                        },
+                        "count": {
+                            "default": 1,
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 2
+                        }
+                    },
+                    "required": ["item"]
+                }
+            },
+            "get": {
+                "default": [],
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "item": {
+                            "type": "string",
+                            "enum": [
+                                "phoenixkey2",
+                                "arravshield1",
+                                "arravshield2",
+                                "arravcertificate",
+                                "misc_key",
+                                "petecandlestick"
+                            ]
+                        },
+                        "count": {
+                            "default": 1,
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 2
+                        }
+                    },
+                    "required": ["item"]
+                }
+            },
+            "waitTicks": {
+                "default": 300,
+                "type": "integer",
+                "minimum": 14,
+                "maximum": 1500
+            }
+        },
+        "required": ["area"]
+    },
     "herblore": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -2230,6 +2319,11 @@
                 }
             }
         }
+    },
+    "iban": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {}
     },
     "interact": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -2419,6 +2513,43 @@
         },
         "required": ["target", "name"]
     },
+    "isafdar": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+            "spot": {
+                "type": "object",
+                "properties": {
+                    "x": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                    },
+                    "z": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                    }
+                },
+                "required": ["x", "z"]
+            },
+            "within": {
+                "default": 1,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 15
+            },
+            "dense": {
+                "default": true,
+                "type": "boolean"
+            },
+            "scouts": {
+                "default": false,
+                "type": "boolean"
+            }
+        },
+        "required": ["spot"]
+    },
     "items": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -2503,6 +2634,11 @@
                     "properties": {
                         "item": {
                             "type": "string"
+                        },
+                        "id": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
                         },
                         "count": {
                             "default": 1,
@@ -2800,6 +2936,9 @@
                 "type": "integer",
                 "minimum": 1,
                 "maximum": 100
+            },
+            "inFight": {
+                "type": "boolean"
             }
         },
         "required": ["quest"]
@@ -2867,6 +3006,11 @@
                     }
                 },
                 "required": ["x", "z"]
+            },
+            "guise": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
             },
             "maxHops": {
                 "default": 60,
@@ -3178,6 +3322,11 @@
             }
         },
         "required": ["item", "lastPage"]
+    },
+    "regicide-still": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {}
     },
     "runecraft": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -3851,6 +4000,58 @@
                 "type": "integer",
                 "minimum": 0,
                 "maximum": 9007199254740991
+            }
+        },
+        "required": ["to"]
+    },
+    "underground-pass": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+            "to": {
+                "type": "string",
+                "enum": [
+                    "entrance",
+                    "slide",
+                    "slideWest",
+                    "bridge",
+                    "rope",
+                    "swung",
+                    "gridEast",
+                    "grid",
+                    "traps",
+                    "cells",
+                    "cell",
+                    "tunnel",
+                    "cages",
+                    "cagesEast",
+                    "pipe",
+                    "boulder",
+                    "ruins",
+                    "temple",
+                    "platforms"
+                ]
+            },
+            "spot": {
+                "type": "object",
+                "properties": {
+                    "x": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                    },
+                    "z": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                    },
+                    "level": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 1
+                    }
+                },
+                "required": ["x", "z", "level"]
             }
         },
         "required": ["to"]

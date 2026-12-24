@@ -46,6 +46,12 @@ const Params = z.object({
         .max(JOURNAL_MAX_WITHIN_TICKS)
         .optional()
         .describe(`Ticks from the first read to keep reading for \`expect\`; default ${JOURNAL_WITHIN_TICKS}.`),
+    inFight: z
+        .boolean()
+        .optional()
+        .describe(
+            'Reads between two blows: it starts under attack (the run is refused there otherwise) and leaves the fight to the next phase. A blow shuts the journal, but not before its text was seen.',
+        ),
 });
 
 /** Nothing of a main modal shows: what the click opened is gone. */
@@ -64,6 +70,8 @@ export default defineTask({
         'browser client publishes no journal text.',
     params: Params,
     observes: true,
+    startInCombat: params => !!params.inFight,
+    handsOver: ctx => !!ctx.params.inFight,
     silent: [JOURNAL_MAX_RUN_TICKS],
     stepTimeoutMs: STEP_TIMEOUT_MS,
     // The refusals are a preflight's: a step would see the state only after the dialog guard had answered an open

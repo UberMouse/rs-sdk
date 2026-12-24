@@ -49,6 +49,8 @@ export const ITEM_SPAWNS = {
     'Fish food': at([3108, 3356]),
     'Glassblowing pipe': at([2652, 3454], [2822, 3355]),
     'Insect repellent': at([2807, 3450]),
+    // The longhall's own keg (viking_beerkeg): the guards drop, and a shop sells, another item of the name.
+    'Keg of beer': at([2660, 3676]),
     Plank: at(
         [2435, 9726],
         [2552, 3574],

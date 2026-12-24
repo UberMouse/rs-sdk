@@ -1,4 +1,5 @@
 import { z } from 'zod/v4';
+import type { BotWorldState } from '../../sdk/types';
 import { INTERACT_WAIT_TICKS, interact } from '../actions/interaction';
 import { messageCursor, messageSince } from '../actions/messages';
 import { ROUTE_TOO_LONG, timedOutAdvancing, walkTo } from '../actions/walk';
@@ -25,6 +26,8 @@ export const SPAWN_WAIT_TICKS = 5;
 const HOP_RESERVE_TICKS = 2;
 /** The step covers one locate wait and one walk with room to spare. */
 const STEP_TIMEOUT_MS = 120_000;
+/** The hint comes with the next tick; on the tile of the thing hunted there may be none (viking_sigil.rs2 names no direction). */
+const ON_IT_WAIT_TICKS = 6;
 const LOCATE_FAILS = failStreak({ name: 'locateFails', limit: LOCATE_FAIL_LIMIT, worstTicks: INTERACT_WAIT_TICKS });
 // A failed hop tries up to three goals and then the long way, each walk cut at HOP_WALK_TICKS.
 const HOP_WALK_FAILS = failStreak({
@@ -61,6 +64,14 @@ const Params = z.object({
     area: AreaSchema.optional().describe(
         'Stay inside this area: a hop is clipped to it, and a hint that points out of it fails the run. Pass one: without it a hunt can wander far.',
     ),
+    guise: z
+        .number()
+        .int()
+        .optional()
+        .describe(
+            'The id of the NPC the hidden target goes about as: one in view where the hint points is walked to itself. ' +
+                "Another player's lies elsewhere and is passed by.",
+        ),
     maxHops: z
         .number()
         .int()
@@ -122,6 +133,14 @@ function hopGoals(from: Tile, dir: Sign, { stepX, stepZ }: LocateMemory, area: A
         .filter(
             (g, i, all) => (g.x !== from.x || g.z !== from.z) && all.findIndex(h => h.x === g.x && h.z === g.z) === i,
         );
+}
+
+/** The hunted thing in its guise, where the hint points. */
+function inGuise({ nearbyNpcs }: BotWorldState, guise: number | undefined, from: Tile, dir: Sign): Tile[] {
+    const there = nearbyNpcs.find(
+        n => n.id === guise && Math.sign(n.x - from.x) === dir.x && Math.sign(n.z - from.z) === dir.z,
+    );
+    return there ? [{ x: there.x, z: there.z }] : [];
 }
 
 const halved = (step: number) => Math.max(MIN_STEP, Math.ceil(step / 2));
@@ -193,7 +212,7 @@ export default defineTask({
         'hint. Threats on the way are left to the engine guards. Refuses an area reaching the Wilderness.',
     rules: ['Needs `item` held at the start.'],
     spots: [
-        'Verified: the Fremennik Trials Hunters\' talisman near Rellekka (Sigli): {"item":"^Hunters\' talisman$","option":"^Locate$","stop":"Draugen is here","target":"^The Draugen$","area":{"x":2690,"z":3620,"radius":70}}, then run `combat` on "The Draugen" (wiki/quests/fremennik-trials.md).',
+        'Verified: the Fremennik Trials Hunters\' talisman near Rellekka (Sigli): {"item":"^Hunters\' talisman$","option":"^Locate$","stop":"Draugen is here","target":"^The Draugen$","guise":1280,"area":{"x":2695,"z":3625,"radius":112}}, then run `combat` on "The Draugen" (wiki/quests/fremennik-trials.md).',
     ],
     params: Params,
     memory: (): LocateMemory => ({ stepX: 0, stepZ: 0, last: null, relocations: 0 }),
@@ -232,14 +251,20 @@ export default defineTask({
                 const item = ctx.state().inventory.find(i => itemMatches(p.item, i));
                 if (!item) return { fail: missingItem(p.item, 'locate with') };
 
+                const at = ctx.state().player;
+                const onIt = ctx
+                    .state()
+                    .nearbyNpcs.some(n => n.id === p.guise && n.x === at?.worldX && n.z === at.worldZ);
                 const cursor = messageCursor(ctx.state());
                 const r = yield* interact(ctx, { kind: 'item', item }, matcher(p.option), {
                     expect: new RegExp(`${COMPASS_HINT}|(?:${p.stop})`, 'i'),
+                    ...(onIt && { waitTicks: ON_IT_WAIT_TICKS }),
                 });
                 if (!r.ok) {
                     yield* log(`${p.option} failed (${r.reason}): ${r.message}`);
                     if (r.reason === 'no-option' || r.reason === 'refused' || r.reason === 'cant-reach')
                         return { fail: `${itemLabel(p.item)} ${p.option}: ${r.message}` };
+                    if (onIt) return;
                     return LOCATE_FAILS.missWith(
                         ctx,
                         `${LOCATE_FAIL_LIMIT} locates in a row gave no hint (last ${r.reason}: ${r.message})`,
@@ -270,7 +295,7 @@ export default defineTask({
                 const here = ctx.state().player;
                 if (!here) return;
                 const from = { x: here.worldX, z: here.worldZ };
-                const goals = hopGoals(from, dir, m, p.area);
+                const goals = [...inGuise(ctx.state(), p.guise, from, dir), ...hopGoals(from, dir, m, p.area)];
                 if (goals.length === 0)
                     return { fail: `${r.effect} points out of the area at (${here.worldX},${here.worldZ})` };
 

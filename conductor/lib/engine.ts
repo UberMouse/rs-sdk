@@ -14,6 +14,7 @@ import { Ran } from './ran';
 import type { WalkWorld } from './walk-graph';
 import { clearStrayChoice, dismiss, leftoverModal, strayChoice } from '../actions/dismiss';
 import { eat } from '../actions/eat';
+import { declineTrade, tradeClosed } from '../actions/decline-trade';
 import { closeModalUntil } from '../actions/modal';
 import { prayerActive, prayerIndex, PRAYERS, setPrayer } from '../actions/prayer';
 import { type Command, log, type Op, ticks, wait } from '../core/op';
@@ -101,6 +102,8 @@ export const LEFTOVER_PRAYERS_STEP = 'leftover-prayers';
 export interface RunStart {
     pending: boolean;
 }
+/** TaskResult.code of a run refused because a trade found open would not close, or its goods did not come back. */
+export const OLD_TRADE_CODE = 'old-trade';
 /** Ticks the run-start close waits for the first of its two closes (closeModalUntil). */
 export const LEFTOVER_CLOSE_TICKS = 5;
 
@@ -256,6 +259,7 @@ export type EngineCode =
     | 'bad-declaration'
     | 'bad-stop'
     | 'under-attack'
+    | typeof OLD_TRADE_CODE
     | 'preflight'
     | 'threw'
     | 'async'
@@ -857,9 +861,27 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
     if (unknown) return refuse('failed', 'invalid-params', `${PREFLIGHT_REASON}${unknown}`);
     say(`start ${JSON.stringify(ctx.params)}${stops.length ? ` until ${stops.map(describeStop).join(' | ')}` : ''}`);
 
-    const start = initial.player;
+    // Nothing owns a trade at a run's start: a run that was killed left it, and the server holds what it had offered. Before
+    // the preflight, which counts the pack.
+    if (!tradeClosed(initial)) {
+        say('a trade was left open before the run: declining it');
+        ran.add('old trade declined');
+        try {
+            const r = await interpret(declineTrade(ctx), { driver: view });
+            if (r.kind !== 'returned') return refuse('error', 'unexpected', 'the old trade was not declined');
+            if (!r.value.ok)
+                return refuse('failed', OLD_TRADE_CODE, `a trade was left open before the run: ${r.value.message}`);
+        } catch (e) {
+            return refuse('error', 'threw', `declining the old trade threw: ${errMessage(e)}`);
+        }
+        ledger.invBefore = inventoryCounts(driver.state());
+    }
+
+    // Read again: the old trade took ticks to see off.
+    const started = driver.state();
+    const start = started.player;
     // The client's inCombat flag outlasts a fight: only an attacker or a recent hit refuses the start.
-    if (start && isAttacked(initial) && !def.startInCombat?.(ctx.params, initial))
+    if (start && isAttacked(started) && !def.startInCombat?.(ctx.params, started))
         return refuse(
             'failed',
             'under-attack',

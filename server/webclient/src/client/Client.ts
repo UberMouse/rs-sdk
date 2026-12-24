@@ -1531,11 +1531,12 @@ export class Client extends GameShell {
             return false;
         }
 
-        // The engine only wires OPHELD1-5 to the main inventory (3214); every
-        // other component's item options are inv_button triggers. OPHELD with
-        // a foreign com id passes the wire and is silently dropped by the
-        // handler, so route those to INV_BUTTON instead.
-        if (interfaceId !== 3214) {
+        // Most components other than the main inventory (3214) have their own
+        // options, as inv_button triggers: INV_BUTTON. One without that option
+        // and with objOps set, as a puzzle's board has, takes the item's own:
+        // OPHELD, as addComponentOptions decides for the menu.
+        const target = IfType.list[interfaceId];
+        if (interfaceId !== 3214 && (!target?.objOps || target.iop?.[optionIndex - 1])) {
             return this.clickInterfaceIop(interfaceId, optionIndex, slot);
         }
 

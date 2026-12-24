@@ -11,15 +11,22 @@ export const RESPAWN_SETTLE_TICKS = 20;
  * `died` at once, a second death that never was, so the rest of RESPAWN_SETTLE_TICKS is waited out, by a new process too.
  * From here on only a death since this start is the run's own (RunSession.startTick, read by its epilogue): held at the
  * process's, the end of every later leg that failed was told as one more death. An unreadable state is the run's to report.
+ * A death between two runs, in this wait too, is no run's end: lib/deaths.ts, which sees every state, tells it.
  */
 export async function startRun(
     session: Pick<RunSession, 'startTick'>,
     state: () => BotWorldState | null,
     waitTicks: (n: number) => Promise<unknown>,
 ): Promise<void> {
-    const now = state();
-    if (!now) return;
-    const since = now.tick - lastSystemMessage(now.gameMessages, DEATH_MESSAGE);
-    if (since >= 0 && since < RESPAWN_SETTLE_TICKS) await waitTicks(RESPAWN_SETTLE_TICKS - since).catch(() => {});
-    session.startTick = state()?.tick ?? now.tick;
+    for (let now = state(); now; now = state()) {
+        session.startTick = now.tick;
+        const since = now.tick - lastSystemMessage(now.gameMessages, DEATH_MESSAGE);
+        if (since < 0 || since >= RESPAWN_SETTLE_TICKS) return;
+        // no more ticks: the client is gone, which the run finds out
+        const waited = await waitTicks(RESPAWN_SETTLE_TICKS - since).then(
+            () => true,
+            () => false,
+        );
+        if (!waited || state()?.tick === now.tick) return;
+    }
 }

@@ -56,6 +56,16 @@ test('every promoted plan passes the plan lint', async () => {
     expect(problems).toEqual([]);
 });
 
+// The kit is fetched whole or not at all (`kitUnless`), and the bank check knows no `least`: a field of the other would be silently ignored.
+test('an entry has only the fields its list reads: `least` in a kit, `when` and `unless` in bankNeeds', async () => {
+    const strays = (await promotedPlans()).flatMap(({ def }) => [
+        ...(def.kit ?? []).filter(n => n.when ?? n.unless).map(() => `${def.name}: kit`),
+        ...(def.needs ?? []).filter(n => n.when ?? n.unless ?? n.least).map(() => `${def.name}: needs`),
+        ...(def.bankNeeds ?? []).filter(n => n.least).map(() => `${def.name}: bankNeeds`),
+    ]);
+    expect(strays).toEqual([]);
+});
+
 test('every plan in the lists of reasons is a promoted plan', async () => {
     const names = new Set((await promotedPlans()).map(p => p.def.name));
     for (const list of [ONE_TRY, FOUGHT_AGAIN, TRIED_IS_MEANT])

@@ -249,6 +249,26 @@ describe('items: drop', () => {
         expect(r.result.reason).toMatch(/^preflight: bones matches several different items/);
     });
 
+    test('an id names one of several items with the same name', async () => {
+        const two = world().inv('Herb', 2, { id: 199 }).build();
+        const timeline = Array.from({ length: 10 }, (_, i) => ({
+            ...two,
+            tick: two.tick + i,
+            inventory: two.inventory.map((h, slot) => ({ ...h, id: slot === 0 ? 199 : 201 })),
+        }));
+        const r = await simulate(items, {
+            params: { drop: [{ item: '^Herb$', id: 201 }] },
+            timeline,
+        });
+        expect(r.result.status).toBe('done');
+        expect(r.driver.state().inventory.map(i => i.id)).toEqual([199]);
+        const none = await simulate(items, {
+            params: { drop: [{ item: '^Herb$', id: 203 }] },
+            timeline,
+        });
+        expect(none.result.reason).toMatch(/^preflight: no /);
+    });
+
     test('another item matching the name that enters the pack mid-run is not dropped', async () => {
         const r = await simulate(items, {
             params: { drop: [{ item: 'bones', count: 2 }] },

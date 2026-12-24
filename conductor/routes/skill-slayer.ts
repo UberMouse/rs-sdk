@@ -78,7 +78,7 @@ const legs: Leg[] = [
         name: 'woodcutting-36',
         task: woodcutting,
         params: { tree: 'tree', onFull: 'drop', area: { x: 3195, z: 3220, radius: 12 } },
-        leftOut: [{ site: 'tree:lumbridge-trees:0', reason: 'a few logs only: the trees on the way are enough' }],
+        leftOut: [{ site: 'tree:lumbridge-trees:0', reason: 'a few logs only: the ten trees on the way are enough' }],
         prep: [
             {
                 name: 'take-axe',
