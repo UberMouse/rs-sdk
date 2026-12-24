@@ -175,6 +175,11 @@ const PLACES: Record<string, string> = {
         'the bar is the last thing it makes, and is used from the bank',
     'priest-in-peril: Mithril scimitar pack -> mithril-scimitar': 'one phase wields it',
     'elemental-workshop: Mithril scimitar pack -> mithril-scimitar': 'the same',
+    'plague-city: Rope bank -> plague-kit': 'the quest is not begun: its one bank visit takes the piece back',
+    'plague-city: Bucket bank -> plague-kit': 'the same',
+    'plague-city: Bucket of milk bank -> plague-kit': 'the same',
+    'plague-city: Chocolate dust bank -> plague-kit': 'the same',
+    'plague-city: Snape grass bank -> plague-kit': 'the same',
     'read-scroll: A magic scroll bank -> guild-runes-early':
         'nothing banks between the quest and the reading; it would stay unread',
     'power-amulet: Diamond amulet worn -> slayer-99':
