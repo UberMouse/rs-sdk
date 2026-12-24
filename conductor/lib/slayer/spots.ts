@@ -37,8 +37,7 @@ export interface SlayerSpot {
     toll?: { zone: { x: number; z: number; radius: number } };
     /**
      * Several of its monsters are on the bot at once, and hit from a distance: the fight there over, it walks out at once on the food kept
-     * for that, counted by what it heals. A finishing fight, as elsewhere, would eat it with the others still hitting. No prayer is flicked
-     * there: putting it out holds up the way out.
+     * for that, counted by what it heals. A finishing fight, as elsewhere, would eat it with the others still hitting.
      */
     swarm?: true;
     /** A dangerous stretch every walk to the spot goes through (lib/way.ts): prayed through and eaten up for. The restock takes the food. */

@@ -91,10 +91,10 @@ describe('a Slayer task', () => {
         // 17 when the seventh trip began: the two since are of a load not eaten up yet
         expect(fact(now, 'Kills a trip')).toBe('2.4');
         expect(now.pace).toMatchObject({ slow: false, early: false, poor: { average: 14.3 } });
-        expect(verdictOf(now.pace!)).toEqual(['bad', 'Poor task']);
+        expect(verdictOf(now.pace!)).toEqual(['behind', 'Behind the plan']);
         expect(now.alarms).toEqual([
             'Only 32% of the time goes on fighting: 7 food trips so far',
-            'This monster is planned at 3.9 Slayer XP a tick, all tasks together at 14.3',
+            'This monster is planned at 5.5 Slayer XP a tick, all tasks together at 14.3',
         ]);
     });
 

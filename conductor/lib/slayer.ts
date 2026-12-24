@@ -190,6 +190,11 @@ export function slayerMemory(onChange: (c: SlayerChange) => void = () => {}): Sl
             if (passed < 0) {
                 startTick = 0;
                 applied.clear();
+                // a tick of the old count: the new one may reach it again
+                if (task?.killedAt !== undefined) {
+                    const { killedAt: _, ...rest } = task;
+                    task = rest;
+                }
             }
             if (passed < 0 || passed > GAP_TICKS) {
                 unseen = true;

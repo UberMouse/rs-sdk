@@ -5,6 +5,7 @@
 // `forgiven:<key>`, `finished:<..>` and `ardougneFailed`, bumped by the phases that end in them.
 import { NO_GAIN_CODE } from '../gain-watch';
 import { attackers, facingPlayer, guardLabel, inFight, isAttacked, recentlyHit } from '../interrupts';
+import { facesListedPlayer } from '../threat';
 import { attackPrayers } from '../attack-prayers';
 import { type PaceSpec, plannedRate } from '../pace';
 import type { PlanNeed, PlanView } from '../plan';
@@ -23,13 +24,14 @@ import {
     FOODS,
     KEBAB,
     leastBite,
+    packHp,
     takeFish,
 } from '../food';
 import { worn as wornBy } from '../items';
 import { isPoisoned, poisonedAt } from '../poison';
 import { exactName, findSkill, INVENTORY_SLOTS } from '../util';
 import { type Way, wayHp, wayLeast, wayShort } from '../way';
-import { fightFood, HALE_FOOD, HALE_HP_SHARE } from './food-floor';
+import { fightFood, HALE_FOOD, HALE_HP_SHARE, reserveHp } from './food-floor';
 import { UNDERGROUND_Z, ZANARIS_AREA } from '../connectors';
 import { type Place, place } from '../places';
 import { killsSince, type SlayerMaster } from '../slayer';
@@ -336,11 +338,8 @@ const ULTIMATE_STRENGTH = { prayer: 'Ultimate Strength', level: 31 };
  */
 const THIRD_PRAYER = false;
 const INCREDIBLE_REFLEXES = { prayer: 'Incredible Reflexes', level: 34 };
-/**
- * The prayers of a fight at the spot. None behind a fence, where nothing hits the bot and none helps a bow. None among a `swarm` either:
- * no protection stops it, and a flicked prayer takes some 5 ticks to put out at the end of the run, in which nothing eats or walks.
- */
-export const fightPrayers = (s: SlayerSpot, v: PlanView) => (s.shoot || s.swarm ? {} : prayerParams(s.attack, v));
+/** The prayers of a fight at the spot. None behind a fence, where nothing hits the bot and none helps a bow. */
+export const fightPrayers = (s: SlayerSpot, v: PlanView) => (s.shoot ? {} : prayerParams(s.attack, v));
 /** The combat params of the prayers a melee fight runs on: the one place that names them. With no protection that works, the attack prayers alone. */
 export const prayerParams = (attack: SlayerSpot['attack'], v: PlanView) => {
     const protection = protectionOf(attack);
@@ -673,22 +672,29 @@ const equipped = (s: SlayerSpot, v: PlanView) =>
  * A `swarm` spot's `min` by what the food heals, as the walk out is eaten for: the fight goes on while a bite of the best food held still
  * leaves what one Swordfish fewer than `min` heal (6 of them, or 12 Trout). In fish, like the rest: as many as the pack holds when they do.
  */
-const reserveFood = (s: SlayerSpot, v: PlanView) => {
-    const best = fishHealing(1).find(f => v.inv(f) > 0) ?? RESERVE_FISH;
-    return fishFor(v, reserveHp(s) + foodHeal(best), true);
+const swarmFood = (s: SlayerSpot, v: PlanView) => {
+    const best = fishHealing(1).find(f => v.inv(f) > 0) ?? 'Swordfish';
+    return fishFor(v, reserveHp(s.food.min) + foodHeal(best), true);
 };
-/** The fish the spots' `min` was measured with. */
-const RESERVE_FISH = 'Swordfish';
-/** The HP a `swarm` spot's way out is eaten for. */
-const reserveHp = (s: SlayerSpot) => (s.food.min - 1) * foodHeal(RESERVE_FISH);
 /** A trip to a `swarm` spot is made on twice the reserve at least: with less, most of what is packed is only carried there and back. */
-const loadHp = (s: SlayerSpot) => 2 * reserveHp(s);
+const loadHp = (s: SlayerSpot) => 2 * reserveHp(s.food.min);
+/** Tiles around a `swarm` spot's area where its trip has begun: the Slayer Tower, far from the bank in Canifis. */
+const SWARM_FIELD = 30;
+/**
+ * The pack is no load for a `swarm` spot's trip, and its bank is still nearer than the spot: it is filled up there first. At the spot
+ * the fight goes on down to `minFood`; before Morytania the bank there is still to come.
+ */
+const loadShort = (s: SlayerSpot, v: PlanView) =>
+    s.swarm === true &&
+    inMorytania(v) &&
+    !v.within({ x: s.area.x, z: s.area.z, radius: s.area.radius + SWARM_FIELD }) &&
+    packHp(v, fishHealing(1)) < loadHp(s);
 /**
  * Fish a fight starts with at least, and leaves at. A flicked fight takes fewer, except at a quest spot: its way out (the
  * Tower's stairs, past hunters of other styles) is made on that buffer, flicked or not.
  */
 const baseFood = (s: SlayerSpot, v: PlanView) => {
-    if (s.swarm) return reserveFood(s, v);
+    if (s.swarm) return swarmFood(s, v);
     if (s.key === 'hill giants' && v.combatLevel < 56) return HUNTED_MIN_FOOD;
     // A `toll` spot keeps its whole reserve: the way out is eaten for.
     return fightFood(s.food.min, {
@@ -1101,7 +1107,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
     };
     /**
      * Among a `swarm` spot's monsters, or still in their reach outside of it with one on the bot: the bot's own target, one that faces a
-     * player (which one is not known with others about), or any of them while hits land and nothing stands beside the bot.
+     * player not listed (that is the bot, or one gone from view), or any of them while hits land and nothing stands beside the bot.
      */
     const inSwarm = (v: PlanView) => {
         const { state } = v;
@@ -1113,7 +1119,8 @@ export function slayerRules(spec: SlayerPlanSpec) {
             if (near.length === 0) return false;
             const facing = facingPlayer(state);
             const hitFromAfar = recentlyHit(state) && attackers(state).length === 0;
-            return hitFromAfar || near.some(n => n.index === own || facing.includes(n));
+            const onBot = (n: (typeof near)[number]) => facing.includes(n) && !facesListedPlayer(state, n);
+            return hitFromAfar || near.some(n => n.index === own || onBot(n));
         });
     };
     /** In a fight among a `swarm` spot's monsters with the work there over (too few fish, or the task done): walked out at once. */
@@ -1340,7 +1347,12 @@ export function slayerRules(spec: SlayerPlanSpec) {
         kebabsEnough(s, v) &&
         loadEnough(s, v);
     const fightReady = (s: SlayerSpot, v: PlanView) =>
-        v.slayer?.key === s.key && ready(s, v) && equipped(s, v) && foodN(v) >= leaveNow(s, v) && !recovering(v);
+        v.slayer?.key === s.key &&
+        ready(s, v) &&
+        equipped(s, v) &&
+        foodN(v) >= leaveNow(s, v) &&
+        !loadShort(s, v) &&
+        !recovering(v);
     /** The spot's fight is on: ready, hale enough for its way, and a quest spot is fought from Morytania (the barrier phases take the bot there). */
     const fightOn = (s: SlayerSpot, v: PlanView) =>
         fightReady(s, v) && !tollShort(s, v) && (s.quest === undefined || inMorytania(v));
@@ -1486,7 +1498,8 @@ export function slayerRules(spec: SlayerPlanSpec) {
     const foodLow = (v: PlanView) => {
         const s = spotOf(v);
         // A task that will be rerolled needs only the reroll's fish, not the spot's fight minimum.
-        return foodN(v) < (s && ready(s, v) ? leaveNow(s, v) : REROLL_FOOD);
+        if (!s || !ready(s, v)) return foodN(v) < REROLL_FOOD;
+        return foodN(v) < leaveNow(s, v) || loadShort(s, v);
     };
     /**
      * The bot is bound for a fightable spot, carries the fish to enter it but not its target, and the bank is known to hold some: it tops
@@ -1579,7 +1592,9 @@ export function slayerRules(spec: SlayerPlanSpec) {
         // With or without a task: the next one is most often assigned after this restock, and no other one is made for potions.
         const fit = potionsPerBoost(room - floor);
         const per = potionSlots(v, fit) > 0 ? fit : 0;
-        if (toWithdraw === 0 && !runesHeld && axeSlot === 0 && per === 0) return { fish: wanted, potions: 0 };
+        // No runes in play: the reserved slots are the fish's too.
+        if (toWithdraw === 0 && !runesHeld && axeSlot === 0 && per === 0)
+            return { fish: Math.min(wanted, room + RESERVED_SLOTS), potions: 0 };
         return { fish: Math.min(wanted, room - potionSlots(v, per)), potions: per };
     };
     const foodTake = (v: PlanView, id: BankId) => fishRoom(v, id).fish;
@@ -1760,6 +1775,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
         finishKey,
         walkOutDue,
         inTollZone,
+        inSwarm,
         leavingSwarm,
         ladders,
         ladderHere,

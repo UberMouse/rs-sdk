@@ -302,6 +302,9 @@ describe('slayerMemory', () => {
         // another client, its ticks from 0
         m.observe(withXp(3, 2800));
         expect(known(3)).toBe(false);
+        // nor in the tick of the old count when the new one reaches it
+        m.observe(withXp(510, 2800));
+        expect(known(510)).toBe(false);
     });
 
     test('a kill shared with another player pays half and counts whole', () => {
