@@ -2,6 +2,7 @@ import { afterAll, describe, expect, test } from 'bun:test';
 import {
     appendFileSync,
     cpSync,
+    existsSync,
     mkdtempSync,
     readdirSync,
     readFileSync,
@@ -14,7 +15,6 @@ import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import type { PlanAbout } from '../../../lib/now/goals';
 import type { Now } from '../../../lib/now/now';
-import { KIND_YIELD } from '../../../lib/slayer/yield';
 import {
     NowReader,
     type NowReply,
@@ -26,7 +26,6 @@ import {
 } from '../../../tools/plan-view/now-logs';
 import { isOf, labelOf, verdictOf } from '../../../tools/plan-view/now-panel';
 import { Recording } from '../../../tools/plan-view/recording';
-import { SplitsLogs } from '../../../tools/plan-view/splits-logs';
 import { RunsStore } from '../../../tools/plan-view/store';
 
 /**
@@ -38,8 +37,7 @@ const RUNS = join(import.meta.dir, 'now-runs');
 const root = mkdtempSync(join(tmpdir(), 'now-'));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 
-type About = ConstructorParameters<typeof NowReader>[1];
-const noTicks = () => new SplitsLogs(() => Promise.resolve([]));
+type About = ConstructorParameters<typeof NowReader>[0];
 const running = (name: string) => {
     const store = new RunsStore([root]);
     return store.run(name, store.runs(name)[0]!.runId)!.run;
@@ -49,12 +47,21 @@ function runOf(name: string, as = name): { dir: string; said: PlanAbout } {
     const dir = join(root, 'conductor/runs', as);
     rmSync(dir, { recursive: true, force: true });
     cpSync(join(RUNS, name), dir, { recursive: true });
+    // the fixtures hold the open phase's recording alone; of a run the pace needs the first one's too, for the account's XP
+    for (const f of readdirSync(dir).filter(x => /-plan-.*\.ndjson$/.test(x))) {
+        const first = readFileSync(join(dir, f), 'utf8')
+            .split('\n')
+            .find(l => l.slice(0, 80).includes('"phase-start"'));
+        const file = first && join(dir, `${String((JSON.parse(first) as { runId: string }).runId)}.ticks.ndjson.gz`);
+        const state = { d: { skills: [{ name: 'Slayer', experience: 1_000_000 }] } };
+        if (file && !existsSync(file)) writeFileSync(file, gzipSync(`${JSON.stringify(state)}\n`));
+    }
     for (const f of readdirSync(dir)) utimesSync(join(dir, f), new Date(), new Date());
     return { dir, said: JSON.parse(readFileSync(join(dir, 'about.json'), 'utf8')) as PlanAbout };
 }
 /** Read twice: the first asks what the leg is for, the second has the answer. */
 async function twice(name: string, dir: string, about: About): Promise<NowReply> {
-    const reader = new NowReader(noTicks(), about);
+    const reader = new NowReader(about);
     await reader.read(running(name), dir);
     return reader.read(running(name), dir);
 }
@@ -83,16 +90,16 @@ describe('a Slayer task', () => {
             count: { unit: 'kills', done: 19, total: 80 },
             next: 'Goes for food with fewer than 14 left',
         });
-        expect(now.pace!.real).toBeCloseTo(3.63, 2);
-        const row = KIND_YIELD['aberrant specters']!;
-        expect(now.pace!.expected).toBeCloseTo((80 * row.xp) / (row.overhead + 80 * row.ticks), 6);
         expect(fact(now, 'Food left')).toBe('17');
         expect(fact(now, 'Food trips')).toBe('7');
         // 17 when the seventh trip began: the two since are of a load not eaten up yet
         expect(fact(now, 'Kills a trip')).toBe('2.4');
-        expect(now.pace).toMatchObject({ slow: false, early: false, poor: { average: 14.3 } });
-        expect(verdictOf(now.pace!)).toEqual(['bad', 'Poor task']);
+        // what the alarm says of it: a kind this poor is held to the average
+        expect(now.pace).toMatchObject({ slow: true, early: false, poor: { average: 14.3 } });
+        expect(now.pace!.expected).toBeCloseTo(14.3, 6);
+        expect(verdictOf(now.pace!)).toEqual(['bad', 'Slow']);
         expect(now.alarms).toEqual([
+            "Slow: 2.2 Slayer XP a tick, 14.3 expected: the plan's average, as it swaps a task this slow",
             'Only 32% of the time goes on fighting: 7 food trips so far',
             'This monster is planned at 3.9 Slayer XP a tick, all tasks together at 14.3',
         ]);
@@ -105,7 +112,7 @@ describe('a Slayer task', () => {
             kind: 'Slayer task from Chaeldar',
             count: { done: 23, total: 80 },
         });
-        expect(now.pace).toMatchObject({ unit: 'Slayer XP a tick since the restart', early: true, slow: false });
+        expect(now.pace).toMatchObject({ unit: 'Slayer XP a tick', early: true, slow: false });
     });
 
     test('after a swap: the new task and its own kills', async () => {
@@ -122,7 +129,9 @@ describe('a Slayer task', () => {
 
     test('finished: no kills left over from it', async () => {
         const { now } = await nowOf('finished');
-        expect(now).toMatchObject({ title: 'Getting a new Slayer task', count: null, pace: null, alarms: [] });
+        expect(now).toMatchObject({ title: 'Getting a new Slayer task', count: null, alarms: [] });
+        // held to the way to the master, as the alarm is
+        expect(now!.pace).toMatchObject({ expected: 160, slow: false });
     });
 
     test('no count when the rises do not add up to the XP gained', async () => {
@@ -137,7 +146,7 @@ describe('a Slayer task', () => {
 
     test('the count stands at a change of phase: the kill written as the old recording closed is in it', async () => {
         const { dir, said } = runOf('specters');
-        const reader = new NowReader(noTicks(), () => Promise.resolve(said));
+        const reader = new NowReader(() => Promise.resolve(said));
         await reader.read(running('specters'), dir);
         const plan = newestPlan(dir);
         const events = readFileSync(plan, 'utf8')
@@ -184,7 +193,7 @@ describe('a Slayer task', () => {
 describe('what cannot be read', () => {
     test('a run that plays and writes nothing is last seen, not right now', async () => {
         const { dir, said } = runOf('fishing');
-        const reader = new NowReader(noTicks(), () => Promise.resolve(said));
+        const reader = new NowReader(() => Promise.resolve(said));
         const at = Date.now();
         expect((await reader.read(running('fishing'), dir, at + 5000)).quiet).toBeNull();
         const later = await reader.read(running('fishing'), dir, at + 40_000);
@@ -202,7 +211,7 @@ describe('what cannot be read', () => {
                 throw new Error('half written');
             },
         };
-        const reader = new NowReader(noTicks(), () => Promise.resolve(said));
+        const reader = new NowReader(() => Promise.resolve(said));
         expect(await reader.read(broken, dir)).toMatchObject({ state: 'unread', now: { title: 'No word of the bot' } });
         await reader.read(run, dir);
         await reader.read(run, dir);
@@ -211,26 +220,10 @@ describe('what cannot be read', () => {
         expect(labelOf(failed, true)[1]).toBe('Last seen 3 min ago');
     });
 
-    test('best times that cannot be read cost only the pace, and are not asked for every second', async () => {
-        const { dir, said } = runOf('fishing');
-        let asked = 0;
-        const logs = new SplitsLogs(() => {
-            asked++;
-            return Promise.reject(new Error('the routes are half merged'));
-        });
-        const reader = new NowReader(logs, () => Promise.resolve(said));
-        const at = Date.now();
-        expect((await reader.read(running('fishing'), dir, at)).now).toMatchObject({ kind: 'Errand', pace: null });
-        expect((await reader.read(running('fishing'), dir, at + 6000)).now.title).toBe('Fishing to 99');
-        expect(asked).toBe(1);
-        await reader.read(running('fishing'), dir, at + 61_000);
-        expect(asked).toBe(2);
-    });
-
     test('what the leg is for: asked again after a failure, and for each run', async () => {
         const { dir, said } = runOf('fishing');
         let asked = 0;
-        const reader = new NowReader(noTicks(), () => {
+        const reader = new NowReader(() => {
             asked++;
             return asked === 1 ? Promise.reject(new Error('timed out')) : Promise.resolve(said);
         });

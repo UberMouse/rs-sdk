@@ -17,7 +17,10 @@ const SIGNALS: Readonly<Record<string, string>> = {
     stall: 'No progress for a long while',
     idle: 'Nothing has changed for minutes',
     overrun: 'This step takes far longer than it did before',
+    'short-trip': 'Brings back small loads: most of the time goes on walking',
+    // the same, as a run before 2026-12-24 logged it
     starved: 'Brings back small loads: most of the time goes on walking',
+    unmeasured: 'Nothing says how fast this should go',
     detour: 'Taking a long way round',
     lowrate: 'Slower than this work usually goes',
     crowded: 'Slowed by other players at the spot',
@@ -34,5 +37,7 @@ const found = ({ events, phase }: NowInput): string[] =>
 export function describeNow(input: NowInput): Now {
     const basics = basicsNow(input);
     const now = PLANS.find(([match]) => match(input.plan))?.[1](input, basics) ?? basics;
-    return { ...now, alarms: [...new Set([...now.alarms, ...found(input)])] };
+    // the pace says it with its figures
+    const said = now.pace?.slow ? found(input).filter(a => a !== SIGNALS.lowrate) : found(input);
+    return { ...now, alarms: [...new Set([...now.alarms, ...said])] };
 }

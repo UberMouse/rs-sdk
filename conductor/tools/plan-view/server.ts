@@ -137,7 +137,7 @@ export function startServer(opts: ServerOptions): { server: Server; url: string;
     const nows = new Map<string, NowReader>();
     const nowOf = (run: Run, dir: string): Promise<NowReply> => {
         let reader = nows.get(run.bot);
-        if (!reader) nows.set(run.bot, (reader = new NowReader(splitsLogs)));
+        if (!reader) nows.set(run.bot, (reader = new NowReader()));
         return reader.read(run, dir);
     };
     let page: Promise<Map<string, Blob>> | null = null;
