@@ -79,9 +79,11 @@ const clockOf = (sdk: BotSDK): TickClock => {
         const c: TickClock = { tick: sdk.getState()?.tick ?? -1, at: performance.now(), gaps: [] };
         clocks.set(sdk, (clock = c));
         sdk.onStateUpdate(s => {
-            if (s.tick <= c.tick) return;
+            if (s.tick === c.tick) return;
             const now = performance.now();
-            if (s.tick === c.tick + 1) c.gaps.push(now - c.at);
+            // a new game client counts from 0
+            if (s.tick < c.tick) c.gaps = [];
+            else if (s.tick === c.tick + 1) c.gaps.push(now - c.at);
             if (c.gaps.length > GAPS_KEPT) c.gaps.shift();
             c.tick = s.tick;
             c.at = now;
