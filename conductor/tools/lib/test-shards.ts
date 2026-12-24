@@ -31,10 +31,21 @@ export function readFigures(dir: string): Map<string, TestFigures> {
     return map;
 }
 
-/** For a test that never ran: a middling one. */
-const UNKNOWN = { seconds: 3, peakMb: 900 };
+/** For a test no check has run yet: more memory than nearly all take. Those that take more, as measured on 2026-12-24. */
+const UNKNOWN = { seconds: 3, peakMb: 1400 };
+const HEAVY: Record<string, { seconds: number; peakMb: number }> = {
+    'wiki/world/test/world.real.test.ts': { seconds: 60, peakMb: 4700 },
+    'wiki/world/test/connectors.real.test.ts': { seconds: 63, peakMb: 4000 },
+    'wiki/world/test/methods.real.test.ts': { seconds: 22, peakMb: 2300 },
+    'wiki/world/test/distance.real.test.ts': { seconds: 178, peakMb: 2000 },
+    'wiki/world/test/fishing-spots.real.test.ts': { seconds: 14, peakMb: 1700 },
+    'conductor/test/routes-ironman-anywhere.test.ts': { seconds: 58, peakMb: 2500 },
+    'conductor/test/routes-ironman.test.ts': { seconds: 22, peakMb: 2100 },
+    'conductor/test/routes-ironman-go-on.test.ts': { seconds: 92, peakMb: 2100 },
+    'conductor/test/lib/plan-escape.test.ts': { seconds: 9, peakMb: 1500 },
+};
 export const figuresOf = (figures: Figures, test: string): { seconds: number; peakMb: number } => {
-    const { seconds, peakMb } = figures.get(test) ?? UNKNOWN;
+    const { seconds, peakMb } = figures.get(test) ?? HEAVY[test] ?? UNKNOWN;
     return { seconds, peakMb };
 };
 
@@ -45,7 +56,7 @@ export interface Shard {
     needMb: number;
 }
 
-/** What the runner and the marks take beside the test itself. */
+/** What the runner takes beside the test itself. */
 const RUNNER_MB = 100;
 
 /**

@@ -18,6 +18,14 @@ test('small files are not put with a big one: a shard needs what its biggest fil
     ]);
 });
 
+test('one that takes gigabytes is not taken for a small one before its first run', () => {
+    const heavy = 'wiki/world/test/world.real.test.ts';
+    expect(shardsOf([heavy, 'new'], new Map()).map(s => [s.tests, s.needMb])).toEqual([
+        [[heavy], 4800],
+        [['new'], 1500],
+    ]);
+});
+
 test('every file is in one shard, those that never ran too', () => {
     const known = figures({ '0': [30, 100], '1': [2, 900] });
     const all = Array.from({ length: 40 }, (_, n) => String(n));
