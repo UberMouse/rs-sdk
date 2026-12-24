@@ -74,6 +74,21 @@ const { def } = await loadRoute('ironman', REPO_ROOT);
 const specs = new Map<string, LegSpec>(def.legs.map(l => [l.name, l]));
 const met = (leg: string, w: World, banked: Record<string, number> = {}) => specs.get(leg)!.until(view(w, banked));
 
+/** The coins a leg asks for of an account after part 5 that has `banked`. */
+const coinsAsked = (leg: string, banked: Record<string, number>, from = { x: 2945, z: 3368 }) => {
+    const { coins: asks } = specs.get(leg) as unknown as { coins: (v: PlanView) => number };
+    return asks(view(afterPart5().player({ at: from }), banked));
+};
+test('the potion legs ask for the coins of the Vials and newts they buy next, begun or not', () => {
+    const herbs = { 'Ranarr weed': 9, 'Snape grass': 10, 'Law rune': 50, 'Water rune': 50, 'Fire rune': 50 };
+    expect(coinsAsked('herblore-to-slayer', {})).toBe(480);
+    expect(coinsAsked('herblore-to-slayer', herbs)).toBe(100);
+    expect(coinsAsked('herblore-to-slayer', { ...herbs, 'Vial of water': 30 })).toBe(0);
+    expect(coinsAsked('herblore-to-slayer', { 'Irit leaf': 9, 'Vial of water': 30 })).toBe(100);
+    // on a goutweed trip already
+    expect(coinsAsked('herblore-to-slayer', herbs, { x: 2865, z: 10088 })).toBe(0);
+});
+
 test('Magic is trained before Lost City, which takes Magic 31 and the Guild door later takes 66', () => {
     const order = def.legs.map(l => l.name);
     expect(order.indexOf('magic-to-66-blast')).toBeLessThan(order.indexOf('lost-city'));
@@ -435,10 +450,15 @@ describe('a leg stays met once a later leg has spent its stock', () => {
         expect(met('rc-coins', w, { ...all, 'Law rune': RC_LAWS_SHORT })).toBe(true);
     });
     test('the potions block under way fishes again only with less than a trip of Swordfish', () => {
-        expect(met('goutweed-food', afterPart5(), { Swordfish: 9, 'Vial of water': 9 })).toBe(true);
+        expect(met('goutweed-food', afterPart5(), { Swordfish: 9, 'Prayer potion(3)': 9 })).toBe(true);
         // HP enough but fewer fish than the plan's bankNeeds asks for
-        expect(met('goutweed-food', afterPart5(), { Shark: 5, 'Vial of water': 9 })).toBe(false);
-        expect(met('goutweed-food', afterPart5(), { Tuna: 8, 'Vial of water': 9 })).toBe(false);
+        expect(met('goutweed-food', afterPart5(), { Shark: 5, 'Prayer potion(3)': 9 })).toBe(false);
+        // jungle-potion's Vials are no potion trip yet
+        expect(met('goutweed-food', afterPart5(), { Swordfish: 9, 'Vial of water': 20 })).toBe(false);
+        // at bare shelves only the herbs of a trip tell: no potion, few Vials
+        expect(met('goutweed-food', afterPart5(), { Swordfish: 9, 'Ranarr weed': 5, 'Irit leaf': 4 })).toBe(true);
+        expect(met('goutweed-food', afterPart5(), { Swordfish: 9, 'Guam leaf': 3 })).toBe(false);
+        expect(met('goutweed-food', afterPart5(), { Tuna: 8, 'Vial of water': 21 })).toBe(false);
     });
     test('the quests are stocked with fish first, and never fished for mid-quest', () => {
         const w = afterPart5().quests({ death: 'done' });
@@ -484,17 +504,6 @@ test('the sword already held still has its pack banked before the Slayer block',
     expect(prep[0]!.until(view(held))).toBe(true);
     expect(prep[0]!.until(view(held.inv('Coins', 5, { id: 995 })))).toBe(false);
     expect(prep[0]!.until(view(held.inv('Swordfish', 3, { id: 373 })))).toBe(false);
-});
-
-test('Air runes are bought in the middle of the Slayer block only, once few are left', () => {
-    const due = (level: number, air: number) =>
-        !met('slayer-air-runes', at(afterPart5(), 'Slayer', level), { 'Air rune': air });
-    expect([due(94, 45), due(94, 59), due(94, 60), due(1, 45), due(99, 45)]).toEqual([true, true, false, false, false]);
-    // pack and bank together, and a bare shelf does not stop the route
-    expect(
-        met('slayer-air-runes', at(afterPart5(), 'Slayer', 94).inv('Air rune', 45, { id: 556 }), { 'Air rune': 15 }),
-    ).toBe(true);
-    expect(legNamed('slayer-air-runes').enough!(view(at(afterPart5(), 'Slayer', 94)))).toBe(true);
 });
 
 test('after a food trip in the middle of the block the spear and the gem come back with the weapon', () => {

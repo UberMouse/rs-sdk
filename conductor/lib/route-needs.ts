@@ -106,7 +106,6 @@ export const ALSO_GIVES: Readonly<Record<string, { items: readonly ItemSpec[] }>
     'silver-bar': { items: ['Silver bar', 'Sickle mould', 'Silver sickle(b)'] },
     'buy-dragon-dagger': { items: ['Dragon dagger'] },
     'ghast-arrows': { items: ['Iron arrow'] },
-    'slayer-air-runes': { items: ['Air rune'] },
     'gnome-errands': {
         items: ['Drunk parrot', 'Vial of water', 'Grain', 'Bucket of milk', 'Chocolate dust', 'Dwellberries'],
     },

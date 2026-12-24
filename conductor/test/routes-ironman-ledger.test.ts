@@ -465,7 +465,7 @@ const FEW_PLAY = new Set(
         "Death Plateau, Troll Stronghold and Eadgar's Ruse open the goutweed, all of Herblore":
             'death-plateau troll-stronghold buy-pestle eadgars-ruse goutweed-food dusty-key zaff-air herblore-to-slayer',
         'Slayer to 99 is one block, and what it wears, casts and carries comes before it':
-            'slayer-air-runes slayer-supplies dramen-staff poison-dagger power-amulet slayer-99',
+            'slayer-supplies dramen-staff poison-dagger power-amulet slayer-99',
         'the end of the route: few are left':
             'ranged-dragons bone-yard-prayer ghast-prayer herblore-99 law-talisman rc-coins rc-runes body-talisman body-runecraft-99 guild-natures magic-smithing-rest smithing-furnace',
     }).flatMap(names => names.split(' ')),
@@ -675,17 +675,6 @@ describe('the Iron Man route ledger', () => {
         expect(order.indexOf('guild-runes-teleport-late')).toBe(order.indexOf('magic-to-66-rest') + 1);
         expect(needsIt[0]).toBe('yew-kit');
         expect(order.indexOf('yew-kit')).toBeGreaterThan(order.indexOf('guild-runes-teleport-late'));
-    });
-
-    test('three failed purchases of Air runes put their leg off, and no later leg with it', () => {
-        const air = at('slayer-air-runes');
-        const later = route.legs.slice(route.legs.indexOf(air) + 1).filter(l => l.skip === undefined);
-        const unmarked = { ...air, onlySaves: undefined };
-        const from = { ...sources, plan: (l: LegSpec) => sources.plan(l === unmarked ? air : l) };
-        const held = (blocked: Leg) => later.filter(l => waitsFor(l, blocked, from) !== null).map(l => l.name);
-        expect(held(air)).toEqual([]);
-        // what the mark is for
-        expect(held(unmarked)).toContain('slayer-99');
     });
 
     test('the knights of leg 6 hear of all that legs 7 to 21 pay at emptied shelves', () => {

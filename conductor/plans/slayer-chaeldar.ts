@@ -41,6 +41,7 @@
 // before it fights again, and a monster lost twice is rerolled at Turael (a Turael kind keeps its recovery only). Herbs and the other
 // herblore drops of the monsters that carry them are picked up from the run's own kills.
 import { SLAYER_WEAPON } from '@conductor/lib/slayer/rules';
+import { RUNE_KEPT_COUNTS } from '@conductor/lib/slayer/runes';
 import { belowGoutweed, herbloreDone } from '@conductor/plans/lib/ironman';
 import { definePlan, type PlanView } from '@conductor/lib/plan';
 import {
@@ -120,5 +121,6 @@ export default definePlan({
     },
     deadEnds: { 'no-kit': noKit },
     ways: slayerWays(spec),
+    keptCounts: RUNE_KEPT_COUNTS,
     phases: slayerPhases(spec),
 });

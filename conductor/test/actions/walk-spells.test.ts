@@ -420,6 +420,41 @@ describe("the runes of a walk's one cast, from a bank by the way", () => {
         expect(logs.filter(l => /left in the pack/.test(l))).toHaveLength(1);
     }, 20_000);
 
+    test('a bank where a fight stopped it is left out of the later walks of the run, for a while', async () => {
+        const bank = bankReact(Object.entries(STOCK).map(([name, count]) => ({ name, count })));
+        const start = base
+            .player({ at: { x: BANK.x + 8, z: BANK.z + 6 } })
+            .loc('Bank booth', BANK.x, BANK.z - 1, { options: ['Use'] })
+            .build();
+        let state = start;
+        const ctx = {
+            ...OP_ALONE,
+            state: () => state,
+            pathfinder: straightPaths(),
+            bank: (name: string) => STOCK[name as keyof typeof STOCK] ?? 0,
+            walkSpells: { keep: {} },
+        };
+        /** Whether a walk begun `after` ticks from the first goes to the bank; `fight`: one stops it there. */
+        const goes = async (after: number, fight = false) => {
+            let there = false;
+            const driver = new TimelineDriver([{ ...start, tick: start.tick + after }], {
+                react: walking((a, s) => {
+                    // the run may go to another town's bank
+                    if (/Bank booth/.test(a.reason)) there ||= Math.abs(s.player!.worldX - BANK.x) < 10;
+                    const usual = bank(a, s) ?? game()(a, s);
+                    return fight && /Bank booth/.test(a.reason) ? then(usual, fights) : usual;
+                }),
+            });
+            ctx.state = () => driver.state();
+            await interpret(walkTo(ctx, DEST.x, DEST.z, 0, {}), { driver });
+            state = driver.state();
+            return there;
+        };
+        expect(await goes(0, true)).toBe(true);
+        expect(await goes(200)).toBe(false);
+        expect(await goes(600)).toBe(true);
+    }, 30_000);
+
     test('the stop takes no longer than it is priced at: all of one cast in one transfer', async () => {
         const { at } = await trip({});
         const from = at.get('Use Bank booth')!;

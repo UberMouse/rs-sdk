@@ -147,6 +147,15 @@ export const grinding = (): HeldRecipe[] => [
 /** Identifying the grimy herbs (`herbs`, default all) the level allows, as a phase's `carry` or this task's queue takes it. */
 export const cleaning = (herbs: readonly Herb[] = HERBS): HeldRecipe[] =>
     herbs.map(h => ({ label: `clean ${h.key}`, use: h.grimy, skill: HERBLORE, level: h.cleanLevel }));
+/** The names the client gives the potions brewed here: three doses, except Weapon poison, which has none. */
+export const potionName = (potion: string) => (potion === 'Weapon poison' ? potion : `${potion}(3)`);
+/** Pouring out the brewed `potions` (RECIPES' names), which leaves their Vials, for the `carry` of a `fill` or a walk. */
+export const emptying = (potions: readonly string[]): HeldRecipe[] =>
+    potions.map(potion => {
+        const recipe = RECIPES.find(r => r.potion === potion);
+        if (!recipe) throw new Error(`no recipe makes ${potion}`);
+        return { label: `empty ${potion}`, use: recipe.product, skill: HERBLORE, level: 1, empty: true };
+    });
 /** Herbs into Vials of water. */
 const mixing = (herbs: readonly Herb[]): HeldRecipe[] =>
     herbs.map(h => ({ label: `${h.key} (unf)`, use: h.clean, on: VIAL_OF_WATER, skill: HERBLORE, level: h.unfLevel }));

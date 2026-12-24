@@ -84,8 +84,12 @@ export default defineRoute({
             // yews' visit are over 3,000 ticks longer (test/route-casts.test.ts: 2,449 for 17 of the 34 casts).
             waitFor: v => owned(v, 'Law rune') >= QUEST_LAWS,
             enough: () => true, // a shelf others emptied for good: the walks are on foot
-            // an empty shelf leaves part 4's visit to try again
-            once: { errand: TELEPORT_ERRAND, made: v => owned(v, 'Law rune') > 0 },
+            // An empty shelf leaves part 4's visit to try again; after the course this one is as late, and the last: else every
+            // restart up to part 4 would go there again.
+            once: {
+                errand: TELEPORT_ERRAND,
+                made: (v, ran) => owned(v, 'Law rune') > 0 || (ran === true && v.level('Agility') > 1),
+            },
             maxTicks: 1_500, // measured 498 from Edgeville
         },
     ],

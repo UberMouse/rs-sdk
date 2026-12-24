@@ -14,12 +14,12 @@ import { wearPreps, wieldPrep } from '@conductor/plans/lib/weapon';
 import { toKeep } from '@conductor/lib/intents';
 import { dkReady } from '@conductor/plans/dk-prep';
 import { inCell } from '@conductor/plans/dusty-key';
-import { AIR_LOW } from '@conductor/plans/slayer-air-runes';
 import { spareFishHp } from '@conductor/plans/slayer-food';
 import { outOfDungeon } from '@conductor/plans/lib/out-of-dungeon';
 import { inWild } from '@conductor/plans/lost-city';
 import { findSkill } from '@conductor/lib/util';
-import { GEM_ITEM, TELEPORT_RUNES } from '@conductor/lib/slayer/rules';
+import { GEM_ITEM } from '@conductor/lib/slayer/rules';
+import { TELEPORT_RUNES } from '@conductor/lib/slayer/runes';
 import { SLAYER_GEAR } from '@conductor/lib/slayer/spots';
 import {
     amuletWool,
@@ -98,18 +98,6 @@ export default defineRoute({
                 slayerDone(v) ||
                 (v.level('Slayer') >= 2 ? ownedHp(v) >= MID_BLOCK_HP : slayerFoodHeld(v) >= slayerHp(v)),
             maxTicks: 2_000, // 130 kebabs at most, about 2 ticks each and the trips
-        },
-        {
-            // Mid-block only: the start's are bought with the Law runes (slayer-supplies). What the shelf had is enough.
-            name: 'slayer-air-runes',
-            plan: 'slayer-air-runes',
-            onlySaves: true, // put off, the block goes on and walks
-            spends: 3_000,
-            until: v =>
-                slayerDone(v) || v.level('Slayer') < 2 || v.level('Slayer') >= 99 || owned(v, 'Air rune') >= AIR_LOW,
-            enough: () => true,
-            spells: LEFT,
-            maxTicks: 2_000,
         },
         {
             name: 'slayer-supplies',
