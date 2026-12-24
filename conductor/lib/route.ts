@@ -1851,10 +1851,18 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         let ran = await run(lr, index);
         for (let left = leg.restartsOnDeath ?? 0; left > 0 && ran.r.code === 'died' && !deps.killed?.(); left--) {
             if (book && (book.count >= ROUTE_DEATHS || book.refuses(leg.name))) break;
-            // the death took the pack's coins: asked again where the bot woke
-            const poor = leg.prep?.find(p => p.name === COINS_PREP_NAME);
-            const stop = poor ? await playPrep(leg, poor, index) : null;
-            if (stop) return stop;
+            // the death may have taken what the leg was for (the ghasts' pouch), or what its preps brought: all asked again
+            const still = await judge(leg.name, untilOf(pending, leg), untilWhat);
+            if ('stop' in still) return still.stop;
+            if (still.met) {
+                legsRun++;
+                return null;
+            }
+            for (const prep of leg.prep ?? []) {
+                const stop = await playPrep(leg, prep, index);
+                if (stop) return stop;
+            }
+            if (deps.killed?.()) return result('killed', 'stopped', leg.name, 'killed');
             const again = prepare(leg);
             if (typeof again === 'string') break;
             lr = again;
