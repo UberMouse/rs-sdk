@@ -1,0 +1,279 @@
+{
+    "name": "route-quest-before-grand-tree",
+    "purpose": "Quest points route before The Grand Tree (reports/skill-records/quests.md section 2): levels from quest XP only, Agility 60 from Fremennik, Tree Gnome Village done, no teleports; beside King Narnode, Rune scimitar and Mithril armour worn, 10 Swordfish and 3000 coins carried.",
+    "source": {
+        "kind": "generated",
+        "spec": {
+            "position": {
+                "x": 2465,
+                "z": 3495
+            },
+            "skills": {
+                "Attack": 92,
+                "Strength": 97,
+                "Defence": 86,
+                "Prayer": 83,
+                "Woodcutting": 62,
+                "Crafting": 70,
+                "Mining": 64,
+                "Smithing": 82,
+                "Magic": 48,
+                "Thieving": 57,
+                "Herblore": 30,
+                "Firemaking": 30,
+                "Ranged": 30,
+                "Fishing": 10,
+                "Cooking": 53,
+                "Hitpoints": 80,
+                "Fletching": 62,
+                "Agility": 60
+            },
+            "inventory": [
+                {
+                    "id": 995,
+                    "count": 3000
+                },
+                {
+                    "id": 373,
+                    "count": 1
+                },
+                {
+                    "id": 373,
+                    "count": 1
+                },
+                {
+                    "id": 373,
+                    "count": 1
+                },
+                {
+                    "id": 373,
+                    "count": 1
+                },
+                {
+                    "id": 373,
+                    "count": 1
+                },
+                {
+                    "id": 373,
+                    "count": 1
+                },
+                {
+                    "id": 373,
+                    "count": 1
+                },
+                {
+                    "id": 373,
+                    "count": 1
+                },
+                {
+                    "id": 373,
+                    "count": 1
+                },
+                {
+                    "id": 373,
+                    "count": 1
+                }
+            ],
+            "equipment": [
+                {
+                    "id": 1333,
+                    "count": 1,
+                    "slot": 3
+                },
+                {
+                    "id": 1121,
+                    "count": 1,
+                    "slot": 4
+                },
+                {
+                    "id": 1071,
+                    "count": 1,
+                    "slot": 7
+                }
+            ],
+            "bank": [
+                {
+                    "id": 995,
+                    "count": 9000
+                },
+                {
+                    "id": 373,
+                    "count": 30
+                }
+            ],
+            "varps": {
+                "111": 9,
+                "281": 1000
+            }
+        }
+    },
+    "sha1": "9c8ab9c7d18aff0a318f9969058ca2ffcd9ca3db",
+    "createdAt": "2026-12-24T11:18:08.554Z",
+    "saveVersion": 6,
+    "summary": {
+        "position": {
+            "x": 2465,
+            "z": 3495,
+            "level": 0
+        },
+        "levels": {
+            "Attack": 92,
+            "Defence": 86,
+            "Strength": 97,
+            "Hitpoints": 80,
+            "Ranged": 30,
+            "Prayer": 83,
+            "Magic": 48,
+            "Cooking": 53,
+            "Woodcutting": 62,
+            "Fletching": 62,
+            "Fishing": 10,
+            "Firemaking": 30,
+            "Crafting": 70,
+            "Smithing": 82,
+            "Mining": 64,
+            "Herblore": 30,
+            "Agility": 60,
+            "Thieving": 57
+        },
+        "current": {
+            "Attack": 92,
+            "Defence": 86,
+            "Strength": 97,
+            "Hitpoints": 80,
+            "Ranged": 30,
+            "Prayer": 83,
+            "Magic": 48,
+            "Cooking": 53,
+            "Woodcutting": 62,
+            "Fletching": 62,
+            "Fishing": 10,
+            "Firemaking": 30,
+            "Crafting": 70,
+            "Smithing": 82,
+            "Mining": 64,
+            "Herblore": 30,
+            "Agility": 60,
+            "Thieving": 57,
+            "Slayer": 1,
+            "Runecraft": 1
+        },
+        "inventory": [
+            {
+                "id": 995,
+                "name": "coins",
+                "count": 3000
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 1
+            }
+        ],
+        "worn": [
+            {
+                "id": 1333,
+                "name": "rune_scimitar",
+                "count": 1
+            },
+            {
+                "id": 1121,
+                "name": "mithril_platebody",
+                "count": 1
+            },
+            {
+                "id": 1071,
+                "name": "mithril_platelegs",
+                "count": 1
+            }
+        ],
+        "bank": [
+            {
+                "id": 995,
+                "name": "coins",
+                "count": 9000
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 30
+            }
+        ],
+        "varps": {
+            "4": -1,
+            "9": -1,
+            "13": -1,
+            "16": -1,
+            "28": -1,
+            "41": -1,
+            "54": -1,
+            "55": -1,
+            "56": -1,
+            "64": -1,
+            "104": -1,
+            "111": 9,
+            "119": -1,
+            "120": -1,
+            "121": -1,
+            "123": -1,
+            "126": -1,
+            "163": -1,
+            "181": -1,
+            "205": -1,
+            "209": -1,
+            "217": -1,
+            "218": -1,
+            "257": -1,
+            "275": -1,
+            "276": -1,
+            "281": 1000,
+            "284": -1
+        },
+        "ironman": null
+    }
+}
