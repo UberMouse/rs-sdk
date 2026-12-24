@@ -7,7 +7,7 @@
 // quest when the halves meet: the cupboard is then bare and the Curator deaf.
 // Needs a weapon and food for the Weaponsmaster, and three free pack slots.
 import { stageIs, stageStale } from '@conductor/lib/quest-stage';
-import { AT_KING, AT_STORE, CERTIFICATE, HALF_AND_KEY, holds, ID, shows } from '@conductor/plans/lib/arrav';
+import { AT_KING, AT_STORE, CERTIFICATE, HALF_AND_KEY, holds, ID, KEEP, shows } from '@conductor/plans/lib/arrav';
 import {
     all,
     any,
@@ -18,6 +18,7 @@ import {
     down,
     fight,
     fightFirst,
+    fromBank,
     packRoom,
     floor,
     get,
@@ -93,6 +94,30 @@ export default questSteps(ID, {
         packRoom(
             2,
             any(all(toStore, crossbows.none), all(joined, any(phoenixHalf.none, blackArmHalf.none), certificates.none)),
+        ),
+        fromBank(
+            'tramp',
+            {
+                certificates: {
+                    item: 'Certificate',
+                    id: partnerItemId('arravcertificate'),
+                    count: 2,
+                    wanted: joined,
+                },
+                key: { item: 'Key', id: partnerItemId('phoenixkey2'), wanted: all(toStore, crossbows.lt(2)) },
+                'phoenix-half': {
+                    item: 'Broken shield',
+                    id: partnerItemId('arravshield1'),
+                    wanted: any(toStore, all(joined, certificates.none)),
+                },
+                'black-arm-half': {
+                    item: 'Broken shield',
+                    id: partnerItemId('arravshield2'),
+                    wanted: all(joined, certificates.none),
+                },
+            },
+            KEEP,
+            not(any(inStore, inBackRoom, upstairs)),
         ),
         // Whatever the journal's page says: one certificate, and the other one is given away.
         talk('king', who('King Roald', [3222, 3475, 4, 0]), [certificates.is(1), not(inBackRoom), not(upstairs)]),

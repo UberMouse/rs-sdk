@@ -737,6 +737,48 @@ export const refit = (
         { optionalItems: take.flatMap(([what]) => (isIntent(what) ? [] : what)) },
     );
 
+/** A thing of the quest that can lie in the bank. */
+export interface Banked {
+    item: string;
+    /** Its obj id, where other things have its name too. */
+    id?: number;
+    count?: number;
+    /** The quest still needs it; that it is not held is asked besides. */
+    wanted: Cond;
+}
+/**
+ * Fetches a quest's things from the bank. A leg put off halfway leaves them there with the rest of its pack, and most
+ * givers look in the bank too: they give no second one, so the plan would ask for ever. A phase for each, `fetch-<name>`,
+ * done at most once a run (tried twice): when the bank is known to hold it, or, in a run that went on with a quest begun
+ * before (`begin` is the phase that begins it), while the bank has not been seen. With no room the pack goes in but for `keep`.
+ */
+export const fromBank =
+    (begin: string, things: Record<string, Banked>, keep: NonNullable<BankSpec['keep']>, when: If): Step =>
+    c =>
+        Object.entries(things).flatMap(([key, { item: name, id, count = 1, wanted }]) => {
+            const fetch = `fetch-${key}`;
+            const missing: Cond = v =>
+                ![...v.state.inventory, ...v.state.equipment].some(i =>
+                    id === undefined ? i.name === name : i.id === id,
+                );
+            const banked: Cond = v => (v.bank(name) ?? (v.runs(begin) === 0 ? 1 : 0)) > 0;
+            return st(
+                all(when, wanted, missing, banked, did(fetch).none, ran(fetch).lt(2)),
+                { skip: 3 },
+                (_, on, opts) =>
+                    bankAt(
+                        fetch,
+                        undefined,
+                        v => ({
+                            ...(v.free < count && { keep }),
+                            take: [{ item: name, count, upTo: true, ...(id !== undefined && { ids: [id] }) }],
+                        }),
+                        on,
+                        opts,
+                    ),
+            )(c);
+        });
+
 /** Any task as a phase of the stage: the escape hatch for a shape no kind covers. */
 export const task =
     <S extends z.ZodType, M extends object>(

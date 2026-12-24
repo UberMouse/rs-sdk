@@ -11,7 +11,7 @@
 // Needs 20 coins, and a weapon for Jonny (level 2). The wait for the partner is bounded: the plan then fails at
 // `certificate` or `hand-half` with code no-partner, and can be run again any time later.
 import { stageStale } from '@conductor/lib/quest-stage';
-import { AT_KING, AT_STORE, CERTIFICATE, HALF_AND_KEY, holds, ID, shows } from '@conductor/plans/lib/arrav';
+import { AT_KING, AT_STORE, CERTIFICATE, HALF_AND_KEY, holds, ID, KEEP, shows } from '@conductor/plans/lib/arrav';
 import {
     all,
     any,
@@ -25,6 +25,7 @@ import {
     posZ,
     fight,
     fightFirst,
+    fromBank,
     packRoom,
     inBox,
     inv,
@@ -41,6 +42,7 @@ import {
     who,
     written,
 } from '@conductor/plans/lib/quest-steps';
+import { partnerItemId } from '@conductor/lib/partner';
 import handOver from '@conductor/tasks/hand-over';
 import journal from '@conductor/tasks/journal';
 import read from '@conductor/tasks/read';
@@ -73,6 +75,8 @@ const DOOR = { on: [3247, 9779, 0] as const };
 const giveTurn: Cond = v => ran('certificate')(v) === 0 || ran('hand-half')(v) <= ran('certificate')(v);
 const askTurn: Cond = v => ran('certificate')(v) <= ran('straven-key')(v);
 
+/** The first deal may still be ahead. */
+const firstDeal = all(joined, certificate.none, ran('hand-half').none);
 /** Joined, and the key or the half still to be had there. */
 const wantsIn = all(
     joined,
@@ -104,6 +108,16 @@ export default questSteps(ID, {
         fightFirst(ID),
         task('journal-read', journal, { quest: ID }, [started(ID), stageStale(ID, MOVERS)], { retry: 6 }),
         packRoom(1, [joined, certificate.none]),
+        fromBank(
+            'reldo-start',
+            {
+                certificate: { item: 'Certificate', id: partnerItemId('arravcertificate'), wanted: dealt },
+                key: { item: 'Key', id: partnerItemId('phoenixkey2'), wanted: firstDeal },
+                half: { item: 'Broken shield', id: partnerItemId('arravshield1'), wanted: firstDeal },
+            },
+            KEEP,
+            not(below),
+        ),
         talk('king', who('King Roald', [3222, 3475, 4, 0]), certificate.some),
         talk('reldo-start', RELDO, not(begun(ID)), { ch: ["I'm in search of a quest"] }),
         stage(

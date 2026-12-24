@@ -616,6 +616,10 @@ failure ends the plan) and `bare`. Under a plan's `fails` a `fight` must say its
 a step is matched whole and regex-escaped; a leading `^` or a RegExp keeps a pattern. Spots are tuples
 `[x, z, tolerance = 1, level?]`.
 
+**Quest things in the bank.** A leg put off halfway has its pack banked by the next one, and most givers count the bank
+too: they refuse a second one, and the plan asks for ever. `fromBank(begin, things, keep, when)` fetches each thing the
+stage still wants, once a run: when the bank is known to hold it, or not yet looked into by a run that did not begin the quest.
+
 **Stages.** `stage(cond, ...steps)` puts `cond` in front of every step's `when` (outer stages first). A ledger is a stack
 of one item with one dropped per finished step, so the count is the stage and a restart reads it back:
 `const B = ledger('Bones'); B.at(5, ...steps)`, with `ask` and `tick` bound to the item. `rep(name, n, make)` repeats a

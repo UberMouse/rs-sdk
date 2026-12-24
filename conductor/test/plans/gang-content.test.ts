@@ -160,6 +160,32 @@ describe('a full pack', () => {
     });
 });
 
+test('what the givers look for in the bank, a plan fetches from there', () => {
+    const givers = ['quests/quest_hero', 'quests/quest_blackarmgang']
+        .flatMap(dir => readdirSync(join(CONTENT, dir), { recursive: true }).map(f => join(dir, String(f))))
+        .filter(f => f.endsWith('.rs2') && !f.endsWith('_journal.rs2'))
+        .concat(['straven', 'katrine'].map(f => `areas/area_varrock/scripts/${f}.rs2`))
+        .concat('areas/area_port_sarim/scripts/gerrant.rs2');
+    const looked = new Set(
+        givers.flatMap(f =>
+            [...readFileSync(join(CONTENT, f), 'utf8').matchAll(/(?:~obj_gettotal\(|inv_total\(bank, )(\w+)\)/g)].map(
+                m => m[1]!,
+            ),
+        ),
+    );
+    const bank: Record<string, number> = {};
+    for (const obj of looked) bank[objInfo(obj)!.name!] = 1;
+    const fetched = Object.keys(PLANS).flatMap(name => {
+        const plan = PLANS[name as keyof typeof PLANS];
+        const v = resumedView(plan, { quest: quest(name as keyof typeof PLANS), at: { x: 3222, z: 3218 }, bank });
+        return plan.phases
+            .filter(p => p.name.startsWith('fetch-'))
+            .flatMap(p => (paramsNow(p, v) as { withdraw: { item: string }[] }).withdraw.map(w => w.item));
+    });
+    expect(looked.size).toBeGreaterThan(6);
+    expect(Object.keys(bank).filter(name => !fetched.includes(name))).toEqual([]);
+});
+
 test('a death lands within two tiles of (3221,3218) in Lumbridge, where the sweep begins again', () => {
     const death = readFileSync(join(CONTENT, 'player/scripts/death.rs2'), 'utf8');
     expect(death).toContain('p_teleport(map_findsquare(0_50_50_21_18, 0, 2,');

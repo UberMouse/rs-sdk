@@ -23,13 +23,15 @@ const ids: Record<string, number> = {
     Herb: 205,
 };
 
+/** The bank as last seen: something to shoot Grip with, and nothing of the quest. */
+const BOWS = { 'Maple shortbow': 1, 'Steel arrow': 60 };
 const next = (
     plan: typeof main,
     at: Resumed['at'],
     held: Resumed['held'],
     journal?: string,
     more: Partial<Resumed> = {},
-) => resumed(plan, { quest: 'hero', at, held, ids, journal, ...more });
+) => resumed(plan, { quest: 'hero', at, held, ids, journal, bank: BOWS, ...more });
 
 const herb = (id: number, slot: number) => ({ id, name: 'Herb', count: 1, slot, optionsWithIndex: [] });
 /** Whether the phase's `until` ends it there, for the partner. */
@@ -53,13 +55,34 @@ const toTheEel = (held: Record<string, number>) => {
     const v = resumedView(main, { quest: 'hero', at: { x: 2933, z: 9849 }, held, ids, journal: HEROES.REWARDED });
     return ['to-jailer', 'eel'].filter(name => main.phases.find(p => p.name === name)!.when!(v));
 };
-/** Whether that try at the slit was the last for its wait. */
-const over = (tries: number, ended: Partial<EndedRun>) =>
-    main.phases.find(p => p.name === 'grip-again')!.counts!(
+/** A try that shot off that many Hitpoints. */
+const part = (hits: number, more: Partial<EndedRun> = {}) => ({
+    code: 'until',
+    xpGained: { Ranged: 4 * hits * XP_RATE },
+    ...more,
+});
+/** What a try at the slit counts, with Grip in sight there before and after it or not. */
+const tried = (
+    tries: number,
+    ended: Partial<EndedRun>,
+    { counted = [], seen = [true, true] }: { counted?: string[]; seen?: [before: boolean, after: boolean] } = {},
+) => {
+    const view = (sees: boolean, ran: string[]) =>
+        resumedView(main, {
+            quest: 'hero',
+            at: { x: 2780, z: 3198 },
+            npcAt: sees ? [{ name: 'Grip', x: 2777, z: 3198 }] : [],
+            counted,
+            ran,
+        });
+    return main.phases.find(p => p.name === 'grip-again')!.counts!(
         { status: 'done', code: 'kills', xpGained: { Ranged: 100 * XP_RATE }, ...ended } as EndedRun,
-        {} as PlanView,
-        { runs: () => tries } as unknown as PlanView,
-    )!.includes('grip-over');
+        view(seen[0], []),
+        view(seen[1], Array<string>(tries).fill('grip-again')),
+    );
+};
+/** Whether that try was the last for its wait. */
+const over = (...of: Parameters<typeof tried>) => tried(...of).includes('grip-over');
 
 describe('heroes-quest begun again', () => {
     const { JOINED, TO_ALFONSE, TO_CHARLIE, TO_GRIP, GRIP_DEAD, REWARDED } = HEROES;
@@ -163,8 +186,14 @@ describe('heroes-quest begun again', () => {
         expect(next(main, SLIT, pack, GRIP_DEAD, shot)).toBe('panel-back');
         expect(next(main, { x: 2789, z: 3191 }, pack, GRIP_DEAD, shot)).toBe('kitchen-out');
         expect(next(main, PARROT, pack, GRIP_DEAD, shot)).toBe('candlestick');
-        // without the key there is no way to the slit
-        expect(next(main, PARROT, { 'Fire feather': 1 }, GRIP_DEAD, missed)).toBe('candlestick');
+        // without the key there is no way to the slit: it asks for one, and after that in vain for a candlestick again
+        const keyless = { 'Fire feather': 1 };
+        const asked = { ...missed, counted: ['no-candlestick', 'no-key'] };
+        expect(next(main, PARROT, keyless, GRIP_DEAD, missed)).toBe('take-key');
+        expect(next(main, PARROT, keyless, GRIP_DEAD, asked)).toBe('candlestick');
+        const twice = { ...missed, counted: [...asked.counted, 'no-candlestick'] };
+        expect(next(main, PARROT, keyless, GRIP_DEAD, twice)).toBe('take-key');
+        expect(next(main, PARROT, pack, GRIP_DEAD, twice)).toBe('kitchen-in');
     });
 
     // The partner takes a keyring for ours once the bot has left the store room.
@@ -213,6 +242,20 @@ describe('heroes-quest begun again', () => {
                 after({ status: 'failed' }),
             ])
                 expect(then({ ran, ground, counted: not })).toBe('stay-at-slit');
+        });
+        // The bot is drawn off the slit and shoots on: three tries for one Grip.
+        test('his Hitpoints are added up over the tries, for as long as it is the same Grip', () => {
+            const two = [...tried(1, part(10)), ...tried(2, part(8))];
+            expect(two).not.toContain('grip-over');
+            expect(over(3, part(7, { code: 'kills' }), { counted: two })).toBe(true);
+            expect(over(3, part(6, { code: 'kills' }), { counted: two })).toBe(false);
+            // another player's shot felled that one, and this is the next
+            expect(over(3, part(7, { code: 'kills' }), { counted: two, seen: [false, true] })).toBe(false);
+            const gone = [...tried(1, part(10)), ...tried(2, part(8), { seen: [true, false] })];
+            expect(over(3, part(7, { code: 'kills' }), { counted: gone })).toBe(false);
+            // that one alone from its first Hitpoint on
+            const second = [...gone, ...tried(3, part(20), { counted: gone, seen: [false, true] })];
+            expect(over(4, part(5, { code: 'kills' }), { counted: second })).toBe(true);
         });
         test('begun again there: not beside a keyring, nor while Grip fights or falls', () => {
             const gripAt = { name: 'Grip', x: 2777, z: 3198 };

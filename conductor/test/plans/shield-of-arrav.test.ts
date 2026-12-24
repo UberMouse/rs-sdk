@@ -21,7 +21,7 @@ const ids = Object.fromEntries(Object.entries(goods).map(([name, item]) => [name
 const SQUARE = { x: 3212, z: 3424 };
 const HIDEOUT = { x: 3235, z: 9762 };
 const next = (plan: typeof main, at: Resumed['at'], held: Resumed['held'], journal?: string, more = {}) =>
-    resumed(plan, { quest: 'blackarmgang', at, held, ids, journal, ...more });
+    resumed(plan, { quest: 'blackarmgang', at, held, ids, journal, bank: {}, ...more });
 
 describe('shield-of-arrav begun again', () => {
     const { TOLD, JOINED } = ARRAV;
@@ -129,7 +129,7 @@ describe('shield-of-arrav-partner begun again', () => {
                 ids,
             });
             const read = withQuestJournal(state, 'blackarmgang', [journal]);
-            const plan = { ...partner, phases: partner.phases.filter(p => p.name !== 'journal-read') };
+            const plan = { ...partner, phases: partner.phases.filter(p => !/^(journal-read|fetch-)/.test(p.name)) };
             const r = await simulatePlan(plan, { timeline: [read, state] });
             expect(r.runs.map(x => x.phase)).toEqual(Array.from({ length: 10 }, () => phase));
             expect(r.result.code).toBe('repeat-fail');

@@ -52,6 +52,7 @@ import {
     down,
     fight,
     fightFirst,
+    fromBank,
     packRoom,
     get,
     go,
@@ -158,17 +159,28 @@ const behind = inBox(2780, 2786, 3188, 3199, 0);
 const inside = any(kitchen, behind);
 /**
  * No candlestick came: the partner has not got the keyring (he leaves one he is not sure of, and it lies for 200 ticks
- * only). Grip can be shot again, so for each wait that came to nothing the bot goes back to the slit, until a kill of its
- * own or AGAIN_TRIES tries: a lure can fail, and another player's shot draws him away.
+ * only), or he lost the candlesticks in a death. He then offers a key, which ends the wait at once. Grip can be shot again,
+ * so for each wait that came to nothing the bot goes back to the slit, until a kill of its own or AGAIN_TRIES tries: a
+ * lure can fail, and another player's shot draws him away. Without a key it asks for one first, and after a wait for that
+ * in vain for the candlestick again: what the partner holds it cannot see.
  */
-const again: Cond = v =>
-    gripDead(v) && candlestick.none(v) && miscKey.some(v) && v.count('no-candlestick') > v.count('grip-over');
+const vain: Cond = v =>
+    gripDead(v) && candlestick.none(v) && v.count('no-candlestick') > v.count('grip-over') + v.count('no-key');
+const again: Cond = all(vain, miscKey.some);
+const keyAgain: Cond = all(vain, miscKey.none);
+/** The partner can be long: a death takes him to Lumbridge and past a bank. So he is waited for as long as he waits himself. */
+const PARTNER_TICKS = 15_000;
+const CANDLESTICK_TICKS = 1500;
+const KEY_TICKS = 600;
+/** What a try at the slit waits for Grip. */
+const SHOT_TICKS = 300;
+const patience = (ticks: number) => PARTNER_TICKS / ticks;
 const AGAIN_TRIES = 12;
 /** Seen from the slit, as Grip's fight is. */
 const keyringLies: Cond = v => v.state.groundItems.some(g => g.id === partnerItemId('grip_keys'));
 const gripFights: Cond = v => v.state.nearbyNpcs.some(n => n.name === 'Grip' && (n.inCombat || n.hp === 0));
-/** A hitpoint shot off gives 4 XP: that many were all of Grip's 25. */
-const GRIP_XP = 25 * 4 * XP_RATE;
+const GRIP_HP = 25;
+const XP_A_HIT = 4 * XP_RATE;
 /** The last try at the slit killed Grip: the quest's stage says so of the first, the XP of all his Hitpoints of a later one. */
 const shotGrip: Cond = v =>
     v.runs('grip-again') === 0 ? v.runs('grip') > 0 : v.count(`grip-shot-${v.runs('grip-again')}`) > 0;
@@ -271,11 +283,7 @@ const druids = (name: string, loot: string[], when: Cond) =>
  * Grip, called to his cabinet by the partner. The circle ends on the slit's own row, z 3198: a shot at him a tile south
  * walks the bot off the slit, and the next try starts on it again.
  */
-const shoot = (
-    name: string,
-    when: Cond | undefined,
-    more: { retryUnhurt: number } | { skip: true; counts: Phase['counts'] },
-) =>
+const shoot = (name: string, when: Cond | undefined, more: { retryUnhurt: number; counts?: Phase['counts'] }) =>
     fight(name, 'Grip', [2778, 3208, 11, 0], when ? all(atSlit, when) : atSlit, {
         p: {
             skill: 'Ranged',
@@ -284,19 +292,31 @@ const shoot = (
             overFence: true,
             food: FOOD,
             kills: 1,
-            respawnWaitTicks: 300,
+            respawnWaitTicks: SHOT_TICKS,
         },
         until: v => !atSlit(v) && !v.state.nearbyNpcs.some(n => n.name === 'Grip' && n.inCombat),
         ...more,
     });
 
-/** Every one of his Hitpoints was the bot's, and he fell: no other player's shot was in it. */
-const shotAgain: Phase['counts'] = (r, _, now) => {
+const seesGrip: Cond = v => v.state.nearbyNpcs.some(n => n.name === 'Grip');
+/**
+ * Every one of his Hitpoints was the bot's, and he fell: no other player's shot was in it. A shot can draw the bot off the
+ * slit, so it can take several tries: `grip-hit-<n>` is counted for each Hitpoint of his nth life the bot has seen.
+ */
+const shotAgain: Phase['counts'] = (r, v, now) => {
     if (!now) return [];
     const tries = now.runs('grip-again');
-    if (r.status === 'done' && r.code === 'kills' && (r.xpGained.Ranged ?? 0) >= GRIP_XP)
-        return [`grip-shot-${tries}`, 'grip-over'];
-    return tries % AGAIN_TRIES === 0 ? ['grip-over'] : [];
+    const fell = r.status === 'done' && r.code === 'kills';
+    // Out of sight before the try: another Grip than the one shot at before.
+    const life = v.count('grip-life') + (seesGrip(v) ? 0 : 1);
+    const hits = Math.floor((r.xpGained.Ranged ?? 0) / XP_A_HIT + 1e-6);
+    const counted = [
+        ...(seesGrip(v) ? [] : ['grip-life']),
+        ...Array<string>(hits).fill(`grip-hit-${life}`),
+        ...(fell || !seesGrip(now) ? ['grip-life'] : []),
+    ];
+    if (fell && v.count(`grip-hit-${life}`) + hits >= GRIP_HP) return [...counted, `grip-shot-${tries}`, 'grip-over'];
+    return tries % AGAIN_TRIES === 0 ? [...counted, 'grip-over'] : counted;
 };
 
 const FLAGS = Object.entries({
@@ -336,6 +356,7 @@ export default questSteps(ID, {
             v.level('Magic') >= 51,
     },
     fails: { retryUnhurt: 4 },
+    noGain: { ticks: PARTNER_TICKS + 3000, why: 'it waits 15,000 ticks for the partner, with nothing to gain' },
     // A shot at Grip that came to nothing leaves no trace: the number of tries shows the plan is not idle.
     deadEnds: {
         'no-runes': all(gloves.none, feather.none, not(canCast('varrock'))),
@@ -344,7 +365,8 @@ export default questSteps(ID, {
         'no-bow': all(toShoot, not(armedForGrip)),
         'no-coins': all(any(toAlfonse, toCharlie, toGrip, gripDead), not(onKaramja), inv('Coins').lt(FARE)),
     },
-    progress: v => `${progressFlags(v, ID, FLAGS)}|${v.runs('grip')},${v.runs('grip-again')}`,
+    progress: v =>
+        `${progressFlags(v, ID, FLAGS)}|${v.runs('grip')},${v.runs('grip-again')},${v.runs('candlestick')},${v.runs('take-key')}`,
     steps: [
         cont('dialog', dialogOpen, { skip: true }),
         fightFirst(ID),
@@ -384,6 +406,24 @@ export default questSteps(ID, {
                 ['Logs', 1],
             ],
             [onMainland, any(travelLost, all(gloves.none, feather.none, noPickaxe))],
+        ),
+        fromBank(
+            'achietties',
+            {
+                gloves: { item: 'Ice gloves', wanted: all(gloves.none, feather.none) },
+                feather: { item: 'Fire feather', wanted: feather.none },
+                // Gerrant gives no more slime while the bank holds any of the three.
+                'oily-rod': { item: 'Oily fishing rod', wanted: all(eel.none, rawEel.none) },
+                oil: { item: 'Blamish oil', wanted: not(tackle) },
+                slime: { item: 'Blamish snail slime', wanted: not(tackle) },
+                key: { item: 'Miscellaneous key', wanted: any(toCharlie, toGrip, all(gripDead, candlestick.none)) },
+                candlestick: { item: "Pete's candlestick", wanted: gripDead },
+                armband: { item: "Thieves' armband", wanted: rewarded },
+                'raw-eel': { item: 'Raw lava eel', wanted: eel.none },
+                eel: { item: 'Lava eel', wanted: rewarded },
+            },
+            [...ON_BOARD, 'Fire feather', ...TELEPORT_KIT, 'Swordfish', PICKAXE, 'Rune scimitar', ...ARMOUR],
+            [begun(ID), onMainland, not(allThree)],
         ),
         buy(
             'pickaxe',
@@ -539,19 +579,22 @@ export default questSteps(ID, {
                 task(
                     'candlestick',
                     handOver,
-                    { area: AT_PARROT, get: [...CANDLESTICK], waitTicks: 1500 },
-                    [gripDead, not(again)],
+                    { area: AT_PARROT, get: [...CANDLESTICK], waitTicks: CANDLESTICK_TICKS },
+                    [gripDead, not(vain)],
                     {
-                        skip: 4,
+                        skip: patience(CANDLESTICK_TICKS),
                         counts: r => (r.status === 'done' ? [] : ['no-candlestick']),
                     },
                 ),
                 task(
                     'take-key',
                     handOver,
-                    { area: AT_PARROT, get: [...KEY], waitTicks: 600 },
-                    [any(toCharlie, toGrip), miscKey.none],
-                    { skip: 2 },
+                    { area: AT_PARROT, get: [...KEY], waitTicks: KEY_TICKS },
+                    [any(toCharlie, toGrip, keyAgain), miscKey.none],
+                    {
+                        skip: patience(KEY_TICKS),
+                        counts: (r, v) => (r.status !== 'done' && gripDead(v) ? ['no-key'] : []),
+                    },
                 ),
                 open('kitchen-in', 'Door', [2788, 3188, 1], any(toCharlie, toGrip, again), { on: [2788, 3189, 0] }),
             ),
@@ -566,8 +609,8 @@ export default questSteps(ID, {
                 }),
                 wear('bow-on', [BOW, ARROWS], v => v.worn(BOW) === 0),
                 go('to-slit', [SLIT.x, SLIT.z], [inStoreRoom, not(atSlit)], { tol: 0 }),
-                shoot('grip', toGrip, { retryUnhurt: 5 }),
-                shoot('grip-again', undefined, { skip: true, counts: shotAgain }),
+                shoot('grip', toGrip, { retryUnhurt: patience(SHOT_TICKS) }),
+                shoot('grip-again', undefined, { retryUnhurt: patience(SHOT_TICKS), counts: shotAgain }),
             ),
         ),
 

@@ -59,6 +59,8 @@ This item needs two players who have both completed Shield of Arrav, one from ea
 11. Grip drops **Grip's keyring** in his hall for anyone. The **Black Arm member** picks it up (it cannot be traded), uses it on the treasure room door, and searches the chest, which holds **two candlesticks**, one for each player. The Black Arm member gives one to the Phoenix member.
 12. Each player gives a candlestick to their gang leader and gets a **Master Thieves Armband**: **Straven** for Phoenix, **Katrine** for Black Arm.
 
+**When something of it is lost.** Candlesticks lost by the Black Arm member after the chest was searched: Garv's door still opens for him, without papers or black armour, Grip has to be shot once more for another keyring, and the chest holds two again (`brimhaven_scarface_mansion.rs2`, `grip.rs2`). [v 2026-12-25 gangmate local] Most givers look in the bank too and give nothing while the thing lies there: Trobert (papers), Grip (key), the chest (one candlestick is enough), Straven and Katrine (armband), and Gerrant (slime, while slime, oil or the oily rod is there) (`~obj_gettotal`). Fetch it from the bank. [server data, unverified in game 2026-12-25]
+
 ### Item 3: Cooked Lava Eel
 
 13. Speak to **Gerrant** in Port Sarim's fishing shop. He helps you create an **Oily Fishing Rod** using blamish oil (made from Harralander potion and blamish snail slime).

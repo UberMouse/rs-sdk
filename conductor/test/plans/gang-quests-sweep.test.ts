@@ -60,7 +60,17 @@ interface Stage {
 }
 
 const next = (plan: typeof heroes, quest: string, s: Stage, at: At, held: Pack, more: Partial<Resumed> = {}) =>
-    resumed(plan, { quest, at, held, ids, worn: s.worn, journal: s.journal, npcAt: [GRIP], ...more });
+    resumed(plan, {
+        quest,
+        at,
+        held,
+        ids,
+        worn: s.worn,
+        journal: s.journal,
+        bank: { 'Maple shortbow': 1, 'Steel arrow': 60 },
+        npcAt: [GRIP],
+        ...more,
+    });
 
 function sweep(name: string, plan: typeof heroes, quest: string, stages: Record<string, Stage>, kit: Pack) {
     describe(name, () => {
@@ -388,6 +398,85 @@ sweep(
     },
     {},
 );
+
+// A leg put off halfway leaves its things in the bank with the rest of the pack, and the givers look there too: Straven,
+// his chest and Katrine's cupboard, Trobert, Grip, Scarface Pete's chest and Gerrant then give no second one.
+describe('a thing of the quest lies in the bank', () => {
+    const inBank: [string, typeof heroes, string, string, string, string, Pack?][] = [
+        ['gloves', heroes, 'hero', HEROES.JOINED, 'Ice gloves', 'gloves'],
+        ['feather', heroes, 'hero', HEROES.TO_ALFONSE, 'Fire feather', 'feather'],
+        ['slime', heroes, 'hero', HEROES.TO_ALFONSE, 'Blamish snail slime', 'slime'],
+        ['oil', heroes, 'hero', HEROES.REWARDED, 'Blamish oil', 'oil'],
+        ['oily rod', heroes, 'hero', HEROES.REWARDED, 'Oily fishing rod', 'oily-rod'],
+        ['key before Charlie', heroes, 'hero', HEROES.TO_CHARLIE, 'Miscellaneous key', 'key'],
+        ['key before Grip', heroes, 'hero', HEROES.TO_GRIP, 'Miscellaneous key', 'key'],
+        ['key, Grip dead', heroes, 'hero', HEROES.GRIP_DEAD, 'Miscellaneous key', 'key'],
+        ['candlestick', heroes, 'hero', HEROES.GRIP_DEAD, "Pete's candlestick", 'candlestick'],
+        ['armband', heroes, 'hero', HEROES.REWARDED, "Thieves' armband", 'armband'],
+        ['raw eel', heroes, 'hero', HEROES.REWARDED, 'Raw lava eel', 'raw-eel'],
+        ['eel', heroes, 'hero', HEROES.REWARDED, 'Lava eel', 'eel'],
+        ['papers for Garv', heroesPartner, 'hero', HEROES_PARTNER.TO_GARV, 'Id papers', 'papers'],
+        ['papers for Grip', heroesPartner, 'hero', HEROES_PARTNER.TO_GRIP, 'Id papers', 'papers'],
+        ['his key', heroesPartner, 'hero', HEROES_PARTNER.DEPUTY, 'Miscellaneous key', 'key'],
+        ['his key, chest looted', heroesPartner, 'hero', HEROES_PARTNER.LOOTED, 'Miscellaneous key', 'key'],
+        ['keyring', heroesPartner, 'hero', HEROES_PARTNER.DEPUTY, "Grips' keyring", 'keyring'],
+        ['keyring, chest looted', heroesPartner, 'hero', HEROES_PARTNER.LOOTED, "Grips' keyring", 'keyring'],
+        ['candlesticks', heroesPartner, 'hero', HEROES_PARTNER.LOOTED, "Pete's candlestick", 'candlesticks'],
+        ['store key', arrav, 'blackarmgang', ARRAV.JOINED, 'Key', 'key', { phoenixHalf: 1 }],
+        ['Phoenix half', arrav, 'blackarmgang', ARRAV.JOINED, 'Broken shield', 'half', { key: 1 }],
+        ['certificate', arrav, 'blackarmgang', ARRAV.JOINED, 'Certificate', 'certificate'],
+        ['key and half', arrav, 'blackarmgang', ARRAV.JOINED, 'Key', 'key'],
+        ['his store key', arravPartner, 'blackarmgang', ARRAV_PARTNER.KEY, 'Key', 'key', { phoenixHalf: 1 }],
+        ['his Phoenix half', arravPartner, 'blackarmgang', ARRAV_PARTNER.BOWS, 'Broken shield', 'phoenix-half'],
+        [
+            'Black Arm half',
+            arravPartner,
+            'blackarmgang',
+            ARRAV_PARTNER.JOINED,
+            'Broken shield',
+            'black-arm-half',
+            { phoenixHalf: 1 },
+        ],
+        ['certificates', arravPartner, 'blackarmgang', ARRAV_PARTNER.JOINED, 'Certificate', 'certificates'],
+    ];
+    test.each(inBank)('%s', (_name, plan, quest, journal, item, key, held = {}) => {
+        const fetch = `fetch-${key}`;
+        const base = { quest, ids, journal, at: LUMBRIDGE, held: { ...KIT, ...DRESS, 'Ice gloves': 0, ...held } };
+        const fetches = (more: Partial<Resumed>) => {
+            const v = resumedView(plan, { ...base, ...more });
+            return plan.phases.filter(p => p.name.startsWith('fetch-') && p.when!(v)).map(p => p.name);
+        };
+        // seen there: this and nothing else, ahead of whatever else the stage would do
+        expect(fetches({ bank: { [item]: 1 } })).toContain(fetch);
+        expect(resumed(plan, { ...base, bank: { [item]: 1 } })).toStartWith('fetch-');
+        // not looked yet, the quest begun by an earlier run: the bank is looked into
+        expect(fetches({})).toContain(fetch);
+        // once a run, and never for what is not there
+        expect(fetches({ bank: { [item]: 1 }, ran: [fetch] })).not.toContain(fetch);
+        expect(fetches({ bank: {} })).toEqual([]);
+        // a full pack makes room first
+        const params = (more: Pack) => {
+            const { params: p } = plan.phases.find(x => x.name === fetch)!;
+            return (p as (v: unknown) => { depositAllExcept?: string[] })(
+                resumedView(plan, { ...base, held: more, bank: { [item]: 1 } }),
+            );
+        };
+        expect(params(full({ Coins: 1 })).depositAllExcept).toContain(item);
+        expect(params({ Coins: 1 }).depositAllExcept).toBeUndefined();
+    });
+
+    test('no look into the bank in the run that began the quest', () => {
+        for (const [plan, quest, begin, journal] of [
+            [heroes, 'hero', 'achietties', HEROES.JOINED],
+            [heroesPartner, 'hero', 'achietties', HEROES_PARTNER.DEPUTY],
+            [arrav, 'blackarmgang', 'reldo-start', ARRAV.JOINED],
+            [arravPartner, 'blackarmgang', 'tramp', ARRAV_PARTNER.JOINED],
+        ] as const) {
+            const v = resumedView(plan, { quest, ids, journal, at: VARROCK, held: KIT, ran: [begin] });
+            expect(plan.phases.filter(p => p.name.startsWith('fetch-') && p.when!(v))).toEqual([]);
+        }
+    });
+});
 
 describe('begun again in a fight, the journal shut', () => {
     const armed = { ...RUNES, Coins: 1000, 'Rune scimitar': 1, Swordfish: 5 };

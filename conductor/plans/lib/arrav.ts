@@ -13,6 +13,9 @@ export const ID = 'blackarmgang';
 /** By id: the store's key is a "Key" as many are, and both halves are a "Broken shield". */
 export const holds = (item: PartnerItem) => tally(v => heldOf(v.state, item));
 
+/** What stays in a full pack when the bank has something of the quest. */
+export const KEEP = ['Coins', 'Key', 'Broken shield', 'Certificate', 'Phoenix crossbow', 'Swordfish', 'Scroll', 'Book'];
+
 /** In front of the weapon store's door, a few steps from the ladder to the hideout. */
 export const AT_STORE = { x: 3251, z: 3388, radius: 3 };
 /** The throne room: both have business there next. */

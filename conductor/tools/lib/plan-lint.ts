@@ -211,6 +211,8 @@ export const TRIED_IS_MEANT: Readonly<Record<string, Readonly<Record<string, str
     'death-plateau': { refit: 'however it ended, a death took the coins, so fewer of them do not show the ale bought' },
     'leg-coins': { knights: 'once at the Knights the coins come from them, however the first try there ended' },
     'heroes-quest': {
+        'grip-again':
+            'whose shot killed Grip is asked of the last try; before the first of these the quest stage says it',
         grip: 'a fight that reads as failed may have killed him; the stage, asked beside it, says whether it did',
     },
     'heroes-quest-partner': {

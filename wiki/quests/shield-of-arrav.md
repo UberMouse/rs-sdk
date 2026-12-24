@@ -19,6 +19,10 @@
 
 Only seven items may change hands between two Iron Man accounts, and only for this quest and [Heroes' Quest](heros-quest.md): the weapon store key (`phoenixkey2`), both shield halves, the certificate, and Heroes' Miscellaneous key (`misc_key`), Pete's candlestick and Grips' keyring (`grip_keys`; the game lets nobody trade it, Grip drops it for everyone) (`server/engine/src/engine/entity/Ironman.ts` `IRONMAN_PARTNER_QUEST_ITEMS`). **Any other item in the trade ends Iron Man status for good for both accounts. The Phoenix crossbows are not on the list: never trade them.** The Black Arm member fetches them himself with the key. Trade only through the task `hand-over`, which declines everything else.
 
+## A thing of the quest in the bank
+
+Straven gives no second store key, and the gang's chest or cupboard no second shield half, while one lies in the bank (`straven.rs2`, `quest_blackarmgang.rs2`). [server data, unverified in game 2026-12-25]
+
 ## Rewards
 
 - 600 gp

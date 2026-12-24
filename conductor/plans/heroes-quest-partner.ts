@@ -37,6 +37,7 @@ import {
     cont,
     dialogOpen,
     fightFirst,
+    fromBank,
     packRoom,
     get,
     go,
@@ -79,10 +80,16 @@ const dressed = all(worn(/^black full helm$/i), worn(/^black platebody$/i), worn
 const hasBlack: Cond = v => BLACK.every(piece => v.held(piece) > 0);
 const forMansion = any(toGarv, toGrip, deputy);
 const onMainland = not(any(onKaramja, brimhavenDeck));
+const QUEST_ITEMS = ['Id papers', 'Miscellaneous key', "Grips' keyring", "Pete's candlestick"];
 const papers = inv('Id papers');
 const miscKey = holds('misc_key');
 const keyring = holds('grip_keys');
 const candlesticks = holds('petecandlestick');
+/**
+ * Still to loot the chest, or again: with no candlestick left, as after a death, Grip gives a key and the chest its two
+ * once more. Garv's door asks for neither papers nor armour by then.
+ */
+const forChest = all(any(deputy, looted), candlesticks.none);
 
 // Its door is at the inner end of the alley (2809-2810, 3168-3173).
 const inHideout = any(
@@ -205,7 +212,7 @@ const mayBeInside: Cond = v => v.count('key-not-taken') > v.runs('look-at-slit')
 const gripGone: Cond = v => !v.state.nearbyNpcs.some(n => n.name === 'Grip');
 /** For a main account that never had the key, or lost it. */
 const needsKey: Cond = all(
-    deputy,
+    forChest,
     miscKey.none,
     keyring.none,
     not(mainBehind),
@@ -248,7 +255,7 @@ export default questSteps(ID, {
         fightFirst(ID),
         task('journal-read', journal, { quest: ID }, [started(ID), stageStale(ID, MOVERS)], { retry: 6 }),
         // The chest gives two at once.
-        packRoom(2, [onKaramja, any(deputy, looted), candlesticks.none]),
+        packRoom(2, [onKaramja, forChest]),
         talk('achietties', who('Achietties', [2903, 3510, 3, 0]), not(begun(ID)), {
             ch: ["I'm a hero, may I apply to join", "I'll start looking for all those things"],
         }),
@@ -257,6 +264,17 @@ export default questSteps(ID, {
             undefined,
             [...TRAVEL_KIT, ...BLACK.map(piece => [piece, 1] as [string, number])],
             [onMainland, any(travelLost, all(forMansion, not(hasBlack)))],
+        ),
+        fromBank(
+            'achietties',
+            {
+                papers: { item: 'Id papers', wanted: any(toGarv, toGrip) },
+                key: { item: 'Miscellaneous key', wanted: forChest },
+                keyring: { item: "Grips' keyring", wanted: forChest },
+                candlesticks: { item: "Pete's candlestick", count: 2, wanted: looted },
+            },
+            [...TRAVEL_KIT.map(([item]) => item), ...BLACK, ...QUEST_ITEMS],
+            onMainland,
         ),
         op('off-brimhaven-deck', 'Gangplank', /Cross/, undefined, brimhavenDeck, { on: [2774, 3234, 1] }),
         cast('to-katrine', 'varrock', any(toKatrine, all(looted, candlesticks.is(1), not(inTreasury), not(inMansion)))),
@@ -312,7 +330,7 @@ export default questSteps(ID, {
             talk('grip-papers', GRIP, [toGrip, papers.some], {
                 ch: ['So what do my duties involve', 'Anything I can do now'],
             }),
-            task('look-at-slit', wait, { ticks: 5 }, [deputy, miscKey.some, not(mainBehind), mayBeInside], {
+            task('look-at-slit', wait, { ticks: 5 }, [forChest, miscKey.some, not(mainBehind), mayBeInside], {
                 until: mainBehind,
             }),
             task(
@@ -320,7 +338,7 @@ export default questSteps(ID, {
                 wait,
                 { ticks: 60 },
                 [
-                    deputy,
+                    forChest,
                     miscKey.none,
                     keyring.none,
                     ran('give-key').some,
@@ -330,14 +348,15 @@ export default questSteps(ID, {
                 ],
                 { until: not(mainAtParrot) },
             ),
-            // The key again for a main account that lost it, or the first one when that talk was cut short.
+            // The key again for a main account that lost it, or the first one when that talk was cut short. One that has
+            // it and waits for a candlestick sees by the offer that none comes (heroes-quest.ts, `vain`).
             talk('grip-key', GRIP, needsKey, {
                 ch: ['So what do my duties involve', 'Anything I can do now'],
                 obtains: ['Miscellaneous key'],
                 retry: PATIENCE,
             }),
             stage(
-                [any(deputy, looted), candlesticks.none],
+                forChest,
                 use('treasury-in', { id: partnerItemId('grip_keys') }, 'Door', [2763, 3197, 1], keyring.some, {
                     on: [2764, 3197, 0],
                 }),
@@ -407,8 +426,7 @@ export default questSteps(ID, {
                 [
                     any(
                         all(toGrip, papers.some, dressed),
-                        all(deputy, dressed, any(miscKey.none, mainBehind, mayBeInside)),
-                        all(looted, candlesticks.none),
+                        all(forChest, any(looted, dressed), any(miscKey.none, keyring.some, mainBehind, mayBeInside)),
                     ),
                 ],
                 GARV_DOOR,
@@ -417,7 +435,7 @@ export default questSteps(ID, {
                 'give-key',
                 handOver,
                 { area: AT_PARROT, give: [...KEY], waitTicks: KEY_WAIT },
-                [deputy, miscKey.some, candlesticks.none],
+                [forChest, miscKey.some, keyring.none],
                 {
                     retry: KEY_PATIENCE,
                     until: mainBehind,

@@ -26,6 +26,8 @@ export interface Resumed {
     /** The index of the prayer that is on. */
     prayer?: number;
     journal?: string;
+    /** The bank as last seen: an item not named is not in it. Not seen yet when absent. */
+    bank?: Record<string, number>;
     /** Times the journal read has run without the journal being seen. */
     reads?: number;
     /** A level-up box is still open from before the plan. */
@@ -34,8 +36,10 @@ export interface Resumed {
     failed?: string;
     /** The phase that ran last, and ended done. */
     last?: string;
-    /** The phases that ended done before. */
+    /** The phases that ended done before, as often as they did. */
     ran?: string[];
+    /** The phases that failed before, as often as they did. */
+    fell?: string[];
     /** What the phases' `counts` have named, beside what those of `ran` name. */
     counted?: string[];
     /** What lies on the ground. */
@@ -64,11 +68,13 @@ export function resumedView(
         inCombat = false,
         prayer,
         journal,
+        bank,
         reads = 0,
         levelUp,
         failed,
         last,
         ran = [],
+        fell = [],
         counted: named = [],
         ground = [],
     }: Resumed,
@@ -98,8 +104,9 @@ export function resumedView(
             counted: new Map(counted.map(name => [name, counted.filter(n => n === name).length])),
             summaries: new Map(
                 plan.phases.map(({ name }) => {
-                    const did = name === 'journal-read' ? reads : ran.includes(name) || name === last ? 1 : 0;
-                    return [name, ended(did, name === failed ? 1 : 0)];
+                    const times = (of: string[], one?: string) =>
+                        Math.max(of.filter(n => n === name).length, name === one ? 1 : 0);
+                    return [name, ended(name === 'journal-read' ? reads : times(ran, last), times(fell, failed))];
                 }),
             ),
             last: failed
@@ -107,7 +114,7 @@ export function resumedView(
                 : last
                   ? { phase: last, status: 'done', reason: '' }
                   : null,
-            bank: null,
+            bank: bank ? new Map(Object.entries(bank)) : null,
             journal: { text: () => journal, age: () => (journal === undefined ? undefined : 1) },
             slayer: undefined,
         });
