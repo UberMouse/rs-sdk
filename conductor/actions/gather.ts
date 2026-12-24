@@ -32,7 +32,7 @@ export interface GatherOptions {
 }
 
 /** `gained` wins over the others: an item that lands as the loc goes, or takes the last slot, is a gain. */
-export type GatherOutcome = 'gained' | 'timeout' | 'gone' | 'full' | 'lost';
+type GatherOutcome = 'gained' | 'timeout' | 'gone' | 'full' | 'lost';
 
 /**
  * Sends `opts.option` on `loc` and waits until more `item` is held or the loc (same tile and id) is gone.

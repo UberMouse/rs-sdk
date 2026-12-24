@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 import type { BotWorldState } from '../../../sdk/types';
 import { FILL_WAIT_TICKS, fillContainer } from '../../actions/fill';
-import { TimelineDriver, type TimelineOptions } from '../../core/drivers/timeline';
-import { interpret } from '../../core/interpret';
+import { type TimelineOptions } from '../../core/drivers/timeline';
 import { world } from '../world';
+import { runOp } from './harness';
 
 const at = { x: 3221, z: 3210 };
 const BUCKET = 1925;
@@ -16,12 +16,8 @@ const bucket = start.build().inventory[0]!;
 /** One bucket filled in place. */
 const filled = start.inv('Bucket', 1, { id: BUCKET }).inv('Bucket of water', 1, { id: FULL });
 
-async function run(states: BotWorldState[], opts: TimelineOptions = {}) {
-    const driver = new TimelineDriver(states, opts);
-    const r = await interpret(fillContainer(driver, bucket, fountain), { driver });
-    if (r.kind !== 'returned') throw new Error(`fillContainer did not return: ${JSON.stringify(r)}`);
-    return { result: r.value, driver };
-}
+const run = (states: BotWorldState[], opts: TimelineOptions = {}) =>
+    runOp(states, ctx => fillContainer(ctx, bucket, fountain), opts);
 
 describe('fillContainer', () => {
     test("returns once the server takes the next fill: the swap's delay has a tick to go when the state is not late", async () => {

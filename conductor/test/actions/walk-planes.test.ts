@@ -19,6 +19,7 @@ import { walking } from '../react';
 import { chebyshev } from '../../lib/connectors';
 import { castle, floorLocs, LANDING } from '../stairs';
 import { world } from '../world';
+import { returned } from './harness';
 
 interface Run extends WalkOptions {
     react?: (action: BotAction, state: BotWorldState) => Effect | undefined;
@@ -42,13 +43,12 @@ async function walk(first: BotWorldState, x: number, z: number, opts: Run = {}, 
             opts.stepBudget === undefined ? undefined : startTick + opts.stepBudget - driver.state().tick,
     };
     const { level, maxTicks, reserveTicks } = opts;
-    const run = await interpret(walkTo(ctx, x, z, tolerance, { level, maxTicks, reserveTicks }), { driver });
-    if (run.kind !== 'returned') throw new Error(`walk did not return: ${JSON.stringify(run)}`);
+    const result = await returned(walkTo(ctx, x, z, tolerance, { level, maxTicks, reserveTicks }), driver);
     const sends = driver.commands.flatMap(c => (c.type === 'send' ? [c.action] : []));
     const options = sends.flatMap(s => (s.type === 'interactLoc' ? [s.optionIndex] : []));
     const p = driver.state().player!;
     return {
-        result: run.value as WalkResult,
+        result,
         sends,
         options,
         paths,
@@ -359,9 +359,8 @@ async function walkAtLogin(arrive: number) {
         { react: walking(guildLadder) },
     );
     const ctx = { ...OP_ALONE, state: () => driver.state(), pathfinder: straightPaths(), walkWorld: onlyConnectors() };
-    const run = await interpret(walkTo(ctx, 2614, 3395, 2, { level: 1 }), { driver });
-    if (run.kind !== 'returned') throw new Error(`walk did not return: ${JSON.stringify(run)}`);
-    return { result: run.value, driver };
+    const result = await returned(walkTo(ctx, 2614, 3395, 2, { level: 1 }), driver);
+    return { result, driver };
 }
 
 describe('walkTo just after a login, the skill levels not there yet', () => {
@@ -396,7 +395,7 @@ async function walks(
     const results: WalkResult[] = [];
     for (const [i, t] of to.entries()) {
         const last = i === to.length - 1;
-        const run = await interpret(
+        const result = await returned(
             (function* () {
                 const r = yield* walkTo(ctx, t.x, t.z, 2, last ? {} : { maxTicks: 4 });
                 if (!last && opts.between) {
@@ -405,10 +404,9 @@ async function walks(
                 }
                 return r;
             })(),
-            { driver },
+            driver,
         );
-        if (run.kind !== 'returned') throw new Error(`walk did not return: ${JSON.stringify(run)}`);
-        results.push(run.value as WalkResult);
+        results.push(result);
     }
     const options = driver.commands.flatMap(c =>
         c.type === 'send' && c.action.type === 'interactLoc' ? [c.action.optionIndex] : [],

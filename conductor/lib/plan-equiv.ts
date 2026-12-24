@@ -415,6 +415,7 @@ const PHASE_FIELDS = {
     when: 'holds',
     until: 'holds',
     atStop: 'holds',
+    atOnce: 'holds',
     pace: 'answers',
     counts: 'judges',
     elsewhere: 'judges',
@@ -696,6 +697,7 @@ const decider = (seenChosen: Set<string>): Judge => {
                 fails: failRules(def, p),
                 settle: p.settle ?? def.settle ?? true,
                 pace: p.pace?.(v),
+                atOnce: p.atOnce?.(v) === true,
                 // What these say of a run is compared over results (`judgements`).
                 counts: p.counts,
                 elsewhere: p.elsewhere,

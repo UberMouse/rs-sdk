@@ -7,14 +7,7 @@ import { eat, EAT_ATTEMPT_TICKS } from '../actions/eat';
 import { equip } from '../actions/equip';
 import { useItemOnNpc } from '../actions/use';
 import { prayerActive, prayerIndex, setPrayer } from '../actions/prayer';
-import {
-    FLICK_END_PASSES,
-    FLICK_SETTLE_TICKS,
-    flickAhead,
-    prayerFlickGuard,
-    withoutFlick,
-    withRetake,
-} from '../lib/prayer-flick';
+import { flickAhead, onOnceLanded, prayerFlickGuard, withoutFlick, withRetake } from '../lib/prayer-flick';
 import { specialGuard } from '../lib/special';
 import { pickup } from '../actions/pickup';
 import { log, type Op, rethrowIfCancelled, send, ticks, wait } from '../core/op';
@@ -365,6 +358,7 @@ export default defineTask({
         refusals: noRefusals(),
         levelUpClickedAtTick: null,
         prayersTurnedOn: [],
+        prayerPending: null,
         fightTarget: null,
         finishedUse: null,
         swing: { tick: -Infinity, xp: null, killTick: null, slayerXp: 0, companyTick: -Infinity },
@@ -397,48 +391,45 @@ export default defineTask({
 
     /**
      * The prayers this run turned on, off again, whatever ended the run (done, a stop, a failure); the points
-     * drain while one is on. Not with `stopOnDialog`'s quest dialog open: every prayer click starts with
+     * drain while one is on. The clicks are sent and not waited for: what follows sees them through (lib/owed-prayers.ts), as
+     * a run that ends under attack must not stand there. Not with `stopOnDialog`'s quest dialog open: every prayer click starts with
      * `if_close`, which would close the dialog left for the next phase (the prayers are named in its reason).
      * Without `stopOnDialog` no dialog is the run's to keep, so the click may close whatever is open.
      * `keepPrayersOn` leaves them on whatever ended the run (the plan's explicit choice), `'next-fight'` only when the
      * plan's next phase takes the fight: a run then finds them on, and they are its own to switch off all the same.
      */
-    *onEnd(ctx, { fightTaken }) {
+    *onEnd(ctx, { fightTaken, prayers }) {
         // On between two Magic runs in one fight, the next hit starts a melee swing in place of a cast. Any other phase that
         // takes the fight turns it on itself (lib/interrupts.ts retaliateGuard, the `retaliate` step).
         if (!fightTaken) yield* restoreRetaliate(ctx);
-        // A flick's off and on may straddle a game tick: reading in between would see the prayer off and leave it on and
-        // draining, so with a flick the settle is always waited out. A flick's late on (a set of three or more) can
-        // also land after our off, so with a flick the state is read once more a tick after the offs and any prayer
-        // of the set found on again is turned off again.
-        const flick = ctx.params.flick !== undefined;
-        const passes = flick ? FLICK_END_PASSES : 1;
-        const own = ctx.params.keepPrayersOn === 'next-fight' ? ctx.params.prayers : ctx.memory.prayersTurnedOn;
-        let s = flick ? yield* ticks(FLICK_SETTLE_TICKS) : ctx.state();
-        for (let pass = 0; pass < passes; pass++) {
-            const on = own.filter(n => prayerActive(s, prayerIndex(n) ?? -1));
+        const { keepPrayersOn, stopOnDialog } = ctx.params;
+        const { prayersTurnedOn, prayerPending } = ctx.memory;
+        const s = ctx.state();
+        const own =
+            keepPrayersOn === 'next-fight'
+                ? ctx.params.prayers
+                : [...new Set([...prayersTurnedOn, ...prayers.takenOver(s)])];
+        if (keepPrayersOn === true || (keepPrayersOn === 'next-fight' && fightTaken)) {
+            const on = own.filter(n => onOnceLanded(ctx.params, s, prayerIndex(n) ?? -1));
             if (on.length === 0) return;
-            if (ctx.params.keepPrayersOn === true || (ctx.params.keepPrayersOn === 'next-fight' && fightTaken)) {
-                yield* log(`keepPrayersOn: ${on.join(', ')} stays on, ${s.prayers.prayerPoints} points`);
-                return;
-            }
-            const clicked = ctx.memory.levelUpClickedAtTick;
-            const unlock = clicked !== null && s.tick - clicked <= UNLOCK_PAGE_TICKS && isUnlockPage(s);
-            if (ctx.params.stopOnDialog && keptDialog(s, unlock)) {
-                yield* log(`dialog open, leaving prayers on: ${on.join(', ')}`);
-                return;
-            }
-            for (const name of on) {
-                const r = yield* setPrayer(ctx, name, false);
-                if (!r.ok) yield* log(`could not turn ${name} off: ${r.message}`);
-            }
-            if (flick) s = yield* ticks(1);
+            yield* log(`keepPrayersOn: ${on.join(', ')} stays on, ${s.prayers.prayerPoints} points`);
+            if (keepPrayersOn === true) prayers.keep(s, on);
+            else prayers.handOn(s, on);
+            return;
         }
-        if (flick) {
-            const left = own.filter(n => prayerActive(s, prayerIndex(n) ?? -1));
-            if (left.length > 0) yield* log(`prayers still on after the run: ${left.join(', ')}`);
+        const clicked = ctx.memory.levelUpClickedAtTick;
+        const unlock = clicked !== null && s.tick - clicked <= UNLOCK_PAGE_TICKS && isUnlockPage(s);
+        if (stopOnDialog && keptDialog(s, unlock)) {
+            const on = own.filter(n => prayerActive(s, prayerIndex(n) ?? -1));
+            if (on.length > 0) yield* log(`dialog open, leaving prayers on: ${on.join(', ')}`);
+            return;
         }
+        yield* prayers.off(ctx.params, s, own);
+        // A click on that the run's end cut off may land after it.
+        if (prayerPending !== null && !prayerActive(s, prayerIndex(prayerPending)!)) prayers.watch(s, [prayerPending]);
     },
+
+    holdsPrayers: p => p.prayers,
 
     preflight(ctx) {
         const s = ctx.state();
@@ -673,14 +664,17 @@ export default defineTask({
                 for (const name of choice.names) {
                     // A protection the fight is not safe without: one retry of a click that does not take.
                     const needed = () => isProtection(name) && !safeUnprotected(ctx.state(), ctx.params);
+                    // Noted ahead of the click: whatever cuts this step off, `onEnd` switches off what was clicked on.
+                    if (!ctx.memory.prayersTurnedOn.includes(name)) ctx.memory.prayersTurnedOn.push(name);
+                    ctx.memory.prayerPending = name;
                     let r = yield* setPrayer(ctx, name, true);
                     if (!r.ok && (r.reason === 'timeout' || r.reason === 'send-failed') && needed()) {
                         yield* ticks(1);
                         r = yield* setPrayer(ctx, name, true);
                     }
+                    ctx.memory.prayerPending = null;
                     if (r.ok) {
                         PRAYER_FAILS.clear(ctx);
-                        if (!ctx.memory.prayersTurnedOn.includes(name)) ctx.memory.prayersTurnedOn.push(name);
                         yield* log(`prayer ${name} on`);
                         continue;
                     }

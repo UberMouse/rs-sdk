@@ -4,8 +4,9 @@
 // to the caller, which a cancelled step never reaches.
 import type { BotAction, BotWorldState } from '../../sdk/types';
 import { CLEANUP_TICKS } from '../core/interpret';
-import { type Op, type Pred, send, ticks, wait } from '../core/op';
+import { type Op, type Pred, ticks, wait } from '../core/op';
 import type { ActionContext, Failure } from './context';
+import { trySend } from './send';
 
 /**
  * Each wait of withModal's close when it is cancelled (see closeAfterAbort): a late open's, then the
@@ -15,28 +16,56 @@ import type { ActionContext, Failure } from './context';
 export const CLEANUP_CLOSE_WAIT_TICKS = Math.floor((CLEANUP_TICKS - 1) / 2);
 
 export type CloseModalResult = { ok: true; message: string } | Failure<'send-failed' | 'timeout'>;
+/** Something closeTwice closes. */
+interface Closing {
+    /** Its name, in wait labels and send reasons. */
+    what: string;
+    /** Its name at the start of a message, where that differs. */
+    named?: string;
+    isClosed: Pred;
+    action: (reason: string) => BotAction;
+    /** The failure's message, from the state it still showed on. */
+    stillOpen: (s: BotWorldState) => string;
+}
+
 /**
- * Closes what `isClosed` is false for with a closeModal, and a second one if the first shows no effect
- * within `waitTicks`; already closed is success. `what` names it in labels and messages. At most
- * `waitTicks + 1` ticks and two sends.
+ * Closes what `isClosed` is false for, with a second close if the first shows no effect within `waitTicks`; already
+ * closed is success. The second gets one tick, so the whole takes at most `waitTicks + 1` ticks.
  */
-export function* closeModalUntil(
+export function* closeTwice(
+    ctx: ActionContext,
+    { what, named = what, isClosed, action, stillOpen }: Closing,
+    waitTicks: number,
+): Op<CloseModalResult> {
+    if (isClosed(ctx.state())) return { ok: true, message: `${named} already closed` };
+    const sent = yield* trySend(action(`close ${what}`));
+    if (!sent.ok) return sent;
+    const w = yield* wait(`${what} closed`, isClosed, waitTicks);
+    if (w.kind === 'met') return { ok: true, message: `${named} closed` };
+    const again = yield* trySend(action(`close ${what} (second attempt)`));
+    if (!again.ok) return again;
+    const last = yield* ticks(1);
+    if (isClosed(last)) return { ok: true, message: `${named} closed (second attempt)` };
+    return { ok: false, reason: 'timeout', message: stillOpen(last) };
+}
+
+/** closeTwice of the open main modal, named `what`, with closeModal. */
+export const closeModalUntil = (
     ctx: ActionContext,
     what: string,
     isClosed: Pred,
     waitTicks: number,
-): Op<CloseModalResult> {
-    if (isClosed(ctx.state())) return { ok: true, message: `${what} already closed` };
-    const sent = yield* send({ type: 'closeModal', reason: `close ${what}` });
-    if (!sent.success) return { ok: false, reason: 'send-failed', message: sent.message };
-    const w = yield* wait(`${what} closed`, isClosed, waitTicks);
-    if (w.kind === 'met') return { ok: true, message: `${what} closed` };
-    const again = yield* send({ type: 'closeModal', reason: `close ${what} (second attempt)` });
-    if (!again.success) return { ok: false, reason: 'send-failed', message: again.message };
-    const last = yield* ticks(1);
-    if (isClosed(last)) return { ok: true, message: `${what} closed (second attempt)` };
-    return { ok: false, reason: 'timeout', message: `${what} still open after two closes` };
-}
+): Op<CloseModalResult> =>
+    closeTwice(
+        ctx,
+        {
+            what,
+            isClosed,
+            action: reason => ({ type: 'closeModal', reason }),
+            stillOpen: () => `${what} still open after two closes`,
+        },
+        waitTicks,
+    );
 
 /**
  * An open op's failure: only `timeout` means an open was sent that can still land. The union is
@@ -97,8 +126,8 @@ function* closeAfterAbort<F extends OpenFailure>(
     if (openPending && modal.isClosed(ctx.state())) {
         const late = yield* wait(`late ${name} open`, modal.isOpen, CLEANUP_CLOSE_WAIT_TICKS);
         if (late.kind === 'timeout') {
-            const sent = yield* send(modal.closeAction(`close ${name} (open not confirmed)`));
-            if (!sent.success) return { ok: false, reason: 'send-failed', message: sent.message };
+            const sent = yield* trySend(modal.closeAction(`close ${name} (open not confirmed)`));
+            if (!sent.ok) return sent;
             return { ok: true, message: `No ${name} opened; sent a close in case it was about to` };
         }
     }

@@ -3,7 +3,7 @@
 import { describe, expect, test } from 'bun:test';
 import { z } from 'zod/v4';
 import type { BotAction, BotWorldState } from '../../../sdk/types';
-import { PRAYERS, prayerIndex } from '../../actions/prayer';
+import { prayerActive, PRAYERS, prayerIndex } from '../../actions/prayer';
 import { TimelineDriver } from '../../core/drivers/timeline';
 import { ticks } from '../../core/op';
 import { definePlan, phase } from '../../lib/plan';
@@ -80,6 +80,35 @@ const server: React = (action, state) => {
         return { ...s, prayers: { ...s.prayers, activePrayers } };
     };
 };
+/** `server` with its prayer clicks landing `lag` ticks after they are sent. */
+const late =
+    (lag: number): React =>
+    (a, state) => {
+        const now = server(a, state);
+        return now && a.type === 'togglePrayer' ? s => (s.tick < state.tick + lag ? { ...s } : now(s)) : now;
+    };
+/** Plays `task` on `timeline`, and which protections were on by tick, a letter each: `.` for none. */
+const bar = async (
+    task: typeof waitTask | typeof disengageTask,
+    params: object,
+    timeline: BotWorldState[],
+    lag: number,
+) => {
+    let shown = '';
+    class Watched extends TimelineDriver {
+        override async nextTick() {
+            const s = await super.nextTick();
+            const on = PRAYERS.filter((name, i) => name.startsWith('Protect') && prayerActive(s, i));
+            shown += on[0]?.[14] ?? '.';
+            return s;
+        }
+    }
+    await simulate(task as typeof waitTask, {
+        params: params as { ticks: number },
+        driver: new Watched(timeline, { react: walking(late(lag)) }),
+    });
+    return shown;
+};
 const run = (f: Fight) => simulate(waitTask, { params: { ticks: 3 }, timeline: fight(f), react: walking(server) });
 type Run = Awaited<ReturnType<typeof run>>;
 const actions = (r: { driver: Run['driver'] }) => r.driver.commands.flatMap(c => (c.type === 'send' ? [c.action] : []));
@@ -105,6 +134,18 @@ const two = (task = waitTask) =>
 
 /** As `server`, but a bite heals nothing: the hits keep pace with it. */
 const bites: React = (a, s) => (a.type === 'useInventoryItem' ? consume(a, s) : server(a, s));
+
+describe('a protection click that lands late', () => {
+    test('is not undone by a second one: up from its landing to the end of the attack', async () => {
+        for (const lag of [1, 2, 3]) {
+            const settled = await bar(waitTask, { ticks: 3 }, fight({}), lag);
+            const escaped = await bar(disengageTask, {}, fight({}).slice(1), lag);
+            // The wait clicks on tick 3, the escape on tick 1; the attack ends on tick 30.
+            expect([lag, settled.slice(3 + lag - 1, 29)]).toEqual([lag, 'e'.repeat(29 - 2 - lag)]);
+            expect([lag, escaped.slice(lag - 1, 28)]).toEqual([lag, 'e'.repeat(29 - lag)]);
+        }
+    });
+});
 
 describe('the wait for a fight to end', () => {
     test('is under the protection against the attacker, flicked, and off again after it', async () => {
@@ -193,12 +234,12 @@ describe('the wait for a fight to end', () => {
         expect(reasons(r)[0]).toBe('Protect from Missiles on');
     });
 
-    test('a change of attacker never leaves the bot with no protection, whatever tick it falls on', async () => {
-        for (const at of [12, 13, 14]) {
+    test('a change of attacker never leaves the bot with no protection, whatever tick it falls on and however late the clicks land', async () => {
+        for (const [at, lag] of [12, 13, 14].flatMap(t => [1, 2, 3].map(l => [t, l] as const))) {
             const other = fight({ foe: 'Thrower Troll' });
             const timeline = fight({}).map((s, i) => (i < at ? s : other[i]!));
             const bare: number[] = [];
-            const react = walking(server);
+            const react = walking(late(lag));
             const r = await simulate(waitTask, {
                 params: { ticks: 3 },
                 timeline,
@@ -208,7 +249,7 @@ describe('the wait for a fight to end', () => {
                     return react(a, s);
                 },
             });
-            expect(bare, `changed at ${at}`).toEqual([]);
+            expect(bare, `changed at ${at}, clicks after ${lag}`).toEqual([]);
             expect(onNow(r)).toEqual([]);
         }
     }, 30_000);

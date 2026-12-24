@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { NO_ACCOUNT, type Account } from '../../lib/account';
-import { CONNECTORS, planConnectors, planeOf, type Tile } from '../../lib/connectors';
+import { CONNECTORS, planeOf, type Tile } from '../../lib/connectors';
+import { planConnectors } from '../plan-connectors';
 
 const at = (level: number, x: number, z: number): Tile => ({ level, x, z });
 // The prison door at (2848, 10107) on level 1 asks for the cell key or a finished Troll Stronghold.

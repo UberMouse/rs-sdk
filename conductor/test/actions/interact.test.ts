@@ -4,16 +4,13 @@ import { interactItem, interactLoc, interactNpc, pickOption } from '../../action
 import { TimelineDriver, type TimelineOptions } from '../../core/drivers/timeline';
 import { interpret } from '../../core/interpret';
 import { world } from '../world';
+import { runOp } from './harness';
 
 const base = world().loc('Bank booth', 3208, 3220, { options: ['Use', 'Use-quickly'] });
 const booth = base.build().nearbyLocs[0]!;
 
-async function run(loc: NearbyLoc, option: number | RegExp, opts: TimelineOptions = {}) {
-    const driver = new TimelineDriver(base.series(1), opts);
-    const r = await interpret(interactLoc(loc, option), { driver });
-    if (r.kind !== 'returned') throw new Error(`interactLoc did not return: ${JSON.stringify(r)}`);
-    return { result: r.value, sends: driver.commands.flatMap(c => (c.type === 'send' ? [c.action] : [])) };
-}
+const run = (loc: NearbyLoc, option: number | RegExp, opts: TimelineOptions = {}) =>
+    runOp(base.series(1), () => interactLoc(loc, option), opts);
 
 describe('interactLoc', () => {
     test('a pattern picks the option index from the texts the loc publishes', async () => {
@@ -51,12 +48,8 @@ describe('interactLoc', () => {
 const town = world().npc('Aubury', 3253, 3401, { options: ['Talk-to', 'Trade', 'Teleport'], index: 12 });
 const aubury = town.build().nearbyNpcs[0]!;
 
-async function runNpc(npc: NearbyNpc, option: number | RegExp, opts: TimelineOptions = {}) {
-    const driver = new TimelineDriver(town.series(1), opts);
-    const r = await interpret(interactNpc(npc, option), { driver });
-    if (r.kind !== 'returned') throw new Error(`interactNpc did not return: ${JSON.stringify(r)}`);
-    return { result: r.value, sends: driver.commands.flatMap(c => (c.type === 'send' ? [c.action] : [])) };
-}
+const runNpc = (npc: NearbyNpc, option: number | RegExp, opts: TimelineOptions = {}) =>
+    runOp(town.series(1), () => interactNpc(npc, option), opts);
 
 describe('interactNpc', () => {
     test('a pattern picks the option index from the texts the NPC publishes', async () => {

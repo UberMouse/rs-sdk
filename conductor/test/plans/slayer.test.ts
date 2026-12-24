@@ -48,6 +48,7 @@ import bankTask from '../../tasks/bank';
 import {
     KIND_YIELD,
     killXp,
+    ownVerdict,
     PRAYER_XP_PER_TICK,
     REFERENCE_XP_PER_TICK,
     REROLL_TICKS,
@@ -155,6 +156,10 @@ interface Opts {
     worked?: string[];
     /** Slayer XP gained since the master said the kills. */
     slayerXp?: number;
+    /** Ticks since the first kill paid, and the Prayer XP trained in them; the Slayer XP of them is `slayerXp`. */
+    made?: { ticks: number; prayer?: number };
+    /** Ticks since the last kill (absent: none seen). */
+    killed?: number;
     /** The previous phase run: its name and how it ended. */
     last?: { phase: string; status: 'done' | 'failed'; code?: string };
 }
@@ -178,7 +183,15 @@ function view(o: Opts = {}): PlanView {
             ? undefined
             : o.task === null
               ? null
-              : { name: o.task, key: slayerKey(o.task), count: o.kills ?? 30, left: o.kills ?? 30, xp: 0 };
+              : {
+                    name: o.task,
+                    key: slayerKey(o.task),
+                    count: o.kills ?? 30,
+                    left: o.kills ?? 30,
+                    xp: 0,
+                    ...(o.killed !== undefined && { killedAt: 1 - o.killed }),
+                    ...(o.made && { paid: { tick: 1 - o.made.ticks, slayer: 0, prayer: 0 } }),
+                };
     const packed = (name: string) =>
         (o.pack ?? []).reduce<number>(
             (n, p) => n + (typeof p === 'string' ? (p === name ? 1 : 0) : p[0] === name ? p[1] : 0),
@@ -225,7 +238,8 @@ function view(o: Opts = {}): PlanView {
         x,
         z,
         within: (s: { x: number; z: number; radius?: number; level?: number }) =>
-            (s.level ?? 0) === (o.level ?? 0) && Math.max(Math.abs(x - s.x), Math.abs(z - s.z)) <= (s.radius ?? 0),
+            (s.level === undefined || s.level === (o.level ?? 0)) &&
+            Math.max(Math.abs(x - s.x), Math.abs(z - s.z)) <= (s.radius ?? 0),
         hp: { current: o.hp?.[0] ?? 100, max: o.hp?.[1] ?? 100 },
         state: {
             prayers:
@@ -239,6 +253,7 @@ function view(o: Opts = {}): PlanView {
                 ...(o.slayerXp === undefined
                     ? []
                     : [{ name: 'Slayer', level: 99, baseLevel: 99, experience: o.slayerXp }]),
+                ...(o.made ? [{ name: 'Prayer', level: 80, baseLevel: 80, experience: o.made.prayer ?? 0 }] : []),
             ],
             tick: 1,
             player: {
@@ -351,6 +366,9 @@ const GOBLINS = { task: 'Goblins', at: [3000, 3208] as [number, number], combat:
 
 const skill = (levels: Opts['levels']) => paramsOf(vannaka, view({ task: 'Hill Giants', levels })).skill;
 const flick = (key: string, o: Opts) => paramsOf(chaeldar, view({ ...o, task: key, combat: 126, pip: true }));
+const veldFlick = (prayer: Opts['prayer']) => flick('Bloodveld', { ...TOWER, prayer });
+/** The phase chosen, and whether the flee waits for no fight. */
+const fleesAtOnce = (v: PlanView) => [chosen(chaeldar, v), phaseOf(chaeldar, 'flee').atOnce!(v)];
 const phaseNames = (o: Opts) => chosen(chaeldar, view({ ...GOBLINS, ...o }));
 
 describe('a task other players hold', () => {
@@ -386,6 +404,13 @@ describe('a task other players hold', () => {
             },
         } as unknown as PlanView;
         expect(phaseOf(chaeldar, 'fight').until!(own)).toBe(false);
+    });
+
+    test('a held spot is left at the kill, with the next monster on the bot already', () => {
+        const held = { ...demons, crowd: { 'Abyssal demon': 0 }, fighting: 'Abyssal demon' };
+        const { until } = phaseOf(chaeldar, 'fight');
+        expect([0, 1, 2].map(killed => until!(view({ ...held, killed })))).toEqual([true, true, false]);
+        expect(until!(view({ ...held, crowd: {}, killed: 0 }))).toBe(false);
     });
 
     test('a slow spot is fought out when the kills left cost less there than a reroll, by the XP gained since the master spoke', () => {
@@ -528,6 +553,10 @@ describe('a task other players hold', () => {
         // out of the room (the south one overlaps it by a few tiles) the fight takes over, and is not ended
         for (const at of [[2871, 9833] as const, [2876, 9838] as const])
             expect(chosen(chaeldar, view({ ...o, crowd, at: [...at] })), at.join()).toBe('fight-sparse');
+        // in the other room it ends at a kill too, with the next hound on the bot
+        const there = { ...o, crowd, at: [2871, 9833] as [number, number], fighting: 'Hellhound' };
+        const { until } = phaseOf(chaeldar, 'next-room');
+        expect([0, 2].map(killed => until!(view({ ...there, killed })))).toEqual([true, false]);
         // with too few fish for a fight there, the bank first
         expect(chosen(chaeldar, view({ ...o, crowd, fish: 2, bankFish: 100, at: [2871, 9841] }))).toBe('restock');
     });
@@ -614,10 +643,16 @@ describe('a task other players hold', () => {
             const { spots } = plan === chaeldar ? chaeldarSpec : turaelSpec;
             for (const s of spots) {
                 const held = { [`${s.target}@${s.area.x}`]: 0 };
+                const slow = { ran: { fight: 1 }, slayerXp: 100, made: { ticks: 1500 } };
                 const others = Object.fromEntries(
                     spots.filter(t => t.key === s.key).map(t => [`${t.target}@${t.area.x}`, 0]),
                 );
-                for (const [why, over] of Object.entries({ held: { crowd: held }, all: { crowd: others } }))
+                for (const [why, over] of Object.entries({
+                    held: { crowd: held },
+                    all: { crowd: others },
+                    slow,
+                    both: { ...slow, crowd: held },
+                }))
                     for (const fish of [2, 5, 9, 20]) {
                         const v = view({
                             task: s.key,
@@ -1032,7 +1067,7 @@ describe('choosing the phase', () => {
         expect(skill({ Attack: 99, Strength: 99, Defence: 99 })).toBe('Strength');
     });
 
-    test('the protection prayer of the monster style is flicked when the bot has the level and a point; never against specters', () => {
+    test('the protection prayer of the monster style is flicked when the bot has the level and a point', () => {
         const on = { prayer: { points: 40 }, ...TOWER };
         // The set flicks together, protection first; Ultimate Strength needs Prayer 31.
         expect(flick('Bloodveld', on)).toMatchObject({
@@ -1043,9 +1078,37 @@ describe('choosing the phase', () => {
         expect(flick('Bloodveld', { ...on, prayer: { points: 40, level: 43 } })).toMatchObject({
             prayers: ['Protect from Melee', 'Ultimate Strength'],
         });
-        expect(flick('Aberrant Specters', { ...on, pack: ['Nose peg'] })).not.toHaveProperty('flick');
         expect(flick('Bloodveld', { ...on, prayer: { points: 0 } })).not.toHaveProperty('flick');
         expect(flick('Bloodveld', { ...on, prayer: { points: 40, level: 30 } })).not.toHaveProperty('flick');
+    });
+
+    test('under the level of the protection the attack prayers are flicked alone', () => {
+        expect(veldFlick({ points: 40, level: 42 })).toMatchObject({
+            flick: 'Ultimate Strength',
+            prayers: ['Ultimate Strength', 'Incredible Reflexes'],
+        });
+        expect(veldFlick({ points: 0, level: 42 })).not.toHaveProperty('prayers');
+        expect(veldFlick({ points: 40, level: 33 })).toMatchObject({ prayers: ['Ultimate Strength'] });
+        expect(veldFlick({ points: 40, level: 30 })).not.toHaveProperty('flick');
+    });
+
+    test('among the specters, which no protection stops, the attack prayers are flicked', () => {
+        // fought once its two swaps are used up (yield.ts)
+        const counts = { 'skipped:aberrant specters': 2 };
+        const fight = view({
+            ...TOWER,
+            task: 'Aberrant Specters',
+            prayer: { points: 80, level: 89 },
+            pack: ['Nose peg'],
+            combat: 124,
+            fish: 17,
+            counts,
+        });
+        expect(chosen(chaeldar, fight)).toBe('fight');
+        expect(paramsOf(chaeldar, fight)).toMatchObject({
+            flick: 'Ultimate Strength',
+            prayers: ['Ultimate Strength', 'Incredible Reflexes'],
+        });
     });
 
     test('herbs are picked up where they drop, and only there', () => {
@@ -1391,12 +1454,12 @@ describe('teleport runes: carried through the restock, cast on the walks back', 
     };
     const PACK = ['Dramen staff', 'Coins'];
 
-    test('with no runes banked the fish take is what it was without runes', () => {
+    test('with no runes banked the fish take is what it was without runes, or what fits beside the two kept items', () => {
         const none = { pack: PACK, bankRunes: false };
         expect(fish({ ...TAKE_24, ...none })).toBe(24);
-        expect(fish({ ...TAKE_28, ...none })).toBe(28);
+        expect(fish({ ...TAKE_28, ...none })).toBe(26);
         // Bank not seen open yet: unknown counts as none.
-        expect(fish({ ...TAKE_28, pack: PACK })).toBe(28);
+        expect(fish({ ...TAKE_28, pack: PACK })).toBe(26);
     });
 
     test('with runes banked the fish leave room for them and two slots for the gem and a piece of gear', () => {
@@ -1951,7 +2014,8 @@ describe('Taverley: the Dusty key', () => {
         // 28 slots, the four kept items, the key and the two reserved: 21 fish; the take is otherwise 24.
         expect(take({ bankItems: { 'Dusty key': 1, Lobster: 40 } })).toBe(21);
         expect(take({ bankItems: { Lobster: 40 } })).toBe(24);
-        expect(take({ key: true, pack: [...pack, 'Dusty key'], bankItems: { 'Dusty key': 1, Lobster: 40 } })).toBe(24);
+        // With the key five are kept: 23 fit.
+        expect(take({ key: true, pack: [...pack, 'Dusty key'], bankItems: { 'Dusty key': 1, Lobster: 40 } })).toBe(23);
         // The slot is reserved even once the once-only guard has sent the bot to the errand.
         expect(
             take({ bankItems: { 'Dusty key': 1, Lobster: 40 }, last: { phase: 'key-jailer', status: 'failed' } }),
@@ -2467,6 +2531,16 @@ describe('the Brimhaven Dungeon: fire giants, greater demons and bronze dragons'
             const { until } = phaseOf(chaeldar, 'fight-sparse');
             expect(until!(fighting)).toBe(false);
             expect(until!(v)).toBe(true);
+        });
+
+        test('at the kill the dose is drunk at once, though the next hound is on the bot', () => {
+            const on = { ...at, fighting: 'Hellhound' };
+            const { until } = phaseOf(chaeldar, 'fight-sparse');
+            expect([0, 1, 2].map(killed => until!(view({ ...on, killed })))).toEqual([true, true, false]);
+            const v = view({ ...on, killed: 0 });
+            expect(chosen(chaeldar, v)).toBe('drink');
+            expect(phaseOf(chaeldar, 'drink').atOnce!(v)).toBe(true);
+            expect(until!(view({ ...on, boost: { Attack: 19, Strength: 19 }, killed: 0 }))).toBe(false);
         });
 
         test('not on the way there, without a potion, for the last kills, or after a failed drink', () => {
@@ -3969,8 +4043,10 @@ describe("monkeys over the zoo's fence", () => {
         ).toBe(false);
     });
 
-    test('at the pen the bow is shot over the fence', () => {
-        const v = view({ ...BOW, at: [2598, 3280], pack: ['Magic shortbow', ['Iron arrow', 160]], fish: 10 });
+    test('at the pen the bow is shot over the fence, with no prayer', () => {
+        const at: Opts = { ...BOW, at: [2598, 3280], pack: ['Magic shortbow', ['Iron arrow', 160]], fish: 10 };
+        const v = view({ ...at, prayer: { points: 40, level: 89 } });
+        expect(paramsOf(chaeldar, v)).not.toHaveProperty('flick');
         expect(paramsOf(chaeldar, v)).toMatchObject({
             target: 'Monkey',
             skill: 'Ranged',
@@ -4089,61 +4165,83 @@ const playScript = async ({ task, kind, fights, swaps = [], swapTicks = 2, walk 
 
 const otherThan = (kind: string) => (v: PlanView) => !!v.slayer && v.slayer.key !== kind;
 
+/** Each plays 3,000 ticks and more: 4 s here, which a busy computer takes past the 5 s a test has by itself. */
+const PLAYED_MS = 30_000;
 describe('a fight that gains nothing (lib/gain-watch.ts)', () => {
     const TROLLS = { task: 'Trolls', kind: 'trolls', until: otherThan('trolls') };
     const [fought, swapped] = ['fight-sparse', 'reroll'];
 
-    test('trolls: the task is swapped at Turael after the first one, not fought at the same spot again', async () => {
-        const r = await playScript({ ...TROLLS, fights: ['no-gain'], swaps: ['Bats'] });
-        expect(r.ran).toEqual([fought, swapped]);
-        expect(r.result).toMatchObject({ status: 'done', reason: 'plan until met' });
-        expect(r.ticks).toBeLessThan(NO_GAIN_TICKS + 50);
-    });
+    test(
+        'trolls: the task is swapped at Turael after the first one, not fought at the same spot again',
+        async () => {
+            const r = await playScript({ ...TROLLS, fights: ['no-gain'], swaps: ['Bats'] });
+            expect(r.ran).toEqual([fought, swapped]);
+            expect(r.result).toMatchObject({ status: 'done', reason: 'plan until met' });
+            expect(r.ticks).toBeLessThan(NO_GAIN_TICKS + 50);
+        },
+        PLAYED_MS,
+    );
 
-    test("one of Turael's own kinds, which he does not take back: fought once more, and the plan ends in time", async () => {
-        const r = await playScript({
-            task: 'Skeletons',
-            kind: 'skeletons',
-            fights: ['no-gain'],
-            until: otherThan('skeletons'),
-        });
-        expect(r.ran).toEqual(['fight', 'fight']);
-        expect(r.result).toMatchObject({ status: 'stuck', code: NO_GAIN_CODE, failedPhase: 'fight' });
-        expect(r.ticks).toBeLessThan(NO_GAIN_TICKS + NO_GAIN_AGAIN_TICKS + 50);
-    });
+    test(
+        "one of Turael's own kinds, which he does not take back: fought once more, and the plan ends in time",
+        async () => {
+            const r = await playScript({
+                task: 'Skeletons',
+                kind: 'skeletons',
+                fights: ['no-gain'],
+                until: otherThan('skeletons'),
+            });
+            expect(r.ran).toEqual(['fight', 'fight']);
+            expect(r.result).toMatchObject({ status: 'stuck', code: NO_GAIN_CODE, failedPhase: 'fight' });
+            expect(r.ticks).toBeLessThan(NO_GAIN_TICKS + NO_GAIN_AGAIN_TICKS + 50);
+        },
+        PLAYED_MS,
+    );
 
-    test('a swap for two lost fights answers the losses alone: the first one without a gain after it is swapped too', async () => {
-        const r = await playScript({
-            ...TROLLS,
-            fights: ['losing-fight', 'losing-fight', 'no-gain'],
-            swaps: ['Trolls', 'Bats'],
-        });
-        expect(r.ran).toEqual([fought, fought, swapped, fought, swapped]);
-        expect(r.result).toMatchObject({ status: 'done', reason: 'plan until met' });
-    });
+    test(
+        'a swap for two lost fights answers the losses alone: the first one without a gain after it is swapped too',
+        async () => {
+            const r = await playScript({
+                ...TROLLS,
+                fights: ['losing-fight', 'losing-fight', 'no-gain'],
+                swaps: ['Trolls', 'Bats'],
+            });
+            expect(r.ran).toEqual([fought, fought, swapped, fought, swapped]);
+            expect(r.result).toMatchObject({ status: 'done', reason: 'plan until met' });
+        },
+        PLAYED_MS,
+    );
 
-    test('a swap for a fight without a gain answers that alone: two lost fights after it are enough, not four', async () => {
-        const r = await playScript({ ...TROLLS, fights: ['no-gain', 'losing-fight'], swaps: ['Trolls', 'Bats'] });
-        expect(r.ran).toEqual([fought, swapped, fought, fought, swapped]);
-        expect(r.result).toMatchObject({ status: 'done', reason: 'plan until met' });
-    });
+    test(
+        'a swap for a fight without a gain answers that alone: two lost fights after it are enough, not four',
+        async () => {
+            const r = await playScript({ ...TROLLS, fights: ['no-gain', 'losing-fight'], swaps: ['Trolls', 'Bats'] });
+            expect(r.ran).toEqual([fought, swapped, fought, fought, swapped]);
+            expect(r.result).toMatchObject({ status: 'done', reason: 'plan until met' });
+        },
+        PLAYED_MS,
+    );
 
     test.each([
         [1000, { status: 'done', reason: 'plan until met' }],
         [NO_GAIN_AGAIN_TICKS + 100, { status: 'stuck', code: NO_GAIN_CODE }],
-    ])('the swap and the way to the new spot take %i ticks without a gain', async (ticks, end) => {
-        const r = await playScript({
-            ...TROLLS,
-            fights: ['no-gain', 'xp'],
-            swaps: ['Skeletons'],
-            swapTicks: 300,
-            walk: ticks - 300,
-            until: v => v.timesDone('fight') > 0,
-        });
-        expect(r.ran).toEqual([fought, swapped, 'fight']);
-        expect(r.result).toMatchObject(end);
-        expect(r.ticks).toBeGreaterThan(NO_GAIN_TICKS + Math.min(ticks, NO_GAIN_AGAIN_TICKS));
-    });
+    ])(
+        'the swap and the way to the new spot take %i ticks without a gain',
+        async (ticks, end) => {
+            const r = await playScript({
+                ...TROLLS,
+                fights: ['no-gain', 'xp'],
+                swaps: ['Skeletons'],
+                swapTicks: 300,
+                walk: ticks - 300,
+                until: v => v.timesDone('fight') > 0,
+            });
+            expect(r.ran).toEqual([fought, swapped, 'fight']);
+            expect(r.result).toMatchObject(end);
+            expect(r.ticks).toBeGreaterThan(NO_GAIN_TICKS + Math.min(ticks, NO_GAIN_AGAIN_TICKS));
+        },
+        PLAYED_MS,
+    );
 });
 
 /** Chaeldar's own reroll, fights and assignment, as waits, with the masters' lines at the ticks `said` gives. */
@@ -4261,7 +4359,7 @@ describe('the slow-task skip (lib/slayer/yield.ts)', () => {
         const given = view({ ...base, kills: 80 });
         expect(chosen(chaeldar, given)).toBe('reroll');
         expect(paramsOf(chaeldar, given)).toMatchObject({ master: 'Turael', reroll: true });
-        expect(paramsOf(chaeldar, given).note).toMatch(/^\[slayer-skip\] aberrant specters x80: 3\.9 xp\/tick/);
+        expect(paramsOf(chaeldar, given).note).toMatch(/^\[slayer-skip\] aberrant specters x80: 5\.5 xp\/tick/);
         const among: Opts = { ...base, ...TOWER, at: [3424, 3541], worn: ['Nose peg'] };
         const runes: Opts['pack'] = [
             ['Law rune', 30],
@@ -4275,6 +4373,312 @@ describe('the slow-task skip (lib/slayer/yield.ts)', () => {
         expect(chosen(chaeldar, view({ ...among, kills: 67 }))).toBe('morytania-open');
         expect(chosen(chaeldar, view({ ...base, kills: 67, at: [2965, 3378], worn: ['Nose peg'] }))).toBe('reroll');
         expect(chosen(chaeldar, view({ ...among, kills: 3 }))).toBe('fight');
+    });
+
+    describe('with specters on the bot and the fight there over, it walks out at once, with no finishing fight', () => {
+        const last = { phase: 'fight', status: 'done' as const };
+        const hit: Opts = {
+            ...TOWER,
+            task: 'Aberrant Specters',
+            combat: 124,
+            bankFish: 40,
+            at: [3424, 3541],
+            worn: ['Nose peg'],
+            fighting: 'Aberrant specter',
+            // few enough to be fought out, not swapped
+            kills: 3,
+        };
+        const held = (...pack: [string, number][]) =>
+            chosen(chaeldar, view({ ...hit, fish: 0, pack, last, bankItems: { Swordfish: 100 } }));
+        // 84 HP are kept for the way, 12 a Lobster: 8 is the least one more may be eaten of
+        const least = 8;
+
+        test('the food kept is counted by what it heals: 6 Swordfish, 12 Trout, or some of each', () => {
+            expect(held(['Swordfish', 7])).toBe('fight');
+            expect(held(['Swordfish', 6])).toBe('flee');
+            expect(held(['Trout', 13])).toBe('fight');
+            expect(held(['Trout', 12])).toBe('flee');
+            // more pieces than Swordfish would need, 78 HP
+            expect(held(['Salmon', 4], ['Trout', 6])).toBe('flee');
+            // one more Swordfish eaten would leave 77
+            expect(held(['Swordfish', 2], ['Trout', 9])).toBe('flee');
+        });
+
+        test('with too weak a stock for a trip the task goes back, a bank not seen is looked at first', () => {
+            // fought once its two swaps are used up (yield.ts)
+            const counts = { 'skipped:aberrant specters': 2 };
+            const out: Opts = { ...hit, fighting: undefined, at: [2965, 3378], level: 0, fish: 0, counts };
+            const stock = (bankItems: Opts['bankItems'], o: Opts = {}) =>
+                view({ ...out, pack: [['Trout', 10]], bankItems, ...o });
+            expect(chosen(chaeldar, stock({ Swordfish: 100 }))).not.toBe('reroll');
+            const weak = stock({ Trout: 13 }, { bankFish: 0 });
+            expect(chosen(chaeldar, weak)).toBe('reroll');
+            expect(paramsOf(chaeldar, weak).note).toBe(
+                'rerolled aberrant specters: a full load of food heals under 168 HP',
+            );
+            expect(chosen(chaeldar, stock(undefined, { bankFish: undefined }))).not.toBe('reroll');
+        });
+
+        describe('a trip sets out from Canifis on a pack that heals twice what the way out is eaten for', () => {
+            // fought once its two swaps are used up (yield.ts); no potion or rune is known to be banked
+            const counts = { 'skipped:aberrant specters': 2 };
+            const CANIFIS: [number, number] = [3512, 3480];
+            const at = (where: Opts['at'], food: Record<string, number>, bankItems: Opts['bankItems'], o: Opts = {}) =>
+                view({
+                    ...hit,
+                    fighting: undefined,
+                    fish: 0,
+                    at: where,
+                    level: 0,
+                    counts,
+                    bankFish: 0,
+                    pack: Object.entries(food).map(([name, n]) => [name, n]),
+                    bankItems,
+                    ...o,
+                });
+
+            test('seven Swordfish and five banked: the five are fetched first, then it goes', () => {
+                const short = at(CANIFIS, { Swordfish: 7 }, { Swordfish: 5 });
+                expect(chosen(chaeldar, short)).toBe('restock');
+                expect(foodCount(paramsOf(chaeldar, short).withdraw)).toBeGreaterThanOrEqual(12);
+                expect(chosen(chaeldar, at(CANIFIS, { Swordfish: 12 }, { Swordfish: 0 }))).toBe('via');
+                // on the road there still, in from Paterdomus
+                expect(chosen(chaeldar, at([3480, 3480], { Swordfish: 7 }, { Swordfish: 5 }))).toBe('restock');
+            });
+
+            test('at the Tower what is left counts: it fights on down to the food for the way out', () => {
+                const bank = { Swordfish: 100 };
+                expect(chosen(chaeldar, at([3428, 3540], { Swordfish: 7 }, bank))).toBe('via');
+                expect(chosen(chaeldar, at([3424, 3541], { Swordfish: 7 }, bank, { level: 1 }))).toBe('fight');
+                expect(chosen(chaeldar, at([3424, 3541], { Swordfish: 6 }, bank, { level: 1 }))).not.toBe('fight');
+            });
+
+            test('the last twelve Swordfish are a trip: a bite at the Tower does not end it, a bite before it does', () => {
+                const none = { Swordfish: 0 };
+                expect(chosen(chaeldar, at(CANIFIS, { Swordfish: 12 }, none))).toBe('via');
+                for (const n of [11, 7]) {
+                    expect([n, chosen(chaeldar, at([3428, 3540], { Swordfish: n }, none))]).toEqual([n, 'via']);
+                    const up = at([3424, 3541], { Swordfish: n }, none, { level: 1 });
+                    expect([n, chosen(chaeldar, up)]).toEqual([n, 'fight']);
+                }
+                expect(chosen(chaeldar, at([3424, 3541], { Swordfish: 6 }, none, { level: 1 }))).not.toBe('fight');
+                expect(chosen(chaeldar, at(CANIFIS, { Swordfish: 11 }, none))).not.toBe('via');
+            });
+
+            test('a load counts only what fits in the pack: 24 Trout do, and with one more item kept 23 do not', () => {
+                const bank = { Trout: 40 };
+                const kept = ['Dramen staff', 'Coins', 'Dusty key', 'Dragonfire shield', 'Climbing boots'];
+                const fits = (n: number) =>
+                    kebabReady(
+                        'aberrant specters',
+                        at(CANIFIS, {}, bank, { pack: [...kept.slice(0, n), ['Trout', 10]] }),
+                    );
+                expect([4, 5].map(fits)).toEqual([true, false]);
+            });
+
+            test('what the restock brings is a load: it is never due again at once', () => {
+                const kinds = ['Shark', 'Swordfish', 'Lobster', 'Trout'];
+                let trips = 0;
+                for (const own of kinds)
+                    for (const banked of kinds)
+                        for (const n of [0, 4, 7, 11, 13, 20])
+                            for (const m of [3, 5, 9, 14, 30]) {
+                                const before = at(CANIFIS, { [own]: n }, { [own]: 0, [banked]: m });
+                                if (chosen(chaeldar, before) !== 'restock') continue;
+                                trips++;
+                                // the strongest of both, as many as are asked for (the food held is banked first)
+                                const all = { [own]: n, [banked]: m + (own === banked ? n : 0) };
+                                let left = foodCount(paramsOf(chaeldar, before).withdraw);
+                                const pack: Record<string, number> = {};
+                                const bank: Record<string, number> = {};
+                                for (const k of kinds) {
+                                    const take = Math.min(left, all[k] ?? 0);
+                                    left -= take;
+                                    if (take > 0) pack[k] = take;
+                                    bank[k] = (all[k] ?? 0) - take;
+                                }
+                                const done = { phase: 'restock', status: 'done' as const };
+                                expect(
+                                    chosen(chaeldar, at(CANIFIS, pack, bank, { last: done })),
+                                    `${n} ${own}, ${m} ${banked}`,
+                                ).not.toBe('restock');
+                            }
+                expect(trips).toBeGreaterThan(100);
+            });
+        });
+
+        test('a plan that ends among them leaves by the flee phase, one that ends in the hall below does not', () => {
+            const flee = phaseOf(chaeldar, 'flee');
+            for (const n of [3, 9, 20]) expect(flee.atStop!(view({ ...hit, fish: n }))).toBe(true);
+            expect(flee.atStop!(view({ ...hit, fish: 9, at: [3428, 3540], level: 0, fighting: undefined }))).toBe(
+                false,
+            );
+        });
+
+        test('beyond the room too, as far as they hit, with other players there', () => {
+            const at: [number, number] = [3424, 3557];
+            const specter = { index: 7, name: 'Aberrant specter', distance: 6, targetIndex: -1, options: ['Attack'] };
+            /** Not beside the bot, so none in `attackedBy`. */
+            const edge = (npc: object, o: { hitAt?: number; target?: number } = {}, more: Opts = {}) => {
+                const v = view({ ...hit, at, fish: 5, last, ...more });
+                const { player } = v.state;
+                return {
+                    ...v,
+                    npcs: () => 0,
+                    attackedBy: () => 0,
+                    state: {
+                        ...v.state,
+                        nearbyNpcs: [{ ...specter, healthPercent: null, ...npc }],
+                        nearbyPlayers: [{ index: 3, name: 'Other' }],
+                        player: {
+                            ...player,
+                            combat: {
+                                inCombat: true,
+                                lastDamageTick: o.hitAt ?? -1,
+                                ...(o.target !== undefined && { targetType: 'npc', targetIndex: o.target }),
+                            },
+                        },
+                    },
+                } as unknown as PlanView;
+            };
+            const FACING = 32768;
+            // it hits the bot, whose own index is not known; so does one 8 away
+            expect(fleesAtOnce(edge({ targetIndex: FACING + 99 }, { hitAt: 1 }))).toEqual(['flee', true]);
+            expect(fleesAtOnce(edge({ targetIndex: FACING + 99, distance: 8 }, { hitAt: 1 }))).toEqual(['flee', true]);
+            // the bot's own target, not hitting back yet
+            expect(fleesAtOnce(edge({}, { target: 7 }))).toEqual(['flee', true]);
+            // hits land, and the one in reach faces another player, or no one, by now
+            expect(fleesAtOnce(edge({ targetIndex: FACING + 3 }, { hitAt: 1 }))).toEqual(['flee', true]);
+            expect(fleesAtOnce(edge({}, { hitAt: 1 }))).toEqual(['flee', true]);
+            // a run that starts so: with food it fights, short of it or with the task done it leaves
+            const counts = { 'skipped:aberrant specters': 2 };
+            const start = (more: Opts) =>
+                edge({ targetIndex: FACING + 99 }, { hitAt: 1 }, { last: undefined, counts, ...more });
+            expect(chosen(chaeldar, start({ fish: 12 }))).toBe('fight');
+            expect(fleesAtOnce(start({ fish: 5 }))).toEqual(['flee', true]);
+            expect(fleesAtOnce(start({ fish: 12, task: null }))).toEqual(['flee', true]);
+            // with a bloodveld on the bot, one that faces another player is that player's: the bloodveld is finished
+            const veld = (targetIndex: number) => {
+                const v = edge({ targetIndex }, { hitAt: 1 });
+                const beside = {
+                    index: 8,
+                    name: 'Bloodveld',
+                    distance: 1,
+                    targetIndex: FACING + 99,
+                    options: ['Attack'],
+                };
+                return {
+                    ...v,
+                    slayer: { ...v.slayer!, name: 'bloodveld', key: 'bloodveld' },
+                    npcs: (name: string) => (name === 'Bloodveld' ? 1 : 0),
+                    attackedBy: (name: string) => (name === 'Bloodveld' ? 1 : 0),
+                    state: { ...v.state, nearbyNpcs: [...v.state.nearbyNpcs, beside] },
+                } as unknown as PlanView;
+            };
+            expect(phaseOf(chaeldar, 'finish').when!(veld(FACING + 3))).toBe(true);
+            expect(phaseOf(chaeldar, 'finish').when!(veld(FACING + 99))).toBe(false);
+            // out of its reach: not theirs
+            expect(fleesAtOnce(edge({ targetIndex: FACING + 99, distance: 9 }, { hitAt: 1 }))[0]).not.toBe('flee');
+        });
+
+        test('on the food kept for the way: at one too few to go on', () => {
+            expect(chosen(chaeldar, view({ ...hit, fish: least }))).toBe('fight');
+            for (let left = least - 1; left > 0; left--) {
+                const v = view({ ...hit, fish: left, last });
+                expect(chosen(chaeldar, v), `${left} fish`).toBe('flee');
+                expect(paramsOf(chaeldar, v)).toMatchObject({ flee: true });
+                // one specter only and the bot winning: not waited out, more of them join
+                expect(phaseOf(chaeldar, 'flee').atOnce!(v)).toBe(true);
+            }
+            // elsewhere a fight that is being won is waited out before a flee
+            const hound = view({ task: 'Hellhounds', combat: 126, key: true, fighting: 'Hellhound', fish: 1, last });
+            expect(chosen(chaeldar, hound)).toBe('flee');
+            expect(phaseOf(chaeldar, 'flee').atOnce!(hound)).toBe(false);
+        });
+
+        test('the task just done, and after a flee that failed', () => {
+            expect(chosen(chaeldar, view({ ...hit, fish: 12, task: null, last }))).toBe('flee');
+            const failed = { phase: 'flee', status: 'failed' as const };
+            const v = view({ ...hit, fish: 5, last: failed });
+            const next = chaeldar.phases.filter(p => p.name !== 'flee' && p.when?.(v) && !p.until?.(v));
+            expect(next.map(p => p.name)).not.toContain('finish');
+        });
+
+        test('one bloodveld on the bot is still finished', () => {
+            const veld = { ...hit, task: 'Bloodveld', fighting: 'Bloodveld', at: [3422, 3564] as [number, number] };
+            expect(chosen(chaeldar, view({ ...veld, fish: 6, last }))).toBe('finish');
+        });
+    });
+
+    describe('a kind with no row is judged by what its task makes', () => {
+        const veld: Opts = { ...TOWER, task: 'Bloodveld', kills: 70, combat: 124, fish: 17, bankFish: 40 };
+        // Five kills in 1,200 ticks, bank trips and all.
+        const slowly: Opts = { ...veld, slayerXp: 6000, made: { ticks: 1200 } };
+        const leaves = (o: Opts) => phaseOf(chaeldar, 'fight').until!(view(o));
+        /** Whether the task goes back to Turael, once the bot is out of the Tower. */
+        const swapped = (o: Opts) => chosen(chaeldar, view({ ...o, at: [2965, 3378], level: 0 })) === 'reroll';
+
+        test('too slow for long enough, the fight ends between two kills and the task goes back to Turael', () => {
+            expect(KIND_YIELD.bloodveld).toBeUndefined();
+            expect([leaves(slowly), swapped(slowly)]).toEqual([true, true]);
+            const v = view({ ...slowly, at: [2965, 3378], level: 0 });
+            expect(paramsOf(chaeldar, v)).toMatchObject({ master: 'Turael', reroll: true });
+            expect(paramsOf(chaeldar, v).note).toMatch(
+                /^\[slayer-skip\] bloodveld x65: 6\.0 xp\/tick .* by its own rate over 1200 ticks \(reference 14\.3/,
+            );
+            // not in the middle of a kill
+            expect(leaves({ ...slowly, fighting: 'Bloodveld' })).toBe(false);
+        });
+
+        test('with the next monster on the bot in the tick of the kill it ends there: one more is fought, then it walks out', () => {
+            const on: Opts = { ...slowly, fighting: 'Bloodveld' };
+            expect([0, 1, 2].map(killed => leaves({ ...on, killed }))).toEqual([true, true, false]);
+            // a task at a good rate goes on
+            expect(leaves({ ...on, slayerXp: 13 * 1200, killed: 0 })).toBe(false);
+            const last = { phase: 'fight', status: 'done' as const };
+            const atKill = view({ ...on, killed: 0, last });
+            expect(chosen(chaeldar, atKill)).toBe('finish');
+            const { counts } = phaseOf(chaeldar, 'finish');
+            const done = counts!({ status: 'done', reason: '' } as TaskResult, atKill);
+            const after = Object.fromEntries(done.map(name => [name, 1]));
+            expect(chosen(chaeldar, view({ ...on, last: { phase: 'finish', status: 'done' }, counts: after }))).toBe(
+                'walk-out',
+            );
+        });
+
+        test('not before it has run long enough, not at a good rate, and not for the last few', () => {
+            for (const o of [
+                { ...slowly, made: { ticks: 1199 } },
+                // 13 kills in the time: the rate of a bloodveld task on a server of one's own is higher still (22 XP a tick)
+                { ...slowly, slayerXp: 13 * 1200 },
+                { ...slowly, kills: 9 },
+                { ...veld, slayerXp: 6000 },
+            ])
+                expect([leaves(o), swapped(o)], JSON.stringify(o)).toEqual([false, false]);
+        });
+
+        test('the bones buried count for it, until Prayer is 99', () => {
+            // 9 kills: 10 XP a tick; the bones of 9 saved 340 ticks of Prayer training.
+            const bones: Opts = {
+                ...slowly,
+                slayerXp: 9 * 1200,
+                made: { ticks: 1200, prayer: 340 * PRAYER_XP_PER_TICK },
+            };
+            expect(swapped(bones)).toBe(false);
+            expect(swapped({ ...bones, made: { ticks: 1200 } })).toBe(true);
+            expect(swapped({ ...bones, prayer: { level: 99 } })).toBe(true);
+        });
+
+        test('a kind with a row keeps its row, one of Turael is never given back, and two swaps are the most', () => {
+            const made = { ticks: 5000 };
+            expect(ownVerdict('hellhounds', 70, { ticks: 5000, xp: 1160, prayer: 0 })).toBeUndefined();
+            const hounds: Opts = { task: 'Hellhounds', kills: 70, combat: 126, key: true, fish: 17, bankFish: 40 };
+            expect(chosen(chaeldar, view({ ...hounds, slayerXp: 1160, made }))).not.toBe('reroll');
+            const lair: Opts = { task: 'Kalphite', kills: 70, combat: 126, pack: ['Rope', 'Shantay pass'], fish: 17 };
+            expect(chosen(chaeldar, view({ ...lair, slayerXp: 400, made }))).not.toBe('reroll');
+            const twice = { ...slowly, counts: { 'skipped:bloodveld': 2 } };
+            expect([leaves(twice), swapped(twice)]).toEqual([false, false]);
+        });
     });
 
     test('nothing else asks for a restock, the salt or the walk first: a skipped task is a task with no spot', () => {

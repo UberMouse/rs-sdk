@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { OP_ALONE } from '../../actions/context';
 import type { BotAction, BotWorldState } from '../../../sdk/types';
-import { courseSectionOf, crossObstacle, GNOME, LEAVE_ATTEMPT_TICKS, leaveCourse } from '../../actions/course';
+import { courseSectionOf, crossObstacle, LEAVE_ATTEMPT_TICKS, leaveCourse } from '../../actions/course';
+import { GNOME } from '../../actions/courses';
 import type { Effect } from '../../core/drivers/timeline';
 import { world } from '../world';
 import { runOp } from './harness';

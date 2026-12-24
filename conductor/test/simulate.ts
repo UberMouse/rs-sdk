@@ -44,6 +44,8 @@ export interface SimulateOptions {
     handsOver?: ExecuteOptions['handsOver'];
     partOf?: string;
     runStart?: ExecuteOptions['runStart'];
+    owedPrayers?: ExecuteOptions['owedPrayers'];
+    prayersGoOn?: boolean;
     /** The tick rate the run is given (ExecuteOptions.tickRate). */
     tickRate?: TickRateSource;
 }
@@ -89,6 +91,8 @@ export async function simulate(task: Parameters<typeof executeTask>[0], opts: Si
         ...(opts.handsOver && { handsOver: opts.handsOver }),
         ...(opts.partOf !== undefined && { partOf: opts.partOf }),
         ...(opts.runStart && { runStart: opts.runStart }),
+        ...(opts.owedPrayers && { owedPrayers: opts.owedPrayers }),
+        ...(opts.prayersGoOn && { prayersGoOn: true }),
         ...(opts.tickRate && { tickRate: opts.tickRate }),
     });
     return {

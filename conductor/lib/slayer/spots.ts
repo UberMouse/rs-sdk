@@ -36,6 +36,11 @@ export interface SlayerSpot {
      * more, eating first. `zone` holds the crossing and the spot: inside it the fight goes on whatever the HP.
      */
     toll?: { zone: { x: number; z: number; radius: number } };
+    /**
+     * Several of its monsters are on the bot at once, and hit from a distance: the fight there over, it walks out at once on the food kept
+     * for that, counted by what it heals. A finishing fight, as elsewhere, would eat it with the others still hitting.
+     */
+    swarm?: true;
     /** A dangerous stretch every walk to the spot goes through (lib/way.ts): prayed through and eaten up for. The restock takes the food. */
     way?: Way;
     /** Other monsters hit the bot there and stop it attacking the task's ("I'm already under attack!"): they are fought back (combat `fightBack`). */
@@ -580,10 +585,13 @@ export const TOWER_SPOTS: SlayerSpot[] = [
 /**
  * Several aggressive specters hit a worn-nose-peg bot for up to 8 each. A kill took 13 fish with the bot alone among them and 2 with
  * other players about (learnings/hazards.md: combat 97 does not survive, combat 126 does; 110 is between the two, not yet tried).
- * A task of more than a few is swapped for its rate (yield.ts): the reserve is for the last few, and for one whose swaps are used up.
+ * The reserve is that of the Tower's other hard fights, which leave by the same way: what 6 Swordfish heal (84 HP, whatever the food) and
+ * the 45 HP or so the bot is kept over, against 53 HP lost in the worst 25 ticks with two specters on it and 65 with three
+ * (learnings/hazards.md). That holds only if none goes on a finishing fight (`swarm`). A task of more than a few is swapped for its rate
+ * all the same (yield.ts).
  */
 const SPECTER_COMBAT = 110;
-const SPECTER_FOOD = { take: 28, min: 14 };
+const SPECTER_FOOD = { take: 28, min: HARD.min };
 /**
  * A level-172 demon with 157 HP, a guess no run has measured: above the specter floor (110, where a combat-97 bot died) and the hellhound
  * floor (90).
@@ -606,6 +614,7 @@ export const SPECTER_SPOTS: SlayerSpot[] = [
         food: SPECTER_FOOD,
         // Magic no prayer stops, which drains: it has killed a combat-97 bot (learnings/hazards.md).
         sureFood: true,
+        swarm: true,
         quest: 'priestperil',
         slayer: 60,
         gear: [NOSE_PEG],

@@ -19,7 +19,7 @@ import {
 import { type Effect, TimelineDriver } from '../../core/drivers/timeline';
 import { type Guard, interpret } from '../../core/interpret';
 import { collisionPaths } from '../../actions/paths';
-import { forgetClicks, legEnd } from '../../actions/walk/plane';
+import { forgetClicks, legEnd } from '../../actions/walk/clicks';
 import { ticks } from '../../core/op';
 import { configId } from '../../lib/packs';
 import { isInWilderness } from '../../lib/wilderness';

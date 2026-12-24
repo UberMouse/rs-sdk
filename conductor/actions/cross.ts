@@ -17,11 +17,12 @@ import { hpBelow, LOW_HP_FRACTION } from '../lib/threat';
 import { countItems, findSkill } from '../lib/util';
 import type { Move } from '../lib/walk-graph';
 import type { ActionContext, Failure } from './context';
-import { cleanText } from './dismiss';
+import { cleanText } from './dialog';
 import { interactItem, interactLoc, interactNpc } from './interact';
 import { PICK_FAILED, REFUSAL, TRAPPED } from './interaction';
 import { CANT_REACH, messageCursor, messageSince, systemOnly } from './messages';
 import { OBSTACLE_FELL, OBSTACLE_REFUSED } from './obstacle';
+import { trySend } from './send';
 
 /** Ticks for the client's walk from the approach tile to the loc or npc, before the act runs. */
 const CROSS_APPROACH_TICKS = 10;
@@ -49,9 +50,9 @@ const CHOICE_MIN_OPTIONS = 2;
 // through (not the refusal REFUSAL's "already" reads it as).
 const ALREADY_UNLOCKED = /already unlocked/i;
 /** The chance a walk accepts of giving up on a lock it could have picked. */
-export const LOCK_MISS_ODDS = 0.001;
+const LOCK_MISS_ODDS = 0.001;
 /** Picks, trapped ones included, however the hitpoints hold: past any door's cap a bot can reach. */
-export const LOCK_MAX_ATTEMPTS = 500;
+const LOCK_MAX_ATTEMPTS = 500;
 /** The picks to make before the lock counts as shut: all of them fail with chance LOCK_MISS_ODDS at most. */
 export const lockAttemptCap = (chance: number): number =>
     chance >= 1 ? 1 : chance <= 0 ? 0 : Math.ceil(Math.log(LOCK_MISS_ODDS) / Math.log(1 - chance));
@@ -328,8 +329,8 @@ export function* cross(ctx: ActionContext, m: Move, opts: CrossOptions = {}): Op
                     message: `${where(m)}: a choice the row does not answer (${answered})`,
                 };
             choices.shift();
-            const click = yield* send({ type: 'clickDialogOption', optionIndex: pick.index, reason: `${want}` });
-            if (!click.success) return { ok: false, reason: 'send-failed', message: click.message };
+            const click = yield* trySend({ type: 'clickDialogOption', optionIndex: pick.index, reason: `${want}` });
+            if (!click.ok) return click;
             const left = Math.max(1, deadline - ctx.state().tick);
             w = yield* wait(
                 `cross ${where(m)}`,

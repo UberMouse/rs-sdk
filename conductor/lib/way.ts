@@ -102,8 +102,8 @@ const WAYS: readonly Way[] = [BLUE_DRAGONS_WAY, THROWER_TROLLS_WAY];
 
 /** Ticks before a click or a bite that has not shown is sent again. */
 const RESEND_TICKS = 3;
-/** Ticks a prayer click takes to show at most. */
-export const LANDING_TICKS = 2;
+/** Ticks a prayer click is given to show: it takes 1 or 2 on the public server (111 of 115 clicks, 2026-12-24), the rest far more. */
+export const LANDING_TICKS = 3;
 /** Clicks in a row that switched nothing before it stops: each drops what the bot was doing. */
 const MAX_UNSEEN_CLICKS = 3;
 /** Bites at the gate before the bot goes on as it is. */
@@ -177,10 +177,27 @@ export interface WayWatch {
     left(s: BotWorldState): string[];
     /** The last prayer click may still be landing: a run waits for it, or the next clicker would undo it. */
     landing(s: BotWorldState): boolean;
+    /** A way's prayer was switched on and does not show yet: whatever protection still shows goes off with it. */
+    replacing(s: BotWorldState): boolean;
 }
 
-/** The guards of one run over `ways`. `kept` are the prayers the run's task switches on and off itself, for its fight. */
-export function wayGuards(ways: readonly Way[], kept: readonly string[] = []): WayWatch {
+/** What the runs before left of protection prayer `index` (lib/owed-prayers.ts). */
+export interface LeftOver {
+    /** It is on for no one who chose it. */
+    yields(index: number, s: BotWorldState): boolean;
+    /** It shows off, but a click of theirs may yet switch it on: the fight beside a stretch flicks the stretch's own prayer. */
+    settling(index: number, s: BotWorldState): boolean;
+}
+
+/**
+ * The guards of one run over `ways`. `kept` are the prayers the run's task switches on and off itself, for its fight, and
+ * `leftOver` those of the runs before.
+ */
+export function wayGuards(
+    ways: readonly Way[],
+    kept: readonly string[] = [],
+    leftOver: LeftOver = { yields: () => false, settling: () => false },
+): WayWatch {
     const each = ways.map(way => {
         const index = prayerIndex(way.prayer);
         if (index === undefined) throw new Error(`way ${way.name}: no prayer called ${way.prayer}`);
@@ -210,9 +227,11 @@ export function wayGuards(ways: readonly Way[], kept: readonly string[] = []): W
             } else if (!on && (shared || s.tick - sentAt >= RESEND_TICKS)) ours = false;
             if (s.tick - sentAt < RESEND_TICKS || unseen >= MAX_UNSEEN_CLICKS || boxOpen(s)) return null;
             if (!inside) return ours && on ? 'off' : null;
-            // Another protection is the fight's or the epilogue's choice: they would switch each other off in turns.
-            const other = group.some(i => prayerActive(s, i));
-            return !other && !isWorn(s, way) && wayProtected(s, way) ? 'on' : null;
+            if (on) return null;
+            // Another protection is the fight's or the epilogue's choice: they would switch each other off in turns. One the
+            // runs before left on is clicked over: the server has it off with this click, and no tick passes without either.
+            const other = group.some(i => prayerActive(s, i) && !leftOver.yields(i, s));
+            return !other && !leftOver.settling(index, s) && !isWorn(s, way) && wayProtected(s, way) ? 'on' : null;
         };
         const pray: TaskGuard = {
             name: `${WAY_PRAYER}${way.key}`,
@@ -233,6 +252,7 @@ export function wayGuards(ways: readonly Way[], kept: readonly string[] = []): W
                 yield* send({ type: 'togglePrayer', prayerIndex: index, reason: `${way.prayer} ${verb}` });
             },
         };
+        const landing = (s: BotWorldState) => s.tick - sentAt < LANDING_TICKS && prayerActive(s, index) !== sentOn;
         const bite = (s: BotWorldState): InventoryItem | undefined =>
             s.tick - bitAt >= RESEND_TICKS &&
             !through &&
@@ -282,12 +302,14 @@ export function wayGuards(ways: readonly Way[], kept: readonly string[] = []): W
             guards: [pray, topUp, hold as TaskGuard],
             left: (s: BotWorldState) =>
                 prayerActive(s, index) && (ours || (inBox(s, way.zone) && !isWorn(s, way))) ? [PRAYERS[index]!] : [],
-            landing: (s: BotWorldState) => s.tick - sentAt < LANDING_TICKS && prayerActive(s, index) !== sentOn,
+            landing,
+            replacing: (s: BotWorldState) => sentOn && landing(s),
         };
     });
     return {
         guards: each.flatMap(w => w.guards),
         left: s => each.flatMap(w => w.left(s)),
         landing: s => each.some(w => w.landing(s)),
+        replacing: s => each.some(w => w.replacing(s)),
     };
 }

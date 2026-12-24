@@ -8,7 +8,8 @@
 import type { z } from 'zod/v4';
 import type { BotAction, BotWorldState } from '../../../sdk/types';
 // The one task whose params the runner adds to.
-import bankTask, { WALK_OUT_MAX_TILES } from '../../tasks/bank';
+import bankTask from '../../tasks/bank';
+import { WALK_OUT_MAX_TILES } from '../../tasks/bank/params';
 import type { Phase } from '../plan';
 import type { TaskResult } from '../task';
 import { chebyshev, distance } from '../util';

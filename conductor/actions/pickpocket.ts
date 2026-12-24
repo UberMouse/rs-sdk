@@ -3,6 +3,7 @@ import type { BotWorldState, NearbyNpc } from '../../sdk/types';
 import { type Op, send, wait } from '../core/op';
 import type { ActionContext, Failure } from './context';
 import { CANT_REACH, messageCursor, messageSince } from './messages';
+import { trySendTo } from './send';
 
 /** The option that picks an NPC's pocket. */
 export const PICKPOCKET_OPTION = /^pickpocket$/i;
@@ -77,13 +78,8 @@ export function* pickpocket(ctx: ActionContext, npc: NearbyNpc): Op<PickpocketRe
         optionIndex: option.opIndex,
         reason: `${option.text} ${npc.name}`,
     };
-    const sent = yield* send(click);
-    if (!sent.success)
-        return {
-            ok: false,
-            reason: sent.reason === 'cant_reach' ? 'cant-reach' : 'send-failed',
-            message: sent.message,
-        };
+    const sent = yield* trySendTo(click);
+    if (!sent.ok) return sent;
 
     const picked = (s: BotWorldState) => !!messageSince(s, cursor, PICKED);
     const caught = (s: BotWorldState) => !!messageSince(s, cursor, CAUGHT);

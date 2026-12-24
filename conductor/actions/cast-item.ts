@@ -4,18 +4,17 @@
 // Every item spell ends in p_delay(n) (1 tick; 3 for High Level Alchemy) and a cast sent while the player
 // is held is discarded with no message, so the op waits that delay out after the XP before it returns.
 import type { BotWorldState, InventoryItem } from '../../sdk/types';
-import { type Op, send, ticks, wait } from '../core/op';
+import { type Op, ticks, wait } from '../core/op';
 import { delayTicks } from '../lib/state-lag';
 import { findSkill, TICK_MS } from '../lib/util';
 import type { ActionContext, Failure } from './context';
-import { messageCursor, messageSince } from './messages';
+import { LOW_LEVEL, messageCursor, NO_RUNES, refusalSince } from './messages';
+import { trySend } from './send';
 
 const CAST_ITEM_WAIT_MS = 5000;
 /** How long a cast waits for its XP or the server's refusal, in ticks. */
 export const CAST_ITEM_WAIT_TICKS = Math.ceil(CAST_ITEM_WAIT_MS / TICK_MS);
 
-const NO_RUNES = /do not have enough|don't have enough/i;
-const LOW_LEVEL = /magic level is not high enough/i;
 /**
  * The other refusals an item spell gives: "You need to cast superheat item on ore.", "You need a smithing
  * level of at least 30 to smelt steel.", "Even this spell is not hot enough to heat this item.", "You
@@ -47,16 +46,20 @@ export function* castOnItem(
     const before = ctx.state();
     const cursor = messageCursor(before);
     const xp0 = magicXp(before);
-    const sent = yield* send({
+    const sent = yield* trySend({
         type: 'spellOnItem',
         slot: item.slot,
         spellComponent: spell,
         reason: `cast ${spellName} on ${item.name}`,
     });
-    if (!sent.success) return { ok: false, reason: 'send-failed', message: sent.message };
+    if (!sent.ok) return sent;
 
     const refusal = (s: BotWorldState) =>
-        messageSince(s, cursor, NO_RUNES) ?? messageSince(s, cursor, LOW_LEVEL) ?? messageSince(s, cursor, REFUSED);
+        refusalSince(s, cursor, [
+            { reason: 'no-runes', pattern: NO_RUNES },
+            { reason: 'level', pattern: LOW_LEVEL },
+            { reason: 'refused', pattern: REFUSED },
+        ]);
     const w = yield* wait(
         `cast ${spellName} on ${item.name}`,
         s => magicXp(s) > xp0 || !!refusal(s),
@@ -67,11 +70,11 @@ export function* castOnItem(
         if (delay !== undefined) yield* ticks(delayTicks(w.state, delay));
         return { ok: true, xpGained: gained };
     }
-    const no = messageSince(w.state, cursor, NO_RUNES);
-    if (no) return { ok: false, reason: 'no-runes', message: no };
-    const low = messageSince(w.state, cursor, LOW_LEVEL);
-    if (low) return { ok: false, reason: 'level', message: low };
-    const other = messageSince(w.state, cursor, REFUSED);
-    if (other) return { ok: false, reason: 'refused', message: other };
-    return { ok: false, reason: 'timeout', message: `Timeout waiting for ${spellName} on ${item.name}` };
+    return (
+        refusal(w.state) ?? {
+            ok: false,
+            reason: 'timeout',
+            message: `Timeout waiting for ${spellName} on ${item.name}`,
+        }
+    );
 }

@@ -4,15 +4,17 @@
 // one it opens on every path; it waits out the post-smith delay (SMITH_DELAY_TICKS), as a bar used sooner is
 // lost. smelt takes the furnace's Smelt option and answers the smelting menu by the bar's label, so it makes
 // exactly the bar asked for (ore used on a furnace makes steel from iron when coal is held).
-import type { ActionResult, BotWorldState, InventoryItem, NearbyLoc } from '../../sdk/types';
+import type { BotWorldState, InventoryItem, NearbyLoc } from '../../sdk/types';
 import { CLEANUP_TICKS } from '../core/interpret';
 import { log, type Op, send, ticks, wait } from '../core/op';
 import { findSkill, TICK_MS } from '../lib/util';
 import type { ActionContext, Failure } from './context';
 import { isSkillMenu, SMITHING_INTERFACE } from './dismiss';
 import { interactLoc } from './interact';
-import { CANT_REACH, dialogSince, messageCursor, messageSince } from './messages';
+import { CANT_REACH, cantReach, messageCursor, messageSince, refusalSince, saidSince } from './messages';
 import { type CloseModalResult, closeModalUntil, type ModalOps, withModal } from './modal';
+import { trySend, trySendTo } from './send';
+import { inventorySignature, useOnLocAction } from './use';
 
 /** bot.smithAtAnvil's 5s wait for the smithing interface to open, in ticks. */
 export const SMITH_INTERFACE_TICKS = Math.ceil(5000 / TICK_MS);
@@ -38,9 +40,9 @@ export const SMITH_DELAY_TICKS = 3;
 export const SMITH_QUANTITIES = [1, 5, 10] as const;
 export type SmithQuantity = (typeof SMITH_QUANTITIES)[number];
 /** Ticks from one product of a batch to the next (smithing_anvil's p_delay(1) and p_delay(2): 2 + 3). */
-export const SMITH_PRODUCT_TICKS = 5;
+const SMITH_PRODUCT_TICKS = 5;
 /** Slack ticks added to each product of a batch's wait. */
-export const SMITH_PRODUCT_SLACK_TICKS = 1;
+const SMITH_PRODUCT_SLACK_TICKS = 1;
 /**
  * The longest wait for the products after a batch's first.
  * Each remaining product takes its ticks plus the slack; the trailing term is the last product's own ticks.
@@ -168,14 +170,15 @@ export type SmeltResult =
           'no-option' | 'cant-reach' | 'no-menu' | 'no-product' | 'level-too-low' | 'no-ore' | 'send-failed' | 'timeout'
       >;
 
+const TOO_LOW_REFUSAL = {
+    reason: 'level-too-low',
+    pattern: TOO_LOW,
+    dialogs: true,
+    message: 'Smithing level too low',
+} as const;
 const xpOf = (s: BotWorldState) => findSkill(s, 'Smithing')?.experience ?? 0;
 const anvilOpen = (s: BotWorldState) => s.interface.isOpen && s.interface.interfaceId === SMITHING_INTERFACE;
 const smeltMenuOpen = (s: BotWorldState) => isSkillMenu(s.dialog);
-const inventorySignature = (s: BotWorldState) => s.inventory.map(i => `${i.slot}:${i.id}:${i.count}`).join(',');
-
-/** What the game said since `cursor` matching `pattern`, as a game message or a message box. */
-const saidSince = (s: BotWorldState, cursor: number, pattern: RegExp) =>
-    messageSince(s, cursor, pattern) ?? dialogSince(s, cursor, pattern);
 
 /** Closes the anvil's smithing interface (see closeModalUntil). */
 export function* closeSmithing(ctx: ActionContext, waitTicks = SMITH_CLOSE_TICKS): Op<CloseModalResult> {
@@ -191,12 +194,6 @@ function* closeSmeltMenu(ctx: ActionContext, waitTicks = SMITH_CLOSE_TICKS): Op<
 type AnvilOpenFailure = Failure<'cant-reach' | 'level-too-low' | 'send-failed' | 'timeout'>;
 type MenuOpenFailure = Failure<'no-option' | 'cant-reach' | 'send-failed' | 'timeout'>;
 type Opened = { ok: true; message: string };
-
-const sendFailure = (r: ActionResult): Failure<'cant-reach' | 'send-failed'> => ({
-    ok: false,
-    reason: r.reason === 'cant_reach' ? 'cant-reach' : 'send-failed',
-    message: r.message,
-});
 
 /**
  * `result` as is when withModal's close of `what` went through (after the work, or after a failed open).
@@ -216,26 +213,12 @@ function* openAnvil(
     bar: InventoryItem,
     cursor: number,
 ): Op<Opened | AnvilOpenFailure> {
-    const sent = yield* send({
-        type: 'useItemOnLoc',
-        itemSlot: bar.slot,
-        x: anvil.x,
-        z: anvil.z,
-        locId: anvil.id,
-        reason: `use ${bar.name} on ${anvil.name}`,
-    });
-    if (!sent.success) return sendFailure(sent);
-    const w = yield* wait(
-        'smithing interface',
-        s => anvilOpen(s) || !!messageSince(s, cursor, CANT_REACH) || !!saidSince(s, cursor, TOO_LOW),
-        SMITH_INTERFACE_TICKS,
-    );
+    const refusal = (s: BotWorldState) => refusalSince(s, cursor, [cantReach(anvil.name), TOO_LOW_REFUSAL]);
+    const sent = yield* trySendTo(useOnLocAction(bar, anvil));
+    if (!sent.ok) return sent;
+    const w = yield* wait('smithing interface', s => anvilOpen(s) || !!refusal(s), SMITH_INTERFACE_TICKS);
     if (anvilOpen(w.state)) return { ok: true, message: 'Smithing interface open' };
-    if (messageSince(w.state, cursor, CANT_REACH))
-        return { ok: false, reason: 'cant-reach', message: `Cannot reach ${anvil.name}` };
-    if (saidSince(w.state, cursor, TOO_LOW))
-        return { ok: false, reason: 'level-too-low', message: 'Smithing level too low' };
-    return { ok: false, reason: 'timeout', message: 'Smithing interface did not open' };
+    return refusal(w.state) ?? { ok: false, reason: 'timeout', message: 'Smithing interface did not open' };
 }
 
 /**
@@ -249,6 +232,11 @@ function* forge(
     cursor: number,
     quantity: SmithQuantity,
 ): Op<SmithResult> {
+    const refusal = (s: BotWorldState) =>
+        refusalSince(s, cursor, [
+            TOO_LOW_REFUSAL,
+            { reason: 'no-bars', pattern: NOT_ENOUGH_BARS, dialogs: true, message: 'Not enough bars' },
+        ]);
     const click = yield* send({
         type: 'clickComponentWithOption',
         componentId: button.component,
@@ -258,11 +246,7 @@ function* forge(
     });
     if (!click.success)
         return { ok: false, reason: 'send-failed', message: `Failed to click smithing option: ${click.message}` };
-    const w = yield* wait(
-        `smith ${product}`,
-        s => xpOf(s) > xpBefore || !!saidSince(s, cursor, TOO_LOW) || !!saidSince(s, cursor, NOT_ENOUGH_BARS),
-        SMITH_MAKE_TICKS,
-    );
+    const w = yield* wait(`smith ${product}`, s => xpOf(s) > xpBefore || !!refusal(s), SMITH_MAKE_TICKS);
     let xpGained = xpOf(w.state) - xpBefore;
     if (xpGained > 0) {
         if (quantity > 1) {
@@ -294,11 +278,7 @@ function* forge(
         yield* ticks(SMITH_DELAY_TICKS);
         return { ok: true, xpGained, product, message: `Smithed ${quantity > 1 ? `${quantity} ` : ''}${product}` };
     }
-    if (saidSince(w.state, cursor, TOO_LOW))
-        return { ok: false, reason: 'level-too-low', message: 'Smithing level too low' };
-    if (saidSince(w.state, cursor, NOT_ENOUGH_BARS))
-        return { ok: false, reason: 'no-bars', message: 'Not enough bars' };
-    return { ok: false, reason: 'timeout', message: 'Smithing timed out' };
+    return refusal(w.state) ?? { ok: false, reason: 'timeout', message: 'Smithing timed out' };
 }
 
 /**
@@ -404,16 +384,17 @@ function* smeltOne(
             message: `No smelting product matched "${bar}". Available: ${available}`,
         };
     }
+    const refusal = (s: BotWorldState) =>
+        refusalSince(s, cursor, [
+            { reason: 'level-too-low', pattern: TOO_LOW, dialogs: true },
+            { reason: 'no-ore', pattern: NO_ORE, dialogs: true },
+        ]);
     const chosen = label(choice.text);
-    const click = yield* send({ type: 'clickDialogOption', optionIndex: choice.index, reason: `smelt ${chosen}` });
-    if (!click.success) return { ok: false, reason: 'send-failed', message: click.message };
+    const click = yield* trySend({ type: 'clickDialogOption', optionIndex: choice.index, reason: `smelt ${chosen}` });
+    if (!click.ok) return click;
     const w = yield* wait(
         `smelt ${chosen}`,
-        s =>
-            xpOf(s) > xpBefore ||
-            inventorySignature(s) !== inventory ||
-            !!saidSince(s, cursor, TOO_LOW) ||
-            !!saidSince(s, cursor, NO_ORE),
+        s => xpOf(s) > xpBefore || inventorySignature(s) !== inventory || !!refusal(s),
         SMELT_MAKE_TICKS,
     );
     const xpGained = xpOf(w.state) - xpBefore;
@@ -424,11 +405,7 @@ function* smeltOne(
             product: chosen,
             message: xpGained > 0 ? `Smelted ${chosen}` : `Smelted ${chosen}: the ore was used and no bar came out`,
         };
-    const tooLow = saidSince(w.state, cursor, TOO_LOW);
-    if (tooLow) return { ok: false, reason: 'level-too-low', message: tooLow };
-    const noOre = saidSince(w.state, cursor, NO_ORE);
-    if (noOre) return { ok: false, reason: 'no-ore', message: noOre };
-    return { ok: false, reason: 'timeout', message: 'Smelting timed out' };
+    return refusal(w.state) ?? { ok: false, reason: 'timeout', message: 'Smelting timed out' };
 }
 
 /**
