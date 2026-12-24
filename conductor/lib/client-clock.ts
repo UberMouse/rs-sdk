@@ -134,7 +134,8 @@ export function clientClock(pin: (s: BotWorldState) => BotWorldState, now = () =
             unset: last.opFeedback?.mapFlagUnsetCount ?? 0,
         };
         gaps = [];
-        before = last;
+        // one that came and went before the pack showed knew no more than this one
+        before ??= last;
         diedAt = null;
     };
     /** `s` with the server's word of a death that came while no client was there. */
@@ -142,7 +143,7 @@ export function clientClock(pin: (s: BotWorldState) => BotWorldState, now = () =
         if (before && diedUnseen(before, s)) {
             diedAt = s.tick;
             before = null;
-        } else if (before && s.tick - before.tick > missed + DIED_UNSEEN_TICKS) before = null;
+        } else if (before && s.tick - by.since > DIED_UNSEEN_TICKS) before = null;
         if (diedAt === null || s.tick - diedAt > UNSEEN_DEATH_TICKS) return s;
         const message = {
             type: GAME_MESSAGE_SYSTEM,
@@ -166,8 +167,9 @@ export function clientClock(pin: (s: BotWorldState) => BotWorldState, now = () =
         read(s) {
             if (s === raw && out) return out;
             if (raw && out) {
-                // the numbers of its publications tell a new client from a last one hardly older
-                const back = s.tick < raw.tick || (s.revision ?? Infinity) < (raw.revision ?? 0);
+                // The numbers of its publications tell a new client from a last one hardly older: a client gives each
+                // number once, so the last one again with something else in it is another client's.
+                const back = s.tick < raw.tick || (s.revision ?? Infinity) <= (raw.revision ?? -1);
                 if (kept.some(k => k !== s && same(k, s))) return out;
                 if (back) {
                     if (!usable(s)) return out;

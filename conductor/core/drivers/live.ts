@@ -80,6 +80,10 @@ export function nextPinned(sdk: BotSDK, ms: number): Promise<BotWorldState> {
     });
 }
 
+/** The gateway's answer while no game client plays the bot (server/gateway/gateway.ts): nothing was sent. */
+const noClient = (v: ActionResult | NearbyLoc[]): v is ActionResult =>
+    !Array.isArray(v) && !v.success && v.message === 'Bot not connected';
+
 interface Pending {
     promise: Promise<BotWorldState>;
     resolve(state: BotWorldState): void;
@@ -290,11 +294,19 @@ export class LiveDriver implements Driver {
                 });
             const give = () => lost !== undefined && told(lost);
             if (lost !== undefined) this.unanswered.add(give);
-            answer.then(told, e =>
-                once(() => {
-                    if (id !== undefined) this.recorder?.failed(id, e);
-                    reject(e);
-                }),
+            answer.then(
+                v => {
+                    if (!noClient(v)) return told(v);
+                    // As in an outage (`lost`): said once there is a newer state to choose on.
+                    const unsent = { ...v, message: `${v.message}: not sent`, reason: 'disconnected' };
+                    const say = () => told(unsent);
+                    nextPinned(this.sdk, this.stallMs).then(say, say);
+                },
+                e =>
+                    once(() => {
+                        if (id !== undefined) this.recorder?.failed(id, e);
+                        reject(e);
+                    }),
             );
         });
     }

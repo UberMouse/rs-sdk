@@ -710,6 +710,35 @@ describe('another game client in the middle of a run', () => {
         d.close();
     });
 
+    test('one at the very tick and number of the last is noticed too', async () => {
+        const fake = new FakeSdk();
+        const d = driverOn(fake);
+        fake.publish({ ...worldState(82), revision: 80 });
+        fake.publish({ ...worldState(2), revision: 1 });
+        fake.sendWalk = () => new Promise(() => {});
+        const sent = d.send(WALK);
+        fake.publish({ ...worldState(2, { hp: 9 }), revision: 1 });
+        expect(await sent).toMatchObject({ success: false, reason: 'disconnected' });
+        d.close();
+    });
+
+    test('what the gateway had no client for is lost with the line, said on a newer state', async () => {
+        const fake = new FakeSdk();
+        const d = driverOn(fake);
+        fake.publish(worldState(9));
+        fake.sendWalk = async () => ({ success: false, message: 'Bot not connected', reason: 'error' });
+        const sent = d.send(WALK);
+        await macrotask();
+        expect(await Promise.race([sent, 'open'])).toBe('open');
+        fake.publish(worldState(2));
+        expect(await sent).toMatchObject({
+            success: false,
+            reason: 'disconnected',
+            message: expect.stringContaining('not sent'),
+        });
+        d.close();
+    });
+
     test('an answer reaches the caller in the turns one await takes, as in a replay', async () => {
         const fake = new FakeSdk();
         const d = driverOn(fake);

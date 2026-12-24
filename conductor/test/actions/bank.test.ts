@@ -940,6 +940,19 @@ describe('transfer', () => {
         expect([...perTick.values()]).toEqual([20, 4, 1]);
     });
 
+    test('what was lost with the game client goes to the next one', async () => {
+        let lost = 0;
+        const { result } = await runOp(carrying.series(1), ctx => deposit(ctx, LOGS), {
+            respond: a =>
+                a.type === 'bankDeposit' && lost++ === 0
+                    ? { success: false, message: 'Bot not connected: not sent', reason: 'disconnected' }
+                    : undefined,
+            react: bankWorld,
+        });
+        expect(result).toMatchObject({ ok: true });
+        expect(lost).toBe(2);
+    });
+
     test('a move the game refuses is not sent again', async () => {
         const full = trip.tick(1).message("You don't have enough inventory space.");
         const { result, sends, driver } = await runOp([trip.build(), full.build()], ctx =>

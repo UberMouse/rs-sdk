@@ -582,8 +582,10 @@ export function* transfer(ctx: ActionContext, moves: readonly Move[], opts: Tran
                 }
                 // Nothing left the client: waiting would only time out.
                 if (owners.every((_, i) => !results[i]!.success)) {
+                    // Lost with the line or the game client: what is still to go goes to the next one.
+                    stop = !owners.every((_, i) => results[i]!.reason === 'disconnected');
+                    if (!stop) yield* ticks(1);
                     s = ctx.state();
-                    stop = true;
                     break;
                 }
                 const wentBehind: BotAction[] = [];
