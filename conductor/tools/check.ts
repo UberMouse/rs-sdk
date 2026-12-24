@@ -7,7 +7,9 @@
 //       [--files [f ...]]   only the test files named, or those that import a file named (default: what is uncommitted
 //                           or, with nothing uncommitted, all this branch changed); no whole check
 //       [--base <ref>]      compare with this ancestor; nearer than the one found here, it makes no whole check
-//       [--again]           run it although the answer is on record, and every test of it, passed before or not
+//       [--again]           run it although the answer is on record, and every test of it, passed before or not.
+//                           --full-routes --again is what a new `main` and the real run need: compared with the last
+//                           commit that had such a run, or every test
 //       [--apart]           in a checkout of its own also when this worktree is on it, whatever is uncommitted here
 //       [--first]           to the front of the queue: only for a check that holds up a landing
 //   bun conductor/tools/check.ts --show <commit|.>   what is on record for it; runs nothing
@@ -46,6 +48,7 @@ import {
     judge,
     merged,
     missing,
+    notForMain,
     type Plan,
     planCheck,
     planFiles,
@@ -181,6 +184,15 @@ function baseOf(subject: Subject, given: string | undefined, records: readonly C
     return { ...chooseBase([base], records, base), whole: false, counts: !found.whole && isAncestor(base, found.base) };
 }
 
+/** The commit a full run compares with: the nearest that had one itself, else every test runs. */
+function fullBase(subject: Subject, records: readonly CheckRecord[]): Base {
+    const from = subject.commit ?? git('rev-parse', 'HEAD');
+    const ancestors = lines(git('rev-list', '--first-parent', '-n', '100', from)).slice(subject.commit ? 1 : 0);
+    const full = records.filter(r => r.full);
+    const base = chooseBase(ancestors, full, ancestors[0] ?? from);
+    return { ...base, whole: !base.checked, counts: true };
+}
+
 function findBase(subject: Subject, records: readonly CheckRecord[]): Base {
     const from = subject.commit ?? git('rev-parse', 'HEAD');
     const trunk = ['next', 'main'].find(b => commitOf(git, b));
@@ -247,7 +259,10 @@ async function runTests(todo: Plan, ran: Ran, log: string, first: boolean, again
     const files = new Files(root, keptDir(git));
     const figures = readFigures(figuresDir(git));
     const wrong = wrongPass(files.dir);
-    if (wrong) say(`KEPT PASSES ARE NOT USED, one was wrong. Find out why, then remove ${files.dir}/WRONG:\n${wrong}`);
+    if (wrong)
+        say(
+            `KEPT PASSES ARE NOT USED, one was wrong. The conductor reads why, then removes ${files.dir}/WRONG:\n${wrong}`,
+        );
     const passed = new Set(again || wrong ? [] : testsOf(todo).filter(t => passedAt(files, t)));
     const sample = sampleOf([...passed], t => figuresOf(figures, t).seconds, Math.random);
     for (const t of sample) passed.delete(t);
@@ -301,7 +316,7 @@ async function runTests(todo: Plan, ran: Ran, log: string, first: boolean, again
         label: `check-${root.split('/').at(-1)}`,
         first,
         held: held(),
-        env: ENV,
+        env: { ...ENV, ...(again && { RS_FULL_RUN: '1' }) },
     };
     await runShards(shardsOf(tests, figures), {
         ...how,
@@ -442,6 +457,7 @@ async function main(): Promise<number> {
     let plan: Plan;
     let base: string | undefined;
     let grounded = false;
+    let full = false;
     let notes: string[] = [];
     let checkout: Checkout | undefined;
     if (values.files) {
@@ -472,7 +488,9 @@ async function main(): Promise<number> {
         const elsewhere = git('rev-parse', 'HEAD') !== subject.commit && filesNow().state.key !== subject.state.key;
         if (subject.commit && ref !== '.' && (values.apart || elsewhere)) checkout = goApart(subject.commit);
         requireFiles(subject, ref);
-        const from = baseOf(subject, values.base, readRecords(dir));
+        full = values['full-routes'] === true && values.again === true && !values.base;
+        const records = readRecords(dir);
+        const from = full ? fullBase(subject, records) : baseOf(subject, values.base, records);
         if (from.counts) base = from.base;
         grounded = from.whole || from.grounded;
         const changed = changedSince(from.base, subject.tree);
@@ -514,7 +532,14 @@ async function main(): Promise<number> {
             if (!isEmpty(missing(plan, sum))) {
                 delete sum.base;
                 delete sum.grounded;
-            } else if (base) Object.assign(sum, { base, notes, grounded: grounded || now?.grounded === true });
+                delete sum.full;
+            } else if (base)
+                Object.assign(sum, {
+                    base,
+                    notes,
+                    grounded: grounded || now?.grounded === true,
+                    ...(full && { full }),
+                });
             return sum;
         });
     prune(keptDir(git), Date.now());
@@ -523,7 +548,7 @@ async function main(): Promise<number> {
         noteCheck(git, subject.commit);
         if (stoppedEarly(record)) say('no test is run while types or lint are red');
         say(
-            `${verdictOf(record)}, ${Math.round(ran.seconds)} s of running in ${Math.round((performance.now() - began) / 1000)} s. Record ${at}${isEmpty(todo) ? '' : `, full output ${log}`}`,
+            `${verdictOf(record)}, ${Math.round(ran.seconds)} s of running in ${Math.round((performance.now() - began) / 1000)} s. Record ${at}${isEmpty(todo) ? '' : `, full output ${log}`}${notForMain(record)}`,
         );
         return hasFailed(record) || !isEmpty(missing(plan, record)) ? 1 : 0;
     };

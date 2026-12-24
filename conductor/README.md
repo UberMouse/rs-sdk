@@ -57,8 +57,10 @@ looked for and environment variable it asked for, the lockfile, the installed pa
 used module the tests that enter what was edited. What the trace writes down was held against `strace` on some 90 test
 files (24 Dec 2026): no read was missed. Not kept: a test that starts another program. Not seen: the clock, chance, a
 server. So each check runs some kept passes again, about 20 seconds of them; one that fails twice is said
-loudly, and no kept pass is used until somebody has found out why and removed `test-kept/WRONG`. `--again` uses none and
-watches nothing: for the full run before a real run (`check.ts <commit> --full-routes --again`).
+loudly, and no kept pass is used until the conductor has read why and removed `test-kept/WRONG`. Kept passes are for
+changes and batches on their way to `next`. A new `main` and the real run always need `check.ts <commit> --full-routes --again`:
+it uses none, watches nothing, compares with the last commit that had such a run (every test if none had) and sets
+`RS_FULL_RUN`, by which a test that takes a sample takes all. A check and `land.ts` say so when what they made is not that.
 It does not run the world check (`verify:conductor`), the integration tests or the engine's own tests, and says when a
 change touches the server.
 

@@ -119,7 +119,12 @@ export interface NextNote {
     next: string;
     at: string;
     /** The check of `next` itself, on these very files; null until one is made. */
-    checked: { at: string; passed: boolean; failures: string[] } | null;
+    checked: {
+        at: string;
+        passed: boolean;
+        failures: string[];
+        /** Enough for a new `main`. */ forMain: boolean;
+    } | null;
     /** The newest commit of `next` that passed a whole check, and the merges since. */
     lastGood: { commit: string; at: string } | null;
     uncheckedSince: string[];
@@ -153,7 +158,12 @@ export function nextNote(old: NextNote | undefined, facts: NextFacts, now?: Land
         next: facts.next,
         at: facts.at,
         checked: own
-            ? { at: own.at, passed: !hasFailed(own), failures: own.failures.map(f => `${f.file} > ${f.name}`) }
+            ? {
+                  at: own.at,
+                  passed: !hasFailed(own),
+                  failures: own.failures.map(f => `${f.file} > ${f.name}`),
+                  forMain: own.full === true && !hasFailed(own),
+              }
             : null,
         lastGood: good < 0 ? null : { commit: facts.line[good]!, at: of(facts.line[good]!)!.at },
         uncheckedSince: landed.filter(l => since.includes(l.merge)).map(l => `${l.merge.slice(0, 9)} ${l.line}`),

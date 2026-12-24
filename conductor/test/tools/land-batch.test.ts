@@ -100,13 +100,14 @@ test('the red one and the one in conflict are left out, the rest lands as it was
     expect(run.said).toMatch(/left out \w+ \(clash\): conflicts in conductor\/lib\/a\.ts/);
     expect(run.said).toMatch(/left out \w+ \(bad\): red with it: conductor\/test\/lib\/a\.test\.ts/);
     expect(run.said).toMatch(/landed 3 of 5/);
+    expect(run.said).toContain('before next becomes main: check.ts next --full-routes --again');
     expect(run.code).toBe(1);
     const landed = git('log', '--first-parent', '--format=%s', `${main}..next`).split('\n');
     expect(landed).toEqual(['merge: the last (last)', 'merge: the two (two)', 'merge: the one (one)']);
     expect(git('rev-parse', 'main')).toBe(main);
     expect(gitIn(join(box, 'next'))('status', '--porcelain')).toBe('');
     const note = JSON.parse(readFileSync(join(home, '.durable-state/next.json'), 'utf8')) as NextNote;
-    expect(note).toMatchObject({ next: next(), checked: { passed: true }, uncheckedSince: [] });
+    expect(note).toMatchObject({ next: next(), checked: { passed: true, forMain: false }, uncheckedSince: [] });
     expect(note.landed.map(l => l.objective)).toEqual(['last', 'two', 'one']);
 }, 60_000);
 

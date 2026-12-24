@@ -30,9 +30,10 @@ test("world.json's nearest is what distance.ts computes from its graph", () => {
 
 test('searching contexts in full finds what the improvement-only searches find', () => {
     // Every sink, and every 20th of the other sites: 76 of the 184 contexts on 2026-12-24. All of them took 100 s more
-    // and never differed; distance.test.ts compares the two searches on every scenario it has.
+    // and never differed, so only
+    // the run before a new main takes them (check.ts --full-routes --again); distance.test.ts compares the two searches on every scenario it has.
     const some = world.sites.filter(s => SINK.has(s.kind));
-    some.push(...world.sites.filter(s => !SINK.has(s.kind)).filter((_, i) => i % 20 === 0));
+    some.push(...world.sites.filter(s => !SINK.has(s.kind)).filter((_, i) => process.env.RS_FULL_RUN || i % 20 === 0));
     const full = nearestSinks(graph, some, { full: true, context }).nearest;
     expect(full.size).toBeGreaterThan(200);
     for (const [id, found] of full) expect([id, found]).toEqual([id, nearest.get(id)!]);

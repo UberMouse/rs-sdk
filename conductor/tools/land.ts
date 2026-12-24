@@ -14,7 +14,7 @@
 // branch, never pushes and deletes nothing.
 //
 // `--check` makes the check itself (check.ts --apart), of the commit and then of its merge with `next`, and lands that
-// very merge when both passed. It prints one line. A conflict shows before anything is run. One landing is on at a time and
+// very merge when both passed. It prints one line, and what a new `main` still needs. A conflict shows before anything is run. One landing is on at a time and
 // a second waits for it; had `next` moved all the same, by hand, it is refused and wants to be called again.
 //
 // `--batch` merges them one on the other, makes one whole check of the last merge and lands them all. What fails is run
@@ -39,9 +39,20 @@ import {
     stateOf,
 } from './lib/check-store';
 import { writeNextNote } from './lib/next-note';
-import { batchOf, firstRed, journalLine, type Landing, mergeMessage, refusal, reviewFields } from './lib/land';
+import {
+    batchOf,
+    firstRed,
+    journalLine,
+    type Landing,
+    mergeMessage,
+    type NextNote,
+    refusal,
+    reviewFields,
+} from './lib/land';
 
 const BRANCH = 'next';
+
+const NOT_FOR_MAIN = `; before ${BRANCH} becomes main: check.ts ${BRANCH} --full-routes --again`;
 
 /** How long a landing waits for the one before it, whose checks may wait for the queue: a day. */
 const TURN_MS = 24 * 60 * 60_000;
@@ -235,10 +246,11 @@ function landBatch(git: Git, batch: readonly Landing[]): number {
             const check = `${verdictOf(record!)} in a batch${again} ${record!.at}`;
             file = writeNextNote(git, { at, commit, merge: head, objective, line, verdict, check });
         }
-        const { checked } = JSON.parse(readFileSync(file, 'utf8')) as { checked: unknown };
+        const { checked } = JSON.parse(readFileSync(file, 'utf8')) as NextNote;
+        const more = checked?.forMain ? '' : NOT_FOR_MAIN;
         const lacks = checked ? '' : `, but ${BRANCH} had no whole check before it: check.ts ${BRANCH}`;
         console.log(
-            `landed ${chain.length} of ${batch.length} as ${tip.merge.slice(0, 9)} on ${BRANCH}; checked together, passed${again}${lacks}`,
+            `landed ${chain.length} of ${batch.length} as ${tip.merge.slice(0, 9)} on ${BRANCH}; checked together, passed${again}${lacks}${more}`,
         );
         return left ? 1 : 0;
     }
@@ -305,12 +317,13 @@ function land(git: Git, landing: Landing, check: boolean): number {
         verdict: landing.verdict,
         check: landing.unchecked === undefined ? `${verdictOf(record!)} ${record!.at}` : `none: ${landing.unchecked}`,
     });
-    const { checked } = JSON.parse(readFileSync(file, 'utf8')) as { checked: unknown };
+    const { checked } = JSON.parse(readFileSync(file, 'utf8')) as NextNote;
+    const more = checked?.forMain ? '' : NOT_FOR_MAIN;
     const landed = `landed ${short} as ${head.slice(0, 9)} on ${BRANCH}`;
     const again = `cd ${git('rev-parse', '--show-toplevel')} && bun conductor/tools/check.ts HEAD`;
     if (check) {
         const lacks = checked ? '' : `, but ${BRANCH} had no whole check before it: ${again}`;
-        console.log(`${landed}; checked as merged, passed${lacks}`);
+        console.log(`${landed}; checked as merged, passed${lacks}${more}`);
     } else console.log(`${landed}; ${file}${checked ? '' : `\nnot checked as merged: ${again}`}`);
     return 0;
 }
