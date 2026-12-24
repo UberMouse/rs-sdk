@@ -113,8 +113,9 @@ for (const leg of legs) {
     console.log(line(first));
     const plays = [first];
     if (suspect(first)) {
-        plays.push(await play(leg));
-        console.log(`${line(plays[1])} (second play)`);
+        const again = await play(leg);
+        plays.push(again);
+        console.log(`${line(again)} (second play)`);
     }
     bad ||= plays.some(p => !p.goal || p.deaths > 0);
 }
