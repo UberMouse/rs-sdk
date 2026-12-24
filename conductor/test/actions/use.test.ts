@@ -60,6 +60,18 @@ describe('useItemOnItem', () => {
         expect(fresh.result).toEqual({ ok: true });
     });
 
+    test.each([true, false])('a block is not evidence (in combat: %p)', async inCombat => {
+        const states = [fletcher.build(), playing(fletcher.player({ inCombat }).tick(2), 378)];
+        const { result } = await runOp(states, ctx => useItemOnItem(ctx, feathers!, shafts!));
+        expect(result).toMatchObject({ ok: false, reason: 'timeout' });
+    });
+
+    test('a swing out of a fight is evidence', async () => {
+        const states = [fletcher.build(), playing(fletcher.tick(2), 390)];
+        const { result } = await runOp(states, ctx => useItemOnItem(ctx, feathers!, shafts!));
+        expect(result).toEqual({ ok: true });
+    });
+
     test('"Nothing interesting happens." ends it at once; an older one does not count', async () => {
         const old = nothing(fletcher);
         const { result, driver } = await runOp([old.build(), nothing(old.tick(3)).build()], ctx =>

@@ -35,6 +35,12 @@ export const Params = z.object({
         .describe(
             'Names to keep, or an intent (`{ best: "axe" }`: the best one held stays, a worse one in the pack is banked): deposits every inventory item whose exact name (whole name, case-insensitive) is not listed, so tools stay. Worn gear is untouched.',
         ),
+    toEat: z
+        .boolean()
+        .default(false)
+        .describe(
+            'What it withdraws is eaten beside the bank by the run after it: at the counter the low-HP guard does not eat from the first piece on, shutting the bank on the rest, while nothing hits the bot. Only withdrawals by name go with it.',
+        ),
     toRead: z
         .boolean()
         .default(false)
@@ -83,6 +89,12 @@ export const Params = z.object({
                         .describe(
                             'Take the lesser of `count`, what the open bank lists (a same-trip deposit of the item counts) and what the inventory can take (its free slots; a stackable item per the obj configs needs one free slot, or none if a stack is held). An item the bank holds none of, or that has no room, is skipped, not a failure; a short or skipped entry is named in the done reason.',
                         ),
+                    leave: z
+                        .number()
+                        .int()
+                        .positive()
+                        .optional()
+                        .describe('How many stay in the bank, by what it lists when open. Only with `upTo`.'),
                     fillTo: z
                         .object({
                             items: z
@@ -162,6 +174,7 @@ export type Operation =
           count: number;
           ids?: number[];
           upTo: boolean;
+          leave?: number;
           fillTo?: { items: string[]; count: number };
       }
     | { kind: 'kit'; kit: { item: string | Intent; count: number; optional: boolean }[]; keep: string[] };

@@ -5,7 +5,7 @@ import { type PlanResult, type PlanView, type Predicate, PREP_END_CODES } from '
 import { type Reads, recordReads } from './plan/view';
 import { WAY_OUT_PREP_NAME } from './purse';
 import { LEFT_MS } from './restock';
-import type { LegSpec, RouteDef } from './route';
+import type { Leg, LegSpec, RouteDef } from './route';
 import { untilOf } from './route-coins';
 import { nextLeg } from './route-start';
 import { known } from './route-view';
@@ -16,6 +16,9 @@ export interface RunOf {
     leg: LegSpec;
     prepFor?: string;
 }
+/** The plan ended for want of what one of the leg's preps brings (PrepLeg.brings). */
+export const isShortEnd = (leg: Leg | LegSpec, r: PlanResult): boolean =>
+    r.deadEnd !== undefined && 'prep' in leg && !!leg.prep?.some(p => p.brings === r.deadEnd);
 /** A run's row name: the leg's, `<leg>/<prep>` for a prep. */
 export const rowName = (run: RunOf) => (run.prepFor ? `${run.prepFor}/${run.leg.name}` : run.leg.name);
 
@@ -48,6 +51,8 @@ export interface LegFailure {
      * leg is done or its plan changed. On the leg's own row, whatever ended.
      */
     relogged?: true;
+    /** It ended short of what a prep of the leg brings (PrepLeg.brings), with no XP: a later run that makes some clears it (madeWay). */
+    short?: true;
     /** It failed at a counter for what is sold out there, its waits logged out used up: this once is enough to refuse it. */
     waitsUsed?: true;
     /**
@@ -230,6 +235,8 @@ export interface FailureBook {
      * `relogs`: it ended so and has had no new login for it (LegFailure.relogged). Not for a kill or a cap, which are no failures.
      */
     noteEnd(run: RunOf, r: PlanResult, waitsUsed: boolean): Promise<{ record: LegFailure; relogs: boolean } | null>;
+    /** The leg ended short again but has made XP: a short end on its record is no longer one of a row. Another failure stays. */
+    madeWay(run: RunOf): Promise<void>;
     /**
      * Notes a prep that ended `done` with its `until` unmet (noteEnd cleared its row as done: `prev` is the record from
      * before the run). The same end with the pack and the `until`'s reads as they were counts as noteEnd's repeat; a
@@ -343,6 +350,7 @@ export function failureBook(o: {
                 reason,
                 count,
                 progressedRuns: (same ? (prev.progressedRuns ?? 0) : 0) + (progressed ? 1 : 0),
+                ...(isShortEnd(run.leg, r) && { short: true as const }),
                 ...(waitsUsed && { waitsUsed }),
                 ...((relogs || spent) && !run.prepFor && { relogged: true as const }),
                 ...(refusedTill !== undefined && { refusedTill }),
@@ -353,6 +361,12 @@ export function failureBook(o: {
             await set(row, record);
             if (relogs && run.prepFor) await spendLogin(run.prepFor, r.runId);
             return { record, relogs };
+        },
+        async madeWay(run) {
+            const row = rowName(run);
+            const rec = records.get(row);
+            // the new login stays spent till the leg is done
+            if (rec?.short) await set(row, rec.relogged ? { ...rec, count: 0, progressedRuns: 0 } : null);
         },
         async noteUnmet(run, r, prev, view, excused) {
             const row = rowName(run);

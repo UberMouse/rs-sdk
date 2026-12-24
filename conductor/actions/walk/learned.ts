@@ -3,6 +3,8 @@ import type { BotWorldState } from '../../../sdk/types';
 import { actName } from '../../../wiki/world/reach';
 import { questProgress } from '../../lib/quests';
 import { countItems, findSkill } from '../../lib/util';
+import { sameTile, type Tile } from '../../lib/connectors';
+import { log, type Op } from '../../core/op';
 import type { Hop, Move } from '../../lib/walk-graph';
 import type { ActionContext, CastRule, WalkSpells } from '../context';
 import { type TeleportName, TELEPORTS } from '../teleport';
@@ -67,6 +69,25 @@ export function giveUp(h: Extract<Hop, { kind: 'cross' | 'bank' | 'spell' }>, re
     if (h.kind === 'cross') rec.avoid.set(moveKey(h.move), why);
     else if (h.kind === 'spell') rec.avoid.set(spellKey(h.spell), why);
     else for (const w of h.withdraw) rec.absent.add(w.obj);
+}
+
+/** Notes a way given up on because the bot stuck on the walk to it, for `retryStuck`. */
+export function noteStuck(ctx: ActionContext, h: Extract<Hop, { kind: 'cross' }>): void {
+    const { stuck } = runMemory(ctx);
+    const p = ctx.state().player;
+    const key = moveKey(h.move);
+    if (p && !stuck.has(key))
+        stuck.set(key, { name: hopName(h), at: { level: p.level, x: p.worldX, z: p.worldZ }, again: false });
+}
+
+/** Lets the walk plan again, once a run, by each way it stuck on the walk to, now that the bot stands elsewhere. */
+export function* retryStuck(ctx: ActionContext, rec: Learned, here: Tile): Op<void> {
+    for (const [key, stuck] of runMemory(ctx).stuck) {
+        if (stuck.again || sameTile(stuck.at, here)) continue;
+        stuck.again = true;
+        rec.avoid.delete(key);
+        yield* log(`walk: planning by the ${stuck.name} again, from (${here.x}, ${here.z})`);
+    }
 }
 
 /** The run's give-ups, which every walk of it plans without; a refused spell is back once what it lacked reads differently. */

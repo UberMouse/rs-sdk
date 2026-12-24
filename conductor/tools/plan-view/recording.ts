@@ -10,6 +10,7 @@ interface Patch {
     player?: { worldX: number; worldZ: number; hp: number; maxHp: number } | null;
     skills?: { name: string; baseLevel: number; experience: number }[];
     inventory?: { name: string; count: number }[];
+    prayers?: { prayerPoints: number };
 }
 
 export const newSeen = (): Seen => ({
@@ -19,6 +20,7 @@ export const newSeen = (): Seen => ({
     z: 0,
     hp: 0,
     maxHp: 0,
+    prayer: 0,
     xp: {},
     levels: {},
     pack: {},
@@ -39,6 +41,7 @@ function apply(seen: Seen, d: Patch): void {
         seen.hp = d.player.hp;
         seen.maxHp = d.player.maxHp;
     }
+    if (d.prayers) seen.prayer = d.prayers.prayerPoints;
     for (const { name, baseLevel, experience } of d.skills ?? []) {
         const before = seen.xp[name];
         // a login in between shows no skills for a tick, or zeros: neither is a rise when they are back

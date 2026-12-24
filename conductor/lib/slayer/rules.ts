@@ -34,7 +34,7 @@ import { type Account, accountOf } from '../account';
 import { legEstimator } from '../detour';
 import { isPoisoned, poisonedAt } from '../poison';
 import { exactName, findSkill, INVENTORY_SLOTS } from '../util';
-import { type Way, wayHp, wayLeast, wayShort } from '../way';
+import { BLACK_DRAGONS_WAY, BLUE_DRAGONS_WAY, type Way, wayHp, wayLeast, wayProtected, wayShort } from '../way';
 import { fightFood, HALE_FOOD, HALE_HP_SHARE, reserveHp, RESERVE_BITE } from './food-floor';
 import { spareRunes, TELEPORT_RUNES } from './runes';
 import { UNDERGROUND_Z, ZANARIS_AREA } from '../connectors';
@@ -98,7 +98,9 @@ import {
     ROOM_LOOT,
     slayerLoot,
     type SlayerSpot,
+    targetsOf,
     TURAEL_KINDS,
+    WHIP,
     UNFIGHTABLE_KINDS,
 } from './spots';
 
@@ -339,20 +341,13 @@ const flickReady = (attack: SlayerSpot['attack'], v: PlanView) => {
  */
 const PRAYER_SET_FLICK = true;
 const ULTIMATE_STRENGTH = { prayer: 'Ultimate Strength', level: 31 };
-/**
- * Incredible Reflexes as a third, flicked behind the swing: tested, not part of the plan. Hellhounds without potions, 2026-12-23, three
- * runs each: 59.6, 59.0 and 61.2 ticks a kill against 63.5, 63.1 and 62.2 with two. Before it is turned on: the flick leaves the bot
- * without a target for a tick, which the plan's fight reads as its end (`until`) and stops for a dose with the hound still on it.
- */
-const THIRD_PRAYER = false;
-const INCREDIBLE_REFLEXES = { prayer: 'Incredible Reflexes', level: 34 };
 /** The prayers of a fight at the spot. None behind a fence, where nothing hits the bot and none helps a bow. */
 export const fightPrayers = (s: SlayerSpot, v: PlanView) => (s.shoot ? {} : prayerParams(s.attack, v));
 /** The combat params of the prayers a melee fight runs on: the one place that names them. With no protection that works, the attack prayers alone. */
 export const prayerParams = (attack: SlayerSpot['attack'], v: PlanView) => {
     const protection = protectionOf(attack);
     if (!protection || !flickReady(attack, v)) return attackPrayers(v);
-    const offensive = [...(PRAYER_SET_FLICK ? [ULTIMATE_STRENGTH] : []), ...(THIRD_PRAYER ? [INCREDIBLE_REFLEXES] : [])]
+    const offensive = (PRAYER_SET_FLICK ? [ULTIMATE_STRENGTH] : [])
         .filter(p => v.level('Prayer') >= p.level)
         .map(p => p.prayer);
     return { flick: protection.prayer, prayers: [protection.prayer, ...offensive] };
@@ -415,6 +410,11 @@ export const SLAYER_ALERTS = {
 export const RUNE_TRIP_FAILED = 'runeTripFailed';
 /** Pack slots a restock leaves free: the Enchanted gem a lost task is replaced with and one piece of Slayer gear bought at the master. */
 const RESERVED_SLOTS = 2;
+/** What the regear phase counts when a piece would not go on: a whip is then no reason to end a fight. */
+export const REGEAR_FAILED = 'regearFailed';
+/** A dropped whip to put on over the weapon worn; not once that failed. */
+const whipDue = (v: PlanView): boolean =>
+    v.count(REGEAR_FAILED) === 0 && v.inv(WHIP) > 0 && v.worn(WHIP) === 0 && toWield(OWN_WEAPON, v) === WHIP;
 /** What leave-cast counts when an Ardougne cast failed (it also needs the Plague City scroll read, which `questDone` cannot show): not tried again. */
 export const ARDOUGNE_CAST_FAILED = 'ardougneFailed';
 /** The teleports a bot leaves a finished spot by, with the quest one needs. */
@@ -715,7 +715,10 @@ const baseFood = (s: SlayerSpot, v: PlanView) => {
 };
 /** Fish the fight at the spot goes on with: fewer than it starts with for a hale bot no hit gets through to, as only loot has taken them. */
 const leaveFood = (s: SlayerSpot, v: PlanView, min: number) => {
-    const spared = s.quest === undefined && s.toll === undefined && s.ladder === undefined && flickReady(s.attack, v);
+    // The way out leads through the hazard again: with neither the points nor the shield for it, it is made on food.
+    const wayOut = s.way === undefined || wayProtected(v.state, s.way);
+    const spared =
+        s.quest === undefined && s.toll === undefined && s.ladder === undefined && wayOut && flickReady(s.attack, v);
     const hale = v.within(s.area) && !poisonedNow(v) && v.hp.current >= HALE_HP_SHARE * v.hp.max;
     return spared && hale ? Math.min(min, HALE_FOOD) : min;
 };
@@ -739,6 +742,12 @@ const sureOnly = (s: SlayerSpot, v: PlanView) =>
     !TURAEL_KINDS.includes(s.key) && (s.sureFood === true || (npcMaxHit(s.target) ?? 0) > v.level('Hitpoints') / 5);
 /** The sure food such a spot wants in the pack and the bank before kebabs may make up a trip's food. */
 const tripFloor = (s: SlayerSpot, v: PlanView) => Math.max(MIN_TRIP_FISH, minFood(s, v));
+/** The food a trip is begun with at the least, pack and bank together. */
+const tripNeed = (s: SlayerSpot | undefined, v: PlanView) =>
+    // Where only the fish count they are over the trip's floor, which can be under the spot's `min` (a flicked fight).
+    s && fishOnly(s, v)
+        ? { item: SURE_FOOD, count: tripFloor(s, v) }
+        : { item: ANY_FOOD, count: Math.max(MIN_TRIP_FISH, s?.food.min ?? 0) };
 const kebabsOwned = (v: PlanView) => v.inv(KEBAB) + (v.bank(KEBAB) ?? 0) > 0;
 /** A bank never seen open counts as enough. */
 const enoughFish = (s: SlayerSpot, v: PlanView) =>
@@ -778,7 +787,9 @@ const staffWieldable = (v: PlanView) => {
 export const onMe = (v: PlanView, name: string, reach: number, flagged = false) =>
     v.attackedBy(name) > 0 || ((!flagged || inCombat(v)) && v.npcs(name, reach) > 0);
 /** The spot's monster is on the bot (beside it, or attacking it). */
-const besideOrAttacking = (s: SlayerSpot, v: PlanView) => onMe(v, s.target, 3);
+const besideOrAttacking = (s: SlayerSpot, v: PlanView) => targetsOf(s).some(name => onMe(v, name, 3));
+/** One of the spot's monsters attacks the bot. */
+const attackedAt = (s: SlayerSpot, v: PlanView) => targetsOf(s).some(name => v.attackedBy(name) > 0);
 /** The arrows a restock takes for a shot spot's task. */
 const arrowsFor = (shoot: Shoot, v: PlanView) => shoot.arrowsPerKill * (v.slayer?.left ?? 0);
 /**
@@ -1033,7 +1044,11 @@ const POISON_ON_THE_WAY = 40;
 const wayFood = (s: SlayerSpot, v: PlanView) =>
     s.way ? Math.max(0, wayHp(v.state, s.way) - v.hp.current) + (poisonedNow(v) ? POISON_ON_THE_WAY : 0) : 0;
 /** The dangerous ways of a spec's spots, for its plan (`PlanDef.ways`). */
-export const slayerWays = (spec: SlayerPlanSpec): Way[] => [...new Set(spec.spots.flatMap(s => s.way ?? []))];
+export const slayerWays = (spec: SlayerPlanSpec): Way[] => {
+    const ways = [...new Set(spec.spots.flatMap(s => s.way ?? []))];
+    // Behind the blue dragons are the black ones, off every walk's way: for a bot that is among them already.
+    return ways.includes(BLUE_DRAGONS_WAY) ? [...ways, BLACK_DRAGONS_WAY] : ways;
+};
 /** The rules of one plan's spec. */
 export function slayerRules(spec: SlayerPlanSpec) {
     const spotOf = (v: PlanView): SlayerSpot | undefined => bestSpot(spec.spots, v);
@@ -1084,7 +1099,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
         (FIGHT_PHASES.includes(v.last.phase) || v.last.phase === ANTIDOTE_PHASE) &&
         !(v.last.phase === 'finish' && v.last.code === 'no-attackers' && attackers(v.state).length === 0)
             ? // One that attacks the bot, before one that merely stands beside it.
-              (spec.spots.find(s => !s.ladder && v.attackedBy(s.target) > 0) ??
+              (spec.spots.find(s => !s.ladder && attackedAt(s, v)) ??
               spec.spots.find(s => !s.ladder && besideOrAttacking(s, v)))
             : undefined;
     /** The altar to top the points up at: the one the task's dungeon names, Seers' for a spot banked there (White Wolf Mountain lies between the Fremennik cave and the altar nearest as the crow flies), else the mainland's nearest. */
@@ -1521,10 +1536,8 @@ export function slayerRules(spec: SlayerPlanSpec) {
     };
     /** The pack and the bank together hold too few fish to go out on; a bank never seen open counts as enough. */
     const fishShort = (v: PlanView) => {
-        const s = spotOf(v);
-        // Where only the fish count they are over the trip's floor, which can be under the spot's `min` (a flicked fight).
-        const floor = s && fishOnly(s, v) ? tripFloor(s, v) : Math.max(MIN_TRIP_FISH, s?.food.min ?? 0);
-        return foodN(v) + (bankedFood(v, tripFood(v)) ?? Infinity) < floor;
+        const { item, count } = tripNeed(spotOf(v), v);
+        return v.inv(item) + (bankedFood(v, item) ?? Infinity) < count;
     };
     /** At the bank a restock goes to (or just restocked): where a fish shortage is told. */
     const atRestockBank = (v: PlanView) => {
@@ -1729,7 +1742,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
                     upTo: true,
                     fillTo: { items: [item], count },
                 })),
-                ...potionWithdrawals(potions),
+                ...potionWithdrawals(v, potions),
                 ...(antidoteWanted(v) ? antidoteWithdrawals(v) : []),
                 // before the fish, which would leave it no slot
                 ...gearToFetch(v).map(item => ({ item, count: 1, upTo: true, fillTo: { items: [item], count: 1 } })),
@@ -1801,7 +1814,8 @@ export function slayerRules(spec: SlayerPlanSpec) {
             if (!gear.some(g => used.has(g.item))) return [];
             const occupant = v.state.equipment.find(i => i.slot === WORN_SLOTS[slot]);
             const staffOnly = slot === 'weapon' && occupant !== undefined && MAGE_STAFF.test(occupant.name);
-            if (occupant !== undefined && !staffOnly && !gear.some(g => exactName(g.item).test(occupant.name)))
+            const whip = slot === 'weapon' && whipDue(v);
+            if (occupant !== undefined && !staffOnly && !whip && !gear.some(g => exactName(g.item).test(occupant.name)))
                 return [];
             if (gear.some(g => needed.some(x => x.item === g.item))) return [];
             if (slot === 'weapon' && (inZanaris(v) || zanarisDue(v))) return [];
@@ -1944,6 +1958,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
         zanarisDue,
         staffWieldable,
         regear,
+        whipDue,
         bankCoins,
     };
 }
@@ -1955,6 +1970,14 @@ export function taskRequirement(spec: SlayerPlanSpec): string {
     const never = Object.entries(UNFIGHTABLE_KINDS).map(([k, why]) => `${k}: ${why}`);
     return `a task with ${how} (${spec.spots.map(s => s.key).join(', ')}${never.length ? `; never ${never.join('; ')}` : ''})`;
 }
+
+/** What healing at a bank leaves: a trip's food as `slayerRequires` asks for it, and where kebabs are not food enough the fish. */
+export const tripNeeds =
+    (spec: SlayerPlanSpec) =>
+    (v: PlanView): PlanNeed[] => {
+        const s = bestSpot(spec.spots, v);
+        return [tripNeed(s, v), ...(s && sureOnly(s, v) ? [{ item: SURE_FOOD, count: tripFloor(s, v) }] : [])];
+    };
 
 /** The requirement entries a Slayer plan holds throughout. */
 export function slayerRequires(spec: SlayerPlanSpec, minCombat: number): Record<string, (v: PlanView) => boolean> {

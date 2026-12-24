@@ -59,6 +59,8 @@ const GOES_ON: Record<string, string> = {
     'silver-bar/buy': 'mines the ore and smelts it',
     'silver-bar/bread': "death-plateau buys Tenzing's loaves",
     'gnome-errands/special': "death-plateau throws Harold's dice sober, and fetches one itself when it has lost",
+    'mortton-temple/pool-vials':
+        'the leg ends as it would have; Herblore asks Aemad and Jatix, then goes to Razmire itself',
     'mortton-temple/supplies': 'waits 100 ticks and asks again',
     'fletch-arrows/buy-tips': 'Iron tips to Fletching 40, then willow longbows',
     'ghast-arrows/buy-iron-arrow': 'fewer arrows',
@@ -71,6 +73,7 @@ const GOES_ON: Record<string, string> = {
     'yew-kit/buy': 'the bows without a Nature rune stay banked, and knight-coins steals what they would have paid',
     'guild-natures/buy': 'smithing-furnace makes the bars left',
     'guild-runes-teleport/buy': 'the quest legs walk where they would cast',
+    'guild-runes-early/buy': "part 6's visit asks again",
     'goutweed-potions-slayer/aemad': 'pours its own potions out for the Vials, then Jatix, then Razmire',
     'goutweed-potions-slayer/razmire':
         'brews with the Vials there are; with none it ends shelf-short, for the wait logged out',

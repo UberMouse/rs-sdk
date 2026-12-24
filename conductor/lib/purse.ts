@@ -18,11 +18,11 @@ const coinsOwned = (v: PlanView): number => v.coins + (v.bank('Coins') ?? 0);
 
 /**
  * Pack coins the leg may spend: all of them but what the later legs need and the bank does not hold. With the bank not
- * yet seen, the whole pack: a full shelf is not left for coins that may well be banked.
+ * yet seen, the whole pack: a full shelf is not left for coins that may well be banked. `keep`: for a plan that leaves more.
  */
-export function spendable(v: PlanView): number {
+export function spendable(v: PlanView, keep = v.purse.keep): number {
     if (v.bank('Coins') === undefined) return v.coins;
-    return Math.max(0, Math.min(v.coins, coinsOwned(v) - v.purse.keep));
+    return Math.max(0, Math.min(v.coins, coinsOwned(v) - keep));
 }
 
 /** Coins missing for `cost` with the later legs' kept; of a bank not yet seen neither side is counted. */

@@ -12,7 +12,11 @@ import { findSkill } from '../../lib/util';
 import { type CombatParams } from './params';
 
 /** The names whose hits the fight may take: the target and whatever attacks the bot. */
-const threats = (s: BotWorldState, p: CombatParams) => [p.target, ...attackers(s).map(n => n.name)];
+const threats = (s: BotWorldState, p: CombatParams) => [
+    p.target,
+    ...(p.alsoTargets ?? []),
+    ...attackers(s).map(n => n.name),
+];
 
 /**
  * The fight can go on without its protection prayer: none of its monsters can take the bot from the low-HP line to

@@ -11,11 +11,11 @@ const isUnmeasured = (line: string): boolean => /^WATCHDOG \S+ unmeasured /.test
 
 /**
  * The report of a leg that got nowhere: it died, or played and earned none of the XP it is for. One that was refused its start is
- * no such, nor one at a dead end the route plans for.
+ * no such, nor one at a dead end the route goes on after, or fetches for and plays on (LEG_REFILL).
  */
-const gotNowhere = (line: string): boolean =>
+export const gotNowhere = (line: string): boolean =>
     / ENDED SHORT: (?!0 ticks)/.test(line) &&
-    !/; (plan-(needs|requires)|dead end)\b/.test(line) &&
+    !/; (plan-(needs|requires)|planned dead end)\b/.test(line) &&
     /, none of its XP made|[;:] (died|deaths)\b/.test(line);
 
 /** One message of findings at most this often: one cause shows in several lines. */
@@ -30,6 +30,9 @@ const REPORT_LINES = 15;
 /** The lines of each sort that are kept while nobody can be reached: the latest. */
 export const KEPT_LINES = 40;
 const LINE_CHARS = 500;
+
+/** How a message without a finding begins. */
+export const NOT_URGENT = 'Nothing urgent';
 
 /** What is not sent yet, as it is kept over a restart of the supervisor. */
 export interface Owed {
@@ -102,7 +105,7 @@ export class WakeQueue {
         return [
             findings.length > 0
                 ? `The run of ${this.bot} needs a look (${this.dir}/supervise.log):`
-                : `Nothing urgent from the run of ${this.bot}: legs that ended over their figure or short of their goal, and work that has none (${this.dir}/supervise.log):`,
+                : `${NOT_URGENT} from the run of ${this.bot}: legs that ended over their figure or short of their goal, and work that has none (${this.dir}/supervise.log):`,
             ...latest(findings, WAKE_LINES, this.left.findings),
             ...(findings.length > 0 && reports.length > 0 ? ['Not urgent, since the last message:'] : []),
             ...latest(reports, REPORT_LINES, this.left.reports),

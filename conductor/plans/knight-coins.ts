@@ -6,11 +6,9 @@ import { definePlan, phase } from '@conductor/lib/plan';
 import { bankHp, FOODS, fishPattern, takeFish } from '@conductor/lib/food';
 import bank from '@conductor/tasks/bank';
 import thieving from '@conductor/tasks/thieving';
-import interact from '@conductor/tasks/interact';
-import talk from '@conductor/tasks/talk';
 import { bakerAsked, bakerStop, LOAF_GP } from '@conductor/plans/lib/baker';
 import { KNIGHT_AREA } from '@conductor/plans/lib/knights';
-import { upTo, walk } from '@conductor/plans/lib/phases';
+import { locOp, talkTo, upTo, walk } from '@conductor/plans/lib/phases';
 import { onKaramja } from '@conductor/plans/lib/view';
 import type { PlanView } from '@conductor/lib/plan';
 import { BREAD, IRON_PLATEBODY, YEW_LONGBOW } from '@conductor/plans/lib/named';
@@ -61,10 +59,12 @@ export const knightCoins = (
     name = 'knight-coins',
     { loaf = false } = {},
 ) => {
-    const target = typeof wanted === 'number' ? () => wanted : wanted;
+    // no more than the leg the route plays this one for lacks
+    const target = (v: PlanView) => Math.min(typeof wanted === 'number' ? wanted : wanted(v), v.purse.upTo ?? Infinity);
     const goal = (v: PlanView) => target(v) + (loaf && !bakerAsked(v) && owned(v, BREAD) === 0 ? LOAF_GP : 0);
     return definePlan({
         name,
+        healAtBank: true,
         ...(name === 'knight-coins' && { method: 'knight-ardougne-pickpocket' }),
         description:
             'Knights of Ardougne with banked fish, the weakest first; coins banked at Ardougne South. With Magic 55 and a ' +
@@ -160,20 +160,21 @@ export const knightCoins = (
                         nearArdougne(v) && v.inv(food) === 0 && (v.bank(FOOD[0]!) === undefined || bankHp(v) > 0),
                 },
             ),
-            phase(
-                interact,
-                { target: 'loc', name: '^Gangplank$', option: 'Cross', tile: { x: 2683, z: 3269, level: 1 } },
-                { name: 'disembark', when: onDeck, onFail: 'retry', maxFails: 3 },
+            locOp(
+                'disembark',
+                '^Gangplank$',
+                'Cross',
+                undefined,
+                onDeck,
+                { onFail: 'retry', maxFails: 3 },
+                { tile: { x: 2683, z: 3269, level: 1 } },
             ),
-            phase(
-                talk,
-                {
-                    npc: 'Customs officer',
-                    at: { x: 2772, z: 3228, tolerance: 3 },
-                    choices: ['Can I journey', 'Search away', '^Ok'],
-                    travels: true,
-                },
-                { name: 'sail-to-ardougne', when: v => onKaramja(v), onFail: 'retry', maxFails: 3 },
+            talkTo(
+                'sail-to-ardougne',
+                { npc: 'Customs officer', at: { x: 2772, z: 3228, tolerance: 3 } },
+                v => onKaramja(v),
+                { onFail: 'retry', maxFails: 3 },
+                { choices: ['Can I journey', 'Search away', '^Ok'], travels: true },
             ),
             walk(
                 'to-ardougne',

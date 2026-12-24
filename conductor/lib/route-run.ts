@@ -20,7 +20,7 @@ import { lacksText, refillMs, RESTOCK_CODE, RESTOCK_TRIES, type RestockBook } fr
 import { effectivePlan, type Leg, type LegSpec, type PrepLeg, type RouteDef, taskLegPlan } from './route';
 import type { RouteBankOpen } from './route-bank';
 import { type LegChoice, legChoice, type WaitingLeg } from './route-choice';
-import { coinsAhead, pursePlanned, untilOf } from './route-coins';
+import { coinsAhead, ownedCoins, pursePlanned, untilOf } from './route-coins';
 import { type GoOn, type LegEnd, playOn } from './route-go-on';
 import { isQuest, midQuest } from './route-needs';
 import {
@@ -76,7 +76,7 @@ export interface RouteDeps extends TickRate {
      * The bank as seen open before the route starts (the bank open the caller makes when routeReadsBank), null
      * when not opened. The route owns it from then on: after each run it adds the run's `bankDelta` (the bank changes
      * only while open, so the plan's first sight of it is this record), so a leg `until` on a bank count sees what the
-     * leg banked. A bank first seen inside a run leaves it null: a delta is not a record. The record is only as exact
+     * leg banked. A bank first seen inside a run is taken from `bankSeen`: a delta is not a record. The record is only as exact
      * as the plan's bank memory (the list last seen open): a stack withdrawn in the tick the bank closed can still
      * read as banked.
      */
@@ -98,6 +98,8 @@ export interface RouteDeps extends TickRate {
      * plan is given it.
      */
     oldBank?: ReadonlyMap<string, number>;
+    /** The bank as a run of this route has seen it open, null when none has or it is in doubt: asked while the record is null. */
+    bankSeen?(): ReadonlyMap<string, number> | null;
     /**
      * Runs the leg's plan and returns its own result. A kill mid-leg is not returned here: the caller's signal path
      * prints `soFar` (onKillable) instead, since a plan result ended by a kill would stop the route `failed`.
@@ -106,6 +108,10 @@ export interface RouteDeps extends TickRate {
     runPrep(run: LegRun): Promise<PlanResult>;
     /** Called at each leg or prep end, before anything else runs. A throw is kept as a RESULT warning, not raised. */
     appendJournal(row: RouteLegRow, result: PlanResult): void | Promise<void>;
+    /** The leg of this plan log is over, though its last run failed (metAfterDeath). */
+    legMet?(logFile: string): void | Promise<void>;
+    /** The run of this plan log ended short of what a prep brings, and the route fetches it: called before `appendJournal`. */
+    legRefill?(logFile: string): void | Promise<void>;
     /** The safety epilogue: after a run that did not end `done`, or one that did with the bot under attack. */
     epilogue?(result: PlanResult): void | Promise<void>;
     underAttack?(): boolean;
@@ -189,6 +195,16 @@ const failKind = (s: RouteStatus): RouteStopKind => (s === 'stopped' ? 'cap' : s
 const failReason = (r: PlanResult) => (r.code ? `${r.code}: ${r.reason}` : r.reason);
 /** The plan ended in a dead end the leg goes on after. */
 const passes = (leg: Leg, r: PlanResult) => r.deadEnd !== undefined && !!leg.deadEnds?.includes(r.deadEnd);
+
+/** The plan ended for want of what one of the leg's preps brings (PrepLeg.brings), and that prep is due on `v`. */
+const isShortOf = (leg: Leg, r: PlanResult, v: PlanView) =>
+    r.deadEnd !== undefined && !!leg.prep?.some(p => p.brings === r.deadEnd && known(p.until, v) === false);
+
+/** The short ends in a row without XP that cost no try (isShortOf): one more is a leg that gets nowhere however much is fetched. */
+const FLAT_REFILLS = 1;
+/** Whether a run made the XP its plan is there for: any, of a plan that names no skill. */
+const madeXp = ({ def }: LegRun, r: PlanResult): boolean =>
+    (def.rateSkill ? (r.xpGained[def.rateSkill] ?? 0) : Object.values(r.xpGained).reduce((a, b) => a + b, 0)) > 0;
 
 /** A plan's ran-out end as the route takes it when the leg goes on, for `why`: done, under no code. */
 function legDone(r: PlanResult, why: string): PlanResult {
@@ -409,6 +425,8 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
     // ---- one run of a leg or prep ----
     /** How the leg being played has gone so far. */
     let going: Omit<LegEnd, 'stop'>;
+    /** Its short ends since one of its runs last made XP. */
+    let flatShorts = 0;
     /** The route's `--until` as it applies now, or the reason one is reached. */
     const stopsNow = (s: BotWorldState) => legStops(deps.stops, s, xpBefore, s.tick - startTick);
     /** A spec's own plan, as the route builds it. */
@@ -442,12 +460,18 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
     /**
      * Runs one leg or prep (of `route.legs[index]`) and records it; returns its result and the failure it leaves noted.
      * `unjudged`: it ran out of work and its `until` hangs on the unread bank, so it stays failed, and this ends the
-     * stop's reason. Nothing is awaited between the run's end and its journal line, a bank open included.
+     * stop's reason. `refills`: it ended short of what a prep brings, which is fetched at no cost. Nothing is awaited between the run's end and its journal line, a bank open included.
      */
     const run = async (
         lr: LegRun,
         index: number,
-    ): Promise<{ r: PlanResult; failure: LegFailure | null; unjudged: string; restock?: RouteResult }> => {
+    ): Promise<{
+        r: PlanResult;
+        failure: LegFailure | null;
+        unjudged: string;
+        refills: boolean;
+        restock?: RouteResult;
+    }> => {
         const { tick: before, player: from } = readState();
         runStart = before;
         if (lastEnd !== null) idle += Math.max(0, before - lastEnd);
@@ -463,7 +487,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             bank = moved.bank;
             if (moved.negative.length)
                 warn(`${name}: bank record went below 0 (${moved.negative.join(', ')}): it was wrong before the run`);
-        }
+        } else if (!bank) bank = deps.bankSeen?.() ?? null;
         // the run's row and journal line are kept though the state after it cannot be read
         let v: PlanView | null = null;
         let lost: unknown = null;
@@ -490,11 +514,23 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         // a shop that sold short can leave its plan with nothing left to try
         else if (v && r.ranOut && enough && known(enough, v)) r = legDone(r, "the leg's enough holds");
 
+        const isShort = v !== null && isShortOf(lr.leg, r, v);
+        // a prep's own XP (the fishing) is none of the leg's
+        if (!lr.prepFor && madeXp(lr, r)) flatShorts = 0;
+        else if (isShort) flatShorts++;
+        const refills = isShort && flatShorts <= FLAT_REFILLS;
+
         const row = ranRow(name, lr.leg, r, ticks);
         const goalMet = r.status === 'done' && v ? known(lr.leg.until, v) : undefined;
-        if (goalMet !== undefined) row.goalMet = goalMet;
+        // one played for another leg's coins is not to meet it
+        if (goalMet !== undefined && (goalMet || purse.upTo === undefined)) row.goalMet = goalMet;
         rows.push(row);
         for (const w of r.watchdog ?? []) watchdog.push(`${name}: ${w}`);
+        try {
+            if (refills && r.logFile) await deps.legRefill?.(r.logFile);
+        } catch (e) {
+            warn(`${name}: refill not written down: ${errMessage(e)}`);
+        }
         try {
             await deps.appendJournal(row, r);
         } catch (e) {
@@ -506,9 +542,13 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         const forWant =
             (waits !== undefined && !!r.soldOut?.length) || (r.deadEnd !== undefined && wants?.includes(r.deadEnd));
         const isFaultless =
-            refill || (goOn && (forWant || going.misplaced || clientGone(r.reason))) || ironman?.unanswered();
+            refill ||
+            refills ||
+            (goOn && (forWant || going.misplaced || clientGone(r.reason))) ||
+            ironman?.unanswered();
         // neither is a kill, nor a cap the plan did not end `done`: the record stays as it was
         const isNoFailure = r.status !== 'done' && (isFaultless || killed() || capped(lr, r));
+        if (refills && flatShorts === 0) await failures.madeWay(lr);
         const noted = isNoFailure ? null : await failures.noteEnd(lr, r, due === 'used up');
         if (noted) going.relogs = noted.relogs;
         await writeStatus({ ...status, status: r.status, endTick: lastEnd, updatedAtTick: lastEnd });
@@ -526,6 +566,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             r,
             failure: noted?.record ?? null,
             unjudged,
+            refills,
             ...(restock && { restock: { ...restock, stop: { ...restock.stop, waitMs: refill.ms } } }),
         };
     };
@@ -540,6 +581,24 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
                   r.code,
               )
             : null;
+
+    /** The goal of a leg holds after a run of it that ended in a death: the run is on record as failed, so this is written down beside it. */
+    const metAfterDeath = async (lr: LegRun, died: PlanResult, index: number): Promise<null> => {
+        const r: PlanResult = { ...legDone(died, "the leg's until holds after it"), xpGained: {}, durationMs: 0 };
+        const row = { ...ranRow(lr.leg.name, lr.leg, r, 0), timeShare: null, goalMet: true };
+        rows.push(row);
+        try {
+            await deps.appendJournal(row, r);
+            if (r.logFile) await deps.legMet?.(r.logFile);
+        } catch (e) {
+            warn(`${lr.leg.name}: journal line not written: ${errMessage(e)}`);
+        }
+        await failures.set(lr.leg.name, null);
+        const at = { startTick: runStart, endTick: lastTick, updatedAtTick: lastTick, ...tickRateFields(deps) };
+        await writeStatus({ route: route.name, leg: index, legName: lr.leg.name, status: 'done', ...at });
+        going.ran = true;
+        return null;
+    };
 
     // ---- the bank opened, and predicates that hang on it ----
     /** Where the bank was last found out of reach, and why. */
@@ -600,7 +659,8 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
 
     /** Plays one leg (playToEnd); an XP rate found wrong in it, or a purchase too risky, ends the route however it ended. */
     async function playLeg(leg: Leg): Promise<LegEnd> {
-        going = { ran: false, died: false, unfit: false, misplaced: false, relogs: false };
+        flatShorts = 0;
+        going = { ran: false, died: false, unfit: false, misplaced: false, relogs: false, earned: false };
         ironman?.legStarts();
         const stop = await playToEnd(leg);
         const end = (as: RouteResult | null): LegEnd => ({ ...going, stop: as });
@@ -639,14 +699,19 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             if (noBank) return noBank;
         }
         const untilWhat = `leg "${leg.name}" until`;
-        const start = await judge(leg.name, untilOf(pending, leg), untilWhat);
+        const start = await judge(leg.name, untilOf(pending, leg, choice?.isBehind), untilWhat);
         if ('stop' in start) return start.stop;
         lastTick = start.view.state.tick;
         if (start.met) {
             rows.push(skippedRow(leg, UNTIL_MET));
             return null;
         }
-        purse = { ...pursePlanned(pending, leg, start.view), ahead: coinsAhead(pending, leg, start.view) };
+        purse = {
+            ...pursePlanned(pending, leg, start.view, choice?.isBehind),
+            ahead: coinsAhead(pending, leg, start.view),
+        };
+        const upTo = choice?.upTo;
+        if (upTo !== undefined) purse.upTo = upTo;
         await saveBefore(leg.name, index);
         const killedMeanwhile = killedAt(leg);
         if (killedMeanwhile) return killedMeanwhile;
@@ -668,15 +733,16 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         let lr = prepare(leg);
         if (typeof lr === 'string') return result('cap', 'stopped', leg.name, lr);
         let ran = await run(lr, index);
-        for (let left = leg.restartsOnDeath ?? 0; left > 0 && ran.r.code === 'died' && !killed(); left--) {
-            if (deaths && (deaths.count >= ROUTE_DEATHS || deaths.refuses(leg.name))) break;
+        let restarts = leg.restartsOnDeath ?? 0;
+        while (!killed()) {
+            const died = ran.r.code === 'died';
+            if (!died && !ran.refills) break;
+            if (died && (restarts-- <= 0 || (deaths && (deaths.count >= ROUTE_DEATHS || deaths.refuses(leg.name)))))
+                break;
             // the death may have taken what the leg was for (the ghasts' pouch), or what its preps brought: all asked again
-            const still = await judge(leg.name, untilOf(pending, leg), untilWhat);
+            const still = await judge(leg.name, untilOf(pending, leg, choice?.isBehind), untilWhat);
             if ('stop' in still) return still.stop;
-            if (still.met) {
-                going.ran = true;
-                return null;
-            }
+            if (still.met) return metAfterDeath(lr, ran.r, index);
             for (const prep of leg.prep ?? []) {
                 const stop = await playPrep(leg, prep, index);
                 if (stop) return stop;
@@ -688,6 +754,15 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             lr = again;
             ran = await run(lr, index);
         }
+        // The last death it may have can have ended it too; no bank is opened to find out. Only for a leg that is played again
+        // after one: another's until may hold just because the death took what it needs (power-amulet and the Dramen staff).
+        if (
+            leg.restartsOnDeath &&
+            ran.r.code === 'died' &&
+            !killed() &&
+            known(untilOf(pending, leg, choice?.isBehind), readView()) === true
+        )
+            return metAfterDeath(lr, ran.r, index);
         const { r, failure, unjudged, restock } = ran;
         going.ran = true;
         if (restock) return restock;
@@ -703,6 +778,8 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         const end = await judge(leg.name, leg.until, untilWhat);
         if ('stop' in end) return end.stop;
         if (end.met || passes(leg, r)) return null;
+        going.earned = upTo !== undefined && ownedCoins(end.view) >= upTo;
+        if (going.earned) return null;
         if (leg.enough) {
             const part = await judge(leg.name, leg.enough, `leg "${leg.name}" enough`);
             if ('stop' in part) return part.stop;
@@ -821,6 +898,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
                 killed,
                 stopsReached: () => typeof stopsNow(readState()) === 'string',
                 failuresKept: failures.isKept,
+                readBank: openBank,
                 allDone,
                 noneLeft,
                 result,

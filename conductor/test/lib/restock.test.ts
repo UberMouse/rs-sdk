@@ -267,7 +267,7 @@ describe('a leg that takes its process down', () => {
         // a crash in another leg takes nothing from it
         downIn(p, 1, 'mine');
         expect([lastNow(p), lastNow(p, 'mine')]).toEqual([true, false]);
-        expect(p.start().cutOff()).toBe('mine');
+        expect(p.start().cutOff()).toMatchObject({ leg: 'mine' });
     });
 
     test('starts anew once well under way, by a gain or at a wait on purpose, or ended by itself; an end that is said is none', () => {
@@ -285,6 +285,6 @@ describe('a leg that takes its process down', () => {
         const p = processes();
         for (let i = 0; i < 2 * CRASHES; i++) downIn(p).said();
         expect(lastNow(p)).toBe(false);
-        expect(p.start().cutOff()).toBe('wood');
+        expect(p.start().cutOff()).toMatchObject({ leg: 'wood' });
     });
 });

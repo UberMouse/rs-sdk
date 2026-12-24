@@ -30,7 +30,7 @@ export default defineRoute({
 - `plan` names a promoted plan; a `draft` path form is allowed for a leg under debug (promotion stays the
   conductor's, as today). `task` + `params` form runs one catalog task as a leg (an errand).
 - `until` must be a goal that stays true after the leg: level, `bank(...) >=`, `questDone`, worn/held item that the
-  next legs do not consume. A leg whose plan `until` is an inventory count (`magic-guild-natures` ends on
+  next legs do not consume. A leg whose plan `until` is an inventory count (the former `magic-guild-natures` ended on
   `inv('Nature rune') >= N`, which superheat then consumes) must be given a route `until` on a persistent fact (banked natures or a Magic level), or it re-runs
   on resume; the route linter warns when a leg's `until` reads `inv`/`held` only.
 - The other leg fields (`skip`, `enough`, `waitFor`, `waits`, `wants`, `once`, `ifBare`, `deadEnds`, `standIn`,
@@ -42,6 +42,9 @@ export default defineRoute({
       itself): while pack and bank hold less than the leg's coins plus those of the legs up to the next earner, it earns the
       difference from the nearest Man (up to 100) or the Knights of Ardougne. A death in a leg that `restartsOnDeath` asks again.
     - `refills: true` marks an earner (`knights-99`, `opening-coins`, `knight-coins`, `rc-coins`): the count of the legs before it ends there.
+    - With `--go-on` an earner whose turn comes while an earlier leg lacks only coins earns the least sum that lets one such leg go, and
+      `EARN_MARGIN` more (`v.purse.upTo`), and stays open, on a retry too. Once a sum is earned, none is earned for that leg again in the process. `topsUp: <leg>` names
+      the later leg that pays the same coins: while that one can still come, the earner is not played for its own goal with a leg put off.
     - The plan reads both as `v.purse` (`{ need, keep }`, 0 outside a route). `spendable(v)` and `owedCoins(v, cost)`
       (`lib/purse.ts`) are what it may pay and what it lacks with the later legs' coins kept.
     - With `--go-on` a leg waits for a blocked earner only while it lacks its amount beside what the legs before it state;

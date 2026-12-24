@@ -167,4 +167,10 @@ describe('fremennik-trials begun again', () => {
             }),
         ).toBe('sigli-finish');
     });
+
+    test('each of its fights runs with a maxed combat skill too', () => {
+        const fights = fremennik.phases.filter(p => /fight|koschei-(guarded|strike)/.test(p.name));
+        expect(fights.length).toBeGreaterThanOrEqual(6);
+        for (const p of fights) expect({ [p.name]: p.params }).toMatchObject({ [p.name]: { allowMaxed: true } });
+    });
 });

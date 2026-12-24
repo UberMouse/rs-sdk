@@ -4,6 +4,7 @@
 // about 3 a pass, from the Druids' Circle's altar once they are short.
 // The arrows come from the bank (a `bank` restock takes what is there); with none anywhere, one Lowe's trip buys Iron arrows (and an Oak shortbow if no bow is held), and a bot still without arrows ends `no phase applies`.
 // About 20% of the shots delete the arrow; the rest land in a pile that combat loots back (the bot's own arrow pile).
+import { bankAt, flee, locOp, topUp, upTo, walk } from '@conductor/plans/lib/phases';
 import { place } from '@conductor/lib/places';
 import { definePlan, phase } from '@conductor/lib/plan';
 import type { PlanView } from '@conductor/lib/plan';
@@ -20,11 +21,8 @@ import {
     TRIP_POINTS,
 } from '@conductor/plans/lib/past-dragons';
 import { inCombat } from '@conductor/plans/lib/view';
-import bank from '@conductor/tasks/bank';
 import combat from '@conductor/tasks/combat';
-import interact from '@conductor/tasks/interact';
 import shop from '@conductor/tasks/shop';
-import travel from '@conductor/tasks/travel';
 import { EXCALIBUR, IRON_ARROW } from '@conductor/plans/lib/named';
 
 const food: string[] = [...FOODS];
@@ -65,6 +63,7 @@ const dragons = {
 
 export default definePlan({
     name: 'ranged-dragons',
+    healAtBank: true,
     method: 'baby-blue-dragons-taverley-ranged',
     description:
         'Ranged (best bow and arrows held, rapid style) and Prayer (bones buried) on Taverley baby blue dragons',
@@ -80,32 +79,31 @@ export default definePlan({
     until: v => v.level('Ranged') >= 99,
     ways: DRAGON_WAYS,
     phases: [
-        phase(
-            bank,
+        bankAt(
+            'restock',
+            { x: 2947, z: 3367, radius: 6 },
             v => ({
-                area: { x: 2947, z: 3367, radius: 6 },
-                depositAllExcept: ['Dusty key', 'Coins', EXCALIBUR, 'Dragonfire shield', BOW, arrowsFor(v)],
-                withdraw: [
+                keep: ['Dusty key', 'Coins', EXCALIBUR, 'Dragonfire shield', BOW, arrowsFor(v)],
+                take: [
                     // the Slayer block leaves it banked
-                    { item: 'Dusty key', count: 1, upTo: true, fillTo: { items: ['Dusty key'], count: 1 } },
+                    topUp('Dusty key', 1),
                     BOW,
                     { fill: arrowsFor(v), count: 1000 },
                     ...takeFish(v, TRIP_FISH),
-                    { item: 'Coins', count: 11000, upTo: true },
+                    upTo('Coins', 11000),
                 ],
             }),
+            v =>
+                !below(v) &&
+                (foodN(v) < TRIP_MIN_FISH ||
+                    arrowsHeld(v) < MIN_ARROWS ||
+                    !bowHeld(v) ||
+                    toTake(BOW, v) !== undefined) &&
+                !fetchedLast(v),
             {
-                name: 'restock',
                 obtains: ['Coins'],
                 // whichever bows and arrows the bank has; with none, Lowe's sells an Oak shortbow and Iron arrows
                 optionalItems: ['Dusty key'],
-                when: v =>
-                    !below(v) &&
-                    (foodN(v) < TRIP_MIN_FISH ||
-                        arrowsHeld(v) < MIN_ARROWS ||
-                        !bowHeld(v) ||
-                        toTake(BOW, v) !== undefined) &&
-                    !fetchedLast(v),
             },
         ),
         // A bow and arrows only when the bank had none: the errand comes first so the fights name what it buys.
@@ -180,43 +178,32 @@ export default definePlan({
             },
         ),
         eatUp(leaving),
-        phase(
-            travel,
-            { to: { x: 2947, z: 3370 }, tolerance: 3, flee: true },
+        flee(
+            'leave',
+            { x: 2947, z: 3370 },
+            leaving,
             {
-                name: 'leave',
-                when: leaving,
                 maxFails: LEAVE_FAILS,
                 // "still in combat after fleeing there" clears on a second go
                 onFail: 'retry',
             },
+            { tolerance: 3 },
         ),
-        phase(
-            interact,
+        locOp(
+            'recharge',
+            '^Altar of Guthix$',
+            '^Pray-at$',
+            place('altar:druids-circle').at({ tolerance: 2 }),
+            v =>
+                setsOut(v) &&
+                v.level('Prayer') >= PROTECT_FROM_MAGIC_LEVEL &&
+                v.state.prayers.prayerPoints < Math.min(TRIP_POINTS, v.level('Prayer')),
             {
-                target: 'loc',
-                name: '^Altar of Guthix$',
-                option: '^Pray-at$',
-                at: place('altar:druids-circle').at({ tolerance: 2 }),
-            },
-            {
-                name: 'recharge',
-                when: v =>
-                    setsOut(v) &&
-                    v.level('Prayer') >= PROTECT_FROM_MAGIC_LEVEL &&
-                    v.state.prayers.prayerPoints < Math.min(TRIP_POINTS, v.level('Prayer')),
                 // a count of failures clears only on a visit that worked, however good the trips between
                 onFail: 'retry',
                 maxFails: 4,
             },
         ),
-        phase(
-            travel,
-            { to: { x: 2898, z: 9768 }, tolerance: 5 },
-            {
-                name: 'to-dragons',
-                when: setsOut,
-            },
-        ),
+        walk('to-dragons', { x: 2898, z: 9768 }, setsOut, undefined, { tolerance: 5 }),
     ],
 });

@@ -86,10 +86,10 @@ import { processAwakeClock } from './lib/awake-clock';
 import { ticksFromBank } from './lib/bank-away';
 import { recordShelves, shelfRecordPath } from './lib/shelf-memory';
 import { recordThefts, theftRecordPath } from './lib/theft-memory';
-import { bankRecordPath, bankUnnoted, mayBlameBank, recordBank } from './lib/bank-record';
+import { type BankRecorder, bankRecordPath, bankUnnoted, mayBlameBank, recordBank } from './lib/bank-record';
 import { type RestockBook, restockBook, restocksPath } from './lib/restock';
 import { paceRecordPath, paceStore } from './lib/pace-record';
-import { type CrowdFeed, crowdFeed, worldFeedPath } from './lib/crowd-feed';
+import { ASK_EVERY_MS, type CrowdFeed, crowdFeed, feedIsKept, worldFeedPath } from './lib/crowd-feed';
 import { GainWatch } from './lib/gain-watch';
 import { deathBook, deathsPath, markLooked, takeReload } from './lib/deaths';
 import { ironmanWatch, readIronmanStatus } from './lib/ironman-status';
@@ -128,7 +128,7 @@ import {
 import { routeStatusPath, writeRouteStatus } from './lib/route-status';
 import { clientPairsPrayers } from './tools/lib/client';
 import { takeBeforeSave } from './tools/lib/leg-saves';
-import { appendRouteEnd } from './lib/runs';
+import { appendLegMet, appendLegRefill, appendRouteEnd } from './lib/runs';
 
 const argv = process.argv.slice(2);
 
@@ -786,6 +786,8 @@ function routeSignal(sdk: BotSDK, signal: 'SIGTERM' | 'SIGHUP', finish: () => vo
 let keptBank: ReadonlyMap<string, number> | null = null;
 /** The bank of some process before, which may have changed since (BankRecorder.old). */
 let oldBank: ReadonlyMap<string, number> | null = null;
+/** The bank as this process has seen it (BankRecorder.seen). */
+let seenBank: BankRecorder['seen'] | null = null;
 
 /** Where a plan keeps what it measured of a crowded spot (lib/pace-record.ts). */
 const paceKept = (sdk: BotSDK) =>
@@ -808,18 +810,27 @@ const startWorldFeed = (): CrowdFeed | undefined => {
     if (given === 'off') return undefined;
     if (given) return crowdFeed({ path: given, server: env.server ?? '', withSelf: false });
     if (isLocalServer(env.server)) return undefined;
-    try {
-        Bun.spawn([process.execPath, join(REPO_ROOT, 'conductor/tools/world-feed.ts'), botName], {
-            stdin: 'pipe',
-            // stdout ends with the RESULT line
-            stdout: 'ignore',
-            stderr: 'inherit',
-        }).unref();
-    } catch (e) {
-        warn(`world feed not started: ${errMessage(e)}`);
-        return undefined;
-    }
-    return crowdFeed({ path: worldFeedPath(env.server), server: env.server, withSelf: true });
+    const { server } = env;
+    const path = worldFeedPath(server);
+    let feed: Bun.Subprocess | undefined;
+    /** One feed does for all the bots here: this run starts its own only while no other's is at work. */
+    const keep = () => {
+        if ((feed && feed.exitCode === null && feed.signalCode === null) || feedIsKept(path, server)) return;
+        try {
+            feed = Bun.spawn([process.execPath, join(REPO_ROOT, 'conductor/tools/world-feed.ts'), botName], {
+                stdin: 'pipe',
+                // stdout ends with the RESULT line
+                stdout: 'ignore',
+                stderr: 'inherit',
+            });
+            feed.unref();
+        } catch (e) {
+            warn(`world feed not started: ${errMessage(e)}`);
+        }
+    };
+    keep();
+    setInterval(keep, ASK_EVERY_MS).unref();
+    return crowdFeed({ path, server, withSelf: true });
 };
 let crowds: CrowdFeed | undefined;
 
@@ -856,6 +867,7 @@ const run = await runScript(
         auditPurchases(sdk, { read: () => readIronmanStatus(env.webOrigin, env.username), warn });
         keptBank = recorder.kept;
         oldBank = recorder.old;
+        seenBank = () => recorder.seen();
         // every end but SIGKILL, the signal paths' included
         process.on('exit', () => {
             const end = resultLine.printed;
@@ -1188,6 +1200,7 @@ async function runRouteJob(sdk: BotSDK, r: RouteRun, rate: TickRateSource, safe:
             bank,
             ...(bankUnread !== undefined && { bankUnread }),
             ...(oldBank && { oldBank }),
+            bankSeen: () => seenBank?.() ?? null,
             openBank: routeStops => openBankOnce(sdk, rate, safe, routeStops),
             runLeg: legRun,
             runPrep: legRun,
@@ -1197,6 +1210,8 @@ async function runRouteJob(sdk: BotSDK, r: RouteRun, rate: TickRateSource, safe:
                 print(`LEG ${JSON.stringify(row)}`);
                 journalLeg(`leg ${row.leg}`, result);
             },
+            legMet: file => appendLegMet(file),
+            legRefill: file => appendLegRefill(file),
             // each leg runs its own epilogue (runPlanLeg), before its floor check: none here
             killed: stopping,
             onKillable: soFar => {

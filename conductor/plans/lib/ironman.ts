@@ -9,8 +9,14 @@ import { MAX_XP, xpForLevel } from '@conductor/lib/xp';
 import { exact } from '@conductor/lib/intents';
 
 export const xpOf = (v: PlanView, skill: string) => findSkill(v.state, skill)?.experience ?? 0;
-/** Pack plus bank (the bank as last seen; nothing while it has not been). */
-export const owned = (v: PlanView, item: string) => v.inv(item) + (v.bank(item) ?? 0);
+/** Banked, as last seen; nothing while the bank has not been. */
+export const banked = (v: PlanView, item: string) => v.bank(item) ?? 0;
+/** Pack plus bank. */
+export const owned = (v: PlanView, item: string) => v.inv(item) + banked(v, item);
+
+/** Herbi Flax's diary: its last page starts Shades of Mort'ton, which is what a Serum 207 asks for. */
+export const DIARY = 'Diary';
+export const diaryRead = (v: PlanView) => v.quest('mortton') !== 'none';
 
 /**
  * Banked fish HP part 5's food-stock leg stops at: what follows it in that part ate 950 HP on the Ranged dragons
@@ -106,7 +112,7 @@ export function oreNeed(v: PlanView): number {
 }
 /** Iron bars a platebody takes, and spare Nature runes over one a cast and one a platebody alched. */
 const BARS_PER_PLATE = 5;
-const SPARE_NATURES = 10;
+export const SPARE_NATURES = 10;
 /** Natures for the casts, and for high-alching the platebodies they make (336 coins each: more than the rune's top price). */
 export const naturesWanted = (v: PlanView) =>
     magicSmithingDone(v) ? 0 : oreNeed(v) + Math.ceil(oreNeed(v) / BARS_PER_PLATE) + SPARE_NATURES;

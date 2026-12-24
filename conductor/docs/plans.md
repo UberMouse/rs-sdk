@@ -192,7 +192,7 @@ needsUnless?, bankNeeds?, kit?, method?, ... })` (every field is documented on `
   method listing a plan that isn't promoted or names another method) and prints the promoted plans
   with no `method` as a to-do list. `stats.ts <bot> --methods` sets each method's plan runs beside
   its floor at the levels each run started on. A plan names a method only when its whole run IS
-  that method's cycle: one that does more (iron-bulk mines, then smelts and smiths) names none, as
+  that method's cycle: one that does more (the former iron-bulk mined, then smelted and smithed) names none, as
   its whole-run XP/hr measures another activity.
 
 ### The view (`v`)
@@ -245,7 +245,7 @@ next tick therefore reads as its pre-withdraw contents until it is next opened.
 today's chain step "withdraw first". A one-shot chain ends through the plan's `until` (e.g.
 `until: v => v.timesDone('burn') > 0`), since running out of applicable phases is a failure.
 
-`runs()` and `timesDone()` counts are per run-task process and reset when the run is restarted, so a one-shot buy or withdraw phase gated on them fires again after a restart. Gate it on held state instead (coins, items held or banked); `tools-food` gates its axe purchase on Coins >= 200. [v 2026-10-23 conductor3 local]
+`runs()` and `timesDone()` counts are per run-task process and reset when the run is restarted, so a one-shot buy or withdraw phase gated on them fires again after a restart. Gate it on held state instead (coins, items held or banked); the former `tools-food` gated its axe purchase on Coins >= 200. [v 2026-10-23 conductor3 local]
 
 ### `onFail`
 
@@ -859,6 +859,7 @@ plays a route's buying legs at bare shelves.
   With waits left or without, a phase that went short gets its `patience` once a plan run, not once a retry. A plan with a `wait` phase of its own at a counter reads `v.waitsOut` for it. `mayLogOut` on the plan forbids it where a logout loses something (Razmire's cure); its own waits are then kept as written. A line
   bought with `minCount: 0` is waited for when the plan ends `done`, at that counter or at a named dead end, not when it ends for want of any other work.
   **After a restart** the leg that was being played comes first, whatever stands in front of it: the same file keeps it (`playing`) from its start until it ends by itself (done, failed, put off, a death, a wait for a shelf).
+  An earner played for another leg's coins keeps its sum there too: with that sum owned, its reason is gone and the choice is made afresh.
   A kill, a client that went and the route's own `--until` leave it there. `--from`, a goal met since and a bot standing as a death leaves it (at the respawn point, no more than 3 kinds of item on it) stand above it.
   A process that goes down in a leg (a crash, an error the leg threw, a client or a line that went) counts against the leg, unless that was played for 1,000 ticks and gained something after them (`lib/gain-watch.ts`; before, it may be a teleport's XP) or is then at a task that waits on purpose, which starts the count again. A signal and a new login for want of a gain do not count.
   After three in a row, the plan's text the same, the leg goes last: in each process it is played once every other leg that can be is, so it holds none up and is never refused; of several such legs the one that went down least often is played first. An end by itself clears the count.

@@ -1,8 +1,8 @@
 // A Magic shortbow (Ranged 50, the best bow the Ranged block can shoot) from one Magic log: chop it at Seers, cut it, string it from the banked Bow strings.
+import { bankAt, upTo } from '@conductor/plans/lib/phases';
 import { AXE } from '@conductor/lib/intents';
 import { definePlan, phase } from '@conductor/lib/plan';
 import type { PlanView } from '@conductor/lib/plan';
-import bank from '@conductor/tasks/bank';
 import fletching from '@conductor/tasks/fletching';
 import woodcutting from '@conductor/tasks/woodcutting';
 
@@ -33,20 +33,11 @@ export default definePlan({
                 when: v => (v.inv('Magic logs') > 0 || unstrung(v) > 0) && v.inv('Bow string') > 0,
             },
         ),
-        phase(
-            bank,
-            {
-                area: SEERS_BANK,
-                depositAllExcept: ['Knife', 'Bow string', AXE, 'Dusty key'],
-                withdraw: [{ item: 'Knife', count: 1, upTo: true }, { item: 'Bow string', count: 1, upTo: true }, AXE],
-            },
-            {
-                name: 'kit',
-                when: v =>
-                    v.held('Magic logs') === 0 &&
-                    unstrung(v) === 0 &&
-                    (v.inv('Knife') === 0 || v.inv('Bow string') === 0),
-            },
+        bankAt(
+            'kit',
+            SEERS_BANK,
+            { keep: ['Knife', 'Bow string', AXE, 'Dusty key'], take: [upTo('Knife', 1), upTo('Bow string', 1), AXE] },
+            v => v.held('Magic logs') === 0 && unstrung(v) === 0 && (v.inv('Knife') === 0 || v.inv('Bow string') === 0),
         ),
         phase(
             woodcutting,

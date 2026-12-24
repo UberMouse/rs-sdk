@@ -255,3 +255,10 @@ describe('the messages of a run', () => {
         expect(state.outbox).toHaveLength(4);
     });
 });
+
+test('a script that may stand is no trouble for standing or for no XP, and is one for nobody playing it', () => {
+    const still = { mayStand: true, playing: AT };
+    expect(watch(1, 180, () => ({ playing: AT })).texts).not.toEqual([]);
+    expect(watch(1, 180, () => still).texts).toEqual([]);
+    expect(watch(1, 30, () => ({ ...still, playing: null })).texts.join()).toContain('nobody has played the bot');
+});

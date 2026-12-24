@@ -10,7 +10,7 @@ import rcPlan, { rcCoins } from '../../plans/knight-coins-rc';
 import { routeView } from '../../lib/route-view';
 import { world } from '../world';
 
-const view = (o: { bank?: number; coins?: number; food?: number; x?: number }): PlanView =>
+const view = (o: { bank?: number; coins?: number; food?: number; x?: number; upTo?: number }): PlanView =>
     ({
         floor: 0,
         state: { player: { worldX: o.x ?? 2659, worldZ: 3308, combatLevel: 100 }, inventory: [] },
@@ -19,6 +19,7 @@ const view = (o: { bank?: number; coins?: number; food?: number; x?: number }): 
         runs: () => 0,
         level: () => 1,
         worn: () => 0,
+        purse: { need: 0, keep: 0, ...(o.upTo !== undefined && { upTo: o.upTo }) },
     }) as unknown as PlanView;
 const names = (p: ReturnType<typeof knightCoins>, v: PlanView) =>
     p.phases.filter(ph => !ph.when || ph.when(v)).map(ph => ph.name);
@@ -83,6 +84,12 @@ describe('knight-coins target', () => {
     test('banked Yew longbows are fetched to alch, and unstrung ones are none', () => {
         expect(banking(855)).toContain('take-alchs');
         expect(banking(66)).not.toContain('take-alchs');
+    });
+    test("played for another leg's coins it ends at their sum, never above its own", () => {
+        const until = thieving(plan).until!;
+        expect(until(view({ bank: 0, coins: 7_600, upTo: 7_600, food: 5 }))).toBe(true);
+        expect(until(view({ bank: 0, coins: 7_500, upTo: 7_600, food: 5 }))).toBe(false);
+        expect(until(view({ bank: 0, coins: 190_100, upTo: 500_000, food: 5 }))).toBe(true);
     });
     test('restock still runs when food is out and under target', () => {
         expect(names(plan, view({ bank: 10, coins: 100, food: 0 }))).toContain('restock');
