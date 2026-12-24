@@ -135,6 +135,11 @@ export interface Leg extends LegSpec {
      * whose restart is the whole recovery). Default none: a death stops the route.
      */
     restartsOnDeath?: number;
+    /**
+     * Skills whose XP counts as the leg getting on besides those its `until` names, for one that trains them on the way to
+     * coins or an item: two deaths with nothing gained between are the leg's last (lib/deaths.ts).
+     */
+    alsoTrains?: readonly string[];
     /** Why the leg is never run: it is reported `skipped` with this reason and never stops the route (a placeholder). */
     skip?: string;
 }
