@@ -1615,27 +1615,6 @@
                     }
                 },
                 "required": ["x", "z"]
-            },
-            "tile": {
-                "type": "object",
-                "properties": {
-                    "x": {
-                        "type": "integer",
-                        "minimum": -9007199254740991,
-                        "maximum": 9007199254740991
-                    },
-                    "z": {
-                        "type": "integer",
-                        "minimum": -9007199254740991,
-                        "maximum": 9007199254740991
-                    },
-                    "level": {
-                        "type": "integer",
-                        "minimum": -9007199254740991,
-                        "maximum": 9007199254740991
-                    }
-                },
-                "required": ["x", "z"]
             }
         }
     },
@@ -1944,10 +1923,6 @@
                         "const": 10
                     }
                 ]
-            },
-            "attachFeathers": {
-                "default": false,
-                "type": "boolean"
             },
             "string": {
                 "default": false,
@@ -2791,15 +2766,7 @@
             "option": {
                 "type": "string"
             },
-            "hint": {
-                "default": "\\b(?:north-?east|north-?west|south-?east|south-?west|north|south|east|west)\\b",
-                "type": "string"
-            },
             "stop": {
-                "type": "string"
-            },
-            "moved": {
-                "default": "moved elsewhere",
                 "type": "string"
             },
             "target": {
@@ -3157,10 +3124,6 @@
             "altar": {
                 "type": "string",
                 "enum": ["air", "body", "law"]
-            },
-            "keepRunes": {
-                "default": false,
-                "type": "boolean"
             }
         },
         "required": ["altar"]
@@ -3575,9 +3538,6 @@
             },
             "travels": {
                 "default": false,
-                "type": "boolean"
-            },
-            "burst": {
                 "type": "boolean"
             },
             "amount": {

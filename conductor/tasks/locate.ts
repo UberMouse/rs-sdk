@@ -36,21 +36,18 @@ const SILENT = [LOCATE_FAILS, HOP_WALK_FAILS, WALK_TO_AREA_SILENT_TICKS];
 /** A step never shrinks below this many tiles. */
 const MIN_STEP = 1;
 
-/** The eight compass words, longest first so "north-west" is not read as "north". */
-export const COMPASS_HINT = '\\b(?:north-?east|north-?west|south-?east|south-?west|north|south|east|west)\\b';
+/** The eight compass words of a hint, the direction to walk (+z is north), longest first so "north-west" is not read as "north". */
+const COMPASS_HINT = '\\b(?:north-?east|north-?west|south-?east|south-?west|north|south|east|west)\\b';
+
+/** The thing hunted moved off and the hint now points at a new one (the server re-locates it by itself): the step sizes start over. */
+const MOVED_OFF = /moved elsewhere/i;
 
 const Params = z.object({
     item: ItemSpec.describe(
         "The inventory item whose option prints the hint (a name or `{ id }`): the Hunters' talisman.",
     ),
     option: patternParam('The item option that asks for a hint, by its text: "Locate".'),
-    hint: patternParam(
-        'A game message carrying a compass word (north, south-east, ...; +z is north): the direction to walk.',
-    ).default(COMPASS_HINT),
     stop: patternParam('A game message that ends the run done: the target is found ("The Draugen is here").'),
-    moved: patternParam(
-        'A game message saying the thing hunted moved off and the hint now points at a new one (the server re-locates it by itself): the step sizes start over. Without this match no relocation is noticed.',
-    ).default('moved elsewhere'),
     target: patternParam(
         "An NPC name; the run is done as soon as one stands in view (checked before each locate), even if it is another hunter's.",
     ).optional(),
@@ -75,7 +72,7 @@ const Params = z.object({
         .int()
         .min(0)
         .default(6)
-        .describe('Times the hunted thing may move off (see `moved`) before the run fails.'),
+        .describe('Times the hunted thing may move off before the run fails.'),
 });
 
 type LocateParams = z.infer<typeof Params>;
@@ -172,7 +169,7 @@ export default defineTask({
 
                 const cursor = messageCursor(ctx.state());
                 const r = yield* interact(ctx, { kind: 'item', item }, matcher(p.option), {
-                    expect: new RegExp(`(?:${p.hint})|(?:${p.stop})`, 'i'),
+                    expect: new RegExp(`${COMPASS_HINT}|(?:${p.stop})`, 'i'),
                 });
                 if (!r.ok) {
                     yield* log(`${p.option} failed (${r.reason}): ${r.message}`);
@@ -194,14 +191,14 @@ export default defineTask({
                     return { done: `${r.effect} after ${hops.add(0)} hops${shown}` };
                 }
 
-                if (messageSince(ctx.state(), cursor, matcher(p.moved))) {
+                if (messageSince(ctx.state(), cursor, MOVED_OFF)) {
                     m.relocations++;
                     startOver(m, p.step);
                     yield* log(`the target moved off (${m.relocations}); step sizes start over`);
                     if (m.relocations > p.maxRelocations)
                         return { fail: `the target moved off ${m.relocations} times; the hints do not converge` };
                 }
-                const dir = parseDirection(matcher(p.hint).exec(r.effect)?.[0] ?? r.effect);
+                const dir = parseDirection(matcher(COMPASS_HINT).exec(r.effect)?.[0] ?? r.effect);
                 if (!dir) return { fail: `no compass direction in ${r.effect}` };
 
                 // A flipped axis overshot: halve its step. The same direction again: double it back toward `step`.

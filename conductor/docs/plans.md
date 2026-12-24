@@ -958,7 +958,7 @@ phase(cooking, { food: 'Raw shrimps', dropBurnt: true, area: RANGE }, { when: v 
 phase(fishing, { method: 'net', onFull: 'stop', area: DRAYNOR_NET }),
 
 // 4. chickens -> feathers -> arrows
-phase(fletching, { product: 'arrow shaft', logs: 'Logs', attachFeathers: true }, {
+phase(fletching, { product: 'arrow shaft', logs: 'Logs' }, {
     when: v => v.inv('Feather') >= 75 && v.inv('Logs') >= 5,
 }),
 phase(woodcutting, { tree: 'tree', onFull: 'stop', area: TREES }, {
@@ -996,8 +996,7 @@ phase(combat, { target: 'Cow', area: COWS, food: ['Trout'], loot: ['Cowhide'] },
 
 - `bank`: a withdraw that takes what there is (`upTo: true`, or `count: 'all'`). Today it fails when
   the bank holds fewer than `count`, which ends example 6 on the last restock.
-- Check per plan, not up front: example 4's fletching with `attachFeathers` on a mix of logs, shafts
-  and feathers; example 5's bank phases with ore counts that come out unequal from mining.
+- Check per plan, not up front: example 5's bank phases with ore counts that come out unequal from mining.
 
 ## Tests
 
