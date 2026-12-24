@@ -2,8 +2,7 @@ import { expect, test } from 'bun:test';
 import { itestTimeout, runPlan, withFixtureBot } from '../harness';
 
 // A Rockslugs task of 67 (a spot exists, but its ~4.1 Slayer XP a tick is under the skip floor: lib/slayer/yield.ts): the plan leaves
-// Zanaris and rerolls it at Turael, whose new task is then the one fought, instead of walking to the Fremennik dungeon. The same
-// account is the library save slayer-chaeldar-skip-rockslugs.
+// Zanaris and rerolls it at Turael, whose new task is then the one fought, instead of walking to the Fremennik dungeon.
 const SLAYER_COUNT = 394;
 const SLAYER_TARGET = 395;
 const LOST_CITY = 147;
