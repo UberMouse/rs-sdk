@@ -13,6 +13,7 @@ import { TimelineDriver } from '../../core/drivers/timeline';
 import { interpret } from '../../core/interpret';
 import { type LockKind, lockReact, PEER_LOCK, SOLVED_MESSAGE, TRIBAL_LOCK, withLock, withoutLock } from '../lock';
 import { world } from '../world';
+import { returned } from './harness';
 
 interface RunOptions {
     lock?: LockKind;
@@ -32,9 +33,8 @@ async function run(word: string, opts: RunOptions = {}) {
         { react: sim.react },
     );
     const progress = opts.progress ?? { confirmCursor: null };
-    const r = await interpret(solveCombolock(driver, word, progress), { driver });
-    if (r.kind !== 'returned') throw new Error(`solveCombolock did not return: ${JSON.stringify(r)}`);
-    return { result: r.value, sim, driver, progress };
+    const result = await returned(solveCombolock(driver, word, progress), driver);
+    return { result, sim, driver, progress };
 }
 
 describe('wheelClicks', () => {

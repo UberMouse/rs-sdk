@@ -9,7 +9,7 @@ import type { ActionContext } from './context';
  * Ticks, past those the packets take to be read, a part-made batch must stand unchanged before what is missing is
  * sent again: the state shows a send one or two ticks on (lib/state-lag.ts).
  */
-export const BATCH_SETTLE_TICKS = 3;
+const BATCH_SETTLE_TICKS = 3;
 /** Ticks after the bank was seen shut by something else (a hit) in which what the server had read by then still shows. */
 const SHUT_SETTLE_TICKS = 2;
 /** Ticks without change that end a batch the game has refused: its message is a tick ahead of its items. */

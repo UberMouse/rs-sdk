@@ -205,6 +205,11 @@ export interface Phase {
      * the bot is fighting there runs the phase once first, whatever its `when` says (lib/plan/runner.ts `endPlan`).
      */
     atStop?: Predicate;
+    /**
+     * Whether this phase is due at once, for one that only leaves or that takes no part in a fight (a drink): the fight is else waited out
+     * first (lib/plan/fight-on.ts), which among several monsters goes on for as long as one more joins.
+     */
+    atOnce?: Predicate;
     /** What a `failed` or `stuck` run means for the plan; default the plan's `defaults`, else 'fail'. */
     onFail?: OnFail;
     /**
@@ -280,6 +285,7 @@ export type PhaseOptions = Partial<
         | 'when'
         | 'until'
         | 'atStop'
+        | 'atOnce'
         | 'onFail'
         | 'maxFails'
         | 'elsewhere'

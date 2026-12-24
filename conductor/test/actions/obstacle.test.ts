@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 import type { BotWorldState } from '../../../sdk/types';
 import { OBSTACLE_SETTLE_TICKS, OBSTACLE_WAIT_TICKS, obstacle } from '../../actions/obstacle';
-import { TimelineDriver, type TimelineOptions } from '../../core/drivers/timeline';
-import { interpret } from '../../core/interpret';
+import { type TimelineOptions } from '../../core/drivers/timeline';
 import { world } from '../world';
+import { runOp } from './harness';
 
 const at = { x: 2474, z: 3435 };
 const start = world()
@@ -16,12 +16,8 @@ const WALK_ACROSS = /^walk-across$/i;
 const crossed = (w: ReturnType<typeof world>, xp = 187) =>
     w.player({ at: { x: 2474, z: 3428 } }).skill('Agility', 1, xp);
 
-async function run(states: BotWorldState[], opts: TimelineOptions = {}, option = WALK_ACROSS, settle?: number) {
-    const driver = new TimelineDriver(states, opts);
-    const r = await interpret(obstacle(driver, log, option, settle), { driver });
-    if (r.kind !== 'returned') throw new Error(`obstacle did not return: ${JSON.stringify(r)}`);
-    return { result: r.value, driver };
-}
+const run = (states: BotWorldState[], opts: TimelineOptions = {}, option = WALK_ACROSS, settle?: number) =>
+    runOp(states, ctx => obstacle(ctx, log, option, settle), opts);
 
 describe('obstacle', () => {
     test('sends the option and succeeds once Agility XP is paid and the bot has moved', async () => {

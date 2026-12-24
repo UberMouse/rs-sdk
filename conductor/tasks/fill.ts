@@ -1,13 +1,13 @@
 import { z } from 'zod/v4';
 import type { BotWorldState, InventoryItem, NearbyLoc } from '../../sdk/types';
-import { WALK_MAX_TICKS, walkTo } from '../actions/walk';
 import { FILL_WAIT_TICKS, fillContainer } from '../actions/fill';
 import { workQueue } from '../actions/held-queue';
 import { log } from '../core/op';
 import { AreaSchema, inArea, refuseArea, returnToAreaStep, WALK_TO_AREA_SILENT_TICKS } from '../lib/area';
 import { UNDER_ATTACK_NOTE, underAttackGuard } from '../lib/interrupts';
+import { stationWalkTicks, walkUpTo } from '../lib/station';
 import { failStreak } from '../lib/streak';
-import { defineTask, stepBudgetTicks, type TaskContext } from '../lib/task';
+import { defineTask, type TaskContext } from '../lib/task';
 import { countItems } from '../lib/util';
 
 // server/content/scripts/general_use/scripts/water_sources.rs2: one use fills one container. A Fountain or
@@ -26,11 +26,8 @@ const TAP_SOURCE = /^(fountain|sink)$/i;
 const WELL_SOURCE = /^well$/i;
 
 export const FAIL_LIMIT = 4;
-/** Within this many tiles the client's own pathing reaches the source; further, the task walks first. */
-const SOURCE_REACH = 2;
 const STEP_TIMEOUT_MS = 90_000;
-/** The longest walk to the source: walkTo caps itself to the step's budget less the fill after it. */
-export const SOURCE_WALK_TICKS = Math.min(WALK_MAX_TICKS, stepBudgetTicks(STEP_TIMEOUT_MS) - FILL_WAIT_TICKS);
+export const SOURCE_WALK_TICKS = stationWalkTicks(STEP_TIMEOUT_MS, FILL_WAIT_TICKS);
 /** The longest attempt that changes nothing the watchdog sees: a walk that never moves the bot, then the fill. */
 export const ATTEMPT_SILENT_TICKS = SOURCE_WALK_TICKS + FILL_WAIT_TICKS;
 const FILL_FAILS = failStreak({
@@ -130,12 +127,10 @@ export default defineTask({
                     yield* log(`no water source in view for a ${ctx.params.container}`);
                     return FILL_FAILS.miss(ctx, 'no water source in view (pass `area` at one)');
                 }
-                if (ctx.distanceTo(source.x, source.z) > SOURCE_REACH) {
-                    const w = yield* walkTo(ctx, source.x, source.z, SOURCE_REACH, { reserveTicks: FILL_WAIT_TICKS });
-                    if (!w.ok) {
-                        yield* log(`walk to the ${source.name} failed: ${w.message}`);
-                        return FILL_FAILS.miss(ctx, w.message);
-                    }
+                const walkFailed = yield* walkUpTo(ctx, source, FILL_WAIT_TICKS);
+                if (walkFailed) {
+                    yield* log(`walk to the ${source.name} failed: ${walkFailed}`);
+                    return FILL_FAILS.miss(ctx, walkFailed);
                 }
                 const r = yield* fillContainer(ctx, container, source);
                 if (r.ok) {

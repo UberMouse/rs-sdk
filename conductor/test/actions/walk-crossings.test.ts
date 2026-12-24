@@ -20,6 +20,7 @@ import { fakePaths, straightPaths } from '../paths';
 import { bankReact, walking } from '../react';
 import { simulate } from '../simulate';
 import { world } from '../world';
+import { returned } from './harness';
 
 const START = { x: 3210, z: 3220 };
 const EAST = { x: 3225, z: 3220 };
@@ -129,14 +130,13 @@ async function walk(first: BotWorldState, walkWorld: WalkWorld, react: ReturnTyp
         ...(setup.bank && { bank: setup.bank }),
         ...(setup.stepTicks !== undefined && { stepTicksLeft: () => end - driver.state().tick }),
     };
-    const run = await interpret(walkTo(ctx, EAST.x, EAST.z, 0, setup.opts), { driver });
-    if (run.kind !== 'returned') throw new Error(`walk did not return: ${JSON.stringify(run)}`);
+    const result = await returned(walkTo(ctx, EAST.x, EAST.z, 0, setup.opts), driver);
     const sends = driver.commands.flatMap(c =>
         c.type === 'send' && c.action.type !== 'walkTo' ? [c.action.reason] : [],
     );
     const logs = driver.commands.flatMap(c => (c.type === 'log' ? [c.msg] : []));
     const p = driver.state().player!;
-    return { result: run.value as WalkResult, sends, logs, at: { x: p.worldX, z: p.worldZ }, end, driver };
+    return { result, sends, logs, at: { x: p.worldX, z: p.worldZ }, end, driver };
 }
 
 describe('walkTo through moves', () => {
@@ -203,9 +203,8 @@ async function twoWalks(first: BotWorldState, react: ReturnType<typeof game>, ru
     });
     const results: WalkResult[] = [];
     for (const ctx of runs(mk)) {
-        const run = await interpret(walkTo(ctx, EAST.x, EAST.z, 0), { driver });
-        if (run.kind !== 'returned') throw new Error('walk did not return');
-        results.push(run.value as WalkResult);
+        const result = await returned(walkTo(ctx, EAST.x, EAST.z, 0), driver);
+        results.push(result);
     }
     const sends = driver.commands.flatMap(c =>
         c.type === 'send' && c.action.type === 'useItemOnLoc' ? [c.action.reason] : [],

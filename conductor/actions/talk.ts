@@ -17,7 +17,9 @@ import { CLOSES_FOR_GOOD } from '../lib/dialog-closes';
 import { inFight, isLevelUp } from '../lib/interrupts';
 import { TICK_MS } from '../lib/util';
 import type { ActionContext, Failure } from './context';
+import { cleanText, pageOf } from './dialog';
 import { CANT_REACH, messageCursor, messageSince } from './messages';
+import { trySendTo } from './send';
 
 /** The option that starts a conversation. */
 export const TALK_OPTION = /^talk-?to$/i;
@@ -41,7 +43,7 @@ export const CHOICE_REOPEN_TICKS = 12;
 export const OPTION_APPEAR_TICKS = 2;
 /** Clicks that sit on one unchanged page before the conversation counts as stuck. */
 export const PAGE_STALL_LIMIT = 3;
-/** Whether a conversation sends its continues ahead when its caller does not say; only the talk task has a switch. */
+/** Whether a conversation sends its continues ahead when its caller does not say, as no task does. */
 export const BURST_DEFAULT: boolean = true;
 const CONTINUE_OPTION = /continue/i;
 /** A continue for the page the server has open once it has read the clicks before it; refused when there is none. */
@@ -53,11 +55,9 @@ const CLICK_TICKS = 1 + PAGE_WAIT_TICKS;
 /** The worst case of a whole conversation, in ticks, for a step that reserves it. */
 export const CONVERSE_MAX_TICKS = MAX_CLICKS * CLICK_TICKS;
 
-export type StartTalkResult =
-    | { ok: true }
-    | Failure<'no-option' | 'send-failed' | 'cant-reach' | 'target-gone' | 'timeout'>;
+type StartTalkResult = { ok: true } | Failure<'no-option' | 'send-failed' | 'cant-reach' | 'target-gone' | 'timeout'>;
 
-export type ConverseResult =
+type ConverseResult =
     | { ok: true; answered: number }
     | Failure<'missing-option' | 'unexpected-choice' | 'closed-early' | 'send-failed' | 'stuck'>;
 
@@ -67,11 +67,7 @@ export interface TalkProgress {
     answered: number;
 }
 
-const COLOUR_TAG = /@[a-z0-9]+@/gi;
-export const cleanText = (t: string) => t.replace(COLOUR_TAG, '').replaceAll('\\n', '').trim();
 const optionTexts = (d: DialogState) => d.options.map(o => `"${cleanText(o.text)}"`).join(' | ') || '(none)';
-export const pageOf = (d: DialogState): string =>
-    JSON.stringify([d.text ?? '', d.options.map(o => o.text), (d.allComponents ?? []).map(c => c.text)]);
 
 /**
  * Sends `option` (default Talk-to) on `npc` and waits for its dialog. The bot should be near the NPC (walk
@@ -81,18 +77,13 @@ export function* startTalk(ctx: ActionContext, npc: NearbyNpc, option: RegExp = 
     const match = npc.optionsWithIndex.find(o => option.test(o.text));
     if (!match) return { ok: false, reason: 'no-option', message: `no ${option} option on ${npc.name}` };
     const cursor = messageCursor(ctx.state());
-    const sent = yield* send({
+    const sent = yield* trySendTo({
         type: 'interactNpc',
         npcIndex: npc.index,
         optionIndex: match.opIndex,
         reason: `${match.text} ${npc.name}`,
     });
-    if (!sent.success)
-        return {
-            ok: false,
-            reason: sent.reason === 'cant_reach' ? 'cant-reach' : 'send-failed',
-            message: sent.message,
-        };
+    if (!sent.ok) return sent;
     const visible = (s: BotWorldState) => s.nearbyNpcs.some(n => n.index === npc.index);
     const w = yield* wait(
         `talk to ${npc.name}`,

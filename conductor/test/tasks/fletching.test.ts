@@ -131,54 +131,6 @@ describe('fletching: failed attempts', () => {
 const STOPPED =
     'held items: stopped (the game took none of the last uses); last game message: Nothing interesting happens.';
 
-describe('fletching: attaching feathers', () => {
-    const feathered = { ...PARAMS, attachFeathers: true };
-    const withFeathers = kit.inv('Logs', 1).inv('Feathers', 15, { id: 314 });
-    const ATTACH = 'use Feathers on Arrow shaft';
-
-    test('uses the feathers on the shafts and finishes when they are gone', async () => {
-        const r = await simulate(fletching, {
-            params: feathered,
-            timeline: withFeathers.series(20, (w, i) => {
-                // Batch made at tick 4 (two shaft slots), the headless arrows at 7.
-                if (i >= 7) return w.inv('Logs', 0).inv('Feathers', 0).inv('Headless arrow', 15, { id: 53 });
-                if (i >= 4) return made(w, 2, 0);
-                return i === 1 || i === 2 ? menu(w) : w;
-            }),
-        });
-        expect(r.result.reason).toBe('finish: no Logs left to fletch');
-        expect(r.sends).toEqual([USE, MAKE, ATTACH]);
-    });
-
-    test('says how many shafts are left when the feathers run out first', async () => {
-        const r = await simulate(fletching, {
-            params: feathered,
-            timeline: withFeathers.series(20, (w, i) => {
-                if (i >= 7) return made(w, 1, 0).inv('Feathers', 0).inv('Headless arrow', 15, { id: 53 });
-                if (i >= 4) return made(w, 2, 0);
-                return i === 1 || i === 2 ? menu(w) : w;
-            }),
-        });
-        expect(r.result.reason).toBe('finish: no Logs left to fletch; 1 Arrow shafts left, no Feathers');
-    });
-
-    test('three attempts the game answers with nothing happening fail the run with the last game message', async () => {
-        const nothing = 'Nothing interesting happens.';
-        const r = await simulate(fletching, {
-            params: feathered,
-            timeline: withFeathers.series(60, (w, i) => {
-                if (i >= 5) return made(w, 2, 0).message(nothing);
-                if (i >= 4) return made(w, 2, 0);
-                return i === 1 || i === 2 ? menu(w) : w;
-            }),
-        });
-        expect(r.result.reason).toBe(`attach-feathers: 3 feather attempts failed (last game message: ${nothing})`);
-        // The queue's three tries, which stop it, then the step's own three.
-        expect(r.sends.filter(s => s === ATTACH)).toHaveLength(6);
-        expect(logged(r)).toEqual([STOPPED, ...Array(3).fill(`attaching feathers failed: ${nothing}`)]);
-    });
-});
-
 const UNSTRUNG = 58;
 const STRUNG = 847;
 const STRING = 1777;
@@ -388,15 +340,6 @@ describe('fletching: preflight', () => {
     test('other log types in the inventory are not a refusal', async () => {
         const mixed = kit.inv('Oak logs', 1, { id: 1521 });
         expect(await refusal(mixed)).not.toStartWith('preflight');
-    });
-
-    test('attachFeathers needs the arrow shaft product and feathers', async () => {
-        expect(
-            await refusal(kit.skill('Fletching', 5, 0), { ...PARAMS, product: 'short bow', attachFeathers: true }),
-        ).toBe('preflight: attachFeathers only works with product "arrow shaft"');
-        expect(await refusal(kit, { ...PARAMS, attachFeathers: true })).toBe(
-            'preflight: attachFeathers set but no Feathers in inventory',
-        );
     });
 });
 

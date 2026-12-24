@@ -6,7 +6,8 @@
 // each choice of a phase, the recording has those since. The rises have to add up to the XP gained; where they do not, the kills
 // left are not known and not shown. Checked 2026-12-24 on the public run: 80 assigned, 23 rises, and the gem then said 57.
 import { killsSince, type SlayerTask } from '../slayer';
-import { fightFood, HALE_FOOD, HALE_HP_SHARE } from '../slayer/food-floor';
+import { foodHeal } from '../food';
+import { fightFood, HALE_FOOD, HALE_HP_SHARE, reserveFood } from '../slayer/food-floor';
 import { killXp } from '../slayer/yield';
 import type { SlayerSpotAbout } from './goals';
 import {
@@ -243,8 +244,13 @@ const BY_COMBAT_LEVEL = new Set(['hill giants']);
  * the prayer flicked, which only a running fight tells, and for a hurt bot on a dangerous way still to walk. (A poisoned bot keeps up
  * to 4; no log says so.)
  */
-function foodFloor({ phase }: NowInput, seen: Seen, spot: SlayerSpotAbout): number | null {
+function foodFloor({ phase, foods }: NowInput, seen: Seen, spot: SlayerSpotAbout): number | null {
     if (BY_COMBAT_LEVEL.has(spot.key)) return null;
+    if (spot.swarm) {
+        // Of several kinds it hangs on which are eaten first.
+        const kinds = foods.filter(name => (seen.pack[name] ?? 0) > 0);
+        return kinds.length === 1 ? reserveFood(spot.food, foodHeal(kinds[0]!)) : null;
+    }
     const there = Math.max(Math.abs(seen.x - spot.x), Math.abs(seen.z - spot.z)) <= spot.radius;
     const fighting = there && phase !== null && FIGHTS.has(phase.name);
     if (!fighting) return spot.reserve && !spot.way ? spot.food : null;

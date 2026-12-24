@@ -2,12 +2,13 @@ import { describe, expect, test } from 'bun:test';
 import { OP_ALONE } from '../../actions/context';
 import type { BotAction, BotWorldState } from '../../../sdk/types';
 import { collisionPaths, withDoorStops } from '../../actions/paths';
-import { DOOR_OPEN_TICKS, WEB_SLASH_ATTEMPTS, type WalkResult, walkTo } from '../../actions/walk';
+import { DOOR_OPEN_TICKS, WEB_SLASH_ATTEMPTS, walkTo } from '../../actions/walk';
 import { type Effect, TimelineDriver } from '../../core/drivers/timeline';
 import { interpret } from '../../core/interpret';
 import { door, fakePaths } from '../paths';
 import { walking } from '../react';
 import { world } from '../world';
+import { returned } from './harness';
 
 // A web across a corridor at (3210, 3205), the way a slashable web fills a Varrock Sewers corridor: its
 // tile is a wall while the web stands (Slash option), open once slashed (a loc with no option).
@@ -69,9 +70,8 @@ function slashAnswers(...answers: Answer[]) {
 async function walk(react: (a: BotAction) => Effect | undefined) {
     const driver = new TimelineDriver(webWorld(), { react: walking((a, _s) => react(a), blocked) });
     const ctx = { ...OP_ALONE, state: () => driver.state(), pathfinder: route };
-    const run = await interpret(walkTo(ctx, DEST.x, DEST.z, 0), { driver });
-    if (run.kind !== 'returned') throw new Error(`walk did not return: ${JSON.stringify(run)}`);
-    const result: WalkResult = run.value;
+    const result = await returned(walkTo(ctx, DEST.x, DEST.z, 0), driver);
+
     const sends = driver.commands.flatMap(c => (c.type === 'send' ? [c.action.reason] : []));
     const logs = driver.commands.flatMap(c => (c.type === 'log' ? [c.msg] : []));
     const p = driver.state().player!;
@@ -140,12 +140,11 @@ describe('walkTo: slashable webs', () => {
         );
         const driver = new TimelineDriver(webWorld(), { react: walking(slashAnswers('blade'), blocked) });
         const ctx = { ...OP_ALONE, state: () => driver.state(), pathfinder: partial };
-        const run = await interpret(walkTo(ctx, DEST.x, DEST.z, 0), { driver });
-        if (run.kind !== 'returned') throw new Error(`walk did not return: ${JSON.stringify(run)}`);
-        expect(run.value.ok).toBe(false);
-        if (run.value.ok) return;
-        expect(run.value.reason).toBe('no-blade');
-        expect(run.value.message).toContain('(3210, 3205)');
+        const result = await returned(walkTo(ctx, DEST.x, DEST.z, 0), driver);
+        expect(result.ok).toBe(false);
+        if (result.ok) return;
+        expect(result.reason).toBe('no-blade');
+        expect(result.message).toContain('(3210, 3205)');
     });
 
     test('a route crossing a Wilderness web from outside to outside is no-path, and nothing is slashed', async () => {
@@ -167,17 +166,14 @@ describe('walkTo: slashable webs', () => {
                 .series(1),
             { react: walking(slashAnswers('cut')) },
         );
-        const run = await interpret(
+        const result = await returned(
             walkTo({ ...OP_ALONE, state: () => driver.state(), pathfinder: wild }, to.x, to.z, 0),
-            {
-                driver,
-            },
+            driver,
         );
-        if (run.kind !== 'returned') throw new Error(`walk did not return: ${JSON.stringify(run)}`);
-        expect(run.value.ok).toBe(false);
-        if (run.value.ok) return;
-        expect(run.value.reason).toBe('no-path');
-        expect(run.value.message).toContain('crosses the Wilderness');
+        expect(result.ok).toBe(false);
+        if (result.ok) return;
+        expect(result.reason).toBe('no-path');
+        expect(result.message).toContain('crosses the Wilderness');
         const sends = driver.commands.flatMap(c => (c.type === 'send' ? [c.action.reason] : []));
         expect(sends).not.toContain('Slash Web');
     });

@@ -26,7 +26,8 @@
 // entrance, and on the way back the customs officer's ship (30). East Ardougne's altar tops up the Prayer points when below 60%.
 // Nechryael (Slayer 80) and abyssal demons (85) are fought on the Tower's second floor (combat 110+), flicked against melee, with a
 // Nose peg worn on the way up past the aberrant specters (TOWER_TOP_SPOTS). A task whose kills would pay less than a reroll and the
-// plan's average rate is swapped at Turael even with a spot (`skipSlow`, lib/slayer/yield.ts: rockslugs, trolls, blue dragons once Prayer is 99): at most
+// plan's average rate is swapped at Turael even with a spot (`skipSlow`, lib/slayer/yield.ts: rockslugs, trolls, aberrant specters, blue dragons once Prayer is 99; a
+// kind with no figure there by what the task itself has made after 1,200 ticks): at most
 // twice until a task of another kind is done, and not again in the run once a swap of that kind has failed.
 // Not fought, replaced at Turael: gargoyles (about 10 xp/tick with the longsword, under that line), iron and steel dragons (dragonfire; no spot), the quest
 // tasks, and any task whose Slayer level, combat floor or coins the bot lacks. Figures: wiki/skills/slayer.md, learnings/hazards.md.

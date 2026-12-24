@@ -117,12 +117,6 @@ const Params = z.object({
         .describe(
             'Which altar to bind at. `air` is the start (Runecraft 1); `body` pays the most XP a tick; `law` (Runecraft 54) makes Law runes: 25 a trip for the 2 it casts.',
         ),
-    keepRunes: z
-        .boolean()
-        .default(false)
-        .describe(
-            'Keep the crafted runes. By default they are dropped each trip, as their slot holds one more essence (air and law runes are always kept).',
-        ),
 });
 type LoopParams = z.infer<typeof Params>;
 interface LoopMemory {
@@ -193,12 +187,12 @@ function* runWay(
     return { ok: false, outcome: WAY_FAILS.miss(ctx, way.message) };
 }
 
-/** Opens the wizard's door if someone has shut it. */
 /** The wizard's door is shut between him and the bot: a click on him would not reach. */
 function shutOut(ctx: Ctx, s: BotWorldState): boolean {
     const wizard = wizardIn(ctx, s);
     return !!shutDoor(ctx, s) && !!wizard && wizard.reachable !== true;
 }
+/** Opens the wizard's door that someone has shut. */
 function* openDoor(ctx: Ctx): Op<void> {
     yield* interactLoc(shutDoor(ctx, ctx.state())!, OPEN);
     yield* wait("open the wizard's door", s => !shutDoor(ctx, s), DOOR_TICKS);
@@ -277,7 +271,7 @@ export default defineTask({
         `Needs the altar's Runecraft level (${LOOP_ALTAR_NAMES.map(n => `${n} ${LOOP_ALTARS[n].level}`).join(', ')}) and its talisman, Rune Mysteries, and a pickaxe (worn, to free its slot).`,
         `\`air\` and \`body\`: Magic ${LOOP_ALTARS.body.back.level}, Plague City with the Ardougne scroll read, and the talisman and pickaxe held. A trip spends ${TRIP_RUNES.map(r => `${r.count} ${r.name}`).join(', ')}; with fewer the task starts only in the mine, in the temple or with essence held. Every other item held costs an essence a trip.`,
         `\`law\`: a trip spends ${LOOP_ALTARS.law.runes.map(r => `${r.count} ${r.name}`).join(', ')} and makes 25 Law. Its banks hold what the pack does not: the talisman, the pickaxe and the runes may start in either, and anything else in the pack is banked. Falador Teleport needs Magic ${OUT_SPELL.level}. The Entrana monk takes no weapon or armour, so the task refuses to start with any worn (neck, feet, ring and ammunition slots aside) but the pickaxe.`,
-        "Without `keepRunes` a held stack of the altar's rune is dropped whole, runes held before the run included: bank them first. Air and law runes are never dropped, as they pay for the casts.",
+        "A held stack of the altar's rune is dropped whole, runes held before the run included: bank them first. Air and law runes are never dropped, as they pay for the casts.",
     ],
     outcomes: {
         'runes-spent': 'The teleport runes left do not pay for another trip.',
@@ -490,7 +484,7 @@ export default defineTask({
             when: () => true,
             *run(ctx) {
                 // Sent before the run's first click: a drop clears a pending interaction, never the way being run.
-                const crafted = ctx.params.keepRunes ? undefined : held(ctx.state(), altarOf(ctx).rune);
+                const crafted = held(ctx.state(), altarOf(ctx).rune);
                 if (crafted && !isTeleportRune(crafted.name))
                     yield* send({ type: 'dropItem', slot: crafted.slot, reason: `drop ${crafted.name}` });
                 const { back, wizard } = altarOf(ctx);

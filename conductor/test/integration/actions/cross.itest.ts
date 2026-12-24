@@ -2,7 +2,7 @@
 // and left from the free side, and King Lathas's training ground gate without Biohazard, which is never sent Open.
 import { expect, test } from 'bun:test';
 import type { BotSDK } from '../../../../sdk/index';
-import { clearLockedDoors } from '../../../actions/walk/doors';
+import { clearLockedDoors } from '../../../actions/walk/locked-doors';
 import { itestTimeout, withFixtureBot } from '../harness';
 import { walkOnce } from './live';
 

@@ -1,12 +1,11 @@
 import { z } from 'zod/v4';
 import type { BotWorldState, NearbyNpc } from '../../sdk/types';
+import { cleanText, pageOf } from '../actions/dialog';
 import { CLEANUP_CLOSE_WAIT_TICKS } from '../actions/modal';
 import {
     CONVERSE_MAX_TICKS,
-    cleanText,
     converse,
     PAGE_WAIT_TICKS,
-    pageOf,
     TALK_OPEN_TICKS,
     TALK_OPTION,
     type TalkProgress,
@@ -23,7 +22,7 @@ import { CastRuleSchema } from '../lib/cast-rule';
 const FAIL_LIMIT = 3;
 const WALK_TOLERANCE = 3;
 /** Choice pages one conversation may answer: the longest script (a first task) has four, the gem's a few more. */
-export const ANSWER_PASSES = 8;
+const ANSWER_PASSES = 8;
 /** The Enchanted gem in the pack. */
 const GEM_NAME = /^enchanted gem$/i;
 /** Ticks one choice click and the wait for its page take at most (talk.ts's page wait). */

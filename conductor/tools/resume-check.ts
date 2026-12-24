@@ -6,22 +6,20 @@
 // Lines where the plan ends without its history, though it goes on with it, come first: it is lost there. The others are
 // to be read against the plan: a talk done twice may be harmless. The states are real; what follows the first choice is
 // not played. A plan that reads the quest journal needs runs that opened it; without one it stops at that phase.
-import { resolve } from 'node:path';
-import { parseArgs } from 'node:util';
 import { REPO_ROOT } from '../lib/env';
 import type { PlanDef } from '../lib/plan';
-import { fail } from '../lib/util';
+import { fail, parseCli } from '../lib/util';
 import { boundariesOf, firstOf } from '../rehearse/resume';
+import { rootArg } from './lib/args';
 
-const { values, positionals } = parseArgs({
-    allowPositionals: true,
-    options: { root: { type: 'string', default: REPO_ROOT }, runs: { type: 'string' } },
-});
+const usage = 'usage: bun conductor/tools/resume-check.ts <plan> [--root <checkout>] [--runs <text>]';
+const { values, positionals } = parseCli({ root: { type: 'string' }, runs: { type: 'string' } }, usage);
+const root = rootArg(values);
 const name = positionals[0] ?? '';
-if (!name) fail('usage: bun conductor/tools/resume-check.ts <plan> [--root <checkout>] [--runs <text>]', 2);
+if (!name) fail(usage, 2);
 const { default: plan } = (await import(`${REPO_ROOT}/conductor/plans/${name}.ts`)) as { default: PlanDef };
-const all = boundariesOf(resolve(values.root), name, r => !values.runs || r.includes(values.runs));
-if (!all.length) fail(`no recorded boundaries for ${name} under ${values.root}`, 1);
+const all = boundariesOf(root, name, r => !values.runs || r.includes(values.runs));
+if (!all.length) fail(`no recorded boundaries for ${name} under ${root}`, 1);
 const kinds = new Map<string, { n: number; lost: boolean; eg: string }>();
 const ends = (first: string) => /^(kit, then )?ends /.test(first);
 let same = 0;

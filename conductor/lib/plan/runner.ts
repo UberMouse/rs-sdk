@@ -29,7 +29,7 @@ import shop from '../../tasks/shop';
 import { fetchKit, keepKit, needLabel, shortBankNeeds, shortNeeds } from './kit';
 import { atCounter } from './counter';
 import { emitPhaseEnd, runPhase } from './phase-run';
-import { dropHandedPrayers, dropOwnPrayers, noteOwnPrayers, noteHandedPrayers } from './own-prayers';
+import { dropOwedPrayers, noteFoundPrayers, dropOwnPrayers, noteOwnPrayers } from './own-prayers';
 import { Rails } from './rails';
 import { endedPackFull, freeSlot, lootWanted, needsSlot, spareSlot } from './room';
 import { addRun, finish as finishPlan, killedResult } from './result';
@@ -56,9 +56,9 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
     return result;
 }
 
-/** Every end of a plan: no prayer handed to a phase that never came stays on. */
+/** Every end of a plan: no prayer left to a phase that never came stays on. */
 async function finish(run: PlanRun, end: PlanEnd): Promise<PlanResult> {
-    await dropHandedPrayers(run, true);
+    await dropOwedPrayers(run);
     return finishPlan(run, end);
 }
 
@@ -70,6 +70,7 @@ async function playPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanResult>
     logStart(run);
     const refused = refusal(run, parsed);
     if (refused) return finish(run, refused);
+    noteFoundPrayers(run);
     // The kit before the needs: a tool left in the bank is fetched, so neither the needs nor a phase's preflight refuse it.
     const kit = await fetchKit(run);
     if ('end' in kit) return finish(run, kit.end);
@@ -81,6 +82,7 @@ async function playPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanResult>
     const putOff = async (end: PlanEnd, s: BotWorldState | null): Promise<boolean> => {
         if (!opts.nextTick || !rails.waitsForFlag(end, s)) return false;
         run.ran.add('combat-flag wait');
+        await dropOwedPrayers(run);
         await settleCombatFlag(run);
         return true;
     };
@@ -92,7 +94,6 @@ async function playPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanResult>
     let roomFor: Selection | null = null;
     try {
         for (;;) {
-            await dropHandedPrayers(run);
             await dropOwnPrayers(run);
             const s = observe(run, opts.state());
             run.rateLog.note();
@@ -150,6 +151,8 @@ async function playPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanResult>
             run.holdsDialog = false;
             run.journalChanged = false;
             const stop = new PhaseStop(run, phase);
+            /** The run ended in a fight that the phase chosen on its last state goes on with. */
+            let taken = false;
             const ended = await runPhase(
                 run,
                 phase,
@@ -171,7 +174,8 @@ async function playPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanResult>
                         if (stop.error) return false;
                         if (stop.planEnd) return leavesFight(stop.planEnd) && !!wayOutNow(run);
                         const now = stateOrNull(run);
-                        return !!now && fightGoesOn(run, phase, end, v, now, rails.skip);
+                        taken = !!now && fightGoesOn(run, phase, end, v, now, rails.skip);
+                        return taken;
                     },
                     now: stop.now,
                     ...(phase.carry && { carry: phase.carry }),
@@ -179,7 +183,6 @@ async function playPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanResult>
             );
             const { result } = ended;
             noteOwnPrayers(run, result);
-            noteHandedPrayers(run, result);
             const walking = run.walkOuts.ran(phase, result);
             // Under attack the engine starts no task that cannot fight or flee: get out, then choose again.
             if (refusedUnderAttack(result)) {
@@ -266,11 +269,13 @@ async function playPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanResult>
             const hurt = await escapeAfterFailure(run, phase, result);
             if (hurt) return finish(run, hurt);
 
-            // Settled before any rail judges the run: every selection reads a world that stopped changing.
-            const after = await settlePhase(run, phase, stateOrNull(run), {
-                walking,
-                ownEnd: result.status === 'done' && !cut,
-            });
+            // Settled before any rail judges the run: every selection reads a world that stopped changing. Not under attack with
+            // a phase to go on: it changes with every hit there, and no guard eats while it is read.
+            const left = stateOrNull(run);
+            const after =
+                taken && left && isAttacked(left)
+                    ? left
+                    : await settlePhase(run, phase, left, { walking, ownEnd: result.status === 'done' && !cut });
             if (lone) {
                 await pauseLone(run);
                 continue;

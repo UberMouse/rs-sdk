@@ -10,7 +10,7 @@ export const CHOP_WAIT_TICKS = Math.ceil(30_000 / TICK_MS);
 /** The option that chops a tree ("Chop down"). */
 export const CHOP_OPTION = /chop/i;
 
-export type ChopResult = { ok: true } | Failure<'felled-by-other' | 'timeout' | 'send-failed'>;
+type ChopResult = { ok: true } | Failure<'felled-by-other' | 'timeout' | 'send-failed'>;
 
 /**
  * Chops `tree` and waits until `logs` are gained or the tree is gone. Success needs logs gained: a tree

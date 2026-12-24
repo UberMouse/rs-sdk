@@ -14,12 +14,13 @@
 // or a failure closes the lock before anything else runs, and a cut-off step starts over by reopening the door (the
 // wheels restart at A). Nothing else is handled here: the dialogs before the lock are the task's.
 import type { BotWorldState } from '../../sdk/types';
-import { type Op, send, wait } from '../core/op';
+import { type Op, wait } from '../core/op';
 import { configId } from '../lib/packs';
 import type { ActionContext, Failure } from './context';
 import { messageCursor, messageSince } from './messages';
 import { interfaceTexts } from './press';
 import { closeModalUntil, type ModalOps, withModal } from './modal';
+import { trySend } from './send';
 
 /** Wheels on the lock. */
 export const WHEELS = 4;
@@ -175,12 +176,12 @@ function* setAndConfirm(
             const clicks = wheelClicks(here, target[wheel]!);
             if (clicks === 0) break;
             const arrow = clicks > 0 ? LAYOUT.up[wheel]! : LAYOUT.down[wheel]!;
-            const sent = yield* send({
+            const sent = yield* trySend({
                 type: 'clickComponent',
                 componentId: componentId(interfaceId, arrow),
                 reason: `lock wheel ${wheel + 1} ${clicks > 0 ? 'up' : 'down'}`,
             });
-            if (!sent.success) return { ok: false, reason: 'send-failed', message: sent.message };
+            if (!sent.ok) return sent;
             const w = yield* wait(
                 `lock wheel ${wheel + 1} changes`,
                 st => !lockOpen(st) || readWheels(st)[wheel] !== here,
@@ -200,12 +201,12 @@ function* setAndConfirm(
     }
     progress.confirmCursor ??= messageCursor(ctx.state());
     const cursor = progress.confirmCursor;
-    const sent = yield* send({
+    const sent = yield* trySend({
         type: 'clickComponent',
         componentId: componentId(interfaceId, LAYOUT.confirm),
         reason: 'lock confirm',
     });
-    if (!sent.success) return { ok: false, reason: 'send-failed', message: sent.message };
+    if (!sent.ok) return sent;
     const w = yield* wait('lock verdict', st => !lockOpen(st) && verdictSince(st, cursor) !== null, CONFIRM_WAIT_TICKS);
     return judge(w.state, cursor, word);
 }

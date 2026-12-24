@@ -16,7 +16,7 @@ export const PICK_WAIT_TICKS = Math.ceil(10_000 / TICK_MS);
 /** The option that picks a loc ("Pick"). */
 export const PICK_OPTION = /^pick/i;
 
-export type PickResult = { ok: true } | Failure<'gone' | 'timeout' | 'send-failed' | 'no-option'>;
+type PickResult = { ok: true } | Failure<'gone' | 'timeout' | 'send-failed' | 'no-option'>;
 
 /**
  * Picks `loc` and waits until one more `item` is held or the loc is gone. Success needs the item gained:

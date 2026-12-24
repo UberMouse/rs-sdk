@@ -4,13 +4,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Recorder } from '../../core/drivers/recording';
 import { definePlan, type Phase, phase, type PlanDef, type PlanView } from '../../lib/plan';
-import {
-    compareDecisions,
-    comparePlans,
-    type CorpusState,
-    planRecordingIndex,
-    recordingStates,
-} from '../../lib/plan-equiv';
+import { compareDecisions, comparePlans } from '../../lib/plan-equiv';
+import { type CorpusState } from '../../lib/plan-equiv-cases';
+import { planRecordingIndex, recordingStates } from '../../lib/plan-equiv-recordings';
 import { planPoints, predicateLiterals, regexSample, seededRng } from '../../lib/plan-literals';
 import type { TaskResult } from '../../lib/task';
 import { BLUE_DRAGONS_WAY } from '../../lib/way';
@@ -216,6 +212,7 @@ const PHASE_CHANGES: Record<Exclude<keyof Phase, 'name' | 'task' | 'params'>, Pa
     when: { when: () => false },
     until: { until: v => v.inv('Logs') > 0 },
     atStop: { atStop: () => true },
+    atOnce: { atOnce: () => true },
     pace: { pace: () => PACE },
     counts: { counts: () => ['seen'] },
     elsewhere: { elsewhere: () => true },

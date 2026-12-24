@@ -10,7 +10,7 @@ import { EQUIP_WAIT_TICKS } from '../../actions/equip';
 import { USE_WAIT_TICKS } from '../../actions/use';
 import { PRAYER_WAIT_TICKS, prayerConflict, prayerIndex } from '../../actions/prayer';
 import { type Intent, IntentSchema, isIntent, tiers } from '../../lib/intents';
-import { FLICK_PERIOD_TICKS, FLICK_PRAYERS } from '../../lib/prayer-flick';
+import { ATTACK_FLICKS, FLICK_PERIOD_TICKS, FLICK_PRAYERS } from '../../lib/prayer-flick';
 import { PICKUP_GRACE_TICKS, PICKUP_WAIT_TICKS } from '../../actions/pickup';
 import { WALK_MAX_TICKS } from '../../actions/walk';
 import { type AreaWatch } from '../../lib/area-watch';
@@ -598,10 +598,10 @@ export const Params = z
                     'fight is safe (`out-of-prayer`); with no protection prayer named it fights on without them.',
             ),
         flick: z
-            .enum(FLICK_PRAYERS)
+            .enum([...FLICK_PRAYERS, ...ATTACK_FLICKS])
             .optional()
             .describe(
-                'A protection prayer (also named in `prayers`) to keep up at no prayer-point cost, with every other prayer of `prayers` ' +
+                'A prayer (also named in `prayers`) to keep up at no prayer-point cost: the protection, or an attack prayer where no protection works; with every other prayer of `prayers` ' +
                     `(Ultimate Strength, Incredible Reflexes, ...): all those on are switched off and on again in the same tick every ${FLICK_PERIOD_TICKS} ticks ` +
                     'while the fight and the walking in its area go on, so the drain timer never fires and they are up at every hit. A prayer ' +
                     'on that is not in `prayers` keeps the timer running. The server takes 5 prayer clicks a tick, so a third prayer and ' +
@@ -627,7 +627,9 @@ export const Params = z
                     "an earlier phase kept on, or already on at the start, is not this run's: a later combat phase never " +
                     'turns it off, only the `prayer` task does. ' +
                     "`'next-fight'`: only when the run ends in a fight that the plan's next phase goes on with; at a stop " +
-                    "or the plan's end they go off, and also after a next phase that did not fight after all.",
+                    "or the plan's end they go off, and also after a next phase that did not fight after all. " +
+                    'False: the run ends without waiting for the clicks off, and a protection prayer against what still attacks the ' +
+                    'bot stays on through the next phases until nothing does (lib/owed-prayers.ts).',
             ),
         fightBack: z
             .boolean()
@@ -752,8 +754,10 @@ export interface CombatMemory {
     refusals: Refusals;
     /** The tick a level-up page was last clicked: its unlock page ("You can now wield Steel Weaponry!") follows. */
     levelUpClickedAtTick: number | null;
-    /** The prayers this run turned on, which `onEnd` turns off again (a prayer already on at the start is not ours). */
+    /** The prayers this run clicked on, which `onEnd` turns off again (a prayer already on at the start is not ours). */
     prayersTurnedOn: string[];
+    /** The one whose click is on its way: a run cut off now ends before the state shows the prayer. */
+    prayerPending: string | null;
     /** The NPC the bot is fighting (the cast step's `engaged` is its own local), until the fight is seen to end (a kill when it is gone or at 0 HP). */
     fightTarget: { index: number; name: string } | null;
     /** The NPC (and tick) a finisher was last used on, for FINISH_COOLDOWN_TICKS. */

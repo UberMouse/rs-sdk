@@ -68,7 +68,7 @@ const AWAY_TICKS = 100;
 /** A crowd is taken to be there still for this long after it was last seen (wall clock: the players' time, not the server's ticks). */
 export const CROWD_KEPT_MS = 2 * 60 * 60_000;
 /** More ticks between two states than this are a gap (a lost connection), not work. */
-const GAP_TICKS = 10;
+export const GAP_TICKS = 10;
 
 /** Ticks of work, the XP they paid, and the ticks of them in which another player fought a target. */
 export interface Slice {

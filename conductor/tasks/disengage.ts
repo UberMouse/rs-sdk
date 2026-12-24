@@ -1,5 +1,6 @@
 import { z } from 'zod/v4';
 import { epilogue, EPILOGUE_GRACE_TICKS, EPILOGUE_TICKS } from '../lib/epilogue';
+import { FLICK_PRAYERS } from '../lib/prayer-flick';
 import { defineTask } from '../lib/task';
 import { stuckWindowMs } from '../lib/stuck-window';
 
@@ -27,6 +28,17 @@ const Params = z.object({
         .describe(
             'Protection prayers the failed run left on: switched off once safe. Any other prayer stays as it is.',
         ),
+    landing: z
+        .array(
+            z.object({
+                name: z.string().describe('The prayer, by its name.'),
+                at: z.number().int().describe('The tick of the last click on it.'),
+            }),
+        )
+        .optional()
+        .describe(
+            'Of `prayed`, those the last clicks of the failed run may still switch on, and the tick of the last: not clicked until that shows.',
+        ),
 });
 
 // No shared low-hp guard: the epilogue eats, teleports and walks by HP itself, and the guard would cut it off (with no
@@ -44,6 +56,7 @@ export default defineTask({
     silent: [STEP_TICKS],
     stepTimeoutMs: stuckWindowMs(STEP_TICKS),
     startInCombat: () => true,
+    holdsPrayers: () => FLICK_PRAYERS,
     allow: ['low-hp'],
     allowWilderness: () => 'leaves',
     outcomes: {
@@ -55,7 +68,7 @@ export default defineTask({
             name: 'disengage',
             when: () => true,
             *run(ctx) {
-                const { safe = null, poisonedAt, prayed } = ctx.params;
+                const { safe = null, poisonedAt, prayed, landing } = ctx.params;
                 const r = yield* epilogue(
                     ctx,
                     safe,
@@ -67,6 +80,7 @@ export default defineTask({
                     true,
                     {
                         prayed,
+                        landing,
                     },
                 );
                 if (!r) return { done: 'not under attack' };

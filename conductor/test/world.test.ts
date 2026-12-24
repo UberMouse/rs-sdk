@@ -54,15 +54,15 @@ describe('world', () => {
         ).toEqual([[0, 'Shrimps']]);
     });
 
-    test('pack fills the inventory by name, with an id for every name', () => {
-        const { inventory } = world().pack({ Coins: 400, Bronzite: 2 }).build();
-        expect(inventory.map(i => [i.name, i.count])).toEqual([
-            ['Coins', 400],
-            ['Bronzite', 1],
-            ['Bronzite', 1],
+    test('pack fills the inventory by name, and refuses a name the game does not have', () => {
+        const { inventory } = world().pack({ Coins: 400, Swordfish: 2 }).build();
+        expect(inventory.map(i => [i.name, i.count, i.id])).toEqual([
+            ['Coins', 400, 995],
+            ['Swordfish', 1, 373],
+            ['Swordfish', 1, 373],
         ]);
-        expect(inventory[0]!.id).toBe(995);
-        expect(inventory[1]!.id).toBeGreaterThan(0);
+        expect(inventory[1]!.optionsWithIndex).toEqual([{ text: 'Eat', opIndex: 1 }]);
+        expect(() => world().pack({ Swordfsh: 2 })).toThrow('the game has no item "Swordfsh"');
     });
 
     test('levels sets the skills named, and every other one with a rest', () => {

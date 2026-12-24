@@ -53,6 +53,8 @@ export async function replayRun(
             ...(run.carry && { carry: run.carry }),
             ...(run.walkSpells && { walkSpells: run.walkSpells === true ? { keep: {} } : run.walkSpells }),
             ...(run.ways && { ways: run.ways }),
+            ...(run.owedPrayers && { owedPrayers: run.owedPrayers }),
+            ...(run.prayersGoOn && { prayersGoOn: true }),
             ...(run.runStart && { runStart: { pending: true } }),
             handsOver: () => handedOver(end),
             ...(stop && {
