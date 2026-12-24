@@ -5,10 +5,17 @@ import type { ActionResult, BotAction, BotWorldState } from '../../sdk/types';
 import { collisionPaths } from '../actions/paths';
 import { TimelineDriver } from '../core/drivers/timeline';
 import { type Phase, type Tile, watched } from '../lib/patrol';
-import { CRATE_STANDS, guardLoops, LANDING } from '../tasks/goutweed';
+import { guardLoops, LANDING } from '../tasks/goutweed';
 import { type World, world } from './world';
 
 const same = (a: Tile, b: Tile) => a.x === b.x && a.z === b.z;
+/** The tiles a Goutweed Crate is searched from. */
+const STANDS = [
+    { x: 2856, z: 10073, crate: 2856 },
+    { x: 2855, z: 10074, crate: 2856 },
+    { x: 2857, z: 10073, crate: 2857 },
+    { x: 2858, z: 10074, crate: 2857 },
+];
 const key = (t: Tile) => `${t.x},${t.z}`;
 /** The order the client's route finder tries steps in. */
 const STEPS = [
@@ -130,7 +137,7 @@ export class Storeroom extends TimelineDriver {
         let search = false;
         if (action.type === 'walkTo') way = clientRoute(client, action);
         if (action.type === 'interactLoc') {
-            const stands = CRATE_STANDS.filter(c => c.crate.x === action.x && c.crate.z === action.z);
+            const stands = STANDS.filter(c => c.crate === action.x);
             way = stands.map(c => clientRoute(client, c)).sort((a, b) => a.length - b.length)[0]!;
             if (stands.some(c => same(c, client))) way = [];
             search = true;
@@ -189,7 +196,7 @@ export class Storeroom extends TimelineDriver {
             this.walk();
             if (this.searching && !this.way.length) {
                 this.searching = false;
-                if (!this.club && CRATE_STANDS.some(c => same(c, this.at))) {
+                if (!this.club && STANDS.some(c => same(c, this.at))) {
                     this.herbs++;
                     this.club = { hit: this.tick + 4, land: this.tick + 6 };
                 }

@@ -69,73 +69,6 @@ export function watched(p: Phase): Tile[] {
     return tiles;
 }
 
-export interface Sighting extends Tile {
-    id: number;
-}
-
-/**
- * Which phase of its loop each guard is in, from where it has been seen. A guard seen once may fit more than one
- * phase (a loop crossing itself); all of them count as dangerous until another sighting settles it. A guard out of
- * view keeps walking its loop; one never seen is not counted.
- */
-export class PatrolTracker {
-    private readonly candidates = new Map<number, number[]>();
-    private tick: number | null = null;
-    /** What `danger` gave since the last sighting. */
-    private readonly dangers = new Map<number, ReadonlySet<number>>();
-
-    constructor(private readonly loops: ReadonlyMap<number, readonly Phase[]>) {}
-
-    /** The sightings of the state at `tick`; a second call for one tick only narrows it. */
-    observe(tick: number, sightings: readonly Sighting[]): void {
-        const passed = this.tick === null ? 0 : tick - this.tick;
-        this.tick = tick;
-        this.dangers.clear();
-        for (const [id, phases] of this.candidates) {
-            const length = this.loops.get(id)!.length;
-            this.candidates.set(
-                id,
-                phases.map(i => (i + passed) % length),
-            );
-        }
-        for (const s of sightings) {
-            const loop = this.loops.get(s.id);
-            if (!loop) continue;
-            const here = (i: number) => loop[i]!.x === s.x && loop[i]!.z === s.z;
-            let phases = (this.candidates.get(s.id) ?? []).filter(here);
-            if (!phases.length) phases = loop.flatMap((_, i) => (here(i) ? [i] : []));
-            // Off its loop (a sighting the model does not fit): nothing is assumed of it until it is back.
-            if (phases.length) this.candidates.set(s.id, phases);
-            else this.candidates.delete(s.id);
-        }
-    }
-
-    /**
-     * The keys of every tile not to be on `ahead` ticks after the last observed state: those watched, and those a guard
-     * steps to next. A player there holds the guard up (a player's tile is closed to an NPC's step), and its loop
-     * is a tick off from then on.
-     */
-    danger(ahead: number): ReadonlySet<number> {
-        const known = this.dangers.get(ahead);
-        if (known) return known;
-        const tiles = new Set<number>();
-        this.dangers.set(ahead, tiles);
-        for (const [id, phases] of this.candidates) {
-            const loop = this.loops.get(id)!;
-            for (const i of phases) {
-                const next = loop[(i + ahead + 1) % loop.length]!;
-                for (const t of [...watched(loop[(i + ahead) % loop.length]!), next]) tiles.add(tileKey(t.x, t.z));
-            }
-        }
-        return tiles;
-    }
-
-    /** Guards the tracker has a phase for. */
-    get known(): number {
-        return this.candidates.size;
-    }
-}
-
 /** Ticks after which a sent step not walked is taken for lost. */
 const LOST_TICKS = 5;
 
@@ -319,6 +252,73 @@ export function usualDelay(took: readonly number[]): number {
     return 1;
 }
 const RARE = 30;
+
+export interface Sighting extends Tile {
+    id: number;
+}
+
+/**
+ * Which phase of its loop each guard is in, from where it has been seen. A guard seen once may fit more than one
+ * phase (a loop crossing itself); all of them count as dangerous until another sighting settles it. A guard out of
+ * view keeps walking its loop; one never seen is not counted.
+ */
+export class PatrolTracker {
+    private readonly candidates = new Map<number, number[]>();
+    private tick: number | null = null;
+    /** What `danger` gave since the last sighting. */
+    private readonly dangers = new Map<number, ReadonlySet<number>>();
+
+    constructor(private readonly loops: ReadonlyMap<number, readonly Phase[]>) {}
+
+    /** The sightings of the state at `tick`; a second call for one tick only narrows it. */
+    observe(tick: number, sightings: readonly Sighting[]): void {
+        const passed = this.tick === null ? 0 : tick - this.tick;
+        this.tick = tick;
+        this.dangers.clear();
+        for (const [id, phases] of this.candidates) {
+            const length = this.loops.get(id)!.length;
+            this.candidates.set(
+                id,
+                phases.map(i => (i + passed) % length),
+            );
+        }
+        for (const s of sightings) {
+            const loop = this.loops.get(s.id);
+            if (!loop) continue;
+            const here = (i: number) => loop[i]!.x === s.x && loop[i]!.z === s.z;
+            let phases = (this.candidates.get(s.id) ?? []).filter(here);
+            if (!phases.length) phases = loop.flatMap((_, i) => (here(i) ? [i] : []));
+            // Off its loop (a sighting the model does not fit): nothing is assumed of it until it is back.
+            if (phases.length) this.candidates.set(s.id, phases);
+            else this.candidates.delete(s.id);
+        }
+    }
+
+    /**
+     * The keys of every tile not to be on `ahead` ticks after the last observed state: those watched, and those a guard
+     * steps to next. A player there holds the guard up (a player's tile is closed to an NPC's step), and its loop
+     * is a tick off from then on.
+     */
+    danger(ahead: number): ReadonlySet<number> {
+        const known = this.dangers.get(ahead);
+        if (known) return known;
+        const tiles = new Set<number>();
+        this.dangers.set(ahead, tiles);
+        for (const [id, phases] of this.candidates) {
+            const loop = this.loops.get(id)!;
+            for (const i of phases) {
+                const next = loop[(i + ahead + 1) % loop.length]!;
+                for (const t of [...watched(loop[(i + ahead) % loop.length]!), next]) tiles.add(tileKey(t.x, t.z));
+            }
+        }
+        return tiles;
+    }
+
+    /** Guards the tracker has a phase for. */
+    get known(): number {
+        return this.candidates.size;
+    }
+}
 
 export interface RunSearch {
     from: Tile;
