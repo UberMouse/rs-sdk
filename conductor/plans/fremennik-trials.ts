@@ -505,7 +505,10 @@ export default questSteps(ID, {
                             // Taken from the fight as it goes, not once the low-HP guard has ended it.
                             atOnce: () => true,
                             settle: false,
-                            until: all(v => turnOf(v) !== turn, not(onHisTile)),
+                            until: any(
+                                not(inArena),
+                                all(v => turnOf(v) !== turn, not(onHisTile)),
+                            ),
                             onFail: 'continue',
                             maxFails: 40,
                         },
