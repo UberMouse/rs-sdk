@@ -50,6 +50,16 @@ export function setWakeTarget(dir: string, session: string, owner?: string | nul
 }
 /** Set for a supervisor that run-host.sh starts: the host has written whom this run wakes, and nothing of a shell reaches it. */
 export const HOSTED = 'RS_RUN_HOST';
+/** Whom the run wakes now, to be put back when its start is refused after all. */
+export function keepWakeTarget(dir: string): () => void {
+    let was: string | null = null;
+    try {
+        was = readFileSync(fileOf(dir), 'utf8');
+    } catch {
+        // nobody
+    }
+    return () => (was === null ? rmSync(fileOf(dir), { force: true }) : replaceFile(fileOf(dir), was));
+}
 /** A run wakes the session that starts it. One that no session starts wakes nobody, rather than whoever had the run before. */
 export function claimWakeTarget(dir: string, env: Record<string, string | undefined> = process.env): void {
     const session = ownSession(env);

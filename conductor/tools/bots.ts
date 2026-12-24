@@ -10,7 +10,7 @@ import { chmodSync, existsSync, readdirSync, readFileSync, writeFileSync } from 
 import { join } from 'node:path';
 import type { BotWorldState } from '../../sdk/types';
 import { type BotEnv, gatewayStatus, loadBotEnvOrFail, REPO_ROOT } from '../lib/env';
-import { endHold, loginFiles, whatHolds } from '../lib/login-turn';
+import { endHold, loginFiles, whatIsInTheWay } from '../lib/login-turn';
 import { lastTrouble } from '../lib/run-host';
 import { fail, parseCli } from '../lib/util';
 
@@ -83,7 +83,7 @@ async function list(): Promise<void> {
 if (command === 'new' && bot) newBot(bot);
 else if (command === 'list') {
     await list();
-    const held = whatHolds(turns);
+    const held = whatIsInTheWay(turns);
     if (held) console.log(held);
 } else if (command === 'allow') {
     const held = endHold(turns);

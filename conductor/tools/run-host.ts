@@ -42,7 +42,7 @@ import { runsDir } from '../lib/run-dirs';
 import { botOf, nobodyTold, noRoom, otherOn, type Playing, runArgs } from '../lib/run-host';
 import { pidAlive, readCmdline, TASK_LOG } from '../lib/run-logs';
 import { errMessage, fail, parseCli, totalXp } from '../lib/util';
-import { claimWakeTarget, inbox, ownSession, setWakeTarget, wake, wakeTarget } from './lib/wake';
+import { claimWakeTarget, inbox, keepWakeTarget, ownSession, setWakeTarget, wake, wakeTarget } from './lib/wake';
 
 const usage =
     'usage: bun conductor/tools/run-host.ts start|stop|status <bot>\n  start: [--route <r> | --script <file>] [--owner <agent>] [--thread <msg id>] [--notify <command>] [--looked] [-- <supervise.ts arguments>]';
@@ -338,10 +338,13 @@ async function start(): Promise<void> {
         );
     const hello = `The run of ${bot} is being started. Messages about it come here`;
     // the unit gets nothing of this shell, its session neither: the supervisor reads whom to wake there
+    const putBack = keepWakeTarget(dir);
     claimWakeTarget(dir);
     if (host.owner && session) setWakeTarget(dir, session, host.owner);
-    if (!(await send(host, { key: `${bot}-start-${host.startedAt}`, text: hello }, true)))
+    if (!(await send(host, { key: `${bot}-start-${host.startedAt}`, text: hello }, true))) {
+        putBack();
         fail('not started: its messages do not arrive (the reason is above), so nobody would be told of a stop');
+    }
     // nothing refuses the start from here on: until then the check of a run that is down keeps looking after it
     stopCheck();
     // it may have started the unit in the meantime

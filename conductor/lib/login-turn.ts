@@ -104,15 +104,15 @@ const holdFor = (file: LoginFile, bot: string, code: number | null, now: number)
     if (code !== null && HOLD_CODES.includes(code)) file.hold ??= { bot, code, at: now };
 };
 
-/** How long the next login has to wait after those before it, oldest first. */
-export function turnWait(logins: readonly number[], now: number): number {
+/** How long the next login has to wait after those before it, oldest first. One later than now says nothing: the clock was set back. */
+export function turnWait(all: readonly number[], now: number): number {
+    const logins = all.filter(at => at <= now);
     const last = logins.at(-1);
     if (last === undefined) return 0;
     let count = 1;
     while (count < logins.length && logins.at(-count)! - logins.at(-count - 1)! < COUNT_CLEARS_MS) count++;
     const gap = count >= LOGINS_IN_A_COUNT ? LONG_GAP_MS : LOGIN_GAP_MS;
-    // a clock that was set back holds nobody up for longer than a gap
-    return Math.min(gap, Math.max(0, last + gap - now));
+    return Math.max(0, last + gap - now);
 }
 
 type Turn = { go: true } | { waitMs: number } | { hold: Hold } | { trying: Try };
@@ -144,6 +144,13 @@ export function whatHolds(files: LoginFiles): string | null {
     } catch (e) {
         return unreadable(e);
     }
+}
+/** The same, or a login that nobody has seen the end of: it may be under way, and holds them as long as nothing says how it went. */
+export function whatIsInTheWay(files: LoginFiles): string | null {
+    const held = whatHolds(files);
+    if (held) return held;
+    const { trying } = read(files);
+    return trying ? tryText(trying) : null;
 }
 /** Somebody has looked: the UberBots may log in again. What was in the way, or null. */
 export function endHold(files: LoginFiles): string | null {

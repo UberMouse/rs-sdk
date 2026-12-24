@@ -16,6 +16,7 @@ import {
     takeTurn,
     turnWait,
     whatHolds,
+    whatIsInTheWay,
 } from '../../lib/login-turn';
 import { LoginRefused } from '../../lib/supervise';
 
@@ -67,8 +68,19 @@ test('30 s between two logins, 65 s after 8 of them with less than a minute betw
     expect(turnWait(seven, 180_000)).toBe(30_000);
     expect(turnWait([...seven, 210_000], 210_000)).toBe(65_000);
     expect(turnWait([...seven, 240_000], 240_000)).toBe(30_000);
-    // a clock that was set back
-    expect(turnWait([10_000_000], 0)).toBe(30_000);
+});
+
+test('a login later than now, from before the clock was set back, holds nobody and leaves the others in the count', async () => {
+    expect(turnWait([10_000_000], 0)).toBe(0);
+    expect(turnWait([5_000, 10_000_000], 6_000)).toBe(29_000);
+    const f = files();
+    writeFileSync(f.path, JSON.stringify({ logins: [10_000_000] }));
+    const b = bot('UberBot1', f);
+    expect(await b.logIn()).toBeNull();
+    expect(b.seen.starts).toEqual([0]);
+    const next = bot('UberBot2', f);
+    expect(await next.logIn()).toBeNull();
+    expect(next.seen.starts).toEqual([30_000]);
 });
 
 test("bots that knock without end never fill the server's counts: 30 with no pause of 60 s, 5 with none of 15 s", () => {
@@ -183,8 +195,12 @@ test('a try without an end holds the UberBots until that bot is in the game or s
     expect(goes.seen.starts).toEqual([40_000]);
 
     takeTurn(f, 'UberBot1', GATE, 9_999_999);
+    expect(whatIsInTheWay(f)).toContain('UberBot1 began to log in');
+    // no reason to refuse a start: that one waits for its turn
+    expect(whatHolds(f)).toBeNull();
     expect(endHold(f)).toContain('nothing says how that ended');
     expect(onFile(f).trying).toBeUndefined();
+    expect(whatIsInTheWay(f)).toBeNull();
 });
 
 test('an ordinary bot logs in whatever is wrong with the file, and says so once', async () => {

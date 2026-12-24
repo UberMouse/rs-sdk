@@ -88,10 +88,26 @@ test('a start in a plain terminal is refused where only an owner would be told, 
     expect(read(join(runs, 'wake.json'))).toBe(wakes);
 }, 20_000);
 
-test('with a command to tell, it goes on in a plain terminal for all that the run has an owner', async () => {
-    // refused at the next step: the command takes no message
-    const { said } = await start({ owner: 'ShopWatch', notify: 'false' });
-    expect(said).toContain('its messages do not arrive');
+test('with a command to tell, it goes on in a plain terminal; where that takes no message, whom the run wakes stays', async () => {
+    for (const wakes of ['{"session":"claude-code:a","owner":"ShopWatch"}', null]) {
+        if (wakes) writeFileSync(join(runs, 'wake.json'), wakes);
+        else rmSync(join(runs, 'wake.json'));
+        const { said } = await start({ owner: 'ShopWatch', notify: 'false' });
+        expect(said).toContain('its messages do not arrive');
+        expect(read(join(runs, 'wake.json'))).toBe(wakes ?? '');
+        checkLeftAlone();
+    }
+}, 20_000);
+
+test('the list names a login nobody saw the end of', async () => {
+    const server = `${BOT}.invalid`;
+    const logins = join(tmp, '.local/state/rs-sdk/logins');
+    mkdirSync(logins, { recursive: true });
+    const trying = { bot: 'UberBot7', at: 0, gateway: 'http://localhost:7807' };
+    writeFileSync(join(logins, `${server.toLowerCase()}.json`), JSON.stringify({ logins: [0], trying }));
+    const args = ['conductor/tools/bots.ts', 'list', '--server', server];
+    const p = Bun.spawn([process.execPath, ...args], { cwd: ROOT, env, stdout: 'pipe', stderr: 'inherit' });
+    expect(await new Response(p.stdout).text()).toContain('UberBot7 began to log in at 1970-01-01T00:00:00.000Z');
 }, 20_000);
 
 test('a supervisor told to stop as soon as it can be found ends in order', async () => {
