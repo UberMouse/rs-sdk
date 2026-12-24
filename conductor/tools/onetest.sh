@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Tests, type checks and replays, as many at a time as this machine has room for. A job waits in one queue, first come,
-# first served, and the first of it starts whatever the memory; ONETEST_FIRST=1 goes to the front: only for a check that
+# first served, and the first of it starts whatever the memory, but one that needs 3 GB or more, which stands in no queue
+# and waits for its room; ONETEST_FIRST=1 goes to the front: only for a check that
 # holds up a landing. Any job, first or not, starts beside the queue as soon as what it needs (ONETEST_NEED, in MB; a
 # guess without it) leaves 3 GB available, at most four together, and a
 # second one only with 3 cores idle over the last ten seconds.
@@ -20,12 +21,12 @@ dir=${RS_ONETEST_DIR:-${XDG_RUNTIME_DIR:-/tmp}/rs-onetest}
 queue="$dir/onetest.queue"; mkdir -p "$queue"
 exec 9>>"$dir/onetest.lock"
 ticket="$queue/$([ -n "$ONETEST_FIRST" ] && echo 0 || echo 1)-$(date +%s%N).$$"
-echo "$label" >"$ticket"
 beside="$dir/beside"; mkdir -p "$beside"
 trap 'rm -f "$ticket" "$beside/$$"' EXIT
 case "$*" in *typecheck.ts*) guess=1700 ;; *) guess=2500 ;; esac
 need=${ONETEST_NEED:-$guess}
 proc=${RS_ONETEST_PROC:-/proc}
+[ "$need" -ge 3000 ] || echo "$label" >"$ticket"
 trap 'exit 143' INT TERM HUP
 at_front() {
     local t
@@ -84,7 +85,7 @@ room_beside() {
 }
 while :; do
     if [ -n "$ONETEST_FOR" ] && ! kill -0 "$ONETEST_FOR" 2>/dev/null; then exit 143; fi
-    if at_front && flock -n 9; then break; fi
+    if [ "$need" -lt 3000 ] && at_front && flock -n 9; then break; fi
     if room_beside; then exec 7>&-; break; fi
     exec 7>&-
     sleep 1

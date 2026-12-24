@@ -13,6 +13,8 @@ export interface RunnerOptions {
     root: string;
     /** Where the figures go; undefined: none are kept. */
     figures: string | undefined;
+    /** Where the passes are kept (kept.ts); undefined: the tests run without a trace. */
+    kept?: string;
     label: string;
     first: boolean;
     /** This process has a place already: one after another, here. */
@@ -40,7 +42,14 @@ export async function runShards(shards: readonly Shard[], o: RunnerOptions): Pro
         for (let next = take(); next; next = take()) {
             const { shard, report } = next;
             const from = performance.now();
-            const run = [process.execPath, join(import.meta.dir, 'test-shard.ts'), o.root, report, o.figures ?? '-'];
+            const run = [
+                process.execPath,
+                join(import.meta.dir, 'test-shard.ts'),
+                o.root,
+                report,
+                o.figures ?? '-',
+                o.kept ?? '-',
+            ];
             const child = Bun.spawn(
                 [...(o.held ? [] : [join(import.meta.dir, '../onetest.sh'), o.label]), ...run, ...shard.tests],
                 {

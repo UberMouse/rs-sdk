@@ -1,11 +1,12 @@
 // One shard of a check: runs the test files it is given one after another, a process each, and writes what each said to
 // the report as soon as it ended, a line a file. tools/lib/test-runner.ts starts it and reads the report.
-//   bun test-shard.ts <root> <report> <figures dir or -> <file...>
+//   bun test-shard.ts <root> <report> <figures dir or -> <kept dir or -> <file...>
 import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { cwdOf } from './check';
 import { stamp } from './check-store';
+import type { Seen } from './kept';
 import { writeFigures } from './test-shards';
 
 /** What one test process did. */
@@ -16,6 +17,8 @@ export interface FileRun {
     seconds: number;
     output: string;
     junit: string;
+    /** What it depends on; undefined when nobody asked or it did not get to its end. */
+    seen?: Seen;
 }
 
 /** A test process that says nothing for longer hangs. */
@@ -23,16 +26,24 @@ const LIMIT_MS = 10 * 60_000;
 /** Milliseconds a test without a limit of its own may take: with bun's 5000 sound tests failed on a loaded machine. */
 const TEST_LIMIT = ['--timeout', '30000'];
 
-function runFile(root: string, file: string, scratch: string, figures: string | undefined): FileRun {
+/** Where the figures are kept, and what kept.ts knows; undefined: not at all. */
+interface Dirs {
+    figures?: string;
+    kept?: string;
+}
+
+function runFile(root: string, file: string, scratch: string, dirs: Dirs): FileRun {
     const cwd = cwdOf(file);
     const junit = join(scratch, 'junit.xml');
-    rmSync(junit, { force: true });
+    const trace = join(scratch, 'seen.json');
+    for (const f of [junit, trace]) rmSync(f, { force: true });
     const from = performance.now();
     const child = Bun.spawnSync(
         [
             process.execPath,
             'test',
             ...TEST_LIMIT,
+            ...(dirs.kept ? ['--preload', join(import.meta.dir, 'test-trace.ts')] : []),
             '--reporter=junit',
             `--reporter-outfile=${junit}`,
             `./${relative(cwd, file)}`,
@@ -44,13 +55,18 @@ function runFile(root: string, file: string, scratch: string, figures: string | 
             timeout: LIMIT_MS,
             killSignal: 'SIGKILL',
             // Only failures are printed, whoever runs this.
-            env: { ...process.env, CLAUDECODE: '1', FORCE_COLOR: '0' },
+            env: {
+                ...process.env,
+                CLAUDECODE: '1',
+                FORCE_COLOR: '0',
+                ...(dirs.kept && { RS_TRACE_ROOT: root, RS_TRACE_OUT: trace, RS_TRACE_DIR: dirs.kept }),
+            },
         },
     );
     const seconds = (performance.now() - from) / 1000;
-    if (figures && !child.signalCode && child.exitCode === 0) {
+    if (dirs.figures && !child.signalCode && child.exitCode === 0) {
         const peakMb = Math.round((child.resourceUsage?.maxRSS ?? 0) / 1024);
-        writeFigures(figures, { test: file, at: stamp(), seconds: Math.round(seconds * 10) / 10, peakMb });
+        writeFigures(dirs.figures, { test: file, at: stamp(), seconds: Math.round(seconds * 10) / 10, peakMb });
     }
     return {
         file,
@@ -59,18 +75,22 @@ function runFile(root: string, file: string, scratch: string, figures: string | 
         seconds,
         output: child.stdout.toString() + child.stderr.toString(),
         junit: existsSync(junit) ? readFileSync(junit, 'utf8') : '',
+        ...(existsSync(trace) && { seen: JSON.parse(readFileSync(trace, 'utf8')) as Seen }),
     };
 }
 
 if (import.meta.main) {
-    const [root, report, figures, ...files] = process.argv.slice(2) as [string, string, string, ...string[]];
+    const [root, report, figures, kept, ...files] = process.argv.slice(2) as [
+        string,
+        string,
+        string,
+        string,
+        ...string[],
+    ];
+    const dirs = { ...(figures !== '-' && { figures }), ...(kept !== '-' && { kept }) };
     const scratch = mkdtempSync(join(tmpdir(), 'rs-shard-'));
     try {
-        for (const file of files)
-            appendFileSync(
-                report,
-                `${JSON.stringify(runFile(root, file, scratch, figures === '-' ? undefined : figures))}\n`,
-            );
+        for (const file of files) appendFileSync(report, `${JSON.stringify(runFile(root, file, scratch, dirs))}\n`);
     } finally {
         rmSync(scratch, { recursive: true, force: true });
     }

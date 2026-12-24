@@ -78,6 +78,17 @@ describe('onetest.sh', () => {
         expect(tickets()).toEqual([]);
     });
 
+    test('one that needs 3 GB or more waits for its room, and holds up nobody', async () => {
+        const proc = machine(join(dir, 'proc'), 6000);
+        const big = queue('big', `echo big >>${dir}/log`, { ONETEST_NEED: '4000', RS_ONETEST_PROC: proc });
+        expect(await queue('small', `echo small >>${dir}/log`).exited).toBe(0);
+        await Bun.sleep(1500);
+        expect(log()).toEqual(['small']);
+        machine(proc, 7100);
+        expect(await big.exited).toBe(0);
+        expect(log()).toEqual(['small', 'big']);
+    });
+
     test('one that waits is not broken by an edit of the script', async () => {
         const held = await holder();
         const copy = join(dir, 'copy.sh');

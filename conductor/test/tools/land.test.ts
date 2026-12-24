@@ -291,6 +291,10 @@ const parentsIn = (path: string) => gitIn(path)('log', '-1', '--format=%P').spli
 const PASS = "import { test } from 'bun:test'; test('t', () => {});\n";
 const pool = (n: number) => join(`${home}-checks`, String(n));
 
+const pairTest = (name: string) => `conductor/test/lib/${name}.test.ts`;
+const pair = (left: number, right: number, more = '') =>
+    `export const left = () => ${left};\nexport const other = () => 9;\n\n\n\nexport const right = () => ${right};\n${more}`;
+
 describe('a commit no worktree is on', () => {
     // It passes only where an ignored file lies, as an author's folder may hold one.
     const needsRuns = `import { expect, test } from 'bun:test'; import { existsSync } from 'node:fs';
@@ -339,6 +343,56 @@ test('t', () => expect(existsSync('.durable-state')).toBe(true));\n`;
         const none = tool('check.ts', '.', '--files');
         expect(none.said).toContain('nothing was tested');
         expect(none.code).toBe(2);
+    }, 60_000);
+
+    test('the merge of two checked branches runs only what it changed, and a kept pass that is wrong is found', () => {
+        const said = join(box, 'said');
+        writeFileSync(said, 'fine');
+        const uses = (name: string) => `import { expect, test } from 'bun:test'; import { readFileSync } from 'node:fs';
+import { ${name} } from '../../lib/pair';
+test('${name}', () => { expect(${name}()).toBeGreaterThan(0); expect(readFileSync('${said}', 'utf8')).toBe('fine'); });`;
+        git('checkout', '-q', '-b', 'pair', 'main');
+        write('conductor/lib/pair.ts', pair(1, 1));
+        const figures = join(home, '.durable-state', 'test-figures');
+        const names = ['left', 'right', 'other'];
+        // so long that a sample is one of them
+        const long = () =>
+            names.forEach(n => writeFigures(figures, { test: pairTest(n), at: '', seconds: 90, peakMb: 100 }));
+        for (const name of names) write(pairTest(name), uses(name));
+        const save = (what: string) => {
+            git('add', '-A');
+            git('commit', '-qm', what);
+            long();
+            return tool('check.ts', 'HEAD');
+        };
+        expect(save('pair').said).not.toContain('passed before');
+        git('checkout', '-q', '-b', 'pair-left');
+        write('conductor/lib/pair.ts', pair(2, 1));
+        expect(save('left').said).toContain(
+            '1 passed before, and nothing they depend on has changed: 2 to run, 1 of them',
+        );
+        git('checkout', '-q', '-b', 'pair-right', 'pair');
+        write('conductor/lib/pair.ts', pair(1, 2));
+        expect(save('right')).toMatchObject({ code: 0 });
+        git('merge', '-q', '--no-edit', 'pair-left');
+        long();
+        const merged = tool('check.ts', 'HEAD');
+        expect(merged.said).toContain('2 passed before, and nothing they depend on has changed: 1 to run, 1 of them');
+        expect(merged.said).toContain('3 files');
+        expect(merged.code).toBe(0);
+
+        // what a trace cannot see: another program's file
+        writeFileSync(said, 'not so');
+        write('conductor/lib/pair.ts', pair(2, 2, '// a comment\n'));
+        const wrong = save('wrong');
+        expect(wrong.said).toContain('A KEPT PASS WAS WRONG');
+        expect(wrong.said).toContain('The 2 others count as not run');
+        expect(wrong.code).toBe(1);
+        const after = tool('check.ts', 'HEAD', '--again');
+        expect(after.said).toContain('KEPT PASSES ARE NOT USED');
+        expect(after.said).toContain('3 fail');
+        rmSync(join(home, '.durable-state/test-kept/WRONG'));
+        git('checkout', '-q', 'main');
     }, 60_000);
 
     test('two at once are in two checkouts, and one that broke or holds a stray file is made again', async () => {

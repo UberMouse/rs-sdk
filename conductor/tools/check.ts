@@ -7,7 +7,7 @@
 //       [--files [f ...]]   only the test files named, or those that import a file named (default: what is uncommitted
 //                           or, with nothing uncommitted, all this branch changed); no whole check
 //       [--base <ref>]      compare with this ancestor; nearer than the one found here, it makes no whole check
-//       [--again]           run it although the answer is on record
+//       [--again]           run it although the answer is on record, and every test of it, passed before or not
 //       [--apart]           in a checkout of its own also when this worktree is on it, whatever is uncommitted here
 //       [--first]           to the front of the queue: only for a check that holds up a landing
 //   bun conductor/tools/check.ts --show <commit|.>   what is on record for it; runs nothing
@@ -78,7 +78,8 @@ import {
 import { noteCheck } from './lib/next-note';
 import { type Checkout, takeCheckout } from './lib/checkout';
 import { TestGraph } from './lib/test-graph';
-import { figuresDir, readFigures, shardsOf } from './lib/test-shards';
+import { Files, keepPass, keptDir, passedAt, prune, reportWrong, sampleOf, wrongPass } from './lib/kept';
+import { figuresDir, figuresOf, readFigures, shardsOf } from './lib/test-shards';
 import { runShards } from './lib/test-runner';
 import type { FileRun } from './lib/test-shard';
 
@@ -242,8 +243,15 @@ const emptyStep = (name: StepResult['name']): StepResult => ({
 });
 
 /** Runs the tests of the plan in shards and puts what they said to `ran`. */
-async function runTests(todo: Plan, ran: Ran, log: string, first: boolean): Promise<void> {
-    const tests = testsOf(todo);
+async function runTests(todo: Plan, ran: Ran, log: string, first: boolean, again: boolean, key: string): Promise<void> {
+    const files = new Files(root, keptDir(git));
+    const figures = readFigures(figuresDir(git));
+    const wrong = wrongPass(files.dir);
+    if (wrong) say(`KEPT PASSES ARE NOT USED, one was wrong. Find out why, then remove ${files.dir}/WRONG:\n${wrong}`);
+    const passed = new Set(again || wrong ? [] : testsOf(todo).filter(t => passedAt(files, t)));
+    const sample = sampleOf([...passed], t => figuresOf(figures, t).seconds, Math.random);
+    for (const t of sample) passed.delete(t);
+    const tests = testsOf(todo).filter(t => !passed.has(t));
     const having = (word: (source: string) => boolean) =>
         new Set(tests.filter(t => word(readFileSync(join(root, t), 'utf8'))));
     const hiding = having(hidesTests);
@@ -251,6 +259,10 @@ async function runTests(todo: Plan, ran: Ran, log: string, first: boolean): Prom
     const serverless = server.size && !serverAnswers() ? server : new Set<string>();
     const steps = new Map(TEST_STEPS.map(name => [name, emptyStep(name)]));
     const stepOf = (file: string): StepResult => steps.get(TEST_STEPS.find(s => todo.tests[s].includes(file))!)!;
+    if (passed.size)
+        say(
+            `     ${passed.size} passed before, and nothing they depend on has changed: ${tests.length} to run, ${sample.length} of them to see that this holds`,
+        );
     const died = (file: string, output: Failure[], error: string): void => {
         const step = stepOf(file);
         ran.tests[file] = output.length ? 'fail' : 'died';
@@ -281,19 +293,44 @@ async function runTests(todo: Plan, ran: Ran, log: string, first: boolean): Prom
         step.failures.push(...judged.failures);
         Object.assign(ran.tests, judged.verdicts);
     };
-    const dir = figuresDir(git);
-    await runShards(shardsOf(tests, readFigures(dir)), {
+    const how = {
         root,
-        figures: dir,
+        figures: figuresDir(git),
+        kept: files.dir,
         label: `check-${root.split('/').at(-1)}`,
         first,
         held: held(),
         env: ENV,
+    };
+    await runShards(shardsOf(tests, figures), {
+        ...how,
         onShard: (runs, gone) => {
             runs.forEach(take);
+            // a pass is kept for the files it ran on: not when somebody edits them meanwhile
+            if (filesNow().state.key === key)
+                for (const r of runs)
+                    if (r.seen && ran.tests[r.file] === 'pass') keepPass(files, r.file, stamp(), r.seen);
             for (const file of gone) died(file, [], 'its process and the one that ran it were killed (low memory?)');
         },
     });
+    // a kept pass of a test that fails now, and fails again: what kept.ts writes down has a hole
+    const failed = sample.filter(t => ran.tests[t] === 'fail');
+    await runShards(shardsOf(failed, figures), {
+        ...how,
+        onShard: runs => {
+            for (const r of runs)
+                if (r.code !== 0 && !r.killed) {
+                    const text = `${stamp()} ${r.file} fails on state ${key}, where its kept pass still held`;
+                    reportWrong(files.dir, text);
+                    say(`A KEPT PASS WAS WRONG: ${text}. The ${passed.size} others count as not run`);
+                    passed.clear();
+                }
+        },
+    });
+    for (const t of passed) {
+        ran.tests[t] = 'pass';
+        stepOf(t).files++;
+    }
     if (serverless.size) say(`     no server at ${ORIGIN}: ${[...serverless].join(', ')} looked at nothing`);
     for (const step of steps.values()) if (step.files || step.fail) addStep(ran, step);
 }
@@ -343,13 +380,13 @@ function addStep(ran: Ran, step: StepResult): void {
 }
 
 /** Runs what `todo` holds: no test once types or lint are red. */
-async function runPlan(todo: Plan, log: string, first: boolean): Promise<Ran> {
+async function runPlan(todo: Plan, log: string, first: boolean, again: boolean, key: string): Promise<Ran> {
     const ran: Ran = { tests: {}, failures: [], code: {}, steps: [], seconds: 0 };
     for (const name of [...todo.code].sort()) {
         await runCode(name, ran, log, first);
         if (ran.code[name]?.ok === false) return ran;
     }
-    await runTests(todo, ran, log, first);
+    await runTests(todo, ran, log, first, again, key);
     return ran;
 }
 
@@ -462,7 +499,7 @@ async function main(): Promise<number> {
     const runNow = async (): Promise<Ran | undefined> => {
         mkdirSync(dir, { recursive: true });
         appendFileSync(log, `\n=== ${new Date().toISOString()} ${ref} in ${root}\n`);
-        const ran = await runPlan(todo, log, values.first === true);
+        const ran = await runPlan(todo, log, values.first === true, values.again === true, key);
         if (filesNow().state.key === key) return ran;
         say('the files changed while this ran: the result is not kept');
         return undefined;
@@ -477,6 +514,7 @@ async function main(): Promise<number> {
             } else if (base) Object.assign(sum, { base, notes, grounded: grounded || now?.grounded === true });
             return sum;
         });
+    prune(keptDir(git), Date.now());
     const finish = (ran: Ran): number => {
         const { record, at } = keepRun(ran);
         noteCheck(git, subject.commit);
