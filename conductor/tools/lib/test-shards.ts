@@ -18,7 +18,14 @@ export const figuresDir = (git: Git): string =>
 
 const fileOf = (dir: string, test: string): string => join(dir, `${test.replaceAll('/', '__')}.json`);
 
-export const writeFigures = (dir: string, one: TestFigures): void => writeWhole(fileOf(dir, one.test), one, 0);
+/** The peak is not the same each time, and the queue leaves room by it: a lower one takes off a tenth at a time. */
+export function writeFigures(dir: string, one: TestFigures): void {
+    const before = figureIn(fileOf(dir, one.test))?.peakMb ?? 0;
+    writeWhole(fileOf(dir, one.test), { ...one, peakMb: Math.max(one.peakMb, Math.round(before * 0.9)) }, 0);
+}
+
+const figureIn = (file: string): TestFigures | undefined =>
+    existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as TestFigures) : undefined;
 
 export function readFigures(dir: string): Map<string, TestFigures> {
     const map = new Map<string, TestFigures>();
@@ -35,7 +42,6 @@ export function readFigures(dir: string): Map<string, TestFigures> {
 const UNKNOWN = { seconds: 3, peakMb: 1400 };
 const HEAVY: Record<string, { seconds: number; peakMb: number }> = {
     'wiki/world/test/world.real.test.ts': { seconds: 60, peakMb: 4700 },
-    'wiki/world/test/connectors.real.test.ts': { seconds: 63, peakMb: 4000 },
     'wiki/world/test/methods.real.test.ts': { seconds: 22, peakMb: 2300 },
     'wiki/world/test/distance.real.test.ts': { seconds: 178, peakMb: 2000 },
     'wiki/world/test/fishing-spots.real.test.ts': { seconds: 14, peakMb: 1700 },

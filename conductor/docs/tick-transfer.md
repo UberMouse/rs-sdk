@@ -257,7 +257,7 @@ one run per cell:
 
 Walking is mostly the same knight wandering a step or more (more than half of the walking ticks). A knight leaving
 our radius-14 area, so that the task switches, is 62-112 ticks a run (4-7%); switching from a knight that was still
-adjacent is up to 5%. `conductor/plans/thieving99.ts` uses radius 20.
+adjacent is up to 5%. The former plan `thieving99` used radius 20.
 
 **Thieving 99 with one knight always in reach would take about 3,900 knight ticks against about 5,200 now, saving
 about 1,250 of the leg.** 1,200 successes (the 60k coin target), 2 ticks each, 11 more per catch at the level's
@@ -299,7 +299,7 @@ At that price several pens a leg cost more than the 1,250 ticks of walking they 
    (`cast-item.ts` hold ticks) need checking.
 3. **Or per op, wait on the game message** as `pickpocket.ts` does: cooking 4 ticks to 3 (it must also not reuse
    the cooked slot). Only the cooking legs.
-4. **Hold one knight.** The thieving99 leg only, about 1,250 ticks at most; shutting one in cost more than it
+4. **Hold one knight.** The leg of the former plan thieving99 only, about 1,250 ticks at most; shutting one in cost more than it
    saved in the one try.
 5. **Do not measure at 50 ms**, and read fight-ending waits measured at 100-200 ms as up to 12 ticks long. No fix
    is needed for the budget.

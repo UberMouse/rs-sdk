@@ -70,8 +70,8 @@ const giant = (ends = 400, also: (s: BotWorldState, i: number) => BotWorldState 
 const ran = (name: string) => (v: PlanView) => v.runs(name) > 0;
 const never = () => false;
 const since = (n: number) => (v: PlanView) => v.state.tick >= n;
-const first = (until = 20) =>
-    phase(combat, FIGHT, { name: 'first', when: v => v.runs('first') === 0, until: since(until) });
+const first = (until = 20, fight: Omit<typeof FIGHT, 'prayers'> & { prayers: string[] } = FIGHT) =>
+    phase(combat, fight, { name: 'first', when: v => v.runs('first') === 0, until: since(until) });
 interface Play {
     until?: (v: PlanView) => boolean;
     timeline?: BotWorldState[];
@@ -96,6 +96,20 @@ describe("a prayer handed to the plan's next fight", () => {
         expect(handed(r)).toBe(true);
         expect(offs(r)).toBe(1);
         expect(isOn(r)).toBe(false);
+    });
+
+    test('the next fight goes on with one prayer less: that one goes off, the others stay', async () => {
+        const less = { ...FIGHT, prayers: ['Protect from Melee'] };
+        const both = { ...less, prayers: [...less.prayers, 'Ultimate Strength'] };
+        const second = phase(combat, less, { name: 'second', when: v => v.runs('second') === 0, until: since(40) });
+        const r = await play([first(20, both), second], { until: v => v.state.tick > 35 });
+        expect(names(r).slice(0, 2)).toEqual(['first', 'second']);
+        const sent = r.driver.commands.flatMap(c => (c.type === 'send' ? [c.action.reason] : []));
+        expect(sent.filter(what => /^Ultimate Strength (on|off)$/.test(what))).toEqual([
+            'Ultimate Strength on',
+            'Ultimate Strength off',
+        ]);
+        expect(prayerActive(r.driver.state(), prayerIndex('Ultimate Strength')!)).toBe(false);
     });
 
     test('the next phase is refused at its start (supplies short): on while the giant is on the bot, off at the end', async () => {

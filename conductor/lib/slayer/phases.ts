@@ -101,6 +101,7 @@ import {
     REST_HP_SHARE,
     REST_TICKS,
     RESTOCK_PHASE,
+    REGEAR_FAILED,
     RUNE_TRIP_FAILED,
     cureDue,
     DRAGON_TASK,
@@ -388,8 +389,15 @@ const roomForShield = (v: PlanView): string | undefined => givenUp(v, FOOD)[0];
 /** No restock just ended: a trip for a convenience reason is not made twice in a row. */
 const restockLoopGuard = (v: PlanView) => !v.lastFailed(RESTOCK_PHASE) && !v.lastDone(RESTOCK_PHASE);
 
-/** Gem reads in a row that may fail before the plan ends. */
+/** Gem reads in a row that may fail before the plan ends: any but those broken off by an attack away from safety (`readAway`). */
 const CHECK_MAX_FAILS = 4;
+/**
+ * What is counted since the gem last said the task: the reads broken off by an attack away from safety, the walks to safety that answer
+ * them, and those of the walks that failed.
+ */
+const gemKey = (what: 'broken' | 'walked' | 'walk-failed', v: PlanView) => `gem-${what}:${v.timesDone(CHECK_PHASE)}`;
+/** A read was broken off so, and the walk to safety has not been made. */
+const gemWalkDue = (v: PlanView) => taskUnknown(v) && v.count(gemKey('broken', v)) > v.count(gemKey('walked', v));
 const BREW_KIT_PHASE = 'potion-kit';
 
 /** Tiles from a dungeon's rope within which a flee counts as at its foot. */
@@ -418,13 +426,15 @@ const sail = (leg: Leg, spells: CastRule) => ({
 /** The area less the tiles combat stands outside of one without walking back. */
 const inside = (a: Area): Area => ({ ...a, radius: a.radius - WORK_REACH });
 
+/** Nothing fights the bot and it fights nothing. */
+const unfought = (v: PlanView) => !isAttacked(v.state) && !ownFight(v.state);
+
 /**
  * Between two kills: nothing fights the bot, or one was made this very tick. Among monsters that attack by themselves the first hardly
  * comes: the next one is on the bot at once (Bloodveld, three runs of 1,300 to 2,700 ticks, 2026-12-23: not one such tick when it was due).
  * The phase chosen then takes the fight over.
  */
-const betweenKills = (v: PlanView) =>
-    (!isAttacked(v.state) && !ownFight(v.state)) || justKilled(v.slayer, v.state.tick);
+const betweenKills = (v: PlanView) => unfought(v) || justKilled(v.slayer, v.state.tick);
 
 /** The phases that work Slayer tasks off, in the order a plan runs them. */
 export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
@@ -494,7 +504,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
     };
 
     /** A flee's destination: the dungeon's ladder, the island's way off it, else the bank. */
-    const wayOut = (v: PlanView) => {
+    const fleeEnd = (v: PlanView) => {
         const l = r.ladderHere(v);
         const isle = r.isleHere(v);
         // On an island no walk reaches the bank: the way out is the boat, from the quay; from its dungeon the rope's foot first.
@@ -508,11 +518,23 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
                 ? { ...l.foot, ...(l.footLevel !== undefined && { level: l.footLevel }) }
                 : bankArea(r.fleeBank(v));
         return {
-            to: { x: to.x, z: to.z, ...(to.level !== undefined && { level: to.level }) },
+            x: to.x,
+            z: to.z,
+            ...(to.level !== undefined && { level: to.level }),
             tolerance: l || underground ? 2 : 4,
-            flee: true,
         };
     };
+    const wayOut = (v: PlanView) => {
+        const { tolerance, ...to } = fleeEnd(v);
+        return { to, tolerance, flee: true };
+    };
+
+    /**
+     * A gem read an attack broke off, away from where a flee ends: the bot flees there and asks again, however often it happens. Not once
+     * that walk has failed: the gem is asked where the bot stands then, and the reads count as any failure.
+     */
+    const readAway = (res: EndedRun, v: PlanView) =>
+        res.code === 'attacked' && v.count(gemKey('walk-failed', v)) === 0 && !v.within(fleeEnd(v));
 
     const phases: Phase[] = [
         // After a restart the task is unknown: the gem says it (a first task has no gem, and goes to the master).
@@ -522,8 +544,14 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
             when: v =>
                 taskUnknown(v) &&
                 hasGem(v) &&
-                (v.runs(CHECK_PHASE) === 0 || v.lastFailed(CHECK_PHASE) || v.last?.code === 'task-active'),
-            // A hit closes the gem's dialog before it says the task: asked again (under attack, after a disengage).
+                !gemWalkDue(v) &&
+                (v.runs(CHECK_PHASE) === 0 ||
+                    v.lastFailed(CHECK_PHASE) ||
+                    v.count(gemKey('broken', v)) > 0 ||
+                    v.last?.code === 'task-active'),
+            counts: (res, v) => (readAway(res, v) ? [gemKey('broken', v)] : []),
+            // An attack broke the read off: it is asked again at the bank or the ladder's foot (`flee`).
+            elsewhere: readAway,
             onFail: 'retry',
             maxFails: CHECK_MAX_FAILS,
         }),
@@ -582,11 +610,16 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
         // out of combat. The restock walk is refused in combat (a ladder climb is made under it, `escape`), and the low-hp guard fails a plain walk with no food.
         phase(travel, wayOut, {
             name: 'flee',
-            when: r.mustFlee,
+            when: v => r.mustFlee(v) || gemWalkDue(v),
             // A plan that ends in a toll zone or among a swarm walks out first: the monsters there never let a fight settle.
             atStop: v => r.inTollZone(v) || r.inSwarm(v),
             atOnce: r.leavingSwarm,
-            counts: (_, v) => (r.recovering(v) ? ['fled'] : []),
+            counts: (res, v) => [
+                ...(r.recovering(v) ? ['fled'] : []),
+                ...(gemWalkDue(v)
+                    ? [gemKey('walked', v), ...(res.status === 'done' ? [] : [gemKey('walk-failed', v)])]
+                    : []),
+            ],
             onFail: 'continue',
             maxFails: 3,
         }),
@@ -608,6 +641,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
                 const s = finishSpot(v)!;
                 return {
                     target: s.target,
+                    ...(s.also && { alsoTargets: [...s.also] }),
                     skill: trainSkill(v),
                     thenSkills: [...MELEE],
                     allowMaxed: true,
@@ -1114,6 +1148,11 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
         const s = r.spotOf(v);
         return s !== undefined && v.count(DRINK_FAILED) === 0 && fightHere(s, v) && v.within(s.area) ? dosesDue(v) : [];
     };
+    /**
+     * A whip was picked up in this fight: `regear` puts it on, and the fight goes on with it. With nothing on the bot only, as no wield
+     * starts in a fight (Abyssal demons do not attack first). Not for a task fought with a weapon of its own.
+     */
+    const whipNow = (v: PlanView) => unfought(v) && r.whipDue(v) && r.regear(v).length > 0;
     const fightEnds = {
         // Also the fish falling under the spot's minimum: the fight is left with that buffer, so the way out is made on fish.
         // And a potion's boost worn down (`drink` runs, then the fight goes on), between two kills only: a run stopped in a fight waits
@@ -1124,10 +1163,11 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
             // Other players hold the spot, or the task has turned out too slow: for another spot of the task or a reroll. Not in a fight:
             // the end of the run would stand under its hits with no prayer up, and it is a kill besides.
             (betweenKills(v) && (r.crowdLeft(v) || r.provedSlow(v) || dosesNow(v).length > 0)) ||
-            // Poisoned with a cure held: between two kills, though another attacker is already on the bot.
-            // After a failed drink this fight runs on until it ends for another reason, and the drink is tried again then: ending
-            // it at once would leave no phase to run.
-            (!ownFight(v.state) && cureDue(v) && !v.lastFailed(ANTIDOTE_PHASE)),
+            whipNow(v) ||
+            // Poisoned with a cure held: between two kills too, and not when only the bot's own target is gone, as it is for a tick
+            // behind a flick that sends no attack (a bite is due). After a failed drink this fight runs on until it ends for another
+            // reason, and the drink is tried again then: ending it at once would leave no phase to run.
+            (betweenKills(v) && !ownFight(v.state) && cureDue(v) && !v.lastFailed(ANTIDOTE_PHASE)),
         pace: (v: PlanView) => paceOf(spotNow(v)),
         counts: r.fightCounts,
         // A death ends the plan (the gear and food are gone), so does a run that reached nothing at a spot whose task is not
@@ -1141,6 +1181,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
         const s = spotNow(v);
         return {
             target: s.target,
+            ...(s.also && { alsoTargets: [...s.also] }),
             skill: trainSkill(v),
             thenSkills: [...MELEE],
             ...r.packRoom(s, v),
@@ -1187,6 +1228,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
         phase(items, v => ({ equip: r.regear(v) }), {
             name: 'regear',
             when: v => r.regear(v).length > 0,
+            counts: res => (res.status === 'done' ? [] : [REGEAR_FAILED]),
             onFail: 'continue',
             maxFails: 2,
             // The kit is whatever the bot wore into the plan and the restock kept in the pack (never a need of its own).

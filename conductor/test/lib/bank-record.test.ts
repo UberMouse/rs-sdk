@@ -199,6 +199,21 @@ describe('recordBank', () => {
         expect(start(PACK, 'localhost:2')).toMatchObject({ kept: null, recorder: { old: null } });
     });
 
+    test('the bank it has seen open is told, and none before that, nor one the safety step worked', () => {
+        firstRun();
+        start(PACK).see(openWith(400));
+        const p = start(PACK);
+        expect(p.recorder.seen()).toBeNull();
+        p.see(openWith(300, 2));
+        p.see(at(PACK, 3));
+        expect(p.recorder.seen()).toEqual(new Map([['Coins', 300]]));
+        const over = p.recorder.unnoted();
+        p.see(openWith(200, 4));
+        p.see(at(PACK, 5));
+        over();
+        expect(p.recorder.seen()).toBeNull();
+    });
+
     test('a bank in doubt stays the old one, and is handed on as that', () => {
         firstRun();
         start(PACK).see(openWith(400));

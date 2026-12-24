@@ -9,6 +9,7 @@ import items from '@conductor/tasks/items';
 import { shopping } from '@conductor/plans/lib/shelves';
 import shop from '@conductor/tasks/shop';
 import talk from '@conductor/tasks/talk';
+import teleport from '@conductor/tasks/teleport';
 import travel from '@conductor/tasks/travel';
 import type { z } from 'zod/v4';
 
@@ -20,6 +21,7 @@ type TravelIn = z.input<typeof travel.params>;
 type BankIn = z.input<typeof bank.params>;
 type ShopIn = z.input<typeof shop.params>;
 type ItemsIn = z.input<typeof items.params>;
+type Gear = NonNullable<ItemsIn['equip']>;
 /** A spot to stand at, as talk, interact and items take it. */
 export type At = NonNullable<InteractIn['at']>;
 /** One tile, picking a loc among several of its name. */
@@ -177,24 +179,34 @@ export const flee = (
     extra?: Omit<TravelIn, 'to' | 'flee'>,
 ): Phase => phase(travel, { to, ...extra, flee: true }, named(name, when, opts));
 
+/** Cast the teleport `spell`. */
+export const cast = (
+    name: string,
+    spell: z.input<typeof teleport.params>['spell'],
+    when: Predicate | undefined,
+    opts?: Opts,
+): Phase => phase(teleport, { spell }, named(name, when, opts));
+
 /** What a bank phase does: `keep` is its `depositAllExcept`, `take` its `withdraw`; each absent when not given. */
 export interface BankSpec {
     keep?: BankIn['depositAllExcept'];
     take?: Withdraw[];
 }
-/** Bank at `area` (the nearest bank when undefined). */
+/** Bank at `area` (the nearest bank when undefined); a function of the view for a kit that depends on it. */
 export const bankAt = (
     name: string,
     area: BankIn['area'],
-    { keep, take }: BankSpec,
+    spec: BankSpec | ((v: PlanView) => BankSpec),
     when: Predicate | undefined,
     opts?: Opts,
-): Phase =>
-    phase(
-        bank,
-        { ...opt('area', area), ...opt('depositAllExcept', keep), ...opt('withdraw', take) },
-        named(name, when, opts),
-    );
+): Phase => {
+    const params = ({ keep, take }: BankSpec) => ({
+        ...opt('area', area),
+        ...opt('depositAllExcept', keep),
+        ...opt('withdraw', take),
+    });
+    return phase(bank, typeof spec === 'function' ? v => params(spec(v)) : params(spec), named(name, when, opts));
+};
 /** One of each item: withdraw or buy entries `{ item, count: 1 }`. */
 export const one = (...names: string[]) => names.map(item => ({ item, count: 1 }));
 /** A withdraw entry for `count` more, or what the bank has. What the pack holds already is not counted: `topUp` does. */
@@ -227,13 +239,14 @@ export const buy = (
  */
 export const SCARCE = { patience: 1_000 } as const;
 
-/** Wear `gear` from the pack. */
+/** Wear `gear` from the pack; a function of the view for what is not worn yet. */
 export const wear = (
     name: string,
-    gear: NonNullable<ItemsIn['equip']>,
+    gear: Gear | ((v: PlanView) => Gear),
     when: Predicate | undefined,
     opts?: Opts,
-): Phase => phase(items, { equip: gear }, named(name, when, opts));
+): Phase =>
+    phase(items, typeof gear === 'function' ? v => ({ equip: gear(v) }) : { equip: gear }, named(name, when, opts));
 /** Take off everything worn. */
 export const unequipAll = (name: string, when: Predicate | undefined, opts?: Opts): Phase =>
     phase(items, { unequip: ['all'] }, named(name, when, opts));

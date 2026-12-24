@@ -41,6 +41,7 @@ import { REPO_ROOT } from '../lib/env';
 import type { RouteResult } from '../lib/route-result';
 import { loadRoute, ROUTES_DIR, runsDir } from '../lib/run-cli';
 import { errMessage, fail, parseCli } from '../lib/util';
+import { outputOf } from './lib/output';
 
 const usage =
     'usage: bun conductor/tools/leg-replay.ts <account> --worker <worker> --instance <n> [--legs a,b] [--changed] ' +
@@ -124,7 +125,7 @@ for (const sig of ['SIGINT', 'SIGTERM'] as const)
 async function tool(script: string, args: string[]): Promise<{ code: number; out: string }> {
     const proc = Bun.spawn([process.execPath, script, ...args], { cwd: REPO_ROOT, stdout: 'pipe', stderr: 'inherit' });
     child = proc;
-    const out = await new Response(proc.stdout).text();
+    const out = await outputOf(proc.stdout);
     const code = await proc.exited;
     child = null;
     return { code, out };

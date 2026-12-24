@@ -47,17 +47,30 @@ reaches (`--full-routes`: all). Format, lint and the type check of every file co
 a test run. The tests run in shards of about 25 seconds, a process for each file, and each shard waits by itself in the
 machine's test queue (`tools/onetest.sh`: first come first served, and several side by side while there is room) with the
 memory its files took last time (`.durable-state/test-figures/`, `tools/lib/test-shards.ts`). Every test
-runs, whatever failed before it, and the exit code says whether any did. While building, `check.ts . --files` runs only the tests of
-the files touched (with nothing uncommitted: all this branch changed), and exits 2 when there is none to run. The answer is
+runs, whatever failed before it, and the exit code says whether any did. While building, `check.ts . --files --list` only names the tests that import
+what you changed, with the seconds each takes, and `check.ts . --files` runs them
+(with nothing uncommitted: of all this branch changed); it exits 2 when there is none to run. The answer is
 kept in the main checkout's `.durable-state/checks/`, named by the files that matter:
 nobody runs the same state twice, `check.ts --show <commit>` prints it, and a commit of learnings alone has it already.
+A test that passed is not run again while all it depends on is the same (`tools/lib/kept.ts`, `.durable-state/test-kept/`):
+of each module it loaded the top level and the functions it entered, every file it read, folder it listed, path it
+looked for and environment variable it asked for, the lockfile, the installed packages and bun. So the merge of two checked branches runs what the merge changed, and an edit of a widely
+used module the tests that enter what was edited. What the trace writes down was held against `strace` on some 90 test
+files (24 Dec 2026): no read was missed. Not kept: a test that starts another program. Not seen: the clock, chance, a
+server. So each check runs some kept passes again, about 20 seconds of them; one that fails twice is said
+loudly, and no kept pass is used until the conductor has read why and removed `test-kept/WRONG`. Kept passes are for
+changes and batches on their way to `next`. A new `main` and the real run always need `check.ts <commit> --full-routes --again`:
+it uses none, watches nothing, compares with the last commit that had such a run (every test if none had) and sets
+`RS_FULL_RUN`, by which a test that takes a sample takes all. A check and `land.ts` say so when what they made is not that.
 It does not run the world check (`verify:conductor`), the integration tests or the engine's own tests, and says when a
 change touches the server.
 
 Any other heavy run (tests of more than 2 files, a typecheck, a replay) goes through
 `conductor/tools/onetest.sh <label> <command...>`, the same queue, which also takes the build slot; `replay.ts` does so
-itself. A job starts before its turn as soon as its need leaves 3 GB available: say it with `ONETEST_NEED=<MB>` (one bun test
-process: 400 to 2,500; without it 1,700 is taken for a type check and 2,500 for the rest), and it hardly waits. What it runs may take 7 GB of memory together (`ONETEST_MEMORY`); over it the kernel kills the biggest process, and
+itself. No job starts unless its need leaves 3 GB available, the first of the queue neither (after ten minutes there 2 GB
+will do; it says once a minute what it waits for), and one that fits starts before its turn: say the need with `ONETEST_NEED=<MB>` (one bun test
+process: 400 to 2,500; without it a `bun test` that names its files counts what they took in the last checks, a type check
+1,700 and the rest 2,500), and it hardly waits. What it runs may take 7 GB of memory together (`ONETEST_MEMORY`); over it the kernel kills the biggest process, and
 a check says which test files died. Without a working `systemd-run` there is no limit, and it says so.
 
 A file passes only when bun counted tests in it and none failed. The web client's tests take game files from the local
@@ -73,8 +86,10 @@ module writes down is missed: write it as one string or one `join()`. A new way 
 **Landing** (the conductor's): `bun conductor/tools/land.ts <commit> --objective <name> --verdict "<text>"` merges into
 `next` in its worktree, writes the journal line and `.durable-state/next.json` (what `next` holds, and whether it is
 checked). It refuses a commit without a verdict or a passed check. `--check` makes the check, of the commit and of its merge
-with `next`, lands that merge and prints one line, one landing at a time; had `next` been moved by hand meanwhile, it is refused. `--unchecked "<why>"` is
-for a batch that is checked together right after, with `check.ts HEAD` in the worktree of `next`.
+with `next`, lands that merge and prints one line, one landing at a time; had `next` been moved by hand meanwhile, it is refused. Several ready commits go in with
+`land.ts --batch <file>`, a line each of `{"commit", "objective", "verdict", "line"}`: one whole check of them all merged; the
+commit a red test came with is found and left out, as is one in conflict, and the rest lands. `--unchecked "<why>"` is for a
+batch merged by hand and checked right after, with `check.ts HEAD` in the worktree of `next`.
 
 `run-task` refuses to start when the bot is already in combat or another controller is attached
 (`<bot> already has N controller(s) attached`); `--takeover` pre-empts the other controller. The
@@ -214,6 +229,8 @@ more than it: run it first. A new quest needs its generated `wiki/quest-facts/<q
 quest is done, and only tasks the model plays; the tool's header has the details and what is not checked.
 
 `bun conductor/tools/leg-starts.ts [--leg <regex>]` starts every leg of the Iron Man route from every place another leg, a stop or a death can leave the bot, and prints what goes wrong there and not from Lumbridge (`conductor/test/anywhere.ts`; a part of it is a test).
+
+`conductor/test/upstairs-starts.test.ts` takes each plan phase that real runs began on an upper floor to its first act and compares it with the recorded one: a walk to the wrong floor shows as another staircase. `bun conductor/test/fixtures/make-upstairs-starts.ts <folder with runs>...` writes its starts anew.
 
 `bun conductor/tools/resume-check.ts <plan> --root <main checkout>` starts a plan again at each phase boundary of its
 recorded runs, with the client's dialog and message history and without, and prints where the first phase differs: a plan

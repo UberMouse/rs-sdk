@@ -12,7 +12,7 @@
 
 ### Skill Requirements
 
-- Mid-quest: 25 Thieving, the only source of the rock sample and brush (`digsite_workman.rs2:62`); 10 Agility (`area_digsite.rs2:617`); 10 Herblore to mix the compound (`itexam_chemistry.rs2:21`) [server data, unverified in game 2026-10-23]
+- Mid-quest: 25 Thieving, the only source of the rock sample and brush (`digsite_workman.rs2:62`); 10 Agility (`area_digsite.rs2:621`); 10 Herblore to mix the compound (`itexam_chemistry.rs2:21`) [server data, unverified in game 2026-10-23]
 
 ## Items Needed
 
@@ -61,7 +61,7 @@ Tinderbox and chisel (Falador general store), vial and pestle and mortar (Jatix,
 ### The discovery
 
 1. Give the Talisman to Terry (Archaeological expert, (3355,3333)) by use-on-NPC (needs a talk continue after); he gives the Invitation letter, which goes to any Digsite workman. [v 2026-10-23 questw1 local]
-2. Winches need a rope each. Winch 1 (3352,3417) lands in the east cave (3370,9828), cave ladder "Rope" (3370,9827) leads back to (3354,3417); winch 2 (3370,3428) lands in the west cave (3353,9818). The two cave parts are not connected before the blast. Using a rope on winch 2 after it is tied teleports to the east cave (script quirk); after tying, use Operate. [v 2026-10-23 questw1 local]
+2. Winches need a rope each. Winch 1 (3352,3417) lands in the east cave (3370,9828), cave ladder "Rope" (3370,9827) leads back to (3354,3417); winch 2 (3370,3428) lands in the west cave (3353,9818). The two cave parts are not connected before the blast. Using a rope on winch 2 after it is tied teleports to the east cave (script quirk); after tying, use Operate. [v 2026-10-23 questw1 local] Since upstream 791d2c69d a rope on either winch and the compound on the bricks are refused before a workman has given the permit (`area_digsite.rs2:599`, `:658`, `:726`). [server data, unverified in game 2026-12-24]
 3. The cave workman (3352,9821) gives the chest key by begging; choices in order: invited to research / chest key / I don't suppose I could use it? / Please? / Aww... go on. / Pretty please! / Pretty please with sugar on top! [v 2026-10-23 questw1 local]
 4. Surface chest (3374,3378): use the key, then Search gives the powder. Barrels (3363-3365,3378-3379): trowel opens one, vial takes the liquid; Terry identifies both. Arcenia roots lie on the cave floor at (3348,9819), (3351,9824), (3365,9829), (3369,9835). [v 2026-10-23 questw1 local]
 5. Mix per the server script: ammonium nitrate + nitroglycerin, then ground charcoal, then Arcenia root (`itexam_chemistry.rs2:32-67`). [server data, unverified in game 2026-10-23]

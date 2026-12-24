@@ -19,10 +19,11 @@ import {
     owned,
     PESTLE,
 } from '@conductor/plans/lib/ironman';
-import { north } from '@conductor/plans/goutweed';
+import { north } from '@conductor/plans/lib/goutweed-places';
 import { outOfDungeon } from '@conductor/plans/lib/out-of-dungeon';
-import { BREWED, LEAVES, midTrip, shoppingCoins } from '@conductor/plans/goutweed-potions';
-import { EARLY_VIALS } from '@conductor/plans/jungle-potion';
+import { LEAVES, shoppingCoins } from '@conductor/plans/lib/goutweed-brewing';
+import { BREWED } from '@conductor/plans/lib/goutweed-shops';
+import { midTrip } from '@conductor/plans/lib/goutweed-trips';
 import { leftToSlayer } from '@conductor/plans/goutweed-potions-slayer';
 import { NO_LAW_TRIP, tripUnderWay } from '@conductor/plans/body-runecraft';
 import { lawsForHerblore } from '@conductor/plans/own-laws';
@@ -30,6 +31,7 @@ import type { PlanView } from '@conductor/lib/plan';
 import { wearPreps } from '@conductor/plans/lib/weapon';
 import { toKeep } from '@conductor/lib/intents';
 import { hasGoodPick, hasRunePick, PICK_PRICE } from '@conductor/plans/buy-pickaxe';
+import { VIAL_POOL } from '@conductor/plans/lib/shelves';
 import bank from '@conductor/tasks/bank';
 import shop from '@conductor/tasks/shop';
 import { CLIMBING_BOOTS } from '@conductor/plans/lib/named';
@@ -37,11 +39,11 @@ import { CLIMBING_BOOTS } from '@conductor/plans/lib/named';
 /** Cleaned herbs of one goutweed trip: the quests before leave no such heap, and other loot is banked unidentified. */
 const TRIP_LEAVES = 9;
 /**
- * Goutweed-potions brews and banks potions, and buys Vials by the hundred: more than jungle-potion's come from no plan
- * before it. At bare shelves it has neither, but the herbs it could not brew.
+ * Goutweed-potions brews and banks potions, and buys Vials by the hundred: more than a pool of them (jungle-potion's,
+ * filled up by mortton-temple) comes from no plan before it. At bare shelves it has neither, but the herbs it could not brew.
  */
 const potionsBegun = (v: PlanView) =>
-    owned(v, 'Vial of water') + owned(v, 'Vial') > EARLY_VIALS ||
+    owned(v, 'Vial of water') + owned(v, 'Vial') > VIAL_POOL ||
     BREWED.some(p => owned(v, p) > 0) ||
     LEAVES.reduce((n, leaf) => n + owned(v, leaf), 0) >= TRIP_LEAVES;
 /** The fish the Troll Stronghold fights and climb are given (plans/troll-stronghold.ts `supplies`). */

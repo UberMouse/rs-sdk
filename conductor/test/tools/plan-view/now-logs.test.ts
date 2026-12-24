@@ -182,6 +182,23 @@ describe('a Slayer task', () => {
         // a dangerous way still to walk
         expect(await floor(withWay('ahead'))).toBe('—');
         expect(await floor(withWay('past'))).toBe('under 4');
+        // hale, with the points for the way's prayer and with too few: then it hangs on the shield worn
+        const open = readFileSync(newestPlan(dir), 'utf8')
+            .trim()
+            .split('\n')
+            .map(l => JSON.parse(l) as { type: string; runId?: string })
+            .findLast(e => e.type === 'phase-start')!;
+        const file = join(dir, `${open.runId}.ticks.ndjson.gz`);
+        const { tick, x, z, maxHp } = new Recording(file).read()!;
+        const hale = async (prayerPoints: number) => {
+            const player = { worldX: x, worldZ: z, hp: maxHp, maxHp };
+            appendFileSync(
+                file,
+                gzipSync(`${JSON.stringify({ k: 'p', at: 0, d: { tick, player, prayers: { prayerPoints } } })}\n`),
+            );
+            return floor(withWay('past'));
+        };
+        expect([await hale(5), await hale(4)]).toEqual(['under 2', '—']);
         // more food below a combat level no log says
         for (const f of readdirSync(dir).filter(name => name.endsWith('.ndjson')))
             writeFileSync(join(dir, f), readFileSync(join(dir, f), 'utf8').replaceAll('dwarves', 'hill giants'));

@@ -4,8 +4,9 @@ import { existsSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { dangerFinding, dangerLogFile, loadDangerSamples } from './danger-watch';
 import type { PaceInput } from './leg-pace';
-import { loadPace } from './leg-pace-logs';
+import { firstState, loadPace } from './leg-pace-logs';
 import { loadLootSamples } from './loot-watch';
+import { questProgress } from './quests';
 import { bankedMeals } from './rest-watch';
 import { lastPhaseEvent, type LogEvent, PLAN_LOG, readEvents } from './run-logs';
 import { type Finding, type HistoryEntry, historyOf, type WatchdogInput } from './run-watchdog';
@@ -71,7 +72,10 @@ export function watchLogs(runsRoot: string): () => (planFile: string, events: Lo
                 pace: paceOf(planFile, events),
                 ...(phaseFile && { phaseEvents: readEvents(phaseFile), loot: loadLootSamples(phaseFile) }),
                 ...(dangerFile && { danger: loadDangerSamples(dangerFile) }),
-                bankFood: bankedMeals(join(dirname(planFile), 'bank.json')),
+                bankFood: bankedMeals(join(dirname(planFile), 'bank.json'), id => {
+                    const s = phaseFile === undefined ? undefined : firstState(phaseFile);
+                    return s !== undefined && questProgress(s, id) === 'done';
+                }),
                 // after the samples: it takes the longest
                 history: (history ??= loadHistory(runsRoot, finished)),
             };

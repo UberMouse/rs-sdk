@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Tests, type checks and replays, as many at a time as this machine has room for. A job waits in one queue, first come,
-# first served, and the first of it starts whatever the memory; ONETEST_FIRST=1 goes to the front: only for a check that
-# holds up a landing. Any job, first or not, starts beside the queue as soon as what it needs (ONETEST_NEED, in MB; a
-# guess without it) leaves 3 GB available, at most four together, and a
-# second one only with 3 cores idle over the last ten seconds.
+# Tests, type checks and replays, as many at a time as this machine has room for: public bots play on it, and a job never
+# starts unless its need (ONETEST_NEED, in MB; a guess without it) leaves 3 GB available. Jobs wait in one queue, first
+# come, first served; ONETEST_FIRST=1 goes to the front: only for a check that holds up a landing. The first of the queue
+# has a place of its own; any other starts beside it as soon as there is room for it, at most four together, and a second
+# one only with 3 cores idle over the last ten seconds. The first says once a minute what it waits for. After ten minutes
+# it starts when it leaves 2 GB, and for five minutes of every fifteen nobody else may take the room it waits for.
 # Not for rehearsals or bots (about 1 GB each). Use: onetest.sh <label> <command...>; a check: check.ts, which queues
 # by itself. Never wrap it in a timeout: that loses the place.
 # One queue for every checkout, older copies of this script too, so its folder is in a fixed place. Inside a command that
@@ -22,8 +23,34 @@ exec 9>>"$dir/onetest.lock"
 ticket="$queue/$([ -n "$ONETEST_FIRST" ] && echo 0 || echo 1)-$(date +%s%N).$$"
 echo "$label" >"$ticket"
 beside="$dir/beside"; mkdir -p "$beside"
-trap 'rm -f "$ticket" "$beside/$$"' EXIT
-case "$*" in *typecheck.ts*) guess=1700 ;; *) guess=2500 ;; esac
+trap 'rm -f "$ticket" "$beside/$$"; stop_holding' EXIT
+# measured: typecheck.ts 1,681 at most in 38 runs; tsc itself is the older compiler
+case "$*" in *typecheck.ts*) guess=1700 ;; *tsc\ *) guess=2900 ;; *) guess=2500 ;; esac
+# A `bun test` that names its files takes what the biggest of them did, and some more for each other one (41 such jobs:
+# 1,130 MB foretold and 1,190 taken on average). One that no check has run yet counts 1,400.
+figures=${RS_TEST_FIGURES_DIR:-$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)/../.durable-state/test-figures}
+if [ -z "$ONETEST_NEED" ] && [ -d "$figures" ]; then
+    most=0 files=0 tests=''
+    set -f
+    # shellcheck disable=SC2048 # the words of a `bash -c '...'` too
+    for word in $*; do
+        case "$word" in
+            test) tests=1 ;;
+            *.test.ts)
+                word=${word#"$PWD/"}; word=${word#./}; word=${word//\//__}; peak=1400
+                if [ -e "$figures/$word.json" ]; then
+                    peak=$(<"$figures/$word.json"); peak=${peak##*\"peakMb\":}; peak=${peak%%[!0-9]*}
+                fi
+                files=$((files + 1)); [ "${peak:-1400}" -le "$most" ] || most=${peak:-1400} ;;
+        esac
+    done
+    set +f
+    if [ -n "$tests" ] && [ "$files" -gt 0 ]; then
+        most=$((most + 200)); more=$((100 * (files - 1)))
+        if [ "$most" -lt 2500 ] && [ $((most + more)) -gt 2500 ]; then most=2500 more=0; elif [ "$most" -ge 2500 ]; then more=0; fi
+        guess=$((most + more))
+    fi
+fi
 need=${ONETEST_NEED:-$guess}
 proc=${RS_ONETEST_PROC:-/proc}
 trap 'exit 143' INT TERM HUP
@@ -59,33 +86,83 @@ cores_idle() {
     # a hundred ticks a second
     if [ -n "$then_at" ]; then idle=$(((ticks - then_ticks) * 10000 / (now - then_at))); else idle=0; fi
 }
-# Under a lock: two that look at once would both count the same room. In $beside each job is a file by its pid: when it
-# started, its need, and the control group it runs in once it does. What it has not taken yet of its need is not free, and
-# one that started within ten seconds has a core that still looks idle.
-room_beside() {
-    local f since his group now idle young=0 running=0
+# Under a lock: two that look at once would both count the same room. room <MB to leave> takes the room for this job if
+# it is there. In $beside each job that runs is a file by its pid: when it started, its need, and the control group it runs
+# in once it does; $dir/front holds the pid of the first of the queue. What a job has not taken yet of its need is not
+# free, and one that started within ten seconds has a core that still looks idle.
+room() {
+    local leave=$1 f since his group now idle young=0 running=0 front='' waits='' his_need=0 held=''
     exec 7>>"$dir/beside.lock"
     flock -n 7 || return 1
     available
     cores_idle
+    theirs=0
+    { read -r front <"$dir/front"; } 2>/dev/null
     for f in "$beside"/*; do
         [ -e "$f" ] || continue
         if ! kill -0 "${f##*/}" 2>/dev/null; then rm -f "$f"; continue; fi
-        running=$((running + 1)) since=0 his=0 group='' now=0
+        since=0 his=0 group='' now=0
         { read -r since his; read -r group; } <"$f"
+        theirs=$((theirs + his))
+        [ "${f##*/}" = "$front" ] || running=$((running + 1))
         [ $((EPOCHSECONDS - since)) -ge 10 ] || young=$((young + 1))
         if [ -n "$group" ]; then { read -r now <"/sys/fs/cgroup$group/memory.current"; } 2>/dev/null; fi
         now=$((now / 1048576))
         [ "$now" -ge "$his" ] || free=$((free - his + now))
     done
-    [ $((free - need)) -ge 3000 ] && [ "$running" -lt 4 ] || return 1
-    [ "$running" -eq 0 ] || [ $((idle - young)) -ge 3 ] || return 1
+    if [ -n "$at_front" ]; then
+        [ $((free - need)) -ge "$leave" ] || return 1
+        echo "$$" >"$dir/front"
+    else
+        # the first of the queue is not overtaken when there is room for it, nor after it has waited long
+        { read -r waits his_need held <"$dir/waits"; } 2>/dev/null
+        if [ -n "$waits" ] && [ "$waits" != "$$" ] && kill -0 "$waits" 2>/dev/null; then
+            if [ -n "$held" ] || [ $((free - his_need)) -ge 3000 ]; then free=$((free - his_need)); fi
+        fi
+        [ $((free - need)) -ge "$leave" ] && [ "$running" -lt 4 ] || return 1
+        [ "$running" -eq 0 ] || [ $((idle - young)) -ge 3 ] || return 1
+    fi
     echo "$EPOCHSECONDS $need" >"$beside/$$"
+}
+patience=${RS_ONETEST_PATIENCE:-600}
+front_since='' said=0 mine='' theirs=0
+# The first of the queue, with its lock: takes its room, or says what it waits for.
+front_room() {
+    local waited leave=3000
+    : "${front_since:=$EPOCHSECONDS}"
+    waited=$((EPOCHSECONDS - front_since))
+    [ "$waited" -lt "$patience" ] || leave=2000
+    if room "$leave"; then return 0; fi
+    # two thirds of the time others may pass, or a job too big for this machine would stop them all; and all of it when
+    # the memory is with bots and servers, so that the end of the jobs beside would not make the room
+    if [ $((waited % (patience * 3 / 2))) -ge "$patience" ] && [ $((free + theirs - need)) -ge 2000 ]; then mine=' held'; else mine=''; fi
+    if [ $((EPOCHSECONDS - said)) -ge 60 ]; then
+        said=$EPOCHSECONDS
+        echo "onetest: $label is the first of the queue and waits for memory: $((free > 0 ? free : 0)) MB free, it needs $need and must leave $leave ($((waited / 60)) min so far)" >&2
+    fi
+    return 1
+}
+# What the first of the queue needs is in $dir/waits, for the others to see.
+stop_holding() {
+    local waits=''
+    { read -r waits _ <"$dir/waits"; } 2>/dev/null
+    [ "$waits" != "$$" ] || rm -f "$dir/waits"
 }
 while :; do
     if [ -n "$ONETEST_FOR" ] && ! kill -0 "$ONETEST_FOR" 2>/dev/null; then exit 143; fi
-    if at_front && flock -n 9; then break; fi
-    if room_beside; then exec 7>&-; break; fi
+    at_front=''
+    if at_front; then
+        at_front=1
+        echo "$$ $need$mine" >"$dir/waits"
+    fi
+    if [ -n "$at_front" ] && flock -n 9; then
+        if front_room; then exec 7>&-; stop_holding; break; fi
+        # not kept while it waits: one with ONETEST_FIRST may come before it
+        flock -u 9
+    else
+        at_front=''
+        if room 3000; then exec 7>&-; stop_holding; break; fi
+    fi
     exec 7>&-
     sleep 1
 done
