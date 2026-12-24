@@ -17,6 +17,7 @@ import { journalReadBlocker } from '@conductor/lib/journal-memory';
 import { retryUnhurt } from '@conductor/lib/on-fail';
 import { phase, type PlanView } from '@conductor/lib/plan';
 import {
+    dialogOpen,
     did,
     raw,
     all,
@@ -29,6 +30,7 @@ import {
     inBox,
     inv,
     item,
+    lastDone,
     not,
     op,
     posX,
@@ -48,6 +50,7 @@ import {
     within,
     written,
 } from '@conductor/plans/lib/quest-steps';
+import { progressFlags } from '@conductor/plans/lib/quest-plan';
 import { HUT_WAY, SECRET_PATH } from '@conductor/plans/lib/secret-path';
 import bank from '@conductor/tasks/bank';
 import cooking from '@conductor/tasks/cooking';
@@ -80,7 +83,9 @@ const says = (re: RegExp) => written(ID, re);
 const noItem = (...names: string[]) => total(...names.map(n => inv(n))).none;
 const toCombination = any('Iou', 'Combination');
 /** The plan was started on the quest begun, and its journal could not be read. */
-const noJournal = all(ran('start').none, ran('journal-read').ge(2), v => v.journalAge(ID) === undefined);
+const noJournal = all(did('start').none, ran('journal-read').ge(2), v => v.journalAge(ID) === undefined);
+/** Throws of the dice in this run. */
+const throws = total(did('gamble'), did('gamble-b'));
 // The early talks chain: each marker implies the earlier ones, so one that slid out of the ~20-page dialog history is
 // still known. The ale is handed over in the first game's conversation; later games follow a lost bet.
 /** The coins after the ale: the 5000 of the start save less its 2 gp. */
@@ -90,7 +95,7 @@ const aleGiven = any(
     toCombination,
     said(/hit the spot/i),
     says(/bought the guard a drink/),
-    any(did('gamble').some, did('special').some),
+    any(throws.some, did('special').some),
     // Begun again on a client that shows no journal text: fewer coins than the ale leaves. Not after a death, which takes them too.
     all(noJournal, any(coins.lt(START_COINS), did('stake').some), ran('refit').none),
 );
@@ -131,7 +136,7 @@ const bet = (v: PlanView) => {
 };
 const dice = all(gambling, not(iouGiven));
 /** Whether Harold is drunk is known: the plan has thrown or talked with him, or a restart lost it. */
-const met = any(drunk, ran('gamble').some, ran('ask-harold').some);
+const met = any(drunk, throws.some, ran('ask-harold').some);
 const byHarold = within(2905, 3540, 40);
 /** Too little left to throw on a sober Harold: a Special it is. After another stake was fetched one comes first as well. */
 const wantsSpecial = all(
@@ -256,23 +261,26 @@ const haroldsDoor = (name: string, when: Cond) =>
     // From the 1-wide hall north of the bedroom doors (z 3544); the stairs up land in the room at (2914,3542).
     op(name, 'Door', 'Open', [2906, 3544, 1, 1], when, { on: [2906, 3543, 1] });
 
+/** The story markers: they only go up. The walking cycles do not count. */
+const STORY = [
+    ['eohric', eohricAsked],
+    ['harold', haroldAsked],
+    ['eohric2', eohricAgain],
+    ['ale', aleGiven],
+    ['unlocked', unlocked],
+    ['saba', sabaDone],
+    ['smithy', smithyDeal],
+    ['scouted', scouted],
+    ['boots', any('Spiked boots', 'Secret way map')],
+] as const;
+
 export default questSteps(ID, {
     name: 'death-plateau',
     description:
         'Death Plateau: Denulth, Eohric, Harold (ale, dice for the IOU), the stone-ball door puzzle, Saba, Tenzing, Dunstan (spiked boots), the secret path, Denulth.',
     fails: { retryUnhurt: 3 },
-    // The story markers (they only go up); the gambling and walking cycles do not count.
-    flags: {
-        eohric: eohricAsked,
-        harold: haroldAsked,
-        eohric2: eohricAgain,
-        ale: aleGiven,
-        unlocked,
-        saba: sabaDone,
-        smithy: smithyDeal,
-        scouted,
-        boots: any('Spiked boots', 'Secret way map'),
-    },
+    // Each throw counts too: the coins come back to amounts they had, which alone would look like nothing left to do.
+    progress: v => `${progressFlags(v, ID, STORY)}|${throws(v)}`,
     dialog: true,
     // What only the bank gives: the stake.
     bankNeeds: [{ item: 'Coins', count: 5000 }],
@@ -281,6 +289,16 @@ export default questSteps(ID, {
     deadEnds: { 'no-stake': broke },
     steps: [
         readJournal(ID, 'start'),
+        // He drinks for some ticks with no dialog open, and what he says then would cut the next talk short.
+        task(
+            'he-drinks',
+            wait,
+            { ticks: 12 },
+            [lastDone('special'), not(said(/THAT hit the spot|I fink I've had enough/))],
+            {
+                until: any(dialogOpen, said(/THAT hit the spot/)),
+            },
+        ),
         // The journal once more with the ale given: the talks before it slide out of the dialog history after a few throws.
         task(
             'journal-ale',
@@ -515,21 +533,30 @@ export default questSteps(ID, {
             ch: ['last had the combination'],
             skip: 1,
         }),
-        raw(c =>
-            phase(
-                talkTask,
-                (v: PlanView) => ({
-                    ...HAROLD,
-                    choices: ['gamble'],
-                    amount: bet(v),
-                    press: { component: 'death_dice:com_28', ready: 'Your roll', until: 'You (win|lose)' },
-                }),
-                {
-                    name: 'gamble',
-                    when: staged(c, haroldsRoom, dice, any(coins.ge(SOBER_LEAST), all(drunk, coins.some))),
-                    onFail: retryUnhurt,
-                    maxFails: 3,
-                },
+        // By turns under two names: the runner ends a plan whose one phase is done eight times with nothing but coins changed.
+        ...['gamble-b', 'gamble'].map(name =>
+            raw(c =>
+                phase(
+                    talkTask,
+                    (v: PlanView) => ({
+                        ...HAROLD,
+                        choices: ['gamble'],
+                        amount: bet(v),
+                        press: { component: 'death_dice:com_28', ready: 'Your roll', until: 'You (win|lose)' },
+                    }),
+                    {
+                        name,
+                        when: staged(
+                            c,
+                            haroldsRoom,
+                            dice,
+                            any(coins.ge(SOBER_LEAST), all(drunk, coins.some)),
+                            ...(name === 'gamble-b' ? [lastDone('gamble')] : []),
+                        ),
+                        onFail: retryUnhurt,
+                        maxFails: 3,
+                    },
+                ),
             ),
         ),
         // --- the stake is lost: the Special from the bar, and coins from the bank beside it when there are too few ---

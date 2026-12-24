@@ -47,6 +47,9 @@ function play(from: Partial<Game>, { kill = [] as number[], journals = true, mos
     const steps: string[] = [];
     let ale = 0;
     let thrown = 0;
+    let streak = 0;
+    let idle = 0;
+    let ends = new Set<string>();
     let done = new Map<string, number>();
     let failed = new Map<string, number>();
     let last: { phase: string; status: 'done' | 'failed'; reason: string } | null = null;
@@ -113,9 +116,10 @@ function play(from: Partial<Game>, { kill = [] as number[], journals = true, mos
             if (g.drunk) return void say("I fink I've had enough!");
             g.special--;
             g.drunk = true;
-            say('Now THAT hit the spot!');
         },
+        'he-drinks': () => void say('Now THAT hit the spot!'),
         'ask-harold': () => void say(g.drunk ? 'What wash the queshtion?' : "I honestly don't know!"),
+        'gamble-b': p => act.gamble!(p),
         gamble: p => {
             giveAle();
             if (g.stage !== 'ale given') return false;
@@ -144,6 +148,7 @@ function play(from: Partial<Game>, { kill = [] as number[], journals = true, mos
     say("Perhaps he'd open up after a drink?");
     for (let i = 0; i < most && g.stage !== 'iou'; i++) {
         if (kill.includes(i)) {
+            ends = new Set();
             done = new Map();
             failed = new Map();
             last = null;
@@ -166,6 +171,12 @@ function play(from: Partial<Game>, { kill = [] as number[], journals = true, mos
         const count = ok ? done : failed;
         count.set(next.name, (count.get(next.name) ?? 0) + 1);
         last = { phase: next.name, status: ok ? 'done' : 'failed', reason: '' };
+        // the runner's rails (lib/plan/rails.ts): one phase done eight times in a row, three ends in a row seen before
+        streak = steps.at(-2) === next.name ? streak + 1 : 1;
+        const end = `${g.coins}|${g.special}|${ale}|${JSON.stringify(g.at)}|${plan.progress?.(view())}`;
+        idle = ends.has(end) ? idle + 1 : 0;
+        ends.add(end);
+        if (streak === 8 || idle === 3) return { ...g, bets, steps, end: 'idle' };
     }
     return { ...g, bets, steps, end: g.stage === 'iou' ? 'iou' : 'still at it' };
 }
@@ -174,7 +185,7 @@ describe('with the Special', () => {
     test('the Ale and the Special in one talk, then one bet', () => {
         const r = play({ special: 1 });
         expect(r.end).toBe('iou');
-        expect(r.steps.filter(s => s !== 'journal-ale')).toEqual(['ale', 'door-gamble', 'special', 'gamble']);
+        expect(r.steps).toEqual(['ale', 'door-gamble', 'special', 'he-drinks', 'journal-ale', 'gamble']);
         expect(r.coins).toBe(5098); // his 100 and nothing lost
     });
 
@@ -252,6 +263,11 @@ describe('a bare shelf', () => {
     test('a stake that divides evenly still leaves the way to the bar', () => {
         const r = play({ stage: 'ale given', coins: 4000, gold: 1098 });
         expect([r.end, r.steps.includes('stake')]).toEqual(['iou', false]);
+    });
+
+    test('the coins going up and down for long are not taken for nothing left to do', () => {
+        const luck = [false, false, false, false, ...Array.from({ length: 60 }, (_, i) => i % 2 === 1), false];
+        expect(play({ luck }).end).toBe('iou');
     });
 
     test('played again with the 100 coins the route then brings', () => {
