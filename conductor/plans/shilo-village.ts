@@ -279,7 +279,9 @@ export default questSteps(ID, {
             temple145,
             op('loose-rocks', 'Loose rocks', 'Search', [2885, 9319, 2], tatt.none, { skip: 8, ch: ['quite sure'] }),
             op('sacks', 'Old sacks', 'Search', [2939, 9287, 2], crum.none),
+            // An undead's hit or a bite of food closes the question; with nothing else to do there it is asked again.
             op('gallows', 'Ancient gallows', 'Search', [2934, 9327, 2], keyOrShard.none, {
+                retry: 5,
                 ch: ['may find something'],
             }),
         ),
