@@ -405,10 +405,11 @@ type LocO = O & {
     unreachable?: boolean;
     escape?: boolean;
     flick?: ProtectionPrayer;
+    ignoreHits?: boolean;
     handOver?: boolean;
 };
 const locExtra = (x: LocO) =>
-    x.on || x.ch || x.expect || x.unreachable || x.escape || x.flick || x.handOver
+    x.on || x.ch || x.expect || x.unreachable || x.escape || x.flick || x.ignoreHits || x.handOver
         ? {
               ...(x.on ? { tile: tl(x.on) } : {}),
               ...(x.ch ? { choices: x.ch } : {}),
@@ -416,6 +417,7 @@ const locExtra = (x: LocO) =>
               ...(x.unreachable ? { unreachable: true } : {}),
               ...(x.escape ? { escape: true } : {}),
               ...(x.flick ? { flick: x.flick } : {}),
+              ...(x.ignoreHits ? { ignoreHits: true } : {}),
               ...(x.handOver ? { handOver: true } : {}),
           }
         : undefined;
