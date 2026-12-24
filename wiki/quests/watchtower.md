@@ -32,7 +32,7 @@
 
 ## Status
 
-Played to the end with `conductor/plans/watchtower.ts` from the bank of Yanille: 2,415 ticks with the kit banked, 80 Hitpoints and Agility 80, no food eaten [v 2026-12-25 stqsouth local]. Of these 289 are the wait for a berry on Grew's island.
+Played to the end with `conductor/plans/watchtower.ts` from the bank of Yanille: 2,537 ticks of playtime with the kit banked, 80 Hitpoints and Agility 80, no food eaten [v 2026-12-25 stqsouth local]. Of these 289 are the wait for a berry on Grew's island.
 
 ## Stages and journal
 
