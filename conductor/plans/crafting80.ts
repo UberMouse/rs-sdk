@@ -29,6 +29,7 @@ const shear = (name: string) =>
     );
 /** Between Port Sarim, where the ferry lands, and the grass on the coast west of it. */
 const fromFerry = (v: PlanView) => nearSpot(v, { x: 2970, z: 3260 }, 110);
+const runes = (v: PlanView) => TELEPORT_KIT.some(rune => v.inv(rune) > 0);
 const WHEEL = { x: 2475, z: 3398, level: 1 };
 
 export default definePlan({
@@ -67,7 +68,8 @@ export default definePlan({
             'bank-strings',
             place('bank:gnome-stronghold-bank').area(4),
             { keep: [] },
-            v => v.inv('Bow string') > 0 && v.inv('Flax') === 0,
+            // and the runes before the first load, for their slots: the bank is on the wheel's floor
+            v => (v.inv('Bow string') > 0 || (v.level('Crafting') >= 10 && runes(v))) && v.inv('Flax') === 0,
         ),
         stairs(
             'descend',
@@ -100,7 +102,7 @@ export default definePlan({
         bankAt(
             'get-shears',
             place('bank:ardougne-south-bank').area(5),
-            // the runes stay in for the way to Falador, should Khazard's Shears be sold; the first strings banked take them along
+            // the runes stay in for the way to Falador, should Khazard's Shears be sold; `bank-strings` puts them away
             { keep: [...TELEPORT_KIT], take: [upTo('Shears', 1), upTo('Wool', 5), upTo('Coins', 200)] },
             v => v.inv('Shears') === 0 && v.runs('get-shears') === 0 && v.inv('Wool') < 18 && v.level('Crafting') < 10,
         ),
