@@ -13,13 +13,18 @@ interface At {
     z: number;
 }
 const ARDOUGNE = { x: 2661, z: 3302 };
+/** Trained by the legs before: what is left of them takes Laws too. */
+const DONE = ['Herblore', 'Magic'];
 /** `bank` undefined is a bank no phase of the run has opened yet. By default its Laws pay for every trip left. */
 const view = (
     inv: Record<string, number>,
     runecraft = 60,
     worn = [PICK],
     runs = 1,
-    { bank = { 'Law rune': 900 }, at = ARDOUGNE }: { bank?: Record<string, number> | null; at?: At } = {},
+    {
+        bank = { 'Law rune': 900, 'Water rune': 900, 'Air rune': 900 },
+        at = ARDOUGNE,
+    }: { bank?: Record<string, number> | null; at?: At } = {},
 ) => {
     const wearing = countOf(Object.fromEntries(worn.map(w => [w, 1])));
     return {
@@ -31,7 +36,7 @@ const view = (
         inv: countOf(inv),
         held: (n: ItemSpec) => countOf(inv)(n) + wearing(n),
         worn: wearing,
-        level: (skill: string) => (skill === 'Runecraft' ? runecraft : 70),
+        level: (skill: string) => (skill === 'Runecraft' ? runecraft : DONE.includes(skill) ? 99 : 70),
         questDone: () => true,
         runs: () => runs,
         state: {
@@ -152,7 +157,7 @@ describe('body-runecraft: law trips', () => {
         expect(
             first(at({ 'Rune essence': 25, [LAW]: 1, 'Fire rune': 1, 'Air rune': 3 }, plenty, { x: 3044, z: 3236 })),
         ).toBe('law');
-        expect(first(at({ 'Law rune': 1, 'Air rune': 6 }, plenty, { x: 2907, z: 4836 }))).toBe('law');
+        expect(first(at({ 'Law rune': 1, 'Air rune': 6, 'Water rune': 1 }, plenty, { x: 2907, z: 4836 }))).toBe('law');
         expect(first(at({ 'Law rune': 25, [LAW]: 1 }, plenty, { x: 2464, z: 4830 }))).toBe('law');
         expect(first(at({ ...pack, 'Rune essence': 24 }, 0, { x: 2965, z: 3378 }))).toBe('body');
         expect(first(at(pack, 0, { x: 2907, z: 4836 }))).toBe('body');
@@ -176,9 +181,9 @@ describe('body-runecraft: law trips', () => {
             ],
         });
         expect(first(at({ ...laden, 'Water rune': 1 }, 0, FALADOR_WEST))).toBe('law');
-        // on the ship's way no cast is needed, and in the mine a bank is no walk away
+        // on the ship's way no cast is needed; out of the mine it is the portal, as no bank is near
         expect(first(at(laden, 0, { x: 2965, z: 3378 }))).toBe('law');
-        expect(first(at(laden, 0, { x: 2907, z: 4836 }))).toBe('law');
+        expect(first(at(laden, 0, { x: 2907, z: 4836 }))).toBe('foot-mine');
     });
 
     test('the law phase ends only on landing at Varrock: mid-bank-stop the talisman is in neither count', () => {
@@ -227,5 +232,84 @@ describe('body-runecraft: law trips', () => {
         const params = plan.phases.find(p => p.name === 'bank')!.params as (v: PlanView) => { area: At };
         expect(params(v).area.x).toBeGreaterThan(3200);
         expect(params(at(pack, 900)).area.x).toBeLessThan(2700);
+    });
+});
+
+/** A bank without Law runes. */
+const noLaws = (
+    inv: Record<string, number>,
+    level: number,
+    where: At,
+    bank: Record<string, number> = {},
+    worn = [PICK],
+) => view(inv, level, worn, 1, { bank: { 'Law rune': 0, ...bank }, at: where });
+const unseen = (inv: Record<string, number>, where: At) => view(inv, 30, [PICK], 1, { bank: null, at: where });
+
+describe('body-runecraft: without the runes of its casts it goes on foot', () => {
+    const LAW = 'Law talisman';
+    const MINE = { x: 2907, z: 4836 };
+    const AUBURY = { x: 3253, z: 3401 };
+    const TALISMANS = { 'Air talisman': 1, 'Body talisman': 1 };
+    const ELEMENTS = { 'Air rune': 50, 'Water rune': 50, 'Fire rune': 50, [LAW]: 1 };
+
+    test('from Runecraft 1: kit, mine, portal, air altar', () => {
+        expect(first(noLaws({}, 1, ARDOUGNE, TALISMANS))).toBe('foot-kit');
+        expect(first(noLaws({ ...TALISMANS, [PICK]: 1 }, 1, AUBURY, {}, []))).toBe('foot-pickaxe');
+        expect(first(noLaws(TALISMANS, 1, AUBURY))).toBe('foot-enter');
+        expect(first(noLaws(TALISMANS, 1, MINE))).toBe('foot-mine');
+        expect(first({ ...noLaws({ ...TALISMANS, 'Rune essence': 26 }, 1, MINE), full: true })).toBe('foot-leave');
+        const laden = noLaws({ ...TALISMANS, 'Rune essence': 26 }, 1, AUBURY);
+        expect(first(laden)).toBe('foot-craft');
+        const { params } = plan.phases.find(p => p.name === 'foot-craft')!;
+        const altar = (v: PlanView) => (params as (v: PlanView) => { altar: string }).call(null, v).altar;
+        expect(altar(laden)).toBe('air');
+        expect(altar(noLaws({ 'Body talisman': 1, 'Rune essence': 26 }, 20, AUBURY))).toBe('body');
+        // the level came with the bind: it leaves the temple it stands in
+        expect(altar(noLaws({ ...TALISMANS, 'Air rune': 25 }, 20, { x: 2841, z: 4830 }))).toBe('air');
+    });
+
+    test('the runes of a trip bring the casts back, two Laws do not', () => {
+        expect(first(noLaws({ 'Body talisman': 1, ...RUNES }, 30, ARDOUGNE))).toBe('body');
+        expect(first(noLaws({ 'Body talisman': 1, ...RUNES, 'Law rune': 2 }, 30, ARDOUGNE))).toBe('foot-enter');
+    });
+
+    test('at 54 the first law trip runs to the ship, and casts once there is a Law', () => {
+        expect(first(noLaws({ 'Body talisman': 1 }, 54, AUBURY, ELEMENTS))).toBe('foot-kit');
+        // a slot of these is left for the pickaxe, which the monk of Entrana refuses
+        const kit = { [LAW]: 1, 'Fire rune': 1, 'Air rune': 3, 'Water rune': 1 };
+        const { params } = plan.phases.find(p => p.name === 'foot-kit')!;
+        expect((params as (v: PlanView) => object)(noLaws({}, 54, AUBURY, ELEMENTS))).toMatchObject({
+            withdraw: Object.entries(kit).map(([item, count]) => ({ item, count })),
+        });
+        expect(first(noLaws(kit, 54, AUBURY, ELEMENTS))).toBe('foot-enter');
+        expect(first(noLaws(kit, 54, MINE, ELEMENTS))).toBe('foot-mine');
+        const essence = { ...kit, 'Rune essence': 24 };
+        expect(first(noLaws(essence, 54, AUBURY, ELEMENTS))).toBe('foot-ship');
+        expect(first(noLaws(essence, 54, { x: 3012, z: 3358 }, ELEMENTS))).toBe('law');
+        expect(first(noLaws(essence, 54, AUBURY, { ...ELEMENTS, 'Law rune': 1 }))).toBe('law-cast');
+        expect(first(noLaws({ 'Law rune': 27, [LAW]: 1 }, 54, { x: 3213, z: 3424 }, ELEMENTS))).toBe('law');
+    });
+
+    test('no Law talisman: body trips on foot, to the end', () => {
+        expect(first(noLaws({ 'Body talisman': 1 }, 80, AUBURY))).toBe('foot-enter');
+    });
+
+    test('armour comes off before the ship, not before a body trip', () => {
+        const dressed = [PICK, 'Mithril chainbody'];
+        expect(first(noLaws({}, 54, AUBURY, ELEMENTS, dressed))).toBe('strip');
+        expect(first(noLaws({ 'Body talisman': 1 }, 30, AUBURY, {}, dressed))).toBe('foot-enter');
+    });
+
+    test('a bank not seen is looked into first', () => {
+        expect(first(unseen({ 'Body talisman': 1 }, AUBURY))).toBe('look');
+        expect(first(unseen({ 'Body talisman': 1 }, MINE))).toBe('foot-mine');
+    });
+
+    test('what is left of Herblore and Magic counts among the Laws to make', () => {
+        const laws = { ...ELEMENTS, 'Law rune': 300 };
+        const v = noLaws({}, 92, AUBURY, laws);
+        expect(lawNext(v)).toBe(false);
+        const short = { ...v, level: (s: string) => (s === 'Magic' ? 98 : v.level(s)) } as PlanView;
+        expect(lawNext(short)).toBe(true);
     });
 });

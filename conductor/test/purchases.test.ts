@@ -5,7 +5,7 @@
 import { describe, expect, test } from 'bun:test';
 import { configId } from '../lib/packs';
 import { definePlan, phase, type Phase, type PlanView } from '../lib/plan';
-import { COUNTER_TICKS } from '../lib/restock';
+import { COUNTER_TICKS, type ShelfLack } from '../lib/restock';
 import { planView } from '../lib/plan/view';
 import type { LegSpec } from '../lib/route';
 import { loadRoute, loadRoutePlans } from '../lib/run-cli';
@@ -41,18 +41,26 @@ const GOES_ON: Record<string, string> = {
     'magic-blast-giants/buy-air': 'waits at the counter (one back in 10 ticks), then the leg is put off to part 4',
     'magic-blast-giants/buy-fire': 'Wind Strike, or waits at the counter as above',
     'zaff-air/zaff': 'waits 50 ticks and asks again, up to 20 times: one restock',
-    'zaff-fire/zaff': 'waits 50 ticks and asks again, up to 20 times: one restock',
+    'zaff-fire/zaff': "Fire runes from Aubury's in its place",
+    'zaff-fire/fire-runes': 'the bows without them are banked',
+    'yew-kit/buy-fire': "zaff-fire asks at Zaff's and Aubury's",
+    'druidic-ritual/pestle': 'holy-grail asks Frincos, buy-pestle Jatix again',
+    'holy-grail/pestle': 'as druidic-ritual',
+    'buy-pickaxe/rune': 'the Adamant one on the same counter',
+    'entrana-buckets/buy': "the quests do with the tutorial's",
+    ...Object.fromEntries(
+        ['harpoon-99', 'food-stock', 'ghast-food', 'goutweed-food'].flatMap(plan => [
+            [`${plan}/buy-harpoon`, 'the cage, and another look at each bank trip'],
+            [`${plan}/buy-pot`, 'as for the Harpoon: only both bare stop it'],
+        ]),
+    ),
     'jungle-potion/cures': 'goes without the cures',
     'knight-coins-opening/bread': "merlins-prep buys the beggar's loaf",
     'silver-bar/buy': 'mines the ore and smelts it',
     'silver-bar/bread': "death-plateau buys Tenzing's loaves",
     'gnome-errands/special': "death-plateau throws Harold's dice sober, and fetches one itself when it has lost",
-    'plague-kit/buckets': 'the next store',
-    'plague-kit/buckets-2': 'the next store',
-    'plague-kit/buckets-3': 'round the three again, twice',
     'mortton-temple/supplies': 'waits 100 ticks and asks again',
     'fletch-arrows/buy-tips': 'Iron tips to Fletching 40, then willow longbows',
-    'ghast-arrows/buy-steel-arrow': 'fewer arrows',
     'ghast-arrows/buy-iron-arrow': 'fewer arrows',
     'ghast-ranged/lowe-iron': 'Steel from the same counter',
     'ghast-prayer/lowe-iron': 'Steel from the same counter',
@@ -93,7 +101,7 @@ const SKILLS =
 const START = SKILLS.reduce(
     (w, skill) => w.skill(skill, 85),
     world()
-        .player({ at: { x: 3000, z: 3400 } })
+        .player({ at: { x: 3000, z: 3400 }, hp: 85, maxHp: 85 })
         .inv('Coins', 100_000),
 ).build();
 
@@ -102,6 +110,8 @@ interface Purchase {
     params: Params;
     counter: Counter;
     stops: boolean;
+    /** Found empty, the phase goes on to the next shop (lib/shops.ts). */
+    goesOn: boolean;
     phase?: Phase;
 }
 
@@ -110,18 +120,35 @@ class Drained extends CounterDriver {
     protected override refill(): void {}
 }
 
+/** A visit that found nothing of what it was for. */
+const emptied = ({ npc, buy = [] }: Params): EndedRun => ({
+    status: 'failed',
+    reason: 'sold out',
+    code: 'sold-out',
+    xpGained: {},
+    inventoryDelta: {},
+    diagnostics: { soldOut: buy.map(({ item, count }): ShelfLack => ({ shop: npc, item, short: count, each: 100 })) },
+});
+
 /** Each distinct purchase of the route, once. */
 async function purchases(): Promise<{ bought: Purchase[]; unplayed: string[]; stuck: string[] }> {
     const bought = new Map<string, Purchase>();
     const unplayed = new Set<string>();
     /** Failed, and no phase of the plan can go on: `continue` never picks the phase that failed last. */
     const stuck: string[] = [];
-    const add = (id: string, params: Params, stops: boolean, played?: Phase) => {
+    const add = (id: string, params: Params, stops: boolean, played?: Phase, v?: PlanView) => {
         const { npc, at, trade, buy = [] } = params;
         // the same order in lots, the store's per-call limit, is one line
         const key = JSON.stringify([id, npc, at, trade, buy]);
         if (buy.length && !bought.has(key))
-            bought.set(key, { id, params, counter: counterOf(params), stops, ...(played && { phase: played }) });
+            bought.set(key, {
+                id,
+                params,
+                counter: counterOf(params),
+                stops,
+                goesOn: !!v && !!played?.elsewhere?.(emptied(params), v),
+                ...(played && { phase: played }),
+            });
     };
     for (const part of PARTS) {
         const { def: route } = await loadRoute(`ironman-${part}`);
@@ -160,7 +187,7 @@ async function purchases(): Promise<{ bought: Purchase[]; unplayed: string[]; st
             for (const p of def.phases.filter(x => x.task.name === 'shop')) {
                 const id = `${def.name}/${p.name}`;
                 if (id in NOT_PLAYED) unplayed.add(id);
-                else add(id, read(p), ends(p), p);
+                else add(id, read(p), ends(p), p, v);
                 const applies = (x: Phase) => (!x.when || x.when(v)) && !x.until?.(v);
                 if (onFail(p) === 'continue' && applies(p) && !def.phases.some(x => x !== p && applies(x)))
                     stuck.push(id);
@@ -209,7 +236,7 @@ describe('every purchase of the route', async () => {
         const failed: string[] = [];
         for (const p of bought) {
             const r = await play(p, () => 0);
-            if (r.ok) continue;
+            if (r.ok || p.goesOn) continue;
             without.add(p.id);
             if (r.failed && p.stops) failed.push(p.id);
         }
@@ -217,6 +244,27 @@ describe('every purchase of the route', async () => {
         // a failure that ends its plan is no way to go on
         expect(failed.filter(id => id in GOES_ON)).toEqual([]);
     }, 60_000);
+
+    test('from an empty shelf these go on to another shop', () => {
+        const on = new Set(bought.filter(p => p.goesOn).map(p => p.id));
+        for (const id of [
+            'crafting80/buy-shears',
+            'ew-prep/shop-hammer',
+            'ew-prep/shop-needle-thread',
+            'fly-85/buy-feathers',
+            'gnome-errands/groceries',
+            'ks-prep/shop-containers',
+            'ks-prep/shop-flour',
+            'merlins-prep/buy-tinderbox-bucket',
+            'plague-kit/buckets',
+            'plague-kit/groceries',
+            'plague-kit/rope',
+            'shantay-shopping/buy',
+            'slayer-supplies/buy-rope',
+            'waterfall-rush/buy-runes',
+        ])
+            expect([id, on.has(id)]).toEqual([id, true]);
+    });
 
     test('with nothing ever on the shelf, a login of a route that waits logged out plays next to none of it there', async () => {
         const slow: string[] = [];
@@ -230,7 +278,7 @@ describe('every purchase of the route', async () => {
 
     test('one unit under stock stops none', async () => {
         const short: string[] = [];
-        for (const p of bought) if (!(await play(p, n => n - 1)).ok) short.push(p.id);
+        for (const p of bought) if (!(await play(p, n => n - 1)).ok && !p.goesOn) short.push(p.id);
         expect(short.filter(id => !(id in GOES_ON))).toEqual([]);
     }, 60_000);
 

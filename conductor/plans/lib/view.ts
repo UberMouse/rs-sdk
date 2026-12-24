@@ -5,7 +5,7 @@
 // default: pass the floor where the plan's variant defaulted it (`near(v, x, z, r, 0)`).
 import type { ItemSpec } from '@conductor/lib/intents';
 import { inFight } from '@conductor/lib/interrupts';
-import type { PlanView } from '@conductor/lib/plan';
+import type { PhaseOptions, PlanView } from '@conductor/lib/plan';
 import { facesListedPlayer } from '@conductor/lib/threat';
 import { chebyshev } from '@conductor/lib/util';
 
@@ -70,6 +70,14 @@ export const lastIs = (v: PlanView, ...names: string[]) => v.last !== null && na
 export const lastDone = (v: PlanView, name: string) => v.last?.phase === name && v.last.status === 'done';
 /** The phase was tried, done or failed; throws on an unknown name, as `v.runs` does. */
 export const ran = (v: PlanView, name: string) => v.runs(name) > 0;
+
+/** Ends of a shop run that say what the shelf has. A walk that failed or a shopkeeper out of view says nothing of it. */
+const SHELF_ENDS: ReadonlySet<string> = new Set(['sold-out', 'unstocked', 'overstocked']);
+/** A shop phase's `counts`: `v.count(name)` is how often its shelf was seen, bought from or found empty. */
+export const seesShelf =
+    (name: string): NonNullable<PhaseOptions['counts']> =>
+    r =>
+        r.status === 'done' || SHELF_ENDS.has(r.code ?? '') ? [name] : [];
 
 /** Hit points as a fraction of the maximum; 0 with no player. */
 export const hpFrac = (v: PlanView) => v.hp.current / Math.max(1, v.hp.max);

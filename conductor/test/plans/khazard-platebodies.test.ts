@@ -21,8 +21,11 @@ interface Opts {
     unseen?: boolean;
     worn?: string[];
     at?: { x: number; z: number };
+    /** Looks at the Guild's staves, and whether the leg may still wait logged out. */
+    asked?: number;
+    waitsOut?: boolean;
     /** XP short of 99. */
-    short?: { Magic?: number; Smithing?: number };
+    short?: { Magic?: number; Smithing?: number; Slayer?: number };
 }
 function view({
     inv = {},
@@ -31,6 +34,8 @@ function view({
     at = ROCKS,
     short = {},
     unseen = false,
+    asked = 0,
+    waitsOut = false,
 }: Opts): PlanView {
     const pack = Object.entries({ 'Rune pickaxe': 1, Hammer: 1, 'Nature rune': 700, ...inv }).filter(([, n]) => n > 0);
     const slots = pack.reduce((n, [name, count]) => n + (STACKS.includes(name) ? 1 : count), 0);
@@ -44,6 +49,9 @@ function view({
             skills: Object.entries(left).map(([name, n]) => ({ name, experience: MAX_XP - n })),
             groundItems: [],
         },
+        waitsOut,
+        runs: () => asked,
+        count: () => asked,
         inv: withIntents(held),
         held: withIntents(n => held(n) + (worn.includes(n) ? 1 : 0)),
         questDone: () => false,
@@ -68,7 +76,18 @@ const paramsOf = (name: string, o: Opts) => {
     return typeof p === 'function' ? p(view(o)) : p;
 };
 const dead = (o: Opts) => plan.deadEnds!['no-natures']!(view(o));
+const noStaff = (o: Opts) => plan.deadEnds!['no-staff']!(view(o));
 const starts = (o: Opts) => Object.values(plan.requires!).every(r => r(view(o)));
+
+test('with no staff at the Guild it ends once the waits logged out are used up, the bars held forged first', () => {
+    const none = { worn: [], asked: 1 };
+    expect(phaseOf(none)).toBe('dead-end');
+    expect(noStaff(none)).toBe(true);
+    expect(noStaff({ ...none, waitsOut: true })).toBe(false);
+    expect(noStaff({ ...none, asked: 0 })).toBe(false);
+    expect(noStaff({ ...none, bank: { 'Staff of fire': 1 } })).toBe(false);
+    expect(noStaff({ ...none, inv: { 'Iron bar': 25 } })).toBe(false);
+});
 
 describe('khazard-platebodies: a loop', () => {
     test('mines, casts what the run is too short for, and goes by the bank with coins', () => {
@@ -230,6 +249,13 @@ describe('khazard-platebodies: a Hammer or Staff of fire no bank holds', () => {
         const bought = { inv: { 'Staff of fire': 1, Coins: 500 }, worn: [], at: GUILD };
         expect(phaseOf(bought)).toBe('wield-fire');
         expect(phaseOf({ ...bought, inv: { Coins: 500 }, worn: ['Staff of fire'] })).toBe('to-mine');
+    });
+    test('with nothing but Magic left on the route it waits little for the staff: it is asked for again and again', () => {
+        const at = { worn: [], inv: { Coins: 2000 }, bank: {}, at: GUILD };
+        const patience = (short: Opts['short']) =>
+            (paramsOf('buy-staff', { ...at, short }) as { patience: number }).patience;
+        expect([patience({}), patience({ Slayer: 0 }), patience({ Smithing: 0 })]).toEqual([1_050, 1_050, 1_050]);
+        expect(patience({ Slayer: 0, Smithing: 0 })).toBe(100);
     });
     test('the hammer is bought by the mine', () => {
         const lost = { inv: { Hammer: 0 }, bank: { Coins: 50_000 }, at: BANK };

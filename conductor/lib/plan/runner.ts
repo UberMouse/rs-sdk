@@ -122,7 +122,13 @@ async function playPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanResult>
                     fled = escaped;
                     continue;
                 }
-                return finish(run, none);
+                const dead = deadEndOf(run, s);
+                return finish(
+                    run,
+                    dead === undefined
+                        ? none
+                        : { ...none, reason: `dead end "${dead}": ${none.reason}`, ranOut: true, deadEnd: dead },
+                );
             }
             const { phase, summary } = chosen;
             const slot = needsSlot(phase, v) && !run.roomMade.has(phase.name) ? spareSlot(run, v) : null;
@@ -218,11 +224,15 @@ async function playPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanResult>
 
             const planEnd = endsPlan(phase, result, stop);
             let decision: OnFailDecision | undefined;
+            let elsewhere = false;
             let waits = false;
             let lone: boolean | PlanEnd = false;
             try {
                 // onFail is consulted only for a failed or stuck run the plan can go on from.
-                if (result.status !== 'done' && !planEnd) decision = onFailOf(run, phase, result, v);
+                if (result.status !== 'done' && !planEnd) {
+                    elsewhere = !!phase.elsewhere && ask(phase, 'elsewhere', () => phase.elsewhere!(result, v));
+                    decision = elsewhere ? 'retry' : onFailOf(run, phase, result, v);
+                }
                 lone =
                     !planEnd &&
                     rails.waitsForLone({
@@ -247,7 +257,11 @@ async function playPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanResult>
             const end =
                 planEnd ??
                 rails.refusedAgain(phase, result) ??
-                (typeof lone === 'object' ? lone : waits || stop.noGain ? null : rails.failed(phase, result, decision));
+                (typeof lone === 'object'
+                    ? lone
+                    : waits || stop.noGain || elsewhere
+                      ? null
+                      : rails.failed(phase, result, decision));
             if (end) return await endPlan(run, end);
             const hurt = await escapeAfterFailure(run, phase, result);
             if (hurt) return finish(run, hurt);

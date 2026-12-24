@@ -14,7 +14,7 @@ export type ShelfKind = (typeof SHELVES)[number];
 /** One unit in so many is left by the others: they took 95% of what came back at Betty's (public server, 2026-12-23, five visits). */
 export const OTHERS_TAKE = 20;
 
-/** Which lines are so: of one shopkeeper, of one item, of both, or every line. Names as the game shows them. */
+/** Which lines are so: of one shopkeeper, of one item, of both, or every line. Names as the game shows them, a shopkeeper's also as his config's: many are a "Shop keeper". */
 export interface ShelfRule {
     kind: ShelfKind;
     npc?: string;
@@ -28,7 +28,8 @@ export function shelfRule(text: string): ShelfRule {
         throw new Error(`bad shelf "${text}": ${SHELVES.join(', ')}, then :<item> or :<shopkeeper>/<item>`);
     const all = item === '*';
     if (item && !all && !known(stocked(), item)) throw new Error(`no shop stocks "${item}"`);
-    if (npc && !known([...npcs.keys()].map(npcName), npc)) throw new Error(`nobody is called "${npc}"`);
+    if (npc && !npcs.has(npc) && !known([...npcs.keys()].map(npcName), npc))
+        throw new Error(`nobody is called "${npc}"`);
     return { kind: kind as ShelfKind, ...(npc && { npc }), ...(item && !all && { item }) };
 }
 const same = (a: string | undefined, b: string) => a === undefined || a.toLowerCase() === b.toLowerCase();
@@ -79,15 +80,17 @@ export class Shelves {
             ? {
                   title: opened[0],
                   prices: opened[1][0]!,
-                  lines: layout!.stock.map(s => this.line(npcName(keeper), s)),
+                  lines: layout!.stock.map(s => this.line(keeper, s)),
               }
             : null;
         this.counters.set(key, counter);
         return counter;
     }
-    private line(npc: string, { id, count, rate }: { id: number; count: number; rate: number }): Line {
+    private line(keeper: string, { id, count, rate }: { id: number; count: number; rate: number }): Line {
         const obj = configName('obj', id) ?? '';
-        const kind = this.rules.findLast(r => same(r.npc, npc) && same(r.item, objName(obj)))?.kind ?? 'full';
+        const kind =
+            this.rules.findLast(r => (r.npc === keeper || same(r.npc, npcName(keeper))) && same(r.item, objName(obj)))
+                ?.kind ?? 'full';
         const each = kind === 'trickle' ? rate * OTHERS_TAKE : rate;
         const cost = Math.max(1, Number(objs.get(obj)?.cost?.[0] ?? 1));
         const most = kind === 'trickle' ? Math.max(1, Math.floor(count / OTHERS_TAKE)) : count;

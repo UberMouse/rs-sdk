@@ -848,8 +848,13 @@ plays a route's buying legs at bare shelves.
   at all. It waits for no line that the shop's own rate, or the rate units came back at so far, cannot fill in what is left. A full shelf costs no tick.
 - **`minCount: 0` waits for nothing** and ends `done` with nothing bought. Give the least that is worth the walk.
 - **`SCARCE`** (`plans/lib/phases.ts`) is the patience for a tool that is back in 400 to 500 ticks.
-- **`supply(name, spec)`** (`plans/lib/supply.ts`) unfolds into one phase a shop, for something several shops have: all but the last are asked and left,
-  the bot waits at the last, `rounds` times over; `without` says whether being short then stops the plan or not.
+- **A purchase goes on to the next shop** (`shopping` in `plans/lib/shelves.ts`; `buy` for one item, `stockPlan` and the kit's purchases are built on it): the shop the
+  plan names first, then the nearest that sells what is still missing, by the walk there and on to `onward`, before anything waits logged out. No failure of the phase, and with a full
+  shelf it is the plain phase. The shops are the game's own (`lib/shops.ts` `sources`: default stock, not the Wilderness), of the keepers listed there with their scripts read; one
+  not listed is not used. It goes only where `planWay` finds a way there and on, with the coins left over, and no further than the shelf's refill would take; it waits at a
+  counter no longer than the walk to the next shop and on takes. Two other shops at most, then the plan's own once more if it filled up on the way. Never over White Wolf Mountain with under 60 Defence
+  or 50 Hitpoints left (but for the way back with Shears), and never for a Harpoon or a Lobster pot (`plans/food-stock.ts` has its own way). No Bucket, Tinderbox, Harpoon or Redberries are picked up off a map spawn instead (`learnings/ironman.md`): every shop bare is the waits logged out, then the leg is put off. An order of several shops has
+  to take off what it holds from `count` and `minCount` alike (fly-85's feathers). Give `params` as a function of the view that asks for what is missing. With no shop left all is as with one. For a purchase that has to stay at its shop write `phase(shop, ...)`.
 - **`v.shelf(title, item)`** is a line as last seen (`count`, `ago`, and `each`, the ticks a unit took to come back between the last two
   visits), kept in `conductor/runs/<bot>/shelves.json` over restarts. `supplyCost(v, needs, shop)` prices an order by it: the client's own quote is always the full-shelf price.
 - **A hit interrupts the wait**: the server shuts the shop with every hit of an NPC. The bot opens it again for the rest of the patience once nothing attacks it;

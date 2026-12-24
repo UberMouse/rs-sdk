@@ -1,20 +1,21 @@
 // Magic and Smithing to 99: mine iron at Port Khazard, superheat it between the rocks and on the run to the Yanille
 // anvil, smith 5 platebodies, and high-alch them on the run back.
 //
-// The pack is Rune pickaxe, Hammer, Nature runes and 25 iron, the Staff of fire worn, so the alched coins take one ore's
+// The pack is the pickaxe, Hammer, Nature runes and 25 iron, the Staff of fire worn, so the alched coins take one ore's
 // slot. They are never dropped: 24 are mined, the coins go into the Yanille bank on the way, and the 25th is a bar from
 // there (9 ticks more than straight to the anvil, less the 3 a pile took to pick up). Those spare bars are one load made
 // first, while there are no coins yet. With none left it forges what 24 give and keeps the coins. Natures too few for the
 // bars still to make all go on ore: the platebodies are dropped on the run back instead. Every phase reads the
 // pack, the bank and the position, so a restart goes on from wherever the bot stands.
-import { type Intent, type ItemSpec, toKeep } from '@conductor/lib/intents';
+import { type ItemSpec, toKeep } from '@conductor/lib/intents';
 import type { HeldRecipe } from '@conductor/actions/held-queue';
 import { definePlan, levelAtLeast, phase, type PlanView } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
+import { COUNTER_TICKS } from '@conductor/lib/restock';
 import { MAX_XP } from '@conductor/lib/xp';
 import { barsShort, GUILD_STORE, MAGIC_PER_CAST, magicSmithingDone, owned, xpOf } from '@conductor/plans/lib/ironman';
 import { upTo, wear } from '@conductor/plans/lib/phases';
-import { nearSpot } from '@conductor/plans/lib/view';
+import { nearSpot, seesShelf } from '@conductor/plans/lib/view';
 import bank from '@conductor/tasks/bank';
 import items from '@conductor/tasks/items';
 import mining from '@conductor/tasks/mining';
@@ -23,10 +24,11 @@ import smithing from '@conductor/tasks/smithing';
 import spellItems, { alching, heatingIron } from '@conductor/tasks/spell-items';
 import travel from '@conductor/tasks/travel';
 import wait from '@conductor/tasks/wait';
+import { GOOD_PICK } from '@conductor/plans/buy-pickaxe';
 import { IRON_PLATEBODY } from '@conductor/plans/lib/named';
 
-/** The fastest swing, a Rune pickaxe's: with one the loop was measured, and the route's own leg buys it again after a death. */
-const PICK: Intent = { best: 'pickaxe', where: { mineDelay: { max: 2 } } };
+/** A Rune pickaxe, with which the loop was measured, or an Adamant one, a tick slower; the route's own leg buys it again after a death. */
+const PICK = GOOD_PICK;
 const HAMMER = 'Hammer';
 const STAFF = 'Staff of fire';
 const NATURE = 'Nature rune';
@@ -158,6 +160,10 @@ const banked = (v: PlanView, item: ItemSpec) => v.held(item) === 0 && v.bank(ite
 /** Every rune is cast and every bar forged, short of the 99s: the Guild's shelf was. */
 const noNatures = (v: PlanView) => gone(v, NATURE) && !going(v) && !magicSmithingDone(v);
 
+/** Nor any staff at the Guild, its waits used up: the ore cannot be heated, and the bars held are forged first. */
+const noStaff = (v: PlanView) =>
+    !v.waitsOut && gone(v, STAFF) && v.count('buy-staff') > 0 && !going(v) && !magicSmithingDone(v);
+
 /**
  * The platebodies held are alched: the Natures cover them on top of the ore still to cast. When they do not, an ore's cast
  * is worth more than the 336 coins (20 ticks of knights, and the furnace takes 27 a bar).
@@ -184,19 +190,19 @@ export default definePlan({
     bankNeeds: [{ item: PICK }],
     // the platebodies of the last forging are alched where the bot stands
     until: v => magicSmithingDone(v) && (v.inv(PLATE) === 0 || v.inv(NATURE) === 0),
-    deadEnds: { 'no-natures': noNatures },
+    deadEnds: { 'no-natures': noNatures, 'no-staff': noStaff },
     progress: v => `${xpOf(v, 'Magic')}|${xpOf(v, 'Smithing')}|${xpOf(v, 'Mining')}`,
     requires: {
         ...levelAtLeast('Magic', 55),
         ...levelAtLeast('Smithing', 33),
         ...levelAtLeast('Mining', 41),
-        'a Rune pickaxe held or banked': has(PICK),
+        'a Rune or Adamant pickaxe held or banked': has(PICK),
         [`${HAMMER}, or ${HAMMER_COINS} coins for one`]: hasOrBuys(HAMMER, HAMMER_COINS),
         [`${STAFF}, or ${STAFF_COINS} coins for one`]: hasOrBuys(STAFF, STAFF_COINS),
     },
     phases: [
-        // Lets the plan end by its `deadEnds`, judged after a phase that did nothing. First: no trip for a kit it has no use for.
-        phase(wait, { ticks: 1 }, { name: 'dead-end', when: noNatures }),
+        // A dead end (`deadEnds`), before all else: no trip for a kit it has no use for.
+        phase(wait, { ticks: 1 }, { name: 'dead-end', when: v => noNatures(v) || noStaff(v) }),
         wear('wield-fire', [STAFF], v => v.inv(STAFF) > 0),
         phase(
             spellItems,
@@ -240,13 +246,18 @@ export default definePlan({
         ),
         phase(
             shop,
-            // two on the shelf, one back in 1,000 ticks
-            {
+            // Two on the shelf, one back in 1,000 ticks. With all else at 99 the route has only this left and asks again and again.
+            v => ({
                 npc: 'Magic Store owner',
                 buy: [{ item: STAFF, count: 1, maxUnitPrice: STAFF_COINS }],
-                patience: 1_050,
+                patience: v.level('Slayer') >= 99 && !smiths(v) ? COUNTER_TICKS : 1_050,
+            }),
+            {
+                name: 'buy-staff',
+                when: v => gone(v, STAFF),
+                onFail: 'continue',
+                counts: seesShelf('buy-staff'),
             },
-            { name: 'buy-staff', when: v => gone(v, STAFF) },
         ),
         phase(
             shop,

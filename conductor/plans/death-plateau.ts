@@ -219,7 +219,14 @@ const supplied = any(
 );
 const needIron = all(supplied, '!Iron bar', '!Spiked boots');
 const needTrout = all(supplied, inv(TROUT).lt(10));
-const needRawTrout = all(needTrout, total(inv(TROUT), inv('Raw trout')).lt(10));
+const troutHeld = total(inv(TROUT), inv('Raw trout'));
+const needRawTrout = all(needTrout, troutHeld.lt(10));
+const ROD = 'Fly fishing rod';
+/** The barrier to Canifis is open: Rufus has five Raw trout, and one more every 500 ticks. */
+const canifisOpen: Cond = v => v.questDone('priestperil');
+/** Gerrant had no rod. A rerun that takes some of Rufus' out of the bank goes back to him for the rest. */
+const rodless = all(canifisOpen, inv(ROD).none, any(ran('fishing-gear').some, inv('Raw trout').some));
+const rufus = { x: 3507, z: 3496, level: 0 };
 const LEFTOVERS = /^(Raw salmon|Salmon|Iron ore|Feather|Fly fishing rod)$|pickaxe$/i;
 const KEPT = [
     'Coins',
@@ -352,7 +359,14 @@ export default questSteps(ID, {
                     { item: '^Water rune$', count: 1, optional: true },
                     { item: PICKAXE, count: 1, optional: true },
                 ],
-                withdraw: [topUp(TROUT, 10), topUp('Iron bar', 1), topUp('Fly fishing rod', 1), topUp('Feather', 30)],
+                withdraw: [
+                    topUp(TROUT, 10),
+                    // Rufus' of an earlier run, banked while his shelf filled
+                    { ...topUp('Raw trout', 10), fillTo: { items: [TROUT, 'Raw trout'], count: 10 } },
+                    topUp('Iron bar', 1),
+                    topUp(ROD, 1),
+                    topUp('Feather', 30),
+                ],
             },
             // again only once nothing is left to buy or make: a shop trip must not send the bot back after each coin
             [notStarted, any(did('supplies').none, all(coins.lt(5000), 'Iron bar', inv(TROUT).ge(10)))],
@@ -364,8 +378,9 @@ export default questSteps(ID, {
                     'Air rune',
                     'Water rune',
                     TROUT,
+                    'Raw trout',
                     'Iron bar',
-                    'Fly fishing rod',
+                    ROD,
                     'Feather',
                 ],
             },
@@ -386,19 +401,42 @@ export default questSteps(ID, {
             until: inv('Iron bar').some,
         }),
         // Nor Tenzing's ten cooked Trout: what is short is lured and cooked at Lumbridge (Fishing 20, Cooking 15).
+        // With no rod to be had they are bought raw in Canifis.
+        go('to-canifis', { x: 3510, z: 3480, level: 0 }, [needRawTrout, rodless, not(within(rufus.x, rufus.z, 25))], {
+            tol: 4,
+            p: { met: ['quest:priestperil>=61'] },
+        }),
+        raw(c =>
+            phase(
+                shop,
+                (v: PlanView) => ({
+                    npc: 'Rufus',
+                    at: rufus,
+                    // he stocks five, and one comes back in 500 ticks: what is there, then the rest one by one
+                    buy: [{ item: 'Raw trout', count: 10 - troutHeld(v), minCount: 1 }],
+                    patience: 1_050,
+                }),
+                { name: 'rufus-trout', when: staged(c, needRawTrout, rodless), obtains: ['Raw trout'] },
+            ),
+        ),
         buy(
             'fishing-gear',
             'Gerrant',
             { x: 3013, z: 3225, level: 0 },
             [
-                { item: 'Fly fishing rod', count: 1 },
+                { item: ROD, count: 1 },
                 { item: 'Feather', count: 30 },
             ],
-            [needRawTrout, any(inv('Fly fishing rod').none, inv('Feather').none)],
+            [needRawTrout, any(inv(ROD).none, inv('Feather').none)],
+            { skip: 3 },
         ),
-        task('lure-trout', fishing, { method: 'lure', onFull: 'stop', area: TROUT_RIVER }, needRawTrout, {
-            until: total(inv(TROUT), inv('Raw trout')).ge(10),
-        }),
+        task(
+            'lure-trout',
+            fishing,
+            { method: 'lure', onFull: 'stop', area: TROUT_RIVER },
+            [needRawTrout, inv(ROD).some],
+            { until: troutHeld.ge(10) },
+        ),
         task('cook-trout', cooking, { food: 'Raw trout', area: COOKING_POT, dropBurnt: true }, [
             needTrout,
             inv('Raw trout').some,
@@ -571,7 +609,7 @@ export default questSteps(ID, {
         go('to-barman', BLURBERRY_BAR, [toBarman, not(within(2482, 3488, 8, 1))], { tol: 3 }),
         // a bare shelf: another stake is thrown, and the bar asked again before it is
         buy('buy-special', 'Barman', { x: 2482, z: 3488 }, [{ item: SPECIAL, count: 1 }], toBarman, { skip: true }),
-        // Lets the plan end by its `deadEnds`, which one with no phase left to run does not.
+        // A dead end (`deadEnds`): nothing below is begun.
         task('dead-end', wait, { ticks: 1 }, broke),
         task('stake', bank, { area: STRONGHOLD_BANK, withdraw: [topUp('Coins', 5000), topUp(SPECIAL, 1)] }, needStake, {
             optionalItems: ['Coins', SPECIAL],

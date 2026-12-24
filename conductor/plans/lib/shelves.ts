@@ -1,10 +1,20 @@
 // Shops that sell the same thing, for a plan that goes on to the next one when others have emptied the first. A row says
 // where the shop is and what the account needs to be served; the plan lists the rows for an item in the order of their cost
-// (`nextShelf`), counts what a visit found gone (`bareLines`), and has the phases that go there. A purchase whose shops lie
-// on one walk is `supply` (supply.ts).
-import type { PlanView, Predicate } from '@conductor/lib/plan';
-import { lacksIn, othersSpoiled } from '@conductor/lib/restock';
+// (`nextShelf`), counts what a visit found gone (`bareLines`), and has the phases that go there. A purchase that any shop will
+// do for is `shopping`: one phase, which goes on to the nearest shop left by itself (lib/shops.ts).
+import type { z } from 'zod/v4';
+import {
+    type NamedParams,
+    type Phase,
+    phase,
+    type PhaseOptions,
+    type PlanView,
+    type Predicate,
+} from '@conductor/lib/plan';
+import { lacksIn, lacksToWaitFor, othersSpoiled } from '@conductor/lib/restock';
+import { type At, bareLine, counterFor, lookOf, shopLeft, type Visit } from '@conductor/lib/shops';
 import type { EndedRun } from '@conductor/lib/task';
+import shop from '@conductor/tasks/shop';
 
 export interface Shelf {
     /** The shopkeeper, as a sold-out line names him (lib/restock.ts). */
@@ -41,17 +51,16 @@ export const RAZMIRE: Shelf = {
     serves: v => v.questDone('mortton'),
 };
 
-const line = (npc: string, item: string) => `bare-${npc}-${item}`;
-const missed = (npc: string, item: string) => `missed-${npc}-${item}`;
+const missed = (npc: string, item: string, at?: At) => bareLine(npc, item, at).replace(/^bare/, 'missed');
 /** A visit in this run found the shelf's `item` gone, or too dear, or two brought none for another reason. */
 export const isBare = (v: PlanView, shelf: Shelf, item: string): boolean =>
-    v.count(line(shelf.npc, item)) > 0 || v.count(missed(shelf.npc, item)) > 1;
+    v.count(bareLine(shelf.npc, item, shelf.at)) > 0 || v.count(missed(shelf.npc, item, shelf.at)) > 1;
 /** Bare visits after which a run asks no more: others stand there and buy what comes back. */
 const BARE_VISITS = 3;
 /** A bare shelf that has had the time to fill up since it was last seen: longer with each visit that found it bare. */
 export const filledUp = (v: PlanView, shelf: Shelf, item: string): boolean => {
     const seen = shelf.again && v.shelf(shelf.again.title, item);
-    const visits = v.count(line(shelf.npc, item));
+    const visits = v.count(bareLine(shelf.npc, item, shelf.at));
     return !!seen && visits < BARE_VISITS && seen.ago >= shelf.again!.ticks * visits;
 };
 /** Fewer than this of what was asked for is a bare shelf: a visit for what comes back since, one in 20 to 100 ticks, costs more. */
@@ -60,7 +69,7 @@ const WORTH_A_VISIT = 9;
 export const bareLines = (r: EndedRun): string[] =>
     lacksIn(r.diagnostics).flatMap(l => {
         const got = r.inventoryDelta[l.item] ?? 0;
-        return got < Math.min(WORTH_A_VISIT, got + l.short) ? [line(l.shop, l.item)] : [];
+        return got < Math.min(WORTH_A_VISIT, got + l.short) ? [bareLine(l.shop, l.item)] : [];
     });
 /**
  * For a shop phase's `counts`: the shelf's `items` a failed visit was for and did not bring, whatever it failed on. The next
@@ -71,7 +80,74 @@ export const missedLines = (r: EndedRun, shelf: Shelf, items: readonly string[])
         ? []
         : items
               .filter(i => (r.inventoryDelta[i] ?? 0) < WORTH_A_VISIT)
-              .map(i => (othersSpoiled(r) ? line : missed)(shelf.npc, i));
+              .map(i => (othersSpoiled(r) ? bareLine : missed)(shelf.npc, i, shelf.at));
 /** The first of `shelves` that sells `item` to this account and was not found bare. */
 export const nextShelf = (v: PlanView, item: string, shelves: readonly Shelf[]): Shelf | undefined =>
     shelves.find(s => s.sells[item] !== undefined && !isBare(v, s, item) && (s.serves?.(v) ?? true));
+
+type ShopIn = z.input<typeof shop.params>;
+/**
+ * A shop phase that goes on to the next shop when the one it names is out of what it is for, before anything waits logged
+ * out; with full shelves it is the plain phase. `params` as a function of the view asks for what is still missing, which it
+ * has to where it buys more than one thing: a second visit is for what the first had not. `onward` is where the plan goes on to,
+ * when that is not back to where the first shop is. Not for a purchase in the middle of a fight or of a timed step, nor from
+ * a place the bot does not get back into.
+ */
+export function shopping(
+    params: ShopIn | ((v: PlanView) => ShopIn),
+    opts: PhaseOptions = {},
+    onward?: At | ((v: PlanView) => At),
+): Phase {
+    const look = (v: PlanView) => lookOf(v, typeof onward === 'function' ? onward(v) : onward);
+    const wanted = (v: PlanView) => (typeof params === 'function' ? params(v) : params);
+    // asked for the run, and again for how it ended, with the same view: the walks are looked up once
+    const chosen = new WeakMap<PlanView, Visit>();
+    const counter = (v: PlanView): Visit => {
+        const now = chosen.get(v) ?? counterFor(wanted(v) as Visit, look(v));
+        chosen.set(v, now);
+        return now;
+    };
+    const left = (gone: readonly string[], v: PlanView): boolean =>
+        gone.length > 0 && shopLeft(wanted(v) as Visit, counter(v), gone, look(v));
+    /**
+     * A trip to a second shop that came to nothing for another reason (no way there, no keeper, players overfilled the shelf): the
+     * plan is where it was at the first one. Not what keeps the account its status, which is the plan's to hear.
+     */
+    const tripFailed = (r: EndedRun, v: PlanView): boolean => {
+        const [now, first] = [counter(v), wanted(v) as Visit];
+        const second = now.npc !== first.npc || now.at?.x !== first.at?.x || now.at?.z !== first.at?.z;
+        return second && r.status !== 'done' && !lacksToWaitFor(r).length && !r.code?.startsWith('status-');
+    };
+    /** What the visit left the shelf out of; not what is back before the next shop is reached. */
+    const goneIn = (r: EndedRun, v: PlanView): string[] =>
+        tripFailed(r, v)
+            ? counter(v).buy!.map(b => b.item)
+            : lacksIn(r.diagnostics)
+                  .filter(l => {
+                      const patience = counter(v).buy?.find(b => b.item === l.item)?.patience ?? 0;
+                      return !l.optional || l.short * l.each > patience;
+                  })
+                  .map(l => l.item);
+    const elsewhere = (r: EndedRun, v: PlanView): boolean =>
+        r.status !== 'done' &&
+        (tripFailed(r, v) ||
+            left(
+                lacksToWaitFor(r).map(l => l.item),
+                v,
+            ) ||
+            (opts.elsewhere?.(r, v) ?? false));
+    const named: NamedParams<ShopIn> = v => counter(v) as ShopIn;
+    if (typeof params !== 'function') named.named = params;
+    return phase(shop, named, {
+        ...opts,
+        counts: (r, v) => {
+            const gone = goneIn(r, v);
+            return [
+                ...gone.map(item => bareLine(counter(v).npc, item, counter(v).at)),
+                // what the plan makes of an empty shelf is for the last one
+                ...(opts.counts && !left(gone, v) && !tripFailed(r, v) ? opts.counts(r, v) : []),
+            ];
+        },
+        elsewhere,
+    });
+}

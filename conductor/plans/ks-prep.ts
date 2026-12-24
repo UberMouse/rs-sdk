@@ -7,6 +7,7 @@ import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
 import { buy, combine, interactUse, one, walk } from '@conductor/plans/lib/phases';
 import { owned } from '@conductor/plans/lib/ironman';
+import { shopping } from '@conductor/plans/lib/shelves';
 import { nearSpot } from '@conductor/plans/lib/view';
 import bank from '@conductor/tasks/bank';
 import crafting from '@conductor/tasks/crafting';
@@ -36,7 +37,7 @@ const nearRommik = (v: PlanView) => nearSpot(v, { x: 2946, z: 3205 }, 25, 0);
 /** What Elemental Workshop's sewing still lacks. */
 const sewing = (v: PlanView) => ['Needle', 'Thread'].filter(item => owned(v, item) === 0);
 const clay = (v: PlanView) => v.inv(/^(soft )?clay$/i);
-/** The flour and redberries still missing, bought once the iron ore is mined. */
+/** The flour and redberries still missing, bought once the iron ore is mined. No shop but Wydin's has the berries. */
 const groceries = (v: PlanView) => ['Pot of flour', 'Redberries'].filter(item => v.inv(item) === 0);
 /** Free slots the tools take only with: their own two, the clay, the groceries and four ore. */
 const SEWING_ROOM = 9;
@@ -175,14 +176,15 @@ export default definePlan({
                 until: v => v.inv('Iron ore') >= 8 || (v.inv('Iron ore') >= 2 && v.free <= groceries(v).length),
             },
         ),
-        buy(
-            'shop-flour',
-            'Wydin',
-            { x: 3014, z: 3204 },
-            v => one(...groceries(v)),
-            // the ore is smelted before the first of them is used up
-            v => v.inv('Iron ore') > 0 && groceries(v).length > 0,
-            { obtains: ['Pot of flour', 'Redberries'] },
+        shopping(
+            v => ({ npc: 'Wydin', at: { x: 3014, z: 3204 }, buy: one(...groceries(v)) }),
+            {
+                name: 'shop-flour',
+                // the ore is smelted before the first of them is used up
+                when: v => v.inv('Iron ore') > 0 && groceries(v).length > 0,
+                obtains: ['Pot of flour', 'Redberries'],
+            },
+            FURN,
         ),
         // A travel outwalks what attacks on the way; the mining task fails the run on an attack. First stage only: the later
         // mines are a short walk from the furnace.

@@ -52,7 +52,8 @@ export const KIND_YIELD: Readonly<Record<string, KindYield>> = {
     'cave crawlers': { xp: 220, ticks: 14.3, overhead: 390, loot: 6 },
     cockatrice: { xp: 370, ticks: 23, overhead: 255 },
     'crawling hands': { xp: 160, ticks: 13.5, overhead: 460 },
-    kurask: { xp: 970, ticks: 70, overhead: 295, loot: 2 },
+    // Its loot: 17 herbs and 10,366 coins off 163 kills (c6fresh1, two tasks, 2026-12-23).
+    kurask: { xp: 970, ticks: 70, overhead: 295, loot: 7 },
     jellies: { xp: 750, ticks: 50, overhead: 200, loot: 3 },
     'black demons': { xp: 1570, ticks: 123, overhead: 140, loot: 4 },
     // 82 on 14 unflicked kills (2026-12-21), scaled by what the fire giants of the same dungeon gained since (94 to 70).
@@ -98,6 +99,10 @@ export const REROLL_TICKS = 130;
  * The task Turael hands back, without `REROLL_TICKS`: the mean over his list by its odds, 37 kills each, at the rates of 26 logged
  * reroll tasks, the zoo's monkeys (20.5 ticks a kill) and the bears south of Seers' Village (17.5) (2026-12-21/22; from 1,200 xp in
  * 700 ticks of goblins to 15,190 in 1,826 of dogs).
+ * Measured again 2026-12-24 at Attack 94 and up with the Dragon dagger and the Falador Teleport: 8,240 xp in 974 ticks with the reroll,
+ * the kinds' recorded tasks weighted by his odds (24 swaps of three runs as they fell: 9,830 in 950, with five Kalphite tasks where the
+ * odds give two). The reference solved with it is 15.3 and 14.2. Not taken over: over those runs' assignments it changes no verdict that
+ * their recorded costs bear out.
  */
 export const TURAEL_TASK = { ticks: 1010, xp: 8000 } as const;
 

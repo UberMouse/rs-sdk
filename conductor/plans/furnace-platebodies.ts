@@ -4,9 +4,10 @@
 // The route's way to end when the Magic Guild's shelf stays empty (routes/ironman-9-runecraft.ts). Every phase reads the
 // pack, the bank and the position, so a restart goes on from wherever the bot stands.
 import { definePlan, levelAtLeast, phase, type PlanView } from '@conductor/lib/plan';
-import { type Intent, toKeep } from '@conductor/lib/intents';
+import { toKeep } from '@conductor/lib/intents';
 import { place } from '@conductor/lib/places';
 import { INVENTORY_SLOTS } from '@conductor/lib/util';
+import { GOOD_PICK } from '@conductor/plans/buy-pickaxe';
 import { barsShort, platesLeft, xpOf } from '@conductor/plans/lib/ironman';
 import { upTo, walk, wear } from '@conductor/plans/lib/phases';
 import { nearSpot } from '@conductor/plans/lib/view';
@@ -15,7 +16,7 @@ import mining from '@conductor/tasks/mining';
 import shop from '@conductor/tasks/shop';
 import smithing from '@conductor/tasks/smithing';
 
-const PICK: Intent = { best: 'pickaxe', where: { mineDelay: { max: 2 } } };
+const PICK = GOOD_PICK;
 const HAMMER = 'Hammer';
 const ORE = 'Iron ore';
 const BAR = 'Iron bar';
@@ -57,7 +58,7 @@ export default definePlan({
     requires: {
         ...levelAtLeast('Smithing', 33),
         ...levelAtLeast('Mining', 41),
-        'a Rune pickaxe held or banked': v => v.held(PICK) > 0 || v.bank(PICK) !== 0,
+        'a Rune or Adamant pickaxe held or banked': v => v.held(PICK) > 0 || v.bank(PICK) !== 0,
     },
     phases: [
         wear('wield-pickaxe', [PICK], v => v.inv(PICK) > 0),

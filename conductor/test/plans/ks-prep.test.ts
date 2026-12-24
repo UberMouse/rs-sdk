@@ -2,21 +2,23 @@
 // that carries the teleport runes.
 import { expect, test } from 'bun:test';
 import { planView } from '../../lib/plan/view';
+import { bareLine } from '../../lib/shops';
 import { xpForLevel } from '../../lib/xp';
 import plan from '../../plans/ks-prep';
 import { type World, world } from '../world';
 
-const view = (w: World, bank: ReadonlyMap<string, number> | null = null) =>
+const view = (w: World, bank: ReadonlyMap<string, number> | null = null, counted: string[] = []) =>
     planView(w.build(), {
         def: plan,
         summaries: new Map(plan.phases.map(p => [p.name, { runs: 0 }])),
         last: null,
         bank,
+        counted: new Map(counted.map(name => [name, 1])),
         journal: { text: () => undefined, age: () => undefined } as never,
         slayer: undefined,
     });
-const picks = (w: World) => {
-    const v = view(w);
+const picks = (w: World, counted: string[] = []) => {
+    const v = view(w, null, counted);
     return plan.phases.find(p => (!p.when || p.when(v)) && !p.until?.(v))?.name;
 };
 const mined = (w: World) => plan.phases.find(p => p.name === 'mine-iron')!.until!(view(w));
@@ -72,9 +74,9 @@ test('a batch that smelts into one bar is followed by another, which fills the s
     expect(mined(short.inv('Iron ore', room, { id: 440 }))).toBe(true);
 });
 
-const order = (name: string, w: World, bank: ReadonlyMap<string, number> | null = null) => {
+const order = (name: string, w: World, bank: ReadonlyMap<string, number> | null = null, counted: string[] = []) => {
     const params = plan.phases.find(p => p.name === name)!.params as (v: unknown) => { buy: { item: string }[] };
-    return params(view(w, bank)).buy.map(b => b.item);
+    return params(view(w, bank, counted)).buy.map(b => b.item);
 };
 
 test('a purchase asks for what is missing alone, on its first try and on every later one', () => {
@@ -92,4 +94,11 @@ test('a purchase asks for what is missing alone, on its first try and on every l
     expect(picks(berries)).toBe('shop-flour');
     expect(order('shop-flour', berries)).toEqual(['Pot of flour']);
     expect(picks(berries.inv('Pot of flour', 1, { id: 1933 }))).toBe('smelt-iron');
+});
+
+test('with Wydin out of redberries he is asked for them alone', () => {
+    const floured = atMine(tooled, 6).inv('Pot of flour', 1, { id: 1933 });
+    const bare = [bareLine('Wydin', 'Redberries')];
+    expect(picks(floured, bare)).toBe('shop-flour');
+    expect(order('shop-flour', floured, null, bare)).toEqual(['Redberries']);
 });
