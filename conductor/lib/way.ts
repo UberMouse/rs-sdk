@@ -54,6 +54,8 @@ export interface Way {
     /** At this many Hitpoints or fewer it eats on the run, in the zone and the approach, on the way in and out. */
     underway?: number;
 }
+/** A stretch that is prayed through. */
+export type PrayedWay = Way & Required<Pick<Way, 'prayer' | 'points' | 'bare'>>;
 
 /** The Prayer points a pass takes. */
 export const WAY_POINTS = 5;
@@ -62,7 +64,7 @@ export const WAY_POINTS = 5;
  * The three adults of the Taverley Dungeon's room behind the Dusty-key gate (2924,9803), on the only way to the Hellhounds,
  * the baby blue dragons and the black demons (learnings/hazards.md). A pass is about 18 ticks.
  */
-export const BLUE_DRAGONS_WAY: Way = {
+export const BLUE_DRAGONS_WAY: PrayedWay = {
     key: 'blue-dragons',
     name: 'the adult blue dragons',
     hazard: 'Blue dragon (111, hunts within 4 tiles): dragonfire up to 30, or 50 on a bad roll, 10 under the prayer; melee up to 10',
@@ -84,7 +86,7 @@ export const BLUE_DRAGONS_WAY: Way = {
  * The six Thrower Trolls of Death Plateau's south-east (spawns x 2851-2870, z 3598-3600), on the only way to the Mountain Trolls'
  * pocket (learnings/hazards.md). The zone is their reach north of the pocket: the fight goes on up to z 3591. A pass is about 20 ticks.
  */
-export const THROWER_TROLLS_WAY: Way = {
+export const THROWER_TROLLS_WAY: PrayedWay = {
     key: 'thrower-trolls',
     name: 'the Thrower Trolls',
     hazard: 'Thrower Troll (67, hunts within 8 tiles): about 30 HP a pass and 72 at most, none under the prayer',

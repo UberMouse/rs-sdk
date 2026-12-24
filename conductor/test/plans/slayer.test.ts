@@ -6411,7 +6411,7 @@ describe('a spot behind a dangerous way (the adult blue dragons)', () => {
         for (const { way, food, target } of chaeldarSpec.spots) {
             if (!way) continue;
             expect(way.hp.keep, target).toBeGreaterThanOrEqual(Math.ceil(food.min / 2));
-            expect(way.bare.keep, target).toBeGreaterThanOrEqual(food.min);
+            expect((way.bare ?? way.hp).keep, target).toBeGreaterThanOrEqual(food.min);
         }
     });
 
