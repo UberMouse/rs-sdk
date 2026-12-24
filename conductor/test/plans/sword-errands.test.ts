@@ -132,6 +132,7 @@ const sarim = (cooking = 1, bars = 2) => {
     const w = at(3014, 3215, { Cooking: cooking }).inv('Coins', 300, { id: 995 }).inv('Pie shell', 1, SHELL);
     return bars > 0 ? w.inv('Iron bar', bars, { id: 2351 }) : w;
 };
+const bought = (w: World) => paramsOf(swordPie, 'shop-sardines', viewOf(swordPie, w)).buy;
 const RAW = { id: 327 };
 const UNCOOKED = { id: 2321 };
 
@@ -161,6 +162,21 @@ describe('sword-pie', () => {
         const none = sarim(30, 0).inv('Uncooked berry pie', 1, UNCOOKED);
         expect(pie(none)).toBe('mine-iron');
         expect(pie(none.inv('Iron ore', 6, { id: 440 }))).toBe('smelt-iron');
+    });
+
+    // run 3: no bar in the bank after a bare shelf, and the pack full of cakes and sardines at the rocks
+    test('no bars brought: the pack keeps room for the ore', () => {
+        const eight = sarim(1, 0).inv('Pie shell', 3, SHELL).inv('Cake', 8, { id: 1891 });
+        expect(bought(eight)).toEqual([{ item: 'Raw sardine', count: 11 }]);
+        expect(bought(eight.inv('Iron bar', 2, { id: 2351 }))).toEqual([{ item: 'Raw sardine', count: 12 }]);
+        const full = eight.inv('Raw sardine', 13, RAW).inv('Redberries', 1, { id: 1951 });
+        expect(pie(full)).toBe('ore-room');
+        expect(paramsOf(swordPie, 'ore-room', viewOf(swordPie, full)).drop).toEqual([
+            { item: '^Cake$', count: 3 },
+            { item: '^Raw sardine$', count: 2 },
+        ]);
+        const roomy = sarim(1, 0).inv('Cake', 5, { id: 1891 }).inv('Raw sardine', 9, RAW);
+        expect(pie(roomy.inv('Redberries', 1, { id: 1951 }))).toBe('mine-iron');
     });
 
     test('no shell and no pie is a dead end', () => {

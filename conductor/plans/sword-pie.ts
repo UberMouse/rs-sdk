@@ -39,6 +39,35 @@ const pie = (v: PlanView) => v.inv(REDBERRY_PIE) > 0;
 const crusted = (v: PlanView) => pie(v) || uncooked(v) + v.inv('Pie shell') > 0;
 const barred = (v: PlanView) => v.inv('Iron bar') >= 2;
 
+/** No bars were brought: the ore for them takes the pack's room. */
+const oreDue = (v: PlanView) => !barred(v) && v.inv('Iron ore') === 0;
+/** What the ice cave takes; the rest makes way for the ore. */
+const CAVE_FOOD = 5;
+/** The stall's, a whole cake last. */
+const BY_HEALING = ['Slice of cake', 'Chocolate slice', 'Bread', '2/3 cake', 'Cake'];
+const spareFood = (v: PlanView) => Math.max(0, BY_HEALING.reduce((n, item) => n + v.inv(item), 0) - CAVE_FOOD);
+/** One slot stays for the Redberries. */
+const sardines = (v: PlanView) => {
+    const room = v.free - 1 - (oreDue(v) ? Math.max(0, IRON - spareFood(v)) : 0);
+    return Math.max(1, Math.min(SARDINES, room));
+};
+/** What goes for the ore, what heals least first: stolen food over the cave's, then sardines. */
+const ballast = (v: PlanView) => {
+    let over = Math.max(0, IRON - v.free);
+    const some = (item: string, most: number) => {
+        const count = Math.min(over, v.inv(item), most);
+        over -= count;
+        return count;
+    };
+    let food = spareFood(v);
+    const drop = BY_HEALING.map(item => {
+        const count = some(item, food);
+        food -= count;
+        return { item: `^${item}$`, count };
+    });
+    return [...drop, { item: '^Raw sardine$', count: some('Raw sardine', Infinity) }].filter(d => d.count > 0);
+};
+
 export default definePlan({
     name: 'sword-pie',
     description: "The Knight's Sword's Redberry pie from pie shells, and two iron bars if none were brought",
@@ -69,8 +98,7 @@ export default definePlan({
             'shop-sardines',
             'Gerrant',
             GERRANT,
-            // one slot stays for the Redberries
-            v => [{ item: 'Raw sardine', count: Math.max(1, Math.min(SARDINES, v.free - 1)) }],
+            v => [{ item: 'Raw sardine', count: sardines(v) }],
             v => crusted(v) && !pastry(v) && raw(v) === 0,
             { obtains: ['Raw sardine'] },
         ),
@@ -83,6 +111,11 @@ export default definePlan({
             v => !pie(v) && !berried(v) && v.inv('Pie shell') > 0,
             { ...ASKS_AGAIN, obtains: ['Redberries'] },
         ),
+        phase(items, v => ({ drop: ballast(v) }), {
+            name: 'ore-room',
+            when: v => crusted(v) && oreDue(v) && ballast(v).length > 0,
+            obtains: [],
+        }),
         phase(
             mining,
             { rock: 'iron', onFull: 'stop', area: MINE },
