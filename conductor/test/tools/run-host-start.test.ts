@@ -20,7 +20,8 @@ const [botDir, runs] = [join(ROOT, 'bots', BOT), join(ROOT, 'conductor/runs', BO
 const tmp = mkdtempSync(join(tmpdir(), 'run-host-'));
 const asked = join(tmp, 'asked');
 const { PLANNOTATOR_SESSION_TAG: _tag, CLAUDE_CODE_SESSION_ID: _id, ...shell } = process.env;
-const env = { ...shell, PATH: `${tmp}:${process.env.PATH}`, XDG_RUNTIME_DIR: tmp };
+// a home of its own: the login file is under it
+const env = { ...shell, HOME: tmp, PATH: `${tmp}:${process.env.PATH}`, XDG_RUNTIME_DIR: tmp };
 const removeAll = (...dirs: string[]) => dirs.forEach(dir => rmSync(dir, { recursive: true, force: true }));
 const read = (path: string) => (existsSync(path) ? readFileSync(path, 'utf8') : '');
 const botEnv = (port: number) => {
