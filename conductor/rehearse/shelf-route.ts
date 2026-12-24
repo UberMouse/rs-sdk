@@ -26,7 +26,7 @@ import { IDLE_RETRY_MS, PUT_OFF_TRIES } from '../lib/supervise';
 import { TICK_MS } from '../lib/util';
 import { objName } from './data';
 import { Game, type Learned, NO_QUEST, type Shape } from './game';
-import { GameDriver, type PhaseRow, playPlan } from './rehearse';
+import { GameDriver, type KitEnd, type PhaseRow, playPlan } from './rehearse';
 import type { Shelves } from './shelves';
 
 /** One run of a leg or a prep. */
@@ -117,7 +117,7 @@ export async function playAtShelves(o: ShelfOpts): Promise<ShelfRoute> {
                 stops: run.stops,
                 ended: p => phases.push(p),
             });
-            return typeof end === 'string' ? kitEnd(row, end) : end;
+            return 'why' in end ? kitEnd(row, end) : end;
         };
         const r = await (o.instead?.(row, run, game, rehearsed) ?? rehearsed());
         driver.publish();
@@ -202,13 +202,14 @@ const atTheCounter =
         return { ...effect, gains: Object.fromEntries(gains) };
     };
 
-const kitEnd = (row: string, reason: string): PlanResult =>
+const kitEnd = (row: string, { why, soldOut }: KitEnd): PlanResult =>
     ({
         task: `plan:${row}`,
         runId: row,
         status: 'failed',
-        reason,
+        reason: why,
         code: 'plan-kit',
+        ...(soldOut.length && { soldOut, atCounter: true }),
         xpGained: {},
         phases: [],
         recent: [],

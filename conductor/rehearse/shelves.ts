@@ -4,6 +4,7 @@
 // Iron Man may save is not in play: no shelf here is ever over its own stock.
 import type { ShopState } from '../../sdk/types';
 import { configName } from '../lib/packs';
+import type { ShelfLack } from '../lib/restock';
 import { orderCost, type Prices, shopLayouts } from '../lib/shop-stock';
 import { npcName, npcs, objName, objs } from './data';
 
@@ -120,6 +121,12 @@ export class Shelves {
             })),
             playerItems: [],
         };
+    }
+
+    /** What the shop task says of a line it found empty. */
+    lack(keeper: string, item: string): ShelfLack | null {
+        const line = this.counter(keeper, 'Trade', [item])?.lines.find(l => same(objName(l.obj), item));
+        return line?.each ? { shop: npcName(keeper), item, short: 1, each: line.each } : null;
     }
 
     /** Sells up to `amount` from a slot, as far as the shelf, the coins and the pack's room go; what went over the counter. */

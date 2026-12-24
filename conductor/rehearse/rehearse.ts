@@ -11,6 +11,7 @@ import { keptNames } from '../lib/plan/kit';
 import { KIT_SHOPS } from '../lib/plan/kit-shops';
 import type { RunPlanOptions } from '../lib/plan/run';
 import { runPlan } from '../lib/plan/runner';
+import type { ShelfLack } from '../lib/restock';
 import { routeView } from '../lib/route';
 import type { TaskDef } from '../lib/task';
 import { type At, objName, objNamed } from './data';
@@ -157,9 +158,10 @@ export interface Opts {
 
 /**
  * A required kit item the account has none of is bought, as lib/plan/kit.ts does when there are coins for it: it
- * appears in the bank, for the model's kit run to fetch. The walk to the shop is not played.
+ * appears in the bank, for the model's kit run to fetch. The walk to the shop is not played. What was sold out.
  */
-function buyKit(game: Game, kit: readonly { item: string; optional: boolean }[]): void {
+function buyKit(game: Game, kit: readonly { item: string; optional: boolean }[]): ShelfLack[] {
+    const lacks: ShelfLack[] = [];
     for (const k of kit) {
         const is = new RegExp(k.item, 'i');
         const banked = [...game.bank].flatMap(([o, n]) => (n > 0 ? [o] : []));
@@ -168,15 +170,25 @@ function buyKit(game: Game, kit: readonly { item: string; optional: boolean }[])
         if (!shop || (game.held.get('coins') ?? 0) + (game.bank.get('coins') ?? 0) < shop.price) continue;
         if (!game.shelves) game.bank.set(objNamed(shop.item)!, 1);
         // the runner's own run of the shop task: it waits its 200 ticks at the counter
-        else if (!game.toShop(shop)) game.buyOne(shop.npc, shop.item, shop.price, KIT_PATIENCE);
+        else if (!game.toShop(shop)) {
+            const lack = game.buyOne(shop.npc, shop.item, shop.price, KIT_PATIENCE);
+            if (lack) lacks.push(lack);
+        }
     }
+    return lacks;
 }
 
 const MAX_TICKS = 20_000;
 /** What the shop task waits at a counter where a plan does not say (tasks/shop.ts PATIENCE_TICKS). */
 const KIT_PATIENCE = 200;
 
-/** Plays a plan once through the real runner, its tasks the model's; the text of why its kit could not be had, where that ends it. */
+/** The end of a plan whose kit could not be had. */
+export interface KitEnd {
+    why: string;
+    soldOut: ShelfLack[];
+}
+
+/** Plays a plan once through the real runner, its tasks the model's. */
 export async function playPlan(
     plan: PlanDef,
     driver: GameDriver,
@@ -186,7 +198,7 @@ export async function playPlan(
     }: Partial<Omit<RunPlanOptions, 'sinks' | 'newPhaseRun' | 'state' | 'nextTick'>> & {
         ended?(row: PhaseRow): void;
     } = {},
-): Promise<PlanResult | string> {
+): Promise<PlanResult | KitEnd> {
     const { game } = driver;
     const def: PlanDef = {
         ...plan,
@@ -204,11 +216,11 @@ export async function playPlan(
         const is = new RegExp(k.item, 'i');
         return held.filter(i => is.test(i.name)).reduce((n, i) => n + i.count, 0) < k.count;
     });
-    if (short) buyKit(game, kit);
+    const soldOut = short ? buyKit(game, kit) : [];
     const why = short && game.run('bank', { kit, keep: keptNames(def) });
     game.shows = null;
     driver.publish();
-    if (why) return `plan kit: ${why}`;
+    if (why) return { why: `plan kit: ${why}`, soldOut };
     const nothing = { print: () => {}, screenshot: async () => null };
     return runPlan(def, {
         botName: 'rehearsal',
@@ -272,7 +284,7 @@ export async function rehearse(
                 if (phases.push(row) === restartAfter) cut = true;
             },
         });
-        if (typeof result === 'string') return ended('failed', `${until ? `prep ${def.name}: ` : ''}${result}`);
+        if ('why' in result) return ended('failed', `${until ? `prep ${def.name}: ` : ''}${result.why}`);
         if (cut) {
             cut = false;
             if (die) game.killed();
