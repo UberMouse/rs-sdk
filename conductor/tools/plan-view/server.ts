@@ -19,7 +19,7 @@ import {
 import { errMessage } from '../../lib/util';
 import { NowReader, type NowReply } from './now-logs';
 import { Observers } from './observer';
-import { SplitsLogs } from './splits-logs';
+import { SplitsLogs, splitsReply } from './splits-logs';
 import { BOT_NAME, isTestBot, RUN_ID, RunsStore, type SessionOwner, Tail } from './store';
 import {
     botWorld,
@@ -86,7 +86,7 @@ export interface ServerOptions {
     /** Serves the world panel's rs-world build; the default proxies the published one. */
     rsWorld?: RsWorldProxy;
     /** Tells whether a bot's engine serves its world feed. */
-    feeds?: FeedProbe;
+    feeds?: Pick<FeedProbe, 'info'>;
     /** Fetches an item icon from a bot's engine; the default asks the network. */
     fetchIcon?: (url: string) => Promise<Response>;
 }
@@ -434,7 +434,8 @@ export function startServer(opts: ServerOptions): { server: Server; url: string;
                 const bot = botParam(new URL(req.url));
                 if (!bot) return bad('need bot');
                 const dir = store.routeDir(bot);
-                return json(dir && (await splitsLogs.read(bot, dir)));
+                const read = dir && (await splitsLogs.read(bot, dir));
+                return json(read && splitsReply(read));
             }),
             '/api/world': loopback(req => {
                 const bot = botParam(new URL(req.url));

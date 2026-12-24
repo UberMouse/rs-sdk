@@ -14,7 +14,7 @@ import { place } from '@conductor/lib/places';
 import { COUNTER_TICKS } from '@conductor/lib/restock';
 import { MAX_XP } from '@conductor/lib/xp';
 import { barsShort, GUILD_STORE, MAGIC_PER_CAST, magicSmithingDone, owned, xpOf } from '@conductor/plans/lib/ironman';
-import { upTo, wear } from '@conductor/plans/lib/phases';
+import { bankAt, upTo, walk, wear } from '@conductor/plans/lib/phases';
 import { nearSpot, seesShelf } from '@conductor/plans/lib/view';
 import bank from '@conductor/tasks/bank';
 import items from '@conductor/tasks/items';
@@ -211,12 +211,12 @@ export default definePlan({
             { spell: 'high-alchemy', item: `^${PLATE}$` },
             { name: 'alch-last', when: magicSmithingDone },
         ),
-        phase(
-            bank,
+        bankAt(
+            'fetch',
+            yanilleBank,
             v => ({
-                area: yanilleBank,
-                depositAllExcept: [PICK, ...KIT, ...(shopping(v) ? ['Coins'] : [])],
-                withdraw: [
+                keep: [PICK, ...KIT, ...(shopping(v) ? ['Coins'] : [])],
+                take: [
                     // only what is neither held nor worn: a second Hammer would keep the last ore's slot
                     PICK,
                     ...[HAMMER, STAFF].filter(item => v.held(item) === 0).map(item => upTo(item, 1)),
@@ -224,28 +224,20 @@ export default definePlan({
                     ...(shopping(v) ? [upTo('Coins', shopping(v))] : []),
                 ],
             }),
-            {
-                name: 'fetch',
-                obtains: [PICK, HAMMER, STAFF, NATURE, 'Coins'],
-                when: v =>
-                    cluttered(v) ||
-                    [PICK, HAMMER, STAFF, NATURE].some(item => banked(v, item)) ||
-                    (v.coins < shopping(v) && v.bank('Coins') !== 0),
-            },
+            v =>
+                cluttered(v) ||
+                [PICK, HAMMER, STAFF, NATURE].some(item => banked(v, item)) ||
+                (v.coins < shopping(v) && v.bank('Coins') !== 0),
+            { obtains: [PICK, HAMMER, STAFF, NATURE, 'Coins'] },
         ),
         // The bank may hold several Hammers; with two in the pack the load never fits and nothing is left to do.
         phase(items, v => ({ drop: [{ item: `^${HAMMER}$`, count: v.inv(HAMMER) - 1 }] }), {
             name: 'drop-spare-hammer',
             when: v => v.inv(HAMMER) > 1,
         }),
-        phase(
-            travel,
-            { to: GUILD_STORE, tolerance: 3 },
-            {
-                name: 'to-guild',
-                when: v => gone(v, STAFF) && !v.within({ ...GUILD_STORE, radius: 6 }),
-            },
-        ),
+        walk('to-guild', GUILD_STORE, v => gone(v, STAFF) && !v.within({ ...GUILD_STORE, radius: 6 }), undefined, {
+            tolerance: 3,
+        }),
         phase(
             shop,
             // Two on the shelf, one back in 1,000 ticks. With all else at 99 the route has only this left and asks again and again.

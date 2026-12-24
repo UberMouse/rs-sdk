@@ -2,7 +2,7 @@
 // takes thousands of ticks (a point a minute), and all it shows elsewhere is a walk that gets nowhere. Pure, but for `bankedMeals`.
 import { readFileSync } from 'node:fs';
 import type { DangerSample } from './danger-watch';
-import { FOODS } from './food';
+import { FOODS, reservedFood } from './food';
 import type { LogEvent } from './run-logs';
 import type { Finding } from './run-watchdog';
 
@@ -64,11 +64,18 @@ export function restingFinding(i: RestInput): Finding | null {
     };
 }
 
-/** The food in the bank as the bot's bank record (lib/bank-record.ts) in `file` has it, in doubt or not; undefined without one. */
-export function bankedMeals(file: string): number | undefined {
+/**
+ * The food in the bank as the bot's bank record (lib/bank-record.ts) in `file` has it, in doubt or not, less what a quest still to be
+ * done keeps; undefined without one.
+ */
+export function bankedMeals(file: string, questDone: (id: string) => boolean): number | undefined {
     try {
         const { counts } = JSON.parse(readFileSync(file, 'utf8')) as { counts: [string, number][] };
-        return counts.reduce((n, [name, count]) => (FOODS.includes(name) ? n + count : n), 0);
+        return counts.reduce(
+            (n, [name, count]) =>
+                FOODS.includes(name) ? n + Math.max(0, count - reservedFood({ questDone }, name)) : n,
+            0,
+        );
     } catch {
         return undefined;
     }

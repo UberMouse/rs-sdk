@@ -194,6 +194,8 @@ export function check(input: WatchdogInput): Finding[] {
     // what an earlier try has said is not said again, so it stands for nothing else either
     const fresh = pace.filter(f => !held.said?.has(f.key));
     // one cause is one finding: the lost ticks say it, and these say no more than how
-    const told = fresh.some(f => f.signal === 'lowrate');
+    // once it has been said, what else shows is told too
+    const said = new Set(events.filter(e => e.type === 'watchdog' && e.t < now).map(e => e.key));
+    const told = fresh.some(f => f.signal === 'lowrate' && !said.has(f.key));
     return [...findings.filter(f => !told || !SLOW_SIGNALS.has(f.signal)), ...fresh];
 }

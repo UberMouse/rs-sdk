@@ -56,7 +56,8 @@ unless a line carries a run tag.
   without him there is no shop. [v 2026-12-23 mPfVqXgFu public]
 - After the quest a plain serum can still be made holy, with the altar lit by oneself. [v 2026-12-24 ebowa local]
 - A trade with a Razmire who looks cured can fail to open, three tries in a row [v 2026-12-23 mortton5 local]. By
-  `razmire_keelgan.rs2` he turns back when the player's own dose has worn off; not confirmed as the cause of that run.
+  `razmire_keelgan.rs2` he serves only an account whose own plain dose is under 200 ticks old, or that gave him a holy one; another
+  player's dose makes him look well to all, and the trade then turns him Afflicted. [v 2026-12-24 public run]
 - Paste is 31 coins and rises about 1.2 a unit bought; one comes back in 10 ticks. Planks 1, bricks 21.
 
 ## Shades and pyres after the quest

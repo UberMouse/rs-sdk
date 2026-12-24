@@ -1376,6 +1376,13 @@
                     "type": "string"
                 }
             },
+            "alsoTargets": {
+                "items": {
+                    "minLength": 1,
+                    "type": "string"
+                },
+                "type": "array"
+            },
             "ammo": {
                 "type": "string"
             },

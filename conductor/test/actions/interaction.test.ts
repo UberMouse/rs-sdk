@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { BotWorldState } from '../../../sdk/types';
 import {
+    DROP_QUIET_TICKS,
     INTERACT_WAIT_TICKS,
     interact,
     type InteractTarget,
@@ -261,6 +262,113 @@ describe('interact: failures', () => {
             ctx => interact(ctx, coffin, /^open$/i),
         );
         expect(result).toMatchObject({ ok: false, reason: 'rejected' });
+    });
+});
+
+/** The bot's click on the coffin on tick 1, the server's count of dropped clicks by tick, and the world as shown by tick. */
+const clicked = (counts: (tick: number) => number, shown: (m: World, tick: number) => World, wanted?: RegExp) => {
+    const states = Array.from({ length: INTERACT_WAIT_TICKS + 3 }, (_, i) =>
+        feedback(counts(i + 1))((i === 0 ? w : shown(w.tick(i + 1), i + 1)).build()),
+    );
+    return runOp(states, ctx => interact(ctx, coffin, /^open$/i, wanted ? { expect: wanted } : {}));
+};
+const same = (m: World) => m;
+/** One dropped click, its sign first seen on tick `from`. */
+const wake = (from: number) => (t: number) => (t >= from ? 1 : 0);
+
+describe('interact: a click the server drops, answers coming `lag` ticks late', () => {
+    for (const lag of [1, 2, 3])
+        for (const wanted of [undefined, /the lid opens/i])
+            describe(`lag ${lag}${wanted ? ', with `expect`' : ''}`, () => {
+                test('its own drop is known DROP_QUIET_TICKS after the sign', async () => {
+                    const { result, driver } = await clicked(wake(1 + lag), same, wanted);
+                    expect(result).toMatchObject({ ok: false, reason: 'rejected' });
+                    expect(driver.state().tick).toBe(1 + lag + DROP_QUIET_TICKS);
+                });
+
+                test('the drop of the click before it, whose sign comes first, does not end the wait for this one', async () => {
+                    // the sign on the tick after the send at the earliest, and the answer to this click a round trip after it
+                    for (let sign = 2; sign <= 1 + lag; sign++) {
+                        const { result } = await clicked(
+                            wake(sign),
+                            (m, t) => (t >= 2 + lag ? m.message('The lid opens.') : m),
+                            wanted,
+                        );
+                        expect(result).toMatchObject({ ok: true });
+                    }
+                });
+
+                test('an effect in the tick after the sign counts', async () => {
+                    const { result } = await clicked(
+                        wake(1 + lag),
+                        (m, t) => (t >= 2 + lag ? m.message('The lid opens.') : m),
+                        wanted,
+                    );
+                    expect(result).toMatchObject({ ok: true });
+                });
+            });
+
+    test('whatever changed after the send, even for one tick, the wait for `expect` runs to its end', async () => {
+        const swung = bag.loc('Coffin', 3249, 3192, { id: 9999, options: ['Close'] });
+        const { worldX: x, worldZ: z } = base.player!;
+        const shows: Record<string, World> = {
+            'an item used up': START.loc('Coffin', 3249, 3192, { options: ['Open', 'Search'] }),
+            'a step': w.player({ at: { x: x + 1, z } }),
+            'another message': w.tick(4).message('You search the coffin...'),
+            'an animation': w.player({ animId: 832 }),
+            'the loc swung open and back': swung,
+            'an NPC come up beside the bot': w.npcBeside('Fire Warrior of Lesarkus', { index: 99 }),
+        };
+        for (const [name, show] of Object.entries(shows)) {
+            const { driver } = await clicked(wake(2), (m, t) => (t === 4 ? show.tick(4) : m), /never said/);
+            expect([name, driver.state().tick]).toEqual([name, 1 + INTERACT_WAIT_TICKS]);
+        }
+    });
+
+    test('a page the guard closed before the wait saw it open is an answer: the wanted page after it is waited for', async () => {
+        const { result } = await clicked(
+            wake(2),
+            (m, t) => {
+                const said = t >= 4 ? m.tick(4).recentDialog(['It is dark in here.']) : m;
+                return (t >= 7 ? said.tick(7).recentDialog(['The lid opens.']) : said).tick(t);
+            },
+            /the lid opens/i,
+        );
+        expect(result).toMatchObject({ ok: true });
+    });
+
+    test('a scene that first shows only an NPC beside the bot is waited for (the Fire Warrior at his door)', async () => {
+        const { result, driver } = await clicked(wake(2), (m, t) => {
+            const scene = t >= 3 ? m.npcBeside('Fire Warrior of Lesarkus', { index: 99 }) : m;
+            return t >= 9 ? scene.player({ animId: 832 }) : scene;
+        });
+        expect(result).toEqual({ ok: true, effect: 'an animation started' });
+        expect(driver.state().tick).toBe(9);
+    });
+
+    test('an NPC that stood beside the bot before the click, or comes into view far off, says nothing', async () => {
+        const { worldX: x, worldZ: z } = base.player!;
+        const beside = w.npcBeside('Cow', { index: 97 });
+        const states = Array.from({ length: 12 }, (_, i) => {
+            const m = beside.tick(i + 1);
+            return feedback(wake(2)(i + 1))((i === 0 ? m : m.npc('Cow', x + 6, z, { index: 98 })).build());
+        });
+        const { result, driver } = await runOp(states, ctx => interact(ctx, coffin, /^open$/i));
+        expect(result).toMatchObject({ ok: false, reason: 'rejected' });
+        expect(driver.state().tick).toBe(2 + DROP_QUIET_TICKS);
+    });
+
+    test('an op on a held item is dropped with no sign: one that comes is another click’s', async () => {
+        const states = Array.from({ length: INTERACT_WAIT_TICKS + 3 }, (_, i) =>
+            feedback(i === 0 ? 0 : 1)(w.tick(i + 1).build()),
+        );
+        const { driver } = await runOp(states, ctx => interact(ctx, amulet, 1));
+        expect(driver.state().tick).toBe(1 + INTERACT_WAIT_TICKS);
+    });
+
+    test('a second sign starts the quiet ticks anew', async () => {
+        const { driver } = await clicked(t => (t >= 5 ? 2 : t >= 2 ? 1 : 0), same, /the lid opens/i);
+        expect(driver.state().tick).toBe(5 + DROP_QUIET_TICKS);
     });
 });
 

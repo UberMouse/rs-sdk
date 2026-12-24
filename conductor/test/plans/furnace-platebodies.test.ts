@@ -4,8 +4,7 @@ import type { PlanView } from '../../lib/plan';
 import { MAX_XP } from '../../lib/xp';
 import plan, { hammerCoins } from '../../plans/furnace-platebodies';
 import { barsShort, platesLeft } from '../../plans/lib/ironman';
-import { withIntents } from '../stock';
-import { next, viewOf } from '../view';
+import { next, paramsOf as paramsAt, viewOf } from '../view';
 import { world } from '../world';
 
 const MINE = { x: 2604, z: 3235 };
@@ -21,39 +20,14 @@ interface Opts {
     short?: number;
 }
 function view({ inv = {}, bank = {}, at = MINE, short = 500_000 }: Opts): PlanView {
-    const pack = Object.entries(inv).filter(([, n]) => n > 0);
-    const slots = pack.reduce((n, [name, count]) => n + (name === 'Coins' ? 1 : count), 0);
-    const held = (n: string) => inv[n] ?? 0;
-    const stock: Record<string, number> = { Hammer: 1, ...bank };
-    return {
-        state: {
-            player: { worldX: at.x, worldZ: at.z, level: 0 },
-            inventory: pack.map(([name, count]) => ({ name, count })),
-            equipment: [{ name: 'Rune pickaxe' }],
-            skills: [{ name: 'Smithing', experience: MAX_XP - short }],
-        },
-        inv: withIntents(held),
-        held: withIntents(n => held(n) + (n === 'Rune pickaxe' ? 1 : 0)),
-        worn: (n: string) => (n === 'Rune pickaxe' ? 1 : 0),
-        bank: withIntents(n => stock[n] ?? 0),
-        level: (s: string) => (s === 'Smithing' && short <= 0 ? 99 : 90),
-        x: at.x,
-        z: at.z,
-        within: (a: { x: number; z: number; radius: number }) =>
-            Math.max(Math.abs(a.x - at.x), Math.abs(a.z - at.z)) <= a.radius,
-        coins: held('Coins'),
-        full: slots >= 28,
-        free: 28 - slots,
-    } as unknown as PlanView;
+    const w = world()
+        .player({ at })
+        .levels({}, 90)
+        .skill('Smithing', short <= 0 ? 99 : 90, MAX_XP - short);
+    return viewOf(plan, w.pack(inv).equipment({ name: 'Rune pickaxe', id: 1275 }), { bank: { Hammer: 1, ...bank } });
 }
-const phaseOf = (o: Opts) => {
-    const v = view(o);
-    return plan.phases.find(p => !p.when || p.when(v))?.name;
-};
-const paramsOf = (name: string, o: Opts) => {
-    const p = plan.phases.find(ph => ph.name === name)!.params;
-    return typeof p === 'function' ? p(view(o)) : p;
-};
+const phaseOf = (o: Opts) => next(plan, view(o));
+const paramsOf = (name: string, o: Opts) => paramsAt(plan, name, view(o));
 
 describe('the bars Smithing 99 takes', () => {
     test('whole platebodies, the bars held or banked taken off', () => {

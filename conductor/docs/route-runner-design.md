@@ -30,7 +30,7 @@ export default defineRoute({
 - `plan` names a promoted plan; a `draft` path form is allowed for a leg under debug (promotion stays the
   conductor's, as today). `task` + `params` form runs one catalog task as a leg (an errand).
 - `until` must be a goal that stays true after the leg: level, `bank(...) >=`, `questDone`, worn/held item that the
-  next legs do not consume. A leg whose plan `until` is an inventory count (`magic-guild-natures` ends on
+  next legs do not consume. A leg whose plan `until` is an inventory count (the former `magic-guild-natures` ended on
   `inv('Nature rune') >= N`, which superheat then consumes) must be given a route `until` on a persistent fact (banked natures or a Magic level), or it re-runs
   on resume; the route linter warns when a leg's `until` reads `inv`/`held` only.
 - The other leg fields (`skip`, `enough`, `waitFor`, `waits`, `wants`, `once`, `ifBare`, `deadEnds`, `standIn`,
