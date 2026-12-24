@@ -185,8 +185,6 @@ const suit = (who: Who, tag: string): Record<string, Act<Bits>> => {
     const by1 = (act: Act<Bits>) => by(...(who.at as [number, number, number]), act);
     return Object.fromEntries(
         Object.entries({
-            court: by1(court(who)),
-            'court-on': by1(court(who)),
             floor: (w: W) => void (w.at = who === HER ? [2500, 3867, 1] : [2502, 3853, 1]),
             applaud: emotes(who, 1, who.emote),
             kiss: emotes(who, 3, 'You flatter me.'),
@@ -200,10 +198,16 @@ const suit = (who: Who, tag: string): Record<string, Act<Bits>> => {
                 w.bits.round = 4;
                 hear(w, who.yes);
             }),
-        }).flatMap(([name, act]) => [
-            [`${name}${tag}`, act],
-            [`${name}${tag}-again`, act],
-        ]),
+        })
+            .flatMap(([name, act]) => [
+                [`${name}${tag}`, act],
+                [`${name}${tag}-again`, act],
+            ])
+            .concat(
+                ['', ...Array.from({ length: 13 }, (_, n) => `-${n}`)].flatMap(n =>
+                    ['', '-on'].map(on => [`court${n}${tag}${on}`, by1(court(who))] as [string, Act<Bits>]),
+                ),
+            ),
     );
 };
 const talks =

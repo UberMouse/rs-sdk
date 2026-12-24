@@ -94,6 +94,9 @@ const from =
 
 // ---- the courting ----
 /** The one to be won, and what each of the three rounds takes: misc_quest.rs2, princess_astrid.rs2, prince_brand.rs2. */
+/** The talk is over: its own wait for a page more is 4 ticks, and 12 where a choice was looked for. */
+const over = (heard: Cond): Cond => all(heard, v => !v.state.dialog.isOpen);
+
 interface Suit {
     npc: string;
     /** Ends the phases' names. */
@@ -192,6 +195,21 @@ const courting = (suit: Suit, mine: Cond, others: Cond) => {
     const kissed = any(did(kissName).some, saidPage(/You flatter me/i));
     const asksNoMore = any(all(...suit.last.map(r => saidPage(r))), saidPage(/Hello, dear/i));
     const beside = [floor[0], floor[1], 4, 1] as const;
+    const answers = [suit.first, suit.later].flatMap(a => a.split('|')).map(a => saidPage(new RegExp(a, 'i')));
+    /** Questions answered and rounds begun, as far as this run heard them. */
+    const steps = (v: PlanView) => answers.filter(a => a(v)).length + roundOf(v);
+    const ask = (name: string, when: Cond, until?: Cond) => [
+        talk(name, who(npc, beside), [v => roundOf(v) < 2, when], {
+            ch: [`${suit.first}|${suit.later}`],
+            retry: 5,
+            ...(until && { until }),
+        }),
+        talk(`${name}-on`, who(npc, beside), [v => roundOf(v) >= 2, when], {
+            ch: [suit.later],
+            retry: 5,
+            ...(until && { until }),
+        }),
+    ];
     return {
         wantsGift: all(not(wed), not(others), not(giftGiven), stack(gift).none, v => roundOf(v) < 3),
         /** Bought before the first round, and again when there is no more to ask and they were never given. */
@@ -219,15 +237,17 @@ const courting = (suit: Suit, mine: Cond, others: Cond) => {
                 ch: ['Yes'],
                 until: wed,
             }),
-            ...twice(`court${tag}`, (name, when) =>
-                talk(name, who(npc, beside), [v => roundOf(v) < 2, when], {
-                    ch: [`${suit.first}|${suit.later}`],
-                    retry: 5,
-                }),
-            ),
-            ...twice(`court-on${tag}`, (name, when) =>
-                talk(name, who(npc, beside), [v => roundOf(v) >= 2, when], { ch: [suit.later], retry: 5 }),
-            ),
+            // One phase per question and per round's end, each over as soon as it is heard.
+            ...Array.from({ length: answers.length + suit.rounds.length }, (_, n) => n).flatMap(n => {
+                const name = `court-${n}${tag}`;
+                return ask(
+                    name,
+                    all(v => steps(v) === n, not(just(name)), not(just(`${name}-on`))),
+                    over(v => steps(v) > n),
+                );
+            }),
+            // A run that starts halfway hears what it had answered before as nothing new.
+            ...ask(`court${tag}`, () => true),
         ),
     };
 };
@@ -395,14 +415,14 @@ export default questSteps(ID, {
         talk('guard', who('Guard', [2505, 3856, 2, 1]), [at(0), not(said(/Then you may pass|Welcome back/i))], {
             retry: 5,
         }),
-        talk('king', KING, at(0), { ch: ['If I may be so bold'], retry: 5 }),
+        talk('king', KING, at(0), { ch: ['If I may be so bold'], until: over(from(1)), retry: 5 }),
 
         ...SUITS.map(c => c.steps),
 
         // ---- the peace ----
-        talk('queen-peace', QUEEN, at(1), { retry: 5 }),
-        talk('king-anthem', KING, at(2), { retry: 5 }),
-        talk('queen-bard', QUEEN, at(3), { retry: 5 }),
+        talk('queen-peace', QUEEN, at(1), { until: over(from(2)), retry: 5 }),
+        talk('king-anthem', KING, at(2), { until: over(from(3)), retry: 5 }),
+        talk('queen-bard', QUEEN, at(3), { until: over(from(4)), retry: 5 }),
         talk('brand', BRAND, [at(4, 5, 6), not(AWFUL), not(GOOD)], { until: inv(AWFUL).some, retry: 5 }),
         talk('ghrim', GHRIM, [at(5, 6), AWFUL, not(GOOD)], {
             ch: ['What am I meant to be doing'],
@@ -411,7 +431,7 @@ export default questSteps(ID, {
         }),
         talk('queen-treaty', QUEEN, [at(6), GOOD], { until: inv(TREATY).some, retry: 5 }),
         talk('queen-lost', QUEEN, [at(7), not(TREATY), not(just('queen-lost'))], { until: inv(TREATY).some, retry: 5 }),
-        talk('king-treaty', KING, [at(7), TREATY], { retry: 5 }),
+        talk('king-treaty', KING, [at(7), TREATY], { until: over(from(8)), retry: 5 }),
         talk('nib', who('Derrik', [2551, 3897, 4]), [at(8), wantsNib], {
             ch: ['slightly strange request'],
             until: inv(NIB).some,
@@ -434,7 +454,7 @@ export default questSteps(ID, {
         }),
         // From the 25% the King's talk gave to the 75% he asks; only a run that saw that talk knows it.
         task('weed', weed, { count: 64, area: GARDEN }, [at(8), PEN, did('king').some, did('weed').none], { retry: 3 }),
-        talk('king-pen', KING, [at(8), PEN], { retry: 5 }),
+        talk('king-pen', KING, [at(8), PEN], { until: over(from(9)), retry: 5 }),
         // Ghrim says how many are for him.
         talk(
             'ask',
