@@ -93,6 +93,7 @@ import {
     ROOM_LOOT,
     slayerLoot,
     type SlayerSpot,
+    targetsOf,
     TURAEL_KINDS,
     UNFIGHTABLE_KINDS,
 } from './spots';
@@ -753,7 +754,9 @@ const staffWieldable = (v: PlanView) => {
 export const onMe = (v: PlanView, name: string, reach: number, flagged = false) =>
     v.attackedBy(name) > 0 || ((!flagged || inCombat(v)) && v.npcs(name, reach) > 0);
 /** The spot's monster is on the bot (beside it, or attacking it). */
-const besideOrAttacking = (s: SlayerSpot, v: PlanView) => onMe(v, s.target, 3);
+const besideOrAttacking = (s: SlayerSpot, v: PlanView) => targetsOf(s).some(name => onMe(v, name, 3));
+/** One of the spot's monsters attacks the bot. */
+const attackedAt = (s: SlayerSpot, v: PlanView) => targetsOf(s).some(name => v.attackedBy(name) > 0);
 /** The arrows a restock takes for a shot spot's task. */
 const arrowsFor = (shoot: Shoot, v: PlanView) => shoot.arrowsPerKill * (v.slayer?.left ?? 0);
 /**
@@ -1039,7 +1042,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
         (FIGHT_PHASES.includes(v.last.phase) || v.last.phase === ANTIDOTE_PHASE) &&
         !(v.last.phase === 'finish' && v.last.code === 'no-attackers' && attackers(v.state).length === 0)
             ? // One that attacks the bot, before one that merely stands beside it.
-              (spec.spots.find(s => !s.ladder && v.attackedBy(s.target) > 0) ??
+              (spec.spots.find(s => !s.ladder && attackedAt(s, v)) ??
               spec.spots.find(s => !s.ladder && besideOrAttacking(s, v)))
             : undefined;
     /** The altar to top the points up at: the one the task's dungeon names, Seers' for a spot banked there (White Wolf Mountain lies between the Fremennik cave and the altar nearest as the crow flies), else the mainland's nearest. */

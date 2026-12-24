@@ -3060,6 +3060,16 @@ describe('the spot tables against the content', () => {
             expect(tk.has(s.key) || vk.has(s.key)).toBe(true);
     });
 
+    test('a wolf task takes every wolf of the mountain, and a spot of one monster names no others', () => {
+        const wolves = view({ task: 'Wolves', combat: 100, at: [2850, 3490] });
+        expect(paramsOf(turael, wolves)).toMatchObject({
+            target: 'White wolf',
+            alsoTargets: ['Wolf', 'Big Wolf'],
+            area: { radius: 30 },
+        });
+        expect(paramsOf(turael, view(GOBLINS))).not.toHaveProperty('alsoTargets');
+    });
+
     test("TURAEL_KINDS is Turael's table: the tasks he will not replace", () => {
         expect([...TURAEL_KINDS].sort()).toEqual(turaelTable.map(r => key(r.task)).sort());
     });
@@ -3070,7 +3080,9 @@ describe('the spot tables against the content', () => {
         for (const s of ALL_SPOTS) {
             const task = byKey.get(s.key);
             expect(task).toBeDefined();
-            expect([...(names.get(task!) ?? [])]).toContain(s.key === 'werewolves' ? 'Wolfman' : s.target); // a citizen turns into the Wolfman the task counts
+            const counted = [...(names.get(task!) ?? [])];
+            expect(counted).toContain(s.key === 'werewolves' ? 'Wolfman' : s.target); // a citizen turns into the Wolfman the task counts
+            for (const name of s.also ?? []) expect(counted).toContain(name);
         }
     });
 

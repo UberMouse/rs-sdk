@@ -605,6 +605,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
                 const s = finishSpot(v)!;
                 return {
                     target: s.target,
+                    ...(s.also && { alsoTargets: [...s.also] }),
                     skill: trainSkill(v),
                     thenSkills: [...MELEE],
                     allowMaxed: true,
@@ -1126,6 +1127,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
         const s = spotNow(v);
         return {
             target: s.target,
+            ...(s.also && { alsoTargets: [...s.also] }),
             skill: trainSkill(v),
             thenSkills: [...MELEE],
             ...r.packRoom(s, v),

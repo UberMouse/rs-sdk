@@ -11,6 +11,8 @@ export interface SlayerSpot {
     key: string;
     /** The NPC to fight, by exact name as the combat task matches it. */
     target: string;
+    /** More monsters of the task there, by exact name: fought just the same. */
+    also?: readonly string[];
     /** How the monster hits, which picks the protection prayer flicked against it: `melee` when absent, `none` when no prayer stops its hits. */
     attack?: 'melee' | 'ranged' | 'magic' | 'none';
     area: { x: number; z: number; radius: number; level?: number };
@@ -79,6 +81,8 @@ export interface SlayerSpot {
     /** An island the spot is on, reached by a boat the walker does not take: the plan sails in, fights and sails back to the bank. */
     isle?: Isle;
 }
+/** The names of all the monsters fought at the spot. */
+export const targetsOf = (s: SlayerSpot): readonly string[] => [s.target, ...(s.also ?? [])];
 
 /** A bow fight: what is worn for it and the arrows a kill takes. */
 export interface Shoot {
@@ -1202,7 +1206,9 @@ export const TURAEL_SPOTS: SlayerSpot[] = [
     {
         key: 'wolves',
         target: 'White wolf',
-        area: { x: 2850, z: 3490, radius: 22 },
+        // Every wolf of the mountain counts for the task (slayer_wolf): 10 White wolves, 6 Wolves (level 25) and the Big Wolf (73).
+        also: ['Wolf', 'Big Wolf'],
+        area: { x: 2848, z: 3495, radius: 30 },
         bank: 'catherby-bank',
         minCombat: WHITE_WOLF_COMBAT,
         food: EASY,

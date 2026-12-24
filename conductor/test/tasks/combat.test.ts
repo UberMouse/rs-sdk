@@ -4965,3 +4965,28 @@ describe('combat: `lone`, a target the server has one of', () => {
         expect(at.filter(t => t > 10 && t < 70)).toEqual([]);
     });
 });
+
+const rooster = (w: World) => w.npc('Rooster', COOP.x + 1, COOP.z, { index: CHICKEN, options: ['Attack'] });
+const farHen = (w: World) => chickenAt(w, COOP.x + 4, COOP.z, { index: 9 });
+
+/** The rooster beside the bot is fought from tick 2 and gone on tick 6; `more` stand there all the time. */
+const killed = (more: (w: World) => World = w => w) =>
+    base.series(20, (w, i) =>
+        i >= 6 ? more(w).skill('Attack', 1, 25) : more(rooster(i >= 2 ? w.fighting(CHICKEN) : w)),
+    );
+
+describe('combat: alsoTargets', () => {
+    const also = { ...PARAMS, alsoTargets: ['rooster'], kills: 1 };
+    test('one of them is fought and its kill counts, without the name it is left alone', async () => {
+        const r = await simulate(combat, { params: also, timeline: killed() });
+        expect(r.result).toMatchObject({ status: 'done', code: 'kills' });
+        expect(r.sends).toContain('Attack Rooster');
+        const none = await simulate(combat, { params: { ...PARAMS, kills: 1 }, timeline: killed() });
+        expect(none.sends).not.toContain('Attack Rooster');
+    });
+
+    test('the nearest of them all is taken, whichever its name', async () => {
+        const r = await simulate(combat, { params: also, timeline: killed(farHen) });
+        expect(r.sends[0]).toBe('Attack Rooster');
+    });
+});
