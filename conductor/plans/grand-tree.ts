@@ -20,6 +20,10 @@ import {
     lastDone,
     all,
     any,
+    type Banked,
+    total,
+    inBankInstead,
+    takeBanked,
     bank,
     begun,
     type Cond,
@@ -294,6 +298,16 @@ const ring = RING.map(([x, z], k) =>
     ),
 );
 
+/** Every root was searched, and none had the rock: it lies in the bank. */
+const rootsBare = total(...ROOTS.map((_, i) => did(`root-${i + 1}`))).ge(ROOTS.length);
+const plansDue = all(m100, not(m110), not(m130), plans.none);
+const PIECES: Banked[] = [
+    ["Glough's key", all(plansDue, key.none), did('anita').some],
+    ['Invasion plans', plansDue, did('chest').some],
+    ['Twigs', all(m110, not(m130), twigs.none), did('king-twigs').some, 4],
+    ['Daconia rock', all(m150, rock.none), rootsBare],
+];
+
 const dropOne = (name: string, item: string, want: If) => drop(name, [{ item, count: 1 }], want);
 
 export default questSteps(ID, {
@@ -337,6 +351,14 @@ export default questSteps(ID, {
                 dropOne('drop-scroll', "Hazelmere's scroll", scroll.some),
                 dropOne('drop-book', 'Translation book', 'Translation book'),
                 dropOne('drop-order', 'Lumber order', [order.some, key.some]),
+            ),
+            up('roots-bare', [2463, 9897, 1, 0], [inDungeon, inBankInstead([PIECES.at(-1)!])], { skip: 3 }),
+            bank(
+                'banked-pieces',
+                BANK,
+                v => ({ take: takeBanked(PIECES, v) }),
+                [not(inDungeon), not(onKaramja), did('banked-pieces').lt(3), inBankInstead(PIECES)],
+                { retry: 2 },
             ),
             // --- stage 150: the rock to the King ---
             visit('finish', KING_DEEP, 6, [rock.some, inDungeon], king()),

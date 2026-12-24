@@ -21,6 +21,8 @@ export interface Paper<B> {
     /** Obj config names, one a slot; `name:n` for a stack. */
     pack: string[];
     worn: string[];
+    /** Quest items of `pack`'s kind that lie in the bank; what the acts fetch else is there always. */
+    bank: string[];
     /** What this run of the plan remembers. */
     run: {
         done: Record<string, number>;
@@ -30,6 +32,7 @@ export interface Paper<B> {
         last: { phase: string; status: 'done' | 'failed' } | null;
         heard: { line: string; tick: number }[];
         journal: string | undefined;
+        bankSeen?: boolean;
         tick: number;
     };
 }
@@ -79,6 +82,7 @@ export const start = <B>(at: Tile, bits: B, pack: string[], worn: string[]): Pap
     bits,
     pack,
     worn,
+    bank: [],
     run: newRun(),
 });
 
@@ -86,6 +90,8 @@ const nameOf = (entry: string) => entry.split(':')[0]!;
 export const count = <B>(w: Paper<B>, item: string) =>
     w.pack.reduce((n, e) => n + (nameOf(e) === item ? Number(e.split(':')[1] ?? 1) : 0), 0);
 export const has = <B>(w: Paper<B>, item: string) => count(w, item) > 0;
+/** Pack and bank together (~obj_gettotal): of most quest items no second one is given. */
+export const owns = <B>(w: Paper<B>, item: string) => has(w, item) || w.bank.includes(item);
 export const need = <B>(w: Paper<B>, ...list: string[]) => {
     for (const i of list) if (!has(w, i)) throw new Error(`no ${i} held`);
 };
@@ -126,8 +132,16 @@ export const bankBy =
             withdraw?: ({ item?: string; count?: number; upTo?: boolean; fillTo?: unknown } & Params)[];
         };
         if (keep) w.pack = w.pack.filter(e => keep.some(k => k === display(e)));
+        w.run.bankSeen = true;
         for (const ask of withdraw) {
+            const lying = w.bank.filter(e => display(e) === ask.item).slice(0, ask.count);
+            if (lying.length) {
+                gain(w, ...lying);
+                w.bank = w.bank.filter(e => !lying.includes(e));
+                continue;
+            }
             const [obj, n = 1] = [objs(ask.item ?? JSON.stringify(ask))[0], ask.count];
+            if (!obj && ask.upTo) continue;
             if (!obj) throw new Error(`the bank has no ${JSON.stringify(ask)}`);
             if (objInfo(obj)!.stackable) {
                 const held = count(w, obj);
@@ -175,6 +189,7 @@ export function viewAt<B>(q: PaperQuest<B>, w: Paper<B>) {
         failed: run.failed,
         last: run.last && { ...run.last, reason: '' },
         journal: run.journal,
+        bank: run.bankSeen ? Object.fromEntries(w.bank.map(e => [display(e), 1])) : null,
     });
 }
 
@@ -208,7 +223,7 @@ export function play<B>(q: PaperQuest<B>, from: Paper<B>): Played<B> {
         const phase = q.plan.phases.find(p => p.name !== sits && (!p.when || p.when(v)) && !p.until?.(v));
         if (!phase) return end(`no phase applies ${where}`);
         const { name } = phase;
-        const key = JSON.stringify([name, w.at, w.bits, w.pack.toSorted(), w.worn]);
+        const key = JSON.stringify([name, w.at, w.bits, w.pack.toSorted(), w.worn, w.bank]);
         seen.set(key, (seen.get(key) ?? 0) + 1);
         if (seen.get(key)! > MOST_REPEATS) return end(`${name} again and again ${where}`);
         if (
@@ -273,6 +288,17 @@ export const eachLost = <B>(q: PaperQuest<B>, w: Paper<B>, spared: RegExp): Pape
             next.pack.splice(next.pack.indexOf(i), 1);
             return next;
         });
+const banking = <B>(q: PaperQuest<B>, w: Paper<B>, lying: string[]): Paper<B> => {
+    const next = restarted(q, w);
+    next.pack = next.pack.filter(i => !lying.includes(i));
+    next.bank = lying;
+    return next;
+};
+/** A leg put off here and its pack banked by the next: each quest item in the bank, and all of them. */
+export const eachBanked = <B>(q: PaperQuest<B>, w: Paper<B>, quest: RegExp): Paper<B>[] => {
+    const held = w.pack.filter(i => quest.test(i));
+    return held.length ? [...held.map(i => banking(q, w, [i])), banking(q, w, held)] : [];
+};
 /** Plays on from what `of` makes of each state; why each that does not end the quest does not. */
 export const stuckFrom = <B>(
     q: PaperQuest<B>,

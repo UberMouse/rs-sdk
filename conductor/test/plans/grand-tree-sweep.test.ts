@@ -6,6 +6,7 @@ import {
     type Act,
     bankBy,
     dead,
+    eachBanked,
     eachLost,
     gain,
     has,
@@ -14,6 +15,7 @@ import {
     landing,
     misplaced,
     need,
+    owns,
     type Paper,
     type PaperQuest,
     pay,
@@ -86,12 +88,13 @@ const at = (stage: number, w: W) => {
     if (w.bits.stage !== stage) throw new Error(`nothing for him to say at stage ${w.bits.stage}`);
 };
 const twigsAgain = (w: W) => {
+    w.bank = w.bank.filter(i => !TWIGS.includes(i));
     w.pack = w.pack.filter(i => !TWIGS.includes(i));
     gain(w, ...TWIGS);
 };
 const kingAt120: Act<Bits> = w => {
     at(120, w);
-    if (!TWIGS.every(t => has(w, t))) twigsAgain(w);
+    if (!TWIGS.every(t => owns(w, t))) twigsAgain(w);
 };
 const finish: Act<Bits> = w => {
     at(150, w);
@@ -128,7 +131,7 @@ const GEAR: Record<string, string[]> = {
 const fromBank = bankBy<Bits>(asked => GEAR[asked] ?? []);
 const root: Act<Bits> = (w, p) => {
     const { x, z } = p.tile as { x: number; z: number };
-    if (w.bits.stage === 150 && x * 10_000 + z === w.bits.rock && !has(w, 'grandtree_daconiarock'))
+    if (w.bits.stage === 150 && x * 10_000 + z === w.bits.rock && !owns(w, 'grandtree_daconiarock'))
         gain(w, 'grandtree_daconiarock');
     else hear(w, "You search the root but don't find anything.");
 };
@@ -171,6 +174,8 @@ const grandTree: PaperQuest<Bits> = {
         ...Object.fromEntries(phases.filter(n => n.startsWith('gear-bank')).map(n => [n, fromBank])),
         'to-heal': to([3185, 3440]),
         'start-bank': fromBank,
+        'banked-pieces': fromBank,
+        'roots-bare': to([2465, 3493, 0]),
         fare: fromBank,
         'femi-fee': fromBank,
         'drop-journal': drops('grandtree_journal'),
@@ -219,7 +224,7 @@ const grandTree: PaperQuest<Bits> = {
         'charlie-prisoner': charlie,
         'charlie-anita': charlie,
         'cupboard-search': w => {
-            if (![60, 70].includes(w.bits.stage) || has(w, 'grandtree_journal')) return;
+            if (![60, 70].includes(w.bits.stage) || owns(w, 'grandtree_journal')) return;
             gain(w, 'grandtree_journal');
             w.bits.stage = 70;
         },
@@ -238,7 +243,7 @@ const grandTree: PaperQuest<Bits> = {
             w.at = [2947, 3042, 0];
         },
         foreman: w => {
-            if (![80, 90].includes(w.bits.stage) || has(w, 'grandtree_order')) throw new Error('too busy to talk');
+            if (![80, 90].includes(w.bits.stage) || owns(w, 'grandtree_order')) throw new Error('too busy to talk');
             hear(w, "Hmm...in that case we'd better go to my office.");
             w.at = landing('[opnpc1,grandtree_foreman]');
         },
@@ -267,12 +272,12 @@ const grandTree: PaperQuest<Bits> = {
         },
         anita: w => {
             if (![100, 110].includes(w.bits.stage)) throw new Error('Anita is busy cleaning.');
-            if (!has(w, 'grandtree_gloughskey')) gain(w, 'grandtree_gloughskey');
+            if (!owns(w, 'grandtree_gloughskey')) gain(w, 'grandtree_gloughskey');
         },
         chest: w => {
             need(w, 'grandtree_gloughskey');
             if (![100, 110].includes(w.bits.stage)) throw new Error('You search the chest but find nothing.');
-            if (!has(w, 'grandtree_invasionplans')) gain(w, 'grandtree_invasionplans');
+            if (!owns(w, 'grandtree_invasionplans')) gain(w, 'grandtree_invasionplans');
             w.bits.stage = 110;
         },
         'king-plans': w => {
@@ -382,6 +387,11 @@ describe.each([
                     ),
                 ),
             ).toEqual([]),
+        60_000,
+    );
+    test(
+        'each quest item in the bank',
+        () => expect(stuck(w => eachBanked(grandTree, w, /^grandtree_/))).toEqual([]),
         60_000,
     );
     test('killed beside the demon, and begun again while it fights', () => {

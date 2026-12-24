@@ -6,6 +6,7 @@ import {
     type Act,
     bankBy,
     dead,
+    eachBanked,
     eachLost,
     gain,
     has,
@@ -15,6 +16,7 @@ import {
     locScript,
     misplaced,
     need,
+    owns,
     type Paper,
     type PaperQuest,
     pay,
@@ -161,7 +163,7 @@ const stew =
 const lalli: Act<Bits> = (w, p) => {
     if (w.bits.olaf >= 5) {
         answer(p);
-        if (!has(w, 'viking_golden_fleece')) gain(w, 'viking_golden_fleece');
+        if (!owns(w, 'viking_golden_fleece')) gain(w, 'viking_golden_fleece');
     } else if (has(w, 'vt_useless_rock')) {
         answer(p);
         w.bits.olaf = 4;
@@ -172,7 +174,7 @@ const lalli: Act<Bits> = (w, p) => {
 };
 const askeladden: Act<Bits> = (w, p) => {
     ofTrials(w, p);
-    if (has(w, 'vt_useless_rock') || w.bits.olaf < 2 || w.bits.olaf === 7) return;
+    if (owns(w, 'vt_useless_rock') || w.bits.olaf < 2 || w.bits.olaf === 7) return;
     gain(w, 'vt_useless_rock');
     w.bits.olaf = Math.max(w.bits.olaf, 3);
 };
@@ -196,9 +198,10 @@ const sigli: Act<Bits> = (w, p) => {
     ofTrials(w, p);
     if (w.bits.sigli === 2 && has(w, BOUND)) {
         w.pack = w.pack.filter(i => i !== BOUND && i !== TALISMAN);
+        w.bank = w.bank.filter(i => i !== BOUND && i !== TALISMAN);
         w.bits.sigli = 3;
         vote(w);
-    } else if (w.bits.sigli === 2 || !has(w, TALISMAN)) {
+    } else if (w.bits.sigli === 2 ? !w.bank.includes(BOUND) : !owns(w, TALISMAN)) {
         gain(w, TALISMAN);
         w.bits.sigli = 1;
     }
@@ -310,13 +313,15 @@ const names: Record<string, string[]> = {
     Potato: ['potato'],
     Cabbage: ['cabbage'],
 };
-/** What the bank answers to an intent. */
+/** What the bank answers to an intent; a quest item it has only when one was put there. */
 const intent = (asked: string): string[] =>
-    /axe/i.test(asked) && !/battleaxe|scimitar/i.test(asked)
-        ? ['rune_axe']
-        : /food/i.test(asked)
-          ? ['lobster']
-          : ['rune_scimitar'];
+    !asked.startsWith('{')
+        ? []
+        : /axe/i.test(asked) && !/battleaxe|scimitar/i.test(asked)
+          ? ['rune_axe']
+          : /food/i.test(asked)
+            ? ['lobster']
+            : ['rune_scimitar'];
 
 export const viking: PaperQuest<Bits> = {
     plan,
@@ -517,7 +522,8 @@ export const viking: PaperQuest<Bits> = {
             w.bits.cracker = true;
         },
         'keg-beer': w => {
-            if (!has(w, 'viking_beerkeg')) gain(w, 'viking_beerkeg');
+            if (owns(w, 'viking_beerkeg')) throw new Error('You already have a keg of beer.');
+            gain(w, 'viking_beerkeg');
         },
         'keg-swap': w => {
             need(w, 'viking_beerkeg');
@@ -667,6 +673,9 @@ const bitten = (w: W) => {
     return next;
 };
 
+/** Peer's house keeps what is found in it: none of that reaches a bank. */
+const outside = (w: W) => !/room|upstairs/.test(region(w.at));
+
 test('the plan names and places who and what the content has', () =>
     expect(misplaced(plan, /Draugen|Koschei/)).toEqual([]));
 
@@ -706,9 +715,9 @@ describe.each([76, 99])('fremennik-trials from every state of a run, %i Hitpoint
     test(
         'killed while a wolf has hold of the bot',
         () => {
-            const outside = states.filter(s => region(s.world.at) === 'town' && s.world.bits.begun);
+            const inTown = states.filter(s => region(s.world.at) === 'town' && s.world.bits.begun);
             expect(stuck(w => (region(w.at) === 'town' ? [bitten(w)] : []))).toEqual([]);
-            expect(outside.flatMap(s => onAGuess(bitten(s.world)))).toEqual([]);
+            expect(inTown.flatMap(s => onAGuess(bitten(s.world)))).toEqual([]);
         },
         WIDE,
     );
@@ -727,5 +736,19 @@ describe.each([76, 99])('fremennik-trials from every state of a run, %i Hitpoint
         () => expect(stuck(w => [{ ...dead(viking, w), pack: ['rune_scimitar', 'rune_axe'] }])).toEqual([]),
         WIDE,
     );
+    test(
+        'each quest item in the bank',
+        () => {
+            expect(stuck(w => (outside(w) ? eachBanked(viking, w, /^(viking|vt)_/) : []))).toEqual([]);
+        },
+        WIDE,
+    );
+    test('the trades go on from the goods in the bank, not from a second 5,000 coins', () => {
+        const at = states
+            .filter(s => s.phase === 'chain-peer')
+            .flatMap(s => eachBanked(viking, s.world, /^viking_prom/));
+        for (const w of at) expect(play(viking, w).path).not.toContain('chain-askeladden');
+        expect(max === 76 ? at.length : 1).toBeGreaterThan(0);
+    });
     test('each item lost', () => expect(stuck(w => eachLost(viking, w, /^lobster/))).toEqual([]), WIDE);
 });

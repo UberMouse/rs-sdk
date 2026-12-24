@@ -783,6 +783,20 @@ export const readJournal = (id: string, begin: string): Step =>
         { skip: 6 },
     );
 /**
+ * Quest items that may lie in the bank: a leg put off halfway has its pack banked by the next one. `[name, wanted, refused, count]`:
+ * wanted while the quest still needs it and the pack has none; `refused` once whoever gives it was asked in vain, as the server
+ * looks into the bank too and gives no second one. Until then no trip is made for it.
+ */
+export type Banked = readonly [name: string, wanted: Cond, refused?: Cond, count?: number];
+/** What a bank visit takes of them: up to, as nobody knows yet what lies there. */
+export const takeBanked = (pieces: readonly Banked[], v: PlanView) =>
+    pieces.filter(([, wanted]) => wanted(v)).map(([name, , , count = 1]) => ({ item: name, count, upTo: true }));
+/** One was refused, and the bank is not known to be without it. */
+export const inBankInstead =
+    (pieces: readonly Banked[]): Cond =>
+    v =>
+        pieces.some(([name, wanted, refused]) => refused?.(v) && wanted(v) && v.bank(name) !== 0);
+/**
  * What a restart lost with the dialog history is known, or nothing was: the journal was read, or this run began the quest. The
  * same `begin` as `readJournal`'s. False after a restart in a fight, where the journal does not open: until then only that
  * fight is certain, and no walk by the stage is.

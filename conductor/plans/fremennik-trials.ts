@@ -20,6 +20,9 @@ import { heldId, prayerPoints, seesNpc } from '@conductor/plans/lib/quest-facts'
 import {
     all,
     any,
+    type Banked,
+    inBankInstead,
+    takeBanked,
     bank,
     begun,
     type Cond,
@@ -387,6 +390,31 @@ const lacking = (v: PlanView) => SUPPLIES.filter(({ when }) => when(v));
 const known = journalKnown(ID, 'brundt-start');
 /** The kit is fetched before Peer's house, never out of the maze. */
 const kitDue = all(known, not(peerStarted), not(inMaze));
+const strung = any('Lyre', 'Enchanted lyre');
+const fleeceDue = all(bard.on, not(bardDone), noFleece, not(strung));
+const contestOn = all(reveller.on, not(contestDone), not(drunk));
+/** A restart knows by the journal that all were asked; the goods in the bank save a second 5,000 coins. */
+const goodsDue = all(trading, not(goods));
+const goodsBanked = all(asked(ASKS.length - 1), did('ask-thora').none);
+const askedInVain = (...names: string[]) => total(...names.map(did)).some;
+const PIECES: Banked[] = [
+    [
+        "Hunters' talisman",
+        all(hunter.on, not(hunterDone), talisman.none),
+        askedInVain('sigli-again', 'sigli-again-later'),
+    ],
+    ['Pet rock', all(fleeceDue, rock.none, not(stewReady)), askedInVain('olaf-rock', 'olaf-rock-later')],
+    ['Golden fleece', fleeceDue, askedInVain('olaf-fleece')],
+    ['Golden wool', fleeceDue],
+    ['Branch', all(bard.on, lyreAhead, '!Branch')],
+    ['Unstrung lyre', all(bard.on, lyreAhead)],
+    ['Lyre', all(bard.on, not(bardDone), not(strung))],
+    ['Enchanted lyre', all(bard.on, not(bardDone), '!Enchanted lyre')],
+    [LOW_KEG, all(contestOn, `!${LOW_KEG}`)],
+    // refused on the table, not only taken by another player
+    [KEG, all(contestOn, `!${KEG}`), ran('keg-beer').ge(2)],
+    ...[...SWAPS.map(([, , gives]) => gives), 'Exotic flower'].map((x): Banked => [x, goodsDue, goodsBanked]),
+];
 const beforeLyre = all(bard.on, not(bardDone), lyreAny.none);
 
 const WOLF = { skill: 'Strength' as const, allowMaxed: true, food: [...FOODS], eatBelow: 0.4, kills: 1 };
@@ -538,6 +566,7 @@ export default questSteps(ID, {
                 begun(ID)(v)
                     ? {
                           take: [
+                              ...takeBanked(PIECES, v),
                               ...lacking(v).flatMap(({ take }) => take),
                               ...(fed.none(v) ? [{ fill: FOOD, count: FISH }] : []),
                           ],
@@ -553,7 +582,7 @@ export default questSteps(ID, {
                           ],
                       },
             // Again for what a restart finds missing, but not for ever: a bank short of it fails the visit.
-            [did('kit').lt(4), kitDue, v => lacking(v).length > 0],
+            [did('kit').lt(4), kitDue, any(v => lacking(v).length > 0, inBankInstead(PIECES))],
             { retry: 3 },
         ),
         wieldBest('wield', WEAPON, [not(peerStarted)], { retry: 2 }),
