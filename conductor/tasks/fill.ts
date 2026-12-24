@@ -2,6 +2,7 @@ import { z } from 'zod/v4';
 import type { BotWorldState, InventoryItem, NearbyLoc } from '../../sdk/types';
 import { WALK_MAX_TICKS, walkTo } from '../actions/walk';
 import { FILL_WAIT_TICKS, fillContainer } from '../actions/fill';
+import { workQueue } from '../actions/held-queue';
 import { log } from '../core/op';
 import { AreaSchema, inArea, refuseArea, returnToAreaStep, WALK_TO_AREA_SILENT_TICKS } from '../lib/area';
 import { UNDER_ATTACK_NOTE, underAttackGuard } from '../lib/interrupts';
@@ -74,10 +75,10 @@ export default defineTask({
     name: 'fill',
     description:
         'Fills empty containers with water. ' +
-        'It fills every empty `container` in the inventory, one use at a time, at a Fountain, Sink or Well; done when no empty one is left. ' +
+        'It fills every empty `container` in the inventory, one use at a time, at a Fountain, Sink or Well; done when no empty one is left. What a plan phase carries (potions to pour out) is worked first. ' +
         `${UNDER_ATTACK_NOTE} ` +
         'Refuses areas reaching the Wilderness.',
-    rules: ['The inventory must hold an empty `container`.'],
+    rules: ['The inventory must hold an empty `container`, or what a plan phase pours out into one.'],
     spots: [
         'Used by the crafting task, which softens clay with a bucket, jug or bowl of water (one per clay).',
         "Known sources by the Barbarian Village potter's wheel (3087,3409): none in the village; nearest are the Falador park fountain (3038,3353), the Varrock sink (3146,3451) and the Varrock fountains (3190,3468).",
@@ -91,20 +92,30 @@ export default defineTask({
 
     preflight(ctx) {
         const { container, area } = ctx.params;
-        if (!emptyOf(ctx.state(), container)) return `no empty ${container} in inventory`;
+        // What a plan phase's `carry` pours out is a container to fill (herblore's `emptying`).
+        if (!emptyOf(ctx.state(), container) && !ctx.carry?.hasWork(ctx.state()))
+            return `no empty ${container} in inventory`;
         return refuseArea(area);
     },
 
     steps: [
         {
             name: 'finish',
-            when: ctx => !emptyOf(ctx.state(), ctx.params.container),
+            when: ctx => !emptyOf(ctx.state(), ctx.params.container) && !ctx.carry?.hasWork(ctx.state()),
             run(ctx) {
                 const { full } = CONTAINERS[ctx.params.container];
                 return { done: `no empty ${ctx.params.container} left; ${countItems(ctx.state(), full)} full` };
             },
         },
         returnToAreaStep<FillParams>(params => params.area),
+        {
+            // Before the fills: a send of the queue would drop the fill under way.
+            name: 'carried',
+            when: ctx => !!ctx.carry?.hasWork(ctx.state()),
+            *run(ctx: Ctx) {
+                if (ctx.carry) yield* workQueue(ctx, ctx.carry);
+            },
+        },
         {
             name: 'fill',
             when: () => true,

@@ -43,7 +43,10 @@ export const KIND_YIELD: Readonly<Record<string, KindYield>> = {
     // With the Dragonfire shield: 19 kills at 90 (2026-12-22, bones and hides picked up), and a restock every 20 or so. Not taken
     // once Prayer is 99 (rules.ts `bestSpot`: the babies are): the hides are not counted, as no plan sells them yet.
     'adult blue dragons': { xp: 1050, ticks: 101, overhead: 300, prayer: 1800 },
-    basilisks: { xp: 750, ticks: 45, overhead: 200, loot: 6.5 },
+    // The loot of 214 kills, 145 alone (c6fresh1, 2026-12-23) and a task of 69 on the public server (2026-12-24): 0.23 herbs and 46 coins
+    // each. Among the 5.6 others of that task a kill took 55 ticks, where `sharedTicks` says 62. A task of 69 stops paying at 68 a kill,
+    // and with CROWD_MARGIN_TICKS it is swapped from some 6.8 others counted on: by the crowd rule, not `skipSlow`.
+    basilisks: { xp: 750, ticks: 45, overhead: 200, loot: 10.3 },
     pyrefiends: { xp: 450, ticks: 25, overhead: 205, loot: 3 },
     // 14.3 a kill over two whole tasks of 75, its walks to the next crawler and no bank trip in them (2026-12-23), and the cure's doses.
     'cave crawlers': { xp: 220, ticks: 14.3, overhead: 390, loot: 6 },

@@ -38,8 +38,8 @@ import {
     SLAYER_ALERTS,
     SLAYER_SUPPLIES,
     slayerRules,
-    TELEPORT_RUNES,
 } from '../../lib/slayer/rules';
+import { TELEPORT_RUNES } from '../../lib/slayer/runes';
 import { SLAYER_WEAPON } from '../../lib/slayer/rules';
 import { ANTIDOTE_ITEMS, potionWithdrawals, strengthDue } from '../../lib/slayer/potions';
 import { BLUE_DRAGONS_WAY, THROWER_TROLLS_WAY } from '../../lib/way';
@@ -780,6 +780,16 @@ describe('a task other players hold', () => {
             );
         });
 
+        test('Basilisks with their herbs are fought among six others, as alone, and swapped among more', () => {
+            const o = { ...hounds, task: 'Basilisks', kills: 69, bankItems: { 'Mirror shield': 1 }, ...OUT };
+            const x = chaeldarSpec.spots.find(s => s.key === 'basilisks')!.area.x;
+            const among = (players: number) => chosen(chaeldar, view({ ...o, feed: { [x]: players } }));
+            const alone = chosen(chaeldar, view(o));
+            expect(alone).not.toBe('reroll');
+            for (const players of [0, 5.6, 6.6]) expect(among(players), `${players}`).toBe(alone!);
+            for (const players of [7.2, 10]) expect(among(players), `${players}`).toBe('reroll');
+        });
+
         test('a player or two at the adult dragons do not send the bot to the babies', () => {
             const spots = chaeldarSpec.spots.filter(s => s.key === 'blue dragons');
             const o = { task: 'Blue dragons', combat: 126, worn: ['Dragonfire shield'], kills: 60 };
@@ -952,9 +962,9 @@ describe('a task other players hold', () => {
 });
 
 describe('the plans are a few phases, not one per monster', () => {
-    test('every plan has at most 50 phases, each with its own name', () => {
+    test('every plan has at most 54 phases, each with its own name', () => {
         for (const p of [vannaka, turael, chaeldar]) {
-            expect(p.phases.length, p.name).toBeLessThanOrEqual(50);
+            expect(p.phases.length, p.name).toBeLessThanOrEqual(54);
             expect(new Set(p.phases.map(x => x.name)).size).toBe(p.phases.length);
         }
     });

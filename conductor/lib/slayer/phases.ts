@@ -24,7 +24,18 @@ import wait from '../../tasks/wait';
 import teleport from '../../tasks/teleport';
 import travel from '../../tasks/travel';
 import slayerMaster from '../../tasks/slayer-master';
+import { place } from '../places';
 import { registerSlayerSpec } from './coverage';
+import {
+    RUNE_COINS_TAKEN,
+    RUNE_TRIP_LOST,
+    runeCoins,
+    runeCounts,
+    runeOrder,
+    runeRoomShort,
+    runeStoreFor,
+    TELEPORT_RUNES,
+} from './runes';
 import {
     BREW_FAILED,
     CURE_PAIRS,
@@ -111,6 +122,7 @@ import {
     bankHasFood,
     paceOf,
     packFoods,
+    poisonedNow,
     MASTER_BANK,
     MELEE,
 } from './rules';
@@ -256,6 +268,87 @@ function keyPhases(r: SlayerRules): Phase[] {
                 onFail: 'continue',
                 maxFails: 4,
                 obtains: [JAIL_KEY],
+            },
+        ),
+    ];
+}
+
+const tripLost = (res: EndedRun) => (res.status === 'done' ? [] : [RUNE_TRIP_LOST]);
+/** The teleport runes bought again (lib/slayer/runes.ts): with a task done, on the way to the next one. */
+function runePhases(r: SlayerRules): Phase[] {
+    const storeNow = (v: PlanView) =>
+        finished(v) &&
+        r.outside(v) &&
+        !inZanaris(v) &&
+        !inMorytania(v) &&
+        !inPaterdomusDungeon(v) &&
+        !inCombat(v) &&
+        !r.attackerNear(v) &&
+        !poisonedNow(v)
+            ? runeStoreFor(v)
+            : undefined;
+    const coinsShort = (v: PlanView) => v.inv(COINS) < runeCoins(storeNow(v)!, v);
+    /** The bank by the shop first: the coins are short, or a rune has no slot. */
+    const unready = (v: PlanView) => coinsShort(v) || runeRoomShort(storeNow(v)!, v);
+    const away = (v: PlanView) => !v.within({ ...storeNow(v)!.at, radius: 6 });
+    // One failure ends no plan: the block goes on and walks.
+    const errand = { onFail: 'continue' as const, maxFails: 3 };
+    return [
+        phase(
+            bank,
+            v => {
+                const store = storeNow(v)!;
+                const count = runeCoins(store, v) - v.inv(COINS);
+                return {
+                    area: { ...place(`bank:${store.bank}`).area(4), level: 0 },
+                    depositAllExcept: KEEP,
+                    spells: r.walkCasts(v),
+                    withdraw: count > 0 ? [{ item: COINS, count }] : [],
+                };
+            },
+            {
+                ...errand,
+                name: 'rune-coins',
+                keeps: KEEP,
+                obtains: [COINS],
+                when: v => storeNow(v) !== undefined && unready(v),
+                counts: (res, v) => {
+                    const store = storeNow(v);
+                    // a pack that stays full after its bank visit would send the bot there for ever
+                    if (res.status !== 'done' || (store && runeRoomShort(store, v))) return [RUNE_TRIP_LOST];
+                    return (res.inventoryDelta[COINS] ?? 0) > 0 ? [RUNE_COINS_TAKEN] : [];
+                },
+            },
+        ),
+        // The shop task's own walk casts nothing.
+        phase(travel, v => ({ to: storeNow(v)!.at, tolerance: 2, spells: r.walkCasts(v) }), {
+            ...errand,
+            name: 'rune-walk',
+            when: v => storeNow(v) !== undefined && !unready(v) && away(v),
+            counts: tripLost,
+        }),
+        phase(
+            shop,
+            v => {
+                const store = storeNow(v)!;
+                return {
+                    npc: store.npc,
+                    // what the shelf has, at once: no wait for more
+                    buy: runeOrder(store, v).map(({ item, count, price }) => ({
+                        item,
+                        count,
+                        minCount: 0,
+                        maxUnitPrice: price,
+                    })),
+                    patience: 0,
+                };
+            },
+            {
+                ...errand,
+                name: 'rune-buy',
+                when: v => storeNow(v) !== undefined && !unready(v) && !away(v),
+                obtains: TELEPORT_RUNES.map(t => t.item),
+                counts: (res, v) => runeCounts(storeNow(v), res, v),
             },
         ),
     ];
@@ -621,6 +714,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
                 maxFails: 3,
             }),
         );
+    phases.push(...runePhases(r));
     if (spec.master === 'Chaeldar')
         phases.push(
             // Along the way to what comes next, until out of Zanaris: a teleport that way is cast where the bot stands, not after
