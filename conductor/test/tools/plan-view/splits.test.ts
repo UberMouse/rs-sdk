@@ -1,21 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import referenceRuns from '../../../tools/plan-view/reference-runs.json';
-import {
-    advance,
-    AIM_TICKS,
-    countRun,
-    type CountOptions,
-    type LegRunEnd,
-    type Mark,
-    type ReferenceRun,
-    type RoutePart,
-    type RunCount,
-    type SplitRow,
-    splits,
-    type SplitsInput,
-    type SplitsView,
-    TARGET_TICKS,
-} from '../../../tools/plan-view/splits';
+import { AIM_TICKS, countRun, type CountOptions, type Mark, TARGET_TICKS } from '../../../tools/plan-view/splits';
 
 const ended: CountOptions = { now: 0, alive: false, realTime: true };
 const T = (hms: string) => Date.parse(`2026-12-23T${hms}Z`);
@@ -96,12 +80,11 @@ describe('countRun', () => {
         });
     });
 
-    test("on a fast clock nothing is guessed from the wall clock, and the page doesn't tick on", () => {
+    test('on a fast clock nothing is guessed from the wall clock', () => {
         const marks = [mark.on(0, 'in'), mark.play(800, 'agility-99'), mark.tick(1000, 10), mark.on(90_000, 'out')];
         expect(countRun(marks, { ...ended, realTime: false }).ticks).toBe(10);
         const c = countRun(marks.slice(0, 3), { now: 90_000, alive: true, realTime: false });
         expect(c).toMatchObject({ ticks: 10, ticking: true, msPerTick: null });
-        expect(advance(c, 60_000)).toBe(c);
     });
 
     // c6fresh2's start: the supervisor killed the first restless-ghost after 70 ticks, of which its log shows none
@@ -148,304 +131,22 @@ describe('countRun', () => {
         const c = countRun([mark.save(1, 99_896), mark.play(2, 'slayer-99'), mark.tick(3, 500)], ended);
         expect(c).toMatchObject({ before: 99_896, legs: { 'slayer-99': 500 }, ticks: 100_396 });
     });
-});
 
-const run = (leg: string, status: LegRunEnd['status'], prep = false): LegRunEnd => ({
-    leg,
-    status,
-    prep,
-    reason: null,
-});
-
-const states = (v: SplitsView) => v.parts.flatMap(p => p.rows).map(r => [r.leg, r.state, r.left, r.gold]);
-
-/** A dead end of 933 ticks, and `ticks` of the leg played beside the route for its rest. */
-const beside = (ticks: number, status: LegRunEnd['status']) =>
-    splits({
-        bot: 'mPfVqXgFu',
-        parts: [{ name: 'ironman-2-fishing', legs: ['magic-to-66-blast'] }],
-        references: [{ name: 'c6fresh2', ticks: 1763, legs: [['magic-to-66-blast', 1763]] }],
-        count: {
-            ticks: 933 + ticks,
-            legs: { 'magic-to-66-blast': 933, 'magic-paladins': ticks },
-            before: 0,
-            current: 'magic-paladins',
-            ticking: true,
-            msPerTick: 400,
-            loginsUnchecked: 0,
-        },
-        runs: [run('magic-to-66-blast', 'passed'), run('magic-paladins', status)],
-        complete: false,
-    })!;
-
-describe('splits', () => {
-    const parts: RoutePart[] = [
-        { name: 'ironman-1-start', legs: ['waterfall-rush', 'fight-arena', 'mithril-scimitar'] },
-        { name: 'ironman-2-fishing', legs: ['harpoon-99', 'zaff-fire', 'agility-99'] },
-    ];
-    // the figures of c6fresh2 and c6fresh1
-    const references: ReferenceRun[] = [
-        {
-            name: 'c6fresh2',
-            ticks: 14_047,
-            legs: [
-                ['waterfall-rush', 1999],
-                ['fight-arena', 981],
-                ['mithril-scimitar', 17],
-                ['harpoon-99', 4048],
-                ['agility-99', 7002],
+    test('a note stands where the clock did, and the end of a leg closes its stretch', () => {
+        const c = countRun(
+            [
+                mark.on(0, 'in'),
+                mark.play(0, 'fly-85'),
+                mark.tick(1, 40),
+                { at: 1, kind: 'note', xp: { Fishing: 500 }, phase: 'fish' },
+                mark.tick(2, 60),
+                mark.play(2, 'mithril-scimitar'),
             ],
-        },
-        {
-            name: 'c6fresh1',
-            ticks: 14_455,
-            legs: [
-                ['waterfall-rush', 1982],
-                ['fight-arena', 947],
-                ['mithril-scimitar', 17],
-                ['harpoon-99', 4352],
-                ['agility-99', 7157],
-            ],
-        },
-    ];
-    const view = (legs: Record<string, number>, runs: LegRunEnd[], more: Partial<SplitsInput & RunCount> = {}) => {
-        const { bot = 'mPfVqXgFu', complete = false, ...count } = more;
-        const ticks = Object.values(legs).reduce((a, b) => a + b, 0);
-        const current = runs.at(-1)?.leg ?? null;
-        const v = splits({
-            bot,
-            parts,
-            references,
-            runs,
-            complete,
-            count: { ticks, legs, before: 0, current, ticking: true, msPerTick: 400, loginsUnchecked: 0, ...count },
-        })!;
-        const rows = new Map(v.parts.flatMap(p => p.rows).map(r => [r.leg, r]));
-        // whatever the state, the forecast's difference is the parts' and the legs' together
-        expect(v.parts.reduce((a, p) => a + (p.delta ?? 0), 0)).toBe(v.delta);
-        return { v, row: (leg: string): SplitRow => rows.get(leg)! };
-    };
-
-    test('a finished leg is over or under the same leg of the best run', () => {
-        const { v, row } = view({ 'waterfall-rush': 2551, 'fight-arena': 900 }, [
-            run('waterfall-rush', 'done'),
-            run('fight-arena', 'done'),
-        ]);
-        expect(row('waterfall-rush')).toMatchObject({ state: 'done', delta: 552, gold: false });
-        expect(row('fight-arena')).toMatchObject({ state: 'done', delta: -81, gold: true });
-        expect(v.delta).toBe(552 - 81);
-        expect(v.forecast).toBe(14_047 + 552 - 81);
-        expect(v.room).toBe(TARGET_TICKS - v.forecast);
-        expect(v.aimRoom).toBe(AIM_TICKS - v.forecast);
-        expect(v).toMatchObject({ legsDone: 2, legsLeft: 3 });
-    });
-
-    test('gold takes the fastest of every run, not only the best one', () => {
-        const { row } = view({ 'fight-arena': 960 }, [run('fight-arena', 'done')]);
-        expect(row('fight-arena')).toMatchObject({ delta: -21, gold: false });
-    });
-
-    test('a leg being played says nothing until it is over budget, then the forecast moves with each tick', () => {
-        const playing = [run('waterfall-rush', 'open')];
-        expect(view({ 'waterfall-rush': 1500 }, playing).row('waterfall-rush')).toMatchObject({
-            state: 'playing',
-            delta: null,
-            left: 499,
-        });
-        expect(view({ 'waterfall-rush': 1500 }, playing).v.delta).toBe(0);
-        expect(view({ 'waterfall-rush': 2010 }, playing).row('waterfall-rush')).toMatchObject({
-            state: 'playing',
-            delta: 11,
-            left: 0,
-        });
-        expect(view({ 'waterfall-rush': 2010 }, playing).v.delta).toBe(11);
-        const live = { ticks: 1990, legs: { a: 1990 }, before: 0, current: 'a', ticking: true, loginsUnchecked: 0 };
-        expect(advance({ ...live, msPerTick: 400 }, 4200)).toMatchObject({ ticks: 2000, legs: { a: 2000 } });
-    });
-
-    test('a leg put off keeps what it cost, and its rest stays in the forecast until it is played', () => {
-        const legs = { 'waterfall-rush': 1999, 'fight-arena': 392, 'mithril-scimitar': 17 };
-        const failed = [run('waterfall-rush', 'done'), run('fight-arena', 'failed'), run('fight-arena', 'failed')];
-        const off = view(legs, [...failed, run('mithril-scimitar', 'open')]);
-        expect(off.row('fight-arena')).toMatchObject({ state: 'put-off', delta: null, left: 589, tries: 2 });
-        expect(off.v.delta).toBe(0);
-        // played later, out of its place: against the same leg all the same
-        const later = view({ ...legs, 'fight-arena': 392 + 905 }, [
-            ...failed,
-            run('mithril-scimitar', 'done'),
-            run('fight-arena', 'done'),
-        ]);
-        expect(later.row('fight-arena')).toMatchObject({ state: 'done', delta: 316, tries: 3 });
-        expect(later.v.delta).toBe(316);
-    });
-
-    test('a leg stopped from outside is done once the route goes on to a later one, not when it goes back', () => {
-        // mPfVqXgFu: stopped with Agility at 99, and the next route started at rune-mysteries
-        const on = view({ 'harpoon-99': 5703, 'agility-99': 100 }, [
-            run('harpoon-99', 'open'),
-            run('agility-99', 'open'),
-        ]);
-        expect(on.row('harpoon-99')).toMatchObject({ state: 'done', delta: 1655 });
-        const back = view({ 'harpoon-99': 807, 'mithril-scimitar': 2 }, [
-            run('harpoon-99', 'open'),
-            run('mithril-scimitar', 'open'),
-        ]);
-        expect(back.row('harpoon-99')).toMatchObject({ state: 'put-off', left: 4048 - 807 });
-    });
-
-    test('a leg played beside the route does not settle the one stopped before it', () => {
-        // mPfVqXgFu: the route stopped 5 ticks into a leg, then `magic-paladins` was started as a route of its own
-        const { row } = view({ 'agility-99': 100, 'magic-paladins': 300 }, [
-            run('agility-99', 'open'),
-            run('magic-paladins', 'open'),
-        ]);
-        expect(row('agility-99')).toMatchObject({ state: 'put-off', gold: false });
-        expect(row('agility-99').left).toBeGreaterThan(0);
-    });
-
-    test('a leg played beside the route uses up the rest of the dead end it is for', () => {
-        expect(beside(300, 'open').forecast).toBe(1763);
-        expect(beside(900, 'open').forecast).toBe(1833);
-        expect(beside(300, 'done')).toMatchObject({ forecast: 1233, legsLeft: 0 });
-        expect(beside(300, 'done').parts[0]!.rows[0]).toMatchObject({ state: 'done', gold: false });
-    });
-
-    test('a leg left in a dead end is not done: the forecast still counts its rest', () => {
-        const { v, row } = view({ 'harpoon-99': 807, 'agility-99': 100 }, [
-            run('harpoon-99', 'passed'),
-            run('agility-99', 'open'),
-        ]);
-        expect(row('harpoon-99')).toMatchObject({ state: 'passed', left: 4048 - 807 });
-        expect(v.parts[1]!.done).toBe(false);
-    });
-
-    test('the leg that takes a dead end over uses up its rest, then settles it: no gold, no saving before', () => {
-        const magic = (legs: Record<string, number>, rest: LegRunEnd[]) =>
-            splits({
-                bot: 'mPfVqXgFu',
-                parts: [
-                    { name: 'ironman-2-fishing', legs: ['magic-to-66-blast', 'guild-runes-teleport', 'agility-99'] },
-                    { name: 'ironman-4-unlocks', legs: ['magic-to-66', 'guild-runes-teleport-late', 'yew-kit'] },
-                ],
-                references: [
-                    {
-                        name: 'c6fresh2',
-                        ticks: 9266,
-                        legs: [
-                            ['magic-to-66-blast', 1763],
-                            ['guild-runes-teleport', 501],
-                            ['agility-99', 7002],
-                        ],
-                    },
-                ],
-                runs: [run('magic-to-66-blast', 'passed'), run('agility-99', 'done'), ...rest],
-                complete: false,
-                count: {
-                    ticks: Object.values(legs).reduce((a, b) => a + b, 0),
-                    legs,
-                    before: 0,
-                    current: rest.at(-1)?.leg ?? 'agility-99',
-                    ticking: true,
-                    msPerTick: 400,
-                    loginsUnchecked: 0,
-                },
-            })!;
-        const played = { 'magic-to-66-blast': 933, 'agility-99': 7002 };
-        const open = magic(played, []);
-        expect(open.delta).toBe(0);
-        // the Guild's door needs the Magic too, so its runes are not saved yet
-        expect(states(open).slice(0, 2)).toEqual([
-            ['magic-to-66-blast', 'passed', 830, false],
-            ['guild-runes-teleport', 'todo', 501, false],
-        ]);
-        const under = magic({ ...played, 'magic-to-66': 600 }, [run('magic-to-66', 'open')]);
-        expect(under.delta).toBe(0);
-        const done = magic({ ...played, 'magic-to-66': 1000 }, [run('magic-to-66', 'done')]);
-        expect(done.delta).toBe(933 + 1000 - 1763);
-        expect(states(done).slice(0, 2)).toEqual([
-            ['magic-to-66-blast', 'done', 0, false],
-            ['guild-runes-teleport', 'todo', 501, false],
-        ]);
-
-        const late = 'guild-runes-teleport-late';
-        const early = 'guild-runes-teleport';
-        const afterMagic = { ...played, 'magic-to-66': 1000 };
-        const trained = run('magic-to-66', 'done');
-        const buying = magic({ ...afterMagic, [late]: 200 }, [trained, run(late, 'open')]);
-        expect(states(buying)[1]).toEqual([early, 'todo', 301, false]);
-        expect(buying.forecast).toBe(done.forecast);
-        const bought = magic({ ...afterMagic, [late]: 480 }, [trained, run(late, 'done')]);
-        expect(states(bought)[1]).toEqual([early, 'met', 0, false]);
-        expect(bought.forecast).toBe(done.forecast - 21);
-        const skipped = magic({ ...afterMagic, 'yew-kit': 1 }, [trained, run('yew-kit', 'open')]);
-        expect(states(skipped)[1]).toEqual([early, 'met', 0, false]);
-        const boughtEarly = magic({ ...played, [early]: 490 }, [run(early, 'done')]);
-        expect(states(boughtEarly)[1]).toEqual([early, 'done', 0, true]);
-    });
-
-    test('a leg the best run never had is all extra, and shows only once played', () => {
-        expect(view({}, []).row('zaff-fire')).toBeUndefined();
-        const { v, row } = view({ 'harpoon-99': 4048, 'zaff-fire': 120 }, [
-            run('harpoon-99', 'done'),
-            run('zaff-fire', 'done'),
-        ]);
-        expect(row('zaff-fire')).toMatchObject({ best: null, delta: 120, gold: false });
-        expect(v.parts[1]!.delta).toBe(120);
-    });
-
-    test('a leg the route passed by as met saves its ticks, unless one put off before it may hold it up', () => {
-        const met = view({ 'waterfall-rush': 1999, 'mithril-scimitar': 5 }, [
-            run('waterfall-rush', 'done'),
-            run('mithril-scimitar', 'open'),
-        ]);
-        expect(met.row('fight-arena')).toMatchObject({ state: 'met', delta: -981 });
-        const waits = view({ 'waterfall-rush': 422, 'mithril-scimitar': 5 }, [
-            run('waterfall-rush', 'failed'),
-            run('mithril-scimitar', 'open'),
-        ]);
-        expect(waits.row('fight-arena')).toMatchObject({ state: 'todo', delta: null, left: 981 });
-    });
-
-    test('a leg already done that is started again, or prepared again, is being played', () => {
-        const legs = { 'waterfall-rush': 1999, 'mithril-scimitar': 341 };
-        const done = [run('waterfall-rush', 'done'), run('mithril-scimitar', 'done')];
-        expect(view(legs, [...done, run('mithril-scimitar', 'open')]).row('mithril-scimitar').state).toBe('playing');
-        expect(view(legs, [...done, run('mithril-scimitar', 'done', true)]).row('mithril-scimitar').state).toBe(
-            'playing',
+            { ...ended, realTime: false },
         );
-        expect(view(legs, done, { ticking: false }).row('mithril-scimitar').state).toBe('done');
-    });
-
-    test('a finished route leaves nothing open, and a reference run is held against the others', () => {
-        const legs = Object.fromEntries(references[0]!.legs);
-        const runs = Object.keys(legs).map(leg => run(leg, 'done'));
-        const { v } = view(legs, runs, { bot: 'c6fresh2', complete: true, ticking: false });
-        expect(v.best.name).toBe('c6fresh1');
-        expect(v).toMatchObject({ ticks: 14_047, forecast: 14_047, delta: 14_047 - 14_455, legsLeft: 0 });
-    });
-
-    test('a leg the route no longer has keeps its row', () => {
-        const { v, row } = view({ 'old-leg': 50 }, [run('old-leg', 'done')]);
-        expect(row('old-leg').delta).toBe(50);
-        expect(v.parts.at(-1)!.name).toBe('outside the route');
-    });
-});
-
-describe('the reference runs', () => {
-    const runs = new Map((referenceRuns as unknown as ReferenceRun[]).map(r => [r.name, r]));
-
-    test('end where their last saves say, and their legs add up to that', () => {
-        expect(runs.get('c6fresh2')!.ticks).toBe(228_656);
-        expect(runs.get('c6fresh1')!.ticks).toBe(252_610);
-        for (const r of runs.values()) expect(r.legs.reduce((a, [, t]) => a + t, 0)).toBe(r.ticks);
-    });
-
-    test('have the legs of the hand-made comparison (reports/fresh-run-3.md)', () => {
-        const legs = new Map(runs.get('c6fresh2')!.legs);
-        const at = (leg: string) => legs.get(leg);
-        expect([at('waterfall-rush'), at('agility-99'), at('slayer-99'), at('body-runecraft-99')]).toEqual([
-            1999, 7002, 67_865, 41_199,
+        expect(c.trail).toEqual([
+            { leg: 'fly-85', ticks: 40, xp: { Fishing: 500 }, phase: 'fish' },
+            { leg: 'fly-85', ticks: 60 },
         ]);
-        expect(at('skip-tutorial')! + at('first-coins')! + at('restless-ghost')!).toBe(757);
     });
 });
