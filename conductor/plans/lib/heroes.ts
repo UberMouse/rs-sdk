@@ -10,6 +10,7 @@
 import { heldOf, type PartnerItem } from '@conductor/lib/partner';
 import { lowestStageIs, type StageName } from '@conductor/lib/quest-stage';
 import { all, type Cond, inBox, not, tally, talk, task, who } from '@conductor/plans/lib/quest-steps';
+import { shortRunes, type TeleportName, TELEPORTS } from '@conductor/actions/teleport';
 import teleport from '@conductor/tasks/teleport';
 
 export const ID = 'hero';
@@ -37,9 +38,25 @@ const HOMES = {
     falador: inBox(2830, 3100, 3180, 3530, 0),
     ardougne: inBox(2560, 2780, 3240, 3360, 0),
 } as const;
-/** A cast to the town the next steps are in, from anywhere outside its surroundings. */
+/** The runes for `spell` are carried. */
+export const canCast =
+    (spell: TeleportName): Cond =>
+    v =>
+        shortRunes(v.state, TELEPORTS[spell]).length === 0;
+/** A cast to the town the next steps are in, from anywhere outside its surroundings; without the runes they walk. */
 export const cast = (name: string, spell: keyof typeof HOMES, when?: Cond) =>
-    task(name, teleport, { spell }, when ? all(when, not(HOMES[spell])) : not(HOMES[spell]), { skip: 2 });
+    task(name, teleport, { spell }, all(canCast(spell), not(HOMES[spell]), ...(when ? [when] : [])), { skip: 2 });
+/** What a death took and either account needs again, for the casts and the ship; the bank has more of it or nothing has. */
+export const FARE = 30;
+export const TRAVEL_KIT: [string, number][] = [
+    ['Coins', 1000],
+    ['Law rune', 15],
+    ['Air rune', 150],
+    ['Fire rune', 20],
+    ['Water rune', 30],
+    ['Swordfish', 12],
+];
+export const travelLost: Cond = v => v.inv('Coins') < FARE || v.inv('Law rune') === 0;
 
 export const onKaramja = inBox(2700, 2990, 3100, 3240, 0);
 export const brimhavenDeck = inBox(2770, 2780, 3230, 3238, 1);

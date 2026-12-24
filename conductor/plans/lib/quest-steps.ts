@@ -6,7 +6,7 @@
 import { attackPrayers } from '@conductor/lib/attack-prayers';
 import { retryUnhurt } from '@conductor/lib/on-fail';
 import { type Intent, isIntent, type ItemSpec, toWield } from '@conductor/lib/intents';
-import { isAttacked } from '@conductor/lib/interrupts';
+import { inFight, isAttacked } from '@conductor/lib/interrupts';
 import { journalReadBlocker } from '@conductor/lib/journal-memory';
 import type { FLICK_PRAYERS } from '@conductor/lib/prayer-flick';
 import { type Phase, type PlanDef, phase, type PlanView, type Predicate } from '@conductor/lib/plan';
@@ -42,10 +42,12 @@ import {
 import { progressFlags, questPlan } from '@conductor/plans/lib/quest-plan';
 import * as view from '@conductor/plans/lib/view';
 import combat from '@conductor/tasks/combat';
+import disengage from '@conductor/tasks/disengage';
 import interact from '@conductor/tasks/interact';
 import items from '@conductor/tasks/items';
 import journal from '@conductor/tasks/journal';
 import pickup from '@conductor/tasks/pickup';
+import wait from '@conductor/tasks/wait';
 import { ITEM_SPAWNS } from '@conductor/lib/item-spawns';
 import type { z } from 'zod/v4';
 
@@ -773,6 +775,21 @@ export const readJournal = (id: string, begin: string): Step =>
         ],
         { skip: 6 },
     );
+/**
+ * Begun again in a fight, a plan that goes by the journal knows no stage: the journal does not open there. The fight is won
+ * or left first, before any step that would go by a stage. Goes ahead of the journal read and of every step that does not
+ * lead out of a fight. `fight-out` is for what the bot fights and what does not hit back.
+ */
+export const fightFirst = (id: string): Step => {
+    const unread: Cond = all(started(id), v => v.journalAge(id) === undefined);
+    return c => [
+        ...task('fight-left', disengage, {}, [unread, v => isAttacked(v.state)], { retry: 6 })(c),
+        ...task('fight-out', wait, { ticks: 50, inFight: true }, [unread, v => inFight(v.state)], {
+            until: v => !inFight(v.state) || isAttacked(v.state),
+            retry: 6,
+        })(c),
+    ];
+};
 /** A hand-written phase, or a function of the context to phases (`staged(c, ...)` is the stage's `when`). */
 export const raw =
     (p: Phase | ((c: Ctx) => Phase | Phase[])): Step =>
@@ -782,6 +799,20 @@ export const raw =
     };
 /** The conjunction of a context's stage conditions and `own`, for a `raw` phase's `when`. */
 export const staged = (c: Ctx, ...own: Cond[]): Predicate | undefined => conj([...c.stage, ...own]);
+
+/**
+ * Room for `slots` things about to be handed over, picked up or found: a trade with a full pack is refused, and what a
+ * script gives beyond the pack falls to the ground. Swordfish go, all but two.
+ */
+export const packRoom = (slots: number, when: If): Step =>
+    raw(c =>
+        phase(items, v => ({ drop: [{ item: '^Swordfish$', count: slots - v.free }] }), {
+            name: 'pack-room',
+            when: staged(c, toCond(when), v => v.free < slots && v.inv('Swordfish') >= slots - v.free + 2),
+            onFail: 'retry',
+            maxFails: 3,
+        }),
+    );
 
 // ---- the plan ----
 

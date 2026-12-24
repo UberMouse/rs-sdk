@@ -6,6 +6,7 @@ import main from '../../plans/shield-of-arrav';
 import partner from '../../plans/shield-of-arrav-partner';
 import { withQuestJournal } from '../journal';
 import { simulatePlan } from '../simulate';
+import { ARRAV, ARRAV_PARTNER } from './gang-journals';
 import { type Resumed, resumed, resumedView } from './resumed';
 
 const goods = {
@@ -22,8 +23,7 @@ const next = (plan: typeof main, at: Resumed['at'], held: Resumed['held'], journ
     resumed(plan, { quest: 'blackarmgang', at, held, ids, journal, ...more });
 
 describe('shield-of-arrav begun again', () => {
-    const TOLD = 'He offered to let me join the Gang in return for killing Jonny the Beard';
-    const JOINED = `${TOLD} I gave this Report to Straven and he allowed me to join the Phoenix Gang.`;
+    const { TOLD, JOINED } = ARRAV;
     test.each([
         ['nothing read yet', SQUARE, {}, undefined, 'journal-read'],
         ['the book is asked for', SQUARE, {}, 'a quest hidden in one of the books in his library', 'take-book'],
@@ -49,6 +49,14 @@ describe('shield-of-arrav begun again', () => {
         expect(next(main, { x: 3247, z: 9781 }, {}, JOINED, { ran: ['certificate'] })).toBe('straven-key');
     });
 
+    // One death on each side, each with the half in the pack, is two certificates in a row that do not come.
+    test('a second one did not come: the key and the half a third time', () => {
+        const again = { failed: 'certificate', ran: ['certificate', 'straven-key', 'hand-half'] };
+        expect(next(main, SQUARE, {}, JOINED, again)).toBe('hideout-down');
+        for (const name of ['certificate', 'hand-half'])
+            expect(main.phases.find(p => p.name === name)?.maxFails).toBeGreaterThan(3);
+    });
+
     test('nobody took the half: he is late, unless he had one before', () => {
         const held = { key: 1, phoenixHalf: 1 };
         expect(next(main, SQUARE, held, JOINED, { failed: 'hand-half' })).toBe('hand-half');
@@ -58,12 +66,7 @@ describe('shield-of-arrav begun again', () => {
 });
 
 describe('shield-of-arrav-partner begun again', () => {
-    const KATRINE = 'He directed me to speak to Katrine in the gang HQ.';
-    const ASKED = `He directed me to speak to Katrine in the Gang Headquarters. She offered to let me join the gang in return for stealing two Phoenix Crossbows from the Phoenix Gang.`;
-    const SEEK = `${ASKED} I should seek help by asking a Fellow Adventurer to infiltrate the Phoenix Gang.`;
-    const KEY = `${ASKED} With the help of a Fellow Adventurer, I was able to obtain a Key to the Phoenix Gang's Weapon Stash south east of the Blue Moon Inn. I should now be able to steal the Crossbows`;
-    const BOWS = `${ASKED} With the help of a Fellow Adventurer, I was able to obtain these Crossbows. I should now return them to Katrine.`;
-    const JOINED = `${ASKED} With the help of a Fellow Adventurer, I was able to obtain two Phoenix Crossbows. I gave them to Katrine and she allowed me to join the Black Arm Gang.`;
+    const { KATRINE, SEEK, KEY, BOWS, JOINED } = ARRAV_PARTNER;
     const UPSTAIRS = { x: 3247, z: 3383, level: 1 };
     test.each([
         ['nothing read yet', SQUARE, {}, undefined, 'journal-read'],
@@ -106,6 +109,11 @@ describe('shield-of-arrav-partner begun again', () => {
             if (before === undefined) delete process.env.RS_PARTNER;
             else process.env.RS_PARTNER = before;
         }
+    });
+
+    // A page the reader cannot place leaves no stage: his certificate still goes to the king.
+    test('one certificate goes to the king whatever the journal says', () => {
+        expect(next(partner, SQUARE, { certificate: 1 }, 'a text no page has')).toBe('king');
     });
 
     test('the Weaponsmaster is back', () => {

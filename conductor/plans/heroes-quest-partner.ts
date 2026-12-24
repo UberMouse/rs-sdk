@@ -17,6 +17,7 @@ import {
     brimhavenDeck,
     CANDLESTICK,
     cast,
+    FARE,
     heroAt,
     onKaramja,
     toBrimhaven,
@@ -24,6 +25,8 @@ import {
     ID,
     KEY,
     SLIT,
+    TRAVEL_KIT,
+    travelLost,
 } from '@conductor/plans/lib/heroes';
 import {
     all,
@@ -32,7 +35,10 @@ import {
     type Cond,
     cont,
     dialogOpen,
+    fightFirst,
+    packRoom,
     get,
+    go,
     inBox,
     inv,
     not,
@@ -40,6 +46,7 @@ import {
     op,
     questSteps,
     ran,
+    refit,
     search,
     stage,
     started,
@@ -67,6 +74,10 @@ const rewarded = heroAt('hero_blackarm_obtained_armband');
 
 const BLACK = ['Black full helm', 'Black platebody', 'Black platelegs'];
 const dressed = all(worn(/^black full helm$/i), worn(/^black platebody$/i), worn(/^black platelegs$/i));
+/** Each piece is worn or carried. */
+const hasBlack: Cond = v => BLACK.every(piece => v.held(piece) > 0);
+const forMansion = any(toGarv, toGrip, deputy);
+const onMainland = not(any(onKaramja, brimhavenDeck));
 const papers = inv('Id papers');
 const miscKey = holds('misc_key');
 const keyring = holds('grip_keys');
@@ -96,6 +107,41 @@ const mainAtSlit: Cond = v => {
 /** Grip at his post, or boxed in behind the cabinet by a guard, and in no fight: only then may he be called. */
 const gripFree: Cond = v => v.state.nearbyNpcs.some(n => n.name === 'Grip' && !n.inCombat && n.x <= 2774);
 const mayLure = all(mainAtSlit, gripFree);
+
+/** Where he stands to open the cabinet, and where the game then sends Grip: in line with the slit. */
+const AT_CABINET = [2776, 3197, 1] as const;
+const LURED = { x: 2777, z: 3198 };
+const gripCame: Cond = v => v.state.nearbyNpcs.some(n => n.name === 'Grip' && n.x === LURED.x && n.z === LURED.z);
+/** Grip on his way there from the end of the talk: two ticks when nobody bars it. */
+const COMES_TICKS = 6;
+/**
+ * The Pirate Guard who answers at the cabinet stands still as long as the partner is within a tile of him, on Grip's way
+ * too, and every lure then fails. So after a lure that failed he steps off, which frees the guard, and comes back once the
+ * way is clear, or after CLEARS_TICKS at any rate. The same after LURES_A_STAND lures that worked and killed nobody.
+ */
+const OFF = { x: 2774, z: 3194 };
+const CLEARS_TICKS = 60;
+const LURES_A_STAND = 5;
+/** Lures that fail in a row before the plan gives up: `noGain` ends it long before. */
+const LURES = 500;
+const lured = (v: PlanView) => `lured-${v.runs('step-off')}`;
+const guards = (v: PlanView) => v.state.nearbyNpcs.filter(n => n.name === 'Pirate Guard');
+/** No guard stands on Grip's walk (an NPC goes diagonally first, and not past a corner someone stands on), and one is near enough to answer. */
+const wayClear: Cond = v => {
+    const grip = v.state.nearbyNpcs.find(n => n.name === 'Grip');
+    if (!grip) return false;
+    const there = guards(v);
+    const free = (x: number, z: number) => !there.some(g => g.x === x && g.z === z);
+    let { x, z } = grip;
+    while (x !== LURED.x || z !== LURED.z) {
+        const [dx, dz] = [Math.sign(LURED.x - x), Math.sign(LURED.z - z)];
+        if (dx !== 0 && dz !== 0 && !(free(x + dx, z) && free(x, z + dz))) return false;
+        x += dx;
+        z += dz;
+        if (!free(x, z)) return false;
+    }
+    return there.some(g => Math.max(Math.abs(g.x - AT_CABINET[0]), Math.abs(g.z - AT_CABINET[1])) <= 4);
+};
 const behindKitchen = (p: { x: number; z: number }) => p.x >= 2780 && p.x <= 2786 && p.z >= 3188 && p.z <= 3199;
 /** The main account is past the kitchen: it has the key. */
 const mainBehind: Cond = v => {
@@ -127,7 +173,9 @@ const keyringLies: Cond = v => keyrings(v) > 0;
  * Both sights are kept as counts. Their names hold until the next lure or wait: a keyring after that is another one.
  */
 const nth = (v: PlanView) =>
-    ['cabinet', 'wait-for-shot', 'watch-keyring', 'leave-keyring'].map(n => v.runs(n)).join('-');
+    ['cabinet', 'grip-comes', 'step-off', 'way-clears', 'wait-for-shot', 'watch-keyring', 'leave-keyring']
+        .map(n => v.runs(n))
+        .join('-');
 const seenLying = (v: PlanView) => `keyring-seen-${nth(v)}`;
 const seenLeft = (v: PlanView) => `keyring-ours-${nth(v)}`;
 const watched: Cond = v => keyrings(v) === 1 && v.runs('cabinet') > 0 && (mainInStore(v) || v.count(seenLying(v)) > 0);
@@ -153,6 +201,16 @@ const KEY_WAIT = 500;
 const KEY_PATIENCE = (WAIT * PATIENCE) / KEY_WAIT;
 /** A wait with the key came to nothing, and he has not looked since whether the main account is at the slit already. */
 const mayBeInside: Cond = v => v.count('key-not-taken') > v.runs('look-at-slit');
+const gripGone: Cond = v => !v.state.nearbyNpcs.some(n => n.name === 'Grip');
+/** For a main account that never had the key, or lost it. */
+const needsKey: Cond = all(
+    deputy,
+    miscKey.none,
+    keyring.none,
+    not(mainBehind),
+    not(oursLies),
+    any(v => v.lastDone('look-for-main', 'grip-back'), ran('give-key').none),
+);
 const GRIP = who('Grip', [2774, 3192, 4, 0]);
 
 const FLAGS = Object.entries({
@@ -176,15 +234,29 @@ export default questSteps(ID, {
     description:
         "Heroes' Quest up to the thieves' armband in the Black Arm Gang, for the partner account of heroes-quest: the Miscellaneous key from Grip to the main account, Grip lured to his cabinet, the candlesticks, one of them handed over.",
     until: all(rewarded, candlesticks.none),
-    fails: { skip: 6 },
+    // Not `skip`: most steps have no other beside them, and the plan would end on the first failure.
+    fails: { retry: 6 },
+    deadEnds: {
+        'no-black-armour': all(forMansion, not(hasBlack)),
+        'no-coins': all(onMainland, inv('Coins').lt(FARE)),
+    },
     // A lure, or a look for a main account that is late, changes nothing in sight: only their number shows the plan is not idle.
     progress: v => `${progressFlags(v, ID, FLAGS)}|${v.runs('cabinet')},${v.runs('look-at-slit')}`,
     steps: [
         cont('dialog', dialogOpen, { skip: true, counts: noted }),
-        task('journal-read', journal, { quest: ID }, [started(ID), stageStale(ID, MOVERS)], { skip: 6 }),
+        fightFirst(ID),
+        task('journal-read', journal, { quest: ID }, [started(ID), stageStale(ID, MOVERS)], { retry: 6 }),
+        // The chest gives two at once.
+        packRoom(2, [onKaramja, any(deputy, looted), candlesticks.none]),
         talk('achietties', who('Achietties', [2903, 3510, 3, 0]), not(begun(ID)), {
             ch: ["I'm a hero, may I apply to join", "I'll start looking for all those things"],
         }),
+        // A death: Lumbridge, and all but three things of the pack lost.
+        refit(
+            undefined,
+            [...TRAVEL_KIT, ...BLACK.map(piece => [piece, 1] as [string, number])],
+            [onMainland, any(travelLost, all(forMansion, not(hasBlack)))],
+        ),
         op('off-brimhaven-deck', 'Gangplank', /Cross/, undefined, brimhavenDeck, { on: [2774, 3234, 1] }),
         cast('to-katrine', 'varrock', any(toKatrine, all(looted, candlesticks.is(1), not(inTreasury), not(inMansion)))),
         talk('katrine-start', who('Katrine', [3186, 3385, 4, 0]), toKatrine, {
@@ -201,10 +273,11 @@ export default questSteps(ID, {
             open('hideout-in', 'Door', [2810, 3170, 1], not(inHideout), HIDEOUT_DOOR),
             talk('trobert', who('Trobert', [2806, 3174, 3, 0]), inHideout, {
                 ch: ["So can you help me get Scarface Pete's candlesticks", 'I volunteer to undertake that mission'],
+                obtains: ['Id papers'],
             }),
         ),
         open('hideout-out', 'Door', [2811, 3170, 1], inHideout, HIDEOUT_DOOR),
-        wear('black-armour', BLACK, [any(toGarv, toGrip, deputy), not(dressed)], { skip: 3 }),
+        wear('black-armour', BLACK, [forMansion, hasBlack, not(dressed)], { skip: 3 }),
         talk('garv', who('Garv', [2775, 3185, 3, 0]), [toGarv, papers.some, dressed]),
         // The treasure room's door locks behind him; it opens from inside.
         stage(
@@ -230,6 +303,11 @@ export default questSteps(ID, {
         ),
         stage(
             [inMansion, not(inTreasury)],
+            // He is back 100 ticks after his death, whoever killed him.
+            task('grip-back', wait, { ticks: 150, orFail: true }, [gripGone, any(all(toGrip, papers.some), needsKey)], {
+                until: not(gripGone),
+                retry: PATIENCE,
+            }),
             talk('grip-papers', GRIP, [toGrip, papers.some], {
                 ch: ['So what do my duties involve', 'Anything I can do now'],
             }),
@@ -252,22 +330,11 @@ export default questSteps(ID, {
                 { until: not(mainAtParrot) },
             ),
             // The key again for a main account that lost it, or the first one when that talk was cut short.
-            talk(
-                'grip-key',
-                GRIP,
-                [
-                    deputy,
-                    miscKey.none,
-                    keyring.none,
-                    not(mainBehind),
-                    not(oursLies),
-                    any(v => v.lastDone('look-for-main'), ran('give-key').none),
-                ],
-                {
-                    ch: ['So what do my duties involve', 'Anything I can do now'],
-                    skip: 3,
-                },
-            ),
+            talk('grip-key', GRIP, needsKey, {
+                ch: ['So what do my duties involve', 'Anything I can do now'],
+                obtains: ['Miscellaneous key'],
+                retry: PATIENCE,
+            }),
             stage(
                 [any(deputy, looted), candlesticks.none],
                 use('treasury-in', { id: partnerItemId('grip_keys') }, 'Door', [2763, 3197, 1], keyring.some, {
@@ -284,14 +351,30 @@ export default questSteps(ID, {
                     until: not(keyringLies),
                     retry: KEYRING_TRIES,
                 }),
+                task('grip-comes', wait, { ticks: COMES_TICKS, orFail: true }, v => v.lastDone('cabinet'), {
+                    until: any(gripCame, keyringLies),
+                    counts: noted,
+                    retry: LURES,
+                }),
+                go(
+                    'step-off',
+                    OFF,
+                    v => v.lastFailed('cabinet', 'grip-comes') || (mayLure(v) && v.count(lured(v)) >= LURES_A_STAND),
+                    { tol: 1, counts: noted, retry: LURES },
+                ),
+                task('way-clears', wait, { ticks: CLEARS_TICKS }, v => v.lastDone('step-off'), {
+                    until: any(all(mayLure, wayClear), keyringLies, not(mainAtSlit)),
+                    counts: noted,
+                    skip: true,
+                }),
                 // He comes to the cabinet for six ticks each time.
-                op('cabinet', 'Cupboard', /^(Open|Search)$/, [2776, 3197, 1], mayLure, {
+                op('cabinet', 'Cupboard', /^(Open|Search)$/, AT_CABINET, mayLure, {
                     on: [2775, 3196, 0],
                     ch: ["He won't notice me having a quick look"],
                     until: keyringLies,
-                    counts: noted,
+                    counts: (r, v, now) => [...noted(r, v, now), ...(now && r.status === 'done' ? [lured(now)] : [])],
                     // No dialog without a Pirate Guard within 4 tiles.
-                    retry: 10,
+                    retry: LURES,
                 }),
                 task(
                     'wait-for-shot',
@@ -322,8 +405,8 @@ export default questSteps(ID, {
                 [2774, 3187, 1],
                 [
                     any(
-                        all(toGrip, papers.some),
-                        all(deputy, any(miscKey.none, mainBehind, mayBeInside)),
+                        all(toGrip, papers.some, dressed),
+                        all(deputy, dressed, any(miscKey.none, mainBehind, mayBeInside)),
                         all(looted, candlesticks.none),
                     ),
                 ],

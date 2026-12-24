@@ -32,6 +32,8 @@ export interface Resumed {
     levelUp?: boolean;
     /** The phase that ran last, and failed. */
     failed?: string;
+    /** The phase that ran last, and ended done. */
+    last?: string;
     /** The phases that ended done before. */
     ran?: string[];
     /** What the phases' `counts` have named, beside what those of `ran` name. */
@@ -65,6 +67,7 @@ export function resumedView(
         reads = 0,
         levelUp,
         failed,
+        last,
         ran = [],
         counted: named = [],
         ground = [],
@@ -92,14 +95,18 @@ export function resumedView(
     const viewWith = (counted: string[]) =>
         planView(state, {
             def: plan,
-            counted: new Map(counted.map(name => [name, 1])),
+            counted: new Map(counted.map(name => [name, counted.filter(n => n === name).length])),
             summaries: new Map(
                 plan.phases.map(({ name }) => {
-                    const did = name === 'journal-read' ? reads : ran.includes(name) ? 1 : 0;
+                    const did = name === 'journal-read' ? reads : ran.includes(name) || name === last ? 1 : 0;
                     return [name, ended(did, name === failed ? 1 : 0)];
                 }),
             ),
-            last: failed ? { phase: failed, status: 'failed', reason: '' } : null,
+            last: failed
+                ? { phase: failed, status: 'failed', reason: '' }
+                : last
+                  ? { phase: last, status: 'done', reason: '' }
+                  : null,
             bank: null,
             journal: { text: () => journal, age: () => (journal === undefined ? undefined : 1) },
             slayer: undefined,

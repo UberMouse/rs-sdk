@@ -22,6 +22,8 @@ import {
     up,
     posZ,
     fight,
+    fightFirst,
+    packRoom,
     inBox,
     inv,
     not,
@@ -80,7 +82,8 @@ export default questSteps(ID, {
     name: 'shield-of-arrav',
     description:
         'Shield of Arrav in the Phoenix Gang, with a partner account in the Black Arm Gang (shield-of-arrav-partner): gives him the weapon store key and the Phoenix half, gets a certificate back.',
-    fails: { skip: 6 },
+    // Not `skip`: most steps have no other beside them, and the plan would end on the first failure.
+    fails: { retry: 6 },
     flags: {
         book: toReldo,
         baraek: toBaraek,
@@ -93,13 +96,18 @@ export default questSteps(ID, {
     },
     steps: [
         cont('dialog', dialogOpen, { skip: true }),
-        task('journal-read', journal, { quest: ID }, [started(ID), stageStale(ID, MOVERS)], { skip: 6 }),
+        fightFirst(ID),
+        task('journal-read', journal, { quest: ID }, [started(ID), stageStale(ID, MOVERS)], { retry: 6 }),
+        packRoom(1, [joined, certificate.none]),
         talk('king', who('King Roald', [3222, 3475, 4, 0]), certificate.some),
         talk('reldo-start', RELDO, not(begun(ID)), { ch: ["I'm in search of a quest"] }),
         stage(
             toBook,
             task('read-book', read, { item: '^Book$', lastPage: 'Shield of Arrav' }, inv('Book').some),
-            op('take-book', 'Bookcase', 'Check', [3212, 3494, 2, 0], inv('Book').none, { on: [3212, 3493, 0] }),
+            op('take-book', 'Bookcase', 'Check', [3212, 3494, 2, 0], inv('Book').none, {
+                on: [3212, 3493, 0],
+                obtains: ['Book'],
+            }),
         ),
         talk('reldo-book', RELDO, toReldo),
         stage(
@@ -138,22 +146,26 @@ export default questSteps(ID, {
                 handOver,
                 { area: AT_STORE, give: [...HALF_AND_KEY], waitTicks: 600 },
                 [not(below), key.some, half.some, giveTurn],
-                { skip: 2 },
+                { skip: 4 },
             ),
             stage(
                 [key.some, half.none],
                 open('hideout-in', 'Door', [3247, 9780, 1], not(inHideout), DOOR),
                 open('chest', 'Chest', [3235, 9762, 1], not(shows(CHEST, 'Search')), { on: CHEST }),
-                search('search-chest', 'Chest', [3235, 9762, 1], shows(CHEST, 'Search'), { on: CHEST }),
+                search('search-chest', 'Chest', [3235, 9762, 1], shows(CHEST, 'Search'), {
+                    on: CHEST,
+                    obtains: ['Broken shield'],
+                }),
             ),
             task(
                 'certificate',
                 handOver,
                 { area: AT_KING, get: [...CERTIFICATE], waitTicks: 1500 },
                 [not(below), any(all(key.none, half.none, askTurn), all(key.some, half.some, not(giveTurn)))],
-                { skip: 2 },
+                // One for each death on either side that took a key or a half, and the partner's own delays.
+                { skip: 4 },
             ),
-            talk('straven-key', STRAVEN, key.none),
+            talk('straven-key', STRAVEN, key.none, { obtains: ['Key'] }),
         ),
     ],
 });

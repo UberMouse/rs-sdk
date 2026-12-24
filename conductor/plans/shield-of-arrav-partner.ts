@@ -17,6 +17,8 @@ import {
     dialogOpen,
     down,
     fight,
+    fightFirst,
+    packRoom,
     floor,
     get,
     inBox,
@@ -69,7 +71,8 @@ export default questSteps(ID, {
     name: 'shield-of-arrav-partner',
     description:
         'Shield of Arrav in the Black Arm Gang, for the partner account of shield-of-arrav: waits for the weapon store key and the Phoenix half, does the rest and hands a certificate back.',
-    fails: { skip: 6 },
+    // Not `skip`: most steps have no other beside them, and the plan would end on the first failure.
+    fails: { retry: 6 },
     flags: {
         katrine: toKatrine,
         store: toStore,
@@ -83,7 +86,16 @@ export default questSteps(ID, {
     },
     steps: [
         cont('dialog', dialogOpen, { skip: true }),
-        task('journal-read', journal, { quest: ID }, [started(ID), stageStale(ID, MOVERS)], { skip: 6 }),
+        fightFirst(ID),
+        task('journal-read', journal, { quest: ID }, [started(ID), stageStale(ID, MOVERS)], { retry: 6 }),
+        // The key and the half in one trade, two crossbows off the floor, the other half from the cupboard: both halves
+        // are a "Broken shield", so `obtains` would not tell one from the other.
+        packRoom(
+            2,
+            any(all(toStore, crossbows.none), all(joined, any(phoenixHalf.none, blackArmHalf.none), certificates.none)),
+        ),
+        // Whatever the journal's page says: one certificate, and the other one is given away.
+        talk('king', who('King Roald', [3222, 3475, 4, 0]), [certificates.is(1), not(inBackRoom), not(upstairs)]),
         talk('tramp', who('Tramp', [3208, 3391, 4, 0]), not(begun(ID)), {
             ch: ['Is there anything down this alleyway', 'Do you think they would let me join'],
         }),
@@ -142,7 +154,6 @@ export default questSteps(ID, {
                 certificates.ge(2),
                 { retry: PATIENCE },
             ),
-            talk('king', who('King Roald', [3222, 3475, 4, 0]), certificates.is(1)),
             talk('curator', who('Curator', [3255, 3446, 4, 0]), [phoenixHalf.some, blackArmHalf.some]),
         ),
         task(

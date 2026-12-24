@@ -5,10 +5,12 @@ import { type Area, inArea } from '../../lib/area';
 import { type PartnerItem, partnerItemId } from '../../lib/partner';
 import main from '../../plans/heroes-quest';
 import partner from '../../plans/heroes-quest-partner';
+import type { PlanView } from '../../lib/plan';
 import type { EndedRun } from '../../lib/task';
 import { XP_RATE } from '../../lib/xp-rate';
 import { withQuestJournal } from '../journal';
 import { simulatePlan } from '../simulate';
+import { HEROES, HEROES_PARTNER } from './gang-journals';
 import { type Resumed, resumed, resumedView } from './resumed';
 
 const goods = {
@@ -29,32 +31,51 @@ const next = (
     more: Partial<Resumed> = {},
 ) => resumed(plan, { quest: 'hero', at, held, ids, journal, ...more });
 
-const HEAD =
-    "Achietties will let me into the Heroes' Guild if I can get: 1) An Entranan firebird feather. I should check if anyone important on Entrana knows where I can find an Entrana firebird. 2) A cooked lava eel. I should speak to a fishing expert.";
-const NO_ARMBAND = `${HEAD} 3) A master thief's armband.`;
+const herb = (id: number, slot: number) => ({ id, name: 'Herb', count: 1, slot, optionsWithIndex: [] });
+/** Whether the phase's `until` ends it there, for the partner. */
+const ends = (phase: string, r: Resumed) => partner.phases.find(p => p.name === phase)!.until!(resumedView(partner, r));
 
 const FALADOR = { x: 2965, z: 3380 };
 const VARROCK = { x: 3243, z: 3384 };
 const PARROT = { x: 2791, z: 3186 };
-const RUNES = { 'Law rune': 1, 'Air rune': 1, 'Fire rune': 1, 'Water rune': 1 };
+const RUNES = {
+    'Law rune': 5,
+    'Air rune': 50,
+    'Fire rune': 5,
+    'Water rune': 5,
+    Coins: 500,
+    'Bronze pickaxe': 1,
+    Swordfish: 8,
+};
+
+/** Which of the ways to the eel are open with that pack, the armband won and the bot at the druids. */
+const toTheEel = (held: Record<string, number>) => {
+    const v = resumedView(main, { quest: 'hero', at: { x: 2933, z: 9849 }, held, ids, journal: HEROES.REWARDED });
+    return ['to-jailer', 'eel'].filter(name => main.phases.find(p => p.name === name)!.when!(v));
+};
+/** Whether that try at the slit was the last for its wait. */
+const over = (tries: number, ended: Partial<EndedRun>) =>
+    main.phases.find(p => p.name === 'grip-again')!.counts!(
+        { status: 'done', code: 'kills', xpGained: { Ranged: 100 * XP_RATE }, ...ended } as EndedRun,
+        {} as PlanView,
+        { runs: () => tries } as unknown as PlanView,
+    )!.includes('grip-over');
 
 describe('heroes-quest begun again', () => {
-    const JOINED = `${NO_ARMBAND} I worked with the Phoenix Gang when I was searching for the Shield of Arrav. I should visit their hideout, maybe they can help me.`;
-    const SPOKE = `${JOINED} I spoke to Straven about the Master Thieves Armband.`;
-    const TO_ALFONSE = `${SPOKE} He told me that I can get one by stealing Pete's Candlestick I should use the password he gave me at Brimhaven`;
-    const PASSWORD = `${SPOKE} Then I told Alfonse the password 'Gherkin'.`;
-    const TO_CHARLIE = `${PASSWORD} He said I should speak to Charlie round the back`;
-    const DOOR = `${PASSWORD} Charlie told me about a secret door into Scarface Pete's hideout, but he couldn't find a way of getting through it.`;
-    const TO_GRIP = `${DOOR} Maybe another player can help me get through this door?`;
-    const RIVAL =
-        'A rival gang member collected a candlestick for me after I killed Grip and got the Treasure Room key for them.';
-    const GRIP_DEAD = `${DOOR} ${RIVAL} As soon as they have given me my candlestick I should head back to Varrock and give it to Straven for my reward`;
-    const REWARDED = `${HEAD} 3) A master thief's armband - I now have one! I spoke to Straven about the Master Thieves Armband. Then I told Alfonse the password 'Gherkin'. Charlie told me about a secret door into Scarface Pete's hideout, but he couldn't find a way of getting through it. ${RIVAL} I gave Straven Scarface Pete's candlestick, and in reward he gave me a Master Thieves Armband to prove my skills.`;
+    const { JOINED, TO_ALFONSE, TO_CHARLIE, TO_GRIP, GRIP_DEAD, REWARDED } = HEROES;
 
-    const OUT = { ...RUNES, 'Ice gloves': 1, 'Fishing bait': 1, 'Fishing rod': 1, 'Blamish snail slime': 1 };
+    const OUT = {
+        ...RUNES,
+        'Bronze pickaxe': 0,
+        Swordfish: 0,
+        'Ice gloves': 1,
+        'Fishing bait': 1,
+        'Fishing rod': 1,
+        'Blamish snail slime': 1,
+    };
     const FEATHER = { ...OUT, 'Fire feather': 1 };
     const ARMED = { ...FEATHER, 'Maple shortbow': 1, 'Steel arrow': 1 };
-    const HOME = { ...FEATHER, "Thieves' armband": 1, 'Rune scimitar': 1 };
+    const HOME = { ...FEATHER, "Thieves' armband": 1, 'Rune scimitar': 1, 'Dragonfire shield': 1 };
     const SLIT = { x: 2780, z: 3198 };
 
     test.each([
@@ -70,7 +91,13 @@ describe('heroes-quest begun again', () => {
         ['Straven next', VARROCK, { ...RUNES, 'Ice gloves': 1 }, JOINED, 'hideout-down'],
         ['told by Straven, below', { x: 3246, z: 9779 }, OUT, TO_ALFONSE, 'hideout-up'],
         ['armed: nothing of it may go to Entrana', VARROCK, { ...OUT, 'Rune scimitar': 1 }, TO_ALFONSE, 'stash'],
-        ['no slime yet', FALADOR, { ...RUNES, 'Ice gloves': 1 }, TO_ALFONSE, 'tackle'],
+        [
+            'no slime yet',
+            FALADOR,
+            { ...RUNES, Swordfish: 0, 'Bronze pickaxe': 0, 'Ice gloves': 1 },
+            TO_ALFONSE,
+            'tackle',
+        ],
         ['ready for Entrana', FALADOR, OUT, TO_ALFONSE, 'entrana-out'],
         ['on Entrana', { x: 2834, z: 3335 }, OUT, TO_ALFONSE, 'gloves-on'],
         ['the feather is held', { x: 2847, z: 3386 }, FEATHER, TO_ALFONSE, 'to-ardougne-bank'],
@@ -95,6 +122,16 @@ describe('heroes-quest begun again', () => {
         expect(next(main, at, held, journal)).toBe(phase);
     });
 
+    test('into the ice only with food, in armour', () => {
+        const hungry = { ...RUNES, Swordfish: 2 };
+        expect(next(main, FALADOR, hungry, JOINED)).toBe('ice-food');
+        // nothing there: he does the rest, and the plan ends at `no-food`
+        expect(next(main, FALADOR, hungry, JOINED, { ran: ['ice-food'] })).toBe('cast-varrock');
+        expect(next(main, FALADOR, { ...RUNES, 'Adamant platebody': 1 }, JOINED)).toBe('Adamant platebody for the ice');
+        // eaten on the way: he goes on
+        expect(next(main, { x: 2841, z: 3516 }, hungry, JOINED)).toBe('ice-down-1');
+    });
+
     test('he shoots only from the tile at the slit', () => {
         const more = { worn: ['Maple shortbow', 'Steel arrow'] };
         expect(next(main, { x: 2780, z: 3197 }, { 'Fire feather': 1, miscKey: 1 }, TO_GRIP, more)).toBe('to-slit');
@@ -102,14 +139,16 @@ describe('heroes-quest begun again', () => {
     });
 
     // The partner leaves a keyring he is not sure of, and one nobody took is gone in 200 ticks.
-    test('no candlestick came: back to the slit for another shot, once for each wait', () => {
+    test('no candlestick came: back to the slit until a kill of its own', () => {
         const pack = { 'Fire feather': 1, miscKey: 1 };
         const missed = { worn: ['Maple shortbow', 'Steel arrow'], counted: ['no-candlestick'] };
-        const shot = { ...missed, ran: ['grip-again'] };
+        const shot = { ...missed, ran: ['grip-again'], counted: ['no-candlestick', 'grip-over'] };
         expect(next(main, PARROT, pack, GRIP_DEAD, missed)).toBe('kitchen-in');
         expect(next(main, { x: 2789, z: 3191 }, pack, GRIP_DEAD, missed)).toBe('panel');
         expect(next(main, { x: 2786, z: 3190 }, pack, GRIP_DEAD, missed)).toBe('store-room');
         expect(next(main, SLIT, pack, GRIP_DEAD, missed)).toBe('grip-again');
+        // a try that did not kill him: once more
+        expect(next(main, SLIT, pack, GRIP_DEAD, { ...missed, ran: ['grip-again'] })).toBe('grip-again');
         expect(next(main, SLIT, pack, GRIP_DEAD, shot)).toBe('panel-back');
         expect(next(main, { x: 2789, z: 3191 }, pack, GRIP_DEAD, shot)).toBe('kitchen-out');
         expect(next(main, PARROT, pack, GRIP_DEAD, shot)).toBe('candlestick');
@@ -138,6 +177,17 @@ describe('heroes-quest begun again', () => {
                 }),
             );
         const then = (more: Partial<Resumed>) => next(main, SLIT, pack, GRIP_DEAD, { ...bow, ...more });
+
+        test('one wait is good for twelve tries, or for the one that kills him', () => {
+            expect([over(1, {}), over(5, {})]).toEqual([true, true]);
+            const missed = { code: 'until', xpGained: {} };
+            expect([over(1, missed), over(11, missed), over(12, missed), over(13, missed)]).toEqual([
+                false,
+                false,
+                true,
+                false,
+            ]);
+        });
 
         test('once the stage says the first shot killed Grip, not while it does not', () => {
             expect(then({ ran: ['grip'], ground })).toBe('panel-back');
@@ -189,44 +239,102 @@ describe('heroes-quest begun again', () => {
             ['no vial either', DRUIDS, { ...held, 'Vial of water': 0 }, 'druids-vial'],
             ['a harralander, unidentified', DRUIDS, { ...held, Herb: 1 }, 'identify'],
             ['a harralander', DRUIDS, { ...held, Harralander: 1 }, 'potion'],
+            ['a harralander, the vial lost', DRUIDS, { ...held, Harralander: 1, 'Vial of water': 0 }, 'druids-vial'],
             ['the potion', DRUIDS, { ...held, 'Unfinished potion': 1 }, 'oil'],
             ['the oil', DRUIDS, { ...held, 'Blamish oil': 1 }, 'oil-rod'],
             ['the rod, no key', DRUIDS, rodReady, 'to-jailer'],
             ['the jail key', { x: 2931, z: 9693 }, { ...rodReady, 'Jail key': 1 }, 'door'],
             ['the dusty key', { x: 2925, z: 9700 }, { ...rodReady, 'Dusty key': 1 }, 'eel'],
-            ['a raw eel', EELS, { ...rodReady, 'Raw lava eel': 1 }, 'fire'],
+            ['a raw eel', EELS, { ...rodReady, 'Raw lava eel': 1, Tinderbox: 1, Logs: 1 }, 'fire'],
         ])('%s', (_name, at, pack, phase) => {
             expect(next(main, at, pack, REWARDED, worn)).toBe(phase);
+        });
+        test('nothing to light the fire with: the range in Varrock', () => {
+            const raw = { ...RUNES, ...rodReady, 'Raw lava eel': 1, Tinderbox: 1 };
+            expect(next(main, EELS, raw, REWARDED, worn)).toBe('cast-to-range');
+            expect(next(main, VARROCK, raw, REWARDED, worn)).toBe('cook-range');
         });
         test('only a harralander is identified; the others go when the pack is full', () => {
             const other = { ...worn, ids: { ...ids, Herb: 199 } };
             expect(next(main, DRUIDS, { ...held, Herb: 1 }, REWARDED, other)).toBe('druids');
-            expect(next(main, DRUIDS, { ...rodless, Herb: 21 }, REWARDED, other)).toBe('other-herbs');
+            expect(next(main, DRUIDS, { ...rodless, Herb: 21 }, REWARDED, other)).toBe('room');
+        });
+        test('a pack full of other things is emptied of what he can spare, never of what he needs', () => {
+            const clean = { ...rodless, 'Vial of water': 0, Harralander: 3, 'Guam leaf': 1, Tinderbox: 2, Logs: 1 };
+            const room = main.phases.find(p => p.name === 'room')!;
+            const drops = (pack: Record<string, number>) => {
+                const v = resumedView(main, { quest: 'hero', at: DRUIDS, held: pack, ids, journal: REWARDED, ...worn });
+                const { drop } = (room.params as (v: PlanView) => { drop: { item: string; count: number }[] })(v);
+                return drop.map(d => `${d.item} ${d.count}`);
+            };
+            const full = { ...clean, Swordfish: 15 };
+            expect(next(main, DRUIDS, full, REWARDED, worn)).toBe('room');
+            expect(drops(full).sort()).toEqual(['^Guam leaf$ 1', '^Harralander$ 2', '^Tinderbox$ 1']);
+            expect(drops({ ...clean, 'Guam leaf': 0, Harralander: 1, Tinderbox: 1, Swordfish: 5 })).toEqual([
+                '^Swordfish$ 1',
+            ]);
+            expect(drops({ ...clean, 'Guam leaf': 0, Harralander: 1, Tinderbox: 1, Swordfish: 4 })).toEqual([]);
+        });
+        test('without the oily rod he goes neither for the key nor to the eel', () => {
+            expect(toTheEel(rodless)).toEqual([]);
+            expect(toTheEel({ ...rodless, 'Dusty key': 1 })).toEqual([]);
+            expect(toTheEel(rodReady)).toContain('to-jailer');
+            expect(toTheEel({ ...rodReady, 'Dusty key': 1 })).toEqual(['eel']);
+        });
+        test('every kind of the others is dropped, each by its id', async () => {
+            const { state } = resumedView(main, { quest: 'hero', at: DRUIDS, held: rodless, ...worn });
+            const kinds = [199, 201, 199, 207].map((id, i) => herb(id, 20 + i));
+            const full = { ...state, inventory: [...state.inventory, ...kinds] };
+            const drop = main.phases.find(p => p.name === 'room')!;
+            const plan = {
+                ...main,
+                until: undefined,
+                requires: undefined,
+                phases: [{ ...drop, when: undefined, once: true }],
+            };
+            const r = await simulatePlan(plan as never, { timeline: [full as never] });
+            expect(r.result.reason).not.toContain('several');
+            const sent = r.driver.commands.flatMap(c => (c.type === 'send' ? [c.action.reason] : []));
+            expect(sent.filter(x => x === 'drop Herb')).toHaveLength(4);
         });
     });
 });
 
+/** The dead ends that hold. */
+const ending = (plan: typeof main, r: Omit<Resumed, 'quest'>) => {
+    const v = resumedView(plan, { quest: 'hero', ids, ...r });
+    return Object.entries(plan.deadEnds ?? {}).flatMap(([name, holds]) => (holds(v) ? [name] : []));
+};
+
+describe('dead ends', () => {
+    const without = (item: string) => ({ ...RUNES, [item]: 0 });
+    const { JOINED, TO_GRIP } = HEROES;
+    const SHOT = { ...RUNES, 'Ice gloves': 1, 'Fire feather': 1, 'Maple shortbow': 1, 'Steel arrow': 60 };
+    test.each<[string, Resumed['held'], string, string[]]>([
+        ['all there', RUNES, JOINED, []],
+        ['no way back from the ice', without('Law rune'), JOINED, ['no-runes']],
+        ['no pickaxe', without('Bronze pickaxe'), JOINED, ['no-pickaxe']],
+        ['no food for the ice', without('Swordfish'), JOINED, ['no-food']],
+        ['a bow for Grip', SHOT, TO_GRIP, []],
+        ['no bow for Grip', { ...SHOT, 'Maple shortbow': 0 }, TO_GRIP, ['no-bow']],
+        ['no fare', { ...SHOT, Coins: 0 }, TO_GRIP, ['no-coins']],
+    ])('%s', (_name, held, journal, names) => {
+        expect(ending(main, { at: FALADOR, held, journal })).toEqual(names);
+    });
+});
+
 describe('heroes-quest-partner begun again', () => {
-    const KATRINE = `${NO_ARMBAND} Katrine (the leader of the Black Arm Gang in south-west Varrock) can help me.`;
-    const SPOKE = `${NO_ARMBAND} I spoke to Katrine about the master thief's armband. She told me I can get one by stealing one of Pete's candlesticks.`;
-    const TO_GRUBOR = `${SPOKE} I should say the password she gave me at the Black Arm hideout in Brimhaven. It's located south-east of the Shrimp and Parrot.`;
-    const LET_IN = `${SPOKE} I used the Black Arm password to enter the Brimhaven Black Arm hideout, south-east of the Shrimp and Parrot.`;
-    const TROBERT = `${LET_IN} Trobert, the Brimhaven Black Arm leader, told me that the key to the treasure room is carried by Grip, Scarface Pete's head guard. He provided me with the ID papers of Grip's new deputy, a deserter from the Black Knight's Fortress.`;
-    const TO_GARV = `${TROBERT} I need to disguise myself as Hartigen the Black Knight in order to get inside Scarface Pete's mansion.`;
-    const PASSED = `${TROBERT} I managed to pass myself off as Hartigen the Black Knight and enter Scarface Pete's mansion.`;
-    const TO_GRIP = `${PASSED} Now I need to present myself to Grip, the head guard.`;
-    const PRESENTED = `${PASSED} I presented myself to Grip, who has the key to the treasure room.`;
-    const DEPUTY = `${PRESENTED} I can move around the hideout, but now I need Grip's key  to get into the treasure room and get the candlestick. Maybe another player can help me discreetly defeat Grip?`;
-    const LOOTED = `${PRESENTED} With the help of a Phoenix Gang member who killed Grip for me, I managed to get a candlestick from the chest in the treasure room of Scarface Pete's mansion. After rewarding the player who assisted me, I should take the Pete's candlestick to Katrine for my master thief's armband.`;
+    const { KATRINE, TO_GRUBOR, TO_GARV, TO_GRIP, DEPUTY, LOOTED } = HEROES_PARTNER;
 
     const worn = ['Black full helm', 'Black platebody', 'Black platelegs'];
     const HALL = { x: 2774, z: 3190 };
+    const GRIP = { name: 'Grip', x: 2774, z: 3192 };
     const TREASURY = { x: 2765, z: 3197 };
     test.each([
         ['nothing read yet', FALADOR, {}, undefined, 'journal-read'],
-        ['Katrine next, far away', FALADOR, {}, KATRINE, 'to-katrine'],
-        ['Katrine next', VARROCK, {}, KATRINE, 'katrine-start'],
-        ['to Brimhaven', VARROCK, {}, TO_GRUBOR, 'to-ardougne'],
+        ['Katrine next, far away', FALADOR, RUNES, KATRINE, 'to-katrine'],
+        ['Katrine next', VARROCK, RUNES, KATRINE, 'katrine-start'],
+        ['to Brimhaven', VARROCK, RUNES, TO_GRUBOR, 'to-ardougne'],
         ['at the hideout', PARROT, {}, TO_GRUBOR, 'grubor'],
         ['the papers were lost', PARROT, {}, TO_GARV, 'hideout-in'],
         ['the papers were lost, in the hideout', { x: 2806, z: 3174 }, {}, TO_GARV, 'trobert'],
@@ -239,10 +347,16 @@ describe('heroes-quest-partner begun again', () => {
         ['in the treasure room', TREASURY, { keyring: 1 }, DEPUTY, 'chest'],
         ['the candlesticks are held', TREASURY, { candlestick: 2 }, LOOTED, 'treasury-out'],
         ['one to give', PARROT, { candlestick: 2 }, LOOTED, 'give-candlestick'],
-        ['his own to Katrine', PARROT, { candlestick: 1 }, LOOTED, 'to-katrine'],
-        ['before Katrine', VARROCK, { candlestick: 1 }, LOOTED, 'katrine'],
+        ['his own to Katrine', PARROT, { ...RUNES, candlestick: 1 }, LOOTED, 'to-katrine'],
+        ['before Katrine', VARROCK, { ...RUNES, candlestick: 1 }, LOOTED, 'katrine'],
     ])('%s', (_name, at, held, journal, phase) => {
-        expect(next(partner, at, held, journal, { worn })).toBe(phase);
+        expect(next(partner, at, held, journal, { worn, npcAt: [GRIP] })).toBe(phase);
+    });
+    test('Grip is dead, by whoever: he is waited for', () => {
+        expect(next(partner, HALL, { 'Id papers': 1 }, TO_GRIP, { worn })).toBe('grip-back');
+        expect(next(partner, HALL, {}, DEPUTY, { worn })).toBe('grip-back');
+        const more = { worn, npcAt: [GRIP], last: 'grip-back', ran: ['give-key'] };
+        expect(next(partner, HALL, {}, DEPUTY, more)).toBe('grip-key');
     });
 
     // Opening the cabinet while Grip fights sends him back to his post, unhurt again.
@@ -272,6 +386,74 @@ describe('heroes-quest-partner begun again', () => {
         test('not while Grip is there or fights', () => {
             expect(lure({ x: 2780, z: 3198 }, { ...POST, x: 2777, z: 3198 })).toBe('wait-for-shot');
             expect(lure({ x: 2780, z: 3198 }, { ...POST, inCombat: true })).toBe('wait-for-shot');
+        });
+        // The guard who answered stands still while he does, on Grip's way too: only stepping off frees that way.
+        describe('a lure that failed', () => {
+            const GUARDS = [
+                { name: 'Pirate Guard', x: 2777, z: 3197 },
+                { name: 'Pirate Guard', x: 2779, z: 3194 },
+            ];
+            const seen = (more: Partial<Resumed>, guards = GUARDS, grip = POST): Resumed => ({
+                quest: 'hero',
+                at,
+                held: {},
+                ids,
+                journal: DEPUTY,
+                worn,
+                players: [{ name: 'Mainbot', x: 2780, z: 3198 }],
+                npcAt: [grip, ...guards],
+                ...more,
+            });
+            test('he steps off, waits for the way to clear, and calls Grip again', () => {
+                for (const failed of ['grip-comes', 'cabinet'])
+                    expect(resumed(partner, seen({ failed, ran: ['cabinet'] }))).toBe('step-off');
+                expect(resumed(partner, seen({ last: 'step-off' }))).toBe('way-clears');
+                expect(resumed(partner, seen({ last: 'way-clears' }))).toBe('cabinet');
+            });
+            test('after each lure he looks whether Grip comes', () => {
+                expect(resumed(partner, seen({ last: 'cabinet' }))).toBe('grip-comes');
+                expect(ends('grip-comes', seen({}))).toBe(false);
+                expect(ends('grip-comes', seen({}, GUARDS, { ...POST, x: 2777, z: 3198 }))).toBe(true);
+            });
+            test('the way is clear when nobody stands on it, wherever Grip starts, and a guard is near to answer', () => {
+                const clear = (guards: { x: number; z: number }[], grip = POST) =>
+                    ends(
+                        'way-clears',
+                        seen(
+                            {},
+                            guards.map(g => ({ name: 'Pirate Guard', ...g })),
+                            grip,
+                        ),
+                    );
+                expect(clear([{ x: 2776, z: 3198 }])).toBe(true);
+                expect(clear([{ x: 2777, z: 3197 }])).toBe(false);
+                expect(clear([{ x: 2777, z: 3198 }])).toBe(false);
+                // beside a diagonal step
+                expect(clear([{ x: 2777, z: 3194 }])).toBe(false);
+                // Grip boxed in behind the cabinet
+                const boxed = { ...POST, z: 3197 };
+                expect(clear([{ x: 2775, z: 3198 }], boxed)).toBe(false);
+                expect(clear([{ x: 2775, z: 3198 }])).toBe(true);
+                expect(clear([])).toBe(false);
+                expect(clear([{ x: 2765, z: 3192 }])).toBe(false);
+            });
+            test('five lures that worked and killed nobody: he steps off as well', () => {
+                const counted = Array.from({ length: 5 }, () => 'lured-0');
+                expect(resumed(partner, seen({ counted: counted.slice(1) }))).toBe('cabinet');
+                expect(resumed(partner, seen({ counted }))).toBe('step-off');
+                expect(resumed(partner, seen({ counted, ran: ['step-off'] }))).toBe('cabinet');
+            });
+            test('hundreds of failed lures in a row do not end the plan', async () => {
+                const { state } = resumedView(partner, seen({ ran: ['give-key'] }));
+                const read = withQuestJournal(state, 'hero', [DEPUTY]);
+                const only = ['cabinet', 'grip-comes', 'step-off', 'way-clears'];
+                const plan = {
+                    ...partner,
+                    phases: partner.phases.filter(p => only.includes(p.name)),
+                };
+                const r = await simulatePlan(plan, { timeline: [read, state] });
+                expect(r.runs.filter(x => x.phase === 'cabinet').length).toBeGreaterThan(400);
+            }, 30_000);
         });
         test('not for a stranger at the slit', () => {
             expect(lure({ x: 2780, z: 3198 }, POST, 'Somebody')).toBe('wait-for-shot');
@@ -331,7 +513,7 @@ describe('heroes-quest-partner begun again', () => {
                 // seen with it at the end of one run, gone by the next selection
                 const seen = play([none, {}]);
                 expect(seen).toEqual(['wait-for-shot', 'watch-keyring']);
-                const nth = '1-1-0-0';
+                const nth = '1-0-0-0-1-0-0';
                 const left = { players: [{ name: 'Mainbot', ...GARDEN }], ground: [KEYRING] };
                 const ran = [...LURED, 'wait-for-shot'];
                 expect(next(partner, at, {}, DEPUTY, { worn, ran, ...left, counted: [`keyring-seen-${nth}`] })).toBe(
@@ -369,7 +551,7 @@ describe('heroes-quest-partner begun again', () => {
             });
             test('that comes after the next lure is judged anew', () => {
                 const players = [{ name: 'Mainbot', ...GARDEN }];
-                const more = { worn, ground: [KEYRING], players, counted: ['keyring-ours-1-0-0-0'] };
+                const more = { worn, ground: [KEYRING], players, counted: ['keyring-ours-1-0-0-0-0-0-0'] };
                 expect(next(partner, at, {}, DEPUTY, { ...more, ran: LURED })).toBe('keyring');
                 expect(next(partner, at, {}, DEPUTY, { ...more, ran: [...LURED, 'wait-for-shot'] })).toBe(
                     'leave-keyring',
@@ -384,7 +566,7 @@ describe('heroes-quest-partner begun again', () => {
 
         // It has the key, and goes offline somewhere else: the partner sees neither it nor anything else to do.
         test('he waits for a main account gone with the key for as long as he waits with it', async () => {
-            const here = { quest: 'hero', at, held: {}, ids, worn, journal: DEPUTY };
+            const here = { quest: 'hero', at, held: {}, ids, worn, journal: DEPUTY, npcAt: [GRIP] };
             const state = resumedView(partner, here).state;
             const read = withQuestJournal(state, 'hero', [DEPUTY]);
             // The key was given in this run: he fetches no other, and reads no journal again.

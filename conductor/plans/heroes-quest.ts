@@ -7,20 +7,25 @@
 //
 // The stage is read from the journal, the three things it asks for from the pack.
 // Runes for the teleports are part of the kit: the Ice Queen's cave has no walk out, and every long way counts on them.
-// Lost on the way and got again: gloves, slime, feather, armband (Straven has a spare), Dusty key. The Miscellaneous key
-// comes from the partner again. The wait for him is bounded: the plan then fails with code no-partner and can be run
-// again any time later.
+// Lost on the way and got again: gloves, slime, feather, armband (Straven has a spare), Dusty key. What a death takes of
+// the kit comes from the bank again (`refit`, `bow`, `gear`): runes, coins, food, armour, Rune scimitar, a bow, arrows. With
+// none there the plan does the rest and ends with a dead end by name (`no-runes`, `no-coins`, `no-food`, `no-bow`). The
+// Miscellaneous key comes from the partner again; a candlestick lost once he has given Katrine his own does not. The wait
+// for him is bounded: the plan then fails with code no-partner and can be run again any time later.
 import { nearestWay } from '@conductor/lib/walk-graph';
 import { CONNECTORS, MAX_HOPS } from '@conductor/lib/connectors';
 import { NO_ACCOUNT } from '@conductor/lib/account';
 import { FOODS } from '@conductor/lib/food';
+import { PICKAXE } from '@conductor/lib/intents';
 import { isTeleportRune, TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { stageStale } from '@conductor/lib/quest-stage';
 import {
     AT_PARROT,
     brimhavenDeck,
+    canCast,
     CANDLESTICK,
     cast,
+    FARE,
     heroAt,
     onKaramja,
     toBrimhaven,
@@ -29,6 +34,8 @@ import {
     inStoreRoom,
     KEY,
     SLIT,
+    TRAVEL_KIT,
+    travelLost,
 } from '@conductor/plans/lib/heroes';
 import {
     all,
@@ -39,8 +46,11 @@ import {
     type Cond,
     cont,
     dialogOpen,
+    did,
     down,
     fight,
+    fightFirst,
+    packRoom,
     get,
     go,
     inBox,
@@ -51,6 +61,8 @@ import {
     open,
     questSteps,
     raw,
+    ran,
+    refit,
     stage,
     staged,
     started,
@@ -72,7 +84,7 @@ import handOver from '@conductor/tasks/hand-over';
 import herblore from '@conductor/tasks/herblore';
 import interact from '@conductor/tasks/interact';
 import items from '@conductor/tasks/items';
-import { type Phase, phase } from '@conductor/lib/plan';
+import { type Phase, phase, type PlanView } from '@conductor/lib/plan';
 import journal from '@conductor/tasks/journal';
 import teleport from '@conductor/tasks/teleport';
 import wait from '@conductor/tasks/wait';
@@ -101,10 +113,31 @@ const bait = inv('Fishing bait');
 const vial = inv('Vial of water');
 const potion = inv('Unfinished potion');
 const harralander = inv('Harralander');
-const herbs = inv('Herb');
 /** Every unidentified herb is a "Herb"; the client tells them apart by id. */
 const UNIDENTIFIED_HARRALANDER = 205;
 const rightHerb: Cond = v => v.state.inventory.some(i => i.id === UNIDENTIFIED_HARRALANDER);
+/** The other herbs, identified: of no use here. */
+const CLEAN = /^(Guam leaf|Marrentill|Tarromin|Ranarr weed|Irit leaf|Avantoe|Kwuarm|Cadantine|Dwarf weed)$/;
+/** One of each is enough. */
+const ONE_OF = ['Harralander', 'Tinderbox', 'Logs'];
+/**
+ * What a pack too full for the druids' drops can spare, as `items` drops it: each kind of the unidentified herbs, the other
+ * clean ones, all but one of what is needed once; with none of these a Swordfish of more than four.
+ */
+const surplus = (v: PlanView) => {
+    const held = v.state.inventory;
+    const count = (id: number) => held.filter(i => i.id === id).length;
+    const kinds = (is: (name: string) => boolean) => [
+        ...new Map(held.filter(i => is(i.name)).map(i => [i.id, i])).values(),
+    ];
+    const drops = [
+        ...kinds(name => name === 'Herb' || CLEAN.test(name)).map(i => ({ ...i, count: count(i.id) })),
+        ...kinds(name => ONE_OF.includes(name)).map(i => ({ ...i, count: count(i.id) - 1 })),
+    ].filter(i => i.count > 0);
+    if (!drops.length && v.inv('Swordfish') > 4)
+        drops.push(...kinds(name => name === 'Swordfish').map(i => ({ ...i, count: 1 })));
+    return drops.map(i => ({ item: `^${i.name}$`, id: i.id, count: i.count }));
+};
 const dustyKey = inv('Dusty key');
 const jailKey = inv('Jail key');
 const miscKey = holds('misc_key');
@@ -123,10 +156,12 @@ const behind = inBox(2780, 2786, 3188, 3199, 0);
 const inside = any(kitchen, behind);
 /**
  * No candlestick came: the partner has not got the keyring (he leaves one he is not sure of, and it lies for 200 ticks
- * only). Grip can be shot again, so the bot goes back to the slit once for each wait that came to nothing.
+ * only). Grip can be shot again, so for each wait that came to nothing the bot goes back to the slit, until a kill of its
+ * own or AGAIN_TRIES tries: a lure can fail, and another player's shot draws him away.
  */
 const again: Cond = v =>
-    gripDead(v) && candlestick.none(v) && miscKey.some(v) && v.count('no-candlestick') > v.runs('grip-again');
+    gripDead(v) && candlestick.none(v) && miscKey.some(v) && v.count('no-candlestick') > v.count('grip-over');
+const AGAIN_TRIES = 12;
 /** Seen from the slit, as Grip's fight is. */
 const keyringLies: Cond = v => v.state.groundItems.some(g => g.id === partnerItemId('grip_keys'));
 const gripFights: Cond = v => v.state.nearbyNpcs.some(n => n.name === 'Grip' && (n.inCombat || n.hp === 0));
@@ -192,22 +227,39 @@ const armed: Cond = v =>
 const BOW = 'Maple shortbow';
 const ARROWS = 'Steel arrow';
 const bow = tally(v => v.inv(BOW) + v.worn(BOW));
+const arrows = tally(v => v.inv(ARROWS) + v.worn(ARROWS));
+/** Something to shoot Grip with, or no more of it in the bank. */
+const armedForGrip = all(bow.some, arrows.some);
+const bankHasBow: Cond = v => (bow(v) > 0 || (v.bank(BOW) ?? 1) > 0) && (arrows(v) > 0 || (v.bank(ARROWS) ?? 1) > 0);
 const sword = tally(v => v.inv('Rune scimitar') + v.worn('Rune scimitar'));
 /** Against the Blue dragons on the way to the eels; the game's name for the anti-dragon shield. */
 const SHIELD = 'Dragonfire shield';
+const shield = tally(v => v.inv(SHIELD) + v.worn(SHIELD));
 const ARMOUR = ['Adamant full helm', 'Adamant platebody', 'Adamant platelegs'];
 
 const STRAVEN = who('Straven', [3246, 9781, 2, 0]);
 const ACHIETTIES = who('Achietties', [2903, 3510, 3, 0]);
 const LADDER = { on: [3244, 3383, 0] as const };
 const forStraven = any(toStraven, all(gripDead, candlestick.some), all(rewarded, armband.none, eel.none));
+const noPickaxe: Cond = v => v.held(PICKAXE) === 0;
+const onMainland = not(any(island, entranaDeck, onKaramja, brimhavenDeck, taverley, phoenixCellar, iceCave, icePeak));
+const food = tally(v => FOOD.reduce((n, name) => n + v.inv(name), 0));
+/** The Ice warriors on the way and the Ice Queen take five or six Swordfish of a bot in adamant. */
+const ICE_FOOD = 6;
+/** To the gloves only with the runes for the way back: the last cave has no walk out. */
+const forGloves = all(gloves.none, feather.none, canCast('varrock'));
+const toShoot = any(toAlfonse, toCharlie, toGrip, again);
+/** Nothing to light the fire with: the eel is cooked in Varrock. */
+const noFire = all(rawEel.some, any(inv('Tinderbox').none, inv('Logs').none), not(seesLoc('Fire', { within: 8 })));
+/** Once a run, what the bank has of it. */
+const ungeared = all(any(sword.none, shield.none), did('gear').none);
 const allThree = all(feather.some, eel.some, armband.some);
 
 /** One Harralander in some twenty kills. */
 const druids = (name: string, loot: string[], when: Cond) =>
     fight(name, 'Chaos druid', [2933, 9849, 8, 0], when, {
         p: { weapon: 'Rune scimitar', skill: 'Strength', allowMaxed: true, food: FOOD, loot },
-        until: v => rightHerb(v) || v.free < 2,
+        until: v => rightHerb(v) || (harralander.some(v) && vial.some(v)) || v.free < 2,
         retryUnhurt: 3,
     });
 
@@ -235,10 +287,13 @@ const shoot = (
     });
 
 /** Every one of his Hitpoints was the bot's, and he fell: no other player's shot was in it. */
-const shotAgain: Phase['counts'] = (r, _, now) =>
-    now && r.status === 'done' && r.code === 'kills' && (r.xpGained.Ranged ?? 0) >= GRIP_XP
-        ? [`grip-shot-${now.runs('grip-again')}`]
-        : [];
+const shotAgain: Phase['counts'] = (r, _, now) => {
+    if (!now) return [];
+    const tries = now.runs('grip-again');
+    if (r.status === 'done' && r.code === 'kills' && (r.xpGained.Ranged ?? 0) >= GRIP_XP)
+        return [`grip-shot-${tries}`, 'grip-over'];
+    return tries % AGAIN_TRIES === 0 ? ['grip-over'] : [];
+};
 
 const FLAGS = Object.entries({
     straven: toStraven,
@@ -278,19 +333,28 @@ export default questSteps(ID, {
     },
     fails: { retryUnhurt: 4 },
     // A shot at Grip that came to nothing leaves no trace: the number of tries shows the plan is not idle.
+    deadEnds: {
+        'no-runes': all(gloves.none, feather.none, not(canCast('varrock'))),
+        'no-pickaxe': all(gloves.none, feather.none, noPickaxe),
+        'no-food': all(gloves.none, feather.none, onMainland, food.lt(ICE_FOOD)),
+        'no-bow': all(toShoot, not(armedForGrip)),
+        'no-coins': all(any(toAlfonse, toCharlie, toGrip, gripDead), not(onKaramja), inv('Coins').lt(FARE)),
+    },
     progress: v => `${progressFlags(v, ID, FLAGS)}|${v.runs('grip')},${v.runs('grip-again')}`,
     steps: [
         cont('dialog', dialogOpen, { skip: true }),
+        fightFirst(ID),
         // The stage moves as he falls, some ticks after his last hitpoint.
         // The partner must see the keyring lie there before the bot leaves.
         task('grip-falls', wait, { ticks: 12 }, v => v.lastDone('grip', 'grip-again'), { until: keyringLies }),
-        task('journal-read', journal, { quest: ID }, [started(ID), stageStale(ID, MOVERS)], { skip: 6 }),
+        task('journal-read', journal, { quest: ID }, [started(ID), stageStale(ID, MOVERS)], { retry: 6 }),
+        packRoom(1, [onKaramja, candlestick.none, any(toAlfonse, toCharlie, toGrip, gripDead)]),
         op('off-entrana-deck', 'Gangplank', /Cross/, undefined, entranaDeck, { on: [2834, 3333, 1] }),
         op('off-brimhaven-deck', 'Gangplank', /Cross/, undefined, brimhavenDeck, { on: [2774, 3234, 1] }),
 
         // --- the hideout under Varrock ---
         talk('straven-start', STRAVEN, [phoenixCellar, toStraven]),
-        talk('straven-armband', STRAVEN, [phoenixCellar, forStraven]),
+        talk('straven-armband', STRAVEN, [phoenixCellar, forStraven], { obtains: ["Thieves' armband"] }),
         up('hideout-up', [3244, 9782, 2], phoenixCellar),
 
         // --- done ---
@@ -304,9 +368,39 @@ export default questSteps(ID, {
             ch: ["I'm a hero, may I apply to join", "I'll start looking for all those things"],
         }),
 
+        // A death: Lumbridge, and all but three things of the pack lost.
+        refit(
+            undefined,
+            [
+                ...TRAVEL_KIT,
+                ['Rune scimitar', 1],
+                ...ARMOUR.map(piece => [piece, 1] as [string, number]),
+                [PICKAXE, 1],
+                ['Tinderbox', 1],
+                ['Logs', 1],
+            ],
+            [onMainland, any(travelLost, all(gloves.none, feather.none, noPickaxe))],
+        ),
+        buy(
+            'pickaxe',
+            'Bob',
+            { x: 3231, z: 3203 },
+            [{ item: 'Bronze pickaxe', count: 1 }],
+            [onMainland, gloves.none, feather.none, noPickaxe, inv('Coins').some, ran('pickaxe').none],
+            { skip: 2 },
+        ),
+
         // --- ice gloves ---
+        bank(
+            'ice-food',
+            undefined,
+            { take: [upTo('Swordfish', 12)] },
+            [onMainland, forGloves, not(noPickaxe), food.lt(ICE_FOOD), did('ice-food').none],
+            { skip: 2 },
+        ),
         stage(
-            [gloves.none, feather.none],
+            forGloves,
+            ...ARMOUR.map(piece => wear(`${piece} for the ice`, [piece], v => v.inv(piece) > 0, { skip: 2 })),
             get('gloves', [2866, 9955, 12, 0], ['Ice gloves'], v =>
                 v.state.groundItems.some(g => g.name === 'Ice gloves'),
             ),
@@ -329,7 +423,7 @@ export default questSteps(ID, {
             up('ice-up-1', [2824, 9908, 1], [iceCave, reaches(2824, 9907)], { on: [2824, 9907, 0], escape: true }),
             down('ice-down-1', [2847, 3513, 1], [icePeak, reaches(2848, 3513)], { on: [2848, 3513, 0], escape: true }),
             // The walk mines its way through the Rock slide at (2838,3517), with the pickaxe carried.
-            go('rock-slide', [2846, 3514], undefined, { tol: 2 }),
+            go('rock-slide', [2846, 3514], [not(noPickaxe), food.ge(ICE_FOOD)], { tol: 2 }),
         ),
         task('out-of-ice-cave', teleport, { spell: 'varrock' }, iceCave),
 
@@ -343,7 +437,7 @@ export default questSteps(ID, {
 
         // --- Port Sarim and Entrana ---
         stage(
-            [pastStraven, feather.none, not(inside)],
+            [pastStraven, feather.none, gloves.some, not(inside)],
             stage(
                 island,
                 get(
@@ -390,12 +484,13 @@ export default questSteps(ID, {
             ),
             talk('slime', who('Gerrant', [3013, 3223, 4, 0]), [slime.none, oil.none, oilyRod.none], {
                 ch: ['I want to find out how to catch a lava eel'],
+                obtains: ['Blamish snail slime'],
             }),
         ),
         talk(
             'entrana-out',
             who('Monk of Entrana', [3047, 3236, 2]),
-            [pastStraven, feather.none, not(island), not(inside)],
+            [pastStraven, feather.none, gloves.some, not(island), not(inside)],
             {
                 ch: ['Yes, okay'],
                 p: { travels: true },
@@ -405,9 +500,10 @@ export default questSteps(ID, {
         // --- Brimhaven ---
         stage(
             any(toAlfonse, toCharlie, toGrip, all(gripDead, candlestick.none)),
+            cast('back-for-the-bow', 'ardougne', all(onKaramja, toShoot, not(armedForGrip), bankHasBow)),
             stage(
-                not(onKaramja),
-                cast('to-ardougne-bank', 'ardougne', bow.none),
+                [not(onKaramja), any(not(toShoot), armedForGrip, bankHasBow)],
+                cast('to-ardougne-bank', 'ardougne', not(armedForGrip)),
                 bank(
                     'bow',
                     ARDOUGNE_SOUTH,
@@ -415,7 +511,7 @@ export default questSteps(ID, {
                         keep: [...ON_BOARD, 'Fire feather', ...TELEPORT_KIT],
                         take: [upTo(BOW, 1), upTo(ARROWS, 60), upTo('Swordfish', 4)],
                     },
-                    bow.none,
+                    [toShoot, not(armedForGrip)],
                 ),
                 ...toBrimhaven,
             ),
@@ -475,8 +571,13 @@ export default questSteps(ID, {
         stage(
             [rewarded, eel.none, armband.some],
             stage(
+                noFire,
+                cast('cast-to-range', 'varrock'),
+                use('cook-range', 'Raw lava eel', 'Range', [3237, 3403, 3], undefined, { obtains: ['Lava eel'] }),
+            ),
+            stage(
                 not(taverley),
-                cast('cast-to-gear', 'varrock', sword.none),
+                cast('cast-to-gear', 'varrock', ungeared),
                 bank(
                     'gear',
                     VARROCK_EAST,
@@ -487,9 +588,12 @@ export default questSteps(ID, {
                             upTo(SHIELD, 1),
                             ...ARMOUR.map(a => upTo(a, 1)),
                             upTo('Swordfish', 6),
+                            upTo('Tinderbox', 1),
+                            upTo('Logs', 1),
+                            upTo('Vial of water', 1),
                         ],
                     },
-                    sword.none,
+                    ungeared,
                 ),
                 cast('cast-to-taverley', 'falador'),
                 go('to-taverley', [2884, 3396], v => !v.within({ x: 2884, z: 3396, radius: 25 }), { tol: 4, ...RUNES }),
@@ -508,12 +612,12 @@ export default questSteps(ID, {
                 oilyRod.none,
                 mix('oil-rod', 'Blamish oil', 'Fishing rod', 'Oily fishing rod', oil.some),
                 mix('oil', 'Blamish snail slime', 'Unfinished potion', 'Blamish oil', potion.some),
-                mix('potion', 'Harralander', 'Vial of water', 'Unfinished potion', harralander.some),
-                task('identify', herblore, { mode: 'clean' }, rightHerb, { skip: true }),
+                mix('potion', 'Harralander', 'Vial of water', 'Unfinished potion', [harralander.some, vial.some]),
+                task('identify', herblore, { mode: 'clean', herbs: ['harralander'] }, rightHerb, { skip: true }),
                 raw(c =>
-                    phase(items, v => ({ drop: [{ item: '^Herb$', count: v.inv('Herb') }] }), {
-                        name: 'other-herbs',
-                        when: staged(c, herbs.some, not(rightHerb), v => v.free < 2),
+                    phase(items, v => ({ drop: surplus(v) }), {
+                        name: 'room',
+                        when: staged(c, not(rightHerb), v => v.free < 2 && surplus(v).length > 0),
                         onFail: 'retry',
                         maxFails: 3,
                     }),
@@ -524,7 +628,7 @@ export default questSteps(ID, {
             raw(c =>
                 dustyKeyPlan.phases.map(p => ({
                     ...p,
-                    when: staged(c, any(dustyKey.none, inCell), p.when ?? (() => true)),
+                    when: staged(c, any(all(dustyKey.none, oilyRod.some), inCell), p.when ?? (() => true)),
                 })),
             ),
             // The spots lie behind the gate the Dusty key opens; the Blue dragons beside it breathe fire.
@@ -540,7 +644,7 @@ export default questSteps(ID, {
                     expect: 'cast out your line|attempt to catch an eel',
                     at: { x: 2889, z: 9767, level: 0, tolerance: 2 },
                 },
-                undefined,
+                oilyRod.some,
                 { until: rawEel.some, retry: 8 },
             ),
         ),
