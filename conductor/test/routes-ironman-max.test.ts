@@ -369,7 +369,7 @@ describe('a leg stays met once a later leg has spent its stock', () => {
         const { 'Ball of wool': _, ...strung } = SUPPLIED;
         expect(met('slayer-supplies', afterPart5(), strung)).toBe(false);
         expect(met('slayer-supplies', afterPart5(), { ...strung, 'Amulet of power': 1 })).toBe(true);
-        // a shelf others emptied: waited for up to 60 Law runes, and then slayer-laws makes them
+        // a shelf others emptied: waited for up to 60 Law runes, and then the block goes on with what there is
         const { enough, waitFor } = legNamed('slayer-supplies');
         const laws = (n: number) => view(afterPart5(), { ...SUPPLIED, 'Law rune': n });
         expect([0, 59, 60].map(n => [enough!(laws(n)), waitFor!(laws(n))])).toEqual([
@@ -416,6 +416,10 @@ describe('a leg stays met once a later leg has spent its stock', () => {
         const w = afterPart5().skill('Runecraft', 65, 100_325);
         const held = { 'Law rune': 41, 'Law talisman': 1, 'Water rune': 222, 'Air rune': 181, 'Fire rune': 60 };
         for (const leg of ['rc-coins', 'rc-runes']) expect([leg, met(leg, w, held)]).toEqual([leg, false]);
+        // with no Law bought the law trips left make them all, a Fire rune each: 23 of the 24 do not do
+        const rest = { 'Law talisman': 1, 'Water rune': 700, 'Air rune': 800 };
+        const need = Math.ceil(runecraftRunes(view(w)) / 27);
+        expect([need - 1, need].map(n => met('rc-runes', w, { ...rest, 'Fire rune': n }))).toEqual([false, true]);
         // but nobody goes shopping from the middle of a trip
         const mine = w.player({ at: { x: 2907, z: 4836 } }).inv('Rune essence', 24, { id: 1436 });
         expect(met('rc-runes', mine, held)).toBe(true);

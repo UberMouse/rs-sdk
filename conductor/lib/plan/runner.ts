@@ -122,7 +122,13 @@ async function playPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanResult>
                     fled = escaped;
                     continue;
                 }
-                return finish(run, none);
+                const dead = deadEndOf(run, s);
+                return finish(
+                    run,
+                    dead === undefined
+                        ? none
+                        : { ...none, reason: `dead end "${dead}": ${none.reason}`, ranOut: true, deadEnd: dead },
+                );
             }
             const { phase, summary } = chosen;
             const slot = needsSlot(phase, v) && !run.roomMade.has(phase.name) ? spareSlot(run, v) : null;

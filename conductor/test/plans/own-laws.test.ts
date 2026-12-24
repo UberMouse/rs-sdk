@@ -34,6 +34,14 @@ const noTrip = plan.deadEnds!['no-law-trip']!;
 /** The phases that can be played. */
 const open = (v: PlanView) => plan.phases.filter(p => !p.when || p.when(v)).length;
 
+/** On a law trip with one Law rune. */
+const laden = (at: { x: number; z: number }, essence = 24) =>
+    account(60)
+        .player({ at })
+        .inv('Rune essence', essence, { id: 1436 })
+        .inv('Law rune', 1, { id: 563 })
+        .inv('Water rune', 1, { id: 555 });
+
 describe('own-laws', () => {
     test('out of work once a law trip has lost one of its runes, at a dead end of its own', () => {
         expect([noTrip(seen(account(60), BANK)), open(seen(account(60), BANK)) > 0]).toEqual([false, true]);
@@ -58,20 +66,25 @@ describe('own-laws', () => {
         expect(noTrip(seen(account(60).bank([]), none))).toBe(false);
     });
 
-    test('with a Law but no Air for both casts it goes on foot, the Law left in the bank', () => {
-        const few = { ...BANK, 'Law rune': 1, 'Air rune': 5 };
-        const kit = account(60)
-            .inv('Law talisman', 1, { id: 1458 })
-            .inv('Fire rune', 1, { id: 554 })
-            .inv('Water rune', 1, { id: 555 })
-            .inv('Air rune', 3, { id: 556 });
-        expect(first(seen(kit, few))).toBe('foot-enter');
-        const v = seen(kit.inv('Law rune', 1, { id: 563 }), { ...few, 'Law rune': 0 });
-        expect(first(v)).toBe('foot-kit');
-        const params = plan.phases.find(p => p.name === 'foot-kit')!.params as (v: PlanView) => {
-            depositAllExcept: string[];
-        };
-        expect(params(v).depositAllExcept).not.toContain('Law rune');
+    describe('a law trip with a Law but too little Air for both casts goes on foot, and never casts', () => {
+        const MINE = { x: 2907, z: 4836 };
+        const left = { 'Law talisman': 1, 'Fire rune': 30, 'Water rune': 9, 'Body talisman': 1 };
+        const on = (at: { x: number; z: number }, air: number, essence?: number) =>
+            first(seen(laden(at, essence).inv('Air rune', air, { id: 556 }), left));
+
+        test.each([3, 4, 5])('%i Air', air => {
+            // out by the portal with a full pack, else it mines on
+            expect(on(MINE, air, 25)).toBe('foot-leave');
+            expect(on(MINE, air, 5)).toBe('foot-mine');
+            // past the portal, a restart there included
+            expect(on(AUBURY, air)).toBe('foot-ship');
+            // on the way to the ship its own loop goes on
+            expect(on({ x: 3012, z: 3358 }, air)).toBe('law');
+        });
+        test('6 Air pay both', () => {
+            expect(on(MINE, 6, 25)).toBe('law');
+            expect(on(AUBURY, 6)).toBe('law');
+        });
     });
 
     test('below the Law altar a body trip casts only runes the law trips do not need', () => {
@@ -81,10 +94,11 @@ describe('own-laws', () => {
             .inv('Water rune', 9, { id: 555 })
             .inv('Air rune', 9, { id: 556 });
         expect(first(seen(kit, BANK))).toBe('body');
-        // Air for the law trips alone: the runes go to the bank and the trip on foot
+        // Air for the law trips alone: the trip on foot, with the runes in the pack
         const saving = { ...BANK, 'Air rune': 30 };
-        expect(first(seen(kit, saving))).toBe('foot-kit');
-        expect(first(seen(account(40).inv('Body talisman', 1, { id: 1446 }), saving))).toBe('foot-enter');
+        expect(first(seen(kit, saving))).toBe('foot-enter');
+        const mine = kit.player({ at: { x: 2907, z: 4836 } });
+        expect([first(seen(mine, BANK)), first(seen(mine, saving))]).toEqual(['body', 'foot-mine']);
         // a loop of casts under way ends once it comes to that
         const { until } = plan.phases.find(p => p.name === 'body')!;
         expect([until!(seen(kit, BANK)), until!(seen(kit, saving))]).toEqual([false, true]);

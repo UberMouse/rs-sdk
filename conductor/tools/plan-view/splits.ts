@@ -263,7 +263,6 @@ export const TAKEN_OVER: Readonly<Record<string, string | null>> = {
     'magic-smithing-99': 'magic-smithing-rest',
     'own-laws': null,
     'herblore-to-slayer': 'herblore-99',
-    'slayer-laws': null,
     'bone-yard-prayer': 'ghast-prayer',
     'magic-smithing-rest': 'smithing-furnace',
     'magic-casts': null,

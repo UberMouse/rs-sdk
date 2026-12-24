@@ -93,7 +93,6 @@ const UNSEEN = [
     'own-laws',
     'slayer-food',
     'slayer-air-runes',
-    'slayer-laws',
     'dramen-staff',
     'poison-dagger',
     'ranged-dragons',

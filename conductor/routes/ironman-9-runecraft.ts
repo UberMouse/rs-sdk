@@ -39,9 +39,11 @@ const LAWS_A_TRIP = 27;
 const loopServed = (v: PlanView) => {
     const each = runecraftRunes(v);
     const lawTrips = LAW_TRIPS && Math.ceil(Math.max(0, each - owned(v, 'Law rune')) / LAWS_A_TRIP);
-    const needs = { 'Water rune': each, 'Air rune': each + 3 * lawTrips, 'Fire rune': lawTrips };
+    const needs = { 'Water rune': each, 'Air rune': each + 3 * lawTrips };
     return (
         Object.entries(needs).every(([rune, n]) => owned(v, rune) >= n - SPARE_CASTS) &&
+        // `each` has the spare casts in it, a law trip's Fire rune has none
+        owned(v, 'Fire rune') >= lawTrips &&
         (LAW_TRIPS > 0 || owned(v, 'Law rune') >= each - SPARE_CASTS)
     );
 };

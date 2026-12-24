@@ -1992,6 +1992,15 @@ describe('rails', () => {
         expect(met.result).toMatchObject({ status: 'done', reason: 'plan until met' });
     });
 
+    test('a dead end names the end of a plan with no phase left as well', async () => {
+        const once = plan([phase(noop, {}, { name: 'a', when: v => v.runs('a') < 1 })], NEVER);
+        const dead = await sim({ ...once, deadEnds: { 'no-runes': v => v.runs('a') > 0 } });
+        expect(dead.result).toMatchObject({ status: 'failed', code: 'no-phase', ranOut: true, deadEnd: 'no-runes' });
+        const none = await sim({ ...once, deadEnds: { NEVER } });
+        expect(none.result).toMatchObject({ status: 'failed', code: 'no-phase' });
+        expect([none.result.ranOut, none.result.deadEnd]).toEqual([undefined, undefined]);
+    });
+
     test('an until that holds by the time the rail would end the plan ends it done: plan until met', async () => {
         const fill = scripted('fill', [{ done: 'inventory full: 25 ores' }]);
         const r = await sim(

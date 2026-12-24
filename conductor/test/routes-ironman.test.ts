@@ -201,7 +201,6 @@ describe('a fresh account is supplied for every leg of the route', async () => {
                         'smithing-furnace',
                         // nor was its Law shelf bare
                         'own-laws',
-                        'slayer-laws',
                         'magic-casts',
                         // part 2's magic leg again, only when it was put off for want of runes
                         'magic-kit-late',
@@ -531,7 +530,7 @@ describe('an account under the goutweed levels', () => {
     test('leaves Herblore, which asks for Hitpoints 85, until Slayer has given them', async () => {
         const leg = ['ironman-7-herblore', 'herblore-to-slayer'] as const;
         expect(await met(...leg, weak())).toBe(true);
-        const fit = weak().skill('Hitpoints', 85).skill('Defence', 85);
+        const fit = weak().skill('Hitpoints', 85).skill('Defence', 85).inv('Law rune', 3, { id: 563 });
         expect(await met(...leg, fit)).toBe(false);
         // the need itself, whatever left the account short of it: a clean run a level under after the ghasts too
         expect(await met(...leg, fit.skill('Ranged', 99).skill('Hitpoints', 84))).toBe(true);
@@ -899,33 +898,24 @@ describe('the Magic legs', async () => {
         expect(visit.enough!(holding({ 'Law rune': 150, 'Fire rune': 99 }))).toBe(false);
     });
 
-    test('Laws are made before Herblore and Slayer only when the shelf gave too few', () => {
+    test('Laws are made before Herblore only when the shelf gave too few', () => {
         // what the Guild's full shelf and its waits leave: nothing is played
-        expect([lawsServe(leg('own-laws'), 130), lawsServe(leg('slayer-laws'), 60)]).toEqual([true, true]);
-        expect([lawsServe(leg('own-laws'), 20), lawsServe(leg('slayer-laws'), 59)]).toEqual([false, false]);
+        expect([20, 130].map(n => lawsServe(leg('own-laws'), n))).toEqual([false, true]);
         // no talisman: the legs go on with what there is
-        expect([lawsServe(leg('own-laws'), 0, 0), lawsServe(leg('slayer-laws'), 0, 0)]).toEqual([true, true]);
+        expect(lawsServe(leg('own-laws'), 0, 0)).toBe(true);
         // nor with a rune of the law trips gone
         for (const rune of ['Fire rune', 'Water rune', 'Air rune'])
-            for (const name of ['own-laws', 'slayer-laws'])
-                expect([name, rune, lawsServe(leg(name), 20, 1, { [rune]: 0 })]).toEqual([name, rune, true]);
-        // from Runecraft 1 a few Laws short is cheaper walked than made
-        expect([39, 40].map(n => lawsServe(leg('slayer-laws'), n, 1, {}, 1))).toEqual([false, true]);
+            expect([rune, lawsServe(leg('own-laws'), 20, 1, { [rune]: 0 })]).toEqual([rune, true]);
     });
 
-    test('Laws are made only when the shelf was found bare, and not for a purchase short of coins', () => {
-        expect(leg('own-laws').ifBare).toEqual({ at: 'guild-runes', item: 'Law rune' });
-        expect(leg('slayer-laws').ifBare).toEqual({ at: 'slayer-supplies', item: 'Law rune' });
-    });
-
-    test('the armour a law trip took off is back on before the fight for the amulet, in no other route', () => {
-        const preps = leg('power-amulet').prep!.filter(p => p.name === 'amulet-armour' || p.name.startsWith('wear-'));
-        const armoured = new Map([['Mithril platebody', 1]]);
-        const due = (w: World) => preps.filter(p => !p.until(routeView(w.build(), armoured))).map(p => p.name);
-        const stripped = lawless(60).skill('Attack', 85, xpForLevel(85)).skill('Strength', 85, xpForLevel(85));
-        expect(due(stripped)).toEqual(['amulet-armour']);
-        expect(due(stripped.inv('Mithril platebody', 1, { id: 1121 }))).toEqual(['wear-body']);
-        expect(due(stripped.skill('Runecraft', 1, 0))).toEqual([]);
+    test('under the 3 Laws its plan asks for, Herblore is left to part 9, but not in the middle of a trip', () => {
+        const { until } = leg('herblore-to-slayer');
+        expect([2, 3].map(n => until(routeView(lawless(60).build(), new Map([['Law rune', n]]))))).toEqual([
+            true,
+            false,
+        ]);
+        const north = lawless(60).player({ at: { x: 2860, z: 10_090 } });
+        expect(until(routeView(north.build(), new Map([['Law rune', 0]])))).toBe(false);
     });
 
     test('a law trip cut off by a kill is gone on with, however many Laws are held, and no prep leads away from it', () => {
@@ -941,7 +931,7 @@ describe('the Magic legs', async () => {
                 { 'Law rune': 25, 'Law talisman': 1 },
             ],
         } as const;
-        for (const name of ['own-laws', 'slayer-laws'])
+        for (const name of ['own-laws'])
             for (const [spot, [at, pack]] of Object.entries(spots)) {
                 const w = Object.entries(pack).reduce(
                     (x, [item, n]) => x.inv(item, n, { id: IDS[item]! }),
@@ -1078,10 +1068,11 @@ describe('a restart with what the bot wears: it is not fetched again', async () 
     });
 
     test('the Staff of air worn on a Troll trip', () => {
-        expect(pending(bare.equipment({ name: 'Staff of air', id: 1381 }), 'zaff-air', 'herblore-to-slayer')).toBe(
+        const laws = bare.inv('Law rune', 3, { id: 563 });
+        expect(pending(laws.equipment({ name: 'Staff of air', id: 1381 }), 'zaff-air', 'herblore-to-slayer')).toBe(
             'herblore-to-slayer',
         );
-        expect(pending(bare, 'zaff-air', 'herblore-to-slayer')).toBe('zaff-air');
+        expect(pending(laws, 'zaff-air', 'herblore-to-slayer')).toBe('zaff-air');
     });
 
     test('the scimitar worn after the fly fishing fish are eaten', () => {

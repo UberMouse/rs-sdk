@@ -40,6 +40,8 @@ const TROLL_FISH = 20;
 /** What the troll quests' walks leave of the runes part 6 bought. */
 const LEFT = { keep: [forHerblore] };
 
+/** The Law runes goutweed-potions does not start without (its `bankNeeds`). */
+const TRIP_LAWS = 3;
 /** Herblore needs no Law rune made for it now: it has enough, is under way up north, or is left to part 9. */
 const lawsMade = (v: PlanView) => leftToSlayer(v) || belowGoutweed(v) || midTrip(v) || north(v) || lawsForHerblore(v);
 
@@ -185,7 +187,7 @@ export default defineRoute({
         {
             name: 'own-laws',
             plan: 'own-laws',
-            ifBare: { at: 'guild-runes', item: 'Law rune' },
+            ifBare: { at: 'guild-runes', item: 'Law rune', begun: tripUnderWay },
             deadEnds: [NO_LAW_TRIP],
             trains: ['Runecraft', 'Mining'],
             onlySaves: true, // put off, the legs after go on with what there is
@@ -216,7 +218,10 @@ export default defineRoute({
             // herblore-99 makes the rest, with a Guild visit of its own
             deadEnds: ['shelf-short', 'no-laws'],
             standIn: 'herblore-99',
-            until: v => leftToSlayer(v) || belowGoutweed(v), // the Slayer plan says so in the log
+            // Below goutweed's levels the Slayer plan says so in the log. Without the Laws its plan asks for at the start, all is
+            // left to part 9, whose herblore-99 buys them: held up here, the block's own Guild visit would never come.
+            until: v =>
+                leftToSlayer(v) || belowGoutweed(v) || (!midTrip(v) && !north(v) && owned(v, 'Law rune') < TRIP_LAWS),
             maxTicks: 120_000,
         },
     ],

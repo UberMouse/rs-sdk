@@ -24,7 +24,6 @@ import { SLAYER_GEAR } from '@conductor/lib/slayer/spots';
 import {
     amuletWool,
     ARMOUR,
-    xpOf,
     forRunecraft,
     forSlayer,
     KEPT_AT_SLAYER_1,
@@ -39,8 +38,6 @@ import {
     GOUTWEED_EATEN,
 } from '@conductor/plans/lib/ironman';
 import { poisonWanted } from '@conductor/plans/poison-dagger';
-import { NO_LAW_TRIP, tripUnderWay } from '@conductor/plans/body-runecraft';
-import { lawsForSlayer } from '@conductor/plans/own-laws';
 import { amuletWanted } from '@conductor/plans/power-amulet';
 import bank from '@conductor/tasks/bank';
 
@@ -75,12 +72,6 @@ const SLAYER_KIT = [...SLAYER_GEAR.filter(g => g.slot !== 'stack').map(g => g.it
 
 /** The Slayer block is under way: the first task's kills are in. */
 const slayerBegun = (v: PlanView) => (findSkill(v.state, 'Slayer')?.baseLevel ?? 1) >= 2;
-
-/** Before the block only: once it is under way it walks where it has none to cast. */
-const lawsMade = (v: PlanView) => slayerDone(v) || slayerBegun(v) || lawsForSlayer(v);
-
-/** Its armour went to the bank before the block: only a leg that makes Law runes gives Runecraft XP this early. */
-const strippedForLaws = (v: PlanView) => xpOf(v, 'Runecraft') > 0 && !slayerBegun(v);
 
 /** What the walks between the block's purchases and its start leave of them. */
 const LEFT = { keep: [forSlayer, forRunecraft] };
@@ -136,33 +127,10 @@ export default defineRoute({
                       owned(v, 'Ball of wool') >= amuletWool(v) &&
                       owned(v, 'Law rune') >= SLAYER_VISIT_LAWS * KEPT_AT_SLAYER_1 &&
                       Object.entries(SLAYER_RUNES).every(([rune, n]) => owned(v, rune) >= n * KEPT_AT_SLAYER_1)),
-            // a short shelf: slayer-laws makes them once the waits are used up
+            // a short shelf: the block walks where it has none to cast, once the waits are used up
             waitFor: v => owned(v, 'Law rune') >= SLAYER_LAWS_WAITED,
             enough: v => owned(v, 'Rope') >= 1 && owned(v, 'Shantay pass') >= 1,
             maxTicks: 4_000,
-        },
-        // Only when the waits of the visit before left the Guild's Law shelf bare: the Laws are made at the Law altar, which Runecraft
-        // would come to in any case.
-        {
-            name: 'slayer-laws',
-            plan: 'own-laws',
-            ifBare: { at: 'slayer-supplies', item: 'Law rune' },
-            deadEnds: [NO_LAW_TRIP],
-            trains: ['Runecraft', 'Mining'],
-            onlySaves: true, // put off, the legs after go on with what there is
-            spells: false, // the loop's own casts are its trips
-            prep: [
-                // a trip a kill cut off is gone on with from where the bot stands
-                ...outOfDungeon(v => lawsMade(v) || tripUnderWay(v)),
-                {
-                    name: 'laws-talisman',
-                    plan: 'body-talisman',
-                    until: v => lawsMade(v) || owned(v, 'Body talisman') > 0,
-                    maxTicks: 6_000,
-                },
-            ],
-            until: lawsMade,
-            maxTicks: 20_000, // played 6,901 from Runecraft 1 with no Law at all
         },
         {
             // Only once a death has taken the last one: Lost City leaves two spares in the bank.
@@ -192,18 +160,7 @@ export default defineRoute({
             plan: 'power-amulet',
             coins: 100,
             spells: LEFT,
-            prep: [
-                runeKit,
-                // slayer-laws took it off for the monk of Entrana, and the Otherworldly beings hit
-                {
-                    name: 'amulet-armour',
-                    task: bank,
-                    params: { kit: ARMOUR.map(item => ({ item, optional: true })) },
-                    until: v => !strippedForLaws(v) || ARMOUR.every(a => v.held(a) > 0 || !v.bank(a)),
-                    maxTicks: 800,
-                },
-                ...wearPreps(ARMOUR, () => v => !strippedForLaws(v)),
-            ],
+            prep: [runeKit],
             // Wanted only while the pieces are owned: the fights go on without it.
             until: v => slayerDone(v) || !amuletWanted(v),
             maxTicks: 6_000, // the Cosmic rune is a 5/128 drop: about 900 on average

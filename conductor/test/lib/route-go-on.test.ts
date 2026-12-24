@@ -281,6 +281,16 @@ const short = (b: ReturnType<typeof waitBook> | null, more: Setup = {}, legs = [
         over: { goOn: b ? { restocks: b.restocks } : {} },
     });
 
+/** A leg for want of an item at a shelf no record calls bare. */
+const forBare = (begun = false) =>
+    leg('wood', 'Woodcutting', { ifBare: { at: 'thief', item: 'Mind rune', begun: () => begun } });
+const ranFrom = async (from: string | undefined, one: Leg) =>
+    (
+        await play([AGILITY, one], {
+            over: { ...(from && { from }), goOn: { restocks: waitBook().restocks } },
+        })
+    ).ran;
+
 /** The end of a run beside something that attacks on sight, as run-task.ts makes it. */
 const watched = (goOn = true) => {
     const out = legMayLogOut({ status: 'failed', ...atShelf }, goOn);
@@ -626,6 +636,13 @@ describe('runRoute with goOn', () => {
             ]);
             // too few coins at a full shelf: nothing was sold out
             expect((await runs(outOfWork)).flat()).not.toContain('own-minds');
+        });
+
+        test('--from forces only the leg it names, and one under way is gone on with whatever the record says', async () => {
+            expect(await ranFrom('agility', forBare())).toEqual(['agility']);
+            expect(await ranFrom('wood', forBare())).toEqual(['wood']);
+            expect(await ranFrom(undefined, forBare())).toEqual(['agility']);
+            expect(await ranFrom(undefined, forBare(true))).toEqual(['agility', 'wood']);
         });
 
         describe('once its waits are used up', () => {

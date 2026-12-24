@@ -77,6 +77,16 @@ const onBodyTrip = (v: PlanView) =>
     v.inv(BODY) > 0 &&
     (v.inv(ESSENCE) > 0 || inEssenceMine(v.state) || inTempleSquare(v.state, LOOP_ALTARS.body.square));
 /**
+ * A cast to Falador now would leave a law trip short of the runes home, which its Falador bank stop hands out: it goes to the ship
+ * on foot. The way home is paid with a Law just bound. A bank not seen yet is taken to hold them.
+ */
+const noWayBack = (v: PlanView) =>
+    v.bank(LAW) !== undefined &&
+    lacks(
+        v,
+        LOOP_ALTARS.law.runes.map(r => (r.name === LAW ? { ...r, count: 1 } : r)),
+    );
+/**
  * Law trip essence held away from the ship's way, which only a restart that walked to a bank does, without the cast back to
  * it: the trip carries one Water rune, for the cast out of the mine.
  */
@@ -87,7 +97,7 @@ const castSpent = (v: PlanView) =>
     !inTempleSquare(v.state, LOOP_ALTARS.law.square) &&
     !onEntrana({ x: v.x, z: v.z }) &&
     !onWay({ x: v.x, z: v.z }, SHIP_WAY) &&
-    packLacks(v, OUT_SPELL.runes);
+    (packLacks(v, OUT_SPELL.runes) || noWayBack(v));
 /** What a law trip needs from the pack and the bank, a bank not seen yet counting as empty. */
 const canMakeLaws = (v: PlanView) =>
     owned(v, LOOP_ALTARS.law.talisman) > 0 && LOOP_ALTARS.law.runes.every(r => owned(v, r.name) >= r.count);
@@ -165,24 +175,21 @@ export function runecraftPlan({
     }
     /** The trip under way, or the next one, has no runes for its casts. */
     function afoot(v: PlanView): boolean {
-        if (inEssenceMine(v.state)) return packLacks(v, v.inv(BODY) > 0 ? TRIP_RUNES : OUT_SPELL.runes);
-        if (temple(v) || onBodyTrip(v)) return packLacks(v, BACK_SPELL.runes);
+        if (inEssenceMine(v.state))
+            return v.inv(BODY) > 0
+                ? packLacks(v, TRIP_RUNES) || saving(v)
+                : packLacks(v, OUT_SPELL.runes) || noWayBack(v);
+        if (temple(v) || onBodyTrip(v)) return packLacks(v, BACK_SPELL.runes) || saving(v);
         return between(v) && !lawNext(v) && (lacks(v, TRIP_RUNES) || lawAfoot(v) || saving(v));
     }
     const footPack = (v: PlanView): Cast =>
         lawAfoot(v) ? LAW_TRIP_AFOOT : talismans(v).map(name => ({ name, count: 1 }));
-    /**
-     * Runes left of the casts stay in the pack: a bank stop costs more than their slots. But not the Law runes of a trip on foot
-     * by choice: with one it would cast out of the mine, and be short of Air runes for the cast home.
-     */
+    /** Runes left of the casts stay in the pack: a bank stop costs more than their slots. */
     const footKit = (v: PlanView) =>
         v.held(PICK) === 0 ||
         packLacks(v, footPack(v)) ||
         v.state.inventory.some(
-            i =>
-                (i.name === LAW ? saving(v) || lawAfoot(v) : !i.name.endsWith(' rune')) &&
-                !footPack(v).some(r => r.name === i.name) &&
-                i.name !== toKeep(PICK, v),
+            i => !i.name.endsWith(' rune') && !footPack(v).some(r => r.name === i.name) && i.name !== toKeep(PICK, v),
         );
     const pickInPack = (v: PlanView) => {
         const best = toWield(PICK, v);
@@ -261,7 +268,7 @@ export function runecraftPlan({
                         .filter(r => v.inv(r.name) < r.count)
                         .map(r => ({ item: r.name, count: r.count - v.inv(r.name) })),
                 }),
-                { name: 'law-cast', when: v => castSpent(v) && !lacks(v, OUT_SPELL.runes) },
+                { name: 'law-cast', when: v => castSpent(v) && !lacks(v, OUT_SPELL.runes) && !noWayBack(v) },
             ),
             phase(
                 travel,

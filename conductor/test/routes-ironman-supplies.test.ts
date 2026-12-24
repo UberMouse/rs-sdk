@@ -508,35 +508,27 @@ describe('the visit for the teleport runes counts once', () => {
     });
 });
 
-describe('Slayer with 39 Laws and a Law talisman', () => {
-    const start = withRunes(
-        withRunes(withRunes(startOf('slayer-supplies'), 'Law rune', 39), 'Law talisman', 1),
-        'Coins',
-        399,
-    );
-    const stocked = ['Rope', 'Shantay pass'].reduce((a, item) => withRunes(a, item, 1), start);
-    const lack = { shop: 'Magic Store owner', item: 'Law rune', short: 1, each: 300 };
-    /** What ran, over the processes it takes. `end`: how slayer-supplies ends each time. */
-    const played = async (end: Partial<PlanResult>) => {
-        const r = route(named('slayer-supplies', 'slayer-laws'), stocked, (name, a) =>
-            name === 'slayer-laws' ? { account: withRunes(a, 'Law rune', 130) } : { account: a, ...end },
-        );
-        const ran: string[] = [];
-        for (let i = 0; i < 5; i++) {
-            const { ran: legs, result } = await r.process();
-            ran.push(...legs);
-            if (result.stop.kind === 'complete') return ran;
-        }
-        return [...ran, 'never complete'];
+describe('no Law rune at part 7', () => {
+    const start = fed(startOf('herblore-to-slayer'));
+    const LEGS = ['own-laws', 'herblore-to-slayer', 'slayer-supplies'] as const;
+    /** What runs from the leg's start with `laws` and `talismans`, no shelf found bare. */
+    const ranWith = async (laws: number, talismans: number) => {
+        const at = withRunes(withRunes(start, 'Law rune', laws), 'Law talisman', talismans);
+        const r = route(named(...LEGS), at, (name, a) => ({
+            account:
+                name === 'herblore-to-slayer'
+                    ? withXp(a, { Herblore: MAX_XP })
+                    : ['Rope', 'Shantay pass'].reduce(
+                          (x, item) => withRunes(x, item, 1),
+                          withRunes(a, 'Law rune', 130),
+                      ),
+        }));
+        const { ran, result } = await r.process();
+        return { ran, end: result.stop.kind };
     };
-
-    test('a full shelf and too few coins for one more Law: none are made', async () =>
-        expect(await played({})).toEqual(['slayer-supplies']));
-    test('a bare shelf: they are made once its waits are used up', async () =>
-        expect(await played({ soldOut: [lack], atCounter: true, bought: {} })).toEqual([
-            'slayer-supplies',
-            'slayer-supplies',
-            'slayer-supplies',
-            'slayer-laws',
-        ]));
+    test.each([0, 1])(
+        'and none made (%i talismans): Slayer and its Guild visit come next, Herblore is left to part 9',
+        async n => expect(await ranWith(0, n)).toEqual({ ran: ['slayer-supplies'], end: 'complete' }),
+    );
+    test('with 3 it is played', async () => expect((await ranWith(3, 0)).ran[0]).toBe('herblore-to-slayer'));
 });
