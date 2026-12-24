@@ -1224,26 +1224,26 @@ export const GATE_LIST: readonly CuratedGate[] = [
     no(
         'side-effect',
         'oploc2,cell_escape_window',
-        'quests/quest_desertrescue/scripts/quest_desertrescue.rs2:203',
+        'quests/quest_desertrescue/scripts/quest_desertrescue.rs2:207',
         "Bending the cell bar is a Strength roll, then the player squeezes through either way; the check read only stops a player carrying Ana's barrel.",
         '83d1dd66',
     ),
     gate(
         'oplocu,capt_siad_cell_door',
-        'quests/quest_desertrescue/scripts/quest_desertrescue.rs2:281',
+        'quests/quest_desertrescue/scripts/quest_desertrescue.rs2:285',
         'item:thcelldoorkey:held',
     ),
     no(
         'quest-window',
         'oploc2,loc_2682',
-        'quests/quest_desertrescue/scripts/quest_desertrescue.rs2:359',
+        'quests/quest_desertrescue/scripts/quest_desertrescue.rs2:363',
         "Riding the mine cart out of the camp only while Ana's rescue is set up (bit ^desertrescue_ready_rescue of %desertrescue_map_mechanisms).",
         '888cede9',
     ),
     no(
         'side-effect',
         'oploc2,touristtrap_minecart',
-        'quests/quest_desertrescue/scripts/quest_desertrescue.rs2:826',
+        'quests/quest_desertrescue/scripts/quest_desertrescue.rs2:829',
         'The mine cart between the barrel room and the mine always rides (after an agility roll); the stage check only advances the quest.',
         'b5123508',
     ),
@@ -1263,22 +1263,22 @@ export const GATE_LIST: readonly CuratedGate[] = [
         trigger =>
             gate(
                 trigger,
-                'quests/quest_desertrescue/scripts/quest_desertrescue.rs2:425',
+                'quests/quest_desertrescue/scripts/quest_desertrescue.rs2:429',
                 'item:slave_boots:worn item:slave_robe:worn item:slave_shirt:worn',
                 {
-                    why: "The mine doors open either way in slave robes (~wearing_slave_robes, quest_desertrescue.rs2:465); the guards' search takes the walker past its path bound.",
+                    why: "The mine doors open either way in slave robes (~wearing_slave_robes, quest_desertrescue.rs2:469); the guards' search takes the walker past its path bound.",
                     scan: '6468318a',
                 },
             ),
     ),
     gate(
         'oploc1,_desertrescue_minecave',
-        'quests/quest_desertrescue/scripts/quest_desertrescue.rs2:473',
+        'quests/quest_desertrescue/scripts/quest_desertrescue.rs2:477',
         'item:slave_boots:worn item:slave_robe:worn item:slave_shirt:worn quest:desertrescue>=17',
         {
             from: 'west',
             to: '0_51_147_22_7',
-            why: "Deeper into the mine from the west in slave robes from ^desertrescue_given_pineapple (quest_desertrescue.rs2:480); back in robes, or free once the quest is done. The guards' search takes the walker past its path bound.",
+            why: "Deeper into the mine from the west in slave robes from ^desertrescue_given_pineapple (quest_desertrescue.rs2:484); back in robes, or free once the quest is done. The guards' search takes the walker past its path bound.",
             stages: { 'quest:desertrescue>=17': '^desertrescue_given_pineapple' },
             scan: 'f31e7783',
         },
@@ -1286,44 +1286,44 @@ export const GATE_LIST: readonly CuratedGate[] = [
     no(
         'not-a-gate',
         'oploc1,undergroundcellgatel',
-        'quests/quest_desertrescue/scripts/quest_desertrescue.rs2:692',
+        'quests/quest_desertrescue/scripts/quest_desertrescue.rs2:695',
         'The mining camp jail: out for 15 rocks; a player is only inside when the guards throw them in.',
         'c2b89c88',
     ),
     no(
         'not-a-gate',
         'oploc1,undergroundcellgater',
-        'quests/quest_desertrescue/scripts/quest_desertrescue.rs2:692',
+        'quests/quest_desertrescue/scripts/quest_desertrescue.rs2:695',
         'The mining camp jail: out for 15 rocks; a player is only inside when the guards throw them in.',
         'c2b89c88',
     ),
     gate(
         'oploc1,undergroundniceminel',
-        'quests/quest_desertrescue/scripts/quest_desertrescue.rs2:862',
+        'quests/quest_desertrescue/scripts/quest_desertrescue.rs2:865',
         'item:thgoodminekey:held',
         { from: 'south' },
     ),
     gate(
         'oploc1,undergroundniceminer',
-        'quests/quest_desertrescue/scripts/quest_desertrescue.rs2:862',
+        'quests/quest_desertrescue/scripts/quest_desertrescue.rs2:865',
         'item:thgoodminekey:held',
         { from: 'south' },
     ),
     gate(
         'oplocu,undergroundniceminel',
-        'quests/quest_desertrescue/scripts/quest_desertrescue.rs2:870',
+        'quests/quest_desertrescue/scripts/quest_desertrescue.rs2:873',
         'item:thgoodminekey:held',
     ),
     gate(
         'oplocu,undergroundniceminer',
-        'quests/quest_desertrescue/scripts/quest_desertrescue.rs2:870',
+        'quests/quest_desertrescue/scripts/quest_desertrescue.rs2:873',
         'item:thgoodminekey:held',
     ),
     no(
         'side-effect',
         'aploc2,ttcellclimbrock1',
-        'quests/quest_desertrescue/scripts/quest_desertrescue.rs2:232',
-        'The distance check only walks the player to the foot of the rocks first (quest_desertrescue.rs2:233); the climb itself follows a yes or no choice.',
+        'quests/quest_desertrescue/scripts/quest_desertrescue.rs2:236',
+        'The distance check only walks the player to the foot of the rocks first (quest_desertrescue.rs2:237); the climb itself follows a yes or no choice.',
         '2c0e7903',
     ),
     gate('oploc1,dragonsecretdoor', 'quests/quest_dragon/scripts/crandor.rs2:18', 'quest:dragon', {
@@ -1820,7 +1820,7 @@ export const GATE_LIST: readonly CuratedGate[] = [
             scan: '8a372d2d',
         },
     ),
-    gate('oploc1,digwinch1', 'quests/quest_itexam/scripts/area_digsite.rs2:617', 'quest:itexam>=6 skill:agility:10', {
+    gate('oploc1,digwinch1', 'quests/quest_itexam/scripts/area_digsite.rs2:621', 'quest:itexam>=6 skill:agility:10', {
         to: '0_52_152_42_36',
         why: 'The winch needs ~itexam_progress at ^itexam_mineshaft_permit (area_digsite.rs2:584), a computed progress the scan does not read, and the rope tied once (a bit of the progress varp).',
         stages: { 'quest:itexam>=6': '^itexam_mineshaft_permit' },
@@ -1828,7 +1828,7 @@ export const GATE_LIST: readonly CuratedGate[] = [
     }),
     gate(
         'oplocu,digwinch1',
-        'quests/quest_itexam/scripts/area_digsite.rs2:617',
+        'quests/quest_itexam/scripts/area_digsite.rs2:621',
         'item:rope:held quest:itexam>=6 skill:agility:10',
         {
             to: '0_52_152_42_36',
@@ -1837,7 +1837,7 @@ export const GATE_LIST: readonly CuratedGate[] = [
             scan: '414015c7',
         },
     ),
-    gate('oploc1,digwinch2', 'quests/quest_itexam/scripts/area_digsite.rs2:617', 'quest:itexam>=6 skill:agility:10', {
+    gate('oploc1,digwinch2', 'quests/quest_itexam/scripts/area_digsite.rs2:621', 'quest:itexam>=6 skill:agility:10', {
         to: '0_52_152_42_36',
         why: 'The winch needs ~itexam_progress at ^itexam_mineshaft_permit, a computed progress the scan does not read, and the rope tied once; it lands as digwinch1 (@digsite_winch_teleport).',
         stages: { 'quest:itexam>=6': '^itexam_mineshaft_permit' },
@@ -1845,7 +1845,7 @@ export const GATE_LIST: readonly CuratedGate[] = [
     }),
     gate(
         'oplocu,digwinch2',
-        'quests/quest_itexam/scripts/area_digsite.rs2:617',
+        'quests/quest_itexam/scripts/area_digsite.rs2:621',
         'item:rope:held quest:itexam>=6 skill:agility:10',
         {
             to: '0_52_152_42_36',
@@ -1857,8 +1857,8 @@ export const GATE_LIST: readonly CuratedGate[] = [
     no(
         'not-a-gate',
         'oplocu,digblastbrick',
-        'quests/quest_itexam/scripts/area_digsite.rs2:714',
-        "The Dig Site's blast: compound then a tinderbox used on the bricks, a quest step that blows the player clear (area_digsite.rs2:714); not passage.",
+        'quests/quest_itexam/scripts/area_digsite.rs2:722',
+        "The Dig Site's blast: compound then a tinderbox used on the bricks, a quest step that blows the player clear (area_digsite.rs2:722); not passage.",
         'f84b615e',
     ),
     no(
@@ -2621,8 +2621,8 @@ export const GATE_LIST: readonly CuratedGate[] = [
     no(
         'quest-window',
         'oploc1,viking_bard_backstage_door',
-        'quests/quest_viking/scripts/viking_olaf.rs2:499',
-        "Backstage at the longhall only mid-way through Olaf's trial (~get_viking_olaf_progress between ^olaf_not_started and ^olaf_complete, a sub-varp the scan does not read) with the enchanted lyre; once the trial or the quest is done the bouncer keeps the player out (viking_olaf.rs2:505). Leaving is free.",
+        'quests/quest_viking/scripts/viking_olaf.rs2:503',
+        "Backstage at the longhall only mid-way through Olaf's trial (~get_viking_olaf_progress between ^olaf_not_started and ^olaf_complete, a sub-varp the scan does not read) with the enchanted lyre; once the trial or the quest is done the bouncer keeps the player out (viking_olaf.rs2:509). Leaving is free.",
         '4b958810',
     ),
     gate('oploc1,viking_seers_door2', 'quests/quest_viking/scripts/viking_peer.rs2:1036', 'item:viking_key:held', {
@@ -2719,32 +2719,32 @@ export const GATE_LIST: readonly CuratedGate[] = [
         to: '0_50_149_20_56',
     }),
     gate('oploc1,_shilo_woodengate', 'quests/quest_zombiequeen/scripts/quest_zombiequeen.rs2:104', 'quest:zombiequeen'),
-    gate('oploc1,_zqtombdoor', 'quests/quest_zombiequeen/scripts/quest_zombiequeen.rs2:1358', 'quest:zombiequeen>=12'),
+    gate('oploc1,_zqtombdoor', 'quests/quest_zombiequeen/scripts/quest_zombiequeen.rs2:1363', 'quest:zombiequeen>=12'),
     no(
         'quest-window',
         'oplocu,_zqtombdoor',
-        'quests/quest_zombiequeen/scripts/quest_zombiequeen.rs2:1408',
-        'Bones placed in the tomb door, a Shilo Village step, only until ^zombiequeen_unlocked_tombdoor (quest_zombiequeen.rs2:1408); after that Open (oploc1,_zqtombdoor) is the gate.',
+        'quests/quest_zombiequeen/scripts/quest_zombiequeen.rs2:1413',
+        'Bones placed in the tomb door, a Shilo Village step, only until ^zombiequeen_unlocked_tombdoor (quest_zombiequeen.rs2:1413); after that Open (oploc1,_zqtombdoor) is the gate.',
         '9e91bdd0',
     ),
     gate(
         'oploc1,zq_rashrocks',
-        'quests/quest_zombiequeen/scripts/quest_zombiequeen.rs2:1469',
+        'quests/quest_zombiequeen/scripts/quest_zombiequeen.rs2:1474',
         'item:zqdeadbeads:worn | quest:zombiequeen',
         { from: 'north', to: '0_45_148_48_39' },
     ),
     no(
         'not-a-gate',
         'oploc1,zqrashdolmen',
-        'quests/quest_zombiequeen/scripts/quest_zombiequeen.rs2:1514',
-        "Searching Rashiliyia's dolmen, a Shilo Village quest step: it summons Nazastarool or gives up her remains, and its only move steps the player one tile back from the dolmen (quest_zombiequeen.rs2:1545-1546); not passage.",
+        'quests/quest_zombiequeen/scripts/quest_zombiequeen.rs2:1519',
+        "Searching Rashiliyia's dolmen, a Shilo Village quest step: it summons Nazastarool or gives up her remains, and its only move steps the player one tile back from the dolmen (quest_zombiequeen.rs2:1550-1551); not passage.",
         'b64efe9a',
     ),
     no(
         'not-a-gate',
         'oploc2,zqrashdolmen',
-        'quests/quest_zombiequeen/scripts/quest_zombiequeen.rs2:1514',
-        "Searching Rashiliyia's dolmen, a Shilo Village quest step: it summons Nazastarool or gives up her remains, and its only move steps the player one tile back from the dolmen (quest_zombiequeen.rs2:1545-1546); not passage.",
+        'quests/quest_zombiequeen/scripts/quest_zombiequeen.rs2:1519',
+        "Searching Rashiliyia's dolmen, a Shilo Village quest step: it summons Nazastarool or gives up her remains, and its only move steps the player one tile back from the dolmen (quest_zombiequeen.rs2:1550-1551); not passage.",
         'b64efe9a',
     ),
     no(
@@ -2824,24 +2824,24 @@ export const GATE_LIST: readonly CuratedGate[] = [
         "Never placed: ahzarhoon_entrance turns into it for 50 ticks (quest_zombiequeen.rs2:338), and that loc's own op is the gate.",
         '644dd009',
     ),
-    gate('oploc1,zqclimbingrocks', 'quests/quest_zombiequeen/scripts/quest_zombiequeen.rs2:532', 'skill:agility:15', {
+    gate('oploc1,zqclimbingrocks', 'quests/quest_zombiequeen/scripts/quest_zombiequeen.rs2:531', 'skill:agility:15', {
         from: 'east',
         why: "Checked from the east only; the scan's side for it also names the loc's far tile.",
         scan: 'e6e52948',
     }),
     gate(
         'oploc2,zqrocks',
-        'quests/quest_zombiequeen/scripts/quest_zombiequeen.rs2:624',
+        'quests/quest_zombiequeen/scripts/quest_zombiequeen.rs2:625',
         [
             [
-                'other:read the tattered scroll (bit ^zq_read_tattered_scroll of %zq_map_mechanisms, set at quests/quest_zombiequeen/scripts/quest_zombiequeen.rs2:871)',
+                'other:read the tattered scroll (bit ^zq_read_tattered_scroll of %zq_map_mechanisms, set at quests/quest_zombiequeen/scripts/quest_zombiequeen.rs2:872)',
                 'skill:agility:32',
             ],
             ['quest:zombiequeen', 'skill:agility:32'],
         ],
         {
             to: '0_43_146_8_45',
-            why: 'The crawl-way shows only once the tattered scroll is read (quest_zombiequeen.rs2:620), a bit of %zq_map_mechanisms the quest sets and never clears; the scan does not read testbit. Doing the quest reads it. The gated move is the teleport into the tomb (quest_zombiequeen.rs2:648); the crossing the scan also sees is the failed squeeze, which puts the player back (quest_zombiequeen.rs2:630-639).',
+            why: 'The crawl-way shows only once the tattered scroll is read (quest_zombiequeen.rs2:621), a bit of %zq_map_mechanisms the quest sets and never clears; the scan does not read testbit. Doing the quest reads it. The gated move is the teleport into the tomb (quest_zombiequeen.rs2:649); the crossing the scan also sees is the failed squeeze, which puts the player back (quest_zombiequeen.rs2:631-640).',
             scan: '7f1981be',
         },
     ),
@@ -2878,8 +2878,8 @@ export const GATE_LIST: readonly CuratedGate[] = [
     no(
         'not-a-gate',
         'oploc2,zqtableraft',
-        'quests/quest_zombiequeen/scripts/quest_zombiequeen.rs2:660',
-        'Making a ladder, raft or pole vault from the table, a Shilo Village quest step (quest_zombiequeen.rs2:665); not passage.',
+        'quests/quest_zombiequeen/scripts/quest_zombiequeen.rs2:661',
+        'Making a ladder, raft or pole vault from the table, a Shilo Village quest step (quest_zombiequeen.rs2:666); not passage.',
         '7e9b0fbc',
     ),
     // tutorial/, macro events/

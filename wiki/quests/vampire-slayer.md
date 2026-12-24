@@ -19,7 +19,7 @@ Ability to defeat a level 34 Vampire (Count Draynor).
 
 ## Rewards
 
-- 4,825 Attack XP base, 120,625 at the local 25x rate (`quest_vampire.rs2:42`) [v 2026-10-24 questw1 local]
+- 4,825 Attack XP base, 120,625 at the local 25x rate (`quest_vampire.rs2:46`) [v 2026-10-24 questw1 local]
 
 ## Walkthrough
 
