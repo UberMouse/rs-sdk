@@ -212,7 +212,6 @@ const haroldsDoor = (name: string, when: Cond) =>
 
 export default questSteps(ID, {
     name: 'death-plateau',
-    spells: false, // on foot until a cast here has been played (conductor/docs/plans.md)
     description:
         'Death Plateau: Denulth, Eohric, Harold (ale, dice for the IOU), the stone-ball door puzzle, Saba, Tenzing, Dunstan (spiked boots), the secret path, Denulth.',
     fails: { retryUnhurt: 3 },
@@ -324,10 +323,9 @@ export default questSteps(ID, {
             [notStarted, '!Bread', (v: PlanView) => (v.bank(BREAD) ?? 0) > 0],
             { optionalItems: [BREAD] },
         ),
-        // A long way off the bot casts Falador Teleport when it holds the runes and it is the shorter way.
+        // A long way off the walk casts on the route's leave alone, which keeps the Law runes of later legs.
         go('to-denulth', { x: 2897, z: 3530, level: 0 }, [notStarted, not(within(2897, 3530, 60))], {
             tol: 5,
-            p: { spells: true },
         }),
         // What is short of the ten bread Tenzing takes, until he has: the Ardougne baker's stall sells them (12 gp). It holds
         // ten, one back in 100 ticks, and the square is full of players: each visit takes what is there or waits for a loaf,

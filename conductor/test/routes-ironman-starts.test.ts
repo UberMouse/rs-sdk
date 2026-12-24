@@ -21,6 +21,7 @@ import {
     routeView,
     runRoute,
     taskLegPlan,
+    untilOf,
 } from '../lib/route';
 import { memoryDeaths } from '../lib/deaths';
 import { coinsMissing } from '../lib/purse';
@@ -308,9 +309,18 @@ describe('coins already spent, or not to be had, are not asked for again', async
     describe('the teleport runes once Magic came late', () => {
         const late: Account = { levels: { Magic: 67, Agility: 99 }, pack: { Coins: 3_780 } };
 
-        test('a restart goes to the late visit, which earns nothing', () => {
-            expect(first(late)).toBe('guild-runes-teleport-late');
-            expect(earns(leg('guild-runes-teleport-late'), late)).toBe(0);
+        test('a restart goes to the visit first, before the quests of part 3, and earns nothing for it', () => {
+            expect(first(late)).toBe('guild-runes-teleport');
+            for (const visit of ['guild-runes-teleport', 'guild-runes-teleport-late'])
+                expect(earns(leg(visit), late)).toBe(0);
+        });
+        test.each([
+            ['below Magic 66', { levels: { Magic: 65, Agility: 99 } }],
+            ['on the course', { levels: { Magic: 67, Agility: 60 } }],
+            ['with a Law rune left', { pack: { Coins: 3_780, 'Law rune': 1 } }],
+            ['with no coins for one', { pack: { Coins: 139 } }],
+        ])('%s it goes to neither', (_, o) => {
+            expect(first({ ...late, ...o })).not.toStartWith('guild-runes');
         });
         test('in the usual order the first visit is due, with the coins for an emptied shelf', () => {
             const early: Account = { ...late, levels: { Magic: 66, Agility: 1 } };
@@ -362,9 +372,68 @@ describe('coins already spent, or not to be had, are not asked for again', async
         });
         const left = (pack: number, bank: number) =>
             first({ ...late, pack: pack ? { Coins: pack } : {}, bank: bank ? { Coins: bank } : {} });
-        test('a purse under one Law rune has no visit to make, in the pack or the bank', () => {
-            expect([left(0, 0), left(39, 0), left(20, 19)]).toEqual(Array(3).fill('knights-sword'));
-            expect([left(40, 0), left(0, 40), left(20, 20)]).toEqual(Array(3).fill('guild-runes-teleport-late'));
+        /** Magic late and the earning legs before it done: from there each coin of a later leg is kept. */
+        const purse = (pack: number, bank: number): Account => ({
+            levels: { ...late.levels, Thieving: 99, Fishing: 99, Cooking: 99 },
+            pack: pack ? { Coins: pack } : {},
+            bank: bank ? { Coins: bank } : {},
+        });
+        // knights-sword's 100 coins are kept
+        test('a purse under one Law rune, less the later legs, has no visit to make, in the pack or the bank', () => {
+            expect([left(0, 0), left(40, 0), left(139, 0), left(0, 139), left(70, 69)]).toEqual(
+                Array(5).fill('knights-sword'),
+            );
+            expect([left(140, 0), left(0, 140), left(70, 70)]).toEqual(Array(3).fill('guild-runes-teleport'));
+        });
+        describe('through the full route, Rune Mysteries not begun', () => {
+            const visit = leg('guild-runes-teleport');
+            const rest = def.legs.slice(def.legs.indexOf(visit));
+            const VISITS = [visit.name, 'guild-runes-teleport-late'];
+            const due = (a: Account) => VISITS.filter(n => !untilOf(def.legs, leg(n))(on(a)));
+            /** The first legs a run plays, whatever they come to. */
+            const plays = async (a: Account) => {
+                const ran: string[] = [];
+                const play = (lr: LegRun) => {
+                    ran.push(lr.prepFor ?? lr.leg.name);
+                    return Promise.resolve({
+                        task: 'plan:x',
+                        runId: 'r',
+                        status: 'failed',
+                        reason: 'stub',
+                        xpGained: {},
+                        phases: [],
+                        recent: [],
+                    } as unknown as PlanResult);
+                };
+                await runRoute(
+                    { name: 'rest', legs: rest },
+                    {
+                        bot: 't',
+                        stops: [],
+                        plan: spec => plans.get(spec)!.def,
+                        readState: () => on(a).state,
+                        bank: new Map(Object.entries(a.bank ?? {})),
+                        runPrep: play,
+                        runLeg: play,
+                        appendJournal: () => {},
+                    },
+                );
+                return ran;
+            };
+
+            test("40 coins are the later legs', so neither visit is due and the route goes on", async () => {
+                expect(nextLeg(rest, on(purse(40, 0))).pending[0]!.name).not.toBe(visit.name);
+                expect([due(purse(40, 0)), due(purse(0, 40))]).toEqual([[], []]);
+                expect((await plays(purse(40, 0)))[0]).not.toBe(visit.name);
+            });
+            test('due from one Law rune over what the later legs need, pack and bank together', () => {
+                const { keep } = pursePlanned(def.legs, visit, on(purse(40, 0)))!;
+                expect(keep).toBeGreaterThanOrEqual(150);
+                expect(due(purse(keep + 39, 0))).toEqual([]);
+                expect(due(purse(40, keep - 1))).toEqual([]);
+                for (const a of [purse(keep + 40, 0), purse(0, keep + 40), purse(40, keep)])
+                    expect(due(a)).toContain(visit.name);
+            });
         });
         test('a bank not seen yet leaves the visit undecided, so the route opens it', () => {
             const { until } = leg('guild-runes-teleport-late');
