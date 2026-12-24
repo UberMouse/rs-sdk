@@ -75,6 +75,7 @@ const view = (o: Opts): PlanView => {
             interface: { isOpen: false },
             modalOpen: false,
             skills: [{ name: 'Prayer', level: 84, baseLevel: 84, xp: 0 }],
+            prayers: { activePrayers: [], prayerPoints: 84, prayerLevel: 84 },
         },
     } as unknown as PlanView;
 };
@@ -209,7 +210,13 @@ describe('eadgars-ruse stronghold', () => {
         const troll = { ...o, journal: 'The Troll Cook told me the key to the storeroom is in a fake bottom' };
         expect(active(troll)).toContain('drawers-open');
         const open = view(troll);
-        const drawers = { name: 'Kitchen Drawers', x: 2852, z: 10049, optionsWithIndex: [{ text: 'Search' }] };
+        const drawers = {
+            name: 'Kitchen Drawers',
+            x: 2852,
+            z: 10049,
+            options: ['Search'],
+            optionsWithIndex: [{ text: 'Search' }],
+        };
         (open.state as { nearbyLocs: unknown[] }).nearbyLocs = [drawers];
         expect(phase('drawers-open').when!(open)).toBe(false);
         expect(phase('drawers-search').when!(open)).toBe(true);
