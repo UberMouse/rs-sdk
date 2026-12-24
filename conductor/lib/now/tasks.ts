@@ -191,6 +191,10 @@ export const TASK_ROWS: Readonly<Record<string, TaskRow>> = {
         made: { skill: 'Smithing', unit: 'made', thing: ['piece', 'pieces'] },
         uses: p => (p.mode === 'smelt' ? / ore$|^Coal$/i : new RegExp(`^${nameOf(p.bar)} bar$`, 'i')),
     },
+    'cast-pen': {
+        doing: (p, at) => `Casting spells at ${nameOf((p.targets as string[] | undefined)?.[0])}s${at}`,
+        made: { skill: 'Magic', unit: 'casts', thing: ['cast', 'casts'] },
+    },
     'spell-items': {
         doing: p => `Casting ${spell(p.spell)} on ${nameOf(p.item)}`,
         made: { skill: 'Magic', unit: 'casts', thing: ['cast', 'casts'] },
