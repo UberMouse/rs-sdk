@@ -2,6 +2,7 @@
 // courting in one go, beside the King: Princess Astrid by a man, Prince Brand by a woman, as the King's first talk says.
 // Then the peace, three times over to Etceteria, and the people's approval by weeding. Nothing shows how far the
 // courting is but what is said: a wrong answer costs nothing, so a restart talks and listens.
+import type { TeleportName } from '@conductor/actions/teleport';
 import { exact } from '@conductor/lib/intents';
 import type { PlanView } from '@conductor/lib/plan';
 import { topUp } from '@conductor/plans/lib/phases';
@@ -36,6 +37,8 @@ import {
     written,
 } from '@conductor/plans/lib/quest-steps';
 import emote from '@conductor/tasks/emote';
+import journal from '@conductor/tasks/journal';
+import teleport from '@conductor/tasks/teleport';
 import weed from '@conductor/tasks/weed';
 
 const ID = 'misc';
@@ -56,19 +59,28 @@ const [AWFUL, GOOD, TREATY, NIB, PEN] = ['Awful anthem', 'Good anthem', 'Treaty'
 const SICKLE = /^(iron|silver) sickle$/i;
 
 // ---- how far the quest is ----
-/** What the journal says from each stage on (misc_journal.rs2), and what shows in the run that it is reached. */
-const STAGES: readonly [journal: RegExp, seen: Cond][] = [
-    [/I offered to become the new ruler/i, saidPage(/one may not become ruler of the kingdom if one is not part/i)],
-    [/I talked to Queen Sigrid/i, saidPage(/go ask him to officially recognise Etceteria/i)],
-    [/I talked to King Vargas/i, saidPage(/convince her there are better anthems/i)],
-    [/I need to find a bard|composed an anthem/i, saidPage(/I'll see what I can do, Your Majesty/i)],
-    [/Prince Brand composed an anthem/i, any(AWFUL, GOOD)],
-    [/Advisor Ghrim made a better version/i, inv(GOOD).some],
-    [/Queen Sigrid gave me the treaty/i, saidPage(/Here is a treaty declaring/i)],
-    [/I gave the King the treaty/i, saidPage(/find a pen large enough for me to hold/i)],
-    [/I gave the King the giant pen/i, saidPage(/I sign the end of the rivalry/i)],
+/**
+ * What the journal says from each stage on (misc_journal.rs2), what shows in the run that it is reached, and the talk that
+ * brings it: the courting is long, and what was said before it is forgotten by its end.
+ */
+const STAGES: readonly [journal: RegExp, seen: Cond, by?: string][] = [
+    [
+        /I offered to become the new ruler/i,
+        saidPage(/one may not become ruler of the kingdom if one is not part/i),
+        'king',
+    ],
+    [/I talked to Queen Sigrid/i, saidPage(/go ask him to officially recognise Etceteria/i), 'queen-peace'],
+    [/I talked to King Vargas/i, saidPage(/convince her there are better anthems/i), 'king-anthem'],
+    [/I need to find a bard|composed an anthem/i, saidPage(/I'll see what I can do, Your Majesty/i), 'queen-bard'],
+    [/Prince Brand composed an anthem/i, any(AWFUL, GOOD), 'brand'],
+    [/Advisor Ghrim made a better version/i, inv(GOOD).some, 'ghrim'],
+    [/Queen Sigrid gave me the treaty/i, saidPage(/Here is a treaty declaring/i), 'queen-treaty'],
+    [/I gave the King the treaty/i, saidPage(/find a pen large enough for me to hold/i), 'king-treaty'],
+    [/I gave the King the giant pen/i, saidPage(/I sign the end of the rivalry/i), 'king-pen'],
 ];
-const reached = STAGES.map(([journal, seen]) => any(written(ID, journal), seen));
+const reached = STAGES.map(([line, seen, by]) =>
+    any(written(ID, line), seen, v => by !== undefined && v.timesDone(by) > 0),
+);
 /** 0 not begun, 1 off to the Queen, 2 the King, 3 the Queen, 4 a bard, 5 Ghrim, 6 the Queen, 7 the treaty, 8 a pen, 9 signed. */
 const stageOf = (v: PlanView) => reached.findLastIndex(r => r(v)) + 1;
 const at =
@@ -227,6 +239,10 @@ const KING = who('King Vargas', [2501, 3859, 3, 1]);
 const QUEEN = who('Queen Sigrid', [2612, 3877, 3, 1]);
 const GHRIM = who('Advisor Ghrim', [2499, 3857, 3, 1]);
 const BRAND = who('Prince Brand', [2502, 3852, 4, 1]);
+/** From Camelot to the boat. */
+const coast = inBox(2590, 2800, 3440, 3730);
+const CAMELOT: TeleportName = 'camelot';
+const canCamelot: Cond = v => v.level('Magic') >= 45 && v.inv('Law rune') >= 1 && v.inv('Air rune') >= 5;
 const GARDEN = { x: 2527, z: 3851, radius: 6 };
 
 // ---- what is still to be had ----
@@ -274,6 +290,8 @@ const kit = (name: string, when: Cond[]) =>
         v => ({
             keep: [
                 'Coins',
+                'Law rune',
+                'Air rune',
                 ...BOWS,
                 ...CAKES,
                 ...RINGS,
@@ -290,6 +308,8 @@ const kit = (name: string, when: Cond[]) =>
             ],
             take: [
                 topUp('Coins', 150),
+                topUp('Law rune', 1),
+                topUp('Air rune', 5),
                 // What the King, the Queen and Ghrim ask for; a treaty in the bank keeps the Queen from another.
                 ...(begun(ID)(v) ? [AWFUL, GOOD, TREATY, NIB, PEN].map(i => topUp(i, 1)) : []),
                 ...(wantsNib(v) ? [topUp('Iron bar', 1)] : []),
@@ -297,7 +317,7 @@ const kit = (name: string, when: Cond[]) =>
             ],
         }),
         when,
-        { retry: 3, optionalItems: [AWFUL, GOOD, TREATY, NIB, PEN] },
+        { retry: 3, optionalItems: ['Law rune', 'Air rune', AWFUL, GOOD, TREATY, NIB, PEN] },
     );
 /** Asked right after the bank: wanted, not held, and the bank has none either. */
 const had = (wanted: Cond, names: readonly string[]) =>
@@ -328,14 +348,28 @@ export default questSteps(ID, {
         { item: LOGS, label: 'logs of any kind' },
         { item: 'Coins', count: 100 },
         { item: 'Silver sickle', optional: true },
+        { item: 'Law rune', optional: true },
+        { item: 'Air rune', count: 5, optional: true },
     ],
     needsUnless: begun(ID),
     progress: v => [stageOf(v), wed(v), ...SUITS.map(c => c.progress(v)), v.inv(PEN)].join(' '),
     steps: [
         readJournal(ID, 'king'),
+        // Whom to court, for the whole of a run: the King's words are forgotten before the courting ends.
+        task(
+            'whom',
+            journal,
+            { quest: ID },
+            [did('king').some, v => v.journalAge(ID) === undefined, did('whom').none],
+            { skip: 3 },
+        ),
         // Which bow, cake, ring and logs the bank has is known once it was open.
         kit('gifts', [just('kit'), v => choices(v).length > 0]),
         kit('kit', [any(all(not(island), short), all(island, lacking)), did('kit').lt(5)]),
+        // The boat is north of it. On foot without the runes.
+        task('north', teleport, { spell: CAMELOT }, [not(island), not(coast), canCamelot, not(just('north'))], {
+            skip: 3,
+        }),
         talk('sail', who('Sailor', [2629, 3693, 3]), not(island), {
             ch: ["Let's go"],
             until: island,

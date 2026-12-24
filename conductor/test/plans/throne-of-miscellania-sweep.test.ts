@@ -7,6 +7,7 @@ import { offContent } from './paper-content';
 import {
     type Act,
     bankBy,
+    count,
     dead,
     eachBanked,
     eachLost,
@@ -222,7 +223,7 @@ const weeds: Act<Bits> = (w, p) => {
     if (!w.worn.includes('iron_sickle')) throw new Error('You need a sickle to weed this herb.');
     w.bits.approval = Math.min(127, w.bits.approval + (p['count'] as number));
 };
-const OBJS: Record<string, string> = { Coins: 'coins' };
+const OBJS: Record<string, string> = { Coins: 'coins', 'Law rune': 'lawrune', 'Air rune': 'airrune' };
 /** Enough of each for the deaths of a sweep. */
 const STOCK = ['shortbow', 'cake', 'gold_ring', 'iron_bar', 'logs'].flatMap(i => [i, i, i]);
 const [KING, QUEEN, GHRIM] = [
@@ -248,7 +249,7 @@ const banks: Act<Bits> = bankBy(asked => (OBJS[asked] ? [OBJS[asked]] : []));
 const quest: PaperQuest<Bits> = {
     plan,
     id: 'misc',
-    levels: { Herblore: 46 },
+    levels: { Herblore: 46, Magic: 88 },
     others: () => ({ hero: 'done', viking: 'done' }),
     tab: b => (b.stage === 0 ? 'none' : b.stage === 10 ? 'done' : 'started'),
     // misc_journal.rs2: what is struck out stays, the marriage's line is the last
@@ -282,6 +283,18 @@ const quest: PaperQuest<Bits> = {
     acts: {
         gifts: banks,
         kit: banks,
+        north: w => {
+            for (const [rune, n] of [
+                ['lawrune', 1],
+                ['airrune', 5],
+            ] as const) {
+                const left = count(w, rune) - n;
+                if (left < 0) throw new Error(`no ${rune}`);
+                take(w, rune);
+                if (left) w.pack.push(`${rune}:${left}`);
+            }
+            w.at = [2757, 3478, 0];
+        },
         sail: w => {
             if (onIsland(w)) throw new Error('there already');
             w.at = [2580, 3845, 0];
