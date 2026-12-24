@@ -123,7 +123,8 @@ const unicornDead = any(stageIn(ID, 'upass_killed_unicorn', 'upass_defeated_iban
 const doorOpen = any(stageIn(ID, 'upass_entered_main_area', 'upass_defeated_iban'), cavern);
 const metNilhoof = stageIn(ID, 'upass_spoken_nilhoof', 'upass_defeated_iban');
 const hasDoll = stageIn(ID, 'upass_found_doll', 'upass_defeated_iban');
-const ibanDead = stageIs(ID, 'upass_defeated_iban');
+/** The cave he throws the bot into proves it too: a journal read in his last words is a stage behind. */
+const ibanDead = any(stageIs(ID, 'upass_defeated_iban'), outCave, did('koftik-out').some);
 
 // --- the doll's four parts: rubbed in this run, or in the journal ---
 const bloodWritten = written(ID, /killed the huge blood-drinking spider/);

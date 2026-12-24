@@ -149,6 +149,10 @@ describe('underground-pass: Iban', () => {
 
     test('out with Koftik and to the king', () => {
         expect(next({ at: 'outCave', stage: 9 })).toBe('koftik-out');
+        // restarted in Iban's last words: the journal was read before the fall
+        const read = { stage: 8, also: [], age: 0 };
+        expect(next({ at: 'outCave', stage: 9, read })).toBe('koftik-out');
+        expect(next({ at: 'entrance', stage: 9, read, done: ['koftik-out'] })).toBe('leave');
         expect(next({ at: 'entrance', stage: 9 })).toBe('leave');
         expect(next({ at: 'caveMouth', stage: 9 })).toBe('lathas-end');
         expect(next({ at: 'lumbridge', stage: 9 })).toBe('lathas-end');
