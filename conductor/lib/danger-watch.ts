@@ -31,7 +31,7 @@ export const DANGER_HP_FRACTION = 0.4;
  */
 export const DANGER_MIN_TICKS = 10;
 /** A tick this long ago or less, with more HP than now, counts as "losing HP". */
-export const DANGER_LOSS_TICKS = 10;
+const DANGER_LOSS_TICKS = 10;
 /** Ticks a poison message keeps the bot poisoned (it prints nothing when the poison ends). */
 export const DANGER_POISON_TICKS = 100;
 /** Ticks the danger must be absent for the episode to end, so a flicker of `inCombat` does not start a second one. */
@@ -57,14 +57,14 @@ export interface DangerSample {
     z: number;
 }
 
-export interface DangerOptions {
+interface DangerOptions {
     /** HP fraction of max at or below which a sample is low; default DANGER_HP_FRACTION. */
     fraction?: number;
     /** Danger ticks needed in an episode; default DANGER_MIN_TICKS. */
     minTicks?: number;
 }
 
-export interface DangerEpisode {
+interface DangerEpisode {
     /** Tick the danger started, and the tick and time it became a finding; the rest is as of its latest danger sample. */
     startTick: number;
     tick: number;

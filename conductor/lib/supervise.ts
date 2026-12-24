@@ -47,7 +47,7 @@ export interface BotStatus {
     controllers: number;
 }
 
-export interface SuperviseDeps {
+interface SuperviseDeps {
     now(): number;
     sleep(ms: number): Promise<void>;
     status(): Promise<BotStatus | null>;
@@ -73,7 +73,7 @@ export interface SuperviseDeps {
     stopped(): boolean;
 }
 
-export interface SuperviseOptions {
+interface SuperviseOptions {
     /** No state from the client for this long: it hangs. */
     hangMs: number;
     pollMs?: number;
@@ -91,7 +91,7 @@ export const UNANSWERED_BACKOFF_MS = [60_000, 2 * 60_000, 5 * 60_000, 10 * 60_00
  * in the world and a tick counts, and longer for a server that is down, which needs no knocking and costs no playtime.
  */
 export const LINE_DOWN_WAIT_MS = 5_000;
-export const lineDownWait = (downMs: number): number =>
+const lineDownWait = (downMs: number): number =>
     downMs < 60_000 ? LINE_DOWN_WAIT_MS : downMs < 10 * 60_000 ? Math.min(30_000, downMs / 6) : 60_000;
 /** A login the server was asked for and that did not hold: refused with `code`, or cut off (null). */
 export class LoginRefused extends Error {

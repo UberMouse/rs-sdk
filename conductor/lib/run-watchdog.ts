@@ -2,6 +2,23 @@
 // clock, no files; `now` is a time on the logs' own clock (events carry wall-clock `t` in ms), so a finished log
 // can be checked as of any moment of it. conductor/tools/watchdog.ts reads the files and prints the findings.
 //
+// What watches a run, from the inside out:
+//   who                      started by               looks at                        and then
+//   the stuck window         engine.ts, each task     nothing changes at all          the run ends `stuck`
+//     (stuck-window.ts)        run                      (tile, XP, pack, Hitpoints)
+//   the gain watch           run-task.ts, one a       no XP, quest or item gained     NO-GAIN lines; plan/runner.ts ends the plan
+//     (gain-watch.ts)          process                  for NO_GAIN_TICKS               `no-gain`, a route asks for a new login once
+//   THIS, on the run's own   plan-leg.ts, each plan   the signals below, each         WATCHDOG lines in the output, the log and the
+//     log (live-watchdog.ts)   run                      minute                          RESULT; the run goes on
+//   the same from outside    an agent, by hand        the signals, and a run that     the lines on its own output; with
+//     (tools/watchdog.ts)                               died without a RESULT           --exit-on-finding it ends and so wakes its agent
+//   the supervisor           a person, an agent or    the client's silence; every     starts client and route again; wakes the session
+//     (tools/supervise.ts)     run-host.ts              line the route prints           that conducts on a WATCHDOG line (wake.ts)
+//   the host's check         a systemd timer, each    the run and its processes,    messages to a person (run-alarm.ts)
+//     (tools/run-host.ts)      minute                   supervise.log, the disk
+// A run that lives and earns far slower than planned is `lowrate` here: by way of the supervisor it wakes the conductor by itself.
+// area-watch.ts is none of these: a task that waits notes there what stood outside its area, for its own result.
+//
 // Eleven signals, each a way a run can be busy and still not get anywhere:
 //   loop     the last phase runs repeat a cycle of at most LOOP_MAX_PERIOD phases, LOOP_MIN_REPEATS times, over at
 //            least LOOP_MIN_MS, and the plan's progress did not move over them

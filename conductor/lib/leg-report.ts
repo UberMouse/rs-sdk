@@ -5,8 +5,8 @@ import { type LegPace, legFigure, type Mark, PACE_REFERENCE, type PaceReference,
 import { BANK_TASKS, IDLE_TASKS, TRAVEL_TASKS } from './time-share';
 
 /** A leg is said when it took this many ticks more than its figure, and REPORT_SHARE of the figure more. */
-export const REPORT_TICKS = 250;
-export const REPORT_SHARE = 0.15;
+const REPORT_TICKS = 250;
+const REPORT_SHARE = 0.15;
 
 /** Where a leg's ticks went. */
 export interface LegParts {
@@ -121,7 +121,7 @@ export const addParts = (a: LegParts, b: LegParts): LegParts => ({
     failed: a.failed + b.failed,
     work: a.work + b.work,
 });
-export const totalOf = (p: LegParts): number => PARTS.reduce((n, k) => n + p[k], 0);
+const totalOf = (p: LegParts): number => PARTS.reduce((n, k) => n + p[k], 0);
 
 export interface EndedLeg {
     leg: string;

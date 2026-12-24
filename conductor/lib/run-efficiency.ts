@@ -72,9 +72,9 @@ function trips(events: LogEvent[]): Trip[] {
 /** Pieces of food a trip must take before what comes back says anything. */
 const FOOD_MIN = 6;
 /** This much of the food back at the bank, or more, is a trip that ended too early. */
-export const FOOD_UNUSED = 0.5;
+const FOOD_UNUSED = 0.5;
 /** Walking and banking took this much of the trip, or more. */
-export const AWAY_SHARE = 0.5;
+const AWAY_SHARE = 0.5;
 
 interface FoodTrip {
     took: number;

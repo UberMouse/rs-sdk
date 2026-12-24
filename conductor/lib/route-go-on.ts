@@ -59,7 +59,7 @@ export interface GoOn {
 }
 
 /** What the route's run lends `playOn`. */
-export interface GoOnRun {
+interface GoOnRun {
     goOn: GoOn;
     choice: LegChoice;
     deaths: DeathBook;

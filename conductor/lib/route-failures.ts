@@ -13,7 +13,7 @@ import { runsDir } from './run-cli';
 import { errMessage } from './util';
 
 /** What the file holds: route name, then row name, to its record. */
-export type RouteFailuresFile = Record<string, Record<string, LegFailure>>;
+type RouteFailuresFile = Record<string, Record<string, LegFailure>>;
 
 export const routeFailuresPath = (bot: string): string => join(runsDir(bot), 'route-failures.json');
 

@@ -88,7 +88,7 @@ export function readReference(file: string, say: (line: string) => void = consol
         return { legs: {}, kinds: {} };
     }
 }
-export const PACE_FILE = join(import.meta.dir, 'leg-pace.json');
+const PACE_FILE = join(import.meta.dir, 'leg-pace.json');
 export const PACE_REFERENCE = readReference(PACE_FILE);
 
 /** A point of the run: ticks since the piece's first try began, and the account's XP by skill (or what was gained, where that is not known). */
@@ -213,7 +213,7 @@ export function marksOf(
 }
 
 /** What a piece is held to: the ticks it should take from one amount of XP to another, and what the figure is. */
-export interface Expectation {
+interface Expectation {
     /** `Slayer`, `Fishing and Cooking`. */
     what: string;
     skills: readonly string[];
@@ -229,7 +229,7 @@ export interface Expectation {
 }
 
 /** `e` for marks that begin at `start`: where the account's XP was not known there, they hold what was gained, and it is taken to have begun where the figure does. */
-export const fromStart = (e: Expectation, start: Mark): Expectation => {
+const fromStart = (e: Expectation, start: Mark): Expectation => {
     const at = e.begins ?? 0;
     if (at === 0 || e.skills.some(k => start.xp[k] !== undefined)) return e;
     return { ...e, ticks: (a, b) => e.ticks(at + a, at + b) };
@@ -506,7 +506,7 @@ export function legFigure(leg: string, runs: readonly LegPace[], from: Mark, to:
     return middle(each, x => -x.ticks);
 }
 
-export interface PaceArgs {
+interface PaceArgs {
     plan: string;
     events: readonly LogEvent[];
     /** The running phase's own log. */

@@ -174,7 +174,7 @@ function lastTickWriter(path: string, warn: (msg: string) => void) {
 }
 
 /** What the recorder reads of the SDK. */
-export interface BankSource {
+interface BankSource {
     getState(): BotWorldState | null;
     onStateUpdate(listener: (s: BotWorldState) => void): () => void;
 }

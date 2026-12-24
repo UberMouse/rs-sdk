@@ -62,7 +62,7 @@ export function routeWarnings(
 }
 
 /** One leg's row of a `--check`: whether what its plan gates on holds on the state now. */
-export interface RouteCheckRow {
+interface RouteCheckRow {
     leg: string;
     plan: string | null;
     /** `skipped` (its until met, a `skip` leg, before `--from`) or `pending`. */

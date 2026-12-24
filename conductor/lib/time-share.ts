@@ -14,8 +14,8 @@ import { type LogEvent, tasksOf, xpGainedOf } from './run-logs';
 import { BASE_TICK_MS, logTickMs } from './tick-rate';
 import { LONG_LEG_TICKS } from './detour';
 
-export const SHARE_KINDS = ['work', 'travel', 'bank', 'idle'] as const;
-export type ShareKind = (typeof SHARE_KINDS)[number];
+const SHARE_KINDS = ['work', 'travel', 'bank', 'idle'] as const;
+type ShareKind = (typeof SHARE_KINDS)[number];
 
 /** Ticks by kind. */
 export type TimeShare = Record<ShareKind, number>;
@@ -33,9 +33,9 @@ export const BANK_TASKS: ReadonlySet<string> = new Set(['bank', 'shop']);
 export const IDLE_TASKS: ReadonlySet<string> = new Set(['wait']);
 
 /** A plan whose travel and bank share is at least this is travel-bound. */
-export const TRAVEL_BOUND_SHARE = 0.5;
+const TRAVEL_BOUND_SHARE = 0.5;
 /** ...and only when it ran at least this many ticks (a short walk to a bank is not a finding). */
-export const TRAVEL_BOUND_MIN_TICKS = 300;
+const TRAVEL_BOUND_MIN_TICKS = 300;
 
 export const emptyShare = (): TimeShare => ({ work: 0, travel: 0, bank: 0, idle: 0 });
 
@@ -76,7 +76,7 @@ export function runTicks(e: LogEvent, tickMs: number): number {
     return typeof e.durationMs === 'number' ? Math.round(e.durationMs / (tickMs || BASE_TICK_MS)) : 0;
 }
 
-export interface PhaseShare {
+interface PhaseShare {
     phase: string;
     task: string;
     runs: number;

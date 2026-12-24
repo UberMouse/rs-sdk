@@ -15,7 +15,7 @@ import { errMessage } from './util';
 import { dangerNow, watchLogs } from './watch-logs';
 
 /** How often the live watchdog checks the plan's log (wall clock, as the external tool's --interval). */
-export const LIVE_WATCHDOG_INTERVAL_MS = 60_000;
+const LIVE_WATCHDOG_INTERVAL_MS = 60_000;
 /** Game minutes between digests unless `--digest-every` says otherwise. */
 export const DEFAULT_DIGEST_EVERY_MIN = 10;
 
@@ -23,7 +23,7 @@ export const DEFAULT_DIGEST_EVERY_MIN = 10;
 export const digestHead = (bot: string, leg?: string): string =>
     leg === undefined ? `DIGEST ${bot}` : `DIGEST ${bot} leg ${leg}`;
 
-export interface LiveWatchdogOptions {
+interface LiveWatchdogOptions {
     bot: string;
     /** The plan's log file, written as the run goes. */
     planFile: string;

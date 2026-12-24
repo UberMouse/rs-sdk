@@ -7,7 +7,7 @@ import { replaceFile } from './kept-file';
 import { runsDir } from './run-cli';
 
 /** What the file holds. */
-export type RouteStatusFile = (RouteStatusUpdate | RouteEndStatus) & {
+type RouteStatusFile = (RouteStatusUpdate | RouteEndStatus) & {
     pid: number;
     /** When it was written, ISO: with `pid` alive, how a reader tells a live route's `running` from a dead one's. */
     updatedAt: string;

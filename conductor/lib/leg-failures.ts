@@ -120,7 +120,7 @@ export const UNTIL_UNMET = 'until-unmet';
 const DRIFTING_READS = /^(x|z|hp|state\.)/;
 
 /** A prep's unmet `until` against `v`: the pack's contents and what the predicate read, for LegFailure.unmet. */
-export function unmetUntil(until: Predicate, v: PlanView): { state: string; detail: string } {
+function unmetUntil(until: Predicate, v: PlanView): { state: string; detail: string } {
     const reads: Reads = {};
     // not `known`: its probing of the view would be noted as reads
     until(recordReads(v, reads));

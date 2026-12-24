@@ -17,7 +17,7 @@ export const REPORTS_GAP_MS = 60 * 60_000;
 export const WAKE_RETRY_MS = 60_000;
 /** The lines of each sort a message holds, the latest: what came before them is in supervise.log. */
 export const WAKE_LINES = 6;
-export const REPORT_LINES = 15;
+const REPORT_LINES = 15;
 /** The lines of each sort that are kept while nobody can be reached: the latest. */
 export const KEPT_LINES = 40;
 const LINE_CHARS = 500;

@@ -12,7 +12,7 @@ import { BASE_TICK_MS, logTickMs } from './tick-rate';
 const FIRST_STATE_BYTES = 32 * 1024;
 
 /** The XP by skill in the first state of a phase's recording; undefined while there is none to read. */
-export function firstXp(phaseLogFile: string): Record<string, number> | undefined {
+function firstXp(phaseLogFile: string): Record<string, number> | undefined {
     let fd: number | undefined;
     try {
         fd = openSync(recordingFile(phaseLogFile), 'r');
@@ -145,7 +145,7 @@ export function triesOf(planFile: string, leg: string, startXp: Record<string, n
  * of the one before it (the first ones from the first XP known): its time counts all the same, as a leg that is started again and
  * again has no other tries.
  */
-export function triesBefore(
+function triesBefore(
     planFile: string,
     leg: string,
     startXp: Record<string, number> | undefined,

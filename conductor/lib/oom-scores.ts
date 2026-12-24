@@ -1,7 +1,7 @@
 // Which of an agents' session's processes should be killed before a real run when memory is short (tools/oom-scores.ts).
 import { basename, resolve } from 'node:path';
 
-export interface Proc {
+interface Proc {
     argv: readonly string[];
     cwd: string;
     /** CLAUDE_CODE_SESSION_ID of its environment. */

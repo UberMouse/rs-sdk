@@ -24,7 +24,7 @@ interface QuestFacts {
  * The quests of the ironman route, from the Requirements and Rewards of wiki/quests/<quest>.md. COMBAT where something
  * has to be fought or survived. One not listed is needed by every leg after it, and needs every leg before it.
  */
-export const QUEST_FACTS: Readonly<Record<string, QuestFacts>> = {
+const QUEST_FACTS: Readonly<Record<string, QuestFacts>> = {
     runemysteries: { asks: [], gives: [] },
     priest: { asks: [], gives: ['Prayer'] },
     priestperil: { asks: ['runemysteries', ...COMBAT], gives: ['Prayer'] },
