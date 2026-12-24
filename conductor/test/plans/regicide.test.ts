@@ -55,6 +55,11 @@ describe('regicide: before the forest', () => {
             ...FISH,
         ];
         expect(next({ at: 'castle', stage: 0, pack, npcs: ['Kings messenger'] })).toBe('messenger-here');
+        // another player's: he is left alone, the wait goes on, and it still ends in time
+        const heard = ['I have no business with you.'];
+        const other = { at: 'castle', stage: 0, pack, npcs: ['Kings messenger'], heard } as const;
+        expect(next(other)).toBe('messenger');
+        expect(next({ ...other, tick: 1300 })).toBeUndefined();
         expect(next({ at: 'castle', stage: 1, pack })).toBe('lathas');
         expect(next({ at: 'castle', stage: 2, pack })).toBe('enter');
         expect(next({ at: 'castle', stage: 2, pack, stripped: true })).toBe('gear');

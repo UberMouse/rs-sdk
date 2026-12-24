@@ -99,7 +99,14 @@ const outside = not(any(onTheWay, forest));
 // --- the stage: the journal as read at the start, and what this run has done since ---
 const MOVERS: string[] = [];
 const from = (first: Parameters<typeof stageIn<'regicide'>>[1]) => stageIn(ID, first, 'regicide_complete');
-const kingsMan: Cond = v => v.state.nearbyNpcs.some(n => n.name === 'Kings messenger');
+/** How long a messenger stays: one who has no business with the bot is another player's, and is left alone for that long. */
+const MESSENGER_STAYS = 300;
+const strangers: Cond = v =>
+    v.state.recentDialogs.some(
+        d => v.state.tick - d.tick < MESSENGER_STAYS && /no business with you/i.test(d.text.join(' ')),
+    );
+/** The bot's own: he speaks to it by himself, so one met beside a stranger's needs no asking. */
+const kingsMan: Cond = v => !strangers(v) && v.state.nearbyNpcs.some(n => n.name === 'Kings messenger');
 const summoned = any(started(ID), "King's message");
 /** Ticks since the client logged in, as far as it can tell: its clock runs on through a new login, which says so. */
 const loggedInFor = (v: PlanView) =>
