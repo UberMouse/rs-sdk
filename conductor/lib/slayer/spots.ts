@@ -1,9 +1,11 @@
 // The Slayer plans' spot tables: the fight spots by master (and their kinds), the ways in (vias, ladders, Morytania tower), the banks, and the Slayer-shop gear (SLAYER_GEAR and its pieces).
 import { UNDERGROUND_Z } from '../connectors';
+import { CUSTOMS_ANSWERS } from '../customs';
 import { exact } from '../intents';
 import type { PlanView } from '../plan';
 import { leastPiles, worthTaking } from '../pack-worth';
 import { place } from '../places';
+import type { ChoiceSpec } from '../spot';
 import { BLUE_DRAGONS_WAY, THROWER_TROLLS_WAY, type Way } from '../way';
 
 /** A fight spot: one task's monster, where to meet it, and the bank to restock at. */
@@ -97,7 +99,7 @@ export interface Shoot {
 /** One boat leg: the sailor to talk to, and where the ship lands (its deck on floor 1, and the gangplank that leads off it). */
 export interface Leg {
     /** The sailor (or customs officer) to talk to, and where to stand to do it. */
-    sailor: { npc: string; at: { x: number; z: number; tolerance: number }; choices: string[] };
+    sailor: { npc: string; at: { x: number; z: number; tolerance: number }; choices: ChoiceSpec[] };
     /** The deck the ship arrives on (floor 1) and its gangplank tile: `Cross` lands on the quay. */
     deck: { x: number; z: number };
     gangplank: { x: number; z: number };
@@ -259,7 +261,7 @@ export const KARAMJA: Isle = {
         sailor: {
             npc: 'Customs officer',
             at: { x: 2954, z: 3147, tolerance: 2 },
-            choices: ['Can I journey', 'Search away', '^Ok'],
+            choices: CUSTOMS_ANSWERS,
         },
         deck: { x: 3032, z: 3217 },
         gangplank: { x: 3031, z: 3217 },
@@ -956,7 +958,7 @@ const BRIMHAVEN_ISLE: Isle = {
         sailor: {
             npc: 'Customs officer',
             at: { x: 2772, z: 3228, tolerance: 3 },
-            choices: ['Can I journey', 'Search away', '^Ok'],
+            choices: CUSTOMS_ANSWERS,
         },
         deck: { x: 2683, z: 3268 },
         gangplank: { x: 2683, z: 3269 },

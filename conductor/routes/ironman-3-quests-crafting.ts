@@ -33,6 +33,8 @@ export default defineRoute({
         {
             name: 'agility-99',
             plan: 'agility-99',
+            // draws back at its end what it banked, and casts nothing: without this a refused leg held Herblore and Slayer up
+            doesWithout: ['Law rune'],
             until: v => v.level('Agility') >= 99 && !WILDERNESS.closed?.holds({ x: v.x, z: v.z, level: v.floor }),
             maxTicks: 22_000,
         },

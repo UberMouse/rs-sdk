@@ -4,6 +4,7 @@ import { readdirSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
 import { z } from 'zod/v4';
 import { GUARDS } from './interrupts';
+import { ATTACKED_OUTCOME } from './player-guard';
 import { defOf, peelLayer } from './param-keys';
 import { isPatternParam, isPatternSchema, PATTERN_NOTE } from './spot';
 import type { TaskDef } from './task';
@@ -51,7 +52,9 @@ const paramsSchema = (def: TaskDef) => z.toJSONSchema(def.params, { io: 'input' 
 function outcomesOf(def: TaskDef): Record<string, string> {
     const sentences = new Map<string, Set<string>>();
     const guards = [...GUARDS.filter(g => !(def.allow ?? []).some(a => a === g.name)), ...(def.guards ?? [])];
-    for (const declared of [def.outcomes, ...guards.map(g => g.outcomes)])
+    // A task that may go into the Wilderness may meet a player there (lib/player-guard.ts).
+    const attacked = def.allowWilderness ? ATTACKED_OUTCOME : undefined;
+    for (const declared of [def.outcomes, ...guards.map(g => g.outcomes), attacked])
         for (const [code, sentence] of Object.entries(declared ?? {}))
             sentences.set(code, (sentences.get(code) ?? new Set()).add(sentence));
     return Object.fromEntries([...sentences].map(([code, s]) => [code, [...s].join(' ')]));

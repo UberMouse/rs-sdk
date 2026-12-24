@@ -3,7 +3,7 @@ import type { BotAction, BotWorldState } from '../../../sdk/types';
 import type { Effect } from '../../core/drivers/timeline';
 import agility from '../../tasks/agility';
 import { simulate, logged } from '../simulate';
-import { walking, orConsume } from '../react';
+import { consume, walking, orConsume } from '../react';
 import { world, type World } from '../world';
 
 /** Every loc of the Gnome course as the map data has it (server/content/maps/m38_53.jm2); the log is not listed by the SDK. */
@@ -266,6 +266,23 @@ describe('agility: guards', () => {
             react: orConsume(courseReact((_, c, n) => (n === 0 ? null : c))),
         });
         expect(r.sends.slice(0, 3)).toEqual([BRANCH_UP, 'Eat Shrimps', BRANCH_UP]);
+        expect(r.result.reason).toBe('stop-laps: 1 laps');
+    });
+
+    test('failed eats with one that landed between them do not end the run', async () => {
+        const lands = [false, true, false, false, true];
+        let eats = 0;
+        const course1 = courseReact();
+        const r = await simulate(agility, {
+            params: { laps: 1 },
+            // Under the step's three quarters, over the low-HP guard's line: only the step eats.
+            timeline: startAt(course, START).player({ hp: 13, maxHp: 19 }).inv('Shrimps', 2).series(300),
+            react: (a, s) => {
+                if (a.type !== 'useInventoryItem') return course1(a, s);
+                return lands[eats++] ? consume(a, s) : undefined;
+            },
+        });
+        expect(eats).toBe(5);
         expect(r.result.reason).toBe('stop-laps: 1 laps');
     });
 

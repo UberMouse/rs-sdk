@@ -83,15 +83,14 @@ describe('eatStep', () => {
         expect(r.sends).toHaveLength(5);
     });
 
-    test('keepOnSuccess leaves the count, and logFailure logs each failed eat before it counts', async () => {
-        const r = await run([false, true, false, false, true], {
-            keepOnSuccess: true,
+    test('logFailure logs each failed eat before it counts', async () => {
+        const r = await run([false, false, false, true], {
             failText: (_, f) => `3 eats in a row failed (last: ${f.message})`,
             logFailure: (food, f) => `eat ${food.name} failed (${f.reason}): ${f.message}`,
         });
         expect(r.result.status).toBe('failed');
         expect(r.result.reason).toBe('eat: 3 eats in a row failed (last: Failed to eat Shrimps)');
-        expect(r.sends).toHaveLength(4);
+        expect(r.sends).toHaveLength(3);
         expect(loggedAll(r)).toEqual(Array(3).fill('eat Shrimps failed (timeout): Failed to eat Shrimps'));
     });
 });
