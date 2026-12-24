@@ -40,6 +40,7 @@
 import { definePlan } from '@conductor/lib/plan';
 import {
     slayerPhases,
+    slayerDeadEnds,
     slayerRequires,
     slayerWays,
     FREMENNIK_SPOTS,
@@ -75,6 +76,7 @@ export default definePlan({
         'Slayer tasks from Vannaka, a Turael reroll for the ones it cannot fight (or a monster lost twice), fish from the nearest bank; flicks protection prayers, rests and refills after a lost fight, picks up herbs',
     bankNeeds: SLAYER_BANK_NEEDS,
     requires: slayerRequires(spec, 50),
+    deadEnds: slayerDeadEnds(spec),
     ways: slayerWays(spec),
     phases: slayerPhases(spec),
 });

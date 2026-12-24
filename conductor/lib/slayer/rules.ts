@@ -1675,7 +1675,10 @@ export function slayerRules(spec: SlayerPlanSpec) {
      * a piece of gear bought at the master.
      */
     const fishRoom = (v: PlanView, id: BankId): { fish: number; potions: number } => {
-        const wanted = takeAt(id);
+        // The task's own floor counts wherever its bank is: the Werewolves' is behind the barrier, and a restock before it that fills
+        // fewer fish is due again at once.
+        const taskFloor = spotOf(v)?.food.min ?? 0;
+        const wanted = Math.max(takeAt(id), taskFloor);
         const carry = carryAt(id, v);
         // The Dusty key the restock withdraws takes a slot too: whenever this bank serves a key spot, the pack lacks the key and the bank holds one.
         const keySlot = spec.spots.some(s => s.bank === id && keyInBank(s, v)) ? 1 : 0;
@@ -1691,15 +1694,20 @@ export function slayerRules(spec: SlayerPlanSpec) {
         // The boat fare's coins take a slot too when an island spot is banked here and none are held (they are in KEEP, so `kept` has them otherwise).
         const fareSlot = v.inv(COINS) === 0 && spec.spots.some(s => s.bank === id && s.isle) ? 1 : 0;
         const room = INVENTORY_SLOTS - kept - toWithdraw - carry.length - fareSlot - axeSlot - RESERVED_SLOTS;
-        // The potions take only what the hardest fight banked here can spare: under its fish floor the restock would be due again at once.
-        const floor = Math.max(REROLL_FOOD, ...spec.spots.filter(s => s.bank === id).map(s => s.food.min));
+        // The potions take only what the task's and the hardest fight banked here can spare: under its fish floor the restock would be due again at once.
+        const floor = Math.max(REROLL_FOOD, taskFloor, ...spec.spots.filter(s => s.bank === id).map(s => s.food.min));
         // With or without a task: the next one is most often assigned after this restock, and no other one is made for potions.
         const fit = potionsPerBoost(room - floor);
         const per = potionSlots(v, fit) > 0 ? fit : 0;
         // No runes in play: the reserved slots are the fish's too.
         if (toWithdraw === 0 && !runesHeld && axeSlot === 0 && per === 0)
             return { fish: Math.min(wanted, room + RESERVED_SLOTS), potions: 0 };
-        return { fish: Math.min(wanted, room - potionSlots(v, per)), potions: per };
+        // The task's own floor may take the reserved slots: a pack of kit left the Werewolves 10 of their 12.
+        const free = room - potionSlots(v, per);
+        return {
+            fish: Math.max(Math.min(wanted, free), Math.min(taskFloor, free + RESERVED_SLOTS)),
+            potions: per,
+        };
     };
     const foodTake = (v: PlanView, id: BankId) => fishRoom(v, id).fish;
     /** The fish a restock at `id` takes, at most `full`: at the task's own bank a flicked trip takes what its kills left can cost. */
@@ -1978,6 +1986,15 @@ export const tripNeeds =
         const s = bestSpot(spec.spots, v);
         return [tripNeed(s, v), ...(s && sureOnly(s, v) ? [{ item: SURE_FOOD, count: tripFloor(s, v) }] : [])];
     };
+
+/**
+ * The dead ends of every Slayer plan, which name the end of one that ran out of phases: a restock that found food and could not fit what the
+ * task's fight starts with. (A bank with too little of it ends on `slayerRequires`.)
+ */
+export function slayerDeadEnds(spec: SlayerPlanSpec): Record<string, (v: PlanView) => boolean> {
+    const r = slayerRules(spec);
+    return { 'no-room-for-food': v => v.lastDone(RESTOCK_PHASE) && r.foodLow(v) && !r.fishShort(v) };
+}
 
 /** The requirement entries a Slayer plan holds throughout. */
 export function slayerRequires(spec: SlayerPlanSpec, minCombat: number): Record<string, (v: PlanView) => boolean> {
