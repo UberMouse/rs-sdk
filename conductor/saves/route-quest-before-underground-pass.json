@@ -1,6 +1,6 @@
 {
     "name": "route-quest-before-underground-pass",
-    "purpose": "Underground Pass from its start with what the quest points route has there: Biohazard done, Ranged 25, quest XP levels, rune armour and scimitar",
+    "purpose": "Quest points route, Biohazard done, before Underground Pass: levels from quest XP only (Hitpoints 61, the lowest there), rune armour",
     "source": {
         "kind": "generated",
         "spec": {
@@ -12,7 +12,7 @@
                 "Attack": 92,
                 "Strength": 83,
                 "Defence": 86,
-                "Hitpoints": 74,
+                "Hitpoints": 61,
                 "Prayer": 59,
                 "Agility": 60,
                 "Thieving": 57,
@@ -89,8 +89,8 @@
             }
         }
     },
-    "sha1": "602113a5cf9cd565624fc870b2fe1b40442785b2",
-    "createdAt": "2026-12-24T11:43:22.609Z",
+    "sha1": "8eaacd3c4d01e112d2fb438a7c85168d0326c8ae",
+    "createdAt": "2026-12-24T12:05:27.506Z",
     "saveVersion": 6,
     "summary": {
         "position": {
@@ -102,7 +102,7 @@
             "Attack": 92,
             "Defence": 86,
             "Strength": 83,
-            "Hitpoints": 74,
+            "Hitpoints": 61,
             "Ranged": 25,
             "Prayer": 59,
             "Magic": 60,
@@ -120,7 +120,7 @@
             "Attack": 92,
             "Defence": 86,
             "Strength": 83,
-            "Hitpoints": 74,
+            "Hitpoints": 61,
             "Ranged": 25,
             "Prayer": 59,
             "Magic": 60,

@@ -58,7 +58,7 @@ const ID = 'upass';
 /** Fish from the bank, and what the crate, Sir Jerro and Nilhoof hand out. */
 const FOOD = [...fishHealing(9), 'Meat pizza', '1/2 meat pizza', 'Meat pie', 'Half a meat pie'];
 /** The pack's food at the start: what the paladins, the demons and four falls on the grid took in the runs. */
-const FOOD_COUNT = 18;
+const FOOD_COUNT = 20;
 const MELEE = against('doomion');
 const FIGHT = { skill: 'Strength', allowMaxed: true, food: FOOD, eatBelow: 0.45, kills: 1 } as const;
 /** All of them hit with their hands only. Flicked, the prayer costs no points. */
