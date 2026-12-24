@@ -62,6 +62,7 @@ function lateness(): number {
 /** One direction of one connection: what is written into `socket` arrives after its hold, never before what came earlier. */
 class Lane {
     private last = 0;
+    private readonly held: Buffer[] = [];
     private readonly unsent: Buffer[] = [];
     socket?: Socket<unknown>;
 
@@ -69,8 +70,10 @@ class Lane {
         const now = Date.now();
         this.last = Math.max(this.last, now + holdMs);
         const at = this.last;
+        this.held.push(chunk);
+        // Of two timers due in the same ms the later one can fire first, so each lets the oldest chunk go, not its own.
         setTimeout(() => {
-            this.unsent.push(chunk);
+            this.unsent.push(this.held.shift()!);
             this.flush();
         }, at - now);
         return at;

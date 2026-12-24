@@ -47,15 +47,21 @@ const MAX_RETALIATE_CLICKS = 10;
 const BITE_TICKS = 3;
 /** `human_castentangle` and its staff form (seq.pack): Bind, Snare and Entangle. */
 export const HOLD_CASTS: readonly number[] = [710, 1161];
+/** Every combat spell (seq.pack), by the spells' `anim` and `staffanim`; a monster that casts one shows the same. */
+const CASTS: ReadonlySet<number> = new Set([
+    708, 710, 711, 716, 717, 718, 724, 727, 728, 729, 811, 1161, 1162, 1163, 1164, 1165, 1166, 1167, 1168, 1169, 1576,
+]);
 /**
  * Shots and casts at a player (seq.pack), by the weapons' `rangeattack_anim`, the spells' `anim` and `staffanim` and the two
  * specials: bow, crossbow, thrown, the magic shortbow's and the rune thrownaxe's, then every combat spell. A block, a bite or
  * a bone picked up shows an animation as well and is no attack.
  */
-const SHOTS: ReadonlySet<number> = new Set([
-    426, 427, 385, 929, 1074, 1068, 708, 710, 711, 716, 717, 718, 724, 727, 728, 729, 811, 1161, 1162, 1163, 1164, 1165,
-    1166, 1167, 1168, 1169, 1576,
-]);
+const SHOTS: ReadonlySet<number> = new Set([426, 427, 385, 929, 1074, 1068, ...CASTS]);
+/**
+ * What a spell without a hit shows on its target, in the tick of the cast (spotanim.pack): `failedspell_impact` for any that
+ * misses, else Confuse, Weaken, Curse, Vulnerability, Enfeeble and Stun, which do no damage.
+ */
+const HARMLESS_SPELLS: ReadonlySet<number> = new Set([85, 104, 107, 110, 169, 172, 175]);
 /**
  * The longest a shot is under way after it shows, from 10 tiles: Entangle's 75 - 24 + 10 * 10 client ticks at 30 a tick, and
  * one more for a spell (pvp_magic.rs2). An arrow takes 3 at most (pvp_ranged.rs2).
@@ -135,19 +141,35 @@ const monsterAfter = (s: BotWorldState) => facingPlayer(s).some(n => n.distance 
  * a bow in hand alone says nothing. On a state that no record has seen it has to do. The bot's own fall hurts it too, on
  * the tick of its message or the next: that hit is nobody's.
  */
-function hitters(s: BotWorldState): NearbyPlayer[] {
+function hitters(s: BotWorldState, held = false): NearbyPlayer[] {
     const fell = Math.max(
         ...s.gameMessages.filter(m => m.type === 0 && OBSTACLE_FELL.test(m.text)).map(m => m.tick),
         -Infinity,
     );
     const hitAt = s.player!.combat.lastDamageTick;
-    if (hitAt - fell === 0 || hitAt - fell === 1) return [];
+    // a hold is no fall's, whatever hit was the last
+    if (!held && (hitAt - fell === 0 || hitAt - fell === 1)) return [];
     const near = s.nearbyPlayers.filter(o => skulled(o) && inReach(s, o) && !targetsOther(s, o));
     const seen = known.get(s);
     const acting = near.filter(o => acts(s, o) || (seen ? seen.acted.has(o.index) : weaponStyle(o) !== 'melee'));
     const monster = seen?.monster ?? monsterAfter(s);
     return acting.length > 0 || monster || s.tick - fell <= FALL_TICKS ? acting : near;
 }
+/**
+ * The players whose spell shows on the bot without a hit. The graphic stays for 9 ticks and more, so an old one says nothing of a
+ * cast at somebody else: it has to be new, with no monster casting at the bot in that tick, or the caster a known attacker.
+ */
+const missers = (s: BotWorldState, fresh: boolean, attacks: (index: number) => boolean): NearbyPlayer[] =>
+    HARMLESS_SPELLS.has(s.player!.spotanimId)
+        ? s.nearbyPlayers.filter(
+              o =>
+                  CASTS.has(o.animId ?? -1) &&
+                  skulled(o) &&
+                  inReach(s, o) &&
+                  !targetsOther(s, o) &&
+                  (attacks(o.index) || (fresh && !facingPlayer(s).some(n => CASTS.has(n.animId)))),
+          )
+        : [];
 /** By state, whose shot may land in it and whether a monster was about: the record of a run knows, one state does not. */
 const known = new WeakMap<BotWorldState, { acted: ReadonlySet<number>; monster: boolean }>();
 
@@ -212,9 +234,11 @@ export class PlayerAttack {
             monster: s.tick - this.monsterAt <= MONSTER_TICKS,
         });
         const cast = HOLDS[s.player.spotanimId];
-        const newHold = cast !== undefined && s.player.spotanimId !== this.spot;
+        const fresh = s.player.spotanimId !== this.spot;
+        const newHold = cast !== undefined && fresh;
         this.spot = s.player.spotanimId;
-        const by = s.player.combat.lastDamageTick > before || newHold ? hitters(s) : [];
+        const hurt = s.player.combat.lastDamageTick > before || newHold ? hitters(s, newHold) : [];
+        const by = [...hurt, ...missers(s, fresh, index => this.foes.has(index))];
         // Starting on facing alone runs from some who face another out of view, but waiting for the first blow cost lives: 61 of 240
         // scripted fights against a whip with holds, 44 this way.
         const facing = s.nearbyPlayers.filter(o => skulled(o) && inReach(s, o) && targetsBot(s, o));

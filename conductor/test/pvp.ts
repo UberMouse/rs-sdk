@@ -35,6 +35,8 @@ export interface Foe {
     style: Style;
     /** He casts Entangle, staff in hand for the tick, while the bot is free and out of his blade's reach. */
     holds?: boolean;
+    /** Every hold he casts misses. */
+    splashes?: boolean;
     /** Once his hold has landed he walks off. */
     leaves?: boolean;
     /** The highest hit unprotected. */
@@ -117,7 +119,8 @@ export class PvpDriver extends TimelineDriver {
     private binder: FoeState | null = null;
     private eatAfter = -Infinity;
     private jump: { at: number; to: Tile } | null = null;
-    private spotUntil = -Infinity;
+    /** The spot animation on the bot and how long it shows. */
+    private spot = { id: -1, until: -Infinity };
     private clicks = 0;
     private promise: Promise<BotWorldState> | null = null;
 
@@ -301,7 +304,8 @@ export class PvpDriver extends TimelineDriver {
             f.weapon = 'magic';
             f.anim = 1161;
             f.ready = tick + 5;
-            if (this.random() < 0.6) this.freeze(f, this.on(MAGIC));
+            if (this.random() < 0.6 && !f.splashes) this.freeze(f, this.on(MAGIC));
+            else this.splash();
             return;
         }
         if (far(f.at, this.at) > reach) return;
@@ -309,7 +313,9 @@ export class PvpDriver extends TimelineDriver {
         f.anim = { melee: 1658, ranged: 426, magic: 1162 }[changed];
         const shielded = this.on(SHIELD[changed]);
         const max = Math.floor(f.max! * (shielded ? 0.6 : 1));
-        const damage = this.random() < 0.85 ? Math.floor(this.random() * (max + 1)) : 0;
+        const hits = this.random() < 0.85;
+        const damage = hits ? Math.floor(this.random() * (max + 1)) : 0;
+        if (!hits && changed === 'magic') return this.splash();
         const land = () => {
             this.hits.push({ tick: this.s.tick, damage, style: changed, shielded });
             this.hurt(damage);
@@ -357,8 +363,13 @@ export class PvpDriver extends TimelineDriver {
         this.frozen = tick + (halved ? 12 : 24);
         this.stuck = true;
         this.binder = by;
-        this.spotUntil = tick + 4;
+        this.spot = { id: 179, until: tick + 4 };
         this.holds.push({ from: tick, until: this.frozen, halved });
+    }
+
+    /** A spell that misses only shows (pvp_magic.rs2 `pvp_spell_fail`), for 9 ticks and more. */
+    private splash(): void {
+        this.spot = { id: 85, until: this.s.tick + 9 };
     }
 
     /** In Lumbridge at 1 HP with nothing held, as after a player's kill (death.rs2). */
@@ -393,7 +404,7 @@ export class PvpDriver extends TimelineDriver {
             const on = { index: 60 + i, options: ['Attack'], attacking: m.hits };
             return w.npc(m.name, m.at.x, m.at.z, on).build().nearbyNpcs;
         });
-        const spotanimId = this.s.tick < this.spotUntil ? 179 : -1;
+        const spotanimId = this.s.tick < this.spot.until ? this.spot.id : -1;
         this.edit({
             nearbyPlayers: nearbyPlayers.filter(o => o.distance <= 15),
             ...(this.monsters.length > 0 && { nearbyNpcs }),
