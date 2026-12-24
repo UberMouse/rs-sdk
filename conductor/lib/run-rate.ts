@@ -57,7 +57,8 @@ interface Window {
     xpPerHour: number;
     /** Share of the window's samples with a player near. */
     crowded: number;
-    names: string[];
+    /** The most players near at a time. Never who they are: a finding is sent on. */
+    others: number;
     /** No progress event fell in this window (the log has a gap): a marker, never rated. */
     gap?: true;
 }
@@ -75,14 +76,14 @@ function windows(progress: LogEvent[], skill: string): Window[] {
         if ((ticks.at(-1)!.tick as number) < end) break;
         const span = (last.tick as number) - (at.tick as number);
         // no event in the window, or one that reaches back across a gap (span well over a window): never rated
-        if (span === 0 || span > RATE_WINDOW_TICKS * 1.5) out.push({ xpPerHour: 0, crowded: 0, names: [], gap: true });
+        if (span === 0 || span > RATE_WINDOW_TICKS * 1.5) out.push({ xpPerHour: 0, crowded: 0, others: 0, gap: true });
         else {
             const inside = upto.filter(e => (e.tick as number) > (at.tick as number));
             const withPlayer = inside.filter(e => near(e).length > 0);
             out.push({
                 xpPerHour: Math.round((gainedOf(last, skill) - gainedOf(at, skill)) / (span / TICKS_PER_HOUR)),
                 crowded: inside.length > 0 ? withPlayer.length / inside.length : 0,
-                names: [...new Set(withPlayer.flatMap(e => near(e).map(p => p.name)))],
+                others: Math.max(0, ...withPlayer.map(e => near(e).length)),
             });
         }
         at = last;
@@ -120,13 +121,13 @@ export function rateFindings(a: {
         },
     ];
     if (last.every(w => w.crowded >= 0.5)) {
-        const names = [...new Set(last.flatMap(w => w.names))];
+        const others = Math.max(...last.map(w => w.others));
         out.push({
             signal: 'crowded',
             plan: a.plan,
             key: `crowded:${a.runId}`,
-            evidence: `${names.join(', ')} within ${CROWDED_TILES} tiles of the bot through both low windows of ${a.phase} (${a.rate.skill} at most ${pct}% of measured): another bot may share the spot; move it or stop it`,
-            detail: { ...detail, names },
+            evidence: `${others} other player${others === 1 ? '' : 's'} within ${CROWDED_TILES} tiles of the bot through both low windows of ${a.phase} (${a.rate.skill} at most ${pct}% of measured): another bot may share the spot; move it or stop it`,
+            detail: { ...detail, others },
         });
     }
     return out;

@@ -46,8 +46,11 @@ export default defineRoute({
         {
             name: 'death-plateau',
             plan: 'death-plateau',
-            // the bets go by the coins held; most of them come back
-            coins: v => (begun(v, 'death') ? 0 : 5_000),
+            // the bets go by the coins held; most of them come back. A stake lost at the dice is won back with a drink of 30 for
+            // Harold and a first bet, until he has paid
+            coins: v => (!begun(v, 'death') ? 5_000 : owned(v, 'Iou') + owned(v, 'Combination') > 0 ? 0 : 100),
+            wants: ['no-stake'], // not even those: played again once there are coins
+            doesWithout: ['Blurberry special'],
             spells: LEFT,
             prep: [
                 {

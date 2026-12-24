@@ -54,12 +54,25 @@ const next = () => git('rev-parse', 'next');
 const note = () => JSON.parse(readFileSync(join(home, '.durable-state', 'next.json'), 'utf8')) as NextNote;
 /** A script that finds one error. */
 const failing = (what: string) => `console.log('a.ts(1,1): error ${what}'); process.exit(1);\n`;
-/** As if nothing had the queue or a build slot yet, which a check that runs this has; the queue is one of its own. */
-const OUTSIDE = { RS_ONETEST_HELD: '', KX_BUILD_SLOT_HELD: '', RS_ONETEST_DIR: join(box, 'q') };
+const bin = join(box, 'bin');
+/**
+ * As if nothing had the queue or a build slot yet, which a check that runs this has. The queue is one of its own and
+ * the slot a stand-in: the machine's slots are waited for behind every other test on it.
+ */
+const OUTSIDE = {
+    RS_ONETEST_HELD: '',
+    KX_BUILD_SLOT_HELD: '',
+    RS_ONETEST_DIR: join(box, 'q'),
+    PATH: `${bin}:${process.env.PATH}`,
+};
 const VERDICT = ['--objective', 'thing', '--verdict', 'read, fine'];
 
 beforeAll(() => {
     mkdirSync(home);
+    mkdirSync(bin);
+    writeFileSync(join(bin, 'kx-build-slot'), '#!/bin/sh\nwhile [ "$1" != -- ]; do shift; done; shift; exec "$@"\n', {
+        mode: 0o755,
+    });
     git('init', '-q', '-b', 'main');
     git('config', 'user.email', 'test@example.com');
     git('config', 'user.name', 'test');
@@ -227,32 +240,22 @@ describe('check.ts', () => {
         expect(tool('land.ts', 'typed', ...VERDICT).said).toContain('failed (types or lint)');
 
         // no build slot is free: types wait for the queue, format and lint do not
-        const bin = join(box, 'bin');
-        mkdirSync(bin);
-        writeFileSync(
-            join(bin, 'kx-build-slot'),
-            '#!/bin/sh\nwhile [ "$1" != -- ]; do shift; done; shift; exec "$@"\n',
-            {
-                mode: 0o755,
-            },
-        );
-        const queued = { ...OUTSIDE, PATH: `${bin}:${process.env.PATH}` };
         write('lint.ts', failing('no-unused'));
         save();
-        const early = toolWith(queued, 'check.ts', 'HEAD');
+        const early = toolWith(OUTSIDE, 'check.ts', 'HEAD');
         expect(early).toMatchObject({ code: 1 });
         expect(early.said).toContain('FAILED: lint');
         expect(early.said).not.toContain('waiting for a place');
         write('lint.ts', '');
         write('conductor/lib/b.ts', 'export {};\n');
         save();
-        const late = toolWith(queued, 'check.ts', 'HEAD');
+        const late = toolWith(OUTSIDE, 'check.ts', 'HEAD');
         expect(late.said).toMatch(/ok {3}lint[^]*waiting for a place[^]*FAIL types/);
         expect(late).toMatchObject({ code: 1 });
 
         write('conductor/tools/typecheck.ts', '');
         const green = save();
-        expect(toolWith(queued, 'check.ts', 'HEAD')).toMatchObject({ code: 0 });
+        expect(toolWith(OUTSIDE, 'check.ts', 'HEAD')).toMatchObject({ code: 0 });
         expect(green()).toMatchObject({ code: { types: { ok: true }, lint: { ok: true } }, tests: { [file]: 'pass' } });
         expect(green()?.base).toBeDefined();
         git('checkout', '-q', 'main');

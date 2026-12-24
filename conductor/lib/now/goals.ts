@@ -1,6 +1,7 @@
 // What a plan's `until` waits for, as data: "Thieving 99", "3,000 Coins banked", "the quest Lost City done". Found by asking the
 // predicate itself, on a view that answers what the run last read there with one value moved at a time. A plan need not
 // declare its goal a second time, and nothing is taken from its name.
+import type { MethodRate } from '../run-rate';
 import type { PlanView, Predicate } from '../plan';
 
 export interface Goal {
@@ -21,6 +22,8 @@ export interface PlanAbout {
     spots: SlayerSpotAbout[];
     /** The names of the quests in `goals`, by id. */
     quests: Record<string, string>;
+    /** The measured rate of the method the plan names. */
+    methodRate?: MethodRate;
 }
 export interface SlayerSpotAbout {
     key: string;

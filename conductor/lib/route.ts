@@ -165,7 +165,7 @@ export interface RouteDef {
     name: string;
     /**
      * Every walk of every leg and prep may cast a spellbook teleport that saves SPELL_MIN_SAVING_TICKS with runes in the
-     * pack. A leg's own `spells`, its plan's or a phase's can refuse it. defineRoute writes it on the legs, so they carry
+     * pack, or FETCH_MIN_SAVING_TICKS with runes it takes from a bank by the way. A leg's own `spells`, its plan's or a phase's can refuse it. defineRoute writes it on the legs, so they carry
      * it into a route made of routes.
      */
     spells?: true;
@@ -312,6 +312,20 @@ export function pursePlanned(legs: readonly Leg[], leg: Leg, view: PlanView): Pl
     return { need, keep };
 }
 
+/**
+ * `leg`'s `until` with its own purse (`PlanView.purse`), as pursePlanned has it among `legs`: asked before the leg is played,
+ * when the view's purse is still another leg's. Worked out only when the `until` reads it.
+ */
+export const untilOf =
+    (legs: readonly Leg[], leg: Leg): Predicate =>
+    v =>
+        leg.until({
+            ...v,
+            get purse() {
+                return pursePlanned(legs, leg, v);
+            },
+        });
+
 /** What a leg takes at most, at emptied shelves. */
 const takes = (leg: Leg, view: PlanView): number =>
     leg.refills ? 0 : statedCoins(leg.coins, view) + statedCoins(leg.spends, view);
@@ -364,7 +378,7 @@ export function nextLeg(legs: Leg[], view: PlanView, from?: string): { skipped: 
         if (start < 0) throw new Error(`no leg "${from}"; legs: ${legs.map(l => l.name).join(', ')}`);
     } else {
         // an until that hangs on an unread bank is not met: runRoute reads the bank before it judges the leg
-        start = legs.findIndex(l => l.skip === undefined && decide(l.until, view) !== true);
+        start = legs.findIndex(l => l.skip === undefined && decide(untilOf(legs, l), view) !== true);
         if (start < 0) start = legs.length;
     }
     const before = from !== undefined ? `before --from ${from}` : UNTIL_MET;
@@ -1062,7 +1076,7 @@ export function repeatFailureBlock(
     // from where the run would start: a leg passed over mid-way is neither run nor judged
     for (const leg of nextLeg(route.legs, view, o.from).pending) {
         if (leg.skip !== undefined) continue;
-        const met = known(leg.until, view);
+        const met = known(untilOf(route.legs, leg), view);
         if (met) continue;
         const rows = [
             ...(leg.prep ?? [])
@@ -1233,6 +1247,8 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
     };
     const waits = new Map<string, string | null>();
     /** The leg that does the rest of `leg` after a dead end (Leg.standIn), where this route has it. */
+    /** Whether a leg's `until` holds, with the purse it would be played with; undefined when that is not known. */
+    const isMet = (leg: Leg, view = readView()) => known(untilOf(pending, leg), view);
     const standInOf = (leg: Leg) => route.legs.find(l => l.name === leg.standIn);
     /** The first leg before `leg` still to be played, and not `besides`, that it may need something of, and what. */
     function waitingFor(leg: Leg, besides?: ReadonlySet<Leg>): { for: string; why: string } | null {
@@ -1241,7 +1257,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             if (earlier === leg) return null;
             // a placeholder is never played, so nothing is got from it to wait for
             if (earlier.skip !== undefined || besides?.has(earlier)) continue;
-            if (known(earlier.until, readView())) continue;
+            if (isMet(earlier)) continue;
             const key = `${leg.name}\0${earlier.name}`;
             let why = waits.get(key);
             if (why === undefined) {
@@ -1774,7 +1790,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             if (noBank) return noBank;
         }
         const untilWhat = `leg "${leg.name}" until`;
-        const start = await judge(leg.name, leg.until, untilWhat);
+        const start = await judge(leg.name, untilOf(pending, leg), untilWhat);
         if ('stop' in start) return start.stop;
         lastTick = start.view.state.tick;
         if (start.met) {
@@ -1928,7 +1944,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         const behind = (leg: Leg) => {
             if (deps.from !== undefined || leg.skip !== undefined) return false;
             const rest = standInOf(leg);
-            if (rest && known(rest.until, readView()) === true) return false;
+            if (rest && isMet(rest) === true) return false;
             return !!goOn.restocks?.isLeft(leg.name, asItIs(leg));
         };
         /** The errands made once in this process (Leg.once). */
@@ -1971,7 +1987,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             const v = readView();
             undo = false;
             for (const leg of passed) {
-                const is = known(leg.until, v);
+                const is = isMet(leg, v);
                 // hangs on a bank not read since: asked again
                 if (is === undefined) undo = true;
                 if (is !== false) continue;
@@ -1999,7 +2015,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         };
         const playable = (leg: Leg, besides?: ReadonlySet<Leg>) =>
             leg.skip !== undefined ||
-            known(leg.until, readView()) === true ||
+            isMet(leg) === true ||
             (barred(leg) === null && waitingFor(leg, besides) === null);
         /** The leg took process after process down: tried again when no other can be played, so it holds none up. */
         const last = (leg: Leg) => deps.from === undefined && !!goOn.restocks?.isLast(leg.name, asItIs(leg));
@@ -2026,7 +2042,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             const back = resume
                 .splice(0)
                 .map(name => open.find(l => l.name === name))
-                .find(l => l && l.skip === undefined && !last(l) && !known(l.until, readView()) && !barred(l));
+                .find(l => l && l.skip === undefined && !last(l) && !isMet(l) && !barred(l));
             return (
                 back ??
                 open.find(leg => !off.has(leg) && playable(leg) && !last(leg)) ??
@@ -2066,7 +2082,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             misplaced = false;
             relogs = false;
             const playing = leg;
-            if (leg.skip === undefined && known(leg.until, readView()) !== true)
+            if (leg.skip === undefined && isMet(leg) !== true)
                 goOn.restocks?.playing(leg.name, asItIs(leg), readState().tick);
             deathsOf.playing(leg.name, () => gains(playing, readView()));
             const stop = await playLeg(leg);
@@ -2080,7 +2096,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             if (!stop) {
                 goOn.restocks?.ended(leg.name);
                 open.splice(open.indexOf(leg), 1);
-                if (leg.skip === undefined && known(leg.until, readView()) === true) passed.add(leg);
+                if (leg.skip === undefined && isMet(leg) === true) passed.add(leg);
                 off.delete(leg);
                 // with `made`, a leg found done on the bank counts too
                 const { made: is = () => legsRun > ranBefore } = leg.once ?? {};
@@ -2092,7 +2108,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
                     done++;
                     inARow = 0;
                     const v = readView();
-                    if (known(leg.until, v) !== false) goOn.restocks?.reached();
+                    if (isMet(leg, v) !== false) goOn.restocks?.reached();
                     // one that has enough brings a supply, which the leg after it may use up
                     else if (leg.onlySaves || !leg.enough || known(leg.enough, v) !== true)
                         goOn.restocks?.leave(leg.name, asItIs(leg), standInOf(leg)?.name);
@@ -2140,7 +2156,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         const failed = [...off.values()].map(p => p.said);
         const worst = failed[0];
         // a leg barred since an earlier process died in it was not even put off
-        const undone = open.filter(l => l.skip === undefined && known(l.until, readView()) !== true);
+        const undone = open.filter(l => l.skip === undefined && isMet(l) !== true);
         const without = undone.flatMap(l => {
             const why = barred(l);
             return why ? [{ leg: l.name, why }] : [];

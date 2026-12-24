@@ -58,6 +58,7 @@ const GOES_ON: Record<string, string> = {
     'knight-coins-opening/bread': "merlins-prep buys the beggar's loaf",
     'silver-bar/buy': 'mines the ore and smelts it',
     'silver-bar/bread': "death-plateau buys Tenzing's loaves",
+    'gnome-errands/special': "death-plateau throws Harold's dice sober, and fetches one itself when it has lost",
     'plague-kit/buckets': 'the next store',
     'plague-kit/buckets-2': 'the next store',
     'plague-kit/buckets-3': 'round the three again, twice',

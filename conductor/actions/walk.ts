@@ -28,7 +28,7 @@
 //   ground, or walks to the gate and passes it outward (leaveEnclosure); upstream fails `no-path`.
 // - A spellbook teleport (teleport.ts TELEPORTS) is a hop of the plan, priced as SPELL_CAST_TICKS plus the way on from its
 //   landing and cast only when the account holds the runes and has the level and it saves SPELL_MIN_SAVING_TICKS
-//   (planRoute, spellWay in walk/hops.ts); upstream never casts.
+//   (planRoute, spellWay in walk/hops.ts), or, on a route, by a bank for its runes (fetchWay); upstream never casts.
 // - A walk is planned over the world index's graph (lib/walk-graph.ts planWay) before it is walked: a destination on
 //   another plane (a level above or below, or underground at z >= 6400) is reached through the level connectors of
 //   lib/connectors.ts (staircases, ladders), used with the climb op, and a way on any plane through the moves the
@@ -51,6 +51,7 @@ import { type WalkOptions, type WalkResult, WALK_RESERVE_TICKS, WALK_TOLERANCE, 
 import { posOf } from './walk/doors';
 
 export {
+    FETCH_MIN_SAVING_TICKS,
     HOP_REPEAT_LIMIT,
     MAX_FALLS,
     NO_PROGRESS_TICKS,

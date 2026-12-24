@@ -4,6 +4,7 @@
 // plan (lib/now/slayer.ts) or by the task being played (lib/now/tasks.ts), over defaults every leg gets (lib/now/basics.ts).
 //
 // A fact that is not known is left out, never guessed.
+import type { PaceInput } from '../leg-pace';
 import type { PlanAbout } from './goals';
 
 /** One line of a plan's or a task's log. */
@@ -41,10 +42,8 @@ export interface NowPace {
     basis?: string;
     /** Too slow, by the rule of whoever works it out: shown as an alarm. */
     slow: boolean;
-    /** More to hold it against: "14.3 over all tasks". */
-    note?: string;
-    /** The plan itself is poor: keeping to it still costs the run. What it is held against, in the same unit. */
-    poor?: { average: number };
+    /** The plan itself is poor: keeping to it still costs the run. What it is planned at and what the average is, in the same unit. */
+    poor?: { planned: number; average: number };
     /** Under the plan, but not so far that it is an alarm. */
     behind: boolean;
     /** Too early to say how it goes. */
@@ -136,8 +135,8 @@ export interface NowInput {
     walked: Readonly<Record<string, number>>;
     /** The Slayer task as the run before this one had it: the gem says how many are left, not how many there were. */
     taskBefore: TaskBefore | null;
-    /** The ticks the leg has taken and those the best run needed for it. */
-    legTicks: { ticks: number; best: number | null } | null;
+    /** What the run watchdog holds the pace against (leg-pace-logs.ts `loadPace`); null for a run that is no plan. */
+    pace: PaceInput | null;
     /** A quest's step, as the best run played it: the phases it went through, in order. */
     questSteps: readonly string[] | null;
     /** The run's tick length in ms. */

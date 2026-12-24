@@ -28,7 +28,7 @@ while [ ! -e "$dir/host.stop" ]; do
     from=$(($(wc -c < "$log" 2> /dev/null || echo 0) + 1))
     began=$(date +%s)
     # `--looked` is for the first start alone
-    "$bun" conductor/tools/supervise.ts "$@" ${looked:+"$looked"} >> "$dir/supervisor.out" 2>&1 < /dev/null
+    RS_RUN_HOST=1 "$bun" conductor/tools/supervise.ts "$@" ${looked:+"$looked"} >> "$dir/supervisor.out" 2>&1 < /dev/null
     code=$?
     looked=
     [ -e "$dir/host.stop" ] && exit
