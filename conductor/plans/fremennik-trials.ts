@@ -656,6 +656,8 @@ export default questSteps(ID, {
                         option: '^Locate$',
                         stop: 'Draugen is here',
                         target: 'The Draugen',
+                        // A butterfly until then (viking_draugen_safe), seen for more than half of a hunt.
+                        guise: 1280,
                         // Over its spots (each loose by 20) and the 40 tiles it wanders: on the edge the hunt fails.
                         area: { ...DRAUGEN, radius: HUNT_TILES },
                         // Found after 2 to 58: one that paces along a ledge is stopped to go round it.
