@@ -64,6 +64,15 @@ const bankOf = (v: PlanView, item: string) => v.bank(item) ?? 0;
 const SPENT_SINCE = { coins: 2_000, hp: 2 * 22 * 20 };
 /** On Entrana, in its dungeon or in the Wilderness past it: only the quest's own plan finds the way out. */
 const cutOffByQuest = (v: PlanView) => begun(v, 'zanaris') && !v.questDone('zanaris') && !mainland(v);
+/**
+ * knight-coins is done. Coins held and banked both count; the weapon's price held with the Dramen staff past Zanaris's sturdy
+ * door (z > 9000) shows the sword buy has begun.
+ */
+const knightsPaid = (v: PlanView): boolean =>
+    cutOffByQuest(v) ||
+    bankOf(v, 'Coins') + v.inv('Coins') >= IRONMAN_COINS - (begun(v, 'zanaris') ? SPENT_SINCE.coins : 0) ||
+    (v.z > 9_000 && v.inv('Coins') >= MELEE_WEAPON.price && v.held('Dramen staff') > 0) ||
+    haveWeapon(v);
 const haveWeapon = (v: PlanView) => v.held(STRONG_WEAPON) + (v.bank(STRONG_WEAPON) ?? 0) > 0;
 // `held` skips an unstrung bow, which shares the strung one's name.
 const strungMagicBow = (v: PlanView) => v.held(/^magic shortbow$/i) > 0;
@@ -392,13 +401,10 @@ export default defineRoute({
             // alchs longbows in the stuns, when it has all it takes
             doesWithout: ['Staff of fire', 'Nature rune', 'longbow', YEW_LONGBOW],
             refills: true,
-            // coins held and banked both count; the weapon's price held with the Dramen staff past Zanaris's sturdy door (z > 9000)
-            // shows the sword buy has begun
-            until: v =>
-                cutOffByQuest(v) ||
-                bankOf(v, 'Coins') + v.inv('Coins') >= IRONMAN_COINS - (begun(v, 'zanaris') ? SPENT_SINCE.coins : 0) ||
-                (v.z > 9_000 && v.inv('Coins') >= MELEE_WEAPON.price && v.held('Dramen staff') > 0) ||
-                haveWeapon(v),
+            topsUp: 'yew-alch',
+            until: knightsPaid,
+            // what the legs after it have bought is not earned again
+            once: { errand: 'knight-coins', made: knightsPaid },
             maxTicks: 10_000, // met when the yews made their 183k; 11.5 coins a tick for what they left short
         },
         // Nature Spirit's sickle: a bought bar, or one mined and smelted when the shelf is empty, cast at Ardougne with

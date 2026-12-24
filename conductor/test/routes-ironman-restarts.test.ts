@@ -283,7 +283,6 @@ const AFTER_DEATH: Record<string, string> = {
     'opening-coins': "the coins of the Knight's Sword and the yews",
     'yew-kit': 'the axe and the runes',
     'plague-kit': 'the Rope and the Snape grass',
-    'knight-coins': 'the coins of the next purchase',
     'silver-bar': 'the sickle',
     'guild-runes-early': 'the recorded run had not been there: before Lost City is begun it is due',
     'ghast-arrows': 'the arrows',

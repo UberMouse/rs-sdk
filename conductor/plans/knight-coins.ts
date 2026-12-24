@@ -59,7 +59,8 @@ export const knightCoins = (
     name = 'knight-coins',
     { loaf = false } = {},
 ) => {
-    const target = typeof wanted === 'number' ? () => wanted : wanted;
+    // no more than the leg the route plays this one for lacks
+    const target = (v: PlanView) => Math.min(typeof wanted === 'number' ? wanted : wanted(v), v.purse.upTo ?? Infinity);
     const goal = (v: PlanView) => target(v) + (loaf && !bakerAsked(v) && owned(v, BREAD) === 0 ? LOAF_GP : 0);
     return definePlan({
         name,

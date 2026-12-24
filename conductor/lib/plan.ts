@@ -122,9 +122,10 @@ export interface PlanView {
      * What the route says of the coins, pack and bank together (lib/purse.ts reads it): `need` is what the leg asks at
      * its start, `keep` what the legs after it still need up to the next one that earns. Fixed for a leg run; both 0
      * outside a route. `ahead` is all that it and the legs after it may take, at emptied shelves (lib/pack-worth.ts):
-     * absent outside a route, where nobody knows.
+     * absent outside a route, where nobody knows. `upTo`: a leg that earns is played out of its turn, for another that
+     * lacks coins, and ends once this much is owned (lib/route-choice.ts).
      */
-    purse: { need: number; keep: number; ahead?: number };
+    purse: { need: number; keep: number; ahead?: number; upTo?: number };
     /** Whether the quest tab shows the quest started (yellow); throws on an unknown id, as `quest` does. */
     questStarted(id: string): boolean;
     /**
