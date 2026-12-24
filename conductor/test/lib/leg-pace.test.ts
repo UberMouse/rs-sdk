@@ -1,4 +1,7 @@
 import { describe, expect, test } from 'bun:test';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import {
     BETWEEN_TASKS_TICKS,
     curveTicks,
@@ -6,15 +9,17 @@ import {
     type LegPace,
     lostOver,
     marksOf,
+    PACE_REFERENCE,
     PACE_SLACK,
     type PaceInput,
     paceFindings,
     type PaceReference,
+    readReference,
     taskExpectation,
     UNMEASURED_TICKS,
     withoutExpectation,
 } from '../../lib/leg-pace';
-import type { LogEvent } from '../../lib/run-watchdog';
+import { check, type LogEvent } from '../../lib/run-watchdog';
 import { KIND_YIELD, REFERENCE_XP_PER_TICK, TURAEL_TASK } from '../../lib/slayer/yield';
 import { xpForLevel } from '../../lib/xp';
 
@@ -118,8 +123,9 @@ describe('a route leg against its reference run', () => {
         expect(find(log(fast, ['work', LOST_TICKS]), { leg: 'fish' })).toHaveLength(1);
         expect(find(log(fast, ['work', LOST_TICKS - 1]), { leg: 'fish' })).toEqual([]);
     });
-    test('one slow stretch has one key however long it goes on; the next one has its own', () => {
-        expect(keyOf(...idle(2))).toBe(keyOf(...idle(9))!);
+    test('one slow stretch has one key until its loss doubles; the next one has its own', () => {
+        expect(keyOf(...idle(2))).toBe(keyOf(['work', 800], ['work', 390])!);
+        expect(keyOf(...idle(3))).toBe(`${keyOf(...idle(2))}:x2`);
         expect(keyOf(...idle(2), ['work', 1000, { Fishing: 90_000 }], ...idle(2))).not.toBe(keyOf(...idle(2)));
     });
     test('the ticks a leg goes without XP as a matter of course are allowed for', () => {
@@ -244,7 +250,7 @@ describe('a Slayer task', () => {
     test('the time between two tasks is held to the way to the master', () => {
         const from = Math.ceil(LOST_TICKS + PACE_SLACK * BETWEEN_TASKS_TICKS);
         expect(untasked(from - 1)).toEqual([]);
-        expect(untasked(from)[0]!.evidence).toContain(`no Slayer task for ${from} ticks`);
+        expect(untasked(from)[0]!.evidence).toContain('the way to the next Slayer task');
     });
     test("a kind of Turael's without a figure is held to the average of his tasks", () => {
         expect(taskExpectation('rats', 80, false, REF).expect.ticks(0, TURAEL_TASK.xp)).toBeCloseTo(TURAEL_TASK.ticks);
@@ -256,7 +262,7 @@ describe('a Slayer task', () => {
         expect(expected(0)).toBeCloseTo(REFERENCE_XP_PER_TICK.bones);
         expect(expected(xpForLevel(99))).toBeCloseTo(REFERENCE_XP_PER_TICK.prayerDone);
     });
-    test('players near for half of the reports or more are named', () => {
+    test('players near for half of the reports or more are counted, never named', () => {
         const events = [...log({ slayer: 'bats' }), { t: 1, type: 'phase-start', phase: 'work', tick: 0 }];
         const ann = [{ name: 'Ann' }];
         const line = (...near: { name: string }[][]) =>
@@ -265,7 +271,8 @@ describe('a Slayer task', () => {
                 { leg: 'slayer' },
                 near.map((p, i) => seenBy(i, p)),
             )[0]!.evidence;
-        expect(line(ann, [])).toContain('near it: Ann');
+        expect(line(ann, [])).toContain('other players near it: up to 1 at a time');
+        expect(line(ann, [])).not.toContain('Ann');
         expect(line(ann, [], [])).not.toContain('near it');
     });
 });
@@ -285,4 +292,99 @@ test('curveTicks reads between the points and goes on past them at the average p
 test('lostOver of a piece that has not begun is nothing lost', () => {
     const { expect: e } = taskExpectation('bats', 10, false, REF);
     expect(lostOver(marksOf([]).marks, e).lost).toBeLessThan(0);
+});
+
+test('a file of figures that is cut off or not whole gives none, and says so once', () => {
+    const file = join(mkdtempSync(join(tmpdir(), 'pace-')), 'leg-pace.json');
+    const said: string[] = [];
+    const read = () => readReference(file, l => said.push(l));
+    expect(read()).toEqual({ legs: {}, kinds: {} });
+    for (const text of ['{"legs": {"a": [{"ti', '{"legs": {}}']) {
+        writeFileSync(file, text);
+        expect(read()).toEqual({ legs: {}, kinds: {} });
+    }
+    expect(said).toHaveLength(3);
+    // one bad figure costs no other
+    writeFileSync(file, '{"legs": {"a": [], "b": [{"ticks": 5, "run": "r"}]}, "kinds": {}}');
+    expect(Object.keys(read().legs)).toEqual(['b']);
+    expect(Object.keys(PACE_REFERENCE.legs).length).toBeGreaterThan(20);
+});
+
+const fish = (...parts: [ticks: number, perTick: number][]) =>
+    log(
+        ...parts.flatMap(([ticks, perTick]) =>
+            Array.from({ length: ticks / 250 }, (): Step => ['work', 250, { Fishing: 250 * perTick }]),
+        ),
+    );
+/** The keys said while the run goes on, each once. */
+const saidOver = (events: LogEvent[], leg: string) => [
+    ...new Set(events.flatMap((_, i) => find(events.slice(0, i + 1), { leg })).map(f => f.key)),
+];
+describe('repeats', () => {
+    test('a stretch that goes on is said again each time its loss has doubled', () => {
+        expect(saidOver(fish([10_000, 0]), 'fish').map(k => k.split(':').slice(3).join())).toEqual([
+            '',
+            'x2',
+            'x4',
+            'x8',
+            'x16',
+        ]);
+    });
+    test('after a fair while on pace the next slow stretch is said by itself', () => {
+        const keys = saidOver(fish([2500, 2], [4500, 10.5], [4000, 1.5]), 'fish');
+        expect(new Set(keys.map(k => k.split(':')[2])).size).toBe(2);
+    });
+    test('a short while on pace starts none', () => {
+        const keys = saidOver(fish([2500, 2], [1000, 10], [1500, 2]), 'fish');
+        expect(new Set(keys.map(k => k.split(':')[2])).size).toBe(1);
+    });
+    test('a leg held to its ticks alone is said again as they double', () => {
+        expect(saidOver(fish([6000, 0]), 'quest').length).toBeGreaterThan(2);
+    });
+});
+
+/** Tasks of 37 bats, each at `times` its ticks, with a way of `way` ticks to the master after it. */
+const tasks = (n: number, times: number, way: number) =>
+    log(
+        ...Array.from({ length: n }, (): Step[] => [
+            { slayer: 'bats', left: 37 },
+            ['work', 800 * times, { Slayer: 800 * REFERENCE_XP_PER_TICK.prayerDone }],
+            { slayer: null },
+            ['walk', way],
+        ]).flat(),
+    );
+const whole = (events: LogEvent[]) =>
+    find(events, {
+        leg: 'slayer',
+        reference: { legs: {}, kinds: { bats: { xp: 13.6, ticks: 1, overhead: 160, tasks: 1, runs: ['r'] } } },
+    });
+describe('a Slayer leg as a whole', () => {
+    test('many tasks that are each a little slow add up to an alarm', () => {
+        expect(whole(tasks(2, 1.7, 160))).toEqual([]);
+        expect(whole(tasks(16, 1.7, 160))[0]!.evidence).toContain('all its tasks as one');
+    });
+    test('a task that ends inside a long fight is no loss: its XP comes when the fight ends', () => {
+        const fight = { t: 1, type: 'phase-start', phase: 'work', tick: 0 };
+        const ended = { t: 9, type: 'slayer', event: 'completed', task: null, tick: 3400 };
+        const [start, first] = log({ slayer: 'bats', left: 37 });
+        expect(whole([start!, first!, fight, ended])).toEqual([]);
+    });
+    test('and so do long ways to the master', () => {
+        expect(whole(tasks(12, 1, 700))[0]!.evidence).toContain('all its tasks as one');
+    });
+    test('tasks at their pace never do', () => {
+        expect(whole(tasks(40, 1, 160))).toEqual([]);
+    });
+});
+
+const estimate = () => {
+    throw new Error('no map');
+};
+const pace = (runs: LegPace[]) => ({ leg: 'fish', startXp: {}, reference: { ...REF, legs: { fish: runs } } });
+test('one check that throws costs no other', () => {
+    const events = [...fishing(1), { t: 60_000, type: 'phase-start', phase: 'work', tick: 50_000, runId: 'r' }];
+    const bad = { ticks: 1, run: 'r', skills: ['Fishing'], curve: [] } as LegPace;
+    const at = { events, now: 1e9, estimate: estimate as never };
+    expect(() => check({ ...at, pace: pace([bad]) })).not.toThrow();
+    expect(() => check({ ...at, pace: pace([]) })).not.toThrow();
 });

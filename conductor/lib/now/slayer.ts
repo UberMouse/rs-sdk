@@ -272,7 +272,7 @@ export function slayerNow(input: NowInput, basics: Now): Now {
     const kind = 'Slayer';
     if (!t.task) {
         const title = t.task === null ? 'Getting a new Slayer task' : 'Slayer';
-        return { ...basics, title, kind, doing: doing(input, 'monster', t.task), count: null, pace: null };
+        return { ...basics, title, kind, doing: doing(input, 'monster', t.task), count: null };
     }
     const { task } = t;
     const spot = spotOf(input, task.key);

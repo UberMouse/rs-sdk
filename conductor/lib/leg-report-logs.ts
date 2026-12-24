@@ -1,9 +1,18 @@
-// The files behind lib/leg-report.ts: the report of the leg whose plan log has just been closed.
+// The files behind lib/leg-report.ts: the report of a leg the route has just closed.
 import { readFileSync } from 'node:fs';
 import { type Mark, marksOf, type PaceReference } from './leg-pace';
-import { besidePlan, legOf, type LoggedTry, paceEvents, startXpOf, triesOf } from './leg-pace-logs';
-import { failedWith, legReport, type Try } from './leg-report';
-import { type LogEvent, parseNdjson } from './run-watchdog';
+import {
+    besidePlan,
+    legOf,
+    type LoggedTry,
+    openReports,
+    paceEvents,
+    progressOf,
+    startXpOf,
+    triesOf,
+} from './leg-pace-logs';
+import { type LegOutcome, legReport, troubleOf, type Try } from './leg-report';
+import type { LogEvent } from './run-watchdog';
 import { BASE_TICK_MS, logTickMs } from './tick-rate';
 
 const read = (file: string): string => {
@@ -13,26 +22,34 @@ const read = (file: string): string => {
         return '';
     }
 };
-export const tryOf = (file: string, events: readonly LogEvent[]): Try => ({
-    events,
-    progress: log =>
-        parseNdjson(
-            read(besidePlan(file, log))
-                .split('\n')
-                .filter(l => l.slice(0, 80).includes('"type":"progress"'))
-                .join('\n'),
-        ),
-});
+export function tryOf(file: string, events: readonly LogEvent[], outcome?: LegOutcome): Try {
+    const open = events.findLast(e => e.type === 'phase-start' || e.type === 'phase-end');
+    return {
+        events,
+        trouble: troubleOf(events, outcome),
+        progress: log =>
+            open?.type === 'phase-start' && open.logFile === log
+                ? openReports(file, events)
+                : progressOf(read(besidePlan(file, log))),
+    };
+}
 
 const mark = (at: Record<string, number>): Mark => ({ tick: 0, xp: at, away: 0, edge: true });
 
-/** The line for the leg a plan log ran, or null: it is no leg's, has not ended, or there is nothing to say. */
-export function reportOf(planFile: string, reference?: PaceReference): string | null {
-    const events = paceEvents(read(planFile));
-    const leg = legOf(events);
-    const done = events.some(e => e.type === 'result' && e.status === 'done');
-    const trouble = failedWith(events);
+/**
+ * The line for the leg a plan log ran, or null: it is no leg's, has not ended, or there is nothing to say. `outcome` is the route's
+ * word on the leg and goes before the plan's own; with it a leg that ended short is said though its log is gone.
+ */
+export function reportOf(planFile: string | null, outcome?: LegOutcome, reference?: PaceReference): string | null {
+    // left out by the route: nothing was played
+    if (outcome?.status === 'skipped') return null;
+    const events = planFile === null ? [] : paceEvents(read(planFile));
+    const leg = outcome?.leg ?? legOf(events);
+    const trouble = troubleOf(events, outcome);
+    const done = outcome ? outcome.status === 'done' : events.some(e => e.type === 'result' && e.status === 'done');
     if (leg === undefined || (!done && trouble === null)) return null;
+    if (planFile === null || !events.some(e => e.type === 'start'))
+        return trouble && `${leg} ENDED SHORT: ${trouble}; ${planFile === null ? 'it ran no plan' : 'its log is gone'}`;
     const xp = startXpOf(planFile, events);
     const before = triesOf(planFile, leg, xp);
     const tries: LoggedTry[] = [...before, { file: planFile, events, xp }];
@@ -41,12 +58,10 @@ export function reportOf(planFile: string, reference?: PaceReference): string | 
     const gaps = tries.slice(1).map((t, i) => t.events[0]!.t - tries[i]!.events.at(-1)!.t);
     return legReport({
         leg,
-        tries: tries.map(t => tryOf(t.file, t.events)),
+        tries: [...before.map(t => tryOf(t.file, t.events)), tryOf(planFile, events, outcome)],
         from: mark(start),
         to: marksOf(events, [], mark(xp ?? start)).marks.at(-1)!,
         last: mark(xp ?? start),
-        trouble,
-        before: before.flatMap(t => failedWith(t.events) ?? []),
         between: Math.round(gaps.reduce((n, g) => n + Math.max(0, g), 0) / tickMs),
         ...(reference && { reference }),
     });

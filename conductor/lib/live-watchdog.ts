@@ -119,6 +119,7 @@ export function startLiveWatchdog(o: LiveWatchdogOptions): LiveWatchdog {
     const startedAt = now();
     let lastDigestAt = startedAt;
     let pace: PaceInput | undefined;
+    let unread = false;
 
     const report = (findings: Finding[]): string[] => {
         const fresh: string[] = [];
@@ -146,13 +147,18 @@ export function startLiveWatchdog(o: LiveWatchdogOptions): LiveWatchdog {
             const last = lastPhaseEvent(events);
             const phaseFile = last?.type === 'phase-start' ? String(last.logFile) : undefined;
             const dangerFile = dangerLogFile(events);
-            pace ??= loadPace(o.planFile, events);
+            // the first recording is a few seconds behind
+            if (!pace || pace.guessed) pace = loadPace(o.planFile, events);
+            if (pace.guessed && !unread && events.some(e => e.type === 'phase-end')) {
+                unread = true;
+                console.error("run-task: the account's XP is not recorded, its pace is counted from what it gains");
+            }
             const findings = check({
                 events,
                 ...(phaseFile && { phaseEvents: readEvents(phaseFile) }),
                 ...(phaseFile && { loot: loadLootSamples(phaseFile) }),
                 ...(dangerFile && { danger: loadDangerSamples(dangerFile) }),
-                ...(pace && { pace }),
+                pace,
                 planFile: o.planFile,
                 history: loadHistory(o.runsRoot, cache),
                 ...(o.estimate && { estimate: o.estimate }),

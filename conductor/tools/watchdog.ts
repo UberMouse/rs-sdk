@@ -212,11 +212,12 @@ const estimateFor = (events: LogEvent[]): LegEstimator => {
 
 /** What each plan log is held to, read once it can be (lib/leg-pace-logs.ts). */
 const paces = new Map<string, PaceInput>();
-function paceFor(file: string, events: LogEvent[]): { pace?: PaceInput } {
-    const pace = paces.get(file) ?? loadPace(file, events);
-    if (!pace) return {};
+function paceFor(file: string, events: LogEvent[]): PaceInput {
+    const known = paces.get(file);
+    if (known && !known.guessed) return known;
+    const pace = loadPace(file, events);
     paces.set(file, pace);
-    return { pace };
+    return pace;
 }
 
 /** The bot's live or crashed plan run checked, or null when it has neither. */
@@ -243,7 +244,7 @@ function checkBot(bot: string, history: () => HistoryEntry[]): Checked | null {
         events: planRun.events,
         estimate: estimateFor(planRun.events),
         ...rateOf(planRun.events),
-        ...paceFor(planRun.file, planRun.events),
+        pace: paceFor(planRun.file, planRun.events),
         ...(phaseFile && { phaseEvents: read(phaseFile), loot: loadLootSamples(phaseFile) }),
         ...(dangerFile && { danger: loadDangerSamples(dangerFile) }),
         planFile: planRun.file,

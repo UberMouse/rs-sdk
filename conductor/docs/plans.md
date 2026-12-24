@@ -458,7 +458,9 @@ v.inv('Law rune') > 0`, a Slayer task done) reads the same until it is met, so a
 - **lowrate**, of a route leg or Slayer task (`lib/leg-pace.ts`): it has lost 600 ticks beyond 1.3 times what its expectation
   gives for the XP it made, walks, banking and earlier tries counted. The line has the real and the expected rate and where
   that figure is from: the kind's row in `lib/slayer/yield.ts` (the plan's average for a kind it swaps), or the middle one
-  of the finished runs in `lib/leg-pace.json`. A quest or errand is held to its ticks as a whole. One slow stretch is said once, and a `loop`,
+  of the finished runs in `lib/leg-pace.json`. A quest or errand is held to its ticks as a whole. A Slayer leg is held as a whole too (13.6 XP a
+  tick over all tasks and ways, 2,500 ticks lost). A slow stretch is said again each time its loss has doubled, and one that has won
+  its limit back is over: the next is said by itself. On a leg no other signal judges the rate. And a `loop`,
   `stall`, `overrun` or `short-trip` it shows as is left out. At a third of the pace it comes some 1,100 ticks in, at half
   of it 1,800; under 1.3 times the expected time never.
 - **unmeasured**: a leg or Slayer task has run 300 ticks and there is no figure to hold it to, so nobody would hear of it
@@ -468,7 +470,8 @@ v.inv('Law rune') > 0`, a Slayer task done) reads the same until it is met, so a
   windows. A phase that never gained the skill (bank, travel) is not rated. A method with no `measured` entry is not
   watched: seed one after a goal (`stats.ts --methods`).
 - **crowded**: with `lowrate`, another player (the progress events' `players`, within 10 tiles) stood near the bot in at
-  least half the samples of both windows. Names who: a worker or a bot sharing the spot.
+  least half the samples of both windows. Says how many, never who: a finding is sent on,
+  so it holds no player's name. The phase log has the names.
 - **visible-not-taken** (`lib/loot-watch.ts`): a wanted ground item (combat's `loot` minus its `ammo`, a pickup
   phase's `items`) lay reachable within 1 tile of the bot for 20 ticks with none of its name entering the pack, and
   the bot not in combat. Read from the phase's `.ticks.ndjson.gz`, once per phase run, silent for a phase with no

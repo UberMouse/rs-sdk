@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { Mark, PaceReference } from '../../lib/leg-pace';
-import { type EndedLeg, legReport, partsOf, type Try } from '../../lib/leg-report';
+import { type EndedLeg, legReport, partsOf, troubleOf, type Try } from '../../lib/leg-report';
 import type { LogEvent } from '../../lib/run-watchdog';
 
 const PHASES = [
@@ -11,7 +11,9 @@ const PHASES = [
 type Step = [phase: string, ticks: number, o?: { xp?: number; failed?: boolean; reports?: LogEvent[] }];
 const report = (tick: number, x: number) => ({ t: 0, type: 'progress', tick, pos: { x }, gained: '', inventory: {} });
 
-/** A plan run of these phase runs one after another; `result` is what it failed with, null for one that got done. */
+/** What the game said, with a player in it: it is in a log, never in a report. */
+const SAID = 'Bob stole the last one: 12 coins left';
+/** A plan run of these phase runs one after another; `result` is the dead end it stopped at, null for one that got done. */
 function run(steps: Step[], result: string | null | undefined = null, open?: Step): Try {
     const reports = new Map<string, LogEvent[]>();
     const events: LogEvent[] = [{ t: 0, type: 'start', phases: PHASES }];
@@ -30,13 +32,20 @@ function run(steps: Step[], result: string | null | undefined = null, open?: Ste
             phase: s[0],
             tick,
             status: failed ? 'failed' : 'done',
+            reason: SAID,
             xpGained: { Mining: xp },
         });
     }
     if (open) start(open, 'open');
     if (result !== undefined)
-        events.push({ t: 0, type: 'result', status: result === null ? 'done' : 'failed', reason: result ?? 'met' });
-    return { events, progress: f => reports.get(f) ?? [] };
+        events.push({
+            t: 0,
+            type: 'result',
+            status: result === null ? 'done' : 'failed',
+            reason: SAID,
+            ...(result !== null && { deadEnd: result }),
+        });
+    return { events, trouble: troubleOf(events), progress: f => reports.get(f) ?? [] };
 }
 const at = (xp: number): Mark => ({ tick: 0, xp: { Mining: xp }, away: 0, edge: true });
 const reference = (ticks: number, parts = { road: 200, still: 0, failed: 0, work: ticks - 200 }): PaceReference => ({
@@ -50,8 +59,6 @@ const say = (tries: Try[], o: Partial<EndedLeg> = {}) =>
         from: at(0),
         to: at(0),
         last: at(0),
-        trouble: null,
-        before: [],
         between: 0,
         reference: reference(1000),
         ...o,
@@ -59,11 +66,7 @@ const say = (tries: Try[], o: Partial<EndedLeg> = {}) =>
 const DIG = (ticks: number): Step => ['dig', ticks, { xp: 5 }];
 
 /** The report of the nth try that ended for want of a vial. */
-const noVial = (n: number) =>
-    say(
-        Array.from({ length: n }, () => run([DIG(450)], 'no vial')),
-        { trouble: 'no vial', before: Array.from({ length: n - 1 }, () => 'no vial') },
-    );
+const noVial = (n: number) => say(Array.from({ length: n }, () => run([DIG(450)], 'no-vial')));
 
 describe('where the ticks of a run went', () => {
     test('each phase run by its task, and one that failed with nothing gained apart', () => {
@@ -118,17 +121,13 @@ describe('the report', () => {
         expect(line).toEndWith('failed tries +400');
     });
     test('a leg that ended short is said, over its figure or not, and without one', () => {
-        expect(say([run([DIG(10)], 'no serum')], { trouble: 'no serum' })).toBe(
-            'a ENDED SHORT: 10 ticks, figure 1000; no serum',
-        );
-        expect(say([run([DIG(10)], 'no serum')], { trouble: 'no serum', leg: 'new' })).toBe(
-            'new ENDED SHORT: 10 ticks, no figure for it; no serum',
-        );
+        const tries = [run([DIG(10)], 'no-serum')];
+        expect(say(tries)).toBe('a ENDED SHORT: 10 ticks, figure 1000; dead end no-serum');
+        expect(say(tries, { leg: 'new' })).toBe('new ENDED SHORT: 10 ticks, no figure for it; dead end no-serum');
     });
-    test('the same trouble again is not said again, whatever its numbers', () => {
-        const o = { trouble: 'no Bread; 12 coins left' };
-        expect(say([run([DIG(10)])], { ...o, before: ['no Bread; 154 coins left'] })).toBeNull();
-        expect(say([run([DIG(10)])], { ...o, before: ['no Cake'] })).not.toBeNull();
+    test('the same trouble again is not said again, another one is', () => {
+        expect(say([run([DIG(10)], 'no-bread'), run([DIG(12)], 'no-bread')])).toBeNull();
+        expect(say([run([DIG(10)], 'no-cake'), run([DIG(12)], 'no-bread')])).toContain('no-bread');
     });
     test('the same trouble is said once more when it takes the leg over its figure', () => {
         expect(noVial(2)).toBeNull();
@@ -137,5 +136,26 @@ describe('the report', () => {
     });
     test('a leg without a figure that got done says nothing', () => {
         expect(say([run([DIG(90_000)])], { leg: 'new' })).toBeNull();
+    });
+});
+
+describe('why a leg ended short', () => {
+    const failed = run([['dig', 5, { failed: true }]], 'no-serum').events;
+    test('is told by our own names, never in the words of the log', () => {
+        expect(troubleOf(failed)).toBe('dead end no-serum, last dig (mining)');
+        const refused = 'trade: buy Bob x1 failed (out-of-stock, got 0): Bob is out of stock';
+        const shop = failed.map(e => (e.type === 'phase-end' ? { ...e, reason: refused } : e));
+        expect(troubleOf(shop)).toBe('dead end no-serum, last dig (mining: out-of-stock)');
+    });
+    test("the route's word goes before the plan's", () => {
+        expect(troubleOf(failed, { leg: 'a', status: 'done', goalMet: true })).toBeNull();
+        const done = run([DIG(5)]).events;
+        expect(troubleOf(done)).toBeNull();
+        expect(troubleOf(done, { leg: 'a', status: 'done', goalMet: false })).toContain('goal is not met');
+        expect(troubleOf([], { leg: 'a', status: 'failed', code: 'deaths' })).toBe('deaths');
+    });
+    test('a run that was stopped from outside is no end of the leg', () => {
+        const killed: LogEvent[] = [{ t: 0, type: 'result', status: 'error', reason: 'killed by SIGTERM' }];
+        expect(troubleOf(killed)).toBeNull();
     });
 });

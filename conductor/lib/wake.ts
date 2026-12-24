@@ -16,6 +16,8 @@ export const WAKE_RETRY_MS = 60_000;
 /** The lines of each sort a message holds, the latest: what came before them is in supervise.log. */
 export const WAKE_LINES = 6;
 export const REPORT_LINES = 15;
+/** The lines of each sort that are kept while nobody can be reached: the latest. */
+export const KEPT_LINES = 40;
 const LINE_CHARS = 500;
 
 /** What is not sent yet, as it is kept over a restart of the supervisor. */
@@ -24,11 +26,15 @@ export interface Owed {
     reports: string[];
     /** When a message was last taken, or the first line was kept. */
     since: number;
+    /** How many lines of each sort were left out to keep to KEPT_LINES. */
+    left?: { findings: number; reports: number };
+    /** The last reports, sent or not: a leg that fails before it begins says the same at every restart. */
+    told?: string[];
 }
 
 const cut = (line: string) => (line.length > LINE_CHARS ? `${line.slice(0, LINE_CHARS)}...` : line);
-const latest = (lines: readonly string[], n: number) => [
-    ...(lines.length > n ? [`(${lines.length - n} earlier lines are in the log)`] : []),
+const latest = (lines: readonly string[], n: number, left: number) => [
+    ...(lines.length + left > n ? [`(${Math.max(0, lines.length - n) + left} earlier lines are in the log)`] : []),
     ...lines.slice(-n),
 ];
 
@@ -38,6 +44,7 @@ export class WakeQueue {
     /** How many of each sort the message `due` last gave has. */
     private given = { findings: 0, reports: 0 };
     private next = 0;
+    private readonly left: { findings: number; reports: number };
 
     constructor(
         private readonly bot: string,
@@ -47,15 +54,29 @@ export class WakeQueue {
         kept?: Owed | null,
     ) {
         this.owed = kept ?? { findings: [], reports: [], since: now };
+        this.left = this.owed.left ??= { findings: 0, reports: 0 };
     }
 
     /** Takes a line of the log; whether it is one to send. */
     add(line: string): boolean {
-        if (wakes(line)) this.owed.findings.push(cut(line));
+        if (wakes(line)) this.keep('findings', line);
         return wakes(line);
     }
     addReport(line: string): void {
-        this.owed.reports.push(cut(line));
+        const told = (this.owed.told ??= []);
+        if (told.includes(cut(line))) return;
+        told.push(cut(line));
+        if (told.length > KEPT_LINES) told.shift();
+        this.keep('reports', line);
+    }
+    private keep(sort: 'findings' | 'reports', line: string): void {
+        const lines = this.owed[sort];
+        lines.push(cut(line));
+        if (lines.length <= KEPT_LINES) return;
+        lines.shift();
+        this.left[sort]++;
+        // one the message on its way has: it is not the next one's to take off
+        this.given[sort] = Math.max(0, this.given[sort] - 1);
     }
 
     /** The message due now; null when nothing is, or the last one was too short a time ago. `last`: none comes later. */
@@ -69,9 +90,9 @@ export class WakeQueue {
             findings.length > 0
                 ? `The run of ${this.bot} needs a look (${this.dir}/supervise.log):`
                 : `Legs of ${this.bot} that ended over their figure or short of their goal; nothing is urgent (${this.dir}/supervise.log):`,
-            ...latest(findings, WAKE_LINES),
+            ...latest(findings, WAKE_LINES, this.left.findings),
             ...(findings.length > 0 && reports.length > 0 ? ['Legs that ended since the last message:'] : []),
-            ...latest(reports, REPORT_LINES),
+            ...latest(reports, REPORT_LINES, this.left.reports),
         ].join('\n');
     }
 
@@ -83,5 +104,6 @@ export class WakeQueue {
         this.owed.findings = this.owed.findings.slice(this.given.findings);
         this.owed.reports = this.owed.reports.slice(this.given.reports);
         this.owed.since = now;
+        this.left.findings = this.left.reports = 0;
     }
 }

@@ -56,6 +56,7 @@ import { type MethodRate, rateFindings } from './run-rate';
 import { parseNdjson as parseLog } from './run-logs';
 import { BASE_TICK_MS, gameMs, logTickMs, wallMs } from './tick-rate';
 import { BANK_TASKS, TRAVEL_TASKS } from './time-share';
+import { errMessage } from './util';
 
 // The thresholds below are 400 ms game time: `check` scales them by the log's own tick length (a run at
 // 200 ms has half the wall time for the same game time), and the overrun baseline is in game milliseconds.
@@ -281,6 +282,18 @@ function detourFinding(
             to: v.to,
         },
     };
+}
+
+const broken = new Set<string>();
+/** One check by itself: where it throws, the others of that look still count. Said once a process. */
+function guarded<T>(name: string, find: () => T): T | null {
+    try {
+        return find();
+    } catch (e) {
+        if (!broken.has(name)) console.error(`the watchdog's ${name} check failed: ${errMessage(e)}`);
+        broken.add(name);
+        return null;
+    }
 }
 
 export function check(input: WatchdogInput): Finding[] {
@@ -526,52 +539,37 @@ export function check(input: WatchdogInput): Finding[] {
         }
     }
 
+    const add = (name: string, find: () => Finding | readonly Finding[] | null | undefined): void => {
+        findings.push(...[guarded(name, find) ?? []].flat());
+    };
     if (running) {
-        const detour = detourFinding(
-            plan,
-            running,
-            phaseEvents,
-            tasks.get(phaseName) ?? '?',
-            doneLegs(start, events),
-            input.estimate,
-        );
-        if (detour) findings.push(detour);
-        findings.push(
-            ...rateFindings({
+        const task = tasks.get(phaseName) ?? '?';
+        add('detour', () => detourFinding(plan, running, phaseEvents, task, doneLegs(start, events), input.estimate));
+        add('rate', () =>
+            rateFindings({
                 plan,
                 phase: phaseName,
                 runId: String(running.runId),
-                rate: input.methodRate,
+                // a route's leg is judged by its pace alone (lib/leg-pace.ts), its method's rate included
+                rate: input.pace?.leg === undefined ? input.methodRate : undefined,
                 phaseEvents,
             }),
         );
-        const lootStall = lootFinding(
-            plan,
-            { name: phaseName, task: tasks.get(phaseName) ?? '?', runId: String(running.runId) },
-            input.loot,
-            now,
-        );
-        if (lootStall) findings.push(lootStall);
+        add('loot', () => lootFinding(plan, { name: phaseName, task, runId: String(running.runId) }, input.loot, now));
     }
     // the latest phase run, running or ended (lib/danger-watch.ts says how little an ended one can show)
-    const peril = dangerFinding(events, input.danger, now);
-    if (peril) findings.push(peril);
-    const short = shortTripFinding(events, plan);
-    if (short) findings.push(short);
-    if (!input.pace || findings.some(f => f.signal === 'lowrate')) return findings;
-    const pace = paceFindings({
-        plan,
-        events,
-        phaseEvents,
-        pace: input.pace,
-        ...(input.methodRate && { methodRate: input.methodRate }),
-    });
+    add('danger', () => dangerFinding(events, input.danger, now));
+    add('short trips', () => shortTripFinding(events, plan));
+    const held = input.pace;
+    if (!held || findings.some(f => f.signal === 'lowrate')) return findings;
+    const { methodRate } = input;
+    const pace = guarded('pace', () =>
+        paceFindings({ plan, events, phaseEvents, pace: held, ...(methodRate && { methodRate }) }),
+    );
+    if (!pace) return findings;
     // one cause is one finding: the lost ticks say it, and these say no more than how
     const told = pace.some(f => f.signal === 'lowrate');
-    return [
-        ...findings.filter(f => !told || !SLOW_SIGNALS.has(f.signal)),
-        ...pace.filter(f => !input.pace?.said?.has(f.key)),
-    ];
+    return [...findings.filter(f => !told || !SLOW_SIGNALS.has(f.signal)), ...pace.filter(f => !held.said?.has(f.key))];
 }
 
 /** Phase runs shown in the evidence block. */

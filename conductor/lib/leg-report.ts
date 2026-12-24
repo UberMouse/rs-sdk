@@ -29,13 +29,39 @@ const NAMES: Record<(typeof PARTS)[number], string> = {
 /** One run of the leg's plan: its log, and the progress reports of each of its phase runs by their log's name. */
 export interface Try {
     events: readonly LogEvent[];
+    /** Why it ended short (`troubleOf`); null where it did not. */
+    trouble: string | null;
     progress(logFile: string): readonly LogEvent[];
 }
 
-/** Why a plan run failed; null for one that is done, still runs, or was killed (a restart is no end of the leg). */
-export function failedWith(events: readonly LogEvent[]): string | null {
+/** How the route closed a leg: its LEG line (route.ts RouteLegRow), which knows the leg's goal where the plan's log does not. */
+export interface LegOutcome {
+    leg: string;
+    status: string;
+    goalMet?: boolean;
+    code?: string;
+}
+
+/** Refusals of a purchase, as actions/shop.ts names them. */
+const REFUSED = /failed \((out-of-stock|no-inventory-space|timeout)\b/;
+/**
+ * Why a plan run ended short, by names of our own: the dead end, the code, the phase and its task. Never a `reason`: those repeat what
+ * the game said, and the line is sent on. Null for one that is done, still runs, or was killed (a restart is no end of the leg).
+ */
+export function troubleOf(events: readonly LogEvent[], outcome?: LegOutcome): string | null {
     const r = events.findLast(e => e.type === 'result');
-    return r && /^(failed|stuck)$/.test(String(r.status)) ? String(r.reason) : null;
+    const status = outcome?.status ?? String(r?.status);
+    if (status === 'done') return outcome?.goalMet === false ? "played to its end, the leg's goal is not met" : null;
+    if (!/^(failed|stuck|error)$/.test(status)) return null;
+    if (!outcome && String(r?.reason).startsWith('killed by ')) return null;
+    const code = outcome?.code ?? r?.code;
+    const what = r?.deadEnd ? `dead end ${String(r.deadEnd)}` : code ? String(code) : status;
+    const last = events.findLast(e => e.type === 'phase-end');
+    if (!last || last.status === 'done') return what;
+    const phases = (events.find(e => e.type === 'start')?.phases ?? []) as { phase: string; task: string }[];
+    const task = phases.find(p => p.phase === last.phase)?.task ?? '?';
+    const refused = REFUSED.exec(String(last.reason))?.[1];
+    return `${what}, last ${String(last.phase)} (${task}${refused ? `: ${refused}` : ''})`;
 }
 
 const samePlace = (a: LogEvent, b: LogEvent) =>
@@ -85,7 +111,7 @@ export function partsOf(t: Try): LegParts {
         if (end) book(open, ticksOn(last, Number(end.tick)), reports);
     }
     // a try that failed and brought nothing: its walks were for nothing too
-    if (!made && failedWith(t.events) !== null) return { road: 0, still: 0, failed: totalOf(out), work: 0 };
+    if (!made && t.trouble !== null) return { road: 0, still: 0, failed: totalOf(out), work: 0 };
     return out;
 }
 
@@ -106,26 +132,19 @@ export interface EndedLeg {
     to: Mark;
     /** The account's XP when the last one began. */
     last: Mark;
-    /** Why the last try failed, or that it ended done without the leg's goal; null for a leg that is done. */
-    trouble: string | null;
-    /** The troubles of the tries before: one that comes again is not said again. */
-    before: readonly string[];
     /** Ticks the run waited, or played other legs, between the tries. */
     between: number;
     reference?: PaceReference;
 }
 
-/** Two troubles are the same when only their numbers differ. */
-export const sameTrouble = (a: string, b: string): boolean => a.replace(/\d+/g, '#') === b.replace(/\d+/g, '#');
-
 const signed = (n: number) => (n < 0 ? `-${-n}` : `+${n}`);
-const TROUBLE_CHARS = 160;
 
 const far = (ticks: number, figure: number) => ticks - figure > REPORT_TICKS && ticks - figure > REPORT_SHARE * figure;
 
 /** The line for a leg that has ended, or null where there is nothing to say of it. */
 export function legReport(e: EndedLeg): string | null {
     const ref: readonly LegPace[] = (e.reference ?? PACE_REFERENCE).legs[e.leg] ?? [];
+    const { trouble } = e.tries.at(-1)!;
     const each = e.tries.map(partsOf);
     const parts = each.reduce(addParts, { road: 0, still: 0, failed: 0, work: 0 });
     const ticks = totalOf(parts);
@@ -133,14 +152,14 @@ export function legReport(e: EndedLeg): string | null {
     const figure = ref.length > 0 ? legFigure(e.leg, ref, e.from, e.to) : null;
     const over = figure === null ? 0 : ticks - figure.ticks;
     const slow = figure !== null && far(ticks, figure.ticks);
-    if (e.trouble === null && !slow) return null;
+    if (trouble === null && !slow) return null;
     // the same trouble again is said once more, by the try that takes the leg over its figure
-    if (e.trouble !== null && e.before.some(b => sameTrouble(b, e.trouble!))) {
+    if (trouble !== null && e.tries.slice(0, -1).some(t => t.trouble === trouble)) {
         const then = ref.length > 0 ? legFigure(e.leg, ref, e.from, e.last).ticks : 0;
         if (!slow || far(ticks - totalOf(each.at(-1)!), then)) return null;
     }
-    const head = `${e.leg} ${e.trouble === null ? 'done' : 'ENDED SHORT'}: ${ticks} ticks${tries}${figure === null ? ', no figure for it' : figure.ticks < 1 ? ', none of its XP made' : `, figure ${Math.round(figure.ticks)}`}`;
-    const why = e.trouble === null ? '' : `; ${e.trouble.slice(0, TROUBLE_CHARS)}`;
+    const head = `${e.leg} ${trouble === null ? 'done' : 'ENDED SHORT'}: ${ticks} ticks${tries}${figure === null ? ', no figure for it' : figure.ticks < 1 ? ', none of its XP made' : `, figure ${Math.round(figure.ticks)}`}`;
+    const why = trouble === null ? '' : `; ${trouble}`;
     // the run that did it best, as far as its parts are known, for the XP made here
     const best = ref
         .filter(p => p.parts)

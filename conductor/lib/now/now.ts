@@ -135,7 +135,7 @@ export interface NowInput {
     walked: Readonly<Record<string, number>>;
     /** The Slayer task as the run before this one had it: the gem says how many are left, not how many there were. */
     taskBefore: TaskBefore | null;
-    /** What the run watchdog holds the pace against (leg-pace-logs.ts `loadPace`); null until the run has recorded a state. */
+    /** What the run watchdog holds the pace against (leg-pace-logs.ts `loadPace`); null for a run that is no plan. */
     pace: PaceInput | null;
     /** A quest's step, as the best run played it: the phases it went through, in order. */
     questSteps: readonly string[] | null;

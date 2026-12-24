@@ -8,8 +8,8 @@
 //                                                                kinds it has nothing for (runs of an older plan)
 //   bun conductor/tools/leg-pace.ts --report <runs directory>    the reports of all its legs, as a run says them when each ends
 import { execFileSync } from 'node:child_process';
-import { readdirSync, writeFileSync } from 'node:fs';
-import { basename, join, resolve } from 'node:path';
+import { readdirSync, renameSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join, resolve } from 'node:path';
 import { REPO_ROOT } from '../lib/env';
 import { PACE_REFERENCE, withoutExpectation } from '../lib/leg-pace';
 import { reportOf } from '../lib/leg-report-logs';
@@ -70,7 +70,10 @@ if (values.report) {
         PACE_REFERENCE,
         positionals.map(d => playedIn(resolve(d))),
     );
-    writeFileSync(out, `${JSON.stringify(ref, null, 4)}\n`);
-    execFileSync(join(REPO_ROOT, 'node_modules/.bin/oxfmt'), [out]);
+    // beside it and then in its place: a run may start at any moment and read it
+    const tmp = join(dirname(out), `.${process.pid}.${basename(out)}`);
+    writeFileSync(tmp, `${JSON.stringify(ref, null, 4)}\n`);
+    execFileSync(join(REPO_ROOT, 'node_modules/.bin/oxfmt'), [tmp]);
+    renameSync(tmp, out);
     console.log(`${Object.keys(ref.legs).length} legs and ${Object.keys(ref.kinds).length} Slayer kinds in ${out}`);
 }

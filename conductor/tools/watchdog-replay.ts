@@ -81,7 +81,7 @@ for (const l of read) {
     const phaseLogs = new Map<string, LogEvent[] | undefined>();
     const pace = loadPace(l.file, l.events);
     // what this code says of a try is what it has said when the next one begins
-    const said = pace?.before ? saidOf.get(pace.leg!) : undefined;
+    const said = pace.before ? saidOf.get(pace.leg!) : undefined;
     const beside = (file: string) => besidePlan(l.file, file);
     const r = replayRun({
         events: l.events,
@@ -95,7 +95,7 @@ for (const l of read) {
             lootOf: (file: string) => loadLootSamples(beside(file)),
             dangerOf: (file: string) => loadDangerSamples(beside(file)),
         }),
-        ...(pace && { pace: { ...pace, said, ...(reference && { reference }) } }),
+        pace: { ...pace, said, ...(reference && { reference }) },
         ...startRateOf(l.events),
         history: historyBefore(read, l.startedAt),
         estimate: p => {

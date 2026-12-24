@@ -114,14 +114,15 @@ describe('lowrate and crowded', () => {
         expect(signals(at(alone, 52_000))).toEqual([]);
     });
 
-    test('a half-speed copy of the crowded run fires both within 2 windows, naming the worker', () => {
+    test('a half-speed copy of the crowded run fires both within 2 windows, counting the worker and never naming it', () => {
         const fs = at(slowed(crowded), first + 2 * RATE_WINDOW_TICKS + 100);
         expect(signals(fs)).toEqual(['lowrate', 'crowded']);
         const low = fs.find(f => f.signal === 'lowrate')!;
         expect(low.evidence).toContain('Prayer');
         expect(low.evidence).toContain('baby-blue-dragons-taverley');
         const crowd = fs.find(f => f.signal === 'crowded')!;
-        expect(crowd.evidence).toContain('Conductor4w3');
+        expect(crowd.evidence).toContain('1 other player within');
+        expect(JSON.stringify(fs)).not.toContain('Conductor4w3');
         expect(crowd.key).toBe(`crowded:${RUN}`);
     });
 
@@ -161,6 +162,22 @@ describe('lowrate and crowded', () => {
     test('a phase that never gains the skill is not rated', () => {
         const noXp = slowed(alone).map(e => ({ ...e, gained: 'Strength +5' }));
         expect(signals(at(noXp, 52_000))).toEqual([]);
+    });
+
+    test("on a route's leg the pace alone judges, not the method's rate beside it", () => {
+        const phaseEvents = slowed(crowded);
+        const on = (leg?: string) =>
+            check({
+                events: planLog(phaseEvents[0]!.t - 2000),
+                phaseEvents,
+                now: phaseEvents.at(-1)!.t + 1,
+                methodRate: RATE,
+                pace: { ...(leg && { leg }), reference: { legs: {}, kinds: {} } },
+            })
+                .filter(f => /^(lowrate|crowded)$/.test(f.signal))
+                .map(f => f.key.split(':').slice(0, 2).join(':'));
+        expect(on()).toEqual([`lowrate:${RUN}`, `crowded:${RUN}`]);
+        expect(on('some-leg')).toEqual(['lowrate:some-leg']);
     });
 
     test('no measured rate, no finding', () => {

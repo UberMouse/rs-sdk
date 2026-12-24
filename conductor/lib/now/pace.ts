@@ -6,7 +6,7 @@ import { TURAEL_KINDS } from '../slayer/spots';
 import { KIND_YIELD, REFERENCE_XP_PER_TICK } from '../slayer/yield';
 import { count, type NowInput, type NowPace, rate } from './now';
 
-/** Null before the run has recorded what the account has, between two Slayer tasks, and for a plan that is no leg. */
+/** Null before the run has been read, and for a plan that is no leg. */
 export function paceNow({ plan, events, phase, pace, about }: NowInput): NowPace | null {
     if (!pace) return null;
     const v = paceVerdict({
@@ -16,10 +16,13 @@ export function paceNow({ plan, events, phase, pace, about }: NowInput): NowPace
         pace,
         ...(about?.methodRate && { methodRate: about.methodRate }),
     });
-    if (v === null || 'betweenTasks' in v || v.ticks <= 0) return null;
+    if (v === null || v.ticks <= 0) return null;
     const { real, expected, slow, behind, early } = v;
     return {
-        unit: v.skill === null ? 'ticks on this part so far' : `${v.skill} XP a tick`,
+        unit:
+            v.skill === null
+                ? `ticks on ${v.piece.startsWith('the way') ? v.piece : 'this part'} so far`
+                : `${v.skill} XP a tick`,
         real,
         expected,
         ...(expected !== null && { basis: `expected: ${v.source}` }),

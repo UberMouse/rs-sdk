@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { recordingFile } from '../../core/drivers/recording';
 import { loadPace } from '../../lib/leg-pace-logs';
+import { reportOf } from '../../lib/leg-report-logs';
 import { parseNdjson } from '../../lib/run-watchdog';
 import { filledFrom, playedIn, withRuns } from '../../tools/lib/leg-pace';
 
@@ -18,6 +19,10 @@ interface Run {
     /** Findings its watchdog said. */
     said?: string[];
     task?: { key: string; left: number };
+    /** Killed inside its phase, whose reports go up to `ticks`. */
+    killed?: true;
+    /** Its recording can't be read. */
+    noRecording?: true;
 }
 const dir = () => mkdtempSync(join(tmpdir(), 'leg-pace-'));
 /** Writes a plan run's log, its phase log and the recording; its file. */
@@ -31,12 +36,19 @@ function write(d: string, n: number, r: Run): string {
         { t: 2, type: 'source', ...(r.leg !== undefined && { route: { leg: r.leg } }) },
         { t: 3, type: 'phase-start', phase: 'work', tick: 0, logFile },
         ...(r.task ? [{ t: 4, type: 'slayer', event: 'gem', task: r.task, tick: 0 }] : []),
-        { t: 5, type: 'phase-end', phase: 'work', tick: r.ticks, xpGained: { Fishing: r.gained } },
+        ...(r.killed
+            ? []
+            : [{ t: 5, type: 'phase-end', phase: 'work', tick: r.ticks, xpGained: { Fishing: r.gained } }]),
         ...(r.said ?? []).map(key => ({ t: 6, type: 'watchdog', key, signal: key.split(':')[0] })),
         ...(r.status ? [{ t: 7, type: 'result', status: r.status }] : []),
     ];
     writeFileSync(file, events.map(e => JSON.stringify(e)).join('\n') + '\n');
-    writeFileSync(phaseLog, '');
+    const report = { t: 5, type: 'progress', tick: r.ticks, gained: r.gained ? `Fishing +${r.gained}` : '' };
+    writeFileSync(phaseLog, r.killed ? `${JSON.stringify(report)}\n` : '');
+    if (r.noRecording) {
+        writeFileSync(recordingFile(phaseLog), 'cut off');
+        return file;
+    }
     const state = { d: { skills: [{ name: 'Fishing', experience: r.xp }] } };
     writeFileSync(recordingFile(phaseLog), gzipSync(`${JSON.stringify({ d: {} })}\n${JSON.stringify(state)}\n`));
     return file;
@@ -91,6 +103,41 @@ describe('loadPace', () => {
         const d = dir();
         write(d, 1, { leg: 'a', xp: 9000, ticks: 30, gained: 0, status: 'failed' });
         expect(load(d, 2, { leg: 'a', xp: 100, ticks: 5, gained: 0 })!.before).toBeUndefined();
+    });
+    test('the ticks of tries killed inside their first phase add up', () => {
+        const d = dir();
+        write(d, 1, { leg: 'a', xp: 100, ticks: 400, gained: 0, killed: true });
+        write(d, 2, { leg: 'a', xp: 100, ticks: 400, gained: 30, killed: true });
+        const p = load(d, 3, { leg: 'a', xp: 130, ticks: 5, gained: 0 });
+        expect(p.before!.at(-1)).toMatchObject({ tick: 800, xp: { Fishing: 130 } });
+    });
+    test('a try without a recording that can be read counts, from where the one before it ended', () => {
+        const d = dir();
+        write(d, 1, { leg: 'a', xp: 100, ticks: 400, gained: 20, killed: true });
+        write(d, 2, { leg: 'a', xp: 120, ticks: 400, gained: 0, killed: true, noRecording: true });
+        const p = load(d, 3, { leg: 'a', xp: 120, ticks: 5, gained: 0, noRecording: true });
+        expect(p.guessed).toBe(true);
+        expect(p.before!.at(-1)).toMatchObject({ tick: 800, xp: { Fishing: 120 } });
+    });
+    test('a first run whose recording is broken is still held to its leg', () => {
+        const p = load(dir(), 1, { leg: 'a', xp: 100, ticks: 400, gained: 0, noRecording: true });
+        expect(p).toEqual({ leg: 'a', guessed: true });
+    });
+});
+
+describe('the report of a leg the route has closed', () => {
+    const done: Run = { leg: 'a', xp: 5, ticks: 9, gained: 0, status: 'done' };
+    test('one played to its end without its goal is said, one whose goal holds is not', () => {
+        expect(reportOf(write(dir(), 1, done), { leg: 'a', status: 'done', goalMet: false })).toContain('ENDED SHORT');
+        const failed = write(dir(), 1, { ...done, status: 'failed' });
+        expect(reportOf(failed)).toContain('ENDED SHORT');
+        expect(reportOf(failed, { leg: 'a', status: 'done', goalMet: true })).toBeNull();
+    });
+    test('one that failed is said without its log too', () => {
+        const failed = { leg: 'a', status: 'failed', code: 'deaths' };
+        expect(reportOf('/gone/x-plan-p.ndjson', failed)).toBe('a ENDED SHORT: deaths; its log is gone');
+        expect(reportOf(null, failed)).toBe('a ENDED SHORT: deaths; it ran no plan');
+        expect(reportOf(null, { leg: 'a', status: 'skipped' })).toBeNull();
     });
 });
 

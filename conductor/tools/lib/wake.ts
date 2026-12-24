@@ -3,9 +3,10 @@
 // starts them, tools/wake.ts when another one takes over. In a swarm the message goes to its ghost thread, for that member
 // alone, so the person is not notified; else to the session itself.
 import { execFile } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Owed } from '../../lib/wake';
+import { errMessage } from '../../lib/util';
+import type { Owed, WakeQueue } from '../../lib/wake';
 
 const fileOf = (dir: string) => join(dir, 'wake.json');
 
@@ -33,21 +34,90 @@ export function readOwed(dir: string): Owed | null {
         return null;
     }
 }
-export const writeOwed = (dir: string, owed: Owed): void => writeFileSync(owedFile(dir), JSON.stringify(owed));
+/** Beside it and then in its place: a crash halfway leaves the file before. */
+function replaceFile(file: string, text: string): void {
+    writeFileSync(`${file}.tmp`, text);
+    renameSync(`${file}.tmp`, file);
+}
+export const writeOwed = (dir: string, owed: Owed): void => replaceFile(owedFile(dir), JSON.stringify(owed));
 
 export function setWakeTarget(dir: string, session: string): void {
     mkdirSync(dir, { recursive: true });
-    writeFileSync(fileOf(dir), `${JSON.stringify({ session })}\n`);
+    replaceFile(fileOf(dir), `${JSON.stringify({ session })}\n`);
+}
+/** Set for a supervisor that run-host.sh starts: the host has written whom this run wakes, and nothing of a shell reaches it. */
+export const HOSTED = 'RS_RUN_HOST';
+/** A run wakes the session that starts it. One that no session starts wakes nobody, rather than whoever had the run before. */
+export function claimWakeTarget(dir: string, env: Record<string, string | undefined> = process.env): void {
+    const session = ownSession(env);
+    if (session) setWakeTarget(dir, session);
+    else if (!env[HOSTED]) rmSync(fileOf(dir), { force: true });
 }
 
-/** Runs `plannotator inbox <args>`; its stdout, or why it refused. */
-export type Inbox = (args: string[]) => Promise<{ ok: true; out: string } | { ok: false; why: string }>;
-export const inbox: Inbox = args =>
+/** A send that has not come back by then is one that was not taken: a command that never ends holds up no later message. */
+const SEND_LIMIT_MS = 100_000;
+
+/** Sends what the queue owes, one message at a time. None of it throws, and nothing of the run waits for it. */
+export class Waker {
+    private sending: Promise<void> | null = null;
+    /** What went wrong with the last message, said once. */
+    private unheard = '';
+
+    constructor(
+        private readonly queue: WakeQueue,
+        /** Null when it was taken, else why not. */
+        private readonly send: (text: string) => Promise<string | null>,
+        /** After each message: what is owed has changed. */
+        private readonly keep: () => void,
+        private readonly note: (line: string) => void,
+        private readonly limitMs = SEND_LIMIT_MS,
+    ) {}
+
+    /** Sends what is due, unless a message is on its way. `last`: none comes later. */
+    due(now = Date.now(), last = false): Promise<void> {
+        if (this.sending) return this.sending;
+        const text = this.queue.due(now, last);
+        if (text === null) return Promise.resolve();
+        let timer: Timer | undefined;
+        const late = new Promise<string>(resolve => (timer = setTimeout(resolve, this.limitMs, 'no answer')));
+        this.sending = Promise.race([this.send(text), late])
+            .catch(errMessage)
+            .then(why => {
+                this.queue.sent(!why, Date.now());
+                this.keep();
+                if (why && why !== this.unheard) this.note(`nobody could be woken, it is tried again: ${why}`);
+                this.unheard = why ?? '';
+            })
+            .finally(() => {
+                clearTimeout(timer);
+                this.sending = null;
+            });
+        return this.sending;
+    }
+
+    /** The run is over: the message on its way, then the rest, for `limitMs` at most. What is not taken is owed to the next start. */
+    async finish(limitMs: number): Promise<void> {
+        const rest = async () => {
+            await this.sending;
+            await this.due(Date.now(), true);
+        };
+        let timer: Timer | undefined;
+        await Promise.race([rest(), new Promise<void>(resolve => (timer = setTimeout(resolve, limitMs)))]);
+        clearTimeout(timer);
+    }
+}
+
+type Answer = { ok: true; out: string } | { ok: false; why: string };
+/** Runs a command; its stdout, or why it refused. One that takes longer is killed outright, as it may ignore a plain stop. */
+export const runFor = (ms: number, file: string, args: string[]): Promise<Answer> =>
     new Promise(resolve =>
-        execFile('plannotator', ['inbox', ...args], { timeout: 20_000, maxBuffer: 2 ** 24 }, (e, out, err) =>
+        execFile(file, args, { timeout: ms, killSignal: 'SIGKILL', maxBuffer: 2 ** 24 }, (e, out, err) =>
             resolve(e ? { ok: false, why: err.trim().split('\n')[0] || e.message } : { ok: true, out }),
         ),
     );
+/** Runs `plannotator inbox <args>`. */
+export type Inbox = (args: string[]) => Promise<Answer>;
+export const inbox: Inbox = args => runFor(20_000, 'plannotator', ['inbox', ...args]);
 
 interface Swarm {
     thread_id?: string;

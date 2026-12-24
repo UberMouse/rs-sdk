@@ -13,14 +13,15 @@
 //   any plan       the measured rate of its `method`
 //
 // Ticks are the game's own and run on over a login; XP is the account's, so a leg that is started again goes on where it was.
-import reference from './leg-pace.json';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { LegParts } from './leg-report';
 import type { MethodRate } from './run-rate';
 import type { Finding, LogEvent } from './run-watchdog';
 import { TURAEL_KINDS } from './slayer/spots';
 import { KIND_YIELD, REFERENCE_XP_PER_TICK, skipVerdict, TURAEL_TASK } from './slayer/yield';
 import { BANK_TASKS, TRAVEL_TASKS } from './time-share';
-import { TICK_MS } from './util';
+import { errMessage, TICK_MS } from './util';
 import { xpForLevel } from './xp';
 
 /** A piece may take this many times its expected ticks before any count as lost. */
@@ -63,10 +64,36 @@ export interface PaceReference {
     legs: Readonly<Record<string, readonly LegPace[]>>;
     kinds: Readonly<Record<string, KindPace>>;
 }
-export const PACE_REFERENCE = reference as unknown as PaceReference;
+const isLegPace = (p: unknown): boolean =>
+    typeof (p as LegPace | null)?.ticks === 'number' && typeof (p as LegPace).run === 'string';
+const isKindPace = (p: unknown): boolean =>
+    typeof (p as KindPace | null)?.ticks === 'number' && (p as KindPace).ticks > 0 && (p as KindPace).xp > 0;
+/**
+ * The figures of `file`; none, and one line that says so, where it can't be read: a run plays on without them. Read at a start and
+ * not imported, as a file that does not parse would end the process at its import.
+ */
+export function readReference(file: string, say: (line: string) => void = console.error): PaceReference {
+    try {
+        const { legs, kinds } = JSON.parse(readFileSync(file, 'utf8')) as PaceReference;
+        const good = {
+            legs: Object.fromEntries(Object.entries(legs).filter(([, l]) => l.length > 0 && l.every(isLegPace))),
+            kinds: Object.fromEntries(Object.entries(kinds).filter(([, k]) => isKindPace(k))),
+        };
+        const bad = [...Object.keys(legs), ...Object.keys(kinds)].filter(k => !good.legs[k] && !good.kinds[k]);
+        if (bad.length > 0) say(`left out of ${file}, as their figures are not whole: ${bad.join(', ')}`);
+        return good;
+    } catch (e) {
+        say(`the pace has no figures, ${file} can't be used: ${errMessage(e)}`);
+        return { legs: {}, kinds: {} };
+    }
+}
+export const PACE_FILE = join(import.meta.dir, 'leg-pace.json');
+export const PACE_REFERENCE = readReference(PACE_FILE);
 
 /** A point of the run: ticks since the piece's first try began, and the account's XP by skill (or what was gained, where that is not known). */
 export interface Mark {
+    /** In a phase run that a Slayer task ended or began in: what the run had gained by then is not in `xp`. */
+    inside?: true;
     tick: number;
     xp: Record<string, number>;
     /** Of those ticks, the ones in travel and bank phase runs that have ended. */
@@ -80,6 +107,8 @@ export interface PaceInput {
     leg?: string;
     /** The account's XP by skill at the plan's start. */
     startXp?: Record<string, number>;
+    /** The run's own start is not recorded (yet): it goes on from where the try before it ended. Load it again. */
+    guessed?: true;
     /** The marks of the leg's tries before this one that did not get it done. */
     before?: readonly Mark[];
     /** The Slayer task the last of them left open, begun at that mark. */
@@ -172,7 +201,7 @@ export function marksOf(
             // the gem repeats the task there is
             if (now && now.kind === kind && e.event === 'gem') continue;
             closed = running && kind === null;
-            mark();
+            marks.push({ tick: clock, xp, away, edge: true, ...(running && { inside: true }) });
             tasks.push({ from: marks.length - 1, kind, kills });
         }
     }
@@ -183,7 +212,11 @@ export function marksOf(
             if (e.type !== 'progress' || typeof e.tick !== 'number' || e.t < until) continue;
             at(e);
             // a task that ended in this very run: what it gained is that one's
-            marks.push({ tick: clock, xp: closed ? xp : plus(xp, parseGained(e.gained)), away, edge: false });
+            marks.push(
+                closed
+                    ? { tick: clock, xp, away, edge: false, inside: true }
+                    : { tick: clock, xp: plus(xp, parseGained(e.gained)), away, edge: false },
+            );
         }
     return { marks, tasks };
 }
@@ -200,7 +233,16 @@ export interface Expectation {
     lump: number;
     /** Where the figure is from. */
     source: string;
+    /** The XP a curve begins at. */
+    begins?: number;
 }
+
+/** `e` for marks that begin at `start`: where the account's XP was not known there, they hold what was gained, and it is taken to have begun where the figure does. */
+export const fromStart = (e: Expectation, start: Mark): Expectation => {
+    const at = e.begins ?? 0;
+    if (at === 0 || e.skills.some(k => start.xp[k] !== undefined)) return e;
+    return { ...e, ticks: (a, b) => e.ticks(at + a, at + b) };
+};
 
 const xpOf = (m: Mark, skills: readonly string[]) => skills.reduce((n, k) => n + (m.xp[k] ?? 0), 0);
 
@@ -222,10 +264,16 @@ export interface Lost {
     now: Mark;
     /** The last start or end of a phase run at which it was on pace: the same for one slow stretch however often it is looked at. */
     stretch: number;
+    /** The most that was lost in this stretch. */
+    peak: number;
 }
 
-/** The ticks lost over `marks`: time adds, XP takes off what it should have cost; a piece that is ahead starts again from there. */
-export function lostOver(marks: readonly Mark[], e: Expectation): Lost {
+/**
+ * The ticks lost over `marks`: time adds, XP takes off what it should have cost; a piece that is ahead starts again from there. So does
+ * one that lost `limit` and has won as much back since its worst: that takes a good while on pace (or less, ahead of it), and what is
+ * lost after it is a new stretch, to be said by itself.
+ */
+export function lostOver(marks: readonly Mark[], e: Expectation, limit = LOST_TICKS): Lost {
     let prev = marks[0]!;
     const lump = -PACE_SLACK * e.lump;
     let lost = lump - PACE_SLACK * e.overhead;
@@ -233,12 +281,21 @@ export function lostOver(marks: readonly Mark[], e: Expectation): Lost {
     let floor = lost;
     let since = prev;
     let stretch = prev.tick;
+    let peak = 0;
     for (const m of marks.slice(1)) {
         const dt = m.tick - prev.tick;
         floor = Math.min(lump, floor + dt);
         lost += dt - PACE_SLACK * e.ticks(xpOf(prev, e.skills), xpOf(m, e.skills));
-        if (lost <= floor) {
+        peak = Math.max(peak, lost);
+        // a pack that is turned into XP at once is no such while
+        const over = peak >= limit && peak - lost >= limit - lump;
+        if (over) {
+            floor = lump;
+            stretch = m.tick;
+        }
+        if (over || lost <= floor) {
             lost = floor;
+            peak = 0;
             if (floor === lump) {
                 since = m;
                 if (m.edge) stretch = m.tick;
@@ -246,8 +303,14 @@ export function lostOver(marks: readonly Mark[], e: Expectation): Lost {
         }
         prev = m;
     }
-    return { lost, since, now: prev, stretch };
+    return { lost, since, now: prev, stretch, peak };
 }
+
+/** What a loss adds to its finding's key: it is said at `limit`, and again each time it has doubled. */
+const doubled = (lost: number, limit = LOST_TICKS): string => {
+    const times = Math.floor(Math.log2(Math.max(1, lost / limit)));
+    return times === 0 ? '' : `:x${2 ** times}`;
+};
 
 /** Whether tasks of the kind are Turael's own, which no plan can swap. */
 const isTurael = (kind: string) => TURAEL_KINDS.includes(kind);
@@ -260,6 +323,10 @@ const slayerAt = (xpPerTick: number, overhead: number, source: string): Expectat
     lump: 0,
     source,
 });
+
+/** What a Slayer leg is held to over all its tasks. A fair run is behind by up to 1,900 ticks for a while (c6fresh1 and c6fresh2). */
+const SLAYER_LOST_TICKS = 2500;
+const SLAYER_PACE = slayerAt(REFERENCE_XP_PER_TICK.prayerDone, 500, "the plan's average over all kinds");
 
 /** What a Slayer task is held to; `measured` false for the plan's average in the place of a figure of its own. */
 export function taskExpectation(
@@ -311,18 +378,18 @@ const legExpectation = (leg: string, p: LegPace): Expectation | null =>
               overhead: 0,
               lump: p.lump ?? 0,
               source: `${leg} in ${p.run}`,
+              begins: p.curve[0]![0],
           }
         : null;
 
 const rate = (n: number) => (n >= 100 ? String(Math.round(n)) : n.toFixed(1));
 
-/** Other players near the bot in at least half of the running phase's reports. */
+/** How many other players stood near the bot in at least half of the running phase's reports; never who. */
 function company(phaseEvents: readonly LogEvent[]): string {
     const reports = phaseEvents.filter(e => e.type === 'progress').slice(-10);
-    const near = reports.filter(e => Array.isArray(e.players) && e.players.length > 0);
+    const near = reports.flatMap(e => (Array.isArray(e.players) && e.players.length > 0 ? [e.players.length] : []));
     if (near.length === 0 || near.length < reports.length / 2) return '';
-    const names = new Set(near.flatMap(e => (e.players as { name?: unknown }[]).map(p => String(p?.name))));
-    return `; near it: ${[...names].slice(0, 4).join(', ')}`;
+    return `; other players near it: up to ${Math.max(...near)} at a time`;
 }
 
 /** How the piece of work that runs now goes: what the alarm fires on and the "right now" page shows (lib/now/pace.ts). */
@@ -343,7 +410,7 @@ export interface PaceVerdict {
     over: number;
     /** The share of `ticks` that went on walking and banking. */
     road: number;
-    /** It lost LOST_TICKS beyond PACE_SLACK: an alarm. */
+    /** It lost LOST_TICKS (a whole Slayer leg SLAYER_LOST_TICKS) beyond PACE_SLACK: an alarm. */
     slow: boolean;
     /** Beyond PACE_SLACK, but not by so much. */
     behind: boolean;
@@ -351,12 +418,17 @@ export interface PaceVerdict {
     early: boolean;
     /** Nothing was measured for it: `expected` is an average, or null. */
     unmeasured: boolean;
-    /** The finding's key: the same for one slow stretch. */
+    /** The finding's key: the same for one slow stretch until its loss has doubled. */
     key: string;
 }
 
-function byXp(piece: string, marks: readonly Mark[], e: Expectation, l: Lost, unmeasured = false): PaceVerdict {
-    const slow = l.lost >= LOST_TICKS;
+function byXp(
+    piece: string,
+    marks: readonly Mark[],
+    e: Expectation,
+    { l, limit = LOST_TICKS, unmeasured = false }: { l: Lost; limit?: number; unmeasured?: boolean },
+): PaceVerdict {
+    const slow = l.lost >= limit;
     const since = slow ? l.since : marks[0]!;
     const ticks = l.now.tick - since.tick;
     const [from, to] = [xpOf(since, e.skills), xpOf(l.now, e.skills)];
@@ -384,7 +456,7 @@ function byXp(piece: string, marks: readonly Mark[], e: Expectation, l: Lost, un
         behind: !slow && !early && l.lost > 0,
         early,
         unmeasured,
-        key: `lowrate:${piece}:${l.stretch}`,
+        key: `lowrate:${piece}:${l.stretch}${doubled(l.peak, limit)}`,
     };
 }
 
@@ -403,7 +475,7 @@ const byTicks = (piece: string, ticks: number, usual: number | null, source: str
     behind: usual !== null && ticks > usual && ticks - PACE_SLACK * usual < LOST_TICKS,
     early: false,
     unmeasured: usual === null,
-    key: `lowrate:${piece}`,
+    key: `lowrate:${piece}${usual === null ? '' : doubled(ticks - PACE_SLACK * usual)}`,
 });
 
 function slowFinding(plan: string, v: PaceVerdict, tail: string): Finding {
@@ -436,7 +508,8 @@ const middle = <T>(list: readonly T[], of: (x: T) => number): T =>
 /** The ticks the leg should have taken for the XP made from `from` to `to`, by the middle one of `runs`. */
 export function legFigure(leg: string, runs: readonly LegPace[], from: Mark, to: Mark): { ticks: number; run: string } {
     const each = runs.map(p => {
-        const e = legExpectation(leg, p);
+        const curve = legExpectation(leg, p);
+        const e = curve && fromStart(curve, from);
         return { run: p.run, ticks: e ? e.ticks(xpOf(from, e.skills), xpOf(to, e.skills)) : p.ticks };
     });
     return middle(each, x => -x.ticks);
@@ -451,40 +524,56 @@ export interface PaceArgs {
     methodRate?: MethodRate;
 }
 
-/** The verdict on the piece of work that runs now; `betweenTasks` for the time without a Slayer task, null for a plan that is no leg and names no method. */
-export function paceVerdict(a: PaceArgs): PaceVerdict | { betweenTasks: number; nth: number } | null {
+/** The verdict on the piece of work that runs now; null for a plan that is no leg and names no method. */
+export function paceVerdict(a: PaceArgs): PaceVerdict | null {
     const { plan, pace } = a;
     const ref = pace.reference ?? PACE_REFERENCE;
     const begin = pace.before?.at(-1)?.tick ?? 0;
     const { marks, tasks } = marksOf(a.events, a.phaseEvents, {
         ...START,
         tick: begin,
-        xp: pace.startXp ?? {},
+        xp: pace.startXp ?? pace.before?.at(-1)?.xp ?? {},
         away: pace.before?.at(-1)?.away ?? 0,
     });
+    const all = [...(pace.before ?? []), ...marks];
+    /** All tasks and the ways between them as one, where that is slow: many can each lose less than an alarm takes. */
+    const slowSlayer = (): PaceVerdict | null => {
+        const whole = all.filter(m => !m.inside);
+        const l = lostOver(whole, SLAYER_PACE, SLAYER_LOST_TICKS);
+        if (l.lost < SLAYER_LOST_TICKS) return null;
+        return byXp(`${pace.leg ?? plan}, all its tasks as one`, whole, SLAYER_PACE, { l, limit: SLAYER_LOST_TICKS });
+    };
     const task = tasks.at(-1);
     if (task) {
         // the gem of a new process names the task that the one before it was at
         const { open } = pace;
         const goesOn = open && tasks.length === 1 && open.kind === task.kind && task.kills <= open.kills;
         const mine = goesOn ? [...pace.before!.slice(open.from), ...marks] : marks.slice(task.from);
-        if (task.kind === null) return { betweenTasks: mine.at(-1)!.tick - mine[0]!.tick, nth: tasks.length };
+        if (task.kind === null) {
+            const ticks = mine.at(-1)!.tick - mine[0]!.tick;
+            const way = byTicks('the way to the next Slayer task', ticks, BETWEEN_TASKS_TICKS, 'the usual way there');
+            const key = `lowrate:between-tasks:${tasks.length}${doubled(ticks - PACE_SLACK * BETWEEN_TASKS_TICKS)}`;
+            return way.slow ? { ...way, key } : (slowSlayer() ?? { ...way, key });
+        }
         const kills = goesOn ? open.kills : task.kills;
         const prayerDone = (mine.at(-1)!.xp.Prayer ?? 0) >= xpForLevel(99);
         const { expect, measured } = taskExpectation(task.kind, kills, prayerDone, ref);
-        return byXp(`the task of ${kills} ${task.kind}`, mine, expect, lostOver(mine, expect), !measured);
+        const own = byXp(`the task of ${kills} ${task.kind}`, mine, expect, {
+            l: lostOver(mine, expect),
+            unmeasured: !measured,
+        });
+        return own.slow ? own : (slowSlayer() ?? own);
     }
-    const all = [...(pace.before ?? []), ...marks];
     const ticks = all.at(-1)!.tick;
     const known = pace.leg === undefined ? undefined : ref.legs[pace.leg];
-    if (known) {
-        const curves = known.flatMap(p => legExpectation(pace.leg!, p) ?? []);
+    if (known?.length) {
+        const curves = known.flatMap(p => legExpectation(pace.leg!, p) ?? []).map(e => fromStart(e, all[0]!));
         if (curves.length > 0) {
             const { expect, l } = middle(
                 curves.map(c => ({ expect: c, l: lostOver(all, c) })),
                 x => x.l.lost,
             );
-            return byXp(pace.leg!, all, expect, l);
+            return byXp(pace.leg!, all, expect, { l });
         }
         const usual = middle([...known], p => -p.ticks);
         return byTicks(pace.leg!, ticks, usual.ticks, `the whole leg in ${usual.run}`);
@@ -499,7 +588,7 @@ export function paceVerdict(a: PaceArgs): PaceVerdict | { betweenTasks: number; 
             lump: 0,
             source: `method ${m.method}, measured ${m.xpPerHour}/h`,
         };
-        return byXp(pace.leg ?? plan, all, expect, lostOver(all, expect));
+        return byXp(pace.leg ?? plan, all, expect, { l: lostOver(all, expect) });
     }
     return pace.leg === undefined ? null : byTicks(prepName(pace.leg), ticks, null, '');
 }
@@ -509,19 +598,6 @@ export function paceFindings(a: PaceArgs): Finding[] {
     const { plan, pace } = a;
     const v = paceVerdict(a);
     if (v === null) return [];
-    if ('betweenTasks' in v) {
-        const ticks = v.betweenTasks;
-        if (ticks - PACE_SLACK * BETWEEN_TASKS_TICKS < LOST_TICKS) return [];
-        return [
-            {
-                signal: 'lowrate',
-                plan,
-                key: `lowrate:between-tasks:${v.nth}`,
-                evidence: `no Slayer task for ${ticks} ticks, where the way to the next one takes ${BETWEEN_TASKS_TICKS}`,
-                detail: { piece: 'between tasks', ticks },
-            },
-        ];
-    }
     const out: Finding[] = [];
     if (v.unmeasured && v.ticks >= UNMEASURED_TICKS)
         out.push(

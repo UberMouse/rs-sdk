@@ -39,6 +39,12 @@ function input(leg: string, ticks: number, xp = 0, task?: string): NowInput {
         about: null,
     } as unknown as NowInput;
 }
+/** A Slayer leg so many ticks after its last task ended. */
+const untasked = (ticks: number): NowInput => {
+    const i = input('slayer-99', ticks, 0, 'hellhounds');
+    const events = [...i.events, { t: 4, type: 'slayer', event: 'completed', task: null, tick: 0 }];
+    return { ...i, events } as NowInput;
+};
 const alarms = (i: NowInput) =>
     paceFindings({ plan: 'p', events: i.events, phaseEvents: i.phase!.events, pace: i.pace! }).filter(
         f => f.signal === 'lowrate',
@@ -52,6 +58,7 @@ describe('the page and the alarm', () => {
             (n: number) => input('dig', n, 1000),
             (n: number) => input('slayer-99', n, 3000, 'hellhounds'),
             (n: number) => input('slayer-99', n, 0, 'aberrant specters'),
+            untasked,
         ])
             for (let ticks = 100; ticks < 4000; ticks += 100)
                 expect([ticks, paceNow(at(ticks))!.slow]).toEqual([ticks, alarms(at(ticks)) > 0]);

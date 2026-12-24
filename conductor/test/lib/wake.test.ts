@@ -1,10 +1,22 @@
 import { describe, expect, test } from 'bun:test';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { routeOutput } from '../../lib/supervise';
-import { REPORTS_GAP_MS, WAKE_GAP_MS, WAKE_LINES, WAKE_RETRY_MS, WakeQueue, wakes } from '../../lib/wake';
-import { type Inbox, ownSession, readOwed, setWakeTarget, wake, wakeTarget, writeOwed } from '../../tools/lib/wake';
+import { KEPT_LINES, REPORTS_GAP_MS, WAKE_GAP_MS, WAKE_LINES, WAKE_RETRY_MS, WakeQueue, wakes } from '../../lib/wake';
+import {
+    claimWakeTarget,
+    HOSTED,
+    type Inbox,
+    ownSession,
+    readOwed,
+    runFor,
+    setWakeTarget,
+    wake,
+    Waker,
+    wakeTarget,
+    writeOwed,
+} from '../../tools/lib/wake';
 
 const LINE = 'WATCHDOG b lowrate p slow';
 
@@ -67,6 +79,25 @@ describe('the queue', () => {
         expect(text).not.toContain('n1\n');
         expect(text).toContain(`n${WAKE_LINES + 1}`);
     });
+    test('keeps no more than so many while nobody answers, and counts the rest', () => {
+        const q = queue(...Array.from({ length: KEPT_LINES }, (_, i) => `WATCHDOG b loop p n${i}`));
+        q.due(0);
+        // these come while the message is on its way
+        q.add('WATCHDOG b loop p x1');
+        q.add('WATCHDOG b loop p x2');
+        expect(q.owed.findings).toHaveLength(KEPT_LINES);
+        q.sent(false, 0);
+        expect(q.due(WAKE_RETRY_MS)).toContain(`(${KEPT_LINES + 2 - WAKE_LINES} earlier lines`);
+        q.sent(true, 0);
+        expect(q.owed).toMatchObject({ findings: [], left: { findings: 0 } });
+    });
+    test('a message taken while the queue was full takes off its own lines alone', () => {
+        const q = queue(...Array.from({ length: KEPT_LINES }, (_, i) => `WATCHDOG b loop p n${i}`));
+        q.due(0);
+        q.add('WATCHDOG b loop p new');
+        q.sent(true, 0);
+        expect(q.owed.findings).toEqual(['WATCHDOG b loop p new']);
+    });
 });
 
 describe('reports of legs', () => {
@@ -109,14 +140,17 @@ test('a leg that is over is handed on, done or not', () => {
     const ended: string[] = [];
     const out = routeOutput(
         () => {},
-        l => ended.push(`${l.leg} ${l.status} ${l.logFile}`),
+        (o, logFile) => ended.push(`${JSON.stringify(o)} ${logFile}`),
     );
     for (const l of [
-        { leg: 'a', status: 'done', reason: '', logFile: '/x' },
-        { leg: 'b', status: 'failed', reason: 'r' },
+        { leg: 'a', status: 'done', reason: '', goalMet: false, logFile: '/x' },
+        { leg: 'b', status: 'failed', reason: 'r', code: 'deaths' },
     ])
         out.line(`LEG ${JSON.stringify(l)}`);
-    expect(ended).toEqual(['a done /x', 'b failed null']);
+    expect(ended).toEqual([
+        '{"leg":"a","status":"done","goalMet":false} /x',
+        '{"leg":"b","status":"failed","code":"deaths"} null',
+    ]);
 });
 
 describe('sending', () => {
@@ -149,9 +183,98 @@ describe('sending', () => {
         setWakeTarget(d, 'claude-code:b');
         expect(wakeTarget(d)).toBe('claude-code:b');
     });
+    test('a run no session starts wakes nobody, but for the supervisor its host starts', () => {
+        const d = mkdtempSync(join(tmpdir(), 'wake-'));
+        claimWakeTarget(d, { CLAUDE_CODE_SESSION_ID: 'old' });
+        claimWakeTarget(d, { [HOSTED]: '1' });
+        expect(wakeTarget(d)).toBe('claude-code:old');
+        claimWakeTarget(d, {});
+        expect(wakeTarget(d)).toBeNull();
+    });
     test('a process knows the session it was started from', () => {
         expect(ownSession({})).toBeNull();
         expect(ownSession({ CLAUDE_CODE_SESSION_ID: 'x' })).toBe('claude-code:x');
         expect(ownSession({ CLAUDE_CODE_SESSION_ID: 'x', PLANNOTATOR_SESSION_TAG: 'codex:y' })).toBe('codex:y');
     });
+});
+
+/** A waker whose sends are answered by the test, in order. */
+const waker = (q: WakeQueue, limitMs?: number) => {
+    const texts: string[] = [];
+    const answers: ((why: string | null) => void)[] = [];
+    const w = new Waker(
+        q,
+        text => {
+            texts.push(text);
+            return new Promise(resolve => answers.push(resolve));
+        },
+        () => {},
+        () => {},
+        limitMs,
+    );
+    return { w, texts, answers };
+};
+describe('the end of a run', () => {
+    test('waits for the message on its way, then sends what came after it', async () => {
+        const q = queue(LINE);
+        const { w, texts, answers } = waker(q);
+        void w.due(0);
+        q.add('WATCHDOG b crash p gone');
+        const end = w.finish(5000);
+        answers[0]!(null);
+        await Bun.sleep(0);
+        expect(texts).toHaveLength(2);
+        expect(texts[1]).toContain('crash p gone');
+        answers[1]!(null);
+        await end;
+        expect(q.owed.findings).toEqual([]);
+    });
+    test('goes on when nobody answers, and what was not taken stays owed', async () => {
+        const q = queue(LINE);
+        await waker(q).w.finish(20);
+        expect(q.owed.findings).toEqual([LINE]);
+    });
+    test('a send that throws is one that was not taken', async () => {
+        const q = queue(LINE);
+        const notes: string[] = [];
+        const w = new Waker(
+            q,
+            () => Promise.reject(new Error('no inbox')),
+            () => {},
+            l => notes.push(l),
+        );
+        await w.finish(1000);
+        expect(q.owed.findings).toEqual([LINE]);
+        expect(notes.join()).toContain('no inbox');
+    });
+    test('the queue is written beside its file and then in its place', () => {
+        const d = mkdtempSync(join(tmpdir(), 'wake-'));
+        writeOwed(d, queue(LINE).owed);
+        writeOwed(d, queue(LINE, LINE).owed);
+        expect(readdirSync(d)).toEqual(['wake-owed.json']);
+        expect(readOwed(d)!.findings).toHaveLength(2);
+    });
+});
+
+test('a send that never comes back is given up, and the next one goes out', async () => {
+    const q = queue(LINE);
+    const { w, texts } = waker(q, 20);
+    await w.due(0);
+    expect(q.owed.findings).toEqual([LINE]);
+    void w.due(Date.now() + WAKE_RETRY_MS);
+    expect(texts).toHaveLength(2);
+});
+test('a command that ignores a plain stop is killed', async () => {
+    const began = Date.now();
+    expect(await runFor(50, 'bash', ['-c', 'trap "" TERM; exec sleep 4'])).toMatchObject({ ok: false });
+    expect(Date.now() - began).toBeLessThan(3000);
+});
+test('a report with the very same words is sent once, over a restart too', () => {
+    const q = queue();
+    q.addReport('a ENDED SHORT: failed; it ran no plan');
+    q.due(REPORTS_GAP_MS);
+    q.sent(true, REPORTS_GAP_MS);
+    const next = new WakeQueue('b', '/runs/b', REPORTS_GAP_MS, q.owed);
+    next.addReport('a ENDED SHORT: failed; it ran no plan');
+    expect(next.owed.reports).toEqual([]);
 });

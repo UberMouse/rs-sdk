@@ -129,7 +129,9 @@ describe('a Slayer task', () => {
 
     test('finished: no kills left over from it', async () => {
         const { now } = await nowOf('finished');
-        expect(now).toMatchObject({ title: 'Getting a new Slayer task', count: null, pace: null, alarms: [] });
+        expect(now).toMatchObject({ title: 'Getting a new Slayer task', count: null, alarms: [] });
+        // held to the way to the master, as the alarm is
+        expect(now!.pace).toMatchObject({ expected: 160, slow: false });
     });
 
     test('no count when the rises do not add up to the XP gained', async () => {

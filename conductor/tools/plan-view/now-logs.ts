@@ -79,6 +79,8 @@ interface Following {
     before: { runId: string; recording: Recording } | null;
     taskBefore: TaskBefore | null;
     pace: PaceInput | null;
+    /** The plan log's length when `pace` was read. */
+    paceAt: number;
     /** NowInput.walked: of the finished fights, each worked out once. */
     walked: Record<string, number>;
     /** The fight of `walked` still being played. */
@@ -216,6 +218,7 @@ export class NowReader {
                 before: null,
                 taskBefore: run.kind === 'plan' ? taskBefore(dir, run.runId) : null,
                 pace: null,
+                paceAt: -1,
                 walked: {},
                 open: null,
             };
@@ -282,13 +285,21 @@ export class NowReader {
                 ? this.aboutOf(run.runId, dir, leg ?? '', str(source?.file) ?? '', selected.planReads, now)
                 : null,
             taskBefore: f.taskBefore,
-            // read once, as the watchdog does: the first state of the run may not be written yet
-            pace: (f.pace ??= run.kind === 'plan' ? (loadPace(f.tail.file, f.events as LogEvent[]) ?? null) : null),
+            pace: run.kind === 'plan' ? this.paceOf(f) : null,
             questSteps: this.questSteps[run.name] ?? null,
             tickMs,
             walked: f.walked,
             placeAt,
         };
+    }
+
+    /** Read once, as the watchdog does; again only as the log grows while the run's first state is not written yet. */
+    private paceOf(f: Following): PaceInput {
+        if (!f.pace || (f.pace.guessed && f.paceAt !== f.events.length)) {
+            f.pace = loadPace(f.tail.file, f.events as LogEvent[]);
+            f.paceAt = f.events.length;
+        }
+        return f.pace;
     }
 
     /** Works out the walks of the plan's fights: a finished one once, the one being played each time. */

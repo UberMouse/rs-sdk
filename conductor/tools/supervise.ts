@@ -47,7 +47,7 @@ import { WakeQueue } from '../lib/wake';
 import { whileTimePasses } from '../local/clock/stack';
 import { liteClientState, startLiteClient, stopLiteClient } from './lib/client';
 import { logOutBot } from './lib/logout';
-import { ownSession, readOwed, setWakeTarget, wake, wakeTarget, writeOwed } from './lib/wake';
+import { claimWakeTarget, readOwed, wake, Waker, wakeTarget, writeOwed } from './lib/wake';
 
 const usage =
     'usage: bun conductor/tools/supervise.ts <bot> --route <file|name> [--hang <seconds>] [-- <more run-task.ts arguments>]';
@@ -71,11 +71,13 @@ writeFileSync(pidFile, `${process.pid}\n`);
 
 const log = (line: string) => appendFileSync(join(dir, 'supervise.log'), `${new Date().toISOString()} ${line}\n`);
 try {
-    const session = ownSession();
-    if (session) setWakeTarget(dir, session);
+    claimWakeTarget(dir);
 } catch (e) {
     console.error(`whom to wake is not written down: ${errMessage(e)}`);
 }
+/** How long the end of the run waits for its last message, and a stop. */
+const END_WAIT_MS = 60_000;
+const STOP_WAIT_MS = 5_000;
 const queue = new WakeQueue(bot, dir, Date.now(), readOwed(dir));
 /** Logs without ever throwing: nothing about a message may end the run. */
 const note = (line: string) => {
@@ -92,43 +94,31 @@ const keepOwed = () => {
         note(`what is not sent yet is not kept: ${errMessage(e)}`);
     }
 };
-/** What went wrong with the last message, said once. */
-let unheard = '';
-let waking = false;
-const wakeDue = async (last = false) => {
-    const text = waking ? null : queue.due(Date.now(), last);
-    if (text === null) return;
-    waking = true;
-    const to = wakeTarget(dir);
-    const why = to
-        ? await wake(to, bot, text).catch(errMessage)
-        : `no agent session is named: conductor/tools/wake.ts ${bot}`;
-    waking = false;
-    queue.sent(!why, Date.now());
-    keepOwed();
-    if (why && why !== unheard) note(`nobody could be woken, it is tried again: ${why}`);
-    unheard = why ?? '';
-};
-setInterval(() => void wakeDue(), 5_000).unref();
+const waker = new Waker(
+    queue,
+    async text => {
+        const to = wakeTarget(dir);
+        return to ? wake(to, bot, text) : `no agent session is named: conductor/tools/wake.ts ${bot}`;
+    },
+    keepOwed,
+    note,
+);
+setInterval(() => void waker.due(), 5_000).unref();
 const ping = (line: string) => {
     log(line);
     if (queue.add(line)) keepOwed();
     console.log(`${new Date().toISOString().slice(11, 19)} ${bot}: ${line}`);
 };
 /** A leg is over: its report (lib/leg-report.ts) is in the log now and with the conductor later. */
-const legEnded: Parameters<typeof routeOutput>[1] = l => {
+const legEnded: Parameters<typeof routeOutput>[1] = (outcome, logFile) => {
     try {
-        const line = l.logFile
-            ? reportOf(l.logFile)
-            : l.status === 'done'
-              ? null
-              : `${l.leg} ENDED SHORT before it began: ${l.reason.slice(0, 160)}`;
+        const line = reportOf(logFile, outcome);
         if (line === null) return;
         log(`LEG-REPORT ${line}`);
         queue.addReport(line);
         keepOwed();
     } catch (e) {
-        note(`no report of ${l.leg}: ${errMessage(e)}`);
+        note(`no report of ${outcome.leg}: ${errMessage(e)}`);
     }
 };
 
@@ -222,7 +212,8 @@ const how = await supervise(
     { hangMs: hang * 1000 },
 );
 if (how === 'stopped') ping('stopped');
-// a supervisor that was stopped has one after it, which finds the reports kept: only findings are for now
-if (how !== 'stopped' || queue.owed.findings.length > 0) await Promise.race([wakeDue(true), sleep(10_000)]);
+// the bot is out of the game. One that was stopped is likely to be started again: what is owed then is not waited for as long
+if (how !== 'stopped') await waker.finish(END_WAIT_MS);
+else if (queue.owed.findings.length > 0) await waker.finish(STOP_WAIT_MS);
 rmSync(pidFile, { force: true });
 process.exit(how === 'complete' ? 0 : 1);
