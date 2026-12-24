@@ -5,7 +5,7 @@
 // its tick and the next, and an op it sends then is dropped; a prayer click drops the target. NPCs stand still. It reads five packets a tick.
 import type { ActionResult, BotAction, BotWorldState } from '../../sdk/types';
 import { TimelineDriver } from '../core/drivers/timeline';
-import { prayerIndex } from '../actions/prayer';
+import { prayerIndex, PRAYERS } from '../actions/prayer';
 import { chebyshev } from '../lib/util';
 import type { World } from './world';
 
@@ -19,6 +19,8 @@ export interface Foe extends Tile {
     finisher?: string;
     /** Turns on the bot once no other monster it fought is alive, and stays on it. */
     aggressive?: boolean;
+    /** Attacks the bot from its first swing at it until it dies. */
+    fightsBack?: boolean;
     /** From this tick on another player fights it, and the server refuses the bot. */
     takenAt?: number;
 }
@@ -35,6 +37,16 @@ export interface FightOptions {
     slayer?: { left: number; late?: number };
     /** Prayers on from the start. */
     prayers?: string[];
+    /** Prayer points at the start (default 43); each time the drain timer runs out takes one for every prayer on, and with none left all go off. */
+    points?: number;
+    /** The account's name, by which the plan remembers a drain (default the base's). */
+    account?: string;
+    /** The bot's level in Attack, Slayer and Prayer (default 1, and 43 to pray). */
+    level?: number;
+    /** Ticks between two swings (default 4). */
+    swingTicks?: number;
+    /** Every so many flicks one is read a tick late, as over a slow connection. */
+    lateFlick?: number;
     /** More on each tick's state (another player, ...). */
     more?: (w: World, tick: number) => World;
 }
@@ -85,7 +97,13 @@ export class FightDriver extends TimelineDriver {
     private credited = 0;
     private splat: number | null = null;
     private said: { tick: number; text: string }[] = [];
-    private inbox: BotAction[] = [];
+    /** What was sent, in order, and the tick it reaches the server on. */
+    private inbox: { action: BotAction; due: number }[] = [];
+    /** The last tick a prayer was clicked on, and how many had one. */
+    private clicked = { tick: -1, times: 0 };
+    points: number;
+    /** The prayers on and the points left as each tick ended. */
+    readonly prayed: { tick: number; on: string[]; points: number }[] = [];
     private shown: BotWorldState;
     private coming: Promise<BotWorldState> | null = null;
 
@@ -99,6 +117,7 @@ export class FightDriver extends TimelineDriver {
         this.foes = foes.map(f => ({ ...f, pending: 0, deadAt: null }));
         this.pack = [...(fight.pack ?? [])];
         this.prayers = new Set((fight.prayers ?? []).map(n => prayerIndex(n)!));
+        this.points = fight.points ?? 43;
         this.shown = this.show(0);
     }
 
@@ -120,7 +139,11 @@ export class FightDriver extends TimelineDriver {
     }
     override async send(action: BotAction): Promise<ActionResult> {
         this.commands.push({ type: 'send', action });
-        this.inbox.push(action);
+        const { tick } = this.shown;
+        if (action.type === 'togglePrayer' && this.clicked.tick !== tick)
+            this.clicked = { tick, times: this.clicked.times + 1 };
+        const late = this.clicked.tick === tick && this.clicked.times % (this.fight.lateFlick ?? Infinity) === 0;
+        this.inbox.push({ action, due: tick + (late ? 2 : 1) });
         return { success: true, message: 'ok' };
     }
 
@@ -137,11 +160,16 @@ export class FightDriver extends TimelineDriver {
     private step(t: number): BotWorldState {
         this.splat = null;
         // The server reads five packets a tick; the rest wait.
-        for (const a of this.inbox.splice(0, PACKETS_PER_TICK)) this.read(a, t);
+        const later = this.inbox.findIndex(p => p.due > t);
+        const here = later < 0 ? this.inbox.length : later;
+        for (const { action } of this.inbox.splice(0, Math.min(here, PACKETS_PER_TICK))) this.read(action, t);
         if (this.prayers.size > 0 && t - this.timerFrom >= DRAIN_TICKS) {
             this.drained++;
             this.timerFrom = t;
+            this.points = Math.max(0, this.points - this.prayers.size);
+            if (this.points === 0) this.prayers.clear();
         }
+        this.prayed.push({ tick: t, on: [...this.prayers].map(i => PRAYERS[i]!), points: this.points });
         for (const f of this.foes) this.turnOf(f, t);
         if (this.credits.includes(t) && ++this.credited === this.fight.slayer!.left)
             this.said.push({ tick: t, text: "You've completed your task, return to a Slayer Master." });
@@ -154,7 +182,7 @@ export class FightDriver extends TimelineDriver {
         if (a.type === 'togglePrayer') {
             this.target = null;
             if (this.prayers.size === 0) this.timerFrom = t;
-            if (!this.prayers.delete(a.prayerIndex)) this.prayers.add(a.prayerIndex);
+            if (!this.prayers.delete(a.prayerIndex) && this.points > 0) this.prayers.add(a.prayerIndex);
             return;
         }
         if (a.type === 'interactNpc') this.target = { npc: a.npcIndex };
@@ -235,9 +263,14 @@ export class FightDriver extends TimelineDriver {
         this.run(foe, 1);
         if (chebyshev(this.at, foe) > 1 || t < this.ready) return;
         this.swings.push({ tick: t, index: foe.index });
-        this.ready = t + SWING_TICKS;
+        this.ready = t + (this.fight.swingTicks ?? SWING_TICKS);
         foe.pending = this.fight.damage ?? 1;
         this.xp += foe.pending * 4;
+    }
+
+    private attacks(f: FightDriver['foes'][number]): boolean {
+        const fought = f.fightsBack === true && f.deadAt === null && this.swings.some(w => w.index === f.index);
+        return fought || (f.aggressive === true && this.foes.some(o => o !== f && o.deadAt !== null));
     }
 
     private run(to: Tile, within: number): void {
@@ -248,8 +281,9 @@ export class FightDriver extends TimelineDriver {
     private show(t: number): BotWorldState {
         const hp = this.eaten.length > 0 ? FULL_HP : (this.fight.hp?.(t) ?? FULL_HP);
         let w = this.base.tick(t).player({ at: this.at, hp });
-        if (this.fight.slayer) w = w.skill('Slayer', 1, this.credited * 100);
-        w = w.skill('Attack', 1, this.xp).skill('Prayer', 1, this.buried.filter(b => b < t).length * 15);
+        const { level = 1 } = this.fight;
+        if (this.fight.slayer) w = w.skill('Slayer', level, this.credited * 100);
+        w = w.skill('Attack', level, this.xp).skill('Prayer', level, this.buried.filter(b => b < t).length * 15);
         // The bones leave the pack, with their XP, a tick after the bury.
         const held = [...this.pack, ...(this.buried.includes(t) ? [BONES] : [])];
         for (const name of new Set(held)) {
@@ -259,7 +293,7 @@ export class FightDriver extends TimelineDriver {
         }
         for (const f of this.foes) {
             if (f.deadAt !== null && t >= f.deadAt + DEATH_TICKS) continue;
-            const attacking = f.aggressive === true && this.foes.some(o => o !== f && o.deadAt !== null);
+            const attacking = this.attacks(f);
             const inCombat = attacking || (f.takenAt !== undefined && t >= f.takenAt);
             w = w.npc(this.fight.name ?? 'Chicken', f.x, f.z, {
                 index: f.index,
@@ -272,11 +306,19 @@ export class FightDriver extends TimelineDriver {
         }
         for (const g of this.ground) w = w.ground(g.name, g.x, g.z, 1, { id: IDS[g.name] });
         w = w.fighting(this.target && 'npc' in this.target ? this.target.npc : false);
+        // A prayer click drops the target, not the fight.
+        if (this.foes.some(f => f.fightsBack && f.deadAt === null && this.attacks(f))) w = w.player({ inCombat: true });
         if (this.splat !== null) w = w.hit(this.splat);
         const s = (this.fight.more?.(w, t) ?? w).build();
         const said = this.said.map(m => ({ type: 0, sender: '', fromSelf: false, ...m }));
         const activePrayers = Array.from({ length: 15 }, (_, i) => this.prayers.has(i));
-        const prayers = { ...s.prayers, activePrayers, prayerPoints: 43, prayerLevel: 43 };
-        return { ...s, prayers, gameMessages: [...s.gameMessages, ...said] };
+        const prayers = {
+            ...s.prayers,
+            activePrayers,
+            prayerPoints: this.points,
+            prayerLevel: Math.max(43, this.fight.level ?? 0),
+        };
+        const player = s.player && { ...s.player, name: this.fight.account ?? s.player.name };
+        return { ...s, player, prayers, gameMessages: [...s.gameMessages, ...said] };
     }
 }

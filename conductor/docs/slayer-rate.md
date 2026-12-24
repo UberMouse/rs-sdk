@@ -202,7 +202,7 @@ With 54 ms added each way (a 215 ms round trip at 400 ms ticks, scaled), 3,000 t
   A vial of Super strength is worth about 255 ticks. **The route starts the block with no Super strength**: goutweed-potions brews Super attack
   (irit) and no Super strength, which needs the Limpwurt roots Slayer drops (about 14, below), so the other 2,000 come only as far as those are
   brewed during the block. A restock takes potions with or without a task, as no restock is made for them after an assignment on a short task.
-- **A third flicked prayer does not hold**: `wiki/skills/prayer.md`.
+- **A third flicked prayer** adds about 3% at the Hellhounds and nothing at the Black demons; only the Hellhounds are fought with it: `wiki/skills/prayer.md`.
 - Not worth it (model): an Amulet of glory (the power's gain), a longsword with the dagger only for specials (1,600 for 30,000 coins), Magic (Fire Wave 2.0
   damage a tick at best, a Blood rune a cast), a Magic shortbow with Rune arrows
   (43,800 fight ticks for the block, level with the set above, and the arrows cost coins; 50,700 with Adamant).

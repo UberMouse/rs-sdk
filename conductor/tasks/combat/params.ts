@@ -59,6 +59,9 @@ export const finisherFor = (target: string) => FINISHERS[target.trim().toLowerCa
 const RISEN = /^(loar|phrin|riyl|asyn|fiyr) shade$/i;
 /** The name of an NPC whatever form it has: a risen Loar Shade is a Loar Shadow. */
 export const kindOf = (name: string) => name.trim().replace(RISEN, '$1 Shadow').toLowerCase();
+/** `name` is one the run fights: its `target`, or one of `alsoTargets`. */
+export const isWanted = (name: string, p: { target: string; alsoTargets?: readonly string[] }) =>
+    [p.target, ...(p.alsoTargets ?? [])].some(t => kindOf(t) === kindOf(name));
 /** The same NPC as noted before, in either form. */
 export const sameNpc = (n: { index: number; name: string }, e: { index: number; name: string }) =>
     n.index === e.index && kindOf(n.name) === kindOf(e.name);
@@ -311,6 +314,12 @@ export const Params = z
             .trim()
             .min(1)
             .describe('The NPC to fight, by exact name (case-insensitive, not a regex), e.g. "Chicken", "Cow".'),
+        alsoTargets: z
+            .array(z.string().trim().min(1))
+            .optional()
+            .describe(
+                'More NPCs fought just like `target`, by exact name: the wolves of one Slayer task, whichever is nearest.',
+            ),
         skill: z
             .enum(SKILLS)
             .default('Attack')
