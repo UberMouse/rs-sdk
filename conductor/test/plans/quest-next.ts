@@ -28,6 +28,8 @@ export interface QuestCase {
     /** Every run of a phase, failed ones too; `done` when absent. */
     tried?: readonly string[];
     tick?: number;
+    /** Skill levels other than 60. */
+    levels?: Record<string, number>;
     /** Something hits the bot. */
     attacked?: boolean;
     /** A death took weapon and armour; `spare`: how many of each the bank has. */
@@ -65,6 +67,7 @@ export function questView(quest: string, complete: number): (c: QuestCase) => Pl
         hp = 61,
         tried = done,
         tick = 100,
+        levels = {},
         attacked = false,
         stripped = false,
         spare = 1,
@@ -97,7 +100,7 @@ export function questView(quest: string, complete: number): (c: QuestCase) => Pl
             last: last ? { phase: last, status: lastFailed ? 'failed' : 'done' } : null,
             lastFailed: (name: string) => lastFailed && last === name,
             free: 28 - inventory.length,
-            level: () => 60,
+            level: (skill: string) => levels[skill] ?? 60,
             x,
             z,
             floor: level,

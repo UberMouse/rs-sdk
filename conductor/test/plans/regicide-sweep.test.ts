@@ -55,6 +55,7 @@ const drops =
     (item: string): Act =>
     w =>
         gain(w, item);
+const poorCook = (w: PaperWorld) => (w.levels?.Cooking ?? 60) < 34;
 const gives =
     (item: string): Act =>
     w =>
@@ -166,7 +167,7 @@ const regicide: PaperQuest = {
         iorwerth: moves(3, 4),
         barrel: drops('regicide_barrel_empty'),
         cloth: turns(WOOL, ['regicide_cloth']),
-        'raw-rabbit': drops('raw_rabbit'),
+        'raw-rabbit': w => gain(w, ...Array.from({ length: poorCook(w) ? 3 : 1 }, () => 'raw_rabbit')),
         // asked again he says the same (regicide_camp_tracker.rs2)
         tracker: w => {
             atStage(w, 4, 5);
@@ -220,8 +221,10 @@ const regicide: PaperQuest = {
         },
         'lime-dust': turns(['regicide_quicklime', 'pot_empty'], ['regicide_quicklime_dust'], ['pestle_and_mortar']),
         'sulphur-dust': turns(['regicide_sulphar'], ['regicide_sulphar_dust'], ['pestle_and_mortar']),
+        // a poor cook burns two of three
         rabbit: w => {
-            turns(['raw_rabbit'], ['cooked_rabbit'])(w, {});
+            const burnt = poorCook(w) && w.pack.filter(i => i === 'raw_rabbit').length > 1;
+            turns(['raw_rabbit'], burnt ? [] : ['cooked_rabbit'])(w, {});
             w.at = [2970, 3207];
         },
         naphtha: w => {
@@ -305,6 +308,13 @@ describe('regicide: from every state of a run', () => {
         expect(play(regicide, start(Array.from({ length: 28 }, () => 'shark'))).stuck).toBeUndefined());
     test('restarted under attack', () => expect(stuck(w => [attacked(w)])).toEqual([]));
     test('restarted with every slot taken', () => expect(stuck(w => [filled(restarted(w))])).toEqual([]));
+    test('a cook who burns two of three rabbits', () => {
+        const poor = plainRun(regicide, { ...start(), levels: { Cooking: 20 } });
+        expect(poor.stuck).toBeUndefined();
+        // no second trip for a rabbit while one is left
+        expect(poor.path.filter(p => p === 'raw-rabbit').length).toBe(1);
+        expect(stuckFrom(regicide, poor.states, w => [restarted(w)])).toEqual([]);
+    });
     test('dead', () => expect(stuck(w => [dead(w), lacking(dead(w), 'ambush', 'fed')])).toEqual([]));
     test('each quest item lost', () => expect(stuck(w => eachLost(w, QUEST_ITEMS))).toEqual([]));
 });

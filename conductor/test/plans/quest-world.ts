@@ -13,6 +13,8 @@ export interface PaperWorld {
     bits: Set<string>;
     pack: string[];
     worn: string[];
+    /** Skill levels other than 60. */
+    levels?: Record<string, number>;
     run: {
         done: string[];
         tried: string[];
@@ -188,6 +190,7 @@ export function play(q: PaperQuest, start: PaperWorld, each?: (w: PaperWorld, ph
             also: q.also(w),
             pack: w.pack,
             worn: w.worn,
+            ...(w.levels && { levels: w.levels }),
             done: run.done,
             tried: run.tried,
             heard: run.heard,

@@ -139,7 +139,7 @@ const eatsAlready: Cond = v =>
     inIsafdar(here(v)) && heldId(FUSED)(v) && v.inv(RABBIT) === 0 && !said(/Don't mess with that/)(v);
 const rabbitGiven = any(tyrasDead, did('rabbit-given').some, eatsAlready);
 const rabbit = any(rabbitGiven, RABBIT);
-/** From Cooking 34 on it never burns; below that a spare or two go with it. */
+/** How many one hunt brings: from Cooking 34 on it never burns; below that a spare or two go with it. */
 const rabbits = (v: PlanView) => (v.level('Cooking') >= 34 ? 1 : 3);
 /** The journal reads the same before and after the book: the book, or what only its owner makes, tells. */
 const book = any(tyrasDead, 'Big book of bangs', lime, naphtha);
@@ -225,7 +225,8 @@ const scouting = story<PlaceName>(places, [
     ),
     beat<PlaceName>(
         'raw-rabbit',
-        any(rabbit, (v: PlanView) => v.inv('Raw rabbit') >= rabbits(v)),
+        // what is left after a burn is cooked before another trip: the same one that `materials` asks for
+        any(rabbit, 'Raw rabbit'),
         'rabbits',
         fight('raw-rabbit', 'Rabbit', [2207, 3197, 8, 0], {
             p: { skill: 'Strength', allowMaxed: true, loot: ['Raw rabbit'], onFull: 'continue' },
