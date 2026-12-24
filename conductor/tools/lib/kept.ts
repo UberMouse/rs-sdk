@@ -90,6 +90,8 @@ export class Files {
         const is = statSync(path, { throwIfNoEntry: false });
         if (!is) return '-';
         if (pattern !== undefined) return hashOf(...[...new Bun.Glob(pattern).scanSync(path)].sort());
+        if (how === 'tree' && is.isDirectory())
+            return hashOf(...readdirSync(path, { recursive: true, encoding: 'utf8' }).sort());
         if (how === 'there') return is.isDirectory() ? 'folder' : 'file';
         if (is.isDirectory()) return how === 'list' ? hashOf(...readdirSync(path).sort()) : 'folder';
         return is.isFile() ? hashOf(readFileSync(path)) : 'other';

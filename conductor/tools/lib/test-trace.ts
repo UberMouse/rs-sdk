@@ -23,7 +23,7 @@ const OTHERS = /^\/(tmp|proc|sys|dev|nix|etc|run|usr|bin)(\/|$)/;
 /** The lockfile answers for them. */
 const PACKAGES = /(^|\/)node_modules(\/|$)/;
 
-function note(how: 'file' | 'there' | 'list' | 'glob', given: unknown, pattern = ''): void {
+function note(how: 'file' | 'there' | 'list' | 'tree' | 'glob', given: unknown, pattern = ''): void {
     if (typeof given === 'number' || given === undefined) return;
     const path = resolve(given instanceof URL ? fileURLToPath(given) : String(given));
     const own = relative(ROOT, path);
@@ -84,9 +84,8 @@ function wrapped(module: object): Record<string, unknown> {
         const how = howOf(name);
         const real = f as Any;
         const wrap = function (this: unknown, ...args: unknown[]): unknown {
-            note(how, args[0]);
             const options = args[1] as { recursive?: boolean } | undefined;
-            if (how === 'list' && options?.recursive) unknown ??= 'lists a folder with all below it';
+            note(how === 'list' && options?.recursive ? 'tree' : how, args[0]);
             return real.apply(this, args);
         };
         out[name] = Object.assign(wrap, f);
@@ -112,6 +111,16 @@ for (const name of ['file', 'mmap']) {
 /** What git says of the game's content (wiki/world/content-hash.ts) is asked again later, as a file is read again. */
 const isContentQuery = (args: unknown): args is string[] =>
     Array.isArray(args) && args[0] === 'git' && args.at(-2) === '--' && args.at(-1) === 'server/content';
+/**
+ * Which commit this is (conductor/lib/build.ts asks it as it loads, and with it every route test) is the one thing that
+ * differs each time and that no test may turn on: it is answered here, always the same.
+ */
+const buildAnswer = (args: unknown, options: unknown): string | undefined => {
+    if (!Array.isArray(args) || (options as { cwd?: unknown } | undefined)?.cwd !== ROOT) return undefined;
+    const asked = args.join(' ');
+    if (asked === 'git --no-optional-locks rev-parse --short=9 HEAD') return 'aaaaaaaaa';
+    return asked.startsWith('git --no-optional-locks status --porcelain ') ? '' : undefined;
+};
 const env = new Proxy(process.env, {
     get(real, name) {
         if (typeof name === 'string') paths.add(`env ${name}`);
@@ -132,6 +141,9 @@ for (const name of ['spawn', 'spawnSync', 'build', '$']) {
     const real = bun[name] as Any;
     bun[name] = Object.assign((...args: unknown[]) => {
         const cmd = Array.isArray(args[0]) ? args[0] : (args[0] as { cmd?: unknown } | undefined)?.cmd;
+        const build = name === 'spawnSync' ? buildAnswer(args[0], args[1]) : undefined;
+        if (build !== undefined)
+            return { success: true, exitCode: 0, stdout: Buffer.from(build), stderr: Buffer.alloc(0) };
         if (isContentQuery(cmd)) paths.add(`git ${cmd.slice(1).join('\0')}`);
         else unknown ??= `Bun.${name}`;
         return real(...args);
