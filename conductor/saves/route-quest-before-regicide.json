@@ -118,6 +118,10 @@
                 {
                     "id": 1333,
                     "count": 1
+                },
+                {
+                    "id": 1269,
+                    "count": 1
                 }
             ],
             "varps": {
@@ -155,8 +159,8 @@
             }
         }
     },
-    "sha1": "f104a496118dd6b29bb4a127054fb97fc4461c60",
-    "createdAt": "2026-12-24T16:07:44.556Z",
+    "sha1": "5e039e093c5da0c49205e40fa73e3edbd0a02ee6",
+    "createdAt": "2026-12-24T16:19:00.078Z",
     "saveVersion": 6,
     "summary": {
         "position": {
@@ -311,6 +315,11 @@
             {
                 "id": 1333,
                 "name": "rune_scimitar",
+                "count": 1
+            },
+            {
+                "id": 1269,
+                "name": "steel_pickaxe",
                 "count": 1
             }
         ],

@@ -7,7 +7,7 @@
 // leaves the bot in Lumbridge with the quest where it was; each thing lost is fetched or made again.
 import { shortRunes, TELEPORTS } from '@conductor/actions/teleport';
 import { fishHealing, leastFood } from '@conductor/lib/food';
-import { exact } from '@conductor/lib/intents';
+import { exact, PICKAXE } from '@conductor/lib/intents';
 import { FOREST, inIsafdar, pitExit } from '@conductor/lib/isafdar';
 import { journalReadBlocker } from '@conductor/lib/journal-memory';
 import { configId } from '@conductor/lib/packs';
@@ -17,7 +17,7 @@ import { inPit, passSection } from '@conductor/lib/pass-map';
 import { phase, type PlanView } from '@conductor/lib/plan';
 import { stageIn, stageStale } from '@conductor/lib/quest-stage';
 import { COAL_BEATS } from '@conductor/lib/regicide-still';
-import { topUp } from '@conductor/plans/lib/phases';
+import { bankAt, topUp } from '@conductor/plans/lib/phases';
 import { heldId } from '@conductor/plans/lib/quest-facts';
 import { dressUp, eatUp, kitRoom } from '@conductor/plans/lib/quest-moves';
 import {
@@ -70,7 +70,6 @@ const BOW = exact('Willow shortbow', 'the bridge needs any bow, shot once a trip
 const ARROW = exact('Bronze arrow', 'any arrow is lit for the bridge; the cheapest one');
 const RABBIT = exact('Cooked rabbit', 'the guard at the catapult eats nothing else');
 const PENDANT = exact('Crystal pendant', "Lord Iorwerth's own");
-const PICKAXE = exact('Adamant pickaxe', 'the best one the account has here');
 const FOOD_COUNT = 12;
 const MELEE = against('regicide_old_camp_guard');
 /** The longest the king's messenger is away after a login, and a little more. */
@@ -512,20 +511,22 @@ export default questSteps(ID, {
                 any(all(not(scouted), not(all(passKit, wool, pick))), all(made, not(passKit))),
             ),
         ),
-        bank(
-            'kit',
-            undefined,
-            {
-                take: [
-                    ...PASS_TAKE,
-                    topUp('Ball of wool', 4),
-                    { item: PICKAXE, count: 1, upTo: true },
-                    ...RUNES,
-                    { fill: leastFood(12), count: FOOD_COUNT },
-                ],
-            },
-            [outside, not(noMessenger), not(scouted), not(killed), not(all(passKit, wool, pick))],
-            { retry: 2, optionalItems: [BOW, ARROW, PICKAXE] },
+        raw(c =>
+            bankAt(
+                'kit',
+                undefined,
+                v => ({
+                    take: [
+                        ...PASS_TAKE,
+                        topUp('Ball of wool', 4),
+                        ...(pick(v) ? [] : [PICKAXE]),
+                        ...RUNES,
+                        { fill: leastFood(12), count: FOOD_COUNT },
+                    ],
+                }),
+                staged(c, outside, not(noMessenger), not(scouted), not(killed), not(all(passKit, wool, pick))),
+                { onFail: 'retry', maxFails: 2, optionalItems: [BOW, ARROW] },
+            ),
         ),
         ...dressUp([MELEE, ...armourFor('regicide_old_camp_guard')], [outside, not(killed), not(noMessenger)]),
         // he looks for the bot, but stops for good on a tile aslant from it
