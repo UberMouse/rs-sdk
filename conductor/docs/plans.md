@@ -192,7 +192,7 @@ needsUnless?, bankNeeds?, kit?, method?, ... })` (every field is documented on `
   method listing a plan that isn't promoted or names another method) and prints the promoted plans
   with no `method` as a to-do list. `stats.ts <bot> --methods` sets each method's plan runs beside
   its floor at the levels each run started on. A plan names a method only when its whole run IS
-  that method's cycle: one that does more (iron-bulk mines, then smelts and smiths) names none, as
+  that method's cycle: one that does more (the former iron-bulk mined, then smelted and smithed) names none, as
   its whole-run XP/hr measures another activity.
 
 ### The view (`v`)
@@ -245,7 +245,7 @@ next tick therefore reads as its pre-withdraw contents until it is next opened.
 today's chain step "withdraw first". A one-shot chain ends through the plan's `until` (e.g.
 `until: v => v.timesDone('burn') > 0`), since running out of applicable phases is a failure.
 
-`runs()` and `timesDone()` counts are per run-task process and reset when the run is restarted, so a one-shot buy or withdraw phase gated on them fires again after a restart. Gate it on held state instead (coins, items held or banked); `tools-food` gates its axe purchase on Coins >= 200. [v 2026-10-23 conductor3 local]
+`runs()` and `timesDone()` counts are per run-task process and reset when the run is restarted, so a one-shot buy or withdraw phase gated on them fires again after a restart. Gate it on held state instead (coins, items held or banked); the former `tools-food` gated its axe purchase on Coins >= 200. [v 2026-10-23 conductor3 local]
 
 ### `onFail`
 

@@ -4,9 +4,8 @@ import { exact } from '@conductor/lib/intents';
 import { definePlan, levelAtLeast, phase, type PlanView } from '@conductor/lib/plan';
 import { MAX_XP } from '@conductor/lib/xp';
 import { owned, xpOf } from '@conductor/plans/lib/ironman';
-import { upTo, wear } from '@conductor/plans/lib/phases';
+import { cast, upTo, wear } from '@conductor/plans/lib/phases';
 import bank from '@conductor/tasks/bank';
-import teleport from '@conductor/tasks/teleport';
 
 /** The mean of Camelot Teleport's 1,387.5 and Falador Teleport's 1,200. */
 const XP_PER_CAST = 1_293;
@@ -58,7 +57,7 @@ export default definePlan({
             { name: 'runes', when: v => !canCast(v) && v.runs('runes') === 0 },
         ),
         wear('staff', [STAFF], v => v.inv(STAFF) > 0 && v.worn(STAFF) === 0),
-        phase(teleport, { spell: 'falador' }, { name: 'to-falador', when: v => canCast(v) && atCamelot(v) }),
-        phase(teleport, { spell: 'camelot' }, { name: 'to-camelot', when: canCast }),
+        cast('to-falador', 'falador', v => canCast(v) && atCamelot(v)),
+        cast('to-camelot', 'camelot', canCast),
     ],
 });

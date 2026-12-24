@@ -3,14 +3,13 @@ import { describe, expect, test } from 'bun:test';
 import type { PlanView } from '../../lib/plan';
 import { MAX_XP } from '../../lib/xp';
 import plan, { loadFor } from '../../plans/khazard-platebodies';
-import { withIntents } from '../stock';
+import { next, paramsOf as paramsAt, viewOf } from '../view';
+import { world } from '../world';
 
 const ROCKS = { x: 2630, z: 3139 };
 const ANVIL = { x: 2613, z: 3081 };
 const ROAD = { x: 2621, z: 3110 };
 const BANK = { x: 2612, z: 3093 };
-const SLOTS = 28;
-const STACKS = ['Nature rune', 'Coins'];
 
 interface Opts {
     /** Over the kit: pickaxe, hammer and 700 natures. 0 takes an item out. */
@@ -20,7 +19,7 @@ interface Opts {
     /** The bank has not been seen. */
     unseen?: boolean;
     worn?: string[];
-    at?: { x: number; z: number };
+    at?: { x: number; z: number; level?: number };
     /** Looks at the Guild's staves, and whether the leg may still wait logged out. */
     asked?: number;
     waitsOut?: boolean;
@@ -37,44 +36,19 @@ function view({
     asked = 0,
     waitsOut = false,
 }: Opts): PlanView {
-    const pack = Object.entries({ 'Rune pickaxe': 1, Hammer: 1, 'Nature rune': 700, ...inv }).filter(([, n]) => n > 0);
-    const slots = pack.reduce((n, [name, count]) => n + (STACKS.includes(name) ? 1 : count), 0);
     const left = { Magic: 500_000, Smithing: 500_000, ...short };
-    const held = (n: string) => pack.find(([name]) => name === n)?.[1] ?? 0;
-    return {
-        state: {
-            player: { worldX: at.x, worldZ: at.z, level: 0 },
-            inventory: pack.map(([name, count]) => ({ name, count })),
-            equipment: worn.map(name => ({ name })),
-            skills: Object.entries(left).map(([name, n]) => ({ name, experience: MAX_XP - n })),
-            groundItems: [],
-        },
+    let w = world().player({ at }).levels({}, 90);
+    for (const [skill, n] of Object.entries(left)) w = w.skill(skill, n === 0 ? 99 : 90, MAX_XP - n);
+    const pack = { 'Rune pickaxe': 1, Hammer: 1, 'Nature rune': 700, ...inv };
+    return viewOf(plan, w.pack(pack).equipment(...worn.map(name => ({ name, id: 1 }))), {
+        bank: unseen ? null : { 'Iron bar': 10, ...bank },
+        failed: { 'buy-staff': asked },
+        counted: { 'buy-staff': asked },
         waitsOut,
-        runs: () => asked,
-        count: () => asked,
-        inv: withIntents(held),
-        held: withIntents(n => held(n) + (worn.includes(n) ? 1 : 0)),
-        questDone: () => false,
-        worn: (n: string) => (worn.includes(n) ? 1 : 0),
-        bank: unseen ? () => undefined : withIntents(n => ({ 'Iron bar': 10, ...bank })[n] ?? 0),
-        level: (s: string) => ((left as Record<string, number>)[s] === 0 ? 99 : 90),
-        x: at.x,
-        z: at.z,
-        within: (a: { x: number; z: number; radius: number }) =>
-            Math.max(Math.abs(a.x - at.x), Math.abs(a.z - at.z)) <= a.radius,
-        coins: held('Coins'),
-        full: slots >= SLOTS,
-        free: SLOTS - slots,
-    } as unknown as PlanView;
+    });
 }
-const phaseOf = (o: Opts) => {
-    const v = view(o);
-    return plan.phases.find(p => !p.when || p.when(v))?.name;
-};
-const paramsOf = (name: string, o: Opts) => {
-    const p = plan.phases.find(ph => ph.name === name)!.params;
-    return typeof p === 'function' ? p(view(o)) : p;
-};
+const phaseOf = (o: Opts) => next(plan, view(o));
+const paramsOf = (name: string, o: Opts) => paramsAt(plan, name, view(o));
 const dead = (o: Opts) => plan.deadEnds!['no-natures']!(view(o));
 const noStaff = (o: Opts) => plan.deadEnds!['no-staff']!(view(o));
 const starts = (o: Opts) => Object.values(plan.requires!).every(r => r(view(o)));
@@ -234,7 +208,7 @@ describe('khazard-platebodies: one Hammer', () => {
 });
 
 describe('khazard-platebodies: a Hammer or Staff of fire no bank holds', () => {
-    const GUILD = { x: 2595, z: 3088 };
+    const GUILD = { x: 2595, z: 3088, level: 1 };
     test('the staff is bought at the Guild, with coins from the bank first', () => {
         const lost = { worn: [], bank: { Coins: 50_000 }, at: BANK };
         expect(phaseOf(lost)).toBe('fetch');

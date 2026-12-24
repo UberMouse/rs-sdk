@@ -1,5 +1,8 @@
 import { expect, test } from 'bun:test';
-import { type Shard, shardsOf, type TestFigures } from '../../../tools/lib/test-shards';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { type Shard, readFigures, shardsOf, type TestFigures, writeFigures } from '../../../tools/lib/test-shards';
 
 const figures = (of: Record<string, [seconds: number, peakMb: number]>): Map<string, TestFigures> =>
     new Map(Object.entries(of).map(([file, [seconds, peakMb]]) => [file, { test: file, at: '', seconds, peakMb }]));
@@ -34,4 +37,14 @@ test('every file is in one shard, those that never ran too', () => {
             .flat()
             .sort((a, b) => Number(a) - Number(b)),
     ).toEqual(all);
+});
+
+test('a peak goes up at once and comes down slowly: the queue leaves room by it', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'rs-figures-'));
+    const peak = (peakMb: number) => {
+        writeFigures(dir, { test: 'a', at: '', seconds: 1, peakMb });
+        return readFigures(dir).get('a')!.peakMb;
+    };
+    expect([1000, 2000, 1000, 1000, 1700].map(peak)).toEqual([1000, 2000, 1800, 1620, 1700]);
+    rmSync(dir, { recursive: true });
 });

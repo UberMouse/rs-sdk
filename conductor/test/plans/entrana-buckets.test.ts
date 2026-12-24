@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import type { PlanView } from '../../lib/plan';
 import plan from '../../plans/entrana-buckets';
+import { next, paramsOf, viewOf } from '../view';
+import { world } from '../world';
 
 interface Opts {
     held?: number;
@@ -19,18 +21,16 @@ const view = ({
     seen = true,
     tinderboxes = 1,
     asked = false,
-}: Opts): PlanView =>
-    ({
-        inv: (n: string) => (n === 'Coins' ? coins : n === 'Bucket' ? held : 0),
-        bank: (n: string) => (!seen ? undefined : n === 'Bucket' ? banked : n === 'Tinderbox' ? tinderboxes : 0),
-        free,
-        timesDone: () => Number(asked),
-    }) as unknown as PlanView;
-const first = (v: PlanView) => plan.phases.find(p => !p.when || p.when(v))?.name;
-const buy = (v: PlanView) => {
-    const p = plan.phases.find(x => x.name === 'buy')!.params;
-    return (typeof p === 'function' ? p(v) : p) as { buy: { item: string; count: number }[] };
+}: Opts): PlanView => {
+    const pack = { Coins: coins, Bucket: held };
+    const filler = 28 - free - held - Math.min(1, coins);
+    return viewOf(plan, world().pack({ ...pack, Ashes: Math.max(0, filler) }), {
+        ran: asked ? ['buy'] : [],
+        bank: seen ? { Bucket: banked, Tinderbox: tinderboxes } : null,
+    });
 };
+const first = (v: PlanView) => next(plan, v);
+const buy = (v: PlanView) => paramsOf(plan, 'buy', v) as { buy: { item: string; count: number }[] };
 const items = (v: PlanView) => buy(v).buy.map(b => b.item);
 
 describe('entrana-buckets', () => {

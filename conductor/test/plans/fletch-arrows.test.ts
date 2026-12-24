@@ -2,13 +2,12 @@
 // scripted shop and grove with a restart at every step, and the willows when the shops are short.
 import { describe, expect, test } from 'bun:test';
 import { z } from 'zod/v4';
-import { planView } from '../../lib/plan/view';
 import { defineTask } from '../../lib/task';
-import { xpForLevel } from '../../lib/xp';
-import { levelForXp } from '../../lib/xp';
+import { levelForXp, xpForLevel } from '../../lib/xp';
 import plan, { arrows, shopCost, STEEL_ARROWS, tipsBought } from '../../plans/fletch-arrows';
 import { STARTER_ARROWS } from '../../plans/ranged-prep';
 import { simulatePlan } from '../simulate';
+import { viewOf } from '../view';
 import { world } from '../world';
 
 const AT = {
@@ -49,14 +48,7 @@ const fresh = (over: Partial<Sim> = {}): Sim => ({
 const view = (s: Sim) => {
     let w = world().player({ at: AT[s.at] }).skill('Ranged', 1).skill('Fletching', levelForXp(s.xp), s.xp);
     for (const [name, count] of Object.entries(s.inv)) w = w.inv(name, count, { id: 2000 });
-    return planView(w.build(), {
-        def: plan,
-        summaries: new Map(plan.phases.map(p => [p.name, { runs: s.runs[p.name] ?? 0 }])),
-        last: null,
-        bank: s.bank && new Map(Object.entries(s.bank)),
-        journal: { text: () => undefined, age: () => undefined },
-        slayer: undefined,
-    });
+    return viewOf(plan, w, { ran: s.runs, bank: s.bank });
 };
 const next = (s: Sim) => {
     const v = view(s);

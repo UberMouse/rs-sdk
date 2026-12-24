@@ -108,6 +108,19 @@ export function* walkTo(
 }
 
 /**
+ * `walkTo` to a thing the bot sees, or a tile beside one: on the floor the bot is on, as the client shows no other. Its
+ * tile is often blocked, and walkTo without a floor then takes the ground below for the destination (`defaultLevel`).
+ */
+export function* walkToSeen(
+    ctx: ActionContext,
+    seen: { x: number; z: number },
+    tolerance = WALK_TOLERANCE,
+    opts: Omit<WalkOptions, 'level'> = {},
+): Op<WalkResult> {
+    return yield* walkTo(ctx, seen.x, seen.z, tolerance, { ...opts, level: ctx.state().player?.level });
+}
+
+/**
  * The level a run's walks to a target are going to when the caller names none, from the first of them until one arrives
  * or the target changes. A walk whose ticks run out on a floor of its way (up the Wizards' Guild stairs to its portal)
  * is carried on by the next, which must not take that floor for the destination's.
@@ -141,6 +154,8 @@ export function defaultLevel(
 ): number {
     if (z >= UNDERGROUND_Z !== here.z >= UNDERGROUND_Z) return 0;
     if (here.level === 0 || z >= UNDERGROUND_Z) return here.level;
+    // Already there: the route is empty.
+    if (chebyshev(here, { x, z }) <= tolerance) return here.level;
     // The pathfinder first: it reaches rooms the graph does not know.
     const path = (ctx.pathfinder ?? collisionPaths).findPath(here, { x, z }, []);
     const end = path.success ? path.waypoints.at(-1) : undefined;

@@ -8,7 +8,9 @@ import type { Phase, PlanDef, PlanView } from '../../lib/plan';
 import { defineTask, type EndedRun, type TaskResult } from '../../lib/task';
 import { shopLayouts } from '../../lib/shop-stock';
 import { xpForLevel } from '../../lib/xp';
-import plan, { midTrip, shoppingCoins, xpInHand } from '../../plans/goutweed-potions';
+import plan from '../../plans/goutweed-potions';
+import { shoppingCoins, xpInHand } from '../../plans/lib/goutweed-brewing';
+import { midTrip } from '../../plans/lib/goutweed-trips';
 import beforeSlayer, { leftToSlayer, SLAYER_HERB_XP } from '../../plans/goutweed-potions-slayer';
 import morttonTemple from '../../plans/mortton-temple';
 import { simulatePlan, type SimulatePlanOptions } from '../simulate';
@@ -360,7 +362,7 @@ describe('goutweed-potions: trips', () => {
             expect(plan.deadEnds!['no-laws']!(view({ bank: { ...SUPPLIES, 'Law rune': laws } }))).toBe(dead);
         const law =
             plan.requires![
-                'Law runes for the trips (3 held or banked; none sold on the way, buy with plan magic-guild-law-air)'
+                'Law runes for the trips (3 held or banked; none sold on the way, buy with plan guild-laws-herblore)'
             ]!;
         const out = { 'Law rune': 2, 'Water rune': 50, Coins: 5000 };
         expect(law(view({ bank: out }))).toBe(false);
@@ -1020,6 +1022,8 @@ interface Shops {
     turned?: number;
     /** So many talks with him are cut off after the first page. */
     cutOff?: number;
+    /** So many talks wake him, and another player's click turns him Afflicted again before the next one. */
+    undone?: number;
     bank?: Record<string, number>;
     mortton?: boolean;
 }
@@ -1060,6 +1064,7 @@ class VialWorld extends TimelineDriver {
     private page: 'babble' | 'menu' | undefined;
     private turns = 0;
     private cuts = 0;
+    private undoes = 0;
     brewed = 0;
     private trading: keyof typeof LINES | undefined;
     private shown: BotWorldState | undefined;
@@ -1172,8 +1177,10 @@ class VialWorld extends TimelineDriver {
     override async send(action: BotAction): Promise<ActionResult> {
         const razmire = COUNTERS.indexOf('Razmire Keelgan') + 1;
         if (action.type === 'useItemOnNpc') this.razmire('dose');
-        else if (action.type === 'clickDialogOption') this.page = undefined;
-        else if (action.type === 'interactNpc' && action.npcIndex === razmire)
+        else if (action.type === 'clickDialogOption') {
+            if (this.page === 'menu' && this.undoes++ < (this.shops.undone ?? 0)) this.well = false;
+            this.page = undefined;
+        } else if (action.type === 'interactNpc' && action.npcIndex === razmire)
             this.razmire(action.optionIndex === 1 ? 'talk' : 'trade');
         else if (action.type === 'interactNpc') this.trading = COUNTERS[action.npcIndex - 1];
         else if (action.type === 'closeShop' || action.type === 'closeModal') this.trading = undefined;
@@ -1405,6 +1412,26 @@ const failedVisit = (name: string, v: PlanView, how: Partial<EndedRun>, got = {}
 const boosts = (n: number) => ({ 'Ranarr weed': 9, 'Snape grass': 9, 'Weapon poison': 1, 'Super attack(3)': n });
 const brewedOnce = (w: VialWorld) => w.brewed > 0;
 const count = (ran: string[], name: string) => ran.filter(n => n === name).length;
+/** Aemad's and Jatix's Vials found gone. */
+const NONE_BUT_RAZMIRE = { 'bare-Aemad-Vial of water': 1, 'bare-Jatix-Vial': 1 };
+/** The leg with 5 Vials and what one serum takes, `left` potions short of 99. */
+const serumLeg = (left: number, bank: Record<string, number>) =>
+    next(
+        view({
+            level: 90,
+            xp: xpForLevel(99) - left * 1900,
+            counted: NONE_BUT_RAZMIRE,
+            bank: { 'Ranarr weed': 9, 'Snape grass': 10, 'Vial of water': 5, Tarromin: 1, Ashes: 1, ...bank },
+        }),
+    );
+/** The leg with one Vial of water and what a serum takes. */
+const lastVialLeg = (bank: Record<string, number>, counted = {}) =>
+    next(
+        view({
+            counted: { ...NONE_BUT_RAZMIRE, ...counted },
+            bank: { 'Ranarr weed': 9, 'Snape grass': 10, 'Vial of water': 1, Tarromin: 1, Ashes: 1, ...bank },
+        }),
+    );
 const home = (w: VialWorld) => w.ran.includes('razmire-home');
 
 describe('goutweed-potions: where the Vials come from', () => {
@@ -1534,6 +1561,23 @@ describe('goutweed-potions: where the Vials come from', () => {
         expect(legs).toEqual(['serum-kit', 'batch-snape']);
     });
 
+    test('nor for the few Vials that the coins buy, and the Vial of the serum counts as spent', () => {
+        expect(serumLeg(200, { Coins: 500 })).toBe('serum-kit');
+        expect(serumLeg(200, { Coins: 15 })).toBe('batch-snape');
+        // 12 coins' worth more Vials pay with the serum made, and not with one of them still to go into it
+        const three = { Coins: 12 + 3 };
+        expect(serumLeg(230, three)).toBe('batch-snape');
+        expect(serumLeg(230, { ...three, 'Serum 207 (1)': 1 })).toBe('razmire-kit');
+    });
+
+    test('the last Vial is not made into a serum: he may have none, and nothing is left to brew in', () => {
+        expect(lastVialLeg({})).not.toBe('serum-kit');
+        expect(lastVialLeg({ 'Vial of water': 2 })).toBe('serum-kit');
+        expect(lastVialLeg({ 'Prayer potion(3)': 1 })).toBe('serum-kit');
+        // a potion that does not pour is no Vial
+        expect(lastVialLeg({ 'Prayer potion(3)': 1 }, { 'no-pour': 2 })).not.toBe('serum-kit');
+    });
+
     test('beside him: the dose first, however he looks; then the shop, or a talk if someone turned him', () => {
         const held = { 'Law rune': 1, 'Water rune': 1, Coins: 500, 'Serum 207 (2)': 1 };
         const at = (phase: string, npc: string, counted = {}, o: Setup = {}) =>
@@ -1551,7 +1595,7 @@ describe('goutweed-potions: where the Vials come from', () => {
                 }),
             );
         const [up, ill] = ['Razmire Keelgan', 'Afflicted(Razmire)'];
-        const dosed = { 'razmire-dosed': 1 };
+        const dosed = { 'razmire-dosed-1': 1 };
         for (const npc of [up, ill]) expect(at('to-razmire', npc)).toBe('razmire-dose');
         expect(at('razmire-dose', up, dosed)).toBe('razmire');
         expect(at('razmire-dose', ill, dosed)).toBe('razmire-wake');
@@ -1559,8 +1603,19 @@ describe('goutweed-potions: where the Vials come from', () => {
         expect(at('to-razmire', up, { 'razmire-cured': 1 })).toBe('razmire');
         expect(at('to-razmire', ill, { 'razmire-cured': 1 })).toBe('razmire-wake');
         // tries are used up, the Vials are there, or no dose is held: home
-        expect(at('razmire-wake', ill, { ...dosed, 'razmire-miss': 3 })).toBe('razmire-home');
+        expect(at('razmire-wake', ill, { ...dosed, 'razmire-miss-1': 3 })).toBe('razmire-home');
         expect(at('razmire', up, dosed)).toBe('razmire-home');
+        // the next trip has its own dose to give and its own tries
+        const second = { done: { 'to-razmire': 2 } };
+        const first = { ...dosed, 'razmire-miss-1': 2 };
+        expect(at('to-razmire', up, first, second)).toBe('razmire-dose');
+        const now = { ...first, 'razmire-dosed-2': 1 };
+        expect(at('razmire-wake', ill, { ...now, 'razmire-miss-2': 2 }, second)).toBe('razmire-wake');
+        expect(at('razmire-wake', ill, { ...now, 'razmire-miss-2': 3 }, second)).toBe('razmire-home');
+        // an empty Vial, which the last dose leaves, is filled at home
+        const last = { held: { ...held, 'Serum 207 (2)': 0, Vial: 1 } };
+        expect(at('razmire-dose', up, dosed, last)).toBe('razmire');
+        expect(at('razmire', up, dosed, { held: { ...last.held, 'Vial of water': 24 } })).toBe('razmire-home');
         expect(at('to-razmire', up, {}, { held: { ...held, 'Serum 207 (2)': 0 } })).toBe('razmire-home');
         const afterTrip = phaseOf('razmire-home').counts!;
         const run = {} as TaskResult;
@@ -1568,10 +1623,9 @@ describe('goutweed-potions: where the Vials come from', () => {
         expect(afterTrip(run, view({ held: { 'Vial of water': 23 }, done: { 'to-razmire': 1 } }))).toEqual([]);
         // the dose went in, though the talk after it was cut off
         const cut = { status: 'failed', inventoryDelta: { 'Serum 207 (2)': -1, 'Serum 207 (1)': 1 } };
-        expect(phaseOf('razmire-dose').counts!(cut as unknown as TaskResult, view())).toEqual([
-            'razmire-dosed',
-            'razmire-miss',
-        ]);
+        expect(
+            phaseOf('razmire-dose').counts!(cut as unknown as TaskResult, view({ done: { 'to-razmire': 1 } })),
+        ).toEqual(['razmire-dosed-1', 'razmire-miss-1']);
     });
 
     test('no coins for him, and what comes first', () => {
@@ -1703,6 +1757,27 @@ describe('goutweed-potions: where the Vials come from', () => {
                 );
                 expect([fault, isCured, w.owned('Vial of water') > 25]).toEqual([fault, isCured, true]);
                 expect(count(ran, 'to-razmire')).toBe(1);
+            }
+    });
+
+    test("played: the last dose: he sells, and the empty Vial is not walked to a fountain from Mort'ton", async () => {
+        const bank = { ...FIVE, 'Serum 207 (1)': 1 };
+        const { ran, w } = await playVials({ aemad: 'bare', razmire: 100, bank }, { until: home });
+        expect(ran.slice(ran.indexOf('to-razmire'))).toEqual(['to-razmire', 'razmire-dose', 'razmire', 'razmire-home']);
+        expect([w.owned('Vial of water'), w.owned('Vial')]).toEqual([5 + 24, 1]);
+    });
+
+    test('played: talks that wake him and are undone: he sells after two, and after more the bot goes home', async () => {
+        for (const isCured of [true, false])
+            for (const [undone, sold] of [
+                [2, true],
+                [Infinity, false],
+            ] as const) {
+                // uncured, the first click is the dose, after which he is turned once
+                const shops: Shops = { aemad: 'bare', cured: isCured, undone, razmire: 100, bank: FIVE };
+                const { ran, w, result } = await playVials(shops, { until: home });
+                expect([isCured, undone, result.status, ran.at(-1)]).toEqual([isCured, undone, 'done', 'razmire-home']);
+                expect(w.owned('Vial of water') > 20).toBe(sold);
             }
     });
 

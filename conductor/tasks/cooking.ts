@@ -3,7 +3,7 @@ import type { NearbyLoc } from '../../sdk/types';
 import { COOK_WAIT_TICKS, cook } from '../actions/cook';
 import { drop } from '../actions/drop';
 import { collisionPaths } from '../actions/paths';
-import { timedOutAdvancing, walkTo } from '../actions/walk';
+import { timedOutAdvancing, walkToSeen } from '../actions/walk';
 import { type Op, log, scan, ticks } from '../core/op';
 import { AreaSchema, inArea, refuseArea, returnToAreaStep, WALK_TO_AREA_SILENT_TICKS } from '../lib/area';
 import { refuseSkillLevel } from '../lib/preflight';
@@ -157,7 +157,7 @@ function* approach(ctx: Ctx, source: NearbyLoc): Op<{ fail: string } | null> {
     }
     yield* log(`${source.name} at (${source.x},${source.z}) is not reachable from here: trying (${next.x},${next.z})`);
     const before = ctx.distanceTo(next.x, next.z);
-    const w = yield* walkTo(ctx, next.x, next.z, 0, { reserveTicks: COOK_WAIT_TICKS });
+    const w = yield* walkToSeen(ctx, next, 0, { reserveTicks: COOK_WAIT_TICKS });
     // A walk still closing in on a far tile is carried on, so the tile is not spent yet.
     if (!w.ok && timedOutAdvancing(w, before, ctx.distanceTo(next.x, next.z))) return null;
     ctx.memory.approached.push(tileKey(next.x, next.z));
