@@ -4,7 +4,7 @@
 //
 // The strict side is taken: what cannot be told is left. What stays uncovered is another player's item on the map spawn
 // tile of the same item: dropped there before the bot came and lying alone while the spawn is taken, it is sent to the
-// client exactly as the spawn is.
+// client exactly as the spawn is. For a Bucket and a Tinderbox that is covered too (`needsProof`).
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { BotWorldState, GroundItem } from '../../sdk/types';
