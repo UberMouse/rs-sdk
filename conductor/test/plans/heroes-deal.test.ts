@@ -368,6 +368,16 @@ describe('the candlesticks still to be won', () => {
         expect(stops(cells)).toEqual([]);
     });
 
+    test.each([1, 2])('he still holds %d: handed over at once, without Grip', petecandlestick => {
+        const { trace, stopped } = play({
+            mate: { at: AWAY, held: { petecandlestick }, journal: HEROES_PARTNER.REWARDED, plan: again },
+            main: { at: PARROT },
+        });
+        expect(stopped).toBeUndefined();
+        expect(trace.some(t => /give-candlestick/.test(t))).toBe(true);
+        expect(trace.filter(t => /grip-key|katrine/.test(t))).toEqual([]);
+    });
+
     test('one left: the other is given, and he goes to Katrine', () => {
         const start: Start = {
             mate: { at: HALL, held: { petecandlestick: 1 } },

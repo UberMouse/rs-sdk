@@ -13,7 +13,7 @@
 ## Items Needed
 
 - Phoenix Gang side: 20 coins for Baraek, a weapon for Jonny the beard (level 2)
-- Black Arm Gang side: a weapon and some food for the Weaponsmaster (level 23), three free pack slots
+- Black Arm Gang side: a weapon and some food for the Weaponsmaster (level 23), four free pack slots
 
 ## What an Iron Man may trade
 

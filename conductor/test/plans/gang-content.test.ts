@@ -12,6 +12,7 @@ import arrav from '../../plans/shield-of-arrav';
 import arravPartner from '../../plans/shield-of-arrav-partner';
 import heroes from '../../plans/heroes-quest';
 import heroesPartner from '../../plans/heroes-quest-partner';
+import { ARRAV, ARRAV_PARTNER, HEROES, HEROES_PARTNER } from './gang-journals';
 import { resumedView } from './resumed';
 
 const CONTENT = join(import.meta.dir, '../../../server/content/scripts');
@@ -141,20 +142,20 @@ describe('a full pack', () => {
         expect(objInfo(obj)).toBeDefined();
     });
     test('nothing else is given by the two quests without a word here', () => {
-        /** `pack-room` sees to the two candlesticks and the Black Arm half; the rod, the empty vial and the reward come for something taken. */
+        /** `roomFor` sees to the two candlesticks and the Black Arm half; the rod, the empty vial and the reward come for something taken. */
         const known = ['petecandlestick', 'oily_fishing_rod', 'vial_empty', 'coins', 'arravshield2'];
         const given = new Set([...gives('quests/quest_hero'), ...gives('quests/quest_blackarmgang')]);
         expect([...given].filter(o => !GIVEN[o] && !known.includes(o))).toEqual([]);
     });
-    const FULL = { ...Object.fromEntries(Object.entries(junk).slice(0, 22)), Swordfish: 6 };
+    const FULL = { ...Object.fromEntries(Object.entries(junk).slice(0, 21)), 'Fire feather': 1, Swordfish: 6 };
     test.each([
-        ['heroesPartner', { x: 2775, z: 3191 }, 2],
-        ['arravPartner', { x: 3251, z: 3388 }, 2],
-        ['heroes', { x: 2791, z: 3186 }, 1],
-        ['arrav', { x: 3222, z: 3474 }, 1],
-    ] as const)('%s makes room for what comes by hand or in pairs', (name, spot, slots) => {
+        ['heroesPartner', HEROES_PARTNER.DEPUTY, { x: 2775, z: 3191 }, 3],
+        ['arravPartner', ARRAV_PARTNER.SEEK, { x: 3251, z: 3388 }, 4],
+        ['heroes', HEROES.GRIP_DEAD, { x: 2791, z: 3186 }, 1],
+        ['arrav', ARRAV.JOINED, { x: 3222, z: 3474 }, 1],
+    ] as const)('%s makes room for what comes by hand or in pairs', (name, journal, spot, slots) => {
         const plan = PLANS[name];
-        const v = resumedView(plan, { quest: quest(name), at: spot, held: FULL });
+        const v = resumedView(plan, { quest: quest(name), at: spot, held: FULL, journal });
         const room = plan.phases.find(p => p.name === 'pack-room')!;
         expect(paramsNow(room, v)).toEqual({ drop: [{ item: '^Swordfish$', count: slots }] });
     });

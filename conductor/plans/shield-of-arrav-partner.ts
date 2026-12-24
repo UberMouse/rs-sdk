@@ -5,7 +5,7 @@
 //
 // It can be run up to the first deal days before: no step before it needs the main account. He must not be done with the
 // quest when the halves meet: the cupboard is then bare and the Curator deaf.
-// Needs a weapon and food for the Weaponsmaster, and three free pack slots.
+// Needs a weapon and food for the Weaponsmaster. Room for the key, both halves and the crossbows it makes at a bank.
 import { stageIs, stageStale } from '@conductor/lib/quest-stage';
 import { AT_KING, AT_STORE, CERTIFICATE, HALF_AND_KEY, holds, ID, KEEP, shows } from '@conductor/plans/lib/arrav';
 import {
@@ -18,9 +18,8 @@ import {
     down,
     fight,
     fightFirst,
-    bankRoom,
     fromBank,
-    packRoom,
+    roomFor,
     floor,
     get,
     inBox,
@@ -78,10 +77,18 @@ const waitedOut: Cond = v => v.runs('take-half') >= PATIENCE;
  * without its certificate brings key and half again, and the Curator writes two more.
  */
 const oneLeft = all(certificates.is(1), not(given), not(waitedOut));
-const needsRoom = any(
-    all(toStore, crossbows.none),
-    all(joined, any(phoenixHalf.none, blackArmHalf.none), any(certificates.none, oneLeft)),
-);
+const forHalves = all(joined, any(certificates.none, oneLeft));
+const room = roomFor({
+    keep: KEEP,
+    // The two halves are a "Broken shield" each, and make way for the two certificates.
+    ahead: [
+        // The main account gives a key with every half, also when he has kept the first.
+        [2, any(all(toStore, key.none, crossbows.lt(2)), all(forHalves, phoenixHalf.none))],
+        [v => Math.max(0, 2 - crossbows(v)), toStore],
+        [1, all(forHalves, blackArmHalf.none)],
+    ],
+});
+const indoors = any(inStore, inBackRoom, upstairs);
 
 export default questSteps(ID, {
     name: 'shield-of-arrav-partner',
@@ -104,10 +111,6 @@ export default questSteps(ID, {
         cont('dialog', dialogOpen, { skip: true }),
         fightFirst(ID),
         task('journal-read', journal, { quest: ID }, [started(ID), stageStale(ID, MOVERS)], { retry: 6 }),
-        // The key and the half in one trade, two crossbows off the floor, the other half from the cupboard: both halves
-        // are a "Broken shield", so `obtains` would not tell one from the other.
-        packRoom(2, needsRoom),
-        bankRoom(2, undefined, KEEP, [needsRoom, not(any(inStore, inBackRoom, upstairs))]),
         fromBank(
             'tramp',
             {
@@ -130,8 +133,9 @@ export default questSteps(ID, {
                 },
             },
             KEEP,
-            not(any(inStore, inBackRoom, upstairs)),
+            not(indoors),
         ),
+        room.steps(not(indoors)),
         talk('king', who('King Roald', [3222, 3475, 4, 0]), [
             certificates.some,
             any(given, waitedOut),
@@ -150,18 +154,23 @@ export default questSteps(ID, {
                 'Ok, no problem',
             ],
         }),
-        down('store-down', [3251, 3384, 1, 1], [inStore, floor(1), any(crossbows.ge(2), not(toStore), key.none)], {
-            on: [3252, 3384, 1],
-        }),
+        down(
+            'store-down',
+            [3251, 3384, 1, 1],
+            [inStore, floor(1), any(crossbows.ge(2), not(toStore), key.none, room.short)],
+            {
+                on: [3252, 3384, 1],
+            },
+        ),
         open(
             'store-out',
             'Door',
             [3251, 3385, 1],
-            [inStore, floor(0), any(crossbows.ge(2), not(toStore), key.none)],
+            [inStore, floor(0), any(crossbows.ge(2), not(toStore), key.none, room.short)],
             DOOR,
         ),
         stage(
-            [toStore, crossbows.lt(2), key.some],
+            [toStore, crossbows.lt(2), key.some, not(all(inStore, room.short))],
             use('store-in', { id: partnerItemId('phoenixkey2') }, 'Door', [3251, 3386, 1], not(inStore), DOOR),
             up('store-up', [3252, 3383, 1], [inStore, floor(0)]),
             fight(
@@ -183,7 +192,7 @@ export default questSteps(ID, {
             joined,
             // The gang's back room and the floor above it: no walk knows its door.
             stage(
-                [blackArmHalf.none, any(certificates.none, all(oneLeft, phoenixHalf.some))],
+                [blackArmHalf.none, any(certificates.none, all(oneLeft, phoenixHalf.some)), not(room.short)],
                 open('hq-in', 'Door', [3185, 3387, 1], [floor(0), not(inBackRoom)], HQ_DOOR),
                 stairs('hq-up', 'Staircase', 'Climb-up', [3187, 3389, 1], inBackRoom, { on: [3188, 3389, 0] }),
                 open('cupboard', 'Cupboard', [3187, 3386, 1, 1], not(shows(CUPBOARD, 'Search')), { on: CUPBOARD }),

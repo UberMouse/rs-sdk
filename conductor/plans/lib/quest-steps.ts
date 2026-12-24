@@ -33,6 +33,7 @@ import {
     talkTo,
     talkUse,
     tile,
+    topUp,
     walk,
     wear as wearPhase,
     type At,
@@ -738,6 +739,42 @@ export const refit = (
         { optionalItems: take.flatMap(([what]) => (isIntent(what) ? [] : what)) },
     );
 
+/**
+ * `refit` for a plan that goes where no bank is: it is over only when nothing it went for is missing that the bank has, or
+ * may have. In a pack without room for it, all but `keep` is banked first. What the bank has none of is the plan's to say:
+ * by a dead end that holds before it leaves, not after.
+ */
+export const refitAll = (
+    take: readonly [item: string | Intent, count: number][],
+    lost: If,
+    keep: NonNullable<BankSpec['keep']>,
+): Step => {
+    const names = take.flatMap(([what]) => (isIntent(what) ? [] : [what]));
+    const missing: Cond = v => take.some(([what, count]) => v.held(what) < count && mayBank(v, what));
+    // A stack takes one slot, of anything else each its own.
+    const slots = (v: PlanView) =>
+        take.reduce((n, [what, count]) => n + (count > MOST_APART ? 1 : Math.max(0, count - v.held(what))), 0);
+    return st(all(lost, missing, ran(REFIT).lt(4)), { skip: 3, optionalItems: names }, (_, on, opts) =>
+        bankAt(
+            REFIT,
+            undefined,
+            v => ({
+                ...(v.free < slots(v) && { keep }),
+                take: take.flatMap(([what, count]) => {
+                    if (count === 1 && v.held(what) > 0) return [];
+                    return [isIntent(what) ? what : topUp(what, count)];
+                }),
+            }),
+            on,
+            opts,
+        ),
+    );
+};
+/** More of one thing than a kit has of what does not stack. */
+const MOST_APART = 14;
+/** The bank has it, or was not seen yet. */
+export const mayBank = (v: PlanView, what: ItemSpec): boolean => (v.bank(what) ?? 1) > 0;
+
 /** A thing of the quest that can lie in the bank. */
 export interface Banked {
     item: string;
@@ -844,34 +881,48 @@ export const raw =
 /** The conjunction of a context's stage conditions and `own`, for a `raw` phase's `when`. */
 export const staged = (c: Ctx, ...own: Cond[]): Predicate | undefined => conj([...c.stage, ...own]);
 
-/**
- * Room for `slots` things about to be handed over, picked up or found: a trade with a full pack is refused, and what a
- * script gives beyond the pack falls to the ground. Swordfish go, all but two.
- */
-export const packRoom = (slots: number, when: If): Step =>
-    raw(c =>
-        phase(items, v => ({ drop: [{ item: `^${SWORDFISH}$`, count: slots - v.free }] }), {
-            name: 'pack-room',
-            when: staged(c, toCond(when), v => v.free < slots && v.inv(SWORDFISH) >= slots - v.free + 2),
-            onFail: 'retry',
-            maxFails: 3,
-        }),
-    );
-
-/** The phase `bankRoom` adds: a constant, for the reason JOURNAL_READ is one. */
+/** The phase `roomFor` adds: a constant, for the reason JOURNAL_READ is one. */
 const BANK_ROOM = 'bank-room';
-/** `slots` short with no Swordfish left that `packRoom` drops, and `bankRoom` has not been twice this run. */
-export const cramped =
-    (slots: number): Cond =>
-    v =>
-        v.free < slots && v.inv(SWORDFISH) < slots - v.free + 2 && v.runs(BANK_ROOM) < 2;
-/** The pack into the bank but for `keep`, where `packRoom` finds nothing to drop. */
-export const bankRoom = (
-    slots: number,
-    area: Parameters<typeof bankAt>[1],
-    keep: NonNullable<BankSpec['keep']>,
-    when: If,
-): Step => bank(BANK_ROOM, area, { keep }, all(when, cramped(slots)), { skip: 3 });
+export interface RoomSpec {
+    /**
+     * What the plan has yet to get before it next empties its pack at a bank by itself, as `[slots, while]`: the sum of
+     * those that hold is what must be free. A thing given for another takes no slot of its own.
+     */
+    ahead: readonly (readonly [slots: number | ((v: PlanView) => number), when: If])[];
+    /** What stays in the pack: all the plan names, or what one of its phases fetches again. */
+    keep: NonNullable<BankSpec['keep']>;
+    /** Swordfish that are not dropped for room (default 2). */
+    fish?: (v: PlanView) => number;
+}
+/**
+ * Room for what the plan has yet to get. A trade with a full pack is refused, loot stays where it lies, and what a script
+ * gives beyond the pack falls to the ground or is lost with the message that it was given. So the slots are counted once for
+ * the whole plan, and asked for at every stage: at the start, after a death and by a run that went on halfway.
+ *
+ * `steps(atBank)`: spare Swordfish go first, else all but `keep` into the nearest bank, twice a run at most. `short` is
+ * for the steps that lead to a bank from where there is none, and for those that may not go on without room.
+ */
+export const roomFor = ({ ahead, keep, fish = () => 2 }: RoomSpec) => {
+    const rows = ahead.map(([slots, when]) => [slots, toCond(when)] as const);
+    /** Slots short. */
+    const lack = (v: PlanView): number =>
+        rows.reduce((n, [slots, when]) => (when(v) ? n + (typeof slots === 'number' ? slots : slots(v)) : n), 0) -
+        v.free;
+    const byFish: Cond = v => lack(v) > 0 && v.inv(SWORDFISH) >= lack(v) + fish(v);
+    const short: Cond = v => lack(v) > 0 && !byFish(v) && v.runs(BANK_ROOM) < 2;
+    const steps = (atBank: If): Step[] => [
+        raw(c =>
+            phase(items, v => ({ drop: [{ item: `^${SWORDFISH}$`, count: lack(v) }] }), {
+                name: 'pack-room',
+                when: staged(c, byFish),
+                onFail: 'retry',
+                maxFails: 3,
+            }),
+        ),
+        bank(BANK_ROOM, undefined, { keep }, all(atBank, short), { skip: 3 }),
+    ];
+    return { short, steps };
+};
 
 // ---- the plan ----
 

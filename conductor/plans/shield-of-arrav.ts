@@ -7,7 +7,7 @@
 // is after it. An account that lost both looks the same, so a certificate that does not come sends it back to Straven
 // for a new key, and it and the partner take turns at the two places until they meet.
 // In a route it is two calls: plans/shield-of-arrav-first.ts ends with the first deal, and this one, any time later, goes to
-// the throne room for the second. One free pack slot is needed there, or Swordfish to drop.
+// the throne room for the second. Room for the book, the report, the key, the half and the certificate it makes at a bank.
 // Needs 20 coins, and a weapon for Jonny (level 2). The wait for the partner is bounded: the plan then fails at
 // `certificate` or `hand-half` with code no-partner, and can be run again any time later.
 import { stageStale } from '@conductor/lib/quest-stage';
@@ -25,9 +25,8 @@ import {
     posZ,
     fight,
     fightFirst,
-    bankRoom,
     fromBank,
-    packRoom,
+    roomFor,
     inBox,
     inv,
     not,
@@ -88,6 +87,19 @@ const wantsIn = all(
 /** The first deal is made: the key and the half are the partner's, or lost, which looks the same. */
 export const dealt = all(joined, key.none, half.none, certificate.none);
 
+const room = roomFor({
+    keep: KEEP,
+    ahead: [
+        [1, all(any(not(begun(ID)), toBook), inv('Book').none)],
+        [1, all(any(not(begun(ID)), toBook, toReldo, toBaraek), inv('Coins').none)],
+        // Jonny's report, whose slot the store's key takes, and the half.
+        [2, any(not(begun(ID)), toBook, toReldo, toBaraek, toStraven, toJonny)],
+        [1, all(dealt, askTurn)],
+        [1, all(joined, certificate.none, key.none, not(all(dealt, askTurn)))],
+        [1, all(joined, certificate.none, half.none, not(all(dealt, askTurn)))],
+    ],
+});
+
 export default questSteps(ID, {
     name: 'shield-of-arrav',
     description:
@@ -108,8 +120,6 @@ export default questSteps(ID, {
         cont('dialog', dialogOpen, { skip: true }),
         fightFirst(ID),
         task('journal-read', journal, { quest: ID }, [started(ID), stageStale(ID, MOVERS)], { retry: 6 }),
-        packRoom(1, [joined, certificate.none]),
-        bankRoom(1, undefined, KEEP, [joined, certificate.none, any(key.none, half.none), not(below)]),
         fromBank(
             'reldo-start',
             {
@@ -120,6 +130,7 @@ export default questSteps(ID, {
             KEEP,
             not(below),
         ),
+        room.steps(not(below)),
         talk('king', who('King Roald', [3222, 3475, 4, 0]), certificate.some),
         talk('reldo-start', RELDO, not(begun(ID)), { ch: ["I'm in search of a quest"] }),
         stage(
@@ -143,7 +154,7 @@ export default questSteps(ID, {
         up(
             'hideout-up',
             [3244, 9782, 2],
-            [below, not(inHideout), any(all(toJonny, report.none), all(joined, not(wantsIn)))],
+            [below, not(inHideout), any(all(toJonny, report.none), all(joined, any(room.short, not(wantsIn))))],
         ),
         talk('straven-offer', STRAVEN, toStraven, {
             ch: ['I know who you are', "I'd like to offer you my services"],
@@ -161,7 +172,7 @@ export default questSteps(ID, {
         stage(
             [joined, certificate.none],
             // Out of the gang's rooms first: no walk knows that door.
-            open('hideout-out', 'Door', [3247, 9779, 1], [inHideout, any(half.some, key.none)], DOOR),
+            open('hideout-out', 'Door', [3247, 9779, 1], [inHideout, any(half.some, key.none, room.short)], DOOR),
             task(
                 'hand-half',
                 handOver,

@@ -620,6 +620,13 @@ a step is matched whole and regex-escaped; a leading `^` or a RegExp keeps a pat
 too: they refuse a second one, and the plan asks for ever. `fromBank(begin, things, keep, when)` fetches each thing the
 stage still wants, once a run: when the bank is known to hold it, or not yet looked into by a run that did not begin the quest.
 
+**Room in the pack.** With a full pack a trade is refused, loot stays where it lies, and a script says "you take it" and gives
+nothing. Neither `kit` nor `needs` counts slots, so a plan says once what it has yet to get:
+`const room = roomFor({ ahead: [[slots, while], ...], keep })`. `room.steps(atBank)` goes after the steps that fetch from the
+bank: whenever fewer slots are free than the rows that hold ask for, spare Swordfish are dropped, else all but `keep` is banked.
+`room.short` is for the ways out of where no bank is, and for steps that may not go on without room. `keep` names all the plan
+needs later, or what a phase fetches again. `refitAll` is `refit` with the same care: done only when it holds what the bank has.
+
 **Stages.** `stage(cond, ...steps)` puts `cond` in front of every step's `when` (outer stages first). A ledger is a stack
 of one item with one dropped per finished step, so the count is the stage and a restart reads it back:
 `const B = ledger('Bones'); B.at(5, ...steps)`, with `ask` and `tick` bound to the item. `rep(name, n, make)` repeats a

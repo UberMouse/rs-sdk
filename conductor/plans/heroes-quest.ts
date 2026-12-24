@@ -54,10 +54,8 @@ import {
     down,
     fight,
     fightFirst,
-    bankRoom,
-    cramped,
     fromBank,
-    packRoom,
+    roomFor,
     get,
     go,
     inBox,
@@ -69,7 +67,7 @@ import {
     questSteps,
     raw,
     ran,
-    refit,
+    refitAll,
     stage,
     staged,
     started,
@@ -282,6 +280,40 @@ const noFire = all(rawEel.some, any(inv('Tinderbox').none, inv('Logs').none), no
 const ungeared = all(any(sword.none, shield.none), did('gear').none);
 const allThree = all(feather.some, eel.some, armband.some);
 
+/** What the plan takes along and no phase fetches again but the ones that bank by themselves. */
+const KEEP = [...ON_BOARD, 'Fire feather', ...TELEPORT_KIT, SWORDFISH, PICKAXE, SWORD, SHIELD, ...ARMOUR, BOW, ARROWS];
+const wonGloves = any(gloves.some, feather.some);
+/** `stash` is about to empty the pack for Entrana. */
+const stashes = all(pastStraven, feather.none, gloves.some, armed);
+const inShops = all(pastStraven, wonGloves, not(any(tackle, stashes, onKaramja, island)));
+const forEel = all(rewarded, eel.none, rawEel.none, not(ungeared));
+/** Gear about to be put on: its slots come free. */
+const toWear = tally(v => [SWORD, SHIELD, ...ARMOUR].filter(i => v.worn(i) === 0 && v.inv(i) > 0).length);
+const mixed = any(potion.some, oil.some, rightHerb, all(harralander.some, vial.some));
+const room = roomFor({
+    keep: KEEP,
+    ahead: [
+        [1, all(gloves.none, feather.none)],
+        [1, all(gloves.none, feather.none, noPickaxe)],
+        [1, all(pastStraven, feather.none, gloves.some, not(stashes), not(onKaramja))],
+        [1, all(inShops, rod.none, oilyRod.none)],
+        [1, all(inShops, bait.none)],
+        [1, all(inShops, slime.none, oil.none, oilyRod.none)],
+        // The key is gone, or stays, when the candlestick comes.
+        [1, all(any(toAlfonse, toCharlie, toGrip), wonGloves, miscKey.none, not(any(stashes, island)))],
+        [1, all(gripDead, candlestick.none)],
+        [1, all(rewarded, armband.none, eel.none)],
+        // The herb, the vial, the jail's key and the Dusty key; below, `room` sees to what the druids drop.
+        [v => Math.max(0, 4 - toWear(v)), all(forEel, oilyRod.none, not(taverley))],
+        [2, all(forEel, oilyRod.none, not(mixed), taverley, v => surplus(v).length === 0)],
+        [v => Math.max(0, (dustyKey(v) > 0 ? 1 : 2) - toWear(v)), all(forEel, oilyRod.some)],
+    ],
+    // The Ice Queen takes six, and the dungeon some.
+    fish: v => (gloves(v) + feather(v) === 0 ? ICE_FOOD : rewarded(v) ? 4 : 2),
+});
+/** From where no bank is, and no other step leads to one. */
+const boxedIn = any(iceCave, icePeak, taverley, island);
+
 /** One Harralander in some twenty kills. */
 const druids = (name: string, loot: string[], when: Cond) =>
     fight(name, 'Chaos druid', [2933, 9849, 8, 0], when, {
@@ -385,13 +417,14 @@ export default questSteps(ID, {
         // The partner must see the keyring lie there before the bot leaves.
         task('grip-falls', wait, { ticks: 12 }, v => v.lastDone('grip', 'grip-again'), { until: keyringLies }),
         task('journal-read', journal, { quest: ID }, [started(ID), stageStale(ID, MOVERS)], { retry: 6 }),
-        packRoom(1, [onKaramja, candlestick.none, any(toAlfonse, toCharlie, toGrip, gripDead)]),
         op('off-entrana-deck', 'Gangplank', /Cross/, undefined, entranaDeck, { on: [2834, 3333, 1] }),
         op('off-brimhaven-deck', 'Gangplank', /Cross/, undefined, brimhavenDeck, { on: [2774, 3234, 1] }),
 
         // --- the hideout under Varrock ---
         talk('straven-start', STRAVEN, [phoenixCellar, toStraven]),
-        talk('straven-armband', STRAVEN, [phoenixCellar, forStraven], { obtains: ["Thieves' armband"] }),
+        talk('straven-armband', STRAVEN, [phoenixCellar, forStraven, any(candlestick.some, v => v.free > 0)], {
+            obtains: ["Thieves' armband"],
+        }),
         up('hideout-up', [3244, 9782, 2], phoenixCellar),
 
         // --- done ---
@@ -406,8 +439,7 @@ export default questSteps(ID, {
         }),
 
         // A death: Lumbridge, and all but three things of the pack lost.
-        refit(
-            undefined,
+        refitAll(
             [
                 ...TRAVEL_KIT,
                 [SWORD, 1],
@@ -416,7 +448,8 @@ export default questSteps(ID, {
                 ['Tinderbox', 1],
                 ['Logs', 1],
             ],
-            [onMainland, any(travelLost, all(gloves.none, feather.none, noPickaxe))],
+            [onMainland, any(travelLost, all(gloves.none, feather.none, any(noPickaxe, sword.none)))],
+            KEEP,
         ),
         fromBank(
             'achietties',
@@ -433,9 +466,12 @@ export default questSteps(ID, {
                 'raw-eel': { item: 'Raw lava eel', wanted: eel.none },
                 eel: { item: LAVA_EEL, wanted: rewarded },
             },
-            [...ON_BOARD, 'Fire feather', ...TELEPORT_KIT, SWORDFISH, PICKAXE, SWORD, ...ARMOUR],
+            KEEP,
             [begun(ID), onMainland, not(allThree)],
         ),
+        room.steps([onMainland, not(allThree)]),
+        cast('back-for-room', 'ardougne', all(onKaramja, not(inside), room.short)),
+        cast('out-for-room', 'varrock', all(boxedIn, room.short)),
         buy(
             'pickaxe',
             'Bob',
@@ -555,14 +591,6 @@ export default questSteps(ID, {
         // --- Brimhaven ---
         stage(
             any(toAlfonse, toCharlie, toGrip, all(gripDead, candlestick.none)),
-            // What the partner gives needs a slot: with the pack full of what other legs left in it, by the bank.
-            cast('back-for-room', 'ardougne', all(onKaramja, not(inside), cramped(1))),
-            bankRoom(
-                1,
-                ARDOUGNE_SOUTH,
-                [...ON_BOARD, 'Fire feather', ...TELEPORT_KIT, BOW, ARROWS, SWORDFISH],
-                not(onKaramja),
-            ),
             cast('back-for-the-bow', 'ardougne', all(onKaramja, toShoot, not(armedForGrip), bankHasBow)),
             stage(
                 [not(onKaramja), any(not(toShoot), armedForGrip, bankHasBow)],

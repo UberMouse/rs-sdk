@@ -7,6 +7,8 @@
 // Left out, as no plan can put them right: the main account's candlestick or certificate lost after the partner has ended
 // the quest with the other one, and runes lost inside the Ice Queen's caves, which only a death does.
 import { describe, expect, test } from 'bun:test';
+import { type ItemSpec, pattern } from '../../lib/intents';
+import { staticParams } from '../../lib/plan';
 import { type PartnerItem, partnerItemId } from '../../lib/partner';
 import arrav from '../../plans/shield-of-arrav';
 import arravPartner from '../../plans/shield-of-arrav-partner';
@@ -38,6 +40,10 @@ const HALL = { x: 2774, z: 3190 };
 const EELS = { x: 2889, z: 9767 };
 const RUNES = { 'Law rune': 15, 'Air rune': 150, 'Fire rune': 20, 'Water rune': 30 };
 const KIT = { ...RUNES, Swordfish: 12, Coins: 1000, 'Rune scimitar': 1, 'Bronze pickaxe': 1, Tinderbox: 1, Logs: 1 };
+const BLACK = ['Black full helm', 'Black platebody', 'Black platelegs'];
+const DRESS = Object.fromEntries(BLACK.map(b => [b, 1]));
+/** The kits of both accounts and nothing of the quests. */
+const BANK = { ...KIT, ...DRESS, 'Maple shortbow': 1, 'Steel arrow': 60 };
 const STACKS = /rune$|^Coins$|arrow$|bait$/;
 /** Names of 28 slots: the pack, and food for the rest. */
 const full = (pack: Pack): Pack => {
@@ -59,6 +65,19 @@ interface Stage {
     lost: Record<string, string>;
 }
 
+const HANDED: Record<keyof typeof goods, string> = {
+    key: 'Key',
+    phoenixHalf: 'Broken shield',
+    blackArmHalf: 'Broken shield',
+    certificate: 'Certificate',
+    miscKey: 'Miscellaneous key',
+    keyring: "Grips' keyring",
+    candlestick: "Pete's candlestick",
+};
+const nameOf = (item: string) => (item in goods ? HANDED[item as keyof typeof goods] : item);
+/** Phases that give one thing for another. */
+const NO_SLOT: Record<string, string[]> = { 'heroes-quest': ['cook-range', 'cook'] };
+
 const next = (plan: typeof heroes, quest: string, s: Stage, at: At, held: Pack, more: Partial<Resumed> = {}) =>
     resumed(plan, {
         quest,
@@ -67,12 +86,14 @@ const next = (plan: typeof heroes, quest: string, s: Stage, at: At, held: Pack, 
         ids,
         worn: s.worn,
         journal: s.journal,
-        bank: { 'Maple shortbow': 1, 'Steel arrow': 60 },
+        bank: BANK,
         npcAt: [GRIP],
         ...more,
     });
 
+const SWEPT: { name: string; plan: typeof heroes; quest: string; stage: string; s: Stage }[] = [];
 function sweep(name: string, plan: typeof heroes, quest: string, stages: Record<string, Stage>, kit: Pack) {
+    for (const [stage, s] of Object.entries(stages)) SWEPT.push({ name, plan, quest, stage, s });
     describe(name, () => {
         test.each(Object.entries(stages))('%s', (_name, s) => {
             const lost = Object.fromEntries(
@@ -129,7 +150,7 @@ sweep(
             journal: HEROES.JOINED,
             at: { x: 2860, z: 9919 },
             pack: KIT,
-            goes: 'ice-queen',
+            goes: 'pack-room',
             died: 'rock-slide',
             lost: { 'Law rune': 'out-of-ice-cave', 'Bronze pickaxe': 'ice-queen' },
         },
@@ -233,8 +254,6 @@ sweep(
     KIT,
 );
 
-const BLACK = ['Black full helm', 'Black platebody', 'Black platelegs'];
-const DRESS = Object.fromEntries(BLACK.map(b => [b, 1]));
 const MATE = { ...RUNES, Coins: 1000 };
 const mate = (
     journal: string,
@@ -249,15 +268,15 @@ sweep(
     heroesPartner,
     'hero',
     {
-        started: mate(HEROES_PARTNER.KATRINE, VARROCK, {}, { 'Law rune': 'refit' }, 'katrine-start', 'to-katrine'),
-        spoken: mate(HEROES_PARTNER.TO_GRUBOR, PARROT, {}, { Coins: 'grubor' }, 'grubor', 'to-ardougne'),
-        unlocked: mate(HEROES_PARTNER.LET_IN, { x: 2806, z: 3174 }, {}, {}, 'trobert', 'to-ardougne'),
+        started: mate(HEROES_PARTNER.KATRINE, VARROCK, {}, { 'Law rune': 'refit' }, 'bank-room', 'to-katrine'),
+        spoken: mate(HEROES_PARTNER.TO_GRUBOR, PARROT, {}, { Coins: 'grubor' }, 'back-for-room', 'to-ardougne'),
+        unlocked: mate(HEROES_PARTNER.LET_IN, { x: 2806, z: 3174 }, {}, {}, 'back-for-room', 'to-ardougne'),
         papers: mate(
             HEROES_PARTNER.TO_GARV,
             PARROT,
             { 'Id papers': 1 },
             { 'Id papers': 'hideout-in' },
-            'garv',
+            'back-for-room',
             'to-ardougne',
         ),
         mansion: mate(
@@ -265,7 +284,7 @@ sweep(
             HALL,
             { 'Id papers': 1 },
             { 'Id papers': 'hideout-in' },
-            'grip-papers',
+            'back-for-room',
             'to-ardougne',
         ),
         deputyKey: mate(
@@ -323,16 +342,16 @@ sweep(
             CITY,
             { Book: 1 },
             { Book: 'take-book' },
-            'read-book',
+            'bank-room',
             'take-book',
         ),
-        reldo: phoenix('I should ask Reldo in the Varrock palace library', CITY, {}, {}, 'reldo-book', 'reldo-book'),
+        reldo: phoenix('I should ask Reldo in the Varrock palace library', CITY, {}, {}, 'bank-room', 'reldo-book'),
         baraek: phoenix(
             'Reldo told me that the fur trader in Varrock',
             CITY,
             { Coins: 20 },
             { Coins: 'fare' },
-            'baraek',
+            'bank-room',
             'baraek',
         ),
         straven: phoenix(
@@ -340,10 +359,10 @@ sweep(
             CITY,
             {},
             {},
-            'hideout-down',
+            'bank-room',
             'hideout-down',
         ),
-        jonny: phoenix(ARRAV.TOLD, CITY, { Scroll: 1 }, { Scroll: 'jonny' }, 'hideout-down', 'jonny'),
+        jonny: phoenix(ARRAV.TOLD, CITY, { Scroll: 1 }, { Scroll: 'jonny' }, 'bank-room', 'jonny'),
         joined: phoenix(
             ARRAV.JOINED,
             CITY,
@@ -398,6 +417,185 @@ sweep(
     },
     {},
 );
+
+// What each phase brings into the pack, in slots, less what it takes out of it. A script gives it whether there is room or not.
+type Gain = number | ((held: Pack) => number);
+const lacks =
+    (...items: string[]) =>
+    (held: Pack) =>
+        items.filter(i => !held[i]).length;
+const GAINS: Record<string, Record<string, Gain>> = {
+    'heroes-quest': {
+        gloves: 1,
+        'ice-queen': 1,
+        pickaxe: 1,
+        feather: 1,
+        tackle: held => lacks('Fishing bait')(held) + (held['Oily fishing rod'] ? 0 : lacks('Fishing rod')(held)),
+        slime: 1,
+        'take-key': 1,
+        candlestick: 1,
+        'straven-armband': lacks('candlestick'),
+        'druids-vial': 2,
+        druids: 2,
+        jailer: 1,
+        velrak: 1,
+        eel: 1,
+        fish: 1,
+    },
+    'heroes-quest-partner': { trobert: 1, 'grip-key': 1, keyring: 1, 'search-chest': 2 },
+    'shield-of-arrav': {
+        'take-book': 1,
+        fare: 1,
+        jonny: 1,
+        'straven-key': 1,
+        'search-chest': 1,
+        certificate: 1,
+    },
+    'shield-of-arrav-partner': {
+        'take-half': 2,
+        crossbows: held => 2 - (held['Phoenix crossbow'] ?? 0),
+        'search-cupboard': 1,
+        curator: 0,
+    },
+};
+const PLACES: Record<string, At[]> = {
+    'heroes-quest': [
+        LUMBRIDGE,
+        VARROCK,
+        PARROT,
+        { x: 2965, z: 3380 },
+        { x: 3013, z: 3223 },
+        { x: 2847, z: 3386 },
+        { x: 2860, z: 9919 },
+        { x: 2867, z: 9954 },
+        { x: 3246, z: 9781 },
+        { x: 2933, z: 9849 },
+        EELS,
+    ],
+    'heroes-quest-partner': [
+        LUMBRIDGE,
+        VARROCK,
+        PARROT,
+        HALL,
+        { x: 2806, z: 3174 },
+        { x: 2765, z: 3197 },
+        { x: 2903, z: 3508 },
+    ],
+    'shield-of-arrav': [LUMBRIDGE, VARROCK, { x: 3246, z: 9781 }, { x: 3235, z: 9762 }],
+    'shield-of-arrav-partner': [
+        LUMBRIDGE,
+        VARROCK,
+        { x: 3251, z: 3384 },
+        { x: 3247, z: 3383, level: 1 },
+        { x: 3186, z: 3390 },
+        { x: 3187, z: 3386, level: 1 },
+    ],
+};
+/** Behind a gang's door, before the gang lets anyone in. */
+const shutOut = (name: string, stage: string, { x, z }: At) =>
+    (name === 'shield-of-arrav' && !['straven', 'jonny', 'joined', 'certificate'].includes(stage) && z > 6400) ||
+    (name === 'shield-of-arrav' && stage === 'jonny' && z > 9700 && z < 9780) ||
+    (name === 'shield-of-arrav-partner' && !['joined', 'two'].includes(stage) && x < 3190 && x > 3180);
+/** Food, or what a leg before it left there. */
+const fill = (pack: Pack, free: number, fish: number): Pack => {
+    const rest = Object.fromEntries(Object.entries(pack).filter(([name, count]) => count > 0 && name !== 'Swordfish'));
+    const slots = Object.entries(rest).reduce((n, [name, count]) => n + (STACKS.test(name) ? 1 : count), 0);
+    const left = Math.max(0, 28 - free - slots);
+    const eat = Math.min(fish, left);
+    return {
+        ...rest,
+        Swordfish: eat,
+        ...Object.fromEntries(Array.from({ length: left - eat }, (_x, i) => [`Junk ${i}`, 1])),
+    };
+};
+describe('a full pack, begun again at every stage and place', () => {
+    const cells = SWEPT.map(x => [`${x.name} ${x.stage}`, x] as const);
+    test.each(cells)('%s: nothing is fetched without a slot for it', (_name, { name, plan, quest, stage, s }) => {
+        const wrong: string[] = [];
+        const lost = [{}, ...Object.keys(s.lost).map(item => ({ [item]: 0 }))];
+        for (const at of [s.at, ...PLACES[name]!].filter(p => !shutOut(name, stage, p)))
+            for (const missing of lost)
+                for (const free of [0, 1, 2, 3])
+                    for (const fish of [0, 4, 12]) {
+                        const held = fill({ ...s.pack, ...missing }, free, fish);
+                        const phase = next(plan, quest, s, at, held);
+                        const gain = GAINS[name]![phase ?? ''] ?? 0;
+                        const slots = typeof gain === 'number' ? gain : gain(held);
+                        if (slots > free || phase === undefined)
+                            wrong.push(`${stage} ${JSON.stringify([at, missing])} free ${free} fish ${fish}: ${phase}`);
+                    }
+        expect(wrong).toEqual([]);
+    });
+
+    test.each(cells)('%s: what the bank gets of it is not missed', (_name, { plan, quest, s }) => {
+        const bankRoom = plan.phases.find(p => p.name === 'bank-room')!;
+        const { depositAllExcept } = bankRoom.params as { depositAllExcept: unknown[] };
+        const keeps = depositAllExcept.map(k => pattern(k as ItemSpec));
+        for (const item of [...Object.keys(s.pack), ...(s.worn ?? [])])
+            expect([item, keeps.some(re => re.test(nameOf(item)))]).toEqual([item, true]);
+        // and with the junk gone the plan goes on as with a pack that had none, at a bank no less than anywhere
+        const bare = next(plan, quest, s, LUMBRIDGE, s.pack);
+        expect(next(plan, quest, s, LUMBRIDGE, s.pack, { ran: ['bank-room'] })).toBe(bare!);
+        expect(bare).not.toBe('bank-room');
+    });
+
+    test('every phase that brings something is counted', () => {
+        for (const [name, plan] of Object.entries({
+            'heroes-quest': heroes,
+            'heroes-quest-partner': heroesPartner,
+            'shield-of-arrav': arrav,
+            'shield-of-arrav-partner': arravPartner,
+        })) {
+            const brings = plan.phases.filter(p => {
+                const params = staticParams(p) as { get?: unknown; loot?: unknown[]; buy?: unknown; items?: unknown };
+                return (
+                    ['shop', 'pickup'].includes(p.task.name) ||
+                    (p.obtains?.length ?? 0) > 0 ||
+                    (Array.isArray(params.get) && params.get.length > 0) ||
+                    (params.loot?.length ?? 0) > 0 ||
+                    p.name.startsWith('search-')
+                );
+            });
+            expect([name, brings.map(p => p.name).filter(n => GAINS[name]![n] === undefined)]).toEqual([
+                name,
+                NO_SLOT[name] ?? [],
+            ]);
+        }
+    });
+});
+
+describe('the partner lacks his black armour', () => {
+    const { TO_GRUBOR, LET_IN, TO_GARV, TO_GRIP, DEPUTY } = HEROES_PARTNER;
+    const pack = { ...MATE, Swordfish: 12, 'Id papers': 1 };
+    const at = (journal: string, where: At, more: Partial<Resumed> = {}) =>
+        resumed(heroesPartner, { quest: 'hero', journal, at: where, held: pack, ids, bank: BANK, ...more });
+    test.each([TO_GRUBOR, LET_IN, TO_GARV, TO_GRIP, DEPUTY])(
+        '%#: fetched before the ship, and from the island',
+        stage => {
+            expect(at(stage, LUMBRIDGE)).toBe('refit');
+            expect(at(stage, PARROT)).toBe('back-for-armour');
+            // over with a run that brought none of it, as from a full pack, only when the bank has none left
+            expect(at(stage, LUMBRIDGE, { ran: ['refit'] })).toBe('refit');
+            const without = {
+                bank: { ...BANK, 'Black platebody': 0 },
+                held: { ...pack, ...DRESS, 'Black platebody': 0 },
+            };
+            const v = resumedView(heroesPartner, { quest: 'hero', journal: stage, at: LUMBRIDGE, ids, ...without });
+            expect(heroesPartner.phases.find(p => !p.when || p.when(v))?.name).toBeUndefined();
+            expect(Object.entries(heroesPartner.deadEnds!).find(([, holds]) => holds(v))?.[0]).toBe('no-black-armour');
+        },
+    );
+    test('a full pack goes into the bank but for what the plan names', () => {
+        const refit = heroesPartner.phases.find(p => p.name === 'refit')!;
+        const params = (held: Pack) =>
+            (refit.params as (v: unknown) => { depositAllExcept?: string[]; withdraw: { item: string }[] })(
+                resumedView(heroesPartner, { quest: 'hero', at: LUMBRIDGE, held }),
+            );
+        expect(params(full({ Coins: 1 })).depositAllExcept).toEqual(expect.arrayContaining([...BLACK, 'Id papers']));
+        expect(params({ Coins: 1 }).depositAllExcept).toBeUndefined();
+        expect(params({ Coins: 1 }).withdraw.map(w => w.item)).toEqual(expect.arrayContaining(BLACK));
+    });
+});
 
 // A leg put off halfway leaves its things in the bank with the rest of the pack, and the givers look there too: Straven,
 // his chest and Katrine's cupboard, Trobert, Grip, Scarface Pete's chest and Gerrant then give no second one.
