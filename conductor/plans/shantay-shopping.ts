@@ -7,10 +7,9 @@ import { place } from '@conductor/lib/places';
 import { xpForLevel } from '@conductor/lib/xp';
 import { TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { EMPTY_SHELF, owned, ROPES as PASSES, xpOf } from '@conductor/plans/lib/ironman';
-import { buy, F, one, SCARCE, topUp } from '@conductor/plans/lib/phases';
+import { F, SCARCE, bankAt, buy, one, topUp } from '@conductor/plans/lib/phases';
 import { MOULD, SICKLE } from '@conductor/plans/silver-bar';
 import { begun } from '@conductor/plans/lib/view';
-import bank from '@conductor/tasks/bank';
 import { shopping } from '@conductor/plans/lib/shelves';
 import smithing from '@conductor/tasks/smithing';
 
@@ -59,21 +58,15 @@ export default definePlan({
     until: v => shantayDone(v) || (visited(v) && shantayDone(v, 0)),
     progress: v => [v.coins, v.inv(BAR), v.level('Smithing')].join('|'),
     phases: [
-        phase(
-            bank,
-            (v: PlanView) => ({
-                area: place('bank:al-kharid-bank').area(5),
-                depositAllExcept: ['Coins', 'Hammer', BAR, ...TELEPORT_KIT],
-                withdraw: [topUp('Coins', shantayCoins(v))],
-            }),
-            {
-                name: 'kit',
-                obtains: ['Coins'],
-                when: v =>
-                    v.runs('kit') === 0 &&
-                    (v.bank('Coins') === undefined ||
-                        (short(v).length > 0 && (v.coins < shantayCoins(v) || v.free < room(v)))),
-            },
+        bankAt(
+            'kit',
+            place('bank:al-kharid-bank').area(5),
+            v => ({ keep: ['Coins', 'Hammer', BAR, ...TELEPORT_KIT], take: [topUp('Coins', shantayCoins(v))] }),
+            v =>
+                v.runs('kit') === 0 &&
+                (v.bank('Coins') === undefined ||
+                    (short(v).length > 0 && (v.coins < shantayCoins(v) || v.free < room(v)))),
+            { obtains: ['Coins'] },
         ),
         // on the way from the bank to Shantay, and asked for once: without it the quest's plan buys one
         buy(

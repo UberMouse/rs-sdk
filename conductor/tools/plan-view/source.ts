@@ -87,6 +87,7 @@ export const BUILDER_ARGS: Readonly<Record<string, { when: number; opts: number 
     eat: { when: 2, opts: 3 },
     walk: { when: 2, opts: 3 },
     flee: { when: 2, opts: 3 },
+    cast: { when: 2, opts: 3 },
     bankAt: { when: 3, opts: 4 },
     buy: { when: 4, opts: 5 },
     wear: { when: 2, opts: 3 },

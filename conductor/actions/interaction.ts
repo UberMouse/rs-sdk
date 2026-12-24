@@ -179,7 +179,7 @@ function verdictOf(
  * Sends `option` (a pattern on the option text, or an index) on `target` and waits for its effect. `ok`
  * carries the effect seen. `no-option` and `send-failed` mean nothing reached the game; `cant-reach` is
  * the server's "I can't reach that!", `refused` a refusal message ("Nothing interesting happens."),
- * `missed` a roll that failed and can be tried again (MISSES), `rejected` a discarded op with nothing else shown, `no-effect` a timeout. A walk to a far target
+ * `missed` a roll that failed and can be tried again (MISSES), `rejected` a discarded op with nothing else shown (known DROP_QUIET_TICKS after the server's sign, see dropWatch), `no-effect` a timeout. A walk to a far target
  * counts against the wait, so the caller walks near first. The effect can also be the player moved by the
  * game (a teleport, a door pass-through) or the loc changed.
  */
@@ -249,6 +249,8 @@ export function* useOnNpc(
     });
 }
 
+const tileOf = (s: BotWorldState) => `${s.player?.worldX},${s.player?.worldZ},${s.player?.level}`;
+
 /** What the settle compares from tick to tick. */
 const look = (s: BotWorldState) => `${s.player?.worldX},${s.player?.worldZ},${s.player?.level},${s.player?.animId}`;
 
@@ -275,19 +277,35 @@ function* settled(from: BotWorldState): Op<boolean> {
     return w.kind !== 'timeout';
 }
 
-/** A click dropped is over this many ticks after the server says so, if the bot has not stirred: it was not another click's drop. */
-const DROP_TICKS = 2;
-/** The server has discarded the op sent on `before` (a landing or a script still held the bot): there is nothing to wait for. */
-const discarded = (before: BotWorldState) => {
-    const count = before.opFeedback?.opRejectedCount ?? 0;
+/**
+ * Ticks with nothing to see after the server's last sign of a dropped click before it is taken as this one's. The sign says
+ * not whose it is: one for a click sent earlier comes up to a round trip (3 ticks on the public server) after this one went
+ * out, and the effect of this one as much later again, so a shorter wait would send a second click for one that worked.
+ */
+export const DROP_QUIET_TICKS = 4;
+
+/**
+ * Whether the server has dropped the op sent on `before`, asked once for every state after it, `change` being what
+ * `stateChange` finds in it. The sign (opRejectedCount) is no proof alone: scripts that ran send it too (p_stopaction,
+ * p_exactmove), and the end of a walk clears the same flag. So nothing at all may have changed since the send, in any state:
+ * one step, message, page, item or animation, or the loc swung open and back, and the op is waited for in full. An op on a
+ * held item is dropped without a sign: any that comes is another click's.
+ */
+function dropWatch(target: InteractTarget, before: BotWorldState, cursor: number) {
+    let count = before.opFeedback?.opRejectedCount ?? 0;
     let since: number | undefined;
-    return (s: BotWorldState): boolean => {
-        if ((s.opFeedback?.opRejectedCount ?? 0) <= count) return false;
-        since ??= s.tick;
-        const still = s.player?.worldX === before.player?.worldX && s.player?.worldZ === before.player?.worldZ;
-        return still && s.tick >= since + DROP_TICKS;
+    let touched = target.kind === 'item';
+    const tile = tileOf(before);
+    return (s: BotWorldState, change: string | null): boolean => {
+        touched ||= change !== null || tileOf(s) !== tile || messagesSince(s, cursor).length > 0;
+        const now = s.opFeedback?.opRejectedCount ?? 0;
+        if (now > count) {
+            count = now;
+            since = s.tick;
+        }
+        return !touched && since !== undefined && s.tick >= since + DROP_QUIET_TICKS;
     };
-};
+}
 
 function* attempt(
     ctx: ActionContext,
@@ -304,10 +322,14 @@ function* attempt(
     const sent = yield* send();
     if (!sent.ok) return sent;
     const watch = watchFor(target, before);
-    const dropped = discarded(before);
+    const dropped = dropWatch(target, before, cursor);
     const w = yield* wait(
         `${what} ${name}`,
-        s => verdictOf(target, before, cursor, expect, MESSAGE_GRACE_TICKS, s, watch(s)) !== null || dropped(s),
+        s => {
+            const moved = watch(s);
+            const gone = dropped(s, stateChange(target, before, s, moved));
+            return gone || verdictOf(target, before, cursor, expect, MESSAGE_GRACE_TICKS, s, moved) !== null;
+        },
         bite ? BITE_WAIT_TICKS : waitTicks,
     );
     // At the end of the wait a bare message counts at once.

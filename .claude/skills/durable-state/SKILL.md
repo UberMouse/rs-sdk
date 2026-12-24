@@ -54,7 +54,7 @@ resume so you know to read them.
 | `tasks` | `[{id, title, status, …owner fields}]`, `status` ∈ `pending` / `in-progress` / `done` / `blocked-needs-human` / `skipped` |
 | `inFlight` | `[{kind: "agent"\|"monitor"\|"shell"\|"gate", id, what}]`: everything running that will notify you. Use these three keys: the hook prints `kind id: what` |
 | `openGate` | `null` or `{kind, doc, taskId?}`: a human-input surface left open (e.g. a script change awaiting approval). Several at once: a list of those objects |
-| `notes` | `[string]`: facts worth surviving a compaction that fit nowhere else. One line each, newest last; the hook prints only the newest that fit its output budget, so drop notes that no longer matter |
+| `notes` | `[string]`: facts worth surviving a compaction that fit nowhere else. One line each, newest last; the hook prints only the newest that fit its output budget. At each retrospective, move finished `tasks`, dead `workers` and notes older than the last one to `state-archive.json` beside this file |
 
 Owner skills add their own fields as further top-level keys, and say what they mean.
 
@@ -106,7 +106,8 @@ other keys, invariants, then the newest notes that fit its output budget).
 
 1. **Read the owner skill's §Resuming first**, and every file it names for the recorded phase.
    Whatever you remember about the procedure, re-read it.
-2. `Read` the state file in full: the hook's summary omits owner fields. `standingInstructions`
+2. Read the state file with `jq`, every key but `notes` and finished `tasks`, then the newest 30 notes: the hook's
+   summary omits owner fields, and a long run's file is too big for one `Read`. `standingInstructions`
    are the user's words and still bind. Then re-claim it, since you are now the owner:
    `S=.durable-state/state.json; jq --arg sid "$CLAUDE_CODE_SESSION_ID" '.sessionId = $sid' "$S" > "$S.tmp" && mv "$S.tmp" "$S"`.
    Except after a `compact`, which keeps your session id: there a `sessionId` naming another
