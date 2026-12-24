@@ -8,9 +8,12 @@ import type { Phase, PlanDef, PlanView } from '../../lib/plan';
 import { defineTask, type EndedRun, type TaskResult } from '../../lib/task';
 import { shopLayouts } from '../../lib/shop-stock';
 import { xpForLevel } from '../../lib/xp';
-import plan, { midTrip, shoppingCoins, xpInHand } from '../../plans/goutweed-potions';
+import plan from '../../plans/goutweed-potions';
+import { shoppingCoins, xpInHand } from '../../plans/lib/goutweed-brewing';
+import { midTrip } from '../../plans/lib/goutweed-trips';
 import beforeSlayer, { leftToSlayer, SLAYER_HERB_XP } from '../../plans/goutweed-potions-slayer';
-import { simulatePlan } from '../simulate';
+import morttonTemple from '../../plans/mortton-temple';
+import { simulatePlan, type SimulatePlanOptions } from '../simulate';
 import { type World, world } from '../world';
 
 const HOME = { x: 2945, z: 3368 };
@@ -351,7 +354,7 @@ describe('goutweed-potions: trips', () => {
             expect(plan.deadEnds!['no-laws']!(view({ bank: { ...SUPPLIES, 'Law rune': laws } }))).toBe(dead);
         const law =
             plan.requires![
-                'Law runes for the trips (3 held or banked; none sold on the way, buy with plan magic-guild-law-air)'
+                'Law runes for the trips (3 held or banked; none sold on the way, buy with plan guild-laws-herblore)'
             ]!;
         const out = { 'Law rune': 2, 'Water rune': 50, Coins: 5000 };
         expect(law(view({ bank: out }))).toBe(false);
@@ -1229,7 +1232,12 @@ class VialWorld extends TimelineDriver {
 /** The whole plan on a VialWorld, until it ends by itself. */
 async function playVials(
     shops: Visit | Shops,
-    { until, w, needs }: { until?: (w: VialWorld) => boolean; w?: VialWorld; needs?: boolean } = {},
+    {
+        until,
+        w,
+        needs,
+        pace,
+    }: { until?: (w: VialWorld) => boolean; w?: VialWorld; needs?: boolean; pace?: SimulatePlanOptions['pace'] } = {},
 ) {
     const driver = w ?? new VialWorld(typeof shops === 'string' ? { aemad: shops } : shops);
     const def: PlanDef = {
@@ -1239,7 +1247,7 @@ async function playVials(
         ...(!needs && { bankNeeds: undefined }),
         phases: plan.phases.map(p => driver.standIn(p)),
     };
-    const { result, runs } = await simulatePlan(def, { driver, waitsOut: true });
+    const { result, runs } = await simulatePlan(def, { driver, waitsOut: true, pace });
     /** How each visit to Aemad ended. */
     const visits = runs.filter(r => r.phase === 'aemad').map(r => r.result);
     return { ran: driver.ran, result, w: driver, reasons: visits.map(r => r.reason), visits };
@@ -1442,6 +1450,20 @@ describe('goutweed-potions: where the Vials come from', () => {
         const own = view({ counted: jatixBare, bank: { ...noVials, Coins: 0, 'Prayer potion(3)': 3 } });
         expect(next(own)).toBe('pour-kit');
         expect(plan.requires!['Coins for Vials and Eye of newt']!(own)).toBe(true);
+    });
+
+    test('played: a holy dose an earlier run gave him opens his shop, the quest unfinished', async () => {
+        // the count mortton-temple's cure keeps, as a later process reads it from pace.json
+        const cure = morttonTemple.phases.find(p => p.name === 'razmire-cure-holy')!;
+        const [given] = cure.counts!(ended(0), view());
+        expect(morttonTemple.keptCounts).toContain(given!);
+        const kept = { spots: {}, crowds: {}, counts: { [given!]: 1 } };
+        const { ran, w } = await playVials(
+            { aemad: 'bare', mortton: false, razmire: 5 },
+            { until: brewedOnce, pace: { kept: () => kept, write: () => {} } },
+        );
+        expect(ran).toContain('razmire');
+        expect(w.brewed).toBe(5);
     });
 
     test('a restart in Varrock or in the swamp goes home', () => {

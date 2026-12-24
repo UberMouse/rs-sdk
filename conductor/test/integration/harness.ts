@@ -102,6 +102,10 @@ function installCleanup(): void {
     }
 }
 
+/** How to start a fixture bot's lite client again, and the bots whose last run logged them out. */
+const restarts = new Map<string, () => Promise<void>>();
+const loggedOut = new Set<string>();
+
 /** Track `proc` until it exits. */
 function track(proc: ChildProcess): void {
     installCleanup();
@@ -249,7 +253,8 @@ function removeLiteLog(botName: string): void {
  * stands at `save.position`), so a save written where the running engine doesn't look fails loudly.
  * `xp` overrides a skill's experience (see patchSkillXp). With `connect: false` no control SDK is handed out, for tests that drive the bot through
  * run-task.ts. The lite client log is removed when the run passes and kept (path in the error) when
- * it fails; the .sav stays, because the engine rewrites it on logout.
+ * it fails; the .sav stays, because the engine rewrites it on logout. A second runTask, runPlan or runRoute
+ * after one that logged the bot out starts its client again first.
  */
 export function withFixtureBot<T>(
     save: SaveConfig,
@@ -274,11 +279,16 @@ export async function withFixtureBot<T>(
     let client: LiteClient | undefined;
     let sdk: BotSDK | undefined;
     let failed = false;
+    // Attached: the process's exit (killAll's process.exit included) SIGKILLs it.
+    const start = () => startLiteClient(name, { timeoutMs: LITE_START_TIMEOUT_MS, attached: true });
     try {
         const env = loadBotEnv(name);
         const savePath = await writeFixtureSave(env, save, opts.xp);
-        // Attached: the process's exit (killAll's process.exit included) SIGKILLs it.
-        client = await startLiteClient(name, { timeoutMs: LITE_START_TIMEOUT_MS, attached: true });
+        client = await start();
+        restarts.set(name, async () => {
+            await client?.stop();
+            client = await start();
+        });
         // Observe-only connections still see state, so the spawn check never takes control.
         const connected = await connectSdk(env, opts.connect === false ? 'observe' : 'control');
         sdk = connected;
@@ -310,6 +320,8 @@ export async function withFixtureBot<T>(
     } finally {
         if (sdk) await disconnectQuietly(sdk);
         await client?.stop();
+        restarts.delete(name);
+        loggedOut.delete(name);
         rmSync(join(REPO_ROOT, 'bots', name), { recursive: true, force: true });
         liveFixtures.delete(name);
         if (!failed) removeLiteLog(name);
@@ -328,6 +340,20 @@ const lastLines = (text: string) => text.split('\n').slice(-LOG_TAIL_LINES).join
 
 function outputTail(stdout: string, stderr: string): string {
     return `--- stdout tail ---\n${lastLines(stdout)}\n--- stderr tail ---\n${lastLines(stderr)}`;
+}
+
+/**
+ * As whoever plays the bot does: a run that ended where it could not be left standing logged it out
+ * (lib/epilogue.ts), and its client has exited, so the next run on the fixture bot needs a new one.
+ */
+async function runFixtureConductor(
+    bot: string,
+    ...[what, args, timeoutMs, term]: Parameters<typeof runConductor>
+): Promise<TaskRun> {
+    if (loggedOut.delete(bot)) await restarts.get(bot)?.();
+    const run = await runConductor(what, args, timeoutMs, term);
+    if (run.result.epilogue?.ended === 'logged out') loggedOut.add(bot);
+    return run;
 }
 
 /**
@@ -418,7 +444,8 @@ export function runTask(
     until: string[],
     opts: { timeoutMs?: number } = {},
 ): Promise<TaskRun> {
-    return runConductor(
+    return runFixtureConductor(
+        bot,
         task,
         [bot, task, '--params', JSON.stringify(params), ...untilArgs(until)],
         opts.timeoutMs ?? taskTimeoutMs(until),
@@ -435,7 +462,8 @@ export function runPlan(
     until: string[],
     opts: { timeoutMs?: number } = {},
 ): Promise<TaskRun> {
-    return runConductor(
+    return runFixtureConductor(
+        bot,
         `--plan ${file}`,
         [bot, '--plan', file, ...untilArgs(until)],
         opts.timeoutMs ?? taskTimeoutMs(until),
@@ -453,7 +481,8 @@ export function runRoute(
     extra: string[],
     opts: { timeoutMs?: number; term?: { when: (stdout: string) => boolean; signal?: NodeJS.Signals } } = {},
 ): Promise<TaskRun> {
-    return runConductor(
+    return runFixtureConductor(
+        bot,
         `--route ${file}`,
         [bot, '--route', file, ...extra],
         opts.timeoutMs ?? taskTimeoutMs([]),

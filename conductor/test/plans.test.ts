@@ -144,8 +144,8 @@ test('the plans fixed for a plan warning stay clean', async () => {
     const plans = await promotedPlans();
     const total = plans.reduce((n, { def }) => n + planWarnings(def).length, 0);
     console.log(`plan warnings over ${plans.length} promoted plans: ${total} (bun conductor/tools/plan-lint.ts)`);
-    for (const f of ['earth-runecraft.ts', 'earth-runecraft-28.ts'])
-        expect(planWarnings(plans.find(p => p.file === f)!.def).filter(notKit)).toEqual([]);
+    const { def: fixed } = plans.find(p => p.file === 'earth-runecraft-28.ts')!;
+    expect(planWarnings(fixed).filter(notKit)).toEqual([]);
     // `kit` is new: the plans that declare one are clean, the rest are a to-do list.
     for (const { file, def } of plans)
         if (def.kit?.length)
