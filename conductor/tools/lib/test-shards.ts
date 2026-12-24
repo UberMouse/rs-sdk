@@ -9,6 +9,8 @@ export interface TestFigures {
     at: string;
     seconds: number;
     peakMb: number;
+    /** What bun was told the machine has (test-shard.ts HEAP): a peak under another says nothing of this one. */
+    heap?: string;
 }
 
 export type Figures = ReadonlyMap<string, TestFigures>;
@@ -20,7 +22,8 @@ const fileOf = (dir: string, test: string): string => join(dir, `${test.replaceA
 
 /** The peak is not the same each time, and the queue leaves room by it: a lower one takes off a tenth at a time. */
 export function writeFigures(dir: string, one: TestFigures): void {
-    const before = figureIn(fileOf(dir, one.test))?.peakMb ?? 0;
+    const last = figureIn(fileOf(dir, one.test));
+    const before = last && last.heap === one.heap ? last.peakMb : 0;
     writeWhole(fileOf(dir, one.test), { ...one, peakMb: Math.max(one.peakMb, Math.round(before * 0.9)) }, 0);
 }
 
@@ -38,16 +41,16 @@ export function readFigures(dir: string): Map<string, TestFigures> {
     return map;
 }
 
-/** For a test no check has run yet: more memory than nearly all take. Those that take more, as measured on 2026-12-24. */
+/** For a test no check has run yet: more memory than nearly all take. Those that take more, as measured on 2026-12-25. */
 const UNKNOWN = { seconds: 3, peakMb: 1400 };
 const HEAVY: Record<string, { seconds: number; peakMb: number }> = {
-    'wiki/world/test/world.real.test.ts': { seconds: 60, peakMb: 4700 },
-    'wiki/world/test/methods.real.test.ts': { seconds: 22, peakMb: 2300 },
-    'wiki/world/test/distance.real.test.ts': { seconds: 178, peakMb: 2000 },
-    'wiki/world/test/fishing-spots.real.test.ts': { seconds: 14, peakMb: 1700 },
-    'conductor/test/routes-ironman-anywhere.test.ts': { seconds: 58, peakMb: 2500 },
-    'conductor/test/routes-ironman.test.ts': { seconds: 22, peakMb: 2100 },
-    'conductor/test/routes-ironman-go-on.test.ts': { seconds: 92, peakMb: 2100 },
+    'wiki/world/test/world.real.test.ts': { seconds: 60, peakMb: 2400 },
+    'wiki/world/test/methods.real.test.ts': { seconds: 22, peakMb: 1100 },
+    'wiki/world/test/distance.real.test.ts': { seconds: 60, peakMb: 1300 },
+    'wiki/world/test/fishing-spots.real.test.ts': { seconds: 14, peakMb: 1100 },
+    'conductor/test/routes-ironman-anywhere.test.ts': { seconds: 58, peakMb: 1100 },
+    'conductor/test/routes-ironman.test.ts': { seconds: 22, peakMb: 1100 },
+    'conductor/test/routes-ironman-go-on.test.ts': { seconds: 50, peakMb: 1100 },
     'conductor/test/lib/plan-escape.test.ts': { seconds: 9, peakMb: 1500 },
 };
 export const figuresOf = (figures: Figures, test: string): { seconds: number; peakMb: number } => {

@@ -8,6 +8,8 @@ export interface Look {
     log: readonly string[];
     /** The route drives the bot in the game; null when it does not, undefined when that could not be seen. */
     playing?: { xp: number; x: number; z: number; /** The task it is at. */ phase: string } | null;
+    /** It is a script that may stand and earn nothing (a scout at a shop): neither is a trouble. */
+    mayStand?: boolean;
     /** The legs done, as far as the route's log goes back. */
     legs?: number;
     /** Its unit was gone: whether it was started again, or why not. */
@@ -219,7 +221,7 @@ export function look(prev: AlarmState, l: Look, bot: string): AlarmState {
         () =>
             `the bot could not be seen for ${Math.round(s.blindMs / 60_000)} minutes, so nobody knows whether it plays`,
     );
-    const idle = !over && s.idleMs >= IDLE_MS;
+    const idle = !over && !l.mayStand && s.idleMs >= IDLE_MS;
     const away = !over && !waits && s.awayMs >= AWAY_MS;
     // that time was told of: what it plays after an outage starts anew
     if (away) s.noGainMs = 0;
@@ -238,7 +240,7 @@ export function look(prev: AlarmState, l: Look, bot: string): AlarmState {
     // what those two say needs no second name
     trouble(
         'no-gain',
-        !over && !idle && !away && s.noGainMs >= NO_GAIN_MS,
+        !over && !l.mayStand && !idle && !away && s.noGainMs >= NO_GAIN_MS,
         () =>
             `no XP and no leg done for ${Math.round(s.noGainMs / 60_000)} minutes. It was last at (${s.last?.x},${s.last?.z}), at ${s.last?.phase}`,
     );

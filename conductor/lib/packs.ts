@@ -8,7 +8,7 @@ import { readConfigs } from '../../wiki/world/sources/configs';
 import { REPO_ROOT } from './env';
 
 /** `interface` names components as `<interface>:<component>`. */
-type PackKind = 'obj' | 'loc' | 'npc' | 'interface' | 'varp';
+type PackKind = 'obj' | 'loc' | 'npc' | 'interface' | 'varp' | 'seq';
 
 interface Pack {
     names: Map<number, string>;

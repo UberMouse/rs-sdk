@@ -102,8 +102,8 @@ export interface RestockBook {
     waiting(): string | null;
     /** It was played, and ended otherwise. */
     played(leg: string): void;
-    /** `leg`, `as` its fingerprint, is being played from now on, the game at `tick`. */
-    playing(leg: string, as: string, tick: number): void;
+    /** `leg`, `as` its fingerprint, is being played from now on, the game at `tick`; `upTo`: only to earn that much for another. */
+    playing(leg: string, as: string, tick: number, upTo?: number): void;
     /** `leg` has ended by itself, however; nothing to a leg passed without being played. */
     ended(leg: string): void;
     /** The game is at `tick`: tells a leg that got well under way (UNDER_WAY_TICKS, and a gain after them). */
@@ -114,8 +114,8 @@ export interface RestockBook {
     isLast(leg: string, as: string): boolean;
     /** How many `leg` took down: of several that are last, the one with the fewest has its turn. */
     crashes(leg: string): number;
-    /** The leg the process before was cut off in (a lost line, a kill, a crash): a new one goes on with it. */
-    cutOff(): string | null;
+    /** The leg the process before was cut off in (a lost line, a kill, a crash): a new one goes on with it. `upTo` as `playing` had it. */
+    cutOff(): { leg: string; upTo?: number } | null;
     /**
      * It was left behind with its goal unmet, at a dead end or with enough. `as` is the fingerprint of what it ran, `standIn` the
      * leg that does the rest of it (Leg.standIn).
@@ -152,6 +152,7 @@ interface Playing {
     as: string;
     /** Its process has not said how it ended, nor has the leg got well under way: gone now, it went down in the leg. */
     silent: boolean;
+    upTo?: number;
 }
 interface Kept {
     waiting: string | null;
@@ -291,8 +292,8 @@ export function restockBook(o: {
             kept.waiting = null;
             keep();
         },
-        playing(leg, as, tick) {
-            kept.playing = { leg, as, silent: true };
+        playing(leg, as, tick, upTo) {
+            kept.playing = { leg, as, silent: true, ...(upTo !== undefined && { upTo }) };
             begun = tick;
             had = undefined;
             keep();
@@ -318,7 +319,7 @@ export function restockBook(o: {
         },
         isLast: (leg, as) => kept.crashes[leg]?.as === as && kept.crashes[leg].count >= CRASHES,
         crashes: leg => kept.crashes[leg]?.count ?? 0,
-        cutOff: () => kept.playing?.leg ?? null,
+        cutOff: () => kept.playing,
         leave(leg, as, standIn) {
             kept.behind[leg] = { as, at: now(), ...(standIn !== undefined && { standIn }) };
             keep();

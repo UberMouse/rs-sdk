@@ -4,6 +4,7 @@
 export {
     CLOSE_BANK_WAIT_TICKS,
     OPEN_BANK_WAIT_TICKS,
+    bankBeside,
     bankInView,
     bankShutOff,
     closeBank,

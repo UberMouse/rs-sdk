@@ -26,6 +26,12 @@ const LIMIT_MS = 10 * 60_000;
 /** Milliseconds a test without a limit of its own may take: with bun's 5000 sound tests failed on a loaded machine. */
 const TEST_LIMIT = ['--timeout', '30000'];
 
+/**
+ * The machine's memory as bun's engine is told it, in bytes: it lets its heap grow by that before it collects, and on a
+ * machine with 32 GB one test file held 3.7 GB of which 0.6 GB was in use. Told of 0.5 GB it holds 2.1 GB.
+ */
+const HEAP = process.env.BUN_JSC_forceRAMSize || '500000000';
+
 /** Where the figures are kept, and what kept.ts knows; undefined: not at all. */
 interface Dirs {
     figures?: string;
@@ -74,6 +80,7 @@ async function runFile(root: string, file: string, scratch: string, dirs: Dirs):
             env: {
                 ...process.env,
                 CLAUDECODE: '1',
+                BUN_JSC_forceRAMSize: HEAP,
                 FORCE_COLOR: '0',
                 ...(dirs.kept && { RS_TRACE_ROOT: root, RS_TRACE_OUT: trace, RS_TRACE_DIR: dirs.kept }),
             },
@@ -85,7 +92,8 @@ async function runFile(root: string, file: string, scratch: string, dirs: Dirs):
     const seconds = (performance.now() - from) / 1000;
     if (dirs.figures && !child.signalCode && child.exitCode === 0) {
         const peakMb = Math.round(Math.max(most, (child.resourceUsage()?.maxRSS ?? 0) / 1024));
-        writeFigures(dirs.figures, { test: file, at: stamp(), seconds: Math.round(seconds * 10) / 10, peakMb });
+        const took = Math.round(seconds * 10) / 10;
+        writeFigures(dirs.figures, { test: file, at: stamp(), seconds: took, peakMb, heap: HEAP });
     }
     return {
         file,
