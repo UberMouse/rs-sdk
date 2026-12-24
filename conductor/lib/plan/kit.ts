@@ -9,6 +9,8 @@ import { heldCount } from '../items';
 import type { TaskResult } from '../task';
 import { phase, type Phase, type PlanDef, type PlanNeed, type PlanView } from '../plan';
 import { KIT_SHOPS, type KitShop } from './kit-shops';
+import { lacksToWaitFor } from '../restock';
+import { atCounter } from './counter';
 import { escapeRefusal, refusedUnderAttack } from './escape';
 import { endApart, runPhase } from './phase-run';
 import { bankRecord, observe, phaseEndTick, type PlanEnd, type PlanRun } from './run';
@@ -17,7 +19,7 @@ import { bankRecord, observe, phaseEndTick, type PlanEnd, type PlanRun } from '.
 const KIT_PHASE = 'kit';
 /** The names of the runs that buy what the bank had none of (KIT_SHOPS). */
 const KIT_COINS_PHASE = 'kit-coins';
-const KIT_SHOP_PHASE = 'kit-shop';
+export const KIT_SHOP_PHASE = 'kit-shop';
 
 /** What a need is called in the start event and the failure reason: its label, else its name or pattern source. */
 export const needLabel = (n: PlanNeed): string =>
@@ -114,6 +116,7 @@ async function runKitPhase(run: PlanRun, kitPhase: Phase, params: unknown): Prom
     }
     const { result, startTick } = ended;
     endApart(run, kitPhase.name, ended);
+    run.soldOut.set(kitPhase.name, lacksToWaitFor(result));
     run.kitTicks += phaseEndTick(run, startTick) - startTick;
     return result;
 }
@@ -150,7 +153,8 @@ async function buyKit(run: PlanRun, shops: KitShop[]): Promise<PlanEnd | null> {
     if (paid) return paid;
     for (const { item, npc, at, price } of shops) {
         const params = { npc, at, buy: [{ item, count: 1, maxUnitPrice: price }] };
-        const end = kitEnd(await runKitPhase(run, phase(shopTask, params, { name: KIT_SHOP_PHASE }), params));
+        const visit = phase(shopTask, params, { name: KIT_SHOP_PHASE });
+        const end = kitEnd(await runKitPhase(run, visit, atCounter(run, visit, params)));
         if (end) return end;
     }
     return null;

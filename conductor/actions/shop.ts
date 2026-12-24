@@ -40,7 +40,7 @@ import { stateLag } from '../lib/state-lag';
 import { countItemId, INVENTORY_SLOTS, TICK_MS } from '../lib/util';
 import { confirmBatch } from './confirm';
 import type { ActionContext, Failure } from './context';
-import { CANT_REACH, messageCursor, messageSince } from './messages';
+import { CANT_REACH, messageCursor, messageSince, systemOnly } from './messages';
 import { type CloseModalResult, type ModalOps, type WithModalResult, withModal } from './modal';
 
 /** bot.openShop's 10s timeout, in ticks. */
@@ -64,7 +64,9 @@ export type CloseShopResult = CloseModalResult;
 type TradeFailure = 'invalid-amount' | 'shop-not-open' | 'item-not-found' | 'partial-fill' | 'send-failed' | 'timeout';
 export type BuyResult =
     | { ok: true; amountBought: number; item: InventoryItem | undefined; message: string }
-    | (Failure<TradeFailure | 'out-of-stock' | 'no-inventory-space' | BuyRefusal['reason']> & { amountBought: number });
+    | (Failure<TradeFailure | 'out-of-stock' | 'no-inventory-space' | BuyRefusal['reason']> & {
+          amountBought: number;
+      });
 export type SellResult =
     | { ok: true; amountSold: number; message: string }
     | (Failure<TradeFailure | 'rejected'> & { amountSold: number });
@@ -460,11 +462,11 @@ function buyResult(s: BotWorldState, b: Buying, shut: boolean): BuyResult {
             message: `Bought ${b.name} x${amountBought}`,
         };
     }
+    if (b.refusal) return { ok: false, ...b.refusal, amountBought };
     if (shut) {
         const closed = `Shop closed with ${b.name} x${amountBought} of ${b.requested} bought`;
         return { ok: false, reason: 'shop-not-open', amountBought, message: closed };
     }
-    if (b.refusal) return { ok: false, ...b.refusal, amountBought };
     const short = `Bought ${b.name} x${amountBought} of ${b.requested} requested`;
     if (quantity.partial) return { ok: false, reason: 'partial-fill', amountBought, message: short };
     if (b.refusedSend !== null) return { ok: false, reason: 'send-failed', amountBought, message: b.refusedSend };
@@ -488,7 +490,7 @@ export function* buyAll(ctx: ActionContext, orders: readonly Order[], opts: BuyO
     const lines = orders.map(o => prepareOrder(s, o));
     const buying = lines.filter((l): l is Buying => 'id' in l);
     const cursor = messageCursor(s);
-    const refused = (st: BotWorldState) => messageSince(st, cursor, BUY_REFUSED) !== null;
+    const refused = (st: BotWorldState) => messageSince(systemOnly(st), cursor, BUY_REFUSED) !== null;
     const complete = (st: BotWorldState) => buying.every(b => boughtIn(st, b) >= b.requested);
     let deadline = s.tick + SHOP_DEADLINE_TICKS;
     /** The shop shut under us: not by a close of our own. */
