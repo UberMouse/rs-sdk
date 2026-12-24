@@ -6,7 +6,7 @@
 // test/actions/walk-spells.test.ts.
 import { describe, expect, test } from 'bun:test';
 import { missingRunes, TELEPORTS, type TeleportName } from '../actions/teleport';
-import { leavesKept, SPELL_MIN_SAVING_TICKS } from '../actions/walk/hops';
+import { leavesKept, SPELL_MIN_SAVING_TICKS } from '../actions/walk/spells';
 import type { LegSpec } from '../lib/route';
 import { effectivePlan } from '../lib/route';
 import { routeView } from '../lib/route-view';

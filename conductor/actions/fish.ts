@@ -7,10 +7,11 @@
 // (the game only says so in a dialog and nothing changes, so it ends as `timeout`): tasks refuse that
 // in preflight and before each fish. Threats and dialogs are the guards' job.
 import type { BotWorldState, NearbyNpc } from '../../sdk/types';
-import { type Op, send, wait } from '../core/op';
+import { type Op, wait } from '../core/op';
 import { countItems, TICK_MS } from '../lib/util';
 import type { ActionContext, Failure } from './context';
 import { CANT_REACH, messageCursor, messageSince } from './messages';
+import { trySendTo } from './send';
 
 /** A fresh send: the walk to the shore, the cast and the first rolls, 45 s in ticks. */
 export const FISH_WAIT_TICKS = Math.ceil(45_000 / TICK_MS);
@@ -58,18 +59,13 @@ export function* fish(
     if (!opts.resume) {
         const match = spot.optionsWithIndex.find(o => option.test(o.text));
         if (!match) return { ok: false, reason: 'no-option', message: `no ${option} option on ${spot.name}` };
-        const sent = yield* send({
+        const sent = yield* trySendTo({
             type: 'interactNpc',
             npcIndex: spot.index,
             optionIndex: match.opIndex,
             reason: `${match.text} ${spot.name}`,
         });
-        if (!sent.success)
-            return {
-                ok: false,
-                reason: sent.reason === 'cant_reach' ? 'cant-reach' : 'send-failed',
-                message: sent.message,
-            };
+        if (!sent.ok) return sent;
     }
     const home = tileOf(spot);
     const here = (s: BotWorldState) => {

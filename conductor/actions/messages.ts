@@ -1,6 +1,7 @@
 // What an op reads to tell how the server answered: game messages and dialog pages that arrived
 // after it acted. A cursor taken before the send separates them from what was already on screen.
 import type { BotWorldState } from '../../sdk/types';
+import type { Failure } from './context';
 
 /** GameMessage.type for system/game messages (sdk/types.ts): a player's chat is never taken as one. */
 export const GAME_MESSAGE_SYSTEM = 0;
@@ -50,6 +51,10 @@ export function dialogSince(state: BotWorldState, cursor: number, pattern?: RegE
     return pageSince(state, cursor, lines => !pattern || lines.some(line => pattern.test(line)));
 }
 
+/** What the game said after `cursor` matching `pattern`: a game message, else a dialog page. */
+export const saidSince = (state: BotWorldState, cursor: number, pattern: RegExp): string | null =>
+    messageSince(state, cursor, pattern) ?? dialogSince(state, cursor, pattern);
+
 /** A level-up page ("Congratulations, you just advanced a Woodcutting level."), colour tags allowed in front. */
 const LEVEL_UP_PAGE = /^(@[a-z0-9]+@)*\s*congratulations, you /i;
 
@@ -61,5 +66,39 @@ export function dialogPageSince(state: BotWorldState, cursor: number): string | 
     return pageSince(state, cursor, lines => !LEVEL_UP_PAGE.test(lines.join(' ')));
 }
 
-/** The server's refusal when a target cannot be walked to; ops read it with `messageSince`. */
+/** The server's refusal when a target cannot be walked to. */
 export const CANT_REACH = /can't reach|cannot reach/i;
+
+/**
+ * One way the game turns an op down: a game message matching `pattern` (`dialogs`: a dialog page too, or `only` one) is
+ * failure `reason`, with `message` or else the game's words.
+ */
+export type Refusal<R extends string> = { reason: R; pattern: RegExp; dialogs?: boolean | 'only'; message?: string };
+
+/** The first of `refusals` the game gave after `cursor`, in their order, as the op's failure. */
+export function refusalSince<R extends string>(
+    state: BotWorldState,
+    cursor: number,
+    refusals: readonly Refusal<R>[],
+): Failure<R> | null {
+    for (const r of refusals) {
+        const text =
+            (r.dialogs === 'only' ? null : messageSince(state, cursor, r.pattern)) ??
+            (r.dialogs ? dialogSince(state, cursor, r.pattern) : null);
+        if (text) return { ok: false, reason: r.reason, message: r.message ?? text };
+    }
+    return null;
+}
+
+/** The refusal of `name` out of reach, for a table of them. */
+export const cantReach = (name: string) =>
+    ({ reason: 'cant-reach', pattern: CANT_REACH, message: `Cannot reach ${name}` }) as const;
+
+/** A use the game has no script for. */
+export const NOTHING = /nothing interesting happens/i;
+/** The pack is full. */
+export const NO_SPACE = /inventory space|inventory.*full/i;
+
+/** A spell's refusals, whatever it is cast on. */
+export const NO_RUNES = /do not have enough|don't have enough/i;
+export const LOW_LEVEL = /magic level is not high enough/i;

@@ -1,8 +1,9 @@
 // Ported from sdk/actions.ts eatFood @ 4c2069cc0
 import type { BotWorldState, InventoryItem } from '../../sdk/types';
-import { type Op, send, ticks, wait } from '../core/op';
+import { type Op, ticks, wait } from '../core/op';
 import { countItemId, TICK_MS } from '../lib/util';
 import type { ActionContext, Failure } from './context';
+import { interactItem } from './interact';
 import { GAME_MESSAGE_SYSTEM } from './messages';
 
 /** bot.eatFood's 5s wait for HP or the food count to change, in ticks, from the send on. */
@@ -60,13 +61,7 @@ export function* sendEat(food: InventoryItem): Op<{ ok: true } | Failure<'no-opt
         food.optionsWithIndex.find(o => /^(eat|drink)$/i.test(o.text)) ??
         food.optionsWithIndex.find(o => /eat|drink/i.test(o.text));
     if (!option) return { ok: false, reason: 'no-option', message: `No eat/drink option on ${food.name}` };
-    const sent = yield* send({
-        type: 'useInventoryItem',
-        slot: food.slot,
-        optionIndex: option.opIndex,
-        reason: `${option.text} ${food.name}`,
-    });
-    return sent.success ? { ok: true } : { ok: false, reason: 'send-failed', message: sent.message };
+    return yield* interactItem(food, option.opIndex);
 }
 
 /**

@@ -4,6 +4,7 @@ import { brewPotion, cleanHerb, HERB_WAIT_TICKS } from '../../actions/herblore';
 import { TimelineDriver, type TimelineOptions } from '../../core/drivers/timeline';
 import { interpret } from '../../core/interpret';
 import { world } from '../world';
+import { runOp } from './harness';
 
 const GRIMY = 205;
 const CLEAN = 255;
@@ -22,19 +23,11 @@ const brewing = world()
 const unf = brewing.build().inventory[0]!;
 const dust = brewing.build().inventory[1]!;
 
-async function runClean(states: BotWorldState[], opts: TimelineOptions = {}) {
-    const driver = new TimelineDriver(states, opts);
-    const r = await interpret(cleanHerb(driver, herb), { driver });
-    if (r.kind !== 'returned') throw new Error(`cleanHerb did not return: ${JSON.stringify(r)}`);
-    return { result: r.value, driver };
-}
+const runClean = (states: BotWorldState[], opts: TimelineOptions = {}) =>
+    runOp(states, ctx => cleanHerb(ctx, herb), opts);
 
-async function runBrew(states: BotWorldState[], opts: TimelineOptions = {}) {
-    const driver = new TimelineDriver(states, opts);
-    const r = await interpret(brewPotion(driver, dust, unf, ENERGY), { driver });
-    if (r.kind !== 'returned') throw new Error(`brewPotion did not return: ${JSON.stringify(r)}`);
-    return { result: r.value, driver };
-}
+const runBrew = (states: BotWorldState[], opts: TimelineOptions = {}) =>
+    runOp(states, ctx => brewPotion(ctx, dust, unf, ENERGY), opts);
 
 describe('cleanHerb', () => {
     test('sends the Identify option on the herb and succeeds once it is gone', async () => {

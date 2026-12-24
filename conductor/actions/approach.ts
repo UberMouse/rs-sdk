@@ -19,17 +19,17 @@ export const APPROACH_TRIES = 3;
 const ROUTE_END_TILES = 2;
 
 /** An NPC or loc as the state shows it now. */
-export interface ApproachTarget {
+interface ApproachTarget {
     x: number;
     z: number;
     /** The client's answer; absent is unknown and counts as reachable. */
     reachable?: boolean;
 }
 
-export type ApproachFailure = 'target-gone' | 'no-way' | 'no-door' | 'walk-failed' | 'still-unreachable';
-export type ApproachResult = { ok: true } | Failure<ApproachFailure>;
+type ApproachFailure = 'target-gone' | 'no-way' | 'no-door' | 'walk-failed' | 'still-unreachable';
+type ApproachResult = { ok: true } | Failure<ApproachFailure>;
 
-export type ApproachMove =
+type ApproachMove =
     | { kind: 'arrived' }
     /** Walk to the tile, opening the doors on the way, until the target is reachable. */
     | { kind: 'walk'; x: number; z: number }
@@ -46,7 +46,7 @@ export const locTarget =
     (ctx: ActionContext, loc: { x: number; z: number; id: number }) => (): ApproachTarget | undefined =>
         ctx.state().nearbyLocs.find(l => l.x === loc.x && l.z === loc.z && l.id === loc.id);
 
-export interface ApproachOptions {
+interface ApproachOptions {
     /** Ticks the step still needs after the approach (WalkOptions.reserveTicks). */
     reserveTicks: number;
     /** Walk only when a door not seen open stands on the route: a target penned or across water is left alone. */

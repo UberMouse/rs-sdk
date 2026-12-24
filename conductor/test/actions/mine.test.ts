@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 import type { BotWorldState } from '../../../sdk/types';
 import { MINE_WAIT_TICKS, mine } from '../../actions/mine';
-import { TimelineDriver, type TimelineOptions } from '../../core/drivers/timeline';
-import { interpret } from '../../core/interpret';
+import { type TimelineOptions } from '../../core/drivers/timeline';
 import { type World, world } from '../world';
+import { runOp } from './harness';
 
 const COPPER = /^copper ore$/i;
 const at = { x: 3285, z: 3365 };
@@ -13,17 +13,12 @@ const rock = quarry.build().nearbyLocs[0]!;
 /** The rock is mined out: the depleted rock (another loc id) stands on its tile. */
 const depleted = world().loc('Rocks', at.x, at.z, { id: 450, options: ['Mine', 'Prospect'] });
 
-async function run(
+const run = (
     states: BotWorldState[],
     opts: TimelineOptions = {},
     target = rock,
     mining: Parameters<typeof mine>[3] = {},
-) {
-    const driver = new TimelineDriver(states, opts);
-    const r = await interpret(mine(driver, target, COPPER, mining), { driver });
-    if (r.kind !== 'returned') throw new Error(`mine did not return: ${JSON.stringify(r)}`);
-    return { result: r.value, driver };
-}
+) => runOp(states, ctx => mine(ctx, target, COPPER, mining), opts);
 
 /** One state a tick, mined with `startTicks`. */
 const go = (w: (i: number) => World) =>
