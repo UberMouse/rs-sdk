@@ -3,9 +3,10 @@
 import { describe, expect, test } from 'bun:test';
 import { z } from 'zod/v4';
 import type { BotWorldState } from '../../../sdk/types';
-import { PRAYERS, prayerIndex } from '../../actions/prayer';
+import { prayerActive, PRAYERS, prayerIndex } from '../../actions/prayer';
 import { send as sendOp, ticks } from '../../core/op';
 import { executeTask } from '../../lib/engine';
+import type { OwedPrayer } from '../../lib/owed-prayers';
 import { defineTask } from '../../lib/task';
 import {
     BLUE_DRAGONS_WAY as WAY,
@@ -48,12 +49,18 @@ interface Trip {
     hp?: number;
     points?: number;
     on?: number[];
+    /** The ticks those of `on` show off: between the off and the on of a flick sent before the walk. */
+    offAt?: number[];
     food?: string;
     count?: number;
     worn?: string;
     path?: { x: number; z: number }[];
     /** The Prayer level. */
     level?: number;
+    /** What runs along with the bot and hits it all the way, up to a tick. */
+    chased?: { by: string; until: number };
+    /** What the runs before left on or on its way off. */
+    owed?: OwedPrayer[];
     /** What a send does; default as the server. */
     react?: React;
     /** The ticks the client refuses a bite on. */
@@ -63,11 +70,13 @@ const trip = ({
     hp = 99,
     points = 78,
     on = [],
+    offAt = [],
     food = 'Swordfish',
     count = 0,
     worn,
     path = IN,
     level = 89,
+    chased,
 }: Trip): BotWorldState[] =>
     path.map((at, tick) => {
         let w = world()
@@ -79,9 +88,17 @@ const trip = ({
                 ...(food === 'Kebab' && { id: 1971 }),
             });
         if (worn) w = w.equipment({ name: worn, id: 1540 });
+        if (chased && tick < chased.until)
+            w = w
+                .player({ inCombat: true, lastDamageTick: tick })
+                .npc(chased.by, at.x, at.z - 1, { index: 9, options: ['Attack'], attacking: true, combatLevel: 172 });
         return {
             ...w.build(),
-            prayers: { activePrayers: PRAYERS.map((_, i) => on.includes(i)), prayerPoints: points, prayerLevel: level },
+            prayers: {
+                activePrayers: PRAYERS.map((_, i) => on.includes(i) && !offAt.includes(tick)),
+                prayerPoints: points,
+                prayerLevel: level,
+            },
         };
     });
 const react: React = (a, s) => {
@@ -104,6 +121,13 @@ const react: React = (a, s) => {
         return { ...st, prayers: { ...st.prayers, activePrayers } };
     };
 };
+/** `react` with its prayer clicks landing `lag` ticks later. */
+const late =
+    (lag: number): React =>
+    (a, s) => {
+        const now = react(a, s);
+        return now && a.type === 'togglePrayer' ? st => (st.tick < s.tick + lag ? { ...st } : now(st)) : now;
+    };
 /** A server that takes no prayer click. */
 const deaf: React = (a, s) => (a.type === 'togglePrayer' ? undefined : consume(a, s));
 const go = async (t: Trip, length = (t.path ?? IN).length - 1) => {
@@ -112,6 +136,7 @@ const go = async (t: Trip, length = (t.path ?? IN).length - 1) => {
         name: 'walk',
         description: 'test',
         params: z.object({ prayers: z.array(z.string()).optional() }),
+        startInCombat: () => true,
         steps: [
             {
                 name: 'walk',
@@ -129,7 +154,15 @@ const go = async (t: Trip, length = (t.path ?? IN).length - 1) => {
             },
         ],
     });
-    const driver: TimelineDriver = new TimelineDriver(trip(t), {
+    const shown: BotWorldState[] = [];
+    class Watched extends TimelineDriver {
+        override async nextTick() {
+            const s = await super.nextTick();
+            shown.push(s);
+            return s;
+        }
+    }
+    const driver: TimelineDriver = new Watched(trip(t), {
         react: t.react ?? react,
         respond: a =>
             a.type === 'useInventoryItem' && t.refused?.includes(driver.state().tick)
@@ -151,8 +184,10 @@ const go = async (t: Trip, length = (t.path ?? IN).length - 1) => {
         rawParams: t.keeps ? { prayers: t.keeps } : {},
         stops: [],
         ways: [t.way ?? WAY],
+        ...(t.owed && { owedPrayers: t.owed, prayersGoOn: true }),
     });
-    return { sent, result, steps, prayers: driver.state().prayers.activePrayers };
+    if (t.owed) for (let i = 0; i < 4; i++) await driver.nextTick();
+    return { sent, shown, result, steps, prayers: driver.state().prayers.activePrayers };
 };
 const clicks = (r: Awaited<ReturnType<typeof go>>) => r.sent.filter(s => s.what.startsWith('Protect'));
 
@@ -186,6 +221,109 @@ describe('the prayer of a way', () => {
             { tick: 1, what: 'Protect from Magic on' },
             { tick: 8, what: 'Protect from Magic off' },
         ]);
+    });
+
+    /** Out of the hounds' passage by the zone, which the bot is in from tick 10 to 25. */
+    const OUT = [
+        ...Array.from({ length: 10 }, (_, i) => ({ x: 2893, z: 9770 + 2 * i })),
+        ...Array.from({ length: 16 }, (_, i) => ({ x: 2893 + 2 * i, z: 9803 })),
+        ...Array.from({ length: 14 }, (_, i) => ({ x: 2926 + 2 * i, z: 9803 })),
+    ];
+    /** Past the Thrower Trolls: in their reach from tick 4 to 19. */
+    const TROLLS = [
+        ...Array.from({ length: 4 }, (_, i) => ({ x: 2835 + 2 * i, z: 3597 })),
+        ...Array.from({ length: 16 }, (_, i) => ({ x: 2844 + 2 * i, z: 3604 })),
+        ...Array.from({ length: 12 }, () => ({ x: 2873, z: 3586 })),
+    ];
+    const LAGS = [1, 2, 3];
+    /** Melee as a fight before leaves it up, and as a process that starts again finds it. */
+    const shield: OwedPrayer = { name: 'Protect from Melee', at: -5, offs: 0, mixed: true, shields: true };
+    const found: OwedPrayer = { name: 'Protect from Melee', at: -3, offs: 0, found: true, attackedAt: 0 };
+
+    test('goes on straight over one an earlier fight left up or a start found on, however late the clicks land', async () => {
+        const out: unknown[] = [];
+        for (const lag of LAGS)
+            for (const [path, by, way, index, from, to] of [
+                [OUT, 'Black demon', WAY, MAGIC, 10, 25],
+                [TROLLS, 'Thrower Troll', THROWER_TROLLS_WAY, MISSILES, 4, 19],
+            ] as const)
+                for (const owed of [shield, found])
+                    for (const until of [from + 4, 99]) {
+                        const r = await go({
+                            path: [...path],
+                            way,
+                            chased: { by, until },
+                            on: [MELEE],
+                            owed: [owed],
+                            react: late(lag),
+                        });
+                        const bare = r.shown.filter(s => s.tick >= from && s.tick <= to && !prayerActive(s, index));
+                        const left = r.prayers.some(Boolean);
+                        if (bare.length > lag || left)
+                            out.push([lag, by, owed.found ?? false, until, bare.length, left]);
+                    }
+        if (process.env.SHOW) console.log(JSON.stringify(out));
+        expect(out).toEqual([]);
+    });
+
+    test('clicked in a corner of the stretch and landing behind it: neither it nor the one it replaced stays on', async () => {
+        const out: unknown[] = [];
+        for (const lag of LAGS)
+            for (const inside of [1, 2, 3, 4])
+                for (const owed of [shield, found])
+                    for (let until = 8; until < 16; until++) {
+                        const path = [
+                            ...Array.from({ length: 10 }, (_, i) => ({ x: 2893, z: 9770 + 2 * i })),
+                            ...Array.from({ length: inside }, () => ({ x: 2893, z: 9790 })),
+                            ...Array.from({ length: 30 }, () => ({ x: 2893, z: 9780 })),
+                        ];
+                        const chased = { by: 'Black demon', until };
+                        const r = await go({ path, chased, on: [MELEE], owed: [owed], react: late(lag) });
+                        const left = PRAYERS.filter((_, i) => r.prayers[i]);
+                        if (left.length > 0) out.push([lag, inside, owed.found ?? false, until, left]);
+                    }
+        expect(out).toEqual([]);
+    });
+
+    test('one the fight beside the stretch flicked last is not clicked against while the flick lands', async () => {
+        // Out of the pocket, whose fight flicks the stretch's own prayer: in the zone from tick 1.
+        const path = [
+            { x: 2873, z: 3591 },
+            ...Array.from({ length: 15 }, (_, i) => ({ x: 2873 - 2 * i, z: 3600 })),
+            ...Array.from({ length: 10 }, () => ({ x: 2840, z: 3597 })),
+        ];
+        const flicked: OwedPrayer = { name: 'Protect from Missiles', at: 0, offs: 0, mixed: true, shields: true };
+        for (const lag of LAGS)
+            for (const off of [1, 2])
+                for (const until of [1, 99]) {
+                    const r = await go({
+                        path,
+                        way: THROWER_TROLLS_WAY,
+                        chased: { by: 'Thrower Troll', until },
+                        on: [MISSILES],
+                        offAt: [off],
+                        owed: [flicked],
+                        react: late(lag),
+                    });
+                    const bare = r.shown.filter(s => s.tick >= 1 && s.tick <= 15 && !prayerActive(s, MISSILES));
+                    expect([lag, off, until, bare.map(s => s.tick)]).toEqual([lag, off, until, [off]]);
+                    expect(r.prayers.some(Boolean)).toBe(false);
+                }
+    });
+
+    test('one a fight left on and a corner of the stretch took over goes off by one click', async () => {
+        const path = [
+            { x: 2873, z: 3591 },
+            { x: 2873, z: 3592 },
+            ...Array.from({ length: 20 }, () => ({ x: 2873, z: 3586 })),
+        ];
+        const owed: OwedPrayer[] = [{ name: 'Protect from Missiles', at: 0, offs: 0, mixed: true, shields: true }];
+        for (const lag of LAGS) {
+            const chased = { by: 'Thrower Troll', until: 1 };
+            const r = await go({ path, way: THROWER_TROLLS_WAY, chased, on: [MISSILES], owed, react: late(lag) });
+            expect([lag, clicks(r).map(c => c.what)]).toEqual([lag, ['Protect from Missiles off']]);
+            expect(r.prayers.some(Boolean)).toBe(false);
+        }
     });
 
     test('is not clicked with the shield worn, nor beside another protection', async () => {

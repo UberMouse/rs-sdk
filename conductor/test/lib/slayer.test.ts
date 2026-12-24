@@ -3,6 +3,7 @@
 // slayer_task.rs2.
 import { describe, expect, test } from 'bun:test';
 import {
+    justKilled,
     killsSince,
     parseSlayerText,
     SLAYER_MASTERS,
@@ -161,6 +162,18 @@ const hunted = (from: number, rises: number[]) => {
     return m.task()!;
 };
 
+const gemSays = (left: number) => `You're currently assigned to kill bloodveld; only ${left} more to go.`;
+/** The memory of a task whose first kill was seen at tick 8. */
+const begun = () => {
+    const { m } = track();
+    m.observe(withXp(0, 5000));
+    m.observe(withXp(1, 5000, 'Your new task is to kill 70 Bloodveld.'));
+    expect(m.task()!.paid).toBeUndefined();
+    m.observe(withXp(8, 6200));
+    expect(m.task()!.paid).toEqual({ tick: 8, slayer: 6200, prayer: 0 });
+    return m;
+};
+
 describe('slayerMemory', () => {
     test('knows nothing until the game says something', () => {
         const { m, changes } = track();
@@ -215,6 +228,17 @@ describe('slayerMemory', () => {
         expect(m.task()).toBeUndefined();
     });
 
+    test('a new game client counts its ticks from 0: what is said there is heard all the same', () => {
+        const { m, changes } = track();
+        m.observe(at(5000));
+        m.observe(at(5010, 'Your new task is to kill 30 Ogres.'));
+        m.observe(at(1));
+        const done = { type: 0, text: "You've completed your task, return to a Slayer Master.", sender: '' };
+        m.observe({ ...at(100), gameMessages: [{ ...done, tick: 100, fromSelf: false }] });
+        expect(m.task()).toBeNull();
+        expect(changes.map(c => c.event)).toEqual(['assigned', 'completed']);
+    });
+
     test("the gem's report sets the kills left and keeps the count of the same task", () => {
         const { m } = track();
         m.observe(at(0));
@@ -226,6 +250,61 @@ describe('slayerMemory', () => {
         expect(m.task()).toEqual({ name: 'hill giants', key: 'hill giants', count: 0, left: 9 });
         m.observe(at(80, "You need something new to hunt. Come and see me when you can and I'll give you a new task."));
         expect(m.task()).toBeNull();
+    });
+
+    describe('what the task makes is measured from its first kill', () => {
+        test('later kills and the gem leave it, a new assignment starts anew', () => {
+            const m = begun();
+            m.observe(withXp(16, 7400));
+            m.observe(withXp(20, 7400, gemSays(68)));
+            expect(m.task()).toMatchObject({ left: 68, paid: { tick: 8, slayer: 6200 } });
+            m.observe(withXp(25, 7400, 'Your new task is to kill 60 Bloodveld.'));
+            expect(m.task()!.paid).toBeUndefined();
+        });
+
+        test('ticks out of the game do not count, nor does a server that starts its clock again', () => {
+            const m = begun();
+            m.observe(withXp(18, 6200));
+            expect(m.task()!.paid!.tick).toBe(8);
+            // 500 ticks unseen: ten were played since the first kill, and still are
+            m.observe(withXp(518, 6200));
+            expect(518 - m.task()!.paid!.tick).toBe(10);
+            m.observe(withXp(3, 6200));
+            expect(3 - m.task()!.paid!.tick).toBe(10);
+        });
+
+        test('nor does the XP that came in them, though its kills count', () => {
+            const m = begun();
+            m.observe(withXp(18, 7400));
+            // back in the game a tick before the skills are shown
+            m.observe({ ...at(518), skills: [] });
+            m.observe(withXp(519, 9800));
+            expect(m.task()!.paid).toEqual({ tick: 508, slayer: 6200 + 2400, prayer: 0 });
+            expect(m.task()!.gains!.at(-1)).toBe(2400);
+        });
+    });
+
+    test('the tick of the last kill is known for that tick and the next, not of one made unseen', () => {
+        const { m } = track();
+        m.observe(withXp(0, 1000));
+        m.observe(withXp(1, 1000, 'Your new task is to kill 30 Ogres.'));
+        const known = (tick: number) => justKilled(m.task(), tick);
+        expect(known(1)).toBe(false);
+        m.observe(withXp(5, 1600));
+        expect([4, 5, 6, 7].map(known)).toEqual([false, true, true, false]);
+        m.observe(withXp(8, 1600));
+        expect([5, 8].map(known)).toEqual([true, false]);
+        // 500 ticks unseen: that kill may be long ago
+        m.observe(withXp(508, 2200));
+        expect([5, 508].map(known)).toEqual([false, false]);
+        m.observe(withXp(510, 2800));
+        expect(known(510)).toBe(true);
+        // another client, its ticks from 0
+        m.observe(withXp(3, 2800));
+        expect(known(3)).toBe(false);
+        // nor in the tick of the old count when the new one reaches it
+        m.observe(withXp(510, 2800));
+        expect(known(510)).toBe(false);
     });
 
     test('a kill shared with another player pays half and counts whole', () => {

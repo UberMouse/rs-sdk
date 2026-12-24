@@ -15,7 +15,7 @@ import { viewWith } from './view';
  * them: it may be a ladder out, but as often the click the plan is there for.
  */
 const LEAVES: ReadonlySet<string> = new Set(['travel', 'teleport', 'disengage']);
-/** Tasks that start in a fight but leave it as it is: the phase after them would be refused under attack. */
+/** Tasks that start in a fight but leave it as it is: the phase after them may be refused under attack (not with `atOnce`, by the plan's word). */
 const PASSES_ON: ReadonlySet<string> = new Set(['prayer', 'drink', 'wait']);
 
 /**
@@ -52,7 +52,7 @@ function viewAfter(run: PlanRun, phase: Phase, ended: EndedRun, v: PlanView, s: 
  * being waited out; `skip` names the phase that selection leaves out. The real selection follows either way, on what the bot sees then. False, so the wait is kept, when:
  * - the plan is over, no phase applies or the next cannot start in combat;
  * - the next phase only walks or teleports away and the bot, above the eat line, fights nothing but its own target
- *   (not after a run that cast spells: `castSpells`; nor with a bow that has nothing left to shoot: `emptyBow`);
+ *   (not with that phase's `atOnce`; nor after a run that cast spells: `castSpells`; nor with a bow that has nothing left to shoot: `emptyBow`);
  * - a predicate throws: the selection after the wait reports it.
  */
 export function fightGoesOn(
@@ -70,9 +70,10 @@ export function fightGoesOn(
         const next = def.phases.find(p => p.name !== skip && (!p.when || p.when(after)) && !p.until?.(after));
         if (!next || needsSlot(next, after)) return false;
         const { task } = next;
-        if (PASSES_ON.has(task.name)) return false;
+        const atOnce = next.atOnce?.(after) === true;
+        if (PASSES_ON.has(task.name) && !atOnce) return false;
         const winning = onlyOwnFight(s) && !lowForAttackers(s) && !castSpells(run, phase, s, v) && !emptyBow(s);
-        if (LEAVES.has(task.name) && winning) return false;
+        if (LEAVES.has(task.name) && winning && !atOnce) return false;
         const params = task.params.safeParse(keepKit(def, next, s, after));
         return params.success && task.startInCombat?.(params.data, s) === true;
     } catch {

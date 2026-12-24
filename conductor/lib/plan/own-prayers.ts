@@ -6,6 +6,8 @@ import prayerTask from '../../tasks/prayer';
 import { isAttacked } from '../interrupts';
 import { type Phase, phase } from '../plan';
 import type { TaskResult } from '../task';
+import { foundOn, stillOwed } from '../owed-prayers';
+import { FLICK_PRAYERS } from '../prayer-flick';
 import { wayPrayerAt } from '../way';
 import { endApart, runPhase } from './phase-run';
 import { type PlanRun, stateOrNull } from './run';
@@ -44,34 +46,42 @@ export async function dropOwnPrayers(run: PlanRun): Promise<void> {
     for (const name of off) run.ownPrayers.delete(prayerIndex(name)!);
 }
 
-async function switchOff(run: PlanRun, off: string[]): Promise<void> {
+async function switchOff(run: PlanRun, off: string[], prayersGoOn = true): Promise<void> {
     const params = { off, handOver: true };
     const drop: Phase = phase(prayerTask, params, { name: PROTECTION_OFF_PHASE });
-    const ended = await runPhase(run, drop, { params: () => params, state: run.opts.state() }, { now: run.now });
+    const ended = await runPhase(
+        run,
+        drop,
+        { params: () => params, state: run.opts.state() },
+        { now: run.now, prayersGoOn },
+    );
     endApart(run, PROTECTION_OFF_PHASE, ended);
 }
 
-/**
- * After a run of a phase: notes the prayers it hands on (`keepPrayersOn: 'next-fight'`). Those the run before handed on
- * are due off now: a run that fought switched them off itself or hands them on in turn; one refused at its start, or
- * that was no fight, did neither.
- */
-export function noteHandedPrayers(run: PlanRun, result: TaskResult): void {
-    for (const i of run.handedPrayers.keys()) run.handedPrayers.set(i, false);
-    const p = result.params as { prayers?: string[]; keepPrayersOn?: boolean | 'next-fight' } | undefined;
+/** At the plan's start: those a process before it left on. */
+export function noteFoundPrayers(run: PlanRun): void {
     const s = stateOrNull(run);
-    if (result.status !== 'done' || p?.keepPrayersOn !== 'next-fight' || !s) return;
-    for (const name of p.prayers ?? []) {
-        const i = prayerIndex(name)!;
-        if (prayerActive(s, i)) run.handedPrayers.set(i, true);
-    }
+    if (s) run.owedPrayers = foundOn(s);
 }
 
-/** Switches off, attacked or not, the handed prayers whose phase has been; at the plan's end (`all`) every one. */
-export async function dropHandedPrayers(run: PlanRun, all = false): Promise<void> {
-    const due = [...run.handedPrayers].flatMap(([i, toCome]) => (all || !toCome ? [i] : []));
+/** With no phase to follow: sees off the prayers the runs left to be switched off, attacked or not. */
+export async function dropOwedPrayers(run: PlanRun): Promise<void> {
     const s = stateOrNull(run);
-    const off = s ? due.filter(i => prayerActive(s, i)).map(i => PRAYERS[i]!) : [];
-    for (const i of due) run.handedPrayers.delete(i);
-    if (off.length > 0) await switchOff(run, off);
+    const off = s ? stillOwed(run.owedPrayers, s).flatMap(o => (o.kept || o.found ? [] : [o.name])) : [];
+    if (off.length > 0) await switchOff(run, off, false);
+}
+
+/**
+ * A `disengage` clicks protection prayers by itself: those owed go to it as the engine's own do, switched off once nothing
+ * attacks the bot. Returns those that show off and that a click may still switch on: one of its own would undo that.
+ */
+export function giveOwedProtections(run: PlanRun): { name: string; at: number }[] {
+    const s = stateOrNull(run);
+    const protections = run.owedPrayers.filter(o => !o.kept && !o.found && FLICK_PRAYERS.some(name => name === o.name));
+    for (const o of protections) run.ownPrayers.add(prayerIndex(o.name)!);
+    run.owedPrayers = run.owedPrayers.filter(o => !protections.includes(o));
+    if (!s) return [];
+    return stillOwed(protections, s).flatMap(({ name, at }) =>
+        prayerActive(s, prayerIndex(name)!) ? [] : [{ name, at }],
+    );
 }

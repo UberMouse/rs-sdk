@@ -117,6 +117,11 @@ const view = (s: Setup = {}): PlanView => {
 const deadEnd = (s: Setup) => Object.entries(plan.deadEnds!).find(([, holds]) => holds(view(s)))?.[0];
 const phaseOf = (name: string) => plan.phases.find(p => p.name === name)!;
 const next = (s: Setup) => plan.phases.find(p => p.when?.(view(s)) ?? true)?.name;
+/** A bot of Prayer 70 at the shades with this many points. */
+const praying = (prayerPoints: number): PlanView => {
+    const seen = view({ stage: 'mortton_kill_shades', npcs: ['Loar Shadow'] });
+    return { ...seen, level: () => 70, state: { ...seen.state, prayers: { ...seen.state.prayers, prayerPoints } } };
+};
 const KIT = { Coins: MORTTON_COINS, Ashes: 2, Tinderbox: 1, 'Steel axe': 1 };
 const HAMMER = { Coins: 20_000, 'Flamtaer hammer': 1, Ashes: 1, Tinderbox: 1, Logs: 1 };
 const STAND = [3503, 3316] as const;
@@ -258,6 +263,15 @@ describe('mortton-temple: the quest', () => {
         expect(next({ pack: { ...KIT, 'Vial of water': 1 } })).toBe('table');
         expect(next({ pack: { ...KIT, 'Vial of water': 1, 'Unidentified tarromin': 2 } })).toBe('brew');
         expect(next({ pack: { ...KIT, 'Tarromin potion (unf)': 1, Tarromin: 1 } })).toBe('brew');
+    });
+    test('the shades, whose hits no prayer is kept for, are fought with the attack prayers', () => {
+        const params = phaseOf('shades').params as (v: PlanView) => Record<string, unknown>;
+        expect(params(praying(10))).toMatchObject({
+            target: 'Loar Shadow',
+            flick: 'Ultimate Strength',
+            prayers: ['Ultimate Strength', 'Incredible Reflexes'],
+        });
+        expect(params(praying(0))).not.toHaveProperty('prayers');
     });
     test('Razmire, the shades until five remains, and Razmire again', () => {
         const serum = { ...KIT, 'Serum 207 (3)': 1, Swordfish: 4 };

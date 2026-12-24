@@ -46,6 +46,9 @@ import { ownFight, type TaskGuard } from './interrupts';
 /** The protection prayers: the ones worth flicking against a hit type. */
 export const FLICK_PRAYERS = ['Protect from Melee', 'Protect from Missiles', 'Protect from Magic'] as const;
 
+/** The attack prayers a fight without a protection flicks, the stronger effect first. */
+export const ATTACK_FLICKS = ['Ultimate Strength', 'Incredible Reflexes'] as const;
+
 /** The guard's name. */
 export const PRAYER_FLICK = 'prayer-flick';
 
@@ -118,6 +121,8 @@ export const ticksSinceFlick = (key: object, tick: number): number => tick - (la
 
 /** The tick each run's last flick click was sent on: later than `lastFired` when the clicks straddled a tick. */
 const lastClicked = new WeakMap<object, number>();
+/** The prayers (indices) each run's last flick switched off and on. */
+const lastHeld = new WeakMap<object, readonly number[]>();
 
 /**
  * A flick the connection was lost in: which of its clicks took effect is not known, so the prayers it held may be off, and
@@ -266,6 +271,10 @@ export function prayerFlickGuard(
         const held = flicked.filter(f => prayerActive(s, f.index));
         if (held.length === 0) return;
         lastFired.set(key, s.tick);
+        lastHeld.set(
+            key,
+            held.map(f => f.index),
+        );
         for (const verb of ['off', 'on']) {
             for (const f of held) {
                 const r = yield* send({
@@ -380,3 +389,14 @@ export function prayerFlickGuard(
 export const flickInFlight = (key: object, tick: number): boolean =>
     cuts.has(key) ||
     tick - Math.max(lastFired.get(key) ?? -Infinity, lastClicked.get(key) ?? -Infinity) < FLICK_SETTLE_TICKS;
+
+/** Prayer clicks of an earlier run were sent as late as `tick`: the flick of `key` starts its period there, as behind one of its own. */
+export function flickedBefore(key: object, tick: number): void {
+    lastFired.set(key, tick);
+}
+
+/** Whether prayer `index` is on once the flick of `key` in flight at `s` has landed; null when that can't be told (`Cut`). */
+export function onOnceLanded(key: object, s: BotWorldState, index: number): boolean | null {
+    if (cuts.has(key)) return null;
+    return prayerActive(s, index) || (flickInFlight(key, s.tick) && !!lastHeld.get(key)?.includes(index));
+}
