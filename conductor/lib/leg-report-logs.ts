@@ -62,6 +62,7 @@ export function reportOf(planFile: string | null, outcome?: LegOutcome, referenc
         from: mark(start),
         to: marksOf(events, [], mark(xp ?? start)).marks.at(-1)!,
         last: mark(xp ?? start),
+        starts: tries.map(t => (t.xp ? mark(t.xp) : null)),
         between: Math.round(gaps.reduce((n, g) => n + Math.max(0, g), 0) / tickMs),
         ...(reference && { reference }),
     });

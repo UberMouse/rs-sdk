@@ -5,7 +5,7 @@
 // apart by obj id, and only the strung one (855) is ever alched.
 import { type Intent, toKeep, toTake } from '@conductor/lib/intents';
 import { definePlan, levelAtLeast, phase, type PlanView } from '@conductor/lib/plan';
-import { upTo, walk, wear } from '@conductor/plans/lib/phases';
+import { bankAt, upTo, walk, wear } from '@conductor/plans/lib/phases';
 import { idCount, wears } from '@conductor/plans/lib/view';
 import { xpOf, yewXp } from '@conductor/plans/lib/ironman';
 import bank from '@conductor/tasks/bank';
@@ -125,10 +125,12 @@ export const yewAlch = ({ fletching: level = 99, coins, bows: count, tick3 = fal
             wear('wear-staff', [STAFF], v => !wears(v, /^staff of fire$/i) && !staffless(v)),
             // At a start only, before anything has run: what an earlier plan left in the pack, or a cut-off trip, would
             // take the slots the logs need. Strings and logs go back to the bank and are taken again.
-            phase(bank, v => ({ area: BANK, depositAllExcept: keptAtStart(v, tick3).filter(k => k !== undefined) }), {
-                name: 'clear-pack',
-                when: v => (!v.last || v.last.phase === 'wear-staff') && leftovers(v, tick3),
-            }),
+            bankAt(
+                'clear-pack',
+                BANK,
+                v => ({ keep: keptAtStart(v, tick3).filter(k => k !== undefined) }),
+                v => (!v.last || v.last.phase === 'wear-staff') && leftovers(v, tick3),
+            ),
             phase(
                 spellItems,
                 { ...ALCH },

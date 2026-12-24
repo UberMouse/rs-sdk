@@ -6,18 +6,16 @@
 // Start save: lib:serum-start (in Mort Myre, Nature Spirit done). The Diary is kept: the Varrock Apothecary gives 8,375 Herblore XP for it once a serum is made (plans/goutweed-potions.ts).
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { FOODS } from '@conductor/lib/food';
+import { DIARY, diaryRead } from '@conductor/plans/lib/ironman';
 import { bankAt, search, upTo, walk } from '@conductor/plans/lib/phases';
 import items from '@conductor/tasks/items';
 import read from '@conductor/tasks/read';
 
-export const DIARY = 'Diary';
 const SHELF = { x: 3481, z: 3279 };
 /** The tile south of the shelf. */
 const STAND = { x: 3481, z: 3278 };
 const MET = ['quest:druidspirit>=1', 'quest:priestperil>=61'];
 
-/** Its last page starts Shades of Mort'ton, which is what the potion asks for. */
-export const diaryRead = (v: PlanView) => v.quest('mortton') !== 'none';
 const inMortton = (v: PlanView) => v.within({ ...STAND, radius: 3 });
 
 /** What Nature Spirit leaves behind that nothing after it uses, then a fish: a slot for the Diary. */

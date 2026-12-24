@@ -22,14 +22,17 @@ export function reachableStation(state: BotWorldState, name: RegExp): NearbyLoc 
     return match?.reachable === false ? null : match;
 }
 
-/** Walks within `reach` of a station further away, leaving the step `opTicks` for the op after it; the walk's failure message, or null. */
+/**
+ * Walks within `reach` of a station further away, leaving the step `opTicks` for the op after it; the walk's failure
+ * message, or null. A station in view says its floor; one without is on the floor `walkTo` takes.
+ */
 export function* walkUpTo(
     ctx: TaskContext<unknown, object>,
-    station: { x: number; z: number },
+    station: { x: number; z: number; level?: number },
     opTicks: number,
     reach = STATION_REACH,
 ): Op<string | null> {
     if (ctx.distanceTo(station.x, station.z) <= reach) return null;
-    const w = yield* walkTo(ctx, station.x, station.z, reach, { reserveTicks: opTicks });
+    const w = yield* walkTo(ctx, station.x, station.z, reach, { level: station.level, reserveTicks: opTicks });
     return w.ok ? null : w.message;
 }

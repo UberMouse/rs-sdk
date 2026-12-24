@@ -20,7 +20,7 @@ Min is the level the whole method needs, every skill of it at that level togethe
   - **Requires**: Reach: none. Levels: Thieving 1. Tools: none. Food: Shrimps.
   - **Sink**: bank at [Catherby bank (Catherby)](../places/catherby-bank.md) `bank:catherby-bank:0`; legs 6 + 6 run ticks.
   - **Supplies/hr** at 99: 69.3 Shrimps; 347 gp.
-- `man-lumbridge-pickpocket`: Pickpocketing the men in the Lumbridge castle courtyard, food from Draynor. The men thieving-40 picks (area 3222,3218 r15), beside the spawn; about 10% under the Catherby floor for the 83-tick walk to Draynor bank. thieving-40 also fights chickens and picks Al-Kharid warriors, so it names no method; unmeasured.
+- `man-lumbridge-pickpocket`: Pickpocketing the men in the Lumbridge castle courtyard, food from Draynor. The men the former plan thieving-40 picked (area 3222,3218 r15), beside the spawn; about 10% under the Catherby floor for the 83-tick walk to Draynor bank. It also fought chickens and picked Al-Kharid warriors, so it names no method; unmeasured.
   - **Requires**: Reach: none. Levels: Thieving 1. Tools: none. Food: Shrimps.
   - **Sink**: bank at [Draynor bank (Draynor Village)](../places/draynor-bank.md) `bank:draynor-bank:0`; legs 83 + 83 run ticks.
   - **Supplies/hr** at 99: 66.4 Shrimps; 332 gp.
@@ -28,7 +28,7 @@ Min is the level the whole method needs, every skill of it at that level togethe
   - **Requires**: Reach: none. Levels: Thieving 10. Tools: none. Food: Shrimps.
   - **Sink**: bank at [Ardougne North bank (East Ardougne)](../places/ardougne-north-bank.md) `bank:ardougne-north-bank:0`; legs 28 + 28 run ticks.
   - **Supplies/hr** at 99: 68.5 Shrimps; 342 gp.
-- `al-kharid-warrior-pickpocket`: Pickpocketing the Al-Kharid warriors in the palace, food from Al Kharid. Thieving 25-40 band, beside the warrior women in Ardougne. thieving-40 picks them on shrimps among other phases, so it names no method; unmeasured.
+- `al-kharid-warrior-pickpocket`: Pickpocketing the Al-Kharid warriors in the palace, food from Al Kharid. Thieving 25-40 band, beside the warrior women in Ardougne. The former plan thieving-40 picked them on shrimps among other phases, so it names no method; unmeasured.
   - **Requires**: Reach: none. Levels: Thieving 25. Tools: none. Food: Trout.
   - **Sink**: bank at [Al Kharid bank (Al Kharid)](../places/al-kharid-bank.md) `bank:al-kharid-bank:0`; legs 17 + 18 run ticks.
   - **Supplies/hr** at 99: 59.1 Trout; 1.18k gp.
@@ -45,7 +45,7 @@ Min is the level the whole method needs, every skill of it at that level togethe
   - **Sink**: bank at [Falador East bank (Falador)](../places/falador-east-bank.md) `bank:falador-east-bank:0`; legs 21 + 21 run ticks.
   - **Supplies/hr** at 99: 59 Trout; 1.18k gp.
   - **Measured**: 2.07M at 82 by conductor2 on 2026-10-11.
-- `knight-ardougne-pickpocket`: Pickpocketing the Knights of Ardougne in the market, food from Ardougne South. Plans: knight-thieve-bankfood, knight-coins. knight-thieve-bankfood eats banked swordfish/tuna (any cooked fish), with a one-time travel in from Catherby. The second measured figure came from the former knight-thieve plan (deleted), which fished and cooked its own lobsters, from its thieving and Ardougne South bank phases.
+- `knight-ardougne-pickpocket`: Pickpocketing the Knights of Ardougne in the market, food from Ardougne South. Plans: knight-coins. The former plan knight-thieve-bankfood ate banked swordfish/tuna (any cooked fish), with a one-time travel in from Catherby. The second measured figure came from the former knight-thieve plan (deleted), which fished and cooked its own lobsters, from its thieving and Ardougne South bank phases.
   - **Requires**: Reach: none. Levels: Thieving 55. Tools: none. Food: Lobster.
   - **Sink**: bank at [Ardougne South bank (East Ardougne)](../places/ardougne-south-bank.md) `bank:ardougne-south-bank:0`; legs 22 + 22 run ticks.
   - **Supplies/hr** at 99: 51.7 Lobster; 7.75k gp.

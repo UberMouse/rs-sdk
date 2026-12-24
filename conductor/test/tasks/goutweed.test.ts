@@ -2,9 +2,11 @@ import { describe, expect, test } from 'bun:test';
 import type { BotWorldState } from '../../../sdk/types';
 import { collisionPaths } from '../../actions/paths';
 import { watched } from '../../lib/patrol';
+import { chebyshev } from '../../lib/util';
 import goutweed, { guardLoops, LANDING } from '../../tasks/goutweed';
 import { walking } from '../react';
 import { logged, simulate } from '../simulate';
+import { Storeroom, type StoreroomOptions } from '../storeroom';
 import { attackedFrom, type World, world } from '../world';
 import type { Simulation } from '../simulate';
 
@@ -226,5 +228,95 @@ describe('eating', () => {
         const r = await run([room().build()], { eatBelow: 0.5 });
         expect(r.result.status).not.toBe('done');
         expect(r.result.reason).toContain('eatBelow');
+    });
+});
+
+const steal = async (count: number, opts: StoreroomOptions) => {
+    const driver = new Storeroom(opts);
+    const { result } = await simulate(goutweed, { driver, params: { count }, pathfinder: collisionPaths });
+    return { result, caught: driver.caught, ticksEach: driver.seenAt.length / count };
+};
+/** Every `n`th tick's click counts a tick late. */
+const oneIn = (n: number) => (tick: number) => (tick % n === 0 ? 2 : 1);
+
+describe('in the storeroom as the server runs it', () => {
+    test('with every click on time it is never caught, at 24 ticks a herb', async () => {
+        const r = await steal(20, { lag: () => 1 });
+        expect(r.result).toMatchObject({ status: 'done', code: 'full' });
+        expect(r.caught).toBe(0);
+        expect(r.ticksEach).toBeLessThan(25);
+    });
+
+    test('on states a tick late it is not caught either', async () => {
+        const r = await steal(10, { lag: () => 1, late: true });
+        expect(r.result).toMatchObject({ status: 'done', code: 'full' });
+        expect(r.caught).toBe(0);
+    });
+
+    // The public server's share (2026-12-24, 151 of 1,399). Reckoning from the tile sent to was caught 39 times here.
+    test('with one click in nine late it is caught once in twenty herbs at most', async () => {
+        const r = await steal(20, { lag: oneIn(9) });
+        expect(r.result).toMatchObject({ status: 'done', code: 'full' });
+        expect(r.caught).toBeLessThanOrEqual(1);
+        expect(r.ticksEach).toBeLessThan(30);
+    });
+
+    // The first late step finds it on a way with no tick to spare; from then on it holds one.
+    test('with every click two ticks on its way it is caught twice in ten herbs at most', async () => {
+        const r = await steal(10, { lag: () => 2 });
+        expect(r.result).toMatchObject({ status: 'done', code: 'full' });
+        expect(r.caught).toBeLessThanOrEqual(2);
+    });
+
+    // Seen for 12 of 2,199 steps on the public server. Slow and often caught, but it gets there.
+    test('with every click three ticks on its way it still gets herbs', async () => {
+        const r = await steal(3, { lag: () => 3 });
+        expect(r.result).toMatchObject({ status: 'done', code: 'full' });
+    });
+
+    // mPfVqXgFu, 2026-12-24T10-08-50-134Z-goutweed, tick 6440: the third click counted a tick late, every step after it
+    // was a tick behind the plan, and guard 1144 had the bot on its way past.
+    test('a public attempt that ended in a catch gets its herb', async () => {
+        const phases = { 1142: 13, 1143: 0, 1144: 4, 1145: 21, 1146: 13, 1147: 19, 1148: 10, 1149: 8 };
+        const r = await steal(1, { phases, lag: tick => (tick === 3 ? 2 : 1) });
+        expect(r.caught).toBe(0);
+        expect(r.ticksEach).toBeLessThan(30);
+    });
+
+    // A catch that takes no HP, with no state from before the club to after the landing: time enough to have run there.
+    test('a knockout the states skip counts, and what was sent before it is forgotten', async () => {
+        const at = { x: 2861, z: 10086 };
+        const seen = room(at).tick(1).build();
+        const landed = room(LANDING);
+        const r = await run(
+            [seen, landed.tick(7).build(), ...Array.from({ length: 12 }, (_, i) => landed.tick(8 + i).build())].map(
+                s => ({ ...s, tickEnd: true as const }),
+            ),
+            {},
+            { stops: [{ kind: 'ticks', ticks: 10 }] as never },
+        );
+        expect(r.result.diagnostics).toMatchObject({ caught: 1, damage: 0 });
+        expect(logged(r)).toContain('caught by a guard walking to a crate at (2865, 10088), hp 99');
+        const next = actions(r).flatMap(a => (a.type === 'walkTo' ? [a] : []))[1]!;
+        expect(chebyshev(next, LANDING)).toBeLessThanOrEqual(2);
+    });
+
+    test('a start on the landing, and a run over it from the corridor, count no catch', async () => {
+        for (const from of [LANDING, { x: 2867, z: 10088 }]) {
+            const r = await steal(1, { lag: () => 1, at: from });
+            expect(r.result.diagnostics).toMatchObject({ goutweed: 1, caught: 0 });
+        }
+        const over = [{ x: 2867, z: 10088 }, LANDING, LANDING];
+        const r = await run(
+            over.map((at, i) => ({
+                ...room(at)
+                    .tick(1 + 3 * i)
+                    .build(),
+                tickEnd: true as const,
+            })),
+            {},
+            { stops: [{ kind: 'ticks', ticks: 6 }] as never },
+        );
+        expect(r.result.diagnostics).toMatchObject({ caught: 0 });
     });
 });

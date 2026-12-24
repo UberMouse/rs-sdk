@@ -149,7 +149,7 @@ export interface Calibration {
 /** The calibrated npcs: at most one record each. */
 export const CALIBRATIONS: Calibration[] = [
     {
-        // Edgeville dungeon's hill giants, as the hill-giants plan fights them, at Defence 1 unarmoured.
+        // Edgeville dungeon's hill giants, as the former plan hill-giants fought them, at Defence 1 unarmoured.
         npc: 'giant',
         at: { level: 0, x: 3113, z: 9840 },
         area: 14,
@@ -204,7 +204,7 @@ export const METHODS: MethodDef[] = [
             },
         ],
         notes:
-            "Measured from iron-bulk's mine leg phases (the plan also smelts and smiths, so names no method): it carries " +
+            "Measured from iron-bulk's mine leg phases (a former plan that also smelted and smithed): it carries " +
             'the pickaxe and banks 25 ore a trip; the floor wields it and fills 28.',
     },
     {
@@ -291,7 +291,7 @@ export const METHODS: MethodDef[] = [
         params: { npc: 'knight_of_ardougne' },
         food: 'lobster',
         sink: { mode: 'bank' },
-        plans: ['knight-thieve-bankfood', 'knight-coins'],
+        plans: ['knight-coins'],
         measured: [
             {
                 xpPerHour: { thieving: 2_958_274 },
@@ -311,7 +311,7 @@ export const METHODS: MethodDef[] = [
             },
         ],
         notes:
-            'knight-thieve-bankfood eats banked swordfish/tuna (any cooked fish), with a one-time travel in from ' +
+            'The former plan knight-thieve-bankfood ate banked swordfish/tuna (any cooked fish), with a one-time travel in from ' +
             'Catherby. The second measured figure came from the former knight-thieve plan (deleted), which fished and ' +
             'cooked its own lobsters, from its thieving and Ardougne South bank phases.',
     },
@@ -487,7 +487,6 @@ export const METHODS: MethodDef[] = [
             end: 'bank',
             bank: { level: 0, x: 3186, z: 3436 },
         },
-        plans: ['iron-smith'],
         notes: 'Kiteshields from Smithing 27; below that the plan smiths warhammers (24) and battleaxes (25), which this record leaves out. Unmeasured: its runs started below 27 or lasted under a cycle; seed it from stats.ts --methods after its next goal.',
     },
     {
@@ -556,7 +555,7 @@ export const METHODS: MethodDef[] = [
         at: { level: 0, x: 2474, z: 3435 },
         params: {},
         sink: { mode: 'drop' },
-        plans: ['gnome-agility', 'agility-from-ardougne'],
+        plans: ['agility-from-ardougne'],
         measured: [
             {
                 xpPerHour: { agility: 206_860 },
@@ -732,7 +731,6 @@ export const METHODS: MethodDef[] = [
         food: 'trout',
         loot: { bones: 'bury' },
         sink: { mode: 'bank' },
-        plans: ['hill-giants', 'giants-att-def'],
         notes:
             'The plans eat trout and salmon; the record names trout, the smaller heal of the two. A rune scimitar ' +
             "(Attack 40) is the next weapon tier. Unmeasured: the plans' runs (conductor2, 2026-10-16) fought on the " +
@@ -783,7 +781,7 @@ export const METHODS: MethodDef[] = [
         sink: { mode: 'drop' },
         notes:
             'The small net on the Draynor sea spots (anchovies from 15), each catch dropped: Fishing from 1 to fly ' +
-            'fishing at 20. No promoted plan (fish-cook-bank nets here but cooks and banks the catch); unmeasured.',
+            'fishing at 20. No promoted plan (the former fish-cook-bank netted here but cooked and banked the catch); unmeasured.',
         source: 'research-gathering 2026-10-23: every fishing site rated with resolveMethods',
     },
     {
@@ -805,7 +803,6 @@ export const METHODS: MethodDef[] = [
         at: { level: 0, x: 3097, z: 3285 },
         params: { tree: 'oak' },
         sink: { mode: 'drop' },
-        plans: ['oak-draynor-drop', 'wc-oaks-99'],
         notes:
             'The five oaks of tree:draynor-village:1, each log dropped as cut. Every oak site ties on a drop sink (no ' +
             'legs); this one is near the spawn. The plan chops the normal trees of the same cluster to 15 first, area ' +
@@ -851,8 +848,8 @@ export const METHODS: MethodDef[] = [
         food: 'shrimp',
         sink: { mode: 'bank' },
         notes:
-            'The men thieving-40 picks (area 3222,3218 r15), beside the spawn; about 10% under the Catherby floor for ' +
-            'the 83-tick walk to Draynor bank. thieving-40 also fights chickens and picks Al-Kharid warriors, so it ' +
+            'The men the former plan thieving-40 picked (area 3222,3218 r15), beside the spawn; about 10% under the Catherby floor for ' +
+            'the 83-tick walk to Draynor bank. It also fought chickens and picked Al-Kharid warriors, so it ' +
             'names no method; unmeasured.',
         source: 'research-economy 2026-10-23',
     },
@@ -876,7 +873,7 @@ export const METHODS: MethodDef[] = [
         food: 'trout',
         sink: { mode: 'bank' },
         notes:
-            'Thieving 25-40 band, beside the warrior women in Ardougne. thieving-40 picks them on shrimps among other ' +
+            'Thieving 25-40 band, beside the warrior women in Ardougne. The former plan thieving-40 picked them on shrimps among other ' +
             'phases, so it names no method; unmeasured.',
         source: 'research-economy 2026-10-23',
     },
@@ -918,7 +915,6 @@ export const METHODS: MethodDef[] = [
             'nothing yet. Plan melee40 (conductor3 2026-10-24, combat targetRange visible, area radius 22, Mithril ' +
             'scimitar, bones not buried) ran Attack 28-40 and Defence 20-40 in 9.6 min with no idle waits; its rates ' +
             'beat the steel-scimitar floor because the scimitar was better.',
-        plans: ['melee40'],
         source: 'research-combat 2026-10-23: a survey of every reachable npc site',
     },
     {
@@ -961,7 +957,7 @@ export const METHODS: MethodDef[] = [
         at: { level: 0, x: 2895, z: 9765 },
         area: 12,
         params: { npc: 'babybluedragon' },
-        plans: ['baby-blues-prayer', 'prayer-99'],
+        plans: ['prayer-99'],
         gear: ['dragon_longsword', 'mithril_platebody', 'mithril_platelegs', 'elemental_shield'],
         food: 'lobster',
         loot: { bones: 'bury' },
@@ -1054,7 +1050,7 @@ export const METHODS: MethodDef[] = [
             end: 'bank',
             bank: { level: 0, x: 2809, z: 3443 },
         },
-        plans: ['catherby-swordfish', 'catherby-shark-fallback'],
+        plans: ['catherby-shark-fallback'],
         measured: [
             {
                 xpPerHour: { fishing: 880_118 },

@@ -51,6 +51,8 @@ export const foodStock = (
     return definePlan({
         name,
         description: `Cook the banked raw fish, then Catherby harpoon fishing and range cooking, until the banked ${banks} heal the target HP${also ? ` and ${also.what}` : ''}`,
+        // the goal reads every food there is, more than the log keeps of it: without this a growing bank looks like a loop
+        progress: v => Math.round(stock(v)),
         until: v => v.bank('Coins') !== undefined && !short(v) && v.inv(cooked) === 0,
         requires: {
             'combat level 5+': v => (v.state.player?.combatLevel ?? 0) >= 5,
@@ -59,10 +61,12 @@ export const foodStock = (
         phases: [
             // The walk west from the east side crosses White Wolf Mountain (learnings/hazards.md): banked fish go along,
             // the weakest first and never the Trout Death Plateau takes.
-            phase(bank, v => ({ withdraw: takeFish(v, WALK_FOOD, { first: 'weak' }) }), {
-                name: 'walk-food',
-                when: v => v.runs('prep') === 0 && v.runs('walk-food') === 0 && v.x >= 2860 && packFish(v) < WALK_FOOD,
-            }),
+            bankAt(
+                'walk-food',
+                undefined,
+                v => ({ take: takeFish(v, WALK_FOOD, { first: 'weak' }) }),
+                v => v.runs('prep') === 0 && v.runs('walk-food') === 0 && v.x >= 2860 && packFish(v) < WALK_FOOD,
+            ),
             // from the east (Lumbridge) the route planner finds its own way; the waypoints are for Ardougne and Seers
             walk('from-east', { x: 2812, z: 3441 }, v => v.runs('prep') === 0 && v.x >= 2860),
             walk(

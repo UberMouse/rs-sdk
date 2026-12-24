@@ -1,8 +1,8 @@
 // Fetch an axe + tinderbox at Draynor bank, chop the Draynor willows until full, burn the logs
 // on open ground by the bank/trees, repeat. Dark wizards there hunt combat <= 40.
+import { bankAt, upTo } from '@conductor/plans/lib/phases';
 import { definePlan, phase } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
-import bank from '@conductor/tasks/bank';
 import firemaking from '@conductor/tasks/firemaking';
 import woodcutting from '@conductor/tasks/woodcutting';
 
@@ -21,21 +21,21 @@ export default definePlan({
             { logs: 'Willow logs', area: { x: 3088, z: 3247, radius: 6 } },
             { when: v => v.full && v.inv('Willow logs') > 0 && v.inv('Tinderbox') > 0 },
         ),
-        phase(
-            bank,
+        bankAt(
+            'fetch',
+            place('bank:draynor-bank').area(3),
             {
-                area: place('bank:draynor-bank').area(3),
-                depositAllExcept: ['Coins', 'Steel axe', 'Tinderbox'],
-                withdraw: [
-                    { item: 'Adamant axe', count: 1, upTo: true },
-                    { item: 'Mithril axe', count: 1, upTo: true },
-                    { item: 'Black axe', count: 1, upTo: true },
-                    { item: 'Steel axe', count: 1, upTo: true },
-                    { item: 'Trout', count: 3, upTo: true },
-                    { item: 'Tinderbox', count: 1, upTo: true },
+                keep: ['Coins', 'Steel axe', 'Tinderbox'],
+                take: [
+                    upTo('Adamant axe', 1),
+                    upTo('Mithril axe', 1),
+                    upTo('Black axe', 1),
+                    upTo('Steel axe', 1),
+                    upTo('Trout', 3),
+                    upTo('Tinderbox', 1),
                 ],
             },
-            { name: 'fetch', when: v => !hasAxe(v) || v.inv('Tinderbox') === 0 || v.inv('Trout') > 3 },
+            v => !hasAxe(v) || v.inv('Tinderbox') === 0 || v.inv('Trout') > 3,
         ),
         phase(
             woodcutting,
