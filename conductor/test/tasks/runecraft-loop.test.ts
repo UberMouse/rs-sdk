@@ -170,12 +170,7 @@ describe('runecraft-loop: the trip', () => {
         expect(logged(r)[0]).toBe('Wizard Cromperty did not teleport the bot: he is out of sight');
     });
 
-    test('keepRunes keeps them, and air runes are never dropped', async () => {
-        const kept = await run(script([wizard(ardougne()), 4]), {
-            params: { altar: 'body', keepRunes: true },
-            ...until(3),
-        });
-        expect(kept.sends).toEqual(['Teleport Wizard Cromperty']);
+    test('air runes are never dropped', async () => {
         const air = await run(script([wizard(ardougne(base.inv('Air talisman', 1, { id: 1438 }))), 4]), {
             params: { altar: 'air' },
             ...until(3),

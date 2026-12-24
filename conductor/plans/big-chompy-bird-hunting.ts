@@ -11,6 +11,7 @@
 // Start save: lib:big-chompy-start (60 feathers, bronze axe, 10 swordfish, 300 gp; knife and chisel are bought).
 import type { PlanView } from '@conductor/lib/plan';
 import { at } from '@conductor/plans/lib/phases';
+import { lies, seesLoc } from '@conductor/plans/lib/quest-facts';
 import {
     all,
     any,
@@ -109,8 +110,7 @@ const haveAllVeg: Cond = v =>
     flavoursKnown(v) && [wantRantz(v), wantBugs(v), wantFycie(v)].every(w => w !== null && v.inv(w) > 0);
 
 const lockedNear = nearLoc(/^Locked Ogre chest$/i);
-const searchReady: Cond = v =>
-    v.state.nearbyLocs.some(l => /^Unlocked Ogre chest$/i.test(l.name) && l.options.some(o => /^search$/i.test(o)));
+const searchReady = seesLoc('Unlocked Ogre chest', { offers: 'Search' });
 const lastLift = (v: PlanView) =>
     v.state.gameMessages.filter(m => /manage to lift|strain to lift/i.test(m.text)).at(-1)?.text ?? '';
 const strained: Cond = v => /strain to lift/i.test(lastLift(v));
@@ -206,7 +206,7 @@ export default questSteps(ID, {
                 'take-chompy',
                 [2630, 2964, 16],
                 [{ item: 'Raw chompy', count: 1 }],
-                [rawChompy.none, v => v.state.groundItems.some(g => /^raw chompy$/i.test(g.name))],
+                [rawChompy.none, lies('Raw chompy')],
                 { wait: 50, skip: 3 },
             ),
             task(

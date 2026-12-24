@@ -378,8 +378,7 @@ export const unstoppable = (s: BotWorldState): boolean => {
 
 /** The protection prayers (their indices) that stop any of what may be hitting the bot; none with no attacker to read. */
 export function protectionsAgainst(s: BotWorldState): number[] {
-    const way = wayPrayerAt(s);
-    return way === null ? threatStyles(s).map(style => prayerIndex(PROTECT[style])!) : [way];
+    return threatStyles(s).map(style => prayerIndex(PROTECT[style])!);
 }
 
 /**

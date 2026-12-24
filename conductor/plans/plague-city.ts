@@ -19,12 +19,12 @@ import {
     get,
     go,
     heard,
-    just,
     inBox,
+    just,
     mix,
     not,
-    open,
     op,
+    open,
     posX,
     posZ,
     questSteps,
@@ -36,12 +36,11 @@ import {
     talk,
     task,
     use,
-    who,
     wear,
+    who,
     worn,
     written,
 } from '@conductor/plans/lib/quest-steps';
-import { progressFlags } from '@conductor/plans/lib/quest-plan';
 import type { PlanView } from '@conductor/lib/plan';
 import { px, pz } from '@conductor/plans/lib/view';
 import fill from '@conductor/tasks/fill';
@@ -283,19 +282,21 @@ export default questSteps(ID, {
     ],
     // The quest tab, the dialog and message events that mark each step, the mask and the place under the city; the
     // berries and food of a fetch cycle are not progress.
-    progress: v =>
-        `${progressFlags(v, ID, [
-            ['mask', hasMask],
-            ['filled', filled],
-            ['soft', softened],
-            ['rope', ropeTied],
-            ['pipe', pipeOpen],
-            ['shown', shown],
-            ['book', bookReturned],
-            ['ted', tedTalked],
-            ['milli', milliTalked],
-            ['house', houseAsked],
-            ['clerk', clerkAsked],
-            ['freed', freed],
-        ])}|${sewer(v) ? 'sewer' : basement(v) ? 'basement' : insideHouse(v) ? 'house' : ''}`,
+    flags: {
+        mask: hasMask,
+        filled,
+        soft: softened,
+        rope: ropeTied,
+        pipe: pipeOpen,
+        shown,
+        book: bookReturned,
+        ted: tedTalked,
+        milli: milliTalked,
+        house: houseAsked,
+        clerk: clerkAsked,
+        freed,
+        sewer,
+        basement,
+        insideHouse,
+    },
 });

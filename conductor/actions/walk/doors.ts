@@ -1,43 +1,30 @@
-// The doors a walk opens (openDoorBy, tryOpenDoor, openDoorAt, payTollAt, slashWebAt, tryOpen, walkBeside) and the
-// locked-door memory. Also the lowest module of walk/: it holds the Walk state, its budget helpers (allowed,
-// outOfTime, pause) and the leg send and wait (sendWalk, awaitLeg), which walkBeside needs and plane.ts shares, so
-// doors <- plane <- hops <- walk has no cycle.
+// The doors, gates and webs on a walk's way: which one to open, opening it, and giving up on one.
 import type { BotWorldState, NearbyLoc } from '../../../sdk/types';
-import { log, type Op, send, wait } from '../../core/op';
+import { log, type Op, wait } from '../../core/op';
 import { chebyshev } from '../../lib/connectors';
-import { isAttacked } from '../../lib/interrupts';
 import { TICK_MS } from '../../lib/util';
 import { isInWilderness } from '../../lib/wilderness';
-import type { ActionContext } from '../context';
 import { interactLoc } from '../interact';
-import { isEastOfToll, isTollGate, payToll, TOLL_MAX_TICKS } from '../toll';
 import { messageCursor, messageSince } from '../messages';
-import type { DoorInfo, Pathfinder } from '../paths';
+import type { DoorInfo } from '../paths';
+import { isEastOfToll, isTollGate, payToll, TOLL_MAX_TICKS } from '../toll';
+import { allowed, awaitLeg, outOfTime, pause, type Point, posOf, sendWalk, tileKey, type Walk } from './legs';
+import { doorKey, noteLocked } from './locked-doors';
 
 /** Slashes of one web a walk tries (each cuts it half the time) before it routes around. */
 export const WEB_SLASH_ATTEMPTS = 6;
+
 /** Blocking-door opens a walk tries when it is stuck (upstream MAX_DOOR_RETRIES). */
 const MAX_DOOR_RETRIES = 3;
+
 /** Failed opens of one door before the walk routes around it. */
 const DOOR_FAIL_LIMIT = 3;
+
 /** How far a door may be to be opened: a door on the route, or the nearest openable when stuck. */
 export const DOOR_REACH = 15;
 
 /** openDoorAt's 8 s wait for the door to change, in ticks. */
 export const DOOR_OPEN_TICKS = Math.ceil(8000 / TICK_MS);
-/** Running speed, in tiles a tick. */
-const RUN_TILES_PER_TICK = 2;
-/**
- * A leg gets this many times the ticks running straight to its waypoint takes: the server's route there
- * can be longer than the straight line (round a corner, a door), and the send itself can cost a tick.
- */
-const LEG_SLACK = 1.5;
-
-/** A leg has stopped when the bot has not moved for this many ticks. */
-const STOPPED_TICKS = 2;
-const MIN_LEG_TICKS = 3;
-/** Clicks sent again a tick after the last on one landing: the longest known hold is 4 ticks (the druid's bridge). */
-const LANDING_REPEATS = 4;
 
 // The door ops the walker sends: Open, or Unlock (a door whose script lets a bot through unkeyed, or fails "You need a key.").
 const OPEN = /^(open|unlock)$/i;
@@ -53,42 +40,8 @@ const DOOR_WOKE = /comes to life/i;
 /** Opens a walk sends again at once after the door woke a suit instead: the door has two. */
 const DOOR_WAKES = 2;
 
-export type Point = { x: number; z: number };
 type DoorOpen = 'opened' | 'already-open' | 'locked' | 'cant-reach' | 'not-found' | 'no-blade' | 'unslashed';
 
-/** One walk's shared state: its budget and the doors it has given up on. */
-export interface Walk {
-    ctx: ActionContext;
-    paths: Pathfinder;
-    target: Point;
-    startTick: number;
-    /** The tick the walk ends `timeout` at. */
-    deadline: number;
-    /** Doors given up on, routed around (upstream's temporary door blocklist). */
-    avoided: Map<string, DoorInfo>;
-    /** The keys of `avoided` that came from the memory of earlier walks (lockedDoors), not this walk's own finds. */
-    remembered: Set<string>;
-    /** The doors on this level the account may not pass (lib/barred-doors.ts), by tileKey: never opened. */
-    barred: ReadonlyMap<string, DoorInfo>;
-    /** Failed opens per door. */
-    doorFails: Map<string, number>;
-    /** Blocking-door opens tried so far. */
-    doorRetries: number;
-    /** The web the server said needs a sharper weapon: ends the walk `no-blade`. */
-    noBlade?: Point;
-    /** The caller's `WalkOptions.done`: a waypoint leg ends the tick it holds, as a run's leg is many ticks. */
-    done?: (s: BotWorldState) => boolean;
-    /** The walk may not enter the Wilderness: no door inside it is opened, no tile in it walked to beside one. */
-    tame?: boolean;
-    /** The tile the bot was seen on before the one it is on now. */
-    before?: Point;
-    /** Where a move of the way has just put the bot, until its first step from there (`offLanding`). */
-    landing?: { at: Point; refused: boolean; repeats: number };
-}
-
-export const posOf = (p: { worldX: number; worldZ: number }): Point => ({ x: p.worldX, z: p.worldZ });
-export const tileKey = (p: Point) => `${p.x},${p.z}`;
-export const doorKey = (d: DoorInfo) => `${d.level},${d.x},${d.z}`;
 const hasOpen = (l: NearbyLoc) => l.optionsWithIndex.some(o => OPEN.test(o.text));
 /** A closed door, gate or web: it has an Open or Slash option (an open one has neither). */
 const isShut = (l: NearbyLoc) => l.optionsWithIndex.some(o => OPEN.test(o.text) || SLASH.test(o.text));
@@ -103,64 +56,17 @@ export function seenOpen(s: BotWorldState, door: Point): boolean {
     return !s.nearbyLocs.some(l => l.x === door.x && l.z === door.z && isShut(l));
 }
 
-/** Ticks of `n` the walk's budget still allows. */
-export const allowed = (w: Walk, n: number) => Math.max(0, Math.min(n, w.deadline - w.ctx.state().tick));
-export const outOfTime = (w: Walk, s: BotWorldState = w.ctx.state()) => s.tick >= w.deadline;
-
-/** Walks `n` ticks, or what is left of the budget. */
-export function* pause(w: Walk, n: number): Op<void> {
-    yield* wait(`ticks:${n}`, () => false, allowed(w, n));
+/** Gives up on a door for the rest of the walk: its next routes go round it. */
+function* routeAround(w: Walk, door: DoorInfo, why: string, what = 'door'): Op<void> {
+    w.avoided.set(doorKey(door), door);
+    yield* log(`walk: ${what} at (${door.x}, ${door.z}) ${why}; routing around it`);
 }
 
-/**
- * The doors this process's walks found locked, by player and doorKey, and the tick each was found at. A locked door
- * stays locked, and finding it out again costs the walk to it and the refused open (6-9 ticks); a plan's task runs
- * each walk afresh (one ctx per run), so the memory is the process's, as the SDK's is for its 30 s. It lasts
- * LOCKED_DOOR_TTL_TICKS (a quest or key may open it since), and an entry stamped after the present tick is from an
- * earlier session of the same name and is dropped.
- */
-const lockedDoors = new Map<string, Map<string, { door: DoorInfo; tick: number }>>();
-/** How long a door found locked is routed around by every walk of the process, in ticks (about 20 minutes). */
-export const LOCKED_DOOR_TTL_TICKS = 3000;
-
-/** The doors still known locked for the player in `s`, to start a walk's `avoided` with. */
-export function knownLocked(s: BotWorldState): Map<string, DoorInfo> {
-    const out = new Map<string, DoorInfo>();
-    const known = lockedDoors.get(s.player?.name ?? '');
-    if (!known) return out;
-    for (const [k, e] of known) {
-        if (e.tick <= s.tick && s.tick < e.tick + LOCKED_DOOR_TTL_TICKS) out.set(k, e.door);
-        else known.delete(k);
-    }
-    return out;
-}
-
-/** Forgets every remembered locked door (for tests: the memory is the process's). */
-export function clearLockedDoors(): void {
-    lockedDoors.clear();
-}
-
-/**
- * A walk with no way left while it avoids doors remembered from earlier walks: forgets them (memory and this walk's
- * avoided set) so the next route tries them afresh; once per walk. False when there was nothing remembered to retry.
- */
-export function retryRemembered(w: Walk): boolean {
-    const keys = [...w.remembered].filter(k => w.avoided.has(k));
-    w.remembered.clear();
-    if (!keys.length) return false;
-    const known = lockedDoors.get(w.ctx.state().player?.name ?? '');
-    for (const k of keys) {
-        w.avoided.delete(k);
-        known?.delete(k);
-    }
-    return true;
-}
-
-function noteLocked(s: BotWorldState, door: DoorInfo): void {
-    const name = s.player?.name ?? '';
-    let known = lockedDoors.get(name);
-    if (!known) lockedDoors.set(name, (known = new Map()));
-    known.set(doorKey(door), { door, tick: s.tick });
+/** Counts a failed open of the door at `key`: how many so far. */
+function failedOpen(w: Walk, key: string): number {
+    const fails = (w.doorFails.get(key) ?? 0) + 1;
+    w.doorFails.set(key, fails);
+    return fails;
 }
 
 /**
@@ -193,27 +99,21 @@ export function* openDoorBy(
             shut.delete(key);
             return r === 'opened' ? door : r;
         } else if (r === 'locked') {
-            w.avoided.set(doorKey(door), door);
             // The toll gate is locked only while the bot has no coins, which changes: not remembered.
             if (!isTollGate(door)) noteLocked(w.ctx.state(), door);
             shut.delete(key);
-            yield* log(`walk: door at (${door.x}, ${door.z}) is locked; routing around it`);
+            yield* routeAround(w, door, 'is locked');
         } else if (r === 'no-blade') {
             w.noBlade = { x: door.x, z: door.z };
             yield* log(`walk: web at (${door.x}, ${door.z}): only a sharp blade can cut it`);
         } else if (r === 'unslashed') {
-            w.avoided.set(doorKey(door), door);
             shut.delete(key);
-            yield* log(
-                `walk: web at (${door.x}, ${door.z}) not cut in ${WEB_SLASH_ATTEMPTS} slashes; routing around it`,
-            );
+            yield* routeAround(w, door, `not cut in ${WEB_SLASH_ATTEMPTS} slashes`, 'web');
         } else {
-            const fails = (w.doorFails.get(key) ?? 0) + 1;
-            w.doorFails.set(key, fails);
+            const fails = failedOpen(w, key);
             if (fails >= DOOR_FAIL_LIMIT) {
-                w.avoided.set(doorKey(door), door);
                 shut.delete(key);
-                yield* log(`walk: door at (${door.x}, ${door.z}) out of reach ${fails} times; routing around it`);
+                yield* routeAround(w, door, `out of reach ${fails} times`);
             } else
                 yield* log(`walk: door at (${door.x}, ${door.z}) out of reach (attempt ${fails}/${DOOR_FAIL_LIMIT})`);
         }
@@ -247,14 +147,10 @@ export function* tryOpenDoor(w: Walk): Op<boolean> {
     const blocking = openables(w)[0];
     if (blocking) {
         const level = s.player?.level ?? 0;
-        const key = tileKey(blocking);
-        const fails = (w.doorFails.get(key) ?? 0) + 1;
-        w.doorFails.set(key, fails);
+        const fails = failedOpen(w, tileKey(blocking));
         const door = w.paths.doorAt(level, blocking.x, blocking.z);
-        if (fails >= DOOR_FAIL_LIMIT && door && !w.avoided.has(doorKey(door))) {
-            w.avoided.set(doorKey(door), door);
-            yield* log(`walk: door at (${door.x}, ${door.z}) will not open; routing around it`);
-        }
+        if (fails >= DOOR_FAIL_LIMIT && door && !w.avoided.has(doorKey(door)))
+            yield* routeAround(w, door, 'will not open');
     }
     return false;
 }
@@ -401,107 +297,4 @@ function* walkBeside(w: Walk, door: Point): Op<boolean> {
         if (q && adjacent(posOf(q), door)) return true;
     }
     return false;
-}
-
-/** The reason an interim send carries, so a reader of the sends tells a long leg's hops from its waypoints. */
-export const INTERIM_REASON = 'walk toward';
-export function* sendWalk(to: Point, toward?: Point, noHopTile = false): Op<void> {
-    // A walk the client refuses shows as no movement, which the leg's wait reports.
-    const reason = toward
-        ? `${INTERIM_REASON} (${toward.x}, ${toward.z}) via (${to.x}, ${to.z})`
-        : `walk to (${to.x}, ${to.z})${noHopTile ? ', no hop tile' : ''}`;
-    yield* send({ type: 'walkTo', x: to.x, z: to.z, running: true, reason });
-}
-
-/**
- * What the state after a click says of a bot that a move has put on `w.landing`. The move's script may go on holding it
- * there (rocks climbed: 3 ticks), and the server drops each click in that time, which only a refusal tells: `again`, up
- * to LANDING_REPEATS times. A bot with no way of its own is then walked back to whoever hits it (auto-retaliate), and its
- * first step does not tell whose it is: `moved`, for a new plan from there. Under attack also with no refusal seen: the
- * client shows none on a tick the bot moves, so a hold of one tick can end in a step back that hides its dropped click.
- */
-function offLanding(w: Walk, rejected: number, s: BotWorldState): 'again' | 'moved' | undefined {
-    const l = w.landing;
-    if (!l || !s.player) return undefined;
-    const refused = (s.opFeedback?.opRejectedCount ?? 0) > rejected;
-    if (chebyshev(posOf(s.player), l.at) > 0) {
-        w.landing = undefined;
-        return l.refused || isAttacked(s) ? 'moved' : undefined;
-    }
-    if (!refused) return undefined;
-    l.refused = true;
-    if (l.repeats >= LANDING_REPEATS || s.dialog.isOpen || s.interface.isOpen) return undefined;
-    l.repeats++;
-    return 'again';
-}
-
-/**
- * Waits a tick at a time until the bot is within `tolerance` of `to`, has not moved for STOPPED_TICKS,
- * or has had LEG_SLACK times the ticks running there takes (at least MIN_LEG_TICKS), within the walk's budget.
- * Like upstream it judges only the states after the send, never the one it was sent on: a leg re-sent
- * to a waypoint already passed takes a tick, in which the bot carries on along its last walk. One tick
- * per wait, so the stop can compare positions; the guards act at every one. Before each it steps the run's carried item
- * actions (ActionContext.carry): the one place a walk waits with no loc or NPC interaction pending that they would cancel.
- * A standstill while a carried cast holds the bot is not a stop, nor one in which a move's script does (offLanding): the
- * click is sent again, and the leg counts from there. `replan`: the leg ended on the first step off such a landing.
- */
-export function* awaitLeg(
-    w: Walk,
-    to: Point,
-    tolerance: number,
-    /** Ends the leg the tick it holds: a waypoint leg's, never a door approach's, which would read it as out of reach. */
-    cut?: (s: BotWorldState) => boolean,
-): Op<{ arrived: boolean; state: BotWorldState; replan?: boolean }> {
-    let start = w.ctx.state();
-    if (!start.player) return { arrived: false, state: start };
-    let last = posOf(start.player);
-    const legTicks = Math.max(
-        MIN_LEG_TICKS,
-        Math.ceil(Math.ceil(chebyshev(last, to) / RUN_TILES_PER_TICK) * LEG_SLACK),
-    );
-    let lastMoveTick = start.tick;
-    let heldTicks = 0;
-    let before = last;
-    // The leg's click has just been sent.
-    w.ctx.carry?.walked();
-    for (;;) {
-        const at = w.ctx.state().player;
-        if (w.ctx.carry) {
-            const here = at ? posOf(at) : last;
-            yield* w.ctx.carry.step(w.ctx, {
-                to,
-                at: here,
-                from: before,
-                tiles: chebyshev(here, to),
-                since: w.ctx.state().tick - start.tick,
-            });
-            before = here;
-        }
-        const s = (yield* wait(`walk to (${to.x}, ${to.z})`, () => false, allowed(w, 1))).state;
-        const p = s.player;
-        if (p && (p.worldX !== last.x || p.worldZ !== last.z)) {
-            w.before = last;
-            last = posOf(p);
-            lastMoveTick = s.tick;
-        } else if (w.ctx.carry?.holds(s)) {
-            // Not stopped: the bot runs on when the cast's hold ends, and a click sent in it would be refused.
-            lastMoveTick = s.tick;
-            heldTicks++;
-        }
-        const landing = offLanding(w, start.opFeedback?.opRejectedCount ?? 0, s);
-        // The next click would be refused in a cast's hold, and the bot runs on toward `to` meanwhile:
-        // the leg ends the few tiles of `tolerance` later at most.
-        if (p && chebyshev(posOf(p), to) <= tolerance && !w.ctx.carry?.busy(s)) return { arrived: true, state: s };
-        if (landing === 'moved') return { arrived: false, state: s, replan: true };
-        if (landing === 'again' && !cut?.(s) && !outOfTime(w, s)) {
-            yield* sendWalk(to);
-            w.ctx.carry?.walked();
-            start = s;
-            lastMoveTick = s.tick;
-            heldTicks = 0;
-            continue;
-        }
-        const stopped = s.tick - lastMoveTick >= STOPPED_TICKS || s.tick - start.tick - heldTicks >= legTicks;
-        if (cut?.(s) || stopped || outOfTime(w, s)) return { arrived: false, state: s };
-    }
 }

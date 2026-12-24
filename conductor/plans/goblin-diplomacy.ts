@@ -10,6 +10,7 @@
 import {
     all,
     any,
+    begun,
     type Cond,
     fight,
     get,
@@ -77,7 +78,7 @@ export default questSteps(ID, {
         // orange mail and ends early, which is fine).
         talk('generals-pick', GENERALS, [on, allColours], { ch: ['pick an armour colour'], skip: 6 }),
         talk('turnin-dyed', GENERALS, [on, any(orange.some, blue.some)], { skip: 6 }),
-        talk('start', who(/Bartender/, [3045, 3257, 3, 0]), [v => v.quest(ID) === 'none', allColours], {
+        talk('start', who(/Bartender/, [3045, 3257, 3, 0]), [not(begun(ID)), allColours], {
             ch: ['Not very busy'],
         }),
         mix('dye-orange', 'Orange dye', 'Goblin mail', 'Orange goblin mail', ['Orange dye', 'Goblin mail']),

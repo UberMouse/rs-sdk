@@ -1,22 +1,21 @@
 // The routes' repeat-failure ledger, conductor/runs/<bot>/route-failures.json: each route's LegFailure records by row
-// name, so a route rerun as it is refuses a leg that failed the same way REPEAT_FAILURES times (lib/route.ts). It
+// name, so a route rerun as it is refuses a leg that failed the same way REPEAT_FAILURES times (lib/leg-failures.ts). It
 // outlives the process on purpose: the task-runner reruns a failed route with the identical command.
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { TASKS_DIR } from './catalog';
 import { REPO_ROOT } from './env';
-import { type FailureLedger, type Leg, type LegFailure, type LegSpec, legTarget } from './route';
+import { replaceFile } from './kept-file';
+import { type FailureLedger, type LegFailure } from './leg-failures';
+import { type Leg, type LegSpec, legTarget } from './route';
 import { runsDir } from './run-cli';
 import { errMessage } from './util';
 
 /** What the file holds: route name, then row name, to its record. */
-export type RouteFailuresFile = Record<string, Record<string, LegFailure>>;
+type RouteFailuresFile = Record<string, Record<string, LegFailure>>;
 
 export const routeFailuresPath = (bot: string): string => join(runsDir(bot), 'route-failures.json');
-
-/** Where a write goes before its rename: the same directory, as a rename across file systems is not atomic. */
-export const routeFailuresTemp = (path: string): string => `${path}.tmp`;
 
 /** The file's records; a missing file is empty, an unreadable one empty with the reason (`warning`). */
 export function readRouteFailures(path: string): { file: RouteFailuresFile; warning?: string } {
@@ -31,25 +30,9 @@ export function readRouteFailures(path: string): { file: RouteFailuresFile; warn
     }
 }
 
-/**
- * Replaces the file whole: the JSON goes to a temp file that is then renamed over it, so a reader sees the previous
- * ledger or this one, never part of one. Throws when it cannot (runRoute keeps that as a warning).
- */
-export function writeRouteFailures(path: string, file: RouteFailuresFile): void {
-    const tmp = routeFailuresTemp(path);
-    mkdirSync(dirname(path), { recursive: true });
-    try {
-        writeFileSync(tmp, `${JSON.stringify(file, null, 1)}\n`);
-        renameSync(tmp, path);
-    } catch (e) {
-        try {
-            rmSync(tmp, { force: true });
-        } catch {
-            // the write's own error is the one to report
-        }
-        throw e;
-    }
-}
+/** Throws when it cannot (runRoute keeps that as a warning). */
+export const writeRouteFailures = (path: string, file: RouteFailuresFile): void =>
+    replaceFile(path, `${JSON.stringify(file, null, 1)}\n`);
 
 /**
  * One route's ledger over the file: its records as read now, and a `set` that re-reads the file (keeping the other

@@ -14,6 +14,7 @@ import { type Move, nearestWay } from '../../lib/walk-graph';
 import { WORLD } from '../../lib/world-index';
 import { walking } from '../react';
 import { world } from '../world';
+import { returned } from './harness';
 
 const DBROW = new URL(
     '../../../server/content/scripts/skill_thieving/configs/doors/locked_door.dbrow',
@@ -61,9 +62,8 @@ async function pick(answers: ('fail' | 'manage' | 'trap' | 'unlocked')[], hp = 9
             },
         },
     );
-    const run = await interpret(cross({ ...OP_ALONE, state: () => driver.state() }, move), { driver });
-    if (run.kind !== 'returned') throw new Error(`cross did not return: ${JSON.stringify(run)}`);
-    return { result: run.value, picks };
+    const result = await returned(cross({ ...OP_ALONE, state: () => driver.state() }, move), driver);
+    return { result, picks };
 }
 
 describe('picking a locked door', () => {

@@ -1,5 +1,5 @@
+import type { LogEvent } from '../../lib/run-logs';
 import { describe, expect, test } from 'bun:test';
-import type { LogEvent } from '../../lib/run-watchdog';
 import {
     addRun,
     emptyShare,

@@ -61,6 +61,8 @@ interface Trip {
     chased?: { by: string; until: number };
     /** What the runs before left on or on its way off. */
     owed?: OwedPrayer[];
+    /** The process has just started: what is on was found on. */
+    restarted?: boolean;
     /** What a send does; default as the server. */
     react?: React;
     /** The ticks the client refuses a bite on. */
@@ -128,6 +130,8 @@ const late =
         const now = react(a, s);
         return now && a.type === 'togglePrayer' ? st => (st.tick < s.tick + lag ? { ...st } : now(st)) : now;
     };
+/** Magic's clicks are lost, all others land. */
+const noMagic: React = (a, s) => (a.type === 'togglePrayer' && a.prayerIndex === MAGIC ? undefined : react(a, s));
 /** A server that takes no prayer click. */
 const deaf: React = (a, s) => (a.type === 'togglePrayer' ? undefined : consume(a, s));
 const go = async (t: Trip, length = (t.path ?? IN).length - 1) => {
@@ -185,6 +189,7 @@ const go = async (t: Trip, length = (t.path ?? IN).length - 1) => {
         stops: [],
         ways: [t.way ?? WAY],
         ...(t.owed && { owedPrayers: t.owed, prayersGoOn: true }),
+        ...(t.restarted && { runStart: { pending: true } }),
     });
     if (t.owed) for (let i = 0; i < 4; i++) await driver.nextTick();
     return { sent, shown, result, steps, prayers: driver.state().prayers.activePrayers };
@@ -262,7 +267,6 @@ describe('the prayer of a way', () => {
                         if (bare.length > lag || left)
                             out.push([lag, by, owed.found ?? false, until, bare.length, left]);
                     }
-        if (process.env.SHOW) console.log(JSON.stringify(out));
         expect(out).toEqual([]);
     });
 
@@ -280,7 +284,9 @@ describe('the prayer of a way', () => {
                         const chased = { by: 'Black demon', until };
                         const r = await go({ path, chased, on: [MELEE], owed: [owed], react: late(lag) });
                         const left = PRAYERS.filter((_, i) => r.prayers[i]);
-                        if (left.length > 0) out.push([lag, inside, owed.found ?? false, until, left]);
+                        // The way's click has it off: no click of its own, which would switch it on again.
+                        const back = r.shown.filter(s => s.tick >= 10 + lag && prayerActive(s, MELEE)).length;
+                        if (left.length + back > 0) out.push([lag, inside, owed.found ?? false, until, left, back]);
                     }
         expect(out).toEqual([]);
     });
@@ -309,6 +315,68 @@ describe('the prayer of a way', () => {
                     expect([lag, off, until, bare.map(s => s.tick)]).toEqual([lag, off, until, [off]]);
                     expect(r.prayers.some(Boolean)).toBe(false);
                 }
+    });
+
+    test('its click has another off that a flick was still switching on: that one is not clicked on again', async () => {
+        const path = [
+            { x: 2873, z: 3591 },
+            ...Array.from({ length: 15 }, (_, i) => ({ x: 2873 - 2 * i, z: 3600 })),
+            ...Array.from({ length: 10 }, () => ({ x: 2840, z: 3597 })),
+        ];
+        const owed: OwedPrayer[] = [{ name: 'Protect from Melee', at: 0, offs: 0, mixed: true, shields: true }];
+        for (const lag of LAGS)
+            for (const until of [1, 2]) {
+                const chased = { by: 'Black demon', until };
+                const r = await go({ path, way: THROWER_TROLLS_WAY, chased, on: [MELEE], owed, react: late(lag) });
+                const sent = clicks(r).map(c => c.what);
+                expect([lag, until, sent]).toEqual([
+                    lag,
+                    until,
+                    ['Protect from Missiles on', 'Protect from Missiles off'],
+                ]);
+            }
+    });
+
+    test('a process that starts again in the stretch leaves its prayer on, and goes straight over another', async () => {
+        const path = [...Array.from({ length: 12 }, () => ({ x: 2905, z: 9801 })), ...IN.slice(26)];
+        for (const lag of LAGS)
+            for (const until of [0, 99])
+                for (const on of [MAGIC, MELEE]) {
+                    const owed: OwedPrayer[] = [{ name: PRAYERS[on]!, at: -3, offs: 0, found: true, attackedAt: 0 }];
+                    const chased = { by: 'Blue dragon', until };
+                    const r = await go({ path, chased, on: [on], owed, restarted: true, react: late(lag) });
+                    const bare = r.shown.filter(s => s.tick < 12 && !prayerActive(s, MAGIC)).length;
+                    // `shown` begins with tick 1: the click of the first tick shows there at the earliest.
+                    expect([lag, until, PRAYERS[on], bare]).toEqual([
+                        lag,
+                        until,
+                        PRAYERS[on],
+                        on === MAGIC ? 0 : lag - 1,
+                    ]);
+                }
+    });
+
+    describe('that does not come', () => {
+        for (const [why, how] of [
+            ['too few points for it', { points: 3 }],
+            ['its clicks are lost', { react: noMagic }],
+        ] as const)
+            test(`${why}: the cover brought along stays while it stops what attacks, and goes off after that`, async () => {
+                for (const owed of [shield, found]) {
+                    const chased = { by: 'Black demon', until: 24 };
+                    const r = await go({ path: OUT, chased, on: [MELEE], owed: [owed], ...how });
+                    const off = clicks(r).filter(c => c.what === 'Protect from Melee off');
+                    expect([owed.found ?? false, off.length]).toEqual([owed.found ?? false, 1]);
+                    expect(off[0]!.tick).toBeGreaterThanOrEqual(24);
+                    expect(r.prayers.some(Boolean)).toBe(false);
+                }
+            });
+
+        test('a cover that stops nothing there goes off at once', async () => {
+            const chased = { by: 'Infernal Mage', until: 30 };
+            const r = await go({ path: OUT, chased, on: [MELEE], owed: [shield], points: 3 });
+            expect(clicks(r)[0]).toEqual({ tick: 0, what: 'Protect from Melee off' });
+        });
     });
 
     test('one a fight left on and a corner of the stretch took over goes off by one click', async () => {

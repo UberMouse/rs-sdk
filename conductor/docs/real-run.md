@@ -216,8 +216,8 @@ Read from the import closure of `run-task.ts`, `supervise.ts` and every task, ro
 | What                                                               | On a remote server                                                                                                           |
 | ------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
 | `/status` (supervisor, lease check, log-out, tick length)          | asked of the bot's own gateway (`gatewayOrigin`), never of the game server                                                   |
-| Save before each leg (management port)                             | skipped: no replay, shadow or load of a leg from this run                                                                    |
-| `save.ts`, `load.ts`, `shadow.ts`, `library.ts`, `supply-audit.ts` | no use; the route does not call them                                                                                         |
+| Save before each leg (management port)                             | skipped: no replay or load of a leg from this run                                                                    |
+| `save.ts`, `load.ts`, `library.ts`, `supply-audit.ts` | no use; the route does not call them                                                                                         |
 | Playtime                                                           | in the `.sav` only. Here: the `ticks` of the `LEG` lines, which miss logins and the waits between runs                       |
 | Iron Man status (`/api/ironman`)                                   | asked of the game server. An answer from its database, given while the bot is logged out, counts as none: `ironman-not-live` |
 | World panel of `plan-view.ts`                                      | empty unless the server has its feed on                                                                                      |

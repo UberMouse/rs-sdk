@@ -20,7 +20,7 @@
 //   (refused with `oneWay`, where the script turns that side away: the castle crumbly wall,
 //   skill_agility/scripts/shortcuts.rs2:6), but a `to` is the checked move's landing, so it is jumped to from that
 //   side only; for a stand, one level with the loc on the side's axis counts as on that side, as the scan names
-//   `<` and `<=` alike (sources/gate-scan.ts sideOf). A quest window is never crossed (its wall stays walled), and
+//   `<` and `<=` alike (sources/gate-walker.ts sideOf). A quest window is never crossed (its wall stays walled), and
 //   a gate on a connector's loc tile and op puts its requirements on that connector's edges;
 // - a transport (World.transports) from its boarding npc's or loc's tile, and from each neighbour that can
 //   step onto it (any neighbour when the tile itself is blocked), to its landing;
@@ -204,7 +204,7 @@ export const actName = ({ act }: Pick<Crossing, 'act'>): string => {
 const sameTile = (a: Tile, b: Tile): boolean => a.level === b.level && a.x === b.x && a.z === b.z;
 export const coord = (t: Tile): string => `(${t.x}, ${t.z}${t.level ? `, ${t.level}` : ''})`;
 /** A gate row as the fill's skipped rows name it. */
-export const gateName = (g: Pick<Gate, 'trigger' | 'loc' | 'tile'>): string => `${g.trigger} ${g.loc} ${coord(g.tile)}`;
+const gateName = (g: Pick<Gate, 'trigger' | 'loc' | 'tile'>): string => `${g.trigger} ${g.loc} ${coord(g.tile)}`;
 /** The fill's skipped line for a gate row on an object that has no `to`, `landings` or `opens`. */
 export const noLandingLine = (g: Pick<Gate, 'trigger' | 'loc' | 'tile'>): string =>
     `${gateName(g)}: a gate row with no derived landing`;

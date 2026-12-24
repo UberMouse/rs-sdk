@@ -1,4 +1,4 @@
-// Fresh Iron Man, part 5 (speedrun-route.md legs 33-36): Ranged 40, Nature Spirit, Crafting 99 on the temple of Mort'ton (Entrana glass is its fallback) and Ranged 99 on the ghasts (Prayer 89
+// Fresh Iron Man, part 5 (legs 33-36): Ranged 40, Nature Spirit, Crafting 99 on the temple of Mort'ton (Entrana glass is its fallback) and Ranged 99 on the ghasts (Prayer 89
 // with them; the rest comes after Slayer, part 8). It starts in Zanaris, with part 4's
 // Dragon dagger, bow and coins. maxTicks about 1.5-2x the measured or estimated figure.
 import { PLAIN_FOOD } from '@conductor/lib/food';
@@ -15,7 +15,7 @@ import { ironmanGlassDone } from '@conductor/plans/entrana-glass-ironman';
 import { MORTTON_COINS, MORTTON_DEAD_ENDS } from '@conductor/plans/mortton-temple';
 import { diaryRead } from '@conductor/plans/serum-diary';
 import bank from '@conductor/tasks/bank';
-import { inEntranaBounds } from '@conductor/tasks/crafting';
+import { inEntranaBounds } from '@conductor/tasks/crafting/glass';
 import travel from '@conductor/tasks/travel';
 import { GHOSTSPEAK, STARTER_BOW } from '@conductor/plans/lib/named';
 
@@ -145,8 +145,8 @@ export default defineRoute({
             restartsOnDeath: 2,
             maxTicks: 16_000, // measured 7,771 from Crafting 82 and no Ashes
         },
-        // Ranged 40 to 99 on the ghasts (8,690 ticks measured). Where other players have the Bone Yard, part 8 comes back to
-        // the ghasts for the rest of Prayer (leg ghast-prayer).
+        // Ranged 40 to 99 on the ghasts (8,690 ticks measured). Part 8 comes back to the ghasts for the
+        // rest of Prayer (leg ghast-prayer).
         {
             name: 'ghast-ranged',
             plan: 'ghast-ranged',

@@ -4,23 +4,18 @@
 // opened on every path that leaves it open (a bailout, a refused click, a cancel). The dialog guard leaves
 // a skill make menu alone (isSkillMenu).
 import { resolveSkillDialogProduct, skillDialogProductLabels } from '../../sdk/action-quantity';
-import type { ActionResult, BotAction, BotWorldState } from '../../sdk/types';
-import { type Op, send, wait } from '../core/op';
+import type { BotAction, BotWorldState } from '../../sdk/types';
+import { type Op, wait } from '../core/op';
 import { countItems, findSkill } from '../lib/util';
 import type { ActionContext, Failure } from './context';
 import { isSkillMenu } from './dismiss';
-import { dialogSince, messageCursor, messageSince } from './messages';
+import { messageCursor, type Refusal, refusalSince } from './messages';
+import { trySend } from './send';
 
 /** Ticks a closeModal gets to take the menu away. */
 export const MENU_CLOSE_TICKS = 5;
 
-/**
- * A game message since the op began matching `pattern` (with `dialogs`, a dialog page too) ends a wait as
- * failure `reason`, with `message` or else the text.
- */
-export type Refusal<R extends string> = { reason: R; pattern: RegExp; dialogs?: boolean; message?: string };
-
-export type SkillMenuSpec<R extends string> = {
+type SkillMenuSpec<R extends string> = {
     /** The skill whose XP (and base level) the op watches. */
     skill: string;
     /** "<name> menu" labels the wait for the menu, and "No <name> product matched" a missing product. */
@@ -51,7 +46,7 @@ export type SkillMenuSpec<R extends string> = {
     batch?: { input: RegExp; target: number; label: string; stallTicks: number };
 };
 
-export type SkillMenuResult<R extends string> =
+type SkillMenuResult<R extends string> =
     | { ok: true; xpGained: number; chosen: string; state: BotWorldState }
     | Failure<R | 'no-menu' | 'no-product' | 'send-failed' | 'timeout'>;
 
@@ -59,9 +54,9 @@ export type SkillMenuResult<R extends string> =
 const label = (text: string) => text.replaceAll('\\n', '').trim();
 
 /** Closes the open modal and waits (bounded) for the menu to go; the caller checks whether it did. */
-function* closeMenu(name: string): Op<ActionResult> {
-    const sent = yield* send({ type: 'closeModal', reason: `close ${name}` });
-    if (sent.success) yield* wait(`${name} closed`, st => !isSkillMenu(st.dialog), MENU_CLOSE_TICKS);
+function* closeMenu(name: string): Op<{ ok: true } | Failure<'send-failed'>> {
+    const sent = yield* trySend({ type: 'closeModal', reason: `close ${name}` });
+    if (sent.ok) yield* wait(`${name} closed`, st => !isSkillMenu(st.dialog), MENU_CLOSE_TICKS);
     return sent;
 }
 
@@ -76,19 +71,13 @@ export function* skillMenu<R extends string>(
     const xpBefore = xpOf(s);
     const cursor = messageCursor(s);
     const closeName = spec.closeName ?? 'make menu';
-    const refusal = (refusals: Refusal<R>[], st: BotWorldState): Failure<R> | null => {
-        for (const r of refusals) {
-            const text = messageSince(st, cursor, r.pattern) ?? (r.dialogs ? dialogSince(st, cursor, r.pattern) : null);
-            if (text) return { ok: false, reason: r.reason, message: r.message ?? text };
-        }
-        return null;
-    };
+    const refusal = (refusals: Refusal<R>[], st: BotWorldState) => refusalSince(st, cursor, refusals);
 
     // A menu already open would satisfy the wait below on the send tick, and the click would answer
     // whatever it is for: take it away first.
     if (isSkillMenu(s.dialog)) {
         const closed = yield* closeMenu(closeName);
-        if (!closed.success) return { ok: false, reason: 'send-failed', message: closed.message };
+        if (!closed.ok) return closed;
         if (isSkillMenu(ctx.state().dialog))
             return { ok: false, reason: 'timeout', message: 'A make menu was already open and would not close' };
     }
@@ -100,8 +89,8 @@ export function* skillMenu<R extends string>(
             const failed = yield* spec.open();
             if (failed) return failed;
         } else {
-            const sent = yield* send(spec.open);
-            if (!sent.success) return { ok: false, reason: 'send-failed', message: sent.message };
+            const sent = yield* trySend(spec.open);
+            if (!sent.ok) return sent;
         }
         opened = true;
         const menu = yield* wait(
@@ -133,16 +122,16 @@ export function* skillMenu<R extends string>(
             ? options.slice(Math.max(0, at - 3), at).find(o => button.pattern.test(label(o.text)))
             : choice;
         if (!pick) return { ok: false, reason: 'no-product', message: `No "${button?.name}" button for "${chosen}"` };
-        const click = yield* send({
+        const click = yield* trySend({
             type: 'clickDialogOption',
             optionIndex: pick.index,
             reason: spec.clickReason(chosen),
         });
-        if (!click.success) return { ok: false, reason: 'send-failed', message: click.message };
+        if (!click.ok) return click;
         clicked = true;
         if (spec.count) {
-            const count = yield* send({ type: 'submitCountDialog', ...spec.count });
-            if (!count.success) return { ok: false, reason: 'send-failed', message: count.message };
+            const count = yield* trySend({ type: 'submitCountDialog', ...spec.count });
+            if (!count.ok) return count;
         }
 
         const first = yield* wait(

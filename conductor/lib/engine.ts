@@ -55,8 +55,8 @@ import {
 } from './task';
 import { isLowHp } from './threat';
 import { distance, errMessage, INVENTORY_SLOTS, mapCounter, totalXp, xpGainedSince } from './util';
-import { LANDING_TICKS, type Way, WAY_PRAYER, wayGuards } from './way';
-import { DEFAULT_STUCK_AFTER_MS, taskStuckWindowMs } from './watchdog';
+import { LANDING_TICKS, type Way, WAY_PRAYER, wayGuards, wayPrayerAt } from './way';
+import { DEFAULT_STUCK_AFTER_MS, taskStuckWindowMs } from './stuck-window';
 
 /** The client must publish a new tick within this long, else the run is `stuck`. */
 /** How a refusal by a task's preflight (or its params) starts the result's reason; the plan runner matches on it. */
@@ -74,7 +74,7 @@ const MAX_IDLE_LOOPS = 20;
  * task's longest legitimate silence (minutes), while such a loop spins hundreds of times a tick.
  */
 export const MAX_NO_EFFECT_STEPS = 50;
-export { DEFAULT_STUCK_AFTER_MS } from './watchdog';
+export { DEFAULT_STUCK_AFTER_MS } from './stuck-window';
 export const DEFAULT_STEP_TIMEOUT_MS = 120_000;
 const DEFAULT_PROGRESS_EVERY_MS = 30_000;
 /**
@@ -1079,10 +1079,12 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
 
     /**
      * Of the prayers on in `s`, those the opening step switches off. Under attack a protection stays, and the rest are not waited
-     * for where the plan has them in hand (`owed`): its guard clicks them off beside whatever the run does.
+     * for where the plan has them in hand (`owed`): its guard clicks them off beside whatever the run does. In a dangerous stretch
+     * a protection stays too: it is the stretch's own, or the way clicks that one over it.
      */
     const leftoverPrayers = (s: BotWorldState): string[] => {
-        const found = PRAYERS.filter((_, i) => prayerActive(s, i));
+        const inStretch = !!opts.ways?.length && wayPrayerAt(s) !== null;
+        const found = PRAYERS.filter((n, i) => prayerActive(s, i) && !(inStretch && isProtect(n)));
         if (!isAttacked(s)) return found;
         const inHand = owed.left(s).flatMap(o => (o.kept || o.found ? [] : [o.name]));
         return found.filter(n => !isProtect(n) && !inHand.includes(n));

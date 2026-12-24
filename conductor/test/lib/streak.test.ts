@@ -4,7 +4,7 @@ import { ticks } from '../../core/op';
 import { failStreak, type FailStreak, type PhraseStreak } from '../../lib/streak';
 import { type Counter, defineTask, type Step } from '../../lib/task';
 import { TICK_MS } from '../../lib/util';
-import { assertWindowCovers, failStreakTicks, stuckWindowMs, taskStuckWindowMs } from '../../lib/watchdog';
+import { assertWindowCovers, failStreakTicks, stuckWindowMs, taskStuckWindowMs } from '../../lib/stuck-window';
 import { runDef } from '../engine/harness';
 import { timeline } from '../world';
 

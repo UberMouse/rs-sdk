@@ -2,7 +2,7 @@
 // world index (lib/world-index.ts, `World.connectors`, which wiki/world/sources/connectors.ts reads from the scripts:
 // each row's landing and its `source` line). The pathfinder only routes inside one plane; a walk across planes goes
 // to a connector's `stand` tile, climbs it (actions/climb.ts) and goes on from its landing. Which connectors, in
-// which order, is planConnectors: the climbs of the shortest way over the world index's graph (lib/walk-graph.ts).
+// which order, is the plan's (lib/walk-graph.ts planWay).
 //
 // The table keeps the generated rows a walk can use (`leftOut` below says why the others are not), one per loc,
 // direction and landing, and lays the curated facts the scripts do not give over them: a readable name and a hazard
@@ -14,8 +14,6 @@
 // those (UNDERGROUND_AREAS names each) are drawn at the surface's x with z + 6400 on level 0, and are separate
 // planes: no stairs joins the mine to the basement, and none joins the Taverley Dungeon to the mine.
 import type { Connector as Row, World } from '../../wiki/world/types';
-import { type Account, NO_ACCOUNT } from './account';
-import { nearestWay } from './walk-graph';
 import { WORLD } from './world-index';
 
 export interface Tile {
@@ -243,7 +241,7 @@ function leftOut(row: Row, world: World): string | undefined {
 }
 
 /** A generated row left out of the table, and why. */
-export interface LeftOut {
+interface LeftOut {
     row: string;
     why: string;
 }
@@ -297,23 +295,3 @@ export const LEFT_OUT: readonly LeftOut[] = BUILT.left;
 
 /** A walk chains at most this many connectors (Lumbridge ground floor to the top floor is two). */
 export const MAX_HOPS = 4;
-
-/**
- * The connectors to use, in order, to get from `from` to the plane of `to`: those of the shortest way a walk takes
- * to `to` or a tile beside it, in run ticks over the world index's graph (lib/walk-graph.ts), climbing only rows of
- * `table` and crossing only the doors `account` opens (by default only those that ask nothing). Empty when `from` is
- * already on `to`'s plane; null when no way of at most MAX_HOPS connectors leads there.
- */
-export function planConnectors(
-    from: Tile,
-    to: Tile,
-    table: readonly Connector[] = CONNECTORS,
-    account: Account = NO_ACCOUNT,
-): readonly Connector[] | null {
-    if (planeAt(from) === planeAt(to)) return [];
-    // `to` may be a loc's tile, which no step enters: a tile beside it serves, as a walk's tolerance does.
-    const near: Tile[] = [to];
-    for (let dx = -1; dx <= 1; dx++)
-        for (let dz = -1; dz <= 1; dz++) if (dx || dz) near.push({ level: to.level, x: to.x + dx, z: to.z + dz });
-    return nearestWay(from, near, { account, connectors: table, maxHops: MAX_HOPS })?.chain ?? null;
-}

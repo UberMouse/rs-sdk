@@ -1,8 +1,7 @@
 // Guards for deleting generated files: refuseSymlink (used by render.ts writeFiles) and stalePages, with the
-// Pages the wiki/npcs, wiki/shops and wiki/items generators return (they import this module rather than the
-// render graph).
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from 'fs';
-import { dirname, join } from 'path';
+// Pages the wiki/npcs, wiki/shops and wiki/items generators return.
+import { existsSync, lstatSync, readdirSync } from 'fs';
+import { join } from 'path';
 import { ROOT } from './paths';
 import { cmp } from './util';
 
@@ -15,9 +14,6 @@ export function refuseSymlink(dir: string): void {
 
 /** A folder's README.md is placed by hand, never generated, so it is never stale. */
 const README = 'README.md';
-
-/** The wiki index the npcs, shops and items generators each rewrite a section of, when it exists. */
-export const WIKI_README = 'wiki/README.md';
 
 /** What a generator would write (repo-relative path -> content) and the pages it would remove (repo-relative). */
 export interface Pages {
@@ -40,23 +36,4 @@ export function stalePages(dir: string, files: ReadonlyMap<string, string>, root
         .filter(f => f.endsWith('.md') && f !== README && !files.has(`${dir}/${f}`))
         .map(f => `${dir}/${f}`)
         .sort(cmp);
-}
-
-/** wiki/README.md as an earlier step left it in `prior`, else as on disk under `root`; undefined when neither has it. */
-export function priorReadme(prior: ReadonlyMap<string, string>, root: string = ROOT): string | undefined {
-    const file = join(root, WIKI_README);
-    return prior.get(WIKI_README) ?? (existsSync(file) ? readFileSync(file, 'utf8') : undefined);
-}
-
-/** Writes `pages.files` under `root` and removes `pages.stale`: a generator run on its own. */
-export function writePages(pages: Pages, root: string = ROOT): void {
-    for (const [p, text] of pages.files) {
-        const file = join(root, p);
-        mkdirSync(dirname(file), { recursive: true });
-        writeFileSync(file, text);
-    }
-    for (const p of pages.stale) {
-        refuseSymlink(dirname(join(root, p)));
-        unlinkSync(join(root, p));
-    }
 }

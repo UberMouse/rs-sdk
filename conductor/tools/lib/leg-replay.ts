@@ -7,7 +7,8 @@
 import { playedAs } from '../../lib/client-settings';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
-import type { Leg, LegSpec, RouteResult } from '../../lib/route';
+import type { Leg, LegSpec } from '../../lib/route';
+import type { RouteResult } from '../../lib/route-result';
 import { parseNdjson, PLAN_LOG } from '../../lib/run-logs';
 import { FILE_STAMP_PREFIX } from '../../lib/util';
 import { beforeLabel, isLegLabel, LEG_LABEL_PREFIX } from './leg-saves';

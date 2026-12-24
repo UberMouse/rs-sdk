@@ -6,7 +6,7 @@ import prayerTask from '../../tasks/prayer';
 import { isAttacked } from '../interrupts';
 import { type Phase, phase } from '../plan';
 import type { TaskResult } from '../task';
-import { foundOn, stillOwed } from '../owed-prayers';
+import { foundOn, stillOwed, wrongOn } from '../owed-prayers';
 import { FLICK_PRAYERS } from '../prayer-flick';
 import { wayPrayerAt } from '../way';
 import { endApart, runPhase } from './phase-run';
@@ -67,17 +67,21 @@ export function noteFoundPrayers(run: PlanRun): void {
 /** With no phase to follow: sees off the prayers the runs left to be switched off, attacked or not. */
 export async function dropOwedPrayers(run: PlanRun): Promise<void> {
     const s = stateOrNull(run);
-    const off = s ? stillOwed(run.owedPrayers, s).flatMap(o => (o.kept || o.found ? [] : [o.name])) : [];
+    const off = s
+        ? stillOwed(run.owedPrayers, s).flatMap(o => (o.kept || (o.found && !wrongOn(o.name, s)) ? [] : [o.name]))
+        : [];
     if (off.length > 0) await switchOff(run, off, false);
 }
 
 /**
  * A `disengage` clicks protection prayers by itself: those owed go to it as the engine's own do, switched off once nothing
- * attacks the bot. Returns those that show off and that a click may still switch on: one of its own would undo that.
+ * attacks the bot. One found on at the start is the plan's to keep, unless it is the wrong one there. Returns those that show off and that a click may still switch on: one of its own would undo that.
  */
 export function giveOwedProtections(run: PlanRun): { name: string; at: number }[] {
     const s = stateOrNull(run);
-    const protections = run.owedPrayers.filter(o => !o.kept && !o.found && FLICK_PRAYERS.some(name => name === o.name));
+    const protections = run.owedPrayers.filter(
+        o => !o.kept && (!o.found || (s !== null && wrongOn(o.name, s))) && FLICK_PRAYERS.some(name => name === o.name),
+    );
     for (const o of protections) run.ownPrayers.add(prayerIndex(o.name)!);
     run.owedPrayers = run.owedPrayers.filter(o => !protections.includes(o));
     if (!s) return [];

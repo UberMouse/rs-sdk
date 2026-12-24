@@ -11,18 +11,11 @@ import { loadRoute, loadRoutePlans } from '../lib/run-cli';
 import grailPrep from '../plans/grail-prep';
 import { MORTTON_COINS } from '../plans/mortton-temple';
 import { REPO_ROOT } from '../lib/env';
-import {
-    COINS_PREP,
-    type Leg,
-    type LegRun,
-    type LegSpec,
-    nextLeg,
-    pursePlanned,
-    routeView,
-    runRoute,
-    taskLegPlan,
-    untilOf,
-} from '../lib/route';
+import { COINS_PREP, type Leg, type LegSpec, taskLegPlan } from '../lib/route';
+import { pursePlanned, untilOf } from '../lib/route-coins';
+import { type LegRun, runRoute } from '../lib/route-run';
+import { nextLeg } from '../lib/route-start';
+import { routeView } from '../lib/route-view';
 import { memoryDeaths } from '../lib/deaths';
 import { coinsMissing } from '../lib/purse';
 import type { PlanResult } from '../lib/plan';

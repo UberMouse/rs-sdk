@@ -1,12 +1,12 @@
 import { z } from 'zod/v4';
 import type { BotWorldState, InventoryItem } from '../../sdk/types';
 import { HeldQueue, type HeldRecipe, workQueue } from '../actions/held-queue';
-import { brewPotion, cleanHerb, HERB_WAIT_TICKS } from '../actions/herblore';
-import { log } from '../core/op';
-import { failStreak } from '../lib/streak';
+import { brewPotion, type BrewResult, cleanHerb, type CleanResult, HERB_WAIT_TICKS } from '../actions/herblore';
+import { log, type Op, type Outcome } from '../core/op';
+import { failStreak, type ReasonStreak } from '../lib/streak';
 import { defineTask, type TaskContext } from '../lib/task';
 import { countItemId, findSkill } from '../lib/util';
-import { DEFAULT_WINDOW_TICKS } from '../lib/watchdog';
+import { DEFAULT_WINDOW_TICKS } from '../lib/stuck-window';
 
 /** Consecutive failed uses of one kind before the task fails. */
 const FAIL_LIMIT = 3;
@@ -296,9 +296,11 @@ function queueOf(ctx: Ctx): HeldQueue {
         ...(wants(ctx.params, 'clean') ? cleaning(herbs) : []),
     ]);
 }
+const heldOf = (s: BotWorldState, form: 'grimy' | 'clean' | 'unf') =>
+    HERBS.reduce((n, h) => n + countItemId(s, h[form]), 0);
 /** Grimy herbs, Vials of water and secondaries held: each use takes one of them, so their fall is what was made. */
 const inputs = (s: BotWorldState) => ({
-    grimy: HERBS.reduce((n, h) => n + countItemId(s, h.grimy), 0),
+    grimy: heldOf(s, 'grimy'),
     water: countItemId(s, VIAL_OF_WATER),
     secondary: Object.values(SECONDARIES).reduce((n, i) => n + countItemId(s, i.id), 0),
 });
@@ -349,11 +351,26 @@ function finishTarget(
     return undefined;
 }
 
+/** Ends a one-at-a-time use of `what`: a success is counted as `made`, a failure logged and counted as one of `many`. */
+function* counted(
+    ctx: Ctx,
+    r: CleanResult | BrewResult,
+    streak: ReasonStreak,
+    made: 'cleaned' | 'unfinished' | 'finished',
+    what: string,
+    many: string,
+): Op<Outcome> {
+    if (r.ok) {
+        ctx.memory[made] += 1;
+        return streak.clear(ctx);
+    }
+    yield* log(`${what} failed: ${r.message}`);
+    return streak.missWith(ctx, `${FAIL_LIMIT} ${many} in a row failed (${r.reason}: ${r.message})`);
+}
+
 /** What the pack still holds that the run did not use, for the done reason. */
 function leftovers(s: BotWorldState): string {
-    const grimy = HERBS.reduce((n, h) => n + countItemId(s, h.grimy), 0);
-    const clean = HERBS.reduce((n, h) => n + countItemId(s, h.clean), 0);
-    const unf = HERBS.reduce((n, h) => n + countItemId(s, h.unf), 0);
+    const [grimy, clean, unf] = [heldOf(s, 'grimy'), heldOf(s, 'clean'), heldOf(s, 'unf')];
     const parts = [
         grimy && `${grimy} grimy herbs`,
         clean && `${clean} clean herbs`,
@@ -422,13 +439,7 @@ export default defineTask({
                 const t = cleanTarget(ctx);
                 if (!t) return;
                 const r = yield* cleanHerb(ctx, t.item);
-                if (r.ok) {
-                    CLEAN_FAILS.clear(ctx);
-                    ctx.memory.cleaned += 1;
-                    return;
-                }
-                yield* log(`clean ${t.herb.key} failed: ${r.message}`);
-                return CLEAN_FAILS.missWith(ctx, `${FAIL_LIMIT} cleans in a row failed (${r.reason}: ${r.message})`);
+                return yield* counted(ctx, r, CLEAN_FAILS, 'cleaned', `clean ${t.herb.key}`, 'cleans');
             },
         },
         {
@@ -438,16 +449,8 @@ export default defineTask({
                 const t = unfinishedTarget(ctx);
                 if (!t) return;
                 const r = yield* brewPotion(ctx, t.herbItem, t.vial, t.herb.unf);
-                if (r.ok) {
-                    UNFINISHED_FAILS.clear(ctx);
-                    ctx.memory.unfinished += 1;
-                    return;
-                }
-                yield* log(`unfinished ${t.herb.key} failed: ${r.message}`);
-                return UNFINISHED_FAILS.missWith(
-                    ctx,
-                    `${FAIL_LIMIT} unfinished potions in a row failed (${r.reason}: ${r.message})`,
-                );
+                const what = `unfinished ${t.herb.key}`;
+                return yield* counted(ctx, r, UNFINISHED_FAILS, 'unfinished', what, 'unfinished potions');
             },
         },
         {
@@ -457,16 +460,8 @@ export default defineTask({
                 const t = finishTarget(ctx);
                 if (!t) return;
                 const r = yield* brewPotion(ctx, t.secItem, t.unfItem, t.recipe.product);
-                if (r.ok) {
-                    FINISH_FAILS.clear(ctx);
-                    ctx.memory.finished += 1;
-                    return;
-                }
-                yield* log(`${t.recipe.potion} failed: ${r.message}`);
-                return FINISH_FAILS.missWith(
-                    ctx,
-                    `${FAIL_LIMIT} ${t.recipe.potion}s in a row failed (${r.reason}: ${r.message})`,
-                );
+                const { potion } = t.recipe;
+                return yield* counted(ctx, r, FINISH_FAILS, 'finished', potion, `${potion}s`);
             },
         },
         {

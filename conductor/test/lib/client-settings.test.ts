@@ -9,7 +9,8 @@ import {
     routeClientRefusal,
     routeGatewayRefusal,
 } from '../../lib/client-settings';
-import { defineRoute, startRefusal } from '../../lib/route';
+import { defineRoute } from '../../lib/route';
+import { startRefusal } from '../../lib/route-result';
 
 const ON = { LITE_PUBLISH: 'tick-end', LITE_PAIR_PRAYERS: '1', LITE_LOGIN_JITTER_MS: '0' };
 const LOGIN = "[lite-runner] 'w1' logged into localhost:8888, state published at";

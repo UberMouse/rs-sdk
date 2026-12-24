@@ -3,6 +3,7 @@
 // wall-clock `t` is not (a VM suspend stretched one bank run to 5 hours of wall time for 96 ticks). A log written
 // before phase-end carried `ticks` is measured from its recordings, one with neither falls back to its wall duration
 // over the tick length and is marked inexact.
+import type { LogEvent } from '../../lib/run-logs';
 import type { BotWorldState } from '../../../sdk/types';
 import { type Recording, StateDecoder } from '../../core/drivers/recording';
 import {
@@ -14,7 +15,6 @@ import {
     type LegVerdict,
     type Sample,
 } from '../../lib/detour';
-import type { LogEvent } from '../../lib/run-watchdog';
 import { BASE_TICK_MS, logTickMs } from '../../lib/tick-rate';
 import {
     addRun,

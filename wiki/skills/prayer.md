@@ -70,6 +70,7 @@ Every ghast killed with Nature Spirit past the druid pouch pays 750 Prayer XP (2
 |---|---|---|---|
 | Att/Str 99, Dragon longsword, no prayers or potions | 32.6 (126 kills, 4,101 ticks, one bank trip) | 23.0 | [v 2026-12-22 c5rune local] |
 | Att/Str 99, Dragon dagger, no prayers or potions, Tuna for food, Prayer 92 to 99 | 34.1 (500 kills, 17,042 ticks with the way from Edgeville and 7 bank trips) | 22.0 | [v 2026-12-23 bymain local] |
+| Att/Str 99, Dragon dagger, no prayers or potions, fish for food, Prayer 90 to 99 | 31.8 (593 kills, 18,866 ticks with the way from Catherby and 7 bank trips) | 23.6 | [v 2026-12-24 yardout1 local] |
 | Att/Str 70 rising to 82, same | 37.6 (43 kills, 1,619 ticks) | 19.9 | [v 2026-12-22 c5rune local] |
 | Ranged 99, Magic shortbow (rapid), Rune arrows | about 29 (52 kills in the first 1,500 ticks, no bank trip or altar) | about 26 | [v 2026-12-22 c5rune local] |
 | Ranged 40 to 99, Shortbow and Iron arrows to 50 then Magic shortbow and Steel arrows (plan `ghast-prayer`) | 45.8 (216 kills, 9,897 ticks, 3 bank trips, 1 altar trip) | 16.4, with 99.5 Ranged XP/tick | [v 2026-12-22 c5rune local] |

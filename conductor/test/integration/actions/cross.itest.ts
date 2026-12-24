@@ -2,37 +2,11 @@
 // and left from the free side, and King Lathas's training ground gate without Biohazard, which is never sent Open.
 import { expect, test } from 'bun:test';
 import type { BotSDK } from '../../../../sdk/index';
-import type { ActionResult, BotAction } from '../../../../sdk/types';
-import { walkTo } from '../../../actions/walk';
-import { clearLockedDoors } from '../../../actions/walk/doors';
-import { LiveDriver } from '../../../core/drivers/live';
-import { interpret } from '../../../core/interpret';
-import { TICK_STALL_MS } from '../../../lib/engine';
-import type { Sinks } from '../../../lib/task';
+import { clearLockedDoors } from '../../../actions/walk/locked-doors';
 import { itestTimeout, withFixtureBot } from '../harness';
+import { walkOnce } from './live';
 
-const SINKS: Sinks = { event: () => {}, print: () => {}, screenshot: async () => null };
-
-/** A live driver that keeps the reason of every send. */
-class Recording extends LiveDriver {
-    readonly sent: string[] = [];
-    override async send(a: BotAction): Promise<ActionResult> {
-        this.sent.push(a.reason);
-        return super.send(a);
-    }
-}
-
-/** Runs one walkTo to (x, z) on `level`, with the SDK's collision data for routes. */
-async function walk(sdk: BotSDK, x: number, z: number, level: number) {
-    const driver = new Recording(sdk, SINKS, TICK_STALL_MS);
-    try {
-        const r = await interpret(walkTo(driver, x, z, 0, { level }), { driver });
-        if (r.kind !== 'returned') throw new Error(`walk did not return: ${JSON.stringify(r)}`);
-        return { result: r.value, sent: driver.sent };
-    } finally {
-        driver.close();
-    }
-}
+const walk = (sdk: BotSDK, x: number, z: number, level: number) => walkOnce(sdk, { x, z }, 0, { level });
 
 const LOCKED = /this door is locked/i;
 const THROUGH = /you go through the door/i;

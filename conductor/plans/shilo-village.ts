@@ -8,12 +8,13 @@
 // Temple (underground x 2880-2950): the 146 half (z>=9344) holds the rubble to the 145 half (z<9344) with the gallows (Zadimus corpse),
 // the sacks (crumpled scroll) and the loose rocks (tattered scroll). The raft table is never touched (one failed roll kills it).
 import { chebyshev } from '@conductor/lib/util';
-import { progressFlags } from '@conductor/plans/lib/quest-plan';
 import {
     all,
     any,
     begun,
+    type Cond,
     cont,
+    type Count,
     dialogOpen,
     fight,
     give,
@@ -34,17 +35,15 @@ import {
     saidLine,
     stage,
     started,
-    tally,
     talk,
+    tally,
     task,
     total,
     use,
-    who,
     wear,
+    who,
     within,
     worn,
-    type Cond,
-    type Count,
 } from '@conductor/plans/lib/quest-steps';
 import { nearNpc, px, pz } from '@conductor/plans/lib/view';
 import type combat from '@conductor/tasks/combat';
@@ -115,22 +114,25 @@ export default questSteps(ID, {
     // does) and the three Bones for the tomb doors have no source in this plan: a pack without them is refused up front.
     kit: [{ item: 'Spade' }, { item: 'Rope' }, { item: 'Chisel' }, { item: 'Dragon longsword' }],
     needs: [{ item: 'Lit candle' }, { item: 'Bronze wire' }, { item: 'Bones', count: 3 }],
-    needsUnless: v => v.quest(ID) !== 'none',
+    needsUnless: begun(ID),
     fails: { skip: 3 },
     // The quest tab, the scrolls, bones and keys of the quest in order, and the place under Shilo; the coins and food are not progress.
-    progress: v =>
-        `${progressFlags(v, ID, [
-            ['tattered', tatt.some],
-            ['crumpled', crum.some],
-            ['zadimus', zbones.some],
-            ['shard', shard.some],
-            ['key', key.some],
-            ['corpse', corpse.some],
-            ['pommel', pommel.some],
-            ['bone-beads', bbeads.some],
-            ['beads', beadsHeld.some],
-            ['berv', bervDone],
-        ])}|${temple(v) ? 'temple' : berv(v) ? 'berv-cave' : rash(v) ? 'tomb' : onIsle(v) ? 'isle' : ''}`,
+    flags: {
+        tattered: tatt.some,
+        crumpled: crum.some,
+        zadimus: zbones.some,
+        shard: shard.some,
+        key: key.some,
+        corpse: corpse.some,
+        pommel: pommel.some,
+        'bone-beads': bbeads.some,
+        beads: beadsHeld.some,
+        berv: bervDone,
+        temple,
+        'berv-cave': berv,
+        tomb: rash,
+        isle: onIsle,
+    },
     steps: [
         // Rashiliyia's undead roam the temple and attack on sight: finish them before any dialog is needed.
         fight('undead', 'Undead One', [2915, 9330, 45], [temple, undeadClose, ran('undead').lt(8)], {

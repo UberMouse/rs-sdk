@@ -12,7 +12,6 @@
 //   robe worn, Guidor (3285,3381) -> 14; Elena -> 15; King Lathas (castle, 2578,3293 level 1) -> 16.
 // Start save: lib:biohazard-start (Plague City done, East Ardougne market, a Priest gown and a Priest robe in the pack:
 // the Fancy clothes store sells both under one name, which the shop task cannot tell apart).
-// Restart-safe: gates read held items, the position and the dialog and message history, never run counts.
 import {
     all,
     any,
@@ -31,6 +30,8 @@ import {
     not,
     op,
     open,
+    posX,
+    posZ,
     questSteps,
     said,
     search,
@@ -39,22 +40,22 @@ import {
     started,
     talk,
     unsaid,
-    wear,
     use,
+    wear,
     who,
     worn,
 } from '@conductor/plans/lib/quest-steps';
-import { px, pz } from '@conductor/plans/lib/view';
+import { px } from '@conductor/plans/lib/view';
 
 const ID = 'biohazard';
 const questOn = started(ID);
-const surface: Cond = v => pz(v) < 6000;
+const surface = posZ.lt(6000);
 const xIn =
     (lo: number, hi = Infinity): Cond =>
     v =>
         px(v) >= lo && px(v) <= hi;
-const east = all(surface, xIn(2557));
-const west = all(surface, v => px(v) < 2557);
+const east = all(surface, posX.ge(2557));
+const west = all(surface, posX.lt(2557));
 
 const spokeJerico = said(/Omart is waiting for you/i);
 const fed = said(/do not seem to notice|hand full of seeds/i);

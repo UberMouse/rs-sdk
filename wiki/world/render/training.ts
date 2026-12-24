@@ -30,12 +30,12 @@ export interface TrainingData extends PageData {
     model: MethodModel;
 }
 
-export const TRAINING_DIR = 'wiki/training';
-export const TRAINING_README = `${TRAINING_DIR}/README.md`;
-export const trainingPath = (skill: Skill): string => `${TRAINING_DIR}/${skill}.md`;
+const TRAINING_DIR = 'wiki/training';
+const TRAINING_README = `${TRAINING_DIR}/README.md`;
+const trainingPath = (skill: Skill): string => `${TRAINING_DIR}/${skill}.md`;
 
 /** The level columns after a method's minimum. */
-export const LEVEL_COLUMNS = [10, 20, 30, 40, 50, 60, 70, 80, 90, 99] as const;
+const LEVEL_COLUMNS = [10, 20, 30, 40, 50, 60, 70, 80, 90, 99] as const;
 
 /** `Fishing`. */
 const skillName = (s: Skill): string => s.charAt(0).toUpperCase() + s.slice(1);

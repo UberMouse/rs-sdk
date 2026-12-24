@@ -45,7 +45,7 @@ export const prayersOff = (s: BotWorldState, p: CombatParams) =>
         n =>
             !prayerActive(s, prayerIndex(n) ?? -1) &&
             // A flicked prayer (with `flick`, all of `prayers`) reads off while its flick's on is in flight, not when it needs turning on.
-            !(p.flick !== undefined && flickInFlight(p, s.tick)),
+            !(p.flick !== undefined && flickInFlight(p, s.tick, prayerIndex(n))),
     );
 
 /** What to do about the configured prayers in this state. */

@@ -42,6 +42,42 @@ export function consume(action: BotAction, state: BotWorldState): Effect | undef
 type Tile = { x: number; z: number };
 export type React = (action: BotAction, state: BotWorldState) => Effect | undefined;
 
+/** `consume`, and what is eaten gives `heals` Hitpoints back, up to the bot's full ones. */
+export const eating =
+    (heals: number): React =>
+    (action, state) => {
+        const eaten = consume(action, state);
+        if (!eaten || action.type !== 'useInventoryItem') return eaten;
+        return s => {
+            const next = eaten(s);
+            if (next === s || !next.player) return next;
+            const { hp, maxHp } = next.player;
+            return { ...next, player: { ...next.player, hp: Math.min(maxHp, hp + heals) } };
+        };
+    };
+
+/** The first of the overhead prayers in the prayer book: Protect from Magic, Missiles and Melee. */
+const OVERHEAD = 12;
+/**
+ * A click turns round what the prayer is when it lands, and an overhead one that goes on turns the other two off. What it
+ * turned to is worked out on that tick alone and held until the script shows it: not at the send, as the two clicks of a
+ * flick are sent on one tick and the second turns round what the first made.
+ */
+export const prayerClicks: React = action => {
+    if (action.type !== 'togglePrayer') return undefined;
+    const { prayerIndex: clicked } = action;
+    let on: boolean | undefined;
+    return s => {
+        const { activePrayers } = s.prayers;
+        on ??= !activePrayers[clicked];
+        const after = activePrayers.map((was, i) =>
+            i === clicked ? on! : was && !(on && i >= OVERHEAD && clicked >= OVERHEAD),
+        );
+        if (after.every((now, i) => now === activePrayers[i])) return s;
+        return { ...s, prayers: { ...s.prayers, activePrayers: after } };
+    };
+};
+
 /** Tiles the bot runs a tick, as the server moves a running player. */
 const RUN_TILES = 2;
 
@@ -242,7 +278,7 @@ export const shopReact =
     };
 
 /** What one smithing action takes from the inventory and gives back, with the Smithing XP it pays. */
-export interface SmithyWork {
+interface SmithyWork {
     takes: { name: string; count: number }[];
     /** `count` items per action (default 1): nails come two to a bar, in one stack. */
     gives: { name: string; id: number; count?: number };

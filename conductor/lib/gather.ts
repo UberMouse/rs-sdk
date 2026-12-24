@@ -24,7 +24,7 @@ export interface GatherMemory extends BeatMemory {
 type Params = { area?: Area | undefined };
 type Ctx<P> = TaskContext<P, GatherMemory>;
 
-export interface GatherSpec<P extends Params> {
+interface GatherSpec<P extends Params> {
     /** The name of the step that takes a target. */
     step: string;
     /** A loc the bot could take now, wherever it stands (a stump or a mined-out rock is not one). */

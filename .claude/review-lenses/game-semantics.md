@@ -27,7 +27,7 @@ Does the code's model of the game match how the game and the SDK actually behave
   the guard leaves it, and the op closes it on every path that leaves it open.
 - **G5 Game time.** Waits are in ticks (`wait`/`ticks` ops) and
   sized to the action (a tree can take many ticks; a respawn longer). Timeouts exist and are not so short that
-  slow-but-normal actions fail. Tick length is in `learnings/local-server.md` (400 ms locally);
+  slow-but-normal actions fail. Tick length is in `learnings/local-server.md` (200 ms locally by default);
   ms-per-tick constants of 600 are wrong here. Level, XP and respawn data live in
   `server/content/scripts/skill_<name>/` — check a suspected requirement there before banding it.
 - **G6 State freshness.** Decisions read `ctx.state()` after the previous action settled, or

@@ -4,6 +4,7 @@ import { FISH_RESUME_WAIT_TICKS, FISH_STOPPED_TICKS, FISH_WAIT_TICKS, fish } fro
 import { TimelineDriver, type TimelineOptions } from '../../core/drivers/timeline';
 import { interpret } from '../../core/interpret';
 import { world } from '../world';
+import { runOp } from './harness';
 
 const SHRIMPS = [/^raw shrimps$/i];
 const NET = /^net$/i;
@@ -12,12 +13,8 @@ const spot = shore.build().nearbyNpcs[0]!;
 /** The spot hopped to another tile (same npc index). */
 const hopped = world().npc('Fishing spot', 3085, 3230, { index: 7, options: ['Net', 'Bait'] });
 
-async function run(states: BotWorldState[], opts: TimelineOptions = {}, resume = false) {
-    const driver = new TimelineDriver(states, opts);
-    const r = await interpret(fish(driver, spot, NET, SHRIMPS, { resume }), { driver });
-    if (r.kind !== 'returned') throw new Error(`fish did not return: ${JSON.stringify(r)}`);
-    return { result: r.value, driver };
-}
+const run = (states: BotWorldState[], opts: TimelineOptions = {}, resume = false) =>
+    runOp(states, ctx => fish(ctx, spot, NET, SHRIMPS, { resume }), opts);
 
 describe('fish', () => {
     test('sends Net on the spot and succeeds once a fish arrives', async () => {

@@ -20,6 +20,7 @@ import { bankDetourTicks } from '../../lib/walk-graph';
 import { straightPaths } from '../paths';
 import { bankReact, walking } from '../react';
 import { world } from '../world';
+import { returned } from './harness';
 
 // Port Sarim to the Lumbridge castle courtyard: about 100 run ticks on foot over the world index's graph.
 const FAR = { x: 3027, z: 3218 };
@@ -48,14 +49,13 @@ const game = (refuse = false) =>
 async function walk(first: BotWorldState, react: ReturnType<typeof game>, opts?: WalkOptions) {
     const driver = new TimelineDriver([first], { react });
     const ctx = { ...OP_ALONE, state: () => driver.state(), pathfinder: straightPaths() };
-    const run = await interpret(walkTo(ctx, DEST.x, DEST.z, 0, { spells: true, ...opts }), { driver });
-    if (run.kind !== 'returned') throw new Error(`walk did not return: ${JSON.stringify(run)}`);
+    const result = await returned(walkTo(ctx, DEST.x, DEST.z, 0, { spells: true, ...opts }), driver);
     const casts = driver.commands.flatMap(c =>
         c.type === 'send' && c.action.type === 'clickComponent' ? [c.action.reason] : [],
     );
     const logs = driver.commands.flatMap(c => (c.type === 'log' ? [c.msg] : []));
     const leftOut = driver.commands.flatMap(c => (c.type === 'log' ? (c.data?.teleportLeftOut ?? []) : []));
-    return { result: run.value as WalkResult, casts, logs, leftOut, ticks: driver.state().tick - first.tick, driver };
+    return { result, casts, logs, leftOut, ticks: driver.state().tick - first.tick, driver };
 }
 
 /** The casts of a walk that does not opt in itself (or does: `own`), the pack holding `laws` Law runes. */

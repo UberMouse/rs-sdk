@@ -28,10 +28,13 @@ const { worldX: x, worldZ: z } = world().build().player!;
 /** The tick the first fight is ended on, with its target still on the bot. */
 const ENDS = 20;
 
+/** A flick's clicks land up to 3 ticks late, its on behind its off. */
+const straddled = (_: number, what: string) => (/flick on/.test(what) ? 3 : /flick off/.test(what) ? 2 : 1);
+
 /** What is done to a prayer click, by its number: a server that is late, or that drops it (a player held by a script). */
 interface Clicks {
     lag?: (n: number, what: string, tick: number) => number;
-    drop?: (n: number) => boolean;
+    drop?: (n: number, what: string) => boolean;
 }
 interface Sent {
     tick: number;
@@ -45,7 +48,7 @@ function server(sent: Sent[], { lag = () => 1, drop = () => false }: Clicks = {}
         if (action.type !== 'togglePrayer') return consume(action, state);
         const click = ++n;
         const from = state.tick + lag(click, action.reason, state.tick);
-        if (drop(click)) return undefined;
+        if (drop(click, action.reason)) return undefined;
         return s => {
             const index = action.prayerIndex;
             const lands = s.tick >= from;
@@ -65,17 +68,19 @@ interface World {
     foe?: string;
     /** The tick from which nothing attacks the bot. */
     quiet?: number;
+    /** Attacked from the first tick, not the second. */
+    hot?: boolean;
     /** Every tick, by its number. */
     also?: (s: BotWorldState, i: number) => BotWorldState;
     on?: string[];
 }
 /** A monster on the bot from the second tick, hitting it every tick. */
-const fight = ({ foe = 'Hill giant', quiet = 400, also = s => s, on = [] }: World = {}) =>
+const fight = ({ foe = 'Hill giant', quiet = 400, hot = false, also = s => s, on = [] }: World = {}) =>
     world()
         .player({ hp: 60, maxHp: 60, combatLevel: 60 })
         .inv('Swordfish', 5, { id: 373, options: [{ text: 'Eat', opIndex: 1 }] })
         .series(200, (w, i) => {
-            const hit = i > 0 && i < quiet;
+            const hit = (hot || i > 0) && i < quiet;
             const base = w.player({ inCombat: hit, lastDamageTick: hit ? i : -1 });
             return i < quiet
                 ? base.npc(foe, x + 1, z, { index: 7, options: ['Attack'], attacking: hit, combatLevel: 28 })
@@ -268,6 +273,15 @@ describe('a fight that ends with something on the bot', () => {
             const r = await play([first([STRENGTH], false), next(leave)], {}, { lag: n => (n === 2 ? late : 1) });
             expect([late, await r.left()]).toEqual([late, []]);
         }
+        // The one sent for it later still: on again by it, long after it was seen off.
+        const r = await play(
+            [first([STRENGTH], false), next(leave)],
+            {},
+            { lag: n => (n === 2 ? 4 : n === 3 ? 5 : 1) },
+        );
+        expect(isOn(r.shown[ENDS + 5]!, STRENGTH)).toBe(false);
+        expect(isOn(r.shown[ENDS + 8]!, STRENGTH)).toBe(true);
+        expect(await r.left()).toEqual([]);
     });
 
     test("a flick's clicks still landing are counted in: one toggle more, whatever the state shows", async () => {
@@ -466,6 +480,32 @@ describe('a protection found on that does not work against what attacks', () => 
             }
     });
 
+    test('one that works is left alone in the wait for a fight to end: it is the plan’s, no flick clicks it', async () => {
+        const ends = defineTask({ ...stand(3), name: 'ends', handsOver: () => false });
+        const r = await play([next(ends)], { foe: 'Black demon', on: [MELEE], quiet: 30 });
+        expect(r.sent.filter(c => c.tick < 30 && c.what.startsWith(MELEE))).toEqual([]);
+        expect(isOn(r.shown[29]!, MELEE)).toBe(true);
+    });
+
+    test('is not put back by an escape, nor left on by a plan that ends', async () => {
+        /** Refused under attack: the plan disengages first. */
+        const calm = defineTask({ ...stand(2), name: 'calm', startInCombat: () => false });
+        const fled = await play([next(calm)], { foe: 'Infernal Mage', on: [MELEE], hot: true, quiet: 12 });
+        expect(fled.sent.map(c => c.what)).toContain(`${MAGIC} on`);
+        expect(fled.shown.flatMap((s, t) => (s && t > 12 && isOn(s, MELEE) ? [t] : []))).toEqual([]);
+        expect(await fled.left()).toEqual([]);
+        // One that works is the plan's, and stays.
+        const kept = await play([next(calm)], { foe: 'Black demon', on: [MELEE], hot: true, quiet: 12 });
+        expect(isOn(kept.shown[13]!, MELEE)).toBe(true);
+        const over = await play(
+            [next(stand(1))],
+            { foe: 'Infernal Mage', on: [MELEE], hot: true },
+            {},
+            { until: () => true },
+        );
+        expect(await over.left()).toEqual([]);
+    });
+
     test('stays while one of those that attack is stopped by it', async () => {
         const r = await play([next(stand(30))], { on: [MELEE], also: mage });
         expect(r.clicks(MELEE).filter(t => t < 30)).toEqual([]);
@@ -519,6 +559,25 @@ test('a fight that takes over what a start found on flicks it in its first tick:
         expect([lag, r.sent.find(c => /flick on/.test(c.what))?.tick]).toEqual([lag, 0]);
         expect(await r.left()).toEqual([]);
     }
+});
+
+describe("a flick's clicks that land up to 3 ticks late, its on behind its off", () => {
+    test('the wait for a fight to end does not click on what is only landing', async () => {
+        const ends = defineTask({ ...stand(1), name: 'ends', handsOver: () => false });
+        const r = await play([next(ends)], { foe: 'Black demon', quiet: 20 }, { lag: straddled });
+        expect(r.sent.filter(c => c.what === `${MELEE} on`)).toHaveLength(1);
+        expect(r.sent.filter(c => /flick/.test(c.what)).length).toBeGreaterThan(6);
+        expect(await r.left()).toEqual([]);
+    });
+
+    test('one of two whose click on is lost is switched on again beside the other, flicked every 3 ticks', async () => {
+        let ons = 0;
+        const lost = (what: string) => what === `${STRENGTH} flick on` && ++ons === 2;
+        const r = await play([first([MELEE, STRENGTH])], { foe: 'Black demon' }, { drop: (_, what) => lost(what) });
+        const off = r.shown.flatMap((s, t) => (s && t > 5 && t <= ENDS && !isOn(s, STRENGTH) ? [t] : []));
+        expect(off.length).toBeGreaterThan(0);
+        expect(off.length).toBeLessThanOrEqual(5);
+    });
 });
 
 describe('the clicks a fight leaves behind', () => {

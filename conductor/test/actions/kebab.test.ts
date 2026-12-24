@@ -4,13 +4,13 @@ import { TimelineDriver } from '../../core/drivers/timeline';
 import { interpret } from '../../core/interpret';
 import { kebabSeller, shopWorld, type SellerOptions } from '../kebab-seller';
 import { world } from '../world';
+import { returned } from './harness';
 
 async function buy(coins: number, want: number, seller: SellerOptions = {}, state = shopWorld(coins)) {
     const s = kebabSeller(seller);
     const driver = new TimelineDriver([state], { react: s.react, respond: s.respond });
-    const r = await interpret(buyKebabs(driver, 7, want, kebabMemory()), { driver });
-    if (r.kind !== 'returned') throw new Error(`buyKebabs did not return: ${JSON.stringify(r)}`);
-    return { result: r.value, driver, seller: s };
+    const result = await returned(buyKebabs(driver, 7, want, kebabMemory()), driver);
+    return { result, driver, seller: s };
 }
 
 const purse = (n: number, logs: number) => world().inv('Coins', n).inv('Logs', logs).build();

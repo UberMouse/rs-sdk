@@ -11,7 +11,7 @@ import { hpBelow, hpMissing } from './threat';
 import { exactName } from './util';
 
 /** A failed eat, as the failure text and the log line read it. */
-export type EatFailure = Extract<EatResult, { ok: false }>;
+type EatFailure = Extract<EatResult, { ok: false }>;
 
 export interface EatStepOptions<P> {
     /** The step's `when`; it must imply that `food` returns something, or the step does nothing. */
@@ -52,7 +52,7 @@ export function eatStep<P, M extends object = object>(opts: EatStepOptions<P>): 
 }
 
 /** Params of a task that eats configured food below a fraction of max HP. */
-export interface FoodParams {
+interface FoodParams {
     food: readonly string[];
     eatBelow: number;
 }
