@@ -51,6 +51,7 @@ Att/Str/Def/HP 70 with 16 lobsters died to Koschei's third form. [v 2026-10-31 q
 
 - Verified: the Draugen fights back only once attacked first; white wolves in the Draugen forest attack, and a fight with them stopped the plan at "in combat" until a wolf-fight phase was added. The `locate` task can hop toward its target across a cliff to a ledge such as (2675,3600) or (2689,3602) and fail "Route ... over the 120 allowed"; three such hops fail the run; with `step: 24` it takes the 48 tiles round the ledge. [v 2026-10-31 questw4 local] From the town's bank of the river the hints lead north along it to about (2681,3715), 132 to 168 tiles' walk from the forest: start each hunt from (2690,3630), and go round the ledge at z 3600 to (2700,3562) if it stops one. [v 2026-12-25 TuneRead's recordings, local]
 - The client shows the butterfly (npc 1280) within 15 tiles, and it was in view for more than half of a hunt that paced round it for 480 ticks: walk to the one the hint points at (`locate`'s `guise`). [v 2026-12-25 qtune1 local]
+- "The Draugen is here!" needs more than a stand within 3 tiles of the butterfly: `viking_sigil.rs2:204-211` measures from the npc its `npc_huntall` loop left active, the last attackable one within 15 tiles (`ScriptIterators.ts:264`). With an animal or a warrior that near the talisman goes on giving hints, or on the butterfly's own tile says nothing: follow it until it is away from them. [server data; v 2026-12-25 qtune1 local]
 - Every hit of the Draugen is melee: behind Protect from Melee it needs no food.
 
 ### Peer (house puzzle)

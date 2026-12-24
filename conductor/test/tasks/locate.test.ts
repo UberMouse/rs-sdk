@@ -399,6 +399,16 @@ const firstGoal = async (at: { x: number; z: number }) => {
 };
 
 describe('locate: the target in its guise', () => {
+    test('no hint on its very tile is no miss: asked again after a short wait', async () => {
+        const q: Quarry = { at: START, locates: 0 };
+        const r = await simulate(locate, {
+            params: { ...PARAMS, guise: 1280, maxHops: 5 },
+            timeline: base.npc('Butterfly', START.x, START.z, { id: 1280 }).series(60),
+            react: (a, s) => (q.locates++ < 4 ? undefined : hunt(q)(a, s)),
+        });
+        expect(r.result.reason).toStartWith('hop: "The Draugen is here! Beware!" after 5 hops');
+    });
+
     test('in view where the hint points, it is walked to itself; elsewhere it is not the one hunted', async () => {
         const [it, other] = [
             { x: START.x + 7, z: START.z + 11 },

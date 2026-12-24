@@ -26,6 +26,8 @@ export const SPAWN_WAIT_TICKS = 5;
 const HOP_RESERVE_TICKS = 2;
 /** The step covers one locate wait and one walk with room to spare. */
 const STEP_TIMEOUT_MS = 120_000;
+/** The hint comes with the next tick; on the tile of the thing hunted there may be none (viking_sigil.rs2 names no direction). */
+const ON_IT_WAIT_TICKS = 6;
 const LOCATE_FAILS = failStreak({ name: 'locateFails', limit: LOCATE_FAIL_LIMIT, worstTicks: INTERACT_WAIT_TICKS });
 // A failed hop tries up to three goals and then the long way, each walk cut at HOP_WALK_TICKS.
 const HOP_WALK_FAILS = failStreak({
@@ -249,14 +251,20 @@ export default defineTask({
                 const item = ctx.state().inventory.find(i => itemMatches(p.item, i));
                 if (!item) return { fail: missingItem(p.item, 'locate with') };
 
+                const at = ctx.state().player;
+                const onIt = ctx
+                    .state()
+                    .nearbyNpcs.some(n => n.id === p.guise && n.x === at?.worldX && n.z === at.worldZ);
                 const cursor = messageCursor(ctx.state());
                 const r = yield* interact(ctx, { kind: 'item', item }, matcher(p.option), {
                     expect: new RegExp(`${COMPASS_HINT}|(?:${p.stop})`, 'i'),
+                    ...(onIt && { waitTicks: ON_IT_WAIT_TICKS }),
                 });
                 if (!r.ok) {
                     yield* log(`${p.option} failed (${r.reason}): ${r.message}`);
                     if (r.reason === 'no-option' || r.reason === 'refused' || r.reason === 'cant-reach')
                         return { fail: `${itemLabel(p.item)} ${p.option}: ${r.message}` };
+                    if (onIt) return;
                     return LOCATE_FAILS.missWith(
                         ctx,
                         `${LOCATE_FAIL_LIMIT} locates in a row gave no hint (last ${r.reason}: ${r.message})`,
