@@ -1,0 +1,290 @@
+// Heroes' Quest for the partner account, in the Black Arm Gang; the other side of plans/heroes-quest.ts. Only the part
+// the main account needs: Achietties, Katrine, Grubor, Trobert's ID papers, into Scarface Pete's mansion in black armour,
+// the Miscellaneous key from Grip. Then he waits in the Shrimp and Parrot until the main account takes the key, opens
+// Grip's cabinet while it stands in the store room, takes the keyring Grip drops, two candlesticks from the treasure
+// room, hands one over, and gives Katrine the other.
+//
+// Up to the key it can be played days before: nothing before it needs the main account.
+// Needs what the quest asks to begin (55 quest points, Shield of Arrav in the Black Arm Gang, Dragon Slayer, Lost City,
+// Merlin's Crystal), black full helm, platebody and platelegs, and four free pack slots.
+import { partnerName } from '@conductor/lib/env';
+import { partnerItemId, sameAccount } from '@conductor/lib/partner';
+import { stageStale } from '@conductor/lib/quest-stage';
+import {
+    AT_PARROT,
+    brimhavenDeck,
+    CANDLESTICK,
+    cast,
+    heroAt,
+    onKaramja,
+    toBrimhaven,
+    holds,
+    ID,
+    KEY,
+    SLIT,
+} from '@conductor/plans/lib/heroes';
+import {
+    all,
+    any,
+    begun,
+    type Cond,
+    cont,
+    dialogOpen,
+    get,
+    inBox,
+    inv,
+    not,
+    open,
+    op,
+    questSteps,
+    ran,
+    search,
+    stage,
+    started,
+    talk,
+    task,
+    use,
+    wear,
+    who,
+    worn,
+} from '@conductor/plans/lib/quest-steps';
+import { progressFlags } from '@conductor/plans/lib/quest-plan';
+import handOver from '@conductor/tasks/hand-over';
+import journal from '@conductor/tasks/journal';
+import wait from '@conductor/tasks/wait';
+
+const MOVERS = ['achietties', 'katrine-start', 'grubor', 'trobert', 'garv', 'grip-papers', 'search-chest', 'katrine'];
+const toKatrine = heroAt('hero_started');
+const toGrubor = heroAt('hero_blackarm_gangmember_spoken');
+const toTrobert = heroAt('hero_blackarm_hq_door_unlocked');
+const toGarv = heroAt('hero_blackarm_id_papers_obtained');
+const toGrip = heroAt('hero_blackarm_mansion_unlocked');
+const deputy = heroAt('hero_blackarm_id_papers_given');
+const looted = heroAt('hero_blackarm_looted_chest');
+const rewarded = heroAt('hero_blackarm_obtained_armband');
+
+const BLACK = ['Black full helm', 'Black platebody', 'Black platelegs'];
+const dressed = all(worn(/^black full helm$/i), worn(/^black platebody$/i), worn(/^black platelegs$/i));
+const papers = inv('Id papers');
+const miscKey = holds('misc_key');
+const keyring = holds('grip_keys');
+const candlesticks = holds('petecandlestick');
+
+// Its door is at the inner end of the alley (2809-2810, 3168-3173).
+const inHideout = any(
+    inBox(2811, 2815, 3167, 3178, 0),
+    inBox(2805, 2808, 3170, 3178, 0),
+    inBox(2809, 2810, 3174, 3178, 0),
+);
+const HIDEOUT_DOOR = { on: [2811, 3170, 0] as const };
+/** North of the front door, which stands on the edge between z 3187 and 3188. */
+const inMansion = inBox(2759, 2779, 3188, 3199, 0);
+const inTreasury = inBox(2764, 2766, 3196, 3199, 0);
+const GARV_DOOR = { on: [2774, 3187, 0] as const };
+const CHEST = [2766, 3199, 0] as const;
+
+const main = (v: Parameters<Cond>[0]) => {
+    const name = partnerName();
+    return name ? v.state.nearbyPlayers.find(p => sameAccount(p.name, name)) : undefined;
+};
+const mainAtSlit: Cond = v => {
+    const p = main(v);
+    return !!p && p.x === SLIT.x && p.z === SLIT.z;
+};
+/** Grip at his post, or boxed in behind the cabinet by a guard, and in no fight: only then may he be called. */
+const gripFree: Cond = v => v.state.nearbyNpcs.some(n => n.name === 'Grip' && !n.inCombat && n.x <= 2774);
+const mayLure = all(mainAtSlit, gripFree);
+/** The main account is past the kitchen: it has the key. */
+const mainBehind: Cond = v => {
+    const p = main(v);
+    return !!p && p.x >= 2780 && p.x <= 2786 && p.z >= 3188 && p.z <= 3199;
+};
+/** The main account is where the deals are made: it has lost the key, or waits for its candlestick. */
+const mainAtParrot: Cond = v => {
+    const p = main(v);
+    return !!p && Math.max(Math.abs(p.x - AT_PARROT.x), Math.abs(p.z - AT_PARROT.z)) <= AT_PARROT.radius;
+};
+const keyringLies: Cond = v => v.state.groundItems.some(g => g.id === partnerItemId('grip_keys'));
+
+/** He is ready long before the main account, and waits ten times this. */
+const WAIT = 1500;
+const PATIENCE = 10;
+const GRIP = who('Grip', [2774, 3192, 4, 0]);
+
+const FLAGS = Object.entries({
+    katrine: toKatrine,
+    grubor: toGrubor,
+    trobert: toTrobert,
+    garv: toGarv,
+    grip: toGrip,
+    deputy,
+    looted,
+    dressed,
+    papers: papers.some,
+    key: miscKey.some,
+    keyring: keyring.some,
+    candlesticks: candlesticks.some,
+    two: candlesticks.ge(2),
+});
+
+export default questSteps(ID, {
+    name: 'heroes-quest-partner',
+    description:
+        "Heroes' Quest up to the thieves' armband in the Black Arm Gang, for the partner account of heroes-quest: the Miscellaneous key from Grip to the main account, Grip lured to his cabinet, the candlesticks, one of them handed over.",
+    until: all(rewarded, candlesticks.none),
+    fails: { skip: 6 },
+    // Each lure changes nothing in sight and is repeated until the shot falls: only their number shows the plan is not idle.
+    progress: v => `${progressFlags(v, ID, FLAGS)}|${v.runs('cabinet')}`,
+    steps: [
+        cont('dialog', dialogOpen, { skip: true }),
+        task('journal-read', journal, { quest: ID }, [started(ID), stageStale(ID, MOVERS)], { skip: 6 }),
+        talk('achietties', who('Achietties', [2903, 3510, 3, 0]), not(begun(ID)), {
+            ch: ["I'm a hero, may I apply to join", "I'll start looking for all those things"],
+        }),
+        op('off-brimhaven-deck', 'Gangplank', /Cross/, undefined, brimhavenDeck, { on: [2774, 3234, 1] }),
+        cast('to-katrine', 'varrock', any(toKatrine, all(looted, candlesticks.is(1), not(inTreasury), not(inMansion)))),
+        talk('katrine-start', who('Katrine', [3186, 3385, 4, 0]), toKatrine, {
+            ch: ['Is there any way I can get the rank of master thief'],
+        }),
+        stage(
+            [not(onKaramja), any(toGrubor, toTrobert, toGarv, toGrip, deputy, all(looted, not(candlesticks.is(1))))],
+            ...toBrimhaven,
+        ),
+        op('grubor', 'Door', 'Open', [2810, 3170, 1], toGrubor, { ...HIDEOUT_DOOR, ch: ['Four leaved clover'] }),
+        // Lost papers: he has a spare.
+        stage(
+            any(toTrobert, all(any(toGarv, toGrip), papers.none)),
+            open('hideout-in', 'Door', [2810, 3170, 1], not(inHideout), HIDEOUT_DOOR),
+            talk('trobert', who('Trobert', [2806, 3174, 3, 0]), inHideout, {
+                ch: ["So can you help me get Scarface Pete's candlesticks", 'I volunteer to undertake that mission'],
+            }),
+        ),
+        open('hideout-out', 'Door', [2811, 3170, 1], inHideout, HIDEOUT_DOOR),
+        wear('black-armour', BLACK, [any(toGarv, toGrip, deputy), not(dressed)], { skip: 3 }),
+        talk('garv', who('Garv', [2775, 3185, 3, 0]), [toGarv, papers.some, dressed]),
+        // The treasure room's door locks behind him; it opens from inside.
+        stage(
+            inTreasury,
+            stage(
+                candlesticks.none,
+                open(
+                    'chest',
+                    'Chest',
+                    [2766, 3198, 1],
+                    v =>
+                        !v.state.nearbyLocs.some(
+                            l =>
+                                l.x === CHEST[0] &&
+                                l.z === CHEST[1] &&
+                                l.optionsWithIndex.some(o => o.text === 'Search'),
+                        ),
+                    { on: CHEST },
+                ),
+                search('search-chest', 'Chest', [2766, 3198, 1], undefined, { on: CHEST }),
+            ),
+            open('treasury-out', 'Door', [2764, 3197, 1], undefined, { on: [2764, 3197, 0] }),
+        ),
+        stage(
+            [inMansion, not(inTreasury)],
+            talk('grip-papers', GRIP, [toGrip, papers.some], {
+                ch: ['So what do my duties involve', 'Anything I can do now'],
+            }),
+            task(
+                'look-for-main',
+                wait,
+                { ticks: 60 },
+                [
+                    deputy,
+                    miscKey.none,
+                    keyring.none,
+                    ran('give-key').some,
+                    mainAtParrot,
+                    v => !v.lastDone('look-for-main'),
+                ],
+                { until: not(mainAtParrot) },
+            ),
+            // The key again for a main account that lost it, or the first one when that talk was cut short.
+            talk(
+                'grip-key',
+                GRIP,
+                [
+                    deputy,
+                    miscKey.none,
+                    keyring.none,
+                    not(mainBehind),
+                    any(v => v.lastDone('look-for-main'), ran('give-key').none),
+                ],
+                {
+                    ch: ['So what do my duties involve', 'Anything I can do now'],
+                    skip: 3,
+                },
+            ),
+            stage(
+                [any(deputy, looted), candlesticks.none],
+                use('treasury-in', { id: partnerItemId('grip_keys') }, 'Door', [2763, 3197, 1], keyring.some, {
+                    on: [2764, 3197, 0],
+                }),
+                get('keyring', [2776, 3194, 8, 0], ["Grips' keyring"], keyringLies),
+                // He comes to the cabinet for six ticks each time.
+                op('cabinet', 'Cupboard', /^(Open|Search)$/, [2776, 3197, 1], mayLure, {
+                    on: [2775, 3196, 0],
+                    ch: ["He won't notice me having a quick look"],
+                    until: keyringLies,
+                    // No dialog without a Pirate Guard within 4 tiles.
+                    retry: 10,
+                }),
+                task(
+                    'wait-for-shot',
+                    wait,
+                    { ticks: 100, orFail: true },
+                    [any(miscKey.none, mainBehind), not(mainAtParrot)],
+                    {
+                        until: any(mayLure, mainAtParrot, keyringLies),
+                        skip: true,
+                    },
+                ),
+            ),
+            open(
+                'garv-out',
+                'Door',
+                [2774, 3188, 1],
+                any(all(miscKey.some, not(mainBehind)), candlesticks.some),
+                GARV_DOOR,
+            ),
+        ),
+        stage(
+            not(inMansion),
+            open(
+                'garv-in',
+                'Door',
+                [2774, 3187, 1],
+                [
+                    any(
+                        all(toGrip, papers.some),
+                        all(deputy, any(miscKey.none, mainBehind)),
+                        all(looted, candlesticks.none),
+                    ),
+                ],
+                GARV_DOOR,
+            ),
+            task(
+                'give-key',
+                handOver,
+                { area: AT_PARROT, give: [...KEY], waitTicks: WAIT },
+                [deputy, miscKey.some, candlesticks.none],
+                { retry: PATIENCE, until: mainBehind },
+            ),
+            task(
+                'give-candlestick',
+                handOver,
+                { area: AT_PARROT, give: [...CANDLESTICK], waitTicks: WAIT },
+                [looted, candlesticks.ge(2)],
+                { retry: PATIENCE },
+            ),
+            talk('katrine', who('Katrine', [3186, 3385, 4, 0]), [looted, candlesticks.is(1)], {
+                ch: ['I have a candlestick now'],
+            }),
+        ),
+    ],
+    maxIdlePhases: 30,
+});
