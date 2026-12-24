@@ -2,11 +2,11 @@ import { z } from 'zod/v4';
 import { INTERACT_WAIT_TICKS, interact } from '../actions/interaction';
 import { messageCursor, messageSince } from '../actions/messages';
 import { ROUTE_TOO_LONG, timedOutAdvancing, walkTo } from '../actions/walk';
-import { log, wait } from '../core/op';
+import { log, type Op, type Outcome, wait } from '../core/op';
 import { AreaSchema, type Area, refuseArea, returnToAreaStep, WALK_TO_AREA_SILENT_TICKS } from '../lib/area';
 import { ItemSpec, itemLabel, itemMatches, matcher, missingItem, patternParam } from '../lib/spot';
 import { failStreak } from '../lib/streak';
-import { defineTask } from '../lib/task';
+import { defineTask, type TaskContext } from '../lib/task';
 import { chebyshev } from '../lib/util';
 
 /** Locates that got no hint in a row before the task fails. */
@@ -76,10 +76,12 @@ const Params = z.object({
 });
 
 type LocateParams = z.infer<typeof Params>;
-interface Sign {
+interface Tile {
     x: number;
     z: number;
 }
+/** A direction: -1, 0 or 1 on each axis. */
+type Sign = Tile;
 interface LocateMemory {
     /** Current step per axis, in tiles. */
     stepX: number;
@@ -88,6 +90,8 @@ interface LocateMemory {
     last: Sign | null;
     relocations: number;
 }
+
+type Ctx = TaskContext<LocateParams, LocateMemory>;
 
 /** North is +z and east is +x. A hint with no compass word has no direction. */
 export function parseDirection(text: string): Sign | null {
@@ -110,11 +114,72 @@ function hopTarget(px: number, pz: number, dir: Sign, sx: number, sz: number, ar
     };
 }
 
+/** The tiles to hop to by `dir` from `from`, the first wanted most: the diagonal hop, then along one axis, in case its tile is blocked (a tree, a fence). */
+function hopGoals(from: Tile, dir: Sign, { stepX, stepZ }: LocateMemory, area: Area | undefined): Tile[] {
+    const signs = dir.x !== 0 && dir.z !== 0 ? [dir, { x: dir.x, z: 0 }, { x: 0, z: dir.z }] : [dir];
+    return signs
+        .map(sign => hopTarget(from.x, from.z, sign, stepX, stepZ, area))
+        .filter(
+            (g, i, all) => (g.x !== from.x || g.z !== from.z) && all.findIndex(h => h.x === g.x && h.z === g.z) === i,
+        );
+}
+
+const halved = (step: number) => Math.max(MIN_STEP, Math.ceil(step / 2));
+
+/**
+ * An axis whose direction flipped since the last hint overshot: its step is halved. The same direction again doubles it
+ * back toward `step`. An axis the hint dropped (0) is on the line already.
+ */
+function noteHint(m: LocateMemory, dir: Sign, step: number): void {
+    const next = (was: number, now: number, size: number) =>
+        was * now < 0 ? halved(size) : was * now > 0 ? Math.min(step, size * 2) : size;
+    if (m.last) {
+        m.stepX = next(m.last.x, dir.x, m.stepX);
+        m.stepZ = next(m.last.z, dir.z, m.stepZ);
+    }
+    m.last = dir;
+}
+
 const startOver = (m: LocateMemory, step: number) => {
     m.stepX = step;
     m.stepZ = step;
     m.last = null;
 };
+
+/**
+ * Walks to the first of `goals` a walk gets to, each on a route not much longer than the hop; when only the detour stopped
+ * them (a stream with the bridge up the bank), to the first once more by any route up to FAR_ROUTE_TILES.
+ */
+function* walkHop(ctx: Ctx, from: Tile, goals: readonly Tile[], hop: string): Op<Outcome> {
+    let lastFailure = '';
+    let detoured = false;
+    const spanTo = (goal: Tile) => chebyshev(goal, from);
+    const attempts = goals.map(goal => ({ goal, limit: 2 * spanTo(goal) + HOP_DETOUR_TILES }));
+    for (let i = 0; i <= attempts.length; i++) {
+        const last = i === attempts.length;
+        if (last && !detoured) break;
+        const { goal, limit } = last ? { goal: goals[0]!, limit: FAR_ROUTE_TILES } : attempts[i]!;
+        yield* log(`${hop} from (${from.x},${from.z}) to (${goal.x},${goal.z})${last ? ' by the long way' : ''}`);
+        const before = ctx.distanceTo(goal.x, goal.z);
+        // Within a tile of the goal is enough (it may be a tree), except for a 1-tile hop, which would never move.
+        const w = yield* walkTo(ctx, goal.x, goal.z, spanTo(goal) > 1 ? 1 : 0, {
+            maxTicks: HOP_WALK_TICKS,
+            maxRouteTiles: limit,
+            reserveTicks: HOP_RESERVE_TICKS,
+        });
+        if (w.ok || timedOutAdvancing(w, before, ctx.distanceTo(goal.x, goal.z))) {
+            HOP_WALK_FAILS.clear(ctx);
+            return;
+        }
+        lastFailure = w.message;
+        if (w.reason === 'no-path' && ROUTE_TOO_LONG.test(w.message)) detoured = true;
+        yield* log(`hop to (${goal.x},${goal.z}) failed (${w.reason}): ${w.message}`);
+    }
+    // Nowhere to go that way (water, a fence): a shorter hop next time.
+    ctx.memory.stepX = halved(ctx.memory.stepX);
+    ctx.memory.stepZ = halved(ctx.memory.stepZ);
+    return HOP_WALK_FAILS.missWith(ctx, `${HOP_WALK_FAIL_LIMIT} hops in a row could not walk (last: ${lastFailure})`);
+}
 
 export default defineTask({
     name: 'locate',
@@ -201,74 +266,15 @@ export default defineTask({
                 const dir = parseDirection(matcher(COMPASS_HINT).exec(r.effect)?.[0] ?? r.effect);
                 if (!dir) return { fail: `no compass direction in ${r.effect}` };
 
-                // A flipped axis overshot: halve its step. The same direction again: double it back toward `step`.
-                // An axis the hint dropped (0) is on the line already.
-                if (m.last) {
-                    if (m.last.x * dir.x < 0) m.stepX = Math.max(MIN_STEP, Math.ceil(m.stepX / 2));
-                    if (m.last.x * dir.x > 0) m.stepX = Math.min(p.step, m.stepX * 2);
-                    if (m.last.z * dir.z < 0) m.stepZ = Math.max(MIN_STEP, Math.ceil(m.stepZ / 2));
-                    if (m.last.z * dir.z > 0) m.stepZ = Math.min(p.step, m.stepZ * 2);
-                }
-                m.last = dir;
-
+                noteHint(m, dir, p.step);
                 const here = ctx.state().player;
                 if (!here) return;
-                // The diagonal hop first; when its tile is blocked (a tree, a fence) one axis alone may still go.
-                const goals = [
-                    hopTarget(here.worldX, here.worldZ, dir, m.stepX, m.stepZ, p.area),
-                    ...(dir.x !== 0 && dir.z !== 0
-                        ? [
-                              hopTarget(here.worldX, here.worldZ, { x: dir.x, z: 0 }, m.stepX, m.stepZ, p.area),
-                              hopTarget(here.worldX, here.worldZ, { x: 0, z: dir.z }, m.stepX, m.stepZ, p.area),
-                          ]
-                        : []),
-                ].filter(
-                    (g, i, all) =>
-                        (g.x !== here.worldX || g.z !== here.worldZ) &&
-                        all.findIndex(h => h.x === g.x && h.z === g.z) === i,
-                );
+                const from = { x: here.worldX, z: here.worldZ };
+                const goals = hopGoals(from, dir, m, p.area);
                 if (goals.length === 0)
                     return { fail: `${r.effect} points out of the area at (${here.worldX},${here.worldZ})` };
 
-                let lastFailure = '';
-                let detoured = false;
-                // Each goal on a route not much longer than the hop; when only the detour stopped them (a stream with the
-                // bridge up the bank), the first goal once more by any route up to FAR_ROUTE_TILES.
-                const attempts = goals.map(goal => ({
-                    goal,
-                    limit: 2 * chebyshev(goal, { x: here.worldX, z: here.worldZ }) + HOP_DETOUR_TILES,
-                }));
-                for (let i = 0; i <= attempts.length; i++) {
-                    const last = i === attempts.length;
-                    if (last && !detoured) break;
-                    const attempt = last ? { goal: goals[0]!, limit: FAR_ROUTE_TILES } : attempts[i]!;
-                    const { goal } = attempt;
-                    yield* log(
-                        `hop ${hops.add(0)}: ${r.effect} from (${here.worldX},${here.worldZ}) to (${goal.x},${goal.z})${last ? ' by the long way' : ''}`,
-                    );
-                    const before = ctx.distanceTo(goal.x, goal.z);
-                    // Within a tile of the goal is enough (it may be a tree), except for a 1-tile hop, which would never move.
-                    const span = chebyshev(goal, { x: here.worldX, z: here.worldZ });
-                    const w = yield* walkTo(ctx, goal.x, goal.z, span > 1 ? 1 : 0, {
-                        maxTicks: HOP_WALK_TICKS,
-                        maxRouteTiles: attempt.limit,
-                        reserveTicks: HOP_RESERVE_TICKS,
-                    });
-                    if (w.ok || timedOutAdvancing(w, before, ctx.distanceTo(goal.x, goal.z))) {
-                        HOP_WALK_FAILS.clear(ctx);
-                        return;
-                    }
-                    lastFailure = w.message;
-                    if (w.reason === 'no-path' && ROUTE_TOO_LONG.test(w.message)) detoured = true;
-                    yield* log(`hop to (${goal.x},${goal.z}) failed (${w.reason}): ${w.message}`);
-                }
-                // Nowhere to go that way (water, a fence): a shorter hop next time.
-                m.stepX = Math.max(MIN_STEP, Math.ceil(m.stepX / 2));
-                m.stepZ = Math.max(MIN_STEP, Math.ceil(m.stepZ / 2));
-                return HOP_WALK_FAILS.missWith(
-                    ctx,
-                    `${HOP_WALK_FAIL_LIMIT} hops in a row could not walk (last: ${lastFailure})`,
-                );
+                return yield* walkHop(ctx, from, goals, `hop ${hops.add(0)}: ${r.effect}`);
             },
         },
     ],

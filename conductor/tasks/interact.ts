@@ -284,6 +284,39 @@ const heldItem = (ctx: Ctx) => {
     return spec === undefined ? undefined : ctx.state().inventory.find(i => itemMatches(spec, i));
 };
 
+/**
+ * The one of `targets` to act on: the first whose op at `opIndex` may be sent, or that offers `option`; for a use the
+ * nearest NPC that has not refused it (the nearest of all when each has), or the nearest loc.
+ */
+function chooseTarget(
+    ctx: Ctx,
+    targets: readonly InteractTarget[],
+    nearest: InteractTarget,
+): InteractTarget | { fail: string } {
+    const { target, option, opIndex, allowDestructiveOption, wilderness } = ctx.params;
+    const optionRx = option === undefined ? undefined : matcher(option);
+    let chosen: InteractTarget | undefined;
+    if (opIndex !== undefined && optionRx) {
+        // The step re-checks what preflight saw: the item may arrive later, or its options may differ per stack.
+        const items = targets.flatMap(t => (t.kind === 'item' ? [t.item] : []));
+        const problems = items.map(i => opIndexProblem(i, opIndex, optionRx, allowDestructiveOption));
+        const item = items[problems.indexOf(null)];
+        if (!item) return { fail: joinProblems(problems) || 'no item' };
+        chosen = { kind: 'item', item };
+    } else if (optionRx) chosen = targets.find(t => optionsOf(t).some(o => optionRx.test(o)));
+    else if (target === 'npc')
+        chosen = targets.find(t => t.kind === 'npc' && !ctx.memory.refusedNpcs.includes(t.npc.index)) ?? nearest;
+    else chosen = targets.find(t => t.kind === 'loc');
+    if (!chosen) {
+        const offered = optionsOf(nearest).join(' | ') || '(none)';
+        return { fail: `no ${optionRx} option on ${targetName(nearest)}; it offers: ${offered}` };
+    }
+    const where = tileOf(chosen);
+    if (!wilderness && where && squareReachesWilderness(where.x, where.z, 0))
+        return { fail: `${targetName(chosen)} at (${where.x},${where.z}) is in the Wilderness` };
+    return chosen;
+}
+
 /** Answers the dialog the interaction opened with the task's `choices`; ends the run either way. */
 function* answerDialog(ctx: Ctx, said = 'the interaction was sent earlier') {
     const r = yield* converse(ctx, ctx.params.choices.map(matcher), ctx.memory.progress);
@@ -383,9 +416,7 @@ export default defineTask({
                     tile,
                     use,
                     unreachable: takeUnreachable,
-                    wilderness,
                     opIndex,
-                    allowDestructiveOption,
                     waitTicks,
                 } = ctx.params;
                 const optionRx = option === undefined ? undefined : matcher(option);
@@ -416,30 +447,8 @@ export default defineTask({
                     return;
                 }
                 MISSING.clear(ctx);
-                let opItem: InventoryItem | undefined;
-                if (opIndex !== undefined && optionRx) {
-                    // The step re-checks what preflight saw: the item may arrive later, or its options may differ per stack.
-                    const items = targets.flatMap(t => (t.kind === 'item' ? [t.item] : []));
-                    const problems = items.map(i => opIndexProblem(i, opIndex, optionRx, allowDestructiveOption));
-                    const ok = problems.findIndex(p => p === null);
-                    if (ok < 0) return { fail: joinProblems(problems) || 'no item' };
-                    opItem = items[ok];
-                }
-                const chosen = opItem
-                    ? ({ kind: 'item', item: opItem } as InteractTarget)
-                    : optionRx
-                      ? targets.find(t => optionsOf(t).some(o => optionRx.test(o)))
-                      : ctx.params.target === 'npc'
-                        ? (targets.find(t => t.kind === 'npc' && !ctx.memory.refusedNpcs.includes(t.npc.index)) ??
-                          nearest)
-                        : targets.find(t => t.kind === 'loc');
-                if (!chosen) {
-                    const offered = optionsOf(nearest).join(' | ') || '(none)';
-                    return { fail: `no ${optionRx} option on ${targetName(nearest)}; it offers: ${offered}` };
-                }
-                const where = tileOf(chosen);
-                if (!wilderness && where && squareReachesWilderness(where.x, where.z, 0))
-                    return { fail: `${targetName(chosen)} at (${where.x},${where.z}) is in the Wilderness` };
+                const chosen = chooseTarget(ctx, targets, nearest);
+                if ('fail' in chosen) return chosen;
                 const effects = {
                     settle: takeUnreachable,
                     ...(expect === undefined ? {} : { expect: matcher(expect) }),
