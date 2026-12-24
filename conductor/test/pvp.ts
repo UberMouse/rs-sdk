@@ -43,7 +43,19 @@ export interface Foe {
     changes?: { after: number; to: Style };
 }
 
+/** A monster that hunts the bot: it follows it up to `leash` tiles from where it stood, and a protection stops its hits whole. */
+export interface Monster {
+    name: string;
+    at: Tile;
+    style: Style;
+    max: number;
+    range: number;
+    leash: number;
+}
+
 export interface PvpOptions {
+    monsters?: Monster[];
+
     at?: Tile;
     hp?: number;
     maxHp?: number;
@@ -52,7 +64,7 @@ export interface PvpOptions {
     food?: { name: string; id: number; heals: number; count: number };
     items?: { name: string; count: number }[];
     magic?: number;
-    foes: Foe[];
+    foes?: Foe[];
     lag?: number;
     seed?: number;
     /** The attackers swing before the bot's clicks of the tick are taken; default behind them. */
@@ -88,6 +100,7 @@ export class PvpDriver extends TimelineDriver {
     diedAt: number | null = null;
     private s: BotWorldState;
     private readonly foes: FoeState[];
+    private readonly monsters: (Monster & { home: Tile; ready: number; hits: boolean })[];
     private readonly random: () => number;
     private readonly due: { at: number; action: BotAction }[] = [];
     private readonly start: number;
@@ -134,7 +147,15 @@ export class PvpDriver extends TimelineDriver {
         this.start = s.tick;
         this.lowest = s.player!.hp;
         this.random = seeded(o.seed ?? 1);
-        this.foes = o.foes.map(f => ({ level: 126, max: 33, ...f, ready: s.tick + 1, anim: -1, weapon: f.style }));
+        this.monsters = (o.monsters ?? []).map(m => ({ ...m, home: m.at, ready: s.tick + 1, hits: false }));
+        this.foes = (o.foes ?? []).map(f => ({
+            level: 126,
+            max: 33,
+            ...f,
+            ready: s.tick + 1,
+            anim: -1,
+            weapon: f.style,
+        }));
         this.publish();
         this.seen.push(this.s);
     }
@@ -279,12 +300,35 @@ export class PvpDriver extends TimelineDriver {
         const max = Math.floor(f.max! * (shielded ? 0.6 : 1));
         const damage = this.random() < 0.85 ? Math.floor(this.random() * (max + 1)) : 0;
         this.hits.push({ tick, damage, style: changed, shielded });
+        this.hurt(damage);
+    }
+
+    private hurt(damage: number): void {
+        const { tick } = this.s;
         const p = this.s.player!;
         const hp = Math.max(0, p.hp - damage);
         this.lowest = Math.min(this.lowest, hp);
         const combat = { ...p.combat, inCombat: true, lastDamageTick: tick };
         this.edit({ player: { ...p, hp, combat } });
         if (hp === 0) this.diedAt ??= tick;
+    }
+
+    private hunt(m: PvpDriver['monsters'][number]): void {
+        const { tick } = this.s;
+        const near = far(m.at, this.at);
+        if (near > m.range) {
+            const to = toward(m.at, this.at, 1);
+            if (near <= m.range + m.leash && far(to, m.home) <= m.leash) m.at = to;
+        }
+        m.hits = far(m.at, this.at) <= m.range && this.s.player!.hp > 0;
+        if (!m.hits || tick < m.ready) return;
+        m.ready = tick + 4;
+        const shielded = this.on(SHIELD[m.style]);
+        const damage = shielded || this.random() < 0.3 ? 0 : Math.floor(this.random() * (m.max + 1));
+        this.hits.push({ tick, damage, style: m.style, shielded });
+        this.hurt(damage);
+        // Auto-retaliate runs at it from where the bot stands.
+        if (this.s.autoRetaliateEnabled && !this.goal && far(m.at, this.at) > 1) this.goal = m.at;
     }
 
     private freeze(by: FoeState, halved: boolean): void {
@@ -323,9 +367,15 @@ export class PvpDriver extends TimelineDriver {
             combatTargetType: 'none',
             combatTargetIndex: -1,
         }));
+        const nearbyNpcs = this.monsters.flatMap((m, i) => {
+            const w = world().player({ at: this.at });
+            const on = { index: 60 + i, options: ['Attack'], attacking: m.hits };
+            return w.npc(m.name, m.at.x, m.at.z, on).build().nearbyNpcs;
+        });
         const spotanimId = this.s.tick < this.spotUntil ? 179 : -1;
         this.edit({
             nearbyPlayers: nearbyPlayers.filter(o => o.distance <= 15),
+            ...(this.monsters.length > 0 && { nearbyNpcs }),
             player: { ...this.s.player!, spotanimId },
         });
     }
@@ -334,7 +384,10 @@ export class PvpDriver extends TimelineDriver {
         this.edit({ tick: this.s.tick + 1 });
         const { tick } = this.s;
         if (this.diedAt !== null && tick === this.diedAt + (this.o.diesIn ?? 4)) this.respawn();
-        const strike = () => this.foes.forEach(f => this.attack(f));
+        const strike = () => {
+            this.foes.forEach(f => this.attack(f));
+            this.monsters.forEach(m => this.hunt(m));
+        };
         if (this.o.foesFirst) strike();
         while (this.due[0] && this.due[0].at <= tick) this.take(this.due.shift()!.action);
         this.move();

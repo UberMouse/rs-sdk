@@ -352,6 +352,10 @@ A plan RESULT the runner ended or refused itself carries a `code`: `plan-require
   that only waits out a fight so the next one may start. A phase that ran and failed, leaving the bot under attack and
   below the eat line, counts as any failure does; the runner disengages (eating until above the line or out of food)
   before the next choice.
+- **A flee that arrives under fire.** `travel` with `flee` ends `done` with the attacker still on the bot when it can pray
+  against it; with no prayer it waits 15 ticks, walks back to its tile included, and fails. Either way the runner
+  disengages before the next choice, at any HP, unless the next phase takes the fight. Shot at (ranged or magic) it does
+  so at once; a melee attacker is first waited out behind the prayer. A fail there with only weak melee on the bot is an ordinary failure.
 - **A full pack.** A run that fails with the code `pack-full` (combat's wanted loot, `pickup`, `pick`, a `shop` run that
   traded nothing), or a `talk` or `interact` whose script said there is no room, has one slot freed in a phase run named
   `free-slot` and runs again, whatever its `when` says by then. A `talk` or `interact` (without `use`) for an item its

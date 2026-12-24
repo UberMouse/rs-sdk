@@ -370,6 +370,9 @@ const threatStyles = (s: BotWorldState): HitStyle[] => [
     }),
 ];
 
+/** Something hits the bot in ranged or magic: standing or a short walk ends no such fight. */
+export const shotAt = (s: BotWorldState): boolean => threatStyles(s).some(style => style !== 'melee');
+
 /** All that may be hitting the bot is known, and hits in a way no protection prayer stops (an aberrant specter). */
 export const unstoppable = (s: BotWorldState): boolean => {
     const all = threats(s).map(n => npcAttack(n.name));

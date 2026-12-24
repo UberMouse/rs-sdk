@@ -8,6 +8,7 @@ import { WALK_FAIL_LIMIT } from '../lib/area';
 import { chebyshev } from '../lib/connectors';
 import { foodCount, isAttacked } from '../lib/interrupts';
 import { FLICK_PRAYERS, prayerFlickGuard } from '../lib/prayer-flick';
+import { praysThrough } from '../lib/settle-protect';
 import { FINAL_WALK_FAILURES } from '../lib/spot';
 import { failStreak } from '../lib/streak';
 import { defineTask, type TaskContext } from '../lib/task';
@@ -16,7 +17,7 @@ import { isInWilderness, squareReachesWilderness, WILDERNESS_MIN_FOOD, wildernes
 
 /** A far trip is many walks of WALK_MAX_TICKS; one step is one walk, so the step budget covers a walk and a gate. */
 const STEP_TIMEOUT_MS = 180_000;
-/** Loops (a tick each) `flee` waits at the destination for the fight to end before it fails. */
+/** Loops (a tick each) `flee` waits at the destination, with no prayer against the attacker, for the fight to end before it fails. */
 const FLEE_SETTLE_LOOPS = 15;
 const GATE_FAILS = failStreak({ name: 'gateFails', limit: WALK_FAIL_LIMIT, worstTicks: GATE_MAX_TICKS });
 const WALK_FAILS = failStreak({ name: 'walkFails', limit: WALK_FAIL_LIMIT, worstTicks: WALK_MAX_TICKS });
@@ -108,6 +109,8 @@ interface TravelMemory {
     nextWaypoint: number;
     /** The wait for the combat flag is over: it dropped, timed out or was cut FLAG_WAITS times. */
     waited: boolean;
+    /** Loops under attack at the destination, over the walks back to it as well: auto-retaliate drags the bot off it. */
+    underFire: number;
 }
 type Ctx = TaskContext<TravelParams, TravelMemory>;
 
@@ -167,7 +170,7 @@ export default defineTask({
         'Far trips take several walks. Attacks do not stop the walk, so ' +
         "monsters en route cost HP, not the run; it eats held food at low HP, and with none the engine's low-HP guard, which ends the " +
         'run when HP is low, fails it when low in a fight or still losing HP (except with `flee`); death still ends it. Done within `tolerance` of `to` (with ' +
-        `\`flee\`, once nothing attacks there; failing if still attacked after ${FLEE_SETTLE_LOOPS} ticks). Fails where ` +
+        `\`flee\`, once nothing attacks there, or behind a protection prayer that the bot can have on; failing if still attacked after ${FLEE_SETTLE_LOOPS} ticks with none). Fails where ` +
         `the route breaks: no path, a locked gate, or ${WALK_FAIL_LIMIT} failed walks in a row. Never enters the ` +
         'Wilderness unless `wilderness: true`.',
     rules: [
@@ -184,7 +187,7 @@ export default defineTask({
             'route cost HP. Carry only food and no valuables: a PvP or skeleton death loses the inventory.',
     ],
     params: Params,
-    memory: (): TravelMemory => ({ nextWaypoint: 0, waited: false }),
+    memory: (): TravelMemory => ({ nextWaypoint: 0, waited: false, underFire: 0 }),
     stepTimeoutMs: STEP_TIMEOUT_MS,
     silent: SILENT,
     startInCombat: params => params.flee,
@@ -220,6 +223,7 @@ export default defineTask({
             when: ctx =>
                 ctx.params.flee && !ctx.memory.waited && arrived(ctx) && !fighting(ctx) && !!here(ctx)?.combat.inCombat,
             *run(ctx) {
+                ctx.memory.underFire = 0;
                 yield* log('at the destination with the combat flag still up: waiting for it to drop');
                 const w = yield* wait('combat-flag', s => !s.player?.combat.inCombat || isAttacked(s), FLAG_WAIT_TICKS);
                 // A counter, not a streak: the step stops applying during the fight, which would reset a streak.
@@ -235,12 +239,16 @@ export default defineTask({
             }),
         },
         {
-            // Arrived with the attacker still on the bot: wait for the fight to end.
+            // Arrived with the attacker still on the bot. One it can pray against is the engine's to wait out behind the
+            // prayer (lib/settle-protect.ts), and a plan gets the bot away from it (plan/escape.ts). Else it waits here for the fight to end.
             name: 'fight-at-destination',
             when: ctx => arrived(ctx) && ctx.params.flee && fighting(ctx),
             *run(ctx) {
-                const settle = ctx.streak('stillFighting');
-                const waited = settle.add();
+                if (praysThrough(ctx.state()))
+                    return {
+                        done: `arrived at (${ctx.params.to.x},${ctx.params.to.z}) with the attacker still on the bot`,
+                    };
+                const waited = ++ctx.memory.underFire;
                 if (waited === 1)
                     yield* log('arrived with the attacker still on the bot: waiting for the fight to end');
                 if (waited >= FLEE_SETTLE_LOOPS)

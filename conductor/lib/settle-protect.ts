@@ -20,13 +20,22 @@ export const MAX_UNSEEN_CLICKS = 3;
 const prayersOn = (s: BotWorldState) => PRAYERS.filter((_, i) => prayerActive(s, i));
 
 /** Something that can hurt is on the bot: any attacker whose hardest hit is unknown (it hits in ranged or magic) counts. */
-const hitsHard = (s: BotWorldState) => threats(s).some(n => (npcMaxHit(n.name) ?? Infinity) >= PROTECT_FROM_HIT);
+export const hitsHard = (s: BotWorldState) => threats(s).some(n => (npcMaxHit(n.name) ?? Infinity) >= PROTECT_FROM_HIT);
 
 /** The server closes an open box on a prayer click. */
 const boxOpen = (s: BotWorldState) => s.dialog.isOpen || s.interface.isOpen || s.shop.isOpen || s.bank.isOpen;
 
 /** Attacked with no Prayer points left: every tick more of the wait is paid for in food. */
 export const defenceless = (s: BotWorldState): boolean => isAttacked(s) && s.prayers.prayerPoints <= 0;
+
+/**
+ * The wait after a run that ends here `done` would be prayed through: what hits hard is met by a protection the bot can
+ * have on, and no other prayer keeps this file's hands off.
+ */
+export const praysThrough = (s: BotWorldState): boolean => {
+    const index = isAttacked(s) && hitsHard(s) ? protectionAgainst(s) : null;
+    return index !== null && (prayerActive(s, index) || prayersOn(s).length === 0);
+};
 
 /** The attack op after a flick would hold a due eat back a tick. */
 const reattack = (s: BotWorldState) => !(lowForAttackers(s) && findFood(s));

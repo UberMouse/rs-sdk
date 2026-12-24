@@ -5,7 +5,7 @@
 //
 // Every phase run gets its own driver, log and recording from `newPhaseRun`, so each replays like a task run.
 import type { BotWorldState } from '../../../sdk/types';
-import { endangered } from '../epilogue';
+import { endangered, shotAt } from '../epilogue';
 import { diedSince, findFood, guardLabel, isAttacked, lowForAttackers, recentlyHit } from '../interrupts';
 import { poisonOnly } from '../poison';
 import {
@@ -35,7 +35,7 @@ import { endedPackFull, freeSlot, lootWanted, needsSlot, spareSlot } from './roo
 import { addRun, finish as finishPlan, killedResult } from './result';
 import { lacksToWaitFor } from '../restock';
 import { ask, observe, type PlanEnd, PlanRun, PredicateError, type RunPlanOptions, stateOrNull, warn } from './run';
-import { escapeAfterFailure, escapeRefusal, leaveFight, onlyWalkedShort, refusedUnderAttack } from './escape';
+import { escapeAfterRun, escapeRefusal, isFlee, leaveFight, onlyWalkedShort, refusedUnderAttack } from './escape';
 import { fightGoesOn } from './fight-on';
 import { type Selection, selectPhase } from './select';
 import { pauseLone, settleCombatFlag, settlePhase } from './settle';
@@ -153,16 +153,17 @@ async function playPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanResult>
             const stop = new PhaseStop(run, phase);
             /** The run ended in a fight that the phase chosen on its last state goes on with. */
             let taken = false;
+            let given: unknown;
             const ended = await runPhase(
                 run,
                 phase,
                 {
                     params: () =>
-                        atCounter(
+                        (given = atCounter(
                             run,
                             phase,
                             run.walkOuts.begin(phase, lootWanted(def, phase, keepKit(def, phase, s, v), v), s),
-                        ),
+                        )),
                     state: s,
                     at: selectedAt,
                 },
@@ -175,7 +176,8 @@ async function playPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanResult>
                         if (stop.planEnd) return leavesFight(stop.planEnd) && !!wayOutNow(run);
                         const now = stateOrNull(run);
                         taken = !!now && fightGoesOn(run, phase, end, v, now, rails.skip);
-                        return taken;
+                        // shot at where a flee led it: `escapeAfterRun` gets it out of reach, which no wait does
+                        return taken || (!!now && isFlee(phase, given) && shotAt(now));
                     },
                     now: stop.now,
                     ...(phase.carry && { carry: phase.carry }),
@@ -266,7 +268,7 @@ async function playPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanResult>
                       ? null
                       : rails.failed(phase, result, decision));
             if (end) return await endPlan(run, end);
-            const hurt = await escapeAfterFailure(run, phase, result);
+            const hurt = await escapeAfterRun(run, phase, result, taken);
             if (hurt) return finish(run, hurt);
 
             // Settled before any rail judges the run: every selection reads a world that stopped changing. Not under attack with
