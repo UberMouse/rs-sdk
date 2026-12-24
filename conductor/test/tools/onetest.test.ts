@@ -71,6 +71,12 @@ const scoped = (more: Record<string, string> = {}) => ({
 });
 const works = Bun.spawnSync(['bash', '-c', 'systemd-run --user --scope -q -p MemoryMax=1G true']).exitCode === 0;
 
+/** What a command run through the script reads in BUN_JSC_forceRAMSize. */
+const told = async (words: string[], more?: Record<string, string>) => {
+    const run = start([SCRIPT, 'x', 'bash', '-c', 'echo "${BUN_JSC_forceRAMSize:-none}" #', ...words], more);
+    return (await new Response(run.stdout).text()).trim();
+};
+
 describe('onetest.sh', () => {
     test('a `bun test` that names its files is taken for what they took before', async () => {
         const figures = join(dir, 'figures');
@@ -96,6 +102,12 @@ describe('onetest.sh', () => {
         expect(await taken('bun', 'test', 'conductor')).toBe('2500');
         expect(await taken('bun', 'read.ts', 'a/one.test.ts')).toBe('2500');
         expect(await taken('bun', 'conductor/tools/typecheck.ts')).toBe('1700');
+    });
+
+    test("a `bun test` is told the machine has less memory, unless its caller has said how much; a type check isn't", async () => {
+        expect(await told(['bun', 'test', 'a.test.ts'])).toBe('500000000');
+        expect(await told(['bun', 'test', 'a.test.ts'], { BUN_JSC_forceRAMSize: '5000' })).toBe('5000');
+        expect(await told(['bun', 'conductor/tools/typecheck.ts'])).toBe('none');
     });
 
     test('without kx-build-slot it runs the command, and gives its exit code', async () => {
