@@ -176,7 +176,7 @@ function patchSkillXp(save: Uint8Array, config: SaveConfig, xp: Record<string, n
 }
 
 /** Write a generated save where the running engine loads it (writeSave asks the engine which file); returns its path. */
-export async function writeFixtureSave(env: BotEnv, config: SaveConfig, xp?: Record<string, number>): Promise<string> {
+async function writeFixtureSave(env: BotEnv, config: SaveConfig, xp?: Record<string, number>): Promise<string> {
     const stacked = unstackableStacks(config.inventory);
     if (stacked.length)
         throw new Error(
@@ -218,7 +218,7 @@ function logTail(file: string): string {
 }
 
 /** What every fixture has; `connect: false` tests get only this (they drive the bot via runTask). */
-export interface FixtureBase {
+interface FixtureBase {
     name: string;
     env: BotEnv;
     client: LiteClient;

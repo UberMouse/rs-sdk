@@ -4,7 +4,7 @@ import crafting80 from '../../plans/crafting80';
 import plagueCity from '../../plans/plague-city';
 import plagueKit, { PLAGUE_KIT, plagueKitHeld } from '../../plans/plague-kit';
 import type { PlanDef } from '../../lib/plan';
-import { routeView } from '../../lib/route';
+import { routeView } from '../../lib/route-view';
 import { type World, world } from '../world';
 
 const view = (w: World, bank: Record<string, number> = {}) => routeView(w.build(), new Map(Object.entries(bank)));

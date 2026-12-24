@@ -22,6 +22,7 @@ const SIGNALS: Readonly<Record<string, string>> = {
     starved: 'Brings back small loads: most of the time goes on walking',
     unmeasured: 'Nothing says how fast this should go',
     detour: 'Taking a long way round',
+    resting: 'Standing still until its Hitpoints are back',
     lowrate: 'Slower than this work usually goes',
     crowded: 'Slowed by other players at the spot',
     'visible-not-taken': 'Leaves something it wants lying beside it',

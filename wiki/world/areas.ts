@@ -11,7 +11,7 @@
 //   every tile both hold at equal depth, its land included (area-resolve.ts).
 // - A bank's leaf rect is its booths, bankers and chests plus one tile, so the trees, stalls and
 //   shops beside it name the town instead.
-// - Every site build.ts must place (its COVERED kinds) lies in an area; build.ts fails otherwise.
+// - Every site build.ts must place (checks.ts COVERED) lies in an area; build.ts fails otherwise.
 // - Each bank site has a leaf area named as players call it, and so do the mines, fishing spots and
 //   tree groups agents name in learnings/ and wiki/skills/ (a note gives any other name in use).
 // - Town rects are refitted where a bank or named spot sat outside the seed's square.

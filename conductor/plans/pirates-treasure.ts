@@ -64,10 +64,7 @@ export default questSteps(ID, {
         "Pirate's Treasure: Frank, apron + Wydin's job, boat to Karamja, rum and bananas in Luthas's crate, back to Wydin's crate, key, Blue Moon chest, dig in Falador park.",
     fails: { skip: 6 },
     // The quest tab and the phases that have run once each, in quest order; the banana and rum fetching is not progress.
-    progress: v =>
-        [v.quest(ID), ...['apron', 'job', 'luthas', 'pay', 'door', 'read'].map(p => (ran(p).some(v) ? p : ''))].join(
-            '|',
-        ),
+    flags: Object.fromEntries(['apron', 'job', 'luthas', 'pay', 'door', 'read'].map(p => [p, ran(p).some])),
     steps: [
         ...['', '-b'].map(sfx =>
             stage(

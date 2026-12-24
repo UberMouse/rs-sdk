@@ -7,6 +7,7 @@
 // The cage items differ per scorpion held (ids 456 empty, 457 a, 458 ab, 459 ac, 460 b, 461 bc, 462 c, 463 full), so the gates read ids.
 // Start save: lib:scorpion-catcher-start (Barcrawl done, Prayer 35, rune melee set, 15 swordfish, 2 antipoison).
 import { at } from '@conductor/plans/lib/phases';
+import { betweenPages } from '@conductor/plans/lib/quest-moves';
 import {
     all,
     any,
@@ -32,8 +33,8 @@ import {
     saidLine,
     stage,
     started,
-    tally,
     talk,
+    tally,
     task,
     up,
     use,
@@ -194,11 +195,7 @@ export default questSteps(ID, {
             [isStarted, glass, not(hinted)],
             // The Seer's scene closes its dialog while he gazes into the mirror (9 ticks): wait for the next page, then click on.
             cont('seer-continue', [dialogOpen, v => v.state.dialog.options.length <= 1], { skip: 12 }),
-            ...[0, 1].map(parity =>
-                cont(`seer-gap-${parity}`, [not(dialogOpen), v => Math.floor(v.state.tick / 4) % 2 === parity], {
-                    skip: 20,
-                }),
-            ),
+            betweenPages('seer-gap', 20, [not(dialogOpen)]),
         ),
         talk('thormac-start', THORMAC, [none, floor(3)], { ch: ['What do you need', 'in it for me', 'Ok, I will'] }),
         stage(

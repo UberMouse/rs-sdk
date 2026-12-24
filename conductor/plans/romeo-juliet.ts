@@ -6,10 +6,12 @@
 // harmless in a stage it does not advance, so a restart from any place and inventory walks the chain again.
 // The route from Lumbridge avoids the Varrock stone circle dark wizards (learnings/hazards.md) via (3260,3335).
 import {
+    begun,
     floor,
     get,
     go,
     inv,
+    not,
     posZ,
     questSteps,
     stage,
@@ -50,7 +52,7 @@ export default questSteps(ID, {
             tol: 4,
             p: { waypoints: [{ x: 3260, z: 3335 }] },
         }),
-        talk('juliet-start', JULIET, v => v.quest(ID) === 'none', { ch: ['I guess I could find him'] }),
+        talk('juliet-start', JULIET, not(begun(ID)), { ch: ['I guess I could find him'] }),
         // Started, no items, at no known place: Romeo is the safe probe (finishes the quest at the last stage).
         talk('romeo-probe', ROMEO, [started(ID), noItems], { skip: 8 }),
     ],

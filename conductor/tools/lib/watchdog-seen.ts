@@ -4,7 +4,24 @@
 // a double report is possible, a lost one is not.
 
 import { readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { parseSeen, pruneSeen, REPORT_AGAIN_MS } from '../../lib/run-watchdog';
+
+/** A finding another watcher reported (--since-last) is reported again after this, if the run still shows it. */
+export const REPORT_AGAIN_MS = 10 * 60_000;
+
+/** Parse a seen-file: id -> when first reported. A torn or foreign file is an empty one. */
+export function parseSeen(text: string): Record<string, number> {
+    try {
+        const v: unknown = JSON.parse(text);
+        if (!v || typeof v !== 'object' || Array.isArray(v)) return {};
+        return Object.fromEntries(Object.entries(v).filter(([, t]) => typeof t === 'number')) as Record<string, number>;
+    } catch {
+        return {};
+    }
+}
+
+/** The entries still within REPORT_AGAIN_MS. */
+export const pruneSeen = (seen: Record<string, number>, now: number): Record<string, number> =>
+    Object.fromEntries(Object.entries(seen).filter(([, t]) => now - t < REPORT_AGAIN_MS));
 
 /**
  * Claims `ids` in the seen-file at `path`: returns those not reported by anyone within REPORT_AGAIN_MS, which are now

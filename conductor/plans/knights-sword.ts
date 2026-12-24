@@ -8,6 +8,7 @@
 // handed over and Thurgo is next. Start: 2 iron bars and a redberry pie in the pack or the bank, a pickaxe, Mining 10.
 import { fishPattern, PLAIN_FOOD } from '@conductor/lib/food';
 import { PICKAXE } from '@conductor/lib/intents';
+import { seesLoc } from '@conductor/plans/lib/quest-facts';
 import {
     all,
     any,
@@ -77,8 +78,7 @@ const vyvinNear: Cond = v =>
             Math.max(Math.abs(n.x - SEARCH_TILE.x), Math.abs(n.z - SEARCH_TILE.z)) <= VYVIN_DISTANCE,
     );
 /** Seen open: it offers Search. Closed (or not yet in sight) it is opened first. */
-const cupboardOpen: Cond = v =>
-    v.state.nearbyLocs.some(l => /^cupboard$/i.test(l.name) && l.options.some(o => /^search$/i.test(o)));
+const cupboardOpen = seesLoc('Cupboard', { offers: 'Search' });
 const standingBack: Cond = within(STAND_BACK.x, STAND_BACK.z, 1, 2);
 const hurt: Cond = v => v.hp.current < v.hp.max - 12;
 // Mid-quest, blurite ore in hand, portrait not (yet): the Squire/cupboard/Thurgo-ask leg.

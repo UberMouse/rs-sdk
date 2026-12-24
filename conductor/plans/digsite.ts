@@ -15,6 +15,7 @@
 //   tile (3379,9826) -> blast; Stone tablet (ground, skeleton cave) -> Terry.
 // Restart-safe: phases come from held items, the quest tab, the floor and the position.
 import { combine } from '@conductor/plans/lib/phases';
+import { free, heldId } from '@conductor/plans/lib/quest-facts';
 import {
     all,
     any,
@@ -22,15 +23,19 @@ import {
     buy,
     type Cond,
     drop,
+    floor,
     get,
     give,
     go,
+    inBox,
     inv,
     item,
     mix,
     not,
     one,
     op,
+    posX,
+    posZ,
     questSteps,
     raw,
     search,
@@ -44,8 +49,6 @@ import {
     who,
     within,
 } from '@conductor/plans/lib/quest-steps';
-import { chebyshev } from '@conductor/lib/util';
-import { hasId, lvl, px, pz } from '@conductor/plans/lib/view';
 import interact from '@conductor/tasks/interact';
 
 const ID = 'itexam';
@@ -57,15 +60,11 @@ const MIX_POST = 706;
 
 const questOn = started(ID);
 const fresh = not(begun(ID));
-const surface: Cond = v => pz(v) < 6000 && lvl(v) === 0;
+const surface = all(posZ.lt(6000), floor(0));
 const near = (x: number, z: number, r: number) => all(surface, within(x, z, r));
-const free =
-    (n: number): Cond =>
-    v =>
-        v.free >= n;
-const lowFree: Cond = v => v.free < 5;
-const inCave153: Cond = v => pz(v) >= 9790 && pz(v) <= 9860 && px(v) >= 3330;
-const inCave152: Cond = v => pz(v) >= 9725 && pz(v) < 9790 && px(v) >= 3330;
+const lowFree = free.lt(5);
+const inCave153 = inBox(3330, Infinity, 9790, 9860);
+const inCave152 = inBox(3330, Infinity, 9725, 9789);
 
 // Where the three Student kinds stand (spawn tiles; each wanders 2): a spot with only that kind near it.
 const S1 = [3363, 3397] as const;
@@ -91,8 +90,8 @@ const opalReady = any('Opal', 'Uncut opal');
 const permit = all('Book on chemicals', '!Invitation letter');
 const root = inv('Arcenia root');
 const compound = inv('Chemical compound');
-const pre: Cond = v => hasId(v, MIX_PRE);
-const post: Cond = v => hasId(v, MIX_POST);
+const pre = heldId(MIX_PRE);
+const post = heldId(MIX_POST);
 // the powder side of the chain (the liquid side is made at the barrel before the first cave visit)
 const powderChain = any('Chemical powder', 'Ammonium nitrate', pre, post, compound.some);
 // Visit 1 (private winch at (3370,3428), lands in the west part: workman, key, root) and visit 2 (winch at
@@ -101,13 +100,13 @@ const WINCH1 = [3352, 3417] as const;
 const WINCH2 = [3370, 3428] as const;
 const wantDown1 = all(permit, surface, compound.none, root.none, '!Chest key', not(powderChain));
 const wantDown2 = all(permit, surface, compound.some);
-const west = all(inCave153, (v => px(v) < 3362) as Cond);
-const east = all(inCave153, (v => px(v) >= 3362) as Cond);
-const trayMud: Cond = v => hasId(v, TRAY_MUD);
-const trayEmpty: Cond = v => hasId(v, TRAY_EMPTY);
+const west = all(inCave153, posX.lt(3362));
+const east = all(inCave153, posX.ge(3362));
+const trayMud = heldId(TRAY_MUD);
+const trayEmpty = heldId(TRAY_EMPTY);
 
 const BRICK = [3379, 9826] as const;
-const nearBrick: Cond = v => inCave153(v) && chebyshev({ x: px(v), z: pz(v) }, { x: BRICK[0], z: BRICK[1] }) <= 2;
+const nearBrick = all(inCave153, within(BRICK[0], BRICK[1], 2));
 
 const JUNK = (
     'Buttons|Belt buckle|Broken armour|Damaged armour|Broken arrow|Broken staff|Old tooth|Broken glass|Bones|Nuggets|' +
@@ -120,8 +119,8 @@ const JUNK = (
 // between the west and east side of the dig site make every run move.
 const steal = (name: string, wanted: Cond) =>
     [
-        { suffix: 'east', x: 3357, z: 3415, side: (v => px(v) < 3352) as Cond },
-        { suffix: 'west', x: 3347, z: 3411, side: (v => px(v) >= 3352) as Cond },
+        { suffix: 'east', x: 3357, z: 3415, side: posX.lt(3352) },
+        { suffix: 'west', x: 3347, z: 3411, side: posX.ge(3352) },
     ].map(a =>
         task(
             `${name}-${a.suffix}`,
@@ -235,7 +234,7 @@ export default questSteps(ID, {
             all(
                 cert3,
                 surface,
-                free(4),
+                free.ge(4),
                 any('!Specimen brush', all(inv('Rope').le(1), '!Book on chemicals'), all(wantDown1, '!Rope')),
             ),
         ),
@@ -272,7 +271,7 @@ export default questSteps(ID, {
                 'Specimen jar',
                 'Specimen brush',
                 'Trowel',
-                free(3),
+                free.ge(3),
             ],
             { expect: 'find|clean', skip: 30 },
         ),
@@ -336,7 +335,7 @@ export default questSteps(ID, {
             search('bush', 'Bush', [3357, 3373, 1, 0], ['Rock sample 1', '!Rock sample 3', '!Rock sample 2'], {
                 on: [3357, 3372],
             }),
-            steal('steal', all(samples.none, free(4))),
+            steal('steal', all(samples.none, free.ge(4))),
         ),
 
         // ---- stage 5: the dig needs a jar and a brush; the winch needs a rope ----
@@ -353,7 +352,7 @@ export default questSteps(ID, {
             go(
                 'to-varrock',
                 { x: 3253, z: 3420, level: 0 },
-                ['!Cup of tea', 'Vial', 'Pestle and mortar', v => px(v) < 3150],
+                ['!Cup of tea', 'Vial', 'Pestle and mortar', posX.lt(3150)],
                 {
                     tol: 4,
                     p: {

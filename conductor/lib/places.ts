@@ -1,7 +1,7 @@
 // Named places: a plan writes `place('bank:varrock-east-bank').area(6)` where it would type coordinates, resolved
 // against the world index when the plan module is imported, so a wrong name fails at plan load. A name is a site id
 // without its ordinal: the ordinal is renumbered by a change to the clustering (wiki/world/site-key.ts), the area
-// slug is not. Design: conductor/docs/named-places.md.
+// slug is not.
 import { areaName, BANKS } from './bank-sites';
 import { WORLD } from './world-index';
 

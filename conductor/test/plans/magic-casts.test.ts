@@ -1,6 +1,6 @@
 // Magic's end by teleports: how many Laws it asks of the altar, and which phase runs.
 import { describe, expect, test } from 'bun:test';
-import { routeView } from '../../lib/route';
+import { routeView } from '../../lib/route-view';
 import { MAX_XP, xpForLevel } from '../../lib/xp';
 import plan, { castLaws } from '../../plans/magic-casts';
 import { world } from '../world';

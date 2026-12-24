@@ -3,10 +3,11 @@
 // same leg. The count and the leg are kept in conductor/runs/<bot>/restocks.json, for the processes that follow; once they
 // are used up the leg ends as it would without (its dead end, put off, another shop).
 // The same file holds what else of a route outlives its process: the leg it was playing, the legs it left behind, the errands made.
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
 import { REPO_ROOT } from './env';
 import type { GainWatch } from './gain-watch';
+import { replaceFile } from './kept-file';
 import type { TaskResult } from './task';
 import { errMessage } from './util';
 
@@ -18,7 +19,7 @@ export const RESTOCK_MAX_MS = 15 * 60_000;
 /** The waits in a row for one leg or prep. A row begins anew once one brought that share of all that was short together: at that pace it gets there. */
 export const RESTOCK_TRIES = 6;
 /** The waits in a row that brought nothing: somebody buys all that comes. Later runs of the leg only look, till one buys some. */
-export const RESTOCK_BARE = 2;
+const RESTOCK_BARE = 2;
 /** All waits for one leg until it is done, whatever they brought. */
 export const RESTOCK_ALL = 24;
 /**
@@ -226,9 +227,7 @@ export function restockBook(o: {
     /** False where it could not be written: a wait that is not counted could go on for ever. */
     const keep = (): boolean => {
         try {
-            mkdirSync(dirname(o.path), { recursive: true });
-            writeFileSync(`${o.path}.tmp`, JSON.stringify(kept));
-            renameSync(`${o.path}.tmp`, o.path);
+            replaceFile(o.path, JSON.stringify(kept));
             return true;
         } catch (e) {
             o.warn(`restocks not kept: ${errMessage(e)}`);

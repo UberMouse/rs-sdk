@@ -13,7 +13,7 @@ import { paramInt, paramName, type ParamData } from './params';
 import { readDefault, type ServerDefault } from './server';
 
 /** The damage types an NPC defends against by its own param (npc_combat.rs2:348-354), by `^<type>_style` stem. */
-export const DAMAGE_TYPES = ['stab', 'slash', 'crush', 'ranged', 'magic'] as const;
+const DAMAGE_TYPES = ['stab', 'slash', 'crush', 'ranged', 'magic'] as const;
 export type DamageType = (typeof DAMAGE_TYPES)[number];
 
 /** The npc param each damage type's defence bonus is read from: `~npc_combat_defencebonus` (npc_combat.rs2:348-354). */
@@ -26,7 +26,7 @@ const DEFENCE_PARAM: Record<DamageType, string> = {
 };
 
 /** The file the `^<type>_style` damage-type constants are in. */
-export const DAMAGE_TYPE_SOURCE = 'skill_combat/configs/combat_damagetypes.constant';
+const DAMAGE_TYPE_SOURCE = 'skill_combat/configs/combat_damagetypes.constant';
 
 /**
  * A damage-type value (`^crush_style`, or the number it holds: npc_combat.param's damagetype default is `2`) as its
@@ -49,7 +49,7 @@ export function damageType(value: string, constants: ReadonlyMap<string, Constan
  * damage (`ai_queue2`) handlers and the attack modes. `ai_queue3`, the death handler (:3), is left out: the drop-table
  * scripts override it per NPC (`[ai_queue3,giant]`, drop tables/scripts/giant.rs2:1), and it runs once the fight ends.
  */
-export const AI_TRIGGERS = ['ai_queue1', 'ai_queue2', 'ai_opplayer2', 'ai_applayer2'] as const;
+const AI_TRIGGERS = ['ai_queue1', 'ai_queue2', 'ai_opplayer2', 'ai_applayer2'] as const;
 
 /** A script that replaces part of the default melee AI for an NPC: the trigger and its header's `file:line`. */
 export interface AiOverride {

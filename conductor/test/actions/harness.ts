@@ -5,7 +5,7 @@ import { TimelineDriver, type TimelineOptions } from '../../core/drivers/timelin
 import { type Guard, interpret } from '../../core/interpret';
 import type { Op } from '../../core/op';
 
-export interface OpRun<T> {
+interface OpRun<T> {
     result: T;
     driver: TimelineDriver;
     /** Every action sent, in order. */

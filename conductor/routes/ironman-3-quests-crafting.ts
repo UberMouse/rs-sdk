@@ -1,4 +1,4 @@
-// Fresh Iron Man, part 3 (speedrun-route.md legs 11-19): Agility 99, the quest sweep and Crafting 80. A maxTicks is only
+// Fresh Iron Man, part 3 (legs 11-19): Agility 99, the quest sweep and Crafting 80. A maxTicks is only
 // a safety stop: at least twice the leg's estimate (speedrun-route.md) and above what fresh accounts have measured.
 import { PLAIN_FOOD } from '@conductor/lib/food';
 import { WILDERNESS } from '@conductor/actions/courses';

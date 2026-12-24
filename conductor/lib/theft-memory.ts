@@ -1,10 +1,10 @@
 // The market owners who still remember the bot as a thief, for a plan's `v.robbed`: one who is talked to or traded with then
 // sets every guard within 5 tiles on it (stall_owner_alert_guards, stealing.rs2). The client is not told of it, so the
 // thefts are read from their messages, and kept between processes in conductor/runs/<bot>/thefts.json, by server.
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import type { BotWorldState } from '../../sdk/types';
 import { REPO_ROOT } from './env';
+import { serverRecord } from './kept-file';
 import { errMessage } from './util';
 
 export const theftRecordPath = (bot: string): string => join(REPO_ROOT, 'conductor/runs', bot, 'thefts.json');
@@ -82,21 +82,9 @@ export function theftMemory(
     };
 }
 
-type TheftFile = Record<string, Thefts | StallOwner[]>;
-
-function readFile(path: string): TheftFile {
-    try {
-        const file: unknown = existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : {};
-        return file && typeof file === 'object' ? (file as TheftFile) : {};
-    } catch {
-        return {};
-    }
-}
-/** What `path` says of `server`; the first records were lists of names, whose time then starts anew. */
-function readThefts(path: string, server: string): Thefts | undefined {
-    const kept = readFile(path)[server];
-    return Array.isArray(kept) ? { robbed: Object.fromEntries(kept.map(o => [o, 0])), last: null } : kept;
-}
+/** The first records were lists of names, whose time then starts anew. */
+const theftsIn = (kept: Thefts | StallOwner[] | undefined): Thefts | undefined =>
+    Array.isArray(kept) ? { robbed: Object.fromEntries(kept.map(o => [o, 0])), last: null } : kept;
 
 const memories = new WeakMap<object, TheftMemory>();
 /** The thefts the live run on `sdk` knows of (`recordThefts`). */
@@ -111,11 +99,10 @@ export function recordThefts(
     states: { onStateUpdate(listener: (s: BotWorldState) => void): () => void },
     o: { path: string; server: string; warn(msg: string): void },
 ): void {
-    const memory = theftMemory(readThefts(o.path, o.server), kept => {
+    const record = serverRecord<Thefts | StallOwner[]>(o.path, o.server);
+    const memory = theftMemory(theftsIn(record.read()), kept => {
         try {
-            mkdirSync(dirname(o.path), { recursive: true });
-            writeFileSync(`${o.path}.tmp`, JSON.stringify({ ...readFile(o.path), [o.server]: kept }));
-            renameSync(`${o.path}.tmp`, o.path);
+            record.write(kept);
         } catch (e) {
             o.warn(`thefts not kept: ${errMessage(e)}`);
         }

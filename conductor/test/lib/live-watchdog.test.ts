@@ -1,15 +1,17 @@
+import { parseEvents } from '../../lib/run-logs';
+import { loadHistory, watchLogs } from '../../lib/watch-logs';
 import { describe, expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { resetLootCache } from '../../lib/loot-watch';
-import { loadHistory, startLiveWatchdog } from '../../lib/live-watchdog';
-import { check, parseNdjson, SIGNALS } from '../../lib/run-watchdog';
+import { startLiveWatchdog } from '../../lib/live-watchdog';
+import { check, SIGNALS } from '../../lib/run-watchdog';
 
 // The waterfall fish/bank loop (conductor4, 2026-12-20): a loop finding at the third cycle, as run-watchdog.test.ts pins.
 const WATERFALL = '2026-12-20T03-34-22-087Z-plan-waterfall-quest.ndjson';
-const events = parseNdjson(readFileSync(join(import.meta.dir, '../fixtures/watchdog', WATERFALL), 'utf8')).filter(
+const events = parseEvents(readFileSync(join(import.meta.dir, '../fixtures/watchdog', WATERFALL), 'utf8')).filter(
     e => e.type !== 'result' && e.type !== 'source',
 );
 const LINE = /^WATCHDOG \S+ (loop|stall|idle|overrun|short-trip|unmeasured|detour|visible-not-taken|danger) \S+ .+$/;
@@ -160,6 +162,25 @@ describe('the in-process run watchdog', () => {
         const cache = new Map();
         loadHistory(root, cache);
         expect(cache.size).toBe(1);
+    });
+
+    test("the food in the bot's bank record is read with its logs", () => {
+        const { root, planFile } = setup();
+        const look = watchLogs(root);
+        expect(look()(planFile, events).bankFood).toBeUndefined();
+        writeFileSync(join(root, 'botx', 'bank.json'), JSON.stringify({ counts: [['Tuna', 69]] }));
+        expect(look()(planFile, events).bankFood).toBe(69);
+    });
+
+    test('one look reads the history once for all its bots, the next look reads it again', () => {
+        const { root, planFile } = setup([...events, { t: events.at(-1)!.t + 1, type: 'result', status: 'done' }]);
+        const look = watchLogs(root);
+        const fromLogs = look();
+        const first = fromLogs(planFile, events).history!;
+        expect(first.length).toBeGreaterThan(0);
+        writeFileSync(planFile.replace('waterfall-quest', 'another'), readFileSync(planFile));
+        expect(fromLogs(planFile, events).history).toBe(first);
+        expect(look()(planFile, events).history).toHaveLength(2 * first.length);
     });
 
     test("feeds the running phase's recording to the visible-not-taken signal", () => {

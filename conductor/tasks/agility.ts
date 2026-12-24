@@ -14,7 +14,7 @@ import { failStreak } from '../lib/streak';
 import { hpBelow } from '../lib/threat';
 import { defineTask, type Outcome, type TaskContext } from '../lib/task';
 
-import { failStreakTicks } from '../lib/watchdog';
+import { failStreakTicks } from '../lib/stuck-window';
 import { chebyshev, findSkill } from '../lib/util';
 
 /** Consecutive obstacles that did not pay out (refused, no effect, not found) before the task fails. */

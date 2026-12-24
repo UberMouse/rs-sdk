@@ -13,8 +13,7 @@ import { parseRecording, type Recording } from '../core/drivers/recording';
 import { accountOf, NO_ACCOUNT } from '../lib/account';
 import { describeVerdict, legEstimator } from '../lib/detour';
 import { REPO_ROOT } from '../lib/env';
-import { PLAN_LOG } from '../lib/run-logs';
-import { parseNdjson } from '../lib/run-watchdog';
+import { parseEvents, PLAN_LOG } from '../lib/run-logs';
 import { fail, parseCli } from '../lib/util';
 import { planReport, type PlanReport } from './lib/recorded-legs';
 
@@ -48,7 +47,7 @@ const recordingOf = (logFile: string): Recording | null => {
 };
 const phaseParams = (logFile: string): unknown => {
     try {
-        return parseNdjson(readFileSync(logFile, 'utf8')).find(e => e.type === 'start')?.params;
+        return parseEvents(readFileSync(logFile, 'utf8')).find(e => e.type === 'start')?.params;
     } catch {
         return undefined;
     }
@@ -58,7 +57,7 @@ const reports: PlanReport[] = [];
 for (const name of readdirSync(dir)
     .filter(f => PLAN_LOG.test(f) && stampOf(f) >= since)
     .sort()) {
-    const events = parseNdjson(readFileSync(join(dir, name), 'utf8'));
+    const events = parseEvents(readFileSync(join(dir, name), 'utf8'));
     if (!events.some(e => e.type === 'phase-end')) continue;
     reports.push(
         planReport(name, events, {

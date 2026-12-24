@@ -1,13 +1,14 @@
 // The pace signals on cut-down recorded runs (fixtures/leg-pace: plan logs with their progress reports between, only the
 // fields the watch reads). Specters and hellhounds are the public server's, 2026-12-23.
+import { type LogEvent, parseEvents } from '../../lib/run-logs';
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { marksOf, type PaceInput } from '../../lib/leg-pace';
-import { check, type Finding, type LogEvent, parseNdjson } from '../../lib/run-watchdog';
+import { check, type Finding } from '../../lib/run-watchdog';
 
 const load = (name: string) =>
-    parseNdjson(readFileSync(join(import.meta.dir, '../fixtures/leg-pace', `${name}.ndjson`), 'utf8'));
+    parseEvents(readFileSync(join(import.meta.dir, '../fixtures/leg-pace', `${name}.ndjson`), 'utf8'));
 const startXp = (log: LogEvent[]) => log[0]!.startXp as Record<string, number>;
 
 /** What the watchdog says over the run, looking at each event, and the ticks since the first one it said it at. */

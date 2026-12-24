@@ -5,14 +5,13 @@ import { LiveDriver } from '../../../core/drivers/live';
 import { interpret } from '../../../core/interpret';
 import { wait } from '../../../core/op';
 import { TICK_STALL_MS } from '../../../lib/engine';
-import type { Sinks } from '../../../lib/task';
 import { itestTimeout, withFixtureBot } from '../harness';
+import { SINKS } from './live';
 
 // Handelmort Mansion, a tile south of the Tribal Totem lock door (combodoor, 2634,3323): the same spot as the
 // combolock smoke test (the tribal door's lock persists per account, and each fixture bot is a fresh account).
 const MANSION = { x: 2634, z: 3322 };
 const DOOR = { x: 2634, z: 3323 };
-const SINKS: Sinks = { event: () => {}, print: () => {}, screenshot: async () => null };
 
 test(
     'solveCombolock reads the real wheels, sets them and the game accepts the word',

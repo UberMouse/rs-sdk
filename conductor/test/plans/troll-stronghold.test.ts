@@ -50,7 +50,7 @@ const view = (o: Opts): PlanView =>
             interface: { isOpen: false },
             modalOpen: false,
             skills: o.prayer ? [{ name: 'Prayer', level: 99, baseLevel: 99, xp: 0 }] : [],
-            prayers: { activePrayers: [] },
+            prayers: { activePrayers: [], prayerPoints: o.prayer ? 99 : 0, prayerLevel: o.prayer ? 99 : 0 },
         },
     }) as unknown as PlanView;
 
@@ -335,7 +335,7 @@ const praying = (w: World, name: string | null) => {
 };
 const inHall = (w: World, prayer = true) => praying(w, prayer ? 'Protect from Melee' : null);
 const onRidge = (x: number, z: number, points = 99) =>
-    world()
+    world({ ...world().build(), prayers: { activePrayers: [], prayerPoints: points, prayerLevel: points } })
         .player({ at: { x, z } })
         .quests({ troll: 'started' })
         .skill('Prayer', points)

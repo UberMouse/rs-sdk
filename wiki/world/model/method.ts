@@ -146,7 +146,7 @@ export interface MethodContext {
 export type MethodModel = Omit<MethodContext, 'world' | 'quests'>;
 
 /**
- * The model from the game data and the zones (read from the maps when not given); build.ts builds it once, for
+ * The model from the game data and the zones (read from the maps when not given); build-world.ts builds it once, for
  * resolving the methods and for the training pages.
  */
 export const methodModel = (data: GameData, zones: Zones = readZones()): MethodModel => ({

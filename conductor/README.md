@@ -31,6 +31,8 @@ first command that differs. The reference task is `conductor/tasks/woodcutting.t
 | Unit: ops, interpreter, engine, tasks on scripted worlds (`simulate` in `test/simulate.ts`, `world()` builders and captured fixtures in `test/world.ts`, `test/fixtures/`) | `conductor/test/`             | `bun test conductor` (no server)                                                                     |
 | Integration: ops, one smoke run per task and the replay of a recorded run, against the real local engine, one fresh bot each                                               | `conductor/test/integration/` | `bun run test:integration [filter]` (needs the local stack; `RS_ITEST_INSTANCE=<n>` for an instance) |
 
+How to write a test, the helpers there are and the rules: [`test/README.md`](test/README.md).
+
 A new task (or a new or rewritten step in one; contract T8 in
 `.claude/review-lenses/contract.md`) has both: unit tests for its success, failure and guard
 scenarios, and a smoke test. Any changed task needs its smoke test to pass. `bun conductor/tools/capture-state.ts <bot> --name <fixture>` records a fixture from a
@@ -40,7 +42,7 @@ scenarios, and a smoke test. Any changed task needs its smoke test to pass. `bun
 worktree that is on the commit it uses the files there. From any other folder it takes a checkout of its own, one of three
 kept in `<main checkout>-checks/` (`tools/lib/checkout.ts`; 240 MB of files each, packages linked from Bun's cache): one
 check at a time, on the packages of its own lockfile, made again when it broke or holds a file git does not know. It takes one place in the
-machine's test queue (`tools/onetest.sh`, first come first served) for everything: the
+machine's test queue (`tools/onetest.sh`, first come first served, with several jobs side by side while there is room) for everything: the
 tests the change reaches, the plan, engine and task tests whole once any source changed, the route tests the change
 reaches (`--full-routes`: all). Types, format and lint come first, before the queue where a build slot and 4 GB are free;
 a red one ends the check without a test run. At most 8 test files a process, the web client's one by one. Every test step
@@ -52,7 +54,8 @@ change touches the server.
 
 Any other heavy run (tests of more than 2 files, a typecheck, a replay) goes through
 `conductor/tools/onetest.sh <label> <command...>`, the same queue, which also takes the build slot; `replay.ts` does so
-itself. What it runs may take 7 GB of memory together (`ONETEST_MEMORY`); over it the kernel kills the biggest process, and
+itself. A job starts before its turn as soon as its need leaves 3 GB available: say it with `ONETEST_NEED=<MB>` (one bun test
+process: 400 to 2,500; without it 1,600 is taken for a type check and 2,500 for the rest), and it hardly waits. What it runs may take 7 GB of memory together (`ONETEST_MEMORY`); over it the kernel kills the biggest process, and
 a check says which test files died. Without a working `systemd-run` there is no limit, and it says so.
 
 A file passes only when bun counted tests in it and none failed. The web client's tests take game files from the local
@@ -107,7 +110,7 @@ out server-side. MCP `execute_code` keeps a bot's control lease between calls un
 | Work against idle between runs, in game hours                     | `bun conductor/tools/pace.ts <bot> [--since <iso>]` (from the journal's run lines)                                                                                                      |
 | Names a plan may pass to `place()` (banks, furnaces, anvils, ...) | `bun conductor/tools/places.ts [kind] [text]`                                                                                                                                           |
 | Journal a dispatch with a real UTC stamp                          | `bun conductor/tools/journal.ts <kind> <objective> --verdict ... [--result ...]` (see `--help`)                                                                                         |
-| What to do next                                                   | `conductor/roadmap.md` (Now, Unlocks, Backlog, Experiments, Review follow-ups)                                                                                                          |
+| What to do next                                                   | `conductor/roadmap.md` (Now, Backlog, Max route, Experiments, Review follow-ups)                                                                                                          |
 | Code quality                                                      | `.claude/skills/task-review` with lenses in `.claude/review-lenses/`                                                                                                                    |
 | How the agents themselves work                                    | the retrospective reads transcripts via `.claude/skills/session-forensics`                                                                                                              |
 | Undo a bad experiment                                             | `bun conductor/tools/save.ts snapshot <bot> <label>` before it, `restore <bot> <label>` after                                                                                           |
@@ -229,7 +232,7 @@ A task-runner owns a goal and writes the plans for it as drafts in
 rationale: [`docs/plans.md`](docs/plans.md); the plan smoke test is
 `bun run test:integration plan`.
 
-## Routes and the shadow
+## Routes
 
 A route (`conductor/routes/<name>.ts`, `defineRoute` in `conductor/lib/route.ts`) runs legs (promoted plans, drafts or
 single tasks) back to back toward absolute goals, resuming at the first leg whose `until` is unmet: design in
@@ -279,18 +282,6 @@ without new states it ends, however often the line came back.
 
 For a run of days `tools/run-host.ts start <bot>` keeps the supervisor and a gateway running in a systemd unit of the user's and
 sends a message when the run needs somebody (`docs/real-run.md`).
-
-The shadow lookahead runs the route ahead of the bot on a copy of its account, on isolated instance 5 at 100 ms a tick,
-so a leg that fails there is fixed first:
-
-```bash
-conductor/local/shadow.sh <bot> <shadow worker> <route> --journal <abs path>   # starts instance 5, runs tools/shadow.ts
-```
-
-`tools/shadow.ts` loads `bot:<bot>` onto the shadow worker between legs, runs `run-task.ts <shadow> --route <route>
---shadow` (one leg a run), and journals a `shadow-finding` (with a library save `shadow-<route>-<leg>-<stamp>` of the
-failing state) or a `shadow-divergence` line; the shadow's own leg lines go to
-`conductor/runs/<shadow>/shadow-journal.jsonl`. Instance 5 and the tick: [`docs/parallel-bots.md`](docs/parallel-bots.md).
 
 What a leg takes with the current code, from the `before-<leg>` saves an account's route runs left:
 
