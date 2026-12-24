@@ -194,6 +194,13 @@ describe.each([
         expect(
             stuck(w => (['outside', 'cell', 'foot'].includes(partOf(w.at)) ? [] : [restartedInFight(quest, w)])),
         ).toEqual([]));
+    // The ladder's top is in the passage, a wall from the rooms west of it.
+    test('stopped at the top of the hall ladder, it goes on to the hole', () => {
+        const [w] = plain.states.filter(x => x.phase === 'hall-ladder').map(x => x.world);
+        const { path, stuck: why } = play(quest, { ...restarted(quest, w!), at: [3022, 3517, 1] });
+        expect(why).toBeUndefined();
+        expect(path.slice(0, 2)).toEqual(['journal-read', 'push-hole']);
+    });
     test('restarted with a full pack', () => expect(stuck(w => [packFull(quest, w)])).toEqual([]));
     test('what it names is in the content', () => expect(offContent(quest, plain.states)).toEqual([]), 60_000);
     // The low-HP guard may take both for food.

@@ -73,7 +73,7 @@ const holeSide = any(passage, holeRoom);
 /** Up the first ladder: a cell of its own with the next one. */
 const cell = inBox(3014, 3016, 3517, 3518, 1);
 /** One floor on: the west rooms, joined to the east ones by the roofs only. */
-const westUp = all(inBox(3014, 3024, 3514, 3518, 1), not(cell));
+const westUp = all(inBox(3014, 3024, 3514, 3518, 1), not(cell), not(passage));
 const FORT = [3007, 3033, 3503, 3519] as const;
 const WEST = { x: 3020, z: 3515, level: 1 };
 const westRoof = inBox(3007, 3018, 3503, 3519, 2);
