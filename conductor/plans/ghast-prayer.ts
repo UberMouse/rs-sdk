@@ -36,11 +36,8 @@ const SICKLE = 'Silver sickle(b)';
 /** Empty or filled. */
 const POUCH = 'Druid pouch';
 
-/**
- * Taken a visit beyond those worn, the best first: three in ten shots are lost, one in 12 to 14 ticks, and each kind is a slot less
- * for Herbs. As long as the food lasts.
- */
-export const ARROWS_HELD = 260;
+/** Taken a visit beyond those worn, the best first: three in ten shots are lost, and each kind is a slot less for Herbs. */
+export const ARROWS_HELD = 200;
 /** What a Magic shortbow shoots that is worth starting with. */
 const ARROWS: Intent = { best: 'arrow', where: { tier: { max: 50 }, rangeStrength: { min: 10 } } };
 /** With whatever beats a ghast best. */
