@@ -341,7 +341,7 @@ export interface Transport {
 }
 
 /**
- * Which side of a loc the player stands on (sources/gate-scan.ts).
+ * Which side of a loc the player stands on (sources/gate-walker.ts).
  *
  * `loc` and `far` are the two sides of a wall loc's axis, as the door procs' `~check_axis(coord, loc_coord,
  * loc_angle)` (doors/scripts/door_procs.rs2:77) tells them apart: for a loc at angle north or south it
@@ -410,7 +410,7 @@ export interface Gate {
     landings?: { stand: Tile; landing: Tile; free?: true }[];
     /**
      * With `to` or `landings` read from the script: the ticks a successful move takes, its script's delays summed
-     * (sources/gate-scan.ts Path.ticks), the most any stand's takes (on a `to` row, the most of `standTicks`). Absent
+     * (sources/gate-paths.ts Path.ticks), the most any stand's takes (on a `to` row, the most of `standTicks`). Absent
      * when a delay on the way is not known offline.
      */
     ticks?: number;
@@ -552,7 +552,7 @@ export interface Crossing {
     /** The minimal requirement sets (requirements.ts), any one of which makes the move. */
     requires: string[][];
     /**
-     * The ticks a successful move takes, its script's delays summed: a `scripted` row's (sources/gate-scan.ts
+     * The ticks a successful move takes, its script's delays summed: a `scripted` row's (sources/gate-paths.ts
      * Path.ticks), an npc teleport's and its way back's (sources/npc-teleports.ts). Absent when a delay on the way is
      * not known offline, and on curated and other teleport rows. distance.ts prices a move by CROSSING_TICKS, not
      * these; a method leg over a random landing reads them (model/legs.ts).

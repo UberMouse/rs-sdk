@@ -3,7 +3,7 @@
 // which the collision data gives, but on any other loc (a ladder, climbing rocks, a jungle bush) it says
 // nothing of where the player ends up. So each placed loc of a gate row with no `to` on an object has its
 // trigger run once per tile the loc is used from (place.ts reachTiles, on land), with the loc and that tile
-// bound (gate-scan.ts gateLander), down the paths that make the row's move (the scan's crossing; every move
+// bound (gate-lander.ts gateLander), down the paths that make the row's move (the scan's crossing; every move
 // when the scan sees none, as for a jump gates.ts reads as a crossing) and that an account meeting the
 // row's requirements takes, each with the scripts it queued run once it ends (gate-scan.ts). The row gets:
 // - `to`, when every stand lands, and every landing is one tile of walkable land (a literal,
@@ -14,7 +14,7 @@
 //   landings it gives that are walkable land; the stands landing off land (offLand) and those giving no landing
 //   (unlanded) are reported. A move onto a tile of the loc itself, which blocks it, lands on the tiles of
 //   walkable land a step from that tile goes to, as the player walks off it (stepped, reported). A landing is
-//   `free` when a path that needs nothing (gate-scan.ts LandingOutcome), or nothing but a wait (gate-scan.ts
+//   `free` when a path that needs nothing (gate-types.ts LandingOutcome), or nothing but a wait (gate-lander.ts
 //   waits; each landing so is reported, waited), lands there from that stand: the side a script lets through,
 //   which the row's `from` may not say (the Shantay Pass lets a player level with it out free,
 //   areas/area_alkharid/scripts/shantay_pass.rs2:70, where `from: north` takes the level stands for the checked
@@ -42,8 +42,8 @@
 // `act: loc-op`, its source the line of the path's last move outside a call the scan counts as one move (Path.outer
 // in gate-scan.ts). A stand landing on several passage tiles, off walkable land (not land, or blocked) where no
 // short walk from it goes, or stopped by a construct the run can't read, is unsettled: the build report lists it,
-// never guessed. A landing off walkable land on the tile of a loc that blocks nothing (gate-scan.ts blocksWalk: a
-// plant picked) crosses nothing of the loc's and is no passage. One stopped only in the door procs (gate-scan.ts
+// never guessed. A landing off walkable land on the tile of a loc that blocks nothing (gate-walker.ts blocksWalk: a
+// plant picked) crosses nothing of the loc's and is no passage. One stopped only in the door procs (gate-walker.ts
 // DOOR_PROCS) is a door's, which the collision data has open or gates.ts confirms. A loc tile and op a connector
 // row has is refused, a duplicate.
 import { CONNECTOR_SCRIPTS, inSource } from '../classify';
@@ -53,28 +53,26 @@ import { damageAt } from '../roll';
 import type { Connector, Crossing, Gate, HpDamage, Roll, Tile } from '../types';
 import { byTile, cmp, onLandIn, push, tileKey, uniqueTiles } from '../util';
 import type { ConnectorCollision } from './connectors';
+import { triggerConfigs, type CuratedGate } from './gate-curation';
+import { gateLander } from './gate-lander';
 import {
-    blocksWalk,
     CROSS,
-    DOOR_PROCS,
-    gateLander,
-    triggerConfigs,
     triggerKey,
-    type CuratedGate,
     type GateCandidate,
     type GateScanInput,
     type LanderWorld,
     type LandingOutcome,
     type SeenRoll,
     type TriggerScan,
-} from './gate-scan';
+} from './gate-types';
+import { blocksWalk, DOOR_PROCS } from './gate-walker';
 import type { Trigger } from './triggers';
 
 /** The wall shapes: a move across one is a step through the wall, which the collision data gives. */
 const WALL_SHAPES: ReadonlySet<number> = new Set([0, 1, 2, 3, 9]);
 
 export interface GateLandingInput {
-    /** The placed gate rows (gate-scan.ts placeGates). */
+    /** The placed gate rows (gate-curation.ts placeGates). */
     gates: readonly Gate[];
     /** What the gate scan ran on, and what it found. */
     scan: GateScanInput;
@@ -83,7 +81,7 @@ export interface GateLandingInput {
     /** With `canStep`, a failed roll a short walk from the move's landing does not gate it (rollFor, walksTo). */
     collision: ConnectorCollision & Partial<Pick<StepCollision, 'canStep'>>;
     size: SiteOptions['size'];
-    /** Every placed loc, for `loc_find` (gate-scan.ts LanderWorld.locAt); absent, none is found. */
+    /** Every placed loc, for `loc_find` (gate-types.ts LanderWorld.locAt); absent, none is found. */
     locs?: readonly PlacedLoc[];
 }
 
@@ -117,7 +115,7 @@ export interface UnlandedStand {
     reasons: string[];
 }
 
-/** A landing written `free` that every path free to it reaches past a wait (gate-scan.ts waits): reported. */
+/** A landing written `free` that every path free to it reaches past a wait (gate-lander.ts waits): reported. */
 export interface WaitedLanding {
     trigger: string;
     loc: string;
@@ -169,7 +167,7 @@ const sameTile = (a: Tile, b: Tile): boolean => tileKey(a) === tileKey(b);
 const sameRoll = (a: SeenRoll, b: SeenRoll): boolean => JSON.stringify(a) === JSON.stringify(b);
 
 /**
- * The Roll of a move one stand makes behind `seen`, from the stand's failed paths of that roll (gate-scan.ts
+ * The Roll of a move one stand makes behind `seen`, from the stand's failed paths of that roll (gate-types.ts
  * LandingOutcome `fail`): the most ticks and damage they take, and where they leave the player (Roll.fail.to,
  * left out when that is the stand). Undefined when that tile is `across`, where the move takes the player anyway
  * (the Regicide tripwire's snag springs a trap and steps the player over all the same,
@@ -467,7 +465,7 @@ export function deriveGateLandings(input: GateLandingInput): GateLandings {
             // lands there from that stand (header), unless every landing is.
             const keyOf = (l: (typeof landed)[number]) => `${tileKey(l.stand)} ${tileKey(l.tile)}`;
             const freeKeys = new Set(landed.flatMap(l => (l.free ? [keyOf(l)] : [])));
-            // The waits (gate-scan.ts waits) each free landing is reached past; null when a path free to it passes none.
+            // The waits (gate-lander.ts waits) each free landing is reached past; null when a path free to it passes none.
             const waitsAt = new Map<string, Set<string> | null>();
             for (const l of landed) {
                 const had = waitsAt.get(keyOf(l));

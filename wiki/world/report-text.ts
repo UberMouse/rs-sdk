@@ -4,7 +4,7 @@ import { coord } from './render/common';
 import type { BuildReport } from './report';
 import { WAY_BACK } from './sources/connectors';
 import type { CrossingDerivation } from './sources/crossing-misses';
-import { CROSS } from './sources/gate-scan';
+import { CROSS } from './sources/gate-types';
 import { coordTile } from './sources/runescript';
 import type { Area, Tile } from './types';
 import { NEAREST_RADIUS, type Hint, type HintScan, type Unreached } from './unreached';

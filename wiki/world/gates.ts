@@ -10,7 +10,7 @@
 import { GATE_LIST } from './gate-list';
 import type { DbrowTeleport } from './sources/dbrow-teleports';
 import type { CuratedCrossing } from './sources/curated-crossings';
-import type { CuratedGate } from './sources/gate-scan';
+import type { CuratedGate } from './sources/gate-curation';
 import type { LoadoutProc } from './sources/loadout';
 import type { NpcTeleport } from './sources/npc-teleports';
 import type { QuestOverride } from './sources/quests';

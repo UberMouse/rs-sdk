@@ -63,7 +63,9 @@ import { deriveCuratedCrossings, refuseDerivedTwins } from './sources/curated-cr
 import { deriveDbrowTeleports, type TeleportCollision } from './sources/dbrow-teleports';
 import { enumTiles, movementEnum, siteMovement } from './sources/fishing-movement';
 import { deriveGateLandings, deriveScriptedMoves } from './sources/gate-landings';
-import { placeGates, reviewGates, scanGates, scanTrigger, type GateScanInput } from './sources/gate-scan';
+import { placeGates, reviewGates } from './sources/gate-curation';
+import { scanGates, scanTrigger } from './sources/gate-scan';
+import type { GateScanInput } from './sources/gate-types';
 import { deriveLoadoutRules } from './sources/loadout';
 import { npcMovements } from './sources/npc-movement';
 import { cameFromContext, deriveNpcTeleports, joinWaysIn, returnsTo } from './sources/npc-teleports';

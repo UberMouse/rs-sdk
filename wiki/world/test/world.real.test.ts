@@ -744,7 +744,7 @@ const courseTicks = (course: string): string[] => {
 /** The failure of the first crossing row on `loc`'s roll. */
 const failOn = (loc: string) => rowsOn(loc)[0]!.roll!.fail;
 
-describe('the agility courses: success ticks and falls (sources/gate-scan.ts bound runs)', () => {
+describe('the agility courses: success ticks and falls (sources/gate-walker.ts bound runs)', () => {
     // All in skill_agility/scripts/: p_delay(n) is n + 1 ticks, p_arrivedelay 1, a forcemove (agility.rs2:125 and
     // ~agility_walk :18) or ~agility_force_move (:11) a tick a tile (p_delay(0) at :41), ~forcewalk2 (:137) a
     // p_delay(0) then a tick a tile of ~clipped_telewalk (:89), which steps around a blocked tile.

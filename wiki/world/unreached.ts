@@ -5,7 +5,7 @@ import { footprint, type PlacedLoc, type SiteOptions } from './place';
 import { STEPS, type ReachGraph } from './reach';
 import { siteKeyMatches, siteKeyName, unresolved, type SiteKeyWorld } from './site-key';
 import { first, type Config } from './sources/configs';
-import { triggerKey } from './sources/gate-scan';
+import { triggerKey } from './sources/gate-types';
 import type { Trigger } from './sources/triggers';
 import type { FeatureKind, Tile } from './types';
 import { cmp, push } from './util';
@@ -54,7 +54,7 @@ export type HintScan =
 
 /** A trigger on a pocket's edge or inside it: the way out (or in) to look at first. */
 export interface Hint {
-    /** As the trigger's header names it (sources/gate-scan.ts triggerKey). */
+    /** As the trigger's header names it (sources/gate-types.ts triggerKey). */
     trigger: string;
     /** The trigger's header line, `file:line`. */
     source: string;

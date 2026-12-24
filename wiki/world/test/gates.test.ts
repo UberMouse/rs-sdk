@@ -3,19 +3,15 @@ import { toolCheckers } from '../sources/conditions';
 import { parseConfigs } from '../sources/configs';
 import { collectConstants } from '../sources/constants';
 import {
-    CROSS,
     gatedSets,
     placeGates,
     proposalDigest,
     proposalText,
     reviewGates,
-    scanGates,
-    scanTrigger,
-    untimedQueues,
     type CuratedGate,
-    type GateCandidate,
-    type GateScanInput,
-} from '../sources/gate-scan';
+} from '../sources/gate-curation';
+import { scanGates, scanTrigger, untimedQueues } from '../sources/gate-scan';
+import { CROSS, type GateCandidate, type GateScanInput } from '../sources/gate-types';
 import { parseCallables, parseQueues, parseTriggers } from '../sources/triggers';
 import type { Quest, Tile } from '../types';
 
@@ -33,7 +29,7 @@ p_teleport(loc_coord);
 const TELEPORT = `[proc,player_teleport_normal](coord $coord)
 p_telejump($coord);
 `;
-// A random event moves the player, which is not passage (gate-scan.ts INCIDENTAL).
+// A random event moves the player, which is not passage (gate-walker.ts INCIDENTAL).
 const MACRO = `[proc,macro_event_go]
 p_teleport(0_30_30_0_0);
 `;
@@ -720,7 +716,7 @@ if (stat(agility) < 5) {
 }
 .queue(passgate_enter, 0, 0);
 `;
-    // A death respawns the player: not passage (gate-scan.ts INCIDENTAL).
+    // A death respawns the player: not passage (gate-walker.ts INCIDENTAL).
     const DEATH = '[queue,player_death]\np_teleport(0_50_50_9_9);\n';
     const input: GateScanInput = {
         ...INPUT,
