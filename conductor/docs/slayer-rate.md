@@ -217,7 +217,7 @@ A dose lasts about 1,000 ticks when drunk again at half the boost, so ~70,000 fi
 - **From Slayer itself, about 14 roots over 1 to 99** (model, on the task mix: 64 cockatrices give 10, 23 kurasks 2, 18 turoths 1, 129 cave crawlers 1).
   The cockatrice list left the root on the ground; it is looted now. They come spread over the whole climb, so not all are brewed in time.
 - **A pickup costs 2 to 5 ticks** (M: kill to next hit, median, with against without a pickup, six kinds in conductor4's recordings), so ~70 ticks for these.
-- **The rest from Hobgoblins at ~160 ticks a root** (M, `herblore-supplies`, wiki/skills/herblore.md): 9 to 22 roots are 1,400 to 3,500 ticks gross.
+- **The rest from Hobgoblins at ~160 ticks a root** (M, former plan `herblore-supplies`, wiki/skills/herblore.md): 9 to 22 roots are 1,400 to 3,500 ticks gross.
   Brewed, a root is worth ~1,650 Herblore XP, about what the herb loop makes in the same ticks, so the net cost is near nothing as long as Herblore still
   needs the XP. Past 99 Herblore it is the whole 160.
 - The route has no hill giant leg worth the name (only `magic-blast-giants`, 1,304 ticks), so they are not a supply.

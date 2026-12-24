@@ -4,7 +4,7 @@ import type { PlanView } from '@conductor/lib/plan';
 import { FOODS, packFish, takeFish } from '@conductor/lib/food';
 import type { Intent } from '@conductor/lib/intents';
 import { against, STRONG } from '@conductor/plans/lib/weapon';
-import { flee, walk } from '@conductor/plans/lib/phases';
+import { bankAt, flee, walk } from '@conductor/plans/lib/phases';
 import {
     DRAGON_WAYS,
     EAT_BELOW,
@@ -16,7 +16,6 @@ import {
     TRIP_MIN_FISH,
 } from '@conductor/plans/lib/past-dragons';
 import { inCombat, px, pz } from '@conductor/plans/lib/view';
-import bank from '@conductor/tasks/bank';
 import combat from '@conductor/tasks/combat';
 
 const food: string[] = [...FOODS];
@@ -126,14 +125,12 @@ export const makePrayer99 = ({ flick = false }: { flick?: boolean } = {}) => {
             ),
             eatUp(leaving),
             flee('leave', { x: 2947, z: 3370 }, leaving, { onFail: 'retry', maxFails: LEAVE_FAILS }, { tolerance: 3 }),
-            phase(
-                bank,
-                v => ({
-                    area: { x: 2947, z: 3367, radius: 6 },
-                    depositAllExcept: ['Dusty key', 'Coins'],
-                    withdraw: takeFish(v, TRIP_FISH),
-                }),
-                { name: 'restock', keeps: ['Dusty key', 'Coins'], when: v => foodN(v) < TRIP_MIN_FISH },
+            bankAt(
+                'restock',
+                { x: 2947, z: 3367, radius: 6 },
+                v => ({ keep: ['Dusty key', 'Coins'], take: takeFish(v, TRIP_FISH) }),
+                v => foodN(v) < TRIP_MIN_FISH,
+                { keeps: ['Dusty key', 'Coins'] },
             ),
             walk('to-dragons', { x: 2898, z: 9768 }, v => !below(v) && foodN(v) >= TRIP_MIN_FISH, undefined, {
                 tolerance: 5,

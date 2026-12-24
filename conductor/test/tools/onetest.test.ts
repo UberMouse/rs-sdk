@@ -78,6 +78,18 @@ describe('onetest.sh', () => {
         expect(tickets()).toEqual([]);
     });
 
+    test('one that waits is not broken by an edit of the script', async () => {
+        const held = await holder();
+        const copy = join(dir, 'copy.sh');
+        writeFileSync(copy, readFileSync(SCRIPT, 'utf8'), { mode: 0o755 });
+        const run = start([copy, 't', 'bash', '-c', 'echo ran; exit 3']);
+        await until('it waits', () => tickets().length === 1);
+        writeFileSync(copy, `${'if (\n'.repeat(3000)}`);
+        held.go();
+        expect(await new Response(run.stdout).text()).toBe('ran\n');
+        expect(await run.exited).toBe(3);
+    });
+
     test('without systemd it runs the command without a limit, and says so', async () => {
         const run = queue('t', 'cat /proc/self/oom_score_adj; exit 3');
         expect(await new Response(run.stderr).text()).toContain('no memory limit');

@@ -3,8 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import type { PlanView } from '../../lib/plan';
 import type { TaskResult } from '../../lib/task';
 import catherbyFallback from '../../plans/catherby-shark-fallback';
-import catherbySwordfish from '../../plans/catherby-swordfish';
-import toolsFood from '../../plans/tools-food';
+import fly85 from '../../plans/fly-85';
 import { kebabStock } from '../../plans/kebab-stock';
 import { withBareShops } from '../bare-shops';
 import { simulatePlan } from '../simulate';
@@ -116,7 +115,7 @@ describe('food-stock', () => {
         expect(names(plan, view({ runs: done, inv: { Harpoon: 1, Knife: 1 } }))).toEqual(['fishing']);
     });
     test('the knife and logs are topped up: a trip that kept some takes no more than it is short', () => {
-        for (const p of [plan, catherbySwordfish, catherbyFallback]) {
+        for (const p of [plan, catherbyFallback]) {
             const takes = p.phases.flatMap(ph => (ph.task.name === 'bank' ? ((ph.params as Bank).withdraw ?? []) : []));
             const beat = takes.filter(t => t.item === 'Knife' || t.item === 'Logs');
             expect(beat.length).toBeGreaterThan(0);
@@ -124,7 +123,7 @@ describe('food-stock', () => {
         }
     });
     test('only failed log chops count against restocking', () => {
-        const logs = toolsFood.phases.find(ph => ph.name === 'beat-logs')!;
+        const logs = fly85.phases.find(ph => ph.name === 'beat-logs')!;
         const counted = (status: string) => logs.counts!({ status } as TaskResult, view({}));
         expect(counted('done')).toEqual([]);
         expect(counted('failed')).toEqual(['beat-logs-failed']);
