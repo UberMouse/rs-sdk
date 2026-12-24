@@ -9,7 +9,7 @@ import { configName, objInfo } from '../lib/packs';
 import { world } from './world';
 
 /** An item (its place in Chain.items) and how many, one entry a slot. */
-export type Packed = [item: number, count: number];
+type Packed = [item: number, count: number];
 export interface ChainAccount<Item = Packed> {
     when: string;
     /** The plan that was about to run its next phase: the leg's, or a prep's. */

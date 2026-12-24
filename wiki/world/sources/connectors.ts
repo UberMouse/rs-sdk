@@ -37,7 +37,7 @@ import type { Expr, Node, Script, Stmt } from './runescript';
 import type { Callable, Trigger } from './triggers';
 
 /** z from which a level-0 tile is underground: those areas are drawn at the surface's x and z + 6400. */
-export const UNDERGROUND_Z = 6400;
+const UNDERGROUND_Z = 6400;
 
 /**
  * How near (Chebyshev, in tiles) a way back must be: a connector on the landing's level within this of

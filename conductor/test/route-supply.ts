@@ -118,7 +118,7 @@ interface Reward {
 
 let rewards: Map<string, Reward> | undefined;
 /** Per quest id, the `stat_advance`s and quest points of the script block that calls `send_quest_complete` for it. */
-export function questReward(id: string): Reward {
+function questReward(id: string): Reward {
     if (!rewards) {
         rewards = new Map();
         const files = (readdirSync(SCRIPTS, { recursive: true }) as string[]).filter(f => /\.(rs2|constant)$/.test(f));

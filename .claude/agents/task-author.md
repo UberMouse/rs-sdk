@@ -322,19 +322,8 @@ The unit tests below are for new tasks and for new or rewritten steps (contract 
 `bun test <file>` runs a unit test file with no server. The whole suite (`bun test conductor`) takes minutes
 and about 5 GB: it is not yours to run (retro #16).
 
-1. **Unit tests**: `conductor/test/tasks/<name>.test.ts`, using `simulate(task, { params, timeline,
-   respond, scan, stops })` (`conductor/test/simulate.ts`) over worlds from `world()`
-   (`conductor/test/world.ts`; `world('lumbridge')` loads a captured fixture, bare `world()` is a
-   bot at Lumbridge). Builders are immutable: `.inv()`, `.loc()`, `.npc()`, `.ground()`,
-   `.skill()`, `.player({ hp, inCombat, at })`, `.dialog()`, `.modal(id)`, `.message()`,
-   `.recentDialog()`, `.equipment()`, `.autoRetaliate()`, `.bank(items | false)` (an open bank; `bankReact(contents)`
-   in `test/react.ts` makes it open, move items and close as the bot's sends do); `.series(n, (w, i) => w...)` gives one
-   state per tick. The timeline is what the world does by itself; `react` is what the bot's sends do
-   to it (default `consume`: food eaten and items dropped leave the inventory the next tick).
-   A task that walks needs `react: walking(...)` (`test/react.ts`, wrapping the task's own react) so
-   the walk's sends move the bot; `simulate` routes in straight lines unless you pass a `pathfinder`
-   (`fakePaths` in `test/paths.ts`: a route of your own, or none to make walks fail).
-   `simulate` returns `result`, `sends`, `steps`, `events`, `commands`, `driver`. Cover:
+1. **Unit tests**: `conductor/test/tasks/<name>.test.ts`, on scripted worlds. How to write one, the helpers there are and the
+   rules: `conductor/test/README.md`; read it first. Cover:
    - the success path (the right sends in order, `result.reason`, deltas);
    - each failure reason the task can return, asserting the exact `result.reason`;
    - each streak or limit (the Nth failure fails; a success in between resets it);
@@ -354,25 +343,12 @@ and about 5 GB: it is not yours to run (retro #16).
    account) with `bun conductor/tools/capture-state.ts <bot> --name <fixture>`; it connects in
    observe mode.
 
-Pitfalls earlier authors hit:
+Pitfalls earlier authors hit, beside those in `conductor/test/README.md`:
 
-- The engine refuses to start a run in combat, so a combat timeline must start out of it
-  (`attackedFrom` in the woodcutting tests begins at tick 3).
-- The default `react` (`consume`) removes an eaten or dropped item from the inventory the next
-  tick, but never changes HP, XP or anything else: put the HP an eat restores in the timeline
-  yourself.
-- Guard logs reach `r.events`, not `driver.commands`; filter `guard ...` messages out when
-  asserting what the task logged.
-- `series(n, (w, i) => ...)` starts at tick 0, so `i` is the tick.
-- A walk is ticks too: each leg takes at least one, and a walk with no route asks again a tick
-  later. A timeline that scripts an effect at a fixed tick after a walk must leave room for it.
-- Without `walking` the bot never moves, so a walk ends `stuck` instead of arriving.
 - A step that walks then does more work passes `reserveTicks`: without it the walk may take the
   step's whole budget and the work after it runs the step over (`stuck`, "ran over N ticks"). Pin the
   arithmetic in a test: `stepBudgetTicks(stepTimeoutMs)` covers the capped walk plus the longest work
   after it (`smithing.test.ts`, "the step budget").
-- The last state of a timeline repeats with the tick advancing: end it in the state a waiting step
-  should see.
 - Integration tests run in parallel against one engine: choose ground disjoint from every other
   itest (grep their coordinates), use trees or rocks nobody else touches, and wait for respawns
   rather than assuming the target stands.

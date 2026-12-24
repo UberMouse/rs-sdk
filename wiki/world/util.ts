@@ -18,6 +18,16 @@ export function push<K, V>(lists: Map<K, V[]>, key: K, x: V): void {
     else lists.set(key, [x]);
 }
 
+/** How many of `xs` have each key, by key. */
+export const tally = <T>(xs: readonly T[], key: (x: T) => string): Record<string, number> => {
+    const counted = new Map<string, number>();
+    for (const x of xs) {
+        const k = key(x);
+        counted.set(k, (counted.get(k) ?? 0) + 1);
+    }
+    return Object.fromEntries([...counted].sort(([a], [b]) => cmp(a, b)));
+};
+
 /** A tile as a map key: `level x z`. */
 export const tileKey = (t: Tile): string => `${t.level} ${t.x} ${t.z}`;
 

@@ -16,7 +16,7 @@ import CONFIRMED from './confirmed.json';
 import { questFactsOf, readContent } from './load';
 import type { QuestFacts } from './types';
 
-export const FACTS_DIR = 'wiki/quest-facts';
+const FACTS_DIR = 'wiki/quest-facts';
 const INDEX = `${FACTS_DIR}/index.json`;
 
 /** Per quest and step id: the runs that confirm it, for the step as it was then (`digest`). */
@@ -85,7 +85,7 @@ const coverage = (f: QuestFacts): Coverage => ({
     alike: new Set(f.journal ? [...f.journal.alike.flat(), ...(f.journal.unread ?? [])] : Object.values(f.stages)).size,
 });
 
-export function stagesModule(all: readonly QuestFacts[]): string {
+function stagesModule(all: readonly QuestFacts[]): string {
     const quests = all.map(f => {
         const stages = Object.entries(f.stages).map(([name, n]) => `        ${name}: ${n},\n`);
         return `    ${f.id}: {\n${stages.join('')}    },\n`;
@@ -120,7 +120,7 @@ const writeJson = (value: unknown, indent: string, open: boolean): string => {
 };
 
 /** A quest's facts as written: one line per top-level key, step, flag, item, page and so on, so a diff reads. */
-export function factsText(facts: QuestFacts): string {
+function factsText(facts: QuestFacts): string {
     return `${writeJson(facts, '', true)}\n`;
 }
 

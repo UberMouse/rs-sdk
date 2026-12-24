@@ -41,13 +41,13 @@ export interface ServerDefault {
 }
 
 /** The engine source a default is read from, and the line that sets it (group 1 the whole-number value). */
-export const TICK_RATE_SOURCE = {
+const TICK_RATE_SOURCE = {
     file: 'util/Environment.ts',
     line: /^\s*NODE_TICKRATE:\s*tryParseInt\(process\.env\.NODE_TICKRATE,\s*(\d+)\),\s*$/,
 };
-export const XP_RATE_SOURCE = { file: 'util/WorldConfig.ts', line: /^\s*xpRate:\s*(\d+),/ };
-export const SLAYER_XP_RATE_SOURCE = { file: 'util/WorldConfig.ts', line: /^\s*slayerXpRate:\s*(\d+),/ };
-export const USER_EVENTS_SOURCE = {
+const XP_RATE_SOURCE = { file: 'util/WorldConfig.ts', line: /^\s*xpRate:\s*(\d+),/ };
+const SLAYER_XP_RATE_SOURCE = { file: 'util/WorldConfig.ts', line: /^\s*slayerXpRate:\s*(\d+),/ };
+const USER_EVENTS_SOURCE = {
     file: 'network/game/client/ClientGameProtCategory.ts',
     line: /^\s*static readonly USER_EVENT = new ClientGameProtCategory\(\d+, (\d+)\);\s*$/,
 };
@@ -82,7 +82,7 @@ export const TICKS_PER_HOUR = 3_600_000 / TICK_MS;
 export const XP_RATE_DEFAULT = fromEngine(XP_RATE_SOURCE);
 export const XP_RATE = XP_RATE_DEFAULT.value;
 /** Slayer XP is paid at `node.slayerXpRate` instead (Player.ts addXp, WorldConfig.ts). */
-export const SLAYER_XP_RATE_DEFAULT = fromEngine(SLAYER_XP_RATE_SOURCE);
+const SLAYER_XP_RATE_DEFAULT = fromEngine(SLAYER_XP_RATE_SOURCE);
 export const SLAYER_XP_RATE = SLAYER_XP_RATE_DEFAULT.value;
 /** The XP multiplier the server pays `skill` at. */
 export const xpRateOf = (skill: Skill): number => (skill === 'slayer' ? SLAYER_XP_RATE : XP_RATE);

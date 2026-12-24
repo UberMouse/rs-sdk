@@ -2,16 +2,16 @@
 // trigger and the procs it calls. gates.ts exports this as GATES; the build fails on a candidate missing
 // here, an entry the scan no longer finds, a gate whose requirements, side or move differ from the
 // scan's proposal unless `why` says what the scan misses, and an entry with a why (every rejection, and
-// such a gate) whose `scan` digest is not the scan's proposal it was read against (sources/gate-scan.ts
+// such a gate) whose `scan` digest is not the scan's proposal it was read against (sources/gate-curation.ts
 // proposalDigest): when the proposal changes, read the trigger again and write the new digest.
 //
-// Kinds (sources/gate-scan.ts GateKind): `gate` a steady requirement; `side-effect` always passable, the
+// Kinds (sources/gate-types.ts GateKind): `gate` a steady requirement; `side-effect` always passable, the
 // check only advances a quest or picks a message; `temporary-block` shut only during a quest stage;
 // `quest-window` open only between two stages (left out of the fill); `not-a-gate` the move is not passage
 // a bot walks (inside a minigame, a transport out of scope, a quest step or a trap, a loc never placed);
 // `unclear` the script's meaning is not settled here, with what is unclear. A gate's `from`, `oneWay`, `to`, `at`,
-// `byConfig`, `stages` and `choices` are sources/gate-scan.ts CuratedGate's.
-import type { CuratedGate, CuratedKind } from './sources/gate-scan';
+// `byConfig`, `stages` and `choices` are sources/gate-curation.ts CuratedGate's.
+import type { CuratedGate, CuratedKind } from './sources/gate-curation';
 import type { Roll, Side } from './types';
 
 /** Requirement sets as written here: the sets joined by ` | `, each set's requirements by spaces. */

@@ -276,12 +276,13 @@ describe.each([...PARTS, 'ironman'])('%s', async name => {
 
     test('every leg and prep runs a committed plan or a task, and the route lints without errors', () => {
         expect(errors).toEqual([]);
-        expect(lintRoute(def, plans).errors).toEqual([]);
+        // what reads the plans' text only warns: lib/plan-coverage.test.ts asks it of every plan
+        expect(lintRoute(def, plans, { live: true }).errors).toEqual([]);
         for (const s of specs) {
             expect(s.draft).toBeUndefined();
             if (s.plan) expect(existsSync(join(REPO_ROOT, 'conductor/plans', `${s.plan}.ts`))).toBe(true);
         }
-    }, 120_000); // lints every plan of the route: 10 s alone, over 30 with seven suites beside it
+    });
 
     test('a check from a fresh account with an empty bank names the first leg as next', () => {
         const check = routeCheck(def, {

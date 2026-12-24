@@ -10,7 +10,7 @@ import { xpForLevel } from '../../lib/xp';
 import { type Fill, type ItemSpec, pattern, toFill } from '../../lib/intents';
 import plan, { elementShort, MAGIC_COINS, magicPaid, spellFor } from '../../plans/magic-blast-giants';
 import combatTask from '../../tasks/combat';
-import { type React, walking } from '../react';
+import { prayerClicks, walking } from '../react';
 import { simulate, simulatePlan } from '../simulate';
 import { world } from '../world';
 
@@ -365,16 +365,6 @@ describe('magic-blast-giants: a Body talisman a giant drops', () => {
     });
 });
 
-/** A click flips the prayer, as on the server. */
-const server: React = action => {
-    if (action.type !== 'togglePrayer') return undefined;
-    const i = action.prayerIndex;
-    return s => ({
-        ...s,
-        prayers: { ...s.prayers, activePrayers: s.prayers.activePrayers.map((v, k) => (k === i ? !v : v)) },
-    });
-};
-
 describe('magic-blast-giants: out of food in the fight, the prayer on', () => {
     const AT = { x: 3107, z: 9834 };
     const MELEE = prayerIndex('Protect from Melee')!;
@@ -401,7 +391,11 @@ describe('magic-blast-giants: out of food in the fight, the prayer on', () => {
                 ...s,
                 prayers: { activePrayers: Array.from({ length: 15 }, () => false), prayerPoints: 40, prayerLevel: 47 },
             }));
-        const r = await simulatePlan(plan, { timeline, react: walking(server), stops: [{ kind: 'ticks', ticks: 80 }] });
+        const r = await simulatePlan(plan, {
+            timeline,
+            react: walking(prayerClicks),
+            stops: [{ kind: 'ticks', ticks: 80 }],
+        });
         expect(r.runs.slice(0, 2).map(q => q.phase)).toEqual(['cast', 'leave-giants']);
         const [cast] = r.runs;
         // met on the tick the food is short, and ended without a settle
