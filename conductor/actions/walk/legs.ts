@@ -26,6 +26,12 @@ const STOPPED_TICKS = 2;
  * after one or two (2026-12-24), one that a climb or a teleport has just put somewhere after four or five.
  */
 const START_TICKS = 5;
+/**
+ * The tile a run's bot let START_TICKS pass on without a step. It is held or shut in there, not late: until it moves its
+ * clicks get STOPPED_TICKS, over all the run's walks. Else a flee leg (epilogue.ts FLEE_LEG_TICKS) is over before its way
+ * reads as stuck, and the bot asks for the same way again beside its attacker.
+ */
+const heldOn = new WeakMap<object, string>();
 /** What the server says to the walk click of a stunned or frozen bot, which it drops (their walktriggers) but counts as no refusal. */
 const HELD = /^(you're stunned!|you're frozen and can't move|a magical force stops you from moving)/i;
 const MIN_LEG_TICKS = 3;
@@ -182,6 +188,7 @@ export function* awaitLeg(
     let cursor = messageCursor(start);
     /** The tick before the first step after the click; undefined until it shows. */
     let begun: number | undefined;
+    const startTicks = heldOn.get(w.ctx) === tileKey(last) ? STOPPED_TICKS : START_TICKS;
     let before = last;
     // The leg's click has just been sent.
     w.ctx.carry?.walked();
@@ -206,6 +213,7 @@ export function* awaitLeg(
             const carried = chebyshev(last, posOf(p)) > CARRIED_TILES;
             last = posOf(p);
             lastMoveTick = s.tick;
+            heldOn.delete(w.ctx);
             begun ??= carried ? start.tick : s.tick - 1;
         } else if (w.ctx.carry?.holds(s)) {
             // Not stopped: the bot runs on when the cast's hold ends, and a click sent in it would be refused.
@@ -231,8 +239,9 @@ export function* awaitLeg(
             (s.opFeedback?.opRejectedCount ?? 0) > (start.opFeedback?.opRejectedCount ?? 0) ||
             !!messageSince(s, cursor, HELD);
         const starting = begun === undefined && !w.refused && !discarded;
+        if (starting && s.tick - lastMoveTick >= START_TICKS) heldOn.set(w.ctx, tileKey(last));
         const stopped =
-            s.tick - lastMoveTick >= (starting ? START_TICKS : STOPPED_TICKS) ||
+            s.tick - lastMoveTick >= (starting ? startTicks : STOPPED_TICKS) ||
             (!starting && s.tick - (begun ?? start.tick) - heldTicks >= legTicks);
         if (cut?.(s) || stopped || outOfTime(w, s)) return { arrived: false, state: s };
     }

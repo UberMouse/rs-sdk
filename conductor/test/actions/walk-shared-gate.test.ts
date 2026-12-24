@@ -220,6 +220,17 @@ describe('a gate other players pass through', () => {
         expect(b.clicks[1]?.tick).toBe(3);
     });
 
+    test('a bot no click moves gets the ticks of a late start once, over all walks of the run, until it moves', async () => {
+        const b = bot({ late: 1000, passages: ALWAYS });
+        const ticksOf = async () => {
+            const [first, from] = [b.clicks.length, b.tick()];
+            const walked = await b.walk({ x: LADDER.x, z: LADDER.z - 4 });
+            return { walked, clicks: b.clicks.slice(first).map(c => c.tick - from), ended: b.tick() - from };
+        };
+        expect(await ticksOf()).toMatchObject({ walked: { ok: false, reason: 'stuck' }, clicks: [0, 5, 7], ended: 9 });
+        expect(await ticksOf()).toMatchObject({ walked: { ok: false, reason: 'stuck' }, clicks: [0, 2, 4], ended: 6 });
+    });
+
     test('nobody else there: one Open, and no tick more than ever', async () => {
         const b = bot({});
         expect(await b.walk(BEYOND)).toMatchObject({ ok: true });
