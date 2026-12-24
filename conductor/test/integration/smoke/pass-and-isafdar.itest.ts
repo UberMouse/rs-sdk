@@ -8,7 +8,7 @@ const [BIOHAZARD, UPASS, PASS_BITS, ELENA, REGICIDE] = [68, 161, 162, 165, 328];
 /** The Pass done: its bridges and doors as a quester finds them, and the grid's three bands at 4, 3 and 4. */
 const PASS_DONE = { [BIOHAZARD]: 16, [ELENA]: 30, [UPASS]: 10, [PASS_BITS]: 343 * 2 ** 22 };
 const SKILLS = { Hitpoints: 61, Defence: 70, Agility: 60, Thieving: 57, Ranged: 25, Crafting: 59, Cooking: 50 };
-const food = (count: number) => Array.from({ length: count }, () => ({ id: obj('swordfish') }));
+const food = (count: number) => Array.from({ length: count }, () => ({ id: obj('swordfish'), count: 1 }));
 const limit = ['minutes:3'];
 
 const cases = [
@@ -35,23 +35,26 @@ const cases = [
         spec: {
             position: { x: 2927, z: 3209 },
             varps: { ...PASS_DONE, [REGICIDE]: 11 },
-            inventory: [{ id: obj('regicide_barrel_tar') }, ...Array.from({ length: 7 }, () => ({ id: obj('coal') }))],
+            inventory: [
+                { id: obj('regicide_barrel_tar'), count: 1 },
+                ...Array.from({ length: 7 }, () => ({ id: obj('coal'), count: 1 })),
+            ],
         },
         code: 'distilled',
     },
-] as const;
+];
 
 for (const c of cases)
     test(
         `${c.task} ${c.what}`,
         async () => {
             await withFixtureBot(
-                { skills: SKILLS, ...c.spec } as Parameters<typeof withFixtureBot>[0],
+                { skills: SKILLS, ...c.spec },
                 async ({ name }) => {
                     const run = await runTask(name, c.task, c.params, limit);
                     const detail = `${JSON.stringify(run.result)}\n${run.stderr}`;
                     expect(run.result.status, detail).toBe('done');
-                    if ('code' in c) expect(run.result.code, detail).toBe(c.code);
+                    if (c.code) expect(run.result.code, detail).toBe(c.code);
                 },
                 { connect: false },
             );

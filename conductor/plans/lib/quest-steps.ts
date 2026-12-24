@@ -739,7 +739,7 @@ export const task =
     <S extends z.ZodType, M extends object>(
         name: string,
         def: TaskDef<S, M>,
-        params: z.input<S>,
+        params: z.input<S> | ((v: PlanView) => z.input<S>),
         w?: If | O,
         o?: O,
     ): Step =>

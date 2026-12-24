@@ -31,7 +31,8 @@ export interface ObstacleTry {
     waitTicks: number;
 }
 export type ObstacleResult =
-    | { kind: 'through' | 'nearer' }
+    | { kind: 'through' }
+    | { kind: 'nearer' }
     | { kind: 'missed' | 'shut' | 'nothing' | 'dropped'; says: string };
 
 export const tileOf = (s: BotWorldState): Tile => ({

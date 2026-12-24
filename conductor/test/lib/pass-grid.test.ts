@@ -48,7 +48,7 @@ test('crosses every grid the server can draw, and never falls once it is known',
     expect(CODES.length).toBe(35);
     const falls = CODES.map(code => {
         const first = play(code, UNKNOWN_GRID);
-        expect(first.grid.map(b => b[0]!)).toEqual([...code]);
+        expect(first.grid.map(b => b[0]!)).toEqual([...code] as (typeof first.grid)[number][number][]);
         expect(play(code, first.grid).falls).toBe(0);
         return first.falls;
     });

@@ -72,7 +72,7 @@ const MELEE = against('doomion');
 const FIGHT = { skill: 'Strength', allowMaxed: true, food: FOOD, eatBelow: 0.45, kills: 1 } as const;
 /** All of them hit with their hands only. Flicked, the prayer costs no points. */
 const PROTECT = {
-    prayers: ['Protect from Melee', 'Ultimate Strength', 'Incredible Reflexes'],
+    prayers: ['Protect from Melee', 'Ultimate Strength', 'Incredible Reflexes'] as string[],
     flick: 'Protect from Melee',
     foodless: true,
 } as const;
@@ -236,7 +236,7 @@ const tale = story<PlaceName>(places, [
     orb(3, 2416, 9698),
     orb(2, 2385, 9685),
     orb(1, 2386, 9677),
-    beat(
+    beat<PlaceName>(
         'flat-rock',
         any(orbsBurnt, heldId(ORBS[0]!), said(/hear it resetting after a few seconds/)),
         'traps',
@@ -249,7 +249,7 @@ const tale = story<PlaceName>(places, [
             }),
         ),
     ),
-    beat(
+    beat<PlaceName>(
         'burn',
         orbsBurnt,
         'traps',
@@ -268,7 +268,7 @@ const tale = story<PlaceName>(places, [
             ),
         ),
     ),
-    beat(
+    beat<PlaceName>(
         'railing',
         any(unicornDead, 'Piece of railing'),
         'boulder',
@@ -278,7 +278,7 @@ const tale = story<PlaceName>(places, [
             retry: 3,
         }),
     ),
-    beat(
+    beat<PlaceName>(
         'boulder',
         unicornDead,
         'boulder',
@@ -295,7 +295,7 @@ const tale = story<PlaceName>(places, [
             { retry: 3 },
         ),
     ),
-    beat(
+    beat<PlaceName>(
         'horn',
         any(doorOpen, thrown, 'Unicorn horn'),
         'ruins',
@@ -304,7 +304,7 @@ const tale = story<PlaceName>(places, [
     paladin(1, 'Sir Carl'),
     paladin(0, 'Sir Jerro'),
     paladin(2, 'Sir Harry'),
-    beat(
+    beat<PlaceName>(
         'offerings',
         thrown,
         'offerings',
@@ -313,26 +313,26 @@ const tale = story<PlaceName>(places, [
             retry: 3,
         }),
     ),
-    beat('nilhoof', metNilhoof, 'nilhoof', talk('nilhoof', who('Nilhoof', [2315, 9806, 3]))),
-    beat(
+    beat<PlaceName>('nilhoof', metNilhoof, 'nilhoof', talk('nilhoof', who('Nilhoof', [2315, 9806, 3]))),
+    beat<PlaceName>(
         'bucket',
         any(ashes, "Iban's ashes", 'Bucket', 'Dwarf brew', said(/^You pour the strong alcohol/)),
         'brewery',
         get('bucket', [2309, 9801, 3], ['Bucket'], { retry: 3 }),
     ),
-    beat(
+    beat<PlaceName>(
         'brew',
         any(ashes, "Iban's ashes", 'Dwarf brew', said(/^You pour the strong alcohol/)),
         'brewery',
         use('brew', 'Bucket', 'Barrel', [2327, 9801, 2], { on: [2327, 9799], retry: 3 }),
     ),
-    beat(
+    beat<PlaceName>(
         'cat',
         any(catGone, 'Witches cat'),
         'cat',
         task('cat', interact, { target: 'npc', name: '^Witches cat$', option: '^Pick-up$' }, [], { retry: 5 }),
     ),
-    beat(
+    beat<PlaceName>(
         'cat-out',
         catGone,
         'witch',
@@ -342,13 +342,13 @@ const tale = story<PlaceName>(places, [
             retry: 3,
         }),
     ),
-    beat(
+    beat<PlaceName>(
         'witch-door',
         any(hasDoll, inHouse),
         'witch',
         op('witch-door', 'Door', 'Open', undefined, { on: [2158, 4566], expect: 'busy talking to the cat', retry: 3 }),
     ),
-    beat(
+    beat<PlaceName>(
         'doll',
         hasDoll,
         undefined,
@@ -358,7 +358,7 @@ const tale = story<PlaceName>(places, [
             retry: 4,
         }),
     ),
-    beat(
+    beat<PlaceName>(
         'doll-again',
         any('Doll of iban', ibanDead),
         'nilhoof',
@@ -367,7 +367,7 @@ const tale = story<PlaceName>(places, [
     demon('holthion', 'Holthion', 'Amulet of holthion'),
     demon('doomion', 'Doomion', 'Amulet of doomion'),
     demon('othainian', 'Othainian', 'Amulet of othanian'),
-    beat(
+    beat<PlaceName>(
         'shadow',
         any(shadow, "Iban's shadow"),
         'shadow',
@@ -380,14 +380,14 @@ const tale = story<PlaceName>(places, [
             retry: 5,
         }),
     ),
-    beat('shadow-in', shadow, undefined, mix('shadow-in', "Iban's shadow", 'Doll of iban')),
-    beat(
+    beat<PlaceName>('shadow-in', shadow, undefined, mix('shadow-in', "Iban's shadow", 'Doll of iban')),
+    beat<PlaceName>(
         'pour',
         any(ashes, "Iban's ashes", said(/^You pour the strong alcohol/)),
         'tomb',
         use('pour', 'Dwarf brew', 'Tomb', undefined, { on: [2356, 9800], retry: 3 }),
     ),
-    beat(
+    beat<PlaceName>(
         'burn-tomb',
         any(ashes, "Iban's ashes"),
         'tomb',
@@ -397,8 +397,8 @@ const tale = story<PlaceName>(places, [
             retry: 3,
         }),
     ),
-    beat('ashes-in', ashes, undefined, mix('ashes-in', "Iban's ashes", 'Doll of iban')),
-    beat(
+    beat<PlaceName>('ashes-in', ashes, undefined, mix('ashes-in', "Iban's ashes", 'Doll of iban')),
+    beat<PlaceName>(
         'kalrag',
         blood,
         'kalrag',
@@ -407,7 +407,7 @@ const tale = story<PlaceName>(places, [
             retry: 3,
         }),
     ),
-    beat(
+    beat<PlaceName>(
         'dove',
         any(dove, "Iban's dove"),
         'dove',
@@ -418,8 +418,8 @@ const tale = story<PlaceName>(places, [
             retry: 4,
         }),
     ),
-    beat('dove-in', dove, undefined, mix('dove-in', "Iban's dove", 'Doll of iban')),
-    beat(
+    beat<PlaceName>('dove-in', dove, undefined, mix('dove-in', "Iban's dove", 'Doll of iban')),
+    beat<PlaceName>(
         'disciple',
         any(ibanDead, all(robes(ROBE_TOP), robes(ROBE_BOTTOM))),
         'disciples',
@@ -436,7 +436,7 @@ const tale = story<PlaceName>(places, [
             retry: 4,
         }),
     ),
-    beat(
+    beat<PlaceName>(
         'altar',
         ibanDead,
         undefined,

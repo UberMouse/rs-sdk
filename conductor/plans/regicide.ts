@@ -166,7 +166,7 @@ const IORWERTH = who('Lord Iorwerth', [2205, 3252, 3]);
 const TRACKER = who('Elf Tracker', [2257, 3149, 3]);
 const LATHAS = who('King Lathas', [2578, 3293, 3, 1]);
 const PROTECT = {
-    prayers: ['Protect from Melee', 'Ultimate Strength', 'Incredible Reflexes'],
+    prayers: ['Protect from Melee', 'Ultimate Strength', 'Incredible Reflexes'] as string[],
     flick: 'Protect from Melee',
     foodless: true,
 } as const;
@@ -174,22 +174,27 @@ const PROTECT = {
 /** The first trip: to the camp of Tyras, and all that only the forest gives for the bomb. */
 const scouting = story<PlaceName>(places, [
     // they come 20 to 30 ticks after the bot is in the forest's east; what cut their talk short, a new way in calls them again
-    beat(
+    beat<PlaceName>(
         'idris',
         any(metScouts, did('idris').some),
         'iorwerth',
         task('idris', wait, { ticks: 6 }, [], { until: metScouts, retry: 2 }),
     ),
-    beat(
+    beat<PlaceName>(
         'idris-again',
         metScouts,
         'tracker',
         task('idris-again', wait, { ticks: 45, orFail: true }, [], { until: metScouts, retry: 2 }),
     ),
-    beat('iorwerth', metIorwerth, 'iorwerth', talk('iorwerth', IORWERTH)),
-    beat('barrel', any(tar, 'Barrel'), 'iorwerth', get('barrel', [2206, 3258, 4], ['Barrel'], { retry: 3 })),
-    beat('cloth', cloth, 'loom', use('cloth', 'Ball of wool', 'Loom', undefined, { on: [2198, 3249], retry: 3 })),
-    beat(
+    beat<PlaceName>('iorwerth', metIorwerth, 'iorwerth', talk('iorwerth', IORWERTH)),
+    beat<PlaceName>('barrel', any(tar, 'Barrel'), 'iorwerth', get('barrel', [2206, 3258, 4], ['Barrel'], { retry: 3 })),
+    beat<PlaceName>(
+        'cloth',
+        cloth,
+        'loom',
+        use('cloth', 'Ball of wool', 'Loom', undefined, { on: [2198, 3249], retry: 3 }),
+    ),
+    beat<PlaceName>(
         'raw-rabbit',
         any(rabbit, (v: PlanView) => v.inv('Raw rabbit') >= rabbits(v)),
         'rabbits',
@@ -200,19 +205,24 @@ const scouting = story<PlaceName>(places, [
         }),
     ),
     // he helps nobody without a token of his lord's, and his lord gives none before he has refused
-    beat('tracker', any(shown, PENDANT, did('tracker').some), 'tracker', talk('tracker', TRACKER)),
-    beat('pendant', any(shown, PENDANT), 'iorwerth', talk('pendant', IORWERTH)),
-    beat('pendant-shown', shown, 'tracker', talk('pendant-shown', TRACKER)),
-    beat('tracks', tracks, 'tracks', op('tracks', 'Tracks', 'Follow', undefined, { on: [2240, 3150], retry: 3 })),
-    beat('tracker-way', wayKnown, 'tracker', talk('tracker-way', TRACKER)),
-    beat('tar', tar, 'tar', use('tar', 'Barrel', 'Tar', undefined, { on: [2263, 3127], retry: 3 })),
-    beat(
+    beat<PlaceName>('tracker', any(shown, PENDANT, did('tracker').some), 'tracker', talk('tracker', TRACKER)),
+    beat<PlaceName>('pendant', any(shown, PENDANT), 'iorwerth', talk('pendant', IORWERTH)),
+    beat<PlaceName>('pendant-shown', shown, 'tracker', talk('pendant-shown', TRACKER)),
+    beat<PlaceName>(
+        'tracks',
+        tracks,
+        'tracks',
+        op('tracks', 'Tracks', 'Follow', undefined, { on: [2240, 3150], retry: 3 }),
+    ),
+    beat<PlaceName>('tracker-way', wayKnown, 'tracker', talk('tracker-way', TRACKER)),
+    beat<PlaceName>('tar', tar, 'tar', use('tar', 'Barrel', 'Tar', undefined, { on: [2263, 3127], retry: 3 })),
+    beat<PlaceName>(
         'sulphur',
         any(sulphurDust, 'Sulphur'),
         'tar',
         op('sulphur', 'Sulphur', 'Take', undefined, { expect: 'break off a piece', retry: 3 }),
     ),
-    beat(
+    beat<PlaceName>(
         'guard',
         guardDead,
         'ambush',
@@ -229,15 +239,15 @@ const scouting = story<PlaceName>(places, [
             retryUnhurt: 3,
         }),
     ),
-    beat(
+    beat<PlaceName>(
         'camp',
         campFound,
         'camp',
         task('camp', wait, { ticks: 4 }, just('walk')), // the squeeze shows its end before the quest has moved on
         task('camp-seen', journal, { quest: ID }, [], { retry: 2 }),
     ),
-    beat('book', book, 'iorwerth', talk('book', IORWERTH)),
-    beat(
+    beat<PlaceName>('book', book, 'iorwerth', talk('book', IORWERTH)),
+    beat<PlaceName>(
         'limestone',
         any(lime, 'Limestone'),
         'rocks',
@@ -248,20 +258,30 @@ const scouted: Cond = v => scouting.next(v) === '';
 
 /** The bomb, in the order of the way: the bank and the furnace of Falador, Rimmington. */
 const NEAR_FURNACE = [2974, 3368, 2] as const;
-const making = story<never>({} as Record<never, Cond>, [
-    beat('quicklime', lime, undefined, use('quicklime', 'Limestone', 'Furnace', NEAR_FURNACE, { retry: 3 })),
-    beat('lime-dust', limeDust, undefined, mix('lime-dust', 'Pestle and mortar', 'Quicklime', 'Pot of quicklime')),
-    beat('sulphur-dust', sulphurDust, undefined, mix('sulphur-dust', 'Pestle and mortar', 'Sulphur', 'Ground sulphur')),
-    beat(
+const making = story<PlaceName>(places, [
+    beat<PlaceName>('quicklime', lime, undefined, use('quicklime', 'Limestone', 'Furnace', NEAR_FURNACE, { retry: 3 })),
+    beat<PlaceName>(
+        'lime-dust',
+        limeDust,
+        undefined,
+        mix('lime-dust', 'Pestle and mortar', 'Quicklime', 'Pot of quicklime'),
+    ),
+    beat<PlaceName>(
+        'sulphur-dust',
+        sulphurDust,
+        undefined,
+        mix('sulphur-dust', 'Pestle and mortar', 'Sulphur', 'Ground sulphur'),
+    ),
+    beat<PlaceName>(
         'rabbit',
         rabbit,
         undefined,
         use('rabbit', 'Raw rabbit', 'Range', [2970, 3207, 4], { expect: 'nicely cooked|burn the rabbit', retry: 4 }),
     ),
-    beat('naphtha', naphtha, undefined, task('naphtha', still, {}, [], { retry: 2 })),
-    beat('lime-in', limeIn, undefined, mix('lime-in', 'Pot of quicklime', 'Barrel of naphtha')),
-    beat('sulphur-in', sealed, undefined, mix('sulphur-in', 'Ground sulphur', 'Naphtha mix')),
-    beat('fuse', bomb, undefined, mix('fuse', 'Cloth', 'Barrel bomb')),
+    beat<PlaceName>('naphtha', naphtha, undefined, task('naphtha', still, {}, [], { retry: 2 })),
+    beat<PlaceName>('lime-in', limeIn, undefined, mix('lime-in', 'Pot of quicklime', 'Barrel of naphtha')),
+    beat<PlaceName>('sulphur-in', sealed, undefined, mix('sulphur-in', 'Ground sulphur', 'Naphtha mix')),
+    beat<PlaceName>('fuse', bomb, undefined, mix('fuse', 'Cloth', 'Barrel bomb')),
 ]);
 const made: Cond = v => making.next(v) === '';
 const materials = all(tar, cloth, any(lime, 'Limestone'), any(sulphurDust, 'Sulphur'), any(rabbit, 'Raw rabbit'));
@@ -269,19 +289,19 @@ const materials = all(tar, cloth, any(lime, 'Limestone'), any(sulphurDust, 'Sulp
 /** The second trip: the bomb. */
 const killing = story<PlaceName>(places, [
     // he forgets his meal when the bot squeezes through the wood beside him: it is given on the spot
-    beat(
+    beat<PlaceName>(
         'rabbit-given',
         rabbitGiven,
         'catapult',
         give('rabbit-given', 'Tyras guard', RABBIT, [2182, 3185, 2], { retry: 3 }),
     ),
-    beat(
+    beat<PlaceName>(
         'catapult',
         tyrasDead,
         'catapult',
         use('catapult', { id: FUSED }, 'Catapult', undefined, { on: [2185, 3183], retry: 5 }),
     ),
-    beat('report', reported, 'iorwerth', talk('report', IORWERTH)),
+    beat<PlaceName>('report', reported, 'iorwerth', talk('report', IORWERTH)),
 ]);
 const killed: Cond = v => killing.next(v) === '';
 
