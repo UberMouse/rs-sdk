@@ -73,7 +73,7 @@ Att/Str/Def/HP 70 with 16 lobsters died to Koschei's third form. [v 2026-10-31 q
 
 ## Plan status
 
-Promoted: `conductor/plans/fremennik-trials.ts`, all seven votes and Brundt's finish in 2,577 ticks from `lib:route-quest-before-fremennik-trials` (Attack 92, Strength 97, Defence 86, Hitpoints 76, Prayer 83, Agility 1). Of it the arena takes about 460 (forms 1 to 3 some 260 unarmed, form 4 about 130). Kit from the Seers' bank: 5,300 coins, tinderbox, knife, axe, beer, raw shark, onion, potato, cabbage, a weapon. [v 2026-12-24 qtune1 local]
+Promoted: `conductor/plans/fremennik-trials.ts`, all seven votes and Brundt's finish in 2,577 and 2,851 ticks (two runs; the Draugen hunt and fight took 193 and 415 of them) from `lib:route-quest-before-fremennik-trials` (Attack 92, Strength 97, Defence 86, Hitpoints 76, Prayer 83, Agility 1). Of it the arena takes about 460 (forms 1 to 3 some 260 unarmed, form 4 about 130). Kit from the Seers' bank: 5,300 coins, tinderbox, knife, axe, beer, raw shark, onion, potato, cabbage, a weapon. [v 2026-12-24 qtune1 local]
 
 ## After the quest
 
