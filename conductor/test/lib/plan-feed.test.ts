@@ -206,6 +206,15 @@ describe('what goes wrong while it heals', () => {
         expect(hit.heals).toHaveLength(1);
     });
 
+    test('a fight is handed over, not waited out, with the food at hand', async () => {
+        const { heals, r } = await play({ ambush: true });
+        expect(heals).toHaveLength(1);
+        expect(r.runs[1]?.phase).not.toBe(HEAL_PHASE);
+        const [heal] = r.events.filter(e => e.type === 'phase-end');
+        expect(heal!.reason).not.toMatch(/still in combat|settled/);
+        expect(heal!.ticks).toBeLessThan(30);
+    });
+
     test.each([
         ['near death', 9, 'Shark'],
         ['with Hitpoints to spare', 12, 'Trout'],
@@ -284,6 +293,49 @@ describe('nothing is opened, eaten or waited for', () => {
         const { ran } = await play({}, plan({ until: v => v.inv('Tuna') > 0, phases: [banks] }));
         expect(ran[0]).toBe('banks');
     });
+});
+
+const needs = () => plan({ bankNeeds: [{ item: 'Swordfish', count: 20 }] });
+
+/** The bank seen open in this run, as the first healing does: the needs are judged after it. */
+const judged = (bank: Record<string, number>, def = needs()) => play({ hp: 25, bank }, def);
+
+describe('the food the plan needs', () => {
+    test('healing takes no more than there is over it, so neither the plan nor a restart is refused', async () => {
+        const { r, seen } = await judged({ Swordfish: 22 });
+        expect(r.result).toMatchObject({ status: 'done', reason: 'plan until met' });
+        expect(seen.eaten).toEqual(['Swordfish', 'Swordfish']);
+        const again = await judged(Object.fromEntries(seen.bank));
+        expect(again.r.result.reason).not.toContain('plan needs');
+        expect(again.seen.bank.get('Swordfish')).toBe(20);
+    });
+
+    test('an old record that says more does not let it', async () => {
+        const { r, seen } = await play({ hp: 25, bank: { Swordfish: 22 } }, needs(), { Swordfish: 64 });
+        expect(seen.bank.get('Swordfish')).toBe(20);
+        expect(r.result.reason).toBe('plan until met');
+    });
+
+    test('other food goes, and food already short of it holds nothing back', async () => {
+        expect((await judged({ Swordfish: 20, Trout: 30 })).seen.eaten).not.toContain('Swordfish');
+        const bought = plan({ healAtBank: { below: 0.3, leave: [{ item: 'Swordfish', count: 20 }] } });
+        expect((await judged({ Swordfish: 6 }, bought)).seen.eaten.length).toBeGreaterThan(3);
+    });
+
+    test('a plan that says how low is low enough heals only then, and leaves what it says', async () => {
+        const low = plan({ healAtBank: { below: 0.3, leave: [{ item: 'Swordfish', count: 20 }] } });
+        expect((await judged({ Swordfish: 22 }, low)).seen.eaten).toHaveLength(2);
+        expect((await play({ hp: 39, bank: { Swordfish: 40 }, limit: 20 }, low)).seen.eaten).toEqual([]);
+    });
+});
+
+test('before a phase that only banks what is held it heals, as that would rest', async () => {
+    const has = recorded.inventory[0]!.name;
+    const def = plan({
+        until: v => v.lastDone('stash'),
+        phases: [phase(bankTask, { deposit: [{ item: has }] }, { name: 'stash' })],
+    });
+    expect((await play({}, def)).ran[0]).toBe(HEAL_PHASE);
 });
 
 test('a healing that fails is not begun again before a phase has run', async () => {

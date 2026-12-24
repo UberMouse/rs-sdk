@@ -63,7 +63,7 @@ const wantedBy = (def: PlanDef, { until, obtains = [] }: Phase, v: PlanView): It
 ];
 
 /** What `p` runs with, computed on `v` when it is a function of the view; one that throws there gives nothing. */
-function paramsNow(p: Phase, v: PlanView): Params {
+export function paramsNow(p: Phase, v: PlanView): Params {
     if (typeof p.params !== 'function') return staticParams(p) as Params;
     try {
         return (p.params as (v: PlanView) => Params)(v);

@@ -56,6 +56,7 @@ import { lacksIn } from '@conductor/lib/restock';
 import { xpForLevel } from '@conductor/lib/xp';
 import { exactName, findSkill } from '@conductor/lib/util';
 import { px, pz } from '@conductor/plans/lib/view';
+import { healsAfterDeath, toHeal } from '@conductor/plans/lib/after-death';
 import * as shelves from '@conductor/plans/lib/shelves';
 import { bareLines, filledUp, isBare, missedLines, nextShelf } from '@conductor/plans/lib/shelves';
 import goutweedPlan, { north } from '@conductor/plans/goutweed';
@@ -790,6 +791,8 @@ export default definePlan({
             vialsShort(v) ? vialsFrom(v) : '',
             newtsFrom(v)?.npc,
         ].join('|'),
+    // The fish of a trip stay: `bankNeeds`.
+    healAtBank: healsAfterDeath([]),
     // A poor trip with the way to the Guild, where a phase failed: up to six phases that change none of it.
     maxIdlePhases: 6,
     requires: {
@@ -809,7 +812,8 @@ export default definePlan({
             grassDue(v),
     },
     phases: [
-        // First, so that a restart in the Wilderness walks out whatever else is due (every other task is refused there).
+        toHeal,
+        // Early, so that a restart in the Wilderness walks out whatever else is due (every other task is refused there).
         phase(
             boneRoute,
             (v: PlanView) => ({
