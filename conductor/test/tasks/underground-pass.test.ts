@@ -94,6 +94,21 @@ describe('underground-pass', () => {
         expect(walks[1]!.z).not.toBe(9677);
     });
 
+    test('the next walk of the same character knows the band that dropped it', async () => {
+        const r = await run([bot(2477, 9677).build()], 'traps');
+        const walks = r.commands.flatMap(c => (c.type === 'send' && c.action.type === 'walkTo' ? [c.action] : []));
+        expect(walks[0]!.z).not.toBe(9677);
+    });
+
+    test('in the pit it keeps the rabbit that Regicide brings for a guard', async () => {
+        const w = bot(2395, 9561)
+            .player({ hp: 40, maxHp: 74 })
+            .loc('Protruding rocks', 2395, 9560, { id: locId('upass_grilltrap_hand_holds'), options: ['Climb'] })
+            .inv('Cooked rabbit', 1, { id: configId('obj', 'cooked_rabbit')!, options: ['Eat'] });
+        const r = await run([w.build()], 'traps');
+        expect(r.sends[0]).toBe('Climb Protruding rocks');
+    });
+
     test('outside the Pass it does nothing', async () => {
         const r = await run([bot(2436, 3315).build()], 'traps');
         expect(r.sends).toEqual([]);

@@ -121,7 +121,6 @@ const Params = z.object({
 });
 type Params = z.infer<typeof Params>;
 interface Memory {
-    grid: GridBands;
     falls: number;
     misses: Record<string, number>;
 }
@@ -149,6 +148,21 @@ const drops = (before: BotWorldState) => {
 const missed = (ctx: Ctx, what: string) => {
     ctx.memory.misses[what] = (ctx.memory.misses[what] ?? 0) + 1;
 };
+
+/** What is known of the grid by character: its bands stay the same for the account, and every trip crosses it. */
+const GRIDS = new Map<string, { grid: GridBands }>();
+const gridOf = (ctx: Ctx): { grid: GridBands } => {
+    const name = ctx.state().player!.name;
+    const had = GRIDS.get(name);
+    if (had) return had;
+    const none = { grid: UNKNOWN_GRID };
+    GRIDS.set(name, none);
+    return none;
+};
+
+/** Regicide takes a cooked rabbit through here for a guard, and has no other. */
+const NOT_FOOD = /^cooked rabbit$/i;
+const bite = (s: BotWorldState) => findFood({ ...s, inventory: s.inventory.filter(i => !NOT_FOOD.test(i.name)) });
 
 /** One try at the obstacle that ends `section`. */
 function* passObstacle(ctx: Ctx, section: PassSection, o: Obstacle): Op<Outcome> {
@@ -241,7 +255,7 @@ function* bridge(ctx: Ctx): Op<Outcome> {
     }
     if (s.inventory.length >= INVENTORY_SLOTS) {
         // the cloth is lost in Koftik's words without a slot for it, and the wrapped arrow needs one too
-        const food = findFood(s);
+        const food = bite(s);
         if (!food)
             return { fail: 'no free slot for the cloth and the arrow, and no food to eat for one', code: 'no-room' };
         const r = yield* eat(ctx, food, EAT_ATTEMPT_TICKS);
@@ -318,10 +332,10 @@ function* shoot(ctx: Ctx): Op<Outcome> {
 function* grid(ctx: Ctx): Op<Outcome> {
     const at = tileOf(ctx.state());
     if (columnFrom(at.x) > 2) return yield* lever(ctx);
-    const leg = gridLeg(ctx.memory.grid, at);
+    const leg = gridLeg(gridOf(ctx).grid, at);
     if (!leg) {
         // Every band ruled out: a fall was read wrongly, so what is known starts over.
-        ctx.memory.grid = UNKNOWN_GRID;
+        gridOf(ctx).grid = UNKNOWN_GRID;
         yield* log('grid: no band left, starting over');
         yield* ticks(1);
         return NOTHING_DONE.miss(ctx, 'no band of the grid is left');
@@ -337,13 +351,13 @@ function* walkLeg(ctx: Ctx, { to, tries }: GridLeg): Op<Outcome> {
     const w = yield* wait(`grid (${to.x}, ${to.z})`, s => there(s) || fell(s), LEG_WAIT_TICKS);
     if (fell(w.state)) {
         ctx.memory.falls++;
-        if (tries) ctx.memory.grid = learned(ctx.memory.grid, tries, false);
-        yield* log(`grid: fell on the way to (${to.x}, ${to.z})`, { bands: ctx.memory.grid });
+        if (tries) gridOf(ctx).grid = learned(gridOf(ctx).grid, tries, false);
+        yield* log(`grid: fell on the way to (${to.x}, ${to.z})`, { bands: gridOf(ctx).grid });
         yield* wait('the pit', s => inPit(tileOf(s)), CLIMB_WAIT_TICKS);
         return;
     }
     if (!there(w.state)) return NOTHING_DONE.miss(ctx, `no way to (${to.x}, ${to.z}) on the grid`);
-    if (tries) ctx.memory.grid = learned(ctx.memory.grid, tries, true);
+    if (tries) gridOf(ctx).grid = learned(gridOf(ctx).grid, tries, true);
     NOTHING_DONE.clear(ctx);
 }
 
@@ -387,7 +401,7 @@ function* crossOver(ctx: Ctx, c: Crossing): Op<Outcome> {
 
 function* climbOut(ctx: Ctx): Op<Outcome> {
     // Nothing else hits it down here, and the next fall takes as much again: the low-HP guard alone would let it go up with 31.
-    const food = findFood(ctx.state());
+    const food = bite(ctx.state());
     if (hp(ctx.state()) <= SAFE_FOR_TWO_FALLS && food) {
         const ate = yield* eat(ctx, food, EAT_ATTEMPT_TICKS);
         if (!ate.ok) yield* log(`pit: could not eat: ${ate.message}`);
@@ -442,7 +456,6 @@ export default defineTask({
     spots: ['The cave mouth west of West Ardougne leads to (2494,9716), where a walk starts.'],
     params: Params,
     memory: (): Memory => ({
-        grid: UNKNOWN_GRID,
         falls: 0,
         misses: {},
     }),
