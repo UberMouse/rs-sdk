@@ -16,13 +16,9 @@ import {
 import { basename, dirname, join, relative } from 'node:path';
 import { passCache } from '../../../wiki/world/check-cached';
 import { isPlan, type PlanDef } from '../../lib/plan';
-import {
-    compareDecisions,
-    comparePlans,
-    type CorpusState,
-    planRecordingIndex,
-    recordingStates,
-} from '../../lib/plan-equiv';
+import { compareDecisions, comparePlans } from '../../lib/plan-equiv';
+import { type CorpusState } from '../../lib/plan-equiv-cases';
+import { planRecordingIndex, recordingStates } from '../../lib/plan-equiv-recordings';
 import { seededRng } from '../../lib/plan-literals';
 import type { planView } from '../../lib/plan/view';
 import { errMessage } from '../../lib/util';

@@ -13,7 +13,8 @@ import { crc32 } from 'node:zlib';
 import { createSaveData, Skills, type SaveConfig } from '../../../sdk/test/utils/save-generator';
 import { type LiteClient, OLD_LOG_FILE, startLiteClient } from '../../tools/lib/client';
 import { connectSdk, disconnectQuietly, loadBotEnv, REPO_ROOT, type BotEnv } from '../../lib/env';
-import { unstackableStacks, writeSave } from '../../tools/lib/saves';
+import { unstackableStacks } from '../../tools/lib/save-library';
+import { writeSave } from '../../tools/lib/saves';
 import { instancePorts, parseInstance } from '../../lib/instance';
 import { distance } from '../../lib/util';
 

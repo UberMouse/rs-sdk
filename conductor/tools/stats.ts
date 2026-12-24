@@ -21,13 +21,12 @@
 // into the knowledge base from here, not from a single run.
 import { playedAs } from '../lib/client-settings';
 import { gameHours } from '../lib/tick-rate';
-import { join, resolve } from 'node:path';
 import { readGameData } from '../../wiki/world/model/families/index';
 import { readObjNames } from '../../wiki/world/model/items';
 import { methodModel, wornRead } from '../../wiki/world/model/method';
 import { formatMethodRuns, measuredFloor, methodRuns, runStart } from './lib/methods';
-import { REPO_ROOT } from '../lib/env';
 import { loadResults, readStartState, selectResults } from '../lib/runs';
+import { rootArg, runsOf, timeArg } from './lib/args';
 import { canonical, errMessage, fail, parseCli } from '../lib/util';
 
 const usage =
@@ -47,10 +46,7 @@ const { values, positionals } = parseCli(
 const [bot] = positionals;
 if (!bot || positionals.length > 1) fail(usage, 2);
 const taskFilter = values.task;
-const since = values.since === undefined ? 0 : Date.parse(values.since);
-if (Number.isNaN(since)) {
-    fail(`bad --since "${values.since}": expected YYYY-MM-DD`, 2);
-}
+const since = timeArg(values, 'since', 0, usage);
 
 interface Variant {
     task: string;
@@ -69,8 +65,8 @@ interface Variant {
     last: string;
 }
 
-const root = values.root === undefined ? REPO_ROOT : resolve(values.root);
-const runsDir = join(root, 'conductor/runs', bot);
+const root = rootArg(values);
+const runsDir = runsOf(root, bot);
 const { results: allResults, skipped } = loadResults(bot, root);
 if (skipped) console.error(`stats: skipped ${skipped} unparseable or malformed result line(s) in ${runsDir}`);
 
