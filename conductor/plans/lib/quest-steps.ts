@@ -277,6 +277,8 @@ export interface O extends Fails {
     if?: If;
     until?: Predicate;
     settle?: boolean;
+    /** A walk takes the fight the run before it ends in as it goes (Phase.atOnce), not once it is over. */
+    atOnce?: Phase['atOnce'];
     /** The server has one of what the step works on: another player's turn at it is waited out (Phase.lone); a `fight` tries it meanwhile. */
     lone?: true;
     obtains?: Phase['obtains'];
@@ -316,6 +318,7 @@ function resolve(c: Ctx, o: O = {}, extra: readonly Cond[] = []) {
     const opts: Opts = { ...fails };
     if (o.until) opts.until = o.until;
     if (o.settle !== undefined) opts.settle = o.settle;
+    if (o.atOnce) opts.atOnce = o.atOnce;
     if (o.lone) opts.lone = true;
     if (o.obtains) opts.obtains = o.obtains;
     if (o.optionalItems) opts.optionalItems = o.optionalItems;

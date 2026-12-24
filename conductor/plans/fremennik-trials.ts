@@ -129,7 +129,7 @@ const vegHeld = all(...VEG);
 const vegGone = all(...VEG.map(x => `!${x}`));
 const rock = inv('Pet rock');
 const ARENA = [2671, 10098, 25, 2] as const;
-const BARE = { skill: 'Strength', allowMaxed: true, respawnWaitTicks: 200, maxLevelGap: 400 } as const;
+const BARE = { skill: 'Strength', allowMaxed: true, respawnWaitTicks: 90, maxLevelGap: 400 } as const;
 const PROTECT = 'Protect from Melee';
 const MIGHT = 'Ultimate Strength';
 const AIM = 'Incredible Reflexes';
@@ -138,6 +138,9 @@ const GUARDED = 46;
 const hp = tally(v => v.hp.current);
 /** The fourth form, which cannot be beaten, says so as it comes. */
 const lastForm = said(/hold back no longer/i);
+/** The fourth form fights: its hitpoints show. */
+const struck = seesNpc(KOSCHEI, undefined, n => n.maxHp === 255);
+const KOSCHEI_FIGHTS = ['koschei-fight', 'koschei-guarded', 'koschei-strike'];
 const forms = all(inArena, not(koscheiDone));
 
 /**
@@ -396,6 +399,16 @@ export default questSteps(ID, {
                 [not(inCombat), draugenIdle, ran('draugen-fight').some, within(2660, 3640, 6, 0)],
                 { tol: 3, skip: 6 },
             ),
+            // The dead Draugen lies in view for some ticks before the talisman binds it: no second fight is begun for it.
+            task('draugen-bound', wait, { ticks: 8 }, just('draugen-fight', 'draugen-fight-b'), {
+                until: absorbed,
+                skip: 4,
+            }),
+            // White wolves of the forest: whatever has hold of the bot is finished before the next talk.
+            fight('wolf-fight', 'Wolf', [2640, 3630, 60], [inCombat, not(draugenHere), seesNpc('Wolf', 3)], {
+                skip: 4,
+                p: { skill: 'Strength', allowMaxed: true, food: FOODS, eatBelow: 0.4, kills: 1 },
+            }),
             rep('draugen-fight', 2, name =>
                 fight(name, 'The Draugen', [DRAUGEN.x, DRAUGEN.z, 80], draugenHere, {
                     skip: 8,
@@ -423,6 +436,8 @@ export default questSteps(ID, {
                     name,
                     locate,
                     {
+                        // Long hops: the way round the ledge at (2671,3600) is 48 tiles, which short ones refuse (190 ticks lost there).
+                        step: 24,
                         item: "^Hunters' talisman$",
                         option: '^Locate$',
                         stop: 'Draugen is here',
@@ -657,7 +672,31 @@ export default questSteps(ID, {
                 warrior.on,
                 // Left over from the goop: eaten below, it would put off the loss by some 15 ticks.
                 drop('koschei-herring', ['Herring'], [floor(0), not(koscheiDone), 'Herring'], { skip: 2 }),
+                // Begun again after a fight that drained it: the altar of Seers, for the three forms are fought behind the prayer.
+                op(
+                    'koschei-pray',
+                    'Altar',
+                    'Pray-at',
+                    [2694, 3462, 2, 0],
+                    [floor(0), not(koscheiDone), prayerPoints.none],
+                    {
+                        skip: 4,
+                    },
+                ),
                 down('koschei-enter', [2667, 3694], [floor(0), not(koscheiDone)]),
+                // Koschei leaves with a log-out, and comes only to one who climbs down.
+                up(
+                    'koschei-again',
+                    [2672, 10099, 1, 2],
+                    [
+                        forms,
+                        any(
+                            all(not(seesNpc(KOSCHEI)), v => v.lastFailed(...KOSCHEI_FIGHTS)),
+                            all(prayerPoints.none, not(lastForm), hp.lt(GUARDED)),
+                        ),
+                    ],
+                    { skip: 6 },
+                ),
                 // The fourth form cannot be beaten: its last blow is no death and wins the trial. It hits for at most 1 a tick, so
                 // what the first three take off the bot is time saved: they are fought unguarded down to GUARDED, the low-HP guard's
                 // line being half of what the bot has. The end of the third drains the prayer; then there is only the loss to wait for.
@@ -670,16 +709,24 @@ export default questSteps(ID, {
                     skip: 12,
                     p: { ...BARE, prayers: [PROTECT, MIGHT], flick: PROTECT },
                 }),
+                // It hits back only once it is hit, and shows its 255 hitpoints with that.
+                fight('koschei-strike', KOSCHEI, ARENA, [forms, lastForm, prayerPoints.none, not(struck)], {
+                    until: struck,
+                    skip: 6,
+                    p: BARE,
+                }),
                 // Not a fight: under half its hitpoints the bot would be taken out of the arena, and never lose. A walk away that is
                 // already there stands and takes the hits; two in turn, for each gives up after 15 ticks.
                 ...[0, 1].map(turn =>
                     go(
                         `koschei-last-${turn}`,
                         { x: 2671, z: 10098, level: 2 },
-                        [forms, lastForm, prayerPoints.none, v => Math.floor(v.state.tick / 10) % 2 === turn],
+                        [forms, struck, v => Math.floor(v.state.tick / 10) % 2 === turn],
                         {
                             tol: 3,
                             skip: 40,
+                            // Taken from the fight as it goes, not once the low-HP guard has ended it.
+                            atOnce: () => true,
                             settle: false,
                             until: v => Math.floor(v.state.tick / 10) % 2 !== turn,
                             p: { flee: true, minFood: 0 },

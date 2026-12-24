@@ -151,6 +151,12 @@ describe('fremennik-trials begun again', () => {
         expect(next({ at, held, journal, ...(bare && { worn: [] }) })).toBe(step);
     });
 
+    test('out of the arena when Koschei cannot be fought behind the prayer', () => {
+        const at = { x: 2671, z: 10098, level: 2 };
+        const journal = `${FOUR} ${SEER_WON} ${WARRIOR}`;
+        expect(next({ at, worn: [], journal, failed: 'koschei-fight' })).toBe('koschei-again');
+    });
+
     test('a talisman with the Draugen bound in it goes to Sigli', () => {
         expect(
             next({
