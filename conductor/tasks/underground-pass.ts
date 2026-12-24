@@ -25,7 +25,7 @@ import { cavernWay, inCavern } from '../lib/pass-cavern';
 import { inPit, PASS_SECTIONS, type PassSection, passSection } from '../lib/pass-map';
 import { failStreak } from '../lib/streak';
 import { defineTask, type Outcome, type TaskContext } from '../lib/task';
-import { chebyshev, exactName } from '../lib/util';
+import { chebyshev, exactName, INVENTORY_SLOTS } from '../lib/util';
 
 // ---- what stands between one section and the next (quest_upass/scripts/upass_obstacles.rs2, quest_upass.rs2) ----
 
@@ -98,6 +98,8 @@ const SAFE_FOR_TWO_FALLS = 45;
 const TRIES = failStreak({ name: 'tries', limit: 25, worstTicks: OBSTACLE_WAIT_TICKS, what: 'tries' });
 /** Clicks the server discards while a landing still holds the bot: some three ticks. */
 const HELD = failStreak({ name: 'held', limit: 12, worstTicks: 2, what: 'clicks dropped' });
+/** Koftik talks on, but gives no cloth. */
+const CLOTHLESS = failStreak({ name: 'clothless', limit: 5, worstTicks: TALK_WAIT_TICKS, what: 'talks' });
 const NOTHING_DONE = failStreak({ name: 'nothing', limit: 4, worstTicks: OBSTACLE_WAIT_TICKS, what: 'clicks' });
 
 const Params = z.object({
@@ -241,10 +243,18 @@ function* bridge(ctx: Ctx): Op<Outcome> {
     if (unlit) return yield* combine(ctx, pack(s, 'Tinderbox'), unlit, 'Tinderbox');
     const cloth = pack(s, CLOTH);
     if (cloth) {
+        CLOTHLESS.clear(ctx);
         // the arrow is made and wielded on the run to the firing tile
         yield* send({ type: 'walkTo', x: SHOT_FROM[0], z: SHOT_FROM[1], running: true, reason: 'to the firing tile' });
         const arrow = held(i => ARROW.test(i.name));
         return yield* combine(ctx, cloth, arrow, 'arrow');
+    }
+    if (s.inventory.length >= INVENTORY_SLOTS) {
+        // with no slot for it the cloth is lost in his words
+        const food = findFood(s);
+        if (!food) return { fail: "no free slot for Koftik's cloth, and no food to eat for one", code: 'no-room' };
+        const r = yield* eat(ctx, food, EAT_ATTEMPT_TICKS);
+        return r.ok ? undefined : NOTHING_DONE.miss(ctx, r.message);
     }
     const koftik = s.nearbyNpcs.find(n => KOFTIK.test(n.name));
     if (!koftik) {
@@ -268,7 +278,7 @@ function* bridge(ctx: Ctx): Op<Outcome> {
     );
     if (w.state.dialog.isOpen) {
         HELD.clear(ctx);
-        return;
+        return CLOTHLESS.miss(ctx, 'Koftik gives no cloth');
     }
     if (dropped(w.state)) return HELD.miss(ctx, 'Koftik');
     yield* ticks(1);
@@ -423,6 +433,7 @@ export default defineTask({
     outcomes: {
         there: 'The bot stands in the section `to`, or within a tile of `spot`.',
         'no-item': 'An item the next obstacle needs is not in the pack.',
+        'no-room': 'The pack is full, and Koftik has a cloth to give.',
         orbs: 'The well blasts the bot out: the four Orbs of light are not burnt yet.',
         'door-locked': 'The skull door is locked: the badges and the unicorn horn are not in the flames yet.',
         outside: 'The bot is in no section of the Pass, or in one with no way on.',
@@ -441,7 +452,7 @@ export default defineTask({
     // Koftik's talk is this task's.
     allow: ['dialog'],
     diagnostics: ctx => ({ diagnostics: { gridFalls: ctx.memory.falls, misses: ctx.memory.misses } }),
-    silent: [TRIES, HELD, NOTHING_DONE],
+    silent: [TRIES, HELD, NOTHING_DONE, CLOTHLESS],
     stepTimeoutMs: 180_000,
     steps: [
         {

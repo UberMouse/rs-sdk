@@ -11,6 +11,9 @@ const rock = (w: World) =>
 const run = (states: ReturnType<World['build']>[], to: string) =>
     simulate(underground, { params: { to }, timeline: states });
 
+const atBridge = () => bot(2448, 9716).npc('Koftik', 2447, 9716, { options: ['Talk-to'] });
+const spades = { id: configId('obj', 'spade')! };
+
 describe('underground-pass', () => {
     test('climbs the first rockslide and is done in the section it asked for', async () => {
         const r = await run([rock(bot(2479, 9721)).build(), rock(bot(2477, 9721)).tick(3).build()], 'slide');
@@ -35,6 +38,21 @@ describe('underground-pass', () => {
         expect(r.sends.length).toBe(2);
         expect(r.result).toMatchObject({ status: 'done', code: 'there' });
         expect(r.result.diagnostics).toMatchObject({ misses: { entrance: 1 } });
+    });
+
+    test('a full pack eats a fish before Koftik is asked for his cloth', async () => {
+        const w = atBridge()
+            .inv('Swordfish', 2, { id: configId('obj', 'swordfish')! })
+            .inv('Spade', 26, spades);
+        const r = await run([w.build(), w.tick(4).build()], 'rope');
+        expect(r.sends.slice(0, 2)).toEqual(['Eat Swordfish', 'Talk-to Koftik']);
+        expect(r.result.status).toBe('failed');
+    });
+
+    test('a full pack with nothing to eat ends the walk by name', async () => {
+        const r = await run([atBridge().inv('Spade', 28, spades).build()], 'rope');
+        expect(r.sends).toEqual([]);
+        expect(r.result).toMatchObject({ status: 'failed', code: 'no-room' });
     });
 
     test('a missing Rope ends the walk by name, not in clicks', async () => {
