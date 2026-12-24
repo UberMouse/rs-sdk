@@ -13,7 +13,7 @@ import { GATE_MAX_TICKS, GNOME_GATE, passGate } from '../gate';
 import { TELEPORT_WAIT_TICKS, TELEPORTS } from '../teleport';
 import { bankHop, bankStopTicks, castAfter, FETCH_HOP_TICKS, fetchHop, putBack } from './bank-hops';
 import { failedLeg, walkBudget, type WalkOptions, type WalkResult } from './contract';
-import { giveUp, hopName, type Learned, moveKey, newLearned } from './learned';
+import { giveUp, hopName, type Learned, moveKey, newLearned, noteStuck, retryStuck } from './learned';
 import { posOf } from './legs';
 import { walkOnPlane } from './plane';
 import { arrived, noProgress, repeatedHops, stuckOnHops, triedHop } from './progress';
@@ -143,6 +143,7 @@ function* walkHops(ctx: ActionContext, dest: Tile, tolerance: number, opts: Walk
         const landed = madeMove && put;
         madeMove = false;
         yield* putBack(ctx, reserve);
+        yield* retryStuck(ctx, rec, here);
         const way = planRoute(ctx, ctx.state(), dest, tolerance, rec);
         yield* logDry(rec);
         const next = firstHop(way?.hops);
@@ -216,6 +217,7 @@ function* walkHops(ctx: ActionContext, dest: Tile, tolerance: number, opts: Walk
             rec.failed = `walking to the ${name}: ${walked.message}`;
             triedHop(ctx, `${name} (${walked.reason})`);
             giveUp(next, rec, rec.failed);
+            if (next.kind === 'cross' && walked.reason === 'stuck') noteStuck(ctx, next);
             rec.unreached = true;
             yield* log(`walk: ${rec.failed}; planning without it`);
             continue;

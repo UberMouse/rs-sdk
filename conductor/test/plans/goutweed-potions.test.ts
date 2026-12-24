@@ -8,7 +8,9 @@ import type { Phase, PlanDef, PlanView } from '../../lib/plan';
 import { defineTask, type EndedRun, type TaskResult } from '../../lib/task';
 import { shopLayouts } from '../../lib/shop-stock';
 import { xpForLevel } from '../../lib/xp';
-import plan, { midTrip, shoppingCoins, xpInHand } from '../../plans/goutweed-potions';
+import plan from '../../plans/goutweed-potions';
+import { shoppingCoins, xpInHand } from '../../plans/lib/goutweed-brewing';
+import { midTrip } from '../../plans/lib/goutweed-trips';
 import beforeSlayer, { leftToSlayer, SLAYER_HERB_XP } from '../../plans/goutweed-potions-slayer';
 import morttonTemple from '../../plans/mortton-temple';
 import { simulatePlan, type SimulatePlanOptions } from '../simulate';
@@ -42,6 +44,10 @@ interface Setup {
     slayer?: number;
     crafting?: number;
     keep?: number;
+    /** Names of the NPCs in sight. */
+    npcs?: string[];
+    /** Runs of phases that ended done. */
+    done?: Record<string, number>;
     /** Ticks since Aemad's shop was last seen open. */
     aemadAgo?: number;
 }
@@ -76,6 +82,8 @@ function view({
     slayer = 99,
     crafting = 80,
     keep = 0,
+    npcs = [],
+    done = {},
     aemadAgo,
 }: Setup = {}): PlanView {
     const inventory = [
@@ -105,7 +113,7 @@ function view({
                 level: 0,
                 combat: { inCombat: attacked, lastDamageTick: attacked ? 100 : -1 },
             },
-            nearbyNpcs: [],
+            nearbyNpcs: npcs.map(name => ({ name })),
             equipment: worn.map(name => ({ name })),
             nearbyPlayers: [],
         },
@@ -116,6 +124,8 @@ function view({
         level: (skill: string) =>
             skill === 'Magic' ? 99 : skill === 'Slayer' ? slayer : skill === 'Crafting' ? crafting : level,
         count: (name: string) => counted[name] ?? 0,
+        timesDone: (name: string) => done[name] ?? 0,
+        said: () => false,
         shelf: (shop: string) =>
             aemadAgo !== undefined && AEMAD_TITLES.includes(shop) ? { count: 0, ago: aemadAgo } : undefined,
         quest: () => (diary ? 'started' : 'none'),
@@ -352,7 +362,7 @@ describe('goutweed-potions: trips', () => {
             expect(plan.deadEnds!['no-laws']!(view({ bank: { ...SUPPLIES, 'Law rune': laws } }))).toBe(dead);
         const law =
             plan.requires![
-                'Law runes for the trips (3 held or banked; none sold on the way, buy with plan magic-guild-law-air)'
+                'Law runes for the trips (3 held or banked; none sold on the way, buy with plan guild-laws-herblore)'
             ]!;
         const out = { 'Law rune': 2, 'Water rune': 50, Coins: 5000 };
         expect(law(view({ bank: out }))).toBe(false);
@@ -921,7 +931,7 @@ describe('goutweed-potions: Snape grass others take', () => {
     });
 
     test('a restart after any phase still comes to an end, the poor trips kept', () => {
-        expect(plan.keptCounts).toEqual(['poor-grass', 'poor-grass-late']);
+        expect(plan.keptCounts).toEqual(['poor-grass', 'poor-grass-late', 'razmire-cured']);
         expect(beforeSlayer.keptCounts).toEqual(plan.keptCounts!);
         const counted = { 'poor-grass-late': 2 };
         expect(next(view({ bank: leaves, counted }))).toBe('restock');
@@ -1004,8 +1014,18 @@ interface Shops {
     razmire?: number;
     /** A counter whose every purchase another player gets first: the shelf shows stock, and nothing arrives. */
     outraced?: string;
-    /** Razmire was never cured for good. */
-    ill?: boolean;
+    /** This account cured Razmire for good, on record. Else he trades for 200 ticks after its own dose. */
+    cured?: boolean;
+    /** What he looks like when the bot comes: well by another player's dose. */
+    looksWell?: boolean;
+    /** So many of the bot's clicks on him come to nothing, as another player's turns him Afflicted first. */
+    turned?: number;
+    /** So many talks with him are cut off after the first page. */
+    cutOff?: number;
+    /** So many talks wake him, and another player's click turns him Afflicted again before the next one. */
+    undone?: number;
+    /** The cast home from him fails each time. */
+    noCastHome?: boolean;
     bank?: Record<string, number>;
     mortton?: boolean;
 }
@@ -1040,6 +1060,13 @@ class VialWorld extends TimelineDriver {
         Swordfish: 300,
     };
     private bankOpen = false;
+    /** Razmire as everyone sees him, the bot's dose, what he says, and what went wrong so far. */
+    private well: boolean;
+    private dosedTill = -1;
+    private page: 'babble' | 'menu' | undefined;
+    private turns = 0;
+    private cuts = 0;
+    private undoes = 0;
     brewed = 0;
     private trading: keyof typeof LINES | undefined;
     private shown: BotWorldState | undefined;
@@ -1051,6 +1078,7 @@ class VialWorld extends TimelineDriver {
 
     constructor(private readonly shops: Shops) {
         super([world().build()]);
+        this.well = shops.looksWell ?? false;
         this.stock = {
             'Aemad/Vial of water': shops.aemad === 'dear' ? 500 : 0,
             'Jatix/Eye of newt': shops.jatixNewts ?? 0,
@@ -1059,6 +1087,9 @@ class VialWorld extends TimelineDriver {
             'Razmire Keelgan/Vial of water': shops.razmire ?? 0,
         };
         for (const [item, n] of Object.entries(shops.bank ?? {})) this.stored[item] = n;
+    }
+    get cured(): boolean {
+        return !!this.shops.cured;
     }
     owned(item: string): number {
         return (this.pack[item] ?? 0) + (this.stored[item] ?? 0);
@@ -1089,11 +1120,14 @@ class VialWorld extends TimelineDriver {
         for (const [name, count] of Object.entries(this.pack)) w = w.inv(name, count, { id: this.idOf(name) });
         w = w.equipment({ name: 'Staff of air', id: this.idOf('Staff of air') });
         for (const [index, npc] of COUNTERS.entries())
-            if (!(npc === 'Aemad' && this.shops.aemad === 'absent') && !(npc.startsWith('Razmire') && this.shops.ill))
-                w = w.npc(npc, this.at.x, this.at.z + 1, {
+            if (npc.startsWith('Razmire')) {
+                if (this.at.x !== MORTTON.x) continue;
+                w = w.npc(this.well ? npc : 'Afflicted(Razmire)', this.at.x, this.at.z + 1, {
                     index: index + 1,
-                    options: ['Talk-to', npc.startsWith('Razmire') ? 'Trade-General-Store' : 'Trade'],
+                    options: ['Talk-to', ...(this.well ? ['Trade-General-Store'] : [])],
                 });
+            } else if (!(npc === 'Aemad' && this.shops.aemad === 'absent'))
+                w = w.npc(npc, this.at.x, this.at.z + 1, { index: index + 1, options: ['Talk-to', 'Trade'] });
         if (this.trading) {
             const lines = LINES[this.trading];
             const dear = this.trading === 'Aemad' && this.shops.aemad === 'dear';
@@ -1105,7 +1139,36 @@ class VialWorld extends TimelineDriver {
         }
         if (this.bankOpen)
             w = w.bank(Object.entries(this.stored).map(([name, count]) => ({ name, count, id: this.idOf(name) })));
-        return (this.shown = w.build());
+        this.shown = w.build();
+        if (this.page)
+            this.shown = {
+                ...this.shown,
+                dialog: {
+                    ...this.shown.dialog,
+                    isOpen: true,
+                    text: this.page === 'babble' ? "Afflicted(Razmire) wot's" : '',
+                    options: (this.page === 'babble'
+                        ? ['Click here to continue']
+                        : ['Can I see the general store please?', 'Can I see the building store please?', 'Ok, thanks.']
+                    ).map((text, index) => ({ index, text })),
+                },
+            };
+        return this.shown;
+    }
+
+    /** A click on Razmire by the server's rule (razmire_keelgan.rs2). */
+    private razmire(op: 'talk' | 'trade' | 'dose'): void {
+        if (this.turns++ < (this.shops.turned ?? 0)) return void (this.well = false);
+        if (op === 'dose') {
+            const n = [1, 2, 3, 4].find(d => this.pack[`Serum 207 (${d})`])!;
+            this.move(`Serum 207 (${n})`, 1, this.pack, {});
+            const left = n > 1 ? `Serum 207 (${n - 1})` : 'Vial';
+            this.pack[left] = (this.pack[left] ?? 0) + 1;
+            this.dosedTill = this.tick + 200;
+        }
+        this.well = !!this.shops.cured || this.tick < this.dosedTill;
+        if (this.well && op === 'trade') this.trading = 'Razmire Keelgan';
+        else if (this.cuts++ >= (this.shops.cutOff ?? 0)) this.page = this.well ? 'menu' : 'babble';
     }
 
     override async nextTick(): Promise<BotWorldState> {
@@ -1114,7 +1177,14 @@ class VialWorld extends TimelineDriver {
     }
 
     override async send(action: BotAction): Promise<ActionResult> {
-        if (action.type === 'interactNpc') this.trading = COUNTERS[action.npcIndex - 1];
+        const razmire = COUNTERS.indexOf('Razmire Keelgan') + 1;
+        if (action.type === 'useItemOnNpc') this.razmire('dose');
+        else if (action.type === 'clickDialogOption') {
+            if (this.page === 'menu' && this.undoes++ < (this.shops.undone ?? 0)) this.well = false;
+            this.page = undefined;
+        } else if (action.type === 'interactNpc' && action.npcIndex === razmire)
+            this.razmire(action.optionIndex === 1 ? 'talk' : 'trade');
+        else if (action.type === 'interactNpc') this.trading = COUNTERS[action.npcIndex - 1];
         else if (action.type === 'closeShop' || action.type === 'closeModal') this.trading = undefined;
         else if (action.type === 'shopBuy' && this.trading) {
             const { name } = this.state().shop.shopItems.find(l => l.slot === action.slot)!;
@@ -1154,7 +1224,6 @@ class VialWorld extends TimelineDriver {
             return;
         }
         if (name === 'to-razmire') return void (this.at = MORTTON);
-        if (name === 'razmire-wake') return;
         if (name === 'pour' || name === 'fill') {
             for (const [item, n] of Object.entries(this.pack))
                 if (item === 'Vial' || item.endsWith('potion(3)')) {
@@ -1167,12 +1236,13 @@ class VialWorld extends TimelineDriver {
             for (const [leaf, second, potion] of [
                 ['Ranarr weed', 'Snape grass', 'Prayer potion(3)'],
                 ['Guam leaf', 'Eye of newt', 'Attack potion(3)'],
+                ['Tarromin', 'Ashes', 'Serum 207 (3)'],
             ] as const) {
                 const n = Math.min(...[leaf, second, 'Vial of water'].map(i => this.pack[i] ?? 0));
                 if (!n) continue;
                 for (const i of [leaf, second, 'Vial of water']) this.move(i, n, this.pack, {});
                 this.pack[potion] = (this.pack[potion] ?? 0) + n;
-                this.brewed += n;
+                if (leaf !== 'Tarromin') this.brewed += n;
             }
             return;
         }
@@ -1193,8 +1263,9 @@ class VialWorld extends TimelineDriver {
     /** A shop phase without its walk, any other with a stand-in for its task given the params the real one would get. */
     standIn(p: Phase): Phase {
         const params = (v: PlanView) => p.task.params.parse(typeof p.params === 'function' ? p.params(v) : p.params);
-        if (['aemad', 'buy', 'runes', 'razmire'].includes(p.name)) {
-            const real = p.params as (v: PlanView) => Record<string, unknown>;
+        if (['aemad', 'buy', 'runes', 'razmire', 'razmire-dose', 'razmire-wake'].includes(p.name)) {
+            const real = (v: PlanView) =>
+                (typeof p.params === 'function' ? p.params(v) : p.params) as Record<string, unknown>;
             return {
                 ...p,
                 params: (v: PlanView) => {
@@ -1214,6 +1285,7 @@ class VialWorld extends TimelineDriver {
                     run: function* (this: VialWorld, ctx: { params: unknown }) {
                         yield* ticks(1);
                         this.ran.push(p.name);
+                        if (p.name === 'razmire-home' && this.shops.noCastHome) return { fail: 'no-cast' };
                         this.act(p.name, ctx.params as Record<string, unknown>);
                         yield* ticks(1);
                         this.bankOpen = false;
@@ -1245,7 +1317,9 @@ async function playVials(
         ...(!needs && { bankNeeds: undefined }),
         phases: plan.phases.map(p => driver.standIn(p)),
     };
-    const { result, runs } = await simulatePlan(def, { driver, waitsOut: true, pace });
+    const kept = driver.cured ? { 'razmire-cured': 1 } : {};
+    const record = { kept: () => ({ spots: {}, crowds: {}, counts: kept }), write: () => undefined } as never;
+    const { result, runs } = await simulatePlan(def, { driver, waitsOut: true, pace: pace ?? record });
     /** How each visit to Aemad ended. */
     const visits = runs.filter(r => r.phase === 'aemad').map(r => r.result);
     return { ran: driver.ran, result, w: driver, reasons: visits.map(r => r.reason), visits };
@@ -1260,7 +1334,7 @@ describe('goutweed-potions: a shelf of Aemad that sells no Vials', () => {
         ['dear', 'dearer than the limit', 'above maxUnitPrice 15'],
     ] as const)
         test(`${what}: one visit, then Jatix, then Razmire, and the route hears of every shelf`, async () => {
-            const { ran, result, reasons, visits } = await playVials(aemad);
+            const { ran, result, reasons, visits } = await playVials({ aemad, cured: true });
             expect(reasons).toEqual([expect.stringContaining(reason)]);
             const { counts: countsOfVisit } = plan.phases.find(p => p.name === 'aemad')!;
             expect(countsOfVisit!(visits[0]!, view())).toEqual(['bare-Aemad-Vial of water']);
@@ -1340,12 +1414,38 @@ const failedVisit = (name: string, v: PlanView, how: Partial<EndedRun>, got = {}
 /** Leaves without a Vial, and potions a Slayer block to come wants. */
 const boosts = (n: number) => ({ 'Ranarr weed': 9, 'Snape grass': 9, 'Weapon poison': 1, 'Super attack(3)': n });
 const brewedOnce = (w: VialWorld) => w.brewed > 0;
+const count = (ran: string[], name: string) => ran.filter(n => n === name).length;
+/** The leg with so many potions to pour and no Vial. */
+const potionsLeg = (n: number, counted = {}) =>
+    next(view({ bank: { 'Ranarr weed': 9, 'Snape grass': 9, 'Prayer potion(3)': n }, counted }));
+/** Aemad's and Jatix's Vials found gone. */
+const NONE_BUT_RAZMIRE = { 'bare-Aemad-Vial of water': 1, 'bare-Jatix-Vial': 1 };
+/** The leg with 5 Vials and what one serum takes, `left` potions short of 99. */
+const serumLeg = (left: number, bank: Record<string, number>) =>
+    next(
+        view({
+            level: 90,
+            xp: xpForLevel(99) - left * 1900,
+            counted: NONE_BUT_RAZMIRE,
+            bank: { 'Ranarr weed': 9, 'Snape grass': 10, 'Vial of water': 5, Tarromin: 1, Ashes: 1, ...bank },
+        }),
+    );
+/** The leg with one Vial of water and what a serum takes. */
+const lastVialLeg = (bank: Record<string, number>, counted = {}) =>
+    next(
+        view({
+            counted: { ...NONE_BUT_RAZMIRE, ...counted },
+            bank: { 'Ranarr weed': 9, 'Snape grass': 10, 'Vial of water': 1, Tarromin: 1, Ashes: 1, ...bank },
+        }),
+    );
+const home = (w: VialWorld) => w.ran.includes('razmire-home');
 
 describe('goutweed-potions: where the Vials come from', () => {
     const bare = { 'bare-Aemad-Vial of water': 1 };
     const noVials = { 'Ranarr weed': 9, 'Snape grass': 9 };
     const jatixBare = { ...bare, 'bare-Jatix-Vial': 1 };
-    const allBare = { ...jatixBare, 'bare-Razmire Keelgan-Vial of water': 1 };
+    const cured = { ...jatixBare, 'razmire-cured': 1 };
+    const allBare = { ...cured, 'bare-Razmire Keelgan-Vial of water': 1 };
 
     test("Aemad first, then the bot's own potions, Jatix, Razmire, and a small load last", () => {
         const some = { ...noVials, 'Prayer potion(3)': 9 };
@@ -1353,7 +1453,7 @@ describe('goutweed-potions: where the Vials come from', () => {
         expect(next(view({ bank: some, counted: bare }))).toBe('pour-kit');
         const few = { ...noVials, 'Prayer potion(3)': 8 };
         expect(next(view({ bank: few, counted: bare }))).toBe('vial-kit');
-        expect(next(view({ bank: few, counted: jatixBare }))).toBe('razmire-kit');
+        expect(next(view({ bank: few, counted: cured }))).toBe('razmire-kit');
         expect(next(view({ bank: few, counted: allBare }))).toBe('pour-kit');
         // what is there is brewed
         expect(next(view({ bank: { ...noVials, 'Vial of water': 2 }, counted: allBare }))).toBe('batch-snape');
@@ -1427,14 +1527,125 @@ describe('goutweed-potions: where the Vials come from', () => {
         expect(next(view({ bank: { ...noVials, 'Prayer potion(3)': 9 }, counted: twice }))).toBe('vial-kit');
     });
 
-    test('Razmire only for who did his quest, with the runes for both casts and coins', () => {
-        const at = (o: Setup) => next(view({ counted: jatixBare, ...o, bank: { ...noVials, ...o.bank } }));
+    test('Razmire only for who cured him, with the runes for both casts and coins', () => {
+        const at = (o: Setup) => next(view({ counted: cured, ...o, bank: { ...noVials, ...o.bank } }));
         expect(at({})).toBe('razmire-kit');
-        const v = view({ counted: jatixBare, bank: noVials });
-        expect(next({ ...v, questDone: id => id !== 'mortton' } as PlanView)).toBe('shelf-short');
+        // the quest alone is no cure
+        expect(at({ counted: jatixBare })).toBe('shelf-short');
         expect(at({ bank: { 'Law rune': 7 } })).toBe('shelf-short');
         expect(at({ bank: { 'Fire rune': 2 } })).toBe('shelf-short');
-        expect(at({ counted: { ...jatixBare, 'no-razmire': 1 } })).toBe('shelf-short');
+        expect(at({ counted: { ...cured, 'no-razmire': 1 } })).toBe('shelf-short');
+    });
+
+    test('uncured he takes a serum: one held, or one made of a Vial, for a trip that pays', () => {
+        const at = (bank: Record<string, number>, o: Setup = {}) =>
+            next(view({ counted: jatixBare, ...o, bank: { ...noVials, ...bank } }));
+        expect(at({ 'Serum 207 (1)': 1 })).toBe('razmire-kit');
+        const five = { 'Vial of water': 5, Tarromin: 49, Ashes: 73 };
+        expect(at(five)).toBe('serum-kit');
+        expect(at({ ...five, 'Serum 207 (2)': 1 })).toBe('razmire-kit');
+        for (const lack of ['Tarromin', 'Ashes']) expect(at({ ...five, [lack]: 0 })).toBe('batch-snape');
+        // the serum's own Vial is there only once the potions are poured
+        expect(at({ ...five, 'Vial of water': 0, 'Prayer potion(3)': 5 })).toBe('pour-kit');
+        // his quest undone, no dose opens the shop
+        const undone = view({ counted: jatixBare, bank: { ...noVials, 'Serum 207 (3)': 1 } });
+        expect(next({ ...undone, questDone: id => id !== 'mortton' } as PlanView)).toBe('shelf-short');
+        const kit = phaseOf('razmire-kit').params as (v: PlanView) => { withdraw: { item: string }[] };
+        const doses = { 'Serum 207 (3)': 1, 'Serum 207 (2)': 1 };
+        const taken = (counted: Record<string, number>) =>
+            kit(view({ counted, bank: doses })).withdraw.map(w => w.item);
+        expect(taken(jatixBare)).toContain('Serum 207 (2)');
+        expect(taken(jatixBare)).not.toContain('Serum 207 (3)');
+        expect(taken(cured)).not.toContain('Serum 207 (2)');
+    });
+
+    test('no trip for the last potions: with 5 Vials over 100 of them pay for it', () => {
+        const bank = { ...noVials, 'Vial of water': 5, Tarromin: 1, Ashes: 1 };
+        const legs = [120, 90].map(left =>
+            next(view({ level: 90, xp: xpForLevel(99) - left * 1900, counted: jatixBare, bank })),
+        );
+        expect(legs).toEqual(['serum-kit', 'batch-snape']);
+    });
+
+    test('nor for the few Vials that the coins buy, and the Vial of the serum counts as spent', () => {
+        expect(serumLeg(200, { Coins: 500 })).toBe('serum-kit');
+        expect(serumLeg(200, { Coins: 15 })).toBe('batch-snape');
+        // 12 coins' worth more Vials pay with the serum made, and not with one of them still to go into it
+        const three = { Coins: 12 + 3 };
+        expect(serumLeg(230, three)).toBe('batch-snape');
+        expect(serumLeg(230, { ...three, 'Serum 207 (1)': 1 })).toBe('razmire-kit');
+    });
+
+    test('the last Vial is not made into a serum: he may have none, and nothing is left to brew in', () => {
+        expect(lastVialLeg({})).not.toBe('serum-kit');
+        expect(lastVialLeg({ 'Vial of water': 2 })).toBe('serum-kit');
+        expect(lastVialLeg({ 'Prayer potion(3)': 1 })).toBe('serum-kit');
+        // a potion that does not pour is no Vial
+        expect(lastVialLeg({ 'Prayer potion(3)': 1 }, { 'no-pour': 2 })).not.toBe('serum-kit');
+    });
+
+    test('18 Vials go round by themselves: no trip to Aemad, whose shelf is asked with fewer', () => {
+        expect([potionsLeg(18), potionsLeg(17)]).toEqual(['pour-kit', 'ardougne-kit']);
+        expect(potionsLeg(17, jatixBare)).toBe('pour-kit');
+        // none of them poured: he is asked
+        expect(potionsLeg(18, { 'no-pour': 2 })).toBe('ardougne-kit');
+    });
+
+    test('beside him: the dose first, however he looks; then the shop, or a talk if someone turned him', () => {
+        const held = { 'Law rune': 1, 'Water rune': 1, Coins: 500, 'Serum 207 (2)': 1 };
+        const at = (phase: string, npc: string, counted = {}, o: Setup = {}) =>
+            next(
+                view({
+                    at: MORTTON,
+                    bank: null,
+                    worn: ['Staff of air'],
+                    held,
+                    last: { phase },
+                    done: { 'to-razmire': 1 },
+                    npcs: [npc],
+                    counted,
+                    ...o,
+                }),
+            );
+        const [up, ill] = ['Razmire Keelgan', 'Afflicted(Razmire)'];
+        const dosed = { 'razmire-dosed-1': 1 };
+        for (const npc of [up, ill]) expect(at('to-razmire', npc)).toBe('razmire-dose');
+        expect(at('razmire-dose', up, dosed)).toBe('razmire');
+        expect(at('razmire-dose', ill, dosed)).toBe('razmire-wake');
+        expect(at('razmire-wake', up, dosed)).toBe('razmire');
+        expect(at('to-razmire', up, { 'razmire-cured': 1 })).toBe('razmire');
+        expect(at('to-razmire', ill, { 'razmire-cured': 1 })).toBe('razmire-wake');
+        // tries are used up, the Vials are there, or no dose is held: home
+        expect(at('razmire-wake', ill, { ...dosed, 'razmire-miss-1': 3 })).toBe('razmire-home');
+        expect(at('razmire', up, dosed)).toBe('razmire-home');
+        // the next trip has its own dose to give and its own tries
+        const second = { done: { 'to-razmire': 2 } };
+        const first = { ...dosed, 'razmire-miss-1': 2 };
+        expect(at('to-razmire', up, first, second)).toBe('razmire-dose');
+        const now = { ...first, 'razmire-dosed-2': 1 };
+        expect(at('razmire-wake', ill, { ...now, 'razmire-miss-2': 2 }, second)).toBe('razmire-wake');
+        expect(at('razmire-wake', ill, { ...now, 'razmire-miss-2': 3 }, second)).toBe('razmire-home');
+        // an empty Vial, which the last dose leaves, is filled at home
+        const last = { held: { ...held, 'Serum 207 (2)': 0, Vial: 1 } };
+        expect(at('razmire-dose', up, dosed, last)).toBe('razmire');
+        expect(at('razmire', up, dosed, { held: { ...last.held, 'Vial of water': 24 } })).toBe('razmire-home');
+        expect(at('to-razmire', up, {}, { held: { ...held, 'Serum 207 (2)': 0 } })).toBe('razmire-home');
+        const afterTrip = phaseOf('razmire-home').counts!;
+        const run = {} as TaskResult;
+        expect(afterTrip(run, view({ held, done: { 'to-razmire': 1 } }))).toEqual(['no-razmire']);
+        expect(afterTrip(run, view({ held: { 'Vial of water': 23 }, done: { 'to-razmire': 1 } }))).toEqual([]);
+        // the dose went in, though the talk after it was cut off
+        const cut = { status: 'failed', inventoryDelta: { 'Serum 207 (2)': -1, 'Serum 207 (1)': 1 } };
+        expect(
+            phaseOf('razmire-dose').counts!(cut as unknown as TaskResult, view({ done: { 'to-razmire': 1 } })),
+        ).toEqual(['razmire-dosed-1', 'razmire-miss-1']);
+        // a death took the pack, and the serum with it
+        const died = { status: 'failed', inventoryDelta: { 'Serum 207 (2)': -1 }, endedBy: 'interrupt:death' };
+        const after = phaseOf('razmire-dose').counts!(died as unknown as TaskResult, view());
+        expect(after).toEqual(['razmire-miss-0']);
+    });
+
+    test('no coins for him, and what comes first', () => {
         // no coins is a want of coins, not of stock
         const poor = view({ counted: jatixBare, bank: { ...noVials, Coins: 10 } });
         expect(next(poor)).not.toBe('shelf-short');
@@ -1457,7 +1668,7 @@ describe('goutweed-potions: where the Vials come from', () => {
         expect(morttonTemple.keptCounts).toContain(given!);
         const kept = { spots: {}, crowds: {}, counts: { [given!]: 1 } };
         const { ran, w } = await playVials(
-            { aemad: 'bare', mortton: false, razmire: 5 },
+            { aemad: 'bare', mortton: false, cured: true, razmire: 5 },
             { until: brewedOnce, pace: { kept: () => kept, write: () => {} } },
         );
         expect(ran).toContain('razmire');
@@ -1473,6 +1684,12 @@ describe('goutweed-potions: where the Vials come from', () => {
             expect(next(view({ at, bank: null, worn, held: { ...held, 'Vial of water': 5 } }))).toBe('razmire-home');
             // without the cast it walks
             expect(next(view({ at, bank: null, held }))).toBe('stash');
+            // with the empty Vial of his last dose, and no Law runes
+            const empty = { 'Water rune': 1, Coins: 500, Vial: 1 };
+            for (const vialsHeld of [0, 24])
+                expect(next(view({ at, bank: null, worn, held: { ...empty, 'Vial of water': vialsHeld } }))).toBe(
+                    'stash',
+                );
         }
     });
 
@@ -1509,7 +1726,7 @@ describe('goutweed-potions: where the Vials come from', () => {
     });
 
     test("played: a shelf that runs out half way through Razmire's sale still brews what it gave", async () => {
-        const { ran, w, result } = await playVials({ aemad: 'bare', razmire: 5 }, { until: brewedOnce });
+        const { ran, w, result } = await playVials({ aemad: 'bare', cured: true, razmire: 5 }, { until: brewedOnce });
         expect(result.status).toBe('done');
         expect(w.brewed).toBe(5);
         expect(ran.filter(n => n === 'razmire')).toHaveLength(1);
@@ -1523,9 +1740,95 @@ describe('goutweed-potions: where the Vials come from', () => {
         expect(ran).not.toContain('shelf-short');
     });
 
-    test('played: Razmire still ill, or his quest not done: the plan ends for want of stock', async () => {
-        const ill = await playVials({ aemad: 'bare', ill: true, razmire: 100 });
-        expect(ill.ran.filter(n => n === 'to-razmire')).toHaveLength(1);
+    const FIVE = { 'Vial of water': 5, Tarromin: 49, Ashes: 73 };
+
+    test('played: the quest done, Razmire never cured, 5 Vials: a serum, one trip, a full load', async () => {
+        for (const looksWell of [true, false]) {
+            const shops: Shops = { aemad: 'bare', looksWell, razmire: 100, bank: FIVE };
+            const { ran, w } = await playVials(shops, { until: home });
+            expect(ran.slice(ran.indexOf('serum-kit'))).toEqual([
+                'serum-kit',
+                'brew',
+                'stash',
+                'razmire-kit',
+                'razmire-cast',
+                'to-razmire',
+                'razmire-dose',
+                'razmire',
+                'razmire-home',
+            ]);
+            expect([w.owned('Vial of water'), w.owned('Serum 207 (2)'), w.owned('Tarromin')]).toEqual([4 + 24, 1, 48]);
+        }
+    });
+
+    test('played: cured for good he sells at once, or after a talk; no serum is made or taken', async () => {
+        for (const looksWell of [true, false]) {
+            const shops: Shops = { aemad: 'bare', cured: true, looksWell, razmire: 100, bank: FIVE };
+            const { ran, w } = await playVials(shops, { until: home });
+            expect(count(ran, 'razmire-wake')).toBe(looksWell ? 0 : 1);
+            expect([count(ran, 'serum-kit'), count(ran, 'razmire-dose')]).toEqual([0, 0]);
+            expect(w.owned('Vial of water')).toBeGreaterThan(5 + 20);
+        }
+    });
+
+    test('played: turned Afflicted on the click, or a talk cut off once: he sells all the same', async () => {
+        for (const fault of [{ turned: 1 }, { cutOff: 1 }])
+            for (const isCured of [true, false]) {
+                const { ran, w } = await playVials(
+                    { aemad: 'bare', looksWell: !fault.cutOff, cured: isCured, razmire: 100, bank: FIVE, ...fault },
+                    { until: home },
+                );
+                expect([fault, isCured, w.owned('Vial of water') > 25]).toEqual([fault, isCured, true]);
+                expect(count(ran, 'to-razmire')).toBe(1);
+            }
+    });
+
+    test("played: the last dose: he sells, and the empty Vial is not walked to a fountain from Mort'ton", async () => {
+        const bank = { ...FIVE, 'Serum 207 (1)': 1 };
+        const { ran, w } = await playVials({ aemad: 'bare', razmire: 100, bank }, { until: home });
+        expect(ran.slice(ran.indexOf('to-razmire'))).toEqual(['to-razmire', 'razmire-dose', 'razmire', 'razmire-home']);
+        expect([w.owned('Vial of water'), w.owned('Vial')]).toEqual([5 + 24, 1]);
+    });
+
+    test('played: the last dose, and the cast home fails: the bot walks to the bank, and the Vials are brewed', async () => {
+        const bank = { ...FIVE, 'Serum 207 (1)': 1 };
+        const { ran, w, result } = await playVials(
+            { aemad: 'bare', razmire: 100, bank, noCastHome: true },
+            { until: brewedOnce },
+        );
+        expect(ran.slice(ran.indexOf('razmire'))).toEqual(['razmire', 'razmire-home', 'stash', 'batch-snape', 'brew']);
+        expect([result.status, w.brewed]).toEqual(['done', 9]);
+    });
+
+    test('played: talks that wake him and are undone: he sells after two, and after more the bot goes home', async () => {
+        for (const isCured of [true, false])
+            for (const [undone, sold] of [
+                [2, true],
+                [Infinity, false],
+            ] as const) {
+                // uncured, the first click is the dose, after which he is turned once
+                const shops: Shops = { aemad: 'bare', cured: isCured, undone, razmire: 100, bank: FIVE };
+                const { ran, w, result } = await playVials(shops, { until: home });
+                expect([isCured, undone, result.status, ran.at(-1)]).toEqual([isCured, undone, 'done', 'razmire-home']);
+                expect(w.owned('Vial of water') > 20).toBe(sold);
+            }
+    });
+
+    test('played: he never sells: one trip, a few tries, and the 5 Vials are brewed', async () => {
+        for (const isCured of [true, false]) {
+            const shops: Shops = { aemad: 'bare', turned: Infinity, cured: isCured, razmire: 100, bank: FIVE };
+            const { ran, w } = await playVials(shops, { until: brewedOnce });
+            expect(count(ran, 'to-razmire')).toBe(1);
+            expect(
+                ['razmire', 'razmire-dose', 'razmire-wake'].reduce((n, p) => n + count(ran, p), 0),
+            ).toBeLessThanOrEqual(6);
+            expect(w.brewed).toBeGreaterThanOrEqual(4);
+        }
+    });
+
+    test('played: no serum and no record, or his quest not done: no trip, the plan ends for want of stock', async () => {
+        const ill = await playVials({ aemad: 'bare', looksWell: true, razmire: 100 });
+        expect(ill.ran).not.toContain('to-razmire');
         expect(ill.result.deadEnd).toBe('shelf-short');
         const undone = await playVials({ aemad: 'bare', mortton: false, razmire: 100 });
         expect(undone.ran).not.toContain('razmire-kit');
@@ -1650,7 +1953,9 @@ describe('goutweed-potions: where the Vials come from', () => {
     });
 
     test("Razmire's trip takes the runes of two casts and no stacks", () => {
-        const kit = phaseOf('razmire-kit').params as { depositAllExcept: string[]; withdraw: object[] };
+        const kit = (
+            phaseOf('razmire-kit').params as (v: PlanView) => { depositAllExcept: string[]; withdraw: object[] }
+        )(view({ counted: cured }));
         expect(kit.depositAllExcept).toEqual([]);
         expect(kit.withdraw).toEqual([
             { item: 'Law rune', count: 2 },
@@ -1662,7 +1967,8 @@ describe('goutweed-potions: where the Vials come from', () => {
 
     const trips: [string, Shops][] = [
         ['to Jatix', { aemad: 'bare', jatixVials: 800 }],
-        ['to Razmire', { aemad: 'bare', razmire: 100 }],
+        ['to Razmire', { aemad: 'bare', cured: true, razmire: 100 }],
+        ['to Razmire with a serum', { aemad: 'bare', razmire: 100, bank: { 'Serum 207 (3)': 1 } }],
         ['to the fountain', { aemad: 'bare', bank: { 'Prayer potion(3)': 5, Vial: 7 } }],
         ['to Betty', { aemad: 'bare', bettyNewts: 300, bank: guams }],
     ];

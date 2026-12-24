@@ -202,7 +202,7 @@ With 54 ms added each way (a 215 ms round trip at 400 ms ticks, scaled), 3,000 t
   A vial of Super strength is worth about 255 ticks. **The route starts the block with no Super strength**: goutweed-potions brews Super attack
   (irit) and no Super strength, which needs the Limpwurt roots Slayer drops (about 14, below), so the other 2,000 come only as far as those are
   brewed during the block. A restock takes potions with or without a task, as no restock is made for them after an assignment on a short task.
-- **A third flicked prayer does not hold**: `wiki/skills/prayer.md`.
+- **A third flicked prayer** adds about 3% at the Hellhounds and nothing at the Black demons; only the Hellhounds are fought with it: `wiki/skills/prayer.md`.
 - Not worth it (model): an Amulet of glory (the power's gain), a longsword with the dagger only for specials (1,600 for 30,000 coins), Magic (Fire Wave 2.0
   damage a tick at best, a Blood rune a cast), a Magic shortbow with Rune arrows
   (43,800 fight ticks for the block, level with the set above, and the arrows cost coins; 50,700 with Adamant).
@@ -217,7 +217,7 @@ A dose lasts about 1,000 ticks when drunk again at half the boost, so ~70,000 fi
 - **From Slayer itself, about 14 roots over 1 to 99** (model, on the task mix: 64 cockatrices give 10, 23 kurasks 2, 18 turoths 1, 129 cave crawlers 1).
   The cockatrice list left the root on the ground; it is looted now. They come spread over the whole climb, so not all are brewed in time.
 - **A pickup costs 2 to 5 ticks** (M: kill to next hit, median, with against without a pickup, six kinds in conductor4's recordings), so ~70 ticks for these.
-- **The rest from Hobgoblins at ~160 ticks a root** (M, `herblore-supplies`, wiki/skills/herblore.md): 9 to 22 roots are 1,400 to 3,500 ticks gross.
+- **The rest from Hobgoblins at ~160 ticks a root** (M, former plan `herblore-supplies`, wiki/skills/herblore.md): 9 to 22 roots are 1,400 to 3,500 ticks gross.
   Brewed, a root is worth ~1,650 Herblore XP, about what the herb loop makes in the same ticks, so the net cost is near nothing as long as Herblore still
   needs the XP. Past 99 Herblore it is the whole 160.
 - The route has no hill giant leg worth the name (only `magic-blast-giants`, 1,304 ticks), so they are not a supply.

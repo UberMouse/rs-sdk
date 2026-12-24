@@ -563,7 +563,7 @@ export const item = (
 /** Use the pack item `it` on the NPC `npc`, standing at `spot` when given; `ch` the dialog it opens. */
 export const give = (
     name: string,
-    npc: string,
+    npc: string | RegExp,
     it: string,
     spot: Spot | undefined,
     w?: If | (O & { ch?: string[]; npcId?: number }),

@@ -66,10 +66,11 @@ export function settleProtection(
     const due = (s: BotWorldState): number | null => {
         if (left(s).length > 0) unseen = 0;
         if (unseen >= MAX_UNSEEN_CLICKS || !isAttacked(s) || boxOpen(s) || !hitsHard(s)) return null;
-        // A click is a toggle: not while the last one, or a flick's, may still be landing.
-        if (s.tick - sentAt < PRAYER_LAND_TICKS || flickInFlight(key, s.tick)) return null;
         const index = protectionAgainst(s);
-        return index === null || prayerActive(s, index) || settling(index, s) ? null : index;
+        if (index === null || prayerActive(s, index) || settling(index, s)) return null;
+        // A click is a toggle: not while the last one, or a flick's on this prayer, may still be landing. One of another prayer
+        // is read before it, and would hold it back for good where every flick's clicks fall in two ticks.
+        return s.tick - sentAt < PRAYER_LAND_TICKS || flickInFlight(key, s.tick, index) ? null : index;
     };
     const protect: TaskGuard = {
         name: 'settle-protect',

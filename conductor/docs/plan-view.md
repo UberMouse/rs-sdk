@@ -101,19 +101,37 @@ a leg says of itself is read again for each run, and a minute after it could not
 The panel on the left of the World shows, for a bot that has played a leg of the Iron Man route, how far it is and how it
 does against the best finished run (`c6fresh2`, 228,656 ticks). Ticks are the unit; the hours beside them are at 400 ms.
 
-- On top, **how far behind or ahead** the run is: its forecast against the best run's end.
-- One line per leg, folded by route part (click a part to open it; the one being played is open). A done leg shows its ticks
-  and the difference to the same leg of the best run, wherever either run played it. A leg to come shows the best run's
-  ticks. The leg being played stays in view, ticks on by itself, and shows red once it is over the best run's.
-- **Gold** (★): fewer ticks than that leg took in any reference run. A reference run is itself shown against the others.
-- Below, the ticks so far, the **forecast** (ticks so far + the best run's ticks for what is left), the room it leaves
-  under the record to beat (290,525) and under our own aim (252,000), and the skills at 99.
-- A leg stopped from outside counts as done once a restarted route goes on to a later leg.
-- `…` marks a leg put off, or left in a dead end the route goes on after. What it has not used of the best run's ticks stays
-  in the forecast; for a dead end the leg that does its rest (`TAKEN_OVER` in `splits.ts`, `BESIDE` for one started by hand beside the route) uses that up, and settles it.
-- A leg the best run never played shows once it is played, all of it as extra. A leg the route passed by counts as saved;
-  behind a leg left open it stays in the forecast, as it may wait for that one or cost more without it. The route's own
-  "until met" is not used: it also holds for a leg that is not worth going back for.
+- On top, **how far behind or ahead** the run is.
+- One line per **split**: a fixed list of 18, always the same ones in the same order (`SECTIONS` in `split-sections.ts`).
+  That file alone says which leg belongs where and what every split and leg is called; a test fails for a leg of the route
+  with no split or no name. A leg nobody listed counts in the split it is played in, as "Extra work". Click a split for
+  its legs.
+- **The split being played** has a pace from its first ticks on: behind or ahead of the best run at the same XP, or for a
+  quest at the last step done, and where it will end if it goes on as it has. Where the best run has nothing to compare
+  with, the panel says so. These lines are about the leg being played, and "Rest of this split" is what its other legs
+  took: together they are the row's figure. Herblore gets no projected end, as its XP comes in bursts, and Crafting only after
+  a third. Only the `ironman` route (and its opening) has this panel.
+- `‖` marks a split left half way ("paused at 90"): it counts for the part that is done. A phone shows the splits around the
+  one being played and those left half way; a button shows all.
+- **Gold** (★): fewer ticks than that split took in any reference run. A reference run is itself shown against the others.
+- Below, the ticks so far, the **projected end**, what it leaves under the record to beat (290,525) and under our own aim
+  (252,000), and the skills at 99.
+
+**The counting rule** (`split-pace.ts`):
+
+1. Every tick belongs to one split, by the leg it was played in. Coins stolen inside another leg (`leg-coins`) are coin work.
+2. A split is given credit for what it has got done: the ticks the best run had needed to get as far. For a skill that is
+   read off the best run's XP curve, whichever leg trained it; for a quest it is that leg's ticks once it is done, and up to
+   the last step done before that.
+3. Behind or ahead = its ticks less its credit. The run's figure is the sum of its splits', and the projected end is the
+   best run's end plus that figure.
+4. Work not done earns no credit, so a leg skipped, put off or stopped half way is never time won. What the run turned out
+   not to need is settled when its split closes: its goal reached and no leg of it open. How many coins are needed shows
+   only when Runecraft begins: until then their ticks are taken as the best run's.
+5. Work done again costs its ticks and earns nothing twice.
+
+Between two XP readings or steps the figure stands until the next one is overdue. The end a split is heading for goes by its
+own rate; the projected end of the run takes everything left at the best run's.
 
 **How ticks are counted** (`countRun`). The plan logs' `tick` is the client's own count: it starts at 0 with each login and
 goes on between plans, so nothing is missed that the `LEG` lines miss (killed plans, gaps, waits logged in). Every tick up to
@@ -123,7 +141,7 @@ a leg's start is the leg's before it.
   4 ticks in between.
 - Without (a remote server) the end of each login is taken from `supervise.log`, at the tick length the session has shown.
   Logged out nothing counts. A login can hide up to 6 ticks (measured against c6fresh1's saves), so the panel marks the
-  count `≈` and says how far too low it can be. The public run's 28,264 ticks after 18 logins were 2 off its logged-in wall
+  count `≈`. The public run's 28,264 ticks after 18 logins were 2 off its logged-in wall
   time.
 - On a fast clock the wall clock says nothing: the figures move only as the logs do (every 30 game seconds).
 - A run is taken as stopped when its processes are gone, or its logs have been silent for 5 minutes.
@@ -134,10 +152,13 @@ a leg's start is the leg's before it.
 bun conductor/tools/split-reference.ts <runs directory> --name <run>   # --dry only prints
 ```
 
+It holds the ticks of each leg, the XP curve of each skill split and the steps of each quest leg, thinned to what the figures
+need (a curve is within 0.5% of its split). Run it again for both runs when a leg changes its split.
+
 `c6fresh1`'s legs include what it stood logged in between its parts. The preps of a leg are the leg's: `slayer-99`'s
 bank-pack after `power-amulet` is in `slayer-99`.
 
-`splits.ts` holds the folds, which the page runs too, `splits-logs.ts` reads the files, `splits-panel.ts` and `splits.css`
+`splits.ts` holds the clock, `split-pace.ts` the counting, `splits-logs.ts` reads the files, `splits-panel.ts` and `splits.css`
 draw. `route-legs.ts` lists the legs in a process of its own (importing the route takes 450 MB), from the checkout the run
 plays in, again when its routes change.
 

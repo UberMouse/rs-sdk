@@ -3,9 +3,6 @@
 import { posix } from 'node:path';
 import type { TestGraph } from './test-graph';
 
-/** One process never gets more: the whole suite in one took 10 GB. */
-export const FILES_PER_PROCESS = 8;
-
 export const TEST_STEPS = ['change', 'routes', 'plans', 'engine', 'tasks'] as const;
 export type TestStep = (typeof TEST_STEPS)[number];
 /** The steps that are one command and no test files. */
@@ -133,27 +130,6 @@ export function planFiles(
 
 /** Where `bun test` runs for a test file: the web client has its own import aliases. */
 export const cwdOf = (test: string): string => (test.startsWith('server/webclient/') ? 'server/webclient' : '');
-
-export interface Batch {
-    cwd: string;
-    files: string[];
-}
-
-/**
- * The web client's files run alone: they share globals and import in a circle, so files side by side pass or fail by the
- * order they are loaded in.
- */
-export function batches(tests: readonly string[], size = FILES_PER_PROCESS): Batch[] {
-    const byCwd = new Map<string, string[]>();
-    for (const test of tests) byCwd.set(cwdOf(test), [...(byCwd.get(cwdOf(test)) ?? []), test]);
-    return [...byCwd].flatMap(([cwd, files]) => {
-        const each = cwd ? 1 : size;
-        return Array.from({ length: Math.ceil(files.length / each) }, (_, i) => ({
-            cwd,
-            files: files.slice(i * each, (i + 1) * each),
-        }));
-    });
-}
 
 export interface Failure {
     file: string;
@@ -348,6 +324,11 @@ export interface CheckRecord {
      * can be missing here, so it does for a branch and not for `next`.
      */
     grounded?: boolean;
+    /**
+     * Made with --full-routes --again: no kept pass was used, back to a run of every test. Only this is enough for a new
+     * `main` and for the real run.
+     */
+    full?: boolean;
     /** The answer on each test file. */
     tests: Record<string, Verdict>;
     /** Per file that failed. */
@@ -471,12 +452,20 @@ export function verdictOf(record: CheckRecord): string {
     return skipped ? `passed, skipped: ${skipped}` : 'passed';
 }
 
+/** What a passed check is not enough for, or nothing. */
+export const notForMain = (record: CheckRecord): string =>
+    isGreen(record) && !record.full
+        ? '\nenough for next; a new main and the real run need it with --full-routes --again'
+        : '';
+
 export function recordText(record: CheckRecord): string {
     return [
         `${verdictOf(record)} (${record.commits.map(c => c.slice(0, 9)).join(', ') || 'uncommitted files'}, ${record.at}, ${Math.round(record.seconds)} s${record.base ? `, against ${record.base.slice(0, 9)}` : ''})`,
         ...record.steps.flatMap(s => [stepLine(s), ...failureLines(s.failures)]),
         ...record.notes.map(n => `note: ${n}`),
-    ].join('\n');
+    ]
+        .join('\n')
+        .concat(notForMain(record));
 }
 
 /** The commit to compare with: the nearest ancestor a whole check was made of, or `fallback`. */

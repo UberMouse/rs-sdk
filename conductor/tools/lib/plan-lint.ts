@@ -27,6 +27,7 @@ const PHASE_CALLS = new Map<string, 'each' | 'first'>([
         'eat',
         'walk',
         'flee',
+        'cast',
         'bankAt',
         'buy',
         'wear',
@@ -124,6 +125,10 @@ export const ONE_TRY: Readonly<Record<string, Readonly<Record<string, string>>>>
         mordred: FIGHT,
         'crate-in': 'a walk that finds no way to the crate gives up after some 330 ticks, and again after as many',
     },
+    'mortton-temple': {
+        'razmire-untreated':
+            'it is there to end the run failed, after three doses that missed him: a new run has its own tries, and its own end so is a dead end',
+    },
     'plague-city': {
         berries: 'stuck on the way to the berries it gives up after some 400 ticks, and again after as many',
     },
@@ -160,7 +165,6 @@ export const FOUGHT_AGAIN: Readonly<Record<string, Readonly<Record<string, strin
     'holy-grail': {
         titan: 'its `when` asks for prayer points and the sword: Protect from Melee sees it through without food',
     },
-    'lost-city-law-rune': { hunt: CHECKED },
     'magic-blast-giants': { '*': CHECKED },
     'magic-paladins': { '*': CHECKED },
     'power-amulet': { beings: `waits for a respawn; ${REFUSED}` },
@@ -314,7 +318,6 @@ export const TRIES_DECIDED: Readonly<Record<string, Readonly<Record<string, numb
 
 /** The plans whose tries became real with the same change and that no route plays: nobody has worked out what they cost. */
 export const TRIES_OFF_ROUTE: ReadonlySet<string> = new Set([
-    'baby-blues-prayer',
     'big-chompy-bird-hunting',
     'biohazard',
     'clock-tower',
@@ -325,7 +328,6 @@ export const TRIES_OFF_ROUTE: ReadonlySet<string> = new Set([
     'fremennik-trials',
     'grand-tree',
     'hazeel-cult',
-    'lost-city-law-rune',
     'monks-friend',
     'murder-mystery',
     'scorpion-catcher',

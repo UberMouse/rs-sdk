@@ -6,8 +6,12 @@ import { MAX_XP } from '@conductor/lib/xp';
 import { foodStock } from '@conductor/plans/food-stock';
 import { GOUTWEED_EATEN, xpOf } from '@conductor/plans/lib/ironman';
 
-/** Prayer XP a fish hitpoint lasts: 8 packs of 6 (Swordfish and Tuna), about 480 HP, for the 375,000 XP from Prayer 92 (2026-12-23). */
-const XP_A_HP = 780;
+/**
+ * Prayer XP a fish hitpoint lasts, with a margin. Two runs lasted about 780: 8 packs of 6 (Swordfish and Tuna), some 480 HP, for the
+ * 375,000 XP from Prayer 92 (2026-12-23), and fish for 780 bought the 447,000 from 89 with 5 Tuna left, under a tenth of them (public
+ * server, 20,150 ticks, 2026-12-24). What is over Herblore eats, next.
+ */
+const XP_A_HP = 650;
 /** A pack of six of the strongest. */
 const LEAST_HP = 120;
 /** Fish HP for the Prayer still to train. */

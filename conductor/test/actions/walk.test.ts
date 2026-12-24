@@ -109,6 +109,31 @@ describe('walkTo: partial routes (ported from sdk/test/walkto-partial-path.test.
         expect(paths.queries).toHaveLength(2);
     });
 
+    test('a door opened at a dead end carries the bot through: the next route starts where it then stands', async () => {
+        const inside = { x: 3164, z: 3435 };
+        const outside = { x: 3164, z: 3437 };
+        const paths = fakePaths((from, to) =>
+            from.z >= outside.z
+                ? { success: true, reachedDestination: true, waypoints: route(outside, to) }
+                : { success: true, reachedDestination: false, waypoints: route(inside) },
+        );
+        const shut = world()
+            .player({ at: start })
+            .loc('Door', 3164, 3436, { id: 1530, options: ['Open'] })
+            .series(1);
+        const w = await walk(shut, 3204, 3437, 2, {
+            paths,
+            react: a =>
+                a.type === 'interactLoc'
+                    ? s => ({ ...world(s).player({ at: outside }).build(), nearbyLocs: [] })
+                    : undefined,
+        });
+        expect(w.result()).toMatchObject({ ok: true });
+        expect(paths.queries).toHaveLength(3);
+        // From where it was before, the first click would be on the tile it stands on.
+        expect(w.sends).toEqual(['walk to (3164, 3435)', 'Open Door', 'walk to (3204, 3437)']);
+    });
+
     test('a partial route that reaches within tolerance still succeeds', async () => {
         const paths = fakePaths(() => ({
             success: true,
@@ -534,6 +559,26 @@ describe('walkTo: doors', () => {
         expect(w.sends).toEqual(['Open Door', 'walk to (3200, 3204)', 'Open Door', 'walk to (3200, 3215)']);
         // The first open waited its full DOOR_OPEN_TICKS.
         expect(w.sentAt[1]).toBe(DOOR_OPEN_TICKS);
+    });
+
+    test('three doors no route knows, opened one by one as the bot sticks: each is a new start, not a route without progress', async () => {
+        const doors = [3201, 3202, 3203].map(x => ({ x, z: START.z + 1 }));
+        const shut = doors.reduce(
+            (w, d) => w.loc('Door', d.x, d.z, { id: DOOR_ID, options: ['Open'] }),
+            world().player({ at: START }),
+        );
+        const w = await walk(shut.series(1), 3240, START.z, 0, {
+            paths: fakePaths(
+                full({ x: 3220, z: 3200 }, { x: 3220, z: 3230 }, { x: 3240, z: 3230 }, { x: 3240, z: START.z }),
+            ),
+            blocked: (_from, _to, s) => doors.some(d => isShut(s, d)),
+            react: a =>
+                a.type === 'interactLoc'
+                    ? s => ({ ...s, nearbyLocs: s.nearbyLocs.filter(l => l.x !== a.x || l.z !== a.z) })
+                    : undefined,
+        });
+        expect(w.result()).toMatchObject({ ok: true });
+        expect(w.sends.filter(m => m === 'Open Door')).toHaveLength(3);
     });
 
     test('a door that wakes a suit of armour is opened again at once, once per suit', async () => {

@@ -9,9 +9,8 @@ import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { against, STRONG } from '@conductor/plans/lib/weapon';
 import { AMULET, prayerParams } from '@conductor/lib/slayer/rules';
 import { owned } from '@conductor/plans/lib/ironman';
-import { buy, combine, one, upTo, walk, wear } from '@conductor/plans/lib/phases';
+import { bankAt, buy, combine, one, upTo, walk, wear } from '@conductor/plans/lib/phases';
 import { near, seesShelf } from '@conductor/plans/lib/view';
-import bank from '@conductor/tasks/bank';
 import combat from '@conductor/tasks/combat';
 import gemAmulet from '@conductor/tasks/gem-amulet';
 import spellItems from '@conductor/tasks/spell-items';
@@ -80,12 +79,12 @@ export default definePlan({
     until: v => made(v) || noMould(v),
     progress: v => [begun(v), holds(v, STRUNG), v.inv(COSMIC), v.inv(MOULD)].join('|'),
     phases: [
-        phase(
-            bank,
+        bankAt(
+            'bank',
+            BANK,
             v => ({
-                area: BANK,
-                depositAllExcept: ['Coins', MOULD, DIAMOND_AMULET, STAFF],
-                withdraw: [
+                keep: ['Coins', MOULD, DIAMOND_AMULET, STAFF],
+                take: [
                     // with an amulet already made only the wool is asked for: a bank without it skips it
                     ...[DIAMOND_AMULET, 'Diamond', 'Gold bar', 'Ball of wool', COSMIC, STAFF].map(i => upTo(i, 1)),
                     WEAPON,
@@ -94,13 +93,8 @@ export default definePlan({
                     ...takeFish(v, FISH),
                 ],
             }),
-            {
-                name: 'bank',
-                obtains: ['Coins'],
-                when: v => !packed(v) || (!begun(v) && v.inv(MOULD) === 0 && v.inv('Coins') < 5),
-                onFail: 'retry',
-                maxFails: 2,
-            },
+            v => !packed(v) || (!begun(v) && v.inv(MOULD) === 0 && v.inv('Coins') < 5),
+            { obtains: ['Coins'], onFail: 'retry', maxFails: 2 },
         ),
         phase(
             spellItems,

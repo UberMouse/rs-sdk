@@ -15,7 +15,6 @@ import { type RouteResult } from '../lib/route-result';
 import { type LegRun, runRoute } from '../lib/route-run';
 import { loadRoute, loadRoutePlans } from '../lib/run-cli';
 import { xpForLevel } from '../lib/xp';
-import { TAKEN_OVER } from '../tools/plan-view/splits';
 import { inEntranaBounds } from '../tasks/crafting/glass';
 import { stranded } from '../plans/lib/way-out';
 import { withBareShops } from './bare-shops';
@@ -189,6 +188,24 @@ test('cut off in the glass on Entrana, the temple passed at its dead end: the gl
     expect(g.records).toEqual({});
 });
 
+test('Razmire not cured by a first run of the temple: a second before the glass, which finishes Crafting after its dead end', async () => {
+    let runs = 0;
+    const { account, how } = onTheIsland(0);
+    const g = gameOf(
+        account,
+        (name, game, run) => {
+            if (name !== 'mortton-temple') return how(name, game, run);
+            return runs++ === 0 ? 'fails' : { deadEnd: 'razmire-untreated' };
+        },
+        ['ghast-ranged'],
+    );
+    const { ran, end } = await start(g);
+    const [again, glass] = [ran.lastIndexOf('mortton-temple'), ran.indexOf('entrana-glass')];
+    expect(runs).toBe(2);
+    expect(again).toBeLessThan(glass);
+    expect(end?.stop.kind).toBe('complete');
+});
+
 // ---- every leg ----
 
 const LEGS = def.legs.filter(l => !l.skip);
@@ -295,10 +312,7 @@ test('by the goals as they are, with the accounts of a real run: the same leg, w
     expect(inside).toBeGreaterThan(10);
 }, 60_000);
 
-test('a leg with a stand-in names the one that is said to do the rest of it', () => {
-    const named = def.legs.flatMap(l => (l.standIn ? [`${l.name} -> ${l.standIn}`] : []));
-    const told = Object.entries(TAKEN_OVER).flatMap(([leg, by]) => (by === null ? [] : [`${leg} -> ${by}`]));
-    expect(named.sort()).toEqual(told.sort());
+test('a leg with a stand-in has a dead end, and the stand-in comes after it', () => {
     for (const leg of def.legs.filter(l => l.standIn)) {
         expect(legNo(leg.standIn!)).toBeGreaterThan(legNo(leg.name));
         expect(leg.deadEnds?.length).toBeGreaterThan(0);
