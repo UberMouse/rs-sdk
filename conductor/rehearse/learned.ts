@@ -34,7 +34,10 @@ const SLACK = 16;
 
 /** The effects of `runs`, but for those of the plan run `except` (a check of that run must not answer itself). */
 export function learn(runs: readonly RecordedPhase[], except?: string): Learned {
-    const known = new Map<string, { from: Snap; effect: Effect; left: number; again: boolean }[]>();
+    const known = new Map<
+        string,
+        { from: Snap; effect: Effect; left: number; again: boolean; stages?: readonly number[] }[]
+    >();
     for (const [i, r] of runs.entries()) {
         // What a search gave can land a tick later, on the walk after it.
         const next = runs[i + 1];
@@ -49,6 +52,7 @@ export function learn(runs: readonly RecordedPhase[], except?: string): Learned 
             effect: { ...effectOf(r.start, end), fails },
             left: room(end.held),
             again: r.unsettled,
+            stages: r.stages,
         };
         for (const key of [`${r.task} ${canonical(r.params)}`, `${r.task} in ${r.phase}`])
             known.set(key, [...(known.get(key) ?? []), row]);
@@ -77,9 +81,14 @@ export function learn(runs: readonly RecordedPhase[], except?: string): Learned 
         const shown = fits.some(shows) ? fits.filter(shows) : fits;
         // One the plan ran again at once had not done what it was for.
         const can = shown.some(r => !r.again) ? shown.filter(r => !r.again) : shown;
-        const apart = can.map(c => near(c.from.at, game.at));
+        // The same act can lead elsewhere later in a quest (Holy Grail's whistle), so runs known to be of this stage come
+        // first, then those of no known stage.
+        const now = can.filter(r => r.stages?.includes(game.stage));
+        const unread = can.filter(r => !r.stages);
+        const staged = now.length ? now : unread.length ? unread : can;
+        const apart = staged.map(c => near(c.from.at, game.at));
         const closest = Math.min(...apart);
-        const nearest = can.filter((_, i) => apart[i]! <= closest + SLACK);
+        const nearest = staged.filter((_, i) => apart[i]! <= closest + SLACK);
         // The same act does another thing later in a quest: of the runs from here, those that held most nearly the same.
         const unlike = ({ from }: (typeof nearest)[number]) =>
             [...new Set([...Object.keys(from.held), ...game.held.keys()])]
