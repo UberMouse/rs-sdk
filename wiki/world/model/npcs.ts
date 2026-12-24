@@ -12,11 +12,11 @@ import { ModelError } from './family';
 import { paramInt, paramName, type ParamData } from './params';
 import { readDefault, type ServerDefault } from './server';
 
-/** The damage types an NPC defends against by its own param (npc_combat.rs2:348-354), by `^<type>_style` stem. */
+/** The damage types an NPC defends against by its own param (npc_combat.rs2:354-360), by `^<type>_style` stem. */
 const DAMAGE_TYPES = ['stab', 'slash', 'crush', 'ranged', 'magic'] as const;
 export type DamageType = (typeof DAMAGE_TYPES)[number];
 
-/** The npc param each damage type's defence bonus is read from: `~npc_combat_defencebonus` (npc_combat.rs2:348-354). */
+/** The npc param each damage type's defence bonus is read from: `~npc_combat_defencebonus` (npc_combat.rs2:354-360). */
 const DEFENCE_PARAM: Record<DamageType, string> = {
     stab: 'stabdefence',
     slash: 'slashdefence',
