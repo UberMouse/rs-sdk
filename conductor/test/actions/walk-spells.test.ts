@@ -16,6 +16,7 @@ import { CAST_CLICKS } from '../../actions/teleport';
 import { type Effect, TimelineDriver } from '../../core/drivers/timeline';
 import { interpret } from '../../core/interpret';
 import { configId } from '../../lib/packs';
+import { bankDetourTicks } from '../../lib/walk-graph';
 import { straightPaths } from '../paths';
 import { bankReact, walking } from '../react';
 import { world } from '../world';
@@ -234,6 +235,14 @@ describe('walkTo by spell teleport', () => {
     });
 });
 
+const fights: Effect = s => world(s).player({ inCombat: true, lastDamageTick: s.tick }).build();
+/** Both, where the first has an answer. */
+const then =
+    (a: Effect | undefined, b: Effect): Effect =>
+    s =>
+        b(a ? a(s) : s);
+const isCast = (a: BotAction) => a.type === 'clickComponent' && a.componentId === 1167;
+
 describe("the runes of a walk's one cast, from a bank by the way", () => {
     // Falador's east bank, some 130 run ticks from the Lumbridge castle courtyard.
     const BANK = { x: 3013, z: 3355 };
@@ -247,6 +256,8 @@ describe("the runes of a walk's one cast, from a bank by the way", () => {
         keep = {},
         spells = { keep } as { keep: Record<string, number> } | null,
         own,
+        react = (_a, _s, usual) => usual,
+        ticksLeft,
     }: {
         from?: { x: number; z: number };
         /** The bank on record, and what it holds. */
@@ -256,19 +267,32 @@ describe("the runes of a walk's one cast, from a bank by the way", () => {
         keep?: Record<string, number>;
         spells?: { keep: Record<string, number> } | null;
         own?: WalkOptions['spells'];
+        /** What the world answers in place of `usual`, the bank's and the cast's answer. */
+        react?: (a: BotAction, s: BotWorldState, usual: Effect | undefined) => Effect | undefined;
+        /** Ticks the step has left at its start. */
+        ticksLeft?: number;
     }) {
         const cast = game();
+        const at = new Map<string, number>();
         const bank = bankReact(Object.entries(real).map(([name, count]) => ({ name, count })));
         const start = first
             .player({ at: from })
             .loc('Bank booth', BANK.x, BANK.z - 1, { options: ['Use'] })
             .build();
-        const driver = new TimelineDriver([start], { react: walking((a, s) => bank(a, s) ?? cast(a, s)) });
+        const driver = new TimelineDriver([start], {
+            react: walking((a, s) => {
+                at.set(a.reason, s.tick);
+                return react(a, s, bank(a, s) ?? cast(a, s));
+            }),
+        });
         const ctx = {
             ...OP_ALONE,
             state: () => driver.state(),
             pathfinder: straightPaths(),
             bank: (name: string) => banked[name] ?? 0,
+            ...(ticksLeft !== undefined && {
+                stepTicksLeft: () => start.tick + ticksLeft - driver.state().tick,
+            }),
             ...(spells && { walkSpells: spells }),
         };
         const run = await interpret(walkTo(ctx, DEST.x, DEST.z, 0, own === undefined ? {} : { spells: own }), {
@@ -278,7 +302,9 @@ describe("the runes of a walk's one cast, from a bank by the way", () => {
         const sent = driver.commands.flatMap(c =>
             c.type === 'send' && c.action.type !== 'walkTo' ? [c.action.reason] : [],
         );
-        return { sent, pack: driver.state().inventory.map(i => i.name) };
+        const pack = driver.state().inventory;
+        const logs = driver.commands.flatMap(c => (c.type === 'log' ? [c.msg] : []));
+        return { sent, pack: pack.map(i => i.name), counts: pack.map(i => [i.name, i.count]), logs, at };
     }
     const FETCHED = [
         'Use Bank booth',
@@ -329,6 +355,76 @@ describe("the runes of a walk's one cast, from a bank by the way", () => {
     test('the bank holds none of what the record says: on foot from there', async () => {
         const { sent } = await trip({ real: { Logs: 5 } });
         expect(sent).toEqual(['Use Bank booth', 'close bank']);
+    });
+
+    const LOOKED = ['Use Bank booth', 'close bank'];
+    const PUT_BACK = ['Use Bank booth', 'deposit Earth rune', 'deposit Air rune', 'deposit Law rune', 'close bank'];
+
+    test('nothing is taken from an open bank that is short of one rune of the cast', async () => {
+        const { sent, pack } = await trip({ real: { ...STOCK, 'Law rune': 0 } });
+        expect(sent).toEqual(LOOKED);
+        expect(pack).toEqual([]);
+    });
+
+    test('nor where it holds fewer than the record says and the rest is for a later leg', async () => {
+        const { sent, pack } = await trip({ keep: { 'Law rune': 19 }, real: { ...STOCK, 'Law rune': 19 } });
+        expect(sent).toEqual(LOOKED);
+        expect(pack).toEqual([]);
+    });
+
+    test('nor in a fight that began on the way to the bank or as it opened', async () => {
+        const { sent, pack } = await trip({
+            react: (a, _s, usual) => (/Bank booth/.test(a.reason) ? then(usual, fights) : usual),
+        });
+        expect(sent).toEqual(LOOKED);
+        expect(pack).toEqual([]);
+    });
+
+    test('a refused cast puts back what it took, and nothing that was there before', async () => {
+        const refused = say("Coward! You can't teleport from a duel.");
+        const { sent, counts } = await trip({
+            first: base.inv('Air rune', 1),
+            react: (a, _s, usual) => (isCast(a) ? refused : usual),
+        });
+        expect(sent.slice(sent.indexOf('cast Lumbridge Teleport') + 1)).toEqual(
+            // two of the three Air runes: one was the bot's own
+            PUT_BACK.flatMap(r => (r === 'deposit Air rune' ? [r, r] : [r])),
+        );
+        expect(counts).toEqual([['Air rune', 1]]);
+    });
+
+    test('a fight that begins once they are taken: no cast, and they go back', async () => {
+        const { sent, pack } = await trip({
+            react: (a, s, usual) => (a.reason === 'close bank' && s.inventory.length ? then(usual, fights) : usual),
+        });
+        expect(sent.filter(r => r.startsWith('cast'))).toEqual([]);
+        expect(sent.slice(-PUT_BACK.length)).toEqual(PUT_BACK);
+        expect(pack).toEqual([]);
+    });
+
+    test('a transfer that comes short puts back the runes that did come', async () => {
+        const { sent, pack } = await trip({
+            react: (a, _s, usual) => (a.reason === 'withdraw Law rune' ? undefined : usual),
+        });
+        expect(sent.filter(r => r.startsWith('cast'))).toEqual([]);
+        expect(sent).toContain('deposit Earth rune');
+        expect(pack).toEqual([]);
+    }, 20_000);
+
+    test('runes a bank does not take back are named in the log', async () => {
+        const { pack, logs } = await trip({
+            react: (a, _s, usual) =>
+                isCast(a) ? say("You can't teleport from a duel.") : a.type === 'bankDeposit' ? undefined : usual,
+        });
+        expect(new Set(pack)).toEqual(new Set(['Air rune', 'Earth rune', 'Law rune']));
+        expect(logs.filter(l => /left in the pack/.test(l))).toHaveLength(1);
+    }, 20_000);
+
+    test('the stop takes no longer than it is priced at: all of one cast in one transfer', async () => {
+        const { at } = await trip({});
+        const from = at.get('Use Bank booth')!;
+        expect(at.get('withdraw Law rune')).toBe(at.get('withdraw Earth rune')!);
+        expect(at.get('cast Lumbridge Teleport')! - from).toBeLessThanOrEqual(bankDetourTicks(5));
     });
 });
 

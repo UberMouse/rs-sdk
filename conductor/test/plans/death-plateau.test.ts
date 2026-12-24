@@ -63,11 +63,12 @@ const active = (o: Opts) => plan.phases.filter(p => p.when?.(view(o))).map(p => 
 const going = { held: { 'Secret way map': 1 } };
 
 describe('death-plateau start', () => {
-    test('a long way off it goes to Denulth, casting the teleport if it can', () => {
+    test('a long way off it goes to Denulth, the cast left to the route and the runes it keeps', () => {
         const o = { quest: 'none' as const, x: 2945, z: 3369 };
         expect(active(o)).toContain('to-denulth');
         const go = plan.phases.find(p => p.name === 'to-denulth')!;
-        expect((go.params as { spells: boolean }).spells).toBe(true);
+        expect((go.params as { spells?: boolean }).spells).toBeUndefined();
+        expect(plan.spells).toBeUndefined();
         expect(active({ ...o, x: 2896, z: 3528 })).not.toContain('to-denulth');
     });
 });
