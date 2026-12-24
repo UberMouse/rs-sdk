@@ -158,7 +158,7 @@ describe('the report', () => {
             [100, 1000],
         ];
         const legs = { a: [{ ...reference(1000).legs.a![0]!, skills: ['Mining'], curve }] };
-        const tries = [run([DIG(500)], 'no-ore'), run([['dig', 400, { failed: true }]], 'no-ore')];
+        const tries = [run([DIG(300)], 'no-ore'), run([['dig', 100]], 'no-ore')];
         const line = (last: number, to: number) =>
             say(tries, { to: at(to), last: at(last), reference: { legs, kinds: {} } });
         expect(line(50, 50)).toContain('none of its XP made this time; dead end no-ore');
