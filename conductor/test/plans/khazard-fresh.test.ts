@@ -32,6 +32,8 @@ const anvil = (natures: number, levels: Record<string, number> = LEVELS): World 
 };
 const rich = { Coins: 9_000, 'Iron bar': 5 };
 const poor = { ...rich, Coins: 2_000 };
+/** Coins for every rune, and this count on the shelf. */
+const wealthy = (count: number): Past => ({ shelves: shelf(count), bank: { ...rich, Coins: 44_000 } });
 const view = (p: PlanDef, w: World, past: Past = {}) => viewOf(p, w, { bank: rich, shelves: shelf(900), ...past });
 const at = (w: World, past: Past = {}) => next(plan, view(plan, w, past));
 const deadEnds = (p: PlanDef, w: World, past: Past = {}) =>
@@ -82,6 +84,32 @@ describe('the branch', () => {
 
     test('the runes bought before it are used first', () => {
         expect(deadEnds(plan, anvil(130), { shelves: shelf(152) })).not.toContain('short-shelf');
+    });
+
+    test('it ends them at once, whatever else there is to do', () => {
+        const past = { shelves: shelf(161) };
+        expect(at(anvil(20), past)).toBe('dead-end');
+        const knights = anvil(30).inv('Coins', 2_000, { id: 995 }).inv('Bread', 5, { id: 2309 });
+        expect(next(marketCoins, view(marketCoins, knights, past))).toBe('dead-end');
+        expect(next(marketCoins, view(marketCoins, knights))).not.toBe('dead-end');
+    });
+
+    // run 2: 44,000 coins, no rune on the shelf, and up to the counter and down again until the plan gave up
+    test('Smithing does not go back to a counter last seen bare, however many coins there are', () => {
+        const step = (natures: number, count: number) => next(smithing, view(smithing, anvil(natures), wealthy(count)));
+        expect(step(20, 0)).toBe('to-mine');
+        expect(step(20, 9)).toBe('to-mine');
+        expect(step(20, 10)).toBe('take-coins');
+        expect(step(3, 0)).toBe('dead-end');
+        expect(deadEnds(smithing, anvil(3), wealthy(0))).toContain('no-natures');
+        expect(deadEnds(smithing, anvil(8), wealthy(0))).toEqual([]);
+        expect(deadEnds(smithing, anvil(3).inv('Iron bar', 5, { id: 2351 }), wealthy(0))).toEqual([]);
+    });
+
+    test('for Magic the last runes alch the platebodies held before it ends', () => {
+        const w = anvil(3).inv('Iron platebody', 3, { id: 1115 });
+        expect(deadEnds(plan, w, { bank: poor })).toEqual([]);
+        expect(deadEnds(plan, anvil(3), { bank: poor })).toContain('no-natures');
     });
 
     test('a full one ends neither', () => {

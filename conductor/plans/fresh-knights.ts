@@ -20,6 +20,7 @@ import { KNIGHT_AREA } from '@conductor/plans/lib/knights';
 import bank from '@conductor/tasks/bank';
 import items from '@conductor/tasks/items';
 import thieving from '@conductor/tasks/thieving';
+import wait from '@conductor/tasks/wait';
 
 /** Runes to Magic 66 (about 9,000), the Adamant pickaxe (3,200), the Knight's Sword's errands and the fares back. */
 export const FIRST_STOP_COINS = 15_000;
@@ -96,6 +97,15 @@ export const freshKnights = (
         ...(deadEnds && { deadEnds }),
         progress: v => `${v.coins}|${level(v)}|${v.inv('Chaos rune')}`,
         phases: [
+            ...(deadEnds
+                ? [
+                      phase(
+                          wait,
+                          { ticks: 1 },
+                          { name: 'dead-end', when: v => Object.values(deadEnds).some(holds => holds(v)) },
+                      ),
+                  ]
+                : []),
             phase(thieving, v => ({ npc: 'Paladin', area: HALL, food: STALL_FOOD, ...eatsBelow(v, 0.45) }), {
                 name: 'paladins',
                 when: toPaladins,

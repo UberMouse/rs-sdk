@@ -1,7 +1,7 @@
 // khazard-platebodies to Magic 99, or (plans/khazard-smithing.ts) to Smithing 99, for an account that comes with some of its
 // Nature runes and earns the rest as it goes: every platebody is alched, and between two loads the banked coins are spent at
 // the Magic Guild, beside the Yanille anvil. It starts at Smithing 15 and Mining 31. When the Guild's shelf does not reach Magic 99 it ends `short-shelf`.
-import { definePlan, levelAtLeast, phase, type PlanView } from '@conductor/lib/plan';
+import { definePlan, levelAtLeast, phase, type PlanView, type Predicate } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
 import { ownsStaff } from '@conductor/plans/guild-look';
 import khazard from '@conductor/plans/khazard-platebodies';
@@ -13,6 +13,7 @@ import { nearSpot } from '@conductor/plans/lib/view';
 import bank from '@conductor/tasks/bank';
 import shop from '@conductor/tasks/shop';
 import travel from '@conductor/tasks/travel';
+import wait from '@conductor/tasks/wait';
 
 /** A load's 25 casts and its 5 platebodies. */
 const LOAD = 30;
@@ -33,8 +34,13 @@ const COUNTER_COINS = 200;
 /** An iron platebody takes it; the first load passes it on the way, or not quite. */
 const forges = (v: PlanView) => v.level('Smithing') >= 33;
 const NEAR_YANILLE = 3105;
+/** Runes on the shelf that pay for the way up to the counter: each saves 14 ticks on the furnace. */
+const WORTH_A_VISIT = 10;
+/** Under this a round of the loop makes its bars slower than the furnace does. */
+const WORTH_A_ROUND = 8;
 /** Nobody has looked yet: the shelf is seen before the first load. */
 const unseen = (v: PlanView) => onShelf(v) === undefined;
+const stocked = (v: PlanView) => (onShelf(v) ?? Infinity) >= WORTH_A_VISIT;
 /** The staff is owned, or the shelf last seen had the runes for a few loads with it. */
 const staffPays = (v: PlanView) => ownsStaff(v) || (onShelf(v) ?? Infinity) >= 3 * LOAD;
 const justBought = (v: PlanView) => v.last?.phase === 'top-up';
@@ -55,19 +61,30 @@ export function natureLoop(name: string, goal: 'Magic' | 'Smithing') {
         short(v) > 0 &&
         !justBought(v) &&
         staffPays(v) &&
+        stocked(v) &&
         (inStore(v)
             ? v.coins >= COUNTER_COINS
             : between(v) && low(v) && (unseen(v) || owned(v, 'Coins') >= VISIT_COINS));
+    // Only between two loads: what is heated is forged first.
+    const ends: Record<string, Predicate> = {
+        ...(magic && { 'short-shelf': v => shortShelf(v) && between(v) && low(v) }),
+        ...khazard.deadEnds,
+        // For Magic the last platebodies are alched first.
+        'no-natures': v =>
+            !topUp(v) &&
+            (khazard.deadEnds!['no-natures']!(v) ||
+                (!trained(v) &&
+                    between(v) &&
+                    v.bank(NATURE) !== undefined &&
+                    owned(v, NATURE) < Math.min(WORTH_A_ROUND, wanted(v)) &&
+                    !(magic && v.inv(IRON_PLATEBODY) > 0))),
+    };
     return definePlan({
         ...base,
         name,
         description: `Iron at Port Khazard superheated, platebodies at Yanille, Nature runes topped up at the Magic Guild, to ${goal} 99`,
         until: v => trained(v) && between(v) && (v.inv(IRON_PLATEBODY) === 0 || v.inv(NATURE) === 0),
-        // Only between two loads: what is heated is forged first.
-        deadEnds: {
-            ...(magic && { 'short-shelf': (v: PlanView) => shortShelf(v) && between(v) && low(v) }),
-            ...khazard.deadEnds,
-        },
+        deadEnds: ends,
         requires: {
             ...Object.fromEntries(
                 Object.entries(khazard.requires ?? {}).filter(([why]) => !/^(Mining|Smithing) /.test(why)),
@@ -76,6 +93,7 @@ export function natureLoop(name: string, goal: 'Magic' | 'Smithing') {
             ...levelAtLeast('Mining', 31),
         },
         phases: [
+            phase(wait, { ticks: 1 }, { name: 'dead-end', when: v => Object.values(ends).some(holds => holds(v)) }),
             phase(
                 bank,
                 { area: yanille, withdraw: [upTo('Coins', 1_000_000)] },
@@ -108,7 +126,7 @@ export function natureLoop(name: string, goal: 'Magic' | 'Smithing') {
                 },
             ),
             ...khazard.phases
-                .filter(p => !magic || !LEFT_OUT.has(p.name))
+                .filter(p => p.name !== 'dead-end' && !(magic && LEFT_OUT.has(p.name)))
                 .map(p => (p.name === 'smith' ? { ...p, when: (v: PlanView) => forges(v) && p.when!(v) } : p))
                 // for Magic every platebody is alched on the run back, however few the runes are
                 .map(p =>
