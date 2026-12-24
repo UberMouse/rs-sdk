@@ -1,6 +1,7 @@
 // A quest played on paper: a plan's phases chosen by its own conditions on the view the runner builds (test/view.ts), and
 // what each changes in the game, told by the quest's scripts. A sweep takes every state a plain run comes through and
 // plays on from it: restarted there, dead there, or one item short.
+import { prayerIndex } from '../../actions/prayer';
 import { configId, objInfo } from '../../lib/packs';
 import type { PlanDef } from '../../lib/plan';
 import { viewOf } from '../view';
@@ -41,7 +42,11 @@ export interface PaperQuest<B> {
     acts: Record<string, Act<B>>;
     npcs?(w: Paper<B>): Npc[];
     dialogOpen?(w: Paper<B>): boolean;
-    body?(w: Paper<B>): { hp?: number; maxHp?: number; prayer?: number };
+    /** Something fights the bot: no journal opens, and only what may run under attack does. */
+    attacked?(w: Paper<B>): boolean;
+    /** What lies in the bank by display name, as the plan last saw it; undefined before a visit. */
+    bank?(w: Paper<B>, item: string): number | undefined;
+    body?(w: Paper<B>): { hp?: number; maxHp?: number; prayer?: number; praying?: string[] };
     /** Throws where the walk from `w.at` to `to` has no way. */
     way?(w: Paper<B>, to: Tile): void;
     /** What a log-out takes away: npcs, timers. */
@@ -151,18 +156,24 @@ export function viewAt<B>(q: PaperQuest<B>, w: Paper<B>) {
         .quests({ ...q.others?.(w), ...(tab !== 'none' && { [q.id]: tab }) });
     base = base.player({ at: { x, z, level }, hp: body.hp ?? 70, maxHp: body.maxHp ?? 70 });
     for (const n of q.npcs?.(w) ?? []) base = base.npc(n.name, x + 1, z, { maxHp: n.maxHp });
+    if (q.attacked?.(w))
+        base = base
+            .npc('Attacker', x, z + 1, { attacking: true })
+            .player({ at: { x, z, level }, inCombat: true, lastDamageTick: run.tick });
     if (q.dialogOpen?.(w)) base = base.dialog({ text: 'go on', options: [] });
     const state = base.build();
     state.inventory = items(w.pack) as typeof state.inventory;
     state.equipment = items(w.worn) as unknown as typeof state.equipment;
     state.recentDialogs = run.heard.map(({ line, tick }) => ({ text: [line], tick, interfaceId: -1 }));
     state.prayers = { ...state.prayers, prayerPoints: body.prayer ?? 70, prayerLevel: 70 };
-    return viewOf(q.plan, state, {
+    for (const name of body.praying ?? []) state.prayers.activePrayers[prayerIndex(name)!] = true;
+    const view = viewOf(q.plan, state, {
         ran: run.done,
         failed: run.failed,
         last: run.last && { ...run.last, reason: '' },
         journal: run.journal,
     });
+    return q.bank ? { ...view, bank: (item: unknown) => q.bank!(w, String(item)) } : view;
 }
 
 const MOST_PHASES = 400;
