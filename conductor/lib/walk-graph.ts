@@ -144,6 +144,8 @@ export interface WalkGraph {
     dist: Int32Array;
     hops: Uint8Array;
     node: Int32Array;
+    /** The tiles a search has offered a way to, by its half ticks: empty between searches, kept for their room. */
+    buckets: (IntList | undefined)[];
     /** What a walk may cross from each tile (crossings), by the connector table it climbs by. */
     crossings: WeakMap<readonly Connector[], ReadonlyMap<number, readonly Crossing[]>>;
     /** Each alternatives list's `sig`, by list (reach.ts interns one list per requirement). */
@@ -303,6 +305,7 @@ export function walkGraph(input: {
         dist: new Int32Array(index.size),
         hops: new Uint8Array(index.size),
         node: new Int32Array(index.size),
+        buckets: [],
         crossings: new WeakMap(),
         sigs: new WeakMap(),
     };
@@ -462,7 +465,7 @@ function enterable(graph: WalkGraph['graph'], i: number): boolean {
  */
 export function nearestWay(from: Tile, targets: readonly Tile[], opts: WalkSearch): Way | undefined {
     const b = opts.graph ?? worldGraph();
-    const { graph, dist, hops, node } = b;
+    const { graph, dist, hops, node, buckets } = b;
     const { index, sets, openAlts, stepMask } = graph;
     const start = index.of(from.level, from.x, from.z);
     if (start < 0) return undefined;
@@ -503,7 +506,6 @@ export function nearestWay(from: Tile, targets: readonly Tile[], opts: WalkSearc
     const nodeWhat: (number | Move | null)[] = [];
     const nodeUp: number[] = [];
     const touched = new IntList();
-    const buckets: (IntList | undefined)[] = [];
     let queued = 0;
 
     /** Offers tile j a way of `half` half ticks, `h` climbs and chain node `n`, from tile i (-1 for none). */
@@ -596,6 +598,7 @@ export function nearestWay(from: Tile, targets: readonly Tile[], opts: WalkSearc
         });
     } finally {
         for (let k = 0; k < touched.length; k++) dist[touched.data[k]!] = 0;
+        for (const bucket of buckets) if (bucket) bucket.length = 0;
     }
 }
 
