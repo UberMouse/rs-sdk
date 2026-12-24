@@ -8,6 +8,7 @@ import {
     type Act,
     bankBy,
     dead,
+    eachBanked,
     eachLost,
     gain,
     hand,
@@ -37,6 +38,8 @@ const SLED = 'trollromance_toboggon';
 const WAXED = 'trollromance_toboggon_waxed';
 const FLOWER = 'trollromance_rare_flower';
 
+/** Falador's west bank: who banks the whole pack stands at one. */
+const BANK: Tile = [2946, 3369, 0];
 const within = ([x, z]: Tile, x0: number, x1: number, z0: number, z1: number) =>
     x >= x0 && x <= x1 && z >= z0 && z <= z1;
 const partOf = (at: Tile): Part => {
@@ -254,6 +257,10 @@ describe('troll-romance from every state of a run', () => {
     });
     test('restarted with a full pack', () => expect(stuck(w => [packFull(quest, w)])).toEqual([]));
     test('dead, with nothing left', () => expect(stuck(w => [dead(quest, w)])).toEqual([]));
+    test('each item banked, and all of it', () =>
+        expect(
+            stuck(w => [...eachBanked(quest, w, /^$/), { ...restarted(quest, w), at: BANK, pack: [], bank: w.pack }]),
+        ).toEqual([]));
     test('each item lost', () => expect(stuck(w => eachLost(quest, w, /^$/))).toEqual([]), 60_000);
     test('what it names is in the content', () => expect(offContent(quest, plain.states)).toEqual([]), 60_000);
 });

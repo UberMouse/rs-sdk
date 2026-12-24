@@ -8,6 +8,7 @@ import {
     type Act,
     bankBy,
     dead,
+    eachBanked,
     eachLost,
     gain,
     hear,
@@ -188,6 +189,10 @@ describe.each([
     test('the plain run ends the quest', () => expect(plain.stuck).toBeUndefined());
     test('restarted', () => expect(stuck(w => [restarted(quest, w)])).toEqual([]));
     test('dead, with nothing left', () => expect(stuck(w => [dead(quest, w)])).toEqual([]));
+    test('each item banked, and all of it', () =>
+        expect(stuck(w => [...eachBanked(quest, w, /^$/), { ...restarted(quest, w), pack: [], bank: w.pack }])).toEqual(
+            [],
+        ));
     test('each item lost', () => expect(stuck(w => eachLost(quest, w, /^cake/))).toEqual([]));
     // The Black Knights attack whoever is in the hall and upstairs of it.
     test('killed in a fight inside, where no journal opens', () =>

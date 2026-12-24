@@ -8,12 +8,15 @@ import {
     type Act,
     bankBy,
     dead,
+    display,
+    eachBanked,
     eachLost,
     gain,
     hand,
     has,
     hear,
     need,
+    owned,
     packFull,
     type Paper,
     type PaperQuest,
@@ -39,6 +42,8 @@ interface Bits {
     lies: boolean;
     /** Blasts that splash before each lands. */
     splashes: number;
+    /** Times the big net fills the pack with boots before it holds a bass. */
+    junk: number;
 }
 type W = Paper<Bits>;
 
@@ -118,7 +123,7 @@ const caleb: Act<Bits> = w => {
     } else if (bits.stage === 3) {
         bits.stage = 4;
         hear(w, 'He said he was on some kind of search for treasure, or gold, or something out in the desert.');
-    } else if (bits.stage >= 4 && !has(w, 'avan_crest') && !has(w, 'family_crest')) hand(w, 'avan_crest');
+    } else if (bits.stage >= 4 && !owned(w, 'avan_crest') && !has(w, 'family_crest')) hand(w, 'avan_crest');
 };
 const avan: Act<Bits> = w => {
     const { bits } = w;
@@ -130,7 +135,7 @@ const avan: Act<Bits> = w => {
         gain(w, 'caleb_crest');
         bits.stage = 8;
         hear(w, 'You hand Avan the perfect gold ring and necklace.');
-    } else if (bits.stage >= 9 && !has(w, 'caleb_crest') && !has(w, 'family_crest')) hand(w, 'caleb_crest');
+    } else if (bits.stage >= 9 && !owned(w, 'caleb_crest') && !has(w, 'family_crest')) hand(w, 'caleb_crest');
 };
 const RUNES: Record<string, string[]> = {
     'Death rune': ['deathrune'],
@@ -172,7 +177,7 @@ const kit = bankBy<Bits>(asked =>
           ? ['uncut_ruby']
           : asked === 'Lobster'
             ? ['lobster']
-            : (RUNES[asked] ?? ['steel_pickaxe']),
+            : (RUNES[asked] ?? (asked.startsWith('{') ? ['steel_pickaxe'] : [])),
 );
 
 /** What the start save's bank has; the pickaxe is asked for by its kind. */
@@ -226,7 +231,10 @@ const quest: PaperQuest<Bits> = {
         kit: (w, p) => {
             if (partOf(w.at) === 'brimhaven') throw new Error('no bank on Karamja');
             const { withdraw } = p as { withdraw: { item?: unknown; best?: string }[] };
-            kit(w, { ...p, withdraw: withdraw.filter(x => banked(x.item)) });
+            kit(w, {
+                ...p,
+                withdraw: withdraw.filter(x => banked(x.item) || w.bank?.some(e => display(e) === x.item)),
+            });
         },
         food: kit,
         lighten: kit,
@@ -317,6 +325,11 @@ const quest: PaperQuest<Bits> = {
         },
         bass: w => {
             need(w, 'big_net');
+            if (w.bits.junk > 0) {
+                w.bits.junk--;
+                while (w.pack.length < 28) gain(w, 'leather_boots');
+                return;
+            }
             gain(w, 'raw_bass');
         },
         'cook-shrimps': w => swap(w, 'raw_shrimp', 'shrimp'),
@@ -393,7 +406,7 @@ const quest: PaperQuest<Bits> = {
 const fresh = (o: Partial<Bits> = {}): W =>
     start(
         [2655, 3283, 0],
-        { stage: 0, g: false, h: false, i: false, blasts: [], lies: false, splashes: 0, ...o },
+        { stage: 0, g: false, h: false, i: false, blasts: [], lies: false, splashes: 0, junk: 0, ...o },
         [],
         ['rune_scimitar'],
     );
@@ -402,6 +415,7 @@ describe.each([
     ['as it comes', {}],
     ['two splashes before each Blast', { splashes: 2 }],
     ['lever H left up', { h: true }],
+    ['a big net full of boots, three times', { junk: 3 }],
 ])('family-crest from every state of a run, %s', (_name, o) => {
     const plain = play(quest, fresh(o));
     const stuck = (of: Parameters<typeof stuckFrom<Bits>>[2]) => stuckFrom(quest, plain.states, of);
@@ -413,5 +427,9 @@ describe.each([
     test('dead, with nothing left', () => expect(stuck(w => [dead(quest, w)])).toEqual([]));
     // The rubies are not to be had again: the plan says so and stops (bankNeeds).
     test('each item lost', () => expect(stuck(w => eachLost(quest, w, /ruby|^steel_pickaxe/))).toEqual([]), 60_000);
+    // The brothers look in the bank and give no second piece while one lies there.
+    test('each item banked', () => expect(stuck(w => eachBanked(quest, w, /^$/))).toEqual([]), 60_000);
+    test('all of it banked', () =>
+        expect(stuck(w => [{ ...restarted(quest, w), pack: [], bank: w.pack }])).toEqual([]));
     test('what it names is in the content', () => expect(offContent(quest, plain.states)).toEqual([]), 60_000);
 });

@@ -7,6 +7,7 @@ import {
     type Act,
     bankBy,
     dead,
+    eachBanked,
     eachLost,
     gain,
     hand,
@@ -176,6 +177,10 @@ describe('sheep-herder from every state of a run', () => {
         ]));
     test('restarted', () => expect(stuck(w => [restarted(quest, w)])).toEqual([]));
     test('dead, with nothing left', () => expect(stuck(w => [dead(quest, w)])).toEqual([]));
+    test('each item banked, and all of it', () =>
+        expect(stuck(w => [...eachBanked(quest, w, /^$/), { ...restarted(quest, w), pack: [], bank: w.pack }])).toEqual(
+            [],
+        ));
     test('each item lost', () => expect(stuck(w => eachLost(quest, w, /^cake/))).toEqual([]));
     test('restarted with a full pack', () => expect(stuck(w => [packFull(quest, w)])).toEqual([]));
     test('what it names is in the content', () => expect(offContent(quest, plain.states)).toEqual([]), 60_000);

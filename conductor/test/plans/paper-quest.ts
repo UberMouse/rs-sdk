@@ -30,7 +30,12 @@ export interface Paper<B> {
         heard: { line: string; tick: number }[];
         journal: string | undefined;
         tick: number;
+        /** What the bank has shown that it holds without end; read once a visit has seen it. */
+        stock: Record<string, number>;
+        bankSeen?: boolean;
     };
+    /** What lies in the bank besides. Undefined: deposits are gone, and the plan is told nothing of the bank. */
+    bank?: string[];
 }
 type Params = Record<string, unknown>;
 export type Act<B> = (w: Paper<B>, params: Params) => void;
@@ -73,6 +78,7 @@ const newRun = (): Paper<never>['run'] => ({
     inARow: {},
     last: null,
     heard: [],
+    stock: {},
     journal: undefined,
     tick: 1000,
 });
@@ -123,7 +129,10 @@ export const hear = <B>(w: Paper<B>, ...lines: string[]) => {
     w.run.heard.push(...lines.map(line => ({ line, tick: w.run.tick })));
 };
 
-const display = (entry: string) => objInfo(nameOf(entry))!.name;
+/** In the pack or in the bank: what most scripts ask before they give a second one. */
+export const owned = <B>(w: Paper<B>, item: string) => has(w, item) || !!w.bank?.some(e => nameOf(e) === item);
+
+export const display = (entry: string) => objInfo(nameOf(entry))!.name;
 /** A bank visit by its params: the bank has whatever is asked, under the config name `objs` gives a name or intent. */
 export const bankBy =
     <B>(objs: (asked: string) => string[]): Act<B> =>
@@ -132,16 +141,29 @@ export const bankBy =
             depositAllExcept?: (string | { source: string })[];
             withdraw?: ({ item?: string; count?: number; upTo?: boolean; fillTo?: unknown } & Params)[];
         };
-        if (keep) w.pack = w.pack.filter(e => keep.some(k => k === display(e)));
+        const stays = (e: string) => !keep || keep.some(k => k === display(e));
+        w.bank?.push(...w.pack.filter(e => !stays(e)));
+        w.pack = w.pack.filter(stays);
         for (const ask of withdraw) {
+            // what an earlier visit left there comes first: it is what it is, whatever shares its name
+            const lies = () => w.bank?.findIndex(e => display(e) === ask.item) ?? -1;
+            if (w.bank && lies() >= 0 && !objInfo(nameOf(w.bank[lies()]!))!.stackable) {
+                const holds = () => w.pack.filter(e => display(e) === ask.item).length;
+                for (let left = ask.count ?? 1; left > 0 && lies() >= 0 && w.pack.length < SLOTS; left--)
+                    if (!ask.fillTo || holds() < (ask.count ?? 1)) w.pack.push(...w.bank.splice(lies(), 1));
+                if (!ask.fillTo) continue;
+            }
             const [obj, n = 1] = [objs(ask.item ?? JSON.stringify(ask))[0], ask.count];
+            if (!obj && ask.upTo) continue;
             if (!obj) throw new Error(`the bank has no ${JSON.stringify(ask)}`);
+            if (ask.item) w.run.stock[ask.item] = 100;
             if (objInfo(obj)!.stackable) {
                 const held = count(w, obj);
                 if (held) take(w, obj);
                 w.pack.push(`${obj}:${ask.fillTo ? Math.max(held, n) : held + n}`);
             } else for (let i = ask.fillTo ? count(w, obj) : 0; i < n && w.pack.length < SLOTS; i++) w.pack.push(obj);
         }
+        w.run.bankSeen = true;
     };
 
 const items = (names: readonly string[]) =>
@@ -195,8 +217,15 @@ export function viewAt<B>(q: PaperQuest<B>, w: Paper<B>) {
         failed: run.failed,
         last: run.last && { ...run.last, reason: '' },
         journal: run.journal,
+        ...(w.bank && run.bankSeen && { bank: { ...run.stock, ...tallied(w.bank) } }),
     });
 }
+
+const tallied = (entries: readonly string[]) => {
+    const n: Record<string, number> = {};
+    for (const e of entries) n[display(e)] = (n[display(e)] ?? 0) + Number(e.split(':')[1] ?? 1);
+    return n;
+};
 
 const pray = <B>(w: Paper<B>, { on = [], off = [] }: Params) =>
     void (w.praying = [...new Set([...(w.praying ?? []), ...(on as string[])])].filter(
@@ -319,6 +348,9 @@ export const eachLost = <B>(q: PaperQuest<B>, w: Paper<B>, spared: RegExp): Pape
             next.pack.splice(next.pack.indexOf(i), 1);
             return next;
         });
+/** Started again with one item of the pack in the bank, each in turn: a leg put off halfway banks what it holds. */
+export const eachBanked = <B>(q: PaperQuest<B>, w: Paper<B>, spared: RegExp): Paper<B>[] =>
+    eachLost(q, w, spared).map(next => ({ ...next, bank: w.pack.filter(i => !next.pack.includes(i)) }));
 /** Plays on from what `of` makes of each state; why each that does not end the quest does not. */
 export const stuckFrom = <B>(
     q: PaperQuest<B>,

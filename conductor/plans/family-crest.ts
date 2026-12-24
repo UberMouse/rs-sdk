@@ -137,6 +137,11 @@ const runesSomewhere: Cond = v => Object.entries(BLASTS).every(([i, n]) => v.inv
 const goldHeld = (v: PlanView) => [ORE, BAR, RING, NECKLACE].reduce((n, i) => n + v.inv(i), 0);
 const hasGold: Cond = v => goldHeld(v) >= 2;
 const jewels = all(RING, NECKLACE);
+/** Rubies for the pieces that are not made. */
+const stillToMake = (v: PlanView) => {
+    const n = 2 - ['Ruby', 'Uncut ruby', RING, NECKLACE].reduce((held, i) => held + v.inv(i), 0);
+    return n > 0 ? ['Ruby', 'Uncut ruby'].map(i => topUp(i, v.inv(i) + n)) : [];
+};
 const hasFish = (fish: string): Cond => inv(fish).some;
 
 // ---- the lever mine under Ardougne ----
@@ -222,6 +227,18 @@ const hop = (name: string, spell: TeleportName, runes: Record<string, number>, w
 ];
 const CATHERBY = { x: 2846, z: 3430, radius: 16 };
 const FURNACE = [3275, 3186, 2] as const;
+/** Where the bass is caught and cooked. */
+const catherby = all(from(1), before(3), inBox(2800, 2865, 3425, 3455, 0));
+/** What the quest gave and a leg put off halfway may have banked. The brothers look there too and give no second piece. */
+const QUEST_ITEMS = [
+    ['Crest part', 3],
+    ['Family crest', 1],
+    [ORE, 2],
+    [BAR, 2],
+    [RING, 1],
+    [NECKLACE, 1],
+] as const;
+const banked: Cond = v => QUEST_ITEMS.some(([item, n]) => (v.bank(item) ?? 0) > 0 && v.inv(item) < n);
 
 // ---- Chronozon ----
 /**
@@ -389,7 +406,7 @@ export default questSteps(ID, {
         // ---- the end first: what is in hand is brought home ----
         talk('dimintheis-end', who('Dimintheis', [3279, 3404, 3]), [from(1), crest], { retry: 5 }),
         stage(
-            [from(10), not(crest), heldId(JOHNATHONS.id)],
+            [from(10), not(crest), heldId(JOHNATHONS.id), did('kit').some],
             mix('restore', JOHNATHONS, CALEBS, 'Family crest', [heldId(CALEBS.id), heldId(AVANS.id)]),
             // Lost with a death: each brother has it again.
             talk('avan-lost', who('Man', [3295, 3285, 5]), not(heldId(AVANS.id)), { ch: ['lost the fragment'] }),
@@ -428,14 +445,17 @@ export default questSteps(ID, {
                 ],
                 take: [
                     ...weaponBack(v),
+                    ...QUEST_ITEMS.map(([item, n]) => topUp(item, n)),
                     topUp('Coins', 3000),
                     topUp('Law rune', 12),
                     ...Object.entries(ALL_RUNES).map(([i, n]) => topUp(i, n)),
-                    PICKAXE,
-                    topUp('Ruby', 2),
-                    topUp('Uncut ruby', 2),
-                    topUp('Antipoison(3)', 1),
-                    ...[...SALAD, ...MOULDS, 'Small fishing net', 'Big fishing net'].map(i => topUp(i, 1)),
+                    ...(before(8)(v) || unknown(v)
+                        ? [PICKAXE, ...stillToMake(v), ...MOULDS.map(i => topUp(i, 1))]
+                        : []),
+                    ...(before(10)(v) || unknown(v) ? [topUp('Antipoison(3)', 1)] : []),
+                    ...(before(3)(v) || unknown(v)
+                        ? [...SALAD, 'Small fishing net', 'Big fishing net'].map(i => topUp(i, 1))
+                        : []),
                     topUp(LOBSTER, 6),
                 ],
             }),
@@ -449,7 +469,9 @@ export default questSteps(ID, {
                 any(
                     did('kit').none,
                     all(inv('Coins').lt(450), any(before(10), not(runesSomewhere)), v => v.bank('Coins') !== 0),
-                    free.none,
+                    // at Catherby `lighten` makes the room: this one would bring the runes back into it
+                    all(free.none, not(catherby)),
+                    banked,
                     // the Hellhounds at the gold
                     all(before(8), not(jewels), not(hasGold), inv(LOBSTER).lt(2)),
                 ),
@@ -457,6 +479,7 @@ export default questSteps(ID, {
             {
                 retry: 3,
                 optionalItems: [
+                    ...QUEST_ITEMS.map(([item]) => item),
                     'Law rune',
                     ...Object.keys(ALL_RUNES),
                     'Ruby',
@@ -595,7 +618,11 @@ export default questSteps(ID, {
                         'Crest part',
                     ],
                 },
-                [did('lighten').none, any(not(hasFish(BASS)), not(hasFish(SHRIMPS))), free.lt(12)],
+                [
+                    any(not(hasFish(BASS)), not(hasFish(SHRIMPS))),
+                    any(all(did('lighten').none, free.lt(12)), free.lt(3)),
+                    not(just('lighten')),
+                ],
             ),
             buy(
                 'nets',
