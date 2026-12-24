@@ -6,6 +6,7 @@ import catherbyFallback from '../../plans/catherby-shark-fallback';
 import catherbySwordfish from '../../plans/catherby-swordfish';
 import toolsFood from '../../plans/tools-food';
 import { kebabStock } from '../../plans/kebab-stock';
+import { withBareShops } from '../bare-shops';
 import { simulatePlan } from '../simulate';
 import { world } from '../world';
 import defaultPlan, { foodStock } from '../../plans/food-stock';
@@ -18,6 +19,7 @@ const view = (o: {
     sword?: number;
     bank?: Record<string, number>;
     cooking?: number;
+    fishing?: number;
     inv?: Record<string, number>;
     runs?: Record<string, number>;
 }): PlanView => {
@@ -30,7 +32,7 @@ const view = (o: {
     return {
         floor: 0,
         state: { player: { worldX: 2815, worldZ: 3441, combatLevel: 100 } },
-        level: () => o.cooking ?? 99,
+        level: (s: string) => (s === 'Fishing' ? (o.fishing ?? o.cooking ?? 99) : (o.cooking ?? 99)),
         inv: count,
         questDone: () => true,
         bank: (n: string) => (n === 'Shark' ? (o.shark ?? 0) : n === 'Swordfish' ? (o.sword ?? 0) : (o.bank?.[n] ?? 0)),
@@ -48,6 +50,11 @@ const chosenAt = (x: number, o: Parameters<typeof view>[0] = {}) =>
 
 describe('food-stock', () => {
     const plan = foodStock(3000);
+    const noHarpoon = (fishing: number, runs: Record<string, number> = {}, inv: Record<string, number> = {}) =>
+        names(
+            plan,
+            view({ fishing, runs: { prep: 1, 'buy-harpoon': 1, ...runs }, inv: { Coins: 90, Knife: 1, ...inv } }),
+        );
     test('a start east of White Wolf Mountain takes banked fish for the walk, once', () => {
         expect(chosenAt(3269)).toContain('walk-food');
         expect(chosenAt(3269, { inv: { Salmon: 10 } })).not.toContain('walk-food');
@@ -121,6 +128,43 @@ describe('food-stock', () => {
         const counted = (status: string) => logs.counts!({ status } as TaskResult, view({}));
         expect(counted('done')).toEqual([]);
         expect(counted('failed')).toEqual(['beat-logs-failed']);
+    });
+    describe('Harry has no Harpoon', () => {
+        test('his lobsters are caught at once, whatever the level', () => {
+            for (const fishing of [40, 67, 68, 99]) {
+                expect(noHarpoon(fishing)).toEqual(['buy-pot']);
+                expect(noHarpoon(fishing, {}, { 'Lobster pot': 1 })).toEqual(['cage']);
+            }
+            expect(noHarpoon(68, {}, { Harpoon: 1 })).toEqual(['fishing']);
+            expect(noHarpoon(39)).toEqual([]);
+        });
+        // [Fishing, the counters asked at, what the wait logged out is for]
+        test.each([
+            [38, ['buy-harpoon'], ['Harpoon']],
+            [45, ['buy-harpoon', 'buy-pot'], ['Lobster pot']],
+            [70, ['buy-harpoon', 'buy-pot'], ['Lobster pot']],
+        ])(
+            'at Fishing %i with nothing for that level it ends for want of it, at his counter',
+            async (fishing, asks, lacks) => {
+                const w = world().player({ at: { x: 2815, z: 3441 }, combatLevel: 60 }); // by the bank: a stub walks nowhere
+                const state = w.skill('Fishing', fishing).inv('Coins', 90).inv('Knife', 1).build();
+                const { result, ran, asked } = await withBareShops(plan, state, { bank: new Map([['Coins', 500]]) });
+                expect(asked).toEqual(asks);
+                expect(ran.at(-1)).toBe(asks.at(-1)!);
+                expect(result.soldOut?.map(l => l.item)).toEqual(lacks);
+                expect(result.atCounter).toBe(true);
+                expect(result.deadEnd).toBeUndefined();
+            },
+        );
+        test('he is asked again after a load', () => {
+            const o = { 'Lobster pot': 1 };
+            expect(noHarpoon(50, {}, o)).not.toContain('buy-harpoon');
+            expect(noHarpoon(50, { 'bank-cooked': 1 }, o)).toContain('buy-harpoon');
+        });
+        test('sharks are asked of the fishing only at their level', () => {
+            const p = plan.phases.at(-1)!.params as (v: PlanView) => { fallback?: string };
+            expect([75, 76].map(fishing => p(view({ fishing })).fallback)).toEqual([undefined, 'shark']);
+        });
     });
     test('first run banks to get the harpoon, then buys one if the bank had none', () => {
         expect(names(plan, view({}))).toContain('prep');

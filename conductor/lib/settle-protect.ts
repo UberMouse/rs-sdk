@@ -6,10 +6,10 @@ import type { ActionContext } from '../actions/context';
 import { prayerActive, prayerIndex, PRAYERS, setPrayer } from '../actions/prayer';
 import { log, type Op, send, ticks } from '../core/op';
 import { npcMaxHit } from './combat-data';
-import { PRAYER_RESEND_TICKS, protectionAgainst, threats } from './epilogue';
+import { PRAYER_LAND_TICKS, protectionAgainst, threats } from './epilogue';
 import { findFood, isAttacked, lowForAttackers, type TaskGuard } from './interrupts';
 import { wayPrayerAt } from './way';
-import { fightTarget, FLICK_PRAYERS, FLICK_SETTLE_TICKS, flickInFlight, prayerFlickGuard } from './prayer-flick';
+import { fightTarget, FLICK_PRAYERS, flickInFlight, prayerFlickGuard } from './prayer-flick';
 
 /** An attacker that cannot hit this hard is not worth the ticks a prayer's switching off costs. */
 export const PROTECT_FROM_HIT = 5;
@@ -20,7 +20,7 @@ export const MAX_UNSEEN_CLICKS = 3;
 const prayersOn = (s: BotWorldState) => PRAYERS.filter((_, i) => prayerActive(s, i));
 
 /** Something that can hurt is on the bot: any attacker whose hardest hit is unknown (it hits in ranged or magic) counts. */
-export const hitsHard = (s: BotWorldState) => threats(s).some(n => (npcMaxHit(n.name) ?? Infinity) >= PROTECT_FROM_HIT);
+const hitsHard = (s: BotWorldState) => threats(s).some(n => (npcMaxHit(n.name) ?? Infinity) >= PROTECT_FROM_HIT);
 
 /** The server closes an open box on a prayer click. */
 const boxOpen = (s: BotWorldState) => s.dialog.isOpen || s.interface.isOpen || s.shop.isOpen || s.bank.isOpen;
@@ -46,12 +46,14 @@ export interface SettleProtection {
  * on the way to its fight) is protected like any other; a click of its own may still be landing then.
  * `held` are the prayers the plan's ways, or a fight before this run, have on (null: neither): flicked as its own, and left on in
  * their stretch, where the plan's next walk needs them. `owed` are on their way off (lib/owed-prayers.ts): nobody's any more.
+ * `settling` says that one of those shows off with a click that may yet switch it on.
  */
 export function settleProtection(
     start: BotWorldState,
     flicks: boolean,
     held: readonly string[] | null = null,
     owed: readonly string[] = [],
+    settling: (index: number, s: BotWorldState) => boolean = () => false,
 ): SettleProtection {
     const key = {};
     const ours = new Set<number>((held ?? []).map(name => prayerIndex(name)!));
@@ -65,9 +67,9 @@ export function settleProtection(
         if (left(s).length > 0) unseen = 0;
         if (unseen >= MAX_UNSEEN_CLICKS || !isAttacked(s) || boxOpen(s) || !hitsHard(s)) return null;
         // A click is a toggle: not while the last one, or a flick's, may still be landing.
-        if (s.tick - sentAt < PRAYER_RESEND_TICKS || flickInFlight(key, s.tick)) return null;
+        if (s.tick - sentAt < PRAYER_LAND_TICKS || flickInFlight(key, s.tick)) return null;
         const index = protectionAgainst(s);
-        return index === null || prayerActive(s, index) ? null : index;
+        return index === null || prayerActive(s, index) || settling(index, s) ? null : index;
     };
     const protect: TaskGuard = {
         name: 'settle-protect',
@@ -92,15 +94,18 @@ export function settleProtection(
     const flickAfter: TaskGuard = {
         ...flick,
         // A flick on a state that does not show a change of prayer yet would click the old one on, and so the new one off.
-        when: (s, ctx) => s.tick - sentAt >= PRAYER_RESEND_TICKS && flick.when(s, ctx),
+        when: (s, ctx) => s.tick - sentAt >= PRAYER_LAND_TICKS && flick.when(s, ctx),
     };
     return {
         guards: [protect, flickAfter],
         left,
         *off(ctx, keepDialog) {
             if (ours.size === 0) return;
-            const now = ctx.state().tick;
-            if (flickInFlight(key, now) || now - sentAt < FLICK_SETTLE_TICKS) yield* ticks(FLICK_SETTLE_TICKS);
+            for (let n = 0; n < PRAYER_LAND_TICKS; n++) {
+                const { tick } = ctx.state();
+                if (tick - sentAt >= PRAYER_LAND_TICKS && !flickInFlight(key, tick)) break;
+                yield* ticks(1);
+            }
             for (const name of left(ctx.state())) {
                 if (held && prayerIndex(name) === wayPrayerAt(ctx.state())) continue;
                 if (keepDialog && ctx.state().dialog.isOpen) {

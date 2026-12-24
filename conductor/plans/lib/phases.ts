@@ -6,6 +6,7 @@ import { type Phase, type PhaseOptions, phase, type PlanView, type Predicate } f
 import bank from '@conductor/tasks/bank';
 import interact from '@conductor/tasks/interact';
 import items from '@conductor/tasks/items';
+import { shopping } from '@conductor/plans/lib/shelves';
 import shop from '@conductor/tasks/shop';
 import talk from '@conductor/tasks/talk';
 import travel from '@conductor/tasks/travel';
@@ -216,8 +217,11 @@ export const buy = (
     const order = (list: Buy[]) => ({ npc, ...opt('at', atShop), buy: list, ...extra });
     const options = named(name, when, opts);
     return typeof wares === 'function'
-        ? phase(shop, v => order(wares(v)), options)
-        : phase(shop, order(wares), options);
+        ? shopping(v => order(wares(v)), options)
+        : // of several at once it is not known which a second shop still has to have
+          wares.length > 1
+          ? phase(shop, order(wares), options)
+          : shopping(order(wares), options);
 };
 /**
  * Ticks to wait at the counter for a tool that one shop has few of and is back in 400 to 500 ticks (a Harpoon at Harry's, a

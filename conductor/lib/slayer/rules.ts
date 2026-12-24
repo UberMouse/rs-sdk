@@ -3,6 +3,7 @@
 // The plan's memory is the view's `count`s (lib/plan.ts, `Phase.counts`): `lost`, `lost:<key>`, `fled`, `recovered`,
 // `rested`, `parked:<key>`, `rerolled-lost:<key>`, `rerolled-parked:<key>`, `skipped:<key>`, `others-fought:<..>`,
 // `forgiven:<key>`, `finished:<..>` and `ardougneFailed`, bumped by the phases that end in them.
+import type { BotWorldState } from '../../../sdk/types';
 import { NO_GAIN_CODE } from '../gain-watch';
 import { attackers, facingPlayer, guardLabel, inFight, isAttacked, recentlyHit } from '../interrupts';
 import { facesListedPlayer } from '../threat';
@@ -28,10 +29,13 @@ import {
     takeFish,
 } from '../food';
 import { worn as wornBy } from '../items';
+import { FISH_TICKS, junk } from '../pack-worth';
+import { type Account, accountOf } from '../account';
+import { legEstimator } from '../detour';
 import { isPoisoned, poisonedAt } from '../poison';
 import { exactName, findSkill, INVENTORY_SLOTS } from '../util';
 import { type Way, wayHp, wayLeast, wayShort } from '../way';
-import { fightFood, HALE_FOOD, HALE_HP_SHARE, reserveHp } from './food-floor';
+import { fightFood, HALE_FOOD, HALE_HP_SHARE, reserveHp, RESERVE_BITE } from './food-floor';
 import { spareRunes, TELEPORT_RUNES } from './runes';
 import { UNDERGROUND_Z, ZANARIS_AREA } from '../connectors';
 import { type Place, place } from '../places';
@@ -87,6 +91,7 @@ import {
     type Ladder,
     type Leg,
     MAINLAND_ALTARS,
+    LEFT_BANKED,
     SLAYER_GEAR,
     MAGIC_SHORTBOW,
     type Shoot,
@@ -214,6 +219,8 @@ const LOST_MARGIN = 2;
 const FLICK_TRIP_POINTS = 10;
 /** A flicked fight's departure is worth a bank trip only when the pack is at least this many fish short. */
 const TOPUP_MIN_SHORT = 4;
+/** Failed top-ups in one assignment (a bank that stays shut, or full) after which it is fought on the fish at hand. */
+const TOPUP_TRIES = 2;
 /** And only under this share of the restock's amount: a few fish short of a full load must not send every new task to the bank. */
 const TOPUP_UNDER_SHARE = 2 / 3;
 /** `fishForHp`, with `onlyFish` over the fish alone: it counts every food in the pack as staying, and kebabs are not fish. */
@@ -476,21 +483,30 @@ const lootedWeapons = (v: PlanView): string[] => {
     const asked = tiers(SLAYER_WEAPON).find(w => v.held(w) > 0);
     return tiers({ best: 'weapon' }).filter(w => w !== own && w !== asked && !TOOL_WEAPONS.has(w));
 };
-/** `KEEP` as a restock uses it now: the Jail key has done its work once the Dusty key is held, and looted weapons are banked. */
-const keepNow = (v: PlanView): string[] => {
-    const done = new Set([...(v.inv(DUSTY_KEY) > 0 ? [JAIL_KEY] : []), ...lootedWeapons(v)]);
+/** `KEEP` as a restock uses it now: the Jail key has done its work once the Dusty key is held, looted weapons are banked, and what the task at `s` has no use for (`LEFT_BANKED`). */
+const keepNow = (v: PlanView, s?: SlayerSpot): string[] => {
+    // Left behind only for a task known not to take it, and in a bank whose contents are known: it is not bought twice.
+    const left = s && v.bank(COINS) !== undefined ? LEFT_BANKED.filter(i => !s.gear?.some(g => g.item === i)) : [];
+    const done = new Set([...(v.inv(DUSTY_KEY) > 0 ? [JAIL_KEY] : []), ...lootedWeapons(v), ...left]);
     return [...KEEP.filter(i => !done.has(i)), ...extrasWanted(v)];
+};
+/** What a stop in passing leaves in the pack beside the food: a restock's list, and what the way into the task's spot at `s` takes. */
+const passKeep = (v: PlanView, s?: SlayerSpot) => [...keepNow(v, s), ...(s?.carry ?? [])];
+/** What a stop at a bank would take out of the pack: all that a restock does not keep, the food aside. */
+const bankable = (v: PlanView, s: SlayerSpot) => {
+    const keep = passKeep(v, s);
+    return v.state.inventory.filter(i => !keep.includes(i.name) && !FOOD.includes(i.name));
 };
 /** Enchanted gems beyond the one a task needs: a restock banks them. */
 const spareGems = (v: PlanView) => Math.max(0, v.inv(GEM_ITEM) - 1);
 /** Pack slots a restock leaves as they are, those of `but` not counted. */
-const keptSlots = (v: PlanView, but: readonly string[] = []) => {
-    const keep = keepNow(v).filter(i => !but.includes(i));
+const keptSlots = (v: PlanView, but: readonly string[] = [], spot?: SlayerSpot) => {
+    const keep = keepNow(v, spot).filter(i => !but.includes(i));
     const spares = spareGems(v) + spareCures(v).reduce((n, s) => n + s.count, 0);
     return v.state.inventory.filter(i => keep.includes(i.name)).length - spares;
 };
 /** Pack slots a restock has for food and what it fetches: the food held and the loot are banked first. */
-const restockSlots = (v: PlanView) => INVENTORY_SLOTS - keptSlots(v);
+const restockSlots = (v: PlanView, spot?: SlayerSpot) => INVENTORY_SLOTS - keptSlots(v, [], spot);
 const insideLadder = (l: Ladder, v: PlanView) => l.inside(v.x, v.z);
 const hasAxe = (v: PlanView) => v.held(AXE) > 0;
 /** Tiles around a ship's arrival tile that count as on its deck. */
@@ -576,6 +592,14 @@ const drezelDue = (v: PlanView) => v.runs(DREZEL_PHASE) === 0 && v.runs(BARRIER_
 
 // --- Gear -------------------------------------------------------------------------------------------------------
 const gearHeld = (g: Gear, v: PlanView) => (g.slot === 'stack' ? v.inv(g.item) >= (g.min ?? 1) : held(v, g.item));
+/** What a restock that was to fetch such a piece counts under, once it has ended `done`: with it still not held, it is bought. */
+const gearFetchedKey = (v: PlanView) => `gear-fetched:${v.runs(ASSIGN_PHASE)}`;
+/**
+ * A piece the bank is known to hold and the pack lacks: a restock fetches it. A failed one says nothing of the bank: it is tried
+ * again, within the phase's `maxFails`.
+ */
+const gearBanked = (g: Gear, v: PlanView) =>
+    LEFT_BANKED.includes(g.item) && !held(v, g.item) && (v.bank(g.item) ?? 0) > 0 && v.count(gearFetchedKey(v)) === 0;
 const gearCost = (g: Gear) => g.cost * (g.take ?? 1);
 /** Coins the bank may add: whatever it was last seen holding, or unknown (counts as enough). None in Morytania: the bank is beyond the barrier. */
 const bankCoins = (v: PlanView) => (inMorytania(v) ? 0 : (v.bank(COINS) ?? Infinity));
@@ -649,6 +673,7 @@ const entryCoins = (s: SlayerSpot, v: PlanView) => feeDue(s, v) + isleFare(s, v)
 /** The way into a ladder spot's dungeon needs what the pack lacks: an axe for the vines, the coins of the fee and the fares. */
 const carryDue = (s: SlayerSpot, v: PlanView) =>
     keyBanked(s, v) ||
+    (s.gear ?? []).some(g => gearBanked(g, v)) ||
     (s.carry ?? []).some(i => v.inv(i) === 0 && !carryUsed(s, v, i)) ||
     v.inv(COINS) < entryCoins(s, v) ||
     (s.ladder?.axe === true && !insideLadder(s.ladder, v) && !hasAxe(v));
@@ -660,8 +685,8 @@ const equipped = (s: SlayerSpot, v: PlanView) =>
  * leaves what one Swordfish fewer than `min` heal (6 of them, or 12 Trout). In fish, like the rest: as many as the pack holds when they do.
  */
 const swarmFood = (s: SlayerSpot, v: PlanView) => {
-    const best = fishHealing(1).find(f => v.inv(f) > 0) ?? 'Swordfish';
-    return fishFor(v, reserveHp(s.food.min) + foodHeal(best), true);
+    const best = fishHealing(1).find(f => v.inv(f) > 0);
+    return fishFor(v, reserveHp(s.food.min) + (best ? foodHeal(best) : RESERVE_BITE), true);
 };
 /** A trip to a `swarm` spot is made on twice the reserve at least: with less, most of what is packed is only carried there and back. */
 const loadHp = (s: SlayerSpot) => 2 * reserveHp(s.food.min);
@@ -956,29 +981,49 @@ const WORTH_BURYING: ('Big bones' | 'Babydragon bones' | 'Dragon bones')[] = [
     'Babydragon bones',
     'Dragon bones',
 ];
-/** What a full pack drops for loot before it eats. */
-const LOOT_JUNK = ['Vial'];
+/** Herbs and roots worth a slot that a kill of the kinds with a herb table leaves, the least of them (Cockatrices, Kurasks, Turoths). */
+const HERBS_A_KILL = 1 / 8;
+/** How far off a bank is still passed, and what a visit takes besides the way: a deposit and a withdrawal. */
+const PASS_TILES = 25;
+const PASS_BANK_TICKS = 8;
+let walker: Account | undefined;
+const walkTicks = legEstimator(() => walker!);
+/** Run ticks a stop at `by` adds to the way from where the bot stands to `to`; there and back where no way on is known. */
+const ticksAside = (s: BotWorldState, by: { x: number; z: number }, to: { x: number; z: number }): number => {
+    walker = accountOf(s);
+    const here = { level: s.player!.level, x: s.player!.worldX, z: s.player!.worldZ };
+    const [bank, spot] = [
+        { level: 0, x: by.x, z: by.z },
+        { level: 0, x: to.x, z: to.z },
+    ];
+    const aside = walkTicks(here, bank);
+    if (aside === undefined) return Infinity;
+    const [plain, onward] = [walkTicks(here, spot), walkTicks(bank, spot)];
+    return plain === undefined || onward === undefined ? 2 * aside : aside + onward - plain;
+};
 /** Kills left from which the bones' slot is worth a fish (about 25 ticks): a buried bone saves about 8. */
 const BONE_SLOT_KILLS = 4;
 /**
  * What the pack of a fight keeps, all in one place. First the food (`roomFood`). Then one slot for the bones worth burying: a pack
- * with none free drops an empty vial or eats one fish for it, though `roomFood` would keep that fish, but never one of the fight's
+ * with none free drops what is worth nothing (`junk`) or eats one fish for it, though `roomFood` would keep that fish, but never one of the fight's
  * minimum (Baby blue dragons, c6fresh2, 2026-12-23: 137 kills with a full pack, no bone taken). Every other slot is loot's, and the
  * food above `roomFood` that of the herbs and what else the route needs (`ROOM_LOOT`).
  */
 const packRoom = (s: SlayerSpot, v: PlanView) => {
     // A bury costs ticks for nothing once Prayer is 99.
     const buryBones = s.bones === true && v.level('Prayer') < 99;
-    const { loot, lootNear, lootMakeRoom } = slayerLoot(s, v.level('Herblore'));
+    const { loot, lootNear, lootLeast, lootMakeRoom } = slayerLoot(s, v);
+    const lootJunk = junk(v);
     const food = roomFood(s, v);
-    const noSlot = v.free === 0 && ![...LOOT_JUNK, ...WORTH_BURYING].some(i => v.inv(i) > 0);
+    const noSlot = v.free === 0 && ![...lootJunk, ...WORTH_BURYING].some(i => v.inv(i) > 0);
     const forBones = buryBones && noSlot && (v.slayer?.left ?? 0) >= BONE_SLOT_KILLS;
     const makeRoom = buryBones ? 'eat' : lootMakeRoom;
     return {
         loot,
         lootNear,
         ...(makeRoom && { lootMakeRoom: makeRoom, roomFor: ROOM_LOOT }),
-        lootJunk: LOOT_JUNK,
+        lootLeast,
+        lootJunk,
         roomFood: forBones ? Math.min(food, Math.max(minFood(s, v), v.inv(ANY_FOOD) - 1)) : food,
         buryBones,
         bones: WORTH_BURYING,
@@ -1230,7 +1275,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
         rerollable(v) && (v.lastFailed('gear-coins') || v.count(buyFailedKey(v)) >= BUY_TRIES);
     const gearGettable = (g: Gear, v: PlanView) =>
         (g.wield === undefined || v.level(g.wield.skill) >= g.wield.level) &&
-        (gearHeld(g, v) || (!acquireFailed(v) && v.inv(COINS) + bankCoins(v) >= gearCost(g)));
+        (gearHeld(g, v) || gearBanked(g, v) || (!acquireFailed(v) && v.inv(COINS) + bankCoins(v) >= gearCost(g)));
 
     /** The ordinal of the current assignment. */
     const assignment = (v: PlanView) => v.runs(ASSIGN_PHASE) + (spec.reroll ? v.runs('reroll') : 0);
@@ -1239,6 +1284,10 @@ export function slayerRules(spec: SlayerPlanSpec) {
      * assignment, or a reroll, starts a new count), so a finished task never uses up the next one's entries.
      */
     const entriesKey = (key: string, v: PlanView) => `entries:${key}:${assignment(v)}`;
+    /** What a stop at a bank in passing counts under, however it ends: one an assignment. */
+    const passKey = (v: PlanView) => `passed-bank:${assignment(v)}`;
+    /** What a failed top-up counts under. */
+    const topUpFailedKey = (v: PlanView) => `topup-failed:${assignment(v)}`;
     /** What a failed altar trip counts under: not tried again for this assignment, but the next one must not begin at 0 points for it. */
     const altarFailedKey = (v: PlanView) => `altarFailed:${assignment(v)}`;
     /**
@@ -1293,7 +1342,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
         const s = spotOf(v);
         if (!s || !rerollable(v) || parked(s, v) || lossParked(s, v)) return undefined;
         const coins = v.inv(COINS) + bankCoins(v);
-        const gear = (s.gear ?? []).find(g => !gearHeld(g, v) && coins < gearCost(g));
+        const gear = (s.gear ?? []).find(g => !gearHeld(g, v) && !gearBanked(g, v) && coins < gearCost(g));
         const want =
             coins < isleFare(s, v)
                 ? 'the boat fare'
@@ -1301,7 +1350,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
                   ? 'the entry fee'
                   : gear && `the ${gear.item}`;
         if (want) return `rerolled ${s.key}: no coins for ${want}`;
-        const unbought = acquireFailed(v) ? (s.gear ?? []).find(g => !gearHeld(g, v)) : undefined;
+        const unbought = acquireFailed(v) ? (s.gear ?? []).find(g => !gearHeld(g, v) && !gearBanked(g, v)) : undefined;
         return unbought && `rerolled ${s.key}: could not buy the ${unbought.item}`;
     };
     /** The log line of a reroll made for want of food strong enough for the spot (`loadEnough`, `kebabsEnough`). */
@@ -1387,7 +1436,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
     };
     const missingGear = (v: PlanView): Gear | undefined => {
         const s = spotOf(v);
-        return s && ready(s, v) ? (s.gear ?? []).find(g => !gearHeld(g, v)) : undefined;
+        return s && ready(s, v) ? (s.gear ?? []).find(g => !gearHeld(g, v) && !gearBanked(g, v)) : undefined;
     };
     const keyDue = (v: PlanView) => {
         const s = spotOf(v);
@@ -1497,11 +1546,11 @@ export function slayerRules(spec: SlayerPlanSpec) {
      */
     const topUpDue = (v: PlanView) => {
         const s = spotOf(v);
-        if (!s || !ready(s, v) || !equipped(s, v)) return false;
+        if (!s || !ready(s, v) || !equipped(s, v) || v.count(topUpFailedKey(v)) >= TOPUP_TRIES) return false;
         // On an island reached by ship the bank is across the sea: the trip comes when the fish run low.
         if (s.isle && onIsle(s.isle, v)) return false;
         const n = foodN(v);
-        const reach = Math.min(s.food.take, foodTake(v, bankNow(v)), restockSlots(v));
+        const reach = Math.min(s.food.take, foodTake(v, bankNow(v)), restockSlots(v, s));
         const flicked = flickReady(s.attack, v);
         // Poisoned with no cure, the walk to its `way` eats what the fight there is left at.
         const drained =
@@ -1519,6 +1568,50 @@ export function slayerRules(spec: SlayerPlanSpec) {
         if (n < minNow(s, v) || !due || bankFood(v) === 0) return false;
         if (s.quest !== undefined) return !inMorytania(v);
         return !v.within({ ...s.area, radius: s.area.radius + 25 });
+    };
+    /** The food a stop in passing takes: into the slots free and freed, what the task's trip is short of. One slot stays free. */
+    const passFood = (s: SlayerSpot, v: PlanView): number => {
+        const room = Math.max(0, v.free + bankable(v, s).length - 1);
+        const want = restockTake(v, s.bank, Math.min(s.food.take, foodN(v) + room));
+        return Math.max(0, Math.min(room, want - foodN(v), bankFood(v)));
+    };
+    /**
+     * The bank the bot passes on its way to the spot, when a stop there pays: each slot it frees for food the task's trip is short of,
+     * or for the herbs of the kills left, is worth a fish, against the ticks the stop takes off the way. Once for an assignment,
+     * with nothing else due there; not judged with the bank unseen.
+     */
+    const passedBank = (v: PlanView): BankId | undefined => {
+        const s = spotOf(v);
+        if (!s || !fightReady(s, v) || !outside(v) || inCombat(v) || v.count(passKey(v)) > 0) return undefined;
+        if (inMorytania(v) || inZanaris(v) || v.z >= UNDERGROUND_Z || v.bank(COINS) === undefined) return undefined;
+        if (v.within({ ...s.area, radius: s.area.radius + 25 })) return undefined;
+        // What is junk makes room for a herb by itself, for a fish only at a bank.
+        const loot = bankable(v, s);
+        const worthless = junk(v);
+        const herbs = slayerLoot(s, v).lootMakeRoom ? Math.floor((v.slayer?.left ?? 0) * HERBS_A_KILL) : 0;
+        const forHerbs = Math.min(loot.filter(i => !worthless.includes(i.name)).length, Math.max(0, herbs - v.free));
+        // A trip's figure is for its worst: a few fish under it are no reason to stop, as for a top-up.
+        const forFood = Math.min(loot.length, passFood(s, v));
+        const gain = Math.max(forFood >= TOPUP_MIN_SHORT ? forFood : 0, forHerbs) * FISH_TICKS;
+        if (gain <= PASS_BANK_TICKS) return undefined;
+        const ids = [...new Set(spec.spots.map(x => x.bank))];
+        return ids.find(id => {
+            const { x, z } = bankArea(id);
+            return (
+                v.within({ x, z, radius: PASS_TILES }) && ticksAside(v.state, { x, z }, s.area) + PASS_BANK_TICKS < gain
+            );
+        });
+    };
+    /** That stop: what no later step asks for is banked, the food kept and filled up. */
+    const passParams = (v: PlanView) => {
+        const s = spotOf(v);
+        const more = s ? passFood(s, v) : 0;
+        return {
+            area: bankArea(passedBank(v) ?? bankNow(v)),
+            depositAllExcept: [...passKeep(v, s), ...FOOD],
+            spells: walkCasts(v),
+            ...(more > 0 && { withdraw: takeFish(v, v.inv(ANY_FOOD) + more) }),
+        };
     };
     /**
      * A teleport rune, a Strength potion or a wanted antipoison the pack lacks and the bank holds, with room for it once the loot is banked:
@@ -1539,13 +1632,23 @@ export function slayerRules(spec: SlayerPlanSpec) {
         const s = spotOf(v);
         // The loot is banked for them, and food down to what the bot sets out with.
         const food = s && ready(s, v) ? leaveNow(s, v) : REROLL_FOOD;
-        if (Math.max(v.free, restockSlots(v) - food) < missing) return false;
+        if (Math.max(v.free, restockSlots(v, s) - food) < missing) return false;
         return s === undefined || !v.within({ ...s.area, radius: s.area.radius + 25 });
     };
     /** The task's spot is fightable, its way in needs items (`carry`) the pack lacks and the bank may hold: a restock fetches them. */
     const wayInDue = (v: PlanView) => {
         const s = spotOf(v);
         return s !== undefined && ready(s, v) && carryDue(s, v);
+    };
+    /** The task's gear left in the bank (`LEFT_BANKED`). */
+    const gearToFetch = (v: PlanView): string[] =>
+        (spotOf(v)?.gear ?? [])
+            .map(g => g.item)
+            .filter(i => LEFT_BANKED.includes(i) && !held(v, i) && (v.bank(i) ?? 0) > 0);
+    /** The task is fightable with a piece of gear a restock is to fetch from the bank. */
+    const gearFetchDue = (v: PlanView) => {
+        const s = spotOf(v);
+        return s !== undefined && ready(s, v) && (s.gear ?? []).some(g => gearBanked(g, v));
     };
     /** The `carry` items of the spots banked at `id`. */
     const carryAt = (id: BankId, v: PlanView) => [
@@ -1568,12 +1671,13 @@ export function slayerRules(spec: SlayerPlanSpec) {
         const keySlot = spec.spots.some(s => s.bank === id && keyInBank(s, v)) ? 1 : 0;
         const antidoteSlot = antidoteWanted(v) ? cureSlots(v) : 0;
         const extraSlots = extrasWanted(v).filter(i => v.inv(i) === 0 && (v.bank(i) ?? 0) > 0).length;
-        const toWithdraw = missingRunes(v).length + keySlot + antidoteSlot + extraSlots;
+        const gearSlots = gearToFetch(v).length;
+        const toWithdraw = missingRunes(v).length + gearSlots + keySlot + antidoteSlot + extraSlots;
         const runesHeld = TELEPORT_RUNES.some(r => v.inv(r.item) > 0);
         // Reserve a slot for the vines' axe while this bank serves a ladder spot that needs one (as `carryDue` tests) and none is held: a pack of fish, the Dragonfire shield and the staff left it none.
         const axeSlot = spec.spots.some(sp => sp.bank === id && sp.ladder?.axe === true) && !hasAxe(v) ? 1 : 0;
         // Carry items are in KEEP too: the pack's count of them is `carry`'s, not twice.
-        const kept = keptSlots(v, [...carry, ...POTION_ITEMS]);
+        const kept = keptSlots(v, [...carry, ...POTION_ITEMS], spotOf(v));
         // The boat fare's coins take a slot too when an island spot is banked here and none are held (they are in KEEP, so `kept` has them otherwise).
         const fareSlot = v.inv(COINS) === 0 && spec.spots.some(s => s.bank === id && s.isle) ? 1 : 0;
         const room = INVENTORY_SLOTS - kept - toWithdraw - carry.length - fareSlot - axeSlot - RESERVED_SLOTS;
@@ -1611,7 +1715,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
             ...here.map(s => (s.isle ? roundTripFare(s.isle) : 0) + (s.ladder?.fee ? s.ladder.fee.carry : 0)),
         );
         const axe = here.some(s => s.ladder?.axe === true);
-        const keep = keepNow(v);
+        const keep = keepNow(v, spotOf(v));
         const gems = spareGems(v);
         const spares = [...(gems > 0 ? [{ item: GEM_ITEM, count: gems }] : []), ...spareCures(v), ...spareRunes(v)];
         return {
@@ -1630,6 +1734,8 @@ export function slayerRules(spec: SlayerPlanSpec) {
                 })),
                 ...potionWithdrawals(potions),
                 ...(antidoteWanted(v) ? antidoteWithdrawals(v) : []),
+                // before the fish, which would leave it no slot
+                ...gearToFetch(v).map(item => ({ item, count: 1, upTo: true, fillTo: { items: [item], count: 1 } })),
                 ...takeFish(v, take),
                 ...extrasWanted(v).map(item => ({ item, count: 1, upTo: true, fillTo: { items: [item], count: 1 } })),
                 ...carry.map(item => {
@@ -1823,7 +1929,13 @@ export function slayerRules(spec: SlayerPlanSpec) {
         fishShort,
         atRestockBank,
         topUpDue,
+        passedBank,
+        passParams,
+        passKey,
+        topUpFailedKey,
         wayInDue,
+        gearFetchDue,
+        gearFetchedKey,
         runesDue,
         antidoteWanted,
         restockParams,

@@ -2,8 +2,8 @@
 // nobody there. It decides nothing about the game: a route that ends is started again and resumes at its first unmet leg.
 // All that touches a process or the gateway is given (SuperviseDeps), so the tests run it on a scripted one.
 //
-// A client that dies takes the route with it: the next one counts its ticks from 0, which a running route reads as
-// no new tick. So both are started again, at once: the bot stands in the world with nobody at the controls.
+// A client that dies takes the route with it: both are started again, at once, as the bot stands in the world with nobody
+// at the controls. A running route would go on with another client too (lib/client-clock.ts), but none is started under it.
 
 import type { LegOutcome } from './leg-report';
 import type { Death } from './deaths';

@@ -329,6 +329,10 @@ export function packSummary(s: BotWorldState): string {
     return `${s.inventory.length} slots used: ${top.map(([n, c]) => `${n} x${c}`).join(', ')}${more > 0 ? `, ${more} more kinds` : ''}`;
 }
 
+/** The least pile of that name worth picking up (`lootLeast`). */
+const leastPile = ({ lootLeast }: CombatParams, name: string) =>
+    Object.entries(lootLeast ?? {}).find(([n]) => exactName(n).test(name))?.[1] ?? 1;
+
 /** Wanted ground items in reach whatever the pack holds, nearest first (`bones` false: only `loot`, not the bones to bury). */
 export function lootItems(ctx: Ctx, bones = true, state: BotWorldState = ctx.state()) {
     const names = lootNames(ctx.params, bones);
@@ -340,6 +344,7 @@ export function lootItems(ctx: Ctx, bones = true, state: BotWorldState = ctx.sta
     return (
         state.groundItems
             .filter(i => names.some(n => exactName(n).test(i.name)))
+            .filter(i => i.count >= leastPile(ctx.params, i.name))
             // `lootNear` is seen only with a slot free for it and close by, so a full pack never makes room for it nor reports it.
             .filter(i => !isNear(i) || (freeSlots(state) > slotsKept(ctx, state) && i.distance <= LOOT_NEAR_TILES))
             .filter(i => i.reachable !== false && i.distance <= LOOT_RADIUS && inRange(state, ctx.params, i))

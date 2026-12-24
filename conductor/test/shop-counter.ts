@@ -55,29 +55,45 @@ export function counterOf(p: Purchased): Counter {
 
 const COINS = { id: 995, name: 'Coins' };
 
+type Shelf = { id: number; count: number; base: number; rate: number }[];
+
 export class CounterDriver extends TimelineDriver {
     private s: BotWorldState;
-    private readonly shelf: { id: number; count: number; base: number; rate: number }[];
+    private shelf: Shelf;
+    private readonly shops: { counter: Counter; shelf: Shelf; at: { x: number; z: number } }[];
     private readonly queue: BotAction[] = [];
     private next: Promise<BotWorldState> | null = null;
     spent = 0;
 
     /** `left`: what is on the shelf of a line, by its own stock. */
     constructor(
-        private readonly at: { x: number; z: number; level?: number },
-        private readonly counter: Counter,
+        at: { x: number; z: number; level?: number },
+        private counter: Counter,
         left: (stock: number) => number,
         coins = 200_000,
         carrying = world(),
+        /** Shops elsewhere: the bot gets there in one tick. */
+        others: {
+            at: { x: number; z: number; level?: number };
+            counter: Counter;
+            left: (stock: number) => number;
+        }[] = [],
     ) {
-        const start = carrying
-            .player({ at: { x: at.x, z: at.z }, ...(at.level && { level: at.level }) })
-            .npc(counter.npc, at.x, at.z + 1, { index: 4, options: ['Talk-to', counter.trade] })
-            .inv(COINS.name, coins)
+        const start = carrying.player({ at }).inv(COINS.name, coins);
+        const shelf = (c: Counter, of: (stock: number) => number): Shelf =>
+            c.layout.stock.map(l => ({ id: l.id, count: of(l.count), base: l.count, rate: l.rate }));
+        const shops = [{ at, counter, left }, ...others].map(o => ({ ...o, shelf: shelf(o.counter, o.left) }));
+        const state = shops
+            .reduce(
+                (w, o, n) =>
+                    w.npc(o.counter.npc, o.at.x, o.at.z + 1, { index: 4 + n, options: ['Talk-to', o.counter.trade] }),
+                start,
+            )
             .build();
-        super([start]);
-        this.s = start;
-        this.shelf = counter.layout.stock.map(l => ({ id: l.id, count: left(l.count), base: l.count, rate: l.rate }));
+        super([state]);
+        this.s = state;
+        this.shops = shops;
+        this.shelf = shops[0]!.shelf;
     }
 
     override state(): BotWorldState {
@@ -107,7 +123,8 @@ export class CounterDriver extends TimelineDriver {
     }
 
     protected refill(tick: number): void {
-        for (const l of this.shelf) if (l.rate > 0 && tick % l.rate === 0 && l.count < l.base) l.count++;
+        for (const l of this.shops.flatMap(o => o.shelf))
+            if (l.rate > 0 && tick % l.rate === 0 && l.count < l.base) l.count++;
     }
 
     private step(): BotWorldState {
@@ -115,7 +132,13 @@ export class CounterDriver extends TimelineDriver {
         this.refill(tick);
         let { isOpen } = this.s.shop;
         for (const a of this.queue.splice(0)) {
-            if (a.type === 'interactNpc') isOpen = true;
+            if (a.type === 'interactNpc') {
+                ({ counter: this.counter, shelf: this.shelf } = this.shops[a.npcIndex - 4]!);
+                isOpen = true;
+            } else if (a.type === 'walkTo')
+                this.s = world(this.s)
+                    .player({ at: { x: a.x, z: a.z } })
+                    .build();
             else if (a.type === 'closeShop' || a.type === 'closeModal') isOpen = false;
             else if (a.type === 'shopBuy' && isOpen) this.sell(a.slot, a.amount, tick);
         }

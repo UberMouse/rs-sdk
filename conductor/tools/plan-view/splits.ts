@@ -259,15 +259,18 @@ export interface SplitsView {
  * counts for that one, which is settled once it is done. Null: no leg does, what needs it waits.
  */
 export const TAKEN_OVER: Readonly<Record<string, string | null>> = {
+    'fly-85': 'harpoon-99',
     'magic-to-66-blast': 'magic-to-66',
     'magic-to-66': 'magic-to-66-giants',
     'magic-to-66-rest': null,
     'yew-kit': 'fm-wc-99',
     'mortton-temple': 'entrana-glass',
     'magic-smithing-99': 'magic-smithing-rest',
+    'own-laws': null,
     'herblore-to-slayer': 'herblore-99',
     'bone-yard-prayer': 'ghast-prayer',
     'magic-smithing-rest': 'smithing-furnace',
+    'magic-casts': null,
 };
 
 /** Legs played beside the route, started by hand, that do the rest of one left in a dead end, as `TAKEN_OVER`'s do. */

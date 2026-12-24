@@ -29,7 +29,12 @@ const Params = z.object({
             'Protection prayers the failed run left on: switched off once safe. Any other prayer stays as it is.',
         ),
     landing: z
-        .array(z.object({ name: z.string(), at: z.number().int() }))
+        .array(
+            z.object({
+                name: z.string().describe('The prayer, by its name.'),
+                at: z.number().int().describe('The tick of the last click on it.'),
+            }),
+        )
         .optional()
         .describe(
             'Of `prayed`, those the last clicks of the failed run may still switch on, and the tick of the last: not clicked until that shows.',

@@ -55,7 +55,7 @@ import {
 } from './task';
 import { isLowHp } from './threat';
 import { distance, errMessage, INVENTORY_SLOTS, mapCounter, totalXp, xpGainedSince } from './util';
-import { LANDING_TICKS, type Way, WAY_PRAYER, wayGuards } from './way';
+import { LANDING_TICKS, type Way, WAY_PRAYER, wayGuards, wayPrayerAt } from './way';
 import { DEFAULT_STUCK_AFTER_MS, taskStuckWindowMs } from './watchdog';
 
 /** The client must publish a new tick within this long, else the run is `stuck`. */
@@ -404,21 +404,23 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
     let badDeclaration: string | null = null;
     // The params' own guards count with the task's: their names and outcome codes are checked and mapped alike.
     const { prayers: kept = [] } = (parsed.success ? parsed.data : {}) as { prayers?: string[] };
-    const ways = wayGuards(opts.ways ?? [], kept);
+    const ways = wayGuards(opts.ways ?? [], kept, {
+        yields: (index, s) => owed.yields(index, s),
+        settling: (index, s) => owed.settling(index, s),
+    });
     let protection: SettleProtection | null = null;
     const given = onClock(opts.owedPrayers ?? [], initial.tick);
-    const raises = parsed.success && !!def.raisesProtection?.(parsed.data);
     const heldPrayers = (parsed.success ? def.holdsPrayers?.(parsed.data) : undefined) ?? [];
     const owed = new OwedPrayers(given, {
         held: heldPrayers,
         others: s => [...ways.left(s), ...(protection?.left(s) ?? [])],
         goesOn: !!opts.prayersGoOn,
-        raises,
+        replacing: s => ways.replacing(s),
     });
     const paramGuards = [
         ...(parsed.success ? (def.guardsFor?.(parsed.data) ?? []) : []),
         ...ways.guards,
-        ...(given.length > 0 || raises ? [owed.guard] : []),
+        ...(given.length > 0 ? [owed.guard] : []),
     ];
     // A flick of a prayer whose last clicks may still be landing goes by them as by its own.
     const lastClicks = given.filter(o => heldPrayers.some(name => prayerIndex(name) === prayerIndex(o.name)));
@@ -620,13 +622,13 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
                 : `${end.reason}; fight settled in ${s.tick - from} ticks`,
         });
         const start = driver.state();
-        owed.raiseNoMore();
         const handed = [...ways.left(start), ...owed.notHeld(start, true)];
         protection = settleProtection(
             start,
             paramGuards.some(g => g.name === PRAYER_FLICK),
             opts.ways?.length || handed.length > 0 ? handed : null,
             owed.notHeld(start, false),
+            (index, s) => owed.settling(index, s),
         );
         const { left: ours } = protection;
         // The run's own flick stands back for the protection's: two of them would click the same prayer.
@@ -1077,10 +1079,12 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
 
     /**
      * Of the prayers on in `s`, those the opening step switches off. Under attack a protection stays, and the rest are not waited
-     * for where the plan has them in hand (`owed`): its guard clicks them off beside whatever the run does.
+     * for where the plan has them in hand (`owed`): its guard clicks them off beside whatever the run does. In a dangerous stretch
+     * a protection stays too: it is the stretch's own, or the way clicks that one over it.
      */
     const leftoverPrayers = (s: BotWorldState): string[] => {
-        const found = PRAYERS.filter((_, i) => prayerActive(s, i));
+        const inStretch = !!opts.ways?.length && wayPrayerAt(s) !== null;
+        const found = PRAYERS.filter((n, i) => prayerActive(s, i) && !(inStretch && isProtect(n)));
         if (!isAttacked(s)) return found;
         const inHand = owed.left(s).flatMap(o => (o.kept || o.found ? [] : [o.name]));
         return found.filter(n => !isProtect(n) && !inHand.includes(n));

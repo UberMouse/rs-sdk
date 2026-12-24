@@ -229,12 +229,12 @@ describe('bone-route: a bone that may be a drop nobody saw made', () => {
         const { at } = await firstTake(clocked([...start.series(30), ...big(start).series(1)]), UNPROVEN_TICKS + 20);
         expect(at[0]).toBeGreaterThanOrEqual(UNPROVEN_TICKS);
     });
-    test('another login, whose clock starts again, knows no tile', async () => {
+    test('another client, which saw nothing of the ticks before it, knows no tile', async () => {
         // the hold of the first look would end at tick 300 of the old clock
         const before = clocked(big(start).series(250));
-        const after = clocked(big(start).series(1), 10);
+        const after = clocked(big(start).series(1), 260).map(s => ({ ...s, clientSince: 260 }));
         const { at } = await firstTake([...before, ...after], 250 + UNPROVEN_TICKS * 2);
-        expect(at[0]).toBeGreaterThanOrEqual(UNPROVEN_TICKS + 10);
+        expect(at[0]).toBeGreaterThanOrEqual(UNPROVEN_TICKS + 260);
     });
     test('a long way in does not count towards finding no bone', async () => {
         const away = start.player({ at: { x: 3100, z: 3515 } });

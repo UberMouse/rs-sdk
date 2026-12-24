@@ -183,6 +183,24 @@ describe('replay of a recorded run', () => {
         expect(told).toEqual([null, null, null]);
     });
 
+    test('a run that went on with another game client replays, the send the last one never answered included', async () => {
+        const plain = await recorded();
+        const chopAt = sendTick(plain.recording, 'interactLoc', 1);
+        const game = new FakeGame({ newClient: { after: chopAt, down: 9 } });
+        const { result, recording } = await recordRun(chopper(), game);
+        if (!recording) throw new Error('nothing recorded');
+        expect(result.status).toBe('done');
+        const unanswered = recording.records.filter(
+            r => r.k === 'r' && /gone before it answered/.test(JSON.stringify(r)),
+        );
+        expect(unanswered).toHaveLength(1);
+        const seen = recording.records.flatMap(r => (r.k === 'p' && r.d.tick !== undefined ? [Number(r.d.tick)] : []));
+        expect(seen).toEqual(seen.toSorted((a, b) => a - b));
+        const replay = await replayRun(recording, chopper());
+        expect(replay.divergence).toBeNull();
+        expect(replay.matched).toBe(recording.records.filter(r => r.k === 'c').length);
+    });
+
     test('a hold for the middle of the tick replays with the states that came during it', async () => {
         const holds = spyOn(LiveDriver.prototype, 'midTick').mockImplementation(async function (this: LiveDriver) {
             const from = this.state().tick;

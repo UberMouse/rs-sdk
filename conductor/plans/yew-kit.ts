@@ -16,6 +16,7 @@ import {
     owned,
     runePrice,
     YEW_KIT_LAWS,
+    yewFiresShort,
     yewNaturesAffordable,
 } from '@conductor/plans/lib/ironman';
 import mining from '@conductor/tasks/mining';
@@ -29,6 +30,7 @@ const AXE = exact('Adamant axe', 'the best the account can make for the yews');
 const STEEL = exact('Steel axe', 'what fm-wc-99 buys without the Adamant one');
 const NATURE = 'Nature rune';
 const LAW = 'Law rune';
+const STAFF = 'Staff of fire';
 const ORE = 'Adamantite ore';
 const BAR = 'Adamantite bar';
 /** One Camelot Teleport. */
@@ -77,8 +79,13 @@ function toBuy(v: PlanView): [string, number][] {
     if (bar(v) && !v.within(SEERS))
         for (const [item, want] of Object.entries(TELEPORT)) wants[item] = want - v.inv(item);
     wants[LAW] = Math.max(wants[LAW] ?? 0, lawsShort(v));
+    // Zaff's shelf was bare at the Magic leg: the store has two
+    if (yewFiresShort(v) > 0) wants[STAFF] = 1;
     return Object.entries(wants).filter(([, count]) => count > 0);
 }
+/** At the store, which had no staff left for the alching. */
+const firesNext = (v: PlanView) =>
+    visited(v) && v.runs('buy-fire') === 0 && v.within({ ...GUILD_STORE, radius: 6 }) && yewFiresShort(v) > 0;
 const axeToGet = (v: PlanView) => !axeSettled(v) && !bar(v);
 const CHEST = { x: 2587, z: 3291, level: 1 };
 /** The chest's objects: full, and as a looter leaves it (same name and options; trapped_chest.rs2). */
@@ -115,7 +122,7 @@ export default definePlan({
     // the Hammer is the axe's
     needsUnless: axeSettled,
     progress: v => [v.coins, v.inv('Coal'), v.inv(ORE), v.inv(BAR), v.inv(AXE), v.inv(NATURE)].join('|'),
-    until: v => v.bank('Coins') !== undefined && axeSettled(v) && shopped(v),
+    until: v => v.bank('Coins') !== undefined && axeSettled(v) && shopped(v) && !firesNext(v),
     deadEnds: { 'chest-camped': givenUp },
     // a rune shelf sold short is not worth another round of waits at the chest
     mayLogOut: v => !chestLost(v),
@@ -131,6 +138,19 @@ export default definePlan({
             },
             v => v.runs('kit') === 0,
             { optionalItems: ['Coal'] },
+        ),
+        // No staff here either: half the runes in its place, and zaff-fire buys the rest at Aubury's. Each unit bought makes the
+        // next dearer, so two halves cost 18,000 coins and one lot 22,700.
+        phase(
+            shop,
+            v => ({
+                npc: 'Magic Store owner',
+                buy: buyEntries('Fire rune', Math.max(1, Math.ceil(yewFiresShort(v) / 2))),
+            }),
+            {
+                name: 'buy-fire',
+                when: firesNext,
+            },
         ),
         phase(
             smithing,
@@ -208,7 +228,7 @@ export default definePlan({
             { rock: 'coal', onFull: 'stop', area: { x: 2702, z: 3332, radius: 17, level: 0 } },
             { name: 'coal', when: v => axeToGet(v) && !ore(v) && !coal(v) && v.held(PICKAXE) > 0, until: coal },
         ),
-        // Lets the plan end by its `deadEnds`, which one with no phase left to run does not.
+        // A dead end (`deadEnds`): nothing is left to try.
         phase(wait, { ticks: 1 }, { name: 'dead-end', when: givenUp }),
     ],
 });

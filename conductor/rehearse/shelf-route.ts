@@ -4,6 +4,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { BotWorldState } from '../../sdk/types';
 import type { QuestFacts } from '../../wiki/world/quest-facts/types';
 import { exactName } from '../lib/items';
 import type { PlanDef, PlanResult, PlanView } from '../lib/plan';
@@ -62,6 +63,8 @@ export interface ShelfOpts {
     learned?(leg: Leg): Promise<Learned>;
     /** Stands in for a run the model cannot play to its end; `play` rehearses it. */
     instead?(name: string, run: LegRun, game: Game, play: () => Promise<PlanResult>): Promise<PlanResult>;
+    /** Whether a process that starts so has no bank to read (behind a paid door): the route then has an old record of it alone. */
+    unread?(state: BotWorldState): boolean;
     /** The processes after which it is not started again. */
     most?: number;
 }
@@ -141,7 +144,7 @@ export async function playAtShelves(o: ShelfOpts): Promise<ShelfRoute> {
                 stops: [],
                 plan: spec => (spec.task ? taskLegPlan(spec) : o.plan(spec)),
                 readState: () => driver.state(),
-                bank: banked(),
+                ...(o.unread?.(driver.state()) ? { bank: null, oldBank: banked() } : { bank: banked() }),
                 runLeg: play,
                 runPrep: play,
                 appendJournal: () => {},

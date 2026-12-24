@@ -16,8 +16,10 @@ interface Opts {
     inv?: string[];
     worn?: number;
     level?: number;
+    /** Buckets banked; not seen yet when absent. */
+    banked?: number;
 }
-const view = ({ at = [3047, 3236], floor = 0, inv = [], worn = 0, level = 80 }: Opts): PlanView =>
+const view = ({ at = [3047, 3236], floor = 0, inv = [], worn = 0, level = 80, banked }: Opts): PlanView =>
     ({
         state: {
             inventory: inv.map(name => ({ name, count: 1 })),
@@ -29,6 +31,7 @@ const view = ({ at = [3047, 3236], floor = 0, inv = [], worn = 0, level = 80 }: 
         within: (s: { x: number; z: number; radius: number; level: number }) =>
             floor === s.level && Math.max(Math.abs(at[0] - s.x), Math.abs(at[1] - s.z)) <= s.radius,
         level: () => level,
+        bank: () => banked,
         inv: (n: string | RegExp) =>
             inv.filter(i => (typeof n === 'string' ? i.toLowerCase() === n.toLowerCase() : n.test(i.toLowerCase())))
                 .length,
@@ -41,6 +44,10 @@ describe('entrana-glass', () => {
     test('takes everything worn off first', () => expect(first(view({ worn: 2, inv: buckets }))).toBe('strip'));
     test('banks an axe before sailing', () =>
         expect(first(view({ inv: [...buckets, 'Adamant axe'] }))).toBe('bank-for-entrana'));
+    test('sails with fewer than eight when the bank has no more', () => {
+        expect(first(view({ inv: buckets.slice(0, 4), banked: 0 }))).toBe('sail');
+        expect(first(view({ inv: buckets.slice(0, 4), banked: 2 }))).toBe('bank-for-entrana');
+    });
     test('withdraws the buckets it lacks', () => expect(first(view({ inv: ['Bucket'] }))).toBe('bank-for-entrana'));
     test('sails with the buckets alone', () => expect(first(view({ inv: buckets }))).toBe('sail'));
     test('leaves the ship', () => expect(first(view({ at: [2834, 3333], floor: 1, inv: buckets }))).toBe('disembark'));

@@ -252,7 +252,7 @@ keeps every phase choice re-derivable from a run's recorded states.
 | `v.lastDone(...names)` / `v.lastFailed(...names)` | the previous run ended `done` / `failed` or `stuck`, as one of `names` when given; an unknown name throws                                                                                                                                                                  |
 | `v.combatLevel` / `v.coins`                       | the player's combat level; Coins in the pack                                                                                                                                                                                                                               |
 | `v.questStarted(id)`                              | the quest tab shows the quest yellow                                                                                                                                                                                                                                       |
-| `v.purse`                                         | the coins the route asks the plan to mind: `{ need, keep }`, its own leg's and the later legs' up to the next earner; 0 and 0 outside a route. Read it through `spendable(v)` and `owedCoins(v, cost)` (`lib/purse.ts`)                                                    |
+| `v.purse`                                         | the coins the route asks the plan to mind: `{ need, keep, ahead }`, its own leg's and the later legs' up to the next earner; 0 and 0 outside a route. `ahead` is all that the leg and the open legs after it may still take, unknown outside a route: coins over it are worth no pickup (lib/pack-worth.ts). Read it through `spendable(v)` and `owedCoins(v, cost)` (`lib/purse.ts`)                                                    |
 | `v.slayer`                                        | the Slayer task as the game last said it in a state this plan run read: `{ name, key, count, left }` (`key` is the name lower-cased, `'hill giants'`), `null` once it said there is none (completion message, or the gem), `undefined` before it said anything (see below) |
 
 `v.quest` and `v.questDone` take the id of `conductor/lib/quests.ts` (the content's `questlist:` name:
@@ -356,8 +356,9 @@ A plan RESULT the runner ended or refused itself carries a `code`: `plan-require
   traded nothing), or a `talk` or `interact` whose script said there is no room, has one slot freed in a phase run named
   `free-slot` and runs again, whatever its `when` says by then. A `talk` or `interact` (without `use`) for an item its
   `until` or `obtains` names and the bot lacks gets the slot before it starts: with a full pack a script may drop the item
-  or give nothing. What goes, in order (`spareSlot` in lib/plan/room.ts): a bite of the weakest food of the account's stock or of
-  food a phase eats (never the last one, nor Death Plateau's Trout), bones, an empty Vial or Jug, then the plan's `expendable` items. Bones, vials and jugs the
+  or give nothing. What goes, in order (`spareSlot` in lib/plan/room.ts): what is worth nothing to the route
+  any more (`junk` in lib/pack-worth.ts: an empty Vial or Jug, Ashes when the bank alone has one for each Tarromin leaf), a bite of the weakest food of the
+  account's stock or of food a phase eats (never the last one, nor Death Plateau's Trout), bones, then the plan's `expendable` items. Junk and bones the
   plan names in any param, predicate, need or `obtains` stay, as does food it names that no phase eats. Nothing else is
   ever given up, and a stack is never dropped. Once: a phase still short after it, or with nothing to give up, ends as it did and `onFail` decides. The
   run that found the pack full is in the phase's summary, but `v.last` and the rails do not see it. Combat whose `loot`
@@ -848,8 +849,13 @@ plays a route's buying legs at bare shelves.
   at all. It waits for no line that the shop's own rate, or the rate units came back at so far, cannot fill in what is left. A full shelf costs no tick.
 - **`minCount: 0` waits for nothing** and ends `done` with nothing bought. Give the least that is worth the walk.
 - **`SCARCE`** (`plans/lib/phases.ts`) is the patience for a tool that is back in 400 to 500 ticks.
-- **`supply(name, spec)`** (`plans/lib/supply.ts`) unfolds into one phase a shop, for something several shops have: all but the last are asked and left,
-  the bot waits at the last, `rounds` times over; `without` says whether being short then stops the plan or not.
+- **A purchase goes on to the next shop** (`shopping` in `plans/lib/shelves.ts`; `buy` for one item, `stockPlan` and the kit's purchases are built on it): the shop the
+  plan names first, then the nearest that sells what is still missing, by the walk there and on to `onward`, before anything waits logged out. No failure of the phase, and with a full
+  shelf it is the plain phase. The shops are the game's own (`lib/shops.ts` `sources`: default stock, not the Wilderness), of the keepers listed there with their scripts read; one
+  not listed is not used. It goes only where `planWay` finds a way there and on, with the coins left over, and no further than the shelf's refill would take; it waits at a
+  counter no longer than the walk to the next shop and on takes. Two other shops at most, then the plan's own once more if it filled up on the way. Never over White Wolf Mountain with under 60 Defence
+  or 50 Hitpoints left (but for the way back with Shears), and never for a Harpoon or a Lobster pot (`plans/food-stock.ts` has its own way). No Bucket, Tinderbox, Harpoon or Redberries are picked up off a map spawn instead (`learnings/ironman.md`): every shop bare is the waits logged out, then the leg is put off. An order of several shops has
+  to take off what it holds from `count` and `minCount` alike (fly-85's feathers). Give `params` as a function of the view that asks for what is missing. With no shop left all is as with one. For a purchase that has to stay at its shop write `phase(shop, ...)`.
 - **`v.shelf(title, item)`** is a line as last seen (`count`, `ago`, and `each`, the ticks a unit took to come back between the last two
   visits), kept in `conductor/runs/<bot>/shelves.json` over restarts. `supplyCost(v, needs, shop)` prices an order by it: the client's own quote is always the full-shelf price.
 - **A hit interrupts the wait**: the server shuts the shop with every hit of an NPC. The bot opens it again for the rest of the patience once nothing attacks it;

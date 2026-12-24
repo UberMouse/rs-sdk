@@ -51,7 +51,7 @@ import { FIRST_COINS } from '@conductor/plans/first-coins';
 import interact from '@conductor/tasks/interact';
 import pickup from '@conductor/tasks/pickup';
 import prayer from '@conductor/tasks/prayer';
-import shop from '@conductor/tasks/shop';
+import { shopping } from '@conductor/plans/lib/shelves';
 import thieving from '@conductor/tasks/thieving';
 import wait from '@conductor/tasks/wait';
 import { exact } from '@conductor/lib/intents';
@@ -167,6 +167,8 @@ const runeCoins = (name: string, when: Cond) =>
     );
 /** What a visit did not get is asked for again: an empty shelf gets a rune back every 10 ticks, and others want it too. */
 const RUNES_AGAIN = { maxFails: 20, onFail: 'retry' } as const;
+/** Where the runes go next: from another shop the way there is not back by Betty. */
+const MOUNTAIN_FOOT = { x: 2874, z: 3430 };
 const missingRunes = (v: PlanView) => ({
     npc: BETTY.npc,
     at: BETTY.at,
@@ -314,7 +316,13 @@ export default questSteps(ID, {
             ),
             talk('again-rope', who('Ned', [3100, 3258, 3, 0]), '!Rope', { ch: ['some rope', 'sell me some rope'] }),
             runeCoins('again-rune-coins', not(runes(6))),
-            raw(c => phase(shop, missingRunes, { name: 'again-runes', when: staged(c, held('Rope')), ...RUNES_AGAIN })),
+            raw(c =>
+                shopping(
+                    missingRunes,
+                    { name: 'again-runes', when: staged(c, held('Rope')), ...RUNES_AGAIN },
+                    MOUNTAIN_FOOT,
+                ),
+            ),
         ),
         // whole again: over the mountain with the prayer on
         go('again-foot', { x: 2874, z: 3430, level: 0 }, [begun(ID), not(finished(ID)), east, not(short)]),
@@ -470,11 +478,15 @@ export default questSteps(ID, {
             // Ned's rope is 15 coins and on the way; Aemad's is 100 ticks round by Ardougne
             runeCoins('rune-coins', banked),
             raw(c =>
-                phase(shop, missingRunes, {
-                    name: 'buy-runes',
-                    when: staged(c, all(banked, held('Rope'), not(runes(6)))),
-                    ...RUNES_AGAIN,
-                }),
+                shopping(
+                    missingRunes,
+                    {
+                        name: 'buy-runes',
+                        when: staged(c, all(banked, held('Rope'), not(runes(6)))),
+                        ...RUNES_AGAIN,
+                    },
+                    MOUNTAIN_FOOT,
+                ),
             ),
             talk('rope', who('Ned', [3100, 3258, 3, 0]), [banked, '!Rope'], {
                 ch: ['some rope', 'sell me some rope'],

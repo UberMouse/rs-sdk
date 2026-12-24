@@ -117,12 +117,20 @@ const nearSends = async (item: string, dx: number, pack: number) => {
 };
 const takesAshes = async (dx: number, pack: number) => (await nearSends('Ashes', dx, pack)).some(x => /ashes/i.test(x));
 /** What of Ashes `dx` tiles off, beside a kill just made there, a `lootNear` run would take. */
-const lootNearAt = (dx: number) => {
+const lootNearAt = (dx: number, count = 1, more: object = {}) => {
     const x = COOP.x + dx;
-    const state = base.ground('Ashes', x, COOP.z, 1, { id: 592 }).build();
+    const state = base.ground('Ashes', x, COOP.z, count, { id: 592 }).build();
     const memory = { ...combat.memory!(), lootSkipped: new Map() };
     memory.ground.sites.push({ x, z: COOP.z, radius: 1, tick: state.tick });
-    const params = { ...PARAMS, loot: [], lootNear: ['Ashes'], buryBones: false, skill: 'Attack', wilderness: false };
+    const params = {
+        ...PARAMS,
+        loot: [],
+        lootNear: ['Ashes'],
+        buryBones: false,
+        skill: 'Attack',
+        wilderness: false,
+        ...more,
+    };
     return lootItems({ params, memory, state: () => state, inventoryFull: () => false } as never).map(i => i.name);
 };
 /** The loot order of a run that wants Feathers, and Ashes when they are nearer than the Feathers. */
@@ -244,6 +252,10 @@ describe('combat: fighting', () => {
             // Within the kill's own reach but three tiles from the bot.
             expect(lootNearAt(3)).toEqual([]);
             expect(lootNearAt(2)).toEqual(['Ashes']);
+            // a pile under its least (`lootLeast`, by the name in any case) is left
+            expect(lootNearAt(2, 47, { lootLeast: { ashes: 48 } })).toEqual([]);
+            expect(lootNearAt(2, 48, { lootLeast: { ashes: 48 } })).toEqual(['Ashes']);
+            expect(lootNearAt(2, 1, { lootLeast: { Coins: 48 } })).toEqual(['Ashes']);
         });
 
         test('an emerald of a Slayer kill is picked up with a slot free; a full pack leaves it and eats nothing', async () => {

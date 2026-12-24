@@ -15,6 +15,7 @@ const base = SKILLS.reduce((w, skill) => w.skill(skill, 1, 0), world().player({ 
 const seen = (w: typeof base, bank: Record<string, number>, runs: Record<string, number> = {}): PlanView => ({
     ...routeView(w.build(), new Map(Object.entries(bank))),
     runs: (name: string) => runs[name] ?? 0,
+    timesDone: (name: string) => runs[name] ?? 0,
     lastFailed: () => false,
     lastDone: () => false,
 });

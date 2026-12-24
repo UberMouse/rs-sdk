@@ -450,6 +450,12 @@ export const Params = z
             .describe(
                 `Like \`loot\`, for items worth no detour: taken only within ${LOOT_NEAR_TILES} tiles and with a pack slot free. No room is ever made for one.`,
             ),
+        lootLeast: z
+            .record(z.string(), z.number().int().min(1))
+            .optional()
+            .describe(
+                'The least pile of a `loot` or `lootNear` item to pick up, by its name as listed there; a smaller one is left. An item not named is taken from one up.',
+            ),
         takeDrop: z
             .boolean()
             .default(true)

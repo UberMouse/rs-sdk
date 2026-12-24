@@ -482,7 +482,8 @@ const SPENT = [
     SWORDFISH,
 ];
 const heldOf = (v: PlanView, names: string[]) => names.filter(i => v.inv(i) > 0);
-const spentHeld = (v: PlanView) => heldOf(v, SPENT);
+/** The last Tinderbox is kept: Eadgar's Ruse asks for one. */
+const spentHeld = (v: PlanView) => heldOf(v, SPENT).filter(i => i !== 'Tinderbox' || (v.bank('Tinderbox') ?? 0) > 0);
 /** What Nature Spirit leaves in the pack; the Silver sickle(b) and the Druid pouch are for later legs. */
 const LEFTOVERS = [
     ...exact(['Meat pie', 'Half a meat pie', 'Apple pie', 'Half an apple pie'], "what is left of Drezel's"),
@@ -1001,7 +1002,7 @@ export default questSteps(ID, {
         ),
         // The journal cannot be read in a fight or under an open box: a stray shade is killed by the bot hitting back.
         task('interrupted', wait, { ticks: 5 }, [started(ID), v => inFight(v.state) || v.state.modalOpen]),
-        // Lets the plan end by its `deadEnds`, which one with no phase left to run does not; and Razmire be asked a second time.
+        // A dead end (`deadEnds`); and after a failed wake, a turn before Razmire is asked a second time.
         task(
             'dead-end',
             wait,

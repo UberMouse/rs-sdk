@@ -130,6 +130,9 @@ function* ticks(n: number): Op<BotWorldState> { ... }
 - `LiveDriver(sdk)`: sends via `sdk.send*` (one switch over `BotAction`), ticks from
   `sdk.onStateUpdate`, scans via `sdk.scanNearbyLocs`, `findPath` via the SDK. Optionally records
   every tick (see Replay).
+- A game client replaced in the middle of a run changes nothing of the run's clock: `pinOf` reads every state through
+  `lib/client-clock.ts`, which lets a new client's ticks (they count from 0) go on from the last one by the time that passed.
+  Code that listens to the SDK itself sees the client's own ticks; what it tells a run goes through `pinnedStates`.
 - `TimelineDriver(states, opts)`: tests. Each `wait` advances through a scripted list of tick
   states; every `send` is recorded and answered (default success, or scripted per action). Later
   `opts.react` (the sim phase) lets rules turn sends into state changes.
@@ -173,8 +176,7 @@ defineTask({
   must be a no-op with nothing to undo, undo only what the run did, and not close a dialog the run
   leaves open. Prayers go through its `prayers` (`lib/owed-prayers.ts`): the off click is sent and not
   waited for, the plan's next runs see it land under their own guards, and a protection prayer
-  against what still attacks the bot stays on until nothing does or the next fight takes it over. A run whose
-  task `raisesProtection` (the walk out of a fight) puts one up the same way against whatever attacks it next.
+  against what still attacks the bot stays on until nothing does or the next fight takes it over.
 
 - `run` becomes `*run(ctx): Op<Outcome>`. `when` must be pure. The engine evaluates every
   step's `when` each loop (cheap) so it can reset per-step **streak counters**

@@ -129,9 +129,10 @@ const RUNE_LAG_TICKS = 3;
 export const MAX_FLEE_LEGS = 6;
 /** Eats that showed no effect before it gives up eating. */
 export const MAX_EPILOGUE_EATS = 12;
-/** Ticks before a protection click that has not shown is sent again (the click is a toggle). */
-export const PRAYER_RESEND_TICKS = 2;
-/** Ticks a prayer click is given to show before the state is read as what it made of the prayer. */
+/**
+ * Ticks a prayer click is given to show before the state is read as what it made of the prayer, or the click is sent again: it is
+ * a toggle, and one more undoes one that is only late.
+ */
 export const PRAYER_LAND_TICKS = 3;
 /** A remembered safe spot closer than this (tiles) is no place to run to. */
 export const MIN_SAFE_SPOT_DISTANCE = 6;
@@ -377,8 +378,7 @@ export const unstoppable = (s: BotWorldState): boolean => {
 
 /** The protection prayers (their indices) that stop any of what may be hitting the bot; none with no attacker to read. */
 export function protectionsAgainst(s: BotWorldState): number[] {
-    const way = wayPrayerAt(s);
-    return way === null ? threatStyles(s).map(style => prayerIndex(PROTECT[style])!) : [way];
+    return threatStyles(s).map(style => prayerIndex(PROTECT[style])!);
 }
 
 /**
@@ -556,7 +556,7 @@ export function* epilogue(
     const protectDue = (s: BotWorldState): number | null => {
         if (!endangered(s) && !(recentlyHit(s) && !poisonOnly(s))) return null;
         const index = protectionAgainst(s);
-        if (index === null || prayerActive(s, index) || s.tick - prayerSentAt < PRAYER_RESEND_TICKS) return null;
+        if (index === null || prayerActive(s, index) || s.tick - prayerSentAt < PRAYER_LAND_TICKS) return null;
         return landing(s, index) ? null : index;
     };
     const protect = function* (): Op<void> {

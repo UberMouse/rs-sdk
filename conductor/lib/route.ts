@@ -128,6 +128,12 @@ export interface Leg extends LegSpec {
      */
     once?: { errand: string; made?: (v: PlanView, ran?: boolean) => boolean };
     /**
+     * Played only while the leg `at` has used up its waits for `item` and found it sold out still (lib/restock.ts): for a dear way
+     * to what a shop sells. A purchase that failed for another reason, too few coins or no way there, is no proof of it. `begun`: it is
+     * under way, and is gone on with whatever the record says.
+     */
+    ifBare?: { at: string; item: string; begun?: Predicate };
+    /**
      * The plan's dead ends (`PlanDef.deadEnds`) the route moves on after, `until` unmet: a later leg does the rest. A rerun
      * runs the leg again, but for `standIn`.
      */
@@ -329,6 +335,15 @@ export const untilOf =
 /** What a leg takes at most, at emptied shelves. */
 const takes = (leg: Leg, view: PlanView): number =>
     leg.refills ? 0 : statedCoins(leg.coins, view) + statedCoins(leg.spends, view);
+
+/**
+ * `PlanView.purse.ahead` for a run of `leg`: what it and every other leg still to be done may take, at emptied shelves. Those
+ * before it too: put off (`--go-on`), they are played later.
+ */
+export const coinsAhead = (legs: readonly Leg[], leg: Leg, view: PlanView): number =>
+    legs
+        .filter(l => l === leg || (l.skip === undefined && known(l.until, view) !== true))
+        .reduce((sum, l) => sum + takes(l, view), 0);
 
 /** Whether a leg has the coins it takes and spares the legs before it theirs: then it waits for none of them to earn. */
 export const hasItsCoins = (legs: readonly Leg[], leg: Leg, view: PlanView): boolean =>
@@ -1480,7 +1495,11 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         }
         const { enough, waitFor, waits: limit } = lr.leg as Leg;
         const lacks = r.soldOut ?? [];
-        if (!lacks.length || capped(lr, r) || known(lr.leg.until, v) !== false) return null;
+        book.looked(row, lacks);
+        if (!lacks.length || capped(lr, r)) return null;
+        // An `until` that hangs on a bank not read counts as unmet for a run that failed: behind a paid door no process
+        // reads it, and the waits must end. One that ended done has the bank read next.
+        if (r.status === 'done' && known(lr.leg.until, v) !== false) return null;
         const settled = enough && known(enough, v) === true && (!waitFor || known(waitFor, v) !== false);
         if (settled || (midQuest(leg, v) && !r.atCounter)) return null;
         if (standsInWilderness(v.state) || deps.killed?.()) return null;
@@ -1781,6 +1800,16 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             rows.push(skippedRow(leg, SHADOW_SKIP));
             return null;
         }
+        const { ifBare } = leg;
+        if (
+            ifBare &&
+            deps.from !== leg.name &&
+            !deps.goOn?.restocks?.isBare(ifBare.at, ifBare.item) &&
+            !(ifBare.begun && known(ifBare.begun, readView()) === true)
+        ) {
+            rows.push(skippedRow(leg, `${ifBare.at} did not find ${ifBare.item} sold out for good`));
+            return null;
+        }
         if (deps.killed?.()) return result('killed', 'stopped', leg.name, 'killed');
         const lost = await statusLost(leg.name);
         if (lost) return lost;
@@ -1797,7 +1826,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             rows.push(skippedRow(leg, UNTIL_MET));
             return null;
         }
-        purse = pursePlanned(pending, leg, start.view);
+        purse = { ...pursePlanned(pending, leg, start.view), ahead: coinsAhead(pending, leg, start.view) };
         // one leg per shadow run: stopped where the next would start, so the driver decides at the boundary
         if (deps.shadow && legsRun > 0)
             return result('shadow-leg', 'done', leg.name, `shadow: one leg per run, next is ${leg.name}`);
