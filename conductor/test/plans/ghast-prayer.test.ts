@@ -17,7 +17,7 @@ const SWORD = MELEE_WEAPON.name;
 const STARTER_BOW = 'Shortbow';
 const [BRONZE, IRON, STEEL, MITHRIL] = ['Bronze arrow', 'Iron arrow', 'Steel arrow', 'Mithril arrow'] as const;
 /** A trip's fish with nothing on the body. */
-const BARE = 9;
+const BARE = 8;
 /** A bank seen, and what it holds. */
 const SEEN = { Coins: 1 };
 
@@ -249,7 +249,7 @@ describe('ghast-prayer', () => {
         expect(unmet(view({ ...spent, at: BANK }))).toEqual([expect.stringContaining('or the coins for them at Lowe')]);
     });
 
-    test('six fish banked are enough to start, though a trip takes nine', () => {
+    test('six fish banked are enough to start, though a trip takes eight', () => {
         const state = world().skill('Attack', 85).skill('Strength', 85).quests({ zanaris: 'done' }).build();
         const short = (fish: number) =>
             shortBankNeeds(
@@ -263,7 +263,7 @@ describe('ghast-prayer', () => {
             ).filter(line => !line.includes('arrows'));
         expect(short(6)).toEqual([]);
         expect(short(5)).toHaveLength(1);
-        expect(packed({ Tuna: 50 })).toEqual({ Tuna: 9 });
+        expect(packed({ Tuna: 50 })).toEqual({ Tuna: BARE });
         expect(packed({ Tuna: 7 })).toEqual({ Tuna: 7 });
     });
 

@@ -27,11 +27,11 @@ const UNDER_SHARK: Intent = { ...FOOD, where: { ...FOOD.where, sure: { min: 10, 
 const LEAST_FOOD = 6;
 const BODY = armourAt('body', 'ghast_vis');
 /**
- * A trip's fish. A Herb comes every 155 ticks and takes the slot of one: a trip is longest when both end together. With nothing
- * on the body a fish lasts some 320 ticks (ten hunts on the public server, 2026-12-24, eight of them over for want of food with
- * six), in a Mithril platebody and platelegs more than twice as long.
+ * A trip's fish. A Herb comes every 155 ticks and takes a slot, so a trip is longest when fish and slots run out together. With six
+ * Tuna and nothing on the body eight of ten hunts on the public server ended for want of food (2026-12-24, a Tuna each 320 ticks);
+ * in a Mithril platebody and platelegs the ghasts do half the damage, and the Herbs fill the pack first.
  */
-export const foodHeld = (v: PlanView): number => (v.worn(BODY) > 0 ? LEAST_FOOD : 9);
+export const foodHeld = (v: PlanView): number => (v.worn(BODY) > 0 ? LEAST_FOOD : 8);
 const BANK = { x: 3512, z: 3480 };
 const SICKLE = 'Silver sickle(b)';
 /** Empty or filled. */
