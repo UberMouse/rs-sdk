@@ -2,10 +2,12 @@
 // and the fire one takes runes.
 import { describe, expect, test } from 'bun:test';
 import { type PlanView, staticParams } from '../../lib/plan';
+import { routeView } from '../../lib/route';
 import { xpForLevel } from '../../lib/xp';
 import { YEW_BOWS } from '../../plans/lib/ironman';
 import air from '../../plans/zaff-air';
 import fire from '../../plans/zaff-fire';
+import { world } from '../world';
 
 const view = (
     held: Record<string, number>,
@@ -14,8 +16,9 @@ const view = (
     worn: Record<string, number> = {},
 ): PlanView =>
     ({
+        // `counts` looks for another shop from where the bot stands, with what it holds
+        ...routeView(world().skill('Fletching', 70, xpForLevel(70)).build()),
         coins,
-        state: { skills: [{ name: 'Fletching', experience: xpForLevel(70) }] },
         inv: (item: string) => held[item] ?? 0,
         worn: (item: string) => worn[item] ?? 0,
         held: (item: string) => (held[item] ?? 0) + (worn[item] ?? 0),
