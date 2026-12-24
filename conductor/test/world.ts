@@ -150,6 +150,15 @@ export interface LocOptions extends EntityOptions {
     level?: number;
 }
 
+/** A deep copy of plain data; `structuredClone` takes eight times as long, and a played world is copied every tick. */
+function copy<T>(value: T): T {
+    if (Array.isArray(value)) return value.map(copy) as T;
+    if (value === null || typeof value !== 'object') return value;
+    const out: Record<string, unknown> = {};
+    for (const [key, of] of Object.entries(value)) out[key] = copy(of);
+    return out as T;
+}
+
 const withIndex = (options: string[]) => options.map((text, i) => ({ text, opIndex: i + 1 }));
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -158,11 +167,11 @@ export class World {
 
     static of(base?: BotWorldState | string): World {
         if (base === undefined) return new World(bareState());
-        return new World(typeof base === 'string' ? loadFixture(base) : structuredClone(base));
+        return new World(typeof base === 'string' ? loadFixture(base) : copy(base));
     }
 
     build(): BotWorldState {
-        return structuredClone(this.s);
+        return copy(this.s);
     }
 
     /** States for ticks `tick..tick+n-1`; `edit` varies each (i is 0-based). */
