@@ -167,19 +167,6 @@ test('a check that throws becomes a warning, not an exception', () => {
     expect(w[0]).toContain('boom');
 });
 
-test('a check that throws becomes a warning, not an exception', () => {
-    const def = definePlan({ name: 'cov-test', phases: [phase(bank, { area }, { name: 'restock' })] });
-    Object.defineProperty(def, 'description', {
-        get() {
-            throw new Error('boom');
-        },
-    });
-    const w = coverageWarnings(def, '');
-    expect(w).toHaveLength(1);
-    expect(w[0]).toStartWith('coverage-lint-failed');
-    expect(w[0]).toContain('boom');
-});
-
 test('the coverage checks run over every promoted plan without throwing', async () => {
     const dir = join(REPO_ROOT, 'conductor/plans');
     const found: string[] = [];
