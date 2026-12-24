@@ -67,6 +67,7 @@ The varp `grandtree` runs 10, 20, ... 150 (`quest_grandtree.constant`); 160 = do
 - The trapdoor opens again after a first visit without the kill, and the demon comes back. [v 2026-12-22 simplify1 local]
 - The demon is gone for good 17 tiles from its spot or after 1,000 ticks (`grandtree_black_demon.rs2`); the King below then has "no time for make believe", and the trapdoor brings it back. [v 2026-12-24 qtune1 local]
 - After a death no item has to be won again but the one the stage is about: the trapdoor asks for no key, Charlie for no order, the King for no scroll. The King gives bark (stage 10) and all four twigs (120) again, Anita the key (100, 110), the cupboard the journal (60, 70), the chest the plans (100, 110, with the key). [server data, unverified in game 2026-12-24] A bot killed by the demon was done 748 ticks after it woke in Lumbridge. [v 2026-12-24 qtune1 local]
+- Nothing is given a second time while the bank holds it (`~obj_gettotal`): Glough's key, the invasion plans, the Daconia rock, and the twigs when all four lie there. [v 2026-12-25 content]
 - Prayer spent before the demon: the nearest altar with no requirement is the Chaos altar (2454,3231), south of the gate. [v 2026-12-24 qtune1 local]
 - The glider at stage 80 is one way: only the ship (30 coins) leaves Karamja, and there is no bank on the way.
 

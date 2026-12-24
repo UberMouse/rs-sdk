@@ -393,9 +393,7 @@ const kitDue = all(known, not(peerStarted), not(inMaze));
 const strung = any('Lyre', 'Enchanted lyre');
 const fleeceDue = all(bard.on, not(bardDone), noFleece, not(strung));
 const contestOn = all(reveller.on, not(contestDone), not(drunk));
-/** A restart knows by the journal that all were asked; the goods in the bank save a second 5,000 coins. */
 const goodsDue = all(trading, not(goods));
-const goodsBanked = all(asked(ASKS.length - 1), did('ask-thora').none);
 const askedInVain = (...names: string[]) => total(...names.map(did)).some;
 const PIECES: Banked[] = [
     [
@@ -413,7 +411,8 @@ const PIECES: Banked[] = [
     [LOW_KEG, all(contestOn, `!${LOW_KEG}`)],
     // refused on the table, not only taken by another player
     [KEG, all(contestOn, `!${KEG}`), ran('keg-beer').ge(2)],
-    ...[...SWAPS.map(([, , gives]) => gives), 'Exotic flower'].map((x): Banked => [x, goodsDue, goodsBanked]),
+    // no trip for these: whoever holds none lacks the 5,000 coins too, which the kit fetches
+    ...[...SWAPS.map(([, , gives]) => gives), 'Exotic flower'].map((x): Banked => [x, goodsDue]),
 ];
 const beforeLyre = all(bard.on, not(bardDone), lyreAny.none);
 
