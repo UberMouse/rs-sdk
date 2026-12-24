@@ -1,6 +1,10 @@
 // Plan agility-99: from every place a run may be started again, with any food, some phase takes the bot on.
 import { describe, expect, test } from 'bun:test';
 import { type PlanView } from '../../lib/plan';
+import { accountOf } from '../../lib/account';
+import { CONNECTORS, MAX_HOPS } from '../../lib/connectors';
+import { nearestWay } from '../../lib/walk-graph';
+import { world } from '../world';
 import type { EndedRun, TaskResult } from '../../lib/task';
 import plan from '../../plans/agility-99';
 import laps from '../../plans/agility-wilderness';
@@ -213,4 +217,31 @@ test("the waterfall's ledge is not the gnome course across the river", () => {
     const far = { food: 24, agility: 1 };
     expect(chosen({ x: 2511, z: 3463, ...far })).toBe(chosen({ ...PLACES.road, ...far })!);
     expect(chosen({ x: 2511, z: 3463, ...far })).not.toBe(chosen({ ...PLACES.gnome, ...far }));
+});
+
+const ground = (p: { x: number; z: number }) => ({ level: 0, x: p.x, z: p.z });
+
+test('it gets to the course and back with no Law rune, held or banked', () => {
+    const tasks = new Set(plan.phases.map(p => p.task.name));
+    expect([...tasks].toSorted()).toEqual(['agility', 'bank', 'eat', 'items', 'travel']);
+    expect(JSON.stringify([plan.kit ?? [], plan.bankNeeds])).not.toContain('Law');
+    // every walk of it casts nothing, and has a way on foot for an account with no rune and no coin
+    const bare = accountOf(world().skill('Agility', 52, 130_000).build());
+    const on = { account: bare, connectors: CONNECTORS, maxHops: MAX_HOPS };
+    const { draynor, gnome, edgeville, door } = PLACES;
+    const lumbridge = { x: 3222, z: 3218 };
+    const walks = [
+        [lumbridge, draynor],
+        [draynor, gnome],
+        [gnome, edgeville],
+        [lumbridge, edgeville],
+        [edgeville, door],
+        [door, edgeville],
+    ] as const;
+    for (const [from, to] of walks)
+        expect([from, to, !!nearestWay(ground(from), [ground(to)], on)]).toEqual([from, to, true]);
+    for (const p of plan.phases.filter(q => q.task.name === 'travel'))
+        expect([p.name, (p.params as { spells?: boolean }).spells ?? false]).toEqual([p.name, false]);
+    // at 99 in Edgeville with none in the bank it is done: nothing is owed
+    expect(plan.until!(view({ ...edgeville, food: 5, agility: 99 }))).toBe(true);
 });

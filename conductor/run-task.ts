@@ -585,6 +585,7 @@ function withEpilogue(
                 safe: safe.spot(),
                 poisonedAt: safe.poisonedAt?.(),
                 eatBelow: eatLineOf(result),
+                // Open: a plan's result has no `prayersOwed`, so a click of its last phase still landing is not known here.
                 ...(result.prayersOwed && { landing: result.prayersOwed }),
                 ...(runStartTick !== null && { runStartTick }),
                 ...((signalPath || (result.status === 'done' && !leaving)) && { budgetTicks: SIGNAL_EPILOGUE_TICKS }),
