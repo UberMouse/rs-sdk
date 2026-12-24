@@ -254,6 +254,10 @@
                     ]
                 }
             },
+            "toEat": {
+                "default": false,
+                "type": "boolean"
+            },
             "toRead": {
                 "default": false,
                 "type": "boolean"

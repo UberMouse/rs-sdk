@@ -94,6 +94,12 @@ const Params = z.object({
         .describe(
             'Names to keep, or an intent (`{ best: "axe" }`: the best one held stays, a worse one in the pack is banked): deposits every inventory item whose exact name (whole name, case-insensitive) is not listed, so tools stay. Worn gear is untouched.',
         ),
+    toEat: z
+        .boolean()
+        .default(false)
+        .describe(
+            'What it withdraws is eaten beside the bank by the run after it: the low-HP guard does not eat from the first piece on, shutting the bank on the rest. For a bank the bot stands at.',
+        ),
     toRead: z
         .boolean()
         .default(false)
@@ -836,6 +842,8 @@ export default defineTask({
     // `toRead` stands it down the same way, or a restart beside a bank at low HP would rest out the whole regeneration
     // first; a route sets it only with the bank in view, so at most the last few tiles are walked.
     keepGoingWithoutFood: params => params.toRead || params.withdraw.length > 0 || params.kit.length > 0,
+
+    allowGuards: p => (p.toEat ? ['low-hp'] : []),
 
     preflight(ctx) {
         const { deposit: deposits, depositAllExcept, withdraw: withdrawals, kit, area } = ctx.params;

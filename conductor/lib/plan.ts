@@ -408,6 +408,11 @@ export interface PlanDef {
      */
     spells?: SpellLeave;
     /**
+     * Below half its Hitpoints at a bank it stands at, the bot eats up from the bank before the next phase (lib/plan/feed.ts),
+     * whatever food lies there but `reservedFood`. Not for a plan whose phases count ticks or food (a quest's).
+     */
+    healAtBank?: true;
+    /**
      * The dangerous stretches its walks may go through (lib/way.ts): every phase run prays through them and eats up before
      * them, in or out.
      */

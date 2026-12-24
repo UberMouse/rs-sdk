@@ -302,6 +302,7 @@ const hopeless = (v: PlanView) => !trained(v) && !inRoom(v) && v.bank('Coins') !
 
 export default definePlan({
     name: 'magic-paladins',
+    healAtBank: true,
     description:
         'Magic 66 from 1 without a rune shop: Chaos runes picked from the Paladins of East Ardougne castle, cast at them ' +
         'as Fire and Wind Bolts; the first levels on the Mind runes held',

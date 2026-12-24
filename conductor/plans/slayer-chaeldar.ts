@@ -104,6 +104,7 @@ const noKit = (v: PlanView) =>
 
 export default definePlan({
     name: 'slayer-chaeldar',
+    healAtBank: true,
     description:
         'Slayer tasks from Chaeldar in Zanaris (Dramen staff), a Turael reroll for the ones it cannot fight (or a monster lost twice), fish from the nearest bank; flicks protection prayers, rests and refills after a lost fight, picks up herbs',
     bankNeeds: [...SLAYER_BANK_NEEDS, ...SLAYER_SUPPLIES],

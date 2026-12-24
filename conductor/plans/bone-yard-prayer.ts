@@ -153,6 +153,7 @@ const packClean = (v: PlanView) => v.state.inventory.every(i => [...FOODS, 'Bone
 export const boneYard = (name: string, goal: (v: PlanView) => boolean) =>
     definePlan({
         name,
+        healAtBank: true,
         description:
             'Prayer from the bones lying at the Wilderness Bone Yard (level 26-29), food from Edgeville; wears nothing and carries only food. ' +
             `Skeletons there attack at any combat level: needs Hitpoints ${MIN_HITPOINTS}. A death ends the plan; start it again.`,

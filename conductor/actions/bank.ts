@@ -138,6 +138,13 @@ export function bankInView(s: BotWorldState): boolean {
     return (!!t.boothOp && t.booth?.reachable !== false) || (!!t.bankerOp && t.banker?.reachable !== false);
 }
 
+/** One of them is within `tiles`: opening the bank is no walk. */
+export function bankBeside(s: BotWorldState, tiles: number): boolean {
+    const { booth, boothOp, banker, bankerOp } = bankTargets(s);
+    const near = (t: { distance: number; reachable?: boolean }) => t.distance <= tiles && t.reachable !== false;
+    return (!!boothOp && !!booth && near(booth)) || (!!bankerOp && !!banker && near(banker));
+}
+
 /** A bank is in view, and none of it has a route. */
 export function bankShutOff(s: BotWorldState): boolean {
     const t = bankTargets(s);
