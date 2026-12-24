@@ -21,7 +21,7 @@ export interface Paper<B> {
         /** Failures of a phase since it last ended done. */
         inARow: Record<string, number>;
         last: { phase: string; status: 'done' | 'failed' } | null;
-        heard: string[];
+        heard: { line: string; tick: number }[];
         journal: string | undefined;
         tick: number;
     };
@@ -49,6 +49,8 @@ export interface PaperQuest<B> {
     /** What a death does besides taking the pack and the way to Lumbridge. */
     died?(w: Paper<B>): void;
     levels?: Record<string, number>;
+    /** The other quests that are done. */
+    others?(w: Paper<B>): Record<string, 'done'>;
 }
 
 const SLOTS = 28;
@@ -101,7 +103,7 @@ export const swap = <B>(w: Paper<B>, from: string | string[], to: string | strin
     gain(w, ...[to].flat());
 };
 export const hear = <B>(w: Paper<B>, ...lines: string[]) => {
-    w.run.heard.push(...lines);
+    w.run.heard.push(...lines.map(line => ({ line, tick: w.run.tick })));
 };
 
 const display = (entry: string) => objInfo(nameOf(entry))!.name;
@@ -146,18 +148,14 @@ export function viewAt<B>(q: PaperQuest<B>, w: Paper<B>) {
     let base = world()
         .tick(run.tick)
         .levels(q.levels ?? {}, 70)
-        .quests(tab === 'none' ? {} : { [q.id]: tab });
+        .quests({ ...q.others?.(w), ...(tab !== 'none' && { [q.id]: tab }) });
     base = base.player({ at: { x, z, level }, hp: body.hp ?? 70, maxHp: body.maxHp ?? 70 });
     for (const n of q.npcs?.(w) ?? []) base = base.npc(n.name, x + 1, z, { maxHp: n.maxHp });
     if (q.dialogOpen?.(w)) base = base.dialog({ text: 'go on', options: [] });
     const state = base.build();
     state.inventory = items(w.pack) as typeof state.inventory;
     state.equipment = items(w.worn) as unknown as typeof state.equipment;
-    state.recentDialogs = run.heard.map((line, i) => ({
-        text: [line],
-        tick: run.tick - 5 * (run.heard.length - i),
-        interfaceId: -1,
-    }));
+    state.recentDialogs = run.heard.map(({ line, tick }) => ({ text: [line], tick, interfaceId: -1 }));
     state.prayers = { ...state.prayers, prayerPoints: body.prayer ?? 70, prayerLevel: 70 };
     return viewOf(q.plan, state, {
         ran: run.done,
