@@ -2,7 +2,15 @@
 // shelf it is stolen from the stall beside him, as knights-99 steals its food. In that order only: once robbed he sets the
 // guards on the thief who asks him (v.robbed), so after a theft the rest is stolen too, also by the next process.
 import { phase, type PlanView } from '@conductor/lib/plan';
-import { atStall, EAST_OF_STALL, STALL, stallFull } from '@conductor/plans/lib/stall-food';
+import {
+    atStall,
+    EAST_OF_STALL,
+    LOOTED,
+    MAX_LOSSES,
+    STALL,
+    stallFull,
+    underAttack,
+} from '@conductor/plans/lib/stall-food';
 import { BREAD, STALL_FOOD } from '@conductor/plans/lib/named';
 import interact from '@conductor/tasks/interact';
 import items from '@conductor/tasks/items';
@@ -31,12 +39,37 @@ export function breadToHold(count: number, when: (v: PlanView) => boolean) {
             { to: { x: EAST_OF_STALL.x, z: EAST_OF_STALL.z, level: 0 }, tolerance: EAST_OF_STALL.radius, flee: true },
             { name: 'to-stall', when: v => steals(v) && !atStall(v) },
         ),
+        // As plans/lib/stall-food.ts steals: a theft another thief won is a loss tried again, not a run that did nothing.
         phase(
             interact,
-            { target: 'loc', name: "^Baker's stall$", option: '^Steal', tile: STALL, escape: true },
-            { name: 'steal-bread', when: v => steals(v) && stallFull(v), onFail: 'retry', maxFails: 20 },
+            {
+                target: 'loc',
+                name: "^Baker's stall$",
+                option: '^Steal',
+                tile: STALL,
+                escape: true,
+                waitTicks: 4,
+                expect: LOOTED,
+            },
+            {
+                name: 'steal-bread',
+                when: v => steals(v) && stallFull(v) && !underAttack(v),
+                onFail: 'retry',
+                maxFails: MAX_LOSSES,
+            },
         ),
-        phase(wait, { ticks: 100, orFail: true }, { name: 'stall-refill', when: steals, until: v => stallFull(v) }),
+        // Under attack it is refused, and the plan leaves the fight.
+        phase(
+            wait,
+            { ticks: 100, orFail: true },
+            {
+                name: 'stall-refill',
+                when: steals,
+                until: v => stallFull(v) && !underAttack(v),
+                onFail: 'retry',
+                maxFails: 3,
+            },
+        ),
         phase(
             shop,
             v => ({

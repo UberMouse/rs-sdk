@@ -23,9 +23,9 @@ export const EAST_OF_STALL = { x: 2670, z: 3310, radius: 1 };
 /** What a trip to the stall brings, about 115 Hitpoints: the walk is a few ticks, so no more than a fight's worth. */
 export const FILL = 12;
 /** What the server says of a theft that brought something (thieving.rs2); the animation alone may be a lost one. */
-const LOOTED = '^You steal ';
+export const LOOTED = '^You steal ';
 /** Thefts in a row that brought nothing, 5 to 9 ticks each: longer than another thief takes to fill his pack several times. */
-const MAX_LOSSES = 400;
+export const MAX_LOSSES = 400;
 /** Enough for a few of a guard's hits; of an account with under 15 Hitpoints not all, which are hundreds of ticks coming back. */
 const safeHp = (v: PlanView) => Math.min(10, Math.ceil(0.7 * v.hp.max));
 export const atStall = (v: PlanView) => v.within(EAST_OF_STALL);
@@ -36,7 +36,7 @@ export const atStall = (v: PlanView) => v.within(EAST_OF_STALL);
 export const starving = (v: PlanView) => food(v) === 0 && v.hp.current * 2 <= v.hp.max + 1;
 export const stallFull = (v: PlanView) =>
     v.state.nearbyLocs.some(l => l.name === "Baker's stall" && l.x === STALL.x && l.z === STALL.z);
-const underAttack = (v: PlanView) => isAttacked(v.state);
+export const underAttack = (v: PlanView) => isAttacked(v.state);
 
 /**
  * thieving's eating params at a share of the Hitpoints, but never fewer than 6 left: a catch takes 3, and with 10 in all a
