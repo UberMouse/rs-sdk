@@ -52,8 +52,12 @@ const PROD_MISSES = failStreak({
 });
 /** Prods in a row without the route getting shorter than ever before; the NPC wanders back, so some are lost. */
 const NO_PROGRESS_LIMIT = 12;
+/** An NPC so many tiles behind its best has walked home while something was in the way. Once a prod moves it on from there it is counted anew. */
+const WALKED_HOME_TILES = 6;
+/** So often a run; after that it is no progress, however often it is moved on. */
+const WALKED_HOME_MOST = 3;
 /**
- * The no-progress count resets only on a new best, so it is not a fail streak. The NPC can step to and fro
+ * The no-progress count resets only on a new best (or one after a walk home, few a run), so it is not a fail streak. The NPC can step to and fro
  * with the bot never moving; each prod waits PROD_WAIT_TICKS at most, and a catch-up wait as long can follow it.
  */
 const NO_PROGRESS_SILENT_TICKS = failStreakTicks(NO_PROGRESS_LIMIT, 2 * PROD_WAIT_TICKS);
@@ -114,6 +118,9 @@ interface HerdMemory {
     leg: number;
     /** The shortest remaining route length seen. */
     best: number;
+    /** The longest seen since then, and how often the count began anew from it. */
+    farthest: number;
+    walkedHome: number;
     prods: number;
     /** The tile the NPC was last seen on. */
     lastSeen: Tile | null;
@@ -227,7 +234,7 @@ export default defineTask({
         'The NPC moves one tile per prod, along the larger axis, or the other one from a tile where that did not work. Done when the NPC stands in `stop` (or reaches the ' +
         'last waypoint), or with `goneIsDone` when it leaves view after a prod. A copy fenced off from the bot is ' +
         'walked round to. Fails if the NPC is lost, the stand tile cannot be reached, prods do not move it, a prod is ' +
-        `answered with the can-not-reach message, or the route gets no shorter for ${NO_PROGRESS_LIMIT} prods.`,
+        `answered with the can-not-reach message, or the route gets no shorter for ${NO_PROGRESS_LIMIT} prods (counted anew when the NPC had walked home, ${WALKED_HOME_MOST} times at most).`,
     rules: ['An NPC matching `name` must be in view at the start.'],
     spots: [
         'Sheep Herder: Diseased sheep 2 spawns near (2622,3367); route (2594,3367) then (2594,3363) with `goneIsDone` (the jumped sheep is re-added in the pen as a new NPC) and `stop` the pen x2595-2609 z3351-3364. Needs the suit and prod wielded.',
@@ -238,6 +245,8 @@ export default defineTask({
         npc: null,
         leg: 0,
         best: Infinity,
+        farthest: 0,
+        walkedHome: 0,
         prods: 0,
         lastSeen: null,
         lastDir: null,
@@ -313,8 +322,13 @@ export default defineTask({
                 m.lastDir = push.dir;
                 const noProgress = ctx.streak('noProgress');
                 const left = remaining(at, params.route, m.leg);
-                if (left < m.best) {
+                m.farthest = Math.max(m.farthest, left);
+                const onAgain =
+                    left < m.farthest && m.farthest - m.best >= WALKED_HOME_TILES && m.walkedHome < WALKED_HOME_MOST;
+                if (onAgain) m.walkedHome++;
+                if (left < m.best || onAgain) {
                     m.best = left;
+                    m.farthest = left;
                     noProgress.reset();
                 }
 

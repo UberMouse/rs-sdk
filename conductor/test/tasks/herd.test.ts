@@ -62,6 +62,27 @@ const field = (sheep: { x: number; z: number }, player: { x: number; z: number }
         .player({ at: player })
         .npc(SHEEP, sheep.x, sheep.z, { index: 7, options: ['Prod'] });
 
+/** A sheep with 28 tiles to go that is back 13 tiles after each `every`-th prod, `times` times. */
+const walksHome = (every: number, times: number) => {
+    const prods: number[] = [];
+    const react = prodReact(prods);
+    let homes = 0;
+    return simulate(herd, {
+        params: { name: `^${SHEEP}$`, route: [{ x: 2570, z: 3367 }] },
+        timeline: [field({ x: 2598, z: 3367 }, { x: 2599, z: 3367 }).build()],
+        react: (action, state, ...rest) => {
+            const before = prods.length;
+            const effect = react(action, state, ...rest);
+            if (prods.length === before || prods.length % every !== 0 || homes >= times) return effect;
+            homes++;
+            return s => ({
+                ...s,
+                nearbyNpcs: s.nearbyNpcs.map(n => ({ ...n, x: n.x + 13, tileX: (n.tileX ?? n.x) + 13 })),
+            });
+        },
+    });
+};
+
 /** The pushes that are blocked, as "x,z". */
 const but =
     (...no: string[]) =>
@@ -329,6 +350,16 @@ describe('herd: failures', () => {
         });
         expect(r.result.status).toBe('failed');
         expect(r.result.reason).toBe('herd: no progress in 12 prods (26 tiles left at best)');
+    });
+
+    test('an NPC that walked home and is moved on again is not given up', async () => {
+        const { result } = await walksHome(20, 1);
+        expect(result.status, result.reason).toBe('done');
+    });
+    test('one that walks home again and again is', async () => {
+        const { result } = await walksHome(14, 100);
+        expect(result.status).toBe('failed');
+        expect(result.reason).toContain('no progress in 12 prods');
     });
 
     test('four walks to the NPC that run out of ticks where they started fail the run, before the watchdog', async () => {
