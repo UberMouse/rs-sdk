@@ -80,9 +80,31 @@ describe('iban', () => {
     });
 
     test('hurt in his field, it goes to the doors before it eats', async () => {
-        const r = await play(inTemple(2139, 35));
+        const r = await play(inTemple(2139, 40));
         expect(r.sends.slice(0, 2)).toEqual(["out of the bolts' reach", 'Eat Lobster']);
-        expect(r.throws.length).toBe(1);
+        // the food gone and still short: no throw
+        expect(r.throws.length).toBe(0);
+    });
+
+    test('nothing to eat: it rests by the doors until it can take his bolts', async () => {
+        const w = world()
+            .player({ at: { x: 2142, z: 4647, level: 1 }, hp: 58, maxHp: 64 })
+            .inv('Doll of iban', 1, { id: configId('obj', 'ibandoll')! });
+        const timeline = temple(w, 120).map((s, i) => ({
+            ...s,
+            player: { ...s.player!, hp: 58 + Math.floor(i / 20) },
+        }));
+        const sim = server(timeline[0]!.tick);
+        const r = await simulate(iban, { params: {}, timeline, react: sim.react });
+        expect(sim.throws.length).toBe(1);
+        expect(sim.throws[0]).toBeGreaterThan(40);
+        expect(r.result).toMatchObject({ status: 'done', code: 'dead' });
+    });
+
+    test('steps that show too late turn back to the doors, and set off earlier in his next pause', async () => {
+        const r = await play(inTemple(), { late: 3 });
+        expect(r.walks.length).toBe(1);
+        expect(r.throws.map(t => (t - FIRST_ARM) % 10)).toEqual([6, 4]);
     });
 
     test('says so without the doll, and outside the temple', async () => {

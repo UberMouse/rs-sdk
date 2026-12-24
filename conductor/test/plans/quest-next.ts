@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { configId, objInfo } from '../../lib/packs';
+import { type Intent, isIntent } from '../../lib/intents';
 import type { PlanDef, PlanView } from '../../lib/plan';
 
 export type Spot = readonly [x: number, z: number, level?: number];
@@ -16,13 +17,19 @@ export interface QuestCase {
     worn?: readonly string[];
     /** Phases this run has done, once for each time. */
     done?: readonly string[];
-    /** The phase that ran last. */
+    /** The phase that ran last, and whether it failed. */
     last?: string;
+    lastFailed?: boolean;
     /** NPCs beside the bot, by display name. */
     npcs?: readonly string[];
     /** Dialog pages and game messages this run has seen. */
     heard?: readonly string[];
     hp?: number;
+    /** Every run of a phase, failed ones too; `done` when absent. */
+    tried?: readonly string[];
+    tick?: number;
+    /** The stage and the lines the plan last read in the journal; null unread. Absent: as it is now. */
+    read?: { stage: number; also: readonly string[]; age: number } | null;
 }
 
 const items = (names: readonly string[]) =>
@@ -33,13 +40,13 @@ const items = (names: readonly string[]) =>
         return { slot, id: configId('obj', name)!, name: info.name, count: Number(n ?? 1), optionsWithIndex: [] };
     });
 
-/** Which phase of `plan` comes next; `done` the stage the quest is complete at. */
-export function questNext(plan: PlanDef, quest: string, complete: number): (c: QuestCase) => string | undefined {
+/** The view of a plan at a case; `complete` the stage the quest is done at. */
+export function questView(quest: string, complete: number): (c: QuestCase) => PlanView {
     const facts = JSON.parse(
         readFileSync(join(import.meta.dir, `../../../wiki/quest-facts/${quest}.json`), 'utf8'),
     ) as { journal: { pages: { stages: number[]; lines: string[] }[] } };
     const journal = (stage: number) => facts.journal.pages.find(p => p.stages.includes(stage))!.lines.join(' ');
-    const view = ({
+    return ({
         at,
         stage,
         also = [],
@@ -47,12 +54,17 @@ export function questNext(plan: PlanDef, quest: string, complete: number): (c: Q
         worn = [],
         done = [],
         last,
+        lastFailed = false,
         npcs = [],
         heard = [],
         hp = 61,
+        tried = done,
+        tick = 100,
+        read = { stage, also, age: 0 },
     }: QuestCase) => {
         const [x, z, level = 0] = at;
-        const text = stage ? [journal(stage), ...also].join(' ') : '';
+        const text = read?.stage ? [journal(read.stage), ...read.also].join(' ') : '';
+        const seen = read !== null && stage > 0;
         const inventory = items(pack);
         const equipment = items(worn);
         const count = (item: string | RegExp) =>
@@ -64,17 +76,18 @@ export function questNext(plan: PlanDef, quest: string, complete: number): (c: Q
             quest: (id: string) => (id !== quest || stage >= complete ? 'done' : stage === 0 ? 'none' : 'started'),
             questDone: (id: string) => id !== quest || stage >= complete,
             questStarted: () => stage > 0,
-            journalText: () => (stage ? text : undefined),
-            journalSays: (_: string, re: RegExp) => (stage ? re.test(text) : undefined),
-            journalAge: () => 0,
+            journalText: () => (seen ? text : undefined),
+            journalSays: (_: string, re: RegExp) => (seen ? re.test(text) : undefined),
+            journalAge: () => read?.age,
             inv: count,
-            held: count,
+            // gear, asked for by intent, is always there
+            held: (item: string | RegExp | Intent) => (isIntent(item) ? 1 : count(item)),
             worn: () => 1,
             bank: () => 5,
-            runs: times,
+            runs: (name: string) => tried.filter(d => d === name).length,
             timesDone: times,
-            last: last ? { phase: last, status: 'done' } : null,
-            lastFailed: () => false,
+            last: last ? { phase: last, status: lastFailed ? 'failed' : 'done' } : null,
+            lastFailed: (name: string) => lastFailed && last === name,
             free: 28 - inventory.length,
             level: () => 60,
             x,
@@ -82,7 +95,7 @@ export function questNext(plan: PlanDef, quest: string, complete: number): (c: Q
             floor: level,
             hp: { current: hp, max: 61 },
             state: {
-                tick: 100,
+                tick,
                 inventory,
                 equipment,
                 player: { worldX: x, worldZ: z, level, hp, maxHp: 61, combat: { inCombat: false, lastDamageTick: -1 } },
@@ -90,12 +103,17 @@ export function questNext(plan: PlanDef, quest: string, complete: number): (c: Q
                 nearbyLocs: [],
                 groundItems: [],
                 gameMessages: [],
-                recentDialogs: heard.map(line => ({ text: [line], tick: 50, interfaceId: -1 })),
+                recentDialogs: heard.map(line => ({ text: [line], tick: tick - 50, interfaceId: -1 })),
                 dialog: { isOpen: false, options: [] },
                 interface: { isOpen: false },
                 modalOpen: false,
             },
         } as unknown as PlanView;
     };
+}
+
+/** Which phase of `plan` comes next. */
+export function questNext(plan: PlanDef, quest: string, complete: number): (c: QuestCase) => string | undefined {
+    const view = questView(quest, complete);
     return c => plan.phases.find(p => p.when?.(view(c)) ?? true)?.name;
 }

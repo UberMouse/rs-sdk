@@ -6,37 +6,38 @@
         "spec": {
             "position": {
                 "x": 2616,
-                "z": 3332
+                "z": 3332,
+                "level": 0
             },
             "skills": {
                 "Attack": 92,
-                "Strength": 83,
                 "Defence": 86,
+                "Strength": 83,
                 "Hitpoints": 61,
-                "Prayer": 59,
-                "Agility": 60,
-                "Thieving": 57,
                 "Ranged": 25,
+                "Prayer": 59,
                 "Magic": 60,
-                "Crafting": 59,
-                "Mining": 80,
-                "Smithing": 80,
-                "Woodcutting": 60,
                 "Cooking": 50,
+                "Woodcutting": 60,
                 "Fishing": 50,
-                "Herblore": 46
+                "Crafting": 59,
+                "Smithing": 80,
+                "Mining": 80,
+                "Herblore": 46,
+                "Agility": 60,
+                "Thieving": 57
             },
             "inventory": [],
             "equipment": [
                 {
-                    "id": 1333,
-                    "count": 1,
-                    "slot": 3
-                },
-                {
                     "id": 1163,
                     "count": 1,
                     "slot": 0
+                },
+                {
+                    "id": 1333,
+                    "count": 1,
+                    "slot": 3
                 },
                 {
                     "id": 1127,
@@ -64,7 +65,7 @@
                 },
                 {
                     "id": 954,
-                    "count": 3
+                    "count": 4
                 },
                 {
                     "id": 952,
@@ -109,18 +110,49 @@
                 {
                     "id": 995,
                     "count": 3000
+                },
+                {
+                    "id": 1925,
+                    "count": 3
                 }
             ],
             "varps": {
+                "4": -1,
+                "9": -1,
+                "13": -1,
+                "16": -1,
+                "28": -1,
+                "41": -1,
+                "54": -1,
+                "55": -1,
+                "56": -1,
+                "64": -1,
                 "68": 16,
+                "104": -1,
+                "119": -1,
+                "120": -1,
+                "121": -1,
+                "123": -1,
+                "126": -1,
                 "161": 10,
                 "162": 1441131518,
-                "165": 30
+                "163": -1,
+                "165": 30,
+                "181": -1,
+                "205": -1,
+                "209": -1,
+                "217": -1,
+                "218": -1,
+                "257": -1,
+                "275": -1,
+                "276": -1,
+                "281": 1000,
+                "284": -1
             }
         }
     },
-    "sha1": "7b2da9a1d0b84e4a7349ce728b4a59c1f2e91007",
-    "createdAt": "2026-12-24T12:39:29.876Z",
+    "sha1": "6cd85f8a1e189245fbfd3c1a57f2f67b053ecabc",
+    "createdAt": "2026-12-24T15:32:25.971Z",
     "saveVersion": 6,
     "summary": {
         "position": {
@@ -210,7 +242,7 @@
             {
                 "id": 954,
                 "name": "rope",
-                "count": 3
+                "count": 4
             },
             {
                 "id": 952,
@@ -266,6 +298,11 @@
                 "id": 995,
                 "name": "coins",
                 "count": 3000
+            },
+            {
+                "id": 1925,
+                "name": "bucket_empty",
+                "count": 3
             }
         ],
         "varps": {

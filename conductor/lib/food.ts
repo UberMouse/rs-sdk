@@ -107,7 +107,13 @@ export const leastBite = <T extends { name: string }>(held: readonly T[]): T | u
 /** The cooked Trout Death Plateau's Tenzing takes: not for eating until the quest is done (nothing later catches Trout). */
 export const DEATH_TROUT = 10;
 export const reservedFood = (v: Pick<PlanView, 'questDone'>, f: string) =>
-    f === 'Trout' && !v.questDone('death') ? DEATH_TROUT : 0;
+    f === 'Trout' && !v.questDone('death') ? DEATH_TROUT : isQuestMeal(f) && !v.questDone('regicide') ? 1 : 0;
+
+/**
+ * A meal carried for somebody else, which no guard and no task eats: the rabbit for the guard at Regicide's catapult. It
+ * mends 5, and a new one costs the way home to a range.
+ */
+export const isQuestMeal = (name: string): boolean => /^cooked rabbit$/i.test(name);
 
 /** Banked fish of the kind that may be eaten; 0 while the bank has not been seen. */
 export const bankedFish = (v: PlanView, f: string) => Math.max(0, (v.bank(f) ?? 0) - reservedFood(v, f));

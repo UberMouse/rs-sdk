@@ -15,7 +15,7 @@ import { stageIs, stageIn, stageStale } from '@conductor/lib/quest-stage';
 import { exactName } from '@conductor/lib/util';
 import { topUp } from '@conductor/plans/lib/phases';
 import { heldId } from '@conductor/plans/lib/quest-facts';
-import { eatUp } from '@conductor/plans/lib/quest-moves';
+import { dressUp, eatUp, kitRoom } from '@conductor/plans/lib/quest-moves';
 import {
     all,
     any,
@@ -24,7 +24,6 @@ import {
     type Cond,
     did,
     fight,
-    get,
     inCombat,
     mix,
     not,
@@ -47,7 +46,8 @@ import {
     written,
 } from '@conductor/plans/lib/quest-steps';
 import { beat, story } from '@conductor/plans/lib/story';
-import { against } from '@conductor/plans/lib/weapon';
+import { count } from '@conductor/plans/lib/view';
+import { against, armourFor } from '@conductor/plans/lib/weapon';
 import iban from '@conductor/tasks/iban';
 import interact from '@conductor/tasks/interact';
 import items from '@conductor/tasks/items';
@@ -67,8 +67,8 @@ const BOW = exact('Willow shortbow', 'the bridge needs any bow, shot once');
 const ARROW = exact('Bronze arrow', 'any arrow is lit for the bridge; the cheapest one');
 /** What the last fights have no use for. */
 const SPARE = [BOW, ARROW, 'Spade', 'Attack potion(3)', 'History of iban'];
-/** The pack's food at the start: what the paladins, the demons and four falls on the grid took in the runs. */
-const FOOD_COUNT = 20;
+/** The pack's food at the start, with room for the four orbs: what the paladins, the demons and four falls on the grid took in the runs. */
+const FOOD_COUNT = 19;
 const MELEE = against('doomion');
 const FIGHT = { skill: 'Strength', allowMaxed: true, food: FOOD, eatBelow: 0.45, kills: 1 } as const;
 /** All of them hit with their hands only. Flicked, the prayer costs no points. */
@@ -82,7 +82,7 @@ const PROTECT = {
  * Sir Jerro's gift is seven slots and falls to the ground without them. Its two pies and the Prayer potion stay, and
  * what the cavern hands out after it took up to ten slots more in the runs.
  */
-const GIFT_SLOTS = 13;
+const GIFT_SLOTS = 12;
 /** Regicide's first bank visit puts it away. */
 export const GIFT = exact('Prayer potion(2)', 'Sir Jerro gives this one');
 const GIFT_SPARE = exact(['Attack potion(2)', 'Stew', 'Bread'], 'Sir Jerro gives these');
@@ -134,6 +134,11 @@ const amulet = (name: string) => any(shadow, "Iban's shadow", name);
 
 // --- the offerings at the well by the skull door ---
 const thrown = any(doorOpen, did('offerings').some, said(/^You hear a click from nearby/));
+/**
+ * What is in the flames only the skull door tells after a restart: neither the stage nor the journal moves with it. On
+ * its side of the unicorn's doors without a horn, that one may be in: the door is asked first, once.
+ */
+const hornless = all(at('temple'), not(any(thrown, 'Unicorn horn')));
 const badge = (n: 0 | 1 | 2) => any(thrown, heldId(BADGES[n]!));
 
 const robeOn =
@@ -306,6 +311,18 @@ const tale = story<PlaceName>(places, [
         ),
     ),
     beat<PlaceName>(
+        'skull-door',
+        any(not(hornless), ran('skull-door').some),
+        undefined,
+        task('skull-door', pass, { to: 'platforms' }, [], { skip: 2 }),
+    ),
+    beat<PlaceName>(
+        'back-for-horn',
+        not(hornless),
+        undefined,
+        op('back-for-horn', 'Door', '^Pass-through$', undefined, { on: [2371, 9665], retry: 4 }),
+    ),
+    beat<PlaceName>(
         'horn',
         any(doorOpen, thrown, 'Unicorn horn'),
         'ruins',
@@ -351,12 +368,6 @@ const tale = story<PlaceName>(places, [
         }),
     ),
     beat<PlaceName>('nilhoof', metNilhoof, 'nilhoof', talk('nilhoof', who('Nilhoof', [2315, 9806, 3]))),
-    beat<PlaceName>(
-        'bucket',
-        any(ashes, "Iban's ashes", 'Bucket', 'Dwarf brew', said(/^You pour the strong alcohol/)),
-        'brewery',
-        get('bucket', [2309, 9801, 3], ['Bucket'], { retry: 3 }),
-    ),
     beat<PlaceName>(
         'brew',
         any(ashes, "Iban's ashes", 'Dwarf brew', said(/^You pour the strong alcohol/)),
@@ -509,12 +520,22 @@ const walkNext: Cond = v => {
 };
 const altarNext = tale.isNext('altar');
 
-/** The kit that takes a bot in: the bridge, the rope swing and the cell need all of it. */
-const KIT = ['Tinderbox', 'Rope', 'Spade'];
+/** The kit that takes a bot in: the bridge, the rope swing, the cell and the brew for the tomb need all of it. */
+const KIT = ['Tinderbox', 'Rope', 'Spade', 'Bucket'];
 const bow = (v: PlanView) => v.state.inventory.some(i => /bow$/i.test(i.name));
-const arrows = (v: PlanView) => v.state.inventory.some(i => /arrow$/i.test(i.name));
-const kitReady: Cond = v =>
-    KIT.every(i => v.inv(i) > 0) && bow(v) && arrows(v) && FOOD.reduce((n, f) => n + v.inv(f), 0) >= 6;
+/** One in four shots at the bridge misses at Ranged 25, and there are no more arrows in there. */
+const ARROWS = 10;
+const arrows = (v: PlanView) => count(v, /arrow$/i) >= ARROWS;
+/** No way in with fewer. */
+const LEAST_FOOD = 6;
+const foodHeld = (v: PlanView) => FOOD.reduce((n, f) => n + v.inv(f), 0);
+const kitReady: Cond = v => KIT.every(i => v.inv(i) > 0) && bow(v) && arrows(v) && foodHeld(v) >= LEAST_FOOD;
+const KIT_KEEPS = [...KIT, BOW, ARROW, 'Doll of iban', GIFT];
+const kitSlots = (v: PlanView) =>
+    KIT.filter(i => v.inv(i) === 0).length +
+    (bow(v) ? 0 : 1) +
+    (arrows(v) ? 0 : 1) +
+    Math.max(0, LEAST_FOOD - foodHeld(v));
 
 export default questSteps(ID, {
     name: 'underground-pass',
@@ -526,7 +547,13 @@ export default questSteps(ID, {
         'Thieving 50 for the cages': v => v.level('Thieving') >= 50,
         'Biohazard done': v => v.questDone('biohazard'),
     },
-    bankNeeds: [{ item: BOW }, { item: ARROW }, ...KIT.map(item => ({ item }))],
+    bankNeeds: [
+        { item: BOW, unless: ibanDead },
+        { item: ARROW, count: ARROWS, unless: ibanDead },
+        ...KIT.map(item => ({ item, unless: ibanDead })),
+        { item: leastFood(12), count: LEAST_FOOD, label: 'food', unless: ibanDead },
+        { item: 'Rope', count: 2, label: 'Rope (every way in takes one: this one after a death)', optional: true },
+    ],
     needsUnless: inside,
     fails: { retry: 3 },
     flags: {
@@ -562,14 +589,20 @@ export default questSteps(ID, {
             on: [2496, 9713],
             retry: 3,
         }),
+        // nothing to throw: out again, and Nilhoof has another
+        op('temple-out', 'Door', 'Open', undefined, [inTemple, not(ibanDead), not('Doll of iban')], {
+            on: [2143, 4647],
+            retry: 4,
+        }),
         // --- the start: the kit, the king, the tracker ---
+        kitRoom(() => KIT_KEEPS, kitSlots, [not(inside), not(ibanDead), not(kitReady)]),
         bank(
             'kit',
             undefined,
             {
                 take: [
                     topUp(BOW, 1),
-                    topUp(ARROW, 10),
+                    topUp(ARROW, ARROWS),
                     ...KIT.map(i => topUp(i, 1)),
                     { fill: leastFood(12), count: FOOD_COUNT },
                 ],
@@ -577,6 +610,7 @@ export default questSteps(ID, {
             [not(inside), not(ibanDead), not(kitReady)],
             { retry: 2, optionalItems: [BOW, ARROW] },
         ),
+        ...dressUp([MELEE, ...armourFor('doomion')], [not(inside), not(ibanDead)]),
         talk('lathas', LATHAS, not(sent)),
         op('koftik', 'Cave entrance', 'Enter', [2434, 3315, 2], [sent, not(metKoftik), not(ibanDead), not(inside)], {
             ch: ["I'll take my chances"],

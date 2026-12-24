@@ -85,6 +85,8 @@ import { appendRunLine, describeCommand } from './lib/journal';
 import { processAwakeClock } from './lib/awake-clock';
 import { ticksFromBank } from './lib/bank-away';
 import { recordShelves, shelfRecordPath } from './lib/shelf-memory';
+import { gridRecordPath, keepGrid } from './lib/grid-memory';
+import { serverRecord } from './lib/kept-file';
 import { recordThefts, theftRecordPath } from './lib/theft-memory';
 import { type BankRecorder, bankRecordPath, bankUnnoted, mayBlameBank, recordBank } from './lib/bank-record';
 import { type RestockBook, restockBook, restocksPath } from './lib/restock';
@@ -848,6 +850,7 @@ const run = await runScript(
             ticksFromBank,
         });
         recordShelves(sdk, pinnedStates(sdk), { path: shelfRecordPath(botName), server: env.server ?? '', warn });
+        keepGrid(serverRecord(gridRecordPath(botName), env.server ?? ''), e => warn(`grid.json: ${errMessage(e)}`));
         recordThefts(sdk, pinnedStates(sdk), { path: theftRecordPath(botName), server: env.server ?? '', warn });
         openShopLedger({
             path: shopLedgerPath(botName),

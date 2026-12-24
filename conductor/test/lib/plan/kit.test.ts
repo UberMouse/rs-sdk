@@ -167,6 +167,20 @@ describe('bankNeeds', () => {
         expect(r.events[0]!.bankNeeds).toEqual(['Rune scimitar']);
     });
 
+    test('a need whose `unless` holds is not asked for', async () => {
+        const timeline = opened([{ name: 'Bronze bar', count: 3 }]);
+        const made = await sim(
+            withBankNeeds(undefined, [{ item: 'Rune scimitar', unless: v => v.bank('Bronze bar') === 3 }]),
+            { timeline },
+        );
+        expect(made.result.status).toBe('done');
+        const open = await sim(
+            withBankNeeds(undefined, [{ item: 'Rune scimitar', unless: v => v.bank('Bronze bar') === 0 }]),
+            { timeline },
+        );
+        expect(open.result).toMatchObject({ status: 'failed', reason: SHORT });
+    });
+
     test('a bank that lacks it fails the plan before the next phase, naming the shortfall', async () => {
         const r = await sim(withBankNeeds(), { timeline: opened([{ name: 'Bronze bar', count: 3 }]) });
         expect(r.result).toMatchObject({ status: 'failed', reason: SHORT });

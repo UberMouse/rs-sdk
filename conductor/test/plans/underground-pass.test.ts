@@ -24,7 +24,7 @@ const PLACES = {
 } satisfies Record<string, Spot>;
 
 const FISH = Array.from({ length: 8 }, () => 'swordfish');
-const KIT = ['willow_shortbow', 'bronze_arrow:10', 'tinderbox', 'rope', 'spade', ...FISH];
+const KIT = ['willow_shortbow', 'bronze_arrow:10', 'tinderbox', 'rope', 'spade', 'bucket_empty', ...FISH];
 const ORBS = ['caveorb1', 'caveorb2', 'caveorb3', 'caveorb4'];
 const BADGES = ['paladinbadge1', 'paladinbadge2', 'paladinbadge3'];
 const ROBES = ['zamrobetop', 'zamrobebottom'];
@@ -49,6 +49,8 @@ describe('underground-pass: the way in', () => {
     test('the kit, the king, Koftik', () => {
         expect(next({ at: 'ardougne', stage: 0 })).toBe('kit');
         expect(next({ at: 'ardougne', stage: 0, pack: KIT })).toBe('lathas');
+        expect(next({ at: 'ardougne', stage: 0, pack: KIT.filter(i => i !== 'bucket_empty') })).toBe('kit');
+        expect(next({ at: 'ardougne', stage: 0, pack: Array.from({ length: 28 }, () => 'shark') })).toBe('kit-room');
         expect(next({ at: 'caveMouth', stage: 0, pack: KIT, done: ['lathas'] })).toBe('koftik');
         expect(next({ at: 'caveMouth', stage: 1, also: MET, pack: KIT })).toBe('enter');
     });
@@ -78,6 +80,13 @@ describe('underground-pass: the orbs to the skull door', () => {
         expect(next({ at: 'paladins', stage: 4, pack: [...horned, '2doseprayerrestore', 'stew'] })).toBe('gift-spare');
         expect(next({ at: 'paladins', stage: 4, pack: [...horned, ...FISH] })).toBe('paladin-2');
         expect(next({ at: 'well', stage: 4, pack: [...KIT, 'unicorn_horn', ...BADGES] })).toBe('offerings');
+    });
+
+    test('a restart after the offerings asks the skull door, and goes back for a horn when it is shut', () => {
+        expect(next({ at: 'well', stage: 4, pack: KIT })).toBe('skull-door');
+        expect(next({ at: 'well', stage: 4, pack: KIT, tried: ['skull-door'] })).toBe('back-for-horn');
+        expect(next({ at: 'ruins', stage: 4, pack: KIT, tried: ['skull-door'] })).toBe('horn');
+        expect(next({ at: 'well', stage: 4, pack: KIT, done: ['offerings'] })).toBe('walk');
     });
 });
 

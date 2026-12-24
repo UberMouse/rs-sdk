@@ -1,0 +1,314 @@
+// Every state a run of the Underground Pass comes through, and from each: a restart, a death, and each quest item lost.
+import { describe, expect, test } from 'bun:test';
+import { inCavern } from '../../lib/pass-cavern';
+import { PASS_SECTIONS, type PassSection, passSection } from '../../lib/pass-map';
+import plan from '../../plans/underground-pass';
+import {
+    type Act,
+    atStage,
+    bankBut,
+    dead,
+    eachLost,
+    fetch,
+    gain,
+    has,
+    need,
+    newRun,
+    type PaperQuest,
+    type PaperWorld,
+    plainRun,
+    play,
+    restarted,
+    stuckFrom,
+    take,
+} from './quest-world';
+
+const SPOTS: Partial<Record<PassSection, [number, number, number?]>> = {
+    traps: [2454, 9681],
+    boulder: [2396, 9605],
+    ruins: [2386, 9605],
+    temple: [2371, 9667],
+    platforms: [2173, 4725, 1],
+};
+const sectionAt = (w: PaperWorld): PassSection | undefined => {
+    const t = { x: w.at[0], z: w.at[1], level: w.at[2] ?? 0 };
+    return inCavern(t) ? 'platforms' : passSection(t);
+};
+/** The tile itself, or one next to it where the spot is the well or a wall. */
+const standBeside = ([x, z, level]: [number, number, number], to: PassSection): [number, number, number] => {
+    for (const dx of [0, 1, -1])
+        for (const dz of [0, -1, 1])
+            if (to === 'platforms' || passSection({ x: x + dx, z: z + dz, level }) === to)
+                return [x + dx, z + dz, level];
+    throw new Error(`nowhere to stand by (${x}, ${z})`);
+};
+const before = (a: PassSection, b: PassSection) => PASS_SECTIONS.indexOf(a) <= PASS_SECTIONS.indexOf(b);
+const FLAMES = ['horn', 'badge1', 'badge2', 'badge3'];
+
+/** The task `underground-pass`: forward only, and what stands in the way. */
+const walk: Act = (w, params) => {
+    const { to, spot } = params as { to: PassSection; spot?: { x: number; z: number; level: number } };
+    const from = sectionAt(w);
+    if (!from) throw new Error('outside the Pass');
+    if (!before(from, to)) throw new Error(`no way back from ${from} to ${to}`);
+    const passes = (s: PassSection) => before(from, s) && !before(to, s);
+    if (passes('bridge')) need(w, 'willow_shortbow', 'bronze_arrow', 'tinderbox');
+    if (passes('bridge')) w.stage = Math.max(w.stage, 2);
+    if (passes('rope')) take(w, 'rope');
+    if (passes('traps') && w.stage < 3) throw new Error('the orbs are not burnt');
+    if (passes('cell')) need(w, 'spade');
+    if (passes('boulder') && w.stage < 4) throw new Error('the unicorn lives');
+    if (passes('temple')) {
+        if (!FLAMES.every(b => w.bits.has(b))) throw new Error('the door is locked');
+        w.stage = Math.max(w.stage, 5);
+    }
+    // the last pipe comes out in the ruins once the unicorn is dead (upass_obstacles.rs2, upass_pipe6)
+    if (to === 'boulder' && w.stage >= 4) {
+        w.at = SPOTS.ruins!;
+        return;
+    }
+    w.at = spot ? standBeside([spot.x, spot.z, spot.level], to) : SPOTS[to]!;
+};
+const badge =
+    (n: number): Act =>
+    w =>
+        gain(w, `paladinbadge${n}`);
+const drops =
+    (item: string): Act =>
+    w =>
+        gain(w, item);
+const rub =
+    (part: string, bit: string): Act =>
+    w => {
+        need(w, 'ibandoll');
+        take(w, part);
+        w.bits.add(bit);
+    };
+const nothing: Act = () => {};
+const KIT = ['willow_shortbow', 'bronze_arrow:10', 'tinderbox', 'rope', 'spade', 'bucket_empty'];
+const PARTS = ['shadow', 'ashes', 'dove', 'blood'];
+
+const inDoll = (w: PaperWorld) => w.stage === 7 || w.stage === 8;
+
+const pass: PaperQuest = {
+    plan,
+    id: 'upass',
+    complete: 10,
+    also: w => [
+        ...(w.stage === 4 ? ['I must work my way deeper into these caverns.'] : []),
+        ...(w.stage === 5
+            ? [
+                  "After 'feeding' crests and a horn to the well I was able to pass through the double doors that lead to a huge cavern. Maybe I should do a little exploration down here.",
+              ]
+            : []),
+        ...(w.stage === 1 && w.bits.has('met')
+            ? [
+                  'I have met Koftik. He fears these caves, but he agreed to help. He said to meet him at the bridge inside the cave.',
+              ]
+            : []),
+        ...(inDoll(w) && w.bits.has('ashes')
+            ? [
+                  "Having burned Iban's tomb, I was able to collect some of his ashes. I rubbed some of the ash into the doll.",
+              ]
+            : []),
+        ...(inDoll(w) && w.bits.has('blood')
+            ? [
+                  'I killed the huge blood-drinking spider, Kalrag. As it died I managed to smear some of its fluids onto the doll.',
+              ]
+            : []),
+        ...(inDoll(w) && w.bits.has('shadow')
+            ? [
+                  "Collecting Shadow was tough, but after defeating 3 demons I was able to open a chest. The doll now has Iban's shadow.",
+              ]
+            : []),
+        ...(inDoll(w) && w.bits.has('dove')
+            ? [
+                  "After searching some cages I found some dove bones. Crushing these over the doll imbued it with Iban's conscience",
+              ]
+            : []),
+        ...(inDoll(w)
+            ? [
+                  'After distracting the witch with her cat I was able to steal a doll and a book. The book may give some clues.',
+              ]
+            : []),
+    ],
+    acts: {
+        'journal-read': w => (w.run.read = { stage: w.stage, also: pass.also(w), age: 0 }),
+        'journal-blood': w => (w.run.read = { stage: w.stage, also: pass.also(w), age: 0 }),
+        'kit-room': bankBut,
+        kit: w => {
+            w.at = [2616, 3332];
+            fetch(w, KIT, 19);
+        },
+        lathas: w => {
+            w.at = [2578, 3293, 1];
+            w.stage ||= 1;
+        },
+        koftik: w => {
+            w.at = [2494, 9716];
+            w.bits.add('met');
+        },
+        enter: w => (w.at = [2494, 9716]),
+        walk,
+        'to-temple': walk,
+        'orb-4': drops('caveorb4'),
+        'orb-3': drops('caveorb3'),
+        'orb-2': drops('caveorb2'),
+        'flat-rock': drops('caveorb1'),
+        burn: w => {
+            for (const n of [1, 2, 3, 4])
+                if (has(w, `caveorb${n}`)) {
+                    take(w, `caveorb${n}`);
+                    w.bits.add(`orb${n}`);
+                }
+            if ([1, 2, 3, 4].every(n => w.bits.has(`orb${n}`))) w.stage = Math.max(w.stage, 3);
+        },
+        railing: drops('caverailing'),
+        boulder: w => {
+            atStage(w, 3);
+            need(w, 'caverailing');
+            w.stage = 4;
+            w.at = SPOTS.ruins!;
+        },
+        'skull-door': walk,
+        'back-for-horn': w => (w.at = SPOTS.ruins!),
+        horn: w => {
+            atStage(w, 4);
+            gain(w, 'cave_unicorn_horn');
+        },
+        'paladin-gift': w => {
+            atStage(w, 4);
+            if (!w.bits.has('gift')) gain(w, '2doseprayerrestore', 'meat_pie', 'meat_pie', 'stew', 'bread', 'bread');
+            w.bits.add('gift');
+        },
+        'gift-spare': w => (w.pack = w.pack.filter(i => !['stew', 'bread', '2dose1attack'].includes(i))),
+        'paladin-1': badge(1),
+        'paladin-2': badge(2),
+        'paladin-3': badge(3),
+        offerings: w => {
+            for (const [item, bit] of [
+                ['cave_unicorn_horn', 'horn'],
+                ['paladinbadge1', 'badge1'],
+                ['paladinbadge2', 'badge2'],
+                ['paladinbadge3', 'badge3'],
+            ] as const) {
+                take(w, item);
+                w.bits.add(bit);
+            }
+        },
+        nilhoof: w => {
+            atStage(w, 5);
+            w.stage = 6;
+            gain(w, 'meat_pie', 'meat_pie', 'meat_pizza');
+        },
+        brew: w => {
+            take(w, 'bucket_empty');
+            gain(w, 'upassdwarfbrew');
+        },
+        cat: w => gain(w, 'cavewitchcat'),
+        'cat-out': w => {
+            take(w, 'cavewitchcat');
+            w.bits.add('cat');
+        },
+        'witch-door': w => {
+            if (!w.bits.has('cat')) throw new Error('the witch is not away');
+            w.at = [2157, 4566, 1];
+        },
+        doll: w => {
+            atStage(w, 6);
+            w.stage = 7;
+            gain(w, 'ibandoll', 'old_journal', '3dose2attack', '3dosestatrestore');
+        },
+        'leave-witch': w => (w.at = [2158, 4567, 1]),
+        'doll-again': w => {
+            atStage(w, 7, 8);
+            gain(w, 'ibandoll');
+        },
+        holthion: drops('holthion_amulet'),
+        doomion: drops('doomion_amulet'),
+        othainian: drops('othainian_amulet'),
+        shadow: w => {
+            take(w, 'holthion_amulet', 'doomion_amulet', 'othainian_amulet');
+            gain(w, 'ibansshadow');
+        },
+        'shadow-in': rub('ibansshadow', 'shadow'),
+        pour: w => {
+            take(w, 'upassdwarfbrew');
+            gain(w, 'bucket_empty');
+            w.bits.add('poured');
+            w.run.heard.push('You pour the strong alcohol over the tomb.');
+        },
+        'burn-tomb': w => {
+            need(w, 'tinderbox');
+            if (!w.bits.has('poured')) throw new Error('nothing burns');
+            w.bits.delete('poured');
+            gain(w, 'ibans_ashes');
+        },
+        'ashes-in': rub('ibans_ashes', 'ashes'),
+        kalrag: w => {
+            need(w, 'ibandoll');
+            w.bits.add('blood');
+        },
+        dove: drops('ibansdove'),
+        'dove-in': rub('ibansdove', 'dove'),
+        'make-room': w => (w.pack = w.pack.filter(i => ![...KIT.slice(0, 2), 'spade', 'old_journal'].includes(i))),
+        disciple: w =>
+            gain(w, ...['zamrobetop', 'zamrobebottom'].filter(r => !w.pack.includes(r) && !w.worn.includes(r))),
+        undress: w => {
+            gain(w, ...w.worn.filter(i => !i.startsWith('zamrobe')));
+            w.worn = w.worn.filter(i => i.startsWith('zamrobe'));
+        },
+        robes: w => {
+            take(w, 'zamrobetop', 'zamrobebottom');
+            w.worn = ['zamrobetop', 'zamrobebottom'];
+        },
+        'temple-door': w => {
+            if (w.worn.length !== 2) throw new Error('only followers of Zamorak');
+            w.at = [2142, 4647, 1];
+            if (w.stage === 7 && has(w, 'ibandoll') && PARTS.every(part => w.bits.has(part))) w.stage = 8;
+        },
+        'temple-out': w => (w.at = [2145, 4647, 1]),
+        altar: w => {
+            if (!PARTS.every(p => w.bits.has(p))) throw new Error('the doll is not finished');
+            take(w, 'ibandoll');
+            w.stage = 9;
+            w.at = [2482, 9607];
+        },
+        'thrown-out': nothing,
+        'koftik-out': w => (w.at = [2494, 9716]),
+        leave: w => (w.at = [2434, 3315]),
+        'lathas-end': w => {
+            atStage(w, 9);
+            w.stage = 10;
+        },
+    },
+};
+const start = (pack: string[] = []): PaperWorld => ({
+    at: [2616, 3332],
+    stage: 0,
+    bits: new Set(),
+    pack,
+    worn: ['rune_scimitar', 'rune_platebody'],
+    run: newRun(),
+});
+/**
+ * What the quest itself gives, and may be missing. Not the kit, nor the brew made in its bucket: nothing in the Pass gives a
+ * new one, and nothing but a death takes them.
+ */
+const QUEST_ITEMS =
+    /^(caveorb|caverailing|cave_unicorn|paladinbadge|ibandoll|ibans|holthion|doomion|othainian|cavewitchcat|zamrobe)/;
+
+const { states, ...plain } = plainRun(pass, start());
+const stuck = (of: (w: PaperWorld) => PaperWorld[]) => stuckFrom(pass, states, of);
+
+describe('underground-pass: from every state of a run', () => {
+    test('the plain run ends the quest', () => {
+        expect(plain.stuck).toBeUndefined();
+        expect(new Set(states.map(s => s.world.stage))).toEqual(new Set([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]));
+    });
+    test('restarted', () => expect(stuck(w => [restarted(w)])).toEqual([]));
+    test('restarted with a pack full of food at the start', () =>
+        expect(play(pass, start(Array.from({ length: 28 }, () => 'shark'))).stuck).toBeUndefined());
+    test('dead', () => expect(stuck(w => [dead(w)])).toEqual([]));
+    test('each quest item lost', () => expect(stuck(w => eachLost(w, QUEST_ITEMS))).toEqual([]));
+});

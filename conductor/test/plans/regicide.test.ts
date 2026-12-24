@@ -16,12 +16,14 @@ const PLACES = {
     iorwerth: [2205, 3254],
     tracker: [2256, 3149],
     camp: [2188, 3168],
+    ambush: [2231, 3149],
+    campGate: [2188, 3171],
     catapult: [2183, 3186],
     scene: [2314, 4550],
     pit: [2313, 9657],
 } satisfies Record<string, Spot>;
 
-const PASS_KIT = ['willow_shortbow', 'bronze_arrow', 'tinderbox', 'rope', 'spade'];
+const PASS_KIT = ['willow_shortbow', 'bronze_arrow:10', 'tinderbox', 'rope', 'spade'];
 const FISH = Array.from({ length: 8 }, () => 'swordfish');
 const FROM_FOREST = ['regicide_barrel_tar', 'regicide_sulphar', 'regicide_cloth', 'raw_rabbit', 'limestone'];
 const RUNES = ['lawrune:4', 'airrune:6', 'waterrune:4'];
@@ -36,13 +38,30 @@ describe('regicide: before the forest', () => {
         const pack = [...PASS_KIT, ...RUNES, 'ball_of_wool:4', 'adamant_pickaxe', ...FISH];
         expect(next({ at: 'ardougne', stage: 0, pack })).toBe('to-castle');
         expect(next({ at: 'castle', stage: 0, pack })).toBe('messenger');
+        // he comes within 1,200 ticks of the login or not at all
+        expect(next({ at: 'castle', stage: 0, pack, tick: 1300 })).toBeUndefined();
+        expect(next({ at: 'ardougne', stage: 0, tick: 1300 })).toBeUndefined();
     });
 
     test('a messenger who stands there and says nothing is spoken to', () => {
-        const pack = [...PASS_KIT, 'ball_of_wool:4', 'adamant_pickaxe', ...FISH];
+        const pack = [
+            ...PASS_KIT,
+            ...RUNES,
+            'ball_of_wool',
+            'ball_of_wool',
+            'ball_of_wool',
+            'ball_of_wool',
+            'adamant_pickaxe',
+            ...FISH,
+        ];
         expect(next({ at: 'castle', stage: 0, pack, npcs: ['Kings messenger'] })).toBe('messenger-here');
         expect(next({ at: 'castle', stage: 1, pack })).toBe('lathas');
         expect(next({ at: 'castle', stage: 2, pack })).toBe('enter');
+        // no way home, or too few arrows: the bank first
+        expect(next({ at: 'castle', stage: 2, pack: pack.filter(i => i !== 'lawrune:4') })).toBe('kit');
+        expect(
+            next({ at: 'castle', stage: 2, pack: pack.map(i => (i === 'bronze_arrow:10' ? 'bronze_arrow:3' : i)) }),
+        ).toBe('kit');
     });
 
     test('the Pass, its well and the way out of the cave', () => {
@@ -68,6 +87,16 @@ describe('regicide: the first trip', () => {
         const got = ['regicide_barrel_tar', 'regicide_sulphar', 'regicide_cloth', 'raw_rabbit'];
         expect(next({ at: 'tracker', stage: 8, pack: got, done: ['guard'] })).toBe('journal-guard');
         expect(next({ at: 'tracker', stage: 8, pack: got })).toBe('walk');
+    });
+
+    test('nobody lies in wait any more: the guard at the gate of the camp', () => {
+        const got = ['regicide_barrel_tar', 'regicide_sulphar', 'regicide_cloth', 'raw_rabbit'];
+        expect(next({ at: 'ambush', stage: 8, pack: got, npcs: ['Tyras guard'] })).toBe('guard');
+        expect(next({ at: 'ambush', stage: 8, pack: got })).toBe('ambush-look');
+        expect(next({ at: 'ambush', stage: 8, pack: got, tried: ['ambush-look'] })).toBe('walk');
+        const at = { at: 'campGate', stage: 8, pack: got, tried: ['ambush-look'] } as const;
+        expect(next(at)).toBe('camp-gate');
+        expect(next({ ...at, last: 'camp-gate', npcs: ['Tyras guard'] })).toBe('camp-guard');
     });
 
     test('with all of it in the pack: home to the furnace', () => {
@@ -126,6 +155,10 @@ describe('regicide: the shot and the end', () => {
         expect(next({ at: 'catapult', stage: 11, pack: [bomb] })).toBe('catapult');
         const heard = ["Oi! Don't mess with that."];
         expect(next({ at: 'catapult', stage: 11, pack: [bomb], heard })).toBe('walk');
+        // a new one is cooked at home
+        const raw = [bomb, 'raw_rabbit', ...RUNES];
+        expect(next({ at: 'catapult', stage: 11, pack: raw, heard })).toBe('to-falador');
+        expect(next({ at: 'falador', stage: 11, pack: raw })).toBe('rabbit');
     });
 
     test('the scene is waited out, and Lord Iorwerth and the king told', () => {

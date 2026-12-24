@@ -19,7 +19,7 @@ import { stageIn, stageStale } from '@conductor/lib/quest-stage';
 import { COAL_BEATS } from '@conductor/lib/regicide-still';
 import { topUp } from '@conductor/plans/lib/phases';
 import { heldId } from '@conductor/plans/lib/quest-facts';
-import { eatUp } from '@conductor/plans/lib/quest-moves';
+import { dressUp, eatUp, kitRoom } from '@conductor/plans/lib/quest-moves';
 import {
     all,
     any,
@@ -37,6 +37,7 @@ import {
     not,
     op,
     questSteps,
+    ran,
     raw,
     said,
     stage,
@@ -51,8 +52,9 @@ import {
     within,
 } from '@conductor/plans/lib/quest-steps';
 import { GIFT } from '@conductor/plans/underground-pass';
+import { count } from '@conductor/plans/lib/view';
 import { beat, story } from '@conductor/plans/lib/story';
-import { against } from '@conductor/plans/lib/weapon';
+import { against, armourFor } from '@conductor/plans/lib/weapon';
 import bankTask from '@conductor/tasks/bank';
 import isafdar from '@conductor/tasks/isafdar';
 import journal from '@conductor/tasks/journal';
@@ -71,8 +73,8 @@ const PENDANT = exact('Crystal pendant', "Lord Iorwerth's own");
 const PICKAXE = exact('Adamant pickaxe', 'the best one the account has here');
 const FOOD_COUNT = 12;
 const MELEE = against('regicide_old_camp_guard');
-/** The longest the king's messenger is away after a login. */
-const MESSENGER_TICKS = 1_200;
+/** The longest the king's messenger is away after a login, and a little more. */
+const MESSENGER_TICKS = 1_250;
 
 const obj = (name: string): number => {
     const id = configId('obj', name);
@@ -100,6 +102,12 @@ const MOVERS: string[] = [];
 const from = (first: Parameters<typeof stageIn<'regicide'>>[1]) => stageIn(ID, first, 'regicide_complete');
 const kingsMan: Cond = v => v.state.nearbyNpcs.some(n => n.name === 'Kings messenger');
 const summoned = any(started(ID), "King's message");
+/** Ticks since the client logged in, as far as it can tell: its clock runs on through a new login, which says so. */
+const loggedInFor = (v: PlanView) =>
+    v.state.tick -
+    Math.max(0, ...v.state.gameMessages.filter(m => m.text === 'Welcome to RuneScape.').map(m => m.tick));
+/** The login starts his time, and only one that finds the Pass done: in the session that did it he never comes. */
+const noMessenger: Cond = v => !summoned(v) && !kingsMan(v) && loggedInFor(v) >= MESSENGER_TICKS;
 const sent = any(from('regicide_spoken_lathas'), did('lathas').some);
 const metScouts = any(from('regicide_spoken_scouts'), said(/You should speak with Lord Iorwerth/));
 const metIorwerth = any(from('regicide_spoken_iorwerth'), did('iorwerth').some);
@@ -108,7 +116,7 @@ const tracks = any(from('regicide_found_footprints'), did('tracks').some);
 const wayKnown = any(from('regicide_spoken_tracker2'), did('tracker-way').some);
 const journalOfGuard = from('regicide_defeated_guard');
 /** A kill the journal has not yet been asked about, which the end of the fight holds shut: another player may have dealt the most damage. */
-const guardUnread: Cond = v => v.timesDone('guard') > v.timesDone('journal-guard');
+const guardUnread: Cond = v => v.timesDone('guard') + v.timesDone('camp-guard') > v.timesDone('journal-guard');
 const guardDead = any(journalOfGuard, guardUnread);
 const campFound = from('regicide_entered_camp');
 const tyrasDead = any(from('regicide_killed_tyras'), all(did('catapult').some, not(heldId(FUSED))));
@@ -151,6 +159,8 @@ const SPOTS = {
     tar: { x: 2262, z: 3129, within: 3 },
     tracks: { x: 2241, z: 3151, within: 3 },
     ambush: { x: 2230, z: 3149, within: 6 },
+    /** Before the gap in the wood that leads to the camp. */
+    campGate: { x: 2188, z: 3171, within: 3 },
     /** Past the gap in the wood: the squeeze through it is what counts. */
     camp: { x: 2188, z: 3168, within: 3 },
     rocks: { x: 2324, z: 3269, within: 5 },
@@ -172,6 +182,24 @@ const PROTECT = {
     flick: 'Protect from Melee',
     foodless: true,
 } as const;
+
+const GUARD_FIGHT = {
+    skill: 'Strength',
+    allowMaxed: true,
+    food: FOOD,
+    eatBelow: 0.45,
+    kills: 1,
+    maxLevelGap: 40,
+    ...PROTECT,
+} as const;
+const guardHere = all(within(2230, 3149, 15), v =>
+    v.state.nearbyNpcs.some(n => n.name === 'Tyras guard' && n.distance <= 12),
+);
+/**
+ * He lies in wait once in an account's life, for 500 ticks: after a death, a long way round or another player's kill nobody
+ * is there. The camp's own gate has another.
+ */
+const ambushEmpty = all(ran('ambush-look').some, not(guardHere));
 
 /** The first trip: to the camp of Tyras, and all that only the forest gives for the bomb. */
 const scouting = story<PlaceName>(places, [
@@ -225,21 +253,30 @@ const scouting = story<PlaceName>(places, [
         op('sulphur', 'Sulphur', 'Take', undefined, { expect: 'break off a piece', retry: 3 }),
     ),
     beat<PlaceName>(
-        'guard',
-        guardDead,
+        'ambush-look',
+        any(guardDead, guardHere, ran('ambush-look').some),
         'ambush',
-        fight('guard', 'Tyras guard', [2228, 3147, 8, 0], {
-            p: {
-                skill: 'Strength',
-                allowMaxed: true,
-                food: FOOD,
-                eatBelow: 0.45,
-                kills: 1,
-                maxLevelGap: 40,
-                ...PROTECT,
-            },
-            retryUnhurt: 3,
+        task('ambush-look', wait, { ticks: 6 }, [], { until: guardHere, skip: 2 }),
+    ),
+    beat<PlaceName>(
+        'guard',
+        any(guardDead, ambushEmpty),
+        'ambush',
+        fight('guard', 'Tyras guard', [2228, 3147, 8, 0], { p: GUARD_FIGHT, retryUnhurt: 3 }),
+    ),
+    beat<PlaceName>(
+        'camp-guard',
+        guardDead,
+        'campGate',
+        // the gap in the wood sends out a guard of its own as long as none has been killed
+        op('camp-gate', 'Dense forest', 'Enter', undefined, not(just('camp-gate')), {
+            on: [2187, 3169],
+            expect: 'I remember you',
+            escape: true,
+            handOver: true,
+            retry: 4,
         }),
+        fight('camp-guard', 'Tyras guard', [2188, 3173, 7, 0], { p: GUARD_FIGHT, retryUnhurt: 4 }),
     ),
     beat<PlaceName>(
         'camp',
@@ -320,14 +357,18 @@ const placeAhead: Cond = v => {
 /** Out for the scouting trip, or for the second with the bomb made. */
 const bound = all(sent, any(not(scouted), all(made, not(killed))));
 
+/** One in four shots at the bridge misses at Ranged 25, and there are no more arrows in there. */
+const ARROWS = 10;
 const PASS_KIT = ['Tinderbox', 'Rope', 'Spade'];
 const food = (v: PlanView) => FOOD.reduce((n, f) => n + v.inv(f), 0);
-const passKit: Cond = v =>
+/** No way in with fewer. */
+const LEAST_FOOD = 6;
+const packed: Cond = v =>
     PASS_KIT.every(i => v.inv(i) > 0) &&
     v.state.inventory.some(i => /bow$/i.test(i.name)) &&
-    v.state.inventory.some(i => /arrow$/i.test(i.name)) &&
-    food(v) >= 6;
-const PASS_TAKE = [topUp(BOW, 1), topUp(ARROW, 10), ...PASS_KIT.map(i => topUp(i, 1))];
+    count(v, /arrow$/i) >= ARROWS &&
+    food(v) >= LEAST_FOOD;
+const PASS_TAKE = [topUp(BOW, 1), topUp(ARROW, ARROWS), ...PASS_KIT.map(i => topUp(i, 1))];
 /**
  * Home from the forest is by teleport only: a cast to Falador (law, 3 air, water) and one to Ardougne (2 law, 2 water),
  * with one more of the first, for a run that ends under attack is teleported away by the runner.
@@ -337,9 +378,12 @@ const canCast =
     (spell: keyof typeof TELEPORTS): Cond =>
     v =>
         shortRunes(v.state, TELEPORTS[spell]).length === 0;
+/** All of the way in, and the cast home: nothing in the forest pays for one. */
+const passKit = all(packed, canCast('ardougne'));
 const wool: Cond = v => cloth(v) || v.inv('Ball of wool') >= 4;
 const pick = any(lime, 'Limestone', (v: PlanView) => v.state.inventory.some(i => /pickaxe$/i.test(i.name)));
 /** All that a bank stop between the trips leaves in the pack. */
+const BENCH_TOOLS = ['Pestle and mortar', 'Pot', 'Coal'];
 const MATERIALS = [
     'Barrel of coal-tar',
     'Barrel of naphtha',
@@ -354,13 +398,31 @@ const MATERIALS = [
     'Raw rabbit',
     RABBIT,
     'Big book of bangs',
-    'Pestle and mortar',
-    'Pot',
-    'Coal',
+    ...BENCH_TOOLS,
 ];
 const coal: Cond = v => naphtha(v) || v.inv('Coal') >= COAL_BEATS.length;
-/** The forest has given all there is to take before the bomb is made. */
-const goingHome = all(forest, scouted, book, materials, not(bomb));
+/** The forest has given all there is to take before the bomb is made, or a new rabbit for the range. */
+const goingHome = all(forest, scouted, book, materials, any(not(bomb), all(not(rabbit), 'Raw rabbit')));
+const KIT_KEEPS = [
+    ...MATERIALS,
+    ...PASS_KIT,
+    BOW,
+    ARROW,
+    PENDANT,
+    'Barrel',
+    'Ball of wool',
+    'Law rune',
+    'Air rune',
+    'Water rune',
+    "King's message",
+    'Iorwerths message',
+];
+/** A trip for something lost has no use for the seven coal and the tools: the bench fetches them again. */
+const kitKeeps = (v: PlanView) => (scouted(v) ? KIT_KEEPS : KIT_KEEPS.filter(i => !BENCH_TOOLS.includes(i)));
+const kitSlots = (v: PlanView) =>
+    [...PASS_KIT, 'Law rune', 'Air rune', 'Water rune', BOW, ARROW].filter(i => v.inv(i) === 0).length +
+    (scouted(v) ? 0 : (pick(v) ? 0 : 1) + (cloth(v) ? 0 : Math.max(0, 4 - v.inv('Ball of wool')))) +
+    Math.max(0, LEAST_FOOD - food(v));
 const benchReady = all(any(all(limeDust, sulphurDust), 'Pestle and mortar'), any(limeDust, 'Pot'), coal);
 const cast = (name: string, spell: 'falador' | 'ardougne', when: Cond) =>
     task(name, teleport, { spell }, when, { retry: 5 });
@@ -377,16 +439,21 @@ export default questSteps(ID, {
         'Magic 51 for the teleports': v => v.level('Magic') >= 51,
     },
     bankNeeds: [
-        { item: BOW },
-        { item: ARROW },
-        ...PASS_KIT.map(item => ({ item })),
-        { item: 'Ball of wool' },
-        { item: 'Pestle and mortar' },
-        { item: 'Pot' },
-        { item: 'Coal' },
-        { item: 'Law rune' },
+        { item: BOW, unless: killed },
+        { item: ARROW, count: ARROWS, unless: killed },
+        ...PASS_KIT.map(item => ({ item, unless: killed })),
+        { item: leastFood(12), count: LEAST_FOOD, label: 'food', unless: killed },
+        { item: 'Law rune', count: 2, unless: killed },
+        { item: 'Water rune', count: 2, unless: killed },
+        { item: /pickaxe$/i, label: 'a pickaxe', unless: pick },
+        { item: 'Ball of wool', count: 4, unless: cloth },
+        { item: 'Pestle and mortar', unless: all(limeDust, sulphurDust) },
+        { item: 'Pot', unless: limeDust },
+        { item: 'Coal', count: COAL_BEATS.length, unless: naphtha },
+        { item: 'Rope', count: 3, label: 'Rope (every way in takes one: a third after a death)', optional: true },
     ],
     needsUnless: any(forest, onTheWay),
+    deadEnds: { 'new-login': noMessenger },
     fails: { retry: 3 },
     flags: {
         sent,
@@ -433,6 +500,16 @@ export default questSteps(ID, {
         // --- the start ---
         // Sir Jerro's Prayer potion from the Pass is for Legends' Quest
         task('bank-gift', bankTask, { deposit: [{ item: GIFT }] }, [outside, GIFT, not(killed)], { skip: 2 }),
+        kitRoom(
+            kitKeeps,
+            kitSlots,
+            all(
+                outside,
+                not(noMessenger),
+                not(killed),
+                any(all(not(scouted), not(all(passKit, wool, pick))), all(made, not(passKit))),
+            ),
+        ),
         bank(
             'kit',
             undefined,
@@ -445,22 +522,34 @@ export default questSteps(ID, {
                     { fill: leastFood(12), count: FOOD_COUNT },
                 ],
             },
-            [outside, not(scouted), not(killed), not(all(passKit, wool, pick))],
+            [outside, not(noMessenger), not(scouted), not(killed), not(all(passKit, wool, pick))],
             { retry: 2, optionalItems: [BOW, ARROW, PICKAXE] },
         ),
+        ...dressUp([MELEE, ...armourFor('regicide_old_camp_guard')], [outside, not(killed), not(noMessenger)]),
         // he looks for the bot, but stops for good on a tile aslant from it
         talk('messenger-here', who('Kings messenger', [2578, 3296, 8]), [not(summoned), kingsMan], {
             retry: 5,
         }),
-        task('messenger', wait, { ticks: MESSENGER_TICKS + 50 }, [not(summoned), within(2578, 3293, 8)], {
-            until: any(summoned, kingsMan),
-            retry: 1,
-        }),
+        task(
+            'messenger',
+            wait,
+            v => ({ ticks: Math.max(1, MESSENGER_TICKS - loggedInFor(v)) }),
+            [not(summoned), not(noMessenger), within(2578, 3293, 8)],
+            {
+                until: any(summoned, kingsMan),
+                retry: 1,
+            },
+        ),
         raw(c =>
             phase(
                 travel,
                 { to: { x: 2578, z: 3296 }, tolerance: 4 },
-                { name: 'to-castle', when: staged(c, not(summoned), outside), onFail: 'retry', maxFails: 3 },
+                {
+                    name: 'to-castle',
+                    when: staged(c, not(summoned), not(noMessenger), outside),
+                    onFail: 'retry',
+                    maxFails: 3,
+                },
             ),
         ),
         talk('lathas', LATHAS, [summoned, not(sent), outside]),
@@ -469,6 +558,8 @@ export default questSteps(ID, {
         cast('to-falador', 'falador', all(goingHome, canCast('falador'))),
         // the furnace is a walk away then
         cast('home-first', 'ardougne', all(goingHome, not(canCast('falador')))),
+        // nothing in the forest makes up for a lost fuse or pickaxe
+        cast('for-the-kit', 'ardougne', all(forest, sent, not(all(wool, pick)), canCast('ardougne'))),
         bank(
             'bench',
             FALADOR_BANK,
@@ -499,7 +590,10 @@ export default questSteps(ID, {
             { retry: 2, optionalItems: [BOW, ARROW] },
         ),
         // --- the way in: the Pass, its temple and the Well of Voyage ---
-        op('enter', 'Cave entrance', 'Enter', [2434, 3315, 2], [bound, outside], { on: [2433, 3313], retry: 3 }),
+        op('enter', 'Cave entrance', 'Enter', [2434, 3315, 2], [bound, passKit, outside], {
+            on: [2433, 3313],
+            retry: 3,
+        }),
         wieldBest('wield', MELEE, [any(inPass, forest), not(v => passSection(here(v)) === 'bridge')], { retry: 2 }),
         eatUp('eat', FOOD, 40, 60, [any(inPass, forest), not(v => passSection(here(v)) === 'bridge'), not(inCombat)]),
         op('temple-door', 'Door', 'Open', undefined, [inPass, within(2145, 4647, 3, 1)], {
