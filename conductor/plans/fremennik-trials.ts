@@ -10,7 +10,7 @@
 // lacks (SUPPLIES). A route banks these spares: 5,300 Coins, a Tinderbox, a Beer, a Knife, an axe, a Raw shark, an Onion, a
 // Potato, a Cabbage, a weapon (bare hands do), and 8 fish (none are needed while there is Prayer).
 // Where the plan stands is what it has done in this run (`did`), what the pack holds, and after a restart the journal.
-import { FOODS } from '@conductor/lib/food';
+import { foodOf, FOODS } from '@conductor/lib/food';
 import { AXE, exact } from '@conductor/lib/intents';
 import { findFood } from '@conductor/lib/interrupts';
 import { levelAtLeast, phase, type PlanNeed, type PlanView } from '@conductor/lib/plan';
@@ -86,7 +86,7 @@ const VEG = ['Onion', 'Potato', 'Cabbage'];
 const WEAPON = against('viking_draugen');
 /** What the goop of Peer's house leaves in the pack. */
 const HERRING = exact('Herring', "left over from Peer's goop, and thrown away");
-const FOOD = { best: 'food' } as const;
+const FOOD = foodOf();
 
 const inMaze = inBox(2621, 2689, 9901, 10059);
 const inArena = all(floor(2), posZ.gt(10000));

@@ -214,6 +214,13 @@ describe('fremennik-trials begun again', () => {
         expect(chosen(70)).toEqual(['koschei-rise']);
     });
 
+    test('too few Hitpoints for the hunt: fish is fetched, and a Cabbage is none', () => {
+        const at = { x: 2690, z: 3630 };
+        const pack = { ...KIT, [TALISMAN]: 1, Lobster: 0 };
+        expect(next({ at, held: pack, hp: 38, journal: HUNTING })).toBe('kit');
+        expect(next({ at, held: { ...pack, Lobster: 1 }, hp: 38, journal: HUNTING })).toBe('draugen-locate');
+    });
+
     test('the Draugen is fought without fish, behind the prayer', () => {
         const fights = fremennik.phases.filter(p => /^draugen-(fight|met)/.test(p.name));
         expect(fights).toHaveLength(3);
