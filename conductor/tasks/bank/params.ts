@@ -174,6 +174,7 @@ export type Operation =
           count: number;
           ids?: number[];
           upTo: boolean;
+          leave?: number;
           fillTo?: { items: string[]; count: number };
       }
     | { kind: 'kit'; kit: { item: string | Intent; count: number; optional: boolean }[]; keep: string[] };

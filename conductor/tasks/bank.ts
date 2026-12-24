@@ -111,8 +111,7 @@ export default defineTask({
             return `\`walkOut\` is more than ${WALK_OUT_MAX_TILES} tiles from \`area\``;
         if (withdrawals.some(w => 'fillTo' in w && w.fillTo && !w.upTo))
             return '`fillTo` needs `upTo` on the same entry';
-        if (withdrawals.some(w => 'leave' in w && typeof w.leave === 'number' && !w.upTo))
-            return '`leave` needs `upTo` on the same entry';
+        if (withdrawals.some(w => 'upTo' in w && w.leave && !w.upTo)) return '`leave` needs `upTo` on the same entry';
         const s = ctx.state();
         const unobtainable = ctx.params.wear.find(
             name =>
