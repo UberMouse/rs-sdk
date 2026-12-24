@@ -2,6 +2,8 @@
 // place say how far it is.
 import { describe, expect, test } from 'bun:test';
 import fremennik from '../../plans/fremennik-trials';
+import { viewOf } from '../view';
+import { world } from '../world';
 import { type Resumed, resumed } from './resumed';
 
 const NAV = "I now have the Navigator's vote at the council.";
@@ -39,6 +41,10 @@ const KIT = {
 const LATE = { Coins: 300, Tinderbox: 1, Beer: 1, 'Raw shark': 1 };
 const TALISMAN = "Hunters' talisman";
 const next = (r: Omit<Resumed, 'quest'>) => resumed(fremennik, { quest: 'viking', worn: ['Rune scimitar'], ...r });
+
+/** The fourth form, struck. */
+const facing = (at: Resumed['at']) =>
+    world().player({ at }).npc('Koschei the deathless', at.x, at.z, { id: 1293, hp: 255, attacking: true });
 
 describe('fremennik-trials begun again', () => {
     test.each([
@@ -182,6 +188,19 @@ describe('fremennik-trials begun again', () => {
         expect(next({ at, worn: [], npcs, journal: `${FOUR} ${SEER_WON} ${WARRIOR}`, failed: 'koschei-fight' })).toBe(
             'koschei-rise',
         );
+    });
+
+    // a walk to its own tile takes nobody out of a fight (lib/plan/fight-on.ts `leadsNowhere`)
+    test('the last stand walks between two tiles, never to the one the bot is on', () => {
+        const last = fremennik.phases.filter(p => p.name.startsWith('koschei-last-'));
+        const to = last.map(p => (p.params as { to: { x: number; z: number } }).to);
+        expect(to[0]).not.toEqual(to[1]!);
+        for (const p of last) expect(p.params).toMatchObject({ tolerance: 0 });
+        const { x, z } = to[0]!;
+        const chosen = (at: Resumed['at']) => last.filter(p => p.when!(viewOf(fremennik, facing(at)))).map(p => p.name);
+        expect(chosen({ x, z, level: 2 })).toEqual(['koschei-last-1']);
+        expect(chosen({ ...to[1]!, level: 2 })).toEqual(['koschei-last-0']);
+        expect(chosen({ x: x - 4, z: z - 4, level: 2 })).toEqual(['koschei-last-0']);
     });
 
     test('the Draugen is fought without fish, behind the prayer', () => {

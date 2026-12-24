@@ -166,6 +166,12 @@ const lastForm = any(
 );
 /** The fourth form fights: its hitpoints show. */
 const struck = seesNpc(KOSCHEI, undefined, n => n.maxHp === 255);
+/** Two tiles of the arena, side by side. */
+const STANDS = [
+    { x: 2671, z: 10098, level: 2 },
+    { x: 2670, z: 10097, level: 2 },
+];
+const onStand = (n: number) => within(STANDS[n]!.x, STANDS[n]!.z, 0, 2);
 const KOSCHEI_FIGHTS = ['koschei-fight', 'koschei-guarded', 'koschei-strike'];
 const forms = all(inArena, not(koscheiDone));
 
@@ -463,11 +469,12 @@ export default questSteps(ID, {
             // what the first three take off the bot is time saved: they are fought unguarded down to `guardedAt`, the low-HP guard's
             // line being half of what the bot has. The end of the third drains the prayer; then there is only the loss to wait for.
             fight('koschei-fight', KOSCHEI, ARENA, [forms, any(prayerPoints.some, not(lastForm)), not(guarded)], {
-                until: guarded,
+                until: any(guarded, struck),
                 skip: 12,
                 p: { ...BARE, prayers: [MIGHT, AIM], flick: MIGHT },
             }),
             fight('koschei-guarded', KOSCHEI, ARENA, [forms, prayerPoints.some, guarded], {
+                until: struck,
                 skip: 12,
                 p: { ...BARE, prayers: [PROTECT, MIGHT], flick: PROTECT },
             }),
@@ -477,23 +484,21 @@ export default questSteps(ID, {
                 skip: 6,
                 p: BARE,
             }),
-            // Not a fight: under half its hitpoints the bot would be taken out of the arena, and never lose. A walk away that is
-            // already there stands and takes the hits; two in turn, for each gives up after 15 ticks.
+            // Out of the fight at once: the plan waits it out before a walk to where the bot stands already, so it steps to the
+            // one of two tiles it is not on.
+            // Not a fight: under half its hitpoints the bot would be taken out of the arena, and never lose. A walk that is there
+            // stands and takes the hits, and gives up after 15 ticks: so it goes to and fro between two tiles, each time to the one
+            // it is not on, for a walk to where the bot stands does not take over a fight.
             ...[0, 1].map(turn =>
-                go(
-                    `koschei-last-${turn}`,
-                    { x: 2671, z: 10098, level: 2 },
-                    [forms, struck, v => Math.floor(v.state.tick / 10) % 2 === turn],
-                    {
-                        tol: 3,
-                        skip: 40,
-                        // Taken from the fight as it goes, not once the low-HP guard has ended it.
-                        atOnce: () => true,
-                        settle: false,
-                        until: v => Math.floor(v.state.tick / 10) % 2 !== turn,
-                        p: { flee: true, minFood: 0 },
-                    },
-                ),
+                go(`koschei-last-${turn}`, STANDS[turn]!, [forms, struck, turn ? onStand(0) : not(onStand(0))], {
+                    tol: 0,
+                    skip: 40,
+                    // Taken from the fight as it goes, not once the low-HP guard has ended it.
+                    atOnce: () => true,
+                    settle: false,
+                    until: all(onStand(turn), v => v.state.tick % 10 === 0),
+                    p: { flee: true, minFood: 0 },
+                }),
             ),
         ),
         // Cut off in a fight, a restart cannot open the journal: the fight is finished first, and nothing else is done on a
