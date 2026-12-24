@@ -1,0 +1,31 @@
+{"t":1798060556664,"type":"start","task":"combat","bot":"specters","params":{"target":"Pyrefiend","skill":"Defence","thenSkills":["Strength","Attack","Defence"],"loot":[],"lootNear":["Ashes","Coins","Fire rune","Chaos rune","Death rune","Uncut emerald","Emerald","Emerald ring","Fire talisman"],"lootJunk":["Vial"],"roomFood":12,"buryBones":false,"bones":["Big bones","Babydragon bones","Dragon bones"],"boneSlot":true,"allowMaxed":true,"special":true,"food":["Manta ray","Sea turtle","Pineapple pizza","Shark","Curry","Cooked karambwan","Anchovy pizza","Chocolate bomb","Tangled toad's legs","Meat pizza","Pumpkin","Easter egg","Lava eel","Cooked oomlie wrap","Swordfish","Bass","Worm hole","Veg ball","Lobster","Worm batta","Toad batta","Cheese+tom batta","Fruit batta","Vegetable batta","1/2pineapple pizza","Tuna","Cooked chompy","Salmon","Stew","Worm crunchies","Toad crunchies","1/2 anchovy pizza","Pike","Chocchip crunchies","Spicy crunchies","1/2 meat pizza","Trout","Cod","Kebab"],"eatBelow":0.5,"lootInGap":true,"wear":[],"finisher":false,"area":{"x":2761,"z":10005,"radius":15},"maxLevelGap":60,"fightBack":false,"handOver":true,"respawnWaitTicks":120,"spells":{"leaves":{"Water rune":1,"Air rune":3,"Law rune":1}},"stopOnTaskComplete":true,"flick":"Protect from Melee","prayers":["Protect from Melee","Ultimate Strength"]},"stops":[],"tickMs":400,"tickEnd":true,"prayersPaired":true,"build":"edbda7638"}
+{"t":1798060556678,"type":"step","step":"set-style"}
+{"t":1798060557327,"type":"step","step":"return-to-area"}
+{"t":1798060593326,"type":"step","step":"prayer-on"}
+{"t":1798060594134,"type":"step","step":"fight"}
+{"t":1798060594922,"type":"step","step":"interrupt:prayer-flick"}
+{"t":1798060594949,"type":"step","step":"fight"}
+{"t":1798060598526,"type":"step","step":"interrupt:prayer-flick"}
+{"t":1798060598549,"type":"step","step":"fight"}
+{"t":1798060599325,"type":"step","step":"interrupt:special"}
+{"t":1798060599723,"type":"step","step":"interrupt:prayer-flick"}
+{"t":1798060599743,"type":"step","step":"fight"}
+{"t":1798060631761,"type":"step","step":"gap-loot"}
+{"t":1798060633316,"type":"step","step":"fight"}
+{"t":1798060633319,"type":"step","step":"gap-loot"}
+{"t":1798060634921,"type":"step","step":"fight"}
+{"t":1798060724120,"type":"step","step":"interrupt:prayer-flick"}
+{"t":1798060724148,"type":"step","step":"fight"}
+{"t":1798060765318,"type":"step","step":"interrupt:prayer-flick"}
+{"t":1798060765344,"type":"step","step":"fight"}
+{"t":1798060801323,"type":"step","step":"interrupt:prayer-flick"}
+{"t":1798060801354,"type":"step","step":"fight"}
+{"t":1798060859356,"type":"step","step":"interrupt:prayer-flick"}
+{"t":1798060859399,"type":"step","step":"fight"}
+{"t":1798060898901,"type":"step","step":"interrupt:prayer-flick"}
+{"t":1798060898928,"type":"step","step":"fight"}
+{"t":1798060941726,"type":"step","step":"interrupt:prayer-flick"}
+{"t":1798060941753,"type":"step","step":"fight"}
+{"t":1798061011727,"type":"step","step":"interrupt:prayer-flick"}
+{"t":1798061011754,"type":"step","step":"fight"}
+{"t":1798061081725,"type":"result","task":"combat","bot":"specters","runId":"2026-12-23T21-15-56-662Z-combat","partOf":"2026-12-23T20-28-30-293Z-plan-slayer-chaeldar","tickMs":400,"tickEnd":true,"prayersPaired":true,"status":"done","reason":"until met","params":{"target":"Pyrefiend","skill":"Defence","thenSkills":["Strength","Attack","Defence"],"allowMaxed":true,"area":{"x":2761,"z":10005,"radius":15},"wilderness":false,"minFood":3,"targetRange":"area","overFence":false,"wear":[],"food":["Manta ray","Sea turtle","Pineapple pizza","Shark","Curry","Cooked karambwan","Anchovy pizza","Chocolate bomb","Tangled toad's legs","Meat pizza","Pumpkin","Easter egg","Lava eel","Cooked oomlie wrap","Swordfish","Bass","Worm hole","Veg ball","Lobster","Worm batta","Toad batta","Cheese+tom batta","Fruit batta","Vegetable batta","1/2pineapple pizza","Tuna","Cooked chompy","Salmon","Stew","Worm crunchies","Toad crunchies","1/2 anchovy pizza","Pike","Chocchip crunchies","Spicy crunchies","1/2 meat pizza","Trout","Cod","Kebab"],"eatBelow":0.5,"buryBones":false,"bones":["Big bones","Babydragon bones","Dragon bones"],"boneSlot":true,"loot":[],"lootNear":["Ashes","Coins","Fire rune","Chaos rune","Death rune","Uncut emerald","Emerald","Emerald ring","Fire talisman"],"takeDrop":true,"lootInGap":true,"maxLevelGap":60,"onlyAttackers":false,"foodless":false,"fightTicks":225,"spells":{"leaves":{"Water rune":1,"Air rune":3,"Law rune":1}},"handOver":true,"stopOnTaskComplete":true,"finisher":false,"stopOnDialog":false,"respawnWaitTicks":120,"lone":false,"prayers":["Protect from Melee","Ultimate Strength"],"flick":"Protect from Melee","special":true,"keepPrayersOn":false,"fightBack":false,"onFull":"continue","lootMakeRoom":"ignore","roomFood":12,"lootJunk":["Vial"]},"durationMs":525062,"loops":196,"stepRuns":{"set-style":1,"return-to-area":1,"prayer-on":1,"interrupt:prayer-flick":402,"fight":180,"interrupt:special":13,"interrupt:dialog":10,"gap-loot":2},"lastStep":"fight","xpGained":{"Defence":263400,"Hitpoints":87280,"Slayer":26100},"levelsGained":{"Defence":{"from":92,"to":97},"Hitpoints":{"from":95,"to":96},"Slayer":{"from":64,"to":68}},"inventoryDelta":{"Ashes":2},"finalPos":{"x":2763,"z":10001,"level":0},"hp":{"current":96,"max":96},"inCombat":true,"screenshots":[],"logFile":"conductor/runs/specters/2026-12-23T21-15-56-662Z-combat.ndjson","ran":{"busy skipped":6,"interrupt:dialog":10,"interrupt:prayer-flick":402,"interrupt:special":13},"diagnostics":{"kills":58,"lootPicked":2,"fullPackTicks":0,"setupWarnings":[{"code":"better-slot-item","message":"the head slot is empty while Khazard helmet is held","fix":"wear Khazard helmet"},{"code":"better-slot-item","message":"the body slot is empty while Khazard armour is held","fix":"wear Khazard armour"},{"code":"better-slot-item","message":"the shield slot is empty while Wooden shield is held","fix":"wear Wooden shield"},{"code":"food-surplus","message":"17 food carried while Protect from Melee flicked stops every hit of Pyrefiend; 6 cover the hits that land","fix":"carry 6 food and lower the food minimum the plan keeps (a Slayer spot's `food.min` and `food.take`) with it"}]},"build":"edbda7638"}

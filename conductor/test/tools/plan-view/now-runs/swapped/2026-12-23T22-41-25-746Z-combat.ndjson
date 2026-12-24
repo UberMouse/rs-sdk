@@ -1,0 +1,56 @@
+{"t":1798065685748,"type":"start","task":"combat","bot":"swapped","params":{"target":"Dwarf","skill":"Strength","thenSkills":["Strength","Attack","Defence"],"loot":[],"lootNear":["Uncut emerald","Emerald","Emerald ring","Fire talisman"],"lootJunk":["Vial"],"roomFood":4,"buryBones":false,"bones":["Big bones","Babydragon bones","Dragon bones"],"boneSlot":true,"allowMaxed":true,"special":true,"food":["Manta ray","Sea turtle","Pineapple pizza","Shark","Curry","Cooked karambwan","Anchovy pizza","Chocolate bomb","Tangled toad's legs","Meat pizza","Pumpkin","Easter egg","Lava eel","Cooked oomlie wrap","Swordfish","Bass","Worm hole","Veg ball","Lobster","Worm batta","Toad batta","Cheese+tom batta","Fruit batta","Vegetable batta","1/2pineapple pizza","Tuna","Cooked chompy","Salmon","Stew","Worm crunchies","Toad crunchies","1/2 anchovy pizza","Pike","Chocchip crunchies","Spicy crunchies","1/2 meat pizza","Trout","Cod","Kebab"],"eatBelow":0.5,"lootInGap":true,"wear":[],"finisher":false,"area":{"x":3018,"z":9815,"radius":14},"maxLevelGap":60,"fightBack":false,"handOver":true,"respawnWaitTicks":120,"spells":{"leaves":{"Water rune":1,"Air rune":3,"Law rune":1}},"stopOnTaskComplete":true,"flick":"Protect from Melee","prayers":["Protect from Melee","Ultimate Strength"]},"stops":[],"tickMs":390,"tickEnd":true,"prayersPaired":true,"build":"2d4263b5f"}
+{"t":1798065685766,"type":"step","step":"set-style"}
+{"t":1798065686113,"type":"log","msg":"combat style Lunge (Aggressive) for Strength"}
+{"t":1798065686116,"type":"step","step":"return-to-area"}
+{"t":1798065690142,"type":"log","msg":"walk: cast Falador Teleport"}
+{"t":1798065692462,"type":"log","msg":"walk: the account may not pass the door at (3015, 3453); routing around it"}
+{"t":1798065724531,"type":"log","msg":"walk: climbed down the Trapdoor, Dwarven Mine entrance"}
+{"t":1798065731384,"type":"step","step":"prayer-on"}
+{"t":1798065732157,"type":"log","msg":"guard interrupt:prayer-flick (suspend)","data":{"tick":249}}
+{"t":1798065732173,"type":"log","msg":"prayer Protect from Melee on"}
+{"t":1798065732643,"type":"log","msg":"prayer Ultimate Strength on"}
+{"t":1798065732645,"type":"step","step":"fight"}
+{"t":1798065733320,"type":"log","msg":"guard interrupt:prayer-flick (suspend)","data":{"tick":252}}
+{"t":1798065734136,"type":"log","msg":"guard interrupt:special (suspend)","data":{"tick":254}}
+{"t":1798065734531,"type":"step","step":"interrupt:prayer-flick"}
+{"t":1798065734574,"type":"step","step":"fight"}
+{"t":1798065736132,"type":"log","msg":"guard interrupt:prayer-flick (suspend)","data":{"tick":259}}
+{"t":1798065736925,"type":"log","msg":"guard interrupt:special (suspend)","data":{"tick":261}}
+{"t":1798065737719,"type":"log","msg":"guard interrupt:prayer-flick (suspend)","data":{"tick":263}}
+{"t":1798065738536,"type":"log","msg":"guard interrupt:special (suspend)","data":{"tick":265}}
+{"t":1798065738925,"type":"step","step":"interrupt:prayer-flick"}
+{"t":1798065738953,"type":"step","step":"fight"}
+{"t":1798065740125,"type":"log","msg":"guard interrupt:prayer-flick (suspend)","data":{"tick":269}}
+{"t":1798065741323,"type":"log","msg":"guard interrupt:prayer-flick (suspend)","data":{"tick":272}}
+{"t":1798065742523,"type":"log","msg":"guard interrupt:prayer-flick (suspend)","data":{"tick":275}}
+{"t":1798065743725,"type":"log","msg":"guard interrupt:prayer-flick (suspend)","data":{"tick":278}}
+{"t":1798065744932,"type":"log","msg":"guard interrupt:prayer-flick (suspend)","data":{"tick":281}}
+{"t":1798065746133,"type":"log","msg":"guard interrupt:prayer-flick (suspend)","data":{"tick":284}}
+{"t":1798065747313,"type":"log","msg":"guard interrupt:prayer-flick (suspend)","data":{"tick":287}}
+{"t":1798065748536,"type":"log","msg":"guard interrupt:prayer-flick (suspend)","data":{"tick":290}}
+{"t":1798065749763,"type":"log","msg":"guard interrupt:prayer-flick (suspend)","data":{"tick":293}}
+{"t":1798065750916,"type":"log","msg":"guard interrupt:prayer-flick (suspend)","data":{"tick":296}}
+{"t":1798065752192,"type":"log","msg":"guard interrupt:prayer-flick (suspend)","data":{"tick":299}}
+{"t":1798065753318,"type":"log","msg":"guard interrupt:prayer-flick (suspend)","data":{"tick":302}}
+{"t":1798065754112,"type":"log","msg":"guard interrupt:special (suspend)","data":{"tick":304}}
+{"t":1798065754928,"type":"log","msg":"guard interrupt:prayer-flick (suspend)","data":{"tick":306}}
+{"t":1798065756110,"type":"log","msg":"guard interrupt:prayer-flick (suspend)","data":{"tick":309}}
+{"t":1798065757328,"type":"log","msg":"guard interrupt:prayer-flick (suspend)","data":{"tick":312}}
+{"t":1798065758524,"type":"log","msg":"guard interrupt:prayer-flick (suspend)","data":{"tick":315}}
+{"t":1798065759778,"type":"log","msg":"guard interrupt:prayer-flick (suspend)","data":{"tick":318}}
+{"t":1798065760979,"type":"log","msg":"guard interrupt:prayer-flick (suspend)","data":{"tick":321}}
+{"t":1798065762120,"type":"log","msg":"guard interrupt:prayer-flick (suspend)","data":{"tick":324}}
+{"t":1798065763325,"type":"log","msg":"guard interrupt:prayer-flick (suspend)","data":{"tick":327}}
+{"t":1798065764526,"type":"log","msg":"guard interrupt:prayer-flick (suspend)","data":{"tick":330}}
+{"t":1798065765732,"type":"log","msg":"guard interrupt:prayer-flick (suspend)","data":{"tick":333}}
+{"t":1798065766919,"type":"log","msg":"guard interrupt:prayer-flick (suspend)","data":{"tick":336}}
+{"t":1798065768158,"type":"log","msg":"guard interrupt:prayer-flick (suspend)","data":{"tick":339}}
+{"t":1798065769336,"type":"log","msg":"guard interrupt:prayer-flick (suspend)","data":{"tick":342}}
+{"t":1798065770567,"type":"log","msg":"guard interrupt:prayer-flick (suspend)","data":{"tick":345}}
+{"t":1798065771728,"type":"log","msg":"guard interrupt:prayer-flick (suspend)","data":{"tick":348}}
+{"t":1798065772968,"type":"log","msg":"guard interrupt:prayer-flick (suspend)","data":{"tick":351}}
+{"t":1798065774124,"type":"log","msg":"guard interrupt:prayer-flick (suspend)","data":{"tick":354}}
+{"t":1798065775334,"type":"log","msg":"guard interrupt:prayer-flick (suspend)","data":{"tick":357}}
+{"t":1798065776524,"type":"log","msg":"guard interrupt:prayer-flick (suspend)","data":{"tick":360}}
+{"t":1798065777724,"type":"log","msg":"guard interrupt:prayer-flick (suspend)","data":{"tick":363}}
+{"t":1798065778923,"type":"log","msg":"guard interrupt:prayer-flick (suspend)","data":{"tick":366}}

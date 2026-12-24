@@ -1,0 +1,4 @@
+{"t":1798011420693,"type":"start","task":"fishing","bot":"fishing","params":{"method":"harpoon","fallback":"shark","onFull":"stop","tick3":true,"area":{"x":2848,"z":3427,"radius":15}},"stops":[],"tickMs":400,"tickEnd":true,"prayersPaired":true}
+{"t":1798011420693,"type":"step","step":"return-to-area"}
+{"t":1798011430285,"type":"step","step":"fish-tick3"}
+{"t":1798011463883,"type":"log","msg":"guard interrupt:dialog (suspend)","data":{"tick":1048}}

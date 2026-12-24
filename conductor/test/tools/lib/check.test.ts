@@ -148,6 +148,14 @@ Ran 6 tests across 3 files. [48.00ms]
     test('a process that died in the middle is not finished', () => {
         expect(readTestRun(output.slice(0, 200)).finished).toBe(false);
     });
+
+    test('a test over its time limit is told as that: bun prints it after the name', () => {
+        const late = 'x.test.ts:\n(fail) slow one [25426.48ms]\n  ^ this test timed out after 20000ms.\n(fail) next\n';
+        expect(readTestRun(late).failures.map(f => f.error)).toEqual([
+            'this test timed out after 20000ms',
+            'no message',
+        ]);
+    });
     test('file names of a run in another folder', () => {
         expect(readTestRun('src/l.test.ts:\nerror: x\n(fail) a\n', 'server/webclient').failures[0]!.file).toBe(
             'server/webclient/src/l.test.ts',
