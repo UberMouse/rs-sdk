@@ -36,6 +36,26 @@ const PROVEN_ONLY: Readonly<Record<string, readonly { x: number; z: number; leve
         { x: 2516, z: 3086, level: 0 },
         { x: 2517, z: 3082, level: 0 },
     ],
+    // Lumbridge Swamp, for the sled's wax of Troll Romance and the lighthouse's torch of Horror from the Deep
+    swamp_tar: [
+        { x: 3164, z: 3169, level: 0 },
+        { x: 3164, z: 3180, level: 0 },
+        { x: 3164, z: 3187, level: 0 },
+        { x: 3170, z: 3167, level: 0 },
+        { x: 3171, z: 3177, level: 0 },
+        { x: 3171, z: 3191, level: 0 },
+        { x: 3173, z: 3166, level: 0 },
+        { x: 3173, z: 3178, level: 0 },
+        { x: 3179, z: 3190, level: 0 },
+        { x: 3181, z: 3193, level: 0 },
+        { x: 3182, z: 3165, level: 0 },
+        { x: 3183, z: 3180, level: 0 },
+        { x: 3185, z: 3161, level: 0 },
+        { x: 3189, z: 3163, level: 0 },
+        { x: 3191, z: 3162, level: 0 },
+        { x: 3193, z: 3181, level: 0 },
+        { x: 3194, z: 3168, level: 0 },
+    ],
 };
 let proofTiles: (Tile & { level: number })[] | undefined;
 /** The tiles of a floor whose item is watched for the proof. */

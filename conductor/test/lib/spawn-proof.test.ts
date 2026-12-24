@@ -40,9 +40,10 @@ const lying = (t: number) => ({ ...berry(here()).tick(t).build(), tickEnd: true 
 const born = (origin: GroundItem['origin'], more: (w: World) => World = w => w) =>
     first(t => (t < 50 ? more(here()) : berry(more(here()), origin)), 500);
 
-test('the tiles are the map spawns of the berry', () => {
+test('the tiles are the map spawns of the berry and the tar', () => {
     const tiles = provenTiles(0);
-    expect(tiles).toHaveLength(4);
+    expect(tiles.filter(t => t.id === BERRY)).toHaveLength(4);
+    expect(tiles.filter(t => t.id === 1939)).toHaveLength(17);
     for (const t of tiles) expect(mapSpawn(0, t)).toBe(1);
     expect(provenTiles(1)).toEqual([]);
 });
