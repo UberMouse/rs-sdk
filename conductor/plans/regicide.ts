@@ -19,7 +19,7 @@ import { stageIn, stageStale } from '@conductor/lib/quest-stage';
 import { COAL_BEATS } from '@conductor/lib/regicide-still';
 import { bankAt, topUp } from '@conductor/plans/lib/phases';
 import { heldId } from '@conductor/plans/lib/quest-facts';
-import { dressUp, eatUp, kitRoom } from '@conductor/plans/lib/quest-moves';
+import { dressUp, eatUp, keepSlot, kitRoom } from '@conductor/plans/lib/quest-moves';
 import {
     all,
     any,
@@ -599,6 +599,7 @@ export default questSteps(ID, {
         }),
         wieldBest('wield', MELEE, [any(inPass, forest), not(v => passSection(here(v)) === 'bridge')], { retry: 2 }),
         eatUp('eat', FOOD, 40, 60, [any(inPass, forest), not(v => passSection(here(v)) === 'bridge'), not(inCombat)]),
+        ...keepSlot('slot', FOOD, any(inPass, forest)),
         op('temple-door', 'Door', 'Open', undefined, [inPass, within(2145, 4647, 3, 1)], {
             on: [2143, 4647],
             retry: 4,

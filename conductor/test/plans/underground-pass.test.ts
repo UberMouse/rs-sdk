@@ -73,6 +73,10 @@ describe('underground-pass: the orbs to the skull door', () => {
     test('the orbs one by one, then the furnace', () => {
         expect(next({ at: 'traps', stage: 2, pack: KIT })).toBe('orb-4');
         expect(next({ at: 'lastOrb', stage: 2, pack: [...KIT, ...ORBS.slice(1)] })).toBe('flat-rock');
+        // the rock gives nothing into a full pack, and says the same as for an orb already burnt
+        const packed = [...KIT, ...ORBS.slice(1)];
+        const full = [...packed, ...fish(28 - packed.length)];
+        expect(next({ at: 'lastOrb', stage: 2, pack: full })).toBe('slot');
         expect(next({ at: 'traps', stage: 2, pack: [...KIT, ...ORBS] })).toBe('burn');
     });
 

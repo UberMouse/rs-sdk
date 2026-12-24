@@ -88,6 +88,21 @@ export const gain = (w: PaperWorld, ...items: string[]) => {
     w.pack.push(...items);
     if (w.pack.length > SLOTS) throw new Error(`no room for ${items.join(', ')}`);
 };
+/** A script's gift (`inv_add`): what finds no slot falls to the floor, and nothing here picks it up again. */
+export const give = (w: PaperWorld, ...items: string[]) => {
+    for (const i of items) if (w.pack.length < SLOTS) w.pack.push(i);
+};
+/** The same from a script that looks for a slot first. */
+export const giveIfRoom = (w: PaperWorld, item: string) => {
+    if (w.pack.length >= SLOTS) throw new Error(`no slot for ${item}`);
+    w.pack.push(item);
+};
+/** Every slot left taken by food. */
+export const filled = (w: PaperWorld): PaperWorld => {
+    const next = copy(w);
+    while (next.pack.length < SLOTS) next.pack.push(FISH);
+    return next;
+};
 /** A bank stop's `depositAllExcept`. */
 export const bankBut: Act = (w, params) => {
     const { depositAllExcept: keep } = params as { depositAllExcept: string[] };
@@ -192,6 +207,10 @@ export function play(q: PaperQuest, start: PaperWorld, each?: (w: PaperWorld, ph
         if (!act) return { path, stuck: `${name} has no act on paper` };
         try {
             if (chosen.task.name === 'interact') clickable(w, params as Click, q.made);
+            // the runner frees a slot for what a phase obtains (lib/plan/room.ts, needsSlot)
+            const { use } = params as { use?: unknown };
+            const wants = chosen.obtains?.some(o => typeof o === 'string' && view.inv(o) === 0);
+            if (wants && use === undefined && w.pack.length >= SLOTS && has(w, FISH)) take(w, FISH);
             act(w, params as Record<string, unknown>);
             run.done.push(name);
             run.lastFailed = false;

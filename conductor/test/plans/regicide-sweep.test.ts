@@ -10,7 +10,10 @@ import {
     dead,
     eachLost,
     fetch,
+    filled,
     gain,
+    give,
+    giveIfRoom,
     has,
     need,
     newRun,
@@ -51,6 +54,10 @@ const drops =
     (item: string): Act =>
     w =>
         gain(w, item);
+const gives =
+    (item: string): Act =>
+    w =>
+        give(w, item);
 const turns =
     (from: string[], to: string[], tools: string[] = []): Act =>
     w => {
@@ -119,7 +126,7 @@ const regicide: PaperQuest = {
         messenger: w => {
             atStage(w, 0);
             w.stage = 1;
-            gain(w, 'regicide_quest_kings_summons');
+            give(w, 'regicide_quest_kings_summons');
         },
         lathas: w => {
             atStage(w, 1);
@@ -137,6 +144,7 @@ const regicide: PaperQuest = {
         'temple-door': w => (w.at = [2007, 4711, 1]),
         voyage: w => (w.at = [2314, 9623]),
         'cave-exit': w => (w.at = [2312, 3216]),
+        slot: w => take(w, 'swordfish'),
         // --- the forest ---
         walk: (w, params) => {
             const { spot, dense } = params as { spot: { x: number; z: number }; dense: boolean };
@@ -164,7 +172,7 @@ const regicide: PaperQuest = {
         },
         pendant: w => {
             atStage(w, 5);
-            gain(w, 'regicide_crystal_pendant');
+            giveIfRoom(w, 'regicide_crystal_pendant');
         },
         'pendant-shown': w => {
             atStage(w, 5);
@@ -174,7 +182,7 @@ const regicide: PaperQuest = {
         tracks: moves(6, 7),
         'tracker-way': moves(7, 8),
         tar: turns(['regicide_barrel_empty'], ['regicide_barrel_tar']),
-        sulphur: drops('regicide_sulphar'),
+        sulphur: gives('regicide_sulphar'),
         'ambush-look': nothing,
         guard: w => {
             if (!w.bits.has('ambush')) throw new Error('nobody to fight');
@@ -193,11 +201,11 @@ const regicide: PaperQuest = {
         book: w => {
             atStage(w, 10, 11);
             w.stage = 11;
-            gain(w, 'regicide_alchemy');
+            giveIfRoom(w, 'regicide_alchemy');
         },
         limestone: w => {
             need(w, 'adamant_pickaxe');
-            gain(w, 'limestone');
+            give(w, 'limestone');
         },
         // --- the bomb ---
         'to-falador': teleport('falador'),
@@ -247,7 +255,7 @@ const regicide: PaperQuest = {
         report: w => {
             atStage(w, 12, 13, 14);
             w.stage = Math.max(w.stage, 13);
-            gain(w, MESSAGE);
+            give(w, MESSAGE);
         },
         // --- the end ---
         home: teleport('ardougne'),
@@ -293,6 +301,7 @@ describe('regicide: from every state of a run', () => {
         expect(stuck(w => [lacking(restarted(w), 'ambush'), lacking(restarted(w), 'fed')])).toEqual([]));
     test('restarted with a pack full of food at the start', () =>
         expect(play(regicide, start(Array.from({ length: 28 }, () => 'shark'))).stuck).toBeUndefined());
+    test('restarted with every slot taken', () => expect(stuck(w => [filled(restarted(w))])).toEqual([]));
     test('dead', () => expect(stuck(w => [dead(w), lacking(dead(w), 'ambush', 'fed')])).toEqual([]));
     test('each quest item lost', () => expect(stuck(w => eachLost(w, QUEST_ITEMS))).toEqual([]));
 });

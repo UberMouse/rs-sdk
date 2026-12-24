@@ -11,7 +11,10 @@ import {
     dead,
     eachLost,
     fetch,
+    filled,
     gain,
+    give,
+    giveIfRoom,
     has,
     need,
     newRun,
@@ -97,6 +100,10 @@ const drops =
     (item: string): Act =>
     w =>
         gain(w, item);
+const gives =
+    (item: string): Act =>
+    w =>
+        give(w, item);
 const rub =
     (part: string, bit: string): Act =>
     w => {
@@ -174,7 +181,12 @@ const pass: PaperQuest = {
         'orb-4': orb(4),
         'orb-3': orb(3),
         'orb-2': orb(2),
-        'flat-rock': drops('caveorb1'),
+        // upass_obstacles.rs2, upass_logtrap_trigger: the same words with no slot, the orb held and the orb burnt
+        'flat-rock': w => {
+            if (w.pack.length >= 28 || has(w, 'caveorb1') || w.bits.has('orb1'))
+                w.run.heard.push('...and succeed, you hear it resetting after a few seconds.');
+            else give(w, 'caveorb1');
+        },
         burn: w => {
             for (const n of [1, 2, 3, 4])
                 if (has(w, `caveorb${n}`)) {
@@ -182,7 +194,7 @@ const pass: PaperQuest = {
                     w.bits.add(`orb${n}`);
                 }
         },
-        railing: drops('caverailing'),
+        railing: gives('caverailing'),
         boulder: w => {
             atStage(w, 3);
             need(w, 'caverailing');
@@ -193,8 +205,9 @@ const pass: PaperQuest = {
         'back-for-horn': w => (w.at = SPOTS.ruins!),
         horn: w => {
             atStage(w, 4);
-            gain(w, 'cave_unicorn_horn');
+            give(w, 'cave_unicorn_horn');
         },
+        slot: w => take(w, 'swordfish'),
         'gift-room': (w, params) => {
             for (let n = (params as { drop: { count: number }[] }).drop[0]!.count; n > 0; n--) take(w, 'swordfish');
         },
@@ -221,13 +234,13 @@ const pass: PaperQuest = {
         nilhoof: w => {
             atStage(w, 5);
             w.stage = 6;
-            gain(w, 'meat_pie', 'meat_pie', 'meat_pizza');
+            give(w, 'meat_pie', 'meat_pie', 'meat_pizza');
         },
         brew: w => {
             take(w, 'bucket_empty');
             gain(w, 'upassdwarfbrew');
         },
-        cat: w => gain(w, 'cavewitchcat'),
+        cat: w => giveIfRoom(w, 'cavewitchcat'),
         'cat-out': w => {
             take(w, 'cavewitchcat');
             w.bits.add('cat');
@@ -239,12 +252,12 @@ const pass: PaperQuest = {
         doll: w => {
             atStage(w, 6);
             w.stage = 7;
-            gain(w, 'ibandoll', 'old_journal', '3dose2attack', '3dosestatrestore');
+            give(w, 'ibandoll', 'old_journal', '3dose2attack', '3dosestatrestore');
         },
         'leave-witch': w => (w.at = [2158, 4567, 1]),
         'doll-again': w => {
             atStage(w, 7, 8);
-            gain(w, 'ibandoll');
+            give(w, 'ibandoll');
         },
         holthion: drops('holthion_amulet'),
         doomion: drops('doomion_amulet'),
@@ -263,15 +276,14 @@ const pass: PaperQuest = {
         'burn-tomb': w => {
             need(w, 'tinderbox');
             if (!w.bits.has('poured')) throw new Error('nothing burns');
-            w.bits.delete('poured');
-            gain(w, 'ibans_ashes');
+            give(w, 'ibans_ashes');
         },
         'ashes-in': rub('ibans_ashes', 'ashes'),
         kalrag: w => {
             need(w, 'ibandoll');
             w.bits.add('blood');
         },
-        dove: drops('ibansdove'),
+        dove: gives('ibansdove'),
         'dove-in': rub('ibansdove', 'dove'),
         'make-room': w => (w.pack = w.pack.filter(i => ![...KIT.slice(0, 2), 'spade', 'old_journal'].includes(i))),
         disciple: w =>
@@ -331,6 +343,7 @@ describe('underground-pass: from every state of a run', () => {
     test('restarted', () => expect(stuck(w => [restarted(w)])).toEqual([]));
     test('restarted with a pack full of food at the start', () =>
         expect(play(pass, start(Array.from({ length: 28 }, () => 'shark'))).stuck).toBeUndefined());
+    test('restarted with every slot taken', () => expect(stuck(w => [filled(restarted(w))])).toEqual([]));
     test('dead', () => expect(stuck(w => [dead(w)])).toEqual([]));
     test('each quest item lost', () => expect(stuck(w => eachLost(w, QUEST_ITEMS))).toEqual([]));
 });

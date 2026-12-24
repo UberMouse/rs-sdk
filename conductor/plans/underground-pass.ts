@@ -15,7 +15,7 @@ import { stageIs, stageIn, stageStale } from '@conductor/lib/quest-stage';
 import { exactName } from '@conductor/lib/util';
 import { topUp } from '@conductor/plans/lib/phases';
 import { heldId } from '@conductor/plans/lib/quest-facts';
-import { dressUp, eatUp, kitRoom } from '@conductor/plans/lib/quest-moves';
+import { dressUp, eatUp, keepSlot, kitRoom } from '@conductor/plans/lib/quest-moves';
 import {
     all,
     any,
@@ -649,6 +649,8 @@ export default questSteps(ID, {
         // --- in the Pass ---
         wieldBest('wield', MELEE, [inside, not(at('bridge')), not(altarNext), not(ibanDead)], { retry: 2 }),
         eatUp('eat', FOOD, 40, 60, [inside, not(at('bridge')), not(inCombat)]),
+        // the paladins' beat makes its own room, and leaves a hurt bot its fish
+        ...keepSlot('slot', FOOD, [inside, not(ibanDead), not(places.paladins)]),
         op('leave-witch', 'Door', 'Open', undefined, [inHouse, hasDoll], { on: [2158, 4566], retry: 4 }),
         raw(c =>
             phase(pass, v => walkTo(PLACES[tale.placeOf(v)!]), {

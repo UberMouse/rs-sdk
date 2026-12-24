@@ -1,6 +1,8 @@
 // Steps that several quests take the same way.
 import { phase, type PlanView } from '@conductor/lib/plan';
 import type { Intent } from '@conductor/lib/intents';
+import { isAttacked } from '@conductor/lib/interrupts';
+import { exactName } from '@conductor/lib/util';
 import { bankAt, F } from '@conductor/plans/lib/phases';
 import { praying } from '@conductor/plans/lib/quest-facts';
 import {
@@ -19,6 +21,7 @@ import {
     wieldBest,
 } from '@conductor/plans/lib/quest-steps';
 import eat from '@conductor/tasks/eat';
+import items from '@conductor/tasks/items';
 import prayerTask from '@conductor/tasks/prayer';
 import { TUTORIAL_FOOD } from '@conductor/plans/lib/named';
 import thieving from '@conductor/tasks/thieving';
@@ -105,3 +108,26 @@ export const eatUp = (name: string, food: readonly string[], below: number, to: 
             ...F(3),
         }),
     );
+
+/** A bite is worth eating once so many Hitpoints are gone; with fewer it is dropped. */
+const BITE_WORTH = 10;
+const hurt: Cond = v => v.hp.max - v.hp.current >= BITE_WORTH;
+/**
+ * A free slot where scripts give things: what finds none falls to the floor, or is not given. One of `food`, the first kind held,
+ * is eaten for it, or dropped by a bot that is not hurt.
+ */
+export const keepSlot = (name: string, food: readonly string[], when: If): Step[] => {
+    // under attack the scripts' clicks are refused too, and the runner leaves the fight first
+    const full = all(when, v => v.free === 0 && !isAttacked(v.state), any(...food));
+    const first = (v: PlanView) => food.find(f => v.inv(f) > 0)!;
+    return [
+        raw(c =>
+            phase(eat, v => ({ food: first(v), to: (v.hp.current + 1) / v.hp.max }), {
+                name: `${name}-eat`,
+                when: staged(c, full, hurt),
+                ...F(3),
+            }),
+        ),
+        task(name, items, v => ({ drop: [{ item: exactName(first(v)).source, count: 1 }] }), full, { retry: 3 }),
+    ];
+};
