@@ -111,17 +111,21 @@ function driverOn(fake: FakeSdk, stallMs = 1000) {
     return new LiveDriver(fake as unknown as BotSDK, sinks(), stallMs);
 }
 
-/** The timer `midTick` sets on a driver that saw `ticks` ticks of `tickMs`, `since` ms after the last. */
-async function hold(tickMs: number, ticks: number, since: number, recorder?: Recorder) {
+/** The timer `midTick` sets on a driver that saw `ticks` ticks of `tickMs`, `since` ms after the last; `newRun`: on the next run's. */
+async function hold(tickMs: number, ticks: number, since: number, recorder?: Recorder, newRun = false) {
     let now = 1000;
     const clock = spyOn(performance, 'now').mockImplementation(() => now);
     const fake = new FakeSdk();
-    const d = new LiveDriver(fake as unknown as BotSDK, sinks(), 1000, recorder);
+    let d = new LiveDriver(fake as unknown as BotSDK, sinks(), 1000, recorder);
     for (let t = 1; t <= ticks; t++) {
         now += tickMs;
         fake.publish(worldState(t));
     }
     now += since;
+    if (newRun) {
+        d.close();
+        d = driverOn(fake);
+    }
     const timers = spyOn(globalThis, 'setTimeout').mockImplementation(((f: () => void) => f()) as never);
     await d.midTick();
     const asked = timers.mock.calls.map(c => c[1]);
@@ -156,6 +160,38 @@ describe('LiveDriver', () => {
 
         test('holds no longer than 250 ms when the last ticks were slow', async () => {
             expect(await hold(1200, 8, 0)).toEqual([250]);
+        });
+
+        test("a run's first beat waits too: the bot's ticks are known from the run before", async () => {
+            expect(await hold(400, 8, 3, undefined, true)).toEqual([197]);
+        });
+
+        test('a new game client counts from 0: the clock starts afresh and holds again once it knows the tick', async () => {
+            let now = 1000;
+            const clock = spyOn(performance, 'now').mockImplementation(() => now);
+            const fake = new FakeSdk();
+            const publish = (tick: number) => {
+                now += 400;
+                fake.publish(worldState(tick));
+            };
+            const before = driverOn(fake);
+            for (let t = 9000; t <= 9008; t++) publish(t);
+            before.close();
+            now += 60_000;
+            fake.publish(worldState(0));
+            const d = driverOn(fake);
+            const timers = spyOn(globalThis, 'setTimeout').mockImplementation(((f: () => void) => f()) as never);
+            const held: boolean[] = [];
+            for (let t = 1; t <= 6; t++) {
+                publish(t);
+                held.push(await d.midTick());
+            }
+            const asked = timers.mock.calls.map(c => c[1]);
+            timers.mockRestore();
+            clock.mockRestore();
+            d.close();
+            expect(held).toEqual([false, false, false, false, true, true]);
+            expect(asked).toEqual([200, 200]);
         });
 
         test('the end of a hold is recorded, and nothing when there was none', async () => {
@@ -230,11 +266,11 @@ describe('LiveDriver', () => {
     test('close rejects a pending caller and stops listening to the SDK', async () => {
         const fake = new FakeSdk();
         const d = driverOn(fake);
-        expect(fake.listeners).toEqual({ state: 3, connection: 2 });
+        expect(fake.listeners).toEqual({ state: 4, connection: 2 });
         const pending = d.nextTick();
         d.close();
         await expect(pending).rejects.toThrow('driver closed');
-        expect(fake.listeners).toEqual({ state: 2, connection: 1 });
+        expect(fake.listeners).toEqual({ state: 3, connection: 1 });
     });
 
     test('a closed driver refuses send and scan without reaching the SDK', async () => {
