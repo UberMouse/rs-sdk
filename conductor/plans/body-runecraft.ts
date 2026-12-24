@@ -298,7 +298,7 @@ export function runecraftPlan({
                         .filter(r => v.inv(r.name) < r.count)
                         .map(r => ({ item: r.name, count: r.count - v.inv(r.name) })),
                 }),
-                { name: 'foot-kit', when: v => between(v) && afoot(v) && footKit(v), obtains: ['Rune pickaxe'] },
+                { name: 'foot-kit', when: v => between(v) && afoot(v) && footKit(v), obtains: [PICK] },
             ),
             phase(
                 essenceMine,
