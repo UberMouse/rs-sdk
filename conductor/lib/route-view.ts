@@ -95,6 +95,7 @@ const VIEW_KEYS = Object.keys({
     outpaced: 1,
     workedAt: 1,
     crowdAt: 1,
+    running: 1,
 } satisfies Record<keyof PlanView, 1>);
 
 /** The PlanView members a predicate's source text names as words: every branch, but not what a helper reads. */
