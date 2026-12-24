@@ -11,9 +11,9 @@ const isUnmeasured = (line: string): boolean => /^WATCHDOG \S+ unmeasured /.test
 
 /**
  * The report of a leg that got nowhere: it died, or played and earned none of the XP it is for. One that was refused its start is
- * no such, nor one at a dead end the route goes on after.
+ * no such, nor one at a dead end the route goes on after, or fetches for and plays on (LEG_REFILL).
  */
-const gotNowhere = (line: string): boolean =>
+export const gotNowhere = (line: string): boolean =>
     / ENDED SHORT: (?!0 ticks)/.test(line) &&
     !/; (plan-(needs|requires)|planned dead end)\b/.test(line) &&
     /, none of its XP made|[;:] (died|deaths)\b/.test(line);

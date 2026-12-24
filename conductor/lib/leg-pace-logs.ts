@@ -42,7 +42,7 @@ const firstXp = (phaseLogFile: string): Record<string, number> | undefined => {
 };
 
 /** Lines worth parsing: a plan's log holds megabytes of selections. */
-const WANTED = /"type":"(start|source|phase-start|phase-end|slayer|watchdog|result|leg-met)"/;
+const WANTED = /"type":"(start|source|phase-start|phase-end|slayer|watchdog|result|leg-met|leg-refill)"/;
 export const paceEvents = (text: string): LogEvent[] =>
     parseEvents(
         text

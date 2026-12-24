@@ -158,6 +158,31 @@ describe('a trip from outside the Wilderness', () => {
         expect(result).toMatchObject({ ranOut: true, deadEnd: 'no-food' });
         expect(runs).toEqual([]);
     });
+    test('that dead end holds outside the Wilderness only: in there the bones go on', () => {
+        const few = seen({ food: 1 });
+        few.bank = () => 0;
+        expect([plan.deadEnds!['no-food']!(few), plan.deadEnds!['no-food']!(outside({ food: 1 }, 0))]).toEqual([
+            false,
+            true,
+        ]);
+    });
+    test('hurt, with as little banked as a trip takes: what it eats of it leaves too little, and the end is no-food', async () => {
+        // the first sight of the bank is after two of its ten were eaten
+        const booth = { options: ['Bank', 'Collect'] };
+        const { result } = await replay({
+            bank: undefined,
+            timeline: world()
+                .player({ at: { x: 3094, z: 3492 }, hp: 60, maxHp: 99 })
+                .skill('Prayer', 92)
+                .skill('Hitpoints', 99)
+                .loc('Bank booth', 3096, 3492, booth)
+                .inv('Tuna', 8, eaten(361))
+                .bank([{ name: 'Coins', count: 5 }])
+                .series(6),
+        });
+        expect(result).toMatchObject({ deadEnd: 'no-food' });
+        expect(result.code).not.toBe('plan-needs');
+    });
     test('out there already it goes on with what it has: the task walks out by itself', () => {
         expect(picked(seen({ food: 1, hp: 50 }))).toBe('bones');
     });

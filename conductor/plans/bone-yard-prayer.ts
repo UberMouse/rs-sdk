@@ -171,7 +171,8 @@ export const boneYard = (name: string, goal: (v: PlanView) => boolean) =>
         description:
             'Prayer from the bones lying at the Wilderness Bone Yard (level 26-29), food from Edgeville; wears nothing and carries only food. ' +
             `Skeletons there attack at any combat level: needs Hitpoints ${MIN_HITPOINTS}. A death ends the plan; start it again.`,
-        bankNeeds: [{ item: FOOD, count: MIN_FOOD, label: 'food for the Bone Yard' }],
+        // optional: a bank short of it is the dead end `no-food`, which the route mends, where a need not met ends the plan under no name
+        bankNeeds: [{ item: FOOD, count: MIN_FOOD, label: 'food for the Bone Yard', optional: true }],
         until: goal,
         deadEnds: { crowded, 'no-food': noFood },
         maxIdlePhases: MAX_LAPS,

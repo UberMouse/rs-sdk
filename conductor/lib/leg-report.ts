@@ -1,5 +1,6 @@
 // The report of a route leg that has ended: how far it is over its figure (lib/leg-pace.ts), and where the difference went. Not
 // an alarm by itself: the leg is over, and what it says is for the next run (wake.ts has those that got nowhere wake). Pure; leg-report-logs.ts reads the files.
+import { LEG_REFILL } from './runs';
 import { type LogEvent, phasesOf, xpGainedOf } from './run-logs';
 import { type LegPace, legFigure, type Mark, PACE_REFERENCE, type PaceReference, ticksOn } from './leg-pace';
 import { BANK_TASKS, IDLE_TASKS, TRAVEL_TASKS } from './time-share';
@@ -60,6 +61,8 @@ export function troubleOf(events: readonly LogEvent[], outcome?: LegOutcome): st
     if (!outcome && String(r?.reason).startsWith('killed by ')) return null;
     const code = outcome?.code ?? r?.code;
     const what = r?.deadEnd ? `dead end ${String(r.deadEnd)}` : code ? String(code) : status;
+    // the route has fetched what it was short of, and plays on
+    if (r?.deadEnd && events.some(e => e.type === LEG_REFILL)) return `planned ${what}`;
     const last = events.findLast(e => e.type === 'phase-end');
     if (!last || last.status === 'done') return what;
     const phases = phasesOf(events);
@@ -134,8 +137,9 @@ export interface EndedLeg {
     /** The account's XP when the first of them began and when the last ended. */
     from: Mark;
     to: Mark;
-    /** The account's XP when the last one began. */
+    /** The account's XP when the last one began, and when the one before it did (`from` without one). */
     last: Mark;
+    before: Mark;
     /** Ticks the run waited, or played other legs, between the tries. */
     between: number;
     reference?: PaceReference;
@@ -161,11 +165,11 @@ export function legReport(e: EndedLeg): string | null {
     // an earlier try's XP is no credit for one that ended short with none
     const idle = trouble !== null && !made(e.last, e.to);
     // the same trouble again is said once more, by the try that takes the leg over its figure, or the one that makes no XP where
-    // those before it did; a death every time
+    // the try just before it did; a death every time
     if (
         trouble !== null &&
         !/^(died|deaths)\b/.test(trouble) &&
-        !(idle && made(e.from, e.last)) &&
+        !(idle && made(e.before, e.last)) &&
         e.tries.slice(0, -1).some(t => t.trouble === trouble)
     ) {
         const then = ref.length > 0 ? legFigure(e.leg, ref, e.from, e.last).ticks : 0;

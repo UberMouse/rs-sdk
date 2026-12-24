@@ -59,6 +59,11 @@ export const LEG_MET = 'leg-met';
 export const appendLegMet = (file: string, now: number = Date.now()): void =>
     appendFileSync(file, `${JSON.stringify({ t: now, type: LEG_MET })}\n`);
 
+/** The event of a plan run that ended short of what a prep of its leg brings: the route fetches it and plays the leg on. */
+export const LEG_REFILL = 'leg-refill';
+export const appendLegRefill = (file: string, now: number = Date.now()): void =>
+    appendFileSync(file, `${JSON.stringify({ t: now, type: LEG_REFILL })}\n`);
+
 /** The fields stats and the conductor read; anything else on a result line is trusted to follow the TaskResult shape. */
 function isTimedResult(e: unknown): e is TimedResult {
     if (!e || typeof e !== 'object') return false;
