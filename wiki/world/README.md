@@ -17,11 +17,24 @@ Generated from `server/content` at `97430d7ed64d5f53e6ab0d7b1dd2c4eb31c97182`: 2
 `wiki/world.json` and every page in `wiki/places/`, `wiki/resources/`, `wiki/services/` and `wiki/training/`
 are written by `bun run world` (`wiki/world/build.ts`) from `server/content`, the curated areas and the curated
 methods (`wiki/world/methods.ts`); then, from the world it just built, the npc, shop and item pages in `wiki/npcs/`,
-`wiki/shops/` and `wiki/items/` (and their sections of `wiki/README.md` when it exists). All are committed with
-the code. Never edit them by hand: the next build overwrites the edit, and `bun wiki/world/build.ts --check` (part
-of `bun run verify:conductor`) fails while a page differs from a fresh build, is missing, or is an extra `.md` in
+`wiki/shops/` and `wiki/items/`. All are committed with the code. Never edit them by hand: the next build overwrites
+the edit, and `bun wiki/world/build.ts --check` (part of `bun run verify:conductor`) fails while a page differs from a fresh build, is missing, or is an extra `.md` in
 one of those seven folders. The build also deletes pages it no longer renders from them (a folder's `README.md`
 aside in the last three).
+
+The build is five steps, each in its own files:
+
+| Step | Where | What |
+| --- | --- | --- |
+| read | `sources/read.ts` `readSources` | every game file once, one reader per format (`sources/configs.ts`, `packs.ts`, `maps.ts`, `triggers.ts`, ...); the steps after it read no game file, but for the few files the crossing model and the quest facts read themselves |
+| model | `build-world.ts` `buildWorld` | the World, in stages: features, ways, the fill from spawn, sites, methods; `sources/*.ts` derive, `areas.ts`, `gates.ts`, `gate-list.ts`, `methods.ts` and `allow.ts` are kept by hand |
+| check | `checks.ts`, `report.ts` `failed` | what is wrong or unreviewed, printed by `report-text.ts`; `unreached.ts` is the to-do list |
+| render | `render.ts` and `render/`, `wiki/generate-*.ts`, `quest-facts/build.ts`, `serialize.ts` | each file as text |
+| write or compare | `build.ts` | the command: writes them, or with `--check` compares |
+
+`conductor/` imports the data and its queries, not the build: `load.ts`, `query.ts`, `types.ts`, `site-key.ts`,
+`area-resolve.ts`, `requirements.ts`, `distance.ts`, `reach.ts`, `place.ts`, `collision.ts`, the readers in `sources/`, the
+model in `model/`, and `quest-facts/match.ts` and `types.ts`. A change to what those export is a change to conductor.
 
 A site's stand tile is the first candidate a walk reaches with no requirement, else the first it reaches at all
 (`SiteOptions.free`): a sandbar behind a key is no stand when a free tile exists. A fishing site's candidates are
@@ -31,8 +44,9 @@ not across a wall: a diagonal would count only beside an open tile), nearest
 the centre of their cover, so a pool spawned at one end of its enum stands by the middle; its nearest sinks are
 priced from that stand.
 
-`wiki/quest-facts/` is generated and checked the same way (`quest-facts/build.ts`; the types, with what each field
-means, are `quest-facts/types.ts`). `<quest>.json` says what the scripts let move the quest: its stages by constant
+`wiki/quest-facts/` holds the quest facts; the code that reads them out of the quest scripts is this folder's
+`wiki/world/quest-facts/`. They are generated and checked the same way (`quest-facts/build.ts`; the types, with what
+each field means, are `quest-facts/types.ts`). `<quest>.json` says what the scripts let move the quest: its stages by constant
 name, every act that writes the stage (from, to, the answers in order, what it needs, takes, gives and spawns, the
 script line), the acts that set the flags those ask about, where the quest's own items come from, and what its
 journal prints at each stage. What the reader could not follow is in `notRead`, with why; conditions it could not
@@ -64,10 +78,7 @@ outside it, and a wide one costs only a few tiles of walking.
 `npcSpawns` in world.json clusters every placed npc's spawns the same way, per config, whether or
 not a feature kind takes it. The npc pages (`wiki/generate-npcs.ts`) read their Locations from it
 and from the sites, and the shop pages (`wiki/generate-shops.ts`) their Coordinates from the shop
-sites; the item pages (`wiki/generate-items.ts`) read their drops from the npc pages. `bun run world`
-runs the three in that order on the world in memory, so a check sees fresh pages. Run alone
-(`bun wiki/generate-<x>.ts`), npcs and shops refuse a world.json built from other game data, and items
-reads the npc pages on disk.
+sites; the item pages (`wiki/generate-items.ts`) list the drops the npc pages do, handed over as data.
 
 Each cluster, and each site whose features are all npcs (a pickpocket or npc site, not a bank whose booths
 are locs), says how its npcs move (`sources/npc-movement.ts`, from the `.npc` configs and the engine's
@@ -119,7 +130,7 @@ Nearest bank column (`none` when no bank is reached that way).
 
 Where the ways come from: connectors (stairs, ladders, trapdoors, manholes, gangplanks) are read from
 `scripts/ladders+stairs/` (`sources/connectors.ts`); gates from the scan of the scripts' door and gate triggers
-(`sources/gate-scan.ts`), each confirmed or rejected in `gate-list.ts` (exported by `gates.ts`); transports
+(`sources/gate-scan.ts`, whose header lists its parts), each confirmed or rejected in `gate-list.ts` (exported by `gates.ts`); transports
 (ships, carts, sleds) from the sail scripts (`sources/transports.ts`) plus `CURATED_TRANSPORTS` in `gates.ts` (the
 Miscellania longship among them, whose own sail proc sets no journey); scripted crossings from the loc op moves no
 gate row makes (`deriveScriptedMoves` in `sources/gate-landings.ts`, below); teleports to a dbrow's coords from
