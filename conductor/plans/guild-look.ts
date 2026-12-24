@@ -23,6 +23,8 @@ export default definePlan({
     description: "The Magic Guild's Staff of fire, what Nature runes the coins pay for, and a look at how many it has",
     requires: { 'Magic 66+ (the Guild door)': v => v.level('Magic') >= 66 },
     until: v => ownsStaff(v) && looked(v),
+    // short of the staff's price the look is all it comes for
+    kit: [{ item: 'Coins', count: 1, optional: true }],
     // Two on the shelf, one back in 1,000 ticks: the loop asks again, with the coins unspent.
     deadEnds: { 'no-staff': v => asked(v) && !ownsStaff(v) },
     progress: v => `${v.coins}|${owned(v, NATURE)}`,
