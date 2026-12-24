@@ -219,13 +219,14 @@ const lone = (ctx: Ctx, g: GroundItem) =>
     g.count <= 1 && ctx.state().groundItems.filter(o => o.id === g.id && o.x === g.x && o.z === g.z).length === 1;
 
 /**
- * An item the run may take: with `tiles` a lone one on one of them; with `wilderness` a lone one on a spawn tile;
+ * An item the run may take: with `tiles` a lone one on one of them; with `wilderness` a lone one on a spawn tile, or `own`;
  * else any that is not, or may not be, another player's.
  */
 function takeable(ctx: Ctx, want: Want, g: GroundItem): boolean {
     if (!mayTake(ctx.state(), g) || (want.own && g.origin !== 'own')) return false;
     if (want.tiles && !(want.tiles.some(t => t.x === g.x && t.z === g.z) && lone(ctx, g))) return false;
-    return !ctx.params.wilderness || (g.count <= 1 && !!ctx.memory.spawnTiles?.has(tileKey(g.x, g.z)));
+    // What the server lays for this player alone needs no spawn tile to vouch for it.
+    return want.own || !ctx.params.wilderness || (g.count <= 1 && !!ctx.memory.spawnTiles?.has(tileKey(g.x, g.z)));
 }
 
 /** One more cast would leave too few runes for the way out, which there are enough for now. */

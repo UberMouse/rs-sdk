@@ -120,6 +120,23 @@ describe('pickup: picking up', () => {
         expect(r.result.reason).toContain('is left: not laid for the bot');
     });
 
+    test('in the Wilderness takes `own` ones where nothing spawns', async () => {
+        const at = { x: 3088, z: 9941 };
+        const den = world()
+            .player({ at: { x: 3088, z: 9940, level: 0 } })
+            .inv('Lobster', 5, { id: 379 });
+        const items = [{ item: 'Bones', id: 281, own: true, count: 1 }] as const;
+        const run = (origin: 'own' | 'public') =>
+            simulate(pickup, {
+                params: { area: { ...at, radius: 5 }, items, maxWaitTicks: 25, wilderness: true },
+                timeline: den
+                    .ground('Bones', at.x, at.z, 1, { id: 281, origin })
+                    .series(10, (w, i) => (i >= 4 && origin === 'own' ? den.inv('Bones', 1, { id: 281 }).tick(i) : w)),
+            });
+        expect((await run('own')).result.status).toBe('done');
+        expect((await run('public')).sends).toEqual([]);
+    });
+
     test('with `id` takes that kind of a name others share, whatever of the name is held', async () => {
         const items = [{ item: 'Bones', id: 281, own: true, count: 1 }] as const;
         const lying = inside

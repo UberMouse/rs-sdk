@@ -4,6 +4,7 @@
 import { prayerIndex } from '../../actions/prayer';
 import { configId, objInfo } from '../../lib/packs';
 import type { PlanDef } from '../../lib/plan';
+import { isInWilderness } from '../../lib/wilderness';
 import { viewOf } from '../view';
 import { world } from '../world';
 
@@ -47,6 +48,8 @@ export interface PaperQuest<B> {
     /** By phase name; `-go` walks and the journal are played by the harness. */
     acts: Record<string, Act<B>>;
     npcs?(w: Paper<B>): Npc[];
+    /** What stands in view that the plan reads: a gate, by the option it shows. */
+    locs?(w: Paper<B>): { name: string; at: Tile; options: string[] }[];
     dialogOpen?(w: Paper<B>): boolean;
     body?(w: Paper<B>): { hp?: number; maxHp?: number; prayer?: number };
     /** Throws where the walk from `w.at` to `to` has no way. */
@@ -171,6 +174,7 @@ export function viewAt<B>(q: PaperQuest<B>, w: Paper<B>) {
     });
     if (w.attacked) base = base.npc('Attacker', x, z + 1, { attacking: true });
     for (const n of q.npcs?.(w) ?? []) base = base.npc(n.name, n.at?.[0] ?? x + 1, n.at?.[1] ?? z, { maxHp: n.maxHp });
+    for (const l of q.locs?.(w) ?? []) base = base.loc(l.name, l.at[0], l.at[1], { options: l.options });
     if (q.dialogOpen?.(w)) base = base.dialog({ text: 'go on', options: [] });
     const state = base.build();
     state.inventory = items(w.pack) as typeof state.inventory;
@@ -243,7 +247,13 @@ export function play<B>(q: PaperQuest<B>, from: Paper<B>): Played<B> {
         const params = (typeof phase.params === 'function' ? phase.params(v) : phase.params) as Params;
         const act: Act<B> | undefined =
             q.acts[name] ??
-            (phase.task?.name === 'journal' ? x => void (x.run.journal = q.journal(x)) : undefined) ??
+            (phase.task?.name === 'journal'
+                ? x => {
+                      if (isInWilderness(x.at[2] ?? 0, x.at[0], x.at[1]))
+                          throw new Error('no journal is read in the Wilderness');
+                      x.run.journal = q.journal(x);
+                  }
+                : undefined) ??
             (phase.task?.name === 'prayer' ? pray : undefined) ??
             (phase.task?.name === 'travel' ? (x, p) => walk(q, x, p.to as never) : undefined);
         if (!act) return end(`${name} has no act on paper`);

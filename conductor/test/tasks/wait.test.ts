@@ -30,6 +30,7 @@ describe('wait', () => {
             orFail: false,
             handOver: false,
             inFight: false,
+            wilderness: false,
         });
     });
 
@@ -63,6 +64,16 @@ describe('wait', () => {
         const run = (inFight: boolean) => simulate(wait, { params: { ticks: 3, inFight }, timeline: hit });
         expect((await run(true)).result).toMatchObject({ status: 'done', reason: 'wait: waited 3 ticks' });
         expect((await run(false)).result).toMatchObject({ status: 'failed', code: 'under-attack' });
+    });
+
+    test('in the Wilderness it waits only with `wilderness`', async () => {
+        const timeline = world()
+            .player({ at: { x: 3090, z: 9947, level: 0 } })
+            .series(1);
+        const plain = await simulate(wait, { params: { ticks: 3 }, timeline });
+        expect(plain.result).toMatchObject({ status: 'failed', reason: expect.stringMatching(/wilderness/i) });
+        const r = await simulate(wait, { params: { ticks: 3, wilderness: true }, timeline });
+        expect(r.result).toMatchObject({ status: 'done', reason: 'wait: waited 3 ticks' });
     });
 
     test('the death guard still ends a wait', async () => {

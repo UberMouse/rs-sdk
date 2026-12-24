@@ -7,6 +7,7 @@ import { attackPrayers } from '@conductor/lib/attack-prayers';
 import { retryUnhurt } from '@conductor/lib/on-fail';
 import { type Intent, isIntent, type ItemSpec, toWield } from '@conductor/lib/intents';
 import { isAttacked } from '@conductor/lib/interrupts';
+import { standsInWilderness } from '@conductor/lib/wilderness';
 import { journalReadBlocker } from '@conductor/lib/journal-memory';
 import type { FLICK_PRAYERS } from '@conductor/lib/prayer-flick';
 import { type Phase, type PlanDef, phase, type PlanView, type Predicate } from '@conductor/lib/plan';
@@ -407,14 +408,16 @@ type LocO = O & {
     flick?: ProtectionPrayer;
     ignoreHits?: boolean;
     handOver?: boolean;
+    wilderness?: boolean;
 };
 const locExtra = (x: LocO) =>
-    x.on || x.ch || x.expect || x.unreachable || x.escape || x.flick || x.ignoreHits || x.handOver
+    x.on || x.ch || x.expect || x.unreachable || x.escape || x.flick || x.ignoreHits || x.handOver || x.wilderness
         ? {
               ...(x.on ? { tile: tl(x.on) } : {}),
               ...(x.ch ? { choices: x.ch } : {}),
               ...(x.expect ? { expect: x.expect } : {}),
               ...(x.unreachable ? { unreachable: true } : {}),
+              ...(x.wilderness ? { wilderness: true } : {}),
               ...(x.escape ? { escape: true } : {}),
               ...(x.flick ? { flick: x.flick } : {}),
               ...(x.ignoreHits ? { ignoreHits: true } : {}),
@@ -783,6 +786,8 @@ export const readJournal = (id: string, begin: string): Step =>
             v => journalReadBlocker(v.state) === null,
             // Not the bare combat flag: it stays up well after a fight, and nothing else may be left to run.
             not(v => isAttacked(v.state)),
+            // The engine ends the read there; two such would leave none for when the bot is out of it.
+            not(v => standsInWilderness(v.state)),
         ],
         { skip: 6 },
     );
