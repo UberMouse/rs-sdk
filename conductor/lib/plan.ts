@@ -381,6 +381,12 @@ export interface PlanDef {
      * `plan requires <key>`. A `when` on every phase would refuse the same, but as `no phase applies`.
      */
     requires?: Record<string, Predicate>;
+    /**
+     * What it is short of and no phase of it can fetch, all of it at once and each with where it comes from: checked with
+     * `requires`, and any ends the plan `failed` with `plan needs <a>, <b>`. For a plan that a death set back, whose needs
+     * (`needsUnless`) are not checked any more. Empty while the bank was not seen.
+     */
+    lacks?: (v: PlanView) => readonly string[];
     /** `onFail` and `maxFails` for every phase that sets none of its own. */
     defaults?: Pick<Phase, 'onFail' | 'maxFails'>;
     /**

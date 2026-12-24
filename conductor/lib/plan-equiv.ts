@@ -112,6 +112,8 @@ const PLAN_FIELDS = {
     mayLogOut: 'holds',
     progress: 'answers',
     requires: 'named',
+    lacks: 'answers',
+
     alerts: 'named',
     deadEnds: 'named',
     defaults: 'defaulted',
@@ -379,6 +381,7 @@ const decider = (seenChosen: Set<string>): Judge => {
         return new Map([
             ['until', String(over)],
             ['requires', outcome(() => Object.entries(def.requires ?? {}).find(([, f]) => !f(v))?.[0], false)],
+            ['lacks', outcome(() => def.lacks?.(v).join(', ') || undefined, false)],
             ['deadEnd', outcome(() => Object.entries(def.deadEnds ?? {}).find(([, f]) => f(v))?.[0], false)],
             ...Object.entries(def.alerts ?? {}).map(
                 ([name, f]) => [`alert "${name}"`, outcome(() => f(v), true)] as const,

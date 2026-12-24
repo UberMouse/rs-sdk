@@ -88,6 +88,30 @@ describe('needs', () => {
     });
 });
 
+const lacking = (lacks: () => readonly string[]) =>
+    definePlan({ name: 'test-plan', phases: [phase(train, {})], lacks, until: v => v.runs('train') > 0 });
+describe('lacks', () => {
+    test('all it is short of ends the plan at once, before a phase is chosen', async () => {
+        const r = await sim(
+            lacking(() => ['Candle (a shop)', 'Rope (Ned)']),
+            { timeline: [BASE.build()] },
+        );
+        expect(r.result).toMatchObject({
+            status: 'failed',
+            code: 'plan-needs',
+            reason: 'plan needs Candle (a shop), Rope (Ned)',
+        });
+        expect(r.runs).toEqual([]);
+    });
+    test('short of nothing, the plan goes on', async () => {
+        const r = await sim(
+            lacking(() => []),
+            { timeline: BASE.series(10, w => w) },
+        );
+        expect(r.result.status).toBe('done');
+    });
+});
+
 const opened = (items: { name: string; count: number; id?: number }[], base = BASE) =>
     base.series(10, (w, i) => (i === 2 || i === 3 ? w.bank(items) : w));
 

@@ -1,7 +1,8 @@
 // One adult blue dragon of the Taverley Dungeon for its Dragon bones, which Toban wants (Watchtower), and up to the surface again:
 // lesser demons stand by the gate and attack whoever stops there.
 // With the Dragonfire shield worn a breath takes at most 5, and Protect from Melee stops every bite: no food was eaten in the
-// measured fights. The Dusty key comes from the plan `dusty-key`; the shield from Dragon Slayer.
+// measured fights. A route plays `dusty-key` for the key and visits Duke Horacio for the shield (Dragon Slayer) before this plan,
+// and again after a death: it refuses to start without both.
 import { FOODS } from '@conductor/lib/food';
 import { retryUnhurt } from '@conductor/lib/on-fail';
 import { definePlan, levelAtLeast, phase } from '@conductor/lib/plan';

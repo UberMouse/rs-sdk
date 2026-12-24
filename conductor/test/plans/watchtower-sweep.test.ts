@@ -26,6 +26,7 @@ import {
     stuckFrom,
     take,
     type Tile,
+    viewAt,
 } from './paper-quest';
 
 // ---- the content ----
@@ -127,6 +128,8 @@ interface Bits {
     /** The mad skavid waits for an answer. */
     asked: string;
     banked: string[];
+    /** Kit the bank has none of. */
+    short: string[];
     sawBank: boolean;
     praying: string[];
 }
@@ -294,7 +297,9 @@ const TALK: Record<string, Act> = {
             add(w, CRYSTALS[1]!);
             b.stage = 7;
         } else if (b.stage >= 7) {
-            if (choose(p.choices, ["But I've lost it!"]) === 0 && !has(w, CRYSTALS[1]!)) add(w, CRYSTALS[1]!);
+            if (choose(p.choices, ["But I've lost it!"]) !== 0) return;
+            // not a word when it lies in the bank
+            if (!has(w, CRYSTALS[1]!) && !b.banked.includes(CRYSTALS[1]!)) add(w, CRYSTALS[1]!);
         } else {
             if (b.words.length < 5) throw new Error('You cannot communicate with the skavid.');
             b.asked = ['Ar cur...', 'Bidith ig...', 'Cur tanath...'][w.run.tick % 3]!;
@@ -394,8 +399,8 @@ const LOC: Record<string, Act> = {
     enclavecave: w => to(w, landing('enclavecave')),
     rock_of_dalgroth: w => {
         if (w.bits.kills < 6) throw new Error("I can't touch it...");
-        if (has(w, CRYSTALS[3]!) || w.bits.banked.includes(CRYSTALS[3]!))
-            throw new Error('I already have this crystal');
+        if (has(w, CRYSTALS[3]!)) throw new Error('I already have this crystal');
+        if (w.bits.banked.includes(CRYSTALS[3]!)) return hear(w, 'I already have this crystal in the bank.');
         if (!w.pack.concat(w.worn).includes('rune_pickaxe')) throw new Error('You do not have a pickaxe');
         add(w, CRYSTALS[3]!);
     },
@@ -463,6 +468,9 @@ const GEAR: Record<string, string> = {
     Swordfish: 'swordfish',
 };
 const shown = (entry: string) => objInfo(entry.split(':')[0]!)!.name;
+/** What the bank holds of an item, by name: the kit without end, less what a death's second kit is short of. */
+const inBank = (w: W, item: string) =>
+    w.bits.banked.filter(e => shown(e) === item).length + (GEAR[item] && !w.bits.short.includes(item) ? 100 : 0);
 const kept = (entry: string, keep: unknown[]) =>
     keep.some(k =>
         typeof k === 'string'
@@ -473,18 +481,22 @@ const bank: Act = (w, p) => {
     w.bits.sawBank = true;
     if (p.depositAllExcept) {
         const out = w.pack.filter(e => !kept(e, p.depositAllExcept as unknown[]));
-        w.bits.banked = [...w.bits.banked, ...out.filter(e => CRYSTALS.includes(e))];
+        w.bits.banked = [...w.bits.banked, ...out];
         w.pack = w.pack.filter(e => !out.includes(e));
     }
     for (const ask of (p.withdraw ?? []) as Params[]) {
-        if (ask.item === 'Crystal') {
-            const c = w.bits.banked.shift();
-            if (c) add(w, c);
-            continue;
+        // by name, over every row that has it
+        let got = 0;
+        for (let i = 0; i < (ask.count ?? 1); i++) {
+            const at = w.bits.banked.findIndex(e => shown(e) === ask.item);
+            if (at < 0) break;
+            add(w, ...w.bits.banked.splice(at, 1));
+            got++;
         }
+        if (got === (ask.count ?? 1)) continue;
         const obj = ask.item ? GEAR[ask.item as string] : ask.best === 'pickaxe' ? 'rune_pickaxe' : 'rune_scimitar';
-        if (!obj) {
-            if (ask.upTo) continue;
+        if (!obj || !inBank(w, ask.item ?? 'Swordfish')) {
+            if (ask.upTo || (ask.item && has(w, obj ?? ''))) continue;
             throw new Error(`the bank has no ${ask.item}`);
         }
         const [n, held] = [ask.count ?? 1, count(w, obj)];
@@ -533,6 +545,8 @@ const generic: Record<string, Act> = {
     },
     combat: w => {
         if (w.bits.grew !== 1 || has(w, 'ogretooth')) throw new Error("You don't need to fight him now.");
+        // refused, and the fight goes on clicking
+        if (w.bits.banked.includes('ogretooth')) return;
         add(w, 'ogretooth');
         w.bits.foe = '';
     },
@@ -619,7 +633,7 @@ const watchtower: PaperQuest<Bits> = {
     body: w => ({ prayer: 83, praying: w.bits.praying }),
     dialogOpen: w => w.bits.asked !== '',
     attacked: w => w.bits.foe !== '',
-    bank: (w, item) => (item === 'Crystal' && w.bits.sawBank ? w.bits.banked.length : undefined),
+    bank: (w, item) => (w.bits.sawBank ? inBank(w, item) : undefined),
     // what fights him goes on fighting him; what the plan saw is forgotten
     logOut: w => {
         w.bits.asked = '';
@@ -674,6 +688,7 @@ const fresh = (): W =>
             foe: '',
             asked: '',
             banked: [],
+            short: [],
             sawBank: false,
             praying: [],
         },
@@ -711,6 +726,73 @@ describe('watchtower from every state of a run', () => {
     );
     test('dead, with nothing left', () => expect(stuck(w => [dead(watchtower, w)])).toEqual([]), 60_000);
     test('each item lost', () => expect(stuck(w => eachLost(watchtower, w, /^swordfish/))).toEqual([]), 60_000);
+    test(
+        'each item in the bank',
+        () =>
+            expect(
+                stuck(w =>
+                    // the bank is a walk away, and what is put off is put off out in the open
+                    w.at[1] > 9000 || (w.at[2] ?? 0) > 0
+                        ? []
+                        : [...new Set(w.pack)].map(i => {
+                              const next = restarted(watchtower, w);
+                              next.at = [2612, 3092, 0];
+                              next.bits.foe = '';
+                              next.bits.banked = next.pack.filter(e => e === i);
+                              next.pack = next.pack.filter(e => e !== i);
+                              return next;
+                          }),
+                ),
+            ).toEqual([]),
+        60_000,
+    );
+    test(
+        'the whole pack in the bank',
+        () =>
+            expect(
+                stuck(w => {
+                    const next = restarted(watchtower, w);
+                    next.at = [2612, 3092, 0];
+                    next.bits.foe = '';
+                    next.bits.banked = next.pack;
+                    next.pack = [];
+                    return [next];
+                }),
+            ).toEqual([]),
+        60_000,
+    );
+    test('a berry another player holds is put off until all else is done, and a third rope leads back to it', () => {
+        const w = fresh();
+        const { pickup } = generic;
+        let tries = 0;
+        const rival: PaperQuest<Bits> = {
+            ...watchtower,
+            acts: {
+                ...watchtower.acts,
+                berry: (x, p) => {
+                    if (tries++ < 3) throw new Error('waited 300 ticks for Jangerberries');
+                    pickup!(x, p);
+                },
+            },
+        };
+        const { stuck: why, path } = play(rival, w);
+        expect(why).toBeUndefined();
+        const [once, again] = path.flatMap((n, i) => (n === 'berry' ? [i] : []));
+        expect(path.slice(once, again)).toContain('explain');
+        expect(tries).toBe(4);
+    });
+    test('short of a second kit, all that is missing is named at once, with where it comes from', () => {
+        const w = dead(watchtower, whole.states.find(s => s.phase === 'gate2-first')!.world);
+        w.at = [2612, 3092, 0];
+        w.bits.short = ['Candle', 'Gold bar', 'Dragonfire shield'];
+        expect(plan.lacks!(viewAt(watchtower, w))).toEqual([]);
+        w.bits.sawBank = true;
+        expect(plan.lacks!(viewAt(watchtower, w))).toEqual([
+            'Gold bar (a gold ore smelted)',
+            'Candle (3 gp, Candle Shop, Catherby)',
+            'Dragonfire shield (Duke Horacio, Lumbridge)',
+        ]);
+    });
     test(
         'killed in the fight with Gorad and among the dragons',
         () =>

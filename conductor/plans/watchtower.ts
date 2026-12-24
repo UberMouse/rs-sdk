@@ -124,7 +124,8 @@ const spoke = any(fed, c2, saidPage(/speak a little skavid/), says(/found my way
 const mapped = any(spoke, 'Skavid map', did('riddle').some, says(/given a map by the guard/));
 const welcome = any(
     mapped,
-    did('relic-give').some,
+    inCity,
+    did('gate2-in').some,
     saidPage(/Welcome to Gu'Tanoth/),
     says(/gave the ogre relic to the north west guard/),
 );
@@ -184,19 +185,55 @@ const mixable = any(
         any(heldId(GUAM_BERRY), all(BERRY, any('Unfinished potion', all('Guam leaf', 'Vial of water')))),
     ),
 );
+/** Another player holds the berries: once tried for, they wait until all else is done, when a rope is left to come back on. */
+const putOff: Cond = v => ran('berry').some(v) && !explained(v) && v.inv('Rope') + (v.bank('Rope') ?? 0) > 0;
 const ropes = tally(v => {
     if (lost2(v)) return 1;
+    if (putOff(v) && c1(v)) return 0;
     if (grewHelped(v) && welcome(v)) return berryDue(v) || !c1(v) ? 1 : 0;
     return grewHelped(v) ? 0 : grewAsked(v) ? 1 : 2;
 });
 /** As the bank was last seen; undefined before that. */
 const bankCrystals = (v: PlanView) => v.bank('Crystal');
+const bankHasNone: Cond = v => bankCrystals(v) === 0;
+/** A crystal the bot was given is not in the pack, where the lever wants all four; which one the bank does not tell. */
+const crystalGone = any(all(grewHelped, not(c1)), all(spoke, not(c2)), all(shamansDead, any(not(c3), not(c4))));
+/**
+ * What the quest gave or was made for it, and lies in the bank after a leg put off halfway: the scripts count it there and
+ * give no second one, or it would be made again. The `sure` ones are looked for in a bank not seen yet; no walk is made for
+ * the others until one is seen there. (An `Unfinished potion` and a `Vial` are not told from others by name.)
+ */
+const LEFT: { item: string; count?: number; due: Cond; sure?: true }[] = [
+    { item: 'Crystal', count: 4, due: crystalGone, sure: true },
+    { item: 'Ogre tooth', due: all(grewAsked, not(grewHelped), '!Ogre tooth'), sure: true },
+    { item: 'Magic ogre potion', due: all(explained, not(armed)), sure: true },
+    { item: 'Potion', due: all(explained, not(brewed)) },
+    { item: 'Ground bat bones', due: all(not(brewed), '!Ground bat bones') },
+    { item: BERRY, due: berryDue },
+    { item: 'Finger nails', due: all(on, not(tribal), '!Finger nails') },
+    { item: 'Toban key', due: all(ogAsked, not(ogHelped), '!Toban key', '!Gold') },
+    { item: 'Gold', due: all(ogAsked, not(ogHelped), '!Gold') },
+    ...(['Relic part 1', 'Relic part 2', 'Relic part 3'] as const).map(p => ({
+        item: p,
+        due: all(tribal, not(relicMade), `!${p}`),
+    })),
+    { item: 'Ogre relic', due: all(tribal, not(welcome), '!Ogre relic') },
+    { item: 'Rock cake', due: all(not(cakeGiven), '!Rock cake') },
+    { item: 'Skavid map', due: all(mapDue, '!Skavid map') },
+    { item: 'Lit candle', due: all(cavesDue, not(lit)) },
+    { item: NIGHTSHADE, count: 2, due: all(spoke, shadeShort) },
+];
+const leftBehind = (v: PlanView) => LEFT.filter(l => l.due(v) && v.bank(l.item) !== 0);
+const worthAWalk: Cond = v => leftBehind(v).some(l => l.sure || v.bank(l.item) !== undefined);
+const upToOne = (item: string): Withdraw[] => [{ item, count: 1, upTo: true }];
 const KIT: [what: Withdraw[], lacks: Cond][] = [
     [[topUp('Coins', 100)], inv('Coins').lt(20)],
     [[topUp('Rope', 2)], v => v.inv('Rope') < ropes(v)],
     [one('Dragon bones'), all(not(tobanHelped), not(welcome), '!Dragon bones')],
-    // Whether he was paid is not in the journal: after a restart the guard is asked before a missing bar stops anything.
-    [[{ item: 'Gold bar', count: 1, upTo: true }], all(not(spoke), not(gate1Paid), '!Gold bar')],
+    // The guard is paid once the words are learnt. Whether he was is not in the journal: after a restart he is asked before a
+    // missing bar stops anything.
+    [one('Gold bar'), all(not(spoke), not(gate1Paid), v => !fluent(v) || gate1Asked(v), '!Gold bar')],
+    [upToOne('Gold bar'), all(not(spoke), not(gate1Paid), v => fluent(v) && !gate1Asked(v), '!Gold bar')],
     [one('Death rune'), all(not(mapped), '!Death rune')],
     [one('Candle'), all(cavesDue, not(lit), '!Candle')],
     [one('Tinderbox'), all(cavesDue, not(lit), '!Tinderbox')],
@@ -207,9 +244,6 @@ const KIT: [what: Withdraw[], lacks: Cond][] = [
     [[PICKAXE], all(not(c4), v => v.held(PICKAXE) === 0)],
     [one(SHIELD), all(not(all(c3, c4)), `!${SHIELD}`, not(worn(/^Dragonfire shield$/)))],
     [[WEAPON], all(not(grewHelped), not(welcome), v => v.held(WEAPON) === 0)],
-    // Crystals in the bank, seen empty of them before the robe is gone for: it gives none while one lies there. All four are
-    // called Crystal, and a visit takes one kind.
-    [[{ item: 'Crystal', count: 4, upTo: true }], all(shamansDead, not(c3), v => bankCrystals(v) !== 0)],
 ];
 /** What stays in the pack at a bank visit made on the way: all the quest gave or still uses. */
 const KEEP = [
@@ -250,13 +284,33 @@ const KEEP = [
     WEAPON,
 ];
 const lacking = (v: PlanView) => KIT.flatMap(([what, lacks]) => (lacks(v) ? what : []));
+/** Where the kit comes from, for whoever has to get it again. */
+const FROM: Record<string, string> = {
+    'Dragon bones': 'plan dragon-bones',
+    'Gold bar': 'a gold ore smelted',
+    'Death rune': 'bought or dropped',
+    Candle: '3 gp, Candle Shop, Catherby',
+    Tinderbox: '1 gp, any general store',
+    'Vial of water': "Jatix's Herblore Shop, Taverley, and a tap",
+    'Guam leaf': 'a herb of Herblore 3',
+    'Bat bones': 'a bat',
+    'Pestle and mortar': "4 gp, Jatix's Herblore Shop, Taverley",
+    [SHIELD]: 'Duke Horacio, Lumbridge',
+};
+/** What the bank, once seen, cannot give either. */
+const missing = (v: PlanView): string[] =>
+    lacking(v).flatMap(w => {
+        const name = 'item' in w && !w.upTo ? String(w.item) : '';
+        return name && v.inv(name) + (v.bank(name) ?? 1) === 0 ? [`${name} (${FROM[name] ?? 'the route'})`] : [];
+    });
 
 // ---- who stands where ----
 const wizard = who('Watchtower wizard', [2547, 3113, 3, 2]);
 const og = who('Og', [2506, 3114, 2]);
 const grew = who('Grew', [2512, 3084, 3]);
 const toban = who('Toban', [2576, 3029, 3]);
-const guard2 = who('Ogre guard', [2505, 3063, 2]);
+/** From well outside the gate: a walk up to it opens it, and the guard speaks first. */
+const guard2 = who('Ogre guard', [2509, 3063, 1]);
 const guard3 = who('Ogre guard', [2504, 3012, 2]);
 const guard1 = who('Ogre guard', [2549, 3031, 2]);
 const cityGuard = who('City guard', [2541, 3032, 4]);
@@ -334,6 +388,8 @@ const ig = word('ig', /Bidith ig!/, /'Cur bidith' - 'Ig'/);
 const fluent = all(taught, nod, cur, ar, ig);
 const skavid = (name: string, reply: string, want: Cond): Step =>
     talk(name, who('Skavid', undefined as never), want, { ch: [`^${reply}\\.$`] });
+/** His word, or his crystal again, which he does not give while one lies in the bank. */
+const madDue = any(not(spoke), all(not(c2), bankHasNone));
 /** What the mad skavid wants to hear after what he last said. */
 const REPLIES: [line: RegExp, reply: string][] = [
     [/Ar cur\.\.\./, '^Gor\\.$'],
@@ -389,21 +445,27 @@ const tribes: Step = stage(
                 skip: 3,
             },
         ),
-        fight('gorad', 'Gorad', [2576, 3024, 10], [grewAsked, not(grewHelped), '!Ogre tooth', free.some], {
-            retryUnhurt: 3,
-            until: v => v.inv('Ogre tooth') > 0,
-            p: {
-                skill: 'Strength',
-                allowMaxed: true,
-                kills: 1,
-                weapon: WEAPON,
-                prayers: [PROTECT, MIGHT],
-                flick: PROTECT,
-                food: [FISH],
-                foodless: true,
-                maxLevelGap: 60,
+        fight(
+            'gorad',
+            'Gorad',
+            [2576, 3024, 10],
+            [grewAsked, not(grewHelped), '!Ogre tooth', v => !v.bank('Ogre tooth'), free.some],
+            {
+                retryUnhurt: 3,
+                until: v => v.inv('Ogre tooth') > 0,
+                p: {
+                    skill: 'Strength',
+                    allowMaxed: true,
+                    kills: 1,
+                    weapon: WEAPON,
+                    prayers: [PROTECT, MIGHT],
+                    flick: PROTECT,
+                    food: [FISH],
+                    foodless: true,
+                    maxLevelGap: 60,
+                },
             },
-        }),
+        ),
     ),
     // --- Grew's island
     stage(
@@ -440,7 +502,7 @@ const toCamp: Cond = all(
 );
 const toIsland: Cond = any(
     all(tribal, not(welcome), ogAsked, any(not(grewAsked), all('Ogre tooth', not(grewHelped), '!Gold'), lost2)),
-    all(grewHelped, welcome, any(berryDue, not(c1))),
+    all(grewHelped, welcome, any(all(berryDue, not(putOff)), not(c1))),
 );
 
 /** The four tiles of Grew's island the map lays a berry on; taken only once one is proven the map's (lib/spawn-proof.ts). */
@@ -494,9 +556,13 @@ export default questSteps(ID, {
         { item: SHIELD },
         { item: WEAPON },
         { item: FISH, count: 4 },
+        // Spares, cheap in a shop: after a death the second kit is short of what the route has to earn again only.
+        ...['Candle', 'Tinderbox', 'Pestle and mortar'].map(item => ({ item, count: 2, optional: true })),
+        { item: 'Rope', count: 3, optional: true },
     ],
     // Begun, `kit` asks only for what the quest still takes.
     needsUnless: begun(ID),
+    lacks: v => (outside(v) && worthAWalk(v) === false ? missing(v) : []),
     healAtBank: healsAfterDeath([fishLeft(10, 3)]),
     fails: { retry: 4 },
     maxIdlePhases: 14,
@@ -540,6 +606,16 @@ export default questSteps(ID, {
         task('reward', wait, { ticks: 30, handOver: true }, did('lever').some, { until: finished(ID), skip: 2 }),
         raw(toHeal),
         readJournal(ID, 'start'),
+        // First, for the kit asks for a second one of what lies there.
+        bank(
+            'left',
+            BANK,
+            v => ({
+                keep: KEEP,
+                take: leftBehind(v).map(({ item, count = 1 }) => ({ item, count, upTo: true })),
+            }),
+            [outside, did('left').lt(6), worthAWalk],
+        ),
         bank(
             'kit',
             BANK,
@@ -547,7 +623,7 @@ export default questSteps(ID, {
                 keep: KEEP,
                 take: [
                     ...lacking(v),
-                    ...(berryDue(v) ? [{ item: BERRY, count: 1, upTo: true }] : []),
+
                     ...(v.inv(FISH) < 3 ? [topUp(FISH, 4)] : []),
                 ],
             }),
@@ -604,10 +680,10 @@ export default questSteps(ID, {
                 {
                     area: { x: 2513, z: 3085, radius: 7 },
                     items: [{ item: BERRY, tiles: BERRIES }],
-                    maxWaitTicks: 700,
+                    maxWaitTicks: 300,
                 },
-                [grewHelped, berryDue, free.some],
-                { retry: 2 },
+                [grewHelped, berryDue, not(putOff), free.some],
+                { retry: 12 },
             ),
             op('island-out', 'Ropeswing', 'Swing-on', [2511, 3089, 1], undefined, { on: [2511, 3090] }),
         ),
@@ -664,8 +740,8 @@ export default questSteps(ID, {
         ),
         ...cave(
             CAVES.mad,
-            { due: [fluent, canEnter, any(not(spoke), not(c2))], stay: any(not(spoke), not(c2), shadeShort) },
-            talk('mad-again', who('Mad skavid', [2523, 9412, 3]), [spoke, not(c2), free.some], {
+            { due: [fluent, canEnter, madDue], stay: any(madDue, shadeShort) },
+            talk('mad-again', who('Mad skavid', [2523, 9412, 3]), [spoke, not(c2), bankHasNone, free.some], {
                 ch: ["I've lost it"],
             }),
             raw(c =>
@@ -687,7 +763,7 @@ export default questSteps(ID, {
         ),
         // Gate 1 is for the mad skavid's cave alone.
         stage(
-            [outside, fluent, any(not(spoke), not(c2)), canEnter],
+            [outside, fluent, madDue, canEnter],
             talk('gate1-first', guard1, [not(gate1Asked), not(gate1Paid)]),
             talk('gate1-pay', guard1, [gate1Asked, not(gate1Paid), 'Gold bar']),
             op('gate1-in', 'City gate', 'Open', [2549, 3029, 1], gate1Paid, { skip: 6 }),
@@ -726,7 +802,7 @@ export default questSteps(ID, {
             ),
             // The shamans' crystal was lost: a robe of theirs has another, once all six are gone and the bank has none.
             stage(
-                [shamansDead, not(c3), v => bankCrystals(v) === 0, free.some],
+                [shamansDead, not(c3), bankHasNone, free.some],
                 task(
                     'robe',
                     pickup,
@@ -751,7 +827,7 @@ export default questSteps(ID, {
                     at: { x: 2590, z: 9451, tolerance: 2 },
                     ...UNDER_FIRE,
                 },
-                [shamansDead, not(c4), free.some],
+                [shamansDead, not(c4), not(saidPage(/already have this crystal in the bank/)), free.some],
                 { skip: 6 },
             ),
             task(

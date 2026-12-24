@@ -471,7 +471,8 @@ function stopMet(run: PlanRun, s: BotWorldState, at: number): PlanEnd | null {
 
 /** What the plan itself says ends it before a phase is chosen: its `until`, `requires`, then `bankNeeds` once the bank was seen. */
 function planOver(run: PlanRun, s: BotWorldState, v: PlanView, planReads: Reads): PlanEnd | null {
-    const { until, requires = {}, bankNeeds = [], alerts = {} } = run.def;
+    const { def } = run;
+    const { until, requires = {}, bankNeeds = [], alerts = {} } = def;
     for (const [message, holds] of Object.entries(alerts))
         if (!run.warnings.has(message) && ask(null, `alert "${message}"`, () => holds(v))) warn(run, message);
     if (until && ask(null, 'until', () => until(recordReads(v, planReads))))
@@ -486,6 +487,8 @@ function planOver(run: PlanRun, s: BotWorldState, v: PlanView, planReads: Reads)
                 ...(deadEnd !== undefined && { deadEnd }),
             };
         }
+    const lacks = def.lacks ? ask(null, 'lacks', () => def.lacks!(v)) : [];
+    if (lacks.length) return shortOf([...lacks]);
     // a record handed in does not count as seen: a plan may gather what it needs before its first open
     const judged = run.bankNeedsPending && (run.opts.bank === undefined || run.bankOpened);
     const banked = judged ? run.bankSeen.counts() : null;
