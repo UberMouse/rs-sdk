@@ -3,7 +3,7 @@
 // two crossbows from the store (the Weaponsmaster, level 23, must die first), Katrine (joined), the Black Arm half
 // upstairs, both halves to the Curator for two certificates, one of them to the main account before the king, King Roald.
 //
-// Run up to the first deal it can wait for days: no step before it needs the main account. He must not be done with the
+// It can be run up to the first deal days before: no step before it needs the main account. He must not be done with the
 // quest when the halves meet: the cupboard is then bare and the Curator deaf.
 // Needs a weapon and food for the Weaponsmaster, and three free pack slots.
 import { stageIs, stageStale } from '@conductor/lib/quest-stage';
@@ -61,8 +61,9 @@ const CUPBOARD = [3188, 3385, 1] as const;
 
 const guarded: Cond = v => v.state.nearbyNpcs.some(n => n.name === 'Weaponsmaster');
 
-/** One wait for the main account; the plan takes the next at once, for as long as it takes. */
+/** One wait for the main account; he takes PATIENCE of them in a row, as nothing else is there to do. */
 const WAIT = 1500;
+const PATIENCE = 10;
 
 export default questSteps(ID, {
     name: 'shield-of-arrav-partner',
@@ -139,9 +140,7 @@ export default questSteps(ID, {
                 handOver,
                 { area: AT_KING, give: [...CERTIFICATE], waitTicks: WAIT },
                 certificates.ge(2),
-                {
-                    skip: true,
-                },
+                { retry: PATIENCE },
             ),
             talk('king', who('King Roald', [3222, 3475, 4, 0]), certificates.is(1)),
             talk('curator', who('Curator', [3255, 3446, 4, 0]), [phoenixHalf.some, blackArmHalf.some]),
@@ -151,8 +150,9 @@ export default questSteps(ID, {
             handOver,
             { area: AT_STORE, get: [...HALF_AND_KEY], waitTicks: WAIT },
             any(all(toStore, key.none, crossbows.lt(2)), all(joined, phoenixHalf.none, certificates.none)),
-            { skip: true },
+            { retry: PATIENCE },
         ),
     ],
     maxIdlePhases: 12,
+    noGain: { ticks: 18_000, why: 'he waits 15,000 ticks for the main account, with nothing to gain' },
 });

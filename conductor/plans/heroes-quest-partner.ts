@@ -1,8 +1,8 @@
 // Heroes' Quest for the partner account, in the Black Arm Gang; the other side of plans/heroes-quest.ts. Only the part
 // the main account needs: Achietties, Katrine, Grubor, Trobert's ID papers, into Scarface Pete's mansion in black armour,
 // the Miscellaneous key from Grip. Then he waits in the Shrimp and Parrot until the main account takes the key, opens
-// Grip's cabinet while it stands in the store room, takes the keyring Grip drops (only one he saw appear as that account
-// stood alone at the slit), two candlesticks from the treasure room, hands one over, and gives Katrine the other.
+// Grip's cabinet while it stands in the store room, takes the keyring Grip drops (only one that account
+// is seen to leave the slit for), two candlesticks from the treasure room, hands one over, and gives Katrine the other.
 //
 // Up to the key it can be played days before: nothing before it needs the main account.
 // Needs what the quest asks to begin (55 quest points, Shield of Arrav in the Black Arm Gang, Dragon Slayer, Lost City,
@@ -13,6 +13,7 @@ import type { Phase, PlanView } from '@conductor/lib/plan';
 import { stageStale } from '@conductor/lib/quest-stage';
 import {
     AT_PARROT,
+    isInStoreRoom,
     brimhavenDeck,
     CANDLESTICK,
     cast,
@@ -106,24 +107,40 @@ const mainAtParrot: Cond = v => {
     const p = main(v);
     return !!p && Math.max(Math.abs(p.x - AT_PARROT.x), Math.abs(p.z - AT_PARROT.z)) <= AT_PARROT.radius;
 };
-const keyringLies: Cond = v => v.state.groundItems.some(g => g.id === partnerItemId('grip_keys'));
+/** The main account is in the store room, where the slit is. */
+const mainInStore: Cond = v => {
+    const p = main(v);
+    return !!p && isInStoreRoom(p);
+};
+const mainOut: Cond = v => main(v) !== undefined && !mainInStore(v);
 
-/** Someone else is behind the kitchen, where the slit is: only from there can Grip be shot, so the shot may have been his. */
-const strangerBehind: Cond = v =>
-    v.state.nearbyPlayers.some(p => !sameAccount(p.name, partnerName() ?? '') && behindKitchen(p));
+const keyrings = (v: PlanView) =>
+    v.state.groundItems.reduce((n, g) => (g.id === partnerItemId('grip_keys') ? n + g.count : n), 0);
+const keyringLies: Cond = v => keyrings(v) > 0;
 /**
- * Whose shot killed Grip the client does not say, so a keyring is the main account's only when it showed in the run of a
- * phase while that account stood at the slit, nobody else behind the kitchen, after a lure of this run. The name holds
- * until the next lure or wait: a keyring that comes after either is another one.
+ * Whose shot killed Grip the client does not say. The game credits one account with it (drop tables/scripts/grip.rs2), and
+ * what the main account does tells whether it was that one: it leaves the store room only when it was (heroes-quest.ts,
+ * `stays`). So a keyring is the main account's when it was seen to lie there with the main account in the store room,
+ * after a lure of this run, and the main account was then seen outside with the keyring still there. Of two that lie
+ * there one may be another player's.
+ *
+ * Both sights are kept as counts. Their names hold until the next lure or wait: a keyring after that is another one.
  */
-const ourKeyring = (v: PlanView) => `our-keyring-${v.runs('cabinet')}-${v.runs('wait-for-shot')}`;
-const watched: NonNullable<Phase['counts']> = (_, v, now) =>
-    now && !keyringLies(v) && keyringLies(now) && now.runs('cabinet') > 0 && mainAtSlit(now) && !strangerBehind(now)
-        ? [ourKeyring(now)]
-        : [];
-const oursLies: Cond = v => keyringLies(v) && v.count(ourKeyring(v)) > 0;
+const nth = (v: PlanView) =>
+    ['cabinet', 'wait-for-shot', 'watch-keyring', 'leave-keyring'].map(n => v.runs(n)).join('-');
+const seenLying = (v: PlanView) => `keyring-seen-${nth(v)}`;
+const seenLeft = (v: PlanView) => `keyring-ours-${nth(v)}`;
+const watched: Cond = v => keyrings(v) === 1 && v.runs('cabinet') > 0 && (mainInStore(v) || v.count(seenLying(v)) > 0);
+const oursLies: Cond = v => keyrings(v) === 1 && (v.count(seenLeft(v)) > 0 || (watched(v) && mainOut(v)));
+/** After every phase in whose run the keyring can fall or the main account go. */
+const noted: NonNullable<Phase['counts']> = (_, v, now) => {
+    if (!now || keyrings(now) !== 1) return [];
+    if (oursLies(v) || (watched(v) && mainOut(now))) return [seenLeft(now)];
+    return watched(v) || watched(now) ? [seenLying(now)] : [];
+};
 /** A keyring lies there for 200 ticks. */
 const KEYRING_TICKS = 220;
+const KEYRING_TRIES = 10;
 
 /** He is ready long before the main account, and waits ten times this. */
 const WAIT = 1500;
@@ -163,7 +180,7 @@ export default questSteps(ID, {
     // A lure, or a look for a main account that is late, changes nothing in sight: only their number shows the plan is not idle.
     progress: v => `${progressFlags(v, ID, FLAGS)}|${v.runs('cabinet')},${v.runs('look-at-slit')}`,
     steps: [
-        cont('dialog', dialogOpen, { skip: true, counts: watched }),
+        cont('dialog', dialogOpen, { skip: true, counts: noted }),
         task('journal-read', journal, { quest: ID }, [started(ID), stageStale(ID, MOVERS)], { skip: 6 }),
         talk('achietties', who('Achietties', [2903, 3510, 3, 0]), not(begun(ID)), {
             ch: ["I'm a hero, may I apply to join", "I'll start looking for all those things"],
@@ -256,30 +273,36 @@ export default questSteps(ID, {
                 use('treasury-in', { id: partnerItemId('grip_keys') }, 'Door', [2763, 3197, 1], keyring.some, {
                     on: [2764, 3197, 0],
                 }),
-                get('keyring', [2776, 3194, 8, 0], ["Grips' keyring"], oursLies),
-                // Another player's, or one nobody saw fall: left until it is gone.
+                get('keyring', [2776, 3194, 8, 0], ["Grips' keyring"], oursLies, { counts: noted }),
+                task('watch-keyring', wait, { ticks: KEYRING_TICKS, orFail: true }, watched, {
+                    until: v => keyrings(v) !== 1 || mainOut(v),
+                    counts: noted,
+                    retry: KEYRING_TRIES,
+                }),
+                // Another player's, or one that cannot be told from it: left until it is gone.
                 task('leave-keyring', wait, { ticks: KEYRING_TICKS, orFail: true }, keyringLies, {
                     until: not(keyringLies),
-                    skip: true,
+                    retry: KEYRING_TRIES,
                 }),
                 // He comes to the cabinet for six ticks each time.
                 op('cabinet', 'Cupboard', /^(Open|Search)$/, [2776, 3197, 1], mayLure, {
                     on: [2775, 3196, 0],
                     ch: ["He won't notice me having a quick look"],
                     until: keyringLies,
-                    counts: watched,
+                    counts: noted,
                     // No dialog without a Pirate Guard within 4 tiles.
                     retry: 10,
                 }),
                 task(
                     'wait-for-shot',
                     wait,
-                    { ticks: 100, orFail: true },
+                    { ticks: KEY_WAIT, orFail: true },
                     [any(miscKey.none, mainBehind), not(mainAtParrot)],
                     {
-                        until: any(mayLure, mainAtParrot, keyringLies),
-                        counts: watched,
-                        skip: true,
+                        until: any(mayLure, mainAtParrot, keyringLies, all(miscKey.some, not(mainBehind))),
+                        counts: noted,
+                        // The main account can be offline, wherever it went with the key: as long as the wait with it.
+                        retry: KEY_PATIENCE,
                     },
                 ),
             ),
@@ -330,4 +353,5 @@ export default questSteps(ID, {
         ),
     ],
     maxIdlePhases: 30,
+    noGain: { ticks: 18_000, why: 'he waits 15,000 ticks for the main account, with nothing to gain' },
 });

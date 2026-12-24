@@ -6,6 +6,9 @@ import { type PartnerItem, partnerItemId } from '../../lib/partner';
 import main from '../../plans/heroes-quest';
 import partner from '../../plans/heroes-quest-partner';
 import type { EndedRun } from '../../lib/task';
+import { XP_RATE } from '../../lib/xp-rate';
+import { withQuestJournal } from '../journal';
+import { simulatePlan } from '../simulate';
 import { type Resumed, resumed, resumedView } from './resumed';
 
 const goods = {
@@ -112,6 +115,51 @@ describe('heroes-quest begun again', () => {
         expect(next(main, PARROT, pack, GRIP_DEAD, shot)).toBe('candlestick');
         // without the key there is no way to the slit
         expect(next(main, PARROT, { 'Fire feather': 1 }, GRIP_DEAD, missed)).toBe('candlestick');
+    });
+
+    // The partner takes a keyring for ours once the bot has left the store room.
+    describe('leaves the slit', () => {
+        const pack = { 'Fire feather': 1, miscKey: 1 };
+        const bow = { worn: ['Maple shortbow', 'Steel arrow'] };
+        const ground = [{ name: "Grips' keyring", id: partnerItemId('grip_keys'), x: 2777, z: 3198 }];
+        const grip = main.phases.find(p => p.name === 'grip-again')!;
+        const after = (ended: Partial<EndedRun>) =>
+            grip.counts!(
+                { status: 'done', code: 'kills', xpGained: { Ranged: 100 * XP_RATE }, ...ended } as EndedRun,
+                resumedView(main, { quest: 'hero', at: SLIT, held: pack, ids, journal: GRIP_DEAD, ...bow }),
+                resumedView(main, {
+                    quest: 'hero',
+                    at: SLIT,
+                    held: pack,
+                    ids,
+                    journal: GRIP_DEAD,
+                    ...bow,
+                    ran: ['grip-again'],
+                }),
+            );
+        const then = (more: Partial<Resumed>) => next(main, SLIT, pack, GRIP_DEAD, { ...bow, ...more });
+
+        test('once the stage says the first shot killed Grip, not while it does not', () => {
+            expect(then({ ran: ['grip'], ground })).toBe('panel-back');
+            expect(next(main, SLIT, pack, TO_GRIP, { ...bow, ran: ['grip'], ground })).toBe('grip');
+        });
+        test('after a later shot only when all of his Hitpoints were its own', () => {
+            const ran = ['grip', 'grip-again'];
+            expect(then({ ran, ground, counted: after({}) })).toBe('panel-back');
+            for (const not of [
+                after({ xpGained: { Ranged: 99 * XP_RATE } }),
+                after({ code: 'time-up' }),
+                after({ status: 'failed' }),
+            ])
+                expect(then({ ran, ground, counted: not })).toBe('stay-at-slit');
+        });
+        test('begun again there: not beside a keyring, nor while Grip fights or falls', () => {
+            const gripAt = { name: 'Grip', x: 2777, z: 3198 };
+            expect(then({ ground })).toBe('stay-at-slit');
+            expect(then({ npcAt: [{ ...gripAt, inCombat: true }] })).toBe('stay-at-slit');
+            expect(then({ npcAt: [gripAt] })).toBe('panel-back');
+            expect(then({})).toBe('panel-back');
+        });
     });
 
     // At z 3197 he is out of line: the server walks the bot off the slit instead of shooting.
@@ -229,81 +277,124 @@ describe('heroes-quest-partner begun again', () => {
             expect(lure({ x: 2780, z: 3198 }, POST, 'Somebody')).toBe('wait-for-shot');
         });
 
-        // Grip's keyring appears for everyone, and nothing the client shows says who killed him.
+        // Grip's keyring appears for everyone, and nothing the client shows says who killed him. The main account leaves
+        // the store room only for a kill of its own.
         describe('the keyring', () => {
             const AT_SLIT = { x: 2780, z: 3198 };
+            const GARDEN = { x: 2784, z: 3191 };
             const KEYRING = { name: "Grips' keyring", id: partnerItemId('grip_keys'), x: 2777, z: 3198 };
-            type Sight = Partial<Resumed> & { by?: { name: string; x: number; z: number }[] };
-            const here = ({ by = [{ name: 'Mainbot', ...AT_SLIT }], ...more }: Sight): Resumed => ({
-                quest: 'hero',
-                at,
-                held: {},
-                ids,
-                journal: DEPUTY,
-                worn,
-                ran: ['give-key', 'cabinet'],
-                players: by,
-                ...more,
-            });
-            /** What he does with a keyring that shows while `phase` runs, from what was there `first` and `after`. */
-            const does = (phase: string, first: Sight, after: Sight) => {
-                const end = here({ ground: [KEYRING], ...after });
-                const counts = partner.phases.find(p => p.name === phase)!.counts!;
-                const counted = counts(
-                    { status: 'done' } as EndedRun,
-                    resumedView(partner, here(first)),
-                    resumedView(partner, end),
-                );
-                return resumed(partner, { ...end, counted });
-            };
-            test.each(['cabinet', 'wait-for-shot', 'dialog'])(
-                'is taken when it fell to our shot, seen in %s',
-                phase => {
-                    expect(does(phase, {}, {})).toBe('keyring');
-                },
-            );
-            test('is taken when the main account has gone to the Shrimp and Parrot since', () => {
-                const seen = here({ ground: [KEYRING] });
-                const [name] = partner.phases.find(p => p.name === 'cabinet')!.counts!(
-                    { status: 'done' } as EndedRun,
-                    resumedView(partner, here({})),
-                    resumedView(partner, seen),
-                );
-                const away = here({ ground: [KEYRING], by: [{ name: 'Mainbot', ...PARROT }], counted: [name!] });
-                expect(resumed(partner, away)).toBe('keyring');
-            });
-            test('of a stranger is left until it is gone', () => {
-                const stranger = { name: 'Somebody', ...AT_SLIT };
-                const mainbot = { name: 'Mainbot', ...AT_SLIT };
-                // he alone at the slit; beside the main account; the main account a tile off it
-                expect(does('wait-for-shot', {}, { by: [stranger] })).toBe('leave-keyring');
-                expect(does('wait-for-shot', {}, { by: [mainbot, stranger] })).toBe('leave-keyring');
-                expect(does('wait-for-shot', {}, { by: [{ ...mainbot, z: 3197 }] })).toBe('leave-keyring');
-                expect(does('wait-for-shot', {}, { by: [mainbot, { ...stranger, z: 3194 }] })).toBe('leave-keyring');
-            });
-            test('is left when it lay there before, or this run has not called him', () => {
-                expect(does('wait-for-shot', { ground: [KEYRING] }, {})).toBe('leave-keyring');
-                expect(does('wait-for-shot', { ran: ['give-key'] }, { ran: ['give-key'] })).toBe('leave-keyring');
-                expect(resumed(partner, here({ ground: [KEYRING], ran: [] }))).toBe('leave-keyring');
-            });
-            test('one that comes after the next lure is judged anew', () => {
-                const seen = here({ ground: [KEYRING] });
-                const [name] = partner.phases.find(p => p.name === 'cabinet')!.counts!(
-                    { status: 'done' } as EndedRun,
-                    resumedView(partner, here({})),
-                    resumedView(partner, seen),
-                );
-                const later = here({
-                    ground: [KEYRING],
-                    ran: ['give-key', 'cabinet', 'wait-for-shot'],
-                    counted: [name!],
+            const LURED = ['give-key', 'cabinet'];
+            interface Sight {
+                /** Where the main account is seen; null when it is not. */
+                mainAt?: { x: number; z: number } | null;
+                keyrings?: number;
+                others?: { name: string; x: number; z: number }[];
+            }
+            /** Plays the sights, one phase run from each to the next, and says what each selection chooses. */
+            const play = (sights: Sight[], ran = LURED) => {
+                let counted: string[] = [];
+                const runs = [...ran];
+                const seeing = ({ mainAt = AT_SLIT, keyrings = 1, others = [] }: Sight): Resumed => ({
+                    quest: 'hero',
+                    at,
+                    held: {},
+                    ids,
+                    journal: DEPUTY,
+                    worn,
+                    ran: runs,
+                    counted,
+                    players: [...(mainAt ? [{ name: 'Mainbot', ...mainAt }] : []), ...others],
+                    ground: Array.from({ length: keyrings }, () => KEYRING),
                 });
-                expect(resumed(partner, later)).toBe('leave-keyring');
+                return sights.map((sight, i) => {
+                    const chosen = resumed(partner, seeing(sight));
+                    const after = sights[i + 1];
+                    const { counts } = partner.phases.find(p => p.name === chosen)!;
+                    if (after && counts) {
+                        const v = resumedView(partner, seeing(sight));
+                        runs.push(chosen!);
+                        counted = counts({ status: 'done' } as EndedRun, v, resumedView(partner, seeing(after)));
+                    }
+                    return chosen;
+                });
+            };
+            const none = { keyrings: 0 };
+
+            test('is watched while the main account stands at the slit, and taken once it has left', () => {
+                expect(play([none, {}, { mainAt: GARDEN }])).toEqual(['wait-for-shot', 'watch-keyring', 'keyring']);
+                expect(play([none, {}, { mainAt: PARROT }]).at(-1)).toBe('keyring');
+            });
+            test('that shows between two phases is taken all the same', () => {
+                expect(play([{}, { mainAt: GARDEN }])).toEqual(['watch-keyring', 'keyring']);
+            });
+            test('is taken when the main account left between two phases', () => {
+                // seen with it at the end of one run, gone by the next selection
+                const seen = play([none, {}]);
+                expect(seen).toEqual(['wait-for-shot', 'watch-keyring']);
+                const nth = '1-1-0-0';
+                const left = { players: [{ name: 'Mainbot', ...GARDEN }], ground: [KEYRING] };
+                const ran = [...LURED, 'wait-for-shot'];
+                expect(next(partner, at, {}, DEPUTY, { worn, ran, ...left, counted: [`keyring-seen-${nth}`] })).toBe(
+                    'keyring',
+                );
+                expect(next(partner, at, {}, DEPUTY, { worn, ran, ...left })).toBe('leave-keyring');
+            });
+            test('is still ours when a try to pick it up fails and the main account is out of sight', () => {
+                expect(play([{}, { mainAt: GARDEN }, { mainAt: null }]).slice(1)).toEqual(['keyring', 'keyring']);
+            });
+            test('of a stranger who shot and was gone before it fell is left: the main account stays', () => {
+                expect(play([none, {}, {}, none])).toEqual([
+                    'wait-for-shot',
+                    'watch-keyring',
+                    'watch-keyring',
+                    'wait-for-shot',
+                ]);
+                const stranger = [{ name: 'Somebody', ...AT_SLIT }];
+                expect(play([{ others: stranger }, { others: [{ name: 'Somebody', ...GARDEN }] }])).toEqual([
+                    'watch-keyring',
+                    'watch-keyring',
+                ]);
+            });
+            test('is left when a second one lies beside it, and when the main account was never seen with it', () => {
+                expect(play([{}, { keyrings: 2, mainAt: GARDEN }, { mainAt: GARDEN }])).toEqual([
+                    'watch-keyring',
+                    'leave-keyring',
+                    'leave-keyring',
+                ]);
+                expect(play([none, { mainAt: GARDEN }])).toEqual(['wait-for-shot', 'leave-keyring']);
+                expect(play([{ mainAt: null }])).toEqual(['leave-keyring']);
+            });
+            test('is left when this run has not called Grip', () => {
+                expect(play([{}, { mainAt: GARDEN }], ['give-key'])).toEqual(['leave-keyring', 'leave-keyring']);
+            });
+            test('that comes after the next lure is judged anew', () => {
+                const players = [{ name: 'Mainbot', ...GARDEN }];
+                const more = { worn, ground: [KEYRING], players, counted: ['keyring-ours-1-0-0-0'] };
+                expect(next(partner, at, {}, DEPUTY, { ...more, ran: LURED })).toBe('keyring');
+                expect(next(partner, at, {}, DEPUTY, { ...more, ran: [...LURED, 'wait-for-shot'] })).toBe(
+                    'leave-keyring',
+                );
             });
             test('gone, he calls Grip again', () => {
                 const npcAt = [{ name: 'Grip', x: 2774, z: 3192 }];
-                expect(resumed(partner, here({ npcAt }))).toBe('cabinet');
+                const players = [{ name: 'Mainbot', ...AT_SLIT }];
+                expect(next(partner, at, {}, DEPUTY, { worn, npcAt, players, ran: LURED })).toBe('cabinet');
             });
+        });
+
+        // It has the key, and goes offline somewhere else: the partner sees neither it nor anything else to do.
+        test('he waits for a main account gone with the key for as long as he waits with it', async () => {
+            const here = { quest: 'hero', at, held: {}, ids, worn, journal: DEPUTY };
+            const state = resumedView(partner, here).state;
+            const read = withQuestJournal(state, 'hero', [DEPUTY]);
+            // The key was given in this run: he fetches no other, and reads no journal again.
+            const done = ['grip-key', 'journal-read'];
+            const plan = { ...partner, phases: partner.phases.filter(p => !done.includes(p.name)) };
+            const r = await simulatePlan(plan, { timeline: [read, state] });
+            expect(r.result.code).toBe('repeat-fail');
+            expect(r.result.reason).toContain('wait-for-shot');
+            const waited = r.runs.filter(x => x.phase === 'wait-for-shot').length * 500;
+            expect(waited).toBe(15_000);
         });
 
         // Restarted, he knows nothing of the key he gave, and gets a second one from Grip.

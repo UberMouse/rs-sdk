@@ -206,6 +206,9 @@ export const TRIED_IS_MEANT: Readonly<Record<string, Readonly<Record<string, str
     },
     'death-plateau': { refit: 'however it ended, a death took the coins, so fewer of them do not show the ale bought' },
     'leg-coins': { knights: 'once at the Knights the coins come from them, however the first try there ended' },
+    'heroes-quest': {
+        grip: 'a fight that reads as failed may have killed him; the stage, asked beside it, says whether it did',
+    },
     'heroes-quest-partner': {
         cabinet: 'a try that reads as failed may have called Grip all the same',
         'give-key': 'a trade that reads as failed may have handed the key over; still held, it is offered again',

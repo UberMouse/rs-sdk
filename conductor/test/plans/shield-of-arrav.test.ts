@@ -4,7 +4,9 @@ import { describe, expect, test } from 'bun:test';
 import { type PartnerItem, partnerItemId } from '../../lib/partner';
 import main from '../../plans/shield-of-arrav';
 import partner from '../../plans/shield-of-arrav-partner';
-import { type Resumed, resumed } from './resumed';
+import { withQuestJournal } from '../journal';
+import { simulatePlan } from '../simulate';
+import { type Resumed, resumed, resumedView } from './resumed';
 
 const goods = {
     key: 'phoenixkey2',
@@ -79,6 +81,31 @@ describe('shield-of-arrav-partner begun again', () => {
         ['joined, the Phoenix half lost', SQUARE, { blackArmHalf: 1 }, JOINED, 'take-half'],
     ])('%s', (_name, at, held, journal, phase) => {
         expect(next(partner, at, held, journal)).toBe(phase);
+    });
+
+    // The main account can be offline: nothing else is there for him to do meanwhile.
+    test.each([
+        ['take-half', { x: 3250, z: 3388 }, {}, SEEK],
+        ['certificate', { x: 3222, z: 3475 }, { certificate: 2 }, JOINED],
+    ])('the partner waits 15,000 ticks at %s, not one wait', async (phase, at, held, journal) => {
+        const before = process.env.RS_PARTNER;
+        process.env.RS_PARTNER = 'mainbot';
+        try {
+            const { state } = resumedView(partner, {
+                quest: 'blackarmgang',
+                at,
+                held: held as Record<string, number>,
+                ids,
+            });
+            const read = withQuestJournal(state, 'blackarmgang', [journal]);
+            const plan = { ...partner, phases: partner.phases.filter(p => p.name !== 'journal-read') };
+            const r = await simulatePlan(plan, { timeline: [read, state] });
+            expect(r.runs.map(x => x.phase)).toEqual(Array.from({ length: 10 }, () => phase));
+            expect(r.result.code).toBe('repeat-fail');
+        } finally {
+            if (before === undefined) delete process.env.RS_PARTNER;
+            else process.env.RS_PARTNER = before;
+        }
     });
 
     test('the Weaponsmaster is back', () => {

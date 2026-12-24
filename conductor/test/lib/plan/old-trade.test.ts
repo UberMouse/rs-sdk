@@ -124,3 +124,16 @@ test('hand-over run by itself is not refused for want of what lies in the old tr
         else process.env.RS_PARTNER = before;
     }
 });
+
+test('attacked while the old trade was seen off, a task that cannot fight is refused', async () => {
+    const t = leftOpen({ item: 'arravcertificate', screen: 'offer', side: 'bot', had: 1, lag: 2 });
+    const calm = t.state.bind(t);
+    // The first hit lands a tick after the start.
+    const from = calm().tick;
+    t.state = () => {
+        const s = calm();
+        return s.tick === from ? s : world(s).player({ inCombat: true, lastDamageTick: s.tick }).build();
+    };
+    const { result } = await simulate(wait, { driver: t, params: { ticks: 1 } });
+    expect(result.code).toBe('under-attack');
+});

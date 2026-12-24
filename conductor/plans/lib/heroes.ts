@@ -6,7 +6,7 @@
 // there, the partner opens the cabinet, Grip comes over for some three ticks and is shot through the arrow slit. Hit, he
 // stays there to fight, unless the cabinet is opened again: that sends him back to his post. The shot that
 // kills him must be the main account's. His keyring lies there for everyone, the partner takes it (it cannot be traded,
-// lib/partner.ts). Second deal: one of the two candlesticks, for nothing.
+// lib/partner.ts), once the main account has left the store room: it leaves only after a kill of its own. Second deal: one of the two candlesticks, for nothing.
 import { heldOf, type PartnerItem } from '@conductor/lib/partner';
 import { lowestStageIs, type StageName } from '@conductor/lib/quest-stage';
 import { all, type Cond, inBox, not, tally, talk, task, who } from '@conductor/plans/lib/quest-steps';
@@ -27,6 +27,8 @@ export const CANDLESTICK = [{ item: 'petecandlestick' }] as const;
 
 /** The store room beside Grip's cabinet, and the room before it. */
 export const inStoreRoom = inBox(2780, 2782, 3193, 3199, 0);
+/** The same of another player's tile. */
+export const isInStoreRoom = (p: { x: number; z: number }) => p.x >= 2780 && p.x <= 2782 && p.z >= 3193 && p.z <= 3199;
 /** The only tile with a line through the slit; from the tile beside it the server neither shoots nor steps over. */
 export const SLIT = { x: 2780, z: 3198 };
 

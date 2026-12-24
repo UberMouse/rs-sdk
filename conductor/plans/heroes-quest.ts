@@ -72,11 +72,12 @@ import handOver from '@conductor/tasks/hand-over';
 import herblore from '@conductor/tasks/herblore';
 import interact from '@conductor/tasks/interact';
 import items from '@conductor/tasks/items';
-import { phase } from '@conductor/lib/plan';
+import { type Phase, phase } from '@conductor/lib/plan';
 import journal from '@conductor/tasks/journal';
 import teleport from '@conductor/tasks/teleport';
 import wait from '@conductor/tasks/wait';
 import { partnerItemId } from '@conductor/lib/partner';
+import { XP_RATE } from '@conductor/lib/xp-rate';
 
 const MOVERS = ['grip-falls', 'achietties', 'straven-start', 'alfonse', 'charlie', 'grip', 'straven-armband'];
 const toStraven = heroAt('hero_started');
@@ -126,6 +127,19 @@ const inside = any(kitchen, behind);
  */
 const again: Cond = v =>
     gripDead(v) && candlestick.none(v) && miscKey.some(v) && v.count('no-candlestick') > v.runs('grip-again');
+/** Seen from the slit, as Grip's fight is. */
+const keyringLies: Cond = v => v.state.groundItems.some(g => g.id === partnerItemId('grip_keys'));
+const gripFights: Cond = v => v.state.nearbyNpcs.some(n => n.name === 'Grip' && (n.inCombat || n.hp === 0));
+/** A hitpoint shot off gives 4 XP: that many were all of Grip's 25. */
+const GRIP_XP = 25 * 4 * XP_RATE;
+/** The last try at the slit killed Grip: the quest's stage says so of the first, the XP of all his Hitpoints of a later one. */
+const shotGrip: Cond = v =>
+    v.runs('grip-again') === 0 ? v.runs('grip') > 0 : v.count(`grip-shot-${v.runs('grip-again')}`) > 0;
+/**
+ * The partner takes the keyring for ours once the bot leaves the store room (heroes-quest-partner.ts). So it does not
+ * leave while one lies there, or is about to, that is not of its own kill.
+ */
+const stays: Cond = all(inStoreRoom, not(shotGrip), any(keyringLies, gripFights));
 const atSlit: Cond = v => v.x === SLIT.x && v.z === SLIT.z;
 
 // The Ice Queen's caves: ladders between walled bits of mountain and cave, each on the walk from one landing only.
@@ -201,7 +215,11 @@ const druids = (name: string, loot: string[], when: Cond) =>
  * Grip, called to his cabinet by the partner. The circle ends on the slit's own row, z 3198: a shot at him a tile south
  * walks the bot off the slit, and the next try starts on it again.
  */
-const shoot = (name: string, when: Cond | undefined, fails: { retryUnhurt: number } | { skip: true }) =>
+const shoot = (
+    name: string,
+    when: Cond | undefined,
+    more: { retryUnhurt: number } | { skip: true; counts: Phase['counts'] },
+) =>
     fight(name, 'Grip', [2778, 3208, 11, 0], when ? all(atSlit, when) : atSlit, {
         p: {
             skill: 'Ranged',
@@ -213,8 +231,14 @@ const shoot = (name: string, when: Cond | undefined, fails: { retryUnhurt: numbe
             respawnWaitTicks: 300,
         },
         until: v => !atSlit(v) && !v.state.nearbyNpcs.some(n => n.name === 'Grip' && n.inCombat),
-        ...fails,
+        ...more,
     });
+
+/** Every one of his Hitpoints was the bot's, and he fell: no other player's shot was in it. */
+const shotAgain: Phase['counts'] = (r, _, now) =>
+    now && r.status === 'done' && r.code === 'kills' && (r.xpGained.Ranged ?? 0) >= GRIP_XP
+        ? [`grip-shot-${now.runs('grip-again')}`]
+        : [];
 
 const FLAGS = Object.entries({
     straven: toStraven,
@@ -258,9 +282,8 @@ export default questSteps(ID, {
     steps: [
         cont('dialog', dialogOpen, { skip: true }),
         // The stage moves as he falls, some ticks after his last hitpoint.
-        task('grip-falls', wait, { ticks: 8 }, v => v.lastDone('grip'), {
-            until: v => v.state.groundItems.some(g => g.id === partnerItemId('grip_keys')),
-        }),
+        // The partner must see the keyring lie there before the bot leaves.
+        task('grip-falls', wait, { ticks: 12 }, v => v.lastDone('grip', 'grip-again'), { until: keyringLies }),
         task('journal-read', journal, { quest: ID }, [started(ID), stageStale(ID, MOVERS)], { skip: 6 }),
         op('off-entrana-deck', 'Gangplank', /Cross/, undefined, entranaDeck, { on: [2834, 3333, 1] }),
         op('off-brimhaven-deck', 'Gangplank', /Cross/, undefined, brimhavenDeck, { on: [2774, 3234, 1] }),
@@ -398,6 +421,7 @@ export default questSteps(ID, {
             ),
             talk('alfonse', who('Alfonse the waiter', [2793, 3187, 3, 0]), toAlfonse, { ch: ['Do you sell Gherkins'] }),
             // The panel and the kitchen door are on no walk's map.
+            task('stay-at-slit', wait, { ticks: 220 }, [stays, gripDead, not(again)], { until: not(stays) }),
             op('panel-back', 'Wall', 'Push', [2786, 3190, 1], [behind, any(all(gripDead, not(again)), miscKey.none)], {
                 on: [2787, 3190, 0],
             }),
@@ -443,7 +467,7 @@ export default questSteps(ID, {
                 wear('bow-on', [BOW, ARROWS], v => v.worn(BOW) === 0),
                 go('to-slit', [SLIT.x, SLIT.z], [inStoreRoom, not(atSlit)], { tol: 0 }),
                 shoot('grip', toGrip, { retryUnhurt: 5 }),
-                shoot('grip-again', undefined, { skip: true }),
+                shoot('grip-again', undefined, { skip: true, counts: shotAgain }),
             ),
         ),
 

@@ -866,9 +866,11 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
         ledger.invBefore = inventoryCounts(driver.state());
     }
 
-    const start = initial.player;
+    // Read again: the old trade took ticks to see off.
+    const started = driver.state();
+    const start = started.player;
     // The client's inCombat flag outlasts a fight: only an attacker or a recent hit refuses the start.
-    if (start && isAttacked(initial) && !def.startInCombat?.(ctx.params, initial))
+    if (start && isAttacked(started) && !def.startInCombat?.(ctx.params, started))
         return refuse(
             'failed',
             'under-attack',
