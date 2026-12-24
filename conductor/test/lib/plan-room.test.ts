@@ -283,7 +283,9 @@ describe('a plan with expendable fish gives a slot of a full pack', () => {
     const def = definePlan({
         name: 'test-plan',
         expendable: ['Raw shrimps', 'Raw anchovies'],
-        phases: [phase(combatTask, { target: 'Cow', food: ['Shrimps', 'Bread'] })],
+        phases: [
+            phase(combatTask, { target: 'Cow', food: ['Shrimps', 'Bread'], area: { x: 3027, z: 3307, radius: 22 } }),
+        ],
     });
     const eat = [{ text: 'Eat', opIndex: 1 }];
     const tools = ['Coins', 'Small fishing net', 'Bronze axe', 'Bronze pickaxe', 'Tinderbox'];
