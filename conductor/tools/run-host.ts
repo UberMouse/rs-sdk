@@ -39,10 +39,10 @@ import { type AlarmState, freshAlarm, type Look, look, type Message, overLine } 
 import { connectSdk, disconnectQuietly, gatewayStatus, loadBotEnvOrFail, REPO_ROOT, sleep } from '../lib/env';
 import { isUberBot, loginFiles, whatHolds } from '../lib/login-turn';
 import { runsDir } from '../lib/run-dirs';
-import { botOf, otherOn, type Playing, runArgs, shortOfMemory } from '../lib/run-host';
+import { botOf, nobodyTold, noRoom, otherOn, type Playing, runArgs } from '../lib/run-host';
 import { pidAlive, readCmdline, TASK_LOG } from '../lib/run-logs';
 import { errMessage, fail, parseCli, totalXp } from '../lib/util';
-import { claimWakeTarget, inbox, setWakeTarget, wake, wakeTarget } from './lib/wake';
+import { claimWakeTarget, inbox, ownSession, setWakeTarget, wake, wakeTarget } from './lib/wake';
 
 const usage =
     'usage: bun conductor/tools/run-host.ts start|stop|status <bot>\n  start: [--route <r> | --script <file>] [--owner <agent>] [--thread <msg id>] [--notify <command>] [--looked] [-- <supervise.ts arguments>]';
@@ -209,9 +209,7 @@ function crowded(): string | null {
         : null;
 }
 
-/** Why there is no memory for an UberBot's start, its first or a new one; null for any other bot: that one goes before all else. */
-const noRoom = (args: readonly string[]): string | null =>
-    isUberBot(bot!) ? shortOfMemory(readFileSync('/proc/meminfo', 'utf8'), isScript(args) ? 'script' : 'route') : null;
+const meminfo = () => readFileSync('/proc/meminfo', 'utf8');
 
 /** Starts the unit; false when it does not come up. Its supervisor may still be on its way. */
 async function startScope(host: Host, looked: boolean): Promise<boolean> {
@@ -314,7 +312,7 @@ async function start(): Promise<void> {
     if (!env.raw.GATEWAY_URL) fail(`bots/${bot}/bot.env has no GATEWAY_URL: docs/real-run.md`, 2);
     const crowd = crowded();
     if (crowd) fail(crowd, 2);
-    const short = noRoom(given?.args ?? old!.args);
+    const short = noRoom(bot!, given?.args ?? old!.args, meminfo());
     if (short) fail(`not started: ${short}`, 2);
     const answers = await fetch(`${env.gatewayOrigin}/status`, { signal: AbortSignal.timeout(2_000) }).catch(
         () => null,
@@ -327,8 +325,11 @@ async function start(): Promise<void> {
         owner: flags.owner ?? old?.owner ?? null,
         startedAt: Date.now(),
     };
-    if (!host.thread && !host.notify && !host.owner)
-        fail('nobody would be told of a stop: give --owner, --thread or --notify', 2);
+    const session = ownSession();
+    const untold = nobodyTold(host, session);
+    if (untold) fail(untold, 2);
+    if (host.owner && !session)
+        console.log(`WARNING: no agent session started this shell: ${host.owner} hears nothing of this run`);
     if (Number(readFileSync('/proc/self/oom_score_adj', 'utf8')) > 0)
         console.log('WARNING: this shell has an OOM score above 0 and so will the run: start it from a terminal');
     if (/\/\.claude\/worktrees\/|^\/tmp\//.test(REPO_ROOT))
@@ -338,10 +339,7 @@ async function start(): Promise<void> {
     const hello = `The run of ${bot} is being started. Messages about it come here`;
     // the unit gets nothing of this shell, its session neither: the supervisor reads whom to wake there
     claimWakeTarget(dir);
-    const session = wakeTarget(dir);
-    if (host.owner && !session)
-        fail('--owner names an agent of the swarm this shell is in, and no agent session started it', 2);
-    if (host.owner) setWakeTarget(dir, session!, host.owner);
+    if (host.owner && session) setWakeTarget(dir, session, host.owner);
     if (!(await send(host, { key: `${bot}-start-${host.startedAt}`, text: hello }, true)))
         fail('not started: its messages do not arrive (the reason is above), so nobody would be told of a stop');
     // nothing refuses the start from here on: until then the check of a run that is down keeps looking after it
@@ -482,7 +480,7 @@ async function check(): Promise<void> {
         );
         stopScope();
         // no memory now: the next look tries again
-        const crowd = crowded() ?? noRoom(host.args);
+        const crowd = crowded() ?? noRoom(bot!, host.args, meminfo());
         // read again: ending the unit can take a minute and a half, and a person may have stopped the run in it
         if (existsSync(file('host.stop'))) return;
         if (crowd) revived = { up: false, why: crowd };

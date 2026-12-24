@@ -69,6 +69,22 @@ export function shortOfMemory(meminfo: string, kind: keyof typeof TAKES_MB): str
         : `${free} MB are available: a ${kind} takes some ${TAKES_MB[kind]}, and ${LEFT_FREE_MB} have to stay free`;
 }
 
+/** Why there is no memory for a start of `bot` with supervise.ts's `args`, its first or a new one; null for one that is no UberBot: that one goes before all else. */
+export const noRoom = (bot: string, args: readonly string[], meminfo: string): string | null =>
+    isUberBot(bot) ? shortOfMemory(meminfo, args[0] === '--script' ? 'script' : 'route') : null;
+
+/** Why nobody would hear of a run's trouble; null when somebody does. An owner is told in the name of an agent session alone. */
+export const nobodyTold = (
+    host: { thread?: string | null; notify?: string | null; owner?: string | null },
+    session: string | null,
+): string | null => {
+    if (host.thread || host.notify) return null;
+    if (!host.owner) return 'nobody would be told of a stop: give --owner, --thread or --notify';
+    return session
+        ? null
+        : '--owner names an agent of the swarm this shell is in, and no agent session started it: give --thread or --notify';
+};
+
 /** The supervisor's lines that are no trouble. */
 const NO_TROUBLE =
     /^(host: |supervising route |route started|starting a client: |epilogue: |client connected|logging out|the bot is out|stopped$|LEG-REPORT \S+ done|gaining again|back at its pace|another bot has just|waiting \d+ minutes|loading changed code|route complete|the bot is free)/;

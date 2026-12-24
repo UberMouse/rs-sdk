@@ -5,13 +5,13 @@
 //
 // The bots named UberBot<n> wait for their turn, and stop for good at a refusal that may be meant for the address: none of them logs in
 // again until somebody has looked (`tools/bots.ts allow`). A try is on file before the login leaves, so one that nobody lived to see the
-// end of holds them too. Without the file, or with one that cannot be read, no UberBot logs in. Any other bot only notes its logins, as
-// well as that goes: nothing here keeps it out of the game.
+// end of holds them too. Without the file, or with one that cannot be read, no UberBot logs in. Any other bot only notes its logins, and
+// such a refusal of its own, as well as that goes: they stop for it, and nothing here keeps it out of the game.
 import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { replaceFile, serverCacheFile, serverFileName, whileLocked } from './kept-file';
-import { LoginRefused } from './supervise';
+import { LoginRefused, REFUSED_FOR_GOOD } from './supervise';
 import { errMessage } from './util';
 
 export interface LoginFiles {
@@ -39,6 +39,10 @@ const LONG_GAP_MS = 65_000;
  * login limit, 11 a login server that will not have us, 16 too many tries, 18 a locked account.
  */
 export const HOLD_CODES: readonly number[] = [4, 7, 9, 11, 16, 18];
+
+/** The login codes that end a bot's run for good: an ordinary one tries again where that can help. */
+export const endsForGood = (bot: string): readonly number[] =>
+    isUberBot(bot) ? [...REFUSED_FOR_GOOD, ...HOLD_CODES] : REFUSED_FOR_GOOD;
 
 export interface Hold {
     bot: string;
@@ -96,6 +100,10 @@ const note = (file: LoginFile, now: number) => {
     file.logins = [...file.logins.filter(at => now - at < KEPT_MS), now].toSorted((a, b) => a - b);
 };
 
+const holdFor = (file: LoginFile, bot: string, code: number | null, now: number) => {
+    if (code !== null && HOLD_CODES.includes(code)) file.hold ??= { bot, code, at: now };
+};
+
 /** How long the next login has to wait after those before it, oldest first. */
 export function turnWait(logins: readonly number[], now: number): number {
     const last = logins.at(-1);
@@ -125,7 +133,7 @@ export const endTry = (files: LoginFiles, bot: string, code: number | null, now:
         if (file.trying?.bot === bot) delete file.trying;
         // the count and the pause go from its end: a slow start can take a minute
         note(file, now);
-        if (code !== null && HOLD_CODES.includes(code)) file.hold ??= { bot, code, at: now };
+        holdFor(file, bot, code, now);
     });
 
 /** What keeps the UberBots out until somebody has looked, in words; null when nothing does. */
@@ -231,18 +239,24 @@ async function waitForTurn(d: LoginDeps): Promise<void> {
 const said = new Set<string>();
 /** An ordinary bot: it logs in now, and the UberBots hear of it where that can be written. */
 async function logInNoted(d: LoginDeps): Promise<void> {
-    const tell = () => {
+    const tell = (code: number | null) => {
         try {
-            change(d.files, MOMENT_MS, file => note(file, d.now()));
+            change(d.files, MOMENT_MS, file => {
+                note(file, d.now());
+                holdFor(file, d.bot, code, d.now());
+            });
+            if (code !== null && HOLD_CODES.includes(code)) d.log(`login code ${code}: ${ALLOW}`);
         } catch (e) {
             if (!said.has(d.files.path)) d.log(`this login is not noted for the UberBots: ${errMessage(e)}`);
             said.add(d.files.path);
         }
     };
-    tell();
+    tell(null);
     try {
         await d.start();
-    } finally {
-        tell();
+    } catch (e) {
+        tell(e instanceof LoginRefused ? e.code : null);
+        throw e;
     }
+    tell(null);
 }

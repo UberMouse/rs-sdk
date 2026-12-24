@@ -185,6 +185,16 @@ describe('sending', () => {
         ]);
         expect(await toldBy({ name: 'ShopWatch', quiet: true })).toEqual(['ShopWatch: text']);
     });
+    test('what the owner took is sent, also where the session does not take its copy', async () => {
+        const b = box({ 'swarm status': two, 'swarm join': '', 'swarm say': '' });
+        const call: typeof b.call = async args =>
+            args[1] === 'say' && args[4] === 'Conductor'
+                ? (b.asked.push(args), { ok: false, why: 'full' })
+                : b.call(args);
+        expect(await wake(SESSION, 'b', 'text', call, { name: 'ShopWatch' })).toBeNull();
+        expect(b.asked.filter(a => a[1] === 'say').map(a => a[4])).toEqual(['ShopWatch', 'Conductor']);
+        expect(b.asked.at(-1)!.slice(0, 2)).toEqual(['agents', 'message']);
+    });
     test('an owner who has left, or is the session itself, leaves the session', async () => {
         expect(await toldBy({ name: 'Gone' })).toEqual(['Conductor: text']);
         expect(await toldBy({ name: 'Conductor' })).toEqual(['Conductor: text']);

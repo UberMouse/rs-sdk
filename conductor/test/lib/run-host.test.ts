@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { botOf, lastTrouble, otherOn, runArgs, shortOfMemory } from '../../lib/run-host';
+import { botOf, lastTrouble, nobodyTold, noRoom, otherOn, runArgs, shortOfMemory } from '../../lib/run-host';
 
 const of = (cmd: string) => botOf(cmd.split(' '));
 const p = (bot: string, root: string, server = 'far.example') => ({ bot, root, server, pid: 1 });
@@ -51,6 +51,23 @@ test('a start leaves memory for the live run', () => {
     expect(shortOfMemory(mb(3_799), 'route')).toContain('3799 MB');
     expect(shortOfMemory(mb(3_350), 'script')).toBeNull();
     expect(shortOfMemory('', 'script')).toContain('0 MB');
+});
+test('the memory rule is for the UberBots alone: any other bot starts, and comes back, whatever is left', () => {
+    expect(noRoom('hrb', ['--route', 'r'], mb(10))).toBeNull();
+    expect(noRoom('UberBot1', ['--route', 'r'], mb(3_799))).toContain('a route takes some 800');
+    expect(noRoom('UberBot1', ['--script', 's'], mb(3_799))).toBeNull();
+    expect(noRoom('uberbot1', ['--script', 's'], mb(3_349))).toContain('a script takes some 350');
+});
+test('a start needs somebody to tell: an owner is told through a session, a thread or a command without one', () => {
+    expect(nobodyTold({ owner: 'ShopWatch' }, 'claude-code:a')).toBeNull();
+    expect(nobodyTold({ owner: 'ShopWatch' }, null)).toContain('no agent session');
+    for (const host of [
+        { owner: 'ShopWatch', notify: 'x' },
+        { owner: 'ShopWatch', thread: 't' },
+        { owner: null, thread: 't' },
+    ])
+        expect(nobodyTold(host, null)).toBeNull();
+    expect(nobodyTold({}, 'claude-code:a')).toContain('nobody would be told');
 });
 test('the last trouble is no line of a run that goes well', () => {
     const at = '2026-12-24T10:00:00.000Z ';

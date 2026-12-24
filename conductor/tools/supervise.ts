@@ -44,18 +44,10 @@ import { createInterface } from 'node:readline';
 import { isLocalServer } from '../../sdk/runner';
 import { deathsPath, markLooked } from '../lib/deaths';
 import { gatewayStatus, loadBotEnvOrFail, REPO_ROOT, sleep } from '../lib/env';
-import { HOLD_CODES, isUberBot, logInInTurn, loginFiles } from '../lib/login-turn';
+import { endsForGood, logInInTurn, loginFiles } from '../lib/login-turn';
 import { reloadFile, ROUTE_CODE_DIRS, routeFailuresPath, runsDir } from '../lib/run-dirs';
 import { pidAlive, readCmdline } from '../lib/run-logs';
-import {
-    type BotStatus,
-    HANG_MS,
-    REFUSED_FOR_GOOD,
-    routeOutput,
-    type Run,
-    supervise,
-    withoutLooked,
-} from '../lib/supervise';
+import { type BotStatus, HANG_MS, routeOutput, type Run, supervise, withoutLooked } from '../lib/supervise';
 import { errMessage, fail, parseCli } from '../lib/util';
 import { NOT_URGENT, WakeQueue } from '../lib/wake';
 import { whileTimePasses } from '../local/clock/stack';
@@ -83,6 +75,9 @@ const pidFile = join(dir, 'supervise.pid');
 const other = existsSync(pidFile) ? Number(readFileSync(pidFile, 'utf8')) : 0;
 if (other > 0 && pidAlive(other) && readCmdline(other)?.includes('supervise.ts'))
     fail(`${bot} already has a supervisor (pid ${other})`, 2);
+// before anybody can read whom to stop
+let stopping = false;
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, () => (stopping = true));
 writeFileSync(pidFile, `${process.pid}\n`);
 
 const log = (line: string) => appendFileSync(join(dir, 'supervise.log'), `${new Date().toISOString()} ${line}\n`);
@@ -127,9 +122,16 @@ const ping = (line: string) => {
     if (queue.add(line)) keepOwed();
     console.log(`${new Date().toISOString().slice(11, 19)} ${bot}: ${line}`);
 };
-/** What only a route needs: it brings in the game's data. */
+/**
+ * What brings in the game's data: a script does without, but for its logout. A route has the logout loaded from the start, as the code
+ * on disk may have changed by then and no longer fit what runs.
+ */
 const ofRoute = flags.route
-    ? { ...(await import('../lib/leg-report-logs')), ...(await import('../lib/route-failures')) }
+    ? {
+          ...(await import('../lib/leg-report-logs')),
+          ...(await import('../lib/route-failures')),
+          ...(await import('./lib/logout')),
+      }
     : null;
 /** A leg is over: its report (lib/leg-report.ts) is in the log now and with the conductor later. */
 const legEnded: Parameters<typeof routeOutput>[1] = (outcome, logFile) => {
@@ -143,9 +145,6 @@ const legEnded: Parameters<typeof routeOutput>[1] = (outcome, logFile) => {
         note(`no report of ${outcome.leg}: ${errMessage(e)}`);
     }
 };
-
-let stopping = false;
-for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, () => (stopping = true));
 
 const status = (): Promise<BotStatus | null> => gatewayStatus(env).catch(() => null);
 
@@ -239,7 +238,8 @@ const how = await supervise(
         client: () => liteClientState(bot!),
         startClient,
         // a fast stack stands still while no run is on
-        logOut: () => whileTimePasses(env.server, async () => (await import('./lib/logout')).logOutBot(env, log)),
+        logOut: () =>
+            whileTimePasses(env.server, async () => (ofRoute ?? (await import('./lib/logout'))).logOutBot(env, log)),
         keepLogin: (route, leg) => {
             try {
                 ofRoute?.giveLoginBack(routeFailuresPath(bot!), route, leg);
@@ -255,7 +255,7 @@ const how = await supervise(
     },
     {
         hangMs: hang * 1000,
-        ...(isUberBot(bot) && { refusedForGood: [...REFUSED_FOR_GOOD, ...HOLD_CODES] }),
+        refusedForGood: endsForGood(bot),
     },
 );
 // the bot is out of the game. One that was stopped is likely to be started again: what is owed then is not waited for as long

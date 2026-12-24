@@ -5,6 +5,7 @@ import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import {
     endHold,
+    endsForGood,
     endTry,
     HOLD_CODES,
     isUberBot,
@@ -138,11 +139,28 @@ test('a refusal that may be meant for all holds every UberBot until somebody has
     }
 });
 
-test('a wrong password, a lost line and the refusal of another bot hold nobody', async () => {
+test('the refusal of an ordinary bot holds the UberBots too, and never the other way round', async () => {
+    for (const code of [4, 7, 9, 11, 16, 18]) {
+        const f = files();
+        const other = bot('hrb', f, refusing(code));
+        expect(await other.logIn()).toMatchObject({ code, message: 'the server said no' });
+        expect(other.seen.lines.join()).toContain('until somebody has looked');
+        expect(await bot('UberBot1', f, {}, 9_999_999).logIn()).toMatchObject({ code });
+        expect(await bot('hrb', f, {}, 9_999_999).logIn()).toBeNull();
+        expect(onFile(f).hold).toEqual({ bot: 'hrb', code, at: 0 });
+    }
+});
+
+test('an ordinary bot ends for good at three codes alone, an UberBot at every refusal that may be for all', () => {
+    expect([...endsForGood('hrb')]).toEqual([3, 4, 18]);
+    expect([...new Set(endsForGood('UberBot1'))].toSorted((a, b) => a - b)).toEqual([3, 4, 7, 9, 11, 16, 18]);
+});
+
+test('a wrong password and a lost line hold nobody', async () => {
     const f = files();
     for (const code of [3, 5, 6, null])
         expect(await bot('UberBot1', f, refusing(code)).logIn()).toMatchObject({ code });
-    expect(await bot('other', f, refusing(16)).logIn()).toMatchObject({ code: 16 });
+    expect(await bot('other', f, refusing(5)).logIn()).toMatchObject({ code: 5 });
     expect(whatHolds(f)).toBeNull();
     expect(endHold(f)).toBeNull();
     expect([isUberBot('uberbot12'), isUberBot('UberBot'), isUberBot('myUberBot1')]).toEqual([true, false, false]);

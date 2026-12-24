@@ -157,6 +157,7 @@ export async function wake(
 ): Promise<string | null> {
     const as = ['--session', session];
     const id = session.slice(session.indexOf(':') + 1);
+    const toSession = (words: string) => call(['agents', 'message', id, words, '--name', `The run of ${bot}`, ...as]);
     const status = await call(['swarm', 'status', '--json', ...as]);
     if (status.ok) {
         const { thread_id: thread, swarm } = JSON.parse(status.out) as Swarm;
@@ -172,9 +173,14 @@ export async function wake(
             const joined = await call(['swarm', 'join', thread, '--for', member, ...name]);
             const said = joined.ok ? await say(member, text) : joined;
             if (said.ok && (!other || !own || owner.quiet)) return null;
-            if (said.ok && (await say(own!, `(${other} has this bot and was told) ${text}`)).ok) return null;
+            // the owner has it: whatever becomes of the session's own copy, it is not sent again
+            if (said.ok) {
+                const copy = `(${other} has this bot and was told) ${text}`;
+                if (!(await say(own!, copy)).ok) await toSession(copy);
+                return null;
+            }
         }
     }
-    const told = await call(['agents', 'message', id, text, '--name', `The run of ${bot}`, ...as]);
+    const told = await toSession(text);
     return told.ok ? null : told.why;
 }
