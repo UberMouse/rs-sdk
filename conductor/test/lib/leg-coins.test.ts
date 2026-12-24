@@ -240,7 +240,7 @@ describe('runRoute with coins', () => {
             does: { buy: done('Attack', 80), sail: done('Mining', 20) },
         });
         expect(ran).toEqual(['buy', 'sail']);
-        expect(purses).toEqual({ buy: { need: 100, keep: 60 }, sail: { need: 60, keep: 0 } });
+        expect(purses).toMatchObject({ buy: { need: 100, keep: 60 }, sail: { need: 60, keep: 0 } });
         expect(r.stop.kind).toBe('complete');
     });
     test('a short purse is filled to the need and the floor before the leg, and once', async () => {
@@ -279,7 +279,7 @@ describe('runRoute with coins', () => {
             does: { knights: done('Attack', 60), sail: done('Mining', 0) },
         });
         expect(ran).toEqual(['knights', 'sail']);
-        expect(purses.knights).toEqual({ need: 0, keep: 60 });
+        expect(purses.knights).toMatchObject({ need: 0, keep: 60 });
     });
     test('after a death in a leg that is started again the need is asked again', async () => {
         const { r, ran } = await play([{ ...BUY, restartsOnDeath: 1 }], coins(BASE, 100), {
@@ -301,7 +301,7 @@ describe('runRoute with coins', () => {
             goOn: true,
         });
         expect(ran).toEqual(['knights', 'fish', 'knights']);
-        expect(purses.fish).toEqual({ need: 100, keep: 0 });
+        expect(purses.fish).toMatchObject({ need: 100, keep: 0 });
         expect(r.waiting).toEqual([{ leg: 'mine', for: 'knights', why: 'item Coins' }]);
     });
     test('the food it buys is no warning on every leg that pays', () => {

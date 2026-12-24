@@ -316,6 +316,13 @@ export function pursePlanned(legs: readonly Leg[], leg: Leg, view: PlanView): Pl
 const takes = (leg: Leg, view: PlanView): number =>
     leg.refills ? 0 : statedCoins(leg.coins, view) + statedCoins(leg.spends, view);
 
+/** `PlanView.purse.ahead` for a run of `leg`: what it and every leg still to be done may take, at emptied shelves. */
+export const coinsAhead = (legs: readonly Leg[], leg: Leg, view: PlanView): number =>
+    legs
+        .slice(legs.indexOf(leg))
+        .filter(l => l === leg || (l.skip === undefined && known(l.until, view) !== true))
+        .reduce((sum, l) => sum + takes(l, view), 0);
+
 /** Whether a leg has the coins it takes and spares the legs before it theirs: then it waits for none of them to earn. */
 export const hasItsCoins = (legs: readonly Leg[], leg: Leg, view: PlanView): boolean =>
     takes(leg, view) <= view.coins + (view.bank('Coins') ?? 0) && sparesCoins(legs, leg, view);
@@ -1781,7 +1788,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             rows.push(skippedRow(leg, UNTIL_MET));
             return null;
         }
-        purse = pursePlanned(pending, leg, start.view);
+        purse = { ...pursePlanned(pending, leg, start.view), ahead: coinsAhead(pending, leg, start.view) };
         // one leg per shadow run: stopped where the next would start, so the driver decides at the boundary
         if (deps.shadow && legsRun > 0)
             return result('shadow-leg', 'done', leg.name, `shadow: one leg per run, next is ${leg.name}`);
