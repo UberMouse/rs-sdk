@@ -1,4 +1,4 @@
-// Harold's dice, from the talk with Eohric to the IOU, on a Harold who keeps the rules of death_guard_equiproom.rs2: whatever
+// Harold's dice, from the talk with Eohric to the IOU (`through`: to Denulth's certificate), on a Harold who keeps the rules of death_guard_equiproom.rs2: whatever
 // the luck, wherever the plan is begun again, with the Blurberry special and without.
 import { describe, expect, test } from 'bun:test';
 import { planView } from '../../lib/plan/view';
@@ -8,6 +8,10 @@ import { world } from '../world';
 
 const ROOM = { x: 2905, z: 3539, level: 1 };
 const HALL = { x: 2906, z: 3544, level: 1 };
+const CAVE = { x: 2270, z: 4758, level: 0 };
+const CAVE_MOUTH = { x: 2857, z: 3576, level: 0 };
+const HUT = { x: 2820, z: 3556, level: 0 };
+const CAMP = { x: 2896, z: 3528, level: 0 };
 const INN = { x: 2906, z: 3539, level: 0 };
 const BAR = { x: 2482, z: 3488, level: 1 };
 const BANK = { x: 2449, z: 3482, level: 1 };
@@ -40,12 +44,17 @@ const START: Game = {
     luck: [false],
 };
 
+/** What the leg packs beside the coins: 24 slots, the three teleport runes among them. */
+const PACK = { Bread: 10, Trout: 10, 'Iron bar': 1, 'Law rune': 1, 'Air rune': 1, 'Water rune': 1 };
+
 /** Plays until the IOU is won or the plan has nothing more to do; `kill` begins it again before the phases with these indices. */
-function play(from: Partial<Game>, { kill = [] as number[], journals = true, most = 200 } = {}) {
+function play(from: Partial<Game>, { kill = [] as number[], journals = true, through = false, most = 200 } = {}) {
     const g = { ...START, ...from };
     const bets: number[] = [];
     const steps: string[] = [];
     let ale = 0;
+    /** The quest's own items, held. */
+    const given = new Set<string>();
     let thrown = 0;
     let streak = 0;
     let idle = 0;
@@ -59,8 +68,9 @@ function play(from: Partial<Game>, { kill = [] as number[], journals = true, mos
     const say = (...lines: string[]) => (pages = [...pages, ...lines].slice(-20));
     const view = () => {
         let w = world().player({ at: g.at }).quests({ death: 'started' });
-        const held = { Coins: g.coins, Bread: 10, Trout: 10, 'Iron bar': 1 };
-        for (const [i, [name, n]] of Object.entries({ ...held, 'Blurberry special': g.special, 'Asgarnian ale': ale })
+        const drinks = { 'Blurberry special': g.special, 'Asgarnian ale': ale };
+        const quest = Object.fromEntries([...given].map(i => [i, 1]));
+        for (const [i, [name, n]] of Object.entries({ Coins: g.coins, ...PACK, ...drinks, ...quest })
             .filter(([, count]) => count > 0)
             .entries())
             w = w.inv(name, n, { id: 10 + i });
@@ -73,6 +83,12 @@ function play(from: Partial<Game>, { kill = [] as number[], journals = true, mos
             journal: { text: () => journal, age: () => (journal === undefined ? undefined : 1) },
             slayer: undefined,
         });
+    };
+    const slots = () =>
+        Object.values(PACK).reduce((a, b) => a + b) + (g.coins > 0 ? 1 : 0) + g.special + ale + given.size;
+    /** What is handed over to a full pack is lost. */
+    const handOver = (item: string) => {
+        if (slots() < 28) given.add(item);
     };
     const throwDice = (bet: number) => {
         expect(bet).toBeGreaterThan(0);
@@ -88,6 +104,7 @@ function play(from: Partial<Game>, { kill = [] as number[], journals = true, mos
             g.coins += g.gold;
             g.gold = 0;
             g.stage = 'iou';
+            handOver('Iou');
         } else {
             g.coins += bet;
             g.gold -= bet;
@@ -132,6 +149,23 @@ function play(from: Partial<Game>, { kill = [] as number[], journals = true, mos
             g.coins -= 30;
             g.special++;
         },
+        'spare-special': () => void (g.special = 0),
+        'read-iou': () => {
+            given.delete('Iou');
+            given.add('Combination');
+            // the balls are not played
+            say('The equipment room door has unlocked.');
+        },
+        'cave-in': () => void (g.at = CAVE),
+        saba: () => void say('Where does this Sherpa live?'),
+        'cave-out': () => void (g.at = CAVE_MOUTH),
+        'hut-door': () => void (g.at = HUT),
+        'tenzing-start': () => handOver('Climbing boots'),
+        'dunstan-deal': () => {
+            g.at = CAMP;
+            say('You have a deal.');
+        },
+        'denulth-cert': () => handOver('Certificate'),
         stake: () => {
             const take = Math.min(g.bank, Math.max(0, 5000 - g.coins));
             g.bank -= take;
@@ -146,7 +180,8 @@ function play(from: Partial<Game>, { kill = [] as number[], journals = true, mos
     };
     journal = journals ? ALE_ASKED : undefined;
     say("Perhaps he'd open up after a drink?");
-    for (let i = 0; i < most && g.stage !== 'iou'; i++) {
+    const over = () => (through ? given.has('Certificate') : g.stage === 'iou');
+    for (let i = 0; i < most && !over(); i++) {
         if (kill.includes(i)) {
             ends = new Set();
             done = new Map();
@@ -173,12 +208,12 @@ function play(from: Partial<Game>, { kill = [] as number[], journals = true, mos
         last = { phase: next.name, status: ok ? 'done' : 'failed', reason: '' };
         // the runner's rails (lib/plan/rails.ts): one phase done eight times in a row, three ends in a row seen before
         streak = steps.at(-2) === next.name ? streak + 1 : 1;
-        const end = `${g.coins}|${g.special}|${ale}|${JSON.stringify(g.at)}|${plan.progress?.(view())}`;
+        const end = `${g.coins}|${g.special}|${ale}|${[...given].join()}|${JSON.stringify(g.at)}|${plan.progress?.(view())}`;
         idle = ends.has(end) ? idle + 1 : 0;
         ends.add(end);
         if (streak === 8 || idle === 3) return { ...g, bets, steps, end: 'idle' };
     }
-    return { ...g, bets, steps, end: g.stage === 'iou' ? 'iou' : 'still at it' };
+    return { ...g, bets, steps, end: !over() ? 'still at it' : through ? 'certificate' : 'iou' };
 }
 
 describe('with the Special', () => {
@@ -229,10 +264,31 @@ describe('without it', () => {
         expect(r.steps).not.toContain('buy-special');
     });
 
-    test('one more Special in the pack than he drinks keeps nothing', () => {
-        const r = play({ stage: 'ale given', drunk: true, special: 1, coins: 40, gold: 5000 }, { kill: [0] });
-        expect(r.end).toBe('iou');
-        expect(r.special).toBe(1);
+    test('one more Special than he drinks leaves the slot for the certificate', () => {
+        const drunk = { stage: 'ale given', drunk: true, gold: 5000 } as const;
+        // held, or fetched by a plan begun again far from him, which cannot know that he is drunk
+        for (const from of [
+            { special: 1, coins: 40 },
+            { coins: 120, at: BANK },
+        ]) {
+            const r = play({ ...drunk, ...from }, { kill: [0], through: true });
+            expect([r.end, r.special]).toEqual(['certificate', 0]);
+        }
+        expect(play({ special: 1 }, { through: true }).steps).not.toContain('spare-special');
+    });
+
+    test('a drunk Harold and no coins: more from the bank, or put off', () => {
+        for (const at of [ROOM, INN, BANK]) {
+            const cut = { stage: 'ale given', drunk: true, coins: 0, gold: 5000, at } as const;
+            expect(play({ ...cut, bank: 5000 }, { kill: [0] }).end).toBe('iou');
+            expect(play(cut, { kill: [0] }).end).toBe('no-stake');
+        }
+    });
+
+    test('just short of a throw with the Ale in hand: the Special first', () => {
+        for (const coins of [1058, 1059, 1060, 1061, 1062, 1063])
+            for (const kill of [[], [0], [1], [2], [3]])
+                expect([coins, kill, play({ coins, gold: 4000 }, { kill }).end]).toEqual([coins, kill, 'iou']);
     });
 });
 

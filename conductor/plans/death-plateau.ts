@@ -19,6 +19,7 @@ import { phase, type PlanView } from '@conductor/lib/plan';
 import {
     dialogOpen,
     did,
+    drop,
     raw,
     all,
     any,
@@ -144,12 +145,19 @@ const wantsSpecial = all(
     not(drunk),
     `!${SPECIAL}`,
     any(coins.lt(SOBER_LEAST), did('stake').some),
-    any(met, not(byHarold), not(aleGiven)),
+    // with the Ale still in hand he has had no second drink
+    any(met, not(byHarold), not(aleGiven), 'Asgarnian ale'),
 );
 /** The bar is asked once, and once more for every stake fetched. */
 const barLeft: Cond = v => v.runs('buy-special') <= v.timesDone('stake');
 const toBarman = all(wantsSpecial, coins.ge(SPECIAL_TRIP), barLeft);
-const needStake = all(wantsSpecial, coins.lt(SOBER_LEAST), not(toBarman));
+const needStake = any(
+    all(wantsSpecial, coins.lt(SOBER_LEAST), not(toBarman)),
+    // the whole stake was on a throw that was cut short
+    all(dice, drunk, coins.none),
+);
+/** He drinks one and no more: another only fills the slot that the IOU or Denulth's certificate needs. */
+const spareSpecial = all(on, SPECIAL, any(drunk, toCombination, iouGiven));
 /** The bank has no more either. */
 const broke = all(needStake, did('stake').some, v => (v.bank('Coins') ?? 0) === 0);
 const BLURBERRY_BAR = { x: 2482, z: 3488, level: 1 };
@@ -314,6 +322,7 @@ export default questSteps(ID, {
             ],
             { skip: 2 },
         ),
+        drop('spare-special', [SPECIAL], spareSpecial),
         // After a death: the stake for the dice, or what Tenzing and Dunstan still have to get.
         refit(
             { x: 2946, z: 3369, radius: 5 },
@@ -560,7 +569,7 @@ export default questSteps(ID, {
             ),
         ),
         // --- the stake is lost: the Special from the bar, and coins from the bank beside it when there are too few ---
-        go('to-barman', BLURBERRY_BAR, [toBarman, not(within(2482, 3488, 8, 1))], { tol: 3, p: { spells: true } }),
+        go('to-barman', BLURBERRY_BAR, [toBarman, not(within(2482, 3488, 8, 1))], { tol: 3 }),
         // a bare shelf: another stake is thrown, and the bar asked again before it is
         buy('buy-special', 'Barman', { x: 2482, z: 3488 }, [{ item: SPECIAL, count: 1 }], toBarman, { skip: true }),
         // Lets the plan end by its `deadEnds`, which one with no phase left to run does not.
