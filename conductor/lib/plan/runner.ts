@@ -28,6 +28,7 @@ import { errMessage } from '../util';
 import shop from '../../tasks/shop';
 import { fetchKit, keepKit, needLabel, shortBankNeeds, shortNeeds } from './kit';
 import { atCounter } from './counter';
+import { healUp } from './feed';
 import { emitPhaseEnd, runPhase } from './phase-run';
 import { dropOwedPrayers, noteFoundPrayers, dropOwnPrayers, noteOwnPrayers } from './own-prayers';
 import { Rails } from './rails';
@@ -110,6 +111,7 @@ async function playPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanResult>
                 selectPhase(run, s, v, rails.skip, planReads) ??
                 (rails.skipYields ? selectPhase(run, s, v, null, planReads) : null) ??
                 stillWanted(fled, s, v);
+            if (chosen && (await healUp(run, chosen.phase))) continue;
             const escaped: Refused | null = fled;
             fled = null;
             roomFor = null;

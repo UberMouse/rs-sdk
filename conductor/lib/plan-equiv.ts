@@ -450,6 +450,7 @@ const PLAN_FIELDS = {
     maxIdlePhases: 'value',
     noGain: 'value',
     spells: 'own', // as written, and what each `keep` answers on every case
+    healAtBank: 'value',
     ways: 'value',
     needs: 'value',
     bankNeeds: 'value',

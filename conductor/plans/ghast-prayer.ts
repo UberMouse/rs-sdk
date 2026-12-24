@@ -102,6 +102,7 @@ const RANGED_ONLY = 'ghast-ranged';
 export const ghastPlan = (name: 'ghast-prayer' | 'ghast-ranged') =>
     definePlan({
         name,
+        healAtBank: true,
         rateSkill: name === RANGED_ONLY ? 'Ranged' : 'Prayer',
         description:
             name === RANGED_ONLY

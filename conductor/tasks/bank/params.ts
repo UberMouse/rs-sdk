@@ -35,6 +35,12 @@ export const Params = z.object({
         .describe(
             'Names to keep, or an intent (`{ best: "axe" }`: the best one held stays, a worse one in the pack is banked): deposits every inventory item whose exact name (whole name, case-insensitive) is not listed, so tools stay. Worn gear is untouched.',
         ),
+    toEat: z
+        .boolean()
+        .default(false)
+        .describe(
+            'What it withdraws is eaten beside the bank by the run after it: the low-HP guard does not eat from the first piece on, shutting the bank on the rest. For a bank the bot stands at.',
+        ),
     toRead: z
         .boolean()
         .default(false)

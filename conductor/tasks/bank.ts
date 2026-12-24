@@ -91,6 +91,8 @@ export default defineTask({
     // first; a route sets it only with the bank in view, so at most the last few tiles are walked.
     keepGoingWithoutFood: params => params.toRead || params.withdraw.length > 0 || params.kit.length > 0,
 
+    allowGuards: p => (p.toEat ? ['low-hp'] : []),
+
     preflight(ctx) {
         const { deposit: deposits, depositAllExcept, withdraw: withdrawals, kit, area } = ctx.params;
         if (deposits.length === 0 && !depositAllExcept && withdrawals.length === 0 && kit.length === 0)

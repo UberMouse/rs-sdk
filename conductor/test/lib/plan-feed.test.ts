@@ -1,0 +1,222 @@
+// Healing up at the bank the bot stands at (lib/plan/feed.ts), from the state the public run rested 635 ticks in: 39 of 99
+// Hitpoints in Varrock West, its kit just fetched, Trout, Salmon and Tuna in the bank and a walk next (2026-12-24T06-34-45Z).
+import { describe, expect, test } from 'bun:test';
+import type { BotAction, BotWorldState, InventoryItem } from '../../../sdk/types';
+import type { Effect } from '../../core/drivers/timeline';
+import { foodHeal } from '../../lib/food';
+import { definePlan, phase, type PlanDef } from '../../lib/plan';
+import { HEAL_PHASE } from '../../lib/plan/feed';
+import agility from '../../plans/agility-99';
+import deathPlateau from '../../plans/death-plateau';
+import demonSlayer from '../../plans/demon-slayer';
+import ghasts from '../../plans/ghast-prayer';
+import slayer from '../../plans/slayer-chaeldar';
+import witchsHouse from '../../plans/witchs-house';
+import bankTask from '../../tasks/bank';
+import travelTask from '../../tasks/travel';
+import waitTask from '../../tasks/wait';
+import hurt from '../fixtures/hurt-beside-bank.json';
+import { walking } from '../react';
+import { simulatePlan } from '../simulate';
+import { world } from '../world';
+
+const recorded = hurt.state as unknown as BotWorldState;
+const EAT = [{ text: 'Eat', opIndex: 1 }];
+/** Ticks the server takes no second bite after one. */
+const BITE_TICKS = 3;
+
+interface Setup {
+    hp?: number;
+    pack?: Record<string, number>;
+    bank?: Record<string, number>;
+    /** The bank takes no click. */
+    shut?: boolean;
+    edit?: (s: BotWorldState) => BotWorldState;
+}
+
+/** The recorded state with a bank that opens, gives and shuts and food that heals; what the bot did to it is in `seen`. */
+function varrockWest({ hp = 39, pack = {}, bank = hurt.bank, shut = false, edit = s => s }: Setup) {
+    const ids = new Map([...Object.keys(bank), ...Object.keys(pack)].map((name, i) => [name, 40_000 + i]));
+    const now = { hp, bank: new Map(Object.entries(bank)), open: false, fed: -BITE_TICKS };
+    const seen = { eaten: [] as string[], opened: 0, underBank: 0, hp: () => now.hp, bank: now.bank };
+    let held = Object.entries(pack).flatMap(([name, n]) => Array<string>(n).fill(name));
+    const item = (name: string, slot: number): InventoryItem => {
+        const kit = recorded.inventory.find(i => i.name === name);
+        return kit
+            ? { ...kit, slot }
+            : { id: ids.get(name)!, name, count: 1, slot, optionsWithIndex: foodHeal(name) > 0 ? EAT : [] };
+    };
+    held = [...recorded.inventory.map(i => i.name), ...held];
+    const show = (s: BotWorldState): BotWorldState => {
+        const items = [...now.bank].filter(([, count]) => count > 0);
+        const shown = world(edit(s)).bank(
+            now.open && items.map(([name, count]) => ({ name, count, id: ids.get(name)! })),
+        );
+        const built = shown.build();
+        const message = { type: 0, text: 'You eat the fish.', sender: '', tick: now.fed, fromSelf: false };
+        return {
+            ...built,
+            player: { ...built.player!, hp: now.hp },
+            inventory: held.map(item),
+            gameMessages: now.fed >= 0 ? [message] : [],
+        };
+    };
+    /** One change, a tick after its send. */
+    const does = (change: (tick: number) => void): Effect => {
+        let done = false;
+        return s => {
+            if (!done) change(s.tick);
+            done = true;
+            return show(s);
+        };
+    };
+    const react = (action: BotAction, state: BotWorldState): Effect | undefined => {
+        switch (action.type) {
+            case 'interactLoc':
+                return does(() => {
+                    if (shut) return;
+                    now.open = true;
+                    seen.opened++;
+                });
+            case 'closeModal':
+                return does(() => void (now.open = false));
+            case 'bankWithdraw': {
+                const row = state.bank.items.find(i => i.slot === action.slot)!;
+                const name = [...now.bank.keys()].find(n => ids.get(n) === row.id)!;
+                return does(() => {
+                    const count = Math.min(action.amount, now.bank.get(name)!, 28 - held.length);
+                    now.bank.set(name, now.bank.get(name)! - count);
+                    held.push(...Array<string>(count).fill(name));
+                });
+            }
+            case 'useInventoryItem': {
+                const { name } = state.inventory.find(i => i.slot === action.slot)!;
+                return does(tick => {
+                    if (now.open) seen.underBank++;
+                    if (now.open || tick - now.fed < BITE_TICKS || !held.includes(name)) return;
+                    held.splice(held.indexOf(name), 1);
+                    seen.eaten.push(name);
+                    now.fed = tick;
+                    now.hp = Math.min(99, now.hp + foodHeal(name));
+                });
+            }
+            default:
+                return undefined;
+        }
+    };
+    return { start: show(recorded), react, seen, held: () => held.slice(recorded.inventory.length) };
+}
+
+const walkOff = phase(travelTask, { to: { x: 3185, z: 3446 }, tolerance: 1 }, { name: 'walk-off' });
+const plan = (extra: Partial<PlanDef> = {}) =>
+    definePlan({ name: 'test-plan', healAtBank: true, until: v => v.z >= 3445, phases: [walkOff], ...extra });
+
+async function play(setup: Setup = {}, def = plan(), record: Record<string, number> | null = setup.bank ?? hurt.bank) {
+    const w = varrockWest(setup);
+    const r = await simulatePlan(def, {
+        timeline: [w.start],
+        react: walking(w.react),
+        stops: [{ kind: 'ticks', ticks: 200 }],
+        ...(record && { bank: new Map(Object.entries(record)) }),
+    });
+    const heals = r.runs.filter(x => x.phase === HEAL_PHASE);
+    return { ...w, r, heals, ran: r.runs.map(x => x.phase), ticks: r.driver.ticksElapsed };
+}
+
+describe('the public run beside the bank', () => {
+    test('rests as before in a plan that does not say healAtBank', async () => {
+        const { r, seen } = await play({}, plan({ healAtBank: undefined }));
+        expect(seen).toMatchObject({ eaten: [], opened: 0 });
+        expect(r.result.reason).toContain('ticks');
+    });
+
+    test('eats what mends it, the weakest first, and then walks', async () => {
+        const { r, seen, ran, held, ticks } = await play();
+        expect(r.result).toMatchObject({ status: 'done', reason: 'plan until met' });
+        expect(seen.hp()).toBeGreaterThanOrEqual(85);
+        expect(seen.eaten).toEqual(Array<string>(7).fill('Trout'));
+        expect(held()).toEqual([]);
+        expect(seen).toMatchObject({ opened: 1, underBank: 0 });
+        expect(ran).toEqual([HEAL_PHASE, HEAL_PHASE, 'walk-off']);
+        expect(ticks).toBeLessThan(45);
+    });
+
+    test('keeps its runs out of the phases of the plan', async () => {
+        const { r } = await play();
+        expect(r.result.phases.map(p => [p.phase, p.runs])).toEqual([['walk-off', 1]]);
+        expect(r.events.filter(e => e.type === 'heal')).toMatchObject([{ phase: 'walk-off', hp: 39, maxHp: 99 }]);
+    });
+
+    test('leaves the Trout of Death Plateau alone', async () => {
+        const { seen } = await play({
+            bank: { Trout: 12, Salmon: 29 },
+            edit: s => world(s).quests({ death: 'started' }).build(),
+        });
+        expect(seen.bank.get('Trout')).toBe(10);
+        expect(seen.hp()).toBeGreaterThanOrEqual(85);
+    });
+
+    test('gives back its own food eaten on the way', async () => {
+        const { seen, held } = await play({ pack: { Tuna: 2 }, bank: { Tuna: 20 } });
+        expect(seen.hp()).toBeGreaterThanOrEqual(85);
+        expect(held()).toEqual(['Tuna', 'Tuna']);
+    });
+
+    test('with a full pack swaps a bite at a time, and never spends its own on a bank that cannot give it back', async () => {
+        const { seen, held } = await play({ hp: 45, pack: { Tuna: 3, Rope: 23 }, bank: { Tuna: 1 } });
+        expect(seen).toMatchObject({ eaten: ['Tuna'], underBank: 0 });
+        expect(held().filter(n => n === 'Tuna')).toHaveLength(3);
+    });
+
+    test('goes on to what the bank does hold when the record was wrong', async () => {
+        const { seen } = await play({ bank: { Salmon: 29 } }, plan(), { Trout: 64, Salmon: 29 });
+        expect(new Set(seen.eaten)).toEqual(new Set(['Salmon']));
+        expect(seen.hp()).toBeGreaterThanOrEqual(85);
+    });
+});
+
+/** A play that heals nothing and opens nothing. */
+async function clean(setup: Setup, def?: PlanDef, record?: Record<string, number> | null) {
+    const { heals, seen } = await play(setup, def, record);
+    expect(heals.map(x => x.phase)).toEqual([]);
+    expect(seen.opened).toBe(0);
+}
+
+describe('nothing is opened, eaten or waited for', () => {
+    test('in good health, to the tick', async () => {
+        await clean({ hp: 50 });
+        const [on, off] = [await play({ hp: 50 }), await play({ hp: 50 }, plan({ healAtBank: undefined }))];
+        expect(on.ticks).toBe(off.ticks);
+        expect(on.r.driver.commands).toEqual(off.r.driver.commands);
+    });
+    test('with no food in the bank', () => clean({ bank: { Logs: 14 } }));
+    test('with a bank nobody has seen', () => clean({}, plan(), null));
+    test('away from the bank', () =>
+        clean({ edit: s => ({ ...s, nearbyNpcs: [], nearbyLocs: s.nearbyLocs.map(l => ({ ...l, distance: 6 })) }) }));
+    test('in a fight', async () => {
+        const guard = world(recorded).npcBeside('Guard', { index: 7, attacking: true });
+        const { ran } = await play({
+            edit: s =>
+                world({ ...s, nearbyNpcs: guard.build().nearbyNpcs })
+                    .fighting(7)
+                    .build(),
+        });
+        expect(ran[0]).not.toBe(HEAL_PHASE);
+    });
+    test('before a phase that banks', async () => {
+        const banks = phase(bankTask, { withdraw: [{ item: 'Tuna', count: 1 }] }, { name: 'banks' });
+        const { ran } = await play({}, plan({ until: v => v.inv('Tuna') > 0, phases: [banks] }));
+        expect(ran[0]).toBe('banks');
+    });
+});
+
+test('a healing that fails is not begun again before a phase has run', async () => {
+    const pause = phase(waitTask, { ticks: 3 }, { name: 'pause' });
+    const { ran } = await play({ shut: true }, plan({ until: v => v.runs('pause') > 0, phases: [pause] }));
+    expect(ran).toEqual([HEAL_PHASE, 'pause']);
+});
+
+test('the skill, Prayer and Slayer plans heal at a bank and quest plans do not', () => {
+    for (const def of [agility, ghasts, slayer]) expect(def.healAtBank).toBe(true);
+    for (const def of [deathPlateau, demonSlayer, witchsHouse]) expect(def.healAtBank).toBeUndefined();
+});
