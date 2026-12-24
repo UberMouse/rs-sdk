@@ -3,7 +3,9 @@
 // for the block's Super attack potions, and stops at the bank with the pack put away.
 import { definePlan, type PlanView } from '@conductor/lib/plan';
 import { MAX_XP } from '@conductor/lib/xp';
-import goutweedPotions, { choosing, midTrip, xpInHand } from '@conductor/plans/goutweed-potions';
+import goutweedPotions from '@conductor/plans/goutweed-potions';
+import { xpInHand } from '@conductor/plans/lib/goutweed-brewing';
+import { choosing, midTrip } from '@conductor/plans/lib/goutweed-trips';
 import { herbloreDone } from '@conductor/plans/lib/ironman';
 
 /**

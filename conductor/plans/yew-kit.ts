@@ -8,7 +8,7 @@
 // the coal.
 import { exact, PICKAXE } from '@conductor/lib/intents';
 import { definePlan, levelAtLeast, phase, type PlanView } from '@conductor/lib/plan';
-import { bankAt, F, locOp, upTo } from '@conductor/plans/lib/phases';
+import { F, bankAt, locOp, upTo, walk } from '@conductor/plans/lib/phases';
 import {
     AXE_COAL,
     buyEntries,
@@ -23,7 +23,6 @@ import mining from '@conductor/tasks/mining';
 import shop from '@conductor/tasks/shop';
 import smithing from '@conductor/tasks/smithing';
 import teleport from '@conductor/tasks/teleport';
-import travel from '@conductor/tasks/travel';
 import wait from '@conductor/tasks/wait';
 
 const AXE = exact('Adamant axe', 'the best the account can make for the yews');
@@ -172,20 +171,17 @@ export default definePlan({
             v => ({ npc: 'Magic Store owner', buy: toBuy(v).flatMap(([item, count]) => buyEntries(item, count)) }),
             { name: 'buy', when: v => !visited(v) && v.within({ ...GUILD_STORE, radius: 6 }) && toBuy(v).length > 0 },
         ),
-        phase(
-            travel,
-            { to: GUILD_STORE, tolerance: 3 },
-            {
-                name: 'to-store',
-                when: v => !visited(v) && (bar(v) || axeSettled(v) || chestLost(v)) && toBuy(v).length > 0,
-            },
+        walk(
+            'to-store',
+            GUILD_STORE,
+            v => !visited(v) && (bar(v) || axeSettled(v) || chestLost(v)) && toBuy(v).length > 0,
+            undefined,
+            { tolerance: 3 },
         ),
         // the store had no teleport runes left: the anvil is walked to
-        phase(
-            travel,
-            { to: SEERS_ANVIL, tolerance: 4 },
-            { name: 'to-seers', when: v => bar(v) && shopped(v) && !canTeleport(v) && !v.within(SEERS) },
-        ),
+        walk('to-seers', SEERS_ANVIL, v => bar(v) && shopped(v) && !canTeleport(v) && !v.within(SEERS), undefined, {
+            tolerance: 4,
+        }),
         phase(
             smithing,
             { mode: 'smelt', bar: 'adamant', area: { x: 2601, z: 3310, radius: 3, level: 0 } },
