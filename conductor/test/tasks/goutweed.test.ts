@@ -252,7 +252,7 @@ describe('in the storeroom as the server runs it', () => {
         expect(r.caught).toBe(0);
     });
 
-    // The public server's share (2026-12-24, 151 of 1,399). Reckoning from the tile sent to was caught 3 times in 10 herbs.
+    // The public server's share (2026-12-24, 151 of 1,399). Reckoning from the tile sent to was caught 39 times here.
     test('with one click in nine late it is caught once in twenty herbs at most', async () => {
         const r = await steal(20, { lag: oneIn(9) });
         expect(r.result).toMatchObject({ status: 'done', code: 'full' });
@@ -267,7 +267,7 @@ describe('in the storeroom as the server runs it', () => {
         expect(r.caught).toBeLessThanOrEqual(2);
     });
 
-    // Seen for 12 of 2,199 steps and never in a row: slow and often caught, but it gets there.
+    // Seen for 12 of 2,199 steps on the public server. Slow and often caught, but it gets there.
     test('with every click three ticks on its way it still gets herbs', async () => {
         const r = await steal(3, { lag: () => 3 });
         expect(r.result).toMatchObject({ status: 'done', code: 'full' });
