@@ -244,15 +244,17 @@ Seed `invariants` with the list below on the first write.
    to one subagent that runs its whole loop, with that worker and replay, plus a second free worker if
    parallel fixes should be possible. It ends in a commit or a revert; clear the gate.
    **Landing lane:** the author rebases the reviewed commit on the newest `next` and hands over its hash without waiting
-   for a check. Several ready branches are one batch: merge them into one branch, `check.ts` it once, then land each with
-   `tools/land.ts <commit> ... --unchecked "batch <hash> checked whole"`, and see that `next` ends with the checked tree.
+   for a check. Several ready commits are one batch: `tools/land.ts --batch <file>`, a line each of
+   `{"commit", "objective", "verdict", "line"}`. It checks them once, all merged, leaves out the one a red test came with and
+   any in conflict, and lands the rest; what it left out goes back to its author.
    When a third commit already holds two of them with their conflict resolved, land that one. A commit alone: `check.ts
    <commit>` as its review starts, then `tools/land.ts <commit> ... --check`. Checks and landings run in the background and
    a red one goes back to the author. Merge `next` in first when it has since cured a known red. Never a merge by hand
    after a few test files. A test red "only under load" is read before it is believed (what does it wait for?): on
    2026-12-24 one waited for a real build slot: five checks went red on it, four after its limit was raised.
-   A red test on `next` gets one owner, named to all. One lander runs `verify:conductor` once per build for main and
-   reports the head to merge ff-only; briefs never ask anyone else for it.
+   A red test on `next` gets one owner, named to all. One lander runs `verify:conductor` and
+   `check.ts next --full-routes --again` once per build for main (kept passes are enough for `next` only) and reports the
+   head to merge ff-only; briefs never ask anyone else for it.
    **Quest legs before main.** When a build for main changes shared walk, pickup, fight or prayer code (`conductor/actions`, `tasks/combat*`,
    `tasks/pickup.ts`, the plan runner), one worker on a `--fast` instance first plays the route's quest legs from their
    `before-<leg>` saves (`.durable-state/worktree-runs/c6fresh2-live/saves/`, `load.ts`, then `--route ironman --from <leg>`): about

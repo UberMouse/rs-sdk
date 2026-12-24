@@ -72,6 +72,32 @@ const scoped = (more: Record<string, string> = {}) => ({
 const works = Bun.spawnSync(['bash', '-c', 'systemd-run --user --scope -q -p MemoryMax=1G true']).exitCode === 0;
 
 describe('onetest.sh', () => {
+    test('a `bun test` that names its files is taken for what they took before', async () => {
+        const figures = join(dir, 'figures');
+        mkdirSync(figures);
+        const took = (file: string, peakMb: number) =>
+            writeFileSync(
+                join(figures, file.replaceAll('/', '__') + '.json'),
+                JSON.stringify({ test: file, seconds: 1, peakMb }),
+            );
+        took('a/one.test.ts', 300);
+        took('a/two.test.ts', 700);
+        took('a/big.test.ts', 4000);
+        const taken = async (...words: string[]) => {
+            const more = { RS_TEST_FIGURES_DIR: figures, RS_ONETEST_PROC: machine(join(dir, 'proc'), 30_000) };
+            const run = start([SCRIPT, 'x', 'bash', '-c', `cat ${dir}/rs-onetest/beside/* #`, ...words], more);
+            return (await new Response(run.stdout).text()).split('\n')[0]!.split(' ')[1];
+        };
+        expect(await taken('bun', 'test', './a/one.test.ts', 'a/two.test.ts')).toBe('1000');
+        expect(await taken(`cd /x && bun test a/one.test.ts`)).toBe('500');
+        expect(await taken('bun', 'test', 'a/new.test.ts')).toBe('1600');
+        expect(await taken('bun', 'test', 'a/big.test.ts')).toBe('4200');
+        expect(await taken('bun', 'test', 'a/big.test.ts', 'a/one.test.ts')).toBe('4200');
+        expect(await taken('bun', 'test', 'conductor')).toBe('2500');
+        expect(await taken('bun', 'read.ts', 'a/one.test.ts')).toBe('2500');
+        expect(await taken('bun', 'conductor/tools/typecheck.ts')).toBe('1700');
+    });
+
     test('without kx-build-slot it runs the command, and gives its exit code', async () => {
         const run = queue('t', 'echo ran; exit 3');
         expect(await new Response(run.stdout).text()).toBe('ran\n');
@@ -303,18 +329,33 @@ describe('the first of the queue', () => {
     }, 20_000);
 
     test('after long waiting nobody takes the room it waits for, but not for ever', async () => {
-        const RS_ONETEST_PROC = machine(join(dir, 'proc'), 5500);
-        const run = busy('first', { RS_ONETEST_PROC, ONETEST_NEED: '4000', RS_ONETEST_PATIENCE: '6' });
+        const RS_ONETEST_PROC = machine(join(dir, 'proc'), 5600);
+        const run = busy('first', { RS_ONETEST_PROC, ONETEST_NEED: '3500', RS_ONETEST_PATIENCE: '6' });
         await until('it waits', () => tickets().length === 1);
+        const other = busy('other', { RS_ONETEST_PROC, ONETEST_NEED: '1000' });
+        await until('another runs', () => log().includes('other'));
         await until('it is its turn alone', () => readFileSync(join(dir, 'rs-onetest/waits'), 'utf8').includes('held'));
         const small = busy('small', { RS_ONETEST_PROC, ONETEST_NEED: '500' });
         await Bun.sleep(1_500);
-        expect(log()).toEqual([]);
+        expect(log()).toEqual(['other']);
+        idle(8);
         await until('others may pass again', () => log().includes('small'));
         machine(RS_ONETEST_PROC, 9000);
         await until('it runs', () => log().includes('first'));
-        await end({ first: run, small });
+        await end({ first: run, small, other });
         expect(existsSync(join(dir, 'rs-onetest/waits'))).toBe(false);
+    }, 30_000);
+
+    test('it stops nobody when the jobs beside have not the memory it lacks', async () => {
+        const RS_ONETEST_PROC = machine(join(dir, 'proc'), 5500);
+        const run = busy('first', { RS_ONETEST_PROC, ONETEST_NEED: '4000', RS_ONETEST_PATIENCE: '4' });
+        await until('it waits', () => tickets().length === 1);
+        await Bun.sleep(4_500);
+        const small = busy('small', { RS_ONETEST_PROC, ONETEST_NEED: '500' });
+        await Bun.sleep(1_200);
+        expect(log()).toEqual(['small']);
+        machine(RS_ONETEST_PROC, 9000);
+        await end({ first: run, small });
     }, 30_000);
 });
 
