@@ -1,7 +1,8 @@
 // Troll Romance (quest id troll_love; server/content/scripts/quests/quest_troll_love). Ug and Aga in the Stronghold, Tenzing
 // and Dunstan for the sled, the flower on Trollweiss Mountain, and Arrg. The wax is mixed before anybody asks for it: the
 // server only looks at the pack. Both sleds are named "Sled" and tell apart by their id alone.
-// Up by the secret path and the Secret Door, down by Falador Teleport where the pack holds its runes.
+// Up by Trollheim Teleport (Magic 61, Eadgar's Ruse) or else by the secret path and the Secret Door; down by Falador
+// Teleport where the first does not serve. Without runes everything is walked.
 import type { TeleportName } from '@conductor/actions/teleport';
 import { exact } from '@conductor/lib/intents';
 import { against } from '@conductor/plans/lib/weapon';
@@ -136,6 +137,11 @@ const tunnel = (
 /** With the sled and no flower: up to the crevasse and down the slope. */
 const goesUp = all(from(6), flowerless, waxed);
 const FALADOR: TeleportName = 'falador';
+const TROLLHEIM: TeleportName = 'trollheim';
+const canTrollheim: Cond = v =>
+    v.level('Magic') >= 61 && v.questDone('eadgar') && v.inv('Law rune') >= 2 && v.inv('Fire rune') >= 2;
+/** What comes next is in the Stronghold or by the ice cave. */
+const nextUp = any(before(2), goesUp, all(at(7), flower), at(8), at(9));
 const runes = all('Law rune', 'Water rune', inv('Air rune').ge(3));
 const ride = (n: number, stand: readonly [number, number], when: Cond[]): Step[] => [
     op(`slide-${n}`, 'slope', 'Slide', [...stand, 1, 0], [...when, riding], {
@@ -169,7 +175,8 @@ export default questSteps(ID, {
         { item: 'Cake tin' },
         { item: LOBSTER, count: 14 },
         { item: 'Coins', count: 50 },
-        { item: 'Law rune', count: 1, optional: true },
+        { item: 'Law rune', count: 7, optional: true },
+        { item: 'Fire rune', count: 6, optional: true },
     ],
     needsUnless: begun(ID),
     healAtBank: healsAfterDeath([fishLeft(1, 2)]),
@@ -213,6 +220,7 @@ export default questSteps(ID, {
                     'Law rune',
                     'Air rune',
                     'Water rune',
+                    'Fire rune',
                     'Yew logs',
                     'Maple logs',
                     'Iron bar',
@@ -225,9 +233,11 @@ export default questSteps(ID, {
                 ],
                 take: [
                     topUp('Coins', 200),
-                    topUp('Law rune', 3),
-                    topUp('Air rune', 9),
-                    topUp('Water rune', 3),
+                    // Three times up, and once down to Falador.
+                    topUp('Law rune', 7),
+                    topUp('Fire rune', 6),
+                    topUp('Air rune', 3),
+                    topUp('Water rune', 1),
                     ...(boots(v) ? [] : [topUp(CLIMBING_BOOTS, 1)]),
                     ...(wantsSled(v)
                         ? [
@@ -242,7 +252,7 @@ export default questSteps(ID, {
                 ],
             }),
             [not(stronghold), not(snow), not(mountain), short, did('kit').lt(3)],
-            { retry: 3, optionalItems: ['Law rune', 'Air rune', 'Water rune', CLIMBING_BOOTS] },
+            { retry: 3, optionalItems: ['Law rune', 'Fire rune', 'Air rune', 'Water rune', CLIMBING_BOOTS] },
         ),
         mix('wax-mix', 'Bucket of wax', 'Swamp tar', WAX, [wantsWax, mixable]),
         mix('wax-sled', { id: 4085, name: WAX }, SLED, undefined, [flowerless, heldId(SLED.id), WAX], {
@@ -256,6 +266,23 @@ export default questSteps(ID, {
             op('flower', /^Rare Flowers$/, 'Pick', [2780, 3786, 3, 0], [flowers], { ...DANGER, until: flower }),
             ...ride(1, [2773, 3836], [top]),
             tunnel('crevasse', 'Crevasse', [2771, 10232], [2772, 10233], [iceCave]),
+        ),
+        // Its landing needs the boots for the rocks beside it.
+        task(
+            'up',
+            teleport,
+            { spell: TROLLHEIM, escape: true },
+            [
+                canTrollheim,
+                nextUp,
+                boots,
+                not(stronghold),
+                not(arena),
+                not(mountain),
+                any(not(snow), not(goesUp)),
+                not(just('up')),
+            ],
+            { skip: 3 },
         ),
         task(
             'leave-snow',

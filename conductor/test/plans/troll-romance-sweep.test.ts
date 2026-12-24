@@ -99,6 +99,7 @@ const OBJS: Record<string, string> = {
     'Law rune': 'lawrune',
     'Air rune': 'airrune',
     'Water rune': 'waterrune',
+    'Fire rune': 'firerune',
     'Climbing boots': 'death_climbingboots',
     'Maple logs': 'maple_logs',
     'Iron bar': 'iron_bar',
@@ -109,11 +110,11 @@ const OBJS: Record<string, string> = {
     Lobster: 'lobster',
 };
 
-const quest: PaperQuest<Bits> = {
+const trollRomance: PaperQuest<Bits> = {
     plan,
     id: 'troll_love',
-    levels: { Agility: 60 },
-    others: () => ({ troll: 'done', death: 'done' }),
+    levels: { Agility: 60, Magic: 63 },
+    others: () => ({ troll: 'done', death: 'done', eadgar: 'done' }),
     tab: b => (b.stage === 0 ? 'none' : b.stage === 10 ? 'done' : 'started'),
     // troll_love_journal.rs2: what is struck out stays, the last line is the stage's
     journal: ({ bits: { stage } }) =>
@@ -191,6 +192,12 @@ const quest: PaperQuest<Bits> = {
             hand(w, FLOWER);
             if (w.bits.stage === 6) w.bits.stage = 7;
         },
+        // teleport.rs2: Magic 61 and Eadgar's Ruse
+        up: w => {
+            for (const r of ['lawrune', 'lawrune', 'firerune', 'firerune']) spendOne(w, r);
+            stow(w);
+            w.at = [2890, 3679, 0];
+        },
         'leave-snow': w => {
             for (const [r, k] of [
                 ['lawrune', 1],
@@ -238,7 +245,13 @@ const spendOne = (w: W, rune: string) => {
 };
 const fresh = (): W => start([2946, 3369, 0], { stage: 0, arrg: false }, [], ['rune_scimitar', 'death_climbingboots']);
 
-describe('troll-romance from every state of a run', () => {
+describe.each([
+    ['by Trollheim Teleport', trollRomance],
+    [
+        "on foot, before Eadgar's Ruse",
+        { ...trollRomance, others: () => ({ troll: 'done', death: 'done' }) } as PaperQuest<Bits>,
+    ],
+])('troll-romance %s from every state of a run', (_, quest) => {
     const plain = play(quest, fresh());
     const stuck = (of: Parameters<typeof stuckFrom<Bits>>[2]) => stuckFrom(quest, plain.states, of);
     test('the plain run ends the quest', () => expect(plain.stuck).toBeUndefined());

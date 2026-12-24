@@ -1,6 +1,6 @@
 {
     "name": "route-quest-before-trollromance",
-    "purpose": "Troll Romance as the quest route comes to it, after Troll Stronghold: at Falador's west bank, Attack 92, Strength 83, Defence 86, Hitpoints 72, Prayer 47, Magic 48, Agility 60, Rune scimitar and Climbing boots worn. Bank: 5,000 coins, 30 lobsters, runes for teleports, and what the sled takes, fetched on the way: Maple logs, an Iron bar, a Rope, a Bucket of wax, two Swamp tar (one is Horror's), a Cake tin",
+    "purpose": "Troll Romance as the route reaches it, right after Grand Tree: Magic 63, Agility 60, Troll Stronghold and Eadgar's Ruse done (varps 317, 335), the sled's and the wax's parts, Law and Fire runes in the bank",
     "source": {
         "kind": "generated",
         "spec": {
@@ -15,7 +15,7 @@
                 "Defence": 86,
                 "Hitpoints": 72,
                 "Prayer": 47,
-                "Magic": 48,
+                "Magic": 63,
                 "Mining": 88,
                 "Smithing": 87,
                 "Crafting": 59,
@@ -97,12 +97,13 @@
                 "165": 30,
                 "314": 80,
                 "315": 8,
-                "317": 50
+                "317": 50,
+                "335": 110
             }
         }
     },
-    "sha1": "1d426a961214beb856df8ab25a484e147ae6295e",
-    "createdAt": "2026-12-24T19:14:03.233Z",
+    "sha1": "470fbf6c4ac91a58e3b6ec6de424548a3dc10247",
+    "createdAt": "2026-12-24T20:48:27.760Z",
     "saveVersion": 6,
     "summary": {
         "position": {
@@ -117,7 +118,7 @@
             "Hitpoints": 72,
             "Ranged": 30,
             "Prayer": 47,
-            "Magic": 48,
+            "Magic": 63,
             "Cooking": 54,
             "Woodcutting": 68,
             "Fletching": 62,
@@ -137,7 +138,7 @@
             "Hitpoints": 72,
             "Ranged": 30,
             "Prayer": 47,
-            "Magic": 48,
+            "Magic": 63,
             "Cooking": 54,
             "Woodcutting": 68,
             "Fletching": 62,
@@ -259,7 +260,8 @@
             "284": -1,
             "314": 80,
             "315": 8,
-            "317": 50
+            "317": 50,
+            "335": 110
         },
         "ironman": null
     }
