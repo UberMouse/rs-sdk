@@ -126,6 +126,22 @@ describe('the waterfall fish/bank loop', () => {
         expect(f?.evidence).toContain('none|rope');
     });
 
+    test('what the until read as text stays out of the lines: it can hold a name', () => {
+        const last = { phase: 'fish', reason: 'Bob stole it' };
+        const said = (moves: boolean) => {
+            const events = running(WATERFALL).map((e, i) =>
+                e.type === 'select'
+                    ? { ...e, planReads: { last, "chat('x')": 'Bob: hi', "inv('Rope')": moves && i < 40 ? i : 1 } }
+                    : e,
+            );
+            const last10h = events.at(-1)!.t + 36_000_000;
+            return [events.at(-1)!.t, last10h].flatMap(now => check({ events, now })).map(f => f.evidence);
+        };
+        const lines = [...said(false), ...said(true)];
+        expect(lines.join('\n')).toContain("inv('Rope')");
+        expect(lines.join('\n')).not.toContain('Bob');
+    });
+
     test('stalls once the progress has not moved for 30 minutes', () => {
         const events = load(WATERFALL);
         const t0 = events[0]!.t;

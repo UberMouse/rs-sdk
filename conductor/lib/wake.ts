@@ -1,11 +1,13 @@
 // Which of a supervised run's lines go to the agent that conducts it, and when. Pure: tools/lib/wake.ts sends them,
 // tools/supervise.ts says each line.
 //
-// A finding of the leg's watchdog wakes: it is sent as soon as may be. The report of a leg that has ended (leg-report.ts) waits
-// for the next finding, or an hour. All else (deaths, legs put off, stops) is in supervise.log and, for a hosted run, in its
+// A finding of the leg's watchdog wakes: it is sent as soon as may be. The report of a leg that has ended (leg-report.ts) and
+// the `unmeasured` finding wait for the next finding, or an hour. All else (deaths, legs put off, stops) is in supervise.log and, for a hosted run, in its
 // Inbox thread (run-alarm.ts).
 
-export const wakes = (line: string): boolean => line.startsWith('WATCHDOG ');
+export const wakes = (line: string): boolean => line.startsWith('WATCHDOG ') && !isUnmeasured(line);
+/** Work without a figure is not known to be slow: it goes with the reports. */
+const isUnmeasured = (line: string): boolean => /^WATCHDOG \S+ unmeasured /.test(line);
 
 /** One message of findings at most this often: one cause shows in several lines. */
 export const WAKE_GAP_MS = 3 * 60_000;
@@ -57,10 +59,12 @@ export class WakeQueue {
         this.left = this.owed.left ??= { findings: 0, reports: 0 };
     }
 
-    /** Takes a line of the log; whether it is one to send. */
+    /** Takes a line of the log; whether it is one to send, now or with the reports. */
     add(line: string): boolean {
         if (wakes(line)) this.keep('findings', line);
-        return wakes(line);
+        else if (isUnmeasured(line)) this.addReport(line);
+        else return false;
+        return true;
     }
     addReport(line: string): void {
         const told = (this.owed.told ??= []);
@@ -89,9 +93,9 @@ export class WakeQueue {
         return [
             findings.length > 0
                 ? `The run of ${this.bot} needs a look (${this.dir}/supervise.log):`
-                : `Legs of ${this.bot} that ended over their figure or short of their goal; nothing is urgent (${this.dir}/supervise.log):`,
+                : `Nothing urgent from the run of ${this.bot}: legs that ended over their figure or short of their goal, and work that has none (${this.dir}/supervise.log):`,
             ...latest(findings, WAKE_LINES, this.left.findings),
-            ...(findings.length > 0 && reports.length > 0 ? ['Legs that ended since the last message:'] : []),
+            ...(findings.length > 0 && reports.length > 0 ? ['Not urgent, since the last message:'] : []),
             ...latest(reports, REPORT_LINES, this.left.reports),
         ].join('\n');
     }

@@ -61,7 +61,9 @@ the game: check `GATEWAY_URL` and the gateway.
 ## Watch, stop, look and go on, reboot
 
 - A finding of the leg's watchdog (a slow leg or Slayer task, a loop, danger: `plans.md`, The watchdog) is a `WATCHDOG` line in
-  `supervise.log` and wakes the agent session that started the run (`wake.json`; `tools/wake.ts <name>` for another one). A run
+  `supervise.log` and wakes the agent session that started the run (`wake.json`; `tools/wake.ts <name>` for another one, which
+  works for a run of `run-host.ts`: a plain `supervise.ts` wakes the session it was started in alone, so stop it and start it again from
+  the new session). A run
   started by no session wakes nobody until one is named.
   `nobody could be woken` there means it is tried again each minute; the run never waits for it. What is not sent is in
   `wake-owed.json` (the latest 40 lines) for the next start.

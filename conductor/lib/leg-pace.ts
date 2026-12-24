@@ -306,10 +306,10 @@ export function lostOver(marks: readonly Mark[], e: Expectation, limit = LOST_TI
     return { lost, since, now: prev, stretch, peak };
 }
 
-/** What a loss adds to its finding's key: it is said at `limit`, and again each time it has doubled. */
-const doubled = (lost: number, limit = LOST_TICKS): string => {
-    const times = Math.floor(Math.log2(Math.max(1, lost / limit)));
-    return times === 0 ? '' : `:x${2 ** times}`;
+/** What a loss adds to its finding's key: it is said at `limit`, and again at 4 and at 16 times that. */
+const grown = (lost: number, limit = LOST_TICKS): string => {
+    const times = [16, 4].find(n => lost >= n * limit);
+    return times === undefined ? '' : `:x${times}`;
 };
 
 /** Whether tasks of the kind are Turael's own, which no plan can swap. */
@@ -418,7 +418,7 @@ export interface PaceVerdict {
     early: boolean;
     /** Nothing was measured for it: `expected` is an average, or null. */
     unmeasured: boolean;
-    /** The finding's key: the same for one slow stretch until its loss has doubled. */
+    /** The finding's key: the same for one slow stretch until its loss has grown to 4 times. */
     key: string;
 }
 
@@ -456,7 +456,7 @@ function byXp(
         behind: !slow && !early && l.lost > 0,
         early,
         unmeasured,
-        key: `lowrate:${piece}:${l.stretch}${doubled(l.peak, limit)}`,
+        key: `lowrate:${piece}:${l.stretch}${grown(l.peak, limit)}`,
     };
 }
 
@@ -475,7 +475,7 @@ const byTicks = (piece: string, ticks: number, usual: number | null, source: str
     behind: usual !== null && ticks > usual && ticks - PACE_SLACK * usual < LOST_TICKS,
     early: false,
     unmeasured: usual === null,
-    key: `lowrate:${piece}${usual === null ? '' : doubled(ticks - PACE_SLACK * usual)}`,
+    key: `lowrate:${piece}${usual === null ? '' : grown(ticks - PACE_SLACK * usual)}`,
 });
 
 function slowFinding(plan: string, v: PaceVerdict, tail: string): Finding {
@@ -552,7 +552,7 @@ export function paceVerdict(a: PaceArgs): PaceVerdict | null {
         if (task.kind === null) {
             const ticks = mine.at(-1)!.tick - mine[0]!.tick;
             const way = byTicks('the way to the next Slayer task', ticks, BETWEEN_TASKS_TICKS, 'the usual way there');
-            const key = `lowrate:between-tasks:${tasks.length}${doubled(ticks - PACE_SLACK * BETWEEN_TASKS_TICKS)}`;
+            const key = `lowrate:between-tasks:${tasks.length}${grown(ticks - PACE_SLACK * BETWEEN_TASKS_TICKS)}`;
             return way.slow ? { ...way, key } : (slowSlayer() ?? { ...way, key });
         }
         const kills = goesOn ? open.kills : task.kills;

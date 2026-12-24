@@ -123,9 +123,10 @@ describe('a route leg against its reference run', () => {
         expect(find(log(fast, ['work', LOST_TICKS]), { leg: 'fish' })).toHaveLength(1);
         expect(find(log(fast, ['work', LOST_TICKS - 1]), { leg: 'fish' })).toEqual([]);
     });
-    test('one slow stretch has one key until its loss doubles; the next one has its own', () => {
+    test('one slow stretch has one key until its loss is 4 times that; the next one has its own', () => {
         expect(keyOf(...idle(2))).toBe(keyOf(['work', 800], ['work', 390])!);
-        expect(keyOf(...idle(3))).toBe(`${keyOf(...idle(2))}:x2`);
+        expect(keyOf(...idle(5))).toBe(keyOf(...idle(2))!);
+        expect(keyOf(...idle(6))).toBe(`${keyOf(...idle(2))}:x4`);
         expect(keyOf(...idle(2), ['work', 1000, { Fishing: 90_000 }], ...idle(2))).not.toBe(keyOf(...idle(2)));
     });
     test('the ticks a leg goes without XP as a matter of course are allowed for', () => {
@@ -321,14 +322,8 @@ const saidOver = (events: LogEvent[], leg: string) => [
     ...new Set(events.flatMap((_, i) => find(events.slice(0, i + 1), { leg })).map(f => f.key)),
 ];
 describe('repeats', () => {
-    test('a stretch that goes on is said again each time its loss has doubled', () => {
-        expect(saidOver(fish([10_000, 0]), 'fish').map(k => k.split(':').slice(3).join())).toEqual([
-            '',
-            'x2',
-            'x4',
-            'x8',
-            'x16',
-        ]);
+    test('a stretch that goes on is said again at 4 and 16 times its loss', () => {
+        expect(saidOver(fish([10_000, 0]), 'fish').map(k => k.split(':').slice(3).join())).toEqual(['', 'x4', 'x16']);
     });
     test('after a fair while on pace the next slow stretch is said by itself', () => {
         const keys = saidOver(fish([2500, 2], [4500, 10.5], [4000, 1.5]), 'fish');
@@ -338,8 +333,8 @@ describe('repeats', () => {
         const keys = saidOver(fish([2500, 2], [1000, 10], [1500, 2]), 'fish');
         expect(new Set(keys.map(k => k.split(':')[2])).size).toBe(1);
     });
-    test('a leg held to its ticks alone is said again as they double', () => {
-        expect(saidOver(fish([6000, 0]), 'quest').length).toBeGreaterThan(2);
+    test('a leg held to its ticks alone is said again as they grow', () => {
+        expect(saidOver(fish([6000, 0]), 'quest').length).toBe(2);
     });
 });
 

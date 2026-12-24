@@ -197,7 +197,8 @@ Seed `invariants` with the list below on the first write.
    When a goal closes with nothing in flight, the state is complete: say in one line that this is
    a clean point for the user to `/clear` and resume the conductor, then carry on.
    **A supervised run** (`tools/supervise.ts`, `tools/run-host.ts`) needs no watcher: the session that starts it is woken by a
-   ghost message with each `WATCHDOG` line. After taking a running bot over, run `bun conductor/tools/wake.ts <bot>`. On such
+   ghost message with each `WATCHDOG` line. After taking a running bot over, run `bun conductor/tools/wake.ts <bot>` (a plain
+   `supervise.ts` of another session refuses: stop it and start it again from yours). On such
    a line, look at once (`bun sdk/cli.ts <bot>`, the leg's log): `lowrate` names the real and the expected rate, so find what
    costs the time (walks, a crowd, a wrong spot) and fix it or have the work swapped; on `unmeasured`, judge the pace yourself,
    and give the work a figure (`lib/slayer/yield.ts`, `tools/leg-pace.ts`). Journal the verdict as below.

@@ -1,7 +1,7 @@
 // Wakes the agent session that conducts a bot's run, through the Plannotator Inbox. Whose session that is stands in
 // conductor/runs/<bot>/wake.json, read anew for each message: tools/supervise.ts and tools/run-host.ts write it when an agent
 // starts them, tools/wake.ts when another one takes over. In a swarm the message goes to its ghost thread, for that member
-// alone, so the person is not notified; else to the session itself.
+// alone, so the person is not notified; else to the session itself. A supervisor started in a session can wake no other one.
 import { execFile } from 'node:child_process';
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -52,6 +52,16 @@ export function claimWakeTarget(dir: string, env: Record<string, string | undefi
     const session = ownSession(env);
     if (session) setWakeTarget(dir, session);
     else if (!env[HOSTED]) rmSync(fileOf(dir), { force: true });
+}
+
+/**
+ * Why `session` can't be woken by the supervisor whose environment is `env`; null when it can. Plannotator takes a message only in the
+ * name of the session it is sent from, so one started in a session wakes that session alone.
+ */
+export function cannotWake(session: string, env: Record<string, string | undefined> | null): string | null {
+    if (env === null) return 'which session its supervisor was started in cannot be read';
+    const own = ownSession(env);
+    return own === null || own === session ? null : `its supervisor was started in ${own}, and can wake that one alone`;
 }
 
 /** A send that has not come back by then is one that was not taken: a command that never ends holds up no later message. */

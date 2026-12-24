@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { routeOutput } from '../../lib/supervise';
 import { KEPT_LINES, REPORTS_GAP_MS, WAKE_GAP_MS, WAKE_LINES, WAKE_RETRY_MS, WakeQueue, wakes } from '../../lib/wake';
 import {
+    cannotWake,
     claimWakeTarget,
     HOSTED,
     type Inbox,
@@ -268,6 +269,19 @@ test('a command that ignores a plain stop is killed', async () => {
     const began = Date.now();
     expect(await runFor(50, 'bash', ['-c', 'trap "" TERM; exec sleep 4'])).toMatchObject({ ok: false });
     expect(Date.now() - began).toBeLessThan(3000);
+});
+test('work without a figure wakes nobody and goes with the reports', () => {
+    const q = queue('WATCHDOG b unmeasured p coins has run 300 ticks');
+    expect(q.due(1)).toBeNull();
+    expect(q.due(REPORTS_GAP_MS)).toContain('coins has run 300 ticks');
+});
+test('a supervisor started in a session can wake no other one', () => {
+    const own = { CLAUDE_CODE_SESSION_ID: 'a' };
+    expect(cannotWake('claude-code:a', own)).toBeNull();
+    expect(cannotWake('claude-code:b', own)).toContain('claude-code:a');
+    // a hosted one, or a person's
+    expect(cannotWake('claude-code:b', {})).toBeNull();
+    expect(cannotWake('claude-code:b', null)).toContain('cannot be read');
 });
 test('a report with the very same words is sent once, over a restart too', () => {
     const q = queue();

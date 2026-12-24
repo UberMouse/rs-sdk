@@ -28,9 +28,9 @@ function watch(log: LogEvent[], pace: Partial<PaceInput> = {}): { f: Finding; af
     return [...said.values()];
 }
 
-test('80 aberrant specters fire within ten game minutes of being handed out, and again as the loss doubles', () => {
+test('80 aberrant specters fire within ten game minutes of being handed out, and again at 4 times the loss', () => {
     const [first, ...rest] = watch(load('specters'));
-    expect(rest.map(r => r.f.key.split(':').at(-1))).toEqual(['x2', 'x4']);
+    expect(rest.map(r => r.f.key.split(':').at(-1))).toEqual(['x4']);
     expect(first!.f.evidence).toContain('the task of 80 aberrant specters');
     expect(first!.f.detail.expected).toBeCloseTo(14.3, 0);
     expect(first!.f.detail.rate as number).toBeLessThan(4);

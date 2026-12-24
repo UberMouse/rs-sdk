@@ -211,9 +211,10 @@ const how = await supervise(
     },
     { hangMs: hang * 1000 },
 );
-if (how === 'stopped') ping('stopped');
 // the bot is out of the game. One that was stopped is likely to be started again: what is owed then is not waited for as long
 if (how !== 'stopped') await waker.finish(END_WAIT_MS);
 else if (queue.owed.findings.length > 0) await waker.finish(STOP_WAIT_MS);
+// last: whoever starts it again on this line would find this one still there
+if (how === 'stopped') ping('stopped');
 rmSync(pidFile, { force: true });
 process.exit(how === 'complete' ? 0 : 1);

@@ -459,11 +459,11 @@ v.inv('Law rune') > 0`, a Slayer task done) reads the same until it is met, so a
   gives for the XP it made, walks, banking and earlier tries counted. The line has the real and the expected rate and where
   that figure is from: the kind's row in `lib/slayer/yield.ts` (the plan's average for a kind it swaps), or the middle one
   of the finished runs in `lib/leg-pace.json`. A quest or errand is held to its ticks as a whole. A Slayer leg is held as a whole too (13.6 XP a
-  tick over all tasks and ways, 2,500 ticks lost). A slow stretch is said again each time its loss has doubled, and one that has won
+  tick over all tasks and ways, 2,500 ticks lost). A slow stretch is said again at 4 and at 16 times that loss, and one that has won
   its limit back is over: the next is said by itself. On a leg no other signal judges the rate. And a `loop`,
   `stall`, `overrun` or `short-trip` it shows as is left out. At a third of the pace it comes some 1,100 ticks in, at half
   of it 1,800; under 1.3 times the expected time never.
-- **unmeasured**: a leg or Slayer task has run 300 ticks and there is no figure to hold it to, so nobody would hear of it
+- **unmeasured** (wakes nobody, it goes with the hourly reports): a leg or Slayer task has run 300 ticks and there is no figure to hold it to, so nobody would hear of it
   being slow. `tools/leg-pace.ts --list` names all such work; the same tool puts a finished run's figures in `leg-pace.json`.
 - **lowrate**, of a plan by itself (`lib/run-rate.ts`): the plan names a `method` with a `measured` XP/h in wiki/world/methods.ts, and the
   running phase's XP/h in the method's skill (game ticks) stayed under 70% of it over two consecutive 5-game-minute

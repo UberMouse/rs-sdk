@@ -182,10 +182,19 @@ interface Select {
     index: number;
     t: number;
     sig: string | null;
+    /** The same as it may be sent (`sayable`). */
+    said: string | null;
     /** The signature is the plan's own `progress`, not the reads of its `until`. */
     declared: boolean;
 }
 
+/** The signature as a finding says it: a string the `until` read (the last phase's reason, a chat line) can name a player, so it stays in the log. */
+const sayable = (e: LogEvent): string | null => {
+    const own = e.progress !== undefined && e.progress !== null;
+    if (own || !e.planReads || typeof e.planReads !== 'object') return signatureOf(e);
+    const plain = Object.entries(e.planReads).filter(([, v]) => typeof v === 'number' || typeof v === 'boolean');
+    return plain.length > 0 ? JSON.stringify(Object.fromEntries(plain)) : null;
+};
 const signatureOf = (e: LogEvent): string | null => {
     if (e.progress !== undefined && e.progress !== null) return String(e.progress);
     if (e.planReads && typeof e.planReads === 'object') return JSON.stringify(e.planReads);
@@ -335,6 +344,7 @@ export function check(input: WatchdogInput): Finding[] {
                 index,
                 t: e.t,
                 sig: signatureOf(e),
+                said: sayable(e),
                 declared: e.progress !== undefined && e.progress !== null,
             });
         else if (e.type === 'phase-end') ends.push({ index, e });
@@ -354,7 +364,7 @@ export function check(input: WatchdogInput): Finding[] {
         if (s.sig === null) continue;
         if (seen.size > 0 && !seen.has(s.sig)) {
             lastMove = s.t;
-            lastMoveWhy = `progress became ${s.sig}`;
+            lastMoveWhy = s.said === null ? 'the progress of the plan' : `progress became ${s.said}`;
         }
         seen.add(s.sig);
     }
@@ -432,7 +442,7 @@ export function check(input: WatchdogInput): Finding[] {
             for (const [k, v] of Object.entries((x.e.xpGained ?? {}) as Record<string, number>))
                 xp[k] = (xp[k] ?? 0) + v;
         const cycle = tail.slice(0, p);
-        const sig = windowSelects.at(-1)?.sig ?? before?.sig ?? null;
+        const sig = (windowSelects.at(-1) ?? before)?.said ?? null;
         findings.push({
             signal: 'loop',
             plan,
