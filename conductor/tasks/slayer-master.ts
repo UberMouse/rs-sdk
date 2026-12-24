@@ -1,12 +1,11 @@
 import { z } from 'zod/v4';
 import type { BotWorldState, NearbyNpc } from '../../sdk/types';
+import { cleanText, pageOf } from '../actions/dialog';
 import { CLEANUP_CLOSE_WAIT_TICKS } from '../actions/modal';
 import {
     CONVERSE_MAX_TICKS,
-    cleanText,
     converse,
     PAGE_WAIT_TICKS,
-    pageOf,
     TALK_OPEN_TICKS,
     TALK_OPTION,
     type TalkProgress,

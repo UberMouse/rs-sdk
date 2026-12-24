@@ -6,7 +6,8 @@ import { type Op, send, wait } from '../core/op';
 import { TICK_MS } from '../lib/util';
 import type { ActionContext, Failure } from './context';
 import { movementWatch } from './movement';
-import { CANT_REACH, messageCursor, messageSince } from './messages';
+import { CANT_REACH, cantReach, messageCursor, messageSince, NOTHING, refusalSince } from './messages';
+import { trySend } from './send';
 
 /** `used`'s `walks` for a use that moves the player nowhere. */
 const NEVER_WALKS = false;
@@ -14,13 +15,12 @@ const NEVER_WALKS = false;
 /** bot.useItemOnLoc's default 10s wait for evidence of the use, in ticks. */
 export const USE_WAIT_TICKS = Math.ceil(10_000 / TICK_MS);
 
-const NOTHING = /nothing interesting happens/i;
-
 export type UseResult =
     | { ok: true }
     | Failure<'cant-reach' | 'nothing-happened' | 'refused' | 'send-failed' | 'timeout'>;
 
-const inventorySignature = (s: BotWorldState) => s.inventory.map(i => `${i.slot}:${i.id}:${i.count}`).join(',');
+/** The pack's contents as one comparable string. */
+export const inventorySignature = (s: BotWorldState) => s.inventory.map(i => `${i.slot}:${i.id}:${i.count}`).join(',');
 
 /**
  * Sends `action` (`item` used on `on`) and waits for evidence that the game acted on it: the inventory
@@ -45,16 +45,17 @@ function* used(
     const before = ctx.state();
     const cursor = messageCursor(before);
     const inventory = inventorySignature(before);
-    const sent = yield* send(action);
-    if (!sent.success) return { ok: false, reason: 'send-failed', message: sent.message };
+    const sent = yield* trySend(action);
+    if (!sent.ok) return sent;
     const moved = movementWatch(before, !walks);
-    const refused = (s: BotWorldState) =>
+    const refusal = (s: BotWorldState) =>
+        refusalSince(s, cursor, [cantReach(on), { reason: 'nothing-happened', pattern: NOTHING }]);
+    const discarded = (s: BotWorldState) =>
         refusals && (s.opFeedback?.opRejectedCount ?? 0) > (before.opFeedback?.opRejectedCount ?? 0);
     const w = yield* wait(
         label,
         s =>
-            !!messageSince(s, cursor, CANT_REACH) ||
-            !!messageSince(s, cursor, NOTHING) ||
+            !!refusal(s) ||
             (s.dialog.isOpen && !before.dialog.isOpen) ||
             (s.interface.isOpen && !before.interface.isOpen) ||
             (effect
@@ -62,14 +63,12 @@ function* used(
                 : !!s.player && s.player.animId !== -1 && s.player.animId !== before.player?.animId) ||
             inventorySignature(s) !== inventory ||
             moved(s) !== null ||
-            refused(s),
+            discarded(s),
         waitTicks,
     );
-    const cantReach = messageSince(w.state, cursor, CANT_REACH);
-    if (cantReach) return { ok: false, reason: 'cant-reach', message: `Cannot reach ${on}` };
-    const nothing = messageSince(w.state, cursor, NOTHING);
-    if (nothing) return { ok: false, reason: 'nothing-happened', message: nothing };
-    if (refused(w.state) && inventorySignature(w.state) === inventory && !w.state.dialog.isOpen)
+    const no = refusal(w.state);
+    if (no) return no;
+    if (discarded(w.state) && inventorySignature(w.state) === inventory && !w.state.dialog.isOpen)
         return { ok: false, reason: 'refused', message: `the server discarded the use of ${item.name} on ${on}` };
     if (w.kind === 'timeout') return { ok: false, reason: 'timeout', message: `Timeout using ${item.name} on ${on}` };
     return { ok: true };
@@ -93,22 +92,16 @@ export function* useItemOnItem(ctx: ActionContext, item: InventoryItem, target: 
 }
 
 function* combine(ctx: ActionContext, item: InventoryItem, target: InventoryItem, waitTicks: number): Op<UseResult> {
-    return yield* used(
-        ctx,
-        item,
-        target.name,
-        {
-            type: 'useItemOnItem',
-            sourceSlot: item.slot,
-            targetSlot: target.slot,
-            reason: `use ${item.name} on ${target.name}`,
-        },
-        NEVER_WALKS,
-        undefined,
-        false,
-        waitTicks,
-    );
+    return yield* used(ctx, item, target.name, useOnItemAction(item, target), NEVER_WALKS, undefined, false, waitTicks);
 }
+
+/** The send for inventory `item` used on inventory `target`. */
+export const useOnItemAction = (item: InventoryItem, target: InventoryItem): BotAction => ({
+    type: 'useItemOnItem',
+    sourceSlot: item.slot,
+    targetSlot: target.slot,
+    reason: `use ${item.name} on ${target.name}`,
+});
 
 /** The send for inventory `item` used on `loc`. */
 export const useOnLocAction = (item: InventoryItem, loc: Pick<NearbyLoc, 'name' | 'id' | 'x' | 'z'>): BotAction => ({

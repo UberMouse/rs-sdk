@@ -17,11 +17,12 @@ import { hpBelow, LOW_HP_FRACTION } from '../lib/threat';
 import { countItems, findSkill } from '../lib/util';
 import type { Move } from '../lib/walk-graph';
 import type { ActionContext, Failure } from './context';
-import { cleanText } from './dismiss';
+import { cleanText } from './dialog';
 import { interactItem, interactLoc, interactNpc } from './interact';
 import { PICK_FAILED, REFUSAL, TRAPPED } from './interaction';
 import { CANT_REACH, messageCursor, messageSince, systemOnly } from './messages';
 import { OBSTACLE_FELL, OBSTACLE_REFUSED } from './obstacle';
+import { trySend } from './send';
 
 /** Ticks for the client's walk from the approach tile to the loc or npc, before the act runs. */
 const CROSS_APPROACH_TICKS = 10;
@@ -328,8 +329,8 @@ export function* cross(ctx: ActionContext, m: Move, opts: CrossOptions = {}): Op
                     message: `${where(m)}: a choice the row does not answer (${answered})`,
                 };
             choices.shift();
-            const click = yield* send({ type: 'clickDialogOption', optionIndex: pick.index, reason: `${want}` });
-            if (!click.success) return { ok: false, reason: 'send-failed', message: click.message };
+            const click = yield* trySend({ type: 'clickDialogOption', optionIndex: pick.index, reason: `${want}` });
+            if (!click.ok) return click;
             const left = Math.max(1, deadline - ctx.state().tick);
             w = yield* wait(
                 `cross ${where(m)}`,

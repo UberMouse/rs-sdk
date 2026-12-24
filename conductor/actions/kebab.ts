@@ -14,8 +14,9 @@ import type { BotAction, BotWorldState, DialogState, NearbyNpc } from '../../sdk
 import { log, type Op, send, sendAll, wait } from '../core/op';
 import { countItems, INVENTORY_SLOTS } from '../lib/util';
 import type { ActionContext, Failure } from './context';
+import { cleanText, pageOf } from './dialog';
 import { CANT_REACH, messageCursor, messageSince } from './messages';
-import { cleanText, pageOf, TALK_OPEN_TICKS, TALK_OPTION } from './talk';
+import { TALK_OPEN_TICKS, TALK_OPTION } from './talk';
 
 export const KEBAB = /^kebab$/i;
 export const COINS = /^coins$/i;

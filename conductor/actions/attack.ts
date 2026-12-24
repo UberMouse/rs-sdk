@@ -1,10 +1,11 @@
 // Ported from sdk/actions.ts attack @ 4c2069cc0
 // NPC targets only (attackNpcEntity); the PvP path is not ported.
 import type { BotWorldState, NearbyNpc } from '../../sdk/types';
-import { type Op, send, wait } from '../core/op';
+import { type Op, wait } from '../core/op';
 import { TICK_MS } from '../lib/util';
 import type { ActionContext, Failure } from './context';
 import { CANT_REACH, messageCursor, messageSince } from './messages';
+import { trySendTo } from './send';
 
 /** bot.attack's default 5s wait for the fight to start or the server's refusal, in ticks. */
 export const ATTACK_WAIT_TICKS = Math.ceil(5000 / TICK_MS);
@@ -51,18 +52,13 @@ export function* attack(ctx: ActionContext, npc: NearbyNpc): Op<AttackResult> {
     const before = ctx.state();
     const cursor = messageCursor(before);
 
-    const sent = yield* send({
+    const sent = yield* trySendTo({
         type: 'interactNpc',
         npcIndex: npc.index,
         optionIndex: option.opIndex,
         reason: `${option.text} ${npc.name}`,
     });
-    if (!sent.success)
-        return {
-            ok: false,
-            reason: sent.reason === 'cant_reach' ? 'cant-reach' : 'send-failed',
-            message: sent.message,
-        };
+    if (!sent.ok) return sent;
 
     // Facing is the evidence: the collector's inCombat is true whenever the bot targets something, and a
     // landing hit keeps the facing alive through the tick the NPC dies. Another player's hit on the NPC

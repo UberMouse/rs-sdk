@@ -11,8 +11,10 @@ import { type Op, scan, send, wait } from '../core/op';
 import { type Connector, OPENS, planeOf } from '../lib/connectors';
 import { chebyshev, TICK_MS } from '../lib/util';
 import type { ActionContext, Failure } from './context';
+import { cleanText } from './dialog';
 import { interactLoc } from './interact';
 import { CANT_REACH, messageCursor, messageSince } from './messages';
+import { trySend } from './send';
 
 /** A choice dialog has more than one option; a lone Continue is left alone. */
 const CHOICE_MIN_OPTIONS = 1;
@@ -46,7 +48,6 @@ const where = (c: Connector) => `${c.name} at (${c.loc.x}, ${c.loc.z}) level ${c
 const planeNow = (s: BotWorldState) =>
     s.player ? planeOf(s.player.level, s.player.worldX, s.player.worldZ) : undefined;
 const hasOption = (l: NearbyLoc, re: RegExp) => l.optionsWithIndex.some(o => re.test(o.text));
-const clean = (text: string) => text.replaceAll('\\n', '').replace(/@\w+@/g, '').trim();
 const cantReach = (c: Connector): ClimbResult => ({
     ok: false,
     reason: 'cant-reach',
@@ -120,24 +121,24 @@ export function* climb(ctx: ActionContext, c: Connector): Op<ClimbResult> {
         if (asks) {
             const question = yield* wait(
                 `${c.name} choice`,
-                s => there(s) || refused(s) || s.dialog.options.some(opt => o.choice.test(clean(opt.text))),
+                s => there(s) || refused(s) || s.dialog.options.some(opt => o.choice.test(cleanText(opt.text))),
                 CLIMB_DIALOG_TICKS,
             );
             if (there(question.state)) return { ok: true };
             if (refused(question.state)) return cantReach(c);
-            const choice = question.state.dialog.options.find(opt => o.choice.test(clean(opt.text)));
+            const choice = question.state.dialog.options.find(opt => o.choice.test(cleanText(opt.text)));
             if (!choice)
                 return {
                     ok: false,
                     reason: 'no-dialog',
                     message: `No "Climb ${c.direction}" choice from the ${where(c)}`,
                 };
-            const click = yield* send({
+            const click = yield* trySend({
                 type: 'clickDialogOption',
                 optionIndex: choice.index,
                 reason: `climb ${c.direction} ${c.name}`,
             });
-            if (!click.success) return { ok: false, reason: 'send-failed', message: click.message };
+            if (!click.ok) return click;
             answered = true;
         }
         const w = yield* wait(`climb ${c.direction} ${c.name}`, s => there(s) || refused(s), CLIMB_WAIT_TICKS);

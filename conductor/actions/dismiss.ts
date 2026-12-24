@@ -4,11 +4,13 @@
 // that opened it answers it, and a level-up clicked away can reveal one. The anvil's smithing interface is
 // the smith op's to close.
 import type { BotAction, BotWorldState, DialogState } from '../../sdk/types';
-import { type Op, send, wait } from '../core/op';
+import { type Op, wait } from '../core/op';
 import { JOURNAL_INTERFACE } from '../lib/journal-memory';
 import { TICK_MS } from '../lib/util';
 import { COMBOLOCK_INTERFACES } from './combolock';
 import type { ActionContext, Failure } from './context';
+import { cleanText, pageOf } from './dialog';
+import { trySend } from './send';
 
 /**
  * Modals never closed here: closing declines a two-party screen or strands the player (it must be
@@ -76,10 +78,6 @@ export const closableInterface = (s: BotWorldState): boolean =>
  */
 const QUANTITY_BUTTON = /^[a-z]+\s+(x|\d+)\b/i;
 const X_BUTTON = /^[a-z]+\s+x\b/i;
-const COLOUR_TAG = /@[a-z0-9]+@/gi;
-
-/** A dialog or button text without its colour tags and literal "\\n" line breaks. */
-export const cleanText = (t: string): string => t.replace(COLOUR_TAG, '').replaceAll('\\n', '').trim();
 
 /** Fewest quantity buttons that make a menu: a Make X/10/5 trio. No NPC choice offers three "<verb> X/<n>" lines. */
 const MENU_MIN_QUANTITY_BUTTONS = 3;
@@ -141,8 +139,8 @@ export function* clearStrayChoice(ctx: ActionContext): Op<DismissResult> {
         action: BotAction,
         label: string,
     ): Op<{ kind: 'done'; result: DismissResult } | { kind: 'open'; state: BotWorldState }> {
-        const sent = yield* send(action);
-        if (!sent.success) return { kind: 'done', result: { ok: false, reason: 'send-failed', message: sent.message } };
+        const sent = yield* trySend(action);
+        if (!sent.ok) return { kind: 'done', result: sent };
         const w = yield* wait(label, st => !strayChoice(st), STRAY_CHOICE_WAIT_TICKS);
         return w.kind === 'met' ? { kind: 'done', result: { ok: true, actions: 1 } } : { kind: 'open', state: w.state };
     }
@@ -152,7 +150,7 @@ export function* clearStrayChoice(ctx: ActionContext): Op<DismissResult> {
             { type: 'clickDialogOption', optionIndex: decline.index, reason: 'decline stray choice' },
             'stray choice declined',
         );
-        if (r.kind === 'done' && (r.result.ok || r.result.reason === 'send-failed')) return r.result;
+        if (r.kind === 'done') return r.result;
         actions++;
     }
     const r = yield* attempt({ type: 'closeModal', reason: 'close stray choice' }, 'stray choice closed');
@@ -166,10 +164,6 @@ export const DISMISS_MAX_ACTIONS = 10;
 export const DISMISS_WAIT_TICKS = Math.ceil(2000 / TICK_MS);
 
 export type DismissResult = { ok: true; actions: number } | Failure<'choice' | 'stuck' | 'send-failed'>;
-
-/** What a dialog shows, to tell that a click moved it to another page. */
-export const pageOf = (d: DialogState): string =>
-    JSON.stringify([d.text ?? '', d.options.map(o => o.text), (d.allComponents ?? []).map(c => c.text)]);
 
 const optionTexts = (d: DialogState) => d.options.map(o => o.text).join(' | ');
 
@@ -216,8 +210,8 @@ export function* dismiss(
             // "Click here to continue" carries a server-assigned index (often 1, not 0); a bare 0 is only
             // for a page that publishes no option mid-transition, as upstream.
             const option = s.dialog.options[0]?.index ?? 0;
-            const sent = yield* send({ type: 'clickDialogOption', optionIndex: option, reason: 'continue dialog' });
-            if (!sent.success) return { ok: false, reason: 'send-failed', message: sent.message };
+            const sent = yield* trySend({ type: 'clickDialogOption', optionIndex: option, reason: 'continue dialog' });
+            if (!sent.ok) return sent;
             const w = yield* wait(
                 'dialog moved on',
                 st => !st.dialog.isOpen || movedOn(before, page, st.dialog),
@@ -232,8 +226,8 @@ export function* dismiss(
             s = w.state;
         } else {
             const id = s.interface.interfaceId;
-            const sent = yield* send({ type: 'closeModal', reason: `close interface ${id}` });
-            if (!sent.success) return { ok: false, reason: 'send-failed', message: sent.message };
+            const sent = yield* trySend({ type: 'closeModal', reason: `close interface ${id}` });
+            if (!sent.ok) return sent;
             const w = yield* wait(
                 `interface ${id} closed`,
                 st => !closableInterface(st) || st.interface.interfaceId !== id,

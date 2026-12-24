@@ -6,11 +6,12 @@
 // XP before it rolls the hit (player_magic.rs2 pvm_spell_cast), so a splash still pays and upstream's
 // "runes consumed" fallback is not needed (a staff-fed cast uses no runes but still pays XP).
 import type { BotWorldState, NearbyNpc } from '../../sdk/types';
-import { type Op, send, wait } from '../core/op';
+import { type Op, wait } from '../core/op';
 import { findSkill, TICK_MS } from '../lib/util';
 import { fightRefusal } from './attack';
 import type { ActionContext, Failure } from './context';
-import { CANT_REACH, messageCursor, messageSince } from './messages';
+import { cantReach, LOW_LEVEL, messageCursor, NO_RUNES, refusalSince } from './messages';
+import { trySendTo } from './send';
 
 /** bot.castSpell's default 3s wait for the cast's XP or the server's refusal, in ticks. */
 export const CAST_WAIT_TICKS = Math.ceil(3000 / TICK_MS);
@@ -22,9 +23,6 @@ export const CAST_DELAY_TICKS = 5;
  * loop's other sends (a bury, a pickup) or a prayer click (p_clearpendingaction) would drop it.
  */
 export const CAST_RESEND_TICKS = CAST_DELAY_TICKS - 1;
-
-const NO_RUNES = /do not have enough|don't have enough/i;
-const LOW_LEVEL = /magic level is not high enough/i;
 
 type CastResult =
     | { ok: true; xpGained: number }
@@ -53,22 +51,21 @@ export function* cast(ctx: ActionContext, npc: NearbyNpc, spell: number, spellNa
     const cursor = messageCursor(before);
     const xp0 = magicXp(before);
 
-    const sent = yield* send({
+    const sent = yield* trySendTo({
         type: 'spellOnNpc',
         npcIndex: npc.index,
         spellComponent: spell,
         reason: `cast ${spellName} on ${npc.name}`,
     });
-    if (!sent.success)
-        return {
-            ok: false,
-            reason: sent.reason === 'cant_reach' ? 'cant-reach' : 'send-failed',
-            message: sent.message,
-        };
+    if (!sent.ok) return sent;
 
     const visible = (s: BotWorldState) => s.nearbyNpcs.some(n => n.index === npc.index);
     const refusal = (s: BotWorldState) =>
-        messageSince(s, cursor, NO_RUNES) ?? messageSince(s, cursor, LOW_LEVEL) ?? messageSince(s, cursor, CANT_REACH);
+        refusalSince(s, cursor, [
+            { reason: 'no-runes', pattern: NO_RUNES },
+            { reason: 'level', pattern: LOW_LEVEL },
+            cantReach(npc.name),
+        ]);
     const w = yield* wait(
         `cast ${spellName} on ${npc.name}`,
         s => magicXp(s) > xp0 || !!refusal(s) || !!fightRefusal(s, cursor) || !visible(s),
@@ -76,12 +73,8 @@ export function* cast(ctx: ActionContext, npc: NearbyNpc, spell: number, spellNa
     );
     const gained = magicXp(w.state) - xp0;
     if (gained > 0) return { ok: true, xpGained: gained };
-    const no = messageSince(w.state, cursor, NO_RUNES);
-    if (no) return { ok: false, reason: 'no-runes', message: no };
-    const low = messageSince(w.state, cursor, LOW_LEVEL);
-    if (low) return { ok: false, reason: 'level', message: low };
-    if (messageSince(w.state, cursor, CANT_REACH))
-        return { ok: false, reason: 'cant-reach', message: `Cannot reach ${npc.name}` };
+    const no = refusal(w.state);
+    if (no) return no;
     const fought = fightRefusal(w.state, cursor);
     if (fought) return { ok: false, ...fought };
     if (!visible(w.state))

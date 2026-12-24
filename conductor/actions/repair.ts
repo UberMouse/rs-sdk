@@ -8,7 +8,7 @@ import { chebyshev } from '../lib/connectors';
 import { findSkill } from '../lib/util';
 import type { ActionContext, Failure } from './context';
 import { interactLoc } from './interact';
-import { CANT_REACH, dialogSince, messageCursor, messageSince } from './messages';
+import { CANT_REACH, messageCursor, messageSince, saidSince } from './messages';
 
 const PIECE = /^(broken|temple) wall$/i;
 /** What an unfinished piece offers; a finished one offers Reinforce, which pays the same. */
@@ -60,7 +60,7 @@ export function* repair(ctx: ActionContext, piece: NearbyLoc, maxTicks = REPAIR_
     const sent = yield* interactLoc(piece, WORK);
     if (!sent.ok) return { ok: false, reason: 'send-failed', message: sent.message };
 
-    const said = (s: BotWorldState, re: RegExp) => messageSince(s, cursor, re) ?? dialogSince(s, cursor, re);
+    const said = (s: BotWorldState, re: RegExp) => saidSince(s, cursor, re);
     const unfinished = offers(piece, REPAIR);
     let xp = start;
     const level = levelOf(before);

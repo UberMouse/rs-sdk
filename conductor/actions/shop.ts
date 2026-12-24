@@ -42,6 +42,7 @@ import { confirmBatch } from './confirm';
 import type { ActionContext, Failure } from './context';
 import { CANT_REACH, messageCursor, messageSince, systemOnly } from './messages';
 import { type CloseModalResult, type ModalOps, type WithModalResult, withModal } from './modal';
+import { trySend } from './send';
 
 /** bot.openShop's 10s timeout, in ticks. */
 export const OPEN_SHOP_WAIT_TICKS = Math.ceil(10_000 / TICK_MS);
@@ -159,12 +160,12 @@ const shopClosed = (s: BotWorldState) => !s.shop.isOpen && !s.interface.isOpen;
  */
 export function* closeShop(ctx: ActionContext, waitTicks = CLOSE_SHOP_WAIT_TICKS): Op<CloseShopResult> {
     if (shopClosed(ctx.state())) return { ok: true, message: 'Shop already closed' };
-    const sent = yield* send({ type: 'closeShop', reason: 'close shop' });
-    if (!sent.success) return { ok: false, reason: 'send-failed', message: sent.message };
+    const sent = yield* trySend({ type: 'closeShop', reason: 'close shop' });
+    if (!sent.ok) return sent;
     const w = yield* wait('shop closed', shopClosed, waitTicks);
     if (w.kind === 'met') return { ok: true, message: 'Shop closed' };
-    const again = yield* send({ type: 'closeShop', reason: 'close shop (second attempt)' });
-    if (!again.success) return { ok: false, reason: 'send-failed', message: again.message };
+    const again = yield* trySend({ type: 'closeShop', reason: 'close shop (second attempt)' });
+    if (!again.ok) return again;
     const last = yield* ticks(1);
     if (shopClosed(last)) return { ok: true, message: 'Shop closed (second attempt)' };
     return {

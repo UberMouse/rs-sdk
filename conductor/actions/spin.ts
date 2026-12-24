@@ -11,7 +11,7 @@ import type { Op } from '../core/op';
 import { countItems, TICK_MS } from '../lib/util';
 import type { ActionContext, Failure, ReasonOf } from './context';
 import { interactLoc } from './interact';
-import { CANT_REACH } from './messages';
+import { cantReach } from './messages';
 import { MENU_CLOSE_TICKS, skillMenu } from './skill-menu';
 
 /** Ticks to wait for the menu: fletch's 5 s doubled, as the wait includes the walk up to the wheel. */
@@ -78,7 +78,7 @@ export function* spin(ctx: ActionContext, wheel: NearbyLoc, material: Spinnable,
         },
         menuTicks: SPIN_MENU_TICKS,
         refusals: [
-            { reason: 'cant-reach', pattern: CANT_REACH, message: `Cannot reach ${wheel.name}` },
+            cantReach(wheel.name),
             { reason: 'not-allowed', pattern: NOT_ALLOWED, dialogs: true },
             { reason: 'members', pattern: MEMBERS, dialogs: true },
         ],

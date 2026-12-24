@@ -3,18 +3,18 @@
 // Also casts Telekinetic Grab on the item instead of taking it (`telegrab`), for an item whose take is punished (the
 // Wine of zamorak at the Chaos Temple): the same wait, plus the server's refusal to cast.
 import type { BotWorldState, GroundItem } from '../../sdk/types';
-import { type Op, send, wait } from '../core/op';
+import { type Op, wait } from '../core/op';
 import { takeRefusal } from '../lib/ground-owner';
 import { countItemId, TICK_MS } from '../lib/util';
 import type { ActionContext, Failure } from './context';
-import { CANT_REACH, messageCursor, messageSince } from './messages';
+import { cantReach, messageCursor, NO_SPACE, refusalSince } from './messages';
+import { trySend } from './send';
 
 /** bot.pickupItem's 10s wait for the item gained, gone or refused, in ticks. */
 export const PICKUP_WAIT_TICKS = Math.ceil(10_000 / TICK_MS);
 /** bot.pickupItem's 1.5s grace for the inventory add after the item leaves the ground, in ticks. */
 export const PICKUP_GRACE_TICKS = Math.ceil(1500 / TICK_MS);
 
-const NO_SPACE = /inventory space|inventory.*full/i;
 const NO_CAST = /do not have enough|don't have enough|magic level is not high enough/i;
 /** The spell's component id (server/content/pack/interface.pack `magic:telekinetic_grab`). */
 export const TELEKINETIC_GRAB = 1168;
@@ -40,10 +40,14 @@ export function* pickup(ctx: ActionContext, item: GroundItem, telegrab = false):
     const held = countItemId(before, item.id);
     const gained = (s: BotWorldState) => countItemId(s, item.id) > held;
     const refusal = (s: BotWorldState) =>
-        messageSince(s, cursor, CANT_REACH) ?? messageSince(s, cursor, NO_SPACE) ?? messageSince(s, cursor, NO_CAST);
+        refusalSince(s, cursor, [
+            { ...cantReach(item.name), message: `Cannot reach ${item.name} - path blocked` },
+            { reason: 'inventory-full', pattern: NO_SPACE, message: 'Inventory is full' },
+            { reason: 'refused', pattern: NO_CAST },
+        ]);
 
     const target = { x: item.x, z: item.z, itemId: item.id };
-    const sent = yield* send(
+    const sent = yield* trySend(
         telegrab
             ? {
                   type: 'spellOnGroundItem',
@@ -53,14 +57,10 @@ export function* pickup(ctx: ActionContext, item: GroundItem, telegrab = false):
               }
             : { type: 'pickupItem', ...target, reason: `take ${item.name}` },
     );
-    if (!sent.success) return { ok: false, reason: 'send-failed', message: sent.message };
+    if (!sent.ok) return sent;
     const w = yield* wait(`take ${item.name}`, s => !!refusal(s) || gained(s) || !onGround(s), PICKUP_WAIT_TICKS);
-    if (messageSince(w.state, cursor, CANT_REACH))
-        return { ok: false, reason: 'cant-reach', message: `Cannot reach ${item.name} - path blocked` };
-    if (messageSince(w.state, cursor, NO_SPACE))
-        return { ok: false, reason: 'inventory-full', message: 'Inventory is full' };
-    const refused = messageSince(w.state, cursor, NO_CAST);
-    if (refused) return { ok: false, reason: 'refused', message: refused };
+    const refused = refusal(w.state);
+    if (refused) return refused;
     if (gained(w.state)) return { ok: true };
     if (w.kind === 'timeout') return { ok: false, reason: 'timeout', message: 'Timed out waiting for pickup' };
     // The ground removal can publish a tick before the inventory add lands.
