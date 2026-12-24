@@ -317,11 +317,45 @@ describe('interact: a click the server drops, answers coming `lag` ticks late', 
             'another message': w.tick(4).message('You search the coffin...'),
             'an animation': w.player({ animId: 832 }),
             'the loc swung open and back': swung,
+            'an NPC come up beside the bot': w.npcBeside('Fire Warrior of Lesarkus', { index: 99 }),
         };
         for (const [name, show] of Object.entries(shows)) {
             const { driver } = await clicked(wake(2), (m, t) => (t === 4 ? show.tick(4) : m), /never said/);
             expect([name, driver.state().tick]).toEqual([name, 1 + INTERACT_WAIT_TICKS]);
         }
+    });
+
+    test('a page the guard closed before the wait saw it open is an answer: the wanted page after it is waited for', async () => {
+        const { result } = await clicked(
+            wake(2),
+            (m, t) => {
+                const said = t >= 4 ? m.tick(4).recentDialog(['It is dark in here.']) : m;
+                return (t >= 7 ? said.tick(7).recentDialog(['The lid opens.']) : said).tick(t);
+            },
+            /the lid opens/i,
+        );
+        expect(result).toMatchObject({ ok: true });
+    });
+
+    test('a scene that first shows only an NPC beside the bot is waited for (the Fire Warrior at his door)', async () => {
+        const { result, driver } = await clicked(wake(2), (m, t) => {
+            const scene = t >= 3 ? m.npcBeside('Fire Warrior of Lesarkus', { index: 99 }) : m;
+            return t >= 9 ? scene.player({ animId: 832 }) : scene;
+        });
+        expect(result).toEqual({ ok: true, effect: 'an animation started' });
+        expect(driver.state().tick).toBe(9);
+    });
+
+    test('an NPC that stood beside the bot before the click, or comes into view far off, says nothing', async () => {
+        const { worldX: x, worldZ: z } = base.player!;
+        const beside = w.npcBeside('Cow', { index: 97 });
+        const states = Array.from({ length: 12 }, (_, i) => {
+            const m = beside.tick(i + 1);
+            return feedback(wake(2)(i + 1))((i === 0 ? m : m.npc('Cow', x + 6, z, { index: 98 })).build());
+        });
+        const { result, driver } = await runOp(states, ctx => interact(ctx, coffin, /^open$/i));
+        expect(result).toMatchObject({ ok: false, reason: 'rejected' });
+        expect(driver.state().tick).toBe(2 + DROP_QUIET_TICKS);
     });
 
     test('an op on a held item is dropped with no sign: one that comes is another click’s', async () => {

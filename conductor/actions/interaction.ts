@@ -283,21 +283,32 @@ function* settled(from: BotWorldState): Op<boolean> {
  * out, and the effect of this one as much later again, so a shorter wait would send a second click for one that worked.
  */
 export const DROP_QUIET_TICKS = 4;
+/**
+ * An NPC that comes into view this near the bot after the send may be the op's own: a scene can show nothing else for
+ * ticks (the Fire Warrior at his door).
+ */
+const SUMMONED_TILES = 5;
 
 /**
  * Whether the server has dropped the op sent on `before`, asked once for every state after it, `change` being what
  * `stateChange` finds in it. The sign (opRejectedCount) is no proof alone: scripts that ran send it too (p_stopaction,
  * p_exactmove), and the end of a walk clears the same flag. So nothing at all may have changed since the send, in any state:
- * one step, message, page, item or animation, or the loc swung open and back, and the op is waited for in full. An op on a
- * held item is dropped without a sign: any that comes is another click's.
+ * one step, message, page, item or animation, an NPC come up beside the bot, or the loc swung open and back, and the op
+ * is waited for in full. An op on a held item is dropped without a sign: any that comes is another click's.
  */
 function dropWatch(target: InteractTarget, before: BotWorldState, cursor: number) {
     let count = before.opFeedback?.opRejectedCount ?? 0;
     let since: number | undefined;
     let touched = target.kind === 'item';
     const tile = tileOf(before);
+    const known = new Set(before.nearbyNpcs.map(n => n.index));
+    const news = (s: BotWorldState) =>
+        messagesSince(s, cursor).length > 0 ||
+        // a page the dialog guard has closed again never shows as one open
+        dialogPageSince(s, cursor) !== null ||
+        s.nearbyNpcs.some(n => n.distance <= SUMMONED_TILES && !known.has(n.index));
     return (s: BotWorldState, change: string | null): boolean => {
-        touched ||= change !== null || tileOf(s) !== tile || messagesSince(s, cursor).length > 0;
+        touched ||= change !== null || tileOf(s) !== tile || news(s);
         const now = s.opFeedback?.opRejectedCount ?? 0;
         if (now > count) {
             count = now;
