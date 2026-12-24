@@ -2,14 +2,14 @@
 // withShop is withModal (modal.ts) over openShop and closeShop, so an abort closes the shop before the guard's
 // work runs. closeShop takes its per-attempt wait as a parameter so that close fits the interpreter's cleanup cap.
 import { shortestNameMatch } from '../../../sdk/action-quantity';
-import type { BotWorldState, NearbyNpc } from '../../../sdk/types';
+import type { BotAction, BotWorldState, NearbyNpc } from '../../../sdk/types';
 import type { Op } from '../../core/op';
-import { ticks, wait } from '../../core/op';
+import { wait } from '../../core/op';
 import { TICK_MS } from '../../lib/util';
 import type { ActionContext, Failure } from '../context';
 import { CANT_REACH, messageCursor, messageSince } from '../messages';
-import { type CloseModalResult, type ModalOps, type WithModalResult, withModal } from '../modal';
-import { trySend, trySendTo } from '../send';
+import { type CloseModalResult, closeTwice, type ModalOps, type WithModalResult, withModal } from '../modal';
+import { trySendTo } from '../send';
 
 /** bot.openShop's 10s timeout, in ticks. */
 export const OPEN_SHOP_WAIT_TICKS = Math.ceil(10_000 / TICK_MS);
@@ -98,25 +98,17 @@ export function* openShop(
 /** The shop flag and the interface flag drop on separate frames, so both must be clear. */
 export const shopClosed = (s: BotWorldState) => !s.shop.isOpen && !s.interface.isOpen;
 
-/**
- * Closes the shop, with a second try if the first shows no effect within `waitTicks`; already closed
- * is success. The second try gets one tick, so the whole close takes at most `waitTicks + 1` ticks.
- */
+const stillOpen = (s: BotWorldState) =>
+    `Shop close timeout - shop.isOpen=${s.shop.isOpen}, interface.isOpen=${s.interface.isOpen}`;
+const closeAction = (reason: string): BotAction => ({ type: 'closeShop', reason });
+
+/** Closes the shop (closeTwice: at most `waitTicks + 1` ticks). */
 export function* closeShop(ctx: ActionContext, waitTicks = CLOSE_SHOP_WAIT_TICKS): Op<CloseShopResult> {
-    if (shopClosed(ctx.state())) return { ok: true, message: 'Shop already closed' };
-    const sent = yield* trySend({ type: 'closeShop', reason: 'close shop' });
-    if (!sent.ok) return sent;
-    const w = yield* wait('shop closed', shopClosed, waitTicks);
-    if (w.kind === 'met') return { ok: true, message: 'Shop closed' };
-    const again = yield* trySend({ type: 'closeShop', reason: 'close shop (second attempt)' });
-    if (!again.ok) return again;
-    const last = yield* ticks(1);
-    if (shopClosed(last)) return { ok: true, message: 'Shop closed (second attempt)' };
-    return {
-        ok: false,
-        reason: 'timeout',
-        message: `Shop close timeout - shop.isOpen=${last.shop.isOpen}, interface.isOpen=${last.interface.isOpen}`,
-    };
+    return yield* closeTwice(
+        ctx,
+        { what: 'shop', named: 'Shop', isClosed: shopClosed, action: closeAction, stillOpen },
+        waitTicks,
+    );
 }
 
 type WithShopResult<T> = WithModalResult<T, Extract<OpenShopResult, { ok: false }>>;
@@ -132,7 +124,7 @@ const shopModal = (
     close: waitTicks => closeShop(ctx, waitTicks),
     isOpen: s => s.shop.isOpen,
     isClosed: shopClosed,
-    closeAction: reason => ({ type: 'closeShop', reason }),
+    closeAction,
 });
 
 /**
