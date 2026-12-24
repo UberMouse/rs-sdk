@@ -344,7 +344,7 @@ async function start(): Promise<void> {
     if (host.owner && !session)
         fail('--owner names an agent of the swarm this shell is in, and no agent session started it', 2);
     if (host.owner) setWakeTarget(dir, session!, host.owner);
-    if (!(await send(host, { key: `${bot}-start-${host.startedAt}`, text: hello })))
+    if (!(await send(host, { key: `${bot}-start-${host.startedAt}`, text: hello }, true)))
         fail('not started: its messages do not arrive (the reason is above), so nobody would be told of a stop');
     rmSync(file('host.stop'), { force: true });
     save('host.json', host);
@@ -418,11 +418,13 @@ async function playing(): Promise<Look['playing']> {
 }
 
 /** Whether the command took the message. The Inbox may be down: the message then waits for the next look. */
-async function send(host: Host, m: Message): Promise<boolean> {
+async function send(host: Host, m: Message, quiet = false): Promise<boolean> {
     const body = m.text.replaceAll(env.password, '***').replace(/\s+/g, ' ');
     if (host.owner && !host.thread && !host.notify) {
         const session = wakeTarget(dir);
-        const why = session ? await wake(session, bot!, body, inbox, host.owner) : 'no agent session is named';
+        const why = session
+            ? await wake(session, bot!, body, inbox, { name: host.owner, quiet })
+            : 'no agent session is named';
         if (why) console.error(`not sent (${why}): ${body}`);
         return !why;
     }

@@ -9,6 +9,7 @@ import {
     claimWakeTarget,
     HOSTED,
     type Inbox,
+    type Owner,
     ownSession,
     readOwed,
     runFor,
@@ -163,24 +164,30 @@ describe('sending', () => {
         expect(await wake(SESSION, 'b', 'text', b.call)).toBeNull();
         expect(b.asked.at(-1)!.join(' ')).toContain('swarm say text --to Conductor --thread t --as Run of b');
     });
-    test('or to the agent that has the run, and to the session where that one has left', async () => {
-        const two = JSON.stringify({
-            thread_id: 't',
-            swarm: {
-                members: [
-                    { session: 's1', name: 'Conductor' },
-                    { session: 's1~2', name: 'ShopWatch' },
-                ],
-            },
-        });
-        for (const [owner, to] of [
-            ['ShopWatch', 'ShopWatch'],
-            ['Gone', 'Conductor'],
-        ] as const) {
-            const b = box({ 'swarm status': two, 'swarm join': '', 'swarm say': '' });
-            expect(await wake(SESSION, 'b', 'text', b.call, owner)).toBeNull();
-            expect(b.asked.at(-1)!.join(' ')).toContain(`swarm say text --to ${to} --thread t`);
-        }
+    const two = JSON.stringify({
+        thread_id: 't',
+        swarm: {
+            members: [
+                { session: 's1', name: 'Conductor' },
+                { session: 's1~2', name: 'ShopWatch' },
+            ],
+        },
+    });
+    const toldBy = async (owner: Owner) => {
+        const b = box({ 'swarm status': two, 'swarm join': '', 'swarm say': '' });
+        expect(await wake(SESSION, 'b', 'text', b.call, owner)).toBeNull();
+        return b.asked.filter(a => a[1] === 'say').map(a => `${a[4]}: ${a[2]}`);
+    };
+    test('trouble goes to the agent that has the run and to the session, what is none to the agent alone', async () => {
+        expect(await toldBy({ name: 'ShopWatch' })).toEqual([
+            'ShopWatch: text',
+            'Conductor: (ShopWatch has this bot and was told) text',
+        ]);
+        expect(await toldBy({ name: 'ShopWatch', quiet: true })).toEqual(['ShopWatch: text']);
+    });
+    test('an owner who has left, or is the session itself, leaves the session', async () => {
+        expect(await toldBy({ name: 'Gone' })).toEqual(['Conductor: text']);
+        expect(await toldBy({ name: 'Conductor' })).toEqual(['Conductor: text']);
     });
     test('outside a swarm, or where that is refused, it goes to the session itself', async () => {
         const boxes: Record<string, string>[] = [

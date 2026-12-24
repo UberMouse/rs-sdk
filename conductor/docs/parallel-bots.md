@@ -300,7 +300,7 @@ bun conductor/tools/bots.ts allow                                             # 
 
 - **Iron Man.** Every new account is one; a route reads it from the live world at its start and after each leg. A script does not: send a
   new account through a route that has the leg `skip-tutorial` first (`uber-aemad`).
-- **Trouble** goes to `--owner`, a name in the swarm: findings of the watchdog, more than 5 restarts in an hour, nobody playing for 10
+- **Trouble** goes to `--owner`, a name in the swarm, and to the session that started the bot, as a sub-agent at work is not woken: findings of the watchdog, more than 5 restarts in an hour, nobody playing for 10
   minutes, an end for good. A script may stand still and earn nothing; a route may not.
 - **Logins** (`lib/login-turn.ts`). The server counts them by address and by device, and every lite client says the same device number.
   The UberBots take turns, 30 s apart, with 65 s after eight in a row. A refusal that may be meant for the address (codes 4, 7, 9, 11,

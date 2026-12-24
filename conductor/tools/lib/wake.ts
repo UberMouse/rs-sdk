@@ -137,13 +137,23 @@ interface Swarm {
     swarm?: { members?: { session?: string; name?: string }[] };
 }
 
-/** Sends `text` to `session`, or to `owner` of its swarm; null when it was taken, else why not. An owner who has left is no reason to tell nobody. */
+/** Whom a run's message goes to beside the session. */
+export interface Owner {
+    /** A member of the session's swarm. */
+    name: string | null;
+    /**
+     * The message is no trouble: it goes to the owner alone. Trouble goes to the session too, as a sub-agent hears nothing of the swarm
+     * while it is at work (messages to one lay in the thread for an hour, 2026-12-24).
+     */
+    quiet?: boolean;
+}
+/** Sends `text` to `session`, or to its swarm's `owner`; null when it was taken, else why not. An owner who has left is no reason to tell nobody. */
 export async function wake(
     session: string,
     bot: string,
     text: string,
     call: Inbox = inbox,
-    owner: string | null = null,
+    owner: Owner = { name: null },
 ): Promise<string | null> {
     const as = ['--session', session];
     const id = session.slice(session.indexOf(':') + 1);
@@ -151,16 +161,18 @@ export async function wake(
     if (status.ok) {
         const { thread_id: thread, swarm } = JSON.parse(status.out) as Swarm;
         const members = swarm?.members ?? [];
-        const member = (members.find(m => owner !== null && m.name === owner) ?? members.find(m => m.session === id))
-            ?.name;
+        const own = members.find(m => m.session === id)?.name;
+        const other = members.find(m => owner.name !== null && m.name === owner.name && m.name !== own)?.name;
+        const member = other ?? own;
         if (thread && member) {
             // its own member of the swarm: nobody can write to itself
             const name = ['--as', `Run of ${bot}`, ...as];
+            const say = (to: string, words: string) =>
+                call(['swarm', 'say', words, '--to', to, '--thread', thread, ...name]);
             const joined = await call(['swarm', 'join', thread, '--for', member, ...name]);
-            const said = joined.ok
-                ? await call(['swarm', 'say', text, '--to', member, '--thread', thread, ...name])
-                : joined;
-            if (said.ok) return null;
+            const said = joined.ok ? await say(member, text) : joined;
+            if (said.ok && (!other || !own || owner.quiet)) return null;
+            if (said.ok && (await say(own!, `(${other} has this bot and was told) ${text}`)).ok) return null;
         }
     }
     const told = await call(['agents', 'message', id, text, '--name', `The run of ${bot}`, ...as]);

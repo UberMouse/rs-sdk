@@ -58,7 +58,7 @@ import {
     withoutLooked,
 } from '../lib/supervise';
 import { errMessage, fail, parseCli } from '../lib/util';
-import { WakeQueue } from '../lib/wake';
+import { NOT_URGENT, WakeQueue } from '../lib/wake';
 import { whileTimePasses } from '../local/clock/stack';
 import { liteClientState, startLiteClient, stopLiteClient } from './lib/client';
 import { claimWakeTarget, inbox, readOwed, wake, wakeOwner, Waker, wakeTarget, writeOwed } from './lib/wake';
@@ -116,7 +116,7 @@ const waker = new Waker(
     async text => {
         const to = wakeTarget(dir);
         return to
-            ? wake(to, bot, text, inbox, wakeOwner(dir))
+            ? wake(to, bot, text, inbox, { name: wakeOwner(dir), quiet: text.startsWith(NOT_URGENT) })
             : `no agent session is named: conductor/tools/wake.ts ${bot}`;
     },
     keepOwed,
