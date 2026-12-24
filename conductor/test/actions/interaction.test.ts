@@ -141,6 +141,36 @@ describe('interact: the effect', () => {
     });
 });
 
+describe("interact: the fight's own animations are no effect", () => {
+    const BLOCK = 378; // human_ddagger_block, the troll's hit on the pass-in of the troll stronghold
+    const SWING = 390; // human_sword_slash
+    const cave = world().loc('Cave Entrance', 2903, 3644, { options: ['Enter'] });
+    const outside = cave.player({ at: { x: 2906, z: 3639 }, inCombat: true }).tick(1);
+    const hit = cave.player({ at: { x: 2905, z: 3641 }, inCombat: true, animId: BLOCK, lastDamageTick: 2 }).tick(2);
+    const enter = (states: BotWorldState[]) =>
+        runOp(states, ctx =>
+            interact(ctx, { kind: 'loc', loc: outside.build().nearbyLocs[0]! }, /^enter$/i, { waitTicks: 6 }),
+        );
+
+    test('a block on the way is not the entering of the cave', async () => {
+        const stays = Array.from({ length: 10 }, (_, i) => hit.tick(2 + i).build());
+        const { result } = await enter([outside.build(), ...stays]);
+        expect(result).toMatchObject({ ok: false, reason: 'no-effect' });
+    });
+
+    test('the move the game makes after it is', async () => {
+        const inside = hit.player({ at: { x: 2906, z: 10036 }, animId: -1 }).tick(4);
+        const { result } = await enter([outside.build(), hit.build(), hit.tick(3).build(), inside.build()]);
+        expect(result).toEqual({ ok: true, effect: 'the player moved to (2906,10036)' });
+    });
+
+    test("out of a fight the same swing is the op's own", async () => {
+        const calm = cave.player({ at: { x: 2903, z: 3643 }, inCombat: false }).tick(1);
+        const { result } = await enter([calm.build(), calm.player({ animId: SWING }).tick(2).build()]);
+        expect(result).toEqual({ ok: true, effect: 'an animation started' });
+    });
+});
+
 /** The state with `n` op rejections counted. */
 const feedback =
     (n: number) =>

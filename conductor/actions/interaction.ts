@@ -3,6 +3,7 @@
 // refusals. The caller walks first and answers any dialog the interaction opens.
 import type { BotWorldState, InventoryItem, NearbyLoc, NearbyNpc } from '../../sdk/types';
 import { type Op, ticks, wait } from '../core/op';
+import { combatExplains } from '../lib/combat-anims';
 import { TICK_MS } from '../lib/util';
 import { MOVED_PREFIX, movementWatch } from './movement';
 import type { ActionContext, Failure } from './context';
@@ -127,7 +128,7 @@ function stateChange(
         const at = s.nearbyLocs.filter(l => l.x === x && l.z === z);
         if (!at.some(l => l.id === id)) return at.length > 0 ? 'the loc changed' : 'the loc is gone';
     }
-    if (!!s.player && s.player.animId !== -1 && s.player.animId !== before.player?.animId)
+    if (!!s.player && s.player.animId !== -1 && s.player.animId !== before.player?.animId && !combatExplains(s))
         return 'an animation started';
     return null;
 }
