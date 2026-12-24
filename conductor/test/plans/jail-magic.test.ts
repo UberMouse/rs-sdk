@@ -66,6 +66,10 @@ describe('jail-magic: the way', () => {
         expect(at(start(1, 3031, 3217, 1))).toBe('off-at-sarim');
     });
 
+    test('from the Paladins, upstairs in the castle, down to the harbour first', () => {
+        expect(at(start(1, 2585, 3289, 1))).toBe('down-to-harbour');
+    });
+
     test('Betty, then the corridor, then the casts', () => {
         expect(at(brought(shop()))).toBe('betty');
         expect(at(packed(shop()))).toBe('to-jail');

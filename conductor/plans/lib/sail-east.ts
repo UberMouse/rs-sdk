@@ -11,6 +11,14 @@ export const sailEast = (when: (v: PlanView) => boolean): Phase[] => [
     flee('cross-karamja-east', MUSA, v => when(v) && onIsland(v) && !deck(v) && px(v) <= MUSA.x - 8, FAILS, {
         tolerance: 4,
     }),
+    // Upstairs in Ardougne castle, where the Paladins are, is no deck.
+    flee(
+        'down-to-harbour',
+        { x: 2679, z: 3275, level: 0 },
+        v => when(v) && inArdougne(v) && deck(v) && px(v) < 2670,
+        FAILS,
+        { tolerance: 3 },
+    ),
     talkTo(
         'sail-sarim',
         { npc: '^Customs officer$', at: at(MUSA.x, MUSA.z, 2) },
