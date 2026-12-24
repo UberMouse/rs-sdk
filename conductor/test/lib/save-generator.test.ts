@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createSaveData, freshVarpDefaults } from '../../../sdk/test/utils/save-generator';
-import { decodeSave } from '../../tools/lib/saves';
+import { decodeSave } from '../../tools/lib/save-file';
 
 const defaults = freshVarpDefaults();
 const nonInt = defaults.flatMap((v, i) => (v === -1 ? [i] : []));

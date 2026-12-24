@@ -3,12 +3,13 @@
 //
 //   bun conductor/tools/leg-starts.ts [--leg <regex>]
 import { loadRoute, loadRoutePlans } from '../lib/run-cli';
-import { fail } from '../lib/util';
+import { fail, parseCli } from '../lib/util';
 import { anywhere } from '../test/anywhere';
 
-const at = process.argv.indexOf('--leg');
-if (at < 0 && process.argv.length > 2) fail('usage: leg-starts.ts [--leg <regex>]');
-const only = new RegExp(at < 0 ? '' : (process.argv[at + 1] ?? ''));
+const usage = 'usage: bun conductor/tools/leg-starts.ts [--leg <regex>]';
+const { values, positionals } = parseCli({ leg: { type: 'string', default: '' } }, usage);
+if (positionals.length) fail(usage, 2);
+const only = new RegExp(values.leg);
 const { def } = await loadRoute('ironman');
 const { plans } = await loadRoutePlans(def);
 const matrix = anywhere(def, plans);

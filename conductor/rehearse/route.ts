@@ -8,7 +8,7 @@ import { phase, type PlanDef } from '../lib/plan';
 import { QUESTS, type QuestProgress } from '../lib/quests';
 import { effectivePlan, type Leg, type LegSpec, type RouteDef } from '../lib/route';
 import { beforeLabel, savesLabelled } from '../tools/lib/leg-saves';
-import { decodeSave, type SaveItem, saveProgress } from '../tools/lib/saves';
+import { decodeSave, type SaveItem, saveProgress } from '../tools/lib/save-file';
 import type { Shape } from './game';
 
 /** Varp ids by name (server/content/pack/varp.pack). */

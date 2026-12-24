@@ -15,32 +15,24 @@
 import { join, resolve } from 'node:path';
 import { REPO_ROOT } from '../lib/env';
 import { DEFAULT_RANDOM_CASES, DEFAULT_SEED } from '../lib/plan-equiv';
-import { fail } from '../lib/util';
+import { fail, parseCli } from '../lib/util';
 import { commitOf, comparePlanFiles, mainCheckout } from './lib/plan-equiv';
 
 const USAGE =
     'usage: bun conductor/tools/plan-equiv.ts --base <ref> [<plan file>...] [--decisions] [--seed N] [--cases N]';
 
-let baseRef: string | undefined;
-let seed = DEFAULT_SEED;
-let randomCases = DEFAULT_RANDOM_CASES;
-let decisions = false;
-const files: string[] = [];
-const argv = process.argv.slice(2);
-for (let i = 0; i < argv.length; i++) {
-    const a = argv[i]!;
-    const num = () => {
-        const n = Number(argv[++i]);
-        if (!Number.isInteger(n) || n < 0) fail(`${a} takes a whole number\n${USAGE}`, 2);
-        return n;
-    };
-    if (a === '--base') baseRef = argv[++i];
-    else if (a === '--decisions') decisions = true;
-    else if (a === '--seed') seed = num();
-    else if (a === '--cases') randomCases = num();
-    else if (a.startsWith('--')) fail(`unknown option ${a}\n${USAGE}`, 2);
-    else files.push(resolve(a));
-}
+const { values, positionals } = parseCli(
+    { base: { type: 'string' }, seed: { type: 'string' }, cases: { type: 'string' }, decisions: { type: 'boolean' } },
+    USAGE,
+);
+const whole = (flag: 'seed' | 'cases', none: number) => {
+    const n = Number(values[flag] ?? none);
+    return Number.isInteger(n) && n >= 0 ? n : fail(`--${flag} takes a whole number\n${USAGE}`, 2);
+};
+const { base: baseRef, decisions = false } = values;
+const seed = whole('seed', DEFAULT_SEED);
+const randomCases = whole('cases', DEFAULT_RANDOM_CASES);
+const files = positionals.map(f => resolve(f));
 if (!baseRef) fail(USAGE, 2);
 const base = commitOf(REPO_ROOT, baseRef);
 if (!base) fail(`not a commit: ${baseRef}`, 2);
