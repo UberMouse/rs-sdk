@@ -5,6 +5,7 @@ import { send, ticks } from '../../core/op';
 import { PLAYER_QUIET_TICKS, PlayerAttack, playerStyles, weaponStyle, type WhenAttacked } from '../../lib/player-guard';
 import { defineTask, type TaskDef } from '../../lib/task';
 import boneRoute from '../../tasks/bone-route';
+import disengage from '../../tasks/disengage';
 import travel from '../../tasks/travel';
 import { PvpDriver, type PvpOptions } from '../pvp';
 import { runEpilogue } from '../../lib/epilogue';
@@ -56,6 +57,11 @@ const boxOpen: PvpOptions['edit'] = s => ({
 });
 /** Hits that came unprotected after the first, by when they came behind it. */
 const bare = (d: PvpDriver) => d.hits.filter(h => !h.shielded).map(h => h.tick - d.hits[0]!.tick);
+const left = (s: BotWorldState) => s.inventory.filter(i => i.name === 'Tuna').length;
+const way = (p: object) => {
+    const { to, ...rest } = travel.params.parse({ to: { x: 3094, z: 3491 }, ...p });
+    return travel.whenAttacked!({ to, ...rest }, world().build());
+};
 
 describe('player-guard', () => {
     test('a whip: Protect from Melee behind the first hit, once, and out alive', async () => {
@@ -67,6 +73,30 @@ describe('player-guard', () => {
                 expect(Math.max(...bare(r.driver))).toBeLessThanOrEqual(lag);
                 expect([r.result.status, r.result.code]).toEqual(['failed', 'attacked']);
             }
+    });
+
+    test('an archer or a mage beside a monster that hits too is noticed by his weapon', async () => {
+        const wolf = { name: 'White wolf', at: NEAR, style: 'melee', max: 5, range: 1, leash: 6 } as const;
+        for (const lag of LAGS)
+            for (const [style, clicks] of [
+                ['ranged', 'Protect from Missiles'],
+                ['magic', 'Protect from Magic'],
+            ] as const) {
+                const foe = { at: { x: 3249, z: 3720 }, style, level: 80, max: 22 };
+                const r = await fight({ foes: [foe], monsters: [wolf], lag, maxHp: 49, combat: 60 });
+                expect([lag, style, r.clicks[0], r.driver.diedAt]).toEqual([lag, style, clicks, null]);
+            }
+    });
+
+    test('on a late line it still bites every third tick', async () => {
+        // Two strong attackers: without it 151 of 200 such fights end in a death at lag 3, with it 16.
+        const foes = [
+            { ...whip, max: 28 },
+            { at: { x: 3249, z: 3720 }, style: 'melee' as const, max: 20 },
+        ];
+        const { driver } = await fight({ foes, lag: 3, points: 84 });
+        const eaten = driver.seen.filter((s, i, all) => i > 0 && left(s) < left(all[i - 1]!)).map(s => s.tick);
+        expect(eaten.slice(1).map((t, i) => t - eaten[i]!)).toContain(3);
     });
 
     test('a whip and holds: no swing lands unprotected after the first, and the holds after the first are halved', async () => {
@@ -214,7 +244,9 @@ describe('player-guard', () => {
             } as BotWorldState;
             return [new PlayerAttack().on(state), playerStyles(state)];
         };
-        expect(beside({})).toEqual([false, []]);
+        expect(beside({ weaponName: 'Abyssal whip' })).toEqual([false, []]);
+        // A bow or a staff in hand is enough: his shot lands when no animation shows it any more.
+        expect(beside({})).toEqual([true, ['ranged']]);
         expect(beside({ combatTargetType: 'npc', combatTargetIndex: 3, animId: 426, distance: 1 })).toEqual([
             false,
             [],
@@ -283,6 +315,29 @@ describe('player-guard', () => {
     test('a passer-by with no skull, and a skulled one out of his level range, change nothing', async () => {
         const r = await fight({ foes: [{ at: NEAR, style: 'melee', level: 40 }], combat: 125 }, undefined, 40);
         expect([r.clicks, r.result.status]).toEqual([[], 'done']);
+    });
+
+    test("a protection of the failed run's still landing is not clicked again by the flight after it", async () => {
+        for (const lag of [2, 3]) {
+            const driver = new PvpDriver({ foes: [{ ...whip, faces: true }], lag });
+            const reason = 'Protect from Melee on';
+            await driver.send({ type: 'togglePrayer', prayerIndex: 14, reason });
+            const landing = [{ name: 'Protect from Melee', at: driver.state().tick }];
+            await simulate(disengage, {
+                driver,
+                params: { prayed: ['Protect from Melee'], landing },
+                stops: [{ kind: 'ticks', ticks: 12 }],
+            });
+            const on = driver.seen.map(s => s.prayers.activePrayers[14]);
+            expect([lag, on.slice(lag).every(Boolean)]).toEqual([lag, true]);
+        }
+    });
+
+    test('a walk that leads out ends as itself, not one with a waypoint left in the Wilderness', () => {
+        expect(way({})).toBe('goes-on');
+        expect(way({ waypoints: [{ x: 3100, z: 3510 }] })).toBe('goes-on');
+        expect(way({ waypoints: [{ x: 3100, z: 3700 }] })).toBe('ends');
+        expect(way({ to: { x: 3100, z: 3700 } })).toBe('ends');
     });
 
     test('goes-on: the run goes on once he is shaken off; own-way: the walk is left to the task', async () => {

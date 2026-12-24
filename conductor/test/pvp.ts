@@ -39,6 +39,8 @@ export interface Foe {
     leaves?: boolean;
     /** The highest hit unprotected. */
     max?: number;
+    /** The client shows that he faces the bot: from the start, before he has struck. */
+    faces?: boolean;
     /** He takes up another weapon at this tick of the fight. */
     changes?: { after: number; to: Style };
 }
@@ -82,6 +84,8 @@ interface FoeState extends Foe {
     ready: number;
     anim: number;
     weapon: Style;
+    /** An arrow or a spell under way: it lands a tick after the shot shows. */
+    flying: { at: number; land: () => void } | null;
 }
 
 export interface Landed {
@@ -155,6 +159,7 @@ export class PvpDriver extends TimelineDriver {
             ready: s.tick + 1,
             anim: -1,
             weapon: f.style,
+            flying: null,
         }));
         this.publish();
         this.seen.push(this.s);
@@ -266,6 +271,11 @@ export class PvpDriver extends TimelineDriver {
     private attack(f: FoeState): void {
         const { tick } = this.s;
         f.anim = -1;
+        if (f.flying && tick >= f.flying.at) {
+            const { land } = f.flying;
+            f.flying = null;
+            if (this.s.player!.hp > 0) land();
+        }
         const changed = f.changes && tick - this.start >= f.changes.after ? f.changes.to : f.style;
         f.weapon = changed;
         const may = Math.min(level(this.at), level(f.at)) >= Math.abs(f.level - this.s.player!.combatLevel);
@@ -299,8 +309,12 @@ export class PvpDriver extends TimelineDriver {
         const shielded = this.on(SHIELD[changed]);
         const max = Math.floor(f.max! * (shielded ? 0.6 : 1));
         const damage = this.random() < 0.85 ? Math.floor(this.random() * (max + 1)) : 0;
-        this.hits.push({ tick, damage, style: changed, shielded });
-        this.hurt(damage);
+        const land = () => {
+            this.hits.push({ tick: this.s.tick, damage, style: changed, shielded });
+            this.hurt(damage);
+        };
+        if (changed === 'melee') land();
+        else f.flying = { at: tick + 1, land };
     }
 
     private hurt(damage: number): void {
@@ -364,8 +378,9 @@ export class PvpDriver extends TimelineDriver {
             spotanimId: -1,
             headicons: 1,
             weaponName: WEAPONS[f.weapon],
-            combatTargetType: 'none',
-            combatTargetIndex: -1,
+            // the bot is in no list of players: a target that is not there is the bot
+            combatTargetType: f.faces ? 'player' : 'none',
+            combatTargetIndex: f.faces ? 2047 : -1,
         }));
         const nearbyNpcs = this.monsters.flatMap((m, i) => {
             const w = world().player({ at: this.at });

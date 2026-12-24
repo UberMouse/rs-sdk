@@ -121,8 +121,9 @@ describe('plan agility-99', () => {
             const wild = { food: 20, attacked: 1 };
             for (const place of ['wildPath', 'door'] as const)
                 expect([p.name, place, pick({ ...PLACES[place], ...wild })]).toEqual([p.name, place, 'leave']);
-            // the gate is the laps' own way out
-            expect(pick({ ...PLACES.compound, ...wild })).toBe(course);
+            // out through the gate, and out of the pit first, without a lap
+            for (const place of ['compound', 'pit'] as const)
+                expect(pick({ ...PLACES[place], ...wild })).toBe('compound-out');
             expect(pick({ ...PLACES.edgeville, ...wild, hp: 30 })).toBe('eat-up');
             const eats = p.phases.find(q => q.name === 'eat-up')!;
             const params = eats.params as (v: PlanView) => unknown;
@@ -132,7 +133,7 @@ describe('plan agility-99', () => {
             expect(pick({ ...PLACES.edgeville, ...wild, last: 'done' })).toBe(bank);
             expect(pick({ ...PLACES.edgeville, ...wild, rested: 1 })).toBe('enter');
             expect(pick({ ...PLACES.door, ...wild, rested: 1 })).toBe(course);
-            for (const name of [course, 'enter']) {
+            for (const name of [course, 'enter', 'compound-out']) {
                 const { onFail, counts } = p.phases.find(q => (q.name ?? q.task.name) === name)!;
                 const ended = { status: 'failed', code: 'attacked' } as TaskResult;
                 const v = view({ ...PLACES.door, food: 20, agility: 60 });
@@ -146,11 +147,15 @@ describe('plan agility-99', () => {
         }
     });
 
-    test('started again in the Wilderness it leads out first; inside the compound the laps do', () => {
+    test('started again in the Wilderness it leads out first; inside the compound through the gate, and laps no more until it was out', () => {
         for (const p of [plan, laps]) {
             const pick = (at: { x: number; z: number }) => chosen({ ...at, food: 10, agility: 60, fresh: true }, p);
             expect([pick(PLACES.door), pick(PLACES.wildPath)]).toEqual(['leave', 'leave']);
-            expect(pick(PLACES.compound)).toBe(p === plan ? 'wild-laps' : 'agility');
+            expect([pick(PLACES.compound), pick(PLACES.pit)]).toEqual(['compound-out', 'compound-out']);
+            const out = p.phases.find(q => q.name === 'compound-out')!;
+            expect(out.task.params.safeParse(out.params)).toMatchObject({ success: true, data: { leave: true } });
+            // At the door again it goes on out, rather than back in; the way in ends it.
+            expect(pick(PLACES.door)).toBe('leave');
         }
     });
 

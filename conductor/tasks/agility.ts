@@ -8,7 +8,7 @@ import { log, type Op, ticks } from '../core/op';
 import { walkToArea, WALK_TO_AREA_SILENT_TICKS } from '../lib/area';
 import { findFood, foodCount } from '../lib/interrupts';
 import { eatStep } from '../lib/eat-step';
-import { playerAttack } from '../lib/player-guard';
+import { ATTACKED_OUTCOME, playerAttack } from '../lib/player-guard';
 import { refuseSkillLevel } from '../lib/preflight';
 import { gainedOne, lostOne } from '../lib/lost';
 import { failStreak } from '../lib/streak';
@@ -84,6 +84,12 @@ const Params = z.object({
         .max(99)
         .optional()
         .describe('Stop at the next lap start once the base Agility level is at least this.'),
+    leave: z
+        .boolean()
+        .default(false)
+        .describe(
+            "Only leave the Wilderness course's compound, from wherever in it the bot stands: the pit's ladder, then the gate. No lap; done once out.",
+        ),
     minFood: z
         .number()
         .int()
@@ -99,7 +105,7 @@ const Params = z.object({
 });
 
 type AgilityParams = z.infer<typeof Params>;
-type Stop = 'attacked' | 'stop-laps' | 'stop-level' | 'out-of-food';
+type Stop = 'attacked' | 'leave' | 'stop-laps' | 'stop-level' | 'out-of-food';
 interface AgilityMemory {
     /** The stop step that is taking the bot out of a course's compound before it ends the run. */
     leaving?: Stop;
@@ -169,10 +175,18 @@ const stopStep = (name: Stop, holds: (ctx: Ctx) => boolean, outcome: (ctx: Ctx) 
         const p = spotOf(ctx.state());
         if (!closed || !p || !closed.holds(p)) return outcome(ctx);
         ctx.memory.leaving = name;
+        if (heldLeaving(ctx)) {
+            yield* ticks(1);
+            return;
+        }
         // The pit's ladder leads back inside.
         return yield* crossNext(ctx, closed.inside(p) ? closed.exit : (nextOf(ctx) ?? closed.exit));
     },
 });
+
+/** Held by a player on the way out: every walk and click is refused, and the walker would take the way for closed. */
+const heldLeaving = (ctx: Ctx, s = ctx.state()): boolean =>
+    ctx.memory.leaving === 'attacked' && playerAttack(ctx).note(s).held(s);
 
 /** How close to a ladder's stand tile the bot walks before climbing. */
 const LADDER_STAND_RADIUS = 1;
@@ -183,7 +197,11 @@ const LADDER_STAND_RADIUS = 1;
  */
 function* walkToward(ctx: Ctx, o: Obstacle, to: { x: number; z: number; radius: number }): Op<Outcome | 'arrived'> {
     const before = awayFrom(ctx, to);
-    const w = yield* walkTo(ctx, to.x, to.z, to.radius, { reserveTicks: CROSS_TICKS });
+    const w = yield* walkTo(ctx, to.x, to.z, to.radius, {
+        reserveTicks: CROSS_TICKS,
+        done: s => heldLeaving(ctx, s),
+    });
+    if (heldLeaving(ctx)) return;
     if (!w.ok && !timedOutAdvancing(w, before, awayFrom(ctx, to))) {
         yield* log(`${o.label}: walk to (${to.x},${to.z}) failed: ${w.message}`);
         return OBSTACLE_FAILS.miss(ctx, w.message);
@@ -275,6 +293,7 @@ export default defineTask({
             `travel to {x:${WILDERNESS.start.x},z:${WILDERNESS.start.z}} with wilderness:true. Carry only food and no valuables (a PvP or skeleton death loses the whole inventory).`,
     ],
     params: Params,
+    outcomes: ATTACKED_OUTCOME,
     memory: (): AgilityMemory => ({ laps: 0 }),
     allowWilderness: params => params.course === 'wilderness',
     // No under-attack guard: an obstacle is a script that carries the bot off (the skeletons beside the Wilderness
@@ -316,6 +335,11 @@ export default defineTask({
             'attacked',
             ctx => ctx.params.course === 'wilderness' && playerAttack(ctx).on(ctx.state()),
             ctx => ({ fail: `a player attacked; out of the compound after ${ctx.memory.laps} laps`, code: 'attacked' }),
+        ),
+        stopStep(
+            'leave',
+            ctx => ctx.params.leave,
+            ctx => ({ done: `out of the compound${leaveNote(ctx)}` }),
         ),
         stopStep(
             'stop-laps',

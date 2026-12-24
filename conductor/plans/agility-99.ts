@@ -44,8 +44,9 @@ const RESTED = 'rested';
 const noteAttack = (r: EndedRun) => (r.code === 'attacked' ? [ATTACKED] : []);
 /** A player attacked since the last visit to the bank: out first, eat up and restock, then back. */
 const chased = (v: PlanView) => v.count(ATTACKED) > v.count(RESTED);
-/** Started in the Wilderness: what the process before met there is not known, so it leads out first. */
-const strayed = (v: PlanView) => inWild(v) && ['wild-laps', 'enter', 'bank-edge'].every(name => v.runs(name) === 0);
+/** Started in the Wilderness, the pit cave too: what the process before met there is not known, so it leads out first. */
+const strayed = (v: PlanView) =>
+    (inWild(v) || inCompound(v)) && ['wild-laps', 'enter', 'bank-edge'].every(name => v.runs(name) === 0);
 const outFirst = (v: PlanView) => chased(v) || strayed(v);
 // not the waterfall's ledge, across the river
 const atGnome = (v: PlanView) => nearSpot(v, GNOME, 40) && v.x < 2500;
@@ -88,6 +89,17 @@ export default definePlan({
         '(hitting a player back counts against an Iron Man). A death loses what is carried and ends the run; running the plan again restocks.',
     until: v => done(v) && !owed(v) && !toDress(v),
     phases: [
+        phase(
+            agility,
+            { course: 'wilderness', leave: true, minFood: 1 },
+            {
+                name: 'compound-out',
+                when: v => inCompound(v) && outFirst(v),
+                onFail: r => (GOES_ON.has(r.code ?? '') ? 'retry' : 'fail'),
+                maxFails: 10,
+                counts: noteAttack,
+            },
+        ),
         phase(
             agility,
             { course: 'wilderness', minFood: 4, toLevel: 99 },

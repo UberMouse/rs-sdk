@@ -94,11 +94,12 @@ const acts = (s: BotWorldState, o: NearbyPlayer) =>
     targetsBot(s, o) || HOLD_CASTS.includes(o.animId ?? -1) || ((o.animId ?? -1) !== -1 && o.distance <= 1);
 /**
  * The players a fresh hit on the bot may be from: those that show it by what they do, else, with no monster on the bot,
- * every skulled one in reach whose target is nobody else.
+ * every skulled one in reach whose target is nobody else. An archer or a mage counts beside a monster too: his arrow lands
+ * a tick after the shot shows, from where nothing else tells.
  */
 function hitters(s: BotWorldState): NearbyPlayer[] {
     const near = s.nearbyPlayers.filter(o => skulled(o) && inReach(s, o) && !targetsOther(s, o));
-    const acting = near.filter(o => acts(s, o));
+    const acting = near.filter(o => acts(s, o) || weaponStyle(o) !== 'melee');
     return acting.length > 0 || attackers(s).length > 0 ? acting : near;
 }
 
@@ -145,6 +146,8 @@ export class PlayerAttack {
         const newHold = cast !== undefined && s.player.spotanimId !== this.spot;
         this.spot = s.player.spotanimId;
         const by = s.player.combat.lastDamageTick > before || newHold ? hitters(s) : [];
+        // Starting on facing alone runs from some who face another out of view, but waiting for the first blow cost lives: 61 of 240
+        // scripted fights against a whip with holds, 44 this way.
         const facing = s.nearbyPlayers.filter(o => skulled(o) && inReach(s, o) && targetsBot(s, o));
         for (const o of new Set([...by, ...facing])) this.see(o);
         for (const [index, f] of this.foes) {
@@ -257,7 +260,10 @@ export class PlayerAttack {
     private biteDue(s: BotWorldState): InventoryItem | null {
         const p = s.player!;
         const b = this.bite;
-        if (p.hp <= 0 || (b && s.tick - b.at < BITE_TICKS) || eatDelayLeft(s) > 0) return null;
+        const since = b ? s.tick - b.at : Infinity;
+        // Behind a bite of its own only the clicks count: "You eat" shows late on a slow line, and counting from it would
+        // make every bite wait for that too.
+        if (p.hp <= 0 || since < BITE_TICKS || (since >= 3 * BITE_TICKS && eatDelayLeft(s) > 0)) return null;
         // One not seen gone yet still shows in its slot.
         const stale = b && foodCount(s) >= b.food && s.tick - b.at < 2 * BITE_TICKS ? b.slot : -1;
         const food = findFood({ ...s, inventory: s.inventory.filter(i => i.slot !== stale || i.count > 1) });

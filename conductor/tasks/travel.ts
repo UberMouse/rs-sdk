@@ -193,8 +193,9 @@ export default defineTask({
     startInCombat: params => params.flee,
     guardsFor: p => (p.flick ? [prayerFlickGuard(p.flick, p, p.flick, { reattack: () => false })] : []),
     allowWilderness: params => params.wilderness,
-    // A way that leads out is the way out.
-    whenAttacked: ({ to }) => (isInWilderness(to.level ?? 0, to.x, to.z) ? 'ends' : 'goes-on'),
+    // A way that leads out is the way out, but not one with a waypoint in there: it would lead back in.
+    whenAttacked: ({ to, waypoints }) =>
+        [{ level: 0, ...to }, ...waypoints].some(p => isInWilderness(to.level ?? 0, p.x, p.z)) ? 'ends' : 'goes-on',
     // Walking away is the answer to low HP when fleeing: at low HP with no food the low-hp guard neither ends the run nor rests in place.
     keepGoingWithoutFood: params => params.flee,
 

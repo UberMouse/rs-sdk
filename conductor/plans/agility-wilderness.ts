@@ -32,8 +32,9 @@ const RESTED = 'rested';
 const noteAttack = (r: EndedRun) => (r.code === 'attacked' ? [ATTACKED] : []);
 /** A player attacked since the last visit to the bank: out first, eat up and restock, then back. */
 const chased = (v: V) => v.count(ATTACKED) > v.count(RESTED);
-/** Started in the Wilderness: what the process before met there is not known, so it leads out first. */
-const strayed = (v: V) => inWild(v) && ['agility', 'enter', 'bank'].every(name => v.runs(name) === 0);
+/** Started in the Wilderness, the pit cave too: what the process before met there is not known, so it leads out first. */
+const strayed = (v: V) =>
+    (inWild(v) || inCompound(v)) && ['agility', 'enter', 'bank'].every(name => v.runs(name) === 0);
 const outFirst = (v: V) => chased(v) || strayed(v);
 const REST_HP = 0.9;
 const GOES_ON: ReadonlySet<string> = new Set(['losing-fight', 'low-hp', 'attacked']);
@@ -44,6 +45,17 @@ export default definePlan({
     description:
         'Wilderness agility course (Agility 52+): bank food at Edgeville, travel in, laps until food is short, travel out, repeat',
     phases: [
+        phase(
+            agility,
+            { course: 'wilderness', leave: true, minFood: 1 },
+            {
+                name: 'compound-out',
+                when: v => inCompound(v) && outFirst(v),
+                onFail: r => (GOES_ON.has(r.code ?? '') ? 'retry' : 'fail'),
+                maxFails: 10,
+                counts: noteAttack,
+            },
+        ),
         // consumers first: laps while at the course with food for a lap
         phase(
             agility,

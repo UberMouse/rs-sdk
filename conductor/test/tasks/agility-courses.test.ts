@@ -1,8 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 import type { BotAction, BotWorldState } from '../../../sdk/types';
 import type { Effect } from '../../core/drivers/timeline';
+import { definePlan, type Phase } from '../../lib/plan';
+import agility99 from '../../plans/agility-99';
 import agility from '../../tasks/agility';
-import { simulate, logged } from '../simulate';
+import { simulate, simulatePlan, logged } from '../simulate';
 import { consume, walking, orConsume } from '../react';
 import { noCrossings } from '../paths';
 import { attackedFrom, world, type NpcOptions, type World } from '../world';
@@ -301,6 +303,13 @@ const wildernessCrossing: Crossing = a => {
 };
 
 const wildernessReactor = (override?: Override) => walking(react(wildernessCrossing, 55, override));
+
+/** The first obstacle sticks once. */
+const stuckOnce = () => {
+    const inner = wildernessReactor();
+    let tries = 0;
+    return (a: BotAction, s: BotWorldState) => (a.type === 'interactLoc' && ++tries === 1 ? undefined : inner(a, s));
+};
 
 /** The reactor of a world whose food is down to `left` once an obstacle with one of `locIds` is crossed. */
 const foodLeftAt = (left: number, ...locIds: number[]) => {
@@ -644,7 +653,71 @@ describe('agility: wilderness course', () => {
                 .filter(s => !s.startsWith('Protect'))
                 .slice(0, 2),
         ).toEqual([CAVE_LADDER, GATE]);
-        expect(r.result.code).toBe('attacked');
+        expect([r.result.status, r.result.code]).toEqual(['failed', 'attacked']);
+    });
+
+    test('with him gone by the gate the laps end as attacked, which the plan goes on from', async () => {
+        const foe = attackedAt({ x: 3004, z: 3950, level: 0 });
+        const alone = world(foe)
+            .series(300)
+            .map((s, i) => (i < 2 ? s : { ...s, nearbyPlayers: [] }));
+        // The gate sticks once: by the time it opens he is long gone.
+        const o = { timeline: alone, react: stuckOnce(), walkWorld: noCrossings() };
+        const r = await simulate(agility, { ...o, params: { course: 'wilderness', laps: 3 } });
+        expect([r.result.status, r.result.code]).toEqual(['failed', 'attacked']);
+        expect(r.result.reason).toStartWith('attacked: a player attacked; out of the compound after 0 laps');
+        const laps = agility99.phases.find(p => p.name === 'wild-laps')!;
+        const one = definePlan({
+            name: 'laps',
+            until: v => v.count('attacked') > 0,
+            phases: [{ ...laps, when: () => true } as Phase],
+        });
+        const p = await simulatePlan(one, { ...o, react: stuckOnce() });
+        expect(p.runs.map(x => [x.phase, x.result.status, x.result.code])).toEqual([
+            ['wild-laps', 'failed', 'attacked'],
+        ]);
+        expect(p.result.status).toBe('done');
+    });
+
+    test('held on the way to the gate it sends no walk and no click until the hold is over', async () => {
+        const w = attackedAt({ x: 3004, z: 3950, level: 0 });
+        const held = {
+            ...w,
+            player: { ...w.player!, spotanimId: 179 },
+            gameMessages: [
+                { text: 'A magical force stops you from moving.', tick: w.tick, type: 0, sender: '', fromSelf: false },
+            ],
+        };
+        const moves: number[] = [];
+        const inner = wildernessReactor();
+        const r = await simulate(agility, {
+            params: { course: 'wilderness', laps: 3 },
+            timeline: world(held).series(300),
+            react: (a, s) => {
+                if (a.type === 'walkTo' || a.type === 'interactLoc') moves.push(s.tick - w.tick);
+                return inner(a, s);
+            },
+            walkWorld: noCrossings(),
+        });
+        // Entangle, cast before the prayer was on: 24 ticks.
+        expect(moves[0]).toBeGreaterThanOrEqual(24);
+        expect([r.result.status, r.result.code]).toEqual(['failed', 'attacked']);
+    });
+
+    test('`leave` only leaves: out of the pit, out by the gate, done', async () => {
+        for (const [p, way] of [
+            [{ x: 3004, z: 3950, level: 0 }, [GATE]],
+            [{ x: 3005, z: 10360, level: 0 }, [CAVE_LADDER, GATE]],
+        ] as const) {
+            const r = await simulate(agility, {
+                params: { course: 'wilderness', leave: true, minFood: 1 },
+                timeline: at(course, p).series(300),
+                react: wildernessReactor(),
+                walkWorld: noCrossings(),
+            });
+            expect(withoutWalks(r.sends)).toEqual([...way]);
+            expect(r.result.status).toBe('done');
+        }
     });
 
     test('toLevel stops at the next lap start, out through the gate', async () => {
