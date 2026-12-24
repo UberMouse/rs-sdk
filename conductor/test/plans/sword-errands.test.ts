@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { readRecording, StateDecoder } from '../../core/drivers/recording';
 import backEast from '../../plans/back-east';
 import shellTrip from '../../plans/shell-trip';
+import ksPrep from '../../plans/ks-prep';
 import knightsSword from '../../plans/knights-sword';
 import stallSword from '../../plans/knights-sword-stall';
 import swordPie from '../../plans/sword-pie';
@@ -466,7 +467,8 @@ describe('the kit of knights-sword', () => {
     test('a bank with less than a full dive of food gives what it has, down to the least a dive begins with', () => {
         const dive = knightsSword.phases.find(p => p.name === 'dive-food')!.params as { kit: { least: number }[] };
         const start = knightsSword.kit!.find(k => k.count === 10)!;
-        expect([start.least, dive.kit[0]!.least]).toEqual([6, 6]);
+        const prep = ksPrep.kit!.find(k => k.count === 8)!;
+        expect([prep.least, start.least, dive.kit[0]!.least]).toEqual([6, 6, 6]);
         expect(maxing(fish(begun(3009, 3150, 31), dive.kit[0]!.least))).toBe('enter-dungeon');
     });
 

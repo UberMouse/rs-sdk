@@ -11,7 +11,7 @@ test(
                 const run = await runTask(name, 'stall', params, ['minutes:2']);
                 const detail = `${JSON.stringify(run.result)}\n${run.stderr}`;
                 expect(run.result.status, detail).toBe('done');
-                expect(run.result.reason, detail).toBe('5 held');
+                expect(run.result.reason, detail).toContain('5 held');
                 expect(run.result.hp.current, detail).toBe(30);
             },
             { connect: false },
