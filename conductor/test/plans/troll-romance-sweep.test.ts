@@ -15,6 +15,7 @@ import {
     eachLost,
     filledWith,
     keptThings,
+    lean,
     gain,
     hand,
     hear,
@@ -32,6 +33,7 @@ import {
     stuckFrom,
     take,
     type Tile,
+    unnamed,
 } from './paper-quest';
 
 interface Bits {
@@ -171,6 +173,7 @@ const trollRomance: PaperQuest<Bits> = {
             gain(w, 'cake_tin');
             if (w.bits.stage === 5) w.bits.stage = 6;
         },
+        altar: w => void (w.points = 70),
         room: w => take(w, foodIn(w)),
         ug: step(0, 'I will go and talk to Aga.'),
         aga: step(1, 'He very strong, if he love Aga he will get Trollweiss.'),
@@ -288,6 +291,21 @@ describe.each([
         () => expect(stuck(w => eachFood(quest, w, 'lobster', ['shark', 'trout']))).toEqual([]),
         120_000,
     );
+    test(
+        'every count of the poorest food, in the pack or in the bank: done, or told how much is wanting',
+        () => expect(unnamed(stuck(w => lean(quest, w)))).toEqual([]),
+        120_000,
+    );
+    test('it sets out with just what it asks for', () => {
+        const left =
+            Number(/of (\d+)\)/.exec(play(quest, { ...fresh(), larder: 'trout', left: 0 }).stuck ?? '')?.[1]) / 7;
+        expect(play(quest, { ...fresh(), larder: 'trout', left: Math.ceil(left) }).stuck).toBeUndefined();
+        expect(play(quest, { ...fresh(), larder: 'trout', left: Math.ceil(left) - 1 }).stuck).toContain(
+            'for the quest',
+        );
+    });
+    test('no Prayer point left, and a few', () =>
+        expect(stuck(w => [0, 5].map(points => ({ ...restarted(quest, w), points })))).toEqual([]));
     test('restarted with a pack full of any one thing its keep lists name', () => {
         const things = [...keptThings(quest, plain.states), 'rune_scimitar'];
         expect(stuck(w => things.map(i => filledWith(quest, w, i)))).toEqual([]);

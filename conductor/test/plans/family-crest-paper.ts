@@ -16,6 +16,7 @@ import {
     eachLost,
     filledWith,
     keptThings,
+    lean,
     gain,
     hand,
     has,
@@ -35,6 +36,7 @@ import {
     swap,
     take,
     type Tile,
+    unnamed,
 } from './paper-quest';
 
 export interface Bits {
@@ -425,6 +427,7 @@ export const quest: PaperQuest<Bits> = {
             gain(w, 'johnathon_crest');
             w.bits.lies = false;
         },
+        altar: w => void (w.points = 70),
         restore: w => swap(w, ['johnathon_crest', 'avan_crest', 'caleb_crest'], 'family_crest'),
     },
 };
@@ -479,3 +482,31 @@ export const thingSweep = (name: string, o: Partial<Bits>) =>
         const things = [...keptThings(quest, plain.states), 'rune_scimitar', 'steel_pickaxe'];
         expect(stuckFrom(quest, plain.states, w => things.map(i => filledWith(quest, w, i)))).toEqual([]);
     }, 180_000);
+
+const troutBanked = (left: number) => play(quest, { ...fresh(), larder: 'trout', left });
+const spent = (w: W, points: number) => ({ ...restarted(quest, w), points });
+/** The bank runs dry, the Prayer points are gone, or a step in the den is refused. */
+export const leanSweep = () =>
+    describe('family-crest with little left', () => {
+        const plain = play(quest, fresh());
+        const stuck = (of: Parameters<typeof stuckFrom<Bits>>[2]) => stuckFrom(quest, plain.states, of);
+        test(
+            'every count of the poorest food, in the pack or in the bank: done, or told how much is wanting',
+            () => expect(unnamed(stuck(w => lean(quest, w)))).toEqual([]),
+            120_000,
+        );
+        test('it sets out with just what it asks for', () => {
+            expect(troutBanked(12).stuck).toBeUndefined();
+            expect(troutBanked(11).stuck).toContain('plan needs food that heals 7 Hitpoints more for the quest');
+        });
+        test('no Prayer point left', () => {
+            expect(stuck(w => [spent(w, 0), spent(w, 5), { ...spent(w, 0), larder: 'trout', left: 12 }])).toEqual([]);
+        });
+        test('a step refused in the Wilderness is no place to end', () => {
+            for (const phase of ['den-gate', 'den-in', 'blast-1', 'blast-3', 'demon', 'piece']) {
+                const { stuck: why, end } = play(quest, { ...fresh(), refuses: [phase, 'no'] });
+                expect([phase, why]).toEqual([phase, expect.stringContaining("a way through Chronozon's den")]);
+                expect(end.at[1]).toBeLessThan(OVER_MINE);
+            }
+        });
+    });

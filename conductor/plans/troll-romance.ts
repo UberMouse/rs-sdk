@@ -4,14 +4,16 @@
 // Up by Trollheim Teleport (Magic 61, Eadgar's Ruse) or else by the secret path and the Secret Door; down by Falador
 // Teleport where the first does not serve. Without runes everything is walked.
 import type { TeleportName } from '@conductor/actions/teleport';
-import { ANY_FOOD, FIGHT_FOOD, foodHp, meals, mealsNeeded, stuffed } from '@conductor/plans/lib/meals';
+import { ANY_FOOD, FIGHT_FOOD, foodHp, foodShort, meals, moreFood, stuffed } from '@conductor/plans/lib/meals';
 import { against } from '@conductor/plans/lib/weapon';
+import { prayersNow } from '@conductor/lib/attack-prayers';
+import { place } from '@conductor/lib/places';
 import type { PlanView } from '@conductor/lib/plan';
 import { fishLeft, healsAfterDeath, toHeal } from '@conductor/plans/lib/after-death';
 import { CLIMBING_BOOTS } from '@conductor/plans/lib/named';
 import { few } from '@conductor/plans/lib/few';
 import { topUp } from '@conductor/plans/lib/phases';
-import { free, heldId } from '@conductor/plans/lib/quest-facts';
+import { free, heldId, prayerPoints } from '@conductor/plans/lib/quest-facts';
 import {
     all,
     any,
@@ -121,7 +123,10 @@ const mixable = all(...TO_MIX);
 const sledParts = all(stack(LOGS).some, 'Iron bar', 'Rope');
 const boots: Cond = v => v.held(CLIMBING_BOOTS) > 0;
 /** Arrg and the way up to him: three Lobsters' worth. */
-const fed = foodHp.ge(36);
+const FED = 36;
+const fed = foodHp.ge(FED);
+/** What it starts with: that, and what the mountain takes twice. */
+const START_FOOD = 84;
 const KEEP = [
     WEAPON,
     CLIMBING_BOOTS,
@@ -144,11 +149,12 @@ const MOST = { Sled: 2 };
 const short = any(
     all(wantsSled, not(sledParts)),
     all(wantsWax, not(mixable)),
-    not(fed),
+    all(not(fed), moreFood),
     all(not(boots), inv('Coins').lt(12)),
 );
 
 const MELEE = 'Protect from Melee';
+const FEW_POINTS = 10;
 const DANGER = { escape: true, handOver: true, retry: 6 } as const;
 const tunnel = (
     name: string,
@@ -175,6 +181,13 @@ const ride = (n: number, stand: readonly [number, number], when: Cond[]): Step[]
     item(`sled-on-${n}`, '^Sled$', '^Ride$', [...when, not(riding), heldId(WAXED.id)], { retry: 12, escape: true }),
 ];
 
+/** What no step can fetch, said in a place where a run may end. */
+const lacking = (v: PlanView): string[] => {
+    if (any(unknown, snow, stronghold, mountain, arena)(v)) return [];
+    if (begun(ID)(v)) return at(9)(v) ? [] : foodShort(v, FED, 'the trolls');
+    return any(did('kit').none, just('kit'))(v) ? foodShort(v, START_FOOD, 'the quest') : [];
+};
+
 export default questSteps(ID, {
     name: 'troll-romance',
     description:
@@ -184,6 +197,7 @@ export default questSteps(ID, {
     spells: {},
     requires: {
         'Troll Stronghold done': v => v.questDone('troll'),
+        'Prayer 43 (Protect from Melee against Arrg)': v => v.level('Prayer') >= 43,
         'Agility 28 (the slope)': v => v.level('Agility') >= 28,
         // `bankNeeds` cannot judge a run that goes on: it asks before the journal has said how far the quest is.
         "the sled's logs, Iron bar and Rope": any(not(just('kit')), unknown, not(wantsSled), sledParts),
@@ -196,12 +210,13 @@ export default questSteps(ID, {
         { item: 'Bucket of wax' },
         { item: 'Swamp tar' },
         { item: 'Cake tin' },
-        mealsNeeded(14),
         { item: 'Coins', count: 50 },
         { item: 'Law rune', count: 7, optional: true },
         { item: 'Fire rune', count: 6, optional: true },
     ],
     needsUnless: begun(ID),
+    lacks: lacking,
+    lacksUnread: true,
     healAtBank: healsAfterDeath([fishLeft(1, 2)]),
     progress: v => [stageOf(v), sled(v), waxed(v), flower(v), v.inv(WAX)].join(' '),
     steps: [
@@ -226,16 +241,15 @@ export default questSteps(ID, {
             fight('arrg', 'Arrg', [2914, 3611, 14], arrgHere, {
                 retryUnhurt: 4,
                 atOnce: () => true,
-                p: {
+                p: v => ({
                     skill: 'Strength',
                     allowMaxed: true,
                     food: FIGHT_FOOD,
                     maxLevelGap: 120,
                     kills: 1,
                     fightTicks: 480,
-                    prayers: [MELEE, 'Ultimate Strength', 'Incredible Reflexes'],
-                    flick: MELEE,
-                },
+                    ...prayersNow(v, [MELEE, 'Ultimate Strength', 'Incredible Reflexes'], MELEE),
+                }),
             }),
         ),
 
@@ -278,6 +292,23 @@ export default questSteps(ID, {
                 retry: 3,
                 optionalItems: [...LOG_NAMES, 'Law rune', 'Fire rune', 'Air rune', 'Water rune', CLIMBING_BOOTS],
             },
+        ),
+        // By Dunstan's. The fight takes few points, but without one it is not begun under a prayer.
+        op(
+            'altar',
+            /^Altar/,
+            /^Pray/,
+            place('altar:druids-circle').at({ tolerance: 2 }),
+            [
+                prayerPoints.lt(FEW_POINTS),
+                before(9),
+                not(stronghold),
+                not(snow),
+                not(mountain),
+                not(arena),
+                did('altar').lt(3),
+            ],
+            { skip: 2 },
         ),
         mix('wax-mix', 'Bucket of wax', 'Swamp tar', WAX, [wantsWax, mixable]),
         mix('wax-sled', { id: 4085, name: WAX }, SLED, undefined, [flowerless, heldId(SLED.id), WAX], {

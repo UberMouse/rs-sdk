@@ -12,6 +12,7 @@ import { type MapPlacements, parseMapSquare } from '../../../wiki/world/sources/
 import { coordTile } from '../../../wiki/world/sources/runescript';
 import { blocks, readScripts } from '../../../wiki/world/sources/triggers';
 import { prayerIndex } from '../../actions/prayer';
+import { PREFLIGHT_REASON } from '../../lib/engine';
 import { foodHeal, FOODS } from '../../lib/food';
 import { type Intent, isIntent, toKeep } from '../../lib/intents';
 import { configId, configName, objInfo } from '../../lib/packs';
@@ -38,7 +39,7 @@ export interface Paper<B> {
         failed: Record<string, number>;
         /** Failures of a phase since it last ended done. */
         inARow: Record<string, number>;
-        last: { phase: string; status: 'done' | 'failed' } | null;
+        last: { phase: string; status: 'done' | 'failed'; reason?: string; code?: string } | null;
         heard: { line: string; tick: number }[];
         journal: string | undefined;
         tick: number;
@@ -50,6 +51,12 @@ export interface Paper<B> {
     bank: string[];
     /** The one kind of food the bank has, without end. Undefined: the one asked for by name, a Lobster where any will do. */
     larder?: string;
+    /** How many of it there are, where the bank has an end. */
+    left?: number;
+    /** The Prayer points; 70 without. */
+    points?: number;
+    /** A phase its task refuses before it begins, and why. */
+    refuses?: readonly [phase: string, why: string];
 }
 type Params = Record<string, unknown>;
 export type Act<B> = (w: Paper<B>, params: Params) => void;
@@ -181,19 +188,29 @@ export const bankBy =
         };
         const names = keep?.map(k => (isIntent(k) ? toKeep(k, stock) : k));
         const stays = (e: string) => !names || names.some(k => k === display(e));
-        w.bank.push(...w.pack.filter(e => !stays(e)));
+        for (const e of w.pack.filter(i => !stays(i)))
+            if (w.left !== undefined && e === w.larder) w.left++;
+            else w.bank.push(e);
         w.pack = w.pack.filter(stays);
         for (const ask of withdraw) {
             const { fill } = ask as { fill?: { best?: string; where?: { heals?: { min?: number } } } };
             const feeds = (name: string) =>
                 fill ? fill.best === 'food' && foodHeal(name) >= (fill.where?.heals?.min ?? 1) : name === ask.item;
             const larder = w.larder ?? (fill?.best === 'food' ? 'lobster' : undefined);
-            if (larder) w.run.stock[display(larder)] = 100;
+            if (larder) w.run.stock[display(larder)] = w.left ?? 100;
             if (larder && (fill?.best === 'food' || foodHeal(ask.item ?? '') > 0)) {
                 const held = () => w.pack.filter(e => feeds(display(e))).length;
                 const most = ask.fillTo || fill ? (ask.count ?? 1) : held() + (ask.count ?? 1);
-                if (feeds(display(larder))) while (held() < most && w.pack.length < SLOTS) w.pack.push(larder);
-                if (held() >= most || w.pack.length === SLOTS || !w.bank.some(e => feeds(display(e)))) {
+                if (feeds(display(larder)))
+                    while (held() < most && w.pack.length < SLOTS && w.left !== 0) {
+                        w.pack.push(larder);
+                        if (w.left !== undefined) w.run.stock[display(larder)] = --w.left;
+                    }
+                const another = () => w.bank.findIndex(e => feeds(display(e)));
+                if (fill)
+                    while (held() < most && w.pack.length < SLOTS && another() >= 0)
+                        w.pack.push(...w.bank.splice(another(), 1));
+                if (held() >= most || w.pack.length === SLOTS || fill || !w.bank.some(e => feeds(display(e)))) {
                     if (!fill && !ask.upTo && held() === 0) throw new Error(`the bank has no ${ask.item}`);
                     continue;
                 }
@@ -219,6 +236,8 @@ export const bankBy =
                 w.pack.push(`${obj}:${ask.fillTo ? Math.max(held, n) : held + n}`);
             } else for (let i = ask.fillTo ? count(w, obj) : 0; i < n && w.pack.length < SLOTS; i++) w.pack.push(obj);
         }
+        // the client reads the whole bank, asked for or not
+        w.run.stock[display(w.larder ?? 'lobster')] = w.left ?? 100;
         w.run.bankSeen = true;
     };
 
@@ -282,22 +301,21 @@ export function viewAt<B>(q: PaperQuest<B>, w: Paper<B>) {
         tick,
         fromSelf: false,
     }));
-    state.prayers = { ...state.prayers, prayerPoints: body.prayer ?? 70, prayerLevel: 70 };
+    state.prayers = { ...state.prayers, prayerPoints: body.prayer ?? w.points ?? 70, prayerLevel: 70 };
     state.prayers.activePrayers = state.prayers.activePrayers.slice();
     for (const p of [...(w.praying ?? []), ...(body.praying ?? [])])
         state.prayers.activePrayers[prayerIndex(p)!] = true;
     const view = viewOf(q.plan, state, {
         ran: run.done,
         failed: run.failed,
-        last: run.last && { ...run.last, reason: '' },
+        last: run.last && { reason: '', ...run.last },
         journal: run.journal,
-        bank: run.bankSeen ? { ...run.stock, ...tallied(w.bank) } : null,
+        bank: run.bankSeen ? tallied(w.bank, { ...run.stock }) : null,
     });
     return q.bank ? { ...view, bank: (item: unknown) => q.bank!(w, String(item)) } : view;
 }
 
-const tallied = (entries: readonly string[]) => {
-    const n: Record<string, number> = {};
+const tallied = (entries: readonly string[], n: Record<string, number>) => {
     for (const e of entries) n[display(e)] = (n[display(e)] ?? 0) + Number(e.split(':')[1] ?? 1);
     return n;
 };
@@ -373,6 +391,7 @@ export function play<B>(q: PaperQuest<B>, from: Paper<B>, keep = true): Played<B
             (phase.task?.name === 'travel' ? (x, p) => walk(q, x, p.to as never) : undefined);
         if (!act) return end(`${name} has no act on paper`);
         try {
+            if (w.refuses?.[0] === name) throw new Error(`${PREFLIGHT_REASON}${w.refuses[1]}`);
             if (w.attacked && !phase.task?.startInCombat?.(params as never, v.state)) throw new Error('under attack');
             const spot = (params.at ?? params.tile) as { x: number; z: number; level?: number } | undefined;
             const inWild = () => isInWilderness(w.at[2] ?? 0, w.at[0], w.at[1]);
@@ -392,10 +411,14 @@ export function play<B>(q: PaperQuest<B>, from: Paper<B>, keep = true): Played<B
         } catch (e) {
             run.failed[name] = (run.failed[name] ?? 0) + 1;
             const n = (run.inARow[name] = (run.inARow[name] ?? 0) + 1);
-            run.last = { phase: name, status: 'failed' };
+            const { message } = e as Error;
+            const refusal = message.startsWith(PREFLIGHT_REASON);
+            run.last = { phase: name, status: 'failed', reason: message, ...(refusal && { code: 'preflight' }) };
+            // rails.ts: the second in a row is the end, whatever `onFail` says
+            if (refusal && n >= 2) return end(`${name} refused twice: ${message} ${where}`);
             const onFail = phase.onFail ?? q.plan.defaults?.onFail ?? 'fail';
             const most = onFail === 'fail' ? 1 : (phase.maxFails ?? q.plan.defaults?.maxFails ?? 3);
-            if (n >= most) return end(`${name}: ${(e as Error).message} ${where}`);
+            if (n >= most) return end(`${name}: ${message} ${where}`);
         }
         run.tick += 11;
     }
@@ -454,6 +477,17 @@ export const eachFood = <B>(q: PaperQuest<B>, w: Paper<B>, own: string, others: 
         ];
     });
 };
+/** A bank that runs dry: so many pieces of the poorest food left in it, or in the pack and none in the bank. */
+export const lean = <B>(q: PaperQuest<B>, w: Paper<B>, most = 14): Paper<B>[] => {
+    const rest = w.pack.filter(i => !FOODS.includes(display(i)));
+    const room = Math.min(most, SLOTS - rest.length);
+    return Array.from({ length: room + 1 }, (_, n) => n).flatMap(n => [
+        { ...restarted(q, w), pack: [...rest], larder: 'trout', left: n },
+        { ...restarted(q, w), pack: [...rest, ...Array<string>(n).fill('trout')], larder: 'trout', left: 0 },
+    ]);
+};
+/** What a sweep of `lean` found but for the end that says how much food is wanting. */
+export const unnamed = (stuck: string[]) => stuck.filter(s => !/plan needs food that heals \d+ Hitpoints more/.test(s));
 /** The ordinary thing of a name: one that may be traded, not the quest's own of the same name, and not a stack. */
 let ordinary: Map<string, string> | undefined;
 const ordinaryOf = (name: string): string | undefined => {

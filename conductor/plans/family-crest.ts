@@ -6,10 +6,11 @@
 import type { PlanView } from '@conductor/lib/plan';
 import type { TeleportName } from '@conductor/actions/teleport';
 import teleport from '@conductor/tasks/teleport';
+import { prayersNow } from '@conductor/lib/attack-prayers';
 import { exact, PICKAXE, toWear } from '@conductor/lib/intents';
 import { fishLeft, healsAfterDeath, toHeal } from '@conductor/plans/lib/after-death';
 import { fareHome } from '@conductor/plans/lib/karamja';
-import { ANY_FOOD, FIGHT_FOOD, foodHp, meals, mealsNeeded, TEN_MEALS } from '@conductor/plans/lib/meals';
+import { ANY_FOOD, FIGHT_FOOD, foodHp, foodShort, meals, moreFood, TEN_MEALS } from '@conductor/plans/lib/meals';
 import { against } from '@conductor/plans/lib/weapon';
 import { few } from '@conductor/plans/lib/few';
 import { topUp } from '@conductor/plans/lib/phases';
@@ -295,8 +296,19 @@ const DEMON = {
     maxLevelGap: 200,
     handOver: true,
     respawnWaitTicks: 200,
-    flick: MELEE,
+    // What is left is counted in Hitpoints, by `demon-leave`.
+    minFood: 1,
 } as const;
+/** The food the den is left with: he hits up to 18 where the prayer does not hold, and the way out is under his eyes. */
+const LEFT_WITH = 36;
+/** The least it is entered with: a hit through the prayer comes off that before the bot turns round. */
+const DEN_FOOD = 50;
+/** For the Hellhounds at the gold. */
+const MINE_FOOD = 24;
+/** The least the quest starts with: the den's, and what the Hellhounds and the way there have taken. */
+const START_FOOD = 84;
+/** A fight under the flick takes 5 points. */
+const FEW_POINTS = 10;
 /** One of his neighbours has the bot. It is single combat there: till one of the two is dead nobody else can be cast at. */
 const WEAPON = against('chronozon');
 /** Out of the bank, should an earlier death or visit have left it there. */
@@ -319,7 +331,7 @@ const blast = (n: number, { spell }: (typeof CASTS)[number]): Step =>
         lone: true,
         until: any(weakened(n), spiderOnMe),
         atOnce: () => true,
-        p: { ...DEMON, skill: 'Magic', spell, fightTicks: 300, prayers: [MELEE] },
+        p: v => ({ ...DEMON, skill: 'Magic', spell, fightTicks: 300, ...prayersNow(v, [MELEE], MELEE) }),
     });
 /** The runes for one of the Blasts still to land have run out. */
 const outOfRunes: Cond = v =>
@@ -347,8 +359,31 @@ const IN_THE_WILD = [
     'demon',
     ...CASTS.map((_, i) => `blast-${i + 1}`),
 ];
-/** One of them failed three times: out first, and not in again, so that no run ends and leaves the bot standing there. */
-const failing: Cond = v => IN_THE_WILD.some(n => v.runs(n) - v.timesDone(n) >= 3);
+/** One of them was refused before it began: the same again ends the plan where the bot stands. */
+const refused: Cond = v => v.last?.code === 'preflight' && [...IN_THE_WILD, 'piece'].includes(v.last.phase);
+/** That, or one of them failed three times: out first, and not in again, so that no run ends and leaves the bot there. */
+const failing: Cond = v => v.runs('refused-out') > 0 || IN_THE_WILD.some(n => v.runs(n) - v.timesDone(n) >= 3);
+/** Where no run may end. */
+const away = any(mine, dungeon, brimhaven, onShip, inBox(3000, 3060, 3200, 3230, 1));
+const toFight = all(at(10), not(crest), not(heldId(JOHNATHONS.id)), not(dungeon));
+/** What no step can fetch, said in a place where a run may end. */
+const lacks = (v: PlanView): string[] => {
+    if (away(v)) return [];
+    if (!begun(ID)(v) && any(did('kit').none, just('kit'))(v))
+        return foodShort(v, digs(v) ? START_FOOD : DEN_FOOD, 'the quest');
+    if (before(8)(v) && digs(v)) return foodShort(v, MINE_FOOD, 'the Hellhounds at the gold');
+    if (!toFight(v)) return [];
+    if (failing(v))
+        return ["a way through Chronozon's den: a step there was refused or failed three times, see the log"];
+    return [
+        ...foodShort(v, DEN_FOOD, "Chronozon's den"),
+        ...Object.entries(BLASTS).flatMap(([rune, n]) => {
+            const has = v.inv(rune) + (v.bank(rune) ?? n);
+            return has < n ? [`${n} ${rune} for the four Blasts (pack and bank hold ${has})`] : [];
+        }),
+        ...(prayerPoints.none(v) && v.runs('altar') >= 3 ? ["Prayer points: Varrock's altar gave none"] : []),
+    ];
+};
 
 export default questSteps(ID, {
     name: 'family-crest',
@@ -362,6 +397,7 @@ export default questSteps(ID, {
             'Magic',
             59,
         ),
+        'Prayer 43 (Protect from Melee in the den)': level('Prayer', 43),
         "Biohazard done (Chadwell's salmon is behind West Ardougne's wall)": any(
             v => v.questDone('biohazard'),
             from(3),
@@ -381,10 +417,11 @@ export default questSteps(ID, {
         { item: PICKAXE },
         { item: /^(uncut )?ruby$/i, count: 2, label: 'Ruby, cut or uncut' },
         { item: 'Coins', count: 3000 },
-        mealsNeeded(8),
         { item: 'Law rune', count: 9, optional: true },
     ],
     needsUnless: begun(ID),
+    lacks,
+    lacksUnread: true,
     healAtBank: healsAfterDeath([fishLeft(1, 2)]),
     expendable: [
         'Leather boots',
@@ -511,7 +548,7 @@ export default questSteps(ID, {
                     all(free.none, not(catherby)),
                     banked,
                     // the Hellhounds at the gold
-                    all(before(8), not(jewels), not(hasGold), foodHp.lt(24)),
+                    all(before(8), digs, foodHp.lt(MINE_FOOD), moreFood),
                 ),
             ],
             {
@@ -760,6 +797,7 @@ export default questSteps(ID, {
         ),
         stage(
             [at(10), not(crest), not(heldId(JOHNATHONS.id))],
+            ...leaveDen('refused-out', refused),
             // A slot for it.
             eat('room', ANY_FOOD, [dungeon, free.none]),
             // His own, lying where he fell; nothing else of his.
@@ -777,8 +815,10 @@ export default questSteps(ID, {
             ),
             // One who has attacked somebody and may attack the bot. An attack itself is the shared player guard's to get out of.
             ...leaveDen('player-near', all(hunter, not(demonOnMe), did('player-near').lt(3))),
-            // The way out before the food or the runes are gone, and before a run ends in there.
-            ...leaveDen('demon-leave', any(foodHp.lt(36), outOfRunes, blackDemon, failing)),
+            // The way out before the food, the points or the runes are gone, and before a run ends in there.
+            ...leaveDen('demon-leave', any(foodHp.lt(LEFT_WITH), prayerPoints.none, outOfRunes, blackDemon, failing)),
+            // On the way from the Jolly Boar to Edgeville.
+            op('altar', 'Altar', '^Pray', [3253, 3486, 2, 0], [not(dungeon), prayerPoints.lt(FEW_POINTS)], { skip: 2 }),
             bank(
                 'food',
                 { x: 3094, z: 3493, radius: 4 },
@@ -790,24 +830,19 @@ export default questSteps(ID, {
                         MOST,
                         [...weaponBack(v), ...Object.entries(ALL_RUNES).map(([rune, n]) => topUp(rune, n)), meals(10)],
                     ),
-                [not(dungeon), any('Coins', foodHp.lt(TEN_MEALS), not(enoughRunes)), did('food').lt(4)],
+                [not(dungeon), any('Coins', all(foodHp.lt(TEN_MEALS), moreFood), not(enoughRunes)), did('food').lt(4)],
                 { optionalItems: Object.keys(ALL_RUNES) },
             ),
             fight('spider', 'Poison spider', LAIR, spiderOnMe, {
                 retryUnhurt: 6,
                 atOnce: () => true,
-                p: {
+                p: v => ({
+                    ...DEMON,
                     alsoTargets: ['Skeleton'],
-                    food: FIGHT_FOOD,
-                    allowMaxed: true,
-                    wilderness: true,
-                    maxLevelGap: 200,
-                    handOver: true,
                     skill: 'Strength',
                     kills: 1,
-                    prayers: [MELEE, 'Ultimate Strength'],
-                    flick: MELEE,
-                },
+                    ...prayersNow(v, [MELEE, 'Ultimate Strength'], MELEE),
+                }),
             }),
             // After a death it lies in the pack.
             wieldBest('wield', WEAPON, [not(demonOnMe), not(spiderOnMe)], { skip: 2 }),
@@ -815,12 +850,17 @@ export default questSteps(ID, {
             go(
                 'den',
                 { x: GATE_TILE[0], z: GATE_TILE[1] + 2, level: 0 },
-                [not(outside), not(inDen), not(failing), any(dungeon, all(foodHp.ge(TEN_MEALS), enoughRunes))],
+                [
+                    not(outside),
+                    not(inDen),
+                    not(failing),
+                    any(dungeon, all(foodHp.ge(DEN_FOOD), enoughRunes, prayerPoints.some)),
+                ],
                 {
                     tol: 1,
                     // What follows the bot there is the next step's to fight.
                     until: outside,
-                    p: { wilderness: true },
+                    p: { wilderness: true, minFood: 1 },
                 },
             ),
             task(
@@ -843,7 +883,7 @@ export default questSteps(ID, {
                 [inDen, posZ.ge(9943), any(weakened(1), just('spider'))],
                 {
                     tol: 1,
-                    p: { wilderness: true },
+                    p: { wilderness: true, minFood: 1 },
                 },
             ),
             ...CASTS.map((c, i) => blast(i + 1, c)),
@@ -851,13 +891,13 @@ export default questSteps(ID, {
                 retryUnhurt: 6,
                 lone: true,
                 atOnce: () => true,
-                p: {
+                p: v => ({
                     ...DEMON,
                     skill: 'Strength',
                     kills: 1,
                     fightTicks: 400,
-                    prayers: ['Protect from Melee', 'Ultimate Strength', 'Incredible Reflexes'],
-                },
+                    ...prayersNow(v, [MELEE, 'Ultimate Strength', 'Incredible Reflexes'], MELEE),
+                }),
             }),
         ),
         // Nothing else to do in there: never the place to stop.

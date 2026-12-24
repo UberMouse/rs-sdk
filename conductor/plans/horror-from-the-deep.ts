@@ -3,13 +3,14 @@
 // below, and the two Dagannoths by Jossik. The mother is hurt only by her colour's own style, and a spell that lands on its
 // colour does its most (combat's dagannoth_mother): she comes white and turns blue 30 ticks on, so the fight is Wind Blasts
 // and then Water Blasts, and the other colours only what is left over.
+import { prayersNow } from '@conductor/lib/attack-prayers';
 import { exact, toWear } from '@conductor/lib/intents';
 import type { PlanView } from '@conductor/lib/plan';
 import { COMBAT_SPELLS } from '@conductor/lib/spells';
 import { fishLeft, healsAfterDeath, toHeal } from '@conductor/plans/lib/after-death';
 import { few } from '@conductor/plans/lib/few';
 import { topUp } from '@conductor/plans/lib/phases';
-import { free } from '@conductor/plans/lib/quest-facts';
+import { free, prayerPoints } from '@conductor/plans/lib/quest-facts';
 import {
     all,
     any,
@@ -43,7 +44,7 @@ import {
     wieldBest,
     written,
 } from '@conductor/plans/lib/quest-steps';
-import { ANY_FOOD, FIGHT_FOOD, foodHp, meals, mealsNeeded, stuffed } from '@conductor/plans/lib/meals';
+import { ANY_FOOD, FIGHT_FOOD, foodHp, foodShort, meals, moreFood, stuffed } from '@conductor/plans/lib/meals';
 import { against } from '@conductor/plans/lib/weapon';
 import wait from '@conductor/tasks/wait';
 
@@ -204,7 +205,11 @@ const lacks: Cond = v => {
 };
 /** Enough for her first two colours, a splash or two on each. */
 const armed = all(inv('Death rune').ge(12), inv('Air rune').ge(36), inv('Water rune').ge(15));
-const spent = any(foodHp.lt(24), not(armed));
+/** For the two of them behind the wall. */
+const FED = 24;
+/** What it starts with: that, and what the basalt rocks and the first fight have taken. */
+const START_FOOD = 60;
+const spent = any(all(foodHp.lt(FED), moreFood), not(armed));
 /** Back up and out to the bank: something is wanted, and she is not nearly dead. */
 const goesBack = any(lacks, all(any(needsKey, at(4)), stuffed), all(from(3), spent, not(foe)));
 
@@ -216,6 +221,8 @@ const weaponBack = (v: PlanView) => {
 
 const MELEE = 'Protect from Melee';
 const MISSILES = 'Protect from Missiles';
+/** Not all the prayers of the two fights are flicked. */
+const FEW_POINTS = 20;
 const canCast =
     (spell: (typeof COLOURS)[number]['spell']): Cond =>
     v =>
@@ -235,6 +242,13 @@ const ladder = (name: string, on: readonly [number, number, number], when: Cond[
     op(name, 'Iron ladder', 'Climb', [on[0], on[1], 2, on[2]], when, { on: [on[0], on[1]], ...PASS });
 const DOOR = [2509, 3635, 1, 0] as const;
 
+/** What no step can fetch, said in a place where a run may end. */
+const lacking = (v: PlanView): string[] => {
+    if (any(unknown, indoors, not(onLand))(v)) return [];
+    if (begun(ID)(v)) return foodShort(v, FED, 'the Dagannoths');
+    return any(did('kit').none, just('kit'))(v) ? foodShort(v, START_FOOD, 'the quest') : [];
+};
+
 export default questSteps(ID, {
     name: 'horror-from-the-deep',
     description:
@@ -244,6 +258,7 @@ export default questSteps(ID, {
     spells: { keep: [() => RUNES] },
     requires: {
         "Agility 35 (Gunnjorn's course)": v => v.level('Agility') >= 35,
+        'Prayer 43 (Protect from Melee and from Missiles)': v => v.level('Prayer') >= 43,
         'Magic 47 (Water Blast)': v => v.level('Magic') >= 47,
         // `bankNeeds` cannot judge a run that goes on: it asks before the journal has said how far the quest is.
         'the planks, 4 Nails for each, the Hammer, and what the light and the wall still take': any(
@@ -264,9 +279,10 @@ export default questSteps(ID, {
         { item: 'Water rune', count: 16 },
         { item: 'Earth rune' },
         { item: 'Fire rune' },
-        mealsNeeded(10),
     ],
     needsUnless: begun(ID),
+    lacks: lacking,
+    lacksUnread: true,
     healAtBank: healsAfterDeath([fishLeft(1, 2)]),
     progress: v =>
         [
@@ -289,14 +305,19 @@ export default questSteps(ID, {
                     retryUnhurt: 6,
                     until: not(seen(id)),
                     atOnce: () => true,
-                    p: { ...FIGHT, skill: 'Magic', spell, fightTicks: 60, prayers: [MISSILES] },
+                    p: v => ({ ...FIGHT, skill: 'Magic', spell, fightTicks: 60, ...prayersNow(v, [MISSILES]) }),
                 }),
             ),
             fight('mother-orange', 'Dagannoth mother', LAIR, seen(ORANGE), {
                 retryUnhurt: 6,
                 until: not(seen(ORANGE)),
                 atOnce: () => true,
-                p: { ...FIGHT, skill: 'Strength', fightTicks: 60, prayers: [MISSILES, 'Ultimate Strength'] },
+                p: v => ({
+                    ...FIGHT,
+                    skill: 'Strength',
+                    fightTicks: 60,
+                    ...prayersNow(v, [MISSILES, 'Ultimate Strength']),
+                }),
             }),
             // Green falls to arrows alone, and there may be no runes for a colour: the sword holds her till she turns.
             ...[...COLOURS, { name: 'green', id: GREEN }].map(({ name, id }) =>
@@ -304,19 +325,18 @@ export default questSteps(ID, {
                     retryUnhurt: 6,
                     until: not(seen(id)),
                     atOnce: () => true,
-                    p: { ...FIGHT, skill: 'Strength', fightTicks: 60, prayers: [MISSILES] },
+                    p: v => ({ ...FIGHT, skill: 'Strength', fightTicks: 60, ...prayersNow(v, [MISSILES]) }),
                 }),
             ),
             fight('jr', 'Dagannoth', LAIR, seen(JR), {
                 retryUnhurt: 4,
                 atOnce: () => true,
-                p: {
+                p: v => ({
                     ...FIGHT,
                     skill: 'Strength',
                     fightTicks: 400,
-                    prayers: [MELEE, 'Ultimate Strength'],
-                    flick: MELEE,
-                },
+                    ...prayersNow(v, [MELEE, 'Ultimate Strength'], MELEE),
+                }),
             }),
         ),
         readJournal(ID, 'larrissa'),
@@ -369,6 +389,17 @@ export default questSteps(ID, {
             {
                 retry: 3,
                 optionalItems: [KEY, PLANK, 'Nails', 'Hammer', ...LIGHT, DAGGER, ARROW, 'Chaos rune'],
+            },
+        ),
+        // Seers' Village's own, round the corner from the bank.
+        op(
+            'altar',
+            'Altar',
+            '^Pray',
+            [2694, 3462, 2, 0],
+            [prayerPoints.lt(FEW_POINTS), not(indoors), onLand, did('altar').lt(3)],
+            {
+                skip: 2,
             },
         ),
         eat('room', ANY_FOOD, [any(needsKey, at(4)), free.none, foodHp.some]),

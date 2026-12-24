@@ -182,7 +182,10 @@ needsUnless?, bankNeeds?, kit?, method?, ... })` (every field is documented on `
   pack slot. A name in the list has no number: a pack an earlier leg filled with it stays full, and the plan ends or goes
   round for good. `few` (`plans/lib/few.ts`) banks all of what is too much and fetches the right number back; food is left out of the
   list and taken as `meals(n)`, of any kind (`plans/lib/meals.ts`); a quest's item with an ordinary one's name (a sheep's
-  Bones) is left out and withdrawn by `ids`. `planWarnings` (`lib/plan-warnings.ts`) warns `kit-assumed` for a phase whose task needs a tool (axe, pickaxe,
+  Bones) is left out and withdrawn by `ids`. What a leg needs of food is told in the Hitpoints it heals, the measure its
+  steps count in: `lacks` with `foodShort`, not a number of pieces in `bankNeeds`. A fight takes its prayers from
+  `prayersNow` (`lib/attack-prayers.ts`): `combat` refuses one the level or the last point is missing for, and the second refusal
+  ends the plan where the bot stands; so look at the points, with an altar on the way, before going in. `planWarnings` (`lib/plan-warnings.ts`) warns `kit-assumed` for a phase whose task needs a tool (axe, pickaxe,
   knife, tinderbox, hammer, coins to buy) that no `kit`/`needs` entry or earlier phase (a bank withdraw, pickup or
   shop purchase) obtains (nor a phase anywhere that earns coins, nor a bank phase anywhere that withdraws a tool
   `bankNeeds` names); `unsupplied-item` for a skilling product (burnt/cooked/raw food, logs, ore, bars...)

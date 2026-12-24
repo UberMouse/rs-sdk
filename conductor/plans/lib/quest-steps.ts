@@ -671,8 +671,9 @@ export const flee = (
 
 type CombatIn = z.input<typeof combat.params>;
 /** `pray`: the attack prayers are flicked, for a fight with no protection prayer (lib/attack-prayers.ts). */
-type FightO = O & { p?: Omit<CombatIn, 'target' | 'area'>; pray?: boolean };
-/** Fight `target` in the area `[x, z, radius, level?]`; `p` more combat params (food, eatBelow, prayers...). */
+type FightP = Omit<CombatIn, 'target' | 'area'>;
+type FightO = O & { p?: FightP | ((v: PlanView) => FightP); pray?: boolean };
+/** Fight `target` in the area `[x, z, radius, level?]`; `p` more combat params (food, eatBelow, prayers...), or what gives them. */
 export const fight =
     (
         name: string,
@@ -687,8 +688,15 @@ export const fight =
             const a = Array.isArray(area)
                 ? { x: area[0], z: area[1], radius: area[2], ...(area[3] === undefined ? {} : { level: area[3] }) }
                 : area;
-            const p = { target, area: a, ...(x.lone && { lone: true }), ...x.p } as CombatIn;
-            return phase(combat, x.pray ? v => ({ ...p, ...attackPrayers(v) }) : p, {
+            const { p: more } = x;
+            const whole = (its?: FightP) => ({ target, area: a, ...(x.lone && { lone: true }), ...its }) as CombatIn;
+            const params =
+                typeof more === 'function'
+                    ? (v: PlanView) => whole(more(v))
+                    : x.pray
+                      ? (v: PlanView) => ({ ...whole(more), ...attackPrayers(v) })
+                      : whole(more);
+            return phase(combat, params, {
                 ...opts,
                 name,
                 ...(when ? { when } : {}),
@@ -1042,6 +1050,8 @@ export interface QuestStepsDef extends Omit<PlanDef, 'phases' | 'progress'> {
     /** progress = the quest tab and each flag's key while its condition holds (an item name = held). */
     flags?: Record<string, If>;
     progress?: PlanDef['progress'];
+    /** `lacks` sees for itself whether the stage is known: a run that begins the quest reads no journal, and it is asked all the same. */
+    lacksUnread?: true;
 }
 
 /** The name of the opening dialog phase (a constant: the plan lint checks string literals against each importing plan). */
@@ -1050,7 +1060,7 @@ const DIALOG = 'dialog';
 /** questPlan for the quest `id` with `steps` compiled to its phases. */
 export function questSteps(
     id: string,
-    { steps, fails, dialog: opens, flags, progress, lacks: short, ...def }: QuestStepsDef,
+    { steps, fails, dialog: opens, flags, progress, lacks: short, lacksUnread, ...def }: QuestStepsDef,
 ): PlanDef {
     if (flags && progress) throw new Error('questSteps takes flags or progress, not both');
     const planFails = fails && failsOf(fails);
@@ -1063,7 +1073,9 @@ export function questSteps(
     return questPlan(id, {
         ...def,
         // Before the journal is read a quest begun looks as if nothing was done, and what it took already as still wanted.
-        ...(short && { lacks: v => (view.started(v, id) && v.journalAge(id) === undefined ? [] : short(v)) }),
+        ...(short && {
+            lacks: v => (!lacksUnread && view.started(v, id) && v.journalAge(id) === undefined ? [] : short(v)),
+        }),
         phases,
         ...(tags ? { progress: v => progressFlags(v, id, tags) } : progress ? { progress } : {}),
     });
