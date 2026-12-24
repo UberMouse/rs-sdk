@@ -1480,8 +1480,10 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         }
         const { enough, waitFor, waits: limit } = lr.leg as Leg;
         const lacks = r.soldOut ?? [];
-        // An `until` that hangs on a bank not read counts as unmet: behind a paid door no process reads it, and the waits must end.
         if (!lacks.length || capped(lr, r)) return null;
+        // An `until` that hangs on a bank not read counts as unmet for a run that failed: behind a paid door no process
+        // reads it, and the waits must end. One that ended done has the bank read next.
+        if (r.status === 'done' && known(lr.leg.until, v) !== false) return null;
         const settled = enough && known(enough, v) === true && (!waitFor || known(waitFor, v) !== false);
         if (settled || (midQuest(leg, v) && !r.atCounter)) return null;
         if (standsInWilderness(v.state) || deps.killed?.()) return null;

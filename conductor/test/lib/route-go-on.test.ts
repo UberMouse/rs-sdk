@@ -458,6 +458,23 @@ describe('runRoute with goOn', () => {
             expect(b.waited).toEqual([]);
         });
 
+        test('waits after a failed run whose goal hangs on an unread bank, not after one that ended done', async () => {
+            const banked = leg('agility', 'Agility', {
+                until: v => {
+                    const n = v.bank('Mind rune');
+                    return n !== undefined && n > 0;
+                },
+            });
+            const waitsAfter = async (status: 'failed' | 'done') => {
+                const b = waitBook();
+                // an old record is what the runner has behind a paid door
+                const over = { goOn: { restocks: b.restocks }, bank: null, oldBank: new Map<string, number>() };
+                await play([banked], { tries: { agility: ['fails'] }, end: { ...soldOut, status }, over });
+                return b.waited.length;
+            };
+            expect([await waitsAfter('failed'), await waitsAfter('done')]).toEqual([1, 0]);
+        });
+
         test('waits though it has enough where the leg says what is worth it, then goes on', async () => {
             const end = { ...soldOut, status: 'done' as const };
             expect((await short(waitBook(), { end }, satisfied(false))).result.stop.kind).toBe('restock');
