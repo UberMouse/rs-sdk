@@ -61,7 +61,10 @@ export const canHunt = (v: PlanView): boolean =>
     v.questDone('zanaris') &&
     v.level('Attack') >= 60 &&
     [SICKLE, POUCH, ...gear(v)].every(i => v.held(i) + (v.bank(i) ?? 0) > 0 || (isArrows(i) && arrowsPayable(v)));
-/** What nobody gives twice is gone for good, a death took it: no more ghasts for this account. Never on a bank not read. */
+/**
+ * A death took what the hunt needs: no more ghasts for this account. The pouch nobody gives twice. A new Silver sickle could be blessed
+ * at the grotto (quest_druidspirit.rs2, sickle_altar), but no errand does that yet. Never on a bank not read.
+ */
 export const huntLost = (v: PlanView): boolean => [SICKLE, POUCH].some(i => v.held(i) === 0 && v.bank(i) === 0);
 const atBank = (v: PlanView) => near(v, BANK.x, BANK.z, 8);
 /**
