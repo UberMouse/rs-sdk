@@ -14,7 +14,13 @@ const FISH_HP = 1_000;
 
 export const strongBanked = (v: PlanView) => STRONG.reduce((n, f) => n + (v.bank(f) ?? 0), 0);
 
-export default foodStock(FISH_HP, 'slayer-fish', v => bankHp(v, fishHealing(10)), 'fish healing 10 or more', {
+const stock = foodStock(FISH_HP, 'slayer-fish', v => bankHp(v, fishHealing(10)), 'fish healing 10 or more', {
     what: `${STRONG_FISH} of them heal 14 or more`,
     met: v => strongBanked(v) >= STRONG_FISH,
 });
+
+export default {
+    ...stock,
+    // each load banked is a step on, also when its coins and strongest kinds stay as they were
+    progress: (v: PlanView) => bankHp(v, fishHealing(10)),
+};
