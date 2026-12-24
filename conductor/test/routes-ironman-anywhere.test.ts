@@ -636,7 +636,8 @@ const law = (w: World) => holds(w.skill('Runecraft', 60), one('Law talisman', 14
 const berryRun = (w: World) => fed(w).skill('Prayer', 60).equipment({ name: 'Staff of air', id: 1381 });
 /** A leg cut off on its own trip through a closed-off place, and what it goes on with there; `not` is the same place without its kit. */
 const CUT_OFF: [leg: string, at: At, its: (w: World) => World, next: string, not: (w: World) => World][] = [
-    ['agility-99', [3010, 3700], w => fed(w).skill('Agility', 70), 'enter', w => runes(fed(w).skill('Agility', 70))],
+    // its own way out: who attacked before the restart is not known, so the laps wait for a visit to the bank
+    ['agility-99', [3010, 3700], w => fed(w).skill('Agility', 70), 'leave', w => runes(fed(w).skill('Agility', 70))],
     ['agility-99', [3010, 3700], w => w.skill('Agility', 99), 'leave', fed],
     [
         'bone-yard-prayer',

@@ -1,8 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 import type { BotAction, BotWorldState } from '../../../sdk/types';
 import type { Effect } from '../../core/drivers/timeline';
+import { definePlan, type Phase } from '../../lib/plan';
+import agility99 from '../../plans/agility-99';
 import agility from '../../tasks/agility';
-import { simulate, logged } from '../simulate';
+import { simulate, simulatePlan, logged } from '../simulate';
 import { consume, walking, orConsume } from '../react';
 import { noCrossings } from '../paths';
 import { attackedFrom, world, type NpcOptions, type World } from '../world';
@@ -301,6 +303,13 @@ const wildernessCrossing: Crossing = a => {
 };
 
 const wildernessReactor = (override?: Override) => walking(react(wildernessCrossing, 55, override));
+
+/** The first obstacle sticks once. */
+const stuckOnce = () => {
+    const inner = wildernessReactor();
+    let tries = 0;
+    return (a: BotAction, s: BotWorldState) => (a.type === 'interactLoc' && ++tries === 1 ? undefined : inner(a, s));
+};
 
 /** The reactor of a world whose food is down to `left` once an obstacle with one of `locIds` is crossed. */
 const foodLeftAt = (left: number, ...locIds: number[]) => {
@@ -606,6 +615,200 @@ describe('agility: wilderness course', () => {
         });
         expect(withoutWalks(r.sends)).toEqual(LAP);
         expect(r.result.reason).toBe(`stop-laps: 1 laps${LEAVE_NOTE}`);
+    });
+
+    /** A skulled player of the bot's level range beside it, who has just hit it. */
+    const attackedAt = (p: Spot) => {
+        const w = at(course, p).otherPlayer('Foe', 7).build();
+        const player = { ...w.player!, combat: { ...w.player!.combat, lastDamageTick: w.tick } };
+        return { ...w, player, nearbyPlayers: w.nearbyPlayers.map(o => ({ ...o, combatLevel: 60, headicons: 1 })) };
+    };
+
+    test('attacked by a player mid-lap it leaves by the gate, not over the rest of the lap', async () => {
+        for (const p of [
+            { x: 3004, z: 3950, level: 0 },
+            { x: 2996, z: 3960, level: 0 },
+        ]) {
+            const r = await simulate(agility, {
+                params: { course: 'wilderness', laps: 3 },
+                timeline: world(attackedAt(p)).series(300),
+                react: wildernessReactor(),
+                walkWorld: noCrossings(),
+            });
+            expect(withoutWalks(r.sends).filter(s => !s.startsWith('Protect'))[0]).toBe(GATE);
+            expect([r.result.status, r.result.code]).toEqual(['failed', 'attacked']);
+            expect(logged(r).join()).not.toContain('lap 1 complete');
+        }
+    });
+
+    test('attacked in the pit it climbs out first, then takes the gate', async () => {
+        const r = await simulate(agility, {
+            params: { course: 'wilderness', laps: 3 },
+            timeline: world(attackedAt({ x: 3005, z: 10360, level: 0 })).series(300),
+            react: wildernessReactor(),
+            walkWorld: noCrossings(),
+        });
+        expect(
+            withoutWalks(r.sends)
+                .filter(s => !s.startsWith('Protect'))
+                .slice(0, 2),
+        ).toEqual([CAVE_LADDER, GATE]);
+        expect([r.result.status, r.result.code]).toEqual(['failed', 'attacked']);
+    });
+
+    test('with him gone by the gate the laps end as attacked, which the plan goes on from', async () => {
+        const foe = attackedAt({ x: 3004, z: 3950, level: 0 });
+        const alone = world(foe)
+            .series(300)
+            .map((s, i) => (i < 2 ? s : { ...s, nearbyPlayers: [] }));
+        // The gate sticks once: by the time it opens he is long gone.
+        const o = { timeline: alone, react: stuckOnce(), walkWorld: noCrossings() };
+        const r = await simulate(agility, { ...o, params: { course: 'wilderness', laps: 3 } });
+        expect([r.result.status, r.result.code]).toEqual(['failed', 'attacked']);
+        expect(r.result.reason).toStartWith('attacked: a player attacked; out of the compound after 0 laps');
+        const laps = agility99.phases.find(p => p.name === 'wild-laps')!;
+        const one = definePlan({
+            name: 'laps',
+            until: v => v.count('attacked') > 0,
+            phases: [{ ...laps, when: () => true } as Phase],
+        });
+        const p = await simulatePlan(one, { ...o, react: stuckOnce() });
+        expect(p.runs.map(x => [x.phase, x.result.status, x.result.code])).toEqual([
+            ['wild-laps', 'failed', 'attacked'],
+        ]);
+        expect(p.result.status).toBe('done');
+    });
+
+    test('a walk that goes through the gate by itself ends there, and does not turn back for its tile', async () => {
+        const inside = at(course, { x: 3004, z: 3950, level: 0 }).build();
+        const r = await simulate(agility, {
+            params: { course: 'wilderness', leave: true, minFood: 1 },
+            // the gate is beyond what the client shows
+            timeline: world({ ...inside, nearbyLocs: [] }).series(300),
+            react: a =>
+                a.type === 'walkTo'
+                    ? s =>
+                          world(s)
+                              .player({ at: { x: 2998, z: 3924 } })
+                              .build()
+                    : undefined,
+            walkWorld: noCrossings(),
+        });
+        expect(r.sends.filter(s => s.startsWith('walk to'))).toHaveLength(1);
+        expect(r.result.status).toBe('done');
+        expect(r.driver.ticksElapsed).toBeLessThan(10);
+    });
+
+    test('a bite on the way to the gate makes the server drop the click: it goes out again at once', async () => {
+        const w = attackedAt({ x: 3000, z: 3932, level: 0 });
+        const clicks: number[] = [];
+        const inner = wildernessReactor();
+        const r = await simulate(agility, {
+            params: { course: 'wilderness', laps: 3 },
+            timeline: world(w).series(300),
+            react: (a, s) => {
+                if (a.type !== 'interactLoc') return inner(a, s);
+                clicks.push(s.tick);
+                // what the guard's bite leaves of it: a fish fewer and no crossing
+                if (clicks.length === 1) return st => ({ ...st, inventory: st.inventory.filter((_, i) => i !== 0) });
+                return inner(a, s);
+            },
+            walkWorld: noCrossings(),
+        });
+        expect(clicks[1]! - clicks[0]!).toBeLessThanOrEqual(2);
+        expect([r.result.status, r.result.code]).toEqual(['failed', 'attacked']);
+    });
+
+    test('a prayer clicked behind the gate click has it dropped: it goes out again, once or twice, on a late line too', async () => {
+        for (const lag of [1, 2, 3]) {
+            const w = {
+                ...attackedAt({ x: 3000, z: 3932, level: 0 }),
+                prayers: { activePrayers: Array(15).fill(false) as boolean[], prayerPoints: 60, prayerLevel: 60 },
+            };
+            const inner = wildernessReactor();
+            /** Every click as the server takes it: `lag` ticks on, in the order sent. */
+            const taken: { gate: boolean; at: number }[] = [];
+            const gates = () => taken.filter(c => c.gate).length;
+            const r = await simulate(agility, {
+                params: { course: 'wilderness', laps: 3 },
+                // He puts the whip away for a bow a tick later: the guard changes the prayer behind the gate click.
+                timeline: world(w)
+                    .series(300)
+                    .map((s, i) => ({
+                        ...s,
+                        nearbyPlayers: s.nearbyPlayers.map(o => ({
+                            ...o,
+                            animId: 426,
+                            weaponName: i < 2 + lag ? 'Abyssal whip' : 'Magic shortbow',
+                        })),
+                    })),
+                react: (a, s) => {
+                    const gate = a.type === 'interactLoc';
+                    if (!gate && a.type !== 'togglePrayer') return inner(a, s);
+                    const nth = taken.push({ gate, at: s.tick + lag });
+                    const effect = gate ? inner(a, s) : undefined;
+                    if (!gate)
+                        return st => {
+                            if (st.tick < s.tick + lag) return { ...st };
+                            const i = a.type === 'togglePrayer' ? a.prayerIndex : -1;
+                            const activePrayers = st.prayers.activePrayers.map((on, k) => k === i && !on);
+                            return { ...st, prayers: { ...st.prayers, activePrayers } };
+                        };
+                    // Through two ticks after it is taken, unless a prayer comes in between.
+                    return st => {
+                        const cut = taken.slice(nth).some(c => c.at <= s.tick + lag + 2);
+                        return effect && !cut && st.tick >= s.tick + lag + 2 ? (effect(st) ?? st) : { ...st };
+                    };
+                },
+                walkWorld: noCrossings(),
+            });
+            expect([lag, r.result.status, r.result.code]).toEqual([lag, 'failed', 'attacked']);
+            expect([lag, gates() > 1, gates() <= 4]).toEqual([lag, true, true]);
+            // Not after the 40 ticks a crossing may take.
+            const last = Math.max(...taken.filter(c => c.gate).map(c => c.at));
+            expect([lag, last - w.tick < 20 ? 'soon' : last]).toEqual([lag, 'soon']);
+        }
+    });
+
+    test('held on the way to the gate it sends no walk and no click until the hold is over', async () => {
+        const w = attackedAt({ x: 3004, z: 3950, level: 0 });
+        const held = {
+            ...w,
+            player: { ...w.player!, spotanimId: 179 },
+            gameMessages: [
+                { text: 'A magical force stops you from moving.', tick: w.tick, type: 0, sender: '', fromSelf: false },
+            ],
+        };
+        const moves: number[] = [];
+        const inner = wildernessReactor();
+        const r = await simulate(agility, {
+            params: { course: 'wilderness', laps: 3 },
+            timeline: world(held).series(300),
+            react: (a, s) => {
+                if (a.type === 'walkTo' || a.type === 'interactLoc') moves.push(s.tick - w.tick);
+                return inner(a, s);
+            },
+            walkWorld: noCrossings(),
+        });
+        // Entangle, cast before the prayer was on: 24 ticks.
+        expect(moves[0]).toBeGreaterThanOrEqual(24);
+        expect([r.result.status, r.result.code]).toEqual(['failed', 'attacked']);
+    });
+
+    test('`leave` only leaves: out of the pit, out by the gate, done', async () => {
+        for (const [p, way] of [
+            [{ x: 3004, z: 3950, level: 0 }, [GATE]],
+            [{ x: 3005, z: 10360, level: 0 }, [CAVE_LADDER, GATE]],
+        ] as const) {
+            const r = await simulate(agility, {
+                params: { course: 'wilderness', leave: true, minFood: 1 },
+                timeline: at(course, p).series(300),
+                react: wildernessReactor(),
+                walkWorld: noCrossings(),
+            });
+            expect(withoutWalks(r.sends)).toEqual([...way]);
+            expect(r.result.status).toBe('done');
+        }
     });
 
     test('toLevel stops at the next lap start, out through the gate', async () => {

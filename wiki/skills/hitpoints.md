@@ -30,6 +30,8 @@ Some monsters and weapons inflict poison, causing gradual HP loss over time.
 
 - "You have been poisoned!" is printed only on the not-poisoned to poisoned transition; a hit that poisons an already poisoned player says nothing (`server/content/scripts/skill_combat/scripts/poison.rs2`).
 - A cure prints no message about the poison: drinking antipoison says only "You drink some of your antipoison potion." and the doses left, and poison wearing off is silent (`player/scripts/consumption/effects/scripts/anti_poison.rs2`, `player/configs/consumption/consume_messages.dbrow`).
+- A logout keeps the poison and nothing at the login says so: the login starts its timer again (`login_logout/login.rs2` `set_poison_login`), so the first hit shows at the client's tick 32 and then every 30 ticks; a busy player (a bank open) takes it when free. `conductor/lib/poison.ts` reads it from that first hit. [v 2026-12-24 c5slay local]
+- A bot whose client died stays in the world for a while ([local server](../../learnings/local-server.md): 500 ticks), and the poison goes on: one left at 24 of 57 Hitpoints or fewer had died when its next client came some 400 ticks later. A client that comes back sooner finds the old beat, not a hit at tick 32. [v 2026-12-24 c5slay local]
 
 ## Verified training spots
 

@@ -9,6 +9,7 @@
 // move no stage, so those two still read the dialog history; repeating them is harmless.
 // Needs: Merlin's Crystal done with Excalibur banked (Seers Village) with rune armour (chainbody: the platebody needs Dragon Slayer) + boots + 20 lobsters, Attack
 // 70+, Prayer 43+ (Protect from Melee), 290-300 coins and nothing else in the pack but teleport runes (the Entrana boat refuses gear).
+import { CUSTOMS_ANSWERS } from '@conductor/lib/customs';
 import { fishHealing, foodOf, PLAIN_FOOD } from '@conductor/lib/food';
 import { isTeleportRune, TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { journalReadBlocker } from '@conductor/lib/journal-memory';
@@ -138,7 +139,7 @@ const gang = (name: string, x: number, z: number, when: Cond) =>
     op(name, 'Gangplank', /Cross/, undefined, when, { on: [x, z, 1], retry: 3 });
 const customs = (name: string, x: number, z: number, when: If) =>
     talk(name, who('Customs officer', [x, z, 3]), when, {
-        ch: ['Can I journey', 'Search away', '^Ok'],
+        ch: CUSTOMS_ANSWERS,
         p: { travels: true },
     });
 const blow = (name: string, when: If) => item(name, 'Magic whistle', 'Blow', when);

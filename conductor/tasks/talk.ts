@@ -15,8 +15,10 @@ import { USE_WAIT_TICKS, useItemOnLoc } from '../actions/use';
 import { log, type Op, send, ticks, wait } from '../core/op';
 import { openConversation } from '../lib/preflight';
 import {
+    answerOf,
     AtSchema,
     atSpot,
+    ChoiceSpec,
     ItemSpec,
     missingItem,
     itemMatches,
@@ -83,10 +85,10 @@ const Params = z
         at: AtSchema.optional(),
         option: patternParam('The NPC option that starts the conversation, by its text.').default(TALK_OPTION.source),
         choices: z
-            .array(patternParam('The option to click at one multi-option page, by its text.'))
+            .array(ChoiceSpec)
             .default([])
             .describe(
-                'The choices of the conversation, in order: one per multi-option page. "Click here to continue" pages pass by themselves and need no entry.',
+                'The choices of the conversation, in order: one per multi-option page; `{ maybe }` for a page the game shows only some players (the customs search). "Click here to continue" pages pass by themselves and need no entry.',
             ),
         use: z
             .object({
@@ -403,7 +405,7 @@ export default defineTask({
                     yield* ticks(MISSING_WAIT_TICKS);
                     return;
                 }
-                const r = yield* converse(ctx, ctx.params.choices.map(matcher), progress);
+                const r = yield* converse(ctx, ctx.params.choices.map(answerOf), progress);
                 if (r.ok)
                     return {
                         done: `continued the open dialog, ${r.answered} choice${r.answered === 1 ? '' : 's'} made`,
@@ -462,7 +464,7 @@ export default defineTask({
                 // A use can open a message box (the skull put in the coffin) whose pages carry the effect: click through it.
                 if (ctx.state().dialog.isOpen) {
                     ctx.memory.progress.answered = 0;
-                    const r = yield* converse(ctx, ctx.params.choices.map(matcher), ctx.memory.progress);
+                    const r = yield* converse(ctx, ctx.params.choices.map(answerOf), ctx.memory.progress);
                     if (!r.ok) {
                         yield* closeDialog(ctx, 'close dialog after a use');
                         // Without choices the dialog was only a side effect of the uses, which did succeed.
@@ -512,7 +514,7 @@ export default defineTask({
                     const me = ctx.state().player;
                     if (me) ctx.memory.from = { x: me.worldX, z: me.worldZ, level: me.level };
                 }
-                const choices = ctx.params.choices.map(matcher);
+                const choices = ctx.params.choices.map(answerOf);
                 const r = ctx.memory.talked
                     ? { ok: true as const, answered: progress.answered }
                     : yield* converse(ctx, choices, progress, undefined, ctx.memory.npc);

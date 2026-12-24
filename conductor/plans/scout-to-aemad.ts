@@ -1,4 +1,5 @@
 // A fresh account from Lumbridge to Aemad's counter in East Ardougne, by the two ships (60 coins, pickpocketed from Men).
+import { CUSTOMS_ANSWERS } from '@conductor/lib/customs';
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import interact from '@conductor/tasks/interact';
 import talk from '@conductor/tasks/talk';
@@ -41,7 +42,7 @@ export default definePlan({
             {
                 npc: 'Customs officer',
                 at: { x: 2772, z: 3228, tolerance: 3 },
-                choices: ['Can I journey', 'Search away', '^Ok'],
+                choices: CUSTOMS_ANSWERS,
                 travels: true,
             },
             { name: 'sail-ardougne', when: v => !deck(v) && karamja(v), onFail: 'retry', maxFails: 3 },

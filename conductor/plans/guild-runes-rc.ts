@@ -71,4 +71,12 @@ export default guildRunes(
     'guild-runes-rc',
     'Law, Water and Air runes at the Magic Guild store for the Runecraft teleport loop, and Law runes for what is left of Herblore',
     VISIT,
+    {
+        // Every trip's casts and Herblore's, of which the loop else makes most at the Law altar. 27 Laws save such a trip (310
+        // ticks), which 1.3 body trips of 175 stand in for. Played to 99: 231 of them saved 495 ticks, 141 saved 302 (2026-12-24).
+        more: {
+            item: 'Law rune',
+            count: v => runecraftRunes(v) + herbloreLaws(v) - owned(v, 'Law rune'),
+        },
+    },
 );

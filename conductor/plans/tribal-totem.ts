@@ -5,6 +5,7 @@
 // delivery address: inside Handelmort Mansion (2638,3321). The mansion's combination door (2634,3323) takes the fixed word
 // KURT (combolock task); the stairs (2631,3322) are trapped unless Investigated first (Thieving 21), then Climb-up; the
 // chest upstairs (2638,3324, level 1) is Opened then Searched for the totem; Kangai Mau takes it (ship back first).
+import { CUSTOMS_ANSWERS } from '@conductor/lib/customs';
 import { heldId } from '@conductor/plans/lib/quest-facts';
 import {
     all,
@@ -110,7 +111,7 @@ export default questSteps(ID, {
         gangplank('disembark-ardougne', 2683, 3269, [onDeck, ardougne]),
         talk('sail-out', who('Customs officer', [2772, 3228, 3]), [started(ID), brimhaven, floor(0), not(totem)], {
             retry: 4,
-            ch: ['Can I journey', 'Search away', '^Ok'],
+            ch: CUSTOMS_ANSWERS,
             p: { travels: true },
         }),
         talk('start', KANGAI, not(begun(ID)), { ch: ["I'm in search of adventure", 'Ok, I will get it back'] }),

@@ -4,6 +4,7 @@
 // (crate_rum -> 2: the rum rides to Wydin's back room, no customs search since the pack is empty of rum). Boat back, open
 // Wydin's back door (apron worn), search the back crate for the rum, rum to Frank for the chest key, Blue Moon Inn chest upstairs
 // (3218,3396 level 1) gives the message, Read it, Dig at (2999,3383) in Falador park.
+import { CUSTOMS_ANSWERS } from '@conductor/lib/customs';
 import type { PlanView } from '@conductor/lib/plan';
 import { chebyshev } from '@conductor/lib/util';
 import { at, F, itemOp, one } from '@conductor/plans/lib/phases';
@@ -100,7 +101,7 @@ export default questSteps(ID, {
         stage(
             karamja,
             talk('sail-back', who(/Customs officer/, [2956, 3146, 8]), [started(ID), ran('pay').some], {
-                ch: ['Can I journey', 'Search away', '^Ok'],
+                ch: CUSTOMS_ANSWERS,
                 p: { travels: true },
             }),
             talk('pay', luthas, [ran('crate-banana').some, bananas.none, ran('pay').none], { ch: ['Thank you'] }),

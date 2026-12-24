@@ -136,3 +136,63 @@ test("Hitpoints XP, as the Jailer's on the way to a new Dusty key, is no gain of
     expect(at(463_995, 379_467)).toBe(at(461_380, 379_467));
     expect(at(463_995, 379_500)).not.toBe(at(463_995, 379_467));
 });
+
+test('killed on the Wilderness course the leg is put off, and the route goes on with the next', async () => {
+    const quests = Object.fromEntries(['priest', 'waterfall', 'hetty'].map(q => [q, 'done' as const]));
+    const skills = { Agility: [60, 280_000], Herblore: [1, 0], Runecraft: [1, 0], Slayer: [1, 0] } as const;
+    const deaths = memoryDeaths();
+    const ran: string[] = [];
+    await runRoute(route, {
+        bot: 't',
+        stops: [],
+        plan: spec => plans.get(spec)!.def,
+        readState: () => {
+            const all = Object.entries(skills).map(
+                ([s, [level, xp]]) => [s, [level, xp]] as [string, [number, number]],
+            );
+            return account(Object.fromEntries(all)).quests(quests).build();
+        },
+        bank: new Map(Object.entries({ ...BANK, 'Mithril scimitar': 1 })),
+        runPrep: lr => run(lr, { status: 'done' }),
+        runLeg: lr => {
+            ran.push(lr.leg.name);
+            return run(lr, lr.leg.name === 'agility-99' ? { code: 'died' } : {});
+        },
+        appendJournal: () => {},
+        goOn: { deaths, source: spec => plans.get(spec)?.source },
+    });
+    const at = ran.indexOf('agility-99');
+    expect(ran.slice(at, at + 2)).toEqual(['agility-99', 'rune-mysteries']);
+});
+
+test('two deaths with nothing gained on the Wilderness course hold up neither Herblore nor Slayer, and the leg stays undone', async () => {
+    const levels: Record<string, [number, number]> = { Agility: [60, 280_000], Herblore: [60, 280_000] };
+    Object.assign(levels, { Runecraft: [1, 0], Slayer: [1, 0] });
+    const ran: string[] = [];
+    const result = await runRoute(route, {
+        bot: 't',
+        stops: [],
+        plan: spec => plans.get(spec)!.def,
+        readState: () => account(levels).build(),
+        bank: new Map(Object.entries({ ...BANK, 'Dramen staff': 2, 'Dusty key': 1 })),
+        runPrep: lr => run(lr, { status: 'done' }),
+        runLeg: lr => {
+            ran.push(lr.leg.name);
+            if (lr.leg.name === 'agility-99') return run(lr, { code: 'died' });
+            // each leg brings what it is for
+            if (/herblore/.test(lr.leg.name)) levels.Herblore = [99, 13_100_000];
+            if (lr.leg.name === 'slayer-99') levels.Slayer = [99, 13_100_000];
+            if (lr.leg.name === 'body-runecraft-99') levels.Runecraft = [99, 13_100_000];
+            return run(lr, { status: 'done' });
+        },
+        appendJournal: () => {},
+        goOn: { deaths: memoryDeaths(), source: spec => plans.get(spec)?.source },
+    });
+    const later = ['herblore-to-slayer', 'slayer-supplies', 'power-amulet'];
+    expect(ran).toEqual(['agility-99', ...later, 'agility-99']);
+    expect(result.stop.code).not.toBe('deaths');
+    // undone, in the report's own list, and no row of it says done
+    expect(result.status).toBe('failed');
+    expect(result.putOff?.find(l => l.leg === 'agility-99')).toMatchObject({ code: 'died', tries: 2 });
+    expect(result.legs.filter(l => l.leg === 'agility-99').map(l => l.status)).not.toContain('done');
+});
