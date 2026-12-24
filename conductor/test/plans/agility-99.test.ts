@@ -107,7 +107,10 @@ describe('plan agility-99', () => {
         for (const name of ['wild-laps', 'enter']) {
             const { onFail } = plan.phases.find(p => p.name === name)!;
             const ended = { status: 'failed', code: 'attacked' } as Parameters<Extract<typeof onFail, Function>>[0];
-            expect([name, typeof onFail === 'function' && onFail(ended)]).toEqual([name, 'retry']);
+            expect([name, typeof onFail === 'function' && onFail(ended, view({ ...PLACES.door, ...wild }))]).toEqual([
+                name,
+                'retry',
+            ]);
         }
     });
 
