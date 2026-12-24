@@ -196,6 +196,7 @@ try {
 | "I'm already under attack" | Crowded area, NPC in combat | Find different target |
 | "I can't reach that!" | Obstacle or fence | Move closer, check gates |
 | Attack timeout | Target died/moved | Try next NPC |
+| No message and no swing, the target right beside the bot | A wall's end is between the bot and an NPC of two or more tiles: the server walks a player to it in a straight line and drops the client's route round the wall (`Player.ts` naivePathToTarget), and an attack sent again changes nothing | Walk to a side of it with no wall before it, then attack; the `combat` task does (`tasks/combat/walled.ts`). An aberrant specter at (3418,3551) L1 and the bot at (3420,3551) stood so for 200 ticks [v 2026-12-24 c5slay local] |
 
 ### State Validation
 

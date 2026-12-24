@@ -362,6 +362,7 @@ export default defineTask({
         fightTarget: null,
         finishedUse: null,
         swing: { tick: -Infinity, xp: null, killTick: null, slayerXp: 0, companyTick: -Infinity },
+        standOff: null,
         kills: 0,
         lootPicked: 0,
         lootFailing: new Set(),
