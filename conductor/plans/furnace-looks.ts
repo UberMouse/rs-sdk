@@ -30,8 +30,11 @@ const due = (v: PlanView) =>
     v.inv('Iron ore') + v.inv('Iron bar') === 0 &&
     owned(v, 'Coins') >= LOOK_COINS;
 
+// The method's figures are of furnace-platebodies alone.
+const { method: _, ...base } = furnace;
+
 export default definePlan({
-    ...furnace,
+    ...base,
     name: 'furnace-looks',
     description: `${furnace.description}; now and then a look for Nature runes at the Magic Guild`,
     deadEnds: {

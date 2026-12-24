@@ -1,6 +1,6 @@
-// khazard-platebodies to Magic 99, or (plans/khazard-smithing.ts) to Smithing 99, for an account that comes with some of its Nature runes and earns the rest as it goes: every
-// platebody is alched, and between two loads the banked coins are spent at the Magic Guild, beside the Yanille anvil. It starts
-// at Smithing 15 and Mining 31. When the Guild's shelf does not reach Magic 99 it ends `short-shelf`.
+// khazard-platebodies to Magic 99, or (plans/khazard-smithing.ts) to Smithing 99, for an account that comes with some of its
+// Nature runes and earns the rest as it goes: every platebody is alched, and between two loads the banked coins are spent at
+// the Magic Guild, beside the Yanille anvil. It starts at Smithing 15 and Mining 31. When the Guild's shelf does not reach Magic 99 it ends `short-shelf`.
 import { definePlan, levelAtLeast, phase, type PlanView } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
 import khazard from '@conductor/plans/khazard-platebodies';
@@ -29,9 +29,14 @@ const staff = (v: PlanView) =>
 const inStore = (v: PlanView) => v.within({ ...GUILD_STORE, radius: 6 });
 /** Between two loads: nothing to heat or to forge is held. */
 const between = (v: PlanView) => v.inv('Iron ore') + v.inv('Iron bar') === 0;
+/** Under this the counter has sold all the purse pays for. */
+const COUNTER_COINS = 200;
 /** Nobody has looked yet: the shelf is seen before the first load. */
 const unseen = (v: PlanView) => onShelf(v) === undefined;
 const justBought = (v: PlanView) => v.last?.phase === 'top-up';
+
+// The method's figures are of khazard-platebodies alone.
+const { method: _, ...base } = khazard;
 
 /** The loop to 99 in `goal`. For Smithing the runes only heat ore, and platebodies are alched when they cover those too. */
 export function natureLoop(name: string, goal: 'Magic' | 'Smithing') {
@@ -45,9 +50,11 @@ export function natureLoop(name: string, goal: 'Magic' | 'Smithing') {
         !trained(v) &&
         short(v) > 0 &&
         !justBought(v) &&
-        (inStore(v) ? v.coins > 0 : between(v) && low(v) && (unseen(v) || owned(v, 'Coins') >= VISIT_COINS));
+        (inStore(v)
+            ? v.coins >= COUNTER_COINS
+            : between(v) && low(v) && (unseen(v) || owned(v, 'Coins') >= VISIT_COINS));
     return definePlan({
-        ...khazard,
+        ...base,
         name,
         description: `Iron at Port Khazard superheated, platebodies at Yanille, Nature runes topped up at the Magic Guild, to ${goal} 99`,
         until: v => trained(v) && between(v) && (v.inv(IRON_PLATEBODY) === 0 || v.inv(NATURE) === 0),

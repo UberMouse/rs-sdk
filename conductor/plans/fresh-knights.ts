@@ -2,7 +2,8 @@
 // there the pockets that pay best at each Thieving level, on food from the baker's stall; last the
 // Paladins, for the Chaos runes of the way to Magic 66. No quest and no bank first.
 import { definePlan, phase, type PlanDef, type PlanView } from '@conductor/lib/plan';
-import { inArdougne, FARES, inEast, onIsland, sailWest } from '@conductor/plans/lib/sail';
+import { inArdougne, FARES, inEast, onIsland } from '@conductor/plans/lib/sail';
+import { sailWest } from '@conductor/plans/lib/sail-west';
 import { atStall, EAST_OF_STALL, knightsOnStallFood, stallFood, starving } from '@conductor/plans/lib/stall-food';
 import { STALL_FOOD, TUTORIAL_FOOD } from '@conductor/plans/lib/named';
 import { flee } from '@conductor/plans/lib/phases';

@@ -4,6 +4,7 @@ import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { PICKAXE } from '@conductor/lib/intents';
 import ksPrep from '@conductor/plans/ks-prep';
 import { xpOf } from '@conductor/plans/lib/ironman';
+import { STALL_FOOD } from '@conductor/plans/lib/named';
 import items from '@conductor/tasks/items';
 
 const STRETCH = new Set(['to-mine', 'smelt-bronze', 'mine-tin', 'mine-copper']);
@@ -18,11 +19,7 @@ const SPARE = [
     'Mind rune',
     'Chaos rune',
     'Death rune',
-    'Slice of cake',
-    'Chocolate slice',
-    'Bread',
-    '2/3 cake',
-    'Cake',
+    ...STALL_FOOD,
 ];
 const trained = (v: PlanView) => v.level('Smithing') >= 15 && v.level('Mining') >= 31;
 const ores = (v: PlanView) => v.inv('Tin ore') + v.inv('Copper ore');
