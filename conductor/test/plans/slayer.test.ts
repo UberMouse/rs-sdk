@@ -4262,8 +4262,8 @@ describe('the slow-task skip (lib/slayer/yield.ts)', () => {
             const at: [number, number] = [3424, 3557];
             const specter = { index: 7, name: 'Aberrant specter', distance: 6, targetIndex: -1, options: ['Attack'] };
             /** Not beside the bot, so none in `attackedBy`. */
-            const edge = (npc: object, o: { hitAt?: number; target?: number } = {}) => {
-                const v = view({ ...hit, at, fish: 5, last });
+            const edge = (npc: object, o: { hitAt?: number; target?: number } = {}, more: Opts = {}) => {
+                const v = view({ ...hit, at, fish: 5, last, ...more });
                 const { player } = v.state;
                 return {
                     ...v,
@@ -4293,6 +4293,13 @@ describe('the slow-task skip (lib/slayer/yield.ts)', () => {
             // hits land, and the one in reach faces another player, or no one, by now
             expect(fleesAtOnce(edge({ targetIndex: FACING + 3 }, { hitAt: 1 }))).toEqual(['flee', true]);
             expect(fleesAtOnce(edge({}, { hitAt: 1 }))).toEqual(['flee', true]);
+            // a run that starts so: with food it fights, short of it or with the task done it leaves
+            const counts = { 'skipped:aberrant specters': 2 };
+            const start = (more: Opts) =>
+                edge({ targetIndex: FACING + 99 }, { hitAt: 1 }, { last: undefined, counts, ...more });
+            expect(chosen(chaeldar, start({ fish: 12 }))).toBe('fight');
+            expect(fleesAtOnce(start({ fish: 5 }))).toEqual(['flee', true]);
+            expect(fleesAtOnce(start({ fish: 12, task: null }))).toEqual(['flee', true]);
             // with a bloodveld on the bot, one that faces another player is that player's: the bloodveld is finished
             const veld = (targetIndex: number) => {
                 const v = edge({ targetIndex }, { hitAt: 1 });
