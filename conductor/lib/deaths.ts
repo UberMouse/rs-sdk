@@ -5,11 +5,12 @@
 // A death nobody was connected for is told by the last moment the bot was seen alive, kept beside them.
 // Somebody has looked when the code changed, a route-reload was made or the route was started with `--looked`; changed
 // code also gives the legs all their tries back. A loaded save starts the file afresh.
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
 import type { BotWorldState } from '../../sdk/types';
 import { REPO_ROOT } from './env';
 import { FOODS } from './food';
+import { replaceFile } from './kept-file';
 import { errMessage } from './util';
 
 export const deathsPath = (bot: string): string => join(REPO_ROOT, 'conductor/runs', bot, 'deaths.json');
@@ -107,11 +108,7 @@ function readDeaths(path: string, code: string): DeathsFile {
     }
 }
 
-function writeDeaths(path: string, file: DeathsFile): void {
-    mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(`${path}.tmp`, `${JSON.stringify(file)}\n`);
-    renameSync(`${path}.tmp`, path);
-}
+const writeDeaths = (path: string, file: DeathsFile): void => replaceFile(path, `${JSON.stringify(file)}\n`);
 
 /** Somebody has looked at the bot and its gear: the route may go on, and a leg be played after deaths without a gain. */
 export function markLooked(path: string): void {

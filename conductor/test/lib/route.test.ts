@@ -8,38 +8,34 @@ import { type Effect, TimelineDriver } from '../../core/drivers/timeline';
 import { send, wait } from '../../core/op';
 import { definePlan, phase, type PlanDef, type PlanResult } from '../../lib/plan';
 import { describeStop, type StopCondition } from '../../lib/stop';
+import { tempOf } from '../../lib/kept-file';
 import {
-    BANK_RESUME,
-    defineRoute,
-    effectivePlan,
     type FailureLedger,
     failureReason,
-    type Leg,
     PROGRESS_CEILING,
     type LegFailure,
-    type LegRun,
-    nextLeg,
     repeatBlockReason,
     repeatFailureBlock,
+} from '../../lib/leg-failures';
+import { defineRoute, effectivePlan, type Leg } from '../../lib/route';
+import { routeCheck, routeWarnings } from '../../lib/route-check';
+import {
+    BANK_RESUME,
     repeatRefusal,
-    type RouteDeps,
     type RouteResult,
     routeEndStatus,
     type RouteStatusUpdate,
-    routeCheck,
-    routeReadsBank,
-    routeView,
-    routeWarnings,
-    runRoute,
-} from '../../lib/route';
+} from '../../lib/route-result';
+import { type LegRun, type RouteDeps, runRoute } from '../../lib/route-run';
+import { nextLeg, routeReadsBank } from '../../lib/route-start';
+import { routeView } from '../../lib/route-view';
 import { predicateReads } from '../../lib/predicate-reads';
-import { routeStatusPath, routeStatusTemp, writeRouteStatus } from '../../lib/route-status';
+import { routeStatusPath, writeRouteStatus } from '../../lib/route-status';
 import { defineTask, type TaskStatus } from '../../lib/task';
 import { countItems } from '../../lib/util';
 import { appendRunLine } from '../../lib/journal';
 import { shortNeeds } from '../../lib/plan/kit';
 import { PLAN_SETTLE_TICKS } from '../../lib/plan/settle';
-import shopTask from '../../tasks/shop';
 import { act } from '../core/fixtures';
 import { simulatePlan } from '../simulate';
 import { world } from '../world';
@@ -399,7 +395,22 @@ describe('runRoute', () => {
         }
     });
 
-    test("a plan that ran out of work with the leg's until unmet stops leg-incomplete, with a digest", async () => {
+    test('after a death its preps are asked again, and a route stopped in one goes back to no leg', async () => {
+        const died = planResult('failed', 'died', { code: 'died' });
+        for (const stopped of [false, true]) {
+            const { deps, calls } = scripted(BASE.build(), { attack: { result: died } });
+            const played = () => calls.filter(c => c.startsWith('run '));
+            // the food is there until the first death
+            const food = { name: 'food', plan: 'mining-plan', until: () => played().length !== 1 };
+            const legs: Leg[] = [{ ...LEGS[0]!, restartsOnDeath: 1, prep: [food] }];
+            const killed = () => stopped && calls.includes('run attack/food');
+            const r = await runRoute(defineRoute({ name: 'r', legs }), { ...deps, killed });
+            expect(played()).toEqual(['run attack', 'run attack/food', ...(stopped ? [] : ['run attack'])]);
+            expect(r.stop).toMatchObject(stopped ? { kind: 'killed' } : { leg: 'attack', code: 'died' });
+        }
+    });
+
+    test("a plan that ran out of work with the leg's until unmet stops leg-incomplete", async () => {
         const route = defineRoute({ name: 'r', legs: LEGS });
         const extra = { code: 'plan-idle' as const, ranOut: true as const };
         const idle = failedIn('fight', 'nothing left to do: fight done; plan until not met', extra);
@@ -412,7 +423,6 @@ describe('runRoute', () => {
             code: 'plan-idle',
             reason: "plan ran out of work with the leg's until unmet: nothing left to do: fight done; plan until not met",
         });
-        expect(r.digest).toBeDefined();
         expect(ledger.records.get('attack')).toMatchObject({ phase: 'fight', count: 1 });
     });
 
@@ -1248,19 +1258,6 @@ describe('routeWarnings', () => {
         expect(w[0]).toMatch(/^inv-until: leg "natures"/);
     });
 
-    test('warns shadow-optimistic on a shop buy phase', () => {
-        const buy = definePlan({
-            name: 'buy-axe',
-            phases: [phase(shopTask, { npc: 'Bob', buy: [{ item: 'Bronze axe', count: 1 }] })],
-        });
-        const route = defineRoute({
-            name: 'r',
-            legs: [{ name: 'axe', plan: 'buy-axe', until: v => v.worn('Bronze axe') > 0 }],
-        });
-        const w = routeWarnings(route, resolve({ 'buy-axe': buy }));
-        expect(w.filter(x => x.startsWith('shadow-optimistic'))).toHaveLength(1);
-    });
-
     test('warns on an unknown plan and on params that do not parse, and skips a skip leg', () => {
         const route = defineRoute({
             name: 'r',
@@ -1487,7 +1484,7 @@ describe('runRoute status file', () => {
         { ...LEGS[2]!, prep: [{ name: 'ore', plan: 'ore-plan', until: v => v.level('Magic') >= 5 }] },
     ];
 
-    test('each leg start and end is written, a leg end with the fingerprint of what later legs name', async () => {
+    test('each leg start and end is written', async () => {
         const route = defineRoute({ name: 'r', legs });
         const updates: RouteStatusUpdate[] = [];
         const file = join(dir, 'run', 'route-status.json');
@@ -1520,23 +1517,12 @@ describe('runRoute status file', () => {
             [2, 'smithing', 'done', 250, 300, 300],
         ]);
         expect(updates.every(u => u.route === 'r' && u.tickMs === 200)).toBe(true);
-        // a leg end carries the later legs' levels as they stand; a start and a prep end carry none
-        expect(updates.map(u => u.fingerprint?.levels)).toEqual([
-            undefined,
-            { Mining: 1, Smithing: 1, Magic: 1 },
-            undefined,
-            { Smithing: 1, Magic: 1 },
-            undefined,
-            undefined,
-            undefined,
-            {},
-        ]);
         const written = JSON.parse(readFileSync(file, 'utf8'));
         expect(written).toEqual({ ...updates.at(-1), pid: process.pid, updatedAt: expect.any(String) });
         // wall-clock time of the write, so a reader can tell a stale `running` from a live one
         expect(Math.abs(Date.parse(written.updatedAt) - Date.now())).toBeLessThan(60_000);
 
-        // the route's end replaces the leg's status, keeping the last leg (and its fingerprint) under it
+        // the route's end replaces the leg's status, keeping the last leg under it
         writeRouteStatus(file, routeEndStatus(r, updates.at(-1)!));
         expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({
             route: 'r',
@@ -1608,13 +1594,13 @@ describe('runRoute status file', () => {
 
     test('the writer renames a temp file in the same directory over the file, so a reader never sees part of one', async () => {
         const file = join(dir, 'atomic', 'route-status.json');
-        expect(routeStatusTemp(file)).not.toBe(file);
+        expect(tempOf(file)).not.toBe(file);
         // a temp file a crashed writer left is overwritten, not piled up beside the file
         mkdirSync(dirname(file), { recursive: true });
-        writeFileSync(routeStatusTemp(file), '{"part');
+        writeFileSync(tempOf(file), '{"part');
         writeRouteStatus(file, bigStatus(0));
         expect(readdirSync(dirname(file))).toEqual(['route-status.json']);
-        expect(dirname(routeStatusTemp(file))).toBe(dirname(file));
+        expect(dirname(tempOf(file))).toBe(dirname(file));
         expect(routeStatusPath('bob').endsWith(join('conductor', 'runs', 'bob', 'route-status.json'))).toBe(true);
         writeRouteStatus(file, bigStatus(0));
         const reader = Bun.spawn(
@@ -2087,97 +2073,7 @@ describe('repeatFailureBlock', () => {
     });
 });
 
-describe('runRoute on a shadow run', () => {
-    const SHADOW_LEGS: Leg[] = [
-        { name: 'attack', plan: 'attack-plan', until: level('Attack', 10), shadow: 'skip' },
-        { name: 'mining', plan: 'mining-plan', until: level('Mining', 10), shadow: { capTicks: 300 } },
-        { name: 'smithing', plan: 'smithing-plan', until: level('Smithing', 10) },
-    ];
-
-    test('runs one leg and stops shadow-leg where the next would start; its row keeps the stateAge p95', async () => {
-        const route = defineRoute({ name: 'r', legs: LEGS });
-        const { deps, calls } = scripted(
-            BASE.build(),
-            {
-                attack: {
-                    to: setLevel('Attack', 10),
-                    result: { ...planResult('done', 'plan until met'), stateAgeP95: 40 } as PlanResult,
-                },
-            },
-            { shadow: true },
-        );
-        const r = await runRoute(route, deps);
-        expect(r.stop).toMatchObject({ kind: 'shadow-leg', leg: 'mining' });
-        expect(r.status).toBe('done');
-        expect(calls).toEqual(['run attack', 'journal attack']);
-        expect(r.legs.map(l => [l.leg, l.status, l.stateAgeP95])).toEqual([['attack', 'done', 40]]);
-    });
-
-    test("skips a `shadow: 'skip'` leg with its reason, and stops at the leg after the one it ran", async () => {
-        const route = defineRoute({ name: 'r', legs: SHADOW_LEGS });
-        const { deps, calls } = scripted(BASE.build(), { mining: { to: setLevel('Mining', 10) } }, { shadow: true });
-        const r = await runRoute(route, deps);
-        expect(r.legs.map(l => [l.leg, l.status, l.reason])).toEqual([
-            ['attack', 'skipped', 'shadow skip'],
-            ['mining', 'done', 'plan until met'],
-        ]);
-        expect(r.stop).toMatchObject({ kind: 'shadow-leg', leg: 'smithing' });
-        expect(calls).toEqual(['run mining', 'journal mining']);
-    });
-
-    test('a capTicks leg gets its ticks stop; ended there with its until unmet it stops shadow-cap, no failure', async () => {
-        const route = defineRoute({ name: 'r', legs: SHADOW_LEGS });
-        const stops: StopCondition[][] = [];
-        const { deps } = scripted(
-            BASE.skill('Attack', 10).build(),
-            { mining: { result: planResult('done', 'reached 300 ticks') } },
-            {
-                shadow: true,
-                runLeg: async lr => {
-                    stops.push(lr.stops);
-                    return planResult('done', 'reached 300 ticks');
-                },
-            },
-        );
-        const r = await runRoute(route, deps);
-        expect(stops).toEqual([[{ kind: 'ticks', ticks: 300 }]]);
-        expect(r.stop).toMatchObject({ kind: 'shadow-cap', leg: 'mining', reason: 'shadow cap: reached 300 ticks' });
-        expect(r.status).toBe('stopped');
-    });
-
-    test('a capTicks leg whose until is met by its end goes on as any leg', async () => {
-        const route = defineRoute({ name: 'r', legs: SHADOW_LEGS });
-        const { deps } = scripted(
-            BASE.skill('Attack', 10).build(),
-            { mining: { to: setLevel('Mining', 10), result: planResult('done', 'reached 300 ticks') } },
-            { shadow: true },
-        );
-        const r = await runRoute(route, deps);
-        expect(r.stop).toMatchObject({ kind: 'shadow-leg', leg: 'smithing' });
-    });
-
-    test('a main run ignores the shadow field: every leg runs, uncapped', async () => {
-        const route = defineRoute({ name: 'r', legs: SHADOW_LEGS });
-        const stops: StopCondition[][] = [];
-        const { deps } = scripted(
-            BASE.build(),
-            {},
-            {
-                runLeg: async lr => {
-                    stops.push(lr.stops);
-                    return planResult('done', 'plan until met');
-                },
-                readState: () => BASE.skill('Attack', 1).build(),
-            },
-        );
-        const r = await runRoute(route, deps);
-        // the attack leg ran (not skipped) with no cap; its until stays unmet, so the route stops there
-        expect(stops).toEqual([[]]);
-        expect(r.stop).toMatchObject({ kind: 'leg-incomplete', leg: 'attack' });
-    });
-});
-
-describe('runRoute: the leg-boundary save hook and a stall digest', () => {
+describe('runRoute: the leg-boundary save hook', () => {
     test('saveBefore runs once at each leg start that runs (not for a met or skipped leg, nor a prep)', async () => {
         const route = defineRoute({ name: 'r', legs: LEGS });
         const saved: string[] = [];
@@ -2195,18 +2091,6 @@ describe('runRoute: the leg-boundary save hook and a stall digest', () => {
         expect(saved).toEqual(['mining#1', 'smithing#2']);
         // the save is taken before the leg's own run
         expect(calls.indexOf('save mining')).toBeLessThan(calls.indexOf('run mining'));
-    });
-
-    test('a shadow run saves the boundary of the leg it runs, and not the one it stops before', async () => {
-        const route = defineRoute({ name: 'r', legs: LEGS });
-        const saved: string[] = [];
-        const { deps } = scripted(
-            BASE.build(),
-            { attack: { to: setLevel('Attack', 10) } },
-            { shadow: true, saveBefore: leg => void saved.push(leg) },
-        );
-        await runRoute(route, deps);
-        expect(saved).toEqual(['attack']);
     });
 
     test('after one failed save the route stops saving: no later boundary pays the engine timeout', async () => {
@@ -2260,22 +2144,5 @@ describe('runRoute: the leg-boundary save hook and a stall digest', () => {
         const r = await runRoute(route, deps);
         expect(r.status).toBe('done');
         expect(r.warnings).toEqual(['smithing: before-leg save not taken: engine gone']);
-    });
-
-    test('a stall (a plan done with the leg unmet) carries the ground items in view and the pack; a failure carries none', async () => {
-        const route = defineRoute({ name: 'r', legs: LEGS });
-        const start = BASE.skill('Attack', 10).ground('Logs', 3200, 3200).inv('Logs', 2).build();
-        const stalled = scripted(start, { mining: { result: planResult('done', 'ran out of ticks') } });
-        const r = await runRoute(route, stalled.deps);
-        expect(r.stop.kind).toBe('leg-incomplete');
-        expect(r.digest?.ground.map(g => [g.name, g.distance, g.reachable])).toEqual([
-            ['Logs', expect.any(Number), true],
-        ]);
-        expect(r.digest?.pack).toEqual(['Logs', 'Logs']);
-        expect(r.digest?.packFree).toBe(26);
-        const failed = scripted(start, { mining: { result: planResult('failed', 'no ore') } });
-        const f = await runRoute(route, failed.deps);
-        expect(f.stop.kind).toBe('failed');
-        expect(f.digest).toBeUndefined();
     });
 });

@@ -4,17 +4,19 @@
 // Writes go to the path the engine itself reports (GET /save on its management port) and are then
 // read back through the engine, so a tool running in another worktree, or against an engine whose
 // GE checkpoint would win, cannot report a write the engine never sees.
+import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { bankRecordPath, dropBankRecord } from '../../lib/bank-record';
 import { deathsPath, dropDeaths } from '../../lib/deaths';
 import { type BotEnv, FETCH_TIMEOUT_MS, gatewayStatus } from '../../lib/env';
 import { managementPortFor } from '../../lib/instance';
 import { dropPaceRecord, paceRecordPath } from '../../lib/pace-record';
 import { dropRestocks, restocksPath } from '../../lib/restock';
+import { routeFailuresPath } from '../../lib/route-failures';
 import { dropShopLedger, shopLedgerPath } from '../../lib/shop-ledger';
+import { theftRecordPath } from '../../lib/theft-memory';
 import { errMessage, fileStamp } from '../../lib/util';
 import { whileTimePasses } from '../../local/clock/stack';
-import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
 import { sha1, verifySave } from './save-file';
 
 /** The engine waits out a combat logout delay for up to 30s before answering a kick. */
@@ -242,6 +244,9 @@ export async function writeSave(
     dropShopLedger(shopLedgerPath(env.username), env.server ?? '', line => console.error(line));
     dropDeaths(deathsPath(env.username));
     dropRestocks(restocksPath(env.username));
+    // how the other life's legs failed would refuse this one's (`repeat-failure`), and nobody remembers its thefts
+    rmSync(routeFailuresPath(env.username), { force: true });
+    rmSync(theftRecordPath(env.username), { force: true });
     atomicWrite(before.path, bytes);
     const after = await saveStatus(env);
     if (after.source !== 'file' || after.sha1 !== sha1(bytes)) {

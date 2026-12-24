@@ -1,44 +1,14 @@
 # Plans: composing catalog tasks
 
-Design for running several catalog tasks as one dispatch that loops: chop -> burn -> chop,
-fish -> cook -> thieve, mine -> bank -> smelt -> smith, fight -> bank -> fight. Built in `conductor/lib/plan.ts` (what a plan is), `conductor/lib/plan/` (what runs it), `run-task.ts --plan`, the promoted
-`conductor/plans/chop-burn.ts`, and the goal-owning task-runner (`.claude/agents/task-runner.md`).
+A plan runs several catalog tasks as one dispatch that loops: chop -> burn -> chop, fish -> cook ->
+thieve, mine -> bank -> smelt -> smith, fight -> bank -> fight. `conductor/lib/plan.ts` says what a plan is,
+`conductor/lib/plan/` runs it, `run-task.ts --plan` starts it. The task-runner
+(`.claude/agents/task-runner.md`) writes plans as TypeScript and runs them unreviewed; the conductor promotes the
+ones that worked into `conductor/plans/`. A plan stays small enough to read like data: a list of phases, each a
+catalog task with params and a few pure predicates. Each phase is a whole `executeTask` run.
 
-Decisions (2026-10-10):
-
-- **A plan is TypeScript, written by the task-runner** for the dispatch it was given. It is not
-  reviewed: running it is the review. Revisit if unreviewed plans prove a problem.
-- **The API stays small enough that a plan reads like data**: a list of phases, each a catalog task
-  with params and a few pure predicates. Anything JSON could express should be as reliable in it.
-- **A failed phase fails the plan by default**; a phase can override that with `onFail`.
-- **Each phase is a whole `executeTask` run.** The engine is unchanged apart from the hooks below.
-- **No phase applies: the plan fails.** A gap in the `when`s should be loud; a plan that is meant to
-  finish says so with its own `until`.
-- **Plans are drafted in a per-dispatch scratch path; the conductor promotes the ones that worked**
-  into `conductor/plans/` and commits them.
-- **The conductor hands task-runners goals, not commands.** A runner owns a longer-term goal, works
-  it through plans, and debugs what goes wrong; it comes back only when the goal is reached or a
-  decision is the conductor's (see "Goals" below). Goals stay a few plans long for now, since task
-  code is still the task-author's; the runner keeps its own durable state.
-
-## Why
-
-Today a chain is a numbered list of `run-task.ts` commands that the task-runner (an LLM) runs once,
-in order, stopping at the first RESULT that is not `done`. It cannot loop, so "chop until full, burn,
-repeat" is one dispatch per inventory, and it has a program counter, so it breaks when the
-inventory is not what the chain assumed (the 2 stray Oak logs that failed a fletching preflight,
-roadmap Experiments).
-
-The catalog already has the shapes to compose:
-
-| Shape      | Ends `done` when                         | Tasks                                                    |
-| ---------- | ---------------------------------------- | -------------------------------------------------------- |
-| Producer   | the inventory is full (`onFull: 'stop'`) | woodcutting, fishing, mining                             |
-| Consumer   | its input is used up                     | firemaking, fletching, cooking, smithing, crafting, fill |
-| Errand     | its operations are made                  | bank, shop, pickup                                       |
-| Open-ended | never on its own                         | combat, thieving (`onFull: stop` aside)                  |
-
-Only the open-ended tasks need an outside "until". `thieving` does not end when its food runs out: a phase needs an `until` on food, or the low-hp guard fails the run (`knight-thieve-bankfood` does this). [v 2026-10-16 conductor2w3 local]
+The open-ended tasks (combat, thieving) never end `done` on their own, so their phase needs an `until`: without one,
+`thieving` that runs out of food fails the run on the low-HP guard.
 
 ## The model
 
@@ -123,11 +93,11 @@ export default definePlan({
 ```
 
 - `phase(task, params, opts?)` takes the task's default export, so `params` is type-checked
-  against `z.input<typeof task.params>`. `opts`: `{ name?, when?, until?, onFail?, maxFails?,
-settle? }`; `name` defaults to the task's name and must be unique in the plan when a task appears
+  against `z.input<typeof task.params>`. `opts` is `PhaseOptions` (`lib/plan.ts`, each
+field documented there), mostly `{ name?, when?, until?, onFail?, maxFails?, settle? }`; `name` defaults to the task's name and must be unique in the plan when a task appears
   twice (two bank phases).
 - `definePlan({ name, description?, phases, until?, requires?, defaults?, settle?, needs?,
-needsUnless?, bankNeeds?, kit?, method? })`. The plan's own `until(v)` ends the whole plan `done`. `requires` maps what the plan needs throughout to a predicate
+needsUnless?, bankNeeds?, kit?, method?, ... })` (every field is documented on `PlanDef` in `lib/plan.ts`). The plan's own `until(v)` ends the whole plan `done`. `requires` maps what the plan needs throughout to a predicate
   (`'combat level 5+'` above: the walk between the spots passes Giant spiders that attack lower
   levels): each is checked before every phase choice, and one that does not hold ends the plan
   `failed` with `plan requires <key>`. A `when` on every phase would refuse the same, but only as
@@ -206,7 +176,7 @@ needsUnless?, bankNeeds?, kit?, method? })`. The plan's own `until(v)` ends the 
   so a kit asking the bank for an Adamant pickaxe fails while one is equipped (unequip it first). [v 2026-12-21 conductor4 local]
   A `bank` phase's `depositAllExcept` keeps the pack's kit items implicitly, so `depositAllExcept: []`
   keeps the axe, knife and coins. No kit is implied: a plan that needs no knife declares none, or it would cost a
-  pack slot. `warnPlan` (`tools/lib/plan-lint.ts`) warns `kit-assumed` for a phase whose task needs a tool (axe, pickaxe,
+  pack slot. `planWarnings` (`lib/plan-warnings.ts`) warns `kit-assumed` for a phase whose task needs a tool (axe, pickaxe,
   knife, tinderbox, hammer, coins to buy) that no `kit`/`needs` entry or earlier phase (a bank withdraw, pickup or
   shop purchase) obtains (nor a phase anywhere that earns coins, nor a bank phase anywhere that withdraws a tool
   `bankNeeds` names); `unsupplied-item` for a skilling product (burnt/cooked/raw food, logs, ore, bars...)
@@ -340,7 +310,8 @@ row across <a, b> with their untils met each time`.
 
 A plan RESULT the runner ended or refused itself carries a `code`: `plan-requires`, `plan-needs`, `plan-kit`
 (prep gaps), `plan-idle` (ran out of work with the `until` unmet, or kept running and got nowhere), `no-phase`,
-`repeat-fail` (`maxFails`), `preflight`, `under-attack` and `died`. A branch reads the code, never the reason.
+`repeat-fail` (`maxFails`), `preflight`, `under-attack`, `died` and `no-gain` (`PlanDef.noGain`,
+`lib/gain-watch.ts`). A branch reads the code, never the reason.
 
 - **Refused under attack.** A phase (or the kit fetch) the engine will not start because the bot is under attack is not
   a failure of it: the runner runs `disengage` (the end-of-run safety step as a task) as a phase run named
@@ -368,7 +339,7 @@ A plan RESULT the runner ended or refused itself carries a `code`: `plan-require
   were when it started, or in an end state another phase run already reached since XP last rose (a
   plan's `progress`, when it has one, is part of that state, so a stocking loop that gains no XP and
   keeps returning to the same places is not idle while its count climbs); 3
-  idle phases in a row end the plan; a phase re-chosen that ends `done` at once, in the state it
+  idle phases in a row (`maxIdlePhases` changes it) end the plan; a phase re-chosen that ends `done` at once, in the state it
   started in, right after it ended `done`, ends it at the first repeat. When every idle run ended
   `done` the phases ran out of work (`nothing left to do: <names> done (<last reason>)`): that is
   `done` for a plan without an `until` and `failed` (`; plan until not met`) for one with an `until`
@@ -393,17 +364,17 @@ A plan RESULT the runner ended or refused itself carries a `code`: `plan-require
 - **Params up front.** Every phase's params are parsed against its task's schema before the plan
   acts, so a typo fails the plan in the first second, not after an hour of the first phase. A key the task's
   schema does not have ends the plan `error` at load, naming the phase and the key; there are no aliases for old names.
-- **Done-at-once twice ends the plan.** A phase that ends done at once (no change), twice in a row from the same start state, ends the plan as done. Split a repeated action into distinct phases (`manhole-open`/`manhole-down`, `cell-door-a`/`-b`), vary the start tile of a retry, or give the phase an `until` on the position change. [v 2026-10-24 questw7 local]
+- **Done-at-once twice ends the plan.** A phase that ends done at once (no change), twice in a row from the same start state, ends the plan (see the idle rail above). Split a repeated action into distinct phases (`manhole-open`/`manhole-down`, `cell-door-a`/`-b`), vary the start tile of a retry, or give the phase an `until` on the position change. [v 2026-10-24 questw7 local]
 - **Stale view after a cast, jump or pickup.** The next phase selection can read the pre-action inventory or loc view and re-pick the same phase (a spell cast wastes a 25-tick bloom; repeated jumps). Guard such a phase with `v.last` plus a short walking settle phase. An `items drop` of several named items fails preflight if one is absent: one phase per junk item. A `pickup` can fail "attacked while picking up" near monsters: two identical phases with `onFail: 'continue'`. [v 2026-10-24 questw1 local] A new plan gets the between-phase settle and `v.lastDone`/`v.lastFailed` instead of the `v.last` guard, and one phase with `onFail: 'retry'` instead of the two pickups.
 - **A random-roll failure counts as idle.** A try that can fail without changing anything (a skill roll such as replacing a railing: no XP, same inventory and position) is an idle phase run, and 3 in a row end the plan. Follow each failure with a short `travel` nudge phase to a fresh tile (picked e.g. by `hp % 7`), so the state changes. [v 2026-10-24 questw7 local] A new plan uses `onFail: 'retry'` on the try instead, which stays out of the idle rail; `maxFails` (default 3) still ends the plan after that many failures in a row, so a roll that fails often needs a larger `maxFails`.
 - **Dialog scenes that close and reopen count as idle.** A scene whose pages close and reopen between pages (an arrest, the King below the tree, a cutscene) shows the rail repeated no-change phases and ends the plan. Pair `talk continue` gap phases that alternate on the game tick, so the state differs between runs, and key a post-cutscene wait on the dialog tick of a line of the scene (Grand Tree: "headache", < 80 ticks). [v 2026-10-31 questw6 local] A new plan keys on `v.said(pattern, sinceTicks)` and puts the wait in a `wait` phase.
 - **Quest-plan gotchas (Troll Stronghold proof).** (1) Position and inventory lag the end of an `interact` (it ends on "the loc is gone" before the bot moves): a gate on the new position or item needs "`v.last` was X and done" as an alternative, or the idle rail ends the plan. (2) Slip-prone obstacles (rock climbs at low Agility fail about 22%, a key pickup) get a `-b` duplicate phase with `onFail: 'continue'`; the default `onFail` ends the plan and `maxFails` alone does not retry. (3) A plain `talk continue` phase swallows a whole fight's dialog: gate a fight's end-of-fight dialog on the fight's `v.runs` count. (4) A `prayer` off phase must sit first in phase order or later phases pre-empt it; `combat` with `keepPrayersOn` leaves prayers on after the fight so one `prayer` phase can cover fight, pickup and stairs. (5) `interact` `at` needs tolerance >= 1. [v 2026-10-31 questw2 local] A new plan uses `v.x`/`v.z`/`v.within` and the settle (which waits for the move to be published) for (1), and `onFail: 'retry'` on one phase for (2).
-- **Quest-plan gotchas (Witch's House, Demon Slayer proofs).** (1) An `interact` `at` within x/z tolerance on the wrong level never walks: give it `level` explicitly (the Varrock kitchen sink after Captain Rovin on level 2). (2) Combat's low-HP eat takes the first edible inventory slot: put real food before cheese-like edibles in a save's pack. (3) `wear` reports done if the bot only moved: gate on the item leaving the pack. (4) `combat` against a multi-form NPC reports failed after each form dies (it waits for the same name): `onFail: 'continue'`. [v 2026-11-01 questw4 local]
+- **Quest-plan gotchas (Witch's House, Demon Slayer proofs).** (1) An `interact` `at` within x/z tolerance on the wrong level never walks: give it `level` explicitly (the Varrock kitchen sink after Captain Rovin on level 2). (2) Combat's low-HP eat picks food by what it heals against the HP missing, kebabs last (`lib/food.ts`). (3) `wear` reports done if the bot only moved: gate on the item leaving the pack. (4) `combat` against a multi-form NPC reports failed after each form dies (it waits for the same name): `onFail: 'continue'`. [v 2026-11-01 questw4 local]
 - **Timed waits (Big Chompy Bird Hunting proof).** A pickup-based timed wait must name an item never held (that plan uses Cannonball): one naming a held item finishes at once. A wait that always "fails" by design needs a large `maxFails`. [v 2026-11-01 questw3 local] A new plan uses the `wait` task with an `until`.
 - **Quest-plan gotchas (Shilo Village proof).** (1) A spot the walker treats as disconnected (the waterfall exit bank (2928,2947)) needs a `travel` waypoint first ((2921,2997)). (2) Random-fail crossings that drop the bot on a bank with no route back need fallback phases, not just a `-b` duplicate. (3) Hostile mobs that block `interact` ("in combat ... handle the attacker first") need a capped `combat` phase ahead of it. [v 2026-11-01 questw5 local]
 
-- **Way out at a stop.** A plan that would end `done` (an `--until` stop, its `until`) while the bot is in a fight first runs the phase whose `atStop` holds, whatever its `when` says, for at most `WAY_OUT_TICKS` (500); the fight is not waited out first. The Slayer plan's `flee` declares it for a `toll` spot's zone. A bot low on HP with no food goes straight to the epilogue, as does a signal.
-- **End-of-run epilogue.** A plan (or plain task) that ends, whatever its status (`done` included), while the bot is under attack, poisoned or standing where it may be attacked gets `lib/epilogue.ts` from run-task before the process exits, since the low-HP and death guards stop with the run. "May be attacked" (`lib/exposure.ts`) is: within reach of a monster that attacks on sight, near where an NPC attacked during the run, or in the Wilderness. Such a bot, when nothing takes it over (every plain and plan run, a signal, a route's end unless it is a `--shadow` leg, a leg that did not end `done`), is **logged out** once it has had no hit for 17 ticks (`ended: 'logged out'`: its client exits and is started again with the next run); meanwhile it is walked clear and holds no fight there. After a `done` route leg with a next one there is no logout. For at most 60 s (20 s, `SIGNAL_EPILOGUE_TICKS` = 50 ticks, for a `done` route leg), plus up to 22 ticks for a logout the server still refuses, each pass: turn on the protection prayer against what is hitting it (Prayer level and points allowing; off again once safe); eat while HP is under the eat line, or under the run's `eatBelow` while hit; teleport (lumbridge/varrock/falador/camelot, if the Magic level and runes are held) when HP is low with no food, or fell by 15% of max or more after a walk leg; hold and defend when the only foe is the bot's own fight target and HP is above the eat line; else walk away from the attacker (toward the last tile the bot stood out of combat when that lies away from the fight, else directly away; never deeper into the Wilderness), ending the legs early once HP falls with the fight still on, then walk for the nearest bank, across floors, while still hit (also when low on HP). A leg is walked only where the ground pathfinder has a route, and breaks off when an eat is due. With no way to the bank it stands and defends. A run still hit with food held goes on up to as long again. With auto-retaliate off standing would not defend, so it teleports at once if it can and otherwise keeps walking (`retaliate off` among the actions). A poisoned bot (`lib/poison.ts`: the poison message, with no antipoison drunk or death since) gets it whatever its HP and food: it drinks a held antipoison and eats while HP is low; with neither food nor antipoison it walks to a bank within 60 tiles (teleporting nearer if need be), deposits what a full pack needs, and withdraws them; still poisoned at the end, it reports `poisoned`. It never attacks, does nothing when the bot is neither under attack nor poisoned (nor, to be left, exposed), and is skipped for a vanished client or a taken-over bot. Between legs it is also skipped, under attack or not, for a result with `holdsDialog: true` (a `done` run, or a plan that ended `done` with its last phase run, having ended holding its dialog open for the next phase, as combat's `stopOnDialog` does): any eat, walk or click would close or answer that dialog. A bot to be left holding one is first watched for 8 ticks (`HELD_DIALOG_WATCH_TICKS`): the dialog stays open unless it closes, a new hit lands, the bot is poisoned or the spot is one it may be attacked in, and only then does the epilogue run. The RESULT keeps the run's status, reason, `durationMs` and XP (these exclude the epilogue) and gains `epilogue: {actions, ended, cutShort?, hpBefore, hpAfter, maxHp, inCombat, ticks}`; the final `hp`/`inCombat`/`finalPos` are re-read after it. The NDJSON `result` event is written before the epilogue runs; the epilogue is in the RESULT line and a separate `epilogue` log event. `ended` is one of: `safe` (not under attack and no hit for `RECENT_HIT_TICKS` (10) at the last state read; a chaser outside attack reach that has not hit yet counts; for a bot to be left, nothing near says it may be attacked there), `logged out`, `exposed` (out of combat where it may be attacked, and no logout took), `poisoned` (not under attack but still poisoned: no antipoison was drunk), `timeout` (still under attack when the budget ran out), `died` (the bot died during it, or earlier in the run: the state shown is a respawn), `no player in state`, `out of time` (cancelled past the budget plus grace), `cut short` (aborted by something else; the reason is in `cutShort`). A cut-short epilogue (including a driver that throws mid-epilogue) keeps the actions done so far and `hpBefore`. The epilogue also runs for `stopped` runs (an `--until` stop mid-fight) and holds or defends up to its budget, deliberately. The first SIGTERM/SIGHUP (not SIGINT) kills the run, runs the epilogue capped at 50 ticks plus the logout wait, prints the RESULT with the `epilogue` and exits 143/129; a signal during the run's own epilogue cuts it and runs that capped one in its place. All of it is under one wall (76 ticks at the measured tick length plus 5 s, then 1 s to hand back: 36 s at 400 ms), which closes the driver if the game stops ticking; the process exits at most 5 s after the RESULT. A second signal prints the RESULT at once and exits. It cannot set auto-retaliate (no op). Ranged or fire attackers (Elvarg's dragonfire) are not solved by walking: eating or teleporting is the defence. [v 2026-10-31 local]
+- **Way out at a stop.** A plan that would end `done` (an `--until` stop, its `until`) or `no-gain` while the bot is in a fight first runs the phase whose `atStop` holds, whatever its `when` says, for at most `WAY_OUT_TICKS` (500); the fight is not waited out first. The Slayer plan's `flee` declares it for a `toll` spot's zone. A bot low on HP with no food goes straight to the epilogue, as does a signal.
+- **End-of-run epilogue.** A plan (or plain task) that ends, whatever its status (`done` included), while the bot is under attack, poisoned or standing where it may be attacked gets `lib/epilogue.ts` from run-task before the process exits, since the low-HP and death guards stop with the run. "May be attacked" (`lib/exposure.ts`) is: within reach of a monster that attacks on sight, near where an NPC attacked during the run, or in the Wilderness. Such a bot, when nothing takes it over (every plain and plan run, a signal, a route's end, a leg that did not end `done`), is **logged out** once it has had no hit for 17 ticks (`ended: 'logged out'`: its client exits and is started again with the next run); meanwhile it is walked clear and holds no fight there. After a `done` route leg with a next one there is no logout. For at most 60 s (20 s, `SIGNAL_EPILOGUE_TICKS` = 50 ticks, for a `done` route leg), plus up to 22 ticks for a logout the server still refuses, each pass: turn on the protection prayer against what is hitting it (Prayer level and points allowing; off again once safe); eat while HP is under the eat line, or under the run's `eatBelow` while hit; teleport (lumbridge/varrock/falador/camelot, if the Magic level and runes are held) when HP is low with no food, or fell by 15% of max or more after a walk leg; hold and defend when the only foe is the bot's own fight target and HP is above the eat line; else walk away from the attacker (toward the last tile the bot stood out of combat when that lies away from the fight, else directly away; never deeper into the Wilderness), ending the legs early once HP falls with the fight still on, then walk for the nearest bank, across floors, while still hit (also when low on HP). A leg is walked only where the ground pathfinder has a route, and breaks off when an eat is due. With no way to the bank it stands and defends. A run still hit with food held goes on up to as long again. With auto-retaliate off standing would not defend, so it teleports at once if it can and otherwise keeps walking (`retaliate off` among the actions). A poisoned bot (`lib/poison.ts`: the poison message, with no antipoison drunk or death since) gets it whatever its HP and food: it drinks a held antipoison and eats while HP is low; with neither food nor antipoison it walks to a bank within 60 tiles (teleporting nearer if need be), deposits what a full pack needs, and withdraws them; still poisoned at the end, it reports `poisoned`. It never attacks, does nothing when the bot is neither under attack nor poisoned (nor, to be left, exposed), and is skipped for a vanished client or a taken-over bot. Between legs it is also skipped, under attack or not, for a result with `holdsDialog: true` (a `done` run, or a plan that ended `done` with its last phase run, having ended holding its dialog open for the next phase, as combat's `stopOnDialog` does): any eat, walk or click would close or answer that dialog. A bot to be left holding one is first watched for 8 ticks (`HELD_DIALOG_WATCH_TICKS`): the dialog stays open unless it closes, a new hit lands, the bot is poisoned or the spot is one it may be attacked in, and only then does the epilogue run. The RESULT keeps the run's status, reason, `durationMs` and XP (these exclude the epilogue) and gains `epilogue: {actions, ended, cutShort?, hpBefore, hpAfter, maxHp, inCombat, ticks}`; the final `hp`/`inCombat`/`finalPos` are re-read after it. The NDJSON `result` event is written before the epilogue runs; the epilogue is in the RESULT line and a separate `epilogue` log event. `ended` is one of: `safe` (not under attack and no hit for `RECENT_HIT_TICKS` (10) at the last state read; a chaser outside attack reach that has not hit yet counts; for a bot to be left, nothing near says it may be attacked there), `logged out`, `exposed` (out of combat where it may be attacked, and no logout took), `poisoned` (not under attack but still poisoned: no antipoison was drunk), `timeout` (still under attack when the budget ran out), `died` (the bot died during it, or earlier in the run: the state shown is a respawn), `no player in state`, `out of time` (cancelled past the budget plus grace), `cut short` (aborted by something else; the reason is in `cutShort`). A cut-short epilogue (including a driver that throws mid-epilogue) keeps the actions done so far and `hpBefore`. The epilogue also runs for `stopped` runs (an `--until` stop mid-fight) and holds or defends up to its budget, deliberately. The first SIGTERM/SIGHUP (not SIGINT) kills the run, runs the epilogue capped at 50 ticks plus the logout wait, prints the RESULT with the `epilogue` and exits 143/129; a signal during the run's own epilogue cuts it and runs that capped one in its place. All of it is under one wall (76 ticks at the measured tick length plus 5 s, then 1 s to hand back: 36 s at 400 ms), which closes the driver if the game stops ticking; the process exits at most 5 s after the RESULT. A second signal prints the RESULT at once and exits. It cannot set auto-retaliate (no op). Ranged or fire attackers (Elvarg's dragonfire) are not solved by walking: eating or teleporting is the defence. [v 2026-10-31 local]
 - **Predicate errors.** A `when` or `until` that throws ends the plan `error`, naming the phase.
 - **Combat between phases.** `executeTask` refuses to start in combat. A stop or `until` that lands
   in a fight (the bot attacked, or still fighting its own target) ends the phase after the engine
@@ -437,7 +408,7 @@ own process. A `--watch` run keeps a pidfile `conductor/runs/<bot>/.watchdog-<na
 `bun conductor/tools/watchdog.ts <bot>... [--watch [--interval <s>] [--exit-on-finding]] [--ignore <signal>]...
 [--since-last] [--json]` reads a live plan run's logs (read-only) and prints `WATCHDOG <bot> <signal> <plan>
 <evidence>` for a run that is busy but not getting anywhere, nothing when healthy. Every line matches
-`^WATCHDOG \S+ (loop|stall|idle|overrun|short-trip|unmeasured|detour|lowrate|crowded|visible-not-taken|danger) \S+ .+$`. The signals (thresholds in `lib/run-watchdog.ts`):
+`^WATCHDOG \S+ (loop|stall|idle|overrun|short-trip|unmeasured|detour|resting|lowrate|crowded|visible-not-taken|danger) \S+ .+$`. The signals (thresholds in `lib/run-watchdog.ts`):
 
 - **loop**: the last phase runs repeat a cycle of at most 4 phases, 3 times over at least 2 minutes, with the
   plan's progress unmoved. The waterfall run's fish/bank loop fires at the third cycle.
@@ -493,6 +464,9 @@ v.inv('Law rune') > 0`, a Slayer task done) reads the same until it is met, so a
   poisoned transition, so the signal assumes 100 ticks from it; strong poison lasts longer, and neither a cure nor the
   poison wearing off says so.
   Needs the phase's recording, so a plan run only.
+- **resting** (`lib/rest-watch.ts`): the running phase has done nothing but stand on the low-HP guard for 200 ticks, out of any
+  fight: with no food in the pack its HP come back a point a minute. Says its HP and how much food the bank holds. While it
+  reports, that is no `detour` besides; a log gone silent is `idle` as ever.
 - **detour** (`lib/detour.ts`, L2 of `docs/setup-quality.md`): the running `travel` or `bank` phase's leg, measured in
   game ticks (`tick` and `pos` on the phase-start and progress events), not wall time. The projection is the ticks
   spent plus the walker planner's estimate from where the bot stands (`lib/detour.ts`, at the bot's own levels
@@ -604,8 +578,7 @@ lastReason }`, `recent`, the last 3 phase runs `{ phase, runId, logFile, status,
 
 A quest is a story in a fixed order, and a plan has no notion of a stage: the quest tab shows only
 none, started or done, and the client never sees the quest varp. A quest plan is written with
-`questSteps` (`conductor/plans/lib/quest-steps.ts`, design in
-[`refactor-r4-design.md`](refactor-r4-design.md)): an ordered table of steps that compiles to the
+`questSteps` (`conductor/plans/lib/quest-steps.ts`): an ordered table of steps that compiles to the
 phases a plan would hand-write, so `run-task.ts --plan`, the logs, the viewer and replay work as for
 any plan. Each stage is a condition on what the world shows (held items, the floor, the position, the
 dialog and message history, this run's phase runs), declared once on a `stage(...)` and ANDed into the
@@ -625,6 +598,21 @@ export default questSteps(ID, { // ID = 'fluffs', a key of QUESTS in lib/quests.
     ],
 });
 ```
+
+**Steps.** A step is `kind(name, ...arguments, when?, options?)`; the kinds are the exported functions of
+`quest-steps.ts` (`talk`, `use`, `mix`, `op`, `fight`, `go`, `get`, `buy`, `bank` and so on; `task` runs any catalog
+task, `raw` takes a hand-written phase). `when` is a condition function, an item name (held), `'!name'` (not held) or a
+list of those (all). An object in its place is the options: `if`, `until`, `settle`, `obtains`, `lone`, and at most one
+of `skip: n` (go on; `n` failures end the plan), `retry: n` (try again at once), `retryUnhurt: n`, `once` (the first
+failure ends the plan) and `bare`. Under a plan's `fails` a `fight` must say its own. A plain NPC, loc or item name in
+a step is matched whole and regex-escaped; a leading `^` or a RegExp keeps a pattern. Spots are tuples
+`[x, z, tolerance = 1, level?]`.
+
+**Stages.** `stage(cond, ...steps)` puts `cond` in front of every step's `when` (outer stages first). A ledger is a stack
+of one item with one dropped per finished step, so the count is the stage and a restart reads it back:
+`const B = ledger('Bones'); B.at(5, ...steps)`, with `ask` and `tick` bound to the item. `rep(name, n, make)` repeats a
+step under `name`, `name-b`, ... so a plan may run it twice in a row. `test/plans/quest-steps.test.ts` holds the
+compiled phases against hand-written ones.
 
 A step with no evidence the game keeps (only the dialog history or this run's phase runs) is judged
 again from scratch after a restart, so it must be harmless to repeat. `questSteps` puts the quest tab
@@ -694,7 +682,7 @@ Every fight phase at a spot with no respawn wait ends the plan, with the reason,
 ## Places by name
 
 A plan names a bank, furnace, anvil, range, altar or other service by its name in the world index where it
-would type coordinates (`conductor/lib/places.ts`; design `conductor/docs/named-places.md`):
+would type coordinates (`conductor/lib/places.ts`):
 
 ```ts
 import { place } from '@conductor/lib/places';
@@ -940,73 +928,14 @@ Consequences for the other loops:
   `.claude/agents/task-runner.md` gets the plan API, the debug loop, the return conditions and the
   decision report format.
 
-## The examples as plans
-
-Spots in capitals are constants the plan declares; the verified ones are in each task's `spots` (`--list <task>`).
-
-```ts
-// 1. chop -> burn: above. 2. chop -> fletch: the same with fletching in place of firemaking.
-phase(fletching, { product: 'arrow shaft', logs: 'Logs' }, { when: v => v.full && v.inv('Logs') > 0 }),
-phase(woodcutting, { tree: 'tree', onFull: 'stop', area: TREES }),
-
-// 3. fish -> cook -> thieve: the food thieving eats sets how often it fishes.
-phase(thieving, { npc: 'Man', area: MEN, food: ['Shrimps'] }, {
-    when: v => v.inv('Shrimps') > 0,
-    until: v => v.inv('Shrimps') === 0,
-}),
-phase(cooking, { food: 'Raw shrimps', dropBurnt: true, area: RANGE }, { when: v => v.inv('Raw shrimps') > 0 }),
-phase(fishing, { method: 'net', onFull: 'stop', area: DRAYNOR_NET }),
-
-// 4. chickens -> feathers -> arrows
-phase(fletching, { product: 'arrow shaft', logs: 'Logs', attachFeathers: true }, {
-    when: v => v.inv('Feather') >= 75 && v.inv('Logs') >= 5,
-}),
-phase(woodcutting, { tree: 'tree', onFull: 'stop', area: TREES }, {
-    when: v => v.inv('Logs') < 5,
-    until: v => v.inv('Logs') >= 5,
-}),
-phase(combat, { target: 'Chicken', area: CHICKENS, loot: ['Feather'] }, { until: v => v.inv('Feather') >= 75 }),
-
-// 5. mine -> bank -> smelt -> smith
-phase(smithing, { mode: 'smith', bar: 'bronze', product: 'dagger', area: ANVIL }, { when: v => v.inv('Bronze bar') > 0 }),
-phase(smithing, { mode: 'smelt', bar: 'bronze', area: FURNACE }, {
-    name: 'smelt',
-    when: v => v.inv('Copper ore') > 0 && v.inv('Tin ore') > 0,
-}),
-phase(bank, {
-    area: BANK,
-    depositAllExcept: ['Bronze pickaxe', 'Hammer'],
-    withdraw: [{ item: 'Copper ore', count: 14 }, { item: 'Tin ore', count: 14 }],
-}, { name: 'withdraw-ore', when: v => (v.bank('Copper ore') ?? 0) >= 14 && (v.bank('Tin ore') ?? 0) >= 14 }),
-phase(bank, { area: BANK, depositAllExcept: ['Bronze pickaxe', 'Hammer'] }, { name: 'deposit', when: v => v.full }),
-phase(mining, { rock: ['copper', 'tin'], onFull: 'stop', area: MINE }),
-
-// 6. fight -> bank loot and restock food
-phase(bank, {
-    area: BANK,
-    depositAllExcept: ['Bronze sword'],
-    withdraw: [{ item: 'Trout', count: 10, upTo: true }],
-}, { when: v => v.inv('Trout') === 0 || v.full }),
-phase(combat, { target: 'Cow', area: COWS, food: ['Trout'], loot: ['Cowhide'] }, {
-    until: v => v.inv('Trout') === 0 || v.full,
-}),
-```
-
-## Task changes the examples need
-
-- `bank`: a withdraw that takes what there is (`upTo: true`, or `count: 'all'`). Today it fails when
-  the bank holds fewer than `count`, which ends example 6 on the last restock.
-- Check per plan, not up front: example 4's fletching with `attachFeathers` on a mix of logs, shafts
-  and feathers; example 5's bank phases with ore counts that come out unequal from mining.
-
 ## Tests
 
 - Unit (`bun test conductor`, scripted worlds through `simulate`): phase selection order; `until`
   ending a phase and the plan going on; `until` waiting out combat; `onFail` fail, continue, retry, the
   function form and `maxFails`; the no-progress rail; params checked up front; plan `--until` across
   phases; `v.bank` remembered across phases; predicate exceptions.
-- Plan lint (`lintPlan`, `conductor/tools/lib/plan-lint.ts`; `conductor/test/plans.test.ts` runs it over every
-  promoted plan): (1) params that fail their task's schema; (2) a phase name that is no phase of the
+- Plan lint (`lintPlan`, `conductor/tools/lib/plan-lint.ts`, which holds every rule; `conductor/test/plans.test.ts`
+  runs it over every promoted plan). Among them: (1) params that fail their task's schema; (2) a phase name that is no phase of the
   plan, in `v.runs`/`lastDone`/`lastFailed` (and the helpers `ran`, `lastWas`, `lastIs`) arguments or
   compared with `.phase` by `===`/`!==`; (3) a RegExp literal that matches both `Bronze axe` and
   `Bronze pickaxe` (an unanchored `/axe$/i`), skipping one passed to `.replace`, `.replaceAll` or
@@ -1044,9 +973,3 @@ chooses, and that phase's params and fail rules. Use it when phases were reorder
 cases it searches: it keeps the cases that showed something new and changes one or a few things about them, which is how
 it gets deep into a quest. It names the phases no case had chosen; those are unproven, so run more seeds (`--seed N`)
 and pin what is left with unit tests.
-
-## Later, not in the first cut
-
-- Plan-level replay: re-derive the phase choices from the recordings at each phase boundary.
-- Bank knowledge across plans (the last bank contents any run saw, from the run logs).
-- A `once` flag if `v.runs(...) === 0` turns out to be common.

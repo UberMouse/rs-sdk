@@ -1,7 +1,7 @@
 import { z } from 'zod/v4';
 import { ticks } from '../core/op';
 import { defineTask } from '../lib/task';
-import { stuckWindowMs } from '../lib/watchdog';
+import { stuckWindowMs } from '../lib/stuck-window';
 
 /** The longest wait one run takes. */
 export const MAX_WAIT_TICKS = 1500;

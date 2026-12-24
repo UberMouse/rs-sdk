@@ -192,7 +192,7 @@ export function resetLootCache(): void {
     warned.clear();
 }
 
-export interface LootStall {
+interface LootStall {
     name: string;
     x: number;
     z: number;

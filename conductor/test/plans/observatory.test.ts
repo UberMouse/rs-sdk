@@ -1,7 +1,7 @@
 // Observatory Quest begun again with the dialog history lost: the quest journal (itgronigen_journal.rs2) tells whether the
 // Professor has gone ahead to the telescope.
 import { describe, expect, test } from 'bun:test';
-import { routeView } from '../../lib/route';
+import { routeView } from '../../lib/route-view';
 import observatory from '../../plans/observatory';
 import { world } from '../world';
 import { resumed } from './resumed';

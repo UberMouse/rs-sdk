@@ -6,7 +6,7 @@ import { log } from '../core/op';
 import { failStreak } from '../lib/streak';
 import { defineTask, type TaskContext } from '../lib/task';
 import { countItemId, findSkill } from '../lib/util';
-import { DEFAULT_WINDOW_TICKS } from '../lib/watchdog';
+import { DEFAULT_WINDOW_TICKS } from '../lib/stuck-window';
 
 /** Consecutive failed uses of one kind before the task fails. */
 const FAIL_LIMIT = 3;

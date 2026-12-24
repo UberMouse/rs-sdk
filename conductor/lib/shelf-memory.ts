@@ -2,10 +2,10 @@
 // back between two visits, which other players decide as much as the shop's own rate. Kept between processes in
 // conductor/runs/<bot>/shelves.json, by server. A count says what a shelf held, never what it holds: a plan sizes its coins
 // and picks its shop by it, the shop task reads the shelf itself.
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import type { BotWorldState } from '../../sdk/types';
 import { REPO_ROOT } from './env';
+import { serverRecord } from './kept-file';
 import { errMessage, TICK_MS } from './util';
 
 export const shelfRecordPath = (bot: string): string => join(REPO_ROOT, 'conductor/runs', bot, 'shelves.json');
@@ -85,17 +85,6 @@ export function shelfMemory(
     };
 }
 
-type ShelfFile = Record<string, Record<string, Record<string, Look>>>;
-
-function readFile(path: string): ShelfFile {
-    try {
-        const file: unknown = existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : {};
-        return file && typeof file === 'object' ? (file as ShelfFile) : {};
-    } catch {
-        return {};
-    }
-}
-
 const memories = new WeakMap<object, ShelfMemory>();
 /** The shelves the live run on `sdk` has seen (`recordShelves`). */
 export const shelvesOf = (sdk: object): ShelfMemory | undefined => memories.get(sdk);
@@ -114,18 +103,13 @@ export function recordShelves(
     states: States,
     o: { path: string; server: string; warn(msg: string): void },
 ): void {
+    const record = serverRecord<Record<string, Record<string, Look>>>(o.path, o.server);
     const looks: Looks = new Map(
-        Object.entries(readFile(o.path)[o.server] ?? {}).map(([title, lines]) => [
-            title,
-            new Map(Object.entries(lines)),
-        ]),
+        Object.entries(record.read() ?? {}).map(([title, lines]) => [title, new Map(Object.entries(lines))]),
     );
     const memory = shelfMemory(looks, Date.now, seen => {
         try {
-            const here = Object.fromEntries([...seen].map(([title, lines]) => [title, Object.fromEntries(lines)]));
-            mkdirSync(dirname(o.path), { recursive: true });
-            writeFileSync(`${o.path}.tmp`, JSON.stringify({ ...readFile(o.path), [o.server]: here }));
-            renameSync(`${o.path}.tmp`, o.path);
+            record.write(Object.fromEntries([...seen].map(([title, lines]) => [title, Object.fromEntries(lines)])));
         } catch (e) {
             o.warn(`shelves not kept: ${errMessage(e)}`);
         }

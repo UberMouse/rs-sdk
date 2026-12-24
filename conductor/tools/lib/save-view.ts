@@ -5,7 +5,7 @@ import { bankName } from '../../lib/items';
 import { configId, configName, objInfo } from '../../lib/packs';
 import type { PlanView } from '../../lib/plan';
 import { type QuestProgress, QUESTS } from '../../lib/quests';
-import { routeView } from '../../lib/route';
+import { routeView } from '../../lib/route-view';
 import { decodeSave, type SaveItem, saveProgress } from './save-file';
 
 /** The tab colours lib/quests.ts colourProgress reads. */

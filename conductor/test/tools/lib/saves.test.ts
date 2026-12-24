@@ -1,10 +1,13 @@
 // Saves built byte for byte as the engine writes them (Player.save, server/engine/src/engine/entity/Player.ts)
 // read back through decodeSave and verifySave.
 import { describe, expect, test } from 'bun:test';
-import { existsSync, readdirSync, readFileSync } from 'fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
 import { join } from 'path';
+import { type BotEnv, REPO_ROOT } from '../../../lib/env';
 import { decodeSave, ironmanLoss, ironmanReasonName, saveProgress, verifySave } from '../../../tools/lib/save-file';
 import { LIBRARY_DIR, unstackableStacks } from '../../../tools/lib/save-library';
+import { writeSave } from '../../../tools/lib/saves';
 
 /** Packet.getcrc (server/engine/src/io/Packet.ts): CRC-32, as a signed int. */
 const CRC_TABLE = Array.from({ length: 256 }, (_, n) => {
@@ -278,6 +281,40 @@ describe('unstackableStacks', () => {
         for (const file of names) {
             const { inventory } = decodeSave(new Uint8Array(readFileSync(join(LIBRARY_DIR, file))));
             expect({ file, stacked: unstackableStacks(inventory) }).toEqual({ file, stacked: [] });
+        }
+    });
+});
+
+describe('another save written for a bot', () => {
+    test('the failed legs and the thefts of the life before go, the shelves of the server stay', async () => {
+        const dir = mkdtempSync(join(tmpdir(), 'write-save-'));
+        const path = join(dir, 'x.sav');
+        const username = `sv${process.pid}`;
+        const runs = join(REPO_ROOT, 'conductor/runs', username);
+        // the engine's GET /save: the file as it lies there
+        const engine = Bun.serve({
+            port: 0,
+            fetch: () =>
+                existsSync(path)
+                    ? new Response(readFileSync(path), {
+                          headers: { 'x-engine-web-port': '8888', 'x-save-source': 'file', 'x-save-path': path },
+                      })
+                    : Response.json({ path, webPort: 8888 }, { status: 404 }),
+        });
+        const origin = process.env.RS_MANAGEMENT_ORIGIN;
+        process.env.RS_MANAGEMENT_ORIGIN = `http://localhost:${engine.port}`;
+        try {
+            mkdirSync(runs, { recursive: true });
+            for (const f of ['route-failures.json', 'thefts.json', 'shelves.json']) writeFileSync(join(runs, f), '{}');
+            const env = { username, server: 'localhost', webOrigin: 'http://localhost:8888' } as BotEnv;
+            await writeSave(env, engineSave(10, content));
+            expect(readdirSync(runs)).toEqual(['shelves.json']);
+        } finally {
+            if (origin === undefined) delete process.env.RS_MANAGEMENT_ORIGIN;
+            else process.env.RS_MANAGEMENT_ORIGIN = origin;
+            await engine.stop(true);
+            rmSync(runs, { recursive: true, force: true });
+            rmSync(dir, { recursive: true, force: true });
         }
     });
 });

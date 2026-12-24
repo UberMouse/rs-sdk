@@ -12,7 +12,7 @@ import {
 import { log } from '../core/op';
 import { failStreak } from '../lib/streak';
 import { defineTask, type TaskContext } from '../lib/task';
-import { DEFAULT_WINDOW_TICKS } from '../lib/watchdog';
+import { DEFAULT_WINDOW_TICKS } from '../lib/stuck-window';
 
 const FAIL_LIMIT = 3;
 /** A toggle is one send and one PRAYER_WAIT_TICKS wait for the prayer to switch. */

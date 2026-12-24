@@ -1,12 +1,12 @@
 // The report of a route leg that has ended: how far it is over its figure (lib/leg-pace.ts), and where the difference went. Not
-// an alarm: the leg is over, and what it says is for the next run. Pure; leg-report-logs.ts reads the files.
+// an alarm by itself: the leg is over, and what it says is for the next run (wake.ts has those that got nowhere wake). Pure; leg-report-logs.ts reads the files.
+import { type LogEvent, phasesOf, xpGainedOf } from './run-logs';
 import { type LegPace, legFigure, type Mark, PACE_REFERENCE, type PaceReference, ticksOn } from './leg-pace';
-import type { LogEvent } from './run-watchdog';
 import { BANK_TASKS, IDLE_TASKS, TRAVEL_TASKS } from './time-share';
 
 /** A leg is said when it took this many ticks more than its figure, and REPORT_SHARE of the figure more. */
-export const REPORT_TICKS = 250;
-export const REPORT_SHARE = 0.15;
+const REPORT_TICKS = 250;
+const REPORT_SHARE = 0.15;
 
 /** Where a leg's ticks went. */
 export interface LegParts {
@@ -34,7 +34,7 @@ export interface Try {
     progress(logFile: string): readonly LogEvent[];
 }
 
-/** How the route closed a leg: its LEG line (route.ts RouteLegRow), which knows the leg's goal where the plan's log does not. */
+/** How the route closed a leg: its LEG line (route-result.ts RouteLegRow), which knows the leg's goal where the plan's log does not. */
 export interface LegOutcome {
     leg: string;
     status: string;
@@ -58,7 +58,7 @@ export function troubleOf(events: readonly LogEvent[], outcome?: LegOutcome): st
     const what = r?.deadEnd ? `dead end ${String(r.deadEnd)}` : code ? String(code) : status;
     const last = events.findLast(e => e.type === 'phase-end');
     if (!last || last.status === 'done') return what;
-    const phases = (events.find(e => e.type === 'start')?.phases ?? []) as { phase: string; task: string }[];
+    const phases = phasesOf(events);
     const task = phases.find(p => p.phase === last.phase)?.task ?? '?';
     const refused = REFUSED.exec(String(last.reason))?.[1];
     return `${what}, last ${String(last.phase)} (${task}${refused ? `: ${refused}` : ''})`;
@@ -71,7 +71,7 @@ const samePlace = (a: LogEvent, b: LogEvent) =>
     JSON.stringify(a.inventory) === JSON.stringify(b.inventory);
 
 export function partsOf(t: Try): LegParts {
-    const phases = (t.events.find(e => e.type === 'start')?.phases ?? []) as { phase: string; task: string }[];
+    const phases = phasesOf(t.events);
     const tasks = new Map(phases.map(p => [p.phase, p.task]));
     const out: LegParts = { road: 0, still: 0, failed: 0, work: 0 };
     let open: LogEvent | null = null;
@@ -98,7 +98,7 @@ export function partsOf(t: Try): LegParts {
             open = e.type === 'phase-start' ? e : null;
             continue;
         }
-        const gained = Object.values((e.xpGained ?? {}) as Record<string, number>).some(v => v > 0);
+        const gained = Object.values(xpGainedOf(e)).some(v => v > 0);
         made ||= gained;
         if (e.status !== 'done' && !gained && !IDLE_TASKS.has(tasks.get(String(e.phase)) ?? '')) out.failed += ticks;
         else book(open, ticks, reportsOf(open));
@@ -121,7 +121,7 @@ export const addParts = (a: LegParts, b: LegParts): LegParts => ({
     failed: a.failed + b.failed,
     work: a.work + b.work,
 });
-export const totalOf = (p: LegParts): number => PARTS.reduce((n, k) => n + p[k], 0);
+const totalOf = (p: LegParts): number => PARTS.reduce((n, k) => n + p[k], 0);
 
 export interface EndedLeg {
     leg: string;
@@ -153,19 +153,26 @@ export function legReport(e: EndedLeg): string | null {
     const over = figure === null ? 0 : ticks - figure.ticks;
     const slow = figure !== null && far(ticks, figure.ticks);
     if (trouble === null && !slow) return null;
-    // the same trouble again is said once more, by the try that takes the leg over its figure
-    if (trouble !== null && e.tries.slice(0, -1).some(t => t.trouble === trouble)) {
+    // the same trouble again is said once more, by the try that takes the leg over its figure; a death every time
+    if (
+        trouble !== null &&
+        !/^(died|deaths)\b/.test(trouble) &&
+        e.tries.slice(0, -1).some(t => t.trouble === trouble)
+    ) {
         const then = ref.length > 0 ? legFigure(e.leg, ref, e.from, e.last).ticks : 0;
         if (!slow || far(ticks - totalOf(each.at(-1)!), then)) return null;
     }
-    const head = `${e.leg} ${trouble === null ? 'done' : 'ENDED SHORT'}: ${ticks} ticks${tries}${figure === null ? ', no figure for it' : figure.ticks < 1 ? ', none of its XP made' : `, figure ${Math.round(figure.ticks)}`}`;
+    // an earlier try's XP is no credit for one that ended short with none
+    const idle = trouble !== null && ref.length > 0 && legFigure(e.leg, ref, e.last, e.to).ticks < 1;
+    const head = `${e.leg} ${trouble === null ? 'done' : 'ENDED SHORT'}: ${ticks} ticks${tries}${figure === null ? ', no figure for it' : figure.ticks < 1 ? ', none of its XP made' : `, figure ${Math.round(figure.ticks)}${idle ? ', none of its XP made this time' : ''}`}`;
     const why = trouble === null ? '' : `; ${trouble}`;
     // the run that did it best, as far as its parts are known, for the XP made here
     const best = ref
         .filter(p => p.parts)
         .map(p => ({ p, share: legFigure(e.leg, [p], e.from, e.to).ticks / p.ticks }))
         .toSorted((a, b) => a.p.ticks * a.share - b.p.ticks * b.share)[0];
-    if (!slow || !best) return `${head}${why}`;
+    // with no XP there is no share of the best run to hold it to
+    if (!slow || !best || figure.ticks < 1) return `${head}${why}`;
     const more = PARTS.map(k => ({ k, n: Math.round(parts[k] - best.p.parts![k] * best.share) }))
         .filter(d => Math.abs(d.n) >= 0.1 * over)
         .toSorted((a, b) => b.n - a.n);
