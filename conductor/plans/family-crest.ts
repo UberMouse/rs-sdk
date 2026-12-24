@@ -231,7 +231,7 @@ const FURNACE = [3275, 3186, 2] as const;
  */
 const LAIR = [3088, 9942, 10] as const;
 const GATE_TILE = [3090, 9945] as const;
-const outside = inBox(3080, 3100, 9946, 9959, 0);
+const outside = inBox(3087, 3093, 9946, 9949, 0);
 const inDen = inBox(3080, 3095, 9930, 9945, 0);
 const clearIn: Cond = v =>
     v.state.nearbyNpcs.some(n => n.name === 'Chronozon' && n.distance <= 9) &&
@@ -741,6 +741,8 @@ export default questSteps(ID, {
             wieldBest('wield', WEAPON, [not(demonOnMe), not(spiderOnMe)], { skip: 2 }),
             go('den', { x: GATE_TILE[0], z: GATE_TILE[1] + 2, level: 0 }, [not(outside), not(inDen)], {
                 tol: 1,
+                // What follows the bot there is the next step's to fight.
+                until: outside,
                 p: { wilderness: true },
             }),
             task(
