@@ -114,14 +114,15 @@ describe('lowrate and crowded', () => {
         expect(signals(at(alone, 52_000))).toEqual([]);
     });
 
-    test('a half-speed copy of the crowded run fires both within 2 windows, naming the worker', () => {
+    test('a half-speed copy of the crowded run fires both within 2 windows, counting the worker and never naming it', () => {
         const fs = at(slowed(crowded), first + 2 * RATE_WINDOW_TICKS + 100);
         expect(signals(fs)).toEqual(['lowrate', 'crowded']);
         const low = fs.find(f => f.signal === 'lowrate')!;
         expect(low.evidence).toContain('Prayer');
         expect(low.evidence).toContain('baby-blue-dragons-taverley');
         const crowd = fs.find(f => f.signal === 'crowded')!;
-        expect(crowd.evidence).toContain('Conductor4w3');
+        expect(crowd.evidence).toContain('1 other player within');
+        expect(JSON.stringify(fs)).not.toContain('Conductor4w3');
         expect(crowd.key).toBe(`crowded:${RUN}`);
     });
 
@@ -163,6 +164,22 @@ describe('lowrate and crowded', () => {
         expect(signals(at(noXp, 52_000))).toEqual([]);
     });
 
+    test("on a route's leg the pace alone judges, not the method's rate beside it", () => {
+        const phaseEvents = slowed(crowded);
+        const on = (leg?: string) =>
+            check({
+                events: planLog(phaseEvents[0]!.t - 2000),
+                phaseEvents,
+                now: phaseEvents.at(-1)!.t + 1,
+                methodRate: RATE,
+                pace: { ...(leg && { leg }), reference: { legs: {}, kinds: {} } },
+            })
+                .filter(f => /^(lowrate|crowded)$/.test(f.signal))
+                .map(f => f.key.split(':').slice(0, 2).join(':'));
+        expect(on()).toEqual([`lowrate:${RUN}`, `crowded:${RUN}`]);
+        expect(on('some-leg')).toEqual(['lowrate:some-leg']);
+    });
+
     test('no measured rate, no finding', () => {
         expect(signals(at(slowed(crowded), first + 4 * RATE_WINDOW_TICKS, null))).toEqual([]);
     });
@@ -170,7 +187,7 @@ describe('lowrate and crowded', () => {
     test('the line matches the monitor grep once its names are added', () => {
         const line = `WATCHDOG conductor4 lowrate prayer-99 ${at(slowed(alone), 52_000).find(f => f.signal === 'lowrate')!.evidence}`;
         expect(line).toMatch(
-            /^WATCHDOG \S+ (loop|stall|idle|overrun|starved|detour|lowrate|crowded|visible-not-taken|danger) \S+ .+$/,
+            /^WATCHDOG \S+ (loop|stall|idle|overrun|short-trip|unmeasured|detour|lowrate|crowded|visible-not-taken|danger) \S+ .+$/,
         );
         expect(RATE_MIN_PCT).toBe(70);
     });
