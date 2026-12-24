@@ -42,6 +42,35 @@ export function consume(action: BotAction, state: BotWorldState): Effect | undef
 type Tile = { x: number; z: number };
 export type React = (action: BotAction, state: BotWorldState) => Effect | undefined;
 
+/** `consume`, and what is eaten gives `heals` Hitpoints back, up to the bot's full ones. */
+export const eating =
+    (heals: number): React =>
+    (action, state) => {
+        const eaten = consume(action, state);
+        if (!eaten || action.type !== 'useInventoryItem') return eaten;
+        return s => {
+            const next = eaten(s);
+            if (next === s || !next.player) return next;
+            const { hp, maxHp } = next.player;
+            return { ...next, player: { ...next.player, hp: Math.min(maxHp, hp + heals) } };
+        };
+    };
+
+/** The first of the overhead prayers in the prayer book: Protect from Magic, Missiles and Melee. */
+const OVERHEAD = 12;
+/** A click turns round what the prayer is when it lands, and an overhead one that goes on turns the other two off. */
+export const prayerClicks: React = action => {
+    if (action.type !== 'togglePrayer') return undefined;
+    const { prayerIndex: clicked } = action;
+    return s => {
+        const { activePrayers } = s.prayers;
+        const on = !activePrayers[clicked];
+        const after = (was: boolean, i: number) =>
+            i === clicked ? on : was && !(on && i >= OVERHEAD && clicked >= OVERHEAD);
+        return { ...s, prayers: { ...s.prayers, activePrayers: activePrayers.map(after) } };
+    };
+};
+
 /** Tiles the bot runs a tick, as the server moves a running player. */
 const RUN_TILES = 2;
 
@@ -242,7 +271,7 @@ export const shopReact =
     };
 
 /** What one smithing action takes from the inventory and gives back, with the Smithing XP it pays. */
-export interface SmithyWork {
+interface SmithyWork {
     takes: { name: string; count: number }[];
     /** `count` items per action (default 1): nails come two to a bar, in one stack. */
     gives: { name: string; id: number; count?: number };

@@ -31,6 +31,8 @@ first command that differs. The reference task is `conductor/tasks/woodcutting.t
 | Unit: ops, interpreter, engine, tasks on scripted worlds (`simulate` in `test/simulate.ts`, `world()` builders and captured fixtures in `test/world.ts`, `test/fixtures/`) | `conductor/test/`             | `bun test conductor` (no server)                            |
 | Integration: ops, one smoke run per task and the replay of a recorded run, against the real local engine, one fresh bot each                                               | `conductor/test/integration/` | `bun run test:integration [filter]` (needs the local stack) |
 
+How to write a test, the helpers there are and the rules: [`test/README.md`](test/README.md).
+
 A new task (or a new or rewritten step in one; contract T8 in
 `.claude/review-lenses/contract.md`) has both: unit tests for its success, failure and guard
 scenarios, and a smoke test. Any changed task needs its smoke test to pass. `bun conductor/tools/capture-state.ts <bot> --name <fixture>` records a fixture from a
