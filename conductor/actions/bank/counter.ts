@@ -23,7 +23,7 @@ export const OPEN_BANK_WAIT_TICKS = Math.ceil(10_000 / TICK_MS);
 /** bot.closeBank's 5s wait for each close attempt, in ticks. */
 export const CLOSE_BANK_WAIT_TICKS = Math.ceil(5000 / TICK_MS);
 
-export type OpenBankResult =
+type OpenBankResult =
     | { ok: true; message: string }
     | Failure<'no-bank-found' | 'cant-reach' | 'send-failed' | 'timeout'>;
 

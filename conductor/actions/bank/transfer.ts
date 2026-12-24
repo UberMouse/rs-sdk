@@ -46,7 +46,7 @@ export const TRANSFER_ATTEMPTS = 2;
 const REFUSED =
     /enough inventory space|carry all that|enough space in your bank|full stack of that item|banking this item|more urgent things|can't bank|members account/i;
 
-export interface TransferOptions {
+interface TransferOptions {
     /** Close the bank behind the last packet, in the same tick; the result is then confirmed with it shut. */
     close?: boolean;
     /**
