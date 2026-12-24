@@ -335,6 +335,8 @@ export interface PlanNeed {
      * takes and a route should bank before it; a short bank is a warning, not an end. Either way the plan still starts.
      */
     optional?: boolean;
+    /** For `kit`: with this many of `count` the plan starts all the same, once the bank has no more. */
+    least?: number;
 }
 
 /** A `requires` entry to spread into it: the player's combat level is at least `n`. */

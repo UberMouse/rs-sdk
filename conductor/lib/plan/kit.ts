@@ -58,6 +58,9 @@ export function shortBankNeeds(s: BotWorldState, bank: ReadonlyMap<string, numbe
     return out;
 }
 
+/** The kit entry by what the plan cannot start without. */
+export const atLeast = (n: PlanNeed): PlanNeed => ({ ...n, count: n.least ?? n.count });
+
 /** `chosen`'s params; a `bank` phase's `depositAllExcept` gets the exact names of the pack's kit items appended (see `PlanDef.kit`). */
 export function keepKit(def: PlanDef, chosen: Phase, s: BotWorldState, v: PlanView): unknown {
     const params = typeof chosen.params === 'function' ? (chosen.params as (v: PlanView) => unknown)(v) : chosen.params;
@@ -99,14 +102,15 @@ const shortLabels = (run: PlanRun, s: BotWorldState): string =>
         .join(', ');
 
 /**
- * Whether the kit needs a bank run: a required entry is short, or an optional one is short and the bank might hold it
- * (the bank record is unknown, or has a row matching the entry).
+ * Whether the kit needs a bank run: a required entry is short, or one that can be done without (optional, or its `least`
+ * held) is and the bank might hold it (the bank record is unknown, or has a row matching the entry).
  */
 function kitNeedsBank(run: PlanRun, s: BotWorldState): boolean {
     const bank = bankRecord(run);
     const short = (run.def.kit ?? []).filter(k => shortNeeds(s, [k]).length > 0);
     return short.some(k => {
-        if (k.optional !== true || !bank) return true;
+        const enough = k.optional === true || (k.least !== undefined && shortNeeds(s, [atLeast(k)]).length === 0);
+        if (!enough || !bank) return true;
         const re = pattern(k.item, ableOf(s));
         return Object.keys(bank).some(name => re.test(name));
     });
@@ -143,7 +147,7 @@ function shopsForKit(run: PlanRun): KitShop[] {
     if (!bank) return [];
     const s = run.seen ?? run.first;
     const short = (run.def.kit ?? []).filter(
-        k => k.optional !== true && shortBankNeeds(s, new Map(Object.entries(bank)), [k]).length > 0,
+        k => k.optional !== true && shortBankNeeds(s, new Map(Object.entries(bank)), [atLeast(k)]).length > 0,
     );
     const shops = short.map(k =>
         (k.count ?? 1) === 1 ? KIT_SHOPS.find(b => pattern(k.item).test(b.item)) : undefined,
@@ -186,6 +190,7 @@ async function resolveKit(run: PlanRun, s: BotWorldState): Promise<PlanEnd | nul
         kit: (def.kit ?? []).map(k => ({
             item: isIntent(k.item) ? k.item : pattern(k.item).source,
             count: k.count ?? 1,
+            ...(k.least !== undefined && { least: k.least }),
             optional: k.optional === true,
         })),
         keep: keptNames(def),

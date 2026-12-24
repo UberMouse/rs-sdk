@@ -2,6 +2,7 @@
 import type { BotWorldState } from '../../sdk/types';
 import { blocks, type LegFailure } from './leg-failures';
 import { invalidParams, type PlanDef, type Predicate } from './plan';
+import { atLeast } from './plan/kit';
 import { planWarnings } from './plan-warnings';
 import { predicateReads } from './predicate-reads';
 import { effectivePlan, type Leg, type LegSpec, legTarget, type PrepLeg, type RouteDef, taskLegPlan } from './route';
@@ -167,7 +168,7 @@ export function routeCheck(
         }
         let kitShort: string[] = [];
         try {
-            const kit = (def.kit ?? []).filter(k => k.optional !== true);
+            const kit = (def.kit ?? []).filter(k => k.optional !== true).map(atLeast);
             if (!def.kitUnless?.(view)) kitShort = o.shortOf(o.state, kit);
         } catch (e) {
             kitShort = [`kitUnless threw: ${errMessage(e)}`];

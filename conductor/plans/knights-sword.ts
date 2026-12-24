@@ -105,7 +105,7 @@ export default questSteps(ID, {
     description:
         "The Knight's Sword: Squire, Reldo, Thurgo (pie), blurite ore in the Asgarnian Ice Dungeon, Thurgo, Squire, Sir Vyvin's cupboard portrait, Thurgo (portrait, sword), Squire.",
     // The pickaxe mines the blurite ore; the food is the dungeon's food (the Ice dungeon hits through HP 50).
-    kit: [{ item: PICKAXE }, { item: PLAIN_FOOD, count: DIVE_FOOD }],
+    kit: [{ item: PICKAXE }, { item: PLAIN_FOOD, count: DIVE_FOOD, least: LEAST_FOOD }],
     // The ore is what both are for. With it in the pack a trip to a bank would also lose the quest: Thurgo is asked on the way
     // from the ladder (nearLadder), and nothing else says that he has not been.
     kitUnless: any(finished(ID), 'Blurite ore', 'Portrait', 'Blurite sword'),
@@ -186,7 +186,7 @@ export default questSteps(ID, {
             task(
                 'dive-food',
                 bankTask,
-                { kit: [{ item: PLAIN_FOOD, count: DIVE_FOOD }] },
+                { kit: [{ item: PLAIN_FOOD, count: DIVE_FOOD, least: LEAST_FOOD }] },
                 [not(inDungeon), '!Portrait', bars.lt(2), food.lt(LEAST_FOOD)],
                 { retry: 3 },
             ),

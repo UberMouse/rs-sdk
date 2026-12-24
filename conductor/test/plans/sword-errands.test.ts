@@ -462,6 +462,14 @@ describe('the kit of knights-sword', () => {
         expect(maxing(fish(begun(3009, 3150, 31), 6))).toBe('enter-dungeon');
     });
 
+    // a second dive with 6 to 9 pieces left in the bank failed three times and put the leg off
+    test('a bank with less than a full dive of food gives what it has, down to the least a dive begins with', () => {
+        const dive = knightsSword.phases.find(p => p.name === 'dive-food')!.params as { kit: { least: number }[] };
+        const start = knightsSword.kit!.find(k => k.count === 10)!;
+        expect([start.least, dive.kit[0]!.least]).toEqual([6, 6]);
+        expect(maxing(fish(begun(3009, 3150, 31), dive.kit[0]!.least))).toBe('enter-dungeon');
+    });
+
     test('is fetched for the ore, and never once that is in the pack', () => {
         expect(kitOver(begun(3009, 3150))).toBe(false);
         // a trip to a bank from here, and Thurgo is never asked

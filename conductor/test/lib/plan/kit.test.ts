@@ -28,6 +28,9 @@ const withNeeds = (list: PlanDef['needs'], needsUnless?: Predicate) =>
         until: v => v.runs('train') > 0,
     });
 
+/** A plan whose kit is a pile of coins, `least` of them enough. */
+const coins = (least: number) => withKit([{ item: 'Coins', count: 100_000, least }]);
+
 describe('needs', () => {
     const EMPTY = world().skill('Woodcutting', 1, 0).skill('Firemaking', 1, 0);
     const NEEDS = [{ item: 'Pot' }, { item: 'Nails', count: 12 }, { item: /pickaxe$/i, label: 'pickaxe' }];
@@ -397,6 +400,16 @@ describe('kit', () => {
             react,
         });
         expect(ran(matching)).toEqual(['kit', 'train']);
+    });
+
+    test('an entry with a `least` starts the plan with that many, and asks a bank known to have none for no more', async () => {
+        const w = AT_BANK.inv('Knife').inv('Coins', 200, { id: 995 }).equipment({ name: 'Steel axe', id: 1353 });
+        const fetched = await sim(coins(200), { timeline: [w.build()], react });
+        expect(ran(fetched)).toEqual(['kit', 'train']);
+        const bare = w.bank([{ name: 'Logs', count: 5, id: 1511 }]).build();
+        expect(ran(await sim(coins(200), { timeline: [bare], react }))).toEqual(['train']);
+        const few = await sim(coins(90_000), { timeline: [bare], react });
+        expect(few.result.code).toBe('plan-kit');
     });
 
     test('a required entry short runs a bank trip even when the bank record lacks it', async () => {
