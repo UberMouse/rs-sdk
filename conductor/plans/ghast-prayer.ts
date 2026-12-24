@@ -9,9 +9,8 @@ import { definePlan, levelAtLeast, phase } from '@conductor/lib/plan';
 import { BARRIER, DUNGEON_MET, inPaterdomusDungeon } from '@conductor/lib/slayer/spots';
 import interact from '@conductor/tasks/interact';
 import type { PlanView, Predicate } from '@conductor/lib/plan';
-import bank from '@conductor/tasks/bank';
 import { arrowsPayable, arrowTrip, fetchingArrows } from '@conductor/plans/lib/arrow-trip';
-import { walk } from '@conductor/plans/lib/phases';
+import { bankAt, walk } from '@conductor/plans/lib/phases';
 import { near } from '@conductor/plans/lib/view';
 import ghasts, { herbsFillPack, noRoomForRefill } from '@conductor/tasks/ghasts';
 import { MAGIC_SHORTBOW } from '@conductor/plans/lib/named';
@@ -147,12 +146,12 @@ export const ghastPlan = (name: 'ghast-prayer' | 'ghast-ranged') =>
                 tolerance: 3,
             }),
             // everything else goes in, the food too, so the pack carries FOOD_HELD of it
-            phase(
-                bank,
+            bankAt(
+                'restock',
+                { ...BANK, radius: 8 },
                 v => ({
-                    area: { ...BANK, radius: 8 },
-                    depositAllExcept: [SICKLE, POUCH, ...gear(v)],
-                    withdraw: [
+                    keep: [SICKLE, POUCH, ...gear(v)],
+                    take: [
                         { fill: UNDER_SHARK, count: FOOD_HELD },
                         { fill: FOOD, count: FOOD_HELD },
                         ...(byBow(v)
@@ -160,7 +159,7 @@ export const ghastPlan = (name: 'ghast-prayer' | 'ghast-ranged') =>
                             : [MELEE]),
                     ],
                 }),
-                { name: 'restock', when: v => needsBank(v) && atBank(v) },
+                v => needsBank(v) && atBank(v),
             ),
             hunt('hunt-bow', v => ({ skill: 'Ranged', weapon: toKeep(BOW, v), ammo: toKeep(arrowsFor(v), v) }), byBow),
             hunt(

@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import {
     addSteps,
-    batches,
     type CheckRecord,
     chooseBase,
     emptyRecord,
@@ -82,16 +81,6 @@ describe('planCheck', () => {
 test('planFiles: the test files named and the tests that import a file named', () => {
     const graph = { imported: (t: string) => (t === T.lib ? ['conductor/lib/a.ts'] : []) };
     expect(testsOf(planFiles(files, ['conductor/lib/a.ts', T.plan], graph)).sort()).toEqual([T.lib, T.plan].sort());
-});
-
-test('batches: at most the size, each file of the web client alone', () => {
-    const tests = Array.from({ length: 9 }, (_, i) => `conductor/test/${i}.test.ts`);
-    expect(batches([...tests, T.lite, `${T.lite}2`]).map(b => [b.cwd, b.files.length])).toEqual([
-        ['', 8],
-        ['', 1],
-        ['server/webclient', 1],
-        ['server/webclient', 1],
-    ]);
 });
 
 describe('readTestRun', () => {

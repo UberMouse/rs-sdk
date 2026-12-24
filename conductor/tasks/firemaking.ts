@@ -2,7 +2,7 @@ import { z } from 'zod/v4';
 import type { BotWorldState } from '../../sdk/types';
 import { BURN_WAIT_TICKS, burn } from '../actions/burn';
 import { collisionPaths } from '../actions/paths';
-import { timedOutAdvancing, WALK_MAX_TICKS, walkTo } from '../actions/walk';
+import { timedOutAdvancing, WALK_MAX_TICKS, walkToSeen } from '../actions/walk';
 import { log, wait } from '../core/op';
 import { AreaSchema, inArea, refuseArea, returnToAreaStep, WALK_TO_AREA_SILENT_TICKS } from '../lib/area';
 import { refuseSkillLevel } from '../lib/preflight';
@@ -211,7 +211,7 @@ export default defineTask({
                 if (!p) return { fail: 'no player in state' };
                 if (p.worldX !== line.x || p.worldZ !== line.z) {
                     const before = ctx.distanceTo(line.x, line.z);
-                    const walked = yield* walkTo(ctx, line.x, line.z, 0);
+                    const walked = yield* walkToSeen(ctx, line, 0);
                     if (walked.ok) {
                         LINE_WALK_FAILS.clear(ctx);
                         return;

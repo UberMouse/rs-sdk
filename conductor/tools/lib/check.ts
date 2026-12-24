@@ -3,9 +3,6 @@
 import { posix } from 'node:path';
 import type { TestGraph } from './test-graph';
 
-/** One process never gets more: the whole suite in one took 10 GB. */
-export const FILES_PER_PROCESS = 8;
-
 export const TEST_STEPS = ['change', 'routes', 'plans', 'engine', 'tasks'] as const;
 export type TestStep = (typeof TEST_STEPS)[number];
 /** The steps that are one command and no test files. */
@@ -133,27 +130,6 @@ export function planFiles(
 
 /** Where `bun test` runs for a test file: the web client has its own import aliases. */
 export const cwdOf = (test: string): string => (test.startsWith('server/webclient/') ? 'server/webclient' : '');
-
-export interface Batch {
-    cwd: string;
-    files: string[];
-}
-
-/**
- * The web client's files run alone: they share globals and import in a circle, so files side by side pass or fail by the
- * order they are loaded in.
- */
-export function batches(tests: readonly string[], size = FILES_PER_PROCESS): Batch[] {
-    const byCwd = new Map<string, string[]>();
-    for (const test of tests) byCwd.set(cwdOf(test), [...(byCwd.get(cwdOf(test)) ?? []), test]);
-    return [...byCwd].flatMap(([cwd, files]) => {
-        const each = cwd ? 1 : size;
-        return Array.from({ length: Math.ceil(files.length / each) }, (_, i) => ({
-            cwd,
-            files: files.slice(i * each, (i + 1) * each),
-        }));
-    });
-}
 
 export interface Failure {
     file: string;

@@ -15,7 +15,7 @@ Min is the level the whole method needs, every skill of it at that level togethe
 | `shark-catherby-cook-bank` | [Catherby (Kandarin)](../places/catherby.md) `fishing-spot:catherby:0` | 483k at 80 | - | - | - | - | - | - | - | 483k | 536k | 587k | 58.3k | player | - |
 | `shark-fishing-guild-cook-bank` | [Fishing Guild (Kandarin)](../places/fishing-guild.md) `fishing-spot:fishing-guild:0` | 484k at 80 | - | - | - | - | - | - | - | 484k | 537k | 589k | 58.5k | player | - |
 
-- `net-draynor-drop`: Shrimps netted at Draynor, dropped. The small net on the Draynor sea spots (anchovies from 15), each catch dropped: Fishing from 1 to fly fishing at 20. No promoted plan (fish-cook-bank nets here but cooks and banks the catch); unmeasured.
+- `net-draynor-drop`: Shrimps netted at Draynor, dropped. The small net on the Draynor sea spots (anchovies from 15), each catch dropped: Fishing from 1 to fly fishing at 20. No promoted plan (the former fish-cook-bank netted here but cooked and banked the catch); unmeasured.
   - **Requires**: Reach: none. Levels: Fishing 1. Tools: Small fishing net.
   - **Sink**: drop.
   - **Supplies/hr** at 99: none.
@@ -28,7 +28,7 @@ Min is the level the whole method needs, every skill of it at that level togethe
   - **Sink**: cooking at [Lumbridge (Misthalin)](../places/lumbridge.md) `fire:lumbridge:2`, then bank at [Varrock East bank (Varrock)](../places/varrock-east-bank.md) `bank:varrock-east-bank:0`; legs 25 + 114 + 105 run ticks.
   - **Supplies/hr** at 99: 492 Feather; 984 gp.
   - **Measured**: 490k at 67 by conductor2 on 2026-10-11.
-- `swordfish-catherby-cook-bank`: Tuna and swordfish harpooned at Catherby, cooked on the Catherby range, banked at Catherby. Plans: catherby-swordfish, catherby-shark-fallback. Cooking 60-99 band, Fishing alongside. The plan buys a harpoon from Harry and travels in from Ardougne once; its runs include that prologue.
+- `swordfish-catherby-cook-bank`: Tuna and swordfish harpooned at Catherby, cooked on the Catherby range, banked at Catherby. Plans: catherby-shark-fallback. Cooking 60-99 band, Fishing alongside. The plan buys a harpoon from Harry and travels in from Ardougne once; its runs include that prologue.
   - **Requires**: Reach: none. Levels: Fishing 35, Cooking 45, each with the other skills at 99; every skill at once: 45. Tools: Harpoon.
   - **Sink**: cooking at [Catherby (Kandarin)](../places/catherby.md) `range:catherby:0`, then bank at [Catherby bank (Catherby)](../places/catherby-bank.md) `bank:catherby-bank:0`; legs 18 + 8 + 20 run ticks.
   - **Supplies/hr** at 99: none.

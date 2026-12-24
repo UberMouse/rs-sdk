@@ -27,7 +27,7 @@ import { herbloreLaws } from '@conductor/plans/guild-runes-rc';
 import { castLaws } from '@conductor/plans/magic-casts';
 import { GOOD_PICK } from '@conductor/plans/buy-pickaxe';
 import { owned, xpOf } from '@conductor/plans/lib/ironman';
-import { one, upTo, wear } from '@conductor/plans/lib/phases';
+import { bankAt, one, upTo, walk, wear } from '@conductor/plans/lib/phases';
 import bank from '@conductor/tasks/bank';
 import essenceMine from '@conductor/tasks/essence-mine';
 import items from '@conductor/tasks/items';
@@ -35,7 +35,6 @@ import mining from '@conductor/tasks/mining';
 import runecraft from '@conductor/tasks/runecraft';
 import runecraftLoop from '@conductor/tasks/runecraft-loop';
 import { refusedWorn } from '@conductor/tasks/runecraft-loop/law';
-import travel from '@conductor/tasks/travel';
 
 /** 225 trips of essence are too many for a slower one. */
 const PICK = GOOD_PICK;
@@ -259,22 +258,19 @@ export function runecraftPlan({
                         lawNext(v) && !onLawTrip(v) && !nearVarrock(v) && lawKit.some(r => v.inv(r.name) < r.count),
                 },
             ),
-            phase(
-                bank,
+            bankAt(
+                'law-cast',
+                undefined,
                 v => ({
                     // the talisman and the Fire rune too, which leaves the runes a slot: the ship's own bank stop hands them out
-                    depositAllExcept: [ESSENCE, ...OUT_SPELL.runes.map(r => r.name)],
-                    withdraw: OUT_SPELL.runes
+                    keep: [ESSENCE, ...OUT_SPELL.runes.map(r => r.name)],
+                    take: OUT_SPELL.runes
                         .filter(r => v.inv(r.name) < r.count)
                         .map(r => ({ item: r.name, count: r.count - v.inv(r.name) })),
                 }),
-                { name: 'law-cast', when: v => castSpent(v) && !lacks(v, OUT_SPELL.runes) && !noWayBack(v) },
+                v => castSpent(v) && !lacks(v, OUT_SPELL.runes) && !noWayBack(v),
             ),
-            phase(
-                travel,
-                { to: { ...FALADOR_STOP.hops.at(-1)!, level: 0 }, tolerance: 4 },
-                { name: 'foot-ship', when: castSpent },
-            ),
+            walk('foot-ship', { ...FALADOR_STOP.hops.at(-1)!, level: 0 }, castSpent, undefined, { tolerance: 4 }),
             phase(
                 items,
                 { drop: [{ item: '^(Air talisman|Body rune)$' }] },
