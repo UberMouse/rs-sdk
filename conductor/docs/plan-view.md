@@ -108,8 +108,9 @@ does against the best finished run (`c6fresh2`, 228,656 ticks). Ticks are the un
   its legs.
 - **The split being played** has a pace from its first ticks on: behind or ahead of the best run at the same XP, or for a
   quest at the last step done, and where it will end if it goes on as it has. Where the best run has nothing to compare
-  with, the panel says so. These lines are about the leg being played, the row about the whole split. Herblore gets no
-  projected end, as its XP comes in bursts, and Crafting only after a third.
+  with, the panel says so. These lines are about the leg being played, and "Rest of this split" is what its other legs
+  took: together they are the row's figure. Herblore gets no projected end, as its XP comes in bursts, and Crafting only after
+  a third. Only the `ironman` route (and its opening) has this panel.
 - `‖` marks a split left half way ("paused at 90"): it counts for the part that is done. A phone shows the splits around the
   one being played and those left half way; a button shows all.
 - **Gold** (★): fewer ticks than that split took in any reference run. A reference run is itself shown against the others.
@@ -125,8 +126,8 @@ does against the best finished run (`c6fresh2`, 228,656 ticks). Ticks are the un
 3. Behind or ahead = its ticks less its credit. The run's figure is the sum of its splits', and the projected end is the
    best run's end plus that figure.
 4. Work not done earns no credit, so a leg skipped, put off or stopped half way is never time won. What the run turned out
-   not to need is settled when its split closes: its goal reached and no leg of it open. How many coins are needed shows only when Runecraft
-   begins: until then their ticks are taken as the best run's.
+   not to need is settled when its split closes: its goal reached and no leg of it open. How many coins are needed shows
+   only when Runecraft begins: until then their ticks are taken as the best run's.
 5. Work done again costs its ticks and earns nothing twice.
 
 Between two XP readings or steps the figure stands until the next one is overdue. The end a split is heading for goes by its

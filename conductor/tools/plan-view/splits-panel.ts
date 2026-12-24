@@ -152,6 +152,8 @@ function hereLines(s: SectionRow, here: NonNullable<SectionRow['here']>): HTMLEl
         ...(levels ? [line(`Now ${levels}`)] : []),
         line(live('here-pace', 'split-here-pace'), ` ${s.basis ? BASIS[s.basis] : ''}`),
     ];
+    const rest = s.behind - here.behind;
+    if (rest) lines.push(line('Rest of this split: ', h('b', { class: paceClass(rest) }, paceWords(rest))));
     if (here.projected !== null) {
         const over = here.projected - here.reference;
         lines.push(
@@ -160,8 +162,7 @@ function hereLines(s: SectionRow, here: NonNullable<SectionRow['here']>): HTMLEl
                 h('b', { class: paceClass(over) }, `${about(Math.abs(over))} ${over < 0 ? 'faster' : 'slower'}`),
             ),
         );
-    }
-    if (here.reference) lines.push(line(`Best run: ${num(here.reference)} in all`));
+    } else if (here.reference) lines.push(line(`Best run: ${num(here.reference)}`));
     if (s.shortOf)
         lines.push(line(`Began ${num(Math.abs(s.shortOf))} XP ${s.shortOf > 0 ? 'below' : 'above'} the best run`));
     return h('div', { class: 'split-here' }, ...lines);
@@ -286,6 +287,7 @@ const shape = (v: PaceView) =>
         s.id,
         s.state,
         s.basis,
+        s.here && s.behind - s.here.behind,
         s.here?.projected && Math.round(s.here.projected / 100),
         s.levels,
         s.legs.map(r => [r.leg, r.state, r.tries]),
