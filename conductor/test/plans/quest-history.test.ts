@@ -26,7 +26,6 @@ const WITHOUT_JOURNAL: Record<string, string> = {
     'demon-slayer': UNSETTLED,
     'dragon-slayer': UNSETTLED,
     'dwarf-cannon': UNSETTLED,
-    'fremennik-trials': UNSETTLED,
     'gertrudes-cat': UNSETTLED,
     'monks-friend': UNSETTLED,
     'scorpion-catcher': UNSETTLED,
