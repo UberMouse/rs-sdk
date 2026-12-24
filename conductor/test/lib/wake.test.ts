@@ -9,12 +9,14 @@ import {
     claimWakeTarget,
     HOSTED,
     type Inbox,
+    type Owner,
     ownSession,
     readOwed,
     runFor,
     setWakeTarget,
     wake,
     Waker,
+    wakeOwner,
     wakeTarget,
     writeOwed,
 } from '../../tools/lib/wake';
@@ -162,6 +164,41 @@ describe('sending', () => {
         expect(await wake(SESSION, 'b', 'text', b.call)).toBeNull();
         expect(b.asked.at(-1)!.join(' ')).toContain('swarm say text --to Conductor --thread t --as Run of b');
     });
+    const two = JSON.stringify({
+        thread_id: 't',
+        swarm: {
+            members: [
+                { session: 's1', name: 'Conductor' },
+                { session: 's1~2', name: 'ShopWatch' },
+            ],
+        },
+    });
+    const toldBy = async (owner: Owner) => {
+        const b = box({ 'swarm status': two, 'swarm join': '', 'swarm say': '' });
+        expect(await wake(SESSION, 'b', 'text', b.call, owner)).toBeNull();
+        return b.asked.filter(a => a[1] === 'say').map(a => `${a[4]}: ${a[2]}`);
+    };
+    test('trouble goes to the agent that has the run and to the session, what is none to the agent alone', async () => {
+        expect(await toldBy({ name: 'ShopWatch' })).toEqual([
+            'ShopWatch: text',
+            'Conductor: (ShopWatch has this bot and was told) text',
+        ]);
+        expect(await toldBy({ name: 'ShopWatch', quiet: true })).toEqual(['ShopWatch: text']);
+    });
+    test('what the owner took is sent, also where the session does not take its copy', async () => {
+        const b = box({ 'swarm status': two, 'swarm join': '', 'swarm say': '' });
+        const call: typeof b.call = async args =>
+            args[1] === 'say' && args[4] === 'Conductor'
+                ? (b.asked.push(args), { ok: false, why: 'full' })
+                : b.call(args);
+        expect(await wake(SESSION, 'b', 'text', call, { name: 'ShopWatch' })).toBeNull();
+        expect(b.asked.filter(a => a[1] === 'say').map(a => a[4])).toEqual(['ShopWatch', 'Conductor']);
+        expect(b.asked.at(-1)!.slice(0, 2)).toEqual(['agents', 'message']);
+    });
+    test('an owner who has left, or is the session itself, leaves the session', async () => {
+        expect(await toldBy({ name: 'Gone' })).toEqual(['Conductor: text']);
+        expect(await toldBy({ name: 'Conductor' })).toEqual(['Conductor: text']);
+    });
     test('outside a swarm, or where that is refused, it goes to the session itself', async () => {
         const boxes: Record<string, string>[] = [
             {},
@@ -183,6 +220,9 @@ describe('sending', () => {
         setWakeTarget(d, 'claude-code:a');
         setWakeTarget(d, 'claude-code:b');
         expect(wakeTarget(d)).toBe('claude-code:b');
+        expect(wakeOwner(d)).toBeNull();
+        setWakeTarget(d, 'claude-code:b', 'ShopWatch');
+        expect([wakeTarget(d), wakeOwner(d)]).toEqual(['claude-code:b', 'ShopWatch']);
     });
     test('a run no session starts wakes nobody, but for the supervisor its host starts', () => {
         const d = mkdtempSync(join(tmpdir(), 'wake-'));

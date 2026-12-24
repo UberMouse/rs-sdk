@@ -122,9 +122,10 @@ export interface PlanView {
      * What the route says of the coins, pack and bank together (lib/purse.ts reads it): `need` is what the leg asks at
      * its start, `keep` what the legs after it still need up to the next one that earns. Fixed for a leg run; both 0
      * outside a route. `ahead` is all that it and the legs after it may take, at emptied shelves (lib/pack-worth.ts):
-     * absent outside a route, where nobody knows.
+     * absent outside a route, where nobody knows. `upTo`: a leg that earns is played out of its turn, for another that
+     * lacks coins, and ends once this much is owned (lib/route-choice.ts).
      */
-    purse: { need: number; keep: number; ahead?: number };
+    purse: { need: number; keep: number; ahead?: number; upTo?: number };
     /** Whether the quest tab shows the quest started (yellow); throws on an unknown id, as `quest` does. */
     questStarted(id: string): boolean;
     /**
@@ -409,6 +410,13 @@ export interface PlanDef {
      * refuse: `false` where a cast would undo the work. Absent, a plan run by itself walks.
      */
     spells?: SpellLeave;
+    /**
+     * Below half its Hitpoints at a bank it stands at, the bot eats up from the bank before the next phase (lib/plan/feed.ts),
+     * whatever food lies there but `reservedFood` and what `bankNeeds` ask for. A plan whose phases count ticks or food (a
+     * quest's) says how low is low enough, as a share of its Hitpoints (`below`; else half), and one that asks for more food than
+     * its `bankNeeds` what must stay in the pack and the bank. Before a fetch that leaves it no food to spare it rests.
+     */
+    healAtBank?: true | { below?: number; leave: PlanNeed[] | ((v: PlanView) => PlanNeed[]) };
     /**
      * The dangerous stretches its walks may go through (lib/way.ts): every phase run prays through them and eats up before
      * them, in or out.

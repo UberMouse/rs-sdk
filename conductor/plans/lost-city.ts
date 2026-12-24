@@ -56,6 +56,7 @@ import {
     who,
     worn,
 } from '@conductor/plans/lib/quest-steps';
+import { fishLeft, healsAfterDeath, toHeal } from '@conductor/plans/lib/after-death';
 import { near, nearNpc } from '@conductor/plans/lib/view';
 import items from '@conductor/tasks/items';
 
@@ -283,6 +284,7 @@ export default questSteps(ID, {
         'Woodcutting 36, Crafting 31': v => v.level('Woodcutting') >= 36 && v.level('Crafting') >= 31,
     },
     fails: { retry: 3 },
+    healAtBank: healsAfterDeath([fishLeft(14, MIN_FOOD)]),
     kit: [{ item: /^knife$/i, label: 'Knife' }],
     // The quest tab, the story markers and the Dramen items; chopping and walking cycles do not count.
     progress: v =>
@@ -296,6 +298,7 @@ export default questSteps(ID, {
         ].join('|'),
     steps: [
         ...outOfWild,
+        raw(toHeal),
         // --- the end: staff on, through the shed door ---
         open('enter-shed', 'Door', [3202, 3171], [wornStaff, mainland], { on: [3202, 3169] }),
         wear('wear-staff', [STAFF], [STAFF, not(wornStaff), mainland], { retry: 2 }),

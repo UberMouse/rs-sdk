@@ -171,32 +171,15 @@ export const ranRow = (name: string, spec: LegSpec, r: PlanResult, ticks: number
     ...(r.floorCheck && { floorCheck: r.floorCheck }),
     ...(r.code !== undefined && { code: r.code }),
 });
-/** The ends no leg caused and no new start mends (a gateway: only an edit of bot.env does): nothing is played on. */
-export const ENDS_FOR_GOOD: readonly string[] = [
-    'ironman-lost',
-    'ironman-at-risk',
-    'xp-rate',
-    'gateway',
-] satisfies RouteStopKind[];
+export { DEATHS_CODE, ENDS_FOR_GOOD, FAILED_IN_A_ROW_CODE, NO_ANSWER_CODES, STATUS_IN_DOUBT_CODE } from './run-codes';
 
 export const RESUME = 'rerun the same command';
 /** What the RESULT says to do after a `repeat-failure`: the command as it is would fail the same way again. */
 export const REPEAT_RESUME =
     'do not rerun the same command unchanged: fix the plan or task (a changed file gets a fresh try), or rerun with --retry';
 
-/**
- * The stop code of a `--go-on` route that deaths ended: ROUTE_DEATHS of them since somebody looked, or fewer and no leg
- * left that they do not hold back.
- */
-export const DEATHS_CODE = 'deaths';
-/** The stop code of a `--go-on` route ended by FAILED_IN_A_ROW with legs still to play. */
-export const FAILED_IN_A_ROW_CODE = 'failed-in-a-row';
 /** The stop code of a `--go-on` route ended because the client stopped or left. */
 export const CLIENT_GONE_CODE = 'client-gone';
-/** The stop code of a leg that could not buy as the server did not say what earlier purchases saved: no fault of the leg. */
-export const STATUS_IN_DOUBT_CODE = 'status-in-doubt';
-/** The stops only the server can end, by an answer it does not give now: a new start is worth little for a while. */
-export const NO_ANSWER_CODES: readonly string[] = [STATUS_IN_DOUBT_CODE, 'ironman-not-live' satisfies RouteStopKind];
 /** What a run says that found no way from where the bot stood: the walk's `no-path` and `no-connector`, and no bank to walk to. */
 const NO_WAY = /\bNo path to \(|\bNo connector from level /;
 /** Of those the one that is the leg's own fault, a wrong target: no path leads to it from anywhere. */

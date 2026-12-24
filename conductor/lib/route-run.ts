@@ -20,7 +20,7 @@ import { lacksText, refillMs, RESTOCK_CODE, RESTOCK_TRIES, type RestockBook } fr
 import { effectivePlan, type Leg, type LegSpec, type PrepLeg, type RouteDef, taskLegPlan } from './route';
 import type { RouteBankOpen } from './route-bank';
 import { type LegChoice, legChoice, type WaitingLeg } from './route-choice';
-import { coinsAhead, pursePlanned, untilOf } from './route-coins';
+import { coinsAhead, ownedCoins, pursePlanned, untilOf } from './route-coins';
 import { type GoOn, type LegEnd, playOn } from './route-go-on';
 import { isQuest, midQuest } from './route-needs';
 import {
@@ -522,7 +522,8 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
 
         const row = ranRow(name, lr.leg, r, ticks);
         const goalMet = r.status === 'done' && v ? known(lr.leg.until, v) : undefined;
-        if (goalMet !== undefined) row.goalMet = goalMet;
+        // one played for another leg's coins is not to meet it
+        if (goalMet !== undefined && (goalMet || purse.upTo === undefined)) row.goalMet = goalMet;
         rows.push(row);
         for (const w of r.watchdog ?? []) watchdog.push(`${name}: ${w}`);
         try {
@@ -659,7 +660,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
     /** Plays one leg (playToEnd); an XP rate found wrong in it, or a purchase too risky, ends the route however it ended. */
     async function playLeg(leg: Leg): Promise<LegEnd> {
         flatShorts = 0;
-        going = { ran: false, died: false, unfit: false, misplaced: false, relogs: false };
+        going = { ran: false, died: false, unfit: false, misplaced: false, relogs: false, earned: false };
         ironman?.legStarts();
         const stop = await playToEnd(leg);
         const end = (as: RouteResult | null): LegEnd => ({ ...going, stop: as });
@@ -698,14 +699,19 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             if (noBank) return noBank;
         }
         const untilWhat = `leg "${leg.name}" until`;
-        const start = await judge(leg.name, untilOf(pending, leg), untilWhat);
+        const start = await judge(leg.name, untilOf(pending, leg, choice?.isBehind), untilWhat);
         if ('stop' in start) return start.stop;
         lastTick = start.view.state.tick;
         if (start.met) {
             rows.push(skippedRow(leg, UNTIL_MET));
             return null;
         }
-        purse = { ...pursePlanned(pending, leg, start.view), ahead: coinsAhead(pending, leg, start.view) };
+        purse = {
+            ...pursePlanned(pending, leg, start.view, choice?.isBehind),
+            ahead: coinsAhead(pending, leg, start.view),
+        };
+        const upTo = choice?.upTo;
+        if (upTo !== undefined) purse.upTo = upTo;
         await saveBefore(leg.name, index);
         const killedMeanwhile = killedAt(leg);
         if (killedMeanwhile) return killedMeanwhile;
@@ -734,7 +740,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             if (died && (restarts-- <= 0 || (deaths && (deaths.count >= ROUTE_DEATHS || deaths.refuses(leg.name)))))
                 break;
             // the death may have taken what the leg was for (the ghasts' pouch), or what its preps brought: all asked again
-            const still = await judge(leg.name, untilOf(pending, leg), untilWhat);
+            const still = await judge(leg.name, untilOf(pending, leg, choice?.isBehind), untilWhat);
             if ('stop' in still) return still.stop;
             if (still.met) return metAfterDeath(lr, ran.r, index);
             for (const prep of leg.prep ?? []) {
@@ -754,7 +760,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             leg.restartsOnDeath &&
             ran.r.code === 'died' &&
             !killed() &&
-            known(untilOf(pending, leg), readView()) === true
+            known(untilOf(pending, leg, choice?.isBehind), readView()) === true
         )
             return metAfterDeath(lr, ran.r, index);
         const { r, failure, unjudged, restock } = ran;
@@ -772,6 +778,8 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
         const end = await judge(leg.name, leg.until, untilWhat);
         if ('stop' in end) return end.stop;
         if (end.met || passes(leg, r)) return null;
+        going.earned = upTo !== undefined && ownedCoins(end.view) >= upTo;
+        if (going.earned) return null;
         if (leg.enough) {
             const part = await judge(leg.name, leg.enough, `leg "${leg.name}" enough`);
             if ('stop' in part) return part.stop;
@@ -890,6 +898,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
                 killed,
                 stopsReached: () => typeof stopsNow(readState()) === 'string',
                 failuresKept: failures.isKept,
+                readBank: openBank,
                 allDone,
                 noneLeft,
                 result,

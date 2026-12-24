@@ -87,6 +87,7 @@ import {
     poisonOnly,
     poisonPin,
 } from './poison';
+import { entersShunned, isShunned } from './shunned';
 import type { TaskResult } from './task';
 import { settleCombatFlags } from './combat-flag';
 import { chebyshev, countItems, errMessage, findSkill, INVENTORY_SLOTS, TICK_MS } from './util';
@@ -326,6 +327,8 @@ export function fleeDestinations(s: BotWorldState, safe: SafeSpot | null, foe: P
     const hereWild = wildernessLevel(p.level, here.x, here.z);
     const allowed = (d: Point) => {
         const w = wildernessLevel(p.level, d.x, d.z);
+        // Nor among worse monsters than the ones it gets away from.
+        if (isShunned(p.level, d) && !isShunned(p.level, here)) return false;
         return hereWild === 0 ? w === 0 : w < hereWild;
     };
     const awayX = foe ? here.x - foe.x : 0;
@@ -576,7 +579,9 @@ export function* epilogue(
     const closed = new Set<string>();
     /**
      * The tile to walk for `goal`: itself when the route reaches it, else where the route stops short, if that is still a
-     * way off and farther from the foe; null for neither. It takes no tick.
+     * way off and farther from the foe; null for neither, and for a route that enters shunned ground: there wait worse
+     * monsters than the ones it gets away from, and with a tile among them for its destination no walk goes round. It takes
+     * no tick.
      */
     const wayTo = (goal: Point): Point | null => {
         const s = ctx.state();
@@ -585,7 +590,8 @@ export function* epilogue(
         if (!p || closed.has(key)) return null;
         const here = { x: p.worldX, z: p.worldZ };
         const route = paths.findPath({ ...here, level: p.level }, goal, []);
-        const end = route.success ? route.waypoints.at(-1) : undefined;
+        const open = route.success && !entersShunned(p.level, here, route.waypoints);
+        const end = open ? route.waypoints.at(-1) : undefined;
         if (end && chebyshev(end, goal) <= FLEE_TOLERANCE) return goal;
         closed.add(key);
         const foe = foeOf(s);

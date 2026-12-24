@@ -74,9 +74,11 @@ const fit = (v: PlanView) => foodCount(v.state) > 0 || v.hp.current > v.hp.max /
  * a block. The crawlers' own Unicorn horn dust is brewed first (`cureBrewable`), but it comes only with the crawlers. Of the 10.5 doses
  * a block wants, 6.1, 3.5, 1.4, 0.7 and 0.2 stay open with 0 to 4 bought (40,000 modelled blocks). A dose saves some 66 ticks
  * of food and trips (an 84-kill task with three vials against one, 2026-12-23), a vial costs 25 of coins: the third pays, the fourth only
- * just gets its price back. No other shop sells it.
+ * just gets its price back. So the route earns the coins for three; a purse that has more over buys up to five, as a walk poisoned
+ * without a cure costs some 31 Hitpoints (33 walks, 2026-12-24). No other shop sells it, and nothing waits for the shelf.
  */
-export const CURES = 3;
+export const CURES = 5;
+const CURES_EARNED = 3;
 // Jiminua charges floor(value * (1500 + 20 * missing) / 1000). Budget at zero stock.
 const CURE_PRICE = 489;
 const VIAL_PRICE = 5;
@@ -87,19 +89,20 @@ const VIAL_PRICE = 5;
 export const EARLY_VIALS = 20;
 const SLOTS_LEFT = 2;
 export const FERRIES = 2 * FARE;
-export const JUNGLE_COINS = CURES * CURE_PRICE + VIAL_PRICE + FERRIES;
+export const JUNGLE_COINS = CURES_EARNED * CURE_PRICE + VIAL_PRICE + FERRIES;
 const cures = inv(/^Antipoison\(3\)$/i);
 const shopping = (v: PlanView) => {
     const spend = v.inv('Coins') - FARE;
     const vial = owned(v, 'Vial of water') === 0 && spend >= VIAL_PRICE;
-    const cure = cures.none(v) && spend >= CURES * CURE_PRICE + (vial ? VIAL_PRICE : 0);
-    const coins = spend - (cure ? CURES * CURE_PRICE : 0);
-    const room = v.free - (cure ? CURES : 0) - SLOTS_LEFT;
+    const paid = Math.floor((spend - (vial ? VIAL_PRICE : 0)) / CURE_PRICE);
+    const cure = cures.none(v) ? Math.max(0, Math.min(CURES, paid, v.free - (vial ? 1 : 0))) : 0;
+    const coins = spend - cure * CURE_PRICE;
+    const room = v.free - cure - SLOTS_LEFT;
     const vials = Math.max(1, Math.min(EARLY_VIALS, room, Math.floor(coins / VIAL_PRICE)));
     const buy = [];
-    // First: three cures can fill the pack, and a cure over its price ends the visit.
+    // First: the cures can fill the pack, and a cure over its price ends the visit.
     if (vial) buy.push({ item: 'Vial of water', count: vials, minCount: 0, maxUnitPrice: VIAL_PRICE });
-    if (cure) buy.push({ item: 'Antipoison(3)', count: CURES, minCount: 0, maxUnitPrice: CURE_PRICE });
+    if (cure) buy.push({ item: 'Antipoison(3)', count: cure, minCount: 0, maxUnitPrice: CURE_PRICE });
     return { npc: 'Jiminua', at: { x: 2767, z: 3122 }, buy };
 };
 

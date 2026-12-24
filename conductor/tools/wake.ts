@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { runsDir } from '../lib/run-cli';
 import { pidAlive, readCmdline } from '../lib/run-logs';
 import { fail, parseCli } from '../lib/util';
-import { cannotWake, ownSession, setWakeTarget, wake, wakeTarget } from './lib/wake';
+import { cannotWake, ownSession, setWakeTarget, wake, wakeOwner, wakeTarget } from './lib/wake';
 
 const usage = 'usage: bun conductor/tools/wake.ts <bot> [--show]';
 const { values, positionals } = parseCli({ show: { type: 'boolean' } }, usage);
@@ -45,7 +45,7 @@ if (refused)
     fail(
         `nothing is changed: ${refused}. Stop the supervisor and start it again from this session, or run the bot under tools/run-host.ts`,
     );
-setWakeTarget(dir, session);
+setWakeTarget(dir, session, wakeOwner(dir));
 const why = await wake(session, bot, `Findings of the run of ${bot} come to you from now on. Nothing to do.`);
 if (why) fail(`written, but the message was not taken: ${why}`);
 console.log(`${session} is woken by the run of ${bot}`);

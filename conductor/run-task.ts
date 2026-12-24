@@ -91,7 +91,7 @@ import { recordThefts, theftRecordPath } from './lib/theft-memory';
 import { type BankRecorder, bankRecordPath, bankUnnoted, mayBlameBank, recordBank } from './lib/bank-record';
 import { type RestockBook, restockBook, restocksPath } from './lib/restock';
 import { paceRecordPath, paceStore } from './lib/pace-record';
-import { type CrowdFeed, crowdFeed, worldFeedPath } from './lib/crowd-feed';
+import { ASK_EVERY_MS, type CrowdFeed, crowdFeed, feedIsKept, worldFeedPath } from './lib/crowd-feed';
 import { GainWatch } from './lib/gain-watch';
 import { deathBook, deathsPath, markLooked, takeReload } from './lib/deaths';
 import { ironmanWatch, readIronmanStatus } from './lib/ironman-status';
@@ -812,18 +812,27 @@ const startWorldFeed = (): CrowdFeed | undefined => {
     if (given === 'off') return undefined;
     if (given) return crowdFeed({ path: given, server: env.server ?? '', withSelf: false });
     if (isLocalServer(env.server)) return undefined;
-    try {
-        Bun.spawn([process.execPath, join(REPO_ROOT, 'conductor/tools/world-feed.ts'), botName], {
-            stdin: 'pipe',
-            // stdout ends with the RESULT line
-            stdout: 'ignore',
-            stderr: 'inherit',
-        }).unref();
-    } catch (e) {
-        warn(`world feed not started: ${errMessage(e)}`);
-        return undefined;
-    }
-    return crowdFeed({ path: worldFeedPath(env.server), server: env.server, withSelf: true });
+    const { server } = env;
+    const path = worldFeedPath(server);
+    let feed: Bun.Subprocess | undefined;
+    /** One feed does for all the bots here: this run starts its own only while no other's is at work. */
+    const keep = () => {
+        if ((feed && feed.exitCode === null && feed.signalCode === null) || feedIsKept(path, server)) return;
+        try {
+            feed = Bun.spawn([process.execPath, join(REPO_ROOT, 'conductor/tools/world-feed.ts'), botName], {
+                stdin: 'pipe',
+                // stdout ends with the RESULT line
+                stdout: 'ignore',
+                stderr: 'inherit',
+            });
+            feed.unref();
+        } catch (e) {
+            warn(`world feed not started: ${errMessage(e)}`);
+        }
+    };
+    keep();
+    setInterval(keep, ASK_EVERY_MS).unref();
+    return crowdFeed({ path, server, withSelf: true });
 };
 let crowds: CrowdFeed | undefined;
 
