@@ -2,9 +2,12 @@
 // and what a later leg spends does not send the account back to an earlier one.
 import { describe, expect, test } from 'bun:test';
 import { REPO_ROOT } from '../lib/env';
-import { nextLeg } from '../lib/route-start';
+import { planView } from '../lib/plan/view';
+import { nextLeg, routeReadsBank } from '../lib/route-start';
 import { routeView } from '../lib/route-view';
 import { lintRoute, loadRoute, loadRoutePlans } from '../lib/run-cli';
+import waterfallRush from '../plans/waterfall-rush';
+import { ended } from './view';
 import { type World, world } from './world';
 
 const { def: route } = await loadRoute('ironman-opening', REPO_ROOT);
@@ -28,4 +31,56 @@ describe('ironman-opening', () => {
         expect(legAt(waterfall.skill('Thieving', 57))).toBe('knights-99');
         expect(legAt(waterfall.skill('Thieving', 99))).toBeUndefined();
     });
+});
+
+// hostr1, 2026-12-24: killed in the Restless Ghost with 12 coins, the route opened a bank behind the Al Kharid gate (10
+// coins) before it went on, and the Waterfall plan then refused its start for good: nothing earned coins any more.
+describe('a restart in the opening', async () => {
+    const { def: start } = await loadRoute('ironman-1-start', REPO_ROOT);
+    const KIT: Record<string, number> = { 'Air rune': 6, 'Water rune': 6, 'Earth rune': 4 };
+    const fresh = (coins: number, thieving: number, prayer: number, at = { x: 3222, z: 3218 }) =>
+        Object.entries({ ...KIT, Coins: coins }).reduce(
+            (w, [name, n], i) => (n > 0 ? w.inv(name, n, { id: 10 + i }) : w),
+            ['Attack', 'Strength']
+                .reduce((w, s) => w.skill(s, 1), world().player({ at }))
+                .skill('Thieving', thieving)
+                .skill('Prayer', prayer),
+        );
+    const LEGS = [
+        ['first-coins', 1, 1],
+        ['restless-ghost', 5, 1],
+        ['waterfall-rush', 5, 47],
+    ] as const;
+    const cases = LEGS.flatMap(l => [0, 5, 12].flatMap(pack => [0, 17, 25].map(bank => [...l, pack, bank] as const)));
+
+    test.each(cases)(
+        'in %s (Thieving %i, Prayer %i) with %i coins held and %i banked goes on',
+        (leg, thieving, prayer, pack, bank) => {
+            const view = routeView(fresh(pack, thieving, prayer).build(), null);
+            const first = nextLeg(start.legs, view).pending[0]!.name;
+            // the Men again while that is a few picks; past the Restless Ghost the Waterfall plan sees to its own
+            expect(first).toBe(leg === 'restless-ghost' && pack < 12 ? 'first-coins' : leg);
+            // no walk to a bank, so no toll, before that leg
+            expect(routeReadsBank(start, view)).toBe(false);
+
+            expect(waterfallRush.needs).toBeUndefined();
+            const afterBank = (coins: number) =>
+                planView(fresh(coins, 5, 47, { x: 3092, z: 3246 }).build(), {
+                    def: waterfallRush,
+                    summaries: new Map(waterfallRush.phases.map(p => [p.name, ended(p.name === 'start-bank' ? 1 : 0)])),
+                    last: null,
+                    bank: null,
+                    journal: { text: () => undefined, age: () => undefined },
+                    slayer: undefined,
+                    counted: new Map(),
+                });
+            const next = (coins: number) => waterfallRush.phases.find(p => !p.when || p.when(afterBank(coins)))?.name;
+            const owned = (first === 'first-coins' ? 12 : pack) + bank;
+            // Ned's rope is 15 coins and Betty's two Earth runes 8
+            expect(next(owned)).toBe(owned < 23 ? 'start-coins' : 'rope');
+            const men = waterfallRush.phases.find(p => p.name === 'start-coins')!;
+            expect([22, 23].map(c => men.until!(afterBank(c)))).toEqual([false, true]);
+            expect(next(23)).toBe('rope');
+        },
+    );
 });

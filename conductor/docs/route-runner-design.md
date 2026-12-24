@@ -42,6 +42,9 @@ export default defineRoute({
       itself): while pack and bank hold less than the leg's coins plus those of the legs up to the next earner, it earns the
       difference from the nearest Man (up to 100) or the Knights of Ardougne. A death in a leg that `restartsOnDeath` asks again.
     - `refills: true` marks an earner (`knights-99`, `opening-coins`, `knight-coins`, `rc-coins`): the count of the legs before it ends there.
+    - With `--go-on` an earner whose turn comes while an earlier leg lacks only coins earns the least sum that lets one such leg go, and
+      `EARN_MARGIN` more (`v.purse.upTo`), and stays open. Each leg sends the route to earn once a process. `topsUp: <leg>` names
+      the later leg that pays the same coins: while that one can still come, the earner is not played for its own goal with a leg put off.
     - The plan reads both as `v.purse` (`{ need, keep }`, 0 outside a route). `spendable(v)` and `owedCoins(v, cost)`
       (`lib/purse.ts`) are what it may pay and what it lacks with the later legs' coins kept.
     - With `--go-on` a leg waits for a blocked earner only while it lacks its amount beside what the legs before it state;

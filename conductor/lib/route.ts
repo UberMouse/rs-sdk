@@ -67,6 +67,11 @@ export interface Leg extends LegSpec {
      */
     refills?: true;
     /**
+     * The earlier leg whose pay this one, which `refills`, only makes up what is left short of: `--go-on` does not play it
+     * for its own goal while that one can still come (lib/route-choice.ts).
+     */
+    topsUp?: string;
+    /**
      * The skills the leg trains, where its plan's goal and tasks do not say (lib/route-needs.ts trained): XP a quest
      * rewards, or a plan without a goal. `--go-on` holds later legs back for these.
      */

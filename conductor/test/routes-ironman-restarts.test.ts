@@ -281,7 +281,6 @@ const AFTER_DEATH: Record<string, string> = {
     'opening-coins': "the coins of the Knight's Sword and the yews",
     'yew-kit': 'the axe and the runes',
     'plague-kit': 'the Rope and the Snape grass',
-    'knight-coins': 'the coins of the next purchase',
     'silver-bar': 'the sickle',
     'ghast-arrows': 'the arrows',
     'guild-runes': 'the runes',
