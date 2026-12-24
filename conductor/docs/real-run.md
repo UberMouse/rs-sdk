@@ -206,7 +206,7 @@ Read from the import closure of `run-task.ts`, `supervise.ts` and every task, ro
 | `/status` (supervisor, lease check, log-out, tick length)          | asked of the bot's own gateway (`gatewayOrigin`), never of the game server                                                   |
 | Save before each leg (management port)                             | skipped: no replay, shadow or load of a leg from this run                                                                    |
 | `save.ts`, `load.ts`, `shadow.ts`, `library.ts`, `supply-audit.ts` | no use; the route does not call them                                                                                         |
-| Playtime                                                           | in the `.sav` only. Here: the `ticks` of the `LEG` lines, which miss logins and the waits between runs                       |
+| Playtime                                                           | in the `.sav`; the server's `/api/hiscores?ironman=1&player=<name>&limit=1` shows it as of the last level it took in. Here: the `ticks` of the `LEG` lines, which miss logins, waits between runs and stopped tries                       |
 | Iron Man status (`/api/ironman`)                                   | asked of the game server. An answer from its database, given while the bot is logged out, counts as none: `ironman-not-live` |
 | World panel of `plan-view.ts`                                      | empty unless the server has its feed on                                                                                      |
 | Players at the Slayer spots (`tools/world-feed.ts`)                | counted beside the run from the server's own map page, one request a minute; `RS_WORLD_FEED=off` runs without                |
@@ -221,6 +221,12 @@ Every death is a ping: leg, tile, what hit last, what was lost; one that came wh
 supervisor logs the bot out and waits (`waiting for changed code or a route-reload`). See to the bot's gear and what killed it,
 then change the code or make `conductor/runs/<name>/route-reload`; a run that was stopped is started with `run-host.ts start <name> --looked`, which
 holds for that one start.
+
+**After a player's kill the bot stands in Lumbridge with 1 HP** (the server's `death.rs2`) and no food. Builds without `healsAfterDeath` in
+`goutweed-potions` then rest up to half of its HP, about 100 ticks a Hitpoint, with food in the bank `[run]`. Feed it by hand: stop the
+supervisor by its pid, start the client, then `run-task.ts <name> bank` with Draynor's `area` {x:3092,z:3243,radius:3} and
+`withdraw` Tuna (a bank run that withdraws walks on at low HP), then `eat` with `to` 1, then the supervisor again. A Jail guard in sight makes
+each of these runs log the bot out at its end: start the client again before the next one. This took about 1.5 minutes.
 
 ## What differs from our own server
 
@@ -244,4 +250,7 @@ holds for that one start.
   socket's `rtt`), and a state that comes 50 ms late already costs a tick: of 672 beats of 3-tick fishing 365 were handled on time.
   Fishing 75 to 85 gave 171 XP a tick, against 286 on our own server. Beats now go
   out half a tick after the state (`Driver.midTick`) [run]: 95 of 100 harpoon cycles then rolled, against 59 before. About 2 states in 100 come more than 110 ms late, none of 12,225 more than 330 ms.
+- `[run]` The White berry walk of Herblore was the bot's second death: a player froze it at (3048,3642), Wilderness level 16, and killed it on
+  the way out, 7 Swordfish eaten. In five looks over four minutes two to five players were between there and the berries. That run ended
+  Herblore without berries (`NO_BERRIES` 0 in `goutweed-potions`): the banked herbs were enough for 99.
 - The server's own words (README): a bot-only world, no manual play, no promise that accounts last.
