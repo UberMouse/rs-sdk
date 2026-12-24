@@ -469,6 +469,7 @@ export default defineRoute({
             name: 'buy-dragon-dagger',
             plan: 'buy-dragon-dagger',
             coins: MELEE_WEAPON.coins,
+            waits: 2, // the third look takes the longsword beside it: put off here, the leg has paid the door man's Diamond for nothing
             prep: [
                 {
                     // the way into Zanaris: a death on the way there takes those Lost City cut

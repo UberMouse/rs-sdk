@@ -67,8 +67,12 @@ export function resumed(
         state.prayers = { ...state.prayers, activePrayers: Array.from({ length: 18 }, (_, i) => i === prayer) };
     if (levelUp)
         state.dialog = { ...state.dialog, isOpen: true, text: 'Congratulations, you just advanced a thieving level.' };
+    const counted = plan.phases
+        .filter(p => ran.includes(p.name))
+        .flatMap(p => p.counts?.({ status: 'done' } as never, {} as never) ?? []);
     const v = planView(state, {
         def: plan,
+        counted: new Map(counted.map(name => [name, 1])),
         summaries: new Map(
             plan.phases.map(({ name }) => {
                 const did = name === 'journal-read' ? reads : ran.includes(name) ? 1 : 0;

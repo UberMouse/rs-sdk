@@ -38,7 +38,7 @@ import {
     GOUTWEED_EATEN,
 } from '@conductor/plans/lib/ironman';
 import { poisonWanted } from '@conductor/plans/poison-dagger';
-import { amuletWanted } from '@conductor/plans/power-amulet';
+import { amuletBegun, amuletWanted } from '@conductor/plans/power-amulet';
 import bank from '@conductor/tasks/bank';
 
 /** Under half the block's food a restart buys it full again: what is left would not last to 99. */
@@ -154,12 +154,14 @@ export default defineRoute({
             prep: [runeKit],
             // Wanted only while the pieces are owned: the fights go on without it.
             until: v => slayerDone(v) || !amuletWanted(v),
-            enough: () => true, // no mould at Dommik's
+            enough: v => !amuletBegun(v), // no mould at Dommik's
+            once: { errand: 'power-amulet' }, // he is asked once: 400 ticks a look
             maxTicks: 6_000, // the Cosmic rune is a 5/128 drop: about 900 on average
         },
         {
             name: 'slayer-99',
             plan: 'slayer-chaeldar',
+            wants: ['no-kit'], // played again once slayer-supplies has the Rope and the pass for its Kalphite task
             spends: 43_000,
             // its herbs are what part 9 brews, and its bones are buried before the Bone Yard tops Prayer up
             trains: ['Slayer', 'Attack', 'Strength', 'Defence', 'Hitpoints', 'Herblore', 'Prayer'],

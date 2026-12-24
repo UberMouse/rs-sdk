@@ -21,11 +21,11 @@ interface Opts {
     unseen?: boolean;
     worn?: string[];
     at?: { x: number; z: number };
-    /** Runs of `buy-staff`, and whether the leg may still wait logged out. */
+    /** Looks at the Guild's staves, and whether the leg may still wait logged out. */
     asked?: number;
     waitsOut?: boolean;
     /** XP short of 99. */
-    short?: { Magic?: number; Smithing?: number };
+    short?: { Magic?: number; Smithing?: number; Slayer?: number };
 }
 function view({
     inv = {},
@@ -51,6 +51,7 @@ function view({
         },
         waitsOut,
         runs: () => asked,
+        count: () => asked,
         inv: withIntents(held),
         held: withIntents(n => held(n) + (worn.includes(n) ? 1 : 0)),
         questDone: () => false,
@@ -248,6 +249,13 @@ describe('khazard-platebodies: a Hammer or Staff of fire no bank holds', () => {
         const bought = { inv: { 'Staff of fire': 1, Coins: 500 }, worn: [], at: GUILD };
         expect(phaseOf(bought)).toBe('wield-fire');
         expect(phaseOf({ ...bought, inv: { Coins: 500 }, worn: ['Staff of fire'] })).toBe('to-mine');
+    });
+    test('with nothing but Magic left on the route it waits little for the staff: it is asked for again and again', () => {
+        const at = { worn: [], inv: { Coins: 2000 }, bank: {}, at: GUILD };
+        const patience = (short: Opts['short']) =>
+            (paramsOf('buy-staff', { ...at, short }) as { patience: number }).patience;
+        expect([patience({}), patience({ Slayer: 0 }), patience({ Smithing: 0 })]).toEqual([1_050, 1_050, 1_050]);
+        expect(patience({ Slayer: 0, Smithing: 0 })).toBe(100);
     });
     test('the hammer is bought by the mine', () => {
         const lost = { inv: { Hammer: 0 }, bank: { Coins: 50_000 }, at: BANK };

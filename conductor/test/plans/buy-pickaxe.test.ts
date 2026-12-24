@@ -20,7 +20,8 @@ const view = (o: { held?: [string, number][]; bank?: Record<string, number>; coi
             .build(),
         {
             def: plan,
-            summaries: new Map(plan.phases.map(p => [p.name, ended(p.name === 'rune' && o.asked ? 1 : 0)])),
+            summaries: new Map(plan.phases.map(p => [p.name, ended(p.name === 'rune' ? 1 : 0)])),
+            counted: new Map(o.asked ? [['rune', 1]] : []),
             last: null,
             bank: new Map(Object.entries({ Coins: 60_000, ...o.bank })),
             journal: { text: () => null, age: () => null } as never,
@@ -42,6 +43,11 @@ describe('buy-pickaxe', () => {
         expect(plan.until!(view({ asked: true }))).toBe(false);
         expect(plan.until!(view({ asked: true, held: [ADAMANT] }))).toBe(true);
         expect(plan.until!(view({ asked: true, bank: { 'Adamant pickaxe': 1 } }))).toBe(true);
+    });
+    test('a walk to him that failed does not settle for the Adamant one', () => {
+        const v = view({ held: [ADAMANT], asked: false });
+        expect(v.runs('rune')).toBe(1);
+        expect([plan.until!(v), next(v)]).toEqual([false, 'rune']);
     });
     test('an account with the Adamant one still asks for the Rune one', () => {
         const v = view({ held: [ADAMANT] });

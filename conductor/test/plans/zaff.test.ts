@@ -21,6 +21,7 @@ const view = (
         held: (item: string) => (held[item] ?? 0) + (worn[item] ?? 0),
         bank: (item: string) => held[`bank:${item}`] ?? 0,
         runs: (phase: string) => ran[phase] ?? 0,
+        count: (phase: string) => ran[phase] ?? 0,
     }) as unknown as PlanView;
 const first = (v: PlanView, plan = air) => plan.phases.find(p => !p.when || p.when(v))?.name;
 
@@ -75,6 +76,17 @@ describe('zaff-fire and zaff-air', () => {
         expect(fireDone(600, { zaff: 1 })).toBe(false);
         expect(fireDone(600, { zaff: 1, 'fire-runes': 1 })).toBe(true);
         expect(fireDone(8, { zaff: 1, 'fire-runes': 1 })).toBe(false);
+    });
+
+    test('a walk that failed is no empty shelf: the fire one goes to Zaff again', () => {
+        const failed = { ...view({ 'Fire rune': 5 * YEW_BOWS }, { zaff: 1 }), count: () => 0 };
+        expect([fire.until!(failed), first(failed, fire)]).toEqual([false, 'zaff']);
+        const { counts } = fire.phases.find(p => p.name === 'zaff')!;
+        const seen = (r: object) => counts!(r as never, failed);
+        expect(seen({ status: 'failed', code: 'sold-out' })).toEqual(['zaff']);
+        expect(seen({ status: 'done' })).toEqual(['zaff']);
+        expect(seen({ status: 'failed', reason: 'no path' })).toEqual([]);
+        expect(seen({ status: 'stuck' })).toEqual([]);
     });
 
     test("it buys that one staff, with no wait of the shop task's own", () => {

@@ -9,7 +9,8 @@ import { type World, world } from '../world';
 const viewOf = (w: World, last: PlanView['last'] = null, asked = false, waitsOut = false) =>
     planView(w.build(), {
         def: plan,
-        summaries: new Map(plan.phases.map(p => [p.name, { runs: asked && p.name === 'buy' ? 1 : 0 }])),
+        summaries: new Map(plan.phases.map(p => [p.name, { runs: p.name === 'buy' ? 1 : 0 }])),
+        counted: new Map(asked ? [['buy', 1]] : []),
         last,
         bank: null,
         journal: { text: () => null, age: () => null } as never,
@@ -89,6 +90,9 @@ describe('buy-dragon-dagger', () => {
         };
         expect(pick(inside(101_000))).toBe('longsword');
         expect(pick(inside(101_000), true)).toBeUndefined();
+        // the walk to Jakut failed: his shelf was not seen, and 100,000 coins are not spent on a guess
+        const failed = viewOf(inside(101_000));
+        expect(plan.phases.find(p => p.name !== 'buy' && p.when?.(failed))).toBeUndefined();
         expect(pick(inside(30_300))).toBeUndefined();
         const bought = questEnd.inv('Dragon longsword', 1, { id: 1305 });
         expect(next(bought).name).toBe('wield-dagger');

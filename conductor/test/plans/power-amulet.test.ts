@@ -91,18 +91,18 @@ const beingsParams = (points: number) =>
         state: { inventory: [], prayers: { prayerPoints: points } },
     } as unknown as PlanView);
 
-/** `mould` ran that often, with these objects held. */
-const after = (held: number[], ran: number) =>
+/** Dommik's shelf was seen that often, with these objects held. */
+const after = (held: number[], seen: number) =>
     ({
         worn: () => 0,
         held: () => 0,
         inv: () => 0,
-        runs: () => ran,
+        count: () => seen,
         state: { inventory: held.map(id => ({ id })) },
     }) as unknown as PlanView;
 
 test("without Dommik's mould the plan ends, unless the amulet is made already", () => {
-    expect([0, 1].map(ran => powerAmulet.until!(after([], ran)))).toEqual([false, true]);
+    expect([0, 1].map(seen => powerAmulet.until!(after([], seen)))).toEqual([false, true]);
     expect(powerAmulet.until!(after([1700], 1))).toBe(false);
 });
 

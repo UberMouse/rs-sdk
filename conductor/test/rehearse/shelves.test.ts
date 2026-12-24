@@ -3,10 +3,12 @@
 import { describe, expect, test } from 'bun:test';
 import { effectivePlan, type Leg } from '../../lib/route';
 import { definePlan, phase } from '../../lib/plan';
+import dragonDagger from '../../plans/buy-dragon-dagger';
 import { owned } from '../../plans/lib/ironman';
 import { NO_QUEST, type Shape } from '../../rehearse/game';
 import { playAtShelves, type ShelfOpts } from '../../rehearse/shelf-route';
 import { OTHERS_TAKE, shelfRule, Shelves } from '../../rehearse/shelves';
+import unlocks from '../../routes/ironman-4-unlocks';
 import items from '../../tasks/items';
 import mining from '../../tasks/mining';
 import shop from '../../tasks/shop';
@@ -126,6 +128,27 @@ describe('a leg that buys', () => {
         expect(r.runs[0]!.soldOut[0]?.item).toBe('Tinderbox');
         expect(r.waits.length).toBeGreaterThan(0);
         expect(r.end.stop.kind).toBe('complete');
+    });
+});
+
+describe('the Dragon longsword', () => {
+    test('is bought once Jakut has had his waits, though no process past the paid door can read the bank', async () => {
+        const leg = unlocks.legs.find(l => l.name === 'buy-dragon-dagger')!;
+        const inside: Shape = {
+            name: 'past-the-door',
+            at: { x: 3240, z: 9560, level: 0 },
+            held: { coins: 101_000 },
+            worn: ['dramen_staff'],
+            levels: { Attack: 60 },
+        };
+        const r = await play(['empty:Dragon dagger'], [{ ...leg, prep: [], coins: undefined }], {
+            start: inside,
+            plan: () => dragonDagger,
+            unread: s => s.player!.worldX >= 3238,
+        });
+        expect(r.waits.length).toBe(2);
+        expect(r.end.stop.kind).toBe('complete');
+        expect(r.game.held.get('coins')).toBeLessThan(2_000);
     });
 });
 

@@ -11,10 +11,11 @@ import { type ItemSpec, toKeep } from '@conductor/lib/intents';
 import type { HeldRecipe } from '@conductor/actions/held-queue';
 import { definePlan, levelAtLeast, phase, type PlanView } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
+import { COUNTER_TICKS } from '@conductor/lib/restock';
 import { MAX_XP } from '@conductor/lib/xp';
 import { barsShort, GUILD_STORE, MAGIC_PER_CAST, magicSmithingDone, owned, xpOf } from '@conductor/plans/lib/ironman';
 import { upTo, wear } from '@conductor/plans/lib/phases';
-import { nearSpot } from '@conductor/plans/lib/view';
+import { nearSpot, seesShelf } from '@conductor/plans/lib/view';
 import bank from '@conductor/tasks/bank';
 import items from '@conductor/tasks/items';
 import mining from '@conductor/tasks/mining';
@@ -161,7 +162,7 @@ const noNatures = (v: PlanView) => gone(v, NATURE) && !going(v) && !magicSmithin
 
 /** Nor any staff at the Guild, its waits used up: the ore cannot be heated, and the bars held are forged first. */
 const noStaff = (v: PlanView) =>
-    !v.waitsOut && gone(v, STAFF) && v.runs('buy-staff') > 0 && !going(v) && !magicSmithingDone(v);
+    !v.waitsOut && gone(v, STAFF) && v.count('buy-staff') > 0 && !going(v) && !magicSmithingDone(v);
 
 /**
  * The platebodies held are alched: the Natures cover them on top of the ore still to cast. When they do not, an ore's cast
@@ -245,13 +246,18 @@ export default definePlan({
         ),
         phase(
             shop,
-            // two on the shelf, one back in 1,000 ticks
-            {
+            // Two on the shelf, one back in 1,000 ticks. With all else at 99 the route has only this left and asks again and again.
+            v => ({
                 npc: 'Magic Store owner',
                 buy: [{ item: STAFF, count: 1, maxUnitPrice: STAFF_COINS }],
-                patience: 1_050,
+                patience: v.level('Slayer') >= 99 && !smiths(v) ? COUNTER_TICKS : 1_050,
+            }),
+            {
+                name: 'buy-staff',
+                when: v => gone(v, STAFF),
+                onFail: 'continue',
+                counts: seesShelf('buy-staff'),
             },
-            { name: 'buy-staff', when: v => gone(v, STAFF), onFail: 'continue' },
         ),
         phase(
             shop,

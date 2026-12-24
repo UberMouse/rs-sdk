@@ -139,7 +139,7 @@ const dogDead: Cond = any(
     saidPage(/go tell the King/i),
     helpless,
     says(/kill it, which I did easily/),
-    v => v.last?.phase === 'dog' && v.last.code === 'kills',
+    v => v.count('dog killed') > 0,
 );
 // Stages 1-3: a Pot, started, no Bucket yet.
 const early = all(started(ID), pot.some, plain.none, noKeys, noWater);
@@ -356,6 +356,7 @@ export default questSteps(ID, {
                 p: { skill: 'Strength', allowMaxed: true, food: FOOD, maxLevelGap: 20, kills: 1 },
                 until: helpless,
                 once: true,
+                counts: r => (r.code === 'kills' ? ['dog killed'] : []),
             }),
             op('knock', 'Large door', 'Knock-at', [3405, 3489, 2], [not(agreed), not(dogDead)]),
         ),
