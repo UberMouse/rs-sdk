@@ -1856,7 +1856,13 @@ describe('a leg that earns, with a leg before it put off', () => {
     const LEGS = [buying('grail', 60), buying('kit', 1_000), EARNS, buying('bar', 200)];
     type Plays = Record<string, ('fails' | 'done' | 'cut')[]>;
     /** One process: each leg run, an earning one with the coins it had at its end. A leg takes its `coins`, done or not. */
-    const go = async (legs: Leg[], coins: number, plays: Plays = {}, p = processes()) => {
+    const go = async (
+        legs: Leg[],
+        coins: number,
+        plays: Plays = {},
+        p = processes(),
+        more: Partial<RouteDeps> = {},
+    ) => {
         let state = world(standing(3000, 3000, 9))
             .tick(100)
             .skill('Woodcutting', 1)
@@ -1864,7 +1870,7 @@ describe('a leg that earns, with a leg before it put off', () => {
             .build();
         const ran: string[] = [];
         let killed = false;
-        const have = () => state.inventory.find(i => i.name === 'Coins')!.count;
+        const have = () => state.inventory.find(i => i.name === 'Coins')?.count ?? 0;
         const runLeg: RouteDeps['runLeg'] = async lr => {
             const { name } = lr.leg;
             const how = plays[name]?.shift() ?? 'done';
@@ -1890,6 +1896,7 @@ describe('a leg that earns, with a leg before it put off', () => {
                 runLeg,
                 runPrep: runLeg,
                 killed: () => killed,
+                ...more,
             },
         });
         return { ran, result, p };
@@ -1914,6 +1921,42 @@ describe('a leg that earns, with a leg before it put off', () => {
         const { ran } = await go(legs, 940, { grail: twiceFailed(), kit: twiceFailed(), axe: twiceFailed() });
         expect(ran.filter(r => r.startsWith('knights'))).toEqual(['knights 1310', 'knights 2810', 'knights 5000']);
         for (const name of ['grail', 'kit', 'axe']) expect(ran.filter(r => r === name).length).toBeLessThan(3);
+    });
+
+    describe('that comes back after a try that brought no coins', () => {
+        const AFTER = ['bar', 'grail', 'knights 1310', 'kit', 'knights 5000'];
+        test('failed short of the sum: it earns that sum again, not its own goal', async () => {
+            const { ran } = await go(LEGS, 940, { grail: twiceFailed(), knights: ['fails'] });
+            expect(ran).toEqual(['grail', 'knights fails', ...AFTER]);
+        });
+        test('refused by the ledger, not a pick made', async () => {
+            const refused = {
+                leg: 'knights',
+                phase: 'men',
+                reason: 'stuck',
+                count: 2,
+                planFingerprint: 'same',
+                lastRunId: null,
+            };
+            const { ran } = await go(LEGS, 940, { grail: twiceFailed() }, processes(), {
+                failures: { records: { knights: refused }, set: () => {} },
+                fingerprintOf: () => 'same',
+            });
+            expect(ran).toEqual(['grail', ...AFTER]);
+        });
+        test('failed again it is let go: no more tries than any leg', async () => {
+            const { ran } = await go(LEGS, 940, {
+                grail: twiceFailed(),
+                knights: [...twiceFailed(), ...twiceFailed()],
+            });
+            expect(ran.filter(r => r === 'knights fails')).toHaveLength(2);
+        });
+    });
+    test('the sum earned and the leg still not to be played, it is not earned for twice', async () => {
+        // the kit's price goes up by 500 with each leg played: more than the margin
+        const kit = buying('kit', 0, { coins: v => 1_000 + (v.state.tick - 150) * 10 });
+        const { ran } = await go([LEGS[0]!, kit, EARNS, LEGS[3]!], 940, { grail: ['fails'] });
+        expect(ran.filter(r => r.startsWith('knights'))).toEqual(['knights 1310', 'knights 5000']);
     });
 
     const cutAt = async (coins: number) => {

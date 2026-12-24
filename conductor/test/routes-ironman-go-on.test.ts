@@ -399,19 +399,23 @@ describe('the coins the legs after the knights spend', () => {
         const keeps: Record<string, number> = {};
         const fails = new Set(off);
         let cut = false;
-        const g = gameOf(withPurse(before, coins), (name, game, lr) => {
-            if (fails.delete(name)) return 'fails';
-            if (name === 'knight-coins') {
-                game.account = withPurse(game.account, earned(game.account, lr));
-                return { real: Promise.resolve(ranDone(name)) };
-            }
-            keeps[name] ??= lr.purse.keep;
-            const spends = name === 'plague-kit' && !(cut && cutAt === name) ? 47_000 : 0;
-            game.account = withPurse(game.account, coinsOf(game.account) - spends);
-            if (name !== cutAt || cut) return 'done';
-            cut = true;
-            return 'cut';
-        });
+        const g = gameOf(
+            withPurse(before, coins),
+            (name, game, lr) => {
+                if (fails.delete(name)) return 'fails';
+                if (name === 'knight-coins') {
+                    game.account = withPurse(game.account, earned(game.account, lr));
+                    return { real: Promise.resolve(ranDone(name)) };
+                }
+                keeps[name] ??= lr.purse.keep;
+                const spends = name === 'plague-kit' && !(cut && cutAt === name) ? 47_000 : 0;
+                game.account = withPurse(game.account, coinsOf(game.account) - spends);
+                if (name !== cutAt || cut) return 'done';
+                cut = true;
+                return 'cut';
+            },
+            off,
+        );
         for (const l of LEGS) if (legNo(l.name) < legNo('knight-coins') && !off.includes(l.name)) g.met.add(l.name);
         return { g, keeps };
     };
@@ -422,7 +426,9 @@ describe('the coins the legs after the knights spend', () => {
         ['after it, the Holy Grail put off', 'plague-city', ['holy-grail']],
     ] as [string, string, string[]][])('are not earned again: a restart %s', async (_, inLeg, off) => {
         const { g } = after(173_050, off, inLeg);
-        await start(g);
+        const cutOff = await start(g);
+        // it is put off in truth: tried, and still open
+        expect(cutOff.ran).toEqual(expect.arrayContaining(off));
         expect(coinsOf(g.account)).toBe(126_050);
         const { ran, end } = await start(g);
         expect(ran[0]).toBe(inLeg);
@@ -438,6 +444,10 @@ describe('the coins the legs after the knights spend', () => {
         await start(g);
         expect(keeps['silver-bar']).toBeGreaterThan(60_000);
         expect(keeps['plague-kit']).toBeGreaterThan(60_000);
+        // a purchase put off before the knights and made after them
+        const late = after(173_000, ['yew-kit']);
+        await start(late.g);
+        expect(late.keeps['yew-kit']).toBeGreaterThan(20_000);
         // the knights themselves put off: they will earn it
         const poor = after(1_000, ['knight-coins']);
         await start(poor.g);

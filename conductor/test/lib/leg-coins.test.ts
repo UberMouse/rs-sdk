@@ -95,7 +95,7 @@ const on = (w: World, bank = 0) => routeView(w.build(), banked(bank));
 
 const planned = (name: string, w = BASE) => pursePlanned(LEGS, named(name), on(w));
 
-const keepPast = (behind: string) => pursePlanned(LEGS, named('after'), on(BASE), l => l.name === behind).keep;
+const keepPast = (behind: string, of = 'after') => pursePlanned(LEGS, named(of), on(BASE), l => l.name === behind).keep;
 
 describe('pursePlanned', () => {
     test('the need is its own, the floor the sum up to the next leg that earns', () => {
@@ -114,6 +114,10 @@ describe('pursePlanned', () => {
     });
     test('one the route is through with earns no more, though the coins spent since leave its goal unmet', () => {
         expect([keepPast('earner'), keepPast('one')]).toEqual([200, 0]);
+    });
+    test('a leg put off before such an earner and played after it leaves the legs behind it theirs too', () => {
+        expect(planned('two').keep).toBe(50);
+        expect(keepPast('earner', 'two')).toBe(350);
     });
     test('of a leg and the one that stands in for it only one is counted', () => {
         const first = leg('first', 'Attack', { coins: 10 });

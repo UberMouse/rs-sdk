@@ -40,6 +40,8 @@ export interface LegChoice {
     next(): Leg | undefined;
     /** The coins, pack and bank together, the leg `next` gave last is to earn up to (PlanView.purse `upTo`); none: its own goal. */
     readonly upTo: number | undefined;
+    /** That leg has them: none are earned for the leg they are for again, whether it goes now or not. */
+    earned(): void;
     /** Whether the route is through with the leg, in this process or one before (Leg.once): not merely put off. */
     isBehind(leg: Leg): boolean;
     /** Whether the leg's `until` holds, with the purse it would be played with; undefined when that is not known. */
@@ -197,15 +199,16 @@ export function legChoice(o: {
 
     const isNext = (leg: Leg) => !off.has(leg) && isPlayable(leg) && !isLast(leg);
 
-    /** The legs coins were earned for once: another time none are, so each leg sends the route to earn once in a process. */
+    /** The legs whose coins were earned, sum and all: another time none are, so no leg and its earner go round in turns. */
     const earnedFor = new Set<Leg>();
     /**
      * What `leg` is to earn up to, when legs before it that are not put off lack nothing but coins: the least that lets one of
      * them go. None for a leg whose turn has come, as nothing before it is left but what is put off or waits for more than
      * coins: its own goal stands.
      */
-    const earnsFor = (leg: Leg): number | undefined => {
-        if (!leg.refills) return;
+    const earnsFor = (leg: Leg): { sum: number; for: Leg } | undefined => {
+        // one that is met is only passed
+        if (!leg.refills || isMet(leg) === true) return;
         const v = view();
         let least: { sum: number; for: Leg } | undefined;
         for (const l of open.slice(0, open.indexOf(leg))) {
@@ -215,13 +218,16 @@ export function legChoice(o: {
             const sum = sumsToGo(open, l, v).find(s => goesWith(s) && goesWith(s + EARN_MARGIN));
             if (sum !== undefined && sum < (least?.sum ?? Infinity)) least = { sum, for: l };
         }
-        if (!least) return;
-        earnedFor.add(least.for);
-        const sum = least.sum + EARN_MARGIN;
-        warn(`${leg.name}: earns up to ${sum} coins, for ${least.for.name}`);
-        return sum;
+        return least && { sum: least.sum + EARN_MARGIN, for: least.for };
     };
-    let upTo: number | undefined;
+    /** What the leg `next` gave last earns, and for which leg: not known of a sum a process before set. */
+    let earning: { sum: number; for?: Leg } | undefined;
+    /** `leg` is played next, first try or retry: for the coins of a leg before it where one lacks only those. */
+    const playing = (leg: Leg | undefined): Leg | undefined => {
+        earning = leg && earnsFor(leg);
+        if (leg && earning) warn(`${leg.name}: earns up to ${earning.sum} coins, for ${earning.for!.name}`);
+        return leg;
+    };
     /** Whether the leg whose pay `leg` tops up can still come: itself put off with a try left, or behind one that can be played. */
     const standsAside = (leg: Leg): boolean => {
         const pays = open.find(l => l.name === leg.topsUp);
@@ -254,26 +260,29 @@ export function legChoice(o: {
                 .splice(0)
                 .map(name => open.find(l => l.name === name))
                 .find(l => l && l.skip === undefined && !isLast(l) && !isMet(l) && !barred(l));
-            if (back) {
-                upTo = back.name === cut?.leg ? cut.upTo : undefined;
+            if (back && back.name === cut?.leg) {
+                earning = cut.upTo === undefined ? undefined : { sum: cut.upTo };
                 return back;
             }
+            if (back) return playing(back);
             const first = open.find(isNext);
-            upTo = first && earnsFor(first);
-            const aside = first && upTo === undefined && standsAside(first) ? first : undefined;
-            if (first && !aside) return first;
-            return (
+            const aside = first && !earnsFor(first) && standsAside(first) ? first : undefined;
+            if (first && !aside) return playing(first);
+            return playing(
                 open.find(leg => leg !== aside && isNext(leg) && takes(leg, view()) <= SMALL_CHANGE) ??
-                open.find(leg => isRetryable(leg) && isPlayable(leg)) ??
-                open.find(leg => !off.has(leg) && isPlayableInstead(leg) && !isLast(leg)) ??
-                open
-                    .filter(leg => !off.has(leg) && isPlayableInstead(leg))
-                    .sort((a, b) => crashes(a) - crashes(b))[0] ??
-                aside
+                    open.find(leg => isRetryable(leg) && isPlayable(leg)) ??
+                    open.find(leg => !off.has(leg) && isPlayableInstead(leg) && !isLast(leg)) ??
+                    open
+                        .filter(leg => !off.has(leg) && isPlayableInstead(leg))
+                        .sort((a, b) => crashes(a) - crashes(b))[0] ??
+                    aside,
             );
         },
         get upTo() {
-            return upTo;
+            return earning?.sum;
+        },
+        earned() {
+            if (earning?.for) earnedFor.add(earning.for);
         },
         putOffs: () => [...off].map(([leg, { said }]) => ({ leg, said })),
         putOff(leg, { kind, reason, code }, ran) {

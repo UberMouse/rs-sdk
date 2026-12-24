@@ -124,6 +124,7 @@ export async function playOn(run: GoOnRun): Promise<RouteResult> {
             run.deaths.died(leg.name);
         }
         if (end.earned) {
+            choice.earned();
             restocks?.ended(leg.name);
             inARow = 0;
             continue;

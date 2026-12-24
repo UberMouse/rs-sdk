@@ -35,6 +35,7 @@ export function pursePlanned(
     let keep = 0;
     for (const other of [...legs.slice(earner + 1, at), ...legs.slice(at + 1)]) {
         if ((other.coins === undefined && !other.refills) || !open(other)) continue;
+        if (other.refills && isBehind(other)) continue;
         if (other.refills) break;
         if (!covered(other)) keep += statedCoins(other.coins, view);
     }
