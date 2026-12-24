@@ -36,6 +36,10 @@ interface Setup {
     pack?: Record<string, number>;
     worn?: Record<string, number>;
     bank?: Record<string, number>;
+    /** Acting phase runs since the journal was read. */
+    journalAge?: number;
+    /** The first of `npcs` is being fought. */
+    fighting?: boolean;
     /** Coins the route keeps for later legs. */
     keep?: number;
     at?: readonly [number, number];
@@ -67,7 +71,7 @@ const view = (s: Setup = {}): PlanView => {
         questStarted: () => !done,
         questDone: () => done,
         journalText: () => textAt(stage),
-        journalAge: () => 0,
+        journalAge: () => s.journalAge ?? 0,
         level: () => (xp >= MAX_XP ? 99 : 68),
         count: (n: string) => s.counts?.[n] ?? 0,
         runs: (n: string) => s.runs?.[n] ?? 0,
@@ -83,7 +87,17 @@ const view = (s: Setup = {}): PlanView => {
         free: 28 - Object.keys(pack).length,
         state: {
             tick: 1,
-            player: { worldX: at[0], worldZ: at[1], level: 0, combat: { inCombat: false, lastDamageTick: -1 } },
+            player: {
+                worldX: at[0],
+                worldZ: at[1],
+                level: 0,
+                combat: {
+                    inCombat: !!s.fighting,
+                    lastDamageTick: -1,
+                    targetType: s.fighting ? 'npc' : 'none',
+                    targetIndex: s.fighting ? 0 : -1,
+                },
+            },
             inventory: Object.entries(pack)
                 .filter(([, c]) => c > 0)
                 .map(([name, c], slot) => ({
@@ -106,7 +120,14 @@ const view = (s: Setup = {}): PlanView => {
                 options: l.options ?? [],
                 optionsWithIndex: (l.options ?? []).map((text, i) => ({ text, opIndex: i + 1 })),
             })),
-            nearbyNpcs: npcs.map(name => ({ name, x: at[0], z: at[1], distance: 1, options: [] })),
+            nearbyNpcs: npcs.map((name, index) => ({
+                index,
+                name,
+                x: at[0],
+                z: at[1],
+                distance: 1,
+                options: s.fighting ? ['Attack'] : [],
+            })),
             groundItems: (s.ashesAt ?? []).map(([x, z]) => ({ id: 592, name: 'Ashes', x, z, count: 1 })),
             modalOpen: false,
             interface: { isOpen: false, interfaceId: -1 },
@@ -289,6 +310,39 @@ describe('mortton-temple: the quest', () => {
         expect(next({ stage: 'mortton_killed_5_shades', pack: { ...serum, 'Loar remains': 5 } })).toBe(
             'razmire-remains-serum',
         );
+    });
+    test('a stray shade on the bot after the fifth remains is got rid of, and the journal read before another is fought', () => {
+        const s = {
+            stage: 'mortton_killed_3_shades',
+            pack: { ...KIT, 'Serum 207 (3)': 1, Swordfish: 4, 'Loar remains': 5 },
+            npcs: ['Loar Shadow'],
+        };
+        for (const phase of ['shades', 'shades-count', 'stray-shade']) {
+            const after = { ...s, journalAge: 1, last: { phase, status: 'done' } };
+            expect(next({ ...after, fighting: true })).toBe('stray-shade');
+            // no food held or banked: the same step, which walks away
+            const hungry = { ...after, pack: { ...s.pack, Swordfish: 0 }, bank: {} };
+            expect(next({ ...hungry, fighting: true })).toBe('stray-shade');
+            expect(next(after)).toBe('journal-read');
+        }
+        // a try that failed too: the journal once it can be read
+        const failed = { ...s, journalAge: 2, last: { phase: 'stray-shade', status: 'failed' } };
+        expect(next(failed)).toBe('journal-read');
+        expect(phaseOf('stray-shade')).toMatchObject({ onFail: 'continue', maxFails: 3 });
+        // nothing on the bot: no step for a stray one, and none fought before the journal is read
+        const calm = view({ ...s, journalAge: 1, last: { phase: 'shades', status: 'done' } });
+        expect(phaseOf('stray-shade').when!(calm)).toBe(false);
+        expect(phaseOf('shades-count').when!(calm)).toBe(false);
+        // on the bot with the journal just read, or before the fifth remains: none either
+        const read = { ...s, fighting: true };
+        expect(phaseOf('stray-shade').when!(view(read))).toBe(false);
+        const four = { ...read, journalAge: 1, pack: { ...s.pack, 'Loar remains': 4 } };
+        expect(phaseOf('stray-shade').when!(view(four))).toBe(false);
+        // read, and fewer than five told: one more
+        expect(next({ ...s, last: { phase: 'stray-shade', status: 'done' } })).toBe('shades-count');
+        // none was in view then: the one a look found, whether or not it got to the street
+        for (const status of ['done', 'failed'])
+            expect(next({ ...s, journalAge: 1, last: { phase: 'look-for-shades', status } })).toBe('shades-count');
     });
     test('the hammer and the oil are bought while Razmire is well, then Ulsquire is asked', () => {
         const s = { stage: 'mortton_shades_to_razmire', npcs: ['Razmire Keelgan'] };
