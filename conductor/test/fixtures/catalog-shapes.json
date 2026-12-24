@@ -2413,6 +2413,10 @@
                 "default": false,
                 "type": "boolean"
             },
+            "wayOutNext": {
+                "default": false,
+                "type": "boolean"
+            },
             "minFood": {
                 "default": 3,
                 "type": "integer",
