@@ -236,7 +236,7 @@ const inDen = inBox(3080, 3095, 9930, 9945, 0);
 const clearIn: Cond = v =>
     v.state.nearbyNpcs.some(n => n.name === 'Chronozon' && n.distance <= 9) &&
     !v.state.nearbyNpcs.some(
-        n => n.name === 'Poison spider' && Math.max(Math.abs(n.x - GATE_TILE[0]), Math.abs(n.z - GATE_TILE[1])) < 3,
+        n => n.name === 'Poison spider' && Math.max(Math.abs(n.x - GATE_TILE[0]), Math.abs(n.z - GATE_TILE[1])) < 2,
     );
 const dungeon = inBox(3070, 3150, 9820, 9980);
 /** The Blasts that landed since he last healed: each phase casts its own until it has. */
@@ -267,10 +267,9 @@ const weaponBack = (v: PlanView) => {
 };
 const SMALL = /^(Poison spider|Skeleton)$/;
 const demonOnMe: Cond = v => fightsBot(v, /^Chronozon$/);
-/** Not one that is dying: nobody hunts the bot for eight ticks after its last fight, and that is the time to cast. */
+/** Whether or not he faces the bot too: they wake only for who is in no fight, so one that has the bot came first. Not one that is dying: nobody hunts the bot for eight ticks after its last fight, and that is the time to cast. */
 const spiderOnMe: Cond = v =>
     dungeon(v) &&
-    !demonOnMe(v) &&
     v.state.nearbyNpcs.some(
         n => SMALL.test(n.name) && n.inCombat && n.hp !== 0 && n.distance <= 3 && !facesListedPlayer(v.state, n),
     );
@@ -369,7 +368,21 @@ export default questSteps(ID, {
         gangplank('ashore-brimhaven', 2774, 3234, [onShip, posX.ge(2740)]),
         gangplank('ashore-ardougne', 2683, 3269, [onShip, posX.lt(2740)]),
 
-        // The spiders may be on the bot, and no talk begins so.
+        // The spiders may be on the bot, and no talk begins so. He gave it below Wilderness level 20.
+        task(
+            'piece-home',
+            teleport,
+            { spell: 'varrock', escape: true },
+            [
+                dungeon,
+                any(unknown, crest, heldId(JOHNATHONS.id)),
+                'Law rune',
+                'Fire rune',
+                inv('Air rune').ge(3),
+                did('piece-home').none,
+            ],
+            { skip: 2 },
+        ),
         ...leaveDen('piece-away', any(crest, heldId(JOHNATHONS.id))),
         // ---- the end first: what is in hand is brought home ----
         talk('dimintheis-end', who('Dimintheis', [3279, 3404, 3]), [from(1), crest], { retry: 5 }),
@@ -720,7 +733,7 @@ export default questSteps(ID, {
                     handOver: true,
                     skill: 'Strength',
                     kills: 1,
-                    prayers: [MELEE],
+                    prayers: [MELEE, 'Ultimate Strength'],
                     flick: MELEE,
                 },
             }),

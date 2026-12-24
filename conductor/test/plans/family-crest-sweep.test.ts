@@ -151,6 +151,12 @@ const spend = (w: W, item: string, n: number) => {
 const needIn = (w: W) => {
     if (partOf(w.at) !== 'demon' || w.at[1] > 9945) throw new Error('not in his den');
 };
+const varrock: Act<Bits> = w => {
+    spend(w, 'lawrune', 1);
+    spend(w, 'firerune', 1);
+    spend(w, 'airrune', 3);
+    w.at = [3213, 3424, 0];
+};
 const blast =
     (n: number, runes: Record<string, number>): Act<Bits> =>
     w => {
@@ -283,15 +289,8 @@ const quest: PaperQuest<Bits> = {
             w.at = [2775, 3234, 1];
         },
         'ashore-brimhaven': w => void (w.at = [2772, 3234, 0]),
-        'to-varrock': w => {
-            for (const [r, k] of [
-                ['lawrune', 1],
-                ['firerune', 1],
-                ['airrune', 3],
-            ] as const)
-                spend(w, r, k);
-            w.at = [3213, 3424, 0];
-        },
+        'to-varrock': varrock,
+        'piece-home': varrock,
         'to-catherby': w => {
             for (const [r, k] of [
                 ['lawrune', 1],

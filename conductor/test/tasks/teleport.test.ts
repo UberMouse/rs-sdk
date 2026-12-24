@@ -139,6 +139,13 @@ describe('teleport: preflight', () => {
         expect(res.status).toBe('failed');
     });
 
+    test('there with `escape` it casts', async () => {
+        const den = ready.player({ at: { x: 3088, z: 9940 } });
+        const r = await simulate(teleport, { params: { ...params, escape: true }, timeline: den.series(12, casting) });
+        expect(r.result.status).toBe('done');
+        expect(r.sends).toEqual([CAST]);
+    });
+
     test('above Wilderness level 20 on the surface', async () => {
         // z 3700 is level 23 (3680 is the first above 20).
         const res = await refusal(ready.player({ at: { x: 3100, z: 3700 } }));
