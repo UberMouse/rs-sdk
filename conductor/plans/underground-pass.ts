@@ -362,7 +362,14 @@ const tale = story<PlaceName>(places, [
         'shadow',
         any(shadow, "Iban's shadow"),
         'shadow',
-        op('shadow', 'Chest', 'Open', undefined, { on: [2136, 4578], expect: 'strange dark liquid', retry: 3 }),
+        // A demon back from the dead follows the bot here: it opens the chest under its blows.
+        op('shadow', 'Chest', 'Open', undefined, {
+            on: [2136, 4578],
+            expect: 'strange dark liquid',
+            escape: true,
+            handOver: true,
+            retry: 5,
+        }),
     ),
     beat('shadow-in', shadow, undefined, mix('shadow-in', "Iban's shadow", 'Doll of iban')),
     beat(
