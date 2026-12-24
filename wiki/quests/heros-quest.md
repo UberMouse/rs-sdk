@@ -12,7 +12,7 @@
 
 - Completion of **Shield of Arrav** (either gang), **Lost City**, **Merlin's Crystal**, and **Dragon Slayer**; 55 Quest Points (`quest_hero.rs2:1-7`) [server data, unverified in game 2026-10-23]
 - Mid-quest: 25 Herblore (`brew_potion.rs2:121`), 53 Fishing (`lavafish.rs2:84`), 53 Cooking, 50 Mining (`white_wolf_mountain.rs2:20`) [server data, unverified in game 2026-10-23]
-- Two accounts: the armband needs one player from each gang (`brimhaven_restaurant.rs2:2`, `brimhaven_blackarm_hq.rs2:2`, `grip.rs2:59-61`). Both must have started this quest: the partner needs the 55 points and the four quests too. Between them only the Miscellaneous key, the ID papers and Pete's candlestick may be traded; any other item ends Iron Man status for both ([what an Iron Man may trade](shield-of-arrav.md#what-an-iron-man-may-trade)). [server data, unverified in game 2026-12-25]
+- Two accounts: the armband needs one player from each gang (`brimhaven_restaurant.rs2:2`, `brimhaven_blackarm_hq.rs2:2`, `grip.rs2:59-61`). Both must have started this quest: the partner needs the 55 points and the four quests too. Between them only the Miscellaneous key and Pete's candlestick may be traded; any other item ends Iron Man status for both ([what an Iron Man may trade](shield-of-arrav.md#what-an-iron-man-may-trade)). [server data, unverified in game 2026-12-25]
 
 ## Items Needed
 
