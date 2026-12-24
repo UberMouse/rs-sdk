@@ -282,11 +282,8 @@ export default questSteps(ID, {
         ...levelAtLeast('defence', 20),
         ...levelAtLeast('agility', 25),
     },
-    bankNeeds: [
-        ...GEAR.map(item => ({ item })),
-        { item: 'Swordfish', count: MIN_FOOD },
-        { item: 'Coins', count: 3000 },
-    ],
+    // A weapon worn and Prayer 43 are enough for the demon; without them the bank phases before the chest name what is missing.
+    bankNeeds: [{ item: 'Coins', count: 30 }],
     fails: { retry: 3 },
     until: all(done, not(inDungeon)),
     steps: [
