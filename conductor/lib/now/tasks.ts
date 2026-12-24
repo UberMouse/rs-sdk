@@ -122,7 +122,7 @@ export const TASK_ROWS: Readonly<Record<string, TaskRow>> = {
         made: { skill: 'Fletching', unit: 'made', thing: ['piece', 'pieces'] },
         uses: p => (p.logs ? new RegExp(`^${nameOf(p.logs)}$`, 'i') : /arrowtips|arrow shaft/i),
     },
-    'gem-amulet': { doing: p => `Making a ${nameOf(p.gem)} amulet` },
+    'gem-amulet': { doing: p => `Making a ${nameOf(p.gem)} ${p.product ?? 'amulet'}` },
     ghasts: {
         doing: p => `Killing ghasts for ${p.skill ? `${spell(p.skill)} and ` : ''}Prayer`,
         made: { skill: 'Prayer', unit: 'ghasts killed', thing: ['ghast', 'ghasts'] },

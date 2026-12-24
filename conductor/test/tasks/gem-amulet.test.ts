@@ -33,6 +33,29 @@ describe('gem-amulet', () => {
         expect(r.sends).toEqual([USE, MAKE]);
     });
 
+    test("a ruby ring of perfect gold: that bar, the ring mould and the rings' column", async () => {
+        const at = world()
+            .skill('Crafting', 34)
+            .player({ at: { x: 3275, z: 3185 } })
+            .loc('Furnace', 3274, 3184)
+            .inv("'perfect' gold bar", 2, { id: 2365 })
+            .inv('Ruby', 2, { id: 1603 })
+            .inv('Ring mould', 1, { id: 1592 });
+        const r = await simulate(gemAmulet, {
+            params: { gem: 'Ruby', product: 'ring', bar: 'perfect' },
+            timeline: at.series(12, (w, i) =>
+                i < 2 ? w : i < 4 ? w.modal(JEWELRY) : i < 6 ? w : w.inv("'perfect' gold bar", 1, { id: 2365 }),
+            ),
+        });
+        expect(r.result.reason).toBe('craft: made a Ruby ring');
+        const clicks = r.commands.flatMap(c =>
+            c.type === 'send' && c.action.type === 'clickComponentWithOption'
+                ? [[c.action.componentId, c.action.slot]]
+                : [],
+        );
+        expect(clicks).toEqual([[4233, 3]]);
+    });
+
     test('an interface that never opens fails the run after three tries', async () => {
         const r = await simulate(gemAmulet, { params, timeline: ready().series(200) });
         expect(r.result.status).toBe('failed');

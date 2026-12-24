@@ -1914,7 +1914,7 @@
             "method": {
                 "default": "net",
                 "type": "string",
-                "enum": ["net", "bait", "lure", "pike", "harpoon", "shark", "cage"]
+                "enum": ["net", "bait", "lure", "pike", "harpoon", "shark", "big net", "cage"]
             },
             "area": {
                 "type": "object",
@@ -1945,7 +1945,7 @@
             },
             "fallback": {
                 "type": "string",
-                "enum": ["net", "bait", "lure", "pike", "harpoon", "shark", "cage"]
+                "enum": ["net", "bait", "lure", "pike", "harpoon", "shark", "big net", "cage"]
             },
             "tick3": {
                 "default": false,
@@ -1996,6 +1996,16 @@
             "gem": {
                 "type": "string",
                 "enum": ["Sapphire", "Emerald", "Ruby", "Diamond"]
+            },
+            "product": {
+                "default": "amulet",
+                "type": "string",
+                "enum": ["amulet", "necklace", "ring"]
+            },
+            "bar": {
+                "default": "gold",
+                "type": "string",
+                "enum": ["gold", "perfect"]
             }
         },
         "required": ["gem"]
