@@ -49,6 +49,7 @@ Steps were walked end to end [v 2026-10-24 questw2 local] (phase seconds in the 
 - A throw takes 32 ticks. The bet is entered in a `p_countdialog` "Enter amount" prompt; the roll button is `death_dice:com_28`. [v 2026-12-24 dicew2 local]
 - From Harold's room to the Blurberry Bar is about 460 ticks on foot, and as many back. [v 2026-12-24 dicew2 local]
 - Whether he is drunk is in no journal line, only in how he talks: he greets with "'Ello matey!", and asked where he last had the combination a drunk Harold says "What wash the queshtion?", a sober one "I honestly don't know!".
+- He drinks one Special and refuses a second ("I fink I've had enough!"), which then takes a pack slot the quest needs: with 28 held Denulth's certificate does not arrive. A bet running when the client goes is lost, also to a drunk Harold. [v 2026-12-24 dicew1 local]
 - Once he has had the ale Eohric has nothing more to say about him; the journal keeps "I bought the guard a drink".
 - Re-reading the IOU gives the combination; `harold_reclaim_iou` works only after it was first given.
 
