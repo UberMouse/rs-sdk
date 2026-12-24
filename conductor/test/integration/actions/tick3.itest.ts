@@ -5,11 +5,9 @@ import { LiveDriver } from '../../../core/drivers/live';
 import { interpret } from '../../../core/interpret';
 import { ticks } from '../../../core/op';
 import { TICK_STALL_MS } from '../../../lib/engine';
-import type { Sinks } from '../../../lib/task';
 import { countItems } from '../../../lib/util';
 import { itestTimeout, withFixtureBot } from '../harness';
-
-const SINKS: Sinks = { event: () => {}, print: () => {}, screenshot: async () => null };
+import { SINKS } from './live';
 
 test(
     'a beat with nothing to click drops the cut: the log is not used',

@@ -5,13 +5,13 @@ import { walkTo } from '../../../actions/walk';
 import { LiveDriver } from '../../../core/drivers/live';
 import { interpret } from '../../../core/interpret';
 import { TICK_STALL_MS } from '../../../lib/engine';
-import type { Sinks } from '../../../lib/task';
 import { countItemId } from '../../../lib/util';
 import { assembling } from '../../../tasks/fletching';
 import { blowing } from '../../../tasks/crafting';
 import { brewing, cleaning } from '../../../tasks/herblore';
 import { alching } from '../../../tasks/spell-items';
 import { itestTimeout, withFixtureBot } from '../harness';
+import { SINKS } from './live';
 
 const GRIMY_GUAM = 199;
 const GUAM = 249;
@@ -28,7 +28,6 @@ const NATURE_RUNE = 561;
 const PIPE = 1785;
 const MOLTEN_GLASS = 1775;
 const ORB = 567;
-const SINKS: Sinks = { event: () => {}, print: () => {}, screenshot: async () => null };
 // Open ground north-east of the Lumbridge spawn; nothing on the ground is touched.
 const FROM = { x: 3222, z: 3218 };
 const TO = { x: 3230, z: 3243 };
