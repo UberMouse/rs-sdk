@@ -322,7 +322,8 @@ bun conductor/tools/bots.ts allow                                             # 
 
     The unit is what systemd counts, shared pages once; a route's peak at its start was 954. The live run had 390 MB more in swap; these
     units are never swapped. One world feed serves all bots: a run starts its own only when no other asks. A script's 200 MB are mostly
-    the walking map that `runScript` loads. `start` refuses an UberBot that would leave less than 3,000 MB available.
+    the walking map that `runScript` loads. `start` refuses an UberBot that would leave less than 3,000 MB available. A test server
+    takes 510 to 585 MB, without its gateway and workers.
 
 ## Risks and open questions
 
