@@ -409,6 +409,13 @@ export interface PlanDef {
      */
     spells?: SpellLeave;
     /**
+     * Below half its Hitpoints at a bank it stands at, the bot eats up from the bank before the next phase (lib/plan/feed.ts),
+     * whatever food lies there but `reservedFood` and what `bankNeeds` ask for. A plan whose phases count ticks or food (a
+     * quest's) says how low is low enough, as a share of its Hitpoints (`below`; else half), and one that asks for more food than
+     * its `bankNeeds` what must stay in the pack and the bank. Before a fetch that leaves it no food to spare it rests.
+     */
+    healAtBank?: true | { below?: number; leave: PlanNeed[] | ((v: PlanView) => PlanNeed[]) };
+    /**
      * The dangerous stretches its walks may go through (lib/way.ts): every phase run prays through them and eats up before
      * them, in or out.
      */

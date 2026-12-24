@@ -43,6 +43,7 @@ export {
     slayerRequires,
     slayerWays,
     taskRequirement,
+    tripNeeds,
     trainSkill,
 } from './slayer/rules';
 export { slayerPhases } from './slayer/phases';

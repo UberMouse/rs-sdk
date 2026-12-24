@@ -39,6 +39,7 @@ import {
     SLAYER_ALERTS,
     SLAYER_SUPPLIES,
     slayerRules,
+    tripNeeds,
 } from '../../lib/slayer/rules';
 import { TELEPORT_RUNES } from '../../lib/slayer/runes';
 import { SLAYER_WEAPON } from '../../lib/slayer/rules';
@@ -1197,6 +1198,12 @@ const kebabDemons = (hp: number, fish: number, o: Opts = {}) =>
 const crowdNote = (o: Opts) => slayerRules(chaeldarSpec).crowdNoteOf(view(o));
 const kebabReady = (key: string, v: PlanView) => slayerRules(chaeldarSpec).ready(spotOfKey(key), v);
 
+/** The food healing at a bank leaves ten of. */
+const tripFoods = (v: PlanView) =>
+    tripNeeds(chaeldarSpec)(v)
+        .filter(n => n.count! >= 10)
+        .map(n => n.item);
+
 describe('kebabs as the only food', () => {
     test('enough against a hit of a fifth of the Hitpoints level or less', () => {
         expect(kebabReady('black demons', kebabDemons(99, 0))).toBe(true);
@@ -1248,6 +1255,12 @@ describe('kebabs as the only food', () => {
             pack: [['Kebab', 20], 'Nose peg'],
         });
         expect(chosen(chaeldar, outside)).toBe('reroll');
+    });
+
+    test('healing at a bank leaves the fish such a spot wants, for which kebabs do not stand in', () => {
+        for (const fish of [4, 40]) expect(tripFoods(kebabDemons(70, fish))).toContainEqual(foodOf(1));
+        expect(tripFoods(kebabDemons(99, 40))).toEqual([foodOf()]);
+        expect(chaeldar.healAtBank).toEqual({ leave: expect.any(Function) });
     });
 
     test('a Turael kind, which cannot be rerolled, takes kebabs whatever it hits', () => {

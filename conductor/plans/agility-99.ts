@@ -59,6 +59,7 @@ const undress = (name: string, area: { x: number; z: number; radius: number }, d
 
 export default definePlan({
     name: 'agility-99',
+    healAtBank: true,
     bankNeeds: [{ item: PLAIN_FOOD, count: 20 }],
     description:
         'Agility 1 -> 99: gnome course to 52, then the Wilderness course to 99, ending in Edgeville. ' +
