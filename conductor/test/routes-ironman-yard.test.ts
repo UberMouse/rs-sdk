@@ -6,6 +6,7 @@ import { definePlan, phase, type PlanResult } from '../lib/plan';
 import { defineRoute, type LegSpec, taskLegPlan } from '../lib/route';
 import { type LegRun, runRoute } from '../lib/route-run';
 import { routeView } from '../lib/route-view';
+import type { LegFailure } from '../lib/leg-failures';
 import { waitsFor } from '../lib/route-needs';
 import { loadRoute, loadRoutePlans } from '../lib/run-cli';
 import { xpForLevel } from '../lib/xp';
@@ -55,6 +56,13 @@ async function play(bank: Record<string, number>, ...ends: PlanResult[]) {
         .skill('Herblore', 93)
         .build();
     const ran: string[] = [];
+    const records: Record<string, LegFailure> = {};
+    const set = (row: string, rec: LegFailure | null) => {
+        if (rec) records[row] = rec;
+        else delete records[row];
+    };
+    const rows: string[] = [];
+    const over: string[] = [];
     const runLeg = async (lr: LegRun) => {
         ran.push(lr.leg.name);
         const r = (ends.length > 1 ? ends.shift() : ends[0]) ?? result({});
@@ -68,13 +76,15 @@ async function play(bank: Record<string, number>, ...ends: PlanResult[]) {
         stops: [],
         plan: spec => definePlan({ name: spec.plan ?? 'task', phases: [phase(wait, { ticks: 1 })] }),
         readState: () => state,
-        bank: new Map([['Swordfish', 100], ...Object.entries(bank)]),
+        bank: new Map([['Swordfish', 200], ...Object.entries(bank)]),
         runLeg,
         runPrep: runLeg,
-        appendJournal: () => {},
+        appendJournal: row => void rows.push(`${row.leg} ${row.status}${row.goalMet ? ' met' : ''}`),
+        legMet: file => void over.push(file),
+        failures: { records: {}, set },
         epilogue: () => {},
     });
-    return { stop: r.stop, ran };
+    return { stop: r.stop, ran, rows, over, failed: Object.keys(records) };
 }
 
 describe('the rest of Prayer', () => {
@@ -88,8 +98,34 @@ describe('the rest of Prayer', () => {
         const last = { ...died, bankDelta: { 'Druid pouch': -60 } };
         expect(await play(KIT, last, result({}))).toMatchObject({ stop: { kind: 'complete' }, ran: [GHASTS, YARD] });
     });
+    test('a goal met in a death is on record as met, the last death it may have as well, and the leg as not failed', async () => {
+        const last = { ...died, bankDelta: { 'Druid pouch': -60 } };
+        for (const deaths of [1, 3]) {
+            const before = Array.from({ length: deaths - 1 }, () => died);
+            const r = await play(KIT, ...before, last, result({}));
+            expect(r.rows).toEqual([
+                ...before.map(() => `${GHASTS} failed`),
+                `${GHASTS} failed`,
+                `${GHASTS} done met`,
+                `${YARD} done met`,
+            ]);
+            expect([r.failed, r.over]).toEqual([[], ['/logs/run.ndjson']]);
+        }
+    });
+    test('out of fish or food in the middle it fetches more and goes on, and no failure is noted', async () => {
+        const end = (deadEnd: string, code: PlanResult['code'], bankDelta: Record<string, number>) =>
+            result({ status: 'failed', reason: deadEnd, code, deadEnd, bankDelta });
+        const fished = result({ bankDelta: { Swordfish: 200 } });
+        const ghasts = end('no-fish', 'plan-requires', { Swordfish: -200 });
+        const r = await play(KIT, ghasts, fished, ghasts, fished, ghasts, fished, result({}));
+        expect(r).toMatchObject({ stop: { kind: 'complete' }, failed: [] });
+        expect(r.ran).toEqual([GHASTS, 'ghast-food', GHASTS, 'ghast-food', GHASTS, 'ghast-food', GHASTS]);
+        const yard = end('no-food', 'no-phase', { Swordfish: -195 });
+        const y = await play({ ...KIT, 'Druid pouch': 0 }, yard, fished, result({}));
+        expect(y).toMatchObject({ stop: { kind: 'complete' }, ran: [YARD, 'yard-food', YARD], failed: [] });
+    });
     test("a death that takes the yard's food is fished for before it goes back, with Herblore done or not", async () => {
-        const gone = { ...died, bankDelta: { Swordfish: -90 } };
+        const gone = { ...died, bankDelta: { Swordfish: -190 } };
         const fished = result({ bankDelta: { Swordfish: 30 } });
         const r = await play({ ...KIT, 'Druid pouch': 0 }, gone, fished, result({}));
         expect(r).toMatchObject({ stop: { kind: 'complete' }, ran: [YARD, 'yard-food', YARD] });

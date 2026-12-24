@@ -1,3 +1,4 @@
+import { appendLegMet } from '../../lib/runs';
 import { parseEvents } from '../../lib/run-logs';
 import { describe, expect, test } from 'bun:test';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -98,6 +99,11 @@ describe('loadPace', () => {
         const said = ['unmeasured:coins', 'loop:x'];
         write(d, 1, { leg: 'a/coins', xp: 5, ticks: 400, gained: 0, status: 'done', said });
         expect([...load(d, 2, { leg: 'b/coins', xp: 5, ticks: 5, gained: 0 })!.said!]).toEqual(['unmeasured:coins']);
+    });
+    test('a leg that met its goal in a death counts as done: the next try of it begins anew', () => {
+        const d = dir();
+        appendLegMet(write(d, 1, { leg: 'a', xp: 100, ticks: 900, gained: 50, status: 'failed' }));
+        expect(load(d, 2, { leg: 'a', xp: 150, ticks: 5, gained: 0 })!.before).toBeUndefined();
     });
     test('a try at more XP than now is of another life', () => {
         const d = dir();

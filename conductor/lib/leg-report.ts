@@ -51,7 +51,11 @@ const REFUSED = /failed \((out-of-stock|no-inventory-space|timeout)\b/;
 export function troubleOf(events: readonly LogEvent[], outcome?: LegOutcome): string | null {
     const r = events.findLast(e => e.type === 'result');
     const status = outcome?.status ?? String(r?.status);
-    if (status === 'done') return outcome?.goalMet === false ? "played to its end, the leg's goal is not met" : null;
+    if (status === 'done') {
+        if (outcome?.goalMet !== false) return null;
+        // the route goes on after it (Leg.deadEnds)
+        return r?.deadEnd ? `planned dead end ${String(r.deadEnd)}` : "played to its end, the leg's goal is not met";
+    }
     if (!/^(failed|stuck|error)$/.test(status)) return null;
     if (!outcome && String(r?.reason).startsWith('killed by ')) return null;
     const code = outcome?.code ?? r?.code;
@@ -153,17 +157,20 @@ export function legReport(e: EndedLeg): string | null {
     const over = figure === null ? 0 : ticks - figure.ticks;
     const slow = figure !== null && far(ticks, figure.ticks);
     if (trouble === null && !slow) return null;
-    // the same trouble again is said once more, by the try that takes the leg over its figure; a death every time
+    const made = (from: Mark, to: Mark) => ref.length === 0 || legFigure(e.leg, ref, from, to).ticks >= 1;
+    // an earlier try's XP is no credit for one that ended short with none
+    const idle = trouble !== null && !made(e.last, e.to);
+    // the same trouble again is said once more, by the try that takes the leg over its figure, or the one that makes no XP where
+    // those before it did; a death every time
     if (
         trouble !== null &&
         !/^(died|deaths)\b/.test(trouble) &&
+        !(idle && made(e.from, e.last)) &&
         e.tries.slice(0, -1).some(t => t.trouble === trouble)
     ) {
         const then = ref.length > 0 ? legFigure(e.leg, ref, e.from, e.last).ticks : 0;
         if (!slow || far(ticks - totalOf(each.at(-1)!), then)) return null;
     }
-    // an earlier try's XP is no credit for one that ended short with none
-    const idle = trouble !== null && ref.length > 0 && legFigure(e.leg, ref, e.last, e.to).ticks < 1;
     const head = `${e.leg} ${trouble === null ? 'done' : 'ENDED SHORT'}: ${ticks} ticks${tries}${figure === null ? ', no figure for it' : figure.ticks < 1 ? ', none of its XP made' : `, figure ${Math.round(figure.ticks)}${idle ? ', none of its XP made this time' : ''}`}`;
     const why = trouble === null ? '' : `; ${trouble}`;
     // the run that did it best, as far as its parts are known, for the XP made here
