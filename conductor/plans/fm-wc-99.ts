@@ -10,6 +10,7 @@
 // after the light, for anyone and with no owner (firemaking.rs2 `obj_addall`), so only the tiles the last burn lit are swept.
 // Measured on 18 lines of c5time5 (2026-12-22): 16-18 of 25 lie at once 100 to 175 ticks into the next chop, all seen from
 // the willows. So the chop breaks off once for them.
+import { offGround } from '@conductor/plans/lib/off-ground';
 import { mayTake } from '@conductor/lib/ground-owner';
 import { exact, tiers, type Intent } from '@conductor/lib/intents';
 import { TELEPORT_KIT } from '@conductor/lib/teleport-kit';
@@ -131,6 +132,9 @@ const sweepDue = (v: PlanView) => {
     return v.free >= need.free && lying >= need.lying;
 };
 
+/** One when no shop has any, off its spawn. */
+const tinder = offGround(['Tinderbox'], v => (v.inv('Tinderbox') > 0 ? 0 : 1));
+
 export default definePlan({
     name: 'fm-wc-99',
     description:
@@ -166,12 +170,14 @@ export default definePlan({
             undefined,
             SCARCE,
         ),
+        ...tinder.phases,
         buy(
             'buy-tinderbox',
             'Shop keeper',
             { x: 3212, z: 3247 },
             [{ item: 'Tinderbox', count: 1, maxUnitPrice: 10 }],
             v => v.inv(/^tinderbox$/i) === 0 && hasAxe(v),
+            tinder.opts,
         ),
         // Above the burns: a pack the sweep filled goes to the bank, not back to the line.
         phase(
