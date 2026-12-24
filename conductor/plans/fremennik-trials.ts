@@ -442,7 +442,8 @@ export default questSteps(ID, {
                         option: '^Locate$',
                         stop: 'Draugen is here',
                         target: 'The Draugen',
-                        area: { ...DRAUGEN, radius: 75 },
+                        // Wider than its spots and their wandering: on the edge it is sent back to the middle (100 ticks).
+                        area: { ...DRAUGEN, radius: 95 },
                     },
                     not(draugenHere),
                     { skip: 6 },
