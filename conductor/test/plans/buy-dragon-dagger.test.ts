@@ -6,14 +6,16 @@ import plan from '../../plans/buy-dragon-dagger';
 import { STARTER_ARROWS } from '../../plans/ranged-prep';
 import { type World, world } from '../world';
 
-const viewOf = (w: World, last: PlanView['last'] = null) =>
+const viewOf = (w: World, last: PlanView['last'] = null, asked = false, waitsOut = false) =>
     planView(w.build(), {
         def: plan,
-        summaries: new Map(plan.phases.map(p => [p.name, { runs: 0 }])),
+        summaries: new Map(plan.phases.map(p => [p.name, { runs: p.name === 'buy' ? 1 : 0 }])),
+        counted: new Map(asked ? [['buy', 1]] : []),
         last,
         bank: null,
         journal: { text: () => null, age: () => null } as never,
         slayer: undefined,
+        ...(waitsOut && { waitsOut }),
     });
 const next = (w: World, last: PlanView['last'] = null) => {
     const v = viewOf(w, last);
@@ -77,5 +79,23 @@ describe('buy-dragon-dagger', () => {
         expect(next(kit).name).toBe('bank-kit');
         expect(plan.needsUnless!(viewOf(kit))).toBe(false);
         expect(plan.until!(viewOf(questEnd.equipment({ name: 'Dragon dagger', id: 1215 })))).toBe(true);
+    });
+
+    test('with no dagger after the waits for one it takes the longsword beside it, when the coins are held', () => {
+        const inside = (coins: number) => questEnd.inv('Coins', coins, COINS).player({ at: { x: 3238, z: 9558 } });
+        const pick = (w: World, waitsOut = false) => {
+            // the runner passes over the phase that failed last
+            const v = viewOf(w, null, true, waitsOut);
+            return plan.phases.find(p => p.name !== 'buy' && p.when?.(v))?.name;
+        };
+        expect(pick(inside(101_000))).toBe('longsword');
+        expect(pick(inside(101_000), true)).toBeUndefined();
+        // the walk to Jakut failed: his shelf was not seen, and 100,000 coins are not spent on a guess
+        const failed = viewOf(inside(101_000));
+        expect(plan.phases.find(p => p.name !== 'buy' && p.when?.(failed))).toBeUndefined();
+        expect(pick(inside(30_300))).toBeUndefined();
+        const bought = questEnd.inv('Dragon longsword', 1, { id: 1305 });
+        expect(next(bought).name).toBe('wield-dagger');
+        expect(plan.until!(viewOf(questEnd.equipment({ name: 'Dragon longsword', id: 1305 })))).toBe(true);
     });
 });

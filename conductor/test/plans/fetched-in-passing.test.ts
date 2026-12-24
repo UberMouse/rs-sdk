@@ -37,7 +37,7 @@ const view = ({
     Object.entries(pack).forEach(([name, count], i) => (w = w.inv(name, count, { id: 50_000 + i })));
     const v = routeView(w.build(), new Map(Object.entries({ Coins: 0, ...bank })));
     const count = (name: string) => (ran.includes(name) ? 1 : 0);
-    return { ...v, runs: count, timesDone: count };
+    return { ...v, runs: count, timesDone: count, count };
 };
 const next = (plan: PlanDef, v: PlanView) => plan.phases.find(p => !p.when || p.when(v))?.name;
 const buys = (plan: PlanDef, name: string, v: PlanView) => {
@@ -57,6 +57,7 @@ const played = (bars: number, hammerAt: number) => {
     while (!shantay.until!(now()) && ran.length < 20) {
         const phase = next(shantay, now());
         if (!phase) return { ran: [...ran, 'none applies'], xp };
+        const wanted = phase === 'buy' ? buys(shantay, 'buy', now()) : {};
         ran.push(phase);
         if (phase === 'kit') pack.Coins = 700;
         if (phase === 'forge') {
@@ -65,7 +66,7 @@ const played = (bars: number, hammerAt: number) => {
         }
         if (phase !== 'buy') continue;
         if (ran.filter(r => r === 'buy').length === hammerAt) shelf.Hammer = 1;
-        for (const [item, count] of Object.entries(buys(shantay, 'buy', now()))) {
+        for (const [item, count] of Object.entries(wanted)) {
             const got = Math.min(count, shelf[item]!);
             shelf[item]! -= got;
             // the passes stack, which the scripted pack does not know

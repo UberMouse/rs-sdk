@@ -8,6 +8,7 @@ import { TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { owned } from '@conductor/plans/lib/ironman';
 import { at, bankAt, combine, interactUse, talkTo, topUp, upTo, walk } from '@conductor/plans/lib/phases';
 import pick from '@conductor/tasks/pick';
+import { seesShelf } from '@conductor/plans/lib/view';
 import shop from '@conductor/tasks/shop';
 import { BLURBERRY_SPECIAL, DWELLBERRIES, PINEAPPLE_CHUNKS } from '@conductor/plans/lib/named';
 
@@ -36,34 +37,43 @@ const FETCHED = [
 
 const parrot = (v: PlanView) => owned(v, PARROT) > 0;
 const noAlco = (v: PlanView) => !parrot(v) && v.inv(ALCO) === 0;
+const asked = (v: PlanView) => v.count('groceries') > 0;
+/** Funch had no Vodka: the parrot waits for Eadgar's Ruse. */
+const noTreat = (v: PlanView) => noAlco(v) && asked(v) && v.inv('Vodka') === 0;
+const mixing = (v: PlanView) => noAlco(v) && !noTreat(v);
 /** What Funch still has to sell: the parrot's treat until it is mixed, the Knife that cuts it, and the groceries. */
 const groceries = (v: PlanView) => {
     const treat = noAlco(v);
     const wants: Record<string, number> = {
         Pineapple: treat && v.inv(CHUNKS) === 0 ? 1 : 0,
-        Vodka: treat ? 1 : 0,
+        // asked for once: Eadgar's Ruse alone uses the parrot, and asks Funch itself (plans/eadgars-ruse.ts)
+        Vodka: treat && !asked(v) ? 1 : 0,
         Knife: treat && v.inv(CHUNKS) === 0 ? 1 : 0,
         'Bucket of milk': 1,
         'Chocolate dust': 1,
         // asked for once: Plague City picks its own (371 ticks) when Funch has none
-        [DWELLBERRIES]: v.runs('groceries') === 0 ? 1 : 0,
+        [DWELLBERRIES]: asked(v) ? 0 : 1,
     };
     return Object.entries(wants)
         .filter(([item, n]) => (/^(Bucket|Chocolate|Dwell)/.test(item) ? owned(v, item) : v.inv(item)) < n)
-        .map(([item, count]) => (item === 'Chocolate dust' ? { item, count: 5, minCount: 1 } : { item, count }));
+        .map(([item, count]) => {
+            if (item === 'Chocolate dust') return { item, count: 5, minCount: 1 };
+            return { item, count, ...(item === 'Vodka' && { minCount: 0 }) };
+        });
 };
-export const errandsDone = (v: PlanView) =>
-    parrot(v) &&
+/** All but the parrot, which Eadgar's Ruse gets itself when it must. */
+export const errandsDo = (v: PlanView) =>
     owned(v, 'Vial of water') > 0 &&
     owned(v, 'Grain') >= GRAIN &&
     owned(v, 'Bucket of milk') > 0 &&
     owned(v, 'Chocolate dust') > 0;
+export const errandsDone = (v: PlanView) => parrot(v) && errandsDo(v);
 
 export default definePlan({
     name: 'gnome-errands',
     description:
         "Drunk parrot, Vial of water, Grain, Bucket of milk, Chocolate dust and Dwellberries, for Eadgar's Ruse and Plague City",
-    until: errandsDone,
+    until: v => errandsDone(v) || (noTreat(v) && errandsDo(v)),
     progress: v => FETCHED.map(i => v.inv(i)).join('|'),
     phases: [
         bankAt(
@@ -80,6 +90,7 @@ export default definePlan({
         phase(shop, (v: PlanView) => ({ npc: 'Heckel Funch', buy: groceries(v) }), {
             name: 'groceries',
             when: v => groceries(v).length > 0,
+            counts: seesShelf('groceries'),
             // what one visit did not get is asked for again
             onFail: 'retry',
             maxFails: 3,
@@ -102,25 +113,25 @@ export default definePlan({
         combine(
             'chunks',
             { use: '^Knife$', on: '^Pineapple$', choice: 'Dice', product: '^Pineapple chunks$' },
-            v => noAlco(v) && v.inv(CHUNKS) === 0,
+            v => mixing(v) && v.inv(CHUNKS) === 0,
             { onFail: 'retry', maxFails: 3 },
         ),
         // Each of Pete's two questions sets one dialog bit the Alco-chunks need ("It's very nice" sets neither).
         talkTo(
             'pete',
             PETE,
-            v => noAlco(v) && v.timesDone('pete') === 0,
+            v => mixing(v) && v.timesDone('pete') === 0,
             { onFail: 'retry', maxFails: 3 },
             { choices: ['When did you add it'] },
         ),
         talkTo(
             'pete-b',
             PETE,
-            v => noAlco(v) && v.timesDone('pete-b') === 0,
+            v => mixing(v) && v.timesDone('pete-b') === 0,
             { onFail: 'retry', maxFails: 3 },
             { choices: ['What do you feed them'] },
         ),
-        combine('alco', { use: '^Pineapple chunks$', on: '^Vodka$', product: '^Alco-chunks$' }, noAlco, {
+        combine('alco', { use: '^Pineapple chunks$', on: '^Vodka$', product: '^Alco-chunks$' }, mixing, {
             onFail: 'retry',
             maxFails: 3,
         }),
@@ -129,7 +140,7 @@ export default definePlan({
             '^Alco-chunks$',
             '^Aviary Hatch$',
             at(2611, 3285, 2),
-            v => !parrot(v),
+            v => !parrot(v) && !noTreat(v),
             { onFail: 'retry', maxFails: 3 },
             {
                 tile: { x: 2611, z: 3287 },

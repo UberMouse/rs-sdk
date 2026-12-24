@@ -148,8 +148,8 @@ const KNOWN_GAPS: Record<string, string> = {
     // Parts 6, 7 and 9: one slot or three, and the leg before leaves them in a real pack.
     'mortton-temple: pack room for vial':
         "quest-gear banked the pack for Nature Spirit; the plan sheds that quest's leftovers",
-    'buy-pickaxe: pack room for shop': 'the coins leg leaves coins and at most 24 fish',
-    'buy-pestle: pack room for shop': 'troll-stronghold leaves coins, what is left of 23 fish, and boots worn',
+    'buy-pickaxe: pack room for rune': 'the coins leg leaves coins and at most 24 fish',
+    'buy-pickaxe: pack room for adamant': 'as for the Rune one',
     'plague-city: pack room for collect': 'plague-kit banks all but the coins and its kit',
     // The walk models one log left of the woodcutting legs; c5time5 held 17. No leg chops for Eadgar's two.
     'eadgars-ruse: bankNeeds 2 Willow logs (held 1, bank 0)':
@@ -201,6 +201,10 @@ describe('a fresh account is supplied for every leg of the route', async () => {
                         // harpoon-99 banked its fish: only what other legs ate of them
                         'goutweed-food',
                         'poison-dagger',
+                        // Druidic Ritual bought it
+                        'buy-pestle',
+                        // only with part 6's Adamant one
+                        'better-pickaxe',
                         'entrana-glass',
                         'knight-coins',
                         // the Guild's shelf held every Nature rune
@@ -225,19 +229,17 @@ describe('a fresh account is supplied for every leg of the route', async () => {
         expect([...found].filter(([k]) => !(k in KNOWN_GAPS)).map(([, line]) => line)).toEqual([]);
     });
 
-    test('the spare Tinderbox lasts from Catherby to Eadgar', () => {
+    test('Eadgar has a Tinderbox, whether or not Catherby had a spare one', () => {
         const to = (leg: string, supplies = SUPPLIES) => {
             const legs = def.legs.slice(0, def.legs.findIndex(l => l.name === leg) + 1);
             return walkRoute({ ...def, legs }, plans, FRESH, supplies);
         };
         const boxesAfter = (leg: string) => to(leg).account.items.get('Tinderbox');
-        const temple = def.legs.findIndex(l => l.name === 'mortton-temple');
-        expect(boxesAfter(def.legs[temple - 1]!.name)).toBe(2);
-        expect(boxesAfter('mortton-temple')).toBe(1);
-        // without it the walk says who goes short
+        // the temple drops one only with another banked, which the walk does not tell from held
+        expect(boxesAfter('mortton-temple')).toBeGreaterThanOrEqual(1);
         const bucketsOnly = { ...SUPPLIES['entrana-buckets']!, items: {} };
         const short = to('eadgars-ruse', { ...SUPPLIES, 'entrana-buckets': bucketsOnly });
-        expect(short.gaps.map(gapKey)).toContainEqual(expect.stringMatching(/^eadgars-ruse: kit .*Tinderbox/));
+        expect(short.gaps.map(gapKey)).not.toContainEqual(expect.stringMatching(/^eadgars-ruse: kit .*Tinderbox/));
     }, 60_000); // three walks: 2 s alone, over 5 with the other suites beside it
 
     test('the glass has what it needs after a temple that ran out of work', () => {

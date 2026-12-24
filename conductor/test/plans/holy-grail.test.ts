@@ -34,6 +34,8 @@ interface World {
     ran?: string[];
     prayer?: number;
     hp?: number;
+    /** The bank as last seen. */
+    bank?: Record<string, number>;
     /** Those of `ran` that failed. */
     failed?: string[];
 }
@@ -46,6 +48,8 @@ const view = (w: World): PlanView => {
             .reduce((a, [, c]) => a + c, 0);
     return {
         inv: count,
+        bank: (n: string) => (w.bank ? (w.bank[n] ?? 0) : undefined),
+        coins: pack.Coins ?? 0,
         held: (n: ItemSpec) => count(n) > 0,
         quest: () => tab,
         questStarted: () => tab === 'started',
@@ -371,4 +375,14 @@ describe('stageStale', () => {
         for (const blocked of [{ dialog: true }, { modal: true }, { inCombat: true }])
             expect(at(blocked)(stale)).toBe(false);
     });
+});
+
+test('back from the High Priest, an account without a Pestle goes round by Frincos, once', () => {
+    const back = { text: textAt('grail_spoken_crone'), at: [2851, 3349] as const, pack: { Coins: 260 } };
+    expect(next({ ...back, bank: {} })).toBe('pestle');
+    expect(next({ ...back, bank: {}, ran: ['pestle'], failed: ['pestle'] })).toBe('entrana-back');
+    // his shop is on the island too: the way on is the Monk's boat
+    expect(next({ ...back, at: [2807, 3343], bank: {}, ran: ['pestle'] })).toBe('entrana-back');
+    expect(next({ ...back, bank: { 'Pestle and mortar': 1 } })).toBe('entrana-back');
+    expect(next(back)).toBe('entrana-back');
 });

@@ -214,7 +214,7 @@ export default defineRoute({
             spends: 2_010, // a staff and a Hammer, when gone
             spells: false,
             until: magicSmithingDone,
-            deadEnds: ['no-natures'],
+            deadEnds: ['no-natures', 'no-staff'],
             standIn: 'smithing-furnace',
             maxTicks: 15_000,
         },

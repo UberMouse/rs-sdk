@@ -9,12 +9,22 @@ interface Opts {
     free?: number;
     seen?: boolean;
     tinderboxes?: number;
+    asked?: boolean;
 }
-const view = ({ held = 0, banked = 0, coins = 100, free = 20, seen = true, tinderboxes = 1 }: Opts): PlanView =>
+const view = ({
+    held = 0,
+    banked = 0,
+    coins = 100,
+    free = 20,
+    seen = true,
+    tinderboxes = 1,
+    asked = false,
+}: Opts): PlanView =>
     ({
         inv: (n: string) => (n === 'Coins' ? coins : n === 'Bucket' ? held : 0),
         bank: (n: string) => (!seen ? undefined : n === 'Bucket' ? banked : n === 'Tinderbox' ? tinderboxes : 0),
         free,
+        timesDone: () => Number(asked),
     }) as unknown as PlanView;
 const first = (v: PlanView) => plan.phases.find(p => !p.when || p.when(v))?.name;
 const buy = (v: PlanView) => {
@@ -33,6 +43,11 @@ describe('entrana-buckets', () => {
         expect(items(view({ tinderboxes: 1 }))).toEqual(['Bucket', 'Tinderbox']);
         expect(items(view({ tinderboxes: 2 }))).toEqual(['Bucket']);
         expect(plan.until!(view({ banked: 8, tinderboxes: 0 }))).toBe(true);
+    });
+    test('a bare shelf is asked once: what it had is banked, and the plan has nothing left to do', () => {
+        expect(buy(view({ banked: 1 })).buy[0]).toMatchObject({ minCount: 0 });
+        expect(first(view({ banked: 1, held: 3, asked: true }))).toBe('stash');
+        for (const coins of [0, 100]) expect(first(view({ banked: 1, asked: true, coins }))).toBeUndefined();
     });
     test('banks first without coins or pack room', () => {
         expect(first(view({ coins: 0 }))).toBe('bank');

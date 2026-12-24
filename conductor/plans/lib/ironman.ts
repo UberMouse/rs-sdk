@@ -74,6 +74,16 @@ export function yewNaturesAffordable(v: PlanView): number {
     while (held < want && coins >= runePrice(NATURE_COST, held)) coins -= runePrice(NATURE_COST, held++);
     return Math.min(want, held);
 }
+/** What a High Alchemy takes without a Staff of fire. */
+const ALCH_FIRES = 5;
+/** Fire runes still short for the bows to make, for an account with no Staff of fire: 0 with one. */
+export const yewFiresShort = (v: PlanView) =>
+    owned(v, 'Staff of fire') + v.worn('Staff of fire') > 0
+        ? 0
+        : Math.max(0, ALCH_FIRES * yewNatures(v) - owned(v, 'Fire rune'));
+export const PESTLE = 'Pestle and mortar';
+/** None held, and none in a bank that has been seen. */
+export const noPestle = (v: PlanView) => v.inv(PESTLE) === 0 && v.bank(PESTLE) === 0;
 /** The coal an Adamantite bar takes. */
 export const AXE_COAL = 6;
 

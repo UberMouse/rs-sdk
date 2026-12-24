@@ -17,6 +17,7 @@ import {
     goutweedFish,
     goutweedTripOwned,
     owned,
+    PESTLE,
 } from '@conductor/plans/lib/ironman';
 import { north } from '@conductor/plans/goutweed';
 import { outOfDungeon } from '@conductor/plans/lib/out-of-dungeon';
@@ -26,11 +27,11 @@ import { leftToSlayer } from '@conductor/plans/goutweed-potions-slayer';
 import type { PlanView } from '@conductor/lib/plan';
 import { wearPreps } from '@conductor/plans/lib/weapon';
 import { toKeep } from '@conductor/lib/intents';
+import { hasGoodPick, hasRunePick, PICK_PRICE } from '@conductor/plans/buy-pickaxe';
 import bank from '@conductor/tasks/bank';
 import shop from '@conductor/tasks/shop';
 import { CLIMBING_BOOTS } from '@conductor/plans/lib/named';
 
-const PESTLE = 'Pestle and mortar';
 /** Cleaned herbs of one goutweed trip: the quests before leave no such heap, and other loot is banked unidentified. */
 const TRIP_LEAVES = 9;
 /**
@@ -139,6 +140,18 @@ export default defineRoute({
                 },
             ],
             until: v => owned(v, PESTLE) > 0,
+            maxTicks: 2_000,
+        },
+        {
+            // A second look for the Rune one from Taverley, beside Falador, when part 6 got the Adamant one: worth its coins in
+            // part 9's essence mine, a tick on each of some 5,400.
+            name: 'better-pickaxe',
+            plan: 'buy-pickaxe',
+            spells: LEFT,
+            spends: PICK_PRICE,
+            until: v => hasRunePick(v) || begun(v, 'eadgar') || owned(v, 'Coins') < PICK_PRICE,
+            enough: hasGoodPick,
+            onlySaves: true,
             maxTicks: 2_000,
         },
         {
