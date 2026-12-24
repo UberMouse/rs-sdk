@@ -147,10 +147,14 @@ const spend = (w: W, item: string, n: number) => {
     if (left) w.pack[at] = `${item}:${left}`;
     else w.pack.splice(at, 1);
 };
+/** His gate lets one through and shuts behind it. */
+const needIn = (w: W) => {
+    if (partOf(w.at) !== 'demon' || w.at[1] > 9945) throw new Error('not in his den');
+};
 const blast =
     (n: number, runes: Record<string, number>): Act<Bits> =>
     w => {
-        w.at = [3087, 9938, 0];
+        needIn(w);
         for (let i = 0; i <= w.bits.splashes; i++) for (const [r, k] of Object.entries(runes)) spend(w, r, k);
         if (!w.bits.blasts.includes(n)) w.bits.blasts.push(n);
         hear(w, 'Chronozon weakens...');
@@ -369,6 +373,11 @@ const quest: PaperQuest<Bits> = {
         'blast-3': blast(3, { deathrune: 1, airrune: 3, earthrune: 4 }),
         'blast-4': blast(4, { deathrune: 1, airrune: 4, firerune: 5 }),
         room: w => take(w, 'lobster'),
+        'den-gate': w => {
+            if (partOf(w.at) !== 'demon') throw new Error('no gate here');
+            w.at = [3090, 9945, 0];
+        },
+        'den-wait': () => {},
         demon: w => {
             w.at = [3087, 9938, 0];
             if (w.bits.blasts.length < 4) hear(w, 'Chronozon regenerates...');

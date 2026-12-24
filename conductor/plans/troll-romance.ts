@@ -114,10 +114,11 @@ const flowerless = all(before(8), not(flower));
 const wantsSled = all(flowerless, not(sled));
 const wantsWax = all(flowerless, not(waxed), not(WAX));
 const mixable = all(...TO_MIX);
+const sledParts = all(stack(LOGS).some, 'Iron bar', 'Rope');
 const boots: Cond = v => v.held(CLIMBING_BOOTS) > 0;
 const fed = inv(LOBSTER).ge(3);
 const short = any(
-    all(wantsSled, not(all(stack(LOGS).some, 'Iron bar', 'Rope'))),
+    all(wantsSled, not(sledParts)),
     all(wantsWax, not(mixable)),
     not(fed),
     all(not(boots), inv('Coins').lt(12)),
@@ -155,6 +156,9 @@ export default questSteps(ID, {
     requires: {
         'Troll Stronghold done': v => v.questDone('troll'),
         'Agility 28 (the slope)': v => v.level('Agility') >= 28,
+        // `bankNeeds` cannot judge a run that goes on: it asks before the journal has said how far the quest is.
+        "the sled's logs, Iron bar and Rope": any(not(just('kit')), unknown, not(wantsSled), sledParts),
+        "the sled's Bucket of wax, Swamp tar and Cake tin": any(not(just('kit')), unknown, not(wantsWax), mixable),
     },
     bankNeeds: [
         { item: LOGS, label: 'Yew or Maple logs' },
@@ -167,7 +171,7 @@ export default questSteps(ID, {
         { item: 'Coins', count: 50 },
         { item: 'Law rune', count: 1, optional: true },
     ],
-    needsUnless: from(6),
+    needsUnless: begun(ID),
     healAtBank: healsAfterDeath([fishLeft(1, 2)]),
     progress: v => [stageOf(v), sled(v), waxed(v), flower(v), v.inv(WAX)].join(' '),
     steps: [

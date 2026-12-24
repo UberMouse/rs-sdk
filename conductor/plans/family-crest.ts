@@ -6,12 +6,16 @@
 import type { PlanView } from '@conductor/lib/plan';
 import type { TeleportName } from '@conductor/actions/teleport';
 import teleport from '@conductor/tasks/teleport';
-import { exact, PICKAXE } from '@conductor/lib/intents';
+import { exact, PICKAXE, toWear } from '@conductor/lib/intents';
 import { fishLeft, healsAfterDeath, toHeal } from '@conductor/plans/lib/after-death';
 import { fareHome } from '@conductor/plans/lib/karamja';
+import { against } from '@conductor/plans/lib/weapon';
 import { topUp } from '@conductor/plans/lib/phases';
 import { free, heldId, prayerPoints } from '@conductor/plans/lib/quest-facts';
 import { prayOff, prayOn } from '@conductor/plans/lib/quest-moves';
+import { standsInWilderness } from '@conductor/lib/wilderness';
+import { facesListedPlayer } from '@conductor/lib/threat';
+import { fightsBot } from '@conductor/plans/lib/view';
 import {
     all,
     any,
@@ -24,6 +28,7 @@ import {
     eat,
     fight,
     flee,
+    go,
     down,
     floor,
     give,
@@ -34,6 +39,7 @@ import {
     not,
     op,
     posX,
+    posZ,
     questSteps,
     raw,
     readJournal,
@@ -46,12 +52,14 @@ import {
     task,
     use,
     who,
+    wieldBest,
     written,
 } from '@conductor/plans/lib/quest-steps';
 import cooking from '@conductor/tasks/cooking';
 import fishing from '@conductor/tasks/fishing';
 import gemAmulet from '@conductor/tasks/gem-amulet';
 import pickup from '@conductor/tasks/pickup';
+import wait from '@conductor/tasks/wait';
 
 const ID = 'crest';
 const level =
@@ -215,7 +223,21 @@ const CATHERBY = { x: 2846, z: 3430, radius: 16 };
 const FURNACE = [3275, 3186, 2] as const;
 
 // ---- Chronozon ----
-const LAIR = [3087, 9938, 7] as const;
+/**
+ * His den, behind a gate that takes the bot through and falls shut. Three Poison spiders live behind it. They wake for who
+ * is a tile off (`huntrange=1`) and is in no fight, and it is single combat: whoever has the bot first keeps the others off,
+ * and with a spider on it no cast at Chronozon is taken. So the bot waits outside till none stands by the gate and he does,
+ * casts as it is through, and goes on to the middle of the den: at the gate it is too far from his home for him to strike.
+ */
+const LAIR = [3088, 9942, 10] as const;
+const GATE_TILE = [3090, 9945] as const;
+const outside = inBox(3080, 3100, 9946, 9959, 0);
+const inDen = inBox(3080, 3095, 9930, 9945, 0);
+const clearIn: Cond = v =>
+    v.state.nearbyNpcs.some(n => n.name === 'Chronozon' && n.distance <= 9) &&
+    !v.state.nearbyNpcs.some(
+        n => n.name === 'Poison spider' && Math.max(Math.abs(n.x - GATE_TILE[0]), Math.abs(n.z - GATE_TILE[1])) < 3,
+    );
 const dungeon = inBox(3070, 3150, 9820, 9980);
 /** The Blasts that landed since he last healed: each phase casts its own until it has. */
 const landed = (v: PlanView) => {
@@ -236,11 +258,28 @@ const DEMON = {
     respawnWaitTicks: 200,
     flick: MELEE,
 } as const;
+/** One of his neighbours has the bot. It is single combat there: till one of the two is dead nobody else can be cast at. */
+const WEAPON = against('chronozon');
+/** Out of the bank, should an earlier death or visit have left it there. */
+const weaponBack = (v: PlanView) => {
+    const best = toWear(WEAPON, v);
+    return best && !v.inv(best) ? [topUp(best, 1)] : [];
+};
+const SMALL = /^(Poison spider|Skeleton)$/;
+const demonOnMe: Cond = v => fightsBot(v, /^Chronozon$/);
+/** Not one that is dying: nobody hunts the bot for eight ticks after its last fight, and that is the time to cast. */
+const spiderOnMe: Cond = v =>
+    dungeon(v) &&
+    !demonOnMe(v) &&
+    v.state.nearbyNpcs.some(
+        n => SMALL.test(n.name) && n.inCombat && n.hp !== 0 && n.distance <= 3 && !facesListedPlayer(v.state, n),
+    );
+const blackDemon: Cond = v => dungeon(v) && !demonOnMe(v) && fightsBot(v, /^Black Demon$/i, 3);
 const blast = (n: number, { spell }: (typeof CASTS)[number]): Step =>
-    fight(`blast-${n}`, 'Chronozon', LAIR, [weakened(n - 1), not(weakened(n))], {
+    fight(`blast-${n}`, 'Chronozon', LAIR, [inDen, weakened(n - 1), not(weakened(n)), not(spiderOnMe)], {
         retryUnhurt: 6,
         lone: true,
-        until: weakened(n),
+        until: any(weakened(n), spiderOnMe),
         atOnce: () => true,
         p: { ...DEMON, skill: 'Magic', spell, fightTicks: 300, prayers: [MELEE] },
     });
@@ -248,6 +287,15 @@ const blast = (n: number, { spell }: (typeof CASTS)[number]): Step =>
 const outOfRunes: Cond = v =>
     CASTS.slice(landed(v)).some(c => Object.entries(c.runes).some(([item, n]) => v.inv(item) < n));
 const pieceLies: Cond = v => v.state.groundItems.some(g => g.id === JOHNATHONS.id && g.origin === 'own');
+
+const wild: Cond = v => standsInWilderness(v.state);
+/** Up to Edgeville. Out of the Wilderness it starts with no food too; the rest of the dungeon asks for none. */
+const leaveDen = (name: string, when: Cond): Step[] => {
+    return [
+        flee(name, { x: 3094, z: 3493 }, [dungeon, when, wild], { tol: 4, p: { wilderness: true } }),
+        flee(`${name}-on`, { x: 3094, z: 3493 }, [dungeon, when, not(wild)], { tol: 4 }),
+    ];
+};
 
 export default questSteps(ID, {
     name: 'family-crest',
@@ -265,6 +313,13 @@ export default questSteps(ID, {
             v => v.questDone('biohazard'),
             from(3),
         ),
+        // `bankNeeds` cannot judge a run that goes on: it asks before the journal has said how far the quest is.
+        '2 Ruby, cut or uncut, for the ring and the necklace: no shop sells them': any(
+            not(just('kit')),
+            unknown,
+            from(8),
+            v => ['Ruby', 'Uncut ruby', RING, NECKLACE].reduce((n, i) => n + v.inv(i), 0) >= 2,
+        ),
         "Mining 40 (the 'perfect' gold)": level('Mining', 40),
         'Smithing 40 (its bars)': level('Smithing', 40),
         'Crafting 40 (the necklace)': level('Crafting', 40),
@@ -276,7 +331,7 @@ export default questSteps(ID, {
         { item: LOBSTER, count: 8 },
         { item: 'Law rune', count: 9, optional: true },
     ],
-    needsUnless: from(8),
+    needsUnless: begun(ID),
     healAtBank: healsAfterDeath([fishLeft(1, 2)]),
     expendable: [
         'Leather boots',
@@ -296,7 +351,7 @@ export default questSteps(ID, {
     steps: [
         raw(toHeal),
         readJournal(ID, 'dimintheis'),
-        flee('unread-leave', { x: 3094, z: 3493 }, [unknown, dungeon], { tol: 4 }),
+        ...leaveDen('unread-leave', unknown),
         prayOff('pray-off', [MELEE], [not(mine), not(dungeon)], { skip: 3 }),
         stage(
             [goldRoom, any(hasGold, jewels, free.none)],
@@ -314,6 +369,8 @@ export default questSteps(ID, {
         gangplank('ashore-brimhaven', 2774, 3234, [onShip, posX.ge(2740)]),
         gangplank('ashore-ardougne', 2683, 3269, [onShip, posX.lt(2740)]),
 
+        // The spiders may be on the bot, and no talk begins so.
+        ...leaveDen('piece-away', any(crest, heldId(JOHNATHONS.id))),
         // ---- the end first: what is in hand is brought home ----
         talk('dimintheis-end', who('Dimintheis', [3279, 3404, 3]), [from(1), crest], { retry: 5 }),
         stage(
@@ -332,8 +389,9 @@ export default questSteps(ID, {
         bank(
             'kit',
             undefined,
-            {
+            v => ({
                 keep: [
+                    WEAPON,
                     PICKAXE,
                     'Ruby',
                     'Uncut ruby',
@@ -354,6 +412,7 @@ export default questSteps(ID, {
                     ...Object.keys(ALL_RUNES),
                 ],
                 take: [
+                    ...weaponBack(v),
                     topUp('Coins', 3000),
                     topUp('Law rune', 12),
                     ...Object.entries(ALL_RUNES).map(([i, n]) => topUp(i, n)),
@@ -364,7 +423,7 @@ export default questSteps(ID, {
                     ...[...SALAD, ...MOULDS, 'Small fishing net', 'Big fishing net'].map(i => topUp(i, 1)),
                     topUp(LOBSTER, 6),
                 ],
-            },
+            }),
             [
                 not(crest),
                 // a full pack takes no ore and no piece of the crest, and is worth the way out
@@ -374,7 +433,7 @@ export default questSteps(ID, {
                 did('kit').lt(4),
                 any(
                     did('kit').none,
-                    inv('Coins').lt(450),
+                    all(inv('Coins').lt(450), v => v.bank('Coins') !== 0),
                     free.none,
                     // the Hellhounds at the gold
                     all(before(8), not(jewels), not(hasGold), inv(LOBSTER).lt(2)),
@@ -625,7 +684,7 @@ export default questSteps(ID, {
                 'piece',
                 pickup,
                 {
-                    area: { x: LAIR[0], z: LAIR[1], radius: 9 },
+                    area: { x: LAIR[0], z: LAIR[1], radius: LAIR[2] },
                     items: [{ item: 'Crest part', id: JOHNATHONS.id, own: true }],
                     wilderness: true,
                     maxWaitTicks: 12,
@@ -634,19 +693,67 @@ export default questSteps(ID, {
                 { skip: 6 },
             ),
             // The way out before the food or the runes are gone.
-            flee('demon-leave', { x: 3094, z: 3493 }, [dungeon, any(inv(LOBSTER).lt(2), outOfRunes)], { tol: 4 }),
+            ...leaveDen('demon-leave', any(inv(LOBSTER).lt(3), outOfRunes, blackDemon)),
             bank(
                 'food',
                 { x: 3094, z: 3493, radius: 4 },
-                {
-                    keep: ['Coins', 'Law rune', ...Object.keys(ALL_RUNES), 'Crest part'],
-                    take: [...Object.entries(ALL_RUNES).map(([rune, n]) => topUp(rune, n)), topUp(LOBSTER, 10)],
-                },
+                v => ({
+                    keep: [WEAPON, 'Coins', 'Law rune', ...Object.keys(ALL_RUNES), 'Crest part'],
+                    take: [
+                        ...weaponBack(v),
+                        ...Object.entries(ALL_RUNES).map(([rune, n]) => topUp(rune, n)),
+                        topUp(LOBSTER, 10),
+                    ],
+                }),
                 [not(dungeon), any(inv(LOBSTER).lt(6), not(enoughRunes)), did('food').lt(4)],
                 { optionalItems: Object.keys(ALL_RUNES) },
             ),
+            fight('spider', 'Poison spider', LAIR, spiderOnMe, {
+                retryUnhurt: 6,
+                atOnce: () => true,
+                p: {
+                    alsoTargets: ['Skeleton'],
+                    food: LOBSTER,
+                    allowMaxed: true,
+                    wilderness: true,
+                    maxLevelGap: 200,
+                    handOver: true,
+                    skill: 'Strength',
+                    kills: 1,
+                    prayers: [MELEE],
+                    flick: MELEE,
+                },
+            }),
+            // After a death it lies in the pack.
+            wieldBest('wield', WEAPON, [not(demonOnMe), not(spiderOnMe)], { skip: 2 }),
+            go('den', { x: GATE_TILE[0], z: GATE_TILE[1] + 2, level: 0 }, [not(outside), not(inDen)], {
+                tol: 1,
+                p: { wilderness: true },
+            }),
+            task(
+                'den-wait',
+                wait,
+                { ticks: 60, wilderness: true, handOver: true },
+                [outside, not(clearIn), did('den-wait').none],
+                { until: clearIn },
+            ),
+            op('den-gate', 'Gate', 'Open', [GATE_TILE[0], GATE_TILE[1] + 1, 0, 0], outside, {
+                on: GATE_TILE,
+                wilderness: true,
+                until: inDen,
+                ...PAST,
+            }),
+            go(
+                'den-in',
+                { x: LAIR[0], z: LAIR[1] - 2, level: 0 },
+                [inDen, posZ.ge(9943), any(weakened(1), just('spider'))],
+                {
+                    tol: 1,
+                    p: { wilderness: true },
+                },
+            ),
             ...CASTS.map((c, i) => blast(i + 1, c)),
-            fight('demon', 'Chronozon', LAIR, weakened(4), {
+            fight('demon', 'Chronozon', LAIR, [inDen, weakened(4)], {
                 retryUnhurt: 6,
                 lone: true,
                 atOnce: () => true,
