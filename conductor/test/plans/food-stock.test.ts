@@ -6,6 +6,7 @@ import catherbyFallback from '../../plans/catherby-shark-fallback';
 import catherbySwordfish from '../../plans/catherby-swordfish';
 import toolsFood from '../../plans/tools-food';
 import { kebabStock } from '../../plans/kebab-stock';
+import { withBareShops } from '../bare-shops';
 import { simulatePlan } from '../simulate';
 import { world } from '../world';
 import defaultPlan, { foodStock } from '../../plans/food-stock';
@@ -129,18 +130,32 @@ describe('food-stock', () => {
         expect(counted('failed')).toEqual(['beat-logs-failed']);
     });
     describe('Harry has no Harpoon', () => {
-        test("the Fishing Guild's is fetched once its door opens, and only from its own tile", () => {
-            expect(noHarpoon(68)).toEqual(['guild-harpoon']);
+        test('his lobsters are caught at once, whatever the level', () => {
+            for (const fishing of [40, 67, 68, 99]) {
+                expect(noHarpoon(fishing)).toEqual(['buy-pot']);
+                expect(noHarpoon(fishing, {}, { 'Lobster pot': 1 })).toEqual(['cage']);
+            }
             expect(noHarpoon(68, {}, { Harpoon: 1 })).toEqual(['fishing']);
-            const { items } = plan.phases.find(p => p.name === 'guild-harpoon')!.params as { items: object[] };
-            expect(items).toEqual([{ item: 'Harpoon', tiles: [{ x: 2605, z: 3396 }] }]);
-        });
-        test('under its level, or with it gone, lobsters are caught', () => {
-            expect(noHarpoon(67)).toEqual(['buy-pot']);
-            expect(noHarpoon(67, {}, { 'Lobster pot': 1 })).toEqual(['cage']);
-            expect(noHarpoon(68, { 'guild-harpoon': 1 }, { 'Lobster pot': 1 })).toEqual(['cage']);
             expect(noHarpoon(39)).toEqual([]);
         });
+        // [Fishing, the counters asked at, what the wait logged out is for]
+        test.each([
+            [38, ['buy-harpoon'], ['Harpoon']],
+            [45, ['buy-harpoon', 'buy-pot'], ['Lobster pot']],
+            [70, ['buy-harpoon', 'buy-pot'], ['Lobster pot']],
+        ])(
+            'at Fishing %i with nothing for that level it ends for want of it, at his counter',
+            async (fishing, asks, lacks) => {
+                const w = world().player({ at: { x: 2815, z: 3441 }, combatLevel: 60 }); // by the bank: a stub walks nowhere
+                const state = w.skill('Fishing', fishing).inv('Coins', 90).inv('Knife', 1).build();
+                const { result, ran, asked } = await withBareShops(plan, state, { bank: new Map([['Coins', 500]]) });
+                expect(asked).toEqual(asks);
+                expect(ran.at(-1)).toBe(asks.at(-1)!);
+                expect(result.soldOut?.map(l => l.item)).toEqual(lacks);
+                expect(result.atCounter).toBe(true);
+                expect(result.deadEnd).toBeUndefined();
+            },
+        );
         test('he is asked again after a load', () => {
             const o = { 'Lobster pot': 1 };
             expect(noHarpoon(50, {}, o)).not.toContain('buy-harpoon');

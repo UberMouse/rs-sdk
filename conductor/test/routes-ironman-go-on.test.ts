@@ -6,11 +6,9 @@ import { afterAll, expect, test } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { z } from 'zod/v4';
-import { wait } from '../core/op';
 import { NO_BANK_REACHED } from '../lib/banks';
-import type { Phase, PlanResult, PlanView } from '../lib/plan';
-import { LEFT_MS, restockBook, type ShelfLack } from '../lib/restock';
+import type { PlanResult, PlanView } from '../lib/plan';
+import { LEFT_MS, restockBook } from '../lib/restock';
 import {
     type Leg,
     type LegFailure,
@@ -21,14 +19,13 @@ import {
     taskLegPlan,
 } from '../lib/route';
 import { loadRoute, loadRoutePlans } from '../lib/run-cli';
-import { defineTask } from '../lib/task';
 import { xpForLevel } from '../lib/xp';
 import { TAKEN_OVER } from '../tools/plan-view/splits';
 import { inEntranaBounds } from '../tasks/crafting';
 import { stranded } from '../plans/lib/way-out';
+import { withBareShops } from './bare-shops';
 import { consume, walking } from './react';
 import { type Account, chainAccounts, moved, stateOf, viewOf } from './routes-chain';
-import type { Purchased } from './shop-counter';
 import { type PlanSimulation, simulatePlan } from './simulate';
 import { world } from './world';
 
@@ -314,71 +311,6 @@ test('a leg with a stand-in names the one that is said to do the rest of it', ()
 
 // ---- every shop bare ----
 
-/** Asked of a shelf with nothing on it. */
-const bareShop = defineTask({
-    name: 'shop',
-    description: 'a stub',
-    params: z.looseObject({}),
-    outcomes: { 'sold-out': 'The shelf was empty.' },
-    diagnostics: ({ params }) => ({
-        diagnostics: {
-            soldOut: ((params as unknown as Purchased).buy ?? []).map((b): ShelfLack => ({
-                shop: String(params.npc),
-                item: b.item,
-                short: b.count,
-                each: 100,
-            })),
-        },
-    }),
-    steps: [
-        {
-            name: 'ask',
-            when: () => true,
-            *run({ params }) {
-                yield* wait('a tick', () => true, 1);
-                return { fail: `nothing at ${String(params.npc)}`, code: 'sold-out' };
-            },
-        },
-    ],
-});
-/** Anything else a plan does: done, with nothing changed. */
-const nothing = defineTask({
-    name: 'nothing',
-    description: 'a stub',
-    params: z.looseObject({}),
-    steps: [
-        {
-            name: 'nothing',
-            when: () => true,
-            *run() {
-                yield* wait('a tick', () => true, 1);
-                return { done: 'stub' };
-            },
-        },
-    ],
-});
-/** The leg's or prep's own plan played with no shop having anything: how it ends, and the counters it asked at. */
-async function withBareShops(lr: LegRun, account: Account): Promise<{ result: PlanResult; asked: string[] }> {
-    const asked: string[] = [];
-    const plan = {
-        ...lr.def,
-        // the stand is not the start of the leg: what it brings along is held already
-        kit: [],
-        bankNeeds: [],
-        requires: {},
-        phases: lr.def.phases.map((p): Phase => ({ ...p, task: p.task.name === 'shop' ? bareShop : nothing })),
-    };
-    const state = stateOf(account);
-    const { result, runs } = await simulatePlan(plan, {
-        timeline: Array.from({ length: 500 }, (_, t) => ({ ...state, tick: state.tick + t })),
-        bank: viewBank(account),
-        stops: [{ kind: 'ticks', ticks: 400 }],
-        ...(lr.waitsOut && { waitsOut: lr.waitsOut }),
-    });
-    for (const r of runs) if (r.result.code === 'sold-out') asked.push(r.phase);
-    return { result, asked };
-}
-
 const COINS = { name: 'Coins', id: 995, count: 1_000 };
 /** What a leg, or its prep, cannot go on without, where in the recorded run it stands and the phase that buys it. */
 const BARE: [name: string, when: string, items: string[], phase: string][] = [
@@ -388,11 +320,15 @@ const BARE: [name: string, when: string, items: string[], phase: string][] = [
         ['Bucket', 'Jug', 'Bucket of water', 'Jug of water'],
         'shop-containers',
     ],
+    // the flour is held: the berries alone, which no other shop has
+    ['knights-sword/ks-prep', 'shopping done', ['Redberries'], 'shop-flour'],
     ['merlins-crystal/merlins-prep', 'first phase done', ['Tinderbox', 'Bucket'], 'buy-tinderbox-bucket'],
     ['fm-wc-99', 'first phase done', ['Tinderbox'], 'buy-tinderbox'],
     ['plague-kit', 'start', ['Bucket'], 'buckets'],
     ['shantay-shopping', 'first phase done', ['Hammer'], 'buy'],
     ['crafting80', 'first phase done', ['Shears'], 'buy-shears'],
+    // plans/food-stock.ts, as part 4's food-stock leg
+    ['harpoon-99', 'before the last phase', ['Harpoon', 'Lobster pot'], 'buy-pot'],
 ];
 
 test.each(BARE)(
@@ -408,7 +344,10 @@ test.each(BARE)(
             account,
             (n, _, lr) => {
                 if (n !== name || !bare) return 'done';
-                const played = withBareShops(lr, account);
+                const played = withBareShops(lr.def, stateOf(account), {
+                    bank: viewBank(account),
+                    ...(lr.waitsOut && { waitsOut: lr.waitsOut }),
+                });
                 return { real: played.then(p => (asked.push(p.asked), p.result)) };
             },
             [leg, ...(prep ? [name] : [])],

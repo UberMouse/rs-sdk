@@ -96,19 +96,9 @@ test('a purchase asks for what is missing alone, on its first try and on every l
     expect(picks(berries.inv('Pot of flour', 1, { id: 1933 }))).toBe('smelt-iron');
 });
 
-test('with Wydin out of redberries they are picked where they grow, and with none there he is asked again', () => {
-    const ore = atMine(tooled, 6);
+test('with Wydin out of redberries he is asked for them alone', () => {
+    const floured = atMine(tooled, 6).inv('Pot of flour', 1, { id: 1933 });
     const bare = [bareLine('Wydin', 'Redberries')];
-    // the flour first: it is a purchase still, without the berries
-    expect(picks(ore, bare)).toBe('shop-flour');
-    expect(order('shop-flour', ore, null, bare)).toEqual(['Pot of flour']);
-    const floured = ore.inv('Pot of flour', 1, { id: 1933 });
-    expect(picks(floured, bare)).toBe('pick-berries');
-    expect(picks(floured, [...bare, 'no-berries'])).toBe('shop-flour');
-    expect(order('shop-flour', floured, null, [...bare, 'no-berries'])).toEqual(['Redberries']);
-    const counts = plan.phases.find(p => p.name === 'pick-berries')!.counts!;
-    const ended = (inventoryDelta: Record<string, number>) =>
-        counts({ status: 'done', reason: '', xpGained: {}, inventoryDelta }, view(floured));
-    expect(ended({ Redberries: 1 })).toEqual([]);
-    expect(ended({})).toEqual(['no-berries']);
+    expect(picks(floured, bare)).toBe('shop-flour');
+    expect(order('shop-flour', floured, null, bare)).toEqual(['Redberries']);
 });
