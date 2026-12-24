@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test';
 import plan, { FIRST_STOP_COINS, JAIL_CHAOS } from '../../plans/fresh-knights';
 import marketCoins from '../../plans/market-coins';
-import { viewOf, next } from '../view';
+import { viewOf, next, paramsOf } from '../view';
 import { type World, world } from '../world';
 
 const start = (thieving: number, coins: number, x: number, z: number, level = 0): World => {
@@ -19,6 +19,9 @@ const over = (coins: number, runes: number) =>
     plan.until!(viewOf(plan, start(80, coins, 2660, 3305).inv('Chaos rune', runes, { id: 562 })));
 
 const from = (x: number, z: number, level = 0) => next(marketCoins, viewOf(marketCoins, start(93, 700, x, z, level)));
+const below = (maxHp: number) =>
+    Number(paramsOf(plan, 'paladins', viewOf(plan, start(85, 0, 2585, 3289, 1).player({ hp: 5, maxHp }))).eatBelow);
+
 describe('fresh-knights', () => {
     test('Men first, until the level and both fares are there', () => {
         expect(at(start(1, 25, 3222, 3218))).toBe('men');
@@ -78,6 +81,12 @@ describe('fresh-knights', () => {
         const runes = start(25, 0, 2683, 3271).inv('Mind rune', 40, { id: 558 });
         expect(at(runes)).toBe('bank-mind-runes');
         expect(next(marketCoins, viewOf(marketCoins, runes))).toBe('to-market');
+    });
+
+    test('at the Paladins it eats at 6 of 10 Hitpoints; with more the share falls', () => {
+        expect(below(10) * 10).toBeGreaterThan(6);
+        expect(below(10) * 10).toBeLessThan(7);
+        expect(below(45)).toBe(0.45);
     });
 
     test('done at its coins with the Chaos runes for the jail', () => {

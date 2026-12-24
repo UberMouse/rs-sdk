@@ -108,6 +108,25 @@ const caughtIn = (w: World, food: number) => {
     });
 };
 
+const mealOrder = async (eatAtOnce: boolean) => {
+    let ate = false;
+    const t = thief(['caught', 'success'], (a, s) => {
+        const used = consume(a, s);
+        if (a.type === 'useInventoryItem' && used) ate = true;
+        return used;
+    });
+    const r = await simulate(thieving, {
+        params: { ...PARAMS, food: ['Shrimps'], eatBelow: 0.65, eatAtOnce },
+        timeline: castle
+            .player({ hp: 9, maxHp: 10 })
+            .inv('Shrimps', 2)
+            .series(60, (w, i) => (i >= 4 ? w.player({ hp: ate ? 9 : 6, maxHp: 10 }) : w)),
+        react: t.react,
+        stops: xp(24),
+    });
+    return r.sends.slice(0, 3);
+};
+
 describe('thieving: pickpocketing', () => {
     // the public server, 2026-12-23: in 41 of 257 looks every knight in view was fighting another thief, and the bot stood
     test('a Man in a fight with somebody else is picked like any other', async () => {
@@ -278,6 +297,11 @@ describe('thieving: pickpocketing', () => {
         // Stunned from the first pick: STUN_TICKS from the fail message, two ticks after the send.
         expect(eatTicks[0]!).toBeGreaterThanOrEqual(second + EAT_AFTER_STUN_TICKS);
         expect(eatTicks[0]!).toBe(t.sendTicks[r.sends.indexOf('Eat Shrimps')]!);
+    });
+
+    test('`eatAtOnce`: after a catch no pick goes out before the meal', async () => {
+        expect(await mealOrder(true)).toEqual([PICK, 'Eat Shrimps', PICK]);
+        expect(await mealOrder(false)).toEqual([PICK, PICK, 'Eat Shrimps']);
     });
 
     test('no eat is sent inside the delay of the last one, where it would count as failed', async () => {

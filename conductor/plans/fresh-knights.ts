@@ -97,7 +97,14 @@ export const freshKnights = (
         phases: [
             phase(
                 thieving,
-                { npc: 'Paladin', area: HALL, food: STALL_FOOD, eatBelow: 0.45 },
+                // At 10 Hitpoints it eats at 6: a catch takes 3, and a guard's hit on top must not kill.
+                v => ({
+                    npc: 'Paladin',
+                    area: HALL,
+                    food: STALL_FOOD,
+                    eatBelow: Math.max(0.45, Math.min(0.65, 6.5 / v.hp.max)),
+                    eatAtOnce: true,
+                }),
                 {
                     name: 'paladins',
                     when: toPaladins,
