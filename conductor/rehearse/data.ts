@@ -33,7 +33,8 @@ export const optionsOf = (c: Config, key: 'op' | 'iop' = 'op') =>
     });
 export const objName = (o: string) => objInfo(o)?.name ?? o;
 export const npcName = (n: string) => npcs.get(n)?.name?.[0] ?? n;
-export const locName = (l: string) => locs.get(l)?.name?.[0] ?? '';
+/** One without a name of its own that can be acted on (the cabbage plant) shows its config name (LocConfig.ts). */
+export const locName = (l: string) => locs.get(l)?.name?.[0] ?? (optionsOf(locs.get(l)).length ? l : '');
 export const npcLevel = (n: string) => Number(npcs.get(n)?.vislevel?.[0] ?? 1);
 export const isFood = (o: string) => optionsOf(objs.get(o), 'iop').some(i => i.text === 'Eat');
 

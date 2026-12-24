@@ -443,6 +443,8 @@ export class Game {
     meets(n: Step['needs']): boolean {
         const account = this.account();
         const ok = (t: string) => {
+            // The points are the other quests', which no made-up account has.
+            if (t.startsWith('questpoints:')) return !!this.assumed.add(`has ${t}`);
             const rule = /^loadout:(\w+)$/.exec(t)?.[1];
             if (!rule) return meetsToken(account, t);
             return (
