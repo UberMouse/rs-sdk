@@ -82,10 +82,9 @@ export function learn(runs: readonly RecordedPhase[], except?: string): Learned 
         // One the plan ran again at once had not done what it was for.
         const can = shown.some(r => !r.again) ? shown.filter(r => !r.again) : shown;
         // The same act can lead elsewhere later in a quest (Holy Grail's whistle), so runs known to be of this stage come
-        // first, then those of no known stage.
+        // first.
         const now = can.filter(r => r.stages?.includes(game.stage));
-        const unread = can.filter(r => !r.stages);
-        const staged = now.length ? now : unread.length ? unread : can;
+        const staged = now.length ? now : can;
         const apart = staged.map(c => near(c.from.at, game.at));
         const closest = Math.min(...apart);
         const nearest = staged.filter((_, i) => apart[i]! <= closest + SLACK);
