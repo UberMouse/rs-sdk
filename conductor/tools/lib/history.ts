@@ -1,9 +1,9 @@
 // What the retrospective's tools over past runs share: every account's run directories across checkouts, and the
 // --since / --against / --root arguments.
 import { existsSync, readdirSync, statSync } from 'node:fs';
-import { join, resolve } from 'node:path';
-import { REPO_ROOT } from '../../lib/env';
+import { join } from 'node:path';
 import { fail } from '../../lib/util';
+import { rootArg, timeArg } from './args';
 
 /** The directories in `dir`; none when it is not there. */
 const dirsIn = (dir: string) =>
@@ -30,24 +30,12 @@ export function botRunDirs(root: string): { bot: string; dir: string }[] {
         .filter(d => !/^it[0-9a-z]{10}$/.test(d.bot));
 }
 
-/** The ms stamp a run's log and recording names start with, or undefined for another file. */
-export function runStamp(name: string): number | undefined {
-    const m = /^(\d{4}-\d\d-\d\d)T(\d\d)-(\d\d)-(\d\d)-(\d{3})Z-/.exec(name);
-    return m ? Date.parse(`${m[1]}T${m[2]}:${m[3]}:${m[4]}.${m[5]}Z`) : undefined;
-}
-
 /** The parsed `--since`, `--against` and `--root` of a tool comparing a window with an earlier one; bad ones exit 2. */
 export function windowArgs(values: { since?: string; against?: string; root?: string }, usage: string) {
-    const time = (flag: 'since' | 'against') => {
-        const text = values[flag];
-        const t = text === undefined ? undefined : Date.parse(text);
-        if (Number.isNaN(t)) fail(`bad --${flag} "${text}": expected an ISO time`, 2);
-        return t;
-    };
-    const since = time('since');
-    const against = time('against');
+    const since = timeArg(values, 'since', undefined, usage);
+    const against = timeArg(values, 'against', undefined, usage);
     if (against !== undefined && !(since !== undefined && against < since)) {
         fail(`--against needs a later --since\n${usage}`, 2);
     }
-    return { since, against, root: values.root === undefined ? REPO_ROOT : resolve(values.root) };
+    return { since, against, root: rootArg(values) };
 }

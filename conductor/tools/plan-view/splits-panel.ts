@@ -1,5 +1,6 @@
 // The Path to max panel: the route's legs against the best run, as a speedrunner's split timer. Asks /api/splits for the
 // bot shown and ticks on by itself between two answers. Everything shown is worked out in splits.ts.
+import { h } from './dom';
 import {
     advance,
     AIM_TICKS,
@@ -51,15 +52,8 @@ const MARKS: Record<SplitRow['state'], [icon: string, words: string]> = {
 
 // ---- DOM ----
 
-type Attrs = Record<string, string | null>;
-function el(tag: string, a: Attrs, ...children: (Node | string)[]): HTMLElement {
-    const e = document.createElement(tag);
-    for (const [k, v] of Object.entries(a)) if (v !== null) e.setAttribute(k, v);
-    e.append(...children);
-    return e;
-}
 /** An element `letter` fills in and keeps current, by its key. */
-const live = (key: string, cls = '') => el('span', { 'data-live': key, 'data-class': cls, class: cls });
+const live = (key: string, cls = '') => h('span', { 'data-live': key, 'data-class': cls, class: cls });
 
 interface Text {
     text: string;
@@ -130,20 +124,20 @@ function legRow(r: SplitRow, current: boolean): HTMLElement {
         ...(r.gold ? ['the fastest this leg has been in any run'] : []),
         ...(r.reason && r.state !== 'done' ? [`last end: ${r.reason.slice(0, 160)}`] : []),
     ].join('\n');
-    const name = el('span', { class: 'split-name' }, r.leg);
-    if (r.tries > 1) name.append(el('span', { class: 'split-tries' }, ` ×${r.tries}`));
-    const row = el(
+    const name = h('span', { class: 'split-name' }, r.leg);
+    if (r.tries > 1) name.append(h('span', { class: 'split-tries' }, ` ×${r.tries}`));
+    const row = h(
         'div',
         { class: `split split-leg ${r.state}${current ? ' current' : ''}`, 'data-tip': tip },
-        el('span', { class: 'split-mark', 'aria-label': words }, icon),
+        h('span', { class: 'split-mark', 'aria-label': words }, icon),
         name,
         live(`d:${r.leg}`, 'split-delta'),
         live(`t:${r.leg}`, 'split-ticks'),
     );
     if (current && r.best !== null) {
         row.append(
-            el('span', { class: 'split-bar', 'aria-hidden': 'true' }, el('span', {})),
-            el('span', { class: 'split-best' }, `best run ${num(r.best)}`),
+            h('span', { class: 'split-bar', 'aria-hidden': 'true' }, h('span', {})),
+            h('span', { class: 'split-best' }, `best run ${num(r.best)}`),
         );
     }
     return row;
@@ -152,9 +146,9 @@ function legRow(r: SplitRow, current: boolean): HTMLElement {
 function partRow(p: SplitPart, open: boolean, current: string | null): HTMLElement {
     const waiting = p.rows.filter(r => r.state === 'put-off' || r.state === 'passed').length;
     const here = p.rows.some(r => r.leg === current) && !p.done;
-    const name = el('span', { class: 'split-name' }, partName(p.name));
-    if (waiting) name.append(el('span', { class: 'split-waiting' }, ` ${waiting} open`));
-    return el(
+    const name = h('span', { class: 'split-name' }, partName(p.name));
+    if (waiting) name.append(h('span', { class: 'split-waiting' }, ` ${waiting} open`));
+    return h(
         'button',
         {
             type: 'button',
@@ -163,7 +157,7 @@ function partRow(p: SplitPart, open: boolean, current: string | null): HTMLEleme
             'aria-expanded': String(open),
             'data-tip': `${partName(p.name)}\n${p.rows.length} legs, best run ${num(p.best)} ticks${waiting ? `\n${waiting} put off or left unfinished` : ''}`,
         },
-        el('span', { class: 'split-mark' }, open ? '▾' : '▸'),
+        h('span', { class: 'split-mark' }, open ? '▾' : '▸'),
         name,
         live(`d:${p.name}`, 'split-delta'),
         live(`t:${p.name}`, 'split-ticks'),
@@ -171,7 +165,7 @@ function partRow(p: SplitPart, open: boolean, current: string | null): HTMLEleme
 }
 
 const total = (label: string, key: string) =>
-    el('div', { class: 'split-total' }, el('span', {}, label), live(key, 'n'), live(`${key}-time`, 'time'));
+    h('div', { class: 'split-total' }, h('span', {}, label), live(key, 'n'), live(`${key}-time`, 'time'));
 
 function build(d: SplitsReply, v: SplitsView) {
     const { count } = d;
@@ -185,43 +179,43 @@ function build(d: SplitsReply, v: SplitsView) {
     const list = panel().querySelector('.split-list');
     const scrolled = list?.scrollTop ?? null;
     panel().replaceChildren(
-        el(
+        h(
             'div',
             { class: 'split-head' },
-            el('h2', { id: 'splits-h', class: 'flush' }, 'Path to max'),
-            el('span', { class: `split-state${count.ticking ? ' on' : ''}` }, state),
+            h('h2', { id: 'splits-h', class: 'flush' }, 'Path to max'),
+            h('span', { class: `split-state${count.ticking ? ' on' : ''}` }, state),
         ),
-        el('div', { class: 'split-now' }, live('delta', 'split-big'), live('delta-time', 'time')),
-        el(
+        h('div', { class: 'split-now' }, live('delta', 'split-big'), live('delta-time', 'time')),
+        h(
             'div',
             { class: 'split-against' },
             `against ${v.best.name}, ${num(v.best.ticks)} ticks (${time(v.best.ticks)})`,
         ),
-        el(
+        h(
             'div',
             { class: 'split split-cols' },
-            el('span', {}),
-            el('span', {}, `${v.legsDone} of ${v.legsDone + v.legsLeft} legs`),
-            el('span', {}, '± best'),
-            el('span', {}, 'Ticks'),
+            h('span', {}),
+            h('span', {}, `${v.legsDone} of ${v.legsDone + v.legsLeft} legs`),
+            h('span', {}, '± best'),
+            h('span', {}, 'Ticks'),
         ),
-        el('div', { class: 'split-list', tabindex: '0', role: 'group', 'aria-label': 'Legs' }, ...rows),
-        el(
+        h('div', { class: 'split-list', tabindex: '0', role: 'group', 'aria-label': 'Legs' }, ...rows),
+        h(
             'div',
             { class: 'split-totals' },
             total(d.complete ? 'Finished at' : off ? 'Ticks so far ≈' : 'Ticks so far', 'ticks'),
             ...(d.complete ? [] : [total('Forecast finish', 'forecast')]),
             total(`Under record ${num(TARGET_TICKS)}`, 'room'),
             total(`Under aim ${num(AIM_TICKS)}`, 'aim'),
-            el(
+            h(
                 'div',
                 { class: 'split-total' },
-                el('span', {}, 'Skills at 99'),
-                el('span', { class: 'n' }, d.maxed ? `${d.maxed.at99} / ${d.maxed.of}` : '?'),
-                el('span', { class: 'time' }, ''),
+                h('span', {}, 'Skills at 99'),
+                h('span', { class: 'n' }, d.maxed ? `${d.maxed.at99} / ${d.maxed.of}` : '?'),
+                h('span', { class: 'time' }, ''),
             ),
         ),
-        el(
+        h(
             'p',
             { class: 'split-note' },
             d.complete ? '' : "Forecast = ticks so far + the best run's ticks for what is left. ",

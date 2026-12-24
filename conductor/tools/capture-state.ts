@@ -7,36 +7,23 @@
 // committed.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { parseArgs } from 'node:util';
 import type { BotSDK } from '../../sdk/index';
 import { trimState } from './lib/capture';
 import { connectSdk, disconnectQuietly, loadBotEnv, REPO_ROOT } from '../lib/env';
-import { errMessage } from '../lib/util';
+import { errMessage, fail, parseCli } from '../lib/util';
 
 const READY_TIMEOUT_MS = 30_000;
 const usage = 'usage: bun conductor/tools/capture-state.ts <bot> [--name <fixture>]';
-let parsed: ReturnType<typeof parseArgs<{ allowPositionals: true; options: { name: { type: 'string' } } }>>;
-try {
-    parsed = parseArgs({ args: process.argv.slice(2), allowPositionals: true, options: { name: { type: 'string' } } });
-} catch (e) {
-    console.error(`${errMessage(e)}\n${usage}`);
-    process.exit(2);
-}
-const [bot, ...extra] = parsed.positionals;
-const fixture = parsed.values.name;
-if (!bot || extra.length) {
-    console.error(usage);
-    process.exit(2);
-}
+const { values, positionals } = parseCli({ name: { type: 'string' } }, usage);
+const [bot, ...extra] = positionals;
+const fixture = values.name;
+if (!bot || extra.length) fail(usage, 2);
 // Both end up in the output path, so neither may carry a separator or `..`.
 for (const [what, value] of [
     ['bot', bot],
     ['fixture name', fixture],
 ] as const) {
-    if (value !== undefined && !/^[\w-]+$/.test(value)) {
-        console.error(`${what} "${value}" must be letters, digits, _ or -`);
-        process.exit(2);
-    }
+    if (value !== undefined && !/^[\w-]+$/.test(value)) fail(`${what} "${value}" must be letters, digits, _ or -`, 2);
 }
 
 let sdk: BotSDK | undefined;

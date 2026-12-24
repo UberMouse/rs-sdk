@@ -6,7 +6,7 @@ import { constants, gunzipSync } from 'node:zlib';
 import { REPO_ROOT } from '../../lib/env';
 import { parseNdjson, pidAlive, PLAN_LOG } from '../../lib/run-logs';
 import { levelForXp } from '../../lib/xp';
-import { decodeSave, saveProgress } from '../lib/saves';
+import { decodeSave, saveProgress } from '../lib/save-file';
 import { type LogEvent, stampTime } from './model';
 import referenceRuns from './reference-runs.json';
 import { countRun, type LegRunEnd, type Mark, type ReferenceRun, type RoutePart, type SplitsInput } from './splits';
