@@ -4,7 +4,7 @@
 // The route's way to end when the Magic Guild's shelf stays empty (routes/ironman-9-runecraft.ts). Every phase reads the
 // pack, the bank and the position, so a restart goes on from wherever the bot stands.
 import { definePlan, levelAtLeast, phase, type PlanView } from '@conductor/lib/plan';
-import { toKeep } from '@conductor/lib/intents';
+import { exact, toKeep } from '@conductor/lib/intents';
 import { place } from '@conductor/lib/places';
 import { INVENTORY_SLOTS } from '@conductor/lib/util';
 import { GOOD_PICK } from '@conductor/plans/buy-pickaxe';
@@ -16,7 +16,7 @@ import shop from '@conductor/tasks/shop';
 import smithing from '@conductor/tasks/smithing';
 
 const PICK = GOOD_PICK;
-const ADAMANT = 'Adamant pickaxe';
+const ADAMANT = exact('Adamant pickaxe', 'the least that mines iron here from Mining 31');
 const HAMMER = 'Hammer';
 const ORE = 'Iron ore';
 const BAR = 'Iron bar';

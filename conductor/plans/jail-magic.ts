@@ -110,6 +110,8 @@ export default definePlan({
             { area: MIND_BANK, withdraw: [upTo('Mind rune', 1_000)] },
             {
                 name: 'take-mind-runes',
+                // gone with a death, or cast: the Chaos runes go without
+                optionalItems: ['Mind rune'],
                 when: v =>
                     inArdougne(v) &&
                     !deckAt(2676, 2690, 3260, 3280)(v) &&

@@ -122,10 +122,58 @@ describe('shell-trip', () => {
 const ladder = (hp: number) =>
     at(3009, 3150).player({ hp, maxHp: 45 }).quests({ squire: 'started' }).inv('Cake', 3, { id: 1891 });
 const descent = (hp: number) => next(stallSword, viewOf(stallSword, ladder(hp), { bank: { 'Iron bar': 2 } }));
+const begun = (x: number, z: number, hp = 43) => at(x, z).player({ hp, maxHp: 43 }).quests({ squire: 'started' });
+/** In Lumbridge after a death in the cave, the bars banked and the pie handed over. */
+const died = (coins = 0) => {
+    const w = begun(3222, 3219).inv('Cake', 1, { id: 1891 });
+    return coins > 0 ? w.inv('Coins', coins, { id: 995 }) : w;
+};
+const sword = (w: World, bank: Record<string, number> = {}) =>
+    next(stallSword, viewOf(stallSword, w, { bank: { 'Iron bar': 2, ...bank } }));
+
 describe('knights-sword-stall', () => {
     test('hurt, it eats its cakes before it goes down', () => {
         expect(descent(20)).toBe('eat-before-descent');
         expect(descent(40)).toBe('enter-dungeon');
+    });
+
+    // magread2, 2026-12-24T19-26: two cakes left after a death, none banked, and the kit wanted four
+    test("after a death it eats what a bank holds, else kebabs on a Man's coins", () => {
+        expect(sword(died(), { Cake: 5 })).toBe('food-bank');
+        expect(sword(died(), { Sardine: 11 })).toBe('food-bank');
+        expect(sword(died(), { Sardine: 1 })).toBe('food-coins');
+        expect(sword(died())).toBe('food-coins');
+        expect(sword(died(40))).toBe('food-kebabs');
+        const fed = begun(3273, 3180).inv('Coins', 18, { id: 995 }).inv('Kebab', 12, { id: 1971 });
+        expect(sword(fed)).toBe('enter-dungeon');
+        // cut off at the seller's, with the coins for the rest and the gate
+        const half = begun(3273, 3180).inv('Coins', 25, { id: 995 }).inv('Kebab', 5, { id: 1971 });
+        expect(sword(half)).toBe('food-kebabs');
+    });
+
+    test('what it takes from the bank is no more than a trip, and fits', () => {
+        const v = viewOf(stallSword, died(), { bank: { Cake: 9, Sardine: 11 } });
+        expect(paramsOf(stallSword, 'food-bank', v).withdraw).toEqual([{ item: 'Cake', count: 4, upTo: true }]);
+    });
+
+    test('five pieces of the stall are enough, whatever they are', () => {
+        for (const [item, id] of [
+            ['Bread', 2309],
+            ['Cake', 1891],
+            ['Chocolate slice', 1901],
+        ] as const)
+            expect(sword(begun(3009, 3150, 31).inv(item, 5, { id }))).toBe('enter-dungeon');
+    });
+
+    test('in the cave it mines on while Hitpoints and food see it out, and leaves under that', () => {
+        const cave = (hp: number, held: number) => sword(begun(3049, 9567, hp).inv('Cake', held, { id: 1891 }));
+        expect(cave(30, 0)).toBe('mine-blurite');
+        expect(cave(20, 1)).toBe('mine-blurite');
+        expect([cave(25, 0), cave(12, 1)]).toEqual(['leave-cave', 'leave-cave']);
+        const { until } = stallSword.phases.find(p => p.name === 'mine-blurite')!;
+        expect(until!(viewOf(stallSword, begun(3049, 9567, 25)))).toBe(true);
+        // with the ore in hand the way out is the quest's own
+        expect(sword(begun(3049, 9567, 10).inv('Blurite ore', 1, { id: 668 }))).toBe('exit-dungeon');
     });
 });
 

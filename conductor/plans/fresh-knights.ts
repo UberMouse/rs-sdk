@@ -30,7 +30,7 @@ const GUARDS_FROM = 40;
 const KNIGHTS_FROM = 55;
 /** The two Men in the house west of the south bank. */
 const ARDOUGNE_MEN = { x: 2627, z: 3294, radius: 19 };
-const LUMBRIDGE_MEN = { x: 3222, z: 3218, level: 0, radius: 12 };
+export const LUMBRIDGE_MEN = { x: 3222, z: 3218, level: 0, radius: 12 };
 
 /**
  * The castle's first floor, five Paladins: 80 coins and two Chaos runes a pocket from Thieving 70. By the coins the Knights

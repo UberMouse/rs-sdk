@@ -2,7 +2,7 @@
 // Port Sarim, then a Falador range on the way to the Squire. At Cooking 10, the least it takes, a pie burns every other time;
 // a dozen sardines on the same range first make that one in five.
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
-import { PICKAXE } from '@conductor/lib/intents';
+import { exact, PICKAXE } from '@conductor/lib/intents';
 import { xpOf } from '@conductor/plans/lib/ironman';
 import { REDBERRY_PIE } from '@conductor/plans/lib/named';
 import { buy, combine, interactUse } from '@conductor/plans/lib/phases';
@@ -52,7 +52,10 @@ const CAVE_FOOD = 5;
 /** Two cooked are Cooking 10: with these left the pack does not go back to Gerrant. */
 const LEAST_SARDINES = 5;
 /** The stall's, a whole cake last. */
-const BY_HEALING = ['Slice of cake', 'Chocolate slice', 'Bread', '2/3 cake', 'Cake'];
+const BY_HEALING = exact(
+    ['Slice of cake', 'Chocolate slice', 'Bread', '2/3 cake', 'Cake'],
+    'what the stall gives, by what a slot of it heals',
+);
 /** What makes way, the least use first: stolen food over the cave's, then sardines. */
 const ballast = (v: PlanView) => {
     let over = Math.max(0, wants(v) - v.free);
