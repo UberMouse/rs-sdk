@@ -11,9 +11,9 @@ export const word = (name: string): Expr => ({ t: 'name', name, args: null, text
 export const str = (raw: string): Expr => ({ t: 'str', raw, text: JSON.stringify(raw), ...at0 });
 export const call = (name: string, args: Expr[] | null): Expr => ({ t: 'name', name, args, text: name, ...at0 });
 const coord = (tile: Tile, text: string): Expr => ({ t: 'coord', tile, text, ...at0 });
-export const TRUE = word('true');
+const TRUE = word('true');
 export const FALSE = word('false');
-export const bool = (b: boolean): Expr => (b ? TRUE : FALSE);
+const bool = (b: boolean): Expr => (b ? TRUE : FALSE);
 
 /**
  * An expression as the script writes it. With `plain`, constants show as their numbers, so two spellings of one

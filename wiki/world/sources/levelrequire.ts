@@ -8,7 +8,7 @@ import { SKILLS, type Skill } from '../model/server';
 import { blocks, type Block } from './triggers';
 
 /** The scripts read: the tier files and levelrequire.rs2, by path relative to server/content/scripts. */
-export const LEVELREQUIRE_DIR = 'levelrequire/scripts/';
+const LEVELREQUIRE_DIR = 'levelrequire/scripts/';
 
 export interface WieldRequirement {
     /** The base level each checked skill needs (`stat_base`, so boosts do not count). */

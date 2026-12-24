@@ -176,7 +176,7 @@ const sameRoll = (a: SeenRoll, b: SeenRoll): boolean => JSON.stringify(a) === JS
  * quests/quest_regicide/scripts/quest_regicide.rs2:162): the roll does not gate the move. Why not, when no failed
  * path is taken, one is not known offline, or they leave the player on different tiles.
  */
-export function rollFor(
+function rollFor(
     seen: SeenRoll,
     stand: Tile,
     across: (t: Tile) => boolean,
@@ -313,7 +313,7 @@ export function walksTo(canStep: StepCollision['canStep'], a: Tile, b: Tile, wit
  * Barbarian course's log drops the player south of its pond, skill_agility/scripts/barbarian_course.rs2:49-55, a short
  * walk from its east stands and from its landing): the roll gates the move.
  */
-export function fellAcross(
+function fellAcross(
     canStep: StepCollision['canStep'] | undefined,
     t: Tile,
     landing: Tile,

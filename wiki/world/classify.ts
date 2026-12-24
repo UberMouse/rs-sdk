@@ -609,6 +609,3 @@ export function classification(input: ClassifyInput): Classification {
         reach: raw => reach(raw).map(r => r.body),
     };
 }
-
-/** Classifies a config into one kind per use (classification). */
-export const classifier = (input: ClassifyInput): Classification['classify'] => classification(input).classify;

@@ -204,7 +204,7 @@ export const actName = ({ act }: Pick<Crossing, 'act'>): string => {
 const sameTile = (a: Tile, b: Tile): boolean => a.level === b.level && a.x === b.x && a.z === b.z;
 export const coord = (t: Tile): string => `(${t.x}, ${t.z}${t.level ? `, ${t.level}` : ''})`;
 /** A gate row as the fill's skipped rows name it. */
-export const gateName = (g: Pick<Gate, 'trigger' | 'loc' | 'tile'>): string => `${g.trigger} ${g.loc} ${coord(g.tile)}`;
+const gateName = (g: Pick<Gate, 'trigger' | 'loc' | 'tile'>): string => `${g.trigger} ${g.loc} ${coord(g.tile)}`;
 /** The fill's skipped line for a gate row on an object that has no `to`, `landings` or `opens`. */
 export const noLandingLine = (g: Pick<Gate, 'trigger' | 'loc' | 'tile'>): string =>
     `${gateName(g)}: a gate row with no derived landing`;

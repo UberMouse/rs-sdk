@@ -30,7 +30,7 @@ export interface Unreached {
 export const NEAREST_RADIUS = 64;
 
 /** The most tiles one pocket's flood takes before it stops and calls the pocket open. */
-export const POCKET_CAP = 1 << 15;
+const POCKET_CAP = 1 << 15;
 
 /** A placed loc or npc spawn with triggers on its ops: a hint of the pockets it stands in or beside. */
 export interface OpUser {

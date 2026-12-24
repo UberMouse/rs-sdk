@@ -19,7 +19,7 @@ import type { World } from './types';
 import { cmp } from './util';
 
 /** The folders renderWorld owns outright: a file in them that it did not render is stale. */
-export const GENERATED_DIRS: readonly string[] = [
+const GENERATED_DIRS: readonly string[] = [
     'wiki/places',
     'wiki/resources',
     'wiki/services',
@@ -28,7 +28,7 @@ export const GENERATED_DIRS: readonly string[] = [
 ];
 
 /** The folders of the npc, shop and item generators (wiki/generate-*.ts), which name their own stale pages. */
-export const PAGE_DIRS: readonly string[] = ['wiki/items', 'wiki/npcs', 'wiki/shops'];
+const PAGE_DIRS: readonly string[] = ['wiki/items', 'wiki/npcs', 'wiki/shops'];
 
 export const README = 'wiki/world/README.md';
 
@@ -113,7 +113,7 @@ export function openshopTitles(bodies: readonly string[]): Map<string, string> {
 }
 
 /** The quest list's interface, whose components are the quests by id with their names as `text`. */
-export const QUESTLIST = 'player/interfaces/questlist.if';
+const QUESTLIST = 'player/interfaces/questlist.if';
 
 /** Each questlist component's `text`, the quest's name in the list, by component id. */
 export function questListNames(text: string): Map<string, string> {

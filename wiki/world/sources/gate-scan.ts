@@ -83,7 +83,7 @@ import type { Callable, Trigger } from './triggers';
 const MAX_DEPTH = 16;
 
 /** Bounds the paths one trigger's run follows; past it the trigger is unclear. */
-export const MAX_PATHS = 512;
+const MAX_PATHS = 512;
 
 /** Where the door procs are: a call of one that moves the player or changes a loc crosses the loc. */
 export const DOOR_PROCS = 'doors/scripts/';
