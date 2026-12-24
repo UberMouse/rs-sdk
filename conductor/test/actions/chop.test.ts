@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 import type { BotWorldState } from '../../../sdk/types';
 import { CHOP_WAIT_TICKS, chop } from '../../actions/chop';
-import { TimelineDriver, type TimelineOptions } from '../../core/drivers/timeline';
-import { interpret } from '../../core/interpret';
+import { type TimelineOptions } from '../../core/drivers/timeline';
 import { world } from '../world';
+import { runOp } from './harness';
 
 const LOGS = /^Logs$/i;
 const at = { x: 3224, z: 3220 };
@@ -12,12 +12,7 @@ const tree = forest.build().nearbyLocs[0]!;
 /** The tree has fallen: a stump (another loc id) stands on its tile. */
 const stump = world().loc('Tree stump', at.x, at.z, { id: 1342 });
 
-async function run(states: BotWorldState[], opts: TimelineOptions = {}) {
-    const driver = new TimelineDriver(states, opts);
-    const r = await interpret(chop(driver, tree, LOGS), { driver });
-    if (r.kind !== 'returned') throw new Error(`chop did not return: ${JSON.stringify(r)}`);
-    return { result: r.value, driver };
-}
+const run = (states: BotWorldState[], opts: TimelineOptions = {}) => runOp(states, ctx => chop(ctx, tree, LOGS), opts);
 
 describe('chop', () => {
     test('sends Chop down on the tree and succeeds once a log arrives', async () => {
