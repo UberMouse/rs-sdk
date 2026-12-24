@@ -47,6 +47,8 @@ export interface LegPace {
     skills?: string[];
     /** The account's XP in `skills` and the ticks since the leg's start when it was reached. */
     curve?: [xp: number, ticks: number][];
+    /** The ticks after which its first XP was seen; the curve has fewer points, so its second is later. Absent in older figures. */
+    first?: number;
     /** The longest it went without any: potions are mixed and fish cooked by the pack. */
     lump?: number;
     /** Where its ticks went, for the report of a leg that has ended (leg-report.ts); absent where the run's logs are gone. */
@@ -540,7 +542,7 @@ export interface PaceArgs {
  * Its own walks do not count: a leg may start a long way off. A walk that goes wrong is another finding (`detour`, `resting`).
  */
 function noneYet(a: PaceArgs, runs: readonly LegPace[], marks: readonly Mark[], skills: readonly string[]) {
-    const firsts = runs.flatMap(({ curve }) => curve?.find(p => p[0] > curve[0]![0])?.[1] ?? []);
+    const firsts = runs.flatMap(({ first, curve }) => first ?? curve?.find(p => p[0] > curve[0]![0])?.[1] ?? []);
     const [begin, now] = [marks[0]!, marks.at(-1)!];
     if (firsts.length === 0 || xpOf(now, skills) !== xpOf(begin, skills)) return {};
     const last = a.events.findLast(e => e.type === 'phase-start' || e.type === 'phase-end');
