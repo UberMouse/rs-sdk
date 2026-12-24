@@ -7,6 +7,7 @@ import type { Op } from '../core/op';
 import { countItems, TICK_MS } from '../lib/util';
 import type { ActionContext, Failure, ReasonOf } from './context';
 import { MENU_CLOSE_TICKS, skillMenu } from './skill-menu';
+import { useOnItemAction } from './use';
 
 /** bot.fletchLogs's 5s wait for the make menu to open, in ticks. */
 export const FLETCH_MENU_TICKS = Math.ceil(5000 / TICK_MS);
@@ -58,12 +59,7 @@ export function* fletch(ctx: ActionContext, logs: RegExp, product?: string, batc
     const r = yield* skillMenu<ReasonOf<FletchResult>>(ctx, s, {
         skill: 'Fletching',
         name: 'fletching',
-        open: {
-            type: 'useItemOnItem',
-            sourceSlot: knife.slot,
-            targetSlot: item.slot,
-            reason: `use ${knife.name} on ${item.name}`,
-        },
+        open: useOnItemAction(knife, item),
         menuTicks: FLETCH_MENU_TICKS,
         refusals: [{ reason: 'members', pattern: MEMBERS }],
         overMenu: true,
