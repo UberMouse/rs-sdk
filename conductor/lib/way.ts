@@ -9,15 +9,7 @@ import { log, type Op, send, ticks } from '../core/op';
 import { KEBAB } from './food';
 import { findFood, isFood, lowForAttackers, type TaskGuard } from './interrupts';
 import { FLICK_PRAYERS } from './prayer-flick';
-
-/** Tiles from corner to corner, both included, on floor `level` (0 when absent; a dungeon's z tells it from the surface). */
-export interface Box {
-    minX: number;
-    maxX: number;
-    minZ: number;
-    maxZ: number;
-    level?: number;
-}
+import { BLACK_DRAGONS, type Box, inBox as holds } from './shunned';
 
 /** Hitpoints, each at most what the bot's maximum allows (`cap`). */
 interface WayHp {
@@ -44,8 +36,8 @@ export interface Way {
     zone: Box;
     /** The walk before it, where a bite on the run costs nothing (no door or ladder is clicked in it: a bite would drop the click). */
     approach: readonly Box[];
-    /** The last tiles before the zone, on the way in. */
-    gate: Box;
+    /** The last tiles before the zone, on the way in; absent where no walk is to go in. */
+    gate?: Box;
     /** What lies behind it, for a way on the surface: a bot there has it behind it, or before its way out. */
     behind?: Box;
     hp: WayHp;
@@ -100,8 +92,28 @@ export const THROWER_TROLLS_WAY: Way = {
     bare: { to: 95, least: 90, keep: 10 },
 };
 
+const NOTHING_EATEN: WayHp = { to: 0, least: 0, keep: 0 };
+/**
+ * The black dragons behind the blue ones. Walks go round them (lib/shunned.ts), so nothing is eaten for it: it is for a bot that already
+ * stands there, after a restart or a chase, and walks out with the prayer up: on a single point too, as nothing turns it back and each
+ * breath stopped counts. Runs of plans that are not given it walk out without: accepted, as walks go round them and no escape runs in.
+ * Escapes pray for it in every plan (`wayPrayerAt`).
+ */
+export const BLACK_DRAGONS_WAY: Way = {
+    key: 'black-dragons',
+    name: 'the black dragons',
+    hazard: 'Black dragon (227, hunts within 4 tiles): dragonfire up to 30, or 50 on a bad roll, 10 under the prayer; melee up to 21',
+    prayer: 'Protect from Magic',
+    points: 1,
+    worn: ['Dragonfire shield'],
+    zone: BLACK_DRAGONS,
+    approach: [],
+    hp: NOTHING_EATEN,
+    bare: NOTHING_EATEN,
+};
+
 /** Every stretch, for what prays without a plan's `ways` at hand (`wayPrayerAt`). */
-const WAYS: readonly Way[] = [BLUE_DRAGONS_WAY, THROWER_TROLLS_WAY];
+const WAYS: readonly Way[] = [BLUE_DRAGONS_WAY, THROWER_TROLLS_WAY, BLACK_DRAGONS_WAY];
 
 /** Ticks before a click or a bite that has not shown is sent again. */
 const RESEND_TICKS = 3;
@@ -114,14 +126,7 @@ const MAX_GATE_BITES = 10;
 
 const inBox = (s: BotWorldState, b: Box): boolean => {
     const p = s.player;
-    return (
-        !!p &&
-        p.level === (b.level ?? 0) &&
-        p.worldX >= b.minX &&
-        p.worldX <= b.maxX &&
-        p.worldZ >= b.minZ &&
-        p.worldZ <= b.maxZ
-    );
+    return !!p && holds(b, p.level, { x: p.worldX, z: p.worldZ });
 };
 /** The highest share of the maximum asked for: a bite over it would be wasted. */
 const cap = (hp: number, max: number) => Math.min(hp, Math.floor(max * 0.95));
@@ -156,7 +161,15 @@ export const wayLeast = (s: BotWorldState, way: Way): number => cap(hpOf(s, way)
 export const wayShort = (s: BotWorldState, way: Way): number => {
     const p = s.player;
     const past = inBox(s, way.zone) || (way.behind !== undefined && inBox(s, way.behind));
-    if (!p || past || !(p.worldZ < UNDERGROUND_Z || inBox(s, way.gate) || way.approach.some(b => inBox(s, b))))
+    if (
+        !p ||
+        past ||
+        !(
+            p.worldZ < UNDERGROUND_Z ||
+            (way.gate !== undefined && inBox(s, way.gate)) ||
+            way.approach.some(b => inBox(s, b))
+        )
+    )
         return 0;
     return Math.max(0, wayLeast(s, way) - p.hp);
 };
@@ -282,7 +295,11 @@ export function wayGuards(
             },
         };
         const short = (s: BotWorldState) =>
-            !through && inBox(s, way.gate) && (s.player?.hp ?? 0) < wayLeast(s, way) && !!findFood(s);
+            !through &&
+            way.gate !== undefined &&
+            inBox(s, way.gate) &&
+            (s.player?.hp ?? 0) < wayLeast(s, way) &&
+            !!findFood(s);
         const hold: TaskGuard<{ bites: number }> = {
             name: `way-gate:${way.key}`,
             policy: 'abort',

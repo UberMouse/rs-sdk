@@ -34,7 +34,7 @@ import { type Account, accountOf } from '../account';
 import { legEstimator } from '../detour';
 import { isPoisoned, poisonedAt } from '../poison';
 import { exactName, findSkill, INVENTORY_SLOTS } from '../util';
-import { type Way, wayHp, wayLeast, wayProtected, wayShort } from '../way';
+import { BLACK_DRAGONS_WAY, BLUE_DRAGONS_WAY, type Way, wayHp, wayLeast, wayProtected, wayShort } from '../way';
 import { fightFood, HALE_FOOD, HALE_HP_SHARE, reserveHp, RESERVE_BITE } from './food-floor';
 import { spareRunes, TELEPORT_RUNES } from './runes';
 import { UNDERGROUND_Z, ZANARIS_AREA } from '../connectors';
@@ -1038,7 +1038,11 @@ const POISON_ON_THE_WAY = 40;
 const wayFood = (s: SlayerSpot, v: PlanView) =>
     s.way ? Math.max(0, wayHp(v.state, s.way) - v.hp.current) + (poisonedNow(v) ? POISON_ON_THE_WAY : 0) : 0;
 /** The dangerous ways of a spec's spots, for its plan (`PlanDef.ways`). */
-export const slayerWays = (spec: SlayerPlanSpec): Way[] => [...new Set(spec.spots.flatMap(s => s.way ?? []))];
+export const slayerWays = (spec: SlayerPlanSpec): Way[] => {
+    const ways = [...new Set(spec.spots.flatMap(s => s.way ?? []))];
+    // Behind the blue dragons are the black ones, off every walk's way: for a bot that is among them already.
+    return ways.includes(BLUE_DRAGONS_WAY) ? [...ways, BLACK_DRAGONS_WAY] : ways;
+};
 /** The rules of one plan's spec. */
 export function slayerRules(spec: SlayerPlanSpec) {
     const spotOf = (v: PlanView): SlayerSpot | undefined => bestSpot(spec.spots, v);
