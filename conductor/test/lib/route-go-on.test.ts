@@ -1836,6 +1836,174 @@ describe('a blocked leg holds back what is not there', () => {
     });
 });
 
+const isMarked = (name: string) => (v: PlanView) => v.held(`${name} done`) > 0;
+const twiceFailed = (): 'fails'[] => ['fails', 'fails'];
+
+const buying = (name: string, coins: number, more: Partial<Leg> = {}): Leg => ({
+    name,
+    plan: name,
+    until: isMarked(name),
+    coins,
+    // it goes with what it has
+    prep: [{ name: 'leg-coins', plan: 'leg-coins', until: () => true }],
+    ...more,
+});
+
+describe('a leg that earns, with a leg before it put off', () => {
+    /** Its own goal is 5,000 coins. */
+    const EARNS: Leg = { name: 'knights', plan: 'knights', until: v => v.inv('Coins') >= 5_000, refills: true };
+    /** Of the grail's 60 and the kit's 1,000 it lacks some, with 900. */
+    const LEGS = [buying('grail', 60), buying('kit', 1_000), EARNS, buying('bar', 200)];
+    type Plays = Record<string, ('fails' | 'done' | 'cut')[]>;
+    /** One process: each leg run, an earning one with the coins it had at its end. A leg takes its `coins`, done or not. */
+    const go = async (
+        legs: Leg[],
+        coins: number,
+        plays: Plays = {},
+        p = processes(),
+        more: Partial<RouteDeps> = {},
+    ) => {
+        let state = world(standing(3000, 3000, 9))
+            .tick(100)
+            .skill('Woodcutting', 1)
+            .inv('Coins', coins, { id: 995 })
+            .build();
+        const ran: string[] = [];
+        let killed = false;
+        const have = () => state.inventory.find(i => i.name === 'Coins')?.count ?? 0;
+        const runLeg: RouteDeps['runLeg'] = async lr => {
+            const { name } = lr.leg;
+            const how = plays[name]?.shift() ?? 'done';
+            killed = how === 'cut';
+            const earns = name === 'knights';
+            const pays = legs.find(l => l.name === name)?.coins;
+            const goal = Math.max(have(), Math.min(5_000, lr.purse.upTo ?? Infinity));
+            const left = earns ? (how === 'done' ? goal : have()) : have() - (typeof pays === 'number' ? pays : 0);
+            const rest = world({ ...state, inventory: state.inventory.filter(i => i.name !== 'Coins') });
+            state = (how === 'done' && !earns ? rest.inv(`${name} done`, 1, { id: 1 }) : rest)
+                .inv('Coins', left, { id: 995 })
+                .tick(state.tick + 50)
+                .build();
+            ran.push(earns ? `${name} ${how === 'done' ? left : how}` : name);
+            return { ...doneRun(name), status: how === 'done' ? 'done' : 'failed' };
+        };
+        const { result } = await play(legs, {
+            over: {
+                plan: spec => planOf(spec.plan!, { phases: [phase({ ...work, name: 'shop' }, {})] }),
+                bank: new Map([['Rope', 1]]),
+                goOn: { restocks: p.book() },
+                readState: () => state,
+                runLeg,
+                runPrep: runLeg,
+                killed: () => killed,
+                ...more,
+            },
+        });
+        return { ran, result, p };
+    };
+
+    test('earns what the next leg lacks beside what the put-off one holds, and then lets it go', async () => {
+        const { ran, result } = await go(LEGS, 940, { grail: ['fails'] });
+        // 1,000, the grail's 60 and 250 over; then its turn has come: its own goal
+        expect(ran).toEqual(['grail', 'knights 1310', 'kit', 'knights 5000', 'bar', 'grail']);
+        expect(result.stop.kind).toBe('complete');
+        // told apart from one that ended short of its goal
+        const rows = result.legs.filter(l => l.leg === 'knights');
+        expect(rows.map(l => l.goalMet)).toEqual([undefined, true]);
+    });
+    test('with nothing put off it is played in its turn, to its own goal', async () => {
+        const { ran, result } = await go(LEGS, 1_100);
+        expect(ran).toEqual(['grail', 'kit', 'knights 5000', 'bar']);
+        expect(result.warnings).toBeUndefined();
+    });
+    test('it earns once for a leg: one that spends the coins and fails sends it out no second time', async () => {
+        const legs = [...LEGS.slice(0, 2), buying('axe', 1_500), ...LEGS.slice(2)];
+        const { ran } = await go(legs, 940, { grail: twiceFailed(), kit: twiceFailed(), axe: twiceFailed() });
+        expect(ran.filter(r => r.startsWith('knights'))).toEqual(['knights 1310', 'knights 2810', 'knights 5000']);
+        for (const name of ['grail', 'kit', 'axe']) expect(ran.filter(r => r === name).length).toBeLessThan(3);
+    });
+
+    describe('that comes back after a try that brought no coins', () => {
+        const AFTER = ['bar', 'grail', 'knights 1310', 'kit', 'knights 5000'];
+        test('failed short of the sum: it earns that sum again, not its own goal', async () => {
+            const { ran } = await go(LEGS, 940, { grail: twiceFailed(), knights: ['fails'] });
+            expect(ran).toEqual(['grail', 'knights fails', ...AFTER]);
+        });
+        test('refused by the ledger, not a pick made', async () => {
+            const refused = {
+                leg: 'knights',
+                phase: 'men',
+                reason: 'stuck',
+                count: 2,
+                planFingerprint: 'same',
+                lastRunId: null,
+            };
+            const { ran } = await go(LEGS, 940, { grail: twiceFailed() }, processes(), {
+                failures: { records: { knights: refused }, set: () => {} },
+                fingerprintOf: () => 'same',
+            });
+            expect(ran).toEqual(['grail', ...AFTER]);
+        });
+        test('failed again it is let go: no more tries than any leg', async () => {
+            const { ran } = await go(LEGS, 940, {
+                grail: twiceFailed(),
+                knights: [...twiceFailed(), ...twiceFailed()],
+            });
+            expect(ran.filter(r => r === 'knights fails')).toHaveLength(2);
+        });
+    });
+    test('the sum earned and the leg still not to be played, it is not earned for twice', async () => {
+        // the kit's price goes up by 500 with each leg played: more than the margin
+        const kit = buying('kit', 0, { coins: v => 1_000 + (v.state.tick - 150) * 10 });
+        const { ran } = await go([LEGS[0]!, kit, EARNS, LEGS[3]!], 940, { grail: ['fails'] });
+        expect(ran.filter(r => r.startsWith('knights'))).toEqual(['knights 1310', 'knights 5000']);
+    });
+
+    const cutAt = async (coins: number) => {
+        const first = await go(LEGS, 940, { grail: ['fails'], knights: ['cut'] });
+        expect(first.ran).toEqual(['grail', 'knights cut']);
+        return (await go(LEGS, coins, {}, first.p)).ran;
+    };
+    describe('cut off', () => {
+        test('short of it, it goes on to the same sum and no further', async () => {
+            expect((await cutAt(1_200)).slice(0, 2)).toEqual(['knights 1310', 'grail']);
+        });
+        test('with it earned the choice is made afresh', async () => {
+            expect(await cutAt(1_310)).toEqual(['grail', 'kit', 'knights 5000', 'bar']);
+        });
+        test('in its own turn it goes on first, to its own goal', async () => {
+            const p = processes();
+            p.book().playing('knights', '', 100);
+            expect((await go(LEGS, 1_310, {}, p)).ran[0]).toBe('knights 5000');
+        });
+    });
+
+    describe('that tops up what an earlier leg pays', () => {
+        const tops: Leg = { ...EARNS, topsUp: 'yews' };
+        const yews = leg('yews', 'Woodcutting', { until: isMarked('yews'), spends: 0 });
+        /** It waits for the yews' Woodcutting, not for coins. */
+        const bow: Leg = {
+            name: 'bow',
+            plan: 'bow',
+            until: isMarked('bow'),
+            spends: 0,
+            requires: { wood: level('Woodcutting', 1) },
+        };
+        const legs = [yews, bow, tops, buying('bar', 200), buying('sword', 1_500)];
+
+        test('stands aside for that one: a leg of small change goes, then the yews again, and the dear one last', async () => {
+            const { ran } = await go(legs, 2_000, { yews: ['fails'] });
+            expect(ran).toEqual(['yews', 'bar', 'yews', 'bow', 'knights 5000', 'sword']);
+        });
+        test('is played for its own goal once that one has had its tries, or nothing else can be played', async () => {
+            const { ran } = await go(legs, 2_000, { yews: ['fails', 'fails'] });
+            expect(ran).toEqual(['yews', 'bar', 'yews', 'knights 5000', 'sword']);
+            const alone = await go([yews, bow, tops], 2_000, { yews: ['fails'] });
+            expect(alone.ran).toEqual(['yews', 'knights 5000', 'yews', 'bow']);
+        });
+    });
+});
+
 const baited = (v: PlanView) => v.level('Fishing') >= 20 || v.inv('Rope') > 0;
 const runner = (v: PlanView) => v.inv('Rope') > 0 || v.level('Agility') >= 99;
 const errand = (name: string): Leg => ({ name, plan: name, until: v => v.inv('Rope') > 0 });

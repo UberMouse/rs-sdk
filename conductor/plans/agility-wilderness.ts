@@ -2,6 +2,7 @@
 import { flee, upTo } from '@conductor/plans/lib/phases';
 import { WILDERNESS } from '@conductor/actions/courses';
 import { definePlan, phase } from '@conductor/lib/plan';
+import { ICE_PLATEAU_WAY } from '@conductor/lib/way';
 import agility from '@conductor/tasks/agility';
 import bank from '@conductor/tasks/bank';
 import travel from '@conductor/tasks/travel';
@@ -33,6 +34,7 @@ export default definePlan({
     method: 'agility-wilderness-course',
     description:
         'Wilderness agility course (Agility 52+): bank food at Edgeville, travel in, laps until food is short, travel out, repeat',
+    ways: [ICE_PLATEAU_WAY],
     phases: [
         // consumers first: laps while at the course with food for a lap
         phase(

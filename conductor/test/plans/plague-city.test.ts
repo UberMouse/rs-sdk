@@ -1,6 +1,9 @@
 // Plague City begun again with the dialog history lost: the quest journal (elena_journal.rs2) says how far it is.
 import { describe, expect, test } from 'bun:test';
 import plagueCity from '../../plans/plague-city';
+import type { PlanView } from '../../lib/plan';
+import { routeView } from '../../lib/route-view';
+import { world } from '../world';
 import { resumed } from './resumed';
 
 const EDMOND = "I've spoken to Edmond, he's asked me to help find his daughter Elena.";
@@ -16,22 +19,25 @@ const SEWER = { x: 2530, z: 9703 };
 const WEST = { x: 2533, z: 3305 };
 const CURE = ['Bucket of milk', 'Chocolate dust', 'Snape grass'];
 
-const pick = (at: { x: number; z: number }, held: string[], journal?: string) =>
+const ALL: Record<string, number> = { Rope: 1, Bucket: 4, 'Bucket of milk': 1, 'Chocolate dust': 1, 'Snape grass': 1 };
+/** The kit as plague-kit packs it, but `out`. */
+const kit = (...out: string[]) => Object.fromEntries(Object.entries(ALL).filter(([i]) => !out.includes(i)));
+const pick = (at: { x: number; z: number }, held: string[] | Record<string, number>, journal?: string) =>
     resumed(plagueCity, { quest: 'elena', at, held, worn: ['Gas mask'], journal });
 
 describe('plague-city begun again', () => {
     test('reads the journal first, once', () => {
         expect(pick(SEWER, [])).toBe('journal-read');
-        expect(pick(GARDEN, ['Bucket'], EDMOND)).toBe('edmond-dig');
+        expect(pick(GARDEN, kit(), EDMOND)).toBe('edmond-dig');
     });
 
     test.each([
-        ['the ground is still hard', GARDEN, ['Bucket', 'Spade'], DIG, 'fill'],
-        ['water is left over', GARDEN, ['Bucket of water', 'Spade'], DIG, 'pour'],
-        ['the ground is soft', GARDEN, ['Bucket', 'Spade'], SOFT, 'dig'],
-        ['the rope is not tied', SEWER, ['Rope'], `${SOFT} I've dug a tunnel into the sewers.`, 'rope'],
-        ['the rope is tied', SEWER, [], "I've tied a rope to the sewer grill but I need help", 'edmond-sewer'],
-        ['the grill is off', SEWER, ['Picture'], CLEAR, 'pipe'],
+        ['the ground is still hard', GARDEN, { ...kit(), Spade: 1 }, DIG, 'fill'],
+        ['water is left over', GARDEN, { ...kit(), Bucket: 3, 'Bucket of water': 1, Spade: 1 }, DIG, 'pour'],
+        ['the ground is soft', GARDEN, { ...kit('Bucket'), Spade: 1 }, SOFT, 'dig'],
+        ['the rope is not tied', SEWER, kit('Bucket'), `${SOFT} I've dug a tunnel into the sewers.`, 'rope'],
+        ['the rope is tied', SEWER, CURE, "I've tied a rope to the sewer grill but I need help", 'edmond-sewer'],
+        ['the grill is off', SEWER, ['Picture', ...CURE], CLEAR, 'pipe'],
         ['Jethick is next', WEST, ['Picture'], CLEAR, 'jethick'],
         ['the book is in the pack', WEST, ['Picture', 'Book'], JETHICK, 'rehnisons'],
         ['the book went back', WEST, ['Picture'], JETHICK, 'ted'],
@@ -55,5 +61,112 @@ describe('plague-city begun again', () => {
     test('once clearance is needed it goes to the Clerk', () => {
         const said = `${MILLI} I need clearance from either the Head Mourner or Bravek to get into the Plague House`;
         expect(pick({ x: 2533, z: 3272 }, CURE, said)).toMatch(/clerk/);
+    });
+});
+
+describe('the kit was banked by the legs played in between', () => {
+    const MASKED = `${EDMOND} Alrena has given me a Gasmask to protect me from the plague while in West Ardougne.`;
+    const MINE = { x: 3003, z: 9842 };
+    const FALADOR = { x: 2946, z: 3368 };
+    const IDS = Object.fromEntries([...Object.keys(ALL), 'Gas mask', 'Spade', 'Picture'].map((n, i) => [n, 900 + i]));
+    interface At {
+        at?: { x: number; z: number };
+        held?: Record<string, number>;
+        bank?: Record<string, number> | null;
+        journal: string;
+        ran?: string[];
+    }
+    const HOUSE = { Spade: 1, Picture: 1 };
+    const viewOf = ({
+        at = GARDEN,
+        held = {},
+        bank = { ...ALL, 'Gas mask': 1, Coins: 500 },
+        journal,
+        ran = [],
+    }: At) => {
+        const w = Object.entries({ ...HOUSE, ...held }).reduce(
+            (sum, [name, n]) => sum.inv(name, n, { id: IDS[name] ?? 990 }),
+            world().player({ at }).quests({ elena: 'started' }),
+        );
+        const v = routeView(w.build(), bank && new Map(Object.entries(bank)));
+        const count = (name: string) => (ran.includes(name) ? 1 : 0);
+        return {
+            ...v,
+            runs: count,
+            timesDone: count,
+            journalSays: (_id: string, re: RegExp) => re.test(journal),
+            journalAge: () => 1,
+        } as PlanView;
+    };
+    const next = (a: At) => plagueCity.phases.find(p => !p.when || p.when(viewOf(a)))?.name;
+    const taken = (a: At) => {
+        const { params } = plagueCity.phases.find(p => p.name === 'kit-back')!;
+        const { withdraw } = (params as (v: PlanView) => { withdraw: { item: string; count: number }[] })(viewOf(a));
+        return Object.fromEntries(withdraw.map(w => [w.item, w.count]));
+    };
+    const { Rope: _, Bucket: __, ...cure } = ALL;
+
+    test.each([
+        ['before the mask, with banked berries', EDMOND, { ...ALL, Dwellberries: 1 }],
+        ['the water, with the mask banked as well', MASKED, { ...ALL, 'Gas mask': 1 }],
+        ['the water', `${MASKED} ${DIG}`, { ...ALL, 'Gas mask': 1 }],
+        ['the spade', `${MASKED} ${SOFT}`, { Rope: 1, ...cure, 'Gas mask': 1 }],
+        ['the pipe', `${MASKED} ${SOFT} ${CLEAR}`, { ...cure, 'Gas mask': 1 }],
+    ] as [string, string, Record<string, number>][])(
+        '%s: one bank stop has all the steps ahead need',
+        (_n, journal, wants) => {
+            for (const at of [GARDEN, FALADOR, MINE]) expect(next({ at, journal })).toBe('kit-back');
+            expect(taken({ journal, held: { Coins: 300 } })).toEqual(wants);
+            // the coins only for one that has none
+            expect(taken({ journal })).toEqual({ Coins: 1_000, ...wants });
+        },
+    );
+    test('what the pack holds is not taken again', () => {
+        const held = { Rope: 1, Bucket: 1, 'Bucket of water': 1, 'Gas mask': 1, 'Chocolate dust': 1, Coins: 300 };
+        const at = { journal: `${MASKED} ${DIG}`, held };
+        expect(next(at)).toBe('kit-back');
+        expect(taken(at)).toEqual({ Bucket: 2, 'Bucket of milk': 1, 'Snape grass': 1 });
+    });
+    test('nothing is fetched for steps already done', () => {
+        const GIVEN = `${MASKED} ${BRAVEK} I've given Bravek the Hangover Cure and he has given me a warrant`;
+        expect(next({ at: WEST, held: { 'Gas mask': 1, Warrant: 1 }, journal: GIVEN })).toBe('enter-house');
+        const soft = { journal: `${MASKED} ${SOFT}`, held: { 'Gas mask': 1, ...ALL, Bucket: 0 } };
+        expect(next(soft)).toBe('dig');
+        const mixed = { 'Gas mask': 1, 'Hangover cure': 1 };
+        expect(next({ at: WEST, held: mixed, journal: `${MASKED} ${CLEAR} ${BRAVEK}` })).toBe('bravek-cure');
+        expect(next({ journal: `${MASKED} I've freed Elena from the Plague House.` })).toBe('finish');
+    });
+    test('in the sewer it climbs out for the rope first', () => {
+        expect(next({ at: SEWER, held: { 'Gas mask': 1, ...cure }, journal: `${MASKED} ${SOFT}` })).toBe(
+            'mud-pile-kit',
+        );
+    });
+    test('a bank not seen yet is asked once', () => {
+        expect(next({ bank: null, journal: EDMOND })).toBe('kit-back');
+        expect(next({ bank: null, journal: EDMOND, ran: ['kit-back'] })).not.toBe('kit-back');
+    });
+    test('what the bank lacks too is bought and picked', () => {
+        const held = { 'Gas mask': 1, Coins: 300 };
+        const journal = `${MASKED} ${DIG}`;
+        const without = (...out: string[]) => next({ journal, bank: { Coins: 0 }, held: { ...held, ...kit(...out) } });
+        expect(without('Bucket')).toBe('kit-buckets');
+        expect(without('Bucket of milk')).toBe('kit-groceries');
+        expect(without('Rope')).toBe('kit-rope');
+        expect(without('Snape grass')).toBe('kit-snape');
+        expect(without()).toBe('fill');
+        // Heckel Funch's shop is no part of West Ardougne
+        const stronghold = { x: 2493, z: 3488 };
+        expect(next({ at: stronghold, journal, bank: {}, held: { ...held, ...kit('Bucket of milk') } })).toBe(
+            'kit-groceries',
+        );
+    });
+    test('a mask that is nowhere sends nobody to the bank or up and down', () => {
+        const at = { journal: `${MASKED} ${SOFT}`, bank: {}, held: kit('Bucket') };
+        expect(next(at)).not.toBe('kit-back');
+        expect(next({ ...at, at: SEWER })).not.toBe('mud-pile-kit');
+    });
+    test('left under the ground elsewhere with the kit packed, it walks to the garden', () => {
+        const held = { ...ALL, 'Gas mask': 1 };
+        expect(next({ at: MINE, held, journal: `${MASKED} ${DIG}` })).toBe('to-garden');
     });
 });

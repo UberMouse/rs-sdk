@@ -171,7 +171,7 @@ describe('the table is a view of world.json', () => {
         // The hand-written table before it became a view. Its Edgeville rows had the ladder's stand and the
         // trapdoor's landing at (3097, 9868), copied from each other; trapdoors.rs2:11 moves the player's own tile
         // 6400 north and the trapdoor is reached from (3096, 3468) only, so both are (3096, 9868)
-        // (wiki/world/test/connectors.real.test.ts had it as CONTRADICTED).
+        // (wiki/world/test/connector-facts.ts had it as CONTRADICTED).
         const curated = [
             'up Lumbridge castle stairs loc 0:3204,3207 stand 0:3205,3209 to 1:3205,3209',
             'down Lumbridge castle stairs loc 1:3204,3207 stand 1:3205,3209 to 0:3205,3209',

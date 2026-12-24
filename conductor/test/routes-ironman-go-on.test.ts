@@ -2,8 +2,9 @@
 // crash): which leg comes first, and does the route come to its end by itself. The legs, their ends and who waits for whom are the
 // route's own; what a leg does is a stub. The accounts are a real run's (routes-chain.ts). That each plan's first phases start
 // from the middle of its leg is routes-ironman-restarts.test.ts.
-import { afterAll, expect, test } from 'bun:test';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { afterAll, describe, expect, test } from 'bun:test';
+import { PLAGUE_KIT } from '../plans/plague-kit';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { NO_BANK_REACHED } from '../lib/banks';
@@ -28,7 +29,8 @@ const { plans } = await loadRoutePlans(def);
 const planOf = (spec: LegSpec) => (spec.task ? taskLegPlan(spec) : plans.get(spec)!.def);
 const legNo = (name: string) => def.legs.findIndex(l => l.name === name);
 const chain = chainAccounts().filter(a => legNo(a.leg) >= 0);
-const dir = mkdtempSync(join(tmpdir(), 'go-on-'));
+// In memory where the machine has it: thousands of restock books are replaced here, and ext4 writes each through to the disk.
+const dir = mkdtempSync(join(existsSync('/dev/shm') ? '/dev/shm' : tmpdir(), 'go-on-'));
 afterAll(() => rmSync(dir, { recursive: true }));
 let files = 0;
 
@@ -188,6 +190,24 @@ test('cut off in the glass on Entrana, the temple passed at its dead end: the gl
     expect(g.records).toEqual({});
 });
 
+test('Razmire not cured by a first run of the temple: a second before the glass, which finishes Crafting after its dead end', async () => {
+    let runs = 0;
+    const { account, how } = onTheIsland(0);
+    const g = gameOf(
+        account,
+        (name, game, run) => {
+            if (name !== 'mortton-temple') return how(name, game, run);
+            return runs++ === 0 ? 'fails' : { deadEnd: 'razmire-untreated' };
+        },
+        ['ghast-ranged'],
+    );
+    const { ran, end } = await start(g);
+    const [again, glass] = [ran.lastIndexOf('mortton-temple'), ran.indexOf('entrana-glass')];
+    expect(runs).toBe(2);
+    expect(again).toBeLessThan(glass);
+    expect(end?.stop.kind).toBe('complete');
+});
+
 // ---- every leg ----
 
 const LEGS = def.legs.filter(l => !l.skip);
@@ -299,6 +319,205 @@ test('a leg with a stand-in has a dead end, and the stand-in comes after it', ()
         expect(legNo(leg.standIn!)).toBeGreaterThan(legNo(leg.name));
         expect(leg.deadEnds?.length).toBeGreaterThan(0);
     }
+});
+
+// ---- coins ----
+
+const coinsOf = (a: Account) => viewOf(a).coins + (viewOf(a).bank('Coins') ?? 0);
+const withPurse = (a: Account, count: number): Account => ({
+    ...a,
+    pack: [{ name: 'Coins', id: 995, count }, ...a.pack.filter(i => i.name !== 'Coins')],
+    bank: a.bank.filter(i => i.name !== 'Coins'),
+});
+/** What the coin leg's own plan ends with, handed this purse: 50 a pick. */
+function earned(a: Account, { def: plan, purse }: LegRun): number {
+    let coins = coinsOf(a);
+    const banked = (count: number) => ({ ...a, bank: [...a.bank, { name: 'Coins', id: 995, count }] });
+    const none = { ...withPurse(a, 1), pack: a.pack.filter(i => i.name !== 'Coins') };
+    while (!plan.until!(viewOf({ ...banked(coins), pack: none.pack }, purse))) coins += 50;
+    return coins;
+}
+/** What the recorded run's legs took or paid (c6fresh2), to the nearest thousand. */
+const PAID: Record<string, number> = {
+    'yew-kit': -31_000,
+    'fletch-arrows': -23_000,
+    'yew-alch': 178_000,
+    'silver-bar': -300,
+    'buy-dragon-dagger': -30_000,
+};
+/** The route from `off` on, which fails once, with `coins`: the order it plays part 4 in, and what the knights end with. */
+async function putOff(off: string, coins: number, change = (a: Account) => a) {
+    const knights: number[] = [];
+    const at = chain.find(a => a.leg === off && a.when === 'start') ?? chain.find(a => legNo(a.leg) > legNo(off))!;
+    let failed = false;
+    const g = gameOf(
+        withPurse(change(at), coins),
+        (name, game, lr) => {
+            if (name === off && !failed) {
+                failed = true;
+                return 'fails';
+            }
+            if (name === 'knight-coins') {
+                knights.push(earned(game.account, lr));
+                game.account = withPurse(game.account, knights.at(-1)!);
+                // done by its own goal, not by the word of this test
+                return { real: Promise.resolve(ranDone(name)) };
+            }
+            game.account = withPurse(game.account, Math.max(0, coinsOf(game.account) + (PAID[name] ?? 0)));
+            return 'done';
+        },
+        [off],
+    );
+    for (const l of LEGS) if (legNo(l.name) < legNo(off)) g.met.add(l.name);
+    const { ran, end } = await start(g);
+    return { knights, ran: ran.filter(r => !r.includes('/')), end: end?.stop.kind };
+}
+const ranDone = (name: string) =>
+    ({
+        task: name,
+        runId: name,
+        status: 'done',
+        reason: 'stub',
+        xpGained: {},
+        phases: [],
+        recent: [],
+    }) as unknown as PlanResult;
+const noStaff = (a: Account) => moved(a, 'Staff of fire', 'gone') ?? a;
+
+// Before, each of the first six sent the bot for 173,000 coins, up to 10,000 ticks; the yews pay 178,000 once they are cut.
+test.each([
+    // the yew kit's 76,000, the quest's 300 before it begins and 250 over: 11,600 coins
+    ['holy-grail', 64_995, [76_595]],
+    ['yew-kit', 64_880, []],
+    ['fm-wc-99', 34_105, []],
+    ['fletch-arrows', 34_105, []],
+    ['zaff-fire', 10_788, []],
+    ['yew-alch', 10_788, []],
+    ['ranged-bow', 188_964, []],
+] as [string, number, number[]][])(
+    '%s put off with %i coins: the knights end with %p',
+    async (off, coins, sums) => {
+        const { knights, ran, end } = await putOff(off, coins, off === 'zaff-fire' ? noStaff : undefined);
+        expect(knights).toEqual(sums);
+        expect(ran.filter(r => r === off)).toHaveLength(2);
+        if (sums.length) expect(ran.slice(0, 3)).toEqual([off, 'knight-coins', 'yew-kit']);
+        // the dear ones come once the yews have paid
+        expect(ran.indexOf('buy-dragon-dagger')).toBeGreaterThan(ran.indexOf('yew-alch'));
+        expect(end).toBe('complete');
+    },
+    30_000,
+);
+
+const isKit = (i: { name: string }) => i.name in PLAGUE_KIT;
+const isOfTheHouse = (i: string) => i === 'Spade' || i === 'Picture';
+
+/** 24 Dec 2026, local: cut in plague-kit with the Holy Grail put off; the knights' bank stop took the kit, and Plague City had no step left. */
+test('cut in plague-kit with an earlier leg open: the legs in between bank the kit, and Plague City fetches it', async () => {
+    const at = chain.find(a => a.leg === 'silver-bar' && a.when === 'start')!;
+    const kitIds = Object.entries(PLAGUE_KIT).map(([name, count], i) => ({ name, count, id: 9_100 + i }));
+    const place = (a: Account, to: 'pack' | 'bank'): Account => {
+        const without = { ...a, pack: a.pack.filter(i => !isKit(i)), bank: a.bank.filter(i => !isKit(i)) };
+        return { ...without, [to]: [...without[to], ...kitIds] };
+    };
+    let cut = false;
+    let first: string | undefined;
+    const g = gameOf(
+        withPurse(place(at, 'bank'), 1_000),
+        (name, game, lr) => {
+            if ((name === 'holy-grail' || name === 'knight-coins') && !cut) return 'fails';
+            if (name === 'plague-kit') {
+                if (!cut) {
+                    cut = true;
+                    return 'cut';
+                }
+                game.account = place(game.account, 'pack');
+            } else if (name === 'knight-coins') {
+                game.account = withPurse(place(game.account, 'bank'), earned(game.account, lr));
+                return { real: Promise.resolve(ranDone(name)) };
+            } else if (name === 'plague-city') {
+                const begun = { ...game.account, at: [2575, 3333, 0] as Account['at'], begun: ['elena'] };
+                const v = { ...viewOf(begun, lr.purse), runs: () => 0, timesDone: () => 0 };
+                const v2 = { ...v, inv: (i: Parameters<typeof v.inv>[0]) => (isOfTheHouse(String(i)) ? 1 : v.inv(i)) };
+                first = lr.def.phases.find(p => p.name !== 'journal-read' && p.when!(v2))?.name;
+            }
+            return 'done';
+        },
+        ['holy-grail'],
+    );
+    for (const l of LEGS)
+        if (legNo(l.name) < legNo('plague-kit') && l.name !== 'holy-grail' && l.name !== 'knight-coins')
+            g.met.add(l.name);
+    await start(g);
+    expect(cut).toBe(true);
+    const { ran } = await start(g);
+    expect(ran[0]).toBe('plague-kit');
+    const legs = ran.filter(r => !r.includes('/'));
+    expect(legs.indexOf('knight-coins')).toBeGreaterThan(0);
+    expect(legs.indexOf('plague-city')).toBeGreaterThan(legs.indexOf('knight-coins'));
+    expect(first).toBe('kit-back');
+}, 30_000);
+
+describe('the coins the legs after the knights spend', () => {
+    const before = chain.find(a => a.leg === 'silver-bar' && a.when === 'start')!;
+    /** From the knights on, with `coins`; `off` fails first. The Guild's early visit takes 47,000, a full shelf's price. */
+    const after = (coins: number, off: string[] = [], cutAt?: string) => {
+        const keeps: Record<string, number> = {};
+        const fails = new Set(off);
+        let cut = false;
+        const g = gameOf(
+            withPurse(before, coins),
+            (name, game, lr) => {
+                if (fails.delete(name)) return 'fails';
+                if (name === 'knight-coins') {
+                    game.account = withPurse(game.account, earned(game.account, lr));
+                    return { real: Promise.resolve(ranDone(name)) };
+                }
+                keeps[name] ??= lr.purse.keep;
+                const spends = name === 'guild-runes-early' && !(cut && cutAt === name) ? 47_000 : 0;
+                game.account = withPurse(game.account, coinsOf(game.account) - spends);
+                if (name !== cutAt || cut) return 'done';
+                cut = true;
+                return 'cut';
+            },
+            off,
+        );
+        for (const l of LEGS) if (legNo(l.name) < legNo('knight-coins') && !off.includes(l.name)) g.met.add(l.name);
+        return { g, keeps };
+    };
+
+    test.each([
+        ['during the visit', 'guild-runes-early', []],
+        ['after it', 'lost-city', []],
+        ['after it, the Holy Grail put off', 'lost-city', ['holy-grail']],
+    ] as [string, string, string[]][])('are not earned again: a restart %s', async (_, inLeg, off) => {
+        const { g } = after(173_050, off, inLeg);
+        const cutOff = await start(g);
+        // it is put off in truth: tried, and still open
+        expect(cutOff.ran).toEqual(expect.arrayContaining(off));
+        expect(coinsOf(g.account)).toBe(126_050);
+        const { ran, end } = await start(g);
+        expect(ran[0]).toBe(inLeg);
+        expect(ran).not.toContain('knight-coins');
+        expect(end?.stop.kind).toBe('complete');
+    });
+    test('leave the later legs theirs: the knights behind it, a leg keeps what those state', async () => {
+        const { g, keeps } = after(173_000);
+        g.how = (how => (name, game, lr) => {
+            if (name === 'silver-bar') game.account = withPurse(game.account, 172_900);
+            return how(name, game, lr);
+        })(g.how);
+        await start(g);
+        expect(keeps['silver-bar']).toBeGreaterThan(60_000);
+        expect(keeps['guild-runes-early']).toBeGreaterThan(60_000);
+        // a purchase put off before the knights and made after them
+        const late = after(173_000, ['yew-kit']);
+        await start(late.g);
+        expect(late.keeps['yew-kit']).toBeGreaterThan(20_000);
+        // the knights themselves put off: they will earn it
+        const poor = after(1_000, ['knight-coins']);
+        await start(poor.g);
+        expect(poor.keeps['silver-bar']).toBe(0);
+    });
 });
 
 // ---- every shop bare ----

@@ -41,7 +41,13 @@ export interface LegSpec {
 }
 
 /** A leg run before its leg, in order, only when the leg is pending and the prep's own `until` is unmet. */
-export type PrepLeg = LegSpec;
+export interface PrepLeg extends LegSpec {
+    /**
+     * The dead end of the leg's plan that says what this prep fetches has run out: with `until` unmet again the leg's preps are played
+     * and the leg goes on, and no failure is recorded.
+     */
+    brings?: string;
+}
 
 export interface Leg extends LegSpec {
     /** Route-level gates checked before the leg (and its preps) start; one unmet stops the route with the bot untouched. */
@@ -66,6 +72,11 @@ export interface Leg extends LegSpec {
      * own plan earns.
      */
     refills?: true;
+    /**
+     * The earlier leg whose pay this one, which `refills`, only makes up what is left short of: `--go-on` does not play it
+     * for its own goal while that one can still come (lib/route-choice.ts).
+     */
+    topsUp?: string;
     /**
      * The skills the leg trains, where its plan's goal and tasks do not say (lib/route-needs.ts trained): XP a quest
      * rewards, or a plan without a goal. `--go-on` holds later legs back for these.

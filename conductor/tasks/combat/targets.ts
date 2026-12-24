@@ -14,7 +14,7 @@ import {
     FINISH_COOLDOWN_TICKS,
     finisherFor,
     NO_FOOD_MAX_NPC_LEVEL,
-    kindOf,
+    isWanted,
     sameNpc,
     SLAYER_TASK_COMPLETE,
 } from './params';
@@ -60,7 +60,7 @@ const uncappedLimit = (s: BotWorldState, p: CombatParams) => (s.player?.combatLe
 export const cappedWithoutFood = (s: BotWorldState, p: CombatParams) =>
     !sustained(s, p) && uncappedLimit(s, p) > NO_FOOD_MAX_NPC_LEVEL;
 
-export const matches = (npc: NearbyNpc, p: CombatParams) => kindOf(npc.name) === kindOf(p.target);
+export const matches = (npc: NearbyNpc, p: CombatParams) => isWanted(npc.name, p);
 
 /** The NPC's combat level passes the `level` / `minLevel` / `maxLevel` filter. */
 export const levelWanted = (npc: NearbyNpc, p: CombatParams) =>
