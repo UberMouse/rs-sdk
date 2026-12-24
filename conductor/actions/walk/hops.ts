@@ -9,8 +9,9 @@ import { chebyshev, CONNECTORS, MAX_HOPS, planeOf, sameTile, type Tile } from '.
 import { inFight } from '../../lib/interrupts';
 import { configId, objInfo } from '../../lib/packs';
 import { questProgress } from '../../lib/quests';
-import { countItems, findSkill, INVENTORY_SLOTS } from '../../lib/util';
+import { countItemId, countItems, exactName, findSkill, INVENTORY_SLOTS } from '../../lib/util';
 import {
+    bankDetourTicks,
     type Detour,
     type Hop,
     type Move,
@@ -22,15 +23,26 @@ import {
     worldGraph,
 } from '../../lib/walk-graph';
 import { wildernessLevel } from '../../lib/wilderness';
-import { BANK_TRANSFER_WAIT_TICKS, CLOSE_BANK_WAIT_TICKS, OPEN_BANK_WAIT_TICKS, withBank, withdraw } from '../bank';
+import {
+    BANK_TRANSFER_WAIT_TICKS,
+    CLOSE_BANK_WAIT_TICKS,
+    OPEN_BANK_WAIT_TICKS,
+    packetAmounts,
+    transfer,
+    TRANSFER_ATTEMPTS,
+    withBank,
+    withdraw,
+} from '../bank';
 import { CLIMB_MAX_TICKS, climb } from '../climb';
 import type { ActionContext, CastRule, WalkSpells } from '../context';
 import { cross, crossAttemptTicks, retryFits } from '../cross';
 import { GATE_MAX_TICKS, GNOME_GATE, passGate } from '../gate';
 import {
+    CAST_CLICKS,
     castWhenFree,
     LAW_RUNE,
     missingRunes,
+    shortRunes,
     staffSupplies,
     TELEPORT_NAMES,
     TELEPORT_WAIT_TICKS,
@@ -45,8 +57,11 @@ import { posOf } from './doors';
 const MAX_WALK_HOPS = 16;
 /** A plan's targets are the tiles within the walk's tolerance of its destination, at most this far. */
 const PLAN_RADIUS = 3;
-/** A bank detour's hop at its worst: the open, a withdrawal, the close. */
-const BANK_HOP_TICKS = OPEN_BANK_WAIT_TICKS + BANK_TRANSFER_WAIT_TICKS + CLOSE_BANK_WAIT_TICKS;
+/** A stop at a bank at its worst: the open, `waits` transfers waited for, the close. */
+const bankStopTicks = (waits: number): number =>
+    OPEN_BANK_WAIT_TICKS + waits * BANK_TRANSFER_WAIT_TICKS + CLOSE_BANK_WAIT_TICKS;
+/** A fetched cast's hop at its worst: the bank (its runes go in one transfer, sent again once) and the cast. */
+const FETCH_HOP_TICKS = bankStopTicks(TRANSFER_ATTEMPTS) + CAST_CLICKS + TELEPORT_WAIT_TICKS;
 /** The Gnome Stronghold gate's loc config (gate.ts GNOME_GATE). */
 const GNOME_GATE_LOC = 'gnome_areagate';
 
@@ -82,6 +97,8 @@ interface Learned {
     dry?: { spell: TeleportName; saves: number };
     /** `dry` was logged: once a walk. */
     saidDry?: boolean;
+    /** A bank's runes for a cast were not taken, or not spent: this walk goes for none again. */
+    noFetch?: boolean;
     /** The last hop that failed, for the message when no way is left. */
     failed?: string;
     /** A hop's stand the walk could not walk to: with no way left on the plane, the walk falls back to walkOnPlane. */
@@ -331,10 +348,21 @@ function planRoute(ctx: ActionContext, s: BotWorldState, dest: Tile, tolerance: 
         spells === true ||
         (ofRoute ? leavesKept(s, spell, spells.keep, counted) : leavesKept(s, spell, spells.leaves, undefined));
     const runesFor = (spell: TeleportSpell) => !missingRunes(s, spell).length && leaves(spell);
-    const cast = spellWay(s, from, targets, search, plain, rec, runesFor);
-    const best = cast ?? plain;
+    // each spell's way on is searched once: the choices below differ in the runes only
+    const ways = new Map<TeleportName, Way | undefined>();
+    const onwardOf = (name: TeleportName) => {
+        if (!ways.has(name)) ways.set(name, nearestWay(TELEPORTS[name].dest, targets, search));
+        return ways.get(name);
+    };
+    const best = spellWay(s, from, onwardOf, search, plain, rec, runesFor) ?? plain;
+    const fetched =
+        ofRoute && !rec.noFetch && best && detour && fetchWay(s, from, onwardOf, search, best, rec, detour, leaves);
+    if (fetched) {
+        rec.dry = undefined;
+        return fetched;
+    }
     // The same choice with runes to spare: a better spell than the one made is left out for want of them.
-    const wanted = spellWay(s, from, targets, search, plain, rec, () => true);
+    const wanted = spellWay(s, from, onwardOf, search, plain, rec, () => true);
     const first = wanted?.hops[0];
     rec.dry =
         wanted && best && first?.kind === 'spell' && wanted.runTicks < best.runTicks
@@ -403,16 +431,70 @@ export function leavesKept(
 }
 
 /**
+ * What the runes of a walk's cast must save, the way by the bank counted, to be taken from it: a Law rune costs
+ * 40 coins, and 240 at an emptied shelf, some 20 ticks of earning; those left are for the later walks, whose casts save 40 at
+ * the least and some 130 on average (test/route-casts.test.ts).
+ */
+export const FETCH_MIN_SAVING_TICKS = 50;
+
+/** A rune's config name, as the bank detour withdraws it. */
+const runeObj = (name: string) => name.toLowerCase().replace(' ', '');
+
+/**
+ * The way that takes the runes of its one cast from the bank nearest by and casts there, when that saves
+ * FETCH_MIN_SAVING_TICKS over `held`, the best way with what the pack holds; undefined otherwise. For a leg begun elsewhere
+ * than planned, whose runes stayed in the bank. The pack needs a free slot for each rune it has none of, and only until the
+ * cast: it takes no more than that spends, so nothing is carried on into a death or out of a slot count. `leaves` is the
+ * route's word on what later legs need, pack and bank together. fetchHop makes the stop and the cast as one hop.
+ */
+function fetchWay(
+    s: BotWorldState,
+    from: Tile,
+    onwardOf: (name: TeleportName) => Way | undefined,
+    search: WalkSearch,
+    held: Way,
+    rec: Learned,
+    detour: Detour,
+    leaves: (spell: TeleportSpell) => boolean,
+): Way | undefined {
+    const banked = (spell: TeleportSpell) => {
+        const short = shortRunes(s, spell);
+        return (
+            leaves(spell) &&
+            short.every(r => detour.bank(runeObj(r.name)) >= r.count) &&
+            short.filter(r => !countItems(s, exactName(r.name))).length <= detour.free
+        );
+    };
+    const onward = spellWay(s, from, onwardOf, search, held, rec, banked);
+    const [cast, ...rest] = onward?.hops ?? [];
+    if (!onward || cast?.kind !== 'spell') return undefined;
+    const takes = shortRunes(s, TELEPORTS[cast.spell]).map(r => ({ obj: runeObj(r.name), count: r.count }));
+    const packets = takes.reduce((n, t) => n + packetAmounts(t.count, detour.bank(t.obj)).length, 0);
+    const atBank = bankDetourTicks(packets);
+    const limit = held.runTicks - FETCH_MIN_SAVING_TICKS - atBank;
+    if (onward.runTicks > limit) return undefined;
+    const toBank = nearestWay(from, detour.banks, search);
+    if (!takes.length || !toBank || toBank.runTicks + onward.runTicks > limit) return undefined;
+    const stand = detour.banks[toBank.target]!;
+    return {
+        target: onward.target,
+        runTicks: toBank.runTicks + atBank + onward.runTicks,
+        chain: [...toBank.chain, ...onward.chain],
+        hops: [...toBank.hops, { kind: 'bank', stand, withdraw: takes, requires: [[]] }, { ...cast, stand }, ...rest],
+    };
+}
+
+/**
  * The way that casts the spellbook teleport saving the most ticks over `plain` (at least SPELL_MIN_SAVING_TICKS), or
  * undefined: a spell the account can cast now (Magic level, its quest, `runesFor`) whose destination
  * is not given up on, cast outside the Wilderness above level 20 and on to a way from its landing. Runes in the bank
- * are not drawn on: only a walk's own bank detour withdraws, and only what a crossing requires. The cast is the way's
- * first hop, made where the bot stands; with no plain way there is none to beat, so none is offered.
+ * are fetchWay's. The cast is the way's first hop, made where the bot stands; with no plain way there is none to beat, so
+ * none is offered.
  */
 function spellWay(
     s: BotWorldState,
     from: Tile,
-    targets: readonly Tile[],
+    onwardOf: (name: TeleportName) => Way | undefined,
     search: WalkSearch,
     plain: Way | undefined,
     rec: Learned,
@@ -430,7 +512,7 @@ function spellWay(
         if (quest && !search.account.met?.has(`quest:${quest}`)) continue;
         if (rec.avoid.has(spellKey(name)) || rec.skipped.has(spellKey(name))) continue;
         const landing = spell.dest;
-        const onward = nearestWay(landing, targets, search);
+        const onward = onwardOf(name);
         if (!onward) continue;
         const total = SPELL_CAST_TICKS + onward.runTicks;
         if (total + SPELL_MIN_SAVING_TICKS > plain.runTicks || (best && total >= best.runTicks)) continue;
@@ -477,10 +559,19 @@ function lostWay(ctx: ActionContext, dest: Tile, tolerance: number, rec: Learned
     return '';
 }
 
-/** The ticks a hop takes once the walk is at its stand, which the walk to it keeps back. */
-function hopTicks(h: Exclude<Hop, { kind: 'door' }>): number {
+type BankStop = Extract<Hop, { kind: 'bank' }>;
+type SpellCast = Extract<Hop, { kind: 'spell' }>;
+
+/** The cast a bank stop takes the runes for (fetchWay), or undefined: a stop for what a crossing needs (planWay). */
+function castAfter(hops: readonly Hop[] | undefined, stop: Hop): SpellCast | undefined {
+    const next = stop.kind === 'bank' ? hops?.[hops.indexOf(stop) + 1] : undefined;
+    return next?.kind === 'spell' ? next : undefined;
+}
+
+/** The ticks a hop takes once the walk is at its stand, which the walk to it keeps back; `cast`: castAfter's. */
+function hopTicks(h: Exclude<Hop, { kind: 'door' }>, cast?: SpellCast): number {
     if (h.kind === 'climb') return CLIMB_MAX_TICKS;
-    if (h.kind === 'bank') return BANK_HOP_TICKS;
+    if (h.kind === 'bank') return cast ? FETCH_HOP_TICKS : bankStopTicks(h.withdraw.length);
     if (h.kind === 'spell') return TELEPORT_WAIT_TICKS;
     if (isGnomeGate(h.move)) return GATE_MAX_TICKS;
     return crossAttemptTicks(h.move);
@@ -553,7 +644,8 @@ function* walkHops(ctx: ActionContext, dest: Tile, tolerance: number, opts: Walk
         if (stalled) return stalled;
         const landed = madeMove && put;
         madeMove = false;
-        const way = planRoute(ctx, s, dest, tolerance, rec);
+        if (unspentOf.has(ctx)) yield* putBack(ctx, reserve);
+        const way = planRoute(ctx, ctx.state(), dest, tolerance, rec);
         if (rec.dry && !rec.saidDry) {
             rec.saidDry = true;
             const { spell, saves } = rec.dry;
@@ -599,6 +691,8 @@ function* walkHops(ctx: ActionContext, dest: Tile, tolerance: number, opts: Walk
                 message: `No connector from level ${here.level} (${here.x}, ${here.z}) to ${what}${rec.failed ? `; the last hop that failed: ${rec.failed}` : lostWay(ctx, dest, tolerance, rec)}`,
             };
         }
+        const cast = castAfter(way?.hops, next);
+        const needs = hopTicks(next, cast);
         const name = hopName(next);
         const stand = next.kind === 'climb' ? next.connector.stand : next.stand;
         // A door beside the approach that the walk opens from its free side walks the bot through: the move is made, and
@@ -609,7 +703,7 @@ function* walkHops(ctx: ActionContext, dest: Tile, tolerance: number, opts: Walk
         // The stand tile exactly: a tile beside it can be across a wall (the Falador stairs are in a house).
         const walked = yield* walkOnPlane(ctx, stand.x, stand.z, next.kind === 'bank' ? BANK_STAND_RADIUS - 1 : 0, {
             maxTicks: deadline - s.tick,
-            reserveTicks: reserve + hopTicks(next),
+            reserveTicks: reserve + needs,
             met: rec.met,
             landed,
             ...((opts.done || sides.length) && {
@@ -642,8 +736,8 @@ function* walkHops(ctx: ActionContext, dest: Tile, tolerance: number, opts: Walk
             continue;
         }
         const left = ctx.stepTicksLeft();
-        if (left !== undefined && left - reserve < hopTicks(next)) {
-            const message = `No time for the ${name}: the step has ${left} ticks left and needs ${hopTicks(next) + reserve}`;
+        if (left !== undefined && left - reserve < needs) {
+            const message = `No time for the ${name}: the step has ${left} ticks left and needs ${needs + reserve}`;
             return failedLeg({ ok: false, reason: 'no-time', message }, progressed);
         }
         let crossed = true; // climb and bank hops always count; a failed bank hop is still recorded
@@ -653,7 +747,8 @@ function* walkHops(ctx: ActionContext, dest: Tile, tolerance: number, opts: Walk
             const climbed = yield* climb(ctx, c);
             if (!climbed.ok) return { ok: false, reason: 'climb-failed', message: `${name}: ${climbed.message}` };
             yield* log(`walk: climbed ${c.direction} the ${c.name}`);
-        } else if (next.kind === 'bank') yield* bankHop(ctx, next, rec);
+        } else if (next.kind === 'bank' && cast) crossed = yield* fetchHop(ctx, next, cast, rec, reserve);
+        else if (next.kind === 'bank') yield* bankHop(ctx, next, rec);
         else if (next.kind === 'spell') crossed = yield* spellHop(ctx, next, rec);
         else
             crossed = yield* crossHop(ctx, next, rec, deadline, () => {
@@ -666,7 +761,7 @@ function* walkHops(ctx: ActionContext, dest: Tile, tolerance: number, opts: Walk
             continue;
         }
         madeMove = true;
-        put = next.kind !== 'bank';
+        put = next.kind !== 'bank' || !!cast;
         triedHop(ctx, `${name} (made)`);
         const after = ctx.state().player;
         const to = after ? `(${after.worldX}, ${after.worldZ}) level ${after.level}` : 'nowhere';
@@ -807,4 +902,113 @@ function* bankHop(ctx: ActionContext, h: Extract<Hop, { kind: 'bank' }>, rec: Le
     if (r.ok) return;
     for (const w of h.withdraw) rec.absent.add(w.obj);
     yield* log(`walk: ${name} did not open (${r.message}); planning without it`);
+}
+
+/** Runes a fetched cast (fetchHop) took from a bank: what the pack held of each before, until they are spent or put back. */
+interface Unspent {
+    stand: Tile;
+    runes: { id: number; name: string; count: number; before: number }[];
+}
+/** By the run's context, so that a walk cut off between the bank and the cast leaves the next one its runes to see to. */
+const unspentOf = new WeakMap<object, Unspent>();
+
+/** What of the fetched runes the pack still holds over what it held before them. */
+const stillHeld = (s: BotWorldState, { runes }: Unspent) =>
+    runes.map(r => ({ ...r, count: Math.min(r.count, countItemId(s, r.id) - r.before) })).filter(r => r.count > 0);
+
+/**
+ * Puts back what a fetched cast did not spend, so that the step after the walk finds the slots it had. Away from the bank,
+ * or when it does not take them (transfer sends again once), the runes stay in the pack and the log says so (`runesLeft`): a later walk casts with them.
+ */
+function* putBack(ctx: ActionContext, reserve: number): Op<void> {
+    const owed = unspentOf.get(ctx);
+    if (!owed) return;
+    const me = ctx.state().player;
+    const here = !!me && me.level === owed.stand.level && chebyshev(posOf(me), owed.stand) <= BANK_STAND_RADIUS;
+    let left = stillHeld(ctx.state(), owed);
+    const ticks = ctx.stepTicksLeft();
+    const list = () => left.map(r => `${r.count} ${r.name}`).join(', ');
+    if (left.length && here) {
+        // no time in this step: the next one's walk does it
+        if (ticks !== undefined && ticks - reserve < bankStopTicks(TRANSFER_ATTEMPTS)) return;
+        const what = list();
+        yield* withBank(
+            ctx,
+            (function* (): Op<void> {
+                const { inventory } = ctx.state();
+                const moves = left.flatMap(r => {
+                    const deposit = inventory.find(i => i.id === r.id);
+                    return deposit ? [{ deposit, amount: r.count }] : [];
+                });
+                yield* transfer(ctx, moves);
+            })(),
+        );
+        left = stillHeld(ctx.state(), owed);
+        if (!left.length) yield* log(`walk: put back ${what}`);
+    }
+    if (left.length) yield* log(`walk: ${list()} from the bank left in the pack`, { runesLeft: left.map(r => r.name) });
+    unspentOf.delete(ctx);
+}
+
+/**
+ * The bank stop and the cast it is for (fetchWay), as one hop. The open bank is asked for the whole order, the later legs'
+ * runes and the slots before anything is taken, and a fight that has begun by then, or before the cast, ends it. What was
+ * taken and not spent goes back (putBack). Returns whether the bot was cast away; the walk goes for no other
+ * runes after one that failed, but by a record that was wrong, which it corrects.
+ */
+function* fetchHop(ctx: ActionContext, h: BankStop, cast: SpellCast, rec: Learned, reserve: number): Op<boolean> {
+    const spell = TELEPORTS[cast.spell];
+    const name = hopName(h);
+    const keep = typeof rec.spells === 'object' && 'keep' in rec.spells ? rec.spells.keep : {};
+    const FIGHT = 'in a fight';
+    /** Takes the runes, all or (short of a transfer that fails) none; returns why not. */
+    function* take(): Op<string | undefined> {
+        const s = ctx.state();
+        if (inFight(s)) return FIGHT;
+        const rows = h.withdraw.map(w => ({ ...w, item: s.bank.items.find(i => i.id === configId('obj', w.obj)) }));
+        const short = rows.filter(r => (r.item?.count ?? 0) < r.count).map(r => r.obj);
+        if (short.length) {
+            for (const obj of short) rec.absent.add(obj);
+            rec.noFetch = false;
+            return `it is short of ${short.join(', ')}`;
+        }
+        const banked = (rune: string) => s.bank.items.find(i => i.name === rune)?.count ?? 0;
+        if (!leavesKept(s, spell, keep, banked)) return 'its runes are kept for a later leg';
+        const order = rows.flatMap(({ item, count }) => (item ? [{ item, count }] : []));
+        const slots = order.filter(o => !countItemId(s, o.item.id)).length;
+        if (slots > INVENTORY_SLOTS - s.inventory.length) return 'the pack has no room';
+        unspentOf.set(ctx, {
+            stand: h.stand,
+            runes: order.map(({ item: { id, name: rune }, count }) => ({
+                id,
+                name: rune,
+                count,
+                before: countItemId(s, id),
+            })),
+        });
+        const got = yield* transfer(
+            ctx,
+            order.map(({ item, count }) => ({ withdraw: item, amount: count })),
+        );
+        return got.find(g => !g.ok)?.message;
+    }
+    rec.noFetch = true;
+    let why: string | undefined = inFight(ctx.state()) ? FIGHT : undefined;
+    if (!why) {
+        const r = yield* withBank(ctx, take());
+        why = r.ok ? r.value : `it did not open (${r.message})`;
+    }
+    if (!why && inFight(ctx.state())) why = FIGHT;
+    if (!why) {
+        yield* log(`walk: withdrew ${h.withdraw.map(w => `${w.count} ${w.obj}`).join(', ')} at ${name}`);
+        if (yield* spellHop(ctx, cast, rec)) {
+            unspentOf.delete(ctx);
+            return true;
+        }
+    } else {
+        rec.failed = `${name}, for ${spell.name}: ${why}`;
+        yield* log(`walk: ${rec.failed}; planning without it`);
+    }
+    yield* putBack(ctx, reserve);
+    return false;
 }

@@ -1,0 +1,25 @@
+{"t":1798066269358,"type":"start","plan":"slayer-chaeldar","startXp":{"Slayer":242800,"Prayer":504650},"phases":[{"phase":"slayer-check","task":"slayer-master"},{"phase":"fight-sparse","task":"combat"}]}
+{"t":1798066270968,"type":"slayer","event":"gem","task":{"key":"hellhounds","left":80},"tick":23}
+{"t":1798066273322,"type":"phase-end","phase":"slayer-check","status":"done","tick":29,"ticks":11,"xpGained":{}}
+{"t":1798066273382,"type":"select","phase":"fight-sparse","inventory":{"Tuna":15}}
+{"t":1798066273385,"type":"phase-start","phase":"fight-sparse","tick":29}
+{"t":1798066303739,"type":"progress","tick":105,"gained":""}
+{"t":1798066334126,"type":"progress","tick":181,"gained":""}
+{"t":1798066364170,"type":"progress","tick":256,"gained":""}
+{"t":1798066394525,"type":"progress","tick":332,"gained":""}
+{"t":1798066424549,"type":"progress","tick":407,"gained":""}
+{"t":1798066454551,"type":"progress","tick":482,"gained":"Slayer +1160"}
+{"t":1798066484910,"type":"progress","tick":558,"gained":"Slayer +2900"}
+{"t":1798066514929,"type":"progress","tick":633,"gained":"Slayer +4060"}
+{"t":1798066544929,"type":"progress","tick":708,"gained":"Slayer +4060"}
+{"t":1798066574929,"type":"progress","tick":783,"gained":"Slayer +4060"}
+{"t":1798066605327,"type":"progress","tick":859,"gained":"Slayer +5800"}
+{"t":1798066637157,"type":"phase-end","phase":"fight-sparse","status":"failed","tick":938,"ticks":909,"xpGained":{"Slayer":5800}}
+{"t":1798066637339,"type":"select","phase":"fight-sparse","inventory":{"Tuna":13}}
+{"t":1798066637343,"type":"phase-start","phase":"fight-sparse","tick":939}
+{"t":1798066667370,"type":"progress","tick":1014,"gained":"Slayer +1160"}
+{"t":1798066697772,"type":"progress","tick":1090,"gained":"Slayer +1160"}
+{"t":1798066727776,"type":"progress","tick":1165,"gained":"Slayer +2900"}
+{"t":1798066758121,"type":"progress","tick":1241,"gained":"Slayer +4060"}
+{"t":1798066788917,"type":"phase-end","phase":"fight-sparse","status":"done","tick":1318,"ticks":379,"xpGained":{"Slayer":4060}}
+{"t":1798066789329,"type":"select","phase":null,"inventory":{"Tuna":13}}

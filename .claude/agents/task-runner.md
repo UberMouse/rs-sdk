@@ -96,7 +96,7 @@ of its RESULT. Every 10 game-minutes it prints a `DIGEST <bot>` block (last phas
 split, XP rate; `--digest-every <game-min>` changes it, 0 turns it off). Start no second watchdog
 process: you read both in your own run's background output, and the conductor backstops you (a finding
 you leave unhandled for 10 minutes gets your run stopped). Signals:
-loop|stall|idle|overrun|starved|detour|lowrate|crowded|visible-not-taken|danger.
+loop|stall|idle|overrun|short-trip|unmeasured|detour|lowrate|crowded|visible-not-taken|danger.
 
 - **`danger`**: HP at or below 40% with no food while fighting, poisoned or losing HP. Check
   `bun sdk/cli.ts <bot>` at once. Your run is over (the line may say the phase `ended`): get the bot

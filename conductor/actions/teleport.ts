@@ -113,16 +113,18 @@ export function staffSupplies(state: BotWorldState, runeName: string): boolean {
     return !!staff && state.equipment.some(i => staff.test(i.name));
 }
 
-/** What `spell` still lacks in the inventory and worn staff, as "3 Air rune"; empty when it can be cast. */
-export function missingRunes(state: BotWorldState, spell: TeleportSpell): string[] {
-    const out: string[] = [];
-    for (const r of spell.runes) {
-        if (staffSupplies(state, r.name)) continue;
+/** The runes `spell` still lacks in the inventory and worn staff; none when it can be cast. */
+export function shortRunes(state: BotWorldState, spell: TeleportSpell): { name: string; count: number }[] {
+    return spell.runes.flatMap(r => {
+        if (staffSupplies(state, r.name)) return [];
         const held = state.inventory.filter(i => r.rune.test(i.name)).reduce((n, i) => n + i.count, 0);
-        if (held < r.count) out.push(`${r.count - held} more ${r.name}`);
-    }
-    return out;
+        return held < r.count ? [{ name: r.name, count: r.count - held }] : [];
+    });
 }
+
+/** `shortRunes`, as "3 more Air rune". */
+export const missingRunes = (state: BotWorldState, spell: TeleportSpell): string[] =>
+    shortRunes(state, spell).map(r => `${r.count} more ${r.name}`);
 
 /** True when the bot stands within `TELEPORT_TOLERANCE` of the spell's destination, on its plane. */
 export function atDestination(state: BotWorldState, spell: TeleportSpell): boolean {

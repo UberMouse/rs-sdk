@@ -135,6 +135,7 @@ export default defineRoute({
             name: 'gnome-errands',
             plan: 'gnome-errands',
             coins: 50,
+            spends: 40, // the Blurberry special
             // Eadgar's Ruse and Plague City use them up
             until: v => begun(v, 'eadgar') || begun(v, 'elena') || errandsDone(v),
             maxTicks: 2_000,

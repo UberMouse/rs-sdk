@@ -9,6 +9,7 @@
 import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { goalsOf, type PlanAbout } from '../../lib/now/goals';
+import { methodRateOf } from '../../lib/method-rate';
 import type { PlanDef, Predicate } from '../../lib/plan';
 import type { RouteDef } from '../../lib/route';
 import type { SlayerSpot } from '../../lib/slayer/spots';
@@ -31,6 +32,7 @@ const wayOf = ({ area: { x, z, radius: r }, way }: SlayerSpot) =>
     [way?.zone, way?.behind].some(b => b && x - r >= b.minX && x + r <= b.maxX && z - r >= b.minZ && z + r <= b.maxZ)
         ? 'past'
         : 'ahead';
+const rate = methodRateOf(plan?.default.method, plan?.default.rateSkill);
 const about: PlanAbout = {
     goals: own.length ? own : goals(spec?.until),
     spots: (plan?.spec?.spots ?? []).map(s => ({
@@ -48,6 +50,7 @@ const about: PlanAbout = {
         ...(s.way && { way: wayOf(s) }),
     })),
     quests: {},
+    ...(rate && { methodRate: rate }),
 };
 const quests = join(conductor, 'lib/quests.ts');
 if (existsSync(quests)) {

@@ -1,16 +1,19 @@
 // What Eadgar's Ruse and Plague City need from Heckel Funch and Ardougne, fetched while the flax has the bot at the
 // Gnome Stronghold: the Drunk parrot (Parroty Pete gives it before the quest), a Vial of water and ten Grain; a Bucket of
 // milk, Dwellberries and Chocolate dust (Funch's five: the Herblore leg brews with the rest). The next leg banks them, and those plans
-// take them from the bank. What is owned already is not fetched.
+// take them from the bank. What is owned already is not fetched. From the bar beside Funch comes a Blurberry special, with which
+// Death Plateau's dice are won: asked for once, as that plan does without.
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { owned } from '@conductor/plans/lib/ironman';
 import { at, bankAt, combine, interactUse, talkTo, topUp, upTo, walk } from '@conductor/plans/lib/phases';
 import pick from '@conductor/tasks/pick';
 import shop from '@conductor/tasks/shop';
-import { DWELLBERRIES, PINEAPPLE_CHUNKS } from '@conductor/plans/lib/named';
+import { BLURBERRY_SPECIAL, DWELLBERRIES, PINEAPPLE_CHUNKS } from '@conductor/plans/lib/named';
 
 const FUNCH = { x: 2493, z: 3488, level: 1 };
+/** The Blurberry bar, 11 tiles from Funch on the same floor. */
+const BAR = { x: 2482, z: 3488, level: 1 };
 const FARM = { x: 2648, z: 3347 };
 const PETE = { npc: '^Parroty Pete$', at: at(2611, 3285, 3) };
 const PARROT = 'Drunk parrot';
@@ -28,6 +31,7 @@ const FETCHED = [
     'Bucket of milk',
     'Chocolate dust',
     DWELLBERRIES,
+    BLURBERRY_SPECIAL,
 ];
 
 const parrot = (v: PlanView) => owned(v, PARROT) > 0;
@@ -80,6 +84,21 @@ export default definePlan({
             onFail: 'retry',
             maxFails: 3,
         }),
+        phase(
+            shop,
+            { npc: 'Barman', at: { x: BAR.x, z: BAR.z }, buy: [{ item: BLURBERRY_SPECIAL, count: 1, minCount: 0 }] },
+            {
+                name: 'special',
+                // only in passing: from Funch's floor, never a walk back for it
+                when: v =>
+                    v.runs('special') === 0 &&
+                    v.quest('death') !== 'done' &&
+                    owned(v, BLURBERRY_SPECIAL) === 0 &&
+                    v.within({ ...BAR, radius: 16 }) &&
+                    v.coins >= 60,
+                onFail: 'continue',
+            },
+        ),
         combine(
             'chunks',
             { use: '^Knife$', on: '^Pineapple$', choice: 'Dice', product: '^Pineapple chunks$' },

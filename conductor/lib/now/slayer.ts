@@ -24,7 +24,7 @@ import {
     str,
     ticksSince,
 } from './now';
-import { slayerPace } from './pace';
+import { poorKind } from './pace';
 
 export const isSlayerPlan = (plan: string): boolean => plan.startsWith('slayer-') && plan !== 'slayer-supplies';
 
@@ -278,21 +278,15 @@ export function slayerNow(input: NowInput, basics: Now): Now {
     const kind = 'Slayer';
     if (!t.task) {
         const title = t.task === null ? 'Getting a new Slayer task' : 'Slayer';
-        return { ...basics, title, kind, doing: doing(input, 'monster', t.task), count: null, pace: null };
+        return { ...basics, title, kind, doing: doing(input, 'monster', t.task), count: null };
     }
     const { task } = t;
     const spot = spotOf(input, task.key);
     const name = task.name.replace(/\b[a-z]/g, c => c.toUpperCase());
     const trips = tripsOf(input, t.saidAt);
     const ticks = ticksSince(input, t.saidAt) ?? 0;
-    const pace = slayerPace({
-        key: task.key,
-        by: t.by,
-        total: t.total,
-        xp: t.xp,
-        ticks,
-        prayerDone: (input.seen?.levels.Prayer ?? 0) >= 99,
-    });
+    const poor = poorKind(task.key, t.total ?? 60, (input.seen?.levels.Prayer ?? 0) >= 99);
+    const pace = basics.pace && { ...basics.pace, ...(poor && { poor }) };
     const food = foodFacts(input, spot);
     const facts = [...food.facts];
 
@@ -320,17 +314,14 @@ export function slayerNow(input: NowInput, basics: Now): Now {
     if (level !== undefined) facts.push({ label: 'Slayer level', value: `${level} of 99` });
 
     const alarms: string[] = [];
-    if (pace?.slow && pace.expected !== null)
-        alarms.push(`Slow: ${rate(pace.real)} Slayer XP a tick, ${rate(pace.expected)} ${pace.basis}`);
     if (idle)
         alarms.push(
             `Only ${Math.round(100 * share)}% of the time goes on fighting` +
                 (trips.foodTrips > 1 ? `: ${plural(trips.foodTrips, 'food trip')} so far` : ''),
         );
-    if (pace?.poor && pace.expected !== null)
+    if (poor)
         alarms.push(
-            `This monster is planned at ${rate(pace.expected)} Slayer XP a tick, ` +
-                `${t.by === 'Turael' ? "Turael's tasks" : 'all tasks together'} at ${rate(pace.poor.average)}`,
+            `This monster is planned at ${rate(poor.planned)} Slayer XP a tick, all tasks together at ${rate(poor.average)}`,
         );
     const done = t.total !== null && t.left !== null ? t.total - t.left : t.kills;
     return {
@@ -340,10 +331,9 @@ export function slayerNow(input: NowInput, basics: Now): Now {
         doing: doing(input, name, task),
         count:
             done === null ? null : { unit: 'kills', done, total: t.total ?? (t.left === null ? null : done + t.left) },
-        // The gem speaks after a restart: the ticks before that are another run's.
-        pace: pace && t.task.count === 0 ? { ...pace, unit: `${pace.unit} since the restart` } : pace,
+        pace,
         facts,
         next: food.next,
-        alarms: [...alarms, ...basics.alarms],
+        alarms: [...basics.alarms, ...alarms],
     };
 }
