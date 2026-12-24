@@ -2,17 +2,21 @@
 // the fight ticks of Slayer 1 to 99 with it (lib/damage.ts).
 //
 //   bun conductor/tools/damage.ts [--switch <ticks>] [--miss <share>] [--from <level>] [--by-monster]
-import { parseArgs } from 'node:util';
 import { type Boosts, type GearSet, kill, npc, slayerBlock, CHAELDAR } from '../lib/damage';
+import { fail, parseCli } from '../lib/util';
 
-const { values } = parseArgs({
-    options: {
+const usage =
+    'usage: bun conductor/tools/damage.ts [--switch <ticks>] [--miss <share>] [--from <level>] [--by-monster]';
+const { values, positionals } = parseCli(
+    {
         switch: { type: 'string', default: '0' },
         miss: { type: 'string', default: '0' },
         from: { type: 'string', default: '1' },
         'by-monster': { type: 'boolean', default: false },
     },
-});
+    usage,
+);
+if (positionals.length) fail(usage, 2);
 const losses = { switchTicks: Number(values.switch), missShare: Number(values.miss) };
 
 const bare: Boosts = { attack: 99, strength: 99, ranged: 99, attackPrayer: 100, strengthPrayer: 100 };

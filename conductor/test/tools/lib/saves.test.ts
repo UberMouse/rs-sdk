@@ -5,16 +5,9 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { type BotEnv, REPO_ROOT } from '../../../lib/env';
-import {
-    decodeSave,
-    ironmanLoss,
-    ironmanReasonName,
-    LIBRARY_DIR,
-    saveProgress,
-    unstackableStacks,
-    verifySave,
-    writeSave,
-} from '../../../tools/lib/saves';
+import { decodeSave, ironmanLoss, ironmanReasonName, saveProgress, verifySave } from '../../../tools/lib/save-file';
+import { LIBRARY_DIR, unstackableStacks } from '../../../tools/lib/save-library';
+import { writeSave } from '../../../tools/lib/saves';
 
 /** Packet.getcrc (server/engine/src/io/Packet.ts): CRC-32, as a signed int. */
 const CRC_TABLE = Array.from({ length: 256 }, (_, n) => {

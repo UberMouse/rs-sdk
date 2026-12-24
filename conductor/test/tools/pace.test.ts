@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { REPO_ROOT } from '../../lib/env';
 import type { JournalLine } from '../../lib/journal';
-import { paceReport, type RunFacts, runIdStart } from '../../tools/pace';
+import { paceReport, type RunFacts } from '../../tools/pace';
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -138,11 +138,6 @@ describe('paceReport', () => {
             tickMix: [],
             unresolved: 0,
         });
-    });
-
-    test('runIdStart reads the stamp of a run id', () => {
-        expect(runIdStart('2026-12-20T01-50-02-971Z-plan-melee-chickens')).toBe(Date.parse('2026-12-20T01:50:02.971Z'));
-        expect(runIdStart('plan-melee-chickens')).toBeUndefined();
     });
 });
 
