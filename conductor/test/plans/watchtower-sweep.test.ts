@@ -486,14 +486,15 @@ const bank: Act = (w, p) => {
     }
     for (const ask of (p.withdraw ?? []) as Params[]) {
         // by name, over every row that has it
-        let got = 0;
-        for (let i = 0; i < (ask.count ?? 1); i++) {
+        const has0 = ask.fillTo ? w.pack.filter(e => shown(e) === ask.item).length : 0;
+        let got = has0;
+        for (let i = has0; i < (ask.count ?? 1); i++) {
             const at = w.bits.banked.findIndex(e => shown(e) === ask.item);
             if (at < 0) break;
             add(w, ...w.bits.banked.splice(at, 1));
             got++;
         }
-        if (got === (ask.count ?? 1)) continue;
+        if (got >= (ask.count ?? 1)) continue;
         const obj = ask.item ? GEAR[ask.item as string] : ask.best === 'pickaxe' ? 'rune_pickaxe' : 'rune_scimitar';
         if (!obj || !inBank(w, ask.item ?? 'Swordfish')) {
             if (ask.upTo || (ask.item && has(w, obj ?? ''))) continue;
@@ -724,6 +725,35 @@ describe('watchtower from every state of a run', () => {
             ).toEqual([]),
         60_000,
     );
+    test('restarted with any number of fish, and the pack full or not', () => {
+        expect(
+            stuck(w =>
+                // all of 0 to 27 passed on 2026-12-25
+                [0, 1, 2, 3, 4, 5, 9, 14, 20, 27].flatMap(fish => {
+                    const next = restarted(watchtower, w);
+                    next.pack = next.pack.filter(e => e !== 'swordfish');
+                    if (next.pack.length + fish > 28) return [];
+                    next.pack.push(...Array<string>(fish).fill('swordfish'));
+                    const full = structuredClone(next);
+                    while (full.pack.length < 28) full.pack.push('bones');
+                    return [next, full];
+                }),
+            ),
+        ).toEqual([]);
+    }, 300_000);
+    test('restarted with a pack full of what the quest uses one of', () => {
+        expect(
+            stuck(w =>
+                Object.values(GEAR)
+                    .filter(e => /candle|vial|rope|guam|tinderbox|bat_bones|pestle/.test(e))
+                    .map(e => {
+                        const next = restarted(watchtower, w);
+                        while (next.pack.length < 28) next.pack.push(e);
+                        return next;
+                    }),
+            ),
+        ).toEqual([]);
+    }, 120_000);
     test('dead, with nothing left', () => expect(stuck(w => [dead(watchtower, w)])).toEqual([]), 60_000);
     test('each item lost', () => expect(stuck(w => eachLost(watchtower, w, /^swordfish/))).toEqual([]), 60_000);
     test(

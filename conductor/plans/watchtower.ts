@@ -186,8 +186,8 @@ const mixable = any(
         any(heldId(GUAM_BERRY), all(BERRY, any('Unfinished potion', all('Guam leaf', 'Vial of water')))),
     ),
 );
-/** Another player holds the berries: once tried for, they wait until all else is done, when a rope is left to come back on. */
-const putOff: Cond = v => ran('berry').some(v) && !explained(v) && v.inv('Rope') + (v.bank('Rope') ?? 0) > 0;
+/** Another player holds the berries: once tried for, they wait until all else is done, when a rope is left to come back on (a bank not seen yet may have it). */
+const putOff: Cond = v => ran('berry').some(v) && !explained(v) && v.inv('Rope') + (v.bank('Rope') ?? 1) > 0;
 const ropes = tally(v => {
     if (lost2(v)) return 1;
     if (putOff(v) && c1(v)) return 0;
@@ -287,6 +287,32 @@ const KEEP = [
     PICKAXE,
     WEAPON,
 ];
+/** The most the quest ever wants of what a route may carry more of: the rest would fill the pack for good. */
+const MOST: Record<string, number> = {
+    [FISH]: 4,
+    Rope: 3,
+    'Dragon bones': 1,
+    'Gold bar': 1,
+    Candle: 1,
+    'Lit candle': 1,
+    Tinderbox: 1,
+    'Vial of water': 1,
+    'Guam leaf': 1,
+    'Bat bones': 1,
+    'Ground bat bones': 1,
+    [BERRY]: 1,
+    [NIGHTSHADE]: 2,
+    'Pestle and mortar': 1,
+};
+const spare = (v: PlanView) => Object.keys(MOST).filter(item => v.inv(item) > MOST[item]!);
+/** A visit's pack: of what there is too much all is banked, and what the quest wants of it fetched again. */
+const visit = (v: PlanView, take: Withdraw[]) => {
+    const over = spare(v);
+    return {
+        keep: KEEP.filter(item => !(typeof item === 'string' && over.includes(item))),
+        take: [...take, ...[...new Set([...over, FISH])].map(item => topUp(item, MOST[item]!))],
+    };
+};
 const lacking = (v: PlanView) => KIT.flatMap(([what, lacks]) => (lacks(v) ? what : []));
 /** Where the kit comes from, for whoever has to get it again. */
 const FROM: Record<string, string> = {
@@ -614,25 +640,18 @@ export default questSteps(ID, {
         bank(
             'left',
             BANK,
-            v => ({
-                keep: KEEP,
-                take: leftBehind(v).map(({ item, count = 1 }) => ({ item, count, upTo: true })),
-            }),
+            v =>
+                visit(
+                    v,
+                    leftBehind(v).map(({ item, count = 1 }) => ({ item, count, upTo: true })),
+                ),
             [outside, did('left').lt(6), worthAWalk],
         ),
-        bank(
-            'kit',
-            BANK,
-            v => ({
-                keep: KEEP,
-                take: [
-                    ...lacking(v),
-
-                    ...(v.inv(FISH) < 3 ? [topUp(FISH, 4)] : []),
-                ],
-            }),
-            [outside, did('kit').lt(5), any(v => lacking(v).length > 0, free.lt(2))],
-        ),
+        bank('kit', BANK, v => visit(v, lacking(v)), [
+            outside,
+            did('kit').lt(5),
+            any(v => lacking(v).length > 0, free.lt(2)),
+        ]),
         stage(
             ground,
             mix('light', 'Tinderbox', 'Candle', 'Lit candle', [not(lit), 'Tinderbox', 'Candle']),
