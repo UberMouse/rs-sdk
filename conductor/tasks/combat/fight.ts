@@ -5,7 +5,7 @@ import { collisionPaths } from '../../actions/paths';
 import { attack, type AttackResult, fightRefusal } from '../../actions/attack';
 import type { ReasonOf } from '../../actions/context';
 import { FLICK_PERIOD_TICKS, flickAhead, ticksSinceFlick, withoutReattack } from '../../lib/prayer-flick';
-import { walkTo } from '../../actions/walk';
+import { walkTo, walkToSeen } from '../../actions/walk';
 import { log, type Op, ticks, wait } from '../../core/op';
 import { orOthers, trackIdle } from '../../lib/area-watch';
 import { inArea, returnToAreaStep, walkToArea } from '../../lib/area';
@@ -301,7 +301,7 @@ export function* walkAndAttack(
         ? npc.reachable === true && npc.distance <= ATTACK_BY_OP_WITHIN
         : ctx.params.overFence === true && npc.reachable === false;
     if (npc.distance > ATTACK_WALK_BEYOND && !byOp) {
-        const walked = yield* walkTo(ctx, npc.x, npc.z, ATTACK_WALK_BEYOND, { reserveTicks: AFTER_WALK_TICKS });
+        const walked = yield* walkToSeen(ctx, npc, ATTACK_WALK_BEYOND, { reserveTicks: AFTER_WALK_TICKS });
         if (!walked.ok) return { ok: false, message: `Cannot reach ${npc.name}: ${walked.message}` };
     }
     if (needsReach(ctx.params)) {
