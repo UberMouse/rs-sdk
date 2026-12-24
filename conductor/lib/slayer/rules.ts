@@ -4,7 +4,7 @@
 // `rested`, `parked:<key>`, `rerolled-lost:<key>`, `rerolled-parked:<key>`, `skipped:<key>`, `others-fought:<..>`,
 // `forgiven:<key>`, `finished:<..>` and `ardougneFailed`, bumped by the phases that end in them.
 import { NO_GAIN_CODE } from '../gain-watch';
-import { attackers, guardLabel, inFight, isAttacked } from '../interrupts';
+import { attackers, facingPlayer, guardLabel, inFight, isAttacked, recentlyHit } from '../interrupts';
 import { attackPrayers } from '../attack-prayers';
 import { type PaceSpec, plannedRate } from '../pace';
 import type { PlanNeed, PlanView } from '../plan';
@@ -14,6 +14,7 @@ import {
     bankedFish,
     bankedFood,
     FISH,
+    bestLoadHp,
     fishForHp,
     fishHealing,
     fishPattern,
@@ -148,6 +149,8 @@ const BANK_MARGIN = 3;
 
 /** Tiles within which a dungeon's hunter (a Ladder's `defend`) is taken to be on the bot: the hit that sets the combat flag comes from beside it. */
 export const HUNTER_REACH = 2;
+/** Tiles a `swarm` spot's monsters hit from: an aberrant specter's `attackrange` (three kinds of 8, one of 6; slayer_monsters.npc). */
+const SWARM_REACH = 8;
 /** The fish a finish fight keeps in the pack: at or below it the fight is left and the bot flees. */
 export const FINISH_FOOD_FLOOR = 1;
 /** The least fish a task to be rerolled, or a bank trip, is begun with. */
@@ -334,6 +337,11 @@ const ULTIMATE_STRENGTH = { prayer: 'Ultimate Strength', level: 31 };
  */
 const THIRD_PRAYER = false;
 const INCREDIBLE_REFLEXES = { prayer: 'Incredible Reflexes', level: 34 };
+/**
+ * The prayers of a fight at the spot. None behind a fence, where nothing hits the bot and none helps a bow. None among a `swarm` either:
+ * no protection stops it, and a flicked prayer takes some 5 ticks to put out at the end of the run, in which nothing eats or walks.
+ */
+export const fightPrayers = (s: SlayerSpot, v: PlanView) => (s.shoot || s.swarm ? {} : prayerParams(s.attack, v));
 /** The combat params of the prayers a melee fight runs on: the one place that names them. With no protection that works, the attack prayers alone. */
 export const prayerParams = (attack: SlayerSpot['attack'], v: PlanView) => {
     const protection = protectionOf(attack);
@@ -663,10 +671,25 @@ const carryDue = (s: SlayerSpot, v: PlanView) =>
 const equipped = (s: SlayerSpot, v: PlanView) =>
     (s.item === undefined || held(v, s.item)) && (s.gear ?? []).every(g => gearHeld(g, v)) && !carryDue(s, v);
 /**
+ * A `swarm` spot's `min` by what the food heals, as the walk out is eaten for: the fight goes on while a bite of the best food held still
+ * leaves what one Swordfish fewer than `min` heal (6 of them, or 12 Trout). In fish, like the rest: as many as the pack holds when they do.
+ */
+const reserveFood = (s: SlayerSpot, v: PlanView) => {
+    const best = fishHealing(1).find(f => v.inv(f) > 0) ?? RESERVE_FISH;
+    return fishFor(v, reserveHp(s) + foodHeal(best), true);
+};
+/** The fish the spots' `min` was measured with. */
+const RESERVE_FISH = 'Swordfish';
+/** The HP a `swarm` spot's way out is eaten for. */
+const reserveHp = (s: SlayerSpot) => (s.food.min - 1) * foodHeal(RESERVE_FISH);
+/** A trip to a `swarm` spot is made on twice the reserve at least: with less, most of what is packed is only carried there and back. */
+const loadHp = (s: SlayerSpot) => 2 * reserveHp(s);
+/**
  * Fish a fight starts with at least, and leaves at. A flicked fight takes fewer, except at a quest spot: its way out (the
  * Tower's stairs, past hunters of other styles) is made on that buffer, flicked or not.
  */
 const baseFood = (s: SlayerSpot, v: PlanView) => {
+    if (s.swarm) return reserveFood(s, v);
     if (s.key === 'hill giants' && v.combatLevel < 56) return HUNTED_MIN_FOOD;
     // A `toll` spot keeps its whole reserve: the way out is eaten for.
     if (s.quest === undefined && s.toll === undefined && flickReady(s.attack, v))
@@ -1079,8 +1102,23 @@ export function slayerRules(spec: SlayerPlanSpec) {
         const cur = spotOf(v);
         return !(cur && fightOn(cur, v));
     };
-    /** Among a `swarm` spot's monsters, or with one on the bot. */
-    const inSwarm = (v: PlanView) => spec.spots.some(s => s.swarm && (v.within(s.area) || v.attackedBy(s.target) > 0));
+    /**
+     * Among a `swarm` spot's monsters, or still in their reach outside of it with one on the bot: the bot's own target, one that faces a
+     * player (which one is not known with others about), or any of them while hits land and nothing stands beside the bot.
+     */
+    const inSwarm = (v: PlanView) => {
+        const { state } = v;
+        const own = state.player?.combat.targetType === 'npc' ? state.player.combat.targetIndex : undefined;
+        return spec.spots.some(s => {
+            if (!s.swarm) return false;
+            if (v.within(s.area) || v.attackedBy(s.target) > 0) return true;
+            const near = state.nearbyNpcs.filter(n => n.distance <= SWARM_REACH && exactName(s.target).test(n.name));
+            if (near.length === 0) return false;
+            const facing = facingPlayer(state);
+            const hitFromAfar = recentlyHit(state) && attackers(state).length === 0;
+            return hitFromAfar || near.some(n => n.index === own || facing.includes(n));
+        });
+    };
     /** In a fight among a `swarm` spot's monsters with the work there over (too few fish, or the task done): walked out at once. */
     const leavingSwarm = (v: PlanView) => inCombat(v) && inSwarm(v) && doneWith(v);
     /** A finish fight applies, outside a ladder's dungeon (the phase's own check): an attacker on the bot, fish left. Never among a swarm. */
@@ -1273,12 +1311,19 @@ export function slayerRules(spec: SlayerPlanSpec) {
         const unbought = acquireFailed(v) ? (s.gear ?? []).find(g => !gearHeld(g, v)) : undefined;
         return unbought && `rerolled ${s.key}: could not buy the ${unbought.item}`;
     };
-    /** The log line of a reroll made for want of fish at a spot kebabs are not food enough for (`kebabsEnough`). */
-    const kebabNoteOf = (v: PlanView): string | undefined => {
+    /** The log line of a reroll made for want of food strong enough for the spot (`loadEnough`, `kebabsEnough`). */
+    const foodNoteOf = (v: PlanView): string | undefined => {
         const s = spotOf(v);
-        if (!s || !rerollable(v) || parked(s, v) || lossParked(s, v) || kebabsEnough(s, v)) return undefined;
+        if (!s || !rerollable(v) || parked(s, v) || lossParked(s, v)) return undefined;
+        if (!loadEnough(s, v)) return `rerolled ${s.key}: a full load of food heals under ${loadHp(s)} HP`;
+        if (kebabsEnough(s, v)) return undefined;
         return `rerolled ${s.key}: kebabs only, under ${tripFloor(s, v)} fish for a monster they are not food enough for`;
     };
+    /** What a restock can pack heals enough for a trip to the spot. A bank not seen open yet counts as enough. */
+    const loadEnough = (s: SlayerSpot, v: PlanView) =>
+        !s.swarm ||
+        bankedFood(v, SURE_FOOD) === undefined ||
+        bestLoadHp(v, Math.min(s.food.take, foodTake(v, s.bank)), 1) >= loadHp(s);
     /** Whether the bot can fight the spot now: its levels, and the item, gear or quest its way needs. */
     const ready = (s: SlayerSpot, v: PlanView) =>
         v.combatLevel >= s.minCombat &&
@@ -1295,7 +1340,8 @@ export function slayerRules(spec: SlayerPlanSpec) {
         // The boat's fare, there and back: in the pack, or the bank (unknown until seen: enough).
         v.inv(COINS) + bankCoins(v) >= isleFare(s, v) &&
         entryGettable(s, v) &&
-        kebabsEnough(s, v);
+        kebabsEnough(s, v) &&
+        loadEnough(s, v);
     const fightReady = (s: SlayerSpot, v: PlanView) =>
         v.slayer?.key === s.key && ready(s, v) && equipped(s, v) && foodN(v) >= leaveNow(s, v) && !recovering(v);
     /** The spot's fight is on: ready, hale enough for its way, and a quest spot is fought from Morytania (the barrier phases take the bot there). */
@@ -1744,7 +1790,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
         provedSlow,
         skipNoteOf,
         coinNoteOf,
-        kebabNoteOf,
+        foodNoteOf,
         foodN,
         fightSpent,
         entriesKey,
