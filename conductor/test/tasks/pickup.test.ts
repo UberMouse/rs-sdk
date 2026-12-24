@@ -365,6 +365,19 @@ describe('pickup: maxGapTicks', () => {
     });
 });
 
+test('pickup: firstGapTicks holds until the first one is taken, maxGapTicks from then on', async () => {
+    const params = { area: AREA, items: [{ item: 'Knife', count: 4 }], maxGapTicks: 60, firstGapTicks: 120 };
+    const left = async (mine: number[]) => {
+        const r = await simulate(pickup, { params, timeline: contested(mine) });
+        expect(r.result).toMatchObject({ status: 'done', code: 'slow' });
+        return [r.result.inventoryDelta.Knife ?? 0, Math.floor(r.driver.state().tick / 20)];
+    };
+    expect([await left([]), await left([96])]).toEqual([
+        [0, 6],
+        [1, 8],
+    ]);
+});
+
 describe('pickup: nothing to pick up', () => {
     test('fails after maxWaitTicks with no item, logging the wait once', async () => {
         const r = await simulate(pickup, { params: { ...PARAMS, maxWaitTicks: 25 }, timeline: inside.series(1) });

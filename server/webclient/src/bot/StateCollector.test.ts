@@ -376,3 +376,23 @@ describe('BotStateCollector combat styles', () => {
         ]);
     });
 });
+
+/** The arrow as Client.ts leaves its fields: types 2 to 6 end as 2, a stop as another number, and a logout keeps them. */
+describe('BotStateCollector hint arrow', () => {
+    const shown = (fields: Record<string, unknown>) => {
+        const client = Object.assign(createClient(), { ingame: true, hintNpc: 7, hintPlayer: 5, hintTileX: 2772, hintTileZ: 9568 }, fields);
+        return new BotStateCollector(client).collectState(1).hintArrow;
+    };
+
+    test('a tile, an NPC, a player without a name or index, and none', () => {
+        expect(shown({ hintType: 2 })).toEqual({ kind: 'tile', x: 2772, z: 9568 });
+        expect(shown({ hintType: 1 })).toEqual({ kind: 'npc', index: 7 });
+        expect(shown({ hintType: 10 })).toEqual({ kind: 'player' });
+        expect(shown({ hintType: 0 })).toBeNull();
+        expect(shown({ hintType: 255 })).toBeNull();
+    });
+
+    test('none out of the game, where the browser client still holds the last one', () => {
+        expect(shown({ hintType: 2, ingame: false })).toBeNull();
+    });
+});

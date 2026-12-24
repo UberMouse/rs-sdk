@@ -30,7 +30,13 @@ export interface Shelf {
     serves?: Predicate;
 }
 
-export const JATIX: Shelf = { npc: 'Jatix', at: { x: 2899, z: 3427 }, sells: { 'Eye of newt': 18, Vial: 12 } };
+export const JATIX: Shelf = {
+    npc: 'Jatix',
+    at: { x: 2899, z: 3427 },
+    sells: { 'Eye of newt': 18, Vial: 12 },
+    // 800 newts, one back in 20; on the public server none was left again 12,383 ticks after the last look (2026-12-24)
+    again: { title: "Jatix's Herblore Shop.", ticks: 16_000 },
+};
 export const BETTY: Shelf = { npc: 'Betty', at: { x: 3012, z: 3259 }, sells: { 'Eye of newt': 18, 'Water rune': 24 } };
 export const AEMAD: Shelf = {
     npc: 'Aemad',
@@ -90,6 +96,11 @@ export const bareLines = (r: EndedRun): string[] =>
         const got = r.inventoryDelta[l.item] ?? 0;
         return got < Math.min(WORTH_A_VISIT, got + l.short) ? [bareLine(l.shop, l.item)] : [];
     });
+/** Its last look, a former run's or one for something else included, showed too few for a visit, and it has not had the time to fill up. */
+export const leftBare = (v: PlanView, shelf: Shelf, item: string): boolean => {
+    const seen = shelf.again && v.shelf(shelf.again.title, item);
+    return !!seen && seen.count < WORTH_A_VISIT && seen.ago < shelf.again!.ticks;
+};
 /**
  * For a shop phase's `counts`: the shelf's `items` a failed visit was for and did not bring, whatever it failed on. The next
  * shop is the answer to one that others spoiled; anything else (the walk, no shopkeeper) gets a second visit.
