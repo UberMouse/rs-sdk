@@ -3,11 +3,14 @@
 // Phases are chosen from the held items and the quest tab. Needs ~3 food.
 import { foodOf, FOODS, PLAIN_FOOD } from '@conductor/lib/food';
 import { takeRunes } from '@conductor/plans/lib/rune-kit';
+import { noPestle, PESTLE } from '@conductor/plans/lib/ironman';
+import { one, upTo } from '@conductor/plans/lib/phases';
 import { TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import {
     all,
     any,
     bank,
+    buy,
     type Cond,
     did,
     fight,
@@ -84,7 +87,7 @@ export default questSteps(ID, {
         bank(
             'bank-food',
             undefined,
-            { take: [{ fill: PLAIN_FOOD, count: 8 }, ...takeRunes] },
+            { take: [{ fill: PLAIN_FOOD, count: 8 }, ...takeRunes, upTo('Coins', 10)] }, // the coins: Jatix's Pestle
             [did('bank-food').none, food.lt(3)],
             { optionalItems: TELEPORT_KIT },
         ),
@@ -94,6 +97,17 @@ export default questSteps(ID, {
             p: FIGHT,
             skip: true,
         }),
+        // Jatix's shop is under Sanfew's room: bought now, Eadgar's Ruse has it, and an empty shelf leaves two more chances
+        // (Holy Grail's Entrana, buy-pestle).
+        buy(
+            'pestle',
+            'Jatix',
+            { x: 2899, z: 3427, level: 0 },
+            one(PESTLE),
+            [on, not(anyRaw), not(anyEnchanted), not(meatsDue), ran('pestle').none, noPestle, v => v.coins >= 10],
+            { skip: true },
+            { patience: 0 },
+        ),
         talk('kaqemeex-finish', KAQEMEEX, [on, not(anyRaw), not(anyEnchanted), not(meatsDue)]),
         talk('sanfew-turnin', SANFEW, ENCHANTED),
         // The room shows him spoken to; a talk that just failed there does not, and until then the cauldron does nothing.

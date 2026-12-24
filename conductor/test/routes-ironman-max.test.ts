@@ -468,7 +468,7 @@ describe('a leg stays met once a later leg has spent its stock', () => {
         expect(all.every(l => met(l, done()))).toBe(true);
         const order = def.legs.map(l => l.name);
         expect(order.indexOf('guild-natures')).toBeGreaterThan(order.indexOf('body-runecraft-99'));
-        expect(def.legs.find(l => l.name === 'magic-smithing-99')!.deadEnds).toEqual(['no-natures']);
+        expect(def.legs.find(l => l.name === 'magic-smithing-99')!.deadEnds).toEqual(['no-natures', 'no-staff']);
     });
     test('a restart in the Guild store does not go back to earn what the runes bought cost', () => {
         const w = afterPart5().player({ at: { x: 2595, z: 3088, level: 1 } });

@@ -87,6 +87,7 @@ const UNSEEN = [
     'ghast-arrows',
     'entrana-glass',
     'quest-food',
+    'better-pickaxe',
     'goutweed-food',
     'zaff-air',
     // only for a Law or Nature shelf found bare
@@ -223,6 +224,7 @@ const GONE: Record<string, string> = {
     'ghast-ranged without Silver sickle(b)': 'the blessed one is of Nature Spirit; kept at a death more often than not',
     'buy-pickaxe': 'the Rune pickaxe',
     'guild-runes': 'its runes',
+    'better-pickaxe': "the Rune pickaxe, for part 9's essence",
     'buy-pestle': 'the Pestle and mortar',
     'goutweed-food': 'the fish',
     'dusty-key': 'the key',
@@ -276,7 +278,6 @@ const AFTER_DEATH: Record<string, string> = {
     'first-coins': 'the coins',
     'mithril-scimitar': 'it is among the three things kept, and in the pack: one phase wields it',
     'magic-kit': 'the recorded run bought none, and Lumbridge is near the shops; a staff bought is kept',
-    'entrana-buckets': 'the Buckets of the quests after it',
     'shantay-shopping': 'the pass and the Hammer; over once Priest in Peril is begun',
     crafting80: 'the Bow strings',
     'gnome-errands': 'what the next legs are given',

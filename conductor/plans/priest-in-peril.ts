@@ -17,7 +17,7 @@
 import { FOODS, PLAIN_FOOD } from '@conductor/lib/food';
 import { exact, pattern, PICKAXE, tiers } from '@conductor/lib/intents';
 import { phase, type PlanView } from '@conductor/lib/plan';
-import { at, one } from '@conductor/plans/lib/phases';
+import { at, one, upTo } from '@conductor/plans/lib/phases';
 import { progressFlags } from '@conductor/plans/lib/quest-plan';
 import {
     all,
@@ -67,6 +67,7 @@ import {
 import { idCount, px, pz } from '@conductor/plans/lib/view';
 import bank from '@conductor/tasks/bank';
 import essenceMine from '@conductor/tasks/essence-mine';
+import items from '@conductor/tasks/items';
 import mining from '@conductor/tasks/mining';
 
 const ACCURACY = exact('Amulet of accuracy', 'all the account has for the neck here');
@@ -115,6 +116,8 @@ const twoShort: Cond = v => v.free >= 23 && v.free < 25;
 const talked61 = saidLine(/keep it equipped whenever I fight werewolves/i);
 /** The cell is open (stages 6 on), by the journal as the plan started: no key is needed again, and one still held marks nothing. */
 const cellOpen = written(ID, /used a key from the monument to open the cell door/);
+/** Another Bucket is banked. */
+const bucketSpare: Cond = v => (v.bank('Bucket') ?? 0) > 0;
 const noKeys = any(total(gold, iron).none, cellOpen);
 /** Stage 7 after a death: the vampire is trapped already, and only Drezel is left up there. */
 const trapped = all(written(ID, /trap the vampire in his coffin/), ran('drop-marker').none, plain.some, pot.some);
@@ -279,7 +282,16 @@ export default questSteps(ID, {
         stage(
             cellFloor,
             // not on the place: a failed talk ends in the cell too, and without the Pot the plan goes down to a locked gate
-            drop('drop-marker', ['Pot', 'Bucket'], freed),
+            // the last Bucket is kept for the quests after this one: the essence takes three trips with it or without
+            raw(c =>
+                phase(
+                    items,
+                    (v: PlanView) => ({
+                        drop: ['Pot', ...(bucketSpare(v) ? ['Bucket'] : [])].map(i => ({ item: `^${i}$` })),
+                    }),
+                    { ...c.fails, name: 'drop-marker', when: staged(c, freed) },
+                ),
+            ),
             talk('cell-7', drezelCell, not(freed)),
         ),
         useEach('pour', [{ id: BLESSED }], 'Coffin', { ...at(3414, 3487, 1, 2), met: MET6 }, blessed.some),
@@ -329,7 +341,15 @@ export default questSteps(ID, {
         ),
         stage(
             early,
-            buy('bucket', 'Shop keeper', { x: 3218, z: 3413 }, one('Bucket'), dogDead),
+            // the shop had none: the tutorial's, which the opening banked
+            task(
+                'banked-bucket',
+                bank,
+                { withdraw: [upTo('Bucket', 1)] },
+                [dogDead, ran('bucket').some, v => (v.bank('Bucket') ?? 1) > 0],
+                { optionalItems: ['Bucket'], skip: 2 },
+            ),
+            buy('bucket', 'Shop keeper', { x: 3218, z: 3413 }, one('Bucket'), dogDead, { skip: 3 }),
             // --- stages 1-2: knock, then the dog ---
             cont('knock-talk', [atDoor, dialogOpen], { ch: ['Roald sent me', '^Sure'] }),
             fight('dog', 'Temple guardian', [3405, 9902, 8], [agreed, not(dogDead)], {

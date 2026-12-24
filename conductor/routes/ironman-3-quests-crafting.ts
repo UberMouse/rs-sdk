@@ -8,7 +8,7 @@ import { owned } from '@conductor/plans/lib/ironman';
 import { COINS_PREP, defineRoute } from '@conductor/lib/route';
 import { isInWilderness } from '@conductor/lib/wilderness';
 import { FERRIES, JUNGLE_COINS } from '@conductor/plans/jungle-potion';
-import { errandsDone } from '@conductor/plans/gnome-errands';
+import { errandsDo, errandsDone } from '@conductor/plans/gnome-errands';
 import { shantayCoins, shantayDone } from '@conductor/plans/shantay-shopping';
 import { against, weaponPreps } from '@conductor/plans/lib/weapon';
 import { begun, onKaramja } from '@conductor/plans/lib/view';
@@ -63,6 +63,8 @@ export default defineRoute({
             trains: ['Smithing'],
             coins: shantayCoins,
             until: v => begun(v, 'priestperil') || shantayDone(v),
+            // the passes others left: only Slayer's Kalphites take them
+            enough: v => shantayDone(v, 0),
             maxTicks: 2_500, // a Hammer may be waited for 1,000
         },
         {
@@ -138,6 +140,8 @@ export default defineRoute({
             spends: 40, // the Blurberry special
             // Eadgar's Ruse and Plague City use them up
             until: v => begun(v, 'eadgar') || begun(v, 'elena') || errandsDone(v),
+            // without Funch's Vodka: only Eadgar's Ruse takes the parrot
+            enough: errandsDo,
             maxTicks: 2_000,
         },
     ],

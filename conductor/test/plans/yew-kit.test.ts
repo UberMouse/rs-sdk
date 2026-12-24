@@ -20,6 +20,8 @@ interface Opts {
     chest?: number;
     lost?: boolean;
     firemaking?: number;
+    /** Zaff's shelf was bare at the Magic leg. */
+    staffless?: boolean;
 }
 const view = ({
     inv = {},
@@ -30,6 +32,7 @@ const view = ({
     chest,
     lost,
     firemaking = 1,
+    staffless,
 }: Opts): PlanView => {
     return {
         state: {
@@ -42,7 +45,7 @@ const view = ({
         coins: inv.Coins ?? 0,
         inv: countOf(inv),
         held: (i: ItemSpec) => countOf(inv)(i) + countOf(worn)(i),
-        bank: (name: string) => bank[name] ?? 0,
+        bank: (name: string) => bank[name] ?? (name === 'Staff of fire' && !staffless ? 1 : 0),
         worn: () => 0,
         within: (a: { x: number }) => (at === 'seers' && a.x === 2725) || (at === 'store' && a.x === 2595),
         level: (skill: string) => (skill === 'Firemaking' ? firemaking : 66),
@@ -60,7 +63,7 @@ const natures = { 'Nature rune': NATURES };
 
 /** The plan at the chest, its object's id for so many ticks at a time, the runes held already. */
 const atChest = async (...spans: [id: number, ticks: number][]) => {
-    const items = { ...natures, Coal: 6, Hammer: 1, 'Law rune': YEW_KIT_LAWS };
+    const items = { ...natures, 'Staff of fire': 1, Coal: 6, Hammer: 1, 'Law rune': YEW_KIT_LAWS };
     const states = spans.flatMap(([id, n]) => {
         const w = world()
             .player({ at: { x: 2587, z: 3291, level: 1 } })
@@ -147,6 +150,20 @@ describe('yew-kit', () => {
         expect(bought).toContainEqual({ item: 'Law rune', count: YEW_KIT_LAWS, minCount: 0 });
         // a shelf that runs short gives what it has
         expect(bought.every(b => b.minCount === 0)).toBe(true);
+    });
+    test("with no Staff of fire it asks the store's, then half the Fire runes, before it leaves with the bar", () => {
+        const held = { ...natures, 'Law rune': YEW_KIT_LAWS, 'Air rune': 5, 'Adamantite bar': 1, Coins: 40_000 };
+        const at = { at: 'store', inv: held, staffless: true } as const;
+        expect(buys(view(at)).buy).toEqual([{ item: 'Staff of fire', count: 1, minCount: 0 }]);
+        const asked = view({ ...at, runs: { kit: 1, buy: 1 } });
+        expect(first(asked)).toBe('buy-fire');
+        const fire = plan.phases.find(p => p.name === 'buy-fire')!.params as (v: PlanView) => ReturnType<typeof buys>;
+        expect(fire(asked).buy.reduce((n, b) => n + b.count, 0)).toBe(Math.ceil((5 * YEW_BOWS) / 2));
+        // whatever it gave, once
+        expect(first(view({ ...at, runs: { kit: 1, buy: 1, 'buy-fire': 1 } }))).toBe('to-camelot');
+        const axe = { ...held, 'Adamantite bar': 0, 'Adamant axe': 1 };
+        expect(plan.until!(view({ ...at, inv: axe, runs: { kit: 1, buy: 1 } }))).toBe(false);
+        expect(plan.until!(view({ ...at, inv: axe, runs: { kit: 1, buy: 1, 'buy-fire': 1 } }))).toBe(true);
     });
     test('the Law runes come after the Nature runes, from the coins left, and give or take the teleport', () => {
         const n = buys(view({ at: 'store', inv: { 'Adamant axe': 1, Coins: 1_000 } })).buy;

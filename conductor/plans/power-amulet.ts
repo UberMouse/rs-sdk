@@ -50,6 +50,8 @@ const packed = (v: PlanView) =>
     (holds(v, STRUNG) || v.inv('Ball of wool') > 0) &&
     (begun(v) || (v.inv('Diamond') > 0 && v.inv('Gold bar') > 0)) &&
     (v.inv(COSMIC) > 0 || (v.held(STAFF) > 0 && v.held(WEAPON) > 0));
+/** Dommik had none: the fights go on without the amulet, and the next run of the route asks him again. */
+const noMould = (v: PlanView) => v.runs('mould') > 0 && v.inv(MOULD) === 0 && !begun(v);
 /** The amulet lacks only the rune. */
 const runeless = (v: PlanView) => holds(v, STRUNG) && v.inv(COSMIC) === 0 && packed(v);
 
@@ -72,7 +74,7 @@ export default definePlan({
         'Make an Amulet of power: a Diamond amulet at Al Kharid, strung, a Cosmic rune off the Otherworldly beings in Zanaris, the enchant (Crafting 70, Magic 57).',
     bankNeeds: [...PIECES, RUNES, { item: STAFF }, { item: 'Coins', count: COINS }],
     needsUnless: v => begun(v) || owned(v, DIAMOND_AMULET) > 0 || made(v),
-    until: made,
+    until: v => made(v) || noMould(v),
     progress: v => [begun(v), holds(v, STRUNG), v.inv(COSMIC), v.inv(MOULD)].join('|'),
     phases: [
         phase(

@@ -1,9 +1,11 @@
 // Withdraw coins + a cut Diamond (the Zanaris door man's fee, one a visit) + mithril, buy the Dragon dagger from Jakut and
 // wield it. It starts in Zanaris, where Lost City leaves the bot with the Dramen staff worn and all else banked: the bank
 // there is on the near side of the door. Elsewhere (a death, a restart) it banks where it is and brings the staff.
+// With no dagger on the shelf, and none after the waits for one, it takes the Dragon longsword beside it.
 // Ranged-prep's bow and arrows come along, so that it goes to the chickens from here.
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { inZanaris } from '@conductor/lib/slayer/rules';
+import { exact } from '@conductor/lib/intents';
 import { MELEE_WEAPON } from '@conductor/plans/lib/ironman';
 import { STARTER_ARROWS } from '@conductor/plans/ranged-prep';
 import { IRON_ARROW, STARTER_BOW } from '@conductor/plans/lib/named';
@@ -23,7 +25,15 @@ const ZANARIS_BANK = { x: 3153, z: 9578, radius: 4 };
 /** The ghasts come next (part 5), and their leg takes the helmet. */
 const ARMOUR = armourFor('ghast_vis', ['body', 'legs']);
 const toPutOn = (v: PlanView) => ARMOUR.filter(a => !inUse(a)(v));
-const wornDagger = (v: PlanView) => v.worn(DAGGER) > 0;
+/** On the same counter, for 100,000: dearer, and some 4,000 ticks of knights, but without either Slayer takes 22,000 more. */
+const LONGSWORD = exact('Dragon longsword', 'docs/slayer-rate.md, next to the dagger');
+const LONG_PRICE = 100_000;
+/** With a margin for the last one on the shelf. */
+const LONG_COINS = 101_000;
+const wornDagger = (v: PlanView) => v.worn(DAGGER) + v.worn(LONGSWORD) > 0;
+const heldWeapon = (v: PlanView) => [DAGGER, LONGSWORD].filter(w => v.inv(w) > 0);
+/** The dagger's waits are used up (it is back in 500 ticks, and a wait logged out stands past the paid door): the longsword. */
+const settles = (v: PlanView) => !v.waitsOut && v.runs('buy') > 0 && v.inv('Coins') >= LONG_PRICE;
 
 export default definePlan({
     name: 'buy-dragon-dagger',
@@ -32,7 +42,7 @@ export default definePlan({
     // The Dramen staff (Lost City) opens the way to Jakut.
     bankNeeds: [{ item: 'Coins', count: PURSE }, { item: 'Diamond' }, { item: 'Dramen staff' }],
     // past the door the Diamond is already paid
-    needsUnless: v => v.inv(DAGGER) > 0 || wornDagger(v) || (pastDoor(v) && v.inv('Coins') >= PRICE),
+    needsUnless: v => heldWeapon(v).length > 0 || wornDagger(v) || (pastDoor(v) && v.inv('Coins') >= PRICE),
     until: wornDagger,
     phases: [
         // Worn when the bank has it; the errand does without.
@@ -42,7 +52,12 @@ export default definePlan({
             onFail: 'retry',
             maxFails: 2,
         }),
-        wear('wield-dagger', [DAGGER], v => v.inv(DAGGER) > 0, { onFail: 'retry', maxFails: 2 }),
+        phase(items, v => ({ equip: heldWeapon(v).slice(0, 1) }), {
+            name: 'wield-dagger',
+            when: v => heldWeapon(v).length > 0,
+            onFail: 'retry',
+            maxFails: 2,
+        }),
         walk(
             'to-zanaris',
             { x: 3212, z: 9551 },
@@ -73,7 +88,16 @@ export default definePlan({
             [{ item: DAGGER, count: 1, maxUnitPrice: PRICE }],
             v => pastDoor(v) && wornStaff(v) && v.inv('Coins') >= PRICE && !wornDagger(v),
             // the way in costs a Diamond
-            { onFail: 'retry', maxFails: 3, obtains: [DAGGER] },
+            { onFail: 'continue', obtains: [DAGGER] },
+            SCARCE,
+        ),
+        buy(
+            'longsword',
+            'Jakut',
+            { x: 3252, z: 9572 },
+            [{ item: LONGSWORD, count: 1, maxUnitPrice: LONG_COINS }],
+            v => pastDoor(v) && wornStaff(v) && settles(v) && !wornDagger(v),
+            { onFail: 'retry', maxFails: 2, obtains: [LONGSWORD] },
             SCARCE,
         ),
         wear(
@@ -93,7 +117,8 @@ export default definePlan({
                 withdraw: [
                     // a worn one stays on
                     ...(wornStaff(v) ? [] : [upTo('Dramen staff', 1)]),
-                    { item: 'Coins', count: PURSE },
+                    // the longsword's as well, where the bank has them: the door is paid at each way in
+                    { item: 'Coins', count: (v.bank('Coins') ?? 0) >= LONG_COINS ? LONG_COINS : PURSE },
                     upTo('Diamond', 1),
                     ...ARMOUR,
                     ...(v.level('Ranged') < 40 ? [upTo(STARTER_BOW, 1), upTo(IRON_ARROW, STARTER_ARROWS)] : []),
@@ -104,7 +129,7 @@ export default definePlan({
                 obtains: ['Coins', 'Diamond', 'Dramen staff'],
                 when: v =>
                     !wornDagger(v) &&
-                    v.inv(DAGGER) === 0 &&
+                    heldWeapon(v).length === 0 &&
                     (v.inv('Coins') < (pastDoor(v) ? PRICE : PURSE) ||
                         // paid and not let through: the plan ends rather than pay again
                         (!pastDoor(v) && v.inv('Diamond') !== 1 && v.last?.phase !== 'pay-door') ||

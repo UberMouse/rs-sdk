@@ -10,15 +10,15 @@ import { FIRST_VISIT_MUST, firstVisitMade } from '@conductor/plans/guild-runes-i
 import { takeRunes } from '@conductor/plans/lib/rune-kit';
 import { begun } from '@conductor/plans/lib/view';
 import bank from '@conductor/tasks/bank';
-import shop from '@conductor/tasks/shop';
 import travel from '@conductor/tasks/travel';
-import { exact } from '@conductor/lib/intents';
+import { hasGoodPick, hasRunePick, PICK_PRICE } from '@conductor/plans/buy-pickaxe';
 
-const PICK = exact('Rune pickaxe', 'the best sold, bought here');
-const PICK_PRICE = 32_000;
+/** Of the Guild visit's 130; the route has a few of its own before. */
+const GUILD_FIRES = 100;
 /** From Draynor to Falador: no way from there to the mine crosses the Wilderness. */
 const southOfFalador = (v: PlanView) => v.x >= 2930 && v.x < 3110 && v.z >= 3190 && v.z < 3400;
-const hasPick = (v: PlanView) => owned(v, PICK) + v.worn(PICK) > 0;
+/** The Rune one, or the Adamant one once the Guild's Fire runes are in: the bot is past Nurmof then. */
+const hasPick = (v: PlanView) => hasRunePick(v) || (hasGoodPick(v) && owned(v, 'Fire rune') >= GUILD_FIRES);
 
 /** The 99s are made, or left to part 9's end for want of Nature runes: part 7 has begun. */
 const over = (v: PlanView) => done(v) || begun(v, 'death');
@@ -29,14 +29,7 @@ export default defineRoute({
     legs: [
         {
             name: 'buy-pickaxe',
-            task: shop,
-            params: {
-                npc: 'Nurmof',
-                at: { x: 2998, z: 9844 },
-                buy: [{ item: PICK, count: 1, maxUnitPrice: PICK_PRICE }],
-                // the only one, back in 700 ticks
-                patience: 1_050,
-            },
+            plan: 'buy-pickaxe',
             coins: PICK_PRICE,
             prep: [
                 {
@@ -44,7 +37,7 @@ export default defineRoute({
                     name: 'leave-danger',
                     task: travel,
                     params: { to: { x: 2946, z: 3368, level: 0 }, tolerance: 4, flee: true },
-                    until: v => done(v) || v.z < 6400 || owned(v, PICK) + v.worn(PICK) > 0,
+                    until: v => done(v) || v.z < 6400 || hasRunePick(v),
                     maxTicks: 2_000,
                 },
                 COINS_PREP,
@@ -53,7 +46,7 @@ export default defineRoute({
                     name: 'to-varrock',
                     task: travel,
                     params: { to: { x: 3253, z: 3420, level: 0 }, tolerance: 4, flee: true },
-                    until: v => done(v) || v.coins >= PICK_PRICE || v.held(PICK) > 0 || v.x < 3300,
+                    until: v => done(v) || v.coins >= PICK_PRICE || hasRunePick(v) || v.x < 3300,
                     maxTicks: 1_500,
                 },
                 {
@@ -64,7 +57,7 @@ export default defineRoute({
                         // the runes first (Falador to the mine, Camelot from it to Yanille): the coins end the stop
                         withdraw: [...takeRunes, { item: 'Coins', count: 40_000, upTo: true }],
                     },
-                    until: v => v.coins >= PICK_PRICE || v.held(PICK) > 0,
+                    until: v => v.coins >= PICK_PRICE || hasRunePick(v),
                     maxTicks: 1_500,
                 },
                 // From the Edgeville bank the walk to the mine's trapdoor is refused (its route crosses the
@@ -85,7 +78,8 @@ export default defineRoute({
                 },
             ],
             until: v => done(v) || hasPick(v),
-            maxTicks: 2_000,
+            enough: hasGoodPick,
+            maxTicks: 3_000,
         },
         {
             name: 'guild-runes',
@@ -94,7 +88,7 @@ export default defineRoute({
             until: v => over(v) || firstVisitMade(v),
             // A shelf short of Nature runes: the loop goes on with what there is, and part 9 buys the rest. Law runes are waited
             // for, and what is still missing after that part 7 makes (own-laws). The Fire runes nothing else buys.
-            enough: v => owned(v, 'Fire rune') >= 100,
+            enough: v => owned(v, 'Fire rune') >= GUILD_FIRES,
             waitFor: v => owned(v, 'Law rune') >= GUILD_LAWS - 20,
             maxTicks: 2_000,
         },
@@ -105,7 +99,7 @@ export default defineRoute({
             spends: 2_010, // a staff and a Hammer, when gone
             spells: false, // its walks are too short for one, and it carries no Law runes
             until: over,
-            deadEnds: ['no-natures'],
+            deadEnds: ['no-natures', 'no-staff'],
             standIn: 'magic-smithing-rest',
             maxTicks: 15_000,
         },
