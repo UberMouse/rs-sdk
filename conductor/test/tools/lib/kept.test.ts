@@ -30,6 +30,7 @@ test('t', () => {
     expect(existsSync(at('data/absent.txt'))).toBe(false);
     expect(fs.readdirSync(at('data/listed')).length).toBe(1);
     expect(process.env.RS_KEPT_ASKED).toBeUndefined();
+    expect(fs.readdirSync(at('data/tree'), { recursive: true }).length).toBe(2);
     expect([...new Glob('**/*.g').scanSync(at('data'))].length).toBe(1);
 });`,
     'conductor/lib/lib.ts': `import { deep } from './deep';
@@ -53,6 +54,7 @@ export const plans = [{ name: 'x', when: () => true }];`,
     'data/other.txt': 'o',
     'data/listed/one': '1',
     'data/deep/x.g': '',
+    'data/tree/in/leaf': '',
 };
 const put = (file: string, text: string): void => {
     mkdirSync(dirname(join(root, file)), { recursive: true });
@@ -127,6 +129,7 @@ test.each<[string, string, string | undefined]>([
     ['a file it reads', 'data/read.txt', 's'],
     ['a file it looked for and did not find', 'data/absent.txt', ''],
     ['a folder it lists', 'data/listed/two', ''],
+    ['a file far below a folder it lists whole', 'data/tree/in/new', ''],
     ['what a pattern finds', 'data/deep/y.g', ''],
     ['the packages', 'bun.lock', 'two'],
     ['a vendored module', 'server/vendor/x/x.js', ''],
@@ -156,6 +159,23 @@ test('the tracer loads nothing of this repository but what counts into every pas
             .map(i => i.path)
             .filter(p => p.startsWith('.'));
     expect(['test-trace.ts', 'marks.ts', 'functions.ts'].map(own)).toEqual([['./marks'], ['./functions'], []]);
+});
+
+test('which commit it is, is always the same for a watched test, and only for its own checkout', () => {
+    put('conductor/lib/build.ts', readFileSync(join(import.meta.dir, '../../../lib/build.ts'), 'utf8'));
+    put('conductor/lib/env.ts', `export const REPO_ROOT = '${root}';`);
+    const asks = (folder: string) => {
+        const says = `expect([BUILD, buildOf('${folder}')]).toEqual(['aaaaaaaaa', '${folder === root ? 'aaaaaaaaa' : 'unknown'}'])`;
+        put(
+            'conductor/test/build.test.ts',
+            `import { expect, test } from 'bun:test'; import { BUILD, buildOf } from '../lib/build'; test('t', () => ${says});`,
+        );
+        const { code, seen } = trace('conductor/test/build.test.ts');
+        expect(code).toBe(0);
+        return seen.unknown;
+    };
+    expect(asks(root)).toBeUndefined();
+    expect(asks('/')).toBe('Bun.spawnSync');
 });
 
 test('a test that starts a program is not kept: nobody saw what that read', () => {

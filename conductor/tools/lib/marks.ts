@@ -9,7 +9,7 @@ import type { Module } from './functions';
 export interface Seen {
     /** By module, the functions entered. */
     modules: Record<string, string[]>;
-    /** `<how> <path>`: `file` for its content, `there` for whether it is there, `list` for the names in a folder,
+    /** `<how> <path>`: `file` for its content, `there` for whether it is there, `list` for the names in a folder, `tree` for all below it,
      * and `glob` for those that a pattern finds from there on, the pattern behind a zero byte; `git <arguments>` for what git answers; `env <name>`. */
     paths: string[];
     /** What makes it impossible to say what it depends on. */
