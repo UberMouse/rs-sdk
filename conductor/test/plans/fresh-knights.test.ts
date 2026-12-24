@@ -52,7 +52,13 @@ describe('fresh-knights', () => {
         const enough = start(85, FIRST_STOP_COINS - 6_500, 2660, 3305);
         expect(at(fed(start(85, 5_000, 2660, 3305)))).toBe('knights');
         expect(at(fed(enough))).toBe('stock-up');
-        expect(at(enough.inv('Cake', 8, { id: 1891 }))).toBe('paladins');
+        // food for every pocket left, one trip where the pack holds it, and the tutorial's gifts make the room
+        expect(at(enough.inv('Tinderbox', 1, { id: 590 }))).toBe('drop-gifts');
+        const market = start(85, FIRST_STOP_COINS - 6_500, 2670, 3310);
+        expect(at(market.inv('Cake', 12, { id: 1891 }))).toMatch(/^(steal|refill)$/);
+        expect(at(chaos(market, 1).inv('Cake', 26, { id: 1891 }))).toBe('paladins');
+        const last = chaos(start(85, FIRST_STOP_COINS, 2670, 3310), JAIL_CHAOS - 10);
+        expect(at(last.inv('Cake', 5, { id: 1891 }))).toBe('paladins');
         // upstairs it stays while there is a bite left, whatever the coins
         const hall = chaos(start(85, FIRST_STOP_COINS, 2585, 3289, 1), 100);
         expect(at(hall.inv('Cake', 1, { id: 1891 }))).toBe('paladins');

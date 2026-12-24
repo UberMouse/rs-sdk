@@ -2,7 +2,7 @@
 // the bars at prisoners who cannot get at the bot, so 10 Hitpoints and no food do. The Hitpoints XP of the damage takes it
 // past 40 on the way. Only elemental runes are bought, from Betty two streets away: her Mind, Chaos and Death runes, and
 // Aubury's, were gone at every look on the public server.
-import { exact } from '@conductor/lib/intents';
+import { TUTORIAL_GIFTS } from '@conductor/plans/lib/named';
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { COMBAT_SPELL_NAMES, COMBAT_SPELLS } from '@conductor/lib/spells';
 import { levelForXp, xpForLevel } from '@conductor/lib/xp';
@@ -85,25 +85,7 @@ const short = (v: PlanView, looked: boolean) => [
 const castable = (v: PlanView) => v.inv('Mind rune') + v.inv('Chaos rune') > 0;
 /** Fresh from her counter with room to spare: what it lacked, her shelf lacked, so it is not asked for again. */
 const looked = (v: PlanView) => v.last?.phase === 'betty' && v.free > 0;
-/** One slot each; the pickaxe is kept. */
-const GIFTS = exact(
-    [
-        'Bronze axe',
-        'Tinderbox',
-        'Small fishing net',
-        'Shrimps',
-        'Bucket',
-        'Pot',
-        'Bronze dagger',
-        'Bronze sword',
-        'Wooden shield',
-        'Shortbow',
-        'Bronze arrow',
-        'Body rune',
-    ],
-    'gifts of the tutorial this account has no use for',
-);
-const gifts = (v: PlanView) => GIFTS.filter(item => v.inv(item) > 0);
+const gifts = (v: PlanView) => TUTORIAL_GIFTS.filter(item => v.inv(item) > 0);
 /** Slots for the runes to buy, and one over: a full pack would look like a bare shelf. */
 const cramped = (v: PlanView) => {
     const kinds = new Set(short(v, false).map(b => b.item));

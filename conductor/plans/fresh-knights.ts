@@ -4,10 +4,18 @@
 import { definePlan, phase, type PlanDef, type PlanView } from '@conductor/lib/plan';
 import { inArdougne, FARES, inEast, onIsland } from '@conductor/plans/lib/sail';
 import { sailWest } from '@conductor/plans/lib/sail-west';
-import { atStall, EAST_OF_STALL, knightsOnStallFood, stallFood, starving } from '@conductor/plans/lib/stall-food';
-import { STALL_FOOD, TUTORIAL_FOOD } from '@conductor/plans/lib/named';
+import {
+    atStall,
+    EAST_OF_STALL,
+    FILL as TRIP_FOOD,
+    knightsOnStallFood,
+    stallFood,
+    starving,
+} from '@conductor/plans/lib/stall-food';
+import { STALL_FOOD, TUTORIAL_FOOD, TUTORIAL_GIFTS } from '@conductor/plans/lib/named';
 import { flee } from '@conductor/plans/lib/phases';
 import { KNIGHT_AREA } from '@conductor/plans/lib/knights';
+import items from '@conductor/tasks/items';
 import thieving from '@conductor/tasks/thieving';
 
 /** Runes to Magic 66 (about 9,000), the Adamant pickaxe (3,200), the Knight's Sword's errands and the fares back. */
@@ -28,9 +36,10 @@ const HALL = { x: 2585, z: 3289, radius: 5, level: 1 };
 const PALADINS_FROM = 70;
 const RUNES_A_POCKET = 2;
 const COINS_A_POCKET = 80;
-/** A Paladin catches every other try, for 3 of the 10 Hitpoints: with less food the way to the castle does not pay. */
-const HALL_FOOD = 8;
+/** A Paladin catches every other try, for 3 of the 10 Hitpoints: about so much food a pocket (computed, one run ate less). */
+const FOOD_A_POCKET = 0.45;
 
+const gifts = (v: PlanView) => TUTORIAL_GIFTS.filter(item => v.inv(item) > 0);
 const level = (v: PlanView) => v.level('Thieving');
 const food = (v: PlanView) => v.inv(new RegExp(`^(${STALL_FOOD.join('|')})$`, 'i'));
 const inCastle = (v: PlanView) => v.within({ ...HALL, radius: 14 });
@@ -65,7 +74,11 @@ export const freshKnights = (
             : v.coins >= target(v) - Math.ceil(runesLeft(v) / RUNES_A_POCKET) * COINS_A_POCKET;
     const runesDue = (v: PlanView) =>
         working(v) && level(v) >= PALADINS_FROM && runesLeft(v) > 0 && (inCastle(v) || knightsDone(v));
-    const toPaladins = (v: PlanView) => runesDue(v) && (inCastle(v) ? food(v) > 0 : food(v) >= HALL_FOOD);
+    /** Food for all the pockets left, or what the pack holds: the way back to the stall is some 100 ticks. */
+    const hallFood = (v: PlanView) =>
+        Math.min(food(v) + v.free, 2 + Math.ceil((runesLeft(v) / RUNES_A_POCKET) * FOOD_A_POCKET));
+    const toPaladins = (v: PlanView) =>
+        runesDue(v) && (inCastle(v) ? food(v) > 0 : gifts(v).length === 0 && food(v) >= hallFood(v));
     return definePlan({
         name,
         description:
@@ -87,6 +100,11 @@ export const freshKnights = (
                     obtains: ['Chaos rune', 'Coins'],
                 },
             ),
+            phase(items, v => ({ drop: gifts(v).map(item => ({ item: `^${item}$`, count: 1 })) }), {
+                name: 'drop-gifts',
+                when: v => runesDue(v) && !inCastle(v) && gifts(v).length > 0,
+                obtains: [],
+            }),
             flee(
                 'stock-up',
                 { x: EAST_OF_STALL.x, z: EAST_OF_STALL.z, level: 0 },
@@ -113,7 +131,10 @@ export const freshKnights = (
                 { onFail: 'retry', maxFails: 3 },
                 { tolerance: 6 },
             ),
-            ...stallFood(v => working(v) && nearMarket(v)),
+            ...stallFood(
+                v => working(v) && nearMarket(v),
+                v => (runesDue(v) ? hallFood(v) : TRIP_FOOD),
+            ),
             ...knightsOnStallFood(knightsDone, v => working(v) && level(v) >= KNIGHTS_FROM && !runesDue(v)).filter(
                 p => p.name === 'knights',
             ),

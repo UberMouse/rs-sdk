@@ -21,11 +21,10 @@ const KNIGHTS = { x: 2659, z: 3308, radius: 20 };
 export const STALL = { x: 2667, z: 3310 };
 export const EAST_OF_STALL = { x: 2670, z: 3310, radius: 1 };
 /** What a trip to the stall brings, about 115 Hitpoints: the walk is a few ticks, so no more than a fight's worth. */
-const FILL = 12;
+export const FILL = 12;
 /** Enough for a few of a guard's hits; of an account with under 15 Hitpoints not all, which are hundreds of ticks coming back. */
 const safeHp = (v: PlanView) => Math.min(10, Math.ceil(0.7 * v.hp.max));
 export const atStall = (v: PlanView) => v.within(EAST_OF_STALL);
-const filling = (v: PlanView) => v.free > 0 && (food(v) < 2 || (atStall(v) && food(v) < FILL));
 /**
  * Nothing to eat below half its Hitpoints: there every guarded step stands until they come back, 100 ticks each. So
  * straight to the stall, by steps that go on.
@@ -35,8 +34,9 @@ export const stallFull = (v: PlanView) =>
     v.state.nearbyLocs.some(l => l.name === "Baker's stall" && l.x === STALL.x && l.z === STALL.z);
 const underAttack = (v: PlanView) => isAttacked(v.state);
 
-/** Steals food from the stall as it runs out, while `on` holds. Its phases: to-stall, rest, steal, refill. */
-export const stallFood = (on: (v: PlanView) => boolean) => {
+/** Steals food from the stall as it runs out, `fill` of it a trip, while `on` holds. Its phases: to-stall, rest, steal, refill. */
+export const stallFood = (on: (v: PlanView) => boolean, fill: (v: PlanView) => number = () => FILL) => {
+    const filling = (v: PlanView) => v.free > 0 && (food(v) < 2 || (atStall(v) && food(v) < fill(v)));
     /** Within reach of the stall: from elsewhere the walk to the knights comes first. */
     const hungry = (v: PlanView) => on(v) && v.within(KNIGHT_AREA) && filling(v);
     return [
