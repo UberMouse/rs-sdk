@@ -31,7 +31,7 @@ legs run back to back toward absolute goals; see [`route-runner-design.md`](rout
 
 Steps never touch the SDK. Every wait is a game tick, and at every wait the engine runs the guards
 (death, low HP, Wilderness, dialogs, leftover interfaces: `conductor/lib/interrupts.ts`), the `--until`
-stops, the watchdog (`conductor/lib/watchdog.ts`) and the step's tick budget. A task therefore carries no
+stops, the watchdog (`conductor/lib/stuck-window.ts`) and the step's tick budget. A task therefore carries no
 threat or timeout handling of its own. The run ends in one `TaskResult` printed as `RESULT <json>`; a plan
 branches on its `code` (declared in the task's `outcomes`), never on the reason text. Design:
 [`interruptible-tasks.md`](interruptible-tasks.md).

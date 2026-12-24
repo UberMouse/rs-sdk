@@ -106,7 +106,7 @@ function processAlive(pid: unknown, bot: string): boolean {
     return cmdline !== null && isRunTaskOf(cmdline, bot);
 }
 
-const fromLogs = watchLogs(join(root, 'conductor/runs'));
+const look = watchLogs(join(root, 'conductor/runs'));
 
 /** Bots seen with a live (or crashed) plan run, so the end of one can be told from none ever starting. */
 const seenLive = new Set<string>();
@@ -193,7 +193,7 @@ const estimateFor = (events: LogEvent[]): LegEstimator => {
 };
 
 /** The bot's live or crashed plan run checked, or null when it has neither. */
-function checkBot(bot: string): Checked | null {
+function checkBot(bot: string, fromLogs: ReturnType<typeof look>): Checked | null {
     const planRun = newestRun(bot);
     if (!planRun) return null;
     if (planRun.status === 'crashed')
@@ -277,7 +277,7 @@ function dangerPass(): void {
         try {
             const run = newestRun(bot);
             if (run?.status !== 'live') continue;
-            const f = dangerNow(run.events, Date.now());
+            const f = dangerNow(run.events, Date.now);
             const phaseFile = dangerLogFile(run.events);
             if (f) report([{ bot, f, c: { events: run.events, planFile: run.file, ...(phaseFile && { phaseFile }) } }]);
         } catch (e) {
@@ -287,12 +287,13 @@ function dangerPass(): void {
 }
 
 function once(): void {
+    const fromLogs = look();
     const all: { bot: string; f: Finding; c: Checked }[] = [];
     const live = new Set<string>();
     liveRuns = [];
     for (const bot of bots) {
         try {
-            const c = checkBot(bot);
+            const c = checkBot(bot, fromLogs);
             if (!c) continue;
             seenLive.add(bot);
             if (!c.crashed) {

@@ -41,8 +41,11 @@ export function runningPhaseFile(events: readonly LogEvent[]): string | undefine
 
 type FromLogs = Pick<WatchdogInput, 'events' | 'planFile' | 'phaseEvents' | 'loot' | 'danger' | 'pace' | 'history'>;
 
-/** Reads a plan run's logs for `check`. One per watcher: it keeps what need not be read again. */
-export function watchLogs(runsRoot: string): (planFile: string, events: LogEvent[]) => FromLogs {
+/**
+ * Reads plan runs' logs for `check`. One per watcher: it keeps what need not be read again. Each call begins a look, which reads
+ * the history of all bots once, with the first run it is asked for.
+ */
+export function watchLogs(runsRoot: string): () => (planFile: string, events: LogEvent[]) => FromLogs {
     const finished = new Map<string, HistoryEntry[]>();
     const paces = new Map<string, PaceInput>();
     const paceOf = (planFile: string, events: LogEvent[]): PaceInput => {
@@ -53,22 +56,28 @@ export function watchLogs(runsRoot: string): (planFile: string, events: LogEvent
         paces.set(planFile, pace);
         return pace;
     };
-    return (planFile, events) => {
-        const phaseFile = runningPhaseFile(events);
-        const dangerFile = dangerLogFile(events);
-        return {
-            events,
-            planFile,
-            pace: paceOf(planFile, events),
-            history: loadHistory(runsRoot, finished),
-            ...(phaseFile && { phaseEvents: readEvents(phaseFile), loot: loadLootSamples(phaseFile) }),
-            ...(dangerFile && { danger: loadDangerSamples(dangerFile) }),
+    return () => {
+        let history: HistoryEntry[] | undefined;
+        return (planFile, events) => {
+            const phaseFile = runningPhaseFile(events);
+            const dangerFile = dangerLogFile(events);
+            return {
+                events,
+                planFile,
+                pace: paceOf(planFile, events),
+                ...(phaseFile && { phaseEvents: readEvents(phaseFile), loot: loadLootSamples(phaseFile) }),
+                ...(dangerFile && { danger: loadDangerSamples(dangerFile) }),
+                // after the samples: it takes the longest
+                history: (history ??= loadHistory(runsRoot, finished)),
+            };
         };
     };
 }
 
-/** The `danger` signal by itself, for the quick pass between two checks. */
-export function dangerNow(events: LogEvent[], now: number): Finding | null {
+/** The `danger` signal by itself, for the quick pass between two checks. The clock is read once the samples are. */
+export function dangerNow(events: LogEvent[], now: () => number): Finding | null {
     const file = dangerLogFile(events);
-    return file ? dangerFinding(events, loadDangerSamples(file), now) : null;
+    if (!file) return null;
+    const samples = loadDangerSamples(file);
+    return dangerFinding(events, samples, now());
 }

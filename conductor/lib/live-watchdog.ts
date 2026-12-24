@@ -69,7 +69,7 @@ export function startLiveWatchdog(o: LiveWatchdogOptions): LiveWatchdog {
     const now = o.now ?? Date.now;
     const seen = new Set<string>();
     const lines: string[] = [];
-    const fromLogs = watchLogs(o.runsRoot);
+    const look = watchLogs(o.runsRoot);
     let broken = false;
     const startedAt = now();
     let lastDigestAt = startedAt;
@@ -98,7 +98,7 @@ export function startLiveWatchdog(o: LiveWatchdogOptions): LiveWatchdog {
         try {
             o.beforeCheck?.();
             const events = readEvents(o.planFile);
-            const logs = fromLogs(o.planFile, events);
+            const logs = look()(o.planFile, events);
             if (logs.pace?.guessed && !unread && events.some(e => e.type === 'phase-end')) {
                 unread = true;
                 console.error("run-task: the account's XP is not recorded, its pace is counted from what it gains");
@@ -118,7 +118,7 @@ export function startLiveWatchdog(o: LiveWatchdogOptions): LiveWatchdog {
 
     const danger = (): string[] => {
         try {
-            const finding = dangerNow(readEvents(o.planFile), now());
+            const finding = dangerNow(readEvents(o.planFile), now);
             return finding ? report([finding]) : [];
         } catch (e) {
             return failed(e);

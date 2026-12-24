@@ -1,5 +1,5 @@
 import { parseEvents } from '../../lib/run-logs';
-import { loadHistory } from '../../lib/watch-logs';
+import { loadHistory, watchLogs } from '../../lib/watch-logs';
 import { describe, expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -162,6 +162,17 @@ describe('the in-process run watchdog', () => {
         const cache = new Map();
         loadHistory(root, cache);
         expect(cache.size).toBe(1);
+    });
+
+    test('one look reads the history once for all its bots, the next look reads it again', () => {
+        const { root, planFile } = setup([...events, { t: events.at(-1)!.t + 1, type: 'result', status: 'done' }]);
+        const look = watchLogs(root);
+        const fromLogs = look();
+        const first = fromLogs(planFile, events).history!;
+        expect(first.length).toBeGreaterThan(0);
+        writeFileSync(planFile.replace('waterfall-quest', 'another'), readFileSync(planFile));
+        expect(fromLogs(planFile, events).history).toBe(first);
+        expect(look()(planFile, events).history).toHaveLength(2 * first.length);
     });
 
     test("feeds the running phase's recording to the visible-not-taken signal", () => {
