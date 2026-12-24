@@ -176,6 +176,9 @@ const pass: PaperQuest = {
             atStage(w, 4);
             gain(w, 'cave_unicorn_horn');
         },
+        'gift-room': (w, params) => {
+            for (let n = (params as { drop: { count: number }[] }).drop[0]!.count; n > 0; n--) take(w, 'swordfish');
+        },
         'paladin-gift': w => {
             atStage(w, 4);
             if (!w.bits.has('gift')) gain(w, '2doseprayerrestore', 'meat_pie', 'meat_pie', 'stew', 'bread', 'bread');

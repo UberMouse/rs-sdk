@@ -83,6 +83,10 @@ const PROTECT = {
  * what the cavern hands out after it took up to ten slots more in the runs.
  */
 const GIFT_SLOTS = 11;
+/** The fish that must be left when some are dropped for it: a bot that fell little has more than it will eat. */
+const GIFT_FOOD = 9;
+/** The kind of fish to drop for the gift, held often enough. */
+const fishToSpare = (v: PlanView) => FOOD.find(f => v.inv(f) >= GIFT_SLOTS - v.free + GIFT_FOOD);
 /** Regicide's first bank visit puts it away. */
 export const GIFT = exact('Prayer potion(2)', 'Sir Jerro gives this one');
 const GIFT_SPARE = exact(['Attack potion(2)', 'Stew', 'Bread'], 'Sir Jerro gives these');
@@ -338,9 +342,16 @@ const tale = story<PlaceName>(places, [
             did('paladin-gift').some,
             GIFT,
             ...BADGES.map(heldId),
-            v => v.free < GIFT_SLOTS,
+            v => v.free < GIFT_SLOTS && !fishToSpare(v),
         ),
         'paladins',
+        task(
+            'gift-room',
+            items,
+            v => ({ drop: [{ item: exactName(fishToSpare(v)!).source, count: GIFT_SLOTS - v.free }] }),
+            [v => v.free < GIFT_SLOTS],
+            { skip: 2 },
+        ),
         talk('paladin-gift', who('Sir Jerro', [2424, 9719, 14, 0]), { skip: 2 }),
     ),
     beat<PlaceName>(

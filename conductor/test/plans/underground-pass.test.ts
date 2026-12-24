@@ -23,7 +23,8 @@ const PLACES = {
     outCave: [2482, 9607],
 } satisfies Record<string, Spot>;
 
-const FISH = Array.from({ length: 8 }, () => 'swordfish');
+const fish = (n: number) => Array.from({ length: n }, () => 'swordfish');
+const FISH = fish(8);
 const KIT = ['willow_shortbow', 'bronze_arrow:10', 'tinderbox', 'rope', 'spade', 'bucket_empty', ...FISH];
 const ORBS = ['caveorb1', 'caveorb2', 'caveorb3', 'caveorb4'];
 const BADGES = ['paladinbadge1', 'paladinbadge2', 'paladinbadge3'];
@@ -84,7 +85,10 @@ describe('underground-pass: the orbs to the skull door', () => {
         expect(next({ at: 'paladins', stage: 4, pack: [...horned, '2doseprayerrestore'] })).toBe('paladin-2');
         expect(next({ at: 'paladins', stage: 4, pack: [...horned, 'paladinbadge2'] })).not.toBe('paladin-gift');
         expect(next({ at: 'paladins', stage: 4, pack: [...horned, '2doseprayerrestore', 'stew'] })).toBe('gift-spare');
-        expect(next({ at: 'paladins', stage: 4, pack: [...horned, ...FISH] })).toBe('paladin-2');
+        // fish to spare make the room, and what a hurt bot still needs does not
+        expect(next({ at: 'paladins', stage: 4, pack: [...horned, ...fish(13)] })).toBe('gift-room');
+        const others = Array.from({ length: 6 }, () => 'meat_pie');
+        expect(next({ at: 'paladins', stage: 4, pack: [...horned, ...others, ...fish(8)] })).toBe('paladin-2');
         expect(next({ at: 'well', stage: 4, pack: [...KIT, 'unicorn_horn', ...BADGES] })).toBe('offerings');
     });
 
