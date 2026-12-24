@@ -164,6 +164,14 @@ describe("interact: the fight's own animations are no effect", () => {
         expect(result).toEqual({ ok: true, effect: 'the player moved to (2906,10036)' });
     });
 
+    test('a block before the first hit lands is not the entering of the cave either', async () => {
+        const calm = cave.player({ at: { x: 2906, z: 3639 }, inCombat: false }).tick(1);
+        const blocking = calm.player({ animId: BLOCK });
+        const stays = Array.from({ length: 10 }, (_, i) => blocking.tick(2 + i).build());
+        const { result } = await enter([calm.build(), ...stays]);
+        expect(result).toMatchObject({ ok: false, reason: 'no-effect' });
+    });
+
     test("out of a fight the same swing is the op's own", async () => {
         const calm = cave.player({ at: { x: 2903, z: 3643 }, inCombat: false }).tick(1);
         const { result } = await enter([calm.build(), calm.player({ animId: SWING }).tick(2).build()]);
