@@ -187,9 +187,9 @@ test('the coverage checks run over every promoted plan without throwing', async 
         const def = ((await import(join(dir, file))) as { default?: unknown }).default;
         if (!isPlan(def)) continue;
         for (const w of coverageWarnings(def, readFileSync(join(dir, file), 'utf8'))) {
-            expect(w).toStartWith('coverage-');
+            expect(w, file).not.toStartWith('coverage-lint-failed');
             found.push(`${file}: ${w}`);
         }
     }
     console.log(`coverage warnings over the promoted plans: ${found.length}\n${found.join('\n')}`);
-}, 120_000); // loads every promoted plan: ~5.4 s on a loaded machine, past the 5 s default
+}, 120_000);
