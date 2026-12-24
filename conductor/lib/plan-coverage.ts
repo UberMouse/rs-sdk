@@ -98,11 +98,11 @@ function once<K extends string | RegExp, V>(read: (key: K) => V): (key: K) => V 
 }
 
 /** The plan's view of a case's state (the same as plan-equiv builds). */
-function viewOf(def: PlanDef, c: Case, state: BotWorldState) {
+function viewOf(def: PlanDef, c: Case, state: BotWorldState, summaries = summariesOf(def, c)) {
     const journal = { text: (id: string) => c.journal.get(id)?.text, age: (id: string) => c.journal.get(id)?.age };
     const v = planView(state, {
         def,
-        summaries: summariesOf(def, c),
+        summaries,
         last: c.last,
         bank: c.bank,
         journal,
@@ -185,18 +185,56 @@ export function levelGaps(def: PlanDef, source: string, skill: string, goal: num
 
     const hits = def.phases.map(() => new Set<number>());
     const sensitive = def.phases.map(() => false);
+    /**
+     * Whether what was asked since it was last cleared read the skill's level. A `when` that did not says the same at every level,
+     * which is most of a plan's: over a state it is asked once then, not once a level.
+     */
+    let asked = false;
+    const watched = (state: BotWorldState): BotWorldState => ({
+        ...state,
+        skills: state.skills.map(k => {
+            if (k.name !== skill) return k;
+            const { level, baseLevel } = k;
+            return {
+                ...k,
+                get level() {
+                    asked = true;
+                    return level;
+                },
+                get baseLevel() {
+                    asked = true;
+                    return baseLevel;
+                },
+            };
+        }),
+    });
     const check = (c: Case): boolean => {
         let fresh = false;
         const outcomes = def.phases.map(() => [] as boolean[]);
-        // the bank and the pack are the same at every level
-        const { bank, inv } = viewOf(def, c, c.state);
+        // the runs, the bank and the pack are the same at every level
+        const summaries = summariesOf(def, c);
+        const { bank, inv } = viewOf(def, c, c.state, summaries);
         const kept = { bank: once(bank), inv: once(inv) };
+        /** The phases that may answer otherwise at another level: all, until asked. */
+        let open = def.phases.map((_, k) => k);
         at.forEach((level, i) => {
-            const v = { ...viewOf(def, c, withLevel(c.state, skill, level)), ...kept };
-            def.phases.forEach((p, k) => {
-                const on = p.when ? holds(() => p.when!(v)) : true;
-                outcomes[k]!.push(on);
-                if (on && !hits[k]!.has(i)) {
+            if (open.length) {
+                const v = { ...viewOf(def, c, watched(withLevel(c.state, skill, level)), summaries), ...kept };
+                const { level: read } = v;
+                // its answers are kept a view long, so the asking is watched too
+                v.level = name => {
+                    asked ||= name.toLowerCase() === skill.toLowerCase();
+                    return read(name);
+                };
+                open = open.filter(k => {
+                    const { when } = def.phases[k]!;
+                    asked = false;
+                    outcomes[k]!.push(when ? holds(() => when(v)) : true);
+                    return i > 0 || asked;
+                });
+            }
+            outcomes.forEach((o, k) => {
+                if (o[Math.min(i, o.length - 1)] && !hits[k]!.has(i)) {
                     hits[k]!.add(i);
                     fresh = true;
                 }
