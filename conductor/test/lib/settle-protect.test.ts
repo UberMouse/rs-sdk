@@ -234,12 +234,12 @@ describe('the wait for a fight to end', () => {
         expect(reasons(r)[0]).toBe('Protect from Missiles on');
     });
 
-    test('a change of attacker never leaves the bot with no protection, whatever tick it falls on', async () => {
-        for (const at of [12, 13, 14]) {
+    test('a change of attacker never leaves the bot with no protection, whatever tick it falls on and however late the clicks land', async () => {
+        for (const [at, lag] of [12, 13, 14].flatMap(t => [1, 2, 3].map(l => [t, l] as const))) {
             const other = fight({ foe: 'Thrower Troll' });
             const timeline = fight({}).map((s, i) => (i < at ? s : other[i]!));
             const bare: number[] = [];
-            const react = walking(server);
+            const react = walking(late(lag));
             const r = await simulate(waitTask, {
                 params: { ticks: 3 },
                 timeline,
@@ -249,7 +249,7 @@ describe('the wait for a fight to end', () => {
                     return react(a, s);
                 },
             });
-            expect(bare, `changed at ${at}`).toEqual([]);
+            expect(bare, `changed at ${at}, clicks after ${lag}`).toEqual([]);
             expect(onNow(r)).toEqual([]);
         }
     }, 30_000);
