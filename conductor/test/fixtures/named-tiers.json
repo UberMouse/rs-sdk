@@ -29,7 +29,7 @@
     "plans/iron-smith.ts": ["Adamant pickaxe", "Bronze sword"],
     "plans/khazard-superheat.ts": ["Adamant pickaxe"],
     "plans/knight-thieve-bankfood.ts": ["Salmon", "Swordfish", "Trout", "Tuna"],
-    "plans/lib/waterfall.ts": ["Glarial's amulet", "Lobster", "Salmon", "Swordfish", "Trout", "Tuna"],
+    "plans/lib/waterfall.ts": ["Lobster", "Salmon", "Swordfish", "Trout", "Tuna"],
     "plans/melee-chickens.ts": ["Bread", "Bronze sword", "Shrimps"],
     "plans/melee40.ts": ["Bread", "Shrimps", "Steel scimitar"],
     "plans/murder-mystery.ts": ["Swordfish"],

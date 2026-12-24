@@ -17,6 +17,7 @@
 // Start: lib:dragon-slayer-start. Elvarg is fought with whatever weapon is worn. Needs: 32 QP (varp 101), melee ~70,
 // exactly 12000 coins (the Wormbrain and Klarense gates read the coin count: 2000-9999 after Wormbrain, under 2000
 // after the ship), the four oracle items, 3 planks, 12 nails, a hammer, food.
+import { prayerPoints, seesNpc } from '@conductor/plans/lib/quest-facts';
 import {
     all,
     any,
@@ -49,7 +50,6 @@ import {
     wear,
     who,
     worn,
-    type Cond,
     type If,
 } from '@conductor/plans/lib/quest-steps';
 import { idCount, lvl } from '@conductor/plans/lib/view';
@@ -75,8 +75,8 @@ const four = all('Silk', 'Unfired bowl', 'Lobster pot', "Wizard's mind bomb");
 const given = all(on, shieldHeld, '!Crandor map', total(p1, p2, p3).none, planks.none);
 // The maze leg: three pieces to get, the ship sound, the map not yet built.
 const maze = all('Maze key', p2.some, p3.some, p1.none, '!Crandor map', planks.none);
-const elvargNear: Cond = v => v.state.nearbyNpcs.some(n => n.name === 'Elvarg' && n.distance <= 5);
-const prayerLow: Cond = v => v.state.prayers.prayerPoints < 20 && v.state.prayers.prayerLevel >= 20;
+const elvargNear = seesNpc('Elvarg', 5);
+const prayerLow = all(prayerPoints.lt(20), v => v.level('Prayer') >= 20);
 
 // Places.
 const inDungeon = inBox(2915, 2945, 9636, 9664, 0);

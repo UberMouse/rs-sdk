@@ -12,6 +12,7 @@
 import {
     all,
     any,
+    begun,
     type Cond,
     down,
     floor,
@@ -218,13 +219,8 @@ export default questSteps(ID, {
             ['Poison'],
             ['Spade', noItem('Poison', 'Fish food', 'Poisoned fish food', 'Pressure gauge')],
         ),
-        get(
-            'spade',
-            [3120, 3359, 3],
-            ['Spade'],
-            [noItem('Spade', 'Key', 'Rubber tube', 'Pressure gauge'), v => v.quest(ID) !== 'none'],
-        ),
-        talk('veronica', who(/Veronica/, [3110, 3330, 4, 0]), v => v.quest(ID) === 'none', {
+        get('spade', [3120, 3359, 3], ['Spade'], [noItem('Spade', 'Key', 'Rubber tube', 'Pressure gauge'), begun(ID)]),
+        talk('veronica', who(/Veronica/, [3110, 3330, 4, 0]), not(begun(ID)), {
             ch: ['sounds like a quest'],
         }),
     ],

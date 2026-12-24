@@ -6,6 +6,8 @@
 // The quest tab shows none/started/done only, so the stage rides on items (armour, brew, keys), position, the dialog
 // history and, after a restart, the quest journal. Start: lib:fight-arena-start.
 import type { PlanView } from '@conductor/lib/plan';
+import { prayerPoints, seesLoc, seesNpc } from '@conductor/plans/lib/quest-facts';
+import { coinsFromMen, prayOff, prayOn } from '@conductor/plans/lib/quest-moves';
 import {
     all,
     any,
@@ -40,36 +42,24 @@ import {
     written,
 } from '@conductor/plans/lib/quest-steps';
 import interact from '@conductor/tasks/interact';
-import prayer from '@conductor/tasks/prayer';
-import thieving from '@conductor/tasks/thieving';
 import wait from '@conductor/tasks/wait';
-import { fightsBot, px, pz } from '@conductor/plans/lib/view';
+import { fightsBot } from '@conductor/plans/lib/view';
 import { exact } from '@conductor/lib/intents';
-import { TUTORIAL_FOOD } from '@conductor/plans/lib/named';
 
 const ID = 'arena';
+// Every beast hits in melee only, the Bouncer up to 13: the flick costs no points
+const PROTECT = 'Protect from Melee';
+const STRENGTH = 'Ultimate Strength';
 
 /** The arena floor's east edge; the cages with the three beasts in them, always in view, are beyond it. */
 const RING_EAST = 2606;
 /** An NPC of `name` in sight, no further east than `east`. */
-const near =
-    (name: string, east = Infinity): Cond =>
-    v =>
-        v.state.nearbyNpcs.some(n => n.name === name && n.distance <= 14 && n.x <= east);
-const chestOpt =
-    (o: string): Cond =>
-    v =>
-        v.state.nearbyLocs.some(l => l.name === 'Chest' && l.x === 2613 && l.z === 3189 && l.options.includes(o));
+const near = (name: string, east = Infinity) => seesNpc(name, 14, n => n.x <= east);
+const chestOffersSearch = seesLoc('Chest', { at: [2613, 3189], offers: 'Search' });
 const worn = (v: PlanView, name: string) => v.state.equipment.some(i => i.name === name);
 
 const armourWorn: Cond = v => worn(v, 'Khazard armour') && worn(v, 'Khazard helmet');
-const praying =
-    (index: number): Cond =>
-    v =>
-        v.state.prayers.activePrayers[index] === true;
-const strengthOn = praying(10);
-const protectOn = praying(14);
-const lowPrayer: Cond = v => v.state.prayers.prayerPoints < 20;
+const lowPrayer = prayerPoints.lt(20);
 const brew = inv('Khali brew');
 const keys = inv('Khazard cell keys');
 // The arena floor (quest_arena.constant arena_lower/upper_coord), and the cells under the guard house.
@@ -78,7 +68,7 @@ const inJail = inBox(2584, 2606, 3138, 3145);
 
 // The cell block's west door (2585,3141) is a scripted one: the walk cannot open it, an Open does (guard 1 outside lets
 // a Khazard-armoured player in) and the script walks the player through. Inside is east of it, south of the arena.
-const inBlock = (v: PlanView) => px(v) >= 2585 && pz(v) >= 3141 && pz(v) <= 3150;
+const inBlock = inBox(2585, Infinity, 3141, 3150);
 const says = (re: RegExp) => written(ID, re);
 const sawDrunk = any(seen(/decent drink/i), says(/really likes Khali Brew/));
 const ogreDown = any(seen(/saved my life|well done, well done/i), says(/I had to fight a large Ogre/));
@@ -123,8 +113,6 @@ const scorpionOut = out('Khazard Scorpion', 'scorpion');
 const bouncerOut = out('Bouncer', 'bouncer');
 const beastNear = any(near('Khazard Ogre', RING_EAST), near('Khazard Scorpion', RING_EAST), near('Bouncer', RING_EAST));
 
-// Every beast hits in melee only, the Bouncer up to 13: the flick costs no points
-const PROTECT = 'Protect from Melee';
 /** An interact that goes on under attack. */
 const RUN = { escape: true, handOver: true } as const;
 
@@ -187,58 +175,38 @@ export default questSteps(ID, {
     steps: [
         cont('dismiss', v => v.state.dialog?.isOpen === true, { skip: true, handOver: true }),
         // On before the cell door: the cutscene behind it takes no clicks, and what it frees may strike first
-        task(
-            'protect-on',
-            prayer,
-            { on: [PROTECT], handOver: true },
-            [not(protectOn), not(inJail), any(inArena, all(keys.some, not(bouncerDown)))],
-            { skip: 4 },
-        ),
+        prayOn('protect-on', PROTECT, [not(inJail), any(inArena, all(keys.some, not(bouncerDown)))], { skip: 4 }),
         // After the prayer: the arena is no place to read in without it
         readJournal(ID, 'start'),
         // --- the end ---
-        task(
-            'protect-off',
-            prayer,
-            { off: [PROTECT, 'Ultimate Strength'] },
-            [any(protectOn, strengthOn), bouncerDown, not(inArena)],
-            { skip: 2 },
-        ),
+        prayOff('protect-off', [PROTECT, STRENGTH], [bouncerDown, not(inArena)], { skip: 2 }),
         // refused by Lady Servil: in again by the cell block's door, which takes the player straight to the arena
         open('back-in', 'Door', [2584, 3141], [just('finish'), sentBack, not(inArena)], { retry: 3, on: [2585, 3141] }),
         talk('finish', servil, [started(ID), bouncerDown, not(inArena)]),
         // --- the way back after a death ---
         stage(
             farEast,
-            task(
+            coinsFromMen(
                 'again-coins',
-                thieving,
-                { npc: 'Man', area: { x: 3222, z: 3218, radius: 10 }, food: TUTORIAL_FOOD },
+                [3222, 3218, 10],
                 [needsBrew, inv('Coins').lt(5), posX.gt(3104)],
-                { until: inv('Coins').ge(8) },
+                inv('Coins').ge(8),
             ),
             // Draynor's jail guards and the wolves of White Wolf Mountain kill 10 Hitpoints
-            task('again-road-on', prayer, { on: [PROTECT], handOver: true }, not(protectOn), { skip: 3 }),
+            prayOn('again-road-on', PROTECT, undefined, { skip: 3 }),
             go('again-road', { x: 2809, z: 3441, level: 0 }, undefined, { p: { flee: true, flick: PROTECT } }),
         ),
-        task(
-            'again-ring-on',
-            prayer,
-            { on: [PROTECT], handOver: true },
-            [not(protectOn), any(all(backToRing, atWestDoor), throughBlock)],
-            { skip: 3 },
-        ),
+        prayOn('again-ring-on', PROTECT, any(all(backToRing, atWestDoor), throughBlock), { skip: 3 }),
         stage(
             backToRing,
             go('again-door', { x: 2582, z: 3141, level: 0 }, not(atWestDoor), { tol: 1 }),
             open('again-in', 'Door', [2584, 3141], undefined, { retry: 3, on: [2585, 3141] }),
         ),
         open('again-ring', 'Door', [2607, 3151], throughBlock, { retry: 3, on: [2606, 3152] }),
-        task(
+        prayOff(
             'again-road-off',
-            prayer,
-            { off: [PROTECT] },
-            [begun(ID), protectOn, outside, keys.none, not(throughBlock), not(all(backToRing, atWestDoor))],
+            [PROTECT],
+            [begun(ID), outside, keys.none, not(throughBlock), not(all(backToRing, atWestDoor))],
             { skip: 3 },
         ),
         // The General turns on the player once the Bouncer is dead, and comes back when killed: the quest is at its last
@@ -265,15 +233,7 @@ export default questSteps(ID, {
             [jailed, not(scorpionDown)],
             // The guard has one more line after the walk in: a talk to Hengrad before it is cut off by it
             task('cell-in', wait, { ticks: 20 }, [inJail, not(guardSpoke)], { until: dialogOpen, retry: 3 }),
-            task(
-                'cell-prayers',
-                prayer,
-                { off: [PROTECT, 'Ultimate Strength'] },
-                [inJail, any(protectOn, strengthOn)],
-                {
-                    skip: 2,
-                },
-            ),
+            prayOff('cell-prayers', [PROTECT, STRENGTH], inJail, { skip: 2 }),
             talk('hengrad', who('Hengrad', [2598, 3142, 2]), [inJail, not(just('hengrad'))], { until: not(inJail) }),
             // Hengrad's talk ends before the guard has walked the player to the arena (a forced move of about 10 ticks)
             task('cell-settle', wait, { ticks: 40 }, [not(inArena), just('hengrad')], { until: inArena, skip: 4 }),
@@ -325,13 +285,7 @@ export default questSteps(ID, {
             ),
             talk('give-brew', guard, [armourWorn, brew.some]),
             // Yanille's Man, 49 ticks away: the barman sells nothing to fewer than 5 coins and says no more about it
-            task(
-                'brew-coins',
-                thieving,
-                { npc: 'Man', area: { x: 2596, z: 3105, radius: 11 }, food: TUTORIAL_FOOD },
-                [sawDrunk, needsBrew, inv('Coins').lt(5)],
-                { until: inv('Coins').ge(5) },
-            ),
+            coinsFromMen('brew-coins', [2596, 3105, 11], [sawDrunk, needsBrew, inv('Coins').lt(5)], inv('Coins').ge(5)),
             talk('buy-brew', who('Khazard barman', [2566, 3140, 3]), [sawDrunk, brew.none, not(stoleKeys)], {
                 ch: ['Khali brew'],
             }),
@@ -350,14 +304,14 @@ export default questSteps(ID, {
                     name,
                     'Chest',
                     AT_CHEST,
-                    i === 0 ? any(chestOpt('Search'), just('chest-open')) : just(names[i - 1]!),
+                    i === 0 ? any(chestOffersSearch, just('chest-open')) : just(names[i - 1]!),
                     {
                         on: CHEST,
                         skip: 4,
                     },
                 ),
             ),
-            op('chest-open', 'Chest', 'Open', AT_CHEST, [not(chestOpt('Search')), not(just('chest-open'))], {
+            op('chest-open', 'Chest', 'Open', AT_CHEST, [not(chestOffersSearch), not(just('chest-open'))], {
                 skip: 4,
                 expect: 'open the chest',
                 on: CHEST,

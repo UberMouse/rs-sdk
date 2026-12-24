@@ -16,6 +16,7 @@ import { FARE } from '@conductor/plans/lib/view';
 import {
     all,
     any,
+    begun,
     go,
     inBox,
     inv,
@@ -35,7 +36,7 @@ import {
 
 const ID = 'junglepotion';
 const on = started(ID);
-const notStarted = (v: PlanView) => v.quest(ID) === 'none';
+const notStarted = not(begun(ID));
 
 // The caves under Karamja; any other dungeon is the mainland's.
 const underground = inBox(2690, 2880, 9450, 9660);
