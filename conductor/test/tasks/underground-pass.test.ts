@@ -49,6 +49,14 @@ describe('underground-pass', () => {
         expect(r.result.status).toBe('failed');
     });
 
+    test('a full pack eats a fish before the arrow is wrapped', async () => {
+        const w = atBridge()
+            .inv('Swordfish', 2, { id: configId('obj', 'swordfish')! })
+            .inv('Damp cloth', 1, { id: configId('obj', 'damp_cloth')! })
+            .inv('Spade', 25, spades);
+        expect((await run([w.build()], 'rope')).sends[0]).toBe('Eat Swordfish');
+    });
+
     test('a full pack with nothing to eat ends the walk by name', async () => {
         const r = await run([atBridge().inv('Spade', 28, spades).build()], 'rope');
         expect(r.sends).toEqual([]);

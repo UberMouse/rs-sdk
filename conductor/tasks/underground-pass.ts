@@ -239,6 +239,14 @@ function* bridge(ctx: Ctx): Op<Outcome> {
         }
         return yield* shoot(ctx);
     }
+    if (s.inventory.length >= INVENTORY_SLOTS) {
+        // the cloth is lost in Koftik's words without a slot for it, and the wrapped arrow needs one too
+        const food = findFood(s);
+        if (!food)
+            return { fail: 'no free slot for the cloth and the arrow, and no food to eat for one', code: 'no-room' };
+        const r = yield* eat(ctx, food, EAT_ATTEMPT_TICKS);
+        return r.ok ? undefined : NOTHING_DONE.miss(ctx, r.message);
+    }
     const unlit = held(wrapped);
     if (unlit) return yield* combine(ctx, pack(s, 'Tinderbox'), unlit, 'Tinderbox');
     const cloth = pack(s, CLOTH);
@@ -248,13 +256,6 @@ function* bridge(ctx: Ctx): Op<Outcome> {
         yield* send({ type: 'walkTo', x: SHOT_FROM[0], z: SHOT_FROM[1], running: true, reason: 'to the firing tile' });
         const arrow = held(i => ARROW.test(i.name));
         return yield* combine(ctx, cloth, arrow, 'arrow');
-    }
-    if (s.inventory.length >= INVENTORY_SLOTS) {
-        // with no slot for it the cloth is lost in his words
-        const food = findFood(s);
-        if (!food) return { fail: "no free slot for Koftik's cloth, and no food to eat for one", code: 'no-room' };
-        const r = yield* eat(ctx, food, EAT_ATTEMPT_TICKS);
-        return r.ok ? undefined : NOTHING_DONE.miss(ctx, r.message);
     }
     const koftik = s.nearbyNpcs.find(n => KOFTIK.test(n.name));
     if (!koftik) {
@@ -433,7 +434,7 @@ export default defineTask({
     outcomes: {
         there: 'The bot stands in the section `to`, or within a tile of `spot`.',
         'no-item': 'An item the next obstacle needs is not in the pack.',
-        'no-room': 'The pack is full, and Koftik has a cloth to give.',
+        'no-room': 'The pack is full, and the fire arrow needs a slot to be made.',
         orbs: 'The well blasts the bot out: the four Orbs of light are not burnt yet.',
         'door-locked': 'The skull door is locked: the badges and the unicorn horn are not in the flames yet.',
         outside: 'The bot is in no section of the Pass, or in one with no way on.',
