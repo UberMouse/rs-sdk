@@ -7,6 +7,7 @@ import { sailWest } from '@conductor/plans/lib/sail-west';
 import {
     atStall,
     EAST_OF_STALL,
+    eatsBelow,
     FILL as TRIP_FOOD,
     knightsOnStallFood,
     stallFood,
@@ -95,25 +96,14 @@ export const freshKnights = (
         ...(deadEnds && { deadEnds }),
         progress: v => `${v.coins}|${level(v)}|${v.inv('Chaos rune')}`,
         phases: [
-            phase(
-                thieving,
-                // At 10 Hitpoints it eats at 6: a catch takes 3, and a guard's hit on top must not kill.
-                v => ({
-                    npc: 'Paladin',
-                    area: HALL,
-                    food: STALL_FOOD,
-                    eatBelow: Math.max(0.45, Math.min(0.65, 6.5 / v.hp.max)),
-                    eatAtOnce: true,
-                }),
-                {
-                    name: 'paladins',
-                    when: toPaladins,
-                    until: v => runesLeft(v) === 0 || food(v) === 0,
-                    onFail: 'retry',
-                    maxFails: 8,
-                    obtains: ['Chaos rune', 'Coins'],
-                },
-            ),
+            phase(thieving, v => ({ npc: 'Paladin', area: HALL, food: STALL_FOOD, ...eatsBelow(v, 0.45) }), {
+                name: 'paladins',
+                when: toPaladins,
+                until: v => runesLeft(v) === 0 || food(v) === 0,
+                onFail: 'retry',
+                maxFails: 8,
+                obtains: ['Chaos rune', 'Coins'],
+            }),
             phase(items, v => ({ drop: gifts(v).map(item => ({ item: `^${item}$`, count: 1 })) }), {
                 name: 'drop-gifts',
                 when: v => runesDue(v) && !inCastle(v) && gifts(v).length > 0,
@@ -170,7 +160,12 @@ export const freshKnights = (
             ),
             phase(
                 thieving,
-                { npc: 'Guard', area: { ...KNIGHT_AREA, radius: 26 }, food: [...STALL_FOOD, ...TUTORIAL_FOOD] },
+                v => ({
+                    npc: 'Guard',
+                    area: { ...KNIGHT_AREA, radius: 26 },
+                    food: [...STALL_FOOD, ...TUTORIAL_FOOD],
+                    ...eatsBelow(v, 0.6),
+                }),
                 {
                     name: 'guards',
                     when: v => early(v) && level(v) >= GUARDS_FROM,

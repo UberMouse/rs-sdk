@@ -19,8 +19,8 @@ const over = (coins: number, runes: number) =>
     plan.until!(viewOf(plan, start(80, coins, 2660, 3305).inv('Chaos rune', runes, { id: 562 })));
 
 const from = (x: number, z: number, level = 0) => next(marketCoins, viewOf(marketCoins, start(93, 700, x, z, level)));
-const below = (maxHp: number) =>
-    Number(paramsOf(plan, 'paladins', viewOf(plan, start(85, 0, 2585, 3289, 1).player({ hp: 5, maxHp }))).eatBelow);
+const below = (maxHp: number, name = 'paladins') =>
+    Number(paramsOf(plan, name, viewOf(plan, start(85, 0, 2585, 3289, 1).player({ hp: 5, maxHp }))).eatBelow);
 
 describe('fresh-knights', () => {
     test('Men first, until the level and both fares are there', () => {
@@ -87,6 +87,8 @@ describe('fresh-knights', () => {
         expect(below(10) * 10).toBeGreaterThan(6);
         expect(below(10) * 10).toBeLessThan(7);
         expect(below(45)).toBe(0.45);
+        expect([below(10, 'knights'), below(10, 'guards')]).toEqual([0.65, 0.65]);
+        expect(below(45, 'knights')).toBe(0.35);
     });
 
     test('done at its coins with the Chaos runes for the jail', () => {

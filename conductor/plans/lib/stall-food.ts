@@ -34,6 +34,15 @@ export const stallFull = (v: PlanView) =>
     v.state.nearbyLocs.some(l => l.name === "Baker's stall" && l.x === STALL.x && l.z === STALL.z);
 const underAttack = (v: PlanView) => isAttacked(v.state);
 
+/**
+ * thieving's eating params at a share of the Hitpoints, but never fewer than 6 left: a catch takes 3, and with 10 in all a
+ * guard's hit on top must not kill.
+ */
+export const eatsBelow = (v: PlanView, share: number) => {
+    const few = 6.5 / Math.max(10, v.hp.max);
+    return few > share ? { eatBelow: Math.min(0.65, few), eatAtOnce: true } : { eatBelow: share };
+};
+
 /** Steals food from the stall as it runs out, `fill` of it a trip, while `on` holds. Its phases: to-stall, rest, steal, refill. */
 export const stallFood = (on: (v: PlanView) => boolean, fill: (v: PlanView) => number = () => FILL) => {
     const filling = (v: PlanView) => v.free > 0 && (food(v) < 2 || (atStall(v) && food(v) < fill(v)));
@@ -88,16 +97,12 @@ export const stallFood = (on: (v: PlanView) => boolean, fill: (v: PlanView) => n
  */
 export const knightsOnStallFood = (done: (v: PlanView) => boolean, on: (v: PlanView) => boolean = () => true) => [
     ...stallFood(on),
-    phase(
-        thieving,
-        { npc: 'Knight of Ardougne', area: KNIGHTS, food: STALL_FOOD, eatBelow: 0.35 },
-        {
-            name: 'knights',
-            when: on,
-            // A stun landing with an eat discards it, and the low-HP guard then fails the run: run it again, to eat
-            onFail: 'retry',
-            maxFails: 5,
-            until: v => done(v) || (food(v) < 2 && v.hp.current < 0.7 * v.hp.max),
-        },
-    ),
+    phase(thieving, v => ({ npc: 'Knight of Ardougne', area: KNIGHTS, food: STALL_FOOD, ...eatsBelow(v, 0.35) }), {
+        name: 'knights',
+        when: on,
+        // A stun landing with an eat discards it, and the low-HP guard then fails the run: run it again, to eat
+        onFail: 'retry',
+        maxFails: 5,
+        until: v => done(v) || (food(v) < 2 && v.hp.current < 0.7 * v.hp.max),
+    }),
 ];

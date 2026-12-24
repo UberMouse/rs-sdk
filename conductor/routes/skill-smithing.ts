@@ -158,23 +158,6 @@ const legs: Leg[] = [
         standIn: 'smithing-99',
         maxTicks: 25_000,
     },
-    {
-        name: 'smithing-furnace',
-        plan: 'furnace-looks',
-        until: done,
-        deadEnds: ['natures'],
-        standIn: 'smithing-99',
-        maxTicks: 25_000,
-    },
-    // After a look that found runes, or the end of them.
-    {
-        name: 'smithing-loop-2',
-        plan: 'khazard-smithing',
-        until: done,
-        deadEnds: ['no-natures', 'no-staff'],
-        standIn: 'smithing-99',
-        maxTicks: 25_000,
-    },
     { name: 'smithing-99', plan: 'furnace-platebodies', until: done, maxTicks: 30_000 },
 ];
 

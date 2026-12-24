@@ -17,6 +17,7 @@ import shop from '@conductor/tasks/shop';
 import smithing from '@conductor/tasks/smithing';
 
 const PICK = GOOD_PICK;
+const ADAMANT = 'Adamant pickaxe';
 const HAMMER = 'Hammer';
 const ORE = 'Iron ore';
 const BAR = 'Iron bar';
@@ -59,7 +60,9 @@ export default definePlan({
     progress: v => `${xpOf(v, 'Smithing')}|${xpOf(v, 'Mining')}`,
     requires: {
         ...levelAtLeast('Smithing', 33),
-        ...levelAtLeast('Mining', 41),
+        // a fresh account comes here at 39 when the Magic Guild had no rune
+        'Mining 41+, or 31+ with an Adamant pickaxe': v =>
+            v.level('Mining') >= 41 || (v.level('Mining') >= 31 && v.held(ADAMANT) + (v.bank(ADAMANT) ?? 0) > 0),
         'a Rune or Adamant pickaxe held or banked': v => v.held(PICK) > 0 || v.bank(PICK) !== 0,
     },
     phases: [

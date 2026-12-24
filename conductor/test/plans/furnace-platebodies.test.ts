@@ -5,6 +5,8 @@ import { MAX_XP } from '../../lib/xp';
 import plan, { hammerCoins } from '../../plans/furnace-platebodies';
 import { barsShort, platesLeft } from '../../plans/lib/ironman';
 import { withIntents } from '../stock';
+import { next, viewOf } from '../view';
+import { world } from '../world';
 
 const MINE = { x: 2604, z: 3235 };
 const FURNACE = { x: 2600, z: 3310 };
@@ -104,5 +106,37 @@ describe('furnace-platebodies', () => {
     test('it ends at Smithing 99', () => {
         expect(plan.until!(view({ short: 0 }))).toBe(true);
         expect(plan.until!(view({}))).toBe(false);
+    });
+});
+
+/** A pickaxe in the pack, not worn. */
+const packed = (pick: string, levels: Record<string, number>) =>
+    world()
+        .player({ at: MINE })
+        .levels({ Smithing: 84, Mining: 60, Attack: 1, ...levels })
+        .inv(pick, 1, { id: 1271 });
+const past = { bank: { 'Iron bar': 0, Hammer: 1 } };
+
+const atAttack = (attack: number, ore = 0) => {
+    const w = packed('Adamant pickaxe', { Attack: attack });
+    return next(plan, viewOf(plan, ore > 0 ? w.inv('Iron ore', ore, { id: 440 }) : w, past));
+};
+
+const starts = (pick: string, mining: number) =>
+    Object.values(plan.requires!).every(ok => ok(viewOf(plan, packed(pick, { Mining: mining }), past)));
+
+describe('an account made for Smithing alone', () => {
+    test('at Attack 1 the pickaxe stays in the pack and a load is 27 ore', () => {
+        expect(atAttack(40)).toBe('wield-pickaxe');
+        expect(atAttack(1)).toBe('mine');
+        expect(atAttack(1, 26)).toBe('mine');
+        expect(atAttack(1, 27)).toBe('to-furnace');
+    });
+
+    test('Mining 39 does with the Adamant pickaxe, not with the Rune one', () => {
+        expect(starts('Adamant pickaxe', 39)).toBe(true);
+        expect(starts('Adamant pickaxe', 30)).toBe(false);
+        expect(starts('Rune pickaxe', 39)).toBe(false);
+        expect(starts('Rune pickaxe', 41)).toBe(true);
     });
 });
