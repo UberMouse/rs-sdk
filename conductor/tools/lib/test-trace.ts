@@ -46,6 +46,13 @@ plugin({
     setup(build) {
         build.onLoad({ filter: /^(?!.*\/node_modules\/).*\.(ts|tsx|json)$/ }, ({ path }) => {
             const contents = readFileSync(path, 'utf8');
+            if (path.endsWith('.json')) {
+                note('file', path);
+                // bun's own json loader fails when a plugin hands it the text
+                const value = JSON.parse(contents) as unknown;
+                const named = typeof value === 'object' && !Array.isArray(value) ? value : {};
+                return { exports: { ...named, default: value }, loader: 'object' };
+            }
             const file = relative(ROOT, path);
             const loader = path.slice(path.lastIndexOf('.') + 1) as 'ts';
             // the test file itself, what is no TypeScript, and what does the marking, count whole

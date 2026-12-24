@@ -20,9 +20,12 @@ import { join } from 'node:path';
 import * as fs from 'fs';
 import { Glob } from 'bun';
 import { used } from '../lib/lib';
+import rows from '../../data/rows.json';
+import table, { n } from '../../data/table.json';
 const at = (p: string) => join(import.meta.dir, '../..', p);
 test('t', () => {
     expect(used(1)).toBe(3);
+    expect([rows, table, n]).toEqual([[1], { 'a-b': 1, n: 2 }, 2]);
     expect(readFileSync(at('data/read.txt'), 'utf8')).toBe('r');
     expect(existsSync(at('data/absent.txt'))).toBe(false);
     expect(fs.readdirSync(at('data/listed')).length).toBe(1);
@@ -45,6 +48,8 @@ export class Box {
 export const plans = [{ name: 'x', when: () => true }];`,
     'conductor/lib/types.ts': 'export type T = number;',
     'data/read.txt': 'r',
+    'data/rows.json': '[1]',
+    'data/table.json': '{ "a-b": 1, "n": 2 }',
     'data/other.txt': 'o',
     'data/listed/one': '1',
     'data/deep/x.g': '',
@@ -106,6 +111,8 @@ test('it holds for what the test does not look at', () => {
 
 test.each<[string, string, string | undefined]>([
     ['the test file', TEST, `${FILES[TEST]!}\n`],
+    ['a table it imports', 'data/table.json', '{ "a-b": 1, "n": 2, "m": 3 }'],
+    ['rows it imports', 'data/rows.json', '[1 ]'],
     ['a function it enters', ...lib('* 1', '* 2')],
     ['one entered through another', ...lib('=> n;', '=> n + 1;')],
     ['a constant', ...lib('= 2', '= 3')],

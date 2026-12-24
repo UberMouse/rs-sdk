@@ -296,7 +296,8 @@ async function runTests(todo: Plan, ran: Ran, log: string, first: boolean, again
     const how = {
         root,
         figures: figuresDir(git),
-        kept: files.dir,
+        // the run that must prove everything has no watcher in the tests either
+        kept: again ? undefined : files.dir,
         label: `check-${root.split('/').at(-1)}`,
         first,
         held: held(),
