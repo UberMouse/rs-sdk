@@ -264,6 +264,13 @@ const KEPT = ['razmire-cured', 'razmire-ill', 'table-searched'];
 const razmireHoly: Cond = v => v.count('razmire-holy') + v.count('razmire-cured') > 0;
 /** The last page a talk to him ends with while he is sick (afflicted.rs2). */
 const RAZMIRE_ILL = /^Afflicted\(Razmire\) .*doesn't make any sense at all/;
+/** He took a holy dose. That he answered a talk is no proof while a plain dose of ours still works. */
+const razmireCured: Cond = v => v.count('razmire-cured') > 0;
+/** Tries to give it him before the leg goes on without. */
+const CURE_TRIES = 3;
+/** This run gave him a plain dose: a talk he answers may be that one's doing. */
+const plainGiven: Cond = v =>
+    v.runs('razmire-job-serum') + v.runs('razmire-remains-serum') + v.runs('razmire-cure') > 0;
 const razmireSick: Cond = v => v.count('razmire-sick') + v.count('razmire-ill') > 0;
 /** The bank may hold some: not looked at yet, or seen there. */
 const banked = (v: PlanView, item: ItemSpec) => (v.bank(item) ?? 1) > 0;
@@ -274,9 +281,14 @@ const noTarromin = all(
     v => !banked(v, 'Tarromin') && (v.count('herbs-looked') > 0 || !banked(v, GRIMY)),
 );
 /** The last dose went to Razmire: the temple is worked to the end with Ulsquire never told, his XP made there too. */
-const untold = all(toTell, razmireHoly, noTarromin);
-/** One holy dose and no other: Razmire's, or his shop shuts for good. */
-const lastHoly = all(holySerum.is(1), serum.none, not(razmireHoly));
+const untold = all(toTell, razmireHoly, holySerum.none, serum.none, noTarromin);
+/** The first holy dose is Razmire's, before Ulsquire's and before the leg may end: his shop shuts for good without. */
+const razmireOwed = all(
+    any(toTell, finished(ID)),
+    holySerum.some,
+    not(razmireCured),
+    v => v.runs('razmire-cure-holy') < CURE_TRIES,
+);
 const vialDue = all(
     shopOpen,
     not(finished(ID)),
@@ -557,17 +569,13 @@ const cured = (name: string, man: 'Razmire' | 'Ulsquire', when: Cond, ch: string
             : [ulsquireUp, 'Afflicted(Ulsquire)', ULSQUIRE, 'Ulsquire Shauncy'];
     return [
         talk(name, who(well, spot), all(when, up), { ch, skip: 4 }),
-        // Only the holy serum cures for good: the last dose is for Razmire, whose shop is asked for to the end.
+        // Only the holy serum cures for good: the first dose is for Razmire, whose shop is asked for to the end and after.
         give(
             `${name}-holy`,
             sick,
             '^Serum 207\\(p\\)',
             spot,
-            all(
-                when,
-                not(up),
-                man === 'Razmire' ? holySerum.some : any(holySerum.ge(2), all(holySerum.some, razmireHoly)),
-            ),
+            all(when, not(up), man === 'Razmire' ? holySerum.some : all(holySerum.some, not(razmireOwed))),
             { ch, skip: 4 },
         ),
         give(`${name}-serum`, sick, '^Serum 207 \\(', spot, all(when, not(up), serum.some), { ch, skip: 4 }),
@@ -602,7 +610,7 @@ export default questSteps(ID, {
         "Herbi Flax's diary read (plans/serum-diary.ts)": v => v.quest(ID) !== 'none',
     },
     // setsLeft counts the quest's reward, so the quest is done before 99 unless Crafting was trained some other way.
-    until: done99,
+    until: all(done99, not(razmireOwed)),
     deadEnds: MORTTON_DEAD_ENDS,
     mayLogOut,
     keptCounts: KEPT,
@@ -942,26 +950,36 @@ export default questSteps(ID, {
             when: v =>
                 shopDue(v) &&
                 !razmireUp(v) &&
+                !razmireOwed(v) &&
                 !unanswered(v) &&
                 (razmireHoly(v) ||
                     (holySerum(v) === 0 && !razmireSick(v) && (toTell(v) || oiled(v) || v.questDone(ID)))),
             counts: (r, v) =>
                 r.status === 'done'
-                    ? ['razmire-holy']
+                    ? plainGiven(v)
+                        ? []
+                        : ['razmire-holy']
                     : ['razmire-sick', ...(razmireHoly(v) && v.lastDone('dead-end') ? ['razmire-silent'] : [])],
         })),
         raw(c => ({
-            ...give('razmire-cure-holy', 'Afflicted(Razmire)', '^Serum 207\\(p\\)', RAZMIRE, undefined, {
-                ch: [THANKS],
-                skip: 4,
-            })(c)[0]!,
-            when: v =>
-                // read as cured, and sick after all when asked again: the count was wrong, the dose is his
-                (!razmireHoly(v) || v.lastFailed('razmire-wake')) &&
-                (shopDue(v) || (toTell(v) && lastHoly(v))) &&
-                !razmireUp(v) &&
-                holySerum(v) > 0,
-            counts: r => (r.status === 'done' ? ['razmire-cured'] : []),
+            // well through another player's dose he takes ours all the same
+            ...give(
+                'razmire-cure-holy',
+                /^(Afflicted\(Razmire\)|Razmire Keelgan)$/,
+                '^Serum 207\\(p\\)',
+                RAZMIRE,
+                undefined,
+                {
+                    ch: [THANKS],
+                    skip: 4,
+                },
+            )(c)[0]!,
+            when: razmireOwed,
+            // cut off after the dose went in, he is cured all the same
+            counts: r =>
+                r.status === 'done' || [1, 2, 3, 4].some(n => (r.inventoryDelta[`Serum 207(p) (${n})`] ?? 0) < 0)
+                    ? ['razmire-cured']
+                    : [],
         })),
         give(
             'razmire-cure',

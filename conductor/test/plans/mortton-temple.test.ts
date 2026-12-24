@@ -315,7 +315,9 @@ describe('mortton-temple: the quest', () => {
         expect(next({ ...laid, locs: [{ ...pyre, id: 4100, options: ['Light'] }] })).toBe('light-pyre');
         const lit = { ...laid, last: { phase: 'light-pyre', status: 'done' } };
         expect(next({ ...lit, locs: [{ ...pyre, id: 4100, options: ['Light'] }] })).toBe('pyre-burns');
-        expect(next({ ...run, stage: 'mortton_lit_pyre', pack: logs })).toBe('ulsquire-end-holy');
+        expect(next({ ...run, stage: 'mortton_lit_pyre', pack: logs })).toBe('razmire-cure-holy');
+        const his = { ...run, counts: { ...run.counts, 'razmire-cured': 1 } };
+        expect(next({ ...his, stage: 'mortton_lit_pyre', pack: logs })).toBe('ulsquire-end-holy');
         const one = { ...logs, 'Serum 207(p) (3)': 0, 'Serum 207(p) (1)': 1 };
         expect(next({ ...run, stage: 'mortton_lit_pyre', pack: one })).toBe('razmire-cure-holy');
     });
@@ -577,19 +579,20 @@ describe('mortton-temple: the training', () => {
         for (const bank of [{ Coins: 5_000 }, undefined]) expect(next({ ...s, bank })).not.toBe('shed');
     });
     test('buys only when pool and pack are used up', () => {
-        expect(next({ ...after, pack: holy, counts: { stocked: 1 } })).toBe('repair');
-        expect(next({ ...after, pack: holy })).toBe('repair'); // a new run asks the walls first
-        const dry = { ...after, pack: holy, counts: DRY, at: STAND };
+        const his = { 'razmire-cured': 1 };
+        expect(next({ ...after, pack: holy, counts: { stocked: 1 } })).toBe('razmire-cure-holy');
+        expect(next({ ...after, pack: holy, counts: { ...his, stocked: 1 } })).toBe('repair');
+        expect(next({ ...after, pack: holy, counts: his })).toBe('repair'); // a new run asks the walls first
+        const dry = { ...after, pack: holy, counts: { ...DRY, ...his }, at: STAND };
         expect(next(dry)).toBe('to-razmire');
-        expect(next({ ...dry, at: [3488, 3296] })).toBe('razmire-cure-holy');
-        expect(next({ ...dry, at: [3488, 3296], counts: { ...DRY, 'razmire-holy': 1 } })).toBe('razmire-wake');
+        expect(next({ ...dry, at: [3488, 3296] })).toBe('razmire-wake');
         expect(next({ ...dry, at: [3488, 3296], npcs: ['Razmire Keelgan'] })).toBe('supplies');
         const pack = { ...holy, Plank: 8, 'Limestone brick': 8, 'Swamp paste': 40 };
         expect(next({ ...dry, pack })).toBe('repair');
     });
     test('with the coins gone, here and in the bank, it runs out of work instead of going round', () => {
         const broke = { ...holy, Coins: 200 };
-        const s = { ...after, pack: broke, counts: DRY, at: STAND };
+        const s = { ...after, pack: broke, counts: { ...DRY, 'razmire-cured': 1 }, at: STAND };
         expect(next({ ...s, bank: { Coins: 5_000 } })).toBe('kit');
         expect(next({ ...s, bank: { Coins: 0 } })).toBe('dead-end');
         expect(deadEnd({ ...s, bank: { Coins: 0 } })).toBe('no-coins');
@@ -659,9 +662,39 @@ describe('mortton-temple: the last doses (public run of 2026-12-23, dead end no-
         next({ ...lit, pack: { ...SPARE, ...doses }, counts: { ...lit.counts, ...counts } });
     test('one holy dose goes to Razmire, a second or an ordinary one to Ulsquire', () => {
         expect(told({ 'Serum 207(p) (1)': 1 })).toBe('razmire-cure-holy');
-        expect(told({ 'Serum 207(p) (2)': 1 })).toBe('ulsquire-end-holy');
+        expect(told({ 'Serum 207(p) (2)': 1 })).toBe('razmire-cure-holy');
+        expect(told({ 'Serum 207(p) (1)': 1 }, { 'razmire-cured': 1 })).toBe('ulsquire-end-holy');
         expect(told({ 'Serum 207(p) (1)': 1, 'Serum 207 (1)': 1 })).toBe('ulsquire-end-serum');
-        expect(told({ 'Serum 207(p) (1)': 1 }, { 'razmire-holy': 1 })).toBe('ulsquire-end-holy');
+        // a talk he answered may have been a plain dose's doing
+        expect(told({ 'Serum 207(p) (1)': 1 }, { 'razmire-holy': 1 })).toBe('razmire-cure-holy');
+        const [plain, dosed] = [0, 1].map(n =>
+            phaseOf('razmire-wake').counts!(
+                { status: 'done', inventoryDelta: {} } as never,
+                view({ ...lit, runs: { 'razmire-cure': n } }),
+            ),
+        );
+        expect([plain, dosed]).toEqual([['razmire-holy'], []]);
+    });
+    test('the leg does not end at 99 with his dose in the pack, nor by a dead end before he has it', () => {
+        const at99 = {
+            done: true,
+            xp: MAX_XP,
+            at: [3496, 3290] as const,
+            pack: { ...SPARE, 'Serum 207(p) (1)': 1 } as Record<string, number>,
+        };
+        expect(plan.until!(view(at99))).toBe(false);
+        expect(next(at99)).toBe('shed'); // the rite's leftovers, not the dose
+        at99.pack = { Coins: 20_000, 'Flamtaer hammer': 1, 'Serum 207(p) (1)': 1 };
+        expect(next(at99)).toBe('razmire-cure-holy');
+        // well through another player's dose he gets it all the same
+        expect(next({ ...at99, npcs: ['Razmire Keelgan'] })).toBe('razmire-cure-holy');
+        expect(next({ ...at99, xp: 115_881, bank: {}, pack: { 'Serum 207(p) (1)': 1 } })).toBe('razmire-cure-holy');
+        expect(plan.until!(view({ ...at99, counts: { 'razmire-cured': 1 } }))).toBe(true);
+        // three tries, then without
+        expect(plan.until!(view({ ...at99, runs: { 'razmire-cure-holy': 3 } }))).toBe(true);
+        // cut off after the dose went in
+        const cut = { status: 'failed', inventoryDelta: { 'Serum 207(p) (1)': -1, Vial: 1 } } as never;
+        expect(phaseOf('razmire-cure-holy').counts!(cut, view())).toEqual(['razmire-cured']);
     });
     test('Razmire cured and nothing left for Ulsquire: the walls are worked on to 99, no dead end', () => {
         const spent = { worked: 30, 'razmire-holy': 1, 'table-searched': 1, stocked: 3, 'pool-empty': 3 };
@@ -794,12 +827,12 @@ describe('mortton-temple: a new run with the quest done and Razmire sick', () =>
         const s = { done: true, at: [3488, 3296] as const, counts: wrong, npcs: ['Afflicted(Razmire)'] };
         const pack = { Coins: 20_000, 'Flamtaer hammer': 1 };
         const holy = { ...s, pack: { ...pack, 'Serum 207(p) (1)': 1 } };
-        expect(next(holy)).toBe('razmire-wake');
+        expect(next(holy)).toBe('razmire-cure-holy');
         const failed = { phase: 'razmire-wake', status: 'failed' };
         const cure = phaseOf('razmire-cure-holy').when!;
         expect(cure(view({ ...holy, last: failed }))).toBe(true);
         expect(deadEnd({ ...holy, last: failed })).toBeUndefined();
-        expect(cure(view(holy))).toBe(false);
+        expect(cure(view({ ...holy, counts: { ...wrong, 'razmire-cured': 1 } }))).toBe(false);
         // asked twice and no dose left; an earlier failure of a long run does not speak for the next visit
         const twice = { ...s, pack, counts: { ...wrong, 'razmire-silent': 1 }, last: failed };
         expect(deadEnd({ ...s, pack, last: failed })).toBeUndefined();

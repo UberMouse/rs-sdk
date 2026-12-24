@@ -39,17 +39,23 @@ export const AEMAD: Shelf = {
     again: { title: "Aemad's Adventuring Supplies.", ticks: 900 }, // one is back in 30: 30 of them, unless others buy on
     serves: v => v.questDone('elena'), // Ardougne Teleport: on foot no Vial is worth it
 };
+/** A plain Serum 207, the one with the fewest doses first. */
+export const SERUM_207 = [1, 2, 3, 4].map(n => `Serum 207 (${n})`);
+/** Kept count (`PlanDef.keptCounts`): this account gave Razmire a holy dose, so he trades with it for good. */
+export const RAZMIRE_CURED = 'razmire-cured';
 /**
- * General store, stock 100, one back in 100 ticks. He trades with who cured him for good, finished quest or not:
- * plans/mortton-temple.ts gives him the last holy dose and keeps `razmire-cured`, which every plan's run reads. The quest
- * log tells no cure.
+ * General store, stock 100, one back in 100 ticks. He trades only with an account that cured him itself (razmire_keelgan.rs2):
+ * for good with a holy dose (plans/mortton-temple.ts), or for 200 ticks with a plain one. Everyone sees the same man, so that
+ * he looks well tells nothing: a talk or a trade by anyone else turns him Afflicted. Nor does the quest, which can be done
+ * with him uncured.
  */
 export const RAZMIRE: Shelf = {
     npc: 'Razmire Keelgan',
     at: { x: 3488, z: 3296 },
     trade: '^Trade-General-Store$',
     sells: { 'Vial of water': 15 },
-    serves: v => v.questDone('mortton') || v.count('razmire-cured') > 0,
+    serves: v =>
+        v.count(RAZMIRE_CURED) > 0 || (v.questDone('mortton') && SERUM_207.some(s => v.inv(s) + (v.bank(s) ?? 0) > 0)),
 };
 
 const missed = (npc: string, item: string, at?: At) => bareLine(npc, item, at).replace(/^bare/, 'missed');

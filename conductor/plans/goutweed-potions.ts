@@ -55,7 +55,7 @@ import { POTIONS_PER_BLOCK, STRENGTH_KWUARM } from '@conductor/lib/slayer/potion
 import { lacksIn } from '@conductor/lib/restock';
 import { xpForLevel } from '@conductor/lib/xp';
 import { exactName, findSkill } from '@conductor/lib/util';
-import { px, pz } from '@conductor/plans/lib/view';
+import { nearNpc, px, pz } from '@conductor/plans/lib/view';
 import * as shelves from '@conductor/plans/lib/shelves';
 import { bareLines, filledUp, isBare, missedLines, nextShelf } from '@conductor/plans/lib/shelves';
 import goutweedPlan, { north } from '@conductor/plans/goutweed';
@@ -495,16 +495,57 @@ const potionsToPour = (v: PlanView) => (v.count(NO_POUR) < NO_POURS ? pourable(v
 /** Vials the bank gives for a walk to the fountain: empty ones, and those of its potions. */
 const ownVials = (v: PlanView) => banked(v, 'Vial') + potionsToPour(v);
 
-/** Visits to Razmire that sold nothing for another reason than a bare shelf: he is still ill, or the way there failed. */
+/** Trips to Razmire that brought no Vials, for whatever reason: one is enough. */
 const NO_RAZMIRE = 'no-razmire';
+/** Doses given him, one a trip; and what went wrong beside him (a talk cut off, another player's click that turned him), so many a trip. */
+const DOSED = 'razmire-dosed';
+const RAZMIRE_MISS = 'razmire-miss';
+const RAZMIRE_TRIES = 3;
+/** Ticks for the serum, the way there and back to the bank (played 2026-12-24), and the Vials that fit beside runes, Coins and the serum. */
+const RAZMIRE_TICKS = 414;
+const RAZMIRE_LOAD = 24;
+/**
+ * Ticks a potion takes at the bank and the fountain while `pool` Vials go round: 38 for 5 (public run 2026-12-24), 2.8 a Vial
+ * for a full load. The part that no pool changes is left out.
+ */
+const roundTicks = (pool: number) => 18 / pool + 9 / Math.min(pool, BATCH);
+/** The potions 99 still takes save more ticks with his Vials going round than the trip costs: over some 110 with 5 Vials, 300 with 9. */
+const razmirePays = (v: PlanView) => {
+    const xp = findSkill(v.state, 'Herblore')?.experience ?? 0;
+    const left = Math.min(VIAL_STOCK, Math.ceil(Math.max(0, xpForLevel(99) - xp) / XP_PER_VIAL));
+    const pool = vialPool(v);
+    if (pool === 0) return left > 0;
+    return left * (roundTicks(pool) - roundTicks(Math.min(28, pool + RAZMIRE_LOAD))) > RAZMIRE_TICKS;
+};
+const razmireCured = (v: PlanView) => v.count(shelves.RAZMIRE_CURED) > 0;
+/** For the one serum, whose doses are for as many trips: its Vial is the only one that does not come back. */
+const canMakeSerum = (v: PlanView) =>
+    v.questDone('mortton') &&
+    herbLevel(v) >= 15 &&
+    ['Tarromin', 'Ashes', 'Vial of water'].every(item => have(v, item) > 0);
 const razmireOpen = (v: PlanView) =>
-    nextShelf(v, 'Vial of water', [shelves.RAZMIRE]) !== undefined &&
+    (nextShelf(v, 'Vial of water', [shelves.RAZMIRE]) !== undefined ||
+        (canMakeSerum(v) && !isBare(v, shelves.RAZMIRE, 'Vial of water'))) &&
     v.count(NO_RAZMIRE) === 0 &&
     v.level('Magic') >= TELEPORTS.falador.level &&
     have(v, 'Law rune') >= TRADE_LAW &&
     have(v, 'Water rune') >= 1 &&
     have(v, 'Fire rune') > 2 &&
-    have(v, 'Coins') >= MIN_COINS;
+    have(v, 'Coins') >= MIN_COINS &&
+    razmirePays(v);
+/** Beside Razmire with nothing bought yet and tries left. Any other end goes home. */
+const atRazmire = (v: PlanView) =>
+    inMorytania(v) &&
+    (v.lastDone('to-razmire', 'razmire-dose', 'razmire-wake') ||
+        v.lastFailed('razmire-dose', 'razmire-wake', 'razmire')) &&
+    v.count(RAZMIRE_MISS) < RAZMIRE_TRIES * v.timesDone('to-razmire') &&
+    !isBare(v, shelves.RAZMIRE, 'Vial of water') &&
+    vials(v) === 0 &&
+    !v.full;
+/** He answers this account, on this trip: whoever turned him Afflicted since, a talk makes him well. */
+const razmireServes = (v: PlanView) => razmireCured(v) || v.count(DOSED) >= v.timesDone('to-razmire');
+const razmireUp = (v: PlanView) => nearNpc(v, /^Razmire Keelgan$/);
+const EITHER_RAZMIRE = '^(Afflicted\\(Razmire\\)|Razmire Keelgan)$';
 const jatixVials = (v: PlanView) =>
     nextShelf(v, 'Vial', [shelves.JATIX]) !== undefined && have(v, 'Coins') >= MIN_COINS;
 /** So few that a batch lost for good is felt. */
@@ -516,7 +557,7 @@ const dry = (v: PlanView): boolean => vialsHad(v) === 0 && ownVials(v) === 0 && 
 /**
  * Where the next batch's Vials come from, by ticks a Vial banked: Aemad 2; the bot's own empty ones and potions, poured out
  * and filled at the Falador fountain, 2.8 at 28 a load and some 4 at a batch; Jatix's empties about 6; Razmire in Mort'ton 16 (390 for
- * 24, measured 2026-12-24), once, as those Vials are then poured out in their turn. The few potions that make no batch
+ * 24, measured 2026-12-24), where that pays (`razmirePays`), as those Vials are then poured out in their turn. The few potions that make no batch
  * come last. Undefined: every one is bare.
  */
 const vialsFrom = (v: PlanView): 'aemad' | 'pour' | 'jatix' | 'razmire' | undefined => {
@@ -777,7 +818,7 @@ export default definePlan({
         "Herblore to 99, Iron Man: goutweed herbs from the Troll Stronghold, cleaned and brewed into the best potion the level allows, with Snape grass, Blue dragon scales, Wine of zamorak and Wilderness White berries gathered and Vials, Chocolate and Eye of newt bought. Until Slayer is 99 (and short of Herblore 99) 16 Kwuarm stay banked for the Slayer block's Super strength.",
     until: v => v.level('Herblore') >= 99,
     deadEnds: { 'shelf-short': shelfShort, 'no-laws': noLaws },
-    keptCounts: [POOR, POOR_LATE],
+    keptCounts: [POOR, POOR_LATE, shelves.RAZMIRE_CURED],
     // Trips for grass pay no XP, and two that bring as many blades end alike: what they add shows in the bank and the counts.
     // Nor does a source of Vials found bare, or one that gave some.
     progress: v =>
@@ -1224,25 +1265,57 @@ export default definePlan({
             }),
             {
                 name: 'razmire',
-                when: v => inMorytania(v) && v.lastDone('razmire-wake') && !v.full,
+                when: v => atRazmire(v) && razmireServes(v) && razmireUp(v),
                 obtains: ['Vial of water'],
-                counts: r => [...bareLines(r), ...(r.status === 'done' ? [] : [NO_RAZMIRE])],
-                onFail: 'continue',
+                counts: (r, v) => [
+                    ...bareLines(r),
+                    ...(r.status === 'done' ? [] : [RAZMIRE_MISS]),
+                    // his answer to the dose before this
+                    ...(v.said(/already used the permanent serum on me/i, 30) ? [shelves.RAZMIRE_CURED] : []),
+                ],
+                onFail: 'retry',
+                maxFails: RAZMIRE_TRIES + 1,
             },
         ),
-        // Cured for good he still walks about as Afflicted, and is himself for 200 ticks once talked to.
+        // However he looks: it is this account's own dose that he trades for.
+        phase(
+            interact,
+            {
+                target: 'npc',
+                name: EITHER_RAZMIRE,
+                at: { ...shelves.RAZMIRE.at, tolerance: 3 },
+                use: { item: '^Serum 207 \\(' },
+                choices: ['^Ok,? thanks'],
+            },
+            {
+                name: 'razmire-dose',
+                when: v => atRazmire(v) && !razmireServes(v) && shelves.SERUM_207.some(s => v.inv(s) > 0),
+                // cut off after the dose went in, he is cured all the same
+                counts: r => [
+                    ...(r.status === 'done' || shelves.SERUM_207.some(s => (r.inventoryDelta[s] ?? 0) < 0)
+                        ? [DOSED]
+                        : []),
+                    ...(r.status === 'done' ? [] : [RAZMIRE_MISS]),
+                ],
+                onFail: 'retry',
+                maxFails: RAZMIRE_TRIES + 1,
+            },
+        ),
+        // Cured, he still walks about as Afflicted, and is himself for 200 ticks once talked to.
         phase(
             talk,
             {
-                npc: '^(Afflicted\\(Razmire\\)|Razmire Keelgan)$',
+                npc: EITHER_RAZMIRE,
                 at: { ...shelves.RAZMIRE.at, tolerance: 3 },
                 choices: ['^Ok,? thanks'],
             },
             {
                 name: 'razmire-wake',
-                when: v => inMorytania(v) && v.lastDone('to-razmire'),
-                counts: r => (r.status === 'done' ? [] : [NO_RAZMIRE]),
-                onFail: 'continue',
+                when: v => atRazmire(v) && razmireServes(v) && !razmireUp(v),
+                // counted done or not, so that players who go on turning him end the visit
+                counts: () => [RAZMIRE_MISS],
+                onFail: 'retry',
+                maxFails: RAZMIRE_TRIES + 1,
             },
         ),
         phase(
@@ -1279,7 +1352,12 @@ export default definePlan({
         phase(
             teleport,
             { spell: 'falador' },
-            { name: 'razmire-home', when: v => inMorytania(v) && canTeleport(v), onFail: 'continue' },
+            {
+                name: 'razmire-home',
+                when: v => inMorytania(v) && canTeleport(v),
+                counts: (_, v) => (v.timesDone('to-razmire') > 0 && vials(v) === 0 ? [NO_RAZMIRE] : []),
+                onFail: 'continue',
+            },
         ),
         // The Diary for the Apothecary's training. Above `stash`, which would bank it again.
         phase(
@@ -1495,16 +1573,37 @@ export default definePlan({
         ),
         phase(
             bank,
-            {
+            () => ({
                 area: BANK,
-                // a death out there costs what the trip takes, not the stacks
                 depositAllExcept: [],
-                withdraw: [
-                    { item: 'Law rune', count: 2 },
-                    { item: 'Water rune', count: 1 },
-                    { item: 'Fire rune', count: 1 },
-                    { item: 'Coins', count: COINS, upTo: true },
-                ],
+                withdraw: ['Tarromin', 'Vial of water', 'Ashes'].map(item => ({ item, count: 1 })),
+            }),
+            {
+                name: 'serum-kit',
+                when: v =>
+                    choosing(v) &&
+                    vialsLack(v) &&
+                    vialsFrom(v) === 'razmire' &&
+                    !shelves.RAZMIRE.serves!(v) &&
+                    !v.lastDone('serum-kit'),
+            },
+        ),
+        phase(
+            bank,
+            (v: PlanView) => {
+                const serum = razmireCured(v) ? undefined : shelves.SERUM_207.find(s => banked(v, s) > 0);
+                return {
+                    area: BANK,
+                    // a death out there costs what the trip takes, not the stacks
+                    depositAllExcept: [],
+                    withdraw: [
+                        { item: 'Law rune', count: 2 },
+                        { item: 'Water rune', count: 1 },
+                        { item: 'Fire rune', count: 1 },
+                        { item: 'Coins', count: COINS, upTo: true },
+                        ...(serum ? [{ item: serum, count: 1 }] : []),
+                    ],
+                };
             },
             {
                 name: 'razmire-kit',
@@ -1512,6 +1611,7 @@ export default definePlan({
                     choosing(v) &&
                     vialsLack(v) &&
                     vialsFrom(v) === 'razmire' &&
+                    shelves.RAZMIRE.serves!(v) &&
                     hpFrac(v) >= TRIP_HP &&
                     !v.lastDone('razmire-kit'),
             },
