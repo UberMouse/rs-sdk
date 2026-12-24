@@ -1,5 +1,5 @@
-// `keepPrayersOn: 'next-fight'` through a plan: the prayer stays on into a fight the next phase takes, and is off after
-// every other end (lib/plan/own-prayers.ts, tasks/combat.ts onEnd).
+// `keepPrayersOn: 'next-fight'` through a plan: the prayer stays on into a fight the next phase takes, and against what
+// attacks the bot, and is off after every other end (lib/owed-prayers.ts, tasks/combat.ts onEnd).
 import { describe, expect, test } from 'bun:test';
 import { z as zod } from 'zod/v4';
 import type { BotWorldState } from '../../../sdk/types';
@@ -92,20 +92,20 @@ describe("a prayer handed to the plan's next fight", () => {
     test('the next phase fights on: it never goes off between them, and does after the last', async () => {
         const second = phase(combat, FIGHT, { name: 'second', when: v => v.runs('second') === 0, until: since(40) });
         const r = await play([first(), second], { until: ran('second') });
-        expect(names(r)).toEqual(['first', 'second']);
+        expect(names(r)).toEqual(['first', 'second', PROTECTION_OFF_PHASE]);
         expect(handed(r)).toBe(true);
         expect(offs(r)).toBe(1);
         expect(isOn(r)).toBe(false);
     });
 
-    test('the next phase is refused at its start (supplies short): off, though the giant is still on the bot', async () => {
+    test('the next phase is refused at its start (supplies short): on while the giant is on the bot, off at the end', async () => {
         const short = phase(
             combat,
             { ...FIGHT, weapon: 'Rune scimitar' },
             { name: 'short', when: v => v.runs('short') === 0, onFail: 'continue' },
         );
         const r = await play([first(), short, last]);
-        expect(names(r)).toEqual(['first', 'short', 'last']);
+        expect(names(r)).toEqual(['first', 'short', 'last', PROTECTION_OFF_PHASE]);
         expect(r.runs[1]!.result.reason).toContain('Rune scimitar is neither worn');
         expect(handed(r)).toBe(true);
         expect(isOn(r)).toBe(false);
@@ -122,18 +122,21 @@ describe("a prayer handed to the plan's next fight", () => {
         expect(isOn(r)).toBe(false);
     });
 
-    test('the next phase is no fight: off after it', async () => {
+    test('the next phase is no fight: on against the giant through it, off in it once nothing attacks', async () => {
         const mid = phase(stand, {}, { name: 'mid', when: v => v.runs('mid') === 0 });
         const r = await play([first(), mid, last]);
-        expect(names(r)).toEqual(['first', 'mid', PROTECTION_OFF_PHASE, 'last']);
+        expect(names(r)).toEqual(['first', 'mid', 'last', PROTECTION_OFF_PHASE]);
         expect(handed(r)).toBe(true);
         expect(isOn(r)).toBe(false);
+        const quiet = await play([first(), mid, last], { timeline: giant(21) });
+        expect(names(quiet)).toEqual(['first', 'mid', 'last']);
+        expect(isOn(quiet)).toBe(false);
     });
 
     test('the plan ends at the hand-over, or in the fight after it: off', async () => {
         const second = phase(combat, FIGHT, { name: 'second' });
         const done = await play([first(), second], { until: ran('first') });
-        expect(names(done)).toEqual(['first']);
+        expect(names(done)).toEqual(['first', PROTECTION_OFF_PHASE]);
         expect(isOn(done)).toBe(false);
         for (const ticks of [15, 19, 20, 21, 22, 23, 24, 25, 30]) {
             const stopped = await play([first(), second], {

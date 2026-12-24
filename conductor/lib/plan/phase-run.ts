@@ -28,28 +28,29 @@ export interface FinishedRun {
     startTick: number;
 }
 
+type PhaseExtra = Pick<ExecuteOptions, 'now' | 'externalStop' | 'handsOver' | 'carry' | 'ways' | 'prayersGoOn'>;
+
 /**
  * Runs `phase` as the plan's next phase run and closes it. While it runs it is `run.inFlight`, and it stays so until
  * the caller has added it up: a kill in between counts it.
  */
-export async function runPhase(
-    run: PlanRun,
-    phase: Phase,
-    start: PhaseStart,
-    extra: Pick<ExecuteOptions, 'now' | 'externalStop' | 'handsOver' | 'carry' | 'ways'>,
-): Promise<FinishedRun> {
+export async function runPhase(run: PlanRun, phase: Phase, start: PhaseStart, extra: PhaseExtra): Promise<FinishedRun> {
     const { state } = start;
     const index = run.loops++;
     // The bank as last seen open, for the phase's walks to plan a detour on (ExecuteOptions.bank).
     const bank = bankRecord(run) ?? undefined;
     const walkSpells = walkSpellsOf(run, phase, state);
     const ways = extra.ways ?? run.def.ways;
+    const { owedPrayers } = run;
+    const owed = owedPrayers.length > 0 && { owedPrayers };
     const given = paramsOf(start);
     const phaseRun = run.opts.newPhaseRun(phase, index, {
         ...('params' in given && { params: given.params }),
         ...(bank && { bank }),
         ...(walkSpells && { walkSpells }),
         ...(ways && { ways }),
+        ...owed,
+        ...(extra.prayersGoOn !== false && { prayersGoOn: true }),
     });
     // Names the phase's own log while it runs; phase-end alone would leave a live viewer guessing.
     run.emit({
@@ -87,11 +88,12 @@ export async function runPhase(
                 run,
                 phaseRun,
                 given.params,
-                { ran, ...(bank && { bank }), ...(walkSpells && { walkSpells }) },
+                { ran, ...(bank && { bank }), ...(walkSpells && { walkSpells }), ...owed },
                 extra,
             ),
         );
         flight.result = result;
+        run.owedPrayers = result.prayersOwed ?? [];
         run.pace.end(result);
         return { phaseRun, result, startTick: state.tick };
     } finally {
@@ -124,8 +126,8 @@ function executeOptions(
     run: PlanRun,
     phaseRun: PhaseRun,
     rawParams: unknown,
-    inputs: Pick<ExecuteOptions, 'bank' | 'walkSpells' | 'ran'>,
-    extra: Pick<ExecuteOptions, 'now' | 'externalStop' | 'handsOver' | 'carry' | 'ways'>,
+    inputs: Pick<ExecuteOptions, 'bank' | 'walkSpells' | 'ran' | 'owedPrayers'>,
+    extra: PhaseExtra,
 ): ExecuteOptions {
     const { botName, runId, tickRate, pathfinder } = run.opts;
     // The phase's driver, with every state it hands out observed for the bank, journal and Slayer memories, and every
@@ -149,6 +151,7 @@ function executeOptions(
         partOf: runId,
         ...(tickRate && { tickRate }),
         ...(run.def.ways && { ways: run.def.ways }),
+        prayersGoOn: true,
         ...extra,
         ...(pathfinder && { pathfinder }),
         ...inputs,

@@ -18,6 +18,7 @@ import type { WalkWorld } from './walk-graph';
 import type { Op, Outcome } from '../core/op';
 import type { Epilogue } from './epilogue';
 import type { AllowableGuard, TaskGuard } from './interrupts';
+import type { OwedPrayer, OwedPrayers } from './owed-prayers';
 import type { ClockInfo } from '../local/clock/info';
 import type { FailStreak } from './streak';
 import { TICK_MS } from './util';
@@ -81,6 +82,8 @@ export interface TaskContext<P = unknown, M extends object = UntypedMemory> {
     noteBank(note: BankNote): void;
     /** Counts that `name`, which can silently not run, did (TaskResult.ran). */
     tally(name: string): void;
+    /** ActionContext.prayerLanding. */
+    prayerLanding?(index: number): boolean;
     /** ActionContext.robbed. */
     robbed(owner: string): boolean | null;
     /** The item actions the run does while it walks (ActionContext); unset when its phase carries none. */
@@ -217,9 +220,14 @@ export interface TaskDef<S extends z.ZodType = z.ZodType, M extends object = Unt
      * must be a no-op when there is nothing to undo.
      * Never fails the run: a throw is logged.
      * `fightTaken`: the run ended `done` in a fight that the plan's next phase goes on with at once; never at a stop or at
-     * the plan's end.
+     * the plan's end. `prayers` takes those the run leaves to be switched off, so that nothing here waits for a click.
      */
-    onEnd?(ctx: TaskContext<z.infer<S>, M>, end: { fightTaken: boolean }): Op<void>;
+    onEnd?(ctx: TaskContext<z.infer<S>, M>, end: { fightTaken: boolean; prayers: OwedPrayers }): Op<void>;
+    /**
+     * The prayers the run switches on or off itself, by name: one of them that a run before it left to be switched off
+     * (lib/owed-prayers.ts) is not clicked beside it.
+     */
+    holdsPrayers?(params: z.infer<S>): readonly string[];
     /**
      * Counts and warnings for the result (`TaskResult.diagnostics` / `warnings`), read once as the run ends: what
      * the run saw that its decisions did not use (targets in view outside the area, lib/area-watch.ts). Never
@@ -355,6 +363,8 @@ export interface TaskResult {
     holdsDialog?: true;
     /** Protection prayers the engine switched on in the run's last fight and left on: the run failed in it, or holds a dialog. */
     prayersLeftOn?: string[];
+    /** Prayers still to be seen off (lib/owed-prayers.ts): the plan's next run gets them. */
+    prayersOwed?: OwedPrayer[];
     /**
      * What run-task did to keep the bot alive after the run (lib/epilogue.ts), when it left it under attack, poisoned
      * or, with nothing to take it over, where it may be attacked (`ended: 'logged out'`: its client has exited); absent

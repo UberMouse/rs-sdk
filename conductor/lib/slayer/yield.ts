@@ -30,7 +30,7 @@ export interface KindYield {
 /** Prayer XP a tick of the route's own Prayer training, which the bones replace (the Bone Yard). */
 export const PRAYER_XP_PER_TICK = 28.4;
 
-/** The kinds with a known rate. A kind with no row is never skipped (its rate is not known to be low). */
+/** The kinds with a known rate. A kind with no row is judged by what its task turns out to make (`ownVerdict`). */
 export const KIND_YIELD: Readonly<Record<string, KindYield>> = {
     // 330 kills over five tasks, 71 to 82 a kill.
     hellhounds: { xp: 1160, ticks: 74, overhead: 60 },
@@ -63,9 +63,10 @@ export const KIND_YIELD: Readonly<Record<string, KindYield>> = {
     nechryael: { xp: 1050, ticks: 71, overhead: 515 },
     // Seven spawns, a 30-tick respawn and the Bag of salt finisher.
     rockslugs: { xp: 270, ticks: 63, overhead: 350 },
-    // Its goo takes a bank trip about every 2.5 kills, counted in the kill: 12.5 kills in 1,130 ticks of fight and a trip of 338 after each
-    // of five fights (combat 124, 3 to 6 other players about, public server 2026-12-24). At 90 a kill and no trips a long task is slow too.
-    'aberrant specters': { xp: 900, ticks: 225, overhead: 360 },
+    // Its bank trips are counted in the kill: 90 ticks of fight and 2.2 Swordfish a kill, and 338 a trip, over 12.5 kills in five fights
+    // (combat 124, 3 to 6 other players about, public server 2026-12-24). Those five left at 14 fish made 236 a kill; leaving at 7, a
+    // trip is good for 5 kills (computed). With no trips at all a long task would still be slow.
+    'aberrant specters': { xp: 900, ticks: 158, overhead: 360 },
     // Whole tasks ran 10.4-12.0 xp/tick (2026-12-22).
     trolls: { xp: 900, ticks: 75, overhead: 800, prayer: 243, loot: 5 },
     // Turael's own, never rerolled: the row is what a crowd at the zoo is measured against.
@@ -141,6 +142,8 @@ export interface SkipVerdict {
     reference: number;
     /** The task is slow enough that the reroll pays. */
     skip: boolean;
+    /** The ticks of the task itself the rate was measured over (`ownVerdict`); absent for a row's. */
+    over?: number;
 }
 
 /** Ticks one kill costs, less what its by-products save (never under one). */
@@ -179,8 +182,38 @@ const rerollWorth = (ticks: number, prayerDone: boolean) =>
     TURAEL_TASK.xp +
     REFERENCE_XP_PER_TICK[prayerDone ? 'prayerDone' : 'bones'] * (ticks - REROLL_TICKS - TURAEL_TASK.ticks);
 
+/**
+ * Ticks a task of a kind with no row is played, from its first kill on, before its own rate is believed. Tried on the 32 tasks recorded
+ * for longer up to 2026-12-24, rows or not: it ended four, which made 4.3, 6.5, 7.6 and 10.7 XP a tick over all, and none of the 25
+ * that made 12 or more. The other three, of 4.5 to 10.6, had too few kills left for a swap to pay.
+ */
+export const OWN_RATE_TICKS = 1200;
+
+/**
+ * Whether the `kills` left of a kind with no row are worth fighting, at the rate the task itself has made (`made`: its ticks since the
+ * first kill, bank trips and waits included, and the XP they paid). The Prayer trained comes off the ticks, as in a row, and the kill
+ * the bot is at counts as made. The reroll must pay by the margin a crowd's does. Undefined with a row, or too early to tell.
+ */
+export function ownVerdict(
+    key: string,
+    kills: number,
+    made: { ticks: number; xp: number; prayer: number },
+    prayerDone = false,
+): SkipVerdict | undefined {
+    const kill = killXp(key);
+    if (KIND_YIELD[key] || kill === undefined || kills <= 0 || made.ticks < OWN_RATE_TICKS) return undefined;
+    const spent = Math.max(1, made.ticks - (prayerDone ? 0 : made.prayer / PRAYER_XP_PER_TICK));
+    const xp = kills * kill;
+    const ticks = Math.round((xp * spent) / (made.xp + kill));
+    const best = rerollWorth(ticks - CROWD_MARGIN_TICKS, prayerDone);
+    const reference = REFERENCE_XP_PER_TICK[prayerDone ? 'prayerDone' : 'bones'];
+    const floor = Math.max(0, best) / ticks;
+    return { key, kills, xp, ticks, rate: xp / ticks, floor, reference, skip: xp < best, over: made.ticks };
+}
+
 /** The line a skip decision writes to the run's log; `[slayer-skip]` is the tag to grep. */
 export const SKIP_TAG = '[slayer-skip]';
 export const skipNote = (v: SkipVerdict): string =>
     `${SKIP_TAG} ${v.key} x${v.kills}: ${v.rate.toFixed(1)} xp/tick (${v.xp} xp in ${v.ticks} ticks) under the ${v.floor.toFixed(1)} floor ` +
+    (v.over === undefined ? '' : `by its own rate over ${v.over} ticks `) +
     `(reference ${v.reference}/tick, reroll ${REROLL_TICKS} ticks + a Turael task of ${TURAEL_TASK.ticks} ticks, ${TURAEL_TASK.xp} xp): rerolled at Turael`;

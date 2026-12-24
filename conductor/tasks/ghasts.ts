@@ -20,7 +20,7 @@ import { prayerActive, prayerConflict, prayerIndex, PRAYERS } from '../actions/p
 import { walkTo } from '../actions/walk';
 import { log, send, ticks, wait, type Op } from '../core/op';
 import { AreaSchema, inArea, refuseArea, returnToAreaStep, WALK_TO_AREA_SILENT_TICKS } from '../lib/area';
-import { prayerFlickGuard } from '../lib/prayer-flick';
+import { FLICK_SETTLE_TICKS, prayerFlickGuard } from '../lib/prayer-flick';
 import { attackers, findFood } from '../lib/interrupts';
 import type { WatchedItem } from '../lib/ground-owner';
 import { canEquip, EQUIP_OPTION, heldCount, wornCount } from '../lib/items';
@@ -160,6 +160,8 @@ export interface GhastMemory {
     /** The ghast being fought: its index and the tile its drop will land on. */
     fight: { index: number; x: number; z: number; hit: boolean; boosted: boolean } | null;
     refilling: boolean;
+    /** The tick prayers were last clicked, but for the flick's. */
+    prayedAt: number;
     skip: Record<number, number>;
     /** Ghasts that are not the bot's to fight, another player's: skipped even while they target a player. */
     taken: Record<number, number>;
@@ -210,6 +212,7 @@ function* setPrayers(ctx: Ctx, on: boolean): Op<void> {
     for (const name of ctx.params.prayers) {
         const index = prayerIndex(name)!;
         if (prayerActive(s, index) === on) continue;
+        ctx.memory.prayedAt = s.tick;
         const sent = yield* send({ type: 'togglePrayer', prayerIndex: index, reason: `${name} ${on ? 'on' : 'off'}` });
         if (!sent.success) yield* log(`prayer ${name} not switched: ${sent.message}`);
     }
@@ -683,13 +686,11 @@ export default defineTask({
     ],
     params: Params,
     guardsFor: p => (p.prayers.length ? [prayerFlickGuard(p.prayers, p)] : []),
-    *onEnd(ctx) {
-        if (ctx.params.prayers.some(n => prayerActive(ctx.state(), prayerIndex(n)!))) {
-            yield* ticks(2);
-            yield* setPrayers(ctx, false);
-            yield* ticks(2);
-            yield* setPrayers(ctx, false);
-        }
+    holdsPrayers: p => p.prayers,
+    *onEnd(ctx, { prayers }) {
+        const s = ctx.state();
+        if (s.tick - ctx.memory.prayedAt < FLICK_SETTLE_TICKS) prayers.watch(s, ctx.params.prayers);
+        else yield* prayers.off(ctx.params, s, ctx.params.prayers);
         if (ctx.params.leave && !ctx.memory.handover) yield* leaveSwamp(ctx);
     },
     // Out of food a ghast's weak hits are no emergency: the out-of-food step leaves in good time.
@@ -698,6 +699,7 @@ export default defineTask({
     startInCombat: (_params, s) =>
         inSwamp(s) && attackers(s).every(n => n.id === GHAST_VISIBLE_ID || n.id === GHAST_INVISIBLE_ID),
     memory: (): GhastMemory => ({
+        prayedAt: -Infinity,
         fight: null,
         refilling: false,
         skip: {},

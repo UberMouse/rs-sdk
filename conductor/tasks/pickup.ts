@@ -9,19 +9,11 @@ import {
     PROTECT_REFUSALS,
     PROTECT_TRIES,
     protectOrLeave,
-    setPrayer,
 } from '../actions/prayer';
 import { castWhenFree, missingRunes, staffSupplies, TELEPORT_NAMES, TELEPORTS } from '../actions/teleport';
 import { walkTo } from '../actions/walk';
 import { log, type Op, ticks, wait } from '../core/op';
-import {
-    FLICK_END_PASSES,
-    FLICK_PRAYERS,
-    FLICK_SETTLE_TICKS,
-    flickInFlight,
-    prayerFlickGuard,
-    withRetake,
-} from '../lib/prayer-flick';
+import { FLICK_PRAYERS, flickInFlight, prayerFlickGuard, withRetake } from '../lib/prayer-flick';
 import { areaWatchReport, type AreaWatch, newAreaWatch, orOthers, outsideSighting, trackIdle } from '../lib/area-watch';
 import { AreaSchema, inArea, refuseArea, returnToAreaStep, WALK_TO_AREA_SILENT_TICKS, walkToArea } from '../lib/area';
 import { mayTake, takeRefusal } from '../lib/ground-owner';
@@ -409,9 +401,11 @@ export default defineTask({
                   prayerFlickGuard(p.protect, p, p.protect, { reattack: () => false }),
               ]
             : [],
-    *onEnd(ctx) {
+    holdsPrayers: p => (p.protect ? [p.protect] : []),
+    *onEnd(ctx, { prayers }) {
         const { protect, leaveAtOnce, leaveBy } = ctx.params;
         const at = ctx.state();
+        const stays = () => protect && prayers.keep(ctx.state(), [protect]);
         let teleported = false;
         if (leaveBy && atArea(at, ctx.params) && (at.player?.hp ?? 0) > 0) {
             const left = yield* castWhenFree(ctx, TELEPORTS[leaveBy]);
@@ -419,22 +413,18 @@ export default defineTask({
             if (!left.ok) {
                 const on = protect && prayerActive(ctx.state(), prayerIndex(protect)!);
                 ctx.memory.leftBehind = `left in the area: could not leave by ${TELEPORTS[leaveBy].name} (${left.message})${on ? `; ${protect} still on` : ''}`;
+                stays();
                 return;
             }
             teleported = true;
-        } else if (leaveAtOnce && !leaveBy) return;
+        } else if (leaveAtOnce && !leaveBy) return void stays();
         if (protect) {
-            const index = prayerIndex(protect)!;
-            // A flick's off and on may straddle a tick: settle, then switch off, again if a late on lands after it.
-            let s = yield* ticks(FLICK_SETTLE_TICKS);
-            for (let pass = 0; pass < FLICK_END_PASSES && prayerActive(s, index); pass++) {
-                const r = yield* setPrayer(ctx, protect, false);
-                if (!r.ok) yield* log(`could not switch ${protect} off: ${r.message}`);
-                s = yield* ticks(1);
-            }
+            const s = ctx.state();
+            if (prayerActive(s, prayerIndex(protect)!)) yield* prayers.off(ctx.params, s, [protect]);
+            // Its click on, or a flick's, may still be on its way.
+            else prayers.watch(s, [protect]);
         }
         // A run that left a fight is not settled by the engine, and a plan's next phase would be refused "in combat".
-        // After the prayer is off: the wait runs under no guards, so nothing would flick it and it would drain.
         if (teleported) yield* wait('left the fight', s => !isAttacked(s), LEAVE_SETTLE_TICKS);
     },
     // Monsters that hunt the bot while it takes the spawn must not refuse the start (players still fail `attacked` in the steps).
