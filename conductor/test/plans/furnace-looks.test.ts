@@ -14,6 +14,12 @@ const at = (w: World, past: Past = {}) => next(plan, viewOf(plan, w, { bank, ...
 /** Whether it hands over with that many runes. */
 const ends = (natures: number) =>
     plan.deadEnds!.natures!(viewOf(plan, rocks(), { bank: { ...bank, 'Nature rune': natures } }));
+/** The pickaxe in the pack, not worn. */
+const packed = (attack: number) =>
+    world()
+        .player({ at: { x: 2604, z: 3235 } })
+        .levels({ Smithing: 87, Mining: 60, Magic: 70, Attack: attack })
+        .inv('Adamant pickaxe', 1, { id: 1271 });
 
 describe('furnace-looks', () => {
     test('a look every hundred bars, on the coins in the bank', () => {
@@ -32,6 +38,13 @@ describe('furnace-looks', () => {
     test('never with ore in hand, nor without the coins for three loads', () => {
         expect(at(rocks().inv('Iron ore', 5, { id: 440 }))).toBe('mine');
         expect(at(rocks(), { bank: { ...bank, Coins: 5_000 } })).toBe('mine');
+    });
+
+    test('at Attack 1 the pickaxe stays in the pack and a load is 27 ore', () => {
+        const past = { bank: { ...bank, 'Iron bar': 0 } };
+        expect(at(packed(40), past)).toBe('wield-pickaxe');
+        expect(at(packed(1), past)).toBe('mine');
+        expect(at(packed(1).inv('Iron ore', 27, { id: 440 }), past)).toBe('to-furnace');
     });
 
     test('three loads of runes hand over to the loop; fewer do not', () => {

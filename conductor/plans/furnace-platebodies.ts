@@ -35,8 +35,10 @@ const TRIP_BARS = 25;
 const smelting = (v: PlanView) => barsShort(v) > 0;
 const forging = (v: PlanView) => v.level('Smithing') < 99 && !smelting(v);
 const hasPick = (v: PlanView) => v.held(PICK) > 0;
+/** Either pickaxe. An account made for Smithing has Attack 1 and mines with it from the pack, one ore less a trip. */
+const wields = (v: PlanView) => v.level('Attack') >= 40;
 /** Ore a trip brings: two for a bar, all the pack holds. */
-const load = (v: PlanView) => Math.min(INVENTORY_SLOTS - v.inv(BAR), 2 * barsShort(v));
+const load = (v: PlanView) => Math.min(INVENTORY_SLOTS - v.inv(BAR) - v.inv(PICK), 2 * barsShort(v));
 const atMine = (v: PlanView) => nearSpot(v, mine, 10);
 /** Not the gems the rocks give: they go in with the bars. */
 const cluttered = (v: PlanView) =>
@@ -61,7 +63,7 @@ export default definePlan({
         'a Rune or Adamant pickaxe held or banked': v => v.held(PICK) > 0 || v.bank(PICK) !== 0,
     },
     phases: [
-        wear('wield-pickaxe', [PICK], v => v.inv(PICK) > 0),
+        wear('wield-pickaxe', [PICK], v => v.inv(PICK) > 0 && wields(v)),
         phase(
             bank,
             { area: southBank, depositAllExcept: [PICK, ORE], withdraw: [PICK] },
