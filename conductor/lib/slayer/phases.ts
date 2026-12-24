@@ -32,6 +32,7 @@ import {
     runeCoins,
     runeCounts,
     runeOrder,
+    runeRoomShort,
     runeStoreFor,
     TELEPORT_RUNES,
 } from './runes';
@@ -287,6 +288,8 @@ function runePhases(r: SlayerRules): Phase[] {
             ? runeStoreFor(v)
             : undefined;
     const coinsShort = (v: PlanView) => v.inv(COINS) < runeCoins(storeNow(v)!, v);
+    /** The bank by the shop first: the coins are short, or a rune has no slot. */
+    const unready = (v: PlanView) => coinsShort(v) || runeRoomShort(storeNow(v)!, v);
     const away = (v: PlanView) => !v.within({ ...storeNow(v)!.at, radius: 6 });
     // One failure ends no plan: the block goes on and walks.
     const errand = { onFail: 'continue' as const, maxFails: 3 };
@@ -295,11 +298,12 @@ function runePhases(r: SlayerRules): Phase[] {
             bank,
             v => {
                 const store = storeNow(v)!;
+                const count = runeCoins(store, v) - v.inv(COINS);
                 return {
                     area: { ...place(`bank:${store.bank}`).area(4), level: 0 },
                     depositAllExcept: KEEP,
                     spells: r.walkCasts(v),
-                    withdraw: [{ item: COINS, count: runeCoins(store, v) - v.inv(COINS) }],
+                    withdraw: count > 0 ? [{ item: COINS, count }] : [],
                 };
             },
             {
@@ -307,15 +311,20 @@ function runePhases(r: SlayerRules): Phase[] {
                 name: 'rune-coins',
                 keeps: KEEP,
                 obtains: [COINS],
-                when: v => storeNow(v) !== undefined && coinsShort(v),
-                counts: res => (res.status === 'done' ? [RUNE_COINS_TAKEN] : [RUNE_TRIP_LOST]),
+                when: v => storeNow(v) !== undefined && unready(v),
+                counts: (res, v) => {
+                    const store = storeNow(v);
+                    // a pack that stays full after its bank visit would send the bot there for ever
+                    if (res.status !== 'done' || (store && runeRoomShort(store, v))) return [RUNE_TRIP_LOST];
+                    return (res.inventoryDelta[COINS] ?? 0) > 0 ? [RUNE_COINS_TAKEN] : [];
+                },
             },
         ),
         // The shop task's own walk casts nothing.
         phase(travel, v => ({ to: storeNow(v)!.at, tolerance: 2, spells: r.walkCasts(v) }), {
             ...errand,
             name: 'rune-walk',
-            when: v => storeNow(v) !== undefined && !coinsShort(v) && away(v),
+            when: v => storeNow(v) !== undefined && !unready(v) && away(v),
             counts: tripLost,
         }),
         phase(
@@ -337,7 +346,7 @@ function runePhases(r: SlayerRules): Phase[] {
             {
                 ...errand,
                 name: 'rune-buy',
-                when: v => storeNow(v) !== undefined && !coinsShort(v) && !away(v),
+                when: v => storeNow(v) !== undefined && !unready(v) && !away(v),
                 obtains: TELEPORT_RUNES.map(t => t.item),
                 counts: (res, v) => runeCounts(storeNow(v), res, v),
             },

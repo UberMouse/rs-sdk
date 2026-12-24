@@ -6,6 +6,7 @@ import type { PlanView } from '../plan';
 import type { EndedRun } from '../task';
 import { findSkill } from '../util';
 import { MAX_XP } from '../xp';
+import { COINS, LEAF_BLADED_SPEAR } from './spots';
 
 /**
  * The runes of the teleports the walk casts toward the master and the spot (Lumbridge: earth, air, law, back to the
@@ -59,17 +60,24 @@ export const RUNE_STORES: readonly RuneStore[] = [
 const LOW_SHARE = 0.4;
 /** The casts a trip must bring to be made: 1,020 ticks saved, over 300 more than the dearest way there and back. */
 export const LEAST_CASTS = 6;
-/** Ticks after which a shelf seen short is worth another look: 40 Law runes come back in them where nobody buys. */
+/**
+ * Ticks after which a shelf seen short is worth another look: 40 Law runes come back in them where nobody buys. Doubled by each
+ * visit after the first that found it short.
+ */
 export const SHELF_BACK_TICKS = 12_000;
-/** Coins left to the block's own gear and fares (test/routes-ironman-ledger.test.ts slayer-99); the later legs' come on top. */
+/** Coins left to the block's own gear and fares (test/routes-ironman-ledger.test.ts slayer-99); the spear's and the later legs' come on top. */
 export const BLOCK_COINS = 15_000;
 /** Trips that failed (no way there, no shopkeeper), after which the run makes none. */
 const TRIP_TRIES = 2;
 export const RUNE_TRIP_LOST = 'runeTripLost';
 /** Counted once a trip took its coins from the bank: what it did not spend goes back. */
 export const RUNE_COINS_TAKEN = 'runeCoinsTaken';
-/** Counted once a visit brought none of the rune: no second one in the run. */
+/** Counted when a visit found less than a lot of the rune. */
+export const shortKey = (item: string) => `runeShort:${item}`;
+/** Counted when a visit brought none although the shelf showed enough (players overfilled it): no second one in the run. */
 export const bareKey = (item: string) => `runeBare:${item}`;
+/** The counts a restart keeps (`PlanDef.keptCounts`): the coins still to bank, and how long a short shelf is left alone. */
+export const RUNE_KEPT_COUNTS: readonly string[] = [RUNE_COINS_TAKEN, ...TELEPORT_RUNES.map(r => shortKey(r.item))];
 /** Coins kept in the pack after a trip: the vines' fee and both fares. */
 const PACK_COINS = 1_500;
 
@@ -91,9 +99,19 @@ function lacking(r: Rune, v: PlanView): number {
 /** The least of it worth a trip. */
 const lot = (r: Rune) => LEAST_CASTS * aCast(r);
 
+/**
+ * The Slayer spear's price on an emptied shelf until it is owned. None while it could not be bought anyway: a poor account
+ * would walk the whole block for a spear it cannot pay.
+ */
+function spearCoins(coins: number, v: PlanView): number {
+    const { item, cost, atEmpty = cost } = LEAF_BLADED_SPEAR;
+    return v.held(item) + (v.bank(item) ?? 0) > 0 || coins < cost ? 0 : atEmpty;
+}
+
 /** What a visit to `store` asks for, the cheap runes first so that no Law rune is left without its Air. */
 export function runeOrder(store: RuneStore, v: PlanView): { item: string; count: number; price: number }[] {
-    let coins = v.inv('Coins') + (v.bank('Coins') ?? 0) - v.purse.keep - BLOCK_COINS;
+    let coins = v.inv(COINS) + (v.bank(COINS) ?? 0) - v.purse.keep;
+    coins -= BLOCK_COINS + spearCoins(coins, v);
     return TELEPORT_RUNES.filter(r => store.sells.includes(r.item))
         .toSorted((a, b) => a.price - b.price)
         .flatMap(r => {
@@ -105,7 +123,8 @@ export function runeOrder(store: RuneStore, v: PlanView): { item: string; count:
 /** As last seen it held a lot, or that was long ago, or it was never seen. */
 const stocked = (store: RuneStore, r: Rune, v: PlanView) => {
     const seen = v.shelf(store.title, r.item);
-    return !seen || seen.count >= lot(r) || seen.ago >= SHELF_BACK_TICKS;
+    const wait = SHELF_BACK_TICKS * 2 ** Math.max(0, v.count(shortKey(r.item)) - 1);
+    return !seen || seen.count >= lot(r) || seen.ago >= wait;
 };
 /**
  * The shop a trip is worth now: a rune runs out before the block ends, and a shop that may have it sells the coins' worth of
@@ -130,12 +149,21 @@ export function runeStoreFor(v: PlanView): RuneStore | undefined {
 export const runeCoins = (store: RuneStore, v: PlanView) =>
     runeOrder(store, v).reduce((n, o) => n + o.count * o.price, 0);
 
-/** What a visit counts: each rune asked for that did not come, or the visit itself where it failed. */
+/** The pack has no slot for a rune of the order that has no stack in it: the counter would refuse it. */
+export const runeRoomShort = (store: RuneStore, v: PlanView) =>
+    runeOrder(store, v).filter(o => v.inv(o.item) === 0).length > v.free;
+
+/** What a visit counts: each rune still lacking that the shelf was short of or did not give, or the visit itself where it failed. */
 export const runeCounts = (store: RuneStore | undefined, res: EndedRun, v: PlanView): string[] => {
     if (res.status !== 'done') return [RUNE_TRIP_LOST];
-    return store
-        ? runeOrder(store, v).flatMap(o => ((res.inventoryDelta[o.item] ?? 0) > 0 ? [] : [bareKey(o.item)]))
-        : [];
+    if (!store) return [];
+    return TELEPORT_RUNES.filter(r => runeOrder(store, v).some(o => o.item === r.item)).flatMap(r => {
+        const got = res.inventoryDelta[r.item] ?? 0;
+        // no slot for it says nothing of the shelf
+        if (got >= lot(r) || (v.inv(r.item) === 0 && v.free === 0)) return [];
+        if (!stocked(store, r, v)) return [shortKey(r.item)];
+        return got > 0 ? [] : [bareKey(r.item)];
+    });
 };
 
 /** Coins of runes over what the pack carries that are worth a deposit. */
@@ -145,7 +173,7 @@ export const spareRunes = (v: PlanView) => [
     ...TELEPORT_RUNES.flatMap(({ item, count, price }) =>
         (v.inv(item) - count) * price >= WORTH_BANKING ? [{ item, count: v.inv(item) - count }] : [],
     ),
-    ...(v.count(RUNE_COINS_TAKEN) > 0 && v.inv('Coins') > 2 * PACK_COINS
-        ? [{ item: 'Coins', count: v.inv('Coins') - PACK_COINS }]
+    ...(v.count(RUNE_COINS_TAKEN) > 0 && v.inv(COINS) > 2 * PACK_COINS
+        ? [{ item: COINS, count: v.inv(COINS) - PACK_COINS }]
         : []),
 ];

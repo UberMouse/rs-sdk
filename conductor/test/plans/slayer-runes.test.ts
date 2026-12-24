@@ -10,6 +10,8 @@ import {
     RUNE_COINS_TAKEN,
     RUNE_STORES,
     RUNE_TRIP_LOST,
+    runeCounts,
+    shortKey,
     SHELF_BACK_TICKS,
     spareRunes,
     TELEPORT_RUNES,
@@ -63,8 +65,13 @@ const view = (o: At): PlanView =>
         def: chaeldar,
         summaries: new Map(chaeldar.phases.map(p => [p.name, ended(0)])),
         last: null,
-        counted: new Map((o.counted ?? []).map(c => [c, 1])),
-        bank: o.bank === null ? null : new Map(Object.entries({ Lobster: 100, Coins: 40_000, ...PLENTY, ...o.bank })),
+        counted: new Map((o.counted ?? []).map((c, _, all) => [c, all.filter(x => x === c).length])),
+        bank:
+            o.bank === null
+                ? null
+                : new Map(
+                      Object.entries({ Lobster: 100, Coins: 40_000, 'Leaf-bladed spear': 1, ...PLENTY, ...o.bank }),
+                  ),
         shelves: {
             seen: (title, item) => {
                 const s = o.shelf?.[`${title}/${item}`];
@@ -89,6 +96,9 @@ const errand = (o: At) => !!next(o).name?.startsWith('rune-');
 /** 9 Law runes left at 40% of the block, the rest of which takes 55. */
 const LOW: At = { bank: { 'Law rune': 0 }, pack: { 'Law rune': 9, 'Air rune': 100 } };
 const law = (s: Partial<ShelfSeen>) => ({ [`${GUILD.title}/Law rune`]: s });
+
+/** The same with so many coins and no spear. */
+const poor = (Coins: number) => ({ ...LOW, bank: { ...LOW.bank, Coins, 'Leaf-bladed spear': 0 } });
 
 describe('when the trip is due', () => {
     test('few Law runes with much of the block left: coins at the bank by the shop, the walk up, the purchase', () => {
@@ -146,6 +156,37 @@ describe('when the trip is due', () => {
         expect(errand({ ...LOW, bank: { ...bank, Coins: 0 } })).toBe(false);
     });
 
+    test('the spear not owned yet keeps its price on an emptied shelf, while the coins could pay it', () => {
+        expect(errand(poor(40_000))).toBe(false);
+        expect(next(poor(BLOCK_COINS + 32_519 + 2_400)).withdraw![0]!.count).toBe(10 * 240);
+        expect(next(poor(BLOCK_COINS + 10_000)).withdraw![0]!.count).toBe(41 * 240);
+    });
+
+    test('a pack with no slot for the rune goes by the bank first, at the counter too, and twice in vain is enough', () => {
+        // 23 Lobsters, the gem, the staff, the coins and two other runes
+        const full: At = {
+            bank: { 'Law rune': 0 },
+            pack: { Lobster: 23, 'Air rune': 100, 'Earth rune': 20, Coins: 30_000 },
+        };
+        expect(states(full).inventory).toHaveLength(28);
+        for (const at of [LUMBRIDGE, GUILD.at]) {
+            expect(next({ ...full, at })).toMatchObject({
+                name: 'rune-coins',
+                area: { x: 2613, z: 3092 },
+                withdraw: [],
+            });
+            // a stack of it needs none
+            const held = { ...full.pack, Lobster: 22, 'Law rune': 2 };
+            expect(next({ ...full, at, pack: held }).name).toBe(at === LUMBRIDGE ? 'rune-walk' : 'rune-buy');
+        }
+        const done = { status: 'done', inventoryDelta: {} } as never;
+        expect(runeCounts(GUILD, done, view({ ...full, at: GUILD.at }))).toEqual([]);
+        const coins = chaeldar.phases.find(p => p.name === 'rune-coins')!;
+        expect(coins.counts!(done, view(full))).toEqual([RUNE_TRIP_LOST]);
+        expect(errand({ ...full, counted: [RUNE_TRIP_LOST, RUNE_TRIP_LOST] })).toBe(false);
+        expect(coins.counts!(done, view({ ...full, pack: { ...full.pack, Lobster: 5 } }))).toEqual([]);
+    });
+
     test('a shelf seen bare lately is left alone, one seen long ago or with some on it is not', () => {
         expect(errand({ ...LOW, shelf: law({ count: 0, ago: 500 }) })).toBe(false);
         expect(errand({ ...LOW, shelf: law({ count: 0, ago: SHELF_BACK_TICKS - 1, each: Infinity }) })).toBe(false);
@@ -153,7 +194,28 @@ describe('when the trip is due', () => {
         expect(errand({ ...LOW, shelf: law({ count: 6, ago: 500 }) })).toBe(true);
     });
 
-    test('one visit that brought none, or two trips that failed, and the run makes no other', () => {
+    test('each visit after the first that found the shelf short doubles the wait, over a restart too', () => {
+        const key = shortKey('Law rune');
+        const after = (visits: number, ago: number) =>
+            errand({ ...LOW, shelf: law({ count: 0, ago }), counted: Array(visits).fill(key) });
+        for (const [visits, wait] of [
+            [1, 12_000],
+            [2, 24_000],
+            [3, 48_000],
+        ] as const) {
+            expect(after(visits, wait - 1)).toBe(false);
+            expect(after(visits, wait)).toBe(true);
+        }
+        expect(chaeldar.keptCounts).toEqual(expect.arrayContaining([key, RUNE_COINS_TAKEN]));
+        const done = { status: 'done', inventoryDelta: {} } as never;
+        const at = GUILD.at;
+        expect(runeCounts(GUILD, done, view({ ...LOW, at, shelf: law({ count: 0 }) }))).toEqual([key]);
+        expect(runeCounts(GUILD, done, view({ ...LOW, at, shelf: law({ count: 1_400 }) }))).toEqual([
+            bareKey('Law rune'),
+        ]);
+    });
+
+    test('a full shelf that gave none, or two trips that failed, and the run makes no other', () => {
         expect(errand({ ...LOW, counted: [bareKey('Law rune')] })).toBe(false);
         expect(errand({ ...LOW, counted: [RUNE_TRIP_LOST] })).toBe(true);
         const v = view(LOW);
@@ -199,7 +261,7 @@ describe('the purchase, played at the Guild’s counter', () => {
         });
         const r = await simulatePlan(plan, {
             driver,
-            bank: new Map(Object.entries({ ...PLENTY, 'Law rune': 0, Coins: 0 })),
+            bank: new Map(Object.entries({ ...PLENTY, 'Law rune': 0, Coins: 0, 'Leaf-bladed spear': 1 })),
         });
         const count = (n: string) => driver.state().inventory.find(i => i.name === n)?.count ?? 0;
         return {
