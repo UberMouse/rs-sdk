@@ -26,8 +26,9 @@ import {
 import { castsOut, outOfDungeon } from '@conductor/plans/lib/out-of-dungeon';
 import { runesCostEmpty, runesMet } from '@conductor/plans/lib/guild-runes';
 import { herbloreLaws, herbloreLawsLow, RC_VISIT } from '@conductor/plans/guild-runes-rc';
+import { rcCoins } from '@conductor/plans/knight-coins-rc';
 import { north } from '@conductor/plans/goutweed';
-import { midTrip, vialsDue } from '@conductor/plans/goutweed-potions';
+import { midTrip, shoppingCoins } from '@conductor/plans/goutweed-potions';
 import bank from '@conductor/tasks/bank';
 import talk from '@conductor/tasks/talk';
 import travel from '@conductor/tasks/travel';
@@ -47,14 +48,12 @@ const TALISMAN_PACK = ['Coins', 'Law rune', 'Water rune', 'Air rune'];
 
 /** On a goutweed trip: a restart there goes on with it. */
 const atWork = (v: PlanView) => north(v) || midTrip(v);
-/** For Vials and newts, which the plan does not start without: what the nearest Man gives (plans/leg-coins.ts). */
-const VIAL_COINS = 100;
 /** Herblore's coins, asked before the way out of the last Slayer task's dungeon: its cast is counted. */
 function herbloreCoins(v: PlanView): number {
     if (!late(v) || atWork(v)) return 0;
     const cast = castsOut(v) ? 1 : 0;
     const laws = herbloreLawsLow(v, cast) ? runesCostEmpty(v, { 'Law rune': w => herbloreLaws(w) + cast }) : 0;
-    return laws + (vialsDue(v) ? VIAL_COINS : 0);
+    return laws + shoppingCoins(v);
 }
 
 /** What the walks after the Guild visit leave of the loop's runes: what counts as bought. */
@@ -153,7 +152,7 @@ export default defineRoute({
             refills: true,
             // only when what the yews left is short of the runes at an emptied shelf
             prep: outOfDungeonForRunes,
-            until: v => lawBought(v) || owned(v, 'Coins') >= runesCostEmpty(v, RC_VISIT) + v.purse.keep,
+            until: v => lawBought(v) || owned(v, 'Coins') >= rcCoins(v),
             maxTicks: 20_000,
         },
         {

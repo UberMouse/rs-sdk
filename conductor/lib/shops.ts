@@ -6,7 +6,7 @@ import { CONNECTORS, MAX_HOPS } from './connectors';
 import { configName, objInfo } from './packs';
 import type { PlanView } from './plan';
 import { costAt, shopLayouts } from './shop-stock';
-import { nearestWay } from './walk-graph';
+import { nearestWay, worldGraph } from './walk-graph';
 import { WORLD } from './world-index';
 
 export interface At {
@@ -141,13 +141,15 @@ const hardy = (a: Account) => (a.levels.defence ?? 1) >= 60 && currentLevel(a, '
 
 /**
  * Worth the walk back over it even so: without Shears the route stands still, no shop west of the mountain has other ones, and the way
- * to Falador's is not over it. Played twice at 38 and 42 Hitpoints, Defence 1, back over the mountain without a hit.
+ * to Falador's is not over it. 22 trips played at Defence 1: hit in 8 of them, for 4 Hitpoints at most.
+ * With the runes in the pack it teleports, and this is the way without them.
  */
 const BACK_ANYWAY = new Set(['shears']);
 
 const ways = new Map<string, number | undefined>();
 /** Run ticks from `from` to where `to` is traded with; undefined where no walk gets there, or it is over the mountain and not for this account. */
 function walkTicks(from: At, to: At, account: Account, anyway = hardy(account)): number | undefined {
+    const { bankable, tokens } = worldGraph();
     const key = JSON.stringify([
         from,
         to,
@@ -155,8 +157,10 @@ function walkTicks(from: At, to: At, account: Account, anyway = hardy(account)):
         anyway,
         // no toll is dearer (875, wiki/world.json): what a purse has over it opens no other way
         Math.min(account.coins, 875),
-        [...(account.held ?? [])],
-        [...(account.met ?? [])],
+        // of what is carried and worn, what some door or crossing asks for
+        bankable.map(obj => account.held?.get(obj) ?? 0),
+        [...(account.worn ?? [])].filter(obj => tokens.has(`item:${obj}:worn`)),
+        [...(account.met ?? [])].filter(t => !t.startsWith('category:') || tokens.has(t)),
     ]);
     if (ways.has(key)) return ways.get(key);
     // within two tiles of it: he stands behind a counter, and a plan's tile may be his own

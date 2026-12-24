@@ -74,6 +74,21 @@ const { def } = await loadRoute('ironman', REPO_ROOT);
 const specs = new Map<string, LegSpec>(def.legs.map(l => [l.name, l]));
 const met = (leg: string, w: World, banked: Record<string, number> = {}) => specs.get(leg)!.until(view(w, banked));
 
+/** The coins a leg asks for of an account after part 5 that has `banked`. */
+const coinsAsked = (leg: string, banked: Record<string, number>, from = { x: 2945, z: 3368 }) => {
+    const { coins: asks } = specs.get(leg) as unknown as { coins: (v: PlanView) => number };
+    return asks(view(afterPart5().player({ at: from }), banked));
+};
+test('the potion legs ask for the coins of the Vials and newts they buy next, begun or not', () => {
+    const herbs = { 'Ranarr weed': 9, 'Snape grass': 10, 'Law rune': 50, 'Water rune': 50, 'Fire rune': 50 };
+    expect(coinsAsked('herblore-to-slayer', {})).toBe(480);
+    expect(coinsAsked('herblore-to-slayer', herbs)).toBe(100);
+    expect(coinsAsked('herblore-to-slayer', { ...herbs, 'Vial of water': 30 })).toBe(0);
+    expect(coinsAsked('herblore-to-slayer', { 'Irit leaf': 9, 'Vial of water': 30 })).toBe(100);
+    // on a goutweed trip already
+    expect(coinsAsked('herblore-to-slayer', herbs, { x: 2865, z: 10088 })).toBe(0);
+});
+
 test('Magic is trained before Lost City, which takes Magic 31 and the Guild door later takes 66', () => {
     const order = def.legs.map(l => l.name);
     expect(order.indexOf('magic-to-66-blast')).toBeLessThan(order.indexOf('lost-city'));

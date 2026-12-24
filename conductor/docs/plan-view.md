@@ -69,7 +69,7 @@ fact that is not known is left out or shown as a dash.
 
 | What                                                                                                               | From                                                                                                     | Where                   |
 | ------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------- | ----------------------- |
-| Any leg: its goal, level progress, "about 246 fish to go", ticks against the best run's                            | the plan's own `until` (else the leg's), asked with `tools/plan-view/plan-about.ts`                      | `basics.ts`, `goals.ts` |
+| Any leg: its goal, level progress, "about 246 fish to go", its pace against its figure                             | the plan's own `until` (else the leg's), asked with `tools/plan-view/plan-about.ts`                      | `basics.ts`, `goals.ts` |
 | What the phase does, the materials left, what is still to buy, a sold-out shelf                                    | the task's params, log and pack; one row a task                                                          | `tasks.ts`              |
 | A quest's step                                                                                                     | `quest-steps.json`, the phases of the best run in order (`tools/plan-view/quest-steps.ts` makes it)      | `basics.ts`             |
 | Slayer: kills left, master, Slayer XP a tick with trips, food and the food it leaves at, time fighting, food trips | below                                                                                                    | `slayer.ts`             |
@@ -86,11 +86,12 @@ what is left, so the count and the master come from the run before. On the publi
 asked for in all eight tasks it finished, and the gem agreed after a restart (80 less 23: 57). Runs older than the task's logged XP
 show no kills.
 
-**Slayer pace** is the Slayer XP since the task was given over all ticks since, trips and ways in, across logins. Planned is the kind's
-row of `KIND_YIELD` over the whole task; a kind without one is measured against the average of the plan, and the panel says which.
-"Behind the plan" is under 90% of what it should have brought by now, the way there allowed for; "Slow", an alarm, under 60%.
-"Poor task", an alarm too, is a kind whose own plan is under 60% of the average over all tasks (over Turael's for one of his): the bot
-may keep that plan and still lose the run time. Green is only for a pace kept on a kind that is not poor.
+**The pace** is the run watchdog's own verdict (`lib/leg-pace.ts` `paceVerdict`, worded by `lib/now/pace.ts`): from the same log, the
+same tries before and the same figures (`docs/plans.md`, lowrate), so the page says "Slow" exactly when the alarm goes. All ticks
+count, trips and restarts too. A leg is held to its figure in `lib/leg-pace.json`, a Slayer task to its kind's row of `KIND_YIELD`, or
+to the plan's average where the plan would swap it; the panel names which. "Behind the plan" is over 1.3 times the expected ticks, but
+by less than the alarm's 600. "Poor task", an alarm too, is a kind whose own plan is under 60% of the average over all tasks: the bot may
+keep that plan and still lose the run time. Turael's kinds are never poor, as no plan can swap them.
 
 A run that plays but has written nothing for 15 s, or that can't be read, is headed "Last seen 40 s ago" and no longer "Right now". What
 a leg says of itself is read again for each run, and a minute after it could not be read.
@@ -106,7 +107,7 @@ does against the best finished run (`c6fresh2`, 228,656 ticks). Ticks are the un
   ticks. The leg being played stays in view, ticks on by itself, and shows red once it is over the best run's.
 - **Gold** (★): fewer ticks than that leg took in any reference run. A reference run is itself shown against the others.
 - Below, the ticks so far, the **forecast** (ticks so far + the best run's ticks for what is left), the room it leaves
-  under 342,000, and the skills at 99.
+  under the record to beat (290,525) and under our own aim (252,000), and the skills at 99.
 - A leg stopped from outside counts as done once a restarted route goes on to a later leg.
 - `…` marks a leg put off, or left in a dead end the route goes on after. What it has not used of the best run's ticks stays
   in the forecast; for a dead end the leg that does its rest (`TAKEN_OVER` in `splits.ts`, `BESIDE` for one started by hand beside the route) uses that up, and settles it.

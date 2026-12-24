@@ -18,7 +18,7 @@ interface Opts {
     supplied?: boolean;
     /** Priest in Peril is done. */
     priest?: boolean;
-    /** Phases that ran once and failed. */
+    /** Phases that ran and failed, once each time they are named. */
     failed?: string[];
 }
 
@@ -31,7 +31,8 @@ const view = (o: Opts): PlanView => {
         questStarted: () => (o.quest ?? 'started') !== 'none',
         held: count,
         inv: count,
-        runs: (name: string) => ((o.supplied && name === 'supplies') || o.failed?.includes(name) ? 1 : 0),
+        runs: (name: string) =>
+            o.supplied && name === 'supplies' ? 1 : (o.failed ?? []).filter(f => f === name).length,
         timesDone: (name: string) => (o.supplied && name === 'supplies' ? 1 : 0),
         last: null,
         lastFailed: () => false,
@@ -65,11 +66,12 @@ const active = (o: Opts) => plan.phases.filter(p => p.when?.(view(o))).map(p => 
 const going = { held: { 'Secret way map': 1 } };
 
 describe('death-plateau start', () => {
-    test('a long way off it goes to Denulth, casting the teleport if it can', () => {
+    test('a long way off it goes to Denulth, the cast left to the route and the runes it keeps', () => {
         const o = { quest: 'none' as const, x: 2945, z: 3369 };
         expect(active(o)).toContain('to-denulth');
         const go = plan.phases.find(p => p.name === 'to-denulth')!;
-        expect((go.params as { spells: boolean }).spells).toBe(true);
+        expect((go.params as { spells?: boolean }).spells).toBeUndefined();
+        expect(plan.spells).toBeUndefined();
         expect(active({ ...o, x: 2896, z: 3528 })).not.toContain('to-denulth');
     });
 });
@@ -173,10 +175,11 @@ describe('death-plateau supplies the bank lacks', () => {
         expect(active(failed)).not.toContain('fishing-gear');
     });
 
-    test('fewer coins show the ale bought, but not after a death, whose bank visit may have failed', () => {
-        const poor = { quest: 'started' as const, x: 2906, z: 3539, held: { Coins: 900 }, messages: [] };
+    test('no journal to read: fewer coins show the ale bought, but not after a death, whose bank visit may have failed', () => {
+        const unread = ['journal-read', 'journal-read'];
+        const poor = { quest: 'started' as const, x: 2906, z: 3539, held: { Coins: 900 }, failed: unread };
         expect(active(poor)).toContain('door-gamble');
-        expect(active({ ...poor, failed: ['refit'] })).not.toContain('door-gamble');
+        expect(active({ ...poor, failed: [...unread, 'refit'] })).not.toContain('door-gamble');
     });
 
     test('the leftovers are banked once the Trout and the bar are made', () => {

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { BotWorldState } from '../../../sdk/types';
 import { mayTake, takeRefusal, type WatchedItem } from '../../lib/ground-owner';
-import { dropWatch, LATE_TICKS, OPENS_AFTER_TICKS } from '../../lib/hidden-drops';
+import { ALONE_TICKS, dropWatch, LATE_TICKS, OPENS_AFTER_TICKS, PROOF_TICKS } from '../../lib/hidden-drops';
 import { observeGround, wantedGroundItems } from '../../tasks/combat/loot';
 import combat from '../../tasks/combat';
 import pickup from '../../tasks/pickup';
@@ -390,4 +390,102 @@ test('the mark names its reason', () => {
     const w = bones(here()).build();
     const s = { ...w, groundItems: w.groundItems.map((g): WatchedItem => ({ ...g, hidden: 'made' })) };
     expect(takeRefusal(s, at)).toContain('may open on its tile now (made)');
+});
+
+const BUCKET = { id: 1925, x: 3020, z: 3291 };
+const farm = (where = { x: 3022, z: 3288 }) => here(where);
+const bucket = (w: World, origin: 'revealed' | 'unseen' | 'public' = 'unseen') =>
+    w.ground('Bucket', BUCKET.x, BUCKET.z, 1, { id: BUCKET.id, origin });
+const boneOn = (w: World) => bones(w, 'public', BUCKET);
+/** The ticks it may be taken on. */
+const taken = (scene: (t: number) => World, to: number, skip: number[] = []): number[] => {
+    const watch = dropWatch();
+    const out: number[] = [];
+    for (let t = 0; t <= to; t++) {
+        if (skip.includes(t)) continue;
+        const s = watch(scene(t).tick(t).build());
+        if (s.groundItems.some(g => g.id === BUCKET.id) && mayTake(s, BUCKET)) out.push(t);
+    }
+    return out;
+};
+const first = (scene: (t: number) => World, to: number, skip?: number[]) => taken(scene, to, skip)[0];
+/** It is taken, and back at tick 150; `grave`: on a dead player's bones, for 200 ticks. */
+const back = (t: number) => (t < 150 ? farm() : bucket(farm(), 'public'));
+const grave = (t: number) => (t < 150 ? farm() : t < 350 ? boneOn(bucket(farm(), 'public')) : bucket(farm(), 'public'));
+/** The ticks from the proof to END it may not be taken on. */
+const END = 2 * PROOF_TICKS;
+const refused = (scene: (t: number) => World) => {
+    const ok = taken(scene, END);
+    return Array.from({ length: END - PROOF_TICKS + 1 }, (_, i) => PROOF_TICKS + i).filter(t => !ok.includes(t));
+};
+
+/** What a pickup sends with the Bucket lying there for so many ticks. */
+const sends = async (looks: number) =>
+    (
+        await simulate(pickup, {
+            params: {
+                area: { x: 3023, z: 3290, radius: 6 },
+                items: [{ item: 'Bucket', count: 1, tiles: [BUCKET] }],
+                maxWaitTicks: 750,
+            },
+            timeline: watched(farm().series(looks, w => bucket(w))),
+        })
+    ).sends;
+
+describe('a Bucket on its spawn', () => {
+    test('that lay there when the bot came is taken once no drop lies as long', () => {
+        expect(PROOF_TICKS).toBeGreaterThan(300);
+        expect(taken(() => bucket(farm()), PROOF_TICKS + 1)).toEqual([PROOF_TICKS, PROOF_TICKS + 1]);
+    });
+
+    test('a break in the watch begins it anew: a missed tick, too far off, another one there, a moment without it', () => {
+        const breaks: ((t: number) => World)[] = [
+            t => bucket(farm(t === 200 ? { x: 3040, z: 3291 } : undefined)),
+            t => (t === 200 ? bucket(bucket(farm())) : bucket(farm())),
+            t => (t === 200 ? farm() : bucket(farm())),
+            // another came up in its place in that very tick
+            t => bucket(farm(), t < 200 ? 'unseen' : 'public'),
+            t => (t === 200 ? boneOn(bucket(farm())) : bucket(farm())),
+        ];
+        expect(first(() => bucket(farm()), END, [200])).toBe(201 + PROOF_TICKS);
+        for (const b of breaks) expect(first(b, END)).toBeGreaterThanOrEqual(200 + PROOF_TICKS);
+    });
+
+    test('that comes up on the empty tile with nobody about is the respawn', () => {
+        expect(first(back, END)).toBe(150);
+        // not before a drop hidden there since before the bot came is ruled out
+        expect(first(t => (t < 20 ? farm() : bucket(farm(), 'public')), END)).toBe(OPENS_AFTER_TICKS + SLACK + 1);
+    });
+
+    test('is not, with anyone in view in the ticks a death takes, or bones on it: that one is watched', () => {
+        const near = { x: 3030, z: 3291 };
+        const seen = (t: number) => {
+            const w = t >= 150 - ALONE_TICKS + 1 && t < 150 ? bob(farm(), near) : farm();
+            return t < 150 ? w : bucket(w, 'public');
+        };
+        expect(first(seen, END)).toBe(150 + PROOF_TICKS);
+        expect(first(grave, 350 + PROOF_TICKS)).toBeGreaterThanOrEqual(349 + PROOF_TICKS);
+    });
+
+    test('is left while a player is near it, or was on its tile less than a hidden drop ago', () => {
+        const T = PROOF_TICKS + 50;
+        const visits = (where: { x: number; z: number }) => (t: number) =>
+            bucket(t === T ? bob(farm(), where) : farm());
+        expect(refused(visits({ x: 3024, z: 3291 }))).toEqual([T]);
+        expect(refused(visits(BUCKET))).toHaveLength(OPENS_AFTER_TICKS + SLACK + 1);
+        expect(refused(visits({ x: 3032, z: 3291 }))).toEqual([]);
+    });
+
+    test("another player's is never taken, and other spawns go by their looks as before", () => {
+        expect(taken(() => bucket(farm(), 'revealed'), END)).toEqual([]);
+        // with no watch at all nothing is proven
+        expect(mayTake(bucket(farm()).build(), BUCKET)).toBe(false);
+        const knife = here(KNIFE).ground('Knife', KNIFE.x, KNIFE.z, 1, { id: KNIFE.id, origin: 'unseen' });
+        expect(mayTake(knife.build(), KNIFE)).toBe(true);
+    });
+
+    test('the pickup stands by until then', async () => {
+        expect(await sends(PROOF_TICKS - 5)).toEqual([]);
+        expect((await sends(PROOF_TICKS + 10))[0]).toMatch(/take Bucket/);
+    });
 });

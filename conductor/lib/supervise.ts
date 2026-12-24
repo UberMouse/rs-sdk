@@ -5,6 +5,7 @@
 // A client that dies takes the route with it: the next one counts its ticks from 0, which a running route reads as
 // no new tick. So both are started again, at once: the bot stands in the world with nobody at the controls.
 
+import type { LegOutcome } from './leg-report';
 import type { Death } from './deaths';
 import type { QuietLine } from './gain-watch';
 import { RESTOCK_CODE, RESTOCK_MAX_MS, RESTOCK_MIN_MS } from './restock';
@@ -552,8 +553,14 @@ const quietLine = ({ ticks, at, step, slow }: QuietLine): string =>
           ? `no gain for ${ticks} ticks at ${at}${step ? `: ${step}` : ''}`
           : `gaining again at ${at}`;
 
-/** Reads a route's output line by line: its RESULT, the legs that met their goal, and what is worth a ping. */
-export function routeOutput(ping: (line: string) => void): {
+/**
+ * Reads a route's output line by line: its RESULT, the legs that met their goal, and what is worth a ping. `ended` gets each
+ * leg that is over, done or not.
+ */
+export function routeOutput(
+    ping: (line: string) => void,
+    ended?: (outcome: LegOutcome, logFile: string | null) => void,
+): {
     line(l: string): void;
     result(): RouteEnd | null;
     legsMet(): number;
@@ -566,12 +573,23 @@ export function routeOutput(ping: (line: string) => void): {
     let other = 0;
     return {
         line(l) {
+            // a finding of the leg's own watchdog (lib/live-watchdog.ts)
+            if (l.startsWith('WATCHDOG ')) return ping(l);
             const m = /^(LEG|PUT-OFF|DEATH|NO-GAIN|RESULT) (\{.*)$/.exec(l);
             const v = m && parse(m[2]!);
             if (!m || !v) return;
             if (m[1] === 'RESULT') result = v.stop ? (v as unknown as RouteEnd) : null;
             else if (m[1] === 'LEG') {
                 const done = v.status === 'done';
+                ended?.(
+                    {
+                        leg: String(v.leg),
+                        status: String(v.status),
+                        ...(typeof v.goalMet === 'boolean' && { goalMet: v.goalMet }),
+                        ...(typeof v.code === 'string' && { code: v.code }),
+                    },
+                    typeof v.logFile === 'string' ? v.logFile : null,
+                );
                 // a prep that is done says nothing of its leg
                 if (done && String(v.leg).includes('/')) return;
                 if (done && v.goalMet === true) met++;

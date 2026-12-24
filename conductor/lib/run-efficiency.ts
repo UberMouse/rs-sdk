@@ -1,13 +1,16 @@
 // The run watchdog's efficiency half: runs that progress but go about it absurdly. Pure, like run-watchdog.ts (which
-// calls `starvedFinding` from `check`); the periodic digest a Claude reads over a live run is built here too.
+// calls `shortTripFinding` from `check`); the periodic digest a Claude reads over a live run is built here too.
 //
-//   starved  a gather phase ended with a full pack twice running, each time with a small haul (under a third of the
-//            pack), and the latest trip spent most of its time outside the gather (the overhead is STARVED_OVERHEAD_FACTOR
-//            times the gather). A pack full of quest junk does this: 3 ores, then a walk to the hand-over and back.
+//   short-trip  trips that cost more than they bring, twice running. Of a gather: the pack was full with a small haul (under
+//               a third of it), and the latest trip spent STARVED_OVERHEAD_FACTOR times the gather outside it. A pack full of
+//               quest junk does this: 3 ores, then a walk to the hand-over and back. Of a fight: most of the food it took came
+//               back uneaten (FOOD_UNUSED), and walking and banking took AWAY_SHARE or more of the time.
 
+import { foodHeal } from './food';
 import { INVENTORY_SLOTS as PACK_SLOTS } from './util';
 import { BASE_TICK_MS, gameMs } from './tick-rate';
 import type { Finding, LogEvent } from './run-watchdog';
+import { BANK_TASKS, TRAVEL_TASKS } from './time-share';
 
 export { PACK_SLOTS };
 /** A haul under this many slots, a third of the pack, is small. */
@@ -70,8 +73,86 @@ function trips(events: LogEvent[]): Trip[] {
     return out;
 }
 
-/** The `starved` finding for the plan's events, or none. */
-export function starvedFinding(events: LogEvent[], plan: string): Finding | null {
+/** Pieces of food a trip must take before what comes back says anything. */
+const FOOD_MIN = 6;
+/** This much of the food back at the bank, or more, is a trip that ended too early. */
+export const FOOD_UNUSED = 0.5;
+/** Walking and banking took this much of the trip, or more. */
+export const AWAY_SHARE = 0.5;
+
+interface FoodTrip {
+    took: number;
+    back: number;
+    away: number;
+    ticks: number;
+    xp: number;
+}
+
+/** The trips from the end of one visit to a bank to the end of the next with work between them, since the last change of task. */
+function foodTrips(events: readonly LogEvent[], tasks: ReadonlyMap<string, string>): FoodTrip[] {
+    let out: FoodTrip[] = [];
+    let trip: FoodTrip | null = null;
+    /** A visit to a bank has just ended: the next selection shows what the trip takes. */
+    let leaving = false;
+    let left: number | null = null;
+    let food = 0;
+    for (const e of events) {
+        if (e.type === 'slayer' && e.event !== 'gem') {
+            out = [];
+            trip = null;
+        } else if (e.type === 'select' && e.inventory && typeof e.inventory === 'object') {
+            food = Object.entries(e.inventory as Record<string, number>).reduce(
+                (n, [k, v]) => (foodHeal(k) > 0 ? n + v : n),
+                0,
+            );
+            if (leaving) trip = { took: food, back: 0, away: 0, ticks: 0, xp: 0 };
+            leaving = false;
+        } else if (e.type === 'phase-start') left = typeof e.tick === 'number' ? e.tick : null;
+        else if (e.type === 'phase-end') {
+            const task = tasks.get(String(e.phase)) ?? '';
+            const ticks =
+                typeof e.ticks === 'number' ? e.ticks : typeof e.tick === 'number' ? e.tick - (left ?? e.tick) : 0;
+            const away = TRAVEL_TASKS.has(task) || BANK_TASKS.has(task);
+            if (trip) {
+                trip.ticks += ticks;
+                if (away) trip.away += ticks;
+                else trip.xp += Object.values((e.xpGained ?? {}) as Record<string, number>).reduce((n, v) => n + v, 0);
+            }
+            if (!BANK_TASKS.has(task) || e.status !== 'done') continue;
+            // two visits with no work between are one
+            if (trip && trip.xp > 0) out.push({ ...trip, back: food });
+            leaving = true;
+        }
+    }
+    return out;
+}
+
+const pct = (n: number) => Math.round(n * 100);
+
+function foodFinding(events: readonly LogEvent[], plan: string): Finding | null {
+    const start = events.find(e => e.type === 'start');
+    const tasks = new Map(
+        ((start?.phases as { phase: string; task: string }[] | undefined) ?? []).map(p => [p.phase, p.task]),
+    );
+    const last = foodTrips(events, tasks).slice(-STARVED_RUNS);
+    if (last.length < STARVED_RUNS) return null;
+    if (!last.every(t => t.took >= FOOD_MIN && t.back >= FOOD_UNUSED * t.took && t.away >= AWAY_SHARE * t.ticks))
+        return null;
+    const task = events.findLast(e => e.type === 'slayer')?.task as { key?: string; left?: number } | null | undefined;
+    return {
+        signal: 'short-trip',
+        plan,
+        key: `short-trip:food:${events.filter(e => e.type === 'slayer').length}`,
+        evidence: `${STARVED_RUNS} trips running went back to the bank with ${last.map(t => `${t.back} of ${t.took}`).join(' and ')} food uneaten and spent ${last.map(t => `${pct(t.away / t.ticks)}%`).join(' and ')} of ${last.map(t => t.ticks).join(' and ')} ticks walking and banking${task?.key ? ` (${task.left} ${task.key})` : ''}: stay longer, or bank nearer`,
+        detail: { trips: last },
+    };
+}
+
+/** The `short-trip` finding for the plan's events, or none. */
+export const shortTripFinding = (events: LogEvent[], plan: string): Finding | null =>
+    haulFinding(events, plan) ?? foodFinding(events, plan);
+
+function haulFinding(events: LogEvent[], plan: string): Finding | null {
     const all = trips(events);
     for (const phase of new Set(all.map(t => t.phase))) {
         const mine = all.filter(t => t.phase === phase);
@@ -80,9 +161,9 @@ export function starvedFinding(events: LogEvent[], plan: string): Finding | null
         const latest = last.at(-1)!;
         if (latest.overheadMs === null || latest.overheadMs < STARVED_OVERHEAD_FACTOR * latest.gatherMs) continue;
         return {
-            signal: 'starved',
+            signal: 'short-trip',
             plan,
-            key: `starved:${phase}`,
+            key: `short-trip:${phase}`,
             evidence: `${phase} filled the pack ${STARVED_RUNS} times running with only ${last.map(t => t.haul).join(' and ')} ${latest.what} (a pack is ${PACK_SLOTS}${latest.free === null ? '' : `; ${latest.free} slots were free`}); the latest trip spent ${fmt(latest.overheadMs)} outside the ${fmt(latest.gatherMs)} gather: clear the pack or bank nearer`,
             detail: {
                 phase,

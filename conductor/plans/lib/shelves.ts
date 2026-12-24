@@ -51,9 +51,10 @@ export const RAZMIRE: Shelf = {
     serves: v => v.questDone('mortton'),
 };
 
-/** A visit in this run found the shelf's `item` gone, or too dear. */
+const missed = (npc: string, item: string, at?: At) => `missed-${bareLine(npc, item, at)}`;
+/** A visit in this run found the shelf's `item` gone, or too dear, or two brought none for another reason. */
 export const isBare = (v: PlanView, shelf: Shelf, item: string): boolean =>
-    v.count(bareLine(shelf.npc, item, shelf.at)) > 0;
+    v.count(bareLine(shelf.npc, item, shelf.at)) > 0 || v.count(missed(shelf.npc, item, shelf.at)) > 1;
 /** Bare visits after which a run asks no more: others stand there and buy what comes back. */
 const BARE_VISITS = 3;
 /** A bare shelf that has had the time to fill up since it was last seen: longer with each visit that found it bare. */
@@ -70,15 +71,20 @@ export const bareLines = (r: EndedRun): string[] =>
         const got = r.inventoryDelta[l.item] ?? 0;
         return got < Math.min(WORTH_A_VISIT, got + l.short) ? [bareLine(l.shop, l.item)] : [];
     });
+/** What the shop task's reason names of a purchase that others spoiled (tasks/shop.ts). */
+const OTHERS_WERE_THERE = /failed \((overstocked|timeout)\b/;
 /**
  * For a shop phase's `counts`: the shelf's `items` a failed visit was for and did not bring, whatever it failed on. Players
  * may have filled the shelf past its own stock, which an Iron Man may not buy, or taken the last one off the open counter:
- * neither is told as sold out, and the next shop is the answer to both.
+ * neither is told as sold out, and the next shop is the answer to both. Anything else (the walk, no shopkeeper) gets a
+ * second visit.
  */
 export const missedLines = (r: EndedRun, shelf: Shelf, items: readonly string[]): string[] =>
     r.status === 'done'
         ? []
-        : items.filter(i => (r.inventoryDelta[i] ?? 0) < WORTH_A_VISIT).map(i => bareLine(shelf.npc, i, shelf.at));
+        : items
+              .filter(i => (r.inventoryDelta[i] ?? 0) < WORTH_A_VISIT)
+              .map(i => (OTHERS_WERE_THERE.test(r.reason) ? bareLine : missed)(shelf.npc, i, shelf.at));
 /** The first of `shelves` that sells `item` to this account and was not found bare. */
 export const nextShelf = (v: PlanView, item: string, shelves: readonly Shelf[]): Shelf | undefined =>
     shelves.find(s => s.sells[item] !== undefined && !isBare(v, s, item) && (s.serves?.(v) ?? true));

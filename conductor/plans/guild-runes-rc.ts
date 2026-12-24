@@ -3,7 +3,7 @@
 import type { PlanView } from '@conductor/lib/plan';
 import { MAX_XP } from '@conductor/lib/xp';
 import { noGrass, xpInHand } from '@conductor/plans/goutweed-potions';
-import { guildRunes } from '@conductor/plans/lib/guild-runes';
+import { guildRunes, runesCostEmpty } from '@conductor/plans/lib/guild-runes';
 import {
     barsShort,
     herbloreDone,
@@ -56,6 +56,8 @@ export const RC_VISIT = {
     ...(LAW_TRIPS && { 'Fire rune': (v: PlanView) => (runecraftRunes(v) ? LAW_TRIPS + 6 : 0) }),
     'Law rune': runecraftLaws,
 };
+/** Coins for what is short of that at a shelf others have emptied. */
+export const rcVisitCoins = (v: PlanView): number => runesCostEmpty(v, RC_VISIT);
 /** What the plan buys. What Slayer's herbs leave of Herblore takes fewer Laws than the loop: only a Herblore put off takes more. */
 export const VISIT = {
     ...RC_VISIT,

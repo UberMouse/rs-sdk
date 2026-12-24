@@ -14,6 +14,10 @@
 // before every wait longer than lib/supervise.ts LOGOUT_WAIT_MS, when the route is over and when the supervisor is
 // stopped. A wait that ends logs it in again.
 //
+// A finding of the leg's watchdog wakes the agent session that started the supervisor, by a message (lib/wake.ts,
+// tools/lib/wake.ts); tools/wake.ts hands the run to another session. Each leg that ends far over its figure, or short of its
+// goal, is a LEG-REPORT line (lib/leg-report.ts), sent with the next finding or once an hour. Nothing of the run waits for a message or fails with it.
+//
 // Every stop is one line on stdout, for an agent to look at while the bot goes on (`tail -f`, a Monitor); those lines and
 // each start are in conductor/runs/<bot>/supervise.log, the route's whole output in supervise-route.log beside it. To
 // load a fix in task or library code: `touch conductor/runs/<bot>/route-reload`. To stop: SIGTERM (or Ctrl-C) to the
@@ -36,11 +40,14 @@ import { gatewayStatus, loadBotEnvOrFail, REPO_ROOT, sleep } from '../lib/env';
 import { giveLoginBack, ROUTE_CODE_DIRS, routeFailuresPath } from '../lib/route-failures';
 import { reloadFile, runsDir } from '../lib/run-cli';
 import { pidAlive, readCmdline } from '../lib/run-logs';
+import { reportOf } from '../lib/leg-report-logs';
 import { type BotStatus, HANG_MS, routeOutput, type Run, supervise, withoutLooked } from '../lib/supervise';
 import { errMessage, fail, parseCli } from '../lib/util';
+import { WakeQueue } from '../lib/wake';
 import { whileTimePasses } from '../local/clock/stack';
 import { liteClientState, startLiteClient, stopLiteClient } from './lib/client';
 import { logOutBot } from './lib/logout';
+import { claimWakeTarget, readOwed, wake, Waker, wakeTarget, writeOwed } from './lib/wake';
 
 const usage =
     'usage: bun conductor/tools/supervise.ts <bot> --route <file|name> [--hang <seconds>] [-- <more run-task.ts arguments>]';
@@ -63,9 +70,56 @@ if (other > 0 && pidAlive(other) && readCmdline(other)?.includes('supervise.ts')
 writeFileSync(pidFile, `${process.pid}\n`);
 
 const log = (line: string) => appendFileSync(join(dir, 'supervise.log'), `${new Date().toISOString()} ${line}\n`);
+try {
+    claimWakeTarget(dir);
+} catch (e) {
+    console.error(`whom to wake is not written down: ${errMessage(e)}`);
+}
+/** How long the end of the run waits for its last message, and a stop. */
+const END_WAIT_MS = 60_000;
+const STOP_WAIT_MS = 5_000;
+const queue = new WakeQueue(bot, dir, Date.now(), readOwed(dir));
+/** Logs without ever throwing: nothing about a message may end the run. */
+const note = (line: string) => {
+    try {
+        log(line);
+    } catch {
+        // a full disk
+    }
+};
+const keepOwed = () => {
+    try {
+        writeOwed(dir, queue.owed);
+    } catch (e) {
+        note(`what is not sent yet is not kept: ${errMessage(e)}`);
+    }
+};
+const waker = new Waker(
+    queue,
+    async text => {
+        const to = wakeTarget(dir);
+        return to ? wake(to, bot, text) : `no agent session is named: conductor/tools/wake.ts ${bot}`;
+    },
+    keepOwed,
+    note,
+);
+setInterval(() => void waker.due(), 5_000).unref();
 const ping = (line: string) => {
     log(line);
+    if (queue.add(line)) keepOwed();
     console.log(`${new Date().toISOString().slice(11, 19)} ${bot}: ${line}`);
+};
+/** A leg is over: its report (lib/leg-report.ts) is in the log now and with the conductor later. */
+const legEnded: Parameters<typeof routeOutput>[1] = (outcome, logFile) => {
+    try {
+        const line = reportOf(logFile, outcome);
+        if (line === null) return;
+        log(`LEG-REPORT ${line}`);
+        queue.addReport(line);
+        keepOwed();
+    } catch (e) {
+        note(`no report of ${outcome.leg}: ${errMessage(e)}`);
+    }
 };
 
 let stopping = false;
@@ -92,7 +146,7 @@ function startRun(): Run {
         detached: true,
     });
     const out = join(dir, 'supervise-route.log');
-    const read = routeOutput(ping);
+    const read = routeOutput(ping, legEnded);
     createInterface({ input: child.stdout! }).on('line', l => {
         appendFileSync(out, `${l}\n`);
         read.line(l);
@@ -157,6 +211,10 @@ const how = await supervise(
     },
     { hangMs: hang * 1000 },
 );
+// the bot is out of the game. One that was stopped is likely to be started again: what is owed then is not waited for as long
+if (how !== 'stopped') await waker.finish(END_WAIT_MS);
+else if (queue.owed.findings.length > 0) await waker.finish(STOP_WAIT_MS);
+// last: whoever starts it again on this line would find this one still there
 if (how === 'stopped') ping('stopped');
 rmSync(pidFile, { force: true });
 process.exit(how === 'complete' ? 0 : 1);

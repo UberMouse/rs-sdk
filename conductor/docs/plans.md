@@ -179,7 +179,9 @@ needsUnless?, bankNeeds?, kit?, method? })`. The plan's own `until(v)` ends the 
   it, the tiles, the Hitpoints). Every phase run then prays through them, in or out, eats up on the run before them, and
   stops at the gate to eat only under the least Hitpoints. The Slayer plans take theirs from the spots' `way`.
 - Teleports on walks are the route's to allow: `spells: true` on a route lets every walk of every leg and prep cast a
-  spellbook teleport whose runes the pack holds and that saves 40 run ticks or more. A plan run by itself walks. What refuses:
+  spellbook teleport whose runes the pack holds and that saves 40 run ticks or more. Without them it goes by the nearest bank
+  for the runes of that one cast, when that saves 50 all told and there is a free slot for each (`fetchWay` in
+  `actions/walk/hops.ts`): all of them or none, and what the cast did not spend goes back (`fetchHop`). A plan run by itself walks. What refuses:
     - a leg's, a plan's or a phase's `spells: false`: quest steps that leaving undoes, a walk back to a dropped pile, a plan that
       counts its own casts. In doubt refuse, and open it once a cast there has been played;
     - the walker itself: an item in the pack that a teleport destroys, the Wilderness above level 20, a fight under way;
@@ -434,7 +436,7 @@ own process. A `--watch` run keeps a pidfile `conductor/runs/<bot>/.watchdog-<na
 `bun conductor/tools/watchdog.ts <bot>... [--watch [--interval <s>] [--exit-on-finding]] [--ignore <signal>]...
 [--since-last] [--json]` reads a live plan run's logs (read-only) and prints `WATCHDOG <bot> <signal> <plan>
 <evidence>` for a run that is busy but not getting anywhere, nothing when healthy. Every line matches
-`^WATCHDOG \S+ (loop|stall|idle|overrun|starved|detour|lowrate|crowded|visible-not-taken|danger) \S+ .+$`. The signals (thresholds in `lib/run-watchdog.ts`):
+`^WATCHDOG \S+ (loop|stall|idle|overrun|short-trip|unmeasured|detour|lowrate|crowded|visible-not-taken|danger) \S+ .+$`. The signals (thresholds in `lib/run-watchdog.ts`):
 
 - **loop**: the last phase runs repeat a cycle of at most 4 phases, 3 times over at least 2 minutes, with the
   plan's progress unmoved. The waterfall run's fish/bank loop fires at the third cycle.
@@ -448,17 +450,30 @@ v.inv('Law rune') > 0`, a Slayer task done) reads the same until it is met, so a
 - **overrun**: the running phase has taken over 4x its longest earlier run (this plan run, or any plan log's
   runs of the same task and phase name) and at least 5 minutes, once there are 3 earlier runs: one quick run is luck,
   not a norm.
-- **starved** (`lib/run-efficiency.ts`): the run progresses but wastefully. A gather phase ended with a full pack
+- **short-trip** (`lib/run-efficiency.ts`): the run progresses but wastefully. A gather phase ended with a full pack
   (`inventory full: N <items>` in its reason) twice running with hauls of at most 9 (under a third of the pack), and
   the trip around the second spent over twice its gather time elsewhere (walking to a hand-over or bank). A pack full
   of quest junk makes `priest-in-peril`'s essence loop do 3 ores a trip: flagged at the second trip. A chop-then-burn
   cycle at the spot has little overhead and is not flagged; a phase with no durations in its log is not judged.
-- **lowrate** (`lib/run-rate.ts`): the plan names a `method` with a `measured` XP/h in wiki/world/methods.ts, and the
+  The same of a fighting plan: two trips running that took at least 6 food, brought half of it or more back uneaten and spent
+  half their ticks or more on walking and banking, within one Slayer task. A leg that only travels makes no trips.
+- **lowrate**, of a route leg or Slayer task (`lib/leg-pace.ts`): it has lost 600 ticks beyond 1.3 times what its expectation
+  gives for the XP it made, walks, banking and earlier tries counted. The line has the real and the expected rate and where
+  that figure is from: the kind's row in `lib/slayer/yield.ts` (the plan's average for a kind it swaps), or the middle one
+  of the finished runs in `lib/leg-pace.json`. A quest or errand is held to its ticks as a whole. A Slayer leg is held as a whole too (13.6 XP a
+  tick over all tasks and ways, 2,500 ticks lost). A slow stretch is said again at 4 and at 16 times that loss, and one that has won
+  its limit back is over: the next is said by itself. On a leg no other signal judges the rate. And a `loop`,
+  `stall`, `overrun` or `short-trip` it shows as is left out. At a third of the pace it comes some 1,100 ticks in, at half
+  of it 1,800; under 1.3 times the expected time never.
+- **unmeasured** (wakes nobody, it goes with the hourly reports): a leg or Slayer task has run 300 ticks and there is no figure to hold it to, so nobody would hear of it
+  being slow. `tools/leg-pace.ts --list` names all such work; the same tool puts a finished run's figures in `leg-pace.json`.
+- **lowrate**, of a plan by itself (`lib/run-rate.ts`): the plan names a `method` with a `measured` XP/h in wiki/world/methods.ts, and the
   running phase's XP/h in the method's skill (game ticks) stayed under 70% of it over two consecutive 5-game-minute
   windows. A phase that never gained the skill (bank, travel) is not rated. A method with no `measured` entry is not
   watched: seed one after a goal (`stats.ts --methods`).
 - **crowded**: with `lowrate`, another player (the progress events' `players`, within 10 tiles) stood near the bot in at
-  least half the samples of both windows. Names who: a worker or a bot sharing the spot.
+  least half the samples of both windows. Says how many, never who: a finding is sent on,
+  so it holds no player's name. The phase log has the names.
 - **visible-not-taken** (`lib/loot-watch.ts`): a wanted ground item (combat's `loot` minus its `ammo`, a pickup
   phase's `items`) lay reachable within 1 tile of the bot for 20 ticks with none of its name entering the pack, and
   the bot not in combat. Read from the phase's `.ticks.ndjson.gz`, once per phase run, silent for a phase with no

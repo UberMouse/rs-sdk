@@ -28,6 +28,7 @@
 // `maxHops` connectors can hide a longer one with fewer; a coin requirement is checked per crossing, not summed
 // along the way.
 import { reachCollision } from '../../wiki/world/collision';
+import { PACKETS_A_TICK } from '../core/op';
 import { CROSSING_TICKS, crossingTicks, halfTicks } from '../../wiki/world/distance';
 import { locSizes } from '../../wiki/world/place';
 import { statRandomChance } from '../../wiki/world/roll';
@@ -132,6 +133,8 @@ export interface WalkGraph {
     jumps: ReadonlyMap<number, readonly JumpEdge[]>;
     /** The objs a requirement of the graph names (`item:<obj>:held`, `consume:<obj>:<n>`): what a bank may supply. */
     bankable: readonly string[];
+    /** Every requirement of the graph, by its token. */
+    tokens: ReadonlySet<string>;
     /** The `other:came from <npc>` tokens a requirement of the graph names: the npcs whose moves a walk records. */
     cameFrom: ReadonlySet<string>;
     /**
@@ -281,8 +284,10 @@ export function walkGraph(input: {
     }
     const bankable = new Set<string>();
     const cameFrom = new Set<string>();
+    const tokens = new Set<string>();
     for (let id = 0; id < graph.sets.count; id++)
         for (const r of graph.sets.strings(id)) {
+            tokens.add(r);
             const obj = /^(?:item:([a-z0-9_]+):held|consume:([a-z0-9_]+):\d+)$/.exec(r);
             if (obj) bankable.add(obj[1] ?? obj[2]!);
             if (r.startsWith(CAME_FROM)) cameFrom.add(r);
@@ -293,6 +298,7 @@ export function walkGraph(input: {
         moves,
         jumps,
         bankable: [...bankable].sort(),
+        tokens,
         cameFrom,
         dist: new Int32Array(index.size),
         hops: new Uint8Array(index.size),
@@ -563,10 +569,10 @@ export function nearestWay(from: Tile, targets: readonly Tile[], opts: WalkSearc
 }
 
 /**
- * The ticks a bank detour spends at the bank, an estimate: the booth's op once the walk is there and the bank
- * interface opening (actions/bank.ts openBank), a withdrawal, the close.
+ * The ticks a bank detour spends at the bank for `packets` withdrawals, as played: two from the booth's op to the open bank
+ * (actions/bank.ts openBank), one for each PACKETS_A_TICK withdrawals the server reads, one for the close.
  */
-export const BANK_DETOUR_TICKS = 4;
+export const bankDetourTicks = (packets: number): number => 3 + Math.ceil(packets / PACKETS_A_TICK);
 
 /** What a bank detour may draw on (planWay). */
 export interface Detour {
@@ -582,7 +588,7 @@ export interface Detour {
 
 /**
  * The way a walk takes from `from` to the nearest of `targets` (nearestWay), or one that goes first to a bank for objs
- * a crossing needs that the bot does not carry: to the bank nearest `from`, BANK_DETOUR_TICKS there, then on with the
+ * a crossing needs that the bot does not carry: to the bank nearest `from`, bankDetourTicks there, then on with the
  * objs, when that total is shorter. An obj a detour withdraws is one `detour.bank` counts above none, and there is a
  * free slot for it or a stack to add to. Its `hops` then hold a `bank` hop naming what to withdraw, after the
  * crossings that get the walk to the bank.
@@ -618,8 +624,6 @@ export function planWay(from: Tile, targets: readonly Tile[], opts: WalkSearch &
     const bank = detour.banks[toBank.target]!;
     const onward = nearestWay(bank, targets, { ...opts, account: rich });
     if (!onward) return plain;
-    const total = toBank.runTicks + BANK_DETOUR_TICKS + onward.runTicks;
-    if (plain && plain.runTicks <= total) return plain;
     // What the way on needs of each obj: the most one crossing asks to be held, and what the crossings spend (consume,
     // coins) summed; less what the bot carries.
     const kept = new Map<string, number>();
@@ -642,6 +646,8 @@ export function planWay(from: Tile, targets: readonly Tile[], opts: WalkSearch &
         if (count > 0) withdraw.push({ obj, count });
     }
     if (!withdraw.length) return plain;
+    const total = toBank.runTicks + bankDetourTicks(withdraw.length) + onward.runTicks;
+    if (plain && plain.runTicks <= total) return plain;
     return {
         target: onward.target,
         runTicks: total,

@@ -20,8 +20,20 @@
 // unlinks drops alone, Zone.addObj adds none but them). While it is gone a take gets the oldest open drop. Others take it as
 // they like, so a death on its tile counts for it as for any item. A player who stood there does not, nor what was not
 // seen: he comes for the spawn, and a contested one would never be taken.
+//
+// For a Bucket or a Tinderbox (ground-owner.ts needsProof) that is not enough: one another player lost on the spawn's tile
+// while the spawn is taken looks just like it. Two things prove the spawn, and the tile is watched for them, on every tick,
+// from within WATCH_TILES:
+// - It has lain there for longer than any drop does. From the hand that is 300 ticks (drop.rs2; on the public server 299, as
+//   often as it was seen), a kill's or a dead player's 200. Only what is used on a table lies 1,000 (tables.rs2), and none of the
+//   spawns the plans go to (plans/lib/off-ground.ts) is on one. The two do not stack, so no later drop makes an older one last.
+// - It came up on the empty tile for everyone at once with no other player in view. Only a dead player's things do so
+//   too, and he has lain dying on that tile for the 4 ticks before (death.rs2).
+// Neither goes by the client's `origin` alone: that is worked out anew when a zone is sent again. And it is taken only with nobody
+// within RIVAL_TILES and nobody seen on its tile for as long as a drop of his would still be hidden: were the spawn taken
+// under the bot's click, nothing else could be there for the server to give, however late it reads the click.
 import type { BotWorldState, GroundItem, NearbyNpc } from '../../sdk/types';
-import { mapSpawn, staysHidden, type WatchedItem } from './ground-owner';
+import { mapSpawn, needsProof, staysHidden, type WatchedItem } from './ground-owner';
 import { chebyshev } from './util';
 
 /** Ticks from a drop to its opening: Obj.REVEAL is 100, and the tick it is made in counts. */
@@ -58,6 +70,12 @@ interface Look {
 const tileKey = (t: { x: number; z: number }) => `${t.x},${t.z}`;
 /** The longest a drop lies there: one from the hand (drop.rs2). */
 const LIES_TICKS = 300;
+/** Lying for this long under the bot's eyes, an item was not dropped. */
+export const PROOF_TICKS = LIES_TICKS + 10;
+/** With no other player in view for this long, nobody died where an item comes up: he lies there for 4. */
+export const ALONE_TICKS = 6;
+/** Who is further off than this cannot take the spawn and die on its tile before the server has read a click. */
+const RIVAL_TILES = 5;
 /** What a kill leaves lies there for less (^lootdrop_duration). */
 const LOOT_LIES_TICKS = 200;
 const itemKey = (level: number, g: GroundItem) => `${g.id}@${level},${tileKey(g)}`;
@@ -79,6 +97,10 @@ export function dropWatch(): (s: BotWorldState) => BotWorldState {
     const deaths = new Map<string, number[]>();
     /** The bot's own items on the ground, and when last seen: back in range, the client does not know a lone one again. */
     const mine = new Map<string, number>();
+    /** Items to prove (needsProof) on their spawn, and since when each has lain there, or that it came up as the spawn does. */
+    let lying = new Map<string, { since: number; origin: GroundItem['origin']; respawned: boolean }>();
+    /** The first of the ticks up to now, none missed, with no other player in view. */
+    let aloneSince = Infinity;
     let last: BotWorldState | null = null;
     let marked: BotWorldState | null = null;
 
@@ -93,6 +115,53 @@ export function dropWatch(): (s: BotWorldState) => BotWorldState {
 
     const inCompany = () => looks.values().some(l => l.company);
 
+    /** What an item to prove looks like now, against the tick before; a missed tick, another floor or a tile too far off begins anew. */
+    const watchSpawns = (s: BotWorldState): void => {
+        const p = s.player!;
+        const whole = !!last && last.player?.level === p.level && (s.tick === last.tick + 1 || s.tick === last.tick);
+        if (s.nearbyPlayers.length > 0) aloneSince = Infinity;
+        else if (!whole || aloneSince === Infinity) aloneSince = s.tick;
+        const me = { x: p.worldX, z: p.worldZ };
+        const near = (t: { x: number; z: number }) =>
+            chebyshev(me, t) <= WATCH_TILES &&
+            whole &&
+            chebyshev({ x: last!.player!.worldX, z: last!.player!.worldZ }, t) <= WATCH_TILES;
+        const now: typeof lying = new Map();
+        for (const g of s.groundItems) {
+            if (!needsProof(g.id) || g.origin === 'own' || g.origin === 'revealed') continue;
+            const there = s.groundItems.filter(o => o.id === g.id && tileKey(o) === tileKey(g));
+            if (there.length !== 1 || g.count !== mapSpawn(p.level, g)) continue;
+            const key = itemKey(p.level, g);
+            const before = near(g) ? lying.get(key) : undefined;
+            // on what a dead player had lie his bones: nothing is proven of an item under any
+            const grave = s.groundItems.some(
+                o => o.name === 'Bones' && o.origin !== 'own' && tileKey(o) === tileKey(g),
+            );
+            if (before && before.origin === g.origin && !grave) {
+                now.set(key, before);
+                continue;
+            }
+            const empty = near(g) && !last!.groundItems.some(o => o.id === g.id && tileKey(o) === tileKey(g));
+            const respawned = empty && g.origin === 'public' && !grave && s.tick - aloneSince >= ALONE_TICKS;
+            now.set(key, { since: s.tick, origin: g.origin, respawned });
+        }
+        lying = now;
+    };
+
+    /** The item is the map's own, and nothing else can be on its tile for the server to give by the time it reads a click. */
+    const proven = (s: BotWorldState, g: GroundItem): boolean => {
+        const level = s.player!.level;
+        const seen = lying.get(itemKey(level, g));
+        if (!seen || !(seen.respawned || s.tick - seen.since >= PROOF_TICKS)) return false;
+        if (s.nearbyPlayers.some(o => chebyshev(o, g) <= RIVAL_TILES)) return false;
+        for (let tick = s.tick - OPENS_AFTER_TICKS - SLACK_TICKS; tick <= s.tick; tick++) {
+            const l = looks.get(tick);
+            if (!l?.whole || l.level !== level || chebyshev(l, g) > WATCH_TILES || l.drops.has(tileKey(g)))
+                return false;
+        }
+        return true;
+    };
+
     const look = (s: BotWorldState): void => {
         const p = s.player!;
         const me = { x: p.worldX, z: p.worldZ };
@@ -103,6 +172,7 @@ export function dropWatch(): (s: BotWorldState) => BotWorldState {
             mine.clear();
             deaths.clear();
             last = null;
+            lying.clear();
         }
         const blind = !last || s.tick - last.tick > GAP_TICKS;
         const before = !blind && last!.player?.level === p.level ? last : null;
@@ -181,6 +251,7 @@ export function dropWatch(): (s: BotWorldState) => BotWorldState {
         if (s === last) return marked!;
         if (!s.player) return s;
         look(s);
+        watchSpawns(s);
         last = s;
         marked = s;
         const company = inCompany();
@@ -188,9 +259,10 @@ export function dropWatch(): (s: BotWorldState) => BotWorldState {
         const groundItems = s.groundItems.map((g): WatchedItem => {
             if (g.origin === undefined || g.origin === 'revealed') return g;
             const hidden = staysHidden(g.id) ? undefined : due(s, g);
-            if (!hidden || (hidden === 'unwatched' && !company)) return g;
+            const proof = needsProof(g.id) && proven(s, g);
+            if (!proof && (!hidden || (hidden === 'unwatched' && !company))) return g;
             any = true;
-            return { ...g, hidden };
+            return hidden ? { ...g, hidden } : { ...g, proven: true };
         });
         if (any) marked = { ...s, groundItems };
         return marked;

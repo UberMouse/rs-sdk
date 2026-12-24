@@ -21,7 +21,7 @@ import {
 } from '@conductor/plans/lib/ironman';
 import { north } from '@conductor/plans/goutweed';
 import { outOfDungeon } from '@conductor/plans/lib/out-of-dungeon';
-import { BREWED, LEAVES, midTrip } from '@conductor/plans/goutweed-potions';
+import { BREWED, LEAVES, midTrip, shoppingCoins } from '@conductor/plans/goutweed-potions';
 import { EARLY_VIALS } from '@conductor/plans/jungle-potion';
 import { leftToSlayer } from '@conductor/plans/goutweed-potions-slayer';
 import type { PlanView } from '@conductor/lib/plan';
@@ -55,8 +55,11 @@ export default defineRoute({
         {
             name: 'death-plateau',
             plan: 'death-plateau',
-            // the bets go by the coins held; most of them come back
-            coins: v => (begun(v, 'death') ? 0 : 5_000),
+            // the bets go by the coins held; most of them come back. A stake lost at the dice is won back with a drink of 30 for
+            // Harold and a first bet, until he has paid
+            coins: v => (!begun(v, 'death') ? 5_000 : owned(v, 'Iou') + owned(v, 'Combination') > 0 ? 0 : 100),
+            wants: ['no-stake'], // not even those: played again once there are coins
+            doesWithout: ['Blurberry special'],
             spells: LEFT,
             prep: [
                 {
@@ -193,6 +196,7 @@ export default defineRoute({
         {
             name: 'zaff-air',
             plan: 'zaff-air',
+            spells: LEFT,
             coins: STAFF_COINS,
             until: v => staffOwned(v, 'Staff of air') > 0 || leftToSlayer(v),
             maxTicks: 3_000,
@@ -202,7 +206,7 @@ export default defineRoute({
             name: 'herblore-to-slayer',
             plan: 'goutweed-potions-slayer',
             // the vials and what its own start asks
-            coins: v => (potionsBegun(v) || midTrip(v) ? 0 : 480),
+            coins: v => (midTrip(v) || north(v) ? 0 : !potionsBegun(v) ? 480 : shoppingCoins(v)),
             spells: false, // it counts its casts itself
             // from a dungeon another leg ended in: the plan knows only its own
             prep: outOfDungeon(v => midTrip(v) || north(v)),

@@ -39,3 +39,11 @@ test('is no failure of the purchase, but for what does not lie anywhere or was l
     expect(opts.elsewhere!(ended('Bucket'), view(inVain))).toBe(false);
     expect(pick!.when!(view(['unsold-Bucket', ...inVain]))).toBe(false);
 });
+
+test('stands in for what does as well: with a Bucket held and no Jug in any shop, a second one', () => {
+    const either = offGround(['Bucket'], v => 2 - v.inv('Bucket'), { Jug: 'Bucket' });
+    const held = view([], 1);
+    expect(either.opts.elsewhere!(ended('Jug'), held)).toBe(true);
+    const counted = either.opts.counts!(ended('Jug'), held);
+    expect(either.phases[0]!.when!(view(counted, 1))).toBe(true);
+});
