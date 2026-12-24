@@ -278,7 +278,7 @@ export default definePlan({
                 until: v => !feathered(v),
             },
         ),
-        // Lets the plan end by its `deadEnds`, which one with no phase left to run does not.
+        // A dead end (`deadEnds`): the rest is the Harpoon's.
         phase(wait, { ticks: 1 }, { name: 'dead-end', when: toHarpoon }),
     ],
 });

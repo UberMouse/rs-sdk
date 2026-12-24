@@ -467,7 +467,7 @@ describe('guild runes keep the floor', () => {
         const { name, params } = picked(guildIronman, store);
         expect(name).toBe('buy');
         expect([...new Set((params.buy as { item: string }[]).map(b => b.item))]).toEqual(Object.keys(FIRST_VISIT));
-        expect(Object.keys(FIRST_VISIT)).toEqual(['Law rune', 'Fire rune', 'Water rune', 'Nature rune']);
+        expect(Object.keys(FIRST_VISIT)).toEqual(['Law rune', 'Fire rune', 'Water rune', 'Air rune', 'Nature rune']);
     });
 });
 

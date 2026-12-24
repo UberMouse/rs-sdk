@@ -30,7 +30,6 @@ import {
     owned,
     ROPES,
     SLAYER_FOOD_HP,
-    SLAYER_LAWS_LEAST,
     SLAYER_LAWS_WAITED,
     SLAYER_RUNES,
     SLAYER_VISIT_LAWS,
@@ -116,12 +115,12 @@ export default defineRoute({
                       owned(v, 'Ball of wool') >= amuletWool(v) &&
                       owned(v, 'Law rune') >= SLAYER_VISIT_LAWS * KEPT_AT_SLAYER_1 &&
                       Object.entries(SLAYER_RUNES).every(([rune, n]) => owned(v, rune) >= n * KEPT_AT_SLAYER_1)),
-            // A short shelf: the block starts with a few, and walks where it has none left to cast. Rope and pass are for the
-            // Kalphite tasks alone: waited for, and with none to be had the block begins. It ends at the first such task, and
-            // the process after it comes here again.
+            // A short shelf: Laws, Rope and pass are waited for, and with none to be had the block begins. It walks where it has no
+            // rune to cast. Rope and pass are for the Kalphite tasks alone: it ends at the first such task, and the process after
+            // it comes here again.
             waitFor: v =>
                 owned(v, 'Rope') >= 1 && owned(v, 'Shantay pass') >= 1 && owned(v, 'Law rune') >= SLAYER_LAWS_WAITED,
-            enough: v => v.level('Slayer') >= 2 || owned(v, 'Law rune') >= SLAYER_LAWS_LEAST,
+            enough: () => true,
             maxTicks: 4_000,
         },
         {
