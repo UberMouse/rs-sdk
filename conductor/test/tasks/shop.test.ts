@@ -30,6 +30,11 @@ const LINES = [
 ];
 const PAYS = { logs: 4, shrimps: 1 };
 const react = shopReact(LINES, PAYS);
+const hammersAt = (buyPrice: number) =>
+    shopReact(
+        LINES.map(l => (l.name === 'Hammer' ? { ...l, buyPrice } : l)),
+        PAYS,
+    );
 const standing = world()
     .player({ at: KEEPER })
     .npc('Shop keeper', KEEPER.x, KEEPER.z + 1, { index: 4, options: ['Talk-to', 'Trade'] });
@@ -93,11 +98,7 @@ describe('shop: the trip', () => {
 
     test('a price within the guard goes through', async () => {
         const r = await simulate(shop, {
-            params: {
-                ...NPC,
-                sell: [{ item: 'Logs', minUnitPrice: 4 }],
-                buy: [{ item: 'Hammer', count: 1, maxUnitPrice: 2 }],
-            },
+            params: { ...NPC, buy: [{ item: 'Hammer', count: 1, maxUnitPrice: 2 }] },
             timeline: carrying.series(1),
             react,
         });
@@ -457,25 +458,6 @@ describe('shop: failures', () => {
 });
 
 describe('shop: price checks', () => {
-    test('a sell price below minUnitPrice fails before any sale, shop closed', async () => {
-        const r = await simulate(shop, {
-            params: { ...NPC, sell: [{ item: 'Logs', minUnitPrice: 5 }] },
-            timeline: carrying.series(1),
-            react,
-        });
-        expect(r.result.reason).toBe('trade: shop pays 4 gp each for Logs, below minUnitPrice 5');
-        expect(r.sends).toEqual([OPEN, CLOSE]);
-    });
-
-    test('a sell the shop does not quote cannot be checked', async () => {
-        const r = await simulate(shop, {
-            params: { ...NPC, sell: [{ item: 'Shrimps', minUnitPrice: 1 }] },
-            timeline: carrying.series(1),
-            react: shopReact(LINES, {}),
-        });
-        expect(r.result.reason).toBe('trade: shop does not quote Shrimps, cannot check minUnitPrice 1');
-    });
-
     test('a buy price above maxUnitPrice fails, and an item not stocked cannot be checked', async () => {
         const dear = await simulate(shop, {
             params: { ...NPC, buy: [{ item: 'Hammer', count: 1, maxUnitPrice: 1 }] },
@@ -791,11 +773,11 @@ describe('shop: an abort on the tick the packet lands resumes without repeating 
 
     test('a resumed trade is not price-checked again against the prices its own packets moved', async () => {
         let opens = 0;
-        // The shop pays 4 for logs when first opened and 1 after: a re-check against minUnitPrice 4 would refuse.
+        // The shop asks 2 for a hammer when first opened and 9 after: a re-check against maxUnitPrice 2 would refuse.
         const dearer: TimelineOptions['react'] = (a, s) =>
-            a.type === 'interactNpc' ? shopReact(LINES, { logs: ++opens === 1 ? 4 : 1 })(a, s) : react(a, s);
+            a.type === 'interactNpc' ? hammersAt(++opens === 1 ? 2 : 9)(a, s) : react(a, s);
         const r = await simulate(shop, {
-            params: { ...NPC, sell: [{ item: 'Logs', count: 3, minUnitPrice: 4 }] },
+            params: { ...NPC, buy: [{ item: 'Hammer', count: 3, maxUnitPrice: 2 }] },
             timeline: hurtOnLanding(carrying),
             react: dearer,
         });
@@ -952,21 +934,19 @@ describe('shop: a shopkeeper out of reach', () => {
 describe('shop: a price check on a resume', () => {
     test('a trade cut off before its first packet landed is checked at the price the shop quotes now', async () => {
         let opens = 0;
-        let sales = 0;
-        // The first sale never lands; the shop pays 4 for logs when first opened and 1 after.
-        const cheaper: TimelineOptions['react'] = (a, s) => {
-            if (a.type === 'interactNpc') return shopReact(LINES, { ...PAYS, logs: ++opens === 1 ? 4 : 1 })(a, s);
-            if (a.type === 'shopSell' && ++sales === 1) return undefined;
-            return react(a, s);
+        // The first purchase never lands; the shop asks 2 for a hammer when first opened and 9 after.
+        const dearer: TimelineOptions['react'] = (a, s) => {
+            if (a.type === 'interactNpc') return hammersAt(++opens === 1 ? 2 : 9)(a, s);
+            return a.type === 'shopBuy' ? undefined : react(a, s);
         };
         const r = await simulate(shop, {
-            params: { ...NPC, sell: [{ item: 'Logs', count: 3, minUnitPrice: 4 }] },
+            params: { ...NPC, buy: [{ item: 'Hammer', count: 1, maxUnitPrice: 2 }] },
             timeline: hurtOnLanding(carrying),
-            react: cheaper,
+            react: dearer,
         });
         expect(r.result.status).toBe('failed');
-        expect(r.result.reason).toBe('trade: shop pays 1 gp each for Logs, below minUnitPrice 4');
-        expect(r.sends).toEqual([OPEN, 'sell Logs', CLOSE, 'Eat Shrimps', OPEN, CLOSE]);
+        expect(r.result.reason).toBe('trade: shop asks 9 gp each for Hammer, above maxUnitPrice 2');
+        expect(r.sends).toEqual([OPEN, 'buy Hammer', CLOSE, 'Eat Shrimps', OPEN, CLOSE]);
         expect(r.result.inventoryDelta).toEqual({ Shrimps: -1 });
     });
 });
