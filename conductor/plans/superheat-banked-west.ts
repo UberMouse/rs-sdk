@@ -6,7 +6,8 @@
 import { definePlan, levelAtLeast, type PlanView } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
 import { wear } from '@conductor/plans/lib/phases';
-import { BANKED, barsHeld, castIron, fetchOre, forge, magic43 } from '@conductor/plans/lib/superheat';
+import { barsHeld, castIron, forge, magic43 } from '@conductor/plans/lib/superheat';
+import { BANKED, fetchOre } from '@conductor/plans/superheat-banked';
 
 const anvil = place('anvil:varrock', { near: { x: 3187, z: 3424 } }).area(5);
 /** Bars to forge: at Smithing 99 the Magic leg only casts, and the bars are banked. */

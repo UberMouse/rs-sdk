@@ -1,10 +1,23 @@
 // Superheat smithing loop A (mine and superheat): mine 25 iron at the SE Varrock mine, superheat it there
 // (worn Staff of fire, nature runes), walk to the SE anvil (3247,3404), smith iron platebodies (5 bars each),
 // bank at Varrock East and go back. Never carries coal.
-import { definePlan } from '@conductor/lib/plan';
+import { definePlan, type Phase, phase, type PlanView } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
-import { bankAt } from '@conductor/plans/lib/phases';
-import { barsHeld, castIron, forge, magic43, mineIron, PICK } from '@conductor/plans/lib/superheat';
+import { bankAt, walk } from '@conductor/plans/lib/phases';
+import { type Area, barsHeld, castIron, far, forge, magic43, type Spot } from '@conductor/plans/lib/superheat';
+import mining from '@conductor/tasks/mining';
+
+const PICK = 'Adamant pickaxe';
+const wants = (v: PlanView) => v.inv(PICK) > 0 && v.inv('Iron ore') === 0;
+/** Walks to `stand` in the iron `mine` and mines a pack of ore there. */
+export const mineIron = (mine: Area, stand: Spot, reach: number, walkExtra: { waypoints?: Spot[] } = {}): Phase[] => [
+    walk('to-mine', stand, v => wants(v) && far(v, mine, reach), undefined, { tolerance: 4, ...walkExtra }),
+    phase(
+        mining,
+        { rock: 'iron', onFull: 'stop', area: mine },
+        { name: 'mine', when: v => wants(v) && !far(v, mine, reach) },
+    ),
+];
 
 const anvil = place('anvil:varrock', { near: { x: 3247, z: 3404 } }).area(5);
 

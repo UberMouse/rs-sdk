@@ -1,7 +1,8 @@
 // Bankless superheat loop at Port Khazard: mine 25 iron, superheat at the rocks, smith platebodies at the
 // anvil (2651,3165) and drop them, walk back. No bank, no coal.
 import { definePlan } from '@conductor/lib/plan';
-import { castIron, forge, magic43, mineIron } from '@conductor/plans/lib/superheat';
+import { castIron, forge, magic43 } from '@conductor/plans/lib/superheat';
+import { mineIron } from '@conductor/plans/superheat-mine';
 
 export default definePlan({
     name: 'khazard-superheat',
