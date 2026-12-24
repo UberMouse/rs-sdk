@@ -24,6 +24,8 @@
 ## Items Needed
 
 - Any bow and a few arrows, a tinderbox, a rope, a spade. The paladins, Nilhoof and Kamen give some food [v 2026-12-24 passquest1 local]
+- The rope swing uses up the rope, so every trip in needs one of its own [v 2026-12-24 passquest1 local]
+- One free slot at the bridge, for the damp cloth and for the wrapped arrow [v 2026-12-24 passquest1 local]
 - About 20 swordfish. The robes of Zamorak come from Iban's disciples, inside [v 2026-12-24 passquest1 local]
 
 ## Rewards
@@ -43,6 +45,7 @@ The plan `conductor/plans/underground-pass.ts` plays all of it: 2,406 to 2,510 t
 5. **The orbs of light.** Three lie open at (2416, 9698), (2385, 9685) and (2386, 9677); the fourth is under the flat rock at (2382, 9668), whose trap is disarmed by searching it. All four go on the furnace at (2454, 9682). [v 2026-12-24 passquest1 local]
 6. **The cell and the cages** to the boulder: pick the lock, dig out with the spade, crawl the pipe. Search the cage at (2397, 9605) for a piece of railing and use it on the boulder; the unicorn dies, and its horn is in the smashed cage at (2371, 9603). [v 2026-12-24 passquest1 local]
 7. **The skull door.** Kill Sir Jerro, Sir Carl and Sir Harry near (2424, 9719) for a badge each; only the one attacked fights. Badges and horn go into the well at (2373, 9718). [v 2026-12-24 passquest1 local]
+   Before the door opens, Sir Jerro gives once: 2 meat pies, stew, 2 bread, Attack potion(2), Prayer potion(2). That is 7 slots, and what has no room falls to the ground; after the door he only attacks. [v 2026-12-24 passquest1 local; the room and the door from `sir_jerro.rs2`]
 8. **Nilhoof** the dwarf at (2315, 9806) on the floor of the last cavern. Fill a bucket with dwarf brew at (2327, 9801). [v 2026-12-24 passquest1 local]
 9. **The witch.** Take her cat at (2131, 4601), use it on her door at (2158, 4566), go in, and take doll and book from the chest at (2157, 4564). Nilhoof has another doll for one who lost it. [v 2026-12-24 passquest1 local]
 10. **The four parts of the doll**, in any order:
