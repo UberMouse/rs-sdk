@@ -31,7 +31,7 @@
 // 1. `wiki/quest-facts/<quest>.json`, which is generated: its steps, flags, items and journal. A trigger it lists in
 //    `notRead`, or a var a step's conditions ask about that no step or flag sets, is a hole the model has too.
 // 2. A plan that ends once that quest is done in the quest tab (`until`), or --quest.
-// 3. Only tasks the model plays (rehearse/game.ts `run`); a run that comes to another ends there, saying which.
+// 3. Only tasks the model plays (rehearse/tasks.ts); a run that comes to another ends there, saying which.
 // 4. `--check` clean on the plan's recorded runs. With none recorded, read the "taken for granted" lines.
 // Nothing about a quest is written by hand: moves, spawns, map items, drops and what npcs say come from the game's
 // data. Not checked: that a click lands on the right one of two npcs or locs of one name, shop stock and prices without --shelf, a
@@ -46,15 +46,15 @@
 // ends that way ("start, chop-leprechaun, shamus done"); a live bot walks to each of them.
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { parseArgs } from 'node:util';
 import type { QuestFacts } from '../../wiki/world/quest-facts/types';
 import { REPO_ROOT } from '../lib/env';
 import { isPlan, type PlanDef } from '../lib/plan';
 import type { Leg, LegSpec, RouteDef } from '../lib/route';
 import { loadRoutePlans } from '../lib/run-cli';
-import { errMessage, fail } from '../lib/util';
+import { errMessage, fail, parseCli } from '../lib/util';
 import shop from '../tasks/shop';
-import { type Learned, NO_QUEST, NotModelled, type Shape } from '../rehearse/game';
+import { type Learned, NO_QUEST, type Shape } from '../rehearse/game';
+import { NotModelled } from '../rehearse/tasks';
 import { kindOf, questOf, restartCases } from '../rehearse/cases';
 import type { Opts } from '../rehearse/rehearse';
 import { objNamed } from '../rehearse/data';
@@ -109,9 +109,8 @@ async function check(plan: PlanDef, facts: QuestFacts, root: string): Promise<nu
     return bad;
 }
 
-const { values, positionals } = parseArgs({
-    allowPositionals: true,
-    options: {
+const { values, positionals } = parseCli(
+    {
         check: { type: 'boolean', default: false },
         root: { type: 'string', default: REPO_ROOT },
         quest: { type: 'string' },
@@ -123,7 +122,8 @@ const { values, positionals } = parseArgs({
         shelf: { type: 'string', multiple: true },
         without: { type: 'string', default: '' },
     },
-});
+    USAGE,
+);
 /** `--bank`: items by name that legs without a save of their own would have left there. */
 const extra = Object.fromEntries(
     (values.bank ? values.bank.split(',') : []).map(row => {
