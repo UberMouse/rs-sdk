@@ -86,9 +86,12 @@ const toCatch = (v: PlanView) =>
     fishingDone(v)
         ? QUEST_FISH - banked(v) - cooked(v) - raw(v)
         : (xpForLevel(HARPOON_FROM) - xpOf(v, 'Fishing')) / FISH_XP;
-/** The feathers under which more are bought: a handful off a shelf others emptied is no start. */
+/** The feathers to come from the shops with: a handful off a shelf others emptied is no start. */
 const feathersMin = (v: PlanView) => Math.min(FEATHERS_MIN, Math.max(1, Math.ceil(toCatch(v))));
-export const feathered = (v: PlanView) => v.inv('Feather') >= feathersMin(v);
+/** Between Draynor and the desert: the river, its trees and Al Kharid's bank, and neither Gerrant nor Shantay. */
+const riverSide = (v: PlanView) => v.x >= 3150 && v.z >= 3150;
+/** By the river what is held is used up first: under the least at once, each fish would cost a trip. */
+export const feathered = (v: PlanView) => v.inv('Feather') >= (riverSide(v) ? 1 : feathersMin(v));
 /** The rod and enough feathers to go to the river with. */
 const equipped = (v: PlanView) => v.inv('Fly fishing rod') > 0 && feathered(v);
 /** All there is to do here without a rod is done, but for the logs. */

@@ -40,8 +40,8 @@ const chosen = (v: PlanView) => plan.phases.filter(p => !p.when || p.when(v)).ma
 const kit = { 'Small fishing net': 1, 'Bronze axe': 1, Coins: 22_000 };
 const cooked = (fishing: number) => view({ fishing, cooking: 70, inv: { Feather: 100 }, bank: { Trout: 100 } });
 /** After the netting, with so many feathers. */
-const has = (Feather: number, fishing = 30) =>
-    view({ fishing, cooking: 20, inv: { ...kit, 'Fly fishing rod': 1, Knife: 1, Logs: 5, Feather } });
+const has = (Feather: number, fishing = 30, x = 3013) =>
+    view({ fishing, x, cooking: 20, inv: { ...kit, 'Fly fishing rod': 1, Knife: 1, Logs: 5, Feather } });
 
 const NO_ROD = { 'buy-rod': 1 };
 const bare = (o: Parameters<typeof view>[0]) => view({ runs: NO_ROD, ...o, inv: { ...kit, Harpoon: 1, ...o.inv } });
@@ -104,9 +104,11 @@ describe('fly-85', () => {
         // the last fish take no more than is held
         expect(chosen(has(40, 84))).toContain('lure');
         expect(feathers.when!(has(40, 84))).toBe(false);
-        // run low at the river it goes for more instead of failing there
+        // by the river they are used up, and with none left it goes for more instead of failing there
         const lure = plan.phases.find(p => p.name === 'lure')!;
-        expect([lure.until!(has(100)), lure.until!(has(99))]).toEqual([false, true]);
+        expect([99, 1, 0].map(n => lure.until!(has(n, 30, 3239)))).toEqual([false, false, true]);
+        expect(chosen(has(1, 30, 3239))).not.toContain('buy-feathers');
+        expect(chosen(has(0, 30, 3239))).toContain('buy-feathers');
     });
 
     describe('Gerrant has no rod', () => {
