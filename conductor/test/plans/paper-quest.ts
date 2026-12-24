@@ -8,6 +8,7 @@ import { readConstants } from '../../../wiki/world/sources/constants';
 import { type MapPlacements, readAllMapSquares } from '../../../wiki/world/sources/maps';
 import { coordTile } from '../../../wiki/world/sources/runescript';
 import { blocks, readScripts } from '../../../wiki/world/sources/triggers';
+import { prayerIndex } from '../../actions/prayer';
 import { configId, configName, objInfo } from '../../lib/packs';
 import type { PlanDef } from '../../lib/plan';
 import { viewOf } from '../view';
@@ -54,7 +55,11 @@ export interface PaperQuest<B> {
     acts: Record<string, Act<B>>;
     npcs?(w: Paper<B>): Npc[];
     dialogOpen?(w: Paper<B>): boolean;
-    body?(w: Paper<B>): { hp?: number; maxHp?: number; prayer?: number };
+    /** Something fights the bot: no journal opens, and only what may run under attack does. */
+    attacked?(w: Paper<B>): boolean;
+    /** What lies in the bank by display name, as the plan last saw it; undefined before a visit. */
+    bank?(w: Paper<B>, item: string): number | undefined;
+    body?(w: Paper<B>): { hp?: number; maxHp?: number; prayer?: number; praying?: string[] };
     /** Throws where the walk from `w.at` to `to` has no way. */
     way?(w: Paper<B>, to: Tile): void;
     /** What a log-out takes away: npcs, timers. */
@@ -178,19 +183,25 @@ export function viewAt<B>(q: PaperQuest<B>, w: Paper<B>) {
         base = base.npc(shownName('npc', npc), x + 1, z, { id: configId('npc', npc), maxHp, attacking: attacks });
         if (attacks) base = base.player({ inCombat: true, lastDamageTick: run.tick });
     }
+    if (q.attacked?.(w))
+        base = base
+            .npc('Attacker', x, z + 1, { attacking: true })
+            .player({ at: { x, z, level }, inCombat: true, lastDamageTick: run.tick });
     if (q.dialogOpen?.(w)) base = base.dialog({ text: 'go on', options: [] });
     const state = base.build();
     state.inventory = items(w.pack) as typeof state.inventory;
     state.equipment = items(w.worn) as unknown as typeof state.equipment;
     state.recentDialogs = run.heard.map(({ line, tick }) => ({ text: [line], tick, interfaceId: -1 }));
     state.prayers = { ...state.prayers, prayerPoints: body.prayer ?? 70, prayerLevel: 70 };
-    return viewOf(q.plan, state, {
+    for (const name of body.praying ?? []) state.prayers.activePrayers[prayerIndex(name)!] = true;
+    const view = viewOf(q.plan, state, {
         ran: run.done,
         failed: run.failed,
         last: run.last && { ...run.last, reason: '' },
         journal: run.journal,
         bank: run.bankSeen ? Object.fromEntries(w.bank.map(e => [display(e), 1])) : null,
     });
+    return q.bank ? { ...view, bank: (item: unknown) => q.bank!(w, String(item)) } : view;
 }
 
 const MOST_PHASES = 400;
@@ -213,6 +224,10 @@ export function play<B>(q: PaperQuest<B>, from: Paper<B>): Played<B> {
         const v = viewAt(q, w);
         if (q.plan.until!(v)) return end();
         const { run } = w;
+        // as the runner does before every phase, the first one included
+        const lacks = q.plan.lacks?.(v) ?? [];
+        if (lacks.length)
+            return end(`plan needs ${lacks.join(', ')} at (${w.at.join(',')}) with ${JSON.stringify(w.bits)}`);
         const where = `at (${w.at.join(',')}) with ${JSON.stringify(w.bits)} holding ${w.pack.join(' ')}; last ${path.slice(-6).join(' ')}`;
         const optOf = (name: string) => q.plan.phases.find(p => p.name === name)!;
         // a failed phase that is not to be tried again at once sits one selection out

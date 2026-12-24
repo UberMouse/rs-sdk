@@ -128,6 +128,9 @@ needsUnless?, bankNeeds?, kit?, method?, ... })` (every field is documented on `
   tasks only, not plans; the RESULT's reason carries it). It is not `requires`, as the plan consumes the items. A plan is
   restart-safe and resumed mid-quest with some needs already used, so `needsUnless(v)` skips the check when it holds, e.g.
   `v => v.quest(ID) !== 'none'`. The `start` event lists the need labels.
+- `lacks(v)` (optional) names what the plan is short of and no phase of it can fetch, each with where it comes from:
+  checked before every phase choice, and any ends the plan `failed` with `plan needs <a>, <b>`. For a quest plan that a
+  death set back: `needsUnless` skips its needs by then, and a `bank` phase names one missing item at a time.
 - `bankNeeds` (optional, a `PlanNeed[]` as `needs`) declares the items a plan expects to find in the bank (gear a `bank`
   phase withdraws that nothing in the plan obtains), counted over the pack, what is worn and the bank. The bank is not
   known until a phase has opened it, so the plan checks it at the first selection after the bank has been seen open

@@ -237,6 +237,7 @@ const PLAN_CHANGES: Record<Exclude<keyof PlanDef, 'name' | 'phases'>, Partial<Pl
     mayLogOut: { mayLogOut: () => false },
     progress: { progress: v => v.inv('Logs') },
     requires: { requires: { logs: v => v.inv('Logs') > 0 } },
+    lacks: { lacks: () => ['Logs (a tree)'] },
     alerts: { alerts: { 'no logs': v => v.inv('Logs') === 0 } },
     deadEnds: { deadEnds: { 'no logs': v => v.inv('Logs') === 0 } },
     defaults: { defaults: { maxFails: 9 } },
