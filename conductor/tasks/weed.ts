@@ -25,14 +25,23 @@ const Params = z.object({
         .int()
         .positive()
         .max(127)
-        .describe('Herbs to weed in this run, each worth one point of 127 of the approval: about 9 ticks a herb.'),
+        .describe(
+            'Herbs to weed in this run, each worth one point of 127 of the approval: about 10 ticks a herb at Herblore 46.',
+        ),
     area: AreaSchema.describe('The herb garden: only herbs inside it are weeded.'),
 });
 type Ctx = TaskContext<z.infer<typeof Params>, GatherMemory>;
 
+/** misc_dummy_heather_normal: "Gardener Gunnhild is already weeding that herb.", for good, though it offers Weed too. */
+const GARDENERS = 4675;
+
 const garden = gathering<z.infer<typeof Params>>({
     step: 'weed',
-    isTarget: () => l => /^herbs$/i.test(l.name) && l.reachable === true && l.options.some(o => WEED_OPTION.test(o)),
+    isTarget: () => l =>
+        /^herbs$/i.test(l.name) &&
+        l.id !== GARDENERS &&
+        l.reachable === true &&
+        l.options.some(o => WEED_OPTION.test(o)),
     target: () => 'Herbs to weed',
     giveUpTicks: () => NO_HERB_GIVE_UP_TICKS,
     waitLabel: 'weeds',

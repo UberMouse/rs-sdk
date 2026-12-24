@@ -48,6 +48,13 @@ describe('weed', () => {
         expect(r.sends).toHaveLength(2);
     });
 
+    test("the gardener's own herb is left alone, however near", async () => {
+        const hers = garden.loc('Herbs', 2527, 3850, { ...HERB, id: 4675 });
+        const r = await run(2, () => true, hers.series(1));
+        expect(r.result.reason).toBe('finish: weeded 2 herbs');
+        expect(r.sends).toHaveLength(2);
+    });
+
     test('refused without a worn sickle, and under Herblore 35', async () => {
         const bare = await run(1, () => true, garden.equipment().series(1));
         expect(bare.result.reason).toContain('needs a worn sickle');
