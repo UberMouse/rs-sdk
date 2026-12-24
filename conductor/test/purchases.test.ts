@@ -56,8 +56,7 @@ const GOES_ON: Record<string, string> = {
     'ghast-arrows/buy-iron-arrow': 'fewer arrows',
     'ghast-ranged/lowe-iron': 'Steel from the same counter',
     'ghast-prayer/lowe-iron': 'Steel from the same counter',
-    'slayer-air-runes/buy-air-rune': 'walks where it would cast',
-    'slayer-supplies/buy-air-rune': 'slayer-air-runes asks Aubury, else it walks',
+    'slayer-supplies/buy-air-rune': 'the block asks Aubury (rune-buy), else it walks',
     'slayer-supplies/buy-earth-rune': 'walks',
     'slayer-supplies/buy-water-rune': 'walks',
     'slayer-supplies/buy-fire-rune': 'walks',
@@ -78,6 +77,7 @@ const STOPS: Record<string, string> = {
 /** Not played: the purchase hangs on more than a plain view of the account shows. */
 const NOT_PLAYED: Record<string, string> = {
     'slayer-chaeldar/gear-buy': "the task's gear; slayer.test.ts has its prices at an empty shelf",
+    'slayer-chaeldar/rune-buy': 'with a task just done only; played in plans/slayer-runes.test.ts',
 };
 
 const SKILLS =

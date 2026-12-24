@@ -156,6 +156,15 @@ Mirror shield owned) and fire giants (72 coins, too few for the Brimhaven way in
 - **The swap rule in `lib/slayer/yield.ts` is right** (skip if XP - 8 x ticks < -8,700). Only Turael can swap a task. Chaeldar is the best master at every level (87k modelled; Vannaka 83k, Duradel 74k, Mazchna 48k).
 - Losses worth fixing, in ticks over 1 to 99 (rough): teleport legs walked for want of Law runes ~10k; failed phases ~8k; no potions 5-9k; walk-ins that cast nothing 1-2.5k; setting out short of food 1-1.5k and a death's risk (9.3k); pickups sent twice 1-2k; giant instead of deadly red spiders ~1.1k; no climbing boots ~0.8k.
 
+### Teleport runes (2026-12-24)
+
+From the recordings of c6fresh1, c6fresh2 and the public run up to 434,990 Slayer XP; the walk not taken is modelled by `planWay`.
+
+- **A cast saves about 170 ticks:** 79 casts 15.2k ticks, 56 casts 8.9k, 32 casts 5.3k. The block used 77, 49 and (35 by 434,990 XP) about 80 Law runes net of drops; Air 252 at most, Earth 34, Water 25, Fire 17.
+- **A trip to the Magic Guild's store** takes about 140 ticks more than going on with casts, up to 520 on foot (model); a planned one took 367, one played on a server of its own 138 up to the last rune bought. It pays 300 ticks from about 4 casts on; the plan asks for 6.
+- So the runes are bought again between two tasks once under 40% of a restock's fill is left and the rest of the block takes 6 casts more (`lib/slayer/runes.ts`). An account with 65 Law runes at 434,990 XP makes no trip.
+- On the public server the Guild had no Law rune on two of three visits. It gets one back per 300 ticks, so a shelf seen bare is left alone for 12,000 ticks and the block walks.
+
 ## Ranking (ticks saved over 1 to 99, each alone, model unless marked)
 
 | #   | Fix                                                             |                                                     Saves | State                                                                                                                                                                                                                                                                                    |
