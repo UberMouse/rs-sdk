@@ -8,7 +8,7 @@ import { TICK_STALL_MS } from '../../../lib/engine';
 import type { Sinks } from '../../../lib/task';
 import { countItemId } from '../../../lib/util';
 import { assembling } from '../../../tasks/fletching';
-import { blowing } from '../../../tasks/crafting';
+import { blowing } from '../../../tasks/crafting/glass';
 import { brewing, cleaning } from '../../../tasks/herblore';
 import { alching } from '../../../tasks/spell-items';
 import { itestTimeout, withFixtureBot } from '../harness';
