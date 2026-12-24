@@ -573,10 +573,10 @@ export const isUnlockPage = (s: BotWorldState) => /\b(can|are) now\b/i.test(dial
 /** For `dismiss`: a level-up's own pages only, the one its click opens included. */
 const levelUpPage = (s: BotWorldState, clicks: number) => isLevelUp(s) || (clicks > 0 && isUnlockPage(s));
 
-/** Took a hit (a 0 splat counts) within RECENT_HIT_TICKS. */
+/** Took a hit (a 0 splat counts) within RECENT_HIT_TICKS, and not in the life before a death: a respawn ends the fight. */
 export const recentlyHit = (s: BotWorldState): boolean => {
     const at = s.player?.combat.lastDamageTick ?? -1;
-    return at >= 0 && s.tick - at <= RECENT_HIT_TICKS;
+    return at >= 0 && s.tick - at <= RECENT_HIT_TICKS && at >= lastSystemMessage(s.gameMessages, DEATH_MESSAGE);
 };
 
 /**

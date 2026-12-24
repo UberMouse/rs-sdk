@@ -81,3 +81,10 @@ describe('what the flag is left to', () => {
         expect(isAttacked(settleCombatFlags(s))).toBe(true);
     });
 });
+
+// magread2, 2026-12-24T19-24-52: the last hit at 62, dead at 69, and the bank's open at 70 refused for a fight in Lumbridge
+test('a respawn ends the fight: only a hit taken since counts', () => {
+    const dead = world().tick(69).message('Oh dear you are dead!').tick(70);
+    const hitAt = (tick: number) => isAttacked(dead.player({ inCombat: true, lastDamageTick: tick }).build());
+    expect([hitAt(62), hitAt(70)]).toEqual([false, true]);
+});
