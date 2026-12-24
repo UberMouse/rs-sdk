@@ -44,7 +44,6 @@ import { defineTask, type Outcome, type TaskResult } from '../../lib/task';
 import { countItems, TICK_MS } from '../../lib/util';
 import chopBurnPlan from '../../plans/chop-burn';
 import prayer99 from '../../plans/prayer-99';
-import babyBluesPrayer from '../../plans/baby-blues-prayer';
 import bankTask from '../../tasks/bank';
 import combat from '../../tasks/combat';
 import waitTask from '../../tasks/wait';
@@ -1001,9 +1000,8 @@ describe('rateSkill', () => {
         const r = await sim(needs(fails));
         expect(r.events[0]).not.toHaveProperty('rateSkill');
     });
-    test('the prayer plans name Prayer', () => {
+    test('prayer-99 names Prayer', () => {
         expect(prayer99.rateSkill).toBe('Prayer');
-        expect(babyBluesPrayer.rateSkill).toBe('Prayer');
     });
 });
 

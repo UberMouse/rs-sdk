@@ -314,7 +314,6 @@ export const TRIES_DECIDED: Readonly<Record<string, Readonly<Record<string, numb
 
 /** The plans whose tries became real with the same change and that no route plays: nobody has worked out what they cost. */
 export const TRIES_OFF_ROUTE: ReadonlySet<string> = new Set([
-    'baby-blues-prayer',
     'big-chompy-bird-hunting',
     'biohazard',
     'clock-tower',
