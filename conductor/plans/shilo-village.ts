@@ -16,6 +16,7 @@ import {
     cont,
     type Count,
     dialogOpen,
+    did,
     fight,
     give,
     go,
@@ -89,8 +90,9 @@ const MOUND = [2921, 2999, 2] as const;
 const carved = nearLoc(/^Carved doors$/);
 const fissure = nearLoc(/^Fissure$/);
 const made = saidLine(/made out of bone/i);
+// Read to the end once: an eat in between closes the scroll, and the wire goes on the beads only after the crumpled one.
 const readOnce = (name: string, scroll: string, has: Count) =>
-    item(name, scroll, 'Read', [has.some, not(temple), ran(name).none, ran('leave-bank').some], {
+    item(name, scroll, 'Read', [has.some, not(temple), did(name).none, ran('leave-bank').some], {
         skip: 3,
         ch: ['Yes please'],
     });
