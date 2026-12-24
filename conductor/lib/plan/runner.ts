@@ -73,7 +73,7 @@ async function playPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanResult>
     if (refused) return finish(run, refused);
     noteFoundPrayers(run);
     // The kit before the needs: a tool left in the bank is fetched, so neither the needs nor a phase's preflight refuse it.
-    const kit = await fetchKit(run);
+    const kit = await fetchKit(run, run.first);
     if ('end' in kit) return finish(run, kit.end);
     const short = shortAtStart(run, kit.started);
     if (short) return finish(run, short);
@@ -105,6 +105,11 @@ async function playPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanResult>
             const planReads: Reads = {};
             const over = planOver(run, s, v, planReads);
             if (over) return await endPlan(run, over);
+            if (run.kitOwed) {
+                const late = await fetchKit(run, s);
+                if ('end' in late) return await endPlan(run, late.end);
+                if (late.started !== s) continue;
+            }
 
             const chosen: Selection | null =
                 unlessMet(roomFor, v) ??

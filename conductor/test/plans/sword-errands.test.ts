@@ -374,17 +374,24 @@ const bare = (s: State, by: number, hp: number, ore: boolean) =>
         n.inventory = n.inventory.filter(i => /pickaxe/i.test(i.name) || (ore && i.name === 'Blurite ore'));
     });
 
+/** `s` with the pickaxe, the ore if it is there, and three pieces of food. */
+const three = (s: State) =>
+    altered(s, 0, now => {
+        const [slot] = now.inventory.filter(i => /pickaxe/i.test(i.name));
+        now.inventory = [
+            ...now.inventory.filter(i => /pickaxe|Blurite/i.test(i.name)),
+            ...[10, 11, 12].map(n => ({ ...slot!, slot: n, id: 373, name: 'Swordfish' })),
+        ];
+    });
+
 const holds = (s: State, item: string) => s.inventory.some(i => i.name === item);
 /** The walks sent and the phases run on `timeline` and its last state for 30 ticks more. */
 const play = async (plan: typeof stallSword, timeline: State[]) => {
-    const { runs, driver } = await simulatePlan(
-        { ...plan, kit: [] },
-        {
-            timeline,
-            bank: new Map([['Iron bar', 2]]),
-            stops: [{ kind: 'ticks', ticks: timeline.length + 30 }],
-        },
-    );
+    const { runs, driver } = await simulatePlan(plan, {
+        timeline,
+        bank: new Map([['Iron bar', 2]]),
+        stops: [{ kind: 'ticks', ticks: timeline.length + 30 }],
+    });
     const walks = driver.commands.flatMap(c => (c.type === 'send' && c.action.type === 'walkTo' ? [c.action] : []));
     return { phases: runs.map(r => r.phase), walks, runs };
 };
@@ -409,7 +416,7 @@ describe('the blurite ore under attack', () => {
     test('hit to under half its Hitpoints with nothing left to eat, it makes for the ladder and stands nowhere', async () => {
         const last = states.at(-1)!;
         const falling = [calm(bare(last, 0, 30, false)), bare(last, 1, 27, false), bare(last, 2, 19, false)];
-        expect((await play(knightsSword, falling)).phases.slice(0, 2)).toEqual(['mine-blurite', 'flee-to-ladder']);
+        expect((await play(knightsSword, falling)).phases.slice(0, 2)).toEqual(['mine-blurite', 'leave-cave']);
         expect((await play(stallSword, falling)).phases.slice(0, 2)).toEqual(['mine-blurite', 'leave-cave']);
         // magread1, 20-13 to 20-18: three rests and three walks away from the ladder, then the leg failed at (2994,9574)
         const far = altered(bare(last, 0, 17, true), 0, n => Object.assign(n.player!, { worldX: 3022, worldZ: 9594 }));
@@ -428,5 +435,37 @@ describe('the blurite ore under attack', () => {
             expect(phases[0]).toBe('exit-dungeon');
             expect(walks.length).toBeGreaterThan(0);
         }
+    });
+
+    // recfix1, 2026-12-24T20-52: a restart at the rock with 3 Swordfish ended the leg on its kit, and the next one too
+    test('a restart in the cave short of the kit goes on with what it holds, attacked or not', async () => {
+        const [before, last] = [calm(three(states[0]!)), three(states.at(-1)!)];
+        expect((await play(knightsSword, [before])).phases[0]).toBe('mine-blurite');
+        expect((await play(knightsSword, [calm(last)])).phases[0]).toBe('exit-dungeon');
+        expect((await play(knightsSword, [last])).phases[0]).toBe('exit-dungeon');
+    });
+});
+
+const maxing = (w: World) => next(knightsSword, viewOf(knightsSword, w));
+const fish = (w: World, n: number) => w.inv('Swordfish', n, { id: 373 });
+const ore = (w: World) => w.inv('Blurite ore', 1, { id: 668 });
+
+const kitOver = (w: World) => knightsSword.kitUnless!(viewOf(knightsSword, w));
+
+describe('the kit of knights-sword', () => {
+    test('it leaves the cave with little left, and goes down again with its food', () => {
+        expect(maxing(fish(begun(3049, 9567, 12), 1))).toBe('mine-blurite');
+        expect(maxing(begun(3049, 9567, 25))).toBe('leave-cave');
+        expect(maxing(begun(3009, 3150, 31))).toBe('dive-food');
+        expect(maxing(fish(begun(3009, 3150, 31), 5))).toBe('dive-food');
+        // what the way there ate is no reason to turn back
+        expect(maxing(fish(begun(3009, 3150, 31), 6))).toBe('enter-dungeon');
+    });
+
+    test('is fetched for the ore, and never once that is in the pack', () => {
+        expect(kitOver(begun(3009, 3150))).toBe(false);
+        // a trip to a bank from here, and Thurgo is never asked
+        expect(kitOver(ore(begun(3009, 3150)))).toBe(true);
+        expect(maxing(ore(begun(3009, 3150)))).toBe('thurgo-ask');
     });
 });

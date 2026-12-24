@@ -459,6 +459,12 @@ export interface PlanDef {
      */
     kit?: PlanNeed[];
     /**
+     * When it holds, the kit is not fetched: what it was for is behind the bot, and the trip would cost more than ticks (the
+     * knights-sword's food, once the ore is out of the cave). Where no walk reaches a bank the plan starts with what it
+     * holds instead, and the kit is fetched between two phases, once a bank is reached.
+     */
+    kitUnless?: Predicate;
+    /**
      * The training method it runs: a method id of wiki/world/methods.ts, whose record lists this plan in its `plans`
      * (conductor/test/plans.test.ts checks both ways). `stats.ts --methods` sets its runs beside the method's floor.
      * Named only when the plan's whole run IS that method's cycle: a plan that does more (smelts or smiths what it

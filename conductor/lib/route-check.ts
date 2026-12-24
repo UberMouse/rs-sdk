@@ -165,10 +165,13 @@ export function routeCheck(
         } catch (e) {
             needsShort = [`needsUnless threw: ${errMessage(e)}`];
         }
-        const kitShort = o.shortOf(
-            o.state,
-            (def.kit ?? []).filter(k => k.optional !== true),
-        );
+        let kitShort: string[] = [];
+        try {
+            const kit = (def.kit ?? []).filter(k => k.optional !== true);
+            if (!def.kitUnless?.(view)) kitShort = o.shortOf(o.state, kit);
+        } catch (e) {
+            kitShort = [`kitUnless threw: ${errMessage(e)}`];
+        }
         const ok = Object.values(requires).every(r => r === true || r === 'bank unknown') && needsShort.length === 0;
         let untilThrew: string | undefined;
         try {

@@ -238,6 +238,20 @@ const withKit = (kit: PlanDef['kit'], planNeeds?: PlanDef['needs']) =>
         until: v => v.runs('train') > 0,
     });
 
+/** Looks on while it is underground, then trains. */
+const caved = (kitUnless?: Predicate) =>
+    definePlan({
+        name: 'test-plan',
+        phases: [phase(watch, {}, { when: v => v.z > 9000, until: v => v.z < 9000 }), phase(train, {})],
+        kit: [{ item: 'Knife' }],
+        kitUnless,
+        until: v => v.runs('train') > 0,
+    });
+
+const boom = () => {
+    throw new Error('x');
+};
+
 const ran = (r: PlanSimulation) => r.runs.map(x => x.phase);
 
 describe('kit', () => {
@@ -391,6 +405,39 @@ describe('kit', () => {
             .bank([{ name: 'Knife', count: 1 }]);
         const r = await sim(withKit(KIT), { timeline: [w.build()], react });
         expect(ran(r)).toEqual(['kit', 'train']);
+    });
+
+    describe('where no walk reaches a bank', () => {
+        const CAVE = { x: 3049, z: 9567 };
+        const inCave = world().skill('Woodcutting', 1, 0).player({ at: CAVE });
+        const outAt4 = inCave.series(8, (w, i) => (i < 4 ? w : AT_BANK.inv('Bones', 1)));
+
+        test('the plan starts without the kit and fetches it once it is out', async () => {
+            const r = await sim(caved(), { timeline: outAt4, react });
+            expect(ran(r)).toEqual(['watch', 'kit', 'train']);
+            expect(r.result.status).toBe('done');
+            // the kit is none of the plan's gains, what it picked up before is
+            expect(r.result.inventoryDelta).toEqual({ Bones: 1 });
+        });
+
+        test('it is not fetched once `kitUnless` holds, there or at the start', async () => {
+            const late = await sim(
+                caved(v => v.inv('Bones') > 0),
+                { timeline: outAt4, react },
+            );
+            expect(ran(late)).toEqual(['watch', 'train']);
+            const w = AT_BANK.inv('Bones', 1);
+            const start = await sim(
+                caved(v => v.inv('Bones') > 0),
+                { timeline: [w.build()], react },
+            );
+            expect(ran(start)).toEqual(['train']);
+        });
+
+        test('a throwing `kitUnless` ends the plan error, not a rejection', async () => {
+            const r = await sim(caved(boom), { timeline: [AT_BANK.build()], react });
+            expect(r.result).toMatchObject({ status: 'error', reason: 'plan kitUnless threw: x' });
+        });
     });
 
     test('a kit fetch that fails ends the plan with code plan-kit', async () => {

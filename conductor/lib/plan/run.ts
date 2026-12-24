@@ -219,6 +219,8 @@ export class PlanRun {
     lastPlanTick: number | null = null;
     /** Game ticks the kit fetch (a bank run outside the phase summaries) took: counted as bank time (lib/time-share.ts). */
     kitTicks = 0;
+    /** The plan started short of its kit where no walk reaches a bank: fetched once one is (kit.ts). */
+    kitOwed = false;
     /** `PlanDef.bankNeeds` not yet checked: they wait for the first sight of the open bank. */
     bankNeedsPending: boolean;
     readonly first: BotWorldState;
