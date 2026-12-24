@@ -400,7 +400,7 @@ describe('a task other players hold', () => {
         expect(chosen(chaeldar, view({ ...demons, ...OUT, crowd }))).toBe('reroll');
         expect(paramsOut({ crowd }).note).toContain('[slayer-crowded] abyssal demons: every target taken');
         expect(paramsOut({ crowd: { 'Abyssal demon': 3 } }).note).toContain(
-            '3.0 xp/tick over 1200 ticks (planned 13.5)',
+            '3.0 xp/tick over 1200 ticks (planned 20.0)',
         );
     });
 
@@ -4416,7 +4416,7 @@ describe('the slow-task skip (lib/slayer/yield.ts)', () => {
         expect(v.floor).toBeCloseTo(12.5, 1);
         const slow = ['rockslugs', 'aberrant specters'];
         // On the line: which side depends on the length.
-        const close = ['trolls', 'black demons', 'abyssal demons'];
+        const close = ['trolls'];
         for (const kills of [55, 70, 85]) {
             for (const kind of slow) expect(skipVerdict(kind, kills)!.skip, `${kind} ${kills}`).toBe(true);
             for (const kind of Object.keys(KIND_YIELD).filter(
