@@ -7,6 +7,7 @@
 // tools/bots.ts makes the accounts named UberBot<n> and lists them all.
 //
 // Behind `--` stand supervise.ts's own arguments, and behind a second one those for run-task.ts: `-- --hang 30 -- --until ticks:9`.
+// With `--script` all of them are the script's.
 //
 // `start` keeps its settings in conductor/runs/<bot>/host.json: after a reboot `start <bot>` is the whole command. The
 // gateway's port is bot.env's GATEWAY_URL. `--thread` is the Inbox thread the messages go to; `--notify` another command

@@ -9,6 +9,9 @@ export function runArgs(
     kind: '--route' | '--script' = '--route',
 ): { args: string[]; looked: boolean } {
     const more = given.filter(a => a !== '--looked');
+    // all of them are the script's own: it has one `--` before them, whether one was given or not
+    if (kind === '--script')
+        return { args: [kind, work, '--', ...more.filter(a => a !== '--')], looked: more.length < given.length };
     return {
         // the inner `--` always: run-host.sh adds `--looked` behind it
         args: [kind, work, ...more, ...(more.includes('--') ? [] : ['--'])],

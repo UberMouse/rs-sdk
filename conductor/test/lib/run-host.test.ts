@@ -7,7 +7,11 @@ const p = (bot: string, root: string, server = 'far.example') => ({ bot, root, s
 test('runArgs keeps what is for the supervisor and for the route, and never --looked', () => {
     expect(runArgs('r', [])).toEqual({ args: ['--route', 'r', '--'], looked: false });
     expect(runArgs('r', ['--hang', '30'])).toEqual({ args: ['--route', 'r', '--hang', '30', '--'], looked: false });
-    expect(runArgs('/a/s.ts', ['--', 'x'], '--script').args).toEqual(['--script', '/a/s.ts', '--', 'x']);
+    for (const given of [
+        ['--every', '70'],
+        ['--', '--every', '70'],
+    ])
+        expect(runArgs('/a/s.ts', given, '--script').args).toEqual(['--script', '/a/s.ts', '--', '--every', '70']);
     for (const given of [
         ['--looked', '--', '--until', 'ticks:9'],
         ['--', '--until', 'ticks:9', '--looked'],
