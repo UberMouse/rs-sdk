@@ -1,10 +1,12 @@
 // A test that passed need not run again while all that it depends on is the same: the version of bun, the packages and the
 // settings; of every module it loaded what runs at the top, and the functions it entered; and each file it read, folder it
-// listed and path it looked for. tools/lib/test-trace.ts writes that down while a test runs. So a merge of two branches
+// listed, path it looked for and environment variable it asked for. tools/lib/test-trace.ts writes that down while a test runs. So a merge of two branches
 // that were each tested runs only what the merge itself changed, and a change of a widely used module only the tests that
 // enter what changed in it.
 //
 // Not kept: a test that starts another program or a worker, whose reads nobody sees, and one that did not pass.
+// Not seen: the clock, chance, a server, and a new file that would be imported in place of another (`x.ts` beside
+// `x/index.ts`).
 // How it was held against what the tests really open: conductor/README.md, Tests.
 import { createHash } from 'node:crypto';
 import {
@@ -13,7 +15,6 @@ import {
     mkdirSync,
     readdirSync,
     readFileSync,
-    renameSync,
     rmSync,
     statSync,
     utimesSync,
@@ -21,18 +22,8 @@ import {
 } from 'node:fs';
 import { join, relative } from 'node:path';
 import { type Git, mainCheckout, writeWhole } from './check-store';
-import type { Module } from './functions';
-
-/** What a run of a test file looked at. Paths are relative to the checkout; one outside it is whole. */
-export interface Seen {
-    /** By module, the functions entered. */
-    modules: Record<string, string[]>;
-    /** `<how> <path>`: `file` for its content, `there` for whether it is there, `list` for the names in a folder,
-     * and `glob` for those that a pattern finds from there on, the pattern behind a zero byte; `git <arguments>` for what git answers. */
-    paths: string[];
-    /** What makes it impossible to say what it depends on. */
-    unknown?: string;
-}
+import { installedPackages } from '../typecheck';
+import { hashOf, moduleFor, type Seen } from './marks';
 
 interface Pass {
     at: string;
@@ -42,34 +33,14 @@ interface Pass {
     digest: string;
 }
 
-/** Bumped when a pass kept by an older version of these tools says less than one of today. */
-const VERSION = 1;
 /** So many answers are kept for a test: a few branches at a time. */
 const PASSES = 6;
 
 export const keptDir = (git: Git): string =>
     process.env.RS_TEST_KEPT_DIR ?? join(mainCheckout(git), '.durable-state', 'test-kept');
 
-const hashOf = (...text: (string | Buffer)[]): string => {
-    const hash = createHash('sha256');
-    for (const t of text) hash.update(t).update('\0');
-    return hash.digest('hex').slice(0, 16);
-};
-
-/** The marked module for `source`: made once for all runs, as the compiler that takes it apart is slow to load. */
-export function moduleFor(dir: string, file: string, source: string): Module {
-    const kept = join(dir, 'modules', `${hashOf(String(VERSION), file, source)}.json`);
-    if (existsSync(kept)) return JSON.parse(readFileSync(kept, 'utf8')) as Module;
-    const { moduleOf } = require('./functions') as typeof import('./functions');
-    // a function may run before its module does, when two import each other
-    const made = moduleOf(source, file, i => `(rsT||(rsT=rsTrace(${JSON.stringify(file)})))[${i}]=1`);
-    // on the first line, so that no line moves
-    made.code = `var rsT;${made.code.replace(/^#!.*/, '')}`;
-    mkdirSync(join(dir, 'modules'), { recursive: true });
-    writeFileSync(`${kept}.${process.pid}`, JSON.stringify(made));
-    renameSync(`${kept}.${process.pid}`, kept);
-    return made;
-}
+/** What watches a test is loaded before it watches: a change of it ends every pass. */
+const TRACER = ['test-trace.ts', 'marks.ts', 'functions.ts'];
 
 /** The files as they are in the checkout `root`, each looked at once. */
 export class Files {
@@ -85,8 +56,10 @@ export class Files {
     private common(): string {
         const settings = ['bun.lock', 'package.json', 'tsconfig.json', 'conductor/tsconfig.json', 'bunfig.toml'];
         return (this.base ??= hashOf(
-            String(VERSION),
+            ...TRACER.map(f => hashOf(readFileSync(join(import.meta.dir, f)))),
             Bun.version,
+            // what is installed can lag behind the lockfile
+            ...installedPackages(this.root),
             ...settings.map(f => this.look(`file ${f}`)),
             ...['server/webclient/bun.lock', 'server/webclient/tsconfig.json'].map(f => this.look(`file ${f}`)),
             // plain JavaScript that no trace sees load
@@ -109,6 +82,7 @@ export class Files {
 
     private lookNow(what: string): string {
         const how = what.slice(0, what.indexOf(' '));
+        if (how === 'env') return hashOf(process.env[what.slice(4)] ?? '-');
         if (how === 'git')
             return hashOf(Bun.spawnSync(['git', ...what.slice(4).split('\0')], { cwd: this.root }).stdout.toString());
         const [given, pattern] = what.slice(how.length + 1).split('\0') as [string, string?];

@@ -7,7 +7,7 @@ import * as fs from 'node:fs';
 import * as promises from 'node:fs/promises';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { moduleFor, type Seen } from './kept';
+import { moduleFor, type Seen } from './marks';
 
 const ROOT = process.env.RS_TRACE_ROOT!;
 const OUT = process.env.RS_TRACE_OUT!;
@@ -28,7 +28,7 @@ function note(how: 'file' | 'there' | 'list' | 'glob', given: unknown, pattern =
     const path = resolve(given instanceof URL ? fileURLToPath(given) : String(given));
     const own = relative(ROOT, path);
     const outside = own.startsWith('..') || isAbsolute(own);
-    if (PACKAGES.test(path) || path === OUT || (outside && OTHERS.test(path))) return;
+    if (PACKAGES.test(path) || path === OUT || path.startsWith(DIR) || (outside && OTHERS.test(path))) return;
     if (own === '.git' || own.startsWith('.git/')) unknown ??= 'reads .git';
     paths.add(`${how} ${outside ? path : own}${pattern && `\0${pattern}`}`);
 }
@@ -52,7 +52,7 @@ plugin({
             if (
                 file.startsWith('..') ||
                 loader !== 'ts' ||
-                /\.test\.ts$|^conductor\/tools\/lib\/(functions|kept|check-store)\.ts$/.test(file)
+                /\.test\.ts$|^conductor\/tools\/lib\/(functions|marks)\.ts$/.test(file)
             ) {
                 note('file', path);
                 return { contents, loader };
@@ -105,6 +105,21 @@ for (const name of ['file', 'mmap']) {
 /** What git says of the game's content (wiki/world/content-hash.ts) is asked again later, as a file is read again. */
 const isContentQuery = (args: unknown): args is string[] =>
     Array.isArray(args) && args[0] === 'git' && args.at(-2) === '--' && args.at(-1) === 'server/content';
+const env = new Proxy(process.env, {
+    get(real, name) {
+        if (typeof name === 'string') paths.add(`env ${name}`);
+        return Reflect.get(real, name) as unknown;
+    },
+    has(real, name) {
+        if (typeof name === 'string') paths.add(`env ${name}`);
+        return Reflect.has(real, name);
+    },
+    ownKeys(real) {
+        unknown ??= 'the whole environment';
+        return Reflect.ownKeys(real);
+    },
+});
+Object.defineProperty(process, 'env', { configurable: true, writable: true, value: env });
 // node:child_process goes through these too
 for (const name of ['spawn', 'spawnSync', 'build', '$']) {
     const real = bun[name] as Any;

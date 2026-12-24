@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { cwdOf } from './check';
 import { stamp } from './check-store';
-import type { Seen } from './kept';
+import type { Seen } from './marks';
 import { writeFigures } from './test-shards';
 
 /** What one test process did. */

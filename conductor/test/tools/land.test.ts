@@ -64,6 +64,8 @@ const OUTSIDE = {
     RS_ONETEST_HELD: '',
     KX_BUILD_SLOT_HELD: '',
     RS_ONETEST_DIR: join(box, 'q'),
+    // a machine with room, whatever this one has
+    RS_ONETEST_PROC: join(box, 'proc'),
     PATH: `${bin}:${process.env.PATH}`,
 };
 const VERDICT = ['--objective', 'thing', '--verdict', 'read, fine'];
@@ -71,6 +73,9 @@ const VERDICT = ['--objective', 'thing', '--verdict', 'read, fine'];
 beforeAll(() => {
     mkdirSync(home);
     mkdirSync(bin);
+    mkdirSync(join(box, 'proc'));
+    writeFileSync(join(box, 'proc', 'meminfo'), `MemAvailable: ${20_000 * 1024} kB\n`);
+    writeFileSync(join(box, 'proc', 'stat'), 'cpu 1 1 1 1000000 1 1 1\n');
     writeFileSync(join(bin, 'kx-build-slot'), '#!/bin/sh\nwhile [ "$1" != -- ]; do shift; done; shift; exec "$@"\n', {
         mode: 0o755,
     });

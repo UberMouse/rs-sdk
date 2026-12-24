@@ -3,7 +3,8 @@ import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { Files, keepPass, passedAt, sampleOf, type Seen } from '../../../tools/lib/kept';
+import { Files, keepPass, passedAt, sampleOf } from '../../../tools/lib/kept';
+import type { Seen } from '../../../tools/lib/marks';
 
 const base = mkdtempSync(join(tmpdir(), 'rs-kept-'));
 const root = join(base, 'checkout');
@@ -25,6 +26,7 @@ test('t', () => {
     expect(readFileSync(at('data/read.txt'), 'utf8')).toBe('r');
     expect(existsSync(at('data/absent.txt'))).toBe(false);
     expect(fs.readdirSync(at('data/listed')).length).toBe(1);
+    expect(process.env.RS_KEPT_ASKED).toBeUndefined();
     expect([...new Glob('**/*.g').scanSync(at('data'))].length).toBe(1);
 });`,
     'conductor/lib/lib.ts': `import { deep } from './deep';
@@ -125,13 +127,38 @@ test.each<[string, string, string | undefined]>([
     expect(holdsWith(file, text)).toBe(false);
 });
 
+test.each(['RS_KEPT_ASKED', 'RS_KEPT_OTHER'])('the environment: %s', name => {
+    process.env[name] = 'x';
+    expect(holds()).toBe(name === 'RS_KEPT_OTHER');
+    delete process.env[name];
+    expect(holds()).toBe(true);
+});
+
+test('another version of a package, whatever the lockfile says', () => {
+    put('node_modules/some/package.json', '{ "version": "1.0.0" }');
+    expect(holds()).toBe(false);
+    rmSync(join(root, 'node_modules'), { recursive: true });
+    expect(holds()).toBe(true);
+});
+
+test('the tracer loads nothing of this repository but what counts into every pass', () => {
+    const tools = join(import.meta.dir, '../../../tools/lib');
+    const own = (file: string): string[] =>
+        new Bun.Transpiler({ loader: 'ts' })
+            .scanImports(readFileSync(join(tools, file), 'utf8'))
+            .map(i => i.path)
+            .filter(p => p.startsWith('.'));
+    expect(['test-trace.ts', 'marks.ts', 'functions.ts'].map(own)).toEqual([['./marks'], ['./functions'], []]);
+});
+
 test('a test that starts a program is not kept: nobody saw what that read', () => {
     put(
         'conductor/test/spawns.test.ts',
         `import { test } from 'bun:test'; import { spawnSync } from 'node:child_process'; test('t', () => void spawnSync('true'));`,
     );
     const { code, seen } = trace('conductor/test/spawns.test.ts');
-    expect([code, seen.unknown]).toEqual([0, 'Bun.spawnSync']);
+    expect(code).toBe(0);
+    expect(seen.unknown).toBeDefined();
     const files = new Files(root, dir);
     keepPass(files, 'conductor/test/spawns.test.ts', 'then', seen);
     expect(passedAt(files, 'conductor/test/spawns.test.ts')).toBeUndefined();
