@@ -1,7 +1,7 @@
 // The accounts of one real route run (fixtures/routes/ironman-chain.json.gz, c6fresh2 of 2026-12-23) as route views, and what
 // can befall them between two phases: a restart, a death, a thing worn, banked or lost.
 import { readFileSync } from 'node:fs';
-import { routeView } from '../lib/route';
+import { routeView } from '../lib/route-view';
 import type { PlanView } from '../lib/plan';
 import { levelForXp } from '../lib/xp';
 import type { BotWorldState } from '../../sdk/types';
@@ -9,7 +9,7 @@ import { configName, objInfo } from '../lib/packs';
 import { world } from './world';
 
 /** An item (its place in Chain.items) and how many, one entry a slot. */
-export type Packed = [item: number, count: number];
+type Packed = [item: number, count: number];
 export interface ChainAccount<Item = Packed> {
     when: string;
     /** The plan that was about to run its next phase: the leg's, or a prep's. */

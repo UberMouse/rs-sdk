@@ -3,10 +3,12 @@
 // useItemOnLoc's own evidence (an animation, a changed inventory) is not enough. This revision (289)
 // has no cook-all menu: the engine's attempt_cook_item cooks exactly one item per use.
 import type { BotWorldState, NearbyLoc } from '../../sdk/types';
-import { type Op, send, wait } from '../core/op';
+import { type Op, wait } from '../core/op';
 import { countItems, findSkill, TICK_MS } from '../lib/util';
 import type { ActionContext, Failure } from './context';
-import { CANT_REACH, dialogSince, messageCursor, messageSince } from './messages';
+import { cantReach, messageCursor, refusalSince } from './messages';
+import { trySend } from './send';
+import { useOnLocAction } from './use';
 
 /** Wait for one cook: a walk up to the source (the client's own pathing), the arrival delay and the cook's delay. */
 const COOK_WAIT_MS = 12_000;
@@ -47,38 +49,30 @@ export function* cook(ctx: ActionContext, raw: RegExp, source: NearbyLoc): Op<Co
     const rawBefore = countItems(s, raw);
     const xpBefore = xpOf(s);
     const cursor = messageCursor(s);
-    const said = (st: BotWorldState, pattern: RegExp) =>
-        messageSince(st, cursor, pattern) ?? dialogSince(st, cursor, pattern);
 
-    const sent = yield* send({
-        type: 'useItemOnLoc',
-        itemSlot: item.slot,
-        x: source.x,
-        z: source.z,
-        locId: source.id,
+    const sent = yield* trySend({
+        ...useOnLocAction(item, source),
         reason: `cook ${item.name} on ${source.name}`,
     });
-    if (!sent.success) return { ok: false, reason: 'send-failed', message: sent.message };
+    if (!sent.ok) return sent;
     const refusal = (st: BotWorldState) =>
-        said(st, TOO_LOW) ?? said(st, MEMBERS) ?? said(st, CANT_COOK) ?? said(st, NOT_ALLOWED);
-    const w = yield* wait(
-        `cook ${item.name}`,
-        st => countItems(st, raw) < rawBefore || !!refusal(st) || !!messageSince(st, cursor, CANT_REACH),
-        COOK_WAIT_TICKS,
-    );
+        refusalSince(st, cursor, [
+            { reason: 'level-too-low', pattern: TOO_LOW, dialogs: true },
+            { reason: 'members', pattern: MEMBERS, dialogs: true },
+            { reason: 'cant-cook', pattern: CANT_COOK, dialogs: true },
+            { reason: 'not-allowed', pattern: NOT_ALLOWED, dialogs: true },
+            cantReach(source.name),
+        ]);
+    const w = yield* wait(`cook ${item.name}`, st => countItems(st, raw) < rawBefore || !!refusal(st), COOK_WAIT_TICKS);
     if (countItems(w.state, raw) < rawBefore) {
         const xpGained = xpOf(w.state) - xpBefore;
         return { ok: true, burnt: xpGained <= 0, xpGained: Math.max(0, xpGained) };
     }
-    const tooLow = said(w.state, TOO_LOW);
-    if (tooLow) return { ok: false, reason: 'level-too-low', message: tooLow };
-    const members = said(w.state, MEMBERS);
-    if (members) return { ok: false, reason: 'members', message: members };
-    const cant = said(w.state, CANT_COOK);
-    if (cant) return { ok: false, reason: 'cant-cook', message: cant };
-    const denied = said(w.state, NOT_ALLOWED);
-    if (denied) return { ok: false, reason: 'not-allowed', message: denied };
-    if (messageSince(w.state, cursor, CANT_REACH))
-        return { ok: false, reason: 'cant-reach', message: `Cannot reach ${source.name}` };
-    return { ok: false, reason: 'timeout', message: `Timed out cooking ${item.name} on ${source.name}` };
+    return (
+        refusal(w.state) ?? {
+            ok: false,
+            reason: 'timeout',
+            message: `Timed out cooking ${item.name} on ${source.name}`,
+        }
+    );
 }

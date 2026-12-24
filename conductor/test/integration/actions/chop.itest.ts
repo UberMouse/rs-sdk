@@ -2,12 +2,9 @@ import { expect, test } from 'bun:test';
 import { Items } from '../../../../sdk/test/utils/save-generator';
 import type { BotWorldState } from '../../../../sdk/types';
 import { CHOP_OPTION, CHOP_WAIT_TICKS, chop } from '../../../actions/chop';
-import { LiveDriver } from '../../../core/drivers/live';
-import { interpret } from '../../../core/interpret';
-import { TICK_STALL_MS } from '../../../lib/engine';
-import type { Sinks } from '../../../lib/task';
 import { countItems, TICK_MS } from '../../../lib/util';
 import { itestTimeout, withFixtureBot } from '../harness';
+import { runLive } from './live';
 
 // Normal trees north of Lumbridge castle, as captured in conductor/test/fixtures/lumbridge.json. None
 // is in the woodcutting smoke test's grove ((3195,3220) radius 12) and no other test chops, so only an
@@ -22,7 +19,6 @@ const SPAWN = { x: 3220, z: 3228 };
 /** A felled normal tree respawns within 80s (wiki/skills/woodcutting.md). */
 const RESPAWN_WAIT_MS = 90_000;
 const LOGS = /^logs$/i;
-const SINKS: Sinks = { event: () => {}, print: () => {}, screenshot: async () => null };
 
 const standing = (s: BotWorldState) =>
     s.nearbyLocs
@@ -41,13 +37,8 @@ test(
                 const tree = standing(ready)[0]!;
                 expect(countItems(ready, LOGS)).toBe(0);
 
-                const driver = new LiveDriver(sdk, SINKS, TICK_STALL_MS);
-                try {
-                    const r = await interpret(chop(driver, tree, LOGS), { driver });
-                    expect(r, `chop at (${tree.x},${tree.z})`).toEqual({ kind: 'returned', value: { ok: true } });
-                } finally {
-                    driver.close();
-                }
+                const r = await runLive(sdk, ctx => chop(ctx, tree, LOGS));
+                expect(r, `chop at (${tree.x},${tree.z})`).toEqual({ ok: true });
                 expect(countItems(sdk.getState()!, LOGS)).toBe(1);
             },
         );

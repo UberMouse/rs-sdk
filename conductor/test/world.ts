@@ -9,22 +9,26 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PLAYER_TARGET_OFFSET } from '../lib/interrupts';
 import { QUESTS } from '../lib/quests';
+import { xpForLevel } from '../lib/xp';
+import { SKILLS } from '../../wiki/world/model/server';
 import { Items } from '../../sdk/test/utils/save-generator';
 import type { BotWorldState, CombatStyleOption, DialogOption, GroundItem, NearbyLoc, NearbyNpc } from '../../sdk/types';
 
 export const LUMBRIDGE = { x: 3222, z: 3218 };
 
 /** The unarmed combat tab, as conductor/test/fixtures/lumbridge.json captured it. */
-export const UNARMED_STYLES: CombatStyleOption[] = [
+const UNARMED_STYLES: CombatStyleOption[] = [
     { index: 0, name: 'Punch', type: 'Accurate', trainsSkills: ['Attack'], damageType: 'Crush' },
     { index: 1, name: 'Kick', type: 'Aggressive', trainsSkills: ['Strength'], damageType: 'Crush' },
     { index: 2, name: 'Block', type: 'Defensive', trainsSkills: ['Defence'], damageType: 'Crush' },
 ];
+/** As the client names them. */
+const SKILL_NAMES = SKILLS.map(s => s[0]!.toUpperCase() + s.slice(1));
 const INVENTORY_SLOTS = 28;
 /** The bank_main interface (server/content/pack/interface.pack). */
 export const BANK_INTERFACE = 5292;
 /** The shop_template interface (server/content/pack/interface.pack). */
-export const SHOP_INTERFACE = 3824;
+const SHOP_INTERFACE = 3824;
 
 /** The tile distance the client publishes (Chebyshev: a diagonal neighbour is 1). */
 const tiles = (a: { x: number; z: number }, b: { x: number; z: number }) =>
@@ -88,7 +92,7 @@ const FOOD = /^(shrimps|bread|trout|salmon|lobster|swordfish|cooked .*)$/i;
 export const stackable = (name: string) =>
     /^(coins|.* rune|.* arrow|.* arrows|.* arrowtips|arrow shafts?|feathers?|nails)$/i.test(name);
 
-export interface ItemOptions {
+interface ItemOptions {
     /** Item id; default looked up by name in the save generator's `Items`. */
     id?: number;
     /** Right-click options; default "Eat" for food and "Wield" for axes. */
@@ -116,7 +120,10 @@ function itemId(name: string, id: number | undefined): number {
     return found;
 }
 
-export interface EntityOptions {
+/** The id an item is known by, or else one made up of its name. */
+const anyId = (name: string): number => ITEM_IDS.get(name.toLowerCase()) ?? entityId(name, undefined);
+
+interface EntityOptions {
     id?: number;
     /** Right-click option texts, in order. */
     options?: string[];
@@ -139,8 +146,17 @@ export interface NpcOptions extends EntityOptions {
     attacking?: boolean;
 }
 
-export interface LocOptions extends EntityOptions {
+interface LocOptions extends EntityOptions {
     level?: number;
+}
+
+/** A deep copy of plain data; `structuredClone` takes eight times as long, and a played world is copied every tick. */
+function copy<T>(value: T): T {
+    if (Array.isArray(value)) return value.map(copy) as T;
+    if (value === null || typeof value !== 'object') return value;
+    const out: Record<string, unknown> = {};
+    for (const [key, of] of Object.entries(value)) out[key] = copy(of);
+    return out as T;
 }
 
 const withIndex = (options: string[]) => options.map((text, i) => ({ text, opIndex: i + 1 }));
@@ -151,11 +167,11 @@ export class World {
 
     static of(base?: BotWorldState | string): World {
         if (base === undefined) return new World(bareState());
-        return new World(typeof base === 'string' ? loadFixture(base) : structuredClone(base));
+        return new World(typeof base === 'string' ? loadFixture(base) : copy(base));
     }
 
     build(): BotWorldState {
-        return structuredClone(this.s);
+        return copy(this.s);
     }
 
     /** States for ticks `tick..tick+n-1`; `edit` varies each (i is 0-based). */
@@ -240,6 +256,14 @@ export class World {
             optionsWithIndex: options,
         }));
         return this.withInventory([...kept, ...added].map((item, slot) => ({ ...item, slot })));
+    }
+
+    /** The inventory holds these, by name and count, as `inv` puts them in; a name without a known id gets one of its own. */
+    pack(items: Record<string, number>): World {
+        return Object.entries(items).reduce(
+            (w, [name, count]) => w.inv(name, count, { id: anyId(name) }),
+            this as World,
+        );
     }
 
     /** Sets the inventory, and with a shop open the stock it lists as sellable (see `shop`). */
@@ -404,6 +428,12 @@ export class World {
         const had = this.s.skills.find(k => k.name === name);
         const next = { name, level, baseLevel: level, experience: xp ?? had?.experience ?? 0 };
         return this.with({ skills: had ? this.s.skills.map(k => (k === had ? next : k)) : [...this.s.skills, next] });
+    }
+
+    /** Skills by name at these levels, with the XP each starts at; with `rest`, every other skill at that. */
+    levels(levels: Record<string, number>, rest?: number): World {
+        const all = rest === undefined ? levels : { ...Object.fromEntries(SKILL_NAMES.map(s => [s, rest])), ...levels };
+        return Object.entries(all).reduce((w, [name, level]) => w.skill(name, level, xpForLevel(level)), this as World);
     }
 
     /** Whether the client reports auto-retaliate on; a bare state leaves it unreported. */

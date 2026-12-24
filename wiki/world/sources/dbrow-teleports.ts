@@ -19,7 +19,8 @@ import type { ConnectorCollision } from './connectors';
 import type { DbRow } from './dbrows';
 import type { CrossingDerivation, Miss, OffLand } from './crossing-misses';
 import { coordTile, isCoordLiteral } from './runescript';
-import { triggerConfigs, triggerKey } from './gate-scan';
+import { triggerConfigs } from './gate-curation';
+import { triggerKey } from './gate-types';
 import type { Trigger } from './triggers';
 
 /** A loc trigger that teleports to a coord drawn from its dbrow (the header comment). */

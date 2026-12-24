@@ -1,35 +1,11 @@
 import { expect, test } from 'bun:test';
 import type { BotSDK } from '../../../../sdk/index';
-import type { ActionResult, BotAction } from '../../../../sdk/types';
-import { WALK_MAX_TICKS, type WalkResult, walkTo } from '../../../actions/walk';
-import { LiveDriver } from '../../../core/drivers/live';
-import { interpret } from '../../../core/interpret';
-import { TICK_STALL_MS } from '../../../lib/engine';
-import type { Sinks } from '../../../lib/task';
+import { WALK_MAX_TICKS, type WalkResult } from '../../../actions/walk';
 import { TICK_MS } from '../../../lib/util';
 import { itestTimeout, withFixtureBot } from '../harness';
+import { walkOnce } from './live';
 
-const SINKS: Sinks = { event: () => {}, print: () => {}, screenshot: async () => null };
-
-/** A live driver that keeps the reason of every send. */
-class Recording extends LiveDriver {
-    readonly sent: string[] = [];
-    override async send(a: BotAction): Promise<ActionResult> {
-        this.sent.push(a.reason);
-        return super.send(a);
-    }
-}
-
-async function walk(sdk: BotSDK, x: number, z: number, level: number) {
-    const driver = new Recording(sdk, SINKS, TICK_STALL_MS);
-    try {
-        const r = await interpret(walkTo(driver, x, z, 1, { level }), { driver });
-        if (r.kind !== 'returned') throw new Error(`walk did not return: ${JSON.stringify(r)}`);
-        return { result: r.value as WalkResult, sent: driver.sent };
-    } finally {
-        driver.close();
-    }
-}
+const walk = (sdk: BotSDK, x: number, z: number, level: number) => walkOnce(sdk, { x, z }, 1, { level });
 
 const here = (sdk: BotSDK) => {
     const p = sdk.getState()!.player!;

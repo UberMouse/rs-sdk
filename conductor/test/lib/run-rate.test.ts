@@ -1,7 +1,8 @@
+import { type LogEvent, parseEvents } from '../../lib/run-logs';
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { check, parseNdjson, SIGNALS, type Finding, type LogEvent } from '../../lib/run-watchdog';
+import { check, SIGNALS, type Finding } from '../../lib/run-watchdog';
 import { CROWDED_TILES, playersNear, RATE_MIN_PCT, RATE_WINDOW_TICKS, rateFindings } from '../../lib/run-rate';
 import { methodRateOf } from '../../lib/method-rate';
 
@@ -9,7 +10,7 @@ import { methodRateOf } from '../../lib/method-rate';
 // the first 4,500 game ticks (Conductor4w3 stood 2-6 tiles away; the log has no `players` field, so each event carries
 // the nearest players of the tick log at its tick) and 4,500 ticks from tick 48,100, after the worker left.
 const DIR = join(import.meta.dir, '../fixtures/watchdog-rate');
-const load = (name: string) => parseNdjson(readFileSync(join(DIR, name), 'utf8'));
+const load = (name: string) => parseEvents(readFileSync(join(DIR, name), 'utf8'));
 const crowded = load('combat-crowded.ndjson');
 const alone = load('combat-alone.ndjson');
 

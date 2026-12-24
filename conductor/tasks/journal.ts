@@ -7,7 +7,7 @@ import { JOURNAL_INTERFACE, journalOf, journalReadBlocker } from '../lib/journal
 import { journalTitle, QUESTS, questIdByJournalTitle } from '../lib/quests';
 import { patternParam } from '../lib/spot';
 import { defineTask } from '../lib/task';
-import { stuckWindowMs } from '../lib/watchdog';
+import { stuckWindowMs } from '../lib/stuck-window';
 
 /** Ticks the journal gets to open after the first click; then one more click and as long again. */
 export const JOURNAL_OPEN_TICKS = 5;

@@ -5,10 +5,12 @@
 // delivery address: inside Handelmort Mansion (2638,3321). The mansion's combination door (2634,3323) takes the fixed word
 // KURT (combolock task); the stairs (2631,3322) are trapped unless Investigated first (Thieving 21), then Climb-up; the
 // chest upstairs (2638,3324, level 1) is Opened then Searched for the totem; Kangai Mau takes it (ship back first).
+import { heldId } from '@conductor/plans/lib/quest-facts';
 import {
     all,
     begun,
     type Cond,
+    did,
     floor,
     go,
     not,
@@ -17,7 +19,6 @@ import {
     posX,
     posZ,
     questSteps,
-    did,
     ran,
     stage,
     stairs,
@@ -27,14 +28,13 @@ import {
     use,
     who,
 } from '@conductor/plans/lib/quest-steps';
-import { hasId } from '@conductor/plans/lib/view';
 import combolock from '@conductor/tasks/combolock';
 
 const ID = 'totem';
 const TOTEM = 1857;
 const LABEL = 1858;
-const totem: Cond = v => hasId(v, TOTEM);
-const label: Cond = v => hasId(v, LABEL);
+const totem = heldId(TOTEM);
+const label = heldId(LABEL);
 const brimhaven = posX.ge(2740);
 const ardougne = posX.lt(2740);
 const mansionX = [posX.ge(2625), posX.le(2645)];
@@ -55,13 +55,13 @@ export default questSteps(ID, {
         'Tribal Totem: Kangai Mau, ship to Ardougne, RPDT crate label swapped, Cromperty teleport into Handelmort Mansion, KURT door, trapped stairs searched, chest, ship back, Kangai Mau.',
     fails: { retry: 3 },
     // The quest tab, the totem and its label, and the side of the sea or the mansion floor the bot is on.
-    progress: v =>
-        [
-            v.quest(ID),
-            label(v) ? 'label' : '',
-            totem(v) ? 'totem' : '',
-            inMansion(v) ? 'mansion' : upstairs(v) ? 'upstairs' : brimhaven(v) ? 'brimhaven' : 'ardougne',
-        ].join('|'),
+    flags: {
+        label,
+        totem,
+        mansion: inMansion,
+        upstairs,
+        brimhaven,
+    },
     steps: [
         talk('finish', KANGAI, [totem, brimhaven, floor(0)], { retry: 4 }),
         gangplank('disembark-brimhaven', 2774, 3234, [onDeck, brimhaven]),

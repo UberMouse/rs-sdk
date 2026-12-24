@@ -4,9 +4,10 @@
 // middle of a leg goes on with it. The count here is never lowered. It may be too high (a packet that never landed). What
 // others sold to the shelf before a purchase landed is added once it has (lib/shop-audit.ts); until then, and after a
 // restart until the server has answered, what it may come to is held back.
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { REPO_ROOT } from './env';
+import { replaceFile } from './kept-file';
 import { errMessage } from './util';
 
 /** What may be saved on one item in one visit to a shop, while the server's sum is known and while it is not. */
@@ -107,12 +108,6 @@ function accountIn(file: LedgerFile, server: string): Account {
     return a;
 }
 
-function writeFile(path: string, file: LedgerFile): void {
-    mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(`${path}.tmp`, `${JSON.stringify(file)}\n`);
-    renameSync(`${path}.tmp`, path);
-}
-
 /**
  * Goes on with what earlier processes counted. From a ledger that cannot be read on, nothing may be saved. `noStatus`: the
  * account need not be an Iron Man.
@@ -153,7 +148,7 @@ export function dropShopLedger(path: string, server: string, warn: (line: string
         const file = readFile(path);
         if (!(server in file)) return;
         delete file[server];
-        writeFile(path, file);
+        replaceFile(path, `${JSON.stringify(file)}\n`);
     } catch (e) {
         warn(`${path} not cleared: ${errMessage(e)}`);
     }
@@ -225,7 +220,7 @@ function keep(): void {
     const file = readFile(disk.path);
     const there = accountIn(file, disk.server);
     account = { ...account, sum: Math.max(account.sum, there.sum) };
-    writeFile(disk.path, { ...file, [disk.server]: account });
+    replaceFile(disk.path, `${JSON.stringify({ ...file, [disk.server]: account })}\n`);
 }
 /** The same where nothing waits for it. */
 function keepOrWarn(): boolean {

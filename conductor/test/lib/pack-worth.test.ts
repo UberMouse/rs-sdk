@@ -5,7 +5,9 @@ import { FIRE_RUNES_AHEAD, givenUp, junk, leastPiles, worthOfOne } from '../../l
 import type { PlanDef, PlanView } from '../../lib/plan';
 import { spareSlot } from '../../lib/plan/room';
 import type { PlanRun } from '../../lib/plan/run';
-import { coinsAhead, type LegSpec, routeView, taskLegPlan } from '../../lib/route';
+import { type LegSpec, taskLegPlan } from '../../lib/route';
+import { coinsAhead } from '../../lib/route-coins';
+import { routeView } from '../../lib/route-view';
 import { loadRoutePlans } from '../../lib/run-cli';
 import { KEEP } from '../../lib/slayer/rules';
 import { SLAYER_LOOT } from '../../lib/slayer/spots';

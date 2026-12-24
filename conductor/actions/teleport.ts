@@ -8,11 +8,12 @@
 // Evidence is Magic XP gained AND the bot standing within TELEPORT_TOLERANCE of the spell's destination
 // (map_findsquare puts it within 2 tiles of `tele_coord`); the server's refusal messages are read as the
 // reason, level and runes included. castWhenFree repeats the click, but only while no law rune has gone.
-import type { BotWorldState } from '../../sdk/types';
-import { type Op, send, wait } from '../core/op';
+import type { BotAction, BotWorldState } from '../../sdk/types';
+import { type Op, wait } from '../core/op';
 import { chebyshev, countItems, findSkill, TICK_MS } from '../lib/util';
 import type { ActionContext, Failure } from './context';
-import { dialogSince, messageCursor, messageSince } from './messages';
+import { LOW_LEVEL, messageCursor, NO_RUNES, refusalSince } from './messages';
+import { trySend } from './send';
 
 /** Ticks to wait for the jump after the click: the cast animation, p_delay(1) and p_delay(0) take about 3. */
 export const TELEPORT_WAIT_TICKS = Math.ceil(4000 / TICK_MS);
@@ -133,8 +134,6 @@ export function atDestination(state: BotWorldState, spell: TeleportSpell): boole
     return chebyshev({ x: p.worldX, z: p.worldZ }, spell.dest) <= TELEPORT_TOLERANCE;
 }
 
-const NO_RUNES = /do not have enough|don't have enough/i;
-const LOW_LEVEL = /magic level is not high enough/i;
 const WILDERNESS = /mysterious force blocks your teleport/i;
 /**
  * teleport.rs2's quest gates ("You must have completed Plague City ...", "You need to have completed the Watchtower
@@ -158,21 +157,23 @@ export type TeleportResult =
 
 const magicXp = (s: BotWorldState) => findSkill(s, 'Magic')?.experience ?? 0;
 
-/** The server's refusal of a cast made at `cursor`, as a message or a dialog page; null when there is none. */
-function refusalSince(
-    s: BotWorldState,
-    cursor: number,
-): Failure<'level' | 'not-learnt' | 'no-runes' | 'wilderness' | 'refused'> | null {
-    const said = [
-        ['no-runes', messageSince(s, cursor, NO_RUNES)],
-        ['level', messageSince(s, cursor, LOW_LEVEL)],
-        ['not-learnt', messageSince(s, cursor, NOT_LEARNT)],
-        ['wilderness', messageSince(s, cursor, WILDERNESS)],
-        ['refused', messageSince(s, cursor, REFUSED) ?? dialogSince(s, cursor, REFUSED_DIALOG)],
-    ] as const;
-    for (const [reason, message] of said) if (message) return { ok: false, reason, message };
-    return null;
-}
+/** The server's refusal of a cast made at `cursor`; null when there is none. */
+const castRefusal = (s: BotWorldState, cursor: number) =>
+    refusalSince(s, cursor, [
+        { reason: 'no-runes', pattern: NO_RUNES },
+        { reason: 'level', pattern: LOW_LEVEL },
+        { reason: 'not-learnt', pattern: NOT_LEARNT },
+        { reason: 'wilderness', pattern: WILDERNESS },
+        { reason: 'refused', pattern: REFUSED },
+        { reason: 'refused', pattern: REFUSED_DIALOG, dialogs: 'only' },
+    ]);
+
+/** The cast's click. */
+const castAction = (spell: TeleportSpell): BotAction => ({
+    type: 'clickComponent',
+    componentId: spell.component,
+    reason: `cast ${spell.name}`,
+});
 
 /**
  * Casts `spell` once and waits until the bot stands at its destination with the Magic XP paid.
@@ -185,21 +186,17 @@ export function* castTeleport(ctx: ActionContext, spell: TeleportSpell): Op<Tele
     const cursor = messageCursor(before);
     const xp0 = magicXp(before);
 
-    const sent = yield* send({
-        type: 'clickComponent',
-        componentId: spell.component,
-        reason: `cast ${spell.name}`,
-    });
-    if (!sent.success) return { ok: false, reason: 'send-failed', message: sent.message };
+    const sent = yield* trySend(castAction(spell));
+    if (!sent.ok) return sent;
 
     const w = yield* wait(
         `cast ${spell.name}`,
-        s => (magicXp(s) > xp0 && atDestination(s, spell)) || !!refusalSince(s, cursor),
+        s => (magicXp(s) > xp0 && atDestination(s, spell)) || !!castRefusal(s, cursor),
         TELEPORT_WAIT_TICKS,
     );
     const gained = magicXp(w.state) - xp0;
     if (gained > 0 && atDestination(w.state, spell)) return { ok: true, xpGained: gained };
-    const no = refusalSince(w.state, cursor);
+    const no = castRefusal(w.state, cursor);
     if (no) return no;
     return {
         ok: false,
@@ -236,15 +233,11 @@ export function* castWhenFree(
     const laws = countItems(s, LAW_RUNE);
     const xp0 = magicXp(s);
     for (let i = 0; i < clicks && countItems(s, LAW_RUNE) >= laws; i++) {
-        const no = refusalSince(s, cursor);
+        const no = castRefusal(s, cursor);
         if (no) return no;
         if (i > 0 && stop?.(s)) break;
-        const sent = yield* send({
-            type: 'clickComponent',
-            componentId: spell.component,
-            reason: `cast ${spell.name}`,
-        });
-        if (!sent.success) return { ok: false, reason: 'send-failed', message: sent.message };
+        const sent = yield* trySend(castAction(spell));
+        if (!sent.ok) return sent;
         s = (yield* wait(`cast ${spell.name}`, () => false, 1)).state;
     }
     if (countItems(s, LAW_RUNE) < laws) {
@@ -252,7 +245,7 @@ export function* castWhenFree(
         if (w.kind === 'met') return { ok: true, xpGained: magicXp(w.state) - xp0 };
     }
     return (
-        refusalSince(s, cursor) ?? {
+        castRefusal(s, cursor) ?? {
             ok: false,
             reason: 'no-teleport',
             message: `${spell.name} did not take the bot away`,

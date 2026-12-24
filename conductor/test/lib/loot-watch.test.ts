@@ -1,3 +1,4 @@
+import type { LogEvent } from '../../lib/run-logs';
 import { describe, expect, test } from 'bun:test';
 import { appendFileSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -16,7 +17,7 @@ import {
     type LootSamples,
     type NearLoot,
 } from '../../lib/loot-watch';
-import { check, SIGNALS, type LogEvent } from '../../lib/run-watchdog';
+import { check, SIGNALS } from '../../lib/run-watchdog';
 
 const BEAD: NearLoot = { name: 'Yellow bead', x: 3003, z: 3301 };
 const T0 = 1_000_000;

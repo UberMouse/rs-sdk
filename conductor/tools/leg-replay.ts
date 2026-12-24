@@ -38,7 +38,7 @@ import {
     totals,
 } from './lib/leg-replay';
 import { REPO_ROOT } from '../lib/env';
-import type { RouteResult } from '../lib/route';
+import type { RouteResult } from '../lib/route-result';
 import { loadRoute, ROUTES_DIR, runsDir } from '../lib/run-cli';
 import { errMessage, fail, parseCli } from '../lib/util';
 

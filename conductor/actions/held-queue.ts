@@ -2,7 +2,7 @@
 // Item actions the server does in the tick it handles the click, with no delay and no menu (identifying a herb, emptying a
 // potion, a herb into water, a secondary into an unfinished potion, a string on a bow, feathers on shafts), sent together instead of
 // one op waiting for each: a whole pack at once standing still, a few a round on a walk. A HeldQueue is worked in two places: while the bot runs
-// (walk/doors.ts `awaitLeg` steps the run's `ActionContext.carry` on every tick of a leg, where they cost no
+// (walk/legs.ts `awaitLeg` steps the run's `ActionContext.carry` on every tick of a leg, where they cost no
 // ticks: learnings/walking.md) and standing still (`workQueue`).
 //
 // What to do next is read from the inventory each time, never from a list of what is left, so a missed send is only
@@ -28,9 +28,10 @@
 import { resolveSkillDialogProduct } from '../../sdk/action-quantity';
 import type { BotAction, BotWorldState, InventoryItem } from '../../sdk/types';
 import { log, type Op, PACKETS_A_TICK, send, sendAll, wait } from '../core/op';
-import { findSkill } from '../lib/util';
+import { countItemId, findSkill } from '../lib/util';
 import type { ActionContext } from './context';
 import { isSkillMenu } from './dismiss';
+import { inventorySignature, useOnItemAction } from './use';
 
 /**
  * One kind of action on `use`: with `cast`, a spell on it; with `drop`, a drop of it; else `use` on `on` (a make menu
@@ -74,12 +75,12 @@ export const HELD_PER_ROUND = 2;
  * five a tick, so it reads five a tick in order and the rest wait their turn: 14 potions in three ticks. In combat a
  * round is PACKETS_A_TICK, so a guard's eat, prayer or walk waits at most a tick behind it.
  */
-export const HELD_STANDING_PER_ROUND = 28;
+const HELD_STANDING_PER_ROUND = 28;
 /**
  * Ticks the inventory gets to show the last sends before they count as missed: the server handles them on its next
  * tick, and the state shows that then or a tick later (lib/state-lag.ts).
  */
-export const HELD_LAND_TICKS = 3;
+const HELD_LAND_TICKS = 3;
 /** Rounds of sends in a row that changed nothing after which the queue stops: the game is refusing them. */
 export const HELD_MISS_LIMIT = 3;
 /**
@@ -115,7 +116,7 @@ export function castMeetsEdge(from: Tile, at: Tile, to: Tile, hold: number): boo
 type Tile = { x: number; z: number };
 
 /** The walk's leg a step is on. */
-export interface HeldLeg {
+interface HeldLeg {
     /** The tile clicked, where the bot is and where it was a tick ago. */
     to: Tile;
     at: Tile;
@@ -132,7 +133,6 @@ export const MAKE_STALL_TICKS = 6;
 const CLEAN_OPTION = /^(clean|identify)$/i;
 const EMPTY_OPTION = /^empty$/i;
 
-const signature = (s: BotWorldState) => s.inventory.map(i => `${i.slot}:${i.id}:${i.count}`).join(',');
 /** Something open that the send would close, or that hides the inventory so the server refuses it. */
 const covered = (s: BotWorldState) => s.dialog.isOpen || s.interface.isOpen || s.bank.isOpen || s.shop.isOpen;
 
@@ -153,7 +153,7 @@ export function nextUses(s: BotWorldState, recipes: readonly HeldRecipe[], max: 
             const on = r.on === undefined ? undefined : first(r.on);
             if (!use || (r.on !== undefined && !on)) break;
             const action = on
-                ? useOn(use.item, on.item)
+                ? useOnItemAction(use.item, on.item)
                 : r.drop
                   ? dropOf(use.item)
                   : optionOf(use.item, r.empty ? EMPTY_OPTION : CLEAN_OPTION);
@@ -167,7 +167,6 @@ export function nextUses(s: BotWorldState, recipes: readonly HeldRecipe[], max: 
 
 const levelFor = (s: BotWorldState, r: HeldRecipe) => (findSkill(s, r.skill)?.level ?? 0) >= r.level;
 const held = (s: BotWorldState, id: number) => s.inventory.find(i => i.id === id);
-const countOf = (s: BotWorldState, id: number) => s.inventory.reduce((n, i) => n + (i.id === id ? i.count : 0), 0);
 /** The first recipe with `key` whose inputs (and runes) the pack holds at the level. */
 const ready = (s: BotWorldState, recipes: readonly HeldRecipe[], key: 'cast' | 'make') =>
     recipes.find(
@@ -198,13 +197,6 @@ export const castOf = (cast: { item: InventoryItem; label: string; spell: number
 });
 
 const dropOf = (item: InventoryItem): BotAction => ({ type: 'dropItem', slot: item.slot, reason: `drop ${item.name}` });
-
-const useOn = (item: InventoryItem, target: InventoryItem): BotAction => ({
-    type: 'useItemOnItem',
-    sourceSlot: item.slot,
-    targetSlot: target.slot,
-    reason: `use ${item.name} on ${target.name}`,
-});
 
 function optionOf(item: InventoryItem, wanted: RegExp): BotAction | undefined {
     const option = item.optionsWithIndex.find(o => wanted.test(o.text));
@@ -281,7 +273,7 @@ export class HeldQueue {
         const s = ctx.state();
         if (!this.castReady(s, maxHold)) return null;
         const usable = this.within(maxHold);
-        const runes = countOf(s, ready(s, usable, 'cast')!.cast!.needs[0]!);
+        const runes = countItemId(s, ready(s, usable, 'cast')!.cast!.needs[0]!);
         if (this.runesAtCast !== null) {
             this.misses = runes < this.runesAtCast ? 0 : this.misses + 1;
             this.runesAtCast = null;
@@ -325,7 +317,7 @@ export class HeldQueue {
         }
         if (covered(s) || this.busy(s)) return;
         if (this.making && (yield* this.stepMaking(s))) return;
-        const now = signature(s);
+        const now = inventorySignature(s);
         if (this.sent) {
             // A standing round takes the server several ticks: it has landed once the inventory stands a tick.
             if (now !== this.sent.last) {
@@ -355,8 +347,8 @@ export class HeldQueue {
             return;
         }
         if (make) {
-            this.making = { recipe: make, stage: 'menu', tick: s.tick, left: countOf(s, make.on!) };
-            yield* send(useOn(held(s, make.use)!, held(s, make.on!)!));
+            this.making = { recipe: make, stage: 'menu', tick: s.tick, left: countItemId(s, make.on!) };
+            yield* send(useOnItemAction(held(s, make.use)!, held(s, make.on!)!));
             return;
         }
         const running =
@@ -372,7 +364,7 @@ export class HeldQueue {
     /** Whether the make under way still holds the queue: false once it is done or was cancelled. */
     private *stepMaking(s: BotWorldState): Op<boolean> {
         const m = this.making!;
-        const left = countOf(s, m.recipe.on!);
+        const left = countItemId(s, m.recipe.on!);
         if (left === 0) this.making = null;
         else if (m.stage === 'menu') {
             if (s.tick - m.tick < MAKE_MENU_TICKS) return true;
@@ -429,11 +421,11 @@ export class HeldQueue {
  * without a change to the inventory). Returns early, the queue still going, when the step's budget runs low.
  */
 export function* workQueue(ctx: ActionContext, queue: HeldQueue): Op<void> {
-    let seen = signature(ctx.state());
+    let seen = inventorySignature(ctx.state());
     let changedAt = ctx.state().tick;
     while (queue.hasWork(ctx.state())) {
         const s = ctx.state();
-        const now = signature(s);
+        const now = inventorySignature(s);
         if (now !== seen) {
             seen = now;
             changedAt = s.tick;

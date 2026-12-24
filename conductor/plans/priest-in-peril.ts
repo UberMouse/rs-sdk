@@ -18,7 +18,7 @@ import { FOODS, PLAIN_FOOD } from '@conductor/lib/food';
 import { exact, pattern, PICKAXE, tiers } from '@conductor/lib/intents';
 import { phase, type PlanView } from '@conductor/lib/plan';
 import { at, one, upTo } from '@conductor/plans/lib/phases';
-import { progressFlags } from '@conductor/plans/lib/quest-plan';
+import { banked, free } from '@conductor/plans/lib/quest-facts';
 import {
     all,
     any,
@@ -44,18 +44,18 @@ import {
     posZ,
     questSteps,
     ran,
+    raw,
     readJournal,
     refit,
     rep,
     saidLine,
     saidPage,
     stage,
+    staged,
     stairs,
     started,
-    tally,
     talk,
-    raw,
-    staged,
+    tally,
     task,
     total,
     up,
@@ -112,12 +112,12 @@ const packLost = all(
 const late = all(started(ID), pot.none, not(packLost));
 const noPickaxe: Cond = v => v.held(PICKAXE) === 0;
 /** One or two free slots short of the 25 an essence trip needs. */
-const twoShort: Cond = v => v.free >= 23 && v.free < 25;
+const twoShort = all(free.ge(23), free.lt(25));
 const talked61 = saidLine(/keep it equipped whenever I fight werewolves/i);
 /** The cell is open (stages 6 on), by the journal as the plan started: no key is needed again, and one still held marks nothing. */
 const cellOpen = written(ID, /used a key from the monument to open the cell door/);
 /** Another Bucket is banked. */
-const bucketSpare: Cond = v => (v.bank('Bucket') ?? 0) > 0;
+const bucketSpare = banked('Bucket');
 const noKeys = any(total(gold, iron).none, cellOpen);
 /** Stage 7 after a death: the vampire is trapped already, and only Drezel is left up there. */
 const trapped = all(written(ID, /trap the vampire in his coffin/), ran('drop-marker').none, plain.some, pot.some);
@@ -214,28 +214,16 @@ export default questSteps(ID, {
             skip: true,
             optionalItems: [ACCURACY],
         }),
-        raw(c =>
-            phase(
-                bank,
-                {
-                    // Of the teleport runes only Varrock's: 50 essence already takes a third trip with three slots gone.
-                    depositAllExcept: [
-                        ...tiers(PICKAXE),
-                        'Coins',
-                        'Pot',
-                        'Bucket',
-                        'Law rune',
-                        'Air rune',
-                        'Fire rune',
-                    ],
-                    withdraw: [{ fill: PLAIN_FOOD, count: 3 }],
-                },
-                {
-                    name: 'bank-junk',
-                    when: staged(c, begun(ID), v => v.free < 20, inv(PLAIN_FOOD).ge(7)),
-                    onFail: 'continue',
-                },
-            ),
+        task(
+            'bank-junk',
+            bank,
+            {
+                // Of the teleport runes only Varrock's: 50 essence already takes a third trip with three slots gone.
+                depositAllExcept: [...tiers(PICKAXE), 'Coins', 'Pot', 'Bucket', 'Law rune', 'Air rune', 'Fire rune'],
+                withdraw: [{ fill: PLAIN_FOOD, count: 3 }],
+            },
+            [begun(ID), free.lt(20), inv(PLAIN_FOOD).ge(7)],
+            { skip: true },
         ),
         // --- done: the stage 61 talk, then through the barrier ---
         stage(
@@ -363,19 +351,18 @@ export default questSteps(ID, {
         talk('roald-start', roald, not(begun(ID)), { ch: ['^Sure'] }),
     ],
     // The quest tab, the keys and waters of the quest, the dialog events and the place; the food and essence are not progress.
-    progress: v =>
-        progressFlags(v, ID, [
-            ['werewolf', talked61],
-            ['cell', cellDone],
-            ['gold', gold.some],
-            ['iron', iron.some],
-            ['murky', murky.some],
-            ['blessed', blessed.some],
-            ['temple', insideTemple],
-            ['agreed', agreed],
-            ['dog', dogDead],
-        ]) +
-        '|' +
-        (dungeon(v) ? 'dungeon' : inMine(v) ? 'mine' : ''),
+    flags: {
+        werewolf: talked61,
+        cell: cellDone,
+        gold: gold.some,
+        iron: iron.some,
+        murky: murky.some,
+        blessed: blessed.some,
+        temple: insideTemple,
+        agreed,
+        dog: dogDead,
+        dungeon,
+        mine: inMine,
+    },
     until: all(done, east),
 });

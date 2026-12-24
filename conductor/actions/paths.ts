@@ -39,7 +39,8 @@ export interface PathResult {
 
 export interface Pathfinder {
     /**
-     * A route from `from` to `to` on `from.level`, routing around the doors in `avoid` and the tiles in
+     * A route from `from` to `to` on the one plane of `from.level`: it knows the doors, but no stairs or moves (the way
+     * with those is lib/walk-graph.ts planWay). It goes round the doors in `avoid` and the tiles in
      * `occupied` (where blockwalk NPCs stand now: the collision data cannot know them, and the server's walk
      * does not pass through them; and the line the walk walls the Wilderness off with). Tiles that are `from` or
      * `to` are never blocked.

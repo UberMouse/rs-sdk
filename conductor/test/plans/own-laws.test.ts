@@ -1,7 +1,7 @@
 // own-laws: when it ends, and that it never casts away the runes its law trips need.
 import { describe, expect, test } from 'bun:test';
 import type { PlanView } from '../../lib/plan';
-import { routeView } from '../../lib/route';
+import { routeView } from '../../lib/route-view';
 import { xpForLevel } from '../../lib/xp';
 import plan from '../../plans/own-laws';
 import { type World, world } from '../world';

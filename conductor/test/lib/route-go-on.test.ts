@@ -14,22 +14,13 @@ import { type GainWatch, NO_GAIN_CODE } from '../../lib/gain-watch';
 import { legMayLogOut } from '../../lib/leaving';
 import { LEFT_MS, restockBook } from '../../lib/restock';
 import { gains, needsLost, waitsFor } from '../../lib/route-needs';
-import {
-    defineRoute,
-    type FailureLedger,
-    hasItsCoins,
-    type Leg,
-    type LegFailure,
-    type LegRun,
-    type LegSpec,
-    PROGRESS_CEILING,
-    type PutOffLeg,
-    type RouteDeps,
-    type RouteResult,
-    routeView,
-    runRoute,
-    STATUS_IN_DOUBT_CODE,
-} from '../../lib/route';
+import { type FailureLedger, type LegFailure, PROGRESS_CEILING } from '../../lib/leg-failures';
+import { defineRoute, type Leg, type LegSpec } from '../../lib/route';
+import { type PutOffLeg } from '../../lib/route-choice';
+import { hasItsCoins } from '../../lib/route-coins';
+import { type RouteResult, STATUS_IN_DOUBT_CODE } from '../../lib/route-result';
+import { type LegRun, type RouteDeps, runRoute } from '../../lib/route-run';
+import { routeView } from '../../lib/route-view';
 import { giveLoginBack, routeFailureLedger } from '../../lib/route-failures';
 import { routeOutput } from '../../lib/supervise';
 import { defineTask } from '../../lib/task';

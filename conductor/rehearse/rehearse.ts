@@ -12,7 +12,7 @@ import { KIT_SHOPS } from '../lib/plan/kit-shops';
 import type { RunPlanOptions } from '../lib/plan/run';
 import { runPlan } from '../lib/plan/runner';
 import type { ShelfLack } from '../lib/restock';
-import { routeView } from '../lib/route';
+import { routeView } from '../lib/route-view';
 import type { TaskDef } from '../lib/task';
 import { type At, objName, objNamed } from './data';
 import type { Game } from './game';
@@ -255,7 +255,7 @@ export async function playPlan(
 
 /**
  * Runs the plan until it ends by itself, killed and started afresh once if `restartAfter` says so.
- * `preps` run before it as a route runs them (route.ts runRoute): a prep that ends with its goal unmet fails the leg.
+ * `preps` run before it as a route runs them (route-run.ts runRoute): a prep that ends with its goal unmet fails the leg.
  */
 export async function rehearse(
     plan: PlanDef,

@@ -5,7 +5,7 @@ import { endangered, type SafeTracker, withEpilogueResult } from './epilogue';
 import { exposedBy } from './exposure';
 import type { PlanResult } from './plan';
 import { isPoisoned } from './poison';
-import type { RouteStopKind } from './route';
+import type { RouteStopKind } from './route-result';
 import type { TaskResult } from './task';
 
 /**
@@ -18,10 +18,10 @@ export const legMayLogOut = (r: Pick<PlanResult, 'status' | 'soldOut' | 'atCount
 
 /**
  * Whether the route's end looks after the bot as one to be left. Not while the run is being stopped (the signal path
- * does it), nor after a shadow's one leg (the shadow tool runs the next), nor when it was refused for how it would be played: it did not start.
+ * does it), nor when it was refused for how it would be played: it did not start.
  */
 export const routeEndLeaves = (stop: RouteStopKind, stopping: boolean): boolean =>
-    !stopping && stop !== 'shadow-leg' && stop !== 'client-settings' && stop !== 'gateway';
+    !stopping && stop !== 'client-settings' && stop !== 'gateway';
 
 /**
  * For when the signal path's epilogue added nothing: the cut one's record, `safe` instead of `cut short` when `state`

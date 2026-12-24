@@ -18,16 +18,18 @@
 import { fishHealing, fishPattern, foodOf, PLAIN_FOOD } from '@conductor/lib/food';
 import { PICKAXE } from '@conductor/lib/intents';
 import type { PlanView } from '@conductor/lib/plan';
+import { free, lies, seesNpc } from '@conductor/plans/lib/quest-facts';
 import {
     all,
     any,
     begun,
-    eat,
     type Cond,
-    type If,
+    did,
+    eat,
     fight,
     finished,
     held,
+    type If,
     inCombat,
     inv,
     item,
@@ -37,7 +39,6 @@ import {
     posX,
     posZ,
     questSteps,
-    did,
     ran,
     search,
     stage,
@@ -271,25 +272,19 @@ export default questSteps(ID, {
                             maxWaitTicks: 50,
                             ignoreAttackers: true,
                         },
-                        [v => v.state.groundItems.some(g => /^elemental ore$/i.test(g.name))],
+                        [lies('Elemental ore')],
                         { skip: 10 },
                     ),
-                    fight(
-                        'fight',
-                        'Earth elemental',
-                        [2703, 9905, 14],
-                        [inCombat, v => v.state.nearbyNpcs.some(n => /^earth elemental$/i.test(n.name))],
-                        {
-                            p: {
-                                food: FOOD,
-                                loot: ['Elemental ore'],
-                                maxLevelGap: 25,
-                                respawnWaitTicks: 40,
-                            },
-                            until: ore.some,
-                            once: true,
+                    fight('fight', 'Earth elemental', [2703, 9905, 14], [inCombat, seesNpc('Earth elemental')], {
+                        p: {
+                            food: FOOD,
+                            loot: ['Elemental ore'],
+                            maxLevelGap: 25,
+                            respawnWaitTicks: 40,
                         },
-                    ),
+                        until: ore.some,
+                        once: true,
+                    }),
                     op('rock', 'Pile of Rock', 'Mine', [2706, 9903, 2], {
                         skip: 8,
                         expect: 'Ge.roff my rock|earth elemental',
@@ -315,7 +310,7 @@ export default questSteps(ID, {
                     // the weapon comes off into the pack and the cut adds the key: short of two slots (the teleport runes
                     // held), it eats fish first
                     eat('cut-room', EATEN, [
-                        v => v.free < 2,
+                        free.lt(2),
                         food.some,
                         'Battered book',
                         not(held(BLADE)),
@@ -331,7 +326,7 @@ export default questSteps(ID, {
                             skip: 2,
                         },
                     ),
-                    item('read', 'Battered book', 'Read', ['Battered book', v => v.quest(ID) === 'none'], { retry: 3 }),
+                    item('read', 'Battered book', 'Read', ['Battered book', not(begun(ID))], { retry: 3 }),
                     search('bookcase', 'Bookcase', [2714, 3481], '!Battered book', { on: [2716, 3481], retry: 3 }),
                 ),
             ),

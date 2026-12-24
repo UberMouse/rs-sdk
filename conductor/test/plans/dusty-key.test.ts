@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test';
 import { type Intent, toWield } from '../../lib/intents';
 import type { PlanView } from '../../lib/plan';
-import { routeView } from '../../lib/route';
+import { routeView } from '../../lib/route-view';
 import plan from '../../plans/dusty-key';
 import interact from '../../tasks/interact';
 import { simulate } from '../simulate';

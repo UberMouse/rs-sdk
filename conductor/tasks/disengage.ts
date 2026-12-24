@@ -1,7 +1,7 @@
 import { z } from 'zod/v4';
 import { epilogue, EPILOGUE_GRACE_TICKS, EPILOGUE_TICKS } from '../lib/epilogue';
 import { defineTask } from '../lib/task';
-import { stuckWindowMs } from '../lib/watchdog';
+import { stuckWindowMs } from '../lib/stuck-window';
 
 /** The epilogue's budget and grace. */
 const STEP_TICKS = EPILOGUE_TICKS + EPILOGUE_GRACE_TICKS;

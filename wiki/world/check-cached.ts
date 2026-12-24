@@ -16,7 +16,7 @@ import { contentHash } from './content-hash';
 import { ROOT } from './paths';
 import { cmp } from './util';
 
-/** What build.ts and the page generators read from disk, under the repo root; folders are read whole. */
+/** What build.ts reads from disk, under the repo root; folders are read whole. */
 export const DATA = [
     'wiki',
     'server/content',
@@ -38,9 +38,6 @@ const READERS: ReadonlySet<string> = new Set([
     'sdk/collision-data.ts',
     'sdk/runner.ts',
     'server/vendor/rsmod-pathfinder/rsmod-pathfinder.js',
-    'wiki/generate-items.ts',
-    'wiki/generate-npcs.ts',
-    'wiki/generate-shops.ts',
     'wiki/world/content-hash.ts',
     'wiki/world/load.ts',
     'wiki/world/model/combat.ts',

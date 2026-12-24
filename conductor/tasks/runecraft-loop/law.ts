@@ -5,7 +5,8 @@ import type { BotAction, BotWorldState, InventoryItem, NearbyNpc } from '../../.
 import { closeBank, openBank, type Move, transfer } from '../../actions/bank';
 import { interactLoc, interactNpc } from '../../actions/interact';
 import { inScene } from '../../actions/run-hops';
-import { cleanText, PAGE_WAIT_TICKS, pageOf } from '../../actions/talk';
+import { cleanText, pageOf } from '../../actions/dialog';
+import { PAGE_WAIT_TICKS } from '../../actions/talk';
 import { UNEQUIP_OPTION_INDEX } from '../../actions/unequip';
 import { log, type Op, send, sendAll, wait } from '../../core/op';
 import { itemData } from '../../lib/combat-data';

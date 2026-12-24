@@ -4,12 +4,18 @@
 import { describe, expect, test } from 'bun:test';
 import { OVERRIDES } from '../../../conductor/lib/connectors';
 import { AREAS } from '../areas';
-import { buildWorld } from '../build';
+import { buildWorld } from '../build-world';
+import { readSources } from '../sources/read';
 import { reachCollision, siteCollision } from '../collision';
 import type { Connector, Tile } from '../types';
 
 // Built when the file loads, where no timeout applies (as world.real.test.ts does).
-const { world, report } = buildWorld({ generatedFrom: 'test', areas: AREAS, collision: reachCollision });
+const { world, report } = buildWorld({
+    sources: readSources(),
+    generatedFrom: 'test',
+    areas: AREAS,
+    collision: reachCollision,
+});
 
 const same = (a: Tile, b: Tile): boolean => a.level === b.level && a.x === b.x && a.z === b.z;
 const cheb = (a: Tile, b: Tile): number => Math.max(Math.abs(a.x - b.x), Math.abs(a.z - b.z));
