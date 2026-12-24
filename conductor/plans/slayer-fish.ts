@@ -2,7 +2,7 @@
 // sure bites Merlin's Crystal, Holy Grail and Lost City ask for, and enough of the rest for the Paladins and the first Slayer
 // tasks, whose monsters hit too hard for kebabs while the Hitpoints are low (lib/slayer/rules.ts `sureOnly`).
 import { bankHp, fishHealing } from '@conductor/lib/food';
-import type { PlanView } from '@conductor/lib/plan';
+import { definePlan, type PlanView } from '@conductor/lib/plan';
 import { foodStock } from '@conductor/plans/food-stock';
 
 /** What the quests count as food (PLAIN_FOOD, lost-city.ts): a Swordfish's bite at the least. */
@@ -19,8 +19,8 @@ const stock = foodStock(FISH_HP, 'slayer-fish', v => bankHp(v, fishHealing(10)),
     met: v => strongBanked(v) >= STRONG_FISH,
 });
 
-export default {
+export default definePlan({
     ...stock,
     // each load banked is a step on, also when its coins and strongest kinds stay as they were
     progress: (v: PlanView) => bankHp(v, fishHealing(10)),
-};
+});
