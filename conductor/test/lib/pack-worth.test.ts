@@ -178,7 +178,7 @@ describe("the route's legs against what is worth nothing", () => {
             until: () => false,
             coins: 0,
             spends: 76_000,
-            refills: false,
+            refills: undefined,
         };
         expect(coinsAhead([putOff, ...after], leg, v)).toBe(coinsAhead(after, leg, v) + 76_000);
         expect(coinsAhead([{ ...putOff, until: () => true }, ...after], leg, v)).toBe(coinsAhead(after, leg, v));
