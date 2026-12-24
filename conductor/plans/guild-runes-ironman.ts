@@ -4,7 +4,7 @@
 // slayer-supplies.
 import type { PlanView } from '@conductor/lib/plan';
 import { guildRunes, runesShort } from '@conductor/plans/lib/guild-runes';
-import { GUILD_LAWS, naturesWanted } from '@conductor/plans/lib/ironman';
+import { GUILD_LAWS, naturesWanted, SPARE_NATURES } from '@conductor/plans/lib/ironman';
 
 /** The law trips that make what Herblore and Slayer cast: about 9 of them, 6 Air each, and ten body trips of 3. */
 const EARLY_AIR = 100;
@@ -22,9 +22,19 @@ export const FIRST_VISIT = {
 /** What the visit may not come away without: part 7's teleports, which nothing else buys. */
 export const FIRST_VISIT_MUST = { 'Law rune': FIRST_VISIT['Law rune'], 'Fire rune': FIRST_VISIT['Fire rune'] };
 
-/** Nobody goes back for the Air runes: Slayer's own visit buys what is missing of them. */
+/**
+ * What may be missing of each: the walks after the early visit (plans/guild-runes-early.ts) cast a few, and nobody goes back for
+ * those. The Water is far over what the potion trips cast, and Slayer's own visit buys the Air.
+ */
+export const FIRST_VISIT_SLACK: Record<keyof typeof FIRST_VISIT, number> = {
+    'Law rune': 20,
+    'Fire rune': 30,
+    'Water rune': 60,
+    'Air rune': EARLY_AIR,
+    'Nature rune': SPARE_NATURES,
+};
 export const firstVisitMade = (v: PlanView) =>
-    runesShort(v, FIRST_VISIT).every(r => r.count === 0 || r.item === 'Air rune');
+    runesShort(v, FIRST_VISIT).every(r => r.count <= FIRST_VISIT_SLACK[r.item as keyof typeof FIRST_VISIT]);
 
 export default guildRunes(
     'guild-runes-ironman',

@@ -3,6 +3,8 @@
 // yews, a Magic shortbow, Nature Spirit's Silver bar and the Dragon dagger. Each leg's ticks are from the route doc; maxTicks is about twice that.
 import { STAFF_COINS, staffOwned } from '@conductor/plans/lib/zaff';
 import { lawTooDear, TELEPORT_ERRAND, TELEPORT_VISIT, teleportRunesDone } from '@conductor/plans/guild-runes-teleport';
+import { earlyVisitPays } from '@conductor/plans/guild-runes-early';
+import { FIRST_VISIT, firstVisitMade } from '@conductor/plans/guild-runes-ironman';
 import { runesCostEmpty } from '@conductor/plans/lib/guild-runes';
 import { MAGIC_COINS, magicPaid } from '@conductor/plans/magic-blast-giants';
 import { kitCoins } from '@conductor/plans/magic-kit';
@@ -14,7 +16,14 @@ import { inZanaris } from '@conductor/lib/slayer/rules';
 import { isTeleportRune, TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { begun } from '@conductor/plans/lib/view';
 import { against, SLASHES, STRONG_WEAPON, weaponPreps } from '@conductor/plans/lib/weapon';
-import { IRONMAN_HP, MELEE_WEAPON, owned, YEW_BOWS, yewFiresShort } from '@conductor/plans/lib/ironman';
+import {
+    IRONMAN_HP,
+    magicSmithingDone,
+    MELEE_WEAPON,
+    owned,
+    YEW_BOWS,
+    yewFiresShort,
+} from '@conductor/plans/lib/ironman';
 import { FIRE_COINS, firesDo } from '@conductor/plans/zaff-fire';
 import { tipsBought } from '@conductor/plans/fletch-arrows';
 import { inWorkshop } from '@conductor/plans/elemental-workshop';
@@ -448,6 +457,21 @@ export default defineRoute({
                 haveWeapon(v) ||
                 v.level('Ranged') >= 40,
             maxTicks: 6_000, // about 30 ticks a fish caught, under 5 a fish only cooked
+        },
+        // Part 6's Guild visit, made here first: a shelf others have swept has the time up to there to fill, and that visit
+        // (leg guild-runes) goes for the rest. After the scroll and the fish: Lost City begins with a cast to Lumbridge, which
+        // goes from the Guild as well, so there is no way back.
+        {
+            name: 'guild-runes-early',
+            plan: 'guild-runes-early',
+            onlySaves: true,
+            spends: v => runesCostEmpty(v, FIRST_VISIT),
+            // Not once Lost City has begun: the shelf's next look is part 6's.
+            until: v => begun(v, 'zanaris') || magicSmithingDone(v) || firstVisitMade(v) || !earlyVisitPays(v),
+            // whatever the shelf had, and no wait for more
+            enough: () => true,
+            once: { errand: 'early-guild-runes' },
+            maxTicks: 2_000,
         },
         {
             name: 'lost-city',

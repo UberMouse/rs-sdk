@@ -71,6 +71,7 @@ const GOES_ON: Record<string, string> = {
     'yew-kit/buy': 'the bows without a Nature rune stay banked, and knight-coins steals what they would have paid',
     'guild-natures/buy': 'smithing-furnace makes the bars left',
     'guild-runes-teleport/buy': 'the quest legs walk where they would cast',
+    'guild-runes-early/buy': "part 6's visit asks again",
     'goutweed-potions-slayer/aemad': 'pours its own potions out for the Vials, then Jatix, then Razmire',
     'goutweed-potions-slayer/razmire':
         'brews with the Vials there are; with none it ends shelf-short, for the wait logged out',

@@ -147,7 +147,7 @@ const standing = (x: number, z: number) => view(afterPart5().player({ at: { x, z
 test('Zanaris is entered once: the bow and the bar before Lost City, the dagger from where it ends', () => {
     const names = def.legs.map(l => l.name);
     const from = names.indexOf('yew-alch');
-    expect(names.slice(from, from + 12)).toEqual([
+    expect(names.slice(from, from + 13)).toEqual([
         'yew-alch',
         'ranged-bow',
         'knight-coins',
@@ -156,6 +156,7 @@ test('Zanaris is entered once: the bow and the bar before Lost City, the dagger 
         'plague-city',
         'read-scroll',
         'food-stock',
+        'guild-runes-early',
         'lost-city',
         'buy-dragon-dagger',
         'ranged-prep',
