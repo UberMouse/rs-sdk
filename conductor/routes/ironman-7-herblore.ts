@@ -20,7 +20,7 @@ import {
 } from '@conductor/plans/lib/ironman';
 import { north } from '@conductor/plans/goutweed';
 import { outOfDungeon } from '@conductor/plans/lib/out-of-dungeon';
-import { BREWED, LEAVES, midTrip } from '@conductor/plans/goutweed-potions';
+import { BREWED, LEAVES, midTrip, shoppingCoins } from '@conductor/plans/goutweed-potions';
 import { EARLY_VIALS } from '@conductor/plans/jungle-potion';
 import { leftToSlayer } from '@conductor/plans/goutweed-potions-slayer';
 import type { PlanView } from '@conductor/lib/plan';
@@ -189,7 +189,7 @@ export default defineRoute({
             name: 'herblore-to-slayer',
             plan: 'goutweed-potions-slayer',
             // the vials and what its own start asks
-            coins: v => (potionsBegun(v) || midTrip(v) ? 0 : 480),
+            coins: v => (midTrip(v) || north(v) ? 0 : !potionsBegun(v) ? 480 : shoppingCoins(v)),
             spells: false, // it counts its casts itself
             // from a dungeon another leg ended in: the plan knows only its own
             prep: outOfDungeon(v => midTrip(v) || north(v)),
