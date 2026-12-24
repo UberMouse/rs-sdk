@@ -363,13 +363,39 @@ describe('the food the plan needs', () => {
         expect(seen.bank.get('Swordfish')! + held().length).toBe(fish - eaten);
     });
 
-    test('poisoned and near death nothing is left, and it eats until it is well', async () => {
+    // At 20 and at 40 the low-HP guard would end the walk, and the plan with it.
+    test.each([14, 20, 40])(
+        'poisoned with no food at %i Hitpoints nothing is left, and it eats until it is well',
+        async hp => {
+            const def = plan({ healAtBank: lostCity.healAtBank });
+            const at = { hp, poisoned: true, bank: { Swordfish: 15 }, limit: 80 };
+            for (const record of [undefined, null]) {
+                const { seen, r } = await play(at, def, record);
+                expect(seen.hp()).toBeGreaterThanOrEqual(85);
+                expect(r.result.reason).toBe('plan until met');
+            }
+        },
+    );
+
+    test('poisoned with a fish in the pack or over the line it leaves what the plan needs', async () => {
         const def = plan({ healAtBank: lostCity.healAtBank });
-        const { seen } = await play({ hp: 14, poisoned: true, bank: { Swordfish: 15 }, limit: 60 }, def);
-        expect(seen.hp()).toBeGreaterThanOrEqual(85);
-        expect((await play({ hp: 20, poisoned: true, bank: { Swordfish: 15 }, limit: 60 }, def)).seen.eaten).toEqual(
-            [],
+        const at = { poisoned: true, bank: { Swordfish: 14 }, limit: 80 };
+        const { seen } = await play({ ...at, hp: 40, pack: { Swordfish: 1 } }, def);
+        expect(seen.eaten).toEqual(['Swordfish']);
+        expect((await play({ ...at, hp: 60 }, def)).seen).toMatchObject({ eaten: [], opened: 0 });
+    });
+
+    test('poisoned before a fetch, which the guard leaves alone, it spares the food as any bot does', async () => {
+        const fetches = phase(
+            bankTask,
+            { withdraw: [{ item: 'Swordfish', count: 5 }] },
+            { name: 'fetches', when: v => v.inv('Swordfish') === 0 },
         );
+        const def = plan({ healAtBank: lostCity.healAtBank, phases: [fetches, walkOff] });
+        const { ran, seen } = await play({ hp: 20, poisoned: true, bank: { Swordfish: 15 }, limit: 80 }, def);
+        // the bank read, and none of the food taken before the fetch
+        expect(ran).toEqual([HEAL_PHASE, 'fetches', 'walk-off']);
+        expect(seen.eaten).toHaveLength(3);
     });
 
     test('the same after a login, which tells of no poison, at a bank not seen yet', async () => {
