@@ -12,7 +12,8 @@ const PLACES = {
     traps: [2454, 9681],
     lastOrb: [2386, 9677],
     boulder: [2396, 9605],
-    ruins: [2386, 9605],
+    ruins: [2387, 9605],
+    cage: [2376, 9608],
     tunnel: [2371, 9667],
     paladins: [2423, 9719],
     well: [2375, 9716],
@@ -83,7 +84,8 @@ describe('underground-pass: the orbs to the skull door', () => {
     test('the boulder, the horn, the badges and the well', () => {
         expect(next({ at: 'boulder', stage: 3, pack: KIT })).toBe('railing');
         expect(next({ at: 'boulder', stage: 3, pack: [...KIT, 'caverailing'] })).toBe('boulder');
-        expect(next({ at: 'ruins', stage: 4, pack: KIT })).toBe('horn');
+        expect(next({ at: 'ruins', stage: 4, pack: KIT })).toBe('walk');
+        expect(next({ at: 'cage', stage: 4, pack: KIT })).toBe('horn');
         const horned = [...KIT, 'unicorn_horn'];
         expect(next({ at: 'paladins', stage: 4, pack: horned })).toBe('paladin-gift');
         // had in this run, refused twice, held after a restart, or no room for it
@@ -102,7 +104,7 @@ describe('underground-pass: the orbs to the skull door', () => {
         expect(next({ at: 'well', stage: 4, pack: KIT })).toBe('skull-door');
         expect(next({ at: 'well', stage: 4, pack: KIT, tried: ['skull-door'] })).toBe('walk');
         expect(next({ at: 'tunnel', stage: 4, pack: KIT, tried: ['skull-door'] })).toBe('back-for-horn');
-        expect(next({ at: 'ruins', stage: 4, pack: KIT, tried: ['skull-door'] })).toBe('horn');
+        expect(next({ at: 'cage', stage: 4, pack: KIT, tried: ['skull-door'] })).toBe('horn');
         expect(next({ at: 'well', stage: 4, pack: KIT, done: ['offerings'] })).toBe('walk');
     });
 });

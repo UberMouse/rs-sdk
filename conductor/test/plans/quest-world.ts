@@ -134,8 +134,8 @@ export const atStage = (w: PaperWorld, ...stages: number[]) => {
 
 // ---- a click ----
 
-/** How far from a phase's spot, or from the bot when it has none, a loc may stand. */
-const SIGHT = 20;
+/** How far from a phase's spot, or from the bot when it has none, a loc may stand: as far as the client looks (StateCollector.ts). */
+const SIGHT = 15;
 interface Click {
     target?: string;
     name?: string;

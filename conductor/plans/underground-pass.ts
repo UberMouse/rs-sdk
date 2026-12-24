@@ -166,7 +166,8 @@ const PLACES = {
     traps: { to: 'traps' },
     flatRock: { to: 'traps', spot: { x: 2383, z: 9668, level: 0 }, within: 14 },
     boulder: { to: 'boulder' },
-    ruins: { to: 'ruins' },
+    /** The unicorn's cage: out of sight from where the pipe comes out. */
+    cage: { to: 'ruins', spot: { x: 2376, z: 9610, level: 0 }, within: 8 },
     paladins: { to: 'temple', spot: { x: 2423, z: 9719, level: 0 }, within: 14 },
     /** The unicorn's doors, on the temple's side. */
     tunnel: { to: 'temple', spot: { x: 2371, z: 9667, level: 0 }, within: 6 },
@@ -331,7 +332,7 @@ const tale = story<PlaceName>(places, [
     beat<PlaceName>(
         'horn',
         any(doorOpen, thrown, 'Unicorn horn'),
-        'ruins',
+        'cage',
         search('horn', 'Smashed cage', undefined, { on: [2371, 9603], retry: 3 }),
     ),
     // once, and only before the skull door opens: food, and the Prayer potion(2) that Legends' Quest wants

@@ -31,7 +31,7 @@ import {
 const SPOTS: Partial<Record<PassSection, [number, number, number?]>> = {
     traps: [2454, 9681],
     boulder: [2396, 9605],
-    ruins: [2386, 9605],
+    ruins: [2387, 9605],
     temple: [2371, 9667],
     platforms: [2173, 4725, 1],
 };
