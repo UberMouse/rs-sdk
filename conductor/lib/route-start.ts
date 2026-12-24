@@ -35,14 +35,16 @@ export function nextLeg(legs: Leg[], view: PlanView, from?: string): { skipped: 
 }
 
 /**
- * Whether a pending leg's `until`, `requires` or a prep's `until` reads the bank: then the bank must be opened once
- * before selection and its record given to runRoute (`RouteDeps.bank`), as `PlanView.bank()` is undefined until it
- * has been seen open. A safety gate, so it takes either evidence: the recorded reads (helpers, destructuring) or the
+ * Whether the `until`, `requires` or a prep's `until` of the leg a run starts with reads the bank: then the bank must be
+ * opened once before selection and its record given to runRoute (`RouteDeps.bank`), as `PlanView.bank()` is undefined until
+ * it has been seen open. For a later leg runRoute opens it when it comes to it, or when one is put off: a trip there now may
+ * cost the toll that the first leg's coins are for. A safety gate, so it takes either evidence: the recorded reads (helpers, destructuring) or the
  * source text (a branch the recording runs do not reach); a false positive only costs a bank open.
  */
 export function routeReadsBank(route: RouteDef, view: PlanView, from?: string): boolean {
     const { pending } = nextLeg(route.legs, view, from);
-    return pending.some(l => l.skip === undefined && legReadsBank(l));
+    const first = pending.find(l => l.skip === undefined);
+    return first !== undefined && legReadsBank(first);
 }
 
 /**
