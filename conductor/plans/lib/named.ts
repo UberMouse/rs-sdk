@@ -21,6 +21,10 @@ export const CLIMBING_BOOTS = exact(
 export const REDBERRY_PIE = exact('Redberry pie', 'Thurgo talks for no other');
 export const PINEAPPLE_CHUNKS = exact('Pineapple chunks', "they go in the parrot's Alco-chunks");
 export const DWELLBERRIES = exact('Dwellberries', "Alrena's gas mask (Plague City) is made with them");
+export const BLURBERRY_SPECIAL = exact(
+    'Blurberry special',
+    "Harold's second drink (Death Plateau): after it he loses every throw",
+);
 export const BREAD = exact('Bread', "Tenzing's ten loaves and the one of Merlin's Crystal");
 export const TROUT = exact('Trout', 'Tenzing takes ten of them, so nothing else may eat the last');
 export const SWORDFISH = exact('Swordfish', 'the fish the Catherby legs leave in the pack');

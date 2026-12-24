@@ -42,7 +42,7 @@ describe('death-plateau begun again', () => {
         ['Eohric has spoken', CASTLE, [], 'Eohric said that the equipment room guard is staying at', 'door-duty'],
         ['Harold has been asked', CASTLE, [], ASKED, 'eohric-2'],
         ['the drink is next', CASTLE, [], `${ASKED} Eohric says to buy the guard a drink`, 'to-bar'],
-        ['the drink is his', HAROLD, [], `${ASKED} I bought the guard a drink`, 'gamble-5'],
+        ['the drink is his', HAROLD, [], `${ASKED} I bought the guard a drink`, 'gamble'],
         ['the balls are not in place', DOOR, ['Combination'], 'and unlock the door.', 'ball-blue'],
         ['the door is open', DOOR, ['Combination'], OPEN, 'cave-in'],
         ['Saba has spoken', CAMP, ['Combination'], `${OPEN} there is a sherpa living nearby`, 'hut-door'],
