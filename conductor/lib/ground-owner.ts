@@ -10,17 +10,7 @@ import { join } from 'node:path';
 import type { BotWorldState, GroundItem } from '../../sdk/types';
 import { REPO_ROOT } from './env';
 import { configName, objInfo } from './packs';
-
-/** Quest items the server lets an Iron Man take from anyone (IRONMAN_PARTNER_QUEST_ITEMS, engine/entity/Ironman.ts). */
-const PARTNER_ITEMS: ReadonlySet<string> = new Set([
-    'phoenixkey2',
-    'arravshield1',
-    'arravshield2',
-    'arravcertificate',
-    'misc_key',
-    'grip_keys',
-    'petecandlestick',
-]);
+import { isPartnerItem } from './partner';
 
 type Tile = Pick<GroundItem, 'id' | 'x' | 'z'>;
 
@@ -34,7 +24,8 @@ export interface WatchedItem extends GroundItem {
 }
 
 const itemConfig = (id: number) => configName('obj', id)?.replace(/^cert_/, '');
-const anyones = (config: string | undefined) => !!config && PARTNER_ITEMS.has(config);
+/** The server lets an Iron Man take it from anyone. */
+const anyones = isPartnerItem;
 /** What cannot be traded is never shown to anyone but its owner. */
 const untradeable = (config: string | undefined) => !!config && objInfo(config)?.tradeable === false;
 /** Another player's item of `id` never costs the bot anything: it is never shown to it, or it may be taken. */
