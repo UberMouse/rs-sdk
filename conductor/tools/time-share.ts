@@ -12,10 +12,11 @@ import { join } from 'node:path';
 import { parseRecording, type Recording } from '../core/drivers/recording';
 import { accountOf, NO_ACCOUNT } from '../lib/account';
 import { describeVerdict, legEstimator } from '../lib/detour';
-import { REPO_ROOT } from '../lib/env';
 import { PLAN_LOG } from '../lib/run-logs';
 import { parseNdjson } from '../lib/run-watchdog';
+import { stampTime } from '../lib/stamp';
 import { fail, parseCli } from '../lib/util';
+import { countArg, rootArg, runsOf, timeArg } from './lib/args';
 import { planReport, type PlanReport } from './lib/recorded-legs';
 
 const usage =
@@ -26,19 +27,11 @@ const { values, positionals } = parseCli(
 );
 const [bot] = positionals;
 if (!bot || positionals.length > 1) fail(usage, 2);
-const root = values.root ?? REPO_ROOT;
-const top = values.top === undefined ? 10 : Number(values.top);
-if (!(top > 0)) fail(`bad --top "${values.top}"\n${usage}`, 2);
-const since = values.since === undefined ? 0 : Date.parse(values.since);
-if (Number.isNaN(since)) fail(`bad --since "${values.since}"\n${usage}`, 2);
-const dir = join(root, 'conductor/runs', bot);
+const top = countArg(values, 'top', 10, usage);
+const since = timeArg(values, 'since', 0, usage);
+const dir = runsOf(rootArg(values), bot);
 if (!existsSync(dir)) fail(`no runs for ${bot} in ${dir}`, 2);
 
-/** A log file's name starts with its start time as `2026-12-21T06-04-23-911Z`. */
-const stampOf = (name: string): number => {
-    const m = /^(\d{4}-\d\d-\d\dT)(\d\d)-(\d\d)-(\d\d)-(\d{3}Z)/.exec(name);
-    return m ? Date.parse(`${m[1]}${m[2]}:${m[3]}:${m[4]}.${m[5]}`) : NaN;
-};
 const recordingOf = (logFile: string): Recording | null => {
     try {
         return parseRecording(readFileSync(logFile.replace(/\.ndjson$/, '.ticks.ndjson.gz')));
@@ -56,7 +49,7 @@ const phaseParams = (logFile: string): unknown => {
 
 const reports: PlanReport[] = [];
 for (const name of readdirSync(dir)
-    .filter(f => PLAN_LOG.test(f) && stampOf(f) >= since)
+    .filter(f => PLAN_LOG.test(f) && (stampTime(f) ?? NaN) >= since)
     .sort()) {
     const events = parseNdjson(readFileSync(join(dir, name), 'utf8'));
     if (!events.some(e => e.type === 'phase-end')) continue;
