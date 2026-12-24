@@ -344,9 +344,9 @@ const flickReady = (attack: SlayerSpot['attack'], v: PlanView) => {
 const PRAYER_SET_FLICK = true;
 const ULTIMATE_STRENGTH = { prayer: 'Ultimate Strength', level: 31 };
 /**
- * Incredible Reflexes as a third, flicked behind the swing: about 3% more damage (wiki/skills/prayer.md), and points where the server
- * reads the flicks unevenly (`thirdDrains`). The flick leaves the bot without a target for a tick: what ends a fight between two
- * kills must not take that for one (`betweenKills`).
+ * Incredible Reflexes as a third, flicked behind the swing. Hellhounds without potions, 2026-12-23, three runs each: 59.6, 59.0 and
+ * 61.2 ticks a kill against 63.5, 63.1 and 62.2 with two. The flick leaves the bot without a target for a tick: what ends a fight
+ * between two kills must not take that for one (`betweenKills`).
  */
 const THIRD_PRAYER = true;
 const INCREDIBLE_REFLEXES = { prayer: 'Incredible Reflexes', level: 34 };
@@ -1175,15 +1175,6 @@ export function slayerRules(spec: SlayerPlanSpec) {
     const leavingSwarm = (v: PlanView) => inCombat(v) && inSwarm(v) && doneWith(v);
     /** A finish fight applies, outside a ladder's dungeon (the phase's own check): an attacker on the bot, fish left. Never among a swarm. */
     const finishable = (v: PlanView) => foodN(v) > FINISH_FOOD_FLOOR && inCombat(v) && attackerNear(v) && !inSwarm(v);
-    /**
-     * Something stronger than the bot is on it that is nothing of its task's, and it has no fight here to go on with: a plan started
-     * beside a black dragon does not know its task yet, and the wait for that fight to end took it from 87 HP to 46.
-     */
-    const outmatched = (v: PlanView) => {
-        const cur = spotOf(v);
-        if (ladderHere(v) !== undefined || attackerNear(v) || (cur && fightOn(cur, v))) return false;
-        return attackers(v.state).some(n => n.combatLevel > v.combatLevel);
-    };
     /** Down to the last fish with something still hitting the bot, or the fight just ended lost, or a recovery's flee is still due (made once; due again unless a known attacker is on the bot with fish left). */
     const mustFlee = (v: PlanView) =>
         inCombat(v) &&
@@ -1191,7 +1182,6 @@ export function slayerRules(spec: SlayerPlanSpec) {
             leavingSwarm(v) ||
             foodN(v) <= FINISH_FOOD_FLOOR ||
             losingFight(v) ||
-            outmatched(v) ||
             (recovering(v) && !(fledOnce(v) && attackerNear(v) && foodN(v) > FINISH_FOOD_FLOOR)));
     /** The bot stands in another spot of the task, which other players hold, and is to go to `s`. */
     const movesOn = (s: SlayerSpot, v: PlanView) =>
@@ -1912,7 +1902,6 @@ export function slayerRules(spec: SlayerPlanSpec) {
         packRoom,
         walkCasts,
         fledOnce,
-        outmatched,
         mustFlee,
         finishable,
         attackerNear,
