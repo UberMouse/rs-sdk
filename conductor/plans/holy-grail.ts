@@ -15,7 +15,7 @@ import { journalReadBlocker } from '@conductor/lib/journal-memory';
 import { phase, type PlanView } from '@conductor/lib/plan';
 import { stageIn, stageIs, stageStale, stagesSeen } from '@conductor/lib/quest-stage';
 import { noPestle, PESTLE } from '@conductor/plans/lib/ironman';
-import { locOp, one, tile, unequipAll } from '@conductor/plans/lib/phases';
+import { one, unequipAll } from '@conductor/plans/lib/phases';
 import { free, prayerPoints } from '@conductor/plans/lib/quest-facts';
 import {
     all,
@@ -135,9 +135,7 @@ const short = all(any(toCrone, toKing, toPercival, percivalSent), any(coins.lt(3
 const ARTHUR = who('King Arthur', [2764, 3515, 3]);
 // Step off a ship's deck (level 1) by its gangplank.
 const gang = (name: string, x: number, z: number, when: Cond) =>
-    raw(
-        locOp(name, '^Gangplank$', 'Cross', undefined, when, { onFail: 'retry', maxFails: 3 }, { tile: tile(x, z, 1) }),
-    );
+    op(name, 'Gangplank', /Cross/, undefined, when, { on: [x, z, 1], retry: 3 });
 const customs = (name: string, x: number, z: number, when: If) =>
     talk(name, who('Customs officer', [x, z, 3]), when, {
         ch: ['Can I journey', 'Search away', '^Ok'],
