@@ -41,6 +41,8 @@ const STOPPED_TICKS = 2;
  * after one or two (2026-12-24), and a third of them after two: a limit of two had no room left.
  */
 const START_TICKS = 5;
+/** What the server says to the walk click of a stunned or frozen bot, which it drops (their walktriggers) but counts as no refusal. */
+const HELD = /^(you're stunned!|a magical force stops you from moving)/i;
 const MIN_LEG_TICKS = 3;
 /** Clicks sent again a tick after the last on one landing: the longest known hold is 4 ticks (the druid's bridge). */
 const LANDING_REPEATS = 4;
@@ -494,6 +496,8 @@ export function* awaitLeg(
     );
     let lastMoveTick = start.tick;
     let heldTicks = 0;
+    /** The messages there were as the leg's click went out. */
+    let cursor = messageCursor(start);
     /** The tick before the first step after the click; undefined until it shows. */
     let begun: number | undefined;
     let before = last;
@@ -535,10 +539,13 @@ export function* awaitLeg(
             start = s;
             lastMoveTick = s.tick;
             heldTicks = 0;
+            cursor = messageCursor(s);
             begun = undefined;
             continue;
         }
-        const discarded = (s.opFeedback?.opRejectedCount ?? 0) > (start.opFeedback?.opRejectedCount ?? 0);
+        const discarded =
+            (s.opFeedback?.opRejectedCount ?? 0) > (start.opFeedback?.opRejectedCount ?? 0) ||
+            !!messageSince(s, cursor, HELD);
         const starting = begun === undefined && !w.refused && !discarded;
         const stopped =
             s.tick - lastMoveTick >= (starting ? START_TICKS : STOPPED_TICKS) ||

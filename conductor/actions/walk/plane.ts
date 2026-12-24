@@ -462,9 +462,12 @@ export function* walkOnPlane(
             // click from short of a turn, and a leg made to stand on one reads a state that trails as stuck.
             const last = click === end;
             if (destinationTame) lastClicks.set(start.player.name, { tile: click, tick: ctx.state().tick });
-            // The door this leg goes through: it looked open, or the leg would end before it.
+            // The door this leg goes through: it looked open, or the leg would end before it. One out of the client's
+            // scene is not what stops a click.
             const line = [waypoints[first - 1] ?? routeStart, ...waypoints.slice(first, at + 1)];
-            const ahead = doors.find(d => mayReturn(w, d) && d.shape === 0 && crossesDoorway(d, line, pos, wp));
+            const ahead = doors.find(
+                d => mayReturn(w, d) && d.shape === 0 && inScene(d) && crossesDoorway(d, line, pos, wp),
+            );
             const pass = last ? Math.min(WAYPOINT_PASS, tolerance) : WAYPOINT_PASS;
             const leg = yield* walkLeg(w, click, pass, pos, !!ahead);
             // Stuck legs move the bot too: the next leg and the route's progress are judged from here.

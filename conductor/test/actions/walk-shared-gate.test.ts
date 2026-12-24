@@ -24,10 +24,12 @@ interface Crowd {
     passages?: readonly number[];
     /** Ticks each click lies before the bot starts on it. */
     late?: number;
+    /** The bot is stunned before this tick: the server drops its walk clicks and says so. */
+    stunned?: number;
 }
 
 /** The server and client at that gate, for one bot. */
-function gateWorld({ passages = [], late = 0 }: Crowd) {
+function gateWorld({ passages = [], late = 0, stunned = 0 }: Crowd) {
     const other = new Set(passages);
     let at: Tile = LADDER;
     /** The ticks the bot's own passage swaps the gate out in. */
@@ -71,6 +73,8 @@ function gateWorld({ passages = [], late = 0 }: Crowd) {
             const click = ++latest;
             // `put`: the bot stands where it was put.
             if (a.type !== 'walkTo' && a.type !== 'interactLoc') return s => (click === latest ? shown(s) : s);
+            if (a.type === 'walkTo' && sentOn.tick < stunned)
+                return s => (click === latest ? world(shown(s)).message("You're stunned!").build() : s);
             const from = sentOn.tick + 1 + late;
             const way = a.type === 'walkTo' ? wayTo(a) : [];
             let over = false;
@@ -148,6 +152,12 @@ describe('a gate other players pass through', () => {
         expect(await b.walk(RAZMIRE, ONWARD)).toMatchObject({ ok: true });
         expect(opens(b)).toHaveLength(1);
         expect(b.tick()).toBeLessThan(16);
+    });
+
+    test('a click the server drops from a stunned bot is sent again at once, not waited on as a late start', async () => {
+        const b = bot({ stunned: 6 });
+        expect(await b.walk({ x: GATE.x, z: 9900 })).toMatchObject({ ok: true });
+        expect(b.clicks.map(c => c.tick).slice(0, 4)).toEqual([0, 2, 4, 6]);
     });
 
     test('nobody else there: one Open, and no tick more than ever', async () => {
