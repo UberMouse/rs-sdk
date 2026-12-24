@@ -2,12 +2,14 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { readRecording, StateDecoder } from '../../core/drivers/recording';
 import { definePlan, type PlanView } from '../../lib/plan';
 import { planView } from '../../lib/plan/view';
 import { type StallOwner, theftMemory } from '../../lib/theft-memory';
 import deathPlateau from '../../plans/death-plateau';
 import { breadToHold } from '../../plans/lib/stall-bread';
 import merlinsPrep from '../../plans/merlins-prep';
+import { simulatePlan } from '../simulate';
 import { type World, world } from '../world';
 
 const plan = definePlan({
@@ -84,6 +86,35 @@ describe('bread of the market', () => {
             /'\^?Baker\$?'/.test(readFileSync(join(plans, f), 'utf8').replace(/robbed\('Baker'\)/g, '')),
         );
         expect(asking.toSorted()).toEqual(['lib/baker.ts', 'lib/stall-bread.ts']);
+    });
+
+    // the thefts of test/plans/fresh-knights.test.ts: another thief in step has the loot every time
+    test('a theft another thief was first at is tried again, as long as he stays', async () => {
+        const states = ['lost-theft', 'lost-theft-after'].flatMap(name => {
+            const dec = new StateDecoder();
+            const file = join(import.meta.dir, `../fixtures/${name}.ticks.ndjson.gz`);
+            return readRecording(file).records.flatMap(r => (r.k === 'p' ? [dec.decode(r.d, r.x)] : []));
+        });
+        const first = states[0]!;
+        let clicks = 0;
+        const { result } = await simulatePlan(plan, {
+            timeline: [first],
+            react: (a, clicked) => {
+                if (a.type !== 'interactLoc') return undefined;
+                clicks++;
+                return s => ({ ...states.findLast(r => r.tick - first.tick <= s.tick - clicked.tick)!, tick: s.tick });
+            },
+            stops: [{ kind: 'ticks', ticks: 400 }],
+        });
+        expect([result.status, result.code]).toEqual(['done', undefined]);
+        expect(clicks).toBeGreaterThan(30);
+    });
+
+    test('no theft under attack, which the stall refuses', () => {
+        const guard = full
+            .npc('Guard', 2670, 3311, { inCombat: true, attacking: true, combatLevel: 21 })
+            .player({ at: { x: 2670, z: 3310 }, inCombat: true });
+        expect(pick(guard, { sold: 1 })).toBe('stall-refill');
     });
 
     test('Death Plateau and the crystal take it this way', () => {

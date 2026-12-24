@@ -22,6 +22,10 @@ export const STALL = { x: 2667, z: 3310 };
 export const EAST_OF_STALL = { x: 2670, z: 3310, radius: 1 };
 /** What a trip to the stall brings, about 115 Hitpoints: the walk is a few ticks, so no more than a fight's worth. */
 const FILL = 12;
+/** What the server says of a theft that brought something (thieving.rs2); the animation alone may be a lost one. */
+export const LOOTED = '^You steal ';
+/** Thefts in a row that brought nothing, 5 to 9 ticks each: longer than another thief takes to fill his pack several times. */
+export const MAX_LOSSES = 400;
 /** Enough for a few of a guard's hits. */
 const SAFE_HP = 10;
 export const atStall = (v: PlanView) => v.within(EAST_OF_STALL);
@@ -33,7 +37,7 @@ const filling = (v: PlanView) => v.free > 0 && (food(v) < 2 || (atStall(v) && fo
 export const starving = (v: PlanView) => food(v) === 0 && v.hp.current * 2 <= v.hp.max + 1;
 export const stallFull = (v: PlanView) =>
     v.state.nearbyLocs.some(l => l.name === "Baker's stall" && l.x === STALL.x && l.z === STALL.z);
-const underAttack = (v: PlanView) => isAttacked(v.state);
+export const underAttack = (v: PlanView) => isAttacked(v.state);
 
 /**
  * Picks the knights' pockets until `done`, stealing food as it runs out, while `on` holds. Its phases: to-stall, rest,
@@ -59,15 +63,25 @@ export const knightsOnStallFood = (done: (v: PlanView) => boolean, on: (v: PlanV
             },
         ),
         // A theft shows within 3 ticks (44 of 44 in three runs). With the stall's Baker looking on nothing happens and no
-        // message comes, so the click is made again soon: he looks away as he wanders.
+        // message comes, so the click is made again soon: he looks away as he wanders. Of two thieves on one tick only the
+        // first gets anything, and in step the same one loses every time, so done means loot and a loss is tried again:
+        // ended done, three of them read as a plan with nothing left to do.
         phase(
             interact,
-            { target: 'loc', name: "^Baker's stall$", option: '^Steal', tile: STALL, escape: true, waitTicks: 4 },
+            {
+                target: 'loc',
+                name: "^Baker's stall$",
+                option: '^Steal',
+                tile: STALL,
+                escape: true,
+                waitTicks: 4,
+                expect: LOOTED,
+            },
             {
                 name: 'steal',
                 when: v => hungry(v) && (starving(v) || (stallFull(v) && !underAttack(v))),
                 onFail: 'retry',
-                maxFails: 80,
+                maxFails: MAX_LOSSES,
             },
         ),
         // Under attack the stall refuses every theft: this wait is refused too, and the plan then leaves the fight.
