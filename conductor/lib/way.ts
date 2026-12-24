@@ -53,6 +53,9 @@ export interface Way {
     bare: WayHp;
 }
 
+/** The Prayer points a pass takes. */
+export const WAY_POINTS = 5;
+
 /**
  * The three adults of the Taverley Dungeon's room behind the Dusty-key gate (2924,9803), on the only way to the Hellhounds,
  * the baby blue dragons and the black demons (learnings/hazards.md). A pass is about 18 ticks.
@@ -62,7 +65,7 @@ export const BLUE_DRAGONS_WAY: Way = {
     name: 'the adult blue dragons',
     hazard: 'Blue dragon (111, hunts within 4 tiles): dragonfire up to 30, or 50 on a bad roll, 10 under the prayer; melee up to 10',
     prayer: 'Protect from Magic',
-    points: 5,
+    points: WAY_POINTS,
     worn: ['Dragonfire shield'],
     // To the gate itself: on the way out the bot stands inside it for some ticks until the key has opened it.
     zone: { minX: 2892, maxX: 2923, minZ: 9789, maxZ: 9812 },
@@ -84,7 +87,7 @@ export const THROWER_TROLLS_WAY: Way = {
     name: 'the Thrower Trolls',
     hazard: 'Thrower Troll (67, hunts within 8 tiles): about 30 HP a pass and 72 at most, none under the prayer',
     prayer: 'Protect from Missiles',
-    points: 5,
+    points: WAY_POINTS,
     zone: { minX: 2843, maxX: 2878, minZ: 3592, maxZ: 3608 },
     approach: [
         { minX: 2836, maxX: 2863, minZ: 3566, maxZ: 3589 },

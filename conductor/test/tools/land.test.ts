@@ -19,10 +19,10 @@ const checks = join(home, '.durable-state', 'checks');
 
 const tool = (name: string, ...args: string[]) => toolWith({}, name, ...args);
 function toolWith(more: Record<string, string>, name: string, ...args: string[]) {
-    const { RS_CHECKS_DIR: _, ...env } = process.env;
+    const { RS_CHECKS_DIR: _, RS_FULL_RUN: _full, ...env } = process.env;
     const run = Bun.spawnSync([process.execPath, join(REPO_ROOT, 'conductor/tools', name), ...args], {
         cwd: home,
-        // these few files need no place in the machine's test queue
+        // without the mark of a full run this test may itself be part of; these few files need no place in the machine's test queue
         env: { ...env, RS_ONETEST_HELD: '1', ...more },
         stdout: 'pipe',
         stderr: 'pipe',
@@ -162,6 +162,18 @@ describe('check.ts', () => {
         rmSync(join(home, 'conductor/lib/new.ts'));
     });
 
+    test('--list names the tests a check would run, and runs none', () => {
+        const file = 'conductor/test/lib/listed.test.ts';
+        write(file, "throw new Error('it ran');\n");
+        for (const more of [['--files'], ['--files', file], []]) {
+            const run = tool('check.ts', '.', ...more, '--list');
+            expect(run).toMatchObject({ code: 0 });
+            expect(run.said).toContain(`MB  ${file}\n1 test files, 3 s: nothing was run`);
+        }
+        expect(tool('check.ts', '--show', '.').code).toBe(2);
+        rmSync(join(home, file));
+    });
+
     test('docs alone need no run, and the answer is on record after', () => {
         write('learnings/x.md', 'a fact\n');
         git('add', '-A');
@@ -187,7 +199,7 @@ describe('check.ts', () => {
         expect(tool('check.ts', '.', '--files', `${dir}/kill.test.ts`).code).toBe(1);
         expect(tool('check.ts', '--show', '.')).toMatchObject({ code: 1 });
         rmSync(join(home, dir, 'kill.test.ts'));
-        const { RS_CHECKS_DIR: _, ...env } = process.env;
+        const { RS_CHECKS_DIR: _, RS_FULL_RUN: _full, ...env } = process.env;
         const slow = Bun.spawn(
             [process.execPath, join(REPO_ROOT, 'conductor/tools/check.ts'), '.', '--files', `${dir}/slow.test.ts`],
             { cwd: home, env, stdout: 'ignore', stderr: 'ignore' },
@@ -266,6 +278,40 @@ describe('check.ts', () => {
         git('checkout', '-q', 'main');
     }, 60_000);
 
+    test('a new main needs a run that kept nothing, compared with the last one like it or with nothing', () => {
+        git('checkout', '-q', '-b', 'full', 'main');
+        const test1 = 'conductor/test/lib/full.test.ts';
+        write(
+            test1,
+            "import { expect, test } from 'bun:test'; test('f', () => expect(process.env.RS_FULL_RUN).toBe('1'));",
+        );
+        const save = (): string => {
+            git('add', '-A');
+            git('commit', '-qm', 'full');
+            return stateOf(git, 'HEAD').key;
+        };
+        const first = save();
+        const partly = tool('check.ts', 'HEAD');
+        expect(partly.said).toContain('1 fail');
+        const whole = tool('check.ts', 'HEAD', '--full-routes', '--again');
+        expect(whole).toMatchObject({ code: 0 });
+        expect(whole.said).not.toContain('enough for next');
+        expect(readRecord(checks, first)).toMatchObject({ full: true, grounded: true });
+
+        write('conductor/test/lib/more.test.ts', PASS);
+        const second = save();
+        const usual = tool('check.ts', 'HEAD');
+        expect(usual.said).toContain('1 of 2 test files');
+        expect(usual.said).toContain('enough for next; a new main and the real run need it with --full-routes --again');
+        expect(readRecord(checks, second)?.full).toBeUndefined();
+        write('conductor/test/lib/third.test.ts', PASS);
+        const third = save();
+        // back to the first, as what lies between was no full run
+        expect(tool('check.ts', 'HEAD', '--full-routes', '--again').said).toContain('2 of 3 test files');
+        expect(readRecord(checks, third)?.full).toBe(true);
+        git('checkout', '-q', 'main');
+    }, 60_000);
+
     test('a base nearer than the fork makes no whole check', () => {
         git('checkout', '-q', '-b', 'narrow');
         write('learnings/y.md', 'more\n');
@@ -295,6 +341,10 @@ describe('check.ts', () => {
 const parentsIn = (path: string) => gitIn(path)('log', '-1', '--format=%P').split(' ');
 const PASS = "import { test } from 'bun:test'; test('t', () => {});\n";
 const pool = (n: number) => join(`${home}-checks`, String(n));
+
+const pairTest = (name: string) => `conductor/test/lib/${name}.test.ts`;
+const pair = (left: number, right: number, more = '') =>
+    `export const left = () => ${left};\nexport const other = () => 9;\n\n\n\nexport const right = () => ${right};\n${more}`;
 
 describe('a commit no worktree is on', () => {
     // It passes only where an ignored file lies, as an author's folder may hold one.
@@ -329,7 +379,7 @@ test('t', () => expect(existsSync('.durable-state')).toBe(true));\n`;
         const names = Array.from({ length: 6 }, (_, n) => `conductor/test/lib/many-${n}.test.ts`);
         for (const [n, file] of names.entries()) {
             write(file, n === 3 ? PASS.replace('() => {}', "() => { throw new Error('three'); }") : PASS);
-            writeFigures(figures, { test: file, at: '', seconds: 20 + n, peakMb: 100 * n });
+            writeFigures(figures, { test: file, at: '', seconds: 20 + n, peakMb: n === 5 ? 3500 : 100 * n });
         }
         const many = toolWith(OUTSIDE, 'check.ts', '.', '--files');
         expect(many.said).toContain('6 files, 5 pass, 1 fail');
@@ -344,6 +394,56 @@ test('t', () => expect(existsSync('.durable-state')).toBe(true));\n`;
         const none = tool('check.ts', '.', '--files');
         expect(none.said).toContain('nothing was tested');
         expect(none.code).toBe(2);
+    }, 60_000);
+
+    test('the merge of two checked branches runs only what it changed, and a kept pass that is wrong is found', () => {
+        const said = join(box, 'said');
+        writeFileSync(said, 'fine');
+        const uses = (name: string) => `import { expect, test } from 'bun:test'; import { readFileSync } from 'node:fs';
+import { ${name} } from '../../lib/pair';
+test('${name}', () => { expect(${name}()).toBeGreaterThan(0); expect(readFileSync('${said}', 'utf8')).toBe('fine'); });`;
+        git('checkout', '-q', '-b', 'pair', 'main');
+        write('conductor/lib/pair.ts', pair(1, 1));
+        const figures = join(home, '.durable-state', 'test-figures');
+        const names = ['left', 'right', 'other'];
+        // so long that a sample is one of them
+        const long = () =>
+            names.forEach(n => writeFigures(figures, { test: pairTest(n), at: '', seconds: 90, peakMb: 100 }));
+        for (const name of names) write(pairTest(name), uses(name));
+        const save = (what: string) => {
+            git('add', '-A');
+            git('commit', '-qm', what);
+            long();
+            return tool('check.ts', 'HEAD');
+        };
+        expect(save('pair').said).not.toContain('passed before');
+        git('checkout', '-q', '-b', 'pair-left');
+        write('conductor/lib/pair.ts', pair(2, 1));
+        expect(save('left').said).toContain(
+            '1 passed before, and nothing they depend on has changed: 2 to run, 1 of them',
+        );
+        git('checkout', '-q', '-b', 'pair-right', 'pair');
+        write('conductor/lib/pair.ts', pair(1, 2));
+        expect(save('right')).toMatchObject({ code: 0 });
+        git('merge', '-q', '--no-edit', 'pair-left');
+        long();
+        const merged = tool('check.ts', 'HEAD');
+        expect(merged.said).toContain('2 passed before, and nothing they depend on has changed: 1 to run, 1 of them');
+        expect(merged.said).toContain('3 files');
+        expect(merged.code).toBe(0);
+
+        // what a trace cannot see: another program's file
+        writeFileSync(said, 'not so');
+        write('conductor/lib/pair.ts', pair(2, 2, '// a comment\n'));
+        const wrong = save('wrong');
+        expect(wrong.said).toContain('A KEPT PASS WAS WRONG');
+        expect(wrong.said).toContain('The 2 others count as not run');
+        expect(wrong.code).toBe(1);
+        const after = tool('check.ts', 'HEAD', '--again');
+        expect(after.said).toContain('KEPT PASSES ARE NOT USED');
+        expect(after.said).toContain('3 fail');
+        rmSync(join(home, '.durable-state/test-kept/WRONG'));
+        git('checkout', '-q', 'main');
     }, 60_000);
 
     test('two at once are in two checkouts, and one that broke or holds a stray file is made again', async () => {
@@ -443,7 +543,7 @@ async function slowLanding(name: string) {
     const slow = `import { test } from 'bun:test'; import { existsSync } from 'node:fs';
 test('t', async () => { if (existsSync('conductor/test/lib/lands.test.ts')) await Bun.sleep(3000); });\n`;
     const hash = commit(name, `conductor/test/lib/${name}.test.ts`, slow);
-    const { RS_CHECKS_DIR: _, ...env } = process.env;
+    const { RS_CHECKS_DIR: _, RS_FULL_RUN: _full, ...env } = process.env;
     const script = join(REPO_ROOT, 'conductor/tools/land.ts');
     const run = Bun.spawn([process.execPath, script, name, ...VERDICT, '--check'], {
         cwd: home,

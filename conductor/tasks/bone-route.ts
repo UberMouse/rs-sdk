@@ -299,7 +299,13 @@ function news(ctx: Ctx, s: BotWorldState): (() => void)[] {
                 if (there.length === 1 && there[0]!.origin === 'public') m.unproven.delete(key);
                 return;
             }
-            if (was !== undefined || !isBone({ name: spawn.item })) return;
+            if (was !== undefined) return;
+            if (!isBone({ name: spawn.item })) {
+                // A lone berry may be a player's while the map's is taken. That one is back within its respawn, and two are left
+                // alone (takeable): one that still lies alone by then is the map's.
+                if (has) hold(m, key, s.tick + RESPAWN_TICKS[spawn.item] + SLACK_TICKS);
+                return;
+            }
             const gap = m.gaps.get(key)?.at(-1);
             if (gap) gap.to = s.tick;
             else {

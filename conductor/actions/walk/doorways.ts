@@ -17,7 +17,7 @@ export const doorSide = (d: DoorInfo, p: Point) =>
     d.angle === 0 ? p.x >= d.x : d.angle === 1 ? p.z > d.z : d.angle === 2 ? p.x > d.x : p.z >= d.z;
 
 /** Whether `path` goes through the doorway (straight across the door's edge) from the side of `from` to that of `to`. */
-const crossesDoorway = (d: DoorInfo, path: readonly Point[], from: Point, to: Point) =>
+export const crossesDoorway = (d: DoorInfo, path: readonly Point[], from: Point, to: Point) =>
     path.some((b, i) => {
         const a = path[i - 1];
         const inLine = (p: Point) => (d.angle === 1 || d.angle === 3 ? p.x === d.x : p.z === d.z);

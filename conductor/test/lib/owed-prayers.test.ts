@@ -527,6 +527,43 @@ describe('a protection found on that does not work against what attacks', () => 
     });
 });
 
+/** Among the blue dragons of Taverley, whose fire Protect from Magic stops; `points` Prayer points left. */
+const inStretch =
+    (points = 60): Also =>
+    s => ({
+        ...s,
+        player: { ...s.player!, worldX: 2905, worldZ: 9801 },
+        nearbyNpcs: s.nearbyNpcs.map(n => ({ ...n, x: 2906, z: 9801 })),
+        prayers: { ...s.prayers, prayerPoints: points },
+    });
+const others = (r: Awaited<ReturnType<typeof play>>, name: string, from: number) =>
+    r.shown.flatMap((s, t) => (s && t >= from && isOn(s, name) ? [t] : []));
+describe('a protection found on in a dangerous stretch', () => {
+    test('that is not the stretch’s goes off at once, attacked or not: its last points are worth more', async () => {
+        for (const lag of LAGS) {
+            const r = await play([next(stand(20))], { on: [MELEE], quiet: 0, also: inStretch(3) }, { lag: () => lag });
+            expect([lag, r.clicks(MELEE)]).toEqual([lag, [0]]);
+            expect([lag, others(r, MELEE, lag)]).toEqual([lag, []]);
+        }
+    });
+
+    test('is not put back over the stretch’s own by an escape from a monster it works against', async () => {
+        /** Refused under attack: the plan disengages first. */
+        const calm = defineTask({ ...stand(2), name: 'calm', startInCombat: () => false });
+        for (const lag of LAGS) {
+            const r = await play(
+                [next(calm)],
+                { foe: 'Hellhound', on: [MELEE], hot: true, quiet: 12, also: inStretch() },
+                { lag: () => lag },
+            );
+            const up = firstTick(r, MAGIC, true);
+            expect([lag, up > 0 && up <= 2 + lag, others(r, MELEE, up)]).toEqual([lag, true, []]);
+            expect(r.shown.slice(up, 12).every(s => isOn(s, MAGIC))).toBe(true);
+            expect(await r.left()).toEqual([]);
+        }
+    });
+});
+
 test('the last flick of a fight still landing: the wait for the fight to end neither clicks against it nor has it off', async () => {
     /** Ends at once in the fight, and leaves it to the engine to wait it out. */
     const ends = defineTask({ ...stand(1), name: 'ends', handsOver: () => false });

@@ -87,12 +87,13 @@ const late =
         const now = server(a, state);
         return now && a.type === 'togglePrayer' ? s => (s.tick < state.tick + lag ? { ...s } : now(s)) : now;
     };
-/** Plays `task` on `timeline`, and which protections were on by tick, a letter each: `.` for none. */
+/** Plays `task` on `timeline`, and which protections were on by tick, a letter each: `.` for none. `split`: a tick starts between the off and the on of every flick. */
 const bar = async (
     task: typeof waitTask | typeof disengageTask,
     params: object,
     timeline: BotWorldState[],
     lag: number,
+    split = false,
 ) => {
     let shown = '';
     class Watched extends TimelineDriver {
@@ -101,6 +102,10 @@ const bar = async (
             const on = PRAYERS.filter((name, i) => name.startsWith('Protect') && prayerActive(s, i));
             shown += on[0]?.[14] ?? '.';
             return s;
+        }
+        override async send(action: BotAction) {
+            if (split && action.type === 'togglePrayer' && action.reason.endsWith('flick on')) await this.nextTick();
+            return super.send(action);
         }
     }
     await simulate(task as typeof waitTask, {
@@ -251,6 +256,22 @@ describe('the wait for a fight to end', () => {
             });
             expect(bare, `changed at ${at}, clicks after ${lag}`).toEqual([]);
             expect(onNow(r)).toEqual([]);
+        }
+    }, 30_000);
+
+    test('the same where a tick starts between the clicks of every flick: the old prayer does not stay on', async () => {
+        for (const [at, lag] of [12, 13, 14, 15].flatMap(t => [1, 2, 3].map(l => [t, l] as const))) {
+            const other = fight({ foe: 'Thrower Troll' });
+            const timeline = fight({}).map((s, i) => (i < at ? s : other[i]!));
+            const shown = await bar(waitTask, { ticks: 3 }, timeline, lag, true);
+            // Melee until the troll throws, Missiles from soon after to the end of the attack on tick 30.
+            const right = shown.indexOf('i');
+            expect([at, lag, right > 0 && right <= at + 4 + lag, shown.slice(right, 29).includes('e')], shown).toEqual([
+                at,
+                lag,
+                true,
+                false,
+            ]);
         }
     }, 30_000);
 

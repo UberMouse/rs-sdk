@@ -1,4 +1,4 @@
-/* Path to max: the split timer (splits-panel.ts). A narrow column of one-line legs, its head and totals always in view. */
+/* Path to max: the split timer (splits-panel.ts). A narrow column of one-line sections, its head and totals in view. */
 .splits {
     --ahead: #0a7a0a;
     --behind: #c42b2b;
@@ -65,11 +65,11 @@
 
 .split {
     display: grid;
-    grid-template-columns: 12px minmax(0, 1fr) 70px 50px;
+    grid-template-columns: 12px minmax(0, 1fr) auto 52px;
     gap: 0 6px;
     align-items: baseline;
     width: 100%;
-    padding: 2px 6px;
+    padding: 3px 6px;
     font-size: 13px;
     line-height: 19px;
 }
@@ -86,21 +86,27 @@
 .split-list {
     flex: 1 1 auto;
     min-height: 120px;
-    overflow-y: auto;
-}
-.split-name {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow: hidden auto;
 }
 .split-mark,
 .split-tries,
 .split-waiting {
     color: var(--muted);
     font-size: 11px;
+    font-weight: 400;
 }
+.split-tries,
+.split-name > span {
+    white-space: nowrap;
+}
+.split-tries,
 .split-waiting {
-    color: var(--behind);
+    margin-left: 5px;
+}
+.split-delta.by-xp {
+    font-weight: 400;
+    font-size: 11px;
+    color: var(--muted);
 }
 .split-delta {
     font-weight: 600;
@@ -108,59 +114,64 @@
 .split-part {
     border: 0;
     border-radius: 0;
-    background: var(--surface-2);
+    background: none;
     text-align: left;
-    font-weight: 600;
     border-bottom: 1px solid var(--grid);
 }
-.split-part.here .split-name {
+.split-part[aria-expanded='true'] {
+    background: var(--surface-2);
+}
+.split.todo,
+.split.skipped,
+.split-ticks.todo {
+    color: var(--muted);
+}
+.split-legs {
+    padding-left: 12px;
+    border-bottom: 1px solid var(--grid);
+}
+.split-legs .split {
+    font-size: 12px;
+    padding-block: 1px;
+}
+/* The section being played, and under it how it goes. */
+.split-part.current,
+.split-here {
+    background: color-mix(in srgb, var(--run) 16%, var(--surface));
+}
+.split-part.current {
+    border-bottom: 0;
+    font-weight: 700;
+}
+.split-part.current .split-mark,
+.split-leg.current .split-mark {
     color: var(--run);
 }
-.split-part .todo {
-    font-weight: 400;
-    color: var(--muted);
-}
-.split-leg.todo,
-.split-leg.met {
-    color: var(--muted);
-}
-/* Held at the list's edge when scrolled past, so the leg being played is always in view. */
 .split-leg.current {
-    position: sticky;
-    top: 0;
-    bottom: 0;
-    z-index: 1;
-    padding: 5px 6px 6px;
-    background: color-mix(in srgb, var(--run) 18%, var(--surface));
     font-weight: 600;
 }
-.split-leg.current .split-ticks {
-    font-size: 16px;
-}
-.split-bar {
-    grid-column: 2 / 3;
-    align-self: center;
-    height: 4px;
-    border-radius: 2px;
-    background: var(--axis);
-    overflow: hidden;
-}
-.split-bar span {
-    display: block;
-    height: 100%;
-    background: var(--ahead);
-}
-.split-bar span.over {
-    background: var(--behind);
-}
-.split-best {
-    grid-column: 3 / 5;
-    text-align: right;
-    font-size: 11px;
-    font-weight: 400;
+.split-here {
+    padding: 0 6px 6px 24px;
+    font-size: 12px;
+    line-height: 18px;
     color: var(--ink-2);
+    border-bottom: 1px solid var(--grid);
+}
+/* what goes with a name moves under it as a whole where the line is too short */
+.split-name > span {
+    display: inline-block;
+}
+.split-here-pace {
+    font-weight: 700;
 }
 
+.split-all {
+    display: none;
+    border: 0;
+    background: var(--surface-2);
+    min-height: 36px;
+    font-size: 13px;
+}
 .split-totals {
     border-top: 1px solid var(--grid);
     padding-top: 6px;
@@ -172,9 +183,10 @@
     align-items: baseline;
     padding: 0 6px;
     font-size: 13px;
+    white-space: nowrap;
 }
 .split-total > .n {
-    font-size: 16px;
+    font-size: 15px;
     font-weight: 600;
 }
 .split-total > .time {
@@ -182,7 +194,7 @@
 }
 
 /* Where it goes: a column of its own on the left; without room for three, beside the world with the bot under it; in a
-   narrow window on top, no taller than half of it. */
+   narrow window on top, with the sections around the one being played and the rest behind a button. */
 .content:has(> .splits:not([hidden])) {
     grid-template-columns: 340px minmax(0, 1fr) 320px;
     grid-template-areas:
@@ -227,6 +239,16 @@
     }
     .splits {
         position: static;
-        max-height: 60vh;
+        max-height: none;
+    }
+    .splits:not(.all) .far {
+        display: none;
+    }
+    .split-all {
+        display: block;
+    }
+    /* a finger's height */
+    .split-part {
+        padding-block: 7px;
     }
 }

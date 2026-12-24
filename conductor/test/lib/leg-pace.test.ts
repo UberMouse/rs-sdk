@@ -433,6 +433,16 @@ describe('a leg that has earned nothing', () => {
         expect(at()).toEqual(['lowrate']);
         expect(at('lowrate:fish:none')).toEqual(['loop']);
     });
+    test('said in this run already, it hides what shows after it no more', () => {
+        const events = log(...Array.from({ length: 5 }, (): Step => ['work', 200]));
+        const wall = events.map(e => ({ ...e, t: e.t * 400, ...(e.type === 'phase-end' && { durationMs: 80_000 }) }));
+        const now = wall.at(-1)!.t + 1;
+        const told = { t: now - 1, type: 'watchdog', signal: 'lowrate', key: 'lowrate:fish:none' };
+        const held = { leg: 'fish', startXp: {}, reference: late };
+        const at = (e: LogEvent[]) => check({ events: e, now, pace: held }).map(f => f.signal);
+        expect(at(wall)).toEqual(['lowrate']);
+        expect(at([...wall, told])).toEqual(['loop', 'lowrate']);
+    });
     test('a leg that is slow already is said once', () => {
         expect(said(['work', 3000])).toEqual([expect.stringMatching(/^lowrate:fish:0/)]);
     });

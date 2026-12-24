@@ -3,7 +3,7 @@
 // which trains Ranged on the same ghasts; the bot picks its own arrows up again, and with none left buys more at Lowe's
 // (plans/lib/arrow-trip.ts).
 import { foodOf } from '@conductor/lib/food';
-import { arrowsFor, BOW, type Intent, toKeep, toTake } from '@conductor/lib/intents';
+import { armourAt, arrowsFor, BOW, type Intent, toKeep, toTake } from '@conductor/lib/intents';
 import { against, STRONG } from '@conductor/plans/lib/weapon';
 import { definePlan, levelAtLeast, phase } from '@conductor/lib/plan';
 import { BARRIER, DUNGEON_MET, inPaterdomusDungeon } from '@conductor/lib/slayer/spots';
@@ -22,7 +22,15 @@ const FOOD = foodOf(10);
  * Silver sickle(b) (250). Of a Swordfish (200) and less it is kept.
  */
 const UNDER_SHARK: Intent = { ...FOOD, where: { ...FOOD.where, sure: { min: 10, max: 14 } } };
-export const FOOD_HELD = 6;
+/** Banked, enough to begin on, and a trip's in body armour. */
+const LEAST_FOOD = 6;
+const BODY = armourAt('body', 'ghast_vis');
+/**
+ * A trip's fish. A Herb comes every 155 ticks and takes a slot, so a trip is longest when fish and slots run out together. With six
+ * Tuna and nothing on the body eight of ten hunts on the public server ended for want of food (2026-12-24, a Tuna each 320 ticks);
+ * in a Mithril platebody and platelegs the ghasts do half the damage, and the Herbs fill the pack first.
+ */
+export const foodHeld = (v: PlanView): number => (v.worn(BODY) > 0 ? LEAST_FOOD : 8);
 const BANK = { x: 3512, z: 3480 };
 const SICKLE = 'Silver sickle(b)';
 /** Empty or filled. */
@@ -119,7 +127,7 @@ export const ghastPlan = (name: 'ghast-prayer' | 'ghast-ranged') =>
         // Ranged 50 to 99 measured 1,990 Steel arrows fired and 1,420 picked up, 570 lost (one run). The Shortbow of the
         // levels below 50 (ranged-prep leaves it) is in `requires`.
         bankNeeds: [
-            { item: FOOD, count: FOOD_HELD },
+            { item: FOOD, count: LEAST_FOOD },
             ...(name === RANGED_ONLY ? [] : [{ item: MELEE, count: 1, label: 'a melee weapon of Attack 60' }]),
             // by name: below Ranged 50 no bow of its tier is usable yet
             { item: MAGIC_SHORTBOW, count: 1 },
@@ -128,6 +136,8 @@ export const ghastPlan = (name: 'ghast-prayer' | 'ghast-ranged') =>
         ],
         // Not checked again on a restart that holds the bow and arrows, nor once Ranged is done.
         needsUnless: v => v.level('Ranged') >= 99 || (v.held(MAGIC_SHORTBOW) > 0 && v.held(ARROWS) > 0),
+        // of its `requires`: the route fishes and comes back
+        ...(name !== RANGED_ONLY && { deadEnds: { 'no-fish': (v: PlanView) => atBank(v) && !stocked(v, FOOD) } }),
         until: v => (name === RANGED_ONLY ? v.level('Ranged') >= 99 : v.level('Prayer') >= 99),
         phases: [
             ...arrowTrip([SICKLE, POUCH]),
@@ -143,15 +153,15 @@ export const ghastPlan = (name: 'ghast-prayer' | 'ghast-ranged') =>
                 met: ['quest:druidspirit>=1'],
                 tolerance: 3,
             }),
-            // everything else goes in, the food too, so the pack carries FOOD_HELD of it
+            // everything else goes in, the food too, so the pack carries foodHeld of it
             bankAt(
                 'restock',
                 { ...BANK, radius: 8 },
                 v => ({
                     keep: [SICKLE, POUCH, ...gear(v)],
                     take: [
-                        { fill: UNDER_SHARK, count: FOOD_HELD },
-                        { fill: FOOD, count: FOOD_HELD },
+                        { fill: UNDER_SHARK, count: foodHeld(v) },
+                        { fill: FOOD, count: foodHeld(v) },
                         ...(byBow(v)
                             ? [BOW, { fill: arrowsFor(v), count: ARROWS_HELD + v.worn(arrowsFor(v)) }]
                             : [MELEE]),

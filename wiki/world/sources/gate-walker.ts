@@ -680,7 +680,7 @@ export function gateWalker(input: GateScanInput, world?: LanderWorld) {
 
     /**
      * A condition proc, `[proc,x]()(boolean)` whose body is `if (<cond>) { return(true); } return(false);`
-     * (`~wearing_slave_robes`, quests/quest_desertrescue/scripts/quest_desertrescue.rs2:465): the condition
+     * (`~wearing_slave_robes`, quests/quest_desertrescue/scripts/quest_desertrescue.rs2:469): the condition
      * and its file, so a test of the proc reads as its condition. Loadout procs are read as rules instead.
      */
     const conditionProcs = new Map<string, { cond: Expr; file: string } | null>();

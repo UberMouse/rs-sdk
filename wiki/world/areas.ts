@@ -1705,8 +1705,8 @@ export const EXPECTED_UNREACHED: readonly ExpectedUnreached[] = [
         [3385, 9814],
     ]).map((site): ExpectedUnreached => ({
         site,
-        reason: "the Dig Site dungeon's copy from before the blockage is cleared: the winches' rope lands in it only before ^itexam_removed_blockage (area_digsite.rs2:627), and in the copy south of it after",
-        source: 'quests/quest_itexam/scripts/area_digsite.rs2:630',
+        reason: "the Dig Site dungeon's copy from before the blockage is cleared: the winches' rope lands in it only before ^itexam_removed_blockage (area_digsite.rs2:631), and in the copy south of it after",
+        source: 'quests/quest_itexam/scripts/area_digsite.rs2:634',
     })),
     // Decoration trees round the runecrafting temples, on land no walk from the temple a talisman lands in gets to.
     ...sitesAt('tree', [
@@ -1790,18 +1790,18 @@ export const EXPECTED_UNREACHED: readonly ExpectedUnreached[] = [
     },
     {
         site: siteAt('rock', 3284, 9428),
-        reason: "on the desert mining camp's mine floor, where the lower mine cart takes the player (oploc2,touristtrap_minecart: a dialogue choice and an agility roll; gate-list.ts reads its check as a side effect, which gives no edge) from the barrel room, itself past the mine cave and the mine doors, whose teleport into the mine (quest_desertrescue.rs2:435) the doors' gate rows do not land: they have no `to`, so the fill crosses them as a door on the surface",
-        source: 'quests/quest_desertrescue/scripts/quest_desertrescue.rs2:829',
+        reason: "on the desert mining camp's mine floor, where the lower mine cart takes the player (oploc2,touristtrap_minecart: a dialogue choice and an agility roll; gate-list.ts reads its check as a side effect, which gives no edge) from the barrel room, itself past the mine cave and the mine doors, whose teleport into the mine (quest_desertrescue.rs2:439) the doors' gate rows do not land: they have no `to`, so the fill crosses them as a door on the surface",
+        source: 'quests/quest_desertrescue/scripts/quest_desertrescue.rs2:832',
     },
     {
         site: siteAt('rock', 3288, 9469),
-        reason: "rocks on the desert mining camp's mine floor, reached as the floor's rocks at (3284, 9428) are (the mine cart, quest_desertrescue.rs2:829, past the mine doors' teleport, :435); with no tile of the floor reached, its stand falls to the tile nearest its centre, and the rock is mined from the floor too",
-        source: 'quests/quest_desertrescue/scripts/quest_desertrescue.rs2:829',
+        reason: "rocks on the desert mining camp's mine floor, reached as the floor's rocks at (3284, 9428) are (the mine cart, quest_desertrescue.rs2:832, past the mine doors' teleport, :435); with no tile of the floor reached, its stand falls to the tile nearest its centre, and the rock is mined from the floor too",
+        source: 'quests/quest_desertrescue/scripts/quest_desertrescue.rs2:832',
     },
     {
         site: siteAt('rock', 3291, 9413),
-        reason: "in the desert mining camp's barrel room, past the mine cave, whose gate row lands there (quest_desertrescue.rs2:488), from the tunnel inside the mine doors; that tunnel is entered from outside only by the doors' teleport into the mine, which their gate rows do not land: they have no `to`, so the fill crosses them as a door on the surface",
-        source: 'quests/quest_desertrescue/scripts/quest_desertrescue.rs2:435',
+        reason: "in the desert mining camp's barrel room, past the mine cave, whose gate row lands there (quest_desertrescue.rs2:492), from the tunnel inside the mine doors; that tunnel is entered from outside only by the doors' teleport into the mine, which their gate rows do not land: they have no `to`, so the fill crosses them as a door on the surface",
+        source: 'quests/quest_desertrescue/scripts/quest_desertrescue.rs2:439',
     },
     {
         site: siteAt('tree', 2510, 3463),
