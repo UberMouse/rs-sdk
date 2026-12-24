@@ -44,7 +44,12 @@ const FAIL_LIMIT = 3;
 const MISSING = missingTargetStreak('missing');
 // One failed interaction: the wait for its effect (INTERACT_WAIT_TICKS, which includes the walk up to the target).
 const INTERACT_FAILS = failStreak({ name: 'interactFails', limit: FAIL_LIMIT, worstTicks: INTERACT_WAIT_TICKS });
-const RETALIATE_FAILS = failStreak({ name: 'retaliateFails', limit: FAIL_LIMIT, worstTicks: RETALIATE_WAIT_TICKS });
+const RETALIATE_FAILS = failStreak({
+    name: 'retaliateFails',
+    limit: FAIL_LIMIT,
+    worstTicks: RETALIATE_WAIT_TICKS,
+    what: 'clicks to set auto retaliate',
+});
 /** One interaction wait, its settle and the dialog answers it opens (CONVERSE_MAX_TICKS) fit one step; the walk is a step of its own. */
 const STEP_TIMEOUT_MS = 360_000;
 const SILENT = [

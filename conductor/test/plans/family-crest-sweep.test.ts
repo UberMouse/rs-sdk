@@ -219,6 +219,7 @@ const quest: PaperQuest<Bits> = {
             kit(w, { ...p, withdraw: withdraw.filter(x => banked(x.item)) });
         },
         food: kit,
+        lighten: kit,
         runes: (w, p) => {
             for (const { item, count } of (p as { buy: { item: string; count: number }[] }).buy) {
                 pay(w, count * (item === 'Death rune' ? 30 : 4));
@@ -357,7 +358,7 @@ const quest: PaperQuest<Bits> = {
             if (w.bits.stage === 8) w.bits.stage = 9;
             hear(w, 'The.. poison.. it is all.. too much... My head... will not... stop spinning...');
         },
-        cure: w => {
+        'cure-3': w => {
             if (w.bits.stage !== 9) throw new Error('Why would I do that?');
             take(w, '3doseantipoison');
             w.bits.stage = 10;

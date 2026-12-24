@@ -248,7 +248,7 @@ export function play<B>(q: PaperQuest<B>, from: Paper<B>): Played<B> {
             (phase.task?.name === 'travel' ? (x, p) => walk(q, x, p.to as never) : undefined);
         if (!act) return end(`${name} has no act on paper`);
         try {
-            if (w.attacked && !phase.task?.startInCombat?.(params as never)) throw new Error('under attack');
+            if (w.attacked && !phase.task?.startInCombat?.(params as never, v.state)) throw new Error('under attack');
             const spot = (params.at ?? params.tile) as { x: number; z: number; level?: number } | undefined;
             if (spot && phase.task?.name !== 'travel') walk(q, w, spot);
             act(w, params);

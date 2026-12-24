@@ -121,6 +121,8 @@ const CASTS = [
 const BLASTS = { 'Death rune': 12, 'Air rune': 39, 'Water rune': 9, 'Earth rune': 12, 'Fire rune': 15 };
 const ALL_RUNES = { ...BLASTS, 'Air rune': 80, 'Water rune': 14, 'Earth rune': 16, 'Fire rune': 20 };
 const enoughRunes = all(...Object.entries(BLASTS).map(([i, n]) => inv(i).ge(n)));
+/** The pack and the bank together hold them. */
+const runesSomewhere: Cond = v => Object.entries(BLASTS).every(([i, n]) => v.inv(i) + (v.bank(i) ?? 0) >= n);
 
 /** Pieces of jewellery still to make, and whether there is gold for them. */
 const goldHeld = (v: PlanView) => [ORE, BAR, RING, NECKLACE].reduce((n, i) => n + v.inv(i), 0);
@@ -409,7 +411,7 @@ export default questSteps(ID, {
                 ),
             [
                 not(crest),
-                not(enoughRunes),
+                not(runesSomewhere),
                 not(weakened(4)),
                 not(heldId(JOHNATHONS.id)),
                 any(varrock, from(9)),
@@ -494,6 +496,33 @@ export default questSteps(ID, {
                     'Raw bass',
                 ]),
             ),
+            // The big net fills a pack with weed and boots: what the demon is for waits in the bank.
+            bank(
+                'lighten',
+                { x: 2809, z: 3441, radius: 4 },
+                {
+                    keep: [
+                        'Coins',
+                        'Law rune',
+                        'Air rune',
+                        'Fire rune',
+                        ...SALAD,
+                        ...SALAD.map(i => `Raw ${i.toLowerCase()}`),
+                        ...MOULDS,
+                        'Uncut ruby',
+                        'Ruby',
+                        ORE,
+                        BAR,
+                        RING,
+                        NECKLACE,
+                        'Antipoison(3)',
+                        'Small fishing net',
+                        'Big fishing net',
+                        'Crest part',
+                    ],
+                },
+                [did('lighten').none, any(not(hasFish(BASS)), not(hasFish(SHRIMPS))), free.lt(12)],
+            ),
             buy(
                 'nets',
                 'Harry',
@@ -526,7 +555,8 @@ export default questSteps(ID, {
                 { method: 'big net', area: CATHERBY, onFull: 'stop' },
                 [not(hasFish(BASS)), inv('Raw bass').none],
                 {
-                    until: inv('Raw bass').some,
+                    // Half of them burn.
+                    until: inv('Raw bass').ge(2),
                     retry: 8,
                 },
             ),
@@ -576,12 +606,15 @@ export default questSteps(ID, {
 
         // ---- the Jolly Boar, and the demon under Edgeville ----
         talk('johnathon', who('Johnathon', [3279, 3503, 3, 1]), at(8)),
-        give(
-            'cure',
-            'Johnathon',
-            ANTIPOISON.source.replace(/^\^|\$$/g, ''),
-            [3279, 3503, 3, 1],
-            [at(9), stack(ANTIPOISON).some],
+        // Any dose cures him.
+        ...[4, 3, 2, 1].map(dose =>
+            give(
+                `cure-${dose}`,
+                'Johnathon',
+                `Antipoison(${dose})`,
+                [3279, 3503, 3, 1],
+                [at(9), `Antipoison(${dose})`],
+            ),
         ),
         stage(
             [at(10), not(crest), not(heldId(JOHNATHONS.id))],
@@ -605,8 +638,12 @@ export default questSteps(ID, {
             bank(
                 'food',
                 { x: 3094, z: 3493, radius: 4 },
-                { keep: ['Coins', 'Law rune', ...Object.keys(ALL_RUNES), 'Crest part'], take: [topUp(LOBSTER, 10)] },
-                [not(dungeon), inv(LOBSTER).lt(6), did('food').lt(4)],
+                {
+                    keep: ['Coins', 'Law rune', ...Object.keys(ALL_RUNES), 'Crest part'],
+                    take: [...Object.entries(ALL_RUNES).map(([rune, n]) => topUp(rune, n)), topUp(LOBSTER, 10)],
+                },
+                [not(dungeon), any(inv(LOBSTER).lt(6), not(enoughRunes)), did('food').lt(4)],
+                { optionalItems: Object.keys(ALL_RUNES) },
             ),
             ...CASTS.map((c, i) => blast(i + 1, c)),
             fight('demon', 'Chronozon', LAIR, weakened(4), {
