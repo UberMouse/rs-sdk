@@ -41,6 +41,18 @@ export const AEMAD: Shelf = {
 };
 /** A plain Serum 207, the one with the fewest doses first. */
 export const SERUM_207 = [1, 2, 3, 4].map(n => `Serum 207 (${n})`);
+/**
+ * A dose of `serum` was given in the run: the next smaller one is there for it, the empty Vial for the last. That one is only
+ * gone tells nothing: a death takes the pack, so a run that ended in one is not asked.
+ */
+export const doseGiven = (r: EndedRun, serum: 'Serum 207' | 'Serum 207(p)'): boolean =>
+    r.endedBy !== 'interrupt:death' &&
+    [1, 2, 3, 4].some(n => {
+        const left = n > 1 ? `${serum} (${n - 1})` : 'Vial';
+        return (r.inventoryDelta[`${serum} (${n})`] ?? 0) < 0 && (r.inventoryDelta[left] ?? 0) > 0;
+    });
+/** Vials that go round for all of Herblore, a batch at the bank and the others being poured: more save next to nothing. */
+export const VIAL_POOL = 22;
 /** Kept count (`PlanDef.keptCounts`): this account gave Razmire a holy dose, so he trades with it for good. */
 export const RAZMIRE_CURED = 'razmire-cured';
 /**

@@ -68,7 +68,7 @@ const view = (s: Setup = {}): PlanView => {
         questDone: () => done,
         journalText: () => textAt(stage),
         journalAge: () => 0,
-        level: () => (xp >= MAX_XP ? 99 : 68),
+        level: (skill: string) => (xp >= MAX_XP && skill !== 'Herblore' ? 99 : 68),
         count: (n: string) => s.counts?.[n] ?? 0,
         runs: (n: string) => s.runs?.[n] ?? 0,
         last: s.last,
@@ -214,6 +214,54 @@ const waitingOut = (s: Setup) => {
     const v = { ...view(s), waitsOut: true } as PlanView;
     return [mayLogOut(v), plan.phases.find(p => p.when?.(v) ?? true)?.name];
 };
+
+/** The leg has reached its goal. */
+const over = (s: Setup) => plan.until!(view(s));
+/** The Vials one visit asks for. */
+const bought = (s: Setup) =>
+    (phaseOf('pool-vials').params as (v: PlanView) => { buy: { count: number }[] })(view(s)).buy[0]!.count;
+
+describe("mortton-temple: Vials for Herblore from Razmire at the leg's end", () => {
+    const at99 = {
+        done: true,
+        xp: MAX_XP,
+        at: STAND,
+        pack: { Coins: 20_000, 'Flamtaer hammer': 1 } as Record<string, number>,
+        bank: { Coins: 0, 'Vial of water': 0 } as Record<string, number>,
+        counts: { 'razmire-cured': 1 } as Record<string, number>,
+    };
+    const beside = { at: [3488, 3296] as const, npcs: ['Razmire Keelgan'] };
+    test('at 99, his shop open for good: the walk, a talk if he is turned, one load', () => {
+        expect([over(at99), next(at99)]).toEqual([false, 'pool-walk']);
+        expect(next({ ...at99, at: beside.at })).toBe('pool-wake');
+        expect(next({ ...at99, ...beside })).toBe('pool-vials');
+        expect(bought({ ...at99, ...beside })).toBe(22);
+        // jungle-potion's count, and the load is filled up once begun
+        expect(bought({ ...at99, ...beside, bank: { 'Vial of water': 9 } })).toBe(13);
+        const half = { ...at99.pack, 'Vial of water': 15 };
+        expect(over({ ...at99, ...beside, pack: half })).toBe(false);
+        expect(over({ ...at99, pack: half })).toBe(true);
+        expect(over({ ...at99, ...beside, pack: { ...half, 'Vial of water': 22 } })).toBe(true);
+    });
+    test('never before 99, nor with his shop shut, the bank unread, a pool owned, few coins, or after three misses', () => {
+        expect(next({ ...at99, xp: 115_881 })).not.toBe('pool-walk');
+        for (const no of [
+            { counts: {} },
+            { bank: undefined },
+            { bank: { 'Vial of water': 14 } },
+            { pack: { ...at99.pack, Coins: 100 } },
+            { at: [3512, 3480] as const },
+            { counts: { ...at99.counts, 'pool-asked': 1 } },
+            { counts: { ...at99.counts, 'pool-missed': 3 } },
+        ])
+            expect([no, over({ ...at99, ...no })]).toEqual([no, true]);
+        // each miss is told apart, so that talks undone by others end in the third, not as an idle plan
+        expect(phaseOf('pool-wake').counts!({ status: 'done' } as never, view(at99))).toEqual(['pool-missed']);
+        expect(progressAt({ 'pool-missed': 1 })).not.toBe(progressAt({}));
+        // his holy dose comes first
+        expect(next({ ...at99, pack: { ...at99.pack, 'Serum 207(p) (1)': 1 }, counts: {} })).toBe('razmire-cure-holy');
+    });
+});
 
 describe('mortton-temple: the kit', () => {
     test('is fetched from the bank when it did not come along, and not when it did', () => {
@@ -694,7 +742,27 @@ describe('mortton-temple: the last doses (public run of 2026-12-23, dead end no-
         expect(plan.until!(view({ ...at99, runs: { 'razmire-cure-holy': 3 } }))).toBe(true);
         // cut off after the dose went in
         const cut = { status: 'failed', inventoryDelta: { 'Serum 207(p) (1)': -1, Vial: 1 } } as never;
-        expect(phaseOf('razmire-cure-holy').counts!(cut, view())).toEqual(['razmire-cured']);
+        const cure = phaseOf('razmire-cure-holy').counts!;
+        expect(cure(cut, view())).toEqual(['razmire-cured']);
+        const two = { status: 'failed', inventoryDelta: { 'Serum 207(p) (2)': -1, 'Serum 207(p) (1)': 1 } };
+        expect(cure(two as never, view())).toEqual(['razmire-cured']);
+        // a death took the pack: no dose of it was given, or nobody can tell
+        const lost = { status: 'failed', inventoryDelta: { 'Serum 207(p) (2)': -1 } };
+        expect(cure(lost as never, view())).toEqual([]);
+        expect(cure({ ...two, endedBy: 'interrupt:death' } as never, view())).toEqual([]);
+    });
+    test('three missed doses and one still held: the run fails, no dead end, and a new one tries again', () => {
+        const s = { ...lit, pack: { ...SPARE, 'Serum 207(p) (1)': 1 }, runs: { 'razmire-cure-holy': 3 } };
+        for (const more of [{}, { done: true }, { npcs: ['Razmire Keelgan'] }, { at: [3488, 3296] as const }]) {
+            expect(next({ ...s, ...more })).toBe('razmire-untreated');
+            expect(deadEnd({ ...s, ...more })).toBeUndefined();
+        }
+        const { params, onFail } = phaseOf('razmire-untreated');
+        expect([params, onFail]).toEqual([{ ticks: 1, orFail: true }, 'fail']);
+        expect(next({ ...s, runs: {} })).toBe('razmire-cure-holy');
+        // he answers this account after all, or 99 is reached: nothing to try again
+        expect(next({ ...s, counts: { ...s.counts, 'razmire-cured': 1 } })).toBe('ulsquire-end-holy');
+        expect(plan.until!(view({ ...s, done: true, xp: MAX_XP }))).toBe(true);
     });
     test('Razmire cured and nothing left for Ulsquire: the walls are worked on to 99, no dead end', () => {
         const spent = { worked: 30, 'razmire-holy': 1, 'table-searched': 1, stocked: 3, 'pool-empty': 3 };

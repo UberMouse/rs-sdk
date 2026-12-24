@@ -49,6 +49,8 @@ export const canGoWest = (v: PlanView) =>
 
 /** Vials the account has, those of the potions that can be poured out included: they go round. */
 const vialPool = (v: PlanView) => vialsHad(v) + banked(v, 'Vial') + brewedPotions(v);
+/** The Vials the account has go round by themselves: no trip is made for more, though a bot that stands beside Aemad buys. */
+export const poolGoesRound = (v: PlanView) => vialPool(v) >= VIALS_ENOUGH;
 const brewedPotions = (v: PlanView) => BREWED.reduce((n, potion) => n + banked(v, potion), 0);
 
 /**

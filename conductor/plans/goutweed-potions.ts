@@ -730,9 +730,7 @@ export default definePlan({
                 when: v => atRazmire(v) && !razmireServes(v) && shelves.SERUM_207.some(s => v.inv(s) > 0),
                 // cut off after the dose went in, he is cured all the same
                 counts: (r, v) => [
-                    ...(r.status === 'done' || shelves.SERUM_207.some(s => (r.inventoryDelta[s] ?? 0) < 0)
-                        ? [ofTrip(v, DOSED)]
-                        : []),
+                    ...(r.status === 'done' || shelves.doseGiven(r, 'Serum 207') ? [ofTrip(v, DOSED)] : []),
                     ...(r.status === 'done' ? [] : [ofTrip(v, RAZMIRE_MISS)]),
                 ],
                 onFail: 'retry',
@@ -878,7 +876,7 @@ export default definePlan({
             v =>
                 choosing(v) &&
                 canGoWest(v) &&
-                ((vialsLack(v) && !aemadBare(v)) || (!batchGroup(v) && chocolateDue(v))) &&
+                ((vialsLack(v) && vialsFrom(v) === 'aemad') || (!batchGroup(v) && chocolateDue(v))) &&
                 !v.lastDone('ardougne-kit'),
         ),
         cast(

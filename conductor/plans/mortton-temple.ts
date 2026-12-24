@@ -48,6 +48,7 @@ import {
     within,
 } from '@conductor/plans/lib/quest-steps';
 import { owned, xpOf } from '@conductor/plans/lib/ironman';
+import { doseGiven, RAZMIRE as RAZMIRE_SHELF, VIAL_POOL } from '@conductor/plans/lib/shelves';
 import { nearNpc } from '@conductor/plans/lib/view';
 import bankTask from '@conductor/tasks/bank';
 import fill from '@conductor/tasks/fill';
@@ -280,6 +281,14 @@ const noTarromin = all(
     v => v.count('table-searched') > 0,
     v => !banked(v, 'Tarromin') && (v.count('herbs-looked') > 0 || !banked(v, GRIMY)),
 );
+/** The tries are used up and he has none of it: his shop is shut, and what is held may still open it for a new run. */
+const razmireUntreated = all(
+    any(toTell, finished(ID)),
+    not(done99),
+    holySerum.some,
+    not(razmireHoly),
+    v => v.runs('razmire-cure-holy') >= CURE_TRIES,
+);
 /** The last dose went to Razmire: the temple is worked to the end with Ulsquire never told, his XP made there too. */
 const untold = all(toTell, razmireHoly, holySerum.none, serum.none, noTarromin);
 /** The first holy dose is Razmire's, before Ulsquire's and before the leg may end: his shop shuts for good without. */
@@ -289,6 +298,28 @@ const razmireOwed = all(
     not(razmireCured),
     v => v.runs('razmire-cure-holy') < CURE_TRIES,
 );
+// ---- Vials for Herblore, in passing at the leg's end (about 45 ticks): Aemad's shelf was bare at nearly every visit ----
+/** Fewer are not worth the way. */
+const LEAST_VIALS = 9;
+const VIALS_ASKED = 'pool-asked';
+const VIALS_MISSED = 'pool-missed';
+const VIAL_PRICE = RAZMIRE_SHELF.sells['Vial of water']!;
+/** What the pool lacks, as the slots and the coins allow. */
+const poolLacks = (v: PlanView) =>
+    Math.min(VIAL_POOL - owned(v, 'Vial of water') - owned(v, 'Vial'), v.free, Math.floor(v.inv('Coins') / VIAL_PRICE));
+/** Only at 99, with the shop open to this account by a cure for good, and the bank's Vials known. Beside him the load is filled up. */
+const poolDue = all(
+    done99,
+    inTown,
+    shopOpen,
+    razmireHoly,
+    not(razmireOwed),
+    v => v.level('Herblore') < 99,
+    v => v.bank('Vial of water') !== undefined,
+    v => v.count(VIALS_ASKED) === 0 && v.count(VIALS_MISSED) < 3,
+    v => poolLacks(v) >= (atRazmire(v) && razmireUp(v) ? 1 : LEAST_VIALS),
+);
+const missedVials = (r: { status: string }) => (r.status === 'done' ? [] : [VIALS_MISSED]);
 const vialDue = all(
     shopOpen,
     not(finished(ID)),
@@ -610,7 +641,7 @@ export default questSteps(ID, {
         "Herbi Flax's diary read (plans/serum-diary.ts)": v => v.quest(ID) !== 'none',
     },
     // setsLeft counts the quest's reward, so the quest is done before 99 unless Crafting was trained some other way.
-    until: all(done99, not(razmireOwed)),
+    until: all(done99, not(razmireOwed), not(poolDue)),
     deadEnds: MORTTON_DEAD_ENDS,
     mayLogOut,
     keptCounts: KEPT,
@@ -633,9 +664,39 @@ export default questSteps(ID, {
             // Asked once and found so: a failure that tells something. Taken for an idle one it hides the dead end behind it (lib/plan/rails.ts).
             Number(razmireSick(v)),
             v.count('razmire-silent'),
+            // a talk that woke him and was undone by another player ends the errand for Vials, not the plan
+            v.count(VIALS_MISSED),
             Math.min(1, v.count('table-searched')),
         ].join('|'),
     steps: [
+        // First: at 99 nothing else of the leg is due any more.
+        go('pool-walk', [RAZMIRE[0], RAZMIRE[1]], [poolDue, not(atRazmire)], { tol: 1, retry: 4, counts: missedVials }),
+        task(
+            'pool-vials',
+            shop,
+            (v: PlanView) => ({
+                npc: RAZMIRE_SHELF.npc,
+                trade: RAZMIRE_SHELF.trade!,
+                buy: [
+                    {
+                        item: 'Vial of water',
+                        count: Math.max(1, poolLacks(v)),
+                        minCount: 0,
+                        maxUnitPrice: VIAL_PRICE,
+                    },
+                ],
+                patience: 0,
+            }),
+            [poolDue, razmireUp],
+            { retry: 4, counts: r => (r.status === 'done' ? [VIALS_ASKED] : [VIALS_MISSED]) },
+        ),
+        talk('pool-wake', who('Afflicted(Razmire)', RAZMIRE), poolDue, {
+            ch: [THANKS],
+            retry: 4,
+            counts: () => [VIALS_MISSED], // done or not: others may turn him again
+        }),
+        // Not a dead end, after which the glass leg would finish Crafting: a new run has its own tries.
+        task('razmire-untreated', wait, { ticks: 1, orFail: true }, razmireUntreated, { once: true }),
         // Reads what he answered the talk before it: `counts` sees the state a phase starts from.
         task('stranded', wait, { ticks: 1 }, stranded, {
             counts: (_, v) => (v.said(RAZMIRE_ILL, 500) ? ['razmire-ill'] : []),
@@ -976,10 +1037,7 @@ export default questSteps(ID, {
             )(c)[0]!,
             when: razmireOwed,
             // cut off after the dose went in, he is cured all the same
-            counts: r =>
-                r.status === 'done' || [1, 2, 3, 4].some(n => (r.inventoryDelta[`Serum 207(p) (${n})`] ?? 0) < 0)
-                    ? ['razmire-cured']
-                    : [],
+            counts: r => (r.status === 'done' || doseGiven(r, 'Serum 207(p)') ? ['razmire-cured'] : []),
         })),
         give(
             'razmire-cure',

@@ -1412,6 +1412,9 @@ const failedVisit = (name: string, v: PlanView, how: Partial<EndedRun>, got = {}
 const boosts = (n: number) => ({ 'Ranarr weed': 9, 'Snape grass': 9, 'Weapon poison': 1, 'Super attack(3)': n });
 const brewedOnce = (w: VialWorld) => w.brewed > 0;
 const count = (ran: string[], name: string) => ran.filter(n => n === name).length;
+/** The leg with so many potions to pour and no Vial. */
+const potionsLeg = (n: number, counted = {}) =>
+    next(view({ bank: { 'Ranarr weed': 9, 'Snape grass': 9, 'Prayer potion(3)': n }, counted }));
 /** Aemad's and Jatix's Vials found gone. */
 const NONE_BUT_RAZMIRE = { 'bare-Aemad-Vial of water': 1, 'bare-Jatix-Vial': 1 };
 /** The leg with 5 Vials and what one serum takes, `left` potions short of 99. */
@@ -1578,6 +1581,13 @@ describe('goutweed-potions: where the Vials come from', () => {
         expect(lastVialLeg({ 'Prayer potion(3)': 1 }, { 'no-pour': 2 })).not.toBe('serum-kit');
     });
 
+    test('18 Vials go round by themselves: no trip to Aemad, whose shelf is asked with fewer', () => {
+        expect([potionsLeg(18), potionsLeg(17)]).toEqual(['pour-kit', 'ardougne-kit']);
+        expect(potionsLeg(17, jatixBare)).toBe('pour-kit');
+        // none of them poured: he is asked
+        expect(potionsLeg(18, { 'no-pour': 2 })).toBe('ardougne-kit');
+    });
+
     test('beside him: the dose first, however he looks; then the shop, or a talk if someone turned him', () => {
         const held = { 'Law rune': 1, 'Water rune': 1, Coins: 500, 'Serum 207 (2)': 1 };
         const at = (phase: string, npc: string, counted = {}, o: Setup = {}) =>
@@ -1626,6 +1636,10 @@ describe('goutweed-potions: where the Vials come from', () => {
         expect(
             phaseOf('razmire-dose').counts!(cut as unknown as TaskResult, view({ done: { 'to-razmire': 1 } })),
         ).toEqual(['razmire-dosed-1', 'razmire-miss-1']);
+        // a death took the pack, and the serum with it
+        const died = { status: 'failed', inventoryDelta: { 'Serum 207 (2)': -1 }, endedBy: 'interrupt:death' };
+        const after = phaseOf('razmire-dose').counts!(died as unknown as TaskResult, view());
+        expect(after).toEqual(['razmire-miss-0']);
     });
 
     test('no coins for him, and what comes first', () => {
