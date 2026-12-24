@@ -41,7 +41,7 @@ const TRIES = failStreak({
     worstTicks: ARM_WAIT_TICKS + STEPS_AT + THROW_TICKS,
     what: 'throws',
 });
-const BITES = failStreak({ name: 'bites', limit: 4, worstTicks: EAT_ATTEMPT_TICKS });
+const BITES = failStreak({ name: 'bites', limit: 4, worstTicks: EAT_ATTEMPT_TICKS, what: 'bites' });
 const DOLL = exactName('Doll of iban');
 
 const inTemple = (s: BotWorldState) => {

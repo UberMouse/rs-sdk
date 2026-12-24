@@ -1,0 +1,306 @@
+{
+    "name": "route-quest-before-regicide",
+    "purpose": "Start of the Regicide quest plan: Underground Pass done, the kit of both trips in the bank, levels as the quests give them",
+    "source": {
+        "kind": "generated",
+        "spec": {
+            "position": {
+                "x": 2616,
+                "z": 3332
+            },
+            "skills": {
+                "Attack": 92,
+                "Strength": 83,
+                "Defence": 86,
+                "Hitpoints": 61,
+                "Prayer": 59,
+                "Agility": 60,
+                "Thieving": 57,
+                "Ranged": 25,
+                "Magic": 60,
+                "Crafting": 59,
+                "Mining": 80,
+                "Smithing": 80,
+                "Woodcutting": 60,
+                "Cooking": 50,
+                "Fishing": 50,
+                "Herblore": 46
+            },
+            "inventory": [],
+            "equipment": [
+                {
+                    "id": 1333,
+                    "count": 1,
+                    "slot": 3
+                },
+                {
+                    "id": 1163,
+                    "count": 1,
+                    "slot": 0
+                },
+                {
+                    "id": 1127,
+                    "count": 1,
+                    "slot": 4
+                },
+                {
+                    "id": 1079,
+                    "count": 1,
+                    "slot": 7
+                }
+            ],
+            "bank": [
+                {
+                    "id": 849,
+                    "count": 3
+                },
+                {
+                    "id": 882,
+                    "count": 60
+                },
+                {
+                    "id": 590,
+                    "count": 3
+                },
+                {
+                    "id": 954,
+                    "count": 3
+                },
+                {
+                    "id": 952,
+                    "count": 3
+                },
+                {
+                    "id": 373,
+                    "count": 100
+                },
+                {
+                    "id": 1759,
+                    "count": 8
+                },
+                {
+                    "id": 233,
+                    "count": 1
+                },
+                {
+                    "id": 1931,
+                    "count": 3
+                },
+                {
+                    "id": 453,
+                    "count": 20
+                },
+                {
+                    "id": 1271,
+                    "count": 1
+                },
+                {
+                    "id": 563,
+                    "count": 20
+                },
+                {
+                    "id": 556,
+                    "count": 60
+                },
+                {
+                    "id": 555,
+                    "count": 20
+                },
+                {
+                    "id": 995,
+                    "count": 3000
+                }
+            ],
+            "varps": {
+                "68": 16,
+                "161": 10,
+                "162": 1441131518,
+                "165": 30
+            }
+        }
+    },
+    "sha1": "7b2da9a1d0b84e4a7349ce728b4a59c1f2e91007",
+    "createdAt": "2026-12-24T12:39:29.876Z",
+    "saveVersion": 6,
+    "summary": {
+        "position": {
+            "x": 2616,
+            "z": 3332,
+            "level": 0
+        },
+        "levels": {
+            "Attack": 92,
+            "Defence": 86,
+            "Strength": 83,
+            "Hitpoints": 61,
+            "Ranged": 25,
+            "Prayer": 59,
+            "Magic": 60,
+            "Cooking": 50,
+            "Woodcutting": 60,
+            "Fishing": 50,
+            "Crafting": 59,
+            "Smithing": 80,
+            "Mining": 80,
+            "Herblore": 46,
+            "Agility": 60,
+            "Thieving": 57
+        },
+        "current": {
+            "Attack": 92,
+            "Defence": 86,
+            "Strength": 83,
+            "Hitpoints": 61,
+            "Ranged": 25,
+            "Prayer": 59,
+            "Magic": 60,
+            "Cooking": 50,
+            "Woodcutting": 60,
+            "Fletching": 1,
+            "Fishing": 50,
+            "Firemaking": 1,
+            "Crafting": 59,
+            "Smithing": 80,
+            "Mining": 80,
+            "Herblore": 46,
+            "Agility": 60,
+            "Thieving": 57,
+            "Slayer": 1,
+            "Runecraft": 1
+        },
+        "inventory": [],
+        "worn": [
+            {
+                "id": 1163,
+                "name": "rune_full_helm",
+                "count": 1
+            },
+            {
+                "id": 1333,
+                "name": "rune_scimitar",
+                "count": 1
+            },
+            {
+                "id": 1127,
+                "name": "rune_platebody",
+                "count": 1
+            },
+            {
+                "id": 1079,
+                "name": "rune_platelegs",
+                "count": 1
+            }
+        ],
+        "bank": [
+            {
+                "id": 849,
+                "name": "willow_shortbow",
+                "count": 3
+            },
+            {
+                "id": 882,
+                "name": "bronze_arrow",
+                "count": 60
+            },
+            {
+                "id": 590,
+                "name": "tinderbox",
+                "count": 3
+            },
+            {
+                "id": 954,
+                "name": "rope",
+                "count": 3
+            },
+            {
+                "id": 952,
+                "name": "spade",
+                "count": 3
+            },
+            {
+                "id": 373,
+                "name": "swordfish",
+                "count": 100
+            },
+            {
+                "id": 1759,
+                "name": "ball_of_wool",
+                "count": 8
+            },
+            {
+                "id": 233,
+                "name": "pestle_and_mortar",
+                "count": 1
+            },
+            {
+                "id": 1931,
+                "name": "pot_empty",
+                "count": 3
+            },
+            {
+                "id": 453,
+                "name": "coal",
+                "count": 20
+            },
+            {
+                "id": 1271,
+                "name": "adamant_pickaxe",
+                "count": 1
+            },
+            {
+                "id": 563,
+                "name": "lawrune",
+                "count": 20
+            },
+            {
+                "id": 556,
+                "name": "airrune",
+                "count": 60
+            },
+            {
+                "id": 555,
+                "name": "waterrune",
+                "count": 20
+            },
+            {
+                "id": 995,
+                "name": "coins",
+                "count": 3000
+            }
+        ],
+        "varps": {
+            "4": -1,
+            "9": -1,
+            "13": -1,
+            "16": -1,
+            "28": -1,
+            "41": -1,
+            "54": -1,
+            "55": -1,
+            "56": -1,
+            "64": -1,
+            "68": 16,
+            "104": -1,
+            "119": -1,
+            "120": -1,
+            "121": -1,
+            "123": -1,
+            "126": -1,
+            "161": 10,
+            "162": 1441131518,
+            "163": -1,
+            "165": 30,
+            "181": -1,
+            "205": -1,
+            "209": -1,
+            "217": -1,
+            "218": -1,
+            "257": -1,
+            "275": -1,
+            "276": -1,
+            "281": 1000,
+            "284": -1
+        },
+        "ironman": null
+    }
+}
