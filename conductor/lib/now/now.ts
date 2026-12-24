@@ -88,6 +88,8 @@ export interface Seen {
     z: number;
     hp: number;
     maxHp: number;
+    /** Prayer points left. */
+    prayer: number;
     /** XP by skill. */
     xp: Record<string, number>;
     /** Base level by skill. */

@@ -98,6 +98,8 @@ export interface PlanViewContext {
     waitsOut?: boolean;
     /** The route's word on the coins (`PlanView.purse`); none when absent. */
     purse?: PlanView['purse'];
+    /** `PlanView.running`. */
+    running?: unknown;
 }
 
 const NO_PURSE: PlanView['purse'] = { need: 0, keep: 0 };
@@ -205,6 +207,7 @@ export function planView(s: BotWorldState, ctx: PlanViewContext): PlanView {
         outpaced: spec => pace?.crowd(spec.key),
         workedAt: spec => pace?.seen(spec.key) !== undefined,
         crowdAt: area => ctx.crowds?.at(area),
+        ...(ctx.running !== undefined && { running: ctx.running }),
     };
 }
 
@@ -215,7 +218,7 @@ export const viewOf = (run: PlanRun, s: BotWorldState): PlanView => viewWith(run
 export const viewWith = (
     run: PlanRun,
     s: BotWorldState,
-    other: Partial<Pick<PlanViewContext, 'summaries' | 'last' | 'counted'>>,
+    other: Partial<Pick<PlanViewContext, 'summaries' | 'last' | 'counted' | 'running'>>,
 ): PlanView =>
     planView(s, {
         def: run.def,

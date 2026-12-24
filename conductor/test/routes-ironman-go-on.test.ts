@@ -189,6 +189,24 @@ test('cut off in the glass on Entrana, the temple passed at its dead end: the gl
     expect(g.records).toEqual({});
 });
 
+test('Razmire not cured by a first run of the temple: a second before the glass, which finishes Crafting after its dead end', async () => {
+    let runs = 0;
+    const { account, how } = onTheIsland(0);
+    const g = gameOf(
+        account,
+        (name, game, run) => {
+            if (name !== 'mortton-temple') return how(name, game, run);
+            return runs++ === 0 ? 'fails' : { deadEnd: 'razmire-untreated' };
+        },
+        ['ghast-ranged'],
+    );
+    const { ran, end } = await start(g);
+    const [again, glass] = [ran.lastIndexOf('mortton-temple'), ran.indexOf('entrana-glass')];
+    expect(runs).toBe(2);
+    expect(again).toBeLessThan(glass);
+    expect(end?.stop.kind).toBe('complete');
+});
+
 // ---- every leg ----
 
 const LEGS = def.legs.filter(l => !l.skip);

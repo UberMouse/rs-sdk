@@ -86,7 +86,7 @@ import { processAwakeClock } from './lib/awake-clock';
 import { ticksFromBank } from './lib/bank-away';
 import { recordShelves, shelfRecordPath } from './lib/shelf-memory';
 import { recordThefts, theftRecordPath } from './lib/theft-memory';
-import { bankRecordPath, bankUnnoted, mayBlameBank, recordBank } from './lib/bank-record';
+import { type BankRecorder, bankRecordPath, bankUnnoted, mayBlameBank, recordBank } from './lib/bank-record';
 import { type RestockBook, restockBook, restocksPath } from './lib/restock';
 import { paceRecordPath, paceStore } from './lib/pace-record';
 import { type CrowdFeed, crowdFeed, worldFeedPath } from './lib/crowd-feed';
@@ -128,7 +128,7 @@ import {
 import { routeStatusPath, writeRouteStatus } from './lib/route-status';
 import { clientPairsPrayers } from './tools/lib/client';
 import { takeBeforeSave } from './tools/lib/leg-saves';
-import { appendRouteEnd } from './lib/runs';
+import { appendLegMet, appendLegRefill, appendRouteEnd } from './lib/runs';
 
 const argv = process.argv.slice(2);
 
@@ -786,6 +786,8 @@ function routeSignal(sdk: BotSDK, signal: 'SIGTERM' | 'SIGHUP', finish: () => vo
 let keptBank: ReadonlyMap<string, number> | null = null;
 /** The bank of some process before, which may have changed since (BankRecorder.old). */
 let oldBank: ReadonlyMap<string, number> | null = null;
+/** The bank as this process has seen it (BankRecorder.seen). */
+let seenBank: BankRecorder['seen'] | null = null;
 
 /** Where a plan keeps what it measured of a crowded spot (lib/pace-record.ts). */
 const paceKept = (sdk: BotSDK) =>
@@ -856,6 +858,7 @@ const run = await runScript(
         auditPurchases(sdk, { read: () => readIronmanStatus(env.webOrigin, env.username), warn });
         keptBank = recorder.kept;
         oldBank = recorder.old;
+        seenBank = () => recorder.seen();
         // every end but SIGKILL, the signal paths' included
         process.on('exit', () => {
             const end = resultLine.printed;
@@ -1188,6 +1191,7 @@ async function runRouteJob(sdk: BotSDK, r: RouteRun, rate: TickRateSource, safe:
             bank,
             ...(bankUnread !== undefined && { bankUnread }),
             ...(oldBank && { oldBank }),
+            bankSeen: () => seenBank?.() ?? null,
             openBank: routeStops => openBankOnce(sdk, rate, safe, routeStops),
             runLeg: legRun,
             runPrep: legRun,
@@ -1197,6 +1201,8 @@ async function runRouteJob(sdk: BotSDK, r: RouteRun, rate: TickRateSource, safe:
                 print(`LEG ${JSON.stringify(row)}`);
                 journalLeg(`leg ${row.leg}`, result);
             },
+            legMet: file => appendLegMet(file),
+            legRefill: file => appendLegRefill(file),
             // each leg runs its own epilogue (runPlanLeg), before its floor check: none here
             killed: stopping,
             onKillable: soFar => {

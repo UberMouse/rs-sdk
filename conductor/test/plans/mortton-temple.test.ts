@@ -39,6 +39,10 @@ interface Setup {
     pack?: Record<string, number>;
     worn?: Record<string, number>;
     bank?: Record<string, number>;
+    /** Acting phase runs since the journal was read. */
+    journalAge?: number;
+    /** The first of `npcs` is being fought. */
+    fighting?: boolean;
     /** Coins the route keeps for later legs. */
     keep?: number;
     at?: readonly [number, number];
@@ -70,7 +74,7 @@ const view = (s: Setup = {}): PlanView => {
         questStarted: () => !done,
         questDone: () => done,
         journalText: () => textAt(stage),
-        journalAge: () => 0,
+        journalAge: () => s.journalAge ?? 0,
         level: (skill: string) => (xp >= MAX_XP && skill !== 'Herblore' ? 99 : 68),
         count: (n: string) => s.counts?.[n] ?? 0,
         runs: (n: string) => s.runs?.[n] ?? 0,
@@ -86,7 +90,17 @@ const view = (s: Setup = {}): PlanView => {
         free: 28 - Object.keys(pack).length,
         state: {
             tick: 1,
-            player: { worldX: at[0], worldZ: at[1], level: 0, combat: { inCombat: false, lastDamageTick: -1 } },
+            player: {
+                worldX: at[0],
+                worldZ: at[1],
+                level: 0,
+                combat: {
+                    inCombat: !!s.fighting,
+                    lastDamageTick: -1,
+                    targetType: s.fighting ? 'npc' : 'none',
+                    targetIndex: s.fighting ? 0 : -1,
+                },
+            },
             inventory: Object.entries(pack)
                 .filter(([, c]) => c > 0)
                 .map(([name, c], slot) => ({
@@ -109,7 +123,14 @@ const view = (s: Setup = {}): PlanView => {
                 options: l.options ?? [],
                 optionsWithIndex: (l.options ?? []).map((text, i) => ({ text, opIndex: i + 1 })),
             })),
-            nearbyNpcs: npcs.map(name => ({ name, x: at[0], z: at[1], distance: 1, options: [] })),
+            nearbyNpcs: npcs.map((name, index) => ({
+                index,
+                name,
+                x: at[0],
+                z: at[1],
+                distance: 1,
+                options: s.fighting ? ['Attack'] : [],
+            })),
             groundItems: (s.ashesAt ?? []).map(([x, z]) => ({ id: 592, name: 'Ashes', x, z, count: 1 })),
             modalOpen: false,
             interface: { isOpen: false, interfaceId: -1 },
@@ -147,8 +168,11 @@ const keptOf = (name: string, status: string, page = '') => {
 };
 const BABBLE = "~ This person doesn't make any sense at all. ~";
 const TRIES_A_TALK = 3;
-/** Played on the runner beside a Razmire counted as cured for good, whose first `fails` talks fail with `answer`. */
-const askRazmire = (answer: 'gibberish' | 'no dialog', fails: number) => {
+/**
+ * Played on the runner beside a Razmire counted as cured for good, whose first `fails` talks fail with `answer`; another player
+ * undoes the first `undone` that wake him.
+ */
+const askRazmire = (answer: 'gibberish' | 'no dialog', fails: number, undone = 0) => {
     const start = world()
         .player({ at: { x: 3488, z: 3296 }, hp: 60, maxHp: 67 })
         .skill('Crafting', 90)
@@ -189,7 +213,10 @@ const askRazmire = (answer: 'gibberish' | 'no dialog', fails: number) => {
                 up = asked > fails * (answer === 'no dialog' ? TRIES_A_TALK : 1);
                 page = up ? 'cured' : answer === 'gibberish' ? 'gibberish' : null;
             }
-            if (action.type === 'clickDialogOption' || action.type === 'closeModal') page = null;
+            if (action.type === 'clickDialogOption' || action.type === 'closeModal') {
+                if (page === 'cured' && asked <= undone) up = false;
+                page = null;
+            }
             if (installed) return undefined;
             installed = true;
             return shown;
@@ -440,6 +467,46 @@ describe('mortton-temple: the quest', () => {
         expect(next({ stage: 'mortton_killed_5_shades', pack: { ...serum, 'Loar remains': 5 } })).toBe(
             'razmire-remains-serum',
         );
+    });
+    test('a stray shade on the bot after the fifth remains is got rid of, and the journal read before another is fought', () => {
+        const s = {
+            stage: 'mortton_killed_3_shades',
+            pack: { ...KIT, 'Serum 207 (3)': 1, Swordfish: 4, 'Loar remains': 5 },
+            npcs: ['Loar Shadow'],
+        };
+        for (const phase of ['shades', 'shades-count', 'stray-shade']) {
+            const after = { ...s, journalAge: 1, last: { phase, status: 'done' } };
+            expect(next({ ...after, fighting: true })).toBe('stray-shade');
+            // no food held or banked: the same step, which walks away
+            const hungry = { ...after, pack: { ...s.pack, Swordfish: 0 }, bank: {} };
+            expect(next({ ...hungry, fighting: true })).toBe('stray-shade');
+            expect(next(after)).toBe('journal-read');
+        }
+        // a try that failed too: the journal once it can be read
+        const failed = { ...s, journalAge: 2, last: { phase: 'stray-shade', status: 'failed' } };
+        expect(next(failed)).toBe('journal-read');
+        expect(phaseOf('stray-shade')).toMatchObject({ onFail: 'continue', maxFails: 3 });
+        // nothing on the bot: no step for a stray one, and none fought before the journal is read
+        const calm = view({ ...s, journalAge: 1, last: { phase: 'shades', status: 'done' } });
+        expect(phaseOf('stray-shade').when!(calm)).toBe(false);
+        expect(phaseOf('shades-count').when!(calm)).toBe(false);
+        // on the bot with the journal just read, or before the fifth remains: none either
+        const read = { ...s, fighting: true };
+        expect(phaseOf('stray-shade').when!(view(read))).toBe(false);
+        const four = { ...read, journalAge: 1, pack: { ...s.pack, 'Loar remains': 4 } };
+        expect(phaseOf('stray-shade').when!(view(four))).toBe(false);
+        // a cure that failed: its wait comes after both steps, and a count after it is of a look's shade
+        const missed = { ...s, journalAge: 2, last: { phase: 'razmire-job-serum', status: 'failed' } };
+        expect(next(missed)).toBe('journal-read');
+        expect(next({ ...missed, fighting: true })).toBe('stray-shade');
+        expect(next({ ...missed, journalAge: 1, last: { phase: 'cure-again', status: 'done' } })).toBe(
+            'look-for-shades',
+        );
+        // read, and fewer than five told: one more
+        expect(next({ ...s, last: { phase: 'stray-shade', status: 'done' } })).toBe('shades-count');
+        // none was in view then: the one a look found, whether or not it got to the street
+        for (const status of ['done', 'failed'])
+            expect(next({ ...s, journalAge: 1, last: { phase: 'look-for-shades', status } })).toBe('shades-count');
     });
     test('the hammer and the oil are bought while Razmire is well, then Ulsquire is asked', () => {
         const s = { stage: 'mortton_shades_to_razmire', npcs: ['Razmire Keelgan'] };
@@ -824,7 +891,7 @@ describe('mortton-temple: the last doses (public run of 2026-12-23, dead end no-
                 view({ ...lit, runs: { 'razmire-cure': n } }),
             ),
         );
-        expect([plain, dosed]).toEqual([['razmire-holy'], []]);
+        expect([plain, dosed]).toEqual([['razmire-woken', 'razmire-holy'], ['razmire-woken']]);
     });
     test('the leg does not end at 99 with his dose in the pack, nor by a dead end before he has it', () => {
         const at99 = {
@@ -863,6 +930,15 @@ describe('mortton-temple: the last doses (public run of 2026-12-23, dead end no-
         const { params, onFail } = phaseOf('razmire-untreated');
         expect([params, onFail]).toEqual([{ ticks: 1, orFail: true }, 'fail']);
         expect(next({ ...s, runs: {} })).toBe('razmire-cure-holy');
+        // an earlier run ended so: this one's tries come first, then it is a dead end, wherever it stands
+        const again = { ...s, counts: { ...s.counts, 'razmire-untreated': 1 } };
+        expect(next({ ...again, runs: {} })).toBe('razmire-cure-holy');
+        expect(deadEnd({ ...again, runs: {} })).toBeUndefined();
+        for (const more of [{}, { done: true }, { npcs: ['Razmire Keelgan'] }]) {
+            expect(next({ ...again, ...more })).toBe('untreated-again');
+            expect(deadEnd({ ...again, ...more })).toBe('razmire-untreated');
+        }
+        expect(keptOf('razmire-untreated', 'failed')).toEqual(['razmire-untreated']);
         // he answers this account after all, or 99 is reached: nothing to try again
         expect(next({ ...s, counts: { ...s.counts, 'razmire-cured': 1 } })).toBe('ulsquire-end-holy');
         expect(plan.until!(view({ ...s, done: true, xp: MAX_XP }))).toBe(true);
@@ -966,7 +1042,7 @@ describe('mortton-temple: a new run with the quest done and Razmire sick', () =>
             expect(next(s)).toBe('stranded');
             expect(deadEnd(s)).toBe('no-serum');
         }
-        expect(plan.keptCounts).toEqual(['razmire-cured', 'razmire-ill', 'table-searched']);
+        expect(plan.keptCounts).toEqual(['razmire-cured', 'razmire-ill', 'table-searched', 'razmire-untreated']);
     });
     test('with nothing known of Razmire, a banked hammer or not, he is asked once', () => {
         const s = { ...FIELD, bank: BANK };
@@ -1027,6 +1103,16 @@ describe('mortton-temple: a new run with the quest done and Razmire sick', () =>
         const wakes = r.runs.filter(x => x.phase === 'razmire-wake').map(x => x.result.status);
         expect(wakes).toEqual(['failed', 'done']);
         expect(r.result.deadEnd).toBeUndefined();
+    });
+    test('woken, and undone by another player each time: asked again, but not for ever', async () => {
+        const wakes = (r: Awaited<ReturnType<typeof askRazmire>>) => r.runs.filter(x => x.phase === 'razmire-wake');
+        const thrice = await askRazmire('no dialog', 0, 3);
+        expect(wakes(thrice)).toHaveLength(4);
+        expect(thrice.runs[4]!.phase).toBe('supplies');
+        const ever = await askRazmire('no dialog', 0, Infinity);
+        expect(wakes(ever)).toHaveLength(8);
+        expect(ever.result).toMatchObject({ status: 'stuck', code: 'plan-idle' });
+        expect(ever.result.deadEnd).toBeUndefined();
     });
     test('one who was cured for good is gone back to', () => {
         const s = { ...FIELD, bank: BANK, counts: { 'razmire-holy': 1, ...SICK } };

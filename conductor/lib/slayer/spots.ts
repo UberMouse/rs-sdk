@@ -12,8 +12,16 @@ export interface SlayerSpot {
     key: string;
     /** The NPC to fight, by exact name as the combat task matches it. */
     target: string;
+    /** More monsters of the task there, by exact name: fought just the same. */
+    also?: readonly string[];
     /** How the monster hits, which picks the protection prayer flicked against it: `melee` when absent, `none` when no prayer stops its hits. */
     attack?: 'melee' | 'ranged' | 'magic' | 'none';
+    /**
+     * Incredible Reflexes is flicked as a third prayer (rules.ts `prayerParams`): only where that was measured to pay. Hellhounds,
+     * 2026-12-23/24: 59.6, 59.0 and 61.2 ticks a kill against 63.5, 63.1 and 62.2 with two; with potions 2.04 damage a tick against 1.99.
+     * Black demons: 89 ticks a kill against 86 to 91, nothing.
+     */
+    thirdPrayer?: true;
     area: { x: number; z: number; radius: number; level?: number };
     /** The monster's spawns in `area` and the ticks one takes to come back: what other players leave of them (yield.ts `sharedTicks`). */
     spawns?: { count: number; respawn: number };
@@ -80,6 +88,8 @@ export interface SlayerSpot {
     /** An island the spot is on, reached by a boat the walker does not take: the plan sails in, fights and sails back to the bank. */
     isle?: Isle;
 }
+/** The names of all the monsters fought at the spot. */
+export const targetsOf = (s: SlayerSpot): readonly string[] => [s.target, ...(s.also ?? [])];
 
 /** A bow fight: what is worn for it and the arrows a kill takes. */
 export interface Shoot {
@@ -416,6 +426,7 @@ const HELLHOUNDS = {
     bank: 'falador-west-bank',
     minCombat: 90,
     food: HARD,
+    thirdPrayer: true,
     item: DUSTY_KEY,
     way: BLUE_DRAGONS_WAY,
     gap: 50,
@@ -1209,7 +1220,9 @@ export const TURAEL_SPOTS: SlayerSpot[] = [
     {
         key: 'wolves',
         target: 'White wolf',
-        area: { x: 2850, z: 3490, radius: 22 },
+        // Every wolf of the mountain counts for the task (slayer_wolf): 10 White wolves, 6 Wolves (level 25) and the Big Wolf (73).
+        also: ['Wolf', 'Big Wolf'],
+        area: { x: 2848, z: 3495, radius: 30 },
         bank: 'catherby-bank',
         minCombat: WHITE_WOLF_COMBAT,
         food: EASY,
@@ -1356,6 +1369,11 @@ const ASH_KINDS: readonly string[] = ['pyrefiends', 'lesser demons', 'greater de
  */
 export const RUNECRAFT_LOOT: string[] = ['Uncut emerald', 'Emerald', 'Emerald ring', 'Fire talisman'];
 /**
+ * The Abyssal demon's drop, 1 in 512 kills: 27.7 XP a fight tick against the Dragon longsword's 21.9 (modelled, lib/damage.ts), some 5,900
+ * ticks of Slayer 85 to 99. As `lootNear`: a wait for every kill's drop would cost more than so rare a one brings.
+ */
+export const WHIP = exact('Abyssal whip', 'the best one-handed weapon there is, dropped by the Abyssal demon alone');
+/**
  * The loot of a kind now: of its table what one more of is worth the pickup (`worthOfOne`). Below Herblore 99 a herb is worth 32.6
  * ticks (docs/route-joint.md) and its pickup takes 3.5, so a full pack eats a Kebab for it (2 ticks to buy), and a fish (about 25) down
  * to the fight's minimum: under it the bank trip costs some 300.
@@ -1372,6 +1390,7 @@ export const slayerLoot = (
     const near = [
         ...(ASH_KINDS.includes(key) && worthTaking(v, 'Ashes') ? ['Ashes'] : []),
         ...(waits ? [] : [...listed, ...talisman]),
+        ...(key === 'abyssal demons' && v.held(WHIP) === 0 ? [WHIP] : []),
         ...RUNECRAFT_LOOT,
     ];
     return {

@@ -39,7 +39,7 @@ import { escapeAfterFailure, escapeRefusal, leaveFight, onlyWalkedShort, refused
 import { fightGoesOn } from './fight-on';
 import { type Selection, selectPhase } from './select';
 import { pauseLone, settleCombatFlag, settlePhase } from './settle';
-import { type Reads, recordReads, viewOf } from './view';
+import { type Reads, recordReads, viewOf, viewWith } from './view';
 
 /** `TaskResult.endedBy` of a run the death guard ended. */
 const DEATH_GUARD = guardLabel('death');
@@ -158,11 +158,11 @@ async function playPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanResult>
                 phase,
                 {
                     params: () =>
-                        atCounter(
+                        (stop.params = atCounter(
                             run,
                             phase,
                             run.walkOuts.begin(phase, lootWanted(def, phase, keepKit(def, phase, s, v), v), s),
-                        ),
+                        )),
                     state: s,
                     at: selectedAt,
                 },
@@ -550,6 +550,8 @@ class PhaseStop {
     phaseUntil = false;
     /** It gained nothing for too long, and the plan may choose once more. */
     noGain = false;
+    /** What the run was given (`PlanView.running`). */
+    params: unknown;
     /**
      * The phase's latest clock read. The engine reads the clock at the top of each check and then calls externalStop,
      * which uses that read rather than one of its own. The CLI's clock reads through the phase's driver, so its recording
@@ -577,7 +579,7 @@ class PhaseStop {
             return stopped.reason;
         }
         try {
-            const v = viewOf(run, s);
+            const v = viewWith(run, s, { running: this.params });
             const planUntil = run.def.until;
             const phaseUntil = phase.until;
             if (planUntil && ask(null, 'until', () => planUntil(v))) {

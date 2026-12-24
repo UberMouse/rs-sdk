@@ -10,10 +10,9 @@
 // The server decodes 5 button clicks per tick (ClientGameProtCategory USER_EVENT), so a flick of n prayers is 2n clicks
 // and with 3 or more the last on lands a tick late: that prayer is off for one tick in FLICK_PERIOD_TICKS. The
 // guard clicks the protection first and the rest in their order, so a third prayer is the one that is late. The drain stays zero.
-// Three prayers are therefore flicked behind the bot's own swing (SWING_FLICK_TICKS): the swing of tick T shows its splat at T+1,
+// Three prayers are therefore flicked behind the bot's own swing (`swingFlickTicks`): the swing of tick T shows its splat at T+1,
 // the clicks land at T+2 (three off, protection and second back on) and the third and the attack at T+3, before the next
-// swing at T+4. The protection is up at every hit, as with two. For weapons of 4 ticks (the Dragon dagger): with one of 5 some
-// swings go without the third.
+// swing at T+4 (the Dragon dagger) or T+5 (the longsword). The protection is up at every hit, as with two.
 // Every prayer click runs `p_clearpendingaction` (the if_button scripts, skill_prayer/scripts/prayers/*.rs2), which clears the
 // player's interaction, so a flick drops the combat target. The swing time is kept (`%action_delay` is a clock, and
 // player_melee.rs2 re-arms the op while it runs), but the bot saw the target gone a tick later and re-clicked a tick after
@@ -41,6 +40,7 @@ import type { BotWorldState, GroundItem } from '../../sdk/types';
 import { ATTACK_OPTION } from '../actions/attack';
 import { takeRefusal } from './ground-owner';
 import { LATE_TICKS } from './hidden-drops';
+import { DEFAULT_ATTACK_RATE, itemData } from './combat-data';
 import { ownFight, type TaskGuard } from './interrupts';
 
 /** The protection prayers: the ones worth flicking against a hit type. */
@@ -61,17 +61,68 @@ export const FLICK_PERIOD_TICKS = 3;
  */
 export const FLICK_HOLD_TICKS = 4;
 
-/**
- * The longest a set of three or more goes without a flick when no swing of the bot shows (it eats, or walks to the next target): the
- * period of the fastest melee weapon, inside the 5 ticks of the timer.
- */
-export const SWING_FLICK_TICKS = 4;
-
-/** A hit or miss of the bot shows in this state for the first time. */
-const swungNow = (s: BotWorldState) => s.combatEvents.some(e => e.type === 'damage_dealt' && e.tick === s.tick);
-
 /** The worn slot of the weapon (sdk equipment). */
 const WEAPON_SLOT = 3;
+
+/** The `prayer_drain` timer. The packets of a tick are read before its timers run, so a flick read 5 ticks after the last still costs nothing. */
+const DRAIN_TICKS = 5;
+
+/**
+ * The longest a set of three or more goes without a flick when no swing of the bot shows (it eats, or walks to the next target, or
+ * the swing met the tick without a target): the weapon's own period, as far as the timer lets it. A shorter one drifts into the
+ * swings: with a Dragon longsword (5 ticks) flicked every 4, a swing took 5.4 ticks (Hellhounds, 2026-12-24).
+ */
+export const swingFlickTicks = (s: BotWorldState) => {
+    const weapon = s.equipment.find(i => i.slot === WEAPON_SLOT);
+    return Math.min(DRAIN_TICKS, (weapon && itemData(weapon.name)?.attackRate) ?? DEFAULT_ATTACK_RATE);
+};
+
+/**
+ * The tick the bot's last hit or miss showed on. One that shows while a flick has the bot without a target the client lays to another
+ * player: it counts by the NPC the bot fought last. Unseen, each flick would go out a period behind the last, on the tick before the
+ * swing, and the third prayer be off at every one (Hellhounds, 2026-12-24).
+ */
+function swingWatch() {
+    let foe = -1;
+    let last = -Infinity;
+    return (s: BotWorldState): number => {
+        const c = s.player?.combat;
+        if (c?.targetType === 'npc' && c.targetIndex >= 0) foe = c.targetIndex;
+        const own = (e: BotWorldState['combatEvents'][number]) =>
+            e.type === 'damage_dealt' ||
+            (e.sourceType === 'other_player' && e.targetType === 'npc' && e.targetIndex === foe);
+        if (s.combatEvents.some(e => e.tick === s.tick && own(e))) last = s.tick;
+        return last;
+    };
+}
+
+/**
+ * The drain timer firing while three or more prayers are flicked. Flicked at the timer's own 5 ticks (a Dragon longsword) that costs
+ * 3 points each time the server reads a flick a tick later behind the last than it was sent: never on a server that answers within the
+ * tick, on the public one perhaps every fourth. DRAIN_FIRINGS of them within DRAIN_WINDOW ticks are a bar in some 3,000: the altar trips
+ * take what the third prayer brings.
+ */
+const DRAIN_FIRINGS = 4;
+const DRAIN_WINDOW = 400;
+interface Drain {
+    points: number;
+    firings: number[];
+    over: boolean;
+}
+/** By account, for as long as the process runs: the connection is the same for the next fight. */
+const drains = new Map<string, Drain>();
+/** Three prayers cost this account points as they are flicked: two do not, every FLICK_PERIOD_TICKS leaves room for a late click. */
+export const thirdDrains = (s: BotWorldState): boolean => drains.get(s.player?.name ?? '')?.over === true;
+function noteDrain(s: BotWorldState, three: boolean): void {
+    const name = s.player?.name ?? '';
+    const points = s.prayers.prayerPoints;
+    const d = drains.get(name) ?? { points, firings: [], over: false };
+    if (three && points < d.points)
+        d.firings = [...d.firings.filter(t => s.tick - t < DRAIN_WINDOW && t < s.tick), s.tick];
+    d.points = points;
+    d.over ||= d.firings.length >= DRAIN_FIRINGS;
+    drains.set(name, d);
+}
 
 /** Weapons whose special delays the player (`p_delay(0)` between its two hits, pvm_dragon_dagger.rs2). */
 const DELAYING_SPECIAL = /^dragon dagger/i;
@@ -107,7 +158,7 @@ const takeTicks = (distance: number) => 1 + Math.ceil(distance / RUN_TILES_PER_T
 /** Ticks after a flick's last click during which its off and on may still be landing: on the public server a click shows after 1 or 2, some after 3. */
 export const FLICK_SETTLE_TICKS = 3;
 
-/** The least ticks between two flicks of three or more prayers, where the bot's swing shows that soon. */
+/** The least ticks between two flicks of three or more prayers, where a swing of the bot has shown since the last. */
 const SWING_GAP_TICKS = 2;
 
 /** Passes of a flicking task's cleanup that turn off whatever of the set a late flick on switched back on. */
@@ -122,10 +173,8 @@ export const flickedOn = (key: object, tick: number): boolean => lastFired.get(k
 /** Ticks since the last flick of `key` fired: Infinity with none. */
 export const ticksSinceFlick = (key: object, tick: number): number => tick - (lastFired.get(key) ?? -Infinity);
 
-/** The tick each run's last flick click was sent on: later than `lastFired` when the clicks straddled a tick. */
-const lastClicked = new WeakMap<object, number>();
-/** The prayers (indices) each run's last flick switched off and on. */
-const lastHeld = new WeakMap<object, readonly number[]>();
+/** The tick a flick of each run last clicked a prayer (its index) on: later than `lastFired` when the clicks straddled a tick. */
+const lastClicked = new WeakMap<object, Map<number, number>>();
 
 /**
  * A flick the connection was lost in: which of its clicks took effect is not known, so the prayers it held may be off, and
@@ -267,6 +316,7 @@ export function prayerFlickGuard(
         return { name, index };
     });
     const specialDelays = specialDelayWatch();
+    const swings = swingWatch();
     const anyOn = (s: BotWorldState) => flicked.some(f => prayerActive(s, f.index));
     /** Off then on for each of the set that is on in `s`: a toggle of one that is off would turn it on. */
     function* click(s: BotWorldState): Op<void> {
@@ -274,10 +324,9 @@ export function prayerFlickGuard(
         const held = flicked.filter(f => prayerActive(s, f.index));
         if (held.length === 0) return;
         lastFired.set(key, s.tick);
-        lastHeld.set(
-            key,
-            held.map(f => f.index),
-        );
+        const clicked = lastClicked.get(key) ?? new Map<number, number>();
+        lastClicked.set(key, clicked);
+        for (const f of held) clicked.set(f.index, s.tick);
         for (const verb of ['off', 'on']) {
             for (const f of held) {
                 const r = yield* send({
@@ -294,7 +343,8 @@ export function prayerFlickGuard(
                 }
             }
         }
-        lastClicked.set(key, (yield* ticks(0)).tick);
+        const now = (yield* ticks(0)).tick;
+        for (const f of held) clicked.set(f.index, now);
     }
     /** Switches on what `c` left off in `s`; with nothing off, or no points or tries left, `c` is over. */
     function* mend(c: Cut, s: BotWorldState): Op<void> {
@@ -317,7 +367,6 @@ export function prayerFlickGuard(
     }
     lastFired.set(key, -Infinity);
     lastClicked.delete(key);
-    lastHeld.delete(key);
     cuts.delete(key);
     flickers.set(key, click);
     return {
@@ -327,16 +376,19 @@ export function prayerFlickGuard(
         // The guard is checked several times a tick (between steps and in waits): the period also stops a second fire in one tick.
         when: s => {
             const since = s.tick - (lastFired.get(key) ?? -Infinity);
-            // Asked on every state, whatever else holds the flick back: it compares the energy with the last one's.
+            const swung = swings(s);
+            // Both watches are asked on every state, whatever else holds the flick back: this one compares the energy with the last one's.
             // With a round trip on the wire the clicks sent the tick before land in the delay: they go out again at once,
             // behind it. Without one those took effect and these do nothing.
+            const three = flicked.filter(f => prayerActive(s, f.index)).length >= 3;
+            noteDrain(s, three);
             const period = taking.has(key)
                 ? FLICK_HOLD_TICKS
-                : flicked.filter(f => prayerActive(s, f.index)).length < 3
+                : !three
                   ? FLICK_PERIOD_TICKS
-                  : swungNow(s)
+                  : swung > (lastFired.get(key) ?? -Infinity)
                     ? SWING_GAP_TICKS
-                    : SWING_FLICK_TICKS;
+                    : swingFlickTicks(s);
             const due = specialDelays(s) ? since === 1 : since >= period;
             // Not held back by a pending op, which the clicks may drop: without its protection the bot may die.
             const cut = cuts.get(key);
@@ -388,13 +440,18 @@ export function prayerFlickGuard(
  * Whether a state at `tick` may show a run's flicked prayer off only because the flick's on is still in flight: a
  * flick fired, or its last click sent, within FLICK_SETTLE_TICKS. A step that turns the prayer on again then would
  * toggle it off (a toggle is not an idempotent send), so it waits this window out; a prayer off with no flick fired is
- * turned on at once, and so is `index` where the last flick did not click it: with others flicked every FLICK_PERIOD_TICKS one
+ * turned on at once, and so is `index` where no flick clicked it that lately: with others flicked every FLICK_PERIOD_TICKS one
  * is always in flight. One that a cut flick left off is the flick's to switch on again (`Cut`), so that it is not done twice.
  */
 export const flickInFlight = (key: object, tick: number, index?: number): boolean =>
-    cuts.has(key) ||
-    (tick - Math.max(lastFired.get(key) ?? -Infinity, lastClicked.get(key) ?? -Infinity) < FLICK_SETTLE_TICKS &&
-        (index === undefined || lastHeld.get(key)?.includes(index) !== false));
+    cuts.has(key) || tick - clickedAt(key, index) < FLICK_SETTLE_TICKS;
+
+/** The tick of the last flick click of `key`, on prayer `index` when given; the flick itself where its clicks are not known (`flickedBefore`). */
+function clickedAt(key: object, index?: number): number {
+    const clicked = lastClicked.get(key);
+    if (index !== undefined && clicked) return clicked.get(index) ?? -Infinity;
+    return Math.max(lastFired.get(key) ?? -Infinity, ...(clicked?.values() ?? []));
+}
 
 /** Prayer clicks of an earlier run were sent as late as `tick`: the flick of `key` starts its period there, as behind one of its own. */
 export function flickedBefore(key: object, tick: number): void {
@@ -404,5 +461,5 @@ export function flickedBefore(key: object, tick: number): void {
 /** Whether prayer `index` is on once the flick of `key` in flight at `s` has landed; null when that can't be told (`Cut`). */
 export function onOnceLanded(key: object, s: BotWorldState, index: number): boolean | null {
     if (cuts.has(key)) return null;
-    return prayerActive(s, index) || (flickInFlight(key, s.tick) && !!lastHeld.get(key)?.includes(index));
+    return prayerActive(s, index) || (!!lastClicked.get(key)?.has(index) && flickInFlight(key, s.tick, index));
 }

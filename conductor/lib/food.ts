@@ -106,7 +106,8 @@ export const leastBite = <T extends { name: string }>(held: readonly T[]): T | u
 
 /** The cooked Trout Death Plateau's Tenzing takes: not for eating until the quest is done (nothing later catches Trout). */
 export const DEATH_TROUT = 10;
-export const reservedFood = (v: PlanView, f: string) => (f === 'Trout' && !v.questDone('death') ? DEATH_TROUT : 0);
+export const reservedFood = (v: Pick<PlanView, 'questDone'>, f: string) =>
+    f === 'Trout' && !v.questDone('death') ? DEATH_TROUT : 0;
 
 /** Banked fish of the kind that may be eaten; 0 while the bank has not been seen. */
 export const bankedFish = (v: PlanView, f: string) => Math.max(0, (v.bank(f) ?? 0) - reservedFood(v, f));
