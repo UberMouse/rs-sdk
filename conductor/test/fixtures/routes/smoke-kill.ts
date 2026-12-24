@@ -8,7 +8,12 @@ export default defineRoute({
     name: 'smoke-kill',
     legs: [
         smoke.legs[0]!,
-        { name: 'wait', task: wait, params: { ticks: MAX_WAIT_TICKS }, until: v => v.level('Attack') >= 99 },
+        {
+            name: 'wait',
+            task: wait,
+            params: { ticks: MAX_WAIT_TICKS, handOver: true },
+            until: v => v.level('Attack') >= 99,
+        },
         { name: 'after', task: wait, params: { ticks: 1 }, until: v => v.level('Strength') >= 99 },
     ],
 });

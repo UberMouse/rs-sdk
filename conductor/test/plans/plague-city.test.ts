@@ -121,6 +121,22 @@ describe('the kit was banked by the legs played in between', () => {
             expect(taken({ journal })).toEqual({ Coins: 1_000, ...wants });
         },
     );
+    test("a mask that is neither held nor banked is the spare in Alrena's cupboard, once the rest of the kit is there", () => {
+        const lost = (at: { x: number; z: number }, journal: string, held = ALL, ran: string[] = []) =>
+            next({ at, held, bank: {}, journal: `${MASKED} ${journal}`, ran });
+        for (const at of [GARDEN, FALADOR, MINE]) expect(lost(at, SOFT)).toBe('mask-search');
+        expect(lost(SEWER, SOFT)).toBe('mud-pile-kit');
+        expect(lost(GARDEN, `${SOFT} ${CLEAR}`, cure)).toBe('mask-search');
+        expect(lost(GARDEN, SOFT, { ...cure, Coins: 300 })).toBe('kit-rope');
+        // one the bank may hold is asked for there first: the cupboard gives none beside it
+        expect(next({ held: ALL, bank: {}, journal: `${MASKED} ${SOFT}` })).not.toBe('kit-back');
+        expect(next({ held: ALL, bank: null, journal: `${MASKED} ${SOFT}` })).toBe('kit-back');
+        expect(next({ held: { ...ALL, 'Gas mask': 1 }, bank: {}, journal: `${MASKED} ${SOFT}` })).toBe('dig');
+        // Elena is free: nobody needs one
+        expect(lost(GARDEN, "I've freed Elena from the Plague House.")).toBe('finish');
+        // Alrena has given none yet
+        expect(next({ held: ALL, bank: {}, journal: EDMOND })).not.toMatch(/mask-/);
+    });
     test('what the pack holds is not taken again', () => {
         const held = { Rope: 1, Bucket: 1, 'Bucket of water': 1, 'Gas mask': 1, 'Chocolate dust': 1, Coins: 300 };
         const at = { journal: `${MASKED} ${DIG}`, held };
@@ -159,11 +175,6 @@ describe('the kit was banked by the legs played in between', () => {
         expect(next({ at: stronghold, journal, bank: {}, held: { ...held, ...kit('Bucket of milk') } })).toBe(
             'kit-groceries',
         );
-    });
-    test('a mask that is nowhere sends nobody to the bank or up and down', () => {
-        const at = { journal: `${MASKED} ${SOFT}`, bank: {}, held: kit('Bucket') };
-        expect(next(at)).not.toBe('kit-back');
-        expect(next({ ...at, at: SEWER })).not.toBe('mud-pile-kit');
     });
     test('left under the ground elsewhere with the kit packed, it walks to the garden', () => {
         const held = { ...ALL, 'Gas mask': 1 };

@@ -128,6 +128,7 @@ describe('catalogEntry', () => {
         ]);
         expect(await codes('talk')).toEqual(['died', 'losing-fight', 'low-hp', 'unreachable']);
         expect(await codes('combat')).toEqual([
+            'attacked',
             'dialog',
             'died',
             'fight-too-long',
@@ -147,7 +148,7 @@ describe('catalogEntry', () => {
             'too-strong',
         ]);
         expect(await codes('woodcutting')).toEqual(['attacked', 'died', 'losing-fight', 'low-hp']);
-        expect(await codes('interact')).toEqual(['died', 'losing-fight', 'low-hp', 'unreachable']);
+        expect(await codes('interact')).toEqual(['attacked', 'died', 'losing-fight', 'low-hp', 'unreachable']);
     });
 });
 

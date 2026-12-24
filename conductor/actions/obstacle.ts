@@ -3,6 +3,7 @@
 // that XP plus a position change. Refusals and falls are read from game messages and end the wait at once.
 import type { BotWorldState, NearbyLoc } from '../../sdk/types';
 import { type Op, ticks, wait } from '../core/op';
+import { foodCount } from '../lib/interrupts';
 import { findSkill, TICK_MS } from '../lib/util';
 import type { ActionContext, Failure } from './context';
 import { interactLoc } from './interact';
@@ -23,7 +24,7 @@ export const OBSTACLE_FELL = /\b(slip|slipped|fall|fell|tumble)\b/i;
 
 export type ObstacleResult =
     | { ok: true; xp: number }
-    | Failure<'no-option' | 'send-failed' | 'refused' | 'fell' | 'no-xp' | 'timeout'>;
+    | Failure<'no-option' | 'send-failed' | 'refused' | 'fell' | 'no-xp' | 'cut' | 'timeout'>;
 
 const agilityXp = (s: BotWorldState) => findSkill(s, 'Agility')?.experience ?? 0;
 const spot = (s: BotWorldState) => (s.player ? `${s.player.level}:${s.player.worldX},${s.player.worldZ}` : '');
@@ -33,6 +34,8 @@ const spot = (s: BotWorldState) => (s.player ? `${s.player.level}:${s.player.wor
  * (the obstacle's script paid out and carried it across). `refused` is the server saying no from this
  * side; `fell` a failed obstacle (the XP, if any, did not come with a crossing); `no-xp` means the bot
  * moved but nothing was paid in time (displaced, or a slow script); `timeout` means nothing observable happened.
+ * `cut` means food was eaten or a prayer clicked on the way to it (a guard's), which makes the server drop the click: click
+ * again. One clicked just before and shown just after costs one click more, which the server takes for the same.
  * `no-option` and `send-failed` mean nothing reached the game. The level an obstacle needs is not
  * checked (the game only says so in chat): tasks refuse that in preflight. `settle` is the ticks to hold after the
  * XP (OBSTACLE_SETTLE_TICKS) for an obstacle whose script goes on after paying.
@@ -53,9 +56,12 @@ export function* obstacle(ctx: ActionContext, loc: NearbyLoc, option: RegExp, se
         dialogSince(s, cursor, OBSTACLE_REFUSED) ??
         messageSince(s, cursor, CANT_REACH);
     const fell = (s: BotWorldState) => messageSince(s, cursor, OBSTACLE_FELL);
+    const cut = (s: BotWorldState) =>
+        foodCount(s) < foodCount(before) ||
+        s.prayers.activePrayers.some((on, i) => on !== before.prayers.activePrayers[i]);
     const w = yield* wait(
         `cross ${loc.name} (${loc.x},${loc.z})`,
-        s => crossed(s) || !!refused(s) || !!fell(s),
+        s => crossed(s) || !!refused(s) || !!fell(s) || cut(s),
         OBSTACLE_WAIT_TICKS,
     );
     if (crossed(w.state)) {
@@ -66,6 +72,7 @@ export function* obstacle(ctx: ActionContext, loc: NearbyLoc, option: RegExp, se
     if (no) return { ok: false, reason: 'refused', message: `${loc.name} at (${loc.x},${loc.z}): ${no}` };
     const slip = fell(w.state);
     if (slip) return { ok: false, reason: 'fell', message: `${loc.name} at (${loc.x},${loc.z}): ${slip}` };
+    if (cut(w.state)) return { ok: false, reason: 'cut', message: `${loc.name}: ate or prayed on the way to it` };
     if (spot(w.state) !== startedAt)
         return {
             ok: false,

@@ -118,6 +118,13 @@ export const PRAYER_CONFLICTS: readonly (readonly number[])[] = [
     [12, 13, 14], // Protect from Magic, Missiles, Melee
 ];
 
+/** The protection against each style of attack. */
+export const PROTECT_STYLE = {
+    melee: 'Protect from Melee',
+    ranged: 'Protect from Missiles',
+    magic: 'Protect from Magic',
+} as const;
+
 /** The first group of `names` that switch each other off (turning one on turns the other off), as a message; undefined when none do. */
 export const prayerConflict = (names: readonly string[]): string | undefined => {
     for (const group of PRAYER_CONFLICTS) {

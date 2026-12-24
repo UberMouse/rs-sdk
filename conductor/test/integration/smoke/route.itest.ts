@@ -1,8 +1,9 @@
 import { expect, test } from 'bun:test';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { Items } from '../../../../sdk/test/utils/save-generator';
+import { bankKey, bankRecordPath, lastTickPath } from '../../../lib/bank-record';
 import { connectSdk, disconnectQuietly, REPO_ROOT } from '../../../lib/env';
 import { legFingerprint, readRouteFailures, writeRouteFailures } from '../../../lib/route-failures';
 import { loadRoute, loadRoutePlans } from '../../../lib/run-cli';
@@ -182,7 +183,17 @@ test(
                     try {
                         await watch.waitForReady(30_000);
                         const before = watch.getState()!;
-                        const logsBefore = readdirSync(botRuns).sort();
+                        // a bank as an earlier process left it: the refusal must keep it
+                        const bankFile = bankRecordPath(name);
+                        const left = { x: before.player!.worldX, z: before.player!.worldZ, key: bankKey(before) };
+                        const counts = [['Bronze bar', 7]];
+                        writeFileSync(bankFile, JSON.stringify({ server: env.server ?? '', ...left, counts }));
+                        // The last tick a process saw goes at a start and is written again as it runs: this one ends first.
+                        const files = () =>
+                            readdirSync(botRuns)
+                                .filter(f => f !== basename(lastTickPath(bankFile)))
+                                .sort();
+                        const filesBefore = files();
                         const journaled = journalLines().length;
                         const refused = await runRoute(name, BANK_ROUTE, ['--journal', journal], { timeoutMs });
                         const detail3c = `${JSON.stringify(refused.result)}\n${refused.stderr}`;
@@ -190,7 +201,8 @@ test(
                         expect(refused.result.legs, detail3c).toEqual([]);
                         expect(lines(refused.stdout, 'LEG '), detail3c).toEqual([]);
                         expect(journalLines(), detail3c).toHaveLength(journaled);
-                        expect(readdirSync(botRuns).sort(), detail3c).toEqual(logsBefore);
+                        expect(files(), detail3c).toEqual(filesBefore);
+                        expect(JSON.parse(readFileSync(bankFile, 'utf8')).counts, detail3c).toEqual(counts);
                         expect(readFileSync(statusFile, 'utf8'), detail3c).toBe(statusBefore);
                         const after = watch.getState()!;
                         expect({ x: after.player?.worldX, z: after.player?.worldZ }).toEqual({

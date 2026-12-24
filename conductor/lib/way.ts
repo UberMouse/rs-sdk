@@ -282,6 +282,7 @@ export function wayGuards(
         };
         const pray: TaskGuard = {
             name: `${WAY_PRAYER}${way.key}`,
+            clicksPrayer: true,
             policy: 'suspend',
             episode: () => ({}),
             when: s => due(s) !== null,
