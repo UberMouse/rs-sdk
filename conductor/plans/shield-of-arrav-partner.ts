@@ -1,0 +1,158 @@
+// Shield of Arrav for the partner account, in the Black Arm Gang; the other side of plans/shield-of-arrav.ts. The Tramp
+// and Katrine, then he waits by the Phoenix weapon store until the main account hands him its key and the Phoenix half;
+// two crossbows from the store (the Weaponsmaster, level 23, must die first), Katrine (joined), the Black Arm half
+// upstairs, both halves to the Curator for two certificates, one of them to the main account before the king, King Roald.
+//
+// Run up to the first deal it can wait for days: no step before it needs the main account. He must not be done with the
+// quest when the halves meet: the cupboard is then bare and the Curator deaf.
+// Needs a weapon and food for the Weaponsmaster, and three free pack slots.
+import { stageIs, stageStale } from '@conductor/lib/quest-stage';
+import { AT_KING, AT_STORE, CERTIFICATE, HALF_AND_KEY, holds, ID, shows } from '@conductor/plans/lib/arrav';
+import {
+    all,
+    any,
+    begun,
+    type Cond,
+    cont,
+    dialogOpen,
+    down,
+    fight,
+    floor,
+    get,
+    inBox,
+    inv,
+    just,
+    not,
+    open,
+    questSteps,
+    search,
+    stage,
+    stairs,
+    started,
+    talk,
+    task,
+    up,
+    use,
+    who,
+} from '@conductor/plans/lib/quest-steps';
+import { partnerItemId } from '@conductor/lib/partner';
+import { SWORDFISH } from '@conductor/plans/lib/named';
+import handOver from '@conductor/tasks/hand-over';
+import journal from '@conductor/tasks/journal';
+
+const MOVERS = ['tramp', 'katrine-start', 'katrine-crossbows'];
+const toKatrine = stageIs(ID, 'blackarmgang_started');
+const toStore = stageIs(ID, 'blackarmgang_spoken_katrine');
+const joined = stageIs(ID, 'blackarmgang_joined');
+
+const KATRINE = who('Katrine', [3186, 3385, 4, 0]);
+const crossbows = inv('Phoenix crossbow');
+const key = holds('phoenixkey2');
+const phoenixHalf = holds('arravshield1');
+const blackArmHalf = holds('arravshield2');
+const certificates = holds('arravcertificate');
+/** The weapon store, both floors; its door is on the north side. */
+const inStore = inBox(3242, 3254, 3378, 3385);
+const DOOR = { on: [3251, 3385, 0] as const };
+const inBackRoom = inBox(3182, 3189, 3388, 3392, 0);
+const upstairs = inBox(3182, 3189, 3381, 3392, 1);
+const HQ_DOOR = { on: [3185, 3388, 0] as const };
+const CUPBOARD = [3188, 3385, 1] as const;
+
+const guarded: Cond = v => v.state.nearbyNpcs.some(n => n.name === 'Weaponsmaster');
+
+/** One wait for the main account; the plan takes the next at once, for as long as it takes. */
+const WAIT = 1500;
+
+export default questSteps(ID, {
+    name: 'shield-of-arrav-partner',
+    description:
+        'Shield of Arrav in the Black Arm Gang, for the partner account of shield-of-arrav: waits for the weapon store key and the Phoenix half, does the rest and hands a certificate back.',
+    fails: { skip: 6 },
+    flags: {
+        katrine: toKatrine,
+        store: toStore,
+        key: key.some,
+        crossbows: crossbows.some,
+        joined,
+        phoenixHalf: phoenixHalf.some,
+        blackArmHalf: blackArmHalf.some,
+        certificates: certificates.some,
+        one: certificates.is(1),
+    },
+    steps: [
+        cont('dialog', dialogOpen, { skip: true }),
+        task('journal-read', journal, { quest: ID }, [started(ID), stageStale(ID, MOVERS)], { skip: 6 }),
+        talk('tramp', who('Tramp', [3208, 3391, 4, 0]), not(begun(ID)), {
+            ch: ['Is there anything down this alleyway', 'Do you think they would let me join'],
+        }),
+        talk('katrine-start', KATRINE, toKatrine, {
+            ch: [
+                "I've heard you're the Black Arm Gang",
+                "I'd rather not reveal my sources",
+                'I want to become a member of your gang',
+                'Well, you can give me a try',
+                'Ok, no problem',
+            ],
+        }),
+        down('store-down', [3251, 3384, 1, 1], [inStore, floor(1), any(crossbows.ge(2), not(toStore), key.none)], {
+            on: [3252, 3384, 1],
+        }),
+        open(
+            'store-out',
+            'Door',
+            [3251, 3385, 1],
+            [inStore, floor(0), any(crossbows.ge(2), not(toStore), key.none)],
+            DOOR,
+        ),
+        stage(
+            [toStore, crossbows.lt(2), key.some],
+            use('store-in', { id: partnerItemId('phoenixkey2') }, 'Door', [3251, 3386, 1], not(inStore), DOOR),
+            up('store-up', [3252, 3383, 1], [inStore, floor(0)]),
+            fight(
+                'weaponsmaster',
+                'Weaponsmaster',
+                [3247, 3383, 7, 1],
+                [floor(1), guarded, not(just('weaponsmaster'))],
+                {
+                    p: { kills: 1, food: [SWORDFISH], maxLevelGap: 40 },
+                    retryUnhurt: 4,
+                },
+            ),
+            get('crossbows', [3245, 3384, 6, 1], [{ item: 'Phoenix crossbow', count: 2 }], floor(1), { wait: 100 }),
+        ),
+        talk('katrine-crossbows', KATRINE, [toStore, crossbows.ge(2)]),
+        stage(
+            joined,
+            // The gang's back room and the floor above it: no walk knows its door.
+            stage(
+                [blackArmHalf.none, certificates.none],
+                open('hq-in', 'Door', [3185, 3387, 1], [floor(0), not(inBackRoom)], HQ_DOOR),
+                stairs('hq-up', 'Staircase', 'Climb-up', [3187, 3389, 1], inBackRoom, { on: [3188, 3389, 0] }),
+                open('cupboard', 'Cupboard', [3187, 3386, 1, 1], not(shows(CUPBOARD, 'Search')), { on: CUPBOARD }),
+                search('search-cupboard', 'Cupboard', [3187, 3386, 1, 1], shows(CUPBOARD, 'Search'), { on: CUPBOARD }),
+            ),
+            stairs('hq-down', 'Staircase', 'Climb-down', [3187, 3390, 1, 1], upstairs, { on: [3188, 3390, 1] }),
+            open('hq-out', 'Door', [3185, 3388, 1], inBackRoom, HQ_DOOR),
+            task(
+                'certificate',
+                handOver,
+                { area: AT_KING, give: [...CERTIFICATE], waitTicks: WAIT },
+                certificates.ge(2),
+                {
+                    skip: true,
+                },
+            ),
+            talk('king', who('King Roald', [3222, 3475, 4, 0]), certificates.is(1)),
+            talk('curator', who('Curator', [3255, 3446, 4, 0]), [phoenixHalf.some, blackArmHalf.some]),
+        ),
+        task(
+            'take-half',
+            handOver,
+            { area: AT_STORE, get: [...HALF_AND_KEY], waitTicks: WAIT },
+            any(all(toStore, key.none, crossbows.lt(2)), all(joined, phoenixHalf.none, certificates.none)),
+            { skip: true },
+        ),
+    ],
+    maxIdlePhases: 12,
+});
