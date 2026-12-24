@@ -1569,6 +1569,15 @@ describe('goutweed-potions: where the Vials come from', () => {
         expect(at({ ...noVials, 'Unfinished potion': 2 }, { ...allBare, 'unf-none-snape': 1 })).toBe('shelf-short');
     });
 
+    test('a choice without a Vial stays cheap: each question about the shelves is asked once', () => {
+        let reads = 0;
+        const v = view({ bank: noVials, counted: allBare, diary: true });
+        const bank = v.bank.bind(v);
+        next({ ...v, bank: n => (reads++, bank(n)) } as PlanView);
+        // 418,280 when the pool was counted for every potion of every group
+        expect(reads).toBeLessThan(30_000);
+    });
+
     test('with every shop bare the last Vials go round: no serum is made of them, no boost kept', () => {
         const serum = { Tarromin: 4, Ashes: 4, 'Vial of water': 2 };
         const at = (o: Setup) => next(view({ diary: true, xp: xpForLevel(99) - 1000, ...o }));

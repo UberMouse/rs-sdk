@@ -244,8 +244,7 @@ const herbLevel = (v: PlanView) => v.level('Herblore');
  * none is made of the last Vials.
  */
 const able = (v: PlanView, p: Potion) =>
-    herbLevel(v) >= p.level &&
-    (p.secondary !== 'ashes' || (diaryRead(v) && !(shopsBare(v) && vialPool(v) < VIALS_ENOUGH + BATCH)));
+    herbLevel(v) >= p.level && (p.secondary !== 'ashes' || (diaryRead(v) && !(vialsLast(v) && shopsBare(v))));
 const unlocked = (v: PlanView, s: Secondary) => POTIONS.filter(p => p.secondary === s && able(v, p));
 const banked = (v: PlanView, item: string) => v.bank(item) ?? 0;
 const have = (v: PlanView, item: string) => banked(v, item) + v.inv(item);
@@ -267,7 +266,8 @@ const bankedUnf = (v: PlanView, s: Secondary) =>
 const mixable = (v: PlanView, s: Secondary) =>
     Math.min(leaves(v, s) + bankedUnf(v, s), Math.max(0, banked(v, SECONDARY[s]) - grassKept(v, s)));
 /** Those it can make now: an unfinished potion has its Vial. */
-const potions = (v: PlanView, s: Secondary) => (dry(v) ? Math.min(bankedUnf(v, s), mixable(v, s)) : mixable(v, s));
+const potions = (v: PlanView, s: Secondary, noVial = dry(v)) =>
+    noVial ? Math.min(bankedUnf(v, s), mixable(v, s)) : mixable(v, s);
 /** The Snape grass Plague City's kit takes (plans/plague-kit.ts), kept while that costs no trip: once finishing, a grass trip picks it on top. */
 const grassKept = (v: PlanView, s: Secondary) => (s === 'snape' && !v.questDone('elena') && !finishing(v) ? 1 : 0);
 /** Leaves (banked and held) the group lacks a secondary for. */
@@ -374,9 +374,11 @@ const berriesToHold = (v: PlanView) => {
  * The group a batch is withdrawn for: the first with a batch's worth (any, when finishing). Where the shelves leave the
  * next one short for good, the first that makes a potion at all.
  */
-const batchGroup = (v: PlanView) =>
-    GROUPS.find(s => potions(v, s) >= atLeast(v, BATCH)) ??
-    (dry(v) || newtsGone(v) ? GROUPS.find(s => potions(v, s) > 0) : undefined);
+const batchGroup = (v: PlanView, noVial = dry(v)) => {
+    const least = atLeast(v, BATCH);
+    const first = (n: number) => GROUPS.find(s => potions(v, s, noVial) >= n);
+    return first(least) ?? (least > 1 && (noVial || newtsGone(v)) ? first(1) : undefined);
+};
 
 const wild = (v: PlanView) => isInWilderness(v.floor, px(v), pz(v));
 /** Just south of the Wilderness above Edgeville: the berry run's way out, where a walk home would cross back into it. */
@@ -416,10 +418,12 @@ export const choosing = (v: PlanView) => atRest(v) && v.bank('Coins') !== undefi
 
 /** The next batch's group and its size, for what it lacks of vials and newts: every leaf of one is worth newts to buy. */
 const nextBatch = (v: PlanView) => {
-    const now = batchGroup(v);
-    const s = now ?? GROUPS.find(g => mixable(v, g) >= atLeast(v, BATCH)) ?? (newtLeaves(v) ? 'newt' : undefined);
+    const noVial = dry(v);
+    const least = atLeast(v, BATCH);
+    const now = batchGroup(v, noVial);
+    const s = now ?? GROUPS.find(g => mixable(v, g) >= least) ?? (newtLeaves(v) ? 'newt' : undefined);
     if (!s) return undefined;
-    const most = now && (dry(v) || newtsGone(v)) ? potions(v, s) : s === 'newt' ? leaves(v, s) : mixable(v, s);
+    const most = now && (noVial || newtsGone(v)) ? potions(v, s, noVial) : s === 'newt' ? leaves(v, s) : mixable(v, s);
     return { s, n: Math.min(BATCH, most) };
 };
 /** Vials the next batch takes: the unfinished potions go first and have theirs. */
@@ -463,22 +467,23 @@ const potionsWanted = (v: PlanView, potion: string): number => {
     const better = SLAYER_BOOSTS[potion];
     return Math.max(0, POTIONS_PER_BLOCK - (better ? banked(v, potionName(better)) : 0));
 };
-/** Those that stay banked: with every shop bare a batch of Vials goes round first. */
-const potionsKept = (v: PlanView, potion: string): number => {
+/** What there is to pour, by potion. The rest stays banked: with every shop bare a batch of Vials goes round first. */
+const pourable = (v: PlanView): { potion: string; n: number }[] => {
     let spare = shopsBare(v) ? Math.max(0, vialPool(v) - BATCH) : Infinity;
-    for (const other of ['Weapon poison', ...Object.keys(SLAYER_BOOSTS)]) {
-        const kept = Math.min(spare, potionsWanted(v, other), banked(v, potionName(other)));
-        if (other === potion) return kept;
-        spare -= kept;
+    const kept = new Map<string, number>();
+    for (const potion of ['Weapon poison', ...Object.keys(SLAYER_BOOSTS)]) {
+        const n = Math.min(spare, potionsWanted(v, potion), banked(v, potionName(potion)));
+        kept.set(potion, n);
+        spare -= n;
     }
-    return 0;
+    return POURED.map(potion => ({ potion, n: banked(v, potionName(potion)) - (kept.get(potion) ?? 0) })).filter(
+        p => p.n > 0,
+    );
 };
 /** Pouring that failed this often is left for the shelves. */
 const NO_POUR = 'no-pour';
 const NO_POURS = 2;
-const pourable = (v: PlanView, potion: string) => Math.max(0, banked(v, potionName(potion)) - potionsKept(v, potion));
-const potionsToPour = (v: PlanView) =>
-    v.count(NO_POUR) < NO_POURS ? POURED.reduce((n, potion) => n + pourable(v, potion), 0) : 0;
+const potionsToPour = (v: PlanView) => (v.count(NO_POUR) < NO_POURS ? pourable(v).reduce((sum, p) => sum + p.n, 0) : 0);
 /** Vials the bank gives for a walk to the fountain: empty ones, and those of its potions. */
 const ownVials = (v: PlanView) => banked(v, 'Vial') + potionsToPour(v);
 
@@ -494,6 +499,8 @@ const razmireOpen = (v: PlanView) =>
     have(v, 'Coins') >= MIN_COINS;
 const jatixVials = (v: PlanView) =>
     nextShelf(v, 'Vial', [shelves.JATIX]) !== undefined && have(v, 'Coins') >= MIN_COINS;
+/** So few that a batch lost for good is felt. */
+const vialsLast = (v: PlanView) => vialPool(v) < VIALS_ENOUGH + BATCH;
 /** No shop sells a Vial: those the account has go round. */
 const shopsBare = (v: PlanView): boolean => !canBuyVials(v) && !jatixVials(v) && !razmireOpen(v);
 /** No Vial left either: only an unfinished potion can still be brewed. */
@@ -717,6 +724,7 @@ const batch = (s: Secondary) =>
         bank,
         (v: PlanView) => {
             const names = unlocked(v, s);
+            const noVial = dry(v);
             // No more than the secondary finishes: the rest would be mixed and banked unfinished.
             // Nor than the Vials there are, once every source is bare: without one only what is mixed already.
             const vialled = banked(v, 'Vial of water') + bankedUnf(v, s);
@@ -727,7 +735,7 @@ const batch = (s: Secondary) =>
                 depositAllExcept: [],
                 withdraw: [
                     ...(bankedUnf(v, s) > 0 ? [{ item: UNF, ids: names.map(unfId), count, upTo: true, fillTo }] : []),
-                    ...(dry(v) ? [] : names.map(p => ({ item: p.leaf, count, upTo: true, fillTo }))),
+                    ...(noVial ? [] : names.map(p => ({ item: p.leaf, count, upTo: true, fillTo }))),
                     { item: 'Vial of water', count, upTo: true },
                     { item: SECONDARY[s], count, upTo: true },
                 ],
@@ -1455,9 +1463,9 @@ export default definePlan({
                     depositAllExcept: [],
                     withdraw: [
                         ...(banked(v, 'Vial') > 0 ? [{ item: 'Vial', count: load, upTo: true }] : []),
-                        ...POURED.filter(p => pours && pourable(v, p) > 0).map(p => ({
-                            item: potionName(p),
-                            count: Math.min(load, pourable(v, p)),
+                        ...(pours ? pourable(v) : []).map(({ potion, n }) => ({
+                            item: potionName(potion),
+                            count: Math.min(load, n),
                             upTo: true,
                             fillTo: { items: ['Vial', ...BREWED], count: load },
                         })),
