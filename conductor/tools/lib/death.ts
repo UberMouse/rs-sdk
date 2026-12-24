@@ -10,7 +10,7 @@
 import { readConfigs } from '../../../wiki/world/sources/configs';
 import { configId, configName, objInfo } from '../../lib/packs';
 import { levelForXp } from '../../lib/xp';
-import { verifySave } from './saves';
+import { verifySave } from './save-file';
 
 /** Ticks what fell lies there (`^lootdrop_duration`, server/content/scripts/drop tables/configs/lootdrop.constant). */
 export const DEATH_DROP_TICKS = 200;
