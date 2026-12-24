@@ -106,7 +106,7 @@ does against the best finished run (`c6fresh2`, 228,656 ticks). Ticks are the un
   ticks. The leg being played stays in view, ticks on by itself, and shows red once it is over the best run's.
 - **Gold** (★): fewer ticks than that leg took in any reference run. A reference run is itself shown against the others.
 - Below, the ticks so far, the **forecast** (ticks so far + the best run's ticks for what is left), the room it leaves
-  under 342,000, and the skills at 99.
+  under the record to beat (290,525) and under our own aim (252,000), and the skills at 99.
 - A leg stopped from outside counts as done once a restarted route goes on to a later leg.
 - `…` marks a leg put off, or left in a dead end the route goes on after. What it has not used of the best run's ticks stays
   in the forecast; for a dead end the leg that does its rest (`TAKEN_OVER` in `splits.ts`, `BESIDE` for one started by hand beside the route) uses that up, and settles it.
