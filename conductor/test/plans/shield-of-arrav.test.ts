@@ -1,7 +1,7 @@
 // Shield of Arrav begun again on either side with the dialog history lost: the journal (blackarmgang_journal.rs2) and the
 // pack say how far each account is, whatever has become of the other one.
 import { describe, expect, test } from 'bun:test';
-import { type PartnerItem, partnerItemId } from '../../lib/partner';
+import { type PartnerItem, partnerItemId, PARTNER_TICKS } from '../../lib/partner';
 import main from '../../plans/shield-of-arrav';
 import first from '../../plans/shield-of-arrav-first';
 import partner from '../../plans/shield-of-arrav-partner';
@@ -118,24 +118,31 @@ describe('shield-of-arrav-partner begun again', () => {
     });
 
     // The main account can be offline: nothing else is there for him to do meanwhile.
+    // And the partner can be late: the main account's first wait is as long.
+    const HALF = { key: 1, phoenixHalf: 1 };
     test.each([
-        ['take-half', { x: 3250, z: 3388 }, {}, SEEK],
-        ['certificate', { x: 3222, z: 3475 }, { certificate: 2 }, JOINED],
-    ])('the partner waits 15,000 ticks at %s, not one wait', async (phase, at, held, journal) => {
+        ['take-half', 'the partner', partner, { x: 3250, z: 3388 }, {}, SEEK, 10],
+        ['certificate', 'the partner', partner, { x: 3222, z: 3475 }, { certificate: 2 }, JOINED, 10],
+        ['hand-half', 'the main account', main, { x: 3250, z: 3388 }, HALF, ARRAV.JOINED, 25],
+        ['hand-half', 'the main account, first deal only', first, { x: 3250, z: 3388 }, HALF, ARRAV.JOINED, 25],
+    ])('15,000 ticks at %s, not one wait: %s', async (phase, _who, of, at, held, journal, waits) => {
         const before = process.env.RS_PARTNER;
         process.env.RS_PARTNER = 'mainbot';
         try {
-            const { state } = resumedView(partner, {
+            const { state } = resumedView(of, {
                 quest: 'blackarmgang',
                 at,
                 held: held as Record<string, number>,
                 ids,
             });
             const read = withQuestJournal(state, 'blackarmgang', [journal]);
-            const plan = { ...partner, phases: partner.phases.filter(p => !/^(journal-read|fetch-)/.test(p.name)) };
+            const plan = { ...of, phases: of.phases.filter(p => !/^(journal-read|fetch-)/.test(p.name)) };
             const r = await simulatePlan(plan, { timeline: [read, state] });
             expect(new Set(r.runs.map(x => x.phase))).toEqual(new Set([phase]));
-            expect(r.runs.length).toBeGreaterThanOrEqual(10);
+            expect(r.runs.length).toBeGreaterThanOrEqual(waits);
+            const { waitTicks } = of.phases.find(p => p.name === phase)!.params as { waitTicks: number };
+            expect(waitTicks * waits).toBe(PARTNER_TICKS);
+            expect(of.noGain!.ticks).toBeGreaterThan(PARTNER_TICKS);
             expect(r.result.code).toBe('repeat-fail');
         } finally {
             if (before === undefined) delete process.env.RS_PARTNER;

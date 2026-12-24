@@ -48,6 +48,19 @@ export const heldOf = (s: BotWorldState, item: PartnerItem): number => {
 export const questOfItem = (s: BotWorldState, item: PartnerItem): QuestProgress | null =>
     questProgress(s, PARTNER_ITEMS[item]);
 
+/**
+ * How long either account waits for the other at a meeting place, in one run of its plan. One number for both sides: were one
+ * shorter, it would end while the other still comes. A death takes either to Lumbridge and past a bank.
+ */
+export const PARTNER_TICKS = 15_000;
+/** The waits of `ticks` that make it up. */
+export const patience = (ticks: number) => PARTNER_TICKS / ticks;
+/** `PlanDef.noGain` of a plan that waits so. */
+export const PARTNER_NO_GAIN = {
+    ticks: PARTNER_TICKS + 3000,
+    why: `it waits ${PARTNER_TICKS} ticks for the other account, with nothing to gain`,
+};
+
 /** Names as the game compares them: it shows `gang_main` as "Gang Main". */
 export const sameAccount = (a: string, b: string): boolean => plain(a) === plain(b);
 const plain = (name: string) => name.trim().toLowerCase().replaceAll('_', ' ');

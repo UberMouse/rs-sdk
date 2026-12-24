@@ -10,7 +10,7 @@
 // not in his: a harralander, identified or not.
 import { partnerName } from '@conductor/lib/env';
 import { exact } from '@conductor/lib/intents';
-import { partnerItemId, sameAccount } from '@conductor/lib/partner';
+import { PARTNER_NO_GAIN, partnerItemId, patience, sameAccount } from '@conductor/lib/partner';
 import type { Phase, PlanView } from '@conductor/lib/plan';
 import { stageStale } from '@conductor/lib/quest-stage';
 import {
@@ -220,13 +220,13 @@ const KEYRING_TRIES = 10;
 
 /** He is ready long before the main account, and waits ten times this. */
 const WAIT = 1500;
-const PATIENCE = 10;
+const PATIENCE = patience(WAIT);
 /**
  * The wait with the key is cut in shorter ones: after each he looks into the mansion. The slit is ten tiles from the
  * Shrimp and Parrot, in sight of it as long as no crowd shortens the sight.
  */
 const KEY_WAIT = 500;
-const KEY_PATIENCE = (WAIT * PATIENCE) / KEY_WAIT;
+const KEY_PATIENCE = patience(KEY_WAIT);
 /** A wait with the key came to nothing, and he has not looked since whether the main account is at the slit already. */
 const mayBeInside: Cond = v => v.count('key-not-taken') > v.runs('look-at-slit');
 const gripGone: Cond = v => !v.state.nearbyNpcs.some(n => n.name === 'Grip');
@@ -517,7 +517,7 @@ export const partnerPlan = (
             ),
         ],
         maxIdlePhases: 30,
-        noGain: { ticks: 18_000, why: 'he waits 15,000 ticks for the main account, with nothing to gain' },
+        noGain: PARTNER_NO_GAIN,
     });
 };
 

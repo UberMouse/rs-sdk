@@ -624,7 +624,7 @@ stage still wants, once a run: when the bank is known to hold it, or not yet loo
 **Room in the pack.** With a full pack a trade is refused, loot stays where it lies, and a script says "you take it" and gives
 nothing. Neither `kit` nor `needs` counts slots, so a plan says once what it has yet to get:
 `const room = roomFor({ ahead: [[slots, while], ...], keep })`. `room.steps(atBank)` goes after the steps that fetch from the
-bank: whenever fewer slots are free than the rows that hold ask for, spare Swordfish are dropped, else all but `keep` is banked.
+bank: whenever fewer slots are free than the rows that hold ask for, spare food (`food`, Swordfish unless the plan names more; `spare` stays) is dropped, else all but `keep` is banked.
 `room.short` is for the ways out of where no bank is, and for steps that may not go on without room. `keep` names all the plan
 needs later, or what a phase fetches again. `refitAll` is `refit` with the same care: done only when it holds what the bank has.
 

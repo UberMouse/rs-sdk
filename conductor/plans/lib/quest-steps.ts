@@ -4,6 +4,8 @@
 // builder call would. A stage condition is declared once on `stage(...)` or `ledger(...).at(...)` and ANDed, ahead of
 // the step's own `if`, into the `when` of every phase inside.
 import { attackPrayers } from '@conductor/lib/attack-prayers';
+import { foodHeal } from '@conductor/lib/food';
+import { exactName } from '@conductor/lib/util';
 import { retryUnhurt } from '@conductor/lib/on-fail';
 import { type Intent, isIntent, type ItemSpec, toWield } from '@conductor/lib/intents';
 import { inFight, isAttacked } from '@conductor/lib/interrupts';
@@ -922,30 +924,41 @@ export interface RoomSpec {
     ahead: readonly (readonly [slots: number | ((v: PlanView) => number), when: If])[];
     /** What stays in the pack: all the plan names, or what one of its phases fetches again. */
     keep: NonNullable<BankSpec['keep']>;
-    /** Swordfish that are not dropped for room (default 2). */
-    fish?: (v: PlanView) => number;
+    /** What may be dropped for room, the weakest bite first (default Swordfish). `keep` names it too. */
+    food?: readonly string[];
+    /** So much of it is not dropped (default 2). */
+    spare?: (v: PlanView) => number;
 }
 /**
  * Room for what the plan has yet to get. A trade with a full pack is refused, loot stays where it lies, and what a script
  * gives beyond the pack falls to the ground or is lost with the message that it was given. So the slots are counted once for
  * the whole plan, and asked for at every stage: at the start, after a death and by a run that went on halfway.
  *
- * `steps(atBank)`: spare Swordfish go first, else all but `keep` into the nearest bank, twice a run at most. `short` is
+ * `steps(atBank)`: spare food goes first, else all but `keep` into the nearest bank, twice a run at most. `short` is
  * for the steps that lead to a bank from where there is none, and for those that may not go on without room.
  */
-export const roomFor = ({ ahead, keep, fish = () => 2 }: RoomSpec) => {
+export const roomFor = ({ ahead, keep, food = [SWORDFISH], spare = () => 2 }: RoomSpec) => {
     const rows = ahead.map(([slots, when]) => [slots, toCond(when)] as const);
     /** Slots short. */
     const lack = (v: PlanView): number =>
         rows.reduce((n, [slots, when]) => (when(v) ? n + (typeof slots === 'number' ? slots : slots(v)) : n), 0) -
         v.free;
-    const byFish: Cond = v => lack(v) > 0 && v.inv(SWORDFISH) >= lack(v) + fish(v);
-    const short: Cond = v => lack(v) > 0 && !byFish(v) && v.runs(BANK_ROOM) < 2;
+    const meals = food.toSorted((a, b) => foodHeal(a) - foodHeal(b));
+    const byFood: Cond = v => lack(v) > 0 && meals.reduce((n, name) => n + v.inv(name), 0) >= lack(v) + spare(v);
+    const weakest = (v: PlanView) => {
+        let left = Math.max(0, lack(v));
+        return meals.flatMap(name => {
+            const count = Math.min(left, v.inv(name));
+            left -= count;
+            return count > 0 ? [{ item: exactName(name).source, count }] : [];
+        });
+    };
+    const short: Cond = v => lack(v) > 0 && !byFood(v) && v.runs(BANK_ROOM) < 2;
     const steps = (atBank: If): Step[] => [
         raw(c =>
-            phase(items, v => ({ drop: [{ item: `^${SWORDFISH}$`, count: lack(v) }] }), {
+            phase(items, v => ({ drop: weakest(v) }), {
                 name: 'pack-room',
-                when: staged(c, byFish),
+                when: staged(c, byFood),
                 onFail: 'retry',
                 maxFails: 3,
             }),

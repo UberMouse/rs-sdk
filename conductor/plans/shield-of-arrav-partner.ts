@@ -38,7 +38,7 @@ import {
     use,
     who,
 } from '@conductor/plans/lib/quest-steps';
-import { partnerItemId } from '@conductor/lib/partner';
+import { PARTNER_NO_GAIN, partnerItemId, patience } from '@conductor/lib/partner';
 import { SWORDFISH } from '@conductor/plans/lib/named';
 import handOver from '@conductor/tasks/hand-over';
 import journal from '@conductor/tasks/journal';
@@ -66,7 +66,7 @@ const guarded: Cond = v => v.state.nearbyNpcs.some(n => n.name === 'Weaponsmaste
 
 /** One wait for the main account; he takes PATIENCE of them in a row, as nothing else is there to do. */
 const WAIT = 1500;
-const PATIENCE = 10;
+const PATIENCE = patience(WAIT);
 
 /** The main account has its certificate, from this run. */
 const given: Cond = v => v.timesDone('certificate') > 0;
@@ -221,5 +221,5 @@ export default questSteps(ID, {
         ),
     ],
     maxIdlePhases: 12,
-    noGain: { ticks: 18_000, why: 'he waits 15,000 ticks for the main account, with nothing to gain' },
+    noGain: PARTNER_NO_GAIN,
 });

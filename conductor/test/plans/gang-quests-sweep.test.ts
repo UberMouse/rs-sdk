@@ -14,6 +14,10 @@ import arrav from '../../plans/shield-of-arrav';
 import arravPartner from '../../plans/shield-of-arrav-partner';
 import heroes from '../../plans/heroes-quest';
 import heroesPartner from '../../plans/heroes-quest-partner';
+import bankTask from '../../tasks/bank';
+import { AREA, standing } from '../bank-visit';
+import { bankReact } from '../react';
+import { simulate } from '../simulate';
 import { ARRAV, ARRAV_PARTNER, HEROES, HEROES_PARTNER } from './gang-journals';
 import { type Resumed, resumed, resumedView } from './resumed';
 
@@ -497,14 +501,16 @@ const shutOut = (name: string, stage: string, { x, z }: At) =>
     (name === 'shield-of-arrav' && stage === 'jonny' && z > 9700 && z < 9780) ||
     (name === 'shield-of-arrav-partner' && !['joined', 'two'].includes(stage) && x < 3190 && x > 3180);
 /** Food, or what a leg before it left there. */
-const fill = (pack: Pack, free: number, fish: number): Pack => {
+const fill = (pack: Pack, free: number, fish: number, foods = ['Swordfish']): Pack => {
     const rest = Object.fromEntries(Object.entries(pack).filter(([name, count]) => count > 0 && name !== 'Swordfish'));
     const slots = Object.entries(rest).reduce((n, [name, count]) => n + (STACKS.test(name) ? 1 : count), 0);
     const left = Math.max(0, 28 - free - slots);
     const eat = Math.min(fish, left);
     return {
         ...rest,
-        Swordfish: eat,
+        ...Object.fromEntries(
+            foods.map((name, i) => [name, Math.floor(eat / foods.length) + (i < eat % foods.length ? 1 : 0)]),
+        ),
         ...Object.fromEntries(Array.from({ length: left - eat }, (_x, i) => [`Junk ${i}`, 1])),
     };
 };
@@ -561,6 +567,53 @@ describe('a full pack, begun again at every stage and place', () => {
                 NO_SLOT[name] ?? [],
             ]);
         }
+    });
+});
+
+/** What the main account eats, whatever a leg before the quest left it. */
+describe("the main account's food", () => {
+    const { JOINED } = HEROES;
+    const FALADOR = { x: 2965, z: 3380 };
+    const stage: Stage = { journal: JOINED, at: FALADOR, pack: {}, goes: '', died: '', lost: {} };
+    const pack = { ...RUNES, Coins: 1000, 'Rune scimitar': 1, 'Bronze pickaxe': 1 };
+    const at = (held: Pack, more: Partial<Resumed> = {}) => next(heroes, 'hero', stage, FALADOR, held, more);
+    const KINDS = [['Lobster'], ['Swordfish'], ['Swordfish', 'Lobster'], ['Shark', 'Trout', 'Cheese+tom batta']];
+
+    test.each(KINDS.map(k => [k.join(' and '), k] as const))('%s in a full pack: kept, and enough', (_name, foods) => {
+        const held = fill(pack, 0, 12, [...foods]);
+        // Room is made of what is over six; with no more than six the junk goes to the bank, and the food does not.
+        expect(at(held)).toBe('pack-room');
+        const six = fill(pack, 0, 6, [...foods]);
+        expect(at(six)).toBe('bank-room');
+        const { depositAllExcept } = heroes.phases.find(p => p.name === 'bank-room')!.params as {
+            depositAllExcept: ItemSpec[];
+        };
+        const kept = depositAllExcept.map(k => pattern(k));
+        const left = Object.fromEntries(Object.entries(six).filter(([name]) => kept.some(re => re.test(nameOf(name)))));
+        for (const name of foods) expect([name, left[name]]).toEqual([name, six[name]!]);
+        expect(['ice-food', 'pack-room', 'bank-room']).not.toContain(at(left, { ran: ['bank-room'] }));
+    });
+
+    test.each(KINDS.map(k => [k.join(' and '), k] as const))('%s in the bank: fetched', async (_name, foods) => {
+        const few = { ...RUNES, [foods[0]!]: 2 };
+        expect(at({ ...pack, ...few })).toBe('ice-food');
+        const phase = heroes.phases.find(p => p.name === 'ice-food')!;
+        const start = Object.entries(few).reduce((w, [name, count], i) => w.inv(name, count, { id: 10 + i }), standing);
+        const r = await simulate(bankTask, {
+            params: { ...(phase.params as object), area: AREA },
+            timeline: start.series(1),
+            react: bankReact(
+                foods.map((name, i) => ({ name, count: 20, id: i ? 100 + i : 10 + Object.keys(few).indexOf(name) })),
+            ),
+        });
+        expect(r.result.status).toBe('done');
+        const got = foods.reduce((n, name) => n + (r.result.inventoryDelta?.[name] ?? 0), 0);
+        expect(got).toBe(10);
+    });
+
+    test('none anywhere: he goes on without the gloves, and says so in the end', () => {
+        expect(at(pack)).toBe('ice-food');
+        expect(at(pack, { ran: ['ice-food'], bank: {} })).toBe('cast-varrock');
     });
 });
 
