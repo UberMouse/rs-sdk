@@ -54,6 +54,7 @@ import fill from '@conductor/tasks/fill';
 import herblore from '@conductor/tasks/herblore';
 import firemaking from '@conductor/tasks/firemaking';
 import items from '@conductor/tasks/items';
+import disengage from '@conductor/tasks/disengage';
 import journal from '@conductor/tasks/journal';
 import pickup from '@conductor/tasks/pickup';
 import shop from '@conductor/tasks/shop';
@@ -146,6 +147,8 @@ export const MOVERS = [
     'razmire-job',
     'razmire-job-serum',
     'shades',
+    'shades-count',
+    'stray-shade',
     'razmire-remains',
     'razmire-remains-serum',
     'ulsquire-remains',
@@ -164,6 +167,9 @@ const noSerumYet = stageIs(ID, 'mortton_not_started', 'mortton_read_diary');
 const toJob = stageIs(ID, 'mortton_made_serum');
 const hunting = stageIn(ID, 'mortton_kill_shades', 'mortton_killed_4_shades');
 const hunted = stageIs(ID, 'mortton_killed_5_shades');
+/** The journal was read since the last thing done: the kills it tells are all there are. */
+const readSince: Cond = v => v.journalAge(ID) === 0;
+const fighting: Cond = v => inFight(v.state);
 const toUlsquire = stageIs(ID, 'mortton_shades_to_razmire');
 const askTemple = stageIs(ID, 'mortton_shades_to_ulsquire');
 const building = stageIn(ID, 'mortton_ulsquire_temple', 'mortton_rebuild_temple');
@@ -833,7 +839,10 @@ export default questSteps(ID, {
             pray: true,
             until: remains.ge(5),
         }),
-        fight('shades-count', 'Loar Shadow', SHADES, [hunting, remains.ge(5), shadeSeen], {
+        // A stray one may be on the bot when the last falls, and no journal is read in a fight: a count now would start the
+        // next. It ends by itself: one that is not dead by then, or hits a bot with no food, is walked away from.
+        task('stray-shade', disengage, {}, [hunting, remains.ge(5), not(readSince), fighting], { skip: 3 }),
+        fight('shades-count', 'Loar Shadow', SHADES, [hunting, remains.ge(5), readSince, shadeSeen], {
             skip: 4,
             p: { ...SHADE_FIGHT, kills: 1 },
             pray: true,
