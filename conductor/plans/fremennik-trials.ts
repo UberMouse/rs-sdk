@@ -11,7 +11,6 @@ import { FOODS } from '@conductor/lib/food';
 import { AXE } from '@conductor/lib/intents';
 import { levelAtLeast } from '@conductor/lib/plan';
 import type { Who } from '@conductor/plans/lib/phases';
-import { prayOn } from '@conductor/plans/lib/quest-moves';
 import { heldId, prayerPoints, seesNpc } from '@conductor/plans/lib/quest-facts';
 import {
     all,
@@ -23,6 +22,7 @@ import {
     dialogOpen,
     did,
     down,
+    drop,
     fight,
     floor,
     get,
@@ -51,6 +51,7 @@ import {
     stage,
     type Step,
     talk,
+    tally,
     task,
     total,
     unsaid,
@@ -62,6 +63,7 @@ import {
     written,
 } from '@conductor/plans/lib/quest-steps';
 import { against } from '@conductor/plans/lib/weapon';
+import wait from '@conductor/tasks/wait';
 import combolock from '@conductor/tasks/combolock';
 import locate from '@conductor/tasks/locate';
 
@@ -113,7 +115,7 @@ const BOUND = 3696;
 const absorbed = heldId(BOUND);
 const draugenHere = seesNpc('The Draugen');
 const draugenIdle = seesNpc('The Draugen', 3);
-const mazeDone = any(navigator.won, said(/finished my maze|genuinely impressed/i));
+const mazeDone = any(navigator.won, did('maze-exit').some, said(/finished my maze|genuinely impressed/i));
 const koscheiDone = any(warrior.won, said(/warrior'?s trial|warriors trial/i));
 const bardDone = any(bard.won, did('olaf-play').some, said(/completed the Bard's Trial/i));
 const contestDone = any(reveller.won, said(/completed the Revellers' trial/i));
@@ -126,6 +128,16 @@ const lyreAny = stack(/^(Unstrung lyre|Lyre|Enchanted lyre)$/);
 const vegHeld = all(...VEG);
 const vegGone = all(...VEG.map(x => `!${x}`));
 const rock = inv('Pet rock');
+const ARENA = [2671, 10098, 25, 2] as const;
+const BARE = { skill: 'Strength', allowMaxed: true, respawnWaitTicks: 200, maxLevelGap: 400 } as const;
+const PROTECT = 'Protect from Melee';
+const MIGHT = 'Ultimate Strength';
+const AIM = 'Incredible Reflexes';
+/** Hitpoints under which Koschei's first three forms are fought behind the prayer. */
+const GUARDED = 46;
+const hp = tally(v => v.hp.current);
+/** The fourth form, which cannot be beaten, says so as it comes. */
+const lastForm = said(/hold back no longer/i);
 const forms = all(inArena, not(koscheiDone));
 
 /**
@@ -174,7 +186,8 @@ const afterLid = total(lid, sealed, iceKey, seerKey).some;
 const waterDone = total(vase, vaseWater, sealed, iceKey, seerKey).some;
 const dry = not(waterDone);
 const wantEast = any(seerKey.some, all(disk.ge(2), lid.none));
-const east0 = all(house(0), posX.ge(2635));
+/** The mural is used from (2634,3663), the west end of the east room. */
+const east0 = all(house(0), posX.ge(2634));
 // A visible loc at that tile that offers Open and nothing else of an opened one (Search, Shut, Close): a closed
 // cupboard or chest. Stale copies of the loc at the same tile are tolerated.
 const closed =
@@ -386,7 +399,16 @@ export default questSteps(ID, {
             rep('draugen-fight', 2, name =>
                 fight(name, 'The Draugen', [DRAUGEN.x, DRAUGEN.z, 80], draugenHere, {
                     skip: 8,
-                    p: { skill: 'Strength', allowMaxed: true, special: true, food: FOODS, eatBelow: 0.3 },
+                    p: {
+                        skill: 'Strength',
+                        allowMaxed: true,
+                        special: true,
+                        food: FOODS,
+                        eatBelow: 0.3,
+                        prayers: [MIGHT, AIM],
+                        flick: MIGHT,
+                        kills: 1,
+                    },
                 }),
             ),
             // A hint can point across a cliff or river (the ledge south of Rellekka): back to the west side, and hunt again.
@@ -473,6 +495,11 @@ export default questSteps(ID, {
             get('keg-beer', [2660, 3676, 3], [{ item: 'Keg of beer', count: 1 }], ['Low alcohol keg', '!Keg of beer']),
             mix('keg-swap', 'Low alcohol keg', 'Keg of beer', undefined, ['Keg of beer', 'Low alcohol keg'], {
                 at: [2660, 3677],
+            }),
+            // They drink for some 25 ticks, the keg in the pack to the end: his talk is not begun again meanwhile.
+            task('keg-drunk', wait, { ticks: 40 }, just('keg-drink', 'keg-drink-later'), {
+                until: contestDone,
+                skip: 4,
             }),
             talk('keg-drink', manni, ['Keg of beer', '!Low alcohol keg', trading], {
                 ch: ['becoming a Fremennik', '^Yes$'],
@@ -604,7 +631,7 @@ export default questSteps(ID, {
             retry: 6,
         }),
         up('peer-east-up', [2636, 3664], [east0, lid.some, seerKey.none], { on: [2636, 3663] }),
-        up('peer-up', [2631, 3664], [house(0), posX.le(2634), seerKey.none], { on: [2631, 3663] }),
+        up('peer-up', [2631, 3664], [house(0), posX.lt(2634), seerKey.none], { on: [2631, 3663] }),
         open(
             'peer-enter',
             'Door',
@@ -628,17 +655,36 @@ export default questSteps(ID, {
             ...begin('start-thorvald', thorvald, ['^Yes$'], not(warrior.on)),
             stage(
                 warrior.on,
+                // Left over from the goop: eaten below, it would put off the loss by some 15 ticks.
+                drop('koschei-herring', ['Herring'], [floor(0), not(koscheiDone), 'Herring'], { skip: 2 }),
                 down('koschei-enter', [2667, 3694], [floor(0), not(koscheiDone)]),
-                // The fourth form cannot be beaten: its last blow is no death and wins the trial. It hits for at most 1, so what the
-                // first three take off the bot is time saved, and the prayer is kept for a fight that goes badly.
-                prayOn('koschei-guard', 'Protect from Melee', [forms, prayerPoints.some, v => v.hp.current < 20], {
-                    skip: 6,
+                // The fourth form cannot be beaten: its last blow is no death and wins the trial. It hits for at most 1 a tick, so
+                // what the first three take off the bot is time saved: they are fought unguarded down to GUARDED, the low-HP guard's
+                // line being half of what the bot has. The end of the third drains the prayer; then there is only the loss to wait for.
+                fight('koschei-fight', KOSCHEI, ARENA, [forms, any(prayerPoints.some, not(lastForm)), hp.ge(GUARDED)], {
+                    until: v => v.hp.current < GUARDED,
+                    skip: 12,
+                    p: { ...BARE, prayers: [MIGHT, AIM], flick: MIGHT },
                 }),
-                rep('koschei-fight', 3, name =>
-                    fight(name, KOSCHEI, [2671, 10098, 25, 2], forms, {
-                        skip: 40,
-                        p: { respawnWaitTicks: 200, maxLevelGap: 400 },
-                    }),
+                fight('koschei-guarded', KOSCHEI, ARENA, [forms, prayerPoints.some, hp.lt(GUARDED)], {
+                    skip: 12,
+                    p: { ...BARE, prayers: [PROTECT, MIGHT], flick: PROTECT },
+                }),
+                // Not a fight: under half its hitpoints the bot would be taken out of the arena, and never lose. A walk away that is
+                // already there stands and takes the hits; two in turn, for each gives up after 15 ticks.
+                ...[0, 1].map(turn =>
+                    go(
+                        `koschei-last-${turn}`,
+                        { x: 2671, z: 10098, level: 2 },
+                        [forms, lastForm, prayerPoints.none, v => Math.floor(v.state.tick / 10) % 2 === turn],
+                        {
+                            tol: 3,
+                            skip: 40,
+                            settle: false,
+                            until: v => Math.floor(v.state.tick / 10) % 2 !== turn,
+                            p: { flee: true, minFood: 0 },
+                        },
+                    ),
                 ),
                 cont('koschei-after', [koscheiDone, dialogOpen, not(floor(0))], { skip: 6 }),
                 up('koschei-exit', [2672, 10099, 1, 2], [inArena, koscheiDone]),
