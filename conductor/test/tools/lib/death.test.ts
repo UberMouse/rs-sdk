@@ -3,7 +3,8 @@ import { describe, expect, test } from 'bun:test';
 import { createSaveData } from '../../../../sdk/test/utils/save-generator';
 import { configId } from '../../../lib/packs';
 import { deathOf, deathSave, RESPAWN } from '../../../tools/lib/death';
-import { decodeSave, listLibrary, readLibrarySave, saveProgress } from '../../../tools/lib/saves';
+import { decodeSave, saveProgress } from '../../../tools/lib/save-file';
+import { listLibrary, readLibrarySave } from '../../../tools/lib/save-library';
 
 const id = (obj: string) => configId('obj', obj)!;
 const COINS = id('coins');
