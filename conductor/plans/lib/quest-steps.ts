@@ -278,6 +278,8 @@ export interface O extends Fails {
     if?: If;
     until?: Predicate;
     settle?: boolean;
+    /** A walk takes the fight the run before it ends in as it goes (Phase.atOnce), not once it is over. */
+    atOnce?: Phase['atOnce'];
     /** The server has one of what the step works on: another player's turn at it is waited out (Phase.lone); a `fight` tries it meanwhile. */
     lone?: true;
     obtains?: Phase['obtains'];
@@ -317,6 +319,7 @@ function resolve(c: Ctx, o: O = {}, extra: readonly Cond[] = []) {
     const opts: Opts = { ...fails };
     if (o.until) opts.until = o.until;
     if (o.settle !== undefined) opts.settle = o.settle;
+    if (o.atOnce) opts.atOnce = o.atOnce;
     if (o.lone) opts.lone = true;
     if (o.obtains) opts.obtains = o.obtains;
     if (o.optionalItems) opts.optionalItems = o.optionalItems;
@@ -706,8 +709,13 @@ export const buy = (
     extra?: Parameters<typeof buyPhase>[6],
 ): Step => st(w, o, (_, when, opts) => buyPhase(name, npc, atShop, wares, when, opts, extra));
 /** Bank at `area` (the nearest bank when undefined): keep and take as `bankAt` takes them. */
-export const bank = (name: string, area: Parameters<typeof bankAt>[1], spec: BankSpec, w?: If | O, o?: O): Step =>
-    st(w, o, (_, when, opts) => bankAt(name, area, spec, when, opts));
+export const bank = (
+    name: string,
+    area: Parameters<typeof bankAt>[1],
+    spec: Parameters<typeof bankAt>[2],
+    w?: If | O,
+    o?: O,
+): Step => st(w, o, (_, when, opts) => bankAt(name, area, spec, when, opts));
 
 /** The phase `refit` adds: a constant, for the reason JOURNAL_READ is one. */
 const REFIT = 'refit';
@@ -776,6 +784,27 @@ export const readJournal = (id: string, begin: string): Step =>
         ],
         { skip: 6 },
     );
+/**
+ * Quest items that may lie in the bank: a leg put off halfway has its pack banked by the next one. `[name, wanted, refused, count]`:
+ * wanted while the quest still needs it and the pack has none; `refused` once whoever gives it was asked in vain, as the server
+ * looks into the bank too and gives no second one. Until then no trip is made for it.
+ */
+export type Banked = readonly [name: string, wanted: Cond, refused?: Cond, count?: number];
+/** What a bank visit takes of them: up to, as nobody knows yet what lies there. */
+export const takeBanked = (pieces: readonly Banked[], v: PlanView) =>
+    pieces.filter(([, wanted]) => wanted(v)).map(([name, , , count = 1]) => ({ item: name, count, upTo: true }));
+/** One was refused, and the bank is not known to be without it. */
+export const inBankInstead =
+    (pieces: readonly Banked[]): Cond =>
+    v =>
+        pieces.some(([name, wanted, refused]) => refused?.(v) && wanted(v) && v.bank(name) !== 0);
+/**
+ * What a restart lost with the dialog history is known, or nothing was: the journal was read, or this run began the quest. The
+ * same `begin` as `readJournal`'s. False after a restart in a fight, where the journal does not open: until then only that
+ * fight is certain, and no walk by the stage is.
+ */
+export const journalKnown = (id: string, begin: string): Cond =>
+    any(not(started(id)), ran(begin).some, ran(JOURNAL_READ).ge(2), v => v.journalAge(id) !== undefined);
 /** A hand-written phase, or a function of the context to phases (`staged(c, ...)` is the stage's `when`). */
 export const raw =
     (p: Phase | ((c: Ctx) => Phase | Phase[])): Step =>

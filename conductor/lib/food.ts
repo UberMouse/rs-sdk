@@ -62,6 +62,14 @@ export const foodHeal = (name: string): number => dataOf(name)?.heals ?? 0;
 /** The hitpoints a bite cannot fall short of. */
 export const sureHeal = (name: string): number => dataOf(name)?.sure ?? 0;
 
+/** Their bite only hurts: Nightshade for 15, a Rock cake for 4 (quest_itwatchtower). */
+const HURTS = /^(nightshade|rock cake)$/i;
+/**
+ * Whether eating it can save anyone. What heals a single Hitpoint (Cabbage, Equa leaves, a Pot of cream) is in a pack only for
+ * a quest. What the table does not list (snails, a slimey eel) heals by its own script and counts.
+ */
+export const feeds = (name: string): boolean => foodHeal(name) !== 1 && !HURTS.test(name);
+
 /**
  * The least a bite of what is packed, topped up with or eaten for room heals. Under it is food a quest asks for (Bread,
  * the pies, cake) and scraps: eaten only when Hitpoints are low and nothing else is held.

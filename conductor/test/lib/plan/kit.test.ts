@@ -128,6 +128,10 @@ describe('a bank record handed in (RunPlanOptions.bank)', () => {
     });
 });
 
+const LATER: Predicate = v => v.state.tick > 7;
+const looked = (at: number[]) =>
+    BASE.series(14, (w, i) => (at.includes(i) ? w.bank([{ name: 'Bronze bar', count: 3 }]) : w));
+
 describe('bankNeeds', () => {
     const SCIMITAR = [{ item: 'Rune scimitar' }];
     const SHORT = 'plan needs 1 Rune scimitar (held 0, bank 0)';
@@ -148,6 +152,31 @@ describe('bankNeeds', () => {
         const r = await sim(withBankNeeds(undefined, list), { timeline: opened([{ name: 'Bronze bar', count: 3 }]) });
         expect(r.result.status).toBe('done');
         expect(r.result.warnings).toEqual(['short for the whole run: 1 Rune scimitar (held 0, bank 0)']);
+    });
+
+    test('a need with a `when` is asked for once that holds, after the next look at a bank, and all that lack are named', async () => {
+        const list = [
+            { item: 'Rune scimitar', when: LATER },
+            { item: 'Tinderbox', when: LATER },
+            { item: 'Knife', when: () => false },
+        ];
+        const twice = definePlan({
+            name: 'test-plan',
+            phases: [
+                phase(watch, {}, { when: v => v.state.tick < 5, until: v => v.state.tick >= 5 }),
+                phase(watch, {}, { name: 'second', when: v => v.state.tick < 9, until: v => v.state.tick >= 9 }),
+                phase(train, {}),
+            ],
+            bankNeeds: list,
+            until: v => v.runs('train') > 0,
+        });
+        expect((await sim(twice, { timeline: looked([2]) })).result.status).toBe('done');
+        const again = await sim(twice, { timeline: looked([2, 7]) });
+        expect(again.result).toMatchObject({
+            status: 'failed',
+            code: 'plan-needs',
+            reason: `${SHORT}, 1 Tinderbox (held 0, bank 0)`,
+        });
     });
 
     test('an alert is said the first time it holds, once, and listed in the result', async () => {

@@ -335,6 +335,11 @@ export interface PlanNeed {
      * takes and a route should bank before it; a short bank is a warning, not an end. Either way the plan still starts.
      */
     optional?: boolean;
+    /**
+     * `bankNeeds` only: asked for while this holds, and again after every visit to a bank, for a plan that knows what it has
+     * used up. A death in the middle then ends it with all it lacks, before it pays for anything.
+     */
+    when?: Predicate;
 }
 
 /** A `requires` entry to spread into it: the player's combat level is at least `n`. */
@@ -436,7 +441,7 @@ export interface PlanDef {
      * (lib/plan-warnings.ts) takes the item as declared. `needsUnless` skips this check too. A plan that never opens
      * the bank is never checked. The bank record is the last list seen open, so items withdrawn in the last open tick
      * count in both held and bank: a count-based need (Coins 1600, food) can pass when slightly short; a single-item
-     * need is exact.
+     * need is exact. An entry with `when` counts only while that holds, and is judged after every sight of the bank.
      */
     bankNeeds?: PlanNeed[];
     /**

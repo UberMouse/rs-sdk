@@ -19,6 +19,8 @@ export interface Resumed {
     /** The npcs in sight. */
     npcs?: string[];
     inCombat?: boolean;
+    /** Of 76. */
+    hp?: number;
     /** The index of the prayer that is on. */
     prayer?: number;
     journal?: string;
@@ -28,6 +30,8 @@ export interface Resumed {
     levelUp?: boolean;
     /** The phase that ran last, and failed. */
     failed?: string;
+    /** The phase that ran last, and ended done; name it in `ran` too. */
+    last?: string;
     /** The phases that ended done before. */
     ran?: string[];
 }
@@ -44,11 +48,13 @@ export function resumed(
         worn = [],
         npcs = [],
         inCombat = false,
+        hp,
         prayer,
         journal,
         reads = 0,
         levelUp,
         failed,
+        last,
         ran = [],
     }: Resumed,
 ): string | undefined {
@@ -56,7 +62,12 @@ export function resumed(
     const w = items.reduce(
         (sum, [name, count], i) => sum.inv(name, count, { id: ids[name] ?? 10 + i }),
         world()
-            .player({ at, inCombat, ...(inCombat ? { lastDamageTick: world().build().tick } : {}) })
+            .player({
+                at,
+                inCombat,
+                ...(hp !== undefined && { hp, maxHp: 76 }),
+                ...(inCombat ? { lastDamageTick: world().build().tick } : {}),
+            })
             .quests({ ...Object.fromEntries(done.map(q => [q, 'done' as const])), [quest]: 'started' })
             .skill('Attack', 85)
             .skill('Strength', 85)
@@ -78,7 +89,11 @@ export function resumed(
                     return [name, ended(did, name === failed ? 1 : 0)];
                 }),
             ),
-            last: failed ? { phase: failed, status: 'failed', reason: '' } : null,
+            last: failed
+                ? { phase: failed, status: 'failed', reason: '' }
+                : last
+                  ? { phase: last, status: 'done', reason: '' }
+                  : null,
             bank: null,
             journal: { text: () => journal, age: () => (journal === undefined ? undefined : 1) },
             slayer: undefined,

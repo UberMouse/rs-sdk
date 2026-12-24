@@ -37,7 +37,8 @@ describe('grand-tree begun again', () => {
         ['Glough has been told', KING, SCROLL, TOLD_GLOUGH, 'king-prisoner'],
         ['the prisoner may be seen', CHARLIE, SCROLL, PRISONER, 'charlie-prisoner'],
         ["Glough's house is to be searched", GLOUGH, SCROLL, SEARCH, 'cupboard-search'],
-        ['freed from the cell', PILOT, ["Glough's journal"], JAILED, 'pilot'],
+        ['freed from the cell', PILOT, { "Glough's journal": 1, Coins: 30 }, JAILED, 'pilot'],
+        ['freed from the cell, the fare lost', PILOT, ["Glough's journal"], JAILED, 'fare'],
         ['the order is in hand', CHARLIE, ['Lumber order'], INVOICE, 'charlie-anita'],
         ['Charlie has named Anita', ANITAS, ['Lumber order'], ANITA, 'anita'],
         ['the chest is still shut', { x: 2482, z: 3463, level: 1 }, GEARED, ANITA, 'chest'],
@@ -50,11 +51,44 @@ describe('grand-tree begun again', () => {
         expect(resumed(grandTree, { quest: 'grandtree', at, held, worn: ARMOUR, journal })).toBe(next);
     });
 
+    test('the killed demon is left where it lies', () => {
+        const seen = { quest: 'grandtree', at: CAVE, held: GEARED, npcs: ['Black Demon'], journal: DEMON };
+        expect(resumed(grandTree, seen)).not.toBe('king-below-go');
+        expect(resumed(grandTree, { ...seen, last: 'demon', ran: ['demon'] })).toBe('king-below-go');
+    });
+
     test('the twigs are not looked for in the chest again', () => {
         const at = { x: 2482, z: 3463, level: 1 };
         expect(resumed(grandTree, { quest: 'grandtree', at, held: GEARED, worn: ARMOUR, journal: TWIGS })).not.toBe(
             'chest',
         );
+    });
+
+    describe('back from Karamja with the order', () => {
+        const back = { quest: 'grandtree', held: { 'Lumber order': 1, Coins: 3000 }, journal: INVOICE };
+        const DOCK = { x: 2683, z: 3271 };
+        test('the spirit trees go past the guard at the gate, straight to Charlie', () => {
+            expect(resumed(grandTree, { ...back, done: ['tree'], at: DOCK })).toBe('charlie-anita-go');
+            expect(resumed(grandTree, { ...back, done: ['tree'], at: { x: 2465, z: 3489 } })).toBe(
+                'charlie-anita-door',
+            );
+            expect(resumed(grandTree, { ...back, done: ['tree'], at: { x: 2465, z: 3493 } })).toBe('charlie-anita-go');
+        });
+        test('without Tree Gnome Village it is still Femi', () => {
+            expect(resumed(grandTree, { ...back, at: DOCK })).toBe('to-femi');
+        });
+        test('out by the shipyard gate, then straight to Brimhaven', () => {
+            expect(resumed(grandTree, { ...back, at: { x: 2954, z: 3025 } })).toBe('yard-out');
+            expect(resumed(grandTree, { ...back, at: { x: 2943, z: 3041 } })).toBe('sail-ardougne-go');
+        });
+    });
+
+    test('spent quest items are dropped only when the twigs would not fit', () => {
+        const at = { x: 2465, z: 3495 };
+        const held = { 'Invasion plans': 1, "Glough's key": 1, "Glough's journal": 1, 'Lumber order': 1 };
+        const run = (swordfish: number) =>
+            resumed(grandTree, { quest: 'grandtree', at, held: { ...held, Swordfish: swordfish }, journal: ANITA });
+        expect(run(10)).toBe('king-plans');
     });
 
     test('the foreman in his office goes on with his questions', () => {

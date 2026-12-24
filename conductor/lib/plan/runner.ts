@@ -487,13 +487,17 @@ function planOver(run: PlanRun, s: BotWorldState, v: PlanView, planReads: Reads)
             };
         }
     // a record handed in does not count as seen: a plan may gather what it needs before its first open
-    const judged = run.bankNeedsPending && (run.opts.bank === undefined || run.bankOpened);
-    const banked = judged ? run.bankSeen.counts() : null;
+    const first = run.bankNeedsPending && (run.opts.bank === undefined || run.bankOpened);
+    const banked = first || run.bankSeenAgain ? run.bankSeen.counts() : null;
     if (!banked) return null;
+    const asked = bankNeeds.filter(({ when }) =>
+        when ? ask(null, 'bankNeeds when', () => when(v)) : run.bankNeedsPending,
+    );
     run.bankNeedsPending = false;
-    const wanted = bankNeeds.filter(n => n.optional);
+    run.bankSeenAgain = false;
+    const wanted = asked.filter(n => n.optional);
     for (const short of shortBankNeeds(s, banked, wanted)) warn(run, `short for the whole run: ${short}`);
-    const required = bankNeeds.filter(n => !n.optional);
+    const required = asked.filter(n => !n.optional);
     return shortOf(shortBankNeeds(s, banked, required));
 }
 

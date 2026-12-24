@@ -1,0 +1,432 @@
+{
+    "name": "route-quest-before-fremennik-trials",
+    "purpose": "Quest points route before The Fremennik Trials (reports/skill-records/quests.md section 2): levels from quest XP only, Agility 1, Fletching 25, no teleports; Seers' Village bank with the kit banked, 10 Big bones and 12 Lobster carried as the October plan's ledger needs.",
+    "source": {
+        "kind": "generated",
+        "spec": {
+            "position": {
+                "x": 2727,
+                "z": 3493
+            },
+            "skills": {
+                "Attack": 92,
+                "Strength": 97,
+                "Defence": 86,
+                "Prayer": 83,
+                "Woodcutting": 56,
+                "Crafting": 70,
+                "Mining": 64,
+                "Smithing": 82,
+                "Magic": 48,
+                "Thieving": 57,
+                "Herblore": 30,
+                "Firemaking": 30,
+                "Ranged": 30,
+                "Fishing": 10,
+                "Cooking": 53,
+                "Hitpoints": 76,
+                "Fletching": 25
+            },
+            "inventory": [
+                {
+                    "id": 532,
+                    "count": 1
+                },
+                {
+                    "id": 532,
+                    "count": 1
+                },
+                {
+                    "id": 532,
+                    "count": 1
+                },
+                {
+                    "id": 532,
+                    "count": 1
+                },
+                {
+                    "id": 532,
+                    "count": 1
+                },
+                {
+                    "id": 532,
+                    "count": 1
+                },
+                {
+                    "id": 532,
+                    "count": 1
+                },
+                {
+                    "id": 532,
+                    "count": 1
+                },
+                {
+                    "id": 532,
+                    "count": 1
+                },
+                {
+                    "id": 532,
+                    "count": 1
+                },
+                {
+                    "id": 379,
+                    "count": 1
+                },
+                {
+                    "id": 379,
+                    "count": 1
+                },
+                {
+                    "id": 379,
+                    "count": 1
+                },
+                {
+                    "id": 379,
+                    "count": 1
+                },
+                {
+                    "id": 379,
+                    "count": 1
+                },
+                {
+                    "id": 379,
+                    "count": 1
+                },
+                {
+                    "id": 379,
+                    "count": 1
+                },
+                {
+                    "id": 379,
+                    "count": 1
+                },
+                {
+                    "id": 379,
+                    "count": 1
+                },
+                {
+                    "id": 379,
+                    "count": 1
+                },
+                {
+                    "id": 379,
+                    "count": 1
+                },
+                {
+                    "id": 379,
+                    "count": 1
+                }
+            ],
+            "equipment": [],
+            "bank": [
+                {
+                    "id": 995,
+                    "count": 12000
+                },
+                {
+                    "id": 379,
+                    "count": 30
+                },
+                {
+                    "id": 1359,
+                    "count": 1
+                },
+                {
+                    "id": 946,
+                    "count": 1
+                },
+                {
+                    "id": 590,
+                    "count": 1
+                },
+                {
+                    "id": 383,
+                    "count": 1
+                },
+                {
+                    "id": 1965,
+                    "count": 1
+                },
+                {
+                    "id": 1942,
+                    "count": 1
+                },
+                {
+                    "id": 1957,
+                    "count": 1
+                },
+                {
+                    "id": 1917,
+                    "count": 2
+                },
+                {
+                    "id": 1333,
+                    "count": 1
+                },
+                {
+                    "id": 526,
+                    "count": 40
+                }
+            ],
+            "varps": {
+                "281": 1000
+            }
+        }
+    },
+    "sha1": "684b48bcca0c6852d40a344bbc6dec12adfdcebe",
+    "createdAt": "2026-12-24T11:18:06.853Z",
+    "saveVersion": 6,
+    "summary": {
+        "position": {
+            "x": 2727,
+            "z": 3493,
+            "level": 0
+        },
+        "levels": {
+            "Attack": 92,
+            "Defence": 86,
+            "Strength": 97,
+            "Hitpoints": 76,
+            "Ranged": 30,
+            "Prayer": 83,
+            "Magic": 48,
+            "Cooking": 53,
+            "Woodcutting": 56,
+            "Fletching": 25,
+            "Fishing": 10,
+            "Firemaking": 30,
+            "Crafting": 70,
+            "Smithing": 82,
+            "Mining": 64,
+            "Herblore": 30,
+            "Thieving": 57
+        },
+        "current": {
+            "Attack": 92,
+            "Defence": 86,
+            "Strength": 97,
+            "Hitpoints": 76,
+            "Ranged": 30,
+            "Prayer": 83,
+            "Magic": 48,
+            "Cooking": 53,
+            "Woodcutting": 56,
+            "Fletching": 25,
+            "Fishing": 10,
+            "Firemaking": 30,
+            "Crafting": 70,
+            "Smithing": 82,
+            "Mining": 64,
+            "Herblore": 30,
+            "Agility": 1,
+            "Thieving": 57,
+            "Slayer": 1,
+            "Runecraft": 1
+        },
+        "inventory": [
+            {
+                "id": 532,
+                "name": "big_bones",
+                "count": 1
+            },
+            {
+                "id": 532,
+                "name": "big_bones",
+                "count": 1
+            },
+            {
+                "id": 532,
+                "name": "big_bones",
+                "count": 1
+            },
+            {
+                "id": 532,
+                "name": "big_bones",
+                "count": 1
+            },
+            {
+                "id": 532,
+                "name": "big_bones",
+                "count": 1
+            },
+            {
+                "id": 532,
+                "name": "big_bones",
+                "count": 1
+            },
+            {
+                "id": 532,
+                "name": "big_bones",
+                "count": 1
+            },
+            {
+                "id": 532,
+                "name": "big_bones",
+                "count": 1
+            },
+            {
+                "id": 532,
+                "name": "big_bones",
+                "count": 1
+            },
+            {
+                "id": 532,
+                "name": "big_bones",
+                "count": 1
+            },
+            {
+                "id": 379,
+                "name": "lobster",
+                "count": 1
+            },
+            {
+                "id": 379,
+                "name": "lobster",
+                "count": 1
+            },
+            {
+                "id": 379,
+                "name": "lobster",
+                "count": 1
+            },
+            {
+                "id": 379,
+                "name": "lobster",
+                "count": 1
+            },
+            {
+                "id": 379,
+                "name": "lobster",
+                "count": 1
+            },
+            {
+                "id": 379,
+                "name": "lobster",
+                "count": 1
+            },
+            {
+                "id": 379,
+                "name": "lobster",
+                "count": 1
+            },
+            {
+                "id": 379,
+                "name": "lobster",
+                "count": 1
+            },
+            {
+                "id": 379,
+                "name": "lobster",
+                "count": 1
+            },
+            {
+                "id": 379,
+                "name": "lobster",
+                "count": 1
+            },
+            {
+                "id": 379,
+                "name": "lobster",
+                "count": 1
+            },
+            {
+                "id": 379,
+                "name": "lobster",
+                "count": 1
+            }
+        ],
+        "worn": [],
+        "bank": [
+            {
+                "id": 995,
+                "name": "coins",
+                "count": 12000
+            },
+            {
+                "id": 379,
+                "name": "lobster",
+                "count": 30
+            },
+            {
+                "id": 1359,
+                "name": "rune_axe",
+                "count": 1
+            },
+            {
+                "id": 946,
+                "name": "knife",
+                "count": 1
+            },
+            {
+                "id": 590,
+                "name": "tinderbox",
+                "count": 1
+            },
+            {
+                "id": 383,
+                "name": "raw_shark",
+                "count": 1
+            },
+            {
+                "id": 1965,
+                "name": "cabbage",
+                "count": 1
+            },
+            {
+                "id": 1942,
+                "name": "potato",
+                "count": 1
+            },
+            {
+                "id": 1957,
+                "name": "onion",
+                "count": 1
+            },
+            {
+                "id": 1917,
+                "name": "beer",
+                "count": 2
+            },
+            {
+                "id": 1333,
+                "name": "rune_scimitar",
+                "count": 1
+            },
+            {
+                "id": 526,
+                "name": "bones",
+                "count": 40
+            }
+        ],
+        "varps": {
+            "4": -1,
+            "9": -1,
+            "13": -1,
+            "16": -1,
+            "28": -1,
+            "41": -1,
+            "54": -1,
+            "55": -1,
+            "56": -1,
+            "64": -1,
+            "104": -1,
+            "119": -1,
+            "120": -1,
+            "121": -1,
+            "123": -1,
+            "126": -1,
+            "163": -1,
+            "181": -1,
+            "205": -1,
+            "209": -1,
+            "217": -1,
+            "218": -1,
+            "257": -1,
+            "275": -1,
+            "276": -1,
+            "281": 1000,
+            "284": -1
+        },
+        "ironman": null
+    }
+}

@@ -10,7 +10,7 @@ import { type React, takeOne } from '../react';
 import { world } from '../world';
 
 const EAT = [{ text: 'Eat', opIndex: 1 }];
-const FOOD_IDS = { Tuna: 361, Swordfish: 373 };
+const FOOD_IDS = { Tuna: 361, Swordfish: 373, Cabbage: 1965 };
 
 interface Row {
     /** HP had nothing been eaten. */
@@ -114,6 +114,17 @@ describe('the low-HP guard and the eat delay', () => {
         // Eaten on tick 1, so the first send the server takes is on tick 3; then every 3 ticks.
         expect(taken.slice(0, 4)).toEqual([0, 3, 6, 9]);
         expect(r.result.status).toBe('done');
+    });
+
+    test('a pack with nothing but a quest cabbage is one without food: none is eaten', async () => {
+        const rows = [85, 30].map((hp, i) => ({ hp, attackers: i }));
+        const of = (food: 'Tuna' | 'Cabbage') => server(states(rows, 85, food, 2), 10);
+        const [fed, unfed] = [of('Tuna'), of('Cabbage')];
+        await runTask([idle], [], { driver: fed.driver });
+        const r = await runTask([idle], [], { driver: unfed.driver });
+        expect(fed.taken.length).toBeGreaterThan(0);
+        expect(unfed.taken).toEqual([]);
+        expect(r.result.status).toBe('failed');
     });
 
     test('ghasts, c6fresh1 2026-12-22 tick 2681: the attackers leave after the first eat', async () => {
