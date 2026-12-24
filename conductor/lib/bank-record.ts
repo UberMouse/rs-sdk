@@ -184,6 +184,8 @@ export interface BankRecorder {
     readonly kept: ReadonlyMap<string, number> | null;
     /** The bank as last seen by any process before, where nothing says that it still holds; null when there is `kept`. */
     readonly old: ReadonlyMap<string, number> | null;
+    /** The bank as this process has seen it open, while nothing puts that in doubt; else null. */
+    seen(): ReadonlyMap<string, number> | null;
     /** What an op says of the moves it makes (BankMemory.note). */
     note(note: BankNote): void;
     /**
@@ -298,6 +300,7 @@ export function recordBank(
     const recorder: BankRecorder = {
         kept,
         old: held ? null : known,
+        seen: () => (isKnown() ? memory.counts() : null),
         note(n) {
             memory.note(n);
             moving = n === 'moving';

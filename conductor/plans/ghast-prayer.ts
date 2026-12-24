@@ -128,6 +128,8 @@ export const ghastPlan = (name: 'ghast-prayer' | 'ghast-ranged') =>
         ],
         // Not checked again on a restart that holds the bow and arrows, nor once Ranged is done.
         needsUnless: v => v.level('Ranged') >= 99 || (v.held(MAGIC_SHORTBOW) > 0 && v.held(ARROWS) > 0),
+        // of its `requires`: the route fishes and comes back
+        ...(name !== RANGED_ONLY && { deadEnds: { 'no-fish': (v: PlanView) => atBank(v) && !stocked(v, FOOD) } }),
         until: v => (name === RANGED_ONLY ? v.level('Ranged') >= 99 : v.level('Prayer') >= 99),
         phases: [
             ...arrowTrip([SICKLE, POUCH]),

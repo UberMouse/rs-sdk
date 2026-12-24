@@ -51,6 +51,8 @@ export const foodStock = (
     return definePlan({
         name,
         description: `Cook the banked raw fish, then Catherby harpoon fishing and range cooking, until the banked ${banks} heal the target HP${also ? ` and ${also.what}` : ''}`,
+        // the goal reads every food there is, more than the log keeps of it: without this a growing bank looks like a loop
+        progress: v => Math.round(stock(v)),
         until: v => v.bank('Coins') !== undefined && !short(v) && v.inv(cooked) === 0,
         requires: {
             'combat level 5+': v => (v.state.player?.combatLevel ?? 0) >= 5,
