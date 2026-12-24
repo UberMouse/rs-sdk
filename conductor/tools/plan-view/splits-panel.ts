@@ -1,28 +1,24 @@
-// The Path to max panel: the route's legs against the best run, as a speedrunner's split timer. Asks /api/splits for the
-// bot shown and ticks on by itself between two answers. Everything shown is worked out in splits.ts.
+// The Path to max panel: the route's sections against the best run, as a speedrunner's split timer. Asks /api/splits for the
+// bot shown and ticks on by itself between two answers. Everything shown is counted in split-pace.ts, and every name is
+// from split-sections.ts.
 import { h } from './dom';
-import {
-    advance,
-    AIM_TICKS,
-    LOGIN_ERROR,
-    type SplitPart,
-    type SplitRow,
-    splits,
-    type SplitsView,
-    TARGET_TICKS,
-    TICK_MS,
-} from './splits';
+import { advance, type LegRow, type PaceView, type SectionRow, type SplitState } from './split-pace';
+import { AIM_TICKS, LOGIN_ERROR, TARGET_TICKS, TICK_MS } from './splits';
 import type { SplitsReply } from './splits-logs';
 
 const POLL_MS = 2000;
 /** With no answer for this long the clock is not guessed on any further. */
 const SILENT_MS = 15_000;
+/** On a phone the folded list shows this many sections before and after the one being played, and those left half way. */
+const NEAR = 2;
 
 let bot: string | null = null;
 let reply: SplitsReply | null = null;
 let answeredAt = 0;
-/** Parts the viewer opened or folded; the others are open while the leg being played is in them. */
-const opened = new Map<string, boolean>();
+/** Sections the viewer opened. */
+const opened = new Set<string>();
+/** The viewer asked for every section on a phone. */
+let showAll = false;
 /** What the rows were last built from: they are built again only when it changes, and just re-lettered in between. */
 let builtFrom = '';
 
@@ -35,19 +31,26 @@ const time = (ticks: number) => {
     const min = Math.round((Math.abs(ticks) * TICK_MS) / 60_000);
     return `${Math.floor(min / 60)}h ${String(min % 60).padStart(2, '0')}m`;
 };
-const deltaClass = (d: number | null) => (d === null || d === 0 ? '' : d > 0 ? 'behind' : 'ahead');
-const partName = (name: string) => {
-    const words = name.replace(/^ironman-(\d+)-/, '$1 ').replaceAll('-', ' ');
-    return words.replace(/[a-z]/, c => c.toUpperCase());
-};
-const MARKS: Record<SplitRow['state'], [icon: string, words: string]> = {
+const paceClass = (d: number | null) => (d === null || d === 0 ? '' : d > 0 ? 'behind' : 'ahead');
+const paceWords = (d: number) => (d === 0 ? 'Level' : `${num(Math.abs(d))} ${d > 0 ? 'behind' : 'ahead'}`);
+/** To the nearest hundred: a projection is no more exact than that. */
+const about = (n: number) => num(Math.round(n / 100) * 100);
+const MARKS: Record<SplitState, [icon: string, words: string]> = {
     done: ['✓', 'done'],
     playing: ['▶', 'being played'],
-    stopped: ['◼', 'where the run stands; the bot is out of the world'],
-    'put-off': ['…', 'put off, to be played later'],
-    passed: ['…', 'left unfinished, the route went on'],
-    met: ['–', 'not needed: the account already had it'],
+    stopped: ['◼', 'next to play; the bot is logged out'],
+    paused: ['‖', 'begun, to be finished later'],
+    skipped: ['–', 'not needed'],
     todo: ['', 'to come'],
+};
+const isHere = (s: { state: SplitState }) => s.state === 'playing' || s.state === 'stopped';
+
+/** What the pace of the section being played goes by. */
+const BASIS: Record<NonNullable<SectionRow['basis']>, string> = {
+    xp: 'at the same XP',
+    steps: 'at the same step',
+    end: 'until this split ends, nothing to compare',
+    new: 'the best run did not do this split',
 };
 
 // ---- DOM ----
@@ -63,42 +66,43 @@ interface Text {
 
 const panel = () => document.getElementById('splits')!;
 
-const partIsOpen = (p: SplitPart, current: string | null) =>
-    opened.get(p.name) ?? (!p.done && p.rows.some(r => r.leg === current));
-
 /** The figures that move as the clock runs, by key. */
-function figures(v: SplitsView): Map<string, Text> {
+function figures(v: PaceView): Map<string, Text> {
     const out = new Map<string, Text>();
-    out.set('delta', {
-        text: v.delta === 0 ? 'level' : `${num(Math.abs(v.delta))} ${v.delta > 0 ? 'behind' : 'ahead'}`,
-        cls: deltaClass(v.delta),
-    });
-    out.set('delta-time', { text: time(v.delta) });
+    out.set('behind', { text: paceWords(v.behind), cls: paceClass(v.behind) });
+    out.set('behind-time', { text: time(v.behind) });
     out.set('ticks', { text: num(v.ticks) });
     out.set('ticks-time', { text: time(v.ticks) });
-    out.set('forecast', { text: num(v.forecast) });
-    out.set('forecast-time', { text: time(v.forecast) });
+    out.set('projected', { text: num(v.projected) });
+    out.set('projected-time', { text: time(v.projected) });
     for (const [key, room] of [
         ['room', v.room],
         ['aim', v.aimRoom],
     ] as const) {
-        out.set(key, { text: room < 0 ? `${num(-room)} over` : num(room), cls: room < 0 ? 'behind' : 'ahead' });
+        out.set(key, { text: `${num(Math.abs(room))} ${room < 0 ? 'over' : 'under'}`, cls: paceClass(-room) });
         out.set(`${key}-time`, { text: time(room) });
     }
-    for (const p of v.parts) {
-        out.set(`d:${p.name}`, { text: p.delta === null ? '' : signed(p.delta), cls: deltaClass(p.delta) });
-        out.set(`t:${p.name}`, { text: num(p.ticks || p.best), cls: p.ticks ? '' : 'todo' });
-        for (const r of p.rows) {
-            const over = r.delta === null ? '' : signed(r.delta);
-            out.set(`d:${r.leg}`, { text: r.gold ? `★ ${over}` : over, cls: r.gold ? 'gold' : deltaClass(r.delta) });
-            out.set(`t:${r.leg}`, { text: num(r.state === 'todo' ? (r.best ?? 0) : r.ticks) });
+    for (const s of v.sections) {
+        const pace = s.gold ? `★ ${signed(s.behind)}` : signed(s.behind);
+        out.set(`d:${s.id}`, {
+            text: s.state === 'todo' ? '' : s.state === 'skipped' && !s.behind ? '–' : pace,
+            cls: s.gold ? 'gold' : paceClass(s.behind),
+        });
+        out.set(`t:${s.id}`, { text: num(s.state === 'todo' ? s.reference : s.ticks) });
+        for (const r of s.legs) {
+            out.set(`d:${r.leg}`, {
+                text: r.behind !== null ? signed(r.behind) : r.ticks ? 'by XP' : '',
+                cls: r.behind === null ? 'by-xp' : paceClass(r.behind),
+            });
+            out.set(`t:${r.leg}`, { text: num(r.ticks || (r.reference ?? 0)) });
         }
+        if (s.id === v.current) out.set('here-pace', { text: paceWords(s.behind), cls: paceClass(s.behind) });
     }
     return out;
 }
 
-/** Writes the figures into the elements built for them, and the current leg's bar. */
-function letter(v: SplitsView) {
+/** Writes the figures into the elements built for them. */
+function letter(v: PaceView) {
     const at = figures(v);
     for (const e of panel().querySelectorAll<HTMLElement>('[data-live]')) {
         const f = at.get(e.dataset.live!);
@@ -107,159 +111,206 @@ function letter(v: SplitsView) {
         const cls = `${e.dataset.class} ${f.cls ?? ''}`.trim();
         if (e.className !== cls) e.className = cls;
     }
-    const now = v.parts.flatMap(p => p.rows).find(r => r.leg === reply?.count.current);
-    const bar = panel().querySelector<HTMLElement>('.split-bar span');
-    if (!bar || !now?.best) return;
-    bar.style.width = `${Math.min(100, (100 * now.ticks) / now.best)}%`;
-    bar.className = now.ticks > now.best ? 'over' : '';
 }
 
-function legRow(r: SplitRow, current: boolean): HTMLElement {
+function legRow(r: LegRow): HTMLElement {
     const [icon, words] = MARKS[r.state];
-    const best = r.best === null ? 'the best run never played it' : `best run ${num(r.best)} ticks`;
+    const best = r.reference === null ? 'the best run did not do this split' : `best run ${num(r.reference)} ticks`;
     const tip = [
-        r.leg,
+        r.name,
         `${words}${r.tries > 1 ? `, started ${r.tries} times` : ''}`,
         r.ticks ? `${num(r.ticks)} ticks here, ${best}` : best,
-        ...(r.gold ? ['the fastest this leg has been in any run'] : []),
-        ...(r.reason && r.state !== 'done' ? [`last end: ${r.reason.slice(0, 160)}`] : []),
+        ...(r.behind === null && r.ticks ? ['compared by XP, together with the other splits of this skill'] : []),
     ].join('\n');
-    const name = h('span', { class: 'split-name' }, r.leg);
-    if (r.tries > 1) name.append(h('span', { class: 'split-tries' }, ` ×${r.tries}`));
-    const row = h(
+    const name = h('span', { class: 'split-name' }, r.name);
+    if (r.tries > 1) name.append(h('span', { class: 'split-tries' }, `×${r.tries}`));
+    return h(
         'div',
-        { class: `split split-leg ${r.state}${current ? ' current' : ''}`, 'data-tip': tip },
-        h('span', { class: 'split-mark', 'aria-label': words }, icon),
+        { class: `split split-leg ${r.state}${isHere(r) ? ' current' : ''}`, 'data-tip': tip },
+        h('span', { class: 'split-mark', role: 'img', 'aria-label': words }, icon),
         name,
         live(`d:${r.leg}`, 'split-delta'),
-        live(`t:${r.leg}`, 'split-ticks'),
+        live(`t:${r.leg}`, `split-ticks${r.ticks ? '' : ' todo'}`),
     );
-    if (current && r.best !== null) {
-        row.append(
-            h('span', { class: 'split-bar', 'aria-hidden': 'true' }, h('span', {})),
-            h('span', { class: 'split-best' }, `best run ${num(r.best)}`),
-        );
-    }
-    return row;
 }
 
-function partRow(p: SplitPart, open: boolean, current: string | null): HTMLElement {
-    const waiting = p.rows.filter(r => r.state === 'put-off' || r.state === 'passed').length;
-    const here = p.rows.some(r => r.leg === current) && !p.done;
-    const name = h('span', { class: 'split-name' }, partName(p.name));
-    if (waiting) name.append(h('span', { class: 'split-waiting' }, ` ${waiting} open`));
-    return h(
+const line = (...of: (Node | string)[]) => h('div', { class: 'split-here-line' }, ...of);
+
+/** Under the section being played: what is being done, how it stands against the best run, and where it is heading. */
+function hereLines(s: SectionRow): HTMLElement {
+    const leg = s.legs.find(isHere);
+    const levels =
+        s.levels.length === 1 ? `level ${s.levels[0]![1]}` : s.levels.map(([k, l]) => `${k} ${l}`).join(', ');
+    const lines = [
+        ...(leg ? [line(h('b', {}, leg.name))] : []),
+        ...(levels ? [line(`Now ${levels}`)] : []),
+        line(live('here-pace', 'split-here-pace'), ` ${s.basis ? BASIS[s.basis] : ''}`),
+    ];
+    if (s.projected !== null) {
+        const over = s.projected - s.reference;
+        lines.push(
+            line(
+                `On pace for ≈ ${about(s.projected)}, `,
+                h('b', { class: paceClass(over) }, `${about(Math.abs(over))} ${over < 0 ? 'faster' : 'slower'}`),
+            ),
+        );
+    }
+    lines.push(line(`Best run: ${num(s.reference)} in all`));
+    if (s.shortOf)
+        lines.push(line(`Began ${num(Math.abs(s.shortOf))} XP ${s.shortOf > 0 ? 'below' : 'above'} the best run`));
+    return h('div', { class: 'split-here' }, ...lines);
+}
+
+function sectionRow(s: SectionRow, near: boolean): HTMLElement[] {
+    const open = opened.has(s.id);
+    const [icon, words] = MARKS[s.state];
+    const name = h('span', { class: 'split-name' }, h('span', {}, s.name));
+    if (s.state === 'paused') {
+        const level = s.levels.length ? ` at ${s.levels.map(([, l]) => l).join('/')}` : '';
+        name.append(h('span', { class: 'split-waiting' }, s.id === 'coins' ? 'so far' : `paused${level}`));
+    }
+    const far = near ? '' : ' far';
+    const tip = [
+        s.name,
+        words,
+        s.state === 'todo' || s.state === 'skipped'
+            ? `best run ${num(s.reference)} ticks`
+            : `${num(s.ticks)} ticks here, best run ${num(s.reference)}`,
+        ...(s.state === 'paused' ? [`the best run took ${num(s.credit)} to get this far`] : []),
+        ...(s.gold ? ['faster than in any run before'] : []),
+    ].join('\n');
+    const row = h(
         'button',
         {
             type: 'button',
-            class: `split split-part${here ? ' here' : ''}`,
-            'data-part': p.name,
+            class: `split split-part ${s.state}${isHere(s) ? ' current' : ''}${far}`,
+            'data-part': s.id,
             'aria-expanded': String(open),
-            'data-tip': `${partName(p.name)}\n${p.rows.length} legs, best run ${num(p.best)} ticks${waiting ? `\n${waiting} put off or left unfinished` : ''}`,
+            'data-tip': tip,
         },
-        h('span', { class: 'split-mark' }, open ? '▾' : '▸'),
+        h('span', { class: 'split-mark', role: 'img', 'aria-label': words }, icon),
         name,
-        live(`d:${p.name}`, 'split-delta'),
-        live(`t:${p.name}`, 'split-ticks'),
+        live(`d:${s.id}`, 'split-delta'),
+        live(`t:${s.id}`, 'split-ticks'),
     );
+    return [
+        row,
+        ...(isHere(s) ? [hereLines(s)] : []),
+        ...(open ? [h('div', { class: `split-legs${far}` }, ...s.legs.map(legRow))] : []),
+    ];
 }
 
 const total = (label: string, key: string) =>
     h('div', { class: 'split-total' }, h('span', {}, label), live(key, 'n'), live(`${key}-time`, 'time'));
 
-function build(d: SplitsReply, v: SplitsView) {
-    const { count } = d;
-    const state = d.complete ? '✓ finished' : count.ticking ? '▶ playing' : 'logged out, clock stopped';
-    const rows = v.parts.flatMap(p => {
-        const open = partIsOpen(p, count.current);
-        const legs = open ? p.rows.map(r => legRow(r, r.leg === count.current && !d.complete)) : [];
-        return [partRow(p, open, count.current), ...legs];
-    });
-    const off = count.loginsUnchecked * LOGIN_ERROR;
-    const list = panel().querySelector('.split-list');
-    const scrolled = list?.scrollTop ?? null;
+function build(d: SplitsReply, v: PaceView) {
+    const { clock } = d;
+    const state = d.complete ? '✓ finished' : clock.ticking ? '▶ playing' : '◼ logged out, clock stopped';
+    // a finished run is at its end
+    const at = v.current ? v.sections.findIndex(s => s.id === v.current) : v.sections.length - 1;
+    // one left half way is never folded away
+    const near = (s: SectionRow, i: number) => Math.abs(i - at) <= NEAR || (s.state === 'paused' && s.id !== 'coins');
+    const rows = v.sections.flatMap((s, i) => sectionRow(s, near(s, i)));
+    const off = clock.loginsUnchecked * LOGIN_ERROR;
+    const scrolled = panel().querySelector('.split-list')?.scrollTop ?? null;
+    panel().classList.toggle('all', showAll);
     panel().replaceChildren(
         h(
             'div',
             { class: 'split-head' },
             h('h2', { id: 'splits-h', class: 'flush' }, 'Path to max'),
-            h('span', { class: `split-state${count.ticking ? ' on' : ''}` }, state),
+            h('span', { class: `split-state${clock.ticking ? ' on' : ''}` }, state),
         ),
-        h('div', { class: 'split-now' }, live('delta', 'split-big'), live('delta-time', 'time')),
-        h(
-            'div',
-            { class: 'split-against' },
-            `against ${v.best.name}, ${num(v.best.ticks)} ticks (${time(v.best.ticks)})`,
-        ),
+        h('div', { class: 'split-now' }, live('behind', 'split-big'), live('behind-time', 'time')),
+        h('div', { class: 'split-against' }, `Best run: ${num(v.reference.ticks)} ticks (${time(v.reference.ticks)})`),
         h(
             'div',
             { class: 'split split-cols' },
             h('span', {}),
-            h('span', {}, `${v.legsDone} of ${v.legsDone + v.legsLeft} legs`),
+            h('span', {}, `${v.done} of ${v.sections.length} splits done`),
             h('span', {}, '± best'),
             h('span', {}, 'Ticks'),
         ),
-        h('div', { class: 'split-list', tabindex: '0', role: 'group', 'aria-label': 'Legs' }, ...rows),
+        h('div', { class: 'split-list', tabindex: '0', role: 'group', 'aria-label': 'Splits' }, ...rows),
+        h(
+            'button',
+            { type: 'button', class: 'split-all', 'aria-expanded': String(showAll) },
+            showAll ? 'Show fewer splits' : `Show all ${v.sections.length} splits`,
+        ),
         h(
             'div',
             { class: 'split-totals' },
-            total(d.complete ? 'Finished at' : off ? 'Ticks so far ≈' : 'Ticks so far', 'ticks'),
-            ...(d.complete ? [] : [total('Forecast finish', 'forecast')]),
-            total(`Under record ${num(TARGET_TICKS)}`, 'room'),
-            total(`Under aim ${num(AIM_TICKS)}`, 'aim'),
+            total(d.complete ? 'Finished at' : off ? 'So far ≈' : 'So far', 'ticks'),
+            ...(d.complete ? [] : [total('Projected end', 'projected')]),
+            total(`Record ${num(TARGET_TICKS)}`, 'room'),
+            total(`Own aim ${num(AIM_TICKS)}`, 'aim'),
             h(
                 'div',
                 { class: 'split-total' },
                 h('span', {}, 'Skills at 99'),
-                h('span', { class: 'n' }, d.maxed ? `${d.maxed.at99} / ${d.maxed.of}` : '?'),
+                h('span', { class: 'n' }, d.maxed ? `${d.maxed.at99} of ${d.maxed.of}` : '?'),
                 h('span', { class: 'time' }, ''),
             ),
         ),
         h(
             'p',
             { class: 'split-note' },
-            d.complete ? '' : "Forecast = ticks so far + the best run's ticks for what is left. ",
-            off ? `≈ Counted from logs: up to ${num(off)} ticks too low.` : '',
+            [
+                d.complete ? '' : 'Projected end: the rest at the pace of the best run.',
+                v.unseen ? `The first ${v.unseen} splits are not in these logs.` : '',
+                off ? `≈\u00a0Up to ${num(off)} ticks too low (counted from logs).` : '',
+            ]
+                .filter(Boolean)
+                .join(' '),
         ),
     );
     const now = panel().querySelector('.split-list');
     if (now && scrolled !== null) now.scrollTop = scrolled;
 }
 
-function draw() {
-    if (!reply) {
-        panel().hidden = true;
-        return;
-    }
-    const age = Math.min(Date.now() - answeredAt, SILENT_MS);
-    const view = splits({ ...reply, count: advance(reply.count, age) });
-    panel().hidden = !view;
-    if (!view) return;
-    const { ticks: _, legs: __, msPerTick: ___, ...still } = reply.count;
-    const from = JSON.stringify([
-        reply.bot,
-        reply.runs.length,
-        reply.runs.at(-1),
-        reply.maxed,
-        reply.complete,
-        still,
-        [...opened],
+/** What the rows are built from: without the figures `letter` writes, which move with every tick. */
+const shape = (v: PaceView) =>
+    v.sections.map(s => [
+        s.id,
+        s.state,
+        s.basis,
+        s.projected && Math.round(s.projected / 100),
+        s.levels,
+        s.legs.map(r => [r.leg, r.state, r.tries]),
     ]);
-    const leg = reply.count.current;
+
+function draw() {
+    panel().hidden = !reply;
+    if (!reply) return;
+    const age = Math.min(Date.now() - answeredAt, SILENT_MS);
+    const { clock } = reply;
+    const view = advance(reply.view, clock.leg, clock.msPerTick ? Math.floor(age / clock.msPerTick) : 0);
+    const from = JSON.stringify([
+        bot,
+        shape(view),
+        reply.complete,
+        reply.maxed,
+        clock.ticking,
+        clock.loginsUnchecked,
+        [...opened],
+        showAll,
+    ]);
     if (from !== builtFrom) {
-        const moved = panel().dataset.leg !== `${reply.bot} ${leg}`;
         build(reply, view);
         builtFrom = from;
-        panel().dataset.leg = `${reply.bot} ${leg}`;
-        letter(view);
-        if (moved) centre();
-    } else letter(view);
+    }
+    letter(view);
+    const here = `${bot} ${view.current}`;
+    if (panel().dataset.here !== here) {
+        panel().dataset.here = here;
+        centre();
+    }
 }
 
-/** Scrolls the list, not the page, to the leg being played. */
+/** Scrolls the list, not the page, to the section being played. */
 function centre() {
     const list = panel().querySelector<HTMLElement>('.split-list');
-    const row = list?.querySelector<HTMLElement>('.current');
+    const row = list?.querySelector<HTMLElement>('.split-part.current');
     if (list && row) list.scrollTop = row.offsetTop - list.offsetTop - list.clientHeight / 2;
 }
 
@@ -284,6 +335,7 @@ export function showSplits(name: string) {
     bot = name;
     reply = null;
     opened.clear();
+    showAll = false;
     draw();
     void ask().then(draw);
 }
@@ -291,14 +343,15 @@ export function showSplits(name: string) {
 /** Starts the panel; call once. */
 export function initSplits() {
     panel().addEventListener('click', ev => {
-        const part = (ev.target as Element).closest<HTMLElement>('[data-part]');
-        if (!part) return;
-        const name = part.dataset.part!;
-        opened.set(name, part.getAttribute('aria-expanded') !== 'true');
+        const target = ev.target as Element;
+        const id = target.closest<HTMLElement>('[data-part]')?.dataset.part;
+        if (target.closest('.split-all')) showAll = !showAll;
+        else if (!id) return;
+        else if (!opened.delete(id)) opened.add(id);
         draw();
         panel()
-            .querySelector<HTMLElement>(`[data-part="${CSS.escape(name)}"]`)
-            ?.focus();
+            .querySelector<HTMLElement>(id ? `[data-part="${CSS.escape(id)}"]` : '.split-all')
+            ?.focus({ preventScroll: true });
     });
     const poll = async () => {
         await ask();

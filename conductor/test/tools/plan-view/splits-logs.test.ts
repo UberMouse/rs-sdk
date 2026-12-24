@@ -4,18 +4,27 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { stampTime } from '../../../tools/plan-view/model';
-import { splits } from '../../../tools/plan-view/splits';
-import { gainedXp, passedRuns, SplitsLogs, supervisorMarks } from '../../../tools/plan-view/splits-logs';
+import {
+    gainedXp,
+    passedRuns,
+    type RunRead,
+    SplitsLogs,
+    splitsReply,
+    supervisorMarks,
+} from '../../../tools/plan-view/splits-logs';
 
 const root = mkdtempSync(join(tmpdir(), 'splits-'));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 /** A pid no process has: the kernel's pid_max is at most 2^22. */
 const DEAD_PID = 2 ** 22 + 1;
 const legs = ['fly-85', 'mithril-scimitar', 'harpoon-99', 'magic-to-66-blast', 'agility-99'];
-const logs = new SplitsLogs(() => Promise.resolve([{ name: 'ironman-1-start', legs }]));
+const logs = new SplitsLogs(() => Promise.resolve(legs));
 
+const viewOf = (r: RunRead | null) => splitsReply(r!)!.view;
 const at = (hms: string) => Date.parse(`2026-12-23T${hms}Z`);
 const ndjson = (events: object[]) => events.map(e => `${JSON.stringify(e)}\n`).join('');
+const stood = (state: string) => (state === 'playing' ? 'stopped' : state);
+const line = (hms: string, type: string, more: object) => ({ t: at(hms), type, ...more });
 interface Plan {
     stamp: string;
     plan: string;
@@ -133,13 +142,17 @@ describe('SplitsLogs', () => {
         });
         expect(r.count).toMatchObject({ ticking: false, loginsUnchecked: 3 });
         expect(r.runs.map(x => x.status)).toEqual(['failed', 'done', 'open', 'passed', 'open']);
-        const rows = splits(r)!.parts[0]!.rows;
-        expect(rows.map(x => [x.leg, x.state])).toEqual([
-            ['fly-85', 'met'],
+        // 12,500 Fishing XP on record: neither skill is at 99, whatever the route went on to
+        expect(viewOf(r).sections.flatMap(s => (s.ticks ? [[s.id, s.state]] : []))).toEqual([
+            ['fishing', 'paused'],
+            ['magic-66', 'paused'],
+            ['agility', 'stopped'],
+        ]);
+        expect(viewOf(r).sections[1]!.legs.map(x => [x.leg, x.state])).toEqual([
             ['mithril-scimitar', 'done'],
-            ['harpoon-99', 'done'],
-            ['magic-to-66-blast', 'passed'],
-            ['agility-99', 'stopped'],
+            ['harpoon-99', 'paused'],
+            // no leg of this route any more
+            ['entrana-buckets', 'skipped'],
         ]);
     });
 
@@ -155,25 +168,22 @@ describe('SplitsLogs', () => {
     test('a logout changes no figure but by the ticks that passed', async () => {
         status(process.pid);
         const end = at('08:47:45.140');
-        const before = splits((await logs.read('b', dir, end))!)!;
+        const before = viewOf(await logs.read('b', dir, end));
         const met = legs.map(leg => ({ leg, status: 'skipped', reason: 'until met' }));
         const files = { route: join(dir, 'supervise-route.log'), supervisor: join(dir, 'supervise.log') };
         appendFileSync(files.route, `RESULT ${JSON.stringify({ status: 'stopped', legs: met })}\n`);
         appendFileSync(files.supervisor, `${new Date(end).toISOString()} the bot is out of the world\n`);
         writeFileSync(join(dir, 'route-status.json'), JSON.stringify({ routeEnded: 'killed', lastLeg: null }));
-        const after = splits((await logs.read('b', dir, at('08:50:00')))!)!;
+        const after = viewOf(await logs.read('b', dir, at('08:50:00')));
         const figures = (v: typeof before) => ({
             ...v,
-            parts: v.parts.map(p => ({
-                ...p,
-                rows: p.rows.map(r => ({ ...r, state: r.state === 'playing' ? 'stopped' : r.state })),
+            sections: v.sections.map(x => ({
+                ...x,
+                state: stood(x.state),
+                legs: x.legs.map(r => ({ ...r, state: stood(r.state) })),
             })),
         });
         expect(figures(after)).toEqual(figures(before));
-        expect(after.parts[0]!.rows.find(r => r.leg === 'magic-to-66-blast')).toMatchObject({
-            state: 'passed',
-            gold: false,
-        });
     });
 
     test('skills at 99: the newest recording and what its run gained since', async () => {
@@ -216,6 +226,58 @@ test("a fast clock's ticks go by the log's stamp, not by their game time", async
     writeFileSync(join(dir, 'supervise.log'), supervisor);
     const r = (await logs.read('b', dir))!;
     expect(r.count.legs).toEqual({ 'fly-85': 3937, 'mithril-scimitar': 17 });
+});
+
+test("XP is what a plan's first recording says and what its phases gained since, a killed one's last line too", async () => {
+    const dir = join(root, 'xp');
+    mkdirSync(dir);
+    writeFileSync(
+        join(dir, '2026-12-23T06-00-00-000Z-plan-agility-99.ndjson'),
+        ndjson([
+            line('06:00:00', 'source', { route: { leg: 'agility-99' } }),
+            line('06:00:00', 'phase-start', { phase: 'gnome', runId: 'one', tick: 0 }),
+            line('06:01:00', 'phase-end', {
+                phase: 'gnome',
+                runId: 'one',
+                status: 'done',
+                tick: 150,
+                xpGained: { Agility: 900 },
+            }),
+            line('06:01:00', 'phase-start', { phase: 'wild', runId: 'two', tick: 150 }),
+        ]),
+    );
+    writeFileSync(
+        join(dir, 'one.ticks.ndjson.gz'),
+        gzipSync(ndjson([{ k: 'p', d: { skills: [{ name: 'Agility', experience: 100 }] } }])),
+    );
+    writeFileSync(
+        join(dir, 'one.ndjson'),
+        ndjson([line('06:00:30', 'progress', { gained: 'Agility +400', tick: 75 })]),
+    );
+    writeFileSync(
+        join(dir, 'two.ndjson'),
+        ndjson([line('06:01:30', 'progress', { gained: 'Agility +50', tick: 225 })]),
+    );
+    writeFileSync(
+        join(dir, '2026-12-23T06-02-00-000Z-plan-rune-mysteries.ndjson'),
+        ndjson([
+            line('06:02:00', 'source', { route: { leg: 'rune-mysteries' } }),
+            line('06:02:00', 'phase-end', { phase: 'duke', status: 'done', tick: 300 }),
+        ]),
+    );
+    const trail = async (fine: boolean) =>
+        (await logs.read('b', dir, 0, [], fine))!.count.trail.flatMap(p =>
+            p.xp ? [[p.leg, p.ticks, p.xp.Agility]] : p.phase ? [[p.leg, p.ticks, p.phase]] : [],
+        );
+    const rest = [
+        ['agility-99', 225, 1050],
+        ['rune-mysteries', 0, 1050],
+        ['rune-mysteries', 0, 'duke'],
+    ];
+    const start = ['agility-99', 0, 100];
+    const end = ['agility-99', 150, 1000];
+    expect((await trail(false)).filter(([, , what]) => what !== 'gnome')).toEqual([start, end, ...rest]);
+    expect(await trail(true)).toEqual([start, ['agility-99', 75, 500], end, ...rest]);
 });
 
 test('supervisorMarks reads logins and logouts, and nothing else', () => {
