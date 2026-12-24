@@ -10,7 +10,7 @@ import { defineTask, type TaskContext } from '../lib/task';
 import { findSkill } from '../lib/util';
 
 /** West of the temple, beside its pieces, on the way from Mort'ton. */
-export const TEMPLE_STAND = { x: 3503, z: 3316 };
+const TEMPLE_STAND = { x: 3503, z: 3316 };
 /** Within this many tiles every piece is in view and the client routes to it. */
 const TEMPLE_REACH = 10;
 const FAIL_LIMIT = 4;

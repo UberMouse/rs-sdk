@@ -14,7 +14,7 @@ import {
 import { castOf, readyCast } from '../actions/held-queue';
 import { collisionPaths } from '../actions/paths';
 import { WALK_MAX_TICKS } from '../actions/walk';
-import { log, type Op, send, ticks } from '../core/op';
+import { log, type Op, type Outcome, send, ticks } from '../core/op';
 import { areaWatchReport, orOthers, type AreaWatch, newAreaWatch, outsideSighting, trackIdle } from '../lib/area-watch';
 import { AreaSchema, inArea, refuseArea, returnToAreaStep, WALK_TO_AREA_SILENT_TICKS, walkToArea } from '../lib/area';
 import { foodInInventory, wantsToEat } from '../lib/eat-step';
@@ -296,6 +296,45 @@ function* alchInStun(ctx: Ctx): Op<void> {
     yield* send(castOf(cast));
 }
 
+/** No target to pick: opens the shut door to one, else waits for one to come, now and then back at the area's centre. */
+function* lookAgain(ctx: Ctx): Op<Outcome> {
+    const cutOff = behindShutDoor(ctx);
+    if (cutOff) {
+        const near = yield* approach(ctx, cutOff.name, npcTarget(ctx, cutOff.index), {
+            reserveTicks: AFTER_WALK_TICKS,
+            doorOnly: true,
+        });
+        // Reachable now: the next look picks it.
+        if (near.ok) return;
+        yield* log(`walk to the unreachable ${cutOff.name} failed (${near.reason}): ${near.message}`);
+        const failed = PICK_FAILS.miss(ctx, near.message);
+        if (failed) return failed;
+    }
+    const looks = ctx.streak('noTarget').add();
+    if (looks >= NO_TARGET_LIMIT)
+        return {
+            fail: orOthers(
+                ctx,
+                ctx.memory.areaWatch,
+                `no free reachable ${ctx.params.npc} ${ctx.params.area ? 'in the area' : 'in view'} after ${looks} looks`,
+            ),
+        };
+    const { area } = ctx.params;
+    if (
+        area &&
+        looks >= NO_TARGET_RECENTRE_AFTER &&
+        (looks - NO_TARGET_RECENTRE_AFTER) % NO_TARGET_RECENTRE_EVERY === 0
+    ) {
+        // Waiting at the area's edge (or out of the NPCs' sight) only sees what wanders past it.
+        yield* log(`no ${ctx.params.npc} to reach for ${looks} looks: walking back toward the area centre`);
+        const failure = yield* walkToArea(ctx, area);
+        if (failure) return { fail: failure };
+    }
+    const seen = (s: BotWorldState) =>
+        outsideSighting(s, ctx.params.area, s.nearbyNpcs, n => reachableNpc(n, ctx.params));
+    yield* trackIdle(ctx, ctx.memory.areaWatch, seen, ticks(NO_TARGET_WAIT_TICKS));
+}
+
 export default defineTask({
     name: 'thieving',
     description:
@@ -375,48 +414,8 @@ export default defineTask({
                 const starved = yield* eatWithPick(ctx);
                 if (starved) return starved;
                 const target = pickTarget(state, ctx.params);
-                const noTarget = ctx.streak('noTarget');
-                if (!target) {
-                    const cutOff = behindShutDoor(ctx);
-                    if (cutOff) {
-                        const near = yield* approach(ctx, cutOff.name, npcTarget(ctx, cutOff.index), {
-                            reserveTicks: AFTER_WALK_TICKS,
-                            doorOnly: true,
-                        });
-                        // Reachable now: the next look picks it.
-                        if (near.ok) return;
-                        yield* log(`walk to the unreachable ${cutOff.name} failed (${near.reason}): ${near.message}`);
-                        const failed = PICK_FAILS.miss(ctx, near.message);
-                        if (failed) return failed;
-                    }
-                    const looks = noTarget.add();
-                    if (looks >= NO_TARGET_LIMIT)
-                        return {
-                            fail: orOthers(
-                                ctx,
-                                ctx.memory.areaWatch,
-                                `no free reachable ${ctx.params.npc} ${ctx.params.area ? 'in the area' : 'in view'} after ${looks} looks`,
-                            ),
-                        };
-                    const area = ctx.params.area;
-                    if (
-                        area &&
-                        looks >= NO_TARGET_RECENTRE_AFTER &&
-                        (looks - NO_TARGET_RECENTRE_AFTER) % NO_TARGET_RECENTRE_EVERY === 0
-                    ) {
-                        // Waiting at the area's edge (or out of the NPCs' sight) only sees what wanders past it.
-                        yield* log(
-                            `no ${ctx.params.npc} to reach for ${looks} looks: walking back toward the area centre`,
-                        );
-                        const failure = yield* walkToArea(ctx, area);
-                        if (failure) return { fail: failure };
-                    }
-                    const seen = (s: BotWorldState) =>
-                        outsideSighting(s, ctx.params.area, s.nearbyNpcs, n => reachableNpc(n, ctx.params));
-                    yield* trackIdle(ctx, ctx.memory.areaWatch, seen, ticks(NO_TARGET_WAIT_TICKS));
-                    return;
-                }
-                noTarget.reset();
+                if (!target) return yield* lookAgain(ctx);
+                ctx.streak('noTarget').reset();
 
                 // Any NPC in view gets the op at once: the server walks the bot after it.
                 const r = yield* pickpocket(ctx, target);
