@@ -9,9 +9,9 @@ import type { ActionContext } from '../context';
 import { collisionPaths, type DoorInfo, type PathResult, type Waypoint } from '../paths';
 import { aheadOf, legEnd, noteClick, safeClick, stillHeading, WAYPOINT_PASS } from './clicks';
 import { WALK_TOLERANCE, walkBudget, walkBudgetTicks, type WalkOptions, type WalkResult } from './contract';
-import { backTo, DOOR_REACH, mayReturn, openDoorBy, seenOpen, tryOpenDoor } from './doors';
+import { backTo, DOOR_REACH, mayReturn, openDoorBy, seenOpen, standsOpen, tryOpenDoor } from './doors';
 import { crossesDoorway, doorSide, nearDoor, pastDoor, walkedThrough } from './doorways';
-import { outOfTime, pause, type Point, posOf, sceneReach, tileKey, type Walk, walkLeg } from './legs';
+import { isDone, outOfTime, pause, type Point, posOf, sceneReach, tileKey, type Walk, walkLeg } from './legs';
 import { doorKey, knownLocked, retryRemembered } from './locked-doors';
 import { lastWaypoint, npcTiles, route, routeTiles, WILDERNESS_MARGIN } from './route';
 
@@ -97,7 +97,9 @@ export function* walkOnPlane(
         const partial = path.reachedDestination === false && chebyshev(end, target) > tolerance;
         if (partial && lastPartialEnd && end.x === lastPartialEnd.x && end.z === lastPartialEnd.z) {
             lastPartialEnd = null;
-            if (yield* tryOpenDoor(w)) continue;
+            const opened = yield* tryOpenDoor(w);
+            w.pos = standing(w);
+            if (opened || isDone(w)) continue;
             if (w.noBlade) return noBladeFailure(w, w.noBlade);
             if (retryRemembered(w)) continue;
             const short = Math.round(chebyshev(end, target));
@@ -122,7 +124,7 @@ export function* walkOnPlane(
             bestRemaining = remaining;
             poorProgress = 0;
         } else if (++poorProgress >= POOR_PROGRESS_LIMIT) {
-            if (!(yield* tryOpenDoor(w))) {
+            if (!(yield* tryOpenDoor(w)) && !isDone(w)) {
                 if (w.noBlade) return noBladeFailure(w, w.noBlade);
                 return { ok: false, reason: 'stuck', message: `Stuck at (${w.pos.x}, ${w.pos.z})` };
             }
@@ -173,6 +175,7 @@ function newWalk(
         doorFails: new Map(),
         doorRetries: 0,
         returns: new Map(),
+        standOpen: new Set(),
         // A walk to a destination outside the Wilderness never takes a route through it (PvP, items lost on death),
         // unless it starts inside: its first waypoints are then in the Wilderness too, and refusing them would
         // keep a bot there from ever walking out (the critical Wilderness guard ends task runs; this is for
@@ -182,9 +185,6 @@ function newWalk(
         ...(opts.landed && { landing: { at: pos, refused: false, repeats: 0 } }),
     };
 }
-
-/** The caller's `done` holds now. */
-const isDone = (w: Walk) => w.done?.(w.ctx.state()) === true;
 
 /** Close enough to the Wilderness that the client's own path to a click could stray into it. */
 const nearEdge = (w: Walk, p: Point) => w.tame && w.level === 0 && squareReachesWilderness(p.x, p.z, WILDERNESS_MARGIN);
@@ -321,7 +321,7 @@ function* walkWaypoints(
         // The door this leg goes through: it looked open, or the leg would end before it.
         const ahead = doorOnLeg(w, r, first, at);
         const pass = last ? Math.min(WAYPOINT_PASS, tolerance) : WAYPOINT_PASS;
-        const leg = yield* walkLeg(w, click.tile, pass, w.pos, !!ahead);
+        const leg = yield* walkLeg(w, click.tile, pass, w.pos, !!ahead && !standsOpen(w, ahead));
         // Stuck legs move the bot too: the next leg and the route's progress are judged from here.
         w.pos = leg.pos;
         // Also after a leg that read as stuck: a state that trails may not show the bot moving yet.
@@ -333,10 +333,12 @@ function* walkWaypoints(
             stuckInARow = 0;
             continue;
         }
+        if (isDone(w)) return { ok: true, message: 'Arrived' };
         if (leg.status !== 'stuck') stuckInARow = 0;
         else if (++stuckInARow >= STUCK_WAYPOINTS) {
             const opened = yield* tryOpenDoor(w);
             if (w.noBlade) return noBladeFailure(w, w.noBlade);
+            if (isDone(w)) return { ok: true, message: 'Arrived' };
             if (!opened) return 'walked';
             // The way on is judged from where the open left the bot: a gate walks it through.
             w.pos = standing(w);
@@ -372,7 +374,7 @@ function doorOnLeg(w: Walk, r: RouteWalk, first: number, at: number): DoorInfo |
  * passage. The bot then stands by the door, shut again, for the walk to open.
  */
 function* shutAgain(w: Walk, r: RouteWalk, door: DoorInfo, wp: Point): Op<boolean> {
-    if (!w.refused && seenOpen(w.ctx.state(), door)) return false;
+    if (standsOpen(w, door) || (!w.refused && seenOpen(w.ctx.state(), door))) return false;
     if (doorSide(door, w.pos) === doorSide(door, wp)) return false;
     const back = yield* backTo(w, door);
     w.pos = standing(w);

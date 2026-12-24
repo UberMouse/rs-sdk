@@ -22,12 +22,12 @@ const LEG_SLACK = 1.5;
 const STOPPED_TICKS = 2;
 
 /**
- * The ticks a click the client took gets to show the bot's first step. On the public server every one of 1143 showed it
- * after one or two (2026-12-24), and a third of them after two: a limit of two had no room left.
+ * The ticks a click the client took gets to show the bot's first step. On the public server a bot standing still shows it
+ * after one or two (2026-12-24), one that a climb or a teleport has just put somewhere after four or five.
  */
 const START_TICKS = 5;
 /** What the server says to the walk click of a stunned or frozen bot, which it drops (their walktriggers) but counts as no refusal. */
-const HELD = /^(you're stunned!|a magical force stops you from moving)/i;
+const HELD = /^(you're stunned!|you're frozen and can't move|a magical force stops you from moving)/i;
 const MIN_LEG_TICKS = 3;
 
 /** Clicks sent again a tick after the last on one landing: the longest known hold is 4 ticks (the druid's bridge). */
@@ -87,6 +87,8 @@ export interface Walk {
     doorRetries: number;
     /** Times the walk went back to each door that was shut again before the bot was through (`backTo`). */
     returns: Map<string, number>;
+    /** Doors that did not come back while the walk stood by (`backTo`), by tileKey: open, until seen shut. */
+    standOpen: Set<string>;
     /** The client took none of the last walk click: the bot goes nowhere for it, and what it was on goes on. */
     refused?: boolean;
     /** The web the server said needs a sharper weapon: ends the walk `no-blade`. */
@@ -108,6 +110,9 @@ export const tileKey = (p: Point) => `${p.x},${p.z}`;
 export const allowed = (w: Walk, n: number) => Math.max(0, Math.min(n, w.deadline - w.ctx.state().tick));
 
 export const outOfTime = (w: Walk, s: BotWorldState = w.ctx.state()) => s.tick >= w.deadline;
+
+/** The caller's `done` holds now. */
+export const isDone = (w: Walk) => w.done?.(w.ctx.state()) === true;
 
 /** Walks `n` ticks, or what is left of the budget. */
 export function* pause(w: Walk, n: number): Op<void> {
@@ -161,7 +166,7 @@ export function* awaitLeg(
     w: Walk,
     to: Point,
     tolerance: number,
-    /** Ends the leg the tick it holds: a waypoint leg's, never a door approach's, which would read it as out of reach. */
+    /** Ends the leg the tick it holds; whoever walks to a door looks at `isDone` before it reads that as out of reach. */
     cut?: (s: BotWorldState) => boolean,
 ): Op<{ arrived: boolean; state: BotWorldState; replan?: boolean }> {
     let start = w.ctx.state();

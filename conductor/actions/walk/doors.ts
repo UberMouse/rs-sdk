@@ -4,12 +4,11 @@ import { log, type Op, wait } from '../../core/op';
 import { chebyshev } from '../../lib/connectors';
 import { TICK_MS } from '../../lib/util';
 import { isInWilderness } from '../../lib/wilderness';
-import { LOC_BACK_TICKS } from '../cross';
 import { interactLoc } from '../interact';
 import { messageCursor, messageSince } from '../messages';
 import type { DoorInfo } from '../paths';
 import { isEastOfToll, isTollGate, payToll, TOLL_MAX_TICKS } from '../toll';
-import { allowed, awaitLeg, outOfTime, pause, type Point, posOf, sendWalk, tileKey, type Walk } from './legs';
+import { allowed, awaitLeg, isDone, outOfTime, pause, type Point, posOf, sendWalk, tileKey, type Walk } from './legs';
 import { doorKey, noteLocked } from './locked-doors';
 
 /** Slashes of one web a walk tries (each cuts it half the time) before it routes around. */
@@ -23,6 +22,13 @@ const DOOR_FAIL_LIMIT = 3;
 
 /** Times a walk goes back to one door that was open for somebody else only. */
 const MAX_RETURNS = 10;
+
+/**
+ * The ticks a walk stands by a door that is gone before it takes it for open. Another player's passage takes it away for 3
+ * (open_and_close_doors.rs2) and it shows on the 4th; the states come 1 to 3 ticks late on the public server, and only the
+ * change of that between two states adds to what the walk sees: 2.
+ */
+const AWAY_TICKS = 4 + 2;
 
 /** How far a door may be to be opened: a door on the route, or the nearest openable when stuck. */
 export const DOOR_REACH = 15;
@@ -57,7 +63,7 @@ const DOOR_SEEN_TILES = 12;
 export function seenOpen(s: BotWorldState, door: Point): boolean {
     const p = s.player;
     if (!p || chebyshev(posOf(p), door) > DOOR_SEEN_TILES) return false;
-    return !s.nearbyLocs.some(l => l.x === door.x && l.z === door.z && isShut(l));
+    return !shownShut(s, door);
 }
 
 /** Gives up on a door for the rest of the walk: its next routes go round it. */
@@ -118,7 +124,7 @@ export function* openDoorBy(
             if (fails >= DOOR_FAIL_LIMIT) {
                 shut.delete(key);
                 yield* routeAround(w, door, `out of reach ${fails} times`);
-            } else
+            } else if (!isDone(w))
                 yield* log(`walk: door at (${door.x}, ${door.z}) out of reach (attempt ${fails}/${DOOR_FAIL_LIMIT})`);
         }
         return undefined;
@@ -142,10 +148,12 @@ export function* tryOpenDoor(w: Walk): Op<boolean> {
         }
         if (r === 'opened' || r === 'already-open') {
             w.doorRetries++;
-            yield* pause(w, 1);
+            if (!isDone(w)) yield* pause(w, 1);
             return true;
         }
     }
+    // Cut off, not failed.
+    if (isDone(w)) return false;
     // Upstream looks again after the failed open: the nearest may have changed as the bot moved.
     const s = w.ctx.state();
     const blocking = openables(w)[0];
@@ -188,9 +196,10 @@ function* openDoorAt(w: Walk, at: Point, toward: Point = w.target): Op<DoorOpen>
         return yield* payTollAt(w);
     }
     let first = yield* tryOpen(w, door, open.opIndex);
-    for (let n = 0; n < DOOR_WAKES && first === 'woke'; n++) first = yield* tryOpen(w, door, open.opIndex);
+    for (let n = 0; n < DOOR_WAKES && first === 'woke' && !isDone(w); n++)
+        first = yield* tryOpen(w, door, open.opIndex);
     if (first === 'opened' || first === 'locked') return first;
-    if (!(yield* walkBeside(w, door))) return 'cant-reach';
+    if (!(yield* walkBeside(w, door)) || isDone(w)) return 'cant-reach';
     const second = yield* tryOpen(w, door, open.opIndex);
     return second === 'opened' || second === 'locked' ? second : 'cant-reach';
 }
@@ -285,17 +294,34 @@ export const mayReturn = (w: Walk, door: DoorInfo) =>
  * Goes back to a door the walk took for open that lets the bot not through: beside it, and until it is shown shut. A door
  * that lets one player through (open_and_close_doors.rs2) is a wall in the loc's place for 3 ticks, which looks open, and
  * ends an Open on its way there. Waiting beside it leaves the next passer the least time to do so again. True when it
- * can be opened; false for one that stays away, which is open.
+ * can be opened; false when the walk is done, and for one that stays away: something else stopped the bot, and the walk
+ * takes the door for open (`standsOpen`).
  */
 export function* backTo(w: Walk, door: DoorInfo): Op<boolean> {
     w.returns.set(doorKey(door), (w.returns.get(doorKey(door)) ?? 0) + 1);
-    if (!(yield* walkBeside(w, door))) return false;
-    const shut = (s: BotWorldState) => s.nearbyLocs.some(l => l.x === door.x && l.z === door.z && isShut(l));
-    if (shut(w.ctx.state())) return true;
-    return (yield* wait(`door at (${door.x}, ${door.z}) back`, shut, allowed(w, LOC_BACK_TICKS))).kind === 'met';
+    const beside = yield* walkBeside(w, door);
+    if (isDone(w)) return false;
+    if (beside) {
+        if (shownShut(w.ctx.state(), door)) return true;
+        const back = (s: BotWorldState) => shownShut(s, door) || w.done?.(s) === true;
+        yield* wait(`door at (${door.x}, ${door.z}) back`, back, allowed(w, AWAY_TICKS));
+        if (isDone(w)) return false;
+        if (shownShut(w.ctx.state(), door)) return true;
+    }
+    w.standOpen.add(tileKey(door));
+    return false;
 }
 
-/** Walks to a tile beside `door`, trying each cardinal side nearest first. True once beside it. */
+const shownShut = (s: BotWorldState, door: Point) =>
+    s.nearbyLocs.some(l => l.x === door.x && l.z === door.z && isShut(l));
+
+/** Whether `door` stayed away while the walk stood by it, and has not been seen shut since. */
+export function standsOpen(w: Walk, door: Point): boolean {
+    if (shownShut(w.ctx.state(), door)) w.standOpen.delete(tileKey(door));
+    return w.standOpen.has(tileKey(door));
+}
+
+/** Walks to a tile beside `door`, trying each cardinal side nearest first. True once beside it; no further once the walk is done. */
 function* walkBeside(w: Walk, door: Point): Op<boolean> {
     const p = w.ctx.state().player;
     if (!p) return false;
@@ -314,9 +340,9 @@ function* walkBeside(w: Walk, door: Point): Op<boolean> {
         .sort((a, b) => manhattan(a) - manhattan(b));
     // The nearest side may be across a wall.
     for (const side of sides) {
-        if (outOfTime(w)) return false;
+        if (outOfTime(w) || isDone(w)) return false;
         yield* sendWalk(w, side);
-        const moved = yield* awaitLeg(w, side, 1);
+        const moved = yield* awaitLeg(w, side, 1, w.done);
         if (moved.arrived) return true;
         const q = moved.state.player;
         if (q && adjacent(posOf(q), door)) return true;
