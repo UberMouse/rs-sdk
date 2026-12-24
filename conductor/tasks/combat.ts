@@ -82,6 +82,7 @@ import {
     lootKey,
     notePackFull,
     observed,
+    noteCast,
     observeGround,
     packBlocksLoot,
     skippedLootLines,
@@ -985,6 +986,7 @@ export default defineTask({
                             code: 'fight-too-long',
                         };
                     ctx.memory.lastCast = { tick: ctx.state().tick, index: target.index };
+                    noteCast(ctx, ctx.state(), target);
                     return;
                 }
                 if (r.reason === 'no-runes')

@@ -95,6 +95,9 @@ function ownedItem(w: GroundWatch, sites: Site[], i: GroundItem, ammoName: strin
 /** Ground items within this many tiles of the player are certainly in the client's scan (radius 15): out of view means gone. */
 const SCAN_SURE_TILES = 10;
 
+/** Ticks after a cast's xp within which its hit shows. */
+const SPELL_FLIGHT_TICKS = 5;
+
 /** At 0 HP and dying: a monster that only its item kills (`finisher`) shows 0, heals and fights on; it is dead once it is gone. */
 const killed = (n: NearbyNpc) => npcDead(n) && !finisherFor(n.name);
 
@@ -131,15 +134,23 @@ export function observeGround(ctx: LootWatcher, state: BotWorldState) {
     if (w.engaged && !fighting(state)) {
         const eng = w.engaged;
         const npc = state.nearbyNpcs.find(n => sameNpc(n, eng));
-        if (npc) addSite(w, state, npcSpot(npc));
-        w.engaged = null;
+        if (npc && eng.castTick !== undefined && state.tick - eng.castTick <= SPELL_FLIGHT_TICKS) {
+            w.engaged = { ...eng, ...npcSpot(npc) };
+        } else {
+            if (npc) addSite(w, state, npcSpot(npc));
+            w.engaged = null;
+        }
     }
     // An NPC only just engaged stands over nothing of the bot's yet: items already there were there before the fight.
     const sites = currentSites(w, state);
     const p = state.player;
     if (p && fighting(state) && p.combat.targetType === 'npc') {
         const npc = state.nearbyNpcs.find(n => n.index === p.combat.targetIndex);
-        if (npc && !killed(npc)) w.engaged = { index: npc.index, name: npc.name, ...npcSpot(npc) };
+        if (npc && !killed(npc)) {
+            // a cast shows as a fight for a tick, and its spell is still to land after that
+            const castTick = w.engaged && sameNpc(npc, w.engaged) ? w.engaged.castTick : undefined;
+            w.engaged = { index: npc.index, name: npc.name, ...npcSpot(npc), castTick };
+        }
     }
     const entries = new Map<string, { count: number; entries: number }>();
     for (const i of state.groundItems) {
@@ -189,6 +200,17 @@ export function observeGround(ctx: LootWatcher, state: BotWorldState) {
             if (w.owned.delete(key) && nearPlayer(state, key)) w.seen.delete(key);
             else if (state.tick - last > SEEN_GRACE_TICKS) w.seen.delete(key);
         }
+}
+
+/**
+ * A cast on `npc` paid its xp: the NPC counts as fought until the spell lands. One cast leaves no fight in the state, so an
+ * NPC it killed was no kill of ours to `takeDrop`, and its drop stayed (Monkey corpses, Tai Bwo Wannai Trio, 2026-12-25).
+ */
+export function noteCast(ctx: LootWatcher, state: BotWorldState, npc: { index: number; name: string }) {
+    const now = state.nearbyNpcs.find(n => sameNpc(n, npc));
+    if (!now) return;
+    ctx.memory.ground.engaged = { index: now.index, name: now.name, ...npcSpot(now), castTick: state.tick };
+    observeGround(ctx, state);
 }
 
 /** What the ground watch reads of a task's context: any task that fights may keep one. */
