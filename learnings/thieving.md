@@ -50,6 +50,9 @@ await new Promise(r => setTimeout(r, 1500));  // Wait for result
   and chance per NPC are in `server/content/scripts/skill_thieving/configs/pickpocking/pickpocket.dbrow`
   (Man 1 / 3 gp, Farmer 10 / 9 gp, Warrior 25 / 18 gp, Guard 40 / 30 gp, Knight of Ardougne
   55 / 50 gp, Paladin 70 / 80 gp, Hero 80 / 200-300 gp). [v 2026-10-10 conductor2 local; read from content]
+- Five Paladins on the first floor of Ardougne castle (2585, 3289, level 1) give 80 coins and 2 Chaos runes a pocket: 166 runes
+  in 2,054 ticks at Thieving 85 to 93 with 10 Hitpoints, three trips back to the baker's stall included; no death (plan
+  `fresh-knights`, one run). [v 2026-12-24 MagicRec3 local]
 - A repeated pickpocket is 2 ticks a success: the server pays on the tick after the op
   (`p_delay(0)`, `scripts/thieving.rs2`), so send the next op on the "You pick the ... pocket."
   message. The XP reaches the client state a tick after that message (lite client's default, see
