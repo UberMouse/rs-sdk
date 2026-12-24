@@ -6,7 +6,16 @@ import { log, type Op, send, ticks, wait } from '../core/op';
 import { sameSideOfDoor } from '../lib/area';
 import { eatStep } from '../lib/eat-step';
 import { findFood } from '../lib/interrupts';
-import { patrolCycle, PatrolTracker, type Phase, planRun, type Tile } from '../lib/patrol';
+import {
+    ClientRoutes,
+    patrolCycle,
+    PatrolTracker,
+    type Phase,
+    planRun,
+    SentSteps,
+    type Tile,
+    usualDelay,
+} from '../lib/patrol';
 import { stateLag } from '../lib/state-lag';
 import { failStreak } from '../lib/streak';
 import { defineTask, type Outcome, type TaskContext } from '../lib/task';
@@ -120,6 +129,10 @@ export const CAUGHT_SETTLE_TICKS = 3;
 /** Ticks after the goutweed for the sleeping guard's knockout to move the player back. */
 export const KNOCKOUT_TICKS = 12;
 export const DOOR_TICKS = 8;
+/** The longest delay of a step planned for. */
+const LONGEST_DELAY = 3;
+/** Ticks a way safe from late steps may cost over the quickest: about a catch's cost (25) by the odds of one there. */
+const SAFE_WAY_TICKS = 4;
 
 const EATS = failStreak({ name: 'eats', limit: 3, worstTicks: 10, what: 'eats' });
 const TIMEOUTS = failStreak({ name: 'timeouts', limit: 5, worstTicks: ATTEMPT_TICKS, what: 'attempts' });
@@ -156,11 +169,13 @@ type GoutweedParams = z.infer<typeof Params>;
 
 interface Memory {
     tracker: PatrolTracker;
-    /**
-     * Where the server has the bot: `here` now, `prev` a tick before. The state may show the bot a tick behind
-     * (lib/state-lag.ts), so the position is the walk's own target and the state only corrects it.
-     */
-    pos: { here: Tile; prev: Tile; hp: number } | null;
+    /** Where the bot is and the steps on their way to it; null between attempts. */
+    steps: SentSteps | null;
+    hp: number;
+    /** The ways over the floor, on the corridor's side of the shut door and with it open. */
+    routes: { corridor: ClientRoutes; room: ClientRoutes } | null;
+    /** How many of this run's steps took each number of ticks to count (`usualDelay`); LONGEST_DELAY and over as one. */
+    took: number[];
     /** Goutweed held when the run started. */
     startHeld: number | null;
     caught: number;
@@ -187,22 +202,15 @@ function look(ctx: Ctx, s: BotWorldState): { knockedOut: boolean } {
         s.nearbyNpcs.map(n => ({ id: n.id, x: n.tileX ?? n.x, z: n.tileZ ?? n.z })),
     );
     const seen = { x: p.worldX, z: p.worldZ };
-    const last = m.pos;
     let knockedOut = false;
-    let here = seen;
-    let prev = seen;
-    if (last) {
-        const hurt = Math.max(0, last.hp - p.hp);
+    if (m.steps) {
+        const hurt = Math.max(0, m.hp - p.hp);
         m.damage += hurt;
-        const expected = same(seen, last.here) || same(seen, last.prev);
-        // A teleport puts the bot further from where it was sent than a run can carry it.
-        knockedOut = hurt > 0 || (!expected && chebyshev(seen, last.here) > 2);
-        if (expected && !knockedOut) {
-            here = last.here;
-            prev = last.prev;
-        }
-    }
-    m.pos = { here, prev, hp: p.hp };
+        const { ran, took } = m.steps.see(s.tick, seen);
+        knockedOut = hurt > 0 || !ran;
+        if (took !== undefined) m.took[Math.min(LONGEST_DELAY, took - stateLag(s))]!++;
+    } else m.steps = new SentSteps(seen, s.tick);
+    m.hp = p.hp;
     return { knockedOut };
 }
 
@@ -212,6 +220,18 @@ function look(ctx: Ctx, s: BotWorldState): { knockedOut: boolean } {
  */
 const inCorridor = (ctx: Ctx, t: Tile) => sameSideOfDoor(INNER_DOOR, DOOR_STAND, t, ctx.pathfinder);
 
+/** The order the client's route finder tries steps in (webclient Client.tryMove). */
+const CLIENT_STEPS = [
+    [-1, 0],
+    [1, 0],
+    [0, -1],
+    [0, 1],
+    [-1, -1],
+    [1, -1],
+    [-1, 1],
+    [1, 1],
+] as const;
+
 /**
  * The walkable steps from a tile inside the room to the `allowed` tiles. A diagonal needs both ways round it open, as the
  * client's route finder has it: it walks a cut corner in two steps, which would leave the bot a tile short.
@@ -220,21 +240,20 @@ function stepsFrom(ctx: Ctx, allowed: (t: Tile) => boolean) {
     const paths = ctx.pathfinder ?? collisionPaths;
     return (t: Tile): Tile[] => {
         const out: Tile[] = [];
-        for (let dx = -1; dx <= 1; dx++)
-            for (let dz = -1; dz <= 1; dz++) {
-                const x = t.x + dx;
-                const tz = t.z + dz;
-                if ((!dx && !dz) || !inRoom(0, x, tz) || !allowed({ x, z: tz })) continue;
-                const open =
-                    paths.canStep(0, t.x, t.z, dx, dz) &&
-                    (!dx ||
-                        !dz ||
-                        (paths.canStep(0, t.x, t.z, dx, 0) &&
-                            paths.canStep(0, x, t.z, 0, dz) &&
-                            paths.canStep(0, t.x, t.z, 0, dz) &&
-                            paths.canStep(0, t.x, tz, dx, 0)));
-                if (open) out.push({ x, z: tz });
-            }
+        for (const [dx, dz] of CLIENT_STEPS) {
+            const x = t.x + dx;
+            const tz = t.z + dz;
+            if (!inRoom(0, x, tz) || !allowed({ x, z: tz })) continue;
+            const open =
+                paths.canStep(0, t.x, t.z, dx, dz) &&
+                (!dx ||
+                    !dz ||
+                    (paths.canStep(0, t.x, t.z, dx, 0) &&
+                        paths.canStep(0, x, t.z, 0, dz) &&
+                        paths.canStep(0, t.x, t.z, 0, dz) &&
+                        paths.canStep(0, t.x, tz, dx, 0)));
+            if (open) out.push({ x, z: tz });
+        }
         return out;
     };
 }
@@ -279,17 +298,24 @@ function* steal(ctx: Ctx): Op<Outcome> {
     const before = held(ctx.state());
     const started = ctx.state().tick;
     m.startHeld ??= before;
-    m.pos = null;
+    m.steps = null;
     let doing = 'starting';
+    m.routes ??= {
+        corridor: new ClientRoutes(stepsFrom(ctx, t => inCorridor(ctx, t))),
+        room: new ClientRoutes(stepsFrom(ctx, () => true)),
+    };
     while (ctx.state().tick - started < ATTEMPT_TICKS) {
         const s = ctx.state();
         const p = s.player!;
         if (look(ctx, s).knockedOut) return yield* caughtByGuard(ctx, doing);
-        const here = m.pos!.here;
-        m.pos!.prev = here;
+        const steps = m.steps!;
+        // Where the steps underway take it, and in how many ticks (a late state still shows the last one as underway).
+        const here = steps.end;
+        const behind = Math.max(steps.behind, stateLag(s));
+        const there = steps.behind <= stateLag(s);
         const door = inCorridor(ctx, here) ? closedDoor(s) : undefined;
-        const stand = door ? undefined : CRATE_STANDS.find(c => c.x === here.x && c.z === here.z);
-        const atDoor = !!door && here.x === DOOR_STAND.x && here.z === DOOR_STAND.z;
+        const stand = door || !there ? undefined : CRATE_STANDS.find(c => c.x === here.x && c.z === here.z);
+        const atDoor = !!door && there && here.x === DOOR_STAND.x && here.z === DOOR_STAND.z;
         doing = door ? 'walking to the door' : 'walking to a crate';
         if (atDoor) {
             doing = 'opening the door';
@@ -334,12 +360,19 @@ function* steal(ctx: Ctx): Op<Outcome> {
                 door
                     ? t.x === DOOR_STAND.x && t.z === DOOR_STAND.z
                     : CRATE_STANDS.some(c => c.x === t.x && c.z === t.z),
-            steps: stepsFrom(ctx, door ? t => inCorridor(ctx, t) : () => true),
+            routes: door ? m.routes.corridor : m.routes.room,
             speed: p.runEnergy > 0 ? 2 : 1,
-            danger: (ahead: number) => m.tracker.danger(ahead + stateLag(s)),
+            danger: (ahead: number) => m.tracker.danger(behind + ahead),
             horizon: HORIZON,
+            way: steps.way.slice(Math.min(steps.behind, stateLag(s))),
         };
-        const plan = planRun(search);
+        // With steps underway the next one queues behind them, so it can be that much late and change nothing.
+        const most = usualDelay(m.took) - 1;
+        const late = { now: Math.max(0, most + stateLag(s) - behind), most };
+        const quickest = planRun(search);
+        const horizon = Math.min(HORIZON, (quickest?.ticks ?? HORIZON) + SAFE_WAY_TICKS);
+        const safest = most ? planRun({ ...search, late, horizon }) : null;
+        const plan = safest?.ticks != null ? safest : quickest;
         // Waiting for a patrol to pass helps only where there is a way there with no guard about.
         if (plan?.ticks == null && planRun({ ...search, danger: () => new Set<number>() })?.ticks == null) {
             const stuck = evidence(s, `no path ${door ? 'to the door' : 'to a crate'}`);
@@ -348,7 +381,7 @@ function* steal(ctx: Ctx): Op<Outcome> {
             return TIMEOUTS.miss(ctx, stuck);
         }
         if (plan && !same(plan.next, here)) {
-            m.pos!.here = plan.next;
+            steps.send(s.tick, plan.next);
             // Not the walkTo op: each tick's step is chosen against the guards, and the op routes and waits for arrival.
             yield* send({ type: 'walkTo', x: plan.next.x, z: plan.next.z, running: true, reason: 'sneak' });
         }
@@ -375,7 +408,10 @@ export default defineTask({
     params: Params,
     memory: (): Memory => ({
         tracker: new PatrolTracker(guardLoops()),
-        pos: null,
+        steps: null,
+        hp: 0,
+        routes: null,
+        took: Array(LONGEST_DELAY + 1).fill(0),
         startHeld: null,
         caught: 0,
         damage: 0,
