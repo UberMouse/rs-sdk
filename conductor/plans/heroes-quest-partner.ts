@@ -13,6 +13,7 @@ import { partnerItemId, sameAccount } from '@conductor/lib/partner';
 import type { Phase, PlanView } from '@conductor/lib/plan';
 import { stageStale } from '@conductor/lib/quest-stage';
 import {
+    ARDOUGNE_SOUTH,
     AT_PARROT,
     isInStoreRoom,
     brimhavenDeck,
@@ -37,6 +38,8 @@ import {
     cont,
     dialogOpen,
     fightFirst,
+    bankRoom,
+    cramped,
     fromBank,
     packRoom,
     get,
@@ -71,8 +74,9 @@ const toTrobert = heroAt('hero_blackarm_hq_door_unlocked');
 const toGarv = heroAt('hero_blackarm_id_papers_obtained');
 const toGrip = heroAt('hero_blackarm_mansion_unlocked');
 const deputy = heroAt('hero_blackarm_id_papers_given');
-const looted = heroAt('hero_blackarm_looted_chest');
 const rewarded = heroAt('hero_blackarm_obtained_armband');
+/** With his armband too: the chest gives two more, for a main account that lost its own (heroes-quest-partner-again.ts). */
+const looted = any(heroAt('hero_blackarm_looted_chest'), rewarded);
 
 const BLACK = ['Black full helm', 'Black platebody', 'Black platelegs'];
 const dressed = all(worn(/^black full helm$/i), worn(/^black platebody$/i), worn(/^black platelegs$/i));
@@ -80,7 +84,15 @@ const dressed = all(worn(/^black full helm$/i), worn(/^black platebody$/i), worn
 const hasBlack: Cond = v => BLACK.every(piece => v.held(piece) > 0);
 const forMansion = any(toGarv, toGrip, deputy);
 const onMainland = not(any(onKaramja, brimhavenDeck));
-const QUEST_ITEMS = ['Id papers', 'Miscellaneous key', "Grips' keyring", "Pete's candlestick"];
+/** What stays in the pack when he banks for room. */
+const KEEP = [
+    ...TRAVEL_KIT.map(([item]) => item),
+    ...BLACK,
+    'Id papers',
+    'Miscellaneous key',
+    "Grips' keyring",
+    "Pete's candlestick",
+];
 const papers = inv('Id papers');
 const miscKey = holds('misc_key');
 const keyring = holds('grip_keys');
@@ -273,9 +285,10 @@ export default questSteps(ID, {
                 keyring: { item: "Grips' keyring", wanted: forChest },
                 candlesticks: { item: "Pete's candlestick", count: 2, wanted: looted },
             },
-            [...TRAVEL_KIT.map(([item]) => item), ...BLACK, ...QUEST_ITEMS],
+            KEEP,
             onMainland,
         ),
+        cast('back-for-room', 'ardougne', [onKaramja, forChest, cramped(2)]),
         op('off-brimhaven-deck', 'Gangplank', /Cross/, undefined, brimhavenDeck, { on: [2774, 3234, 1] }),
         cast('to-katrine', 'varrock', any(toKatrine, all(looted, candlesticks.is(1), not(inTreasury), not(inMansion)))),
         talk('katrine-start', who('Katrine', [3186, 3385, 4, 0]), toKatrine, {
@@ -283,6 +296,7 @@ export default questSteps(ID, {
         }),
         stage(
             [not(onKaramja), any(toGrubor, toTrobert, toGarv, toGrip, deputy, all(looted, not(candlesticks.is(1))))],
+            bankRoom(2, ARDOUGNE_SOUTH, KEEP, forChest),
             ...toBrimhaven,
         ),
         op('grubor', 'Door', 'Open', [2810, 3170, 1], toGrubor, { ...HIDEOUT_DOOR, ch: ['Four leaved clover'] }),

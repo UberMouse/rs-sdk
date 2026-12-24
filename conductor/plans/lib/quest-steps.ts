@@ -857,6 +857,21 @@ export const packRoom = (slots: number, when: If): Step =>
         }),
     );
 
+/** The phase `bankRoom` adds: a constant, for the reason JOURNAL_READ is one. */
+const BANK_ROOM = 'bank-room';
+/** `slots` short with no Swordfish left that `packRoom` drops, and `bankRoom` has not been twice this run. */
+export const cramped =
+    (slots: number): Cond =>
+    v =>
+        v.free < slots && v.inv('Swordfish') < slots - v.free + 2 && v.runs(BANK_ROOM) < 2;
+/** The pack into the bank but for `keep`, where `packRoom` finds nothing to drop. */
+export const bankRoom = (
+    slots: number,
+    area: Parameters<typeof bankAt>[1],
+    keep: NonNullable<BankSpec['keep']>,
+    when: If,
+): Step => bank(BANK_ROOM, area, { keep }, all(when, cramped(slots)), { skip: 3 });
+
 // ---- the plan ----
 
 export interface QuestStepsDef extends Omit<PlanDef, 'phases' | 'progress'> {

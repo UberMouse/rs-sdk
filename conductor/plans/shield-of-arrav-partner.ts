@@ -18,6 +18,7 @@ import {
     down,
     fight,
     fightFirst,
+    bankRoom,
     fromBank,
     packRoom,
     floor,
@@ -68,6 +69,20 @@ const guarded: Cond = v => v.state.nearbyNpcs.some(n => n.name === 'Weaponsmaste
 const WAIT = 1500;
 const PATIENCE = 10;
 
+/** The main account has its certificate, from this run. */
+const given: Cond = v => v.timesDone('certificate') > 0;
+const waitedOut: Cond = v => v.runs('take-half') >= PATIENCE;
+/**
+ * One certificate, and nobody knows of the other: given away, or lost in a death. Were he to finish on it, the main account
+ * could never: he is the only one with the other half. So he waits by the store for as long as he ever waits: a main account
+ * without its certificate brings key and half again, and the Curator writes two more.
+ */
+const oneLeft = all(certificates.is(1), not(given), not(waitedOut));
+const needsRoom = any(
+    all(toStore, crossbows.none),
+    all(joined, any(phoenixHalf.none, blackArmHalf.none), any(certificates.none, oneLeft)),
+);
+
 export default questSteps(ID, {
     name: 'shield-of-arrav-partner',
     description:
@@ -91,10 +106,8 @@ export default questSteps(ID, {
         task('journal-read', journal, { quest: ID }, [started(ID), stageStale(ID, MOVERS)], { retry: 6 }),
         // The key and the half in one trade, two crossbows off the floor, the other half from the cupboard: both halves
         // are a "Broken shield", so `obtains` would not tell one from the other.
-        packRoom(
-            2,
-            any(all(toStore, crossbows.none), all(joined, any(phoenixHalf.none, blackArmHalf.none), certificates.none)),
-        ),
+        packRoom(2, needsRoom),
+        bankRoom(2, undefined, KEEP, [needsRoom, not(any(inStore, inBackRoom, upstairs))]),
         fromBank(
             'tramp',
             {
@@ -119,8 +132,12 @@ export default questSteps(ID, {
             KEEP,
             not(any(inStore, inBackRoom, upstairs)),
         ),
-        // Whatever the journal's page says: one certificate, and the other one is given away.
-        talk('king', who('King Roald', [3222, 3475, 4, 0]), [certificates.is(1), not(inBackRoom), not(upstairs)]),
+        talk('king', who('King Roald', [3222, 3475, 4, 0]), [
+            certificates.some,
+            any(given, waitedOut),
+            not(inBackRoom),
+            not(upstairs),
+        ]),
         talk('tramp', who('Tramp', [3208, 3391, 4, 0]), not(begun(ID)), {
             ch: ['Is there anything down this alleyway', 'Do you think they would let me join'],
         }),
@@ -166,7 +183,7 @@ export default questSteps(ID, {
             joined,
             // The gang's back room and the floor above it: no walk knows its door.
             stage(
-                [blackArmHalf.none, certificates.none],
+                [blackArmHalf.none, any(certificates.none, all(oneLeft, phoenixHalf.some))],
                 open('hq-in', 'Door', [3185, 3387, 1], [floor(0), not(inBackRoom)], HQ_DOOR),
                 stairs('hq-up', 'Staircase', 'Climb-up', [3187, 3389, 1], inBackRoom, { on: [3188, 3389, 0] }),
                 open('cupboard', 'Cupboard', [3187, 3386, 1, 1], not(shows(CUPBOARD, 'Search')), { on: CUPBOARD }),
@@ -178,7 +195,7 @@ export default questSteps(ID, {
                 'certificate',
                 handOver,
                 { area: AT_KING, give: [...CERTIFICATE], waitTicks: WAIT },
-                certificates.ge(2),
+                [certificates.ge(2), not(given)],
                 { retry: PATIENCE },
             ),
             talk('curator', who('Curator', [3255, 3446, 4, 0]), [phoenixHalf.some, blackArmHalf.some]),
@@ -187,8 +204,11 @@ export default questSteps(ID, {
             'take-half',
             handOver,
             { area: AT_STORE, get: [...HALF_AND_KEY], waitTicks: WAIT },
-            any(all(toStore, key.none, crossbows.lt(2)), all(joined, phoenixHalf.none, certificates.none)),
-            { retry: PATIENCE },
+            any(
+                all(toStore, key.none, crossbows.lt(2)),
+                all(phoenixHalf.none, any(all(joined, certificates.none), oneLeft)),
+            ),
+            { retry: PATIENCE + 1 },
         ),
     ],
     maxIdlePhases: 12,

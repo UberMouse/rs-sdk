@@ -25,6 +25,7 @@ import {
     posZ,
     fight,
     fightFirst,
+    bankRoom,
     fromBank,
     packRoom,
     inBox,
@@ -108,6 +109,7 @@ export default questSteps(ID, {
         fightFirst(ID),
         task('journal-read', journal, { quest: ID }, [started(ID), stageStale(ID, MOVERS)], { retry: 6 }),
         packRoom(1, [joined, certificate.none]),
+        bankRoom(1, undefined, KEEP, [joined, certificate.none, any(key.none, half.none), not(below)]),
         fromBank(
             'reldo-start',
             {

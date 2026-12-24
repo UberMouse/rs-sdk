@@ -51,7 +51,7 @@ interface Stage {
     at: At;
     pack: Pack;
     worn?: string[];
-    /** The phase there with nothing missing. */
+    /** The phase there with nothing missing and no slot free: room first where something is about to come. */
     goes: string;
     /** After a death, with the kit fetched again. */
     died: string;
@@ -159,7 +159,7 @@ sweep(
             journal: HEROES.TO_ALFONSE,
             at: PARROT,
             pack: SHOOTER,
-            goes: 'alfonse',
+            goes: 'back-for-room',
             died: 'rock-slide',
             lost: {
                 'Fire feather': 'alfonse',
@@ -273,7 +273,7 @@ sweep(
             PARROT,
             { miscKey: 1 },
             { miscKey: 'garv-in' },
-            'give-key',
+            'back-for-room',
             'to-ardougne',
         ),
         deputyKeyring: mate(
@@ -281,7 +281,7 @@ sweep(
             HALL,
             { keyring: 1 },
             { keyring: 'grip-key' },
-            'treasury-in',
+            'back-for-room',
             'to-ardougne',
         ),
         looted: mate(
@@ -369,13 +369,13 @@ sweep(
     'blackarmgang',
     {
         katrine: phoenix(ARRAV_PARTNER.KATRINE, CITY, {}, {}, 'katrine-start', 'katrine-start'),
-        seek: phoenix(ARRAV_PARTNER.SEEK, CITY, {}, {}, 'take-half', 'take-half'),
+        seek: phoenix(ARRAV_PARTNER.SEEK, CITY, {}, {}, 'bank-room', 'take-half'),
         key: phoenix(
             ARRAV_PARTNER.KEY,
             CITY,
             { key: 1, phoenixHalf: 1 },
             { key: 'take-half', phoenixHalf: 'store-in' },
-            'store-in',
+            'bank-room',
             'take-half',
         ),
         crossbows: phoenix(

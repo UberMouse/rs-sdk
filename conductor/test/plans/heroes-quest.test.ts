@@ -196,6 +196,25 @@ describe('heroes-quest begun again', () => {
         expect(next(main, PARROT, pack, GRIP_DEAD, twice)).toBe('kitchen-in');
     });
 
+    test('a full pack is not a candlestick that did not come: room is made by the bank', () => {
+        const junk = Object.fromEntries(Array.from({ length: 18 }, (_, i) => [`Junk ${i}`, 1]));
+        const pack = { ...RUNES, 'Lava eel': 1, Swordfish: 2, 'Bronze pickaxe': 0, 'Fire feather': 1, miscKey: 1 };
+        const full = { ...junk, ...pack };
+        const v = resumedView(main, { quest: 'hero', at: PARROT, held: full, ids });
+        expect(v.free).toBe(0);
+        expect(next(main, PARROT, full, GRIP_DEAD)).toBe('back-for-room');
+        const there = { x: 2661, z: 3300 };
+        expect(next(main, there, full, GRIP_DEAD)).toBe('bank-room');
+        const { params } = main.phases.find(p => p.name === 'bank-room')!;
+        const { depositAllExcept: kept } = params as { depositAllExcept: string[] };
+        for (const name of ['Coins', 'Law rune', 'Miscellaneous key', 'Fire feather']) expect(kept).toContain(name);
+        // twice at the bank and still no room: it waits where it is
+        expect(next(main, PARROT, full, GRIP_DEAD, { ran: ['bank-room', 'bank-room'] })).toBe('candlestick');
+        const { counts } = main.phases.find(p => p.name === 'candlestick')!;
+        expect(counts!({ status: 'failed', code: 'pack-full' } as EndedRun, v)).toEqual([]);
+        expect(counts!({ status: 'failed', code: 'no-partner' } as EndedRun, v)).toEqual(['no-candlestick']);
+    });
+
     // The partner takes a keyring for ours once the bot has left the store room.
     describe('leaves the slit', () => {
         const pack = { 'Fire feather': 1, miscKey: 1 };

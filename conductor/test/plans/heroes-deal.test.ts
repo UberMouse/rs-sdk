@@ -10,6 +10,7 @@ import type { EndedRun } from '../../lib/task';
 import { XP_RATE } from '../../lib/xp-rate';
 import main from '../../plans/heroes-quest';
 import partner from '../../plans/heroes-quest-partner';
+import again from '../../plans/heroes-quest-partner-again';
 import { HEROES, HEROES_PARTNER } from './gang-journals';
 import { resumedView } from './resumed';
 
@@ -69,7 +70,7 @@ class Bot {
 }
 
 interface Start {
-    mate: { at: Tile; held?: Partial<Record<Good, number>>; journal?: string };
+    mate: { at: Tile; held?: Partial<Record<Good, number>>; journal?: string; plan?: PlanDef };
     main: { at: Tile; held?: Partial<Record<Good, number>>; journal?: string; onlineFrom?: number };
     /** The ticks at which each is started again. */
     restarts?: { mate?: number[]; main?: number[] };
@@ -80,7 +81,13 @@ const PACK = { 'Law rune': 15, 'Air rune': 150, 'Fire rune': 20, 'Water rune': 3
 
 const near = (p: Tile, q: Tile) => Math.max(Math.abs(p.x - q.x), Math.abs(p.z - q.z)) <= SIGHT;
 function play({ mate: m, main: a, restarts = {} }: Start): { ticks: number; trace: string[]; stopped?: string } {
-    const mate = new Bot(partner, 'Matebot', m.at, { ...NONE, ...m.held }, m.journal ?? HEROES_PARTNER.LOOTED);
+    const mate = new Bot(
+        m.plan ?? partner,
+        'Matebot',
+        m.at,
+        { ...NONE, ...m.held },
+        m.journal ?? HEROES_PARTNER.LOOTED,
+    );
     const boss = new Bot(main, 'Mainbot', a.at, { ...NONE, ...a.held }, a.journal ?? HEROES.GRIP_DEAD);
     const bots = [mate, boss];
     const trace: string[] = [];
@@ -130,6 +137,7 @@ function play({ mate: m, main: a, restarts = {} }: Start): { ticks: number; trac
                 []),
         );
         b.skip = '';
+        b.finished ||= b.plan.until?.(now) ?? false;
         if (done) return void b.fails.delete(name);
         const { onFail = 'fail', maxFails = 3 } = phase;
         const decision =
@@ -148,7 +156,7 @@ function play({ mate: m, main: a, restarts = {} }: Start): { ticks: number; trac
         // Its opening and the search of it in one: the view shows no locs.
         chest: b => {
             b.held.petecandlestick = 2;
-            b.journal = HEROES_PARTNER.LOOTED;
+            if (b.plan === partner) b.journal = HEROES_PARTNER.LOOTED;
         },
         'treasury-out': b => (b.at = HALL),
         keyring: b => {
@@ -340,6 +348,19 @@ describe('the candlesticks still to be won', () => {
             place,
             {
                 mate: { at: HALL, held: { petecandlestick: 2 } },
+                main: { at, onlineFrom, held: at === SLIT ? KEY : {} },
+                restarts,
+            },
+        ]);
+        expect(stops(cells)).toEqual([]);
+    });
+
+    // The main account died with its candlestick in hand, and the partner is done: he is started again with a plan of his own.
+    test.each(RESTARTS)('the main account lost its candlestick, the partner has his armband; %s', (_name, restarts) => {
+        const cells = MAIN_AT.map(([place, at, onlineFrom]): [string, Start] => [
+            place,
+            {
+                mate: { at: AWAY, journal: HEROES_PARTNER.REWARDED, plan: again },
                 main: { at, onlineFrom, held: at === SLIT ? KEY : {} },
                 restarts,
             },

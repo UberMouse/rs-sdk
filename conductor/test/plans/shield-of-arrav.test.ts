@@ -93,6 +93,10 @@ describe('shield-of-arrav-first ends with the first deal', () => {
     });
 });
 
+/** The partner with one certificate in the pack. */
+const one = (held: Resumed['held'], more: Partial<Resumed> = {}) =>
+    next(partner, SQUARE, { certificate: 1, ...held }, ARRAV_PARTNER.JOINED, more);
+
 describe('shield-of-arrav-partner begun again', () => {
     const { KATRINE, SEEK, KEY, BOWS, JOINED } = ARRAV_PARTNER;
     const UPSTAIRS = { x: 3247, z: 3383, level: 1 };
@@ -108,7 +112,6 @@ describe('shield-of-arrav-partner begun again', () => {
         ['joined', SQUARE, { phoenixHalf: 1 }, JOINED, 'hq-in'],
         ['both halves', SQUARE, { phoenixHalf: 1, blackArmHalf: 1 }, JOINED, 'curator'],
         ['two certificates', SQUARE, { certificate: 2 }, JOINED, 'certificate'],
-        ['his own certificate', SQUARE, { certificate: 1 }, JOINED, 'king'],
         ['joined, the Phoenix half lost', SQUARE, { blackArmHalf: 1 }, JOINED, 'take-half'],
     ])('%s', (_name, at, held, journal, phase) => {
         expect(next(partner, at, held, journal)).toBe(phase);
@@ -131,7 +134,8 @@ describe('shield-of-arrav-partner begun again', () => {
             const read = withQuestJournal(state, 'blackarmgang', [journal]);
             const plan = { ...partner, phases: partner.phases.filter(p => !/^(journal-read|fetch-)/.test(p.name)) };
             const r = await simulatePlan(plan, { timeline: [read, state] });
-            expect(r.runs.map(x => x.phase)).toEqual(Array.from({ length: 10 }, () => phase));
+            expect(new Set(r.runs.map(x => x.phase))).toEqual(new Set([phase]));
+            expect(r.runs.length).toBeGreaterThanOrEqual(10);
             expect(r.result.code).toBe('repeat-fail');
         } finally {
             if (before === undefined) delete process.env.RS_PARTNER;
@@ -139,9 +143,26 @@ describe('shield-of-arrav-partner begun again', () => {
         }
     });
 
-    // A page the reader cannot place leaves no stage: his certificate still goes to the king.
-    test('one certificate goes to the king whatever the journal says', () => {
-        expect(next(partner, SQUARE, { certificate: 1 }, 'a text no page has')).toBe('king');
+    describe('one certificate', () => {
+        const waited = Array<string>(10).fill('take-half');
+        test('the other one handed over in this run: to the king', () => {
+            expect(one({}, { ran: ['certificate'] })).toBe('king');
+        });
+        // Finished on it, he would leave the main account stuck for good.
+        test('the other one lost, or given away before a restart: he waits for key and half, then for the king', () => {
+            expect(one({})).toBe('take-half');
+            expect(one({}, { fell: waited.slice(1), failed: 'take-half' })).toBe('take-half');
+            expect(one({}, { fell: waited })).toBe('king');
+            // a page the reader cannot place leaves no stage: the same
+            expect(next(partner, SQUARE, { certificate: 1 }, 'a text no page has')).toBe('take-half');
+            expect(next(partner, SQUARE, { certificate: 1 }, 'a text no page has', { fell: waited })).toBe('king');
+        });
+        test('the main account came: the other half, the Curator, and one of three is handed over', () => {
+            expect(one({ key: 1, phoenixHalf: 1 })).toBe('hq-in');
+            expect(one({ key: 1, phoenixHalf: 1, blackArmHalf: 1 })).toBe('curator');
+            expect(one({ certificate: 3, key: 1 })).toBe('certificate');
+            expect(one({ certificate: 2, key: 1 }, { ran: ['certificate'] })).toBe('king');
+        });
     });
 
     test('the Weaponsmaster is back', () => {

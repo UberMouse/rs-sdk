@@ -58,6 +58,7 @@ export const TRAVEL_KIT: [string, number][] = [
 ];
 export const travelLost: Cond = v => v.inv('Coins') < FARE || v.inv('Law rune') === 0;
 
+export const ARDOUGNE_SOUTH = { x: 2655, z: 3283, radius: 4 };
 export const onKaramja = inBox(2700, 2990, 3100, 3240, 0);
 export const brimhavenDeck = inBox(2770, 2780, 3230, 3238, 1);
 /** The ship from Ardougne: 30 coins. The teleport there needs the scroll from Plague City read; without it he walks. */

@@ -33,7 +33,8 @@ export const HEROES_PARTNER = (() => {
     const PRESENTED = `${PASSED} I presented myself to Grip, who has the key to the treasure room.`;
     const DEPUTY = `${PRESENTED} I can move around the hideout, but now I need Grip's key  to get into the treasure room and get the candlestick. Maybe another player can help me discreetly defeat Grip?`;
     const LOOTED = `${PRESENTED} With the help of a Phoenix Gang member who killed Grip for me, I managed to get a candlestick from the chest in the treasure room of Scarface Pete's mansion. After rewarding the player who assisted me, I should take the Pete's candlestick to Katrine for my master thief's armband.`;
-    return { KATRINE, TO_GRUBOR, LET_IN, TO_GARV, TO_GRIP, DEPUTY, LOOTED };
+    const REWARDED = `${PRESENTED.replace("3) A master thief's armband.", "3) A master thief's armband - I now have one!")} With the help of a Phoenix Gang member who killed Grip for me, I managed to get a candlestick from the chest in the treasure room of Scarface Pete's mansion. I gave Scarface Pete's candlestick to Katrine, and in reward she gave me a master thief's armband.`;
+    return { KATRINE, TO_GRUBOR, LET_IN, TO_GARV, TO_GRIP, DEPUTY, LOOTED, REWARDED };
 })();
 
 /** Shield of Arrav in the Phoenix Gang, the part the plan reads. */

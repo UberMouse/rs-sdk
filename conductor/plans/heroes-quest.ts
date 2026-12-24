@@ -22,6 +22,7 @@ import { PICKAXE } from '@conductor/lib/intents';
 import { isTeleportRune, TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { stageStale } from '@conductor/lib/quest-stage';
 import {
+    ARDOUGNE_SOUTH,
     AT_PARROT,
     brimhavenDeck,
     canCast,
@@ -52,6 +53,8 @@ import {
     down,
     fight,
     fightFirst,
+    bankRoom,
+    cramped,
     fromBank,
     packRoom,
     get,
@@ -213,7 +216,6 @@ const reaches =
 const FOOD = [...FOODS];
 const RUNES = { p: { spells: true as const } };
 const VARROCK_EAST = { x: 3253, z: 3420, radius: 4 };
-const ARDOUGNE_SOUTH = { x: 2655, z: 3283, radius: 4 };
 /** What the Entrana boat lets on board of what the plan carries. */
 const ON_BOARD = [
     'Coins',
@@ -544,6 +546,14 @@ export default questSteps(ID, {
         // --- Brimhaven ---
         stage(
             any(toAlfonse, toCharlie, toGrip, all(gripDead, candlestick.none)),
+            // What the partner gives needs a slot: with the pack full of what other legs left in it, by the bank.
+            cast('back-for-room', 'ardougne', [onKaramja, not(inside), cramped(1)]),
+            bankRoom(
+                1,
+                ARDOUGNE_SOUTH,
+                [...ON_BOARD, 'Fire feather', ...TELEPORT_KIT, BOW, ARROWS, 'Swordfish'],
+                not(onKaramja),
+            ),
             cast('back-for-the-bow', 'ardougne', all(onKaramja, toShoot, not(armedForGrip), bankHasBow)),
             stage(
                 [not(onKaramja), any(not(toShoot), armedForGrip, bankHasBow)],
@@ -583,7 +593,8 @@ export default questSteps(ID, {
                     [gripDead, not(vain)],
                     {
                         skip: patience(CANDLESTICK_TICKS),
-                        counts: r => (r.status === 'done' ? [] : ['no-candlestick']),
+                        // A full pack says nothing of the partner.
+                        counts: r => (r.status === 'done' || r.code === 'pack-full' ? [] : ['no-candlestick']),
                     },
                 ),
                 task(
@@ -593,7 +604,8 @@ export default questSteps(ID, {
                     [any(toCharlie, toGrip, keyAgain), miscKey.none],
                     {
                         skip: patience(KEY_TICKS),
-                        counts: (r, v) => (r.status !== 'done' && gripDead(v) ? ['no-key'] : []),
+                        counts: (r, v) =>
+                            r.status !== 'done' && r.code !== 'pack-full' && gripDead(v) ? ['no-key'] : [],
                     },
                 ),
                 open('kitchen-in', 'Door', [2788, 3188, 1], any(toCharlie, toGrip, again), { on: [2788, 3189, 0] }),
