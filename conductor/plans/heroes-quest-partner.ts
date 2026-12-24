@@ -288,7 +288,7 @@ export default questSteps(ID, {
             KEEP,
             onMainland,
         ),
-        cast('back-for-room', 'ardougne', [onKaramja, forChest, cramped(2)]),
+        cast('back-for-room', 'ardougne', all(onKaramja, forChest, cramped(2))),
         op('off-brimhaven-deck', 'Gangplank', /Cross/, undefined, brimhavenDeck, { on: [2774, 3234, 1] }),
         cast('to-katrine', 'varrock', any(toKatrine, all(looted, candlesticks.is(1), not(inTreasury), not(inMansion)))),
         talk('katrine-start', who('Katrine', [3186, 3385, 4, 0]), toKatrine, {

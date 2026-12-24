@@ -547,7 +547,7 @@ export default questSteps(ID, {
         stage(
             any(toAlfonse, toCharlie, toGrip, all(gripDead, candlestick.none)),
             // What the partner gives needs a slot: with the pack full of what other legs left in it, by the bank.
-            cast('back-for-room', 'ardougne', [onKaramja, not(inside), cramped(1)]),
+            cast('back-for-room', 'ardougne', all(onKaramja, not(inside), cramped(1))),
             bankRoom(
                 1,
                 ARDOUGNE_SOUTH,
