@@ -571,9 +571,12 @@ describe('Slayer with no Law rune', () => {
 
     test('its plan refuses nothing for want of them', () => {
         const plan = planOf(def.legs[legNo('slayer-99')]!)!.def;
-        const v = viewOf(withRunes(startOf('slayer-99'), 'Law rune', 0));
-        const refused = Object.entries(plan.requires!).filter(([, holds]) => !holds(v));
-        expect(refused.map(([need]) => need)).toEqual([]);
+        // the scripted account has no combat level and wears nothing, which is refused with Law runes as well
+        const refused = (laws: number) => {
+            const v = viewOf(withRunes(startOf('slayer-99'), 'Law rune', laws));
+            return Object.entries(plan.requires!).flatMap(([need, holds]) => (holds(v) ? [] : [need]));
+        };
+        expect(refused(0)).toEqual(refused(130));
         expect(JSON.stringify(plan.bankNeeds ?? [])).not.toContain('Law rune');
     });
 });
