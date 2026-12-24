@@ -9,8 +9,10 @@
 // Where the plan stands is what it has done in this run (`did`), what the pack holds, and after a restart the journal.
 import { FOODS } from '@conductor/lib/food';
 import { AXE, exact } from '@conductor/lib/intents';
-import { levelAtLeast } from '@conductor/lib/plan';
-import type { Who } from '@conductor/plans/lib/phases';
+import { findFood } from '@conductor/lib/interrupts';
+import { levelAtLeast, phase, type PlanView } from '@conductor/lib/plan';
+import { fishLeft, healsAfterDeath, toHeal } from '@conductor/plans/lib/after-death';
+import { topUp, type Who, type Withdraw } from '@conductor/plans/lib/phases';
 import { heldId, prayerPoints, seesNpc } from '@conductor/plans/lib/quest-facts';
 import {
     all,
@@ -43,6 +45,7 @@ import {
     posX,
     posZ,
     questSteps,
+    raw,
     ran,
     readJournal,
     rep,
@@ -63,6 +66,7 @@ import {
     written,
 } from '@conductor/plans/lib/quest-steps';
 import { against } from '@conductor/plans/lib/weapon';
+import eatTask from '@conductor/tasks/eat';
 import wait from '@conductor/tasks/wait';
 import combolock from '@conductor/tasks/combolock';
 import locate from '@conductor/tasks/locate';
@@ -127,7 +131,6 @@ const trading = all(merchant.on, not(flowerGiven));
 const talisman = inv("Hunters' talisman");
 const hunting = all(hunter.on, not(hunterDone), not(absorbed), talisman.some);
 const lyreAny = stack(/^(Unstrung lyre|Lyre|Enchanted lyre)$/);
-const vegHeld = all(...VEG);
 const vegGone = all(...VEG.map(x => `!${x}`));
 const rock = inv('Pet rock');
 const ARENA = [2671, 10098, 25, 2] as const;
@@ -135,9 +138,16 @@ const BARE = { skill: 'Strength', allowMaxed: true, respawnWaitTicks: 90, maxLev
 const PROTECT = 'Protect from Melee';
 const MIGHT = 'Ultimate Strength';
 const AIM = 'Incredible Reflexes';
-/** Hitpoints under which Koschei's first three forms are fought behind the prayer. */
-const GUARDED = 46;
-const hp = tally(v => v.hp.current);
+/**
+ * Hitpoints under which Koschei's first three forms are fought behind the prayer: two of his hits over half of what the bot
+ * has, where the low-HP guard takes a bot without food out of the arena.
+ */
+const guardedAt = (v: PlanView) => Math.floor(v.hp.max / 2) + 8;
+const guarded: Cond = v => v.hp.current < guardedAt(v);
+/** Too few to stand at the guard's line for the length of the fight. */
+const weak: Cond = v => v.hp.current < Math.floor(v.hp.max / 2) + 3;
+const hurt: Cond = v => v.hp.current < v.hp.max * 0.9;
+const fed = tally(v => v.held(FOOD));
 /** The fourth form, which cannot be beaten, says so as it comes. */
 const lastForm = said(/hold back no longer/i);
 /** The fourth form fights: its hitpoints show. */
@@ -190,7 +200,17 @@ const afterLid = total(lid, sealed, iceKey, seerKey).some;
 // The water leg is finished once the vase exists (or anything after it).
 const waterDone = total(vase, vaseWater, sealed, iceKey, seerKey).some;
 const dry = not(waterDone);
-const wantEast = any(seerKey.some, all(disk.ge(2), lid.none));
+/**
+ * A head whose disk is in the mural says so: a restart does not know, and a disk put in is not given again. The first one put
+ * in counts as the unicorn's (viking_peer.rs2).
+ */
+const redSet = said(/hole in this unicorn head/i);
+const woodSet = said(/hole in this bull head/i);
+const muralFull = all(redSet, woodSet);
+const wantEast = any(
+    seerKey.some,
+    all(lid.none, not(afterLid), any(disk.ge(2), muralFull, all(disk.some, any(redSet, woodSet)))),
+);
 /** The mural is used from (2634,3663), the west end of the east room. */
 const east0 = all(house(0), posX.ge(2634));
 // A visible loc at that tile that offers Open and nothing else of an opened one (Search, Shut, Close): a closed
@@ -261,7 +281,48 @@ const PORTALS: [step: string, x: number, z: number, fromX: number, fromZ: number
 
 /** Every trial but Peer's and Thorvald's is over: the pack may go to the bank. */
 const packSpent = all(flowerGiven, hunterDone, bardDone, contestDone);
-const beforeLyre = all(bard.on, not(bardDone), lyreAny.none, not(any('Golden fleece', 'Golden wool')));
+const noFleece = not(any('Golden fleece', 'Golden wool'));
+/** The rock went into the stew and Lalli has not been asked for the fleece since. */
+const stewReady: Cond = v => v.timesDone('stew-rock') > v.timesDone('olaf-fleece');
+const askedLalli = total(did('olaf-lalli'), did('olaf-fleece')).some;
+/** In the stew, as far as this run knows; what an earlier one put in only Lalli knows, by giving the fleece. */
+const stewed = (veg: string) => did(`stew-${veg.toLowerCase()}`).some;
+const vegReady = all(...VEG.map(x => any(x, stewed(x))));
+
+// ---- what the unfinished trials still take, item by item: after a restart or a death it is fetched again ----
+const LOW_KEG = 'Low alcohol keg';
+const KEG = 'Keg of beer';
+/** Manni saw it: nothing burns in the pipe. A restart does not know, and the swap itself tells. */
+const caught = all(said(/Thinking of cheating my test|find some way to distract/i), did('keg-pipe').none);
+/** The keg swapped in this run is drunk: the vote is a few ticks behind it. */
+const drunk = all(did('keg-swap').some, total(did('keg-drink'), did('keg-drink-later')).some, `!${KEG}`);
+const kegAhead = all(not(contestDone), not(drunk), not(just('keg-drink', 'keg-drink-later')), any(LOW_KEG, `!${KEG}`));
+const bangAhead = all(
+    kegAhead,
+    did('keg-pipe').none,
+    '!Lit strange object',
+    any(`!${LOW_KEG}`, caught, 'Strange object', 'Beer'),
+);
+const lyreAhead = all(not(bardDone), lyreAny.none);
+const stewAhead = all(
+    not(bardDone),
+    noFleece,
+    not(any('Lyre', 'Enchanted lyre')),
+    any(lyreAny.none, all(rock.none, askedLalli, not(stewReady))),
+);
+const SUPPLIES: [what: Withdraw | Withdraw[], lacks: Cond][] = [
+    [topUp('Coins', 5300), all(not(flowerGiven), not(goods), inv('Coins').lt(5000))],
+    [topUp('Coins', 300), all(kegAhead, `!${LOW_KEG}`, inv('Coins').lt(250))],
+    [one('Tinderbox'), all(bangAhead, '!Tinderbox')],
+    [one('Beer'), all(bangAhead, '!Strange object', '!Beer')],
+    [one('Knife'), all(lyreAhead, '!Knife')],
+    [AXE, all(lyreAhead, '!Branch', v => v.held(AXE) === 0)],
+    [one('Raw shark'), all(not(bardDone), '!Enchanted lyre', '!Raw shark')],
+    ...VEG.map((x): [Withdraw[], Cond] => [one(x), all(stewAhead, `!${x}`, not(stewed(x)))]),
+    [WEAPON, all(not(hunterDone), not(absorbed), v => v.held(WEAPON) === 0)],
+];
+const lacking = (v: PlanView) => SUPPLIES.flatMap(([what, lacks]) => (lacks(v) ? what : []));
+const beforeLyre = all(bard.on, not(bardDone), lyreAny.none);
 
 export default questSteps(ID, {
     name: 'fremennik-trials',
@@ -269,6 +330,7 @@ export default questSteps(ID, {
         "The Fremennik Trials in one round from the Seers' bank: starts and Sigmund's asking, forest and Draugen, trades back, lyre and keg by Seers, stage and contest, then Peer's house and Koschei.",
     fails: { retry: 4 },
     maxIdlePhases: 14,
+    healAtBank: healsAfterDeath([fishLeft(10, 3)]),
     requires: {
         ...levelAtLeast('woodcutting', 40),
         ...levelAtLeast('crafting', 40),
@@ -294,6 +356,7 @@ export default questSteps(ID, {
         ...Object.fromEntries(SWAPS.map(([name, , gives]) => [name, gives])),
     },
     steps: [
+        raw(toHeal),
         readJournal(ID, 'brundt-start'),
         // The walker cannot plan from an upper floor: climb down the wheel house's ladder first.
         down('seers-down', [2715, 3470, 1, 1], [floor(1), within(2712, 3471, 8, 1), '!Golden fleece']),
@@ -301,24 +364,21 @@ export default questSteps(ID, {
         bank(
             'kit',
             SEERS_BANK,
-            {
-                keep: [],
-                take: [
-                    { item: 'Coins', count: 5300 },
-                    ...one('Tinderbox', 'Beer', 'Knife', 'Raw shark', ...VEG),
-                    AXE,
-                    WEAPON,
-                    { fill: FOOD, count: 3 },
-                ],
-            },
-            [
-                did('kit').none,
-                not(peerStarted),
-                any(
-                    all(not(begun(ID)), any(...VEG.map(x => `!${x}`), '!Raw shark', '!Beer')),
-                    all(begun(ID), not(bardDone), lyreAny.none, '!Knife'),
-                ),
-            ],
+            v =>
+                begun(ID)(v)
+                    ? { take: [...lacking(v), ...(fed.none(v) ? [{ fill: FOOD, count: 3 }] : [])] }
+                    : {
+                          keep: [],
+                          take: [
+                              { item: 'Coins', count: 5300 },
+                              ...one('Tinderbox', 'Beer', 'Knife', 'Raw shark', ...VEG),
+                              AXE,
+                              WEAPON,
+                              { fill: FOOD, count: 3 },
+                          ],
+                      },
+            // Again for what a restart finds missing, but not for ever: a bank short of it fails the visit.
+            [did('kit').lt(4), not(peerStarted), not(inMaze), v => lacking(v).length > 0],
             { retry: 3 },
         ),
         wieldBest('wield', WEAPON, [not(peerStarted)], { retry: 2 }),
@@ -456,24 +516,34 @@ export default questSteps(ID, {
             [begun(ID), bard.on, not(bardDone)],
             op('olaf-branch', 'Swaying tree', 'Cut-branch', [2738, 3638, 3], [beforeLyre, '!Branch']),
             mix('olaf-craft', 'Knife', 'Branch', 'Unstrung lyre', 'Branch'),
-            talk('olaf-lalli', lalli, ['Unstrung lyre', vegHeld, rock.none, did('olaf-lalli').none], {
-                ch: ['Other human'],
+            // After a restart the stew may be made: then she gives the fleece at once, and asks nothing.
+            talk('olaf-lalli', lalli, ['Unstrung lyre', noFleece, rock.none, did('olaf-lalli').none, not(stewReady)], {
+                ch: [{ maybe: 'Other human' }],
             }),
         ),
+        // A talisman lost, bound or not, Sigli gives anew (viking_hunter.rs2).
+        ...begin('sigli-again', sigli, [], [hunter.on, not(hunterDone), not(absorbed), talisman.none]),
         // ---- back in town: Sigli's vote beside Askeladden, the rock and the note, the trades round ----
         talk('sigli-finish', sigli, [hunter.on, not(hunterDone), absorbed, trading], {
             ch: ['becoming a Fremennik'],
             skip: 4,
         }),
         talk('sigli-finish-later', sigli, [hunter.on, not(hunterDone), absorbed, not(trading)], { skip: 4 }),
-        talk('olaf-rock', askeladden, [bard.on, not(bardDone), 'Unstrung lyre', vegHeld, rock.none, trading], {
-            ch: ['becoming a Fremennik'],
-        }),
+        talk(
+            'olaf-rock',
+            askeladden,
+            [bard.on, not(bardDone), 'Unstrung lyre', noFleece, vegReady, not(stewReady), rock.none, trading],
+            {
+                ch: ['becoming a Fremennik'],
+            },
+        ),
         talk('olaf-rock-later', askeladden, [
             bard.on,
             not(bardDone),
             'Unstrung lyre',
-            vegHeld,
+            noFleece,
+            vegReady,
+            not(stewReady),
             rock.none,
             not(trading),
         ]),
@@ -487,7 +557,9 @@ export default questSteps(ID, {
             [bard.on, not(bardDone)],
             ...VEG.map(x => use(`stew-${x.toLowerCase()}`, x, "Lalli's Stew", [2771, 3623, 2], [rock.some, x])),
             use('stew-rock', 'Pet rock', "Lalli's Stew", [2771, 3623, 2], [rock.some, vegGone]),
-            talk('olaf-fleece', lalli, ['Unstrung lyre', vegGone, rock.none, '!Golden fleece', '!Golden wool']),
+            talk('olaf-fleece', lalli, ['Unstrung lyre', stewReady, rock.none, noFleece], {
+                ch: [{ maybe: 'Other human' }],
+            }),
             use('olaf-spin', 'Golden fleece', 'Spinning wheel', [2712, 3471, 1, 1], 'Golden fleece'),
             mix('olaf-string', 'Golden wool', 'Unstrung lyre', 'Lyre', ['Golden wool', 'Unstrung lyre']),
         ),
@@ -511,7 +583,7 @@ export default questSteps(ID, {
             }),
             op('keg-pipe', 'Pipe', 'Put-inside', [2662, 3674], 'Lit strange object', { retry: 3 }),
             get('keg-beer', [2660, 3676, 3], [{ item: 'Keg of beer', count: 1 }], ['Low alcohol keg', '!Keg of beer']),
-            mix('keg-swap', 'Low alcohol keg', 'Keg of beer', undefined, ['Keg of beer', 'Low alcohol keg'], {
+            mix('keg-swap', LOW_KEG, KEG, undefined, [KEG, LOW_KEG, not(caught)], {
                 at: [2660, 3677],
             }),
             // They drink for some 25 ticks, the keg in the pack to the end: his talk is not begun again meanwhile.
@@ -532,7 +604,7 @@ export default questSteps(ID, {
             'olaf-door',
             'Door',
             [2668, 3683],
-            ['Enchanted lyre', not(bardDone), not(inBox(2655, 2666, 3680, 3686, 0))],
+            ['Enchanted lyre', not(bardDone), not(just('olaf-door')), not(inBox(2655, 2666, 3680, 3686, 0))],
             { on: [2667, 3683], skip: 6 },
         ),
         item('olaf-play', 'Enchanted lyre', 'Play', ['Enchanted lyre', not(bardDone)], {
@@ -545,20 +617,12 @@ export default questSteps(ID, {
         talk(
             'peer-bank',
             peer,
-            [
-                peerStarted,
-                any(not(peerDone), not(warrior.on)),
-                burdened,
-                not(house(0)),
-                not(upstairs),
-                not(inArena),
-                not(koscheiDone),
-            ],
+            [peerStarted, not(peerDone), burdened, not(house(0)), not(upstairs), not(inArena), not(koscheiDone)],
             { ch: ['^Yes$'] },
         ),
         open('peer-exit', 'Door', [2636, 3665], [seerKey.some, floor(0)], { on: [2636, 3667] }),
-        use2('peer-melt', 'Frozen key', 'Cooking range', [2629, 3663, 2630, 3663], iceKey.some),
-        use2('peer-freeze', 'Sealed vase', 'Frozen table', [2638, 3665, 2638, 3664], sealed.some),
+        use2('peer-melt', 'Frozen key', 'Cooking range', [2629, 3663, 2630, 3663], [iceKey.some, upstairs]),
+        use2('peer-freeze', 'Sealed vase', 'Frozen table', [2638, 3665, 2638, 3664], [sealed.some, upstairs]),
         mix('peer-seal', 'Vase lid', 'Vase of water', undefined, [lid.some, vaseWater.some]),
         use2('peer-vase-water', 'Vase', 'Tap', [2629, 3661, 2630, 3661], [vase.some, upstairs]),
         use2('peer-scales', '4/5ths full bucket', 'Chest', [2632, 3665, 2632, 3664], [bucket4.some, dry, upstairs]),
@@ -571,7 +635,7 @@ export default questSteps(ID, {
             [emptyBucket.some, jug2.some, dry, upstairs],
         ),
         mix('peer-pour-2', '2/5ths full bucket', 'Empty jug', undefined, [bucket2.some, emptyJug.some, dry]),
-        use2('peer-drain', 'Full jug', 'Drain', [2629, 3662, 2630, 3662], [fullJug.some, bucket2.some, upstairs]),
+        use2('peer-drain', 'Full jug', 'Drain', [2629, 3662, 2630, 3662], [fullJug.some, bucket4.none, dry, upstairs]),
         mix('peer-pour-1', 'Full bucket', 'Empty jug', undefined, [fullBucket.some, emptyJug.some, dry]),
         use2(
             'peer-fill-1',
@@ -618,21 +682,21 @@ export default questSteps(ID, {
                 'Bookcase',
                 'Search',
                 [2634, 3665, 2634, 3664],
-                [wood.some, herring.none, goop.none, disk.is(1), not(afterLid)],
+                [wood.some, herring.none, goop.none, not(afterLid)],
             ),
             op2(
                 'peer-bull',
                 "Bull's head",
                 'Study',
                 [2634, 3660, 2634, 3661],
-                [disk.is(1), wood.none, herring.none, goop.none, not(afterLid)],
+                [any(all(disk.is(1), not(redSet)), all(disk.none, redSet)), not(woodSet), wood.none, not(afterLid)],
             ),
             op2(
                 'peer-unicorn',
                 "Unicorn's head",
                 'Study',
                 [2632, 3660, 2632, 3661],
-                [total(disk, wood, herring, goop).none, not(afterLid)],
+                [disk.none, not(redSet), not(afterLid)],
             ),
             op2(
                 'peer-down',
@@ -648,8 +712,24 @@ export default questSteps(ID, {
             on: [2634, 3663],
             retry: 6,
         }),
-        up('peer-east-up', [2636, 3664], [east0, lid.some, seerKey.none], { on: [2636, 3663] }),
+        // Both disks in it, the lid lost: it is in the mural again.
+        op(
+            'peer-lid',
+            'Abstract mural',
+            'Study',
+            [2635, 3664],
+            [east0, disk.none, lid.none, not(afterLid), not(just('peer-lid'))],
+            { on: [2634, 3663], skip: 4 },
+        ),
+        up('peer-east-up', [2636, 3664], [east0, any(lid.some, disk.none), seerKey.none], { on: [2636, 3663] }),
         up('peer-up', [2631, 3664], [house(0), posX.lt(2634), seerKey.none], { on: [2631, 3663] }),
+        // Dead between his deposit and his house: with nothing to bank, nothing else leads back to the door.
+        go(
+            'peer-back',
+            [2632, 3669],
+            [packed.none, not(burdened), peerStarted, not(peerDone), floor(0), not(house(0)), not(nearPeerDoor)],
+            { tol: 1 },
+        ),
         open(
             'peer-enter',
             'Door',
@@ -675,6 +755,24 @@ export default questSteps(ID, {
                 warrior.on,
                 // Left over from the goop: eaten below, it would put off the loss by some 15 ticks.
                 drop('koschei-herring', [HERRING], [floor(0), not(koscheiDone), HERRING], { skip: 2 }),
+                // Hurt past fighting: fish from Seers, eaten there, and Peer keeps what is left. Food in the arena would put off the loss.
+                bank('koschei-food', SEERS_BANK, { take: [{ fill: FOOD, count: 5 }] }, [
+                    floor(0),
+                    not(koscheiDone),
+                    weak,
+                    fed.none,
+                ]),
+                raw(
+                    phase(eatTask, (v: PlanView) => ({ food: findFood(v.state)?.name ?? 'none', to: 0.9 }), {
+                        name: 'koschei-eat',
+                        when: all(peerDone, warrior.on, floor(0), not(koscheiDone), hurt, fed.some),
+                        onFail: 'continue',
+                        maxFails: 2,
+                    }),
+                ),
+                talk('peer-bank-later', peer, [burdened, floor(0), not(koscheiDone)], {
+                    ch: ['depositing your equipment', '^Bank your equipment'],
+                }),
                 // Begun again after a fight that drained it: the altar of Seers, for the three forms are fought behind the prayer.
                 op(
                     'koschei-pray',
@@ -695,20 +793,20 @@ export default questSteps(ID, {
                         forms,
                         any(
                             all(not(seesNpc(KOSCHEI)), v => v.lastFailed(...KOSCHEI_FIGHTS)),
-                            all(prayerPoints.none, not(lastForm), hp.lt(GUARDED)),
+                            all(prayerPoints.none, not(lastForm), guarded),
                         ),
                     ],
                     { skip: 6 },
                 ),
                 // The fourth form cannot be beaten: its last blow is no death and wins the trial. It hits for at most 1 a tick, so
-                // what the first three take off the bot is time saved: they are fought unguarded down to GUARDED, the low-HP guard's
+                // what the first three take off the bot is time saved: they are fought unguarded down to `guardedAt`, the low-HP guard's
                 // line being half of what the bot has. The end of the third drains the prayer; then there is only the loss to wait for.
-                fight('koschei-fight', KOSCHEI, ARENA, [forms, any(prayerPoints.some, not(lastForm)), hp.ge(GUARDED)], {
-                    until: v => v.hp.current < GUARDED,
+                fight('koschei-fight', KOSCHEI, ARENA, [forms, any(prayerPoints.some, not(lastForm)), not(guarded)], {
+                    until: guarded,
                     skip: 12,
                     p: { ...BARE, prayers: [MIGHT, AIM], flick: MIGHT },
                 }),
-                fight('koschei-guarded', KOSCHEI, ARENA, [forms, prayerPoints.some, hp.lt(GUARDED)], {
+                fight('koschei-guarded', KOSCHEI, ARENA, [forms, prayerPoints.some, guarded], {
                     skip: 12,
                     p: { ...BARE, prayers: [PROTECT, MIGHT], flick: PROTECT },
                 }),

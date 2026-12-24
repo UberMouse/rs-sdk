@@ -35,6 +35,8 @@ const KIT = {
     Cabbage: 1,
     'Rune axe': 1,
 };
+/** What is still to come once the vegetables are in the stew. */
+const LATE = { Coins: 300, Tinderbox: 1, Beer: 1, 'Raw shark': 1 };
 const TALISMAN = "Hunters' talisman";
 const next = (r: Omit<Resumed, 'quest'>) => resumed(fremennik, { quest: 'viking', worn: ['Rune scimitar'], ...r });
 
@@ -102,14 +104,14 @@ describe('fremennik-trials begun again', () => {
         [
             'the rock left for the stew',
             LALLI,
-            { Coins: 300, 'Unstrung lyre': 1, 'Pet rock': 1 },
+            { ...LATE, 'Unstrung lyre': 1, 'Pet rock': 1 },
             `${NAV} ${MERCHANT_WON} ${HUNTER_WON} ${REVELLER} ${BARD}`,
             'stew-rock',
         ],
         [
             'the fleece',
             { x: 2712, z: 3471, level: 1 },
-            { 'Unstrung lyre': 1, 'Golden fleece': 1 },
+            { ...LATE, 'Unstrung lyre': 1, 'Golden fleece': 1 },
             `${NAV} ${MERCHANT_WON} ${HUNTER_WON} ${REVELLER} ${BARD}`,
             'olaf-spin',
         ],

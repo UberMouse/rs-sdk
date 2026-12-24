@@ -707,8 +707,13 @@ export const buy = (
     extra?: Parameters<typeof buyPhase>[6],
 ): Step => st(w, o, (_, when, opts) => buyPhase(name, npc, atShop, wares, when, opts, extra));
 /** Bank at `area` (the nearest bank when undefined): keep and take as `bankAt` takes them. */
-export const bank = (name: string, area: Parameters<typeof bankAt>[1], spec: BankSpec, w?: If | O, o?: O): Step =>
-    st(w, o, (_, when, opts) => bankAt(name, area, spec, when, opts));
+export const bank = (
+    name: string,
+    area: Parameters<typeof bankAt>[1],
+    spec: Parameters<typeof bankAt>[2],
+    w?: If | O,
+    o?: O,
+): Step => st(w, o, (_, when, opts) => bankAt(name, area, spec, when, opts));
 
 /** The phase `refit` adds: a constant, for the reason JOURNAL_READ is one. */
 const REFIT = 'refit';
