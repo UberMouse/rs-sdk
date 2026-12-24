@@ -48,7 +48,7 @@ export function pickPiece(s: BotWorldState, current: { x: number; z: number } | 
 const xpOf = (s: BotWorldState) => findSkill(s, 'Crafting')?.experience ?? 0;
 const levelOf = (s: BotWorldState) => findSkill(s, 'Crafting')?.baseLevel ?? 0;
 
-export type RepairResult =
+type RepairResult =
     | { ok: true; ended: 'piece' | 'interrupted' | 'spell'; xpGained: number }
     | Failure<'pool-empty' | 'refused' | 'cant-reach' | 'send-failed' | 'quiet'>;
 

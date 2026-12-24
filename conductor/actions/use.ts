@@ -15,9 +15,7 @@ const NEVER_WALKS = false;
 /** bot.useItemOnLoc's default 10s wait for evidence of the use, in ticks. */
 export const USE_WAIT_TICKS = Math.ceil(10_000 / TICK_MS);
 
-export type UseResult =
-    | { ok: true }
-    | Failure<'cant-reach' | 'nothing-happened' | 'refused' | 'send-failed' | 'timeout'>;
+type UseResult = { ok: true } | Failure<'cant-reach' | 'nothing-happened' | 'refused' | 'send-failed' | 'timeout'>;
 
 /** The pack's contents as one comparable string. */
 export const inventorySignature = (s: BotWorldState) => s.inventory.map(i => `${i.slot}:${i.id}:${i.count}`).join(',');
@@ -126,7 +124,7 @@ export function* useItemOnLoc(
 /** Ticks in a row with no item converted before `useEachOnLoc` gives up: longer than one cook. */
 export const USE_EACH_STALL_TICKS = 8;
 
-export type UseEachResult = { ok: true } | Failure<'cant-reach' | 'timeout'>;
+type UseEachResult = { ok: true } | Failure<'cant-reach' | 'timeout'>;
 
 /**
  * Not ported: no upstream method; closest is useItemOnLoc.

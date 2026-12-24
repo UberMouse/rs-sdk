@@ -69,7 +69,7 @@ export interface Obstacle {
 }
 
 /** A course whose laps stay inside a closed compound, apart from the way in: a run leaves by `exit` before it ends. */
-export interface Compound {
+interface Compound {
     inside: (p: Spot) => boolean;
     /** `inside`, or the pit under it, whose only way out leads back inside. */
     holds: (p: Spot) => boolean;

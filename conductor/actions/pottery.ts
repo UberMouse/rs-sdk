@@ -48,7 +48,7 @@ const SOFTENED = /soft workable clay/i;
 
 const xpOf = (s: BotWorldState) => findSkill(s, 'Crafting')?.experience ?? 0;
 
-export type SoftenResult = { ok: true } | Failure<'no-clay' | 'no-water' | 'send-failed' | 'timeout'>;
+type SoftenResult = { ok: true } | Failure<'no-clay' | 'no-water' | 'send-failed' | 'timeout'>;
 
 /** Uses a clay on a jug, bowl or bucket of water: one soft clay (the water container comes back empty). */
 export function* soften(ctx: ActionContext): Op<SoftenResult> {
@@ -72,7 +72,7 @@ export function* soften(ctx: ActionContext): Op<SoftenResult> {
     return { ok: true };
 }
 
-export type ShapeResult =
+type ShapeResult =
     | { ok: true; xpGained: number }
     | Failure<
           | 'no-clay'
@@ -112,7 +112,7 @@ export function* shape(ctx: ActionContext, wheel: NearbyLoc, product: PotteryPro
     return r.ok ? { ok: true, xpGained: r.xpGained } : r;
 }
 
-export type FireResult =
+type FireResult =
     | { ok: true; cracked: boolean; xpGained: number }
     | Failure<'no-unfired' | 'cant-reach' | 'not-allowed' | 'send-failed' | 'timeout'>;
 

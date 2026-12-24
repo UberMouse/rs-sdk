@@ -32,7 +32,7 @@ export const bankStopTicks = (waits: number): number =>
 export const FETCH_HOP_TICKS = bankStopTicks(TRANSFER_ATTEMPTS) + CAST_CLICKS + TELEPORT_WAIT_TICKS;
 
 export type BankStop = Extract<Hop, { kind: 'bank' }>;
-export type SpellCast = Extract<Hop, { kind: 'spell' }>;
+type SpellCast = Extract<Hop, { kind: 'spell' }>;
 
 /** The cast a bank stop takes the runes for (fetchWay), or undefined: a stop for what a crossing needs (planWay). */
 export function castAfter(hops: readonly Hop[] | undefined, stop: Hop): SpellCast | undefined {

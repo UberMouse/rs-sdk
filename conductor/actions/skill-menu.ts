@@ -15,7 +15,7 @@ import { trySend } from './send';
 /** Ticks a closeModal gets to take the menu away. */
 export const MENU_CLOSE_TICKS = 5;
 
-export type SkillMenuSpec<R extends string> = {
+type SkillMenuSpec<R extends string> = {
     /** The skill whose XP (and base level) the op watches. */
     skill: string;
     /** "<name> menu" labels the wait for the menu, and "No <name> product matched" a missing product. */
@@ -46,7 +46,7 @@ export type SkillMenuSpec<R extends string> = {
     batch?: { input: RegExp; target: number; label: string; stallTicks: number };
 };
 
-export type SkillMenuResult<R extends string> =
+type SkillMenuResult<R extends string> =
     | { ok: true; xpGained: number; chosen: string; state: BotWorldState }
     | Failure<R | 'no-menu' | 'no-product' | 'send-failed' | 'timeout'>;
 

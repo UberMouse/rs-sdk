@@ -163,7 +163,7 @@ export const DISMISS_MAX_ACTIONS = 10;
 /** bot.dismissBlockingUI's 2s wait after each click or close, in ticks. */
 export const DISMISS_WAIT_TICKS = Math.ceil(2000 / TICK_MS);
 
-export type DismissResult = { ok: true; actions: number } | Failure<'choice' | 'stuck' | 'send-failed'>;
+type DismissResult = { ok: true; actions: number } | Failure<'choice' | 'stuck' | 'send-failed'>;
 
 const optionTexts = (d: DialogState) => d.options.map(o => o.text).join(' | ');
 

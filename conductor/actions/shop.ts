@@ -57,10 +57,10 @@ export const SHOP_DEADLINE_TICKS = Math.ceil(SHOP_ACTION_DEADLINE_MS / TICK_MS);
 
 const CANT_SELL = /can't sell this item/i;
 
-export type OpenShopResult =
+type OpenShopResult =
     | { ok: true; message: string }
     | Failure<'npc-not-found' | 'owner-robbed' | 'no-trade-option' | 'cant-reach' | 'send-failed' | 'timeout'>;
-export type CloseShopResult = CloseModalResult;
+type CloseShopResult = CloseModalResult;
 
 type TradeFailure = 'invalid-amount' | 'shop-not-open' | 'item-not-found' | 'partial-fill' | 'send-failed' | 'timeout';
 export type BuyResult =
@@ -68,7 +68,7 @@ export type BuyResult =
     | (Failure<TradeFailure | 'out-of-stock' | 'no-inventory-space' | BuyRefusal['reason']> & {
           amountBought: number;
       });
-export type SellResult =
+type SellResult =
     | { ok: true; amountSold: number; message: string }
     | (Failure<TradeFailure | 'rejected'> & { amountSold: number });
 
@@ -79,7 +79,7 @@ export const robbedText = (owner: string) => `${owner} remembers a theft from hi
 const targetLabel = (target: RegExp | string | { name: string }) =>
     typeof target === 'string' || target instanceof RegExp ? String(target) : target.name;
 
-export const offersTrade = (n: NearbyNpc) => n.optionsWithIndex.some(o => /trade/i.test(o.text));
+const offersTrade = (n: NearbyNpc) => n.optionsWithIndex.some(o => /trade/i.test(o.text));
 
 /** Reachable NPCs first (`reachable` unknown counts as reachable), then nearest. */
 const byReachThenDistance = (a: NearbyNpc, b: NearbyNpc) =>
@@ -175,7 +175,7 @@ export function* closeShop(ctx: ActionContext, waitTicks = CLOSE_SHOP_WAIT_TICKS
     };
 }
 
-export type WithShopResult<T> = WithModalResult<T, Extract<OpenShopResult, { ok: false }>>;
+type WithShopResult<T> = WithModalResult<T, Extract<OpenShopResult, { ok: false }>>;
 
 /** The shop `target` keeps (see openShop) as withModal opens and closes it. */
 const shopModal = (
@@ -226,7 +226,7 @@ export interface Order {
     amount: number;
 }
 
-export interface BuyOptions {
+interface BuyOptions {
     /**
      * Close the shop behind the last packet, in the same tick, and confirm with it shut. `target` and `trade` are withShop's, to
      * open it again should something be missing.

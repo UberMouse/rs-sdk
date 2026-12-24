@@ -16,7 +16,7 @@ import { trySendTo } from './send';
 /** bot.castSpell's default 3s wait for the cast's XP or the server's refusal, in ticks. */
 export const CAST_WAIT_TICKS = Math.ceil(3000 / TICK_MS);
 /** Ticks the server holds the next cast back after one (%action_delay = map_clock + 5). */
-export const CAST_DELAY_TICKS = 5;
+const CAST_DELAY_TICKS = 5;
 /**
  * Ticks after the cast's XP shows before the next is sent: it then reaches the server on the first tick that may cast.
  * One sent earlier is queued by the server (player_magic.rs2 pvm_combat_spell_checks) and gains nothing, while the

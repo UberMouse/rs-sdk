@@ -27,11 +27,11 @@ const BREW_TOO_LOW = /need (a )?herblore level|need level \d+ herblore/i;
 const MEMBERS = /members'? (world|server)/i;
 const NOT_SURE = /not sure what|shouldn't mix/i;
 
-export type CleanResult =
+type CleanResult =
     | { ok: true; xpGained: number }
     | Failure<'no-option' | 'level-too-low' | 'members' | 'send-failed' | 'timeout'>;
 
-export type BrewResult =
+type BrewResult =
     | { ok: true; xpGained: number }
     | Failure<'level-too-low' | 'members' | 'nothing-happened' | 'send-failed' | 'timeout'>;
 

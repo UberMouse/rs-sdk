@@ -55,11 +55,9 @@ const CLICK_TICKS = 1 + PAGE_WAIT_TICKS;
 /** The worst case of a whole conversation, in ticks, for a step that reserves it. */
 export const CONVERSE_MAX_TICKS = MAX_CLICKS * CLICK_TICKS;
 
-export type StartTalkResult =
-    | { ok: true }
-    | Failure<'no-option' | 'send-failed' | 'cant-reach' | 'target-gone' | 'timeout'>;
+type StartTalkResult = { ok: true } | Failure<'no-option' | 'send-failed' | 'cant-reach' | 'target-gone' | 'timeout'>;
 
-export type ConverseResult =
+type ConverseResult =
     | { ok: true; answered: number }
     | Failure<'missing-option' | 'unexpected-choice' | 'closed-early' | 'send-failed' | 'stuck'>;
 

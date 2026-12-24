@@ -40,9 +40,9 @@ export const SMITH_DELAY_TICKS = 3;
 export const SMITH_QUANTITIES = [1, 5, 10] as const;
 export type SmithQuantity = (typeof SMITH_QUANTITIES)[number];
 /** Ticks from one product of a batch to the next (smithing_anvil's p_delay(1) and p_delay(2): 2 + 3). */
-export const SMITH_PRODUCT_TICKS = 5;
+const SMITH_PRODUCT_TICKS = 5;
 /** Slack ticks added to each product of a batch's wait. */
-export const SMITH_PRODUCT_SLACK_TICKS = 1;
+const SMITH_PRODUCT_SLACK_TICKS = 1;
 /**
  * The longest wait for the products after a batch's first.
  * Each remaining product takes its ticks plus the slack; the trailing term is the last product's own ticks.

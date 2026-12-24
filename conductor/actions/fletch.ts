@@ -20,7 +20,7 @@ export const FLETCH_MAKE_TICKS = 30;
  */
 export const FLETCH_STALL_TICKS = 6;
 /** Logs per click the make menu offers: its Make 1 (the product's own button), Make 5 and Make 10. */
-export type FletchBatch = 1 | 5 | 10;
+type FletchBatch = 1 | 5 | 10;
 
 const KNIFE = /^knife$/i;
 /** Upstream's game-message check, and this game's level box ("You need a Fletching level of at least 5 ..."). */

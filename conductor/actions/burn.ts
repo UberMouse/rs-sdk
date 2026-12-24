@@ -14,7 +14,7 @@ const TINDERBOX = /^tinderbox$/i;
 const REFUSED = /can't light a fire|you need to move|can't do that here/i;
 const TOO_LOW = /need a firemaking level/i;
 
-export type BurnResult =
+type BurnResult =
     | { ok: true; xpGained: number }
     | Failure<'no-tinderbox' | 'no-logs' | 'cant-light-here' | 'level-too-low' | 'send-failed' | 'timeout'>;
 

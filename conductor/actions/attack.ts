@@ -17,7 +17,7 @@ export const ATTACK_OPTION = /attack/i;
  * within the last 8 ticks, and until that is dead or gone the server takes no other target. `others-fight` is another
  * player's: he hit the NPC, or it him, within the last 8 ticks.
  */
-export const UNDER_ATTACK = /already under attack/i;
+const UNDER_ATTACK = /already under attack/i;
 export const OTHERS_FIGHT = /someone else is (already )?fighting/i;
 /** Ticks after a hit that its fight locks the server's single-way combat. */
 export const COMBAT_LOCK_TICKS = 8;

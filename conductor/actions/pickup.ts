@@ -17,7 +17,7 @@ export const PICKUP_GRACE_TICKS = Math.ceil(1500 / TICK_MS);
 
 const NO_CAST = /do not have enough|don't have enough|magic level is not high enough/i;
 /** The spell's component id (server/content/pack/interface.pack `magic:telekinetic_grab`). */
-export const TELEKINETIC_GRAB = 1168;
+const TELEKINETIC_GRAB = 1168;
 
 export type PickupResult =
     | { ok: true }

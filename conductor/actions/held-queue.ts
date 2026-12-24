@@ -74,12 +74,12 @@ export const HELD_PER_ROUND = 2;
  * five a tick, so it reads five a tick in order and the rest wait their turn: 14 potions in three ticks. In combat a
  * round is PACKETS_A_TICK, so a guard's eat, prayer or walk waits at most a tick behind it.
  */
-export const HELD_STANDING_PER_ROUND = 28;
+const HELD_STANDING_PER_ROUND = 28;
 /**
  * Ticks the inventory gets to show the last sends before they count as missed: the server handles them on its next
  * tick, and the state shows that then or a tick later (lib/state-lag.ts).
  */
-export const HELD_LAND_TICKS = 3;
+const HELD_LAND_TICKS = 3;
 /** Rounds of sends in a row that changed nothing after which the queue stops: the game is refusing them. */
 export const HELD_MISS_LIMIT = 3;
 /**
@@ -115,7 +115,7 @@ export function castMeetsEdge(from: Tile, at: Tile, to: Tile, hold: number): boo
 type Tile = { x: number; z: number };
 
 /** The walk's leg a step is on. */
-export interface HeldLeg {
+interface HeldLeg {
     /** The tile clicked, where the bot is and where it was a tick ago. */
     to: Tile;
     at: Tile;

@@ -24,13 +24,13 @@ export const SELLER = /^kebab seller$/i;
 /** `multi2:com_2`, "Yes please." (content/pack/interface.pack); learnt from the choice itself if it is another. */
 export const YES_COMPONENT = 2462;
 /** Ticks a purchase's clicks get to show their kebab before they count as lost: all are read within two. */
-export const CONFIRM_TICKS = 5;
+const CONFIRM_TICKS = 5;
 /** Ticks the bot stands where it is, unanswered, before it sends the Talk-to again. */
 export const STILL_TICKS = 3;
 /** Ticks one click gets to show the next page when a purchase is made a page at a time. */
 export const PAGE_TICKS = 5;
 /** Tries in a row that bought nothing before the op gives up. */
-export const MISS_LIMIT = 4;
+const MISS_LIMIT = 4;
 /** The worst case of one try, in ticks: a Talk-to that walks, then four pages read one at a time. */
 const TRY_TICKS = TALK_OPEN_TICKS + 4 * (PAGE_TICKS + 1);
 /** The worst case without a kebab bought, in ticks. */
@@ -46,7 +46,7 @@ export interface KebabMemory {
 
 export const kebabMemory = (): KebabMemory => ({ yesComponent: YES_COMPONENT, noAhead: false });
 
-export type BuyKebabsResult =
+type BuyKebabsResult =
     | { ok: true; bought: number }
     | Failure<'no-coins' | 'no-room' | 'cant-reach' | 'no-seller' | 'no-sale'>;
 

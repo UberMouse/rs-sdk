@@ -25,7 +25,7 @@ export const GATE_ATTEMPTS = 3;
 /** Ticks from the Open click to the bot through or the dialog's choice: the walk to the gate and the pages before it. */
 export const GATE_DIALOG_TICKS = Math.ceil(12_000 / TICK_MS);
 /** Ticks after answering Femi for the rest of his chat to end, or the bot to pass. */
-export const GATE_SETTLE_TICKS = Math.ceil(8000 / TICK_MS);
+const GATE_SETTLE_TICKS = Math.ceil(8000 / TICK_MS);
 /** The worst case of one Open attempt, in ticks: the click, the wait for the dialog, the answer, the settle. */
 export const GATE_ATTEMPT_TICKS = 1 + GATE_DIALOG_TICKS + 1 + GATE_SETTLE_TICKS;
 /** The worst case of one inward pass, in ticks. Walks and steps reserve this. */
@@ -33,13 +33,13 @@ export const GATE_MAX_TICKS = GATE_ATTEMPTS * GATE_ATTEMPT_TICKS;
 /** How close (Chebyshev) to a stand tile a walk to the gate may end before the gate is opened. */
 export const GATE_STAND_TOLERANCE = 2;
 /** Ticks to wait for the gate to show an Open option again: another player's pass leaves it open for a moment. */
-export const GATE_REAPPEAR_TICKS = 8;
+const GATE_REAPPEAR_TICKS = 8;
 /** How far from the gate's origin tile a loc may be found (a multi-tile loc reports one of its tiles). */
 const LOC_SLACK = 3;
 const OPEN = /^open$/i;
 
 /** A gate entered from its south side. */
-export interface GateSpec {
+interface GateSpec {
     /** The gate loc's origin tile. */
     loc: { x: number; z: number };
     /** The loc's width in tiles, east from `loc.x`. */
@@ -73,9 +73,9 @@ export const GNOME_GATE: GateSpec = {
     decline: /busy/i,
 };
 
-export type GateResult = { ok: true } | Failure<'no-loc' | 'send-failed' | 'cant-reach' | 'no-dialog' | 'timeout'>;
+type GateResult = { ok: true } | Failure<'no-loc' | 'send-failed' | 'cant-reach' | 'no-dialog' | 'timeout'>;
 
-export type GateDirection = 'in' | 'out';
+type GateDirection = 'in' | 'out';
 const passed = (s: BotWorldState, g: GateSpec, dir: GateDirection) =>
     !!s.player &&
     (dir === 'in' ? s.player.worldZ >= g.throughZ : s.player.worldZ <= g.exitZ) &&

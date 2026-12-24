@@ -22,14 +22,14 @@ export const SPIN_START_TICKS = 12;
 /** Ticks a running batch may go without Crafting XP before it counts as ended early (the queue spins every 2 ticks). */
 export const SPIN_STALL_TICKS = 6;
 /** The option that opens the menu. */
-export const SPIN_OPTION = /^spin/i;
+const SPIN_OPTION = /^spin/i;
 
 /** What a wheel spins, by the menu's label: the material and the exact names of what goes in and comes out. */
 export const SPINNABLES = {
     flax: { level: 10, input: /^flax$/i, output: 'Bow string' },
     wool: { level: 1, input: /^wool$/i, output: 'Ball of wool' },
 } as const;
-export type Spinnable = keyof typeof SPINNABLES;
+type Spinnable = keyof typeof SPINNABLES;
 
 /** Game messages the wheel answers with (spinning.rs2): too low a Crafting level, a free world, not a Fremennik. */
 const TOO_LOW = /need (a )?(level|crafting level)/i;
