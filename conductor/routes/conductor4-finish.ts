@@ -88,7 +88,7 @@ export default defineRoute({
         {
             // The plan's own until (the runes in the pack, its full counts) ends the run; the leg's skips it with them banked
             // or held and checks it afterwards, and a pending leg buys the full counts. Only the Slayer leg spends them (its
-            // teleports, lib/slayer/rules.ts TELEPORT_RUNES) and it runs last, so once superheat and Herblore are done the
+            // teleports, lib/slayer/runes.ts TELEPORT_RUNES) and it runs last, so once superheat and Herblore are done the
             // leg stays met whatever Slayer has left of them.
             name: 'law-air-magic-guild',
             plan: 'magic-guild-law-air',

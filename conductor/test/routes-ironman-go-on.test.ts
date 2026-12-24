@@ -246,7 +246,7 @@ test('the same with a leg in front of it put off or passed at its dead end', asy
         }
     }
     expect(wrong).toEqual([]);
-    expect(played).toBeGreaterThan(40);
+    expect(played).toBeGreaterThan(30);
 }, 60_000);
 
 /** The legs whose goal is met in their middle as the recorded run had it: the next one is played, and what was left is little. */

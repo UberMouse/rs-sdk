@@ -55,8 +55,14 @@ const total = (v: PlanView): number => banked(v) + v.inv('Coins');
 // The plan ends once `target` coins are in the bank. A run asks for another target from a draft plan file:
 // `import { knightCoins } from '@conductor/plans/knight-coins'; export default knightCoins(100_000);`
 // `loaf`: a Bread for a later quest is bought beside the knights before the last coins are banked, and picked for on top.
-export const knightCoins = (target: number, name = 'knight-coins', { loaf = false } = {}) => {
-    const goal = (v: PlanView) => target + (loaf && !bakerAsked(v) && owned(v, BREAD) === 0 ? LOAF_GP : 0);
+// `wanted` may hang on the view: the coins of a leg that lacks only a few.
+export const knightCoins = (
+    wanted: number | ((v: PlanView) => number),
+    name = 'knight-coins',
+    { loaf = false } = {},
+) => {
+    const target = typeof wanted === 'number' ? () => wanted : wanted;
+    const goal = (v: PlanView) => target(v) + (loaf && !bakerAsked(v) && owned(v, BREAD) === 0 ? LOAF_GP : 0);
     return definePlan({
         name,
         ...(name === 'knight-coins' && { method: 'knight-ardougne-pickpocket' }),
@@ -64,7 +70,7 @@ export const knightCoins = (target: number, name = 'knight-coins', { loaf = fals
             'Knights of Ardougne with banked fish, the weakest first; coins banked at Ardougne South. With Magic 55 and a ' +
             'Staff of fire (worn, and left on) it High Alchs banked Yew longbows and Iron platebodies in the stuns, using ' +
             'banked Nature runes',
-        until: v => banked(v) >= target,
+        until: v => banked(v) >= target(v),
         requires: { 'combat level 5+': v => (v.state.player?.combatLevel ?? 0) >= 5 },
         phases: [
             // Coins already banked count toward the target only once the bank has been seen: open it before thieving.
@@ -80,13 +86,13 @@ export const knightCoins = (target: number, name = 'knight-coins', { loaf = fals
                             (v.runs('check-bank') === 0 && v.state.inventory.some(i => !FOOD.includes(i.name)))),
                 },
             ),
-            ...(loaf ? [bakerStop(1, v => nearArdougne(v) && banked(v) < target && total(v) >= goal(v))] : []),
+            ...(loaf ? [bakerStop(1, v => nearArdougne(v) && banked(v) < target(v) && total(v) >= goal(v))] : []),
             phase(
                 bank,
                 { area: bankArea, deposit: [], depositAllExcept: FOOD },
                 {
                     name: 'bank-coins',
-                    when: v => nearArdougne(v) && banked(v) < target && total(v) >= target && v.inv('Coins') > 0,
+                    when: v => nearArdougne(v) && banked(v) < target(v) && total(v) >= target(v) && v.inv('Coins') > 0,
                 },
             ),
             // The fish go too, or a pack full of them has nothing to deposit; restock takes them back.
@@ -105,7 +111,7 @@ export const knightCoins = (target: number, name = 'knight-coins', { loaf = fals
                     optionalItems: [STAFF],
                     when: v =>
                         nearArdougne(v) &&
-                        total(v) < target &&
+                        total(v) < target(v) &&
                         canAlch(v) &&
                         v.worn(STAFF) === 0 &&
                         v.runs('take-staff') === 0,
@@ -126,7 +132,7 @@ export const knightCoins = (target: number, name = 'knight-coins', { loaf = fals
                     name: 'take-alchs',
                     when: v =>
                         nearArdougne(v) &&
-                        total(v) < target &&
+                        total(v) < target(v) &&
                         canAlch(v) &&
                         v.worn(STAFF) > 0 &&
                         v.runs('take-alchs') === 0,
@@ -136,7 +142,7 @@ export const knightCoins = (target: number, name = 'knight-coins', { loaf = fals
                 thieving,
                 { npc: 'Knight of Ardougne', area: KNIGHT_AREA, food: FOOD, eatBelow: 0.6, alch: ALCH_NOTES },
                 {
-                    when: v => v.inv(food) > 0 && nearArdougne(v) && total(v) < target,
+                    when: v => v.inv(food) > 0 && nearArdougne(v) && total(v) < target(v),
                     until: v => v.inv(food) === 0 || total(v) >= goal(v),
                 },
             ),

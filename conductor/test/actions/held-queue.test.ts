@@ -159,6 +159,27 @@ const stacks = (n = 6000) =>
         [SHAFT, n],
     ]);
 
+const held = (...inventory: Item[]) => ({ ...pack([]), inventory });
+
+describe('emptying', () => {
+    const POUR: HeldRecipe = { label: 'empty', use: POTION, skill, level: 1, empty: true };
+    const potion = (slot: number, options: string[]): Item => ({
+        ...item(POTION, slot),
+        optionsWithIndex: options.map((text, i) => ({ text, opIndex: i + 1 })),
+    });
+
+    test('sends the Empty option of each potion, never Drink, and nothing for what has none', () => {
+        const s = held(potion(0, ['Drink', 'Empty', 'Drop']), item(JUNK, 1), potion(2, ['Drink', 'Empty', 'Drop']));
+        expect(nextUses(s, [POUR], 28)).toMatchObject([
+            { type: 'useInventoryItem', slot: 0, optionIndex: 2 },
+            { type: 'useInventoryItem', slot: 2, optionIndex: 2 },
+        ]);
+        expect(nextUses(held(potion(0, ['Drink', 'Drop'])), [POUR], 28)).toEqual([]);
+        // a Vial of water has the option too, and is not asked for
+        expect(nextUses(held({ ...potion(0, ['Empty']), id: WATER }), [POUR], 28)).toEqual([]);
+    });
+});
+
 describe('workQueue', () => {
     test('sends every use the pack allows at once, both stages, losing nothing', async () => {
         const s = pack([HERB, HERB, HERB, HERB, WATER, WATER, WATER, WATER, GRASS, GRASS, GRASS, GRASS, JUNK]);

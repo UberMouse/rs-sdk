@@ -124,9 +124,9 @@ export interface Leg extends LegSpec {
     /**
      * An errand made once and no more (`--go-on`): when a leg of it ends with `made` (absent: however it ended), every leg of
      * that errand stays closed, in the processes after this one too, whatever has been used up since. For a purchase whose `until`
-     * reads what the later legs spend.
+     * reads what the later legs spend. `ran`: the leg has just been played, not found done.
      */
-    once?: { errand: string; made?: Predicate };
+    once?: { errand: string; made?: (v: PlanView, ran?: boolean) => boolean };
     /**
      * The plan's dead ends (`PlanDef.deadEnds`) the route moves on after, `until` unmet: a later leg does the rest. A rerun
      * runs the leg again, but for `standIn`.
@@ -2106,7 +2106,8 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
                 if (leg.skip === undefined && isMet(leg) === true) passed.add(leg);
                 off.delete(leg);
                 // with `made`, a leg found done on the bank counts too
-                const { made: is = () => legsRun > ranBefore } = leg.once ?? {};
+                const ran = legsRun > ranBefore;
+                const is: Predicate = v => leg.once?.made?.(v, ran) ?? ran;
                 if (leg.once && known(is, readView()) === true) {
                     noteMade(leg);
                     for (const other of open.filter(isMade)) open.splice(open.indexOf(other), 1);

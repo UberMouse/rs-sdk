@@ -7,7 +7,7 @@ import { TimelineDriver, type TimelineOptions } from '../../core/drivers/timelin
 import { DEFAULT_STUCK_AFTER_MS } from '../../lib/engine';
 import { TICK_MS } from '../../lib/util';
 import { configId } from '../../lib/packs';
-import { lacksIn, lacksToWaitFor } from '../../lib/restock';
+import { lacksIn, lacksToWaitFor, othersSpoiled } from '../../lib/restock';
 import { shopLayouts } from '../../lib/shop-stock';
 import { resetShopLedger, serverSum } from '../../lib/shop-ledger';
 import shop from '../../tasks/shop';
@@ -1480,6 +1480,24 @@ describe('shop: a sold-out line comes back', () => {
         test('a refusal that keeps the status is the one told, also behind a purchase that timed out', async () => {
             const { result } = await twoLines(5_000, 5, true, [{ item: PICK.name }, { item: OTHER_AXE }]);
             expect(result).toMatchObject({ status: 'failed', code: 'overstocked' });
+            expect(result.diagnostics?.timedOut).toBeUndefined();
+            expect(othersSpoiled(result)).toBe(true);
+        });
+
+        test('others spoiled it: a purchase that timed out, not one that failed otherwise', async () => {
+            // nothing comes of a send, though the shelf shows some
+            const late = (await twoLines(1, 5, true, [{ item: OTHER_AXE }])).result;
+            expect(late).toMatchObject({ status: 'failed', diagnostics: { timedOut: true } });
+            expect(late.code).toBeUndefined();
+            expect(othersSpoiled(late)).toBe(true);
+            // out of stock, and over its price
+            const bare = await visit([{ item: PICK.name, count: 1 }]);
+            const dear = (await twoLines(1, 5, false, [{ item: PICK.name, maxUnitPrice: 5 }])).result;
+            for (const r of [bare, dear]) {
+                expect(r.status).toBe('failed');
+                expect(r.diagnostics?.timedOut).toBeUndefined();
+                expect(othersSpoiled(r)).toBe(false);
+            }
         });
 
         const TWO = [{ item: OTHER_AXE }, { item: PICK.name }];

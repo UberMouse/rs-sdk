@@ -32,6 +32,7 @@ import { isPoisoned, poisonedAt } from '../poison';
 import { exactName, findSkill, INVENTORY_SLOTS } from '../util';
 import { type Way, wayHp, wayLeast, wayShort } from '../way';
 import { fightFood, HALE_FOOD, HALE_HP_SHARE } from './food-floor';
+import { spareRunes, TELEPORT_RUNES } from './runes';
 import { UNDERGROUND_Z, ZANARIS_AREA } from '../connectors';
 import { type Place, place } from '../places';
 import { killsSince, type SlayerMaster } from '../slayer';
@@ -367,21 +368,6 @@ const OWN_KIT = {
 } as const;
 /** Every weapon to fight with and every piece of armour for those slots: the restock keeps them all. */
 const ALL_KIT_NAMES = [{ best: 'weapon' } as const, OWN_KIT.shield, OWN_KIT.head].flatMap(i => tiers(i));
-/**
- * The runes of the teleports the walk casts toward the master and the spot (Lumbridge: earth, air, law, back to the
- * Zanaris shed; Camelot: air, law, to the Fremennik cave; Falador: water, air, law, the walk from the Zanaris shed to Turael's
- * reroll, 226 run ticks on foot against ~95; Varrock: fire, air, law, to the Slayer Tower's barrier, 108 run ticks from there against 190
- * from Lumbridge). `count` is what each restock fills the pack to (runes stack: some 8 casts of
- * each), `block` what Slayer 1 to 99 takes (about 3 casts an assignment over ~60 assignments, with a margin) for the bank to
- * be stocked with. The bank may hold none: the restock then skips them and every walk stays on foot.
- */
-export const TELEPORT_RUNES = [
-    { item: 'Law rune', count: 30, block: 200 },
-    { item: 'Air rune', count: 150, block: 1000 },
-    { item: 'Earth rune', count: 20, block: 150 },
-    { item: 'Water rune', count: 15, block: 80 },
-    { item: 'Fire rune', count: 10, block: 40 },
-] as const;
 /** +2 Strength, 12 coins from Tenzing once Death Plateau is done (the game refuses them before). */
 export const CLIMBING_BOOTS = exact('Climbing boots', 'the Strength of Rune boots for 12 coins');
 /** +6 to every melee attack and Strength: made from a Diamond amulet, no shop stocks one by default. */
@@ -1634,7 +1620,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
         const axe = here.some(s => s.ladder?.axe === true);
         const keep = keepNow(v, spotOf(v));
         const gems = spareGems(v);
-        const spares = [...(gems > 0 ? [{ item: GEM_ITEM, count: gems }] : []), ...spareCures(v)];
+        const spares = [...(gems > 0 ? [{ item: GEM_ITEM, count: gems }] : []), ...spareCures(v), ...spareRunes(v)];
         return {
             area: bankArea(id),
             ...(spares.length > 0 && { deposit: spares }),
