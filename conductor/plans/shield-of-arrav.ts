@@ -8,7 +8,7 @@
 // for a new key, and it and the partner take turns at the two places until they meet.
 // In a route it is two calls: plans/shield-of-arrav-first.ts ends with the first deal, and this one, any time later, goes to
 // the throne room for the second. Room for the book, the report, the key, the half and the certificate it makes at a bank.
-// Needs 20 coins, and a weapon for Jonny (level 2). The wait for the partner is bounded, at 15,000 ticks as his
+// Needs 20 coins, and a weapon for Jonny (level 2). The wait for the partner is bounded, by PARTNER_TICKS as his
 // is: the plan then fails at `certificate` or `hand-half` with code no-partner, and can be run again any time later.
 import { stageStale } from '@conductor/lib/quest-stage';
 import { AT_KING, AT_STORE, CERTIFICATE, HALF_AND_KEY, holds, ID, KEEP, shows } from '@conductor/plans/lib/arrav';

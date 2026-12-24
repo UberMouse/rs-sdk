@@ -218,7 +218,7 @@ const noted: NonNullable<Phase['counts']> = (_, v, now) => {
 const KEYRING_TICKS = 220;
 const KEYRING_TRIES = 10;
 
-/** He is ready long before the main account, and waits ten times this. */
+/** He is ready long before the main account, and waits PATIENCE times this. */
 const WAIT = 1500;
 const PATIENCE = patience(WAIT);
 /**
@@ -257,6 +257,9 @@ const FLAGS = Object.entries({
     two: candlesticks.ge(2),
 });
 
+/** Without his armband one candlestick is his own: given away, he needs Grip shot once more. */
+const tooEarly = any(not(begun(ID)), all(not(stageStale(ID, MOVERS)), not(rewarded)));
+
 const forCandlesticks = any(beforeMansion, forChest);
 const room = roomFor({
     keep: KEEP,
@@ -277,6 +280,212 @@ export const partnerPlan = (
 ) => {
     /** The one left is his own, for Katrine. */
     const ownOnly: Cond = again ? () => false : candlesticks.is(1);
+    const rest = [
+        talk('achietties', who('Achietties', [2903, 3510, 3, 0]), not(begun(ID)), {
+            ch: ["I'm a hero, may I apply to join", "I'll start looking for all those things"],
+        }),
+        ...sailBack(all(not(any(inHideout, inMansion)), any(room.short, all(undressed, blackBanked)))),
+        // A death: Lumbridge, and all but three things of the pack lost.
+        refitAll(
+            [...TRAVEL_KIT, ...BLACK.map(piece => [piece, 1] as [string, number])],
+            [onMainland, any(travelLost, undressed)],
+            KEEP,
+        ),
+        fromBank(
+            'achietties',
+            {
+                papers: { item: 'Id papers', wanted: any(toGarv, toGrip) },
+                key: { item: 'Miscellaneous key', wanted: forChest },
+                keyring: { item: "Grips' keyring", wanted: forChest },
+                candlesticks: { item: "Pete's candlestick", count: 2, wanted: looted },
+            },
+            KEEP,
+            onMainland,
+        ),
+        room.steps(onMainland),
+        cast('back-for-room', 'ardougne', all(onKaramja, room.short)),
+        cast('back-for-armour', 'ardougne', all(onKaramja, undressed, blackBanked)),
+        op('off-brimhaven-deck', 'Gangplank', /Cross/, undefined, brimhavenDeck, { on: [2774, 3234, 1] }),
+        cast('to-katrine', 'varrock', any(toKatrine, all(looted, ownOnly, not(inTreasury), not(inMansion)))),
+        talk('katrine-start', who('Katrine', [3186, 3385, 4, 0]), toKatrine, {
+            ch: ['Is there any way I can get the rank of master thief'],
+        }),
+        stage(
+            [not(onKaramja), not(undressed), any(toGrubor, toTrobert, forMansion, all(looted, not(ownOnly)))],
+            ...toBrimhaven,
+        ),
+        op('grubor', 'Door', 'Open', [2810, 3170, 1], [onKaramja, toGrubor], {
+            ...HIDEOUT_DOOR,
+            ch: ['Four leaved clover'],
+        }),
+        // Lost papers: he has a spare.
+        stage(
+            [onKaramja, any(toTrobert, all(any(toGarv, toGrip), papers.none))],
+            open('hideout-in', 'Door', [2810, 3170, 1], not(inHideout), HIDEOUT_DOOR),
+            talk('trobert', who('Trobert', [2806, 3174, 3, 0]), inHideout, {
+                ch: ["So can you help me get Scarface Pete's candlesticks", 'I volunteer to undertake that mission'],
+                obtains: ['Id papers'],
+            }),
+        ),
+        open('hideout-out', 'Door', [2811, 3170, 1], inHideout, HIDEOUT_DOOR),
+        wear('black-armour', BLACK, [forMansion, hasBlack, not(dressed)], { skip: 3 }),
+        talk('garv', who('Garv', [2775, 3185, 3, 0]), [toGarv, papers.some, dressed]),
+        // The treasure room's door locks behind him; it opens from inside.
+        stage(
+            inTreasury,
+            stage(
+                candlesticks.none,
+                open(
+                    'chest',
+                    'Chest',
+                    [2766, 3198, 1],
+                    v =>
+                        !v.state.nearbyLocs.some(
+                            l =>
+                                l.x === CHEST[0] &&
+                                l.z === CHEST[1] &&
+                                l.optionsWithIndex.some(o => o.text === 'Search'),
+                        ),
+                    { on: CHEST },
+                ),
+                search('search-chest', 'Chest', [2766, 3198, 1], undefined, { on: CHEST }),
+            ),
+            open('treasury-out', 'Door', [2764, 3197, 1], undefined, { on: [2764, 3197, 0] }),
+        ),
+        stage(
+            [inMansion, not(inTreasury)],
+            // He is back 100 ticks after his death, whoever killed him.
+            task('grip-back', wait, { ticks: 150, orFail: true }, [gripGone, any(all(toGrip, papers.some), needsKey)], {
+                until: not(gripGone),
+                retry: PATIENCE,
+            }),
+            talk('grip-papers', GRIP, [toGrip, papers.some], {
+                ch: ['So what do my duties involve', 'Anything I can do now'],
+            }),
+            task('look-at-slit', wait, { ticks: 5 }, [forChest, miscKey.some, not(mainBehind), mayBeInside], {
+                until: mainBehind,
+            }),
+            task(
+                'look-for-main',
+                wait,
+                { ticks: 60 },
+                [
+                    forChest,
+                    miscKey.none,
+                    keyring.none,
+                    ran('give-key').some,
+                    mainAtParrot,
+                    not(oursLies),
+                    v => !v.lastDone('look-for-main'),
+                ],
+                { until: not(mainAtParrot) },
+            ),
+            // The key again for a main account that lost it, or the first one when that talk was cut short. One that has
+            // it and waits for a candlestick sees by the offer that none comes (heroes-quest.ts, `vain`).
+            talk('grip-key', GRIP, needsKey, {
+                ch: ['So what do my duties involve', 'Anything I can do now'],
+                obtains: ['Miscellaneous key'],
+                retry: PATIENCE,
+            }),
+            stage(
+                forChest,
+                use('treasury-in', { id: partnerItemId('grip_keys') }, 'Door', [2763, 3197, 1], keyring.some, {
+                    on: [2764, 3197, 0],
+                }),
+                get('keyring', [2776, 3194, 8, 0], ["Grips' keyring"], oursLies, { counts: noted }),
+                task('watch-keyring', wait, { ticks: KEYRING_TICKS, orFail: true }, watched, {
+                    until: v => keyrings(v) !== 1 || mainOut(v),
+                    counts: noted,
+                    retry: KEYRING_TRIES,
+                }),
+                // Another player's, or one that cannot be told from it: left until it is gone.
+                task('leave-keyring', wait, { ticks: KEYRING_TICKS, orFail: true }, keyringLies, {
+                    until: not(keyringLies),
+                    retry: KEYRING_TRIES,
+                }),
+                task('grip-comes', wait, { ticks: COMES_TICKS, orFail: true }, v => v.lastDone('cabinet'), {
+                    until: any(gripCame, keyringLies),
+                    counts: noted,
+                    retry: LURES,
+                }),
+                go(
+                    'step-off',
+                    OFF,
+                    v => v.lastFailed('cabinet', 'grip-comes') || (mayLure(v) && v.count(lured(v)) >= LURES_A_STAND),
+                    { tol: 1, counts: noted, retry: LURES },
+                ),
+                task('way-clears', wait, { ticks: CLEARS_TICKS }, v => v.lastDone('step-off'), {
+                    until: any(all(mayLure, wayClear), keyringLies, not(mainAtSlit)),
+                    counts: noted,
+                    skip: true,
+                }),
+                // He comes to the cabinet for six ticks each time.
+                op('cabinet', 'Cupboard', /^(Open|Search)$/, AT_CABINET, mayLure, {
+                    on: [2775, 3196, 0],
+                    ch: ["He won't notice me having a quick look"],
+                    until: keyringLies,
+                    counts: (r, v, now) => [...noted(r, v, now), ...(now && r.status === 'done' ? [lured(now)] : [])],
+                    // No dialog without a Pirate Guard within 4 tiles.
+                    retry: LURES,
+                }),
+                task(
+                    'wait-for-shot',
+                    wait,
+                    { ticks: KEY_WAIT, orFail: true },
+                    [any(miscKey.none, mainBehind), not(mainAtParrot)],
+                    {
+                        until: any(mayLure, mainAtParrot, keyringLies, all(miscKey.some, not(mainBehind))),
+                        counts: noted,
+                        // The main account can be offline, wherever it went with the key: as long as the wait with it.
+                        retry: KEY_PATIENCE,
+                    },
+                ),
+            ),
+            open(
+                'garv-out',
+                'Door',
+                [2774, 3188, 1],
+                any(all(miscKey.some, not(mainBehind), not(mayBeInside)), candlesticks.some),
+                GARV_DOOR,
+            ),
+        ),
+        stage(
+            not(inMansion),
+            open(
+                'garv-in',
+                'Door',
+                [2774, 3187, 1],
+                [
+                    any(
+                        all(toGrip, papers.some, dressed),
+                        all(forChest, any(looted, dressed), any(miscKey.none, keyring.some, mainBehind, mayBeInside)),
+                    ),
+                ],
+                GARV_DOOR,
+            ),
+            task(
+                'give-key',
+                handOver,
+                { area: AT_PARROT, give: [...KEY], waitTicks: KEY_WAIT },
+                [forChest, miscKey.some, keyring.none],
+                {
+                    retry: KEY_PATIENCE,
+                    until: mainBehind,
+                    counts: r => (r.status === 'done' ? [] : ['key-not-taken']),
+                },
+            ),
+            task(
+                'give-candlestick',
+                handOver,
+                { area: AT_PARROT, give: [...CANDLESTICK], waitTicks: WAIT },
+                [looted, candlesticks.some, not(ownOnly)],
+                { retry: PATIENCE },
+            ),
+            talk('katrine', who('Katrine', [3186, 3385, 4, 0]), [looted, ownOnly], {
+                ch: ['I have a candlestick now'],
+            }),
+        ),
+    ];
     return questSteps(ID, {
         name,
         description,
@@ -287,6 +496,7 @@ export const partnerPlan = (
             // On the island only when he has no way back to a bank.
             'no-black-armour': undressed,
             'no-coins': all(onMainland, inv('Coins').lt(FARE)),
+            ...(again && { 'run heroes-quest-partner first': tooEarly }),
         },
         // A lure, or a look for a main account that is late, changes nothing in sight: only their number shows the plan is not idle.
         progress: v => `${progressFlags(v, ID, FLAGS)}|${v.runs('cabinet')},${v.runs('look-at-slit')}`,
@@ -294,229 +504,9 @@ export const partnerPlan = (
             cont('dialog', dialogOpen, { skip: true, counts: noted }),
             fightFirst(ID),
             task('journal-read', journal, { quest: ID }, [started(ID), stageStale(ID, MOVERS)], { retry: 6 }),
-            talk('achietties', who('Achietties', [2903, 3510, 3, 0]), not(begun(ID)), {
-                ch: ["I'm a hero, may I apply to join", "I'll start looking for all those things"],
-            }),
-            ...sailBack(all(not(any(inHideout, inMansion)), any(room.short, all(undressed, blackBanked)))),
-            // A death: Lumbridge, and all but three things of the pack lost.
-            refitAll(
-                [...TRAVEL_KIT, ...BLACK.map(piece => [piece, 1] as [string, number])],
-                [onMainland, any(travelLost, undressed)],
-                KEEP,
-            ),
-            fromBank(
-                'achietties',
-                {
-                    papers: { item: 'Id papers', wanted: any(toGarv, toGrip) },
-                    key: { item: 'Miscellaneous key', wanted: forChest },
-                    keyring: { item: "Grips' keyring", wanted: forChest },
-                    candlesticks: { item: "Pete's candlestick", count: 2, wanted: looted },
-                },
-                KEEP,
-                onMainland,
-            ),
-            room.steps(onMainland),
-            cast('back-for-room', 'ardougne', all(onKaramja, room.short)),
-            cast('back-for-armour', 'ardougne', all(onKaramja, undressed, blackBanked)),
-            op('off-brimhaven-deck', 'Gangplank', /Cross/, undefined, brimhavenDeck, { on: [2774, 3234, 1] }),
-            cast('to-katrine', 'varrock', any(toKatrine, all(looted, ownOnly, not(inTreasury), not(inMansion)))),
-            talk('katrine-start', who('Katrine', [3186, 3385, 4, 0]), toKatrine, {
-                ch: ['Is there any way I can get the rank of master thief'],
-            }),
-            stage(
-                [not(onKaramja), not(undressed), any(toGrubor, toTrobert, forMansion, all(looted, not(ownOnly)))],
-                ...toBrimhaven,
-            ),
-            op('grubor', 'Door', 'Open', [2810, 3170, 1], [onKaramja, toGrubor], {
-                ...HIDEOUT_DOOR,
-                ch: ['Four leaved clover'],
-            }),
-            // Lost papers: he has a spare.
-            stage(
-                [onKaramja, any(toTrobert, all(any(toGarv, toGrip), papers.none))],
-                open('hideout-in', 'Door', [2810, 3170, 1], not(inHideout), HIDEOUT_DOOR),
-                talk('trobert', who('Trobert', [2806, 3174, 3, 0]), inHideout, {
-                    ch: [
-                        "So can you help me get Scarface Pete's candlesticks",
-                        'I volunteer to undertake that mission',
-                    ],
-                    obtains: ['Id papers'],
-                }),
-            ),
-            open('hideout-out', 'Door', [2811, 3170, 1], inHideout, HIDEOUT_DOOR),
-            wear('black-armour', BLACK, [forMansion, hasBlack, not(dressed)], { skip: 3 }),
-            talk('garv', who('Garv', [2775, 3185, 3, 0]), [toGarv, papers.some, dressed]),
-            // The treasure room's door locks behind him; it opens from inside.
-            stage(
-                inTreasury,
-                stage(
-                    candlesticks.none,
-                    open(
-                        'chest',
-                        'Chest',
-                        [2766, 3198, 1],
-                        v =>
-                            !v.state.nearbyLocs.some(
-                                l =>
-                                    l.x === CHEST[0] &&
-                                    l.z === CHEST[1] &&
-                                    l.optionsWithIndex.some(o => o.text === 'Search'),
-                            ),
-                        { on: CHEST },
-                    ),
-                    search('search-chest', 'Chest', [2766, 3198, 1], undefined, { on: CHEST }),
-                ),
-                open('treasury-out', 'Door', [2764, 3197, 1], undefined, { on: [2764, 3197, 0] }),
-            ),
-            stage(
-                [inMansion, not(inTreasury)],
-                // He is back 100 ticks after his death, whoever killed him.
-                task(
-                    'grip-back',
-                    wait,
-                    { ticks: 150, orFail: true },
-                    [gripGone, any(all(toGrip, papers.some), needsKey)],
-                    {
-                        until: not(gripGone),
-                        retry: PATIENCE,
-                    },
-                ),
-                talk('grip-papers', GRIP, [toGrip, papers.some], {
-                    ch: ['So what do my duties involve', 'Anything I can do now'],
-                }),
-                task('look-at-slit', wait, { ticks: 5 }, [forChest, miscKey.some, not(mainBehind), mayBeInside], {
-                    until: mainBehind,
-                }),
-                task(
-                    'look-for-main',
-                    wait,
-                    { ticks: 60 },
-                    [
-                        forChest,
-                        miscKey.none,
-                        keyring.none,
-                        ran('give-key').some,
-                        mainAtParrot,
-                        not(oursLies),
-                        v => !v.lastDone('look-for-main'),
-                    ],
-                    { until: not(mainAtParrot) },
-                ),
-                // The key again for a main account that lost it, or the first one when that talk was cut short. One that has
-                // it and waits for a candlestick sees by the offer that none comes (heroes-quest.ts, `vain`).
-                talk('grip-key', GRIP, needsKey, {
-                    ch: ['So what do my duties involve', 'Anything I can do now'],
-                    obtains: ['Miscellaneous key'],
-                    retry: PATIENCE,
-                }),
-                stage(
-                    forChest,
-                    use('treasury-in', { id: partnerItemId('grip_keys') }, 'Door', [2763, 3197, 1], keyring.some, {
-                        on: [2764, 3197, 0],
-                    }),
-                    get('keyring', [2776, 3194, 8, 0], ["Grips' keyring"], oursLies, { counts: noted }),
-                    task('watch-keyring', wait, { ticks: KEYRING_TICKS, orFail: true }, watched, {
-                        until: v => keyrings(v) !== 1 || mainOut(v),
-                        counts: noted,
-                        retry: KEYRING_TRIES,
-                    }),
-                    // Another player's, or one that cannot be told from it: left until it is gone.
-                    task('leave-keyring', wait, { ticks: KEYRING_TICKS, orFail: true }, keyringLies, {
-                        until: not(keyringLies),
-                        retry: KEYRING_TRIES,
-                    }),
-                    task('grip-comes', wait, { ticks: COMES_TICKS, orFail: true }, v => v.lastDone('cabinet'), {
-                        until: any(gripCame, keyringLies),
-                        counts: noted,
-                        retry: LURES,
-                    }),
-                    go(
-                        'step-off',
-                        OFF,
-                        v =>
-                            v.lastFailed('cabinet', 'grip-comes') || (mayLure(v) && v.count(lured(v)) >= LURES_A_STAND),
-                        { tol: 1, counts: noted, retry: LURES },
-                    ),
-                    task('way-clears', wait, { ticks: CLEARS_TICKS }, v => v.lastDone('step-off'), {
-                        until: any(all(mayLure, wayClear), keyringLies, not(mainAtSlit)),
-                        counts: noted,
-                        skip: true,
-                    }),
-                    // He comes to the cabinet for six ticks each time.
-                    op('cabinet', 'Cupboard', /^(Open|Search)$/, AT_CABINET, mayLure, {
-                        on: [2775, 3196, 0],
-                        ch: ["He won't notice me having a quick look"],
-                        until: keyringLies,
-                        counts: (r, v, now) => [
-                            ...noted(r, v, now),
-                            ...(now && r.status === 'done' ? [lured(now)] : []),
-                        ],
-                        // No dialog without a Pirate Guard within 4 tiles.
-                        retry: LURES,
-                    }),
-                    task(
-                        'wait-for-shot',
-                        wait,
-                        { ticks: KEY_WAIT, orFail: true },
-                        [any(miscKey.none, mainBehind), not(mainAtParrot)],
-                        {
-                            until: any(mayLure, mainAtParrot, keyringLies, all(miscKey.some, not(mainBehind))),
-                            counts: noted,
-                            // The main account can be offline, wherever it went with the key: as long as the wait with it.
-                            retry: KEY_PATIENCE,
-                        },
-                    ),
-                ),
-                open(
-                    'garv-out',
-                    'Door',
-                    [2774, 3188, 1],
-                    any(all(miscKey.some, not(mainBehind), not(mayBeInside)), candlesticks.some),
-                    GARV_DOOR,
-                ),
-            ),
-            stage(
-                not(inMansion),
-                open(
-                    'garv-in',
-                    'Door',
-                    [2774, 3187, 1],
-                    [
-                        any(
-                            all(toGrip, papers.some, dressed),
-                            all(
-                                forChest,
-                                any(looted, dressed),
-                                any(miscKey.none, keyring.some, mainBehind, mayBeInside),
-                            ),
-                        ),
-                    ],
-                    GARV_DOOR,
-                ),
-                task(
-                    'give-key',
-                    handOver,
-                    { area: AT_PARROT, give: [...KEY], waitTicks: KEY_WAIT },
-                    [forChest, miscKey.some, keyring.none],
-                    {
-                        retry: KEY_PATIENCE,
-                        until: mainBehind,
-                        counts: r => (r.status === 'done' ? [] : ['key-not-taken']),
-                    },
-                ),
-                task(
-                    'give-candlestick',
-                    handOver,
-                    { area: AT_PARROT, give: [...CANDLESTICK], waitTicks: WAIT },
-                    [looted, candlesticks.some, not(ownOnly)],
-                    { retry: PATIENCE },
-                ),
-                talk('katrine', who('Katrine', [3186, 3385, 4, 0]), [looted, ownOnly], {
-                    ch: ['I have a candlestick now'],
-                }),
-            ),
+            ...(again ? [stage(not(tooEarly), ...rest)] : rest),
         ],
-        maxIdlePhases: 30,
+        maxIdlePhases: KEY_PATIENCE + 5,
         noGain: PARTNER_NO_GAIN,
     });
 };

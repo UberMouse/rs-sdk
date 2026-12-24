@@ -94,10 +94,10 @@ describe('shield-of-arrav-first ends with the first deal', () => {
     test('then the other plan goes to the throne room', () => {
         expect(next(main, SQUARE, {}, JOINED)).toBe('certificate');
     });
-    test('the partner waits there for 15,000 ticks', () => {
+    test('the partner waits there as long', () => {
         const p = partner.phases.find(x => x.name === 'certificate')!;
-        expect((p.params as { waitTicks: number }).waitTicks * p.maxFails!).toBe(15_000);
-        expect(partner.noGain!.ticks).toBeGreaterThan(15_000);
+        expect((p.params as { waitTicks: number }).waitTicks * p.maxFails!).toBe(PARTNER_TICKS);
+        expect(partner.noGain!.ticks).toBeGreaterThan(PARTNER_TICKS);
     });
 });
 
@@ -129,11 +129,11 @@ describe('shield-of-arrav-partner begun again', () => {
     // And the partner can be late: the main account's first wait is as long.
     const HALF = { key: 1, phoenixHalf: 1 };
     test.each([
-        ['take-half', 'the partner', partner, { x: 3250, z: 3388 }, {}, SEEK, 10],
-        ['certificate', 'the partner', partner, { x: 3222, z: 3475 }, { certificate: 2 }, JOINED, 10],
-        ['hand-half', 'the main account', main, { x: 3250, z: 3388 }, HALF, ARRAV.JOINED, 25],
-        ['hand-half', 'the main account, first deal only', first, { x: 3250, z: 3388 }, HALF, ARRAV.JOINED, 25],
-    ])('15,000 ticks at %s, not one wait: %s', async (phase, _who, of, at, held, journal, waits) => {
+        ['take-half', 'the partner', partner, { x: 3250, z: 3388 }, {}, SEEK, 16],
+        ['certificate', 'the partner', partner, { x: 3222, z: 3475 }, { certificate: 2 }, JOINED, 16],
+        ['hand-half', 'the main account', main, { x: 3250, z: 3388 }, HALF, ARRAV.JOINED, 40],
+        ['hand-half', 'the main account, first deal only', first, { x: 3250, z: 3388 }, HALF, ARRAV.JOINED, 40],
+    ])('PARTNER_TICKS at %s, not one wait: %s', async (phase, _who, of, at, held, journal, waits) => {
         const before = process.env.RS_PARTNER;
         process.env.RS_PARTNER = 'mainbot';
         try {
