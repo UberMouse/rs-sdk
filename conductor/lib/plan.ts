@@ -187,11 +187,11 @@ export interface Phase {
      */
     params: unknown;
     /**
-     * Names to count once a run of this phase has ended (any status), for `PlanView.count`. Given the result and the view
-     * of the selection that chose the phase; a throw ends the plan `error`. Also asked when a run ends in a fight, before
+     * Names to count once a run of this phase has ended (any status), for `PlanView.count`. Given the result, the view
+     * of the selection that chose the phase and, once the run is over, the view right after it, before any settle; a throw ends the plan `error`. Also asked when a run ends in a fight, before
      * its result has `diagnostics` and `tickMs` (plan/fight-on.ts): no side effects.
      */
-    counts?: (r: EndedRun, v: PlanView) => string[];
+    counts?: (r: EndedRun, v: PlanView, now?: PlanView) => string[];
     /** Whether the phase may start; default always. */
     when?: Predicate;
     /** What the phase's work at one spot should pay, measured while it runs there for `PlanView.outpaced`; asked as a run starts. */
@@ -612,7 +612,8 @@ export const PREP_END_CODES = ['plan-requires', 'plan-needs', 'plan-kit'] as con
  * bank run fetching `kit` did not end done. The rest: `plan-idle` the phases ran out of work, or kept running and got
  * nowhere, with the plan's `until` unmet (rails.ts); `no-phase` no phase applies; `repeat-fail` a phase failed
  * `maxFails` times in a row; `preflight` a phase was refused at preflight and that ended the plan; `under-attack` a
- * phase stayed refused under attack, or the bot could not be got out (escape.ts); `died`;
+ * phase stayed refused under attack, or the bot could not be got out (escape.ts); `old-trade` a trade a killed run left
+ * open would not close, or its goods did not come back (old-trade.ts); `died`;
  * `no-gain` nothing was gained for too long (gain-watch.ts).
  */
 export type PlanEndCode =
@@ -622,6 +623,7 @@ export type PlanEndCode =
     | 'repeat-fail'
     | 'preflight'
     | 'under-attack'
+    | 'old-trade'
     // its runs gained nothing for too long (lib/gain-watch.ts)
     | typeof NO_GAIN_CODE
     | 'died';

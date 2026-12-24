@@ -120,6 +120,12 @@ const kitchen = inBox(2787, 2795, 3190, 3192, 0);
 /** Behind the kitchen's wall panel: Mr Olbors' garden, and the store room beside Grip's cabinet. */
 const behind = inBox(2780, 2786, 3188, 3199, 0);
 const inside = any(kitchen, behind);
+/**
+ * No candlestick came: the partner has not got the keyring (he leaves one he is not sure of, and it lies for 200 ticks
+ * only). Grip can be shot again, so the bot goes back to the slit once for each wait that came to nothing.
+ */
+const again: Cond = v =>
+    gripDead(v) && candlestick.none(v) && miscKey.some(v) && v.count('no-candlestick') > v.runs('grip-again');
 const atSlit: Cond = v => v.x === SLIT.x && v.z === SLIT.z;
 
 // The Ice Queen's caves: ladders between walled bits of mountain and cave, each on the walk from one landing only.
@@ -191,6 +197,25 @@ const druids = (name: string, loot: string[], when: Cond) =>
         retryUnhurt: 3,
     });
 
+/**
+ * Grip, called to his cabinet by the partner. The circle ends on the slit's own row, z 3198: a shot at him a tile south
+ * walks the bot off the slit, and the next try starts on it again.
+ */
+const shoot = (name: string, when: Cond | undefined, fails: { retryUnhurt: number } | { skip: true }) =>
+    fight(name, 'Grip', [2778, 3208, 11, 0], when ? all(atSlit, when) : atSlit, {
+        p: {
+            skill: 'Ranged',
+            weapon: BOW,
+            ammo: ARROWS,
+            overFence: true,
+            food: FOOD,
+            kills: 1,
+            respawnWaitTicks: 300,
+        },
+        until: v => !atSlit(v) && !v.state.nearbyNpcs.some(n => n.name === 'Grip' && n.inCombat),
+        ...fails,
+    });
+
 const FLAGS = Object.entries({
     straven: toStraven,
     alfonse: toAlfonse,
@@ -229,7 +254,7 @@ export default questSteps(ID, {
     },
     fails: { retryUnhurt: 4 },
     // A shot at Grip that came to nothing leaves no trace: the number of tries shows the plan is not idle.
-    progress: v => `${progressFlags(v, ID, FLAGS)}|${v.runs('grip')}`,
+    progress: v => `${progressFlags(v, ID, FLAGS)}|${v.runs('grip')},${v.runs('grip-again')}`,
     steps: [
         cont('dialog', dialogOpen, { skip: true }),
         // The stage moves as he falls, some ticks after his last hitpoint.
@@ -373,17 +398,30 @@ export default questSteps(ID, {
             ),
             talk('alfonse', who('Alfonse the waiter', [2793, 3187, 3, 0]), toAlfonse, { ch: ['Do you sell Gherkins'] }),
             // The panel and the kitchen door are on no walk's map.
-            op('panel-back', 'Wall', 'Push', [2786, 3190, 1], [behind, any(gripDead, miscKey.none)], {
+            op('panel-back', 'Wall', 'Push', [2786, 3190, 1], [behind, any(all(gripDead, not(again)), miscKey.none)], {
                 on: [2787, 3190, 0],
             }),
-            open('kitchen-out', 'Door', [2788, 3190, 1], [kitchen, any(gripDead, all(toGrip, miscKey.none))], {
-                on: [2788, 3189, 0],
-            }),
+            open(
+                'kitchen-out',
+                'Door',
+                [2788, 3190, 1],
+                [kitchen, any(all(gripDead, not(again)), all(toGrip, miscKey.none))],
+                {
+                    on: [2788, 3189, 0],
+                },
+            ),
             stage(
                 not(inside),
-                task('candlestick', handOver, { area: AT_PARROT, get: [...CANDLESTICK], waitTicks: 1500 }, gripDead, {
-                    skip: 2,
-                }),
+                task(
+                    'candlestick',
+                    handOver,
+                    { area: AT_PARROT, get: [...CANDLESTICK], waitTicks: 1500 },
+                    [gripDead, not(again)],
+                    {
+                        skip: 4,
+                        counts: r => (r.status === 'done' ? [] : ['no-candlestick']),
+                    },
+                ),
                 task(
                     'take-key',
                     handOver,
@@ -391,34 +429,21 @@ export default questSteps(ID, {
                     [any(toCharlie, toGrip), miscKey.none],
                     { skip: 2 },
                 ),
-                open('kitchen-in', 'Door', [2788, 3188, 1], any(toCharlie, toGrip), { on: [2788, 3189, 0] }),
+                open('kitchen-in', 'Door', [2788, 3188, 1], any(toCharlie, toGrip, again), { on: [2788, 3189, 0] }),
             ),
             talk('charlie', who('Charlie the cook', [2790, 3191, 3, 0]), [kitchen, toCharlie], {
                 ch: ["I'm looking for a gherkin", "I want to steal Scarface Pete's candlesticks"],
             }),
             stage(
-                [toGrip, miscKey.some],
+                [any(toGrip, again), miscKey.some],
                 op('panel', 'Wall', 'Push', [2787, 3190, 1], kitchen, { on: [2787, 3190, 0] }),
                 use('store-room', 'Miscellaneous key', 'Door', [2781, 3196, 1], [behind, not(inStoreRoom)], {
                     on: [2781, 3197, 0],
                 }),
                 wear('bow-on', [BOW, ARROWS], v => v.worn(BOW) === 0),
                 go('to-slit', [SLIT.x, SLIT.z], [inStoreRoom, not(atSlit)], { tol: 0 }),
-                // The circle ends on the slit's own row, z 3198: a shot at him a tile south walks the bot off the slit, and the
-                // next try starts on it again.
-                fight('grip', 'Grip', [2778, 3208, 11, 0], atSlit, {
-                    p: {
-                        skill: 'Ranged',
-                        weapon: BOW,
-                        ammo: ARROWS,
-                        overFence: true,
-                        food: FOOD,
-                        kills: 1,
-                        respawnWaitTicks: 300,
-                    },
-                    until: v => !atSlit(v) && !v.state.nearbyNpcs.some(n => n.name === 'Grip' && n.inCombat),
-                    retry: 5,
-                }),
+                shoot('grip', toGrip, { retryUnhurt: 5 }),
+                shoot('grip-again', undefined, { skip: true }),
             ),
         ),
 

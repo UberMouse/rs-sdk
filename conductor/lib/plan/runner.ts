@@ -28,6 +28,7 @@ import { errMessage } from '../util';
 import shop from '../../tasks/shop';
 import { fetchKit, keepKit, needLabel, shortBankNeeds, shortNeeds } from './kit';
 import { atCounter } from './counter';
+import { declineOldTrade } from './old-trade';
 import { emitPhaseEnd, runPhase } from './phase-run';
 import { dropOwedPrayers, noteFoundPrayers, dropOwnPrayers, noteOwnPrayers } from './own-prayers';
 import { Rails } from './rails';
@@ -71,6 +72,8 @@ async function playPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanResult>
     const refused = refusal(run, parsed);
     if (refused) return finish(run, refused);
     noteFoundPrayers(run);
+    const heldUp = await declineOldTrade(run);
+    if (heldUp) return finish(run, heldUp);
     // The kit before the needs: a tool left in the bank is fetched, so neither the needs nor a phase's preflight refuse it.
     const kit = await fetchKit(run);
     if ('end' in kit) return finish(run, kit.end);
@@ -223,7 +226,7 @@ async function playPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanResult>
                 for (const [item, n] of Object.entries(result.inventoryDelta))
                     if (n > 0) run.bought.set(item.toLowerCase(), (run.bought.get(item.toLowerCase()) ?? 0) + n);
             if (!observes) run.last = lastOf(phase, result);
-            countNames(run, phase, result, v);
+            countNames(run, phase, result, v, now);
 
             const planEnd = endsPlan(phase, result, stop);
             let decision: OnFailDecision | undefined;
@@ -638,10 +641,10 @@ const lastOf = (phase: Phase, result: TaskResult): PlanView['last'] => ({
     ...(result.endedBy !== undefined && { endedBy: result.endedBy }),
 });
 
-function countNames(run: PlanRun, phase: Phase, result: TaskResult, v: PlanView): void {
+function countNames(run: PlanRun, phase: Phase, result: TaskResult, v: PlanView, now: PlanView): void {
     const { counts } = phase;
     if (!counts) return;
-    for (const name of ask(phase, 'counts', () => counts(result, v))) {
+    for (const name of ask(phase, 'counts', () => counts(result, v, now))) {
         run.counted.set(name, run.count(name) + 1);
         if (run.def.keptCounts?.includes(name)) run.pace.keepCount(name, run.count(name));
     }

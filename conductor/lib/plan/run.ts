@@ -219,7 +219,8 @@ export class PlanRun {
     kitTicks = 0;
     /** `PlanDef.bankNeeds` not yet checked: they wait for the first sight of the open bank. */
     bankNeedsPending: boolean;
-    readonly first: BotWorldState;
+    /** The state the plan starts from; replaceable: read again once a trade found open is declined (old-trade.ts). */
+    first: BotWorldState;
     readonly now: () => number;
     readonly startedAt: number;
     readonly ledger: RunLedger;

@@ -8,20 +8,16 @@
 // kills him must be the main account's. His keyring lies there for everyone, the partner takes it (it cannot be traded,
 // lib/partner.ts). Second deal: one of the two candlesticks, for nothing.
 import { heldOf, type PartnerItem } from '@conductor/lib/partner';
-import { stagesSeen } from '@conductor/lib/quest-stage';
+import { lowestStageIs, type StageName } from '@conductor/lib/quest-stage';
 import { all, type Cond, inBox, not, tally, talk, task, who } from '@conductor/plans/lib/quest-steps';
 import teleport from '@conductor/tasks/teleport';
-import { QUEST_STAGES, type StageName } from '../../../wiki/quest-facts/stages';
 
 export const ID = 'hero';
 /**
  * The quest is at `stage`. The pages of the first stage and of Grip's death can also be printed at later stages, though
  * only by an account in the other gang, so the lowest stage a page can mean is the one.
  */
-export const heroAt =
-    (stage: StageName<typeof ID>): Cond =>
-    v =>
-        stagesSeen(v, ID)?.[0] === QUEST_STAGES[ID][stage];
+export const heroAt = (stage: StageName<typeof ID>): Cond => lowestStageIs(ID, stage);
 export const holds = (item: PartnerItem) => tally(v => heldOf(v.state, item));
 
 /** In the Shrimp and Parrot, by the kitchen door: the main account's way to the store room starts there. */

@@ -1,14 +1,15 @@
 // Heroes' Quest for the partner account, in the Black Arm Gang; the other side of plans/heroes-quest.ts. Only the part
 // the main account needs: Achietties, Katrine, Grubor, Trobert's ID papers, into Scarface Pete's mansion in black armour,
 // the Miscellaneous key from Grip. Then he waits in the Shrimp and Parrot until the main account takes the key, opens
-// Grip's cabinet while it stands in the store room, takes the keyring Grip drops, two candlesticks from the treasure
-// room, hands one over, and gives Katrine the other.
+// Grip's cabinet while it stands in the store room, takes the keyring Grip drops (only one he saw appear as that account
+// stood alone at the slit), two candlesticks from the treasure room, hands one over, and gives Katrine the other.
 //
 // Up to the key it can be played days before: nothing before it needs the main account.
 // Needs what the quest asks to begin (55 quest points, Shield of Arrav in the Black Arm Gang, Dragon Slayer, Lost City,
 // Merlin's Crystal), black full helm, platebody and platelegs, and four free pack slots.
 import { partnerName } from '@conductor/lib/env';
 import { partnerItemId, sameAccount } from '@conductor/lib/partner';
+import type { Phase, PlanView } from '@conductor/lib/plan';
 import { stageStale } from '@conductor/lib/quest-stage';
 import {
     AT_PARROT,
@@ -94,10 +95,11 @@ const mainAtSlit: Cond = v => {
 /** Grip at his post, or boxed in behind the cabinet by a guard, and in no fight: only then may he be called. */
 const gripFree: Cond = v => v.state.nearbyNpcs.some(n => n.name === 'Grip' && !n.inCombat && n.x <= 2774);
 const mayLure = all(mainAtSlit, gripFree);
+const behindKitchen = (p: { x: number; z: number }) => p.x >= 2780 && p.x <= 2786 && p.z >= 3188 && p.z <= 3199;
 /** The main account is past the kitchen: it has the key. */
 const mainBehind: Cond = v => {
     const p = main(v);
-    return !!p && p.x >= 2780 && p.x <= 2786 && p.z >= 3188 && p.z <= 3199;
+    return !!p && behindKitchen(p);
 };
 /** The main account is where the deals are made: it has lost the key, or waits for its candlestick. */
 const mainAtParrot: Cond = v => {
@@ -106,9 +108,34 @@ const mainAtParrot: Cond = v => {
 };
 const keyringLies: Cond = v => v.state.groundItems.some(g => g.id === partnerItemId('grip_keys'));
 
+/** Someone else is behind the kitchen, where the slit is: only from there can Grip be shot, so the shot may have been his. */
+const strangerBehind: Cond = v =>
+    v.state.nearbyPlayers.some(p => !sameAccount(p.name, partnerName() ?? '') && behindKitchen(p));
+/**
+ * Whose shot killed Grip the client does not say, so a keyring is the main account's only when it showed in the run of a
+ * phase while that account stood at the slit, nobody else behind the kitchen, after a lure of this run. The name holds
+ * until the next lure or wait: a keyring that comes after either is another one.
+ */
+const ourKeyring = (v: PlanView) => `our-keyring-${v.runs('cabinet')}-${v.runs('wait-for-shot')}`;
+const watched: NonNullable<Phase['counts']> = (_, v, now) =>
+    now && !keyringLies(v) && keyringLies(now) && now.runs('cabinet') > 0 && mainAtSlit(now) && !strangerBehind(now)
+        ? [ourKeyring(now)]
+        : [];
+const oursLies: Cond = v => keyringLies(v) && v.count(ourKeyring(v)) > 0;
+/** A keyring lies there for 200 ticks. */
+const KEYRING_TICKS = 220;
+
 /** He is ready long before the main account, and waits ten times this. */
 const WAIT = 1500;
 const PATIENCE = 10;
+/**
+ * The wait with the key is cut in shorter ones: after each he looks into the mansion. The slit is ten tiles from the
+ * Shrimp and Parrot, in sight of it as long as no crowd shortens the sight.
+ */
+const KEY_WAIT = 500;
+const KEY_PATIENCE = (WAIT * PATIENCE) / KEY_WAIT;
+/** A wait with the key came to nothing, and he has not looked since whether the main account is at the slit already. */
+const mayBeInside: Cond = v => v.count('key-not-taken') > v.runs('look-at-slit');
 const GRIP = who('Grip', [2774, 3192, 4, 0]);
 
 const FLAGS = Object.entries({
@@ -133,10 +160,10 @@ export default questSteps(ID, {
         "Heroes' Quest up to the thieves' armband in the Black Arm Gang, for the partner account of heroes-quest: the Miscellaneous key from Grip to the main account, Grip lured to his cabinet, the candlesticks, one of them handed over.",
     until: all(rewarded, candlesticks.none),
     fails: { skip: 6 },
-    // Each lure changes nothing in sight and is repeated until the shot falls: only their number shows the plan is not idle.
-    progress: v => `${progressFlags(v, ID, FLAGS)}|${v.runs('cabinet')}`,
+    // A lure, or a look for a main account that is late, changes nothing in sight: only their number shows the plan is not idle.
+    progress: v => `${progressFlags(v, ID, FLAGS)}|${v.runs('cabinet')},${v.runs('look-at-slit')}`,
     steps: [
-        cont('dialog', dialogOpen, { skip: true }),
+        cont('dialog', dialogOpen, { skip: true, counts: watched }),
         task('journal-read', journal, { quest: ID }, [started(ID), stageStale(ID, MOVERS)], { skip: 6 }),
         talk('achietties', who('Achietties', [2903, 3510, 3, 0]), not(begun(ID)), {
             ch: ["I'm a hero, may I apply to join", "I'll start looking for all those things"],
@@ -189,6 +216,9 @@ export default questSteps(ID, {
             talk('grip-papers', GRIP, [toGrip, papers.some], {
                 ch: ['So what do my duties involve', 'Anything I can do now'],
             }),
+            task('look-at-slit', wait, { ticks: 5 }, [deputy, miscKey.some, not(mainBehind), mayBeInside], {
+                until: mainBehind,
+            }),
             task(
                 'look-for-main',
                 wait,
@@ -199,6 +229,7 @@ export default questSteps(ID, {
                     keyring.none,
                     ran('give-key').some,
                     mainAtParrot,
+                    not(oursLies),
                     v => !v.lastDone('look-for-main'),
                 ],
                 { until: not(mainAtParrot) },
@@ -212,6 +243,7 @@ export default questSteps(ID, {
                     miscKey.none,
                     keyring.none,
                     not(mainBehind),
+                    not(oursLies),
                     any(v => v.lastDone('look-for-main'), ran('give-key').none),
                 ],
                 {
@@ -224,12 +256,18 @@ export default questSteps(ID, {
                 use('treasury-in', { id: partnerItemId('grip_keys') }, 'Door', [2763, 3197, 1], keyring.some, {
                     on: [2764, 3197, 0],
                 }),
-                get('keyring', [2776, 3194, 8, 0], ["Grips' keyring"], keyringLies),
+                get('keyring', [2776, 3194, 8, 0], ["Grips' keyring"], oursLies),
+                // Another player's, or one nobody saw fall: left until it is gone.
+                task('leave-keyring', wait, { ticks: KEYRING_TICKS, orFail: true }, keyringLies, {
+                    until: not(keyringLies),
+                    skip: true,
+                }),
                 // He comes to the cabinet for six ticks each time.
                 op('cabinet', 'Cupboard', /^(Open|Search)$/, [2776, 3197, 1], mayLure, {
                     on: [2775, 3196, 0],
                     ch: ["He won't notice me having a quick look"],
                     until: keyringLies,
+                    counts: watched,
                     // No dialog without a Pirate Guard within 4 tiles.
                     retry: 10,
                 }),
@@ -240,6 +278,7 @@ export default questSteps(ID, {
                     [any(miscKey.none, mainBehind), not(mainAtParrot)],
                     {
                         until: any(mayLure, mainAtParrot, keyringLies),
+                        counts: watched,
                         skip: true,
                     },
                 ),
@@ -248,7 +287,7 @@ export default questSteps(ID, {
                 'garv-out',
                 'Door',
                 [2774, 3188, 1],
-                any(all(miscKey.some, not(mainBehind)), candlesticks.some),
+                any(all(miscKey.some, not(mainBehind), not(mayBeInside)), candlesticks.some),
                 GARV_DOOR,
             ),
         ),
@@ -261,7 +300,7 @@ export default questSteps(ID, {
                 [
                     any(
                         all(toGrip, papers.some),
-                        all(deputy, any(miscKey.none, mainBehind)),
+                        all(deputy, any(miscKey.none, mainBehind, mayBeInside)),
                         all(looted, candlesticks.none),
                     ),
                 ],
@@ -270,9 +309,13 @@ export default questSteps(ID, {
             task(
                 'give-key',
                 handOver,
-                { area: AT_PARROT, give: [...KEY], waitTicks: WAIT },
+                { area: AT_PARROT, give: [...KEY], waitTicks: KEY_WAIT },
                 [deputy, miscKey.some, candlesticks.none],
-                { retry: PATIENCE, until: mainBehind },
+                {
+                    retry: KEY_PATIENCE,
+                    until: mainBehind,
+                    counts: r => (r.status === 'done' ? [] : ['key-not-taken']),
+                },
             ),
             task(
                 'give-candlestick',

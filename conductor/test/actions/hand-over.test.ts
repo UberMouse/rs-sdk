@@ -357,3 +357,15 @@ test('nothing else in the conductor asks a player for anything or touches a trad
     expect(naming(/component\w*['":=\s(]+(3322|3415|3420|3546)\b/i)).toEqual([]);
     expect(naming(/\bhandOver\(/)).toEqual(['actions/hand-over.ts', 'tasks/hand-over.ts']);
 });
+
+// The client shuts the screen it declines at once, and the goods are on their way back for some ticks more: a plan that
+// counted the pack then would be one short.
+test('a trade it gives up ends with the goods in the pack again', async () => {
+    const t = table({
+        other: (at, tick) => ((at.willing = true), tick === 12 && at.put('other', 'lobster')),
+        lag: () => 2,
+    });
+    const { result } = await play(t, KEY);
+    expect(result).toMatchObject({ ok: false, reason: 'wrong-offer' });
+    expect(t.pack).toEqual(expect.arrayContaining(['phoenixkey2', 'arravshield1']));
+});

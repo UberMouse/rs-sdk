@@ -310,9 +310,13 @@ row across <a, b> with their untils met each time`.
 
 A plan RESULT the runner ended or refused itself carries a `code`: `plan-requires`, `plan-needs`, `plan-kit`
 (prep gaps), `plan-idle` (ran out of work with the `until` unmet, or kept running and got nowhere), `no-phase`,
-`repeat-fail` (`maxFails`), `preflight`, `under-attack`, `died` and `no-gain` (`PlanDef.noGain`,
+`repeat-fail` (`maxFails`), `preflight`, `under-attack`, `old-trade`, `died` and `no-gain` (`PlanDef.noGain`,
 `lib/gain-watch.ts`). A branch reads the code, never the reason.
 
+- **A trade left open by a killed run** is declined before the plan's first choice, in a phase run named `old-trade`: the
+  server holds what the bot had offered outside its pack. The plan chooses once those goods are back; if the trade does not
+  close or they do not come back it ends `failed` (`old-trade`), nothing chosen. The engine does the same before any task
+  run's preflight (`actions/decline-trade.ts`).
 - **Refused under attack.** A phase (or the kit fetch) the engine will not start because the bot is under attack is not
   a failure of it: the runner runs `disengage` (the end-of-run safety step as a task) as a phase run named
   `escape-attack` and chooses again. If nothing applies, the refused phase runs though its `when` no longer holds, but

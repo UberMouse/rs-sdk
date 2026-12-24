@@ -32,6 +32,9 @@ export class TradeTable extends TimelineDriver {
     /** What changed hands, by who gave it; null while no trade was made. */
     made: { bot: Pile; other: Pile } | null = null;
     screen: 'offer' | 'confirm' | null = null;
+    /** The client shows the screen: it shuts one it closes at once, before the server has read the close. */
+    private shown = false;
+    private messages: BotWorldState['gameMessages'] = [];
     /** Name on the screen. */
     partner: string | null = null;
     pack: (string | null)[];
@@ -57,6 +60,7 @@ export class TradeTable extends TimelineDriver {
         const tick = this.clean.tick + this.at;
         const start = this.clean.player!;
         const x = start.worldX + (this.table.away?.players?.(this.at) ?? 1);
+        const screen = this.shown ? this.screen : null;
         return {
             ...this.clean,
             tick,
@@ -73,14 +77,15 @@ export class TradeTable extends TimelineDriver {
                 z: start.worldZ,
                 distance: 1,
             })),
+            gameMessages: this.messages,
             trade: {
-                isOpen: this.screen !== null,
-                screen: this.screen,
-                partner: this.screen && this.partner,
-                myOffer: this.screen ? show(this.offers.bot) : [],
-                theirOffer: this.screen ? show(this.offers.other) : [],
-                myAccepted: this.screen !== null && this.accepted === 'bot',
-                partnerAccepted: this.screen !== null && this.accepted === 'other',
+                isOpen: screen !== null,
+                screen,
+                partner: screen && this.partner,
+                myOffer: screen ? show(this.offers.bot) : [],
+                theirOffer: screen ? show(this.offers.other) : [],
+                myAccepted: screen !== null && this.accepted === 'bot',
+                partnerAccepted: screen !== null && this.accepted === 'other',
             },
         };
     }
@@ -98,6 +103,7 @@ export class TradeTable extends TimelineDriver {
     override async send(action: BotAction): Promise<ActionResult> {
         this.commands.push({ type: 'send', action });
         this.sentAt.push(this.at);
+        if (action.type === 'closeModal') this.shown = false;
         const due = this.at + 1 + (this.table.lag?.(this.at) ?? 0);
         // Packets are read in the order they were sent.
         this.inFlight.push({ due: Math.max(due, ...this.inFlight.map(p => p.due)), action });
@@ -118,6 +124,7 @@ export class TradeTable extends TimelineDriver {
         this.opened++;
         this.partner = partner;
         this.screen = 'offer';
+        this.shown = true;
     }
 
     /** Either side declines: everybody has his own again. */
@@ -147,8 +154,13 @@ export class TradeTable extends TimelineDriver {
         this.accepted = null;
         if (screen === 'offer') {
             this.screen = 'confirm';
+            this.shown = true;
             return;
         }
+        this.messages = [
+            ...this.messages,
+            { type: 0, text: 'Accepted trade.', sender: '', fromSelf: false, tick: this.clean.tick + this.at },
+        ];
         this.made = { bot: [...this.offers.bot], other: [...this.offers.other] };
         for (const p of this.offers.other) for (let n = 0; n < p.count; n++) this.stow(p.item);
         this.wipe();

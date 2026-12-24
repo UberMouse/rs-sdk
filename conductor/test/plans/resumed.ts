@@ -1,6 +1,6 @@
 // What a quest plan does first when it is started again with the client: the quest begun, the dialog and message history
 // gone, and the quest journal read (`journal`) or not yet (undefined).
-import type { PlanDef } from '../../lib/plan';
+import type { PlanDef, PlanView } from '../../lib/plan';
 import { planView } from '../../lib/plan/view';
 import type { EndedRun } from '../../lib/task';
 import { ended } from '../view';
@@ -34,10 +34,20 @@ export interface Resumed {
     failed?: string;
     /** The phases that ended done before. */
     ran?: string[];
+    /** What the phases' `counts` have named, beside what those of `ran` name. */
+    counted?: string[];
+    /** What lies on the ground. */
+    ground?: { name: string; id: number; x: number; z: number }[];
 }
 
 /** The first phase whose `when` holds, as the runner picks it. */
-export function resumed(
+export function resumed(plan: PlanDef, r: Resumed): string | undefined {
+    const v = resumedView(plan, r);
+    return plan.phases.find(p => !p.when || p.when(v))?.name;
+}
+
+/** What that choice is made on. */
+export function resumedView(
     plan: PlanDef,
     {
         quest,
@@ -56,8 +66,10 @@ export function resumed(
         levelUp,
         failed,
         ran = [],
+        counted: named = [],
+        ground = [],
     }: Resumed,
-): string | undefined {
+): PlanView {
     const items = Array.isArray(held) ? held.map(i => [i, 1] as const) : Object.entries(held);
     const w = items.reduce(
         (sum, [name, count], i) => sum.inv(name, count, { id: ids[name] ?? 10 + i }),
@@ -71,6 +83,7 @@ export function resumed(
     let seen = npcs.reduce((sum, name) => sum.npc(name, at.x, at.z), w);
     for (const { name, x, z, ...more } of npcAt) seen = seen.npc(name, x, z, more);
     players.forEach(({ name, x, z }, i) => (seen = seen.otherPlayer(name, i + 2, { x, z })));
+    for (const { name, id, x, z } of ground) seen = seen.ground(name, x, z, 1, { id });
     const state = seen.build();
     if (prayer !== undefined)
         state.prayers = { ...state.prayers, activePrayers: Array.from({ length: 18 }, (_, i) => i === prayer) };
@@ -92,10 +105,10 @@ export function resumed(
             slayer: undefined,
         });
     const before = viewWith([]);
-    const v = viewWith(
-        plan.phases
+    return viewWith([
+        ...named,
+        ...plan.phases
             .filter(p => ran.includes(p.name))
             .flatMap(p => p.counts?.({ status: 'done' } as EndedRun, before) ?? []),
-    );
-    return plan.phases.find(p => !p.when || p.when(v))?.name;
+    ]);
 }

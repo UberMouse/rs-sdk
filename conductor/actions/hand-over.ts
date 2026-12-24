@@ -13,6 +13,7 @@ import { type Area, inArea } from '../lib/area';
 import { type HandedOver, HANDED_OVER, heldOf, partnerItemId, sameAccount } from '../lib/partner';
 import { INVENTORY_SLOTS } from '../lib/util';
 import type { ActionContext, Failure } from './context';
+import { declineTrade, tradeClosed, tradeOf } from './decline-trade';
 import { CLEANUP_CLOSE_WAIT_TICKS, closeModalUntil } from './modal';
 import { trySend } from './send';
 
@@ -38,7 +39,6 @@ const CONFIRM_GRACE = 3;
 export const TRADE_TICKS = 50;
 /** Ticks for the pack to show the items after the screen closed. */
 const LANDED_TICKS = 5;
-const CLOSE_TICKS = 4;
 /** How far out of the meeting place a trade may lead the bot: he may stand at its edge. */
 const LEASH_TILES = 2;
 
@@ -69,18 +69,6 @@ export type HandOverResult =
       >;
 type Refusal = Extract<HandOverResult, { ok: false }>;
 const no = (reason: Refusal['reason'], message: string): Refusal => ({ ok: false, reason, message });
-
-const NO_TRADE: TradeState = {
-    isOpen: false,
-    screen: null,
-    partner: null,
-    myOffer: [],
-    theirOffer: [],
-    myAccepted: false,
-    partnerAccepted: false,
-};
-const tradeOf = (s: BotWorldState): TradeState => s.trade ?? NO_TRADE;
-const tradeClosed = (s: BotWorldState) => !tradeOf(s).isOpen;
 
 /** The partner, if he is in view. */
 export const partnerInView = (s: BotWorldState, partner: string): NearbyPlayer | undefined =>
@@ -252,22 +240,22 @@ function* landed(ctx: ActionContext, deal: HandOver, packed: BotWorldState, acce
  * exactly the goods named.
  */
 export function* handOver(ctx: ActionContext, deal: HandOver, patience: number): Op<HandOverResult> {
-    const refused = refusal(ctx.state(), deal);
-    if (refused) return refused;
     try {
-        // One left by a run that was killed: nothing of it was checked.
-        if (!tradeClosed(ctx.state())) yield* decline(ctx, CLOSE_TICKS);
+        // One a cut-off try left: nothing of it was checked.
+        const old = yield* declineTrade(ctx);
+        if (!old.ok) return old;
         const packed = ctx.state();
-        const again = refusal(packed, deal);
-        if (again) return again;
+        const refused = refusal(packed, deal);
+        if (refused) return refused;
         const failed = yield* openTrade(ctx, deal, patience);
         if (failed) return failed;
         const made = yield* carryOut(ctx, deal, packed);
         if (!made.ok) yield* log(`hand-over: ${made.message}`, { reason: made.reason });
+        // The goods first: what the plan does next can hang on how many are in the pack.
+        const back = yield* declineTrade(ctx);
+        if (!back.ok) yield* log(`hand-over: ${back.message}`);
         return made;
     } finally {
-        if (!tradeClosed(ctx.state())) yield* decline(ctx, CLEANUP_CLOSE_WAIT_TICKS);
+        if (!tradeClosed(ctx.state())) yield* closeModalUntil(ctx, 'trade', tradeClosed, CLEANUP_CLOSE_WAIT_TICKS);
     }
 }
-
-const decline = (ctx: ActionContext, waitTicks: number) => closeModalUntil(ctx, 'trade', tradeClosed, waitTicks);
