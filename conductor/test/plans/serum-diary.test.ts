@@ -2,6 +2,8 @@
 import { describe, expect, test } from 'bun:test';
 import type { PlanView } from '../../lib/plan';
 import plan from '../../plans/serum-diary';
+import { viewOf } from '../view';
+import { world } from '../world';
 
 interface Setup {
     at?: { x: number; z: number };
@@ -11,16 +13,13 @@ interface Setup {
     read?: boolean;
 }
 const SHELF = { x: 3481, z: 3278 };
-const view = ({ at = SHELF, held = [], free = 5, bankDiary = 0, read = false }: Setup = {}) =>
-    ({
-        free,
-        full: free === 0,
-        quest: (id: string) => (id === 'mortton' && !read ? 'none' : 'started'),
-        bank: () => bankDiary,
-        inv: (n: string) => held.filter(h => h === n).length,
-        within: (s: { x: number; z: number; radius: number }) =>
-            Math.max(Math.abs(at.x - s.x), Math.abs(at.z - s.z)) <= s.radius,
-    }) as unknown as PlanView;
+const view = ({ at = SHELF, held = [], free = 5, bankDiary = 0, read = false }: Setup = {}) => {
+    const w = world()
+        .player({ at })
+        .quests(read ? { mortton: 'started' } : {});
+    const pack = Object.fromEntries(held.map(item => [item, 1]));
+    return viewOf(plan, w.pack({ ...pack, Ashes: 28 - free - held.length }), { bank: { Diary: bankDiary } });
+};
 const picked = (v: PlanView) => plan.phases.find(p => p.when?.(v) ?? true);
 const next = (s?: Setup) => picked(view(s))?.name;
 

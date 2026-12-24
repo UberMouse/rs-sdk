@@ -1,5 +1,5 @@
 // The area check: a gathering phase whose `area` holds some of a spot's tiles but not the rest leaves the bot
-// waiting while a target stands in plain sight (thieving-40's net phase waited 790 ticks, 2026-12-22).
+// waiting while a target stands in plain sight (a plan's net phase waited 790 ticks, 2026-12-22).
 // conductor/test/area-spots.test.ts runs it over every promoted plan and route.
 //
 // A spot is, by task: for fishing, one world index site's movement tiles for a subtype the method (or `fallback`)
@@ -113,7 +113,7 @@ export function partHeld(area: Area, spots: readonly Spot[]): Gap[] {
 }
 
 export interface Checked {
-    /** What it is called in a finding: `plan thieving-40 phase net`. */
+    /** What it is called in a finding: `plan fly-85 phase net`. */
     where: string;
     task: string;
     params: unknown;

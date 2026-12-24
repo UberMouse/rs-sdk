@@ -134,20 +134,29 @@ describe('isWalkerDoor over hand-built gate rows', () => {
 });
 
 describe('a failing index read', () => {
-    test('gives [] with one warning, is not cached, and a later success is picked up', () => {
+    test('gives [] with one warning and one read for any number of calls; a changed file is read again', () => {
         const real = unindexedSources.load;
+        let reads = 0;
+        let stamp = 'old';
         const warn = spyOn(console, 'warn').mockImplementation(() => {});
         try {
             // unindexedDoors() memoizes successes: read the fallback through a fresh module instance.
             const fresh = require('../../actions/paths?fresh=' + Math.random()) as typeof import('../../actions/paths');
             fresh.unindexedSources.load = () => {
+                reads++;
                 throw new Error('no index');
             };
-            expect(fresh.unindexedDoors()).toEqual([]);
+            fresh.unindexedSources.stamp = () => stamp;
+            for (let i = 0; i < 5; i++) expect(fresh.unindexedDoors()).toEqual([]);
+            // A route asks for every tile it crosses.
+            fresh.collisionPaths.findPath({ x: 3222, z: 3218, level: 0 }, { x: 3232, z: 3218 }, []);
+            expect(reads).toBe(1);
             expect(warn).toHaveBeenCalledTimes(1);
             expect(String(warn.mock.calls[0]![0])).toContain('[unindexed-doors]');
             expect(String(warn.mock.calls[0]![0])).toContain('no index');
             fresh.unindexedSources.load = real;
+            expect(fresh.unindexedDoors()).toEqual([]);
+            stamp = 'rebuilt';
             expect(fresh.unindexedDoors().map(key)).toContain('1,2848,10107');
             expect(warn).toHaveBeenCalledTimes(1);
         } finally {
