@@ -98,7 +98,8 @@ const hasGear = [any(armed, WEAPON), any(worn(BODY), ARMOUR_BODY), any(worn(LEGS
 const hasFood = inv('Swordfish').ge(MIN_FOOD);
 // Its every attack is melee: with the prayer flicked, a weapon is all the fight asks for.
 const PROTECT = 'Protect from Melee';
-const prays = all(v => (v.state.skills.find(x => x.name === 'Prayer')?.baseLevel ?? 0) >= 43, prayerPoints.ge(10));
+const canPray: Cond = v => (v.state.skills.find(x => x.name === 'Prayer')?.baseLevel ?? 0) >= 43;
+const prays = all(canPray, prayerPoints.ge(10));
 const geared = any(all(armed, prays), all(...hasGear, hasFood));
 // What the fight starts on: weapon, body and legs worn, and some food to eat.
 const readyToFight = all(armed, any(prays, all(worn(BODY), worn(LEGS), 'Swordfish')));
@@ -412,6 +413,14 @@ export default questSteps(ID, {
         ...GEAR.map(g => wear(`wear-${slug(g)}`, [`^${g}$`], g, { skip: 3 })),
         stage(
             on,
+            // Without a point the fight is refused, geared or not: spent on another demon, or left on by a run cut off.
+            stage(
+                [canPray, not(demonDead), not(m150), plans.none, twigs.none],
+                up('demon-unprayed', [2463, 9897, 1, 0], [inDungeon, m130, demonNear, prayerPoints.none], { skip: 3 }),
+                op('recharge', 'Chaos altar', 'Pray-at', [2454, 3230, 2, 0], [m130, not(inDungeon), not(prays)], {
+                    skip: 3,
+                }),
+            ),
             fight(
                 'demon',
                 'Black Demon',

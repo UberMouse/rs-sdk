@@ -32,6 +32,7 @@ interface Bits {
     /** The demon is gone before it dies, once. */
     vanishes: boolean;
     rock: number;
+    prayer: number;
 }
 type W = Paper<Bits>;
 
@@ -149,6 +150,7 @@ const grandTree: PaperQuest<Bits> = {
         if (stage === 90 && !friend && into === 'the stronghold') throw new Error('the guard lets no human in');
         if (stage === 80 && into === 'the mainland') throw new Error('the guard lets no human out');
     },
+    body: w => ({ prayer: w.bits.prayer }),
     logOut: w => {
         w.bits.demon = false;
     },
@@ -302,8 +304,11 @@ const grandTree: PaperQuest<Bits> = {
             w.bits.demon = true;
         },
         'demon-again': to([2465, 3493, 0]),
+        'demon-unprayed': to([2465, 3493, 0]),
+        recharge: w => void (w.bits.prayer = 80),
         demon: w => {
             if (!w.bits.demon) throw new Error('no demon');
+            if (w.bits.prayer === 0) throw new Error('no prayer points left for prayers');
             w.bits.demon = false;
             if (w.bits.vanishes) {
                 w.bits.vanishes = false;
@@ -330,7 +335,16 @@ const grandTree: PaperQuest<Bits> = {
 const fresh = (o: Partial<Bits> = {}): W =>
     start(
         [2461, 3444, 0],
-        { stage: 0, friend: true, pillars: [], demon: false, vanishes: false, rock: 2444 * 10_000 + 9893, ...o },
+        {
+            stage: 0,
+            friend: true,
+            pillars: [],
+            demon: false,
+            vanishes: false,
+            rock: 2444 * 10_000 + 9893,
+            prayer: 80,
+            ...o,
+        },
         [],
         [],
     );
@@ -365,4 +379,8 @@ describe.each([
     );
     test('the demon gone before it died', () =>
         expect(play(grandTree, fresh({ ...o, vanishes: true })).stuck).toBeUndefined());
+    test('no prayer left for the demon', () =>
+        expect(stuck(w => [{ ...restarted(grandTree, w), bits: { ...w.bits, demon: false, prayer: 0 } }])).toEqual([]));
+    test('no prayer left beside the demon', () =>
+        expect(stuck(w => (w.bits.demon ? [{ ...w, bits: { ...w.bits, prayer: 0 } }] : []))).toEqual([]));
 });
