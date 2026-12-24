@@ -105,6 +105,10 @@ describe('regicide: the first trip', () => {
         const at = { at: 'campGate', stage: 8, pack: got, tried: ['ambush-look'] } as const;
         expect(next(at)).toBe('camp-gate');
         expect(next({ ...at, last: 'camp-gate', npcs: ['Tyras guard'] })).toBe('camp-guard');
+        // restarted in that fight: him first, not the ambush
+        const hit = { ...at, tried: [], npcs: ['Tyras guard'], attacked: true };
+        expect(next(hit)).toBe('camp-guard');
+        expect(next({ ...hit, read: null })).toBe('journal-fight');
     });
 
     test('with all of it in the pack: home to the furnace', () => {

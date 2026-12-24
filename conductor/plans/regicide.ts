@@ -206,6 +206,10 @@ const guardHere = all(within(2230, 3149, 15), v =>
  * is there. The camp's own gate has another.
  */
 const ambushEmpty = all(ran('ambush-look').some, not(guardHere));
+/** The camp's own guard on the bot already, as after a restart: he is fought before anyone looks elsewhere. */
+const guardAtGate = all(within(2188, 3173, 9), inCombat, v =>
+    v.state.nearbyNpcs.some(n => n.name === 'Tyras guard' && n.distance <= 3),
+);
 
 /** The first trip: to the camp of Tyras, and all that only the forest gives for the bomb. */
 const scouting = story<PlaceName>(places, [
@@ -261,13 +265,13 @@ const scouting = story<PlaceName>(places, [
     ),
     beat<PlaceName>(
         'ambush-look',
-        any(guardDead, guardHere, ran('ambush-look').some),
+        any(guardDead, guardHere, guardAtGate, ran('ambush-look').some),
         'ambush',
         task('ambush-look', wait, { ticks: 6 }, [], { until: guardHere, skip: 2 }),
     ),
     beat<PlaceName>(
         'guard',
-        any(guardDead, ambushEmpty),
+        any(guardDead, guardAtGate, ambushEmpty),
         'ambush',
         fight('guard', 'Tyras guard', [2228, 3147, 8, 0], { p: GUARD_FIGHT, retryUnhurt: 3 }),
     ),
@@ -276,7 +280,7 @@ const scouting = story<PlaceName>(places, [
         guardDead,
         'campGate',
         // the gap in the wood sends out a guard of its own as long as none has been killed
-        op('camp-gate', 'Dense forest', 'Enter', undefined, not(just('camp-gate')), {
+        op('camp-gate', 'Dense forest', 'Enter', undefined, [not(just('camp-gate')), not(guardAtGate)], {
             on: [2187, 3169],
             expect: 'I remember you',
             escape: true,
