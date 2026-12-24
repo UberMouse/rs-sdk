@@ -387,3 +387,34 @@ describe('locate: step sizes and blocked tiles', () => {
         expect(walkGoals(r)[0]).toMatchObject({ x: START.x, z: START.z + 60 });
     });
 });
+
+const firstGoal = async (at: { x: number; z: number }) => {
+    const r = await simulate(locate, {
+        params: { ...PARAMS, guise: 1280, maxHops: 1 },
+        timeline: base.npc('Butterfly', at.x, at.z, { id: 1280 }).series(80),
+        react: hunt({ at: { x: START.x + 7, z: START.z + 11 }, locates: 0 }),
+    });
+    const { x, z } = walkGoals(r)[0]!;
+    return { x, z };
+};
+
+describe('locate: the target in its guise', () => {
+    test('no hint on its very tile is no miss: asked again after a short wait', async () => {
+        const q: Quarry = { at: START, locates: 0 };
+        const r = await simulate(locate, {
+            params: { ...PARAMS, guise: 1280, maxHops: 5 },
+            timeline: base.npc('Butterfly', START.x, START.z, { id: 1280 }).series(60),
+            react: (a, s) => (q.locates++ < 4 ? undefined : hunt(q)(a, s)),
+        });
+        expect(r.result.reason).toStartWith('hop: "The Draugen is here! Beware!" after 5 hops');
+    });
+
+    test('in view where the hint points, it is walked to itself; elsewhere it is not the one hunted', async () => {
+        const [it, other] = [
+            { x: START.x + 7, z: START.z + 11 },
+            { x: START.x - 7, z: START.z + 11 },
+        ];
+        expect(await firstGoal(it)).toEqual(it);
+        expect(await firstGoal(other)).toEqual({ x: START.x + 8, z: START.z + 8 });
+    });
+});

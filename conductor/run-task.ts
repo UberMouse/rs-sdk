@@ -36,7 +36,9 @@ import { ticksFromBank } from './lib/bank-away';
 import { bankRecordPath, mayBlameBank, recordBank } from './lib/bank-record';
 import { listCatalog } from './lib/catalog';
 import { gatewayStatus, loadBotEnv } from './lib/env';
+import { gridRecordPath, keepGrid } from './lib/grid-memory';
 import { readIronmanStatus } from './lib/ironman-status';
+import { serverRecord } from './lib/kept-file';
 import { checkRoute } from './lib/live-run/check';
 import { Epilogues } from './lib/live-run/epilogue';
 import { playJob } from './lib/live-run/job';
@@ -113,6 +115,7 @@ const run = await runScript(
         const server = env.server ?? '';
         const recorder = recordBank(sdk, { path: bankRecordPath(bot), server, warn, ticksFromBank });
         recordShelves(sdk, pinnedStates(sdk), { path: shelfRecordPath(bot), server, warn });
+        keepGrid(serverRecord(gridRecordPath(bot), server), e => warn(`grid.json: ${errMessage(e)}`));
         recordThefts(sdk, pinnedStates(sdk), { path: theftRecordPath(bot), server, warn });
         openShopLedger({ path: shopLedgerPath(bot), server, noStatus: args.notIronman, warn });
         auditPurchases(sdk, { read: () => readIronmanStatus(env.webOrigin, env.username), warn });

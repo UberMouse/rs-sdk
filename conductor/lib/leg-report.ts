@@ -2,7 +2,7 @@
 // an alarm by itself: the leg is over, and what it says is for the next run (wake.ts has those that got nowhere wake). Pure; leg-report-logs.ts reads the files.
 import { LEG_REFILL } from './runs';
 import { type LogEvent, phasesOf, xpGainedOf } from './run-logs';
-import { type LegPace, legFigure, type Mark, PACE_REFERENCE, type PaceReference, ticksOn } from './leg-pace';
+import { type LegPace, legFigure, legRuns, type Mark, PACE_REFERENCE, type PaceReference, ticksOn } from './leg-pace';
 import { BANK_TASKS, IDLE_TASKS, TRAVEL_TASKS } from './time-share';
 
 /** A leg is said when it took this many ticks more than its figure, and REPORT_SHARE of the figure more. */
@@ -134,6 +134,7 @@ const totalOf = (p: LegParts): number => PARTS.reduce((n, k) => n + p[k], 0);
 
 export interface EndedLeg {
     leg: string;
+    route?: string | undefined;
     /** The tries since the leg was last done, the one that has just ended last. */
     tries: readonly Try[];
     /** The account's XP when the first of them began and when the last ended. */
@@ -154,7 +155,7 @@ const far = (ticks: number, figure: number) => ticks - figure > REPORT_TICKS && 
 
 /** The line for a leg that has ended, or null where there is nothing to say of it. */
 export function legReport(e: EndedLeg): string | null {
-    const ref: readonly LegPace[] = (e.reference ?? PACE_REFERENCE).legs[e.leg] ?? [];
+    const ref: readonly LegPace[] = legRuns(e.reference ?? PACE_REFERENCE, e.leg, e.route);
     const { trouble } = e.tries.at(-1)!;
     const each = e.tries.map(partsOf);
     const parts = each.reduce(addParts, { road: 0, still: 0, failed: 0, work: 0 });
