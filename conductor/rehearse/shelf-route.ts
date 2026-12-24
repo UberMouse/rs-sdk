@@ -8,7 +8,7 @@ import type { BotWorldState } from '../../sdk/types';
 import type { QuestFacts } from '../../wiki/world/quest-facts/types';
 import { exactName } from '../lib/items';
 import type { PlanDef, PlanResult, PlanView } from '../lib/plan';
-import { seededRng } from '../lib/plan-equiv';
+import { seededRng } from '../lib/plan-literals';
 import { type ShelfLack, restockBook } from '../lib/restock';
 import { shelfMemory } from '../lib/shelf-memory';
 import {

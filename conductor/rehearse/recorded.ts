@@ -8,7 +8,7 @@ import { EmptyRecordingError, readRecording, recordingFile, StateDecoder } from 
 import { loadTask } from '../lib/catalog';
 import { type Intent, isIntent, pattern } from '../lib/intents';
 import { configName } from '../lib/packs';
-import { seededRng } from '../lib/plan-equiv';
+import { seededRng } from '../lib/plan-literals';
 import { type QuestProgress, questProgress } from '../lib/quests';
 import type { TaskDef } from '../lib/task';
 import { botRunDirs } from '../tools/lib/history';
