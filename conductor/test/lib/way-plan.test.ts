@@ -60,11 +60,21 @@ const plan = definePlan({
         phase(waitTask, { ticks: 40 }, { name: 'second' }),
     ],
 });
-const go = async (s: Scene, stuck = true) => {
-    const r = await simulatePlan(plan, {
-        timeline: scene(s),
-        react: walking(toggles, () => stuck),
-    });
+/** `toggles`, landing `lag` ticks after they are sent. */
+const late =
+    (lag: number): React =>
+    (a, s) => {
+        const now = toggles(a, s);
+        return now && (st => (st.tick < s.tick + lag ? { ...st } : now(st)));
+    };
+const go = async (s: Scene, stuck = true, lag = 1, first = 3) => {
+    const r = await simulatePlan(
+        { ...plan, phases: [{ ...plan.phases[0]!, params: { ticks: first } }, plan.phases[1]!] },
+        {
+            timeline: scene(s),
+            react: walking(late(lag), () => stuck),
+        },
+    );
     const clicks = r.driver.commands.flatMap(c =>
         c.type === 'send' && c.action.type === 'togglePrayer' ? [c.action.reason!] : [],
     );
@@ -107,6 +117,15 @@ describe("a way's prayer has one clicker at a time", () => {
         const r = await go({ from: 500, until: 500 });
         expect(r.ran).not.toContain(PROTECTION_OFF_PHASE);
         expect(r.clicks).toEqual(['Protect from Magic on']);
+    });
+
+    test('a run that ends with its click still landing leaves it alone, and so does the next', async () => {
+        for (const lag of [1, 2, 3])
+            for (const first of [1, 2, 3, 4]) {
+                const r = await go({ from: 500, until: 500 }, true, lag, first);
+                expect([lag, first, r.clicks]).toEqual([lag, first, ['Protect from Magic on']]);
+                expect(r.on).toEqual(['Protect from Magic']);
+            }
     });
 
     test('with the shield worn the bite is prayed against, and outside the stretch too', () => {

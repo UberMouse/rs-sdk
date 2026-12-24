@@ -415,6 +415,7 @@ const PHASE_FIELDS = {
     when: 'holds',
     until: 'holds',
     atStop: 'holds',
+    atOnce: 'holds',
     pace: 'answers',
     counts: 'judges',
     elsewhere: 'judges',
