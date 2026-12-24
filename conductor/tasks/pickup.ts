@@ -285,7 +285,11 @@ function* standBeside(ctx: Ctx, item: GroundItem): Op<string | null> {
     const [dx, dz] = STANDS[ctx.memory.sides.get(tileKey(item.x, item.z)) ?? 0]!;
     const side = { x: item.x + dx, z: item.z + dz };
     if (me.worldX === side.x && me.worldZ === side.z) return null;
-    const walked = yield* walkTo(ctx, side.x, side.z, 0, { reserveTicks: PICKUP_WAIT_TICKS + PICKUP_GRACE_TICKS });
+    // The bot sees items on its own floor only: without it a side blocked up here is walked to on the ground below.
+    const walked = yield* walkTo(ctx, side.x, side.z, 0, {
+        level: me.level,
+        reserveTicks: PICKUP_WAIT_TICKS + PICKUP_GRACE_TICKS,
+    });
     if (walked.ok) return null;
     ctx.memory.standTries += 1;
     nextSide(ctx, item);
