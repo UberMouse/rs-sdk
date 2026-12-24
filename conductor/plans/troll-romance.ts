@@ -215,7 +215,7 @@ export default questSteps(ID, {
             },
         ),
         readJournal(ID, 'ug'),
-        flee('unread-leave', { x: 2857, z: 3609 }, [unknown, not(arrgHere)], { tol: 3 }),
+        flee('unread-leave', { x: 2857, z: 3609, level: 0 }, [unknown, not(arrgHere)], { tol: 3 }),
 
         // ---- the end first ----
         talk('ug-end', who('Ug', [2827, 10064, 3, 1]), at(9), { retry: 5 }),
@@ -338,7 +338,7 @@ export default questSteps(ID, {
         ...bootsAtHut(all(not(stronghold), not(snow), inv('Coins').ge(12))),
         wear('boots', [CLIMBING_BOOTS], [v => v.inv(CLIMBING_BOOTS) > 0]),
 
-        flee('to-cave', { x: CAVE[0], z: CAVE[1] }, [goesUp, not(snow)], { tol: 1 }),
+        flee('to-cave', { x: CAVE[0], z: CAVE[1], level: 0 }, [goesUp, not(snow)], { tol: 1 }),
 
         // ---- Ug, Aga, Tenzing, Dunstan ----
         talk('ug', who('Ug', [2827, 10064, 3, 1]), at(0), { ch: ['you poor troll', "Don't worry now"], retry: 5 }),
@@ -366,6 +366,6 @@ export default questSteps(ID, {
             retry: 5,
         }),
         // He is gone after 500 ticks, or was never seen here.
-        flee('arena-leave', { x: 2857, z: 3626 }, [at(8), arena, not(arrgHere)], { tol: 4 }),
+        flee('arena-leave', { x: 2857, z: 3626, level: 0 }, [at(8), arena, not(arrgHere)], { tol: 4 }),
     ],
 });

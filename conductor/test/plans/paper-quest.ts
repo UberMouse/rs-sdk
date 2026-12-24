@@ -455,13 +455,37 @@ const ordinaryOf = (name: string): string | undefined => {
 /** What the bank visits of a run keep by name and an account can hold slots and slots of. */
 export const keptThings = <B>(q: PaperQuest<B>, states: Played<B>['states']): string[] => {
     const names = states.flatMap(({ phase, world: w }) => {
-        const { params } = q.plan.phases.find(p => p.name === phase)!;
+        const { params, task } = q.plan.phases.find(p => p.name === phase)!;
+        if (task?.name !== 'bank') return [];
         const { depositAllExcept: keep = [] } = (
             typeof params === 'function' ? params(viewAt(q, w)) : (params ?? {})
         ) as { depositAllExcept?: (string | Intent)[] };
         return keep.filter(k => typeof k === 'string');
     });
     return [...new Set(names)].flatMap(n => ordinaryOf(n) ?? []);
+};
+/** The bank of the Gnome Stronghold's south, up a ladder: the nearest of all from the Khazard side and the west coast. */
+const UPSTAIRS: Tile = [2445, 3424, 1];
+/** Restarted up there. */
+export const stoppedUpstairs = <B>(q: PaperQuest<B>, w: Paper<B>): Paper<B> => {
+    const next: Paper<B> = { ...restarted(q, w), at: UPSTAIRS };
+    delete next.attacked;
+    return next;
+};
+/** The quest where every bank visit without an area of its own ends upstairs, and what follows has to come down from there. */
+export const banksUpstairs = <B>(q: PaperQuest<B>): PaperQuest<B> => {
+    const acts = { ...q.acts };
+    for (const { name, task } of q.plan.phases) {
+        const act = acts[name];
+        if (task?.name === 'bank' && act)
+            acts[name] = (w, params) => {
+                act(w, params);
+                if (params.area) return;
+                w.at = UPSTAIRS;
+                delete w.attacked;
+            };
+    }
+    return { ...q, acts };
 };
 /** Restarted with every free slot full of one thing: a leg before left it, and the plan's own keep lists name it. */
 export const filledWith = <B>(q: PaperQuest<B>, w: Paper<B>, thing: string): Paper<B> => {
@@ -494,7 +518,7 @@ export const eachBanked = <B>(q: PaperQuest<B>, w: Paper<B>, which: RegExp): Pap
     const held = [...new Set(w.pack.filter(i => which.test(i)))];
     return held.length ? [...held.map(i => banking(q, w, [i])), banking(q, w, held)] : [];
 };
-const COLLECT_EVERY = 100;
+const COLLECT_EVERY = 40;
 /** Plays on from what `of` makes of each state; why each that does not end the quest does not. */
 export const stuckFrom = <B>(
     q: PaperQuest<B>,

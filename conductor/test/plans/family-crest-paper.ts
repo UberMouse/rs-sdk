@@ -5,6 +5,7 @@ import { describe, expect, test } from 'bun:test';
 import plan from '../../plans/family-crest';
 import { offContent } from './paper-content';
 import {
+    banksUpstairs,
     type Act,
     bankBy,
     dead,
@@ -29,6 +30,7 @@ import {
     restarted,
     restartedInFight,
     start,
+    stoppedUpstairs,
     stuckFrom,
     swap,
     take,
@@ -445,6 +447,14 @@ export const sweep = (name: string, o: Partial<Bits>) =>
             expect(stuck(w => (['demon', 'gold'].includes(partOf(w.at)) ? [restartedInFight(quest, w)] : []))).toEqual(
                 [],
             ));
+        test('restarted, stopped upstairs in a bank and dead, where every bank without an area is upstairs', () => {
+            const upstairs = (w: (typeof plain.states)[number]['world']) => [
+                restarted(quest, w),
+                stoppedUpstairs(quest, w),
+                dead(quest, w),
+            ];
+            expect(stuckFrom(banksUpstairs(quest), plain.states, upstairs)).toEqual([]);
+        });
         test('restarted with a full pack', () => expect(stuck(w => [packFull(quest, w)])).toEqual([]));
         test('dead, with nothing left', () => expect(stuck(w => [dead(quest, w)])).toEqual([]));
         // The rubies are not to be had again: the plan says so and stops (bankNeeds).

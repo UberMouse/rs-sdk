@@ -331,8 +331,8 @@ const wild: Cond = v => standsInWilderness(v.state);
 /** Up to Edgeville. Out of the Wilderness it starts with no food too; the rest of the dungeon asks for none. */
 const leaveDen = (name: string, when: Cond): Step[] => {
     return [
-        flee(name, { x: 3094, z: 3493 }, [dungeon, when, wild], { tol: 4, p: { wilderness: true } }),
-        flee(`${name}-on`, { x: 3094, z: 3493 }, [dungeon, when, not(wild)], { tol: 4 }),
+        flee(name, { x: 3094, z: 3493, level: 0 }, [dungeon, when, wild], { tol: 4, p: { wilderness: true } }),
+        flee(`${name}-on`, { x: 3094, z: 3493, level: 0 }, [dungeon, when, not(wild)], { tol: 4 }),
     ];
 };
 

@@ -5,6 +5,7 @@ import { describe, expect, test } from 'bun:test';
 import plan from '../../plans/horror-from-the-deep';
 import { offContent } from './paper-content';
 import {
+    banksUpstairs,
     type Act,
     bankBy,
     count,
@@ -27,6 +28,7 @@ import {
     restarted,
     restartedInFight,
     start,
+    stoppedUpstairs,
     stuckFrom,
     take,
     type Tile,
@@ -377,6 +379,14 @@ describe.each([
         const things = [...keptThings(quest, plain.states), 'rune_scimitar'];
         expect(stuck(w => things.map(i => filledWith(quest, w, i)))).toEqual([]);
     }, 120_000);
+    test('restarted, stopped upstairs in a bank and dead, where every bank without an area is upstairs', () => {
+        const upstairs = (w: (typeof plain.states)[number]['world']) => [
+            restarted(quest, w),
+            stoppedUpstairs(quest, w),
+            dead(quest, w),
+        ];
+        expect(stuckFrom(banksUpstairs(quest), plain.states, upstairs)).toEqual([]);
+    });
     test('restarted with a full pack', () => expect(stuck(w => [packFull(quest, w)])).toEqual([]));
     test('dead, with nothing left', () => expect(stuck(w => [dead(quest, w)])).toEqual([]));
     test('each item lost', () => expect(stuck(w => eachLost(quest, w, /^$/))).toEqual([]), 60_000);

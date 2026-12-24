@@ -4,6 +4,7 @@ import { describe, expect, test } from 'bun:test';
 import plan, { wayFrom } from '../../plans/sheep-herder';
 import { offContent } from './paper-content';
 import {
+    banksUpstairs,
     type Act,
     bankBy,
     dead,
@@ -24,6 +25,7 @@ import {
     play,
     restarted,
     start,
+    stoppedUpstairs,
     stuckFrom,
     take,
     type Tile,
@@ -194,6 +196,14 @@ describe('sheep-herder from every state of a run', () => {
         const things = [...keptThings(quest, plain.states), 'bones'];
         expect(stuck(w => things.map(i => filledWith(quest, w, i)))).toEqual([]);
     }, 120_000);
+    test('restarted, stopped upstairs in a bank and dead, where every bank without an area is upstairs', () => {
+        const upstairs = (w: (typeof plain.states)[number]['world']) => [
+            restarted(quest, w),
+            stoppedUpstairs(quest, w),
+            dead(quest, w),
+        ];
+        expect(stuckFrom(banksUpstairs(quest), plain.states, upstairs)).toEqual([]);
+    });
     test('restarted with a full pack', () => expect(stuck(w => [packFull(quest, w)])).toEqual([]));
     test('what it names is in the content', () => expect(offContent(quest, plain.states)).toEqual([]), 60_000);
     test('undressed', () =>

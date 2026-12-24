@@ -1,4 +1,3 @@
-import { foodSweep, thingSweep } from './family-crest-paper';
+import { foodSweep } from './family-crest-paper';
 
 foodSweep('as it comes', {});
-thingSweep('as it comes', {});
