@@ -616,16 +616,16 @@ describe('goutweed-potions: White berries', () => {
         expect(params(view({ level: 72, at: SPAWN, bank: null, held })).count).toBe(25);
     });
 
-    test('Slayer gear comes off and is banked before the trip; only the staff goes along', () => {
+    test('Slayer gear comes off and is banked before the trip; only the staff and a Law rune go along', () => {
         const bank = cadantines(22);
         expect(next(wearing(view({ level: 72, bank }), 'Staff of air', 'Rune platebody'))).toBe('berry-strip');
         expect(next(view({ level: 72, bank, held: { 'Rune platebody': 1 } }))).toBe('stash');
         const ready = wearing(view({ level: 72, bank }), 'Staff of air');
         expect(next(ready)).toBe('berry-kit');
-        expect(params(ready).atRisk).toEqual(['Staff of air']);
+        expect(params(ready).atRisk).toEqual(['Staff of air', 'Law rune']);
         // already out there: nothing worn may refuse the way out
         const out = wearing(view({ level: 72, at: SPAWN }), 'Staff of air', 'Rune platebody');
-        expect(params(out).atRisk).toEqual(['Staff of air', 'Rune platebody']);
+        expect(params(out).atRisk).toEqual(['Staff of air', 'Rune platebody', 'Law rune']);
     });
 
     test('unidentified herbs in the bank are cleaned before the trip is judged', () => {

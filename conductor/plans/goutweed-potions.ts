@@ -818,7 +818,7 @@ export default definePlan({
                 count: berriesToHold(v),
                 protect: PRAYER,
                 // out there already, what is worn is no reason to refuse the run that walks out
-                atRisk: wild(v) ? v.state.equipment.map(i => i.name) : [STAFF],
+                atRisk: [...(wild(v) ? v.state.equipment.map(i => i.name) : [STAFF]), 'Law rune'],
             }),
             {
                 name: 'berries',
@@ -1621,7 +1621,11 @@ export default definePlan({
             v => ({
                 area: BANK,
                 depositAllExcept: [],
-                withdraw: takeFish(v, fishForHp(v, BERRY_HP, GOUTWEED_MIN_HEAL), { minHeal: GOUTWEED_MIN_HEAL }),
+                withdraw: [
+                    // With the staff's Air runes a Camelot Teleport, from Wilderness level 20 down, off a player who attacks.
+                    { item: 'Law rune', count: 1, upTo: true },
+                    ...takeFish(v, fishForHp(v, BERRY_HP, GOUTWEED_MIN_HEAL), { minHeal: GOUTWEED_MIN_HEAL }),
+                ],
             }),
             {
                 name: 'berry-kit',
