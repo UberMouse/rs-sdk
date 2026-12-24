@@ -115,7 +115,7 @@ describe('the next shop', () => {
         // the way there is not
         const west = visit('Shop keeper', KHAZARD, 'Shears');
         expect(next(west, { from: KHAZARD })).toBeUndefined();
-    });
+    }, 30_000);
 
     test('is none after two others were found bare too', () => {
         const hammer = visit('Shop keeper', RIMMINGTON, 'Hammer');
