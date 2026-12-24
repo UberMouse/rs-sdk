@@ -128,7 +128,7 @@ Review findings deferred because the fix is outside the reviewed change.
 - The travel itest "enters the Wilderness only with wilderness: true" can flake: its 10 HP save is attacked.
 - A walk through a quest-stage gate above the quest's completion value ends a bare `no-path` that does not name the gate.
 - Duplicates to merge: pickup and fletching's `attacked` step (into `lib/interrupts.ts`), the station helpers of crafting
-  and smithing, `clean` in `actions/gate.ts` and `actions/climb.ts`, the XP table in `tools/lib/saves.ts` (use `lib/xp.ts`),
+  and smithing, `clean` in `actions/gate.ts` and `actions/climb.ts`,
   `GATE_STAND_TOLERANCE` in `tasks/travel.ts`, shop's own `at` shape.
 - `Counter` has no read method; tasks read with `add(0)`.
 - `learnings/banking.md` lacks the stand tiles of `lib/banks.ts`.

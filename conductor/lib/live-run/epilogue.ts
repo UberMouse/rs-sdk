@@ -1,0 +1,171 @@
+// What looks after the bot when a run of run-task.ts ends (lib/epilogue.ts), once for all who end it: the run itself, a route's
+// leg, the route, and a signal, whose own epilogue takes the place of one in flight (kill.ts).
+import type { BotSDK } from '../../../sdk/index';
+import { LiveDriver } from '../../core/drivers/live';
+import { bankUnnoted } from '../bank-record';
+import { TICK_STALL_MS } from '../engine';
+import { botInGame } from '../env';
+import {
+    type Epilogue,
+    EPILOGUE_GRACE_TICKS,
+    epilogueSummary,
+    needsEpilogue,
+    runEpilogue,
+    type SafeTracker,
+    SIGNAL_EPILOGUE_TICKS,
+    withEpilogueResult,
+} from '../epilogue';
+import { exposedBy } from '../exposure';
+import { closeWhenSilent, settleCut } from '../leaving';
+import type { RouteResult } from '../route-result';
+import { runScreenshot } from '../screenshot';
+import { eatLineOf, type TaskResult } from '../task';
+import { BASE_TICK_MS } from '../tick-rate';
+import { readPinned, type RunSession } from './session';
+
+/** How often the gateway is asked whether a bot pressing the logout button has left. */
+const LOGOUT_POLL_MS = 500;
+/** Slack on the kill epilogue's wall backstop, over the ticks it may take. */
+const KILL_EPILOGUE_SLACK_MS = 5000;
+
+export type Append = (event: Record<string, unknown>) => void;
+
+export class Epilogues {
+    /** The driver of the epilogue running now: the wall backstop closes it so it stops sending before the disconnect. */
+    private driver: LiveDriver | null = null;
+    /** The run's own epilogue while it is in flight: a signal cuts it and runs the signal path's in its place. */
+    inFlight: Promise<TaskResult> | null = null;
+    /** The epilogue of this process that logged the bot out, once one did. */
+    private loggedOut: Epilogue | null = null;
+
+    constructor(
+        private readonly session: RunSession,
+        private readonly sdk: BotSDK,
+    ) {}
+
+    /**
+     * A run that ends with the bot under attack or poisoned, `done` included, gets lib/epilogue.ts before the process
+     * exits and the guards with it: eat, run, teleport, hold the bot's own fight, cure or restock a poisoned bot. `leaving`
+     * (nothing takes the bot over: every end but a route leg with a next one) also covers a bot standing where it may be
+     * attacked, and logs it out there (`ended: 'logged out'`): its client has exited and must be started again. Up to
+     * EPILOGUE_TICKS (60 s, as long again while still hit with food held); SIGNAL_EPILOGUE_TICKS (20 s) for the signal
+     * path's (`signalPath`), to which the run's own yields, and for a done leg of a route, plus the logout wait past it
+     * (EPILOGUE_GRACE_TICKS) when leaving. The result keeps its status and reason and gains an `epilogue`. Skipped when
+     * the client is gone or another controller took the bot over (no connection to act through).
+     */
+    after(
+        result: TaskResult,
+        safe: SafeTracker,
+        append: Append,
+        { signalPath = false, leaving = true } = {},
+    ): Promise<TaskResult> {
+        const { session, sdk } = this;
+        const runStartTick = session.startTick;
+        // Once out there is nothing to act on, though the last state the SDK holds still says in game.
+        if (this.loggedOut || (session.killSignalled && !signalPath)) return Promise.resolve(result);
+        if (!needsEpilogue(result, leaving) || sdk.getConnectionState() !== 'connected' || session.resultLine.printed) {
+            if (result.holdsDialog && sdk.getConnectionState() === 'connected' && !session.resultLine.printed)
+                session.print('epilogue: skipped: the run holds its dialog open for the next phase');
+            return Promise.resolve(result);
+        }
+        // Its own driver, unrecorded: a recording replays the run's decisions, which end where the run did.
+        const driver = new LiveDriver(
+            sdk,
+            { event: append, print: session.print, screenshot: label => runScreenshot(sdk, session.bot, label) },
+            TICK_STALL_MS,
+        );
+        this.driver = driver;
+        const bankNotedAgain = bankUnnoted(sdk);
+        // A logged-out lite client publishes nothing more: the gateway says it has left, and the driver is closed.
+        let gone = false;
+        let watch: ReturnType<typeof setInterval> | undefined;
+        const loggingOut = () => {
+            watch ??= setInterval(async () => {
+                if ((await botInGame(session.env)) !== false) return;
+                gone = true;
+                driver.close();
+            }, LOGOUT_POLL_MS);
+        };
+        // A kill is often the client's end (supervise.ts): with nothing to act with, the RESULT must not wait for ticks.
+        const unwatch = signalPath
+            ? closeWhenSilent({
+                  stateAge: () => sdk.getStateAge(),
+                  loggingOut: () => watch !== undefined,
+                  close: silentMs => {
+                      session.print(
+                          `epilogue: no state from the client for ${Math.round(silentMs / 1000)}s: giving up`,
+                      );
+                      driver.close();
+                  },
+              })
+            : undefined;
+        let flow: Promise<TaskResult> | null = null;
+        flow = (async (): Promise<TaskResult> => {
+            try {
+                const epilogue = await runEpilogue(driver, {
+                    safe: safe.spot(),
+                    poisonedAt: safe.poisonedAt?.(),
+                    eatBelow: eatLineOf(result),
+                    ...(runStartTick !== null && { runStartTick }),
+                    ...((signalPath || (result.status === 'done' && !leaving)) && {
+                        budgetTicks: SIGNAL_EPILOGUE_TICKS,
+                    }),
+                    ...(leaving && {
+                        leave: {
+                            exposed: s => exposedBy(s, safe.attacks?.()),
+                            loggingOut,
+                            gone: () => gone,
+                            holdsDialog: result.holdsDialog,
+                        },
+                    }),
+                });
+                if (!epilogue) return result;
+                if (epilogue.ended === 'logged out') this.loggedOut = epilogue;
+                append({ type: 'epilogue', ...epilogue });
+                session.print(epilogueSummary(epilogue));
+                // The final position, HP and combat state are the bot's now.
+                return withEpilogueResult(result, epilogue, readPinned(sdk));
+            } finally {
+                unwatch?.();
+                clearInterval(watch);
+                driver.close();
+                bankNotedAgain();
+                if (this.driver === driver) this.driver = null;
+                if (this.inFlight === flow) this.inFlight = null;
+            }
+        })();
+        if (!signalPath) this.inFlight = flow;
+        return flow;
+    }
+
+    /**
+     * The route's end, after its last leg's own epilogue (which lets the bot stay in the game): the route stops here, so
+     * the bot is looked after as one to be left. Returns the route's result, with the epilogue when it did anything.
+     */
+    async leaveRoute(result: RouteResult, safe: SafeTracker, append: Append, signalPath = false): Promise<RouteResult> {
+        // A leg's epilogue logged it out already: the route's result says so too.
+        if (this.loggedOut) return { ...result, epilogue: this.loggedOut };
+        const end = { status: result.status, reason: result.stop.reason } as TaskResult;
+        const { epilogue } = await this.after(end, safe, append, { signalPath });
+        return epilogue ? { ...result, epilogue: epilogue as Epilogue } : result;
+    }
+
+    /**
+     * The one wall for all a killed run does for the bot (lib/leaving.ts signalEpilogue): SIGNAL_EPILOGUE_TICKS plus grace
+     * at the engine's tick length (35.4 s at 400 ms, 20.2 s at 200 ms; 400 until measured) and slack. With
+     * WALL_SETTLE_MS, the RESULT prints within that of the signal.
+     */
+    killWallMs(): number {
+        const tickMs = this.session.tickRate?.get()?.tickMs ?? BASE_TICK_MS;
+        return (SIGNAL_EPILOGUE_TICKS + EPILOGUE_GRACE_TICKS) * tickMs + KILL_EPILOGUE_SLACK_MS;
+    }
+
+    /** Closes the driver of the epilogue running now, if any: it sends nothing more and returns what it holds. */
+    readonly close = (): void => this.driver?.close();
+
+    /** A cut epilogue's result as the bot stands now (lib/leaving.ts settleCut). */
+    settled(cut: TaskResult): TaskResult {
+        const state = this.sdk.getConnectionState() === 'connected' ? readPinned(this.sdk) : null;
+        return settleCut(cut, state, this.session.safe);
+    }
+}

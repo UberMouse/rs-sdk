@@ -8,6 +8,7 @@ what the pieces are and where they live. Paths are relative to the repo root.
 ```
 bun conductor/run-task.ts <bot> --plan <file> | <task> --params '<json>'     conductor/run-task.ts
    │  argument parsing, --until stops, --takeover                              conductor/lib/run-cli.ts
+   │  the live run: its state and RESULT, signals, the epilogue, a route's legs conductor/lib/live-run/
    ▼
 plan      definePlan({ name, requires, phases })                              conductor/lib/plan.ts, conductor/plans/*.ts
    │  after every phase the first phase whose `when` holds runs next
