@@ -187,6 +187,7 @@ export default questSteps(ID, {
                     staged(c, any(east, elsewhereBelow), ran('kit-back').lt(3), did('kit-back').none, kitBanked),
                     {
                         optionalItems: [...Object.keys(PLAGUE_KIT), MASK, DWELLBERRIES, 'Coins'],
+                        obtains: ['Coins'],
                         onFail: 'retry',
                         maxFails: 3,
                     },
