@@ -11,7 +11,9 @@ import deathPlateau from '../../plans/death-plateau';
 import demonSlayer from '../../plans/demon-slayer';
 import ghasts from '../../plans/ghast-prayer';
 import slayer from '../../plans/slayer-chaeldar';
+import giants from '../../plans/magic-blast-giants';
 import lostCity from '../../plans/lost-city';
+import recut from '../../plans/recut-dramen';
 import witchsHouse from '../../plans/witchs-house';
 import bankTask from '../../tasks/bank';
 import travelTask from '../../tasks/travel';
@@ -36,6 +38,7 @@ interface Setup {
     stuckCloses?: number;
     /** A Guard hits the bot from its first sight of the open bank on. */
     ambush?: boolean;
+    poisoned?: boolean;
     /** Ticks the bot plays at most. */
     limit?: number;
     edit?: (s: BotWorldState) => BotWorldState;
@@ -49,6 +52,7 @@ function varrockWest({
     shut = false,
     stuckCloses = 0,
     ambush = false,
+    poisoned = false,
     edit = s => s,
 }: Setup) {
     const ids = new Map([...Object.keys(bank), ...Object.keys(pack)].map((name, i) => [name, 40_000 + i]));
@@ -75,7 +79,10 @@ function varrockWest({
             ...guard,
             player: { ...guard.player!, hp: now.hp },
             inventory: held.map(item),
-            gameMessages: now.fed >= 0 ? [message] : [],
+            gameMessages: [
+                ...(poisoned ? [{ ...message, text: 'You have been poisoned!', tick: 0 }] : []),
+                ...(now.fed >= 0 ? [message] : []),
+            ],
         };
     };
     /** One change, a tick after its send. */
@@ -296,6 +303,21 @@ describe('nothing is opened, eaten or waited for', () => {
     });
 });
 
+const keepsTrout = (s: BotWorldState) => world(s).quests({ death: 'started' }).build();
+const hitLately = (s: BotWorldState): BotWorldState => ({
+    ...s,
+    combatEvents: [
+        {
+            tick: s.tick - 28,
+            type: 'damage_taken',
+            damage: 4,
+            sourceType: 'npc',
+            sourceIndex: -1,
+            targetType: 'player',
+            targetIndex: -1,
+        },
+    ],
+});
 const needs = () => plan({ bankNeeds: [{ item: 'Swordfish', count: 20 }] });
 
 /** The bank seen open in this run, as the first healing does: the needs are judged after it. */
@@ -325,17 +347,49 @@ describe('the food the plan needs', () => {
         }
     });
 
-    // Under 15 fish Lost City never leaves the bank again: what is short of its 22 is not for healing.
+    // Under 15 fish Lost City never leaves the bank again, and with 15 it does.
     test.each([
         [15, 0],
-        [21, 0],
-        [22, 0],
-        [23, 1],
+        [16, 1],
+        [23, 6],
     ])('Lost City at 1 Hitpoint with %i fish: healing eats %i', async (fish, eaten) => {
         const def = plan({ healAtBank: lostCity.healAtBank });
-        const { seen } = await play({ hp: 1, bank: { Swordfish: fish }, limit: 60 }, def);
+        const { seen, held } = await play({ hp: 1, bank: { Swordfish: fish }, limit: 60 }, def);
         expect(seen.eaten).toHaveLength(eaten);
-        expect(seen.bank.get('Swordfish')).toBe(fish - eaten);
+        // near death the guard's bite is made up for from the bank
+        expect(seen.bank.get('Swordfish')! + held().length).toBe(fish - eaten);
+    });
+
+    test('poisoned and near death nothing is left, and it eats until it is well', async () => {
+        const def = plan({ healAtBank: lostCity.healAtBank });
+        const { seen } = await play({ hp: 14, poisoned: true, bank: { Swordfish: 15 }, limit: 60 }, def);
+        expect(seen.hp()).toBeGreaterThanOrEqual(85);
+        expect((await play({ hp: 20, poisoned: true, bank: { Swordfish: 15 }, limit: 60 }, def)).seen.eaten).toEqual(
+            [],
+        );
+    });
+
+    test('the same after a login, which tells of no poison, at a bank not seen yet', async () => {
+        const def = plan({ healAtBank: lostCity.healAtBank });
+        const at = { hp: 10, bank: { Swordfish: 15 }, limit: 60 };
+        expect((await play({ ...at, edit: hitLately }, def, null)).seen.hp()).toBeGreaterThanOrEqual(85);
+        expect((await play(at, def, null)).seen).toMatchObject({ eaten: [], opened: 1 });
+    });
+
+    test('Slayer leaves the fish its own requirement asks for, not the few of its bankNeeds', async () => {
+        const [asks, fish] = Object.entries(slayer.requires!).find(([name]) => name.startsWith('10 fish'))!;
+        const def = plan({ healAtBank: slayer.healAtBank, bankNeeds: slayer.bankNeeds, requires: { [asks]: fish } });
+        const { seen, r } = await play({ hp: 20, bank: { Swordfish: 12 }, limit: 60 }, def);
+        expect(seen.bank.get('Swordfish')).toBe(10);
+        expect(r.result.reason).not.toContain('requires');
+    });
+
+    test('the Trout kept for Death Plateau count toward no need', async () => {
+        const def = plan({ bankNeeds: giants.bankNeeds!.filter(n => !n.optional) });
+        const { seen } = await play({ hp: 30, bank: { Trout: 10, Salmon: 4 }, limit: 60, edit: keepsTrout }, def);
+        expect(seen.eaten).toEqual([]);
+        const more = await play({ hp: 30, bank: { Trout: 10, Salmon: 6 }, limit: 60, edit: keepsTrout }, def);
+        expect(more.seen.eaten).toEqual(['Salmon', 'Salmon']);
     });
 
     test('agility-99 short of its 20 fish keeps those it can go on with', async () => {
@@ -348,6 +402,54 @@ describe('the food the plan needs', () => {
         const low = plan({ healAtBank: { below: 0.3, leave: [{ item: 'Swordfish', count: 20 }] } });
         expect((await judged({ Swordfish: 22 }, low)).seen.eaten).toHaveLength(2);
         expect((await play({ hp: 39, bank: { Swordfish: 40 }, limit: 20 }, low)).seen.eaten).toEqual([]);
+    });
+});
+
+/** The load for the boat of `def`, at Draynor's bank or at `area`. */
+const loads = (def: PlanDef, area?: { x: number; z: number; radius: number }) => {
+    const stock = def.phases.find(p => p.name === 'stock')!;
+    const params = (v: Parameters<NonNullable<typeof stock.when>>[0]) => ({
+        ...(typeof stock.params === 'function' ? stock.params(v) : stock.params),
+        ...(area && { area }),
+    });
+    return plan({
+        healAtBank: def.healAtBank,
+        until: v => v.x < 3150 || v.lastDone('stock'),
+        phases: [{ ...stock, params, when: undefined }],
+    });
+};
+const here = { x: 3185, z: 3436, radius: 3 };
+const inTheOpen = (s: BotWorldState) => ({ ...s, nearbyNpcs: [], nearbyLocs: [] });
+
+const farHurt = (hp: number) => play({ hp, bank: { Swordfish: 40 }, edit: inTheOpen, limit: 30 }, loads(recut));
+
+describe('a fetch by a hurt bot', () => {
+    test('from another bank: it eats where it stands first', async () => {
+        const { ran, seen } = await play({ hp: 2, bank: { Swordfish: 40 } }, loads(recut));
+        expect(ran.slice(0, 3)).toEqual([HEAL_PHASE, HEAL_PHASE, 'stock']);
+        expect(seen.hp()).toBeGreaterThanOrEqual(85);
+    });
+
+    test('from another bank with nothing to spare here: it rests before the walk', async () => {
+        const { ran, r } = await play({ hp: 2, bank: { Swordfish: 5 } }, loads(recut));
+        expect(ran).toEqual([HEAL_PHASE]);
+        expect(r.driver.commands.some(c => c.type === 'send' && c.action.type === 'walkTo')).toBe(false);
+    });
+
+    test('away from any bank it rests near death, and else walks as before', async () => {
+        expect((await farHurt(2)).ran).toEqual([HEAL_PHASE]);
+        expect((await farHurt(20)).ran).toEqual(['stock']);
+    });
+
+    test('of a load that is only what the plan needs: it rests before it is in the pack', async () => {
+        for (const hp of [1, 20, 40]) {
+            const { ran, seen } = await play({ hp, bank: { Swordfish: 15 } }, loads(lostCity, here));
+            expect(ran).toEqual([HEAL_PHASE]);
+            expect(seen.eaten).toEqual([]);
+        }
+        const { ran, seen } = await play({ hp: 1, bank: { Swordfish: 40 } }, loads(lostCity, here));
+        expect(ran[0]).toBe('stock');
+        expect(seen.eaten.length).toBeGreaterThan(3);
     });
 });
 
@@ -367,6 +469,7 @@ test('a healing that fails is not begun again before a phase has run', async () 
 });
 
 test('the skill, Prayer and Slayer plans heal at a bank and quest plans do not', () => {
-    for (const def of [agility, ghasts, slayer]) expect(def.healAtBank).toBe(true);
+    for (const def of [agility, ghasts]) expect(def.healAtBank).toBe(true);
+    expect(slayer.healAtBank).toBeObject();
     for (const def of [deathPlateau, demonSlayer, witchsHouse]) expect(def.healAtBank).toBeUndefined();
 });

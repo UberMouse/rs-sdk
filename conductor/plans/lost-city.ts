@@ -284,7 +284,7 @@ export default questSteps(ID, {
         'Woodcutting 36, Crafting 31': v => v.level('Woodcutting') >= 36 && v.level('Crafting') >= 31,
     },
     fails: { retry: 3 },
-    healAtBank: healsAfterDeath([fishLeft(14, STOCK_FOOD)]),
+    healAtBank: healsAfterDeath([fishLeft(14, MIN_FOOD)]),
     kit: [{ item: /^knife$/i, label: 'Knife' }],
     // The quest tab, the story markers and the Dramen items; chopping and walking cycles do not count.
     progress: v =>
