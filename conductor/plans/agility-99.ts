@@ -16,6 +16,7 @@ import eat from '@conductor/tasks/eat';
 import items from '@conductor/tasks/items';
 
 const FOOD = foodOf(10);
+const NAMES = fishHealing(10);
 const DOOR = { x: 2998, z: 3915 };
 const GNOME = { x: 2474, z: 3436 };
 const EDGEVILLE = { x: 3094, z: 3492 };
@@ -116,27 +117,18 @@ export default definePlan({
             { onFail: r => (r.code === 'attacked' ? 'retry' : 'fail'), maxFails: 10, counts: noteAttack },
             { wilderness: true, minFood: 3, tolerance: 2 },
         ),
-        phase(
-            eat,
-            { to: REST_HP },
-            {
-                name: 'eat-up',
-                when: v =>
-                    !low(v) &&
-                    agl(v) < 99 &&
-                    !inWild(v) &&
-                    atEdge(v) &&
-                    food(v) > 0 &&
-                    v.hp.current < v.hp.max * REST_HP,
-                onFail: 'continue',
-                maxFails: 3,
-            },
-        ),
+        phase(eat, v => ({ food: NAMES.find(f => v.inv(f) > 0) ?? NAMES[0]!, to: REST_HP }), {
+            name: 'eat-up',
+            when: v =>
+                !low(v) && agl(v) < 99 && !inWild(v) && atEdge(v) && food(v) > 0 && v.hp.current < v.hp.max * REST_HP,
+            onFail: 'continue',
+            maxFails: 3,
+        }),
         ...undress('-edge', { ...EDGEVILLE, radius: 5 }, v => restock(v) && atEdge(v)),
         bankAt(
             'bank-edge',
             { ...EDGEVILLE, radius: 5 },
-            { keep: fishHealing(10), take: [{ fill: PLAIN_FOOD, count: 24 }] },
+            { keep: NAMES, take: [{ fill: PLAIN_FOOD, count: 24 }] },
             v => restock(v) && atEdge(v),
             { counts: (r, v) => (r.status === 'done' ? Array(v.count(ATTACKED) - v.count(RESTED)).fill(RESTED) : []) },
         ),

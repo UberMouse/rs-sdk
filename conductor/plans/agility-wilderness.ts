@@ -62,16 +62,12 @@ export default definePlan({
             { to: EDGEVILLE, wilderness: true, flee: true, tolerance: 6 },
             { name: 'leave', when: v => inWild(v) && !inCompound(v) && (food(v) < 4 || outFirst(v)) },
         ),
-        phase(
-            eat,
-            { to: REST_HP },
-            {
-                name: 'eat-up',
-                when: v => nearSpot(v, EDGEVILLE, 15) && food(v) > 0 && v.hp.current < v.hp.max * REST_HP,
-                onFail: 'continue',
-                maxFails: 3,
-            },
-        ),
+        phase(eat, v => ({ food: v.inv('Salmon') > 0 ? 'Salmon' : 'Trout', to: REST_HP }), {
+            name: 'eat-up',
+            when: v => nearSpot(v, EDGEVILLE, 15) && food(v) > 0 && v.hp.current < v.hp.max * REST_HP,
+            onFail: 'continue',
+            maxFails: 3,
+        }),
         // in: stocked up at the bank
         phase(
             travel,

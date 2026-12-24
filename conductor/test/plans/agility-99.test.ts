@@ -120,6 +120,10 @@ describe('plan agility-99', () => {
             // the gate is the laps' own way out
             expect(pick({ ...PLACES.compound, ...wild })).toBe(course);
             expect(pick({ ...PLACES.edgeville, ...wild, hp: 30 })).toBe('eat-up');
+            const eats = p.phases.find(q => q.name === 'eat-up')!;
+            const params = eats.params as (v: PlanView) => unknown;
+            const fed = params(view({ ...PLACES.edgeville, ...wild, agility: 60, hp: 30 }));
+            expect(eats.task.params.safeParse(fed).success).toBe(true);
             // whatever ran since: the walk out, the bite
             expect(pick({ ...PLACES.edgeville, ...wild, last: 'done' })).toBe(bank);
             expect(pick({ ...PLACES.edgeville, ...wild, rested: 1 })).toBe('enter');
