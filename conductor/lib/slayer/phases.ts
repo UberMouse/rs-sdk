@@ -2,6 +2,7 @@
 // computed from the view (`phase(task, v => ...)`), so what the task is decides the target, the bank, the skill and the prayer, and
 // no phase is declared per monster, skill or bank. The rules are in rules.ts, the spot tables in spots.ts.
 import { leastBite, nextBite } from '../food';
+import { type Area, WORK_REACH } from '../area';
 import { bankInView } from '../../actions/bank';
 import type { CastRule } from '../../actions/context';
 import { INVENTORY_SLOTS } from '../util';
@@ -101,6 +102,7 @@ import {
     trainSkill,
     VANNAKA_WEST_X,
     worn,
+    NEXT_ROOM_PHASE,
     SPARSE_FIGHT_PHASE,
     KEEP,
     missedKey,
@@ -318,6 +320,9 @@ const sail = (leg: Leg, spells: CastRule) => ({
     choices: leg.sailor.choices,
     travels: true,
 });
+
+/** The area less the tiles combat stands outside of one without walking back. */
+const inside = (a: Area): Area => ({ ...a, radius: a.radius - WORK_REACH });
 
 /** The phases that work Slayer tasks off, in the order a plan runs them. */
 export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
@@ -1093,6 +1098,25 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
                 maxFails: 3,
             },
         ),
+        // Out of a room of the task that others hold, to its other one. The fights end while the bot stands in the held room (`crowdLeft`),
+        // so none could begin there: this one ends once out of it with nothing on the bot, and the fight goes on from there.
+        // Combat walks back only from past its reach around the area, and the rooms may lie closer than that: by an area smaller by the
+        // reach it goes on into the room itself, from the tiles between them too.
+        phase(combat, v => ({ ...fightParams(v), area: inside(spotNow(v).area) }), {
+            name: NEXT_ROOM_PHASE,
+            when: v => {
+                const s = r.spotOf(v);
+                return s !== undefined && fightHere(s, v) && r.toNextRoom(v);
+            },
+            until: v => {
+                const s = r.spotOf(v);
+                if (finished(v) || s === undefined || r.fightSpent(s, v)) return true;
+                return !r.toNextRoom(v) && !isAttacked(v.state) && !ownFight(v.state);
+            },
+            counts: r.fightCounts,
+            onFail: fightEnds.onFail,
+            maxFails: FIGHT_MAX_FAILS,
+        }),
         phase(combat, fightParams, {
             name: 'fight',
             // A spot not marked sparse (no `respawn` of 60 or more); the sparse ones are `fight-sparse`.
