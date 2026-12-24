@@ -1,0 +1,277 @@
+{
+    "name": "route-quest-crest-den-gate",
+    "purpose": "Family Crest outside the gate of Chronozon's den, in the Wilderness: two pieces, the Blasts' runes, antipoison and food in the pack; from a play of the plan stopped at sip-in",
+    "source": {
+        "kind": "snapshot",
+        "bot": "ntqa"
+    },
+    "sha1": "83d8b3ddc1e55c13e326675a5447352d730d3577",
+    "createdAt": "2026-12-24T22:53:47.027Z",
+    "saveVersion": 10,
+    "summary": {
+        "position": {
+            "x": 3090,
+            "z": 9947,
+            "level": 0
+        },
+        "levels": {
+            "Attack": 92,
+            "Defence": 86,
+            "Strength": 97,
+            "Hitpoints": 80,
+            "Ranged": 30,
+            "Prayer": 83,
+            "Magic": 88,
+            "Cooking": 56,
+            "Woodcutting": 62,
+            "Fletching": 62,
+            "Fishing": 60,
+            "Firemaking": 30,
+            "Crafting": 60,
+            "Smithing": 87,
+            "Mining": 88,
+            "Herblore": 30,
+            "Agility": 60,
+            "Thieving": 57
+        },
+        "current": {
+            "Attack": 92,
+            "Defence": 86,
+            "Strength": 97,
+            "Hitpoints": 80,
+            "Ranged": 30,
+            "Prayer": 63,
+            "Magic": 88,
+            "Cooking": 56,
+            "Woodcutting": 62,
+            "Fletching": 62,
+            "Fishing": 60,
+            "Firemaking": 30,
+            "Crafting": 60,
+            "Smithing": 87,
+            "Mining": 88,
+            "Herblore": 30,
+            "Agility": 60,
+            "Thieving": 57,
+            "Slayer": 1,
+            "Runecraft": 1
+        },
+        "inventory": [
+            {
+                "id": 560,
+                "name": "deathrune",
+                "count": 12
+            },
+            {
+                "id": 563,
+                "name": "lawrune",
+                "count": 2
+            },
+            {
+                "id": 556,
+                "name": "airrune",
+                "count": 80
+            },
+            {
+                "id": 780,
+                "name": "caleb_crest",
+                "count": 1
+            },
+            {
+                "id": 555,
+                "name": "waterrune",
+                "count": 14
+            },
+            {
+                "id": 554,
+                "name": "firerune",
+                "count": 20
+            },
+            {
+                "id": 779,
+                "name": "avan_crest",
+                "count": 1
+            },
+            {
+                "id": 557,
+                "name": "earthrune",
+                "count": 16
+            },
+            {
+                "id": 379,
+                "name": "lobster",
+                "count": 1
+            },
+            {
+                "id": 379,
+                "name": "lobster",
+                "count": 1
+            },
+            {
+                "id": 379,
+                "name": "lobster",
+                "count": 1
+            },
+            {
+                "id": 379,
+                "name": "lobster",
+                "count": 1
+            },
+            {
+                "id": 379,
+                "name": "lobster",
+                "count": 1
+            },
+            {
+                "id": 379,
+                "name": "lobster",
+                "count": 1
+            },
+            {
+                "id": 379,
+                "name": "lobster",
+                "count": 1
+            },
+            {
+                "id": 379,
+                "name": "lobster",
+                "count": 1
+            },
+            {
+                "id": 379,
+                "name": "lobster",
+                "count": 1
+            },
+            {
+                "id": 379,
+                "name": "lobster",
+                "count": 1
+            },
+            {
+                "id": 177,
+                "name": "2doseantipoison",
+                "count": 1
+            }
+        ],
+        "worn": [
+            {
+                "id": 1333,
+                "name": "rune_scimitar",
+                "count": 1
+            }
+        ],
+        "bank": [
+            {
+                "id": 995,
+                "name": "coins",
+                "count": 8208
+            },
+            {
+                "id": 379,
+                "name": "lobster",
+                "count": 20
+            },
+            {
+                "id": 563,
+                "name": "lawrune",
+                "count": 8
+            },
+            {
+                "id": 556,
+                "name": "airrune",
+                "count": 103
+            },
+            {
+                "id": 555,
+                "name": "waterrune",
+                "count": 36
+            },
+            {
+                "id": 557,
+                "name": "earthrune",
+                "count": 33
+            },
+            {
+                "id": 554,
+                "name": "firerune",
+                "count": 27
+            },
+            {
+                "id": 1269,
+                "name": "steel_pickaxe",
+                "count": 1
+            },
+            {
+                "id": 341,
+                "name": "raw_cod",
+                "count": 3
+            },
+            {
+                "id": 1061,
+                "name": "leather_boots",
+                "count": 2
+            },
+            {
+                "id": 1592,
+                "name": "ring_mould",
+                "count": 1
+            },
+            {
+                "id": 1597,
+                "name": "necklace_mould",
+                "count": 1
+            },
+            {
+                "id": 1755,
+                "name": "chisel",
+                "count": 1
+            },
+            {
+                "id": 353,
+                "name": "raw_mackerel",
+                "count": 1
+            },
+            {
+                "id": 365,
+                "name": "bass",
+                "count": 1
+            }
+        ],
+        "varps": {
+            "4": -1,
+            "9": -1,
+            "13": -1,
+            "16": -1,
+            "20": 51380279,
+            "21": 202719492,
+            "22": 545522754,
+            "23": 4259876,
+            "25": 67584,
+            "28": -1,
+            "64": -1,
+            "68": 16,
+            "101": 11,
+            "102": -5,
+            "148": 10,
+            "149": 48,
+            "165": 30,
+            "166": 2,
+            "168": 2,
+            "169": 2,
+            "172": 1,
+            "181": -1,
+            "209": -1,
+            "212": 14,
+            "273": 110,
+            "275": -1,
+            "281": 1000,
+            "300": 1000,
+            "346": 2,
+            "367": -1
+        },
+        "ironman": {
+            "eligible": false,
+            "reason": "legacy"
+        }
+    }
+}
