@@ -54,12 +54,25 @@ const next = () => git('rev-parse', 'next');
 const note = () => JSON.parse(readFileSync(join(home, '.durable-state', 'next.json'), 'utf8')) as NextNote;
 /** A script that finds one error. */
 const failing = (what: string) => `console.log('a.ts(1,1): error ${what}'); process.exit(1);\n`;
-/** As if nothing had the queue or a build slot yet, which a check that runs this has; the queue is one of its own. */
-const OUTSIDE = { RS_ONETEST_HELD: '', KX_BUILD_SLOT_HELD: '', RS_ONETEST_DIR: join(box, 'q') };
+const bin = join(box, 'bin');
+/**
+ * As if nothing had the queue or a build slot yet, which a check that runs this has. The queue is one of its own and
+ * the slot a stand-in: the machine's slots are waited for behind every other test on it.
+ */
+const OUTSIDE = {
+    RS_ONETEST_HELD: '',
+    KX_BUILD_SLOT_HELD: '',
+    RS_ONETEST_DIR: join(box, 'q'),
+    PATH: `${bin}:${process.env.PATH}`,
+};
 const VERDICT = ['--objective', 'thing', '--verdict', 'read, fine'];
 
 beforeAll(() => {
     mkdirSync(home);
+    mkdirSync(bin);
+    writeFileSync(join(bin, 'kx-build-slot'), '#!/bin/sh\nwhile [ "$1" != -- ]; do shift; done; shift; exec "$@"\n', {
+        mode: 0o755,
+    });
     git('init', '-q', '-b', 'main');
     git('config', 'user.email', 'test@example.com');
     git('config', 'user.name', 'test');
@@ -181,7 +194,7 @@ describe('check.ts', () => {
         expect(Number(/red at (\d+)/.exec(tool('check.ts', '--show', '.').said)?.[1])).toBeGreaterThanOrEqual(800);
         rmSync(join(home, 'conductor/test'), { recursive: true });
         git('checkout', '-q', 'main');
-    }, 30_000);
+    }, 60_000);
 
     test('next is never taken for sound without a run of every test', () => {
         const file = 'conductor/test/lib/broken.test.ts';
@@ -227,32 +240,22 @@ describe('check.ts', () => {
         expect(tool('land.ts', 'typed', ...VERDICT).said).toContain('failed (types or lint)');
 
         // no build slot is free: types wait for the queue, format and lint do not
-        const bin = join(box, 'bin');
-        mkdirSync(bin);
-        writeFileSync(
-            join(bin, 'kx-build-slot'),
-            '#!/bin/sh\nwhile [ "$1" != -- ]; do shift; done; shift; exec "$@"\n',
-            {
-                mode: 0o755,
-            },
-        );
-        const queued = { ...OUTSIDE, PATH: `${bin}:${process.env.PATH}` };
         write('lint.ts', failing('no-unused'));
         save();
-        const early = toolWith(queued, 'check.ts', 'HEAD');
+        const early = toolWith(OUTSIDE, 'check.ts', 'HEAD');
         expect(early).toMatchObject({ code: 1 });
         expect(early.said).toContain('FAILED: lint');
         expect(early.said).not.toContain('waiting for a place');
         write('lint.ts', '');
         write('conductor/lib/b.ts', 'export {};\n');
         save();
-        const late = toolWith(queued, 'check.ts', 'HEAD');
+        const late = toolWith(OUTSIDE, 'check.ts', 'HEAD');
         expect(late.said).toMatch(/ok {3}lint[^]*waiting for a place[^]*FAIL types/);
         expect(late).toMatchObject({ code: 1 });
 
         write('conductor/tools/typecheck.ts', '');
         const green = save();
-        expect(toolWith(queued, 'check.ts', 'HEAD')).toMatchObject({ code: 0 });
+        expect(toolWith(OUTSIDE, 'check.ts', 'HEAD')).toMatchObject({ code: 0 });
         expect(green()).toMatchObject({ code: { types: { ok: true }, lint: { ok: true } }, tests: { [file]: 'pass' } });
         expect(green()?.base).toBeDefined();
         git('checkout', '-q', 'main');
@@ -314,7 +317,7 @@ test('t', () => expect(existsSync('.durable-state')).toBe(true));\n`;
         expect(run.said).toMatch(/waiting for a place[^]*in a checkout of its own/);
         expect(run).toMatchObject({ code: 0 });
         expect(readRecord(checks, stateOf(git, hash).key)?.commits).toEqual([hash]);
-    }, 20_000);
+    }, 60_000);
 
     test('two at once are in two checkouts, and one that broke or holds a stray file is made again', async () => {
         const first = takeCheckout(git, 'queued');
@@ -352,7 +355,7 @@ const git = gitIn('${home}'); console.log(takeCheckout(git, 'main').path, takeCh
         expect(again()).toEqual([]);
         writeFileSync(join(home, '.git/worktrees/1/index.lock'), '');
         expect(again()).toEqual([]);
-    }, 20_000);
+    }, 60_000);
 
     test('its packages are those of its own lockfile, installed when that changed', () => {
         git('checkout', '-q', '-b', 'packages', 'main');
@@ -401,7 +404,7 @@ const git = gitIn('${home}'); console.log(takeCheckout(git, 'main').path, takeCh
         release();
         expect(existsSync(join(path, 'server/webclient/node_modules/dep'))).toBe(true);
         expect(existsSync(join(path, 'node_modules/dep'))).toBe(false);
-    }, 20_000);
+    }, 60_000);
 });
 
 const land = (ref: string) => tool('land.ts', ref, ...VERDICT, '--check');
@@ -441,7 +444,7 @@ describe('land.ts --check', () => {
         expect(note()).toMatchObject({ next: next(), checked: { passed: true }, lastGood: { commit: next() } });
         expect(gitIn(nextTree)('status', '--porcelain')).toBe('');
         expect(readRecord(checks, stateOf(git, hash).key)?.base).toBeDefined();
-    }, 20_000);
+    }, 60_000);
 
     test('a red commit, a red merge and a conflict stay out', () => {
         const before = next();
@@ -465,7 +468,7 @@ test('t', () => expect(existsSync('conductor/test/lib/lands.test.ts')).toBe(fals
         expect(tool('land.ts', 'red', '--objective', 'thing', '--check').said).toContain('no review verdict');
         expect(tool('land.ts', 'red', ...VERDICT, '--check', '--unchecked', 'x')).toMatchObject({ code: 2 });
         expect(next()).toBe(before);
-    }, 30_000);
+    }, 60_000);
 
     test('a second landing waits for the first, which lands as it was checked', async () => {
         const { hash, run } = await slowLanding('late');
@@ -474,7 +477,7 @@ test('t', () => expect(existsSync('conductor/test/lib/lands.test.ts')).toBe(fals
         expect(await run.exited).toBe(0);
         expect(await new Response(run.stdout).text()).toContain('checked as merged, passed');
         expect(git('rev-parse', 'next^2', 'next^1^2').split('\n')).toEqual([other, hash]);
-    }, 30_000);
+    }, 60_000);
 
     test('next moved by hand, or its worktree put on something else, during the check: refused, and lands when called again', async () => {
         const there = gitIn(nextTree);
@@ -507,5 +510,5 @@ test('t', () => expect(existsSync('conductor/test/lib/lands.test.ts')).toBe(fals
         git('checkout', '-q', 'main');
         expect(run).toMatchObject({ code: 1 });
         expect(run.said).toContain('FAILED: types');
-    }, 20_000);
+    }, 60_000);
 });

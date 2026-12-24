@@ -121,7 +121,7 @@ describe('a leg that buys', () => {
     });
 });
 
-test("a kit tool is the runner's to buy: at an empty shelf the plan ends for want of its kit", async () => {
+test("a kit tool is the runner's to buy: at an empty shelf the plan ends for want of its kit, and says what was sold out", async () => {
     const plan = definePlan({
         name: 'swing',
         kit: [{ item: 'Bronze pickaxe' }],
@@ -130,7 +130,10 @@ test("a kit tool is the runner's to buy: at an empty shelf the plan ends for wan
     });
     const leg: Leg = { name: 'swing', plan: plan as never, until: v => v.inv('Coins') < 900 };
     const at = (rule: string) => play([rule], [leg], { plan: () => plan, most: 1 });
-    expect((await at('empty')).runs[0]).toMatchObject({ code: 'plan-kit', soldOut: [] });
+    expect((await at('empty')).runs[0]).toMatchObject({
+        code: 'plan-kit',
+        soldOut: [{ shop: 'Bob', item: 'Bronze pickaxe', short: 1 }],
+    });
     expect((await at('full')).runs[0]!.phases[0]).toMatchObject({ phase: 'drop', status: 'done' });
 });
 
