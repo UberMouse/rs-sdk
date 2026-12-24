@@ -107,7 +107,7 @@ function varrockWest({ hp = 39, pack = {}, bank = hurt.bank, shut = false, edit 
     return { start: show(recorded), react, seen, held: () => held.slice(recorded.inventory.length) };
 }
 
-const walkOff = phase(travelTask, { to: { x: 3185, z: 3446, tolerance: 1 } }, { name: 'walk-off' });
+const walkOff = phase(travelTask, { to: { x: 3185, z: 3446 }, tolerance: 1 }, { name: 'walk-off' });
 const plan = (extra: Partial<PlanDef> = {}) =>
     definePlan({ name: 'test-plan', healAtBank: true, until: v => v.z >= 3445, phases: [walkOff], ...extra });
 
