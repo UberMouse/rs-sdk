@@ -60,6 +60,7 @@ import {
     type InterfaceState,
     type PrayerState,
     type QuestTabEntry,
+    type HintArrow,
     type OpFeedbackState
 } from './types.js';
 import type { ScanProvider } from './ActionExecutor.js';
@@ -201,8 +202,18 @@ export class BotStateCollector implements ScanProvider {
             autoRetaliateEnabled: (c.var?.[172] ?? 1) === 0,
             specialEnergy: specialEnergyPercent(c.var),
             specialActive: specialAttackActive(c.var),
-            opFeedback: this.collectOpFeedback(currentTick)
+            opFeedback: this.collectOpFeedback(currentTick),
+            hintArrow: this.collectHintArrow()
         };
+    }
+
+    /** The arrow of the last HINT_ARROW packet. The browser client clears it at the next login only, so none is told out of the game. */
+    private collectHintArrow(): HintArrow | null {
+        const c = this.client as any;
+        if (!c.ingame) return null;
+        if (c.hintType === 1) return { kind: 'npc', index: c.hintNpc };
+        if (c.hintType === 2) return { kind: 'tile', x: c.hintTileX, z: c.hintTileZ };
+        return c.hintType === 10 ? { kind: 'player' } : null;
     }
 
     /**
