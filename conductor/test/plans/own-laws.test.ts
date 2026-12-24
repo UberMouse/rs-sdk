@@ -42,6 +42,15 @@ const laden = (at: { x: number; z: number }, essence = 24) =>
         .inv('Law rune', 1, { id: 563 })
         .inv('Water rune', 1, { id: 555 });
 
+/** Past the mine's portal with all but some Air for both casts in the pack, and no record of the bank. */
+const pastPortalUnseen = (air: number) => {
+    const w = laden(AUBURY, 20)
+        .inv('Fire rune', 1, { id: 554 })
+        .inv('Law talisman', 1, { id: 1458 })
+        .inv('Air rune', air, { id: 556 });
+    return first({ ...routeView(w.build(), null), runs: () => 1 });
+};
+
 describe('own-laws', () => {
     test('out of work once a law trip has lost one of its runes, at a dead end of its own', () => {
         expect([noTrip(seen(account(60), BANK)), open(seen(account(60), BANK)) > 0]).toEqual([false, true]);
@@ -80,6 +89,9 @@ describe('own-laws', () => {
             expect(on(AUBURY, air)).toBe('foot-ship');
             // on the way to the ship its own loop goes on
             expect(on({ x: 3012, z: 3358 }, air)).toBe('law');
+        });
+        test('the bank not seen yet: only what the pack holds counts', () => {
+            expect([5, 6].map(pastPortalUnseen)).toEqual(['foot-ship', 'law']);
         });
         test('6 Air pay both', () => {
             expect(on(MINE, 6, 25)).toBe('law');

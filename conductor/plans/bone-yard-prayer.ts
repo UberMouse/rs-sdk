@@ -194,7 +194,7 @@ export const boneYard = (name: string, goal: (v: PlanView) => boolean) =>
             ),
             // the task walks out by itself: for a restart out there, with the crowd on record
             flee('walk-out', SOUTH, v => crowded(v) && wild(v), { onFail: 'retry', maxFails: 5 }, { wilderness: true }),
-            // Lets the plan end by its `deadEnds`, which one with no phase left to run does not.
+            // A dead end (`deadEnds`): nothing below is begun.
             phase(wait, { ticks: 1 }, { name: 'dead-end', when: v => crowded(v) && !wild(v) }),
             // the ghast leg ends with what it wears and may have a pack of Herbs: banked first, to make room for the gear
             bankAt(

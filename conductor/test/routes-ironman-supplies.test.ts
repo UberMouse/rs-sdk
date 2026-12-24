@@ -541,3 +541,39 @@ describe('no Law rune at part 7', () => {
     );
     test('with 3 it is played', async () => expect((await ranWith(3, 0)).ran[0]).toBe('herblore-to-slayer'));
 });
+
+describe('Slayer with no Law rune', () => {
+    const start = withRunes(startOf('slayer-supplies'), 'Law rune', 0);
+    const BLOCK_DONE = Object.fromEntries(
+        ['Slayer', 'Attack', 'Strength', 'Defence', 'Hitpoints'].map(s => [s, MAX_XP]),
+    );
+
+    test('a bare shelf: once the waits are used up the block is played, and not waited for', async () => {
+        const lack = { shop: 'Magic Store owner', item: 'Law rune', short: 1, each: 300 };
+        const r = route(named('slayer-supplies', 'slayer-99'), start, (name, a) =>
+            name === 'slayer-99'
+                ? { account: withXp(a, BLOCK_DONE) }
+                : { account: a, soldOut: [lack], atCounter: true, bought: {} },
+        );
+        const ran: string[] = [];
+        let end = '';
+        for (let i = 0; i < 6 && end !== 'complete'; i++) {
+            const { ran: legs, result } = await r.process();
+            ran.push(...legs);
+            end = result.stop.kind;
+        }
+        expect({ last: ran.at(-1), blocks: ran.filter(l => l === 'slayer-99').length, end }).toEqual({
+            last: 'slayer-99',
+            blocks: 1,
+            end: 'complete',
+        });
+    });
+
+    test('its plan refuses nothing for want of them', () => {
+        const plan = planOf(def.legs[legNo('slayer-99')]!)!.def;
+        const v = viewOf(withRunes(startOf('slayer-99'), 'Law rune', 0));
+        const refused = Object.entries(plan.requires!).filter(([, holds]) => !holds(v));
+        expect(refused.map(([need]) => need)).toEqual([]);
+        expect(JSON.stringify(plan.bankNeeds ?? [])).not.toContain('Law rune');
+    });
+});

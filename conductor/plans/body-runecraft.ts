@@ -79,10 +79,9 @@ const onBodyTrip = (v: PlanView) =>
     (v.inv(ESSENCE) > 0 || inEssenceMine(v.state) || inTempleSquare(v.state, LOOP_ALTARS.body.square));
 /**
  * A cast to Falador now would leave a law trip short of the runes home, which its Falador bank stop hands out: it goes to the ship
- * on foot. The way home is paid with a Law just bound. A bank not seen yet is taken to hold them.
+ * on foot. The way home is paid with a Law just bound. A bank not seen yet counts as empty.
  */
 const noWayBack = (v: PlanView) =>
-    v.bank(LAW) !== undefined &&
     lacks(
         v,
         LOOP_ALTARS.law.runes.map(r => (r.name === LAW ? { ...r, count: 1 } : r)),
