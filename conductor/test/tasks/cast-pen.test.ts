@@ -13,7 +13,7 @@ const RUNES = { 'Mind rune': 50, 'Air rune': 400, 'Death rune': 20, 'Chaos rune'
 
 const jail = (magic: number, runes: Record<string, number> = RUNES): World =>
     world()
-        .player({ x: 3012, z: 3191 })
+        .player({ at: { x: 3012, z: 3191 } })
         .skill('Magic', magic, 1_000)
         .pack(runes)
         .equipment({ name: 'Staff of fire', id: 1387 })
@@ -67,7 +67,10 @@ describe('cast-pen: the targets', () => {
     });
 
     test("one in another player's fight, dead, or outside the area is left alone", async () => {
-        const base = world().player({ x: 3012, z: 3191 }).skill('Magic', 41, 1_000).pack(RUNES);
+        const base = world()
+            .player({ at: { x: 3012, z: 3191 } })
+            .skill('Magic', 41, 1_000)
+            .pack(RUNES);
         const knight = (over: object, x = 3018) =>
             base.npc('Black Knight', x, 3184, { ...penned, index: KNIGHT, combatLevel: 33, ...over });
         expect(await first(pirate(knight({ inCombat: true })))).toBe('cast Wind Blast on Pirate');
@@ -85,7 +88,10 @@ describe('cast-pen: the targets', () => {
     });
 
     test('with nobody to cast at it waits, then fails by code', async () => {
-        const empty = world().player({ x: 3012, z: 3191 }).skill('Magic', 41, 1_000).pack(RUNES);
+        const empty = world()
+            .player({ at: { x: 3012, z: 3191 } })
+            .skill('Magic', 41, 1_000)
+            .pack(RUNES);
         const r = await simulate(castPen, { params: { ...params, waitTicks: 20 }, timeline: empty.series(1) });
         expect(r.result.status).toBe('failed');
         expect(r.result.code).toBe('no-target');
