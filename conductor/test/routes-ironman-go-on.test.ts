@@ -6,9 +6,11 @@ import { afterAll, expect, test } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { z } from 'zod/v4';
+import { wait } from '../core/op';
 import { NO_BANK_REACHED } from '../lib/banks';
-import type { PlanResult, PlanView } from '../lib/plan';
-import { restockBook } from '../lib/restock';
+import type { Phase, PlanResult, PlanView } from '../lib/plan';
+import { LEFT_MS, restockBook, type ShelfLack } from '../lib/restock';
 import {
     type Leg,
     type LegFailure,
@@ -19,12 +21,14 @@ import {
     taskLegPlan,
 } from '../lib/route';
 import { loadRoute, loadRoutePlans } from '../lib/run-cli';
+import { defineTask } from '../lib/task';
 import { xpForLevel } from '../lib/xp';
 import { TAKEN_OVER } from '../tools/plan-view/splits';
 import { inEntranaBounds } from '../tasks/crafting';
 import { stranded } from '../plans/lib/way-out';
 import { consume, walking } from './react';
-import { type Account, chainAccounts, stateOf, viewOf } from './routes-chain';
+import { type Account, chainAccounts, moved, stateOf, viewOf } from './routes-chain';
+import type { Purchased } from './shop-counter';
 import { type PlanSimulation, simulatePlan } from './simulate';
 import { world } from './world';
 
@@ -45,6 +49,8 @@ interface Game {
     due: Set<string>;
     book: string;
     records: Record<string, LegFailure>;
+    /** The wall clock, ms. */
+    now: number;
     /** How a leg or prep ends; what it changes of the account it changes here. */
     how(name: string, game: Game, run: LegRun): End;
 }
@@ -54,6 +60,7 @@ const gameOf = (account: Account, how: Game['how'], due: string[] = []): Game =>
     due: new Set(due),
     book: join(dir, `${files++}.json`),
     records: {},
+    now: 0,
     how,
 });
 
@@ -61,7 +68,12 @@ const gameOf = (account: Account, how: Game['how'], due: string[] = []): Game =>
 async function start(g: Game): Promise<{ ran: string[]; end: RouteResult | null }> {
     const real = new Map<LegSpec, LegSpec>();
     const stub = <T extends LegSpec>(spec: T, key: string): T => {
-        const until = (v: PlanView) => g.met.has(key) || (!g.due.has(key) && spec.until(v));
+        const until = (v: PlanView) => {
+            if (g.met.has(key)) return true;
+            // asked of one that is due too: what the others wait for is read off it (lib/route-needs.ts)
+            const is = spec.until(v);
+            return is && !g.due.has(key);
+        };
         const s = { ...spec, until };
         real.set(s, spec);
         return s;
@@ -104,7 +116,7 @@ async function start(g: Game): Promise<{ ran: string[]; end: RouteResult | null 
             recent: [],
         } as unknown as PlanResult);
     };
-    const restocks = restockBook({ path: g.book, warn: () => {} });
+    const restocks = restockBook({ path: g.book, warn: () => {}, now: () => g.now });
     const running = runRoute(
         { ...def, legs },
         {
@@ -124,6 +136,7 @@ async function start(g: Game): Promise<{ ran: string[]; end: RouteResult | null 
                 },
             },
             fingerprintOf: () => 'same',
+            wallNow: () => g.now,
             goOn: {
                 source: spec => plans.get(of(spec))?.source,
                 restocks,
@@ -298,6 +311,140 @@ test('a leg with a stand-in names the one that is said to do the rest of it', ()
         expect(leg.deadEnds?.length).toBeGreaterThan(0);
     }
 });
+
+// ---- every shop bare ----
+
+/** Asked of a shelf with nothing on it. */
+const bareShop = defineTask({
+    name: 'shop',
+    description: 'a stub',
+    params: z.looseObject({}),
+    outcomes: { 'sold-out': 'The shelf was empty.' },
+    diagnostics: ({ params }) => ({
+        diagnostics: {
+            soldOut: ((params as unknown as Purchased).buy ?? []).map((b): ShelfLack => ({
+                shop: String(params.npc),
+                item: b.item,
+                short: b.count,
+                each: 100,
+            })),
+        },
+    }),
+    steps: [
+        {
+            name: 'ask',
+            when: () => true,
+            *run({ params }) {
+                yield* wait('a tick', () => true, 1);
+                return { fail: `nothing at ${String(params.npc)}`, code: 'sold-out' };
+            },
+        },
+    ],
+});
+/** Anything else a plan does: done, with nothing changed. */
+const nothing = defineTask({
+    name: 'nothing',
+    description: 'a stub',
+    params: z.looseObject({}),
+    steps: [
+        {
+            name: 'nothing',
+            when: () => true,
+            *run() {
+                yield* wait('a tick', () => true, 1);
+                return { done: 'stub' };
+            },
+        },
+    ],
+});
+/** The leg's or prep's own plan played with no shop having anything: how it ends, and the counters it asked at. */
+async function withBareShops(lr: LegRun, account: Account): Promise<{ result: PlanResult; asked: string[] }> {
+    const asked: string[] = [];
+    const plan = {
+        ...lr.def,
+        // the stand is not the start of the leg: what it brings along is held already
+        kit: [],
+        bankNeeds: [],
+        requires: {},
+        phases: lr.def.phases.map((p): Phase => ({ ...p, task: p.task.name === 'shop' ? bareShop : nothing })),
+    };
+    const state = stateOf(account);
+    const { result, runs } = await simulatePlan(plan, {
+        timeline: Array.from({ length: 500 }, (_, t) => ({ ...state, tick: state.tick + t })),
+        bank: viewBank(account),
+        stops: [{ kind: 'ticks', ticks: 400 }],
+        ...(lr.waitsOut && { waitsOut: lr.waitsOut }),
+    });
+    for (const r of runs) if (r.result.code === 'sold-out') asked.push(r.phase);
+    return { result, asked };
+}
+
+const COINS = { name: 'Coins', id: 995, count: 1_000 };
+/** What a leg, or its prep, cannot go on without, where in the recorded run it stands and the phase that buys it. */
+const BARE: [name: string, when: string, items: string[], phase: string][] = [
+    [
+        'knights-sword/ks-prep',
+        'first phase done',
+        ['Bucket', 'Jug', 'Bucket of water', 'Jug of water'],
+        'shop-containers',
+    ],
+    ['merlins-crystal/merlins-prep', 'first phase done', ['Tinderbox', 'Bucket'], 'buy-tinderbox-bucket'],
+    ['fm-wc-99', 'first phase done', ['Tinderbox'], 'buy-tinderbox'],
+    ['plague-kit', 'start', ['Bucket'], 'buckets'],
+    ['shantay-shopping', 'first phase done', ['Hammer'], 'buy'],
+    ['crafting80', 'first phase done', ['Shears'], 'buy-shears'],
+];
+
+test.each(BARE)(
+    '%s with every shop bare: its waits logged out, then the legs that can do without it, and it is come back to',
+    async (name, when, items, phase) => {
+        const [leg, prep] = name.split('/') as [string, string?];
+        const recorded = chain.find(a => a.leg === leg && a.when === when)!;
+        const without = items.reduce((a, item) => moved(a, item, 'gone') ?? a, recorded);
+        const account = { ...without, pack: [...without.pack.filter(i => i.name !== 'Coins'), COINS] };
+        let bare = true;
+        const asked: string[][] = [];
+        const g = gameOf(
+            account,
+            (n, _, lr) => {
+                if (n !== name || !bare) return 'done';
+                const played = withBareShops(lr, account);
+                return { real: played.then(p => (asked.push(p.asked), p.result)) };
+            },
+            [leg, ...(prep ? [name] : [])],
+        );
+        for (const l of LEGS) if (legNo(l.name) < legNo(leg)) g.met.add(l.name);
+
+        // each a process of its own, so logged out between: nothing but the leg is played
+        for (const _ of [1, 2]) {
+            const { ran, end } = await start(g);
+            expect(ran.at(-1)).toBe(name);
+            expect(ran.filter(r => r.split('/')[0] !== leg)).toEqual([]);
+            expect(end?.stop.kind).toBe('restock');
+            g.now += 10 * 60_000;
+        }
+        // then it is put off, and others are played
+        const { ran, end } = await start(g);
+        expect(ran[0]).toBe(name);
+        expect(ran.filter(r => r.split('/')[0] !== leg).length).toBeGreaterThan(0);
+        expect(ran.filter(r => r === name)).toHaveLength(1);
+        expect(end?.stop).toMatchObject({ kind: 'put-off', leg });
+        expect(end?.stop.reason).toContain('its waits used up');
+        expect(asked).toHaveLength(3);
+        for (const phases of asked) expect(phases).toContain(phase);
+        // not at once: the shelf is as bare as it was
+        g.now += 10 * 60_000;
+        expect((await start(g)).ran).not.toContain(name);
+
+        bare = false;
+        g.now += LEFT_MS;
+        const last = await start(g);
+        expect(last.ran[0]?.split('/')[0]).toBe(leg);
+        expect(last.ran).toContain(name);
+        expect(last.end?.stop.kind).toBe('complete');
+    },
+    30_000,
+);
 
 const WORN: Record<string, number> = {
     'Amulet of power': 2,
