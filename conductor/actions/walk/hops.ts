@@ -135,6 +135,31 @@ function avoidedFor(ctx: ActionContext): Map<string, string> {
     return a;
 }
 
+/**
+ * The ways of a run given up on because the bot stuck on the walk to them, by moveKey: where it stood then, and whether
+ * they were planned again. What it stuck at may be behind it, or gone, once it stands elsewhere.
+ */
+const runStuck = new WeakMap<object, Map<string, { name: string; at: Tile; again: boolean }>>();
+
+function noteStuck(ctx: ActionContext, h: Extract<Hop, { kind: 'cross' }>): void {
+    const p = ctx.state().player;
+    let stuck = runStuck.get(ctx);
+    if (!stuck) runStuck.set(ctx, (stuck = new Map()));
+    const key = moveKey(h.move);
+    if (p && !stuck.has(key))
+        stuck.set(key, { name: hopName(h), at: { level: p.level, x: p.worldX, z: p.worldZ }, again: false });
+}
+
+/** Lets the walk plan again, once a run, by each way it stuck on the walk to, now that the bot stands elsewhere. */
+function* retryStuck(ctx: ActionContext, rec: Learned, here: Tile): Op<void> {
+    for (const [key, stuck] of runStuck.get(ctx) ?? []) {
+        if (stuck.again || sameTile(stuck.at, here)) continue;
+        stuck.again = true;
+        rec.avoid.delete(key);
+        yield* log(`walk: planning by the ${stuck.name} again, from (${here.x}, ${here.z})`);
+    }
+}
+
 /** The moves of a run whose loc stayed in place while every click on it was discarded, on one walk: a second is enough. */
 const runStayed = new WeakMap<object, Set<string>>();
 function stayedOf(ctx: ActionContext): Set<string> {
@@ -666,6 +691,7 @@ function* walkHops(ctx: ActionContext, dest: Tile, tolerance: number, opts: Walk
         const landed = madeMove && put;
         madeMove = false;
         if (unspentOf.has(ctx)) yield* putBack(ctx, reserve);
+        yield* retryStuck(ctx, rec, here);
         const way = planRoute(ctx, ctx.state(), dest, tolerance, rec);
         if (rec.dry && !rec.saidDry) {
             rec.saidDry = true;
@@ -752,6 +778,7 @@ function* walkHops(ctx: ActionContext, dest: Tile, tolerance: number, opts: Walk
             rec.failed = `walking to the ${name}: ${walked.message}`;
             triedHop(ctx, `${name} (${walked.reason})`);
             giveUp(next, rec, rec.failed);
+            if (next.kind === 'cross' && walked.reason === 'stuck') noteStuck(ctx, next);
             rec.unreached = true;
             yield* log(`walk: ${rec.failed}; planning without it`);
             continue;

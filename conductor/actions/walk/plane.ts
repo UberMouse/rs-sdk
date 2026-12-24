@@ -10,10 +10,12 @@ import { canPayToll, TOLL_GATE_LOCS, TOLL_LEVEL } from '../toll';
 import { collisionPaths, type DoorInfo, type PathResult, type Waypoint } from '../paths';
 import {
     awaitLeg,
+    backTo,
     DOOR_OPEN_TICKS,
     DOOR_REACH,
     doorKey,
     knownLocked,
+    mayReturn,
     openDoorBy,
     outOfTime,
     pause,
@@ -275,6 +277,7 @@ export function* walkOnPlane(
         barred,
         doorFails: new Map(),
         doorRetries: 0,
+        returns: new Map(),
         ...(opts.done && { done: opts.done }),
         ...(opts.landed && { landing: { at: pos, refused: false, repeats: 0 } }),
     };
@@ -459,7 +462,11 @@ export function* walkOnPlane(
             // click from short of a turn, and a leg made to stand on one reads a state that trails as stuck.
             const last = click === end;
             if (destinationTame) lastClicks.set(start.player.name, { tile: click, tick: ctx.state().tick });
-            const leg = yield* walkLeg(w, click, last ? Math.min(WAYPOINT_PASS, tolerance) : WAYPOINT_PASS, pos);
+            // The door this leg goes through: it looked open, or the leg would end before it.
+            const line = [waypoints[first - 1] ?? routeStart, ...waypoints.slice(first, at + 1)];
+            const ahead = doors.find(d => mayReturn(w, d) && d.shape === 0 && crossesDoorway(d, line, pos, wp));
+            const pass = last ? Math.min(WAYPOINT_PASS, tolerance) : WAYPOINT_PASS;
+            const leg = yield* walkLeg(w, click, pass, pos, !!ahead);
             // Stuck legs move the bot too: the next leg and the route's progress are judged from here.
             pos = leg.pos;
             // Also after a leg that read as stuck: a state that trails may not show the bot moving yet.
@@ -470,11 +477,31 @@ export function* walkOnPlane(
                 lastPartialEnd = null;
                 continue routes;
             }
+            // Stopped before a door it took for open: that was somebody else's passage.
+            const shutAgain = ahead && (w.refused || !seenOpen(ctx.state(), ahead));
+            if (leg.status === 'stuck' && shutAgain && doorSide(ahead, pos) !== doorSide(ahead, wp)) {
+                const back = yield* backTo(w, ahead);
+                pos = posOf(w.ctx.state().player ?? { worldX: pos.x, worldZ: pos.z });
+                heading = undefined;
+                if (back) {
+                    yield* log(
+                        `walk: the door at (${ahead.x}, ${ahead.z}) was open for somebody else; opening it again`,
+                    );
+                    shut.add(tileKey(ahead));
+                    at = first;
+                    stuckInARow = 0;
+                    continue;
+                }
+            }
             if (leg.status === 'stuck') {
                 if (++stuckInARow >= STUCK_WAYPOINTS) {
-                    yield* tryOpenDoor(w);
+                    const opened = yield* tryOpenDoor(w);
                     if (w.noBlade) return noBladeFailure(w.noBlade, x, z);
-                    break;
+                    if (!opened) break;
+                    // The way on is judged from where the open left the bot: a gate walks it through.
+                    pos = posOf(w.ctx.state().player ?? { worldX: pos.x, worldZ: pos.z });
+                    lastPartialEnd = null;
+                    continue routes;
                 }
             } else stuckInARow = 0;
             // A leg that ran out of ticks still moving (walking, not running) has not passed its waypoint: going on
@@ -492,6 +519,7 @@ export function* walkOnPlane(
                 if (w.noBlade) return noBladeFailure(w.noBlade, x, z);
                 return { ok: false, reason: 'stuck', message: `Stuck at (${pos.x}, ${pos.z})` };
             }
+            pos = posOf(w.ctx.state().player ?? { worldX: pos.x, worldZ: pos.z });
             poorProgress = 0;
         }
     }
@@ -770,13 +798,15 @@ function legStatus(
 
 /**
  * One leg toward a waypoint: `arrived` within `tolerance`, `stuck` (moved under STUCK_MOVE_TILES), `replan` (awaitLeg), else `progress`.
- * A waypoint beyond the client's scene is walked as a chain of hops inside it (see SCENE_TILES).
+ * A waypoint beyond the client's scene is walked as a chain of hops inside it (see SCENE_TILES). With a door on the leg
+ * (`doorAhead`) a click the client refuses is `stuck` at once: it finds no way through the door.
  */
 function* walkLeg(
     w: Walk,
     wp: Point,
     tolerance: number,
     from: Point,
+    doorAhead: boolean,
 ): Op<{ status: 'arrived' | 'progress' | 'stuck' | 'replan'; pos: Point }> {
     let start = from;
     let noHopTile = false;
@@ -788,7 +818,8 @@ function* walkLeg(
             noHopTile = true;
             break;
         }
-        yield* sendWalk(mid, wp);
+        yield* sendWalk(w, mid, wp);
+        if (w.refused && doorAhead) return { status: 'stuck', pos: start };
         const hop = yield* awaitLeg(w, mid, INTERIM_PASS, w.done);
         const q = hop.state.player;
         if (!q) return { status: 'stuck', pos: start };
@@ -800,7 +831,8 @@ function* walkLeg(
             return legStatus(at, wp, tolerance, from);
         start = at;
     }
-    yield* sendWalk(wp, undefined, noHopTile);
+    yield* sendWalk(w, wp, undefined, noHopTile);
+    if (w.refused && doorAhead) return { status: 'stuck', pos: start };
     const moved = yield* awaitLeg(w, wp, tolerance, w.done);
     const p = moved.state.player;
     if (!p) return { status: 'stuck', pos: start };
