@@ -26,6 +26,7 @@ import {
 import { castsOut, outOfDungeon } from '@conductor/plans/lib/out-of-dungeon';
 import { runesCostEmpty, runesMet } from '@conductor/plans/lib/guild-runes';
 import { herbloreLaws, herbloreLawsLow, RC_VISIT } from '@conductor/plans/guild-runes-rc';
+import { rcCoins } from '@conductor/plans/knight-coins-rc';
 import { north } from '@conductor/plans/goutweed';
 import { midTrip, vialsDue } from '@conductor/plans/goutweed-potions';
 import bank from '@conductor/tasks/bank';
@@ -153,7 +154,7 @@ export default defineRoute({
             refills: true,
             // only when what the yews left is short of the runes at an emptied shelf
             prep: outOfDungeonForRunes,
-            until: v => lawBought(v) || owned(v, 'Coins') >= runesCostEmpty(v, RC_VISIT) + v.purse.keep,
+            until: v => lawBought(v) || owned(v, 'Coins') >= rcCoins(v),
             maxTicks: 20_000,
         },
         {

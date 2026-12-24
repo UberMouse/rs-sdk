@@ -724,7 +724,28 @@ const counting = (perTick: Map<number, number>, react = bankWorld): TimelineOpti
 const walkShuts: TimelineOptions['react'] = (a, s) =>
     bankWorld(a.type === 'walkTo' ? { type: 'closeModal', reason: a.reason } : a, s);
 
+/** The bank world, but a hit shuts it on the withdrawal, `bones` of which came. */
+const shutBy =
+    (bones: number): TimelineOptions['react'] =>
+    (a, s) =>
+        a.type === 'bankWithdraw' ? st => world(st).inv('Bones', bones).bank(false).build() : bankWorld(a, s);
+/** Five Bones asked for as the bank is shut so. */
+const takeAsShut = async (bones: number) => {
+    const driver = new TimelineDriver([opened.build()], { react: shutBy(bones) });
+    const from = driver.state().tick;
+    const ctx = { ...OP_ALONE, state: () => driver.state() };
+    const run = await interpret(transfer(ctx, [{ withdraw: BANK, amount: 5 }]), { driver });
+    if (run.kind !== 'returned') throw new Error(run.kind);
+    return { result: run.value[0]!, ticks: driver.state().tick - from };
+};
+
 describe('transfer', () => {
+    test('a bank something else shuts ends the wait two ticks on, with what had come by then', async () => {
+        const none = await takeAsShut(0);
+        expect(none.result.ok).toBe(false);
+        expect(none.ticks).toBeLessThanOrEqual(3);
+        expect((await takeAsShut(5)).result.ok).toBe(true);
+    });
     test('a counted deposit over ten packets is one X press, which the client answers itself', async () => {
         const pack = idle.bank([]).inv('Coins', 5000);
         const coins = pack.build().inventory.find(i => i.name === 'Coins')!;

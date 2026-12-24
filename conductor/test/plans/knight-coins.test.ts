@@ -6,6 +6,8 @@ import type { PlanView } from '../../lib/plan';
 import { KNIGHT_AREA } from '../../plans/lib/knights';
 import opening, { OPENING_COINS } from '../../plans/knight-coins-opening';
 import defaultPlan, { IRONMAN_COINS, knightCoins } from '../../plans/knight-coins';
+import rcPlan, { rcCoins } from '../../plans/knight-coins-rc';
+import { routeView } from '../../lib/route';
 import { world } from '../world';
 
 const view = (o: { bank?: number; coins?: number; food?: number; x?: number }): PlanView =>
@@ -224,5 +226,30 @@ describe('the knights area', () => {
                 expect(Math.hypot(x + dx - KNIGHT_AREA.x, z + dz - KNIGHT_AREA.z)).toBeLessThanOrEqual(
                     KNIGHT_AREA.radius,
                 );
+    });
+});
+
+const purse = (coins: number, keep: number) =>
+    routeView(
+        world()
+            .skill('Runecraft', 1, 0)
+            .skill('Herblore', 99, 13_034_431)
+            .player({ at: { x: 2659, z: 3308 } })
+            .build(),
+        new Map([
+            ['Coins', coins],
+            ['Law rune', 5_000],
+        ]),
+        { need: 0, keep },
+    );
+
+describe("the Runecraft runes' coins", () => {
+    test('only what the runes and the later legs are short of is stolen, and a little over', () => {
+        const cost = rcCoins(purse(0, 0));
+        expect(cost).toBeGreaterThan(0);
+        expect(rcCoins(purse(0, 5_620))).toBe(cost + 5_620);
+        const done = (coins: number) => rcPlan.until!(purse(coins, 5_620));
+        expect(done(cost + 5_620)).toBe(false);
+        expect(done(cost + 5_620 + 1_000)).toBe(true);
     });
 });
