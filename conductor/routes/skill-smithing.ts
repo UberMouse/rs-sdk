@@ -10,19 +10,29 @@ import { hasGoodPick } from '@conductor/plans/buy-pickaxe';
 import { FIRST_STOP_COINS, JAIL_CHAOS } from '@conductor/plans/fresh-knights';
 import { ownsStaff } from '@conductor/plans/guild-look';
 import { REDBERRY_PIE } from '@conductor/plans/lib/named';
-import { inEast } from '@conductor/plans/lib/sail';
+import { inArdougne, inEast } from '@conductor/plans/lib/sail';
 import { begun } from '@conductor/plans/lib/view';
 import { LEAST_COINS } from '@conductor/plans/lib/nature-shelf';
 import { MORE_CHAOS } from '@conductor/plans/more-chaos';
 import talk from '@conductor/tasks/talk';
 
 // Each `until` also holds once a later leg has begun: a restart never goes back for coins that are spent.
+/** More than the tutorial gives. */
+const BOUGHT_AIR = 100;
 /** The Magic Guild's. */
 const doorOpens = (v: PlanView) => v.level('Magic') >= 66;
 const casting = (v: PlanView) => v.level('Magic') > 1;
 const magicDone = (v: PlanView) => v.level('Magic') >= 99;
 const done = (v: PlanView) => v.level('Smithing') >= 99;
 const sword = (v: PlanView) => begun(v, 'squire');
+/**
+ * The first stop is over: its coins and Chaos runes, and once under way, or with Betty's runes bought (a restart there or on
+ * a ship), the Chaos runes alone, as fares and runes take from the coins.
+ */
+const opened = (v: PlanView) =>
+    casting(v) ||
+    (v.inv('Chaos rune') >= JAIL_CHAOS &&
+        (v.coins >= FIRST_STOP_COINS || !inArdougne(v) || v.inv('Air rune') >= BOUGHT_AIR));
 /** The loop has begun: nothing else takes Smithing past the bronze's 17 before the sword. */
 const looping = (v: PlanView) => v.level('Smithing') >= 25;
 
@@ -37,7 +47,7 @@ const legs: Leg[] = [
     {
         name: 'first-coins',
         plan: 'fresh-knights',
-        until: v => (v.coins >= FIRST_STOP_COINS && v.inv('Chaos rune') >= JAIL_CHAOS) || casting(v),
+        until: opened,
         maxTicks: 9_000,
     },
     { name: 'magic-66', plan: 'jail-magic', until: doorOpens, deadEnds: ['no-casts'], maxTicks: 4_000 },
