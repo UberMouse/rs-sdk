@@ -50,6 +50,7 @@ const slimmable = (v: PlanView) =>
 const atCoal = (v: PlanView) => nearSpot(v, COAL, COAL.radius + 8, 0);
 
 const TOOLS = ['Hammer', 'Needle', 'Thread'];
+const sewing = (v: PlanView) => ['Needle', 'Thread'].filter(item => v.inv(item) === 0);
 /** A tool the pack lacks is banked. */
 const toolBanked = (v: PlanView) => TOOLS.some(t => v.inv(t) === 0 && (v.bank(t) ?? 0) > 0);
 
@@ -88,9 +89,9 @@ export default definePlan({
             'shop-needle-thread',
             'Rommik',
             { x: 2946, z: 3205 },
-            one('Needle', 'Thread'),
-            v => v.inv('Needle') === 0 || v.inv('Thread') === 0,
-            { onFail: retryStocked, maxFails: 3 },
+            v => one(...sewing(v)),
+            v => sewing(v).length > 0,
+            { onFail: retryStocked, maxFails: 3, obtains: ['Needle', 'Thread'] },
         ),
         // The food is deposited by name (the kit is otherwise kept) and drawn again, fewer.
         phase(

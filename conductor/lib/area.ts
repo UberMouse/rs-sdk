@@ -17,7 +17,7 @@ const DEFAULT_AREA_RADIUS = 15;
  * The bot stands up to this many tiles from what it works on, so a target at the area's edge must
  * not pull it far enough out to trigger the walk back.
  */
-const WORK_REACH = 2;
+export const WORK_REACH = 2;
 const MAX_WALK_TOLERANCE = 3;
 /** Consecutive failed walks to the area before the task fails. */
 export const WALK_FAIL_LIMIT = 3;

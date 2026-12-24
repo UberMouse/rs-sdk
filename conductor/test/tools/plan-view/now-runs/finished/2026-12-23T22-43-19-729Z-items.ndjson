@@ -1,0 +1,3 @@
+{"t":1798065799732,"type":"start","task":"items","bot":"finished","params":{"equip":["^Dramen staff$"]},"stops":[],"tickMs":390,"tickEnd":true,"prayersPaired":true,"build":"2d4263b5f"}
+{"t":1798065799734,"type":"step","step":"baseline"}
+{"t":1798065799736,"type":"step","step":"equip"}

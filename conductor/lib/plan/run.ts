@@ -240,7 +240,7 @@ export class PlanRun {
         this.tallied.set(name, this.loops);
         this.ran.add(name);
     }
-    /** What the last run of each phase found sold out (PlanResult.soldOut). */
+    /** What the last run of each phase was short of for want of stock (lacksToWaitFor). */
     readonly soldOut = new Map<string, ShelfLack[]>();
     /** What the shop phases bought (PlanResult.bought). */
     readonly bought = new Map<string, number>();

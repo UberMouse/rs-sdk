@@ -27,6 +27,7 @@ import { worn as wornBy } from '../items';
 import { isPoisoned, poisonedAt } from '../poison';
 import { exactName, findSkill, INVENTORY_SLOTS } from '../util';
 import { type Way, wayHp, wayLeast, wayShort } from '../way';
+import { fightFood, HALE_FOOD, HALE_HP_SHARE } from './food-floor';
 import { UNDERGROUND_Z, ZANARIS_AREA } from '../connectors';
 import { type Place, place } from '../places';
 import { killsSince, type SlayerMaster } from '../slayer';
@@ -218,8 +219,6 @@ export const flickedFish = (v: PlanView, hp: number, floor: number, full: number
     const best = (onlyFish ? fishHealing(1) : FOODS).find(f => v.inv(f) > 0 || bankedFish(v, f) > 0) ?? FISH.at(-1)!;
     return Math.min(full, Math.max(floor, MIN_TRIP_FISH, fishFor(v, hp + floor * foodHeal(best), onlyFish)));
 };
-/** Fish a flicked fight at a spot with no way out to guard leaves with at least (the protection stops the hits of its kind, not a stray other style). */
-const FLICK_MIN_FOOD = 4;
 /** Hill giants hunt players below combat 56 (learnings/hazards.md): more fish then. */
 const HUNTED_MIN_FOOD = 8;
 /** Lost fights of one monster that park its task: a second loss means the fight is not winnable with this kit, and the next would be a death. */
@@ -265,6 +264,8 @@ export const GEM_PHASE = 'slayer-gem';
 export const GEM_COINS_PHASE = 'gem-coins';
 export const RESTOCK_PHASE = 'restock';
 export const SPARSE_FIGHT_PHASE = 'fight-sparse';
+/** The fight that walks out of a room of the task other players hold, to its other room. */
+export const NEXT_ROOM_PHASE = 'next-room';
 export const DREZEL_PHASE = 'tower-drezel';
 export const BARRIER_PHASE = 'tower-barrier';
 export const EXIT_PHASE = 'morytania-climb';
@@ -274,7 +275,7 @@ export const CAST_OUT_PHASE = 'cast-out';
 /** What `CAST_OUT_PHASE` counts when its cast landed (`PlanView.count`): a failed cast is no way out made. */
 export const CAST_OUT_COUNT = 'cast-out';
 /** The phases whose run can end on the low-HP guard's `losing-fight`. */
-const FIGHT_PHASES = ['fight', SPARSE_FIGHT_PHASE, 'finish'];
+const FIGHT_PHASES = ['fight', SPARSE_FIGHT_PHASE, NEXT_ROOM_PHASE, 'finish'];
 
 export const hasGem = (v: PlanView) => v.inv(GEM_ITEM) > 0;
 /** The bank holds a gem, as last seen open: a restock banks the spare ones. */
@@ -665,13 +666,11 @@ const equipped = (s: SlayerSpot, v: PlanView) =>
 const baseFood = (s: SlayerSpot, v: PlanView) => {
     if (s.key === 'hill giants' && v.combatLevel < 56) return HUNTED_MIN_FOOD;
     // A `toll` spot keeps its whole reserve: the way out is eaten for.
-    if (s.quest === undefined && s.toll === undefined && flickReady(s.attack, v))
-        return Math.max(FLICK_MIN_FOOD, Math.ceil(s.food.min / 2));
-    return s.food.min;
+    return fightFood(s.food.min, {
+        reserve: s.quest !== undefined || s.toll !== undefined,
+        flicked: flickReady(s.attack, v),
+    });
 };
-/** The Hitpoints a bot is hale at, as a share, and the fish such a one fights on with: more to spare than with `FLICK_MIN_FOOD` at the eat line. */
-const HALE_HP_SHARE = 0.75;
-const HALE_FOOD = 2;
 /** Fish the fight at the spot goes on with: fewer than it starts with for a hale bot no hit gets through to, as only loot has taken them. */
 const leaveFood = (s: SlayerSpot, v: PlanView, min: number) => {
     const spared = s.quest === undefined && s.toll === undefined && s.ladder === undefined && flickReady(s.attack, v);
@@ -1130,6 +1129,11 @@ export function slayerRules(spec: SlayerPlanSpec) {
     const crowdLeft = (v: PlanView) => {
         const s = spotOf(v);
         return s !== undefined && (crowdedOut(s, v) !== undefined || movesOn(s, v));
+    };
+    /** From the held room to the task's other one, unless a reroll is to come. */
+    const toNextRoom = (v: PlanView) => {
+        const s = spotOf(v);
+        return s !== undefined && movesOn(s, v) && crowdedOut(s, v) === undefined;
     };
     /** The fight there reached or gained nothing, or other players hold the spot, seen there or counted from afar. */
     const parked = (s: SlayerSpot, v: PlanView) =>
@@ -1706,6 +1710,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
         rerollCounts,
         crowdNoteOf,
         crowdLeft,
+        toNextRoom,
         skipNoteOf,
         coinNoteOf,
         kebabNoteOf,

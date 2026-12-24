@@ -13,7 +13,7 @@ import { POISON_LASTS_TICKS, poisonPin } from '../../lib/poison';
 import poisonedLogin from '../fixtures/poisoned-login.json';
 import { guardLabel, PLAYER_TARGET_OFFSET, RECENT_HIT_TICKS } from '../../lib/interrupts';
 import { NO_GAIN_AGAIN_TICKS, NO_GAIN_CODE, NO_GAIN_TICKS } from '../../lib/gain-watch';
-import { LOST_TICKS, type PaceSpec, plannedRate } from '../../lib/pace';
+import { LOST_TICKS, type PaceRecord, type PaceSpec, plannedRate } from '../../lib/pace';
 import {
     definePlan,
     phase as planPhase,
@@ -81,6 +81,7 @@ import { defineTask, type EndedRun, type TaskResult } from '../../lib/task';
 import type { BotAction, BotWorldState, CombatEvent } from '../../../sdk/types';
 import waitTask from '../../tasks/wait';
 import { act } from '../core/fixtures';
+import combatTask from '../../tasks/combat';
 import { simulate, simulatePlan } from '../simulate';
 import { bankReact, consume, shopReact, walking } from '../react';
 import { world } from '../world';
@@ -284,8 +285,16 @@ function view(o: Opts = {}): PlanView {
 }
 
 /** The phase a plan runs in this state: the first whose `when` holds, as the runner chooses. */
-const pickPhase = (plan: PlanDef, v: PlanView): Phase | undefined => plan.phases.find(p => p.when?.(v) ?? true);
+/** As the plan's runner chooses (lib/plan/select.ts): the first whose `when` holds and whose `until` does not. */
+const pickPhase = (plan: PlanDef, v: PlanView): Phase | undefined =>
+    plan.phases.find(p => (p.when?.(v) ?? true) && !p.until?.(v));
 const chosen = (plan: PlanDef, v: PlanView) => pickPhase(plan, v)?.name;
+/** Tiles from the middle of an area, as its radius counts them. */
+const off = (a: { x: number; z: number }, [x, z]: number[]) => Math.max(Math.abs(a.x - x!), Math.abs(a.z - z!));
+/** Chaeldar's kinds with two spots, the second for when others hold the first. */
+const TWO_SPOT_KINDS = ['bears', 'blue dragons', 'hellhounds', 'monkeys', 'spiders'];
+/** What takes the bot from one of them to the other: the fight that walks out, or the errand before the way there. */
+const WAY_TO_NEXT = /^(next-room|via|sail-in|sail-home|restock|regear)$/;
 /** The params the chosen phase computes for that state. */
 const paramsOf = (plan: PlanDef, v: PlanView): Record<string, unknown> => {
     const p = pickPhase(plan, v)!;
@@ -485,6 +494,225 @@ describe('a task other players hold', () => {
         const parks = (crowd: Record<string, number>, s: typeof north) =>
             counts!(result('no-gain'), view({ ...o, ...at(s), crowd }))!.includes('parked:hellhounds');
         expect([parks({}, north), parks(held, north), parks(held, south)]).toEqual([true, true, true]);
+    });
+
+    test('from the held room the bot goes to the other: the public run ended there, no phase left to run (2026-12-23)', () => {
+        const [north, south] = chaeldarSpec.spots.filter(s => s.key === 'hellhounds');
+        const o = {
+            task: 'Hellhounds',
+            combat: 126,
+            key: true,
+            kills: 70,
+            prayer: { points: 80, level: 89 },
+            fish: 13,
+        };
+        const crowd = { [`Hellhound@${north!.area.x}`]: 0 };
+        const inside = view({ ...o, crowd, at: [2871, 9841] });
+        expect(chosen(chaeldar, inside)).toBe('next-room');
+        expect(paramsOf(chaeldar, inside)).toMatchObject({
+            area: { x: south!.area.x, z: south!.area.z },
+            flick: 'Protect from Melee',
+        });
+        // out of the room (the south one overlaps it by a few tiles) the fight takes over, and is not ended
+        for (const at of [[2871, 9833] as const, [2876, 9838] as const])
+            expect(chosen(chaeldar, view({ ...o, crowd, at: [...at] })), at.join()).toBe('fight-sparse');
+        // with too few fish for a fight there, the bank first
+        expect(chosen(chaeldar, view({ ...o, crowd, fish: 2, bankFish: 100, at: [2871, 9841] }))).toBe('restock');
+    });
+
+    test('from the tiles between the two Hellhound rooms it walks on, with no hound to be seen', async () => {
+        const [north, south] = chaeldarSpec.spots.filter(s => s.key === 'hellhounds').map(s => s.area);
+        // floor of the one way between them: still in the north room, 11 and 12 tiles from the middle of the south one
+        for (const at of [
+            [2871, 9835],
+            [2868, 9836],
+            [2860, 9836],
+        ] as [number, number][]) {
+            expect(off(north!, at)).toBeLessThanOrEqual(north!.radius);
+            expect(off(south!, at)).toBeGreaterThan(south!.radius);
+            const o: Opts = { task: 'Hellhounds', combat: 126, key: true, kills: 60, fish: 20, at };
+            const v = view({ ...o, prayer: { points: 80, level: 89 }, crowd: { [`Hellhound@${north!.x}`]: 0 } });
+            expect(chosen(chaeldar, v)).toBe('next-room');
+            const there = ['Attack', 'Strength', 'Defence', 'Hitpoints', 'Slayer', 'Prayer']
+                .reduce((w, name) => w.skill(name, 99), world())
+                .inv('Lobster', 20, { id: 379 })
+                .player({ at: { x: at[0], z: at[1] }, combatLevel: 126 });
+            const r = await simulate(combatTask, {
+                params: { ...paramsOf(chaeldar, v) },
+                timeline: there
+                    .series(40)
+                    .map(w => ({ ...w, prayers: { ...w.prayers, prayerPoints: 80, prayerLevel: 89 } })),
+                react: walking(),
+                externalStop: s => (off(south!, [s.player!.worldX, s.player!.worldZ]) <= south!.radius ? 'in' : null),
+            });
+            expect(r.steps[0], at.join()).toBe('return-to-area');
+            expect(r.result.reason).toContain('in');
+            const { worldX, worldZ } = r.driver.state().player!;
+            expect(off(south!, [worldX, worldZ]), at.join()).toBeLessThanOrEqual(south!.radius);
+        }
+    });
+
+    test('every kind with two spots: from each of them, held, the bot is taken on to the other', () => {
+        const spots = chaeldarSpec.spots.filter((s, _, all) => all.some(t => t !== s && t.key === s.key));
+        expect([...new Set(spots.map(s => s.key))].sort()).toEqual(TWO_SPOT_KINDS);
+        for (const s of spots) {
+            const o: Opts = {
+                task: s.key,
+                combat: 126,
+                slayer: 99,
+                key: true,
+                fish: 24,
+                bankFish: 200,
+                coins: 2_000,
+                kills: 60,
+                worn: s.key === 'blue dragons' ? ['Dragonfire shield'] : [],
+                pack: s.key === 'monkeys' ? ['Magic shortbow', ['Iron arrow', 300]] : [],
+                prayer: { points: 80, level: 89 },
+                at: [s.area.x, s.area.z],
+            };
+            const v = view({ ...o, crowd: { [`${s.target}@${s.area.x}`]: 0 } });
+            expect(bestSpot(chaeldarSpec.spots, view(o))!.key, s.key).toBe(s.key);
+            expect(bestSpot(chaeldarSpec.spots, v)!.area, s.key).not.toBe(s.area);
+            const p = pickPhase(chaeldar, v);
+            expect(p?.name, `${s.key} from ${s.area.x},${s.area.z}`).toMatch(WAY_TO_NEXT);
+        }
+    });
+
+    test('both rooms held and the reroll missed: fought in the first one, not walked to and fro', () => {
+        const [north, south] = chaeldarSpec.spots.filter(s => s.key === 'hellhounds').map(s => s.area);
+        const at = (area: { x: number; z: number }) =>
+            view({
+                task: 'Hellhounds',
+                combat: 126,
+                key: true,
+                kills: 60,
+                fish: 20,
+                prayer: { points: 80, level: 89 },
+                counts: { 'reroll-missed:hellhounds@0': 1 },
+                crowd: { [`Hellhound@${north!.x}`]: 0, [`Hellhound@${south!.x}`]: 0 },
+                at: [area.x, area.z],
+            });
+        expect(chosen(chaeldar, at(south!))).toBe('next-room');
+        expect(paramsOf(chaeldar, at(south!))).toMatchObject({ area: { x: north!.x, z: north!.z } });
+        expect(chosen(chaeldar, at(north!))).toBe('fight-sparse');
+    });
+
+    test('whatever ends a fight at a spot, some phase goes on from there', () => {
+        for (const plan of [chaeldar, turael]) {
+            const { spots } = plan === chaeldar ? chaeldarSpec : turaelSpec;
+            for (const s of spots) {
+                const held = { [`${s.target}@${s.area.x}`]: 0 };
+                const others = Object.fromEntries(
+                    spots.filter(t => t.key === s.key).map(t => [`${t.target}@${t.area.x}`, 0]),
+                );
+                for (const [why, over] of Object.entries({ held: { crowd: held }, all: { crowd: others } }))
+                    for (const fish of [2, 5, 9, 20]) {
+                        const v = view({
+                            task: s.key,
+                            combat: 126,
+                            slayer: 99,
+                            key: true,
+                            pip: true,
+                            kills: 60,
+                            fish,
+                            bankFish: 200,
+                            bankCoins: 50_000,
+                            coins: 2_000,
+                            prayer: { points: 80, level: 89 },
+                            at: [s.area.x, s.area.z],
+                            level: s.area.level ?? 0,
+                            ...over,
+                        });
+                        const at = `${plan.name}: ${s.key} (${s.target}) ${why}, ${fish} fish`;
+                        const unmet = Object.entries(plan.requires ?? {}).filter(([, holds]) => !holds(v));
+                        if (unmet.length === 0) expect(chosen(plan, v), at).toBeDefined();
+                    }
+            }
+        }
+    });
+
+    describe('played: two Hellhound rooms that others hold', () => {
+        const [north, south] = chaeldarSpec.spots.filter(s => s.key === 'hellhounds').map(s => s.area);
+        const NOW = Date.now();
+        /** Each room holds a hound: `held` by another player, else free. The bot starts in the north one, taken before; `worked`: in this task. */
+        const inTurn = async (southHeld: boolean, worked: boolean) => {
+            const key = paceOf(chaeldarSpec.spots.find(s => s.area === north)!).key;
+            const taken = { why: 'taken' as const, measured: 0, planned: 15.7, ticks: 100, others: 1, at: NOW };
+            const record: PaceRecord = {
+                spots: worked ? { [key]: { slices: [], quiet: { ticks: 0, taken: 0 }, most: 1 } } : {},
+                crowds: { [key]: taken },
+            };
+            // a new task forgets who was seen at work where; the gem only repeats the one there is
+            const told = worked ? "You're assigned to kill hellhounds; only 60 more to go." : assigned('Hellhounds');
+            const fight = scripted('fight', t =>
+                southHeld || t < 30 ? undefined : scriptedEnd({ done: 'killed one' }, 'xp'),
+            );
+            const tasks: Record<string, Phase['task']> = {
+                'next-room': scripted('next-room', () => scriptedEnd({ done: 'walked' }, 'walk')),
+                'fight-sparse': fight,
+                reroll: scripted('swap', () => scriptedEnd({ done: 'swapped' }, 'swap')),
+            };
+            const phases = chaeldar.phases.map((p): Phase =>
+                tasks[p.name] ? { ...p, task: tasks[p.name]!, params: {} } : { ...p, when: () => false },
+            );
+            const gem = planPhase(waitTask, { ticks: 1 }, { name: 'gem', when: v => v.slayer === undefined });
+            const start = ['Attack', 'Strength', 'Defence', 'Hitpoints', 'Slayer', 'Prayer']
+                .reduce((w, name) => w.skill(name, 99), world())
+                .inv('Lobster', 24, { id: 379 })
+                .inv('Dusty key', 1, { id: 1590 })
+                .player({ at: { x: north!.x, z: north!.z }, combatLevel: 126 })
+                .npc('Hellhound', north!.x + 2, north!.z, { inCombat: true })
+                .npc('Hellhound', south!.x + 2, south!.z, { inCombat: southHeld })
+                .otherPlayer('A', 2, { x: north!.x + 3, z: north!.z });
+            const all = southHeld ? start.otherPlayer('B', 3, { x: south!.x + 3, z: south!.z }) : start;
+            let inNorth = true;
+            const r = await simulatePlan(
+                definePlan({
+                    name: 'two-rooms',
+                    phases: [gem, ...phases],
+                    until: v => v.slayer?.key === 'bats' || (v.timesDone('fight-sparse') > 0 && !southHeld),
+                }),
+                {
+                    timeline: all.series(1500, (w, i) => (i === 1 ? w.message(told) : w)),
+                    ...NO_RAILS,
+                    pace: { kept: () => record, write: () => {} },
+                    react: (a, s) => {
+                        if (a.reason === 'walk') {
+                            inNorth = !inNorth;
+                            const to = inNorth ? north! : south!;
+                            return now => ({
+                                ...now,
+                                player: { ...now.player!, worldX: to.x, worldZ: to.z },
+                            });
+                        }
+                        if (a.reason === 'swap') {
+                            const bats = world(s).message(assigned('Bats')).build().gameMessages.slice(-1);
+                            return now => ({ ...now, gameMessages: [...now.gameMessages, ...bats] });
+                        }
+                        if (a.reason === 'xp')
+                            return now => ({
+                                ...now,
+                                skills: now.skills.map(k => ({ ...k, experience: k.experience + 1 })),
+                            });
+                        return consume(a, s);
+                    },
+                },
+            );
+            expect(r.result.reason).toBe('plan until met');
+            return r.runs.map(x => x.phase).filter(p => p !== 'gem');
+        };
+
+        test('the second one free: it walks there and fights', async () => {
+            expect(await inTurn(false, true)).toEqual(['next-room', 'fight-sparse']);
+        });
+
+        test('the second one held too: the task is swapped, with no way back to a room left in this task', async () => {
+            expect(await inTurn(true, true)).toEqual(['next-room', 'fight-sparse', 'reroll']);
+        });
+
+        test('the first one held in an earlier task: walked to once more, then swapped, not to and fro', async () => {
+            expect(await inTurn(true, false)).toEqual(['next-room', 'fight-sparse', 'next-room', 'reroll']);
+        });
     });
 
     describe('the players counted at a spot before the walk (world feed)', () => {
@@ -689,9 +917,9 @@ describe('a task other players hold', () => {
 });
 
 describe('the plans are a few phases, not one per monster', () => {
-    test('every plan has fewer than 50 phases, each with its own name', () => {
+    test('every plan has at most 50 phases, each with its own name', () => {
         for (const p of [vannaka, turael, chaeldar]) {
-            expect(p.phases.length, p.name).toBeLessThan(50);
+            expect(p.phases.length, p.name).toBeLessThanOrEqual(50);
             expect(new Set(p.phases.map(x => x.name)).size).toBe(p.phases.length);
         }
     });

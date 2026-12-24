@@ -4,8 +4,8 @@ import { planView } from '../../lib/plan/view';
 import plan from '../../plans/ew-prep';
 import { type World, world } from '../world';
 
-const picks = (w: World) => {
-    const v = planView(w.build(), {
+const view = (w: World) =>
+    planView(w.build(), {
         def: plan,
         summaries: new Map(plan.phases.map(p => [p.name, { runs: 0 }])),
         last: null,
@@ -13,6 +13,8 @@ const picks = (w: World) => {
         journal: { text: () => undefined, age: () => undefined } as never,
         slayer: undefined,
     });
+const picks = (w: World) => {
+    const v = view(w);
     return plan.phases.find(p => (!p.when || p.when(v)) && !p.until?.(v))?.name;
 };
 const kit = (fish: number) =>
@@ -38,4 +40,12 @@ test('begun again after a death took the scimitar, it looks for a blade in the b
     const dead = kit(10).quests({ elemental_workshop: 'started' });
     expect(picks(dead)).toBe('blade');
     expect(picks(dead.equipment({ name: 'Steel scimitar', id: 1325 }))).toBe('to-coal');
+});
+
+test('Rommik is asked for the one that is missing', () => {
+    const buy = plan.phases.find(p => p.name === 'shop-needle-thread')!;
+    const order = (w: World) => (buy.params as (v: unknown) => { buy: { item: string }[] })(view(w)).buy;
+    const short = kit(8).inv('Thread', 0);
+    expect(picks(short)).toBe('shop-needle-thread');
+    expect(order(short).map(b => b.item)).toEqual(['Thread']);
 });
