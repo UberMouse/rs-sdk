@@ -11,6 +11,7 @@ import type { Recorder } from './recording';
 import { processAwakeClock } from '../../lib/awake-clock';
 import { takeRefusal } from '../../lib/ground-owner';
 import { dropWatch } from '../../lib/hidden-drops';
+import { spawnProof } from '../../lib/spawn-proof';
 import { noteBuy } from '../../lib/shop-audit';
 import { countSaved, dearMayGo, leftInLife } from '../../lib/shop-ledger';
 import { buyRefusal, isDear, mostSaved, orderAdvantage } from '../../lib/shop-stock';
@@ -43,7 +44,8 @@ const clientClockOf = (sdk: BotSDK): ClientClock => {
     if (!clock) {
         const poison = poisonPin();
         const drops = dropWatch();
-        const c = clientClock(s => settleCombatFlags(poison(drops(s))));
+        const proof = spawnProof();
+        const c = clientClock(s => settleCombatFlags(poison(drops(proof(s)))));
         clientClocks.set(sdk, (clock = c));
         // Also between two runs, when no driver listens: a tick not seen counts against a take (lib/hidden-drops.ts).
         sdk.onStateUpdate(s => c.read(s));
