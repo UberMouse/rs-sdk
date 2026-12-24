@@ -216,7 +216,7 @@ await bot.walkTo(3092, 3243);  // May path through (3220, 3220)
 
 Every walk crosses the toll gate in both directions, `talk`'s own `at` walk included: the toll op clicks the border guard's continue pages itself, since `talk` runs with the dialog guard off (fixed 3b1f836cb; before it, `talk` stuck with "A dialog is open at the toll gate with no Yes choice"). Prince Ali Rescue does not exempt the toll until done (10 gp each way). [v 2026-11-01 questw3 local; v 2026-12-20 conductor4w1 local]
 
-Keep 15+ coins in the pack before a trip that starts in Al Kharid and crosses the gate: a tools-food run failed at its Port Sarim buy-rod step with 3 coins left after the toll, because the bank-start step did not withdraw the banked coins. [v 2026-12-21 conductor5 local]
+Keep 15+ coins in the pack before a trip that starts in Al Kharid and crosses the gate: a run of the former plan tools-food failed at its Port Sarim buy-rod step with 3 coins left after the toll, because the bank-start step did not withdraw the banked coins. [v 2026-12-21 conductor5 local]
 
 ### Al Kharid Coordinates
 

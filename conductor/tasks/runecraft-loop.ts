@@ -278,7 +278,7 @@ export default defineTask({
         stranded:
             'In the middle of a trip the runes for the next cast ran out, or a law trip found its talisman or a rune gone.',
     },
-    spots: ['Law, Water and Air runes: the Magic Guild store in Yanille (plan magic-guild-law-air).'],
+    spots: ['Law, Water and Air runes: the Magic Guild store in Yanille (plan guild-laws-herblore).'],
     params: Params,
     memory: (): LoopMemory => ({ trips: 0 }),
     silent: SILENT,
