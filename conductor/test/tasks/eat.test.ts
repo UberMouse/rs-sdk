@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
-import type { TimelineOptions } from '../../core/drivers/timeline';
 import eat from '../../tasks/eat';
 import { simulate } from '../simulate';
+import { eating } from '../react';
 import { world } from '../world';
 
 const EAT = 'Eat Swordfish';
@@ -9,15 +9,8 @@ const hurt = (hp: number, food = 3) =>
     world()
         .player({ hp, maxHp: 99 })
         .inv('Swordfish', food, { id: 373, options: [{ text: 'Eat', opIndex: 1 }] });
-/** A Swordfish eaten is gone the next tick and heals 14. */
-const heals: TimelineOptions['react'] = action =>
-    action.type !== 'useInventoryItem'
-        ? undefined
-        : s => ({
-              ...s,
-              inventory: s.inventory.filter(i => i.slot !== action.slot),
-              player: { ...s.player!, hp: s.player!.hp + 14 },
-          });
+/** A Swordfish heals 14. */
+const heals = eating(14);
 const run = (timeline: Parameters<typeof simulate>[1]['timeline'], params: object = { food: 'swordfish' }) =>
     simulate(eat, { params, timeline, react: heals });
 

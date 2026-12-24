@@ -14,9 +14,8 @@ import { isAttacked } from '../../lib/interrupts';
 import combatTask from '../../tasks/combat';
 import teleport from '../../tasks/teleport';
 import waitTask from '../../tasks/wait';
-import { consume, walking } from '../react';
+import { eating, walking } from '../react';
 import { type SimulatePlanOptions, simulatePlan } from '../simulate';
-import type { React } from '../react';
 import { loadFixture, world } from '../world';
 
 const AT = { x: 3222, z: 3218 };
@@ -275,19 +274,7 @@ describe('a phase refused under attack', () => {
 });
 
 /** A swordfish eaten gives its 14 HP back. */
-const heals: React = (action, state) => {
-    const eaten = consume(action, state);
-    if (!eaten) return undefined;
-    return s => {
-        const next = eaten(s);
-        const p = next.player;
-        return p
-            ? world(next)
-                  .player({ hp: Math.min(p.maxHp, p.hp + 14) })
-                  .build()
-            : next;
-    };
-};
+const heals = eating(14);
 
 const casts = (escape: boolean) =>
     definePlan({
