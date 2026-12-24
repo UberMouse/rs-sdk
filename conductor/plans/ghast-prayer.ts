@@ -61,6 +61,8 @@ export const canHunt = (v: PlanView): boolean =>
     v.questDone('zanaris') &&
     v.level('Attack') >= 60 &&
     [SICKLE, POUCH, ...gear(v)].every(i => v.held(i) + (v.bank(i) ?? 0) > 0 || (isArrows(i) && arrowsPayable(v)));
+/** What nobody gives twice is gone for good, a death took it: no more ghasts for this account. Never on a bank not read. */
+export const huntLost = (v: PlanView): boolean => [SICKLE, POUCH].some(i => v.held(i) === 0 && v.bank(i) === 0);
 const atBank = (v: PlanView) => near(v, BANK.x, BANK.z, 8);
 /**
  * West of the Salve (after a death, or a walk that left Morytania): no walk leads back, only the temple's holy barrier.

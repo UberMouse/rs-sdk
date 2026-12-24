@@ -264,6 +264,7 @@ const OVER: Record<string, string> = {
     'priest-in-peril': "only Drezel's last talk is left, which nature-spirit's own talk stands in for",
     'opening-coins': 'only check-bank is left',
     'buy-dragon-dagger': 'only wield-dagger is left, and the legs that fight wear it themselves',
+    'bone-yard-prayer': 'the recorded run has its Druid pouch and sickle: the ghasts do the rest of Prayer now',
     'magic-smithing-99': 'three platebodies are left unalched: 1,008 coins',
 };
 

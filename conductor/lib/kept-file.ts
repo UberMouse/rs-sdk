@@ -1,6 +1,6 @@
 // The small JSON files that outlive a run, in conductor/runs/<bot>/. A run that starts again goes on from them, so what an older
 // version wrote has to stay readable. Each is written and read by one file of this folder:
-//   bank.json, bank-tick.json  bank-record.ts     what the bank held, and the last tick a process saw
+//   bank.json, bank-tick.json  bank-record.ts     what the bank held (rest-watch.ts counts its food), and the last tick a process saw
 //   pace.json                  pace-record.ts     how the spots of the job under way paid, and the crowds found
 //   shelves.json               shelf-memory.ts    the shops' shelves as last seen open
 //   thefts.json                theft-memory.ts    the market owners who still remember a theft

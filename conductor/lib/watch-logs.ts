@@ -1,11 +1,12 @@
 // Reads what the run watchdog's `check` (run-watchdog.ts) judges a plan run by, for both who call it: the run's own process
 // (live-watchdog.ts) and one beside it (tools/watchdog.ts).
 import { existsSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { dangerFinding, dangerLogFile, loadDangerSamples } from './danger-watch';
 import type { PaceInput } from './leg-pace';
 import { loadPace } from './leg-pace-logs';
 import { loadLootSamples } from './loot-watch';
+import { bankedMeals } from './rest-watch';
 import { lastPhaseEvent, type LogEvent, PLAN_LOG, readEvents } from './run-logs';
 import { type Finding, type HistoryEntry, historyOf, type WatchdogInput } from './run-watchdog';
 
@@ -39,7 +40,10 @@ export function runningPhaseFile(events: readonly LogEvent[]): string | undefine
     return last?.type === 'phase-start' ? String(last.logFile) : undefined;
 }
 
-type FromLogs = Pick<WatchdogInput, 'events' | 'planFile' | 'phaseEvents' | 'loot' | 'danger' | 'pace' | 'history'>;
+type FromLogs = Pick<
+    WatchdogInput,
+    'events' | 'planFile' | 'phaseEvents' | 'loot' | 'danger' | 'bankFood' | 'pace' | 'history'
+>;
 
 /**
  * Reads plan runs' logs for `check`. One per watcher: it keeps what need not be read again. Each call begins a look, which reads
@@ -67,6 +71,7 @@ export function watchLogs(runsRoot: string): () => (planFile: string, events: Lo
                 pace: paceOf(planFile, events),
                 ...(phaseFile && { phaseEvents: readEvents(phaseFile), loot: loadLootSamples(phaseFile) }),
                 ...(dangerFile && { danger: loadDangerSamples(dangerFile) }),
+                bankFood: bankedMeals(join(dirname(planFile), 'bank.json')),
                 // after the samples: it takes the longest
                 history: (history ??= loadHistory(runsRoot, finished)),
             };

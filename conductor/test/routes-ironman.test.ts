@@ -196,8 +196,8 @@ describe('a fresh account is supplied for every leg of the route', async () => {
                         'dramen-staff',
                         // for an account that lost its Druid pouch: the ghasts train Ranged otherwise
                         'ranged-dragons',
-                        // where other players have the Bone Yard
-                        'ghast-prayer',
+                        // the same: the ghasts do the rest of Prayer
+                        'bone-yard-prayer',
                         'slayer-food',
                         'law-talisman',
                         'ghast-arrows',
@@ -636,10 +636,10 @@ describe('an account that lost its Druid pouch', () => {
         }
     });
 
-    test('trains Ranged on the dragons after Slayer, before the Bone Yard, and fetches a lost Dusty key first', async () => {
+    test('trains Ranged on the dragons after Slayer, before the rest of Prayer, and fetches a lost Dusty key first', async () => {
         const legs = await legNames('ironman-8-slayer');
         const at = legs.indexOf('ranged-dragons');
-        expect([legs[at - 1], legs[at + 1]]).toEqual(['slayer-99', 'bone-yard-prayer']);
+        expect([legs[at - 1], legs[at + 1]]).toEqual(['slayer-99', 'ghast-prayer']);
         const key = ['ironman-8-slayer', 'ranged-dragons/dragons-key'] as const;
         expect(await met(...key, weak())).toBe(false);
         expect(await met(...key, weak(), { 'Dusty key': 1 })).toBe(true);

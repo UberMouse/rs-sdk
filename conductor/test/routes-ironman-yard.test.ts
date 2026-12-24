@@ -1,4 +1,4 @@
-// Part 8 when other players have the Bone Yard: the ghasts do the rest of Prayer, and nothing of them runs otherwise.
+// The rest of Prayer in part 8: the ghasts, and the Bone Yard only for an account that lost what they are hunted with.
 import { describe, expect, test } from 'bun:test';
 import type { BotWorldState } from '../../sdk/types';
 import { REPO_ROOT } from '../lib/env';
@@ -42,11 +42,11 @@ const result = (over: Partial<PlanResult>): PlanResult => ({
     recent: [],
     ...over,
 });
-const idle = (deadEnd?: string) =>
-    result({ status: 'failed', reason: 'idle', code: 'plan-idle', ranOut: true, ...(deadEnd && { deadEnd }) });
+const KIT = { 'Druid pouch': 60, 'Silver sickle(b)': 1 };
+const died = result({ status: 'failed', reason: 'died', code: 'died' });
 
-/** Plays the two legs; `yard` is how the yard's plan ends each time, the last for good. A plan that ends done has Prayer 99. */
-async function play(...yard: PlanResult[]) {
+/** Plays the two legs with this bank; `ends` is how the plans end, the last for good. One that ends done has Prayer 99. */
+async function play(bank: Record<string, number>, ...ends: PlanResult[]) {
     // with every skill, as an account has them: the coins of the later legs are asked of them (`coinsAhead`)
     let state: BotWorldState = world({ ...world('lumbridge').build(), inventory: [] })
         .player({ at: { x: 3094, z: 3492 } })
@@ -57,7 +57,7 @@ async function play(...yard: PlanResult[]) {
     const ran: string[] = [];
     const runLeg = async (lr: LegRun) => {
         ran.push(lr.leg.name);
-        const r = lr.leg.name === YARD ? (yard.length > 1 ? yard.shift()! : yard[0]!) : result({});
+        const r = (ends.length > 1 ? ends.shift() : ends[0]) ?? result({});
         const next = r.status === 'done' ? world(state).skill('Prayer', 99).build() : state;
         state = { ...next, tick: state.tick + 50 };
         return r;
@@ -68,7 +68,7 @@ async function play(...yard: PlanResult[]) {
         stops: [],
         plan: spec => definePlan({ name: spec.plan ?? 'task', phases: [phase(wait, { ticks: 1 })] }),
         readState: () => state,
-        bank: new Map([['Swordfish', 100]]),
+        bank: new Map([['Swordfish', 100], ...Object.entries(bank)]),
         runLeg,
         runPrep: runLeg,
         appendJournal: () => {},
@@ -77,37 +77,32 @@ async function play(...yard: PlanResult[]) {
     return { stop: r.stop, ran };
 }
 
-const at = (x: number, z: number, pouch: boolean) => {
-    const w = world().player({ at: { x, z } }).skill('Prayer', 92);
-    return (pouch ? w.inv('Druid pouch', 5, { id: 2958 }) : w).build();
-};
-
-describe('the Bone Yard leg', () => {
-    test('finished there, the ghasts are met', async () => {
-        expect(await play(result({}))).toMatchObject({ stop: { kind: 'complete' }, ran: [YARD] });
+describe('the rest of Prayer', () => {
+    test('is made on the ghasts, and the Wilderness is not entered', async () => {
+        expect(await play(KIT)).toMatchObject({ stop: { kind: 'complete' }, ran: [GHASTS] });
     });
-    test('crowded, the ghasts do the rest', async () => {
-        expect(await play(idle('crowded'))).toMatchObject({ stop: { kind: 'complete' }, ran: [YARD, GHASTS] });
+    test('a death there is played on from', async () => {
+        expect(await play(KIT, died, result({}))).toMatchObject({ stop: { kind: 'complete' }, ran: [GHASTS, GHASTS] });
     });
-    test('a death on the way out is played on from', async () => {
-        const died = result({ status: 'failed', reason: 'died', code: 'died' });
-        const r = await play(died, idle('crowded'));
-        expect(r).toMatchObject({ stop: { kind: 'complete' }, ran: [YARD, YARD, GHASTS] });
+    test('ghasts that fail for any other reason do not send it to the yard', async () => {
+        const r = await play(KIT, result({ status: 'failed', reason: 'stuck', code: 'no-phase' }));
+        expect(r).toMatchObject({ stop: { kind: 'failed', leg: GHASTS }, ran: [GHASTS] });
     });
-    test('out of work for no reason the plan knows stops the route', async () => {
-        expect((await play(idle())).stop).toMatchObject({ kind: 'leg-incomplete', leg: YARD });
+    test('without the pouch or the sickle, which nobody gives twice, the yard makes it', async () => {
+        for (const lost of Object.keys(KIT)) {
+            const r = await play({ ...KIT, [lost]: 0 });
+            expect(r).toMatchObject({ stop: { kind: 'complete' }, ran: [YARD] });
+        }
     });
 });
 
-test('put off, the yard leaves the ghasts to be played; Slayer, whose bones come first, does not', () => {
-    const [yard, ghasts] = legs;
+test('Slayer, whose bones come first, holds the ghasts back', () => {
     const sources = {
         plan: (l: LegSpec) => plans.get(l)?.def ?? taskLegPlan(l),
         source: (l: LegSpec) => plans.get(l)?.source,
     };
     const slayer = def.legs.find(l => l.name === 'slayer-99')!;
-    expect(waitsFor(ghasts!, yard!, sources) ?? []).toEqual([]);
-    expect(waitsFor(ghasts!, slayer, sources)?.length).toBeGreaterThan(0);
+    for (const leg of legs) expect(waitsFor(leg, slayer, sources)?.length).toBeGreaterThan(0);
 });
 
 const seen = (bank: Record<string, number>, herblore: number, prayer = 92) =>
@@ -117,11 +112,11 @@ const seen = (bank: Record<string, number>, herblore: number, prayer = 92) =>
             .skill('Prayer', prayer, xpForLevel(prayer))
             .skill('Herblore', herblore)
             .build(),
-        new Map(Object.entries(bank)),
+        new Map(Object.entries({ ...KIT, ...bank })),
     );
 
 describe('the fish of the hunt', () => {
-    const food = legs[1]!.prep!.find(p => p.name === 'ghast-food')!;
+    const food = legs[0]!.prep!.find(p => p.name === 'ghast-food')!;
     test('kebabs and small fish do not count, whether Herblore still wants its own or is done', () => {
         for (const herblore of [93, 99]) {
             const small: Record<string, number>[] = [
@@ -144,11 +139,16 @@ describe('the fish of the hunt', () => {
     });
 });
 
-describe('a restart in the middle of the hunt', () => {
+describe('the way to the hunt', () => {
     const out = legs[0]!.prep!.find(p => p.name === 'walk-out')!;
-    test('is not walked out of the swamp first; a Slayer kill in Morytania is', () => {
-        expect(out.until(routeView(at(3462, 3382, true), new Map()))).toBe(true);
-        expect(out.until(routeView(at(3462, 3382, false), new Map()))).toBe(false);
-        expect(out.until(routeView(at(2900, 9766, true), new Map()))).toBe(false);
+    const there = (x: number, z: number, tuna: number) => {
+        const w = world().player({ at: { x, z } }).skill('Prayer', 92, xpForLevel(92)).skill('Herblore', 99);
+        return out.until(routeView(w.build(), new Map(Object.entries({ ...KIT, Tuna: tuna }))));
+    };
+    test('from Morytania it goes on there, after a Slayer kill as after a restart, unless it lacks the fish', () => {
+        expect(there(3462, 3382, 100)).toBe(true);
+        expect(there(3429, 3538, 100)).toBe(true);
+        expect(there(3429, 3538, 5)).toBe(false);
     });
+    test('from a dungeon it comes out first', () => expect(there(2900, 9766, 100)).toBe(false));
 });

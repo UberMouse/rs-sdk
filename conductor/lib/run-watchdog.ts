@@ -19,7 +19,7 @@
 // A run that lives and earns far slower than planned is `lowrate` here: by way of the supervisor it wakes the conductor by itself.
 // area-watch.ts is none of these: a task that waits notes there what stood outside its area, for its own result.
 //
-// Eleven signals, each a way a run can be busy and still not get anywhere:
+// Twelve signals, each a way a run can be busy and still not get anywhere:
 //   loop     the last phase runs repeat a cycle of at most LOOP_MAX_PERIOD phases, LOOP_MIN_REPEATS times, over at
 //            least LOOP_MIN_MS, and the plan's progress did not move over them
 //   stall    the plan's progress has not moved for STALL_MS, or for FAST_STALL_MS while the running phase has run that
@@ -34,6 +34,8 @@
 //   detour   the running travel or bank phase's leg is a detour (lib/detour.ts): it projects over DETOUR_RATIO times the
 //            shortest route from where it started, or the route itself is LONG_LEG_TICKS of game time. Measured in game
 //            ticks from the `tick` and `pos` of the phase-start and progress events; a log without them has no signal
+//   resting  the running phase has stood on the low-HP guard for RESTING_TICKS out of any fight (lib/rest-watch.ts); it is no
+//            detour or idle phase besides
 //   lowrate  the Slayer task or the route leg that runs is far behind what its reference gives, trips included
 //            (lib/leg-pace.ts); or the running phase of a plan with a measured `method` stayed under RATE_MIN_PCT of it over
 //            RATE_WINDOWS consecutive RATE_WINDOW_TICKS windows (lib/run-rate.ts)
@@ -54,6 +56,7 @@ import { dangerFinding, type DangerSample } from './danger-watch';
 import type { LegEstimator } from './detour';
 import { paceFindings, type PaceInput } from './leg-pace';
 import { lootFinding, type LootSamples } from './loot-watch';
+import { restingFinding } from './rest-watch';
 import { shortTripFinding } from './run-efficiency';
 import { type LogEvent, tasksOf } from './run-logs';
 import { type MethodRate, rateFindings } from './run-rate';
@@ -68,6 +71,7 @@ export const SIGNALS = [
     'overrun',
     'short-trip',
     'detour',
+    'resting',
     'lowrate',
     'unmeasured',
     'crowded',
@@ -116,6 +120,8 @@ export interface WatchdogInput {
     loot?: LootSamples;
     /** The latest phase run's HP, pack and combat per tick (lib/danger-watch.ts); without them the `danger` signal stays off. */
     danger?: DangerSample[];
+    /** The food in the bank (lib/rest-watch.ts `bankedMeals`), which the `resting` signal says. */
+    bankFood?: number | undefined;
     now: number;
 }
 
@@ -150,7 +156,7 @@ export function check(input: WatchdogInput): Finding[] {
     const facts = factsOf(input);
     if (!facts) return [];
     const { events, phaseEvents, plan, running } = facts;
-    const { methodRate, pace: held, now } = input;
+    const { bankFood, danger: samples, methodRate, pace: held, now } = input;
     const findings: Finding[] = [];
     const add = (name: string, find: () => Finding | readonly Finding[] | null): void => {
         findings.push(...[guarded(name, find) ?? []].flat());
@@ -159,7 +165,15 @@ export function check(input: WatchdogInput): Finding[] {
     add('stall', () => stallFinding(facts));
     add('idle', () => idleFinding(facts));
     add('overrun', () => overrunFinding(facts, input));
-    add('detour', () => detourFinding(facts, input.estimate));
+    const rest = guarded(
+        'resting',
+        () =>
+            running &&
+            restingFinding({ plan, phase: running.phase, running: running.event, phaseEvents, samples, bankFood, now }),
+    );
+    // one that rests is no idle phase and takes no detour besides
+    if (rest) findings.splice(0, findings.length, ...findings.filter(f => f.signal !== 'idle'), rest);
+    else add('detour', () => detourFinding(facts, input.estimate));
     if (running) {
         const { phase, runId, task } = running;
         // a route's leg is judged by its pace alone (lib/leg-pace.ts), its method's rate included
@@ -168,7 +182,7 @@ export function check(input: WatchdogInput): Finding[] {
         add('loot', () => lootFinding(plan, { name: phase, task, runId }, input.loot, now));
     }
     // the latest phase run, running or ended (lib/danger-watch.ts says how little an ended one can show)
-    add('danger', () => dangerFinding(events, input.danger, now));
+    add('danger', () => dangerFinding(events, samples, now));
     add('short trips', () => shortTripFinding(events, plan));
     if (!held || findings.some(f => f.signal === 'lowrate')) return findings;
     const pace = guarded('pace', () =>

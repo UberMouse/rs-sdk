@@ -1,13 +1,19 @@
 // Which of a supervised run's lines go to the agent that conducts it, and when. Pure: tools/lib/wake.ts sends them,
 // tools/supervise.ts says each line.
 //
-// A finding of the leg's watchdog wakes: it is sent as soon as may be. The report of a leg that has ended (leg-report.ts) and
-// the `unmeasured` finding wait for the next finding, or an hour. All else (deaths, legs put off, stops) is in supervise.log and, for a hosted run, in its
+// A finding of the leg's watchdog wakes: it is sent as soon as may be. So does the report of a leg that ended in a death or with
+// none of its XP (leg-report.ts); any other report and the `unmeasured` finding wait for the next finding, or an hour. All else (deaths, legs put off, stops) is in supervise.log and, for a hosted run, in its
 // Inbox thread (run-alarm.ts).
 
 export const wakes = (line: string): boolean => line.startsWith('WATCHDOG ') && !isUnmeasured(line);
 /** Work without a figure is not known to be slow: it goes with the reports. */
 const isUnmeasured = (line: string): boolean => /^WATCHDOG \S+ unmeasured /.test(line);
+
+/** The report of a leg that got nowhere: it died, or played and earned none of the XP it is for. One that was refused its start is no such. */
+const gotNowhere = (line: string): boolean =>
+    / ENDED SHORT: (?!0 ticks)/.test(line) &&
+    !/; plan-(needs|requires)\b/.test(line) &&
+    /, none of its XP made|; (died|deaths)\b/.test(line);
 
 /** One message of findings at most this often: one cause shows in several lines. */
 export const WAKE_GAP_MS = 3 * 60_000;
@@ -71,7 +77,7 @@ export class WakeQueue {
         if (told.includes(cut(line))) return;
         told.push(cut(line));
         if (told.length > KEPT_LINES) told.shift();
-        this.keep('reports', line);
+        this.keep(gotNowhere(line) ? 'findings' : 'reports', line);
     }
     private keep(sort: 'findings' | 'reports', line: string): void {
         const lines = this.owed[sort];

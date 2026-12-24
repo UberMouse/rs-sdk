@@ -3,7 +3,7 @@
 //   bun conductor/tools/watchdog.ts <bot>... [--watch [--interval <s>]] [--json] [--root <checkout>]
 //
 // Prints one line per finding, nothing when every run is healthy:
-//   WATCHDOG <bot> <loop|stall|idle|overrun|short-trip|detour|lowrate|unmeasured|crowded|visible-not-taken|danger> <plan> <evidence>
+//   WATCHDOG <bot> <loop|stall|idle|overrun|short-trip|detour|resting|lowrate|unmeasured|crowded|visible-not-taken|danger> <plan> <evidence>
 // `--watch` checks every --interval seconds (default 60; the `danger` signal alone every 5 s besides) and prints only
 // findings it has not printed yet, so a
 // `Monitor` on it wakes the conductor on each new one. `--json` prints the findings with their detail as one JSON

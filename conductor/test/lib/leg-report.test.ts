@@ -134,6 +134,17 @@ describe('the report', () => {
         expect(noVial(3)).toContain('ENDED SHORT: 1350 ticks in 3 tries');
         expect(noVial(4)).toBeNull();
     });
+    test('a leg with none of its XP is not held to a share of nothing', () => {
+        const curve: [number, number][] = [
+            [0, 0],
+            [100, 1000],
+        ];
+        const best = { ...reference(1000).legs.a![0]!, skills: ['Mining'], curve };
+        const line = say([run([['dig', 864, { failed: true }]], 'no-ore')], {
+            reference: { legs: { a: [best] }, kinds: {} },
+        });
+        expect(line).toBe('a ENDED SHORT: 864 ticks, none of its XP made; dead end no-ore, last dig (mining)');
+    });
     test('a leg without a figure that got done says nothing', () => {
         expect(say([run([DIG(90_000)])], { leg: 'new' })).toBeNull();
     });

@@ -164,6 +164,14 @@ describe('the in-process run watchdog', () => {
         expect(cache.size).toBe(1);
     });
 
+    test("the food in the bot's bank record is read with its logs", () => {
+        const { root, planFile } = setup();
+        const look = watchLogs(root);
+        expect(look()(planFile, events).bankFood).toBeUndefined();
+        writeFileSync(join(root, 'botx', 'bank.json'), JSON.stringify({ counts: [['Tuna', 69]] }));
+        expect(look()(planFile, events).bankFood).toBe(69);
+    });
+
     test('one look reads the history once for all its bots, the next look reads it again', () => {
         const { root, planFile } = setup([...events, { t: events.at(-1)!.t + 1, type: 'result', status: 'done' }]);
         const look = watchLogs(root);

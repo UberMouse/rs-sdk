@@ -3,6 +3,8 @@
 //
 //   lowrate     the piece of work running now has lost LOST_TICKS beyond PACE_SLACK times what its expectation gives for the
 //               goal XP it made, walks, banking and waits counted. A piece is a Slayer task, or a route leg over all its tries.
+//               So has a route leg with none of its XP that has worked, walks and banking left out, NONE_TICKS longer than its
+//               reference took to the first of it with them in.
 //   unmeasured  a piece has run UNMEASURED_TICKS with nothing to compare it with: nobody would notice it being slow
 //
 // What a piece is held to, the first there is:
@@ -30,6 +32,8 @@ export const PACE_SLACK = 1.3;
 /** Ticks lost beyond that which make a finding: 4 game minutes. At a third of the pace that is some 1,100 ticks in,
  * at half of it 1,800. One slow stretch is said once. */
 export const LOST_TICKS = 600;
+/** A leg may work this much longer than its reference before its first XP: ordinary starts did by up to 180 (2026-12-24). */
+export const NONE_TICKS = 200;
 /** A piece without an expectation is said once it has run this long: shorter errands cannot cost much. */
 export const UNMEASURED_TICKS = 300;
 /** What comes between two Slayer tasks: the way to the master and the talk (126 to 158 ticks in 108 of them, 2026-12-24). */
@@ -141,6 +145,12 @@ const LATE_TICKS = 50;
 export const ticksOn = (last: number | null, tick: number): number =>
     last === null ? 0 : tick >= last ? tick - last : last - tick < LATE_TICKS ? 0 : tick;
 
+/** The plan's phases that walk or bank. */
+const roadPhases = (events: readonly LogEvent[]): ReadonlySet<string> => {
+    const phases = (events.find(e => e.type === 'start')?.phases ?? []) as { phase: string; task: string }[];
+    return new Set(phases.filter(p => TRAVEL_TASKS.has(p.task) || BANK_TASKS.has(p.task)).map(p => p.phase));
+};
+
 /**
  * The marks of a plan log, one at each start and end of a phase run and at each progress report of the running one, and the
  * Slayer tasks among them.
@@ -155,8 +165,7 @@ export function marksOf(
     let clock = from.tick;
     let last: number | null = null;
     let { xp, away } = from;
-    const phases = (events.find(e => e.type === 'start')?.phases ?? []) as { phase: string; task: string }[];
-    const roads = new Set(phases.filter(p => TRAVEL_TASKS.has(p.task) || BANK_TASKS.has(p.task)).map(p => p.phase));
+    const roads = roadPhases(events);
     let began = clock;
     const mark = (edge = true) => marks.push({ tick: clock, xp, away, edge });
     /** A task ended in the phase run that is open: its Slayer XP is that task's, not the next one's. */
@@ -409,6 +418,8 @@ export interface PaceVerdict {
     early: boolean;
     /** Nothing was measured for it: `expected` is an average, or null. */
     unmeasured: boolean;
+    /** The leg has made none of its XP, and its reference had the first after `usual` ticks: an alarm of its own. */
+    none?: { ticks: number; usual: number };
     /** The finding's key: the same for one slow stretch until its loss has grown to 4 times. */
     key: string;
 }
@@ -515,6 +526,21 @@ interface PaceArgs {
     methodRate?: MethodRate;
 }
 
+/**
+ * `none` for a leg that has earned nothing in NONE_TICKS more ticks of work than the middle one of its reference runs had it after, walks and all.
+ * Its own walks do not count: a leg may start a long way off. A walk that goes wrong is another finding (`detour`, `resting`).
+ */
+function noneYet(a: PaceArgs, runs: readonly LegPace[], marks: readonly Mark[], skills: readonly string[]) {
+    const firsts = runs.flatMap(({ curve }) => curve?.find(p => p[0] > curve[0]![0])?.[1] ?? []);
+    const [begin, now] = [marks[0]!, marks.at(-1)!];
+    if (firsts.length === 0 || xpOf(now, skills) !== xpOf(begin, skills)) return {};
+    const last = a.events.findLast(e => e.type === 'phase-start' || e.type === 'phase-end');
+    if (last?.type === 'phase-start' && roadPhases(a.events).has(String(last.phase))) return {};
+    const usual = middle(firsts, t => -t);
+    const ticks = now.tick - begin.tick;
+    return ticks - (now.away - begin.away) >= usual + NONE_TICKS ? { none: { ticks, usual } } : {};
+}
+
 /** The verdict on the piece of work that runs now; null for a plan that is no leg and names no method. */
 export function paceVerdict(a: PaceArgs): PaceVerdict | null {
     const { plan, pace } = a;
@@ -564,7 +590,7 @@ export function paceVerdict(a: PaceArgs): PaceVerdict | null {
                 curves.map(c => ({ expect: c, l: lostOver(all, c) })),
                 x => x.l.lost,
             );
-            return byXp(pace.leg!, all, expect, { l });
+            return { ...byXp(pace.leg!, all, expect, { l }), ...noneYet(a, known, all, expect.skills) };
         }
         const usual = middle([...known], p => -p.ticks);
         return byTicks(pace.leg!, ticks, usual.ticks, `the whole leg in ${usual.run}`);
@@ -601,6 +627,15 @@ export function paceFindings(a: PaceArgs): Finding[] {
                     : 'no figure says what the kind should give (lib/slayer/yield.ts)',
             ),
         );
+    // a leg that is slow already says as much
+    if (v.none && !v.slow)
+        out.push({
+            signal: 'lowrate',
+            plan,
+            key: `lowrate:${v.piece}:none`,
+            evidence: `${v.piece} has earned no ${v.skill} XP in the ${v.none.ticks} ticks since it began, where the first came after ${v.none.usual} in its reference${company(a.phaseEvents)}`,
+            detail: { piece: v.piece, ticks: v.none.ticks, xp: 0, usualTicks: v.none.usual },
+        });
     if (v.slow && v.skill !== null) out.push(slowFinding(plan, v, company(a.phaseEvents)));
     else if (v.slow)
         out.push({
