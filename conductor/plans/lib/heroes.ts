@@ -7,10 +7,11 @@
 // stays there to fight, unless the cabinet is opened again: that sends him back to his post. The shot that
 // kills him must be the main account's. His keyring lies there for everyone, the partner takes it (it cannot be traded,
 // lib/partner.ts), once the main account has left the store room: it leaves only after a kill of its own. Second deal: one of the two candlesticks, for nothing.
+import { CUSTOMS_ANSWERS } from '@conductor/lib/customs';
 import { heldOf, type PartnerItem } from '@conductor/lib/partner';
 import { lowestStageIs, type StageName } from '@conductor/lib/quest-stage';
 import { SWORDFISH } from '@conductor/plans/lib/named';
-import { all, type Cond, inBox, not, tally, talk, task, who } from '@conductor/plans/lib/quest-steps';
+import { all, type Cond, inBox, not, op, tally, talk, task, who } from '@conductor/plans/lib/quest-steps';
 import { shortRunes, type TeleportName, TELEPORTS } from '@conductor/actions/teleport';
 import teleport from '@conductor/tasks/teleport';
 
@@ -70,4 +71,16 @@ export const toBrimhaven = [
         ch: ['Yes please'],
         p: { travels: true },
     }),
+];
+/** From Brimhaven to a bank without the runes for the cast: the ship back, 30 coins. Ahead of what asks where the mainland is. */
+export const sailBack = (when: Cond) => [
+    op('off-ardougne-deck', 'Gangplank', /Cross/, undefined, inBox(2679, 2688, 3264, 3272, 1), {
+        on: [2683, 3269, 1],
+    }),
+    talk(
+        'sail-back',
+        who('Customs officer', [2772, 3228, 3]),
+        all(onKaramja, when, not(canCast('ardougne')), v => v.inv('Coins') >= FARE),
+        { ch: CUSTOMS_ANSWERS, p: { travels: true }, skip: 3 },
+    ),
 ];

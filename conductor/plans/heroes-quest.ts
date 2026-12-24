@@ -32,6 +32,7 @@ import {
     FARE,
     heroAt,
     onKaramja,
+    sailBack,
     toBrimhaven,
     holds,
     ID,
@@ -274,6 +275,8 @@ const ICE_FOOD = 6;
 /** To the gloves only with the runes for the way back: the last cave has no walk out. */
 const forGloves = all(gloves.none, feather.none, canCast('varrock'));
 const toShoot = any(toAlfonse, toCharlie, toGrip, again);
+/** Not without the bow while the bank has it. */
+const forBow = all(toShoot, not(armedForGrip), bankHasBow);
 /** Nothing to light the fire with: the eel is cooked in Varrock. */
 const noFire = all(rawEel.some, any(inv('Tinderbox').none, inv('Logs').none), not(seesLoc('Fire', { within: 8 })));
 /** Once a run, what the bank has of it. */
@@ -438,6 +441,7 @@ export default questSteps(ID, {
             ch: ["I'm a hero, may I apply to join", "I'll start looking for all those things"],
         }),
 
+        ...sailBack(all(not(inside), any(room.short, forBow))),
         // A death: Lumbridge, and all but three things of the pack lost.
         refitAll(
             [
@@ -591,7 +595,7 @@ export default questSteps(ID, {
         // --- Brimhaven ---
         stage(
             any(toAlfonse, toCharlie, toGrip, all(gripDead, candlestick.none)),
-            cast('back-for-the-bow', 'ardougne', all(onKaramja, toShoot, not(armedForGrip), bankHasBow)),
+            cast('back-for-the-bow', 'ardougne', all(onKaramja, forBow)),
             stage(
                 [not(onKaramja), any(not(toShoot), armedForGrip, bankHasBow)],
                 cast('to-ardougne-bank', 'ardougne', not(armedForGrip)),

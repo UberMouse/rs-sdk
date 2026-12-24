@@ -574,6 +574,8 @@ describe('the partner lacks his black armour', () => {
         stage => {
             expect(at(stage, LUMBRIDGE)).toBe('refit');
             expect(at(stage, PARROT)).toBe('back-for-armour');
+            // without the runes by the ship
+            expect(at(stage, PARROT, { held: { ...pack, 'Water rune': 0 } })).toBe('sail-back');
             // over with a run that brought none of it, as from a full pack, only when the bank has none left
             expect(at(stage, LUMBRIDGE, { ran: ['refit'] })).toBe('refit');
             const without = {

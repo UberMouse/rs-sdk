@@ -22,6 +22,7 @@ import {
     FARE,
     heroAt,
     onKaramja,
+    sailBack,
     toBrimhaven,
     holds,
     ID,
@@ -296,6 +297,7 @@ export const partnerPlan = (
             talk('achietties', who('Achietties', [2903, 3510, 3, 0]), not(begun(ID)), {
                 ch: ["I'm a hero, may I apply to join", "I'll start looking for all those things"],
             }),
+            ...sailBack(all(not(any(inHideout, inMansion)), any(room.short, all(undressed, blackBanked)))),
             // A death: Lumbridge, and all but three things of the pack lost.
             refitAll(
                 [...TRAVEL_KIT, ...BLACK.map(piece => [piece, 1] as [string, number])],
