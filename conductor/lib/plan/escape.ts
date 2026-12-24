@@ -13,7 +13,7 @@ import type { TaskResult } from '../task';
 import { FLICK_PRAYERS } from '../prayer-flick';
 import { chebyshev } from '../util';
 import { endApart, type FinishedRun, runPhase } from './phase-run';
-import { ownPrayersOn } from './own-prayers';
+import { giveOwedProtections, ownPrayersOn } from './own-prayers';
 import { type PlanEnd, type PlanRun, stateOrNull } from './run';
 
 /**
@@ -108,12 +108,14 @@ function escapeEnd(name: string, r: TaskResult): PlanEnd | null {
 async function disengage(run: PlanRun): Promise<TaskResult> {
     const safe = run.safe.spot();
     const poisonedAt = run.safe.poisonedAt?.();
-    const prayed = ownPrayersOn(run);
+    const landing = giveOwedProtections(run);
+    const prayed = [...ownPrayersOn(run), ...landing.map(c => c.name)];
     const before = stateOrNull(run);
     const params = {
         ...(safe && { safe }),
         ...(typeof poisonedAt === 'number' && { poisonedAt }),
         ...(prayed.length > 0 && { prayed }),
+        ...(landing.length > 0 && { landing }),
     };
     const escape: Phase = newPhase(disengageTask, params, { name: ESCAPE_PHASE });
     // Without the plan's ways: it prays and eats by itself, and two clickers would switch one prayer on and off again.

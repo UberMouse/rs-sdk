@@ -1,5 +1,4 @@
 import { z } from 'zod/v4';
-import type { BotWorldState, NearbyLoc } from '../../sdk/types';
 import { shortestNameMatch } from '../../sdk/action-quantity';
 import {
     SPIN_CLOSE_TICKS,
@@ -11,30 +10,26 @@ import {
     type SpinResult,
 } from '../actions/spin';
 import type { ReasonOf } from '../actions/context';
-import { timedOutAdvancing, WALK_MAX_TICKS, walkTo } from '../actions/walk';
+import { timedOutAdvancing, walkTo } from '../actions/walk';
 import { log, ticks, wait } from '../core/op';
 import { chebyshev } from '../lib/connectors';
 import { WORLD } from '../lib/world-index';
 import { UNDER_ATTACK_NOTE, underAttackGuard } from '../lib/interrupts';
+import { reachableStation, STATION_REACH, STATION_WAIT_TICKS, stationWalkTicks } from '../lib/station';
 import { failStreak } from '../lib/streak';
-import { defineTask, stepBudgetTicks, type TaskContext } from '../lib/task';
+import { defineTask, type TaskContext } from '../lib/task';
 import { countItems, findSkill, INVENTORY_SLOTS } from '../lib/util';
 import { squareReachesWilderness } from '../lib/wilderness';
 
 const WHEEL = /^spinning wheel$/i;
 export const FAIL_LIMIT = 4;
-/** Within this many tiles of the wheel's stand tile (on its floor) the client's own pathing reaches it; further, the task walks first. */
-const STATION_REACH = 2;
 /** The walk's tolerance, tighter than STATION_REACH on purpose: the walk lands beside the wheel, while awayFromWheel tolerates the wider ring. Close enough that the wheel's own side of a wall or door is reached, not just its range. */
 const STAND_REACH = 1;
-/** Ticks a missing wheel is waited for before the miss counts as a failure (the loc list can lose it for a tick). */
-export const STATION_WAIT_TICKS = 3;
 const STEP_TIMEOUT_MS = 180_000;
 /** The longest spin op: a stale menu closed, the menu wait, a whole inventory spun at 2 ticks each, a stall, and the close. */
 export const SPIN_MAX_TICKS =
     2 * (SPIN_CLOSE_TICKS + 1) + SPIN_MENU_TICKS + SPIN_START_TICKS + INVENTORY_SLOTS * 2 + SPIN_STALL_TICKS;
-/** The longest walk to the wheel: walkTo caps itself to the step's budget less SPIN_MAX_TICKS. */
-export const WHEEL_WALK_TICKS = Math.min(WALK_MAX_TICKS, stepBudgetTicks(STEP_TIMEOUT_MS) - SPIN_MAX_TICKS);
+export const WHEEL_WALK_TICKS = stationWalkTicks(STEP_TIMEOUT_MS, SPIN_MAX_TICKS);
 /** The longest attempt that changes nothing the watchdog sees: a walk that never moves the bot, then the op. */
 export const ATTEMPT_SILENT_TICKS = WHEEL_WALK_TICKS + SPIN_MAX_TICKS;
 const WALK_FAILS = failStreak({ name: 'walkFails', limit: FAIL_LIMIT, worstTicks: ATTEMPT_SILENT_TICKS });
@@ -88,12 +83,6 @@ type Ctx = TaskContext<SpinParams>;
 
 const material = (ctx: Ctx) => SPINNABLES[ctx.params.material];
 const held = (ctx: Ctx) => countItems(ctx.state(), material(ctx).input);
-
-/** The nearest reachable spinning wheel in view, or null. */
-function findWheel(state: BotWorldState): NearbyLoc | null {
-    const match = shortestNameMatch(state.nearbyLocs, WHEEL);
-    return match && match.reachable !== false ? match : null;
-}
 
 /**
  * Where to stand for the wheel at `wheel`: the world index's stand tile for the wheel site holding that tile (a
@@ -156,7 +145,7 @@ export default defineTask({
         const w = ctx.params.wheel;
         if (w && squareReachesWilderness(w.x, w.z, STATION_REACH))
             return `wheel (${w.x},${w.z}) reaches the Wilderness`;
-        if (!w && !findWheel(s)) return 'no reachable spinning wheel in view (pass `wheel`)';
+        if (!w && !reachableStation(s, WHEEL)) return 'no reachable spinning wheel in view (pass `wheel`)';
         return null;
     },
 
@@ -200,8 +189,12 @@ export default defineTask({
             name: 'spin',
             when: () => true,
             *run(ctx) {
-                const seen = yield* wait('wheel in view', st => findWheel(st) !== null, STATION_WAIT_TICKS);
-                const wheel = findWheel(seen.state);
+                const seen = yield* wait(
+                    'wheel in view',
+                    st => reachableStation(st, WHEEL) !== null,
+                    STATION_WAIT_TICKS,
+                );
+                const wheel = reachableStation(seen.state, WHEEL);
                 if (!wheel) {
                     return SPIN_FAILS.missWith(ctx, 'no reachable spinning wheel nearby (pass `wheel`)');
                 }

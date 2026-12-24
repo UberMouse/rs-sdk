@@ -14,7 +14,7 @@ import { ghastArrowsOwned } from '@conductor/plans/ghast-arrows';
 import { ironmanGlassDone } from '@conductor/plans/entrana-glass-ironman';
 import { MORTTON_COINS, MORTTON_DEAD_ENDS } from '@conductor/plans/mortton-temple';
 import bank from '@conductor/tasks/bank';
-import { inEntranaBounds } from '@conductor/tasks/crafting';
+import { inEntranaBounds } from '@conductor/tasks/crafting/glass';
 import travel from '@conductor/tasks/travel';
 import { GHOSTSPEAK, STARTER_BOW } from '@conductor/plans/lib/named';
 

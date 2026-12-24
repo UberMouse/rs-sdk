@@ -26,10 +26,10 @@ first command that differs. The reference task is `conductor/tasks/woodcutting.t
 
 ### Tests
 
-| Layer                                                                                                                                                                      | Where                         | Run                                                         |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- | ----------------------------------------------------------- |
-| Unit: ops, interpreter, engine, tasks on scripted worlds (`simulate` in `test/simulate.ts`, `world()` builders and captured fixtures in `test/world.ts`, `test/fixtures/`) | `conductor/test/`             | `bun test conductor` (no server)                            |
-| Integration: ops, one smoke run per task and the replay of a recorded run, against the real local engine, one fresh bot each                                               | `conductor/test/integration/` | `bun run test:integration [filter]` (needs the local stack) |
+| Layer                                                                                                                                                                      | Where                         | Run                                                                                                  |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- | ---------------------------------------------------------------------------------------------------- |
+| Unit: ops, interpreter, engine, tasks on scripted worlds (`simulate` in `test/simulate.ts`, `world()` builders and captured fixtures in `test/world.ts`, `test/fixtures/`) | `conductor/test/`             | `bun test conductor` (no server)                                                                     |
+| Integration: ops, one smoke run per task and the replay of a recorded run, against the real local engine, one fresh bot each                                               | `conductor/test/integration/` | `bun run test:integration [filter]` (needs the local stack; `RS_ITEST_INSTANCE=<n>` for an instance) |
 
 How to write a test, the helpers there are and the rules: [`test/README.md`](test/README.md).
 

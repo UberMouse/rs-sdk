@@ -9,7 +9,7 @@ import {
     prayerIndex,
     setPrayer,
 } from '../actions/prayer';
-import { log } from '../core/op';
+import { log, ticks } from '../core/op';
 import { failStreak } from '../lib/streak';
 import { defineTask, type TaskContext } from '../lib/task';
 import { DEFAULT_WINDOW_TICKS } from '../lib/stuck-window';
@@ -63,13 +63,20 @@ const Params = z
 type PrayerParams = z.infer<typeof Params>;
 type Ctx = TaskContext<PrayerParams>;
 
-/** The prayers in `p` that are not as asked in this state: those to switch on that are off, and those to switch off that are on. */
+/**
+ * The prayers in `p` that are not as asked in this state: those to switch on that are off, and those to switch off that are on.
+ * One with clicks of an earlier run still landing counts too: `setPrayer` waits for them.
+ */
 const wrong = (ctx: Ctx) => {
     const s = ctx.state();
     const p = ctx.params;
+    const isNot = (on: boolean) => (n: string) => {
+        const index = prayerIndex(n) ?? -1;
+        return prayerActive(s, index) !== on || ctx.prayerLanding?.(index);
+    };
     return [
-        ...p.on.filter(n => !prayerActive(s, prayerIndex(n) ?? -1)).map(name => ({ name, on: true })),
-        ...p.off.filter(n => prayerActive(s, prayerIndex(n) ?? -1)).map(name => ({ name, on: false })),
+        ...p.on.filter(isNot(true)).map(name => ({ name, on: true })),
+        ...p.off.filter(isNot(false)).map(name => ({ name, on: false })),
     ];
 };
 
@@ -92,6 +99,15 @@ export default defineTask({
     startInCombat: () => true,
     keepGoingWithoutFood: params => params.escape,
     handsOver: ctx => ctx.params.handOver,
+    holdsPrayers: p => [...p.on, ...p.off],
+    // On by the plan's choice: no longer a fight's to switch off.
+    *onEnd(ctx, { prayers }) {
+        const s = yield* ticks(0);
+        prayers.keep(
+            s,
+            ctx.params.on.filter(n => prayerActive(s, prayerIndex(n) ?? -1) && !ctx.prayerLanding?.(prayerIndex(n)!)),
+        );
+    },
     silent: [SET_FAILS, DEFAULT_WINDOW_TICKS],
 
     preflight(ctx) {

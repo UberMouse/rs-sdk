@@ -21,7 +21,7 @@ import { createSaveData, type SaveConfig, TestPresets } from '../../sdk/test/uti
 import ironman from '../routes/ironman';
 import { botSavesDir } from './lib/leg-saves';
 import { legPurpose, legSaveName, runLegSaves } from './lib/route-saves';
-import { LIBRARY_DIR, listLibrary, readLibrarySave, unstackableStacks, writeLibrarySave } from './lib/saves';
+import { LIBRARY_DIR, listLibrary, readLibrarySave, unstackableStacks, writeLibrarySave } from './lib/save-library';
 import { errMessage, fail, parseCli } from '../lib/util';
 
 /** The shape of save-generator's SaveConfig, so a bad --spec fails here rather than as a broken save. */

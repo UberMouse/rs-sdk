@@ -8,7 +8,8 @@
 import { definePlan, levelAtLeast, phase, type PlanView } from '@conductor/lib/plan';
 import { bankAt, locOp, talkTo, upTo } from '@conductor/plans/lib/phases';
 import bank from '@conductor/tasks/bank';
-import crafting, { blowing, GLASS_MIN_HITPOINTS, inEntranaBounds, SEAWEED_TOUR } from '@conductor/tasks/crafting';
+import crafting from '@conductor/tasks/crafting';
+import { blowing, GLASS_MIN_HITPOINTS, inEntranaBounds, SEAWEED_TOUR } from '@conductor/tasks/crafting/glass';
 import items from '@conductor/tasks/items';
 import pickup from '@conductor/tasks/pickup';
 import { ITEM_SPAWNS } from '@conductor/lib/item-spawns';

@@ -690,6 +690,11 @@ describe('gathering plans', () => {
         expect(picks(bodyTalisman, afterPart5())[0]).toBe('bank');
         const armed = afterPart5().equipment({ name: 'Dragon dagger', id: 1215 });
         expect(picks(bodyTalisman, armed.inv('Tuna', 8, { id: 361 }))[0]).toBe('guards');
+        const guards = bodyTalisman.phases.find(p => p.name === 'guards')!.params as (v: PlanView) => object;
+        const pious = view(armed.skill('Prayer', 60));
+        expect(guards(pious)).toMatchObject({ flick: 'Ultimate Strength' });
+        const spent = { ...pious.state, prayers: { ...pious.state.prayers, prayerPoints: 0 } };
+        expect(guards({ ...pious, state: spent })).not.toHaveProperty('flick');
     });
     test('body-talisman takes one banked melee weapon when a staff or nothing is left worn, food held or not', () => {
         const bare = afterPart5().inv('Tuna', 8, { id: 361 });

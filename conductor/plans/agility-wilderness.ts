@@ -1,6 +1,6 @@
 // Edgeville bank (food only) -> travel into the Wilderness to the course door -> laps until food runs short -> travel back -> bank, repeat.
 import { flee, upTo } from '@conductor/plans/lib/phases';
-import { WILDERNESS } from '@conductor/actions/course';
+import { WILDERNESS } from '@conductor/actions/courses';
 import { definePlan, phase } from '@conductor/lib/plan';
 import agility from '@conductor/tasks/agility';
 import bank from '@conductor/tasks/bank';

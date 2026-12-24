@@ -4,7 +4,8 @@
 import type { BotWorldState } from '../../sdk/types';
 import { ATTACK_OPTION } from '../actions/attack';
 import type { ActionContext } from '../actions/context';
-import { clearStrayChoice, closableInterface, dismiss, isSkillMenu, pageOf } from '../actions/dismiss';
+import { pageOf } from '../actions/dialog';
+import { clearStrayChoice, closableInterface, dismiss, isSkillMenu } from '../actions/dismiss';
 import { EAT_ATTEMPT_TICKS, eat, eatDelayLeft } from '../actions/eat';
 import { setAutoRetaliate } from '../actions/retaliate';
 import type { GuardOutcome } from '../core/interpret';
@@ -514,15 +515,20 @@ export const GUARDS: readonly TaskGuard<object, GuardName>[] = [
     retaliateGuard,
 ];
 
+/** The hits on the bot of the last RECENT_HIT_TICKS, the latest first. */
+export const recentHits = (s: BotWorldState): BotWorldState['combatEvents'] =>
+    s.combatEvents
+        .filter(e => e.type === 'damage_taken' && s.tick - e.tick <= RECENT_HIT_TICKS)
+        .sort((a, b) => b.tick - a.tick);
+
 /**
  * The NPCs in view that the hits of the last RECENT_HIT_TICKS are laid to, the latest first. A hit does not name its
  * dealer: the client lays it to the NPC the bot faces, and to none when it faces none (every stun of a pickpocket).
  */
 export const recentHitters = (s: BotWorldState): BotWorldState['nearbyNpcs'] =>
-    s.combatEvents
-        .filter(e => e.type === 'damage_taken' && e.sourceType === 'npc' && s.tick - e.tick <= RECENT_HIT_TICKS)
-        .sort((a, b) => b.tick - a.tick)
-        .flatMap(hit => s.nearbyNpcs.filter(n => n.index === hit.sourceIndex));
+    recentHits(s).flatMap(hit =>
+        hit.sourceType === 'npc' ? s.nearbyNpcs.filter(n => n.index === hit.sourceIndex) : [],
+    );
 
 /**
  * The NPCs that may be fighting the bot: within melee-ish reach and facing a player (the client packs

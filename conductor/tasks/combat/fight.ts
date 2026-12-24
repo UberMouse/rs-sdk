@@ -493,7 +493,8 @@ export function* chooseTarget(ctx: Ctx, engaged?: NearbyNpc): Op<{ target: Nearb
         yield* log(`walk to the unreachable ${cutOff.name} failed (${near.reason}): ${near.message}`);
     }
     const lookLimit = Math.max(NO_TARGET_LIMIT, Math.ceil(ctx.params.respawnWaitTicks / NO_TARGET_WAIT_TICKS));
-    if (noTarget.add() >= lookLimit)
+    const looks = noTarget.add();
+    if (looks >= lookLimit)
         return {
             outcome: {
                 fail: orOthers(
@@ -505,9 +506,10 @@ export function* chooseTarget(ctx: Ctx, engaged?: NearbyNpc): Op<{ target: Nearb
                 ...(ctx.memory.kills === 0 && !ctx.memory.fought && { code: NOTHING_REACHED }),
             },
         };
-    // Other players have the preferred targets: from the centre of the area the others are in view too.
+    // Other players have the preferred targets: from the centre of the area the others are in view too. A run that began at the
+    // area's edge (a restart) goes there once as well, else it would wait where it sees none of them.
     const { area, prefer } = ctx.params;
-    if (prefer && ctx.distanceTo(area.x, area.z) > LOOKOUT_TILES) {
+    if ((prefer && ctx.distanceTo(area.x, area.z) > LOOKOUT_TILES) || (looks === 1 && beganAside(ctx))) {
         const failure = yield* walkToArea(ctx, area);
         return { outcome: failure ? { fail: failure } : undefined };
     }
@@ -519,6 +521,21 @@ export function* chooseTarget(ctx: Ctx, engaged?: NearbyNpc): Op<{ target: Nearb
 
 /** How near the area's centre a bot with a `prefer` waits for a target: the walk there ends within 3 tiles (straight-line, so up to 4.3). */
 const LOOKOUT_TILES = 5;
+
+/** The client is sent the NPCs within this many tiles of the bot. */
+const NPC_VIEW_TILES = 15;
+
+/**
+ * The run has fought nothing yet and stands outside its area (by no more than combat's reach, or `returnToArea` had walked it back), or
+ * too far from its middle to see what is there. Not one that fights from a distance: it may keep that on purpose.
+ */
+function beganAside(ctx: Ctx): boolean {
+    const { area } = ctx.params;
+    const { player } = ctx.state();
+    if (!player || !needsReach(ctx.params) || ctx.memory.fought || ctx.memory.kills > 0) return false;
+    const at = { x: player.worldX, z: player.worldZ };
+    return !inArea(area, at) || !inArea({ x: area.x, z: area.z, radius: NPC_VIEW_TILES }, at);
+}
 
 /** Drops the cast count once the NPC it counts is gone, so a respawn reusing its index starts afresh. */
 export function forgetGoneCastTarget(ctx: Ctx, state: BotWorldState) {

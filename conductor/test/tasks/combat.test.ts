@@ -388,6 +388,9 @@ describe('combat: fighting', () => {
         expect(await strongChicken(flicked)).toContain('capped at');
         expect(await strongChicken({ ...flicked, foodless: true })).not.toContain('above the limit');
         expect(await strongChicken({ foodless: true })).toContain('capped at');
+        // an attack prayer stops no hit
+        const attack = { prayers: ['Ultimate Strength'], flick: 'Ultimate Strength', foodless: true };
+        expect(await strongChicken(attack)).toContain('capped at');
     });
 
     test('a fight that never ends fails after `fightTicks`, 225 by default', async () => {
@@ -639,6 +642,24 @@ describe('combat: an NPC fighting a listed player', () => {
     });
 });
 
+/** Whether it starts for a bot hit once by each of these NPCs, none of them on it now. */
+const startsHitBy = (...by: number[]) =>
+    startsInCombat(combat.params.parse(PARAMS), {
+        ...coop
+            .npc('Goblin', 3235, 3295, { index: 55, options: ['Attack'] })
+            .player({ inCombat: true, lastDamageTick: 0 })
+            .build(),
+        combatEvents: by.map(sourceIndex => ({
+            tick: 0,
+            type: 'damage_taken' as const,
+            damage: 1,
+            sourceType: 'npc' as const,
+            sourceIndex,
+            targetType: 'player' as const,
+            targetIndex: -1,
+        })),
+    });
+
 describe('combat: starting in a fight', () => {
     test('starts when the attacker is one of its targets, and fights it first', async () => {
         const hurt = attackedBy('Chicken', CHICKEN, 1)
@@ -674,6 +695,18 @@ describe('combat: starting in a fight', () => {
         const own = coop.fighting(CHICKEN).player({ lastDamageTick: 0 });
         expect(startsInCombat(combat.params.parse(PARAMS), own.build())).toBe(true);
         expect(startsInCombat(combat.params.parse({ ...PARAMS, target: 'Goblin' }), own.build())).toBe(false);
+    });
+
+    test('starts right after a kill, the next target yet to turn: hit by targets, or by one that is gone', () => {
+        const GONE = 999;
+        expect([startsHitBy(CHICKEN), startsHitBy(GONE), startsHitBy(GONE, CHICKEN)]).toEqual([true, true, true]);
+        // another NPC's, or one no NPC is known to have dealt
+        expect([startsHitBy(), startsHitBy(55), startsHitBy(CHICKEN, 55), startsHitBy(CHICKEN, -1)]).toEqual([
+            false,
+            false,
+            false,
+            false,
+        ]);
     });
 
     test('starts at low HP against a target attacker: the low-HP guard eats during the run, no refusal', async () => {
@@ -1354,6 +1387,20 @@ describe('combat: preflight', () => {
     });
 });
 
+/** A run from `at` with no target anywhere. */
+const emptyFrom = (at: { x: number; z: number }, params: object, over: Partial<Parameters<typeof simulate>[1]> = {}) =>
+    simulate(combat, {
+        params: { ...PARAMS, respawnWaitTicks: 0, ...params },
+        timeline: world().player({ at }).skill('Attack', 1, 0).combatStyle(0).series(1),
+        react: walking(),
+        ...over,
+    });
+/** Tiles from `a` to where the run ended. */
+const movedTo = (r: Simulation, a: { x: number; z: number }) => {
+    const { worldX, worldZ } = r.driver.state().player!;
+    return Math.max(Math.abs(worldX - a.x), Math.abs(worldZ - a.z));
+};
+
 describe('combat: return to area', () => {
     test('outside the area walks back before fighting', async () => {
         const r = await simulate(combat, {
@@ -1363,6 +1410,52 @@ describe('combat: return to area', () => {
         });
         expect(r.steps[0]).toBe('return-to-area');
         expect(r.sends).toEqual([]);
+    });
+
+    describe('begun at the edge with no target in view', () => {
+        // beside the south Hellhound room, beside the bears east of Falador, and inside the bears' but out of sight of their middle
+        const hounds = { x: 2870, z: 9824, radius: 10 };
+        const bears = { x: 2973, z: 3488, radius: 26 };
+        const beside = { x: 2874, z: 9835 };
+        for (const [name, at, area] of [
+            ['two tiles outside', beside, hounds],
+            ['two tiles outside a wide one', { x: 2945, z: 3488 }, bears],
+            ['inside, its middle out of sight', { x: 2950, z: 3488 }, bears],
+        ] as const)
+            test(`${name}: it walks to the middle, and waits there`, async () => {
+                const r = await emptyFrom(at, { area });
+                expect(movedTo(r, area)).toBeLessThanOrEqual(3);
+                expect(r.steps).not.toContain('return-to-area');
+                expect(r.result.code).toBe('nothing-reached');
+            });
+
+        test('a middle no walk reaches is tried once, then it waits where it is', async () => {
+            const r = await emptyFrom(beside, { area: hounds }, { pathfinder: noRoute });
+            expect(movedTo(r, beside)).toBe(0);
+            expect(logged(r).filter(l => l.startsWith('walk to area'))).toHaveLength(1);
+            expect(r.result.code).toBe('nothing-reached');
+        });
+
+        test('it stays where the middle is in sight, and where it fights from a distance', async () => {
+            const inside = { x: hounds.x + 8, z: hounds.z };
+            expect(movedTo(await emptyFrom(inside, { area: hounds }), inside)).toBe(0);
+            const archer = world()
+                .player({ at: beside })
+                .equipment({ name: 'Shortbow', id: 841 }, { name: 'Bronze arrow', id: 882, count: 50 });
+            const shoots = { skill: 'Ranged', weapon: 'Shortbow', ammo: 'Bronze arrow', area: hounds };
+            const r = await emptyFrom(beside, shoots, { timeline: archer.skill('Ranged', 1, 0).series(1) });
+            expect(r.result.code).toBe('nothing-reached');
+            expect(movedTo(r, beside)).toBe(0);
+        });
+
+        test('nor does it leave its place after a fight there', async () => {
+            const edge = { x: COOP.x + AREA.radius + 1, z: COOP.z };
+            const w = chickenAt(world().player({ at: edge }).skill('Attack', 1, 0).combatStyle(0), edge.x - 1);
+            const timeline = kill(w).map(s => (s.tick >= 6 ? { ...s, nearbyNpcs: [] } : s));
+            const r = await emptyFrom(edge, {}, { timeline });
+            expect(r.sends).toEqual([ATTACK]);
+            expect(movedTo(r, edge)).toBe(0);
+        });
     });
 });
 
@@ -2420,6 +2513,22 @@ describe('combat: prayer flick', () => {
         expect(r.driver.state().prayers.activePrayers[MELEE]).toBe(false);
     });
 
+    test('two attack prayers are flicked together where there is no protection, off and on in one tick', async () => {
+        const set = ['Ultimate Strength', 'Incredible Reflexes'];
+        const r = await simulate(combat, {
+            params: { ...PARAMS, prayers: set, flick: 'Ultimate Strength' },
+            timeline: tab(kill(coop, 40, 24)),
+            react: flickReact(),
+            stops: xp(25),
+        });
+        expect(r.result.reason).toBe('reached +25 Attack xp');
+        const f = flicks(r.sends);
+        expect(f.length).toBeGreaterThanOrEqual(8);
+        // the first may find only one of them on yet
+        expect(f.slice(-4)).toEqual(['off', 'on'].flatMap(verb => set.map(p => `${p} flick ${verb}`)));
+        expect(r.driver.state().prayers.activePrayers.some(Boolean)).toBe(false);
+    });
+
     test('without `flick` the prayer is never switched on the schedule', async () => {
         const r = await simulate(combat, {
             params: { ...PARAMS, prayers: ['Protect from Melee'] },
@@ -2468,7 +2577,7 @@ describe('combat: prayer flick', () => {
     });
 
     test('onEnd turns the prayer off again when a late flick on switched it back on', async () => {
-        // The first off lands, then reads as on again two ticks after the send, where onEnd re-reads (the flick's late on); the second sticks.
+        // The first off lands, then it reads as on again two ticks after the send (the flick's late on); the second sticks.
         const sentAt: number[] = [];
         const flick = flickReact();
         const react: TimelineOptions['react'] = (action, state) => {
@@ -2476,13 +2585,13 @@ describe('combat: prayer flick', () => {
                 return flick?.(action, state);
             const sent = state.tick;
             sentAt.push(sent);
-            const first = sentAt.length === 1;
+            const first = () => sentAt.length === 1;
             return s => ({
                 ...s,
                 prayers: {
                     ...s.prayers,
                     activePrayers: s.prayers.activePrayers.map((v, i) =>
-                        i === action.prayerIndex ? first && s.tick === sent + 2 : v,
+                        i === action.prayerIndex ? first() && s.tick >= sent + 2 : v,
                     ),
                 },
             });
@@ -2542,6 +2651,7 @@ describe('combat: prayer flick', () => {
             react: flickReact(),
             externalStop: s => (s.tick >= 14 ? 'until met' : null),
             handsOver: () => taken,
+            prayersGoOn: taken,
         });
 
     describe("keepPrayersOn: 'next-fight'", () => {
@@ -2656,6 +2766,46 @@ describe('combat: prayers', () => {
         expect(JSON.stringify(r.events)).toContain('keepPrayersOn: Protect from Melee stays on');
     });
 
+    describe('a run cut off while a prayer is on its way switches it off again', () => {
+        const [STRENGTH, REFLEXES] = [10, 11];
+        const attack = { ...params, prayers: ['Ultimate Strength', 'Incredible Reflexes'] };
+        const cut = (over: object, react: TimelineOptions['react'], when: (s: BotWorldState) => boolean) =>
+            simulate(combat, {
+                params: { ...attack, ...over },
+                timeline: tab(kill(coop, 40, 24)),
+                react,
+                externalStop: s => (when(s) ? 'cut off' : null),
+            });
+        const left = (r: Awaited<ReturnType<typeof cut>>) =>
+            r.driver.state().prayers.activePrayers.flatMap((on, i) => (on ? [i] : []));
+
+        for (const [how, over] of Object.entries({ held: {}, flicked: { flick: 'Ultimate Strength' } })) {
+            test(`${how}: by the state that shows it on (the target gone in that tick)`, async () => {
+                const r = await cut(over, flickReact(), s => s.prayers.activePrayers[STRENGTH] === true);
+                expect(r.sends).toContain('Ultimate Strength on');
+                expect(left(r)).toEqual([]);
+            });
+
+            test(`${how}: between the first and the second, which lands after the end`, async () => {
+                // the second click is under way as the first shows; its effect comes a tick later than usual
+                let sent: number | undefined;
+                const toggles = flickReact()!;
+                const late: TimelineOptions['react'] = (a, s) => {
+                    if (a.type !== 'togglePrayer' || a.prayerIndex !== REFLEXES || sent !== undefined)
+                        return toggles(a, s);
+                    sent = s.tick;
+                    const shows = toggles(a, s)!;
+                    // a copy meanwhile: an effect that changes nothing is over (TimelineDriver)
+                    return now => (now.tick >= sent! + 2 ? shows(now) : { ...now });
+                };
+                const r = await cut(over, late, s => sent !== undefined && s.tick > sent);
+                expect(r.sends).toContain('Incredible Reflexes on');
+                expect(r.sends).toContain('Incredible Reflexes off');
+                expect(left(r)).toEqual([]);
+            });
+        }
+    });
+
     test('a prayer already on is left alone, and not ours to turn off at the end', async () => {
         const r = await simulate(combat, {
             params,
@@ -2702,7 +2852,10 @@ describe('combat: prayers', () => {
     test('a toggle that will not turn the prayer off at the end is logged', async () => {
         const r = await simulate(combat, { params, timeline: tab(kill(coop, 40, 6)), react: onOnly, stops: xp(25) });
         expect(r.result.reason).toBe('reached +25 Attack xp');
-        expect(logged(r)).toContain('could not turn Protect from Melee off: Protect from Melee did not turn off');
+        const clicks = r.sends.filter(s => s === 'Protect from Melee off').length;
+        expect(clicks).toBeGreaterThan(2);
+        expect(logged(r)).toContain(`Protect from Melee is still on: off again (click ${clicks})`);
+        expect(logged(r)).toContain('prayers still on after the run: Protect from Melee');
     });
 
     test('a level-up page open when the run stops does not keep the prayer on', async () => {

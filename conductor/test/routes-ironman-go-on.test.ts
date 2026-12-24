@@ -16,7 +16,7 @@ import { type LegRun, runRoute } from '../lib/route-run';
 import { loadRoute, loadRoutePlans } from '../lib/run-cli';
 import { xpForLevel } from '../lib/xp';
 import { TAKEN_OVER } from '../tools/plan-view/splits';
-import { inEntranaBounds } from '../tasks/crafting';
+import { inEntranaBounds } from '../tasks/crafting/glass';
 import { stranded } from '../plans/lib/way-out';
 import { withBareShops } from './bare-shops';
 import { consume, walking } from './react';

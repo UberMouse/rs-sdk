@@ -107,7 +107,7 @@ needsUnless?, bankNeeds?, kit?, method?, ... })` (every field is documented on `
   herbs, a herb into water, a secondary into an unfinished potion, strings on bows, arrow parts. Build it with
   `cleaning()`, `mixes(pairs)` and `brewing(pairs)` of `tasks/herblore.ts` or `stringing(product, logs)` and
   `assembling(product)` of `tasks/fletching.ts`: `{ name: 'to-bank', carry: cleaning() }`. Any task that walks takes
-  them (`actions/held-queue.ts`, stepped only by `walk/doors.ts` `awaitLeg`, so never while a door, a booth or an NPC is
+  them (`actions/held-queue.ts`, stepped only by `walk/legs.ts` `awaitLeg`, so never while a door, a booth or an NPC is
   being reached: a use cancels that interaction). A `bank` phase works what is left standing before it opens the bank;
   another task leaves the rest in the pack, so keep a phase that works them for a walk that was too short. When the game
   takes nothing three times running the queue stops with a log line and the walk goes on, the items still held.
@@ -737,8 +737,7 @@ const GOOD_AXE: Intent = { best: 'axe', where: { tier: { min: 6 } } };
 - `gear` is what is worn beside the weapon, one slot at a time: `wornAt('neck', 'firegiant')`, or `armourAt('body', ...)` for
   armour alone (no masks, quest clothes or Slayer gear). Ordered by how much sooner that monster dies with it on, then by
   Strength, then by the defence against how the monster hits; a piece of no help is never picked. `toWear(intent, v)` is
-  the one owned that beats what is worn. `bun conductor/tools/worn-check.ts <npc> <save>...` lists the slots of a save
-  that hold less than the account owns.
+  the one owned that beats what is worn.
 - Food is asked for by what a bite heals and how many the pack should hold: `{ fill: PLAIN_FOOD, count: 10 }` as a
   `withdraw` entry of `bank` (or an intent with a `count` in its `kit`) takes the first kind of the order until it runs
   out, then the next, and counts what is held of any of them. `leave: [{ item, count }]` keeps some banked. A `withdraw`

@@ -1,6 +1,7 @@
 // A plan run's state (PlanRun: its options, memories, clock, ledger, phase summaries and in-flight run) and the few
 // functions every piece of the runner reads it through.
 import { Ran } from '../ran';
+import type { OwedPrayer } from '../owed-prayers';
 import type { Way } from '../way';
 import type { RunStart } from '../engine';
 import type { BotWorldState } from '../../../sdk/types';
@@ -97,12 +98,20 @@ export interface RunPlanOptions {
     /**
      * A new phase run; `index` counts the plan's phase runs from 0. `inputs.params` is what its task is given (a phase's
      * computed params worked out, and what the plan adds to them), absent when working them out threw. `inputs.bank` is the bank record it starts with
-     * (ExecuteOptions.bank), `walkSpells` the leave its walks have to cast, `ways` the plan's dangerous ways, for the run's recorded inputs.
+     * (ExecuteOptions.bank), `walkSpells` the leave its walks have to cast, `ways` the plan's dangerous ways, `owedPrayers` the
+     * prayers the runs before it left to be switched off and `prayersGoOn` that its own are seen to after it, for the run's recorded inputs.
      */
     newPhaseRun(
         phase: Phase,
         index: number,
-        inputs?: { params?: unknown; bank?: Record<string, number>; walkSpells?: WalkSpells; ways?: readonly Way[] },
+        inputs?: {
+            params?: unknown;
+            bank?: Record<string, number>;
+            walkSpells?: WalkSpells;
+            ways?: readonly Way[];
+            owedPrayers?: readonly OwedPrayer[];
+            prayersGoOn?: boolean;
+        },
     ): PhaseRun;
     /** Phases in a row that change nothing before the plan fails. Default in rails.ts. */
     maxIdlePhases?: number;
@@ -198,11 +207,8 @@ export class PlanRun {
     readonly escapes = new Map<string, number>();
     /** Protection prayers (indices) the engine or a `disengage` switched on and left on: no phase's to keep (own-prayers.ts). */
     readonly ownPrayers = new Set<number>();
-    /**
-     * Prayers (indices) a run with `keepPrayersOn: 'next-fight'` left on for the phase after it (own-prayers.ts), and whether
-     * that phase is still to come.
-     */
-    readonly handedPrayers = new Map<number, boolean>();
+    /** The prayers the last run left to be switched off, or handed to the next one's fight (lib/owed-prayers.ts): each run gets them. */
+    owedPrayers: readonly OwedPrayer[] = [];
     /** The phases a pack slot was freed for since a run of them last ended for another reason (room.ts). */
     readonly roomMade = new Set<string>();
     seen: BotWorldState | null = null;

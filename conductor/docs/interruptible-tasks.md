@@ -92,7 +92,9 @@ defineTask({
   best-effort cleanup op run once on any end (done, fail, stop, watchdog, error), after the fight
   settles and the low-HP eat before leaving, under no guards and no stops; throws are logged. It
   must be a no-op with nothing to undo, undo only what the run did, and not close a dialog the run
-  leaves open.
+  leaves open. Prayers go through its `prayers` (`lib/owed-prayers.ts`): the off click is sent and not
+  waited for, the plan's next runs see it land under their own guards, and a protection prayer
+  against what still attacks the bot stays on until nothing does or the next fight takes it over.
 
 - `run` becomes `*run(ctx): Op<Outcome>`. `when` must be pure. The engine evaluates every
   step's `when` each loop (cheap) so it can reset per-step **streak counters**

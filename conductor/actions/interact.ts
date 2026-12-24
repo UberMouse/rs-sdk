@@ -6,8 +6,9 @@
 // sendUseOnLoc is the send half of sdk/actions.ts useItemOnLoc @ 4c2069cc0 (the port line use.ts carries):
 // the evidence wait is left to the caller.
 import type { InventoryItem, NearbyLoc, NearbyNpc } from '../../sdk/types';
-import { type Op, send } from '../core/op';
+import type { Op } from '../core/op';
 import type { Failure } from './context';
+import { trySend } from './send';
 import { useOnLocAction, useOnNpcAction } from './use';
 
 export type InteractResult = { ok: true } | Failure<'no-option' | 'send-failed'>;
@@ -37,9 +38,6 @@ export function pickOption(
     return { ok: true, optionIndex: match.opIndex, label: match.text };
 }
 
-const sentResult = (sent: { success: boolean; message: string }): InteractResult =>
-    sent.success ? { ok: true } : { ok: false, reason: 'send-failed', message: sent.message };
-
 /**
  * Sends `option` on `loc`: an option index, or a pattern for one of the loc's option texts. `ok` only
  * means the client sent it, not that the server acted (it may answer "I can't reach that!"): the
@@ -48,16 +46,14 @@ const sentResult = (sent: { success: boolean; message: string }): InteractResult
 export function* interactLoc(loc: NearbyLoc, option: number | RegExp): Op<InteractResult> {
     const picked = pickOption(loc.optionsWithIndex, loc.name, option);
     if (!picked.ok) return picked;
-    return sentResult(
-        yield* send({
-            type: 'interactLoc',
-            x: loc.x,
-            z: loc.z,
-            locId: loc.id,
-            optionIndex: picked.optionIndex,
-            reason: `${picked.label} ${loc.name}`,
-        }),
-    );
+    return yield* trySend({
+        type: 'interactLoc',
+        x: loc.x,
+        z: loc.z,
+        locId: loc.id,
+        optionIndex: picked.optionIndex,
+        reason: `${picked.label} ${loc.name}`,
+    });
 }
 
 /**
@@ -68,14 +64,12 @@ export function* interactLoc(loc: NearbyLoc, option: number | RegExp): Op<Intera
 export function* interactNpc(npc: NearbyNpc, option: number | RegExp): Op<InteractResult> {
     const picked = pickOption(npc.optionsWithIndex, npc.name, option);
     if (!picked.ok) return picked;
-    return sentResult(
-        yield* send({
-            type: 'interactNpc',
-            npcIndex: npc.index,
-            optionIndex: picked.optionIndex,
-            reason: `${picked.label} ${npc.name}`,
-        }),
-    );
+    return yield* trySend({
+        type: 'interactNpc',
+        npcIndex: npc.index,
+        optionIndex: picked.optionIndex,
+        reason: `${picked.label} ${npc.name}`,
+    });
 }
 
 /**
@@ -84,24 +78,22 @@ export function* interactNpc(npc: NearbyNpc, option: number | RegExp): Op<Intera
  * judges the effect itself (`useOn` in interaction.ts) takes this.
  */
 export function* sendUseOnLoc(item: InventoryItem, loc: NearbyLoc): Op<InteractResult> {
-    return sentResult(yield* send(useOnLocAction(item, loc)));
+    return yield* trySend(useOnLocAction(item, loc));
 }
 
 /** Sends `option` on the inventory `item` (Wear, Eat, Check...): as interactLoc, `ok` only means sent. */
 export function* interactItem(item: InventoryItem, option: number | RegExp): Op<InteractResult> {
     const picked = pickOption(item.optionsWithIndex, item.name, option);
     if (!picked.ok) return picked;
-    return sentResult(
-        yield* send({
-            type: 'useInventoryItem',
-            slot: item.slot,
-            optionIndex: picked.optionIndex,
-            reason: `${picked.label} ${item.name}`,
-        }),
-    );
+    return yield* trySend({
+        type: 'useInventoryItem',
+        slot: item.slot,
+        optionIndex: picked.optionIndex,
+        reason: `${picked.label} ${item.name}`,
+    });
 }
 
 /** Sends inventory `item` used on `npc` once, without waiting for evidence: as sendUseOnLoc, `ok` only means sent. */
 export function* sendUseOnNpc(item: InventoryItem, npc: NearbyNpc): Op<InteractResult> {
-    return sentResult(yield* send(useOnNpcAction(item, npc)));
+    return yield* trySend(useOnNpcAction(item, npc));
 }

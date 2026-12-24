@@ -41,17 +41,9 @@ import ironman from '../routes/ironman';
 import { startLiteClient, stopLiteClient } from './lib/client';
 import { loadBotEnvOrFail, REPO_ROOT } from '../lib/env';
 import { instanceOfServer, parseInstance, pointBotEnvFileAt } from '../lib/instance';
-import {
-    atomicWrite,
-    exportSave,
-    listLibrary,
-    prepareForWrite,
-    readLibrarySave,
-    saveStatus,
-    sha1,
-    verifySave,
-    writeSave,
-} from './lib/saves';
+import { sha1, verifySave } from './lib/save-file';
+import { listLibrary, readLibrarySave } from './lib/save-library';
+import { atomicWrite, exportSave, prepareForWrite, saveStatus, writeSave } from './lib/saves';
 import { deathLine, deathSave } from './lib/death';
 import { fitLine, legDiff, legDiffLines, legSaveName, noLegSave, routeFit, savedLegs } from './lib/route-saves';
 import { errMessage, fail, fileStamp, parseCli } from '../lib/util';

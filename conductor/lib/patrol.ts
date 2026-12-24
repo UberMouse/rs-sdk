@@ -123,7 +123,7 @@ export class PatrolTracker {
     }
 }
 
-export interface RunSearch {
+interface RunSearch {
     from: Tile;
     /** Tiles that end the search. */
     goal(t: Tile): boolean;
@@ -136,7 +136,7 @@ export interface RunSearch {
     horizon: number;
 }
 
-export interface RunPlan {
+interface RunPlan {
     /** Where to be at the end of the next tick; `from` itself to wait. */
     next: Tile;
     /** Ticks to the goal; null when none is reached within the horizon and `next` is only the longest way to stay unseen. */
