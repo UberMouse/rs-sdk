@@ -82,8 +82,10 @@ module writes down is missed: write it as one string or one `join()`. A new way 
 **Landing** (the conductor's): `bun conductor/tools/land.ts <commit> --objective <name> --verdict "<text>"` merges into
 `next` in its worktree, writes the journal line and `.durable-state/next.json` (what `next` holds, and whether it is
 checked). It refuses a commit without a verdict or a passed check. `--check` makes the check, of the commit and of its merge
-with `next`, lands that merge and prints one line, one landing at a time; had `next` been moved by hand meanwhile, it is refused. `--unchecked "<why>"` is
-for a batch that is checked together right after, with `check.ts HEAD` in the worktree of `next`.
+with `next`, lands that merge and prints one line, one landing at a time; had `next` been moved by hand meanwhile, it is refused. Several ready commits go in with
+`land.ts --batch <file>`, a line each of `{"commit", "objective", "verdict", "line"}`: one whole check of them all merged; the
+commit a red test came with is found and left out, as is one in conflict, and the rest lands. `--unchecked "<why>"` is for a
+batch merged by hand and checked right after, with `check.ts HEAD` in the worktree of `next`.
 
 `run-task` refuses to start when the bot is already in combat or another controller is attached
 (`<bot> already has N controller(s) attached`); `--takeover` pre-empts the other controller. The

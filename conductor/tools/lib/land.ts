@@ -53,6 +53,37 @@ export function refusal(landing: Landing, record: CheckRecord | undefined): stri
     return null;
 }
 
+/** The landings of a batch file, one JSON object a line; a string when a line is not one. */
+export function batchOf(text: string): Landing[] | string {
+    const out: Landing[] = [];
+    for (const [i, row] of text.split('\n').entries()) {
+        if (!row.trim()) continue;
+        let given: Record<string, unknown>;
+        try {
+            given = JSON.parse(row) as Record<string, unknown>;
+        } catch {
+            return `line ${i + 1} is no JSON`;
+        }
+        const { commit, objective, verdict, line, ...more } = given;
+        const known = [commit, objective, verdict, line].every(v => typeof v === 'string' && v.trim() !== '');
+        if (!known || Object.keys(more).length)
+            return `line ${i + 1}: want {"commit", "objective", "verdict", "line"}, each a text, and nothing else`;
+        out.push({ commit, objective, verdict, line } as Landing);
+    }
+    return out.length ? out : 'no landing in it';
+}
+
+/** The first of 1..n that is red, when n is known to be: by halves, so `red` is asked some log2(n) times. */
+export function firstRed(n: number, red: (i: number) => boolean): number {
+    let [low, high] = [0, n];
+    while (high - low > 1) {
+        const mid = (low + high) >> 1;
+        if (red(mid)) high = mid;
+        else low = mid;
+    }
+    return high;
+}
+
 const TRAILER = 'Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>';
 
 export const mergeMessage = (l: Landing): string => `merge: ${l.line} (${l.objective})\n\n${TRAILER}\n`;

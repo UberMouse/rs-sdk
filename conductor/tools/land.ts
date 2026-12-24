@@ -3,6 +3,7 @@
 //   bun conductor/tools/land.ts <commit> --objective <name> --verdict "<what the review said>" [--line "<what goes in>"]
 //       [--task <name> --field rounds=N --field found=N --field fixed=N --field deferred=N --field dropped=N]
 //       [--check | --unchecked "<why>"]
+//   bun conductor/tools/land.ts --batch <file>   many at once: a line for each, {"commit", "objective", "verdict", "line"}
 //   bun conductor/tools/land.ts --note       write the note again (after next was changed by hand)
 //
 // It works in the worktree that has the branch `next`, from wherever it is called. Refused: no verdict, no passed whole
@@ -16,12 +17,16 @@
 // very merge when both passed. It prints one line. A conflict shows before anything is run. One landing is on at a time and
 // a second waits for it; had `next` moved all the same, by hand, it is refused and wants to be called again.
 //
-// Exit code: 0 landed, 1 conflict (nothing changed), 2 refused, a red check too.
+// `--batch` merges them one on the other, makes one whole check of the last merge and lands them all. What fails is run
+// once more; still red, the commit it came with is found by halves, with the red files alone, and left out, and the rest
+// is checked again. One in conflict with those before it is left out too. If `next` itself is red nothing lands.
+//
+// Exit code: 0 landed, 1 conflict (nothing changed) or some of a batch left out, 2 refused, a red check too.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { appendJournalLine, journalStamp } from '../lib/journal';
-import { type CheckRecord, verdictOf } from './lib/check';
+import { type CheckRecord, hasFailed, verdictOf } from './lib/check';
 import {
     checksDir,
     commitOf,
@@ -34,7 +39,7 @@ import {
     stateOf,
 } from './lib/check-store';
 import { writeNextNote } from './lib/next-note';
-import { journalLine, type Landing, mergeMessage, refusal, reviewFields } from './lib/land';
+import { batchOf, firstRed, journalLine, type Landing, mergeMessage, refusal, reviewFields } from './lib/land';
 
 const BRANCH = 'next';
 
@@ -72,9 +77,9 @@ interface Trial {
     commit: string;
 }
 
-/** The merge of the landing into `next` as a commit of its own that no branch has yet, or the files in conflict. */
-function trialMerge(git: Git, landing: Landing): Trial | { conflicts: string } {
-    const next = git('rev-parse', BRANCH);
+/** The merge of the landing into `next`, or onto `onto`, as a commit no branch has yet, or the files in conflict. */
+function trialMerge(git: Git, landing: Landing, onto: string = BRANCH): Trial | { conflicts: string } {
+    const next = git('rev-parse', onto);
     const run = Bun.spawnSync(
         ['git', 'merge-tree', '--write-tree', '--name-only', '--no-messages', next, landing.commit],
         { cwd: git('rev-parse', '--show-toplevel'), stdout: 'pipe', stderr: 'pipe' },
@@ -113,6 +118,7 @@ function main(): number {
             unchecked: { type: 'string' },
             check: { type: 'boolean' },
             note: { type: 'boolean' },
+            batch: { type: 'string' },
         },
     });
     const here = gitIn(process.cwd());
@@ -120,6 +126,16 @@ function main(): number {
     if (values.note) {
         console.log(writeNextNote(git));
         return 0;
+    }
+    if (values.batch !== undefined) {
+        const given = batchOf(readFileSync(values.batch, 'utf8'));
+        if (typeof given === 'string') throw new Refusal(`${values.batch}: ${given}`);
+        const batch = given.map(l => {
+            const commit = commitOf(here, l.commit);
+            if (!commit) throw new Refusal(`${l.commit} is no commit here`);
+            return { ...l, commit };
+        });
+        return locked(checksDir(git), () => landBatch(git, batch), 'land', TURN_MS);
     }
     const [ref, ...extra] = positionals;
     if (!ref || extra.length) throw new Refusal('usage: land.ts <commit> --objective <name> --verdict "<text>"');
@@ -146,6 +162,99 @@ function refuse(no: string | null): void {
     if (no) throw new Refusal(no);
 }
 
+/** The worktree is on `next`, with nothing uncommitted. */
+function requireClean(git: Git): void {
+    // told by its name: a worktree on no branch has none
+    if (git('rev-parse', '--symbolic-full-name', 'HEAD') !== `refs/heads/${BRANCH}`)
+        throw new Refusal(`${git('rev-parse', '--show-toplevel')} is no longer on the branch ${BRANCH}`);
+    if (git('status', '--porcelain', '--untracked-files=no'))
+        throw new Refusal(`uncommitted changes in the worktree of ${BRANCH}`);
+}
+
+/** Lands what of `batch` passes together, in its order; 1 if any was left out. */
+function landBatch(git: Git, batch: readonly Landing[]): number {
+    requireClean(git);
+    const next = git('rev-parse', BRANCH);
+    let left = 0;
+    const leaveOut = (l: Landing, why: string): void => {
+        left++;
+        console.log(`left out ${l.commit.slice(0, 9)} (${l.objective}): ${why}`);
+    };
+    let rest = [...batch];
+    for (;;) {
+        // each merged onto the one before; what cannot be is left out
+        const chain: { landing: Landing; merge: string }[] = [];
+        for (const landing of rest) {
+            const onto = chain.at(-1)?.merge ?? next;
+            if (git('merge-base', landing.commit, onto) === landing.commit) {
+                leaveOut(landing, 'it is in already');
+                continue;
+            }
+            const trial = trialMerge(git, landing, onto);
+            if ('conflicts' in trial) leaveOut(landing, trial.conflicts);
+            else chain.push({ landing, merge: trial.commit });
+        }
+        const tip = chain.at(-1);
+        if (!tip) throw new Refusal(`nothing of the batch is left, ${BRANCH} is as it was`);
+        let again = '';
+        let record = checkOf(git, tip.merge, '--first');
+        if (record && redFiles(record).length) {
+            const files = redFiles(record);
+            // what failed runs again: a test that ran out of time on a busy machine blames nobody
+            record = checkOf(git, tip.merge, '--first', '--again', '--files', ...files);
+            if (record && !hasFailed(record)) again = `, only when run again: ${files.join(', ')}`;
+        }
+        if (record && hasFailed(record)) {
+            const files = redFiles(record);
+            const early = !files.length;
+            const red = (commit: string): boolean => {
+                const there = filesAt(git, commit, files);
+                if (!early && !there.length) return false;
+                const found = checkOf(git, commit, '--first', ...(early ? [] : ['--files', ...there]));
+                return found !== undefined && hasFailed(found);
+            };
+            const at = firstRed(chain.length, i => red(chain[i - 1]!.merge));
+            const what = early ? 'types, format or lint' : files.join(', ');
+            if (at === 1 && red(next)) throw new Refusal(`${BRANCH} itself is red, nothing is landed: ${what}`);
+            const { landing } = chain[at - 1]!;
+            leaveOut(landing, `red with it: ${what}`);
+            rest = chain.map(c => c.landing).filter(l => l !== landing);
+            continue;
+        }
+        const no = refusal({ ...tip.landing, commit: tip.merge }, record);
+        if (no) throw new Refusal(`the batch was not checked to its end: ${no}`);
+        requireClean(git);
+        if (git('rev-parse', BRANCH) !== next)
+            throw new Refusal(`${BRANCH} moved while the batch was checked, nothing is landed: call this again`);
+        git('-c', 'core.hooksPath=/dev/null', 'merge', '--quiet', '--ff-only', tip.merge);
+        const at = journalStamp();
+        let file = '';
+        for (const { landing, merge: head } of chain) {
+            appendJournalLine(join(mainCheckout(git), '.durable-state', 'journal.jsonl'), journalLine(landing, at));
+            const { commit, objective, line, verdict } = landing;
+            const check = `${verdictOf(record!)} in a batch${again} ${record!.at}`;
+            file = writeNextNote(git, { at, commit, merge: head, objective, line, verdict, check });
+        }
+        const { checked } = JSON.parse(readFileSync(file, 'utf8')) as { checked: unknown };
+        const lacks = checked ? '' : `, but ${BRANCH} had no whole check before it: check.ts ${BRANCH}`;
+        console.log(
+            `landed ${chain.length} of ${batch.length} as ${tip.merge.slice(0, 9)} on ${BRANCH}; checked together, passed${again}${lacks}`,
+        );
+        return left ? 1 : 0;
+    }
+}
+
+const redFiles = (record: CheckRecord): string[] =>
+    Object.keys(record.tests)
+        .filter(f => record.tests[f] === 'fail' || record.tests[f] === 'died')
+        .sort();
+
+/** Those of `files` that `commit` has: a test that came later cannot be red in it. */
+const filesAt = (git: Git, commit: string, files: readonly string[]): string[] =>
+    git('ls-tree', '-r', '--name-only', commit, '--', ...files)
+        .split('\n')
+        .filter(Boolean);
+
 /** The landing itself, while no other is on: from the first look at `next` to the note. */
 function land(git: Git, landing: Landing, check: boolean): number {
     const { commit } = landing;
@@ -156,12 +265,8 @@ function land(git: Git, landing: Landing, check: boolean): number {
         return 1;
     };
     const requireRoom = (): void => {
-        // told by its name: a worktree on no branch has none
-        if (git('rev-parse', '--symbolic-full-name', 'HEAD') !== `refs/heads/${BRANCH}`)
-            throw new Refusal(`${git('rev-parse', '--show-toplevel')} is no longer on the branch ${BRANCH}`);
         if (git('merge-base', commit, BRANCH) === commit) throw new Refusal(`${short} is in ${BRANCH} already`);
-        if (git('status', '--porcelain', '--untracked-files=no'))
-            throw new Refusal(`uncommitted changes in the worktree of ${BRANCH}`);
+        requireClean(git);
     };
     let trial: Trial | undefined;
     if (check) {

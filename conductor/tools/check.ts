@@ -444,9 +444,11 @@ async function main(): Promise<number> {
     let notes: string[] = [];
     let checkout: Checkout | undefined;
     if (values.files) {
+        const wanted = named.map(f => relative(root, resolve(f)));
+        if (subject.commit && ref !== '.' && values.apart) checkout = goApart(subject.commit);
         requireFiles(subject, ref);
-        const touched = named.length
-            ? named.map(f => relative(root, resolve(f)))
+        const touched = wanted.length
+            ? wanted
             : // with nothing uncommitted all this branch did: the last commit alone may be a merge, which touched nothing
               changedSince(subject.commit ? findBase(subject, []).base : 'HEAD', subject.tree);
         plan = planFiles(files, touched, graphOf(files, []));
