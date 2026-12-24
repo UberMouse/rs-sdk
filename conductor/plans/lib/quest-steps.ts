@@ -782,6 +782,13 @@ export const readJournal = (id: string, begin: string): Step =>
         ],
         { skip: 6 },
     );
+/**
+ * What a restart lost with the dialog history is known, or nothing was: the journal was read, or this run began the quest. The
+ * same `begin` as `readJournal`'s. False after a restart in a fight, where the journal does not open: until then only that
+ * fight is certain, and no walk by the stage is.
+ */
+export const journalKnown = (id: string, begin: string): Cond =>
+    any(not(started(id)), ran(begin).some, ran(JOURNAL_READ).ge(2), v => v.journalAge(id) !== undefined);
 /** A hand-written phase, or a function of the context to phases (`staged(c, ...)` is the stage's `when`). */
 export const raw =
     (p: Phase | ((c: Ctx) => Phase | Phase[])): Step =>

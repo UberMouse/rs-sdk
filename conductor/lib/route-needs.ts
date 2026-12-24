@@ -428,7 +428,7 @@ export function needsLost(leg: Leg, lost: readonly string[], from: LegSources, v
         const kit = (def.kit ?? []).filter(n => (n.count ?? 1) > 1 || !KIT_SHOPS.some(b => matches(n.item, b.item)));
         const needs = def.needsUnless?.(atStart) ? [] : [...(def.needs ?? []), ...(def.bankNeeds ?? [])];
         for (const n of [...kit, ...needs]) {
-            if (n.optional || has(n.item)) continue;
+            if (n.optional || has(n.item) || (n.when && !n.when(atStart))) continue;
             const item = names.find(i => pattern(n.item).test(i));
             if (
                 item &&

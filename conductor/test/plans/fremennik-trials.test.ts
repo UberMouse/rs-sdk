@@ -64,7 +64,7 @@ describe('fremennik-trials begun again', () => {
             HALL,
             { ...KIT, [TALISMAN]: 1 },
             `${NAV} ${MERCHANT} ${ASKED} ${HUNTER} ${REVELLER} ${BARD}`,
-            'draugen-locate',
+            'draugen-forest',
         ],
         [
             'the hunt over: the branch',
@@ -151,6 +151,43 @@ describe('fremennik-trials begun again', () => {
     ])('%s', (_name, at, held, journal, step) => {
         const bare = journal?.includes(SEER_WON) || journal?.includes(SEER);
         expect(next({ at, held, journal, ...(bare && { worn: [] }) })).toBe(step);
+    });
+
+    const HUNTING = `${NAV} ${MERCHANT} ${ASKED} ${HUNTER} ${REVELLER} ${BARD}`;
+    const hunt = (at: Resumed['at'], failed?: string) =>
+        next({ at, held: { ...KIT, [TALISMAN]: 1 }, journal: HUNTING, failed });
+    test('a failed hunt goes to the forest from the river, the town and the south, and off the ledge to the south', () => {
+        expect(hunt({ x: 2681, z: 3715 }, 'draugen-locate')).toBe('draugen-reset');
+        expect(hunt({ x: 2681, z: 3630 }, 'draugen-locate')).toBe('draugen-locate');
+        expect(hunt({ x: 2700, z: 3604 }, 'draugen-locate')).toBe('draugen-south');
+        expect(hunt({ x: 2700, z: 3562 }, 'draugen-locate')).toBe('draugen-reset');
+        expect(hunt({ x: 2700, z: 3562 })).toBe('draugen-locate');
+    });
+
+    test('cut off in a fight, with no journal to be had, the fight comes first and nothing goes by a guess', () => {
+        const fighting = (npc: string, at: Resumed['at'], reads = 0) =>
+            next({ at, held: { ...KIT, [TALISMAN]: 1 }, npcs: [npc], inCombat: true, reads });
+        expect(fighting('The Draugen', { x: 2690, z: 3625 })).toBe('draugen-met');
+        expect(fighting('Wolf', { x: 2690, z: 3625 })).toBe('wolf-met');
+        expect(fighting('Warrior', TOWN)).toBe('unread');
+        const arena = { x: 2671, z: 10098, level: 2 };
+        expect(next({ at: arena, worn: [], npcs: ['Koschei the deathless'], inCombat: true })).toBe('koschei-guarded');
+        expect(next({ at: arena, worn: [] })).toBe('journal-read');
+        expect(next({ at: arena, worn: [], reads: 2 })).toBe('koschei-again');
+    });
+
+    test('Koschei still there after a fight given up: the next one waits for his hitpoints', () => {
+        const at = { x: 2671, z: 10098, level: 2 };
+        const npcs = ['Koschei the deathless'];
+        expect(next({ at, worn: [], npcs, journal: `${FOUR} ${SEER_WON} ${WARRIOR}`, failed: 'koschei-fight' })).toBe(
+            'koschei-rise',
+        );
+    });
+
+    test('the Draugen is fought without fish, behind the prayer', () => {
+        const fights = fremennik.phases.filter(p => /^draugen-(fight|met)/.test(p.name));
+        expect(fights).toHaveLength(3);
+        for (const p of fights) expect(p.params).toMatchObject({ foodless: true, flick: 'Protect from Melee' });
     });
 
     test('out of the arena when Koschei cannot be fought behind the prayer', () => {
