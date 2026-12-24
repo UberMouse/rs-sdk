@@ -2,7 +2,7 @@
 // place say how far it is.
 import { describe, expect, test } from 'bun:test';
 import fremennik from '../../plans/fremennik-trials';
-import { viewOf } from '../view';
+import { paramsOf, viewOf } from '../view';
 import { world } from '../world';
 import { type Resumed, resumed } from './resumed';
 
@@ -43,8 +43,8 @@ const TALISMAN = "Hunters' talisman";
 const next = (r: Omit<Resumed, 'quest'>) => resumed(fremennik, { quest: 'viking', worn: ['Rune scimitar'], ...r });
 
 /** The fourth form, struck. */
-const facing = (at: Resumed['at']) =>
-    world().player({ at }).npc('Koschei the deathless', at.x, at.z, { id: 1293, hp: 255, attacking: true });
+const facing = (at: Resumed['at'], his: { x: number; z: number }) =>
+    world().player({ at }).npc('Koschei the deathless', his.x, his.z, { id: 1293, hp: 255, attacking: true });
 
 describe('fremennik-trials begun again', () => {
     test.each([
@@ -182,25 +182,36 @@ describe('fremennik-trials begun again', () => {
         expect(next({ at: arena, worn: [], reads: 2 })).toBe('koschei-again');
     });
 
-    test('Koschei still there after a fight given up: the next one waits for his hitpoints', () => {
-        const at = { x: 2671, z: 10098, level: 2 };
-        const npcs = ['Koschei the deathless'];
-        expect(next({ at, worn: [], npcs, journal: `${FOUR} ${SEER_WON} ${WARRIOR}`, failed: 'koschei-fight' })).toBe(
-            'koschei-rise',
+    // a walk to its own tile takes nobody out of a fight (lib/plan/fight-on.ts `leadsNowhere`), and he stays behind a pillar
+    test("the last stand is a walk onto his tile, not onto that of another player's", () => {
+        const w = facing({ x: 2668, z: 10091, level: 2 }, { x: 2668, z: 10090 }).npc(
+            'Koschei the deathless',
+            2671,
+            10098,
+            {
+                id: 1293,
+            },
         );
+        const state = w.build();
+        state.prayers = { ...state.prayers, prayerPoints: 0 };
+        const v = viewOf(fremennik, state);
+        const chosen = fremennik.phases.filter(p => p.name.startsWith('koschei-last-') && p.when!(v));
+        expect(chosen).toHaveLength(1);
+        expect(paramsOf(fremennik, chosen[0]!.name, v)).toMatchObject({ to: { x: 2668, z: 10090 }, tolerance: 0 });
     });
 
-    // a walk to its own tile takes nobody out of a fight (lib/plan/fight-on.ts `leadsNowhere`)
-    test('the last stand walks between two tiles, never to the one the bot is on', () => {
-        const last = fremennik.phases.filter(p => p.name.startsWith('koschei-last-'));
-        const to = last.map(p => (p.params as { to: { x: number; z: number } }).to);
-        expect(to[0]).not.toEqual(to[1]!);
-        for (const p of last) expect(p.params).toMatchObject({ tolerance: 0 });
-        const { x, z } = to[0]!;
-        const chosen = (at: Resumed['at']) => last.filter(p => p.when!(viewOf(fremennik, facing(at)))).map(p => p.name);
-        expect(chosen({ x, z, level: 2 })).toEqual(['koschei-last-1']);
-        expect(chosen({ ...to[1]!, level: 2 })).toEqual(['koschei-last-0']);
-        expect(chosen({ x: x - 4, z: z - 4, level: 2 })).toEqual(['koschei-last-0']);
+    test("another player's Koschei: a fight that found none of the bot's own is begun again from the ladder", () => {
+        const at = { x: 2671, z: 10098, level: 2 };
+        const beside = (maxHp?: number) =>
+            world().player({ at }).npc('Koschei the deathless', at.x, at.z, { id: 1292, hp: maxHp, maxHp });
+        const chosen = (maxHp?: number) => {
+            const v = viewOf(fremennik, beside(maxHp), {
+                last: { phase: 'koschei-fight', status: 'failed', reason: '' },
+            });
+            return fremennik.phases.filter(p => /^koschei-(again|rise)$/.test(p.name) && p.when!(v)).map(p => p.name);
+        };
+        expect(chosen()).toEqual(['koschei-again']);
+        expect(chosen(70)).toEqual(['koschei-rise']);
     });
 
     test('the Draugen is fought without fish, behind the prayer', () => {

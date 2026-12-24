@@ -50,6 +50,7 @@ import {
     posZ,
     questSteps,
     raw,
+    staged,
     ran,
     readJournal,
     rep,
@@ -71,6 +72,7 @@ import {
 } from '@conductor/plans/lib/quest-steps';
 import { against } from '@conductor/plans/lib/weapon';
 import eatTask from '@conductor/tasks/eat';
+import travel from '@conductor/tasks/travel';
 import wait from '@conductor/tasks/wait';
 import combolock from '@conductor/tasks/combolock';
 import locate from '@conductor/tasks/locate';
@@ -164,14 +166,18 @@ const lastForm = any(
     said(/hold back no longer/i),
     seesNpc(KOSCHEI, undefined, n => n.id === 1293),
 );
-/** The fourth form fights: its hitpoints show. */
-const struck = seesNpc(KOSCHEI, undefined, n => n.maxHp === 255);
-/** Two tiles of the arena, side by side. */
-const STANDS = [
-    { x: 2671, z: 10098, level: 2 },
-    { x: 2670, z: 10097, level: 2 },
-];
-const onStand = (n: number) => within(STANDS[n]!.x, STANDS[n]!.z, 0, 2);
+/** A Koschei somebody has hit: one that stands there whole is another player's, or left from an earlier visit. */
+const hisHits = seesNpc(KOSCHEI, undefined, n => n.maxHp !== null);
+/** The fourth form fights: its hitpoints show. Not another player's: the bot's own has drained its prayer. */
+const struck = all(
+    prayerPoints.none,
+    seesNpc(KOSCHEI, undefined, n => n.maxHp === 255),
+);
+/** The bot's own Koschei in his fourth form. */
+const his = (v: PlanView) => v.state.nearbyNpcs.find(n => n.name === KOSCHEI && n.maxHp === 255);
+const onHisTile: Cond = v => his(v)?.x === v.state.player?.worldX && his(v)?.z === v.state.player?.worldZ;
+/** Whose ten ticks it is of the two walks of the last stand. */
+const turnOf = (v: PlanView) => Math.floor(v.state.tick / 10) % 2;
 const KOSCHEI_FIGHTS = ['koschei-fight', 'koschei-guarded', 'koschei-strike'];
 const forms = all(inArena, not(koscheiDone));
 
@@ -449,10 +455,8 @@ export default questSteps(ID, {
                     forms,
                     any(
                         // A restart in the empty arena does not wait for him either.
-                        all(
-                            not(seesNpc(KOSCHEI)),
-                            any(did('koschei-enter').none, v => v.lastFailed(...KOSCHEI_FIGHTS)),
-                        ),
+                        all(not(seesNpc(KOSCHEI)), did('koschei-enter').none),
+                        all(not(hisHits), v => v.lastFailed(...KOSCHEI_FIGHTS)),
                         all(prayerPoints.none, not(lastForm), guarded),
                     ),
                 ],
@@ -461,7 +465,7 @@ export default questSteps(ID, {
             // A fight given up with him still there (see BARE) is taken up again.
             task('koschei-rise', wait, { ticks: 6, inFight: true }, [
                 forms,
-                seesNpc(KOSCHEI),
+                hisHits,
                 not(struck),
                 v => v.lastFailed(...KOSCHEI_FIGHTS),
             ]),
@@ -484,21 +488,29 @@ export default questSteps(ID, {
                 skip: 6,
                 p: BARE,
             }),
-            // Out of the fight at once: the plan waits it out before a walk to where the bot stands already, so it steps to the
-            // one of two tiles it is not on.
             // Not a fight: under half its hitpoints the bot would be taken out of the arena, and never lose. A walk that is there
-            // stands and takes the hits, and gives up after 15 ticks: so it goes to and fro between two tiles, each time to the one
-            // it is not on, for a walk to where the bot stands does not take over a fight.
+            // stands and takes the hits, and gives up after 15 ticks: so two take turns. Each goes to the tile he stands on (he
+            // steps aside): a walk to where the bot is takes over no fight, and behind a pillar he does not follow.
             ...[0, 1].map(turn =>
-                go(`koschei-last-${turn}`, STANDS[turn]!, [forms, struck, turn ? onStand(0) : not(onStand(0))], {
-                    tol: 0,
-                    skip: 40,
-                    // Taken from the fight as it goes, not once the low-HP guard has ended it.
-                    atOnce: () => true,
-                    settle: false,
-                    until: all(onStand(turn), v => v.state.tick % 10 === 0),
-                    p: { flee: true, minFood: 0 },
-                }),
+                raw(c =>
+                    phase(
+                        travel,
+                        v => {
+                            const { x, z } = his(v) ?? { x: 2671, z: 10098 };
+                            return { to: { x, z, level: 2 }, tolerance: 0, flee: true, minFood: 0 };
+                        },
+                        {
+                            name: `koschei-last-${turn}`,
+                            when: staged(c, forms, struck, v => turnOf(v) === turn),
+                            // Taken from the fight as it goes, not once the low-HP guard has ended it.
+                            atOnce: () => true,
+                            settle: false,
+                            until: all(v => turnOf(v) !== turn, not(onHisTile)),
+                            onFail: 'continue',
+                            maxFails: 40,
+                        },
+                    ),
+                ),
             ),
         ),
         // Cut off in a fight, a restart cannot open the journal: the fight is finished first, and nothing else is done on a

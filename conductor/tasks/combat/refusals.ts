@@ -17,6 +17,9 @@ export const SHOT_BLOCKED_TICKS = 8;
 /** Ticks the NPC is then passed over for: it wanders, and the next look may be clear. */
 export const BLOCKED_AVOID_TICKS = 15;
 
+/** A quest's monster that came for another player (viking_thorvald.rs2): it will not be the bot's while it lasts. */
+const NOT_YOURS = /that is not your (opponent|enemy)/i;
+
 export interface Refusals {
     /** The attack not yet judged: whom, and the messages and XP it went out on. */
     sent: { index: number; name: string; cursor: number; xp: number; tick: number; ammo: number; gone?: true } | null;
@@ -90,7 +93,7 @@ export function judgeAttack(m: Refusals, s: BotWorldState, failed = false): Verd
         m.sent = null;
         return { kind: 'under-attack', message: fight.message };
     }
-    const said = systemMessagesSince(s, sent.cursor).find(g => isRefusal(g.text))?.text;
+    const said = systemMessagesSince(s, sent.cursor).find(g => isRefusal(g.text) || NOT_YOURS.test(g.text))?.text;
     if (!failed && !said) {
         const npc = s.nearbyNpcs.find(n => n.index === sent.index);
         if (sent.gone || (npc && npc.hp !== 0)) return null;
@@ -99,7 +102,8 @@ export function judgeAttack(m: Refusals, s: BotWorldState, failed = false): Verd
         return { kind: 'lost', message: `${sent.name} was gone before the bot hit it` };
     }
     const times = (m.targets.get(sent.index)?.times ?? 0) + 1;
-    m.targets.set(sent.index, { times, until: times >= TARGET_REFUSALS ? s.tick + REFUSED_AVOID_TICKS : 0 });
+    const until = said && NOT_YOURS.test(said) ? Infinity : times >= TARGET_REFUSALS ? s.tick + REFUSED_AVOID_TICKS : 0;
+    m.targets.set(sent.index, { times, until });
     m.sent = null;
     return {
         kind: fight ? 'lost' : 'refused',
@@ -117,6 +121,13 @@ export const lockedOut = (m: Refusals, s: BotWorldState): boolean => m.underAtta
 /** The log line for an NPC judgeAttack has just passed over. */
 export const passedOverLine = (name: string) =>
     `${name} refused ${TARGET_REFUSALS} attacks: passing it over for ${REFUSED_AVOID_TICKS} ticks while there is another`;
+
+/** `s` without the NPCs that are another player's alone: not attacked again, even with no other about. */
+export const withoutTheirs = (m: Refusals, s: BotWorldState): BotWorldState => ({
+    ...s,
+    nearbyNpcs: s.nearbyNpcs.filter(n => !theirs(m, n)),
+});
+export const theirs = (m: Refusals, { index }: { index: number }): boolean => m.targets.get(index)?.until === Infinity;
 
 /** `s` without the NPCs now passed over; one attacking the bot stays, as the server takes no other target then. */
 export function withoutRefused(m: Refusals, s: BotWorldState): BotWorldState {

@@ -71,6 +71,8 @@ import {
     shotBlocked,
     type Verdict,
     withoutRefused,
+    theirs,
+    withoutTheirs,
 } from './refusals';
 
 /** The skill the fight trains now: `skill`, or once it is 99 the first of `thenSkills` that is not. */
@@ -450,10 +452,10 @@ export function* chooseTarget(ctx: Ctx, engaged?: NearbyNpc): Op<{ target: Nearb
         }
     }
     // Under a lock the target the bot still faces is the refused one.
-    const kept = locked(ctx) ? undefined : engaged;
+    const kept = locked(ctx) || (engaged && theirs(ctx.memory.refusals, engaged)) ? undefined : engaged;
     const params = pickParams(ctx);
     // An NPC refused several times over is passed over only while there is another.
-    const seen = () => withoutGivenUp(ctx, ctx.state());
+    const seen = () => withoutTheirs(ctx.memory.refusals, withoutGivenUp(ctx, ctx.state()));
     const others = kept ? undefined : pickTarget(withoutRefused(ctx.memory.refusals, seen()), params);
     const picked = kept ? undefined : others?.target ? others : pickTarget(seen(), params);
     const target = kept ?? (locked(ctx) ? attackerNow(ctx) : outsideFoe(ctx)) ?? picked?.target;
