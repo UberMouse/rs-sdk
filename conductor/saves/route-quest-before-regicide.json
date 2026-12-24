@@ -114,6 +114,10 @@
                 {
                     "id": 1925,
                     "count": 3
+                },
+                {
+                    "id": 1333,
+                    "count": 1
                 }
             ],
             "varps": {
@@ -151,8 +155,8 @@
             }
         }
     },
-    "sha1": "6cd85f8a1e189245fbfd3c1a57f2f67b053ecabc",
-    "createdAt": "2026-12-24T15:32:25.971Z",
+    "sha1": "f104a496118dd6b29bb4a127054fb97fc4461c60",
+    "createdAt": "2026-12-24T16:07:44.556Z",
     "saveVersion": 6,
     "summary": {
         "position": {
@@ -303,6 +307,11 @@
                 "id": 1925,
                 "name": "bucket_empty",
                 "count": 3
+            },
+            {
+                "id": 1333,
+                "name": "rune_scimitar",
+                "count": 1
             }
         ],
         "varps": {

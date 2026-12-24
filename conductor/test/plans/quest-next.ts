@@ -28,6 +28,9 @@ export interface QuestCase {
     /** Every run of a phase, failed ones too; `done` when absent. */
     tried?: readonly string[];
     tick?: number;
+    /** A death took weapon and armour; `spare`: how many of each the bank has. */
+    stripped?: boolean;
+    spare?: number;
     /** The stage and the lines the plan last read in the journal; null unread. Absent: as it is now. */
     read?: { stage: number; also: readonly string[]; age: number } | null;
 }
@@ -60,6 +63,8 @@ export function questView(quest: string, complete: number): (c: QuestCase) => Pl
         hp = 61,
         tried = done,
         tick = 100,
+        stripped = false,
+        spare = 1,
         read = { stage, also, age: 0 },
     }: QuestCase) => {
         const [x, z, level = 0] = at;
@@ -80,10 +85,10 @@ export function questView(quest: string, complete: number): (c: QuestCase) => Pl
             journalSays: (_: string, re: RegExp) => (seen ? re.test(text) : undefined),
             journalAge: () => read?.age,
             inv: count,
-            // gear, asked for by intent, is always there
-            held: (item: string | RegExp | Intent) => (isIntent(item) ? 1 : count(item)),
+            // gear is asked for by intent
+            held: (item: string | RegExp | Intent) => (isIntent(item) ? (stripped ? 0 : 1) : count(item)),
             worn: () => 1,
-            bank: () => 5,
+            bank: (item: unknown) => (stripped && isIntent(item) ? spare : 5),
             runs: (name: string) => tried.filter(d => d === name).length,
             timesDone: times,
             last: last ? { phase: last, status: lastFailed ? 'failed' : 'done' } : null,

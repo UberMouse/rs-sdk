@@ -361,6 +361,8 @@ const bound = all(sent, any(not(scouted), all(made, not(killed))));
 const ARROWS = 10;
 const PASS_KIT = ['Tinderbox', 'Rope', 'Spade'];
 const food = (v: PlanView) => FOOD.reduce((n, f) => n + v.inv(f), 0);
+/** Bare hands win no fight in there, and a death takes the weapon. */
+const armed: Cond = v => v.held(MELEE) > 0;
 /** No way in with fewer. */
 const LEAST_FOOD = 6;
 const packed: Cond = v =>
@@ -453,7 +455,7 @@ export default questSteps(ID, {
         { item: 'Rope', count: 3, label: 'Rope (every way in takes one: a third after a death)', optional: true },
     ],
     needsUnless: any(forest, onTheWay),
-    deadEnds: { 'new-login': noMessenger },
+    deadEnds: { 'new-login': noMessenger, 'no-weapon': all(outside, not(armed), v => v.bank(MELEE) === 0) },
     fails: { retry: 3 },
     flags: {
         sent,
@@ -590,7 +592,7 @@ export default questSteps(ID, {
             { retry: 2, optionalItems: [BOW, ARROW] },
         ),
         // --- the way in: the Pass, its temple and the Well of Voyage ---
-        op('enter', 'Cave entrance', 'Enter', [2434, 3315, 2], [bound, passKit, outside], {
+        op('enter', 'Cave entrance', 'Enter', [2434, 3315, 2], [bound, passKit, armed, outside], {
             on: [2433, 3313],
             retry: 3,
         }),

@@ -52,6 +52,10 @@ describe('underground-pass: the way in', () => {
         expect(next({ at: 'ardougne', stage: 0, pack: KIT.filter(i => i !== 'bucket_empty') })).toBe('kit');
         expect(next({ at: 'ardougne', stage: 0, pack: Array.from({ length: 28 }, () => 'shark') })).toBe('kit-room');
         expect(next({ at: 'caveMouth', stage: 0, pack: KIT, done: ['lathas'] })).toBe('koftik');
+        // stripped by a death: the bank first, and never in with bare hands
+        const stripped = { at: 'caveMouth', stage: 0, pack: KIT, done: ['lathas'], stripped: true } as const;
+        expect(next(stripped)).toBe('gear');
+        expect(next({ ...stripped, spare: 0 })).toBeUndefined();
         expect(next({ at: 'caveMouth', stage: 1, also: MET, pack: KIT })).toBe('enter');
     });
 

@@ -527,6 +527,8 @@ const bow = (v: PlanView) => v.state.inventory.some(i => /bow$/i.test(i.name));
 /** One in four shots at the bridge misses at Ranged 25, and there are no more arrows in there. */
 const ARROWS = 10;
 const arrows = (v: PlanView) => count(v, /arrow$/i) >= ARROWS;
+/** No fight in there is won with bare hands, and a death takes the weapon. */
+const armed: Cond = v => v.held(MELEE) > 0;
 /** No way in with fewer. */
 const LEAST_FOOD = 6;
 const foodHeld = (v: PlanView) => FOOD.reduce((n, f) => n + v.inv(f), 0);
@@ -556,6 +558,7 @@ export default questSteps(ID, {
         { item: 'Rope', count: 2, label: 'Rope (every way in takes one: this one after a death)', optional: true },
     ],
     needsUnless: inside,
+    deadEnds: { 'no-weapon': all(not(inside), not(armed), v => v.bank(MELEE) === 0) },
     fails: { retry: 3 },
     flags: {
         burnt: orbsBurnt,
@@ -613,12 +616,19 @@ export default questSteps(ID, {
         ),
         ...dressUp([MELEE, ...armourFor('doomion')], [not(inside), not(ibanDead)]),
         talk('lathas', LATHAS, not(sent)),
-        op('koftik', 'Cave entrance', 'Enter', [2434, 3315, 2], [sent, not(metKoftik), not(ibanDead), not(inside)], {
-            ch: ["I'll take my chances"],
-            on: [2433, 3313],
-            retry: 3,
-        }),
-        op('enter', 'Cave entrance', 'Enter', [2434, 3315, 2], [metKoftik, not(inside)], {
+        op(
+            'koftik',
+            'Cave entrance',
+            'Enter',
+            [2434, 3315, 2],
+            [sent, not(metKoftik), not(ibanDead), not(inside), armed],
+            {
+                ch: ["I'll take my chances"],
+                on: [2433, 3313],
+                retry: 3,
+            },
+        ),
+        op('enter', 'Cave entrance', 'Enter', [2434, 3315, 2], [metKoftik, not(inside), any(armed, ibanDead)], {
             on: [2433, 3313],
             retry: 3,
         }),
