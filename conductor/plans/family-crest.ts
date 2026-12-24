@@ -238,6 +238,10 @@ export default questSteps(ID, {
             'Magic',
             59,
         ),
+        "Biohazard done (Chadwell's salmon is behind West Ardougne's wall)": any(
+            v => v.questDone('biohazard'),
+            from(3),
+        ),
         "Mining 40 (the 'perfect' gold)": level('Mining', 40),
         'Smithing 40 (its bars)': level('Smithing', 40),
         'Crafting 40 (the necklace)': level('Crafting', 40),

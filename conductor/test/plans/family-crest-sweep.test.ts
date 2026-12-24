@@ -200,6 +200,7 @@ const quest: PaperQuest<Bits> = {
         ].join(' '),
     npcs: w => (partOf(w.at) === 'demon' ? [{ name: 'Chronozon' }] : []),
     logOut: w => void (w.bits.lies = false),
+    others: () => ({ biohazard: 'done' }),
     way: (w, to) => {
         const [here, there] = [partOf(w.at), partOf(to)];
         if (['north', 'south', 'gold'].includes(here) && here !== there && (to[1] ?? 0) > OVER_MINE)
