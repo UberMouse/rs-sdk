@@ -6,7 +6,9 @@
 // not listed moves none of these.
 import { RC_VISIT, VISIT as GUILD_VISIT } from '../plans/guild-runes-rc';
 import { describe, expect, test } from 'bun:test';
-import { holdings, type Leg, type LegSpec, pursePlanned, routeView, taskLegPlan } from '../lib/route';
+import { type Leg, type LegSpec, taskLegPlan } from '../lib/route';
+import { holdings, pursePlanned } from '../lib/route-coins';
+import { routeView } from '../lib/route-view';
 import { ALSO_GIVES, EATERS, waitsFor } from '../lib/route-needs';
 import { loadRoutePlans } from '../lib/run-cli';
 import type { PlanView } from '../lib/plan';
@@ -469,7 +471,7 @@ const FEW_PLAY = new Set(
         'Slayer to 99 is one block, and what it wears, casts and carries comes before it':
             'slayer-supplies dramen-staff poison-dagger power-amulet slayer-99',
         'the end of the route: few are left':
-            'ranged-dragons bone-yard-prayer ghast-prayer herblore-99 law-talisman rc-coins rc-runes body-talisman body-runecraft-99 guild-natures magic-smithing-rest smithing-furnace',
+            'ranged-dragons ghast-prayer bone-yard-prayer herblore-99 law-talisman rc-coins rc-runes body-talisman body-runecraft-99 guild-natures magic-smithing-rest smithing-furnace',
     }).flatMap(names => names.split(' ')),
 );
 
@@ -618,7 +620,7 @@ describe('the Iron Man route ledger', () => {
         ['fly-85', 'harpoon-99'],
         ['herblore-to-slayer', 'slayer-food'],
         ['slayer-99', 'herblore-99'],
-        ['slayer-99', 'bone-yard-prayer'],
+        ['slayer-99', 'ghast-prayer'],
     ])('%s put off holds %s back', (first, then) => {
         expect(waitsFor(at(then), at(first), sources)).not.toBeNull();
     });

@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 import type { BotWorldState } from '../../../sdk/types';
 import { PICK_WAIT_TICKS, pick } from '../../actions/pick';
-import { TimelineDriver, type TimelineOptions } from '../../core/drivers/timeline';
-import { interpret } from '../../core/interpret';
+import { type TimelineOptions } from '../../core/drivers/timeline';
 import { world } from '../world';
+import { runOp } from './harness';
 
 const FLAX = /^flax$/i;
 const at = { x: 2740, z: 3440 };
@@ -12,12 +12,8 @@ const flax = field.build().nearbyLocs[0]!;
 /** The flax is gone (picked bare: the loc is deleted for a while). */
 const bare = world();
 
-async function run(states: BotWorldState[], opts: TimelineOptions = {}, target = flax) {
-    const driver = new TimelineDriver(states, opts);
-    const r = await interpret(pick(driver, target, FLAX), { driver });
-    if (r.kind !== 'returned') throw new Error(`pick did not return: ${JSON.stringify(r)}`);
-    return { result: r.value, driver };
-}
+const run = (states: BotWorldState[], opts: TimelineOptions = {}, target = flax) =>
+    runOp(states, ctx => pick(ctx, target, FLAX), opts);
 
 describe('pick', () => {
     test('sends Pick on the loc and succeeds once the item arrives', async () => {

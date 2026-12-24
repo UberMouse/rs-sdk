@@ -98,10 +98,10 @@ const ROOM = { minX: 2849, maxX: 2869, minZ: 10071, maxZ: 10094 };
 export const inRoom = (level: number, x: number, worldZ: number): boolean =>
     level === 0 && x >= ROOM.minX && x <= ROOM.maxX && worldZ >= ROOM.minZ && worldZ <= ROOM.maxZ;
 /** The door between the corridor and the guards, and the tile it is opened from on the corridor side. */
-export const INNER_DOOR = { x: 2861, z: 10092 };
+const INNER_DOOR = { x: 2861, z: 10092 };
 const DOOR_STAND = { x: 2862, z: 10092 };
 /** Tiles beside a Goutweed Crate (crates at 2856,10074 and 2857,10074), each with the crate it faces. */
-export const CRATE_STANDS: readonly { x: number; z: number; crate: Tile }[] = [
+const CRATE_STANDS: readonly { x: number; z: number; crate: Tile }[] = [
     { x: 2856, z: 10073, crate: { x: 2856, z: 10074 } },
     { x: 2855, z: 10074, crate: { x: 2856, z: 10074 } },
     { x: 2857, z: 10073, crate: { x: 2857, z: 10074 } },
@@ -114,11 +114,11 @@ const HORIZON = 60;
 /** Ticks one attempt may take before it is counted as failed. */
 export const ATTEMPT_TICKS = 150;
 /** Ticks after a Search for the goutweed to appear. */
-export const SEARCH_TICKS = 6;
+const SEARCH_TICKS = 6;
 /** Ticks after a patrol's club lands for the teleport it brings to show in the state. */
-export const CAUGHT_SETTLE_TICKS = 3;
+const CAUGHT_SETTLE_TICKS = 3;
 /** Ticks after the goutweed for the sleeping guard's knockout to move the player back. */
-export const KNOCKOUT_TICKS = 12;
+const KNOCKOUT_TICKS = 12;
 export const DOOR_TICKS = 8;
 
 const EATS = failStreak({ name: 'eats', limit: 3, worstTicks: 10, what: 'eats' });

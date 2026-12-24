@@ -22,7 +22,7 @@ import { chebyshev, countItems, exactName, INVENTORY_SLOTS, TICK_MS } from '../l
 import { foodCount, inFight, isAttacked, type TaskGuard } from '../lib/interrupts';
 import { gainedOne, lostOne } from '../lib/lost';
 import { failStreak } from '../lib/streak';
-import { failStreakTicks } from '../lib/watchdog';
+import { failStreakTicks } from '../lib/stuck-window';
 import { WILDERNESS_MAX_WORK_LEVEL, wildernessFoodRefusal, wildernessWorkRefusal } from '../lib/wilderness';
 
 const FAIL_LIMIT = 3;

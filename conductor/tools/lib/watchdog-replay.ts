@@ -2,7 +2,8 @@
 // minute of the run, the running phase's task log as it stood then), with the current code: what it would say about
 // past runs, scored by the verdicts runners journaled on its alarms. For tools/watchdog-replay.ts. Pure: the caller
 // reads the files.
-import { check, lastPhaseEvent, type HistoryEntry, type LogEvent, type Signal } from '../../lib/run-watchdog';
+import { lastPhaseEvent, type LogEvent } from '../../lib/run-logs';
+import { check, type HistoryEntry, type Signal } from '../../lib/run-watchdog';
 import { basename } from 'node:path';
 import { dangerLogFile, type DangerSample } from '../../lib/danger-watch';
 import type { PaceInput } from '../../lib/leg-pace';

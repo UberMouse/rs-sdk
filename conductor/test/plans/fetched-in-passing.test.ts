@@ -2,7 +2,7 @@
 // bank first (knife-prep, ew-prep): nothing owned is fetched again, wherever a run starts.
 import { describe, expect, test } from 'bun:test';
 import type { PlanDef, PlanView } from '../../lib/plan';
-import { routeView } from '../../lib/route';
+import { routeView } from '../../lib/route-view';
 import { levelForXp, xpForLevel } from '../../lib/xp';
 import ewPrep from '../../plans/ew-prep';
 import gnomeErrands from '../../plans/gnome-errands';

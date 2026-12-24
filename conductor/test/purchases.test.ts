@@ -49,7 +49,7 @@ const GOES_ON: Record<string, string> = {
     'buy-pickaxe/rune': 'the Adamant one on the same counter',
     'entrana-buckets/buy': "the quests do with the tutorial's",
     ...Object.fromEntries(
-        ['harpoon-99', 'food-stock', 'ghast-food', 'goutweed-food'].flatMap(plan => [
+        ['harpoon-99', 'food-stock', 'ghast-food', 'goutweed-food', 'yard-food'].flatMap(plan => [
             [`${plan}/buy-harpoon`, 'the cage, and another look at each bank trip'],
             [`${plan}/buy-pot`, 'as for the Harpoon: only both bare stop it'],
         ]),

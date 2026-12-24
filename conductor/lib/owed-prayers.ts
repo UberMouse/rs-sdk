@@ -82,16 +82,27 @@ const isProtection = (name: string) => FLICK_PRAYERS.some(p => prayerIndex(p) ==
 
 /**
  * Protection prayer `name` works against one that attacks the bot in `s`, or may: an attacker out of view has no style to read.
- * One that no protection stops is not such a case. In a dangerous stretch its own prayer does, before anything attacks too, and no other.
+ * One that no protection stops is not such a case. In a dangerous stretch its own prayer does before anything attacks too. The cover
+ * brought into one stays while it stops an attacker: the stretch's prayer may not come (few points, clicks the server drops), and
+ * once it does the server has the other off.
  */
 function shields(name: string, s: BotWorldState): boolean {
     if (!isProtection(name)) return false;
-    const way = wayPrayerAt(s);
-    if (way !== null) return way === prayerIndex(name);
+    if (wayPrayerAt(s) === prayerIndex(name)) return true;
     if (!isAttacked(s)) return false;
     const against = protectionsAgainst(s);
     return against.length > 0 ? against.includes(prayerIndex(name)!) : !unstoppable(s);
 }
+
+/** Protection `name`, found on at a start, is the wrong one in `s`: in a dangerous stretch or under attack the style decides, not that it was on. */
+export const wrongOn = (name: string, s: BotWorldState): boolean =>
+    (wayPrayerAt(s) !== null || isAttacked(s)) && !shields(name, s);
+
+/** Another protection than `name` shows on: the server switched `name` off with it, whatever clicks on it were landing. */
+const replaced = (name: string, s: BotWorldState) =>
+    isProtection(name) &&
+    !prayerActive(s, prayerIndex(name)!) &&
+    FLICK_PRAYERS.some(p => prayerActive(s, prayerIndex(p)!));
 
 const upAgainst = (name: string, s: BotWorldState) => shields(name, s) && { shields: true as const };
 
@@ -206,6 +217,7 @@ export class OwedPrayers {
             if (o.kept || this.holds(o) || others.includes(o.name) || (replacing && isProtection(o.name))) return false;
             if ((o.shields || o.found) && shields(o.name, s)) return false;
             if (o.found && quiet && s.tick - o.attackedAt! < QUIET_TICKS) return false;
+            if (replaced(o.name, s)) return false;
             // Never clicked off, it is on, whatever the state shows of a flick still landing.
             return o.offs === 0 || (isOn(o, s) && since(o, s) >= (o.offs < QUICK_OFFS ? LAND_TICKS : SLOW_TICKS));
         });

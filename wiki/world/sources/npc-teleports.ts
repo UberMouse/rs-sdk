@@ -22,7 +22,8 @@ import { first, type Config } from './configs';
 import { constantInt, type Constant } from './constants';
 import type { CrossingDerivation, Miss, OffLand } from './crossing-misses';
 import { findsquareTiles, type TeleportCollision } from './dbrow-teleports';
-import { triggerConfigs, triggerKey } from './gate-scan';
+import { triggerConfigs } from './gate-curation';
+import { triggerKey } from './gate-types';
 import { isCoordLiteral } from './runescript';
 import type { Callable, Trigger } from './triggers';
 

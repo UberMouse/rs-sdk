@@ -54,6 +54,34 @@ describe('world', () => {
         ).toEqual([[0, 'Shrimps']]);
     });
 
+    test('pack fills the inventory by name, and refuses a name the game does not have', () => {
+        const { inventory } = world().pack({ Coins: 400, Swordfish: 2 }).build();
+        expect(inventory.map(i => [i.name, i.count, i.id])).toEqual([
+            ['Coins', 400, 995],
+            ['Swordfish', 1, 373],
+            ['Swordfish', 1, 373],
+        ]);
+        expect(inventory[1]!.optionsWithIndex).toEqual([{ text: 'Eat', opIndex: 1 }]);
+        expect(() => world().pack({ Swordfsh: 2 })).toThrow('the game has no item "Swordfsh"');
+    });
+
+    test('levels sets the skills named, and every other one with a rest', () => {
+        expect(
+            world()
+                .levels({ Magic: 60 })
+                .build()
+                .skills.map(k => k.name),
+        ).toEqual(['Magic']);
+        const all = new Map(
+            world()
+                .levels({ Magic: 60 }, 80)
+                .build()
+                .skills.map(k => [k.name, k]),
+        );
+        expect(all.get('Magic')).toMatchObject({ baseLevel: 60, experience: 66_193 });
+        expect(all.get('Runecraft')).toMatchObject({ baseLevel: 80 });
+    });
+
     test('inv takes an id and options for an item the save generator does not know', () => {
         const s = world()
             .inv('Mystery', 1, { id: 9999, options: [{ text: 'Poke', opIndex: 3 }] })

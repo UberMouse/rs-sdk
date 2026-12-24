@@ -3,12 +3,13 @@ import type { NearbyLoc } from '../../sdk/types';
 import { COOK_WAIT_TICKS, cook } from '../actions/cook';
 import { drop } from '../actions/drop';
 import { collisionPaths } from '../actions/paths';
-import { WALK_MAX_TICKS, timedOutAdvancing, walkTo } from '../actions/walk';
+import { timedOutAdvancing, walkTo } from '../actions/walk';
 import { type Op, log, scan, ticks } from '../core/op';
 import { AreaSchema, inArea, refuseArea, returnToAreaStep, WALK_TO_AREA_SILENT_TICKS } from '../lib/area';
 import { refuseSkillLevel } from '../lib/preflight';
+import { STATION_REACH, stationWalkTicks, walkUpTo } from '../lib/station';
 import { failStreak } from '../lib/streak';
-import { defineTask, stepBudgetTicks, type TaskContext } from '../lib/task';
+import { defineTask, type TaskContext } from '../lib/task';
 import { chebyshev, countItems, exactName } from '../lib/util';
 import { isInWilderness } from '../lib/wilderness';
 
@@ -52,14 +53,10 @@ const FOOD_LEVELS: Record<string, number | undefined> = {
 const SOURCE = /^(range|fire|fireplace|cooking pot)$/i;
 /** What cooking the foods above leaves behind when it burns. */
 const BURNT = /^burnt (fish|meat|chicken|lobster|swordfish|shark|sea turtle|manta ray)$/i;
-/** Within this many tiles of the source the client's own pathing reaches it; further, the task walks first. */
-const SOURCE_REACH = 2;
 const COOK_FAIL_LIMIT = 4;
 const STEP_TIMEOUT_MS = 120_000;
-/** The longest walk to a source: walkTo caps itself to the step's budget less the cook that follows it. */
-const SOURCE_WALK_TICKS = Math.min(WALK_MAX_TICKS, stepBudgetTicks(STEP_TIMEOUT_MS) - COOK_WAIT_TICKS);
 /** A cook streak's worstTicks: the longest attempt the watchdog sees nothing change in, a walk that never moves the bot, then a cook that does nothing. */
-const ATTEMPT_SILENT_TICKS = SOURCE_WALK_TICKS + COOK_WAIT_TICKS;
+const ATTEMPT_SILENT_TICKS = stationWalkTicks(STEP_TIMEOUT_MS, COOK_WAIT_TICKS) + COOK_WAIT_TICKS;
 const COOK_FAILS = failStreak({
     name: 'cookFails',
     limit: COOK_FAIL_LIMIT,
@@ -178,9 +175,9 @@ const tally = (ctx: Ctx) => `${ctx.counter('cooked').add(0)} cooked, ${ctx.count
  * source does not reach (the next loop approaches it), `{ fail }` when no retry can help, else `{ failure }` to count.
  */
 function* cookOnce(ctx: Ctx, source: NearbyLoc): Op<{ fail: string } | { failure: string } | 'again' | null> {
-    if (ctx.distanceTo(source.x, source.z) > SOURCE_REACH) {
-        const w = yield* walkTo(ctx, source.x, source.z, SOURCE_REACH, { reserveTicks: COOK_WAIT_TICKS });
-        if (!w.ok) return { failure: `Cannot reach ${source.name}: ${w.message}` };
+    if (ctx.distanceTo(source.x, source.z) > STATION_REACH) {
+        const walkFailed = yield* walkUpTo(ctx, source, COOK_WAIT_TICKS);
+        if (walkFailed) return { failure: `Cannot reach ${source.name}: ${walkFailed}` };
         const now = ctx.state().nearbyLocs.find(l => sameLoc(l, source));
         if (now?.reachable === false) return 'again';
     }

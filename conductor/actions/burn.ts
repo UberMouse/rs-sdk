@@ -1,9 +1,10 @@
 // Ported from sdk/actions.ts burnLogs @ 4c2069cc0
 import type { BotWorldState } from '../../sdk/types';
-import { type Op, send, wait } from '../core/op';
+import { type Op, wait } from '../core/op';
 import { findSkill, TICK_MS } from '../lib/util';
 import type { ActionContext, Failure } from './context';
-import { messageCursor, messageSince } from './messages';
+import { messageCursor, refusalSince } from './messages';
+import { trySend } from './send';
 
 /** bot.burnLogs's 30s wait for the fire, in ticks: a light retries until it catches. */
 export const BURN_WAIT_TICKS = Math.ceil(30_000 / TICK_MS);
@@ -13,7 +14,7 @@ const TINDERBOX = /^tinderbox$/i;
 const REFUSED = /can't light a fire|you need to move|can't do that here/i;
 const TOO_LOW = /need a firemaking level/i;
 
-export type BurnResult =
+type BurnResult =
     | { ok: true; xpGained: number }
     | Failure<'no-tinderbox' | 'no-logs' | 'cant-light-here' | 'level-too-low' | 'send-failed' | 'timeout'>;
 
@@ -36,24 +37,21 @@ export function* burn(ctx: ActionContext, logs: RegExp): Op<BurnResult> {
     if (!item) return { ok: false, reason: 'no-logs', message: 'No logs in inventory' };
     const xpBefore = xpOf(s);
     const cursor = messageCursor(s);
+    const refusal = (st: BotWorldState) =>
+        refusalSince(st, cursor, [
+            { reason: 'cant-light-here', pattern: REFUSED },
+            { reason: 'level-too-low', pattern: TOO_LOW },
+        ]);
 
-    const sent = yield* send({
+    const sent = yield* trySend({
         type: 'useItemOnItem',
         sourceSlot: tinderbox.slot,
         targetSlot: item.slot,
         reason: `light ${item.name}`,
     });
-    if (!sent.success) return { ok: false, reason: 'send-failed', message: sent.message };
-    const w = yield* wait(
-        `light ${item.name}`,
-        st => xpOf(st) > xpBefore || !!messageSince(st, cursor, REFUSED) || !!messageSince(st, cursor, TOO_LOW),
-        BURN_WAIT_TICKS,
-    );
+    if (!sent.ok) return sent;
+    const w = yield* wait(`light ${item.name}`, st => xpOf(st) > xpBefore || !!refusal(st), BURN_WAIT_TICKS);
     const xpGained = xpOf(w.state) - xpBefore;
     if (xpGained > 0) return { ok: true, xpGained };
-    const refused = messageSince(w.state, cursor, REFUSED);
-    if (refused) return { ok: false, reason: 'cant-light-here', message: refused };
-    const tooLow = messageSince(w.state, cursor, TOO_LOW);
-    if (tooLow) return { ok: false, reason: 'level-too-low', message: tooLow };
-    return { ok: false, reason: 'timeout', message: 'Timed out waiting for fire' };
+    return refusal(w.state) ?? { ok: false, reason: 'timeout', message: 'Timed out waiting for fire' };
 }

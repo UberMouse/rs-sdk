@@ -4,12 +4,12 @@ import { describe, expect, test } from 'bun:test';
 import { OP_ALONE } from '../../actions/context';
 import type { BotAction, BotWorldState } from '../../../sdk/types';
 import { LEAVE_ATTEMPT_TICKS } from '../../actions/course';
-import { GATE_OUT_TICKS, walkTo, type WalkResult } from '../../actions/walk';
+import { GATE_OUT_TICKS, walkTo } from '../../actions/walk';
 import { type Effect, TimelineDriver } from '../../core/drivers/timeline';
-import { interpret } from '../../core/interpret';
 import { fakePaths } from '../paths';
 import { walking } from '../react';
 import { world } from '../world';
+import { returned } from './harness';
 
 /** The Stronghold's fence in the test world: everything north of the gate row z 3385, within the flood's box. */
 const fenced = (x: number, z: number) => z >= 3385 && z <= 3500 && x >= 2400 && x <= 2500;
@@ -71,12 +71,11 @@ async function walk(
         stepTicksLeft: () =>
             opts.stepBudget === undefined ? undefined : startTick + opts.stepBudget - driver.state().tick,
     };
-    const run = await interpret(walkTo(ctx, to.x, to.z, 3), { driver });
-    if (run.kind !== 'returned') throw new Error(`walk did not return: ${JSON.stringify(run)}`);
+    const result = await returned(walkTo(ctx, to.x, to.z, 3), driver);
     const sends = driver.commands.flatMap(c => (c.type === 'send' ? [c.action] : []));
     const names = sends.map(a => (a.type === 'interactLoc' ? a.reason : `${a.type}`));
     const p = driver.state().player!;
-    return { result: run.value as WalkResult, sends, names, paths, at: { x: p.worldX, z: p.worldZ, level: p.level } };
+    return { result, sends, names, paths, at: { x: p.worldX, z: p.worldZ, level: p.level } };
 }
 
 describe('walkTo off an agility course section', () => {

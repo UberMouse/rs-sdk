@@ -9,7 +9,7 @@ import { EXCALIBUR } from '@conductor/plans/lib/named';
 import { inZanaris } from '@conductor/lib/slayer/rules';
 import { isInWilderness } from '@conductor/lib/wilderness';
 import { begun, box, byRimmington, onKaramja } from '@conductor/plans/lib/view';
-import { inEntranaBounds } from '@conductor/tasks/crafting';
+import { inEntranaBounds } from '@conductor/tasks/crafting/glass';
 
 /** The ships' decks a ferry lands on, by the tile of the gangplank ashore. */
 export const DECKS = [

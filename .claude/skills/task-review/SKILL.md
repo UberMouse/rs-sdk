@@ -175,5 +175,5 @@ feat(tasks): <what the task does now>      (or fix(tasks): / refactor(tasks):)
 - review: <problem and fix, in prose, one bullet per fixed finding>
 ```
 
-Append a journal line `{ at, kind: "review", task, rounds, found, fixed, deferred, dropped,
-commit }` and clear the `script-approval` gate.
+`tools/land.ts` writes the `review` journal line from its `--field` values; a commit landed another way gets one by hand
+(`tools/journal.ts`). Then clear the `script-approval` gate.

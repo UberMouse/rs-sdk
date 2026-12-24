@@ -1,12 +1,12 @@
-// A save (tools/lib/saves.ts) as the world state and plan view a route's predicates read, so a leg's `until`, `requires`
+// A save (tools/lib/save-file.ts) as the world state and plan view a route's predicates read, so a leg's `until`, `requires`
 // and preps can be asked of a save file with no server: what `load.ts <save> --check` of the route would say, bank known.
 import type { BotWorldState, InventoryItem, SkillState } from '../../../sdk/types';
 import { bankName } from '../../lib/items';
 import { configId, configName, objInfo } from '../../lib/packs';
 import type { PlanView } from '../../lib/plan';
 import { type QuestProgress, QUESTS } from '../../lib/quests';
-import { routeView } from '../../lib/route';
-import { decodeSave, type SaveItem, saveProgress } from './saves';
+import { routeView } from '../../lib/route-view';
+import { decodeSave, type SaveItem, saveProgress } from './save-file';
 
 /** The tab colours lib/quests.ts colourProgress reads. */
 const COLOUR: Record<QuestProgress, number> = { none: 0xf80000, started: 0xf8f800, done: 0x00f800 };

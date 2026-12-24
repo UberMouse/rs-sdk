@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { classifier } from '../classify';
+import { classification } from '../classify';
 import { readDbrows } from '../sources/dbrows';
 import { readCourses } from '../sources/courses';
 import { readCallables, readTriggers } from '../sources/triggers';
@@ -9,14 +9,14 @@ const locConfigs = realConfigs('loc');
 const npcConfigs = realConfigs('npc');
 const triggers = readTriggers();
 const callables = readCallables();
-const c = classifier({
+const c = classification({
     locConfigs,
     npcConfigs,
     dbrows: readDbrows(),
     triggers,
     callables,
     courses: readCourses(triggers, callables),
-});
+}).classify;
 
 describe('classifier on the real game data', () => {
     test('banks: booths, chests and bankers, but not a closed or unscripted booth', () => {

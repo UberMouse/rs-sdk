@@ -2,7 +2,7 @@
 // and the fire one takes runes.
 import { describe, expect, test } from 'bun:test';
 import { type PlanView, staticParams } from '../../lib/plan';
-import { routeView } from '../../lib/route';
+import { routeView } from '../../lib/route-view';
 import { xpForLevel } from '../../lib/xp';
 import { YEW_BOWS } from '../../plans/lib/ironman';
 import air from '../../plans/zaff-air';

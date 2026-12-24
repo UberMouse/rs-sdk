@@ -1,7 +1,7 @@
 // Draynor bank (stash tools/logs) -> gnome course to 52 -> Edgeville, bank food -> Wilderness course to 99,
 // then walk back out to Edgeville. A bot already at 52 or more (a quest XP pick) goes straight to the Wilderness.
 import { fishHealing, foodOf, PLAIN_FOOD } from '@conductor/lib/food';
-import { WILDERNESS } from '@conductor/actions/course';
+import { WILDERNESS } from '@conductor/actions/courses';
 import { TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { LOW_HP_FRACTION } from '@conductor/lib/threat';
 import { isInWilderness } from '@conductor/lib/wilderness';

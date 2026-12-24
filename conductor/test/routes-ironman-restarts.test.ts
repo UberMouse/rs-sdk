@@ -8,16 +8,10 @@ import { type ItemSpec, pattern } from '../lib/intents';
 import type { Phase, PlanDef, PlanNeed, PlanView, Predicate } from '../lib/plan';
 import { predicateCalls } from '../lib/predicate-reads';
 import { coinsMissing } from '../lib/purse';
-import {
-    COINS_PREP,
-    type Leg,
-    type LegRun,
-    type LegSpec,
-    nextLeg,
-    pursePlanned,
-    runRoute,
-    taskLegPlan,
-} from '../lib/route';
+import { COINS_PREP, type Leg, type LegSpec, taskLegPlan } from '../lib/route';
+import { pursePlanned } from '../lib/route-coins';
+import { type LegRun, runRoute } from '../lib/route-run';
+import { nextLeg } from '../lib/route-start';
 import { needsLost } from '../lib/route-needs';
 import { loadRoute, loadRoutePlans } from '../lib/run-cli';
 import { FROM_A_MAN, nearestMan } from '../plans/leg-coins';
@@ -120,6 +114,8 @@ const RESTARTS: Record<string, string> = {
     'priest-in-peril -> over': "only Drezel's last talk is left, which nature-spirit's own talk stands in for",
     'opening-coins -> over': 'only check-bank is left',
     'buy-dragon-dagger -> over': 'only wield-dagger is left, and the legs that fight wear it themselves',
+    'bone-yard-prayer -> ghast-prayer':
+        'the recorded run has its Druid pouch and sickle: the ghasts do the rest of Prayer now',
     'magic-smithing-99 -> over': 'three platebodies are left unalched: 1,008 coins',
     'power-amulet/rune-kit again': 'the runes are in use on the wool and bar trip: one bank visit',
 };

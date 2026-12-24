@@ -9,19 +9,14 @@ import { join } from 'node:path';
 import { NO_BANK_REACHED } from '../lib/banks';
 import type { PlanResult, PlanView } from '../lib/plan';
 import { LEFT_MS, restockBook } from '../lib/restock';
-import {
-    type Leg,
-    type LegFailure,
-    type LegRun,
-    type LegSpec,
-    type RouteResult,
-    runRoute,
-    taskLegPlan,
-} from '../lib/route';
+import { type LegFailure } from '../lib/leg-failures';
+import { type Leg, type LegSpec, taskLegPlan } from '../lib/route';
+import { type RouteResult } from '../lib/route-result';
+import { type LegRun, runRoute } from '../lib/route-run';
 import { loadRoute, loadRoutePlans } from '../lib/run-cli';
 import { xpForLevel } from '../lib/xp';
 import { TAKEN_OVER } from '../tools/plan-view/splits';
-import { inEntranaBounds } from '../tasks/crafting';
+import { inEntranaBounds } from '../tasks/crafting/glass';
 import { stranded } from '../plans/lib/way-out';
 import { withBareShops } from './bare-shops';
 import { consume, walking } from './react';
@@ -269,6 +264,7 @@ const OVER: Record<string, string> = {
     'priest-in-peril': "only Drezel's last talk is left, which nature-spirit's own talk stands in for",
     'opening-coins': 'only check-bank is left',
     'buy-dragon-dagger': 'only wield-dagger is left, and the legs that fight wear it themselves',
+    'bone-yard-prayer': 'the recorded run has its Druid pouch and sickle: the ghasts do the rest of Prayer now',
     'magic-smithing-99': 'three platebodies are left unalched: 1,008 coins',
 };
 

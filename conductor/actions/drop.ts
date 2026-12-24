@@ -12,7 +12,7 @@ export const DROPS_PER_TICK = PACKETS_A_TICK;
 /** Ticks a sent drop may go unobserved before its slot is sent again: above the two ticks a drop can take to show. */
 export const DROP_RESEND_TICKS = 4;
 
-export type DropResult =
+type DropResult =
     | { ok: true; slotsDropped: number; dialogOpened?: true }
     | (Failure<'invalid-amount' | 'no-item' | 'send-failed' | 'timeout' | 'too-few'> & { slotsDropped: number });
 

@@ -1,3 +1,5 @@
+import type { LogEvent } from '../../lib/run-logs';
+import { STALL_MS } from '../../lib/run-signals';
 import { describe, expect, test } from 'bun:test';
 import {
     BASE_TICK_MS,
@@ -21,7 +23,7 @@ import { definePlan, phase } from '../../lib/plan';
 import waitTask from '../../tasks/wait';
 import { simulate, simulatePlan } from '../simulate';
 import { checkStops, formatStop, parseStop } from '../../lib/stop';
-import { check, STALL_MS, type LogEvent } from '../../lib/run-watchdog';
+import { check } from '../../lib/run-watchdog';
 import { world } from '../world';
 
 /**

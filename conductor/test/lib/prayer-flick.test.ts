@@ -462,8 +462,8 @@ describe('flickInFlight', () => {
         const g = prayerFlickGuard('Protect from Melee', key);
         expect(flickInFlight(key, 5)).toBe(false);
         fire(g, withPrayer(4));
-        expect([4, 5, 6, 7].map(t => flickInFlight(key, t))).toEqual([true, true, false, false]);
-        expect(FLICK_SETTLE_TICKS).toBe(2);
+        expect([4, 5, 6, 7].map(t => flickInFlight(key, t))).toEqual([true, true, true, false]);
+        expect(FLICK_SETTLE_TICKS).toBe(3);
     });
 
     test('counts from the last click when a tick starts between the off and the on', () => {
@@ -477,7 +477,13 @@ describe('flickInFlight', () => {
             return c.type === 'wait' ? { kind: 'timeout', state: now } : { success: true, message: 'ok' };
         };
         for (let r = op.next(); !r.done; r = op.next(reply(r.value)));
-        expect([153, 154, 155].map(t => flickInFlight(key, t))).toEqual([true, true, false]);
+        expect([153, 154, 155, 156].map(t => flickInFlight(key, t))).toEqual([true, true, true, false]);
+    });
+
+    test('is asked of one prayer: one the last flick did not click has none landing', () => {
+        const key = {};
+        fire(prayerFlickGuard(['Protect from Melee', 'Ultimate Strength'], key), withPrayers(4, [MELEE]));
+        expect([MELEE, ULTIMATE].map(i => flickInFlight(key, 5, i))).toEqual([true, false]);
     });
 
     test('a new guard under the same key starts with no click in flight', () => {

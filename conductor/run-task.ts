@@ -4,7 +4,6 @@
 //   bun conductor/run-task.ts <bot> <task> [--params '<json>'] [--until <stop>]... [--takeover]
 //   bun conductor/run-task.ts <bot> --plan <file> [--until <stop>]... [--takeover]
 //   bun conductor/run-task.ts <bot> --route <file|name> [--until ticks:<n>]... [--from <leg>] [--check] [--any-client] [--any-gateway] [--any-xp-rate] [--takeover]
-//       [--shadow --journal <abs path>]   (the shadow lookahead's one-leg run: tools/shadow.ts)
 //   any form also takes --objective <title> --journal <abs path> (together): when the run ends, run-task
 //   appends its journal line itself (kind run; nothing for a run that never opened a log)
 //
@@ -26,11 +25,12 @@
 // phase is a task run with its own log and recording, as above.
 // A route (lib/route.ts, conductor/docs/route-runner-design.md) runs its legs as plans, one after the
 // other, in one controller connection: each leg ends with a `LEG <json>` line (and its journal line),
-// the last line is the route's RESULT (lib/route.ts RouteResult). Exit 0 only when every leg ended done
+// the last line is the route's RESULT (lib/route-result.ts RouteResult). Exit 0 only when every leg ended done
 // or was skipped. `--check` reads the state in observe mode and reports what each leg's plan gates on.
 // First, so a fast stack's clock is set before anything reads the time.
 // oxlint-disable-next-line import/no-unassigned-import -- run for its effect
 import './local/clock/run';
+import { clock } from './lib/run-logs';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type BotSDK, deriveGatewayUrl } from '../sdk/index';
@@ -96,29 +96,24 @@ import { ironmanWatch, readIronmanStatus } from './lib/ironman-status';
 import { auditPurchases } from './lib/shop-audit';
 import { openShopLedger, shopLedgerPath } from './lib/shop-ledger';
 import { xpRateWatch } from './lib/xp-rate';
-import { clock } from './lib/run-watchdog';
 import { exposedBy } from './lib/exposure';
 import { closeWhenSilent, legMayLogOut, routeEndLeaves, settleCut, signalEpilogue } from './lib/leaving';
 import { newPlanLegHandles, type PlanLegHandles, runPlanLeg } from './lib/plan-leg';
+import { rowName, repeatFailureBlock } from './lib/leg-failures';
+import { type LegSpec, type RouteDef } from './lib/route';
+import { routeCheck } from './lib/route-check';
 import {
-    type LegResult,
-    type LegRun,
-    type LegSpec,
     RESUME,
-    rowName,
-    type RouteDef,
     type RouteLegRow,
     type RouteResult,
     type RouteStatusUpdate,
-    routeCheck,
     routeEndStatus,
-    repeatFailureBlock,
     repeatRefusal,
-    routeReadsBank,
-    routeView,
-    runRoute,
     startRefusal,
-} from './lib/route';
+} from './lib/route-result';
+import { type LegRun, runRoute } from './lib/route-run';
+import { routeReadsBank } from './lib/route-start';
+import { routeView } from './lib/route-view';
 import { shortNeeds } from './lib/plan/kit';
 import { attackers } from './lib/interrupts';
 import { bankOpenStopped, newAccountBank, openRouteBank, type RouteBankOpen } from './lib/route-bank';
@@ -131,7 +126,6 @@ import {
     sharedCode,
 } from './lib/route-failures';
 import { routeStatusPath, writeRouteStatus } from './lib/route-status';
-import { sampleStateAge } from './lib/shadow';
 import { clientPairsPrayers } from './tools/lib/client';
 import { takeBeforeSave } from './tools/lib/leg-saves';
 import { appendRouteEnd } from './lib/runs';
@@ -1103,21 +1097,13 @@ async function runRouteJob(sdk: BotSDK, r: RouteRun, rate: TickRateSource, safe:
     const routeRunId = `${fileStamp()}-route-${r.def.name}`;
     /** `--go-on` plays on after a death: the last leg run's. */
     let died = false;
-    const legRun = async (lr: LegRun): Promise<LegResult> => {
+    const legRun = async (lr: LegRun): Promise<PlanResult> => {
         // Right after a respawn the death message is still of this tick and the combat flag still up: a run started then
         // ends `died` at once, a second death that never was. An unreadable state is the run's to report.
         if (died) await sdk.waitForTicks(RESPAWN_SETTLE_TICKS).catch(() => {});
-        // a shadow's finding is trusted only when its client kept up (lib/shadow.ts trusted)
-        const lag = args.shadow ? sampleStateAge(sdk, () => rate.get()?.tickMs) : null;
-        let stateAgeP95: number | undefined;
-        let result: PlanResult;
-        try {
-            result = await runLegPlan(lr);
-        } finally {
-            stateAgeP95 = lag?.stop();
-        }
+        const result = await runLegPlan(lr);
         died = !!args.goOn && (result.code === 'died' || result.epilogue?.ended === 'died');
-        return stateAgeP95 === undefined ? result : { ...result, stateAgeP95 };
+        return result;
     };
     const runLegPlan = async (lr: LegRun): Promise<PlanResult> => {
         const handles = newPlanLegHandles();
@@ -1223,14 +1209,11 @@ async function runRouteJob(sdk: BotSDK, r: RouteRun, rate: TickRateSource, safe:
             },
             failures,
             fingerprintOf,
-            // a shadow plays a copy of the account
-            ...(!args.shadow &&
-                !args.notIronman && {
-                    ironman: ironmanWatch({ read: () => readIronmanStatus(env.webOrigin, env.username), warn }),
-                }),
+            ...(!args.notIronman && {
+                ironman: ironmanWatch({ read: () => readIronmanStatus(env.webOrigin, env.username), warn }),
+            }),
             xpRate,
             ...(args.retry && { retry: true }),
-            ...(args.shadow && { shadow: true }),
             ...(restocks && {
                 goOn: {
                     ...(deaths && { deaths }),
@@ -1240,7 +1223,7 @@ async function runRouteJob(sdk: BotSDK, r: RouteRun, rate: TickRateSource, safe:
                     reload: specs => takeReload(reloadFile(botName), deaths) ?? changedPlan(specs, r.plans),
                 },
             }),
-            // the account's save at each leg boundary, for the shadow and a runner to restart the leg from. A server
+            // the account's save at each leg boundary, for a runner to restart the leg from. A server
             // elsewhere gives none: asked, it would hold the first leg up for the request's whole timeout.
             ...(isLocalServer(env.server) && {
                 saveBefore: async (leg: string, index: number) => {

@@ -45,7 +45,7 @@ export const ALTARS = {
         ruins: { x: 3052, z: 3444 },
     },
 } as const;
-export type AltarName = keyof typeof ALTARS;
+type AltarName = keyof typeof ALTARS;
 
 /** The bot stands in the 64x64 map square (sx, 75), the altar temples' and essence mine's row. */
 export const inTempleSquare = (s: BotWorldState, sx: number): boolean =>

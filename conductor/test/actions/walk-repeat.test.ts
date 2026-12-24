@@ -5,11 +5,11 @@ import { OP_ALONE } from '../../actions/context';
 import type { BotAction, BotWorldState } from '../../../sdk/types';
 import { HOP_REPEAT_LIMIT, type WalkResult, walkTo } from '../../actions/walk';
 import { type Effect, TimelineDriver } from '../../core/drivers/timeline';
-import { interpret } from '../../core/interpret';
 import { onlyConnectors, straightPaths } from '../paths';
 import { walking } from '../react';
 import { castle, floorLocs, LANDING } from '../stairs';
 import { world } from '../world';
+import { returned } from './harness';
 
 type React = (a: BotAction, s: BotWorldState) => Effect | undefined;
 const ground = (): BotWorldState => ({
@@ -40,9 +40,8 @@ async function walk(react: React, walks = 1) {
     const ctx = { ...OP_ALONE, state: () => driver.state(), pathfinder: straightPaths(), walkWorld: onlyConnectors() };
     const results: WalkResult[] = [];
     for (let i = 0; i < walks; i++) {
-        const run = await interpret(walkTo(ctx, 3207, 3212, 1, { level: 1 }), { driver });
-        if (run.kind !== 'returned') throw new Error(`walk did not return: ${JSON.stringify(run)}`);
-        results.push(run.value as WalkResult);
+        const result = await returned(walkTo(ctx, 3207, 3212, 1, { level: 1 }), driver);
+        results.push(result);
     }
     const climbs = driver.commands.filter(c => c.type === 'send' && c.action.type === 'interactLoc').length;
     return { results, climbs };

@@ -7,7 +7,7 @@ import { KNIGHT_AREA } from '../../plans/lib/knights';
 import opening, { OPENING_COINS } from '../../plans/knight-coins-opening';
 import defaultPlan, { IRONMAN_COINS, knightCoins } from '../../plans/knight-coins';
 import rcPlan, { rcCoins } from '../../plans/knight-coins-rc';
-import { routeView } from '../../lib/route';
+import { routeView } from '../../lib/route-view';
 import { world } from '../world';
 
 const view = (o: { bank?: number; coins?: number; food?: number; x?: number }): PlanView =>

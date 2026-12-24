@@ -7,7 +7,7 @@ import { timedOutAdvancing, WALK_MAX_TICKS, walkTo } from '../actions/walk';
 import { log, type Op } from '../core/op';
 import type { Step, TaskContext } from './task';
 import { chebyshev, distance } from './util';
-import { assertWindowCovers, failStreakTicks } from './watchdog';
+import { assertWindowCovers, failStreakTicks } from './stuck-window';
 import { squareReachesWilderness } from './wilderness';
 
 /** Radius floor: the walk tolerance is radius - 1, so a smaller area could never be reached. */

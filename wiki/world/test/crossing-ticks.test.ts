@@ -1,4 +1,4 @@
-// What a scripted crossing takes when it succeeds and what its fall costs (sources/gate-scan.ts bound runs, written
+// What a scripted crossing takes when it succeeds and what its fall costs (sources/gate-walker.ts bound runs, written
 // by sources/gate-landings.ts): the ticks of the move's delays, a forced walk one tick a tile, a delay the stand's
 // distance sets, a loc_find that moves the active loc on, and a fall's hitpoints-linear hit, worked at 52 and 99.
 // The script copies the shapes of skill_agility/scripts/agility.rs2's procs and of gnome_course.rs2 and
@@ -10,7 +10,8 @@ import type { ConnectorCollision } from '../sources/connectors';
 import { parseConfigs } from '../sources/configs';
 import { collectConstants } from '../sources/constants';
 import { deriveGateLandings, deriveScriptedMoves } from '../sources/gate-landings';
-import { scanGates, scanTrigger, type GateScanInput } from '../sources/gate-scan';
+import { scanGates, scanTrigger } from '../sources/gate-scan';
+import type { GateScanInput } from '../sources/gate-types';
 import { coordTile } from '../sources/runescript';
 import { parseCallables, parseTriggers } from '../sources/triggers';
 import type { Gate, Tile } from '../types';

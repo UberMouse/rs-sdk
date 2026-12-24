@@ -9,7 +9,7 @@ import { npcMaxHit } from './combat-data';
 import { PRAYER_LAND_TICKS, protectionAgainst, threats } from './epilogue';
 import { findFood, isAttacked, lowForAttackers, type TaskGuard } from './interrupts';
 import { wayPrayerAt } from './way';
-import { fightTarget, FLICK_PRAYERS, FLICK_SETTLE_TICKS, flickInFlight, prayerFlickGuard } from './prayer-flick';
+import { fightTarget, FLICK_PRAYERS, flickInFlight, prayerFlickGuard } from './prayer-flick';
 
 /** An attacker that cannot hit this hard is not worth the ticks a prayer's switching off costs. */
 export const PROTECT_FROM_HIT = 5;
@@ -111,8 +111,11 @@ export function settleProtection(
         left,
         *off(ctx, keepDialog) {
             if (ours.size === 0) return;
-            const now = ctx.state().tick;
-            if (flickInFlight(key, now) || now - sentAt < FLICK_SETTLE_TICKS) yield* ticks(FLICK_SETTLE_TICKS);
+            for (let n = 0; n < PRAYER_LAND_TICKS; n++) {
+                const { tick } = ctx.state();
+                if (tick - sentAt >= PRAYER_LAND_TICKS && !flickInFlight(key, tick)) break;
+                yield* ticks(1);
+            }
             for (const name of left(ctx.state())) {
                 if (held && prayerIndex(name) === wayPrayerAt(ctx.state())) continue;
                 if (keepDialog && ctx.state().dialog.isOpen) {

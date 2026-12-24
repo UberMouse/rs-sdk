@@ -27,7 +27,7 @@ const STILL_LIMIT = 3;
 const TICKS_PER_TILE = 1;
 const BASE_TICKS = 20;
 
-export type RunHopsResult = { ok: true; state: BotWorldState } | Failure<'stuck' | 'timeout' | 'no-player'>;
+type RunHopsResult = { ok: true; state: BotWorldState } | Failure<'stuck' | 'timeout' | 'no-player'>;
 
 const at = (s: BotWorldState): Tile | null => (s.player ? { x: s.player.worldX, z: s.player.worldZ } : null);
 

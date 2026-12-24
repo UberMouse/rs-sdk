@@ -5,11 +5,18 @@ import { TimelineDriver, type TimelineOptions } from '../../core/drivers/timelin
 import { type Guard, interpret } from '../../core/interpret';
 import type { Op } from '../../core/op';
 
-export interface OpRun<T> {
+interface OpRun<T> {
     result: T;
     driver: TimelineDriver;
     /** Every action sent, in order. */
     sends: BotAction[];
+}
+
+/** What `op` returns on `driver`; fails the test if it does not return. */
+export async function returned<T>(op: Op<T>, driver: TimelineDriver, guards?: Guard[]): Promise<T> {
+    const r = await interpret(op, { driver, guards });
+    if (r.kind !== 'returned') throw new Error(`op did not return: ${JSON.stringify(r)}`);
+    return r.value;
 }
 
 /** Runs the op `make` builds on `states`, with `guards` on; fails the test if it does not return. */
@@ -19,10 +26,9 @@ export async function runOp<T>(
     opts: TimelineOptions & { guards?: Guard[] } = {},
 ): Promise<OpRun<T>> {
     const driver = new TimelineDriver(states, opts);
-    const r = await interpret(make(driver), { driver, guards: opts.guards });
-    if (r.kind !== 'returned') throw new Error(`op did not return: ${JSON.stringify(r)}`);
+    const result = await returned(make(driver), driver, opts.guards);
     return {
-        result: r.value,
+        result,
         driver,
         sends: driver.commands.flatMap(c => (c.type === 'send' ? [c.action] : [])),
     };

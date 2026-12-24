@@ -17,7 +17,7 @@ export const FLOOR_MIN_PCT = 70;
 /** A run shorter than this many game ticks (20 game minutes) is too short to rate: the first cycle's start-up dominates. */
 export const FLOOR_MIN_TICKS = 3000;
 
-export interface FloorCheck {
+interface FloorCheck {
     method: string;
     skill: string;
     /** The run's XP/h in the method's skill, over its game ticks. */

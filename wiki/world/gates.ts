@@ -10,7 +10,7 @@
 import { GATE_LIST } from './gate-list';
 import type { DbrowTeleport } from './sources/dbrow-teleports';
 import type { CuratedCrossing } from './sources/curated-crossings';
-import type { CuratedGate } from './sources/gate-scan';
+import type { CuratedGate } from './sources/gate-curation';
 import type { LoadoutProc } from './sources/loadout';
 import type { NpcTeleport } from './sources/npc-teleports';
 import type { QuestOverride } from './sources/quests';
@@ -545,7 +545,7 @@ export const TRANSPORTS_OUT_OF_SCOPE: readonly { script: string; what: string; r
 /**
  * A loc config whose op script refuses a player without `requires` (one set, in requirements.ts's forms): a
  * site of its locs needs it to be used, on top of the walk there. The build adds it to the site's reach sets
- * (build.ts addReach) and fails on a config no feature is placed as.
+ * (build-world.ts addReach) and fails on a config no feature is placed as.
  */
 export interface UseGate {
     config: string;

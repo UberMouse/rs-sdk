@@ -10,7 +10,16 @@ const SCRIPT = join(TOOLS, 'onetest.sh');
 const root = mkdtempSync(join(tmpdir(), 'onetest-'));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 
-/** The PATH without kx-build-slot, and with an awk that says memory is short: one command at a time. */
+/** The memory the script sees; short of it unless a test says otherwise: one command at a time. */
+const machine = (at: string, availableMb: number): string => {
+    mkdirSync(at, { recursive: true });
+    writeFileSync(join(at, 'meminfo'), `MemTotal: 34000000 kB\nMemAvailable: ${availableMb * 1024} kB\n`);
+    writeFileSync(join(at, 'stat'), 'cpu  1 1 1 1000000 1 1 1\n');
+    return at;
+};
+const SHORT = machine(join(root, 'short'), 1000);
+
+/** The PATH without kx-build-slot, and with the awk that older copies of the script ask for the memory. */
 const bin = join(root, 'bin');
 mkdirSync(bin);
 writeFileSync(join(bin, 'awk'), `#!${Bun.which('bash')}\necho 1000\n`, { mode: 0o755 });
@@ -22,7 +31,13 @@ beforeEach(() => {
     dir = join(root, `run-${n++}`);
     mkdirSync(dir);
 });
-const env = (more: Record<string, string> = {}) => ({ HOME: process.env.HOME!, PATH, XDG_RUNTIME_DIR: dir, ...more });
+const env = (more: Record<string, string> = {}) => ({
+    HOME: process.env.HOME!,
+    PATH,
+    XDG_RUNTIME_DIR: dir,
+    RS_ONETEST_PROC: SHORT,
+    ...more,
+});
 const start = (command: string[], more?: Record<string, string>) =>
     Bun.spawn(command, { env: env(more), stdout: 'pipe', stderr: 'pipe' });
 const queue = (label: string, command: string, more?: Record<string, string>) =>
@@ -128,6 +143,113 @@ describe('onetest.sh', () => {
         expect(log()).toEqual(['holder', 'first', 'a', 'b']);
         expect(tickets()).toEqual([]);
     }, 20_000);
+});
+
+/** Runs until the test writes `go-<name>`. */
+const busy = (name: string, more: Record<string, string>, script = SCRIPT) =>
+    start(
+        [
+            script,
+            name,
+            'bash',
+            '-c',
+            `echo ${name} >>${dir}/log; while [ -d ${dir} ] && [ ! -e ${dir}/go-${name} ]; do sleep 0.05; done`,
+        ],
+        more,
+    );
+const go = (name: string) => writeFileSync(join(dir, `go-${name}`), '');
+/** Says that so many cores were idle for the last 15 seconds. */
+const idle = (cores: number) =>
+    writeFileSync(join(dir, 'rs-onetest/cpu'), `${(Date.now() - 15_000) * 1000} ${1_000_000 - (cores + 0.5) * 1500}\n`);
+
+const end = async (runs: Record<string, Bun.Subprocess>) => {
+    for (const name in runs) go(name);
+    for (const run of Object.values(runs)) expect(await run.exited).toBe(0);
+    expect(tickets()).toEqual([]);
+    expect(readdirSync(join(dir, 'rs-onetest/beside'))).toEqual([]);
+};
+
+describe('beside the queue', () => {
+    test('a job starts at once when its need leaves 3 GB, whoever waits before it; a bigger one waits', async () => {
+        const held = await holder();
+        idle(16);
+        const RS_ONETEST_PROC = machine(join(dir, 'proc'), 5000);
+        const big = busy('big', { RS_ONETEST_PROC, ONETEST_NEED: '2100' });
+        await until('the big one waits', () => tickets().length === 1);
+        const small = busy('small', { RS_ONETEST_PROC, ONETEST_NEED: '1200' });
+        await until('the small one runs', () => log().includes('small'));
+        // 5000 less the 1200 that the first has not taken yet: 900 more do not fit
+        const second = busy('second', { RS_ONETEST_PROC, ONETEST_NEED: '900' });
+        const third = busy('third', { RS_ONETEST_PROC, ONETEST_NEED: '700' });
+        await until('the third one runs', () => log().includes('third'));
+        await Bun.sleep(1_500);
+        expect(log()).toEqual(['holder', 'small', 'third']);
+        held.go();
+        expect(await held.run.exited).toBe(0);
+        await end({ big, small, second, third });
+    }, 20_000);
+
+    test('a second one only with 3 cores idle, each one just started taken off; never more than four', async () => {
+        const held = await holder();
+        const more = { RS_ONETEST_PROC: machine(join(dir, 'proc'), 30_000), ONETEST_NEED: '500' };
+        idle(3);
+        const runs: Record<string, Bun.Subprocess> = { a: busy('a', more) };
+        await until('one runs', () => log().includes('a'));
+        for (const name of ['b', 'c', 'd', 'e']) runs[name] = busy(name, more);
+        await until('the others wait', () => tickets().length === 4);
+        await Bun.sleep(1_500);
+        expect(log()).toEqual(['holder', 'a']);
+        idle(4);
+        await until('one more runs', () => log().length === 3);
+        await Bun.sleep(1_500);
+        expect(log().length).toBe(3);
+        idle(16);
+        await until('two more run', () => log().length === 5);
+        await Bun.sleep(1_500);
+        expect(log().length).toBe(5);
+        held.go();
+        expect(await held.run.exited).toBe(0);
+        await end(runs);
+    }, 20_000);
+
+    test('a job that was killed gives its room back', async () => {
+        const held = await holder();
+        const more = { RS_ONETEST_PROC: machine(join(dir, 'proc'), 4000), ONETEST_NEED: '1000' };
+        const dead = busy('dead', more);
+        await until('it runs', () => log().includes('dead'));
+        dead.kill('SIGKILL');
+        const next = busy('next', more);
+        await until('the next one runs', () => log().includes('next'));
+        go('dead');
+        held.go();
+        expect(await held.run.exited).toBe(0);
+        await end({ next });
+    }, 20_000);
+
+    test('older copies of the script stand in the same queue: each keeps its place and its lock', async () => {
+        const before = Bun.spawnSync(['git', 'show', '5b80ddec4:conductor/tools/onetest.sh'], { cwd: TOOLS });
+        if (before.exitCode !== 0) throw new Error('the copy of 5b80ddec4 is not in this repository');
+        const old = join(dir, 'old.sh');
+        writeFileSync(old, before.stdout, { mode: 0o755 });
+        // an old one holds the queue; a new one waits, with an old one behind it, and goes first
+        const oldRun = busy('old', {}, old);
+        await until('the old one runs', () => log().includes('old'));
+        const waits = busy('new', {});
+        await until('the new one waits', () => tickets().length === 1);
+        const oldNext = busy('oldNext', {}, old);
+        await until('the next old one waits', () => tickets().length === 2);
+        // a new one that runs beside the queue takes nobody's place
+        const beside = busy('beside', { RS_ONETEST_PROC: machine(join(dir, 'proc'), 5000), ONETEST_NEED: '1000' });
+        await until('it runs beside', () => log().includes('beside'));
+        expect(log()).toEqual(['old', 'beside']);
+        go('old');
+        await until('the new one runs', () => log().includes('new'));
+        await Bun.sleep(1_500);
+        expect(log()).toEqual(['old', 'beside', 'new']);
+        go('new');
+        await until('the next old one runs', () => log().includes('oldNext'));
+        await end({ oldRun, waits, oldNext, beside });
+    }, 30_000);
 });
 
 /** A command that waits its turn by itself. */

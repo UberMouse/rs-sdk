@@ -11,6 +11,7 @@
 // The tower ladder (2566,3242) goes down to the main dungeon (2566,9643). Stairs (2572,3240): Staircase Climb-up / Climb-down.
 // Start save: lib:clock-tower-start (ice gloves worn, 8 swordfish).
 import type { PlanView } from '@conductor/lib/plan';
+import { heldId } from '@conductor/plans/lib/quest-facts';
 import {
     all,
     any,
@@ -33,13 +34,13 @@ import {
     stage,
     stairs,
     started,
-    tally,
     talk,
+    tally,
     up,
     use,
     who,
 } from '@conductor/plans/lib/quest-steps';
-import { hasId, lvl } from '@conductor/plans/lib/view';
+import { lvl } from '@conductor/plans/lib/view';
 
 const ID = 'cog';
 const WHITE = 20;
@@ -47,11 +48,7 @@ const BLACK = 21;
 const BLUE = 22;
 const RED = 23;
 const POISON = 24;
-const id =
-    (n: number): Cond =>
-    v =>
-        hasId(v, n);
-const holdsCog: Cond = v => [WHITE, BLACK, BLUE, RED].some(n => hasId(v, n));
+const holdsCog = any(...[WHITE, BLACK, BLUE, RED].map(heldId));
 const below = posZ.gt(9000);
 const surface = not(below);
 const floorN = tally(lvl);
@@ -76,7 +73,7 @@ export default questSteps(ID, {
         'Clock Tower: Kojo, red/black/white (rat poison on the trough)/blue (surface ladder 2621,3261, secret wall) cogs from the dungeon to their spindles, Kojo.',
     fails: { skip: 6 },
     // The quest tab and the cogs already placed: fetching and climbing cycles do not count.
-    progress: v => [v.quest(ID), ...['red', 'black', 'blue', 'white'].filter(c => placed(c)(v))].join('|'),
+    flags: Object.fromEntries(['red', 'black', 'blue', 'white'].map(c => [c, placed(c)])),
     steps: [
         fight(
             'fight',
@@ -98,15 +95,15 @@ export default questSteps(ID, {
         cont('dialog', dialogOpen, { skip: true }),
         talk('finish', kojo, [allPlaced, surface, floor(0)], { retry: 3 }),
         // Place the cogs.
-        spindle('place-red', RED, { x: 2568, z: 3243, level: 0 }, [id(RED), surface, floor(0)]),
-        spindle('place-black', BLACK, { x: 2570, z: 9642, level: 0 }, [id(BLACK), below]),
+        spindle('place-red', RED, { x: 2568, z: 3243, level: 0 }, [heldId(RED), surface, floor(0)]),
+        spindle('place-black', BLACK, { x: 2570, z: 9642, level: 0 }, [heldId(BLACK), below]),
         stage(
             surface,
-            spindle('place-blue', BLUE, { x: 2569, z: 3240, level: 1 }, [id(BLUE), floor(1)]),
-            spindle('place-white', WHITE, { x: 2567, z: 3241, level: 2 }, [id(WHITE), floor(2)]),
+            spindle('place-blue', BLUE, { x: 2569, z: 3240, level: 1 }, [heldId(BLUE), floor(1)]),
+            spindle('place-white', WHITE, { x: 2567, z: 3241, level: 2 }, [heldId(WHITE), floor(2)]),
             // Up the tower with white (level 2) or blue (level 1).
-            stairs('up0', 'Staircase', 'Climb-up', [2572, 3242, 2], [floor(0), any(id(WHITE), id(BLUE))]),
-            stairs('up', 'Staircase', 'Climb-up', undefined, [floorN.gt(0), id(WHITE), floorN.lt(2)]),
+            stairs('up0', 'Staircase', 'Climb-up', [2572, 3242, 2], [floor(0), any(heldId(WHITE), heldId(BLUE))]),
+            stairs('up', 'Staircase', 'Climb-up', undefined, [floorN.gt(0), heldId(WHITE), floorN.lt(2)]),
             // Down the tower empty-handed (after a placement upstairs).
             stairs('down-stairs', 'Staircase', 'Climb-down', undefined, [floorN.gt(0), not(holdsCog)]),
         ),
@@ -117,22 +114,22 @@ export default questSteps(ID, {
             'Wall',
             'Push',
             [2574, 9631],
-            [id(BLUE), below, posX.le(2575), posZ.ge(9630), posZ.le(9634), ran('repush').none],
+            [heldId(BLUE), below, posX.le(2575), posZ.ge(9630), posZ.le(9634), ran('repush').none],
             { on: [2575, 9631] },
         ),
-        up('leave-blue', [2620, 9661, 2], [id(BLUE), below], { on: [2621, 9661] }),
+        up('leave-blue', [2620, 9661, 2], [heldId(BLUE), below], { on: [2621, 9661] }),
         // Back out of the white cog's room through the same gate (it opens from either side once the rats are dead).
         op(
             'regate',
             'Gate',
             'Go-through',
             [2578, 9656],
-            [id(WHITE), below, posX.lt(2579), posZ.ge(9650), ran('regate').none],
+            [heldId(WHITE), below, posX.lt(2579), posZ.ge(9650), ran('regate').none],
             {
                 on: [2579, 9656],
             },
         ),
-        up('leave', [2566, 9643, 2], [any(id(RED), id(WHITE)), below], { on: [2566, 9642] }),
+        up('leave', [2566, 9643, 2], [any(heldId(RED), heldId(WHITE)), below], { on: [2566, 9642] }),
         // Black.
         grab('get-black', 2613, 9639, fetching('black')),
         // Red.
@@ -158,14 +155,14 @@ export default questSteps(ID, {
                 { id: POISON },
                 'Food trough',
                 [2585, 9654, 2],
-                [id(POISON), ran('lever').some, ran('trough').none],
+                [heldId(POISON), ran('lever').some, ran('trough').none],
             ),
-            op('lever', 'Lever', 'Pull', [2591, 9660], [id(POISON), ran('lever').none], { on: [2591, 9661] }),
+            op('lever', 'Lever', 'Pull', [2591, 9660], [heldId(POISON), ran('lever').none], { on: [2591, 9661] }),
             get(
                 'get-poison',
                 [2564, 9662, 2],
                 [{ item: 'Rat poison', count: 1 }],
-                [below, not(id(POISON)), ran('trough').none],
+                [below, not(heldId(POISON)), ran('trough').none],
             ),
         ),
         // Into the dungeon by the tower ladder (red, black, white).

@@ -6,14 +6,14 @@ import { constants, gunzipSync } from 'node:zlib';
 import { REPO_ROOT } from '../../lib/env';
 import { parseNdjson, pidAlive, PLAN_LOG } from '../../lib/run-logs';
 import { levelForXp } from '../../lib/xp';
-import { decodeSave, saveProgress } from '../lib/saves';
+import { decodeSave, saveProgress } from '../lib/save-file';
 import { type LogEvent, stampTime } from './model';
 import referenceRuns from './reference-runs.json';
 import { countRun, type LegRunEnd, type Mark, type ReferenceRun, type RoutePart, type SplitsInput } from './splits';
 
 /** A route that wrote nothing for this long is taken as gone, whatever its pid says: a phase logs every 30 s. */
 const SILENT_MS = 5 * 60_000;
-/** What the route adds to the reason of a leg it leaves in a dead end (conductor/lib/route.ts, `passes`). */
+/** What the route adds to the reason of a leg it leaves in a dead end (conductor/lib/route-run.ts, `passes`). */
 const GOES_ON = 'the leg goes on after it';
 
 export interface SplitsReply extends SplitsInput {

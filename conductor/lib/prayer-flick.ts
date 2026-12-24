@@ -104,8 +104,11 @@ const RUN_TILES_PER_TICK = 2;
 /** Ticks a take of an item `distance` tiles off needs: the send, then the run there. */
 const takeTicks = (distance: number) => 1 + Math.ceil(distance / RUN_TILES_PER_TICK);
 
-/** Ticks after a flick fired during which its off and on may still be landing (the packets can straddle a game tick). */
-export const FLICK_SETTLE_TICKS = 2;
+/** Ticks after a flick's last click during which its off and on may still be landing: on the public server a click shows after 1 or 2, some after 3. */
+export const FLICK_SETTLE_TICKS = 3;
+
+/** The least ticks between two flicks of three or more prayers, where the bot's swing shows that soon. */
+const SWING_GAP_TICKS = 2;
 
 /** Passes of a flicking task's cleanup that turn off whatever of the set a late flick on switched back on. */
 export const FLICK_END_PASSES = 3;
@@ -314,6 +317,7 @@ export function prayerFlickGuard(
     }
     lastFired.set(key, -Infinity);
     lastClicked.delete(key);
+    lastHeld.delete(key);
     cuts.delete(key);
     flickers.set(key, click);
     return {
@@ -332,7 +336,7 @@ export function prayerFlickGuard(
                 : flicked.filter(f => prayerActive(s, f.index)).length < 3
                   ? FLICK_PERIOD_TICKS
                   : swungNow(s)
-                    ? FLICK_SETTLE_TICKS
+                    ? SWING_GAP_TICKS
                     : SWING_FLICK_TICKS;
             const due = specialDelays(s) ? since === 1 : since >= period;
             // Not held back by a pending op, which the clicks may drop: without its protection the bot may die.
@@ -385,11 +389,13 @@ export function prayerFlickGuard(
  * Whether a state at `tick` may show a run's flicked prayer off only because the flick's on is still in flight: a
  * flick fired, or its last click sent, within FLICK_SETTLE_TICKS. A step that turns the prayer on again then would
  * toggle it off (a toggle is not an idempotent send), so it waits this window out; a prayer off with no flick fired is
- * turned on at once. One that a cut flick left off is the flick's to switch on again (`Cut`), so that it is not done twice.
+ * turned on at once, and so is `index` where the last flick did not click it: with others flicked every FLICK_PERIOD_TICKS one
+ * is always in flight. One that a cut flick left off is the flick's to switch on again (`Cut`), so that it is not done twice.
  */
-export const flickInFlight = (key: object, tick: number): boolean =>
+export const flickInFlight = (key: object, tick: number, index?: number): boolean =>
     cuts.has(key) ||
-    tick - Math.max(lastFired.get(key) ?? -Infinity, lastClicked.get(key) ?? -Infinity) < FLICK_SETTLE_TICKS;
+    (tick - Math.max(lastFired.get(key) ?? -Infinity, lastClicked.get(key) ?? -Infinity) < FLICK_SETTLE_TICKS &&
+        (index === undefined || lastHeld.get(key)?.includes(index) !== false));
 
 /** Prayer clicks of an earlier run were sent as late as `tick`: the flick of `key` starts its period there, as behind one of its own. */
 export function flickedBefore(key: object, tick: number): void {

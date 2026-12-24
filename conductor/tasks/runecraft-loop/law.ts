@@ -5,7 +5,8 @@ import type { BotAction, BotWorldState, InventoryItem, NearbyNpc } from '../../.
 import { closeBank, openBank, type Move, transfer } from '../../actions/bank';
 import { interactLoc, interactNpc } from '../../actions/interact';
 import { inScene } from '../../actions/run-hops';
-import { cleanText, PAGE_WAIT_TICKS, pageOf } from '../../actions/talk';
+import { cleanText, pageOf } from '../../actions/dialog';
+import { PAGE_WAIT_TICKS } from '../../actions/talk';
 import { UNEQUIP_OPTION_INDEX } from '../../actions/unequip';
 import { log, type Op, send, sendAll, wait } from '../../core/op';
 import { itemData } from '../../lib/combat-data';
@@ -134,7 +135,7 @@ export function kitMoves(s: BotWorldState, kit: Kit): { moves: Move[]; short: st
 
 /** The run to the booth from the far side of the scene, and the bank opening. */
 export const BOOTH_TICKS = 60;
-export type BankStopResult = { ok: true } | { ok: false; message: string; short?: string[] };
+type BankStopResult = { ok: true } | { ok: false; message: string; short?: string[] };
 
 /**
  * Makes the pack `kit` at its bank. The booth is clicked from anywhere in the scene, behind the click that takes the pickaxe

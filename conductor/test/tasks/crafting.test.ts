@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { SHAPE_MENU_TICKS } from '../../actions/pottery';
-import crafting, { ATTEMPT_SILENT_TICKS, FAIL_LIMIT, OP_MAX_TICKS, STATION_WALK_TICKS } from '../../tasks/crafting';
+import crafting from '../../tasks/crafting';
+import { ATTEMPT_SILENT_TICKS, FAIL_LIMIT, OP_MAX_TICKS, STATION_WALK_TICKS } from '../../tasks/crafting/limits';
 import { stepBudgetTicks } from '../../lib/task';
 import { consume } from '../react';
 import { fakePaths } from '../paths';

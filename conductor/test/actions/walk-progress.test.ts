@@ -12,6 +12,7 @@ import { onlyConnectors, straightPaths } from '../paths';
 import { walking } from '../react';
 import { castle, floorLocs } from '../stairs';
 import { world } from '../world';
+import { returned } from './harness';
 
 type React = (a: BotAction, s: BotWorldState) => Effect | undefined;
 type Tile = { x: number; z: number };
@@ -37,9 +38,8 @@ async function walkAll(first: BotWorldState, react: React, maxWalks: number, to 
     const ctx = { ...OP_ALONE, state: () => driver.state(), pathfinder: straightPaths(), walkWorld: onlyConnectors() };
     const results: WalkResult[] = [];
     for (let i = 0; i < maxWalks; i++) {
-        const run = await interpret(walkTo(ctx, to.x, to.z, 1), { driver });
-        if (run.kind !== 'returned') throw new Error(`walk did not return: ${JSON.stringify(run)}`);
-        results.push(run.value as WalkResult);
+        const result = await returned(walkTo(ctx, to.x, to.z, 1), driver);
+        results.push(result);
         const r = results[i]!;
         if (r.ok || r.reason === 'no-progress') break;
     }
@@ -53,9 +53,8 @@ function rig(react: React, first = start(A)) {
     return {
         driver,
         async walk(to = TARGET, opts: WalkOptions = {}): Promise<WalkResult> {
-            const run = await interpret(walkTo(ctx, to.x, to.z, 1, opts), { driver });
-            if (run.kind !== 'returned') throw new Error(`walk did not return: ${JSON.stringify(run)}`);
-            return run.value as WalkResult;
+            const result = await returned(walkTo(ctx, to.x, to.z, 1, opts), driver);
+            return result;
         },
         async idle(n: number) {
             await interpret(ticks(n), { driver });
