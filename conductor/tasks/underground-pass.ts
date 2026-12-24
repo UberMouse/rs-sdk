@@ -20,7 +20,8 @@ import {
     learned,
     UNKNOWN_GRID,
 } from '../lib/pass-grid';
-import { cavernWay, type Crossing, inCavern } from '../lib/pass-cavern';
+import type { Crossing } from '../lib/crossing-ways';
+import { cavernWay, inCavern } from '../lib/pass-cavern';
 import { inPit, PASS_SECTIONS, type PassSection, passSection } from '../lib/pass-map';
 import { failStreak } from '../lib/streak';
 import { defineTask, type Outcome, type TaskContext } from '../lib/task';
