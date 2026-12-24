@@ -2,7 +2,8 @@
 // holds, so also after a restart anywhere and a death that emptied the pack.
 import { describe, expect, test } from 'bun:test';
 import plan from '../../plans/underground-pass';
-import { type QuestCase, questNext, type Spot } from './quest-next';
+import type { PlanView } from '../../lib/plan';
+import { type QuestCase, questNext, questView, type Spot } from './quest-next';
 
 const PLACES = {
     ardougne: [2616, 3332],
@@ -42,6 +43,13 @@ const DOLL = [
 /** Another player may deal a spider the most damage, so only the journal tells whose the blood is. */
 const BLOOD = [
     'I killed the huge blood-drinking spider, Kalrag. As it died I managed to smear some of its fluids onto the doll.',
+];
+const BLOOD_AND_PARTS = [
+    "Having burned Iban's tomb, I was able to collect some of his ashes. I rubbed some of the ash into the doll.",
+    ...BLOOD,
+    "Collecting Shadow was tough, but after defeating 3 demons I was able to open a chest. The doll now has Iban's shadow.",
+    "After searching some cages I found some dove bones. Crushing these over the doll imbued it with Iban's conscience",
+    ...DOLL,
 ];
 /** The parts that this run has rubbed in; */
 const DOLL_DONE = ['shadow-in', 'ashes-in', 'kalrag', 'dove-in'];
@@ -127,6 +135,13 @@ describe('underground-pass: the doll', () => {
     });
 });
 
+/** What `undress-room` drops there. */
+const drops = (c: QuestCase) => {
+    const step = plan.phases.find(p => p.name === 'undress-room')!;
+    const v = questView('upass', 10)(c);
+    return (step.params as (v: PlanView) => { drop: { item: string; count: number }[] })(v).drop;
+};
+
 describe('underground-pass: Iban', () => {
     const ready = { stage: 7, also: BLOOD, done: [...DOLL_DONE, 'journal-blood'] };
     test('the robes, eaten up and dressed before the doors, then the well', () => {
@@ -137,6 +152,33 @@ describe('underground-pass: Iban', () => {
         const dressed = { pack: [...FISH, 'ibandoll'], worn: ROBES };
         expect(next({ at: 'doors', ...ready, ...dressed })).toBe('temple-door');
         expect(next({ at: 'temple', ...ready, ...dressed })).toBe('altar');
+    });
+
+    test('room for every piece worn, before it comes off', () => {
+        const worn = ['rune_full_helm', 'rune_scimitar', 'rune_platebody', 'rune_platelegs'];
+        const tools = ['willow_shortbow', 'bronze_arrow:9', 'tinderbox', 'spade', 'bucket_empty'];
+        const runs = { inRun: ready, restarted: { stage: 7, also: BLOOD_AND_PARTS } };
+        for (const [run, c] of Object.entries(runs)) {
+            // 20 fish: four of them for four pieces
+            const fishy = { ...c, at: PLACES.doors, worn, pack: [...tools, 'ibandoll', ...ROBES, ...fish(20)] };
+            expect(phase(fishy), run).toBe('undress-room');
+            expect(drops(fishy)).toEqual([{ item: '^Swordfish$', count: 4 }]);
+            expect(phase({ ...fishy, hp: 45 }), run).toBe('before-iban');
+            expect(phase({ ...fishy, worn: worn.slice(2), pack: fishy.pack.slice(0, 26) }), run).toBe('undress');
+            // six fish and a route's things: the fish stay, and so does what is not the quest's
+            const others = ['coins:500', 'needle', 'thread:100', 'mindrune:100', 'bodyrune:100', 'cosmicrune:100'];
+            const more = ['firerune:100', 'earthrune:100', 'naturerune:100', 'chaosrune:100', 'deathrune:100'];
+            const laden = [...tools, ...others, ...more, '4doseantipoison', 'ibandoll', ...ROBES, ...fish(6)];
+            const route = { ...c, at: PLACES.doors, worn, pack: laden };
+            expect(28 - laden.length).toBe(2);
+            expect(phase(route), run).toBe('undress-room');
+            expect(drops(route).map(d => d.item)).toEqual(['^Bucket$', '^Tinderbox$']);
+            const after = laden.filter(i => i !== 'bucket_empty' && i !== 'tinderbox');
+            expect(phase({ ...route, pack: after }), run).toBe('undress');
+            // more worn than the tools make room for: the last fish go too
+            const ring = [...worn, 'amulet_of_strength', 'leather_boots', 'leather_gloves', 'red_cape'];
+            expect(drops({ ...route, worn: ring }).at(-1)).toEqual({ item: '^Swordfish$', count: 1 });
+        }
     });
 
     test('a disciple first when a robe is missing, and only what is held is dropped for room', () => {

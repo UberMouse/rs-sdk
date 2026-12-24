@@ -235,8 +235,11 @@ function* bridge(ctx: Ctx): Op<Outcome> {
     const held = (is: (i: InventoryItem) => boolean) => s.inventory.find(is);
     const litWorn = s.equipment.some(lit);
     if (litWorn || held(lit)) {
-        const wears = [s.equipment.some(e => BOW.test(e.name)) ? undefined : held(i => BOW.test(i.name))];
-        if (!litWorn) wears.push(held(lit));
+        // the arrow first: its slot takes the shield that a bow has come off in a full pack
+        const wears = [
+            litWorn ? undefined : held(lit),
+            s.equipment.some(e => BOW.test(e.name)) ? undefined : held(i => BOW.test(i.name)),
+        ];
         for (const item of wears) {
             if (!item) continue;
             const r = yield* equip(ctx, item);

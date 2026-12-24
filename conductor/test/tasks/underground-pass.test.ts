@@ -72,6 +72,17 @@ describe('underground-pass', () => {
         expect((await run([w.build()], 'rope')).sends[0]).toBe('Eat Swordfish');
     });
 
+    test('the lit arrow goes on before the bow, which may need its slot for a shield', async () => {
+        const w = atBridge()
+            .inv('Lit arrow', 1, { id: configId('obj', 'litarrow')!, options: [{ text: 'Wield', opIndex: 2 }] })
+            .inv('Willow shortbow', 1, {
+                id: configId('obj', 'willow_shortbow')!,
+                options: [{ text: 'Wield', opIndex: 2 }],
+            })
+            .inv('Spade', 26, spades);
+        expect((await run([w.build(), w.tick(4).build()], 'rope')).sends[0]).toMatch(/arrow/i);
+    });
+
     test('a full pack with nothing to eat ends the walk by name', async () => {
         const r = await run([atBridge().inv('Spade', 28, spades).build()], 'rope');
         expect(r.sends).toEqual([]);

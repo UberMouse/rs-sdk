@@ -15,7 +15,7 @@ import { stageIs, stageIn } from '@conductor/lib/quest-stage';
 import { exactName } from '@conductor/lib/util';
 import { topUp } from '@conductor/plans/lib/phases';
 import { heldId } from '@conductor/plans/lib/quest-facts';
-import { dressUp, eatUp, keepSlot, kitRoom, readFirst } from '@conductor/plans/lib/quest-moves';
+import { dressUp, eatUp, keepSlot, kitRoom, makeRoom, readFirst } from '@conductor/plans/lib/quest-moves';
 import {
     all,
     any,
@@ -65,7 +65,28 @@ const FOOD = [
 const BOW = exact('Willow shortbow', 'the bridge needs any bow, shot once');
 const ARROW = exact('Bronze arrow', 'any arrow is lit for the bridge; the cheapest one');
 /** What the last fights have no use for. */
-const SPARE = [BOW, ARROW, 'Spade', 'Attack potion(3)', 'History of iban'];
+const SPARE = [BOW, ARROW, 'Spade', 'Super attack(3)', 'History of iban'];
+/**
+ * What the pack holds at Iban's doors that nothing after him needs: Koftik leads the bot out to the entrance. The last four are of
+ * Regicide's kit, which takes them from the bank again.
+ */
+const DONE_WITH = [
+    'Super attack(3)',
+    'Restore potion(3)',
+    'History of iban',
+    'Amulet of doomion',
+    'Amulet of othanian',
+    'Amulet of holthion',
+    'Piece of railing',
+    'Dwarf brew',
+    'Bucket',
+    'Tinderbox',
+    'Spade',
+    ARROW,
+    BOW,
+];
+/** The food that stays for Iban's bolts while there is anything else to drop. */
+const IBAN_FOOD = 6;
 /** The pack's food at the start, with room for the four orbs: what the paladins, the demons and four falls on the grid took in the runs. */
 const FOOD_COUNT = 18;
 const MELEE = against('doomion');
@@ -150,6 +171,8 @@ const robeOn =
     v =>
         v.state.equipment.some(i => i.id === id);
 const robes = (id: number) => any(robeOn(id), heldId(id));
+/** Iban lets in his followers only, in their two robes and nothing else. */
+const overdressed: Cond = v => v.state.equipment.some(i => i.id !== ROBE_TOP && i.id !== ROBE_BOTTOM);
 const dressed: Cond = v => v.state.equipment.length === 2 && robeOn(ROBE_TOP)(v) && robeOn(ROBE_BOTTOM)(v);
 
 // --- places: where an act is, and how near is near enough ---
@@ -506,13 +529,12 @@ const tale = story<PlaceName>(places, [
         undefined,
         task('altar', iban, {}, inTemple, { retry: 3 }),
         eatUp('before-iban', FOOD, 60, 70, places.temple),
-        task(
-            'undress',
-            items,
-            { unequip: ['all'] },
-            [places.temple, v => v.state.equipment.some(i => i.id !== ROBE_TOP && i.id !== ROBE_BOTTOM)],
-            { retry: 2 },
+        ...makeRoom(
+            'undress-room',
+            { slots: v => v.state.equipment.length, food: FOOD, leave: IBAN_FOOD, also: DONE_WITH },
+            [places.temple, overdressed],
         ),
+        task('undress', items, { unequip: ['all'] }, [places.temple, overdressed], { retry: 2 }),
         task(
             'robes',
             items,
@@ -571,6 +593,12 @@ export default questSteps(ID, {
         ...KIT.map(item => ({ item, unless: ibanDead })),
         { item: leastFood(12), count: LEAST_FOOD, label: 'food', unless: ibanDead },
         { item: 'Rope', count: 2, label: 'Rope (every way in takes one: this one after a death)', optional: true },
+        ...[BOW, 'Tinderbox', 'Spade'].map(item => ({
+            item,
+            count: 2,
+            label: `${typeof item === 'string' ? item : 'bow'} (a second: a full pack may drop it at Iban's doors, and Regicide wants one)`,
+            optional: true,
+        })),
     ],
     needsUnless: inside,
     deadEnds: { 'no-weapon': all(not(inside), not(armed), v => v.bank(MELEE) === 0) },
@@ -652,7 +680,7 @@ export default questSteps(ID, {
         wieldBest('wield', MELEE, [inside, not(at('bridge')), not(altarNext), not(ibanDead)], { retry: 2 }),
         eatUp('eat', FOOD, 40, 60, [inside, not(at('bridge')), not(inCombat)]),
         // the paladins' beat makes its own room, and leaves a hurt bot its fish
-        ...keepSlot('slot', FOOD, [inside, not(ibanDead), not(places.paladins)]),
+        ...keepSlot('slot', FOOD, [inside, not(ibanDead), not(places.paladins), not(altarNext)]),
         op('leave-witch', 'Door', 'Open', undefined, [inHouse, hasDoll], { on: [2158, 4566], retry: 4 }),
         raw(c =>
             phase(pass, v => walkTo(PLACES[tale.placeOf(v)!]), {

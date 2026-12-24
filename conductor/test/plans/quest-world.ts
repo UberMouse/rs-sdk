@@ -113,6 +113,15 @@ export const filled = (w: PaperWorld): PaperWorld => {
     while (next.pack.length < SLOTS) next.pack.push(FISH);
     return next;
 };
+/** The `items` task's `drop`: each entry's `count` slots of what its pattern names, which must be held. */
+export const dropped: Act = (w, params) => {
+    for (const { item, count = 1 } of (params as { drop: { item: string; count?: number }[] }).drop)
+        for (let n = 0; n < count; n++) {
+            const i = w.pack.findIndex(e => new RegExp(item, 'i').test(objInfo(nameOf(e))!.name));
+            if (i < 0) throw new Error(`no ${item} to drop`);
+            w.pack.splice(i, 1);
+        }
+};
 /** A bank stop's `depositAllExcept`. */
 export const bankBut: Act = (w, params) => {
     const { depositAllExcept: keep } = params as { depositAllExcept: string[] };

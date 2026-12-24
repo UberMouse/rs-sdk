@@ -144,22 +144,49 @@ export const readFirst = (
 /** A bite is worth eating once so many Hitpoints are gone; with fewer it is dropped. */
 const BITE_WORTH = 10;
 const hurt: Cond = v => v.hp.max - v.hp.current >= BITE_WORTH;
-/**
- * A free slot where scripts give things: what finds none falls to the floor, or is not given. One of `food`, the first kind held,
- * is eaten for it, or dropped by a bot that is not hurt.
- */
-export const keepSlot = (name: string, food: readonly string[], when: If): Step[] => {
+/** What makes the room, in this order: `food` beyond `leave` pieces of it, `also` (a stack is one slot), and the food that is left. */
+export interface RoomBy {
+    /** The slots that must be free. */
+    slots: (v: PlanView) => number;
+    food: readonly string[];
+    leave?: number;
+    also?: readonly string[];
+}
+const dropsFor = (v: PlanView, { slots, food, leave = 0, also = [] }: RoomBy) => {
+    let short = slots(v) - v.free;
+    let spare = food.reduce((n, f) => n + v.inv(f), 0) - leave;
+    const drops = new Map<string, number>();
+    const drop = (item: string, most: number) => {
+        const n = Math.min(short, most);
+        if (n <= 0) return;
+        drops.set(item, (drops.get(item) ?? 0) + n);
+        short -= n;
+    };
+    for (const f of food) {
+        const n = Math.min(v.inv(f), spare);
+        drop(f, n);
+        spare -= Math.max(0, n);
+    }
+    for (const i of also) drop(i, v.state.inventory.filter(x => x.name === i).length);
+    for (const f of food) drop(f, v.inv(f) - (drops.get(f) ?? 0));
+    return [...drops].map(([item, count]) => ({ item: exactName(item).source, count }));
+};
+/** Free slots for what comes next. A hurt bot eats for them; else things are dropped, no more than it takes. */
+export const makeRoom = (name: string, by: RoomBy, when: If): Step[] => {
     // under attack the scripts' clicks are refused too, and the runner leaves the fight first
-    const full = all(when, v => v.free === 0 && !isAttacked(v.state), any(...food));
-    const first = (v: PlanView) => food.find(f => v.inv(f) > 0)!;
+    const short = all(when, v => v.free < by.slots(v) && !isAttacked(v.state));
+    const first = (v: PlanView) => by.food.find(f => v.inv(f) > 0)!;
     return [
         raw(c =>
             phase(eat, v => ({ food: first(v), to: (v.hp.current + 1) / v.hp.max }), {
                 name: `${name}-eat`,
-                when: staged(c, full, hurt),
+                when: staged(c, short, hurt, any(...by.food)),
                 ...F(3),
             }),
         ),
-        task(name, items, v => ({ drop: [{ item: exactName(first(v)).source, count: 1 }] }), full, { retry: 3 }),
+        task(name, items, v => ({ drop: dropsFor(v, by) }), [short, v => dropsFor(v, by).length > 0], { retry: 3 }),
     ];
 };
+/** A free slot where scripts give things: what finds none falls to the floor, or is not given. */
+export const keepSlot = (name: string, food: readonly string[], when: If): Step[] =>
+    makeRoom(name, { slots: () => 1, food }, when);

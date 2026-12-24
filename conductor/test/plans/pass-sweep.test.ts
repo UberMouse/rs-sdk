@@ -10,6 +10,7 @@ import {
     attacked,
     bankBut,
     dead,
+    dropped,
     eachLost,
     fetch,
     filled,
@@ -209,7 +210,8 @@ const pass: PaperQuest = {
             atStage(w, 4);
             give(w, 'cave_unicorn_horn');
         },
-        slot: w => take(w, 'swordfish'),
+        slot: dropped,
+        'undress-room': dropped,
         'gift-room': (w, params) => {
             for (let n = (params as { drop: { count: number }[] }).drop[0]!.count; n > 0; n--) take(w, 'swordfish');
         },
@@ -287,12 +289,14 @@ const pass: PaperQuest = {
         },
         dove: gives('ibansdove'),
         'dove-in': rub('ibansdove', 'dove'),
-        'make-room': w => (w.pack = w.pack.filter(i => ![...KIT.slice(0, 2), 'spade', 'old_journal'].includes(i))),
+        'make-room': dropped,
         disciple: w =>
             gain(w, ...['zamrobetop', 'zamrobebottom'].filter(r => !w.pack.includes(r) && !w.worn.includes(r))),
         undress: w => {
-            gain(w, ...w.worn.filter(i => !i.startsWith('zamrobe')));
-            w.worn = w.worn.filter(i => i.startsWith('zamrobe'));
+            // tasks/items.ts, preflight
+            if (w.pack.length + w.worn.length > 28) throw new Error('no room for what is worn');
+            w.pack.push(...w.worn);
+            w.worn = [];
         },
         robes: w => {
             take(w, 'zamrobetop', 'zamrobebottom');
@@ -324,7 +328,7 @@ const start = (pack: string[] = []): PaperWorld => ({
     stage: 0,
     bits: new Set(),
     pack,
-    worn: ['rune_scimitar', 'rune_platebody'],
+    worn: ['rune_scimitar', 'rune_platebody', 'rune_full_helm', 'rune_platelegs'],
     run: newRun(),
 });
 /**
@@ -347,6 +351,20 @@ describe('underground-pass: from every state of a run', () => {
         expect(play(pass, start(Array.from({ length: 28 }, () => 'shark'))).stuck).toBeUndefined());
     test('restarted under attack', () => expect(stuck(w => [attacked(w)])).toEqual([]));
     test('restarted with every slot taken', () => expect(stuck(w => [filled(restarted(w))])).toEqual([]));
+    // what a route leaves in the pack, and little food: 'undress' needs a slot for every piece worn
+    test("restarted at Iban's doors with a pack full of other things", () => {
+        const others = ['coins:500', 'needle', 'thread:100', 'mindrune:100', 'bodyrune:100', 'cosmicrune:100'];
+        const laden = (w: PaperWorld): PaperWorld[] => {
+            if (w.stage < 7 || w.stage > 8 || !has(w, 'ibandoll') || !PARTS.every(p => w.bits.has(p))) return [];
+            const next = restarted(w);
+            next.pack = next.pack.filter(i => i !== 'swordfish');
+            next.pack.push(...others, ...Array.from({ length: 6 }, () => 'swordfish'));
+            while (next.pack.length < 28) next.pack.push('naturerune:9');
+            return [next];
+        };
+        expect(states.flatMap(s => laden(s.world)).length).toBeGreaterThan(3);
+        expect(stuck(laden)).toEqual([]);
+    });
     test('dead', () => expect(stuck(w => [dead(w)])).toEqual([]));
     test('each quest item lost', () => expect(stuck(w => eachLost(w, QUEST_ITEMS))).toEqual([]));
 });
