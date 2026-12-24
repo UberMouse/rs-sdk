@@ -1,6 +1,7 @@
 // tools/run-host.ts and tools/supervise.ts as processes, for a bot that is never in the game. systemd is a stand-in that writes down
 // what it was asked.
 import { afterAll, beforeEach, expect, test } from 'bun:test';
+import { spawn } from 'node:child_process';
 import {
     chmodSync,
     copyFileSync,
@@ -163,15 +164,15 @@ test('all processes of an UberBot are the first to go when memory is short, thos
     ] as const) {
         const out = join(tmp, `score-${bot}`);
         mkdirSync(join(root, 'conductor/runs', bot), { recursive: true });
-        const p = Bun.spawn(['sh', join(root, 'conductor/tools/run-host.sh'), bot, bun, '1', '', bot], {
+        const p = spawn('sh', [join(root, 'conductor/tools/run-host.sh'), bot, bun, '1', '', bot], {
             env: { ...env, OUT: out },
-            stdio: ['ignore', 'ignore', 'ignore'],
+            stdio: 'ignore',
             detached: true,
         });
         try {
             await until(() => read(out).split('\n').length > 2);
         } finally {
-            process.kill(-p.pid, 'SIGKILL');
+            process.kill(-p.pid!, 'SIGKILL');
         }
         expect(read(out).trim().split('\n').toSorted()).toEqual([
             `conductor/tools/supervise.ts ${score}`,
