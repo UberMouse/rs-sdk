@@ -22,10 +22,7 @@ const SPECIALS = [
     'snapshot',
 ];
 
-let ids: Set<number> | undefined;
-
 function combatIds(): Set<number> {
-    if (ids) return ids;
     const names = [...SPECIALS];
     for (const c of readConfigs('obj').values())
         for (const param of c.param ?? []) {
@@ -35,13 +32,14 @@ function combatIds(): Set<number> {
     // what a bare hand or an obj that names none plays
     for (const [name, c] of readConfigs('param')) if (PARAM.test(name)) names.push(...(c.default ?? []));
     names.push('human_unarmedblock', 'human_unarmedkick');
-    ids = new Set(names.flatMap(n => configId('seq', n) ?? []));
-    return ids;
+    return new Set(names.flatMap(n => configId('seq', n) ?? []));
 }
+
+/** Built with the module: reading the obj configs takes about 50 ms, which a fight's tick is not to pay. */
+const IDS = combatIds();
 
 /**
  * Whether the fight the bot is in explains the animation it plays: a block, a swing or a special attack. Out of
  * a fight the same swing is the op's own (a web slashed, a target shot at).
  */
-export const combatExplains = (s: BotWorldState): boolean =>
-    !!s.player?.combat.inCombat && combatIds().has(s.player.animId);
+export const combatExplains = (s: BotWorldState): boolean => !!s.player?.combat.inCombat && IDS.has(s.player.animId);

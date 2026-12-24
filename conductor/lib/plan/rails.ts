@@ -415,7 +415,7 @@ export class Rails {
     /**
      * The idle rail: the plan ends once `maxIdle` phase runs in a row were idle, or when a phase just ended done at once
      * in the state it started in, right after it ended done (chosen again and finished at once, it has nothing left to
-     * do). It ends `failed` (`plan-idle`) either way, but for a plan without an `until` whose idle runs all ended done:
+     * do; not a run that closed a dialog). It ends `failed` (`plan-idle`) either way, but for a plan without an `until` whose idle runs all ended done:
      * that one is `done`, its phases ran out of work. A plan whose `until` holds by now is left to the next selection,
      * which ends it `plan until met`. One of the plan's `deadEnds` that holds names the end, whatever the idle runs ended.
      */
@@ -427,7 +427,10 @@ export class Rails {
         const isIdle = end !== null && (end === start || this.endsSinceXp.has(end));
         if (end !== null) this.endsSinceXp.add(end);
         this.idle = isIdle ? [...this.idle, { name, status: result.status, reason: result.reason }] : [];
-        const instantRepeat = result.status === 'done' && end === start && this.prevDone === name;
+        // A run that closed the dialog it found did something, though nothing the signature reads moved: the
+        // level-up box behind a scene's last page is a second run of the phase that pages them.
+        const closed = before.dialog.isOpen && after?.dialog.isOpen === false;
+        const instantRepeat = result.status === 'done' && end === start && this.prevDone === name && !closed;
         this.prevDone = result.status === 'done' ? name : null;
 
         const last = this.idle.at(-1);
