@@ -8,6 +8,7 @@ import { gameItems } from '../item-props';
 import { keepKit } from './kit';
 import { needsSlot } from './room';
 import type { PlanRun } from './run';
+import { chebyshev } from '../util';
 import { viewWith } from './view';
 
 /**
@@ -33,6 +34,13 @@ function emptyBow(s: BotWorldState): boolean {
     return worn.some(i => i.shoots !== undefined) && !worn.some(i => i.slot === 'ammo');
 }
 
+/** A walk to where the bot stands gets it out of no fight. */
+function leadsNowhere(task: string, params: unknown, s: BotWorldState): boolean {
+    if (task !== 'travel' || !s.player) return false;
+    const { to, tolerance = 0 } = params as { to: { x: number; z: number }; tolerance?: number };
+    return chebyshev({ x: s.player.worldX, z: s.player.worldZ }, to) <= tolerance;
+}
+
 /** The view the selection after this run of `phase` will read, chosen on `v`: the run counted, and the plan's `last`. */
 function viewAfter(run: PlanRun, phase: Phase, ended: EndedRun, v: PlanView, s: BotWorldState): PlanView {
     const summaries = new Map<string, Pick<PhaseSummary, 'runs' | 'statuses'>>(run.summaries);
@@ -53,6 +61,7 @@ function viewAfter(run: PlanRun, phase: Phase, ended: EndedRun, v: PlanView, s: 
  * - the plan is over, no phase applies or the next cannot start in combat;
  * - the next phase only walks or teleports away and the bot, above the eat line, fights nothing but its own target
  *   (not with that phase's `atOnce`; nor after a run that cast spells: `castSpells`; nor with a bow that has nothing left to shoot: `emptyBow`);
+ * - the next phase walks to where the bot stands already;
  * - a predicate throws: the selection after the wait reports it.
  */
 export function fightGoesOn(
@@ -75,7 +84,8 @@ export function fightGoesOn(
         const winning = onlyOwnFight(s) && !lowForAttackers(s) && !castSpells(run, phase, s, v) && !emptyBow(s);
         if (LEAVES.has(task.name) && winning && !atOnce) return false;
         const params = task.params.safeParse(keepKit(def, next, s, after));
-        return params.success && task.startInCombat?.(params.data, s) === true;
+        if (!params.success || leadsNowhere(task.name, params.data, s)) return false;
+        return task.startInCombat?.(params.data, s) === true;
     } catch {
         return false;
     }

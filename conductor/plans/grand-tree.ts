@@ -9,8 +9,10 @@
 // quest journal (see the predicates).
 // Needs: melee able to kill the Black demon (level 172: Att/Str/Def 80, rune set), swordfish, 3000 coins (the ship, Femi's fee
 // if the boxes were declined), Agility 25 (the climb-tree in Glough's house).
+import { CUSTOMS_ANSWERS } from '@conductor/lib/customs';
 import { levelAtLeast } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
+import type { ChoiceSpec } from '@conductor/lib/spot';
 import { at, type Who } from '@conductor/plans/lib/phases';
 import { betweenPages } from '@conductor/plans/lib/quest-moves';
 import {
@@ -191,7 +193,7 @@ const visit = (name: string, spot: Place, r: number, want: If, act: Act, skip?: 
 
 /** A visit that talks to the NPC `npc` (`where`: the spot to stand at), picking `ch`. */
 const talksTo =
-    (npc: string, ch: string[] = [], p?: { travels: boolean }, where?: Who['at']): Act =>
+    (npc: string, ch: ChoiceSpec[] = [], p?: { travels: boolean }, where?: Who['at']): Act =>
     (name, o) =>
         talk(name, { npc: `^${npc}$`, ...(where ? { at: where } : {}) }, { ...o, ch, ...(p ? { p } : {}) });
 const king = (ch?: string[], where?: Who['at']) => talksTo('King Narnode Shareen', ch, undefined, where);
@@ -417,7 +419,7 @@ export default questSteps(ID, {
                 BRIMHAVEN,
                 6,
                 [order.some, onKaramja],
-                talksTo('Customs officer', ['Can I journey', 'Search away', '^Ok'], { travels: true }),
+                talksTo('Customs officer', CUSTOMS_ANSWERS, { travels: true }),
             ),
             // --- stage 80: Karamja shipyard ---
             stage(

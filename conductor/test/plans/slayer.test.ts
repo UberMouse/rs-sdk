@@ -3313,17 +3313,23 @@ const wear = (task: string, pack: string[]) =>
     ).wear;
 
 describe('settling a poisoned login (fixture poisoned-login)', () => {
-    test('it settles only while a hit is fresh, and no more once the hits prove the poison', async () => {
-        const base = poisonedLogin.base as unknown as BotWorldState;
-        const changes = poisonedLogin.changes as {
-            tick: number;
-            lastDamageTick: number;
-            combatEvents: CombatEvent[];
-        }[];
+    // `later`: the same hits in a client that came back to a bot still in the world, where the first proves nothing.
+    test.each([
+        ['known at its first hit it settles nothing', 0, 0],
+        ['off the beat of a login it settles only while a hit is fresh, and no more once the hits prove it', 100, 2],
+    ])('%s', async (_name, later, settles) => {
+        const moved = <T extends { combatEvents: CombatEvent[] }>(s: T): T => ({
+            ...s,
+            combatEvents: s.combatEvents.map(e => ({ ...e, tick: e.tick + later })),
+        });
+        const base = moved(poisonedLogin.base as unknown as BotWorldState);
+        const changes = (
+            poisonedLogin.changes as { tick: number; lastDamageTick: number; combatEvents: CombatEvent[] }[]
+        ).map(c => ({ ...moved(c), tick: c.tick + later, lastDamageTick: c.lastDamageTick + later }));
         const first = changes[0]!;
         const pin = poisonPin();
-        // Every tick from shortly after the first recorded hit (32), which raised the flag, to past the last: the proving
-        // hit is 52 ticks on, and a run does not start under a fresh hit.
+        // Every tick from shortly after the first recorded hit (32), which raised the flag, to past the last: the third
+        // hit is 46 ticks on, and a run does not start under a fresh hit.
         const timeline = Array.from({ length: 130 }, (_, i) => {
             const tick = base.combatEvents[0]!.tick + 14 + i;
             const at = changes.findLast(c => c.tick <= tick) ?? {
@@ -3342,7 +3348,7 @@ describe('settling a poisoned login (fixture poisoned-login)', () => {
         );
         // Ended by the phase's `until`, not by its ticks running out under attack: one settle for each hit before the proof.
         for (const run of r.runs) expect(run.result.reason).not.toStartWith('waited');
-        expect(r.runs).toHaveLength(2);
+        expect(r.runs).toHaveLength(settles);
     });
 });
 

@@ -112,6 +112,8 @@ export interface TaskGuard<E extends object = object, N extends string = string>
     urgent?: boolean;
     /** Off under an urgent guard (Guard.yieldsToUrgent). */
     yieldsToUrgent?: boolean;
+    /** It clicks prayers: off while a player attacks, when lib/player-guard.ts is the one sender. */
+    clicksPrayer?: boolean;
     /** Fresh state for a new episode. */
     episode(): E;
     /** Pure: the engine calls it often, several times a tick inside waits. */

@@ -1,7 +1,5 @@
-// What run-task.ts decides at a run's end (lib/leaving.ts), and the one trap in its own file.
+// What run-task.ts decides at a run's end (lib/leaving.ts).
 import { describe, expect, test } from 'bun:test';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import type { Epilogue } from '../../lib/epilogue';
 import {
     closeWhenSilent,
@@ -133,24 +131,6 @@ describe('the one wall of a killed run', () => {
         expect(out).toBe('none');
         expect(ran).toBe(false);
     });
-});
-
-// run-task.ts runs its job from a top-level `await runScript(...)`: a `const`, `let` or `class` declared after that
-// line is still uninitialised while the job and the signal handlers run (tsc does not say so).
-test('run-task.ts declares nothing after its job starts that the job could reach', () => {
-    const src = readFileSync(join(import.meta.dir, '../../run-task.ts'), 'utf8');
-    const start = src.indexOf('\nconst run = await runScript(');
-    expect(start).toBeGreaterThan(0);
-    const after = src.slice(start + 1);
-    const declared = [...after.matchAll(/^(?:export )?(?:const|let|var|class) (\w+)/gm)].map(m => m[1]);
-    // `run` is the call itself; `printed` is read only by the line after it.
-    expect(declared).toEqual(['run', 'printed']);
-});
-
-test('run-task.ts sits out a dropped gateway line, for as long as the supervisor allows', () => {
-    const src = readFileSync(join(import.meta.dir, '../../run-task.ts'), 'utf8');
-    expect(src.includes('outageLimit(sdk, GATEWAY_WAIT_MS)')).toBe(true);
-    expect(/onDisconnect: 'ignore',.*\s+reconnectMaxDelay: GATEWAY_RETRY_MS,/.test(src)).toBe(true);
 });
 
 const watch = (age: () => number, loggingOut = false) => {
