@@ -26,7 +26,7 @@ const id = (lock: LockKind, n: number): number => {
 export const letter = (v: number): string => String.fromCharCode(65 + v);
 
 /** The component dump a client with the lock open publishes: the interface root, then its labels. */
-export function lockDump(lock: LockKind, letters: (number | string)[]): string[] {
+function lockDump(lock: LockKind, letters: (number | string)[]): string[] {
     return [
         `#${lock.id} type=0 btn=0 text=""`,
         ...letters.map(
@@ -45,7 +45,7 @@ export function withLock(s: BotWorldState, lock: LockKind, letters: (number | st
 /** `s` with its lock closed. */
 export const withoutLock = (s: BotWorldState): BotWorldState => world(s).modal(false).build();
 
-export interface LockReactOptions {
+interface LockReactOptions {
     lock: LockKind;
     /** The letters (0-25) the wheels show when the lock opens. */
     start?: number[];
@@ -63,7 +63,7 @@ export const SOLVED_MESSAGE = {
     combolockdoor: 'You have solved the riddle!',
     tribal_door2: 'The combination seems correct!',
 };
-export const WRONG_MESSAGE = {
+const WRONG_MESSAGE = {
     combolockdoor: 'You have failed to solve the riddle.',
     tribal_door2: 'This combination is incorrect.',
 };

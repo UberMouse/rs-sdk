@@ -30,10 +30,10 @@ export interface RecordedRun {
 }
 
 /** What a check may overlook, each level that and all before it. */
-export const LENIENCE = ['strict', 'needs', 'items', 'answers'] as const;
-export type Lenience = (typeof LENIENCE)[number];
+const LENIENCE = ['strict', 'needs', 'items', 'answers'] as const;
+type Lenience = (typeof LENIENCE)[number];
 
-export interface Contradiction {
+interface Contradiction {
     saw: string;
     /** The stages the run could be at before it. */
     at: number[];

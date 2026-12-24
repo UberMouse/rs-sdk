@@ -1,1002 +1,235 @@
-#!/usr/bin/env bun
-/**
- * Item Wiki Generator
- * Parses server content files and generates markdown wiki pages for all items.
- * Run: bun wiki/generate-items.ts
- */
-
-import { readFileSync, readdirSync, existsSync } from 'fs';
-import { basename, dirname, join, relative } from 'path';
-import { ROOT } from './world/paths';
-import { priorReadme, stalePages, WIKI_README, writePages, type Pages } from './world/stale';
-import { areaCell, areasOf, type Areas } from './world/render/common';
+// The item pages (wiki/items), one per display name: what the item is and does, where it lies on the ground, and the
+// shops and npcs it comes from.
+import { params } from './world/classify';
 import { areaResolver } from './world/area-resolve';
-import { loadFreshWorld } from './world/load';
-import { readGameData } from './world/model/families/index';
 import { type Equipment, readEquipment } from './world/model/items';
-import type { Tile, World } from './world/types';
-import { cmp, packId } from './world/util';
+import { areaCell, areasOf, section } from './world/render/common';
+import { hasPage, nameSlug, prettyName } from './world/render/names';
+import { last, type Config } from './world/sources/configs';
+import type { MapObj } from './world/sources/maps';
+import type { Sources } from './world/sources/read';
+import { DEFAULT_PRICES, readShops, titleOf } from './world/sources/shops';
+import { stalePages, type Pages } from './world/stale';
+import type { World } from './world/types';
+import { cmp, packId, push } from './world/util';
+import type { NpcDrop } from './generate-npcs';
 
-const CONTENT_DIR = join(import.meta.dir, '..', 'server', 'content');
-// The folders, repo-relative.
 const ITEM_DIR = 'wiki/items';
-const NPC_DIR = 'wiki/npcs';
 
-// ─── Types ───────────────────────────────────────────────────────────────────
-
-interface ItemConfig {
-    configName: string;
+interface Item {
+    config: string;
     name: string;
-    desc: string;
+    cfg: Config;
+    params: ReadonlyMap<string, string>;
+    /** The config's file, relative to server/content/scripts. */
+    file: string;
     cost: number;
-    weight: string;
-    members: boolean;
-    stackable: boolean;
-    tradeable: string; // "yes", "no", or "" (default yes)
-    category: string;
-    wearpos: string;
-    wearpos2: string;
-    wearpos3: string;
-    dummyitem: string;
-    iops: string[]; // iop1-iop5
-    countRefs: string[]; // count1-count9 item refs (visual variants)
-    params: Map<string, string>;
-    sourcePath: string;
+    /** The last `wearpos`: the slot it is worn in. */
+    wearpos: string | undefined;
 }
 
-interface ShopSource {
-    shopTitle: string;
-    shopSlug: string;
-    buyPrice: number; // what player pays
-}
-
-interface NpcDropSource {
-    npcName: string;
-    npcSlug: string;
-    rarity: string;
-}
-
-interface SpawnLocation {
-    x: number;
-    z: number;
-    level: number;
-    quantity: number;
-}
-
-type ItemCategory = 'Weapon' | 'Armour' | 'Ammunition' | 'Rune' | 'Food' | 'Potion' | 'Tool' | 'Quest Item' | 'Other';
-
-interface ItemPage {
-    displayName: string;
-    config: ItemConfig; // primary config
-    category: ItemCategory;
-    equipSlot: string | null;
-    /** What the combat model reads of a wearable item: levels from the levelrequire scripts, speed by its default. */
-    worn: Equipment | undefined;
-    shops: ShopSource[];
-    drops: NpcDropSource[];
-    spawns: SpawnLocation[];
-}
-
-// ─── Wearpos Display Names ───────────────────────────────────────────────────
-
-const WEARPOS_NAMES: Record<string, string> = {
-    'hat': 'Head',
-    'back': 'Back',
-    'front': 'Front',
-    'righthand': 'Weapon',
-    'torso': 'Body',
-    'lefthand': 'Shield',
-    'arms': 'Arms',
-    'legs': 'Legs',
-    'head': 'Head',
-    'hands': 'Hands',
-    'feet': 'Feet',
-    'jaw': 'Jaw',
-    'ring': 'Ring',
-    'quiver': 'Ammo',
+const SLOTS: Readonly<Record<string, string>> = {
+    hat: 'Head',
+    back: 'Back',
+    front: 'Front',
+    righthand: 'Weapon',
+    torso: 'Body',
+    lefthand: 'Shield',
+    arms: 'Arms',
+    legs: 'Legs',
+    head: 'Head',
+    hands: 'Hands',
+    feet: 'Feet',
+    jaw: 'Jaw',
+    ring: 'Ring',
+    quiver: 'Ammo',
 };
 
-// ─── Combat Stat Keys ────────────────────────────────────────────────────────
+const ATTACK = ['stabattack', 'slashattack', 'crushattack', 'magicattack', 'rangeattack'];
+const DEFENCE = ['stabdefence', 'slashdefence', 'crushdefence', 'magicdefence', 'rangedefence'];
+const STATS = [...ATTACK, ...DEFENCE, 'strengthbonus', 'rangebonus', 'prayerbonus'];
 
-const ATTACK_STATS = ['stabattack', 'slashattack', 'crushattack', 'magicattack', 'rangeattack'];
-const DEFENCE_STATS = ['stabdefence', 'slashdefence', 'crushdefence', 'magicdefence', 'rangedefence'];
-const BONUS_STATS = ['strengthbonus', 'rangebonus', 'prayerbonus'];
-const STAT_DISPLAY: Record<string, string> = {
-    'stabattack': 'Stab Attack',
-    'slashattack': 'Slash Attack',
-    'crushattack': 'Crush Attack',
-    'magicattack': 'Magic Attack',
-    'rangeattack': 'Range Attack',
-    'stabdefence': 'Stab Defence',
-    'slashdefence': 'Slash Defence',
-    'crushdefence': 'Crush Defence',
-    'magicdefence': 'Magic Defence',
-    'rangedefence': 'Range Defence',
-    'strengthbonus': 'Strength Bonus',
-    'rangebonus': 'Range Bonus',
-    'prayerbonus': 'Prayer Bonus',
-};
+/** `stabattack` -> `Stab Attack`. */
+const statName = (stat: string): string => prettyName(stat.replace(/(attack|defence|bonus)$/, '_$1'));
 
-// ─── Parsers ─────────────────────────────────────────────────────────────────
+const has = (item: Item, stats: readonly string[]): boolean => stats.some(s => item.params.has(s));
+const isYes = (item: Item, key: string): boolean => last(item.cfg, key) === 'yes';
+const untradeable = (item: Item): boolean => last(item.cfg, 'tradeable') === 'no';
 
-function parseObjConfigs(content: string, sourcePath: string): Map<string, ItemConfig> {
-    const configs = new Map<string, ItemConfig>();
-    let current: ItemConfig | null = null;
+const THROWN = ['arrow', 'bolt', 'dart', 'javelin', 'throwing'];
 
-    for (const rawLine of content.split('\n')) {
-        const line = rawLine.trim();
-        if (line.startsWith('//') || line.startsWith('/ ')) continue;
-
-        const sectionMatch = line.match(/^\[([^\]]+)\]$/);
-        if (sectionMatch) {
-            if (current) configs.set(current.configName, current);
-            current = makeEmptyItemConfig(sectionMatch[1]!, sourcePath);
-            continue;
-        }
-
-        if (!current || !line) continue;
-
-        const eqIdx = line.indexOf('=');
-        if (eqIdx === -1) continue;
-        const key = line.slice(0, eqIdx).trim();
-        const value = line.slice(eqIdx + 1).trim();
-
-        switch (key) {
-            case 'name': current.name = value; break;
-            case 'desc': current.desc = value; break;
-            case 'cost': current.cost = parseInt(value) || 0; break;
-            case 'weight': current.weight = value; break;
-            case 'members': current.members = value === 'yes'; break;
-            case 'stackable': current.stackable = value === 'yes'; break;
-            case 'tradeable': current.tradeable = value; break;
-            case 'category': current.category = value; break;
-            case 'wearpos': current.wearpos = value; break;
-            case 'wearpos2': current.wearpos2 = value; break;
-            case 'wearpos3': current.wearpos3 = value; break;
-            case 'dummyitem': current.dummyitem = value; break;
-            case 'iop1': current.iops[0] = value; break;
-            case 'iop2': current.iops[1] = value; break;
-            case 'iop3': current.iops[2] = value; break;
-            case 'iop4': current.iops[3] = value; break;
-            case 'iop5': current.iops[4] = value; break;
-            case 'param': {
-                const commaIdx = value.indexOf(',');
-                if (commaIdx !== -1) {
-                    current.params.set(value.slice(0, commaIdx), value.slice(commaIdx + 1));
-                }
-                break;
-            }
-            default: {
-                const countMatch = key.match(/^count(\d+)$/);
-                if (countMatch) {
-                    const parts = value.split(',');
-                    if (parts.length >= 1) {
-                        current.countRefs.push(parts[0]!);
-                    }
-                }
-                break;
-            }
-        }
-    }
-    if (current) configs.set(current.configName, current);
-    return configs;
+/** An item's type and, when it is worn, its slot. The first rule that holds decides. */
+function typeOf(item: Item): { type: string; slot: string | null } {
+    const { wearpos, file } = item;
+    const category = last(item.cfg, 'category') ?? '';
+    const attacks = has(item, ATTACK);
+    const slot = wearpos ? (SLOTS[wearpos] ?? wearpos) : null;
+    if (wearpos === 'quiver' || (attacks && isYes(item, 'stackable') && THROWN.some(t => category.includes(t))))
+        return { type: 'Ammunition', slot: 'Ammo' };
+    if (wearpos === 'righthand' && attacks) return { type: 'Weapon', slot };
+    if (wearpos && wearpos !== 'righthand' && (attacks || has(item, DEFENCE))) return { type: 'Armour', slot };
+    if (category.includes('rune') || file.includes('runes')) return { type: 'Rune', slot: null };
+    if (last(item.cfg, 'iop1') === 'Eat') return { type: 'Food', slot: null };
+    if (last(item.cfg, 'iop1') === 'Drink') return { type: 'Potion', slot: null };
+    if (file.includes('quest') && untradeable(item)) return { type: 'Quest Item', slot: null };
+    if (wearpos === 'righthand') return { type: 'Tool', slot };
+    if (wearpos) return { type: 'Armour', slot };
+    return { type: 'Other', slot: null };
 }
 
-function makeEmptyItemConfig(configName: string, sourcePath: string): ItemConfig {
-    return {
-        configName,
-        name: '',
-        desc: '',
-        cost: 0,
-        weight: '',
-        members: false,
-        stackable: false,
-        tradeable: '',
-        category: '',
-        wearpos: '',
-        wearpos2: '',
-        wearpos3: '',
-        dummyitem: '',
-        iops: ['', '', '', '', ''],
-        countRefs: [],
-        params: new Map(),
-        sourcePath,
-    };
-}
-
-function findFilesRecursive(dir: string, ext: string): string[] {
-    const results: string[] = [];
-    function walk(d: string) {
-        // By name: the filesystem lists in no fixed order.
-        const entries = readdirSync(d, { withFileTypes: true }).sort((a, b) => cmp(a.name, b.name));
-        for (const entry of entries) {
-            const fullPath = join(d, entry.name);
-            if (entry.isDirectory()) walk(fullPath);
-            else if (entry.name.endsWith(ext)) results.push(fullPath);
-        }
-    }
-    walk(dir);
-    return results;
-}
-
-function prettifyConfigName(name: string): string {
-    return name
-        .replace(/_/g, ' ')
-        .replace(/\b\w/g, c => c.toUpperCase())
-        .trim();
-}
-
-function slugify(name: string): string {
-    return name.toLowerCase()
-        .replace(/['']/g, '')
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/^-|-$/g, '');
-}
-
-// ─── Shop Data Parser (reparse .inv files for item cross-reference) ─────────
-
-interface ShopStockEntry {
-    shopConfigName: string;
-    shopTitle: string;
-    itemConfigName: string;
-    quantity: number;
-    sellMultiplier: number; // shop_sell_multiplier (price when shop sells to player)
-}
-
-function parseShopData(): Map<string, ShopStockEntry[]> {
-    // Parse shop titles and multipliers from NPC files
-    interface ShopNpcInfo {
-        title: string;
-        sellMultiplier: number;
-    }
-    const shopInfo = new Map<string, ShopNpcInfo>();
-    const npcFiles = findFilesRecursive(join(CONTENT_DIR, 'scripts'), '.npc');
-    for (const file of npcFiles) {
-        const content = readFileSync(file, 'utf-8');
-        let currentParams = new Map<string, string>();
-        function flushNpc() {
-            if (currentParams.has('owned_shop')) {
-                const shopName = currentParams.get('owned_shop')!;
-                if (!shopInfo.has(shopName)) {
-                    shopInfo.set(shopName, {
-                        title: (currentParams.get('shop_title') || prettifyConfigName(shopName)).replace(/\.$/, ''),
-                        sellMultiplier: parseInt(currentParams.get('shop_sell_multiplier') || '1000'),
-                    });
-                }
-            }
-        }
-        for (const rawLine of content.split('\n')) {
-            const line = rawLine.trim();
-            if (line.startsWith('//') || line.startsWith('/ ')) continue;
-            if (line.match(/^\[([^\]]+)\]$/)) {
-                flushNpc();
-                currentParams = new Map();
-                continue;
-            }
-            if (line.startsWith('param=')) {
-                const val = line.slice(6);
-                const commaIdx = val.indexOf(',');
-                if (commaIdx !== -1) {
-                    currentParams.set(val.slice(0, commaIdx), val.slice(commaIdx + 1));
-                }
-            }
-        }
-        flushNpc();
-    }
-
-    // Parse shop inventories
-    const itemToShops = new Map<string, ShopStockEntry[]>();
-    const invFiles = findFilesRecursive(join(CONTENT_DIR, 'scripts'), '.inv');
-    for (const file of invFiles) {
-        const content = readFileSync(file, 'utf-8');
-        let currentShopName = '';
-        let isShop = false;
-
-        for (const rawLine of content.split('\n')) {
-            const line = rawLine.trim();
-            if (line.startsWith('//') || line.startsWith('/ ')) continue;
-
-            const sectionMatch = line.match(/^\[([^\]]+)\]$/);
-            if (sectionMatch) {
-                currentShopName = sectionMatch[1]!;
-                isShop = false;
-                continue;
-            }
-
-            if (line === 'restock=yes') isShop = true;
-            if (line === 'scope=temp') isShop = false;
-
-            if (isShop && line.startsWith('stock')) {
-                const eqIdx = line.indexOf('=');
-                if (eqIdx === -1) continue;
-                const value = line.slice(eqIdx + 1).trim();
-                const parts = value.split(',');
-                if (parts.length >= 2) {
-                    const itemConfig = parts[0]!.trim();
-                    const info = shopInfo.get(currentShopName);
-                    const shopTitle = info?.title || prettifyConfigName(currentShopName);
-                    const sellMultiplier = info?.sellMultiplier || 1000;
-
-                    if (!itemToShops.has(itemConfig)) itemToShops.set(itemConfig, []);
-                    itemToShops.get(itemConfig)!.push({
-                        shopConfigName: currentShopName,
-                        shopTitle,
-                        itemConfigName: itemConfig,
-                        quantity: parseInt(parts[1]!) || 0,
-                        sellMultiplier,
-                    });
-                }
-            }
-        }
-    }
-
-    return itemToShops;
-}
-
-// ─── NPC Drop Data Parser (from generated NPC pages) ────────────────────────
-
-/** What the npc pages among `pages` (path -> content) drop, read in path order. */
-function parseNpcDropData(pages: ReadonlyMap<string, string>): Map<string, NpcDropSource[]> {
-    const itemToDrops = new Map<string, NpcDropSource[]>();
-
-    const npcPages = [...pages]
-        .filter(([p]) => dirname(p) === NPC_DIR && p.endsWith('.md'))
-        .sort(([a], [b]) => cmp(a, b));
-    for (const [path, content] of npcPages) {
-        const file = basename(path);
-        const npcNameMatch = content.match(/^# (.+)$/m);
-        if (!npcNameMatch) continue;
-        const npcName = npcNameMatch[1]!;
-        const npcSlug = file.replace('.md', '');
-
-        // Parse "Always drops: ItemName" lines
-        const alwaysDrops = content.matchAll(/^Always drops: (.+?)(?:\s*\(x\d+\))?$/gm);
-        for (const match of alwaysDrops) {
-            const itemName = match[1]!.trim();
-            if (!itemToDrops.has(itemName)) itemToDrops.set(itemName, []);
-            itemToDrops.get(itemName)!.push({ npcName, npcSlug, rarity: 'Always' });
-        }
-
-        // Parse drop table rows: | ItemName (xQty) | N/D |
-        const dropRows = content.matchAll(/^\| (.+?) \| (\d+\/\d+(?:\s*\(members\))?) \|$/gm);
-        for (const match of dropRows) {
-            let itemName = match[1]!.trim();
-            const rarity = match[2]!.trim();
-            // Remove quantity suffix
-            itemName = itemName.replace(/\s*\(x[\d-]+\)$/, '');
-            if (itemName === 'Item') continue; // skip header
-
-            if (!itemToDrops.has(itemName)) itemToDrops.set(itemName, []);
-            // Avoid duplicate NPC entries for same item
-            const existing = itemToDrops.get(itemName)!;
-            if (!existing.some(d => d.npcSlug === npcSlug)) {
-                existing.push({ npcName, npcSlug, rarity });
-            }
-        }
-    }
-
-    return itemToDrops;
-}
-
-// ─── Map Spawn Parser ───────────────────────────────────────────────────────
-
-function parseObjSpawns(
-    mapsDir: string,
-    objIdToName: Map<number, string>
-): Map<string, SpawnLocation[]> {
-    const spawns = new Map<string, SpawnLocation[]>();
-    const mapFiles = readdirSync(mapsDir).filter(f => f.endsWith('.jm2')).sort(cmp);
-
-    for (const file of mapFiles) {
-        const match = file.match(/^m(\d+)_(\d+)\.jm2$/);
-        if (!match) continue;
-        const mapX = parseInt(match[1]!);
-        const mapZ = parseInt(match[2]!);
-
-        const content = readFileSync(join(mapsDir, file), 'utf-8');
-        const objSectionStart = content.indexOf('==== OBJ ====');
-        if (objSectionStart === -1) continue;
-
-        const afterObj = content.slice(objSectionStart + '==== OBJ ===='.length);
-        const nextSection = afterObj.indexOf('====');
-        const objBlock = nextSection === -1 ? afterObj : afterObj.slice(0, nextSection);
-
-        for (const line of objBlock.split('\n')) {
-            const trimmed = line.trim();
-            if (!trimmed) continue;
-            // Format: level localX localZ: itemID quantity
-            const m = trimmed.match(/^(\d+)\s+(\d+)\s+(\d+):\s*(\d+)\s+(\d+)$/);
-            if (!m) continue;
-            const level = parseInt(m[1]!);
-            const x = mapX * 64 + parseInt(m[2]!);
-            const z = mapZ * 64 + parseInt(m[3]!);
-            const objId = parseInt(m[4]!);
-            const quantity = parseInt(m[5]!);
-
-            const configName = objIdToName.get(objId);
-            if (!configName) continue;
-
-            if (!spawns.has(configName)) spawns.set(configName, []);
-            spawns.get(configName)!.push({ x, z, level, quantity });
-        }
-    }
-
-    return spawns;
-}
-
-// ─── Categorization ──────────────────────────────────────────────────────────
-
-function categorizeItem(config: ItemConfig): { category: ItemCategory; equipSlot: string | null } {
-    const hasAttackStats = ATTACK_STATS.some(s => config.params.has(s));
-    const hasDefenceStats = DEFENCE_STATS.some(s => config.params.has(s));
-    const wearSlot = config.wearpos ? (WEARPOS_NAMES[config.wearpos] || config.wearpos) : null;
-
-    // Ammunition: stackable + quiver slot or arrow/bolt category
-    if (config.wearpos === 'quiver' || (config.stackable && config.category.includes('arrow')) ||
-        (config.stackable && config.category.includes('bolt')) ||
-        (config.stackable && config.category.includes('dart')) ||
-        (config.stackable && config.category.includes('javelin')) ||
-        (config.stackable && config.category.includes('throwing'))) {
-        if (hasAttackStats || config.wearpos === 'quiver') {
-            return { category: 'Ammunition', equipSlot: 'Ammo' };
-        }
-    }
-
-    // Weapons: righthand + attack stats
-    if (config.wearpos === 'righthand' && hasAttackStats) {
-        return { category: 'Weapon', equipSlot: wearSlot };
-    }
-
-    // Armour: wearable + defence stats (not weapons)
-    if (config.wearpos && config.wearpos !== 'righthand' && (hasDefenceStats || hasAttackStats)) {
-        return { category: 'Armour', equipSlot: wearSlot };
-    }
-
-    // Runes
-    if (config.category.includes('rune') || config.sourcePath.includes('runes')) {
-        return { category: 'Rune', equipSlot: null };
-    }
-
-    // Food: iop1=Eat
-    if (config.iops[0] === 'Eat') {
-        return { category: 'Food', equipSlot: null };
-    }
-
-    // Potions: iop1=Drink
-    if (config.iops[0] === 'Drink') {
-        return { category: 'Potion', equipSlot: null };
-    }
-
-    // Quest items: from quest paths + untradeable
-    if (config.sourcePath.includes('quest') && config.tradeable === 'no') {
-        return { category: 'Quest Item', equipSlot: null };
-    }
-
-    // Tools: axes, pickaxes, etc. that are wieldable
-    if (config.wearpos === 'righthand' && !hasAttackStats) {
-        return { category: 'Tool', equipSlot: wearSlot };
-    }
-
-    // Equipable items without combat stats (cosmetic/utility)
-    if (config.wearpos) {
-        return { category: 'Armour', equipSlot: wearSlot };
-    }
-
-    return { category: 'Other', equipSlot: null };
-}
-
-function hasCombatStats(config: ItemConfig): boolean {
-    return [...ATTACK_STATS, ...DEFENCE_STATS, ...BONUS_STATS].some(s => config.params.has(s));
-}
-
-// ─── Main Pipeline ───────────────────────────────────────────────────────────
+/** Which of the items sharing a display name its page describes: the lowest by the first of these that differs. */
+const PREFERENCE: readonly ((item: Item) => number)[] = [
+    i => Number(i.file.includes('quest')),
+    i => Number(untradeable(i)),
+    i => Number(!has(i, STATS)),
+    i => Number(!i.wearpos),
+    i => -i.cost,
+];
 
 /**
- * The item pages, wiki/README.md with its Items section rewritten, and the pages in wiki/items that are not
- * among them, without touching the disk. Drops are read from the npc pages in `prior` (the npcs step's
- * files), as is the README when an earlier step rewrote it (else it is read from disk). `log` gets the
- * progress lines.
+ * The items with a page: those of a name, less the notes, the tutorial's, and the configs that only draw another
+ * (a stack's `count<n>` looks, `dummyitem=inv_only`).
  */
-export function itemPages(world: World, prior: ReadonlyMap<string, string>, log: (line: string) => void = () => {}): Pages {
-    log('Item Wiki Generator');
-    log('===================\n');
+function readItems({ objs, origins }: Sources): Item[] {
+    const paged = [...objs].filter(([config]) => hasPage(origins.obj.get(config)!));
+    const looks = new Set(
+        paged.flatMap(([, cfg]) =>
+            Object.entries(cfg).flatMap(([key, values]) =>
+                /^count\d+$/.test(key) ? values.map(v => v.split(',')[0]!) : [],
+            ),
+        ),
+    );
+    return paged.flatMap(([config, cfg]) => {
+        const file = origins.obj.get(config)!;
+        const name = last(cfg, 'name');
+        if (!name || config.startsWith('cert_') || config === 'template_for_cert') return [];
+        if (file.startsWith('tutorial/') || looks.has(config) || last(cfg, 'dummyitem') === 'inv_only') return [];
+        const cost = Number(last(cfg, 'cost') ?? 0);
+        return [{ config, name, cfg, params: params(cfg), file, cost, wearpos: last(cfg, 'wearpos') }];
+    });
+}
 
-    // ─── Step 1: Parse all item configs ─────────────────────────────────
+/** The item pages, and those in wiki/items that are no longer among them. `drops`: the npcs that drop each item. */
+export function itemPages(world: World, sources: Sources, drops: ReadonlyMap<string, readonly NpcDrop[]>): Pages {
+    const id = (item: Item) => packId(sources.packs.obj.id, item.config);
+    const byName = new Map<string, Item[]>();
+    for (const item of readItems(sources)) push(byName, item.name, item);
 
-    log('Step 1: Parsing item configs...');
+    const sellers = new Map<string, { title: string; sell: number }[]>();
+    for (const shop of readShops(sources))
+        for (const { obj } of shop.stock)
+            push(sellers, obj, { title: titleOf(shop), sell: (shop.owners[0] ?? DEFAULT_PRICES).sell });
 
-    const allConfigs = new Map<string, ItemConfig>();
-    const equipment = readEquipment(readGameData());
+    const ground = new Map<string, MapObj[]>();
+    for (const o of sources.map.objs) push(ground, sources.packs.obj.name.get(o.id)!, o);
 
-    // Parse all.obj (base configs)
-    const allObjContent = readFileSync(join(CONTENT_DIR, 'scripts', '_unpack', '225', 'all.obj'), 'utf-8');
-    const baseConfigs = parseObjConfigs(allObjContent, 'scripts/_unpack/225/all.obj');
-    for (const [name, config] of baseConfigs) allConfigs.set(name, config);
-    log(`  all.obj: ${baseConfigs.size} configs`);
-
-    // Parse extra .obj files (override base)
-    const objFiles = findFilesRecursive(join(CONTENT_DIR, 'scripts'), '.obj');
-    let extraCount = 0;
-    for (const file of objFiles) {
-        if (file.includes('_unpack')) continue;
-        const content = readFileSync(file, 'utf-8');
-        const relPath = relative(CONTENT_DIR, file);
-        const configs = parseObjConfigs(content, relPath);
-        for (const [name, config] of configs) {
-            const existing = allConfigs.get(name);
-            if (existing) {
-                // Merge: extra overrides specific fields
-                if (config.name) existing.name = config.name;
-                if (config.desc) existing.desc = config.desc;
-                if (config.cost) existing.cost = config.cost;
-                if (config.weight) existing.weight = config.weight;
-                if (config.members) existing.members = config.members;
-                if (config.stackable) existing.stackable = config.stackable;
-                if (config.tradeable) existing.tradeable = config.tradeable;
-                if (config.category) existing.category = config.category;
-                if (config.wearpos) existing.wearpos = config.wearpos;
-                if (config.wearpos2) existing.wearpos2 = config.wearpos2;
-                if (config.wearpos3) existing.wearpos3 = config.wearpos3;
-                if (config.dummyitem) existing.dummyitem = config.dummyitem;
-                for (let i = 0; i < 5; i++) {
-                    if (config.iops[i]) existing.iops[i] = config.iops[i]!;
-                }
-                for (const [k, v] of config.params) existing.params.set(k, v);
-                if (config.sourcePath !== 'scripts/_unpack/225/all.obj') {
-                    existing.sourcePath = config.sourcePath;
-                }
-            } else {
-                allConfigs.set(name, config);
-            }
-            extraCount++;
-        }
-    }
-    log(`  Extra .obj files: ${extraCount} configs from ${objFiles.length - 1} files`);
-    log(`  Total configs: ${allConfigs.size}`);
-
-    // ─── Step 2: Build set of count variant refs (visual-only items) ────
-
-    const countVariantRefs = new Set<string>();
-    for (const [, config] of allConfigs) {
-        for (const ref of config.countRefs) {
-            countVariantRefs.add(ref);
-        }
-    }
-    log(`  Count variant refs: ${countVariantRefs.size}`);
-
-    // ─── Step 3: Parse pack file ───────────────────────────────────────
-
-    log('\nStep 2: Loading pack file...');
-    const objPackContent = readFileSync(join(CONTENT_DIR, 'pack', 'obj.pack'), 'utf-8');
-    const certConfigNames = new Set<string>();
-    const objIdToName = new Map<number, string>();
-    const objIds = new Map<string, number>();
-    for (const line of objPackContent.split('\n')) {
-        const eqIdx = line.indexOf('=');
-        if (eqIdx === -1) continue;
-        const id = parseInt(line.slice(0, eqIdx));
-        const name = line.slice(eqIdx + 1).trim();
-        if (!isNaN(id) && name) {
-            objIdToName.set(id, name);
-            objIds.set(name, id);
-            if (name.startsWith('cert_')) {
-                certConfigNames.add(name);
-            }
-        }
-    }
-    log(`  Pack entries: ${objIdToName.size}, cert names: ${certConfigNames.size}`);
-
-    // ─── Step 4: Get tutorial item config names ─────────────────────────
-
-    const tutorialObjFile = join(CONTENT_DIR, 'scripts', 'tutorial', 'configs', 'tutorial.obj');
-    const tutorialItems = new Set<string>();
-    if (existsSync(tutorialObjFile)) {
-        const content = readFileSync(tutorialObjFile, 'utf-8');
-        const configs = parseObjConfigs(content, 'tutorial');
-        for (const name of configs.keys()) tutorialItems.add(name);
-    }
-    log(`  Tutorial items: ${tutorialItems.size}`);
-
-    // ─── Step 5: Filter items ───────────────────────────────────────────
-
-    log('\nStep 3: Filtering items...');
-
-    const filteredConfigs = new Map<string, ItemConfig>();
-    let filtered = 0;
-    const filterReasons = new Map<string, number>();
-
-    function filterOut(reason: string) {
-        filtered++;
-        filterReasons.set(reason, (filterReasons.get(reason) || 0) + 1);
-    }
-
-    for (const [name, config] of allConfigs) {
-        // No name
-        if (!config.name) { filterOut('no name'); continue; }
-        // Cert/noted variants
-        if (certConfigNames.has(name)) { filterOut('cert'); continue; }
-        if (name.startsWith('cert_')) { filterOut('cert prefix'); continue; }
-        // Tutorial items
-        if (tutorialItems.has(name)) { filterOut('tutorial'); continue; }
-        // Internal dummy rendering variants (count refs)
-        if (countVariantRefs.has(name)) { filterOut('count variant'); continue; }
-        // Dummyitem (visual-only internal items)
-        if (config.dummyitem === 'inv_only') { filterOut('dummyitem'); continue; }
-        // Template items (cert template)
-        if (name === 'template_for_cert') { filterOut('cert template'); continue; }
-
-        filteredConfigs.set(name, config);
-    }
-
-    log(`  Filtered out ${filtered} items:`);
-    for (const [reason, count] of [...filterReasons.entries()].sort((a, b) => b[1] - a[1])) {
-        log(`    ${reason}: ${count}`);
-    }
-    log(`  Remaining: ${filteredConfigs.size} items`);
-
-    // ─── Step 6: Deduplicate by display name ────────────────────────────
-
-    log('\nStep 4: Deduplicating by display name...');
-
-    const pagesByName = new Map<string, ItemConfig[]>();
-    for (const [, config] of filteredConfigs) {
-        if (!pagesByName.has(config.name)) {
-            pagesByName.set(config.name, []);
-        }
-        pagesByName.get(config.name)!.push(config);
-    }
-
-    // For items with same display name, pick the best config (prefer canonical versions)
-    const bestConfigs = new Map<string, ItemConfig>();
-    for (const [name, configs] of pagesByName) {
-        // Sort: prefer non-quest, then with stats, then with wearpos, then higher cost
-        configs.sort((a, b) => {
-            // Prefer non-quest paths over quest paths
-            const aQuest = a.sourcePath.includes('quest') ? 1 : 0;
-            const bQuest = b.sourcePath.includes('quest') ? 1 : 0;
-            if (aQuest !== bQuest) return aQuest - bQuest;
-            // Prefer tradeable over untradeable
-            const aUntradeable = a.tradeable === 'no' ? 1 : 0;
-            const bUntradeable = b.tradeable === 'no' ? 1 : 0;
-            if (aUntradeable !== bUntradeable) return aUntradeable - bUntradeable;
-            // Prefer items with combat stats
-            const aStats = hasCombatStats(a) ? 1 : 0;
-            const bStats = hasCombatStats(b) ? 1 : 0;
-            if (aStats !== bStats) return bStats - aStats;
-            // Prefer equipable items
-            const aWear = a.wearpos ? 1 : 0;
-            const bWear = b.wearpos ? 1 : 0;
-            if (aWear !== bWear) return bWear - aWear;
-            // Higher cost as tiebreaker
-            if (a.cost !== b.cost) return b.cost - a.cost;
-            // Then the game's id order (obj.pack): the config it defines first
-            return cmp(packId(objIds, a.configName), packId(objIds, b.configName));
-        });
-        bestConfigs.set(name, configs[0]!);
-    }
-    log(`  Deduplicated to ${bestConfigs.size} unique items`);
-
-    // ─── Step 7: Parse shop and drop data ───────────────────────────────
-
-    log('\nStep 5: Parsing shop and NPC drop data...');
-
-    const itemToShops = parseShopData();
-    log(`  Items sold in shops: ${itemToShops.size}`);
-
-    const itemToDrops = parseNpcDropData(prior);
-    log(`  Items dropped by NPCs: ${itemToDrops.size}`);
-
-    // Parse ground item spawns from map files
-    const itemSpawns = parseObjSpawns(join(CONTENT_DIR, 'maps'), objIdToName);
-    log(`  Items with ground spawns: ${itemSpawns.size}`);
-
-    // ─── Step 8: Build item pages ───────────────────────────────────────
-
-    log('\nStep 6: Building item pages...');
-
-    const built: ItemPage[] = [];
-
-    for (const [displayName, config] of bestConfigs) {
-        const { category, equipSlot } = categorizeItem(config);
-
-        // Find shop sources for this item (by config name, check all configs with this display name)
-        const shops: ShopSource[] = [];
-        const variants = pagesByName.get(displayName) || [config];
-        for (const variant of variants) {
-            const shopEntries = itemToShops.get(variant.configName);
-            if (shopEntries) {
-                for (const entry of shopEntries) {
-                    if (!shops.some(s => s.shopSlug === slugify(entry.shopTitle))) {
-                        // Compute buy price: item.cost * sellMultiplier / 1000 (min 1)
-                        const baseCost = config.cost;
-                        const buyPrice = Math.max(1, Math.floor(baseCost * entry.sellMultiplier / 1000));
-                        shops.push({
-                            shopTitle: entry.shopTitle,
-                            shopSlug: slugify(entry.shopTitle),
-                            buyPrice,
-                        });
-                    }
-                }
-            }
-        }
-
-        // Find NPC drop sources (by display name)
-        const drops = itemToDrops.get(displayName) || [];
-
-        // Find ground spawns (by config name, check all variants)
-        const spawns: SpawnLocation[] = [];
-        const seenSpawnAreas = new Set<string>();
-        for (const variant of variants) {
-            const variantSpawns = itemSpawns.get(variant.configName);
-            if (variantSpawns) {
-                for (const spawn of variantSpawns) {
-                    const key = `${spawn.x}_${spawn.z}_${spawn.level}_${variant.configName}`;
-                    if (!seenSpawnAreas.has(key)) {
-                        seenSpawnAreas.add(key);
-                        spawns.push(spawn);
-                    }
-                }
-            }
-        }
-
-        built.push({
-            displayName,
-            config,
-            category,
-            equipSlot,
-            worn: config.wearpos ? equipment(config.configName) : undefined,
-            shops,
-            drops,
-            spawns,
-        });
-    }
-
-    // Sort alphabetically
-    built.sort((a, b) => cmp(a.displayName, b.displayName));
-    log(`  Built ${built.length} item pages`);
-
-    // Category breakdown
-    const catCounts = new Map<string, number>();
-    for (const page of built) {
-        catCounts.set(page.category, (catCounts.get(page.category) || 0) + 1);
-    }
-    for (const [cat, count] of [...catCounts.entries()].sort((a, b) => b[1] - a[1])) {
-        log(`    ${cat}: ${count}`);
-    }
-
-    // ─── Step 9: Generate markdown ──────────────────────────────────────
-
-    log('\nStep 7: Generating markdown...');
-
-    const pageIndex: { name: string; file: string; category: ItemCategory }[] = [];
-    const files = new Map<string, string>();
     const areas = areasOf(world);
     const areaAt = areaResolver(world.areas);
     const questToken = (varp: string) => `quest:${world.quests.find(q => q.varp === varp)?.id ?? varp}`;
+    const equipment = readEquipment(sources);
 
-    for (const page of built) {
-        const slug = slugify(page.displayName);
-        const fileName = `${slug}.md`;
-        files.set(`${ITEM_DIR}/${fileName}`, generateItemMarkdown(page, `${ITEM_DIR}/${fileName}`, areas, areaAt, questToken));
-
-        pageIndex.push({ name: page.displayName, file: fileName, category: page.category });
-    }
-
-    log(`  Generated ${pageIndex.length} item pages`);
-
-    // Every page here is generated, so one not written now is for an item
-    // whose name has changed or gone: it would keep stale data.
-    const stale = stalePages(ITEM_DIR, files);
-
-    // ─── Step 10: Update README ─────────────────────────────────────────
-
-    log('\nStep 8: Updating README...');
-    const readme = updateReadme(priorReadme(prior), pageIndex, log);
-    if (readme !== undefined) files.set(WIKI_README, readme);
-
-    log('\nDone!');
-    return { files, stale };
-}
-
-// ─── Generate Markdown ───────────────────────────────────────────────────────
-
-function generateItemMarkdown(
-    page: ItemPage,
-    pagePath: string,
-    areas: Areas,
-    areaAt: (t: Tile) => string[],
-    questToken: (varp: string) => string,
-): string {
-    const lines: string[] = [];
-    const config = page.config;
-    const isEquipment = page.equipSlot !== null;
-
-    lines.push(`# ${page.displayName}`);
-    lines.push('');
-
-    if (config.desc) {
-        lines.push(`*${config.desc}*`);
-        lines.push('');
-    }
-
-    // Info table
-    lines.push('| Detail | |');
-    lines.push('|---|---|');
-    lines.push(`| **Type** | ${page.category} |`);
-    lines.push(`| **Members** | ${config.members ? 'Yes' : 'No'} |`);
-
-    if (config.weight) {
-        lines.push(`| **Weight** | ${config.weight} |`);
-    }
-
-    lines.push(`| **Value** | ${config.cost} gp |`);
-
-    if (isEquipment) {
-        lines.push(`| **Equipable** | Yes — ${page.equipSlot} |`);
-    }
-
-    if (config.stackable) {
-        lines.push('| **Stackable** | Yes |');
-    }
-
-    if (config.tradeable === 'no') {
-        lines.push('| **Tradeable** | No |');
-    }
-
-    lines.push('');
-
-    // Combat stats for equipment
-    if (isEquipment && hasCombatStats(config)) {
-        lines.push('## Combat Stats');
-        lines.push('');
-        lines.push('| Stat | Value |');
-        lines.push('|------|-------|');
-
-        for (const stat of [...ATTACK_STATS, ...DEFENCE_STATS, ...BONUS_STATS]) {
-            const value = config.params.get(stat);
-            if (value !== undefined) {
-                const numVal = parseInt(value);
-                const prefix = numVal > 0 ? '+' : '';
-                lines.push(`| ${STAT_DISPLAY[stat]} | ${prefix}${value} |`);
-            }
+    const files = new Map<string, string>();
+    for (const [name, items] of [...byName].sort(([a], [b]) => cmp(a, b))) {
+        items.sort((a, b) => {
+            const rule = PREFERENCE.find(rank => rank(a) !== rank(b)) ?? id;
+            return rule(a) - rule(b);
+        });
+        const item = items[0]!;
+        const path = `${ITEM_DIR}/${nameSlug(name)}.md`;
+        const spawns = items.flatMap(i => ground.get(i.config) ?? []);
+        const shops = new Map<string, { title: string; price: number }>();
+        for (const { title, sell } of items.flatMap(i => sellers.get(i.config) ?? [])) {
+            const price = Math.max(1, Math.floor((item.cost * sell) / 1000));
+            if (!shops.has(nameSlug(title))) shops.set(nameSlug(title), { title, price });
         }
-
-        const { wield, attackRate } = page.worn!;
-        const levels = Object.entries(wield?.levels ?? {}).filter(([, level]) => level > 1);
-        if (levels.length > 0) {
-            const named = levels.map(([skill, level]) => `${skill[0]!.toUpperCase()}${skill.slice(1)} ${level}`);
-            lines.push(`| Level to Wield | ${named.join(', ')} |`);
-        }
-        for (const varp of wield?.quests ?? []) lines.push(`| Quest to Wield | ${questToken(varp)} |`);
-        // Ammunition: the bow's own level must reach it (skill_combat/scripts/player/player_ranged.rs2:82).
-        const ammoLevel = config.params.get('levelrequire');
-        if ((!wield || config.wearpos === 'quiver') && ammoLevel) lines.push(`| Bow Level Needed | ${ammoLevel} |`);
-        if (config.wearpos === 'righthand') lines.push(`| Ticks per Attack | ${attackRate} |`);
-
-        lines.push('');
-    }
-
-    // Spawn locations section
-    if (page.spawns.length > 0) {
-        lines.push('## Spawn Locations');
-        lines.push('');
-        lines.push('| Area | Floor | Quantity | Tiles (x, z) |');
-        lines.push('|------|-------|----------|--------------|');
-
-        // One row per area and floor: the quantities summed, every tile listed (x then z), `xN` for a stack
-        const rows = new Map<string, { path: string[]; level: number; count: number; tiles: SpawnLocation[] }>();
-        for (const spawn of page.spawns) {
-            const path = areaAt({ x: spawn.x, z: spawn.z, level: spawn.level });
-            const key = `${path.join('/')}\u0000${spawn.level}`;
-            if (!rows.has(key)) rows.set(key, { path, level: spawn.level, count: 0, tiles: [] });
-            const row = rows.get(key)!;
-            row.count += spawn.quantity;
-            row.tiles.push(spawn);
-        }
-
-        const sorted = [...rows.values()].sort(
-            (a, b) => cmp(areas.label(a.path), areas.label(b.path)) || cmp(a.path.join('/'), b.path.join('/')) || a.level - b.level,
+        const sold = [...shops].map(([slug, s]) => `- Sold by: [${s.title}](../shops/${slug}.md) for ${s.price} gp`);
+        const dropped = (drops.get(name) ?? []).map(
+            d => `- Dropped by: [${d.npc}](../npcs/${d.slug}.md) (${d.rarity})`,
         );
-        for (const data of sorted) {
-            const floorStr = data.level === 0 ? 'Ground' : `Floor ${data.level}`;
-            const tiles = data.tiles
-                .sort((a, b) => a.x - b.x || a.z - b.z)
-                .map(t => `(${t.x}, ${t.z})${t.quantity > 1 ? ` x${t.quantity}` : ''}`)
-                .join(', ');
-            lines.push(`| ${areaCell(pagePath, areas, data.path)} | ${floorStr} | ${data.count} | ${tiles} |`);
-        }
-
-        lines.push('');
+        files.set(
+            path,
+            [
+                ...describe(item),
+                ...combatStats(item, item.wearpos ? equipment(item.config) : undefined, questToken),
+                ...section('## Spawn Locations', spawnRows(spawns, path)),
+                ...section('## Sources', [...sold, ...dropped]),
+            ].join('\n'),
+        );
     }
+    return { files, stale: stalePages(ITEM_DIR, files) };
 
-    // Sources section
-    if (page.shops.length > 0 || page.drops.length > 0) {
-        lines.push('## Sources');
-        lines.push('');
-
-        for (const shop of page.shops) {
-            lines.push(`- Sold by: [${shop.shopTitle}](../shops/${shop.shopSlug}.md) for ${shop.buyPrice} gp`);
+    /** One row per area and floor: the quantities summed, every tile listed (x then z), `xN` for a stack. */
+    function spawnRows(spawns: readonly MapObj[], path: string): string[] {
+        const rows = new Map<string, { area: string[]; level: number; spawns: MapObj[] }>();
+        for (const s of spawns) {
+            const area = areaAt(s.tile);
+            const key = `${area.join('/')} ${s.tile.level}`;
+            if (!rows.has(key)) rows.set(key, { area, level: s.tile.level, spawns: [] });
+            rows.get(key)!.spawns.push(s);
         }
-
-        for (const drop of page.drops) {
-            lines.push(`- Dropped by: [${drop.npcName}](../npcs/${drop.npcSlug}.md) (${drop.rarity})`);
-        }
-
-        lines.push('');
+        if (!rows.size) return [];
+        return [
+            '| Area | Floor | Quantity | Tiles (x, z) |',
+            '|------|-------|----------|--------------|',
+            ...[...rows.values()]
+                .sort(
+                    (a, b) =>
+                        cmp(areas.label(a.area), areas.label(b.area)) ||
+                        cmp(a.area.join('/'), b.area.join('/')) ||
+                        a.level - b.level,
+                )
+                .map(row => {
+                    const floor = row.level === 0 ? 'Ground' : `Floor ${row.level}`;
+                    const total = row.spawns.reduce((n, s) => n + s.quantity, 0);
+                    const tiles = row.spawns
+                        .sort((a, b) => a.tile.x - b.tile.x || a.tile.z - b.tile.z)
+                        .map(s => `(${s.tile.x}, ${s.tile.z})${s.quantity > 1 ? ` x${s.quantity}` : ''}`);
+                    return `| ${areaCell(path, areas, row.area)} | ${floor} | ${total} | ${tiles.join(', ')} |`;
+                }),
+        ];
     }
-
-    return lines.join('\n');
 }
 
-// ─── Update README ───────────────────────────────────────────────────────────
-
-/** `readme` with its Items section rewritten for `pages`; undefined when there is no README. */
-function updateReadme(
-    readme: string | undefined,
-    pages: { name: string; file: string; category: ItemCategory }[],
-    log: (line: string) => void,
-): string | undefined {
-    if (readme === undefined) {
-        log('  No wiki/README.md; skipping index update');
-        return undefined;
-    }
-    let content = readme;
-
-    // Remove existing Items section if present
-    const itemsStart = content.indexOf('## Items');
-    if (itemsStart !== -1) {
-        const afterItems = content.slice(itemsStart + 8);
-        const nextSection = afterItems.search(/\n## /);
-        if (nextSection !== -1) {
-            content = content.slice(0, itemsStart) + content.slice(itemsStart + 8 + nextSection + 1);
-        } else {
-            content = content.slice(0, itemsStart).trimEnd() + '\n';
-        }
-    }
-
-    // Sort alphabetically
-    pages.sort((a, b) => cmp(a.name, b.name));
-
-    // Generate Items section
-    const section = [
-        '## Items',
+function describe(item: Item): string[] {
+    const desc = last(item.cfg, 'desc');
+    const weight = last(item.cfg, 'weight');
+    const { type, slot } = typeOf(item);
+    return [
+        `# ${item.name}`,
         '',
-        '| Item | Type |',
-        '|------|------|',
+        ...(desc ? [`*${desc}*`, ''] : []),
+        '| Detail | |',
+        '|---|---|',
+        `| **Type** | ${type} |`,
+        `| **Members** | ${isYes(item, 'members') ? 'Yes' : 'No'} |`,
+        ...(weight ? [`| **Weight** | ${weight} |`] : []),
+        `| **Value** | ${item.cost} gp |`,
+        ...(slot ? [`| **Equipable** | Yes — ${slot} |`] : []),
+        ...(isYes(item, 'stackable') ? ['| **Stackable** | Yes |'] : []),
+        ...(untradeable(item) ? ['| **Tradeable** | No |'] : []),
+        '',
     ];
-
-    for (const page of pages) {
-        section.push(`| [${page.name}](items/${page.file}) | ${page.category} |`);
-    }
-    section.push('');
-
-    // Insert before Shops section if it exists, otherwise before NPCs, otherwise append
-    const shopsStart = content.indexOf('## Shops');
-    if (shopsStart !== -1) {
-        content = content.slice(0, shopsStart) + section.join('\n') + '\n' + content.slice(shopsStart);
-    } else {
-        const npcsStart = content.indexOf('## NPCs');
-        if (npcsStart !== -1) {
-            content = content.slice(0, npcsStart) + section.join('\n') + '\n' + content.slice(npcsStart);
-        } else {
-            content = content.trimEnd() + '\n\n' + section.join('\n');
-        }
-    }
-
-    log(`  Updated README.md with ${pages.length} item entries`);
-    return content;
 }
 
-// ─── Run ─────────────────────────────────────────────────────────────────────
-
-if (import.meta.main) {
-    // Run alone, it reads drops from the npc pages on disk.
-    const npcs = existsSync(join(ROOT, NPC_DIR))
-        ? readdirSync(join(ROOT, NPC_DIR))
-              .filter(f => f.endsWith('.md'))
-              .map((f): [string, string] => [`${NPC_DIR}/${f}`, readFileSync(join(ROOT, NPC_DIR, f), 'utf-8')])
-        : [];
-    const pages = itemPages(loadFreshWorld(), new Map(npcs), console.log);
-    writePages(pages);
-    for (const p of pages.stale) console.log(`  Removed stale ${basename(p)}`);
+/** A worn item's bonuses, and what wielding it needs: `worn` is what the combat model reads of it. */
+function combatStats(item: Item, worn: Equipment | undefined, questToken: (varp: string) => string): string[] {
+    if (!worn || !typeOf(item).slot || !has(item, STATS)) return [];
+    const { wield, attackRate } = worn;
+    const levels = Object.entries(wield?.levels ?? {}).filter(([, level]) => level > 1);
+    // Ammunition: the bow's own level must reach it (skill_combat/scripts/player/player_ranged.rs2:82).
+    const ammoLevel = !wield || item.wearpos === 'quiver' ? item.params.get('levelrequire') : undefined;
+    return section('## Combat Stats', [
+        '| Stat | Value |',
+        '|------|-------|',
+        ...STATS.flatMap(stat => {
+            const value = item.params.get(stat);
+            return value === undefined ? [] : [`| ${statName(stat)} | ${Number(value) > 0 ? '+' : ''}${value} |`];
+        }),
+        ...(levels.length
+            ? [`| Level to Wield | ${levels.map(([skill, level]) => `${prettyName(skill)} ${level}`).join(', ')} |`]
+            : []),
+        ...(wield?.quests ?? []).map(varp => `| Quest to Wield | ${questToken(varp)} |`),
+        ...(ammoLevel ? [`| Bow Level Needed | ${ammoLevel} |`] : []),
+        ...(item.wearpos === 'righthand' ? [`| Ticks per Attack | ${attackRate} |`] : []),
+    ]);
 }

@@ -10,7 +10,7 @@ import { codeOf } from '../../classify';
 import { parseRequirement } from '../../requirements';
 import { damageAt, expectedTicks, statRandomChance } from '../../roll';
 import { first } from '../../sources/configs';
-import { triggerKey } from '../../sources/gate-scan';
+import { triggerKey } from '../../sources/gate-types';
 import { parseCallables, parseTriggers, type Callable, type Trigger } from '../../sources/triggers';
 import type { Course, Crossing, Gate, Rect, Roll, Site, Tile } from '../../types';
 import { byTile, tileKey } from '../../util';

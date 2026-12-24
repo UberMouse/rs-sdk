@@ -13,7 +13,7 @@ export const MINE_WAIT_TICKS = Math.ceil(30_000 / TICK_MS);
 /** The option that mines a rock; a mined-out rock keeps it (plainrock1/2), so it never tells a live rock apart. */
 export const MINE_OPTION = /^mine$/i;
 
-export type MineResult =
+type MineResult =
     | { ok: true }
     | Failure<'rock-gone' | 'pack-full' | 'click-lost' | 'timeout' | 'send-failed' | 'no-option'>;
 

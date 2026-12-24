@@ -1,0 +1,198 @@
+// The legs of a `--go-on` route: one that fails is put off, and the route plays on with those after it that need nothing it
+// gives. Which leg comes next is route-choice.ts's to say; this plays it and says how the route ends. Pure, as route-run.ts is.
+import { type DeathBook, ROUTE_DEATHS } from './deaths';
+import { NO_GAIN_CODE } from './gain-watch';
+import { repeatBlockReason } from './leg-failures';
+import type { LegSpec } from './route';
+import { type LegChoice, type PutOffLeg } from './route-choice';
+import { gains } from './route-needs';
+import {
+    BANK_RESUME,
+    CLIENT_GONE_CODE,
+    clientGone,
+    DEATHS_CODE,
+    ENDS_FOR_GOOD,
+    FAILED_IN_A_ROW_CODE,
+    noWay,
+    PUT_OFF_RESUME,
+    RESUME,
+    type RouteResult,
+    type RouteStopKind,
+    type RouteStatus,
+    STATUS_IN_DOUBT_CODE,
+} from './route-result';
+import type { Leg } from './route';
+import type { PlanView } from './plan';
+import type { RestockBook } from './restock';
+
+/** A `--go-on` route ends at this many failed legs with none done between: the bot is likelier at fault than they are. */
+const FAILED_IN_A_ROW = 3;
+
+/** How playing one leg went (route-run.ts playLeg). */
+export interface LegEnd {
+    /** Null once it is done, or left out; else the stop it ends in. */
+    stop: RouteResult | null;
+    /** The leg itself was played, not only a prep of it. */
+    ran: boolean;
+    /** The bot died in it, or in its epilogue. */
+    died: boolean;
+    /** It left a bot no other leg may start on: logged out, or still poisoned or under attack. */
+    unfit: boolean;
+    /** It found no way from where the bot stands: no fault of the leg's. */
+    misplaced: boolean;
+    /** It ended for want of a gain and has had no new login for it (LegFailure.relogged). */
+    relogs: boolean;
+}
+
+/** What `--go-on` is given by the caller (RouteDeps.goOn). */
+export interface GoOn {
+    /** A plan's file text, for what it names beside its predicates. */
+    source?(spec: LegSpec): string | undefined;
+    /** Said each time a leg is put off. */
+    onPutOff?(leg: PutOffLeg): void;
+    /** Asked before each leg, with what the put-off ones run: why a new process has to take over now, else null. */
+    reload?(putOff: LegSpec[]): string | null;
+    /** The route's deaths, those of the processes before included; none: only its own count. */
+    deaths?: DeathBook;
+    /** The waits for sold-out shelves, over the processes; none: no leg waits for one. */
+    restocks?: RestockBook;
+}
+
+/** What the route's run lends `playOn`. */
+interface GoOnRun {
+    goOn: GoOn;
+    choice: LegChoice;
+    deaths: DeathBook;
+    view(): PlanView;
+    playLeg(leg: Leg): Promise<LegEnd>;
+    /** The route's own end is reached: a kill. */
+    killed(): boolean;
+    /** The route's `--until` is reached. */
+    stopsReached(): boolean;
+    /** Whether the failures noted outlive the process (FailureBook.isKept). */
+    failuresKept(): boolean;
+    allDone(): Promise<RouteResult>;
+    /** Counts the route's ticks up to now: it ends between legs. */
+    noneLeft(): void;
+    result(
+        kind: RouteStopKind,
+        status: RouteStatus,
+        leg: string | null,
+        reason: string,
+        code?: string,
+        resume?: string,
+    ): RouteResult;
+}
+
+export async function playOn(run: GoOnRun): Promise<RouteResult> {
+    const { goOn, choice, view } = run;
+    const { restocks } = goOn;
+    /** The legs that failed with none done since. */
+    let inARow = 0;
+    /** The legs of this process that ended in a death. */
+    let deaths = 0;
+    const tooMany = () => run.deaths.count >= ROUTE_DEATHS;
+    const putOff: LegChoice['putOff'] = (...of) => {
+        const said = choice.putOff(...of);
+        goOn.onPutOff?.(said);
+        return said;
+    };
+    for (let leg = choice.next(); leg && inARow < FAILED_IN_A_ROW && !tooMany(); leg = choice.next()) {
+        const playing = leg;
+        const why = goOn.reload?.(choice.putOffs().flatMap(({ leg: l }) => [l, ...(l.prep ?? [])]));
+        if (why) return run.result('reload', 'stopped', leg.name, why);
+        const block = choice.refusal(leg);
+        if (block) {
+            putOff(leg, { kind: 'repeat-failure', reason: repeatBlockReason(block) }, false);
+            continue;
+        }
+        if (leg.skip === undefined && choice.isMet(leg) !== true)
+            restocks?.playing(leg.name, choice.asItIs(leg), view().state.tick);
+        run.deaths.playing(leg.name, () => gains(playing, view()));
+        const end = await run.playLeg(leg);
+        const { stop, died } = end;
+        if (stop?.stop.kind !== 'restock' && stop?.stop.kind !== 'killed') restocks?.played(leg.name);
+        // before anything returns: a leg done after a death, or stopped by a kill, has cost the gear all the same
+        if (died) {
+            deaths++;
+            choice.died();
+            run.deaths.died(leg.name);
+        }
+        if (!stop) {
+            choice.finished(leg, end.ran);
+            if (end.ran) inARow = 0;
+            continue;
+        }
+        // the same leg is played next, once the shelf is full: no other before it
+        if (stop.stop.kind === 'restock') {
+            restocks?.ended(leg.name);
+            return stop;
+        }
+        // the route's own end (a kill, its `--until`, the account's status) is no leg's failure
+        if (stop.stop.kind === 'killed' || ENDS_FOR_GOOD.includes(stop.stop.kind) || run.killed()) return stop;
+        if (run.stopsReached()) return stop;
+        // the supervisor logs the bot in anew and the same leg is played again; not where that cannot be written down
+        if (end.relogs && !died && run.failuresKept())
+            return { ...stop, stop: { ...stop.stop, kind: 'relog', code: NO_GAIN_CODE, resume: RESUME } };
+        // no client to play the next leg with (whether or not it is back by now), or a bot logged out, poisoned or
+        // under attack: the route ends, and its end looks after the bot
+        const gone = clientGone(stop.stop.reason);
+        // it ended by itself; cut off by the line it is gone on with
+        if (!gone || died) restocks?.ended(leg.name);
+        if (gone || end.unfit) return { ...notItsOwnEnd(stop, gone), ...(deaths && { deaths }) };
+        // the bank could not be read from here, so nothing was run
+        const misplaced = end.misplaced || (stop.stop.resume === BANK_RESUME && noWay(stop.stop.reason));
+        // unmet requires ran nothing, and say nothing of the bot; nor does a server that did not answer
+        if (stop.stop.kind !== 'requires-unmet' && stop.stop.code !== STATUS_IN_DOUBT_CODE && !misplaced) inARow++;
+        // not from here: no try of it, and tried again as any once a leg has been done
+        putOff(leg, died ? { ...stop.stop, code: 'died' } : stop.stop, !misplaced);
+    }
+    const ended = notDone(run, inARow, tooMany());
+    if (!ended) return run.allDone();
+    if (!choice.done) restocks?.idle();
+    return { ...ended, ...(deaths && { deaths }) };
+}
+
+/** A leg's stop as the end of the route: never `cap`, which says the route reached its own `--until`. */
+function notItsOwnEnd(r: RouteResult, gone: boolean): RouteResult {
+    const cap = r.stop.kind === 'cap';
+    return {
+        ...r,
+        ...(cap && { status: 'failed' as const }),
+        stop: { ...r.stop, ...(cap && { kind: 'failed' as const }), ...(gone && { code: CLIENT_GONE_CODE }) },
+    };
+}
+
+/** The end of a route with nothing left to play now: what is not done, and why. Null where all is. */
+function notDone(run: GoOnRun, inARow: number, tooManyDeaths: boolean): RouteResult | null {
+    const { choice } = run;
+    const failed = choice.putOffs().map(p => p.said);
+    const { legs: undone, barred } = choice.undone();
+    const over = tooManyDeaths && undone.length > 0;
+    if (!failed.length && !barred.length && !over) return null;
+    run.noneLeft();
+    const said = failed.map(p => `${p.leg} (${p.kind}: ${p.reason})`).join('; ');
+    const ended = (say: string, code: string | undefined) => {
+        const leg = failed[0]?.leg ?? barred[0]?.leg ?? undone[0]!.name;
+        const r = run.result('put-off', 'failed', leg, '', code, PUT_OFF_RESUME);
+        const held = r.waiting?.map(w => `${w.leg} (${w.why} of ${w.for})`) ?? [];
+        const reason = [
+            `${say}not done: ${said || 'nothing put off'}`,
+            ...(held.length ? [`waiting: ${held.join(', ')}`] : []),
+            ...(barred.length ? [`held back by deaths: ${barred.map(w => `${w.leg} (${w.why})`).join(', ')}`] : []),
+        ].join('; ');
+        return { ...r, stop: { ...r.stop, reason } };
+    };
+    const inDoubt = failed.some(p => p.code === STATUS_IN_DOUBT_CODE);
+    if (over || (!inDoubt && choice.allBarred(undone))) {
+        const { count } = run.deaths;
+        return ended(`${count ? `${count} deaths since somebody looked, ` : ''}look at the bot's gear; `, DEATHS_CODE);
+    }
+    // told apart from nothing left to play: the bot is likelier at fault than the legs
+    if (inARow >= FAILED_IN_A_ROW && choice.next())
+        return ended(
+            `${inARow} legs failed with none done between and others could still be played, look at the bot; `,
+            FAILED_IN_A_ROW_CODE,
+        );
+    return ended('', inDoubt ? STATUS_IN_DOUBT_CODE : failed[0]?.code);
+}

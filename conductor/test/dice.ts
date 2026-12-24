@@ -11,7 +11,7 @@ export const ROLL_BUTTON = configId('interface', 'death_dice:com_28')!;
 const STATUS = configId('interface', 'death_dice:com_33')!;
 
 /** The conversation: Harold's greeting, the three-way choice, the player's line and Harold's reply, then the dialog closes on the prompt. */
-export const TALK_PAGES: Page[] = [
+const TALK_PAGES: Page[] = [
     [],
     [],
     ['Where were you when you last had the combination?', 'Would you like to gamble?', 'Can I buy you a drink?'],

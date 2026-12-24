@@ -2,7 +2,8 @@
 // (conductor/docs/world-index-data-audit.md §1.4, §1.5), and the allowlists leave nothing and match every entry.
 import { describe, expect, test } from 'bun:test';
 import { NEAR_MISS_ALLOW, SPLIT_ALLOW, STAND_ALLOW } from '../allow';
-import { COVERED, useSets } from '../build';
+import { useSets } from '../build-world';
+import { COVERED } from '../checks';
 import { applyAllow, nearMissAreas, splitResources, standConnectivity, type Finding } from '../checks';
 import { reachCollision } from '../collision';
 import { USE_GATES } from '../gates';

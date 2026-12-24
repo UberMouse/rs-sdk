@@ -9,7 +9,10 @@ import { join } from 'node:path';
 import { REPO_ROOT } from '../lib/env';
 import { shortNeeds } from '../lib/plan/kit';
 import type { PlanView } from '../lib/plan';
-import { type Leg, type LegSpec, nextLeg, routeCheck, routeView } from '../lib/route';
+import { type Leg, type LegSpec } from '../lib/route';
+import { routeCheck } from '../lib/route-check';
+import { nextLeg } from '../lib/route-start';
+import { routeView } from '../lib/route-view';
 import { lintRoute, loadRoute, loadRoutePlans } from '../lib/run-cli';
 import bank from '../tasks/bank';
 import dkPrep, { dkReady } from '../plans/dk-prep';
@@ -193,8 +196,8 @@ describe('a fresh account is supplied for every leg of the route', async () => {
                         'dramen-staff',
                         // for an account that lost its Druid pouch: the ghasts train Ranged otherwise
                         'ranged-dragons',
-                        // where other players have the Bone Yard
-                        'ghast-prayer',
+                        // the same: the ghasts do the rest of Prayer
+                        'bone-yard-prayer',
                         'slayer-food',
                         'law-talisman',
                         'ghast-arrows',
@@ -276,12 +279,13 @@ describe.each([...PARTS, 'ironman'])('%s', async name => {
 
     test('every leg and prep runs a committed plan or a task, and the route lints without errors', () => {
         expect(errors).toEqual([]);
-        expect(lintRoute(def, plans).errors).toEqual([]);
+        // what reads the plans' text only warns: lib/plan-coverage.test.ts asks it of every plan
+        expect(lintRoute(def, plans, { live: true }).errors).toEqual([]);
         for (const s of specs) {
             expect(s.draft).toBeUndefined();
             if (s.plan) expect(existsSync(join(REPO_ROOT, 'conductor/plans', `${s.plan}.ts`))).toBe(true);
         }
-    }, 120_000); // lints every plan of the route: 10 s alone, over 30 with seven suites beside it
+    });
 
     test('a check from a fresh account with an empty bank names the first leg as next', () => {
         const check = routeCheck(def, {
@@ -633,10 +637,10 @@ describe('an account that lost its Druid pouch', () => {
         }
     });
 
-    test('trains Ranged on the dragons after Slayer, before the Bone Yard, and fetches a lost Dusty key first', async () => {
+    test('trains Ranged on the dragons after Slayer, before the rest of Prayer, and fetches a lost Dusty key first', async () => {
         const legs = await legNames('ironman-8-slayer');
         const at = legs.indexOf('ranged-dragons');
-        expect([legs[at - 1], legs[at + 1]]).toEqual(['slayer-99', 'bone-yard-prayer']);
+        expect([legs[at - 1], legs[at + 1]]).toEqual(['slayer-99', 'ghast-prayer']);
         const key = ['ironman-8-slayer', 'ranged-dragons/dragons-key'] as const;
         expect(await met(...key, weak())).toBe(false);
         expect(await met(...key, weak(), { 'Dusty key': 1 })).toBe(true);

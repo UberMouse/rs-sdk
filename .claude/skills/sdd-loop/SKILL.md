@@ -5,8 +5,7 @@ description: Build an approved design doc (or a small, understood change) throug
 
 # SDD loop (rs-sdk)
 
-The input is usually an approved design doc that becomes a committed spec (as
-`conductor/docs/refactor-r4-spec.md` was), verification is `bun`, the whole-branch review
+The input is usually an approved design doc that becomes a committed spec, verification is `bun`, the whole-branch review
 is this repo's `task-review` lenses, and the work lands on `next` through the landing lane, not as a PR.
 
 **Core principle:** a change is done not when it works, but when a reviewer that did not write
@@ -96,8 +95,7 @@ report; reviewers must not chase it as the task's fault.
 
 ## 2. Spec
 
-Write `conductor/docs/<topic>-spec.md` (or beside the design doc), modelled on
-`conductor/docs/refactor-r4-spec.md`:
+Write `conductor/docs/<topic>-spec.md` (or beside the design doc; delete it once it is built, git keeps it):
 
 - One line on what it expands, then **Global rules** that bind every task: formatting/lint, test
   layout (`conductor/test/**/*.test.ts`, `*.itest.ts`), files not to touch, contracts that must

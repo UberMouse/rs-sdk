@@ -71,6 +71,10 @@ export const table = (headers: readonly string[], rows: readonly (readonly strin
     ...rows.map(tableRow),
 ];
 
+/** A headed section and the blank line after it, or nothing when it has no lines. */
+export const section = (head: string, lines: readonly string[]): string[] =>
+    lines.length ? [head, '', ...lines, ''] : [];
+
 /** A file name for a subtype: config names keep their underscores, anything else becomes `-`. */
 export const slug = (s: string): string => s.toLowerCase().replace(/[^a-z0-9_-]+/g, '-');
 

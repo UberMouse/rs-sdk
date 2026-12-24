@@ -26,7 +26,7 @@ export const TARGETED_MEMORY_TICKS = 10;
 /** A remembered attack within this many tiles (same level) of the bot makes the spot unsafe. */
 export const ATTACK_MEMORY_TILES = 20;
 
-export interface Hunter {
+interface Hunter {
     /** Spares a player of more than twice its combat level (outside the Wilderness). */
     spares: boolean;
     /** Tiles from where it now stands that it could come to attack from. */

@@ -6,10 +6,12 @@ import { takeRunes } from '@conductor/plans/lib/rune-kit';
 import { noPestle, PESTLE } from '@conductor/plans/lib/ironman';
 import { one, upTo } from '@conductor/plans/lib/phases';
 import { TELEPORT_KIT } from '@conductor/lib/teleport-kit';
+import { seesNpc } from '@conductor/plans/lib/quest-facts';
 import {
     all,
     any,
     bank,
+    begun,
     buy,
     type Cond,
     did,
@@ -58,7 +60,7 @@ const spokeToSanfew = any(underground, within(2897, 3426, 6, 1));
  */
 const meatsDue = all(ran('sanfew-turnin').none, written(ID, /need me to place|speak to Sanfew/i));
 
-const suitNear: Cond = v => v.state.nearbyNpcs.some(n => /suit of armour/i.test(n.name) && n.reachable !== false);
+const suitNear = seesNpc('Suit of armour', undefined, n => n.reachable !== false);
 
 const hunt = (name: string, target: string, meat: string, area: [number, number, number]) =>
     fight(name, target, area, [`!${meat}`, not(anyEnchanted), food.ge(3), v => !v.questDone(ID)], {
@@ -122,7 +124,7 @@ export default questSteps(ID, {
         talk('sanfew-start', SANFEW, [on, ...RAW], {
             ch: ['sent to assist|help purify|assist you|meant to be doing', 'do that then|get on with it'],
         }),
-        talk('kaqemeex-start', KAQEMEEX, [v => v.quest(ID) === 'none', ...RAW], {
+        talk('kaqemeex-start', KAQEMEEX, [not(begun(ID)), ...RAW], {
             ch: ['search of a quest', 'Ok, I will try'],
         }),
         hunt('chicken', 'Chicken', 'Raw chicken', [3231, 3295, 8]),

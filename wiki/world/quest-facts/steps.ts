@@ -42,7 +42,7 @@ export interface Content {
     vars: ReadonlySet<string>;
 }
 
-export const trackOf = (q: Quest): Track =>
+const trackOf = (q: Quest): Track =>
     q.varbit ? { varp: q.varbit } : { varp: q.varp, ...(q.bits ? { bits: q.bits } : {}) };
 
 /** Triggers a player's act starts, and the few that start by themselves; `label`, `proc` and `queue` are only called. */
@@ -657,7 +657,7 @@ export function itemsOf(s: { act: Act; needs: Needs }): string[] {
     ];
 }
 
-export const digest = (s: Step | FlagStep): string => {
+const digest = (s: Step | FlagStep): string => {
     const { digest: _d, confirmed: _c, ...rest } = s;
     return createHash('sha256').update(JSON.stringify(rest)).digest('hex').slice(0, 10);
 };
@@ -666,7 +666,7 @@ export const npcOf = (a: Act): string | null =>
     a.k === 'npc' || a.k === 'kill' ? a.npc : (a.k === 'use' || a.k === 'cast') && 'npc' in a.on ? a.on.npc : null;
 
 /** What an act is done on, for its step's id. */
-export function target(a: Act): string {
+function target(a: Act): string {
     switch (a.k) {
         case 'npc':
             return a.npc;

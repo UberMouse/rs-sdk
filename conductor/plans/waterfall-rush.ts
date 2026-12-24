@@ -6,18 +6,23 @@
 // The tomb refuses runes, so they are dropped at the tombstone and taken back within the 300 ticks a drop lies there.
 // Runes that are gone (a start more than that after the drop, or any death) are bought again, with coins from Lumbridge's
 // Men: the `again` steps. A death keeps the quest's stage and the runes already on the pillars.
+import { prayerPoints, praying, seesLoc } from '@conductor/plans/lib/quest-facts';
+import { coinsFromMen, prayOff, prayOn } from '@conductor/plans/lib/quest-moves';
 import {
     all,
     any,
     bank,
     begun,
+    type Cond,
     cont,
     dialogOpen,
+    did,
     down,
     drop,
     finished,
     go,
     held,
+    type If,
     inBox,
     item,
     just,
@@ -26,7 +31,6 @@ import {
     posX,
     posZ,
     questSteps,
-    did,
     raw,
     readJournal,
     saidPage,
@@ -40,8 +44,6 @@ import {
     use,
     who,
     written,
-    type Cond,
-    type If,
 } from '@conductor/plans/lib/quest-steps';
 import { phase, type PlanView } from '@conductor/lib/plan';
 import { inArea } from '@conductor/lib/area';
@@ -50,42 +52,39 @@ import { place } from '@conductor/lib/places';
 import { FIRST_COINS } from '@conductor/plans/first-coins';
 import interact from '@conductor/tasks/interact';
 import pickup from '@conductor/tasks/pickup';
-import prayer from '@conductor/tasks/prayer';
 import { shopping } from '@conductor/plans/lib/shelves';
-import thieving from '@conductor/tasks/thieving';
 import wait from '@conductor/tasks/wait';
-import { exact } from '@conductor/lib/intents';
 import { TUTORIAL_FOOD } from '@conductor/plans/lib/named';
 import { supplyCost } from '@conductor/plans/lib/supply';
+import {
+    AMULET,
+    BOOK,
+    inCellar,
+    inFalls,
+    inTomb,
+    KEY,
+    onIsland,
+    onIslet,
+    onLedge,
+    PEBBLE,
+    PILLARS,
+    pillarRoom,
+    RUNES,
+    URN,
+} from '@conductor/plans/lib/waterfall-map';
 
 const ID = 'waterfall';
 const PROTECT = 'Protect from Melee' as const;
 /** Going on under attack with the prayer flicked, so that it costs no points. */
 const RUN = { escape: true, flick: PROTECT, handOver: true } as const;
-const PROTECT_INDEX = 14;
-const RUNES = ['Air rune', 'Earth rune', 'Water rune'];
-
-const AMULET = exact("Glarial's amulet", 'it opens the way into the falls');
-const URN = "Glarial's urn";
-const PEBBLE = "Glarial's pebble";
-const BOOK = 'Book on baxtorian';
-const KEY = 'A key';
-
 const surface = posZ.lt(6400);
-const inCellar = inBox(2505, 2555, 9550, 9590);
 const behindGate = inBox(2505, 2520, 9576, 9590);
-const inTomb = inBox(2520, 2565, 9805, 9850);
-const inFalls = inBox(2560, 2612, 9855, 9925);
-const pillarRoom = inBox(2560, 2575, 9902, 9925);
 const chaliceRoom = inBox(2596, 2612, 9898, 9925);
 const onMountain = inBox(2816, 2880, 3424, 3530, 0);
-const onIsland = inBox(2510, 2514, 3476, 3481);
-const onIslet = inBox(2511, 2513, 3465, 3468);
-const onLedge = inBox(2510, 2512, 3462, 3464);
 
-const praying: Cond = v => v.state.prayers.activePrayers[PROTECT_INDEX] === true;
+const protectedNow = praying(PROTECT);
 /** Too few for the falls, whose shadow spiders halve the points with each attack. */
-const drained: Cond = v => v.state.prayers.prayerPoints < 40;
+const drained = prayerPoints.lt(40);
 const runes =
     (n: number): Cond =>
     v =>
@@ -137,7 +136,7 @@ const takeRunes = (v: PlanView) => {
         // the tomb's last attacker still reads as one for a few ticks up here
         ignoreAttackers: true,
         maxWaitTicks: lying.length > 0 ? 110 : 5,
-        ...(praying(v) && lying.some(g => !mayTake(v.state, g)) ? { protect: PROTECT } : {}),
+        ...(protectedNow(v) && lying.some(g => !mayTake(v.state, g)) ? { protect: PROTECT } : {}),
     } as const;
 };
 /**
@@ -158,13 +157,7 @@ const readBook = any(
 
 /** Coins for a scarce shelf's prices from the Man 22 tiles south of Betty. */
 const runeCoins = (name: string, when: Cond) =>
-    task(
-        name,
-        thieving,
-        { npc: 'Man', area: { x: 3014, z: 3237, radius: 13 }, food: TUTORIAL_FOOD },
-        [when, 'Rope', shortOfRunes],
-        { until: not(shortOfRunes) },
-    );
+    coinsFromMen(name, [3014, 3237, 13], [when, 'Rope', shortOfRunes], not(shortOfRunes));
 /** What a visit did not get is asked for again: an empty shelf gets a rune back every 10 ticks, and others want it too. */
 const RUNES_AGAIN = { maxFails: 20, onFail: 'retry' } as const;
 /** Where the runes go next: from another shop the way there is not back by Betty. */
@@ -179,17 +172,8 @@ const drinkIn = (name: string, x: number, z: number, when: If) =>
     op(name, 'Altar', '^Pray', [x, z], when, { skip: 2, flick: PROTECT });
 
 /** Protect from Melee as the hostile place is entered; off once out of it. */
-const protect = (name: string, on: boolean, when: If) =>
-    task(name, prayer, on ? { on: [PROTECT], handOver: true } : { off: [PROTECT] }, when, { skip: 3 });
-
-const PILLARS = [
-    [2562, 9910, 2563],
-    [2562, 9912, 2563],
-    [2562, 9914, 2563],
-    [2569, 9910, 2568],
-    [2569, 9912, 2568],
-    [2569, 9914, 2568],
-] as const;
+const protectIn = (name: string, when?: If) => prayOn(name, PROTECT, when, { skip: 3 });
+const protectOut = (name: string, when?: If) => prayOff(name, [PROTECT], when, { skip: 3 });
 
 export default questSteps(ID, {
     name: 'waterfall-rush',
@@ -222,7 +206,7 @@ export default questSteps(ID, {
         stage(
             [finished(ID), not(surface)],
             // before the walk, not on it: the walk is one phase, and the giants and spiders by the key doors hit for 5
-            protect('out-protect', true, not(praying)),
+            protectIn('out-protect'),
             go('out', { x: 2527, z: 3413, level: 0 }, undefined, {
                 p: { flee: true, flick: PROTECT, met: [`quest:${ID}>=8`] },
             }),
@@ -235,7 +219,7 @@ export default questSteps(ID, {
             }),
             stage(
                 [pillarRoom, AMULET],
-                protect('falls-off', false, praying),
+                protectOut('falls-off'),
                 // a pillar short of a rune drops a boulder for 20; runes left over are those full pillars refused
                 use(
                     'statue',
@@ -268,7 +252,7 @@ export default questSteps(ID, {
                     ),
                 ),
             ),
-            protect('falls-on', true, [not(praying), not(pillarRoom), not(chaliceRoom)]),
+            protectIn('falls-on', [not(pillarRoom), not(chaliceRoom)]),
             use('door2', KEY, 'Door', [2566, 9901, 1, 0], [KEY, inBox(2560, 2575, 9894, 9901)], {
                 on: [2566, 9901],
                 ...RUN,
@@ -288,18 +272,10 @@ export default questSteps(ID, {
         // --- after a death, or the dropped runes gone: a new kit, from Lumbridge by Draynor to Port Sarim ---
         stage(
             [begun(ID), not(finished(ID)), east, short],
-            protect('again-off', false, [praying, any(poor, posX.le(3104))]),
+            protectOut('again-off', [any(poor, posX.le(3104))]),
             // with no food it stands still for its Hitpoints when they are low
-            task(
-                'again-coins',
-                thieving,
-                { npc: 'Man', area: { x: 3222, z: 3218, radius: 10 }, food: TUTORIAL_FOOD },
-                poor,
-                {
-                    until: not(poor),
-                },
-            ),
-            protect('again-jail-on', true, [not(praying), posX.gt(3110)]),
+            coinsFromMen('again-coins', [3222, 3218, 10], poor, not(poor)),
+            protectIn('again-jail-on', [posX.gt(3110)]),
             go('again-past-jail', { x: 3098, z: 3246, level: 0 }, posX.gt(3104), {
                 tol: 3,
                 p: { flee: true, flick: PROTECT },
@@ -329,8 +305,8 @@ export default questSteps(ID, {
         // From the book to the falls it stays on, flicked on the walks: hill giants (28) stand by the cellar's ladder and
         // moss giants (42) by the tombstone, and two hits kill 10 Hitpoints.
         // what is held shows the book was read too: after a restart the journal comes only further down
-        protect('surface-on', true, [any(readBook, PEBBLE, AMULET, URN), surface, not(finished(ID)), not(praying)]),
-        protect('surface-off', false, [surface, praying, banked, not(readBook), not(onMountain)]),
+        protectIn('surface-on', [any(readBook, PEBBLE, AMULET, URN), surface, not(finished(ID))]),
+        protectOut('surface-off', [surface, banked, not(readBook), not(onMountain)]),
         stage(
             [AMULET, URN],
             stage(
@@ -365,23 +341,16 @@ export default questSteps(ID, {
         // --- Glarial's tomb ---
         stage(
             inTomb,
-            protect('tomb-on', true, not(praying)),
+            protectIn('tomb-on'),
             up('tomb-up', [2555, 9844], [AMULET, URN], { ...RUN }),
             op('tomb-urn', 'Tomb of glarial', '^Search$', [2541, 9811], [AMULET], {
                 ...RUN,
                 expect: 'take the urn|nothing of interest',
             }),
-            op(
-                'tomb-chest',
-                '^Open chest$',
-                '^Search$',
-                [2530, 9845],
-                v => v.state.nearbyLocs.some(l => l.name === 'Open chest'),
-                {
-                    ...RUN,
-                    expect: 'small amulet',
-                },
-            ),
+            op('tomb-chest', '^Open chest$', '^Search$', [2530, 9845], seesLoc('Open chest'), {
+                ...RUN,
+                expect: 'small amulet',
+            }),
             // the lid changes a tick after the animation that ends `tomb-lid`
             task('tomb-lid-lifts', wait, { ticks: 2, inFight: true }, just('tomb-lid')),
             op('tomb-lid', 'Closed chest', '^Open$', [2530, 9845], undefined, { ...RUN }),
@@ -403,7 +372,7 @@ export default questSteps(ID, {
         stage(
             inCellar,
             // before every walk in here: begun again with the pebble, the prayer is off among the hobgoblins
-            protect('cellar-on', true, [not(praying), not(behindGate)]),
+            protectIn('cellar-on', [not(behindGate)]),
             stage(
                 [PEBBLE, `!${KEY}`],
                 up('cellar-up', [2533, 9556], not(behindGate), { ...RUN }),
@@ -465,7 +434,7 @@ export default questSteps(ID, {
         // --- over White Wolf Mountain, whose wolves (25-38) kill 10 Hitpoints before Catherby ---
         stage(
             [not(finished(ID)), onMountain, runes(6)],
-            protect('mountain-on', true, not(praying)),
+            protectIn('mountain-on'),
             go('mountain', { x: 2809, z: 3441, level: 0 }, undefined, { p: { flee: true, flick: PROTECT } }),
         ),
         // --- the start: 25 coins from the bank, 2 Earth runes, food, a rope ---
@@ -492,7 +461,7 @@ export default questSteps(ID, {
                 ch: ['some rope', 'sell me some rope'],
             }),
             // the walk to the bank passes the jail, whose guards (26) took 4 of the 10 Hitpoints
-            protect('jail-on', true, [not(praying), posX.gt(3110)]),
+            protectIn('jail-on', [posX.gt(3110)]),
             go('past-jail', { x: 3098, z: 3246, level: 0 }, posX.gt(3104), {
                 tol: 3,
                 p: { flee: true, flick: PROTECT },

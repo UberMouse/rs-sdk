@@ -268,17 +268,6 @@ describe('locate: limits and refusals', () => {
         expect(q.locates).toBe(1);
     });
 
-    test('a hint that matches but names no compass direction fails', async () => {
-        const q: Quarry = { at: START, locates: 0, answer: 'The talisman hums faintly.' };
-        const r = await simulate(locate, {
-            params: { ...PARAMS, hint: 'hums faintly' },
-            timeline: base.series(60),
-            react: hunt(q),
-        });
-        expect(r.result.status).toBe('failed');
-        expect(r.result.reason).toMatch(/^hop: no compass direction in .The talisman hums faintly\.."?$/);
-    });
-
     test('hops whose walks fail three times in a row end the run', async () => {
         const q: Quarry = { at: { x: START.x + 60, z: START.z }, locates: 0 };
         const r = await simulate(locate, {

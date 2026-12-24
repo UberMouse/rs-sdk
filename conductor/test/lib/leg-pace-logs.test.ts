@@ -1,3 +1,4 @@
+import { parseEvents } from '../../lib/run-logs';
 import { describe, expect, test } from 'bun:test';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -6,7 +7,6 @@ import { gzipSync } from 'node:zlib';
 import { recordingFile } from '../../core/drivers/recording';
 import { loadPace } from '../../lib/leg-pace-logs';
 import { reportOf } from '../../lib/leg-report-logs';
-import { parseNdjson } from '../../lib/run-watchdog';
 import { filledFrom, playedIn, withRuns } from '../../tools/lib/leg-pace';
 
 interface Run {
@@ -55,7 +55,7 @@ function write(d: string, n: number, r: Run): string {
 }
 const load = (d: string, n: number, r: Run) => {
     const file = write(d, n, r);
-    return loadPace(file, parseNdjson(readFileSync(file, 'utf8')));
+    return loadPace(file, parseEvents(readFileSync(file, 'utf8')));
 };
 
 const NOTHING = { legs: {}, kinds: {} };

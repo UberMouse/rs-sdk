@@ -3,19 +3,17 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Recorder } from '../../core/drivers/recording';
-import { definePlan, phase, type PlanDef, type PlanView } from '../../lib/plan';
+import { definePlan, type Phase, phase, type PlanDef, type PlanView } from '../../lib/plan';
 import {
     compareDecisions,
     comparePlans,
     type CorpusState,
-    planPoints,
     planRecordingIndex,
-    predicateLiterals,
     recordingStates,
-    regexSample,
-    seededRng,
 } from '../../lib/plan-equiv';
+import { planPoints, predicateLiterals, regexSample, seededRng } from '../../lib/plan-literals';
 import type { TaskResult } from '../../lib/task';
+import { BLUE_DRAGONS_WAY } from '../../lib/way';
 import travel from '../../tasks/travel';
 import wait from '../../tasks/wait';
 import { world } from '../world';
@@ -209,6 +207,120 @@ describe('compareDecisions', () => {
     test('the chosen phase is compared with its params and fail rule', () => {
         expect(decide(plan(), plan({ toX: 3223 }))).toEqual([expect.stringContaining('next phase')]);
         expect(decide(plan(), plan({ onFail: 'continue' }))).toContainEqual(expect.stringContaining('next phase'));
+    });
+});
+
+/** Each optional field of a phase and of a plan, set: a new field is a type error until it has its line here. */
+const PACE = { key: 'spot', skill: 'Woodcutting', area: { x: 3222, z: 3218, radius: 5 } };
+const PHASE_CHANGES: Record<Exclude<keyof Phase, 'name' | 'task' | 'params'>, Partial<Phase>> = {
+    when: { when: () => false },
+    until: { until: v => v.inv('Logs') > 0 },
+    atStop: { atStop: () => true },
+    atOnce: { atOnce: () => true },
+    pace: { pace: () => PACE },
+    counts: { counts: () => ['seen'] },
+    elsewhere: { elsewhere: () => true },
+    onFail: { onFail: 'continue' },
+    maxFails: { maxFails: 9 },
+    settle: { settle: false },
+    keeps: { keeps: ['Logs'] },
+    forgetsPace: { forgetsPace: true },
+    follows: { follows: true },
+    lone: { lone: true },
+    obtains: { obtains: ['Logs'] },
+    carry: { carry: [{ label: 'clean', use: 1, skill: 'Herblore', level: 3 }] },
+    spells: { spells: false },
+    optionalItems: { optionalItems: ['Logs'] },
+    leftOut: { leftOut: [{ site: 'oak-1', reason: 'far' }] },
+};
+const PLAN_CHANGES: Record<Exclude<keyof PlanDef, 'name' | 'phases'>, Partial<PlanDef>> = {
+    description: { description: 'other' },
+    until: { until: () => false },
+    needsUnless: { needsUnless: () => true },
+    mayLogOut: { mayLogOut: () => false },
+    progress: { progress: v => v.inv('Logs') },
+    requires: { requires: { logs: v => v.inv('Logs') > 0 } },
+    alerts: { alerts: { 'no logs': v => v.inv('Logs') === 0 } },
+    deadEnds: { deadEnds: { 'no logs': v => v.inv('Logs') === 0 } },
+    defaults: { defaults: { maxFails: 9 } },
+    settle: { settle: false },
+    keptCounts: { keptCounts: ['seen'] },
+    maxIdlePhases: { maxIdlePhases: 9 },
+    noGain: { noGain: { ticks: 9000, why: 'a long wait' } },
+    spells: { spells: false },
+    ways: { ways: [BLUE_DRAGONS_WAY] },
+    needs: { needs: [{ item: 'Logs' }] },
+    bankNeeds: { bankNeeds: [{ item: 'Logs' }] },
+    expendable: { expendable: ['Logs'] },
+    kit: { kit: [{ item: 'Logs' }] },
+    method: { method: 'oaks' },
+    rateSkill: { rateSkill: 'Prayer' },
+};
+/** What only the lints and reports read: no decision hangs on it. */
+const LINT_ONLY = ['optionalItems', 'leftOut', 'description'];
+
+const EVERY_CHANGE: [string, PlanDef][] = [
+    ...Object.entries(PHASE_CHANGES).map(([field, change]): [string, PlanDef] => {
+        // without `when`, so that a is chosen and what its fields decide shows
+        const { phases } = always();
+        return [`phase ${field}`, { ...always(), phases: [{ ...phases[0]!, ...change }, phases[1]!] }];
+    }),
+    ...Object.entries(PLAN_CHANGES).map(([field, change]): [string, PlanDef] => [
+        `plan ${field}`,
+        { ...always(), ...change },
+    ]),
+];
+/** `plan()` with phase a always to be chosen, and retried, as `maxFails` counts only then; a function, as the tables above are read before the constants below. */
+function always(): PlanDef {
+    return plan({ hasAxe: () => true, onFail: 'retry' });
+}
+
+const fewCases = { states: STATES, sources: [SOURCE], randomCases: 60, searchCases: 200 };
+
+describe('every field of a plan and a phase', () => {
+    test.each(EVERY_CHANGE)('%s set is a difference', (_field, head) => {
+        expect(comparePlans(always(), head, fewCases).differences).not.toEqual([]);
+    });
+
+    test.each(EVERY_CHANGE)('%s set decides something, unless only the lints read it', (field, head) => {
+        const same = compareDecisions(always(), head, fewCases).differences.length === 0;
+        expect(same).toBe(LINT_ONLY.includes(field.split(' ')[1]!));
+    });
+});
+
+/** Phase a of `always()` with functions in it: two of them differ only in what the functions answer. */
+const withA = (change: Partial<Phase>): PlanDef => {
+    const { phases, ...rest } = always();
+    return { ...rest, phases: [{ ...phases[0]!, ...change }, phases[1]!] };
+};
+const hasLogs = (v: PlanView) => v.inv('Logs') > 0;
+const ANSWERS: [string, PlanDef, PlanDef][] = [
+    ['params', withA({ params: () => ({ to: { x: 1, z: 1 } }) }), withA({ params: () => ({ to: { x: 1, z: 2 } }) })],
+    ['pace', withA({ pace: () => PACE }), withA({ pace: v => (hasLogs(v) ? PACE : undefined) })],
+    ['atStop', withA({ atStop: () => true }), withA({ atStop: hasLogs })],
+    ['counts of a done run', withA({ counts: () => [] }), withA({ counts: r => (r.status === 'done' ? ['x'] : []) })],
+    ['counts by the view', withA({ counts: () => [] }), withA({ counts: (_, v) => (hasLogs(v) ? ['x'] : []) })],
+    ['elsewhere', withA({ elsewhere: () => false }), withA({ elsewhere: r => r.code === 'unreachable' })],
+    [
+        'onFail by the view',
+        withA({ onFail: () => 'fail' }),
+        withA({ onFail: (_, v) => (hasLogs(v) ? 'retry' : 'fail') }),
+    ],
+    [
+        'spells keep',
+        { ...always(), spells: { keep: [() => ({ 'Law rune': 1 })] } },
+        { ...always(), spells: { keep: [() => ({ 'Law rune': 2 })] } },
+    ],
+    ['mayLogOut', { ...always(), mayLogOut: () => true }, { ...always(), mayLogOut: hasLogs }],
+    ['deadEnds', { ...always(), deadEnds: { dry: () => true } }, { ...always(), deadEnds: { dry: hasLogs } }],
+];
+
+describe('what a function answers', () => {
+    test.each(ANSWERS)('%s: another answer is a difference, the same one is none', (_name, base, head) => {
+        for (const against of [comparePlans, compareDecisions]) {
+            expect(against(base, base, fewCases).differences).toEqual([]);
+            expect(against(base, head, fewCases).differences).not.toEqual([]);
+        }
     });
 });
 

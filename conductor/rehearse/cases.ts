@@ -3,7 +3,7 @@ import type { QuestFacts } from '../../wiki/world/quest-facts/types';
 import { baseState } from '../lib/plan-coverage';
 import type { PlanDef } from '../lib/plan';
 import { planView } from '../lib/plan/view';
-import { seededRng } from '../lib/plan-equiv';
+import { seededRng } from '../lib/plan-literals';
 import { QUESTS } from '../lib/quests';
 import { Game, type Learned, type Shape } from './game';
 import { failure, type Opts, type Rehearsal, rehearse } from './rehearse';

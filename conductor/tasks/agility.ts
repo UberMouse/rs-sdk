@@ -1,15 +1,6 @@
 import { z } from 'zod/v4';
-import {
-    COURSES,
-    crossObstacle,
-    GNOME,
-    nextObstacle,
-    onCourseGround,
-    spotOf,
-    type Course,
-    type Obstacle,
-    WILDERNESS,
-} from '../actions/course';
+import { crossObstacle, nextObstacle, onCourseGround, spotOf } from '../actions/course';
+import { COURSES, GNOME, type Course, type Obstacle, WILDERNESS } from '../actions/courses';
 import { EAT_WAIT_TICKS } from '../actions/eat';
 import { OBSTACLE_SETTLE_TICKS, OBSTACLE_WAIT_TICKS } from '../actions/obstacle';
 import { timedOutAdvancing, walkTo } from '../actions/walk';
@@ -23,7 +14,7 @@ import { failStreak } from '../lib/streak';
 import { hpBelow } from '../lib/threat';
 import { defineTask, type Outcome, type TaskContext } from '../lib/task';
 
-import { failStreakTicks } from '../lib/watchdog';
+import { failStreakTicks } from '../lib/stuck-window';
 import { chebyshev, findSkill } from '../lib/util';
 
 /** Consecutive obstacles that did not pay out (refused, no effect, not found) before the task fails. */

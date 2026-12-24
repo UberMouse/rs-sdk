@@ -226,12 +226,15 @@ bun conductor/tools/plan-view.ts --root <checkout>   # then http://127.0.0.1:779
 - `world.ts`: the rs-world proxy and its cache, and the world feed probe.
 - `server.ts`: `Bun.serve`: the page (built once, served cross-origin isolated), `GET /api/bots`,
   `/api/sessions?bot=`, `/api/run?bot=&runId=`, `/api/phase?bot=&runId=`, `/api/world?bot=`,
-  `/api/splits?bot=` (Path to max, asked for every 2 seconds), `/rs-world/*`, and `/api/live?bot=`,
+  `/api/splits?bot=` (Path to max, asked for every 2 seconds), `/api/item-icon`, `/rs-world/*`, and `/api/live?bot=`,
   a Server-Sent Events stream: `runs` when the list changes, `run` (a snapshot) when the followed
   run changes, `run-events` as its log grows, `run-state` when its process is found gone, `phase`
   and `phase-events` for its open phase run (a task run's own log), and `bot` snapshots.
 - `app.ts`, `page.html`, `style.css`: the page, plain DOM, light and dark.
 - `splits*.ts`, `splits.css`, `route-legs.ts`: Path to max (above).
+- `now-panel.ts`, `now-logs.ts`, `recording.ts`, `now.css`: the Right now panel; what it says is worked out in `lib/now/`.
+- `plan-about.ts`, `quest-steps.ts`, `source.ts`, `reference-runs.json`: a leg's goal and Slayer spots, the recorded
+  steps of each quest, a plan's source as text, and the runs that splits are compared with.
 
 Tests: `conductor/test/tools/plan-view/` (folds over a real plan log in
 `conductor/test/fixtures/plan-view/`, task runs and how they are told from phases, liveness, the

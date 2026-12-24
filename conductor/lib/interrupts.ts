@@ -4,7 +4,8 @@
 import type { BotWorldState } from '../../sdk/types';
 import { ATTACK_OPTION } from '../actions/attack';
 import type { ActionContext } from '../actions/context';
-import { clearStrayChoice, closableInterface, dismiss, isSkillMenu, pageOf } from '../actions/dismiss';
+import { pageOf } from '../actions/dialog';
+import { clearStrayChoice, closableInterface, dismiss, isSkillMenu } from '../actions/dismiss';
 import { EAT_ATTEMPT_TICKS, eat, eatDelayLeft } from '../actions/eat';
 import { setAutoRetaliate } from '../actions/retaliate';
 import type { GuardOutcome } from '../core/interpret';

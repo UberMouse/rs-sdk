@@ -13,12 +13,14 @@
 // (`no-coins`) before sending anything, so the guard never meets the choice: a walk routes around instead
 // (a Prince Ali Rescue finisher with no coins is routed around too; the quest is not read).
 import type { BotWorldState } from '../../sdk/types';
-import { type Op, send, wait } from '../core/op';
+import { type Op, wait } from '../core/op';
 import { countItems, TICK_MS } from '../lib/util';
 import type { ActionContext, Failure } from './context';
-import { cleanText, dismiss, isSkillMenu, pageOf } from './dismiss';
+import { cleanText, pageOf } from './dialog';
+import { dismiss, isSkillMenu } from './dismiss';
 import { interactLoc } from './interact';
 import { CANT_REACH, messageCursor, messageSince } from './messages';
+import { trySend } from './send';
 
 /** The toll in coins. */
 export const TOLL_FEE = 10;
@@ -116,8 +118,8 @@ export function* payToll(ctx: ActionContext, opts: { maxTicks?: number } = {}): 
         );
         while (!settled(w.state) && continuePage(w.state) && w.state.tick < deadline) {
             const option = w.state.dialog.options[0]?.index ?? 0;
-            const next = yield* send({ type: 'clickDialogOption', optionIndex: option, reason: 'toll gate page' });
-            if (!next.success) return { ok: false, reason: 'send-failed', message: next.message };
+            const next = yield* trySend({ type: 'clickDialogOption', optionIndex: option, reason: 'toll gate page' });
+            if (!next.ok) return next;
             const page = pageOf(w.state.dialog);
             w = yield* wait(
                 'al kharid toll gate page',
@@ -139,8 +141,8 @@ export function* payToll(ctx: ActionContext, opts: { maxTicks?: number } = {}): 
                 };
             continue;
         }
-        const click = yield* send({ type: 'clickDialogOption', optionIndex: yes.index, reason: 'pay the toll' });
-        if (!click.success) return { ok: false, reason: 'send-failed', message: click.message };
+        const click = yield* trySend({ type: 'clickDialogOption', optionIndex: yes.index, reason: 'pay the toll' });
+        if (!click.ok) return click;
         const done = yield* wait('toll gate dialog end', t => crossed(t), budget(TOLL_SETTLE_TICKS));
         if (crossed(done.state)) return { ok: true };
     }

@@ -2,7 +2,7 @@
 // engine still resets it when the step stops applying. A task lists each streak it uses in `TaskDef.silent`,
 // which sizes its stuck window; using one it did not list throws, so a streak cannot outlast the window unseen.
 import type { TaskContext } from './task';
-import { failStreakTicks } from './watchdog';
+import { failStreakTicks } from './stuck-window';
 
 type StreakContext = Pick<TaskContext, 'streak'> & { readonly task: Pick<TaskContext['task'], 'name' | 'silent'> };
 

@@ -3,12 +3,13 @@
 // as `PlanView.crowdAt`. No file, an old one, or one of another server says nothing, and a plan decides as it would without it.
 // The bots of this computer, whatever their checkout, share one file for each server: one feed asks in a minute, the rest read it.
 import { Database } from 'bun:sqlite';
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { BotWorldState } from '../../sdk/types';
 import type { Area } from './area';
 import { inArea } from './area';
+import { replaceFile } from './kept-file';
 import { errMessage } from './util';
 
 /** The server's file: `$XDG_CACHE_HOME/rs-sdk/world-feed/<server>.json`, else under ~/.cache. */
@@ -164,10 +165,7 @@ function changeFeed<T>(path: string, server: string, lockWaitMs: number, change:
         const before = JSON.stringify(feed);
         const result = change(feed);
         const after = JSON.stringify(feed);
-        if (after !== before) {
-            writeFileSync(`${path}.tmp`, after);
-            renameSync(`${path}.tmp`, path);
-        }
+        if (after !== before) replaceFile(path, after);
         return result;
     } finally {
         lock.close();

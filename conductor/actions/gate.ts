@@ -11,19 +11,21 @@
 // Femi's dialog never starts from the inside, so `attempts` (fewer than GATE_ATTEMPTS) bounds the Open
 // clicks and the bot has passed once its z is at or below `exitZ`.
 import type { BotWorldState, NearbyLoc } from '../../sdk/types';
-import { type Op, scan, send, ticks, wait } from '../core/op';
+import { type Op, scan, ticks, wait } from '../core/op';
 import { chebyshev, TICK_MS } from '../lib/util';
 import type { ActionContext, Failure } from './context';
+import { cleanText } from './dialog';
 import { interactLoc } from './interact';
 import { CANT_REACH, messageCursor, messageSince } from './messages';
 import type { Pathfinder } from './paths';
+import { trySend } from './send';
 
 /** Open clicks before the gate is given up on (the first may only start Femi's dialog). */
 export const GATE_ATTEMPTS = 3;
 /** Ticks from the Open click to the bot through or the dialog's choice: the walk to the gate and the pages before it. */
 export const GATE_DIALOG_TICKS = Math.ceil(12_000 / TICK_MS);
 /** Ticks after answering Femi for the rest of his chat to end, or the bot to pass. */
-export const GATE_SETTLE_TICKS = Math.ceil(8000 / TICK_MS);
+const GATE_SETTLE_TICKS = Math.ceil(8000 / TICK_MS);
 /** The worst case of one Open attempt, in ticks: the click, the wait for the dialog, the answer, the settle. */
 export const GATE_ATTEMPT_TICKS = 1 + GATE_DIALOG_TICKS + 1 + GATE_SETTLE_TICKS;
 /** The worst case of one inward pass, in ticks. Walks and steps reserve this. */
@@ -31,13 +33,13 @@ export const GATE_MAX_TICKS = GATE_ATTEMPTS * GATE_ATTEMPT_TICKS;
 /** How close (Chebyshev) to a stand tile a walk to the gate may end before the gate is opened. */
 export const GATE_STAND_TOLERANCE = 2;
 /** Ticks to wait for the gate to show an Open option again: another player's pass leaves it open for a moment. */
-export const GATE_REAPPEAR_TICKS = 8;
+const GATE_REAPPEAR_TICKS = 8;
 /** How far from the gate's origin tile a loc may be found (a multi-tile loc reports one of its tiles). */
 const LOC_SLACK = 3;
 const OPEN = /^open$/i;
 
 /** A gate entered from its south side. */
-export interface GateSpec {
+interface GateSpec {
     /** The gate loc's origin tile. */
     loc: { x: number; z: number };
     /** The loc's width in tiles, east from `loc.x`. */
@@ -71,10 +73,9 @@ export const GNOME_GATE: GateSpec = {
     decline: /busy/i,
 };
 
-export type GateResult = { ok: true } | Failure<'no-loc' | 'send-failed' | 'cant-reach' | 'no-dialog' | 'timeout'>;
+type GateResult = { ok: true } | Failure<'no-loc' | 'send-failed' | 'cant-reach' | 'no-dialog' | 'timeout'>;
 
-const clean = (text: string) => text.replaceAll('\\n', '').replace(/@\w+@/g, '').trim();
-export type GateDirection = 'in' | 'out';
+type GateDirection = 'in' | 'out';
 const passed = (s: BotWorldState, g: GateSpec, dir: GateDirection) =>
     !!s.player &&
     (dir === 'in' ? s.player.worldZ >= g.throughZ : s.player.worldZ <= g.exitZ) &&
@@ -111,7 +112,7 @@ export function* passGate(
     const cursor = messageCursor(first);
     const refused = (s: BotWorldState) => !!messageSince(s, cursor, CANT_REACH);
     const choiceOpen = (s: BotWorldState) =>
-        s.dialog.isOpen && s.dialog.options.some(o => g.decline.test(clean(o.text)));
+        s.dialog.isOpen && s.dialog.options.some(o => g.decline.test(cleanText(o.text)));
     let declined = false;
     for (let attempt = 0; attempt < attempts; attempt++) {
         const sent = yield* interactLoc(loc, OPEN);
@@ -124,7 +125,7 @@ export function* passGate(
         if (passed(w.state, g, dir)) return { ok: true };
         if (refused(w.state))
             return { ok: false, reason: 'cant-reach', message: `Cannot reach the gate at (${g.loc.x}, ${g.loc.z})` };
-        const choice = w.state.dialog.options.find(o => g.decline.test(clean(o.text)));
+        const choice = w.state.dialog.options.find(o => g.decline.test(cleanText(o.text)));
         if (!choice) {
             // Nothing opened: the gate is slow (the click was ignored or the dialog already ended); click again.
             if (w.state.dialog.isOpen)
@@ -135,12 +136,12 @@ export function* passGate(
                 };
             continue;
         }
-        const click = yield* send({
+        const click = yield* trySend({
             type: 'clickDialogOption',
             optionIndex: choice.index,
             reason: `decline at gate (${g.loc.x},${g.loc.z})`,
         });
-        if (!click.success) return { ok: false, reason: 'send-failed', message: click.message };
+        if (!click.ok) return click;
         declined = true;
         // The rest of his chat is "continue" pages the dialog guard clears during this wait.
         const done = yield* wait(

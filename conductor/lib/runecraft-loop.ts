@@ -27,7 +27,7 @@ const sumRunes = (...spells: TeleportSpell[]): TeleportSpell['runes'] =>
 export const TRIP_RUNES = sumRunes(OUT_SPELL, BACK_SPELL);
 
 /** A wizard who teleports to the essence mine: the way to him, and the tiles of the doors on it. */
-export interface MineWizard {
+interface MineWizard {
     label: string;
     name: RegExp;
     hops: readonly Tile[];
@@ -35,7 +35,7 @@ export interface MineWizard {
 }
 
 /** Wizard Cromperty in East Ardougne, and the double door of his house on the way from the Ardougne Teleport landing. */
-export const CROMPERTY: MineWizard = {
+const CROMPERTY: MineWizard = {
     label: 'Wizard Cromperty',
     name: /^wizard cromperty$/i,
     hops: [
@@ -64,7 +64,7 @@ export const AUBURY: MineWizard = {
 };
 
 /** How a trip to an altar goes, besides the run to its ruins. */
-export interface LoopRoute {
+interface LoopRoute {
     back: TeleportSpell;
     wizard: MineWizard;
     /** What a trip's two casts spend. */
@@ -133,7 +133,7 @@ export const LOOP_ALTARS = {
         hops: readonly Tile[];
     }
 >;
-export type LoopAltar = keyof typeof LOOP_ALTARS;
+type LoopAltar = keyof typeof LOOP_ALTARS;
 export const LOOP_ALTAR_NAMES = Object.keys(LOOP_ALTARS) as [LoopAltar, ...LoopAltar[]];
 
 /** A bank a law trip stops at: a booth (bankbooth, id 2213) and the way to it from the teleport's landing. */

@@ -1,5 +1,5 @@
 // The `before-<leg>` saves: the route runner keeps the account's save at every leg boundary (RouteDeps.saveBefore), per
-// bot in conductor/runs/<bot>/saves/ beside save.ts's snapshots (never in the committed library), so the shadow and a
+// bot in conductor/runs/<bot>/saves/ beside save.ts's snapshots (never in the committed library), so a
 // runner can restart a leg from its real predecessor state (`load.ts <worker> <path>`). Only the latest per leg is kept:
 // a leg is a few dozen KB of save, and the routes have tens of legs.
 import { existsSync, readdirSync, rmSync } from 'node:fs';

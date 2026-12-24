@@ -9,9 +9,8 @@ import { at, Grid } from '../../../wiki/world/test/grid';
 import type { Crossing } from '../../../wiki/world/types';
 import { OP_ALONE } from '../../actions/context';
 import type { Pathfinder } from '../../actions/paths';
-import { type WalkResult, walkTo } from '../../actions/walk';
+import { walkTo } from '../../actions/walk';
 import { type Effect, TimelineDriver } from '../../core/drivers/timeline';
-import { interpret } from '../../core/interpret';
 import { underAttackGuard } from '../../lib/interrupts';
 import { configId } from '../../lib/packs';
 import { defineTask } from '../../lib/task';
@@ -20,6 +19,7 @@ import travel from '../../tasks/travel';
 import { fakePaths, straightPaths } from '../paths';
 import { simulate } from '../simulate';
 import { world } from '../world';
+import { returned } from './harness';
 
 type Tile = { x: number; z: number };
 const STAND = { x: 3215, z: 3220 };
@@ -142,9 +142,8 @@ async function walk(opts: Hold, from = first, to = EAST, pathfinder: Pathfinder 
     const game = server(opts);
     const driver = new TimelineDriver([from], { react: game.react });
     const ctx = { ...OP_ALONE, state: () => driver.state(), pathfinder, walkWorld: overRocks };
-    const run = await interpret(walkTo(ctx, to.x, to.z, 0), { driver });
-    if (run.kind !== 'returned') throw new Error(`walk did not return: ${JSON.stringify(run)}`);
-    return { result: run.value as WalkResult, game };
+    const result = await returned(walkTo(ctx, to.x, to.z, 0), driver);
+    return { result, game };
 }
 
 describe('the first click after a move of the walk', () => {

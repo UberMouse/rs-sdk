@@ -1,5 +1,6 @@
 // Builds lib/leg-pace.json from finished route runs: how fast each leg and each kind of Slayer task went. For
 // tools/leg-pace.ts.
+import { goalSkills } from '../../lib/run-signals';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { besidePlan, legOf, paceEvents, startXpOf } from '../../lib/leg-pace-logs';
@@ -10,14 +11,11 @@ import {
     type Mark,
     marksOf,
     type PaceReference,
-    parseGained,
     ticksOn,
 } from '../../lib/leg-pace';
 import { addParts, type LegParts, partsOf } from '../../lib/leg-report';
 import { tryOf } from '../../lib/leg-report-logs';
-import { readEvents } from '../../lib/live-watchdog';
-import { PLAN_LOG } from '../../lib/run-logs';
-import { goalSkills, type LogEvent } from '../../lib/run-watchdog';
+import { type LogEvent, parseGained, PLAN_LOG, readEvents } from '../../lib/run-logs';
 
 /** A leg shorter than this is held to its ticks as a whole. */
 const CURVE_MIN_TICKS = 1500;
@@ -126,7 +124,7 @@ export function playedIn(dir: string): PlayedRun {
 const gainOf = (marks: readonly Mark[], skill: string) => (marks.at(-1)!.xp[skill] ?? 0) - (marks[0]!.xp[skill] ?? 0);
 
 /** The leg's curve in `skills`, or null where the XP comes too unevenly to measure it by. */
-function curveOf(marks: readonly Mark[], skills: readonly string[]): Pick<LegPace, 'curve' | 'lump'> | null {
+function curveOf(marks: readonly Mark[], skills: readonly string[]): Pick<LegPace, 'curve' | 'first' | 'lump'> | null {
     const xp = (m: Mark) => skills.reduce((n, k) => n + (m.xp[k] ?? 0), 0);
     const first = marks[0]!;
     const end = marks.at(-1)!.tick - first.tick;
@@ -141,7 +139,7 @@ function curveOf(marks: readonly Mark[], skills: readonly string[]): Pick<LegPac
     const out = [rises[0]!];
     for (const r of rises.slice(1)) if (r[1] - out.at(-1)![1] >= step) out.push(r);
     if (out.at(-1) !== rises.at(-1)) out.push(rises.at(-1)!);
-    return { curve: out, lump };
+    return { curve: out, first: rises[1]![1], lump };
 }
 
 /** How a leg went, as the watchdog holds the next run to it. */

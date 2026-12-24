@@ -7,8 +7,8 @@
 // (Rellekka, empty hands, because Thorvald's arena and Peer's house refuse weapons, armour, logs and, for Peer, any
 // item) carries 10 Bones and 12 Lobster; Peer's deposit spell banks the whole pack, so phase 2 starts at the Seers'
 // bank, which hands out the tools and a fresh ledger.
-import type { PlanView } from '@conductor/lib/plan';
 import type { Who } from '@conductor/plans/lib/phases';
+import { prayerPoints, seesNpc } from '@conductor/plans/lib/quest-facts';
 import {
     all,
     any,
@@ -37,6 +37,8 @@ import {
     op,
     open,
     packed,
+    posX,
+    posZ,
     questSteps,
     rep,
     said,
@@ -53,7 +55,6 @@ import {
     who,
     within,
 } from '@conductor/plans/lib/quest-steps';
-import { px, pz } from '@conductor/plans/lib/view';
 import bankTask from '@conductor/tasks/bank';
 import combolock from '@conductor/tasks/combolock';
 import locate from '@conductor/tasks/locate';
@@ -63,14 +64,8 @@ const ID = 'viking';
 const B = ledger('Bones');
 const L = ledger('Big bones');
 
-const inMaze: Cond = v => pz(v) > 9900 && pz(v) < 10060 && px(v) > 2620 && px(v) < 2690;
-const inArena: Cond = v => floor(2)(v) && pz(v) > 10000;
-const prayer = (v: PlanView) => v.state.skills.find(x => x.name === 'Prayer')?.level ?? 0;
-const npcNear =
-    (name: string, ok: (n: PlanView['state']['nearbyNpcs'][number]) => boolean = () => true): Cond =>
-    v =>
-        v.state.nearbyNpcs.some(x => x.name === name && ok(x));
-
+const inMaze = inBox(2621, 2689, 9901, 10059);
+const inArena = all(floor(2), posZ.gt(10000));
 // Where the bot stands to talk to each.
 const brundt = who('Brundt the Chieftain', [2659, 3669, 3]);
 const manni = who('Manni the Reveller', [2660, 3673, 3]);
@@ -93,8 +88,8 @@ const KOSCHEI = 'Koschei the deathless';
 const MERCHANT = ['Merchant'];
 
 const absorbed = said(/absorb the Draugen's essence/i);
-const draugenHere = npcNear('The Draugen');
-const draugenIdle = npcNear('The Draugen', x => x.distance <= 3);
+const draugenHere = seesNpc('The Draugen');
+const draugenIdle = seesNpc('The Draugen', 3);
 const hunting = all(B.is(5), not(absorbed));
 const mazeDone = said(/finished my maze|genuinely impressed/i);
 const koscheiDone = said(/warrior'?s trial|warriors trial/i);
@@ -132,7 +127,7 @@ const afterLid = total(lid, sealed, iceKey, seerKey).some;
 const waterDone = total(vase, vaseWater, sealed, iceKey, seerKey).some;
 const dry = not(waterDone);
 const wantEast = any(seerKey.some, all(disk.ge(2), lid.none));
-const east0: Cond = v => house(0)(v) && px(v) >= 2635;
+const east0 = all(house(0), posX.ge(2635));
 // A visible loc at that tile that offers Open and nothing else of an opened one (Search, Shut, Close): a closed
 // cupboard or chest. Stale copies of the loc at the same tile are tolerated.
 const closed =
@@ -225,7 +220,11 @@ export default questSteps(ID, {
             'yrsa-door',
             'Door',
             [2628, 3675],
-            [any(B.is(17), 'Fiscal statement'), npcNear('Yrsa', x => x.reachable === false), within(2627, 3675, 6, 0)],
+            [
+                any(B.is(17), 'Fiscal statement'),
+                seesNpc('Yrsa', undefined, x => x.reachable === false),
+                within(2627, 3675, 6, 0),
+            ],
             { on: [2627, 3675], skip: 8 },
         ),
         // ---- Sigli, then Brundt ----
@@ -233,16 +232,10 @@ export default questSteps(ID, {
         B.at(
             5,
             // White wolves in the forest hunt: finish whatever has hold of the bot before the next talk.
-            fight(
-                'wolf-fight',
-                'Wolf',
-                [2640, 3630, 60],
-                npcNear('Wolf', x => x.distance <= 8),
-                {
-                    skip: 10,
-                    p: { food: ['Lobster'], eatBelow: 0.5, maxLevelGap: 20 },
-                },
-            ),
+            fight('wolf-fight', 'Wolf', [2640, 3630, 60], seesNpc('Wolf', 8), {
+                skip: 10,
+                p: { food: ['Lobster'], eatBelow: 0.5, maxLevelGap: 20 },
+            }),
             ask('sigli-finish', sigli, /honoured to speak out for you/i, absorbed),
         ),
         // The Draugen can stand idle beside the bot (flagged in combat, so `combat` will not pick it): walk off so it follows and attacks.
@@ -493,7 +486,7 @@ export default questSteps(ID, {
             retry: 6,
         }),
         up('peer-east-up', [2636, 3664], [east0, lid.some, seerKey.none], { on: [2636, 3663] }),
-        up('peer-up', [2631, 3664], [house(0), v => px(v) <= 2634, seerKey.none, B.is(0)], { on: [2631, 3663] }),
+        up('peer-up', [2631, 3664], [house(0), posX.le(2634), seerKey.none, B.is(0)], { on: [2631, 3663] }),
         open(
             'peer-enter',
             'Door',
@@ -519,12 +512,12 @@ export default questSteps(ID, {
             cont('koschei-after', [floor(1), dialogOpen], { skip: 6 }),
             rep('koschei-down', 3, name => down(name, [2667, 3694, 1, 1], [floor(1), koscheiDone], { skip: 6 })),
             rep('koschei-last', 3, name =>
-                fight(name, KOSCHEI, [2671, 10098, 25, 2], [inArena, not(koscheiDone), v => prayer(v) === 0], {
+                fight(name, KOSCHEI, [2671, 10098, 25, 2], [inArena, not(koscheiDone), prayerPoints.none], {
                     skip: 40,
                     p: { respawnWaitTicks: 200, maxLevelGap: 400 },
                 }),
             ),
-            fight('koschei-fight', KOSCHEI, [2671, 10098, 25, 2], [inArena, not(koscheiDone), v => prayer(v) > 0], {
+            fight('koschei-fight', KOSCHEI, [2671, 10098, 25, 2], [inArena, not(koscheiDone), prayerPoints.some], {
                 skip: 6,
                 p: { prayers: ['Protect from Melee'], respawnWaitTicks: 200, maxLevelGap: 400 },
             }),

@@ -4,11 +4,12 @@
 //   General Store -> Beer from the Jolly Boar Inn bartender (2 gp) -> Dr Harlow (same inn): the first talk sets the
 //   stage, the second takes the beer and gives the Stake -> Draynor Manor, stairs down (3115,3357) to the crypt ->
 //   open the Coffin: Count Draynor (level 34) appears; at low health the stake and hammer in the pack finish him.
-// Restart-safe: gates read held items, position and the nearby coffin/Count. Start: any weapon, food, ~10 coins.
+// Start: any weapon, food, ~10 coins.
 // Harlow's first talk offers a choice the second does not: the `harlow` phase answers it, and on the second visit the
 // task fails after the beer and stake changed hands (held stake ends the gate), so it is onFail 'continue'.
 import type { PlanView } from '@conductor/lib/plan';
 import { one } from '@conductor/plans/lib/phases';
+import { seesLoc, seesNpc } from '@conductor/plans/lib/quest-facts';
 import {
     all,
     any,
@@ -36,11 +37,9 @@ const ID = 'vampire';
 const inCrypt = all(posZ.gt(9700), posX.gt(3060), posX.lt(3100));
 const nearManor = within(3110, 3355, 30);
 const haveAll = ['Garlic', 'Stake', 'Hammer'];
-const countNear: Cond = v => v.state.nearbyNpcs.some(n => n.name === 'Count Draynor');
-const searchable = (name: string) => (v: PlanView) =>
-    v.state.nearbyLocs.some(l => l.name === name && l.options.some(o => /search/i.test(o)));
-const coffinOpen = searchable('Coffin');
-const cupboardOpen = searchable('Cupboard');
+const countNear = seesNpc('Count Draynor');
+const coffinOpen = seesLoc('Coffin', { offers: /search/i });
+const cupboardOpen = seesLoc('Cupboard', { offers: /search/i });
 // The client's loc list lags the cupboard's change for a while: its open message says it opened.
 const cupboardMsg = (v: PlanView) =>
     v.state.gameMessages.filter(m => /open the cupboard|clove of garlic/i.test(m.text)).at(-1)?.text ?? '';
