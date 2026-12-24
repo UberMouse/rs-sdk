@@ -877,8 +877,9 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
         ledger.invBefore = inventoryCounts(driver.state());
     }
 
-    // Read again: the old trade took ticks to see off.
-    const started = driver.state();
+    // Read again only where the old trade took ticks to see off: nothing else since the first read waits, and a replay of a
+    // recording has one read for it.
+    const started = tradeClosed(initial) ? initial : driver.state();
     const start = started.player;
     // The client's inCombat flag outlasts a fight: only an attacker or a recent hit refuses the start.
     if (start && isAttacked(started) && !def.startInCombat?.(ctx.params, started))

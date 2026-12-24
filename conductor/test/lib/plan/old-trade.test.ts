@@ -2,6 +2,7 @@
 // counted the pack then would spend the partner's certificate, or go to Katrine with his candlestick.
 import { describe, expect, test } from 'bun:test';
 import { OLD_TRADE_CODE } from '../../../lib/engine';
+import { TimelineDriver } from '../../../core/drivers/timeline';
 import { definePlan, phase, type PlanDef } from '../../../lib/plan';
 import { heldOf, type PartnerItem } from '../../../lib/partner';
 import wait from '../../../tasks/wait';
@@ -136,4 +137,19 @@ test('attacked while the old trade was seen off, a task that cannot fight is ref
     };
     const { result } = await simulate(wait, { driver: t, params: { ticks: 1 } });
     expect(result.code).toBe('under-attack');
+});
+
+// A replay gives each recorded event at the read it came at, so one read more at the start shifts them all.
+test('no trade open: the state is read once from the start to the preflight', async () => {
+    let reads = 0;
+    let atPreflight = 0;
+    class Counted extends TimelineDriver {
+        override state() {
+            reads++;
+            return super.state();
+        }
+    }
+    const task = { ...wait, preflight: () => ((atPreflight = reads), null) };
+    await simulate(task, { params: { ticks: 1 }, driver: new Counted(world().series(3)) });
+    expect(atPreflight).toBe(1);
 });
