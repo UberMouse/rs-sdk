@@ -271,7 +271,7 @@ export const shopReact =
     };
 
 /** What one smithing action takes from the inventory and gives back, with the Smithing XP it pays. */
-export interface SmithyWork {
+interface SmithyWork {
     takes: { name: string; count: number }[];
     /** `count` items per action (default 1): nails come two to a bar, in one stack. */
     gives: { name: string; id: number; count?: number };
