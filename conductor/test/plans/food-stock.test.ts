@@ -4,7 +4,7 @@ import type { PlanView } from '../../lib/plan';
 import type { TaskResult } from '../../lib/task';
 import catherbyFallback from '../../plans/catherby-shark-fallback';
 import catherbySwordfish from '../../plans/catherby-swordfish';
-import toolsFood from '../../plans/tools-food';
+import fly85 from '../../plans/fly-85';
 import { kebabStock } from '../../plans/kebab-stock';
 import { withBareShops } from '../bare-shops';
 import { simulatePlan } from '../simulate';
@@ -124,7 +124,7 @@ describe('food-stock', () => {
         }
     });
     test('only failed log chops count against restocking', () => {
-        const logs = toolsFood.phases.find(ph => ph.name === 'beat-logs')!;
+        const logs = fly85.phases.find(ph => ph.name === 'beat-logs')!;
         const counted = (status: string) => logs.counts!({ status } as TaskResult, view({}));
         expect(counted('done')).toEqual([]);
         expect(counted('failed')).toEqual(['beat-logs-failed']);

@@ -1,10 +1,7 @@
-// The Varrock West superheat plan and the Khazard ore plan: which phase runs for a state, and when each ends.
+// The superheat plans at the Varrock anvils: which phase runs for a state, and when each ends.
 import { describe, expect, test } from 'bun:test';
 import type { ItemSpec } from '../../lib/intents';
 import type { PlanView } from '../../lib/plan';
-import khazard from '../../plans/iron-ore-bank-khazard';
-import lawAir from '../../plans/magic-guild-law-air';
-import natures from '../../plans/magic-guild-natures';
 import east from '../../plans/superheat-banked';
 import west from '../../plans/superheat-banked-west';
 import { countOf } from '../stock';
@@ -91,56 +88,5 @@ describe('superheat-banked-west', () => {
         const req = plan.requires!['Smithing 33+']!;
         expect(req(view({ levels: { Smithing: 32 } }))).toBe(false);
         expect(req(view({ levels: { Smithing: 33 } }))).toBe(true);
-    });
-});
-
-describe('iron-ore-bank-khazard', () => {
-    const mine = { x: 2631, z: 3142 };
-    const yanille = { x: 2612, z: 3093 };
-    const pick = { 'Adamant pickaxe': 1 };
-    test('with no pickaxe it fetches one from the Yanille bank first; a worn one counts', () => {
-        expect(first(khazard, view({ at: mine }))).toBe('fetch-pick');
-        expect(first(khazard, view({ at: mine, worn: ['Adamant pickaxe'] }))).toBe('mine');
-    });
-    test('away from the mine it walks there; at the mine it mines', () => {
-        expect(first(khazard, view({ inv: pick, at: yanille }))).toBe('to-mine');
-        expect(first(khazard, view({ inv: pick, at: mine }))).toBe('mine');
-    });
-    test('with ore it banks when full or when away from the mine', () => {
-        expect(first(khazard, view({ inv: { ...pick, 'Iron ore': 27 }, full: true, at: mine }))).toBe('bank-ore');
-        expect(first(khazard, view({ inv: { ...pick, 'Iron ore': 3 }, at: yanille }))).toBe('bank-ore');
-        expect(first(khazard, view({ inv: { ...pick, 'Iron ore': 3 }, at: mine }))).toBe('mine');
-    });
-    test('it ends once 811 ore are banked', () => {
-        expect(khazard.until!(view({ bank: { 'Iron ore': 810 } }))).toBe(false);
-        expect(khazard.until!(view({ bank: { 'Iron ore': 811 } }))).toBe(true);
-        expect(khazard.until!(view({}))).toBe(false);
-    });
-});
-
-describe.each([
-    ['magic-guild-natures', natures, { 'Nature rune': 820 }],
-    ['magic-guild-law-air', lawAir, { 'Law rune': 400, 'Air rune': 600 }],
-])('%s', (_, plan, bought) => {
-    const store = { x: 2595, z: 3088 };
-    const bank = { x: 2612, z: 3093 };
-    test('short of coins it banks, then walks to the store, then buys', () => {
-        expect(first(plan, view({ at: bank }))).toBe('bank-coins');
-        expect(first(plan, view({ inv: { Coins: 100000 }, at: bank }))).toBe('to-store');
-        expect(first(plan, view({ inv: { Coins: 100000 }, at: store }))).toBe('buy');
-    });
-    test('the bank walk names floor 0, so it works from the Guild floor', () => {
-        const p = plan.phases.find(ph => ph.name === 'bank-coins')!;
-        expect((p.params as { area: { level: number } }).area.level).toBe(0);
-    });
-    test('it refuses below Magic 66, and with the runes already held', () => {
-        const reqs = Object.values(plan.requires!);
-        expect(reqs.every(r => r(view({ levels: { Magic: 66 } })))).toBe(true);
-        expect(reqs.every(r => r(view({ levels: { Magic: 65 } })))).toBe(false);
-        expect(reqs.every(r => r(view({ inv: bought, levels: { Magic: 66 } })))).toBe(false);
-    });
-    test('it ends once the whole buy is held', () => {
-        expect(plan.until!(view({}))).toBe(false);
-        expect(plan.until!(view({ inv: bought }))).toBe(true);
     });
 });

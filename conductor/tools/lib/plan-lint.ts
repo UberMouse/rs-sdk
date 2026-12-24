@@ -160,7 +160,6 @@ export const FOUGHT_AGAIN: Readonly<Record<string, Readonly<Record<string, strin
     'holy-grail': {
         titan: 'its `when` asks for prayer points and the sword: Protect from Melee sees it through without food',
     },
-    'lost-city-law-rune': { hunt: CHECKED },
     'magic-blast-giants': { '*': CHECKED },
     'magic-paladins': { '*': CHECKED },
     'power-amulet': { beings: `waits for a respawn; ${REFUSED}` },
@@ -325,7 +324,6 @@ export const TRIES_OFF_ROUTE: ReadonlySet<string> = new Set([
     'fremennik-trials',
     'grand-tree',
     'hazeel-cult',
-    'lost-city-law-rune',
     'monks-friend',
     'murder-mystery',
     'scorpion-catcher',
