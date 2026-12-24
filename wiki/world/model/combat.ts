@@ -35,7 +35,7 @@ export const RANGED_STYLE_BONUS: Record<RangedStyle, { ranged: number; defence: 
 };
 
 /** The proc that pays each damage style its XP. */
-export const XP_SOURCE = { file: 'skill_combat/scripts/combat.rs2', proc: '[proc,give_combat_experience]' };
+const XP_SOURCE = { file: 'skill_combat/scripts/combat.rs2', proc: '[proc,give_combat_experience]' };
 
 /**
  * The skills each damage style trains, by its `^style_<kind>_<style>` constant: the `stat_advance(<skill>, ...)` lines

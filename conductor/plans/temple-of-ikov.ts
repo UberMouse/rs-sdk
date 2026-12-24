@@ -1,4 +1,5 @@
 import { upTo } from '@conductor/plans/lib/phases';
+import { lies, seesLoc, seesNpc } from '@conductor/plans/lib/quest-facts';
 import {
     all,
     any,
@@ -10,13 +11,14 @@ import {
     flee,
     get,
     go,
-    held,
     inBox,
     inCombat,
     inv,
     not,
     op,
     open,
+    posX,
+    posZ,
     questSteps,
     search,
     stage,
@@ -37,49 +39,18 @@ const ID = 'ikov';
 const FOOD = ['Swordfish'];
 const done: Cond = v => v.questDone(ID);
 const questOn = started(ID);
-// Unlike lib/view's nearNpc, only an NPC in combat within 3 tiles: the one fighting the bot.
-const fightingNpc =
-    (re: RegExp): Cond =>
-    v =>
-        v.state.nearbyNpcs.some(n => re.test(n.name) && n.inCombat && n.distance <= 3);
-const npcNear =
-    (re: RegExp, dist: number): Cond =>
-    v =>
-        v.state.nearbyNpcs.some(n => re.test(n.name) && n.distance <= dist);
-// The player's x against `n`.
-const x = {
-    lt:
-        (n: number): Cond =>
-        v =>
-            px(v) < n,
-    le:
-        (n: number): Cond =>
-        v =>
-            px(v) <= n,
-    gt:
-        (n: number): Cond =>
-        v =>
-            px(v) > n,
-    ge:
-        (n: number): Cond =>
-        v =>
-            px(v) >= n,
-};
 const manhattan =
     (cx: number, cz: number, r: number): Cond =>
     v =>
         Math.abs(px(v) - cx) + Math.abs(pz(v) - cz) <= r;
 
-const underground: Cond = v => pz(v) > 5000;
-const startRoom = all(underground, v => pz(v) >= 9780);
-const southCave = all(underground, v => pz(v) < 9780);
+const underground = posZ.gt(5000);
+const startRoom = all(underground, posZ.ge(9780));
+const southCave = all(underground, posZ.lt(9780));
 const bootsOn = worn(/^boots of lightness$/i);
 const noBoots = [not(bootsOn), '!Boots of lightness'];
 
-const webClosed: Cond = v =>
-    v.state.nearbyLocs.some(
-        l => /^web$/i.test(l.name) && l.x === 2654 && l.z === 9766 && l.options.some(o => /slash/i.test(o)),
-    );
+const webClosed = seesLoc('Web', { at: [2654, 9766], offers: /slash/i });
 const nearWeb = manhattan(2654, 9765, 3);
 
 const ARROWS = 30;
@@ -90,13 +61,10 @@ const arrowsFull: Cond = v => ice(v) >= ARROWS;
 const lever = inv('Lever');
 const fish = inv('Swordfish');
 const roots = inv('Limpwurt root');
-const mendedLever: Cond = v =>
-    v.state.nearbyLocs.some(
-        l => /^lever$/i.test(l.name) && l.x === 2671 && l.z === 9804 && l.options.some(o => /^pull$/i.test(o)),
-    );
+const mendedLever = seesLoc('Lever', { at: [2671, 9804], offers: 'Pull' });
 const atBracket = manhattan(2671, 9805, 8);
 // The temple proper, past the Fire Warrior's door and Winelda's teleport.
-const inTemple = all(underground, v => pz(v) >= 9857, not(all(x.ge(2640), x.le(2660), v => pz(v) <= 9869)));
+const inTemple = all(underground, posZ.ge(9857), not(all(posX.ge(2640), posX.le(2660), posZ.le(9869))));
 const hasArmadyl = any('Armadyl pendant', worn(/^armadyl pendant$/i));
 const needFish = all(bootsOn, arrowsShort, fish.le(9), roots.le(19), not(hasArmadyl));
 const needRoots = all(arrowsFull, roots.le(19));
@@ -104,8 +72,8 @@ const needRoots = all(arrowsFull, roots.le(19));
 // trip is made light; the ice spiders at the chests then eat a lot, so the fish are restocked once the lever is pulled.
 // At the bracket with no lever and no mended lever left: it was fitted and pulled (the client keeps no trace of it), and
 // the way east to the chests is open.
-const leverDone = all(underground, needFish, atBracket, x.le(2690), lever.none, not(mendedLever));
-const lowFoodEast = all(underground, bootsOn, arrowsShort, fish.le(1), x.gt(2690));
+const leverDone = all(underground, needFish, atBracket, posX.le(2690), lever.none, not(mendedLever));
+const lowFoodEast = all(underground, bootsOn, arrowsShort, fish.le(1), posX.gt(2690));
 const sweeping = all(
     arrowsShort,
     roots.le(19),
@@ -116,14 +84,14 @@ const sweeping = all(
     not(leverDone),
     fish.some,
     not(mendedLever),
-    any(x.gt(2690), atBracket, fish.ge(7)),
+    any(posX.gt(2690), atBracket, fish.ge(7)),
 );
 const leverFetch = all(
     bootsOn,
     lever.none,
     underground,
     arrowsShort,
-    x.lt(2690),
+    posX.lt(2690),
     not(atBracket),
     not(mendedLever),
     fish.le(6),
@@ -137,15 +105,14 @@ const leverCutOff: Cond = v => v.state.groundItems.some(i => /^lever$/i.test(i.n
 const armed = roots.ge(20);
 // The corridor south of the Fire Warrior's door, and the rooms north of it.
 const corridor = all(underground, inBox(2636, 2656, 9857, 9869));
-const northRooms = all(underground, x.ge(2620), x.le(2700), v => pz(v) >= 9871);
+const northRooms = all(underground, posX.ge(2620), posX.le(2700), posZ.ge(9871));
 const onLever: Cond = v => Math.abs(px(v) - 2665) <= 1 && Math.abs(pz(v) - 9855) <= 1;
 const nearLever = manhattan(2665, 9853, 5);
 const trapStage = all(armed, underground, not(corridor), not(northRooms));
-const groundIce: Cond = v => v.state.groundItems.some(i => /^ice arrows$/i.test(i.name));
+const groundIce = lies('Ice arrows');
 const lowHp: Cond = v => (v.state.player?.hp ?? 99) < (v.state.player?.maxHp ?? 99) * 0.45 && fish(v) === 0;
-const guardiansNear: Cond = v =>
-    v.state.nearbyNpcs.some(n => /^Guardian of Armadyl$/i.test(n.name) && n.distance <= 8 && n.reachable === true);
-const warriorNear = npcNear(/^Fire Warrior of Lesarkus$/i, 14);
+const guardiansNear = seesNpc('Guardian of Armadyl', 8, n => n.reachable === true);
+const warriorNear = seesNpc('Fire Warrior of Lesarkus', 14);
 const luciensPendant = worn(/^pendant of lucien$/i);
 
 // The six chests (the arrows sit in one at a time), in the order of a short loop; the stand tile is north of each.
@@ -158,10 +125,7 @@ const CHESTS = [
     { x: 2729, z: 9850 },
 ];
 const chestOf = (k: number) => CHESTS[k] ?? { x: 0, z: 0 };
-const chestAt =
-    (k: number, name: RegExp): Cond =>
-    v =>
-        v.state.nearbyLocs.some(l => name.test(l.name) && l.x === chestOf(k).x && l.z === chestOf(k).z);
+const chestAt = (k: number, name: string) => seesLoc(name, { at: [chestOf(k).x, chestOf(k).z] });
 const nearChestK = (k: number) => manhattan(chestOf(k).x, chestOf(k).z, 3);
 const nearAnyChest = any(...CHESTS.map((_, k) => nearChestK(k)));
 // The chests stand in gaps of the cave walls; the walk to within 3 tiles lands on whichever side is reachable and the server walks the rest.
@@ -180,7 +144,7 @@ const defend = (name: string) =>
         `defend-${name.toLowerCase().replace(/ /g, '-')}`,
         name,
         [2660, 9815, 70],
-        [not(done), inCombat, fightingNpc(new RegExp(`^${name}$`, 'i')), 'Swordfish'],
+        [not(done), inCombat, seesNpc(name, 3, n => n.inCombat), 'Swordfish'],
         {
             until: not(inCombat),
             skip: 10,
@@ -199,17 +163,17 @@ export default questSteps(ID, {
     fails: { skip: 25 },
     // The quest tab, the boots, lever, arrows, roots and pendant of the quest in order, and the place; the fish and the
     // arrows and roots gathered are no progress until the full set is held.
-    progress: v =>
-        [
-            v.quest(ID),
-            held('Boots of lightness')(v) || bootsOn(v) ? 'boots' : '',
-            lever.some(v) || mendedLever(v) ? 'lever' : '',
-            mendedLever(v) ? 'mended' : '',
-            arrowsFull(v) ? 'arrows' : '',
-            armed(v) ? 'roots' : '',
-            hasArmadyl(v) ? 'pendant' : '',
-            inTemple(v) ? 'temple' : startRoom(v) ? 'start-room' : southCave(v) ? 'south-cave' : '',
-        ].join('|'),
+    flags: {
+        boots: any('Boots of lightness', bootsOn),
+        lever: any(lever.some, mendedLever),
+        mended: mendedLever,
+        arrows: arrowsFull,
+        roots: armed,
+        pendant: hasArmadyl,
+        temple: inTemple,
+        startRoom,
+        southCave,
+    },
     steps: [
         defend('Skeleton'),
         defend('Giant bat'),
@@ -233,23 +197,16 @@ export default questSteps(ID, {
         stage(
             sweeping,
             CHESTS.flatMap((c, k) => [
-                op(
-                    `chest-open-${k}`,
-                    'Closed chest',
-                    'Open',
-                    stand(k),
-                    [nearChestK(k), chestAt(k, /^closed chest$/i)],
-                    {
-                        on: c,
-                        unreachable: true,
-                    },
-                ),
-                search(`chest-search-${k}`, 'Open chest', stand(k), [nearChestK(k), chestAt(k, /^open chest$/i)], {
+                op(`chest-open-${k}`, 'Closed chest', 'Open', stand(k), [nearChestK(k), chestAt(k, 'Closed chest')], {
+                    on: c,
+                    unreachable: true,
+                }),
+                search(`chest-search-${k}`, 'Open chest', stand(k), [nearChestK(k), chestAt(k, 'Open chest')], {
                     on: c,
                     expect: 'found',
                     skip: 300,
                 }),
-                go(`chest-next-${k}`, stand((k + 1) % CHESTS.length), [nearChestK(k), chestAt(k, /^open chest$/i)], {
+                go(`chest-next-${k}`, stand((k + 1) % CHESTS.length), [nearChestK(k), chestAt(k, 'Open chest')], {
                     tol: 3,
                 }),
             ]),
@@ -304,7 +261,7 @@ export default questSteps(ID, {
         ),
         open('fire-door', 'Door', [2646, 9868], [corridor, not(warriorNear)], { on: [2646, 9870] }),
         stage(
-            [northRooms, roots.ge(20), x.lt(2662)],
+            [northRooms, roots.ge(20), posX.lt(2662)],
             talk('winelda-1', who('Winelda', [2656, 9873, 2]), { ch: ['Yes I do'] }),
             talk('winelda-2', who('Winelda', [2656, 9873, 2])),
         ),
@@ -348,7 +305,7 @@ export default questSteps(ID, {
             'lucien-fight',
             'Lucien',
             [3176, 3476, 8],
-            [not(underground), x.gt(3100), worn(/^armadyl pendant$/i), npcNear(/^Lucien$/i, 12)],
+            [not(underground), posX.gt(3100), worn(/^armadyl pendant$/i), seesNpc('Lucien', 12)],
             { skip: 25, p: { ...RANGED, ammo: 'Rune arrow' } },
         ),
         // The temple stands inside McGrubor's Wood: its gate is locked from the inside, the loose railing is the way out.
@@ -357,10 +314,10 @@ export default questSteps(ID, {
             'Loose Railing',
             'Squeeze-through',
             [2661, 3500],
-            [not(underground), hasArmadyl, x.lt(2662), v => pz(v) >= 3460 && pz(v) < 3520],
+            [not(underground), hasArmadyl, posX.lt(2662), posZ.ge(3460), posZ.lt(3520)],
             { on: [2662, 3500] },
         ),
-        go('to-lucien', { x: 3176, z: 3479 }, [not(underground), hasArmadyl, not(npcNear(/^Lucien$/i, 12))], {
+        go('to-lucien', { x: 3176, z: 3479 }, [not(underground), hasArmadyl, not(seesNpc('Lucien', 12))], {
             tol: 3,
         }),
         talk('lucien', who('Lucien', [2573, 3321, 2]), [not(questOn), not(done)], { ch: ['mighty hero', 'laugh'] }),

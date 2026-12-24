@@ -1,107 +1,28 @@
 {
-    "plans/agility-wilderness.ts": [
-        "Salmon",
-        "Trout"
-    ],
-    "plans/big-chompy-bird-hunting.ts": [
-        "Cabbage",
-        "Equa leaves",
-        "Mithril scimitar",
-        "Swordfish",
-        "Tomato"
-    ],
-    "plans/clock-tower.ts": [
-        "Swordfish"
-    ],
-    "plans/cooks-assistant.ts": [
-        "Salmon"
-    ],
-    "plans/demon-slayer.ts": [
-        "Swordfish"
-    ],
-    "plans/dragon-slayer-prep.ts": [
-        "Adamant pickaxe",
-        "Swordfish"
-    ],
-    "plans/dragon-slayer.ts": [
-        "Swordfish"
-    ],
-    "plans/earth-runecraft-28.ts": [
-        "Adamant pickaxe"
-    ],
-    "plans/fishing-contest.ts": [
-        "Swordfish"
-    ],
-    "plans/fremennik-trials.ts": [
-        "Cabbage",
-        "Lobster",
-        "Rune axe",
-        "Rune scimitar"
-    ],
-    "plans/goblin-diplomacy.ts": [
-        "Lobster",
-        "Salmon",
-        "Swordfish",
-        "Trout",
-        "Tuna"
-    ],
-    "plans/grand-tree.ts": [
-        "Adamant longsword",
-        "Mithril platebody",
-        "Mithril platelegs",
-        "Swordfish"
-    ],
-    "plans/guard-thieve.ts": [
-        "Salmon",
-        "Trout"
-    ],
-    "plans/hazeel-cult.ts": [
-        "Swordfish"
-    ],
-    "plans/imp-catcher.ts": [
-        "Amulet of accuracy",
-        "Swordfish"
-    ],
-    "plans/lib/waterfall.ts": [
-        "Glarial's amulet",
-        "Lobster",
-        "Salmon",
-        "Swordfish",
-        "Trout",
-        "Tuna"
-    ],
-    "plans/melee-chickens.ts": [
-        "Bread",
-        "Bronze sword",
-        "Shrimps"
-    ],
-    "plans/murder-mystery.ts": [
-        "Swordfish"
-    ],
-    "plans/pirates-treasure.ts": [
-        "Banana",
-        "Swordfish"
-    ],
-    "plans/prayer-99.ts": [
-        "Elemental shield",
-        "Mithril platebody",
-        "Mithril platelegs"
-    ],
-    "plans/prince-ali-rescue.ts": [
-        "Rune scimitar",
-        "Swordfish"
-    ],
-    "plans/scorpion-catcher.ts": [
-        "Swordfish"
-    ],
-    "plans/shilo-village.ts": [
-        "Beads of the dead",
-        "Dragon longsword",
-        "Swordfish"
-    ],
-    "plans/superheat-mine.ts": [
-        "Adamant pickaxe"
-    ],
+    "plans/agility-wilderness.ts": ["Salmon", "Trout"],
+    "plans/big-chompy-bird-hunting.ts": ["Cabbage", "Equa leaves", "Mithril scimitar", "Swordfish", "Tomato"],
+    "plans/clock-tower.ts": ["Swordfish"],
+    "plans/cooks-assistant.ts": ["Salmon"],
+    "plans/demon-slayer.ts": ["Swordfish"],
+    "plans/dragon-slayer-prep.ts": ["Adamant pickaxe", "Swordfish"],
+    "plans/dragon-slayer.ts": ["Swordfish"],
+    "plans/earth-runecraft-28.ts": ["Adamant pickaxe"],
+    "plans/fishing-contest.ts": ["Swordfish"],
+    "plans/fremennik-trials.ts": ["Cabbage", "Lobster", "Rune axe", "Rune scimitar"],
+    "plans/goblin-diplomacy.ts": ["Lobster", "Salmon", "Swordfish", "Trout", "Tuna"],
+    "plans/grand-tree.ts": ["Adamant longsword", "Mithril platebody", "Mithril platelegs", "Swordfish"],
+    "plans/guard-thieve.ts": ["Salmon", "Trout"],
+    "plans/hazeel-cult.ts": ["Swordfish"],
+    "plans/imp-catcher.ts": ["Amulet of accuracy", "Swordfish"],
+    "plans/lib/waterfall.ts": ["Lobster", "Salmon", "Swordfish", "Trout", "Tuna"],
+    "plans/melee-chickens.ts": ["Bread", "Bronze sword", "Shrimps"],
+    "plans/murder-mystery.ts": ["Swordfish"],
+    "plans/pirates-treasure.ts": ["Banana", "Swordfish"],
+    "plans/prayer-99.ts": ["Elemental shield", "Mithril platebody", "Mithril platelegs"],
+    "plans/prince-ali-rescue.ts": ["Rune scimitar", "Swordfish"],
+    "plans/scorpion-catcher.ts": ["Swordfish"],
+    "plans/shilo-village.ts": ["Beads of the dead", "Dragon longsword", "Swordfish"],
+    "plans/superheat-mine.ts": ["Adamant pickaxe"],
     "plans/temple-of-ikov.ts": [
         "Armadyl pendant",
         "Ice arrows",
@@ -110,16 +31,9 @@
         "Swordfish",
         "Yew shortbow"
     ],
-    "plans/tourist-trap.ts": [
-        "Mithril scimitar",
-        "Swordfish"
-    ],
-    "plans/tree-gnome-village.ts": [
-        "Swordfish"
-    ],
-    "plans/vampire-slayer.ts": [
-        "Swordfish"
-    ],
+    "plans/tourist-trap.ts": ["Mithril scimitar", "Swordfish"],
+    "plans/tree-gnome-village.ts": ["Swordfish"],
+    "plans/vampire-slayer.ts": ["Swordfish"],
     "plans/waterfall-armour.ts": [
         "Adamant full helm",
         "Lobster",
@@ -131,27 +45,8 @@
         "Trout",
         "Tuna"
     ],
-    "plans/waterfall-quest.ts": [
-        "Adamant full helm",
-        "Mithril platebody",
-        "Mithril platelegs",
-        "Mithril scimitar"
-    ],
-    "plans/willow-burn.ts": [
-        "Adamant axe",
-        "Black axe",
-        "Mithril axe",
-        "Steel axe",
-        "Trout"
-    ],
-    "plans/witchs-house.ts": [
-        "Cheese",
-        "Dragon longsword",
-        "Swordfish"
-    ],
-    "plans/witchs-potion.ts": [
-        "Cooked meat",
-        "Iron arrow",
-        "Magic shortbow"
-    ]
+    "plans/waterfall-quest.ts": ["Adamant full helm", "Mithril platebody", "Mithril platelegs", "Mithril scimitar"],
+    "plans/willow-burn.ts": ["Adamant axe", "Black axe", "Mithril axe", "Steel axe", "Trout"],
+    "plans/witchs-house.ts": ["Cheese", "Dragon longsword", "Swordfish"],
+    "plans/witchs-potion.ts": ["Cooked meat", "Iron arrow", "Magic shortbow"]
 }

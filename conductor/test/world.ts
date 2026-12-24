@@ -17,7 +17,7 @@ import type { BotWorldState, CombatStyleOption, DialogOption, GroundItem, Nearby
 export const LUMBRIDGE = { x: 3222, z: 3218 };
 
 /** The unarmed combat tab, as conductor/test/fixtures/lumbridge.json captured it. */
-export const UNARMED_STYLES: CombatStyleOption[] = [
+const UNARMED_STYLES: CombatStyleOption[] = [
     { index: 0, name: 'Punch', type: 'Accurate', trainsSkills: ['Attack'], damageType: 'Crush' },
     { index: 1, name: 'Kick', type: 'Aggressive', trainsSkills: ['Strength'], damageType: 'Crush' },
     { index: 2, name: 'Block', type: 'Defensive', trainsSkills: ['Defence'], damageType: 'Crush' },
@@ -28,7 +28,7 @@ const INVENTORY_SLOTS = 28;
 /** The bank_main interface (server/content/pack/interface.pack). */
 export const BANK_INTERFACE = 5292;
 /** The shop_template interface (server/content/pack/interface.pack). */
-export const SHOP_INTERFACE = 3824;
+const SHOP_INTERFACE = 3824;
 
 /** The tile distance the client publishes (Chebyshev: a diagonal neighbour is 1). */
 const tiles = (a: { x: number; z: number }, b: { x: number; z: number }) =>
@@ -92,7 +92,7 @@ const FOOD = /^(shrimps|bread|trout|salmon|lobster|swordfish|cooked .*)$/i;
 export const stackable = (name: string) =>
     /^(coins|.* rune|.* arrow|.* arrows|.* arrowtips|arrow shafts?|feathers?|nails)$/i.test(name);
 
-export interface ItemOptions {
+interface ItemOptions {
     /** Item id; default looked up by name in the save generator's `Items`. */
     id?: number;
     /** Right-click options; default "Eat" for food and "Wield" for axes. */
@@ -123,7 +123,7 @@ function itemId(name: string, id: number | undefined): number {
 /** The id an item is known by, or else one made up of its name. */
 const anyId = (name: string): number => ITEM_IDS.get(name.toLowerCase()) ?? entityId(name, undefined);
 
-export interface EntityOptions {
+interface EntityOptions {
     id?: number;
     /** Right-click option texts, in order. */
     options?: string[];
@@ -146,8 +146,17 @@ export interface NpcOptions extends EntityOptions {
     attacking?: boolean;
 }
 
-export interface LocOptions extends EntityOptions {
+interface LocOptions extends EntityOptions {
     level?: number;
+}
+
+/** A deep copy of plain data; `structuredClone` takes eight times as long, and a played world is copied every tick. */
+function copy<T>(value: T): T {
+    if (Array.isArray(value)) return value.map(copy) as T;
+    if (value === null || typeof value !== 'object') return value;
+    const out: Record<string, unknown> = {};
+    for (const [key, of] of Object.entries(value)) out[key] = copy(of);
+    return out as T;
 }
 
 const withIndex = (options: string[]) => options.map((text, i) => ({ text, opIndex: i + 1 }));
@@ -158,11 +167,11 @@ export class World {
 
     static of(base?: BotWorldState | string): World {
         if (base === undefined) return new World(bareState());
-        return new World(typeof base === 'string' ? loadFixture(base) : structuredClone(base));
+        return new World(typeof base === 'string' ? loadFixture(base) : copy(base));
     }
 
     build(): BotWorldState {
-        return structuredClone(this.s);
+        return copy(this.s);
     }
 
     /** States for ticks `tick..tick+n-1`; `edit` varies each (i is 0-based). */

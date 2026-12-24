@@ -12,15 +12,14 @@ import { renderPlaces } from './render/places';
 import { renderResources } from './render/resources';
 import { renderServices } from './render/services';
 import { renderTraining, type TrainingData } from './render/training';
-import { first, parseConfigs, readConfigs } from './sources/configs';
-import { readDbrows } from './sources/dbrows';
-import { readCallables, readScripts, readTriggers } from './sources/triggers';
-import { refuseSymlink, WIKI_README } from './stale';
+import { first, parseConfigs } from './sources/configs';
+import type { Sources } from './sources/read';
+import { refuseSymlink } from './stale';
 import type { World } from './types';
 import { cmp } from './util';
 
 /** The folders renderWorld owns outright: a file in them that it did not render is stale. */
-export const GENERATED_DIRS: readonly string[] = [
+const GENERATED_DIRS: readonly string[] = [
     'wiki/places',
     'wiki/resources',
     'wiki/services',
@@ -29,7 +28,7 @@ export const GENERATED_DIRS: readonly string[] = [
 ];
 
 /** The folders of the npc, shop and item generators (wiki/generate-*.ts), which name their own stale pages. */
-export const PAGE_DIRS: readonly string[] = ['wiki/items', 'wiki/npcs', 'wiki/shops'];
+const PAGE_DIRS: readonly string[] = ['wiki/items', 'wiki/npcs', 'wiki/shops'];
 
 export const README = 'wiki/world/README.md';
 
@@ -114,7 +113,7 @@ export function openshopTitles(bodies: readonly string[]): Map<string, string> {
 }
 
 /** The quest list's interface, whose components are the quests by id with their names as `text`. */
-export const QUESTLIST = 'player/interfaces/questlist.if';
+const QUESTLIST = 'player/interfaces/questlist.if';
 
 /** Each questlist component's `text`, the quest's name in the list, by component id. */
 export function questListNames(text: string): Map<string, string> {
@@ -127,20 +126,20 @@ export function questListNames(text: string): Map<string, string> {
 }
 
 /**
- * Reads the game data the pages need and the README's hand-written part (empty if no README), from ROOT; the training
- * pages rate methods with `model`, the one buildWorld resolved them with.
+ * What the pages need of the sources, with the quest list's names and the README's hand-written part (empty if no
+ * README) read from ROOT; the training pages rate methods with `model`, the one buildWorld resolved them with.
  */
-export function readRenderData(model: MethodModel): RenderData {
+export function readRenderData(sources: Sources, model: MethodModel): RenderData {
     const file = join(ROOT, README);
     return {
-        dbrows: readDbrows(),
-        npcConfigs: readConfigs('npc'),
-        objConfigs: readConfigs('obj'),
-        locConfigs: readConfigs('loc'),
-        structs: readConfigs('struct'),
-        fishingSpots: readSpots(readScripts()),
+        dbrows: sources.dbrows,
+        npcConfigs: sources.npcs,
+        objConfigs: sources.objs,
+        locConfigs: sources.locs,
+        structs: sources.structs,
+        fishingSpots: readSpots(sources.scripts),
         model,
-        shopTitles: openshopTitles([...readTriggers(), ...readCallables()].map(s => s.body)),
+        shopTitles: openshopTitles([...sources.triggers, ...sources.callables].map(s => s.body)),
         questNames: questListNames(readFileSync(join(SCRIPTS, QUESTLIST), 'utf8')),
         readmeBody: existsSync(file) ? readmeBody(readFileSync(file, 'utf8')) : '',
     };
@@ -182,7 +181,7 @@ export function drift(
 }
 
 /**
- * The paths writeFiles may write: world.json, the READMEs, and files inside the generated folders and
+ * The paths writeFiles may write: world.json, the README, and files inside the generated folders and
  * PAGE_DIRS. A path is taken as it resolves, so `wiki/places/../../x` is outside them.
  */
 function writable(p: string, root: string): boolean {
@@ -191,7 +190,6 @@ function writable(p: string, root: string): boolean {
     return (
         at === relative(ROOT, WORLD_JSON) ||
         at === README ||
-        at === WIKI_README ||
         [...GENERATED_DIRS, ...PAGE_DIRS].some(d => at.startsWith(`${d}/`))
     );
 }

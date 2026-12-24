@@ -43,12 +43,23 @@ export function collectConfigs(files: [file: string, text: string][]): Map<strin
     return out;
 }
 
-/** Every config of a kind: all `_unpack/<rev>` dumps and the hand-written configs, skipping `_test/`. */
-export function readConfigs(
-    ext: 'loc' | 'npc' | 'obj' | 'struct' | 'varbit' | 'enum' | 'param' | 'hunt' | 'inv',
-): Map<string, Config> {
-    const files = [...new Glob(`**/*.${ext}`).scanSync(SCRIPTS)].filter(f => !f.startsWith('_test/')).sort();
-    return collectConfigs(files.map((f): [string, string] => [f, readFileSync(join(SCRIPTS, f), 'utf8')]));
-}
+type ConfigKind = 'loc' | 'npc' | 'obj' | 'struct' | 'varbit' | 'enum' | 'param' | 'hunt' | 'inv';
+
+/** Every config file of a kind, all `_unpack/<rev>` dumps included and `_test/` left out, by path under SCRIPTS. */
+const configFiles = (kind: ConfigKind): [file: string, text: string][] =>
+    [...new Glob(`**/*.${kind}`).scanSync(SCRIPTS)]
+        .filter(f => !f.startsWith('_test/'))
+        .sort()
+        .map(f => [f, readFileSync(join(SCRIPTS, f), 'utf8')]);
+
+/** Every config of a kind. */
+export const readConfigs = (kind: ConfigKind): Map<string, Config> => collectConfigs(configFiles(kind));
+
+/** The file each config of a kind is in, relative to server/content/scripts. */
+export const readConfigOrigins = (kind: ConfigKind): Map<string, string> =>
+    new Map(configFiles(kind).flatMap(([file, text]) => [...parseConfigs(text).keys()].map(name => [name, file])));
 
 export const first = (c: Config | undefined, key: string): string | undefined => c?.[key]?.[0];
+
+/** A key's last value: of a key written twice the game keeps the later one, as it decodes them in order. */
+export const last = (c: Config | undefined, key: string): string | undefined => c?.[key]?.at(-1);

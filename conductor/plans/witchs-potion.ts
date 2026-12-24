@@ -8,11 +8,13 @@
 // none. Cow loot yields one Raw beef per kill.
 import {
     all,
+    begun,
     buy,
     type Cond,
     fight,
     held,
     lastDone,
+    not,
     op,
     questSteps,
     ran,
@@ -85,6 +87,6 @@ export default questSteps(ID, {
             p: { ...BOW, loot: ["Rat's tail", 'Iron arrow'] },
             until: held("Rat's tail"),
         }),
-        talk('start', HETTY, v => v.quest(ID) === 'none', { ch: ['in search of a quest', 'darker side'] }),
+        talk('start', HETTY, not(begun(ID)), { ch: ['in search of a quest', 'darker side'] }),
     ],
 });

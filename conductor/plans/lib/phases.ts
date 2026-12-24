@@ -212,10 +212,8 @@ export const one = (...names: string[]) => names.map(item => ({ item, count: 1 }
 /** A withdraw entry for `count` more, or what the bank has. What the pack holds already is not counted: `topUp` does. */
 export const upTo = (item: string, count: number): Withdraw => ({ item, count, upTo: true });
 /** A withdraw entry that brings the pack to `count` in all. What is worn is not counted. */
-export const topUp = (item: string, count: number): Withdraw => ({
-    ...upTo(item, count),
-    fillTo: { items: [item], count },
-});
+export const topUp = (item: string, count: number) =>
+    ({ item, count, upTo: true, fillTo: { items: [item], count } }) satisfies Withdraw;
 /** Buy `wares` from `npc`'s shop at `atShop` (`{ x, z }`); a function of the view for what is still missing (its phase names it in `obtains`). */
 export const buy = (
     name: string,

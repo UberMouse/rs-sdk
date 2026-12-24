@@ -1,5 +1,4 @@
 import { expect, test } from 'bun:test';
-import { OP_ALONE } from '../../../actions/context';
 import type { BotSDK } from '../../../../sdk/index';
 import { Items } from '../../../../sdk/test/utils/save-generator';
 import type { BotWorldState, NearbyLoc } from '../../../../sdk/types';
@@ -7,12 +6,11 @@ import { isSkillMenu, SMITHING_INTERFACE } from '../../../actions/dismiss';
 import { SMELT_OPTION, smelt, smith } from '../../../actions/smith';
 import { LiveDriver } from '../../../core/drivers/live';
 import { type Guard, interpret } from '../../../core/interpret';
-import { dialogGuard, type GuardRun, interfaceGuard, type TaskGuard } from '../../../lib/interrupts';
+import { dialogGuard, interfaceGuard } from '../../../lib/interrupts';
 import { TICK_STALL_MS } from '../../../lib/engine';
-import type { Sinks } from '../../../lib/task';
 import { countItems, findSkill } from '../../../lib/util';
 import { itestTimeout, withFixtureBot } from '../harness';
-import { runLive } from './live';
+import { guardOn, runLive, SINKS } from './live';
 
 // The Al Kharid furnace (furnace1 at 3272,3185, approached from the east; its option-less decoy is at
 // 3273,3184) and the two anvils in the house at (3246,3404)/(3248,3404) in south-east Varrock: the
@@ -23,7 +21,6 @@ const ANVIL_SPOT = { x: 3247, z: 3403 };
 const BODY_MS = 60_000;
 const BRONZE_BAR = /^bronze bar$/i;
 const DAGGER = /^bronze dagger$/i;
-const SINKS: Sinks = { event: () => {}, print: () => {}, screenshot: async () => null };
 
 const smithingXp = (sdk: BotSDK) => findSkill(sdk.getState()!, 'Smithing')?.experience ?? 0;
 const count = (sdk: BotSDK, pattern: RegExp) => countItems(sdk.getState()!, pattern);
@@ -66,28 +63,6 @@ function furnaceNear(sdk: BotSDK): NearbyLoc {
     return furnace!;
 }
 
-/** A shared guard as the engine runs it, counting its runs. */
-function counted<E extends object>(shared: TaskGuard<E>, sdk: BotSDK): { guard: Guard; runs: () => number } {
-    const run: GuardRun = {
-        ...OP_ALONE,
-        state: () => sdk.getState()!,
-        startTick: sdk.getState()!.tick,
-        previousPos: null,
-    };
-    const episode = shared.episode();
-    let runs = 0;
-    const guard: Guard = {
-        name: shared.name,
-        policy: shared.policy,
-        when: s => shared.when(s, run),
-        run: s => {
-            runs++;
-            return shared.run(s, run, episode);
-        },
-    };
-    return { guard, runs: () => runs };
-}
-
 test(
     'smith forges a bronze dagger for the same xp and items as bot.smithAtAnvil',
     async () => {
@@ -124,8 +99,8 @@ test(
     'under the interface and dialog guards, the anvil interface is left to the op and two daggers are made',
     async () => {
         await withFixtureBot(anvilKit(2), async ({ sdk }) => {
-            const iface = counted(interfaceGuard, sdk);
-            const dialog = counted(dialogGuard, sdk);
+            const iface = guardOn(interfaceGuard, sdk);
+            const dialog = guardOn(dialogGuard, sdk);
             for (let i = 0; i < 2; i++) {
                 const r = await runLive(sdk, ctx => smith(ctx, anvilNear(sdk), 'dagger', BRONZE_BAR), [
                     dialog.guard,

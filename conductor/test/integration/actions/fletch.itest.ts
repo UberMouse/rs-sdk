@@ -1,13 +1,11 @@
 import { expect, test } from 'bun:test';
-import { OP_ALONE } from '../../../actions/context';
 import type { BotSDK } from '../../../../sdk/index';
 import { Items } from '../../../../sdk/test/utils/save-generator';
 import { fletch } from '../../../actions/fletch';
-import type { Guard } from '../../../core/interpret';
-import { dialogGuard, type GuardRun } from '../../../lib/interrupts';
+import { dialogGuard } from '../../../lib/interrupts';
 import { countItems, findSkill } from '../../../lib/util';
 import { itestTimeout, levelXp, withFixtureBot } from '../harness';
-import { runLive } from './live';
+import { guardOn, runLive } from './live';
 
 // Lumbridge castle courtyard, west of the spawn: fletching changes nothing on the ground, and no other
 // integration test stands on x 3218..3219, z 3215..3216.
@@ -23,28 +21,6 @@ const kit = (logs: number) => ({
 
 const fletchingXp = (sdk: BotSDK) => findSkill(sdk.getState()!, 'Fletching')?.experience ?? 0;
 const shafts = (sdk: BotSDK) => countItems(sdk.getState()!, SHAFTS);
-
-/** The shared dialog guard as the engine runs it, counting its runs. */
-function dialogGuardOn(sdk: BotSDK): { guard: Guard; runs: () => number } {
-    const run: GuardRun = {
-        ...OP_ALONE,
-        state: () => sdk.getState()!,
-        startTick: sdk.getState()!.tick,
-        previousPos: null,
-    };
-    const episode = dialogGuard.episode();
-    let runs = 0;
-    const guard: Guard = {
-        name: 'dialog',
-        policy: dialogGuard.policy,
-        when: s => dialogGuard.when(s, run),
-        run: s => {
-            runs++;
-            return dialogGuard.run(s, run, episode);
-        },
-    };
-    return { guard, runs: () => runs };
-}
 
 test(
     'fletch cuts arrow shafts for the same xp as bot.fletchLogs',
@@ -74,7 +50,7 @@ test(
         await withFixtureBot(
             kit(2),
             async ({ sdk }) => {
-                const { guard, runs } = dialogGuardOn(sdk);
+                const { guard, runs } = guardOn(dialogGuard, sdk);
                 const first = await runLive(sdk, ctx => fletch(ctx, LOGS, 'arrow shaft'), [guard]);
                 expect(first.ok, JSON.stringify(first)).toBe(true);
                 const second = await runLive(sdk, ctx => fletch(ctx, LOGS, 'arrow shaft'), [guard]);

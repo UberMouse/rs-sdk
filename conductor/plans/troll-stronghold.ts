@@ -3,18 +3,21 @@
 // the cell beside Godric's): Eadgar's Ruse starts from that, and the cave north of the ridge is closed to anyone who has not.
 import { against, STRONG } from '@conductor/plans/lib/weapon';
 import { fishHealing, fishPattern, foodOf } from '@conductor/lib/food';
-import { prayerActive, prayerIndex } from '@conductor/actions/prayer';
 import { isAttacked } from '@conductor/lib/interrupts';
 import { journalReadBlocker } from '@conductor/lib/journal-memory';
-import { phase, type PlanView } from '@conductor/lib/plan';
+import { type PlanView } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
+import { topUp } from '@conductor/plans/lib/phases';
+import { lies, prayerPoints, praying } from '@conductor/plans/lib/quest-facts';
+import { eatUp, prayOff, prayOn } from '@conductor/plans/lib/quest-moves';
 import {
-    did,
     all,
     any,
+    begun,
     type Cond,
     cont,
     dialogOpen,
+    did,
     fight,
     floor,
     go,
@@ -29,18 +32,16 @@ import {
     posX,
     posZ,
     questSteps,
-    raw,
     said,
     started,
     talk,
     task,
-    wieldBest,
     who,
+    wieldBest,
 } from '@conductor/plans/lib/quest-steps';
 import { fightsBot } from '@conductor/plans/lib/view';
 import { boots, bootsAtHut, toHut, climbed, northSide, pathNorth, pathSouth } from '@conductor/plans/lib/troll-path';
 import bankTask from '@conductor/tasks/bank';
-import eat from '@conductor/tasks/eat';
 import interact from '@conductor/tasks/interact';
 import journal from '@conductor/tasks/journal';
 import pickup from '@conductor/tasks/pickup';
@@ -62,7 +63,7 @@ const written =
     v =>
         v.journalSays(ID, re) === true;
 const on = started(ID);
-const notStarted: Cond = v => v.quest(ID) === 'none';
+const notStarted = not(begun(ID));
 // The fight's own last words: its dialog can shut before anything reads it.
 const dadWon: Cond = v =>
     v.last?.phase === 'dad' && v.last.code === 'dialog' && /Not hurt Dad|You win/i.test(v.last.reason);
@@ -76,7 +77,7 @@ const freedGodric = any(said(/Thank you, my friend/i), written(/rescued Godric/)
 const freedEadgar = any(said(/off back home/i), written(/Mad Eadgar/));
 // The prison door has been unlocked: it opens without the key from then on, and no General drops another.
 const unlocked = written(/found my way into the prison/);
-const noKeyYet = all('!Prison key', not(unlocked), v => !v.state.groundItems.some(g => /^Prison key$/i.test(g.name)));
+const noKeyYet = all('!Prison key', not(unlocked), not(lies('Prison key')));
 const wayDown = all(any('Prison key', unlocked), not(all(freedGodric, freedEadgar)));
 const food = inv(FOOD_ITEM);
 /** Fish the quest is not started without. */
@@ -89,13 +90,7 @@ const MOST_FISH = 22;
  */
 const HOME_RUNES = { 'Law rune': 1, 'Air rune': 3, 'Water rune': 1 };
 const HOME = Object.keys(HOME_RUNES);
-// `fillTo`: the ones held count
-const HOME_KIT = Object.entries(HOME_RUNES).map(([rune, count]) => ({
-    item: rune,
-    count,
-    upTo: true,
-    fillTo: { items: [rune], count },
-}));
+const HOME_KIT = Object.entries(HOME_RUNES).map(([rune, count]) => topUp(rune, count));
 /** A rune of it is missing, and the bank has it or was not seen yet. */
 const homeShort: Cond = v =>
     Object.entries(HOME_RUNES).some(([rune, count]) => v.inv(rune) < count && (v.bank(rune) ?? 1) > 0);
@@ -138,7 +133,6 @@ const FIGHT = {
     maxLevelGap: 30,
 } as const;
 const PRAY = { prayers: [MELEE], flick: MELEE };
-const prayerPoints = (v: PlanView) => v.state.skills.find(k => k.name === 'Prayer')?.level ?? 0;
 /** Prayer points under which the Mountain Trolls are fought without: the Generals' hall is to have them. */
 const HALL_POINTS = 40;
 const canPray: Cond = v => v.level('Prayer') >= 43 && prayerPoints(v) >= HALL_POINTS;
@@ -184,7 +178,7 @@ const wantJournal: Cond = v => {
         (age >= 1 && (dadUnsure || just('dad', 'dad-end', 'prison-door', 'cell-godric', 'cell-eadgar')(v)))
     );
 };
-const missilesOn: Cond = v => prayerActive(v.state, prayerIndex(MISSILES) ?? -1);
+const missilesOn = praying(MISSILES);
 /** From the pass to the Stronghold's side: over the ridge the Thrower Trolls line. */
 const toDoor = all(on, inBox(2853, Infinity, 3650, 3700, 0));
 const pickpocket = (guard: string, x: number, z: number) =>
@@ -230,7 +224,7 @@ export default questSteps(ID, {
         { item: 'Coins', count: 12 },
         { item: WEAPON, label: 'a melee weapon of Attack 60' },
     ],
-    needsUnless: v => v.quest(ID) !== 'none',
+    needsUnless: begun(ID),
     steps: [
         // One-shot: bank the superheat leftovers (runes, hammer, claws, ore) so slots are free for boots, and take the
         // melee weapon (the fights need it; the pack arrives with the Staff of fire worn) and the way home.
@@ -256,13 +250,7 @@ export default questSteps(ID, {
         ),
         task('prayer-off', prayer, { off: [MELEE] }, [v => v.floor <= 1, dungeon, did('prayer-off').none]),
         // Dad's fight leaves the prayer on, which would drain the points the Generals' fight needs on the long way round.
-        task(
-            'prayer-off-dad',
-            prayer,
-            { off: [MELEE] },
-            [arena, not(dialogOpen), dadBeaten, v => prayerActive(v.state, prayerIndex(MELEE) ?? -1)],
-            { skip: 3 },
-        ),
+        prayOff('prayer-off-dad', [MELEE], [arena, not(dialogOpen), dadBeaten], { skip: 3 }),
         task(
             'missiles-off',
             prayer,
@@ -272,23 +260,7 @@ export default questSteps(ID, {
         ),
         // The Troll Generals hit up to 36 and are walked past: nothing sets off near them, or in the Stronghold, under
         // GENERAL_HP_FLOOR.
-        raw(
-            phase(
-                eat,
-                v => ({ food: FOOD.find(f => v.inv(f) > 0)!, to: Math.min(1, (GENERAL_HP_FLOOR + 8) / v.hp.max) }),
-                {
-                    name: 'eat-up',
-                    when: v =>
-                        v.quest(ID) === 'started' &&
-                        stronghold(v) &&
-                        !underAttack(v) &&
-                        v.hp.current < Math.min(GENERAL_HP_FLOOR, v.hp.max) &&
-                        food(v) > 0,
-                    onFail: 'continue',
-                    maxFails: 3,
-                },
-            ),
-        ),
+        eatUp('eat-up', FOOD, GENERAL_HP_FLOOR, GENERAL_HP_FLOOR + 8, [on, stronghold, not(underAttack)]),
         cont('dad-end', { if: [dialogOpen, dadChoice], ch: ['going now'], skip: true }),
         ...defend('troll-defend', [2916, 3632, 8], all(surface, posX.gt(2890)), true),
         // The trolls round the Stronghold door refuse the Enter click while they are on the bot: fight them off first.
@@ -348,12 +320,7 @@ export default questSteps(ID, {
         // --- the Generals' hall ---
         // Protect from Melee stops all of a General's hit, and nothing in the hall is safe without it: on from the moment
         // the bot is in there until it is down the stairs.
-        task('prayer-hall', prayer, { on: [MELEE], handOver: true }, [
-            dungeon,
-            floor(2),
-            v => !prayerActive(v.state, prayerIndex(MELEE) ?? -1),
-            v => v.level('Prayer') >= 43 && prayerPoints(v) > 0,
-        ]),
+        prayOn('prayer-hall', MELEE, [dungeon, floor(2), v => v.level('Prayer') >= 43, prayerPoints.some]),
         // With a General still on the bot: a refused start would disengage, which switches the prayer off.
         op('stairs-down', 'Stone Staircase', 'Climb-down', [2841, 10106, 2, 2], [floor(2), wayDown], {
             on: [2843, 10108],
@@ -419,13 +386,7 @@ export default questSteps(ID, {
             on: [2839, 3689],
         }),
         // Six Thrower Trolls line the ridge at z 3696-3702: 29 and 40 HP a crossing, all stopped by the prayer.
-        task(
-            'missiles-on',
-            prayer,
-            { on: [MISSILES], handOver: true },
-            [toDoor, not(missilesOn), v => v.level('Prayer') >= 40 && prayerPoints(v) > 0],
-            { skip: 3 },
-        ),
+        prayOn('missiles-on', MISSILES, [toDoor, v => v.level('Prayer') >= 40, prayerPoints.some], { skip: 3 }),
         go('to-door', { x: 2841, z: 3690 }, [toDoor, missilesOn], { tol: 1, p: { flick: MISSILES } }),
         // no points left to pray with
         go('to-door-bare', { x: 2841, z: 3690 }, toDoor, { tol: 1 }),

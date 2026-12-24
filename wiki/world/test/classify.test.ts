@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { classification, classifier, membersCode, type Classified } from '../classify';
+import { classification, membersCode, type Classified, type ClassifyInput } from '../classify';
 import type { Config } from '../sources/configs';
 import type { CourseDef } from '../sources/courses';
 import type { Callable, Trigger } from '../sources/triggers';
@@ -14,6 +14,8 @@ const trig = (file: string, on: 'loc' | 'npc', target: string, body = '', catego
     line: 1,
     body,
 });
+
+const classifier = (input: ClassifyInput) => classification(input).classify;
 
 const c = classifier({
     locConfigs: new Map<string, Config>([

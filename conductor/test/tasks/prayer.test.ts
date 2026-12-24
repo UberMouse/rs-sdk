@@ -3,6 +3,7 @@ import type { BotWorldState } from '../../../sdk/types';
 import type { TimelineOptions } from '../../core/drivers/timeline';
 import prayer from '../../tasks/prayer';
 import { simulate } from '../simulate';
+import { prayerClicks } from '../react';
 import { attackedFrom, world } from '../world';
 
 const MELEE = 14;
@@ -15,23 +16,9 @@ const tab = (p: { active?: number[]; points?: number; level?: number } = {}): Bo
         prayerLevel: p.level ?? 70,
     },
 });
-/** A toggle flips the prayer's flag from the next tick on; Protect from X switches its two siblings off. */
-const react: TimelineOptions['react'] = (action, state) => {
-    if (action.type !== 'togglePrayer') return undefined;
-    const next = !state.prayers.activePrayers[action.prayerIndex];
-    return s => ({
-        ...s,
-        prayers: {
-            ...s.prayers,
-            activePrayers: s.prayers.activePrayers.map((v, i) =>
-                i === action.prayerIndex ? next : next && i >= 12 && action.prayerIndex >= 12 ? false : v,
-            ),
-        },
-    });
-};
 const drain: TimelineOptions['react'] = a =>
     a.type === 'togglePrayer' ? st => ({ ...st, prayers: { ...st.prayers, prayerPoints: 0 } }) : undefined;
-const run = (params: object, p?: Parameters<typeof tab>[0], r: TimelineOptions['react'] = react) =>
+const run = (params: object, p?: Parameters<typeof tab>[0], r: TimelineOptions['react'] = prayerClicks) =>
     simulate(prayer, { params, timeline: [tab(p)], react: r });
 
 /** How a run made under attack, Protect from Magic on, ended. */
@@ -40,7 +27,7 @@ const endUnderAttack = async (params: { on?: string[]; off?: string[] }) =>
         await simulate(prayer, {
             params,
             timeline: [attackedFrom(world(tab({ active: [MAGIC] })), 3).build()],
-            react,
+            react: prayerClicks,
         })
     ).result.reason;
 
@@ -129,7 +116,11 @@ describe('prayer under attack', () => {
             ...world().npc('Blue dragon', 3223, 3218, { attacking: true }).player({ inCombat: true }).build(),
             prayers: tab().prayers,
         };
-        const r = await simulate(prayer, { params: { on: ['Protect from Magic'] }, timeline: [attacked], react });
+        const r = await simulate(prayer, {
+            params: { on: ['Protect from Magic'] },
+            timeline: [attacked],
+            react: prayerClicks,
+        });
         expect(r.result.status).toBe('done');
         expect(r.sends).toEqual(['Protect from Magic on']);
     });
