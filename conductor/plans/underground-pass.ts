@@ -479,7 +479,8 @@ const tale = story<PlaceName>(places, [
             { retry: 2 },
         ),
         fight('disciple', 'Iban disciple', [2154, 4647, 9, 1], {
-            p: { ...FIGHT, ...loot('Robe of zamorak') },
+            // with PROTECT the fight is taken on without food as well
+            p: { ...FIGHT, ...PROTECT, ...loot('Robe of zamorak') },
             until: all(robes(ROBE_TOP), robes(ROBE_BOTTOM)),
             retry: 4,
         }),

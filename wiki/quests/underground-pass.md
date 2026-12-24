@@ -23,7 +23,7 @@
 
 ## Items Needed
 
-- Any bow and a few arrows, a tinderbox, a rope, a spade. The paladins, Nilhoof and Kamen give some food [v 2026-12-24 passquest1 local]
+- Any bow and ten arrows (at Ranged 25 one shot in four misses the guide rope), a tinderbox, a rope, a spade, an empty bucket for the dwarf brew. The paladins, Nilhoof and Kamen give some food [v 2026-12-24 passquest1 local]
 - The rope swing uses up the rope, so every trip in needs one of its own [v 2026-12-24 passquest1 local]
 - One free slot at the bridge, for the damp cloth and for the wrapped arrow [v 2026-12-24 passquest1 local]
 - About 20 swordfish. The robes of Zamorak come from Iban's disciples, inside [v 2026-12-24 passquest1 local]
@@ -41,10 +41,10 @@ The plan `conductor/plans/underground-pass.ts` plays all of it: 2,406 to 2,510 t
 1. King Lathas in East Ardougne Castle, then Koftik at the cave mouth (2434, 3315). [v 2026-12-24 passquest1 local]
 2. **The bridge.** Light an arrow with the damp cloth and shoot the guide rope at (2443, 9715). It is needed on every later trip too. [v 2026-12-24 passquest1 local]
 3. **The rope swing** at (2460, 9699), past the rockslides (a slip costs about 3). [v 2026-12-24 passquest1 local]
-4. **The grid**, x 2467 to 2476, z 9673 to 9682: three columns, each safe on one of five bands of two rows, each band at most one from the band before. They are drawn once an account, and nothing shows them. A wrong tile drops the bot into the pit at (2396, 9560) for 15 damage, so go in with more than 45 Hitpoints. [v 2026-12-24 passquest1 local]
+4. **The grid**, x 2467 to 2476, z 9673 to 9682: three columns, each safe on one of five bands of two rows, each band at most one from the band before. They are drawn once an account, so a second trip can go straight over, and nothing shows them. A wrong tile drops the bot into the pit at (2396, 9560) for 15 damage, so go in with more than 45 Hitpoints. [v 2026-12-24 passquest1 local]
 5. **The orbs of light.** Three lie open at (2416, 9698), (2385, 9685) and (2386, 9677); the fourth is under the flat rock at (2382, 9668), whose trap is disarmed by searching it. All four go on the furnace at (2454, 9682). [v 2026-12-24 passquest1 local]
-6. **The cell and the cages** to the boulder: pick the lock, dig out with the spade, crawl the pipe. Search the cage at (2397, 9605) for a piece of railing and use it on the boulder; the unicorn dies, and its horn is in the smashed cage at (2371, 9603). [v 2026-12-24 passquest1 local]
-7. **The skull door.** Kill Sir Jerro, Sir Carl and Sir Harry near (2424, 9719) for a badge each; only the one attacked fights. Badges and horn go into the well at (2373, 9718). [v 2026-12-24 passquest1 local]
+6. **The cell and the cages** to the boulder: pick the lock, dig out with the spade, crawl the pipe (once the unicorn is dead it comes out in the ruins past the boulder, `upass_obstacles.rs2:352`). Search the cage at (2397, 9605) for a piece of railing and use it on the boulder; the unicorn dies, and its horn is in the smashed cage at (2371, 9603). [v 2026-12-24 passquest1 local]
+7. **The skull door.** Kill Sir Jerro, Sir Carl and Sir Harry near (2424, 9719) for a badge each; only the one attacked fights. Badges and horn go into the well at (2373, 9718). [v 2026-12-24 passquest1 local] The well keeps what it got for good, but the journal does not tell: only a try at the door does (`quest_upass.rs2:341`). A new horn lies in the cage while the door has not been passed; the way back to it is the door at (2371, 9665). [server data 2026-12-25]
    Before the door opens, Sir Jerro gives once: 2 meat pies, stew, 2 bread, Attack potion(2), Prayer potion(2). That is 7 slots, and what has no room falls to the ground; after the door he only attacks. [v 2026-12-24 passquest1 local; the room and the door from `sir_jerro.rs2`]
 8. **Nilhoof** the dwarf at (2315, 9806) on the floor of the last cavern. Fill a bucket with dwarf brew at (2327, 9801). [v 2026-12-24 passquest1 local]
 9. **The witch.** Take her cat at (2131, 4601), use it on her door at (2158, 4566), go in, and take doll and book from the chest at (2157, 4564). Nilhoof has another doll for one who lost it. [v 2026-12-24 passquest1 local]
