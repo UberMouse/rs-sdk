@@ -10,6 +10,7 @@ import { F, walk } from '@conductor/plans/lib/phases';
 import { shopping } from '@conductor/plans/lib/shelves';
 import { wears } from '@conductor/plans/lib/view';
 import castPen, { bestSpell, type SpellName } from '@conductor/tasks/cast-pen';
+import items from '@conductor/tasks/items';
 
 const GOAL = 66;
 const BETTY = { x: 3012, z: 3259 };
@@ -89,8 +90,29 @@ const short = (v: PlanView, looked: boolean) =>
     Object.entries(runesFor(v, looked)).flatMap(([item, n]) =>
         n > v.inv(item) ? [{ item, count: n - v.inv(item), minCount: 0 }] : [],
     );
-/** Fresh from her counter: what it lacked is not asked for again. */
-const looked = (v: PlanView) => v.last?.phase === 'betty';
+/** Fresh from her counter with room to spare: what it lacked, her shelf lacked, so it is not asked for again. */
+const looked = (v: PlanView) => v.last?.phase === 'betty' && v.free > 0;
+/** The tutorial's gifts this account has no use for, one slot each; the pickaxe is kept. */
+const GIFTS = [
+    'Bronze axe',
+    'Tinderbox',
+    'Small fishing net',
+    'Shrimps',
+    'Bucket',
+    'Pot',
+    'Bronze dagger',
+    'Bronze sword',
+    'Wooden shield',
+    'Shortbow',
+    'Bronze arrow',
+    'Body rune',
+];
+const gifts = (v: PlanView) => GIFTS.filter(item => v.inv(item) > 0);
+/** Slots for the runes to buy, and one over: a full pack would look like a bare shelf. */
+const cramped = (v: PlanView) => {
+    const kinds = new Set(short(v, false).map(b => b.item));
+    return v.free <= [...kinds].filter(item => v.inv(item) === 0).length;
+};
 const trained = (v: PlanView) => v.level('Magic') >= GOAL;
 const stocked = (v: PlanView) => short(v, true).length === 0;
 /** At the bars the pack is cast empty first: the runes were counted from averages. */
@@ -120,6 +142,11 @@ export default definePlan({
             },
         ),
         walk('to-jail', CORRIDOR, v => onFoot(v) && stocked(v), F(3), { tolerance: 0 }),
+        phase(items, v => ({ drop: gifts(v).map(item => ({ item: `^${item}$`, count: 1 })) }), {
+            name: 'room',
+            when: v => onFoot(v) && cramped(v) && gifts(v).length > 0,
+            obtains: [],
+        }),
         shopping(v => ({ npc: 'Betty', at: BETTY, patience: 0, buy: short(v, looked(v)) }), {
             name: 'betty',
             when: v => onFoot(v),

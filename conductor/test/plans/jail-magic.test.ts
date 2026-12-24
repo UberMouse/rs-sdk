@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test';
 import plan, { runesFor } from '../../plans/jail-magic';
 import { xpForLevel } from '../../lib/xp';
-import { next, viewOf } from '../view';
+import { next, paramsOf, viewOf } from '../view';
 import { type World, world } from '../world';
 
 const start = (magic: number, x: number, z: number, level = 0): World =>
@@ -22,6 +22,9 @@ const RUNE: Record<string, number> = {
 /** With all the runes of a full shelf. */
 const packed = (w: World) =>
     Object.entries(runesFor(view(w), false)).reduce((p, [k, n]) => p.inv(k, n, { id: RUNE[k] }), w);
+/** What it asks Betty for right after a visit to her. */
+const askedAgain = (w: World) =>
+    (paramsOf(plan, 'betty', viewOf(plan, w, { last: 'betty' })).buy as { item: string }[]).map(b => b.item);
 
 describe('jail-magic: the runes', () => {
     test('Death runes carry it from 41, Chaos from 29, Mind to there', () => {
@@ -65,6 +68,17 @@ describe('jail-magic: the way', () => {
         expect(at(shop())).toBe('betty');
         expect(at(packed(shop()))).toBe('to-jail');
         expect(at(packed(start(1, 3012, 3191)))).toBe('cast');
+    });
+
+    test('a pack with no slot for every rune drops the gifts first, and full it takes no line for bare', () => {
+        const full = shop()
+            .inv('Tinderbox', 1, { id: 590 })
+            .inv('Bronze arrow', 25, { id: 882 })
+            .inv('Logs', 26, { id: 1511 });
+        expect(at(full)).toBe('room');
+        expect(paramsOf(plan, 'room', view(full)).drop).toContainEqual({ item: '^Bronze arrow$', count: 1 });
+        expect(askedAgain(full)).toContain('Death rune');
+        expect(askedAgain(shop())).not.toContain('Death rune');
     });
 
     test('at the bars it casts the pack empty before it goes back to her', () => {
