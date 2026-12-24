@@ -1,6 +1,6 @@
 // Not ported: sdk/actions.ts has no held-item queue method; closest upstream is useItemOnLoc @ d898a7f39.
-// Item actions the server does in the tick it handles the click, with no delay and no menu (identifying a herb, a herb
-// into water, a secondary into an unfinished potion, a string on a bow, feathers on shafts), sent together instead of
+// Item actions the server does in the tick it handles the click, with no delay and no menu (identifying a herb, emptying a
+// potion, a herb into water, a secondary into an unfinished potion, a string on a bow, feathers on shafts), sent together instead of
 // one op waiting for each: a whole pack at once standing still, a few a round on a walk. A HeldQueue is worked in two places: while the bot runs
 // (walk/doors.ts `awaitLeg` steps the run's `ActionContext.carry` on every tick of a leg, where they cost no
 // ticks: learnings/walking.md) and standing still (`workQueue`).
@@ -34,7 +34,7 @@ import { isSkillMenu } from './dismiss';
 
 /**
  * One kind of action on `use`: with `cast`, a spell on it; with `drop`, a drop of it; else `use` on `on` (a make menu
- * with `make`), or with no `on` its first Clean or Identify option. Plain data, by obj id
+ * with `make`), or with no `on` its first Clean or Identify option (`empty`: its Empty option). Plain data, by obj id
  * (a strung and an unstrung bow share a name, as all grimy herbs do), so a run's recording holds it.
  */
 export interface HeldRecipe {
@@ -58,6 +58,8 @@ export interface HeldRecipe {
     make?: { option: string };
     /** Drop every `use`. Never while a make has work, which the drop would end. */
     drop?: boolean;
+    /** Pour every `use` out (a potion's Empty option, skill_herblore/scripts/emptying/empty_vial.rs2): the Vial stays in its slot. */
+    empty?: boolean;
 }
 
 /**
@@ -128,6 +130,7 @@ export const MAKE_MENU_TICKS = 5;
 export const MAKE_STALL_TICKS = 6;
 
 const CLEAN_OPTION = /^(clean|identify)$/i;
+const EMPTY_OPTION = /^empty$/i;
 
 const signature = (s: BotWorldState) => s.inventory.map(i => `${i.slot}:${i.id}:${i.count}`).join(',');
 /** Something open that the send would close, or that hides the inventory so the server refuses it. */
@@ -149,7 +152,11 @@ export function nextUses(s: BotWorldState, recipes: readonly HeldRecipe[], max: 
             const use = first(r.use);
             const on = r.on === undefined ? undefined : first(r.on);
             if (!use || (r.on !== undefined && !on)) break;
-            const action = on ? useOn(use.item, on.item) : r.drop ? dropOf(use.item) : clean(use.item);
+            const action = on
+                ? useOn(use.item, on.item)
+                : r.drop
+                  ? dropOf(use.item)
+                  : optionOf(use.item, r.empty ? EMPTY_OPTION : CLEAN_OPTION);
             if (!action) break;
             out.push(action);
             for (const l of [r.tool ? undefined : use, on]) if (l) l.count -= r.per ?? 1;
@@ -199,14 +206,14 @@ const useOn = (item: InventoryItem, target: InventoryItem): BotAction => ({
     reason: `use ${item.name} on ${target.name}`,
 });
 
-function clean(herb: InventoryItem): BotAction | undefined {
-    const option = herb.optionsWithIndex.find(o => CLEAN_OPTION.test(o.text));
+function optionOf(item: InventoryItem, wanted: RegExp): BotAction | undefined {
+    const option = item.optionsWithIndex.find(o => wanted.test(o.text));
     return (
         option && {
             type: 'useInventoryItem',
-            slot: herb.slot,
+            slot: item.slot,
             optionIndex: option.opIndex,
-            reason: `${option.text} ${herb.name}`,
+            reason: `${option.text} ${item.name}`,
         }
     );
 }

@@ -162,6 +162,16 @@ describe('a fresh account is supplied for every leg of the route', async () => {
     const walk = walkRoute(def, plans, FRESH, SUPPLIES);
     const found = new Map(walk.gaps.map(g => [gapKey(g), `${gapKey(g)} [plan ${g.plan}] held: ${g.held}`]));
 
+    test("every leg between Death Plateau and Herblore's own casts leaves the Law runes Herblore needs", () => {
+        const from = def.legs.findIndex(l => l.name === 'death-plateau');
+        const to = def.legs.findIndex(l => l.name === 'herblore-to-slayer');
+        expect(from).toBeGreaterThan(0);
+        const free = def.legs
+            .slice(from, to)
+            .filter(l => l.spells !== false && !(l.spells as { keep?: unknown })?.keep);
+        expect(free.map(l => l.name)).toEqual([]);
+    });
+
     test('every leg is walked, with every item its until reads', () => {
         // A leg whose until already holds has none of its needs checked. A prep's may hold: it then does not run either.
         // skip-tutorial is met in the walk's Lumbridge view, which is past the island.

@@ -17,15 +17,16 @@ import {
     str,
     type TaskBefore,
 } from '../../lib/now/now';
+import type { PaceInput } from '../../lib/leg-pace';
+import { loadPace } from '../../lib/leg-pace-logs';
 import { PLAN_LOG } from '../../lib/run-logs';
 import { BASE_TICK_MS } from '../../lib/tick-rate';
 import { errMessage } from '../../lib/util';
 import { AREAS } from '../../../wiki/world/areas';
 import { areaResolver } from '../../../wiki/world/area-resolve';
+import type { LogEvent } from '../../lib/run-watchdog';
 import { openRun, type Run } from './model';
 import { Recording } from './recording';
-import { splits } from './splits';
-import type { SplitsLogs } from './splits-logs';
 import { Tail } from './store';
 
 export interface NowReply {
@@ -36,8 +37,6 @@ export interface NowReply {
     now: Now;
 }
 
-/** How often the leg's ticks are counted: that reads every plan log. */
-const LEG_TICKS_MS = 5000;
 /** How long what could not be read is left alone: each try is a process of its own. */
 const RETRY_MS = 60_000;
 /** A run that plays and has written nothing for so long is not shown as what happens now. */
@@ -79,6 +78,9 @@ interface Following {
     /** The phase's before that: its end is written as it closes, and it stands until the new one has a state. */
     before: { runId: string; recording: Recording } | null;
     taskBefore: TaskBefore | null;
+    pace: PaceInput | null;
+    /** The plan log's length when `pace` was read. */
+    paceAt: number;
     /** NowInput.walked: of the finished fights, each worked out once. */
     walked: Record<string, number>;
     /** The fight of `walked` still being played. */
@@ -157,10 +159,8 @@ export class NowReader {
     /** The last reply that could be worked out, and the newest writing of the run it is of. */
     private last: { runId: string; reply: NowReply; heardAt: number } | null = null;
     private lastError = '';
-    private legTicks: { at: number; leg: string; value: NowInput['legTicks'] } | null = null;
 
     constructor(
-        private readonly splitsLogs: SplitsLogs,
         private readonly about: ReadAbout = readAbout,
         private readonly questSteps: Readonly<Record<string, readonly string[]>> = QUEST_STEPS,
     ) {}
@@ -217,6 +217,8 @@ export class NowReader {
                 phase: null,
                 before: null,
                 taskBefore: run.kind === 'plan' ? taskBefore(dir, run.runId) : null,
+                pace: null,
+                paceAt: -1,
                 walked: {},
                 open: null,
             };
@@ -283,12 +285,21 @@ export class NowReader {
                 ? this.aboutOf(run.runId, dir, leg ?? '', str(source?.file) ?? '', selected.planReads, now)
                 : null,
             taskBefore: f.taskBefore,
-            legTicks: leg ? await this.ticksOf(run.bot, dir, leg.split('/')[0]!, now) : null,
+            pace: run.kind === 'plan' ? this.paceOf(f) : null,
             questSteps: this.questSteps[run.name] ?? null,
             tickMs,
             walked: f.walked,
             placeAt,
         };
+    }
+
+    /** Read once, as the watchdog does; again only as the log grows while the run's first state is not written yet. */
+    private paceOf(f: Following): PaceInput {
+        if (!f.pace || (f.pace.guessed && f.paceAt !== f.events.length)) {
+            f.pace = loadPace(f.tail.file, f.events as LogEvent[]);
+            f.paceAt = f.events.length;
+        }
+        return f.pace;
     }
 
     /** Works out the walks of the plan's fights: a finished one once, the one being played each time. */
@@ -336,24 +347,6 @@ export class NowReader {
             },
         );
         return null;
-    }
-
-    private async ticksOf(bot: string, dir: string, leg: string, now: number): Promise<NowInput['legTicks']> {
-        const hit = this.legTicks;
-        if (hit && hit.leg === leg && now - hit.at < LEG_TICKS_MS) return hit.value;
-        let value: NowInput['legTicks'] = null;
-        let at = now;
-        try {
-            const reply = await this.splitsLogs.read(bot, dir, now);
-            const row = (reply && splits(reply))?.parts.flatMap(p => p.rows).find(r => r.leg === leg);
-            if (row) value = { ticks: row.ticks, best: row.best };
-        } catch (e) {
-            // The panel does without them until they are asked for again.
-            at = now + RETRY_MS - LEG_TICKS_MS;
-            console.error(`plan-view: the ticks of ${leg}: ${errMessage(e)}`);
-        }
-        this.legTicks = { at, leg, value };
-        return value;
     }
 }
 

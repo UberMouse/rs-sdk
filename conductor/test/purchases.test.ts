@@ -46,6 +46,7 @@ const GOES_ON: Record<string, string> = {
     'knight-coins-opening/bread': "merlins-prep buys the beggar's loaf",
     'silver-bar/buy': 'mines the ore and smelts it',
     'silver-bar/bread': "death-plateau buys Tenzing's loaves",
+    'gnome-errands/special': "death-plateau throws Harold's dice sober, and fetches one itself when it has lost",
     'plague-kit/buckets': 'the next store',
     'plague-kit/buckets-2': 'the next store',
     'plague-kit/buckets-3': 'round the three again, twice',
@@ -63,6 +64,12 @@ const GOES_ON: Record<string, string> = {
     'yew-kit/buy': 'the bows without a Nature rune stay banked, and knight-coins steals what they would have paid',
     'guild-natures/buy': 'smithing-furnace makes the bars left',
     'guild-runes-teleport/buy': 'the quest legs walk where they would cast',
+    'goutweed-potions-slayer/aemad': 'pours its own potions out for the Vials, then Jatix, then Razmire',
+    'goutweed-potions-slayer/razmire':
+        'brews with the Vials there are; with none it ends shelf-short, for the wait logged out',
+    'goutweed-potions/aemad': 'pours its own potions out for the Vials, then Jatix, then Razmire',
+    'goutweed-potions/razmire':
+        'brews with the Vials there are; with none it ends shelf-short, for the wait logged out',
 };
 /** What may stop the route at an empty shelf. */
 const STOPS: Record<string, string> = {

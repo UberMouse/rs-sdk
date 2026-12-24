@@ -218,14 +218,15 @@ describe('the casts of the route', () => {
             "lost-city: start | lumbridge | 343 | 97 53 15 31 9",
             "buy-pickaxe: shop | falador | 61 | 96 50 15 30 9",
             "guild-runes: bank-coins | camelot | 250 | 95 45 15 30 9",
-            "troll-stronghold/troll-food: bank | falador | 76 | 149 97 15 299 130",
-            "eadgars-ruse: sanfew-start | falador | 189 | 148 94 15 298 130",
-            "eadgars-ruse: tele-south | falador | played | 147 91 15 297 130",
+            "death-plateau: start | falador | 40 | 149 97 15 299 130",
+            "troll-stronghold/troll-food: bank | falador | 76 | 148 94 15 298 130",
+            "eadgars-ruse: sanfew-start | falador | 189 | 147 91 15 297 130",
             "eadgars-ruse: tele-south | falador | played | 146 88 15 296 130",
-            "goutweed-food: prep | camelot | 146 | 145 83 15 296 130",
-            "slayer-food: bank | lumbridge | 159 | 64 83 14 256 90",
-            "slayer-supplies: coins | camelot | 324 | 63 83 14 256 90",
-            "power-amulet: bank | lumbridge | 192 | 134 340 49 256 90",
+            "eadgars-ruse: tele-south | falador | played | 145 85 15 295 130",
+            "goutweed-food: prep | camelot | 146 | 144 80 15 295 130",
+            "slayer-food: bank | lumbridge | 159 | 63 80 14 255 90",
+            "slayer-supplies: coins | camelot | 324 | 62 80 14 255 90",
+            "power-amulet: bank | lumbridge | 192 | 134 340 49 255 90",
           ]
         `);
     });

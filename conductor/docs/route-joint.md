@@ -1,5 +1,7 @@
 # Joint route to max: one optimisation over all skills
 
+**2026-12-24: the limit is now 290,525 ticks (own aim 252,000), not 342,000; the live target is the Target line in `../roadmap.md` and `TARGET_TICKS` / `AIM_TICKS` in `../tools/plan-view/splits.ts`.**
+
 Status: model, 2026-12-22. No bot was run for this document; the live rates in it come from other agents' runs. Units are **ticks**; gh = 9,000 ticks. It extends `route-342k.md` and uses its M / T columns. The solver is `solve2.py` (with `sens.py`, `s2.py` for the variants) in the session scratchpad, `route-math/`; it is not in the repo.
 
 - **M**: measured rates where one exists (marked **M** or **M5** = conductor5 below), estimates (**E**) elsewhere.

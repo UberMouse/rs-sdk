@@ -2,8 +2,9 @@
 // The quest tab shows none/started/done only, so stages ride on held items, position and the dialog history.
 //   Denulth (2896,3528) starts it -> Eohric (castle, upstairs 2902,3565) -> Harold's bedroom (upstairs in the Toad and
 //   Chicken inn, door 2906,3543 knocks) -> Eohric again -> Asgarnian ale (the inn bar) -> Harold: the ale and the dice
-//   game (bet 1000; a win over Harold's gold gives the IOU) -> read the IOU (Combination) -> five Stone balls (ground
-//   at 2893,3561-3565) used on the Stone mechanisms, blue/yellow/red/purple/green in the order the Combination gives.
+//   game (a win of more than Harold's gold gives the IOU; a Blurberry special makes him lose every throw) -> read the IOU
+//   (Combination) -> five Stone balls (ground at 2893,3561-3565) used on the Stone mechanisms, blue/yellow/red/purple/green
+//   in the order the Combination gives.
 //   Saba (cave, entrance 2857,3578) -> Tenzing (hut 2820,3556, front door knocks) -> Dunstan (2919,3574) -> Denulth
 //   (certificate) -> Dunstan (certificate + Iron bar + Climbing boots = Spiked boots) -> Tenzing (boots, 10 Bread,
 //   10 Trout) -> Secret way map -> walk the secret path north-east of the hut -> Denulth (map + Combination).
@@ -12,9 +13,13 @@
 // counts only gate the shopping before the quest and the journal read.
 import { prayerActive, prayerIndex } from '@conductor/actions/prayer';
 import { exact, PICKAXE } from '@conductor/lib/intents';
-import type { PlanView } from '@conductor/lib/plan';
+import { journalReadBlocker } from '@conductor/lib/journal-memory';
+import { retryUnhurt } from '@conductor/lib/on-fail';
+import { phase, type PlanView } from '@conductor/lib/plan';
 import {
+    dialogOpen,
     did,
+    drop,
     raw,
     all,
     any,
@@ -26,6 +31,7 @@ import {
     inBox,
     inv,
     item,
+    lastDone,
     not,
     op,
     posX,
@@ -35,6 +41,7 @@ import {
     refit,
     readJournal,
     said,
+    staged,
     started,
     talk,
     task,
@@ -44,15 +51,19 @@ import {
     within,
     written,
 } from '@conductor/plans/lib/quest-steps';
+import { progressFlags } from '@conductor/plans/lib/quest-plan';
 import { HUT_WAY, SECRET_PATH } from '@conductor/plans/lib/secret-path';
 import bank from '@conductor/tasks/bank';
 import cooking from '@conductor/tasks/cooking';
 import fishing from '@conductor/tasks/fishing';
+import journal from '@conductor/tasks/journal';
 import mining from '@conductor/tasks/mining';
 import smithing from '@conductor/tasks/smithing';
 import prayer from '@conductor/tasks/prayer';
 import shop from '@conductor/tasks/shop';
-import { BREAD, CLIMBING_BOOTS, TROUT } from '@conductor/plans/lib/named';
+import talkTask from '@conductor/tasks/talk';
+import wait from '@conductor/tasks/wait';
+import { BLURBERRY_SPECIAL, BREAD, CLIMBING_BOOTS, TROUT } from '@conductor/plans/lib/named';
 import { breadToHold } from '@conductor/plans/lib/stall-bread';
 
 const ID = 'death';
@@ -72,6 +83,10 @@ const northSide = any(inBox(-Infinity, 2822, 3563, 3612, 0), inBox(2812, 2872, 3
 const says = (re: RegExp) => written(ID, re);
 const noItem = (...names: string[]) => total(...names.map(n => inv(n))).none;
 const toCombination = any('Iou', 'Combination');
+/** The plan was started on the quest begun, and its journal could not be read. */
+const noJournal = all(did('start').none, ran('journal-read').ge(2), v => v.journalAge(ID) === undefined);
+/** Throws of the dice in this run. */
+const throws = total(did('gamble'), did('gamble-b'));
 // The early talks chain: each marker implies the earlier ones, so one that slid out of the ~20-page dialog history is
 // still known. The ale is handed over in the first game's conversation; later games follow a lost bet.
 /** The coins after the ale: the 5000 of the start save less its 2 gp. */
@@ -81,11 +96,12 @@ const aleGiven = any(
     toCombination,
     said(/hit the spot/i),
     says(/bought the guard a drink/),
-    // not after a death, which takes the coins too
-    all(coins.lt(START_COINS), ran('refit').none),
+    any(throws.some, did('special').some),
+    // Begun again on a client that shows no journal text: fewer coins than the ale leaves. Not after a death, which takes them too.
+    all(noJournal, any(coins.lt(START_COINS), did('stake').some), ran('refit').none),
 );
 const eohricAgain = any(
-    said(/open up after a drink|got in trouble a few times/i),
+    said(/open up after a drink|got in trouble a few times|has a weakness for gambling/i),
     says(/buy the guard a drink/),
     aleGiven,
 );
@@ -94,6 +110,59 @@ const eohricAsked = any(said(/Harold is staying at the/i), says(/Eohric said tha
 const gambling = all(eohricAgain, not(toCombination));
 /** Harold owes the IOU: he writes another when the account has neither it nor the Combination. */
 const iouGiven = says(/gambled with the guard until/);
+
+// --- the dice (death_guard_equiproom.rs2) ---
+// Harold's gold is 100 plus what he has won (10,000 at most); a win of a bet above it is paid with the IOU. The player wins
+// 44% of the throws, but every one once Harold has had a Blurberry special, his second drink: that wins back whatever was
+// lost, from any stake, as each bet won doubles it. The route's gnome-errands buys one; without it the dice are thrown, and a
+// stake lost (5 in 100) is won back with one fetched from the Gnome Stronghold's bar.
+const SPECIAL = BLURBERRY_SPECIAL;
+const drunk = any(
+    did('special').some,
+    said(
+        /THAT hit the spot|I fink I've had enough|'Ello matey|so drunk he can hardly|Place your betsh|What wash the queshtion/,
+    ),
+);
+const MAX_BET = 1000;
+/** Enough for the Special (30) and a first bet on a drunk Harold: never thrown for with a sober one. */
+const SPECIAL_TRIP = 60;
+const SOBER_LEAST = MAX_BET + SPECIAL_TRIP;
+/** Coins from another stake: how much Harold has won is not known from those held. */
+const newStake = any(did('refit').some, did('stake').some);
+/** The least bet above Harold's gold, while the coins held say what that is; the most he takes otherwise. */
+const bet = (v: PlanView) => {
+    const above = 100 + START_COINS - v.coins + 1;
+    const known = !drunk(v) && !newStake(v) && above > 100 && above <= MAX_BET;
+    return Math.min(known ? above : MAX_BET, v.coins);
+};
+const dice = all(gambling, not(iouGiven));
+/** Whether Harold is drunk is known: the plan has thrown or talked with him, or a restart lost it. */
+const met = any(drunk, throws.some, ran('ask-harold').some);
+const byHarold = within(2905, 3540, 40);
+/** Too little left to throw on a sober Harold: a Special it is. After another stake was fetched one comes first as well. */
+const wantsSpecial = all(
+    dice,
+    not(drunk),
+    `!${SPECIAL}`,
+    any(coins.lt(SOBER_LEAST), did('stake').some),
+    // with the Ale still in hand he has had no second drink
+    any(met, not(byHarold), not(aleGiven), 'Asgarnian ale'),
+);
+/** The bar is asked once, and once more for every stake fetched. */
+const barLeft: Cond = v => v.runs('buy-special') <= v.timesDone('stake');
+const toBarman = all(wantsSpecial, coins.ge(SPECIAL_TRIP), barLeft);
+const needStake = any(
+    all(wantsSpecial, coins.lt(SOBER_LEAST), not(toBarman)),
+    // the whole stake was on a throw that was cut short
+    all(dice, drunk, coins.none),
+);
+/** He drinks one and no more: another only fills the slot that the IOU or Denulth's certificate needs. */
+const spareSpecial = all(on, SPECIAL, any(drunk, toCombination, iouGiven));
+/** The bank has no more either. */
+const broke = all(needStake, did('stake').some, v => (v.bank('Coins') ?? 0) === 0);
+const BLURBERRY_BAR = { x: 2482, z: 3488, level: 1 };
+const STRONGHOLD_BANK = { x: 2449, z: 3482, radius: 5, level: 1 };
+
 const unlocked = any(said(/equipment room door has unlocked/i), says(/unlocked the door/));
 const sabaDone = any(
     said(/Where does this Sherpa live|it can't be far as he used/i),
@@ -164,6 +233,7 @@ const KEPT = [
     CLIMBING_BOOTS,
     'Spiked boots',
     'Certificate',
+    SPECIAL,
 ];
 const IRON_MINE = { x: 2980, z: 3240, radius: 14 };
 const FURNACE = { x: 2975, z: 3368, radius: 5 };
@@ -179,17 +249,6 @@ const HAROLD = who('Harold', [2905, 3539, 2, 1]);
 const DUNSTAN = who('Dunstan', [2919, 3573, 2]);
 // No spot: the door closes behind the bot and a walk into the hut knocks again; the talk starts from the door tile.
 const TENZING = { npc: '^Tenzing$' };
-
-// Harold's gold is 100 plus what he has won, i.e. 100 + (START_COINS - coins), and a win beats it for the IOU only with a
-// bet above it: one band of coins held per bet. More than START_COINS held: the plain 1000 bet.
-const BETS = [
-    { bet: 101, min: START_COINS, max: START_COINS },
-    { bet: 202, min: START_COINS - 101, max: START_COINS - 1 },
-    { bet: 404, min: START_COINS - 303, max: START_COINS - 102 },
-    { bet: 808, min: START_COINS - 707, max: START_COINS - 304 },
-    { bet: 1000, min: 1000, max: START_COINS - 708 },
-    { bet: 1000, min: START_COINS + 1, max: 1e9 },
-];
 
 // The Stone balls, their mechanism tiles and the z of their own spawn (x 2893).
 const BALLS = [
@@ -210,30 +269,60 @@ const haroldsDoor = (name: string, when: Cond) =>
     // From the 1-wide hall north of the bedroom doors (z 3544); the stairs up land in the room at (2914,3542).
     op(name, 'Door', 'Open', [2906, 3544, 1, 1], when, { on: [2906, 3543, 1] });
 
+/** The story markers: they only go up. The walking cycles do not count. */
+const STORY = [
+    ['eohric', eohricAsked],
+    ['harold', haroldAsked],
+    ['eohric2', eohricAgain],
+    ['ale', aleGiven],
+    ['unlocked', unlocked],
+    ['saba', sabaDone],
+    ['smithy', smithyDeal],
+    ['scouted', scouted],
+    ['boots', any('Spiked boots', 'Secret way map')],
+] as const;
+
 export default questSteps(ID, {
     name: 'death-plateau',
-    spells: false, // on foot until a cast here has been played (conductor/docs/plans.md)
     description:
         'Death Plateau: Denulth, Eohric, Harold (ale, dice for the IOU), the stone-ball door puzzle, Saba, Tenzing, Dunstan (spiked boots), the secret path, Denulth.',
     fails: { retryUnhurt: 3 },
-    // The story markers (they only go up); the gambling and walking cycles do not count.
-    flags: {
-        eohric: eohricAsked,
-        harold: haroldAsked,
-        eohric2: eohricAgain,
-        ale: aleGiven,
-        unlocked,
-        saba: sabaDone,
-        smithy: smithyDeal,
-        scouted,
-        boots: any('Spiked boots', 'Secret way map'),
-    },
+    // Each throw counts too: the coins come back to amounts they had, which alone would look like nothing left to do.
+    progress: v => `${progressFlags(v, ID, STORY)}|${throws(v)}`,
     dialog: true,
     // What only the bank gives: the stake.
     bankNeeds: [{ item: 'Coins', count: 5000 }],
     needsUnless: v => v.quest(ID) !== 'none',
+    // the route plays the leg again once there are coins
+    deadEnds: { 'no-stake': broke },
     steps: [
         readJournal(ID, 'start'),
+        // He drinks for some ticks with no dialog open, and what he says then would cut the next talk short.
+        task(
+            'he-drinks',
+            wait,
+            { ticks: 12 },
+            [lastDone('special'), not(said(/THAT hit the spot|I fink I've had enough/))],
+            {
+                until: any(dialogOpen, said(/THAT hit the spot/)),
+            },
+        ),
+        // The journal once more with the ale given: the talks before it slide out of the dialog history after a few throws.
+        task(
+            'journal-ale',
+            journal,
+            { quest: ID },
+            [
+                dice,
+                aleGiven,
+                '!Asgarnian ale',
+                not(says(/bought the guard a drink/)),
+                ran('journal-ale').none,
+                v => journalReadBlocker(v.state) === null,
+            ],
+            { skip: 2 },
+        ),
+        drop('spare-special', [SPECIAL], spareSpecial),
         // After a death: the stake for the dice, or what Tenzing and Dunstan still have to get.
         refit(
             { x: 2946, z: 3369, radius: 5 },
@@ -242,16 +331,10 @@ export default questSteps(ID, {
                 [BREAD, 10],
                 [TROUT, 10],
                 ['Iron bar', 1],
+                [SPECIAL, 1],
             ],
-            [
-                on,
-                unpaid,
-                any(
-                    inv(TROUT).lt(10),
-                    all('!Iron bar', '!Spiked boots'),
-                    all(not(toCombination), not(iouGiven), coins.lt(1000)),
-                ),
-            ],
+            // a stake lost at the dice is not a death: `stake` below
+            [on, unpaid, any(inv(TROUT).lt(10), all('!Iron bar', '!Spiked boots'))],
         ),
         // The dice game's stake, the trout Tenzing takes and the iron bar Dunstan spikes the boots with, from the bank before the
         // quest starts (they are used up on the way, so a resumed run must not fetch them again).
@@ -261,6 +344,8 @@ export default questSteps(ID, {
             {
                 kit: [
                     { item: 'Coins', count: 5000 },
+                    // Harold's second drink, when gnome-errands got one
+                    { item: SPECIAL, count: 1, optional: true },
                     // a Falador Teleport, when the bank holds the runes, and the pickaxe an Iron bar may need
                     { item: '^Law rune$', count: 1, optional: true },
                     { item: '^Air rune$', count: 3, optional: true },
@@ -273,7 +358,16 @@ export default questSteps(ID, {
             [notStarted, any(did('supplies').none, all(coins.lt(5000), 'Iron bar', inv(TROUT).ge(10)))],
             // without the runes the way is walked; what the bank lacks of the Trout and the bar is made below
             {
-                optionalItems: ['Law rune', 'Air rune', 'Water rune', TROUT, 'Iron bar', 'Fly fishing rod', 'Feather'],
+                optionalItems: [
+                    SPECIAL,
+                    'Law rune',
+                    'Air rune',
+                    'Water rune',
+                    TROUT,
+                    'Iron bar',
+                    'Fly fishing rod',
+                    'Feather',
+                ],
             },
         ),
         // No leg of the route guarantees Dunstan's Iron bar: one not banked is mined at Rimmington and smelted at
@@ -324,10 +418,9 @@ export default questSteps(ID, {
             [notStarted, '!Bread', (v: PlanView) => (v.bank(BREAD) ?? 0) > 0],
             { optionalItems: [BREAD] },
         ),
-        // A long way off the bot casts Falador Teleport when it holds the runes and it is the shorter way.
+        // A long way off the walk casts on the route's leave alone, which keeps the Law runes of later legs.
         go('to-denulth', { x: 2897, z: 3530, level: 0 }, [notStarted, not(within(2897, 3530, 60))], {
             tol: 5,
-            p: { spells: true },
         }),
         // What is short of the ten bread Tenzing takes, until he has: the Ardougne baker's stall sells them (12 gp). It holds
         // ten, one back in 100 ticks, and the square is full of players: each visit takes what is there or waits for a loaf,
@@ -441,15 +534,48 @@ export default questSteps(ID, {
 
         // --- Harold ---
         talk('harold-again', HAROLD, [haroldsRoom, gambling, iouGiven]),
-        ...BETS.map(({ bet, min, max }, i) =>
-            talk(`gamble-${i}`, HAROLD, [haroldsRoom, gambling, coins.ge(min), coins.le(max)], {
-                ch: ['gamble'],
-                p: {
-                    amount: bet,
-                    press: { component: 'death_dice:com_28', ready: 'Your roll', until: 'You (win|lose)' },
-                },
-            }),
+        // the Ale first when he has not had it: one talk gives both
+        talk('special', HAROLD, [haroldsRoom, dice, aleGiven, SPECIAL, not(drunk)], { ch: ['buy you a drink'] }),
+        // after a restart with too little for a sober Harold: his answer says whether he is one
+        talk('ask-harold', HAROLD, [haroldsRoom, dice, aleGiven, '!Asgarnian ale', coins.lt(SOBER_LEAST), not(met)], {
+            ch: ['last had the combination'],
+            skip: 1,
+        }),
+        // By turns under two names: the runner ends a plan whose one phase is done eight times with nothing but coins changed.
+        ...['gamble-b', 'gamble'].map(name =>
+            raw(c =>
+                phase(
+                    talkTask,
+                    (v: PlanView) => ({
+                        ...HAROLD,
+                        choices: ['gamble'],
+                        amount: bet(v),
+                        press: { component: 'death_dice:com_28', ready: 'Your roll', until: 'You (win|lose)' },
+                    }),
+                    {
+                        name,
+                        when: staged(
+                            c,
+                            haroldsRoom,
+                            dice,
+                            any(coins.ge(SOBER_LEAST), all(drunk, coins.some)),
+                            ...(name === 'gamble-b' ? [lastDone('gamble')] : []),
+                        ),
+                        onFail: retryUnhurt,
+                        maxFails: 3,
+                    },
+                ),
+            ),
         ),
+        // --- the stake is lost: the Special from the bar, and coins from the bank beside it when there are too few ---
+        go('to-barman', BLURBERRY_BAR, [toBarman, not(within(2482, 3488, 8, 1))], { tol: 3 }),
+        // a bare shelf: another stake is thrown, and the bar asked again before it is
+        buy('buy-special', 'Barman', { x: 2482, z: 3488 }, [{ item: SPECIAL, count: 1 }], toBarman, { skip: true }),
+        // Lets the plan end by its `deadEnds`, which one with no phase left to run does not.
+        task('dead-end', wait, { ticks: 1 }, broke),
+        task('stake', bank, { area: STRONGHOLD_BANK, withdraw: [topUp('Coins', 5000), topUp(SPECIAL, 1)] }, needStake, {
+            optionalItems: ['Coins', SPECIAL],
+        }),
         haroldsDoor('door-gamble', all(gambling, aleGiven, not(haroldsRoom))),
         go('to-bar', { x: 2906, z: 3539, level: 0 }, [gambling, not(aleGiven), not(haroldsRoom), not(bar)], { tol: 2 }),
         task('ale', shop, { npc: 'Tostig', buy: [{ item: 'Asgarnian ale', count: 1 }] }, [

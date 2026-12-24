@@ -506,6 +506,15 @@ describe('the visit for the teleport runes counts once', () => {
             expect((await r.process()).ran.includes('guild-runes-teleport-late')).toBe(late);
         }
     });
+    test('after the course an empty shelf closes both: the route goes there once', async () => {
+        const [first] = named('guild-runes-teleport');
+        const late = withXp(early, { Agility: MAX_XP, Magic: xpForLevel(67), Firemaking: 0, Fletching: 0 });
+        const r = route([first!, ...LEGS], late, (leg, a) =>
+            leg === 'guild-runes-teleport' ? { account: a } : { account: a, status: 'failed', reason: 'stub' },
+        );
+        const ran = [(await r.process()).ran, (await r.process()).ran].flat();
+        expect(ran.filter(l => l.startsWith('guild-runes-teleport'))).toEqual(['guild-runes-teleport']);
+    });
 });
 
 describe('no Law rune at part 7', () => {

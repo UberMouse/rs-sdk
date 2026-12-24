@@ -79,17 +79,26 @@ export const CURES = 3;
 // Jiminua charges floor(value * (1500 + 20 * missing) / 1000). Budget at zero stock.
 const CURE_PRICE = 489;
 const VIAL_PRICE = 5;
+/**
+ * Vials of water for Herblore's first batches, should its own shelves be bare by then (plans/goutweed-potions.ts): a tick or two
+ * for what the pack has room for, less two slots for the legs up to the next bank. c6fresh2 stood here with 11 free.
+ */
+export const EARLY_VIALS = 20;
+const SLOTS_LEFT = 2;
 export const FERRIES = 2 * FARE;
 export const JUNGLE_COINS = CURES * CURE_PRICE + VIAL_PRICE + FERRIES;
 const cures = inv(/^Antipoison\(3\)$/i);
 const shopping = (v: PlanView) => {
     const spend = v.inv('Coins') - FARE;
     const vial = owned(v, 'Vial of water') === 0 && spend >= VIAL_PRICE;
+    const cure = cures.none(v) && spend >= CURES * CURE_PRICE + (vial ? VIAL_PRICE : 0);
+    const coins = spend - (cure ? CURES * CURE_PRICE : 0);
+    const room = v.free - (cure ? CURES : 0) - SLOTS_LEFT;
+    const vials = Math.max(1, Math.min(EARLY_VIALS, room, Math.floor(coins / VIAL_PRICE)));
     const buy = [];
     // First: three cures can fill the pack, and a cure over its price ends the visit.
-    if (vial) buy.push({ item: 'Vial of water', count: 1, minCount: 0, maxUnitPrice: VIAL_PRICE });
-    if (cures.none(v) && spend >= CURES * CURE_PRICE + (vial ? VIAL_PRICE : 0))
-        buy.push({ item: 'Antipoison(3)', count: CURES, minCount: 0, maxUnitPrice: CURE_PRICE });
+    if (vial) buy.push({ item: 'Vial of water', count: vials, minCount: 0, maxUnitPrice: VIAL_PRICE });
+    if (cure) buy.push({ item: 'Antipoison(3)', count: CURES, minCount: 0, maxUnitPrice: CURE_PRICE });
     return { npc: 'Jiminua', at: { x: 2767, z: 3122 }, buy };
 };
 
