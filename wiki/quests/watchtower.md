@@ -16,7 +16,7 @@
 ## Items Needed
 
 - A lit light source, bought or lit (the candle at (2547,3114) is a pickup)
-- Rope for Grew's branch (consumed); a second one if the quest is left and Grew needed again
+- 2 Ropes: each crossing to Grew consumes one, and he is needed before and after Gorad (Gorad can only be attacked once Grew has asked, `npc_combat.rs2:158`)
 - Dragon bones for Toban, a Gold bar for gate 1 (both: see the city below)
 - Rock cake for the battlement guard, 20 coins for the jump, Death rune for the city guard
 - 2 Cave nightshade: one for the enclave guard, one spare for a second entry (spawns in two of the caves)
