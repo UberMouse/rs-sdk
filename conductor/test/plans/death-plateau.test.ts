@@ -16,7 +16,7 @@ interface Opts {
     missiles?: boolean;
     messages?: string[];
     supplied?: boolean;
-    /** Phases that ran once and failed. */
+    /** Phases that ran and failed, once each time they are named. */
     failed?: string[];
 }
 
@@ -29,7 +29,8 @@ const view = (o: Opts): PlanView => {
         questStarted: () => (o.quest ?? 'started') !== 'none',
         held: count,
         inv: count,
-        runs: (name: string) => ((o.supplied && name === 'supplies') || o.failed?.includes(name) ? 1 : 0),
+        runs: (name: string) =>
+            o.supplied && name === 'supplies' ? 1 : (o.failed ?? []).filter(f => f === name).length,
         timesDone: (name: string) => (o.supplied && name === 'supplies' ? 1 : 0),
         last: null,
         lastFailed: () => false,
@@ -145,10 +146,11 @@ describe('death-plateau supplies the bank lacks', () => {
         expect(active(failed)).not.toContain('fishing-gear');
     });
 
-    test('fewer coins show the ale bought, but not after a death, whose bank visit may have failed', () => {
-        const poor = { quest: 'started' as const, x: 2906, z: 3539, held: { Coins: 900 }, messages: [] };
+    test('no journal to read: fewer coins show the ale bought, but not after a death, whose bank visit may have failed', () => {
+        const unread = ['journal-read', 'journal-read'];
+        const poor = { quest: 'started' as const, x: 2906, z: 3539, held: { Coins: 900 }, failed: unread };
         expect(active(poor)).toContain('door-gamble');
-        expect(active({ ...poor, failed: ['refit'] })).not.toContain('door-gamble');
+        expect(active({ ...poor, failed: [...unread, 'refit'] })).not.toContain('door-gamble');
     });
 
     test('the leftovers are banked once the Trout and the bar are made', () => {
