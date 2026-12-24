@@ -50,6 +50,8 @@ interface Setup {
     done?: Record<string, number>;
     /** Ticks since Aemad's shop was last seen open. */
     aemadAgo?: number;
+    /** Eyes of newt at Jatix as last seen, by this run or one before. */
+    jatix?: { count: number; ago: number };
 }
 
 /** Banked unless a test says otherwise: the supplies the plan's legs ask for. */
@@ -85,6 +87,7 @@ function view({
     npcs = [],
     done = {},
     aemadAgo,
+    jatix,
 }: Setup = {}): PlanView {
     const inventory = [
         ...Object.entries(held).flatMap(([name, count]) =>
@@ -127,7 +130,11 @@ function view({
         timesDone: (name: string) => done[name] ?? 0,
         said: () => false,
         shelf: (shop: string) =>
-            aemadAgo !== undefined && AEMAD_TITLES.includes(shop) ? { count: 0, ago: aemadAgo } : undefined,
+            shop === "Jatix's Herblore Shop."
+                ? jatix
+                : aemadAgo !== undefined && AEMAD_TITLES.includes(shop)
+                  ? { count: 0, ago: aemadAgo }
+                  : undefined,
         quest: () => (diary ? 'started' : 'none'),
         questDone: (id: string) => id !== 'elena' || elena,
         within: (s: { x: number; z: number; radius?: number }) =>
@@ -444,6 +451,22 @@ describe('goutweed-potions: trips', () => {
         };
         expect(wine(view({ level: 72, bank, held })).items[0]!.count).toBe(15);
         expect(next(view({ level: 72, bank: { ...bank, 'Wine of zamorak': 15 } }))).toBe('batch-wine');
+    });
+
+    test('newts come straight from Betty once Jatix was seen bare, by an earlier run too', () => {
+        const bank = { 'Guam leaf': 9, 'Vial of water': 9 };
+        const pick = (more: Setup) => next(view({ bank, ...more }));
+        expect(pick({ jatix: { count: 0, ago: 3000 } })).toBe('rune-kit');
+        const there = { held: { Coins: 1000 }, last: { phase: 'rune-kit' }, jatix: { count: 8, ago: 5 } };
+        expect(pick(there)).toBe('runes');
+        const buys = plan.phases.find(p => p.name === 'runes')!.params as (v: PlanView) => { buy: { item: string }[] };
+        expect(buys(view({ bank, ...there })).buy.map(b => b.item)).toEqual(['Eye of newt']);
+        // full, filled up since, or with Betty bare as well: him
+        expect(pick({ jatix: { count: 9, ago: 5 } })).toBe('vial-kit');
+        expect(pick({ jatix: { count: 0, ago: 16_000 } })).toBe('vial-kit');
+        expect(pick({ jatix: { count: 0, ago: 5 }, counted: { 'bare-Betty-Eye of newt': 1 } })).toBe('vial-kit');
+        // that he has a title does not send the bot back to him in a run that found him bare
+        expect(pick({ jatix: { count: 0, ago: 90_000 }, counted: { 'bare-Jatix-Eye of newt': 1 } })).toBe('rune-kit');
     });
 
     test('buys vials after the vial kit and fills them', () => {
