@@ -150,6 +150,11 @@ export const noGrass = (v: PlanView) =>
     v.count(POOR) + v.count(POOR_LATE) > 0 &&
     poorTrips(v) >= (lateLeg(v) && v.count(POOR) >= POOR_TRIPS ? 1 : POOR_TRIPS);
 
+/** Trips on which other players had the wine: after OUTRACED_TRIPS it is left for a later run, and a leaf counts no further than the wine banked. */
+export const OUTRACED = 'outraced';
+const OUTRACED_TRIPS = 2;
+export const noWine = (v: PlanView) => v.count(OUTRACED) >= OUTRACED_TRIPS;
+
 /** Of the banked leaves, those the banked secondary finishes: the group's best potion first, as a batch takes them. */
 const finishedLeaves = (v: PlanView, p: Potion): number => {
     const had = Math.max(
@@ -169,7 +174,9 @@ const brewableLeaves = (v: PlanView, p: Potion): number =>
     // The Tarromin the roots take is not there for the Ashes.
     p.secondary === 'ashes'
         ? Math.max(0, Math.min(banked(v, p.leaf) - banked(v, SECONDARY.roots), banked(v, SECONDARY.ashes)))
-        : (p.secondary === 'snape' && noGrass(v)) || (p.secondary === 'newt' && noNewts(v))
+        : (p.secondary === 'wine' && noWine(v)) ||
+            (p.secondary === 'snape' && noGrass(v)) ||
+            (p.secondary === 'newt' && noNewts(v))
           ? finishedLeaves(v, p)
           : NOT_FETCHED.includes(p.secondary) || (p.secondary === 'chocolate' && !ardougne(v))
             ? Math.min(banked(v, p.leaf), banked(v, SECONDARY[p.secondary]))

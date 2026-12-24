@@ -14,9 +14,11 @@ import { SNAPE_SPAWNS, WINE_SPAWN, home, inDungeon, inGuild } from '@conductor/p
 import { MIN_COINS, newtsFrom } from '@conductor/plans/lib/goutweed-shops';
 import {
     CHOCOLATE_BAR,
+    OUTRACED,
     POOR,
     POOR_BLADES,
     POOR_LATE,
+    POTIONS,
     RAW_SCALE,
     SECONDARY,
     WINE,
@@ -27,6 +29,7 @@ import {
     lateLeg,
     newtsLack,
     noGrass,
+    noWine,
     poorTrips,
     unlocked,
     vialsDue,
@@ -222,11 +225,28 @@ export const missing = (v: PlanView, count: (item: string) => number) =>
 export const armourOff = (v: PlanView) =>
     (v.state.equipment.every(i => i.name === STAFF) || apronOn(v)) && missing(v, piece => banked(v, piece)).length > 0;
 
-/** Trips on which other players got the wine: after OUTRACED_TRIPS the Law runes are kept, and the wine is left for a later run. */
-export const OUTRACED = 'outraced';
-const OUTRACED_TRIPS = 2;
+/** The ticks goutweed takes for the XP of one more wine: 196. A trip ends that long after its last one. */
+const WINE_TICKS = Math.floor(POTIONS.find(p => p.secondary === 'wine')!.xp / GOUTWEED_RATE - POTION_TICKS);
+
+/**
+ * `wine`'s limits. Of `lacking` more than one the first may take the ticks of two, as more follow it. Among the public run's
+ * rivals (2026-12-24) the first came 150 and 314 ticks after the bot, then four and three more at 37 ticks each, then none in 519.
+ */
+export const wineGaps = (lacking: number) => ({
+    maxGapTicks: WINE_TICKS,
+    firstGapTicks: WINE_TICKS * Math.min(2, Math.max(1, lacking)),
+});
+
+/**
+ * Others had the wine since the last storeroom trip: not before the next. They held the spawn for some 1,040 ticks (public
+ * run), and such a trip with its brewing takes about as long.
+ */
+const wineHeld = (v: PlanView) => `${OUTRACED}-after-${v.timesDone('steal')}`;
+export const countOutraced = (r: EndedRun, v: PlanView): string[] =>
+    r.code === 'outraced' || r.code === 'slow' ? [OUTRACED, wineHeld(v)] : [];
+const wineOpen = (v: PlanView) => !noWine(v) && v.count(wineHeld(v)) === 0;
 export const wineDue = (v: PlanView) =>
-    v.count(OUTRACED) < OUTRACED_TRIPS &&
+    wineOpen(v) &&
     v.level('Magic') >= 33 &&
     owned(v, 'Law rune') >= 2 &&
     owned(v, 'Water rune') >= 1 &&
@@ -241,7 +261,7 @@ export const noLaws = (v: PlanView) => stuckWithout(v) && owned(v, 'Law rune') <
 /** At the temple with a trip on: sent there by its kit, a failed pickup to retry, or a restart that already holds wine. */
 export const onWine = (v: PlanView) =>
     home(v) &&
-    v.count(OUTRACED) < OUTRACED_TRIPS &&
+    wineOpen(v) &&
     !v.full &&
     v.inv('Law rune') >= 2 &&
     v.inv('Water rune') >= 1 &&

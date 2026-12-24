@@ -158,7 +158,6 @@ import {
     APRON_PRICE,
     EAT_TO,
     NO_GUILD,
-    OUTRACED,
     PRAYER,
     SCALE_HP,
     SCALE_TRIP,
@@ -176,6 +175,7 @@ import {
     cargo,
     chocolateHeld,
     choosing,
+    countOutraced,
     countPoor,
     grassDue,
     grassRoom,
@@ -198,6 +198,7 @@ import {
     stuckWithout,
     unsafe,
     wineDue,
+    wineGaps,
 } from '@conductor/plans/lib/goutweed-trips';
 
 const WATER_BUY = 70;
@@ -628,6 +629,7 @@ export default definePlan({
                     area: { ...WINE_SPAWN, radius: 4 },
                     items: [{ item: WINE, tiles: [WINE_SPAWN], count: v.inv(WINE) + casts }],
                     telegrab: true,
+                    ...wineGaps(deficit(v, 'wine')),
                     ignoreAttackers: true,
                     leaveBy: 'falador' as const,
                 };
@@ -636,7 +638,7 @@ export default definePlan({
                 name: 'wine',
                 when: onWine,
                 obtains: [WINE],
-                counts: r => (r.code === 'outraced' ? [OUTRACED] : []),
+                counts: countOutraced,
                 onFail: 'retry',
                 maxFails: 3,
             },

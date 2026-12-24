@@ -394,8 +394,42 @@ describe('goutweed-potions: trips', () => {
         expect(next(view({ level: 72, bank, counted: { outraced: 1 } }))).toBe('wine-kit');
         expect(next(view({ level: 72, bank, counted: { outraced: 2 } }))).not.toBe('wine-kit');
         const counts = plan.phases.find(p => p.name === 'wine')!.counts!;
-        expect(counts({ code: 'outraced' } as EndedRun, view())).toEqual(['outraced']);
+        for (const code of ['outraced', 'slow'])
+            expect(counts({ code } as EndedRun, view())).toEqual(['outraced', 'outraced-after-0']);
+        // the leaves then count no further than the wine there is
+        const inHand = (outraced: number) =>
+            xpInHand(view({ level: 72, xp: 0, bank: { ...bank, 'Wine of zamorak': 2 }, counted: { outraced } }));
+        expect([inHand(1), inHand(2)]).toEqual([15 * 4062, 2 * 4062]);
         expect(counts({ code: 'attacked' } as EndedRun, view())).toEqual([]);
+    });
+
+    test('others at the wine: one storeroom trip comes before the next try, in which they may be gone', () => {
+        const bank = { ...SUPPLIES, 'Dwarf weed': 15 };
+        const counted = { outraced: 1, 'outraced-after-3': 1 };
+        const after = (steal: number, more: Setup = {}) =>
+            next(view({ level: 72, bank, counted, done: { steal }, ...more }));
+        expect([after(3), after(4)]).toEqual(['restock', 'wine-kit']);
+        // nor from where the failed trip left it
+        const held = { 'Law rune': 10, 'Water rune': 2 };
+        expect(after(3, { held, last: { phase: 'wine', status: 'failed' } })).not.toBe('wine');
+    });
+
+    test('waits two wines worth of goutweed for the first wine and one for each after it', () => {
+        const wine = plan.phases.find(p => p.name === 'wine')!;
+        const held = { 'Law rune': 16 };
+        expect(
+            [15, 1].map(weed => {
+                const v = view({ level: 72, bank: { 'Dwarf weed': weed }, held });
+                const p = wine.task.params.parse((wine.params as (v: PlanView) => unknown)(v)) as Record<
+                    string,
+                    number
+                >;
+                return [p.firstGapTicks, p.maxGapTicks];
+            }),
+        ).toEqual([
+            [392, 196],
+            [196, 196],
+        ]);
     });
 
     test('camps the Chaos Temple for wine at 15 dwarf weed short, from level 72', () => {
