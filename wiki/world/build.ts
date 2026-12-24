@@ -128,6 +128,7 @@ import {
     readScripts,
     type Trigger,
 } from './sources/triggers';
+import { readSources } from './sources/read';
 import { coordTile } from './sources/runescript';
 import { siteKeyMatches, siteKeyName, unresolved, type SiteKeyWorld } from './site-key';
 import { readZones } from './sources/zones';
@@ -1797,10 +1798,10 @@ if (import.meta.main) {
         [relative(ROOT, WORLD_JSON), serializeWorld(world)],
         ...renderWorld(world, readRenderData(model)),
     ]);
-    // In order: shops and items take the README as the step before left it, and items reads the npc pages.
-    const npcs = npcPages(world);
-    const shops = shopPages(world, npcs.files);
-    const items = itemPages(world, new Map([...npcs.files, ...shops.files]));
+    const sources = readSources();
+    const npcs = npcPages(world, sources);
+    const shops = shopPages(world, sources);
+    const items = itemPages(world, sources, npcs.drops);
     const facts = questFactFiles(world);
     const files = new Map([...worldFiles, ...npcs.files, ...shops.files, ...items.files, ...facts]);
     const removals = [...npcs.stale, ...shops.stale, ...items.stale];

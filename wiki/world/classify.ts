@@ -108,7 +108,7 @@ export const params = (cfg: Config): Map<string, string> =>
         }),
     );
 
-/** Whether param keys include a combat stat; wiki/generate-npcs.ts asks it of an npc config too. */
+/** Whether param keys include a combat stat. */
 export const hasCombatParams = (keys: Iterable<string>): boolean => [...keys].some(k => COMBAT_PARAMS.has(k));
 
 const hasCombatStats = (cfg: Config): boolean => hasCombatParams(params(cfg).keys());

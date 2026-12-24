@@ -15,7 +15,7 @@ import { renderTraining, type TrainingData } from './render/training';
 import { first, parseConfigs, readConfigs } from './sources/configs';
 import { readDbrows } from './sources/dbrows';
 import { readCallables, readScripts, readTriggers } from './sources/triggers';
-import { refuseSymlink, WIKI_README } from './stale';
+import { refuseSymlink } from './stale';
 import type { World } from './types';
 import { cmp } from './util';
 
@@ -182,7 +182,7 @@ export function drift(
 }
 
 /**
- * The paths writeFiles may write: world.json, the READMEs, and files inside the generated folders and
+ * The paths writeFiles may write: world.json, the README, and files inside the generated folders and
  * PAGE_DIRS. A path is taken as it resolves, so `wiki/places/../../x` is outside them.
  */
 function writable(p: string, root: string): boolean {
@@ -191,7 +191,6 @@ function writable(p: string, root: string): boolean {
     return (
         at === relative(ROOT, WORLD_JSON) ||
         at === README ||
-        at === WIKI_README ||
         [...GENERATED_DIRS, ...PAGE_DIRS].some(d => at.startsWith(`${d}/`))
     );
 }
