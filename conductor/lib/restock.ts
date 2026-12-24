@@ -52,6 +52,14 @@ export const lacksIn = (diagnostics: Record<string, unknown> | undefined): Shelf
  */
 export type PurchaseEnd = 'dear' | 'other';
 
+/**
+ * Whether others spoiled the purchase a shop run failed for, neither of which is told as sold out: they filled the shelf past
+ * its own stock, which an Iron Man may not buy (`overstocked`), or took the last one off the open counter
+ * (`diagnostics.timedOut`: nothing more of it came, though the shelf had shown some).
+ */
+export const othersSpoiled = ({ code, diagnostics }: Pick<TaskResult, 'code' | 'diagnostics'>): boolean =>
+    code === 'overstocked' || diagnostics?.timedOut === true;
+
 /** The lacks of a run a wait may help: none of one that ended for another reason, whatever else its shop was out of. */
 export function lacksToWaitFor({
     status,
