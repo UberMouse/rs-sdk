@@ -38,7 +38,7 @@ import {
     use,
     who,
 } from '@conductor/plans/lib/quest-steps';
-import { partnerItemId } from '@conductor/lib/partner';
+import { PARTNER_NO_GAIN, partnerItemId, patience, VAIN_TICKS } from '@conductor/lib/partner';
 import { SWORDFISH } from '@conductor/plans/lib/named';
 import handOver from '@conductor/tasks/hand-over';
 import journal from '@conductor/tasks/journal';
@@ -66,14 +66,14 @@ const guarded: Cond = v => v.state.nearbyNpcs.some(n => n.name === 'Weaponsmaste
 
 /** One wait for the main account; he takes PATIENCE of them in a row, as nothing else is there to do. */
 const WAIT = 1500;
-const PATIENCE = 10;
+const PATIENCE = patience(WAIT);
 
 /** The main account has its certificate, from this run. */
 const given: Cond = v => v.timesDone('certificate') > 0;
-const waitedOut: Cond = v => v.runs('take-half') >= PATIENCE;
+const waitedOut: Cond = v => v.runs('take-half') >= VAIN_TICKS / WAIT;
 /**
  * One certificate, and nobody knows of the other: given away, or lost in a death. Were he to finish on it, the main account
- * could never: he is the only one with the other half. So he waits by the store for as long as he ever waits: a main account
+ * could never: he is the only one with the other half. So he waits by the store for VAIN_TICKS: a main account
  * without its certificate brings key and half again, and the Curator writes two more.
  */
 const oneLeft = all(certificates.is(1), not(given), not(waitedOut));
@@ -217,9 +217,9 @@ export default questSteps(ID, {
                 all(toStore, key.none, crossbows.lt(2)),
                 all(phoenixHalf.none, any(all(joined, certificates.none), oneLeft)),
             ),
-            { retry: PATIENCE + 1 },
+            { retry: PATIENCE },
         ),
     ],
-    maxIdlePhases: 12,
-    noGain: { ticks: 18_000, why: 'he waits 15,000 ticks for the main account, with nothing to gain' },
+    maxIdlePhases: PATIENCE + 2,
+    noGain: PARTNER_NO_GAIN,
 });

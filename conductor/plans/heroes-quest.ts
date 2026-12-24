@@ -17,9 +17,8 @@
 import { nearestWay } from '@conductor/lib/walk-graph';
 import { CONNECTORS, MAX_HOPS } from '@conductor/lib/connectors';
 import { NO_ACCOUNT } from '@conductor/lib/account';
-import { FOODS } from '@conductor/lib/food';
+import { foodHeal, foodOf, FOODS, leastBite } from '@conductor/lib/food';
 import { exact, PICKAXE } from '@conductor/lib/intents';
-import { SWORDFISH } from '@conductor/plans/lib/named';
 import { isTeleportRune, TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { stageStale } from '@conductor/lib/quest-stage';
 import {
@@ -94,7 +93,8 @@ import { type Phase, phase, type PlanView } from '@conductor/lib/plan';
 import journal from '@conductor/tasks/journal';
 import teleport from '@conductor/tasks/teleport';
 import wait from '@conductor/tasks/wait';
-import { partnerItemId } from '@conductor/lib/partner';
+import { PARTNER_NO_GAIN, partnerItemId, patience } from '@conductor/lib/partner';
+import { exactName } from '@conductor/lib/util';
 import { XP_RATE } from '@conductor/lib/xp-rate';
 
 const MOVERS = ['grip-falls', 'achietties', 'straven-start', 'alfonse', 'charlie', 'grip', 'straven-armband'];
@@ -129,7 +129,7 @@ const CLEAN = /^(Guam leaf|Marrentill|Tarromin|Ranarr weed|Irit leaf|Avantoe|Kwu
 const ONE_OF = ['Harralander', 'Tinderbox', 'Logs'];
 /**
  * What a pack too full for the druids' drops can spare, as `items` drops it: each kind of the unidentified herbs, the other
- * clean ones, all but one of what is needed once; with none of these a Swordfish of more than four.
+ * clean ones, all but one of what is needed once; with none of these the weakest bite of more than four.
  */
 const surplus = (v: PlanView) => {
     const held = v.state.inventory;
@@ -141,9 +141,10 @@ const surplus = (v: PlanView) => {
         ...kinds(name => name === 'Herb' || CLEAN.test(name)).map(i => ({ ...i, count: count(i.id) })),
         ...kinds(name => ONE_OF.includes(name)).map(i => ({ ...i, count: count(i.id) - 1 })),
     ].filter(i => i.count > 0);
-    if (!drops.length && v.inv(SWORDFISH) > 4)
-        drops.push(...kinds(name => name === SWORDFISH).map(i => ({ ...i, count: 1 })));
-    return drops.map(i => ({ item: `^${i.name}$`, id: i.id, count: i.count }));
+    const meals = held.filter(i => FOOD.includes(i.name));
+    const bite = meals.length > 4 ? leastBite(meals) : undefined;
+    if (!drops.length && bite) drops.push({ ...bite, count: 1 });
+    return drops.map(i => ({ item: exactName(i.name).source, id: i.id, count: i.count }));
 };
 const dustyKey = inv('Dusty key');
 const jailKey = inv('Jail key');
@@ -172,13 +173,10 @@ const vain: Cond = v =>
     gripDead(v) && candlestick.none(v) && v.count('no-candlestick') > v.count('grip-over') + v.count('no-key');
 const again: Cond = all(vain, miscKey.some);
 const keyAgain: Cond = all(vain, miscKey.none);
-/** The partner can be long: a death takes him to Lumbridge and past a bank. So he is waited for as long as he waits himself. */
-const PARTNER_TICKS = 15_000;
 const CANDLESTICK_TICKS = 1500;
 const KEY_TICKS = 600;
 /** What a try at the slit waits for Grip. */
 const SHOT_TICKS = 300;
-const patience = (ticks: number) => PARTNER_TICKS / ticks;
 const AGAIN_TRIES = 12;
 /** Seen from the slit, as Grip's fight is. */
 const keyringLies: Cond = v => v.state.groundItems.some(g => g.id === partnerItemId('grip_keys'));
@@ -214,7 +212,8 @@ const reaches =
         );
     };
 
-const FOOD = [...FOODS];
+/** Whatever heals, but for the eel he goes for. */
+const FOOD = FOODS.filter(name => name !== LAVA_EEL);
 const RUNES = { p: { spells: true as const } };
 const VARROCK_EAST = { x: 3253, z: 3420, radius: 4 };
 /** What the Entrana boat lets on board of what the plan carries. */
@@ -269,9 +268,19 @@ const LADDER = { on: [3244, 3383, 0] as const };
 const forStraven = any(toStraven, all(gripDead, candlestick.some), all(rewarded, armband.none, eel.none));
 const noPickaxe: Cond = v => v.held(PICKAXE) === 0;
 const onMainland = not(any(island, entranaDeck, onKaramja, brimhavenDeck, taverley, phoenixCellar, iceCave, icePeak));
-const food = tally(v => FOOD.reduce((n, name) => n + v.inv(name), 0));
-/** The Ice warriors on the way and the Ice Queen take five or six Swordfish of a bot in adamant. */
-const ICE_FOOD = 6;
+/** The Hitpoints the pack's food heals. */
+const food = tally(v => FOOD.reduce((n, name) => n + v.inv(name) * foodHeal(name), 0));
+/** The Hitpoints the Ice warriors on the way and the Ice Queen take of a bot in adamant: five or six Swordfish. */
+const ICE_FOOD = 84;
+/** Of any kind: a dozen of the least of it heals as much. */
+const ICE_MEALS = Math.ceil(ICE_FOOD / Math.min(...FOOD.map(foodHeal)));
+/** How many of the strongest in the pack heal that; more than it holds when they do not. */
+const iceMeals = (v: PlanView) => {
+    const bites = FOOD.flatMap(name => Array<number>(v.inv(name)).fill(foodHeal(name))).toSorted((a, b) => b - a);
+    let healed = 0;
+    const last = bites.findIndex(hp => (healed += hp) >= ICE_FOOD);
+    return last < 0 ? Infinity : last + 1;
+};
 /** To the gloves only with the runes for the way back: the last cave has no walk out. */
 const forGloves = all(gloves.none, feather.none, canCast('varrock'));
 const toShoot = any(toAlfonse, toCharlie, toGrip, again);
@@ -284,7 +293,7 @@ const ungeared = all(any(sword.none, shield.none), did('gear').none);
 const allThree = all(feather.some, eel.some, armband.some);
 
 /** What the plan takes along and no phase fetches again but the ones that bank by themselves. */
-const KEEP = [...ON_BOARD, 'Fire feather', ...TELEPORT_KIT, SWORDFISH, PICKAXE, SWORD, SHIELD, ...ARMOUR, BOW, ARROWS];
+const KEEP = [...ON_BOARD, 'Fire feather', ...TELEPORT_KIT, ...FOOD, PICKAXE, SWORD, SHIELD, ...ARMOUR, BOW, ARROWS];
 const wonGloves = any(gloves.some, feather.some);
 /** `stash` is about to empty the pack for Entrana. */
 const stashes = all(pastStraven, feather.none, gloves.some, armed);
@@ -312,7 +321,8 @@ const room = roomFor({
         [v => Math.max(0, (dustyKey(v) > 0 ? 1 : 2) - toWear(v)), all(forEel, oilyRod.some)],
     ],
     // The Ice Queen takes six, and the dungeon some.
-    fish: v => (gloves(v) + feather(v) === 0 ? ICE_FOOD : rewarded(v) ? 4 : 2),
+    food: FOOD,
+    spare: v => (gloves(v) + feather(v) === 0 ? iceMeals(v) : rewarded(v) ? 4 : 2),
 });
 /** From where no bank is, and no other step leads to one. */
 const boxedIn = any(iceCave, icePeak, taverley, island);
@@ -402,7 +412,7 @@ export default questSteps(ID, {
             v.level('Magic') >= 51,
     },
     fails: { retryUnhurt: 4 },
-    noGain: { ticks: PARTNER_TICKS + 3000, why: 'it waits 15,000 ticks for the partner, with nothing to gain' },
+    noGain: PARTNER_NO_GAIN,
     // A shot at Grip that came to nothing leaves no trace: the number of tries shows the plan is not idle.
     deadEnds: {
         'no-runes': all(gloves.none, feather.none, not(canCast('varrock'))),
@@ -489,7 +499,7 @@ export default questSteps(ID, {
         bank(
             'ice-food',
             undefined,
-            { take: [upTo(SWORDFISH, 12)] },
+            { take: [{ fill: foodOf(), count: ICE_MEALS }] },
             [onMainland, forGloves, not(noPickaxe), food.lt(ICE_FOOD), did('ice-food').none],
             { skip: 2 },
         ),
@@ -604,7 +614,7 @@ export default questSteps(ID, {
                     ARDOUGNE_SOUTH,
                     {
                         keep: [...ON_BOARD, 'Fire feather', ...TELEPORT_KIT],
-                        take: [upTo(BOW, 1), upTo(ARROWS, 60), upTo(SWORDFISH, 4)],
+                        take: [upTo(BOW, 1), upTo(ARROWS, 60), { fill: foodOf(), count: 4 }],
                     },
                     [toShoot, not(armedForGrip)],
                 ),
@@ -687,7 +697,7 @@ export default questSteps(ID, {
                             upTo(SWORD, 1),
                             upTo(SHIELD, 1),
                             ...ARMOUR.map(a => upTo(a, 1)),
-                            upTo(SWORDFISH, 6),
+                            { fill: foodOf(), count: 6 },
                             upTo('Tinderbox', 1),
                             upTo('Logs', 1),
                             upTo('Vial of water', 1),

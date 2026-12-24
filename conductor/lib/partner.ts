@@ -48,6 +48,22 @@ export const heldOf = (s: BotWorldState, item: PartnerItem): number => {
 export const questOfItem = (s: BotWorldState, item: PartnerItem): QuestProgress | null =>
     questProgress(s, PARTNER_ITEMS[item]);
 
+/** A wait that can be in vain, for what the other account may have had already: after it the plan goes on without. */
+export const VAIN_TICKS = 15_000;
+/**
+ * How long either account waits for the other at a meeting place, in one run of its plan. One number for both sides: were one
+ * shorter, it would end while the other still comes. The other may have waited in vain first, in this quest or the one
+ * before, and then has the way still to go, with a death on it that takes it to Lumbridge and past a bank.
+ */
+export const PARTNER_TICKS = VAIN_TICKS + 9000;
+/** The waits of `ticks` that make it up. */
+export const patience = (ticks: number) => PARTNER_TICKS / ticks;
+/** `PlanDef.noGain` of a plan that waits so. */
+export const PARTNER_NO_GAIN = {
+    ticks: PARTNER_TICKS + 3000,
+    why: `it waits ${PARTNER_TICKS} ticks for the other account, with nothing to gain`,
+};
+
 /** Names as the game compares them: it shows `gang_main` as "Gang Main". */
 export const sameAccount = (a: string, b: string): boolean => plain(a) === plain(b);
 const plain = (name: string) => name.trim().toLowerCase().replaceAll('_', ' ');
