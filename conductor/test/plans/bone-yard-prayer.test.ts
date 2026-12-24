@@ -1,11 +1,11 @@
 // The bone-yard-prayer plan: the way out of the swamp (the worn gear needs pack room before it comes off), and the yard left
 // to other players who take its bones.
 import { describe, expect, test } from 'bun:test';
-import type { Crowd, PaceRecord } from '../../lib/pace';
+import { type Crowd, paceMemory, type PaceRecord } from '../../lib/pace';
 import { type Fill, toFill } from '../../lib/intents';
 import { planParams, type PlanView } from '../../lib/plan';
 import { MAX_XP } from '../../lib/xp';
-import plan from '../../plans/bone-yard-prayer';
+import plan, { YARD } from '../../plans/bone-yard-prayer';
 import { walking } from '../react';
 import { simulatePlan } from '../simulate';
 import { type World, world } from '../world';
@@ -19,6 +19,7 @@ function view({ free = 20, worn = 6 } = {}): PlanView {
             inventory: [{ name: 'Herb' }],
         },
         level: () => 90,
+        hp: { current: 99, max: 99 },
         inv: () => 0,
         outpaced: () => undefined,
         count: () => 0,
@@ -65,19 +66,22 @@ const bot = (left = 380_000) =>
         .skill('Attack', 99)
         .skill('Hitpoints', 99)
         .quests({ druidspirit: 'done', zanaris: 'done' })
-        .inv('Tuna', 1, eaten(361))
+        .inv('Tuna', 24, eaten(361))
         .inv('Swordfish', 1, eaten(373))
         .inv('Shark', 1, eaten(385));
 const crowdOf = (measured: number): Crowd => ({ why: 'slow', measured, planned: 29, ticks: 900, others: 1, at: 0 });
 
 /** The plan's view of it: `crowd` as measured, `kit` in the bank. */
-const seen = (o: { left?: number; crowd?: Crowd; counts?: Record<string, number>; kit?: object } = {}) => {
+const seen = (
+    o: { left?: number; crowd?: Crowd; counts?: Record<string, number>; kit?: object; food?: number; hp?: number } = {},
+) => {
     const state = bot(o.left).build();
     const kit = (o.kit ?? KIT) as Record<string, number>;
     return {
         state,
         level: (skill: string) => (skill === 'Prayer' ? 92 : 99),
-        inv: () => 3,
+        hp: { current: o.hp ?? 99, max: 99 },
+        inv: () => o.food ?? 26,
         held: () => 0,
         worn: () => 0,
         free: 25,
@@ -119,6 +123,40 @@ const replay = (o: Partial<Parameters<typeof simulatePlan>[1]>) =>
         ...o,
     });
 
+const outside = (o: Parameters<typeof seen>[0], kebabs = 3) => {
+    const v = seen(o);
+    v.state = world(v.state)
+        .player({ at: { x: 3220, z: 3219 } })
+        .build();
+    // the bank record: a bank never read, one with food, one without
+    v.bank = () => kebabs;
+    return v;
+};
+
+describe('a trip from outside the Wilderness', () => {
+    test('starts with all its food and in health, and not with the three pieces a death leaves', () => {
+        expect(picked(outside({ food: 26 }))).toBe('bones');
+        for (const hp of [1, 39, 99]) expect(picked(outside({ food: 3, hp }))).toBe('restock');
+        expect(picked(outside({ food: 25 }))).toBe('restock');
+        expect(picked(outside({ food: 26, hp: 39 }))).toBe('eat-up');
+    });
+    test('goes with fewer only where the bank has no more, and never with next to none', () => {
+        expect(picked(outside({ food: 10 }, 0))).toBe('bones');
+        expect(picked(outside({ food: 9 }, 0))).toBe('restock');
+    });
+    test('out there already it goes on with what it has: the task walks out by itself', () => {
+        expect(picked(seen({ food: 1, hp: 50 }))).toBe('bones');
+    });
+    test('a fight lost there is kept as the others having the yard, as an attack and a death are', () => {
+        for (const code of ['attacked', 'losing-fight', 'died', 'no-bones', 'low-hp']) {
+            const pace = paceMemory();
+            pace.begin(YARD);
+            pace.end({ status: 'failed', code, xpGained: {} });
+            expect([code, pace.crowd(YARD.key) !== undefined]).toEqual([code, code !== 'low-hp']);
+        }
+    });
+});
+
 describe('the yard with other players in it', () => {
     const bones = plan.phases.find(p => p.name === 'bones')!;
     const leaves = (v: PlanView) => [bones.until!(v), plan.deadEnds!.crowded!(v)];
@@ -141,6 +179,7 @@ describe('the yard with other players in it', () => {
         expect(bones.counts!({ status: 'done' } as never, seen())).toEqual(['left']);
         expect(bones.counts!({ status: 'done', code: 'low-hp' } as never, seen())).toEqual([]);
         expect(bones.counts!({ status: 'failed', code: 'no-bones' } as never, seen())).toEqual(['no-bones']);
+        expect(bones.counts!({ status: 'failed', code: 'losing-fight' } as never, seen())).toEqual(['attacked']);
         expect(bones.counts!({ status: 'failed' } as never, seen())).toEqual(['fault']);
     });
     test('an account that cannot hunt the ghasts stays, however slow the yard', () => {

@@ -55,7 +55,7 @@ import {
 import { isLowHp } from './threat';
 import { distance, errMessage, INVENTORY_SLOTS, mapCounter, totalXp, xpGainedSince } from './util';
 import { LANDING_TICKS, type Way, WAY_PRAYER, wayGuards } from './way';
-import { DEFAULT_STUCK_AFTER_MS, taskStuckWindowMs } from './watchdog';
+import { DEFAULT_STUCK_AFTER_MS, taskStuckWindowMs } from './stuck-window';
 
 /** The client must publish a new tick within this long, else the run is `stuck`. */
 /** How a refusal by a task's preflight (or its params) starts the result's reason; the plan runner matches on it. */
@@ -73,7 +73,7 @@ const MAX_IDLE_LOOPS = 20;
  * task's longest legitimate silence (minutes), while such a loop spins hundreds of times a tick.
  */
 export const MAX_NO_EFFECT_STEPS = 50;
-export { DEFAULT_STUCK_AFTER_MS } from './watchdog';
+export { DEFAULT_STUCK_AFTER_MS } from './stuck-window';
 export const DEFAULT_STEP_TIMEOUT_MS = 120_000;
 const DEFAULT_PROGRESS_EVERY_MS = 30_000;
 /**

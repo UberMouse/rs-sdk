@@ -6,7 +6,7 @@ import type { QuestFacts } from '../../../wiki/world/quest-facts/types';
 import grailPrep from '../../plans/grail-prep';
 import holyGrail from '../../plans/holy-grail';
 import lostCity from '../../plans/lost-city';
-import { routeView } from '../../lib/route';
+import { routeView } from '../../lib/route-view';
 import { world, type World } from '../world';
 
 const FACTS = JSON.parse(

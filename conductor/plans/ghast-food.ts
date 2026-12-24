@@ -1,4 +1,4 @@
-// The fish plan ghast-prayer eats, where other players have the Bone Yard: food-stock until they are banked. The kebabs a Slayer
+// The fish plan ghast-prayer eats: food-stock until they are banked. The kebabs a Slayer
 // block leaves do not count, as the hunt takes only what heals GOUTWEED_MIN_HEAL or more.
 import { bankHp } from '@conductor/lib/food';
 import type { PlanView } from '@conductor/lib/plan';

@@ -118,9 +118,6 @@ loop|stall|idle|overrun|short-trip|unmeasured|detour|lowrate|crowded|visible-not
 Each launch and relaunch, without waiting for the conductor to relay anything:
 
 - A `--check` failure on the next leg blocks the launch until you patch it.
-- Read the journal's `shadow-finding` lines for your route since your last launch
-  (`grep '"kind":"shadow-finding"' <journal> | tail`) and patch the legs they name.
-
 ## Your state file, first
 
 Read your state file before anything else on **every** turn: your first, a resume by the

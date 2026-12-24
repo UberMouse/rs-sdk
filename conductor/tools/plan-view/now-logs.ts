@@ -19,12 +19,11 @@ import {
 } from '../../lib/now/now';
 import type { PaceInput } from '../../lib/leg-pace';
 import { loadPace } from '../../lib/leg-pace-logs';
-import { PLAN_LOG } from '../../lib/run-logs';
+import { type LogEvent, PLAN_LOG } from '../../lib/run-logs';
 import { BASE_TICK_MS } from '../../lib/tick-rate';
 import { errMessage } from '../../lib/util';
 import { AREAS } from '../../../wiki/world/areas';
 import { areaResolver } from '../../../wiki/world/area-resolve';
-import type { LogEvent } from '../../lib/run-watchdog';
 import { openRun, type Run } from './model';
 import { Recording } from './recording';
 import { Tail } from './store';

@@ -30,9 +30,9 @@ export const REST_POINT_TICKS = 100;
 /** More than this between two states is an outage or another client's count (the server lets a lost player go after 500): not all of it was played. */
 export const MAX_STEP_TICKS = 500;
 /** A leg that makes under a tenth of its own XP a tick so far, over this long, is said to, and no more: it still gains. */
-export const SLOW_TICKS = 10_000;
+const SLOW_TICKS = 10_000;
 /** How often a stretch without a gain is said. */
-export const SAY_EVERY_TICKS = 1000;
+const SAY_EVERY_TICKS = 1000;
 /** The code of a task run, a plan and a route's leg that ended for want of a gain. */
 export const NO_GAIN_CODE = 'no-gain';
 
@@ -61,7 +61,7 @@ const DOSES = /^(.*)\((\d+)\)$/;
 /** `Slice of cake`, `2/3 cake`, `1/2 meat pizza`, `Half a meat pie`. */
 const PIECE = /^(slice of |half an? |\d\/\d ?)/i;
 
-export type Gain = 'xp' | 'quest' | 'journal' | 'item';
+type Gain = 'xp' | 'quest' | 'journal' | 'item';
 
 export class GainWatch {
     /** Game ticks since the last gain, over the states seen; a client that counts from 0 again goes on from where it was. */

@@ -1,7 +1,7 @@
 // A leg's first phases from a given account, as a run would pick them: each one's preflight, and what bank, unequip and
 // equip phases move. Shared by the tests that start the Iron Man route's legs.
 import { type Able, type Fill, type Intent, isIntent, pattern, toFill, toTake } from '../lib/intents';
-import { routeView } from '../lib/route';
+import { routeView } from '../lib/route-view';
 import type { PlanDef, PlanView, Phase } from '../lib/plan';
 import type { BotWorldState } from '../../sdk/types';
 import { countOf } from './stock';

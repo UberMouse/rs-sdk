@@ -5,7 +5,8 @@ import type { BotWorldState } from '../../sdk/types';
 import { REPO_ROOT } from '../lib/env';
 import { definePlan, phase, type PlanResult } from '../lib/plan';
 import wait from '../tasks/wait';
-import { defineRoute, type LegRun, runRoute } from '../lib/route';
+import { defineRoute } from '../lib/route';
+import { type LegRun, runRoute } from '../lib/route-run';
 import { loadRoute } from '../lib/run-cli';
 import { world } from './world';
 

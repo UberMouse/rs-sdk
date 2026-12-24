@@ -115,7 +115,7 @@ export function loadResults(botName: string, root: string = REPO_ROOT): { result
     return { results: results.sort((a, b) => a.t - b.t), skipped };
 }
 
-export interface ResultFilter {
+interface ResultFilter {
     /** Only results logged at or after this time (ms since the epoch). */
     since?: number;
     /** Only this task's results; a plan's is `plan:<name>`. */

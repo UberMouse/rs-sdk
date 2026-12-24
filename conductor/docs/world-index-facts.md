@@ -1,39 +1,205 @@
-# World index phase 4 (combat): survey
+# World index: facts the model rests on
 
-Read-only research at main 3be5b410a. Paths: `S/` = `server/content/scripts/`, `E/` = `server/engine/src/`,
-`W/` = `wiki/world/`. Every line number was read from the file. NPC configs for the seed monsters are all in
-`S/_unpack/225/all.npc` (chicken :1025, mossgiant :2870, giant :2968, green_dragon :5430).
+Read from the engine and content scripts when the rate model was built (2026-10). `wiki/world` cites them as "survey §n".
+Where code and this page differ, the code and its script citations win.
 
-## 0. Headlines
+## Phase 3b survey
 
-- The combat formulas are short and fully scripted. There are three of them: effective level =
-  `level*prayer/100 + 8 + style`; roll = `eff * (bonus + 64)`; max hit = `(eff_str * (str_bonus + 64) + 320) / 640`.
-  A hit lands when `randominc(A) > randominc(D)`. The exact chance in closed form is
-  `A > D ? 1 - (D+2)/(2(A+1)) : A/(2(D+1))`. NPCs use the same formulas with a fixed +9 (controlled style plus 8)
-  and no prayer.
-- **The melee XP per kill does not depend on accuracy.** Damage is capped at the NPC's remaining HP, so a kill pays
-  exactly 4 XP per HP to the trained skill, and about 1.33 per HP (truncated on each hit) to Hitpoints. Accuracy and
-  max hit only set the ticks per kill.
-- **A combat "action" fits the ActionModel contract if a kill counts as a success.** `ticksPerAttempt` is the
-  expected number of swings times the attack interval, and `success` is 1. `deplete` is `{chance: 1, respawnTicks}`
-  and `features` is the number of spawns, so the existing `resourceCap` gives the respawn cap unchanged. The new
-  parts are damage taken per success, a policy for loot and bones, and gear in the Profile.
-- **The "melee model within ~10%" in the roadmap is not committed code.** It came from a research session on
-  2026-10-16 (commit 2aa0aca8c only touched `conductor/roadmap.md` and `wiki/skills/attack.md`). No model, script
-  or run note in the repo holds it. Phase 4 starts from the scripts.
-- **The world index has gaps for combat:**
-    - `npc` sites have no `nearest` bank, because `W/distance.ts:72-85` SINKS has no `npc`.
-    - NPC sites cluster at radius 6 (`W/place.ts:39`). This splits the Edgeville hill giants into 3 sites (2+1+9) and
-      the green dragons into 5 one-dragon sites.
-    - Drop tables are imperative rs2 (`if ($random < N) obj_add(...)` chains), not dbrows, so they need a parser.
-- **A first-cut check on damage taken does not match the measured food use.** The formulas give about 1,080
-  HP/h from hill giants at Defence 40 with no armour. The roadmap's 28-55 fish/h is about 250-500 HP/h. Either the
-  bot wore armour, or something reduces how often the NPCs swing. Calibrate this before trusting the food numbers
-  (section 7).
+### 0. Engine timing rules every family below rests on
 
-## 1. Facts
+| Fact                                                                 | Value                                                                                                                                                                                              | Source                                                                                 |
+| -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `p_delay(n)` at tick T                                               | player delayed until T+1+n; the script resumes at T+1+n                                                                                                                                            | `engine/engine/script/handlers/PlayerOps.ts:376-380`, `engine/engine/World.ts:776,779` |
+| A click while delayed                                                | refused (packets are read before the delay clears), so the next op after `p_delay(n)` runs at T+2+n (`clickTicks(n)` in `families/common.ts`)                                                      | `OpLocHandler.ts:14`, `OpHeldTHandler.ts:16`, `OpHeldUHandler.ts:16`                   |
+| `p_arrivedelay`                                                      | 1 tick, only when the player moved this tick                                                                                                                                                       | `PlayerOps.ts:359-367`                                                                 |
+| `weakqueue(d)`                                                       | queued from a click/dialog (before the tick's queue pass) runs at T+d; queued from inside a queue script runs at T+1+d at the earliest (the LinkList cursor is saved before the new tail is added) | `engine/engine/entity/Player.ts:966-976`, `engine/datastruct/LinkList.ts:97-111`       |
+| A weak-queue batch (smelt, spin, cut, pottery) ends on any new click | `clearPendingAction` -> `closeModal` -> `weakQueue.clear()`; closing a level-up chat box does the same                                                                                             | `Player.ts:810-813, 1020-1023`                                                         |
+| Eating costs no ticks of its own                                     | `player_consume_item` has no `p_delay`; it adds 3 to `%action_delay` (matters to skills that read it: pickpocket, firemaking, smelting; not agility)                                               | `scripts/player/scripts/consumption/consume.rs2:115-131`                               |
+| Ops per tick                                                         | `USER_EVENTS_PER_TICK` (5) USER_EVENT packets; OpHeld/OpHeldU/OpHeldT are USER_EVENT                                                                                                               | `engine/network/game/client/model/OpHeldU.ts:5`, `wiki/world/model/server.ts:90`       |
+| A forced walk (`~forcemove`, `~agility_force_move`, `~forcewalk`)    | one tile per `p_delay(0)`: n tiles = n ticks (Chebyshev, diagonal steps)                                                                                                                           | `scripts/skill_agility/scripts/agility.rs2:18-43, 47-91`                               |
+| `~agility_exactmove(..., md, ...)`                                   | `p_delay(md)`: md+1 ticks                                                                                                                                                                          | `agility.rs2:94-100`                                                                   |
 
-### 1.1 Player hit roll and hit chance
+### 1. Facts per activity
+
+#### 1a. Superheat Item (Magic + Smithing)
+
+| Fact                                       | Value                                                                                                                                                       | Source                                                                                                                                                |
+| ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Trigger                                    | `[opheldt,magic:superheat_item]`, cast on an inventory item                                                                                                 | `scripts/skill_magic/scripts/spells/superheat.rs2:1`                                                                                                  |
+| Cadence                                    | one cast per click, `p_delay(1)` -> 3 ticks a cast (`clickTicks(1)`); OpHeldT refused while delayed. Measured 26 ore in 78 ticks (roadmap Smithing row, w2) | `superheat.rs2:67`, `OpHeldTHandler.ts:16`                                                                                                            |
+| No auto-repeat, no fail roll               | one ore per click; no failure branch                                                                                                                        | `superheat.rs2:3-67`                                                                                                                                  |
+| Magic level                                | 43                                                                                                                                                          | `scripts/skill_magic/configs/magic_spells.dbrow:181-187` (`levelrequired,43`)                                                                         |
+| Runes                                      | 1 nature + 4 fire; a worn staff whose `magic_staff_table` row names the rune zeroes it (staff of fire, fire battlestaff, mystic fire, lava)                 | `magic_spells.dbrow:186`, `scripts/skill_magic/scripts/magic.rs2:53-88, 90-106`, `scripts/skill_magic/configs/magic_staff.dbrow` (`magic_staff_fire`) |
+| Magic XP                                   | 530 tenths a cast (1,325 game XP)                                                                                                                           | `magic_spells.dbrow:187`, `magic.rs2:108-109`                                                                                                         |
+| Smithing XP                                | the bar's smelting struct `productexp` (iron 125 tenths = 312.5 game XP); gold x2.5 with goldsmith gauntlets                                                | `superheat.rs2:56-60`, `scripts/skill_smithing/configs/smelting/smelting.struct:17-27`                                                                |
+| Smithing level                             | the bar's `levelrequired` (iron 15)                                                                                                                         | `superheat.rs2:37-40`, `smelting.struct:24`                                                                                                           |
+| Iron with 2+ coal and Smithing 30 -> steel | so the floor must assume no coal carried                                                                                                                    | `superheat.rs2:27-30`                                                                                                                                 |
+| Iron never fails (no 50% roll)             | unlike the furnace                                                                                                                                          | compare `smelting.rs2:198-209`                                                                                                                        |
+| Must close the bank first                  | the cast targets the inventory com, which the bank modal hides                                                                                              | `OpHeldTHandler.ts:30-37`                                                                                                                             |
+
+#### 1b. Smelting (furnace)
+
+| Fact                     | Value                                                                                                                                                                                                                                | Source                                                             |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------ |
+| Triggers                 | `oploc2` -> smelting chat menu (Make 1/5/10/X per bar); `oplocu` ore on furnace -> one bar                                                                                                                                           | `scripts/skill_smithing/scripts/smelting/smelting.rs2:1-29, 31-98` |
+| Cadence (menu)           | the button at T queues `smelting_ore` with delay 4: first bar at T+4; each later bar: `%action_delay = clock+1`, `start_smelt_ore` (delay 0, next tick), then `smelting_ore` 3 later from inside the queue: **5 ticks a bar** steady | `smelting.rs2:137-144, 146-165, 167-188, 225-228`                  |
+| Cadence (ore on furnace) | `p_arrivedelay`, weakqueue delay 2: one bar, 3 ticks                                                                                                                                                                                 | `smelting.rs2:100-115`                                             |
+| Iron fail                | `randominc(1) = 1` -> fail, 50%, unless a Ring of forging is worn on a members world; a fail costs the same ticks and the ore                                                                                                        | `smelting.rs2:198-209`                                             |
+| XP / level               | struct `productexp`/`levelrequired`: bronze 62/1, iron 125/15, steel 175/30 (2 coal), mithril 300/50 (4 coal), adamant 375/70 (6), rune 500/85 (8)                                                                                   | `smelting.struct:1-114`                                            |
+| Interrupts               | any click ends the batch (weak queue)                                                                                                                                                                                                | section 0                                                          |
+
+#### 1c. Anvil smithing
+
+| Fact    | Value                                                                                                                                          | Source                                                                                            |
+| ------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| Trigger | bar used on an anvil opens the interface; buttons make 1, 5 or 10 (no Make-X)                                                                  | `scripts/skill_smithing/scripts/smithing/smithing.rs2:1-36, 39-76, 86-211`                        |
+| Cadence | per item `p_delay(1)` then `p_delay(2)`: **5 ticks an item**, the player delayed throughout; next click accepted one tick after the last delay | `smithing.rs2:271-301` (272, 286)                                                                 |
+| XP      | `bar_amount x xpperbar`: iron 250 tenths/bar -> platebody (5 bars) 1,250 tenths = 3,125 game XP, kiteshield (3 bars) 750                       | `smithing.rs2:282-283`, `scripts/skill_smithing/configs/smithing/smithing.struct:12-16`           |
+| Levels  | iron platebody 33, iron kiteshield 27 (the bar's own 15 to open the interface)                                                                 | `scripts/skill_smithing/configs/smithing/smithing.dbrow:804-813, 1068-1077`, `smithing.rs2:93-99` |
+| Tool    | a hammer in the inventory                                                                                                                      | `smithing.rs2:100-104`                                                                            |
+
+#### 1d. Agility courses
+
+Each obstacle's own ticks below are summed from its script's delays (section 0 rules); the walk between obstacles is
+run ticks over the reach graph; every obstacle adds 1 tick for the refused click when its last delay ends. Lap
+progress is a varp: an obstacle counts only if it is the next (`progress + 1 >= n`), and the bonus is paid when the
+last one completes. World.json already holds most obstacles as `scripted` crossings with landings, rolls, fail ticks,
+fail landing and the run ticks back (`roll.fail.back`).
+
+**Wilderness course** (`scripts/skill_agility/scripts/wilderness_course.rs2`; locs in map `m46_61`)
+
+| #     | Obstacle (loc, tile)                                                                   | Own ticks (success)                                                               | XP tenths    | Roll / fail                               | Fail damage                                                             | Source                                     |
+| ----- | -------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- | ------------ | ----------------------------------------- | ----------------------------------------------------------------------- | ------------------------------------------ |
+| 1     | Pipe `obstical_pipe2` (3004,3938), from (3004,3937)                                    | 11 (`p_delay(0)` + exactmove md3 + 2x `p_delay(0)` + exactmove md3); 11-tick lock | 125          | none; Agility 49                          | -                                                                       | `:48-77` (lock :66, xp :76)                |
+| 2     | Rope swing `obstical_ropeswing2` (3005,3952), start (3005,3953)                        | 2 (+distance to start if not on it)                                               | 200          | `stat_random(200,250)`                    | `floor(HP*15/100)+1`, telejump into the pit (3004,10357), climb out     | `:79-103` (roll :89, fail :90, xp :102)    |
+| 3     | Stepping stones `wilderness_stepping_stone` (3001,3960)                                | 12 (arrivedelay + 5 jumps md1 + 1 md0)                                            | 200          | `stat_random(180,250)` after the 3rd jump | `floor(HP*216/1000)+1`, `agility_delay_fail` 3 ticks, lands (3002,3963) | `:105-127` (roll :114, fail :115, xp :125) |
+| 4     | Log `wilderness_log_balance1` (3001,3945)                                              | 9 (arrivedelay + 4 + 3 + 1 tiles)                                                 | 200          | `stat_random(200,250)`                    | `floor(HP*15/100)+1`, into the spike pit (2998,10346)                   | `:129-149` (roll :136, fail :137, xp :148) |
+| 5     | Rocks `wilderness_rocks` (2993-2995,3936)                                              | 5 (arrivedelay + 1 + 3 tiles), lands (2993,3933)                                  | 0            | none                                      | -                                                                       | `:151-158`                                 |
+| lap   | bonus when progress reaches 5                                                          | -                                                                                 | 4,989        | -                                         | -                                                                       | `:170-178` (:176)                          |
+| entry | Ridge gate `loc_2309` (2998,3917) north / gates `loc_2307/2308` (2997-2998,3931) south | ~15-16                                                                            | 150 each way | `stat_random(200,250)`; Agility 52 north  | wolf pit, no damage                                                     | `:1-20, 22-46`                             |
+
+- Lap XP 5,714 tenths = **14,285 game XP**; the measured lap (15,035 XP, 115 ticks: "gate 20, door 16, pipe 16+2,
+  rope 6, stones 16+1, log 17+2, rocks 11 + level-up 3; ~13 idle", roadmap Agility row) also crosses the ridge both
+  ways each lap (+300 tenths). **The ridge is not part of the lap**: the rocks landing (2993,3933) runs to the pipe
+  start (3004,3937) in 6 ticks with no requirement (wayFinder). Walks between obstacles: rocks->pipe 6, pipe->rope 2,
+  rope->stones 2, stones->log 8, log->rocks 4 (wayFinder; tile choices approximate).
+- Rough floor at Agility 99, no fails: 39 obstacle ticks + 5 click ticks + 22 run ticks = **~66 ticks/lap, ~1.95M
+  XP/h**; at 52 with fails (p 0.883 / 0.848 / 0.883, fail ticks + way back) ~77 ticks, ~1.67M/h. Measured
+  1.00-1.16M/h, so a ~40% tick-perfect lever (drop the ridge, ~13 idle ticks).
+- Course -> Edgeville bank (3094,3492): 260 run ticks, requires `skill:agility:52` (out through the ridge).
+- Hazards outside the scripts: skeletons (lvl 22) hit 2-8 HP a lap at the rocks/log (roadmap); Wilderness level
+  ~50-55; aggression is phase 4.
+
+**Gnome Stronghold course** (`scripts/skill_agility/scripts/gnome_course.rs2`; map `m38_53`; no level, no fails)
+
+| #   | Obstacle                                                   | Own ticks                                                                                         | XP tenths | Source     |
+| --- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------- | --------- | ---------- |
+| 1   | Log `gnome_log_balance1` (2474,3435), forcemove 7          | 8                                                                                                 | 75        | `:1-8`     |
+| 2   | Net `obstical_net2` x3 (2471/2473/2475,3425) -> L1         | 2                                                                                                 | 75        | `:10-19`   |
+| 3   | Branch `gnome_tree_branch_1` L1 (2473,3422) -> L2          | 2                                                                                                 | 50        | `:21-27`   |
+| 4   | Rope `balancing_rope` L2 (2478,3420), forcemove 6          | 7                                                                                                 | 75        | `:29-35`   |
+| 5   | Tree `climbing_tree`/`climbing_tree2` L2 -> (2487,3420) L0 | 2                                                                                                 | 50        | `:37-45`   |
+| 6   | Net `obstical_net3` x3 (2483/2485/2487,3426)               | 2                                                                                                 | 75        | `:47-56`   |
+| 7   | Pipe `loc_154` / `gnome_obstacle_pipe` (2484/2487,3431)    | ~16 (forcewalk2 to start, exactmove md3, `p_delay(2)`, `p_delay(0)`, exactmove md3); 12-tick lock | 75        | `:58-96`   |
+| lap | bonus at 7                                                 | -                                                                                                 | 390       | `:103-110` |
+
+- Lap XP 865 tenths = **2,162.5 game XP**; rough floor ~60 ticks -> ~320k/h. Measured lap-only ~254k (roadmap),
+  whole plan runs 106k (gnome-agility, incl. travel from Varrock) and 130k (agility-52).
+
+**Barbarian Outpost course** (not in a plan; measured 404k/h on w4): rope swing (200,280) 200, log (180,260) 125,
+net 75, ledge (200,280) 200, crumbling walls 125 each, pipe 100 (Agility 35 one way), lap bonus 420 at progress 5.
+`scripts/skill_agility/scripts/barbarian_course.rs2:5-156`. Measured clean lap 74-76 ticks / 3,487 XP.
+
+**What world.json already has** (`crossings`, `gates`): every Gnome obstacle as a `scripted` crossing with its
+landing; Wilderness stones and log with `roll` (low/high, fail ticks 10/8, fail landing, damage 22/15 = the most, at
+HP 99, back 2/27); rocks; ridge gates. **Missing**: the Wilderness pipe is only a `gate` (Agility 49), with no landing;
+the rope swing `obstical_ropeswing2` is absent. No crossing records its success ticks (distance.ts prices every
+`scripted` crossing at `CROSSING_TICKS.scripted` = 2). Courses are areas (`wiki/world/areas.ts:198, 414, 925`) but
+not a site kind.
+
+#### 1e. Runecraft (earth) and the essence mine
+
+| Fact              | Value                                                                                                                                                                                                                                                                                         | Source                                                                                                                                                                        |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Entry             | talisman used on the ruins (`oplocu,_rc_ruins`): `p_delay(1)`, telejump to `enter_coord` (2 ticks + click). **No tiara in this revision** (no script mentions one)                                                                                                                            | `scripts/skill_runecraft/scripts/runecraft.rs2:19-45`                                                                                                                         |
+| Craft             | `oploc1` / `oplocu` on the altar: all essence at once, `p_delay(3)` (5 ticks incl. the next click)                                                                                                                                                                                            | `runecraft.rs2:11-17, 48-99`                                                                                                                                                  |
+| Runes per essence | `level / multiplier + 1` (integer): earth multiplier 26 -> 1 at 9-25, 2 at 26-51, 3 at 52-77, 4 at 78-99                                                                                                                                                                                      | `runecraft.rs2:80-84`, `scripts/skill_runecraft/configs/runecraft.dbrow:43-55`                                                                                                |
+| XP                | per essence, not per rune: earth 65 tenths (162.5 game XP)                                                                                                                                                                                                                                    | `runecraft.rs2:95`, `runecraft.dbrow:48`                                                                                                                                      |
+| Level             | earth 9 (air 1, mind 2, water 5, fire 14, body 20 ...)                                                                                                                                                                                                                                        | `runecraft.dbrow:5-80`                                                                                                                                                        |
+| Exit              | temple portal `_rc_exit_portal`, no delay, telejump to `exit_coord` (earth (3303,3477))                                                                                                                                                                                                       | `runecraft.rs2:1-9`, `runecraft.dbrow:55`                                                                                                                                     |
+| Earth sites       | ruins `rc-ruins:misthalin:0` (3305,3473); altar `rc-altar:earth-altar:0` (2657,4840), requires `carry Earth talisman`                                                                                                                                                                         | `wiki/services/rc-ruins.md`, `wiki/services/rc-altar.md`                                                                                                                      |
+| Mine entry        | Aubury `opnpc4` (Teleport): `p_delay(4)` then a uniformly random landing of the 22 in `essence_mine_teleports`, `map_findsquare` radius 1; needs Rune Mysteries                                                                                                                               | `scripts/areas/area_varrock/scripts/aubury.rs2:32-33`, `scripts/skill_runecraft/scripts/essence_mine.rs2:1-25`, `scripts/skill_runecraft/configs/essence_mine_teleports.enum` |
+| Mine exit         | portal `p_delay(1)`, back to the wizard you came from (Aubury (3253,3401))                                                                                                                                                                                                                    | `essence_mine.rs2:28-41`, `scripts/skill_runecraft/configs/runecraft.constant:15`                                                                                             |
+| Mining essence    | never fails or depletes; one per pickaxe `mining_rate` + 1 ticks (adamant 3 -> 4 ticks, rune 2 -> 3)                                                                                                                                                                                          | `wiki/world/model/families/mining.ts:83-90`, `scripts/skill_mining/configs/pickaxes.obj:128,198`                                                                              |
+| Load              | talisman 1 slot + runes 1 slot (they stack and are never banked) -> 26 essence with the pickaxe wielded (measured "10 trips of 26")                                                                                                                                                           | roadmap Runecraft row                                                                                                                                                         |
+| Run ticks         | altar exit (3303,3477) -> Aubury 44; Aubury -> earth ruins 42 (wayFinder)                                                                                                                                                                                                                     |                                                                                                                                                                               |
+| Pricing gap       | world.json prices the Aubury teleport at `CROSSING_TICKS.teleport` 3 (the script is `p_delay(4)`, 5-6 ticks) and each random landing at its worst spread (26-32 ticks): legs over it overstate travel by ~20 ticks a trip, enough to push a runecraft floor **below** the measured 139-153k/h | `wiki/world/distance.ts:13-19, 108-116`, world.json `crossings` (aubury op4)                                                                                                  |
+
+Rough floor at RC 55, adamant pickaxe: mine 26x4 = 104, rock->portal ~10, portal 2, Aubury->ruins 42, ruins 2,
+temple walk ~5, craft 5, exit + Aubury walk 44, teleport ~6, landing->rock ~10 (mean) -> ~230 ticks/trip, 4,225 XP
+-> **~165k/h** (measured trip ~252 ticks, 139-153k/h).
+
+#### 1f. Flax picking and spinning (Crafting)
+
+| Fact                 | Value                                                                                                                                               | Source                                                                                                           |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Pick                 | `oploc2,flax`: `p_delay(0)` -> 2 ticks a flax (`clickTicks(0)`), one per click, no auto-repeat, no XP                                               | `scripts/general_use/scripts/pickables.rs2:54-74` (66)                                                           |
+| Deplete              | `random(16) < 3` after a pick (3/16), `loc_del(10)`: gone 10 ticks (not player-count scaled)                                                        | `pickables.rs2:71-73`                                                                                            |
+| Field                | Seers' flax field (2732-2755, 3433-3456) is an area (`wiki/world/areas.ts:282`); **flax is not a feature kind** (no site, no nearest bank)          | `wiki/world/types.ts:21-44`, `classify.ts:41-54`                                                                 |
+| Spin (menu)          | `oploc2` Spin: `skill_multi2_header` (Make 1/5/10/X), weakqueue 3, then 2 from inside the queue: **3 ticks a string**, first at +3 after the dialog | `scripts/skill_crafting/scripts/spinning/spinning.rs2:36-110`, `scripts/interface_chat/scripts/chat.rs2:769-796` |
+| Spin (flax on wheel) | one string, `p_delay(2)`: 4 ticks a click                                                                                                           | `spinning.rs2:1-34, 113-134`                                                                                     |
+| XP / level           | flax -> bow string 150 tenths (375 game XP), Crafting 10, members                                                                                   | `scripts/skill_crafting/configs/spinning/spinning.struct:1-7`, `spinning.rs2:11-16`                              |
+| Seers wheel          | `spinning-wheel:seers-village:0` (2711,3471) L1, bank 17 ticks                                                                                      | `wiki/services/spinning-wheel.md`                                                                                |
+| Run ticks            | flax centre -> wheel 22, wheel -> Seers bank 17, bank -> flax 28 (wayFinder)                                                                        |                                                                                                                  |
+| Measured loop        | per 28 flax: spin ~132 (47%), pick ~122 (43%), bank ~30                                                                                             | roadmap Crafting row                                                                                             |
+
+Rough floor: pick 28x2 = 56 + re-targets, spin 2+3+27x3 = 86, legs 67 -> ~215 ticks/28 strings, 10,500 XP ->
+**~440k/h** (measured 290-322k).
+
+#### 1g. Pottery (Crafting)
+
+| Fact              | Value                                                                                                                                                               | Source                                                          |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| Soft clay         | clay used on a water container: `p_delay(1)`, 3 ticks; the container returns empty                                                                                  | `scripts/skill_crafting/scripts/pottery/pottery.rs2:1-6, 44-57` |
+| Wheel             | Make-X menu, 3 ticks an item (`%action_delay` +2 and weakqueue)                                                                                                     | `pottery.rs2:59-101`                                            |
+| Oven (menu)       | 7 ticks an item (`process_fire_pottery` next tick, `fire_pottery` 5 later); `stat_random(crafting, 180, 800)`, p = 1 from about Crafting 12; a crack loses the item | `pottery.rs2:103-153`                                           |
+| XP (shape / fire) | pot 63/63 (lvl 1), pie dish 150/100 (7), bowl 180/150 (8) tenths                                                                                                    | `scripts/skill_crafting/configs/pottery/pottery.struct`         |
+| Sites             | Barbarian Village wheel (3087,3410) and oven (3084,3407); water sources; clay rocks                                                                                 | `wiki/services/pottery-wheel.md`, `pottery-oven.md`             |
+
+Five stops (clay, water, wheel, oven, bank) with containers that cycle; the plan ends at Crafting 30 and the account
+is 70. Recommend leaving it out of 3b.
+
+#### 1h. Fletching
+
+| Fact                  | Value                                                                                                                                                         | Source                                                                              |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| Cut                   | knife on logs (`opheldu,_category_22`) -> Make 1/5/10/X menu; first item 2 ticks after the dialog, then **3 ticks a log** (weakqueue 2 from inside the queue) | `scripts/skill_fletching/scripts/cut_logs.rs2:1-104` (80-104)                       |
+| Arrow shafts          | `shafts` per log (normal logs 15), XP `shafts x 5` tenths (75 = 187.5 game XP a log), level 1; shafts stack                                                   | `cut_logs.rs2:56-72`, `scripts/skill_fletching/configs/cut_logs/cut_logs.dbrow:1-7` |
+| Willow longbow (u)    | level 40, 415 tenths                                                                                                                                          | `cut_logs.dbrow:15-20`                                                              |
+| String                | unstrung bow + bow string (`opheldu`): one bow per use, **no delay**: up to `USER_EVENTS_PER_TICK` (5) a tick                                                 | `scripts/skill_fletching/scripts/bows.rs2:1-42`                                     |
+| Willow longbow string | level 40, 415 tenths                                                                                                                                          | `scripts/skill_fletching/configs/stringing/bows.dbrow:36-41`                        |
+| Per willow longbow    | 830 tenths = 2,075 game XP                                                                                                                                    |                                                                                     |
+| Tools / supplies      | knife (1 slot); bow strings withdrawn at the bank, a slot each                                                                                                | plan `willow-longbows`                                                              |
+| Seers willows         | -> Seers bank 16 run ticks (wayFinder)                                                                                                                        |                                                                                     |
+
+Rough floor willow-longbows at WC/Fletching ~60: 13 logs chopped (~9 ticks/log measured) ~117, cut 2+12x3 = 38,
+string 3, legs 32 -> ~190 ticks/13 bows -> **~1.28M Fletching/h** (measured 971k).
+
+#### 1i. Firemaking
+
+| Fact                 | Value                                                                                                                                                                                                                        | Source                                                            |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| Light from inventory | tinderbox on logs: drops the log, `%action_delay` +3, then a `stat_random(firemaking, 64, 512)` roll every 4 ticks (`p_opobj(4)` re-runs); p = 1 from Firemaking 43 (64·56/98 + 512·42/98 + 1 = 36 + 219 + 1 = 256, floored) | `scripts/skill_firemaking/scripts/firemaking.rs2:13-28, 79-117`   |
+| Cadence              | first log 3 ticks, then **4 ticks a log** (the next log's click lands while `%action_delay` is ahead)                                                                                                                        | `firemaking.rs2:98-115`                                           |
+| After a fire         | pushed west, else east, south, north (`p_delay(0)`); a fire lasts 100+random(100) ticks, so a line burns westward and needs clear tiles                                                                                      | `firemaking.rs2:119-131, 145-174`                                 |
+| XP / level           | logs 400 tenths (1,000 game XP), level 1; willow 900 (2,250), level 30                                                                                                                                                       | `scripts/skill_firemaking/configs/firemaking.obj:88-105, 165-182` |
+| No processor site    | any open tile outside bank zones                                                                                                                                                                                             | `firemaking.rs2:133-143`                                          |
+
+## Phase 4 survey (combat)
+
+### 1. Facts
+
+#### 1.1 Player hit roll and hit chance
 
 | Fact                              | Value                                                                                        | file:line                                                                          |
 | --------------------------------- | -------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
@@ -52,7 +218,7 @@ Read-only research at main 3be5b410a. Paths: `S/` = `server/content/scripts/`, `
 | Weapon's damage type and style    | weapon `category` -> `combat_style_table` dbrow, indexed by `%com_mode`                      | `combat.rs2:15-47`; `player_combat_stat.rs2` (`%com_mode` clamp, damagetype/style) |
 | Special cases                     | crystalshard necklace on undead x7/6 roll; tbwt_beast; 6 dagannoth types take only one style | `player_combat.rs2:56-64`; `npc_combat.rs2:401-437`                                |
 
-### 1.2 Max hit
+#### 1.2 Max hit
 
 | Fact                           | Value                                                                                                                                      | file:line                                                                                                            |
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- |
@@ -65,7 +231,7 @@ Read-only research at main 3be5b410a. Paths: `S/` = `server/content/scripts/`, `
 | Spell max hit                  | dbrow `maxhit` (Fire Blast 16, Wind Wave 17); +3 on bolt spells with chaos gauntlets                                                       | `S/skill_combat/configs/magic/magic_combat_spells.dbrow:210-219`; `S/skill_combat/scripts/pvp/pvp_magic.rs2:242-248` |
 | Melee and ranged special cases | garlic +1 vs Count Draynor; silverlight or holy water x1.6 on demons; holy water 0 on non-demons                                           | `player_melee.rs2:22-30`; `player_ranged.rs2:37-50`                                                                  |
 
-### 1.3 Effective-level terms
+#### 1.3 Effective-level terms
 
 | Fact                                  | Value                                                                                                                               | file:line                                                                                               |
 | ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
@@ -84,7 +250,7 @@ Read-only research at main 3be5b410a. Paths: `S/` = `server/content/scripts/`, `
 | HP regen                              | 1 HP per 100 ticks                                                                                                                  | `stat.rs2:59-60`; `login.rs2:38`                                                                        |
 | Void / Slayer                         | **neither exists** (no void set or slayer task in the scripts; crystalshard on undead is the only "slayer-like" multiplier)         | `player_combat.rs2:62-64`                                                                               |
 
-### 1.4 Attack speed and timing
+#### 1.4 Attack speed and timing
 
 | Fact                       | Value                                                                                                                                                                                 | file:line                                                                                |
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
@@ -104,7 +270,7 @@ Read-only research at main 3be5b410a. Paths: `S/` = `server/content/scripts/`, `
 | Ranged ammo                | 4/5 fall under the NPC (`random(^dropammo_chance=5) != 0`, tile not blocked), 1/5 destroyed                                                                                           | `player_ranged.rs2:123-134`; `S/skill_combat/configs/combat.constant:4`                  |
 | Attack range               | weapon `attackrange` param, +2 on longrange, max 10; autocast 10                                                                                                                      | `player_combat.rs2:159-170`                                                              |
 
-### 1.5 NPCs
+#### 1.5 NPCs
 
 | Fact                  | Value                                                                                                                                                                                                                                                                                                                                             | file:line                                                                         |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
@@ -139,7 +305,7 @@ Seed NPCs (`all.npc`):
 | mossgiant    | 30/30/30/60           | att 33, str 31, def 0                           | 6          | crush    | 60      | cowardly r2                            | 42       | big_bones                   |
 | green_dragon | 68/68/68/75, magic 68 | stab 20, slash 40, crush 40, magic 30, range 20 | 4          | slash    | 60      | cowardly r4 (always in the Wilderness) | 79       | dragon_bones (+ green hide) |
 
-### 1.6 Damage to the player
+#### 1.6 Damage to the player
 
 | Fact                | Value                                                                           | file:line                                                    |
 | ------------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------ |
@@ -153,7 +319,7 @@ The NPC attack roll is 27*82 = 2214 and the player's defence roll is 48*64 = 307
 which gives 0.12 HP/tick, about 1,080 HP/h at 9,000 ticks/h. At Defence 70 the figure is about 670 HP/h. Measured
 food use was "28-55 fish/h", about 250-500 HP/h (`conductor/roadmap.md:177`). Section 7 covers the gap.
 
-### 1.7 XP per damage
+#### 1.7 XP per damage
 
 The XP is `base = damage*10` in tenths, then `scale(mult,1000, scale(k,100,base))`, then `stat_advance`. Each value
 is multiplied by XP_RATE (25, `E/util/WorldConfig.ts:102`; read by `W/model/server.ts`).
@@ -174,7 +340,7 @@ is multiplied by XP_RATE (25, `E/util/WorldConfig.ts:102`; read by `W/model/serv
 So melee XP per kill is exactly `40*HP` tenths to the trained skill. HP XP per kill is the sum over hits of
 trunc(13.3*d), which is slightly under 13.3*HP. The exact expectation follows from the per-swing damage distribution.
 
-### 1.8 Loot
+#### 1.8 Loot
 
 | Fact                  | Value                                                                                                                                                                                                                         | file:line                                                                                                  |
 | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
@@ -187,7 +353,7 @@ trunc(13.3*d), which is slightly under 13.3*HP. The exact expectation follows fr
 | Value                 | obj `cost` (W/model/items.ts readItems), the same as gp/hr today                                                                                                                                                              | `W/model/items.ts:1003-1014`                                                                               |
 | Loot goes to the hero | `npc_findhero` (the most damage); irrelevant for a single bot                                                                                                                                                                 | `giant.rs2:3-5`                                                                                            |
 
-### 1.9 Multi-combat and the Wilderness
+#### 1.9 Multi-combat and the Wilderness
 
 | Fact                  | Value                                                                                                                                   | file:line                                                   |
 | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
@@ -203,7 +369,7 @@ What this means for one bot not using multi-target attacks: multi changes only t
 aggressive NPCs at once) and lets other NPCs pile in mid-kill. It never adds XP. In single-way areas at most one NPC
 attacks at a time.
 
-### 1.10 Equipment
+#### 1.10 Equipment
 
 | Fact          | Value                                                                                                                                               | file:line                                                                                                                      |
 | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
@@ -213,7 +379,7 @@ attacks at a time.
 | Staves        | `magic_staff_table` maps staff -> rune(s) it provides                                                                                               | `S/skill_magic/scripts/magic.rs2:53-88`                                                                                        |
 | Example       | rune scimitar: slash 45, str 44, attackrate default 4; mithril scimitar slash 21, str 20; magic shortbow range 69, attackrange 7                    | `scimitars.obj:175-197,135-139`; `bows.obj:315-337`                                                                            |
 
-### 1.11 Existing conductor combat knowledge
+#### 1.11 Existing conductor combat knowledge
 
 | Item                               | Where                                                                                                                                                                                                                                                                                                          | Notes                                                                                                                                                                                                             |
 | ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -227,194 +393,3 @@ attacks at a time.
 | Model claims (uncommitted)         | "model fits measured within ~10%"; moss giants +28%; rune scimitar ~2.5 h for 70->99; green dragons ~170k Prayer/h; Ranged on giants 0.75-1.4 h                                                                                                                                                                | `conductor/roadmap.md:23-25,50,177-178`; `wiki/skills/attack.md:27-29`; `wiki/skills/prayer.md:45`; `wiki/skills/ranged.md:57`                                                                                    |
 | World sites                        | giants `npc:edgeville-dungeon:5/7/8` (2+1+9, single-way); moss `npc:edgeville-dungeon:20/21` (2+2, **multiway**); green dragons `npc:wilderness:39/44/49/55/61` (1 each, Wilderness 37-38); chickens `npc:misthalin:38` (9)                                                                                    | `wiki/world.json` (jq)                                                                                                                                                                                            |
 | No `nearest` on npc sites          | SINKS has no `npc` entry                                                                                                                                                                                                                                                                                       | `W/distance.ts:72-85`                                                                                                                                                                                             |
-
-## 2. Worked example (scratch arithmetic, to size the model)
-
-Hill giant (def 26, HP 35, all defence bonuses 0) against a Mithril scimitar (slash 21, str 20, 4 ticks).
-E[swings] comes from a DP over remaining HP with P(0) = 1-p+p/(m+1) and P(k) = p/(m+1).
-
-| Profile                    | p     | max | E[swings] | ticks/kill | XP/kill (x25) | XP/h, swings only | +8 ticks/kill |
-| -------------------------- | ----- | --- | --------- | ---------- | ------------- | ----------------- | ------------- |
-| Str 62, Att 40, aggressive | 0.725 | 10  | 10.5      | 41.9       | 3,500         | 752k              | 631k          |
-| Att 54, Str 70, accurate   | 0.797 | 10  | 9.5       | 38.1       | 3,500         | 826k              | 683k          |
-
-The measured 541-619k Str at ~48-51 ticks/kill sits about 10-25% under the swings-only floor. That fits the
-roadmap's ~10% claim once the per-kill overhead is counted. Respawn never binds for one bot at 12 giants:
-12/(42+59+3) is about 0.115 kills/tick, against about 0.024 for the player.
-
-## 3. Proposed design
-
-### 3.1 What an action is
-
-One **kill** of the method's target NPC with one style. A `combat` family (kinds `['npc']`) returns an ActionModel
-built as follows:
-
-| ActionModel field          | Combat value                                                                                                                                                                               | Source                |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------- |
-| `ticksPerAttempt`          | `E[attacks to kill] x interval + retarget` (retarget = run ticks to the next spawn beyond the cooldown, 0 when it fits inside it)                                                          | 1.1-1.4               |
-| `success`                  | 1                                                                                                                                                                                          |                       |
-| `xpTenths`                 | trained skill(s) `k x HP` (40 melee and ranged, 20+20 longrange, 13.3x3 controlled), HP `E[sum trunc(13.3d)]`, Magic `casts x spell_xp + 20 x HP`, Prayer `bone_exp` when bones are buried | 1.7                   |
-| `products`                 | `death_drop` + expected drop table (parsed), at members                                                                                                                                    | 1.8                   |
-| `consumes`                 | runes per kill (casts x the spell's runes less the staff's), ammo per kill (shots x 1/5 when the fallen 4/5 are picked up, else 1)                                                         | 1.4, 1.10             |
-| `successTicks`             | death-delay overhead, if not covered by retarget                                                                                                                                           | `npc_death.rs2:15,23` |
-| **new** `damagePerSuccess` | E[NPC hits during the kill] x P(npc hit) x max/2 (+ dragonfire mix for dragons)                                                                                                            | 1.5-1.6               |
-| `deplete`                  | `{chance: 1, respawnTicks: scaled respawnrate + death delay}`                                                                                                                              | 1.5                   |
-| `features`                 | spawns of the target in the method's area                                                                                                                                                  | world.json            |
-| `tools`                    | the worn weapon (wieldable, so it takes no slot)                                                                                                                                           |                       |
-
-`rate.ts resourceCap` already gives `k/(ticksPerKill + R)`, the respawn cap, unchanged.
-
-### 3.2 Cycle changes (`W/model/cycle.ts`)
-
-1. **Damage per success.** Food per success = `(damagePerSuccess + failDamage x fails/success) / heal`, with
-   HP regen at 1/100 ticks subtracted (optional). Eat ticks = `EAT_DELAY` per food (the eat adds to `%action_delay`,
-   consume.rs2:129-131). There is no p/p^2 window as in pickpocket: a combat eat always lands inside a cooldown.
-2. **Loot policy, so food and loot can share a trip.** Today `cycle.ts:221-223` refuses food with a
-   non-stackable product. A combat method needs a `keep` policy: stackables kept (coins, runes); bones `bury` (an
-   in-place process step: 1 tick + a re-click, Prayer XP) or `bank` or `leave`; other non-stackables `leave` (or a
-   list). A left product drops out of gp/hr. Food fills the free slots, and the trip ends when the food runs out
-   (the existing food branch).
-3. **Supplies.** Runes and arrows are stackable supplies (one slot each), which already fits `consumes`.
-
-### 3.3 Profile
-
-The Profile gains:
-
-- `worn: Partial<Record<WearPos, string>>`. Bonuses are summed from obj params, with the weapon's attackrate,
-  category and attackrange.
-- `style` is **not** in the Profile. It is chosen per queried skill (see 3.4).
-- `prayers?: { attack?: 105|110|115; strength?; defence? }` and `boosts?: Partial<Record<Skill, number>>` (current
-  minus base), both default none. The levels stay current levels, as today.
-- `combatLevel` is derived from the levels (combat_level.rs2) and used for aggression.
-- A wield-level check (levelrequire scripts) raises a ProfileError when a worn item needs more than the profile has.
-
-### 3.4 Methods, query and pages
-
-- `MethodDef` gains `gear` (a worn set, like `food` today), `params: { npc, spell?, ammo? }` and an `area`
-  (a radius around `at`) that collects the target's spawns across sites. The giants span 3 sites and the dragons 5.
-  `sink` stays `bank` (food restock). `loot` is the keep policy.
-- **Style is picked by the skill being ranked.**
-    - `bestMethods('strength')` rates each melee method on aggressive.
-    - `'attack'` rates it on accurate and `'defence'` on defensive. A shared-XP method could also be ranked on
-      controlled.
-    - `'ranged'` rates bow methods on rapid, and `'magic'` rates spell methods.
-    - `'hitpoints'` takes the best of a method's styles.
-    - `'prayer'` rates methods that bury.
-    - `ResolvedMethod.skill` and `levels` then come from the styles the gear allows, not from `Family.skills[0]`.
-      `trains()` reads `levels`, so it needs no change.
-- **Hazard gains** `aggressive` (the target or another hunting config at the site, at the profile's combat level:
-  `huntmode` set, `huntrange > 0`, `combat <= vislevel*2` or Wilderness), plus `maxHit` (the largest NPC max hit at
-  the site). `bestMethods` options: `aggressive?: false`, `maxWilderness`, and `multiway` (as today).
-- **Pages.** `wiki/training/{attack,strength,defence,hitpoints,ranged,magic,prayer}.md` have the same table shape, a
-  level column per trained skill, every other skill at the same level (profileAt), the method's gear, and Food/hr in
-  Supplies. A gear-tier note goes in the row's details. One extra column: **kills/hr**.
-- **Measured.** `Measured.tool` becomes `worn?: string[]`. `conductor/lib/methods.ts runStart` already reads the
-  held items (inventory and equipment), so it can record worn gear and combat levels.
-
-### 3.5 What stays out of the floor (proposed)
-
-Cannon, multi-target spells and specials, PvP, poison (weapon poison 1/4 is small), and NPC overrides other than
-dragons. An NPC with an `ai_opplayer2` override not modelled gets a ModelError naming the script, until it is
-modelled.
-
-## 4. Decisions for the user
-
-1. **Styles in scope.** Melee only first (Att/Str/Def/HP), then Ranged and Magic? Or all three in one family from the
-   start? (Recommend: one family, built in the task order below with melee first, Ranged and Magic in task 6.)
-2. **Prayers and potions in the floor.** Boost-free floor by default, with optional Profile `prayers`/`boosts` that
-   the query can pass? Or ignore them entirely? Potion decay (1 level/100 ticks) and prayer drain would be supplies.
-   (Recommend: optional Profile fields, default off; no drain or decay model in phase 4.)
-3. **Gear.** One gear set per method record (curated, like `food`)? Or the best gear the profile holds (needs an
-   inventory of owned gear and a best-in-slot search)? (Recommend: the record names its gear; the query's Profile
-   `worn` overrides it.)
-4. **Cannon and multi-target.** Exclude both? (Recommend: yes. Multiway stays a hazard flag only.)
-5. **Drops and gp/hr.** Parse the drop-table scripts now (gp/hr and Herblore herb supply, which the roadmap flags as
-   the long pole)? Or ship bones-only first? (Recommend: parse; the 4 seed tables are regular. Unparsable tables
-   fail with a ModelError naming the script.)
-6. **Bones.** Should the floor bury in place (Prayer XP, a tick plus a re-click per bone) or leave them? Is burying a
-   method-level choice? (Recommend: a `loot` policy on the record; green dragons bury.)
-7. **Aggression in `bestMethods`.** Is it a filter only (`aggressive?: false`, like `multiway`)? Or should it add
-   modelled damage from other hunters in multi? (Recommend: filter plus a hazard field; no extra damage.)
-8. **Overhead per kill.** A geometric retarget (run ticks between spawns over the site) or a stated constant?
-   (Recommend: geometric, using the mean nearest-spawn distance in run ticks.)
-9. **Damage-model calibration.** Accept a first-cut damage/food model, flagged as unvalidated, until a worker run
-   reads hitsplats and the kill ledger? Or block the food numbers until then?
-10. **Column semantics for combat pages.** Should "every other skill at the column's level" apply, so Defence and HP
-    rise with Attack? That matches profileAt. The alternative is a fixed defence/HP floor.
-
-## 5. Seed methods
-
-| id (proposed)              | Target / where                                                                            | Gear                                         | Food / loot                       | Plans                                           | Measured figures to start from                                                                                                             | Notes                                                                                                                           |
-| -------------------------- | ----------------------------------------------------------------------------------------- | -------------------------------------------- | --------------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
-| `hill-giants-edgeville`    | `giant`, at (3113, 9840), area r12 (the 12 spawns of sites :5/:7/:8), single-way          | mithril scimitar (+ armour unknown)          | salmon/trout; bury big bones      | hill-giants, giants-att-def, magic-blast-giants | Str 541k (54->70, main, 598 s) and 619k (w3, 10 min); Att 582k (40->68); Def 635k (40->70); Magic 673k (41->66, Wind Blast + Staff of air) | re-derive each as a `stats.ts --methods` entry once the family resolves; the Magic figure has the defensive-style Defence split |
-| `moss-giants-edgeville`    | `mossgiant`, (3158, 9903)/(3165, 9879), 4 spawns, **multiway**, hunts combat <= 84        | rune or mithril scimitar                     | food; bury big bones              | none yet (the first plan failed on a path)      | none                                                                                                                                       | roadmap: +28% over hill giants at equal overhead                                                                                |
-| `green-dragons-wilderness` | `green_dragon`, 5 sites (3078-3118, 3810-3821), Wilderness 37-38, aggressive (Wilderness) | scimitar + anti-dragon shield                | food; bury dragon bones (72 each) | none                                            | none                                                                                                                                       | roadmap Prayer leg: ~170k Prayer/h modelled; dragonfire model needed                                                            |
-| `chickens-lumbridge`       | `chicken`, (3230, 3299), 9 spawns, no aggression                                          | shortbow + bronze arrows; Wind Strike; melee | none; feathers, arrows picked up  | ranged-magic-chickens                           | Ranged ~86k (13->40); early melee Att 55k, Str 83k, Def 108k                                                                               | low levels; tests the no-food branch                                                                                            |
-
-Cows (`plan-melee40`, Att 173k, Str 201k/329k) are measured, but `plan-melee40` is not a promoted plan. Add the method
-only if the user wants a low-level melee row.
-
-## 6. Proposed sdd-loop task list (primitives first)
-
-1. **Combat formulas** (`W/model/combat.ts`). Effective levels (prayer, style, +8 and +9), attack and defence
-   rolls, exact hit chance, max hits (melee, ranged, spell), the per-swing damage distribution with the HP cap,
-   E[attacks to kill] by DP, expected HP XP with per-hit truncation, combat level. Each function cites its script.
-   Tests worked by hand (the hill giant and chicken numbers above).
-2. **Game-data readers.**
-    - NPC combat records (config stats and params with combat.param and npc_combat.param defaults; attackrate,
-      damagetype, huntmode/huntrange/vislevel, respawnrate, death_drop, max_dealt, combat_xp_multiplier).
-    - Equipment: bonuses, attackrate, attackrange, category -> style table from `combat.dbrow`, wield levels parsed
-      from `S/levelrequire/scripts/*.rs2`.
-    - Spells (`magic_combat_spells.dbrow`), staves (`magic_staff_table`), bones (`bone_exp`).
-    - Tests on the seed NPCs and items.
-3. **Profile and gear.**
-    - `Profile.worn`, optional `prayers`/`boosts`, and gear bonus sums.
-    - A wield-level ProfileError.
-    - `profileOf`/`profileAt` with gear, and `measuredProfile` reading `worn`.
-    - The ripple: woodcutting and mining keep `axe`/`pickaxe` (or derive them from `worn.weapon`; decide in the spec).
-4. **Drop-table parser** (`W/sources/droptables.ts`).
-    - Parses `[ai_queue3,<npc>]` scripts: fixed `obj_add`, `random(N)` if/else-if chains, `~randomherb`,
-      `~randomjewel`, `~roll_on_drop_table` and the `drop_table` dbrows, `map_members` taken as true, tertiary
-      `trail_*` dropped.
-    - Gives the expected products per kill.
-    - An unsupported shape gives a ModelError naming file:line.
-    - Tests on giant, moss_giant, chicken, green_dragon and one dbrow table.
-5. **Cycle extensions** (`W/model/cycle.ts`, `family.ts`): `damagePerSuccess`, food with a loot policy (keep, bury
-   in place, leave), eat ticks as `EAT_DELAY` per food, and a bury step's ticks and Prayer XP. Unit tests on
-   hand-built ActionModels; the existing family tests stay green.
-6. **Combat family** (`W/model/families/combat.ts`).
-    - Melee (style from the queried skill), Ranged (rapid, ammo recovery) and Magic (5-tick casts, spell XP per cast,
-      runes less the staff).
-    - Retarget ticks from spawn geometry; deplete/features from the spawns in the area.
-    - Damage taken from the NPC's default melee AI, plus the dragon override (dragon.rs2). Other overrides get a
-      ModelError.
-    - Tests worked by hand per style on the seed NPCs.
-7. **Methods, query and world.**
-    - `MethodDef` gear, area and loot.
-    - A skill -> style resolution, so `levels`/`skill` come from the styles.
-    - npc sites get `nearest.bank` (SINKS `npc: ['bank']`), with a world.json rebuild.
-    - Hazard `aggressive`/`maxHit` and the `bestMethods({ aggressive })` option.
-    - `stats.ts --methods` and `lib/methods.ts` record worn gear and combat levels.
-    - Tests, including `plans.test.ts` links.
-8. **Pages, seeds and docs.**
-    - Combat training pages (kills/hr column, Food/hr).
-    - The four seed records with plans linked (`method:` on hill-giants, giants-att-def, magic-blast-giants,
-      ranged-magic-chickens) and the measured figures.
-    - "Phase 4 as built" in `conductor/docs/world-index.md` and the Methods section of `W/README.md`.
-
-## 7. Open questions and risks
-
-- **Damage taken against food measured.** The formulas give about 1,080 HP/h at Def 40 with no armour. Measured
-  food is about 250-500 HP/h. Before task 6, check against the kill ledger (`NpcOps.ts:96-116`) and a run's
-  hitsplats on a worker. Candidates: the bot's armour, NPC swing cadence (flinch, mode changes, `npc_check_notcombat`
-  gaps between kills), and the time between kills when no NPC is attacking.
-- **The player's first swing on arrival** happens on the op tick when `%action_delay` has passed. Walking during the
-  cooldown is free, so retarget costs only beyond the interval. This needs a unit test against a replay
-  (`conductor/tools/replay.ts`).
-- **Overkill shots at Ranged and Magic** (queued damage) waste up to one attack per kill when the projectile delay
-  exceeds the interval. Model it or bound it.
-- **198 NPC AI overrides.** Phase 4 models the default AI and dragons only. Each new target checks for an override.
-- **Site clustering.** A method area that spans sites (giants, dragons) needs its reach and legs taken from one
-  stand. Use the site that holds `at`, and count the spawns within the area.
-- **`Family.skills` is static today.** Combat needs per-params skills, which changes `resolveMethod`'s `skill` and
-  `methodSkills` (`W/model/method.ts:565,613-616`).

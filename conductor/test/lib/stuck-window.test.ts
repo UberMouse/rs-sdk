@@ -6,7 +6,7 @@ import { loadTask, taskNames } from '../../lib/catalog';
 import { DEFAULT_STUCK_AFTER_MS } from '../../lib/engine';
 import { TICK_MS } from '../../lib/util';
 import type { FailStreak } from '../../lib/streak';
-import { failStreakTicks, STUCK_MARGIN_MS, stuckWindowMs } from '../../lib/watchdog';
+import { failStreakTicks, STUCK_MARGIN_MS, stuckWindowMs } from '../../lib/stuck-window';
 import bank from '../../tasks/bank';
 import combat from '../../tasks/combat';
 import firemaking from '../../tasks/firemaking';
@@ -73,7 +73,7 @@ describe('every walking task outlasts each fail streak it has', () => {
 
 // Declaring a task's silent stretches may widen its stuck window, never narrow it. The fixture is each task's
 // stuckAfterMs (null for the engine default) as it was before `silent` existed. Regenerate it only for a
-// deliberate change: `UPDATE_STUCK_WINDOWS=1 bun test conductor/test/lib/watchdog.test.ts` rewrites it (formatted
+// deliberate change: `UPDATE_STUCK_WINDOWS=1 bun test conductor/test/lib/stuck-window.test.ts` rewrites it (formatted
 // with oxfmt) from the current defs.
 const FIXTURE = resolve(import.meta.dir, '../fixtures/stuck-windows.json');
 
