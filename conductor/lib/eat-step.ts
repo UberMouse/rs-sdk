@@ -18,18 +18,12 @@ export interface EatStepOptions<P> {
     wants: (state: BotWorldState, params: P) => boolean;
     /** The item to eat; none, and the step does nothing. */
     food: (state: BotWorldState, params: P) => InventoryItem | undefined;
-    /** Counts the eats that failed; its `ctx.streak` name is the task's own. */
+    /** Counts the eats that failed in a row; its `ctx.streak` name is the task's own. */
     streak: ReasonStreak;
     /** The run's failure at the streak's limit. */
     failText: (food: InventoryItem, failure: EatFailure) => string;
     /** Logged on each failed eat, before it is counted. */
     logFailure?: (food: InventoryItem, failure: EatFailure) => string;
-    /**
-     * By default a successful eat clears the count, so the limit means consecutive failures. `true` keeps the count
-     * across successes until the engine resets it when the step stops applying. Only agility sets it, so its limit is
-     * total failures between resets; other tasks leave it off.
-     */
-    keepOnSuccess?: boolean;
 }
 
 /** The step named `eat`. */
@@ -42,7 +36,7 @@ export function eatStep<P, M extends object = object>(opts: EatStepOptions<P>): 
             if (!food) return;
             const r = yield* eat(ctx, food);
             if (r.ok) {
-                if (!opts.keepOnSuccess) opts.streak.clear(ctx);
+                opts.streak.clear(ctx);
                 return;
             }
             if (opts.logFailure) yield* log(opts.logFailure(food, r));

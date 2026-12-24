@@ -44,7 +44,7 @@ The audit's picture was partly out of date: two of the helpers it asked for exis
   the wait's label and predicate, the outside sighting, optional chunking, and the failure text.
   It exposes its give-up ticks for `silent`. As built it takes `target`/`area`/`areaSuffix` rather than a free failure-text builder, and gives up by elapsed ticks alone.
 - **One `eatStep`** in `lib/eat-step.ts`: a food matcher, a threshold, the fail streak. `combat`,
-  `thieving` and `agility` use it. `keepOnSuccess` keeps agility's behaviour (it never cleared its eat count after a successful eat).
+  `thieving` and `agility` use it.
 - **Behaviour does not change.** Every limit, tick count and failure reason stays as it is, to the
   character: plans match on some reasons, and the unit tests pin them. A stuck window may grow where
   the hand-summed list missed a streak, never shrink. The existing unit tests pass unedited except

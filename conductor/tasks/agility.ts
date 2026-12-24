@@ -62,7 +62,7 @@ const STEP_TIMEOUT_MS = 300_000;
 const EAT_BELOW_FRACTION = 0.75;
 /** Eats in a row that did nothing before the run fails. */
 const EAT_FAIL_LIMIT = 3;
-/** One failed eat: its wait (EAT_WAIT_TICKS). A successful eat does not reset the count (`keepOnSuccess`). */
+/** One failed eat: its wait (EAT_WAIT_TICKS). */
 const EAT_FAILS = failStreak({ name: 'eatFails', limit: EAT_FAIL_LIMIT, worstTicks: EAT_WAIT_TICKS });
 // The falls streak stays hand-written: falls reset on any obstacle that pays out. Its stretch is listed as ticks.
 const SILENT = [OBSTACLE_FAILS, WALK_TO_AREA_SILENT_TICKS, failStreakTicks(FALL_LIMIT, CROSS_TICKS), EAT_FAILS];
@@ -330,7 +330,6 @@ export default defineTask({
             streak: EAT_FAILS,
             failText: (_, r) => `${EAT_FAIL_LIMIT} eats in a row failed (last: ${r.message})`,
             logFailure: (food, r) => `eat ${food.name} failed (${r.reason}): ${r.message}`,
-            keepOnSuccess: true,
         }),
         stopStep('out-of-food', outOfFood, ctx => {
             const reason = `out of food after ${ctx.memory.laps} laps${leaveNote(ctx)}`;
