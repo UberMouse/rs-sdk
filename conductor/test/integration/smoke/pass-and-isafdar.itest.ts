@@ -33,7 +33,7 @@ const cases = [
         what: 'fills the barrel with naphtha',
         params: {},
         spec: {
-            position: { x: 2927, z: 3209 },
+            position: { x: 2933, z: 3217 },
             varps: { ...PASS_DONE, [REGICIDE]: 11 },
             inventory: [
                 { id: obj('regicide_barrel_tar'), count: 1 },
