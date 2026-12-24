@@ -128,6 +128,13 @@ export const TASK_ROWS: Readonly<Record<string, TaskRow>> = {
         made: { skill: 'Prayer', unit: 'ghasts killed', thing: ['ghast', 'ghasts'] },
     },
     goutweed: { doing: () => 'Stealing goutweed from the trolls', fills: true },
+    'hand-over': {
+        doing: (p, at) => {
+            const [give, get] = [listed(names(p.give)), listed(names(p.get))];
+            const deal = [give && `giving ${give}`, get && `getting ${get}`].filter(Boolean).join(' and ');
+            return `Trading with the partner account${at}${deal ? `: ${deal}` : ''}`;
+        },
+    },
     herblore: {
         doing: () => 'Making potions',
         made: { skill: 'Herblore', unit: 'potions made and herbs cleaned', thing: HERB },

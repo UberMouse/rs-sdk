@@ -9,20 +9,35 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { BotWorldState, GroundItem } from '../../sdk/types';
 import { REPO_ROOT } from './env';
-import { configName, objInfo } from './packs';
-
-/** Quest items the server lets an Iron Man take from anyone (IRONMAN_PARTNER_QUEST_ITEMS, engine/entity/Ironman.ts). */
-const PARTNER_ITEMS: ReadonlySet<string> = new Set([
-    'phoenixkey2',
-    'arravshield1',
-    'arravshield2',
-    'arravcertificate',
-    'misc_key',
-    'grip_keys',
-    'petecandlestick',
-]);
+import { configId, configName, objInfo } from './packs';
+import { isPartnerItem } from './partner';
 
 type Tile = Pick<GroundItem, 'id' | 'x' | 'z'>;
+
+/**
+ * Map spawns of items that can be traded and that no shop has, by config name: one is taken off these tiles only, and only
+ * once it is proven the map's (./spawn-proof.ts).
+ */
+const PROVEN_ONLY: Readonly<Record<string, readonly { x: number; z: number; level: number }[]>> = {
+    // Grew's island in the Feldip Hills, one for the ogre potion of Watchtower
+    jangerberries: [
+        { x: 2510, z: 3090, level: 0 },
+        { x: 2512, z: 3080, level: 0 },
+        { x: 2516, z: 3086, level: 0 },
+        { x: 2517, z: 3082, level: 0 },
+    ],
+    // above the Phoenix Gang's weapon store in Varrock, both for Shield of Arrav
+    phoenix_crossbow: [
+        { x: 3243, z: 3383, level: 1 },
+        { x: 3245, z: 3385, level: 1 },
+    ],
+};
+let proofTiles: (Tile & { level: number })[] | undefined;
+/** The tiles of a floor whose item is watched for the proof. */
+export const provenTiles = (level: number): readonly Tile[] =>
+    (proofTiles ??= Object.entries(PROVEN_ONLY).flatMap(([config, tiles]) =>
+        tiles.map(t => ({ ...t, id: configId('obj', config)! })),
+    )).filter(t => t.level === level);
 
 /**
  * A ground item as the conductor's states hold it. `hidden`: another player's drop on its tile, which nobody is shown yet,
@@ -31,10 +46,13 @@ type Tile = Pick<GroundItem, 'id' | 'x' | 'z'>;
  */
 export interface WatchedItem extends GroundItem {
     hidden?: 'made' | 'unwatched';
+    /** The map laid it (./spawn-proof.ts). */
+    proven?: true;
 }
 
 const itemConfig = (id: number) => configName('obj', id)?.replace(/^cert_/, '');
-const anyones = (config: string | undefined) => !!config && PARTNER_ITEMS.has(config);
+/** The server lets an Iron Man take it from anyone. */
+const anyones = isPartnerItem;
 /** What cannot be traded is never shown to anyone but its owner. */
 const untradeable = (config: string | undefined) => !!config && objInfo(config)?.tradeable === false;
 /** Another player's item of `id` never costs the bot anything: it is never shown to it, or it may be taken. */
@@ -108,6 +126,13 @@ export function takeRefusal(s: BotWorldState, at: Tile, strict = false): string 
             mapSpawn(level, g) === undefined,
     );
     if (grave) return `${what} lies where a player may have died`;
+    const tiles = config === undefined ? undefined : PROVEN_ONLY[config];
+    if (tiles) {
+        if (!tiles.some(t => t.x === at.x && t.z === at.z && t.level === level))
+            return `${what}: taken only off its spawn tiles`;
+        if (!(there as WatchedItem[]).every(g => g.proven))
+            return `${what}: not proven the map's yet, another player may have dropped it`;
+    }
     const spawned = mapSpawn(level, at);
     if (spawned !== undefined) {
         if (there.length === 1 && there[0]!.count === spawned) return null;

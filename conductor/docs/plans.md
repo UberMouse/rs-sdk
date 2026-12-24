@@ -310,9 +310,13 @@ row across <a, b> with their untils met each time`.
 
 A plan RESULT the runner ended or refused itself carries a `code`: `plan-requires`, `plan-needs`, `plan-kit`
 (prep gaps), `plan-idle` (ran out of work with the `until` unmet, or kept running and got nowhere), `no-phase`,
-`repeat-fail` (`maxFails`), `preflight`, `under-attack`, `died` and `no-gain` (`PlanDef.noGain`,
+`repeat-fail` (`maxFails`), `preflight`, `under-attack`, `old-trade`, `died` and `no-gain` (`PlanDef.noGain`,
 `lib/gain-watch.ts`). A branch reads the code, never the reason.
 
+- **A trade left open by a killed run** is declined before the plan's first choice, in a phase run named `old-trade`: the
+  server holds what the bot had offered outside its pack. The plan chooses once those goods are back; if the trade does not
+  close or they do not come back it ends `failed` (`old-trade`), nothing chosen. The engine does the same before any task
+  run's preflight (`actions/decline-trade.ts`).
 - **Refused under attack.** A phase (or the kit fetch) the engine will not start because the bot is under attack is not
   a failure of it: the runner runs `disengage` (the end-of-run safety step as a task) as a phase run named
   `escape-attack` and chooses again. If nothing applies, the refused phase runs though its `when` no longer holds, but
@@ -612,6 +616,17 @@ of `skip: n` (go on; `n` failures end the plan), `retry: n` (try again at once),
 failure ends the plan) and `bare`. Under a plan's `fails` a `fight` must say its own. A plain NPC, loc or item name in
 a step is matched whole and regex-escaped; a leading `^` or a RegExp keeps a pattern. Spots are tuples
 `[x, z, tolerance = 1, level?]`.
+
+**Quest things in the bank.** A leg put off halfway has its pack banked by the next one, and most givers count the bank
+too: they refuse a second one, and the plan asks for ever. `fromBank(begin, things, keep, when)` fetches each thing the
+stage still wants, once a run: when the bank is known to hold it, or not yet looked into by a run that did not begin the quest.
+
+**Room in the pack.** With a full pack a trade is refused, loot stays where it lies, and a script says "you take it" and gives
+nothing. Neither `kit` nor `needs` counts slots, so a plan says once what it has yet to get:
+`const room = roomFor({ ahead: [[slots, while], ...], keep })`. `room.steps(atBank)` goes after the steps that fetch from the
+bank: whenever fewer slots are free than the rows that hold ask for, spare food (`food`, Swordfish unless the plan names more; `spare` stays) is dropped, else all but `keep` is banked.
+`room.short` is for the ways out of where no bank is, and for steps that may not go on without room. `keep` names all the plan
+needs later, or what a phase fetches again. `refitAll` is `refit` with the same care: done only when it holds what the bank has.
 
 **Stages.** `stage(cond, ...steps)` puts `cond` in front of every step's `when` (outer stages first). A ledger is a stack
 of one item with one dropped per finished step, so the count is the stage and a restart reads it back:

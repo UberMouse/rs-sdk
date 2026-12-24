@@ -223,7 +223,8 @@ export class PlanRun {
     bankNeedsPending: boolean;
     /** The bank was open since `bankNeeds` were last judged: those with a `when` are judged anew. */
     bankSeenAgain = false;
-    readonly first: BotWorldState;
+    /** The state the plan starts from; replaceable: read again once a trade found open is declined (old-trade.ts). */
+    first: BotWorldState;
     readonly now: () => number;
     readonly startedAt: number;
     readonly ledger: RunLedger;

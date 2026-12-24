@@ -208,16 +208,22 @@ function slotItemId(interfaceId: number, slot: number): number {
     return ObjType.list(raw - 1).id;
 }
 
+/** The options of the items in the component are the items' own, not the component's. */
+const takesItemOps = (interfaceId: number, optionIndex: number): boolean => {
+    const com = IfType.list[interfaceId];
+    return !!com?.objOps && !com.iop?.[optionIndex - 1];
+};
+
 export function useInventoryItem(c: LiteClient, slot: number, optionIndex: number, interfaceId: number = INVENTORY_INTERFACE_ID): boolean {
     if (!c.isInGame() || optionIndex < 1 || optionIndex > 5) {
         return false;
     }
 
-    // The engine only wires OPHELD1-5 to the main inventory; every other
-    // component's item options are inv_button triggers (e.g. [inv_button4,
-    // tradeside:inv]). OPHELD with a foreign com id passes the wire and is
-    // silently dropped by the handler, so route those to INV_BUTTON instead.
-    if (interfaceId !== INVENTORY_INTERFACE_ID) {
+    // Most components other than the main inventory have their own options, as
+    // inv_button triggers (e.g. [inv_button4, tradeside:inv]): INV_BUTTON. One
+    // without that option and with objOps set, as a puzzle's board has, takes
+    // the item's own: OPHELD, as the menu builder of the browser client decides.
+    if (interfaceId !== INVENTORY_INTERFACE_ID && !takesItemOps(interfaceId, optionIndex)) {
         return clickInterfaceIop(c, interfaceId, optionIndex, slot);
     }
 
