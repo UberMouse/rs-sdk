@@ -8,7 +8,8 @@
 // All warn (a heuristic: a state the search never reached reads as a gap).
 import type { BotWorldState } from '../../sdk/types';
 import { SKILLS } from '../../wiki/world/model/server';
-import { generateCases, poolOf, summariesOf, type Case, type CorpusState } from './plan-equiv';
+import { summariesOf } from './plan-equiv';
+import { generateCases, poolOf, type Case, type CorpusState } from './plan-equiv-cases';
 import { planLiterals, predicateLiterals, seededRng } from './plan-literals';
 import { type PlanDef, staticParams } from './plan';
 import { planView } from './plan/view';
