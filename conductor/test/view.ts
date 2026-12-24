@@ -1,5 +1,5 @@
 // What a plan does next on a scripted world, for the tests of plans/: `viewOf(plan, world, past)` is the view the runner
-// builds (lib/plan/view.ts), so a predicate that reads anything of it can be asked, and `next` picks as the runner does.
+// builds (lib/plan/view.ts), so a predicate that reads anything of it can be asked, and `next` picks as the runner does after a phase that ended well.
 //
 //   const at = world().player({ at: BANK }).levels({ Smithing: 60 }, 90).pack({ Coins: 400, Swordfish: 3 });
 //   const v = viewOf(plan, at, { ran: ['supplies'], bank: { Coal: 0 }, last: 'supplies' });
@@ -56,11 +56,15 @@ export function viewOf(plan: PlanDef, at: World | BotWorldState, past: Past = {}
     });
 }
 
-/** The phases that could run on `v`, in the plan's order: the runner takes the first (lib/plan/select.ts). */
+/**
+ * The phases that could run on `v`, in the plan's order. The runner takes the first (lib/plan/select.ts), but for the one
+ * that failed last: that sits a selection out (`skip` in lib/plan/rails.ts), which is not worked out here, whatever
+ * `Past.failed` and `Past.last` say.
+ */
 export const open = (plan: PlanDef, v: PlanView): string[] =>
     plan.phases.filter(p => (!p.when || p.when(v)) && !p.until?.(v)).map(p => p.name);
 
-/** The phase the runner would start on `v`; undefined when none can run. */
+/** The first of `open`: what the runner would start on `v`, if it did not fail last; undefined when none can run. */
 export const next = (plan: PlanDef, v: PlanView): string | undefined => open(plan, v)[0];
 
 export function phaseOf(plan: PlanDef, name: string): PlanDef['phases'][number] {
