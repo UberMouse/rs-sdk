@@ -20,6 +20,7 @@ interface Opts {
     /** The armour and the staff taken off before the laps: how many of each are banked, and are held. */
     /** The code the run before ended with. */
     last?: string;
+    hp?: number;
     gear?: { banked?: number; held?: number; tries?: number; dressed?: number };
 }
 const GEAR = ['Khazard helmet', 'Khazard armour', 'Staff of air'];
@@ -36,10 +37,12 @@ const view = ({
     draynor = 1,
     gear = {},
     last,
+    hp = 50,
 }: Opts): PlanView =>
     ({
         state: { player: { worldX: x, worldZ: z, level: 0 }, equipment: Array.from({ length: worn }) },
         last: last && { code: last },
+        hp: { current: hp, max: 50 },
         x,
         z,
         free,
@@ -106,6 +109,14 @@ describe('plan agility-99', () => {
             const ended = { status: 'failed', code: 'attacked' } as Parameters<Extract<typeof onFail, Function>>[0];
             expect([name, typeof onFail === 'function' && onFail(ended)]).toEqual([name, 'retry']);
         }
+    });
+
+    test('after a death at 1 HP with nothing held it goes for the banked food rather than rest', () => {
+        const dead = { ...PLACES.road, agility: 60, banked: 1 };
+        expect(chosen({ ...dead, food: 0, hp: 1 })).toBe('to-edge-hurt');
+        expect(chosen({ ...PLACES.edgeville, agility: 60, banked: 1, food: 0, hp: 1 })).toBe('bank-edge');
+        expect(chosen({ ...dead, food: 0 })).toBe('to-edge');
+        expect(chosen({ ...dead, food: 3, hp: 1 })).toBe('to-edge');
     });
 
     test('a bot already at 52 skips the gnome course and banks before it walks in', () => {

@@ -3,6 +3,7 @@
 import { fishHealing, foodOf, PLAIN_FOOD } from '@conductor/lib/food';
 import { WILDERNESS } from '@conductor/actions/course';
 import { TELEPORT_KIT } from '@conductor/lib/teleport-kit';
+import { LOW_HP_FRACTION } from '@conductor/lib/threat';
 import { isInWilderness } from '@conductor/lib/wilderness';
 import { exact } from '@conductor/lib/intents';
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
@@ -51,6 +52,8 @@ const owed = (v: PlanView) => runesBanked(v) || gearBanked(v);
 const done = (v: PlanView) => agl(v) >= 99 && !inWild(v);
 /** Ready for the course, outside the Wilderness, and short of food or not yet banked (only food goes in): bank first. */
 const restock = (v: PlanView) => !low(v) && agl(v) < 99 && !inWild(v) && (food(v) < 10 || v.runs('bank-edge') === 0);
+/** Low enough for the low-HP guard to rest it where it stands. */
+const hurt = (v: PlanView) => v.hp.current < v.hp.max * LOW_HP_FRACTION;
 /** Worn gear goes to the bank with the pack: a death in the Wilderness would lose the staff and the armour. */
 const dressed = (v: PlanView) => v.state.equipment.length > 0 && !inWild(v);
 /** Taking everything off is refused without a slot for each piece: the pack is banked first. */
@@ -124,6 +127,10 @@ export default definePlan({
             when: v => done(v) && toDress(v),
             onFail: 'retry',
             maxFails: 2,
+        }),
+        // A player's kill leaves 1 HP and an empty pack (death.rs2): a flee goes on to the food where a walk would rest for it.
+        flee('to-edge-hurt', EDGEVILLE, v => restock(v) && !atEdge(v) && food(v) === 0 && hurt(v), undefined, {
+            tolerance: 4,
         }),
         walk('to-edge', EDGEVILLE, v => (restock(v) || (done(v) && owed(v))) && !atEdge(v), undefined, {
             tolerance: 4,
