@@ -132,7 +132,9 @@ export default questSteps(ID, {
                     retryUnhurt: 4,
                 },
             ),
-            get('crossbows', [3245, 3384, 6, 1], [{ item: 'Phoenix crossbow', count: 2 }], floor(1), { wait: 100 }),
+            // Another player's lying on a spawn tile looks like the spawn, and one take of it ends the account's status:
+            // each is taken only once it is proven the map's (lib/spawn-proof.ts), some 310 ticks of watching.
+            get('crossbows', [3245, 3384, 6, 1], [{ item: 'Phoenix crossbow', count: 2 }], floor(1), { wait: 700 }),
         ),
         talk('katrine-crossbows', KATRINE, [toStore, crossbows.ge(2)]),
         stage(

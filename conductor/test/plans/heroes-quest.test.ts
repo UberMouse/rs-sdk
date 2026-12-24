@@ -132,6 +132,17 @@ describe('heroes-quest begun again', () => {
         expect(next(main, { x: 2841, z: 3516 }, hungry, JOINED)).toBe('ice-down-1');
     });
 
+    test('a harralander brought along, not identified, is kept at every bank stop', () => {
+        const v = resumedView(main, { quest: 'hero', at: VARROCK, held: { ...OUT, Herb: 1 }, journal: TO_ALFONSE });
+        for (const name of ['stash', 'gear']) {
+            const p = main.phases.find(x => x.name === name)!;
+            const params = (typeof p.params === 'function' ? p.params(v) : p.params) as { depositAllExcept: string[] };
+            expect(params.depositAllExcept).toContain('Herb');
+        }
+        // nothing of it is a weapon, so the way to Entrana is open
+        expect(next(main, FALADOR, { ...OUT, Herb: 1 }, TO_ALFONSE)).toBe('entrana-out');
+    });
+
     test('he shoots only from the tile at the slit', () => {
         const more = { worn: ['Maple shortbow', 'Steel arrow'] };
         expect(next(main, { x: 2780, z: 3197 }, { 'Fire feather': 1, miscKey: 1 }, TO_GRIP, more)).toBe('to-slit');

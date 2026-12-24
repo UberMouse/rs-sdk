@@ -44,7 +44,15 @@ test('the tiles are the map spawns of the berry', () => {
     const tiles = provenTiles(0);
     expect(tiles).toHaveLength(4);
     for (const t of tiles) expect(mapSpawn(0, t)).toBe(1);
-    expect(provenTiles(1)).toEqual([]);
+    expect(provenTiles(2)).toEqual([]);
+});
+test('and of the Phoenix crossbow, above the weapon store', () => {
+    const tiles = provenTiles(1);
+    expect(tiles.map(t => [t.id, t.x, t.z])).toEqual([
+        [767, 3243, 3383],
+        [767, 3245, 3385],
+    ]);
+    for (const t of tiles) expect(mapSpawn(1, t)).toBe(1);
 });
 
 describe('a berry that lay there when the bot came', () => {

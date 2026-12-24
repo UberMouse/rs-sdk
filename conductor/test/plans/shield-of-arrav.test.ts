@@ -3,6 +3,7 @@
 import { describe, expect, test } from 'bun:test';
 import { type PartnerItem, partnerItemId } from '../../lib/partner';
 import main from '../../plans/shield-of-arrav';
+import first from '../../plans/shield-of-arrav-first';
 import partner from '../../plans/shield-of-arrav-partner';
 import { withQuestJournal } from '../journal';
 import { simulatePlan } from '../simulate';
@@ -62,6 +63,33 @@ describe('shield-of-arrav begun again', () => {
         expect(next(main, SQUARE, held, JOINED, { failed: 'hand-half' })).toBe('hand-half');
         const again = { failed: 'hand-half', ran: ['certificate', 'hand-half'] };
         expect(next(main, SQUARE, held, JOINED, again)).toBe('certificate');
+    });
+});
+
+// The route goes on between the two deals.
+describe('shield-of-arrav-first ends with the first deal', () => {
+    const { JOINED } = ARRAV;
+    const over = (held: Resumed['held'], more: Partial<Resumed> = {}) =>
+        first.until!(resumedView(first, { quest: 'blackarmgang', at: SQUARE, held, ids, journal: JOINED, ...more }));
+    test('not before it', () => {
+        expect(next(first, SQUARE, { key: 1, phoenixHalf: 1 }, JOINED)).toBe('hand-half');
+        expect(over({ key: 1, phoenixHalf: 1 })).toBe(false);
+        // both on offer in the open trade: they have left the pack, and the partner has nothing yet
+        expect(over({})).toBe(false);
+        expect(over({ key: 1, phoenixHalf: 1 }, { failed: 'hand-half' })).toBe(false);
+    });
+    test('once the hand-over is done, or begun again with neither held', () => {
+        expect(over({}, { ran: ['hand-half'] })).toBe(true);
+        expect(next(first, SQUARE, {}, JOINED)).toBe('given-before');
+        expect(over({}, { ran: ['given-before'] })).toBe(true);
+    });
+    test('then the other plan goes to the throne room', () => {
+        expect(next(main, SQUARE, {}, JOINED)).toBe('certificate');
+    });
+    test('the partner waits there for 15,000 ticks', () => {
+        const p = partner.phases.find(x => x.name === 'certificate')!;
+        expect((p.params as { waitTicks: number }).waitTicks * p.maxFails!).toBe(15_000);
+        expect(partner.noGain!.ticks).toBeGreaterThan(15_000);
     });
 });
 

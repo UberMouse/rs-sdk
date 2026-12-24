@@ -12,6 +12,8 @@
 // none there the plan does the rest and ends with a dead end by name (`no-runes`, `no-coins`, `no-food`, `no-bow`). The
 // Miscellaneous key comes from the partner again; a candlestick lost once he has given Katrine his own does not. The wait
 // for him is bounded: the plan then fails with code no-partner and can be run again any time later.
+// Optional in the kit: a harralander, identified or not. With one the Chaos druids are passed by; without, one kill in 20
+// drops it (98 to 1,649 ticks in the runs played).
 import { nearestWay } from '@conductor/lib/walk-graph';
 import { CONNECTORS, MAX_HOPS } from '@conductor/lib/connectors';
 import { NO_ACCOUNT } from '@conductor/lib/account';
@@ -211,6 +213,8 @@ const ON_BOARD = [
     'Blamish oil',
     'Unfinished potion',
     'Harralander',
+    // an unidentified one
+    'Herb',
     'Vial of water',
     'Dusty key',
     'Miscellaneous key',

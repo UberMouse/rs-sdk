@@ -26,6 +26,11 @@ const PROVEN_ONLY: Readonly<Record<string, readonly { x: number; z: number; leve
         { x: 2516, z: 3086, level: 0 },
         { x: 2517, z: 3082, level: 0 },
     ],
+    // above the Phoenix Gang's weapon store in Varrock, both for Shield of Arrav
+    phoenix_crossbow: [
+        { x: 3243, z: 3383, level: 1 },
+        { x: 3245, z: 3385, level: 1 },
+    ],
 };
 let proofTiles: (Tile & { level: number })[] | undefined;
 /** The tiles of a floor whose item is watched for the proof. */

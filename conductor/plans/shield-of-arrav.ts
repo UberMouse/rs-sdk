@@ -6,6 +6,8 @@
 // The stage is read from the journal. Joined, the pack says the rest: key and half still to hand over, or neither, which
 // is after it. An account that lost both looks the same, so a certificate that does not come sends it back to Straven
 // for a new key, and it and the partner take turns at the two places until they meet.
+// In a route it is two calls: plans/shield-of-arrav-first.ts ends with the first deal, and this one, any time later, goes to
+// the throne room for the second. One free pack slot is needed there, or Swordfish to drop.
 // Needs 20 coins, and a weapon for Jonny (level 2). The wait for the partner is bounded: the plan then fails at
 // `certificate` or `hand-half` with code no-partner, and can be run again any time later.
 import { stageStale } from '@conductor/lib/quest-stage';
@@ -77,6 +79,9 @@ const wantsIn = all(
     certificate.none,
     any(all(key.some, half.none), all(key.none, not(askTurn)), all(key.none, half.some)),
 );
+
+/** The first deal is made: the key and the half are the partner's, or lost, which looks the same. */
+export const dealt = all(joined, key.none, half.none, certificate.none);
 
 export default questSteps(ID, {
     name: 'shield-of-arrav',

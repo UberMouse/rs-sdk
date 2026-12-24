@@ -6,7 +6,8 @@
 //
 // Up to the key it can be played days before: nothing before it needs the main account.
 // Needs what the quest asks to begin (55 quest points, Shield of Arrav in the Black Arm Gang, Dragon Slayer, Lost City,
-// Merlin's Crystal), black full helm, platebody and platelegs, and four free pack slots.
+// Merlin's Crystal), black full helm, platebody and platelegs, and four free pack slots. Optional in the main account's kit,
+// not in his: a harralander, identified or not.
 import { partnerName } from '@conductor/lib/env';
 import { partnerItemId, sameAccount } from '@conductor/lib/partner';
 import type { Phase, PlanView } from '@conductor/lib/plan';
