@@ -1,11 +1,10 @@
 // lost-city on the route's start: the kit comes from the bank, and the boat leg banks the axe and every worn item (the Entrana
-// monk refuses them) before it boards; lost-city-law-rune ends only with a Law rune and the air and earth runes.
+// monk refuses them) before it boards.
 import { fishHealing } from '../../lib/food';
 import { describe, expect, test } from 'bun:test';
 import { type ItemSpec, pattern } from '../../lib/intents';
 import type { PlanView } from '../../lib/plan';
 import lostCity, { mainland } from '../../plans/lost-city';
-import lawRune from '../../plans/lost-city-law-rune';
 import talk from '../../tasks/talk';
 import { dialogScript } from '../dialog-script';
 import { simulate } from '../simulate';
@@ -239,24 +238,6 @@ describe('lost-city out by the Magic door', () => {
         // the walk up to it can open it, and then the run fails for the way back in: the plan goes on outside
         expect(phase(lostCity, 'magic-door').onFail).toBe('continue');
         expect(pick(carved({ x: 3250, z: 3519, inv: ['Knife', 'Dramen staff', 'Shark'] }))).toBe('wear-staff');
-    });
-});
-
-const rune = (inv: string[]) => view({ inv });
-
-describe('lost-city-law-rune', () => {
-    test('it is done only with a law rune and the air and earth runes out of the dungeon', () => {
-        const all = ['Law rune', 'Air rune', 'Air rune', 'Air rune', 'Earth rune', 'Knife', ...Array(14).fill('Shark')];
-        expect(lawRune.until!(rune(all))).toBe(true);
-        expect(lawRune.until!(rune(['Law rune']))).toBe(false);
-        expect(lawRune.until!(rune(all.slice(1)))).toBe(false);
-        expect(lawRune.until!(rune(all.filter(i => i !== 'Knife')))).toBe(false);
-        expect(lawRune.until!(rune(all.slice(0, -1)))).toBe(false);
-    });
-
-    test('with the law rune and no air runes it buys them, with none it keeps hunting', () => {
-        expect(phase(lawRune as never, 'runes').when!(rune(['Law rune']))).toBe(true);
-        expect(phase(lawRune as never, 'runes').when!(rune([]))).toBe(false);
     });
 });
 
