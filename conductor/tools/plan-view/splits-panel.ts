@@ -2,6 +2,7 @@
 // bot shown and ticks on by itself between two answers. Everything shown is worked out in splits.ts.
 import {
     advance,
+    AIM_TICKS,
     LOGIN_ERROR,
     type SplitPart,
     type SplitRow,
@@ -83,11 +84,13 @@ function figures(v: SplitsView): Map<string, Text> {
     out.set('ticks-time', { text: time(v.ticks) });
     out.set('forecast', { text: num(v.forecast) });
     out.set('forecast-time', { text: time(v.forecast) });
-    out.set('room', {
-        text: v.room < 0 ? `${num(-v.room)} over` : num(v.room),
-        cls: v.room < 0 ? 'behind' : 'ahead',
-    });
-    out.set('room-time', { text: time(v.room) });
+    for (const [key, room] of [
+        ['room', v.room],
+        ['aim', v.aimRoom],
+    ] as const) {
+        out.set(key, { text: room < 0 ? `${num(-room)} over` : num(room), cls: room < 0 ? 'behind' : 'ahead' });
+        out.set(`${key}-time`, { text: time(room) });
+    }
     for (const p of v.parts) {
         out.set(`d:${p.name}`, { text: p.delta === null ? '' : signed(p.delta), cls: deltaClass(p.delta) });
         out.set(`t:${p.name}`, { text: num(p.ticks || p.best), cls: p.ticks ? '' : 'todo' });
@@ -208,7 +211,8 @@ function build(d: SplitsReply, v: SplitsView) {
             { class: 'split-totals' },
             total(d.complete ? 'Finished at' : off ? 'Ticks so far ≈' : 'Ticks so far', 'ticks'),
             ...(d.complete ? [] : [total('Forecast finish', 'forecast')]),
-            total(`Room under ${num(TARGET_TICKS)}`, 'room'),
+            total(`Under record ${num(TARGET_TICKS)}`, 'room'),
+            total(`Under aim ${num(AIM_TICKS)}`, 'aim'),
             el(
                 'div',
                 { class: 'split-total' },

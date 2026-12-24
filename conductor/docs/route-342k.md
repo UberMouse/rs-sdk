@@ -1,5 +1,7 @@
 # Route to max under 342k ticks (Iron Man, real server, 400 ms)
 
+**2026-12-24: the limit is now 290,525 ticks (own aim 252,000), not 342,000; the live target is the Target line in `../roadmap.md` and `TARGET_TICKS` / `AIM_TICKS` in `../tools/plan-view/splits.ts`.**
+
 Status: design, 2026-12-22. Nothing here was run for this document. Units: **ticks**, and **gh = 9,000 ticks** (one game-hour at 400 ms). Tick counts measured at 100/200 ms are the same ticks on the real server. Inputs:
 - conductor5 plan logs, phase-end ticks summed per run: `conductor/runs/conductor5/*-plan-*.ndjson`
 - journal lines 342-545 (`c5:` objectives)

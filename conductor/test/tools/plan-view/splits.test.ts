@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import referenceRuns from '../../../tools/plan-view/reference-runs.json';
 import {
     advance,
+    AIM_TICKS,
     countRun,
     type CountOptions,
     type LegRunEnd,
@@ -34,6 +35,10 @@ const wait = (gap: number): Mark[] => [
     mark.play(45_000 + gap, 'harpoon-99'),
     mark.tick(48_000 + gap, 10),
 ];
+
+test('the record to beat and our own aim, in ticks of 400 ms', () => {
+    expect([TARGET_TICKS, AIM_TICKS]).toEqual([290_525, 252_000]);
+});
 
 describe('countRun', () => {
     // mPfVqXgFu, 2026-12-23: two of the logins of knights-99, times and ticks as logged
@@ -231,6 +236,7 @@ describe('splits', () => {
         expect(v.delta).toBe(552 - 81);
         expect(v.forecast).toBe(14_047 + 552 - 81);
         expect(v.room).toBe(TARGET_TICKS - v.forecast);
+        expect(v.aimRoom).toBe(AIM_TICKS - v.forecast);
         expect(v).toMatchObject({ legsDone: 2, legsLeft: 3 });
     });
 
