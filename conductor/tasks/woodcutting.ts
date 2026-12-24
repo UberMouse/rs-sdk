@@ -1,5 +1,5 @@
 import { z } from 'zod/v4';
-import type { NearbyLoc } from '../../sdk/types';
+import type { BotWorldState, NearbyLoc } from '../../sdk/types';
 import { CHOP_OPTION, CHOP_WAIT_TICKS, chop } from '../actions/chop';
 import { drop } from '../actions/drop';
 import { BEAT_DRY_TICKS, beatWith, noteBeatsOver, timedBeat } from '../actions/tick3';
@@ -78,6 +78,9 @@ const BEAT_PERIOD = 3;
 
 /** One tick3 beat on the nearest tree (actions/tick3.ts). */
 function* beatTree(ctx: Ctx, items: NonNullable<ReturnType<typeof beatWith>>): Op<Outcome> {
+    const isTree = choppable(ctx.params);
+    const nearest = (s: BotWorldState) => nearestTarget(s, isTree, ctx.params.area);
+    let clicked: NearbyLoc | undefined;
     return yield* timedBeat(ctx, {
         memory: ctx.memory,
         skill: 'Woodcutting',
@@ -85,12 +88,16 @@ function* beatTree(ctx: Ctx, items: NonNullable<ReturnType<typeof beatWith>>): O
         period: BEAT_PERIOD,
         items,
         click: () => {
-            const tree = nearestTarget(ctx.state(), choppable(ctx.params), ctx.params.area);
+            const tree = nearest(ctx.state());
+            clicked = tree;
             const op = tree?.optionsWithIndex.find(o => CHOP_OPTION.test(o.text));
             if (!tree || !op) return null;
             const reason = `tick3: ${op.text} ${tree.name}`;
             return { type: 'interactLoc', x: tree.x, z: tree.z, locId: tree.id, optionIndex: op.opIndex, reason };
         },
+        endsFull: ctx.params.onFull === 'stop',
+        lost: s =>
+            nearest(s) !== undefined && !s.nearbyLocs.some(l => l.x === clicked?.x && l.z === clicked.z && isTree(l)),
     });
 }
 

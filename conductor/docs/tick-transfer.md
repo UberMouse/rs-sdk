@@ -126,6 +126,16 @@ harpoon-99 from one mid-leg save, 600 ticks an arm, one run each, through `condu
 | yes | answers on arrival | yes | 125 of 135 (5 of the 10 missing: the spot moved) | 0 |
 | no | polls | yes | all, about 128 | not measured |
 
+- **A held beat leaves before the last one's roll is seen**, so after a felled tree its click goes to the stump, and nothing
+  rolls. And a run that began its own tick clock sent its first two beats unheld. On the public server that was most of the
+  12% of willow beats and 23% of yew beats without a roll (2026-12-23). The cure: `timedBeat`'s `lost` clicks the next tree
+  in the tick that shows the stump, which rolls as if clicked in time (27 of 45 such beats paid, 59% expected), and the
+  driver keeps one clock per bot. Through the relay at 400 ms, 2,500 ticks an arm, one run each, beats without a roll:
+
+  | trees | before | after |
+  | --- | --- | --- |
+  | Seers willows | 74 of 647 (11.4%) | 14 of 644 (2.2%) |
+  | Catherby yews, alone | 43 of 752 (5.7%) | 7 of 738 (0.9%) |
 - **The wait is fixed, not measured from the line, and on a shorter line it does harm.** With 125 ms there and back and
   5 ms of server work a click on arrival lands about 200 ms into the tick; the wait moves it to the edge: the harpoon
   shows in 89 of 134 cycles with it and 120 of 123 without. It fits the two lines in use, a local engine and this public
