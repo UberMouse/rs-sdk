@@ -4,7 +4,7 @@ import { closeSync, openSync, readdirSync, readFileSync, readSync } from 'node:f
 import { basename, dirname, join } from 'node:path';
 import { constants, gunzipSync } from 'node:zlib';
 import { recordingFile } from '../core/drivers/recording';
-import { type Mark, marksOf, type PaceInput, type Task } from './leg-pace';
+import { type Mark, marksOf, PACE_REFERENCE, type PaceInput, type Task } from './leg-pace';
 import { PLAN_LOG } from './run-logs';
 import { type LogEvent, parseNdjson } from './run-watchdog';
 
@@ -69,33 +69,47 @@ export function startXpOf(planFile: string, events: readonly LogEvent[]): Record
 
 const total = (xp: Record<string, number>) => Object.values(xp).reduce((a, b) => a + b, 0);
 
+/** A run of a leg's plan. */
+export interface LoggedTry {
+    file: string;
+    events: LogEvent[];
+    /** The account's XP at its start; undefined where no phase run of it was recorded. */
+    xp: Record<string, number> | undefined;
+}
+
 /**
- * The marks of the leg's tries since it was last done, one after another, and what their watchdogs said. A try at more XP than the account has now is
- * of another life (a worker loaded with a save), and ends the count.
+ * The leg's tries since it was last done, before the one in `planFile`, which began with `startXp`. A try at more XP than the
+ * account had then (where that is known) is of another life (a worker loaded with a save), and ends the count.
  */
+export function triesOf(planFile: string, leg: string, startXp: Record<string, number> | undefined): LoggedTry[] {
+    const dir = dirname(planFile);
+    const name = basename(planFile).replace(/^.*?-plan-/, '-plan-');
+    const tries: LoggedTry[] = [];
+    let now = startXp ? total(startXp) : Infinity;
+    for (const f of readdirSync(dir)
+        .filter(x => PLAN_LOG.test(x) && x.endsWith(name) && x < basename(planFile))
+        .sort()
+        .toReversed()) {
+        const file = join(dir, f);
+        const events = read(file);
+        if (legOf(events) !== leg) continue;
+        if (events.some(e => e.type === 'result' && e.status === 'done')) break;
+        const xp = startXpOf(file, events);
+        if (xp && total(xp) > now) break;
+        now = xp ? total(xp) : now;
+        tries.unshift({ file, events, xp });
+    }
+    return tries;
+}
+
+/** The marks of the leg's tries, one after another, and what their watchdogs said. */
 export function triesBefore(
     planFile: string,
     leg: string,
     startXp: Record<string, number>,
 ): Pick<PaceInput, 'before' | 'open' | 'said'> {
-    const dir = dirname(planFile);
-    const name = basename(planFile).replace(/^.*?-plan-/, '-plan-');
-    const tries: { events: LogEvent[]; xp: Record<string, number> }[] = [];
-    let now = total(startXp);
-    for (const f of readdirSync(dir)
-        .filter(x => PLAN_LOG.test(x) && x.endsWith(name) && x < basename(planFile))
-        .sort()
-        .toReversed()) {
-        const events = read(join(dir, f));
-        if (legOf(events) !== leg) continue;
-        if (events.some(e => e.type === 'result' && e.status === 'done')) break;
-        const xp = startXpOf(join(dir, f), events);
-        // killed before its first phase run: no time to count
-        if (!xp) continue;
-        if (total(xp) > now) break;
-        now = total(xp);
-        tries.unshift({ events, xp });
-    }
+    // one without a recording was killed before its first phase run: no time to count
+    const tries = triesOf(planFile, leg, startXp).flatMap(t => (t.xp ? [{ events: t.events, xp: t.xp }] : []));
     if (tries.length === 0) return {};
     let marks: Mark[] = [];
     let open: Task | undefined;
@@ -113,11 +127,23 @@ export function triesBefore(
     return { before: marks, ...(open?.kind && { open }), said: new Set(said) };
 }
 
+/** The `unmeasured` lines any run of this plan has said, whatever leg it stood before. */
+function unmeasuredSaid(planFile: string): string[] {
+    const name = basename(planFile).replace(/^.*?-plan-/, '-plan-');
+    return readdirSync(dirname(planFile))
+        .filter(f => PLAN_LOG.test(f) && f.endsWith(name) && f < basename(planFile))
+        .flatMap(f => read(join(dirname(planFile), f)))
+        .flatMap(e => (e.type === 'watchdog' && e.signal === 'unmeasured' ? [String(e.key)] : []));
+}
+
 /** What `check` needs to hold a plan run to its pace; undefined until its first phase run has recorded a state. */
 export function loadPace(planFile: string, events: readonly LogEvent[]): PaceInput | undefined {
     const leg = legOf(events);
     if (leg === undefined) return {};
     const startXp = startXpOf(planFile, events);
     if (!startXp) return undefined;
-    return { leg, startXp, ...triesBefore(planFile, leg, startXp) };
+    const before = triesBefore(planFile, leg, startXp);
+    // asked only for work without a figure: the logs of a leg that has one are not all read
+    const again = PACE_REFERENCE.legs[leg] ? [] : unmeasuredSaid(planFile);
+    return { leg, startXp, ...before, ...(again.length > 0 && { said: new Set([...(before.said ?? []), ...again]) }) };
 }

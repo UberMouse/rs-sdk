@@ -3,13 +3,13 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { routeOutput } from '../../lib/supervise';
-import { WAKE_GAP_MS, WAKE_LINES, WAKE_RETRY_MS, WakeQueue, wakes } from '../../lib/wake';
-import { type Inbox, ownSession, setWakeTarget, wake, wakeTarget } from '../../tools/lib/wake';
+import { REPORTS_GAP_MS, WAKE_GAP_MS, WAKE_LINES, WAKE_RETRY_MS, WakeQueue, wakes } from '../../lib/wake';
+import { type Inbox, ownSession, readOwed, setWakeTarget, wake, wakeTarget, writeOwed } from '../../tools/lib/wake';
 
 const LINE = 'WATCHDOG b lowrate p slow';
 
 const queue = (...lines: string[]) => {
-    const q = new WakeQueue('b', '/runs/b');
+    const q = new WakeQueue('b', '/runs/b', 0);
     for (const l of lines) q.add(l);
     return q;
 };
@@ -67,6 +67,56 @@ describe('the queue', () => {
         expect(text).not.toContain('n1\n');
         expect(text).toContain(`n${WAKE_LINES + 1}`);
     });
+});
+
+describe('reports of legs', () => {
+    const REPORT = 'yews done: 900 ticks, figure 500';
+    test('wait for an hour, and are sent once', () => {
+        const q = queue();
+        q.addReport(REPORT);
+        expect(q.due(REPORTS_GAP_MS - 1)).toBeNull();
+        expect(q.due(REPORTS_GAP_MS)).toContain(REPORT);
+        q.sent(true, REPORTS_GAP_MS);
+        expect(q.due(9 * REPORTS_GAP_MS)).toBeNull();
+    });
+    test('go with a finding, and the next hour counts from there', () => {
+        const q = queue(LINE);
+        q.addReport(REPORT);
+        expect(q.due(1000)).toContain(REPORT);
+        q.sent(true, 1000);
+        q.addReport('b done');
+        expect(q.due(REPORTS_GAP_MS)).toBeNull();
+        expect(q.due(REPORTS_GAP_MS + 1000)).toContain('b done');
+    });
+    test('go at once when none comes later', () => {
+        const q = queue();
+        q.addReport(REPORT);
+        expect(q.due(1, true)).toContain(REPORT);
+    });
+    test('and findings not sent are there for the next supervisor', () => {
+        const d = mkdtempSync(join(tmpdir(), 'wake-'));
+        expect(readOwed(d)).toBeNull();
+        const q = queue(LINE);
+        q.addReport(REPORT);
+        writeOwed(d, q.owed);
+        const text = new WakeQueue('b', '/runs/b', 5, readOwed(d)).due(5)!;
+        expect(text).toContain(LINE);
+        expect(text).toContain(REPORT);
+    });
+});
+
+test('a leg that is over is handed on, done or not', () => {
+    const ended: string[] = [];
+    const out = routeOutput(
+        () => {},
+        l => ended.push(`${l.leg} ${l.status} ${l.logFile}`),
+    );
+    for (const l of [
+        { leg: 'a', status: 'done', reason: '', logFile: '/x' },
+        { leg: 'b', status: 'failed', reason: 'r' },
+    ])
+        out.line(`LEG ${JSON.stringify(l)}`);
+    expect(ended).toEqual(['a done /x', 'b failed null']);
 });
 
 describe('sending', () => {

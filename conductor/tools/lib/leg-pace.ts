@@ -13,6 +13,8 @@ import {
     parseGained,
     ticksOn,
 } from '../../lib/leg-pace';
+import { addParts, type LegParts, partsOf } from '../../lib/leg-report';
+import { tryOf } from '../../lib/leg-report-logs';
 import { readEvents } from '../../lib/live-watchdog';
 import { PLAN_LOG } from '../../lib/run-logs';
 import { goalSkills, type LogEvent } from '../../lib/run-watchdog';
@@ -30,6 +32,7 @@ export interface PlayedLeg {
     marks: Mark[];
     goals: string[];
     slayer: boolean;
+    parts: LegParts;
 }
 /** A Slayer task that was finished. */
 export interface PlayedTask {
@@ -71,10 +74,12 @@ function allMarks(file: string, events: LogEvent[], from: Mark): Mark[] {
     return out;
 }
 
+const NONE: LegParts = { road: 0, still: 0, failed: 0, work: 0 };
+
 /** The legs a run's folder shows done, and its finished Slayer tasks. */
-export function playedIn(dir: string): { legs: PlayedLeg[]; tasks: PlayedTask[] } {
+export function playedIn(dir: string): PlayedRun {
     const run = basename(dir).replace(/-live$/, '');
-    const open = new Map<string, Mark[]>();
+    const open = new Map<string, { marks: Mark[]; parts: LegParts }>();
     const legs: PlayedLeg[] = [];
     const tasks: PlayedTask[] = [];
     for (const f of readdirSync(dir)
@@ -86,7 +91,8 @@ export function playedIn(dir: string): { legs: PlayedLeg[]; tasks: PlayedTask[] 
         const leg = legOf(events);
         const xp = startXpOf(file, events);
         if (leg === undefined || !xp) continue;
-        const before = open.get(leg) ?? [];
+        const { marks: before, parts: so } = open.get(leg) ?? { marks: [], parts: NONE };
+        const parts = addParts(so, partsOf(tryOf(file, events)));
         const marks = [
             ...before,
             ...allMarks(file, events, { tick: before.at(-1)?.tick ?? 0, xp, away: 0, edge: true }),
@@ -101,7 +107,7 @@ export function playedIn(dir: string): { legs: PlayedLeg[]; tasks: PlayedTask[] 
             tasks.push({ kind: t.kind, kills: t.kills, ticks: to.tick - from.tick, xp: gained });
         });
         if (!events.some(e => e.type === 'result' && e.status === 'done')) {
-            open.set(leg, marks);
+            open.set(leg, { marks, parts });
             continue;
         }
         open.delete(leg);
@@ -111,9 +117,10 @@ export function playedIn(dir: string): { legs: PlayedLeg[]; tasks: PlayedTask[] 
             marks,
             goals: [...goalSkills(readEvents(file))],
             slayer: seen.tasks.length > 0,
+            parts,
         });
     }
-    return { legs, tasks };
+    return { run, legs, tasks };
 }
 
 const gainOf = (marks: readonly Mark[], skill: string) => (marks.at(-1)!.xp[skill] ?? 0) - (marks[0]!.xp[skill] ?? 0);
@@ -140,7 +147,7 @@ function curveOf(marks: readonly Mark[], skills: readonly string[]): Pick<LegPac
 /** How a leg went, as the watchdog holds the next run to it. */
 export function paceOf(p: PlayedLeg): LegPace {
     const ticks = p.marks.at(-1)!.tick - p.marks[0]!.tick;
-    const flat = { ticks, run: p.run };
+    const flat = { ticks, run: p.run, parts: p.parts };
     if (p.slayer || ticks < CURVE_MIN_TICKS) return flat;
     const names = Object.keys(p.marks.at(-1)!.xp);
     const goals = names.filter(k => p.goals.includes(k.toLowerCase()) && gainOf(p.marks, k) > 0);
@@ -152,32 +159,62 @@ export function paceOf(p: PlayedLeg): LegPace {
 
 const WAY = BETWEEN_TASKS_TICKS;
 /** The slowest of the kind's tasks: with few of them the next may well be as slow. */
-export function kindPace(tasks: readonly PlayedTask[]): KindPace {
+export function kindPace(tasks: readonly PlayedTask[], runs: string[]): KindPace {
     const perKill = Math.max(...tasks.map(t => Math.max(1, t.ticks - WAY) / t.kills));
     const [xp, kills] = [tasks.reduce((n, t) => n + t.xp, 0), tasks.reduce((n, t) => n + t.kills, 0)];
-    return { xp: Math.round(xp / kills), ticks: Math.round(perKill * 10) / 10, overhead: WAY, tasks: tasks.length };
+    return {
+        xp: Math.round(xp / kills),
+        ticks: Math.round(perKill * 10) / 10,
+        overhead: WAY,
+        tasks: tasks.length,
+        runs,
+    };
 }
 
-/** The reference of these runs: each leg as every run played it, one measured by its XP before one held to its ticks alone. */
-export function buildReference(runs: readonly { legs: PlayedLeg[]; tasks: PlayedTask[] }[]): PaceReference {
-    const byLeg = Map.groupBy(
-        runs.flatMap(r => r.legs),
-        l => l.leg,
-    );
-    const legs: Record<string, LegPace[]> = {};
-    for (const [leg, played] of [...byLeg].sort(([a], [b]) => a.localeCompare(b, 'en'))) {
-        const paces = played.map(paceOf);
-        const curves = paces.filter(p => p.curve);
-        legs[leg] = curves.length > 0 ? curves : paces;
-    }
-    const kinds = Map.groupBy(
-        runs.flatMap(r => r.tasks),
-        t => t.kind,
-    );
+/** What a run's folder shows (`playedIn`), under its name. */
+export type PlayedRun = { run: string; legs: PlayedLeg[]; tasks: PlayedTask[] };
+
+const byName = <T>(entries: Iterable<[string, T]>): Record<string, T> =>
+    Object.fromEntries([...entries].sort(([a], [b]) => a.localeCompare(b, 'en')));
+
+/**
+ * `ref` with these runs in it: each leg as every run played it, one measured by its XP before one held to its ticks alone. What
+ * `ref` has of a run named again is replaced, all else stays: logs are thrown away, their figures are not. A kind's tasks of one
+ * run cannot be told apart later, so a run already counted there is not counted again.
+ */
+export function withRuns(ref: PaceReference, runs: readonly PlayedRun[]): PaceReference {
+    const legs = new Map(Object.entries(ref.legs).map(([k, v]) => [k, [...v]]));
+    for (const r of runs)
+        for (const [leg, played] of Map.groupBy(r.legs, l => l.leg)) {
+            const all = [...(legs.get(leg) ?? []).filter(p => p.run !== r.run), ...played.map(paceOf)];
+            const curves = all.filter(p => p.curve);
+            legs.set(leg, curves.length > 0 ? curves : all);
+        }
+    const kinds = new Map(Object.entries(ref.kinds));
+    for (const r of runs)
+        for (const [kind, tasks] of Map.groupBy(r.tasks, t => t.kind)) {
+            const [old, own] = [kinds.get(kind), kindPace(tasks, [r.run])];
+            if (old?.runs.includes(r.run)) continue;
+            kinds.set(
+                kind,
+                old
+                    ? {
+                          ...old,
+                          ticks: Math.max(old.ticks, own.ticks),
+                          tasks: old.tasks + own.tasks,
+                          runs: [...old.runs, r.run],
+                      }
+                    : own,
+            );
+        }
+    return { legs: byName(legs), kinds: byName(kinds) };
+}
+
+/** `ref` with the legs and kinds of `runs` that it has nothing for, and no others: for runs of an older plan. */
+export function filledFrom(ref: PaceReference, runs: readonly PlayedRun[]): PaceReference {
+    const more = withRuns({ legs: {}, kinds: {} }, runs);
     return {
-        legs,
-        kinds: Object.fromEntries(
-            [...kinds].sort(([a], [b]) => a.localeCompare(b, 'en')).map(([k, t]) => [k, kindPace(t)]),
-        ),
+        legs: byName(Object.entries({ ...more.legs, ...ref.legs })),
+        kinds: byName(Object.entries({ ...more.kinds, ...ref.kinds })),
     };
 }

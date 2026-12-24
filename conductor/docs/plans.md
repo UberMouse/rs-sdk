@@ -462,7 +462,7 @@ v.inv('Law rune') > 0`, a Slayer task done) reads the same until it is met, so a
   `stall`, `overrun` or `short-trip` it shows as is left out. At a third of the pace it comes some 1,100 ticks in, at half
   of it 1,800; under 1.3 times the expected time never.
 - **unmeasured**: a leg or Slayer task has run 300 ticks and there is no figure to hold it to, so nobody would hear of it
-  being slow. `tools/leg-pace.ts --list` names all such work; the same tool builds `leg-pace.json` anew from finished runs.
+  being slow. `tools/leg-pace.ts --list` names all such work; the same tool puts a finished run's figures in `leg-pace.json`.
 - **lowrate**, of a plan by itself (`lib/run-rate.ts`): the plan names a `method` with a `measured` XP/h in wiki/world/methods.ts, and the
   running phase's XP/h in the method's skill (game ticks) stayed under 70% of it over two consecutive 5-game-minute
   windows. A phase that never gained the skill (bank, travel) is not rated. A method with no `measured` entry is not

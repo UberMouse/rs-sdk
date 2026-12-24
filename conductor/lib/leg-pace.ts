@@ -14,6 +14,7 @@
 //
 // Ticks are the game's own and run on over a login; XP is the account's, so a leg that is started again goes on where it was.
 import reference from './leg-pace.json';
+import type { LegParts } from './leg-report';
 import type { MethodRate } from './run-rate';
 import type { Finding, LogEvent } from './run-watchdog';
 import { TURAEL_KINDS } from './slayer/spots';
@@ -43,6 +44,8 @@ export interface LegPace {
     curve?: [xp: number, ticks: number][];
     /** The longest it went without any: potions are mixed and fish cooked by the pack. */
     lump?: number;
+    /** Where its ticks went, for the report of a leg that has ended (leg-report.ts); absent where the run's logs are gone. */
+    parts?: LegParts;
 }
 
 /** How a kind's Slayer tasks went in the reference runs: `ticks` a kill over the whole task, `overhead` once. */
@@ -51,6 +54,8 @@ export interface KindPace {
     ticks: number;
     overhead: number;
     tasks: number;
+    /** The runs they are from. */
+    runs: string[];
 }
 
 export interface PaceReference {
@@ -334,6 +339,9 @@ function slow(plan: string, piece: string, l: Lost, e: Expectation, tail: string
     };
 }
 
+/** The same errand stands before many legs: what is said of it is said once. */
+const prepName = (leg: string) => leg.slice(leg.indexOf('/') + 1);
+
 const unmeasured = (plan: string, piece: string, ticks: number, why: string): Finding => ({
     signal: 'unmeasured',
     plan,
@@ -345,6 +353,15 @@ const unmeasured = (plan: string, piece: string, ticks: number, why: string): Fi
 /** The middle one by `of`, the lower of two: one slow run among the references excuses nothing, and one fast run blames nobody. */
 const middle = <T>(list: readonly T[], of: (x: T) => number): T =>
     list.toSorted((a, b) => of(a) - of(b))[Math.floor((list.length - 1) / 2)]!;
+
+/** The ticks the leg should have taken for the XP made from `from` to `to`, by the middle one of `runs`. */
+export function legFigure(leg: string, runs: readonly LegPace[], from: Mark, to: Mark): { ticks: number; run: string } {
+    const each = runs.map(p => {
+        const e = legExpectation(leg, p);
+        return { run: p.run, ticks: e ? e.ticks(xpOf(from, e.skills), xpOf(to, e.skills)) : p.ticks };
+    });
+    return middle(each, x => -x.ticks);
+}
 
 /** The `lowrate` and `unmeasured` findings of the piece of work that runs now. */
 export function paceFindings(a: {
@@ -434,7 +451,9 @@ export function paceFindings(a: {
         return late ? [late] : [];
     }
     if (pace.leg === undefined || ticks < UNMEASURED_TICKS) return [];
-    return [unmeasured(plan, pace.leg, ticks, 'no reference run played it and its plan names no measured method')];
+    return [
+        unmeasured(plan, prepName(pace.leg), ticks, 'no reference run played it and its plan names no measured method'),
+    ];
 }
 
 export interface Unmeasured {

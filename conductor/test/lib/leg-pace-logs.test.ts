@@ -6,7 +6,7 @@ import { gzipSync } from 'node:zlib';
 import { recordingFile } from '../../core/drivers/recording';
 import { loadPace } from '../../lib/leg-pace-logs';
 import { parseNdjson } from '../../lib/run-watchdog';
-import { buildReference, playedIn } from '../../tools/lib/leg-pace';
+import { filledFrom, playedIn, withRuns } from '../../tools/lib/leg-pace';
 
 interface Run {
     leg?: string;
@@ -32,7 +32,7 @@ function write(d: string, n: number, r: Run): string {
         { t: 3, type: 'phase-start', phase: 'work', tick: 0, logFile },
         ...(r.task ? [{ t: 4, type: 'slayer', event: 'gem', task: r.task, tick: 0 }] : []),
         { t: 5, type: 'phase-end', phase: 'work', tick: r.ticks, xpGained: { Fishing: r.gained } },
-        ...(r.said ?? []).map(key => ({ t: 6, type: 'watchdog', key })),
+        ...(r.said ?? []).map(key => ({ t: 6, type: 'watchdog', key, signal: key.split(':')[0] })),
         ...(r.status ? [{ t: 7, type: 'result', status: r.status }] : []),
     ];
     writeFileSync(file, events.map(e => JSON.stringify(e)).join('\n') + '\n');
@@ -46,6 +46,8 @@ const load = (d: string, n: number, r: Run) => {
     return loadPace(file, parseNdjson(readFileSync(file, 'utf8')));
 };
 
+const NOTHING = { legs: {}, kinds: {} };
+const NONE = { road: 0, still: 0, failed: 0, work: 0 };
 const mark = (tick: number, xp: number) => ({ tick, xp: { Fishing: xp }, away: 0, edge: true });
 const batTask = (ticks: number) => ({ kind: 'bats', kills: 10, ticks, xp: 1000 });
 
@@ -79,11 +81,23 @@ describe('loadPace', () => {
         expect(p.open).toMatchObject({ kind: 'bats', kills: 9 });
         expect(p.before![p.open!.from]!.tick).toBe(0);
     });
+    test('an errand without a figure is said once, whatever leg it stands before', () => {
+        const d = dir();
+        const said = ['unmeasured:coins', 'loop:x'];
+        write(d, 1, { leg: 'a/coins', xp: 5, ticks: 400, gained: 0, status: 'done', said });
+        expect([...load(d, 2, { leg: 'b/coins', xp: 5, ticks: 5, gained: 0 })!.said!]).toEqual(['unmeasured:coins']);
+    });
     test('a try at more XP than now is of another life', () => {
         const d = dir();
         write(d, 1, { leg: 'a', xp: 9000, ticks: 30, gained: 0, status: 'failed' });
         expect(load(d, 2, { leg: 'a', xp: 100, ticks: 5, gained: 0 })!.before).toBeUndefined();
     });
+});
+
+const run = (name: string, ticks: number) => ({
+    run: name,
+    legs: [{ leg: 'a', run: name, marks: [mark(0, 0), mark(ticks, 0)], goals: [], slayer: false, parts: NONE }],
+    tasks: [batTask(ticks)],
 });
 
 describe('the reference of a run', () => {
@@ -92,23 +106,45 @@ describe('the reference of a run', () => {
         write(d, 1, { leg: 'a', xp: 5, ticks: 100, gained: 10, status: 'failed' });
         write(d, 2, { leg: 'a', xp: 15, ticks: 200, gained: 10, status: 'done' });
         write(d, 3, { leg: 'b', xp: 20, ticks: 200, gained: 10, status: 'failed' });
-        expect(buildReference([playedIn(d)]).legs).toEqual({ a: [{ ticks: 300, run: d.split('/').at(-1)! }] });
+        expect(withRuns(NOTHING, [playedIn(d)]).legs).toEqual({
+            a: [{ ticks: 300, run: d.split('/').at(-1)!, parts: { ...NONE, work: 300 } }],
+        });
     });
     test('a long leg with even XP gets a curve, one with a long gap only its ticks', () => {
         const even = Array.from({ length: 11 }, (_, i) => mark(i * 200, i * 1000));
-        const leg = (marks: typeof even) => ({ leg: 'a', run: 'r', marks, goals: ['fishing'], slayer: false });
-        const of = (marks: typeof even) => buildReference([{ legs: [leg(marks)], tasks: [] }]).legs.a![0]!;
+        const leg = (marks: typeof even) => ({
+            leg: 'a',
+            run: 'r',
+            marks,
+            goals: ['fishing'],
+            slayer: false,
+            parts: NONE,
+        });
+        const of = (marks: typeof even) => withRuns(NOTHING, [{ run: 'r', legs: [leg(marks)], tasks: [] }]).legs.a![0]!;
         expect(of(even)).toMatchObject({ ticks: 2000, skills: ['Fishing'], lump: 200 });
         expect(of([...even, mark(3000, 11_000)]).curve).toBeUndefined();
         // the same XP in too short a leg
         expect(of(even.map(m => ({ ...m, tick: m.tick / 2 }))).curve).toBeUndefined();
     });
     test('a kind is held to the slowest of its tasks', () => {
-        expect(buildReference([{ legs: [], tasks: [batTask(360), batTask(560)] }]).kinds.bats).toEqual({
+        expect(withRuns(NOTHING, [{ run: 'r', legs: [], tasks: [batTask(360), batTask(560)] }]).kinds.bats).toEqual({
             xp: 100,
             ticks: 40,
             overhead: 160,
             tasks: 2,
+            runs: ['r'],
         });
+    });
+    test('a run named again replaces its own figure, and the others stay', () => {
+        const two = withRuns(NOTHING, [run('r', 360), run('s', 460)]);
+        const again = withRuns(two, [run('r', 300)]);
+        expect(again.legs.a!.map(p => [p.run, p.ticks])).toEqual([
+            ['s', 460],
+            ['r', 300],
+        ]);
+        expect(again.kinds.bats).toMatchObject({ tasks: 2, runs: ['r', 's'] });
+        // an older plan's run is for what nothing else has
+        expect(filledFrom(two, [run('old', 9)])).toEqual(two);
+        expect(filledFrom(NOTHING, [run('old', 9)]).legs.a![0]!.ticks).toBe(9);
     });
 });

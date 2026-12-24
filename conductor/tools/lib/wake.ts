@@ -5,6 +5,7 @@
 import { execFile } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import type { Owed } from '../../lib/wake';
 
 const fileOf = (dir: string) => join(dir, 'wake.json');
 
@@ -20,6 +21,20 @@ export function wakeTarget(dir: string): string | null {
         return null;
     }
 }
+const owedFile = (dir: string) => join(dir, 'wake-owed.json');
+/** What the supervisor before this one had not sent. */
+export function readOwed(dir: string): Owed | null {
+    try {
+        const o = JSON.parse(readFileSync(owedFile(dir), 'utf8')) as Partial<Owed>;
+        return Array.isArray(o.findings) && Array.isArray(o.reports) && typeof o.since === 'number'
+            ? (o as Owed)
+            : null;
+    } catch {
+        return null;
+    }
+}
+export const writeOwed = (dir: string, owed: Owed): void => writeFileSync(owedFile(dir), JSON.stringify(owed));
+
 export function setWakeTarget(dir: string, session: string): void {
     mkdirSync(dir, { recursive: true });
     writeFileSync(fileOf(dir), `${JSON.stringify({ session })}\n`);

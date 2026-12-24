@@ -2,8 +2,40 @@
     "legs": {
         "agility-99": [
             {
+                "ticks": 7169,
+                "run": "c6fresh3",
+                "skills": ["Agility"],
+                "curve": [
+                    [0, 0],
+                    [2350, 360],
+                    [12975, 660],
+                    [22625, 960],
+                    [33437, 1260],
+                    [39950, 1849],
+                    [97090, 2149],
+                    [152417, 2449],
+                    [209557, 2749],
+                    [253225, 3049],
+                    [310865, 3349],
+                    [367505, 3649],
+                    [423832, 3949],
+                    [468000, 4249],
+                    [538112, 4549],
+                    [595252, 4849],
+                    [653205, 5149],
+                    [710845, 5449],
+                    [781270, 5749],
+                    [839410, 6049],
+                    [896050, 6349],
+                    [966662, 6649],
+                    [1009892, 6916]
+                ],
+                "lump": 482
+            },
+            {
                 "ticks": 7156,
                 "run": "c6fresh1",
+                "parts": { "road": 923, "still": 10, "failed": 0, "work": 6223 },
                 "skills": ["Agility"],
                 "curve": [
                     [0, 0],
@@ -35,6 +67,7 @@
             {
                 "ticks": 7002,
                 "run": "c6fresh2",
+                "parts": { "road": 927, "still": 10, "failed": 0, "work": 6065 },
                 "skills": ["Agility"],
                 "curve": [
                     [0, 0],
@@ -62,43 +95,46 @@
                     [1009892, 6749]
                 ],
                 "lump": 480
-            },
-            {
-                "ticks": 7169,
-                "run": "c6fresh3",
-                "skills": ["Agility"],
-                "curve": [
-                    [0, 0],
-                    [2350, 360],
-                    [12975, 660],
-                    [22625, 960],
-                    [33437, 1260],
-                    [39950, 1849],
-                    [97090, 2149],
-                    [152417, 2449],
-                    [209557, 2749],
-                    [253225, 3049],
-                    [310865, 3349],
-                    [367505, 3649],
-                    [423832, 3949],
-                    [468000, 4249],
-                    [538112, 4549],
-                    [595252, 4849],
-                    [653205, 5149],
-                    [710845, 5449],
-                    [781270, 5749],
-                    [839410, 6049],
-                    [896050, 6349],
-                    [966662, 6649],
-                    [1009892, 6916]
-                ],
-                "lump": 482
             }
         ],
         "body-runecraft-99": [
             {
+                "ticks": 41056,
+                "run": "c6fresh3",
+                "skills": ["Runecraft"],
+                "curve": [
+                    [0, 0],
+                    [41750, 1802],
+                    [75937, 3572],
+                    [111562, 5447],
+                    [147187, 7247],
+                    [182812, 9084],
+                    [227812, 10917],
+                    [272812, 12642],
+                    [317812, 14367],
+                    [362812, 16167],
+                    [407812, 17892],
+                    [452812, 19692],
+                    [497812, 21417],
+                    [542812, 23217],
+                    [587812, 24942],
+                    [632812, 26667],
+                    [677812, 28467],
+                    [722812, 30192],
+                    [767812, 31917],
+                    [812812, 33717],
+                    [857812, 35442],
+                    [902812, 37242],
+                    [947812, 38967],
+                    [992812, 40767],
+                    [1001812, 41056]
+                ],
+                "lump": 403
+            },
+            {
                 "ticks": 41165,
                 "run": "c6fresh1",
+                "parts": { "road": 122, "still": 3, "failed": 0, "work": 41040 },
                 "skills": ["Runecraft"],
                 "curve": [
                     [0, 0],
@@ -132,6 +168,7 @@
             {
                 "ticks": 41195,
                 "run": "c6fresh2",
+                "parts": { "road": 86, "still": 3, "failed": 0, "work": 41106 },
                 "skills": ["Runecraft"],
                 "curve": [
                     [0, 0],
@@ -161,59 +198,50 @@
                     [998750, 41195]
                 ],
                 "lump": 408
-            },
-            {
-                "ticks": 41056,
-                "run": "c6fresh3",
-                "skills": ["Runecraft"],
-                "curve": [
-                    [0, 0],
-                    [41750, 1802],
-                    [75937, 3572],
-                    [111562, 5447],
-                    [147187, 7247],
-                    [182812, 9084],
-                    [227812, 10917],
-                    [272812, 12642],
-                    [317812, 14367],
-                    [362812, 16167],
-                    [407812, 17892],
-                    [452812, 19692],
-                    [497812, 21417],
-                    [542812, 23217],
-                    [587812, 24942],
-                    [632812, 26667],
-                    [677812, 28467],
-                    [722812, 30192],
-                    [767812, 31917],
-                    [812812, 33717],
-                    [857812, 35442],
-                    [902812, 37242],
-                    [947812, 38967],
-                    [992812, 40767],
-                    [1001812, 41056]
-                ],
-                "lump": 403
             }
         ],
         "body-talisman": [
-            {
-                "ticks": 566,
-                "run": "c6fresh1"
-            },
-            {
-                "ticks": 653,
-                "run": "c6fresh2"
-            },
-            {
-                "ticks": 1221,
-                "run": "c6fresh3"
-            }
+            { "ticks": 1221, "run": "c6fresh3" },
+            { "ticks": 566, "run": "c6fresh1", "parts": { "road": 100, "still": 0, "failed": 0, "work": 466 } },
+            { "ticks": 653, "run": "c6fresh2", "parts": { "road": 100, "still": 0, "failed": 0, "work": 553 } }
         ],
         "bone-yard-prayer": [
             {
+                "ticks": 13428,
+                "run": "c6fresh3",
+                "skills": ["Prayer"],
+                "curve": [
+                    [625400, 0],
+                    [627687, 645],
+                    [645350, 1245],
+                    [662637, 1845],
+                    [680412, 2445],
+                    [698075, 3045],
+                    [715362, 3645],
+                    [733025, 4245],
+                    [750575, 4845],
+                    [768237, 5445],
+                    [785637, 6045],
+                    [803562, 6645],
+                    [820962, 7245],
+                    [838362, 7845],
+                    [856025, 8445],
+                    [873687, 9045],
+                    [891237, 9645],
+                    [909050, 10245],
+                    [926712, 10845],
+                    [944112, 11445],
+                    [961400, 12045],
+                    [978800, 12645],
+                    [996575, 13245],
+                    [998487, 13428]
+                ],
+                "lump": 645
+            },
+            {
                 "ticks": 15775,
                 "run": "c6fresh1",
+                "parts": { "road": 257, "still": 0, "failed": 0, "work": 15518 },
                 "skills": ["Prayer"],
                 "curve": [
                     [551675, 0],
@@ -247,6 +275,7 @@
             {
                 "ticks": 13368,
                 "run": "c6fresh2",
+                "parts": { "road": 114, "still": 0, "failed": 0, "work": 13254 },
                 "skills": ["Prayer"],
                 "curve": [
                     [617525, 0],
@@ -275,58 +304,18 @@
                     [998712, 13368]
                 ],
                 "lump": 270
-            },
-            {
-                "ticks": 13428,
-                "run": "c6fresh3",
-                "skills": ["Prayer"],
-                "curve": [
-                    [625400, 0],
-                    [627687, 645],
-                    [645350, 1245],
-                    [662637, 1845],
-                    [680412, 2445],
-                    [698075, 3045],
-                    [715362, 3645],
-                    [733025, 4245],
-                    [750575, 4845],
-                    [768237, 5445],
-                    [785637, 6045],
-                    [803562, 6645],
-                    [820962, 7245],
-                    [838362, 7845],
-                    [856025, 8445],
-                    [873687, 9045],
-                    [891237, 9645],
-                    [909050, 10245],
-                    [926712, 10845],
-                    [944112, 11445],
-                    [961400, 12045],
-                    [978800, 12645],
-                    [996575, 13245],
-                    [998487, 13428]
-                ],
-                "lump": 645
             }
         ],
         "bone-yard-prayer/teleport-out": [
-            {
-                "ticks": 4,
-                "run": "c6fresh1"
-            },
-            {
-                "ticks": 4,
-                "run": "c6fresh2"
-            },
-            {
-                "ticks": 15,
-                "run": "c6fresh3"
-            }
+            { "ticks": 15, "run": "c6fresh3" },
+            { "ticks": 4, "run": "c6fresh1", "parts": { "road": 4, "still": 0, "failed": 0, "work": 0 } },
+            { "ticks": 4, "run": "c6fresh2", "parts": { "road": 4, "still": 0, "failed": 0, "work": 0 } }
         ],
         "bone-yard-prayer/yard-food": [
             {
                 "ticks": 1736,
                 "run": "c6fresh1",
+                "parts": { "road": 245, "still": 17, "failed": 0, "work": 1474 },
                 "skills": ["Cooking"],
                 "curve": [
                     [1088950, 0],
@@ -341,112 +330,36 @@
             }
         ],
         "buy-dragon-dagger": [
-            {
-                "ticks": 342,
-                "run": "c6fresh1"
-            },
-            {
-                "ticks": 104,
-                "run": "c6fresh2"
-            },
-            {
-                "ticks": 104,
-                "run": "c6fresh3"
-            }
+            { "ticks": 104, "run": "c6fresh3" },
+            { "ticks": 342, "run": "c6fresh1", "parts": { "road": 314, "still": 3, "failed": 0, "work": 25 } },
+            { "ticks": 104, "run": "c6fresh2", "parts": { "road": 53, "still": 1, "failed": 0, "work": 50 } }
         ],
         "buy-pestle": [
-            {
-                "ticks": 80,
-                "run": "c6fresh1"
-            },
-            {
-                "ticks": 80,
-                "run": "c6fresh2"
-            },
-            {
-                "ticks": 80,
-                "run": "c6fresh3"
-            }
+            { "ticks": 80, "run": "c6fresh3" },
+            { "ticks": 80, "run": "c6fresh1", "parts": { "road": 80, "still": 0, "failed": 0, "work": 0 } },
+            { "ticks": 80, "run": "c6fresh2", "parts": { "road": 80, "still": 0, "failed": 0, "work": 0 } }
         ],
         "buy-pickaxe": [
-            {
-                "ticks": 101,
-                "run": "c6fresh1"
-            },
-            {
-                "ticks": 100,
-                "run": "c6fresh2"
-            },
-            {
-                "ticks": 100,
-                "run": "c6fresh3"
-            }
+            { "ticks": 100, "run": "c6fresh3" },
+            { "ticks": 101, "run": "c6fresh1", "parts": { "road": 101, "still": 0, "failed": 0, "work": 0 } },
+            { "ticks": 100, "run": "c6fresh2", "parts": { "road": 100, "still": 0, "failed": 0, "work": 0 } }
         ],
         "buy-pickaxe/pickaxe-coins": [
-            {
-                "ticks": 37,
-                "run": "c6fresh1"
-            },
-            {
-                "ticks": 39,
-                "run": "c6fresh2"
-            },
-            {
-                "ticks": 38,
-                "run": "c6fresh3"
-            }
+            { "ticks": 38, "run": "c6fresh3" },
+            { "ticks": 37, "run": "c6fresh1", "parts": { "road": 37, "still": 0, "failed": 0, "work": 0 } },
+            { "ticks": 39, "run": "c6fresh2", "parts": { "road": 39, "still": 0, "failed": 0, "work": 0 } }
         ],
         "buy-pickaxe/round-wilderness": [
-            {
-                "ticks": 90,
-                "run": "c6fresh1"
-            },
-            {
-                "ticks": 90,
-                "run": "c6fresh2"
-            },
-            {
-                "ticks": 90,
-                "run": "c6fresh3"
-            }
+            { "ticks": 90, "run": "c6fresh3" },
+            { "ticks": 90, "run": "c6fresh1", "parts": { "road": 90, "still": 0, "failed": 0, "work": 0 } },
+            { "ticks": 90, "run": "c6fresh2", "parts": { "road": 90, "still": 0, "failed": 0, "work": 0 } }
         ],
         "buy-pickaxe/to-varrock": [
-            {
-                "ticks": 124,
-                "run": "c6fresh1"
-            },
-            {
-                "ticks": 124,
-                "run": "c6fresh2"
-            },
-            {
-                "ticks": 124,
-                "run": "c6fresh3"
-            }
+            { "ticks": 124, "run": "c6fresh3" },
+            { "ticks": 124, "run": "c6fresh1", "parts": { "road": 124, "still": 0, "failed": 0, "work": 0 } },
+            { "ticks": 124, "run": "c6fresh2", "parts": { "road": 124, "still": 0, "failed": 0, "work": 0 } }
         ],
         "crafting80": [
-            {
-                "ticks": 3475,
-                "run": "c6fresh2",
-                "skills": ["Crafting"],
-                "curve": [
-                    [0, 0],
-                    [750, 828],
-                    [8250, 1137],
-                    [19875, 1400],
-                    [30375, 1625],
-                    [41250, 1845],
-                    [51375, 2060],
-                    [61875, 2274],
-                    [72000, 2482],
-                    [81750, 2688],
-                    [92625, 2896],
-                    [102750, 3109],
-                    [112875, 3315],
-                    [117375, 3475]
-                ],
-                "lump": 828
-            },
             {
                 "ticks": 3464,
                 "run": "c6fresh3",
@@ -468,231 +381,140 @@
                     [117375, 3464]
                 ],
                 "lump": 830
+            },
+            {
+                "ticks": 3475,
+                "run": "c6fresh2",
+                "parts": { "road": 756, "still": 24, "failed": 4, "work": 2691 },
+                "skills": ["Crafting"],
+                "curve": [
+                    [0, 0],
+                    [750, 828],
+                    [8250, 1137],
+                    [19875, 1400],
+                    [30375, 1625],
+                    [41250, 1845],
+                    [51375, 2060],
+                    [61875, 2274],
+                    [72000, 2482],
+                    [81750, 2688],
+                    [92625, 2896],
+                    [102750, 3109],
+                    [112875, 3315],
+                    [117375, 3475]
+                ],
+                "lump": 828
             }
         ],
         "crafting80/ferry-home": [
-            {
-                "ticks": 162,
-                "run": "c6fresh1"
-            },
-            {
-                "ticks": 164,
-                "run": "c6fresh2"
-            },
-            {
-                "ticks": 161,
-                "run": "c6fresh3"
-            }
+            { "ticks": 161, "run": "c6fresh3" },
+            { "ticks": 162, "run": "c6fresh1", "parts": { "road": 0, "still": 1, "failed": 0, "work": 161 } },
+            { "ticks": 164, "run": "c6fresh2", "parts": { "road": 0, "still": 1, "failed": 0, "work": 163 } }
         ],
         "death-plateau": [
-            {
-                "ticks": 1640,
-                "run": "c6fresh1"
-            },
-            {
-                "ticks": 1074,
-                "run": "c6fresh2"
-            },
-            {
-                "ticks": 1142,
-                "run": "c6fresh3"
-            }
+            { "ticks": 1142, "run": "c6fresh3" },
+            { "ticks": 1640, "run": "c6fresh1", "parts": { "road": 617, "still": 36, "failed": 0, "work": 987 } },
+            { "ticks": 1074, "run": "c6fresh2", "parts": { "road": 317, "still": 35, "failed": 0, "work": 722 } }
         ],
         "death-plateau/clear-pack": [
-            {
-                "ticks": 10,
-                "run": "c6fresh1"
-            },
-            {
-                "ticks": 14,
-                "run": "c6fresh2"
-            },
-            {
-                "ticks": 14,
-                "run": "c6fresh3"
-            }
+            { "ticks": 14, "run": "c6fresh3" },
+            { "ticks": 10, "run": "c6fresh1", "parts": { "road": 10, "still": 0, "failed": 0, "work": 0 } },
+            { "ticks": 14, "run": "c6fresh2", "parts": { "road": 14, "still": 0, "failed": 0, "work": 0 } }
+        ],
+        "dramen-staff": [
+            { "ticks": 845, "run": "c5quest1", "parts": { "road": 301, "still": 10, "failed": 0, "work": 534 } }
         ],
         "druidic-ritual": [
-            {
-                "ticks": 753,
-                "run": "c6fresh1"
-            },
-            {
-                "ticks": 668,
-                "run": "c6fresh2"
-            },
-            {
-                "ticks": 726,
-                "run": "c6fresh3"
-            }
+            { "ticks": 726, "run": "c6fresh3" },
+            { "ticks": 753, "run": "c6fresh1", "parts": { "road": 30, "still": 8, "failed": 0, "work": 715 } },
+            { "ticks": 668, "run": "c6fresh2", "parts": { "road": 30, "still": 8, "failed": 0, "work": 630 } }
         ],
         "dusty-key": [
-            {
-                "ticks": 343,
-                "run": "c6fresh1"
-            },
-            {
-                "ticks": 280,
-                "run": "c6fresh2"
-            },
-            {
-                "ticks": 297,
-                "run": "c6fresh3"
-            }
+            { "ticks": 297, "run": "c6fresh3" },
+            { "ticks": 343, "run": "c6fresh1", "parts": { "road": 257, "still": 5, "failed": 0, "work": 81 } },
+            { "ticks": 280, "run": "c6fresh2", "parts": { "road": 209, "still": 5, "failed": 0, "work": 66 } }
         ],
         "dusty-key/dk-prep": [
-            {
-                "ticks": 3,
-                "run": "c6fresh1"
-            },
-            {
-                "ticks": 23,
-                "run": "c6fresh2"
-            },
-            {
-                "ticks": 23,
-                "run": "c6fresh3"
-            }
+            { "ticks": 23, "run": "c6fresh3" },
+            { "ticks": 3, "run": "c6fresh1", "parts": { "road": 3, "still": 0, "failed": 0, "work": 0 } },
+            { "ticks": 23, "run": "c6fresh2", "parts": { "road": 23, "still": 0, "failed": 0, "work": 0 } }
         ],
         "eadgars-ruse": [
-            {
-                "ticks": 2338,
-                "run": "c6fresh1"
-            },
-            {
-                "ticks": 1873,
-                "run": "c6fresh2"
-            },
-            {
-                "ticks": 1870,
-                "run": "c6fresh3"
-            }
+            { "ticks": 1870, "run": "c6fresh3" },
+            { "ticks": 2338, "run": "c6fresh1", "parts": { "road": 1328, "still": 67, "failed": 0, "work": 943 } },
+            { "ticks": 1873, "run": "c6fresh2", "parts": { "road": 1329, "still": 66, "failed": 0, "work": 478 } }
         ],
         "elemental-workshop": [
-            {
-                "ticks": 344,
-                "run": "c6fresh1"
-            },
-            {
-                "ticks": 311,
-                "run": "c6fresh2"
-            },
-            {
-                "ticks": 367,
-                "run": "c6fresh3"
-            }
+            { "ticks": 367, "run": "c6fresh3" },
+            { "ticks": 344, "run": "c6fresh1", "parts": { "road": 0, "still": 19, "failed": 77, "work": 248 } },
+            { "ticks": 311, "run": "c6fresh2", "parts": { "road": 0, "still": 18, "failed": 14, "work": 279 } }
         ],
         "elemental-workshop/ew-prep": [
-            {
-                "ticks": 618,
-                "run": "c6fresh1"
-            },
-            {
-                "ticks": 577,
-                "run": "c6fresh2"
-            },
-            {
-                "ticks": 660,
-                "run": "c6fresh3"
-            }
+            { "ticks": 660, "run": "c6fresh3" },
+            { "ticks": 618, "run": "c6fresh1", "parts": { "road": 230, "still": 77, "failed": 0, "work": 311 } },
+            { "ticks": 577, "run": "c6fresh2", "parts": { "road": 143, "still": 77, "failed": 0, "work": 357 } }
         ],
         "elemental-workshop/take-scimitar": [
-            {
-                "ticks": 37,
-                "run": "c6fresh1"
-            }
+            { "ticks": 37, "run": "c6fresh1", "parts": { "road": 37, "still": 0, "failed": 0, "work": 0 } }
         ],
         "elemental-workshop/wield-scimitar": [
-            {
-                "ticks": 1,
-                "run": "c6fresh1"
-            }
+            { "ticks": 1, "run": "c6fresh1", "parts": { "road": 0, "still": 0, "failed": 0, "work": 1 } }
         ],
         "entrana-buckets": [
+            { "ticks": 36, "run": "c6fresh3" },
+            { "ticks": 32, "run": "c6fresh1", "parts": { "road": 32, "still": 0, "failed": 0, "work": 0 } },
+            { "ticks": 32, "run": "c6fresh2", "parts": { "road": 32, "still": 0, "failed": 0, "work": 0 } }
+        ],
+        "entrana-glass": [
             {
-                "ticks": 32,
-                "run": "c6fresh1"
-            },
-            {
-                "ticks": 32,
-                "run": "c6fresh2"
-            },
-            {
-                "ticks": 36,
-                "run": "c6fresh3"
+                "ticks": 8764,
+                "run": "public",
+                "parts": { "road": 224, "still": 8, "failed": 0, "work": 8532 },
+                "skills": ["Crafting"],
+                "curve": [
+                    [427475, 0],
+                    [432787, 553],
+                    [464412, 1005],
+                    [493412, 1458],
+                    [523725, 1910],
+                    [556162, 2363],
+                    [581225, 2743],
+                    [614162, 3196],
+                    [640537, 3572],
+                    [658662, 3948],
+                    [701162, 4402],
+                    [719662, 4779],
+                    [759162, 5236],
+                    [777662, 5613],
+                    [817162, 6066],
+                    [836975, 6445],
+                    [875162, 6897],
+                    [897600, 7274],
+                    [933162, 7727],
+                    [956912, 8104],
+                    [991162, 8557],
+                    [999100, 8718]
+                ],
+                "lump": 553
             }
         ],
         "fight-arena": [
-            {
-                "ticks": 943,
-                "run": "c6fresh1"
-            },
-            {
-                "ticks": 977,
-                "run": "c6fresh2"
-            },
-            {
-                "ticks": 1030,
-                "run": "c6fresh3"
-            }
+            { "ticks": 1030, "run": "c6fresh3" },
+            { "ticks": 943, "run": "c6fresh1", "parts": { "road": 0, "still": 70, "failed": 0, "work": 873 } },
+            { "ticks": 977, "run": "c6fresh2", "parts": { "road": 0, "still": 70, "failed": 0, "work": 907 } }
         ],
         "first-coins": [
-            {
-                "ticks": 13,
-                "run": "c6fresh1"
-            },
-            {
-                "ticks": 15,
-                "run": "c6fresh2"
-            },
-            {
-                "ticks": 108,
-                "run": "c6fresh2"
-            },
-            {
-                "ticks": 14,
-                "run": "c6fresh3"
-            }
+            { "ticks": 14, "run": "c6fresh3" },
+            { "ticks": 13, "run": "c6fresh1", "parts": { "road": 0, "still": 0, "failed": 0, "work": 13 } },
+            { "ticks": 15, "run": "c6fresh2", "parts": { "road": 0, "still": 0, "failed": 0, "work": 15 } },
+            { "ticks": 108, "run": "c6fresh2", "parts": { "road": 0, "still": 0, "failed": 0, "work": 108 } }
         ],
         "fletch-arrows": [
-            {
-                "ticks": 865,
-                "run": "c6fresh1"
-            },
-            {
-                "ticks": 783,
-                "run": "c6fresh2"
-            },
-            {
-                "ticks": 783,
-                "run": "c6fresh3"
-            }
+            { "ticks": 783, "run": "c6fresh3" },
+            { "ticks": 865, "run": "c6fresh1", "parts": { "road": 263, "still": 6, "failed": 0, "work": 596 } },
+            { "ticks": 783, "run": "c6fresh2", "parts": { "road": 190, "still": 6, "failed": 0, "work": 587 } }
         ],
         "fly-85": [
-            {
-                "ticks": 3937,
-                "run": "c6fresh2",
-                "skills": ["Cooking", "Fishing"],
-                "curve": [
-                    [0, 0],
-                    [750, 547],
-                    [7750, 909],
-                    [21500, 1094],
-                    [89000, 1328],
-                    [142250, 1612],
-                    [205500, 1894],
-                    [265750, 2048],
-                    [293500, 2247],
-                    [336750, 2460],
-                    [403500, 2741],
-                    [464000, 3024],
-                    [511500, 3174],
-                    [555750, 3324],
-                    [600750, 3474],
-                    [641000, 3591]
-                ],
-                "lump": 547
-            },
             {
                 "ticks": 3762,
                 "run": "c6fresh3",
@@ -717,12 +539,62 @@
                     [639500, 3434]
                 ],
                 "lump": 541
+            },
+            {
+                "ticks": 3937,
+                "run": "c6fresh2",
+                "parts": { "road": 871, "still": 32, "failed": 0, "work": 3034 },
+                "skills": ["Cooking", "Fishing"],
+                "curve": [
+                    [0, 0],
+                    [750, 547],
+                    [7750, 909],
+                    [21500, 1094],
+                    [89000, 1328],
+                    [142250, 1612],
+                    [205500, 1894],
+                    [265750, 2048],
+                    [293500, 2247],
+                    [336750, 2460],
+                    [403500, 2741],
+                    [464000, 3024],
+                    [511500, 3174],
+                    [555750, 3324],
+                    [600750, 3474],
+                    [641000, 3591]
+                ],
+                "lump": 547
             }
         ],
         "fm-wc-99": [
             {
+                "ticks": 5710,
+                "run": "c6fresh3",
+                "skills": ["Firemaking"],
+                "curve": [
+                    [0, 0],
+                    [8000, 450],
+                    [54750, 770],
+                    [140250, 1229],
+                    [225750, 1704],
+                    [268500, 1953],
+                    [311250, 2264],
+                    [396750, 2696],
+                    [482250, 3178],
+                    [567750, 3662],
+                    [651000, 4149],
+                    [738750, 4535],
+                    [824250, 4910],
+                    [909750, 5315],
+                    [995250, 5703],
+                    [999750, 5710]
+                ],
+                "lump": 450
+            },
+            {
                 "ticks": 5381,
                 "run": "c6fresh1",
+                "parts": { "road": 48, "still": 124, "failed": 0, "work": 5209 },
                 "skills": ["Firemaking"],
                 "curve": [
                     [0, 0],
@@ -749,6 +621,7 @@
             {
                 "ticks": 5666,
                 "run": "c6fresh2",
+                "parts": { "road": 146, "still": 124, "failed": 0, "work": 5396 },
                 "skills": ["Firemaking"],
                 "curve": [
                     [0, 0],
@@ -769,42 +642,46 @@
                     [999750, 5666]
                 ],
                 "lump": 383
-            },
-            {
-                "ticks": 5710,
-                "run": "c6fresh3",
-                "skills": ["Firemaking"],
-                "curve": [
-                    [0, 0],
-                    [8000, 450],
-                    [54750, 770],
-                    [140250, 1229],
-                    [225750, 1704],
-                    [268500, 1953],
-                    [311250, 2264],
-                    [396750, 2696],
-                    [482250, 3178],
-                    [567750, 3662],
-                    [651000, 4149],
-                    [738750, 4535],
-                    [824250, 4910],
-                    [909750, 5315],
-                    [995250, 5703],
-                    [999750, 5710]
-                ],
-                "lump": 450
             }
         ],
         "ghast-arrows": [
-            {
-                "ticks": 135,
-                "run": "c6fresh1"
-            }
+            { "ticks": 135, "run": "c6fresh1", "parts": { "road": 135, "still": 0, "failed": 0, "work": 0 } }
         ],
         "ghast-ranged": [
             {
+                "ticks": 10118,
+                "run": "c6fresh3",
+                "skills": ["Ranged"],
+                "curve": [
+                    [15900, 0],
+                    [18600, 527],
+                    [39500, 1010],
+                    [82500, 1460],
+                    [135200, 1910],
+                    [181200, 2454],
+                    [229400, 2905],
+                    [282400, 3519],
+                    [320300, 3999],
+                    [379300, 4449],
+                    [426500, 4899],
+                    [486500, 5349],
+                    [529600, 5888],
+                    [574500, 6489],
+                    [627700, 6939],
+                    [673600, 7458],
+                    [734700, 7908],
+                    [801700, 8358],
+                    [867200, 8808],
+                    [924300, 9352],
+                    [960900, 9802],
+                    [998700, 10118]
+                ],
+                "lump": 527
+            },
+            {
                 "ticks": 9479,
                 "run": "c6fresh1",
+                "parts": { "road": 507, "still": 19, "failed": 0, "work": 8953 },
                 "skills": ["Ranged"],
                 "curve": [
                     [15800, 0],
@@ -835,6 +712,7 @@
             {
                 "ticks": 9125,
                 "run": "c6fresh2",
+                "parts": { "road": 517, "still": 15, "failed": 0, "work": 8593 },
                 "skills": ["Ranged"],
                 "curve": [
                     [15900, 0],
@@ -860,90 +738,56 @@
                     [1001700, 9125]
                 ],
                 "lump": 527
-            },
-            {
-                "ticks": 10118,
-                "run": "c6fresh3",
-                "skills": ["Ranged"],
-                "curve": [
-                    [15900, 0],
-                    [18600, 527],
-                    [39500, 1010],
-                    [82500, 1460],
-                    [135200, 1910],
-                    [181200, 2454],
-                    [229400, 2905],
-                    [282400, 3519],
-                    [320300, 3999],
-                    [379300, 4449],
-                    [426500, 4899],
-                    [486500, 5349],
-                    [529600, 5888],
-                    [574500, 6489],
-                    [627700, 6939],
-                    [673600, 7458],
-                    [734700, 7908],
-                    [801700, 8358],
-                    [867200, 8808],
-                    [924300, 9352],
-                    [960900, 9802],
-                    [998700, 10118]
-                ],
-                "lump": 527
             }
         ],
         "gnome-errands": [
-            {
-                "ticks": 421,
-                "run": "c6fresh1"
-            },
-            {
-                "ticks": 419,
-                "run": "c6fresh2"
-            },
-            {
-                "ticks": 413,
-                "run": "c6fresh3"
-            }
+            { "ticks": 413, "run": "c6fresh3" },
+            { "ticks": 421, "run": "c6fresh1", "parts": { "road": 154, "still": 7, "failed": 0, "work": 260 } },
+            { "ticks": 419, "run": "c6fresh2", "parts": { "road": 153, "still": 7, "failed": 0, "work": 259 } }
         ],
         "goutweed-food": [
-            {
-                "ticks": 337,
-                "run": "c6fresh1"
-            }
+            { "ticks": 337, "run": "c6fresh1", "parts": { "road": 279, "still": 5, "failed": 0, "work": 53 } }
         ],
         "guild-runes": [
-            {
-                "ticks": 520,
-                "run": "c6fresh1"
-            },
-            {
-                "ticks": 164,
-                "run": "c6fresh2"
-            },
-            {
-                "ticks": 165,
-                "run": "c6fresh3"
-            }
+            { "ticks": 165, "run": "c6fresh3" },
+            { "ticks": 520, "run": "c6fresh1", "parts": { "road": 518, "still": 2, "failed": 0, "work": 0 } },
+            { "ticks": 164, "run": "c6fresh2", "parts": { "road": 162, "still": 2, "failed": 0, "work": 0 } }
         ],
         "guild-runes-teleport": [
-            {
-                "ticks": 499,
-                "run": "c6fresh1"
-            },
-            {
-                "ticks": 501,
-                "run": "c6fresh2"
-            },
-            {
-                "ticks": 166,
-                "run": "c6fresh3"
-            }
+            { "ticks": 166, "run": "c6fresh3" },
+            { "ticks": 499, "run": "c6fresh1", "parts": { "road": 497, "still": 2, "failed": 0, "work": 0 } },
+            { "ticks": 501, "run": "c6fresh2", "parts": { "road": 499, "still": 2, "failed": 0, "work": 0 } }
+        ],
+        "guild-runes-teleport-late": [
+            { "ticks": 150, "run": "public", "parts": { "road": 148, "still": 2, "failed": 0, "work": 0 } }
         ],
         "harpoon-99": [
             {
+                "ticks": 4145,
+                "run": "c6fresh3",
+                "skills": ["Cooking"],
+                "curve": [
+                    [260250, 0],
+                    [309250, 607],
+                    [365250, 844],
+                    [433750, 1173],
+                    [496250, 1491],
+                    [571750, 1785],
+                    [636250, 2098],
+                    [692750, 2435],
+                    [770750, 2782],
+                    [838750, 3063],
+                    [899750, 3355],
+                    [958750, 3720],
+                    [1015750, 3960],
+                    [1053250, 4006]
+                ],
+                "lump": 607
+            },
+            {
                 "ticks": 4352,
                 "run": "c6fresh1",
+                "parts": { "road": 563, "still": 38, "failed": 0, "work": 3751 },
                 "skills": ["Fishing"],
                 "curve": [
                     [379250, 0],
@@ -968,6 +812,7 @@
             {
                 "ticks": 4048,
                 "run": "c6fresh2",
+                "parts": { "road": 543, "still": 38, "failed": 0, "work": 3467 },
                 "skills": ["Cooking"],
                 "curve": [
                     [262000, 0],
@@ -986,34 +831,13 @@
                     [1054000, 3891]
                 ],
                 "lump": 728
-            },
-            {
-                "ticks": 4145,
-                "run": "c6fresh3",
-                "skills": ["Cooking"],
-                "curve": [
-                    [260250, 0],
-                    [309250, 607],
-                    [365250, 844],
-                    [433750, 1173],
-                    [496250, 1491],
-                    [571750, 1785],
-                    [636250, 2098],
-                    [692750, 2435],
-                    [770750, 2782],
-                    [838750, 3063],
-                    [899750, 3355],
-                    [958750, 3720],
-                    [1015750, 3960],
-                    [1053250, 4006]
-                ],
-                "lump": 607
             }
         ],
         "herblore-99": [
             {
                 "ticks": 4579,
                 "run": "c6fresh1",
+                "parts": { "road": 1635, "still": 14, "failed": 0, "work": 2930 },
                 "skills": ["Herblore"],
                 "curve": [
                     [645685, 0],
@@ -1034,6 +858,7 @@
             {
                 "ticks": 5230,
                 "run": "c6fresh2",
+                "parts": { "road": 1379, "still": 34, "failed": 0, "work": 3817 },
                 "skills": ["Herblore"],
                 "curve": [
                     [694017, 0],
@@ -1052,8 +877,35 @@
         ],
         "herblore-to-slayer": [
             {
+                "ticks": 13938,
+                "run": "c6fresh3",
+                "skills": ["Herblore"],
+                "curve": [
+                    [355812, 0],
+                    [361937, 994],
+                    [375762, 1866],
+                    [410242, 2683],
+                    [423717, 3562],
+                    [445135, 4311],
+                    [455302, 5058],
+                    [458512, 5804],
+                    [482307, 6715],
+                    [497002, 7457],
+                    [507450, 8199],
+                    [544012, 8819],
+                    [589057, 9569],
+                    [637067, 10791],
+                    [673420, 11538],
+                    [686187, 12259],
+                    [700882, 13174],
+                    [711205, 13938]
+                ],
+                "lump": 793
+            },
+            {
                 "ticks": 18147,
                 "run": "c6fresh1",
+                "parts": { "road": 5168, "still": 169, "failed": 0, "work": 12810 },
                 "skills": ["Herblore"],
                 "curve": [
                     [355812, 0],
@@ -1083,6 +935,7 @@
             {
                 "ticks": 13249,
                 "run": "c6fresh2",
+                "parts": { "road": 4131, "still": 123, "failed": 0, "work": 8995 },
                 "skills": ["Herblore"],
                 "curve": [
                     [355812, 0],
@@ -1104,125 +957,24 @@
                     [684642, 13249]
                 ],
                 "lump": 857
-            },
-            {
-                "ticks": 13938,
-                "run": "c6fresh3",
-                "skills": ["Herblore"],
-                "curve": [
-                    [355812, 0],
-                    [361937, 994],
-                    [375762, 1866],
-                    [410242, 2683],
-                    [423717, 3562],
-                    [445135, 4311],
-                    [455302, 5058],
-                    [458512, 5804],
-                    [482307, 6715],
-                    [497002, 7457],
-                    [507450, 8199],
-                    [544012, 8819],
-                    [589057, 9569],
-                    [637067, 10791],
-                    [673420, 11538],
-                    [686187, 12259],
-                    [700882, 13174],
-                    [711205, 13938]
-                ],
-                "lump": 793
             }
         ],
         "holy-grail": [
-            {
-                "ticks": 2378,
-                "run": "c6fresh1"
-            },
-            {
-                "ticks": 1889,
-                "run": "c6fresh2"
-            },
-            {
-                "ticks": 1841,
-                "run": "c6fresh3"
-            }
+            { "ticks": 1841, "run": "c6fresh3" },
+            { "ticks": 2378, "run": "c6fresh1", "parts": { "road": 375, "still": 37, "failed": 0, "work": 1966 } },
+            { "ticks": 1889, "run": "c6fresh2", "parts": { "road": 376, "still": 38, "failed": 0, "work": 1475 } }
         ],
         "holy-grail/grail-prep": [
-            {
-                "ticks": 49,
-                "run": "c6fresh1"
-            },
-            {
-                "ticks": 46,
-                "run": "c6fresh2"
-            },
-            {
-                "ticks": 45,
-                "run": "c6fresh3"
-            }
+            { "ticks": 45, "run": "c6fresh3" },
+            { "ticks": 49, "run": "c6fresh1", "parts": { "road": 43, "still": 0, "failed": 0, "work": 6 } },
+            { "ticks": 46, "run": "c6fresh2", "parts": { "road": 41, "still": 0, "failed": 0, "work": 5 } }
         ],
         "jungle-potion": [
-            {
-                "ticks": 984,
-                "run": "c6fresh1"
-            },
-            {
-                "ticks": 929,
-                "run": "c6fresh2"
-            },
-            {
-                "ticks": 953,
-                "run": "c6fresh3"
-            }
+            { "ticks": 953, "run": "c6fresh3" },
+            { "ticks": 984, "run": "c6fresh1", "parts": { "road": 162, "still": 21, "failed": 0, "work": 801 } },
+            { "ticks": 929, "run": "c6fresh2", "parts": { "road": 240, "still": 21, "failed": 0, "work": 668 } }
         ],
         "knights-99": [
-            {
-                "ticks": 2044,
-                "run": "c6fresh1",
-                "skills": ["Thieving"],
-                "curve": [
-                    [55175, 0],
-                    [65712, 171],
-                    [122615, 321],
-                    [171087, 471],
-                    [225882, 621],
-                    [261710, 771],
-                    [346010, 922],
-                    [421880, 1073],
-                    [516717, 1234],
-                    [594695, 1384],
-                    [712715, 1534],
-                    [805445, 1684],
-                    [868670, 1835],
-                    [974045, 1986],
-                    [999335, 2044]
-                ],
-                "lump": 171
-            },
-            {
-                "ticks": 2399,
-                "run": "c6fresh2",
-                "skills": ["Thieving"],
-                "curve": [
-                    [55975, 0],
-                    [70727, 169],
-                    [100232, 320],
-                    [117092, 470],
-                    [161350, 620],
-                    [235112, 770],
-                    [292015, 920],
-                    [332057, 1027],
-                    [372100, 1274],
-                    [431110, 1424],
-                    [515410, 1574],
-                    [589172, 1724],
-                    [702977, 1874],
-                    [797815, 2024],
-                    [898975, 2174],
-                    [957985, 2324],
-                    [995920, 2399]
-                ],
-                "lump": 247
-            },
             {
                 "ticks": 3558,
                 "run": "c6fresh3",
@@ -1252,74 +1004,115 @@
                     [1410297, 3558]
                 ],
                 "lump": 350
+            },
+            {
+                "ticks": 2044,
+                "run": "c6fresh1",
+                "parts": { "road": 114, "still": 1, "failed": 0, "work": 1929 },
+                "skills": ["Thieving"],
+                "curve": [
+                    [55175, 0],
+                    [65712, 171],
+                    [122615, 321],
+                    [171087, 471],
+                    [225882, 621],
+                    [261710, 771],
+                    [346010, 922],
+                    [421880, 1073],
+                    [516717, 1234],
+                    [594695, 1384],
+                    [712715, 1534],
+                    [805445, 1684],
+                    [868670, 1835],
+                    [974045, 1986],
+                    [999335, 2044]
+                ],
+                "lump": 171
+            },
+            {
+                "ticks": 2399,
+                "run": "c6fresh2",
+                "parts": { "road": 93, "still": 86, "failed": 75, "work": 2145 },
+                "skills": ["Thieving"],
+                "curve": [
+                    [55975, 0],
+                    [70727, 169],
+                    [100232, 320],
+                    [117092, 470],
+                    [161350, 620],
+                    [235112, 770],
+                    [292015, 920],
+                    [332057, 1027],
+                    [372100, 1274],
+                    [431110, 1424],
+                    [515410, 1574],
+                    [589172, 1724],
+                    [702977, 1874],
+                    [797815, 2024],
+                    [898975, 2174],
+                    [957985, 2324],
+                    [995920, 2399]
+                ],
+                "lump": 247
             }
         ],
         "knights-sword": [
-            {
-                "ticks": 796,
-                "run": "c6fresh1"
-            },
-            {
-                "ticks": 775,
-                "run": "c6fresh2"
-            },
-            {
-                "ticks": 777,
-                "run": "c6fresh3"
-            }
+            { "ticks": 777, "run": "c6fresh3" },
+            { "ticks": 796, "run": "c6fresh1", "parts": { "road": 120, "still": 16, "failed": 0, "work": 660 } },
+            { "ticks": 775, "run": "c6fresh2", "parts": { "road": 170, "still": 17, "failed": 0, "work": 588 } }
         ],
         "knights-sword/clear-pack": [
-            {
-                "ticks": 7,
-                "run": "c6fresh1"
-            },
-            {
-                "ticks": 3,
-                "run": "c6fresh2"
-            },
-            {
-                "ticks": 3,
-                "run": "c6fresh3"
-            }
+            { "ticks": 3, "run": "c6fresh3" },
+            { "ticks": 7, "run": "c6fresh1", "parts": { "road": 7, "still": 0, "failed": 0, "work": 0 } },
+            { "ticks": 3, "run": "c6fresh2", "parts": { "road": 3, "still": 0, "failed": 0, "work": 0 } }
         ],
         "knights-sword/ks-prep": [
-            {
-                "ticks": 540,
-                "run": "c6fresh1"
-            },
-            {
-                "ticks": 529,
-                "run": "c6fresh2"
-            },
-            {
-                "ticks": 498,
-                "run": "c6fresh3"
-            }
+            { "ticks": 498, "run": "c6fresh3" },
+            { "ticks": 540, "run": "c6fresh1", "parts": { "road": 135, "still": 5, "failed": 0, "work": 400 } },
+            { "ticks": 529, "run": "c6fresh2", "parts": { "road": 146, "still": 5, "failed": 0, "work": 378 } }
         ],
         "lost-city": [
-            {
-                "ticks": 1181,
-                "run": "c6fresh1"
-            },
-            {
-                "ticks": 963,
-                "run": "c6fresh2"
-            },
-            {
-                "ticks": 909,
-                "run": "c6fresh3"
-            }
+            { "ticks": 909, "run": "c6fresh3" },
+            { "ticks": 1181, "run": "c6fresh1", "parts": { "road": 388, "still": 18, "failed": 0, "work": 775 } },
+            { "ticks": 963, "run": "c6fresh2", "parts": { "road": 383, "still": 18, "failed": 0, "work": 562 } }
         ],
-        "magic-kit": [
-            {
-                "ticks": 245,
-                "run": "c6fresh3"
-            }
-        ],
+        "magic-kit": [{ "ticks": 245, "run": "c6fresh3" }],
         "magic-smithing-99": [
+            {
+                "ticks": 6352,
+                "run": "c6fresh3",
+                "skills": ["Magic", "Smithing"],
+                "curve": [
+                    [970612, 0],
+                    [1018100, 341],
+                    [1092612, 669],
+                    [1165487, 949],
+                    [1236725, 1232],
+                    [1299775, 1501],
+                    [1364462, 1768],
+                    [1443137, 2054],
+                    [1512687, 2342],
+                    [1585550, 2674],
+                    [1660062, 3000],
+                    [1732937, 3277],
+                    [1804175, 3558],
+                    [1868862, 3825],
+                    [1947537, 4109],
+                    [2017087, 4396],
+                    [2089950, 4731],
+                    [2164462, 5058],
+                    [2237337, 5332],
+                    [2308575, 5612],
+                    [2373262, 5878],
+                    [2451937, 6161],
+                    [2498875, 6352]
+                ],
+                "lump": 124
+            },
             {
                 "ticks": 6285,
                 "run": "c6fresh1",
+                "parts": { "road": 1427, "still": 48, "failed": 0, "work": 4810 },
                 "skills": ["Magic", "Smithing"],
                 "curve": [
                     [958049, 0],
@@ -1352,6 +1145,7 @@
             {
                 "ticks": 6332,
                 "run": "c6fresh2",
+                "parts": { "road": 1586, "still": 26, "failed": 0, "work": 4720 },
                 "skills": ["Magic", "Smithing"],
                 "curve": [
                     [972150, 0],
@@ -1379,43 +1173,16 @@
                     [2500412, 6332]
                 ],
                 "lump": 123
-            },
-            {
-                "ticks": 6352,
-                "run": "c6fresh3",
-                "skills": ["Magic", "Smithing"],
-                "curve": [
-                    [970612, 0],
-                    [1018100, 341],
-                    [1092612, 669],
-                    [1165487, 949],
-                    [1236725, 1232],
-                    [1299775, 1501],
-                    [1364462, 1768],
-                    [1443137, 2054],
-                    [1512687, 2342],
-                    [1585550, 2674],
-                    [1660062, 3000],
-                    [1732937, 3277],
-                    [1804175, 3558],
-                    [1868862, 3825],
-                    [1947537, 4109],
-                    [2017087, 4396],
-                    [2089950, 4731],
-                    [2164462, 5058],
-                    [2237337, 5332],
-                    [2308575, 5612],
-                    [2373262, 5878],
-                    [2451937, 6161],
-                    [2498875, 6352]
-                ],
-                "lump": 124
             }
+        ],
+        "magic-to-66": [
+            { "ticks": 2179, "run": "public", "parts": { "road": 589, "still": 15, "failed": 2, "work": 1573 } }
         ],
         "magic-to-66-blast": [
             {
                 "ticks": 2015,
                 "run": "c6fresh1",
+                "parts": { "road": 423, "still": 7, "failed": 0, "work": 1585 },
                 "skills": ["Magic"],
                 "curve": [
                     [0, 0],
@@ -1435,67 +1202,66 @@
             }
         ],
         "magic-to-66-blast/crossing-fish": [
-            {
-                "ticks": 2,
-                "run": "c6fresh2"
-            }
+            { "ticks": 2, "run": "c6fresh2", "parts": { "road": 2, "still": 0, "failed": 0, "work": 0 } }
         ],
         "magic-to-66-blast/to-varrock-east": [
-            {
-                "ticks": 298,
-                "run": "c6fresh1"
-            },
-            {
-                "ticks": 298,
-                "run": "c6fresh2"
-            }
+            { "ticks": 298, "run": "c6fresh1", "parts": { "road": 298, "still": 0, "failed": 0, "work": 0 } },
+            { "ticks": 298, "run": "c6fresh2", "parts": { "road": 298, "still": 0, "failed": 0, "work": 0 } }
+        ],
+        "magic-to-66-giants": [
+            { "ticks": 1653, "run": "c5tick", "parts": { "road": 985, "still": 8, "failed": 0, "work": 660 } }
         ],
         "merlins-crystal": [
-            {
-                "ticks": 1480,
-                "run": "c6fresh1"
-            },
-            {
-                "ticks": 1003,
-                "run": "c6fresh2"
-            },
-            {
-                "ticks": 1054,
-                "run": "c6fresh3"
-            }
+            { "ticks": 1054, "run": "c6fresh3" },
+            { "ticks": 1480, "run": "c6fresh1", "parts": { "road": 538, "still": 24, "failed": 0, "work": 918 } },
+            { "ticks": 1003, "run": "c6fresh2", "parts": { "road": 238, "still": 24, "failed": 0, "work": 741 } }
         ],
         "merlins-crystal/merlins-prep": [
-            {
-                "ticks": 136,
-                "run": "c6fresh1"
-            },
-            {
-                "ticks": 32,
-                "run": "c6fresh2"
-            },
-            {
-                "ticks": 32,
-                "run": "c6fresh3"
-            }
+            { "ticks": 32, "run": "c6fresh3" },
+            { "ticks": 136, "run": "c6fresh1", "parts": { "road": 136, "still": 0, "failed": 0, "work": 0 } },
+            { "ticks": 32, "run": "c6fresh2", "parts": { "road": 32, "still": 0, "failed": 0, "work": 0 } }
         ],
         "mithril-scimitar": [
-            {
-                "ticks": 17,
-                "run": "c6fresh1"
-            },
-            {
-                "ticks": 17,
-                "run": "c6fresh2"
-            },
-            {
-                "ticks": 17,
-                "run": "c6fresh3"
-            }
+            { "ticks": 17, "run": "c6fresh3" },
+            { "ticks": 17, "run": "c6fresh1", "parts": { "road": 16, "still": 0, "failed": 0, "work": 1 } },
+            { "ticks": 17, "run": "c6fresh2", "parts": { "road": 16, "still": 0, "failed": 0, "work": 1 } }
         ],
         "mortton-temple": [
             {
+                "ticks": 6964,
+                "run": "c6fresh3",
+                "skills": ["Crafting"],
+                "curve": [
+                    [319250, 0],
+                    [324775, 411],
+                    [352025, 711],
+                    [380050, 1043],
+                    [445800, 1366],
+                    [466775, 1657],
+                    [498350, 1957],
+                    [525525, 2255],
+                    [553425, 2591],
+                    [580000, 2891],
+                    [609375, 3220],
+                    [641100, 3520],
+                    [674275, 3820],
+                    [701600, 4158],
+                    [736650, 4458],
+                    [768400, 4836],
+                    [798950, 5136],
+                    [832550, 5436],
+                    [866850, 5774],
+                    [905375, 6074],
+                    [934950, 6387],
+                    [967175, 6687],
+                    [998850, 6964]
+                ],
+                "lump": 411
+            },
+            {
                 "ticks": 7174,
                 "run": "c6fresh1",
+                "parts": { "road": 254, "still": 182, "failed": 0, "work": 6738 },
                 "skills": ["Crafting"],
                 "curve": [
                     [319250, 0],
@@ -1527,6 +1293,7 @@
             {
                 "ticks": 7081,
                 "run": "c6fresh2",
+                "parts": { "road": 253, "still": 56, "failed": 15, "work": 6757 },
                 "skills": ["Crafting"],
                 "curve": [
                     [319250, 0],
@@ -1554,99 +1321,62 @@
                     [998575, 7081]
                 ],
                 "lump": 425
-            },
-            {
-                "ticks": 6964,
-                "run": "c6fresh3",
-                "skills": ["Crafting"],
-                "curve": [
-                    [319250, 0],
-                    [324775, 411],
-                    [352025, 711],
-                    [380050, 1043],
-                    [445800, 1366],
-                    [466775, 1657],
-                    [498350, 1957],
-                    [525525, 2255],
-                    [553425, 2591],
-                    [580000, 2891],
-                    [609375, 3220],
-                    [641100, 3520],
-                    [674275, 3820],
-                    [701600, 4158],
-                    [736650, 4458],
-                    [768400, 4836],
-                    [798950, 5136],
-                    [832550, 5436],
-                    [866850, 5774],
-                    [905375, 6074],
-                    [934950, 6387],
-                    [967175, 6687],
-                    [998850, 6964]
-                ],
-                "lump": 411
             }
         ],
         "nature-spirit": [
-            {
-                "ticks": 1197,
-                "run": "c6fresh1"
-            },
-            {
-                "ticks": 998,
-                "run": "c6fresh2"
-            },
-            {
-                "ticks": 999,
-                "run": "c6fresh3"
-            }
+            { "ticks": 999, "run": "c6fresh3" },
+            { "ticks": 1197, "run": "c6fresh1", "parts": { "road": 429, "still": 48, "failed": 8, "work": 712 } },
+            { "ticks": 998, "run": "c6fresh2", "parts": { "road": 446, "still": 66, "failed": 0, "work": 486 } }
         ],
         "nature-spirit/pray": [
-            {
-                "ticks": 3,
-                "run": "c6fresh1"
-            }
+            { "ticks": 3, "run": "c6fresh1", "parts": { "road": 0, "still": 0, "failed": 0, "work": 3 } }
         ],
         "nature-spirit/quest-gear": [
-            {
-                "ticks": 6,
-                "run": "c6fresh1"
-            },
-            {
-                "ticks": 90,
-                "run": "c6fresh2"
-            },
-            {
-                "ticks": 89,
-                "run": "c6fresh3"
-            }
+            { "ticks": 89, "run": "c6fresh3" },
+            { "ticks": 6, "run": "c6fresh1", "parts": { "road": 6, "still": 0, "failed": 0, "work": 0 } },
+            { "ticks": 90, "run": "c6fresh2", "parts": { "road": 90, "still": 0, "failed": 0, "work": 0 } }
         ],
         "nature-spirit/to-altar": [
-            {
-                "ticks": 93,
-                "run": "c6fresh1"
-            }
+            { "ticks": 93, "run": "c6fresh1", "parts": { "road": 93, "still": 0, "failed": 0, "work": 0 } }
         ],
         "nature-spirit/wear-weapon": [
-            {
-                "ticks": 1,
-                "run": "c6fresh1"
-            }
+            { "ticks": 1, "run": "c6fresh1", "parts": { "road": 0, "still": 0, "failed": 0, "work": 1 } }
         ],
         "nature-spirit/wield-weapon": [
-            {
-                "ticks": 1,
-                "run": "c6fresh2"
-            },
-            {
-                "ticks": 1,
-                "run": "c6fresh3"
-            }
+            { "ticks": 1, "run": "c6fresh3" },
+            { "ticks": 1, "run": "c6fresh2", "parts": { "road": 0, "still": 0, "failed": 0, "work": 1 } }
         ],
         "opening-coins": [
             {
+                "ticks": 2470,
+                "run": "c6fresh3",
+                "skills": ["Thieving"],
+                "curve": [
+                    [1675217, 0],
+                    [1732120, 133],
+                    [1831172, 283],
+                    [1949192, 433],
+                    [2086180, 583],
+                    [2233705, 733],
+                    [2311682, 883],
+                    [2414950, 1033],
+                    [2541400, 1183],
+                    [2640452, 1333],
+                    [2739505, 1483],
+                    [2813267, 1633],
+                    [2908105, 1783],
+                    [3026125, 1933],
+                    [3137822, 2083],
+                    [3257950, 2233],
+                    [3399152, 2383],
+                    [3453947, 2435]
+                ],
+                "lump": 133
+            },
+            {
                 "ticks": 3597,
                 "run": "c6fresh1",
+                "parts": { "road": 112, "still": 2, "failed": 0, "work": 3483 },
                 "skills": ["Thieving"],
                 "curve": [
                     [999335, 0],
@@ -1680,6 +1410,7 @@
             {
                 "ticks": 3633,
                 "run": "c6fresh2",
+                "parts": { "road": 92, "still": 1, "failed": 0, "work": 3540 },
                 "skills": ["Thieving"],
                 "curve": [
                     [1000320, 0],
@@ -1709,446 +1440,231 @@
                     [3582007, 3597]
                 ],
                 "lump": 133
-            },
-            {
-                "ticks": 2470,
-                "run": "c6fresh3",
-                "skills": ["Thieving"],
-                "curve": [
-                    [1675217, 0],
-                    [1732120, 133],
-                    [1831172, 283],
-                    [1949192, 433],
-                    [2086180, 583],
-                    [2233705, 733],
-                    [2311682, 883],
-                    [2414950, 1033],
-                    [2541400, 1183],
-                    [2640452, 1333],
-                    [2739505, 1483],
-                    [2813267, 1633],
-                    [2908105, 1783],
-                    [3026125, 1933],
-                    [3137822, 2083],
-                    [3257950, 2233],
-                    [3399152, 2383],
-                    [3453947, 2435]
-                ],
-                "lump": 133
             }
         ],
         "plague-city": [
-            {
-                "ticks": 1034,
-                "run": "c6fresh1"
-            },
-            {
-                "ticks": 604,
-                "run": "c6fresh2"
-            },
-            {
-                "ticks": 585,
-                "run": "c6fresh3"
-            }
+            { "ticks": 585, "run": "c6fresh3" },
+            { "ticks": 1034, "run": "c6fresh1", "parts": { "road": 395, "still": 43, "failed": 17, "work": 579 } },
+            { "ticks": 604, "run": "c6fresh2", "parts": { "road": 24, "still": 53, "failed": 17, "work": 510 } }
         ],
         "plague-city/to-east-ardougne": [
-            {
-                "ticks": 109,
-                "run": "c6fresh1"
-            }
+            { "ticks": 109, "run": "c6fresh1", "parts": { "road": 109, "still": 0, "failed": 0, "work": 0 } }
         ],
         "plague-kit": [
-            {
-                "ticks": 244,
-                "run": "c6fresh1"
-            },
-            {
-                "ticks": 32,
-                "run": "c6fresh2"
-            },
-            {
-                "ticks": 32,
-                "run": "c6fresh3"
-            }
+            { "ticks": 32, "run": "c6fresh3" },
+            { "ticks": 244, "run": "c6fresh1", "parts": { "road": 242, "still": 2, "failed": 0, "work": 0 } },
+            { "ticks": 32, "run": "c6fresh2", "parts": { "road": 32, "still": 0, "failed": 0, "work": 0 } }
         ],
         "power-amulet": [
-            {
-                "ticks": 633,
-                "run": "c6fresh1"
-            },
-            {
-                "ticks": 142,
-                "run": "c6fresh2"
-            },
-            {
-                "ticks": 140,
-                "run": "c6fresh3"
-            }
+            { "ticks": 140, "run": "c6fresh3" },
+            { "ticks": 633, "run": "c6fresh1", "parts": { "road": 513, "still": 5, "failed": 0, "work": 115 } },
+            { "ticks": 142, "run": "c6fresh2", "parts": { "road": 130, "still": 2, "failed": 0, "work": 10 } }
         ],
         "priest-in-peril": [
-            {
-                "ticks": 2030,
-                "run": "c6fresh1"
-            },
-            {
-                "ticks": 2008,
-                "run": "c6fresh2"
-            },
-            {
-                "ticks": 1972,
-                "run": "c6fresh3"
-            }
+            { "ticks": 1972, "run": "c6fresh3" },
+            { "ticks": 2030, "run": "c6fresh1", "parts": { "road": 200, "still": 44, "failed": 2, "work": 1784 } },
+            { "ticks": 2008, "run": "c6fresh2", "parts": { "road": 205, "still": 44, "failed": 2, "work": 1757 } }
         ],
         "priest-in-peril/priest-kit": [
-            {
-                "ticks": 41,
-                "run": "c6fresh1"
-            },
-            {
-                "ticks": 19,
-                "run": "c6fresh2"
-            },
-            {
-                "ticks": 19,
-                "run": "c6fresh3"
-            }
+            { "ticks": 19, "run": "c6fresh3" },
+            { "ticks": 41, "run": "c6fresh1", "parts": { "road": 41, "still": 0, "failed": 0, "work": 0 } },
+            { "ticks": 19, "run": "c6fresh2", "parts": { "road": 19, "still": 0, "failed": 0, "work": 0 } }
         ],
         "priest-in-peril/take-weapon": [
-            {
-                "ticks": 2,
-                "run": "c6fresh2"
-            },
-            {
-                "ticks": 2,
-                "run": "c6fresh3"
-            }
+            { "ticks": 2, "run": "c6fresh3" },
+            { "ticks": 2, "run": "c6fresh2", "parts": { "road": 2, "still": 0, "failed": 0, "work": 0 } }
         ],
         "priest-in-peril/wield-weapon": [
-            {
-                "ticks": 1,
-                "run": "c6fresh2"
-            },
-            {
-                "ticks": 1,
-                "run": "c6fresh3"
-            }
+            { "ticks": 1, "run": "c6fresh3" },
+            { "ticks": 1, "run": "c6fresh2", "parts": { "road": 0, "still": 0, "failed": 0, "work": 1 } }
         ],
         "ranged-bow": [
-            {
-                "ticks": 81,
-                "run": "c6fresh1"
-            },
-            {
-                "ticks": 55,
-                "run": "c6fresh2"
-            },
-            {
-                "ticks": 79,
-                "run": "c6fresh3"
-            }
+            { "ticks": 79, "run": "c6fresh3" },
+            { "ticks": 81, "run": "c6fresh1", "parts": { "road": 2, "still": 1, "failed": 0, "work": 78 } },
+            { "ticks": 55, "run": "c6fresh2", "parts": { "road": 0, "still": 1, "failed": 0, "work": 54 } }
         ],
         "ranged-bow/bow-string": [
-            {
-                "ticks": 367,
-                "run": "c6fresh1"
-            }
+            { "ticks": 367, "run": "c6fresh1", "parts": { "road": 367, "still": 0, "failed": 0, "work": 0 } }
         ],
         "ranged-bow/leave-zanaris": [
+            { "ticks": 6, "run": "c6fresh1", "parts": { "road": 6, "still": 0, "failed": 0, "work": 0 } }
+        ],
+        "ranged-dragons": [
             {
-                "ticks": 6,
-                "run": "c6fresh1"
+                "ticks": 5041,
+                "run": "c5quest1",
+                "parts": { "road": 1742, "still": 15, "failed": 0, "work": 3284 },
+                "skills": ["Ranged"],
+                "curve": [
+                    [32619, 0],
+                    [39419, 584],
+                    [57519, 809],
+                    [75719, 1034],
+                    [98319, 1260],
+                    [117019, 1485],
+                    [139919, 1736],
+                    [158119, 1961],
+                    [176419, 2199],
+                    [199119, 2424],
+                    [214619, 3038],
+                    [230619, 3256],
+                    [255119, 4309],
+                    [273019, 4534],
+                    [291419, 4760],
+                    [311119, 4985],
+                    [316219, 5041]
+                ],
+                "lump": 864
             }
         ],
         "ranged-prep": [
-            {
-                "ticks": 978,
-                "run": "c6fresh1"
-            },
-            {
-                "ticks": 817,
-                "run": "c6fresh2"
-            },
-            {
-                "ticks": 756,
-                "run": "c6fresh3"
-            }
+            { "ticks": 756, "run": "c6fresh3" },
+            { "ticks": 978, "run": "c6fresh1", "parts": { "road": 227, "still": 0, "failed": 0, "work": 751 } },
+            { "ticks": 817, "run": "c6fresh2", "parts": { "road": 0, "still": 0, "failed": 0, "work": 817 } }
         ],
         "ranged-prep/leave-taverley": [
-            {
-                "ticks": 41,
-                "run": "c6fresh1"
-            }
+            { "ticks": 41, "run": "c6fresh1", "parts": { "road": 41, "still": 0, "failed": 0, "work": 0 } }
         ],
         "ranged-prep/leave-zanaris": [
-            {
-                "ticks": 7,
-                "run": "c6fresh2"
-            },
-            {
-                "ticks": 7,
-                "run": "c6fresh3"
-            }
+            { "ticks": 7, "run": "c6fresh3" },
+            { "ticks": 7, "run": "c6fresh2", "parts": { "road": 7, "still": 0, "failed": 0, "work": 0 } }
         ],
         "ranged-prep/to-ladder": [
-            {
-                "ticks": 23,
-                "run": "c6fresh2"
-            },
-            {
-                "ticks": 23,
-                "run": "c6fresh3"
-            }
+            { "ticks": 23, "run": "c6fresh3" },
+            { "ticks": 23, "run": "c6fresh2", "parts": { "road": 23, "still": 0, "failed": 0, "work": 0 } }
         ],
         "rc-runes": [
-            {
-                "ticks": 434,
-                "run": "c6fresh1"
-            },
-            {
-                "ticks": 441,
-                "run": "c6fresh2"
-            },
-            {
-                "ticks": 434,
-                "run": "c6fresh3"
-            }
+            { "ticks": 434, "run": "c6fresh3" },
+            { "ticks": 434, "run": "c6fresh1", "parts": { "road": 432, "still": 2, "failed": 0, "work": 0 } },
+            { "ticks": 441, "run": "c6fresh2", "parts": { "road": 439, "still": 2, "failed": 0, "work": 0 } }
         ],
         "read-scroll": [
-            {
-                "ticks": 4,
-                "run": "c6fresh1"
-            },
-            {
-                "ticks": 4,
-                "run": "c6fresh2"
-            },
-            {
-                "ticks": 4,
-                "run": "c6fresh3"
-            }
+            { "ticks": 4, "run": "c6fresh3" },
+            { "ticks": 4, "run": "c6fresh1", "parts": { "road": 0, "still": 0, "failed": 0, "work": 4 } },
+            { "ticks": 4, "run": "c6fresh2", "parts": { "road": 0, "still": 0, "failed": 0, "work": 4 } }
         ],
         "restless-ghost": [
-            {
-                "ticks": 549,
-                "run": "c6fresh1"
-            },
-            {
-                "ticks": 548,
-                "run": "c6fresh2"
-            },
-            {
-                "ticks": 546,
-                "run": "c6fresh3"
-            }
+            { "ticks": 546, "run": "c6fresh3" },
+            { "ticks": 549, "run": "c6fresh1", "parts": { "road": 0, "still": 8, "failed": 125, "work": 416 } },
+            { "ticks": 548, "run": "c6fresh2", "parts": { "road": 0, "still": 8, "failed": 125, "work": 415 } }
         ],
         "rune-mysteries": [
-            {
-                "ticks": 338,
-                "run": "c6fresh1"
-            },
-            {
-                "ticks": 339,
-                "run": "c6fresh2"
-            },
-            {
-                "ticks": 346,
-                "run": "c6fresh3"
-            }
+            { "ticks": 346, "run": "c6fresh3" },
+            { "ticks": 338, "run": "c6fresh1", "parts": { "road": 0, "still": 4, "failed": 0, "work": 334 } },
+            { "ticks": 339, "run": "c6fresh2", "parts": { "road": 0, "still": 4, "failed": 0, "work": 335 } }
         ],
         "serum-diary": [
-            {
-                "ticks": 161,
-                "run": "c6fresh1"
-            },
-            {
-                "ticks": 161,
-                "run": "c6fresh2"
-            },
-            {
-                "ticks": 161,
-                "run": "c6fresh3"
-            }
+            { "ticks": 161, "run": "c6fresh3" },
+            { "ticks": 161, "run": "c6fresh1", "parts": { "road": 140, "still": 3, "failed": 0, "work": 18 } },
+            { "ticks": 161, "run": "c6fresh2", "parts": { "road": 140, "still": 3, "failed": 0, "work": 18 } }
         ],
         "shantay-shopping": [
-            {
-                "ticks": 463,
-                "run": "c6fresh1"
-            },
-            {
-                "ticks": 282,
-                "run": "c6fresh2"
-            },
-            {
-                "ticks": 282,
-                "run": "c6fresh3"
-            }
+            { "ticks": 282, "run": "c6fresh3" },
+            { "ticks": 463, "run": "c6fresh1", "parts": { "road": 257, "still": 0, "failed": 0, "work": 206 } },
+            { "ticks": 282, "run": "c6fresh2", "parts": { "road": 226, "still": 0, "failed": 0, "work": 56 } }
         ],
         "silver-bar": [
-            {
-                "ticks": 109,
-                "run": "c6fresh1"
-            },
-            {
-                "ticks": 161,
-                "run": "c6fresh2"
-            },
-            {
-                "ticks": 156,
-                "run": "c6fresh3"
-            }
+            { "ticks": 156, "run": "c6fresh3" },
+            { "ticks": 109, "run": "c6fresh1", "parts": { "road": 109, "still": 0, "failed": 0, "work": 0 } },
+            { "ticks": 161, "run": "c6fresh2", "parts": { "road": 118, "still": 0, "failed": 0, "work": 43 } }
         ],
         "skip-tutorial": [
-            {
-                "ticks": 7,
-                "run": "c6fresh2"
-            },
-            {
-                "ticks": 6,
-                "run": "c6fresh3"
-            }
+            { "ticks": 6, "run": "c6fresh3" },
+            { "ticks": 7, "run": "c6fresh2", "parts": { "road": 0, "still": 0, "failed": 0, "work": 7 } }
         ],
         "slayer-99": [
+            { "ticks": 105665, "run": "c6fresh3" },
             {
                 "ticks": 74465,
-                "run": "c6fresh1"
+                "run": "c6fresh1",
+                "parts": { "road": 6517, "still": 403, "failed": 355, "work": 67190 }
             },
-            {
-                "ticks": 67818,
-                "run": "c6fresh2"
-            },
-            {
-                "ticks": 105665,
-                "run": "c6fresh3"
-            }
+            { "ticks": 67818, "run": "c6fresh2", "parts": { "road": 2167, "still": 273, "failed": 335, "work": 65043 } }
         ],
         "slayer-99/bank-pack": [
-            {
-                "ticks": 187,
-                "run": "c6fresh1"
-            },
-            {
-                "ticks": 21,
-                "run": "c6fresh2"
-            },
-            {
-                "ticks": 21,
-                "run": "c6fresh3"
-            }
+            { "ticks": 21, "run": "c6fresh3" },
+            { "ticks": 187, "run": "c6fresh1", "parts": { "road": 187, "still": 0, "failed": 0, "work": 0 } },
+            { "ticks": 21, "run": "c6fresh2", "parts": { "road": 21, "still": 0, "failed": 0, "work": 0 } }
         ],
         "slayer-99/cure-herbs": [
-            {
-                "ticks": 3,
-                "run": "c6fresh1"
-            }
+            { "ticks": 3, "run": "c6fresh1", "parts": { "road": 3, "still": 0, "failed": 0, "work": 0 } }
         ],
         "slayer-99/cure-mix": [
-            {
-                "ticks": 3,
-                "run": "c6fresh1"
-            }
+            { "ticks": 3, "run": "c6fresh1", "parts": { "road": 0, "still": 0, "failed": 0, "work": 3 } }
         ],
         "slayer-99/fetch-weapon": [
-            {
-                "ticks": 7,
-                "run": "c6fresh1"
-            }
+            { "ticks": 7, "run": "c6fresh1", "parts": { "road": 7, "still": 0, "failed": 0, "work": 0 } }
         ],
         "slayer-99/wield-weapon": [
-            {
-                "ticks": 1,
-                "run": "c6fresh2"
-            },
-            {
-                "ticks": 1,
-                "run": "c6fresh3"
-            }
+            { "ticks": 1, "run": "c6fresh3" },
+            { "ticks": 1, "run": "c6fresh2", "parts": { "road": 0, "still": 0, "failed": 0, "work": 1 } }
         ],
         "slayer-air-runes": [
-            {
-                "ticks": 205,
-                "run": "c6fresh1"
-            }
+            { "ticks": 205, "run": "c6fresh1", "parts": { "road": 205, "still": 0, "failed": 0, "work": 0 } }
         ],
         "slayer-food": [
-            {
-                "ticks": 358,
-                "run": "c6fresh1"
-            },
-            {
-                "ticks": 615,
-                "run": "c6fresh1"
-            }
+            { "ticks": 358, "run": "c6fresh1", "parts": { "road": 279, "still": 0, "failed": 0, "work": 79 } },
+            { "ticks": 615, "run": "c6fresh1", "parts": { "road": 493, "still": 0, "failed": 0, "work": 122 } }
         ],
         "slayer-supplies": [
-            {
-                "ticks": 792,
-                "run": "c6fresh1"
-            },
-            {
-                "ticks": 212,
-                "run": "c6fresh2"
-            },
-            {
-                "ticks": 218,
-                "run": "c6fresh3"
-            }
+            { "ticks": 218, "run": "c6fresh3" },
+            { "ticks": 792, "run": "c6fresh1", "parts": { "road": 790, "still": 2, "failed": 0, "work": 0 } },
+            { "ticks": 212, "run": "c6fresh2", "parts": { "road": 210, "still": 2, "failed": 0, "work": 0 } }
         ],
         "slayer-supplies/rune-kit": [
-            {
-                "ticks": 3,
-                "run": "c6fresh2"
-            },
-            {
-                "ticks": 3,
-                "run": "c6fresh3"
-            }
+            { "ticks": 3, "run": "c6fresh3" },
+            { "ticks": 3, "run": "c6fresh2", "parts": { "road": 3, "still": 0, "failed": 0, "work": 0 } }
         ],
         "troll-stronghold": [
-            {
-                "ticks": 1143,
-                "run": "c6fresh1"
-            },
-            {
-                "ticks": 1150,
-                "run": "c6fresh2"
-            },
-            {
-                "ticks": 1139,
-                "run": "c6fresh3"
-            }
+            { "ticks": 1139, "run": "c6fresh3" },
+            { "ticks": 1143, "run": "c6fresh1", "parts": { "road": 549, "still": 43, "failed": 0, "work": 551 } },
+            { "ticks": 1150, "run": "c6fresh2", "parts": { "road": 407, "still": 47, "failed": 0, "work": 696 } }
         ],
         "troll-stronghold/troll-food": [
-            {
-                "ticks": 104,
-                "run": "c6fresh1"
-            },
-            {
-                "ticks": 24,
-                "run": "c6fresh2"
-            },
-            {
-                "ticks": 24,
-                "run": "c6fresh3"
-            }
+            { "ticks": 24, "run": "c6fresh3" },
+            { "ticks": 104, "run": "c6fresh1", "parts": { "road": 104, "still": 0, "failed": 0, "work": 0 } },
+            { "ticks": 24, "run": "c6fresh2", "parts": { "road": 24, "still": 0, "failed": 0, "work": 0 } }
         ],
         "waterfall-rush": [
-            {
-                "ticks": 1982,
-                "run": "c6fresh1"
-            },
-            {
-                "ticks": 1999,
-                "run": "c6fresh2"
-            },
-            {
-                "ticks": 1991,
-                "run": "c6fresh3"
-            }
+            { "ticks": 1991, "run": "c6fresh3" },
+            { "ticks": 1982, "run": "c6fresh1", "parts": { "road": 911, "still": 62, "failed": 0, "work": 1009 } },
+            { "ticks": 1999, "run": "c6fresh2", "parts": { "road": 927, "still": 64, "failed": 0, "work": 1008 } }
         ],
         "yew-alch": [
             {
+                "ticks": 7634,
+                "run": "c6fresh3",
+                "skills": ["Fletching"],
+                "curve": [
+                    [133350, 0],
+                    [178350, 405],
+                    [215850, 803],
+                    [260850, 1174],
+                    [294600, 1568],
+                    [328350, 1915],
+                    [384600, 2323],
+                    [418350, 2657],
+                    [463350, 2996],
+                    [508350, 3344],
+                    [542100, 3664],
+                    [587100, 3998],
+                    [632100, 4415],
+                    [665850, 4771],
+                    [710850, 5241],
+                    [767100, 5567],
+                    [806475, 5899],
+                    [845850, 6254],
+                    [879600, 6619],
+                    [935850, 7060],
+                    [992100, 7497],
+                    [1003350, 7588]
+                ],
+                "lump": 216
+            },
+            {
                 "ticks": 7242,
                 "run": "c6fresh1",
+                "parts": { "road": 391, "still": 106, "failed": 0, "work": 6745 },
                 "skills": ["Fletching"],
                 "curve": [
                     [133350, 0],
@@ -2179,6 +1695,7 @@
             {
                 "ticks": 7118,
                 "run": "c6fresh2",
+                "parts": { "road": 442, "still": 105, "failed": 0, "work": 6571 },
                 "skills": ["Fletching"],
                 "curve": [
                     [133350, 0],
@@ -2205,51 +1722,12 @@
                     [1003350, 7072]
                 ],
                 "lump": 341
-            },
-            {
-                "ticks": 7634,
-                "run": "c6fresh3",
-                "skills": ["Fletching"],
-                "curve": [
-                    [133350, 0],
-                    [178350, 405],
-                    [215850, 803],
-                    [260850, 1174],
-                    [294600, 1568],
-                    [328350, 1915],
-                    [384600, 2323],
-                    [418350, 2657],
-                    [463350, 2996],
-                    [508350, 3344],
-                    [542100, 3664],
-                    [587100, 3998],
-                    [632100, 4415],
-                    [665850, 4771],
-                    [710850, 5241],
-                    [767100, 5567],
-                    [806475, 5899],
-                    [845850, 6254],
-                    [879600, 6619],
-                    [935850, 7060],
-                    [992100, 7497],
-                    [1003350, 7588]
-                ],
-                "lump": 216
             }
         ],
         "yew-kit": [
-            {
-                "ticks": 506,
-                "run": "c6fresh1"
-            },
-            {
-                "ticks": 515,
-                "run": "c6fresh2"
-            },
-            {
-                "ticks": 512,
-                "run": "c6fresh3"
-            }
+            { "ticks": 512, "run": "c6fresh3" },
+            { "ticks": 506, "run": "c6fresh1", "parts": { "road": 183, "still": 4, "failed": 0, "work": 319 } },
+            { "ticks": 515, "run": "c6fresh2", "parts": { "road": 189, "still": 4, "failed": 0, "work": 322 } }
         ]
     },
     "kinds": {
@@ -2257,139 +1735,155 @@
             "xp": 750,
             "ticks": 55.7,
             "overhead": 160,
-            "tasks": 7
+            "tasks": 7,
+            "runs": ["c6fresh1", "c6fresh2", "c6fresh3"]
         },
-        "bats": {
-            "xp": 320,
-            "ticks": 14,
-            "overhead": 160,
-            "tasks": 1
-        },
-        "bears": {
-            "xp": 270,
-            "ticks": 18,
-            "overhead": 160,
-            "tasks": 3
-        },
+        "bats": { "xp": 320, "ticks": 14, "overhead": 160, "tasks": 1, "runs": ["c6fresh1", "c6fresh2", "c6fresh3"] },
+        "bears": { "xp": 270, "ticks": 18, "overhead": 160, "tasks": 3, "runs": ["c6fresh1", "c6fresh2", "c6fresh3"] },
         "bloodveld": {
             "xp": 1200,
             "ticks": 57.1,
             "overhead": 160,
-            "tasks": 1
+            "tasks": 1,
+            "runs": ["c6fresh1", "c6fresh2", "c6fresh3"]
         },
         "blue dragons": {
             "xp": 500,
             "ticks": 35.4,
             "overhead": 160,
-            "tasks": 5
+            "tasks": 5,
+            "runs": ["c6fresh1", "c6fresh2", "c6fresh3"]
         },
         "cave crawlers": {
             "xp": 220,
             "ticks": 29.1,
             "overhead": 160,
-            "tasks": 4
+            "tasks": 4,
+            "runs": ["c6fresh1", "c6fresh2", "c6fresh3"]
         },
         "cockatrice": {
             "xp": 370,
             "ticks": 22.7,
             "overhead": 160,
-            "tasks": 3
+            "tasks": 3,
+            "runs": ["c6fresh1", "c6fresh2", "c6fresh3"]
         },
+        "cows": { "xp": 80, "ticks": 15.9, "overhead": 160, "tasks": 2, "runs": ["conductor5", "conductor4"] },
         "crawling hands": {
             "xp": 175,
             "ticks": 13.5,
             "overhead": 160,
-            "tasks": 3
+            "tasks": 3,
+            "runs": ["c6fresh1", "c6fresh2", "c6fresh3"]
         },
+        "dogs": { "xp": 490, "ticks": 34.2, "overhead": 160, "tasks": 1, "runs": ["c5quest2"] },
         "dwarves": {
             "xp": 160,
             "ticks": 10.4,
             "overhead": 160,
-            "tasks": 3
+            "tasks": 3,
+            "runs": ["c6fresh1", "c6fresh2", "c6fresh3"]
         },
         "fire giants": {
             "xp": 1110,
             "ticks": 71.9,
             "overhead": 160,
-            "tasks": 4
+            "tasks": 4,
+            "runs": ["c6fresh1", "c6fresh2", "c6fresh3"]
         },
         "ghosts": {
             "xp": 250,
             "ticks": 19.3,
             "overhead": 160,
-            "tasks": 2
+            "tasks": 2,
+            "runs": ["c6fresh1", "c6fresh2", "c6fresh3"]
         },
         "goblins": {
             "xp": 50,
             "ticks": 8.2,
             "overhead": 160,
-            "tasks": 1
+            "tasks": 1,
+            "runs": ["c6fresh1", "c6fresh2", "c6fresh3"]
         },
         "greater demons": {
             "xp": 870,
             "ticks": 59.3,
             "overhead": 160,
-            "tasks": 2
+            "tasks": 2,
+            "runs": ["c6fresh1", "c6fresh2", "c6fresh3"]
         },
         "hellhounds": {
             "xp": 1160,
             "ticks": 67.4,
             "overhead": 160,
-            "tasks": 7
+            "tasks": 7,
+            "runs": ["c6fresh1", "c6fresh2", "c6fresh3"]
         },
         "kalphite": {
             "xp": 408,
             "ticks": 37.3,
             "overhead": 160,
-            "tasks": 7
+            "tasks": 7,
+            "runs": ["c6fresh1", "c6fresh2", "c6fresh3"]
         },
         "kurask": {
             "xp": 970,
             "ticks": 71.9,
             "overhead": 160,
-            "tasks": 2
+            "tasks": 2,
+            "runs": ["c6fresh1", "c6fresh2", "c6fresh3"]
         },
         "lesser demons": {
             "xp": 790,
             "ticks": 46.7,
             "overhead": 160,
-            "tasks": 8
+            "tasks": 8,
+            "runs": ["c6fresh1", "c6fresh2", "c6fresh3"]
         },
         "monkeys": {
             "xp": 59,
             "ticks": 27.8,
             "overhead": 160,
-            "tasks": 3
+            "tasks": 3,
+            "runs": ["c6fresh1", "c6fresh2", "c6fresh3"]
         },
         "pyrefiends": {
             "xp": 450,
             "ticks": 27.5,
             "overhead": 160,
-            "tasks": 5
+            "tasks": 5,
+            "runs": ["c6fresh1", "c6fresh2", "c6fresh3"]
         },
+        "rats": { "xp": 84, "ticks": 22.1, "overhead": 160, "tasks": 1, "runs": ["stallguard"] },
+        "scorpions": { "xp": 170, "ticks": 24.9, "overhead": 160, "tasks": 1, "runs": ["conductor4"] },
         "spiders": {
             "xp": 350,
             "ticks": 18.8,
             "overhead": 160,
-            "tasks": 6
+            "tasks": 6,
+            "runs": ["c6fresh1", "c6fresh2", "c6fresh3"]
         },
         "turoth": {
             "xp": 778,
             "ticks": 52.3,
             "overhead": 160,
-            "tasks": 2
+            "tasks": 2,
+            "runs": ["c6fresh1", "c6fresh2", "c6fresh3"]
         },
         "werewolves": {
             "xp": 1000,
             "ticks": 53.5,
             "overhead": 160,
-            "tasks": 1
+            "tasks": 1,
+            "runs": ["c6fresh1", "c6fresh2", "c6fresh3"]
         },
         "wolves": {
             "xp": 403,
             "ticks": 49.5,
             "overhead": 160,
-            "tasks": 1
-        }
+            "tasks": 1,
+            "runs": ["c6fresh1", "c6fresh2", "c6fresh3"]
+        },
+        "zombies": { "xp": 300, "ticks": 27.2, "overhead": 160, "tasks": 1, "runs": ["c5slay"] }
     }
 }

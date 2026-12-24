@@ -1,0 +1,141 @@
+import { describe, expect, test } from 'bun:test';
+import type { Mark, PaceReference } from '../../lib/leg-pace';
+import { type EndedLeg, legReport, partsOf, type Try } from '../../lib/leg-report';
+import type { LogEvent } from '../../lib/run-watchdog';
+
+const PHASES = [
+    { phase: 'go', task: 'travel' },
+    { phase: 'dig', task: 'mining' },
+    { phase: 'rest', task: 'wait' },
+];
+type Step = [phase: string, ticks: number, o?: { xp?: number; failed?: boolean; reports?: LogEvent[] }];
+const report = (tick: number, x: number) => ({ t: 0, type: 'progress', tick, pos: { x }, gained: '', inventory: {} });
+
+/** A plan run of these phase runs one after another; `result` is what it failed with, null for one that got done. */
+function run(steps: Step[], result: string | null | undefined = null, open?: Step): Try {
+    const reports = new Map<string, LogEvent[]>();
+    const events: LogEvent[] = [{ t: 0, type: 'start', phases: PHASES }];
+    let tick = 0;
+    const start = ([phase, , o]: Step, i: number | string) => {
+        reports.set(`log${i}`, o?.reports ?? []);
+        events.push({ t: 0, type: 'phase-start', phase, tick, logFile: `log${i}` });
+    };
+    for (const [i, s] of steps.entries()) {
+        start(s, i);
+        tick += s[1];
+        const { xp = 0, failed = false } = s[2] ?? {};
+        events.push({
+            t: 0,
+            type: 'phase-end',
+            phase: s[0],
+            tick,
+            status: failed ? 'failed' : 'done',
+            xpGained: { Mining: xp },
+        });
+    }
+    if (open) start(open, 'open');
+    if (result !== undefined)
+        events.push({ t: 0, type: 'result', status: result === null ? 'done' : 'failed', reason: result ?? 'met' });
+    return { events, progress: f => reports.get(f) ?? [] };
+}
+const at = (xp: number): Mark => ({ tick: 0, xp: { Mining: xp }, away: 0, edge: true });
+const reference = (ticks: number, parts = { road: 200, still: 0, failed: 0, work: ticks - 200 }): PaceReference => ({
+    legs: { a: [{ ticks, run: 'best', parts }] },
+    kinds: {},
+});
+const say = (tries: Try[], o: Partial<EndedLeg> = {}) =>
+    legReport({
+        leg: 'a',
+        tries,
+        from: at(0),
+        to: at(0),
+        last: at(0),
+        trouble: null,
+        before: [],
+        between: 0,
+        reference: reference(1000),
+        ...o,
+    });
+const DIG = (ticks: number): Step => ['dig', ticks, { xp: 5 }];
+
+/** The report of the nth try that ended for want of a vial. */
+const noVial = (n: number) =>
+    say(
+        Array.from({ length: n }, () => run([DIG(450)], 'no vial')),
+        { trouble: 'no vial', before: Array.from({ length: n - 1 }, () => 'no vial') },
+    );
+
+describe('where the ticks of a run went', () => {
+    test('each phase run by its task, and one that failed with nothing gained apart', () => {
+        const t = run([
+            ['go', 10],
+            DIG(20),
+            ['rest', 5],
+            ['dig', 7, { failed: true }],
+            ['dig', 3, { failed: true, xp: 1 }],
+        ]);
+        expect(partsOf(t)).toEqual({ road: 10, still: 5, failed: 7, work: 23 });
+    });
+    test('half a minute without a step, an item or XP is standing still', () => {
+        const reports = [report(0, 1), report(75, 1), report(150, 2)];
+        expect(partsOf(run([['dig', 160, { xp: 5, reports }]]))).toMatchObject({ still: 75, work: 85 });
+    });
+    test('a try that failed and gained nothing was for nothing, its walks too', () => {
+        expect(
+            partsOf(
+                run(
+                    [
+                        ['go', 10],
+                        ['rest', 5],
+                    ],
+                    'dead',
+                ),
+            ),
+        ).toEqual({ road: 0, still: 0, failed: 15, work: 0 });
+    });
+    test('a run that was killed is counted up to its last report', () => {
+        const t = run([DIG(20)], undefined, ['dig', 0, { reports: [report(30, 1), report(120, 2)] }]);
+        expect(partsOf(t).work).toBe(120);
+    });
+});
+
+describe('the report', () => {
+    test('is for a leg over its figure by both the ticks and the share', () => {
+        expect(say([run([['go', 200], DIG(1050)])])).toBeNull();
+        expect(say([run([['go', 200], DIG(2050)])], { reference: reference(2000) })).toBeNull();
+        expect(say([run([['go', 200], DIG(1051)])])).toBe(
+            'a done: 1251 ticks, figure 1000; against best (1000): the work itself +251',
+        );
+    });
+    test('puts what cost most first, and leaves the small differences out', () => {
+        expect(say([run([['go', 500], DIG(820), ['rest', 100]])])).toEndWith(
+            'walking and banking +300, standing or waiting +100',
+        );
+    });
+    test('adds the tries up, and says the time between them apart', () => {
+        const line = say([run([['go', 400]], 'no gate'), run([['go', 200], DIG(800)])], { between: 70 })!;
+        expect(line).toContain('1400 ticks in 2 tries with 70 ticks of waits or other legs between, figure 1000');
+        expect(line).toEndWith('failed tries +400');
+    });
+    test('a leg that ended short is said, over its figure or not, and without one', () => {
+        expect(say([run([DIG(10)], 'no serum')], { trouble: 'no serum' })).toBe(
+            'a ENDED SHORT: 10 ticks, figure 1000; no serum',
+        );
+        expect(say([run([DIG(10)], 'no serum')], { trouble: 'no serum', leg: 'new' })).toBe(
+            'new ENDED SHORT: 10 ticks, no figure for it; no serum',
+        );
+    });
+    test('the same trouble again is not said again, whatever its numbers', () => {
+        const o = { trouble: 'no Bread; 12 coins left' };
+        expect(say([run([DIG(10)])], { ...o, before: ['no Bread; 154 coins left'] })).toBeNull();
+        expect(say([run([DIG(10)])], { ...o, before: ['no Cake'] })).not.toBeNull();
+    });
+    test('the same trouble is said once more when it takes the leg over its figure', () => {
+        expect(noVial(2)).toBeNull();
+        expect(noVial(3)).toContain('ENDED SHORT: 1350 ticks in 3 tries');
+        expect(noVial(4)).toBeNull();
+    });
+    test('a leg without a figure that got done says nothing', () => {
+        expect(say([run([DIG(90_000)])], { leg: 'new' })).toBeNull();
+    });
+});
