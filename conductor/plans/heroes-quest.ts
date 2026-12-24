@@ -18,7 +18,8 @@ import { nearestWay } from '@conductor/lib/walk-graph';
 import { CONNECTORS, MAX_HOPS } from '@conductor/lib/connectors';
 import { NO_ACCOUNT } from '@conductor/lib/account';
 import { FOODS } from '@conductor/lib/food';
-import { PICKAXE } from '@conductor/lib/intents';
+import { exact, PICKAXE } from '@conductor/lib/intents';
+import { SWORDFISH } from '@conductor/plans/lib/named';
 import { isTeleportRune, TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { stageStale } from '@conductor/lib/quest-stage';
 import {
@@ -108,7 +109,8 @@ const pastStraven = any(toAlfonse, toCharlie, toGrip, gripDead, rewarded);
 
 const gloves = tally(v => v.inv('Ice gloves') + v.worn('Ice gloves'));
 const feather = inv('Fire feather');
-const eel = inv('Lava eel');
+const LAVA_EEL = exact('Lava eel', 'Achietties asks for no other, and it is not to eat');
+const eel = inv(LAVA_EEL);
 const rawEel = inv('Raw lava eel');
 const armband = inv("Thieves' armband");
 const slime = inv('Blamish snail slime');
@@ -140,8 +142,8 @@ const surplus = (v: PlanView) => {
         ...kinds(name => name === 'Herb' || CLEAN.test(name)).map(i => ({ ...i, count: count(i.id) })),
         ...kinds(name => ONE_OF.includes(name)).map(i => ({ ...i, count: count(i.id) - 1 })),
     ].filter(i => i.count > 0);
-    if (!drops.length && v.inv('Swordfish') > 4)
-        drops.push(...kinds(name => name === 'Swordfish').map(i => ({ ...i, count: 1 })));
+    if (!drops.length && v.inv(SWORDFISH) > 4)
+        drops.push(...kinds(name => name === SWORDFISH).map(i => ({ ...i, count: 1 })));
     return drops.map(i => ({ item: `^${i.name}$`, id: i.id, count: i.count }));
 };
 const dustyKey = inv('Dusty key');
@@ -234,7 +236,7 @@ const ON_BOARD = [
     'Miscellaneous key',
     "Pete's candlestick",
     "Thieves' armband",
-    'Lava eel',
+    LAVA_EEL,
     'Raw lava eel',
     'Tinderbox',
     'Logs',
@@ -242,18 +244,25 @@ const ON_BOARD = [
 const armed: Cond = v =>
     v.state.equipment.some(i => i.name !== 'Ice gloves') ||
     v.state.inventory.some(i => !ON_BOARD.includes(i.name) && !isTeleportRune(i.name));
-const BOW = 'Maple shortbow';
-const ARROWS = 'Steel arrow';
+const BOW = exact('Maple shortbow', 'the kit names it: a few shots at Grip want no better');
+const ARROWS = exact('Steel arrow', 'the kit names them, for that bow: Grip has 25 Hitpoints');
 const bow = tally(v => v.inv(BOW) + v.worn(BOW));
 const arrows = tally(v => v.inv(ARROWS) + v.worn(ARROWS));
 /** Something to shoot Grip with, or no more of it in the bank. */
 const armedForGrip = all(bow.some, arrows.some);
 const bankHasBow: Cond = v => (bow(v) > 0 || (v.bank(BOW) ?? 1) > 0) && (arrows(v) > 0 || (v.bank(ARROWS) ?? 1) > 0);
-const sword = tally(v => v.inv('Rune scimitar') + v.worn('Rune scimitar'));
+const SWORD = exact(
+    'Rune scimitar',
+    'what the account fights with by then: the kit names it, and a death fetches the same',
+);
+const sword = tally(v => v.inv(SWORD) + v.worn(SWORD));
 /** Against the Blue dragons on the way to the eels; the game's name for the anti-dragon shield. */
 const SHIELD = 'Dragonfire shield';
 const shield = tally(v => v.inv(SHIELD) + v.worn(SHIELD));
-const ARMOUR = ['Adamant full helm', 'Adamant platebody', 'Adamant platelegs'];
+const ARMOUR = exact(
+    ['Adamant full helm', 'Adamant platebody', 'Adamant platelegs'],
+    'what the account wears by then, and what ICE_FOOD was counted in',
+);
 
 const STRAVEN = who('Straven', [3246, 9781, 2, 0]);
 const ACHIETTIES = who('Achietties', [2903, 3510, 3, 0]);
@@ -276,7 +285,7 @@ const allThree = all(feather.some, eel.some, armband.some);
 /** One Harralander in some twenty kills. */
 const druids = (name: string, loot: string[], when: Cond) =>
     fight(name, 'Chaos druid', [2933, 9849, 8, 0], when, {
-        p: { weapon: 'Rune scimitar', skill: 'Strength', allowMaxed: true, food: FOOD, loot },
+        p: { weapon: SWORD, skill: 'Strength', allowMaxed: true, food: FOOD, loot },
         until: v => rightHerb(v) || (harralander.some(v) && vial.some(v)) || v.free < 2,
         retryUnhurt: 3,
     });
@@ -401,7 +410,7 @@ export default questSteps(ID, {
             undefined,
             [
                 ...TRAVEL_KIT,
-                ['Rune scimitar', 1],
+                [SWORD, 1],
                 ...ARMOUR.map(piece => [piece, 1] as [string, number]),
                 [PICKAXE, 1],
                 ['Tinderbox', 1],
@@ -422,16 +431,16 @@ export default questSteps(ID, {
                 candlestick: { item: "Pete's candlestick", wanted: gripDead },
                 armband: { item: "Thieves' armband", wanted: rewarded },
                 'raw-eel': { item: 'Raw lava eel', wanted: eel.none },
-                eel: { item: 'Lava eel', wanted: rewarded },
+                eel: { item: LAVA_EEL, wanted: rewarded },
             },
-            [...ON_BOARD, 'Fire feather', ...TELEPORT_KIT, 'Swordfish', PICKAXE, 'Rune scimitar', ...ARMOUR],
+            [...ON_BOARD, 'Fire feather', ...TELEPORT_KIT, SWORDFISH, PICKAXE, SWORD, ...ARMOUR],
             [begun(ID), onMainland, not(allThree)],
         ),
         buy(
             'pickaxe',
             'Bob',
             { x: 3231, z: 3203 },
-            [{ item: 'Bronze pickaxe', count: 1 }],
+            [{ item: exact('Bronze pickaxe', 'any clears the rock slide, and it is the cheapest Bob has'), count: 1 }],
             [onMainland, gloves.none, feather.none, noPickaxe, inv('Coins').some, ran('pickaxe').none],
             { skip: 2 },
         ),
@@ -440,7 +449,7 @@ export default questSteps(ID, {
         bank(
             'ice-food',
             undefined,
-            { take: [upTo('Swordfish', 12)] },
+            { take: [upTo(SWORDFISH, 12)] },
             [onMainland, forGloves, not(noPickaxe), food.lt(ICE_FOOD), did('ice-food').none],
             { skip: 2 },
         ),
@@ -452,7 +461,7 @@ export default questSteps(ID, {
             ),
             fight('ice-queen', 'Ice Queen', [2866, 9955, 10, 0], reaches(2866, 9953), {
                 p: {
-                    weapon: 'Rune scimitar',
+                    weapon: SWORD,
                     skill: 'Strength',
                     allowMaxed: true,
                     food: FOOD,
@@ -551,7 +560,7 @@ export default questSteps(ID, {
             bankRoom(
                 1,
                 ARDOUGNE_SOUTH,
-                [...ON_BOARD, 'Fire feather', ...TELEPORT_KIT, BOW, ARROWS, 'Swordfish'],
+                [...ON_BOARD, 'Fire feather', ...TELEPORT_KIT, BOW, ARROWS, SWORDFISH],
                 not(onKaramja),
             ),
             cast('back-for-the-bow', 'ardougne', all(onKaramja, toShoot, not(armedForGrip), bankHasBow)),
@@ -563,7 +572,7 @@ export default questSteps(ID, {
                     ARDOUGNE_SOUTH,
                     {
                         keep: [...ON_BOARD, 'Fire feather', ...TELEPORT_KIT],
-                        take: [upTo(BOW, 1), upTo(ARROWS, 60), upTo('Swordfish', 4)],
+                        take: [upTo(BOW, 1), upTo(ARROWS, 60), upTo(SWORDFISH, 4)],
                     },
                     [toShoot, not(armedForGrip)],
                 ),
@@ -632,7 +641,7 @@ export default questSteps(ID, {
             stage(
                 noFire,
                 cast('cast-to-range', 'varrock'),
-                use('cook-range', 'Raw lava eel', 'Range', [3237, 3403, 3], undefined, { obtains: ['Lava eel'] }),
+                use('cook-range', 'Raw lava eel', 'Range', [3237, 3403, 3], undefined, { obtains: [LAVA_EEL] }),
             ),
             stage(
                 not(taverley),
@@ -643,10 +652,10 @@ export default questSteps(ID, {
                     {
                         keep: [...ON_BOARD, 'Fire feather', ...TELEPORT_KIT],
                         take: [
-                            upTo('Rune scimitar', 1),
+                            upTo(SWORD, 1),
                             upTo(SHIELD, 1),
                             ...ARMOUR.map(a => upTo(a, 1)),
-                            upTo('Swordfish', 6),
+                            upTo(SWORDFISH, 6),
                             upTo('Tinderbox', 1),
                             upTo('Logs', 1),
                             upTo('Vial of water', 1),
@@ -657,12 +666,12 @@ export default questSteps(ID, {
                 cast('cast-to-taverley', 'falador'),
                 go('to-taverley', [2884, 3396], v => !v.within({ x: 2884, z: 3396, radius: 25 }), { tol: 4, ...RUNES }),
             ),
-            wear('gear-on', ['Rune scimitar'], v => v.worn('Rune scimitar') === 0),
+            wear('gear-on', [SWORD], v => v.worn(SWORD) === 0),
             // What the bank had of it.
             ...[SHIELD, ...ARMOUR].map(piece => wear(`${piece} on`, [piece], v => v.inv(piece) > 0, { skip: 2 })),
             // It never burns to nothing: a burnt one is the same Lava eel.
             use('cook', 'Raw lava eel', 'Fire', undefined, [rawEel.some, seesLoc('Fire', { within: 8 })], {
-                obtains: ['Lava eel'],
+                obtains: [LAVA_EEL],
             }),
             task('fire', firemaking, { logs: 'Logs', count: 1, area: { x: 2889, z: 9770, radius: 6 } }, rawEel.some, {
                 retry: 6,

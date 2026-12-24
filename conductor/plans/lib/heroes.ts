@@ -9,6 +9,7 @@
 // lib/partner.ts), once the main account has left the store room: it leaves only after a kill of its own. Second deal: one of the two candlesticks, for nothing.
 import { heldOf, type PartnerItem } from '@conductor/lib/partner';
 import { lowestStageIs, type StageName } from '@conductor/lib/quest-stage';
+import { SWORDFISH } from '@conductor/plans/lib/named';
 import { all, type Cond, inBox, not, tally, talk, task, who } from '@conductor/plans/lib/quest-steps';
 import { shortRunes, type TeleportName, TELEPORTS } from '@conductor/actions/teleport';
 import teleport from '@conductor/tasks/teleport';
@@ -54,7 +55,7 @@ export const TRAVEL_KIT: [string, number][] = [
     ['Air rune', 150],
     ['Fire rune', 20],
     ['Water rune', 30],
-    ['Swordfish', 12],
+    [SWORDFISH, 12],
 ];
 export const travelLost: Cond = v => v.inv('Coins') < FARE || v.inv('Law rune') === 0;
 

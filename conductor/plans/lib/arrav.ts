@@ -6,6 +6,7 @@
 // two certificates for nothing. The partner fetches the crossbows himself: they are not among the items an Iron Man may
 // be handed (lib/partner.ts), so a trade with one in it ends both accounts' status.
 import { heldOf, type PartnerItem } from '@conductor/lib/partner';
+import { SWORDFISH } from '@conductor/plans/lib/named';
 import { type Cond, tally } from '@conductor/plans/lib/quest-steps';
 
 export const ID = 'blackarmgang';
@@ -14,7 +15,7 @@ export const ID = 'blackarmgang';
 export const holds = (item: PartnerItem) => tally(v => heldOf(v.state, item));
 
 /** What stays in a full pack when the bank has something of the quest. */
-export const KEEP = ['Coins', 'Key', 'Broken shield', 'Certificate', 'Phoenix crossbow', 'Swordfish', 'Scroll', 'Book'];
+export const KEEP = ['Coins', 'Key', 'Broken shield', 'Certificate', 'Phoenix crossbow', SWORDFISH, 'Scroll', 'Book'];
 
 /** In front of the weapon store's door, a few steps from the ladder to the hideout. */
 export const AT_STORE = { x: 3251, z: 3388, radius: 3 };

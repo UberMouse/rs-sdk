@@ -41,6 +41,7 @@ import {
     type Who,
 } from '@conductor/plans/lib/phases';
 import { progressFlags, questPlan } from '@conductor/plans/lib/quest-plan';
+import { SWORDFISH } from '@conductor/plans/lib/named';
 import * as view from '@conductor/plans/lib/view';
 import combat from '@conductor/tasks/combat';
 import disengage from '@conductor/tasks/disengage';
@@ -849,9 +850,9 @@ export const staged = (c: Ctx, ...own: Cond[]): Predicate | undefined => conj([.
  */
 export const packRoom = (slots: number, when: If): Step =>
     raw(c =>
-        phase(items, v => ({ drop: [{ item: '^Swordfish$', count: slots - v.free }] }), {
+        phase(items, v => ({ drop: [{ item: `^${SWORDFISH}$`, count: slots - v.free }] }), {
             name: 'pack-room',
-            when: staged(c, toCond(when), v => v.free < slots && v.inv('Swordfish') >= slots - v.free + 2),
+            when: staged(c, toCond(when), v => v.free < slots && v.inv(SWORDFISH) >= slots - v.free + 2),
             onFail: 'retry',
             maxFails: 3,
         }),
@@ -863,7 +864,7 @@ const BANK_ROOM = 'bank-room';
 export const cramped =
     (slots: number): Cond =>
     v =>
-        v.free < slots && v.inv('Swordfish') < slots - v.free + 2 && v.runs(BANK_ROOM) < 2;
+        v.free < slots && v.inv(SWORDFISH) < slots - v.free + 2 && v.runs(BANK_ROOM) < 2;
 /** The pack into the bank but for `keep`, where `packRoom` finds nothing to drop. */
 export const bankRoom = (
     slots: number,

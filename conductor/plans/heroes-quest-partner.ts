@@ -9,6 +9,7 @@
 // Merlin's Crystal), black full helm, platebody and platelegs, and four free pack slots. Optional in the main account's kit,
 // not in his: a harralander, identified or not.
 import { partnerName } from '@conductor/lib/env';
+import { exact } from '@conductor/lib/intents';
 import { partnerItemId, sameAccount } from '@conductor/lib/partner';
 import type { Phase, PlanView } from '@conductor/lib/plan';
 import { stageStale } from '@conductor/lib/quest-stage';
@@ -78,7 +79,10 @@ const rewarded = heroAt('hero_blackarm_obtained_armband');
 /** With his armband too: the chest gives two more, for a main account that lost its own (heroes-quest-partner-again.ts). */
 const looted = any(heroAt('hero_blackarm_looted_chest'), rewarded);
 
-const BLACK = ['Black full helm', 'Black platebody', 'Black platelegs'];
+const BLACK = exact(
+    ['Black full helm', 'Black platebody', 'Black platelegs'],
+    'Garv lets a deputy in with no other armour on',
+);
 const dressed = all(worn(/^black full helm$/i), worn(/^black platebody$/i), worn(/^black platelegs$/i));
 /** Each piece is worn or carried. */
 const hasBlack: Cond = v => BLACK.every(piece => v.held(piece) > 0);
