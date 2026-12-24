@@ -1,82 +1,9 @@
 # Interruptible, composable, testable tasks
 
-Plan for moving conductor tasks from `async` steps that wait on their own to generator steps that
-hand every wait and send back to the engine, so interrupts, stops and timeouts are handled in one
-place, and so task and action logic runs against fake world states in `bun test`.
-
-Decisions (2026-10-09):
-
-- **No Effect-TS.** The game is one tick-driven state stream in and packets out; plain generators
-  plus a small interpreter cover it (see "Why generators" below).
-- **The new action layer lives in `conductor/`**, not `sdk/`. `sdk/` is upstream
-  (MaxBittker/rs-sdk, active: 60 SDK commits since June; this fork has only touched
-  `sdk/runner.ts`). `bot.*` stays as is for MCP, `bots/*` scripts and upstream merges.
-- **Test worlds: scripted tick timelines + replay of recorded runs first**, a reactive rule-based
-  sim later and only for mechanics where timelines get painful (walking, depletion).
-- **Integration suite: the headless lite client, gated locally** (`bun run test:integration`)
-  before committing changes to `conductor/core` or `conductor/actions`. (As built: not built as a
-  gate. `task-author.md` and the `task-review` skill require a passing smoke for a changed task,
-  but nothing requires the integration run before a core or actions commit.)
-
-## Where things stand
-
-_The starting point of the port, before it landed: `INTERRUPTS`, `waitUnlessThreatened` and
-counters reset in `when` are what it replaced. The pattern as built is in
-`.claude/agents/task-author.md`, with `conductor/tasks/woodcutting.ts` as the reference._
-
-### Task code (`conductor/lib`, `conductor/tasks`, ~3k lines)
-
-- `engine.ts` already runs a priority list: each loop the first step whose `when()` passes runs,
-  with `INTERRUPTS` (death, wilderness, low HP, dialog) in front. Interrupts, stops and the
-  watchdog are only checked **between** steps.
-- So each long wait reimplements threat awareness: `waitUnlessThreatened` (`lib/threat.ts`),
-  `waitOrTimeout`/`waitForKill` (`tasks/combat.ts`), the `combatTicks` loop in
-  `tasks/woodcutting.ts`, similar helpers in mining/smithing/bank.
-- Step timeouts use `Promise.race`; a timed-out step keeps running in the background
-  (`engine.ts` logs `abandoned-step-error`). A `minutes:` stop is late by up to a whole step.
-- Tasks fork SDK actions to make them interruptible: `woodcutting.ts` has its own `chopTree`
-  because `bot.chopTree` waits 30s blind and counts any `/logs/i`.
-- Untestable seams: `Date.now()` in step logic (`noTreeSince`, `fightStartedAt`), reads outside
-  the state snapshot (`ctx.sdk.getNearbyLocs()`, `getGroundItems()`), untyped `ctx.memory`,
-  counters reset as a side effect inside `when()`, `ctx.memory.expectDialog` flags.
-- No tests under `conductor/`.
-
-### SDK (`sdk/`, upstream)
-
-- `bot.*`: 56 async methods in `sdk/actions.ts` (4.9k lines) + `actions-helpers.ts`. All
-  sequential: 45 `waitForCondition`, 38 `waitForTicks`, 0 `Promise.race`, 0 `finally`. No
-  cancellation anywhere. Some waits hide side effects (`burnLogs` clicks dialogs inside a
-  `waitForCondition` predicate).
-- Seam for a fake world: every `send*` goes through one private `sendAction(BotAction)`; state
-  arrives in `handleMessage` → `this.state` → `stateListeners`. `findPath` is local
-  (`sdk/pathfinding.ts` + `collision-data.json`), so simulated walking can use real collision.
-
-### SDK test health (measured 2026-10-09)
-
-| Tier                                            | What                                                                             | Result                                                                                                                                                                                                                                      |
-| ----------------------------------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Unit, `sdk/test/*.test.ts` (in `bun run test`)  | Fabricated state, `(sdk as any)` monkeypatching, no shared fake                  | **190 pass, 0 fail.** Covers trade/GE, chat, state summary, `walkTo` partial paths + tolerance, `dismissBlockingUI`, attack observation. ~11 of 56 `bot.*` methods.                                                                         |
-| Integration, other `sdk/test/*.ts` (52 scripts) | Puppeteer browser client + `generateSave` fixture saves against the local server | **32/33 pass** of the 33 that ran (batch stopped early), 11-44s each. The one failure (`combat-style-metadata`, Bronze mace) is a stale expectation: the game publishes 4 mace styles incl. Spike/Controlled. Not in CI, not run routinely. |
-
-Of the ~20 `bot.*` methods the tasks use, `dropItem` has no test at all and `dismissBlockingUI`
-only unit tests; the rest have at least one integration script.
-
-Harness problems: `generateSave` writes relative to `process.cwd()`, so from a worktree the save
-lands in the worktree and the shared server (main checkout) never sees it (worked around by
-running from a scratch dir with `server/engine/data/players` symlinked). The webclient's
-`node_modules` are not installed in worktrees, so its unit tests fail there (`fflate` missing).
-
-**Do we need an integration suite?** Yes, but since `sdk/` is not being rewritten its jobs are:
-
-1. **Verify each ported `conductor/actions` op against the real game** (the new code is what can
-   break).
-2. **Parity during migration**: run the old `bot.X` and the new op on the same fixture save and
-   compare outcomes.
-3. **Pin the upstream behaviour we build on** (state fields, `send*` effects, `findPath`) so an
-   upstream merge that changes it fails loudly. Plus: rerun upstream's own `sdk/test` scripts
-   after each upstream sync as a baseline.
-
-## Target design
+A task's steps are generators that hand every wait and send back to the engine, so interrupts, stops and timeouts are
+handled in one place, and task and action logic runs against scripted world states in `bun test`. The pattern to write
+to is in `.claude/agents/task-author.md`, with `tasks/woodcutting.ts` as the reference. `sdk/` is upstream, so the ops
+live in `conductor/` and `bot.*` stays as it is for MCP and `bots/*` scripts.
 
 ### Why generators
 
@@ -98,7 +25,7 @@ type Command =
   | { type: 'wait'; until: (s: BotWorldState) => boolean;
       ticks: number; label: string }                          // -> WaitResult
   | { type: 'scan'; radius?: number }                         // -> NearbyLoc[] (async extended scan)
-  | { type: 'call'; label: string; run: () => Promise<unknown> } // legacy bot.* escape hatch, migration only (as built: removed in Task 14)
+  | { type: 'send-all'; actions: BotAction[]; midTick? }     // -> ActionResult[]
   | { type: 'log' | 'screenshot'; ... };
 
 type WaitResult = { kind: 'met' | 'timeout'; state: BotWorldState };
@@ -114,16 +41,13 @@ function* ticks(n: number): Op<BotWorldState> { ... }
 - **Reads go through the snapshot** passed in the op's context (`ctx.state()`), never
   `sdk.get*()`; the extended scan is a command.
 - **Interpreter** (`interpret(op, driver, guards)`) runs one op: forwards `send`/`scan`
-  (and, in the original design, `call`; removed in Task 14) to the driver; for `wait`, re-checks on every tick, in order: guards → the wait's own
+  to the driver; for `wait`, re-checks on every tick, in order: guards → the wait's own
   predicate → its tick budget. When a guard fires:
     - `abort`: `op.return()` (its `finally` may yield cleanup sends, run uninterruptibly with a
       small tick cap), then the guard's own op runs, then the engine re-selects a step.
     - `suspend`: the guard's op runs, then the same wait resumes (for level-up dialogs).
-- `uninterruptible(op)` marks a short critical section that cannot be resumed, which guards only
-  preempt for `death`/`wilderness`.
-- (As built: removed in Task 14; no `call` exists.) A `call` (opaque Promise) could only be raced: a guard firing during one waits for it to settle
-  (bounded) and is logged. It exists only so tasks can move to generators before their actions
-  are ported; the goal is zero `call`s.
+- `uninterruptible(op)` marks a short critical section that cannot be resumed, which only `critical`
+  guards (death, wilderness) preempt.
 
 **Drivers** (`conductor/core/drivers/`):
 
@@ -134,16 +58,12 @@ function* ticks(n: number): Op<BotWorldState> { ... }
   `lib/client-clock.ts`, which lets a new client's ticks (they count from 0) go on from the last one by the time that passed.
   Code that listens to the SDK itself sees the client's own ticks; what it tells a run goes through `pinnedStates`.
 - `TimelineDriver(states, opts)`: tests. Each `wait` advances through a scripted list of tick
-  states; every `send` is recorded and answered (default success, or scripted per action). Later
-  `opts.react` (the sim phase) lets rules turn sends into state changes.
+  states; every `send` is recorded and answered (default success, or scripted per action). `opts.react` turns a
+  send into a state change.
 
 ### `conductor/actions/`: the action library
 
-Generator ops ported from `sdk/actions.ts`, only what tasks need, in rough order of use:
-`dismissUI`, `interactLoc`/`interactNpc`, `chop`, `mine`, `eat`, `drop`, `pickup`, `equip`,
-`openBank`/`deposit`/`withdraw`/`closeBank`, `openShop`/`buy`/`sell`/`closeShop`, `attack`,
-`useItemOnLoc`, `smithAtAnvil`, `fletch`, `burn`, then `walkTo` (biggest: doors, partial paths,
-`actions-helpers.ts`).
+Generator ops in `conductor/actions/`, most ported from `sdk/actions.ts`.
 
 - Results are tagged unions per op (`{ ok: true, ... } | { ok: false, reason: 'cant-reach' |
 'felled-by-other' | 'timeout' | ... }`), not `success` + free text, so tasks branch on reasons.
@@ -151,9 +71,7 @@ Generator ops ported from `sdk/actions.ts`, only what tasks need, in rough order
 - Side effects inside waits become explicit loops (`burnLogs`' dialog click becomes
   `while (!xp) { const w = yield* wait(...); if (dialogOpen(w.state)) yield* send(click) }`).
 - Each op file header records `ported from sdk/actions.ts <method> @ <upstream sha>`;
-  `bun conductor/tools/upstream-drift.ts` was to list upstream commits to `sdk/actions*.ts` since
-  each recorded sha. Not built (not assigned by the spec); the op headers record the upstream sha
-  for a manual `git log <sha>..HEAD -- sdk/actions*.ts`.
+  `git log <sha>..HEAD -- sdk/actions*.ts` lists what changed upstream since.
 
 ### Task contract (`conductor/lib/task.ts`)
 
@@ -186,16 +104,13 @@ defineTask({
   wilderness: abort + fail. Low HP: abort, eat/regen, re-select. Dialog: suspend, dismiss,
   resume. Under attack while skilling (woodcutting/mining today): abort + task-specific handling,
   as built a task's own guard: `guards: [underAttackGuard]` on the task def, checked after the
-  shared guards. Under an abort guard's handler only critical, higher-ranked and suspend guards
+  shared guards (`interface`, `player-fight` and `retaliate` are shared too, `lib/interrupts.ts`). Under an abort guard's handler only critical, higher-ranked and suspend guards
   stay on, so a task guard never cuts short the low-HP eat.
   Low HP is `urgent`: no dialog or interface guard (`yieldsToUrgent`) runs under it (a level-up box
   must not delay the eat or the give-up) while a prayer guard goes on, it fires inside a suspend
   guard's handler, and a failed run that leaves the bot in danger waits for no tick-rate measurement
   or screenshot before its result, as the epilogue follows it. With no food it closes boxes itself,
   as none of them lets health regenerate.
-- Deleted: `waitUnlessThreatened`, `waitOrTimeout`, per-task combat-tick loops,
-  `expectDialog`, `Date.now()` in tasks.
-
 ### Diagnostics
 
 `TaskDef.diagnostics(ctx)` (optional) returns `{ diagnostics?, warnings? }`, read once as the run ends
@@ -251,8 +166,8 @@ the commit checked out as the process started, with ` dirty` when a tracked file
 
 ### Tests
 
-`conductor/test/` with `bun:test`; added to `bun run test`. (As built: not in `verify:conductor`,
-which is format, lint and `tsc` only; run `bun test conductor` separately.)
+`conductor/test/` with `bun:test`; added to `bun run test`. (`verify:conductor` is format,
+lint, `tsc` and the world check, not the tests.)
 
 - **State builders** (`conductor/test/world.ts`): `player({ at, hp })`, `inv('Logs', 3)`,
   `loc('Tree', x, z)`, `npc(...)`, `dialog(...)`, `ticks(n)`, built over a real captured base
@@ -273,38 +188,10 @@ divergence (the world doesn't react to new decisions), so it answers "would the 
 decided differently here", which is the question a failed run raises. A recording whose params hold a key
 the task no longer has (dropped or renamed) ends `failed` at preflight naming the key.
 
-Risk: full `BotWorldState` per tick may be large. Measure first; record a trimmed projection
-(player, inventory, equipment, skills, dialog/interfaces, combat, nearby within ~15 tiles, new
-messages) delta-encoded against the previous tick if needed.
-
-_As built (Task 15):_
-
-**Measured (2026-10-10).** A 2-minute woodcutting run (fixture bot at the Lumbridge trees,
-Woodcutting 1, run through `run-task` with `--until minutes:2`), with a second, observe-mode SDK
-connection capturing every state publication: 341 publications in 2.01 minutes, 303 distinct
-ticks (about 1.1 publications a tick: some ticks publish a second revision). Sizes are the
-publications' JSON, gzipped as one stream:
-
-| Encoding                                                | Per publication | Per minute | Per minute, gzipped |
-| ------------------------------------------------------- | --------------- | ---------- | ------------------- |
-| Full `BotWorldState`                                    | 19.9 KiB        | 3.3 MiB    | 150 KiB             |
-| `trimState` projection (15 tiles, last 10 messages)     | 17.6 KiB        | 2.9 MiB    | 129 KiB             |
-| Full, top-level keys changed since the last publication | 7.0 KiB         | 1.2 MiB    | 49.5 KiB            |
-| Projection, same delta                                  | 6.6 KiB         | 1.1 MiB    | 45.8 KiB            |
-
-Where a state's bytes go: `nearbyLocs` 8.5 KB, `nearbyNpcs` 4.5 KB, `gameMessages` 3.4 KB,
-`skills` 1.2 KB, the rest under 1 KB each. The projection saves little because the client already
-publishes about 15 tiles (the farthest loc was at 15). The delta, written in gzip members of
-256 KiB (so the writer stays synchronous; one stream would be 7% smaller): 53.4 KiB a minute. A member is also
-flushed every RECORDING_FLUSH_MS (5 s) so a live file is readable to within that lag; in combat that makes members of
-~100 KB raw, measured about 14% larger in total than 256 KiB members (6.05 vs 6.89 MB on a long combat run), a quiet
-run much less.
-Each publication record also carries `at`, the recorder's wall clock when it arrived, which the live watchdog signals
-time their samples by (the `w` clock reads stop while the code reads no clock). Replay does not read it, so
-`RECORDING_VERSION` is unchanged and older recordings, without it, still read.
-The recorder as built, on a fresh run of the same kind: **96.5 KB for 2.01 minutes, 47 KiB a
-minute (about 2.8 MB an hour)**, 1.0 MiB a minute before gzip; 333 publications, 31 commands and
-their 31 results. Replaying it took 0.3 s.
+A recording is about 47 KiB a minute of play gzipped (2.8 MB an hour; 1.0 MiB a minute before gzip), measured
+2026-10-10 on a woodcutting run; replaying 2 minutes took 0.3 s. Full states are recorded, written as the top-level keys
+that changed, in gzip members of 256 KiB, flushed every `RECORDING_FLUSH_MS` (5 s), so a live file is readable to
+within that lag.
 
 **What is recorded.** Full states, no projection: the delta already makes them small, and a
 projection would have to prove the code reads nothing it drops. `conductor/core/drivers/recording.ts`
@@ -351,70 +238,9 @@ buffered, whichever is less.
   `sdk/test/utils/save-generator`) written by `conductor/tools/lib/saves.ts` `writeSave`, which asks the
   engine's management port which file it reads → `conductor/tools/lib/client.ts` `startLiteClient`
   (attached) → SDK → `fn` → stop the client, remove the bot dir.
-- One atomic test per `conductor/actions` op (sdk/test/PRINCIPLES.md style: minimal inventory,
-  exit on the observed effect), parity tests against `bot.X` while both exist, one short smoke
-  per task at its verified spot, and an upstream-contract set (not built: only the per-op and
-  per-task files exist).
-- `bun run test:integration [filter] [-j N]`: parallel (lite clients are cheap), table of
-  pass/fail + time. Gate (not built, on the roadmap): the task-review skill and the conductor's
-  commit rule would require a green run for changes to `conductor/core` or `conductor/actions` (a
-  git hook can't, it needs the local stack).
-
-## Phases
-
-Each phase leaves `run-task.ts` working and every task runnable.
-
-0. **Safety net.**
-    - Lite-client `withFixtureBot` harness and `test:integration` runner.
-    - Smoke tests for every current task on fixture saves.
-    - Integration tests for the `bot.*` methods tasks use that lack them (`dropItem`,
-      `dismissBlockingUI`).
-    - Record the baseline.
-    - Note upstream's stale `combat-style-metadata` mace expectation (upstream issue or PR) and
-      the `generateSave` cwd path (small upstream PR: honour `RS_ENGINE_DIR`).
-1. **Core + engine.**
-    - Commands, `Op`, interpreter, both drivers, sinks, `now()`.
-    - Engine drives generator steps.
-    - `async run` steps keep working through a `call` adapter, so no task changes yet.
-    - Engine unit tests.
-2. **Reference task.**
-    - Port woodcutting end to end: `chop` op, guards replace its threat handling, typed memory,
-      streak counters.
-    - Unit tests + integration smoke.
-    - Rewrite the task-author agent, the robustness/contract/code-quality lenses and
-      `conductor/README.md` around the new pattern, so new tasks are written the new way from
-      here on.
-3. **Action library + remaining tasks.**
-    - Port ops in the order above, each with op unit tests, an integration test and a parity
-      test.
-    - Port each task once its ops exist (combat, mining, fletching, firemaking, pickup, bank,
-      shop, smithing).
-    - `walkTo` last.
-    - Then remove `call`, `lib/threat.ts` waits and `bot`/`sdk` from `TaskContext`.
-    - As built (Task 14): done. No task, op or engine path reaches `bot` or `sdk`; `call`, `async
-run`, the wall-clock step grace and `abandoned-step-error` are gone.
-4. **Recording + replay.** Measure state size, add the recorder and `replay.ts`, and have
-   task-runner's failure diagnosis use replay.
-    - As built (Task 15): done; see Replay above.
-5. **Reactive sim (later).**
-    - Rules for the mechanics where timelines get painful: walking along `findPath` with real
-      collision, resource depletion/respawn, skilling yields.
-    - Add each rule only once a test needs it, and check it against integration results.
-
-## Risks
-
-- **Drift from upstream `bot.*`**: ported ops miss upstream fixes. Mitigation: recorded shas +
-  `upstream-drift.ts` after each sync (not built; manual log of the upstream path, see above), parity tests.
-- **`walkTo` port size**: door handling, partial paths, stairs. As built (Task 13) the op opens
-  doors and gates and handles partial paths and long walks, but climbs no stairs or ladders and
-  takes no ferry; with `call` gone, a task that needs a level change or the Karamja ferry needs
-  those ported as ops first.
-- **Guard policy mistakes** (abort vs suspend) change game behaviour, e.g. whether a level-up
-  dialog stops skilling. Decide per guard from observed behaviour, record it in `learnings/`.
-- **Agent adoption**: task-author agents must learn the generator style; the type-level removal
-  of `bot`/`sdk` and the woodcutting reference task carry most of that.
-- Uncommitted work in this worktree (`engine.ts`, `util.ts`, `woodcutting.ts`, new
-  bank/mining/smithing tasks) should land before phase 1 touches the engine.
+- One atomic test per `conductor/actions` op (`sdk/test/PRINCIPLES.md` style: minimal inventory, exit on the observed
+  effect) and one short smoke per task at its verified spot.
+- `bun run test:integration [filter] [-j N]`: parallel, a table of pass/fail and time.
 
 ## Starting in combat
 

@@ -1,4 +1,4 @@
-// The quest-step layer (design: conductor/docs/refactor-r4-design.md): an ordered table of steps that compiles to the
+// The quest-step layer (conductor/docs/plans.md, "Quests"): an ordered table of steps that compiles to the
 // `Phase` list a quest plan hand-writes. A step is a function from its context (the stage conditions around it, the
 // ledger, the plan's default fails) to phases, built through the lib/phases.ts builders, so a step emits the phase its
 // builder call would. A stage condition is declared once on `stage(...)` or `ledger(...).at(...)` and ANDed, ahead of
