@@ -5,6 +5,7 @@
 // The three things off the ground are untradeable: the prod from its one spawn tile, and the bones laid for the player alone.
 import { phase, type PlanView } from '@conductor/lib/plan';
 import { fishLeft, healsAfterDeath, toHeal } from '@conductor/plans/lib/after-death';
+import { few } from '@conductor/plans/lib/few';
 import { topUp } from '@conductor/plans/lib/phases';
 import { free, heldId } from '@conductor/plans/lib/quest-facts';
 import {
@@ -182,10 +183,18 @@ export default questSteps(ID, {
         bank(
             'kit',
             { x: 2655, z: 3283, radius: 4 },
-            {
-                keep: [...SUIT, PROD, FEED, 'Coins', 'Bones'],
-                take: [topUp('Coins', 200), ...[...SUIT, PROD, FEED].map(i => topUp(i, 1))],
-            },
+            v =>
+                few(v, [...SUIT, PROD, FEED, 'Coins'], {}, [
+                    topUp('Coins', 200),
+                    ...[...SUIT, PROD, FEED].map(i => topUp(i, 1)),
+                    // By id: ordinary Bones share the name, and all of them go to the bank.
+                    ...FLOCK.filter(x => !burned(x)(v)).map(x => ({
+                        item: 'Bones',
+                        count: 1,
+                        upTo: true,
+                        ids: [x.bones],
+                    })),
+                ]),
             [
                 did('kit').lt(3),
                 not(allBurned),

@@ -12,6 +12,8 @@ import { type MapPlacements, parseMapSquare } from '../../../wiki/world/sources/
 import { coordTile } from '../../../wiki/world/sources/runescript';
 import { blocks, readScripts } from '../../../wiki/world/sources/triggers';
 import { prayerIndex } from '../../actions/prayer';
+import { foodHeal, FOODS } from '../../lib/food';
+import { type Intent, isIntent, toKeep } from '../../lib/intents';
 import { configId, configName, objInfo } from '../../lib/packs';
 import type { NamedParams, PlanDef } from '../../lib/plan';
 import { isInWilderness } from '../../lib/wilderness';
@@ -46,6 +48,8 @@ export interface Paper<B> {
     };
     /** What lies in the bank besides what it has without end: what was put there. */
     bank: string[];
+    /** The one kind of food the bank has, without end. Undefined: the one asked for by name, a Lobster where any will do. */
+    larder?: string;
 }
 type Params = Record<string, unknown>;
 export type Act<B> = (w: Paper<B>, params: Params) => void;
@@ -149,22 +153,54 @@ export const hear = <B>(w: Paper<B>, ...lines: string[]) => {
 export const owns = <B>(w: Paper<B>, item: string) => has(w, item) || w.bank.some(e => nameOf(e) === item);
 
 export const display = (entry: string) => objInfo(nameOf(entry))!.name;
+/** The first food of the pack: what a script's or a plan's "any food" takes. */
+export const foodIn = <B>(w: Paper<B>): string => {
+    const found = w.pack.find(e => FOODS.includes(display(e)));
+    if (!found) throw new Error('no food held');
+    return found;
+};
 /** A bank visit by its params: the bank has whatever is asked, under the config name `objs` gives a name or intent. */
 export const bankBy =
     <B>(objs: (asked: string) => string[]): Act<B> =>
     (w, params) => {
         const { depositAllExcept: keep, withdraw = [] } = params as {
-            depositAllExcept?: (string | { source: string })[];
+            depositAllExcept?: (string | Intent)[];
             withdraw?: ({ item?: string; count?: number; upTo?: boolean; fillTo?: unknown } & Params)[];
         };
-        const stays = (e: string) => !keep || keep.some(k => k === display(e));
+        // of an intent the best kind held stays, however many there are of it
+        const stock = {
+            level: () => 99,
+            questDone: () => true,
+            worn: (n: string) => w.worn.filter(e => display(e) === n).length,
+            held: (n: string) => [...w.worn, ...w.pack].filter(e => display(e) === n).length,
+            bank: () => 0,
+        };
+        const names = keep?.map(k => (isIntent(k) ? toKeep(k, stock) : k));
+        const stays = (e: string) => !names || names.some(k => k === display(e));
         w.bank.push(...w.pack.filter(e => !stays(e)));
         w.pack = w.pack.filter(stays);
         for (const ask of withdraw) {
+            const { fill } = ask as { fill?: { best?: string; where?: { heals?: { min?: number } } } };
+            const feeds = (name: string) =>
+                fill ? fill.best === 'food' && foodHeal(name) >= (fill.where?.heals?.min ?? 1) : name === ask.item;
+            const larder = w.larder ?? (fill?.best === 'food' ? 'lobster' : undefined);
+            if (larder) w.run.stock[display(larder)] = 100;
+            if (larder && (fill?.best === 'food' || foodHeal(ask.item ?? '') > 0)) {
+                const held = () => w.pack.filter(e => feeds(display(e))).length;
+                const most = ask.fillTo || fill ? (ask.count ?? 1) : held() + (ask.count ?? 1);
+                if (feeds(display(larder))) while (held() < most && w.pack.length < SLOTS) w.pack.push(larder);
+                if (held() >= most || w.pack.length === SLOTS || !w.bank.some(e => feeds(display(e)))) {
+                    if (!fill && !ask.upTo && held() === 0) throw new Error(`the bank has no ${ask.item}`);
+                    continue;
+                }
+            }
             // what an earlier visit left there comes first: it is what it is, whatever shares its name
-            const lies = () => w.bank.findIndex(e => display(e) === ask.item);
+            const { ids } = ask as { ids?: number[] };
+            const lies = () =>
+                w.bank.findIndex(e => display(e) === ask.item && (!ids || ids.includes(configId('obj', nameOf(e))!)));
             if (lies() >= 0 && !objInfo(nameOf(w.bank[lies()]!))!.stackable) {
-                const holds = () => w.pack.filter(e => display(e) === ask.item).length;
+                const total = (ask.fillTo as { items: string[] } | undefined)?.items ?? [ask.item];
+                const holds = () => w.pack.filter(e => total.includes(display(e))).length;
                 for (let left = ask.count ?? 1; left > 0 && lies() >= 0 && w.pack.length < SLOTS; left--)
                     if (!ask.fillTo || holds() < (ask.count ?? 1)) w.pack.push(...w.bank.splice(lies(), 1));
                 if (!ask.fillTo) continue;
@@ -378,6 +414,59 @@ export const killed = <B>(w: Paper<B>): Paper<B> => ({ ...structuredClone(w), ru
 export const packFull = <B>(q: PaperQuest<B>, w: Paper<B>): Paper<B> => {
     const next = restarted(q, w);
     while (next.pack.length < SLOTS) next.pack.push('ashes');
+    return next;
+};
+/**
+ * Every count of food a leg before may have left in the pack, the rest of the slots full of junk: of `own`, the kind the plan is
+ * written for, and some counts of each of `others` with the bank without any but that. And none in the pack, all of it in the bank.
+ */
+export const eachFood = <B>(q: PaperQuest<B>, w: Paper<B>, own: string, others: readonly string[]): Paper<B>[] => {
+    const rest = w.pack.filter(i => i !== own);
+    return [own, ...others].flatMap(larder => {
+        const next = (pack: string[]): Paper<B> => ({ ...restarted(q, w), pack, larder });
+        const most = SLOTS - rest.length;
+        const every = Array.from({ length: most + 1 }, (_, n) => n);
+        // of the others the counts where something turns: none, few, half, nearly and quite full
+        const counts = larder === own ? every : every.filter(n => n < 4 || n === most >> 1 || n > most - 2);
+        return [
+            next([...rest]),
+            ...counts.map(n =>
+                next([
+                    ...rest,
+                    ...Array<string>(n).fill(larder),
+                    ...Array<string>(SLOTS - rest.length - n).fill('ashes'),
+                ]),
+            ),
+        ];
+    });
+};
+/** The ordinary thing of a name: one that may be traded, not the quest's own of the same name, and not a stack. */
+let ordinary: Map<string, string> | undefined;
+const ordinaryOf = (name: string): string | undefined => {
+    if (!ordinary) {
+        ordinary = new Map();
+        for (let id = 0, config = configName('obj', id); config !== undefined; config = configName('obj', ++id)) {
+            const info = objInfo(config);
+            if (info?.tradeable && !info.stackable && !ordinary.has(info.name)) ordinary.set(info.name, config);
+        }
+    }
+    return ordinary.get(name);
+};
+/** What the bank visits of a run keep by name and an account can hold slots and slots of. */
+export const keptThings = <B>(q: PaperQuest<B>, states: Played<B>['states']): string[] => {
+    const names = states.flatMap(({ phase, world: w }) => {
+        const { params } = q.plan.phases.find(p => p.name === phase)!;
+        const { depositAllExcept: keep = [] } = (
+            typeof params === 'function' ? params(viewAt(q, w)) : (params ?? {})
+        ) as { depositAllExcept?: (string | Intent)[] };
+        return keep.filter(k => typeof k === 'string');
+    });
+    return [...new Set(names)].flatMap(n => ordinaryOf(n) ?? []);
+};
+/** Restarted with every free slot full of one thing: a leg before left it, and the plan's own keep lists name it. */
+export const filledWith = <B>(q: PaperQuest<B>, w: Paper<B>, thing: string): Paper<B> => {
+    const next = restarted(q, w);
+    while (next.pack.length < SLOTS) next.pack.push(thing);
     return next;
 };
 export const dead = <B>(q: PaperQuest<B>, w: Paper<B>): Paper<B> => {

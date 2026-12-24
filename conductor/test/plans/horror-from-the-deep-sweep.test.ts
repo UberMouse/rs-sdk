@@ -10,8 +10,12 @@ import {
     count,
     dead,
     display,
+    foodIn,
     eachBanked,
+    eachFood,
     eachLost,
+    filledWith,
+    keptThings,
     gain,
     hear,
     need,
@@ -252,14 +256,16 @@ const quest: PaperQuest<Bits> = {
         'to-heal': w => void (w.at = [3185, 3440, 0]),
         kit: (w, p) => {
             const { withdraw } = p as { withdraw: { item: string }[] };
-            const known = withdraw.filter(x => OBJS[x.item] || w.bank?.some(e => display(e) === x.item));
+            const known = withdraw.filter(
+                x => !x.item || OBJS[x.item] || [...w.bank, ...w.pack].some(e => display(e) === x.item),
+            );
             kit(w, { ...p, withdraw: known });
         },
         wield: w => {
             take(w, 'rune_scimitar');
             w.worn.push('rune_scimitar');
         },
-        room: w => take(w, 'lobster'),
+        room: w => take(w, foodIn(w)),
         larrissa,
         'larrissa-ask': larrissa,
         'plank-west': plank('west'),
@@ -362,6 +368,15 @@ describe.each([
     test('restarted', () => expect(stuck(w => [restarted(quest, w)])).toEqual([]));
     test('killed in a fight, where no journal opens', () =>
         expect(stuck(w => (w.bits.foe ? [{ ...restartedInFight(quest, w), bits: w.bits }] : []))).toEqual([]));
+    test(
+        'every count of food, of one kind and of another',
+        () => expect(stuck(w => eachFood(quest, w, 'lobster', ['shark', 'trout']))).toEqual([]),
+        120_000,
+    );
+    test('restarted with a pack full of any one thing its keep lists name', () => {
+        const things = [...keptThings(quest, plain.states), 'rune_scimitar'];
+        expect(stuck(w => things.map(i => filledWith(quest, w, i)))).toEqual([]);
+    }, 120_000);
     test('restarted with a full pack', () => expect(stuck(w => [packFull(quest, w)])).toEqual([]));
     test('dead, with nothing left', () => expect(stuck(w => [dead(quest, w)])).toEqual([]));
     test('each item lost', () => expect(stuck(w => eachLost(quest, w, /^$/))).toEqual([]), 60_000);

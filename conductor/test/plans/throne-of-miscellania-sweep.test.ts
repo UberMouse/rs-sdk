@@ -10,10 +10,12 @@ import {
     count,
     dead,
     eachBanked,
+    eachFood,
     eachLost,
+    filledWith,
+    keptThings,
     gain,
     hand,
-    has,
     hear,
     owns,
     packFull,
@@ -85,7 +87,7 @@ const HER = {
     ],
     idle: ['Good day, Sir.', 'Good day, Princess.', 'Hello, dear.'],
     risen: ["You may call me 'Princess'.", 'let us just say you have made it onto the shortlist.'],
-    gift: 'shortbow',
+    gift: /^((oak|willow|maple|yew|magic)_)?(shortbow|longbow)$/,
     sees: (x: number, z: number) => x >= 2498 && x <= 2502 && z >= 3866 && z <= 3871,
     emote: 'You dance well, Sir.',
     yes: "Oh, my dear, I thought you'd never ask! Of course I'll marry you!",
@@ -124,7 +126,7 @@ const HIM: typeof HER = {
         'Then I shall I call you Hilda, Madam, and you shall call me Prince.',
         'my heart is a maze of inescapable tunnels, and you are the light at the end of one of them.',
     ],
-    gift: 'cake',
+    gift: /^(chocolate_)?cake$/,
     sees: (x: number, z: number) => x >= 2498 && x <= 2502 && z >= 3849 && z <= 3854,
     emote: "Thank you. It's nice to be appreciated.",
     yes: 'My heart is an open book to you, my darling, and all the pages say yes... "Yes"!',
@@ -160,11 +162,17 @@ const court =
         if (n === 2) hear(w, who.last[bits.right]!);
         bits.right++;
     };
+/** The first thing of the pack that he or she takes. */
+const one = (w: W, takes: RegExp) => {
+    const found = w.pack.find(i => takes.test(i));
+    if (!found) throw new Error(`I couldn't possibly accept this: ${takes} not held`);
+    return found;
+};
 const gives =
-    (who: Who, round: number, item: string, thanks: string): Act<Bits> =>
+    (who: Who, round: number, takes: RegExp, thanks: string): Act<Bits> =>
     w => {
         mine(w, who);
-        if (!has(w, item)) throw new Error(`no ${item}`);
+        const item = one(w, takes);
         if (w.bits.round !== round) throw new Error("I couldn't possibly accept this.");
         if (w.bits.given) return hear(w, "You've already given me some, but thank you.");
         take(w, item);
@@ -188,13 +196,13 @@ const suit = (who: Who, tag: string): Record<string, Act<Bits>> => {
             floor: (w: W) => void (w.at = who === HER ? [2500, 3867, 1] : [2502, 3853, 1]),
             applaud: emotes(who, 1, who.emote),
             kiss: emotes(who, 3, 'You flatter me.'),
-            flowers: by1(gives(who, 1, 'flowers_waterfall_quest_mixed', "Thank you! They're lovely!")),
+            flowers: by1(gives(who, 1, /^flowers_waterfall/, "Thank you! They're lovely!")),
             gift: by1(gives(who, 2, who.gift, "Thank you! It's lovely!")),
             ring: by1(w => {
                 mine(w, who);
                 if (w.bits.round !== 3 || w.bits.right < 3 || !w.bits.emoted)
                     throw new Error("I couldn't possibly accept this.");
-                take(w, 'gold_ring');
+                take(w, one(w, /^(gold|sapphire|emerald|ruby|diamond)_ring$/));
                 w.bits.round = 4;
                 hear(w, who.yes);
             }),
@@ -224,7 +232,7 @@ const king: Act<Bits> = w => {
     if (bits.round === 4 && bits.approval >= 96) bits.stage = 10;
 };
 const weeds: Act<Bits> = (w, p) => {
-    if (!w.worn.includes('iron_sickle')) throw new Error('You need a sickle to weed this herb.');
+    if (!w.worn.some(i => i.endsWith('_sickle'))) throw new Error('You need a sickle to weed this herb.');
     w.bits.approval = Math.min(127, w.bits.approval + (p['count'] as number));
 };
 const OBJS: Record<string, string> = { Coins: 'coins', 'Law rune': 'lawrune', 'Air rune': 'airrune' };
@@ -357,7 +365,7 @@ const quest: PaperQuest<Bits> = {
             gain(w, 'misc_giant_nib');
         }),
         pen: w => {
-            take(w, 'logs', 'misc_giant_nib');
+            take(w, one(w, /^((oak|willow|maple|yew|magic)_)?logs$/), 'misc_giant_nib');
             gain(w, 'misc_giant_pen');
         },
         sickle: by(2526, 3852, 0, w => {
@@ -365,6 +373,7 @@ const quest: PaperQuest<Bits> = {
             gain(w, 'iron_sickle');
         }),
         'sickle-on': wears('iron_sickle'),
+        'silver-on': wears('silver_sickle'),
         weed: by(2527, 3851, 0, weeds),
         'weed-on': by(2527, 3851, 0, weeds),
         'king-pen': by(...KING, w => {
@@ -402,6 +411,15 @@ describe.each([
     const stuck = (of: Parameters<typeof stuckFrom<Bits>>[2]) => stuckFrom(quest, plain.states, of);
     test('the plain run ends the quest', () => expect(plain.stuck).toBeUndefined());
     test('restarted', () => expect(stuck(w => [restarted(quest, w)])).toEqual([]));
+    test(
+        'every count of food, of one kind and of another',
+        () => expect(stuck(w => eachFood(quest, w, 'lobster', ['shark', 'trout']))).toEqual([]),
+        120_000,
+    );
+    test('restarted with a pack full of any one thing its keep lists name', () => {
+        const things = [...keptThings(quest, plain.states), 'unstrung_shortbow', 'unstrung_longbow'];
+        expect(stuck(w => things.map(i => filledWith(quest, w, i)))).toEqual([]);
+    }, 120_000);
     test('restarted with a full pack', () => expect(stuck(w => [packFull(quest, w)])).toEqual([]));
     test('dead, with nothing left', () => expect(stuck(w => [dead(quest, w)])).toEqual([]));
     test('each item lost', () => expect(stuck(w => eachLost(quest, w, /^$/))).toEqual([]), 60_000);

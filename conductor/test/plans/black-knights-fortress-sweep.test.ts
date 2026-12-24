@@ -9,7 +9,10 @@ import {
     bankBy,
     dead,
     eachBanked,
+    eachFood,
     eachLost,
+    filledWith,
+    keptThings,
     gain,
     hear,
     type Paper,
@@ -206,6 +209,15 @@ describe.each([
         expect(why).toBeUndefined();
         expect(path.slice(0, 2)).toEqual(['journal-read', 'push-hole']);
     });
+    test(
+        'every count of food, of one kind and of another',
+        () => expect(stuck(w => eachFood(quest, w, 'cake', ['lobster', 'swordfish']))).toEqual([]),
+        120_000,
+    );
+    test('restarted with a pack full of any one thing its keep lists name', () => {
+        const things = [...keptThings(quest, plain.states), 'rune_scimitar'];
+        expect(stuck(w => things.map(i => filledWith(quest, w, i)))).toEqual([]);
+    }, 120_000);
     test('restarted with a full pack', () => expect(stuck(w => [packFull(quest, w)])).toEqual([]));
     test('what it names is in the content', () => expect(offContent(quest, plain.states)).toEqual([]), 60_000);
     // The low-HP guard may take both for food.

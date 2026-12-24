@@ -7,6 +7,7 @@ import { exact, toWear } from '@conductor/lib/intents';
 import type { PlanView } from '@conductor/lib/plan';
 import { COMBAT_SPELLS } from '@conductor/lib/spells';
 import { fishLeft, healsAfterDeath, toHeal } from '@conductor/plans/lib/after-death';
+import { few } from '@conductor/plans/lib/few';
 import { topUp } from '@conductor/plans/lib/phases';
 import { free } from '@conductor/plans/lib/quest-facts';
 import {
@@ -42,6 +43,7 @@ import {
     wieldBest,
     written,
 } from '@conductor/plans/lib/quest-steps';
+import { ANY_FOOD, FIGHT_FOOD, foodHp, meals, mealsNeeded, stuffed } from '@conductor/plans/lib/meals';
 import { against } from '@conductor/plans/lib/weapon';
 import wait from '@conductor/tasks/wait';
 
@@ -49,7 +51,6 @@ const ID = 'horror';
 
 // ---- what it takes ----
 const WEAPON = against('horror_dagannoth_jr4');
-const LOBSTER = exact('Lobster', 'the food that is sure to be in the bank and heals enough');
 const KEY = 'Lighthouse key';
 /** The wall takes it: never the weapon, even with nothing else held. */
 const DAGGER = exact('Bronze dagger', 'the cheapest blade: it is gone once it is in the wall');
@@ -203,9 +204,9 @@ const lacks: Cond = v => {
 };
 /** Enough for her first two colours, a splash or two on each. */
 const armed = all(inv('Death rune').ge(12), inv('Air rune').ge(36), inv('Water rune').ge(15));
-const spent = any(inv(LOBSTER).lt(2), not(armed));
+const spent = any(foodHp.lt(24), not(armed));
 /** Back up and out to the bank: something is wanted, and she is not nearly dead. */
-const goesBack = any(lacks, all(from(3), spent, not(foe)));
+const goesBack = any(lacks, all(any(needsKey, at(4)), stuffed), all(from(3), spent, not(foe)));
 
 /** Out of the bank, should an earlier leg have left it there. */
 const weaponBack = (v: PlanView) => {
@@ -221,7 +222,7 @@ const canCast =
         Object.entries(COMBAT_SPELLS[spell].runes).every(([rune, n]) => v.inv(rune) >= n);
 const LAIR = [2518, 4640, 24, 0] as const;
 const FIGHT = {
-    food: LOBSTER,
+    food: FIGHT_FOOD,
     allowMaxed: true,
     maxLevelGap: 200,
     kills: 1,
@@ -263,7 +264,7 @@ export default questSteps(ID, {
         { item: 'Water rune', count: 16 },
         { item: 'Earth rune' },
         { item: 'Fire rune' },
-        { item: LOBSTER, count: 10 },
+        mealsNeeded(10),
     ],
     needsUnless: begun(ID),
     healAtBank: healsAfterDeath([fishLeft(1, 2)]),
@@ -338,18 +339,21 @@ export default questSteps(ID, {
         bank(
             'kit',
             { x: 2725, z: 3491, radius: 4 },
-            v => ({
-                keep: [WEAPON, PLANK, 'Nails', 'Hammer', ...LIGHT, KEY, DAGGER, ARROW, ...Object.keys(RUNES), LOBSTER],
-                take: [
-                    ...weaponBack(v),
-                    ...(before(2)(v) || unknown(v) ? [topUp(KEY, 1)] : []),
-                    ...(before(2)(v) || unknown(v) ? [topUp(PLANK, 2), topUp('Nails', 8), topUp('Hammer', 1)] : []),
-                    ...(before(3)(v) || unknown(v) ? LIGHT.map(i => topUp(i, 1)) : []),
-                    ...(before(4)(v) || unknown(v) ? [DAGGER, ARROW].map(i => topUp(i, 1)) : []),
-                    ...Object.entries(RUNES).map(([item, n]) => topUp(item, n)),
-                    topUp(LOBSTER, 10),
-                ],
-            }),
+            v =>
+                few(
+                    v,
+                    [WEAPON, PLANK, 'Nails', 'Hammer', ...LIGHT, KEY, DAGGER, ARROW, ...Object.keys(RUNES)],
+                    { [PLANK]: 2 },
+                    [
+                        ...weaponBack(v),
+                        ...(before(2)(v) || unknown(v) ? [topUp(KEY, 1)] : []),
+                        ...(before(2)(v) || unknown(v) ? [topUp(PLANK, 2), topUp('Nails', 8), topUp('Hammer', 1)] : []),
+                        ...(before(3)(v) || unknown(v) ? LIGHT.map(i => topUp(i, 1)) : []),
+                        ...(before(4)(v) || unknown(v) ? [DAGGER, ARROW].map(i => topUp(i, 1)) : []),
+                        ...Object.entries(RUNES).map(([item, n]) => topUp(item, n)),
+                        meals(10),
+                    ],
+                ),
             [
                 not(indoors),
                 did('kit').lt(4),
@@ -367,7 +371,7 @@ export default questSteps(ID, {
                 optionalItems: [KEY, PLANK, 'Nails', 'Hammer', ...LIGHT, DAGGER, ARROW, 'Chaos rune'],
             },
         ),
-        eat('room', LOBSTER, [any(needsKey, at(4)), free.none]),
+        eat('room', ANY_FOOD, [any(needsKey, at(4)), free.none, foodHp.some]),
 
         // ---- Larrissa and the bridge ----
         talk('larrissa', who('Larrissa', DOOR), at(0), {

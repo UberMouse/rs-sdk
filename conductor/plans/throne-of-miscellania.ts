@@ -4,7 +4,9 @@
 // courting is but what is said: a wrong answer costs nothing, so a restart talks and listens.
 import type { TeleportName } from '@conductor/actions/teleport';
 import { exact } from '@conductor/lib/intents';
-import type { PlanView } from '@conductor/lib/plan';
+import { configId } from '@conductor/lib/packs';
+import { phase, type PlanView } from '@conductor/lib/plan';
+import { few } from '@conductor/plans/lib/few';
 import { topUp } from '@conductor/plans/lib/phases';
 import { free } from '@conductor/plans/lib/quest-facts';
 import {
@@ -22,11 +24,13 @@ import {
     mix,
     not,
     questSteps,
+    raw,
     readJournal,
     said,
     saidPage,
     stack,
     stage,
+    staged,
     type Step,
     talk,
     task,
@@ -37,11 +41,17 @@ import {
     written,
 } from '@conductor/plans/lib/quest-steps';
 import emote from '@conductor/tasks/emote';
+import interact from '@conductor/tasks/interact';
 import journal from '@conductor/tasks/journal';
 import teleport from '@conductor/tasks/teleport';
 import weed from '@conductor/tasks/weed';
 
 const ID = 'misc';
+const idOf = (config: string): number => {
+    const id = configId('obj', config);
+    if (id === undefined) throw new Error(`no obj ${config}`);
+    return id;
+};
 
 // ---- what it takes ----
 const LOGS = /^((oak|willow|maple|yew|magic) )?logs$/i;
@@ -50,6 +60,8 @@ const LOG_NAMES = ['Logs', 'Oak logs', 'Willow logs', 'Maple logs', 'Yew logs', 
 const BOWS = ['', 'Oak ', 'Willow ', 'Maple ', 'Yew ', 'Magic '].flatMap(w =>
     ['shortbow', 'longbow'].map(b => (w ? `${w}${b}` : b[0]!.toUpperCase() + b.slice(1))),
 );
+/** Their ids: an unstrung bow has the name of the strung one, and she does not take it. */
+const STRUNG = BOWS.map(name => idOf(name.toLowerCase().replace(' ', '_')));
 const RINGS = ['Gold ring', 'Sapphire ring', 'Emerald ring', 'Ruby ring', 'Diamond ring'];
 const oneOf = (names: readonly string[]) => new RegExp(`^(${names.join('|')})$`, 'i');
 const CAKES = exact(['Cake', 'Chocolate cake'], 'what Prince Brand takes for a gift');
@@ -112,7 +124,7 @@ interface Suit {
     emote: 'dance' | 'clap';
     pleased: string;
     /** The second round's gift, one of these. */
-    gifts: readonly string[];
+    gifts: readonly number[];
     /** Nothing more to ask, in the first round and in the second. */
     idle: readonly [RegExp, RegExp];
     /** What answers each right answer of the last round. */
@@ -132,7 +144,7 @@ const PRINCESS: Suit = {
     later: "I'm quite fond of it myself|That sounds like a good idea|What happened next|And what a great bard|much opportunity to|lovely little country",
     emote: 'dance',
     pleased: 'You dance well',
-    gifts: BOWS,
+    gifts: STRUNG,
     idle: [/Good day, Sir/i, /Good day, Princess/i],
     last: [/quite the bard, he is/i, /take me with you sometime/i, /I'm glad you like it/i],
 };
@@ -149,7 +161,7 @@ const PRINCE: Suit = {
     later: "A much nobler pursuit|How inspiring|How poetic|That was lovely|presume to have the skill|I'm glad to hear it",
     emote: 'clap',
     pleased: 'nice to be appreciated',
-    gifts: CAKES,
+    gifts: ['cake', 'chocolate_cake'].map(idOf),
     idle: [/Good day, Madam/i, /Good day, my Prince/i],
     last: [/glad you liked it, my darling/i, /great poet such as myself/i, /understand as well as you do/i],
 };
@@ -177,7 +189,8 @@ const twice = (name: string, make: (name: string, when: Cond) => Step): Step[] =
 /** How a suit stands, and its phases. */
 const courting = (suit: Suit, mine: Cond, others: Cond) => {
     const { npc, tag, floor, gifts } = suit;
-    const gift = oneOf(gifts);
+    const giftHeld = (v: PlanView) => v.state.inventory.find(i => gifts.includes(i.id));
+    const hasGift: Cond = v => giftHeld(v) !== undefined;
     const [danceName, kissName, flowersName, giftName] = ['applaud', 'kiss', 'flowers', 'gift'].map(n => n + tag) as [
         string,
         string,
@@ -191,6 +204,7 @@ const courting = (suit: Suit, mine: Cond, others: Cond) => {
             roundOf(v) === n;
     const flowersGiven = any(did(flowersName).some, saidPage(/They're lovely|already given me some/i));
     const giftGiven = any(did(giftName).some, saidPage(/Thank you! It's lovely|already given me one/i));
+    const givesGift = all(not(wed), not(others), not(giftGiven), v => roundOf(v) < 3);
     const applauded = any(did(danceName).some, saidPage(new RegExp(suit.pleased, 'i')));
     const kissed = any(did(kissName).some, saidPage(/You flatter me/i));
     const asksNoMore = any(all(...suit.last.map(r => saidPage(r))), saidPage(/Hello, dear/i));
@@ -211,10 +225,11 @@ const courting = (suit: Suit, mine: Cond, others: Cond) => {
         }),
     ];
     return {
-        wantsGift: all(not(wed), not(others), not(giftGiven), stack(gift).none, v => roundOf(v) < 3),
+        givesGift,
+        wantsGift: all(givesGift, not(hasGift)),
         /** Bought before the first round, and again when there is no more to ask and they were never given. */
         wantsFlowers: all(mine, not(flowersGiven), round(1), saidPage(suit.idle[0])),
-        giftDue: all(mine, not(wed), round(2), not(giftGiven), stack(gift).none, saidPage(suit.idle[1])),
+        giftDue: all(mine, not(wed), round(2), not(giftGiven), not(hasGift), saidPage(suit.idle[1])),
         ringDue: all(mine, not(wed), round(3), kissed, asksNoMore, stack(RING).none),
         progress: (v: PlanView) => [roundOf, flowersGiven, giftGiven, applauded, kissed].map(f => f(v)).join(''),
         steps: stage(
@@ -229,7 +244,19 @@ const courting = (suit: Suit, mine: Cond, others: Cond) => {
                 skip: 3,
             }),
             give(flowersName, npc, FLOWERS, beside, [round(1), not(flowersGiven), FLOWERS], { ch: ['Yes'] }),
-            give(giftName, npc, gift, beside, [round(2), not(giftGiven), stack(gift).some], { ch: ['Yes'] }),
+            raw(c =>
+                phase(
+                    interact,
+                    v => ({
+                        target: 'npc' as const,
+                        name: npc,
+                        use: { item: { id: giftHeld(v)!.id } },
+                        at: { x: beside[0], z: beside[1], radius: beside[2], level: beside[3] },
+                        choices: ['Yes'],
+                    }),
+                    { name: giftName, when: staged(c, round(2), not(giftGiven), hasGift) },
+                ),
+            ),
             task(kissName, emote, { emote: 'blow-kiss', answer: 'You flatter me' }, [round(3), not(kissed)], {
                 skip: 3,
             }),
@@ -298,7 +325,6 @@ const lacking = any(
 const choices = (v: PlanView) =>
     (
         [
-            [BOWS, astrid.wantsGift],
             [CAKES, brand.wantsGift],
             [RINGS, all(wantsRing, stack(RING).none)],
             [LOG_NAMES, all(wantsPen, stack(LOGS).none)],
@@ -311,35 +337,47 @@ const kit = (name: string, area: Parameters<typeof bank>[1], when: Cond[]) =>
     bank(
         name,
         area,
-        v => ({
-            keep: [
-                'Coins',
-                'Law rune',
-                'Air rune',
-                ...BOWS,
-                ...CAKES,
-                ...RINGS,
-                'Iron bar',
-                ...LOG_NAMES,
-                FLOWERS,
-                'Iron sickle',
-                'Silver sickle',
-                AWFUL,
-                GOOD,
-                TREATY,
-                NIB,
-                PEN,
-            ],
-            take: [
-                topUp('Coins', 150),
-                topUp('Law rune', 1),
-                topUp('Air rune', 5),
-                // What the King, the Queen and Ghrim ask for; a treaty in the bank keeps the Queen from another.
-                ...(begun(ID)(v) ? [AWFUL, GOOD, TREATY, NIB, PEN].map(i => topUp(i, 1)) : []),
-                ...(wantsNib(v) ? [topUp('Iron bar', 1)] : []),
-                ...choices(v),
-            ],
-        }),
+        v =>
+            few(
+                v,
+                [
+                    'Coins',
+                    'Law rune',
+                    'Air rune',
+                    ...CAKES,
+                    ...RINGS,
+                    'Iron bar',
+                    ...LOG_NAMES,
+                    FLOWERS,
+                    'Iron sickle',
+                    'Silver sickle',
+                    AWFUL,
+                    GOOD,
+                    TREATY,
+                    NIB,
+                    PEN,
+                ],
+                {},
+                [
+                    topUp('Coins', 150),
+                    topUp('Law rune', 1),
+                    topUp('Air rune', 5),
+                    // What the King, the Queen and Ghrim ask for; a treaty in the bank keeps the Queen from another.
+                    ...(begun(ID)(v) ? [AWFUL, GOOD, TREATY, NIB, PEN].map(i => topUp(i, 1)) : []),
+                    ...(wantsNib(v) ? [topUp('Iron bar', 1)] : []),
+                    // The first kind there is, strung.
+                    ...(astrid.givesGift(v)
+                        ? BOWS.map((item, i) => ({
+                              item,
+                              ids: [STRUNG[i]!],
+                              count: 1,
+                              upTo: true,
+                              fillTo: { items: BOWS, count: 1 },
+                          }))
+                        : []),
+                    ...choices(v),
+                ],
+            ),
         when,
         { retry: 3, optionalItems: ['Law rune', 'Air rune', AWFUL, GOOD, TREATY, NIB, PEN] },
     );
@@ -358,7 +396,10 @@ export default questSteps(ID, {
         "Heroes' Quest done (the King's door)": v => v.questDone('hero'),
         'The Fremennik Trials done (the boat)': v => v.questDone('viking'),
         'Herblore 35 (the herbs)': v => v.level('Herblore') >= 35,
-        'a plain bow for the Princess': had(astrid.wantsGift, BOWS),
+        'a plain bow for the Princess, strung': any(
+            all(not(just('kit')), not(just('kit-isle'))),
+            not(astrid.wantsGift),
+        ),
         'a Cake for the Prince': had(brand.wantsGift, CAKES),
         'a ring to propose with': had(all(wantsRing, stack(RING).none), RINGS),
         'an Iron bar for the nib': any(all(not(just('kit')), not(just('kit-isle'))), not(wantsNib), 'Iron bar'),

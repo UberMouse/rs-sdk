@@ -815,10 +815,16 @@ export interface InBank {
  * Fetches a quest's things from the bank. A leg put off halfway leaves them there with the rest of its pack, and most
  * givers look in the bank too: they give no second one, so the plan would ask for ever. A phase for each, `fetch-<name>`,
  * done at most once a run (tried twice): when the bank is known to hold it, or, in a run that went on with a quest begun
- * before (`begin` is the phase that begins it), while the bank has not been seen. With no room the pack goes in but for `keep`.
+ * before (`begin` is the phase that begins it), while the bank has not been seen. With no room the pack goes in but for `keep`
+ * (or what plans/lib/few.ts leaves of it).
  */
 export const fromBank =
-    (begin: string, things: Record<string, InBank>, keep: NonNullable<BankSpec['keep']>, when: If): Step =>
+    (
+        begin: string,
+        things: Record<string, InBank>,
+        keep: NonNullable<BankSpec['keep']> | ((v: PlanView) => BankSpec),
+        when: If,
+    ): Step =>
     c =>
         Object.entries(things).flatMap(([key, { item: name, id, count = 1, wanted }]) => {
             const fetch = `fetch-${key}`;
@@ -834,10 +840,11 @@ export const fromBank =
                     bankAt(
                         fetch,
                         undefined,
-                        v => ({
-                            ...(v.free < count && { keep }),
-                            take: [{ item: name, count, upTo: true, ...(id !== undefined && { ids: [id] }) }],
-                        }),
+                        v => {
+                            const pack = v.free >= count ? {} : typeof keep === 'function' ? keep(v) : { keep };
+                            const wants = { item: name, count, upTo: true, ...(id !== undefined && { ids: [id] }) };
+                            return { ...pack, take: [wants, ...(pack.take ?? [])] };
+                        },
                         on,
                         opts,
                     ),

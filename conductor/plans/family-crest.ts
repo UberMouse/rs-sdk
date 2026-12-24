@@ -9,7 +9,9 @@ import teleport from '@conductor/tasks/teleport';
 import { exact, PICKAXE, toWear } from '@conductor/lib/intents';
 import { fishLeft, healsAfterDeath, toHeal } from '@conductor/plans/lib/after-death';
 import { fareHome } from '@conductor/plans/lib/karamja';
+import { ANY_FOOD, FIGHT_FOOD, foodHp, meals, mealsNeeded, TEN_MEALS } from '@conductor/plans/lib/meals';
 import { against } from '@conductor/plans/lib/weapon';
+import { few } from '@conductor/plans/lib/few';
 import { topUp } from '@conductor/plans/lib/phases';
 import { free, heldId, prayerPoints } from '@conductor/plans/lib/quest-facts';
 import { prayOff, prayOn } from '@conductor/plans/lib/quest-moves';
@@ -103,13 +105,15 @@ const from =
         !unknown(v) && stageOf(v) >= n;
 
 // ---- what it takes ----
-const LOBSTER = exact('Lobster', 'the food that is sure to be in the bank and heals enough');
 const SWORDFISH = exact('Swordfish', "one of Caleb's five");
 const TUNA = exact('Tuna', "one of Caleb's five");
 const SALMON = exact('Salmon', "one of Caleb's five");
 const SHRIMPS = exact('Shrimps', "one of Caleb's five");
 const BASS = exact('Bass', "one of Caleb's five");
 const SALAD = [SWORDFISH, TUNA, SALMON, SHRIMPS, BASS];
+/** What stays in the pack for Caleb at a bank. */
+const forCaleb = (v: PlanView) =>
+    before(3)(v) || unknown(v) ? [...SALAD, ...[SHRIMPS, BASS].map(i => `Raw ${i.toLowerCase()}`)] : [];
 const ORE = "'perfect' gold ore";
 const BAR = "'perfect' gold bar";
 const RING = "'perfect' ring";
@@ -127,6 +131,8 @@ const sip = (name: string, when: Cond[], wilderness = false): Step =>
         { skip: 3, expect: ANTIPOISON_MESSAGE.source, wilderness },
     );
 const MOULDS = ['Ring mould', 'Necklace mould', 'Chisel'];
+/** The slots of what the quest wants more than one of. */
+const MOST = { Ruby: 2, 'Uncut ruby': 2, [ORE]: 2, [BAR]: 2, 'Crest part': 3, 'Antipoison(3)': 2 };
 /** Each of the pieces has the same name. */
 const CALEBS = { id: 779, name: 'Crest part' };
 const AVANS = { id: 780, name: 'Crest part' };
@@ -283,7 +289,7 @@ const weakened =
     v =>
         landed(v) >= n;
 const DEMON = {
-    food: LOBSTER,
+    food: FIGHT_FOOD,
     allowMaxed: true,
     wilderness: true,
     maxLevelGap: 200,
@@ -375,7 +381,7 @@ export default questSteps(ID, {
         { item: PICKAXE },
         { item: /^(uncut )?ruby$/i, count: 2, label: 'Ruby, cut or uncut' },
         { item: 'Coins', count: 3000 },
-        { item: LOBSTER, count: 8 },
+        mealsNeeded(8),
         { item: 'Law rune', count: 9, optional: true },
     ],
     needsUnless: begun(ID),
@@ -451,44 +457,46 @@ export default questSteps(ID, {
         bank(
             'kit',
             undefined,
-            v => ({
-                keep: [
-                    WEAPON,
-                    ...(digs(v) ? [PICKAXE] : []),
-                    'Ruby',
-                    'Uncut ruby',
-                    'Coins',
-                    ...SALAD,
-                    ...SALAD.map(i => `Raw ${i.toLowerCase()}`),
-                    ORE,
-                    BAR,
-                    RING,
-                    NECKLACE,
-                    ...MOULDS,
-                    'Crest part',
-                    'Family crest',
-                    'Small fishing net',
-                    'Big fishing net',
-                    ...POTIONS,
-                    'Law rune',
-                    ...Object.keys(ALL_RUNES),
-                ],
-                take: [
-                    ...weaponBack(v),
-                    ...QUEST_ITEMS.map(([item, n]) => topUp(item, n)),
-                    topUp('Coins', 3000),
-                    topUp('Law rune', 12),
-                    ...Object.entries(ALL_RUNES).map(([i, n]) => topUp(i, n)),
-                    ...(before(8)(v) || unknown(v)
-                        ? [...(digs(v) ? [PICKAXE] : []), ...stillToMake(v), ...MOULDS.map(i => topUp(i, 1))]
-                        : []),
-                    ...(before(10)(v) || unknown(v) ? [topUp('Antipoison(3)', 2)] : []),
-                    ...(before(3)(v) || unknown(v)
-                        ? [...SALAD, 'Small fishing net', 'Big fishing net'].map(i => topUp(i, 1))
-                        : []),
-                    topUp(LOBSTER, 6),
-                ],
-            }),
+            v =>
+                few(
+                    v,
+                    [
+                        WEAPON,
+                        ...(digs(v) ? [PICKAXE] : []),
+                        'Ruby',
+                        'Uncut ruby',
+                        'Coins',
+                        ...forCaleb(v),
+                        ORE,
+                        BAR,
+                        RING,
+                        NECKLACE,
+                        ...MOULDS,
+                        'Crest part',
+                        'Family crest',
+                        'Small fishing net',
+                        'Big fishing net',
+                        ...POTIONS,
+                        'Law rune',
+                        ...Object.keys(ALL_RUNES),
+                    ],
+                    MOST,
+                    [
+                        ...weaponBack(v),
+                        ...QUEST_ITEMS.map(([item, n]) => topUp(item, n)),
+                        topUp('Coins', 3000),
+                        topUp('Law rune', 12),
+                        ...Object.entries(ALL_RUNES).map(([i, n]) => topUp(i, n)),
+                        ...(before(8)(v) || unknown(v)
+                            ? [...(digs(v) ? [PICKAXE] : []), ...stillToMake(v), ...MOULDS.map(i => topUp(i, 1))]
+                            : []),
+                        ...(before(10)(v) || unknown(v) ? [topUp('Antipoison(3)', 2)] : []),
+                        ...(before(3)(v) || unknown(v)
+                            ? [...SALAD, 'Small fishing net', 'Big fishing net'].map(i => topUp(i, 1))
+                            : []),
+                        meals(6),
+                    ],
+                ),
             [
                 not(crest),
                 // a full pack takes no ore and no piece of the crest, and is worth the way out
@@ -503,7 +511,7 @@ export default questSteps(ID, {
                     all(free.none, not(catherby)),
                     banked,
                     // the Hellhounds at the gold
-                    all(before(8), not(jewels), not(hasGold), inv(LOBSTER).lt(2)),
+                    all(before(8), not(jewels), not(hasGold), foodHp.lt(24)),
                 ),
             ],
             {
@@ -628,27 +636,29 @@ export default questSteps(ID, {
             bank(
                 'lighten',
                 { x: 2809, z: 3441, radius: 4 },
-                {
-                    keep: [
-                        'Coins',
-                        'Law rune',
-                        'Air rune',
-                        'Fire rune',
-                        ...SALAD,
-                        ...SALAD.map(i => `Raw ${i.toLowerCase()}`),
-                        ...MOULDS,
-                        'Uncut ruby',
-                        'Ruby',
-                        ORE,
-                        BAR,
-                        RING,
-                        NECKLACE,
-                        'Antipoison(3)',
-                        'Small fishing net',
-                        'Big fishing net',
-                        'Crest part',
-                    ],
-                },
+                v =>
+                    few(
+                        v,
+                        [
+                            'Coins',
+                            'Law rune',
+                            'Air rune',
+                            'Fire rune',
+                            ...forCaleb(v),
+                            ...MOULDS,
+                            'Uncut ruby',
+                            'Ruby',
+                            ORE,
+                            BAR,
+                            RING,
+                            NECKLACE,
+                            'Antipoison(3)',
+                            'Small fishing net',
+                            'Big fishing net',
+                            'Crest part',
+                        ],
+                        MOST,
+                    ),
                 [
                     any(not(hasFish(BASS)), not(hasFish(SHRIMPS))),
                     any(all(did('lighten').none, free.lt(12)), free.lt(3)),
@@ -751,7 +761,7 @@ export default questSteps(ID, {
         stage(
             [at(10), not(crest), not(heldId(JOHNATHONS.id))],
             // A slot for it.
-            eat('room', LOBSTER, [dungeon, free.none]),
+            eat('room', ANY_FOOD, [dungeon, free.none]),
             // His own, lying where he fell; nothing else of his.
             task(
                 'piece',
@@ -768,20 +778,19 @@ export default questSteps(ID, {
             // One who has attacked somebody and may attack the bot. An attack itself is the shared player guard's to get out of.
             ...leaveDen('player-near', all(hunter, not(demonOnMe), did('player-near').lt(3))),
             // The way out before the food or the runes are gone, and before a run ends in there.
-            ...leaveDen('demon-leave', any(inv(LOBSTER).lt(3), outOfRunes, blackDemon, failing)),
+            ...leaveDen('demon-leave', any(foodHp.lt(36), outOfRunes, blackDemon, failing)),
             bank(
                 'food',
                 { x: 3094, z: 3493, radius: 4 },
-                v => ({
-                    // Into the Wilderness goes nothing that cannot be had again: the coins and the pickaxe stay here.
-                    keep: [WEAPON, 'Law rune', ...Object.keys(ALL_RUNES), ...POTIONS, 'Crest part'],
-                    take: [
-                        ...weaponBack(v),
-                        ...Object.entries(ALL_RUNES).map(([rune, n]) => topUp(rune, n)),
-                        topUp(LOBSTER, 10),
-                    ],
-                }),
-                [not(dungeon), any('Coins', inv(LOBSTER).lt(6), not(enoughRunes)), did('food').lt(4)],
+                v =>
+                    few(
+                        v,
+                        // Into the Wilderness goes nothing that cannot be had again: the coins and the pickaxe stay here.
+                        [WEAPON, 'Law rune', ...Object.keys(ALL_RUNES), ...POTIONS, 'Crest part'],
+                        MOST,
+                        [...weaponBack(v), ...Object.entries(ALL_RUNES).map(([rune, n]) => topUp(rune, n)), meals(10)],
+                    ),
+                [not(dungeon), any('Coins', foodHp.lt(TEN_MEALS), not(enoughRunes)), did('food').lt(4)],
                 { optionalItems: Object.keys(ALL_RUNES) },
             ),
             fight('spider', 'Poison spider', LAIR, spiderOnMe, {
@@ -789,7 +798,7 @@ export default questSteps(ID, {
                 atOnce: () => true,
                 p: {
                     alsoTargets: ['Skeleton'],
-                    food: LOBSTER,
+                    food: FIGHT_FOOD,
                     allowMaxed: true,
                     wilderness: true,
                     maxLevelGap: 200,
@@ -806,7 +815,7 @@ export default questSteps(ID, {
             go(
                 'den',
                 { x: GATE_TILE[0], z: GATE_TILE[1] + 2, level: 0 },
-                [not(outside), not(inDen), not(failing), any(dungeon, all(inv(LOBSTER).ge(6), enoughRunes))],
+                [not(outside), not(inDen), not(failing), any(dungeon, all(foodHp.ge(TEN_MEALS), enoughRunes))],
                 {
                     tol: 1,
                     // What follows the bot there is the next step's to fight.

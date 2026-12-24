@@ -10,7 +10,11 @@ import {
     dead,
     display,
     eachBanked,
+    eachFood,
+    foodIn,
     eachLost,
+    filledWith,
+    keptThings,
     gain,
     hand,
     has,
@@ -185,7 +189,7 @@ const banked = (i: unknown) =>
     typeof i !== 'string' || (i in RUNES ? i !== 'Death rune' : ['Coins', 'Lobster', 'Uncut ruby'].includes(i));
 
 const sip: Act<Bits> = w => {
-    const dose = [1, 2, 3].find(n => has(w, `${n}doseantipoison`));
+    const dose = [1, 2, 3, 4].find(n => has(w, `${n}doseantipoison`));
     if (!dose) throw new Error('none held');
     take(w, `${dose}doseantipoison`);
     gain(w, dose === 1 ? 'vial_empty' : `${dose - 1}doseantipoison`);
@@ -240,7 +244,9 @@ export const quest: PaperQuest<Bits> = {
             const { withdraw } = p as { withdraw: { item?: unknown; best?: string }[] };
             kit(w, {
                 ...p,
-                withdraw: withdraw.filter(x => banked(x.item) || w.bank?.some(e => display(e) === x.item)),
+                withdraw: withdraw.filter(
+                    x => banked(x.item) || [...w.bank, ...w.pack].some(e => display(e) === x.item),
+                ),
             });
         },
         food: kit,
@@ -319,7 +325,7 @@ export const quest: PaperQuest<Bits> = {
                 spend(w, r, k);
             w.at = [2757, 3478, 0];
         },
-        'fare-room': w => void w.pack.splice(w.pack.indexOf('lobster'), 1),
+        'fare-room': w => void w.pack.splice(w.pack.indexOf(foodIn(w)), 1),
         fare: w => gain(w, 'coins:30'),
         ferry: w => {
             pay(w, 30);
@@ -386,17 +392,22 @@ export const quest: PaperQuest<Bits> = {
             if (w.bits.stage === 8) w.bits.stage = 9;
             hear(w, 'The.. poison.. it is all.. too much... My head... will not... stop spinning...');
         },
-        'cure-3': w => {
-            if (w.bits.stage !== 9) throw new Error('Why would I do that?');
-            take(w, '3doseantipoison');
-            w.bits.stage = 10;
-            hear(w, "Ooooh... thank you... Wow! That's completely cured me!");
-        },
+        ...Object.fromEntries(
+            [1, 2, 3, 4].map((dose): [string, Act<Bits>] => [
+                `cure-${dose}`,
+                w => {
+                    if (w.bits.stage !== 9) throw new Error('Why would I do that?');
+                    take(w, `${dose}doseantipoison`);
+                    w.bits.stage = 10;
+                    hear(w, "Ooooh... thank you... Wow! That's completely cured me!");
+                },
+            ]),
+        ),
         'blast-1': blast(1, { deathrune: 1, airrune: 3 }),
         'blast-2': blast(2, { deathrune: 1, airrune: 3, waterrune: 3 }),
         'blast-3': blast(3, { deathrune: 1, airrune: 3, earthrune: 4 }),
         'blast-4': blast(4, { deathrune: 1, airrune: 4, firerune: 5 }),
-        room: w => take(w, 'lobster'),
+        room: w => take(w, foodIn(w)),
         'den-gate': w => {
             if (partOf(w.at) !== 'demon') throw new Error('no gate here');
             w.at = [3090, 9945, 0];
@@ -444,3 +455,17 @@ export const sweep = (name: string, o: Partial<Bits>) =>
             expect(stuck(w => [{ ...restarted(quest, w), pack: [], bank: w.pack }])).toEqual([]));
         test('what it names is in the content', () => expect(offContent(quest, plain.states)).toEqual([]), 60_000);
     });
+
+/** Apart from the rest, for its many plays. */
+export const foodSweep = (name: string, o: Partial<Bits>) =>
+    test(`family-crest with every count of food, of one kind and of another, ${name}`, () => {
+        const plain = play(quest, fresh(o));
+        const foods = ['shark', 'swordfish', 'trout'];
+        expect(stuckFrom(quest, plain.states, w => eachFood(quest, w, 'lobster', foods))).toEqual([]);
+    }, 180_000);
+export const thingSweep = (name: string, o: Partial<Bits>) =>
+    test(`family-crest with a pack full of any one thing its keep lists name, ${name}`, () => {
+        const plain = play(quest, fresh(o));
+        const things = [...keptThings(quest, plain.states), 'rune_scimitar', 'steel_pickaxe'];
+        expect(stuckFrom(quest, plain.states, w => things.map(i => filledWith(quest, w, i)))).toEqual([]);
+    }, 180_000);

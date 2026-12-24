@@ -4,11 +4,12 @@
 // Up by Trollheim Teleport (Magic 61, Eadgar's Ruse) or else by the secret path and the Secret Door; down by Falador
 // Teleport where the first does not serve. Without runes everything is walked.
 import type { TeleportName } from '@conductor/actions/teleport';
-import { exact } from '@conductor/lib/intents';
+import { ANY_FOOD, FIGHT_FOOD, foodHp, meals, mealsNeeded, stuffed } from '@conductor/plans/lib/meals';
 import { against } from '@conductor/plans/lib/weapon';
 import type { PlanView } from '@conductor/lib/plan';
 import { fishLeft, healsAfterDeath, toHeal } from '@conductor/plans/lib/after-death';
 import { CLIMBING_BOOTS } from '@conductor/plans/lib/named';
+import { few } from '@conductor/plans/lib/few';
 import { topUp } from '@conductor/plans/lib/phases';
 import { free, heldId } from '@conductor/plans/lib/quest-facts';
 import {
@@ -54,7 +55,6 @@ const ID = 'troll_love';
 
 // ---- what it takes ----
 const WEAPON = against('trollromance_arrg_attackable');
-const LOBSTER = exact('Lobster', 'the food that is sure to be in the bank and heals enough');
 const SLED = { id: 4083, name: 'Sled' };
 const WAXED = { id: 4084, name: 'Sled' };
 const LOGS = /^(yew|maple) logs$/i;
@@ -120,7 +120,8 @@ const wantsWax = all(flowerless, not(waxed), not(WAX));
 const mixable = all(...TO_MIX);
 const sledParts = all(stack(LOGS).some, 'Iron bar', 'Rope');
 const boots: Cond = v => v.held(CLIMBING_BOOTS) > 0;
-const fed = inv(LOBSTER).ge(3);
+/** Arrg and the way up to him: three Lobsters' worth. */
+const fed = foodHp.ge(36);
 const KEEP = [
     WEAPON,
     CLIMBING_BOOTS,
@@ -137,8 +138,9 @@ const KEEP = [
     WAX,
     'Sled',
     FLOWER,
-    LOBSTER,
 ];
+/** Plain and waxed, both are named Sled. */
+const MOST = { Sled: 2 };
 const short = any(
     all(wantsSled, not(sledParts)),
     all(wantsWax, not(mixable)),
@@ -156,7 +158,7 @@ const tunnel = (
     when: Cond[],
 ) => op(name, loc, 'Enter', [...stand, 1, 0], when, { on, ...DANGER });
 /** With the sled and no flower: up to the crevasse and down the slope. */
-const goesUp = all(from(6), flowerless, waxed);
+const goesUp = all(from(6), flowerless, waxed, not(all(snow, stuffed)));
 const FALADOR: TeleportName = 'falador';
 const TROLLHEIM: TeleportName = 'trollheim';
 const canTrollheim: Cond = v =>
@@ -194,7 +196,7 @@ export default questSteps(ID, {
         { item: 'Bucket of wax' },
         { item: 'Swamp tar' },
         { item: 'Cake tin' },
-        { item: LOBSTER, count: 14 },
+        mealsNeeded(14),
         { item: 'Coins', count: 50 },
         { item: 'Law rune', count: 7, optional: true },
         { item: 'Fire rune', count: 6, optional: true },
@@ -227,7 +229,7 @@ export default questSteps(ID, {
                 p: {
                     skill: 'Strength',
                     allowMaxed: true,
-                    food: LOBSTER,
+                    food: FIGHT_FOOD,
                     maxLevelGap: 120,
                     kills: 1,
                     fightTicks: 480,
@@ -246,15 +248,14 @@ export default questSteps(ID, {
                 wax: { item: WAX, wanted: wantsWax },
                 flower: { item: FLOWER, wanted: all(from(7), flowerless) },
             },
-            KEEP,
+            v => few(v, KEEP, MOST),
             [begun(ID), not(unknown), not(stronghold), not(snow), not(mountain)],
         ),
         bank(
             'kit',
             undefined,
-            v => ({
-                keep: KEEP,
-                take: [
+            v =>
+                few(v, KEEP, MOST, [
                     topUp('Coins', 200),
                     // Three times up, and once down to Falador.
                     topUp('Law rune', 7),
@@ -270,9 +271,8 @@ export default questSteps(ID, {
                           ]
                         : []),
                     ...(wantsWax(v) ? TO_MIX.filter(i => !v.inv(i)).map(i => ({ item: i, count: 1 })) : []),
-                    topUp(LOBSTER, 14),
-                ],
-            }),
+                    meals(14),
+                ]),
             [not(stronghold), not(snow), not(mountain), short, did('kit').lt(3)],
             {
                 retry: 3,
@@ -285,7 +285,7 @@ export default questSteps(ID, {
         }),
 
         // ---- Trollweiss Mountain ----
-        eat('room', LOBSTER, [snow, free.none]),
+        eat('room', ANY_FOOD, [snow, free.none, foodHp.some]),
         stage(
             [snow, goesUp],
             op('flower', /^Rare Flowers$/, 'Pick', [2780, 3786, 3, 0], [flowers], { ...DANGER, until: flower }),

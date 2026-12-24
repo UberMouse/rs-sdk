@@ -6,6 +6,7 @@
 import { exact } from '@conductor/lib/intents';
 import { missingRunes, TELEPORTS } from '@conductor/actions/teleport';
 import { fishLeft, healsAfterDeath, toHeal } from '@conductor/plans/lib/after-death';
+import { few } from '@conductor/plans/lib/few';
 import { topUp } from '@conductor/plans/lib/phases';
 import {
     all,
@@ -110,9 +111,8 @@ export default questSteps(ID, {
         bank(
             'kit',
             undefined,
-            {
-                keep: [HELM, BODY, CABBAGE, 'Coins', 'Law rune', 'Air rune', 'Water rune'],
-                take: [
+            v =>
+                few(v, [HELM, BODY, CABBAGE, 'Coins', 'Law rune', 'Air rune', 'Water rune'], { [CABBAGE]: 2 }, [
                     topUp(HELM, 1),
                     topUp(BODY, 1),
                     topUp('Coins', 600),
@@ -120,8 +120,7 @@ export default questSteps(ID, {
                     topUp('Air rune', 3),
                     topUp('Water rune', 1),
                     { fill: FOOD, count: 5 },
-                ],
-            },
+                ]),
             [outside, not(spoiled), did('kit').lt(3), any(did('kit').none, all(not(ready), inv('Coins').lt(300)))],
             { retry: 3, optionalItems: [HELM, BODY] },
         ),

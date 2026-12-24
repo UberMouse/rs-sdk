@@ -8,7 +8,10 @@ import {
     bankBy,
     dead,
     eachBanked,
+    eachFood,
     eachLost,
+    filledWith,
+    keptThings,
     gain,
     hand,
     has,
@@ -182,6 +185,15 @@ describe('sheep-herder from every state of a run', () => {
             [],
         ));
     test('each item lost', () => expect(stuck(w => eachLost(quest, w, /^cake/))).toEqual([]));
+    test(
+        'every count of food, of one kind and of another',
+        () => expect(stuck(w => eachFood(quest, w, 'cake', ['lobster', 'swordfish']))).toEqual([]),
+        120_000,
+    );
+    test('restarted with a pack full of any one thing its keep lists name', () => {
+        const things = [...keptThings(quest, plain.states), 'bones'];
+        expect(stuck(w => things.map(i => filledWith(quest, w, i)))).toEqual([]);
+    }, 120_000);
     test('restarted with a full pack', () => expect(stuck(w => [packFull(quest, w)])).toEqual([]));
     test('what it names is in the content', () => expect(offContent(quest, plain.states)).toEqual([]), 60_000);
     test('undressed', () =>

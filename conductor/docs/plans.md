@@ -176,7 +176,10 @@ needsUnless?, bankNeeds?, kit?, method?, ... })` (every field is documented on `
   so a kit asking the bank for an Adamant pickaxe fails while one is equipped (unequip it first). [v 2026-12-21 conductor4 local]
   A `bank` phase's `depositAllExcept` keeps the pack's kit items implicitly, so `depositAllExcept: []`
   keeps the axe, knife and coins. No kit is implied: a plan that needs no knife declares none, or it would cost a
-  pack slot. `planWarnings` (`lib/plan-warnings.ts`) warns `kit-assumed` for a phase whose task needs a tool (axe, pickaxe,
+  pack slot. A name in the list has no number: a pack an earlier leg filled with it stays full, and the plan ends or goes
+  round for good. `few` (`plans/lib/few.ts`) banks all of what is too much and fetches the right number back; food is left out of the
+  list and taken as `meals(n)`, of any kind (`plans/lib/meals.ts`); a quest's item with an ordinary one's name (a sheep's
+  Bones) is left out and withdrawn by `ids`. `planWarnings` (`lib/plan-warnings.ts`) warns `kit-assumed` for a phase whose task needs a tool (axe, pickaxe,
   knife, tinderbox, hammer, coins to buy) that no `kit`/`needs` entry or earlier phase (a bank withdraw, pickup or
   shop purchase) obtains (nor a phase anywhere that earns coins, nor a bank phase anywhere that withdraws a tool
   `bankNeeds` names); `unsupplied-item` for a skilling product (burnt/cooked/raw food, logs, ore, bars...)

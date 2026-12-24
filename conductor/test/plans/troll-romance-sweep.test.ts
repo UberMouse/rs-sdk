@@ -9,7 +9,11 @@ import {
     bankBy,
     dead,
     eachBanked,
+    eachFood,
+    foodIn,
     eachLost,
+    filledWith,
+    keptThings,
     gain,
     hand,
     hear,
@@ -80,10 +84,11 @@ const rides: Act<Bits> = w => {
     if (held >= 0) w.pack.push(...w.worn.splice(held, 1));
     w.worn.push(WAXED);
 };
-const MATERIALS = ['maple_logs', 'iron_bar', 'rope'];
+const MATERIALS = ['iron_bar', 'rope'];
+const woodOf = (w: Paper<Bits>) => ['yew_logs', 'maple_logs'].find(i => w.pack.includes(i)) ?? 'maple_logs';
 const makes: Act<Bits> = w => {
-    need(w, ...MATERIALS);
-    take(w, ...MATERIALS);
+    need(w, woodOf(w), ...MATERIALS);
+    take(w, woodOf(w), ...MATERIALS);
     hear(w, 'Dunstan takes the materials and some of his tools and starts making a sled.');
     gain(w, SLED);
     w.bits.stage = Math.max(w.bits.stage, 5);
@@ -164,7 +169,7 @@ const trollRomance: PaperQuest<Bits> = {
             gain(w, 'cake_tin');
             if (w.bits.stage === 5) w.bits.stage = 6;
         },
-        room: w => take(w, 'lobster'),
+        room: w => take(w, foodIn(w)),
         ug: step(0, 'I will go and talk to Aga.'),
         aga: step(1, 'He very strong, if he love Aga he will get Trollweiss.'),
         tenzing: step(2, "Why don't you ask Dunstan. He's always helped me with my spiked boots."),
@@ -276,6 +281,15 @@ describe.each([
             stuck(w => (w.bits.arrg ? [{ ...restartedInFight(quest, w), bits: { ...w.bits, arrg: true } }] : [])),
         ).toEqual([]);
     });
+    test(
+        'every count of food, of one kind and of another',
+        () => expect(stuck(w => eachFood(quest, w, 'lobster', ['shark', 'trout']))).toEqual([]),
+        120_000,
+    );
+    test('restarted with a pack full of any one thing its keep lists name', () => {
+        const things = [...keptThings(quest, plain.states), 'rune_scimitar'];
+        expect(stuck(w => things.map(i => filledWith(quest, w, i)))).toEqual([]);
+    }, 120_000);
     test('restarted with a full pack', () => expect(stuck(w => [packFull(quest, w)])).toEqual([]));
     test('dead, with nothing left', () => expect(stuck(w => [dead(quest, w)])).toEqual([]));
     test('each item banked, and all of it', () =>
