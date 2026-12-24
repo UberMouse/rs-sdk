@@ -4365,7 +4365,7 @@ describe('the slow-task skip (lib/slayer/yield.ts)', () => {
             for (let left = least - 1; left > 0; left--) {
                 const v = view({ ...hit, fish: left, last });
                 expect(chosen(chaeldar, v), `${left} fish`).toBe('flee');
-                expect(paramsOf(chaeldar, v)).toMatchObject({ flee: true, protect: true });
+                expect(paramsOf(chaeldar, v)).toMatchObject({ flee: true });
                 // one specter only and the bot winning: not waited out, more of them join
                 expect(phaseOf(chaeldar, 'flee').atOnce!(v)).toBe(true);
             }

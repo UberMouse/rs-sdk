@@ -8,7 +8,7 @@ export const HALE_HP_SHARE = 0.75;
 export const HALE_FOOD = 2;
 
 /** What each of the fish the spots' `min` was measured with heals: Swordfish. */
-const RESERVE_BITE = 14;
+export const RESERVE_BITE = 14;
 /** The HP the way out of a `swarm` spot is eaten for, whatever the food. */
 export const reserveHp = (min: number): number => (min - 1) * RESERVE_BITE;
 /** The food such a fight goes on with, all of it healing `bite`: after one more is eaten the way out's is still there. */

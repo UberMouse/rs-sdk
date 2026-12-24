@@ -507,7 +507,6 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
             to: { x: to.x, z: to.z, ...(to.level !== undefined && { level: to.level }) },
             tolerance: l || underground ? 2 : 4,
             flee: true,
-            protect: true,
         };
     };
 

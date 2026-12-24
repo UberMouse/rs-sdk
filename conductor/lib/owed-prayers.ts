@@ -8,16 +8,14 @@
 //
 // A protection prayer that works against what attacks the bot is not clicked off there: it stays up through whatever comes
 // next (a dose, one more kill, the walk out), until nothing attacks or the next fight takes it over. Unflicked, as a
-// flick's clicks drop what that run is about to use: it takes about a point every 5 ticks. A run that `raises` (the walk out of a
-// fight) puts one up the same way against whatever attacks it next.
+// flick's clicks drop what that run is about to use: it takes about a point every 5 ticks.
 import type { BotWorldState } from '../../sdk/types';
 import { prayerActive, prayerIndex, PRAYERS } from '../actions/prayer';
 import { log, type Op, send, ticks } from '../core/op';
 import { LATE_TICKS } from './hidden-drops';
-import { PRAYER_LAND_TICKS as LAND_TICKS, protectionAgainst, protectionsAgainst, unstoppable } from './epilogue';
+import { PRAYER_LAND_TICKS as LAND_TICKS, protectionsAgainst, unstoppable } from './epilogue';
 import { isAttacked, type TaskGuard } from './interrupts';
 import { FLICK_PRAYERS, onOnceLanded, ticksSinceFlick } from './prayer-flick';
-import { hitsHard, MAX_UNSEEN_CLICKS } from './settle-protect';
 import { wayPrayerAt } from './way';
 
 export interface OwedPrayer {
@@ -32,15 +30,13 @@ export interface OwedPrayer {
     shields?: true;
     /** The plan's to keep on: here only while its last clicks land. */
     kept?: true;
-    /** On when the plan started: its own to keep while something attacks, until a fight with it takes it over. */
+    /** On when the plan started: its own to keep while it works against what attacks, until a fight with it takes it over. */
     found?: true;
-    /** The last tick a `found` one was seen attacked under. */
+    /** The last tick a `found` one was seen to work against an attacker. */
     attackedAt?: number;
-    /** Put up by a run on its way (`raises`): not on until it shows. */
-    raised?: true;
 }
 
-/** Ticks with nothing attacking the bot after which a `found` one is nobody's. */
+/** Ticks with nothing attacking the bot after which a `found` one is nobody's. One that does not work against what attacks is so at once. */
 const QUIET_TICKS = 10;
 /** Offs sent LAND_TICKS apart; after them one every SLOW_TICKS, as each drops what the bot was about to use or take. */
 const QUICK_OFFS = 4;
@@ -54,7 +50,7 @@ const isOn = (o: OwedPrayer, s: BotWorldState) => prayerActive(s, prayerIndex(o.
 const over = (o: OwedPrayer, s: BotWorldState) =>
     o.kept
         ? since(o, s) >= LAND_TICKS
-        : !isOn(o, s) && (!o.mixed || since(o, s) >= (o.offs > 1 || o.raised ? LATE_TICKS : LAND_TICKS));
+        : !isOn(o, s) && (!o.mixed || since(o, s) >= (o.offs > 1 ? LATE_TICKS : LAND_TICKS));
 /** Those of `owed` still to be seen through in `s`. */
 export const stillOwed = (owed: readonly OwedPrayer[], s: BotWorldState): OwedPrayer[] => owed.filter(o => !over(o, s));
 
@@ -69,7 +65,7 @@ export const onClock = (owed: readonly OwedPrayer[], tick: number): OwedPrayer[]
 /**
  * The prayers on as a plan starts, as a process that ended in a fight leaves them; none of their clicks is still landing. A boost
  * is nobody's by then. A protection may be what the plan was going on under (its phases ask whether it is on): a fight with it
- * switches it off at its end, any other run once nothing has attacked for QUIET_TICKS.
+ * switches it off at its end, any other run once nothing has attacked for QUIET_TICKS, or what attacks hits in another way.
  */
 export const foundOn = (s: BotWorldState): OwedPrayer[] =>
     PRAYERS.filter((_, i) => prayerActive(s, i)).map(name => ({
@@ -86,10 +82,13 @@ const isProtection = (name: string) => FLICK_PRAYERS.some(p => prayerIndex(p) ==
 
 /**
  * Protection prayer `name` works against one that attacks the bot in `s`, or may: an attacker out of view has no style to read.
- * One that no protection stops is not such a case.
+ * One that no protection stops is not such a case. In a dangerous stretch its own prayer does, before anything attacks too, and no other.
  */
 function shields(name: string, s: BotWorldState): boolean {
-    if (!isProtection(name) || !isAttacked(s)) return false;
+    if (!isProtection(name)) return false;
+    const way = wayPrayerAt(s);
+    if (way !== null) return way === prayerIndex(name);
+    if (!isAttacked(s)) return false;
     const against = protectionsAgainst(s);
     return against.length > 0 ? against.includes(prayerIndex(name)!) : !unstoppable(s);
 }
@@ -104,10 +103,8 @@ export class OwedPrayers {
     private readonly others: (s: BotWorldState) => readonly string[];
     /** Another run follows this one. */
     private readonly goesOn: boolean;
-    /** The run puts a protection up against what attacks it (TaskDef.raisesProtection). */
-    private raises: boolean;
-    /** Clicks in a row that raised none. */
-    private unseen = 0;
+    /** A way's click on its protection is still landing (lib/way.ts): the server has the others off with it, and an off of ours behind it would undo it. */
+    private readonly replacing: (s: BotWorldState) => boolean;
 
     /** `from` is what the runs before left. */
     constructor(
@@ -116,26 +113,29 @@ export class OwedPrayers {
             held = [],
             others = () => [],
             goesOn = false,
-            raises = false,
+            replacing = () => false,
         }: {
             held?: readonly string[];
             others?: (s: BotWorldState) => readonly string[];
             goesOn?: boolean;
-            raises?: boolean;
+            replacing?: (s: BotWorldState) => boolean;
         } = {},
     ) {
         this.owed = from.map(o => ({ ...o }));
         this.held = held;
         this.others = others;
         this.goesOn = goesOn;
-        this.raises = raises;
+        this.replacing = replacing;
     }
 
     /** Those still to be seen through in `s`; the task's own too, whatever the state shows between the off and the on of its flick. */
     left(s: BotWorldState): OwedPrayer[] {
         const others = this.others(s);
         this.owed = this.owed.filter(o =>
-            o.kept ? !over(o, s) : (this.holds(o) || !over(o, s)) && !others.includes(o.name),
+            // One of the others is that one's to switch off, but its last clicks here are told of until they have landed (`settling`).
+            o.kept
+                ? !over(o, s)
+                : (this.holds(o) || !over(o, s)) && (!others.includes(o.name) || since(o, s) < LAND_TICKS),
         );
         return this.owed;
     }
@@ -149,19 +149,23 @@ export class OwedPrayers {
     /** The task is over: none is its own to switch any more. */
     taskOver(): void {
         this.held = [];
-        this.raises = false;
     }
 
-    /** Something else of the run prays from here on. */
-    raiseNoMore(): void {
-        this.raises = false;
-    }
-
-    /** Those of the runs before that are not this run's own: on against what attacks the bot, or on their way off. */
+    /** Those of the runs before that are not this run's own: on against what attacks the bot, or on their way off. A `found` one that works is neither. */
     notHeld(s: BotWorldState, shielding: boolean): string[] {
         return this.left(s).flatMap(o =>
-            o.kept || o.found || this.holds(o) || !!o.shields !== shielding ? [] : [o.name],
+            o.kept || this.holds(o) || (o.found && shields(o.name, s)) || !!o.shields !== shielding ? [] : [o.name],
         );
+    }
+
+    /** Protection `index` is on for no one who chose it: a dangerous stretch's own prayer is clicked straight over it. */
+    yields(index: number, s: BotWorldState): boolean {
+        return this.left(s).some(o => prayerIndex(o.name) === index && !o.kept && !this.holds(o));
+    }
+
+    /** Prayer `index` shows off, but a click of the runs before may yet switch it on: one more would undo that. */
+    settling(index: number, s: BotWorldState): boolean {
+        return this.left(s).some(o => prayerIndex(o.name) === index && !isOn(o, s) && !over(o, s));
     }
 
     /** Those of the runs before that the run's task has taken over: its own to switch off, though it found them on. */
@@ -180,52 +184,32 @@ export class OwedPrayers {
 
     private due(s: BotWorldState): OwedPrayer[] {
         const left = this.left(s);
-        const attacked = isAttacked(s);
+        const quiet = !isAttacked(s);
         // Kept from each state the guard is asked about.
-        for (const o of left) if (o.found && (attacked || o.attackedAt === undefined)) o.attackedAt = s.tick;
+        for (const o of left) if (o.found && (shields(o.name, s) || o.attackedAt === undefined)) o.attackedAt = s.tick;
         if (boxOpen(s) || s.prayers.prayerPoints <= 0) return [];
+        const others = this.others(s);
+        const replacing = this.replacing(s);
         return left.filter(o => {
-            if (o.kept || this.holds(o) || (o.shields && shields(o.name, s))) return false;
-            if (o.found && s.tick - o.attackedAt! < QUIET_TICKS) return false;
-            if (o.raised && o.offs === 0 && !isOn(o, s)) return false;
+            if (o.kept || this.holds(o) || others.includes(o.name) || (replacing && isProtection(o.name))) return false;
+            if ((o.shields || o.found) && shields(o.name, s)) return false;
+            if (o.found && quiet && s.tick - o.attackedAt! < QUIET_TICKS) return false;
             // Never clicked off, it is on, whatever the state shows of a flick still landing.
             return o.offs === 0 || (isOn(o, s) && since(o, s) >= (o.offs < QUICK_OFFS ? LAND_TICKS : SLOW_TICKS));
         });
     }
 
-    /**
-     * The protection to put up against what attacks the bot in `s`: none beside another one, on or landing, and none in a
-     * dangerous stretch, where the ways' own guard prays (lib/way.ts).
-     */
-    private raise(s: BotWorldState): number | null {
-        const group = FLICK_PRAYERS.map(n => prayerIndex(n)!);
-        const up = group.some(i => prayerActive(s, i));
-        if (up) this.unseen = 0;
-        if (!this.raises || up || this.unseen >= MAX_UNSEEN_CLICKS || boxOpen(s) || !isAttacked(s) || !hitsHard(s))
-            return null;
-        return wayPrayerAt(s) !== null || group.some(i => this.landing(i, s)) ? null : protectionAgainst(s);
-    }
-
-    /** Clicks off what the runs before left on, beside whatever the run does, and a protection on for a run that `raises`. */
+    /** Clicks off what the runs before left on, beside whatever the run does. */
     readonly guard: TaskGuard = {
         name: PRAYER_OFF,
         policy: 'suspend',
         episode: () => ({}),
-        when: s => this.due(s).length > 0 || this.raise(s) !== null,
+        when: s => this.due(s).length > 0,
         run: () => this.clickDue(),
     };
 
     private *clickDue(): Op<void> {
         const s = yield* ticks(0);
-        const up = this.raise(s);
-        if (up !== null) {
-            const name = PRAYERS[up]!;
-            this.unseen++;
-            yield* log(`attacked on the way: praying ${name}`);
-            const r = yield* send({ type: 'togglePrayer', prayerIndex: up, reason: `${name} on` });
-            if (!r.success) yield* log(`could not switch ${name} on: ${r.message}`);
-            else this.put({ name, at: (yield* ticks(0)).tick, offs: 0, mixed: true, shields: true, raised: true });
-        }
         const due = this.due(s);
         for (const o of due) {
             if (o.offs > 0) yield* log(`${o.name} is still on: off again (click ${o.offs + 1})`);
@@ -271,9 +255,13 @@ export class OwedPrayers {
         yield* this.click(on.filter(o => !o.shields));
     }
 
-    /** A run's end: clicks of its own on `names` may still be landing. One that a settled state shows on is switched off. */
+    /**
+     * A run's end: clicks of its own on `names` may still be landing. One that a settled state shows on is switched off, but for
+     * a protection against what attacks the bot with a run to follow, which stays on as in `off`.
+     */
     watch(s: BotWorldState, names: readonly string[]): void {
-        for (const name of names) this.put({ name, at: s.tick, offs: 1, mixed: true });
+        for (const name of names)
+            this.put({ name, at: s.tick, offs: 1, mixed: true, ...(this.goesOn && upAgainst(name, s)) });
     }
 
     /** A run's end: `names` stay on for the next run's fight. One that does not fight with them switches off those that shield it from nothing. */

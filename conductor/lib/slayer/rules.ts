@@ -31,7 +31,7 @@ import { worn as wornBy } from '../items';
 import { isPoisoned, poisonedAt } from '../poison';
 import { exactName, findSkill, INVENTORY_SLOTS } from '../util';
 import { type Way, wayHp, wayLeast, wayShort } from '../way';
-import { fightFood, HALE_FOOD, HALE_HP_SHARE, reserveHp } from './food-floor';
+import { fightFood, HALE_FOOD, HALE_HP_SHARE, reserveHp, RESERVE_BITE } from './food-floor';
 import { spareRunes, TELEPORT_RUNES } from './runes';
 import { UNDERGROUND_Z, ZANARIS_AREA } from '../connectors';
 import { type Place, place } from '../places';
@@ -659,8 +659,8 @@ const equipped = (s: SlayerSpot, v: PlanView) =>
  * leaves what one Swordfish fewer than `min` heal (6 of them, or 12 Trout). In fish, like the rest: as many as the pack holds when they do.
  */
 const swarmFood = (s: SlayerSpot, v: PlanView) => {
-    const best = fishHealing(1).find(f => v.inv(f) > 0) ?? 'Swordfish';
-    return fishFor(v, reserveHp(s.food.min) + foodHeal(best), true);
+    const best = fishHealing(1).find(f => v.inv(f) > 0);
+    return fishFor(v, reserveHp(s.food.min) + (best ? foodHeal(best) : RESERVE_BITE), true);
 };
 /** A trip to a `swarm` spot is made on twice the reserve at least: with less, most of what is packed is only carried there and back. */
 const loadHp = (s: SlayerSpot) => 2 * reserveHp(s.food.min);

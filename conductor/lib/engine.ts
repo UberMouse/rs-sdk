@@ -404,21 +404,23 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
     let badDeclaration: string | null = null;
     // The params' own guards count with the task's: their names and outcome codes are checked and mapped alike.
     const { prayers: kept = [] } = (parsed.success ? parsed.data : {}) as { prayers?: string[] };
-    const ways = wayGuards(opts.ways ?? [], kept);
+    const ways = wayGuards(opts.ways ?? [], kept, {
+        yields: (index, s) => owed.yields(index, s),
+        settling: (index, s) => owed.settling(index, s),
+    });
     let protection: SettleProtection | null = null;
     const given = onClock(opts.owedPrayers ?? [], initial.tick);
-    const raises = parsed.success && !!def.raisesProtection?.(parsed.data);
     const heldPrayers = (parsed.success ? def.holdsPrayers?.(parsed.data) : undefined) ?? [];
     const owed = new OwedPrayers(given, {
         held: heldPrayers,
         others: s => [...ways.left(s), ...(protection?.left(s) ?? [])],
         goesOn: !!opts.prayersGoOn,
-        raises,
+        replacing: s => ways.replacing(s),
     });
     const paramGuards = [
         ...(parsed.success ? (def.guardsFor?.(parsed.data) ?? []) : []),
         ...ways.guards,
-        ...(given.length > 0 || raises ? [owed.guard] : []),
+        ...(given.length > 0 ? [owed.guard] : []),
     ];
     // A flick of a prayer whose last clicks may still be landing goes by them as by its own.
     const lastClicks = given.filter(o => heldPrayers.some(name => prayerIndex(name) === prayerIndex(o.name)));
@@ -620,13 +622,13 @@ export async function executeTask(def: AnyTaskDef, opts: ExecuteOptions): Promis
                 : `${end.reason}; fight settled in ${s.tick - from} ticks`,
         });
         const start = driver.state();
-        owed.raiseNoMore();
         const handed = [...ways.left(start), ...owed.notHeld(start, true)];
         protection = settleProtection(
             start,
             paramGuards.some(g => g.name === PRAYER_FLICK),
             opts.ways?.length || handed.length > 0 ? handed : null,
             owed.notHeld(start, false),
+            (index, s) => owed.settling(index, s),
         );
         const { left: ours } = protection;
         // The run's own flick stands back for the protection's: two of them would click the same prayer.

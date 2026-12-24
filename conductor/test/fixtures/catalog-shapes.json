@@ -1495,7 +1495,13 @@
             },
             "flick": {
                 "type": "string",
-                "enum": ["Protect from Melee", "Protect from Missiles", "Protect from Magic"]
+                "enum": [
+                    "Protect from Melee",
+                    "Protect from Missiles",
+                    "Protect from Magic",
+                    "Ultimate Strength",
+                    "Incredible Reflexes"
+                ]
             },
             "special": {
                 "default": false,
@@ -1752,6 +1758,23 @@
                 "type": "array",
                 "items": {
                     "type": "string"
+                }
+            },
+            "landing": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "name": {
+                            "type": "string"
+                        },
+                        "at": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                        }
+                    },
+                    "required": ["name", "at"]
                 }
             }
         }
