@@ -161,6 +161,8 @@ const forPrincess = any(
 const wed = any(
     written(ID, /(Princess|Prince) agreed to marry me/i),
     saidPage(/Of course I'll marry you|all the pages say yes/i),
+    did('ring').some,
+    did('ring-prince').some,
 );
 
 /** A talk had again until something else applies: a done phase picked twice in a row would end the plan. */
@@ -243,6 +245,8 @@ const BRAND = who('Prince Brand', [2502, 3852, 4, 1]);
 const coast = inBox(2590, 2800, 3440, 3730);
 const CAMELOT: TeleportName = 'camelot';
 const canCamelot: Cond = v => v.level('Magic') >= 45 && v.inv('Law rune') >= 1 && v.inv('Air rune') >= 5;
+/** Before the banker's table: the world index stands behind his back wall, where "I can't reach that!". */
+const ISLES_BANK = { x: 2619, z: 3895, radius: 1 };
 const GARDEN = { x: 2527, z: 3851, radius: 6 };
 
 // ---- what is still to be had ----
@@ -283,10 +287,10 @@ const choices = (v: PlanView) =>
         const item = wanted(v) && names.find(n => v.bank(n));
         return item ? [{ item, count: 1 }] : [];
     });
-const kit = (name: string, when: Cond[]) =>
+const kit = (name: string, area: Parameters<typeof bank>[1], when: Cond[]) =>
     bank(
         name,
-        undefined,
+        area,
         v => ({
             keep: [
                 'Coins',
@@ -321,7 +325,7 @@ const kit = (name: string, when: Cond[]) =>
     );
 /** Asked right after the bank: wanted, not held, and the bank has none either. */
 const had = (wanted: Cond, names: readonly string[]) =>
-    any(not(just('kit')), not(wanted), v => names.some(n => v.bank(n)));
+    any(all(not(just('kit')), not(just('kit-isle'))), not(wanted), v => names.some(n => v.bank(n)));
 
 export default questSteps(ID, {
     name: 'throne-of-miscellania',
@@ -337,7 +341,7 @@ export default questSteps(ID, {
         'a plain bow for the Princess': had(astrid.wantsGift, BOWS),
         'a Cake for the Prince': had(brand.wantsGift, CAKES),
         'a ring to propose with': had(all(wantsRing, stack(RING).none), RINGS),
-        'an Iron bar for the nib': any(not(just('kit')), not(wantsNib), 'Iron bar'),
+        'an Iron bar for the nib': any(all(not(just('kit')), not(just('kit-isle'))), not(wantsNib), 'Iron bar'),
         'logs for the pen': had(all(wantsPen, stack(LOGS).none), LOG_NAMES),
     },
     bankNeeds: [
@@ -364,8 +368,10 @@ export default questSteps(ID, {
             { skip: 3 },
         ),
         // Which bow, cake, ring and logs the bank has is known once it was open.
-        kit('gifts', [just('kit'), v => choices(v).length > 0]),
-        kit('kit', [any(all(not(island), short), all(island, lacking)), did('kit').lt(5)]),
+        kit('gifts', undefined, [just('kit'), v => choices(v).length > 0]),
+        kit('kit', undefined, [not(island), short, did('kit').lt(4)]),
+        kit('gifts-isle', ISLES_BANK, [just('kit-isle'), v => choices(v).length > 0]),
+        kit('kit-isle', ISLES_BANK, [lacking, island, did('kit-isle').lt(3)]),
         // The boat is north of it. On foot without the runes.
         task('north', teleport, { spell: CAMELOT }, [not(island), not(coast), canCamelot, not(just('north'))], {
             skip: 3,

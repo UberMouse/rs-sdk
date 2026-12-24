@@ -249,6 +249,7 @@ const banks: Act<Bits> = bankBy(asked => (OBJS[asked] ? [OBJS[asked]] : []));
 const quest: PaperQuest<Bits> = {
     plan,
     id: 'misc',
+    remembers: 8,
     levels: { Herblore: 46, Magic: 88 },
     others: () => ({ hero: 'done', viking: 'done' }),
     tab: b => (b.stage === 0 ? 'none' : b.stage === 10 ? 'done' : 'started'),
@@ -283,6 +284,8 @@ const quest: PaperQuest<Bits> = {
     acts: {
         gifts: banks,
         kit: banks,
+        'gifts-isle': banks,
+        'kit-isle': banks,
         north: w => {
             for (const [rune, n] of [
                 ['lawrune', 1],

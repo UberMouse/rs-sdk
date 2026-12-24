@@ -58,6 +58,8 @@ export interface PaperQuest<B> {
     /** What stands in view that the plan reads: a gate, by the option it shows. */
     locs?(w: Paper<B>): { name: string; at: Tile; options: string[] }[];
     dialogOpen?(w: Paper<B>): boolean;
+    /** Dialog lines the client still has: it keeps 40 pages, of which a talk on paper is one or two. */
+    remembers?: number;
     body?(w: Paper<B>): { hp?: number; maxHp?: number; prayer?: number };
     /** Throws where the walk from `w.at` to `to` has no way. */
     way?(w: Paper<B>, to: Tile): void;
@@ -204,7 +206,9 @@ export function viewAt<B>(q: PaperQuest<B>, w: Paper<B>) {
     const state = base.build();
     state.inventory = items(w.pack) as typeof state.inventory;
     state.equipment = items(w.worn) as unknown as typeof state.equipment;
-    state.recentDialogs = run.heard.map(({ line, tick }) => ({ text: [line], tick, interfaceId: -1 }));
+    state.recentDialogs = run.heard
+        .slice(-(q.remembers ?? Infinity))
+        .map(({ line, tick }) => ({ text: [line], tick, interfaceId: -1 }));
     state.gameMessages = run.heard.map(({ line, tick }) => ({
         type: 0,
         text: line,
