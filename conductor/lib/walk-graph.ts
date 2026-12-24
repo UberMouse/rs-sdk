@@ -147,7 +147,7 @@ export interface WalkGraph {
     /** The tiles a search has offered a way to, by its half ticks: empty between searches, kept for their room. */
     buckets: (IntList | undefined)[];
     /** What a walk may cross from each tile (crossings), by the connector table it climbs by. */
-    crossings: WeakMap<readonly Connector[], ReadonlyMap<number, readonly Crossing[]>>;
+    crossings: WeakMap<readonly Connector[], ReadonlyMap<number, readonly TableCrossing[]>>;
     /** Each alternatives list's `sig`, by list (reach.ts interns one list per requirement). */
     sigs: WeakMap<readonly number[], string>;
 }
@@ -358,22 +358,22 @@ function moveOf(b: WalkGraph, from: number, e: Edge): Move | undefined {
 }
 
 /** An edge the walker crosses: the row of the connector table it climbs by, the move it makes, or null for a door. */
-interface Crossing {
+interface TableCrossing {
     e: Edge;
     what: number | Move | null;
 }
 
 /** The edges out of each tile that a walk climbing by `table` can cross, in the graph's order; worked out once a table. */
-function crossings(b: WalkGraph, table: readonly Connector[]): ReadonlyMap<number, readonly Crossing[]> {
+function crossings(b: WalkGraph, table: readonly Connector[]): ReadonlyMap<number, readonly TableCrossing[]> {
     const known = b.crossings.get(table);
     if (known) return known;
     const climbs = connectorEdges(b, table);
-    const whatOf = (i: number, e: Edge): Crossing['what'] | undefined => {
+    const whatOf = (i: number, e: Edge): TableCrossing['what'] | undefined => {
         if (e.via === 'connector') return climbs.get(pair(i, e.to));
         if (e.via === 'gate' && b.doors.get(pair(i, e.to))?.has(sig(b.graph, e.alts))) return null;
         return e.via === 'gate' || e.via === 'scripted' || e.via === 'teleport' ? moveOf(b, i, e) : undefined;
     };
-    const all = new Map<number, Crossing[]>();
+    const all = new Map<number, TableCrossing[]>();
     for (const [i, edges] of b.graph.edgeFrom) {
         const out = edges.flatMap(e => {
             const what = whatOf(i, e);
