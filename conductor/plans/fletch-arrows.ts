@@ -16,9 +16,8 @@ import { definePlan, phase, type Phase, type PlanView } from '@conductor/lib/pla
 import { xpForLevel } from '@conductor/lib/xp';
 import { fletchTo } from '@conductor/plans/fletch-99';
 import { buyEntries, owned, xpOf } from '@conductor/plans/lib/ironman';
-import { F, upTo } from '@conductor/plans/lib/phases';
+import { F, bankAt, upTo } from '@conductor/plans/lib/phases';
 import { STARTER_ARROWS } from '@conductor/plans/ranged-prep';
-import bank from '@conductor/tasks/bank';
 import fletching from '@conductor/tasks/fletching';
 import shop from '@conductor/tasks/shop';
 import woodcutting from '@conductor/tasks/woodcutting';
@@ -206,21 +205,18 @@ export default definePlan({
     progress: v =>
         [xpOf(v, 'Fletching'), v.inv('Coins'), v.inv(LOGS), v.inv(SHAFT), v.inv(HEADLESS), arrows(v).tips].join('|'),
     phases: [
-        phase(
-            bank,
+        bankAt(
+            'draw-stock',
+            undefined,
             v => ({
-                depositAllExcept: KEEP,
-                withdraw: [
+                keep: KEEP,
+                take: [
                     upTo('Coins', 2_000_000),
                     ...(arrows(v).feathers > 0 ? [upTo(FEATHER, v.inv(FEATHER) + arrows(v).feathers)] : []),
                 ],
             }),
-            {
-                name: 'draw-stock',
-                keeps: KEEP,
-                optionalItems: ['Coins', FEATHER],
-                when: v => below(v) && !stalled(v) && bankShort(v),
-            },
+            v => below(v) && !stalled(v) && bankShort(v),
+            { keeps: KEEP, optionalItems: ['Coins', FEATHER] },
         ),
         phase(shop, v => ({ npc: 'Hickton', at: HICKTON, buy: starter(v).map(sometimes) }), {
             name: 'buy-starter',

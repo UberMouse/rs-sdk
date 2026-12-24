@@ -7,10 +7,9 @@ import { isInWilderness } from '@conductor/lib/wilderness';
 import { exact } from '@conductor/lib/intents';
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { EARLY_ARMOUR } from '@conductor/plans/lib/named';
-import { bankAt, flee, unequipAll, upTo, walk } from '@conductor/plans/lib/phases';
+import { bankAt, flee, unequipAll, upTo, walk, wear } from '@conductor/plans/lib/phases';
 import { nearSpot } from '@conductor/plans/lib/view';
 import agility from '@conductor/tasks/agility';
-import items from '@conductor/tasks/items';
 
 const FOOD = foodOf(10);
 const DOOR = { x: 2998, z: 3915 };
@@ -115,12 +114,7 @@ export default definePlan({
             v => done(v) && owed(v) && atEdge(v),
             { optionalItems: [...TELEPORT_KIT, ...GEAR] },
         ),
-        phase(items, (v: PlanView) => ({ equip: gearHeld(v) }), {
-            name: 'dress',
-            when: v => done(v) && toDress(v),
-            onFail: 'retry',
-            maxFails: 2,
-        }),
+        wear('dress', gearHeld, v => done(v) && toDress(v), { onFail: 'retry', maxFails: 2 }),
         walk('to-edge', EDGEVILLE, v => (restock(v) || (done(v) && owed(v))) && !atEdge(v), undefined, {
             tolerance: 4,
         }),

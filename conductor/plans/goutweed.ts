@@ -6,6 +6,7 @@
 // 84 HP (9 Tuna, 6 Swordfish). The HP and Defence levels are for the walk in, which crosses the Troll Generals' room: the only survival profile learnings/hazards.md shows for it, itself in rune armour. An unarmoured
 // crossing is unproven at those levels (15 run-throughs at combat 126 / 99 HP, no General targeting the bot).
 // It banks the herbs and does not brew them, so it names no training method.
+import { cast, flee, talkTo, topUp, wear } from '@conductor/plans/lib/phases';
 import { isAttacked } from '@conductor/lib/interrupts';
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { fishForHp, packFish, packHp, takeFish } from '@conductor/lib/food';
@@ -19,10 +20,6 @@ import { north } from '@conductor/plans/lib/goutweed-places';
 import { lvl, px, pz } from '@conductor/plans/lib/view';
 import bank from '@conductor/tasks/bank';
 import goutweed, { inRoom, LANDING } from '@conductor/tasks/goutweed';
-import items from '@conductor/tasks/items';
-import talk from '@conductor/tasks/talk';
-import teleport from '@conductor/tasks/teleport';
-import travel from '@conductor/tasks/travel';
 
 // Food eaten frees its slot for goutweed, and the strongest fish is taken first. A Troll General hits up to about 38 and
 // each eat costs 3 ticks: no Salmon or Trout for the walk past them.
@@ -48,37 +45,30 @@ export default definePlan({
     phases: [
         // Out of the storeroom with a full pack, or out of food; also from anywhere else up north holding goutweed, or
         // with no food left (a walk in gone wrong).
-        phase(
-            teleport,
-            { spell: 'falador' },
-            {
-                name: 'leave',
-                when: v =>
-                    inStoreroom(v)
-                        ? v.full || v.last?.code === 'low-hp'
-                        : north(v) && (holding(v) || packFish(v, EATEN) === 0),
-                onFail: 'retry',
-                maxFails: 3,
-            },
+        cast(
+            'leave',
+            'falador',
+            v =>
+                inStoreroom(v)
+                    ? v.full || v.last?.code === 'low-hp'
+                    : north(v) && (holding(v) || packFish(v, EATEN) === 0),
+            { onFail: 'retry', maxFails: 3 },
         ),
         phase(goutweed, {}, { name: 'steal', when: inStoreroom, onFail: 'retry', maxFails: 3 }),
-        phase(
-            talk,
-            { npc: '^Sanfew$', at: { x: 2897, z: 3426, level: 1, tolerance: 2 }, choices: ['goutweed'] },
-            { name: 'exchange', when: holding, onFail: 'retry', maxFails: 3 },
+        talkTo(
+            'exchange',
+            { npc: '^Sanfew$', at: { x: 2897, z: 3426, level: 1, tolerance: 2 } },
+            holding,
+            { onFail: 'retry', maxFails: 3 },
+            { choices: ['goutweed'] },
         ),
-        phase(items, { equip: ['^Staff of air$'] }, { name: 'staff', when: v => v.inv('Staff of air') > 0 }),
+        wear('staff', ['^Staff of air$'], v => v.inv('Staff of air') > 0),
         phase(
             bank,
             v => ({
                 depositAllExcept: [...Object.keys(RUNES), 'Coins'],
                 withdraw: [
-                    ...Object.keys(RUNES).map(rune => ({
-                        item: rune,
-                        count: RUNE_STOCK,
-                        upTo: true,
-                        fillTo: { items: [rune], count: RUNE_STOCK },
-                    })),
+                    ...Object.keys(RUNES).map(rune => topUp(rune, RUNE_STOCK)),
                     ...takeFish(v, fishForHp(v, TRIP_HP, GOUTWEED_MIN_HEAL), { minHeal: GOUTWEED_MIN_HEAL }),
                 ],
             }),
@@ -89,23 +79,19 @@ export default definePlan({
                 when: v => !north(v) && !stocked(v) && v.last?.phase !== 'restock',
             },
         ),
-        phase(
-            teleport,
-            { spell: 'trollheim' },
-            { name: 'to-trollheim', when: v => stocked(v) && !north(v), onFail: 'retry', maxFails: 3 },
-        ),
-        phase(
-            travel,
-            { to: { ...LANDING, level: 0 }, tolerance: 2, flee: true },
+        cast('to-trollheim', 'trollheim', v => stocked(v) && !north(v), { onFail: 'retry', maxFails: 3 }),
+        flee(
+            'walk-in',
+            { ...LANDING, level: 0 },
+            v => north(v) && !inStoreroom(v),
             {
-                name: 'walk-in',
-                when: v => north(v) && !inStoreroom(v),
                 // Out of food the walk ends and `leave` casts. Not under attack: a run ended done in a fight stands
                 // there until it settles (lib/engine.ts), so the walk goes on until the attacker is left behind.
                 until: v => packFish(v, EATEN) === 0 && !isAttacked(v.state),
                 onFail: 'retry',
                 maxFails: 4,
             },
+            { tolerance: 2 },
         ),
     ],
     // Air runes are not carried: the worn staff stands in for them.
