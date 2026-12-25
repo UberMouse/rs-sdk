@@ -1,9 +1,10 @@
 // Where a bot that is hit may run to, and whether the ground lets it.
 import type { BotWorldState } from '../../../sdk/types';
 import { collisionPaths, type Pathfinder } from '../../actions/paths';
+import { type Hunters, huntersInView } from '../exposure';
 import { attackers, facingPlayer, recentlyHit } from '../interrupts';
 import { poisonedAt } from '../poison';
-import { entersShunned, isShunned } from '../shunned';
+import { entersShunned, isShunned, stepsOf } from '../shunned';
 import { facingFoes } from '../threat';
 import { chebyshev } from '../util';
 import { wildernessLevel } from '../wilderness';
@@ -97,11 +98,29 @@ export function fleeDestinations(s: BotWorldState, safe: SafeSpot | null, foe: P
     return out;
 }
 
+/** A route along `turns` steps into the reach of an NPC that attacks on sight, or nearer to one whose reach the bot is in already. */
+function entersReach(s: BotWorldState, turns: readonly Point[], hunters?: Hunters): boolean {
+    const here = { x: s.player!.worldX, z: s.player!.worldZ };
+    const near = huntersInView(s, hunters).map(({ npc, reach }) => {
+        const at = tileOf(npc);
+        return { at, within: Math.min(reach, chebyshev(here, at) - 1) };
+    });
+    return [...stepsOf(here, turns)].some(t => near.some(n => chebyshev(t, n.at) <= n.within));
+}
+
 /** The ways out as the ground pathfinder knows them. It takes no tick, and a way it has no route to is asked once. */
 export class WaysOut {
     private readonly closed = new Set<string>();
 
     constructor(private readonly paths: Pathfinder = collisionPaths) {}
+
+    /** The way to `goal` leads from where the bot is now into the reach of what attacks on sight (`entersReach`). */
+    leadsToHunter(goal: Point, s: BotWorldState, hunters?: Hunters): boolean {
+        const p = s.player;
+        if (!p) return false;
+        const route = this.paths.findPath({ x: p.worldX, z: p.worldZ, level: p.level }, goal, []);
+        return route.success && entersReach(s, route.waypoints, hunters);
+    }
 
     /**
      * The tile to walk for `goal`: itself when the route reaches it, else where the route stops short, if that is still a

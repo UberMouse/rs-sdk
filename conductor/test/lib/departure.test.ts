@@ -31,7 +31,8 @@ import {
     type Hunters,
     TARGETED_MEMORY_TICKS,
 } from '../../lib/exposure';
-import { noCrossings, straightPaths } from '../paths';
+import type { Pathfinder } from '../../actions/paths';
+import { fakePaths, noCrossings, straightPaths } from '../paths';
 import { eating, prayerClicks, walking } from '../react';
 import { loadFixture, type World, world } from '../world';
 
@@ -58,7 +59,14 @@ const PRAYERS_OFF = { activePrayers: Array<boolean>(15).fill(false), prayerPoint
 
 async function leaveRun(
     timeline: BotWorldState[],
-    opts: { hunters?: Hunters; react?: React; budgetTicks?: number; poisonedAt?: number; prayed?: string[] } = {},
+    opts: {
+        hunters?: Hunters;
+        react?: React;
+        budgetTicks?: number;
+        poisonedAt?: number;
+        prayed?: string[];
+        paths?: Pathfinder;
+    } = {},
 ) {
     const driver = new TimelineDriver(timeline, { react: opts.react ?? server() });
     const watch = attackWatch(() => opts.hunters ?? contentHunters());
@@ -67,10 +75,11 @@ async function leaveRun(
             watch.observe(s);
             return exposedBy(s, watch.attacks(), opts.hunters ?? contentHunters());
         },
+        ...(opts.hunters && { hunters: opts.hunters }),
     };
     const epilogue = await runEpilogue(driver, {
         leave,
-        pathfinder: straightPaths(),
+        pathfinder: opts.paths ?? straightPaths(),
         walkWorld: noCrossings(),
         ...(opts.budgetTicks && { budgetTicks: opts.budgetTicks }),
         ...(opts.poisonedAt !== undefined && { poisonedAt: opts.poisonedAt }),
@@ -937,6 +946,124 @@ describe('a killed run whose foe hits it past the budget', () => {
         });
         expect(epilogue?.ended).toBe('logged out');
         expect(epilogue!.ticks).toBeLessThan(LOGOUT_COMBAT_TICKS);
+    });
+});
+
+/**
+ * A killed run at the Thrower Trolls of Death Plateau (2026-12-25): 5 Hitpoints, no food, the ones that hit it 12 tiles behind. The way
+ * to the bank (2947,3368) turns back east past one more, that has not seen it.
+ */
+describe('the ones that hit it left behind, no food, and the logout some ticks off', () => {
+    const START = 25;
+    const HIT = 31;
+    const VIEW = 15;
+    const REACH = 9;
+    const THROWER = { options: ['Attack'], combatLevel: 68 };
+    const NEXT = { x: 2851, z: 3588 };
+    /** As the ground pathfinder has it from there (actions/paths.ts). */
+    const TURNS = [
+        { x: 2844, z: 3600 },
+        { x: 2838, z: 3596 },
+        { x: 2838, z: 3589 },
+        { x: 2844, z: 3583 },
+        { x: 2845, z: 3583 },
+        { x: 2860, z: 3568 },
+    ];
+    /** The turns still ahead of `at` on the way to the bank; elsewhere straight. */
+    const turns = (to: { x: number; z: number }, at: { x: number; z: number }) =>
+        to.z >= 3590 ? [] : TURNS.filter(t => t.z < at.z && t.z > to.z);
+    const paths = (via = turns) =>
+        fakePaths((from, to) => ({
+            success: true,
+            reachedDestination: true,
+            waypoints: [...via(to, from), to].map(({ x, z }) => ({ x, z, level: from.level })),
+        }));
+    /** The columns the two it fought came along behind it, from START. */
+    const FIRST = [2863, 2861, 2859];
+    const SECOND = [2863, 2863, 2863, 2863, 2862, 2861, 2860];
+    const timeline = (next: { x: number; z: number }) =>
+        world()
+            .player({
+                at: { x: 2859, z: 3604 },
+                hp: 10,
+                maxHp: 72,
+                combatLevel: 70,
+                inCombat: true,
+                lastDamageTick: 24,
+            })
+            .tick(START)
+            .series(120, (w, i) =>
+                (START + i < HIT ? w : w.player({ hp: 5, lastDamageTick: HIT }))
+                    .npc('Thrower Troll', FIRST[i] ?? 2859, 3604, {
+                        ...THROWER,
+                        id: 1101,
+                        index: 6834,
+                        attacking: true,
+                    })
+                    .npc('Thrower Troll', SECOND[i] ?? 2860, 3604, {
+                        ...THROWER,
+                        id: 1103,
+                        index: 6842,
+                        attacking: true,
+                    })
+                    .npc('Thrower Troll', next.x, next.z, { ...THROWER, id: 1105, index: 6832 }),
+            );
+    const play = async ({
+        follows = false,
+        next = NEXT,
+        via = turns,
+        ...opts
+    }: { follows?: boolean; next?: typeof NEXT; via?: typeof turns; poisonedAt?: number } = {}) => {
+        let nearest = Infinity;
+        const at = new Map<number, { x: number; z: number }>();
+        const walk = walking(undefined, undefined, via);
+        const seen = (s: BotWorldState): BotWorldState => {
+            const { worldX: x, worldZ: z } = s.player!;
+            const from = (n: { x: number; z: number }) => Math.max(Math.abs(n.x - x), Math.abs(n.z - z));
+            nearest = Math.min(nearest, from(next));
+            at.set(s.tick, { x, z });
+            const behind = { x: x + 12, z, tileX: x + 12, tileZ: z };
+            const nearbyNpcs = s.nearbyNpcs
+                .map(n => (follows && s.tick > HIT && n.index === 6842 ? { ...n, ...behind } : n))
+                .map(n => ({ ...n, distance: from(n) }))
+                .filter(n => n.distance <= VIEW);
+            return { ...s, nearbyNpcs };
+        };
+        const react: React = (a, s) => {
+            if (isLogout(a)) return s.tick >= HIT + LOGOUT_COMBAT_TICKS ? st => ({ ...st, inGame: false }) : undefined;
+            const effect = walk(a, s);
+            return effect && (st => seen(effect(st) as BotWorldState));
+        };
+        const { epilogue } = await leaveRun(
+            timeline(next).map(s => (s.tick === START ? seen(s) : s)),
+            { react, paths: paths(via), budgetTicks: SIGNAL_EPILOGUE_TICKS, ...opts },
+        );
+        const tiles = [...at.values()];
+        const stood = tiles.filter((a, i) => a.x === tiles[i - 1]?.x && a.z === tiles[i - 1]?.z).length;
+        return { epilogue, nearest, stood, southmost: Math.min(...tiles.map(a => a.z)) };
+    };
+
+    test('it does not walk to the next foe: it waits out of its reach, and logs out', async () => {
+        const { epilogue, nearest } = await play();
+        expect(epilogue?.ended).toBe('logged out');
+        expect(nearest).toBeGreaterThan(REACH);
+        expect(epilogue!.ticks).toBeLessThanOrEqual(HIT - START + LOGOUT_COMBAT_TICKS + 1);
+    });
+
+    test('one of them coming on: it goes on away from it, and not to the next either', async () => {
+        const { epilogue, nearest } = await play({ follows: true });
+        expect(nearest).toBeGreaterThan(REACH);
+        expect(epilogue?.ended).toBe('logged out');
+    });
+
+    test('one of them coming on, and every way past the next: it goes, and does not stand', async () => {
+        const next = { x: 2851, z: 3592 };
+        const { stood } = await play({ follows: true, next, via: () => [{ x: 2845, z: 3594 }] });
+        expect(stood).toBeLessThanOrEqual(2);
+    });
+
+    test('poisoned: it leaves for the bank as before', async () => {
+        expect((await play({ poisonedAt: HIT })).southmost).toBeLessThan(3590);
     });
 });
 
