@@ -105,7 +105,18 @@ describe('walkTo by spell teleport', () => {
     });
 
     // teleport.rs2 deletes (or, for the barrel, refuses on) these: a cast would lose them.
-    test.each(['Plague sample', "Seers' key"])('holding %s it walks', async item => {
+    test.each([
+        'Plague sample',
+        'Karamjan rum',
+        'Monkey',
+        'Ana in a barrel',
+        'Glowing fungus',
+        'Frozen key',
+        "Seers' key",
+        '3/5ths full bucket',
+        'Empty jug',
+        'Red disk',
+    ])('holding %s it walks', async item => {
         const w = await walk(equipped.inv(item, 1, { id: 60_000 }).build(), game());
         expect(w.casts).toEqual([]);
         expect(w.result.ok).toBe(true);
