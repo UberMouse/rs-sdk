@@ -5233,6 +5233,21 @@ describe('the way out of a spot that poisons is in hand', () => {
         // UberBot3 ended its task with four Trout and 52 HP.
         expect(chosen(chaeldar, view({ ...at, pack: [], fish: 4, hp: [52, 99] }))?.startsWith('fight')).toBe(false);
     });
+
+    test.each([10, 11])('with %i Trout and no more in the bank it goes on, on what it has', trout => {
+        const last = { ...at, pack: [], fish: 0, bankFish: 0 };
+        for (const place of [at.at, [2727, 3493] as [number, number]])
+            expect([trout, place, chosen(chaeldar, view({ ...last, at: place, pack: [['Trout', trout]] }))]).toEqual([
+                trout,
+                place,
+                place === at.at ? expect.stringMatching(/^fight/) : 'via',
+            ]);
+        // down to the spot's own floor
+        const left = [...Array(12).keys()].find(n =>
+            chosen(chaeldar, view({ ...last, pack: n ? [['Trout', n]] : [] }))?.startsWith('fight'),
+        );
+        expect(left).toBe(floor({ pack: CAST, hp: [70, 99] }));
+    });
 });
 
 describe('a cure for the poisonous kinds (cave crawlers, Kalphite)', () => {

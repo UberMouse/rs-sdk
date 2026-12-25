@@ -734,12 +734,14 @@ const leaveFood = (s: SlayerSpot, v: PlanView, min: number) => {
 /**
  * Bites for the poison on the walk out of a spot that poisons, where the pack holds neither a cast toward its bank nor a cure: at
  * most half of what it has room for over the fight's own floor, so that a full pack still has food to fight on and wants no second
- * restock.
+ * restock, and no more than pack and bank hold over it: with the bank empty nothing could bring the rest, and no phase was due.
  */
 const poisonFood = (s: SlayerSpot, v: PlanView) => {
     if (!s.poisons || castsAway(s, v) || heldAntidote(v) !== undefined) return 0;
-    const room = Math.max(0, v.inv(ANY_FOOD) + v.free - baseFood(s, v));
-    return Math.min(bitesFor(POISON_WALK_HP, v), Math.floor(room / 2));
+    const [pack, base] = [v.inv(ANY_FOOD), baseFood(s, v)];
+    const room = Math.floor((pack + v.free - base) / 2);
+    const owned = pack + (bankedFood(v, ANY_FOOD) ?? Infinity) - base;
+    return Math.max(0, Math.min(bitesFor(POISON_WALK_HP, v), room, owned));
 };
 /**
  * The least food the spot's fight goes on with. With a dangerous `way` ahead also what brings the bot to the Hitpoints the way
