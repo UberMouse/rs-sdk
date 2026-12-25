@@ -11,7 +11,6 @@ import {
     heldCasts,
     magicMix,
     type Mix,
-    PALADIN_CHAOS_TICKS,
     RUNES,
     STAFFS,
 } from '@conductor/plans/lib/magic-mix';
@@ -56,8 +55,8 @@ const mixes = (v: PlanView, paladins = false): Mix[] =>
     );
 const least = (of: Mix[], cost: (m: Mix) => number) =>
     of.reduce((a, m) => ((a.enough === m.enough ? cost(m) < cost(a) : m.enough) ? m : a));
-/** The one that is through first, its coins earned at the Knights. */
-const quickest = (of: Mix[]) => least(of, m => m.play + m.steal * PALADIN_CHAOS_TICKS + m.coins / COINS_A_TICK);
+/** The one that is through first, its coins earned at the Knights (`play` has the Paladins). */
+const quickest = (of: Mix[]) => least(of, m => m.play + m.coins / COINS_A_TICK);
 
 /** What the pack's runes come to. */
 export const packCasts = (v: PlanView) =>
