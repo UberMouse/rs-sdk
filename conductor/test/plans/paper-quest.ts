@@ -449,7 +449,11 @@ export const restartedInFight = <B>(q: PaperQuest<B>, w: Paper<B>): Paper<B> => 
     attacked: w.at,
 });
 /** The process killed (kill -9) and begun again at once: the client stayed in the game, and so did what fights the bot. */
-export const killed = <B>(w: Paper<B>): Paper<B> => ({ ...structuredClone(w), run: newRun() });
+export const killed = <B>(w: Paper<B>): Paper<B> => {
+    const { run, ...rest } = structuredClone(w);
+    // what the chat and the dialogs said is the client's to keep
+    return { ...rest, run: { ...newRun(), heard: run.heard, tick: run.tick } };
+};
 /** Restarted with the pack filled up with what the quest has no use for. */
 export const packFull = <B>(q: PaperQuest<B>, w: Paper<B>): Paper<B> => {
     const next = restarted(q, w);
