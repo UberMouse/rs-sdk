@@ -77,7 +77,9 @@ export default defineRoute({
             plan: 'guild-runes-bows',
             onlySaves: true,
             // Part 3 begun, none are earned for it: it buys with what there is, as guild-runes-teleport-late (part 4) does.
-            coins: v => (v.level('Agility') > 1 ? 0 : runesCostEmpty(v, TELEPORT_VISIT)),
+            // With the Law runes it waits for, the leg is open only for the stow: no coins are stolen first.
+            coins: v =>
+                v.level('Agility') > 1 || owned(v, 'Law rune') >= QUEST_LAWS ? 0 : runesCostEmpty(v, TELEPORT_VISIT),
             until: v => !stowDue(v) && earlyVisitMet(v),
             // Six waits bring some 40 Law runes to an empty shelf nobody else buys from; on foot the walks up to the Fletching
             // yews' visit are over 3,000 ticks longer (test/route-casts.test.ts: 2,449 for 17 of the 34 casts).

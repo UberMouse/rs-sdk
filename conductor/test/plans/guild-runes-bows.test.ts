@@ -23,6 +23,7 @@ interface Visit {
     runes?: number;
     ran?: string[];
     outsideARoute?: true;
+    coinsBanked?: number;
     /** Law runes held; default `runes`. */
     laws?: number;
     agility?: number;
@@ -42,11 +43,17 @@ const view = ({ coins = 15_000, keep = 200, shelf, held = 0, banked = 0, runes =
         coins,
         inv: (i: string) => pack[i] ?? 0,
         held: (i: string) => pack[i] ?? 0,
-        bank: (i: string) => (i === NATURE ? banked : 0),
+        bank: (i: string) => (i === NATURE ? banked : i === 'Coins' ? (o.coinsBanked ?? 0) : 0),
         level: (s: string) => (s === 'Agility' ? (o.agility ?? 1) : 66),
+        quest: () => 'none',
         questStage: () => undefined,
         questDone: () => o.squire ?? false,
-        state: { inventory: [], skills: [{ name: 'Fletching', experience: 0 }] },
+        state: {
+            inventory: Object.entries(pack)
+                .filter(([, n]) => n > 0)
+                .map(([name]) => ({ name })),
+            skills: [{ name: 'Fletching', experience: 0 }],
+        },
         within: (a: { x: number; z: number; radius?: number }) =>
             Math.max(Math.abs((o.at ?? GUILD_STORE).x - a.x), Math.abs((o.at ?? GUILD_STORE).z - a.z)) <=
             (a.radius ?? 0),
@@ -143,6 +150,23 @@ describe('Nature runes at the first Guild visit', () => {
         const at = { shelf: 0, held: 120, agility: 99, laws: 50 };
         expect((await restartUntil('2-fishing', 'guild-runes-teleport', at)).made).toBe(false);
         expect((await restartUntil('2-fishing', 'guild-runes-teleport', { ...at, held: 0 })).made).toBe(true);
+    });
+    test('a restart with 40 Law runes and the Natures in the pack earns no coins first: the bank is the first act', async () => {
+        const { def } = await loadRoute('ironman-2-fishing');
+        const leg = def.legs.find(l => l.name === 'guild-runes-teleport')!;
+        const v = view({ shelf: 0, held: 120, laws: 40, coins: 0, keep: 0 });
+        expect(typeof leg.coins === 'function' ? leg.coins(v) : leg.coins).toBe(0);
+        expect(phaseFor(v)).toBe('bank-coins');
+    });
+    test("part 4's late visit, started again with runes short and no coins, ends after it banked the Natures", async () => {
+        const at = { shelf: 0, laws: 0, coins: 0, keep: 0, agility: 99 };
+        expect(phaseFor(view({ ...at, held: 120 }))).toBe('bank-coins');
+        expect(plan.until!(view({ ...at, held: 120 }))).toBe(false);
+        const after = { ...at, banked: 120, ran: ['bank-coins'] };
+        expect(plan.until!(view(after))).toBe(true);
+        expect((await restartUntil('4-unlocks', 'guild-runes-teleport-late', after)).until).toBe(true);
+        // coins still banked are taken out first, and the visit goes on
+        expect(plan.until!(view({ ...after, coinsBanked: 5_000 }))).toBe(false);
     });
     test('what was bought is banked before the visit is done', () => {
         const v = view({ shelf: 0, held: 120, ran: ['buy', 'buy-more'] });

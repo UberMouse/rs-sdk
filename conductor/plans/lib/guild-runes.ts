@@ -99,7 +99,10 @@ export function guildRunes(name: string, description: string, wants: Runes, o: V
     /** Coins the pack holds of what later legs need. */
     const keptHeld = (v: PlanView) => v.coins - spendable(v, kept(v));
     /** The visit's own runes come first. A purchase just made is not counted as a run yet when `until` is asked. */
-    const bought = (v: PlanView) => runesMet(v, wants) || visited(v);
+    // A restart between the buy and the stow counts no buy: with the coins spent there is nothing left to buy with, once
+    // bank-coins has banked what the pack held.
+    const spent = (v: PlanView) => !!o.more?.stow && v.runs('bank-coins') > 0 && v.coins === 0 && !coinsBanked(v);
+    const bought = (v: PlanView) => runesMet(v, wants) || visited(v) || spent(v);
     const moreDue = (v: PlanView) =>
         o.more !== undefined && inStore(v) && bought(v) && v.runs(MORE) === 0 && moreToBuy(v, o.more, kept(v)) > 0;
     const toStow = (v: PlanView) => (o.more?.stow ? v.inv(o.more.item) : 0);
