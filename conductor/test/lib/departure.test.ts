@@ -17,6 +17,7 @@ import {
 import { COMBAT_FLAG_TICKS } from '../../lib/combat-flag';
 import { LOGOUT_COMBAT_TICKS, LOGOUT_COMPONENT } from '../../lib/epilogue/logout';
 import { MAX_FLEE_LEGS } from '../../lib/epilogue/keep-alive';
+import { RANGED_REACH } from '../../lib/epilogue/styles';
 import { safeSpotTracker } from '../../lib/epilogue/safe-spot';
 import {
     ATTACK_MEMORY_TILES,
@@ -155,6 +156,22 @@ describe('leaving a bot', () => {
         expect(why(hitAgo(COMBAT_FLAG_TICKS))).toContain('still after the bot');
         expect(why(hitAgo(COMBAT_FLAG_TICKS + 1))).toBeNull();
         expect(why(mother(calm()))).toBeNull();
+    });
+
+    const off = (tiles: number, size?: number) => {
+        const s = calm().npc('Troll', AT.x + tiles, AT.z, {
+            options: ['Attack'],
+            attacking: true,
+            healthPercent: 68,
+        });
+        return exposedBy({ ...s.build(), nearbyNpcs: s.build().nearbyNpcs.map(n => ({ ...n, size })) }, [], peaceful);
+    };
+
+    test('one further off than it can attack from has been left behind, a large one counted from its near side', () => {
+        expect(off(RANGED_REACH)).toContain('still after the bot');
+        expect(off(RANGED_REACH + 1)).toBeNull();
+        expect(off(RANGED_REACH + 2, 3)).toContain('still after the bot');
+        expect(off(RANGED_REACH + 3, 3)).toBeNull();
     });
 
     test('a hurt foe that faces the bot no more or another player, is dead, or is the target of its own fight is no reason', () => {

@@ -7,6 +7,7 @@ import type { BotWorldState, NearbyNpc } from '../../sdk/types';
 import { first, readConfigs } from '../../wiki/world/sources/configs';
 import { readPack } from '../../wiki/world/sources/packs';
 import { COMBAT_FLAG_TICKS } from './combat-flag';
+import { RANGED_REACH } from './epilogue/styles';
 import { inFight } from './interrupts';
 import { attackable, facesListedPlayer, facingPlayer } from './threat';
 import { wildernessLevel } from './wilderness';
@@ -139,13 +140,19 @@ export function attackWatch(hunters: () => Hunters = contentHunters) {
  * A living foe that still faces the bot while no fight shows (`inFight`): between two of its hits, and further off than
  * an attacker is looked for. Whoever began that fight, it goes on. While one shows, the epilogue may finish it. An NPC
  * only talked to faces the bot as well: the foe has a health bar, which a hit on it leaves up, or the bot was hit lately.
+ * One left out of RANGED_REACH faces the bot on but attacks no more (a troll thrower run from); `distance` runs to an
+ * NPC's south-west tile, so a large one's near side may be that much closer.
  */
 function stillAfter(s: BotWorldState): NearbyNpc | undefined {
     if (inFight(s)) return undefined;
     const at = s.player?.combat.lastDamageTick ?? -1;
     const hit = at >= 0 && s.tick - at <= COMBAT_FLAG_TICKS;
     return facingPlayer(s).find(
-        n => attackable(n) && !facesListedPlayer(s, n) && (n.healthPercent === null ? hit : n.healthPercent > 0),
+        n =>
+            attackable(n) &&
+            n.distance - (n.size ?? 1) < RANGED_REACH &&
+            !facesListedPlayer(s, n) &&
+            (n.healthPercent === null ? hit : n.healthPercent > 0),
     );
 }
 
