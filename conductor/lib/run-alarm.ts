@@ -35,6 +35,8 @@ export interface AlarmState {
     /** The XP and the legs at the last gain of either, and how long ago that is. */
     gain: { xp: number; legs: number };
     noGainMs: number;
+    /** The last error that nobody caught, with its stack, and when it ended a process of the run. */
+    crash?: string;
     /** The game ticks without a gain as the run itself last said them (lib/gain-watch.ts): from 1,000 on, else 0. */
     noGainTicks?: number;
     /** What the run last said of a leg that gains next to nothing beside its own pace before; absent when it does not. */
@@ -84,6 +86,8 @@ const REARM_MS = 5 * 60_000;
 /** One that lasts is said again this often, and the troubles that share their messages speak no more than this often. */
 const REMIND_MS = 60 * 60_000;
 
+/** What it passes on of an error that ended the route's process (lib/live-run/kill.ts). */
+const CRASHED = /^(WATCHDOG \S+ )?crashed: /;
 /** The supervisor's lines (lib/supervise.ts) after which it has ended for good. */
 const OVER = /^(route complete|stopped for good \(|route stopped at its --until)/;
 /** Those after which it waits for somebody: for as long as it takes, or to look again by itself every ten minutes. */
@@ -195,6 +199,10 @@ export function look(prev: AlarmState, l: Look, bot: string): AlarmState {
     const waits =
         waitsForSomebody ||
         (shelf !== undefined && l.now - shelf.at < shelfMs && lastOf(WAITS_A_WHILE) > lastOf(/^route started$/));
+
+    // the supervisor has sent this line itself: here it only stands
+    const crash = lines[lastOf(CRASHED)];
+    s.crash = crash && `${clock(crash.at)} ${crash.text}`;
 
     const p = l.playing;
     const { last } = s;

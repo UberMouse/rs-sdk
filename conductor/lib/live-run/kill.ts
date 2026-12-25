@@ -1,6 +1,6 @@
-// What ends a run of run-task.ts from outside it: a signal, or an error the job threw. The account is the run's to keep safe
-// from the moment it is connected: from there every such end but SIGINT (a person at a terminal wants out now, and a plan's
-// interruptible stop is the way to end a fight cleanly) first sees to the bot, under one wall.
+// What ends a run of run-task.ts from outside it: a signal, an error the job threw, or one that nobody caught. The account
+// is the run's to keep safe from the moment it is connected: from there every such end but SIGINT (a person at a terminal
+// wants out now, and a plan's interruptible stop is the way to end a fight cleanly) first sees to the bot, under one wall.
 import type { BotSDK } from '../../../sdk/index';
 import { native } from '../../local/clock/native';
 import { signalEpilogue } from '../leaving';
@@ -29,12 +29,30 @@ function silenceStdout(): void {
 }
 
 /**
+ * `hear` gets what nobody catches: an error thrown in a timer or a socket event, and a promise refused with nobody waiting
+ * for it. Without it such a one ends the process on the spot.
+ */
+function onStray(hear: (reason: string, stack: string) => void): void {
+    for (const event of ['uncaughtException', 'unhandledRejection'] as const) {
+        process.removeAllListeners(event);
+        process.on(event, (e: unknown) => {
+            const reason = `nobody caught: ${errMessage(e)}`;
+            const stack = (e instanceof Error && e.stack) || errMessage(e);
+            warn(`${reason}\n${stack}`);
+            hear(reason, stack);
+        });
+    }
+}
+
+/**
  * From the first moment (signals.ts) until the bot is connected. SIGINT prints the RESULT and exits. SIGTERM and SIGHUP are
  * kept: the bot may stand in a fight an earlier process left, so the run still connects, and `endsAnywhere` sees to it first
  * thing. Without a connection within CONNECT_GRACE_MS, on a second signal, or for a route's `--check`, which acts on nothing,
  * they end it as SIGINT does. Once connected only SIGINT comes here, and the exit is runScript's, which disconnects first.
+ * An error nobody caught ends it at once, with a RESULT.
  */
 export function printOnSignal(session: RunSession): void {
+    onStray(reason => session.bail(reason));
     onSignals((signal, agoMs) => {
         // A repeated signal, or one after the RESULT line, adds nothing.
         if (session.resultLine.printed) return;
@@ -76,12 +94,13 @@ export function printOnSignal(session: RunSession): void {
 export type EndRun = (reason: string, code: number, killed?: boolean) => void;
 
 /**
- * Every end of a connected run that is not its own goes one way: SIGTERM, SIGHUP, one of them kept from before the connection,
- * and what the job threw (its caller's to say, with the function returned). The first stops the run, runs the
- * signal path's epilogue (which may log the bot out) under one wall (Epilogues.killWallMs), prints the RESULT (its own, with
- * the `epilogue`), then disconnects and exits 143, 129 or 1. A run's own epilogue in flight is cut and the signal path's runs
- * in its place; the RESULT is then the run's own. A run that has its result and no epilogue in flight is not cut short: that
- * is its RESULT. A second signal prints the RESULT as held (a no-op once printed) and exits at once.
+ * Every end of a connected run that is not its own goes one way: SIGTERM, SIGHUP, one of them kept from before the
+ * connection, what the job threw (its caller's to say, with the function returned), and an error nobody caught, which
+ * prints a `CRASH` line too: the supervisor passes it on. The first stops the run, runs the signal path's epilogue (which
+ * may log the bot out) under one wall (Epilogues.killWallMs), prints the RESULT (its own, with the `epilogue`), then
+ * disconnects and exits 143, 129 or 1. A run's own epilogue in flight is cut and the signal path's runs in its place; the
+ * RESULT is then the run's own. A run that has its result and no epilogue in flight is not cut short: that is its RESULT.
+ * A second signal prints the RESULT as held (a no-op once printed) and exits at once; a second error is only written down.
  * For a route the RESULT is the route's so far, the leg in progress (killed as a plan run is, and journaled) its last
  * row; a leg's epilogue in flight is cut the same way, and the route's end is the one that runs.
  */
@@ -110,10 +129,24 @@ export function endsAnywhere(session: RunSession, epilogues: Epilogues, sdk: Bot
             } catch (e) {
                 warn(`epilogue after "${reason}" failed: ${errMessage(e)}`);
             }
-            session.emit(out);
-            finish();
+            try {
+                session.emit(out);
+            } finally {
+                finish();
+            }
         })();
     };
+    onStray((reason, stack) => {
+        if (session.ending) return;
+        session.print(`CRASH ${JSON.stringify({ error: reason, stack })}`);
+        try {
+            end(reason, 1, false);
+        } catch (e) {
+            // Nothing is under way then that would end the process.
+            warn(`the bot could not be seen to: ${errMessage(e)}`);
+            session.bail(reason);
+        }
+    });
     for (const signal of ['SIGTERM', 'SIGHUP'] as const) {
         // runScript's own disconnects and exits within 5 s: nothing could run after it
         process.removeAllListeners(signal);

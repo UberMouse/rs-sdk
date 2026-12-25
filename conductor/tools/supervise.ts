@@ -47,7 +47,7 @@ import { gatewayStatus, loadBotEnvOrFail, REPO_ROOT, sleep } from '../lib/env';
 import { endsForGood, logInInTurn, loginFiles } from '../lib/login-turn';
 import { reloadFile, ROUTE_CODE_DIRS, routeFailuresPath, runsDir } from '../lib/run-dirs';
 import { pidAlive, readCmdline } from '../lib/run-logs';
-import { type BotStatus, HANG_MS, routeOutput, type Run, supervise, withoutLooked } from '../lib/supervise';
+import { type BotStatus, crashLines, HANG_MS, routeOutput, type Run, supervise, withoutLooked } from '../lib/supervise';
 import { errMessage, fail, parseCli } from '../lib/util';
 import { NOT_URGENT, WakeQueue } from '../lib/wake';
 import { whileTimePasses } from '../local/clock/stack';
@@ -146,6 +146,8 @@ const legEnded: Parameters<typeof routeOutput>[1] = (outcome, logFile) => {
     }
 };
 
+const crashes = crashLines(bot, Date.now, ping, log);
+
 const status = (): Promise<BotStatus | null> => gatewayStatus(env).catch(() => null);
 
 function startRun(): Run {
@@ -169,7 +171,8 @@ function startRun(): Run {
         detached: true,
     });
     const out = join(dir, 'supervise-route.log');
-    const read = routeOutput(ping, legEnded);
+    crashes.started();
+    const read = routeOutput(crashes.say, legEnded);
     createInterface({ input: child.stdout! }).on('line', l => {
         appendFileSync(out, `${l}\n`);
         read.line(l);
@@ -182,7 +185,10 @@ function startRun(): Run {
         });
         // `close`, not `exit`: the output is all read by then
         child.once('close', code => resolve({ code }));
-    }).then(({ code }) => ({ code, result: read.result(), legsMet: read.legsMet(), onlyShort: read.onlyShort() }));
+    }).then(({ code }) => {
+        crashes.over();
+        return { code, result: read.result(), legsMet: read.legsMet(), onlyShort: read.onlyShort() };
+    });
     return {
         done,
         stop(graceMs) {
