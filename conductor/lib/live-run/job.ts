@@ -6,6 +6,7 @@ import { processAwakeClock } from '../awake-clock';
 import { type ClientMode, clientWarning } from '../client-settings';
 import { ASK_EVERY_MS, type CrowdFeed, crowdFeed, feedIsKept, worldFeedPath } from '../crowd-feed';
 import { REPO_ROOT } from '../env';
+import { inPeril } from '../exposure';
 import { routeEndLeaves } from '../leaving';
 import { runPlanLeg } from '../plan-leg';
 import { clock } from '../run-logs';
@@ -98,6 +99,7 @@ export async function playJob(
         await playTask(session, sdk, job.task, {
             params: args.params,
             stops,
+            unsafeEnd: s => inPeril(s, epilogues.safe.attacks?.()),
             ended: async (result, live) => {
                 // the run's own result is held first: a signal during the epilogue prints that
                 session.ranResult = result;

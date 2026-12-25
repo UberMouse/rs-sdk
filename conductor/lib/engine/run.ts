@@ -85,6 +85,11 @@ export interface ExecuteOptions {
     owedPrayers?: readonly OwedPrayer[];
     /** Another run sees to the prayers this one owes (TaskResult.prayersOwed); without it the run waits for them at its end. */
     prayersGoOn?: boolean;
+    /**
+     * Given when the epilogue looks after the bot once this run is over: whether it stands in `s` where its protection prayers
+     * must stay on. Then the run does not switch them off, and names them (TaskResult.prayersKept).
+     */
+    unsafeEnd?: (s: BotWorldState) => boolean;
     /** The process's run start, still pending or not (RunStart); recorded with the run's inputs, as `bank` is. */
     runStart?: RunStart;
     botName: string;
@@ -216,6 +221,7 @@ export class TaskRun {
             held,
             others: s => [...this.ways.left(s), ...(this.protection?.left(s) ?? [])],
             goesOn: !!opts.prayersGoOn,
+            ...(opts.unsafeEnd && { unsafe: opts.unsafeEnd }),
             replacing: s => this.ways.replacing(s),
         });
         this.paramGuards = [

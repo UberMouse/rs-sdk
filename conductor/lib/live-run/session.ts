@@ -3,6 +3,7 @@
 // that never gave one, was killed, or was a route cut short, and prints the one RESULT line.
 import { join } from 'node:path';
 import type { BotSDK } from '../../../sdk/index';
+import type { BotWorldState } from '../../../sdk/types';
 import { pinnedStates } from '../../core/drivers/live';
 import type { BankRecorder } from '../bank-record';
 import type { ClientMode } from '../client-settings';
@@ -11,6 +12,7 @@ import type { RunStart } from '../engine/run';
 import type { SafeTracker } from '../epilogue/safe-spot';
 import type { Signal } from './signals';
 import { type BotEnv, REPO_ROOT } from '../env';
+import { inPeril } from '../exposure';
 import { GainWatch } from '../gain-watch';
 import { appendRunLine, describeCommand } from '../journal';
 import { paceRecordPath, paceStore } from '../pace-record';
@@ -177,6 +179,7 @@ export class RunSession {
             tickRate,
             digestEvery: this.args.digestEvery,
             safe,
+            unsafeEnd: (s: BotWorldState) => inPeril(s, safe.attacks?.()),
             killed: this.stopping,
             print: this.print,
             warn,

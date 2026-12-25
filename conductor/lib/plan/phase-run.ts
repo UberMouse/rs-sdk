@@ -29,7 +29,10 @@ export interface FinishedRun {
     startTick: number;
 }
 
-type PhaseExtra = Pick<ExecuteOptions, 'now' | 'externalStop' | 'handsOver' | 'carry' | 'ways' | 'prayersGoOn'>;
+type PhaseExtra = Pick<
+    ExecuteOptions,
+    'now' | 'externalStop' | 'handsOver' | 'carry' | 'ways' | 'prayersGoOn' | 'unsafeEnd'
+>;
 
 /**
  * Runs `phase` as the plan's next phase run and closes it. While it runs it is `run.inFlight`, and it stays so until

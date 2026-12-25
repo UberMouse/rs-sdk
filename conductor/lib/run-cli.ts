@@ -528,6 +528,8 @@ export interface LiveRunOptions extends ResultBase {
     /** The prayers owed by the runs before it, and that its own are seen to after it, recorded with its inputs (RunInputs). */
     owedPrayers?: readonly OwedPrayer[];
     prayersGoOn?: boolean;
+    /** Given an ExecuteOptions.unsafeEnd, recorded with the run's inputs (RunInputs.unsafeEnd). */
+    unsafeEnd?: boolean;
     /** The process's run start is still pending (ExecuteOptions.runStart), recorded with the run's inputs. */
     runStart?: boolean;
 }
@@ -571,6 +573,7 @@ export function openLiveRun(sdk: BotSDK, o: LiveRunOptions): LiveRun {
             ...(o.ways && { ways: o.ways }),
             ...(o.owedPrayers && { owedPrayers: o.owedPrayers }),
             ...(o.prayersGoOn && { prayersGoOn: true as const }),
+            ...(o.unsafeEnd && { unsafeEnd: true as const }),
             ...(o.runStart && { runStart: true as const }),
         },
         o.warn,

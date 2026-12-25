@@ -379,6 +379,8 @@ export interface TaskResult {
     prayersLeftOn?: string[];
     /** Prayers still to be seen off (lib/owed-prayers.ts): the plan's next run gets them. */
     prayersOwed?: OwedPrayer[];
+    /** Protections left on where the bot is not safe, for the epilogue to switch off (ExecuteOptions.unsafeEnd). */
+    prayersKept?: string[];
     /**
      * What run-task did to keep the bot alive after the run (lib/epilogue.ts), when it left it under attack, poisoned
      * or, with nothing to take it over, where it may be attacked (`ended: 'logged out'`: its client has exited); absent
