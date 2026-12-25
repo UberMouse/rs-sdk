@@ -100,6 +100,17 @@ describe('what the run remembers of a poison (safeSpotTracker)', () => {
         expect(play(5, 140, [32, 62, 92, 105]).poisonedAt).toBe(92);
     });
 
+    test('from a client that marks its hits it is over when the pin says so', () => {
+        const tracker = safeSpotTracker();
+        const hit = { ...hitOf({ at: 32, damage: 7 }), poison: true as const };
+        const at = (tick: number) => {
+            tracker.observe({ ...world().tick(tick).build(), combatEvents: tick - 32 < 50 ? [hit] : [] });
+            return tracker.poisonedAt!();
+        };
+        for (let t = 32; t <= 94; t++) expect(at(t)).toBe(32);
+        expect(at(95)).toBeNull();
+    });
+
     test('of a poison from before a new client it keeps what the hits there show', () => {
         const { play, relogin } = run();
         play(5, 170, [32, 62, 92, 122, 152]);
