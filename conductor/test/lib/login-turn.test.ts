@@ -464,8 +464,8 @@ describe('a login of a client whose line broke', () => {
         // by address, of 30 with no pause of 60 s: a connection made ready counts, whether a login follows or not
         const g = files();
         const knocks = Array.from({ length: 20 }, (_, i) => mayKnock(g, 'UberBot1', LATE + i * 3_000));
-        expect(knocks.filter(Boolean)).toHaveLength(15);
-        expect(mayKnock(g, 'UberBot2', LATE + 14 * 3_000 + 65_000)).toBe(true);
+        expect(knocks.filter(Boolean)).toHaveLength(14);
+        expect(mayKnock(g, 'UberBot2', LATE + 13 * 3_000 + 65_000)).toBe(true);
     });
 
     test('counts the logins the supervisors made, and they count it', () => {
@@ -505,7 +505,7 @@ describe('a login of a client whose line broke', () => {
             const f = files();
             await logsIn(f, 'other', LATE, 3_000);
             const knocks = Array.from({ length: 15 }, (_, i) => mayKnock(f, 'other', LATE + 4_000 + i));
-            expect(knocks.filter(Boolean)).toHaveLength(13);
+            expect(knocks.filter(Boolean)).toHaveLength(12);
         });
 
         test('counts twice where an older build has written since, which keeps only the two times', async () => {
@@ -531,8 +531,8 @@ describe('a login of a client whose line broke', () => {
 
         test('no more than half the limit goes in one count, by what the server gets', () => {
             const f = files();
-            const went = Array.from({ length: 16 }, (_, i) => cut(f, `UberBot${i}`, LATE + i * 25_000));
-            expect(went).toEqual([...Array(15).fill(true), false]);
+            const went = Array.from({ length: 15 }, (_, i) => cut(f, `UberBot${i}`, LATE + i * 25_000));
+            expect(went).toEqual([...Array(14).fill(true), false]);
         });
 
         test('a knock no login went over is one of its own, however near', () => {

@@ -209,7 +209,8 @@ export function turnWait(
  * 60 s) and by device (rateLimitDeviceLogin, 5 with none of 15 s). A pause is taken for one only 5 s later: a login is on file before
  * it leaves, and the server has it when it arrives.
  */
-const QUICK_BY_ADDRESS = 15;
+/** One under the half: should a server count the login beside its knock too, those are 28, and it lets 29 pass. */
+const QUICK_BY_ADDRESS = 14;
 const ADDRESS_CLEARS_MS = 65_000;
 const QUICK_BY_DEVICE = 2;
 const DEVICE_CLEARS_MS = 20_000;
