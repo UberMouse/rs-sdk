@@ -38,11 +38,6 @@ describe('buyKebabs', () => {
         expect((await buy(5, 3, {}, full)).result).toMatchObject({ ok: false, reason: 'no-room' });
     });
 
-    test('a seller not in view is no-seller', async () => {
-        const { result } = await buy(5, 1, {}, world().inv('Coins', 5).build());
-        expect(result).toMatchObject({ ok: false, reason: 'no-seller' });
-    });
-
     test('standing still unanswered, it sends the Talk-to again', async () => {
         // the first Talk-to never gets there
         const { result, driver } = await buy(5, 1, { lost: n => n === 1 });

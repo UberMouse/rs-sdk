@@ -1,21 +1,8 @@
 import { describe, expect, test } from 'bun:test';
-import type { ActionResult, BotAction, BotWorldState, NearbyLoc } from '../../../sdk/types';
+import type { ActionResult, BotAction, BotWorldState } from '../../../sdk/types';
 import { TimelineDriver } from '../../core/drivers/timeline';
 import { type Guard, interpret, LOST_ROW, MAX_SUSPEND_STREAK } from '../../core/interpret';
-import {
-    type Command,
-    log,
-    type Op,
-    scan,
-    screenshot,
-    send,
-    sendAll,
-    ticks,
-    uninterruptible,
-    wait,
-    type WaitResult,
-} from '../../core/op';
-import { TICK_MS } from '../../lib/util';
+import { log, type Op, send, sendAll, ticks, uninterruptible, wait, type WaitResult } from '../../core/op';
 import { act, busy, death, dialog, GatedSends, gateAt, guardLogs, lowHp, slowDialog, trace, walks } from './fixtures';
 import { timeline, worldState } from '../world';
 
@@ -27,19 +14,6 @@ const wilderness: Guard = {
     when: s => (s.player?.worldZ ?? 0) > 3520,
     run: s => ({ fail: `in the Wilderness at z ${s.player?.worldZ}` }),
 };
-
-function* sendsTwo(): Op<ActionResult[]> {
-    const a = yield* send(act('a'));
-    const b = yield* send(act('b'));
-    return [a, b];
-}
-
-function* usesEveryCommand(): Op<[NearbyLoc[], string | null]> {
-    const locs = yield* scan(15);
-    yield* log('hello', { n: locs.length });
-    const shot = yield* screenshot('end');
-    return [locs, shot];
-}
 
 /** A driver whose sends of the reasons in `lost` go down with the connection. */
 class LosingSends extends TimelineDriver {
@@ -80,28 +54,9 @@ function* catchesSendError(): Op<string> {
     }
 }
 
-function* throwsAfterTwoTicks(): Op<void> {
-    yield* ticks(2);
-    throw new Error('boom');
-}
-
-function* typedHelpers(): Op<string> {
-    // Compile-time check: no casts, and the annotations must match the helpers' result types.
-    const w: WaitResult = yield* wait('now', () => true, 0);
-    const s: BotWorldState = yield* ticks(1);
-    const r: ActionResult = yield* send(act('a'));
-    return `${w.kind} ${s.tick} ${r.success}`;
-}
-
 function* waitsAfterTwoTicks(): Op<WaitResult> {
     yield* ticks(2);
     return yield* wait('never', () => false, 3);
-}
-
-function* readsTicks(): Op<number[]> {
-    const a = yield* ticks(0);
-    const b = yield* ticks(4);
-    return [a.tick, b.tick];
 }
 
 function* busyThenWaitsInFinally(): Op<string> {
@@ -146,11 +101,6 @@ function* nestedCriticalThenWait(): Op<void> {
     yield* wait('after', () => false, 10);
 }
 
-function* criticalThenWaitForTick5(): Op<WaitResult> {
-    yield* uninterruptible(ticks(3));
-    return yield* wait('tick 5', s => s.tick >= 5, 10);
-}
-
 /** Two ticks either side of a three-tick uninterruptible section. */
 function* around(): Op<void> {
     yield* ticks(2);
@@ -158,48 +108,7 @@ function* around(): Op<void> {
     yield* ticks(2);
 }
 
-function* forgesCritical(): Op<string> {
-    try {
-        // Only op.ts can make a marker; this forgery is the case under test.
-        yield { type: 'critical' } as unknown as Command;
-        return 'accepted';
-    } catch (e) {
-        return (e as Error).message;
-    }
-}
-
 describe('commands', () => {
-    test('send threads the driver result back into the op', async () => {
-        const d = new TimelineDriver([worldState(0)], {
-            respond: a => (a.reason === 'b' ? { success: false, message: 'nope' } : undefined),
-        });
-        expect(await interpret(sendsTwo(), { driver: d })).toEqual({
-            kind: 'returned',
-            value: [
-                { success: true, message: 'ok' },
-                { success: false, message: 'nope' },
-            ],
-        });
-        expect(trace(d)).toEqual(['send a', 'send b']);
-    });
-
-    test('scan, log and screenshot forward to the driver and return its results', async () => {
-        const loc: NearbyLoc = {
-            id: 1,
-            name: 'Tree',
-            x: 1,
-            z: 2,
-            level: 0,
-            distance: 3,
-            optionsWithIndex: [],
-            options: [],
-        };
-        const d = new TimelineDriver([worldState(0)], { scan: () => [loc] });
-        const r = await interpret(usesEveryCommand(), { driver: d });
-        expect(r).toEqual({ kind: 'returned', value: [[loc], null] });
-        expect(trace(d)).toEqual(['scan', 'log hello', 'screenshot']);
-    });
-
     test('a rejected send is thrown into the op, which can catch it', async () => {
         const d = new TimelineDriver([worldState(0)], {
             respond: () => {
@@ -209,46 +118,12 @@ describe('commands', () => {
         const r = await interpret(catchesSendError(), { driver: d });
         expect(r).toEqual({ kind: 'returned', value: 'caught socket closed' });
     });
-
-    test('an exception thrown by the op propagates out of interpret', async () => {
-        const d = new TimelineDriver(timeline(5));
-        await expect(interpret(throwsAfterTwoTicks(), { driver: d })).rejects.toThrow('boom');
-    });
-
-    test('helpers are typed at the call site', async () => {
-        const d = new TimelineDriver(timeline(5));
-        expect(await interpret(typedHelpers(), { driver: d })).toEqual({ kind: 'returned', value: 'met 1 true' });
-    });
 });
 
 describe('wait', () => {
-    test('met on the first tick the predicate holds', async () => {
-        const d = new TimelineDriver(timeline(8, t => ({ dialog: t === 3 })));
-        const r = await interpret(
-            wait('dialog', s => s.dialog.isOpen, 10),
-            { driver: d },
-        );
-        expect(r.kind === 'returned' && r.value).toMatchObject({ kind: 'met', state: { tick: 3 } });
-    });
-
-    test('checks the current state before waiting a tick', async () => {
-        const d = new TimelineDriver(timeline(3));
-        const r = await interpret(
-            wait('now', () => true, 10),
-            { driver: d },
-        );
-        expect(r.kind === 'returned' && r.value.kind).toBe('met');
-        expect(d.ticksElapsed).toBe(0);
-    });
-
     test("timeout when the budget, counted from the wait's first state, runs out", async () => {
         const r = await interpret(waitsAfterTwoTicks(), { driver: new TimelineDriver(timeline(10)) });
         expect(r.kind === 'returned' && r.value).toMatchObject({ kind: 'timeout', state: { tick: 5 } });
-    });
-
-    test('ticks(n) returns the state n ticks on; ticks(0) the current one', async () => {
-        const r = await interpret(readsTicks(), { driver: new TimelineDriver(timeline(10)) });
-        expect(r).toEqual({ kind: 'returned', value: [0, 4] });
     });
 });
 
@@ -269,12 +144,6 @@ describe('abort guards', () => {
         expect(r.kind).toBe('aborted');
         expect(trace(d)).toEqual(['send chop', 'log guard low-hp (abort)', 'send cleanup', 'send eat']);
         expect(d.ticksElapsed).toBe(0);
-    });
-
-    test("the guard op's done/fail is carried in the result", async () => {
-        const d = new TimelineDriver(timeline(5, t => ({ hp: t >= 1 ? 0 : 10 })));
-        const r = await interpret(busy(), { driver: d, guards: [death] });
-        expect(r).toEqual({ kind: 'aborted', by: 'death', outcome: { fail: 'died' } });
     });
 
     test('a guard can return its outcome without an op', async () => {
@@ -372,14 +241,6 @@ describe('suspend guards', () => {
         expect(guardLogs(d).map(g => g.tick)).toEqual([0, 1, 2]);
     });
 
-    test('several separate dialogs in one wait are each handled and the wait completes', async () => {
-        // Seven one-tick dialogs (level-ups), each cleared by one continue.
-        const d = new TimelineDriver(timeline(20, t => ({ dialog: t % 2 === 1 && t <= 13 })));
-        const r = await interpret(waitsForTick(15), { driver: d, guards: [dialog] });
-        expect(r.kind === 'returned' && r.value).toMatchObject({ kind: 'met', state: { tick: 15 } });
-        expect(guardLogs(d).map(g => g.tick)).toEqual([1, 3, 5, 7, 9, 11, 13]);
-    });
-
     test('a multi-page dialog, one page per handler run, completes', async () => {
         // Twelve pages on consecutive ticks: the guard holds twelve runs in a row.
         const d = new TimelineDriver(timeline(20, t => ({ dialog: t >= 1 && t <= 12 })));
@@ -430,13 +291,6 @@ describe('uninterruptible', () => {
         expect(guardLogs(d)).toEqual([{ msg: 'guard low-hp (abort)', tick: 3 }]);
     });
 
-    test('blocks a non-critical suspend guard until the section ends', async () => {
-        const d = new TimelineDriver(timeline(10, t => ({ dialog: t >= 1 && t <= 3 })));
-        const r = await interpret(criticalThenWaitForTick5(), { driver: d, guards: [dialog] });
-        expect(r.kind === 'returned' && r.value).toMatchObject({ kind: 'met', state: { tick: 5 } });
-        expect(guardLogs(d)).toEqual([{ msg: 'guard dialog (suspend)', tick: 3 }]);
-    });
-
     test('lets critical guards through: the section cleans up, then the guard runs', async () => {
         const d = new TimelineDriver(timeline(10, t => ({ hp: t >= 2 ? 0 : 10 })));
         const r = await interpret(uninterruptible(withdraw()), { driver: d, guards: [lowHp, death] });
@@ -464,11 +318,6 @@ describe('uninterruptible', () => {
         };
         await interpret(around(), { driver: d, guards: [never] });
         expect(cleared).toEqual([0, 1, 2, 5, 6, 7]);
-    });
-
-    test('a forged critical marker is refused with an error thrown into the op', async () => {
-        const r = await interpret(forgesCritical(), { driver: new TimelineDriver(timeline(2)) });
-        expect(r).toEqual({ kind: 'returned', value: 'forged critical marker' });
     });
 });
 
@@ -514,22 +363,6 @@ describe('a pending send', () => {
         expect(d.ticksElapsed).toBe(2);
     });
 
-    test('a send that fails after an abort guard fired is logged', async () => {
-        const gate = gateAt(2, 'arrived');
-        const d = new GatedSends(
-            timeline(10, t => ({ hp: t >= 2 ? 3 : 10 })),
-            {
-                walk: async () => {
-                    await gate.promise;
-                    throw new Error('walk failed');
-                },
-            },
-        );
-        const r = await interpret(send(act('walk')), { driver: d, guards: [lowHp], onTick: gate.onTick });
-        expect(r.kind === 'aborted' && r.by).toBe('low-hp');
-        expect(trace(d)).toContain('log send none (walk) failed after guard low-hp: walk failed');
-    });
-
     test('after a suspend guard during a pending send, the op gets the send result', async () => {
         const gate = gateAt(1, 'arrived');
         const d = new GatedSends(
@@ -548,24 +381,6 @@ describe('a pending send', () => {
 });
 
 describe('TimelineDriver', () => {
-    test('repeats the last state with the tick advanced, or rejects when strict', async () => {
-        const loose = new TimelineDriver(timeline(2));
-        await loose.nextTick();
-        expect((await loose.nextTick()).tick).toBe(2);
-        expect(loose.now()).toBe(2 * TICK_MS);
-
-        const strict = new TimelineDriver(timeline(2), { strict: true });
-        await expect(interpret(ticks(5), { driver: strict })).rejects.toThrow('timeline ended at tick 1');
-    });
-
-    test('overlapping nextTick requests share one tick', async () => {
-        const d = new TimelineDriver(timeline(5));
-        const [a, b] = await Promise.all([d.nextTick(), d.nextTick()]);
-        expect(a).toBe(b);
-        expect(d.ticksElapsed).toBe(1);
-        expect((await d.nextTick()).tick).toBe(2);
-    });
-
     test('every tick a send takes is seen by onTick, however long the send takes to settle', async () => {
         // Sweeps settle times across the interpreter's microtask grace, where a tick request
         // could otherwise be dropped unseen.

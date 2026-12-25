@@ -41,7 +41,7 @@ const SEERS_ANVIL = { x: 2713, z: 3494, level: 0 };
 const bar = (v: PlanView) => v.inv(BAR) > 0;
 const ore = (v: PlanView) => v.inv(ORE) > 0;
 const coal = (v: PlanView) => v.inv('Coal') >= AXE_COAL;
-export const axeOwned = (v: PlanView) => owned(v, AXE) + v.worn(AXE) > 0;
+const axeOwned = (v: PlanView) => owned(v, AXE) + v.worn(AXE) > 0;
 /**
  * The axe is had, or no longer worth the chest: fm-wc-99 has begun with the Steel axe it bought when others kept the chest,
  * and a restart does not play the waits there again.

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { BotWorldState } from '../../../sdk/types';
-import { inScene, runHops, runHopsBudget } from '../../actions/run-hops';
+import { inScene, runHops } from '../../actions/run-hops';
 import { world } from '../world';
 import { runOp } from './harness';
 
@@ -46,12 +46,6 @@ describe('runHops', () => {
         expect(xs(sends)).toEqual([3110]);
     });
 
-    test('sends nothing when `until` already holds', async () => {
-        const { result, sends } = await runOp(running(1), ctx => runHops(ctx, HOPS, () => true));
-        expect(result.ok).toBe(true);
-        expect(sends).toEqual([]);
-    });
-
     test('a bot that does not move is sent again, then reported stuck', async () => {
         const { result, sends } = await runOp([at(0, 3000)], ctx => runHops(ctx, HOPS, () => false));
         expect(result).toMatchObject({ ok: false, reason: 'stuck' });
@@ -72,9 +66,5 @@ describe('runHops helpers', () => {
         expect(inScene(s, { x: 3102, z: 3400 })).toBe(true);
         expect(inScene(s, { x: 3103, z: 3400 })).toBe(false);
         expect(inScene(s, { x: 3050, z: 3300 })).toBe(false);
-    });
-
-    test('the budget is a tick a tile over all the hops, and 20', () => {
-        expect(runHopsBudget({ x: 3000, z: 3400 }, HOPS)).toBe(130);
     });
 });

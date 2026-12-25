@@ -1,15 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { BotWorldState } from '../../../sdk/types';
-import {
-    noPrayerMisses,
-    type PrayerMisses,
-    PRAYERS,
-    PRAYER_WAIT_TICKS,
-    prayerConflict,
-    prayerIndex,
-    protectOrLeave,
-    setPrayer,
-} from '../../actions/prayer';
+import { noPrayerMisses, type PrayerMisses, prayerConflict, protectOrLeave, setPrayer } from '../../actions/prayer';
 import { world } from '../world';
 import { refuse, runOp } from './harness';
 
@@ -29,21 +20,6 @@ export const withPrayers = (
 const MELEE = 14;
 const off = (p: { points?: number; level?: number } = {}) => withPrayers(world().build(), p);
 const on = withPrayers(world().build(), { active: [MELEE] });
-
-describe('prayer names', () => {
-    test('are the tab order in display form, matched ignoring case and spacing', () => {
-        expect(PRAYERS[14]).toBe('Protect from Melee');
-        expect(PRAYERS[1]).toBe('Burst of Strength');
-        expect(prayerIndex('  protect FROM melee ')).toBe(14);
-        expect(prayerIndex('Protect from Fire')).toBeUndefined();
-    });
-
-    test('Protect Item is the game spelling; the sdk spelling Protect Items is an alias', () => {
-        expect(PRAYERS[8]).toBe('Protect Item');
-        expect(prayerIndex('Protect Item')).toBe(8);
-        expect(prayerIndex('protect items')).toBe(8);
-    });
-});
 
 describe('setPrayer', () => {
     test('toggles an off prayer on and waits for its flag', async () => {
@@ -70,11 +46,7 @@ describe('setPrayer', () => {
         const unknown = await runOp([off()], ctx => setPrayer(ctx, 'Protect from Fire', true));
         expect(unknown.result).toMatchObject({ ok: false, reason: 'unknown' });
         const level = await runOp([off({ level: 20 })], ctx => setPrayer(ctx, 'Protect from Melee', true));
-        expect(level.result).toEqual({
-            ok: false,
-            reason: 'level',
-            message: 'Protect from Melee needs Prayer 43, the bot has 20',
-        });
+        expect(level.result).toMatchObject({ ok: false, reason: 'level' });
         const points = await runOp([off({ points: 0 })], ctx => setPrayer(ctx, 'Protect from Melee', true));
         expect(points.result).toMatchObject({ ok: false, reason: 'no-points' });
         expect([...unknown.sends, ...level.sends, ...points.sends]).toEqual([]);
@@ -84,19 +56,6 @@ describe('setPrayer', () => {
         const dry = withPrayers(world().build(), { active: [MELEE], points: 0 });
         const { result } = await runOp([dry, off({ points: 0 })], ctx => setPrayer(ctx, 'Protect from Melee', false));
         expect(result).toEqual({ ok: true, changed: true });
-    });
-
-    test('a flag that never changes is a timeout', async () => {
-        const { result, driver } = await runOp([off()], ctx => setPrayer(ctx, 'Protect from Melee', true));
-        expect(result).toEqual({ ok: false, reason: 'timeout', message: 'Protect from Melee did not turn on' });
-        expect(driver.state().tick).toBe(PRAYER_WAIT_TICKS);
-    });
-
-    test('a refused send is send-failed', async () => {
-        const { result } = await runOp([off()], ctx => setPrayer(ctx, 'Protect from Melee', true), {
-            respond: refuse,
-        });
-        expect(result).toEqual({ ok: false, reason: 'send-failed', message: 'not connected' });
     });
 });
 

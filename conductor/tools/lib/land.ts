@@ -1,7 +1,8 @@
 // The deciding half of tools/land.ts: whether a commit may go into `next`, the merge message, the journal line and the
 // note of what `next` holds. Nothing here runs git or writes a file.
 import type { JournalLine } from '../../lib/journal';
-import { type CheckRecord, hasFailed, openFiles, stoppedEarly } from './check';
+import { type CheckRecord, hasFailed, openFiles, stoppedEarly, verdictOf } from './check';
+import { type LegsRecord, legsLacking } from './legs-record';
 
 export const REVIEW_FIELDS = ['rounds', 'found', 'fixed', 'deferred', 'dropped'] as const;
 export type ReviewFields = Record<(typeof REVIEW_FIELDS)[number], number>;
@@ -51,6 +52,40 @@ export function refusal(landing: Landing, record: CheckRecord | undefined): stri
     if (open.length) return `no server answered for ${open.join(', ')} of ${short}: ${run}`;
     if (record.base === undefined) return `only single files of ${short} were run: ${run}`;
     return null;
+}
+
+export interface ForMain {
+    commit: string;
+    check: CheckRecord | undefined;
+    legs: LegsRecord | undefined;
+    /** The instruction files (CLAUDE.md, AGENTS.md) that differ from those of `main`. */
+    docs: readonly string[];
+    /** What the person agreed to of those (`--with-docs`). */
+    withDocs?: string;
+}
+
+/** All that `commit` lacks to become `main`; nothing when it may. */
+export function lackingForMain({ commit, check, legs, docs, withDocs }: ForMain): string[] {
+    const short = commit.slice(0, 9);
+    const out: string[] = [];
+    const whole = `check.ts ${short} --full-routes --again`;
+    // a record is of a state of the files, which another commit may share: only one that names this commit is its own
+    if (!check?.commits.includes(commit)) out.push(`no check on record for ${short}: ${whole}`);
+    else {
+        // red files that ran again on this commit have their later answer in this same record
+        const red = Object.keys(check.tests).filter(f => check.tests[f] === 'fail' || check.tests[f] === 'died');
+        const again = red.length ? ` (${red.join(', ')}; once mended: check.ts ${short} --again --files <those>)` : '';
+        if (hasFailed(check)) out.push(`the check of ${short} is red: ${verdictOf(check)}${again}`);
+        const open = openFiles(check);
+        if (open.length) out.push(`no server answered for ${open.join(', ')} of ${short}`);
+        if (!check.full || check.base === undefined)
+            out.push(`the check of ${short} is not one with full routes: ${whole}`);
+    }
+    out.push(...legsLacking(commit, legs));
+    if (docs.length && withDocs === undefined)
+        out.push(`${docs.join(', ')} changed against main: --with-docs "<what the person agreed to>"`);
+    if (withDocs !== undefined && !withDocs.trim()) out.push('--with-docs needs what the person agreed to');
+    return out;
 }
 
 /** The landings of a batch file, one JSON object a line; a string when a line is not one. */

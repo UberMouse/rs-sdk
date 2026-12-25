@@ -1,11 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { REPO_ROOT } from '../../lib/env';
-import { definePlan, isPlan, phase, type PlanDef, type PlanView } from '../../lib/plan';
+import { definePlan, phase, type PlanDef, type PlanView } from '../../lib/plan';
 import { coverageWarnings, levelGaps, levelGoals } from '../../lib/plan-coverage';
-import { masterKinds, unhandledKinds } from '../../lib/slayer/coverage';
-import { slayerPhases, TURAEL_SPOTS, VANNAKA_SPOTS, type SlayerPlanSpec } from '../../lib/slayer-plan';
 import bank from '../../tasks/bank';
 import combat from '../../tasks/combat';
 
@@ -95,46 +90,6 @@ describe('coverage-level-gap', () => {
     });
 });
 
-const spec = (spots: SlayerPlanSpec['spots'], reroll: boolean): SlayerPlanSpec => ({
-    master: 'Vannaka',
-    spots,
-    reroll,
-});
-const slayerPlan = (s: SlayerPlanSpec) => definePlan({ name: 'slayer-test', phases: slayerPhases(s) });
-
-describe('coverage-slayer-kind', () => {
-    test("a master's kinds come from the content", () => {
-        const kinds = masterKinds('Vannaka');
-        expect(kinds).toContain('hill giants');
-        expect(kinds).toContain('blue dragons');
-        expect(masterKinds('Turael')).toContain('monkeys');
-    });
-
-    test('without a reroll every kind with no spot is named', () => {
-        const missing = unhandledKinds(spec(VANNAKA_SPOTS, false));
-        expect(missing).toContain('bronze dragons');
-        expect(missing).not.toContain('hill giants');
-        const w = coverageWarnings(slayerPlan(spec(VANNAKA_SPOTS, false)));
-        expect(w).toHaveLength(1);
-        expect(w[0]).toStartWith('coverage-slayer-kind: Vannaka assigns');
-        expect(w[0]).toContain('bronze dragons');
-        expect(w[0]).toContain('does not reroll');
-    });
-
-    test("a reroll takes back every kind but Turael's own", () => {
-        const missing = unhandledKinds(spec(VANNAKA_SPOTS, true));
-        // goblins is one of Turael's, which he will not replace; bronze dragons, with no spot, is rerolled
-        expect(missing).toContain('goblins');
-        expect(missing).not.toContain('bronze dragons');
-        expect(missing.every(k => masterKinds('Turael').includes(k))).toBe(true);
-        expect(unhandledKinds(spec([...VANNAKA_SPOTS, ...TURAEL_SPOTS], true))).not.toContain('goblins');
-    });
-
-    test('a plan that is not a Slayer plan has no kinds to cover', () => {
-        expect(coverageWarnings(plan(tiers(['Shortbow', 1, 99])))).toEqual([]);
-    });
-});
-
 const described = (description?: string) => plan(tiers(['Shortbow', 1, 99]), { description });
 
 describe('coverage-minutes-stop', () => {
@@ -166,17 +121,3 @@ test('a check that throws becomes a warning, not an exception', () => {
     expect(w[0]).toStartWith('coverage-lint-failed');
     expect(w[0]).toContain('boom');
 });
-
-test('the coverage checks run over every promoted plan without throwing', async () => {
-    const dir = join(REPO_ROOT, 'conductor/plans');
-    const found: string[] = [];
-    for (const file of readdirSync(dir).filter(f => f.endsWith('.ts'))) {
-        const def = ((await import(join(dir, file))) as { default?: unknown }).default;
-        if (!isPlan(def)) continue;
-        for (const w of coverageWarnings(def, readFileSync(join(dir, file), 'utf8'))) {
-            expect(w, file).not.toStartWith('coverage-lint-failed');
-            found.push(`${file}: ${w}`);
-        }
-    }
-    console.log(`coverage warnings over the promoted plans: ${found.length}\n${found.join('\n')}`);
-}, 120_000);

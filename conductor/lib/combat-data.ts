@@ -263,13 +263,13 @@ export type HitStyle = 'melee' | 'ranged' | 'magic';
 
 export interface NpcAttack {
     /** The hit styles of its attacks that a protection prayer stops, melee first. */
-    styles: HitStyle[];
+    readonly styles: readonly HitStyle[];
     /** It has an attack no protection prayer touches (the aberrant specter's goo). */
-    unprotectable: boolean;
+    readonly unprotectable: boolean;
     /** The lowest combat level of the configs by this name (the prayer gates must hold for the weakest). */
-    level: number;
+    readonly level: number;
     /** Whether any config by this name was found. */
-    known: boolean;
+    readonly known: boolean;
 }
 
 const PROTECT_STYLE: Readonly<Record<string, HitStyle>> = {
@@ -331,6 +331,9 @@ const lowestLevel = (configs: { level: number }[]): number =>
         .filter(l => l > 0)
         .sort((x, y) => x - y)[0] ?? 0;
 
+/** What `npcAttack` has read, by key: its callers ask every tick, and the content does not change in a run. */
+const attacks = new Map<string, NpcAttack>();
+
 /**
  * How the NPCs of a display name hit, from their attack scripts. An NPC with no handler of its own uses the default
  * melee attack (`[ai_opplayer2,_] npc_default_attack`); a handler is followed to the protection checks its hits go
@@ -338,9 +341,16 @@ const lowestLevel = (configs: { level: number }[]): number =>
  * is weak to or defends with, not how it hits.
  */
 export function npcAttack(name: string): NpcAttack {
+    const key = name.trim().toLowerCase();
+    let how = attacks.get(key);
+    if (!how) attacks.set(key, (how = readAttack(key)));
+    return how;
+}
+
+function readAttack(key: string): NpcAttack {
     const scripts = loadScripts();
     if (!npcs) loadNpcs();
-    const entry = npcs!.get(name.trim().toLowerCase());
+    const entry = npcs!.get(key);
     if (!entry) return { styles: [], unprotectable: false, level: 0, known: false };
     const styles = new Set<HitStyle>();
     let unprotectable = false;

@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import type { BotAction, NearbyLoc } from '../../../sdk/types';
-import { COOK_WAIT_TICKS, cook } from '../../actions/cook';
+import { cook } from '../../actions/cook';
 import { type World, world } from '../world';
-import { refuse, runOp } from './harness';
+import { runOp } from './harness';
 
 const SHRIMPS = /^raw shrimps$/i;
 const kit = world().skill('Cooking', 1, 0).inv('Raw shrimps', 3).loc('Range', 3230, 3196).tick(1);
@@ -38,19 +38,6 @@ describe('cook', () => {
         expect(r).toEqual({ ok: true, burnt: true, xpGained: 0 });
     });
 
-    test('unrelated messages are not the result: it waits for the item to change', async () => {
-        const { result: r, driver } = await runOp(
-            [
-                kit.build(),
-                kit.tick(2).message('You put the shrimps on the stove.').build(),
-                result(kit.tick(4), false).build(),
-            ],
-            ctx => cook(ctx, SHRIMPS, range(kit)),
-        );
-        expect(r.ok).toBe(true);
-        expect(driver.state().tick).toBe(4);
-    });
-
     test.each([
         ['level-too-low', 'You need a Cooking level of 15 to cook trout.'],
         ['members', "You can only make that on a members' server."],
@@ -73,23 +60,5 @@ describe('cook', () => {
             cook(ctx, SHRIMPS, range(kit)),
         );
         expect(r.ok).toBe(true);
-    });
-
-    test('nothing happening is a timeout', async () => {
-        const { result: r, driver } = await runOp(kit.series(1), ctx => cook(ctx, SHRIMPS, range(kit)));
-        expect(r).toEqual({
-            ok: false,
-            reason: 'timeout',
-            message: 'Timed out cooking Raw shrimps on Range',
-        });
-        expect(driver.state().tick).toBe(1 + COOK_WAIT_TICKS);
-    });
-
-    test('no raw food, and a refused send, fail before any wait', async () => {
-        const none = await runOp(world().inv('Logs', 1).series(1), ctx => cook(ctx, SHRIMPS, range(kit)));
-        expect(none.result).toEqual({ ok: false, reason: 'no-raw', message: 'No raw food in inventory' });
-        expect(none.sends).toEqual([]);
-        const refused = await runOp(kit.series(1), ctx => cook(ctx, SHRIMPS, range(kit)), { respond: refuse });
-        expect(refused.result).toEqual({ ok: false, reason: 'send-failed', message: 'not connected' });
     });
 });

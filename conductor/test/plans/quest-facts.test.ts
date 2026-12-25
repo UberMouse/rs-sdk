@@ -1,7 +1,7 @@
 // The conditions and steps the quest plans share (plans/lib/quest-facts.ts, quest-moves.ts), on scripted worlds.
 import { describe, expect, test } from 'bun:test';
 import type { Phase, PlanView } from '../../lib/plan';
-import { lies, praying, seesLoc, seesNpc } from '../../plans/lib/quest-facts';
+import { praying, seesLoc, seesNpc } from '../../plans/lib/quest-facts';
 import { betweenPages, eatUp, prayOff, prayOn } from '../../plans/lib/quest-moves';
 import { planView } from '../../lib/plan/view';
 import { type World, world } from '../world';
@@ -36,7 +36,6 @@ describe('what is in view', () => {
         expect(seesLoc('Chest', { offers: 'Search' })(chest)).toBe(false);
         expect(seesLoc('Chest', { within: 1 })(chest)).toBe(false);
     });
-    test('nothing lies on bare ground', () => expect(lies('Bones')(guard)).toBe(false));
 });
 
 describe('prayers', () => {

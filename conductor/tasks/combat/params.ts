@@ -19,7 +19,7 @@ import { AreaSchema, inArea, WALK_TO_AREA_SILENT_TICKS } from '../../lib/area';
 import { HOLD_HP_FLOOR_FRACTION, HOLD_HP_FLOOR_MIN } from '../../lib/engine/run';
 import { LOW_HP_MAX_FRACTION, lowHpFraction } from '../../lib/threat';
 import { COMBAT_SPELL_NAMES } from '../../lib/spells';
-import { type TaskContext } from '../../lib/task';
+import type { Step, TaskContext } from '../../lib/task';
 import { CastRuleSchema } from '../../lib/cast-rule';
 import { TICK_MS } from '../../lib/util';
 import { failStreak } from '../../lib/streak';
@@ -838,3 +838,4 @@ export type Ctx = TaskContext<CombatParams, CombatMemory>;
 /** The weapon the run fights with, by name; undefined: whatever is worn. */
 export const weaponOf = ({ params: { weapon }, memory }: Ctx): string | undefined =>
     typeof weapon === 'string' ? weapon : memory.weapon;
+export type CombatStep = Step<CombatParams, CombatMemory>;

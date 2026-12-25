@@ -1,6 +1,6 @@
 // Plague City begun again with the dialog history lost: the quest journal (elena_journal.rs2) says how far it is.
 import { describe, expect, test } from 'bun:test';
-import plagueCity from '../../plans/plague-city';
+import plagueCity, { bravekNear } from '../../plans/plague-city';
 import type { PlanView } from '../../lib/plan';
 import { routeView } from '../../lib/route-view';
 import { world } from '../world';
@@ -179,5 +179,22 @@ describe('the kit was banked by the legs played in between', () => {
     test('left under the ground elsewhere with the kit packed, it walks to the garden', () => {
         const held = { ...ALL, 'Gas mask': 1 };
         expect(next({ at: MINE, held, journal: `${MASKED} ${DIG}` })).toBe('to-garden');
+    });
+});
+
+const phase = (name: string) => plagueCity.phases.find(p => p.name === name)!;
+const bravekAt = (x: number) =>
+    ({
+        state: { player: { worldX: 2529, worldZ: 3315 }, nearbyNpcs: [{ name: 'Bravek', x, z: 3314 }] },
+    }) as unknown as PlanView;
+
+describe('plague-city: what would end it for good', () => {
+    test('a climb refused because the manhole closed hands back to the opening step', () =>
+        expect(phase('manhole-down').onFail).toBe('continue'));
+    test('the last talk walks into the house, where Edmond may have shut himself in', () =>
+        expect(phase('finish').params).toMatchObject({ at: { x: 2572, z: 3333, tolerance: 1 } }));
+    test('the Clerk is talked to only with Bravek within 7 tiles, else waited for', () => {
+        expect([bravekNear(bravekAt(2536)), bravekNear(bravekAt(2537))]).toEqual([true, false]);
+        expect(phase('wait-bravek').until!(bravekAt(2536))).toBe(true);
     });
 });

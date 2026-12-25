@@ -43,11 +43,14 @@ async function casesOf(): Promise<Case[]> {
     const { plans } = await loadRoutePlans(def);
     const accounts = chainAccounts();
     const cases = new Map<string, Case>();
+    const full = (task: string) => [...cases.values()].filter(c => c.task.name === task).length >= KINDS;
     for (const leg of def.legs.filter(l => !l.skip)) {
         const own = accounts.filter(a => a.leg === leg.name);
         for (const spec of [...(leg.prep ?? []), leg]) {
             const plan = spec.task ? taskLegPlan(spec) : plans.get(spec)!.def;
-            for (const phase of plan.phases.filter(p => !SLOW.has(p.task.name)))
+            for (const phase of plan.phases.filter(p => !SLOW.has(p.task.name))) {
+                // its params may take a search of the whole map
+                if (full(phase.task.name)) continue;
                 for (const a of own.length ? own : accounts.slice(-1)) {
                     const v = {
                         ...viewOf(a),
@@ -59,10 +62,10 @@ async function casesOf(): Promise<Case[]> {
                     const made = caseOf(`${plan.name}/${phase.name}`, phase, a, v);
                     if (!made) continue;
                     const kind = `${phase.task.name} ${Object.keys(made.params).toSorted().join()}`;
-                    const same = [...cases.keys()].filter(k => k.startsWith(`${phase.task.name} `));
-                    if (!cases.has(kind) && same.length < KINDS) cases.set(kind, made);
+                    if (!cases.has(kind)) cases.set(kind, made);
                     break;
                 }
+            }
         }
     }
     return [...cases.values()];

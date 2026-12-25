@@ -310,9 +310,16 @@ interface Troll {
     last?: string;
     casts?: number;
 }
-const trollState = ({ hp: now, points, on, runes: held }: Troll, [x, z, level = 0]: At) => {
+const bodies = new Map<string, BotWorldState>();
+const trollState = (t: Troll, [x, z, level = 0]: At): BotWorldState => {
+    const key = [t.hp, t.points, t.on, t.runes].join();
+    const body = bodies.get(key) ?? trollBody(t);
+    bodies.set(key, body);
+    return { ...body, player: { ...body.player!, worldX: x, worldZ: z, level } };
+};
+const trollBody = ({ hp: now, points, on, runes: held }: Troll): BotWorldState => {
     const w = world()
-        .player({ at: { x, z, level }, hp: now, maxHp: 87 })
+        .player({ hp: now, maxHp: 87 })
         .skill('Prayer', points === undefined ? 1 : 40)
         .skill('Magic', 99);
     const s = (held ? runes(w) : w).build();

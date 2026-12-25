@@ -357,10 +357,11 @@ const IN_THE_WILD = [
     'den-in',
     'spider',
     'demon',
+    'piece',
     ...CASTS.map((_, i) => `blast-${i + 1}`),
 ];
 /** One of them was refused before it began: the same again ends the plan where the bot stands. */
-const refused: Cond = v => v.last?.code === 'preflight' && [...IN_THE_WILD, 'piece'].includes(v.last.phase);
+const refused: Cond = v => v.last?.code === 'preflight' && IN_THE_WILD.includes(v.last.phase);
 /** That, or one of them failed three times: out first, and not in again, so that no run ends and leaves the bot there. */
 const failing: Cond = v => v.runs('refused-out') > 0 || IN_THE_WILD.some(n => v.runs(n) - v.timesDone(n) >= 3);
 /** The least that Aubury asks for the runes pack and bank are short of (runeshop.inv: 30 for a Death rune, 4 for the others). */
@@ -815,7 +816,8 @@ export default questSteps(ID, {
                     wilderness: true,
                     maxWaitTicks: 12,
                 },
-                any(pieceLies, just('demon')),
+                // `failing` after three in vain, and then the way out.
+                all(any(pieceLies, just('demon')), v => v.runs('piece') - v.timesDone('piece') < 3),
                 { skip: 6 },
             ),
             // One who has attacked somebody and may attack the bot. An attack itself is the shared player guard's to get out of.

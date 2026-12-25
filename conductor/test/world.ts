@@ -28,7 +28,7 @@ const UNARMED_STYLES: CombatStyleOption[] = [
 const SKILL_NAMES = SKILLS.map(s => s[0]!.toUpperCase() + s.slice(1));
 const INVENTORY_SLOTS = 28;
 /** The bank_main interface (server/content/pack/interface.pack). */
-export const BANK_INTERFACE = 5292;
+const BANK_INTERFACE = 5292;
 /** The shop_template interface (server/content/pack/interface.pack). */
 const SHOP_INTERFACE = 3824;
 
@@ -166,12 +166,15 @@ interface LocOptions extends EntityOptions {
     level?: number;
 }
 
-/** A deep copy of plain data; `structuredClone` takes eight times as long, and a played world is copied every tick. */
+/**
+ * A deep copy of plain data. A played world is copied every tick: `structuredClone` takes some ten times as long, and a walk over
+ * `Object.entries` five times.
+ */
 function copy<T>(value: T): T {
-    if (Array.isArray(value)) return value.map(copy) as T;
     if (value === null || typeof value !== 'object') return value;
-    const out: Record<string, unknown> = {};
-    for (const [key, of] of Object.entries(value)) out[key] = copy(of);
+    if (Array.isArray(value)) return value.map(of => (typeof of === 'object' ? copy(of) : of)) as T;
+    const out = { ...value } as Record<string, unknown>;
+    for (const key in out) if (typeof out[key] === 'object') out[key] = copy(out[key]);
     return out as T;
 }
 

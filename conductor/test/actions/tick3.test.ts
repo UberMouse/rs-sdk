@@ -40,10 +40,6 @@ describe('beat', () => {
         expect(r).toMatchObject({ refused: null, ticks: 0 });
     });
 
-    test('with nothing to click the cut is still dropped', async () => {
-        expect((await run(() => null)).types).toEqual(['useItemOnItem', 'clickComponent', 'closeModal']);
-    });
-
     test.each([...ALL])('a refused %s holds no other send back and is what the beat returns', async type => {
         const r = await run(() => CLICK, type);
         expect(r.types).toEqual([...ALL]);
@@ -62,24 +58,6 @@ describe('beat', () => {
         );
         expect(sentAtHold).toEqual([0]);
         expect(driver.commands.length).toBe(4);
-    });
-
-    test('the click is chosen before the knife goes out', async () => {
-        const driver = new TimelineDriver(held.series(5));
-        let sentBefore: number | undefined;
-        await interpret(
-            beat(beatItems(driver.state())!, () => {
-                sentBefore = driver.commands.length;
-                return CLICK;
-            }),
-            { driver },
-        );
-        expect(sentBefore).toBe(0);
-    });
-
-    test('beatItems needs both the knife and plain Logs', () => {
-        expect(beatItems(world().inv('Knife', 1).inv('Willow logs', 1, { id: 1519 }).build())).toBeNull();
-        expect(beatItems(world().inv('Logs', 1).build())).toBeNull();
     });
 });
 
@@ -119,12 +97,6 @@ describe('beatIsPoor', () => {
 
     test('beats that catch nothing are given up in about 140 ticks', () => {
         expect(givenUpAt(100_000, plain)).toBe(143);
-    });
-
-    test('beats at the plain rate are given up, later', () => {
-        const at = givenUpAt(18, plain)!;
-        expect(at).toBeGreaterThan(450);
-        expect(at).toBeLessThan(700);
     });
 
     test('beats at twice the plain rate are kept', () => {

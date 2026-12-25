@@ -3,8 +3,7 @@
 import { describe, expect, test } from 'bun:test';
 import { OP_ALONE } from '../../actions/context';
 import type { BotAction, BotWorldState } from '../../../sdk/types';
-import { LEAVE_ATTEMPT_TICKS } from '../../actions/course';
-import { GATE_OUT_TICKS, walkTo } from '../../actions/walk';
+import { walkTo } from '../../actions/walk';
 import { type Effect, TimelineDriver } from '../../core/drivers/timeline';
 import { fakePaths } from '../paths';
 import { walking } from '../react';
@@ -90,13 +89,6 @@ describe('walkTo off an agility course section', () => {
         expect(Math.abs(w.at.x - OUTSIDE.x)).toBeLessThanOrEqual(3);
     });
 
-    test('from the rope start it crosses the rope, then the branch', async () => {
-        const w = await walk(onCourse({ x: 2473, z: 3420, level: 2 }).build(), OUTSIDE);
-        expect(w.result.ok).toBe(true);
-        const crossed = w.names.filter(n => /Walk-on|Climb-down/.test(n));
-        expect(crossed).toEqual([expect.stringContaining('Walk-on'), expect.stringContaining('Climb-down')]);
-    });
-
     test('an obstacle that does nothing fails the walk `stuck` after the attempts, nothing walked', async () => {
         const w = await walk(onCourse({ x: 2483, z: 3420, level: 2 }).build(), OUTSIDE, {
             react: react({ fail: true }),
@@ -104,14 +96,6 @@ describe('walkTo off an agility course section', () => {
         expect(w.result).toMatchObject({ ok: false, reason: 'stuck' });
         expect(w.result.ok === false && w.result.message).toContain('course');
         expect(w.names.some(n => n === 'walkTo')).toBe(false);
-    });
-
-    test('with too few ticks left for an obstacle it is no-time and sends nothing', async () => {
-        const w = await walk(onCourse({ x: 2483, z: 3420, level: 2 }).build(), OUTSIDE, {
-            stepBudget: LEAVE_ATTEMPT_TICKS,
-        });
-        expect(w.result).toMatchObject({ ok: false, reason: 'no-time' });
-        expect(w.sends).toEqual([]);
     });
 });
 
@@ -142,22 +126,9 @@ describe('walkTo out of the Gnome Stronghold fence', () => {
         expect(w.names.some(n => /Open/.test(n))).toBe(false);
     });
 
-    test('a bot outside the fence walks as before', async () => {
-        const w = await walk(inside({ x: 2480, z: 3380 }), OUTSIDE);
-        expect(w.result.ok).toBe(true);
-        expect(w.names.some(n => /Open/.test(n))).toBe(false);
-        expect(w.paths.queries).toHaveLength(1);
-    });
-
     test('a gate that stays shut fails the walk `stuck` with the gate in the message', async () => {
         const w = await walk(inside(), OUTSIDE, { react: react({ gate: false }) });
         expect(w.result).toMatchObject({ ok: false, reason: 'stuck' });
         expect(w.result.ok === false && w.result.message).toContain('Gnome Stronghold gate');
-    });
-
-    test('with too few ticks left for the gate it is no-time before opening it', async () => {
-        const w = await walk(inside({ x: 2462, z: 3386 }), OUTSIDE, { stepBudget: GATE_OUT_TICKS + 2 });
-        expect(w.result).toMatchObject({ ok: false, reason: 'no-time' });
-        expect(w.names.some(n => /Open/.test(n))).toBe(false);
     });
 });

@@ -35,7 +35,7 @@ const WHEEL_STALL_LIMIT = 2;
 /** Ticks a close of the lock gets to land (when withModal gives none). */
 export const CLOSE_WAIT_TICKS = 5;
 /** Ticks the confirm gets to close the lock and say its verdict. */
-export const CONFIRM_WAIT_TICKS = 5;
+const CONFIRM_WAIT_TICKS = 5;
 /** The worst case of one call, in ticks, for a step that reserves it: every wheel at its farthest, then the confirm. */
 export const COMBOLOCK_MAX_TICKS = WHEELS * MAX_CLICKS_PER_WHEEL * WHEEL_WAIT_TICKS + CONFIRM_WAIT_TICKS;
 

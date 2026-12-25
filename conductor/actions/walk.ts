@@ -52,7 +52,7 @@ export { walkAccount } from './walk/way';
 /** Open clicks of the outward pass of the Gnome Stronghold gate (no dialog starts from inside, so one rarely repeats). */
 const GATE_OUT_ATTEMPTS = 2;
 /** The worst case of that pass, in ticks, which a walk keeps back for it. */
-export const GATE_OUT_TICKS = GATE_OUT_ATTEMPTS * GATE_ATTEMPT_TICKS;
+const GATE_OUT_TICKS = GATE_OUT_ATTEMPTS * GATE_ATTEMPT_TICKS;
 
 /** The most ticks a walk waits after a login for the skill levels to arrive before it plans without them. */
 export const LEVELS_WAIT_TICKS = 5;
