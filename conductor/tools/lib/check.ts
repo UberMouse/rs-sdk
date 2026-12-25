@@ -49,6 +49,7 @@ export const RULES: readonly string[] = [
     'conductor/test/engine/player-fight.test.ts',
     'conductor/test/lib/catalog.test.ts',
     'conductor/test/lib/now/tasks.test.ts',
+    'conductor/test/lib/plan-equiv.test.ts',
     'conductor/test/lib/shop-stock.test.ts',
     'conductor/test/lib/stuck-window.test.ts',
     'conductor/test/named-tiers.test.ts',

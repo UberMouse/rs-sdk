@@ -45,7 +45,7 @@ check at a time, on the packages of its own lockfile, made again when it broke o
 the tests the change reaches, the plan, engine and task tests whole once any source changed, the route tests the change
 reaches (`--full-routes`: all). Format, lint and the type check of every file come first: a red one ends the check without
 a test run. Then the rules (`RULES` in `tools/lib/check.ts`: the plan lint, the catalog, the tables over all plans, tasks and
-legs; 13 files, some 20 seconds): a red one ends the check too, unless `--go-on` or `--again` asks for everything. The tests run in shards of about 25 seconds, a process for each file, and each shard waits by itself in the
+legs; 14 files, some 20 seconds): a red one ends the check too, unless `--go-on` or `--again` asks for everything. The tests run in shards of about 25 seconds, a process for each file, and each shard waits by itself in the
 machine's test queue (`tools/onetest.sh`: first come first served, and several side by side while there is room) with the
 memory its files took last time (`.durable-state/test-figures/`, `tools/lib/test-shards.ts`). Past the rules every test
 runs, whatever failed before it, and the exit code says whether any did. While building, `check.ts . --files --list` only names the tests that import
