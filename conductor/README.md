@@ -44,12 +44,13 @@ kept in `<main checkout>-checks/` (`tools/lib/checkout.ts`; 240 MB of files each
 check at a time, on the packages of its own lockfile, made again when it broke or holds a file git does not know. It runs
 the tests the change reaches, the plan, engine and task tests whole once any source changed, the route tests the change
 reaches (`--full-routes`: all). Format, lint and the type check of every file come first: a red one ends the check without
-a test run. The tests run in shards of about 25 seconds, a process for each file, and each shard waits by itself in the
+a test run. Then the rules (`RULES` in `tools/lib/check.ts`: the plan lint, the catalog, the tables over all plans, tasks and
+legs; 15 files, some 20 seconds): a red one ends the check too, unless `--go-on` or `--again` asks for everything. The tests run in shards of about 25 seconds, a process for each file, and each shard waits by itself in the
 machine's test queue (`tools/onetest.sh`: first come first served, and several side by side while there is room) with the
-memory its files took last time (`.durable-state/test-figures/`, `tools/lib/test-shards.ts`). Every test
+memory its files took last time (`.durable-state/test-figures/`, `tools/lib/test-shards.ts`). Past the rules every test
 runs, whatever failed before it, and the exit code says whether any did. While building, `check.ts . --files --list` only names the tests that import
 what you changed, with the seconds each takes, and `check.ts . --files` runs them
-(with nothing uncommitted: of all this branch changed); it exits 2 when there is none to run. The answer is
+(with nothing uncommitted: of all this branch changed), always with the rules; it exits 2 when there is none to run. The answer is
 kept in the main checkout's `.durable-state/checks/`, named by the files that matter:
 nobody runs the same state twice, `check.ts --show <commit>` prints it, and a commit of learnings alone has it already.
 A test that passed is not run again while all it depends on is the same (`tools/lib/kept.ts`, `.durable-state/test-kept/`):
@@ -72,6 +73,10 @@ will do; it says once a minute what it waits for), and one that fits starts befo
 process: 400 to 2,500; without it a `bun test` that names its files counts what they took in the last checks, a type check
 1,700 and the rest 2,500), and it hardly waits. What it runs may take 7 GB of memory together (`ONETEST_MEMORY`); over it the kernel kills the biggest process, and
 a check says which test files died. Without a working `systemd-run` there is no limit, and it says so.
+No job starts with less than 10 GB free on the disk of the repository (`ONETEST_DISK=<MB>`, `none` for no limit); it names the
+three biggest scratch folders. An agent's worktree: `bun conductor/tools/worktree.ts new <branch> <commit>` starts a branch
+(never by `git reset --hard`) with its packages installed; `worktree.ts done <name> --scratch <your folder> [--remove]` keeps
+its recordings and removes its source extracts.
 Tests run with `BUN_JSC_forceRAMSize=500000000` (a check and `onetest.sh` set it): bun's engine lets its heap grow
 with the machine's memory, and told of 0.5 GB a heavy test file holds a third to half less and takes up to a tenth
 longer. Say another value to override it. A peak in `test-figures` measured under another value is dropped at the next

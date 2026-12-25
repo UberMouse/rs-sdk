@@ -325,13 +325,17 @@ not one per loop.
 The unit tests below are for new tasks and for new or rewritten steps (contract T8 in
 `.claude/review-lenses/contract.md`); any changed task still needs a passing integration smoke.
 
+**Which tests to write** (user, 2026-12-25): a test is fast, or guards something very important (a death, Iron Man status, lost items, a
+stop for good). Ask of each: if it goes red, is the bot worse, or has somebody only changed their mind? Write none that proves a past decision, pins a number,
+name, wording or order, repeats the code's own table, or replays one incident a sweep or a general rule covers.
+
 `bun test <file>` runs a unit test file with no server. The whole suite (`bun test conductor`) takes minutes
 and about 5 GB: it is not yours to run (retro #16).
 
 1. **Unit tests**: `conductor/test/tasks/<name>.test.ts`, on scripted worlds. How to write one, the helpers there are and the
    rules: `conductor/test/README.md`; read it first. Cover:
    - the success path (the right sends in order, `result.reason`, deltas);
-   - each failure reason the task can return, asserting the exact `result.reason`;
+   - each failure reason the task can return, by its reason code, not its wording;
    - each streak or limit (the Nth failure fails; a success in between resets it);
    - each wait and retry where the thing never comes, and where it comes once and goes again (robustness R10);
    - for a task timed to the tile or tick: clicks that show after 1, 2 and 3 ticks. It goes on from the tile the state
@@ -354,8 +358,8 @@ and about 5 GB: it is not yours to run (retro #16).
 Pitfalls earlier authors hit, beside those in `conductor/test/README.md`:
 
 - A step that walks then does more work passes `reserveTicks`: without it the walk may take the
-  step's whole budget and the work after it runs the step over (`stuck`, "ran over N ticks"). Pin the
-  arithmetic in a test: `stepBudgetTicks(stepTimeoutMs)` covers the capped walk plus the longest work
+  step's whole budget and the work after it runs the step over (`stuck`, "ran over N ticks"). Test that
+  it fits: `stepBudgetTicks(stepTimeoutMs)` covers the capped walk plus the longest work
   after it (`smithing.test.ts`, "the step budget").
 - Integration tests run in parallel against one engine: choose ground disjoint from every other
   itest (grep their coordinates), use trees or rocks nobody else touches, and wait for respawns
