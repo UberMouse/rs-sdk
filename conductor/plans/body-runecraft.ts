@@ -27,7 +27,7 @@ import { herbloreLaws } from '@conductor/plans/guild-runes-rc';
 import { castLaws } from '@conductor/plans/magic-casts';
 import { GOOD_PICK } from '@conductor/plans/buy-pickaxe';
 import { owned, xpOf } from '@conductor/plans/lib/ironman';
-import { bankAt, one, upTo, walk, wear } from '@conductor/plans/lib/phases';
+import { bankAt, one, roomToUndress, upTo, walk, wear } from '@conductor/plans/lib/phases';
 import bank from '@conductor/tasks/bank';
 import essenceMine from '@conductor/tasks/essence-mine';
 import items from '@conductor/tasks/items';
@@ -221,6 +221,9 @@ export function runecraftPlan({
               }
             : p;
 
+    /** Entrana's monk refuses what is worn. */
+    const stripDue = (v: PlanView) => (lawNext(v) || lawAfoot(v)) && between(v) && refusedWorn(v.state).length > 0;
+
     const plan = definePlan({
         ...def,
         ...(lawsOnly && { deadEnds: { [NO_LAW_TRIP]: outOfLaws } }),
@@ -241,9 +244,18 @@ export function runecraftPlan({
                 name: 'look',
                 when: v => v.bank(LAW) === undefined && between(v) && packLacks(v, TRIP_RUNES),
             }),
+            roomToUndress(
+                'strip-room',
+                v => ({
+                    keep: [PICK, ...v.state.inventory.map(i => i.name).filter(n => / (rune|talisman)$/.test(n))],
+                }),
+                stripDue,
+                {},
+                v => refusedWorn(v.state).length,
+            ),
             phase(items, v => ({ unequip: refusedWorn(v.state).map(i => exactName(i.name).source) }), {
                 name: 'strip',
-                when: v => (lawNext(v) || lawAfoot(v)) && between(v) && refusedWorn(v.state).length > 0,
+                when: stripDue,
             }),
             phase(
                 bank,

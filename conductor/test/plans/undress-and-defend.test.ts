@@ -1,0 +1,55 @@
+// What stopped quest and prep plans for good: taking gear off is refused without a slot for each piece, and a fight against
+// what attacked went on to the next of the name until food and Prayer were gone.
+import { describe, expect, test } from 'bun:test';
+import type { PlanDef } from '../../lib/plan';
+import dkPrep from '../../plans/dk-prep';
+import eadgar from '../../plans/eadgars-ruse';
+import workshop from '../../plans/elemental-workshop';
+import recut from '../../plans/recut-dramen';
+import combat from '../../tasks/combat';
+import { pickTarget } from '../../tasks/combat/targets';
+import { resumed, resumedView } from './resumed';
+
+/** The first step at the bookcase with `rest` beside the tools. */
+const atBook = (rest: Record<string, number>) =>
+    resumed(workshop, {
+        quest: 'elemental_workshop',
+        at: { x: 2714, z: 3482 },
+        worn: ['Rune full helm', 'Rune chainbody', 'Rune platelegs', 'Rune scimitar'],
+        held: { 'Battered book': 1, 'Bronze pickaxe': 1, Hammer: 1, Needle: 1, Thread: 1, Coal: 4, ...rest },
+    });
+
+describe('undressing with a full pack makes the room at a bank first, and only then', () => {
+    const DRAYNOR = { x: 3092, z: 3243 };
+    const ZANARIS = { x: 3190, z: 9560 };
+    const DRESSED = ['Rune scimitar', 'Rune chainbody', 'Rune platelegs'];
+    test.each([
+        ['for the Entrana boat', recut, DRAYNOR, DRESSED, 'strip'],
+        ['the staff in Zanaris', dkPrep, ZANARIS, ['Dramen staff'], 'staff'],
+    ] as [string, PlanDef, { x: number; z: number }, string[], string][])('%s', (_, plan, at, worn, name) => {
+        const pick = (fish: number) =>
+            resumed(plan, { quest: 'ikov', done: ['zanaris'], at, worn, held: { Knife: 1, Swordfish: fish } });
+        expect(pick(27)).toBe(`${name}-room`);
+        expect(pick(24)).toBe(name === 'staff' ? 'strip-staff' : 'strip');
+    });
+
+    test('the blade that cuts the workshop key: fish is eaten, and without any a bank takes the rest', () => {
+        expect(atBook({ Logs: 19 })).toBe('cut-bank');
+        expect(atBook({ Swordfish: 19 })).toBe('cut-room');
+        expect(atBook({ Logs: 9 })).toBe('unwield');
+    });
+});
+
+test.each([
+    ['defend', workshop, 'elemental_workshop', 'Fire elemental', { x: 2719, z: 9878 }],
+    ['troll-defend', eadgar, 'eadgar', 'Mountain Troll', { x: 2890, z: 3675 }],
+] as const)('%s leaves alone what does not attack, a moment after the last hit too', (name, plan, quest, npc, at) => {
+    const target = (attacking: boolean) => {
+        const npcAt = [{ name: npc, x: at.x + 1, z: at.z, attacking, options: ['Attack'] }];
+        const v = resumedView(plan, { quest, at, inCombat: true, held: ['Swordfish'], npcAt });
+        const { params } = plan.phases.find(p => p.name === name)!;
+        return pickTarget(v.state, combat.params.parse(typeof params === 'function' ? params(v) : params)).target?.name;
+    };
+    expect(target(false)).toBeUndefined();
+    expect(target(true)).toBe(npc);
+});
