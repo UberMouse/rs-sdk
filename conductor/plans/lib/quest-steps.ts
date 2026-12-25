@@ -1262,9 +1262,12 @@ export const kitAgain = (list: readonly KitPart[], spec: KitAgainSpec = {}) => {
     };
     /** Too few slots for what is to be fetched now, with something in the pack that the visit puts away. */
     const cramped: Cond = v => {
-        const parts = list.filter(part => due(v, part));
-        if (!parts.length || coinsShort(v)) return false;
-        const slots = parts.reduce((n, p) => n + (stacksNamed(p.item) ? Number(inPack(v, p) === 0) : short(v, p)), 0);
+        // earned coins want a slot of their own
+        const slots = coinsShort(v)
+            ? Number(earn.length > 0 && !banked(v, COINS) && v.inv(COINS) === 0)
+            : list
+                  .filter(part => due(v, part))
+                  .reduce((n, p) => n + (stacksNamed(p.item) ? Number(inPack(v, p) === 0) : short(v, p)), 0);
         const stays = kept(v).map(name => name.toLowerCase());
         return v.free < slots && v.state.inventory.some(i => !stays.includes(i.name.toLowerCase()));
     };

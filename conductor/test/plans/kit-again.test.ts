@@ -165,6 +165,16 @@ describe('kitAgain', () => {
         expect(stuck).toBeUndefined();
         expect(path).toEqual(['kit-from-bank', 'beg', 'buy-gerrant', 'goal']);
     });
+    test('coins to be earned with a full pack: a slot is made for them first', () => {
+        const pack = Array.from({ length: 28 }, () => 'bones');
+        const { stuck } = run(
+            quest({ earn: [item('beg', 'Cup', 'Beg')] }),
+            { [MANUAL]: 1 },
+            pack.with(0, 'tbwt_crafting_manual'),
+            true,
+        );
+        expect(stuck).toBeUndefined();
+    });
     test('the plan’s own coins are kept back from the shops', () => {
         expect(run(quest({ coins: () => 95 }), { ...ALL, [NET]: 0 }).stuck).toContain('plan needs 5 Coins more');
     });
