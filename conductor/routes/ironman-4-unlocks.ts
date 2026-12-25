@@ -158,7 +158,7 @@ export default defineRoute({
         // Part 2's visit, for an account that had not Magic 66 then: a leg passed over is not looked at again in the same run.
         {
             name: 'guild-runes-teleport-late',
-            plan: 'guild-runes-teleport',
+            plan: 'guild-runes-bows',
             onlySaves: true,
             // with what is there: stealing for them could cost more than the casts save
             spends: v => runesCostEmpty(v, TELEPORT_VISIT),

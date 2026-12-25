@@ -80,6 +80,14 @@ export function yewNaturesAffordable(v: PlanView): number {
     while (held < want && coins >= runePrice(NATURE_COST, held)) coins -= runePrice(NATURE_COST, held++);
     return Math.min(want, held);
 }
+/**
+ * The bows' Natures the route cannot do without: from about this many the yews' coins reach knight-coins' target with
+ * nothing left for the knights. Each one short is a bow not alched, 768 coins they earn in its place (some 46 ticks).
+ */
+export const BOW_NATURES = 187;
+/** Of those, how many are neither held nor banked, for the bows still to make. */
+export const bowNaturesShort = (v: PlanView) =>
+    Math.max(0, Math.min(BOW_NATURES, yewNatures(v)) - owned(v, 'Nature rune'));
 /** What a High Alchemy takes without a Staff of fire. */
 const ALCH_FIRES = 5;
 /** Fire runes still short for the bows to make, for an account with no Staff of fire: 0 with one. */

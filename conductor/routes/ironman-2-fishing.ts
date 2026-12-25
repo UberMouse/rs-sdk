@@ -70,7 +70,7 @@ export default defineRoute({
         },
         {
             name: 'guild-runes-teleport',
-            plan: 'guild-runes-teleport',
+            plan: 'guild-runes-bows',
             onlySaves: true,
             // Part 3 begun, none are earned for it: it buys with what there is, as guild-runes-teleport-late (part 4) does.
             coins: v => (v.level('Agility') > 1 ? 0 : runesCostEmpty(v, TELEPORT_VISIT)),

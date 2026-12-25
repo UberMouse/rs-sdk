@@ -111,7 +111,8 @@ const legs: Leg[] = [
     legOf(unlocks, 'magic-to-66'),
     legOf(unlocks, 'magic-to-66-giants'),
     legOf(unlocks, 'magic-to-66-rest'),
-    legOf(fishing, 'guild-runes-teleport'),
+    // no bows are made here: no Nature runes for them
+    legOf(fishing, 'guild-runes-teleport', () => ({ plan: 'guild-runes-teleport' })),
     // 65,000: the dagger's 30,300, the runes, the Mirror shield, and the fees and fares of the first tasks. Not again once the
     // legs after it spend them.
     legOf(unlocks, 'opening-coins', leg => ({
