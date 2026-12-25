@@ -6,6 +6,7 @@ import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, statS
 import { join } from 'node:path';
 import { clientEnv, pairsPrayers } from '../../lib/client-settings';
 import { loadBotEnv, REPO_ROOT, sleep } from '../../lib/env';
+import { isUberBot } from '../../lib/login-turn';
 import { readCmdline } from '../../lib/run-logs';
 import { LoginRefused } from '../../lib/supervise';
 import { clockOfServer, whileTimePasses } from '../../local/clock/stack';
@@ -16,6 +17,10 @@ const POLL_MS = 250;
 const STOP_GRACE_MS = 5_000;
 /** In conductor/runs/<bot>/: the pid of the lite client startLiteClient last spawned. */
 const PID_FILE = 'lite-client.pid';
+/** In conductor/runs/<bot>/: what the client says of its line to the game (LineFile, lite/runner.ts); none while it never broke. */
+const LINE_FILE = 'lite-client.line.json';
+/** A line file older than this is of a client that no longer writes it: it does so every second while the line is gone. */
+const LINE_FRESH_MS = 5_000;
 /** In conductor/runs/<bot>/: its output. */
 const LOG_FILE = 'lite-client.log';
 /** What earlier clients of the bot wrote, the last OLD_LOGS of them: a lost line or a refused login says why only there. */
@@ -75,6 +80,32 @@ export function liteClientState(botName: string): 'running' | 'gone' | 'none' {
     return isRunner(Number(readFileSync(pidFile, 'utf8').trim()), botName) ? 'running' : 'gone';
 }
 
+/** What a lite client writes of its line to the game (`LineFile`, server/webclient/src/lite/line.ts). */
+interface ClientLine {
+    away: boolean;
+    logins: number;
+    refused?: number;
+}
+/** That of the client startLiteClient last spawned; `away` holds only while it writes on. */
+export function clientLine(botName: string, now = Date.now()): ClientLine {
+    try {
+        const line = JSON.parse(
+            readFileSync(join(REPO_ROOT, 'conductor/runs', botName, LINE_FILE), 'utf8'),
+        ) as ClientLine & { at: number };
+        return { ...line, away: line.away && now - line.at < LINE_FRESH_MS };
+    } catch {
+        return { away: false, logins: 0 };
+    }
+}
+
+/** The code the client's own login after a broken line was refused with, once: the file is gone then. */
+export function takeRefusal(botName: string): number | null {
+    const { refused } = clientLine(botName);
+    if (refused === undefined) return null;
+    rmSync(join(REPO_ROOT, 'conductor/runs', botName, LINE_FILE), { force: true });
+    return refused;
+}
+
 /** Whether the bot's client pairs prayer clicks, which no state says: known only of one started here that still runs. */
 export function clientPairsPrayers(botName: string): boolean | undefined {
     const log = join(REPO_ROOT, 'conductor/runs', botName, LOG_FILE);
@@ -131,6 +162,8 @@ export async function startLiteClient(
     const log = join(runDir, LOG_FILE);
     keepLastLog(runDir);
     const fd = openSync(log, 'w');
+    const lineFile = join(runDir, LINE_FILE);
+    rmSync(lineFile, { force: true });
     // On a fast stack (`up.sh --fast`) the same client runs on the stack's clock.
     const { server, raw } = loadBotEnv(botName);
     const clock = clockOfServer(server);
@@ -141,7 +174,11 @@ export async function startLiteClient(
     ].flatMap(file => ['--preload', join(REPO_ROOT, file)]);
     const proc = spawn(process.execPath, [...preload, 'src/lite/runner.ts', botName], {
         cwd: join(REPO_ROOT, 'server/webclient'),
-        env: { ...clientEnv(process.env, raw), ...(clock && { FAST_CLOCK: clock, CLOCK_ROLE: 'client' }) },
+        env: {
+            ...clientEnv(process.env, raw, isUberBot(botName)),
+            LITE_LINE_FILE: lineFile,
+            ...(clock && { FAST_CLOCK: clock, CLOCK_ROLE: 'client' }),
+        },
         stdio: ['ignore', fd, fd],
         detached: !attached,
     });

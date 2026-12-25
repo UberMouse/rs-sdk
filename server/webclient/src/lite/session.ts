@@ -18,7 +18,7 @@ import './dom-shim.js';
 import { loginJitterMs } from './LoginBackoff.js';
 
 import { invalidateCache, loadCache } from './cache.js';
-import { CLIENT_VERSION, GameConnection, LoginError, OutdatedClientError } from './net/GameConnection.js';
+import { CLIENT_VERSION, GameConnection, LoginError, OutdatedClientError, type ConnectOptions } from './net/GameConnection.js';
 import { LiteClient, type PublishAt } from './LiteClient.js';
 import { LocIndex } from './world/LocIndex.js';
 import { Wake } from './wake.js';
@@ -95,6 +95,8 @@ export interface LiteSession {
     client: LiteClient;
     stop(): void;
     stopped: Promise<SessionEnd>;
+    /** A new login of the same player with what this one loaded, for a line that broke (line.ts). This session is left as it is. */
+    again(how: Pick<ConnectOptions, 'beforeLogin' | 'signal'>): Promise<LiteSession>;
 }
 
 /** The server's game revision from /api/version, or null if it doesn't say (older server, network). */
@@ -165,6 +167,26 @@ export async function startSession(opts: SessionOptions): Promise<LiteSession> {
         connection = await connect();
     }
 
+    const again = async (how: Pick<ConnectOptions, 'beforeLogin' | 'signal'>): Promise<LiteSession> =>
+        play(
+            await GameConnection.connect({
+                host: opts.host,
+                secured,
+                username: opts.username,
+                password: opts.password,
+                checksums,
+                onLogin: opts.onLogin,
+                ...how
+            }),
+            locIndex,
+            opts,
+            again
+        );
+    return play(connection, locIndex, opts, again);
+}
+
+/** The packet loop on a connection that is logged in. */
+function play(connection: GameConnection, locIndex: LocIndex, opts: SessionOptions, again: LiteSession['again']): LiteSession {
     const client = new LiteClient({
         connection,
         locIndex,
@@ -200,7 +222,9 @@ export async function startSession(opts: SessionOptions): Promise<LiteSession> {
                 break;
             }
             if (!client.isInGame()) {
-                end = { reason: 'disconnected' };
+                // what came before the line closed can hold the server's LOGOUT: that player is out, and is not logged in again
+                await client.pumpPackets().catch(() => {});
+                end = { reason: client.isLoggedOut() ? 'logged-out' : 'disconnected' };
                 break;
             }
 
@@ -262,6 +286,7 @@ export async function startSession(opts: SessionOptions): Promise<LiteSession> {
             running = false;
             connection.close();
         },
-        stopped
+        stopped,
+        again
     };
 }

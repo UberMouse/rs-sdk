@@ -13,6 +13,7 @@ import {
     type LoginFiles,
     logInInTurn,
     loginFiles,
+    noteLogin,
     takeTurn,
     turnWait,
     whatHolds,
@@ -276,4 +277,10 @@ test('one file for a server however it is spelled, not in the cache; what an old
     expect(existsSync(old)).toBe(false);
     writeFileSync(old, JSON.stringify({ logins: [100_000_000_000_000] }));
     expect(takeTurn(both, 'UberBot2', GATE, 100_000_000_001_000)).toEqual({ waitMs: 29_000 });
+});
+
+test('a login a client made by itself counts for the turn of the next UberBot', () => {
+    const f = files();
+    noteLogin(f, 100_000);
+    expect(takeTurn(f, 'UberBot1', 'gw', 110_000)).toEqual({ waitMs: 20_000 });
 });

@@ -56,6 +56,11 @@ export default class ClientStream {
         return this.wsin.available;
     }
 
+    /** rs-sdk: the bytes that ever came, read or not. */
+    get received(): number {
+        return this.wsin.received;
+    }
+
     /**
      * rs-sdk: the websocket message last read from has been read to its end. The engine sends a tick's
      * output (World.processClientsOut) as one message, so after PLAYER_INFO this is the end of the tick.
@@ -224,6 +229,7 @@ class WebSocketReader {
     private rejectRead: (() => void) | null = null;
     private closed: boolean = false;
     private total: number = 0;
+    received: number = 0;
     onData: (() => void) | null = null;
 
     constructor(socket: WebSocket, timeoutMs: number) {
@@ -251,6 +257,7 @@ class WebSocketReader {
         const event: WebSocketEvent = new WebSocketEvent(new Uint8Array(e.data));
 
         this.total += event.available;
+        this.received += event.available;
 
         if (this.callback) {
             const cb = this.callback;

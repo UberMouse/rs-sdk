@@ -45,6 +45,8 @@ interface Script {
     /** Throws while the client cannot start. */
     startClient?(now: number): void;
     codeChanged?(at: number, now: number): boolean;
+    /** Whether the client says that it is logging in again by itself. */
+    takingUp?(now: number): boolean;
     /** Whether a logout takes (default: yes). */
     logOut?(now: number, w: World): boolean;
     stopAt?: number;
@@ -67,6 +69,7 @@ async function run(s: Script) {
     const clients: number[] = [];
     const pings: string[] = [];
     const kept: string[] = [];
+    const stops: number[] = [];
     let live: { until: number; finish(e: RunEnd): void; end: RunEnd } | null = null;
     const settle = async () => {
         if (live && now >= live.until) {
@@ -94,6 +97,7 @@ async function run(s: Script) {
                 w.out = s.logOut?.(now, w) ?? true;
                 return w.out;
             },
+            takingUp: () => s.takingUp?.(now) ?? false,
             startClient: async () => {
                 s.startClient?.(now);
                 clients.push(now);
@@ -112,6 +116,7 @@ async function run(s: Script) {
                 return {
                     done,
                     stop: () => {
+                        stops.push(now);
                         if (live) live.finish(s.killed ?? end('killed'));
                         live = null;
                     },
@@ -124,7 +129,7 @@ async function run(s: Script) {
         },
         { hangMs: 20_000 },
     );
-    return { how, starts, clients, pings, now, logouts, kept, out: w.out };
+    return { how, starts, stops, clients, pings, now, logouts, kept, out: w.out };
 }
 
 const MIN = 60_000;
@@ -143,6 +148,20 @@ const triesUntil = async (back: number, error: () => Error) => {
     return tries;
 };
 const gaps = (at: number[]) => at.slice(1).map((t, i) => t - at[i]!);
+
+/** A client whose line falls silent at 10 s, says so 3 s later, and is back `ms` after it fell. */
+const away = (ms: number) => {
+    const [silent, back] = [10_000, 10_000 + ms];
+    return run({
+        runs: [
+            { ms: Infinity, end: end(null) },
+            { ms: 0, end: end('complete') },
+        ],
+        stopAt: ms < 20_000 ? 60_000 : undefined,
+        takingUp: now => now >= silent + 3_000 && now < back,
+        status: now => ({ ...FINE, stateAge: now >= silent && now < back ? now - silent : 100 }),
+    });
+};
 
 /** A route whose client is not in the game from `from`, for `ms`; a new client ends the trouble. */
 const troubled = (from: number, ms: number) =>
@@ -290,6 +309,18 @@ describe('supervise', () => {
     test('a route waits for its gateway past the look that would replace a silent client, and ends before a stall', () => {
         expect(GATEWAY_WAIT_MS).toBeGreaterThan(HANG_MS + POLL_MS + END_WAIT_MS);
         expect(GATEWAY_WAIT_MS).toBeLessThan(TICK_STALL_MS);
+    });
+
+    test('a client that logs in again by itself is left to it; a route it keeps waiting is stopped before its engine calls it a stall', async () => {
+        const short = await away(15_000);
+        expect(short.clients).toEqual([]);
+        expect(short.starts).toEqual([0]);
+        const long = await away(MIN);
+        expect(long.clients).toEqual([]);
+        expect(long.pings[0]).toContain('starting the route again once it is back');
+        expect(long.stops[0]! - 10_000).toBeLessThan(TICK_STALL_MS);
+        expect(long.starts[1]).toBeGreaterThanOrEqual(10_000 + MIN);
+        expect(long.starts[1]).toBeLessThanOrEqual(10_000 + MIN + 2 * POLL_MS);
     });
 
     test('a client that does not connect is tried again, said once in SAY_AGAIN_MS', async () => {

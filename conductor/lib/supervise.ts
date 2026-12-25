@@ -53,6 +53,8 @@ interface SuperviseDeps {
     status(): Promise<BotStatus | null>;
     /** The client this machine started for the bot: running, not running, or none was ever started from here. */
     client(): 'running' | 'gone' | 'none';
+    /** Its line to the game broke and it is logging in again by itself (server/webclient/src/lite/line.ts). */
+    takingUp(): boolean;
     /**
      * Stops the bot's client, if one started from here runs, and starts another; throws when it does not connect,
      * LoginRefused unless the server could not even be asked.
@@ -166,6 +168,11 @@ export const END_WAIT_MS = 3_000;
  * stall (TICK_STALL_MS), which would blame the leg for it.
  */
 export const GATEWAY_WAIT_MS = 25_000;
+/**
+ * How long a route waits for a client that is logging in again by itself. It says so after 3 s of silence (lite/line.ts), and
+ * END_WAIT_MS more pass here before the route is stopped: together less than the engine's stall.
+ */
+export const TAKE_UP_WAIT_MS = 20_000;
 /** The longest pause between two tries at it: doubled each time from 1 s on, the last try in that wait would be after 15 s. */
 export const GATEWAY_RETRY_MS = 2_000;
 /** A route told to stop with a client to act with: longer than run-task.ts's kill epilogue and its wall. */
@@ -196,7 +203,7 @@ export async function supervise(
     let wellAt = 0;
     let unansweredAt = Number.NEGATIVE_INFINITY;
     /** Our client still runs and the gateway only just answers again: it tries that every 3 s (server/webclient lite/runner.ts). */
-    const comingBack = () => d.client() === 'running' && d.now() - unansweredAt < IN_GAME_WAIT_MS;
+    const comingBack = () => d.client() === 'running' && (d.takingUp() || d.now() - unansweredAt < IN_GAME_WAIT_MS);
     /** Why the client cannot be driven now, or null. A gateway that does not answer says nothing against it. */
     const lookAtClient = async (): Promise<string | null> => {
         const mine = d.client();
@@ -205,6 +212,7 @@ export async function supervise(
         // another client than the one that exited may have the bot: then its states are fresh
         if (mine === 'gone' && !(s?.inGame && s.stateAge !== null && s.stateAge < FRESH_MS))
             return 'the client has exited';
+        if (mine === 'running' && d.takingUp()) return 'the line to the game is gone';
         if (!s) return null;
         if (!s.inGame) return mine === 'none' ? 'no client is in the game' : 'the client is not in the game';
         if (s.stateAge !== null && s.stateAge > o.hangMs)
@@ -427,7 +435,10 @@ export async function supervise(
             await pause(poll, ended);
             if (ended()) break;
             trouble = d.stopped() ? 'told to stop' : await clientTrouble();
-            if (!trouble || (!d.stopped() && comingBack())) continue;
+            // a client that logs in by itself is quicker than a new one, and the route goes on with it; it stops here before its
+            // engine calls the silence a stall and blames the leg
+            const itsOwn = d.takingUp() && d.now() - wellAt >= TAKE_UP_WAIT_MS;
+            if (!trouble || (!d.stopped() && comingBack() && !itsOwn)) continue;
             if (!d.stopped()) {
                 await pause(END_WAIT_MS, ended);
                 // it ended by itself: its RESULT says why
@@ -438,7 +449,7 @@ export async function supervise(
                 // over meanwhile: a login's first state can come after the first look
                 trouble = await clientTrouble();
                 if (!trouble) continue;
-                d.ping(`${trouble}: starting both again`);
+                d.ping(`${trouble}: starting ${d.takingUp() ? 'the route again once it is back' : 'both again'}`);
             }
             run.stop(d.stopped() ? STOP_GRACE_MS : TROUBLE_GRACE_MS);
             await run.done;

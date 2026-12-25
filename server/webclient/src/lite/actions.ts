@@ -420,6 +420,9 @@ export function searchGE(c: LiteClient, query: string): boolean {
     return true;
 }
 
+/** The logout tab's button (server/content/pack/interface.pack `logout:try_logout`). */
+const LOGOUT_COMPONENT = 2458;
+
 export function clickComponent(c: LiteClient, componentId: number): boolean {
     if (!c.isInGame()) {
         return false;
@@ -431,6 +434,9 @@ export function clickComponent(c: LiteClient, componentId: number): boolean {
         c.out.pjstr(selected.query);
         c.out.p2(selected.item);
         return true;
+    }
+    if (componentId === LOGOUT_COMPONENT) {
+        c.logoutPresses++;
     }
     c.writeOpcode(ClientProt.IF_BUTTON);
     c.out.p2(componentId);

@@ -1,0 +1,142 @@
+// The line to the game breaks and the client takes it up again by itself, with a new login on the same process and the same
+// gateway connection: the player stands in the world with nobody at the controls until then. The server hands him to a new
+// login at once, whether it has noticed the old line or not (engine World.ts processLogins, "Taking over existing session").
+//
+// A line that closes says so. One that falls silent does not, and a healthy one pauses too: of 414,000 ticks of the public
+// server (2026-12-23 to 25) 43 came more than 3.2 s late, the latest 5.4 s, and all of those lines went on by themselves. So
+// after PROBE_AFTER_MS a second connection is made ready, and it logs in only at SILENT_MS, if the old one has still said
+// nothing. It needs the server's answer first: a server that stands still is not asked for a login.
+
+/** Silent this long, a second connection is made ready. */
+export const PROBE_AFTER_MS = 3_000;
+/** Silent this long, that one logs in: past the longest pause seen on a line that went on. */
+export const SILENT_MS = 6_000;
+/** It has the server's word for at least this long then: a line that only stood for a moment comes back in that time. */
+export const READY_MS = 1_000;
+/** How long one try at a connection may take, and the server's answer to a login. */
+export const TRY_MS = 3_000;
+export const ANSWER_MS = 5_000;
+/** The pause between two tries that were no logins. */
+export const AGAIN_MS = 500;
+/**
+ * The same after UNANSWERED tries that the server took and said nothing to. It counts them once it goes on, 30 a minute from one
+ * address, over all bots here (engine World.ts rateLimitAddressLogin).
+ */
+export const LATER_MS = 4_000;
+const UNANSWERED = 3;
+/** The server logs a player with no line out after 500 ticks (World.ts TIMEOUT_NO_CONNECTION): after that nothing hurries. */
+export const GIVE_UP_MS = 200_000;
+/** The server refuses a login that takes the player over within 10 s of the last one (LoginServer.ts TAKEOVER_MIN_MS). */
+export const LOGIN_GAP_MS = 10_500;
+/** The logins of one process in WINDOW_MS after which it leaves the rest to its supervisor, which counts them (lib/supervise.ts). */
+export const MOST_LOGINS = 3;
+export const WINDOW_MS = 10 * 60_000;
+/** A second login in WINDOW_MS is only made if the one before held this long. */
+export const HELD_MS = 60_000;
+/** A process that did not get to run has not listened either: no look counts for more than this. */
+const MOST_A_LOOK_MS = 100;
+
+/** What LITE_LINE_FILE holds, for conductor/tools/lib/client.ts. */
+export interface LineFile {
+    at: number;
+    /** The line to the game is gone and this process is taking it up again. */
+    away: boolean;
+    /** The logins it made for that, over its life. */
+    logins: number;
+    /** The server's code where it refused one: the process ends. */
+    refused?: number;
+}
+
+/** How long nothing has come, in time this process ran. Looked at every frame. */
+export class Silence {
+    private received = -1;
+    private ms = 0;
+    private at: number;
+
+    constructor(private readonly now: () => number = () => performance.now()) {
+        this.at = now();
+    }
+
+    /** `received`: the bytes that ever came (ClientStream). One more ends the silence. */
+    look(received: number): number {
+        const t = this.now();
+        this.ms = received === this.received ? this.ms + Math.min(t - this.at, MOST_A_LOOK_MS) : 0;
+        this.received = received;
+        this.at = t;
+        return this.ms;
+    }
+}
+
+/** The logins this process has sent, the first one its start. */
+export class Logins {
+    private readonly again: number[] = [];
+
+    constructor(private last: number) {}
+
+    get count(): number {
+        return this.again.length;
+    }
+
+    sent(at: number): void {
+        this.again.push(at);
+        this.last = at;
+    }
+
+    /** How long the next one waits after a line that broke at `brokeAt`; null where it is the supervisor's to make. */
+    wait(brokeAt: number, now: number): number | null {
+        const recent = this.again.filter(at => now - at < WINDOW_MS).length;
+        if (recent >= MOST_LOGINS || (recent > 0 && brokeAt - this.last < HELD_MS)) return null;
+        return Math.max(0, this.last + LOGIN_GAP_MS - now);
+    }
+}
+
+export interface LineDeps<S> {
+    now(): number;
+    sleep(ms: number): Promise<void>;
+    /** How long the old line has been silent; Infinity once it is closed. */
+    silentMs(): number;
+    stopped(): boolean;
+    /**
+     * Connects, asks the server for a login, and sends it once `go` says so, or throws. Whatever it has open is closed when `signal`
+     * aborts.
+     */
+    open(go: () => Promise<boolean>, signal: AbortSignal): Promise<S>;
+    /** A refusal of the server's: no new try mends it here. */
+    refused(e: unknown): boolean;
+}
+
+/** `S`, a new login; `spoke`: the old line goes on; `leave`: neither, and no more is tried here. Throws a refusal. */
+export async function takeUp<S>(d: LineDeps<S>, logins: Logins, brokeAt: number): Promise<S | 'spoke' | 'leave'> {
+    const spoke = () => d.silentMs() < PROBE_AFTER_MS;
+    let unanswered = 0;
+    while (!d.stopped()) {
+        if (spoke()) return 'spoke';
+        if (d.now() - brokeAt > GIVE_UP_MS || logins.wait(brokeAt, d.now()) === null) return 'leave';
+        const abort = new AbortController();
+        let timer = setTimeout(() => abort.abort(), TRY_MS);
+        const go = async () => {
+            clearTimeout(timer);
+            const ready = d.now();
+            for (;;) {
+                if (d.stopped() || spoke()) return false;
+                const silent = d.silentMs();
+                const sure = silent === Infinity || (silent >= SILENT_MS && d.now() - ready >= READY_MS);
+                if (sure && logins.wait(brokeAt, d.now()) === 0) break;
+                await d.sleep(20);
+            }
+            logins.sent(d.now());
+            timer = setTimeout(() => abort.abort(), ANSWER_MS);
+            return true;
+        };
+        try {
+            return await d.open(go, abort.signal);
+        } catch (e) {
+            if (d.refused(e)) throw e;
+            if (abort.signal.aborted) unanswered++;
+        } finally {
+            clearTimeout(timer);
+        }
+        if (!d.stopped() && !spoke()) await d.sleep(unanswered < UNANSWERED ? AGAIN_MS : LATER_MS);
+    }
+    return 'leave';
+}

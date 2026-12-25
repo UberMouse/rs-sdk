@@ -489,6 +489,10 @@ export function dispatch(c: LiteClient, opcode: number, buf: Packet, psize: numb
             }
             return;
         }
+        case ServerProt.UPDATE_REBOOT_TIMER: {
+            c.rebootSoon = buf.g2() > 0;
+            return;
+        }
         case ServerProt.LOGOUT: {
             c.markLoggedOut();
             return;

@@ -44,14 +44,22 @@ import { createInterface } from 'node:readline';
 import { isLocalServer } from '../../sdk/runner';
 import { deathsPath, markLooked } from '../lib/deaths';
 import { gatewayStatus, loadBotEnvOrFail, REPO_ROOT, sleep } from '../lib/env';
-import { endsForGood, logInInTurn, loginFiles } from '../lib/login-turn';
+import { endsForGood, logInInTurn, loginFiles, noteLogin } from '../lib/login-turn';
 import { reloadFile, ROUTE_CODE_DIRS, routeFailuresPath, runsDir } from '../lib/run-dirs';
 import { pidAlive, readCmdline } from '../lib/run-logs';
-import { type BotStatus, HANG_MS, routeOutput, type Run, supervise, withoutLooked } from '../lib/supervise';
+import {
+    type BotStatus,
+    HANG_MS,
+    LoginRefused,
+    routeOutput,
+    type Run,
+    supervise,
+    withoutLooked,
+} from '../lib/supervise';
 import { errMessage, fail, parseCli } from '../lib/util';
 import { NOT_URGENT, WakeQueue } from '../lib/wake';
 import { whileTimePasses } from '../local/clock/stack';
-import { liteClientState, startLiteClient, stopLiteClient } from './lib/client';
+import { clientLine, liteClientState, startLiteClient, stopLiteClient, takeRefusal } from './lib/client';
 import { claimWakeTarget, inbox, readOwed, wake, wakeOwner, Waker, wakeTarget, writeOwed } from './lib/wake';
 
 const usage =
@@ -208,9 +216,32 @@ const codeChanged = (at: number): boolean =>
               }),
           ));
 
+/** The logins the running client made by itself after its line broke, as far as they are said and noted. */
+let itsLogins = 0;
+function takingUp(): boolean {
+    const { away, logins } = clientLine(bot!);
+    if (logins > itsLogins) {
+        log(`the line to the game broke, and the client logged in again by itself (${logins} since it started)`);
+        if (!isLocalServer(env.server)) {
+            try {
+                noteLogin(loginFiles(env.server), Date.now());
+            } catch (e) {
+                note(`that login is not noted for the UberBots: ${errMessage(e)}`);
+            }
+        }
+    }
+    itsLogins = logins;
+    return away;
+}
+
 async function startClient(): Promise<void> {
     await stopLiteClient(bot!);
-    const start = async () => void (await startLiteClient(bot!));
+    const start = async () => {
+        // the last client ended on a login of its own that was refused: that is the answer to this one, and counted like it
+        const refused = takeRefusal(bot!);
+        if (refused !== null) throw new LoginRefused(`the client's own login was refused (${refused})`, refused);
+        await startLiteClient(bot!);
+    };
     if (isLocalServer(env.server)) return start();
     await logInInTurn({
         files: loginFiles(env.server),
@@ -236,6 +267,7 @@ const how = await supervise(
         sleep,
         status,
         client: () => liteClientState(bot!),
+        takingUp,
         startClient,
         // a fast stack stands still while no run is on
         logOut: () =>

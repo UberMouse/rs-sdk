@@ -178,6 +178,9 @@ const tryText = (t: Try): string =>
     `${t.bot} began to log in at ${new Date(t.at).toISOString()} and nothing says how that ended, so ${ALLOW}, or it is in the game`;
 const unreadable = (e: unknown): string => `the logins on file are not to be had: ${errMessage(e)}; ${ALLOW}`;
 
+/** A client has logged itself in again after its line broke: that one waited for no turn, and counts for the others all the same. */
+export const noteLogin = (files: LoginFiles, now: number): void => change(files, MOMENT_MS, file => note(file, now));
+
 export interface LoginDeps {
     files: LoginFiles;
     bot: string;
