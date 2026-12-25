@@ -125,6 +125,21 @@ describe('a phase that ends done in a fight', () => {
         expect(r.runs[1]!.result.reason).not.toContain('under attack');
     });
 
+    test('a teleport is not cast again for the hit that landed with the bot, wherever it has moved to since', async () => {
+        const cast = defineTask({ ...work, name: 'teleport', startInCombat: () => true });
+        // As Slayer's: wanted while attacked, but at the landing spot itself. It lands there on tick 2 and has moved on by tick 6.
+        const leave = phase(cast, {}, { name: 'leave', when: v => v.x !== AT.x && !!v.state.player?.combat.inCombat });
+        const timeline = fight().map((s, i) => {
+            const x = i < 2 ? AT.x + 40 : i < 6 ? AT.x : AT.x - 5;
+            return world(s)
+                .player({ at: { x, z: AT.z }, inCombat: i <= 40 })
+                .build();
+        });
+        const r = await play(plan(leave), timeline);
+        expect(r.runs.map(x => x.phase)).toEqual(['leave']);
+        expect(r.runs[0]!.result.reason).toContain(WAITED);
+    });
+
     test('is waited out before a prayer, which leaves the fight as it is', async () => {
         const next = phase(prayerTask, { off: ['Protect from Melee'] }, once('prayer'));
         expect(await first(plan(phase(work, {}, once('work')), next))).toContain(WAITED);

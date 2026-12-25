@@ -61,7 +61,7 @@ function viewAfter(run: PlanRun, phase: Phase, ended: EndedRun, v: PlanView, s: 
  * - the plan is over, no phase applies or the next cannot start: under attack its task must say it can, else a walk or teleport may too;
  * - the next phase only walks or teleports away and the bot, above the eat line, fights nothing but its own target
  *   (not with that phase's `atOnce`; nor after a run that cast spells: `castSpells`; nor with a bow that has nothing left to shoot: `emptyBow`);
- * - the next phase walks to where the bot stands already;
+ * - the next phase walks to where the bot stands already, or is the teleport that has just landed (the last hit lands with the bot);
  * - a predicate throws: the selection after the wait reports it.
  */
 export function fightGoesOn(
@@ -79,6 +79,7 @@ export function fightGoesOn(
         const next = def.phases.find(p => p.name !== skip && (!p.when || p.when(after)) && !p.until?.(after));
         if (!next || needsSlot(next, after)) return false;
         const { task } = next;
+        if (next === phase && task.name === 'teleport') return false;
         const atOnce = next.atOnce?.(after) === true;
         if (PASSES_ON.has(task.name) && !atOnce) return false;
         const winning = onlyOwnFight(s) && !lowForAttackers(s) && !castSpells(run, phase, s, v) && !emptyBow(s);
