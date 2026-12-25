@@ -14,6 +14,7 @@ import {
     SIGNAL_EPILOGUE_TICKS,
     EPILOGUE_TICKS,
 } from '../../lib/epilogue';
+import { COMBAT_FLAG_TICKS } from '../../lib/combat-flag';
 import { LOGOUT_COMBAT_TICKS, LOGOUT_COMPONENT } from '../../lib/epilogue/logout';
 import { MAX_FLEE_LEGS } from '../../lib/epilogue/keep-alive';
 import { safeSpotTracker } from '../../lib/epilogue/safe-spot';
@@ -125,6 +126,42 @@ describe('leaving a bot', () => {
         const { epilogue, presses } = await leaveRun(rat(calm()).series(20), { hunters: hostile });
         expect(epilogue?.ended).toBe('logged out');
         expect(presses).toBe(1);
+    });
+
+    /** The Dagannoth mother (Horror from the Deep, 2026-12-25): she hunts nobody, and stands off between her volleys. */
+    const mother = (w: World, npc: Parameters<World['npc']>[3] = {}) =>
+        w.npc('Dagannoth mother', AT.x + 3, AT.z, { index: 7, options: ['Attack'], attacking: true, ...npc });
+
+    const why = (w: World) => exposedBy(w.build(), [], peaceful);
+
+    test('a foe that still faces the bot out of reach, the last hit long past: logged out', async () => {
+        const between = mother(
+            calm()
+                .tick(LOGOUT_COMBAT_TICKS + 5)
+                .player({ inCombat: true, lastDamageTick: 0 }),
+        );
+        const { epilogue } = await leaveRun(between.series(20), { hunters: peaceful });
+        expect(epilogue?.ended).toBe('logged out');
+    });
+
+    test('one the bot has hurt, or that may have hit it lately, is still after it; one only talked to is not', () => {
+        const hitAgo = (ticks: number) =>
+            mother(
+                calm()
+                    .tick(100)
+                    .player({ lastDamageTick: 100 - ticks }),
+            );
+        expect(why(mother(calm(), { healthPercent: 68 }))).toContain('still after the bot');
+        expect(why(hitAgo(COMBAT_FLAG_TICKS))).toContain('still after the bot');
+        expect(why(hitAgo(COMBAT_FLAG_TICKS + 1))).toBeNull();
+        expect(why(mother(calm()))).toBeNull();
+    });
+
+    test('a hurt foe that faces the bot no more or another player, is dead, or is the target of its own fight is no reason', () => {
+        expect(why(mother(calm(), { healthPercent: 68, attacking: false }))).toBeNull();
+        expect(why(mother(calm(), { healthPercent: 0 }))).toBeNull();
+        expect(why(mother(calm().player({ inCombat: true }), { healthPercent: 68 }).fighting(7))).toBeNull();
+        expect(why(mother(calm(), { healthPercent: 68 }).otherPlayer('Zezima', 1))).toBeNull();
     });
 
     test('a refused logout is pressed again until it takes', async () => {

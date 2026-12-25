@@ -1,11 +1,14 @@
 // Why a bot with nothing driving it may not be left where it stands: in the Wilderness, within reach of an NPC that
-// would attack it, or near where something attacked it uninvited during the run. The end-of-run epilogue
-// (lib/epilogue.ts) logs such a bot out. Aggression is the server content's own: an NPC whose `huntmode` is a hunt
-// for players (the .hunt and .npc configs; `check_nottoostrong=outside_wilderness` spares a player of more than twice
-// its level).
-import type { BotWorldState } from '../../sdk/types';
+// would attack it, with a foe still after it, or near where something attacked it uninvited during the run. The
+// end-of-run epilogue (lib/epilogue.ts) logs such a bot out. Aggression is the server content's own: an NPC whose
+// `huntmode` is a hunt for players (the .hunt and .npc configs; `check_nottoostrong=outside_wilderness` spares a player
+// of more than twice its level).
+import type { BotWorldState, NearbyNpc } from '../../sdk/types';
 import { first, readConfigs } from '../../wiki/world/sources/configs';
 import { readPack } from '../../wiki/world/sources/packs';
+import { COMBAT_FLAG_TICKS } from './combat-flag';
+import { inFight } from './interrupts';
+import { attackable, facesListedPlayer, facingPlayer } from './threat';
 import { wildernessLevel } from './wilderness';
 
 /** Tiles a tick a run covers: a position that moved further was put there (a teleport, a ladder, a ride). */
@@ -132,6 +135,20 @@ export function attackWatch(hunters: () => Hunters = contentHunters) {
     };
 }
 
+/**
+ * A living foe that still faces the bot while no fight shows (`inFight`): between two of its hits, and further off than
+ * an attacker is looked for. Whoever began that fight, it goes on. While one shows, the epilogue may finish it. An NPC
+ * only talked to faces the bot as well: the foe has a health bar, which a hit on it leaves up, or the bot was hit lately.
+ */
+function stillAfter(s: BotWorldState): NearbyNpc | undefined {
+    if (inFight(s)) return undefined;
+    const at = s.player?.combat.lastDamageTick ?? -1;
+    const hit = at >= 0 && s.tick - at <= COMBAT_FLAG_TICKS;
+    return facingPlayer(s).find(
+        n => attackable(n) && !facesListedPlayer(s, n) && (n.healthPercent === null ? hit : n.healthPercent > 0),
+    );
+}
+
 /** Why the bot cannot be left standing here with nothing driving it; null when nothing says it cannot. */
 export function exposedBy(
     s: BotWorldState,
@@ -148,6 +165,8 @@ export function exposedBy(
         if (!h || (h.spares && p.combatLevel > 2 * n.combatLevel) || n.distance > h.reach) continue;
         return `${n.name} (level ${n.combatLevel}) ${n.distance} tiles away attacks on sight`;
     }
+    const foe = stillAfter(s);
+    if (foe) return `${foe.name} (level ${foe.combatLevel}) ${foe.distance} tiles away is still after the bot`;
     const near = attacks.find(
         a => a.level === p.level && Math.max(Math.abs(a.x - p.worldX), Math.abs(a.z - p.worldZ)) <= ATTACK_MEMORY_TILES,
     );
