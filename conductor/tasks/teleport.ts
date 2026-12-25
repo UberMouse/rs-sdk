@@ -73,7 +73,8 @@ export default defineTask({
     // Casting out beats resting in place or failing in the low-HP guard with nothing to eat.
     keepGoingWithoutFood: () => true,
     failsToPlan: params => params.escape,
-    allowWilderness: params => params.escape,
+    // The cast leads out: a player's attack must not end it.
+    allowWilderness: params => params.escape && 'leaves',
 
     preflight(ctx) {
         const spell = spellOf(ctx);

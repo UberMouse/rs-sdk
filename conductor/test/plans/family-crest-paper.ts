@@ -16,6 +16,7 @@ import {
     eachLost,
     filledWith,
     keptThings,
+    killed,
     lean,
     gain,
     hand,
@@ -37,6 +38,7 @@ import {
     take,
     type Tile,
     unnamed,
+    viewAt,
 } from './paper-quest';
 
 export interface Bits {
@@ -485,6 +487,24 @@ export const thingSweep = (name: string, o: Partial<Bits>) =>
 
 const troutBanked = (left: number) => play(quest, { ...fresh(), larder: 'trout', left });
 const spent = (w: W, points: number) => ({ ...restarted(quest, w), points });
+const RUNES_LEFT = {
+    none: [],
+    few: ['deathrune:8', 'airrune:67', 'waterrune:11', 'earthrune:12', 'firerune:15'],
+    enough: ['deathrune:12', 'airrune:39', 'waterrune:9', 'earthrune:12', 'firerune:15'],
+};
+/** A bank without a rune, and with no coins but those that lie in it. */
+const poorer =
+    (act: Act<Bits>): Act<Bits> =>
+    (w, p) => {
+        const { withdraw } = p as { withdraw: { item?: unknown }[] };
+        const lies = (item: unknown) => [...w.bank, ...w.pack].some(e => display(e) === item);
+        const none = (item: unknown) => typeof item === 'string' && (item in RUNES || item === 'Coins') && !lies(item);
+        act(w, { ...p, withdraw: withdraw.filter(x => !none(x.item) && !(String(x.item) in RUNES)) });
+    };
+const noRunesBanked: PaperQuest<Bits> = {
+    ...quest,
+    acts: { ...quest.acts, kit: poorer(quest.acts.kit!), food: poorer(quest.acts.food!) },
+};
 /** The bank runs dry, the Prayer points are gone, or a step in the den is refused. */
 export const leanSweep = () =>
     describe('family-crest with little left', () => {
@@ -502,20 +522,47 @@ export const leanSweep = () =>
         test('no Prayer point left', () => {
             expect(stuck(w => [spent(w, 0), spent(w, 5), { ...spent(w, 0), larder: 'trout', left: 12 }])).toEqual([]);
         });
-        test('runes for no more than the four Blasts, or for none, and no Death rune banked: Aubury sells them', () =>
-            expect(
-                stuck(w =>
-                    w.bits.stage === 10
-                        ? [0, 1, 4, 8].map(n => ({
-                              ...restarted(quest, w),
-                              pack: [
-                                  ...w.pack.filter(e => !e.startsWith('deathrune')),
-                                  ...(n > 0 ? [`deathrune:${n}`] : []),
-                              ],
-                          }))
-                        : [],
+        test('out of the den with none to four Blasts told of: it buys runes and goes in, or names the coins', () => {
+            const { world: before } = plain.states.findLast(x => x.phase === 'den')!;
+            const pieces = before.pack.filter(e => !/rune:/.test(e));
+            const seen = [0, 1, 2, 3, 4].flatMap(told =>
+                Object.entries(RUNES_LEFT).flatMap(([left, runes]) =>
+                    [3000, 0].map(coins => {
+                        const from = killed(before);
+                        from.pack = [...pieces, ...runes];
+                        from.bank = coins ? [`coins:${coins}`] : [];
+                        for (let n = 0; n < told; n++) hear(from, 'Chronozon weakens...');
+                        const { stuck: why, path } = play(noRunesBanked, from);
+                        const end = why
+                            ? why.replace(/ at \(.*/, '')
+                            : `done${path.includes('runes') ? ', bought' : ''}`;
+                        return [told, left, coins, end] as const;
+                    }),
                 ),
-            ).toEqual([]));
+            );
+            for (const [told, left, coins, end] of seen)
+                expect([told, left, coins, end]).toEqual([
+                    told,
+                    left,
+                    coins,
+                    left === 'enough'
+                        ? 'done'
+                        : coins
+                          ? 'done, bought'
+                          : expect.stringMatching(/^plan needs \d+ Coins for Aubury's runes/),
+                ]);
+        });
+        test('a player who attacks at the gate ends the wait there, and the next step leads out', () => {
+            const { world: waits } = plain.states.findLast(x => x.phase === 'den-gate')!;
+            const v = viewAt(quest, waits);
+            const { combatLevel } = v.state.player!;
+            const [x, z] = waits.at;
+            v.state.nearbyPlayers = [
+                { kind: 'player', index: 2, name: 'Bob', combatLevel, x: x + 1, z, distance: 1, headicons: 1 },
+            ];
+            v.last = { phase: 'den-wait', status: 'failed', reason: '', code: 'attacked' };
+            expect(plan.phases.find(p => !p.when || p.when(v))?.name).toBe('player-near');
+        });
         test('a step refused in the Wilderness is no place to end', () => {
             for (const phase of ['den-gate', 'den-in', 'blast-1', 'blast-3', 'demon', 'piece']) {
                 const { stuck: why, end } = play(quest, { ...fresh(), refuses: [phase, 'no'] });

@@ -363,6 +363,12 @@ const IN_THE_WILD = [
 const refused: Cond = v => v.last?.code === 'preflight' && [...IN_THE_WILD, 'piece'].includes(v.last.phase);
 /** That, or one of them failed three times: out first, and not in again, so that no run ends and leaves the bot there. */
 const failing: Cond = v => v.runs('refused-out') > 0 || IN_THE_WILD.some(n => v.runs(n) - v.timesDone(n) >= 3);
+/** The least that Aubury asks for the runes pack and bank are short of (runeshop.inv: 30 for a Death rune, 4 for the others). */
+const runeCost = (v: PlanView) =>
+    Object.entries(BLASTS).reduce(
+        (sum, [i, n]) => sum + Math.max(0, n - v.inv(i) - (v.bank(i) ?? 0)) * (i === 'Death rune' ? 30 : 4),
+        0,
+    );
 /** Where no run may end. */
 const away = any(mine, dungeon, brimhaven, onShip, inBox(3000, 3060, 3200, 3230, 1));
 const toFight = all(at(10), not(crest), not(heldId(JOHNATHONS.id)), not(dungeon));
@@ -377,7 +383,11 @@ const lacks = (v: PlanView): string[] => {
     if (!toFight(v)) return [];
     if (failing(v))
         return ["a way through Chronozon's den: a step there was refused or failed three times, see the log"];
-    return foodShort(v, DEN_FOOD, "Chronozon's den");
+    const coins = v.coins + (v.bank('Coins') ?? Infinity);
+    return [
+        ...foodShort(v, DEN_FOOD, "Chronozon's den"),
+        ...(coins < runeCost(v) ? [`${runeCost(v)} Coins for Aubury's runes (pack and bank hold ${coins})`] : []),
+    ];
 };
 
 export default questSteps(ID, {
@@ -579,7 +589,7 @@ export default questSteps(ID, {
             [
                 not(crest),
                 not(runesSomewhere),
-                not(weakened(4)),
+                // Not `weakened`: the chat still tells of the Blasts of a fight that was left, and the next one takes runes too.
                 not(heldId(JOHNATHONS.id)),
                 any(varrock, from(9)),
                 not(dungeon),
