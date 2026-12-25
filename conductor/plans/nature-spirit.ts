@@ -144,7 +144,8 @@ const ghastVisible: Cond = v =>
  * That outlasts the charges: this run's fill or use of the pouch, or after a restart the journal, tells it.
  */
 const pouchMade = any(pouchFilled, did('fill').some, ran('reveal').some, written(ID, /put them into a druid pouch/));
-const allThree = messages(/all three Ghasts/i);
+/** Only Filliman is left: no pouch and no sickle is asked for again. The journal names three ghasts before they are killed too. */
+const allThree = any(messages(/all three Ghasts/i), written(ID, /I.ve killed three ghasts/));
 const lastCast = (v: PlanView) =>
     v.state.gameMessages.filter(m => /cast the spell in the swamp|no suitable material/i.test(m.text)).at(-1);
 /** The bloom lasts 25 ticks: after them a cast is behind, and another player had the fungus if the bot has none. */
@@ -243,7 +244,7 @@ const stonesDone = all(
 const needIsland = all(
     on,
     any(
-        all(blessed.some, allThree),
+        allThree,
         all(
             blessed.none,
             any(
@@ -296,7 +297,13 @@ const pick = (name: string, loc: string, option: string) =>
  * The pouch is given once, as the sickle is blessed, and a death never keeps it: without it no ghast can be made visible
  * and the quest cannot be finished. The journal, read as the plan starts, tells a blessing that is behind.
  */
-const pouchLost = all(on, pouch.none, not(banked('Druid pouch')), written(ID, /has blessed the silver sickle/));
+const pouchLost = all(
+    on,
+    not(allThree),
+    pouch.none,
+    not(banked('Druid pouch')),
+    written(ID, /has blessed the silver sickle/),
+);
 
 export default questSteps(ID, {
     name: 'nature-spirit',
@@ -324,7 +331,7 @@ export default questSteps(ID, {
         refit(
             undefined,
             [['Coins', 400], ['Silver bar', 1], ...Object.entries(KIT), [PLAIN_FOOD, 10]],
-            [begun(ID), any(all(west, sickleLost), kitBanked)],
+            [begun(ID), any(all(west, sickleLost), all(kitBanked, not(allThree)))],
             [...Object.keys(KIT), 'Sickle mould', 'Silver bar', GHOSTSPEAK],
         ),
         bank('arm', undefined, { take: [WEAPON] }, [
@@ -341,12 +348,12 @@ export default questSteps(ID, {
             'Silver merchant',
             { x: 2658, z: 3316 },
             [{ item: 'Silver bar', count: 1, maxUnitPrice: 200 }],
-            [begun(ID), west, sickleLost, '!Silver bar'],
+            [begun(ID), west, sickleLost, '!Silver bar', not(allThree)],
             undefined,
             // one on the shelf, one back in 1,000 ticks
             { patience: 1_050 },
         ),
-        go('back-to-barrier', BARRIER.at, [on, west, anySickle.some], {
+        go('back-to-barrier', BARRIER.at, [on, west, any(anySickle.some, allThree)], {
             tol: 2,
             p: { met: DUNGEON_MET },
             // nothing else is open to it on this side of the river
@@ -573,25 +580,39 @@ export default questSteps(ID, {
         // without its scroll too: after a death the way back leads past him
         talk('bless', drezel, [any(spell.some, all(helped, dungeon)), not(blessedMe), not(onIsland)], { skip: 4 }),
         // ---- the sickle errand (Al Kharid) ----
-        use('craft-sickle', 'Silver bar', 'Furnace', [3274, 3184, 3], [anySickle.none, 'Silver bar', 'Sickle mould'], {
-            ch: ['Silver sickle'],
-            retry: 3,
-        }),
+        use(
+            'craft-sickle',
+            'Silver bar',
+            'Furnace',
+            [3274, 3184, 3],
+            [anySickle.none, 'Silver bar', 'Sickle mould', not(allThree)],
+            {
+                ch: ['Silver sickle'],
+                retry: 3,
+            },
+        ),
         buy(
             'mould',
             'Dommik',
             { x: 3322, z: 3194 },
             one('Sickle mould'),
-            [anySickle.none, 'Silver bar', '!Sickle mould'],
+            [anySickle.none, 'Silver bar', '!Sickle mould', not(allThree)],
             {
                 bare: true,
             },
         ),
         // ---- Drezel, the barrier, the swamp ----
-        op('pass', 'Holy barrier', 'Pass-through', [3440, 9889, 2], [on, dungeon, not(inGrotto), anySickle.some], {
-            expect: 'pass through the holy barrier',
-            skip: 4,
-        }),
+        op(
+            'pass',
+            'Holy barrier',
+            'Pass-through',
+            [3440, 9889, 2],
+            [on, dungeon, not(inGrotto), any(anySickle.some, allThree)],
+            {
+                expect: 'pass through the holy barrier',
+                skip: 4,
+            },
+        ),
         // Bloom, cast with the blessed sickle, costs prayer points: a top-up on the way, once the sickle is made.
         op('pray', 'Altar', 'Pray-at', undefined, [prayDue, atAltar], { skip: 2 }),
         go('to-altar', ALTAR, [prayDue, not(atAltar)], { tol: 2, p: { met: PP }, skip: 2 }),

@@ -162,6 +162,7 @@ export const FOUGHT_AGAIN: Readonly<Record<string, Readonly<Record<string, strin
         druids: 'Chaos druids (level 13): no danger to an account that can start the quest',
         chickens: 'Chickens (level 1)',
     },
+    'elemental-workshop': { cow: 'Cows (level 2)' },
     'holy-grail': {
         titan: 'its `when` asks for prayer points and the sword: Protect from Melee sees it through without food',
     },
@@ -199,6 +200,9 @@ export function foughtAgainProblems(def: PlanDef, reasons = FOUGHT_AGAIN[def.nam
 /** The phases on 'retry' whose first try, also a failed one, is what the plan asks for (`runs`), and why. */
 export const TRIED_IS_MEANT: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     'agility-99': { dress: 'one try: what cannot be worn stays in the pack, and the leg is done without it' },
+    'elemental-workshop': {
+        'leather-bank': 'a visit that failed says too that Leather is wanted; it is tried again before the cow is',
+    },
     'priest-in-peril': {
         'drop-marker': 'a drop that reads as failed may have dropped it; still held, the item asks for it again',
         pour: 'a pour that reads as failed may have poured; the bucket still full asks for it again',

@@ -1,11 +1,13 @@
 // Merlin's Crystal begun again with the dialog history lost: the quest journal (arthur_journal.rs2) says how far it is.
 // Gawain and Lancelot (areas/area_camelot) offer what the plan asks at one stage only, so asking them again fails.
 import { describe, expect, test } from 'bun:test';
+import { planView } from '../../lib/plan/view';
 import merlinsCrystal from '../../plans/merlins-crystal';
 import talk from '../../tasks/talk';
 import { dialogScript, type Page } from '../dialog-script';
 import { simulate } from '../simulate';
-import { world } from '../world';
+import { ended } from '../view';
+import { type World, world } from '../world';
 import { resumed } from './resumed';
 
 const GAWAIN = 'Gawain think this was the work of Morgan Le Faye who lives in an impenetrable fortress';
@@ -64,5 +66,98 @@ describe('merlins-crystal Candle maker', () => {
             react: dialogScript(pages).react,
         });
         expect(r.result).toMatchObject({ status });
+    });
+});
+
+const picks = (w: World, journal: string) => {
+    const v = planView(w.build(), {
+        def: merlinsCrystal,
+        summaries: new Map(merlinsCrystal.phases.map(p => [p.name, ended(0)])),
+        last: null,
+        bank: null,
+        journal: { text: () => journal, age: () => 1 },
+        slayer: undefined,
+    });
+    return merlinsCrystal.phases.find(p => !p.when || p.when(v))?.name;
+};
+const at = (x: number, z: number, held: string[]) =>
+    held.reduce(
+        (w, name, i) => w.inv(name, 1, { id: 10 + i }),
+        world().levels({}, 85).quests({ arthur: 'started' }).player({ at: { x, z } }),
+    );
+
+// lady_of_the_lake.rs2: with no Excalibur owned she sets her test anew, whatever was passed before. quest_arthur.rs2: once
+// Thrantax is bound the crystal takes Excalibur alone. A death keeps the three dearest, here armour; the client keeps the chat.
+describe('merlins-crystal after a death that took Excalibur', () => {
+    const TEST = ['I shall set a test for you.'];
+    const PASSED = ['Here is Excalibur, guard it well.'];
+    const JEWELLER = [3016, 3246] as const;
+    const LUMBRIDGE = [3222, 3218] as const;
+
+    test('with Thrantax bound it is the Lady, the beggar and the crystal: no candle, no bones', () => {
+        for (const held of [PACK, [...PACK, 'Insect repellent'], [...PACK, 'Lit black candle']])
+            expect(picks(at(...LUMBRIDGE, held), BOUND)).toBe('lady');
+        expect(
+            picks(
+                at(...LUMBRIDGE, PACK)
+                    .tick(100)
+                    .recentDialog(TEST),
+                BOUND,
+            ),
+        ).toBe('beggar-door');
+        expect(picks(at(...JEWELLER, ['Tinderbox', 'Bucket', 'Excalibur']), BOUND)).toBe('crystal');
+    });
+
+    test('her old test is not taken for the new one', () => {
+        const old = at(...LUMBRIDGE, PACK)
+            .tick(100)
+            .recentDialog(TEST)
+            .tick(200)
+            .recentDialog(PASSED);
+        const spoken = old.tick(300).recentDialog(['The deed is done.']).tick(400);
+        expect(picks(spoken, BOUND)).toBe('lady');
+        expect(picks(spoken.tick(500).recentDialog(TEST), BOUND)).toBe('beggar-door');
+    });
+});
+
+const say = (w: World, pages: [number, string[]][]) =>
+    pages.reduce((sum, [tick, page]) => sum.tick(tick).recentDialog(page), w);
+
+// candle_maker.rs2: he forgets the asking as he hands the candle over. The pages and their ticks are those of a played death.
+describe('merlins-crystal after a death that took the black candle', () => {
+    const MAKER = [2800, 3438] as const;
+    const ASKED: [number, string[]][] = [
+        [
+            83,
+            [
+                'Candle maker',
+                'Hmmm. In the candle making trade,',
+                'we have a tradition that',
+                "it's very bad luck to make black candles.",
+            ],
+        ],
+        [84, ['Candle maker', 'IF you can bring me a bucket FULL of wax.']],
+    ];
+    const HANDED: [number, string[]][] = [
+        [90, ['Candle maker', 'Have you got any wax yet?']],
+        [91, ['You exchange the wax with the candle maker for a black candle.']],
+    ];
+    const BARE = ['Tinderbox', 'Bread', 'Insect repellent'];
+    const next = (held: string[], pages: [number, string[]][]) => picks(say(at(...MAKER, held), pages), WORDS);
+    const again = ASKED.map(([tick, page]): [number, string[]] => [tick + 520, page]);
+
+    test('he is asked again, with the wax or without, and then gets the wax', () => {
+        const dead = [...ASKED, ...HANDED];
+        // the hive first with a bucket at hand; without one, he is asked
+        expect(next([...BARE, 'Bucket'], dead)).toBe('hive');
+        expect(next(BARE, dead)).toBe('candle-ask');
+        expect(next([...BARE, 'Bucket of wax'], dead)).toBe('candle-again');
+        expect(next([...BARE, 'Bucket of wax'], [...dead, ...again])).toBe('candle-wax');
+    });
+
+    test('nobody asks him again who has handed no wax over, or holds the candle', () => {
+        expect(next([...BARE, 'Bucket of wax'], ASKED)).toBe('candle-wax');
+        expect(next([...BARE, 'Black candle'], [...ASKED, ...HANDED])).toBe('light');
+        expect(next([...BARE, 'Lit black candle'], [...ASKED, ...HANDED])).toBe('bats');
     });
 });

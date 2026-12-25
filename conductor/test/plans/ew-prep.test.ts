@@ -42,6 +42,27 @@ test('begun again after a death took the scimitar, it looks for a blade in the b
     expect(picks(dead.equipment({ name: 'Steel scimitar', id: 1325 }))).toBe('to-coal');
 });
 
+test('the three things a death left do not take the coal its room: the bank gets them, and nobody else goes there', () => {
+    // played: 9 ores and a full pack ended the prep, and the route, after a death in the Workshop
+    const dead = kit(10).inv('Bucket', 0).inv('Steel scimitar', 1, { id: 1325 });
+    const armour = ['Mithril platebody', 'Adamant full helm', 'Mithril platelegs'];
+    const left = armour.reduce((w, name, i) => w.inv(name, 1, { id: 1000 + i }), dead);
+    expect(picks(left)).toBe('make-room');
+    // what fits, or fits once a drop is made, stays as it was
+    expect(picks(dead)).toBe('to-coal');
+    expect(picks(armour.slice(1).reduce((w, name, i) => w.inv(name, 1, { id: 1000 + i }), dead))).toBe('to-coal');
+    expect(
+        picks(
+            armour
+                .slice(1)
+                .reduce(
+                    (w, name, i) => w.inv(name, 1, { id: 1000 + i }),
+                    kit(10).inv('Steel scimitar', 1, { id: 1325 }),
+                ),
+        ),
+    ).toBe('drop-bucket');
+});
+
 test('Rommik is asked for the one that is missing', () => {
     const buy = plan.phases.find(p => p.name === 'shop-needle-thread')!;
     const order = (w: World) => (buy.params as (v: unknown) => { buy: { item: string }[] })(view(w)).buy;

@@ -226,4 +226,36 @@ describe('nature-spirit begun again', () => {
         });
         expect(plan.phases.find(p => (!p.when || p.when(v)) && !p.until?.(v))?.name).toBe('grotto-enter');
     });
+
+    test('after the third ghast a bot that lost pouch and sickle goes to Filliman, and one that killed two does not', () => {
+        const DONE =
+            "I've killed two ghasts now. I've killed three ghasts now. I should tell Filliman that I've killed the three ghasts.";
+        const TWO = "Filliman asked me to kill three ghasts. I've killed two ghasts, I have another one to kill.";
+        const blessed = 'Filliman has blessed the silver sickle for me. ';
+        const at = (x: number, z: number, text: string, ran: string[] = [], bank: Record<string, number> = {}) => {
+            const w = world()
+                .levels({}, 85)
+                .quests({ priestperil: 'done', druidspirit: 'started' })
+                .equipment({ name: 'Ghostspeak amulet', id: 552 }, { name: 'Dragon dagger', id: 1215 })
+                .player({ at: { x, z } });
+            const v = planView(w.build(), {
+                def: plan,
+                summaries: new Map(plan.phases.map(p => [p.name, ended(ran.includes(p.name) ? 1 : 0)])),
+                last: null,
+                bank: new Map(Object.entries(bank)),
+                journal: { text: () => blessed + text, age: () => 1 } as never,
+                slayer: undefined,
+            });
+            const next = plan.phases.find(p => (!p.when || p.when(v)) && !p.until?.(v))?.name;
+            return plan.until!(v) ? 'over' : next;
+        };
+        expect(at(3222, 3218, TWO, ['refit'])).toBe('over');
+        expect(at(3222, 3218, DONE, ['refit'])).toBe('back-to-barrier');
+        expect(at(...DREZEL, DONE)).toBe('pass');
+        // the kit another leg banked is not fetched for him
+        expect(at(3440, 3400, DONE, [], { 'Druid pouch': 1, 'Silver sickle(b)': 1 })).toBe('to-bank');
+        expect(at(...BANK, DONE)).toBe('jump-in');
+        expect(at(...ISLAND, DONE)).toBe('finish-enter');
+        expect(at(3441, 9737, DONE)).toBe('grotto-talk');
+    });
 });

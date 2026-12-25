@@ -14,7 +14,8 @@
 // Needs: Mining/Smithing/Crafting 20, combat ~50, a pickaxe, sharks, swordfish or lobsters (kit, fetched from the bank); checked at the
 // start: a hammer, a needle, thread, 4 coal (plan `ew-prep` buys and mines them). The key is cut with any slash weapon in the pack: a
 // knife, a bronze sword, or the wielded weapon, taken off for the cut and worn again at once (`unwield`, `rewield`). Leather comes
-// from the Boxes at (2724,9894).
+// from the Boxes at (2724,9894), once an account: lost to a death before the bellows had it, it is ordinary Leather from the bank,
+// or a cow's hide that the Al Kharid tanner makes into it. No shop sells any.
 import { fishPattern, PLAIN_FOOD, PLAIN_FOODS } from '@conductor/lib/food';
 import { PICKAXE } from '@conductor/lib/intents';
 import type { PlanView } from '@conductor/lib/plan';
@@ -22,6 +23,7 @@ import { lies, seesNpc } from '@conductor/plans/lib/quest-facts';
 import {
     all,
     any,
+    bank,
     begun,
     type Cond,
     did,
@@ -52,11 +54,12 @@ import {
     use,
     wieldBest,
 } from '@conductor/plans/lib/quest-steps';
-import { F, roomToUndress } from '@conductor/plans/lib/phases';
+import { F, roomToUndress, upTo } from '@conductor/plans/lib/phases';
 import { idCount } from '@conductor/plans/lib/view';
 import { against, BLADE } from '@conductor/plans/lib/weapon';
 import itemsTask from '@conductor/tasks/items';
 import pickup from '@conductor/tasks/pickup';
+import talkTask from '@conductor/tasks/talk';
 
 const ID = 'elemental_workshop';
 const BOWL_EMPTY = 2888;
@@ -118,6 +121,24 @@ const wielding: Cond = v => v.state.equipment.some(i => i.slot === WEAPON_SLOT);
 const cutSlots = (v: PlanView) => 1 + Number(v.inv(BLADE) === 0) + Number(v.inv('Battered book') === 0);
 const FURNACE = [2724, 9876, 2] as const;
 
+/**
+ * The bellows want Leather and the Boxes, searched by this run, had none. Known by what the bellows answer, which a restart
+ * asks them again; on the way, where fights push that out of the messages, by the visit to the bank or the hide in the pack.
+ */
+const leatherLost = all(
+    '!Leather',
+    bar.none,
+    not(told(p => p.fixed === true)),
+    any(
+        all(
+            inWorkshop,
+            ran('leather').some,
+            told(p => p.fixed === false),
+        ),
+        all(not(inWorkshop), any(ran('leather-bank').some, 'Cowhide')),
+    ),
+);
+
 // A puzzle loc on its tile (x, z), worked from within 2 of it; it has no option for 3 ticks after another player's pull.
 const puzzleLoc = (
     name: string,
@@ -148,7 +169,7 @@ export default questSteps(ID, {
     needsUnless: any(finished(ID), inWorkshop, 'Battered key', 'Elemental metal'),
     fails: { retry: 3 },
     // The quest tab, the workshop and the quest items made; puzzle turns and retries do not count.
-    flags: { workshop: inWorkshop, ore: ore.some, bar: bar.some, bowl: bowls.some },
+    flags: { workshop: inWorkshop, ore: ore.some, bar: bar.some, bowl: bowls.some, hide: inv('Cowhide').some },
     steps: [
         // The weapon comes off for the cut (`unwield`, below) and goes back on here, first of all, before any fight.
         wieldBest('rewield', WEAPON, [not(wielding), any('Battered key', inWorkshop)], { retry: 3 }),
@@ -298,9 +319,40 @@ export default questSteps(ID, {
                     }),
                 ),
             ),
+            // --- Leather again, after a death ---
+            bank(
+                'leather-bank',
+                undefined,
+                {
+                    // the coins pay the tanner and the toll at Al Kharid's gate, there and back
+                    take: [upTo('Leather', 1), upTo('Cowhide', 1), upTo('Coins', 50), { fill: PLAIN_FOOD, count: 8 }],
+                },
+                [leatherLost, did('leather-bank').none, ran('leather-bank').lt(3)],
+                { optionalItems: ['Leather', 'Cowhide'] },
+            ),
+            stage(
+                [not(inWorkshop), leatherLost],
+                fight('cow', 'Cow', [3257, 3280, 18], '!Cowhide', {
+                    p: { food: FOOD, loot: ['Cowhide'], respawnWaitTicks: 100, skill: 'Strength', allowMaxed: true },
+                    until: inv('Cowhide').some,
+                    retry: 6,
+                }),
+                task(
+                    'tan',
+                    talkTask,
+                    {
+                        npc: '^Tanner$',
+                        at: { x: 3276, z: 3193, tolerance: 3 },
+                        choices: ['Yes please'],
+                        // one hide; the window shows the line all along and closes itself
+                        press: { component: 'tanner:com_96', ready: 'Soft leather', until: 'Soft leather' },
+                    },
+                    'Cowhide',
+                ),
+            ),
             // --- down into the workshop (stairs first: it fails until the wall is open, and the wall phase follows) ---
             stage(
-                not(inWorkshop),
+                [not(inWorkshop), not(leatherLost)],
                 stairs('stairs', 'Staircase', 'Climb-down', [2710, 3498], 'Battered key', {
                     skip: 6,
                     on: [2710, 3497],
