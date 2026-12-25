@@ -109,6 +109,7 @@ import {
     ANTIDOTE_PHASE,
     BANK_EAT_PHASE,
     POISON_BANK_PHASE,
+    MIN_TRIP_FISH,
     slayerRules,
     type SlayerRules,
     SPARSE_MAX_FAILS,
@@ -754,13 +755,18 @@ export function slayerPhases(): Phase[] {
         );
     phases.push(
         // Ahead of every phase that walks far (runes, gear, the altar, the master, the spot): poisoned, uncured and with too little to
-        // eat for such a walk, the bot goes to the nearest bank.
+        // eat for such a walk, the bot goes to the nearest bank; and once it has eaten up there, the pack is
+        // filled again, unless the bank can be brewed into a cure (`potion-kit` first).
         phase(bank, r.restockParams, {
             name: POISON_BANK_PHASE,
             keeps: KEEP,
             when: v =>
                 r.outside(v) &&
-                r.poisonShort(v) &&
+                (r.poisonShort(v) ||
+                    (poisonedNow(v) &&
+                        v.lastDone(BANK_EAT_PHASE) &&
+                        r.foodN(v) < MIN_TRIP_FISH &&
+                        brewNow(v).count === 0)) &&
                 !inCombat(v) &&
                 !inPaterdomusDungeon(v) &&
                 bankHasFood(v) &&

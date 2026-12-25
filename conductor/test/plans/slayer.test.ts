@@ -5219,6 +5219,11 @@ describe('a cure for the poisonous kinds (cave crawlers, Kalphite)', () => {
             expect([left, chosen(chaeldar, v)]).toEqual([left, 'poison-bank']);
             expect(paramsOf(chaeldar, v).area).not.toEqual(bankArea('zanaris-bank'));
         }
+        // Fed at the bank it fills the pack again before it sets out.
+        const last = { phase: 'eat-at-bank', status: 'done' as const };
+        const fed = { ...over, at: [2727, 3493] as [number, number], hp: [91, 99] as [number, number], last };
+        expect(chosen(chaeldar, stung(view({ ...fed, fish: 8 })))).toBe('poison-bank');
+        expect(chosen(chaeldar, stung(view({ ...fed, fish: 10 })))).not.toBe('poison-bank');
         expect(chosen(chaeldar, view({ ...over, fish: 4 }))).toBe('slayer-assign');
         expect(chosen(chaeldar, stung(view({ ...over, fish: 9, hp: [99, 99] })))).toBe('slayer-assign');
     });
@@ -6661,7 +6666,7 @@ describe('a spot behind a dangerous way (the adult blue dragons)', () => {
             expect(chosen(chaeldar, stung(view(recorded)))).toBe('eat-at-bank');
             Object.assign(recorded, { hp: [85, 99], last: { phase: 'eat-at-bank', status: 'done' } });
             const v = stung(view(recorded));
-            expect(chosen(chaeldar, v)).toBe('restock');
+            expect(chosen(chaeldar, v)).toBe('poison-bank');
             expect(foodCount(paramsOf(chaeldar, v).withdraw)).toBeGreaterThan(9);
             const brew = { ...recorded.bankItems, 'Irit leaf': 3, 'Vial of water': 5, 'Unicorn horn dust': 2 };
             expect(chosen(chaeldar, stung(view({ ...recorded, levels: { Herblore: 80 }, bankItems: brew })))).toBe(
