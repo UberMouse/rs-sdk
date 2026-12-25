@@ -6,6 +6,10 @@ import type { PlanView } from '../../lib/plan';
 import { needLabel } from '../../lib/plan/kit';
 import plan from '../../plans/elemental-workshop';
 import pickup from '../../tasks/pickup';
+import talk from '../../tasks/talk';
+import { TANNER_INTERFACE } from '../../actions/dismiss';
+import { configId } from '../../lib/packs';
+import { dialogScript } from '../dialog-script';
 import { simulate } from '../simulate';
 import { next as nextPhase, viewOf } from '../view';
 import { type World, world } from '../world';
@@ -262,5 +266,48 @@ describe('elemental-workshop: the leather lost before the bellows had it', () =>
         expect(picks(DOWN, [], ['leather', 'bellows'], [RUNNING, 'The bellows already look fixed to you.'])).toBe(
             'air-lever',
         );
+    });
+});
+
+// tanner.rs2: the choice opens his window, and the click on "Soft leather" closes it and makes the leather.
+describe('elemental-workshop: the hide at the tanner', () => {
+    const SOFT = configId('interface', 'tanner:com_96')!;
+    const tan = plan.phases.find(p => p.name === 'tan')!;
+    const start = world()
+        .player({ at: { x: 3276, z: 3193 } })
+        .npcBeside('Tanner', { options: ['Talk-to', 'Trade'] })
+        .inv('Cowhide', 1, { id: 1739 })
+        .inv('Coins', 50, { id: 995 });
+
+    test('his window stays open for the click, the guards of the run at work, and nothing is left open', async () => {
+        const said = dialogScript([[], [], ['Yes please.', 'No thanks.'], null]);
+        let window: 'shut' | 'open' | 'done' = 'shut';
+        const r = await simulate(talk, {
+            params: tan.params,
+            timeline: start.series(60),
+            react: (action, state) => {
+                if (action.type === 'clickDialogOption' && said.shown === 3) {
+                    window = 'open';
+                    const shut = said.react(action, state)!;
+                    return s => {
+                        if (window !== 'open') return shut(s);
+                        const open = world(shut(s)).modal(TANNER_INTERFACE).build();
+                        const debugInfo = [`#${SOFT} type=4 btn=1 text="Soft leather: 1 gp"`];
+                        return { ...open, interface: { ...open.interface, debugInfo } };
+                    };
+                }
+                if (action.type === 'closeModal' && window === 'open') window = 'shut';
+                if (action.type === 'clickComponent' && action.componentId === SOFT && window === 'open') {
+                    window = 'done';
+                    return s =>
+                        world(s).modal(false).inv('Cowhide', 0, { id: 1739 }).inv('Leather', 1, { id: 1741 }).build();
+                }
+                return said.react(action, state);
+            },
+        });
+        expect(r.result).toMatchObject({ status: 'done' });
+        const last = r.driver.state();
+        expect(last.inventory.map(i => i.name)).toContain('Leather');
+        expect(last.interface.isOpen).toBe(false);
     });
 });

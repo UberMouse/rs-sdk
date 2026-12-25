@@ -40,18 +40,26 @@ export const SMITHING_INTERFACE = 994;
 export const DEATH_DICE_INTERFACE = 6675;
 
 /**
+ * The tanner's window (`tanner` in interface.pack): his talk opens it, and the talk task's `press` picks the leather in it.
+ * The game closes it as he tans, and `press` where it is still open.
+ */
+export const TANNER_INTERFACE = 679;
+
+/**
  * Main modals an op opens on purpose and owns until it ends, which no guard may close under it. Unlike
  * NEVER_CLOSE_INTERFACES, bot.dismissBlockingUI would close these: an op's wait inside one would have
  * it closed every tick by the interface guard. One left open when a run starts is closed then
  * (leftoverModal, lib/engine.ts). The combination locks (combolockdoor, tribal_door2: actions/combolock.ts) are
  * opened by a door interaction and worked by the combolock task's solve step, which runs under withModal so every
  * exit path closes the lock; one left from a killed run is a leftoverModal, closed at the next run's start. Harold's
- * dice table is opened by the conversation the talk task drives and rolled in by its `press`, which closes it. The
+ * dice table and the tanner's window are opened by the conversation the talk task drives and worked by its `press`, which
+ * closes them. The
  * quest journal is in the set too, though no op opens it now: one left open is not closed as a leftover.
  */
 export const OP_OWNED_INTERFACES: ReadonlySet<number> = new Set([
     SMITHING_INTERFACE,
     DEATH_DICE_INTERFACE,
+    TANNER_INTERFACE,
     ...COMBOLOCK_INTERFACES,
     JOURNAL_INTERFACE,
 ]);
