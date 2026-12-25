@@ -30,7 +30,7 @@ import { hpBelow, isLowHp } from '../threat';
 import { chebyshev, countItems } from '../util';
 import { wayPrayerAt } from '../way';
 import { standsInWilderness, wildernessLevel } from '../wilderness';
-import type { EpilogueEnd, EpilogueOptions } from '.';
+import type { EpilogueEnd, EpilogueOptions } from '../epilogue';
 import {
     lastBlow,
     LOGOUT_COMBAT_TICKS,
