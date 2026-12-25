@@ -6,9 +6,10 @@
 // talks this run has had. Items and place cannot tell it: once the ore has been in a bank, "ore in hand, no portrait" is
 // Thurgo not asked, the Squire not told or the cupboard not searched. The iron bars are banked until the portrait is in hand,
 // as a death in the dungeon would take them. A leg put off has its pack banked by the next one, so the quest's things come
-// out of the bank first (`quest-things`). A pie lost before Thurgo had it is baked again (plans/lib/pie.ts).
+// out of the bank first (`quest-things`). What a death takes is got again: the pie is baked (plans/lib/pie.ts), the bars smelted, a
+// pickaxe bought (plans/lib/again.ts), kebabs where the bank has no fish; ore, portrait and sword where the first ones came from.
 // Start: 2 iron bars and a redberry pie in the pack or the bank, a pickaxe, Mining 10.
-import { fishPattern, foodHeal, gameFoods, KEBAB, packHp, PLAIN_FOOD, PLAIN_FOODS } from '@conductor/lib/food';
+import { bankHp, fishPattern, foodHeal, gameFoods, KEBAB, packHp, PLAIN_FOOD, PLAIN_FOODS } from '@conductor/lib/food';
 import { PICKAXE, pattern } from '@conductor/lib/intents';
 import { isAttacked } from '@conductor/lib/interrupts';
 import { journalReadBlocker } from '@conductor/lib/journal-memory';
@@ -38,9 +39,11 @@ import {
     posX,
     posZ,
     questSteps,
+    raw,
     ran,
     search,
     stage,
+    staged,
     started,
     talk,
     task,
@@ -50,6 +53,8 @@ import {
     within,
 } from '@conductor/plans/lib/quest-steps';
 import { nearSpot } from '@conductor/plans/lib/view';
+import { pickaxeAgain, smeltBars, smelts } from '@conductor/plans/lib/again';
+import { kebabRun } from '@conductor/plans/lib/kebabs';
 import bankTask from '@conductor/tasks/bank';
 import journal from '@conductor/tasks/journal';
 import wait from '@conductor/tasks/wait';
@@ -99,6 +104,8 @@ export const fills = (food: string): number =>
  * way in or out cost 12 at the most, and under a relay of 400 ms one way in 16: this is the dearest half as much again.
  */
 export const TURN_BACK = 26;
+/** Nothing to mine with. */
+const pickless: Cond = v => v.held(PICKAXE) === 0;
 const spent: Cond = v => v.state.inventory.reduce((hp, i) => hp + fills(i.name) * i.count, v.hp.current) < TURN_BACK;
 /** The food of a dive, and the least one begins with: what the way there ate is no reason for a trip to a bank. */
 const DIVE_FOOD = 10;
@@ -107,7 +114,7 @@ const food = inv(PLAIN_FOOD);
 /** What of LEAST_FOOD Swordfish and 20 Hitpoints is left to live on: one eaten on the way, or at the bank, is not lost. */
 const LEAST_HP = LEAST_FOOD * 14 + 20;
 /** Hitpoints short of that. */
-const lacks = (v: PlanView) => LEAST_HP - v.hp.current - packHp(v, PLAIN_FOODS);
+const lacks = (v: PlanView) => LEAST_HP - v.hp.current - packHp(v, PLAIN_FOODS) - v.inv(KEBAB) * KEBAB_HP;
 /** Too little to dive with. */
 const lean: Cond = v => lacks(v) > 0 && food(v) < DIVE_FOOD;
 
@@ -191,6 +198,8 @@ const roomBy = (v: PlanView, slots: number): { item: string }[] => {
     const names = (v.free + junk.length >= slots ? junk : other).map(i => i.name);
     return [...new Set(names)].map(item => ({ item }));
 };
+/** All that the quest has no use for, but the food. */
+const idle = (v: PlanView) => roomBy(v, v.free + 1).filter(d => fills(d.item) === 0);
 /** A bank visit for `items`, the pack cleared for them where it has to be. */
 const fetching = (v: PlanView, items: readonly (readonly [item: string, count: number])[]) => ({
     deposit: roomBy(
@@ -206,11 +215,29 @@ const oreHeld = toCond(ORE);
 const noOre: Cond = v => !owns(v, ORE) && !owns(v, SWORD);
 /** Down the ladder is next. With the portrait in hand Thurgo gets it first, and the bars stay out of the dungeon. */
 const descends = all(from(FED), noOre, `!${PORTRAIT}`, bars.lt(2), not(inDungeon));
+/** Too little to dive with, and the bank has not enough fish to make it up: kebabs. */
+const fishless: Cond = v =>
+    descends(v) && lean(v) && v.bank(PLAIN_FOOD) !== undefined && bankHp(v, PLAIN_FOODS) < lacks(v);
+/** Three over the least, as some heal nothing and one may be eaten on the way. */
+const kebabsFor = (v: PlanView) => v.inv(KEBAB) + Math.ceil(lacks(v) / KEBAB_HP) + 3;
 /** A full pack with no bite in it to spare for the ore. */
 const crammed: Cond = v => v.free === 0 && v.state.inventory.filter(i => fills(i.name) > 0).length < 2;
 const searches = all(at(TOLD), oreHeld, v => !owns(v, PORTRAIT));
-/** Thurgo takes two bars (ks-prep makes them); once the sword is made they are spent. */
-export const BARS: PlanNeed = { item: 'Iron bar', count: 2, when: v => !finished(ID)(v) && !owns(v, SWORD) };
+/**
+ * Thurgo takes two bars (ks-prep makes them); once the sword is made they are spent. Lost with the quest begun they are made
+ * again (`bars-*`), by one that can.
+ */
+export const BARS: PlanNeed = {
+    item: 'Iron bar',
+    count: 2,
+    when: v => !finished(ID)(v) && !owns(v, SWORD) && !(begun(ID)(v) && smelts(v)),
+};
+/** Neither held nor in the bank, as far as it was seen. */
+const barsLost: Cond = v =>
+    !finished(ID)(v) && !owns(v, SWORD) && smelts(v) && v.bank('Iron bar') !== undefined && ownedBars(v) < 2;
+const ownedBars = (v: PlanView) => bars(v) + (v.bank('Iron bar') ?? 0);
+/** With the ore in hand they are on the way: Rimmington and Falador's furnace lie between Thurgo and the Squire. */
+const barsDue = all(barsLost, oreHeld, from(ASKED), not(inDungeon));
 
 export default questSteps(ID, {
     name: 'knights-sword',
@@ -218,7 +245,11 @@ export default questSteps(ID, {
         "The Knight's Sword: Squire, Reldo, Thurgo (pie), blurite ore in the Asgarnian Ice Dungeon, Thurgo, Squire, Sir Vyvin's cupboard portrait, Thurgo (portrait, sword), Squire.",
     // The pickaxe mines the blurite ore; the food is the dungeon's food (the Ice dungeon hits through HP 50).
     // A quest begun may be past the dive, so whatever food there is will do here: dive-food asks for the least of it.
-    kit: [{ item: PICKAXE }, { item: PLAIN_FOOD, count: DIVE_FOOD, least: 1, optional: true }],
+    // None in the bank, and none to be had there: `pickaxe-buy` sees to it.
+    kit: [
+        { item: PICKAXE, optional: true },
+        { item: PLAIN_FOOD, count: DIVE_FOOD, least: 1, optional: true },
+    ],
     // The ore is what both are for.
     kitUnless: any(finished(ID), v => [ORE, PORTRAIT, SWORD].some(item => owns(v, item))),
     // Too little food for the dive is said before the quest is begun.
@@ -250,7 +281,7 @@ export default questSteps(ID, {
         up(
             'leave-cave',
             [3009, 9550, 1, 0],
-            [inDungeon, not(oreHeld), any(spent, not(noOre), crammed, v => stageOf(v) < FED)],
+            [inDungeon, not(oreHeld), any(spent, not(noOre), crammed, pickless, v => stageOf(v) < FED)],
             {
                 retry: 5,
                 escape: true,
@@ -287,11 +318,14 @@ export default questSteps(ID, {
             [not(finished(ID)), not(inDungeon), v => toFetch(v).length > 0],
             { skip: 3, keeps: [...KEPT] },
         ),
+        // First of what is done above ground: a death leaves the bot beside the shop. For the blurite, and for iron.
+        pickaxeAgain(all(begun(ID), not(finished(ID)), not(inDungeon), any(noOre, barsLost)), roomBy),
+        smeltBars(barsDue, roomBy),
         talk('thurgo-sword', thurgo, [at(SHOWN), oreHeld, bars.ge(2)]),
         talk('thurgo-portrait', thurgo, [at(TOLD), PORTRAIT, any(bars.ge(2), not(oreHeld)), not(inDungeon)]),
         stage(
             // for the sword: with the portrait it is on the way
-            [oreHeld, bars.lt(2), any(all(at(TOLD), PORTRAIT), at(SHOWN))],
+            [oreHeld, bars.lt(2), not(barsLost), any(all(at(TOLD), PORTRAIT), at(SHOWN))],
             go('castle-down', { x: 2977, z: 3342, level: 0 }, not(floor(0)), { retry: 3, tol: 3 }),
             task('bars-withdraw', bankTask, v => ({ area: FALADOR_BANK, ...fetching(v, [['Iron bar', 2]]) }), {
                 retry: 3,
@@ -352,6 +386,7 @@ export default questSteps(ID, {
                 }),
                 [
                     descends,
+                    not(fishless),
                     any(
                         lean,
                         all(food.lt(LEAST_FOOD), v => mayBank(v, PLAIN_FOOD)),
@@ -359,6 +394,11 @@ export default questSteps(ID, {
                 ],
                 { retry: 3 },
             ),
+            task('food-room', bankTask, v => ({ deposit: idle(v) }), [
+                fishless,
+                v => v.free < kebabsFor(v) - v.inv(KEBAB) && idle(v).length > 0,
+            ]),
+            raw(c => kebabRun(kebabsFor, staged(c, fishless)!, () => false)),
             // Only what is over the least: of the last 6, one eaten here is one less in the cave.
             eat('eat-before-descent', FOOD.source, [descends, hurt, inv(FOOD).gt(LEAST_FOOD)], { skip: true }),
             down('enter-dungeon', [3009, 3150, 1, 0], descends, { retry: 3 }),

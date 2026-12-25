@@ -16,6 +16,8 @@ import { keptNames } from '../../lib/plan/kit';
 import {
     type Act,
     count,
+    dead,
+    eachLost,
     gain,
     has,
     killed,
@@ -38,8 +40,9 @@ interface Bits {
     /** The client publishes no journal text. */
     unread: boolean;
     cupboard: boolean;
-    /** A pie has burnt already. */
+    /** A pie has burnt already, and a batch of ore made one bar. */
     burnt?: boolean;
+    poor?: boolean;
 }
 type W = Paper<Bits>;
 
@@ -121,7 +124,7 @@ const thurgo = talkTo('Thurgo', w => {
 const matches = (item: string | Intent) => (isIntent(item) ? pattern(item) : new RegExp(`^${item}$`, 'i'));
 interface Visit {
     deposit?: { item: string }[];
-    withdraw?: { item: string; count: number; fillTo?: { count: number } }[];
+    withdraw?: ({ item: string; count: number; fillTo?: { count: number } } | { fill: Intent; count: number })[];
     kit?: { item: string | Intent; count: number; least?: number; optional?: boolean }[];
 }
 const fetch = (w: W, item: string | Intent, n: number): number => {
@@ -144,8 +147,12 @@ const bank: Act<Bits> = (w, params) => {
         w.pack = w.pack.filter(e => !gone.includes(e));
         w.bank.push(...gone);
     }
-    for (const { item, count: n, fillTo } of withdraw)
-        fetch(w, item, fillTo ? fillTo.count - w.pack.filter(e => shown(e) === item).length : n);
+    for (const row of withdraw)
+        if ('fill' in row) fetch(w, row.fill, row.count);
+        else {
+            const { item, count: n, fillTo } = row;
+            fetch(w, item, fillTo ? fillTo.count - w.pack.filter(e => shown(e) === item).length : n);
+        }
     for (const { item, count: n, least = n, optional } of kit) {
         const held = () => w.pack.filter(e => matches(item).test(shown(e))).length;
         const there = w.bank.filter(e => matches(item).test(shown(e))).length;
@@ -277,9 +284,33 @@ const acts: Record<string, Act<Bits>> = {
         if (at >= 0) got(w, ...w.bank.splice(at, 1));
     },
     'pie-room': bank,
-    'food-kebabs': w => {
-        while (w.pack.length < 28 && count(w, 'kebab') < 12) w.pack.push('kebab');
+    'bars-room': bank,
+    'food-room': bank,
+    'bars-ore': w => {
+        if (inCave(w)) throw new Error('no iron in the cave');
+        need(w, PICK);
+        w.at = [2980, 3240, 0];
+        room(w);
+        while (w.pack.length < 28 && count(w, 'iron_ore') < 8) w.pack.push('iron_ore');
     },
+    // the first batch makes one
+    'bars-smelt': w => {
+        w.at = [2975, 3368, 0];
+        const makes = w.bits.poor ? 2 : 1;
+        w.bits.poor = true;
+        while (has(w, 'iron_ore')) take(w, 'iron_ore');
+        for (let n = 0; n < makes; n++) w.pack.push(BAR!);
+    },
+    'pickaxe-bank': bank,
+    'pickaxe-coins': (w, p) => acts['pie-coins']!(w, p),
+    'pickaxe-man': (w, p) => acts['pie-man']!(w, p),
+    'pickaxe-buy': (w, p) => shopAt([3231, 3203, 0], 1, () => [PICK])(w, p),
+    'food-kebabs': w => {
+        if (count(w, 'coins') < 24) throw new Error('not the coins for the gate and a dozen');
+        w.at = [3273, 3180, 0];
+        while (w.pack.length < 28 && count(w, 'kebab') < 16) w.pack.push('kebab');
+    },
+    'food-purse': (w, p) => acts['pie-coins']!(w, p),
     'food-coins': w => void w.pack.push('coins:40'),
     'eat-before-descent': eats,
     'exit-dungeon': climb(FOOT, LADDER),
@@ -306,7 +337,7 @@ const quest = (plan: PlanDef): PaperQuest<Bits> => ({
     way: (w, to) => {
         if (inCave(w) && to[1] < 9000) throw new Error('up the ladder first');
     },
-    levels: { Mining: 40 },
+    levels: { Mining: 40, Smithing: 15 },
 });
 const QUESTS = { maxing: quest(maxing), stall: quest(stall) };
 type Name = keyof typeof QUESTS;
@@ -429,6 +460,36 @@ for (const name of ['maxing', 'stall'] as const)
             const second = ['pie-groceries', ...KITCHEN, ...BAKE, 'thurgo-pie'];
             expect(pathWith('coins:100')).toEqual(['journal-read', 'pie-coins', ...first, ...second]);
             expect(pathWith()).toEqual(['journal-read', 'pie-man', ...first, 'pie-man', ...second]);
+        });
+
+        test('dead before each phase of a run, with the bank stocked or empty, and each thing gone by itself', () => {
+            const things = { [ORE!]: 'lost', [PIE!]: 'pack' } as const;
+            const from = { stage: 0, things, fill: 'none', seen: true, where: 'falador', bars: 'pack' } as const;
+            const { states } = play(QUESTS[name], worldOf(name, from));
+            const begun = states.map(s => s.world).filter(w => w.bits.stage > 0);
+            expect(begun.length).toBeGreaterThan(12);
+            const after = begun.flatMap(w => {
+                const q = QUESTS[name];
+                const broke = { ...dead(q, w), bank: [] };
+                const stocked = dead(q, w);
+                stocked.bank.push('coins:500', PICK);
+                return [broke, dead(q, w), stocked, ...eachLost(q, w, /^$/)];
+            });
+            expect(after.flatMap(w => wrong(name, w) ?? [])).toEqual([]);
+        });
+
+        test('the bars lost: made on the way from Thurgo to the Squire, once the ore is in hand', () => {
+            const things = { [ORE!]: 'lost', [PORTRAIT!]: 'lost' } as const;
+            const from = { stage: 5, things, fill: 'none', seen: true, where: 'falador', bars: 'pack' } as const;
+            const w = dead(QUESTS[name], worldOf(name, from));
+            w.bank.push('coins:500', PICK);
+            const { path, stuck } = play(QUESTS[name], w);
+            expect(stuck).toBeUndefined();
+            expect(path.filter(p => !/^(food|dive|eat)-/.test(p))).toEqual(
+                ['journal-read', 'pickaxe-bank', 'enter-dungeon', 'mine-blurite', 'exit-dungeon']
+                    .concat(['bars-ore', 'bars-smelt', 'bars-ore', 'bars-smelt', 'cupboard-open', 'cupboard-search'])
+                    .concat(['thurgo-portrait', 'thurgo-sword', 'squire-finish']),
+            );
         });
 
         test('killed, or logged out, before each phase of a run', () => {

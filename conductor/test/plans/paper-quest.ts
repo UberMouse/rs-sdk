@@ -14,7 +14,7 @@ import { blocks, readScripts } from '../../../wiki/world/sources/triggers';
 import { prayerIndex } from '../../actions/prayer';
 import { PREFLIGHT_REASON } from '../../lib/engine';
 import { foodHeal, FOODS } from '../../lib/food';
-import { type Intent, isIntent, toKeep } from '../../lib/intents';
+import { type Intent, isIntent, type ItemSpec, pattern, toKeep } from '../../lib/intents';
 import { configId, configName, objInfo } from '../../lib/packs';
 import type { NamedParams, PlanDef } from '../../lib/plan';
 import { isInWilderness } from '../../lib/wilderness';
@@ -313,7 +313,16 @@ export function viewAt<B>(q: PaperQuest<B>, w: Paper<B>) {
         journal: run.journal,
         bank: run.bankSeen ? tallied(w.bank, { ...run.stock }) : null,
     });
-    return q.bank ? { ...view, bank: (item: unknown) => q.bank!(w, String(item)) } : view;
+    if (!q.bank) return view;
+    // a pattern or an intent counts each kind there that serves it, as the runner's view does
+    const lies = (item: ItemSpec): number | undefined => {
+        if (typeof item === 'string') return q.bank!(w, item);
+        const kinds = [...new Set(w.bank.map(display))].filter(k => pattern(item).test(k));
+        // of nothing: 0 of a bank that was seen
+        const counts = [' ', ...kinds].map(k => q.bank!(w, k));
+        return counts.includes(undefined) ? undefined : counts.reduce<number>((n, c) => n + c!, 0);
+    };
+    return { ...view, bank: lies };
 }
 
 const tallied = (entries: readonly string[], n: Record<string, number>) => {

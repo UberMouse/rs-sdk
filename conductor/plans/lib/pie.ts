@@ -2,9 +2,9 @@
 // that one (ks-prep, sword-pie) stops once the quest has begun. Flour and berries are Wydin's at Port Sarim; the dish, the
 // sink and the range are in the kitchen of Varrock Palace, next to Reldo. Every step goes by the pack; a burnt pie leaves its dish.
 import type { PlanView } from '@conductor/lib/plan';
-import { nearestMan } from '@conductor/plans/leg-coins';
-import { REDBERRY_PIE, TUTORIAL_FOOD } from '@conductor/plans/lib/named';
-import { combine, one, topUp } from '@conductor/plans/lib/phases';
+import { coinsFor, type RoomBy } from '@conductor/plans/lib/again';
+import { REDBERRY_PIE } from '@conductor/plans/lib/named';
+import { combine, one } from '@conductor/plans/lib/phases';
 import {
     all,
     type Cond,
@@ -21,7 +21,6 @@ import {
 import { shopping } from '@conductor/plans/lib/shelves';
 import bank from '@conductor/tasks/bank';
 import fill from '@conductor/tasks/fill';
-import thieving from '@conductor/tasks/thieving';
 
 const [FLOUR, BERRIES, JUG, WATER, DISH] = ['Pot of flour', 'Redberries', 'Jug', 'Jug of water', 'Pie dish'] as const;
 const [DOUGH, SHELL, UNCOOKED, BURNT] = ['Pastry dough', 'Pie shell', 'Uncooked berry pie', 'Burnt pie'] as const;
@@ -30,8 +29,6 @@ export const PIE_PARTS: readonly string[] = [FLOUR, BERRIES, JUG, WATER, DISH, D
 const KITCHEN = { x: 3222, z: 3494 };
 /** Of each, dearer off a shelf that others have been at. */
 const COST: Readonly<Record<string, number>> = { [FLOUR]: 16, [BERRIES]: 9, [JUG]: 5 };
-/** Taken from a bank that has them: a pie or two may burn. */
-const PURSE = 100;
 
 const none =
     (...items: readonly string[]): Cond =>
@@ -49,10 +46,9 @@ const jugDue: Cond = v => doughDue(v) && none(JUG, WATER)(v);
 const slots = (v: PlanView) => toBuy(v).length + (jugDue(v) ? 1 : 0) + (dishDue(v) && v.inv(BURNT) === 0 ? 1 : 0);
 /** Coins that the shops still to come take. */
 const cost = (v: PlanView) => [...toBuy(v), ...(jugDue(v) ? [JUG] : [])].reduce((n, part) => n + COST[part]!, 0);
-const poor: Cond = v => v.coins < cost(v);
 
 /** The way to one while `due`; `roomBy` gives the deposits that free so many slots. */
-export const bakePie = (due: Cond, roomBy: (v: PlanView, slots: number) => { item: string }[]): Step =>
+export const bakePie = (due: Cond, roomBy: RoomBy): Step =>
     stage(
         due,
         use('pie-cook', UNCOOKED, 'Range', [3222, 3496, 2, 0], v => v.inv(UNCOOKED) > 0, {
@@ -79,24 +75,7 @@ export const bakePie = (due: Cond, roomBy: (v: PlanView, slots: number) => { ite
             all(dishDue, v => v.inv(BURNT) > 0),
             { obtains: [DISH] },
         ),
-        // the coins of a Man want a slot too
-        task(
-            'pie-coins',
-            bank,
-            v => ({ deposit: roomBy(v, slots(v) + 1), withdraw: [topUp('Coins', PURSE)] }),
-            all(poor, v => v.bank('Coins') !== 0),
-            { retry: 3 },
-        ),
-        task(
-            'pie-man',
-            thieving,
-            v => ({ npc: 'Man', area: { ...nearestMan(v), level: 0 }, food: TUTORIAL_FOOD }),
-            poor,
-            {
-                until: v => !poor(v),
-                retry: 5,
-            },
-        ),
+        coinsFor(['pie-coins', 'pie-man'], cost, roomBy, slots),
         task(
             'pie-room',
             bank,

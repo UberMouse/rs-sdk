@@ -6,7 +6,7 @@ import { readRecording, StateDecoder } from '../../core/drivers/recording';
 import backEast from '../../plans/back-east';
 import shellTrip from '../../plans/shell-trip';
 import ksPrep from '../../plans/ks-prep';
-import knightsSword from '../../plans/knights-sword';
+import knightsSword, { BARS } from '../../plans/knights-sword';
 import stallSword from '../../plans/knights-sword-stall';
 import swordPie from '../../plans/sword-pie';
 import smithing15 from '../../plans/smithing-15';
@@ -454,7 +454,10 @@ describe('the blurite ore under attack', () => {
     });
 });
 
-const maxing = (w: World) => next(knightsSword, viewOf(knightsSword, w, { bank: { 'Iron bar': 2 }, journal: FED }));
+/** With `more` in the bank beside the bars, which holds no fish without it. */
+const maxing = (w: World, more: Record<string, number> = {}) =>
+    next(knightsSword, viewOf(knightsSword, w, { bank: { 'Iron bar': 2, ...more }, journal: FED }));
+const FISHED = { Swordfish: 20 };
 const fish = (w: World, n: number) => w.inv('Swordfish', n, { id: 373 });
 const ore = (w: World) => w.inv('Blurite ore', 1, { id: 668 });
 
@@ -468,8 +471,8 @@ describe('the kit of knights-sword', () => {
     test('it leaves the cave with little left, and goes down again with its food', () => {
         expect(maxing(fish(begun(3049, 9567, 12), 1))).toBe('mine-blurite');
         expect(maxing(begun(3049, 9567, 25))).toBe('leave-cave');
-        expect(maxing(begun(3009, 3150, 31))).toBe('dive-food');
-        expect(maxing(fish(begun(3009, 3150, 31), 5))).toBe('dive-food');
+        expect(maxing(begun(3009, 3150, 31), FISHED)).toBe('dive-food');
+        expect(maxing(fish(begun(3009, 3150, 31), 5), FISHED)).toBe('dive-food');
         // what the way there ate is no reason to turn back
         expect(maxing(fish(begun(3009, 3150, 31), 6))).toBe('enter-dungeon');
     });
@@ -493,12 +496,30 @@ describe('the kit of knights-sword', () => {
         expect(maxing(fish(begun(3009, 3150, 21), 6))).toBe('enter-dungeon');
         // eaten by the bank's own guard: what it healed counts as well, and an empty bank is not asked again
         expect(maxing(fish(begun(3009, 3150, 35), 5))).toBe('enter-dungeon');
-        const bank = { 'Iron bar': 2, Tuna: 1 };
-        const stocked = viewOf(knightsSword, fish(begun(3009, 3150, 35), 5), { bank, journal: FED });
-        expect(next(knightsSword, stocked)).toBe('dive-food');
+        expect(maxing(fish(begun(3009, 3150, 35), 5), { Tuna: 1 })).toBe('dive-food');
         // Salmon and Tuna are food too, more of them for the same Hitpoints
-        const tuna = (n: number, hp: number) => maxing(begun(3009, 3150, hp).inv('Tuna', n, { id: 361 }));
+        const tuna = (n: number, hp: number) => maxing(begun(3009, 3150, hp).inv('Tuna', n, { id: 361 }), FISHED);
         expect([tuna(6, 43), tuna(7, 33), tuna(8, 31)]).toEqual(['dive-food', 'dive-food', 'enter-dungeon']);
+    });
+
+    test('a bank with too little fish for a dive, or none: kebabs, with coins from a Man', () => {
+        const coins = (n: number) => fish(begun(3009, 3150, 31), 2).inv('Coins', n, { id: 995 });
+        // 45 Hitpoints short: nine kebabs, three to spare, and the gate both ways
+        expect([maxing(coins(31)), maxing(coins(32))]).toEqual(['food-coins', 'food-kebabs']);
+        expect(maxing(coins(31), { Coins: 500 })).toBe('food-purse');
+        expect(maxing(coins(32), { Swordfish: 3 })).toBe('food-kebabs');
+        expect(maxing(coins(32), { Swordfish: 4 })).toBe('dive-food');
+        const junk = begun(3009, 3150, 31).inv('Kebab', 12, { id: 1971 }).inv('Bucket', 10, { id: 1925 });
+        expect(maxing(junk)).toBe('food-room');
+        expect(maxing(begun(3009, 3150, 40).inv('Kebab', 13, { id: 1971 }))).toBe('enter-dungeon');
+    });
+
+    test('bars that a death took are asked for only of an account that cannot smelt iron', () => {
+        const smith = begun(3222, 3218).skill('Mining', 40);
+        const asked = [at(2977, 3342), smith.skill('Smithing', 14), smith.skill('Smithing', 15)].map(w =>
+            BARS.when!(viewOf(knightsSword, w)),
+        );
+        expect(asked).toEqual([true, true, false]);
     });
 
     test('is fetched for the ore, and never once that is in the pack', () => {
