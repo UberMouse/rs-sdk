@@ -72,6 +72,9 @@ export interface Verdict {
     passedOver?: string;
 }
 
+/** The attack noted last was paid, and NPC `index` has refused none since. */
+export const paidLast = (m: Refusals, index: number): boolean => !m.sent && !m.refusedFight && !m.targets.has(index);
+
 /**
  * Judges the attack noted last, once; null while nothing is known of it. XP since clears its NPC; a refusal (the
  * server's message, or `failed`, the op's own word for it) counts against it, but for `under-attack`, which says nothing
