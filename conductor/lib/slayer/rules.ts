@@ -1526,7 +1526,7 @@ export function slayerRules() {
     const bankNow = (v: PlanView): BankId => {
         const s = spotOf(v);
         // The one it has just eaten up at: the pack is filled again there.
-        if (v.lastDone(BANK_EAT_PHASE) && atBank(v)) return nearestBank(v);
+        if (v.last?.phase === BANK_EAT_PHASE && atBank(v)) return nearestBank(v);
         // Poisoned and short of food: the nearest bank, not a master's far one.
         if (poisonShort(v) || (poisonedNow(v) && foodN(v) <= FINISH_FOOD_FLOOR)) return nearestBank(v);
         // A bank behind the barrier is no restock before the way in.
