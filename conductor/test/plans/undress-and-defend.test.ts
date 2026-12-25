@@ -1,10 +1,12 @@
 // What stopped quest and prep plans for good: taking gear off is refused without a slot for each piece, and a fight against
 // what attacked went on to the next of the name until food and Prayer were gone.
 import { describe, expect, test } from 'bun:test';
+import { inArea } from '../../lib/area';
 import type { PlanDef } from '../../lib/plan';
 import dkPrep from '../../plans/dk-prep';
 import eadgar from '../../plans/eadgars-ruse';
 import workshop from '../../plans/elemental-workshop';
+import stronghold from '../../plans/troll-stronghold';
 import recut from '../../plans/recut-dramen';
 import combat from '../../tasks/combat';
 import { pickTarget } from '../../tasks/combat/targets';
@@ -88,3 +90,16 @@ test.each([
         expect(next(true)).toBe(name);
     },
 );
+
+// The cave mouth as recorded: the fight walked back to the arena, the troll let go, three times, and the plan ended.
+test.each([
+    ['troll-defend', stronghold, 'troll', { x: 2905, z: 3641 }],
+    ['troll-defend-door', stronghold, 'troll', { x: 2850, z: 3665 }],
+    ['troll-defend', eadgar, 'eadgar', { x: 2890, z: 3650 }],
+] as const)('%s fights where the bot stands, outside its area too', (name, plan, quest, at) => {
+    const npcAt = [{ name: 'Mountain Troll', x: at.x + 1, z: at.z, attacking: true, inCombat: true }];
+    const v = resumedView(plan, { quest, at, inCombat: true, points: 20, held: ['Swordfish'], npcAt });
+    const { when, params } = plan.phases.find(p => p.name === name)!;
+    expect(when?.(v)).toBe(true);
+    expect(inArea(combat.params.parse(typeof params === 'function' ? params(v) : params).area, at)).toBe(true);
+});
