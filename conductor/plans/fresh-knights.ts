@@ -61,6 +61,8 @@ interface Options {
     menTo?: number;
     /** Chaos runes to leave with, from the Paladins; a function gives how many are still to be stolen. */
     chaos?: number | ((v: PlanView) => number);
+    /** With so many coins in the pack they go into the bank on the next way to the stall: `coins` is to count those there. */
+    bankFrom?: number;
     /** Ends the plan as well: what the coins are for is bought. */
     over?: (v: PlanView) => boolean;
     deadEnds?: PlanDef['deadEnds'];
@@ -70,7 +72,7 @@ export const freshKnights = (
     /** How many, or by what a look at a shelf found. */
     coins: number | ((v: PlanView) => number),
     name = 'fresh-knights',
-    { menTo = MEN_TO, chaos = 0, over, deadEnds }: Options = {},
+    { menTo = MEN_TO, chaos = 0, bankFrom = Infinity, over, deadEnds }: Options = {},
 ) => {
     /** Ready for the ships: once a fare is paid the rest is still held. */
     const canSail = (v: PlanView) => v.coins >= FARES && level(v) >= menTo;
@@ -144,6 +146,20 @@ export const freshKnights = (
                         v.inv('Mind rune') > 0,
                 },
             ),
+            ...(bankFrom < Infinity
+                ? [
+                      phase(
+                          bank,
+                          { area: MIND_BANK, deposit: [{ item: 'Coins' }] },
+                          {
+                              name: 'bank-coins',
+                              when: v => working(v) && v.floor === 0 && v.coins >= bankFrom && !done(v),
+                              onFail: 'retry',
+                              maxFails: 3,
+                          },
+                      ),
+                  ]
+                : []),
             ...sailWest(v => !working(v) && sailing(v)),
             phase(
                 thieving,

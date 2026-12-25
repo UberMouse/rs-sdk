@@ -85,6 +85,17 @@ const buying = (w: World, past: Past = {}) => viewOf(guildMix, w, { shelves: see
 const buyNext = (w: World, past: Past = {}) => next(guildMix, buying(w, past));
 const RICH = { Coins: 150_000 };
 
+describe('rune-coins', () => {
+    test('the coins go into the bank between two trips to the stall, not the last of them', () => {
+        expect(coinsNext(19_000, { bank: {} })).not.toBe('bank-coins');
+        expect(coinsNext(20_000, { bank: {} })).toBe('bank-coins');
+        expect(coinsNext(20_000, { bank: { Coins: 200_000 } })).not.toBe('bank-coins');
+    });
+    test('begun again in the store with coins enough it is over, with too few it goes on', () => {
+        expect([coinsOver(140_000), coinsOver(9_000)]).toEqual([true, false]);
+    });
+});
+
 describe('guild-mix', () => {
     test('coins into the bank at Ardougne, out again beside the Guild, up, a look, the runes', () => {
         expect(buyNext(at(MARKET, RICH), { bank: {} })).toBe('bank-coins');
