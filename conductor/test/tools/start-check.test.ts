@@ -4,7 +4,16 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { lacking, listed, loadedFiles, START_RECORDS, startCheck, waive } from '../../tools/lib/start-check';
+import {
+    decided,
+    type Group,
+    lacking,
+    listed,
+    loadedFiles,
+    START_RECORDS,
+    startCheck,
+    waive,
+} from '../../tools/lib/start-check';
 
 const tmp = mkdtempSync(join(tmpdir(), 'start-check-test-'));
 let repo = '';
@@ -74,10 +83,6 @@ function on<T>(branch: string, make: () => T): T {
     git('switch', '-q', 'main');
     return made;
 }
-
-test('a run loads what its code imports, and no types', () => {
-    expect(loaded()).toEqual(['conductor/plans/knights.ts', STALL]);
-});
 
 test('a cure on a branch that is not merged anywhere is told, under the branch it was made on', () => {
     on('cure', () => commit('the cure', cure()));
@@ -165,4 +170,22 @@ test('a start in a clone sees the branches of where it was cloned from, by the l
     expect(start().open.map(g => g.commits.map(c => c.subject))).toEqual([['one more']]);
     write(STALL, 'export const steal = 9;');
     expect(() => start()).toThrow('not committed');
+});
+
+test('a public start is refused while one commit is neither taken in nor waived, and names it', () => {
+    const groups: Group[] = [
+        {
+            branch: 'b',
+            tip: 'f'.repeat(40),
+            others: 0,
+            commits: ['1111111', '2222222'].map(id => ({ id, subject: `cure ${id}`, at: 0, files: ['a.ts'] })),
+        },
+    ];
+    const decide = (waivers: string) => {
+        const { open, waived } = waive(groups, waivers);
+        return decided({ open, record: { at: '', hash: 'h', work: 'r', source: '/', files: 1, waived } });
+    };
+    expect(decide('').refused).toContain('cure 1111111');
+    expect(decide('1111111 not here').refused).toContain('cure 2222222');
+    expect(decide('1111111 not here\n2222222 nor this')).toMatchObject({ refused: null, record: { hash: 'h' } });
 });

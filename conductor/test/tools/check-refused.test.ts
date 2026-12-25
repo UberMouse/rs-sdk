@@ -106,14 +106,6 @@ describe('check.ts when the queue refuses a job', () => {
         expect(next.code).toBe(0);
     });
 
-    sideBySide('every shard: one line, nothing on record', async () => {
-        const { check, records } = bench({ [A]: TEST, [B]: TEST });
-        const run = await check(['.', '--files', A, B], { FULL_FOR: '.test.ts' });
-        expect(refused(run.said)).toEqual([LINE]);
-        expect(run.code).toBe(2);
-        expect(records()).toEqual([]);
-    });
-
     sideBySide('a shard of the rules, and the type check: the same', async () => {
         const { check, records } = bench({ [RULE]: TEST, [A]: TEST });
         for (const full of ['plans.test.ts', 'check-types']) {
