@@ -10,7 +10,7 @@ trap 'exit 0' EXIT
 #
 # The command is parsed, not searched: text in quotes, heredocs, comments and arguments is no command.
 # A wait is `sleep` of WAIT_SECONDS or more, or a loop around `sleep` that lasts as long or has no known end. Trying again a
-# counted number of times (`for i in 1 2 3; do git push && break; sleep 15; done`, each sleep short) is ordinary work. A
+# counted number of times (`for i in 1 2 3; do git push && break; sleep 15; done`, RETRY_SECONDS of sleep at most) is ordinary work. A
 # loop that never ends (`while true` without a way out) is a watcher and no wait, and so is what `&` leaves behind.
 # Which waits run: PreToolUse says who asks (`session_id`, and `agent_id` in a subagent) and nothing about processes. So
 # each wait let through leaves a record (length and hash of its command, never the text), and it counts only while it is seen waiting: a child of this Claude process with
@@ -21,6 +21,7 @@ trap 'exit 0' EXIT
 # Test: .claude/hooks/bash-guard.selftest.sh
 
 WAIT_SECONDS=30
+RETRY_SECONDS=60
 # No process of this hook, itself included, may compute for longer: killed at the limit it refuses nothing.
 ulimit -St 2 2>/dev/null
 
@@ -42,7 +43,7 @@ word='(^|[^A-Za-z0-9_.-])'
 # `wait`. A word's unknown parts ($x, $(...)) are \001, its unquoted * and ? are \002 and \003. Nothing at all when some
 # part of it is not understood.
 parse() {
-    awk -v WAIT="$WAIT_SECONDS" -f /dev/fd/3 <<<"$command" 3<<'AWK' 2>/dev/null
+    awk -v WAIT="$WAIT_SECONDS" -v RETRY="$RETRY_SECONDS" -f /dev/fd/3 <<<"$command" 3<<'AWK' 2>/dev/null
 function fail() { bad = 1; p = L + 1 }
 function base(w) { sub(/^.*\//, "", w); return w }
 function unknown(w) { return index(w, "\001") > 0 }
@@ -53,7 +54,7 @@ function waits(sec) { if (sec > cur[F]) cur[F] = sec }
 function finish() { if (cur[F] > tot[F]) tot[F] = cur[F]; cur[F] = 0 }
 function close_frame(   t, k, n) {
     finish(); t = tot[F]; k = kindOf[F]; n = countOf[F]
-    if (k == "for") t = (out[F] && t < WAIT) ? t : t * n
+    if (k == "for") t = (out[F] && t < WAIT && t * n <= RETRY) ? t : t * n
     else if (k == "while") t = t > 0 ? FOREVER : 0
     else if (k == "endless") t = (t > 0 && out[F]) ? FOREVER : 0
     else if (k == "read") t = 0

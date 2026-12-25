@@ -206,6 +206,8 @@ rm -rf "$RS_BASH_GUARD_DIR"
 passes "$LOOP" "$R" agentA; start "$LOOP"
 refused "$WAIT" 'sleep 60; tail -3 /tmp/log' "$R" agentA
 refused 'Nothing of this command has run' 'git push; sleep 45' "$R" agentA
+refused "$WAIT" 'for i in {1..31}; do curl -sf localhost && break; sleep 2; done' "$R" agentA
+refused "$WAIT" 'for i in $(seq 1 34); do if grep -q x /tmp/log; then break; fi; sleep 5; done; tail /tmp/log' "$R" agentA
 refused "$WAIT" 'for i in $(seq 1 9); do grep -q x /tmp/log && break; sleep 40; done' "$R" agentA
 refused "$WAIT" 'for i in {1..30}; do sleep 4; done' "$R" agentA
 refused "$WAIT" "timeout 170 bash -c 'while pgrep -f x >/dev/null; do sleep 3; done'; tail -3 /tmp/log" "$R" agentA
@@ -214,7 +216,6 @@ refused "$WAIT" 'sleep 2m' "$R" agentA
 # no wait
 passes 'for i in {1..30}; do curl -sf localhost && break; sleep 2; done' "$R" agentA
 passes 'for i in 1 2 3 4; do git push && break; sleep 15; done' "$R" agentA
-passes 'for i in $(seq 1 34); do if grep -q x /tmp/log; then break; fi; sleep 5; done; tail /tmp/log' "$R" agentA
 passes 'sleep 5; ls' "$R" agentA
 passes 'sleep 20; tail -3 /tmp/log; sleep 20; tail -3 /tmp/log' "$R" agentA
 passes 'for f in a b c; do echo $f; sleep 1; done' "$R" agentA
