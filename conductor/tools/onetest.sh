@@ -12,6 +12,8 @@
 # gone the wait ends.
 # All that the command starts may take ONETEST_MEMORY together (a systemd size, `none` for no limit): over it the kernel
 # kills the biggest of its processes. No limit where systemd-run does not work.
+# No job starts with less than ONETEST_DISK MB (10 GB without it; 0 or `none`: no limit) free on the disk of this repo;
+# those that run go on. It names the biggest folders of the scratch directory (RS_SCRATCH_DIR, or those of the sessions).
 # In braces: bash reads a script as it goes, and an edit of this file would break those that wait in it.
 {
 label=$1; shift
@@ -19,6 +21,22 @@ label=$1; shift
 case "$*" in *'bun test'* | *test-shard.ts*) export BUN_JSC_forceRAMSize=${BUN_JSC_forceRAMSize:-500000000} ;; esac
 # Said to the command either way: a check.ts that is not told it has its turn would queue itself again and again.
 if [ -n "$RS_ONETEST_HELD" ] || [ -n "$KX_BUILD_SLOT_HELD" ]; then RS_ONETEST_HELD=1 exec "$@"; fi
+disk_room() {
+    local min=${ONETEST_DISK:-10240} free='' s out
+    [ "$min" != none ] && [ "$min" -gt 0 ] || return 0
+    { read -r _; read -r _ _ _ free _; } < <(df -Pk "$(dirname "$0")" 2>/dev/null)
+    [ -n "$free" ] && [ $((free / 1024)) -lt "$min" ] || return 0
+    echo "onetest: $label does not start: $((free / 1024)) MB free on the disk of the repo, it needs $min (ONETEST_DISK)" >&2
+    if [ -n "$RS_SCRATCH_DIR" ]; then s=("$RS_SCRATCH_DIR"/*/); else s=("/tmp/claude-$UID"/s/*/scratchpad/*/); fi
+    [ -d "${s[0]}" ] || return 1
+    out=$(timeout 5 du -sk -- "${s[@]}" 2>/dev/null)
+    # a part of the folders would name the wrong ones
+    if [ $? -eq 124 ]; then echo "onetest: the scratch folders are too big to size in 5 s" >&2; return 1; fi
+    echo "onetest: the biggest scratch folders (see tools/worktree.ts done):" >&2
+    sort -rn <<<"$out" | head -3 | while read -r size name; do echo "  $((size / 1024)) MB  $name" >&2; done
+    return 1
+}
+disk_room || exit 75
 dir=${RS_ONETEST_DIR:-${XDG_RUNTIME_DIR:-/tmp}/rs-onetest}
 queue="$dir/onetest.queue" beside="$dir/beside"; mkdir -p "$queue" "$beside"
 exec 9>>"$dir/onetest.lock"
@@ -169,6 +187,8 @@ while :; do
     sleep 1
 done
 rm -f "$ticket"
+# the disk may have filled while it waited
+disk_room || exit 75
 export RS_ONETEST_HELD=1
 # Short of memory, the machine kills this before a bot (as lib/oom-scores.ts has it); a score only goes up.
 { [ "$(cat /proc/$$/oom_score_adj)" -ge 800 ] || echo 800 >/proc/$$/oom_score_adj; } 2>/dev/null

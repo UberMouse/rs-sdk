@@ -72,6 +72,10 @@ will do; it says once a minute what it waits for), and one that fits starts befo
 process: 400 to 2,500; without it a `bun test` that names its files counts what they took in the last checks, a type check
 1,700 and the rest 2,500), and it hardly waits. What it runs may take 7 GB of memory together (`ONETEST_MEMORY`); over it the kernel kills the biggest process, and
 a check says which test files died. Without a working `systemd-run` there is no limit, and it says so.
+No job starts with less than 10 GB free on the disk of the repository (`ONETEST_DISK=<MB>`, `none` for no limit); it names the
+three biggest scratch folders. An agent's worktree: `bun conductor/tools/worktree.ts new <branch> <commit>` starts a branch
+(never by `git reset --hard`) with its packages installed; `worktree.ts done <name> --scratch <your folder> [--remove]` keeps
+its recordings and removes its source extracts.
 Tests run with `BUN_JSC_forceRAMSize=500000000` (a check and `onetest.sh` set it): bun's engine lets its heap grow
 with the machine's memory, and told of 0.5 GB a heavy test file holds a third to half less and takes up to a tenth
 longer. Say another value to override it. A peak in `test-figures` measured under another value is dropped at the next
