@@ -9,6 +9,9 @@
 // within 150 ticks of the way there and the route goes back to the Knights and Paladins. With Natures, Laws, Bloods, Deaths and Chaos
 // all bought out that made 26,648 ticks (played): give up there, and do not play on. The waits at a shelf with nothing at all
 // (`refill`) were never met in play, only on scripted worlds.
+// Where to end a run by hand of its host, in no fight, and report it: dead at Magic 1 with the elements of Betty's shelf gone, as the wait
+// by her ends only at the leg's 4,000 ticks and the next legs wait again: a new account is quicker. And when `mix-casts-2` fails, the last
+// leg there is after a late death: a second death or a short shelf ended it, and a blind restart begins at the coins again.
 import type { PlanView } from '@conductor/lib/plan';
 import { defineRoute, type Leg } from '@conductor/lib/route';
 import { onTutorialIsland } from '@conductor/lib/route-bank';
