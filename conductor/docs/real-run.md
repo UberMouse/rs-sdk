@@ -105,6 +105,20 @@ Why: in some legs of `ironman` the bot can stand beside a foe it cannot outlast 
 played). Nobody stops the run by hand in fight-arena and waterfall-rush (about 10 Hitpoints, no teleport), troll-stronghold,
 holy-grail (Black Knight Titan), the scale trip of goutweed-potions, ranged-dragons, or a Slayer fight. Wait for the next bank.
 
+`[not run]` **A player who camps the Wilderness Agility course.** The alarm is `WATCHDOG <name> short-trip agility-99 2 trips running went
+back to the bank with ... food uneaten`: the bot got away twice, and each such meeting costs about 600 ticks without a lap, as much
+as a death there `[local]`. The leg goes back again and again: only 10 attacks in a row end its plan, and the route plays it twice, so some
+12,000 ticks may go (read in the code). To leave the player waiting alone:
+
+1. Wait until the bot stands at the Edgeville bank after its visit: 20 ticks without a hit, no player or monster at it. Nobody stops it inside
+   the Wilderness, nor on the way out.
+2. `run-host.ts stop <name>`, and see that it says the bot is out of the world.
+3. Ten minutes logged out. Longer is free for the record, which counts time logged in, and costs only the clock.
+4. `run-host.ts start <name>`. It goes on with agility-99; no other leg is played instead.
+
+The stop and the start should cost about 50 to 110 ticks (reckoned from the table of starts below). After two such rounds with the player still
+there, leave the leg to run: up to about 25 meetings it is cheaper than another course.
+
 `[not run]` An errand (a hand route between two stretches of the run) is rehearsed first: in full on our own server, from a
 copy of the account (`tools/load.ts <worker> <save>`), then the main route started on that copy from where the errand left it.
 
