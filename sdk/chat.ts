@@ -14,6 +14,7 @@
 //   bun sdk/chat.ts <botname> --watch            # Tail chat live (Ctrl+C to stop)
 
 import { BotSDK, deriveGatewayUrl } from './index';
+import { redactCredentials } from './redact';
 import type { GameMessage } from './types';
 import { existsSync, readFileSync } from 'fs';
 import { join } from 'path';
@@ -197,8 +198,8 @@ async function readViaHttp(ctx: CliContext): Promise<number | null> {
     try {
         res = await boundedFetch(url, {}, ctx.timeout);
     } catch (err: any) {
-        console.error(`Error: Failed to reach gateway at ${url}`);
-        console.error(`  ${err?.message ?? err}`);
+        console.error(redactCredentials(`Error: Failed to reach gateway at ${url}`));
+        console.error(redactCredentials(`  ${err?.message ?? err}`));
         return 1;
     }
     if (!isChatEndpointResponse(res)) return null;

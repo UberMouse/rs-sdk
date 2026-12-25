@@ -32,7 +32,6 @@ import {
     go,
     inBox,
     inv,
-    mix,
     nearLoc,
     not,
     op,
@@ -130,7 +129,10 @@ const doses = (re: RegExp) =>
 const serum = doses(/^Serum 207 \((\d)\)$/i);
 /** Dipped in the sacred flame: one dose cures a man for good. */
 const holySerum = doses(/^Serum 207\(p\) \((\d)\)$/i);
-const sacredOil = doses(/^Sacred oil\((\d)\)$/i);
+/** The doses in the fullest vial: two with a dose each make no pyre logs (mortton_pyre.rs2). A pyre that burnt out leaves one behind. */
+const sacredOil = tally(v =>
+    Math.max(0, ...v.state.inventory.map(i => Number(/^Sacred oil\((\d)\)$/i.exec(i.name)?.[1] ?? 0))),
+);
 /** Doses a plain log takes. */
 const LOG_DOSES = 2;
 const ashes = inv('Ashes');
@@ -236,7 +238,7 @@ const sanctifyDue = all(
         v => v.lastFailed('light-altar', 'dip-oil', 'dip-serum'),
         // the refusal is a box, which reads as an answer
         all(v => v.lastDone('dip-serum'), holySerum.none),
-        all(v => v.lastDone('dip-oil'), sacredOil.none),
+        all(v => v.lastDone('dip-oil'), sacredOil.lt(LOG_DOSES)),
     ),
 );
 /** The pool ran out since the last sets were bought. A run that knows neither asks the walls, unless none was ever put in. */
@@ -832,7 +834,29 @@ export default questSteps(ID, {
             ],
             { expect: 'light the temple fire', skip: 6 },
         ),
-        mix('pyre-logs', /^Sacred oil/, 'Logs', 'Pyre logs', [oiled, sacredOil.ge(LOG_DOSES), logs.some, '!Pyre logs']),
+        raw(c =>
+            phase(
+                items,
+                v => ({
+                    combine: {
+                        use: exactName(`Sacred oil(${sacredOil(v)})`).source,
+                        on: '^Logs$',
+                        product: '^Pyre logs$',
+                    },
+                }),
+                {
+                    name: 'pyre-logs',
+                    when: v =>
+                        c.stage.every(x => x(v)) &&
+                        oiled(v) &&
+                        sacredOil(v) >= LOG_DOSES &&
+                        logs(v) > 0 &&
+                        v.inv('Pyre logs') === 0,
+                    onFail: 'continue',
+                    maxFails: 4,
+                },
+            ),
+        ),
         use('lay-logs', 'Pyre logs', 'Funeral Pyre', atPyre, [logged, 'Pyre logs', remains.some], { on: PYRE }),
         ...cured('ulsquire-end', 'Ulsquire', toTell, []),
 

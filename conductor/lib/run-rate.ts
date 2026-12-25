@@ -30,6 +30,14 @@ export interface MethodRate {
     /** Display name of the skill, as the progress events' `gained` spells it (`Prayer`). */
     skill: string;
     xpPerHour: number;
+    /** What the plan does after the method's own cycle: held to its own skill while one of its phases runs. */
+    stages?: readonly RateStage[];
+}
+export interface RateStage {
+    /** The plan's phases it is made of, walks and banking too. */
+    phases: readonly string[];
+    skill: string;
+    xpPerHour: number;
 }
 
 /** The other players within CROWDED_TILES of the bot, as a progress event records them (`players`). */
