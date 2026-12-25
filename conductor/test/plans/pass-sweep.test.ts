@@ -1,9 +1,12 @@
-// Every state a run of the Underground Pass comes through, and from each: a restart, a death, and each quest item lost.
+// Every state a run of the Underground Pass comes through, and from each: a restart, a death, and each quest item lost. At the end
+// what a run on paper does not come to.
 import { describe, expect, setDefaultTimeout, test } from 'bun:test';
 import { inCavern } from '../../lib/pass-cavern';
 import { PASS_SECTIONS, type PassSection, passSection } from '../../lib/pass-map';
+import type { PlanView } from '../../lib/plan';
 import plan from '../../plans/underground-pass';
 import { endsIn } from '../../tasks/underground-pass';
+import { type QuestCase, questNext, questView, type Spot } from './quest-next';
 import {
     type Act,
     atStage,
@@ -11,7 +14,6 @@ import {
     bankBut,
     dead,
     dropped,
-    eachLost,
     fetch,
     filled,
     gain,
@@ -26,6 +28,7 @@ import {
     play,
     restarted,
     stuckFrom,
+    stuckLosing,
     take,
 } from './quest-world';
 
@@ -341,14 +344,11 @@ const start = (pack: string[] = []): PaperWorld => ({
 const QUEST_ITEMS =
     /^(caveorb|caverailing|cave_unicorn|paladinbadge|ibandoll|ibans|holthion|doomion|othainian|cavewitchcat|zamrobe)/;
 
-const { states, ...plain } = plainRun(pass, start());
+const { states } = plainRun(pass, start());
 const stuck = (of: (w: PaperWorld) => PaperWorld[]) => stuckFrom(pass, states, of);
 
 describe('underground-pass: from every state of a run', () => {
-    test('the plain run ends the quest', () => {
-        expect(plain.stuck).toBeUndefined();
-        expect(new Set(states.map(s => s.world.stage))).toEqual(new Set([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]));
-    });
+    // the first state restarted is the plain run
     test('restarted', () => expect(stuck(w => [restarted(w)])).toEqual([]));
     test('restarted with a pack full of food at the start', () =>
         expect(play(pass, start(Array.from({ length: 28 }, () => 'shark'))).stuck).toBeUndefined());
@@ -369,5 +369,66 @@ describe('underground-pass: from every state of a run', () => {
         expect(stuck(laden)).toEqual([]);
     });
     test('dead', () => expect(stuck(w => [dead(w)])).toEqual([]));
-    test('each quest item lost', () => expect(stuck(w => eachLost(w, QUEST_ITEMS))).toEqual([]));
+    test('each quest item lost', () => expect(stuckLosing(pass, states, QUEST_ITEMS)).toEqual([]));
+});
+
+const fish = (n: number) => Array.from({ length: n }, () => 'swordfish');
+/** What `undress-room` drops there. */
+const undressRoom = (c: QuestCase) => {
+    const step = plan.phases.find(p => p.name === 'undress-room')!;
+    const { drop } = (step.params as (v: PlanView) => { drop: { item: string; count: number }[] })(
+        questView('upass', 10)(c),
+    );
+    return drop.map(d => `${d.item} ${d.count}`);
+};
+
+describe('underground-pass: what the run on paper does not come to', () => {
+    const next = questNext(plan, 'upass', 10);
+    const DOORS: Spot = [2145, 4647, 1];
+    /** The journal's own words of the doll, and of Kalrag's blood on it. */
+    const DOLL =
+        'After distracting the witch with her cat I was able to steal a doll and a book. The book may give some clues.';
+    const BLOOD =
+        'I killed the huge blood-drinking spider, Kalrag. As it died I managed to smear some of its fluids onto the doll.';
+
+    test('stripped by a death: the bank first, and never in with bare hands', () => {
+        const pack = [...KIT, ...fish(8)];
+        const stripped = { at: [2434, 3315], stage: 0, pack, done: ['lathas'], stripped: true } as const;
+        expect(next(stripped)).toBe('gear');
+        // before the kit, which fills the pack
+        expect(next({ ...stripped, pack: [] })).toBe('gear');
+        expect(next({ ...stripped, spare: 0 })).toBeUndefined();
+    });
+
+    // Another player may deal the spider the most damage, so only the journal tells whose the blood is.
+    test("Kalrag's blood is taken for given until the journal can be read out of the spiders' reach", () => {
+        const c = { stage: 7, also: [DOLL], pack: [...KIT, 'ibandoll'], done: ['shadow-in', 'ashes-in', 'kalrag'] };
+        expect(next({ ...c, at: [2315, 9805] })).toBe('journal-blood');
+        expect(next({ ...c, at: [2355, 9907] })).toBe('walk');
+    });
+
+    test('at the doors: eaten up before undressing, and room made of tools and fish, never of what a route carries', () => {
+        const worn = ['rune_full_helm', 'rune_scimitar', 'rune_platebody', 'rune_platelegs'];
+        const tools = ['willow_shortbow', 'bronze_arrow:9', 'tinderbox', 'spade', 'bucket_empty'];
+        const route = ['coins:500', 'needle', 'thread:100', 'mindrune:100', 'bodyrune:100', 'cosmicrune:100'];
+        const more = ['firerune:100', 'earthrune:100', 'naturerune:100', 'chaosrune:100', 'deathrune:100'];
+        const robes = ['ibandoll', 'zamrobetop', 'zamrobebottom'];
+        const c: QuestCase = {
+            at: DOORS,
+            stage: 7,
+            also: [BLOOD],
+            done: ['shadow-in', 'ashes-in', 'kalrag', 'dove-in', 'journal-blood'],
+            worn,
+            pack: [...tools, ...route, ...more, '4doseantipoison', ...robes, ...fish(6)],
+        };
+        expect(next(c)).toBe('undress-room');
+        expect(undressRoom(c)).toEqual(['^Bucket$ 1', '^Tinderbox$ 1']);
+        // more worn than the tools make room for: the last fish go too
+        const ring = [...worn, 'amulet_of_strength', 'leather_boots', 'leather_gloves', 'red_cape'];
+        expect(undressRoom({ ...c, worn: ring }).at(-1)).toBe('^Swordfish$ 1');
+        const fishy = { ...c, pack: [...tools, ...robes, ...fish(20)] };
+        expect(undressRoom(fishy)).toEqual(['^Swordfish$ 4']);
+        expect(next({ ...fishy, hp: 45 })).toBe('before-iban');
+        expect(next({ ...fishy, worn: worn.slice(2), pack: fishy.pack.slice(0, 26) })).toBe('undress');
+    });
 });

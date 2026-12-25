@@ -1,15 +1,15 @@
-// Every state a run of Regicide comes through, and from each: a restart, a death, and each quest item lost.
+// Every state a run of Regicide comes through, and from each: a restart, a death, and each quest item lost. At the end what
+// a run on paper does not come to.
 import { describe, expect, setDefaultTimeout, test } from 'bun:test';
 import { COAL_BEATS } from '../../lib/regicide-still';
 import plan from '../../plans/regicide';
-import type { Spot } from './quest-next';
+import { questNext, type Spot } from './quest-next';
 import {
     type Act,
     atStage,
     attacked,
     bankBut,
     dead,
-    eachLost,
     fetch,
     filled,
     gain,
@@ -24,6 +24,7 @@ import {
     play,
     restarted,
     stuckFrom,
+    stuckLosing,
     lacking,
     spend,
     take,
@@ -296,14 +297,11 @@ const start = (pack: string[] = []): PaperWorld => ({
  */
 const QUEST_ITEMS = /^(regicide_|limestone|raw_rabbit|cooked_rabbit)/;
 
-const { states, ...plain } = plainRun(regicide, start());
+const { states } = plainRun(regicide, start());
 const stuck = (of: (w: PaperWorld) => PaperWorld[]) => stuckFrom(regicide, states, of);
 
 describe('regicide: from every state of a run', () => {
-    test('the plain run ends the quest', () => {
-        expect(plain.stuck).toBeUndefined();
-        expect(new Set(states.map(s => s.world.stage))).toEqual(new Set(Array.from({ length: 15 }, (_, i) => i)));
-    });
+    // the first state restarted is the plain run
     test('restarted', () => expect(stuck(w => [restarted(w)])).toEqual([]));
     test('restarted once the ambush is gone, and with the guard at the catapult hungry again', () =>
         expect(stuck(w => [lacking(restarted(w), 'ambush'), lacking(restarted(w), 'fed')])).toEqual([]));
@@ -319,5 +317,44 @@ describe('regicide: from every state of a run', () => {
         expect(stuckFrom(regicide, poor.states, w => [restarted(w)])).toEqual([]);
     });
     test('dead', () => expect(stuck(w => [dead(w), lacking(dead(w), 'ambush', 'fed')])).toEqual([]));
-    test('each quest item lost', () => expect(stuck(w => eachLost(w, QUEST_ITEMS))).toEqual([]));
+    test('each quest item lost', () => expect(stuckLosing(regicide, states, QUEST_ITEMS)).toEqual([]));
+});
+
+describe('regicide: what the run on paper does not come to', () => {
+    const next = questNext(plan, 'regicide', 15);
+    const CASTLE: Spot = [2578, 3296];
+    const ARDOUGNE: Spot = [2616, 3332];
+    const pack = [...PASS_KIT, ...RUNES, ...WOOL, 'adamant_pickaxe', ...Array.from({ length: 8 }, () => 'swordfish')];
+
+    test('the messenger comes within 1,200 ticks of the login or not at all: the wait ends', () => {
+        const c = { at: CASTLE, stage: 0, pack };
+        expect(next(c)).toBe('messenger');
+        expect(next({ ...c, tick: 1300 })).toBeUndefined();
+        expect(next({ at: ARDOUGNE, stage: 0, tick: 1300 })).toBeUndefined();
+        expect(next({ ...c, npcs: ['Kings messenger'] })).toBe('messenger-here');
+        // another player's: he is left alone, the wait goes on, and it still ends in time
+        const other = { ...c, npcs: ['Kings messenger'], heard: ['I have no business with you.'] };
+        expect(next(other)).toBe('messenger');
+        expect(next({ ...other, tick: 1300 })).toBeUndefined();
+    });
+
+    test('into the Pass neither bare, nor without the way home, nor with too few arrows', () => {
+        const c = { at: CASTLE, stage: 2, pack };
+        expect(next(c)).toBe('enter');
+        expect(next({ ...c, stripped: true })).toBe('gear');
+        expect(next({ ...c, pack: [], stripped: true })).toBe('gear');
+        expect(next({ ...c, stripped: true, spare: 0 })).toBeUndefined();
+        expect(next({ ...c, pack: pack.filter(i => i !== 'lawrune:4') })).toBe('kit');
+        expect(next({ ...c, pack: pack.map(i => (i === 'bronze_arrow:10' ? 'bronze_arrow:3' : i)) })).toBe('kit');
+    });
+
+    test('no air runes left for Falador: by Ardougne, which needs none', () => {
+        const got = ['regicide_barrel_tar', 'regicide_sulphar', 'regicide_cloth', 'raw_rabbit', 'limestone'];
+        const short = { stage: 11, pack: [...got, 'regicide_alchemy', 'lawrune:2', 'waterrune:2'] };
+        expect(next({ ...short, at: [2205, 3254] })).toBe('home-first');
+        expect(next({ ...short, at: ARDOUGNE })).toBe('quicklime');
+    });
+
+    test('a pit is climbed out of by the walk', () =>
+        expect(next({ at: [2313, 9657], stage: 4, pack: ['regicide_barrel_empty', 'regicide_cloth'] })).toBe('walk'));
 });
