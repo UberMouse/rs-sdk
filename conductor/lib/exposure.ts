@@ -3,11 +3,10 @@
 // end-of-run epilogue (lib/epilogue.ts) logs such a bot out. Aggression is the server content's own: an NPC whose
 // `huntmode` is a hunt for players (the .hunt and .npc configs; `check_nottoostrong=outside_wilderness` spares a player
 // of more than twice its level).
-import type { BotWorldState, NearbyNpc } from '../../sdk/types';
+import type { BotWorldState } from '../../sdk/types';
 import { first, readConfigs } from '../../wiki/world/sources/configs';
 import { readPack } from '../../wiki/world/sources/packs';
 import { COMBAT_FLAG_TICKS } from './combat-flag';
-import { RANGED_REACH } from './epilogue/styles';
 import { inFight } from './interrupts';
 import { attackable, facesListedPlayer, facingPlayer } from './threat';
 import { wildernessLevel } from './wilderness';
@@ -79,6 +78,44 @@ export interface Attack {
     z: number;
     level: number;
     by: string;
+    /** No hit, but a foe that is after the bot, wherever that stands (foeWatch); the place is the bot's. */
+    after?: true;
+}
+
+/**
+ * Ticks a foe that was after the bot still counts as after it with no hit taken and none of them seen to face it. The server gives
+ * a chase no end in time, only in tiles from the NPC's spawn.
+ */
+export const FOLLOW_MEMORY_TICKS = 50;
+
+/**
+ * The foes after the bot, by index (one that changes its form keeps it): an attackable NPC that has faced it with a health
+ * bar up, which a hit on it leaves for a while, or with the bot hit lately; one only talked to faces it as well. Whoever began the
+ * fight, it goes on, in view or not (a bot that runs is only ahead of a slower one), until the NPC is shown dead, the
+ * bot is put somewhere else, or FOLLOW_MEMORY_TICKS have passed.
+ */
+function foeWatch() {
+    const foes = new Map<number, string>();
+    let last = -Infinity;
+    return {
+        observe(s: BotWorldState, carriedOff: boolean): void {
+            const hitAt = s.player?.combat.lastDamageTick ?? -1;
+            if (carriedOff || s.tick - Math.max(last, hitAt) > FOLLOW_MEMORY_TICKS) foes.clear();
+            // The list may still be that of the place it left.
+            if (carriedOff) return;
+            const hit = hitAt >= 0 && s.tick - hitAt <= COMBAT_FLAG_TICKS;
+            const facing = new Set(facingPlayer(s));
+            for (const n of s.nearbyNpcs) {
+                if (n.healthPercent === 0 || n.hp === 0) foes.delete(n.index);
+                else if (!facing.has(n) || !attackable(n) || facesListedPlayer(s, n)) continue;
+                else if (hit || n.healthPercent !== null || foes.has(n.index)) {
+                    foes.set(n.index, n.name);
+                    last = s.tick;
+                }
+            }
+        },
+        foes: (): Iterable<string> => foes.values(),
+    };
 }
 
 /**
@@ -96,13 +133,17 @@ export function attackWatch(hunters: () => Hunters = contentHunters) {
     const targeted = new Map<number, number>();
     // The last state before the latest jump, and the tick the jump showed.
     let jump: { from: BotWorldState; tick: number } | null = null;
+    const after = foeWatch();
     return {
         observe(s: BotWorldState): void {
             const before = prev;
             prev = s;
             const p = s.player;
-            if (!p || !before?.player) return;
-            if (jumped(before, s)) jump = { from: before, tick: s.tick };
+            if (!p) return;
+            const jumps = !!before?.player && jumped(before, s);
+            after.observe(s, jumps);
+            if (!before?.player) return;
+            if (jumps) jump = { from: before, tick: s.tick };
             const left = jump && s.tick - jump.tick <= JUMP_HIT_TICKS ? jump.from : null;
             const { targetType, targetIndex } = before.player.combat;
             if (targetType === 'npc') targeted.set(targetIndex, before.tick);
@@ -132,28 +173,15 @@ export function attackWatch(hunters: () => Hunters = contentHunters) {
                 attacks.set(`${spot.level},${spot.x >> 3},${spot.z >> 3},${npc.name}`, spot);
             }
         },
-        attacks: (): Attack[] => [...attacks.values()],
+        attacks: (): Attack[] => {
+            const p = prev?.player;
+            const here = p && { x: p.worldX, z: p.worldZ, level: p.level };
+            return [
+                ...attacks.values(),
+                ...(here ? [...after.foes()].map(by => ({ ...here, by, after: true as const })) : []),
+            ];
+        },
     };
-}
-
-/**
- * A living foe that still faces the bot while no fight shows (`inFight`): between two of its hits, and further off than
- * an attacker is looked for. Whoever began that fight, it goes on. While one shows, the epilogue may finish it. An NPC
- * only talked to faces the bot as well: the foe has a health bar, which a hit on it leaves up, or the bot was hit lately.
- * One left out of RANGED_REACH faces the bot on but attacks no more (a troll thrower run from); `distance` runs to an
- * NPC's south-west tile, so a large one's near side may be that much closer.
- */
-function stillAfter(s: BotWorldState): NearbyNpc | undefined {
-    if (inFight(s)) return undefined;
-    const at = s.player?.combat.lastDamageTick ?? -1;
-    const hit = at >= 0 && s.tick - at <= COMBAT_FLAG_TICKS;
-    return facingPlayer(s).find(
-        n =>
-            attackable(n) &&
-            n.distance - (n.size ?? 1) < RANGED_REACH &&
-            !facesListedPlayer(s, n) &&
-            (n.healthPercent === null ? hit : n.healthPercent > 0),
-    );
 }
 
 /** Why the bot cannot be left standing here with nothing driving it; null when nothing says it cannot. */
@@ -172,10 +200,14 @@ export function exposedBy(
         if (!h || (h.spares && p.combatLevel > 2 * n.combatLevel) || n.distance > h.reach) continue;
         return `${n.name} (level ${n.combatLevel}) ${n.distance} tiles away attacks on sight`;
     }
-    const foe = stillAfter(s);
-    if (foe) return `${foe.name} (level ${foe.combatLevel}) ${foe.distance} tiles away is still after the bot`;
+    // While a fight shows the epilogue may finish it.
+    const foe = inFight(s) ? undefined : attacks.find(a => a.after);
+    if (foe) return `${foe.by} is still after the bot`;
     const near = attacks.find(
-        a => a.level === p.level && Math.max(Math.abs(a.x - p.worldX), Math.abs(a.z - p.worldZ)) <= ATTACK_MEMORY_TILES,
+        a =>
+            !a.after &&
+            a.level === p.level &&
+            Math.max(Math.abs(a.x - p.worldX), Math.abs(a.z - p.worldZ)) <= ATTACK_MEMORY_TILES,
     );
     return near ? `${near.by} attacked near (${near.x},${near.z}) during this run` : null;
 }

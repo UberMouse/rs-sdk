@@ -17,21 +17,22 @@ import {
 import { COMBAT_FLAG_TICKS } from '../../lib/combat-flag';
 import { LOGOUT_COMBAT_TICKS, LOGOUT_COMPONENT } from '../../lib/epilogue/logout';
 import { MAX_FLEE_LEGS } from '../../lib/epilogue/keep-alive';
-import { RANGED_REACH } from '../../lib/epilogue/styles';
 import { safeSpotTracker } from '../../lib/epilogue/safe-spot';
 import {
     ATTACK_MEMORY_TILES,
     attackWatch,
     contentHunters,
     exposedBy,
+    FOLLOW_MEMORY_TICKS,
     type Hunters,
     TARGETED_MEMORY_TICKS,
 } from '../../lib/exposure';
 import { noCrossings, straightPaths } from '../paths';
-import { walking } from '../react';
+import { prayerClicks, walking } from '../react';
 import { loadFixture, type World, world } from '../world';
 
-const AT = { x: 3222, z: 3218 };
+/** Not Lumbridge, where a teleport lands and a scripted world begins. */
+const AT = { x: 2964, z: 3380 };
 /** Attacks anyone, from 8 tiles. */
 const hostile: Hunters = () => ({ spares: false, reach: 8 });
 const peaceful: Hunters = () => null;
@@ -54,7 +55,13 @@ async function leaveRun(
     opts: { hunters?: Hunters; react?: React; budgetTicks?: number; poisonedAt?: number } = {},
 ) {
     const driver = new TimelineDriver(timeline, { react: opts.react ?? server() });
-    const leave: Leave = { exposed: s => exposedBy(s, [], opts.hunters ?? contentHunters()) };
+    const watch = attackWatch(() => opts.hunters ?? contentHunters());
+    const leave: Leave = {
+        exposed: s => {
+            watch.observe(s);
+            return exposedBy(s, watch.attacks(), opts.hunters ?? contentHunters());
+        },
+    };
     const epilogue = await runEpilogue(driver, {
         leave,
         pathfinder: straightPaths(),
@@ -100,16 +107,16 @@ describe("c5fresh's two deaths", () => {
 /** Every walk is blocked; a cast lands the bot somewhere empty. */
 const home: React = (a, s) => {
     if (a.type === 'clickComponent' && !isLogout(a))
-        return () =>
+        return st =>
             world()
-                .tick(s.tick + 1)
+                .tick(Math.max(st.tick, s.tick + 1))
                 .skill('Magic', 31, 410)
                 .build();
     return walking(undefined, () => true)(a, s);
 };
 
 const rat = (w: World) => w.npc('Ogre', AT.x + 5, AT.z, { options: ['Attack'], combatLevel: 50 });
-const calm = () => world().player({ hp: 30, maxHp: 40, combatLevel: 40 });
+const calm = () => world().player({ at: AT, hp: 30, maxHp: 40, combatLevel: 40 });
 
 describe('leaving a bot', () => {
     test('a quiet spot: nothing done, no ticks', async () => {
@@ -127,58 +134,6 @@ describe('leaving a bot', () => {
         const { epilogue, presses } = await leaveRun(rat(calm()).series(20), { hunters: hostile });
         expect(epilogue?.ended).toBe('logged out');
         expect(presses).toBe(1);
-    });
-
-    /** The Dagannoth mother (Horror from the Deep, 2026-12-25): she hunts nobody, and stands off between her volleys. */
-    const mother = (w: World, npc: Parameters<World['npc']>[3] = {}) =>
-        w.npc('Dagannoth mother', AT.x + 3, AT.z, { index: 7, options: ['Attack'], attacking: true, ...npc });
-
-    const why = (w: World) => exposedBy(w.build(), [], peaceful);
-
-    test('a foe that still faces the bot out of reach, the last hit long past: logged out', async () => {
-        const between = mother(
-            calm()
-                .tick(LOGOUT_COMBAT_TICKS + 5)
-                .player({ inCombat: true, lastDamageTick: 0 }),
-        );
-        const { epilogue } = await leaveRun(between.series(20), { hunters: peaceful });
-        expect(epilogue?.ended).toBe('logged out');
-    });
-
-    test('one the bot has hurt, or that may have hit it lately, is still after it; one only talked to is not', () => {
-        const hitAgo = (ticks: number) =>
-            mother(
-                calm()
-                    .tick(100)
-                    .player({ lastDamageTick: 100 - ticks }),
-            );
-        expect(why(mother(calm(), { healthPercent: 68 }))).toContain('still after the bot');
-        expect(why(hitAgo(COMBAT_FLAG_TICKS))).toContain('still after the bot');
-        expect(why(hitAgo(COMBAT_FLAG_TICKS + 1))).toBeNull();
-        expect(why(mother(calm()))).toBeNull();
-    });
-
-    const off = (tiles: number, size?: number) => {
-        const s = calm().npc('Troll', AT.x + tiles, AT.z, {
-            options: ['Attack'],
-            attacking: true,
-            healthPercent: 68,
-        });
-        return exposedBy({ ...s.build(), nearbyNpcs: s.build().nearbyNpcs.map(n => ({ ...n, size })) }, [], peaceful);
-    };
-
-    test('one further off than it can attack from has been left behind, a large one counted from its near side', () => {
-        expect(off(RANGED_REACH)).toContain('still after the bot');
-        expect(off(RANGED_REACH + 1)).toBeNull();
-        expect(off(RANGED_REACH + 2, 3)).toContain('still after the bot');
-        expect(off(RANGED_REACH + 3, 3)).toBeNull();
-    });
-
-    test('a hurt foe that faces the bot no more or another player, is dead, or is the target of its own fight is no reason', () => {
-        expect(why(mother(calm(), { healthPercent: 68, attacking: false }))).toBeNull();
-        expect(why(mother(calm(), { healthPercent: 0 }))).toBeNull();
-        expect(why(mother(calm().player({ inCombat: true }), { healthPercent: 68 }).fighting(7))).toBeNull();
-        expect(why(mother(calm(), { healthPercent: 68 }).otherPlayer('Zezima', 1))).toBeNull();
     });
 
     test('a refused logout is pressed again until it takes', async () => {
@@ -428,7 +383,7 @@ const hitBy = (w: World, tick: number, index: number): BotWorldState => ({
 const seenBy = (level: number, npc: string, id: number, npcLevel: number, dx = 2) =>
     exposedBy(
         world()
-            .player({ combatLevel: level })
+            .player({ at: AT, combatLevel: level })
             .npc(npc, AT.x + dx, AT.z, { id, options: ['Attack'], combatLevel: npcLevel })
             .build(),
     );
@@ -575,6 +530,90 @@ describe('exposure', () => {
             .player({ at: { x: 3100, z: 3600 } })
             .build();
         expect(exposedBy(s, [], peaceful)).toBe('in the Wilderness');
+    });
+});
+
+/**
+ * The Dagannoth mother (Horror from the Deep), who hunts nobody. Runs killed beside her on 2026-12-25 ended `safe` as she fell out
+ * of view 14 tiles behind; she was back a tick or three later, and the bot died with its prayer off.
+ */
+const mother = (w: World, npc: Parameters<World['npc']>[3] = {}, tiles = 14) =>
+    w.npc('Dagannoth mother', AT.x + tiles, AT.z, {
+        index: 7,
+        id: 1351,
+        options: ['Attack'],
+        attacking: true,
+        ...npc,
+    });
+/** Why the bot may not be left after these states, one run's. */
+const after = (...worlds: World[]) => {
+    const watch = attackWatch(() => peaceful);
+    for (const w of worlds) watch.observe(w.build());
+    return exposedBy(worlds.at(-1)!.build(), watch.attacks(), peaceful);
+};
+
+describe('a foe that is still after the bot', () => {
+    const struck = calm().tick(100).player({ inCombat: true, lastDamageTick: 100 });
+    const hurt = { healthPercent: 78 };
+
+    test('goes out of view behind the bot: logged out, not left', async () => {
+        const seen = mother(struck.tick(112)).build();
+        const driver = [seen, ...struck.tick(113).series(40)];
+        const { epilogue } = await leaveRun(driver, { hunters: peaceful });
+        expect(epilogue?.ended).toBe('logged out');
+        expect(epilogue!.ticks).toBeLessThanOrEqual(LOGOUT_COMBAT_TICKS);
+    });
+
+    for (const gone of [1, 2]) {
+        test(`${gone} tick(s) out of view, 16 after its last hit: not safe`, () => {
+            const missing = [...Array(gone).keys()].map(i => struck.tick(116 + i));
+            expect(after(mother(struck.tick(115), hurt), ...missing)).toContain('still after the bot');
+        });
+    }
+
+    test('counts in view and out of it, hurt or not when seen again, whatever its form', () => {
+        expect(after(mother(struck.tick(112)))).toContain('still after the bot');
+        expect(after(mother(calm(), hurt), calm().tick(1))).toContain('still after the bot');
+        expect(after(mother(calm(), hurt), calm().tick(1), mother(calm().tick(2), { id: 1352 }))).toContain(
+            'after the bot',
+        );
+        const long = [...Array(COMBAT_FLAG_TICKS * 2).keys()].map(i => mother(calm().tick(1 + i)));
+        expect(after(mother(calm(), hurt), ...long)).toContain('still after the bot');
+    });
+
+    test('until it is dead, the bot is carried away from it, or it has shown nothing for long', () => {
+        expect(after(mother(calm(), hurt), mother(calm().tick(1), { healthPercent: 0 }), calm().tick(2))).toBeNull();
+        const far = calm()
+            .tick(1)
+            .player({ at: { x: AT.x + 500, z: AT.z } });
+        expect(after(mother(calm(), hurt), mother(far, hurt), far.tick(2))).toBeNull();
+        expect(after(mother(calm(), hurt), calm().tick(FOLLOW_MEMORY_TICKS))).toContain('still after the bot');
+        expect(after(mother(calm(), hurt), calm().tick(FOLLOW_MEMORY_TICKS + 1))).toBeNull();
+    });
+
+    test("one only talked to, one that never faced the bot, or another player's, is not", () => {
+        expect(after(mother(calm()))).toBeNull();
+        expect(after(mother(calm(), { ...hurt, attacking: false }))).toBeNull();
+        expect(after(mother(calm(), hurt).otherPlayer('Zezima', 1))).toBeNull();
+    });
+
+    test('while a fight shows, the epilogue may finish it', () => {
+        expect(after(mother(calm().player({ inCombat: true }), hurt, 1).fighting(7))).toBeNull();
+    });
+
+    test('what holds it off stays on while no logout takes', async () => {
+        const prayers = { activePrayers: Array<boolean>(15).fill(false), prayerPoints: 40, prayerLevel: 43 };
+        const fight = mother(calm().player({ inCombat: true, lastDamageTick: 0 }), {}, 1);
+        const timeline = fight
+            .series(200, (w, i) => (i < 5 ? w : calm().player({ inCombat: true, lastDamageTick: 0 }).tick(i)))
+            .map(s => ({ ...s, prayers }));
+        const { epilogue, driver } = await leaveRun(timeline, {
+            hunters: peaceful,
+            react: server(1000, walking(prayerClicks)),
+            budgetTicks: 30,
+        });
+        expect(epilogue?.ended).toBe('exposed');
+        expect(driver.state().prayers.activePrayers).toContain(true);
     });
 });
 

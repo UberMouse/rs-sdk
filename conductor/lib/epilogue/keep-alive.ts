@@ -446,11 +446,11 @@ export class KeepAlive {
 
     // ---- once clear, or out of time ----
 
-    /** Safe: what it prayed goes off. Still attacked, it stays on, as nothing watches the bot from here. */
+    /** Safe: what it prayed goes off. Still attacked, or where it may be, it stays on, as nothing watches the bot from here. */
     private *putPrayersBack(): Op<void> {
         const { ctx, prayed } = this;
         const s = ctx.state();
-        if (!s.inGame || inFight(s) || recentlyHit(s)) return;
+        if (!s.inGame || inFight(s) || recentlyHit(s) || this.exposed(s)) return;
         for (const index of prayed) {
             // In the middle of a plan the walk on through a dangerous stretch needs it: that walk switches it off.
             if (this.o.cautiousHold && index === wayPrayerAt(s)) continue;
