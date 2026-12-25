@@ -12,11 +12,13 @@
 //     maker and the Lady of the Lake again can.
 // Needs: melee gear (combat ~50), lobsters (the Wilderness altar phases need 3, via minFood), a Bread, a Tinderbox, a Bucket, a crush weapon.
 import { PLAIN_FOODS } from '@conductor/lib/food';
+import type { PlanView } from '@conductor/lib/plan';
 import { at, locOp } from '@conductor/plans/lib/phases';
 import {
     all,
     any,
     begun,
+    type Cond,
     cont,
     dialogOpen,
     fight,
@@ -76,9 +78,16 @@ const altarSeen = any(
     says(/magic words from the Chaos Altar memorised/),
 );
 const askedSeen = saidLine(/bad luck to make black candles|FULL of wax|Nope, not yet|any wax yet/i);
-const ladySeen = saidLine(/set a test for you|upstairs room of the jeweller/i);
+const LADYS_TEST = /set a test for you|upstairs room of the jeweller/i;
+/** The tick of the newest dialog page with that line. */
+const saidAt = (v: PlanView, re: RegExp) =>
+    Math.max(-1, ...v.state.recentDialogs.filter(d => d.text.some(t => re.test(t))).map(d => d.tick));
+/** Her test is set and not passed yet. A sword lost since is asked for anew: the client keeps her old lines over a death. */
+const ladySeen: Cond = v => saidAt(v, LADYS_TEST) > saidAt(v, /Here is Excalibur, guard it well/i);
 const boundSeen = any(saidLine(/The deed is done/i), says(/forced him to aid me/));
 const freedSeen = any(saidLine(/set Merlin free|already freed Merlin/i), says(/I freed Merlin by shattering/));
+/** Thrantax is summoned: of all that he needed only Excalibur is, for the crystal. */
+const swordLost = all(boundSeen, exc.none, not(freedSeen));
 
 const s4 = any(total(repel, wax, candle, lit, exc).some, morganSeen);
 const inKeep = inBox(2763, 2790, 3395, 3412);
@@ -88,7 +97,7 @@ const inWild = all(posZ.ge(3520), posX.ge(2944));
 const nearAltar = inBox(3230, 3250, 3598, 3615);
 
 // Catherby side: the repellent is known stage 4+, the wax chain has not produced a candle yet.
-const waxChain = all(repel.some, total(wax, candle, lit, exc).none);
+const waxChain = all(repel.some, total(wax, candle, lit, exc).none, not(boundSeen));
 const needAltar = all(waxChain, askedSeen, not(altarSeen));
 const summonReady = all(lit.some, bones.some, exc.some);
 /** Started and not yet at stage 4: the Camelot talks and the crate. */
@@ -116,7 +125,7 @@ export default questSteps(ID, {
         gawain: gawainDone,
         lancelot: lancelotDone,
         morgan: morganSeen,
-        lady: ladySeen,
+        lady: saidLine(LADYS_TEST),
         altar: altarSeen,
         bound: boundSeen,
         freed: freedSeen,
@@ -143,7 +152,7 @@ export default questSteps(ID, {
             [EXCALIBUR],
             'Giant crystal',
             [2766, 3491, 1, 2],
-            [lit.some, exc.some, bones.none, not(freedSeen)],
+            [any(lit.some, boundSeen), exc.some, bones.none, not(freedSeen)],
             // Broken by another player, it is back 50 ticks later (quest_arthur.rs2).
             { lone: true },
         ),
@@ -160,7 +169,7 @@ export default questSteps(ID, {
 
         // --- Excalibur ---
         stage(
-            [lit.some, bones.some, exc.none],
+            any(all(lit.some, bones.some, exc.none), swordLost),
             op('beggar-door', 'Door', 'Open', [3017, 3246], [ladySeen, not(dialogOpen)], {
                 skip: 4,
                 ch: ['Yes certainly'],
@@ -169,7 +178,7 @@ export default questSteps(ID, {
                 ch: ['I seek the sword Excalibur'],
             }),
         ),
-        fight('bats', 'Giant bat', [2752, 3403, 8], [lit.some, bones.none, exc.none], {
+        fight('bats', 'Giant bat', [2752, 3403, 8], [lit.some, bones.none, exc.none, not(boundSeen)], {
             p: {
                 loot: ['Bat bones'],
                 food: FOOD,
@@ -182,7 +191,7 @@ export default questSteps(ID, {
         }),
 
         // --- candle chain ---
-        mix('light', 'Tinderbox', 'Black candle', 'Lit black candle', [candle.some, lit.none]),
+        mix('light', 'Tinderbox', 'Black candle', 'Lit black candle', [candle.some, lit.none, not(boundSeen)]),
         // He forgets that he was asked once he has handed a candle over, so a candle lost to a death is asked for again.
         // When he still remembers he takes the wax at once and offers no choice: the talk fails with the candle in hand.
         talk('candle-again', CANDLE_MAKER, [wax.some, did('candle-ask').none, not(askedSeen)], {
@@ -222,7 +231,7 @@ export default questSteps(ID, {
             'repellent',
             [2807, 3450, 2],
             [{ item: 'Insect repellent', count: 1 }],
-            [started, repel.none, total(wax, candle, lit, exc).none, not(inKeep), morganSeen],
+            [started, repel.none, total(wax, candle, lit, exc).none, not(inKeep), morganSeen, not(boundSeen)],
             { retry: 2 },
         ),
 
