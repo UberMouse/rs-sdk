@@ -79,7 +79,7 @@ const supplies: Phase[] = [
             maxFails: 5,
         },
     ),
-    phase(thieving, v => ({ npc: 'Man', area: nearestMan(v), food: TUTORIAL_FOOD }), {
+    phase(thieving, v => ({ npc: 'Man', area: { ...nearestMan(v), level: 0 }, food: TUTORIAL_FOOD }), {
         name: 'food-coins',
         when: v => lacking(v) > 0,
         until: v => v.coins >= purse(v),

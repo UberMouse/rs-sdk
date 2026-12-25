@@ -55,9 +55,9 @@ import { REDBERRY_PIE } from '@conductor/plans/lib/named';
 
 const ID = 'squire';
 const squire = who('Squire', [2977, 3342, 3, 0]);
-const reldo = who('Reldo', [3210, 3494, 3]);
+const reldo = who('Reldo', [3210, 3494, 3, 0]);
 const thurgo = who('Thurgo', [3001, 3144, 2, 0]);
-const FALADOR_BANK = { x: 3013, z: 3355, radius: 4 };
+const FALADOR_BANK = { x: 3013, z: 3355, radius: 4, level: 0 };
 const FOOD = fishPattern();
 
 // posX/posZ read 0 with no player, so no player is not in the dungeon.
@@ -232,13 +232,13 @@ export default questSteps(ID, {
         // The ore in hand: out in the tick it is seen, attacked or not, food or none. An Ice warrior at the rock never lets go:
         // with its fight waited out there first, a bot of 43 Hitpoints lost 59 to 71 of them and 12 pieces of food in 90 to 100
         // ticks, a trained one 20 to 97 ticks (2026-12-24, magread1 and magread2; the recorded runs of the maxing route).
-        up('exit-dungeon', [3009, 9550], [inDungeon, oreHeld], { retry: 3, escape: true, wayOutNext: true }),
+        up('exit-dungeon', [3009, 9550, 1, 0], [inDungeon, oreHeld], { retry: 3, escape: true, wayOutNext: true }),
         // Without it and with little left to live on: the same way out, and more food before the next descent (dive-food). Ahead of
         // the flee, which has nothing left to do at the ladder's foot. Also when the ore is in
         // the bank, or not wanted yet, or has no slot.
         up(
             'leave-cave',
-            [3009, 9550],
+            [3009, 9550, 1, 0],
             [inDungeon, not(oreHeld), any(spent, not(noOre), crammed, v => stageOf(v) < FED)],
             {
                 retry: 5,
