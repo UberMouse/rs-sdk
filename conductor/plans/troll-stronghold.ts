@@ -124,12 +124,12 @@ const HOME_KIT = Object.entries(HOME_RUNES).map(([rune, count]) => topUp(rune, c
 /** A rune of it is missing, and the bank has it or was not seen yet. */
 const homeShort: Cond = v =>
     Object.entries(HOME_RUNES).some(([rune, count]) => v.inv(rune) < count && (v.bank(rune) ?? 1) > 0);
-/** The bank has a better weapon than the one in hand, or may have: with one of Attack 60 held nobody looks. */
+/** The bank has a better weapon than the one in hand, or may have before the quest: with one of Attack 60 held nobody looks. */
 const weaponLeft: Cond = v =>
     v.held(WEAPON) === 0 ||
     (v.held(STRONG_WEAPON) === 0 &&
-        any(notStarted, south)(v) &&
-        (v.bank('Coins') === undefined || toTake(WEAPON, v) !== undefined));
+        !freedGodric(v) &&
+        (v.bank('Coins') === undefined ? notStarted(v) : any(notStarted, south)(v) && toTake(WEAPON, v) !== undefined));
 // Asked only before the quest: a started run has eaten some and goes on. Right after `supplies` only the pack counts
 // (the bank as last seen may still list what was just taken); at any other time the bank counts too, once seen.
 const fedToStart: Cond = v => {

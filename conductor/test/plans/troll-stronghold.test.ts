@@ -241,6 +241,9 @@ describe('troll-stronghold food floor', () => {
             .inv('Shark', 23, { id: 385 });
         expect(first(pack, null)).toBe('prep');
         expect(first(pack, { Coins: 1, 'Dragon dagger': 1 })).toBe('prep');
+        expect(first(pack.quests({ zanaris: 'done', troll: 'started' }), { Coins: 1, 'Dragon dagger': 1 })).toBe(
+            'prep',
+        );
         expect(first(pack, { Coins: 1 })).not.toBe('prep');
     });
 
