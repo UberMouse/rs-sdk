@@ -90,6 +90,9 @@ const ROCK_ID_TO_ORE: Record<number, string> = {
     2491: 'rune essence',
 };
 
+/** The hitmark of a poison's hit (hitmark.constant `hitmark_poison`). */
+const HITMARK_POISON = 2;
+
 export class BotStateCollector implements ScanProvider {
     private client: Client;
     // Combat event tracking
@@ -488,6 +491,7 @@ export class BotStateCollector implements ScanProvider {
                         tick: currentTick,
                         type: 'damage_taken',
                         damage,
+                        ...(player.damageTypes?.[i] === HITMARK_POISON && { poison: true as const }),
                         sourceType: facing.type === 'player' ? 'other_player' : 'npc',
                         sourceIndex: facing.index,
                         targetType: 'player',
