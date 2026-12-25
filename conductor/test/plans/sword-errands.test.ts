@@ -124,9 +124,16 @@ describe('shell-trip', () => {
     });
 });
 
+/** The quest's journal once Thurgo has eaten his pie, as a run that goes on with the quest reads it first. */
+const FED = [
+    'I told the Squire I would help him to replace the sword he had lost. It could only be made by an Imcando dwarf.',
+    "I found an Imcando dwarf named Thurgo thanks to information provided by Reldo. He wasn't very talkative",
+    'until I gave him a Redberry pie, which he gobbled up. He will help me now I have gained his trust through pie.',
+].join(' ');
 const ladder = (hp: number) =>
     at(3009, 3150).player({ hp, maxHp: 45 }).quests({ squire: 'started' }).inv('Cake', 3, { id: 1891 });
-const descent = (hp: number) => next(stallSword, viewOf(stallSword, ladder(hp), { bank: { 'Iron bar': 2 } }));
+const descent = (hp: number) =>
+    next(stallSword, viewOf(stallSword, ladder(hp), { bank: { 'Iron bar': 2 }, journal: FED }));
 const begun = (x: number, z: number, hp = 43) => at(x, z).player({ hp, maxHp: 43 }).quests({ squire: 'started' });
 /** In Lumbridge after a death in the cave, the bars banked and the pie handed over. */
 const died = (coins = 0) => {
@@ -134,7 +141,7 @@ const died = (coins = 0) => {
     return coins > 0 ? w.inv('Coins', coins, { id: 995 }) : w;
 };
 const sword = (w: World, bank: Record<string, number> = {}) =>
-    next(stallSword, viewOf(stallSword, w, { bank: { 'Iron bar': 2, ...bank } }));
+    next(stallSword, viewOf(stallSword, w, { bank: { 'Iron bar': 2, ...bank }, journal: FED }));
 
 describe('knights-sword-stall', () => {
     test('hurt, it eats its cakes before it goes down', () => {
@@ -447,7 +454,7 @@ describe('the blurite ore under attack', () => {
     });
 });
 
-const maxing = (w: World) => next(knightsSword, viewOf(knightsSword, w));
+const maxing = (w: World) => next(knightsSword, viewOf(knightsSword, w, { bank: { 'Iron bar': 2 }, journal: FED }));
 const fish = (w: World, n: number) => w.inv('Swordfish', n, { id: 373 });
 const ore = (w: World) => w.inv('Blurite ore', 1, { id: 668 });
 
@@ -466,9 +473,15 @@ describe('the kit of knights-sword', () => {
     // a second dive with 6 to 9 pieces left in the bank failed three times and put the leg off
     test('a bank with less than a full dive of food gives what it has, down to the least a dive begins with', () => {
         const dive = knightsSword.phases.find(p => p.name === 'dive-food')!.params as { kit: { least: number }[] };
-        const start = knightsSword.kit!.find(k => k.count === 10)!;
         const prep = ksPrep.kit!.find(k => k.count === 8)!;
-        expect([prep.least, start.least, dive.kit[0]!.least]).toEqual([6, 6, 6]);
+        expect([prep.least, dive.kit[0]!.least]).toEqual([6, 6]);
+        // FixRead, 2026-12-24: a bank with 4 fish ended a leg whose ore and portrait were made
+        const start = knightsSword.kit!.find(k => k.count === 10)!;
+        expect([start.least, start.optional]).toEqual([1, true]);
+        // so the quest is not begun on less than a dive takes
+        const need = knightsSword.bankNeeds!.find(n => n.count === 6)!;
+        const asked = [at(2977, 3342), begun(2977, 3342)].map(w => need.when!(viewOf(knightsSword, w)));
+        expect(asked).toEqual([true, false]);
         expect(maxing(fish(begun(3009, 3150, 31), dive.kit[0]!.least))).toBe('enter-dungeon');
         // played: hurt, one of them was eaten here first, and the 5 left were too few to go down with
         expect(maxing(fish(begun(3009, 3150, 21), 7))).toBe('eat-before-descent');
@@ -477,7 +490,6 @@ describe('the kit of knights-sword', () => {
 
     test('is fetched for the ore, and never once that is in the pack', () => {
         expect(kitOver(begun(3009, 3150))).toBe(false);
-        // a trip to a bank from here, and Thurgo is never asked
         expect(kitOver(ore(begun(3009, 3150)))).toBe(true);
         expect(maxing(ore(begun(3009, 3150)))).toBe('thurgo-ask');
     });

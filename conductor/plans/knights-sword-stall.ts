@@ -8,7 +8,7 @@
 import { KEBAB } from '@conductor/lib/food';
 import { exact, PICKAXE } from '@conductor/lib/intents';
 import { definePlan, phase, type Phase, type PlanView } from '@conductor/lib/plan';
-import knightsSword, { fills } from '@conductor/plans/knights-sword';
+import knightsSword, { BARS, fills } from '@conductor/plans/knights-sword';
 import { nearestMan } from '@conductor/plans/leg-coins';
 import { STALL_FOOD, TUTORIAL_FOOD } from '@conductor/plans/lib/named';
 import { eat, upTo } from '@conductor/plans/lib/phases';
@@ -103,4 +103,5 @@ export default definePlan({
     name: 'knights-sword-stall',
     description: "The Knight's Sword on stolen cakes, from 40 Hitpoints, and on kebabs once those are gone",
     kit: [{ item: PICKAXE }],
+    bankNeeds: [BARS],
 });

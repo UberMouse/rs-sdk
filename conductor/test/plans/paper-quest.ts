@@ -54,6 +54,8 @@ export interface PaperQuest<B> {
     /** By phase name; `-go` walks and the journal are played by the harness. */
     acts: Record<string, Act<B>>;
     npcs?(w: Paper<B>): Npc[];
+    /** Beside the bot, as it shows them now. */
+    locs?(w: Paper<B>): { name: string; options: string[] }[];
     dialogOpen?(w: Paper<B>): boolean;
     /** Something fights the bot: no journal opens, and only what may run under attack does. */
     attacked?(w: Paper<B>): boolean;
@@ -183,6 +185,7 @@ export function viewAt<B>(q: PaperQuest<B>, w: Paper<B>) {
         base = base.npc(shownName('npc', npc), x + 1, z, { id: configId('npc', npc), maxHp, attacking: attacks });
         if (attacks) base = base.player({ inCombat: true, lastDamageTick: run.tick });
     }
+    for (const { name, options } of q.locs?.(w) ?? []) base = base.loc(name, x, z + 1, { options });
     if (q.attacked?.(w))
         base = base
             .npc('Attacker', x, z + 1, { attacking: true })
