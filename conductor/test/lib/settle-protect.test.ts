@@ -12,7 +12,7 @@ import { prayerFlickGuard } from '../../lib/prayer-flick';
 import { defineTask } from '../../lib/task';
 import { ESCAPE_PHASE } from '../../lib/plan/escape';
 import { PROTECTION_OFF_PHASE } from '../../lib/plan/own-prayers';
-import { SETTLE_TICKS } from '../../lib/engine';
+import { SETTLE_TICKS } from '../../lib/engine/finish';
 import { MAX_UNSEEN_CLICKS } from '../../lib/settle-protect';
 import disengageTask from '../../tasks/disengage';
 import waitTask from '../../tasks/wait';

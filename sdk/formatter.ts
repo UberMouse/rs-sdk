@@ -190,7 +190,10 @@ export function formatWorldState(
             for (const evt of recentEvents) {
                 const ticksAgo = state.tick - evt.tick;
                 const ago = ticksAgo > 0 ? ` (${ticksAgo} ticks ago)` : '';
-                if (evt.type === 'damage_taken') {
+                if (evt.type === 'damage_taken' && evt.targetType !== 'player') {
+                    // Not on the bot. The dealer is unknown: another player, or the bot's own late spell.
+                    lines.push(`  -- NPC ${evt.targetIndex} took ${evt.damage} damage${ago}`);
+                } else if (evt.type === 'damage_taken') {
                     lines.push(`  <- Took ${evt.damage} damage${ago}`);
                 } else if (evt.type === 'damage_dealt') {
                     lines.push(`  -> Dealt ${evt.damage} damage${ago}`);

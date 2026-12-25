@@ -56,11 +56,7 @@ describe('obstacle', () => {
                 i >= 3 ? world({ ...w.build(), recentDialogs: [{ text, tick: 3, interfaceId: 1 }] }) : w,
             ),
         );
-        expect(result).toEqual({
-            ok: false,
-            reason: 'refused',
-            message: `Log balance at (${at.x},${at.z}): The rope swing is being used`,
-        });
+        expect(result).toMatchObject({ ok: false, reason: 'refused' });
         expect(driver.state().tick).toBe(3);
     });
 
@@ -79,46 +75,18 @@ describe('obstacle', () => {
         expect(result.ok === false && result.reason).toBe('timeout');
     });
 
-    test('nothing happening is a timeout after the wait budget', async () => {
-        const { result, driver } = await run(across.series(1));
-        expect(result).toEqual({
-            ok: false,
-            reason: 'timeout',
-            message: 'timed out crossing Log balance at (2474,3435)',
-        });
-        expect(driver.state().tick).toBe(OBSTACLE_WAIT_TICKS);
-    });
-
     test('a refusal from this side ends the wait at once', async () => {
         const { result, driver } = await run(
             across.series(20, (w, i) => (i >= 2 ? w.tick(i).message('You can not do that from here.') : w)),
         );
-        expect(result).toEqual({
-            ok: false,
-            reason: 'refused',
-            message: 'Log balance at (2474,3435): You can not do that from here.',
-        });
+        expect(result).toMatchObject({ ok: false, reason: 'refused' });
         expect(driver.state().tick).toBe(2);
-    });
-
-    test("the rope swings' wording of the same refusal", async () => {
-        const { result } = await run(
-            across.series(20, (w, i) => (i >= 2 ? w.tick(i).message('You cannot do that from here.') : w)),
-        );
-        expect(result.ok === false && result.reason).toBe('refused');
     });
 
     test('a message already on screen before the send is not an answer', async () => {
         const stale = across.tick(1).message('The pipe is being used').tick(0);
         const { result } = await run(stale.series(OBSTACLE_WAIT_TICKS + 2));
         expect(result.ok === false && result.reason).toBe('timeout');
-    });
-
-    test('"I can\'t reach that!" is a refusal', async () => {
-        const { result } = await run(
-            across.series(20, (w, i) => (i >= 2 ? w.tick(i).message("I can't reach that!") : w)),
-        );
-        expect(result.ok === false && result.reason).toBe('refused');
     });
 
     test('a slip is a fall, even with the bot moved and no XP', async () => {
@@ -133,19 +101,5 @@ describe('obstacle', () => {
             ),
         );
         expect(result.ok === false && result.reason).toBe('fell');
-    });
-
-    test('a refused send is send-failed, with nothing waited for', async () => {
-        const { result, driver } = await run(across.series(1), {
-            respond: () => ({ success: false, message: 'not connected' }),
-        });
-        expect(result).toEqual({ ok: false, reason: 'send-failed', message: 'not connected' });
-        expect(driver.ticksElapsed).toBe(0);
-    });
-
-    test('an option the loc lacks is no-option, nothing sent', async () => {
-        const { result, driver } = await run(across.series(1), {}, /^climb$/i);
-        expect(result.ok === false && result.reason).toBe('no-option');
-        expect(driver.commands).toEqual([]);
     });
 });

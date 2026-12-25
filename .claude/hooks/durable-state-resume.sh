@@ -13,20 +13,35 @@
 # printed nothing at half of a run's compactions). So look in `cwd` and its parents up to its
 # git worktree root, and when that finds nothing, or a run another session owns, look in every
 # worktree of the repo for the run whose `sessionId` is this session. CLAUDE_PROJECT_DIR is the
-# MAIN checkout, so it cannot be used to find state. No state file (or no/garbled payload) ->
+# MAIN checkout, so its state is no sign of whose run it is; it serves only as the place to search from
+# by session id when `cwd` is gone (a removed worktree). No state file (or no/garbled payload) ->
 # print nothing, exit 0: a SessionStart hook must never get in the way of a session that keeps
 # no state.
 #
-# Output size: the harness shows only a 2 KB preview of a hook output over about 10 KB, which hid
-# everything after the first fields once a run's `notes` grew. So the summary prints every other
-# field first, then as many of the newest notes as fit under OUTPUT_BUDGET.
+# Output size: the harness shows only a 2 KB preview of a hook output over about 10 KB, and a long
+# run's instructions, invariants and notes are far bigger. So this prints at most OUTPUT_BUDGET bytes
+# whatever the file holds: first the state file, open gates and work in flight (long entries cut),
+# then which files hold the rules and where to see what the person is owed (never their text), then
+# what else fits, the newest notes last.
+#
+# Subagents: this event fires when a subagent compacts too, with the main session's `session_id`,
+# `cwd` and `transcript_path`. Only `agent_id` tells it apart (tried on 2.1.354: absent from the main
+# session at startup, resume and compact; `agent_type` alone also marks a session started with
+# `--agent`). The run is not a subagent's to resume, so it gets nothing.
 
 OUTPUT_BUDGET=8000
 NOTE_MAX_CHARS=600
 
 hook_input=$(cat)
 cwd=$(jq -r '.cwd // ""' <<<"$hook_input" 2>/dev/null) || exit 0
-[[ -n "$cwd" && -d "$cwd" ]] || exit 0
+agent_id=$(jq -r '.agent_id // "" | strings' <<<"$hook_input" 2>/dev/null)
+[[ -z "$agent_id" ]] || exit 0
+gone=""
+if ! [[ -n "$cwd" && -d "$cwd" ]]; then
+  gone="${cwd:-unknown}"
+  cwd="${CLAUDE_PROJECT_DIR:-}"
+  [[ -n "$cwd" && -d "$cwd" ]] || exit 0
+fi
 # Physical paths on both sides of the walk-up: git prints the worktree root resolved, and a cwd
 # spelled through a symlink would never meet it and walk on into the main checkout's state.
 cwd=$(cd "$cwd" 2>/dev/null && pwd -P) || exit 0
@@ -43,7 +58,7 @@ owner_of() {
 state=""
 top=$(git -C "$cwd" rev-parse --show-toplevel 2>/dev/null) && top=$(cd "$top" && pwd -P) || top="$cwd"
 dir="$cwd"
-while :; do
+while [[ -z "$gone" ]]; do
   if [[ -f "$dir/.durable-state/state.json" ]]; then
     state="$dir/.durable-state/state.json"
     break
@@ -69,7 +84,8 @@ if [[ -n "$session_id" ]] && { [[ -z "$state" ]] || [[ "$(owner_of "$state")" !=
       found_elsewhere=1
       break
     fi
-  done < <(git -C "$cwd" worktree list --porcelain 2>/dev/null | sed -n 's/^worktree //p')
+  done < <([[ -z "$gone" ]] || printf '%s\n' "$cwd"
+    git -C "$cwd" worktree list --porcelain 2>/dev/null | sed -n 's/^worktree //p')
 fi
 [[ -n "$state" ]] || exit 0
 root=$(dirname "$(dirname "$state")")
@@ -104,9 +120,11 @@ if [[ -n "$owner" && "$owner" != "?" && -n "$session_id" && "$owner" != "$sessio
   exit 0
 fi
 
-out=$(printf 'You are running the %s skill. Before any other tool call: follow .claude/skills/%s/SKILL.md §Resuming (Read it unless its full text is attached above) and every file it names for your phase, then Read %s in full.' \
+out=$(printf 'You are running the %s skill. Before any other tool call: follow .claude/skills/%s/SKILL.md §Resuming (Read it unless its full text is attached above) and every file it names for your phase, then read the state file %s with jq: every key but `notes` and finished `tasks`, then the newest 30 notes.' \
   "$skill" "$skill" "$state")
-if [[ -n "$found_elsewhere" ]]; then
+if [[ -n "$gone" ]]; then
+  out+=$'\n'"The shell's directory (${gone:0:300}) no longer exists; your run's state was found by this session's id. Work from $root, and keep the shell there."
+elif [[ -n "$found_elsewhere" ]]; then
   out+=$'\n'"Your run's state is not under the shell's directory ($cwd): it was found by this session's id. Work from $root, and keep the shell there (use a subshell for a cd elsewhere)."
 fi
 if [[ -z "$owner" ]]; then
@@ -116,78 +134,107 @@ fi
 # The summary is a convenience; the pointer above is the load-bearing part. Only fields that are
 # present are printed, and a field of an unexpected shape costs that field, never the summary.
 # Shapes seen in real runs: `openGate` as an object or a list; `inFlight` entries as {kind, id,
-# what} (the schema) or {agent|agentId, task|note, ...}.
+# what} (the schema) or {agent|agentId, task|note, ...}. An entry without one of these is printed as
+# the JSON it is, and a map of names to objects is a list of its names.
 if ! jq -e 'type == "object"' "$state" >/dev/null 2>&1; then
   printf '%s\n\nstate.json did not parse — Read it directly before continuing.\n' "$out"
   exit 0
 fi
-summary=$(jq -r --arg gate_advice "$gate_advice" '
-  def known: ["skill","sessionId","phase","goal","tasks","openGate","inFlight",
-              "standingInstructions","invariants","loop","notes"];
-  def str: if type == "string" then . elif . == null then "" else tojson end;
-  # Empty markers (null, false, "", "none") are no entry; anything else is one or a list of them.
-  def list: (if type == "array" then . else [.] end) | map(select(. != null and . != false and . != "" and . != "none"));
-  def field($name; f): try f catch "  (\($name) has an unexpected shape: Read state.json for it)";
-  "Durable state (from state.json):",
-  field("phase"; "  phase: \(.phase // "unknown" | str)"),
-  field("goal"; if .goal then "  goal: \(.goal | str)" else empty end),
-  field("tasks";
-    (.tasks // [] | if type == "array" then map(select(type == "object")) else error("shape") end) as $tasks |
-    ([$tasks[] | select(.status == "in-progress")] + [$tasks[] | select(.status == "pending")] | first) as $next |
-    if ($tasks | length) == 0 then empty
-    elif $next then "  next task: \($next.id | str) \($next.title // "" | str) [\($next.status)]"
-    else "  next task: none pending" end),
-  field("openGate"; .openGate | list[] |
-    if type == "object" then
-      "  OPEN GATE: \(.kind // "?" | str) on \(.doc // "?" | str)" + (if .taskId then " (task \(.taskId | str))" else "" end) + " — \($gate_advice)"
-    else "  OPEN GATE: \(str) — \($gate_advice)" end),
-  field("inFlight"; (.inFlight | list) as $f |
-    if ($f | length) > 0 then
-      "  in flight before the boundary (check each is still alive; a notification that says an agent completed but is waiting on its own background work means it is still running):",
-      ($f[] | if type == "object" then
-        "    - \(.kind // .agent // .type // "?" | str) \(.id // .agentId // .taskId // "?" | str): \(.what // .task // .note // .description // "" | str)"
-      else "    - \(str)" end)
-    else empty end),
-  field("standingInstructions"; (.standingInstructions | list) as $s |
-    if ($s | length) > 0 then "  standing user instructions (verbatim):", ($s[] | "    > \(str)") else empty end),
-  field("loop"; if .loop then "  loop: \(.loop | str)" else empty end),
-  ([keys[] | select(. as $k | known | index($k) | not)] as $other |
-   if ($other | length) > 0 then "  other keys (Read state.json for them): \($other | join(", "))" else empty end),
-  field("invariants"; (.invariants | list) as $i |
-    if ($i | length) > 0 then "", "Invariants of the \(.skill // "owner" | str) skill:", ($i[] | "  - \(str)") else empty end)
-' "$state" 2>/dev/null) || summary='state.json did not parse — Read it directly before continuing.'
-out+=$'\n\n'"$summary"
-
-# Notes last, newest first into the budget, printed oldest to newest.
-mapfile -t notes < <(jq -r --argjson max "$NOTE_MAX_CHARS" '
-  (.notes // []) | if type == "array" then . else [.] end | .[] |
-  (if type == "string" then . else tojson end) | gsub("\n"; " ") |
-  if length > $max then .[0:$max] + "… (cut; full note in state.json)" else . end
-' "$state" 2>/dev/null)
 # The harness limit is in bytes, and ${#var} counts characters under a UTF-8 locale.
 byte_length() {
   local LC_ALL=C
   printf '%s' "${#1}"
 }
-if (( ${#notes[@]} > 0 )); then
-  kept=()
-  used=$(( $(byte_length "$out") + 200 ))
-  for (( i = ${#notes[@]} - 1; i >= 0; i-- )); do
-    line="    - ${notes[i]}"
-    line_bytes=$(byte_length "$line")
-    (( used + line_bytes + 1 > OUTPUT_BUDGET )) && break
-    kept=("$line" "${kept[@]}")
-    used=$(( used + line_bytes + 1 ))
-  done
-  omitted=$(( ${#notes[@]} - ${#kept[@]} ))
-  if (( ${#kept[@]} == 0 )); then
-    out+=$'\n'"  notes: all ${#notes[@]} are in state.json (the summary above already fills this output's budget)"
-  elif (( omitted > 0 )); then
-    out+=$'\n'"  notes (newest ${#kept[@]} of ${#notes[@]}; the $omitted older ones are in state.json):"
-  else
-    out+=$'\n'"  notes:"
-  fi
-  for line in "${kept[@]}"; do out+=$'\n'"$line"; done
+summary=$(jq -r --arg gate_advice "$gate_advice" --arg state "$state" --argjson note_max "$NOTE_MAX_CHARS" \
+  --argjson budget "$(( OUTPUT_BUDGET - $(byte_length "$out") - 3 ))" '
+  def known: ["skill","sessionId","phase","goal","tasks","openGate","inFlight",
+              "standingInstructions","invariants","loop","notes","workingRules","leads","lastInboxMessage"];
+  def str: if type == "string" then . elif . == null then "" else tojson end | gsub("\\s+"; " ");
+  def cut($n): str | if length > $n then .[0:$n] + "…" else . end;
+  def bytes: map(utf8bytelength + 1) | add // 0;
+  # Empty markers (null, false, "", "none") are no entry; anything else is one or a list of them.
+  def named: ["kind","agent","type","id","agentId","taskId","what","task","note","description","doc"];
+  def list: (if type == "array" then .
+             elif type == "object" and all(.[]; type == "object") and (keys - named == keys) then to_entries | map({(.key): .value})
+             else [.] end) | map(select(. != null and . != false and . != "" and . != "none"));
+  def field($name; f): try f catch "  (\($name) has an unexpected shape: Read state.json for it)";
+  # The lines of a list within $room bytes: entries as long as they can all be, the shortest form
+  # when there are many, and a count of those that still do not fit.
+  def fitted($room; line):
+    . as $all |
+    (first((400, 280, 200, 150, 110, 80, 50, 25) as $n | [$all[] | {entry: ., n: $n} | line] | select(bytes <= $room))
+     // ([$all[] | {entry: ., n: 25} | line] | reduce .[] as $l ({kept: [], used: 90};
+          if .full or .used + ($l | utf8bytelength) + 1 > $room then .full = true
+          else .kept += [$l] | .used += ($l | utf8bytelength) + 1 end) | .kept
+         | . + ["    (\(($all | length) - length) more: read them in state.json)"]));
+  def gate_line: .entry as $g | .n as $n |
+    if ($g | type) == "object" and $g.kind != null and $g.doc != null then
+      "  OPEN GATE: \($g.kind | cut($n)) on \($g.doc | cut($n))" + (if $g.taskId then " (task \($g.taskId | cut(40)))" else "" end)
+    else "  OPEN GATE: \($g | cut($n + 40))" end;
+  def flight_line: .entry as $f | .n as $n |
+    (if ($f | type) == "object" then
+       [$f.kind // $f.agent // $f.type, $f.id // $f.agentId // $f.taskId, $f.what // $f.task // $f.note // $f.description] else [null] end) as $shape |
+    if all($shape[]; . != null) then "    - \($shape[0] | cut(40)) \($shape[1] | cut(60)): \($shape[2] | cut($n))"
+    else "    - \($f | cut($n + 40))" end;
+
+  ["Durable state (from state.json; entries ending in … are cut, the whole text is there):",
+   field("phase"; "  phase: \(.phase // "unknown" | cut(100))"),
+   field("goal"; if .goal then "  goal: \(.goal | cut(300))" else empty end)] as $top |
+  (.openGate | list) as $gates |
+  (.inFlight | list) as $flight |
+  # Files that hold the rules, by name only.
+  (["Rules, on disk (read them; they are not printed here):",
+   (if (.standingInstructions | list | length) > 0 then
+     "  - the user\u0027s standing instructions, verbatim: `standingInstructions` in the state file (\(.standingInstructions | list | length))" else empty end),
+   (if (.invariants | list | length) > 0 then
+     "  - the \(.skill // "owner" | cut(40)) skill\u0027s invariants: `invariants` in the state file (\(.invariants | list | length))" else empty end),
+   field("workingRules"; .workingRules | strings | select(. != "") | "  - working rules: \(cut(300))"),
+   field("leads"; .leads | objects | .dir | strings | "  - the leads: \(cut(300))/README.md")]
+   | if length == 1 then [] else . end) as $rules |
+  # No field of the schema says what the person is owed, so this names where it shows.
+  (["Owed to the person: no field of the state file lists it. Look at tasks that are `blocked-needs-human`, at what the newest `standingInstructions` ask, at notes that say so (`jq -r \u0027.notes[] | strings | select(test(\"OWED\"))\u0027 <state file> | tail -5`) and at the Inbox"
+     + (.lastInboxMessage | if type == "string" and . != "" then " (last message noted: \(cut(60)))." else "." end),
+    field("tasks"; [.tasks // [] | arrays | .[] | objects | select(.status == "blocked-needs-human") | .id | cut(40)] |
+      if length > 0 then "  waiting on them: \(join(", ") | cut(300))" else empty end)]) as $owed |
+  ($gates | if length == 0 then [] else
+      fitted(1200; gate_line) + ["  For each open gate: \($gate_advice)"] end) as $gate_lines |
+  "  in flight before the boundary (check each is still alive; a notification that says an agent completed but is waiting on its own background work means it is still running):" as $flight_head |
+  ($budget - (($top + $gate_lines + $rules + $owed + [$flight_head]) | bytes)) as $room |
+  ($flight | if length == 0 then [] else [$flight_head] + fitted([$room, 4500] | min; flight_line) end) as $flight_lines |
+  ($top + $gate_lines + $flight_lines + $rules + $owed) as $must |
+
+  # From here on only what still fits.
+  [field("tasks";
+    (.tasks // [] | if type == "array" then map(select(type == "object")) else error("shape") end) as $tasks |
+    ([$tasks[] | select(.status == "in-progress")] + [$tasks[] | select(.status == "pending")] | first) as $next |
+    if ($tasks | length) == 0 then empty
+    elif $next then "  next task: \($next.id | cut(60)) \($next.title // "" | cut(200)) [\($next.status)]"
+    else "  next task: none pending" end),
+   field("loop"; if .loop then "  loop: \(.loop | cut(500))" else empty end),
+   ([keys[] | select(. as $k | known | index($k) | not)] as $other |
+    if ($other | length) > 0 then "  other keys (Read state.json for them): \($other | join(", ") | cut(500))" else empty end)] as $more |
+  (reduce $more[] as $l ($must; if (bytes + ($l | utf8bytelength) + 1) <= $budget then . + [$l] else . end)) as $lines |
+
+  # Notes last, newest first into the budget, printed oldest to newest.
+  (.notes // [] | if type == "array" then . else [.] end) as $notes |
+  ($budget - ($lines | bytes) - 90) as $room |
+  (reduce ($notes[-60:] | reverse[]) as $note ({kept: [], used: 0};
+    ("    - " + ($note | str | if length > $note_max then .[0:$note_max] + "… (cut; full note in state.json)" else . end)) as $l |
+    if .full or .used + ($l | utf8bytelength) + 1 > $room then .full = true
+    else .kept = [$l] + .kept | .used += ($l | utf8bytelength) + 1 end) | .kept) as $kept |
+  $lines[],
+  (if ($notes | length) == 0 then empty
+   elif ($kept | length) == 0 then (if $room > 0 then "  notes: all \($notes | length) are in state.json" else empty end)
+   elif ($kept | length) < ($notes | length) then
+     "  notes (newest \($kept | length) of \($notes | length); the \(($notes | length) - ($kept | length)) older ones are in state.json):", $kept[]
+   else "  notes:", $kept[] end)
+' "$state" 2>/dev/null) || summary='state.json could not be summarised — read it directly before continuing.'
+out+=$'\n\n'"$summary"
+
+# Nothing above should reach this; whatever the file holds, the limit does. Cut at a line's end.
+if (( $(byte_length "$out") + 1 > OUTPUT_BUDGET )); then
+  out=$(LC_ALL=C; out=${out:0:OUTPUT_BUDGET-80}; printf '%s' "${out%$'\n'*}")
+  out+=$'\n(cut here: the rest is in state.json)'
 fi
 
 printf '%s\n' "$out"

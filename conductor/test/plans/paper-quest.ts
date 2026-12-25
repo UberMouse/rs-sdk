@@ -12,7 +12,7 @@ import { type MapPlacements, parseMapSquare } from '../../../wiki/world/sources/
 import { coordTile } from '../../../wiki/world/sources/runescript';
 import { blocks, readScripts } from '../../../wiki/world/sources/triggers';
 import { prayerIndex } from '../../actions/prayer';
-import { PREFLIGHT_REASON } from '../../lib/engine';
+import { PREFLIGHT_REASON } from '../../lib/engine/end';
 import { foodHeal, FOODS } from '../../lib/food';
 import { type Intent, isIntent, type ItemSpec, pattern, toKeep } from '../../lib/intents';
 import { configId, configName, objInfo } from '../../lib/packs';

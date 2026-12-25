@@ -3,7 +3,7 @@
 // 14-26-26), whose plan settled twice on the poison's combat flag and ended "nothing left to do".
 import { describe, expect, test } from 'bun:test';
 import type { BotWorldState, CombatEvent } from '../../../sdk/types';
-import { safeSpotTracker } from '../../lib/epilogue';
+import { safeSpotTracker } from '../../lib/epilogue/safe-spot';
 import { isAttacked } from '../../lib/interrupts';
 import { clientClock } from '../../lib/client-clock';
 import { INFERRED_POISON_MESSAGE, LOGIN_POISON_HIT_TICK, poisonedAt, poisonOnly, poisonPin } from '../../lib/poison';

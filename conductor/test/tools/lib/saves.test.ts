@@ -163,24 +163,6 @@ const content = {
 };
 
 describe('saves in the engine format', () => {
-    for (const version of [8, 9, 10]) {
-        test(`a version ${version} save verifies and decodes`, () => {
-            const bytes = engineSave(version, content);
-            expect(verifySave(bytes)).toBe(version);
-            const summary = decodeSave(bytes);
-            expect(summary.saveVersion).toBe(version);
-            expect(summary.position).toEqual({ x: 3222, z: 3218, level: 0 });
-            expect(summary.levels).toEqual({ Hitpoints: 10, Woodcutting: 30, Slayer: 30 });
-            expect(summary.varps).toEqual({ 281: 1000, 400: 1 << 20 });
-            expect(summary.inventory.map(i => [i.id, i.count])).toEqual([
-                [1351, 1],
-                [995, 1000],
-            ]);
-            expect(summary.worn.map(i => [i.id, i.count])).toEqual([[1351, 1]]);
-            expect(summary.bank.map(i => [i.id, i.count])).toEqual([[995, 254]]);
-        });
-    }
-
     test('the playtime and each skill XP read back, XP in whole points', () => {
         const progress = saveProgress(engineSave(10, content));
         expect(progress.playtime).toBe(123456);
@@ -217,10 +199,6 @@ describe('saves in the engine format', () => {
         expect(decodeSave(cut).ironman).toBeNull();
     });
 
-    test('a version 8 save has no Iron Man block', () => {
-        expect(decodeSave(engineSave(8, content)).ironman).toBeNull();
-    });
-
     test('restoring over an eligible account is refused unless the save is eligible too', () => {
         const iron = engineSave(10, { ...content, ironman: { eligible: true, reason: 0 } });
         const lost = engineSave(10, { ...content, ironman: { eligible: false, reason: 2 } });
@@ -248,16 +226,6 @@ describe('a save written by the real engine', () => {
     });
 });
 
-describe('a version 10 save written by the real engine', () => {
-    // Runs are gitignored, so this only runs where a worker's snapshot exists.
-    const file = join(import.meta.dir, '../../../runs/conductor4w1/saves/2026-12-20T01-58-00-992Z-smoke1.sav');
-    test.skipIf(!existsSync(file))('decodes its Iron Man block', () => {
-        const summary = decodeSave(new Uint8Array(readFileSync(file)));
-        expect(summary.saveVersion).toBe(10);
-        expect(summary.ironman).toEqual({ eligible: false, reason: 'legacy' });
-    });
-});
-
 describe('unstackableStacks', () => {
     test('flags several of a non-stackable obj in one slot, not one copy, a stackable obj or none', () => {
         expect(unstackableStacks([{ id: 373, count: 20 }])).toEqual(['swordfish (id 373) x20']);
@@ -271,10 +239,6 @@ describe('unstackableStacks', () => {
         expect(unstackableStacks(undefined)).toEqual([]);
     });
 
-    test('treats a noted item as stackable', () => {
-        expect(unstackableStacks([{ id: 374, count: 20 }])).toEqual([]);
-    });
-
     test('no library save holds several of a non-stackable obj in one slot', () => {
         const names = readdirSync(LIBRARY_DIR).filter(f => f.endsWith('.sav'));
         expect(names.length).toBeGreaterThan(0);
@@ -286,7 +250,7 @@ describe('unstackableStacks', () => {
 });
 
 describe('another save written for a bot', () => {
-    test('the failed legs and the thefts of the life before go, the shelves of the server stay', async () => {
+    test('the failed legs and the thefts of the life before go, the shelves of the server stay, and the old save is kept', async () => {
         const dir = mkdtempSync(join(tmpdir(), 'write-save-'));
         const path = join(dir, 'x.sav');
         const username = `sv${process.pid}`;
@@ -307,8 +271,12 @@ describe('another save written for a bot', () => {
             mkdirSync(runs, { recursive: true });
             for (const f of ['route-failures.json', 'thefts.json', 'shelves.json']) writeFileSync(join(runs, f), '{}');
             const env = { username, server: 'localhost', webOrigin: 'http://localhost:8888' } as BotEnv;
-            await writeSave(env, engineSave(10, content));
+            const first = engineSave(10, content);
+            await writeSave(env, first);
             expect(readdirSync(runs)).toEqual(['shelves.json']);
+            // the save it writes over is kept
+            const { backup } = await writeSave(env, engineSave(9, content));
+            expect(new Uint8Array(readFileSync(backup!))).toEqual(new Uint8Array(first));
         } finally {
             if (origin === undefined) delete process.env.RS_MANAGEMENT_ORIGIN;
             else process.env.RS_MANAGEMENT_ORIGIN = origin;

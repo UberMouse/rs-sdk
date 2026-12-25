@@ -1,5 +1,5 @@
 // The refused-action rail: a run whose clicks the server keeps refusing ends by itself. The engine feeds it every
-// state (lib/engine.ts) and ends the run `failed`, code `refused`, once one refusal has arrived REFUSED_LIMIT times
+// state (lib/engine/watch.ts) and ends the run `failed`, code `refused`, once one refusal has arrived REFUSED_LIMIT times
 // with no XP and no inventory change in between. Only messages that say "no" count, so a method's ordinary repeats
 // (a failed pickpocket, a fishing cast, a depleted rock, "I'm already under attack!", which clears by itself) never do.
 import type { BotWorldState } from '../../sdk/types';

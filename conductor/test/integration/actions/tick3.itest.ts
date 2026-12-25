@@ -4,7 +4,7 @@ import { beat, beatItems } from '../../../actions/tick3';
 import { LiveDriver } from '../../../core/drivers/live';
 import { interpret } from '../../../core/interpret';
 import { ticks } from '../../../core/op';
-import { TICK_STALL_MS } from '../../../lib/engine';
+import { TICK_STALL_MS } from '../../../lib/engine/watch';
 import { countItems } from '../../../lib/util';
 import { itestTimeout, withFixtureBot } from '../harness';
 import { SINKS } from './live';

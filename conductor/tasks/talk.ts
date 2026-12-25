@@ -29,7 +29,7 @@ import {
     walkToSpotSilentTicks,
     walkToSpotStep,
 } from '../lib/spot';
-import { HOLD_HP_FLOOR_FRACTION, HOLD_HP_FLOOR_MIN } from '../lib/engine';
+import { HOLD_HP_FLOOR_FRACTION, HOLD_HP_FLOOR_MIN } from '../lib/engine/run';
 import { isLevelUp, isUnlockPage } from '../lib/interrupts';
 import { failStreak, MISSING_WAIT_TICKS, missingTargetStreak } from '../lib/streak';
 import { defineTask, type TaskContext } from '../lib/task';

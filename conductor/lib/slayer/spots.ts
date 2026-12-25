@@ -1,4 +1,4 @@
-// The Slayer plans' spot tables: the fight spots by master (and their kinds), the ways in (vias, ladders, Morytania tower), the banks, and the Slayer-shop gear (SLAYER_GEAR and its pieces).
+// The Slayer plan's spot tables: the fight spots by place, the ways in (vias, ladders, Morytania tower), the banks, and the Slayer-shop gear (SLAYER_GEAR and its pieces).
 import { UNDERGROUND_Z } from '../connectors';
 import { CUSTOMS_ANSWERS } from '../customs';
 import { exact } from '../intents';
@@ -10,7 +10,7 @@ import { BLUE_DRAGONS_WAY, THROWER_TROLLS_WAY, type Way } from '../way';
 
 /** A fight spot: one task's monster, where to meet it, and the bank to restock at. */
 export interface SlayerSpot {
-    /** The task as `slayerKey` words it (task_name.enum lower-cased: 'hill giants', 'moss giant'). */
+    /** The task as `slayerKey` words it (task_name.enum lower-cased: 'blue dragons'). */
     key: string;
     /** The NPC to fight, by exact name as the combat task matches it. */
     target: string;
@@ -192,8 +192,6 @@ export interface Fee {
     carry: number;
 }
 
-/** Combat 52 and 55 bots died to the dungeon's ice warriors and giants; a combat-60 one passed (learnings/hazards.md). */
-const ICE_DUNGEON_COMBAT = 60;
 /** Taverley Dungeon: its skeletons hunt combat 50 and under, and bats and ghosts share the way (learnings/hazards.md). */
 const TAVERLEY_COMBAT = 51;
 /** The Dwarven Mine under Falador: king scorpions hunt combat 64 and under at the stairs landing (learnings/hazards.md). */
@@ -202,15 +200,6 @@ const DWARVEN_MINE_COMBAT = 65;
 const MOSS_GIANT_COMBAT = 85;
 /** White wolves (level 38) hunt combat 76 and under (learnings/hazards.md). */
 const WHITE_WOLF_COMBAT = 77;
-/** The Asgarnian Ice Dungeon's ladder at Mudskipper Point (wiki/quests/knights-sword.md; the Knight's Sword plan climbs it). */
-const ICE_DUNGEON: Ladder = {
-    name: 'ice-dungeon',
-    top: { x: 3009, z: 3150 },
-    foot: { x: 3009, z: 9550 },
-    inside: (x, z) => z >= 9500 && z <= 9620 && x >= 2975 && x <= 3080,
-    defend: ['Ice warrior', 'Ice giant'],
-};
-
 /** What the way into the Kalphite Lair uses up: a Rope on the tunnel entrance, a Shantay pass at the desert gate. */
 const ROPE = 'Rope';
 const SHANTAY_PASS = 'Shantay pass';
@@ -429,50 +418,8 @@ const HELLHOUNDS = {
     via: FALADOR_VIA,
 } satisfies Omit<SlayerSpot, 'area'>;
 
-/**
- * What Vannaka hands out that the bot can fight with the catalog as it is (no head or hand gear, no use-item
- * finisher, no Slayer level), at combat 60 to 90. Weights and amounts: skill_slayer/configs/slayer_master_tasks.dbrow.
- */
-export const VANNAKA_SPOTS: SlayerSpot[] = [
-    {
-        key: 'hill giants',
-        target: 'Hill giant',
-        area: { x: 3107, z: 9834, radius: 12 },
-        bank: 'edgeville-bank',
-        minCombat: 40,
-        food: MEDIUM,
-        bones: true,
-    },
-    {
-        key: 'ice giants',
-        target: 'Ice giant',
-        area: { x: 3053, z: 9576, radius: 16 },
-        bank: 'draynor-bank',
-        minCombat: ICE_DUNGEON_COMBAT,
-        food: MEDIUM,
-        bones: true,
-        respawn: 60,
-        ladder: ICE_DUNGEON,
-    },
-    {
-        key: 'ice warriors',
-        target: 'Ice warrior',
-        area: { x: 3053, z: 9576, radius: 16 },
-        bank: 'draynor-bank',
-        minCombat: ICE_DUNGEON_COMBAT,
-        food: MEDIUM,
-        ladder: ICE_DUNGEON,
-    },
-    {
-        key: 'moss giant',
-        target: 'Moss giant',
-        area: { x: 3161, z: 9894, radius: 15 },
-        bank: 'varrock-east-bank',
-        minCombat: 40,
-        food: MEDIUM,
-        bones: true,
-        respawn: 60,
-    },
+/** The Taverley Dungeon behind the Dusty key's gate. */
+export const TAVERLEY_SPOTS: SlayerSpot[] = [
     // The three adults of the room north-west of the gate (wiki/npcs/blue-dragon.md), aggressive: twice the Slayer XP of a baby and
     // Dragon bones (wiki/skills/prayer.md). Their breath asks the Dragonfire shield.
     {
@@ -526,7 +473,7 @@ export const VANNAKA_SPOTS: SlayerSpot[] = [
 
 /**
  * The Slayer Tower (Morytania, Priest in Peril), for the tasks that need a Slayer level but no gear: bloodveld
- * (Slayer 50, Vannaka's most common task once the quest is done), infernal mages (45) and crawling hands (5, also
+ * (Slayer 50), infernal mages (45) and crawling hands (5, also
  * Turael's). The way in is Paterdomus's holy barrier, which opens only at quest stage 61: the quest done (60) plus Drezel's
  * talk about the barrier afterwards (`drezel_access_holy_barrier`). The client sees the tab green from 60 and never the
  * varp, so the plan tries the barrier first (`tower-barrier`, the real test). After a refusal it talks to Drezel
@@ -604,7 +551,7 @@ const SPECTER_FOOD = { take: 28, min: HARD.min };
  */
 const BLACK_DEMON_COMBAT = 115;
 /**
- * Vannaka's Slayer Tower task that needs the Nose peg: aberrant specters (level 96, aggressive, 90 HP) on the first floor.
+ * The Slayer Tower task that needs the Nose peg: aberrant specters (level 96, aggressive, 90 HP) on the first floor.
  * Worn, their goo hits for at most 8; without it for 14 with every stat drained by 80%, so the fight needs it (Slayer 60,
  * skill_slayer/scripts/npcs/aberrant_specter.rs2). The area is the roaming south half, which the bloodveld areas above keep out of.
  * The fight is long: see SPECTER_COMBAT.
@@ -705,7 +652,7 @@ export const WEREWOLF_SPOTS: SlayerSpot[] = [
 
 /**
  * The Fremennik Slayer Dungeon (cave south-east of Rellekka, (2797,3614) down to (2808,10002): a crossing of the world
- * index, so the walker plans in and out), for Vannaka's tasks that need a Slayer level or Slayer gear. No bank near:
+ * index, so the walker plans in and out), for the tasks that need a Slayer level or Slayer gear. No bank near:
  * Seers' Village's is the nearest (~190 run ticks to the rockslugs). Spawns and levels: wiki/npcs/<monster>.md and
  * wiki/places/fremennik-slayer-dungeon.md; the floors follow the monster levels and what they hit with (none is in
  * learnings/hazards.md yet). Pyrefiends and jellies need no gear.
@@ -815,7 +762,7 @@ export const FREMENNIK_SPOTS: SlayerSpot[] = [
 /** The combat level a lesser demon task is fought from: level 82 with 79 HP and a hit that costs about 50 HP in half a minute with three on the bot. */
 const LESSER_DEMON_COMBAT = 90;
 /**
- * Karamja's Slayer spots. The lesser demons (Chaeldar and Vannaka; combat 60 for the task) are the six spawns under the volcano
+ * Karamja's Slayer spots. The lesser demons (combat 60 for the task) are the six spawns under the volcano
  * (wiki/places/karamja-volcano-dungeon.md: x 2831-2843, z 9552-9568, wander 6), level 82, slash, not aggressive; the dungeon is a connector
  * of the world index (`volcano_entrance` at (2856,3168)), so the walker plans the way in. The area stays south of the deadly red spiders and
  * skeletons at z 9566 and up (learnings/hazards.md); no bank on Karamja: the fish are carried, the way out is the rope at (2856,9569).
@@ -854,8 +801,8 @@ const TROLL_COMBAT = 110;
 /** The Thrower crossing and the pocket: x 2843-2891, z 3568-3616. */
 const TROLL_TOLL = { zone: { x: 2867, z: 3592, radius: 24 } };
 /**
- * What only Chaeldar hands out (skill_slayer/configs/slayer_master_tasks.dbrow chaeldar_task_table), beside the spots of
- * Vannaka and Turael she shares: cave crawlers in the Fremennik Slayer Dungeon, black demons in the Taverley Dungeon (level 172).
+ * What only Chaeldar hands out (skill_slayer/configs/slayer_master_tasks.dbrow chaeldar_task_table), beside the
+ * kinds she shares with the other masters: cave crawlers in the Fremennik Slayer Dungeon, black demons in the Taverley Dungeon (level 172).
  * Not fought, and rerolled: gargoyles (plans/slayer-chaeldar.ts).
  */
 export const CHAELDAR_SPOTS: SlayerSpot[] = [
@@ -1226,24 +1173,23 @@ export const TURAEL_SPOTS: SlayerSpot[] = [
     },
 ];
 
-/**
- * Turael kinds no plan can fight, with why: they have no spot, so a task of one ends a plan with `plan requires` naming the kind
- * (the coverage lint skips them). Add a spot and remove the entry when a way in is built.
- */
-export const UNFIGHTABLE_KINDS: Readonly<Record<string, string>> = {};
-
-/** The spots whose players the world feed counts (lib/crowd-feed.ts): those a crowd there can be judged at before the walk. */
-export const SLAYER_CROWD_AREAS = [
-    ...VANNAKA_SPOTS,
+/** Every spot a task is fought at; of two for one kind the first is tried first (`bestSpot`). */
+export const SLAYER_SPOTS: readonly SlayerSpot[] = [
+    ...TAVERLEY_SPOTS,
     ...CHAELDAR_SPOTS,
-    ...TOWER_TOP_SPOTS,
+    ...TURAEL_SPOTS,
     ...TOWER_SPOTS,
+    ...TOWER_TOP_SPOTS,
+    ...WEREWOLF_SPOTS,
+    ...SPECTER_SPOTS,
     ...FREMENNIK_SPOTS,
+    ...KALPHITE_SPOTS,
     ...KARAMJA_SPOTS,
     ...BRIMHAVEN_SPOTS,
-]
-    .filter(s => s.spawns)
-    .map(s => s.area);
+];
+
+/** The spots whose players the world feed counts (lib/crowd-feed.ts): those a crowd there can be judged at before the walk. */
+export const SLAYER_CROWD_AREAS = SLAYER_SPOTS.filter(s => s.spawns).map(s => s.area);
 
 /** The task kinds Turael hands out: he rerolls only a task that is not one of these (slayer_task.rs2 has_turael_task). */
 export const TURAEL_KINDS: readonly string[] = [
@@ -1322,10 +1268,6 @@ export const SLAYER_LOOT: Record<string, string[]> = {
     trolls: ['Herb', 'Coins', 'Nature rune', 'Law rune'],
     'bronze dragons': ['Coins', 'Law rune', 'Fire rune', 'Blood rune'],
     'fire giants': ['Herb', 'Coins', 'Fire rune', 'Chaos rune', 'Blood rune'],
-    'hill giants': ['Herb', 'Limpwurt root', 'Law rune', 'Fire rune'],
-    'ice giants': ['Coins', 'Nature rune', 'Law rune'],
-    'moss giant': ['Herb', 'Coins', 'Law rune', 'Air rune', 'Earth rune', 'Chaos rune', 'Nature rune'],
-    'ice warriors': ['Herb', 'Nature rune', 'Chaos rune', 'Law rune', 'Death rune'],
     bloodveld: ['Coins', 'Fire rune', 'Blood rune'],
     jellies: ['Coins', 'Chaos rune', 'Death rune'],
     pyrefiends: ['Coins', 'Fire rune', 'Chaos rune', 'Death rune'],

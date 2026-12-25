@@ -28,7 +28,7 @@ const STOPPED_TICKS = 2;
 const START_TICKS = 5;
 /**
  * The tile a run's bot let START_TICKS pass on without a step. It is held or shut in there, not late: until it moves its
- * clicks get STOPPED_TICKS, over all the run's walks. Else a flee leg (epilogue.ts FLEE_LEG_TICKS) is over before its way
+ * clicks get STOPPED_TICKS, over all the run's walks. Else a flee leg (epilogue/keep-alive.ts FLEE_LEG_TICKS) is over before its way
  * reads as stuck, and the bot asks for the same way again beside its attacker.
  */
 const heldOn = new WeakMap<object, string>();

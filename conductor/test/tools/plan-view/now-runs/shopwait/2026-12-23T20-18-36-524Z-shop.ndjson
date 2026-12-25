@@ -1,6 +1,0 @@
-{"t":1798057116526,"type":"start","task":"shop","bot":"shopwait","params":{"npc":"Aemad","at":{"x":2614,"z":3293},"buy":[{"item":"Vial of water","count":24,"minCount":1,"maxUnitPrice":15}]},"stops":[],"tickMs":390,"tickEnd":true,"prayersPaired":true,"build":"edbda7638"}
-{"t":1798057116638,"type":"step","step":"walk-to-shop"}
-{"t":1798057126926,"type":"step","step":"trade"}
-{"t":1798057127324,"type":"log","msg":"bought Vial of water: Vial of water is out of stock; coins 5000 -> 5000"}
-{"t":1798057127325,"type":"log","msg":"buy Vial of water x24 failed (out-of-stock, got 0): Vial of water is out of stock; 5000 coins left"}
-{"t":1798057127326,"type":"log","msg":"waiting up to 200 ticks for Vial of water"}

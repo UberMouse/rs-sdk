@@ -20,7 +20,6 @@ import {
     type PaperQuest,
     pay,
     play,
-    packFull,
     restarted,
     restartedInFight,
     start,
@@ -184,14 +183,30 @@ const quest: PaperQuest<Bits> = {
 const fresh = (o: Partial<Bits>): W =>
     start([2970, 3380, 0], { stage: 0, banked: false, laws: true, ...o }, ['cake', 'cake'], ['rune_scimitar']);
 
-describe.each([
+/** The ways a run can go, and what is asked of the first alone: a sweep of packs costs seconds. */
+const RUNS: [string, Partial<Bits>][] = [
     ['the uniform bought', {}],
     ['the uniform banked', { banked: true }],
     ['no Law rune: out on foot', { laws: false }],
-])('black-knights-fortress from every state of a run, %s', (_name, o) => {
+];
+describe('black-knights-fortress, whatever a leg before it left in the pack', () => {
+    const plain = play(quest, fresh({}));
+    const stuck = (of: Parameters<typeof stuckFrom<Bits>>[2]) => stuckFrom(quest, plain.states, of);
+    test(
+        'every count of food, of one kind and of another',
+        () => expect(stuck(w => eachFood(quest, w, 'cake', ['lobster', 'swordfish']))).toEqual([]),
+        120_000,
+    );
+    test('restarted with a pack full of any one thing its keep lists name', () => {
+        const things = [...keptThings(quest, plain.states), 'rune_scimitar'];
+        expect(stuck(w => things.map(i => filledWith(quest, w, i)))).toEqual([]);
+    }, 120_000);
+    test('what it names is in the content', () => expect(offContent(quest, plain.states)).toEqual([]), 60_000);
+});
+describe.each(RUNS)('black-knights-fortress from every state of a run, %s', (_name, o) => {
     const plain = play(quest, fresh(o));
     const stuck = (of: Parameters<typeof stuckFrom<Bits>>[2]) => stuckFrom(quest, plain.states, of);
-    test('the plain run ends the quest', () => expect(plain.stuck).toBeUndefined());
+    // the first state restarted is the plain run
     test('restarted', () => expect(stuck(w => [restarted(quest, w)])).toEqual([]));
     test('dead, with nothing left', () => expect(stuck(w => [dead(quest, w)])).toEqual([]));
     test('each item banked, and all of it', () =>
@@ -211,15 +226,6 @@ describe.each([
         expect(why).toBeUndefined();
         expect(path.slice(0, 2)).toEqual(['journal-read', 'push-hole']);
     });
-    test(
-        'every count of food, of one kind and of another',
-        () => expect(stuck(w => eachFood(quest, w, 'cake', ['lobster', 'swordfish']))).toEqual([]),
-        120_000,
-    );
-    test('restarted with a pack full of any one thing its keep lists name', () => {
-        const things = [...keptThings(quest, plain.states), 'rune_scimitar'];
-        expect(stuck(w => things.map(i => filledWith(quest, w, i)))).toEqual([]);
-    }, 120_000);
     test('restarted, stopped upstairs in a bank and dead, where every bank without an area is upstairs', () => {
         const upstairs = (w: (typeof plain.states)[number]['world']) => [
             restarted(quest, w),
@@ -228,8 +234,27 @@ describe.each([
         ];
         expect(stuckFrom(banksUpstairs(quest), plain.states, upstairs)).toEqual([]);
     });
-    test('restarted with a full pack', () => expect(stuck(w => [packFull(quest, w)])).toEqual([]));
-    test('what it names is in the content', () => expect(offContent(quest, plain.states)).toEqual([]), 60_000);
+    // every count is asked of the first run above
+    test('no food, a slot free, a pack full of it, and a little of another', () => {
+        const counts: [string, number][] = [
+            ['cake', 0],
+            ['cake', 27],
+            ['cake', 28],
+            ['lobster', 28],
+        ];
+        expect(
+            stuck(w => {
+                const next = restarted(quest, w);
+                const rest = next.pack.filter(i => i !== 'cake');
+                const filled = counts.map(([larder, slots]) => ({
+                    ...next,
+                    larder,
+                    pack: [...rest, ...Array<string>(Math.max(0, slots - rest.length)).fill(larder)],
+                }));
+                return [...filled, { ...next, larder: 'lobster', pack: [...rest, 'lobster', 'lobster'] }];
+            }),
+        ).toEqual([]);
+    });
     // The low-HP guard may take both for food.
     test('both cabbages eaten', () =>
         expect(stuck(w => [{ ...restarted(quest, w), pack: w.pack.filter(i => i !== 'cabbage') }])).toEqual([]));

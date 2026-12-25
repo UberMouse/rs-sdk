@@ -40,7 +40,7 @@ const NPC_SLACK = 16;
  * Ticks an npc's act waits for the npc to come into sight: after a teleport the client lists the new area's npcs a
  * few ticks after the bot lands (Lumdo on Ape Atoll, conductor/test/integration/smoke/cross-monkey-madness.itest.ts).
  */
-export const NPC_SIGHT_TICKS = 5;
+const NPC_SIGHT_TICKS = 5;
 /** A teleport that lands the bot this far from where it stood, off every landing, has still moved it. */
 const TELEPORT_JUMP = 10;
 /** A choice dialog has more than one option; a lone Continue is the dialog guard's. */
@@ -70,7 +70,7 @@ const DISCARD_RETRY_TICKS = 3;
  * The ticks a loc gets to come back: most doors stay open 3 for each passer, the Gnome Stronghold's tree door 6
  * (gnome_gate.rs2), and this is two passers of that one in a row, and one. Gone for longer, somebody left it open.
  */
-export const LOC_BACK_TICKS = 13;
+const LOC_BACK_TICKS = 13;
 /** The ticks a walk through a door left open gets. */
 const THROUGH_TICKS = 5;
 

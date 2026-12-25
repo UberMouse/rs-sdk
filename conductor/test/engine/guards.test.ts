@@ -4,7 +4,7 @@ import { z } from 'zod/v4';
 import { SMITHING_INTERFACE } from '../../actions/dismiss';
 import type { TimelineOptions } from '../../core/drivers/timeline';
 import { type Op, send, uninterruptible, wait } from '../../core/op';
-import { LEFTOVER_CLOSE_TICKS, LEFTOVER_STEP } from '../../lib/engine';
+import { LEFTOVER_CLOSE_TICKS, LEFTOVER_STEP } from '../../lib/engine/leftovers';
 import { defineTask, type Outcome } from '../../lib/task';
 import { act } from '../core/fixtures';
 import { timeline, world } from '../world';

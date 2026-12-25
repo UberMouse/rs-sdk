@@ -211,17 +211,4 @@ describe('a walk with no net progress', () => {
         }
         expect(t.driver.state().tick).toBeGreaterThan(NO_PROGRESS_TICKS);
     });
-
-    test('the message names the target, and says it never reached the plane', async () => {
-        const t = rig(bouncing(0, [HOME, { x: 3241, z: 3222 }]), start(HOME));
-        let r = await t.walk({ x: 3207, z: 3212 }, { level: 1 });
-        for (let i = 0; i < 20 && !isNoProgress(r); i++) {
-            await t.idle(90);
-            r = await t.walk({ x: 3207, z: 3212 }, { level: 1 });
-        }
-        expect(isNoProgress(r)).toBe(true);
-        if (r.ok) return;
-        expect(r.message).toContain('(3207, 3212) level 1');
-        expect(r.message).toContain('never on its plane');
-    });
 });

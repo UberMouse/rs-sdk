@@ -3,7 +3,7 @@
 // click and ends at once: the click neither stops a walk nor holds an eat back (every `prayer:` script of the server runs
 // `if_close` and `p_clearpendingaction`, which leave the walk's waypoints alone). The next runs see it through beside
 // whatever they do (`OwedPrayers.guard`): still on once the click has had time to land, it is clicked again. A run with
-// nothing after it sees it through itself, its guards on (engine.ts `landOwed`). Plain data between the runs, so that a
+// nothing after it sees it through itself, its guards on (engine/finish.ts `landOwed`). Plain data between the runs, so that a
 // run's recording holds it (ExecuteOptions.owedPrayers).
 //
 // A protection prayer that works against what attacks the bot is not clicked off there: it stays up through whatever comes
@@ -13,7 +13,7 @@ import type { BotWorldState } from '../../sdk/types';
 import { prayerActive, prayerIndex, PRAYERS } from '../actions/prayer';
 import { log, type Op, send, ticks } from '../core/op';
 import { LATE_TICKS } from './hidden-drops';
-import { PRAYER_LAND_TICKS as LAND_TICKS, protectionsAgainst, unstoppable } from './epilogue';
+import { PRAYER_LAND_TICKS as LAND_TICKS, protectionsAgainst, unstoppable } from './epilogue/styles';
 import { isAttacked, type TaskGuard } from './interrupts';
 import { FLICK_PRAYERS, onOnceLanded, ticksSinceFlick } from './prayer-flick';
 import { wayPrayerAt } from './way';

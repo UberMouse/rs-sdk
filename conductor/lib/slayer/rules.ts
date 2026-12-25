@@ -1,5 +1,4 @@
-// The Slayer plans' rules: what the plan view says about the task, the supplies and the spot, as plain functions of one
-// plan's spec (`slayerRules`). The phases (phases.ts) only name when to run and compute their params from these.
+// The Slayer plan's rules: what the plan view says about the task, the supplies and the spot. The phases (phases.ts) only name when to run and compute their params from these.
 // The plan's memory is the view's `count`s (lib/plan.ts, `Phase.counts`): `lost`, `lost:<key>`, `fled`, `recovered`,
 // `rested`, `parked:<key>`, `rerolled-lost:<key>`, `rerolled-parked:<key>`, `skipped:<key>`, `others-fought:<..>`,
 // `forgiven:<key>`, `finished:<..>` and `ardougneFailed`, bumped by the phases that end in them.
@@ -39,7 +38,7 @@ import { fightFood, HALE_FOOD, HALE_HP_SHARE, reserveHp, RESERVE_BITE } from './
 import { spareRunes, TELEPORT_RUNES } from './runes';
 import { UNDERGROUND_Z, ZANARIS_AREA } from '../connectors';
 import { type Place, place } from '../places';
-import { killsSince, type SlayerMaster } from '../slayer';
+import { killsSince } from '../slayer';
 import { armourAt, AXE, exact, type Intent, tiers, toWear, toWield, wornAt } from '../intents';
 import { atDestination, missingRunes as missingSpellRunes, TELEPORTS } from '../../actions/teleport';
 import type { CastRule } from '../../actions/context';
@@ -99,20 +98,10 @@ import {
     slayerLoot,
     type SlayerSpot,
     targetsOf,
+    SLAYER_SPOTS,
     TURAEL_KINDS,
     WHIP,
-    UNFIGHTABLE_KINDS,
 } from './spots';
-
-export interface SlayerPlanSpec {
-    master: Extract<SlayerMaster, 'Vannaka' | 'Turael' | 'Chaeldar'>;
-    /** The spots this plan fights, by task. */
-    spots: SlayerSpot[];
-    /** A task with no spot is rerolled through Turael (Vannaka's and Chaeldar's plans) rather than refused. */
-    reroll: boolean;
-    /** Also a task whose measured rate is too slow to be worth fighting is rerolled (lib/slayer/yield.ts); needs `reroll`. */
-    skipSlow?: boolean;
-}
 
 /** The melee skills a fight can train, in the order `trainSkill` takes them. */
 export const MELEE = ['Strength', 'Attack', 'Defence'] as const;
@@ -128,14 +117,8 @@ export const WEAPON_ATTACK = 60;
 export const trainSkill = (v: PlanView): Melee =>
     v.level('Attack') < WEAPON_ATTACK ? 'Attack' : (MELEE.find(m => v.level(m) < 99) ?? 'Strength');
 
-/** Where each master stands: the bank the bot restocks at on the way to him (Burthorpe has none). */
-export const MASTER_BANK: Record<SlayerPlanSpec['master'], BankId> = {
-    Vannaka: 'edgeville-bank',
-    Turael: 'falador-west-bank',
-    Chaeldar: 'zanaris-bank',
-};
-/** West of this, with no task, Vannaka is reached from Falador (Barbarian Village); east of it from Edgeville. */
-export const VANNAKA_WEST_X = 3070;
+/** The bank by Chaeldar. */
+export const MASTER_BANK: BankId = 'zanaris-bank';
 /** A finishing fight runs this long at most (a fire giant takes ~60 ticks): then the bot leaves whatever is still on it. */
 export const FINISH_MAX_TICKS = 150;
 /** Food the plan eats (lib/food.ts): what is sure to heal, the fullest slot first, then kebabs. */
@@ -446,8 +429,6 @@ const LEAVE_TELEPORTS: { name: keyof typeof TELEPORTS; quest?: string }[] = [
     { name: 'varrock' },
     { name: 'ardougne', quest: 'elena' },
 ];
-/** Where a finished Turael task goes on from: Falador's side of the walk to Turael. */
-const TURAEL_WAY = { x: 2965, z: 3378 };
 /** The teleports out of Morytania, best first (their levels and runes are those of `TELEPORTS`). */
 const CAST_OUTS = ['lumbridge', 'camelot'] as const;
 /** The restock's keep list: the Slayer gear, the kit it displaces, the teleport runes and the keys that open the way. */
@@ -586,6 +567,8 @@ const castOut = (v: PlanView): (typeof CAST_OUTS)[number] | undefined => {
 /** The pack and level cast that teleport now (a worn staff stands in for its rune). */
 const castable = (v: PlanView, name: keyof typeof TELEPORTS) =>
     v.level('Magic') >= TELEPORTS[name].level && missingSpellRunes(v.state, TELEPORTS[name]).length === 0;
+/** The pack and level cast one of the teleports a spot is left by. Ardougne's does not count: its scroll cannot be seen. */
+const castsAway = (v: PlanView) => LEAVE_TELEPORTS.some(t => t.quest === undefined && castable(v, t.name));
 /** The barrier was tried without a pass since and Drezel has not been talked to this run: his barrier talk (stage 60 -> 61) is due. */
 const drezelDue = (v: PlanView) => v.runs(DREZEL_PHASE) === 0 && v.runs(BARRIER_PHASE) > exits(v);
 
@@ -707,9 +690,9 @@ const loadShort = (s: SlayerSpot, v: PlanView) =>
 const baseFood = (s: SlayerSpot, v: PlanView) => {
     if (s.swarm) return swarmFood(s, v);
     if (s.key === 'hill giants' && v.combatLevel < 56) return HUNTED_MIN_FOOD;
-    // A `toll` spot keeps its whole reserve: the way out is eaten for.
+    // A `toll` spot keeps its whole reserve for the walk out, which a bot that can teleport does not make.
     return fightFood(s.food.min, {
-        reserve: s.quest !== undefined || s.toll !== undefined,
+        reserve: s.quest !== undefined || (s.toll !== undefined && !castsAway(v)),
         flicked: flickReady(s.attack, v),
     });
 };
@@ -1043,15 +1026,15 @@ const POISON_ON_THE_WAY = 40;
 /** The HP the food must make up on the walk to the spot's `way`, nothing for a hale bot. */
 const wayFood = (s: SlayerSpot, v: PlanView) =>
     s.way ? Math.max(0, wayHp(v.state, s.way) - v.hp.current) + (poisonedNow(v) ? POISON_ON_THE_WAY : 0) : 0;
-/** The dangerous ways of a spec's spots, for its plan (`PlanDef.ways`). */
-export const slayerWays = (spec: SlayerPlanSpec): Way[] => {
-    const ways = [...new Set(spec.spots.flatMap(s => s.way ?? []))];
+/** The dangerous ways of the spots, for the plan (`PlanDef.ways`). */
+export const slayerWays = (): Way[] => {
+    const ways = [...new Set(SLAYER_SPOTS.flatMap(s => s.way ?? []))];
     // Behind the blue dragons are the black ones, off every walk's way: for a bot that is among them already.
     return ways.includes(BLUE_DRAGONS_WAY) ? [...ways, BLACK_DRAGONS_WAY] : ways;
 };
-/** The rules of one plan's spec. */
-export function slayerRules(spec: SlayerPlanSpec) {
-    const spotOf = (v: PlanView): SlayerSpot | undefined => bestSpot(spec.spots, v);
+/* oxlint-disable unicorn/consistent-function-scoping */
+export function slayerRules() {
+    const spotOf = (v: PlanView): SlayerSpot | undefined => bestSpot(SLAYER_SPOTS, v);
     /** What counts as food for the current task's trip. */
     const tripFood = (v: PlanView): Intent => {
         const s = spotOf(v);
@@ -1075,16 +1058,16 @@ export function slayerRules(spec: SlayerPlanSpec) {
     /** A fight is left: the food is under what it goes on with, or the fish are too few and only kebabs make it up. */
     const fightSpent = (s: SlayerSpot, v: PlanView) => foodN(v) < leaveNow(s, v) || !kebabsEnough(s, v);
     const ladders = [
-        ...new Map(spec.spots.flatMap(s => (s.ladder ? [[s.ladder.name, s.ladder] as const] : []))).values(),
+        ...new Map(SLAYER_SPOTS.flatMap(s => (s.ladder ? [[s.ladder.name, s.ladder] as const] : []))).values(),
     ];
-    const isles = [...new Map(spec.spots.flatMap(s => (s.isle ? [[s.isle.name, s.isle] as const] : []))).values()];
+    const isles = [...new Map(SLAYER_SPOTS.flatMap(s => (s.isle ? [[s.isle.name, s.isle] as const] : []))).values()];
     /** The ladder whose dungeon the bot stands in. */
     const ladderHere = (v: PlanView) => ladders.find(l => insideLadder(l, v));
     /** The island of the plan's spots the bot stands on: no walk leaves it (a boat does). */
     const isleHere = (v: PlanView) => isles.find(i => onIsle(i, v));
     /** Not inside a ladder's dungeon or on an island: a walk out of one ends `no-connector` / `no-path` (its floor is off the graph). */
     const outside = (v: PlanView) => ladderHere(v) === undefined && isleHere(v) === undefined;
-    const rerolls = (s: SlayerSpot) => spec.reroll && !TURAEL_KINDS.includes(s.key);
+    const rerolls = (s: SlayerSpot) => !TURAEL_KINDS.includes(s.key);
 
     /**
      * The task just ended (the completion message) at a fight that left monsters on the bot: the spot of any non-ladder kind whose monster
@@ -1099,8 +1082,8 @@ export function slayerRules(spec: SlayerPlanSpec) {
         (FIGHT_PHASES.includes(v.last.phase) || v.last.phase === ANTIDOTE_PHASE) &&
         !(v.last.phase === 'finish' && v.last.code === 'no-attackers' && attackers(v.state).length === 0)
             ? // One that attacks the bot, before one that merely stands beside it.
-              (spec.spots.find(s => !s.ladder && attackedAt(s, v)) ??
-              spec.spots.find(s => !s.ladder && besideOrAttacking(s, v)))
+              (SLAYER_SPOTS.find(s => !s.ladder && attackedAt(s, v)) ??
+              SLAYER_SPOTS.find(s => !s.ladder && besideOrAttacking(s, v)))
             : undefined;
     /** The altar to top the points up at: the one the task's dungeon names, Seers' for a spot banked there (White Wolf Mountain lies between the Fremennik cave and the altar nearest as the crow flies), else the mainland's nearest. */
     const altarOf = (v: PlanView): Place => {
@@ -1141,7 +1124,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
         return (ladderHere(v)?.defend ?? []).some(n => onMe(v, n, HUNTER_REACH, true));
     };
     /** Where a spot's monsters follow and attack a bot that stands about (`toll.zone`). */
-    const inTollZone = (v: PlanView) => spec.spots.some(s => s.toll && v.within(s.toll.zone));
+    const inTollZone = (v: PlanView) => SLAYER_SPOTS.some(s => s.toll && v.within(s.toll.zone));
     /**
      * In a `toll` spot's zone with its fight over (the fish for the walk out are all that is left, or the task done): walked out
      * at once. Its monsters attack a bot that stands about, so a finish fight or a wait there eats the walk out's fish.
@@ -1158,7 +1141,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
     const inSwarm = (v: PlanView) => {
         const { state } = v;
         const own = state.player?.combat.targetType === 'npc' ? state.player.combat.targetIndex : undefined;
-        return spec.spots.some(s => {
+        return SLAYER_SPOTS.some(s => {
             if (!s.swarm) return false;
             if (v.within(s.area) || v.attackedBy(s.target) > 0) return true;
             const near = state.nearbyNpcs.filter(n => n.distance <= SWARM_REACH && exactName(s.target).test(n.name));
@@ -1184,9 +1167,9 @@ export function slayerRules(spec: SlayerPlanSpec) {
     /** The bot stands in another spot of the task, which other players hold, and is to go to `s`. */
     const movesOn = (s: SlayerSpot, v: PlanView) =>
         !v.within(s.area) &&
-        spec.spots.some(o => o !== s && o.key === s.key && v.within(o.area) && heldBy(o, v) !== undefined);
+        SLAYER_SPOTS.some(o => o !== s && o.key === s.key && v.within(o.area) && heldBy(o, v) !== undefined);
     const skippedKinds = (v: PlanView) =>
-        spec.reroll ? [...new Set(spec.spots.map(s => s.key))].filter(key => skipsMade(key, v) > 0) : [];
+        [...new Set(SLAYER_SPOTS.map(s => s.key))].filter(key => skipsMade(key, v) > 0);
     /**
      * A master gives a task only when the last one is done. Was that one of another kind, the skips of a kind start again from none: each
      * task of it Chaeldar draws may be skipped. The kind handed back in place of itself has no other between, and ends in a fight.
@@ -1290,7 +1273,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
         (gearHeld(g, v) || gearBanked(g, v) || (!acquireFailed(v) && v.inv(COINS) + bankCoins(v) >= gearCost(g)));
 
     /** The ordinal of the current assignment. */
-    const assignment = (v: PlanView) => v.runs(ASSIGN_PHASE) + (spec.reroll ? v.runs('reroll') : 0);
+    const assignment = (v: PlanView) => v.runs(ASSIGN_PHASE) + v.runs('reroll');
     /**
      * The entries made for the current assignment, counted under its ordinal (the runs of the assign and reroll phases so far: a new
      * assignment, or a reroll, starts a new count), so a finished task never uses up the next one's entries.
@@ -1321,7 +1304,6 @@ export function slayerRules(spec: SlayerPlanSpec) {
      * `MAX_SKIPS` were made since a task of another kind was done (one that hands back the same kind cannot repeat for ever).
      */
     const skipVerdictOf = (s: SlayerSpot, v: PlanView) =>
-        spec.skipSlow === true &&
         rerolls(s) &&
         v.slayer?.key === s.key &&
         v.count(missedKey(s.key)) === 0 &&
@@ -1422,7 +1404,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
         return !(s?.quest !== undefined && ready(s, v) && (foodN(v) >= minNow(s, v) || bankHasFood(v)));
     };
     const rerollable = (v: PlanView) =>
-        spec.reroll && v.slayer !== null && v.slayer !== undefined && !TURAEL_KINDS.includes(v.slayer.key);
+        v.slayer !== null && v.slayer !== undefined && !TURAEL_KINDS.includes(v.slayer.key);
     /** The task is to be rerolled at Turael: parked, lost too often, or no spot the bot can fight. */
     const rerollDue = (v: PlanView) => {
         const s = spotOf(v);
@@ -1482,7 +1464,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
             : v.state.inventory.findLast(i => i.count === 1 && ![...essential, ...stacks].includes(i.name))?.name;
         const one = v.free === 0 ? (fish ?? spare) : undefined;
         return {
-            area: bankArea(masterBankNow(v)),
+            area: bankArea(MASTER_BANK),
             deposit: one === undefined ? [] : [{ item: one, count: 1 }],
             depositAllExcept: keep,
             spells: walkCasts(v),
@@ -1490,16 +1472,13 @@ export function slayerRules(spec: SlayerPlanSpec) {
     };
 
     // --- Banks ------------------------------------------------------------------------------------------------------
-    /** The bank on the way to the master: west of Edgeville the way to Vannaka is by Falador (the straight route to his bank crosses the Wilderness). */
-    const masterBankNow = (v: PlanView): BankId =>
-        spec.master === 'Vannaka' && v.x < VANNAKA_WEST_X ? 'falador-west-bank' : MASTER_BANK[spec.master];
     /**
      * Chaeldar's task is live but the bot is not at its spot (a Tower task entered through the barrier, a task to reroll at Turael): the
      * restock is at the plan's bank nearest the bot, not in Zanaris (a walk of hundreds of ticks that no errand needs). Canifis only from Morytania.
      */
     const nearestBank = (v: PlanView): BankId => {
-        if (inZanaris(v)) return MASTER_BANK.Chaeldar;
-        const candidates = [...new Set(spec.spots.map(s => s.bank))].filter(
+        if (inZanaris(v)) return MASTER_BANK;
+        const candidates = [...new Set(SLAYER_SPOTS.map(s => s.bank))].filter(
             id => inMorytania(v) || id !== 'canifis-bank',
         );
         const dist = (id: BankId) => {
@@ -1515,8 +1494,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
         if (poisonedNow(v) && foodN(v) <= FINISH_FOOD_FLOOR) return nearestBank(v);
         // A bank behind the barrier is no restock before the way in.
         if (s && (s.quest === undefined || inMorytania(v))) return s.bank;
-        if (spec.master === 'Chaeldar' && v.slayer) return nearestBank(v);
-        return masterBankNow(v);
+        return v.slayer ? nearestBank(v) : MASTER_BANK;
     };
     /**
      * The bank to flee to: the restock's, unless that is Zanaris (no task left) from outside: then the bank of the spot the bot stands in, else the nearest. Its door wants the Dramen staff worn, and a bot hit
@@ -1524,15 +1502,15 @@ export function slayerRules(spec: SlayerPlanSpec) {
      */
     const fleeBank = (v: PlanView): BankId => {
         const id = bankNow(v);
-        if (id !== MASTER_BANK.Chaeldar || inZanaris(v)) return id;
-        return spec.spots.find(s => !s.ladder && v.within(s.area))?.bank ?? nearestBank(v);
+        if (id !== MASTER_BANK || inZanaris(v)) return id;
+        return SLAYER_SPOTS.find(s => !s.ladder && v.within(s.area))?.bank ?? nearestBank(v);
     };
     /** A cure belongs in the pack: the task's monster poisons, or the bot is poisoned. */
     const antidoteWanted = (v: PlanView) => spotOf(v)?.poisons === true || poisonedNow(v);
     /** The fish a restock or top-up at a bank takes up to: the most of any spot banked there, at least MIN_TRIP_FISH; Chaeldar's bank carries a hard spot's. */
     const takeAt = (id: BankId) => {
-        const masterBank = spec.master === 'Chaeldar' && id === MASTER_BANK.Chaeldar ? HARD.take : 0;
-        return Math.max(...spec.spots.filter(s => s.bank === id).map(s => s.food.take), MIN_TRIP_FISH, masterBank);
+        const masterBank = id === MASTER_BANK ? HARD.take : 0;
+        return Math.max(...SLAYER_SPOTS.filter(s => s.bank === id).map(s => s.food.take), MIN_TRIP_FISH, masterBank);
     };
     /** The pack and the bank together hold too few fish to go out on; a bank never seen open counts as enough. */
     const fishShort = (v: PlanView) => {
@@ -1604,7 +1582,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
         const forFood = Math.min(loot.length, passFood(s, v));
         const gain = Math.max(forFood >= TOPUP_MIN_SHORT ? forFood : 0, forHerbs) * FISH_TICKS;
         if (gain <= PASS_BANK_TICKS) return undefined;
-        const ids = [...new Set(spec.spots.map(x => x.bank))];
+        const ids = [...new Set(SLAYER_SPOTS.map(x => x.bank))];
         return ids.find(id => {
             const { x, z } = bankArea(id);
             return (
@@ -1664,9 +1642,9 @@ export function slayerRules(spec: SlayerPlanSpec) {
     const carryAt = (id: BankId, v: PlanView) => [
         // A bow or the shield only for its own task: the other spots banked there want the slots for fish.
         ...new Set(
-            spec.spots
-                .filter(s => s.bank === id && (!(s.shoot || s.shield) || s === spotOf(v)))
-                .flatMap(s => s.carry ?? []),
+            SLAYER_SPOTS.filter(s => s.bank === id && (!(s.shoot || s.shield) || s === spotOf(v))).flatMap(
+                s => s.carry ?? [],
+            ),
         ),
     ];
     /**
@@ -1681,21 +1659,21 @@ export function slayerRules(spec: SlayerPlanSpec) {
         const wanted = Math.max(takeAt(id), taskFloor);
         const carry = carryAt(id, v);
         // The Dusty key the restock withdraws takes a slot too: whenever this bank serves a key spot, the pack lacks the key and the bank holds one.
-        const keySlot = spec.spots.some(s => s.bank === id && keyInBank(s, v)) ? 1 : 0;
+        const keySlot = SLAYER_SPOTS.some(s => s.bank === id && keyInBank(s, v)) ? 1 : 0;
         const antidoteSlot = antidoteWanted(v) ? cureSlots(v) : 0;
         const extraSlots = extrasWanted(v).filter(i => v.inv(i) === 0 && (v.bank(i) ?? 0) > 0).length;
         const gearSlots = gearToFetch(v).length;
         const toWithdraw = missingRunes(v).length + gearSlots + keySlot + antidoteSlot + extraSlots;
         const runesHeld = TELEPORT_RUNES.some(r => v.inv(r.item) > 0);
         // Reserve a slot for the vines' axe while this bank serves a ladder spot that needs one (as `carryDue` tests) and none is held: a pack of fish, the Dragonfire shield and the staff left it none.
-        const axeSlot = spec.spots.some(sp => sp.bank === id && sp.ladder?.axe === true) && !hasAxe(v) ? 1 : 0;
+        const axeSlot = SLAYER_SPOTS.some(sp => sp.bank === id && sp.ladder?.axe === true) && !hasAxe(v) ? 1 : 0;
         // Carry items are in KEEP too: the pack's count of them is `carry`'s, not twice.
         const kept = keptSlots(v, [...carry, ...POTION_ITEMS], spotOf(v));
         // The boat fare's coins take a slot too when an island spot is banked here and none are held (they are in KEEP, so `kept` has them otherwise).
-        const fareSlot = v.inv(COINS) === 0 && spec.spots.some(s => s.bank === id && s.isle) ? 1 : 0;
+        const fareSlot = v.inv(COINS) === 0 && SLAYER_SPOTS.some(s => s.bank === id && s.isle) ? 1 : 0;
         const room = INVENTORY_SLOTS - kept - toWithdraw - carry.length - fareSlot - axeSlot - RESERVED_SLOTS;
         // The potions take only what the task's and the hardest fight banked here can spare: under its fish floor the restock would be due again at once.
-        const floor = Math.max(REROLL_FOOD, taskFloor, ...spec.spots.filter(s => s.bank === id).map(s => s.food.min));
+        const floor = Math.max(REROLL_FOOD, taskFloor, ...SLAYER_SPOTS.filter(s => s.bank === id).map(s => s.food.min));
         // With or without a task: the next one is most often assigned after this restock, and no other one is made for potions.
         const fit = potionsPerBoost(room - floor);
         const per = potionSlots(v, fit) > 0 ? fit : 0;
@@ -1725,7 +1703,7 @@ export function slayerRules(spec: SlayerPlanSpec) {
         const carry = carryAt(id, v);
         const { fish: full, potions } = fishRoom(v, id);
         const take = restockTake(v, id, full);
-        const here = spec.spots.filter(s => s.bank === id);
+        const here = SLAYER_SPOTS.filter(s => s.bank === id);
         // The coins of the boat legs of the island spots banked here, there and back, and the fee of a dungeon behind a paid door
         // (no bank on the island): carried so the way out is paid. And the axe of the vines (any one).
         const coins = Math.max(
@@ -1794,20 +1772,18 @@ export function slayerRules(spec: SlayerPlanSpec) {
         v.runs(GEM_COINS_PHASE) === 0;
     /** Something is due in Zanaris (her task, her shop and the gear she sells, the Zanaris bank): the staff must be worn for the walk in. */
     const zanarisDue = (v: PlanView) =>
-        spec.master === 'Chaeldar' &&
         outside(v) &&
         (assignDue(v) ||
             gemDue(v) ||
             gemCoinsDue(v) ||
             missingGear(v) !== undefined ||
-            (bankNow(v) === MASTER_BANK.Chaeldar && foodLow(v) && bankHasFood(v)));
+            (bankNow(v) === MASTER_BANK && foodLow(v) && bankHasFood(v)));
 
     // --- The bot's own kit, put back once the Slayer gear is not needed -------------------------------------------------
     /** The pieces to put on now: for each slot the Slayer gear (or the staff) left free, the best of the pack the bot can wield. */
     const regear = (v: PlanView): string[] => {
-        const staff = spec.master === 'Chaeldar' ? [STAFF_GEAR] : [];
-        const slayerGear = [...SLAYER_GEAR, BOW_GEAR, ...staff];
-        const used = new Set([...spec.spots.flatMap(gearOf), ...staff].map(g => g.item));
+        const slayerGear = [...SLAYER_GEAR, BOW_GEAR, STAFF_GEAR];
+        const used = new Set([...SLAYER_SPOTS.flatMap(gearOf), STAFF_GEAR].map(g => g.item));
         const task = spotOf(v);
         const needed = task ? gearOf(task) : [];
         // The Dragonfire shield too gives the slot back, once the next task is known and no dragon's (the fight wears it:
@@ -1840,9 +1816,8 @@ export function slayerRules(spec: SlayerPlanSpec) {
     };
     /** Where the plan goes on to: the master's side once the task is over, else the bank of the restock. */
     const nextPlace = (v: PlanView, over: boolean): { x: number; z: number } => {
-        if (over && spec.master === 'Turael') return TURAEL_WAY;
-        const id = over ? masterBankNow(v) : bankNow(v);
-        return id === MASTER_BANK.Chaeldar ? ZANARIS_EXIT : bankArea(id);
+        const id = over ? MASTER_BANK : bankNow(v);
+        return id === MASTER_BANK ? ZANARIS_EXIT : bankArea(id);
     };
     /**
      * The teleport the pack and level allow that lands nearer the next place than the bot stands (the nearest of them), as
@@ -1941,7 +1916,6 @@ export function slayerRules(spec: SlayerPlanSpec) {
         minFood: minNow,
         missingGear,
         keyDue,
-        masterBankNow,
         bankNow,
         fleeBank,
         foodLow,
@@ -1970,42 +1944,38 @@ export function slayerRules(spec: SlayerPlanSpec) {
         bankCoins,
     };
 }
+/* oxlint-enable unicorn/consistent-function-scoping */
 export type SlayerRules = ReturnType<typeof slayerRules>;
 
-/** The label of the requirement that a task has a spot: it also names the kinds known to be unfightable, which stop the plan. */
-export function taskRequirement(spec: SlayerPlanSpec): string {
-    const how = spec.reroll ? 'a spot or a Turael reroll' : 'a spot';
-    const never = Object.entries(UNFIGHTABLE_KINDS).map(([k, why]) => `${k}: ${why}`);
-    return `a task with ${how} (${spec.spots.map(s => s.key).join(', ')}${never.length ? `; never ${never.join('; ')}` : ''})`;
-}
+/** The label of the requirement that a task has a spot. */
+export const TASK_REQUIREMENT = `a task with a spot or a Turael reroll (${SLAYER_SPOTS.map(s => s.key).join(', ')})`;
 
 /** What healing at a bank leaves: a trip's food as `slayerRequires` asks for it, and where kebabs are not food enough the fish. */
-export const tripNeeds =
-    (spec: SlayerPlanSpec) =>
-    (v: PlanView): PlanNeed[] => {
-        const s = bestSpot(spec.spots, v);
-        return [tripNeed(s, v), ...(s && sureOnly(s, v) ? [{ item: SURE_FOOD, count: tripFloor(s, v) }] : [])];
-    };
+export const tripNeeds = (v: PlanView): PlanNeed[] => {
+    const s = bestSpot(SLAYER_SPOTS, v);
+    return [tripNeed(s, v), ...(s && sureOnly(s, v) ? [{ item: SURE_FOOD, count: tripFloor(s, v) }] : [])];
+};
 
 /**
  * The dead ends of every Slayer plan, which name the end of one that ran out of phases: a restock that found food and could not fit what the
  * task's fight starts with. (A bank with too little of it ends on `slayerRequires`.)
  */
-export function slayerDeadEnds(spec: SlayerPlanSpec): Record<string, (v: PlanView) => boolean> {
-    const r = slayerRules(spec);
+export function slayerDeadEnds(): Record<string, (v: PlanView) => boolean> {
+    const r = slayerRules();
     return { 'no-room-for-food': v => v.lastDone(RESTOCK_PHASE) && r.foodLow(v) && !r.fishShort(v) };
 }
 
-/** The requirement entries a Slayer plan holds throughout. */
-export function slayerRequires(spec: SlayerPlanSpec, minCombat: number): Record<string, (v: PlanView) => boolean> {
-    const r = slayerRules(spec);
+/** Chaeldar refuses a combat level under 70 (slayer_master.rs2 slayer_master_eligible). */
+const CHAELDAR_COMBAT = 70;
+
+/** The requirement entries the Slayer plan holds throughout. */
+export function slayerRequires(): Record<string, (v: PlanView) => boolean> {
+    const r = slayerRules();
     return {
         // The walk into Zanaris needs the Dramen staff worn, which takes the weapon slot: only a weapon the plan puts back may be there.
-        ...(spec.master === 'Chaeldar' && {
-            'a one-handed weapon that asks an Attack level wielded, or no weapon (the Dramen staff takes the slot for Zanaris)':
-                r.staffWieldable,
-        }),
-        [`combat level ${minCombat}+`]: v => v.combatLevel >= minCombat,
+        'a one-handed weapon that asks an Attack level wielded, or no weapon (the Dramen staff takes the slot for Zanaris)':
+            r.staffWieldable,
+        [`combat level ${CHAELDAR_COMBAT}+`]: v => v.combatLevel >= CHAELDAR_COMBAT,
         // Refused at the bank only: away from it, or under attack, the plan goes on to flee and walk there
         // (lib/slayer/phases.ts), where a plan that ended in the field would leave the bot with no food.
         [`${MIN_TRIP_FISH} fish (or the spot's minimum) in the pack and the bank`]: v =>
@@ -2013,6 +1983,6 @@ export function slayerRequires(spec: SlayerPlanSpec, minCombat: number): Record<
         // A death took them: the master gives no other task, so asking again changes nothing.
         [`an ${GEM_ITEM} or a coin to buy one (a task is live, and only the gem says which)`]: v =>
             !taskActive(v) || hasGem(v) || gemBanked(v) || v.inv(COINS) > 0 || v.bank(COINS) !== 0,
-        [taskRequirement(spec)]: v => !v.slayer || (r.spotOf(v) !== undefined && r.fightable(v)) || r.rerollable(v),
+        [TASK_REQUIREMENT]: v => !v.slayer || (r.spotOf(v) !== undefined && r.fightable(v)) || r.rerollable(v),
     };
 }

@@ -28,7 +28,7 @@ const UNARMED_STYLES: CombatStyleOption[] = [
 const SKILL_NAMES = SKILLS.map(s => s[0]!.toUpperCase() + s.slice(1));
 const INVENTORY_SLOTS = 28;
 /** The bank_main interface (server/content/pack/interface.pack). */
-export const BANK_INTERFACE = 5292;
+const BANK_INTERFACE = 5292;
 /** The shop_template interface (server/content/pack/interface.pack). */
 const SHOP_INTERFACE = 3824;
 

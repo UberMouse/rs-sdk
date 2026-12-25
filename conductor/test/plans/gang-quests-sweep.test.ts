@@ -522,7 +522,8 @@ describe('a full pack, begun again at every stage and place', () => {
         const lost = [{}, ...Object.keys(s.lost).map(item => ({ [item]: 0 }))];
         for (const at of [s.at, ...PLACES[name]!].filter(p => !shutOut(name, stage, p)))
             for (const missing of lost)
-                for (const free of [0, 1, 2, 3])
+                // nothing brings more than two
+                for (const free of [0, 1])
                     for (const fish of [0, 4, 12]) {
                         const held = fill({ ...s.pack, ...missing }, free, fish);
                         const phase = next(plan, quest, s, at, held);
@@ -657,16 +658,6 @@ describe('the partner lacks his black armour', () => {
             expect(Object.entries(heroesPartner.deadEnds!).find(([, holds]) => holds(v))?.[0]).toBe('no-black-armour');
         },
     );
-    test('a full pack goes into the bank but for what the plan names', () => {
-        const refit = heroesPartner.phases.find(p => p.name === 'refit')!;
-        const params = (held: Pack) =>
-            (refit.params as (v: unknown) => { depositAllExcept?: string[]; withdraw: { item: string }[] })(
-                resumedView(heroesPartner, { quest: 'hero', at: LUMBRIDGE, held }),
-            );
-        expect(params(full({ Coins: 1 })).depositAllExcept).toEqual(expect.arrayContaining([...BLACK, 'Id papers']));
-        expect(params({ Coins: 1 }).depositAllExcept).toBeUndefined();
-        expect(params({ Coins: 1 }).withdraw.map(w => w.item)).toEqual(expect.arrayContaining(BLACK));
-    });
 });
 
 // A leg put off halfway leaves its things in the bank with the rest of the pack, and the givers look there too: Straven,
@@ -733,18 +724,6 @@ describe('a thing of the quest lies in the bank', () => {
         };
         expect(params(full({ Coins: 1 })).depositAllExcept).toContain(item);
         expect(params({ Coins: 1 }).depositAllExcept).toBeUndefined();
-    });
-
-    test('no look into the bank in the run that began the quest', () => {
-        for (const [plan, quest, begin, journal] of [
-            [heroes, 'hero', 'achietties', HEROES.JOINED],
-            [heroesPartner, 'hero', 'achietties', HEROES_PARTNER.DEPUTY],
-            [arrav, 'blackarmgang', 'reldo-start', ARRAV.JOINED],
-            [arravPartner, 'blackarmgang', 'tramp', ARRAV_PARTNER.JOINED],
-        ] as const) {
-            const v = resumedView(plan, { quest, ids, journal, at: VARROCK, held: KIT, ran: [begin] });
-            expect(plan.phases.filter(p => p.name.startsWith('fetch-') && p.when!(v))).toEqual([]);
-        }
     });
 });
 

@@ -75,21 +75,8 @@ export default defineTask({
             name: 'disengage',
             when: () => true,
             *run(ctx) {
-                const { safe = null, poisonedAt, prayed, landing } = ctx.params;
-                const r = yield* epilogue(
-                    ctx,
-                    safe,
-                    undefined,
-                    EPILOGUE_TICKS,
-                    undefined,
-                    poisonedAt,
-                    undefined,
-                    true,
-                    {
-                        prayed,
-                        landing,
-                    },
-                );
+                const { safe, poisonedAt, prayed, landing } = ctx.params;
+                const r = yield* epilogue(ctx, { safe, poisonSeen: poisonedAt, cautiousHold: true, prayed, landing });
                 if (!r) return { done: 'not under attack' };
                 const what = `${r.actions.join(', ') || 'waited'}; hp ${r.hpAfter}/${r.maxHp}`;
                 if (r.ended === 'safe') {

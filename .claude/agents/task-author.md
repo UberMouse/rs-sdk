@@ -195,7 +195,7 @@ passes its `ctx` as the `ActionContext`.
   Both are `withModal` (`actions/modal.ts`, with `CLEANUP_CLOSE_WAIT_TICKS`) over their open and close
   ops; give any other open/close pair the same by passing its ops to `withModal`.
 - **Each op gets tests**: a unit test in `conductor/test/actions/<op>.test.ts` (scripted timeline
-  through `interpret`; see `chop.test.ts`) and an integration test in
+  through `interpret`; see `gather.test.ts`) and an integration test in
   `conductor/test/integration/actions/<op>.itest.ts` against the real engine (see `chop.itest.ts`).
 
 ### Guards
@@ -394,8 +394,9 @@ attacks, and the numbers measure the method alone (the user, 2026-10-11).
 
 `bun conductor/run-task.ts <worker> <name> --params '<json>' --until ticks:300`. Iterate until the
 RESULT is `done` and `stepRuns` look like the task you meant. Run anything longer than a few
-seconds with `run_in_background` and wait for its completion notification: a foreground `sleep`
-is blocked, there is no Monitor tool, and a `pgrep`/`sleep` loop wastes turns. On failure, Read the `logFile` and
+seconds with `run_in_background` and wait for its completion notification: a `pgrep`/`sleep` loop
+wastes turns, and `.claude/hooks/bash-guard.sh` refuses a second wait while one of yours still runs (also a bare
+`tsc`, and more than two test files outside `onetest.sh` or `check.ts`; its message names the right command). On failure, Read the `logFile` and
 use `bun sdk/cli.ts <worker>`. The lite client `load.ts --client` starts has no pixels, so runs on
 it take no screenshots; when you need them, load without `--client` and run the rendering client
 instead (`bun conductor/tools/client.ts <worker> --headless`), then

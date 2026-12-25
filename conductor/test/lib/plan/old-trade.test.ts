@@ -1,7 +1,7 @@
 // A runner killed in the middle of a trade leaves it open, with what the bot had offered held outside its pack. A plan that
 // counted the pack then would spend the partner's certificate, or go to Katrine with his candlestick.
 import { describe, expect, test } from 'bun:test';
-import { OLD_TRADE_CODE } from '../../../lib/engine';
+import { OLD_TRADE_CODE } from '../../../lib/engine/end';
 import { TimelineDriver } from '../../../core/drivers/timeline';
 import { definePlan, phase, type PlanDef } from '../../../lib/plan';
 import { heldOf, type PartnerItem } from '../../../lib/partner';

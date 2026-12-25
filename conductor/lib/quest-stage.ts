@@ -28,8 +28,8 @@ const factsOf = (quest: FactQuest): Facts => {
     return f;
 };
 
-/** Readings by quest and text: a plan asks many conditions of one text. */
-const readings = new Map<string, readonly number[]>();
+/** Readings by journal and text: a plan asks many conditions of one text, and no key is built for each. */
+const readings = new Map<Facts, Map<string, readonly number[]>>();
 
 /**
  * The stages the quest can be at, as far as the plan has seen: from the tab when it shows the quest not started or
@@ -43,9 +43,10 @@ export function stagesSeen(v: PlanView, quest: FactQuest): readonly number[] | n
     if (tab === 'done') return Object.values(facts.stages).filter(s => s >= facts.complete);
     const text = v.journalText(quest);
     if (text === undefined || !facts.journal) return null;
-    const key = `${quest} ${text}`;
-    let stages = readings.get(key);
-    if (!stages) readings.set(key, (stages = readStage(facts.journal, text).stages));
+    let read = readings.get(facts);
+    if (!read) readings.set(facts, (read = new Map()));
+    let stages = read.get(text);
+    if (!stages) read.set(text, (stages = readStage(facts.journal, text).stages));
     return stages.length ? stages : null;
 }
 

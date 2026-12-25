@@ -105,7 +105,7 @@ export const SLASH_WEBS: readonly DoorInfo[] = [
 export const gateDoor = (g: Gate): DoorInfo => ({ ...g.tile, shape: g.shape, angle: g.angle, blockrange: true });
 
 /** The walker doors among `gates` (isWalkerDoor) not in `listed` (`level,x,z` keys of the SDK's door list), once each. */
-export function deriveUnindexedDoors(
+function deriveUnindexedDoors(
     gates: readonly Gate[],
     listed: ReadonlySet<string>,
     opName: (loc: string, op: number) => string | undefined,

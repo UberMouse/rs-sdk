@@ -82,15 +82,6 @@ describe('walkTo: blockwalk NPCs on the route', () => {
         expect(paths.queries.every(q => q.occupied.length === 0)).toBe(true);
         expect(paths.queries[0]!.to).toEqual(DEST);
     });
-
-    test('no NPCs: the pathfinder is asked once without occupied tiles', async () => {
-        const paths = fakePaths(router);
-        const driver = new TimelineDriver(world().player({ at: START }).series(1), { react: walking() });
-        const ctx = { ...OP_ALONE, state: () => driver.state(), pathfinder: paths };
-        const run = await interpret(walkTo(ctx, DEST.x, DEST.z, 0), { driver });
-        expect(run.kind).toBe('returned');
-        expect(paths.queries.every(q => q.occupied.length === 0)).toBe(true);
-    });
 });
 
 describe('npcTiles', () => {

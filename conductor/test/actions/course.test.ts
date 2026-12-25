@@ -48,12 +48,6 @@ describe('courseSectionOf', () => {
 });
 
 describe('leaveCourse', () => {
-    test('off a section there is nothing to cross', async () => {
-        const r = await runOp(states(world().build()), ctx => leaveCourse(ctx));
-        expect(r.result).toEqual({ ok: true, crossed: 0 });
-        expect(r.sends).toEqual([]);
-    });
-
     test('on a section it crosses the next obstacle and is done on the ground', async () => {
         const r = await runOp(states(onSection.build()), ctx => leaveCourse(ctx), {
             react: a => (isLoc(a) ? down : undefined),

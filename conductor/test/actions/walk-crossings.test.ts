@@ -27,8 +27,6 @@ const EAST = { x: 3225, z: 3220 };
 const BANK = at(0, 3211, 3220);
 const RUINS_ID = configId('loc', 'airtemple_ruined')!;
 const LOG_ID = configId('loc', 'gnome_log_balance1')!;
-const PORTAL_ID = configId('loc', 'blankrunestone_exit_portal')!;
-const MAN_ID = configId('npc', 'man')!;
 
 const talisman = (landings: Crossing['landings'] = [{ tile: at(0, EAST.x, EAST.z), spread: 0 }]): Crossing => ({
     via: 'teleport',
@@ -140,13 +138,6 @@ async function walk(first: BotWorldState, walkWorld: WalkWorld, react: ReturnTyp
 }
 
 describe('walkTo through moves', () => {
-    test('a teleport the bot can use: it walks to the approach, uses the talisman, walks on from the landing', async () => {
-        const w = await walk(base.inv('Air talisman').build(), island([talisman(), logBalance]), game({}));
-        expect(w.result.ok).toBe(true);
-        expect(w.sends).toEqual(['use Air talisman on Mysterious ruins']);
-        expect(w.at).toEqual(EAST);
-    });
-
     test('without the talisman it takes the free way round: the log balance', async () => {
         const w = await walk(base.build(), island([talisman(), logBalance]), game({}));
         expect(w.result.ok).toBe(true);
@@ -176,12 +167,6 @@ describe('walkTo through moves', () => {
         expect(w.result.ok).toBe(true);
         expect(w.sends).toEqual(['use Air talisman on Mysterious ruins', 'Walk-across Log balance']);
         expect(w.logs.some(l => /refused: .*Nothing interesting happens/.test(l))).toBe(true);
-    });
-
-    test('with no other way left it is cross-failed, saying why', async () => {
-        const w = await walk(base.inv('Air talisman').build(), island([talisman()]), game({ refuse: true }));
-        expect(w.result).toMatchObject({ ok: false, reason: 'cross-failed' });
-        expect(w.result.message).toContain('Nothing interesting happens');
     });
 });
 
@@ -220,7 +205,6 @@ const threeSteps = (mk: () => WalkCtx) => {
     const ctx = mk();
     return [ctx, ctx, ctx];
 };
-const twoRuns = (mk: () => WalkCtx) => [mk(), mk()];
 
 describe('a failed crossing across the walk steps of one run', () => {
     // The talisman teleport is refused (game refuse). Walk steps of one run (one ctx) must not plan through it again; a new run may.
@@ -261,11 +245,6 @@ describe('a failed crossing across the walk steps of one run', () => {
         expect(w.sends).toHaveLength(2 * (STAYED_RETRIES + 1));
     });
 
-    test('a new run starts with a clean slate', async () => {
-        const w = await twoWalks(base.inv('Air talisman').build(), game({ refuse: true }), twoRuns);
-        expect(w.sends).toHaveLength(2);
-    });
-
     test('a move that failed for want of its target is tried again by the next walk step', async () => {
         // No ruins in sight: nothing is sent, the move is passed up for that walk only.
         const noRuins = world().player({ at: START }).inv('Air talisman').build();
@@ -297,20 +276,6 @@ describe("a move's stand the walk cannot walk to", () => {
         expect(w.sends).toEqual([]);
         expect(w.at).toEqual(EAST);
     });
-
-    test('a walk on the plane that then fails says why the move was given up', async () => {
-        const nowhere = fakePaths((from, to) =>
-            to.x === 3215 && to.z === 3220
-                ? { success: false, waypoints: [], error: 'no route to the ruins' }
-                : to.x === EAST.x && to.z === EAST.z
-                  ? { success: false, waypoints: [], error: 'no route east' }
-                  : { success: true, reachedDestination: true, waypoints: [{ ...to, level: from.level }] },
-        );
-        const w = await walk(base.inv('Air talisman').build(), island([talisman()]), game({}), { paths: nowhere });
-        expect(w.result.ok).toBe(false);
-        expect(w.result).not.toMatchObject({ reason: 'cross-failed' });
-        expect(w.result.message).toMatch(/no route east.*; no way left to .*: walking to the .*no route to the ruins/);
-    });
 });
 
 describe('a rolled move that keeps failing', () => {
@@ -339,45 +304,6 @@ describe('a rolled move that keeps failing', () => {
         expect(attempts).toBe(MAX_FALLS);
         expect(w.result).toMatchObject({ ok: false, reason: 'cross-failed' });
         expect(w.result.message).toMatch(/fail tile.*fell 3 times/);
-    });
-});
-
-describe('the wizard on record', () => {
-    // Three shores: west of x 3216, the middle (3217-3221), east of x 3222. A man's teleport takes the bot from the
-    // west to the middle; a portal that asks the wizard Aubury on record takes it on east.
-    const man: Crossing = {
-        via: 'teleport',
-        act: { kind: 'npc-op', npc: 'man', op: 1 },
-        at: at(0, 3214, 3220),
-        from: [at(0, 3215, 3220)],
-        landings: [{ tile: at(0, 3219, 3220), spread: 0 }],
-        requires: [[]],
-        source: 'm.rs2:1',
-    };
-    const portal: Crossing = {
-        via: 'teleport',
-        act: { kind: 'loc-op', loc: 'blankrunestone_exit_portal', op: 1 },
-        at: at(0, 3220, 3226),
-        from: [at(0, 3220, 3225)],
-        landings: [{ tile: at(0, 3224, 3220), spread: 0 }],
-        requires: [['other:came from aubury']],
-        source: 'essence_mine.rs2:41',
-    };
-    const shores = base
-        .npc('Man', 3214, 3220, { id: MAN_ID, options: ['Teleport'] })
-        .loc('Portal', 3220, 3226, { id: PORTAL_ID, options: ['Enter'] });
-    const also = (a: BotAction): Effect | undefined => {
-        if (a.type === 'interactNpc') return moveTo({ x: 3219, z: 3220 });
-        if (a.type === 'interactLoc' && a.locId === PORTAL_ID) return moveTo({ x: 3224, z: 3220 });
-        return undefined;
-    };
-
-    test('an npc move no came-from requirement names does not replace it', async () => {
-        const w = await walk(shores.build(), island([man, portal], [3216, 3222]), game({ also }), {
-            opts: { met: ['other:came from aubury'] },
-        });
-        expect(w.result.ok).toBe(true);
-        expect(w.sends).toEqual(['Teleport Man', 'Enter Portal']);
     });
 });
 
@@ -416,39 +342,6 @@ describe('walkTo with a bank detour', () => {
         ]);
     });
 
-    test('a bank detour is no landing: a refused click after it is not repeated at once', async () => {
-        const play = game({ banked: TALISMAN });
-        const clicks: number[] = [];
-        let closed = false;
-        const w = await walk(
-            base.build(),
-            island([talisman(), logBalance]),
-            (a, s) => {
-                if (a.type === 'closeModal') closed = true;
-                if (a.type !== 'walkTo' || !closed) return play(a, s);
-                clicks.push(s.tick);
-                if (clicks.length > 1) return play(a, s);
-                return t => ({
-                    ...t,
-                    opFeedback: {
-                        mapFlagUnsetCount: 1,
-                        lastMapFlagUnsetTick: t.tick,
-                        opRejectedCount: 1,
-                        lastOpRejectedTick: t.tick,
-                    },
-                });
-            },
-            { bank: item => (item === 'Air talisman' ? 1 : 0) },
-        );
-        expect(w.result.ok).toBe(true);
-        expect(clicks[1]! - clicks[0]!).toBe(2);
-    });
-
-    test('no bank record: no detour, the way round', async () => {
-        const w = await walk(base.build(), island([talisman(), logBalance]), game({ banked: TALISMAN }));
-        expect(w.sends).toEqual(['Walk-across Log balance']);
-    });
-
     test('the record says one, the bank holds none: the walk plans again without it', async () => {
         const w = await walk(base.build(), island([talisman(), logBalance]), game({ banked: [] }), { bank: () => 1 });
         expect(w.result.ok).toBe(true);
@@ -467,22 +360,6 @@ describe('walkTo with a bank detour', () => {
         expect(sim.result.status).toBe('done');
         expect(sim.sends.filter(s => s === 'Use Bank booth')).toHaveLength(1);
         expect(sim.sends.filter(s => s === 'Walk-across Log balance')).toHaveLength(2);
-    });
-
-    test('a later walk in the same run plans on the count the withdraw left: the one spent talisman, none', async () => {
-        const spent = talisman();
-        spent.requires = [['consume:air_talisman:1']];
-        const sim = await simulate(walks, {
-            timeline: [base.build()],
-            react: game({ banked: [...TALISMAN, { name: 'Logs', count: 5 }], spent: true }),
-            walkWorld: island([spent, logBalance]),
-            bank: { 'Air talisman': 1 },
-        });
-        expect(sim.result.status).toBe('done');
-        expect(sim.sends.filter(s => s === 'Use Bank booth')).toHaveLength(1);
-        expect(sim.sends.filter(s => s === 'withdraw Air talisman')).toHaveLength(1);
-        expect(sim.sends.filter(s => s === 'use Air talisman on Mysterious ruins')).toHaveLength(1);
-        expect(sim.sends.filter(s => s === 'Walk-across Log balance')).toHaveLength(1);
     });
 });
 

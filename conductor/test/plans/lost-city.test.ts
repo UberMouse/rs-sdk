@@ -32,6 +32,7 @@ const view = ({
             equipment: worn.map(name => ({ name })),
             recentDialogs: [{ text: said }],
             gameMessages: [],
+            dialog: { isOpen: false },
             nearbyNpcs: [],
             nearbyPlayers: [],
         },

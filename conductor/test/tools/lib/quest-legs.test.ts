@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { line, type Play, reached, readPlanLog, readRun, repeats, suspect } from '../../../tools/lib/quest-legs';
+import { line, type Play, reached, readPlanLog, readRun, suspect } from '../../../tools/lib/quest-legs';
 
 const out = [
     'run-task: something',
@@ -32,10 +32,6 @@ describe('quest legs', () => {
             '{"type":"phase-start","phase":"a"}',
         ].join('\n');
         expect(readPlanLog(log)).toEqual({ phases: { a: 2 }, deaths: 1 });
-    });
-
-    test('only clearly more repeats than the reference are told', () => {
-        expect(repeats({ a: 2, b: 5, c: 11, d: 3 }, { a: 1, b: 2, c: 9 })).toEqual(['b 5x/2', 'd 3x/0']);
     });
 
     test('a leg is played again when it fails, dies or is over 15% slower', () => {

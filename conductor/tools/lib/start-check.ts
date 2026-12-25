@@ -291,6 +291,17 @@ export interface StartRecord {
 }
 export const START_RECORDS = 'start-checks.ndjson';
 
+/** Whether a public start goes on: refused while a commit is `open`, neither in the hash nor waived. By its type a start has no record before it has dealt with the refusal. */
+export const decided = (check: {
+    open: readonly Group[];
+    record: StartRecord;
+}): { refused: string } | { refused: null; record: StartRecord } =>
+    check.open.length
+        ? {
+              refused: `${listed(check.open)}\nnot started: these commits change files the run loads. Take each in, or waive it in a file for --waive`,
+          }
+        : { refused: null, record: check.record };
+
 /** The files the run in `root` loads, what they lack, and that sorted by the waivers. `work` is a route, or a script's path. */
 export function startCheck(
     root: string,
