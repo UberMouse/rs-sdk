@@ -735,6 +735,23 @@ describe('combat: starting in a fight', () => {
         ]);
     });
 
+    test("a hit on an NPC is none on the bot: its own spell landing after a bite does not read as a player's", () => {
+        // As recorded: the mother faces the bot from afar and hits it, and the last Wind Blast lands on her while the bot faces nobody.
+        const s = coop
+            .npc('Chicken', COOP.x + 12, COOP.z, { index: 8, options: ['Attack'], attacking: true })
+            .player({ inCombat: true, lastDamageTick: 0 })
+            .build();
+        const splat = { tick: 0, type: 'damage_taken' as const, damage: 13 };
+        const landed = { ...splat, sourceType: 'other_player' as const, targetType: 'npc' as const, targetIndex: 8 };
+        const taken = { ...splat, sourceType: 'npc' as const, targetType: 'player' as const, targetIndex: -1 };
+        const starts = (...by: number[]) =>
+            startsInCombat(combat.params.parse(PARAMS), {
+                ...s,
+                combatEvents: [{ ...landed, sourceIndex: -1 }, ...by.map(i => ({ ...taken, sourceIndex: i }))],
+            });
+        expect([starts(-1), starts(8), starts(-1, 8)]).toEqual([true, true, true]);
+    });
+
     test('starts at low HP against a target attacker: the low-HP guard eats during the run, no refusal', async () => {
         const hurt = attackedBy('Chicken', CHICKEN, 1, 4).inv('Shrimps', 3);
         const r = await simulate(combat, {
