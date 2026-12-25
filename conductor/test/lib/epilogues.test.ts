@@ -78,10 +78,11 @@ describe('the state a bot to be left is judged on', () => {
         test(`one from after the end was asked for: a hit the held one does not show is met${how}`, async () => {
             const run = runEnd(skew);
             await past();
+            const end = Date.now();
             const flow = run.epilogues.after(RESULT, () => {}, { signalPath: true });
-            // Two that waited out a hold of the process, still from before the end.
-            run.publish(calm(11), 400);
-            run.publish(calm(12), 200);
+            // Two that waited out a hold of the process, still from before the end, however long the call above took.
+            run.publish(calm(11), Date.now() - end + 400);
+            run.publish(calm(12), Date.now() - end + 200);
             await past();
             expect(run.lines).toEqual([]);
             run.publish(struck(13));
