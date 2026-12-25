@@ -280,7 +280,7 @@ describe('bank: kit', () => {
     test.each([
         ['an optional', true, 'done'],
         ['a required', false, 'failed'],
-    ])('%s item the bank lists at 0', async (_, optional, status) => {
+    ] as const)('%s item the bank lists at 0', async (_, optional, status) => {
         const r = await simulate(bank, {
             params: { kit: [{ item: '^Needle$', optional }, { item: '^Knife$' }] },
             timeline: standing.series(1),
