@@ -3,7 +3,7 @@ import { type BotWorldState, type NearbyNpc } from '../../../sdk/types';
 import { ATTACK_OPTION } from '../../actions/attack';
 import { outsideSighting, type Sighting, WILDERNESS_MARGIN } from '../../lib/area-watch';
 import { inArea } from '../../lib/area';
-import { ATTACKER_REACH, attackers, facingPlayer, recentHits, recentlyHit } from '../../lib/interrupts';
+import { ATTACKER_REACH, attackers, facingPlayer, isAttacked, recentHits, recentlyHit } from '../../lib/interrupts';
 import { facesListedPlayer } from '../../lib/threat';
 import { squareReachesWilderness } from '../../lib/wilderness';
 import { foodInInventory } from '../../lib/eat-step';
@@ -182,6 +182,24 @@ export function attackingTarget(state: BotWorldState, p: CombatParams): NearbyNp
             (p.fightBack || matches(n, p)) &&
             fightable(state, p, n),
     );
+}
+
+/**
+ * The NPC of the last cast, `index`, while it is still the bot's own. One that never turns on the bot (a Monkey) shows as
+ * busy after the first hit and leaves the bot without a target, so the pick would go to another with this one half dead.
+ * An attacker comes first. Not with a player in view: the client does not say whose hits an NPC takes.
+ */
+export function lastCastAt(state: BotWorldState, p: CombatParams, index: number): NearbyNpc | undefined {
+    const alone = state.nearbyPlayers.length === 0 && state.player?.combat.targetType === 'none';
+    if (!alone || p.onlyAttackers || isAttacked(state) || attackingTarget(state, p)) return undefined;
+    const npc = state.nearbyNpcs.find(n => n.index === index);
+    const takes =
+        npc &&
+        wanted(npc, p) &&
+        (p.overFence || npc.reachable !== false) &&
+        npc.combatLevel <= levelLimit(state, p) &&
+        inRange(state, p, npc);
+    return takes ? npc : undefined;
 }
 
 /**

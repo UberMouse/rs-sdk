@@ -1,6 +1,6 @@
 import { MAX_XP } from '../../lib/xp';
 import { describe, expect, test } from 'bun:test';
-import type { BotAction, BotWorldState } from '../../../sdk/types';
+import type { BotAction, BotWorldState, NearbyNpc } from '../../../sdk/types';
 import type { Op } from '../../core/op';
 import { ATTACK_WAIT_TICKS } from '../../actions/attack';
 import { type Effect, TimelineDriver, type TimelineOptions } from '../../core/drivers/timeline';
@@ -4626,6 +4626,73 @@ const runMage = async (start: World, params: object, casts: number) => {
     });
     return { ...r, casts: srv.casts, sentOn: srv.sends };
 };
+
+describe('combat: whom the next cast is at', () => {
+    const OTHER = CHICKEN + 1;
+    const FOE = CHICKEN + 2;
+    const RAT = CHICKEN + 3;
+    /** What the server does from the first cast on: OTHER, free and nearer, comes in, and `then` what the cast left behind. */
+    const after = (then: (w: World) => World, struck: Partial<NearbyNpc> | null, refused = false) => {
+        const srv = magicServer();
+        let casts = 0;
+        return (a: BotAction, sentOn: BotWorldState): Effect | undefined => {
+            if (a.type === 'spellOnNpc' && ++casts === 2 && refused) return said(THEIRS, sentOn.tick + 1);
+            const paid = srv.react(a, sentOn);
+            if (!paid || casts !== 1) return paid;
+            return s => {
+                const nearbyNpcs = s.nearbyNpcs.flatMap(n =>
+                    n.index !== CHICKEN ? [n] : struck ? [{ ...n, inCombat: true, ...struck }] : [],
+                );
+                const w = world({ ...paid(s), nearbyNpcs });
+                return then(w.npc('Chicken', COOP.x + 1, COOP.z, { index: OTHER, options: ['Attack'] })).build();
+            };
+        };
+    };
+    /** Whom two casts go at, the first at CHICKEN. */
+    const twoCasts = async (then: (w: World) => World, struck: Partial<NearbyNpc> | null = {}) => {
+        const r = await simulate(combat, {
+            params: MAGIC_PARAMS,
+            timeline: chickenAt(deserted, COOP.x + 3).series(60),
+            react: after(then, struck),
+            stops: xp(110, 'Magic'),
+        });
+        return clicked(r);
+    };
+
+    test('the one that was hit and never turns on the bot is cast at until it dies', async () => {
+        expect(await twoCasts(w => w)).toEqual([CHICKEN, CHICKEN]);
+    });
+
+    const foe = (w: World) => w.npc('Chicken', COOP.x, COOP.z + 1, { index: FOE, attacking: true });
+    test.each<[string, number, (w: World) => World, Partial<NearbyNpc> | null]>([
+        ['an attacker comes first', FOE, w => foe(w.player({ inCombat: true, lastDamageTick: w.build().tick })), {}],
+        ['an attacker that has not hit yet too', FOE, foe, {}],
+        [
+            'something else hits the bot',
+            OTHER,
+            w =>
+                w
+                    .player({ inCombat: true, lastDamageTick: w.build().tick })
+                    .npc('Rat', COOP.x, COOP.z + 1, { index: RAT, attacking: true }),
+            {},
+        ],
+        ['a player in view may be the one who hits it', OTHER, w => w.otherPlayer('Someone'), {}],
+        ['it is dead', OTHER, w => w, { hp: 0, maxHp: 3 }],
+        ['it is gone', OTHER, w => w, null],
+        ['no way leads to it', OTHER, w => w, { reachable: false }],
+    ])('%s: the next cast is chosen afresh', async (_, at, then, struck) => {
+        expect(await twoCasts(then, struck)).toEqual([CHICKEN, at]);
+    });
+
+    test('a refusal ends it: the next is another', async () => {
+        const r = await simulate(combat, {
+            params: { ...MAGIC_PARAMS, maxTicks: 40 },
+            timeline: chickenAt(deserted, COOP.x + 3).series(60),
+            react: after(w => w, {}, true),
+        });
+        expect(clicked(r).slice(0, 3)).toEqual([CHICKEN, CHICKEN, OTHER]);
+    });
+});
 
 describe('combat: auto-retaliate and the cast rate', () => {
     const AUTO = ['auto retaliate off', 'auto retaliate on'];
