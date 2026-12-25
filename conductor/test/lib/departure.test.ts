@@ -20,7 +20,7 @@ import { COMBAT_FLAG_TICKS } from '../../lib/combat-flag';
 import { prayerIndex } from '../../actions/prayer';
 import { LOGOUT_COMBAT_TICKS, LOGOUT_COMPONENT, LOGOUT_RETRY_TICKS } from '../../lib/epilogue/logout';
 import { MAX_FLEE_LEGS } from '../../lib/epilogue/keep-alive';
-import { safeSpotTracker } from '../../lib/epilogue/safe-spot';
+import { type SafeSpot, safeSpotTracker } from '../../lib/epilogue/safe-spot';
 import {
     ATTACK_MEMORY_TILES,
     attackWatch,
@@ -68,6 +68,7 @@ async function leaveRun(
         poisonedAt?: number;
         prayed?: string[];
         paths?: Pathfinder;
+        safe?: SafeSpot;
     } = {},
 ) {
     const driver = new TimelineDriver(timeline, { react: opts.react ?? server() });
@@ -86,6 +87,7 @@ async function leaveRun(
         ...(opts.budgetTicks && { budgetTicks: opts.budgetTicks }),
         ...(opts.poisonedAt !== undefined && { poisonedAt: opts.poisonedAt }),
         ...(opts.prayed && { prayed: opts.prayed }),
+        ...(opts.safe && { safe: opts.safe }),
     });
     const sends = driver.commands.flatMap(c => (c.type === 'send' ? [c.action] : []));
     return { epilogue, sends, driver, presses: sends.filter(isLogout).length };
@@ -951,6 +953,8 @@ describe('a killed run whose foe hits it past the budget', () => {
     });
 });
 
+const same = (a: { x: number; z: number }, b: { x: number; z: number }) => a.x === b.x && a.z === b.z;
+
 /**
  * A killed run at the Thrower Trolls of Death Plateau (2026-12-25): 5 Hitpoints, no food, the ones that hit it 12 tiles behind. The way
  * to the bank (2947,3368) turns back east past one more, that has not seen it.
@@ -1018,7 +1022,14 @@ describe('the ones that hit it left behind, no food, and the logout some ticks o
         next = NEXT,
         via = turns,
         ...opts
-    }: { follows?: boolean; others?: boolean; next?: typeof NEXT; via?: typeof turns; poisonedAt?: number } = {}) => {
+    }: {
+        follows?: boolean;
+        others?: boolean;
+        next?: typeof NEXT;
+        via?: typeof turns;
+        poisonedAt?: number;
+        safe?: SafeSpot;
+    } = {}) => {
         let nearest = Infinity;
         const at = new Map<number, { x: number; z: number }>();
         const walk = walking(undefined, undefined, via);
@@ -1047,8 +1058,16 @@ describe('the ones that hit it left behind, no food, and the logout some ticks o
             { react, paths: paths(via), budgetTicks: SIGNAL_EPILOGUE_TICKS, ...opts },
         );
         const tiles = [...at.values()];
-        const stood = tiles.filter((a, i) => a.x === tiles[i - 1]?.x && a.z === tiles[i - 1]?.z).length;
-        return { epilogue, nearest, stood, southmost: Math.min(...tiles.map(a => a.z)) };
+        /** The tiles gone after it had come to stand. */
+        const again = tiles.slice(tiles.findIndex((a, i) => i > 0 && same(a, tiles[i - 1]!)) + 1);
+        const stood = tiles.filter((a, i) => i > 0 && same(a, tiles[i - 1]!)).length;
+        return {
+            epilogue,
+            nearest,
+            stood,
+            resumed: again.some(a => !same(a, again[0]!)),
+            southmost: Math.min(...tiles.map(a => a.z)),
+        };
     };
 
     test('it does not walk to the next foe: it waits out of its reach, and logs out', async () => {
@@ -1062,6 +1081,13 @@ describe('the ones that hit it left behind, no food, and the logout some ticks o
         const { epilogue, nearest } = await play({ others: true });
         expect(epilogue?.ended).toBe('logged out');
         expect(nearest).toBeGreaterThan(REACH);
+    });
+
+    test('none in view any more: it stays where it has got to, and does not go back to where it last was safe', async () => {
+        const safe = { x: 2852, z: 3596, level: 0 };
+        const { epilogue, resumed } = await play({ next: { x: 2900, z: 3560 }, safe });
+        expect(epilogue?.ended).toBe('logged out');
+        expect(resumed).toBe(false);
     });
 
     test('one of them coming on: it goes on away from it, and not to the next either', async () => {

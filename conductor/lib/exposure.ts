@@ -214,6 +214,10 @@ export const huntersInView = (
         return [{ npc, reach: h.reach, spares: h.spares && (s.player?.combatLevel ?? 0) > 2 * npc.combatLevel }];
     });
 
+/** One of huntersInView that would come for the bot where it stands, outside the Wilderness. */
+export const hunterInReach = (s: BotWorldState, hunters?: Hunters): BotWorldState['nearbyNpcs'][number] | undefined =>
+    huntersInView(s, hunters).find(h => !h.spares && h.npc.distance <= h.reach)?.npc;
+
 /** Why the bot cannot be left standing here with nothing driving it; null when nothing says it cannot. */
 export function exposedBy(
     s: BotWorldState,
@@ -224,7 +228,7 @@ export function exposedBy(
     if (!p) return null;
     const inWilderness = wildernessLevel(p.level, p.worldX, p.worldZ) > 0;
     if (inWilderness) return 'in the Wilderness';
-    const hunter = huntersInView(s, hunters).find(h => !h.spares && h.npc.distance <= h.reach)?.npc;
+    const hunter = hunterInReach(s, hunters);
     if (hunter) return `${hunter.name} (level ${hunter.combatLevel}) ${hunter.distance} tiles away attacks on sight`;
     // While a fight shows the epilogue may finish it.
     const foe = inFight(s) ? undefined : attacks.find(a => a.after);

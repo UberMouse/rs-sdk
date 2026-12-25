@@ -14,6 +14,7 @@ import { log, type Op, send, ticks, wait } from '../../core/op';
 import { nearestBank } from '../banks';
 import { embattled } from '../calm';
 import { UNDERGROUND_Z } from '../connectors';
+import { hunterInReach } from '../exposure';
 import {
     attackers,
     diedSince,
@@ -420,6 +421,10 @@ export class KeepAlive {
     *walkAway(pass: Pass): Op<Next> {
         const { ctx } = this;
         const { s, p, left } = pass;
+        if (this.mayStay(s)) {
+            yield* ticks(1);
+            return 'again';
+        }
         const onward = pass.clear || this.atHold(pass);
         const goal = onward ? this.freshWay(s) : this.destinations[this.destination];
         if (!goal) {
@@ -613,6 +618,14 @@ export class KeepAlive {
     /** Quiet, and nothing is coming for it either. */
     private letGo(s: BotWorldState): boolean {
         return this.quiet(s) && !facingPlayer(s).some(n => attackable(n) && !isOthersFight(s, n));
+    }
+
+    /**
+     * Let go of, and nothing in view would come for it here: every way from here, the last safe spot's too, may lead back to what it
+     * got away from, which is out of view.
+     */
+    private mayStay(s: BotWorldState): boolean {
+        return this.letGo(s) && !standsInWilderness(s) && !hunterInReach(s, this.o.leave?.hunters);
     }
 
     /**
