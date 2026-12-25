@@ -15,7 +15,6 @@
 //     dialog history (10 pages), and the barrier only passes at 61, landing on the Morytania side (3423,3485).
 // Needs: Rune Mysteries done (essence teleport), a Pot, a pickaxe, 2+ coins, melee gear (combat ~50) and food.
 import { FOODS, PLAIN_FOOD } from '@conductor/lib/food';
-import { isAttacked } from '@conductor/lib/interrupts';
 import { exact, pattern, PICKAXE, tiers } from '@conductor/lib/intents';
 import { phase, type PlanView } from '@conductor/lib/plan';
 import { at, one, upTo } from '@conductor/plans/lib/phases';
@@ -39,7 +38,6 @@ import {
     type If,
     inBox,
     inv,
-    just,
     not,
     op,
     posX,
@@ -135,13 +133,12 @@ const insideTemple = all(surface0, inBox(3409, 3418, 3481, 3495));
 const wantDown = any(all(forWater, plain.some, cellDone), late);
 // Stages 6-7 need the top floor (Iron key, murky or blessed bucket); a walk from outside cannot reach it.
 const needTop = any(all(iron.some, not(cellOpen)), all(murky.some, noKeys), blessed.some, all(cellOpen, trapped));
-const underAttack: Cond = v => isAttacked(v.state);
 // The stage 2 pages (agreeing, the reminder) and the stage 3 one, of the temple door's knock.
 const agreed = any(saidPage(/one dead dog coming up|go kill the horrible dog/i), says(/annoying dog below/));
 const helpless = heard(/helpless dog/i);
 const dogDead: Cond = any(saidPage(/go tell the King/i), helpless, says(/kill it, which I did easily/));
-/** Whose kill the last fight was, only the journal says; a client that publishes none has the dog's refusal. */
-const dogUnread: Cond = all(just('dog'), v => {
+/** Whose kill the last fight was, only the journal says, read after it; a client that publishes none has the dog's refusal. */
+const dogUnread: Cond = all(ran('dog').some, not(says(/kill it, which I did easily/)), v => {
     const age = v.journalAge(ID);
     return typeof age === 'number' ? age > 0 : v.runs('journal-dog') < 2;
 });
@@ -193,8 +190,10 @@ export default questSteps(ID, {
     fails: { retry: 3 },
     steps: [
         readJournal(ID, 'roald-start'),
-        // One read a fight. Under attack the journal does not open, and what attacks is fought first.
-        task('journal-dog', journal, { quest: ID }, [early, dogUnread, not(underAttack)], { skip: 6 }),
+        // One read a fight, between two blows if need be: the last hit taken counts as an attack for ten ticks, and to wait
+        // them out let the next dog in.
+        cont('dog-box', [early, dogUnread, dialogOpen], { skip: 3 }),
+        task('journal-dog', journal, { quest: ID, inFight: true }, [early, dogUnread], { skip: 6 }),
         // After a death: what the route's priest-kit took, from the bank, and what the bank has not got from the shops.
         // Never the Pot: from the essence on, holding one says the quest is at its start (`pot-again` buys it before that).
         refit(
@@ -348,7 +347,7 @@ export default questSteps(ID, {
             buy('bucket', 'Shop keeper', { x: 3218, z: 3413 }, one('Bucket'), dogDead, { skip: 3 }),
             // --- stages 1-2: knock, then the dog ---
             cont('knock-talk', [atDoor, dialogOpen], { ch: ['Roald sent me', '^Sure'] }),
-            fight('dog', 'Temple guardian', [3405, 9902, 8], [agreed, not(dogDead), any(not(dogUnread), underAttack)], {
+            fight('dog', 'Temple guardian', [3405, 9902, 8], [agreed, not(dogDead), not(dogUnread)], {
                 p: { skill: 'Strength', allowMaxed: true, food: FOOD, maxLevelGap: 20, kills: 1 },
                 until: helpless,
                 once: true,

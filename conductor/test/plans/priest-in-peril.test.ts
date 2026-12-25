@@ -66,12 +66,20 @@ describe('priest-in-peril: the dog', () => {
         expect(planParams(plan).phases[i]?.params).toMatchObject({ kills: 1 });
     });
 
+    test('after the fight the journal says whose kill it was, under a last blow and behind a box too', () => {
+        const w = early(DOG_ROOM).recentDialog(AGREED).inv('Swordfish', 5, { id: 373 });
+        const hit = w.player({ at: DOG_ROOM, inCombat: true, lastDamageTick: w.build().tick });
+        expect(picks(viewOf(hit, ranDog(), says('an annoying dog below'), ['dog']))).toBe('journal-dog');
+        const box = hit.dialog({ text: 'Congratulations, you just advanced a Strength level!' });
+        expect(picks(viewOf(box, ranDog(), says('an annoying dog below'), ['dog']))).toBe('dog-box');
+    });
+
     test('without a journal the dog it has just killed is dead by its refusal', () => {
         const w = early(DOG_ROOM).recentDialog(AGREED).inv('Swordfish', 5, { id: 373 });
-        expect(picks(viewOf(w, ranDog()))).toBe('journal-dog');
+        expect(picks(viewOf(w, ranDog(), noJournal, ['dog']))).toBe('journal-dog');
         const looked = new Map([['journal-dog', ended(2)]]);
-        expect(picks(viewOf(w, ranDog(), noJournal, [], null, looked))).toBe('dog');
-        expect(picks(viewOf(w.message(HELPLESS), ranDog(), noJournal, [], null, looked))).toBe('bucket');
+        expect(picks(viewOf(w, ranDog(), noJournal, ['dog'], null, looked))).toBe('dog');
+        expect(picks(viewOf(w.message(HELPLESS), ranDog(), noJournal, ['dog'], null, looked))).toBe('bucket');
     });
 
     test("the dog's refusal ends the fight and reads as dead", () => {
