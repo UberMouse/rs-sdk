@@ -41,6 +41,7 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
+import { ParkedRings } from '../lib/parked';
 import { BarredLegs, deathsWaitLine } from '../lib/barred';
 import { deathsPath, killsLookedSince, markLooked } from '../lib/deaths';
 import { gatewayStatus, loadBotEnvOrFail, publicServer, REPO_ROOT, sleep } from '../lib/env';
@@ -156,9 +157,28 @@ const barred = new BarredLegs({
     ping,
     log: note,
 });
+/** The name the route's ledger is kept under; a route that does not load is called by what it was asked for. */
+const routeName = flags.route
+    ? await (await import('../lib/run-cli')).loadRoute(flags.route).then(
+          r => r.def.name,
+          () => flags.route!,
+      )
+    : null;
+const parked =
+    routeName === null
+        ? undefined
+        : new ParkedRings({
+              bot,
+              failures: routeFailuresPath(bot),
+              route: routeName,
+              kept: join(dir, 'parked.json'),
+              ping,
+              log: note,
+          });
 const lookAtDeaths = (settled: boolean) => {
     try {
         barred.look(settled);
+        parked?.look();
     } catch (e) {
         note(`the deaths are not looked at: ${errMessage(e)}`);
     }
@@ -317,6 +337,7 @@ const how = await supervise(
         sleep,
         status,
         client: () => liteClientState(bot!),
+        parked,
         takingUp,
         startClient,
         // a fast stack stands still while no run is on

@@ -5,6 +5,7 @@
 // A client that dies takes the route with it: both are started again, at once, as the bot stands in the world with nobody
 // at the controls. A running route would go on with another client too (lib/client-clock.ts), but none is started under it.
 
+import type { ParkedRings } from './parked';
 import type { LegOutcome } from './leg-report';
 import type { Death } from './deaths';
 import type { QuietLine } from './gain-watch';
@@ -63,6 +64,8 @@ interface SuperviseDeps {
     startClient(): Promise<void>;
     /** Gets the bot safe and logs it out (tools/lib/logout.ts); false, or a throw, when it is still in the world. */
     logOut(): Promise<boolean>;
+    /** Rings once that nothing is left to play (lib/parked.ts), and takes word that a leg met its goal. */
+    parked?: Pick<ParkedRings, 'idle' | 'moved'>;
     /** The login that `leg` of `route` was to have did not come: the route may ask for it once more. */
     keepLogin(route: string, leg: string): void;
     startRun(): Run;
@@ -524,6 +527,7 @@ export async function supervise(
         const shortOnly = onlyShort && kind === 'put-off' && !trouble;
         const productive = legsMet > 0 || (!shortOnly && d.now() - startedAt >= PRODUCTIVE_MS);
         futile = productive ? 0 : futile + 1;
+        if (legsMet > 0) d.parked?.moved();
         if (productive) putOffs = 0;
         if (kind === 'reload') {
             d.ping(`loading changed code (${reason})`);
@@ -556,6 +560,7 @@ export async function supervise(
         if (nothingLeft && !productive) putOffs++;
         if (nothingLeft && putOffs >= PUT_OFF_TRIES) {
             d.ping(`nothing left to play until this is fixed: ${reason}`);
+            d.parked?.idle(reason);
             await waitOut(IDLE_RETRY_MS, () => d.codeChanged(startedAt));
             continue;
         }
