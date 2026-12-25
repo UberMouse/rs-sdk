@@ -355,6 +355,8 @@ const lobsters = (w: PaperWorld, n: number): PaperWorld => {
 describe('underground-pass: from every state of a run', () => {
     // the first state restarted is the plain run
     test('restarted', () => expect(stuck(w => [restarted(w)])).toEqual([]));
+    test('Sir Jerro is asked for his gift: Legends’ Quest wants the Prayer potion', () =>
+        expect(states.map(s => s.phase)).toContain('paladin-gift'));
     test('restarted with a pack full of food at the start', () =>
         expect(play(pass, start(Array.from({ length: 28 }, () => 'shark'))).stuck).toBeUndefined());
     test('restarted under attack', () => expect(stuck(w => [attacked(w)])).toEqual([]));
