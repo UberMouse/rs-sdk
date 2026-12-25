@@ -26,9 +26,11 @@ test('no text of an error holds the password of the address it names', () => {
     });
     // As Chrome says it when the page does not load (tools/client.ts).
     const e = new Error(`net::ERR_CONNECTION_REFUSED at ${url}&fps=10`);
-    const exit = spyOn(process, 'exit').mockImplementation((() => undefined) as never);
+    const exit = spyOn(process, 'exit').mockImplementation(() => {
+        throw new Error('exited');
+    });
     const printed = spyOn(console, 'error').mockImplementation(() => undefined);
-    fail(e.message);
+    expect(() => fail(e.message)).toThrow('exited');
     const told = [errMessage(e), errMessage(e.message), errStack(e), printed.mock.calls[0]?.[0]];
     exit.mockRestore();
     printed.mockRestore();
