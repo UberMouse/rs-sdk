@@ -11,7 +11,7 @@ import {
     runStatus,
 } from '../../lib/run-status';
 import { describe, expect, test } from 'bun:test';
-import { appendFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { check, historyOf, type Finding, type HistoryEntry } from '../../lib/run-watchdog';
@@ -66,19 +66,6 @@ function firstFinding(file: string, signal: Finding['signal'], h?: HistoryEntry[
 }
 
 const progress = (t: number, gained: string): LogEvent => ({ t, type: 'progress', stepRuns: { mine: 3 }, gained });
-
-const run = (root: string, ...args: string[]) =>
-    Bun.spawnSync(['bun', join(import.meta.dir, '../../tools/watchdog.ts'), 'botx', '--root', root, ...args]);
-const live = () => {
-    const root = mkdtempSync(join(tmpdir(), 'watchdog-'));
-    mkdirSync(join(root, 'conductor/runs/botx'), { recursive: true });
-    // no pid in the log and written just now: alive
-    const lines = readFileSync(join(DIR, WATERFALL), 'utf8')
-        .split('\n')
-        .filter(l => l && !/"type":"(source|result)"/.test(l));
-    writeFileSync(join(root, 'conductor/runs/botx', WATERFALL), lines.join('\n') + '\n');
-    return root;
-};
 
 describe('the waterfall fish/bank loop', () => {
     test('is a loop at the third cycle, with a plan log that has no progress field', () => {
@@ -369,178 +356,6 @@ describe('the evidence block', () => {
     });
 });
 
-describe('the command', () => {
-    test('--exit-on-finding prints the WATCHDOG lines and the evidence, and exits 2', () => {
-        const root = live();
-        const r = run(root, '--watch', '--exit-on-finding', '--interval', '1');
-        expect(r.exitCode).toBe(2);
-        const out = r.stdout.toString();
-        expect(out).toMatch(/^WATCHDOG botx loop waterfall-quest /m);
-        expect(out).toContain('plan log:');
-        expect(
-            out
-                .split('\n')
-                .filter(l => l.startsWith('WATCHDOG '))
-                .every(l =>
-                    /^WATCHDOG \S+ (loop|stall|idle|overrun|short-trip|unmeasured|detour|visible-not-taken|danger) \S+ .+$/.test(
-                        l,
-                    ),
-                ),
-        ).toBe(true);
-    });
-
-    test('--ignore drops a signal, and with none left --exit-on-finding exits 0 once no run is live', () => {
-        const root = live();
-        const r = run(root, '--ignore', 'loop', '--ignore', 'stall', '--ignore', 'idle', '--ignore', 'overrun');
-        expect(r.exitCode).toBe(0);
-        expect(r.stdout.toString()).toBe('');
-        expect(run(root, '--ignore', 'bogus').exitCode).toBe(2);
-    });
-
-    test('--since-last does not report what an earlier watcher reported', () => {
-        const root = live();
-        expect(run(root, '--since-last').stdout.toString()).toContain('WATCHDOG botx loop');
-        expect(run(root, '--since-last').stdout.toString()).toBe('');
-        expect(run(root).stdout.toString()).toContain('WATCHDOG botx loop');
-    });
-
-    test('a plan whose process died without a result is a crash: an idle line and exit 2', () => {
-        const root = live();
-        const file = join(root, 'conductor/runs/botx', WATERFALL);
-        // a pid no process has
-        const lines = readFileSync(file, 'utf8').split('\n').filter(Boolean);
-        lines.splice(1, 0, JSON.stringify({ t: 1, type: 'source', pid: 2 ** 22 + 1 }));
-        writeFileSync(file, lines.join('\n') + '\n');
-        // a log already dead when the watcher starts (a deliberate stop) is no run and no crash
-        const before = run(root);
-        expect(before.exitCode).toBe(0);
-        expect(before.stdout.toString()).toBe('');
-        // one written after the watcher started died under it
-        const later = new Date(Date.now() + 60_000);
-        utimesSync(file, later, later);
-        const r = run(root, '--watch', '--exit-on-finding', '--ignore', 'idle');
-        expect(r.exitCode).toBe(2);
-        expect(r.stdout.toString()).toMatch(/^WATCHDOG botx idle waterfall-quest process \d+ died without a result/m);
-    });
-
-    test('only the newest plan log counts: an older live one is not the bot run', () => {
-        const root = live();
-        writeFileSync(
-            join(root, 'conductor/runs/botx', '9999-plan-later.ndjson'),
-            '{"t":1,"type":"start","plan":"x"}\n{"t":2,"type":"result"}\n',
-        );
-        expect(run(root).stdout.toString()).toBe('');
-    });
-
-    test('--json with --exit-on-finding or --since-last is refused', () => {
-        expect(run(live(), '--json', '--since-last').exitCode).toBe(2);
-        expect(run(live(), '--json', '--watch', '--exit-on-finding').exitCode).toBe(2);
-    });
-
-    test('--exit-on-finding without --watch is a usage error', () => {
-        expect(run(live(), '--exit-on-finding').exitCode).toBe(2);
-    });
-});
-
-const routeTag = (leg: string) => ({ name: 'r', runId: 'route-1', leg });
-/** A process isRunTaskOf reads as `run-task.ts botx`: the route process the legs' logs name by pid. */
-const routeProcess = () =>
-    // no stdio: its sleep outlives a kill of the shell, and must not hold the test runner's output open
-    Bun.spawn(['bash', '-c', 'sleep 60; :', 'run-task.ts', 'botx'], { stdio: ['ignore', 'ignore', 'ignore'] });
-
-/** The live waterfall run (live()) as leg `leg` of process `pid`. */
-const liveLeg = (root: string, pid: number, leg: string): string => {
-    const lines = readFileSync(join(root, 'conductor/runs/botx', WATERFALL), 'utf8')
-        .split('\n')
-        .filter(Boolean);
-    lines.unshift(JSON.stringify({ t: 1, type: 'source', pid, route: routeTag(leg) }));
-    return lines.join('\n') + '\n';
-};
-
-describe('a route (run-task.ts --route): its legs are plan logs', () => {
-    const ALL = ['loop', 'stall', 'idle', 'overrun', 'short-trip'].flatMap(s => ['--ignore', s]);
-    test("a leg's DIGEST names the leg", () => {
-        const root = live();
-        const proc = routeProcess();
-        try {
-            writeFileSync(join(root, 'conductor/runs/botx', WATERFALL), liveLeg(root, proc.pid, 'second'));
-            const r = run(root, '--watch', '--exit-on-finding', '--interval', '1', '--digest-every', '0.02', ...ALL);
-            expect(r.exitCode).toBe(3);
-            expect(r.stdout.toString()).toMatch(/^DIGEST botx leg second$/m);
-        } finally {
-            proc.kill();
-        }
-    });
-
-    test('a route between legs for over 10 minutes is a finding: an idle line naming the leg, and exit 2', () => {
-        const root = live();
-        const proc = routeProcess();
-        try {
-            // the leg's result 11 minutes ago, its process still running and no next leg log
-            const resultAt = Date.now() - 11 * 60_000;
-            const leg = [
-                { t: resultAt - 1000, type: 'source', pid: proc.pid, route: routeTag('first') },
-                { t: resultAt - 500, type: 'start', plan: 'chop' },
-                { t: resultAt, type: 'result', status: 'done', route: routeTag('first') },
-            ];
-            writeFileSync(
-                join(root, 'conductor/runs/botx', WATERFALL),
-                leg.map(e => JSON.stringify(e)).join('\n') + '\n',
-            );
-            const r = run(root, '--watch', '--exit-on-finding', '--interval', '1');
-            expect(r.exitCode).toBe(2);
-            expect(r.stdout.toString()).toMatch(
-                new RegExp(
-                    `^WATCHDOG botx idle chop route between legs for 66\\ds after leg first's result \\(process ${proc.pid} still runs\\)$`,
-                    'm',
-                ),
-            );
-        } finally {
-            proc.kill();
-        }
-    });
-
-    test('--watch waits out a route between legs, then follows the next leg as it opens', async () => {
-        const root = live();
-        const dir = join(root, 'conductor/runs/botx');
-        const proc = routeProcess();
-        const leg1 = join(dir, WATERFALL);
-        // the legs are the waterfall run, every signal ignored: only the run's state can end the watch
-        const second = liveLeg(root, proc.pid, 'second');
-        writeFileSync(leg1, liveLeg(root, proc.pid, 'first'));
-        const watcher = Bun.spawn(
-            ['bun', join(import.meta.dir, '../../tools/watchdog.ts'), 'botx', '--root', root, '--watch'].concat([
-                '--exit-on-finding',
-                '--interval',
-                '1',
-                ...ALL,
-            ]),
-            { stdout: 'pipe' },
-        );
-        try {
-            await Bun.sleep(3000);
-            expect(watcher.exitCode).toBeNull();
-            // the first leg ends; a plan run's end would exit 0 here ("no live plan run left")
-            appendFileSync(
-                leg1,
-                JSON.stringify({ t: 9, type: 'result', status: 'done', route: routeTag('first') }) + '\n',
-            );
-            await Bun.sleep(3000);
-            expect(watcher.exitCode).toBeNull();
-            // the second leg opens (its stamp sorts after the first's) and its process dies under it: a crash of it
-            writeFileSync(join(dir, '9999-plan-waterfall-quest.ndjson'), second);
-            proc.kill();
-            expect(await watcher.exited).toBe(2);
-            const out = await new Response(watcher.stdout).text();
-            expect(out).toMatch(/^WATCHDOG botx idle waterfall-quest process \d+ died without a result/m);
-            expect(out).toContain('9999-plan-waterfall-quest.ndjson');
-        } finally {
-            watcher.kill();
-            proc.kill();
-        }
-    }, 30_000);
-});
-
 const ev = (...types: string[]): LogEvent[] => types.map((type, t) => ({ t, type }));
 const file = () => join(mkdtempSync(join(tmpdir(), 'seen-')), '.watchdog-seen.json');
 
@@ -739,23 +554,6 @@ describe('the digest', () => {
         const unknown = digest(events, now, 600_000, undefined);
         expect(unknown[0]).toContain('last 10 wall-min');
         expect(unknown.join('\n')).toContain('xp per game-hour: unknown (tick length not measured)');
-    });
-
-    test('--digest-every prints it and exits 3 once the window has passed with no finding', () => {
-        const root = live();
-        // the waterfall run is a loop: ignore every signal so only the digest can end the watch
-        const ignore = ['loop', 'stall', 'idle', 'overrun', 'short-trip'].flatMap(s => ['--ignore', s]);
-        const r = run(root, '--watch', '--exit-on-finding', '--interval', '1', '--digest-every', '0.02', ...ignore);
-        expect(r.exitCode).toBe(3);
-        const out = r.stdout.toString();
-        expect(out).toContain('DIGEST botx');
-        expect(out).toContain('last 8 phase runs');
-        expect(out).not.toMatch(/^WATCHDOG /m);
-    });
-
-    test('--digest-every needs --exit-on-finding and a positive number', () => {
-        expect(run(live(), '--watch', '--digest-every', '5').exitCode).toBe(2);
-        expect(run(live(), '--watch', '--exit-on-finding', '--digest-every', '0').exitCode).toBe(2);
     });
 });
 

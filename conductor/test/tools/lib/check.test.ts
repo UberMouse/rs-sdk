@@ -1,4 +1,7 @@
 import { describe, expect, test } from 'bun:test';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { REPO_ROOT } from '../../../lib/env';
 import {
     addSteps,
     type CheckRecord,
@@ -19,6 +22,7 @@ import {
     readSuites,
     readTestRun,
     recordText,
+    RULES,
     type StepResult,
     testsOf,
     verdictOf,
@@ -46,6 +50,15 @@ describe('planCheck', () => {
     test('route tests when reached or asked for', () => {
         expect(plan(['conductor/lib/a.ts'], { graph: reaching(T.route) }).tests.routes).toEqual([T.route]);
         expect(plan(['conductor/lib/a.ts'], { fullRoutes: true }).tests.routes).toEqual([T.route]);
+    });
+    test('the rules run once any source changed, whatever reaches them', () => {
+        const rules = plan(['conductor/lib/a.ts'], { files: new Set([...files, ...RULES]) });
+        expect(
+            testsOf(rules)
+                .filter(t => RULES.includes(t))
+                .toSorted(),
+        ).toEqual([...RULES]);
+        expect(testsOf(plan([T.task], { files: new Set([...files, ...RULES]) }))).toEqual([]);
     });
     test('a change to a test alone runs what it reaches', () => {
         expect(testsOf(plan([T.task], { graph: reaching(T.task) }))).toEqual([T.task]);
@@ -81,6 +94,13 @@ describe('planCheck', () => {
 test('planFiles: the test files named and the tests that import a file named', () => {
     const graph = { imported: (t: string) => (t === T.lib ? ['conductor/lib/a.ts'] : []) };
     expect(testsOf(planFiles(files, ['conductor/lib/a.ts', T.plan], graph)).sort()).toEqual([T.lib, T.plan].sort());
+    const all = new Set([...files, ...RULES]);
+    expect(testsOf(planFiles(all, [T.plan], graph))).toEqual([T.plan]);
+    expect(testsOf(planFiles(all, [T.plan], graph, true))).toEqual([...RULES, T.plan].toSorted());
+});
+test('every rule is a test file of this repository, in order', () => {
+    expect(RULES.filter(f => !existsSync(join(REPO_ROOT, f)))).toEqual([]);
+    expect([...RULES].toSorted()).toEqual([...RULES]);
 });
 
 describe('readTestRun', () => {

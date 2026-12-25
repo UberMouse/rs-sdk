@@ -290,7 +290,11 @@ function landBatch(git: Git, batch: readonly Landing[]): number {
             const files = redFiles(record);
             // what failed runs again: a test that ran out of time on a busy machine blames nobody
             record = checkOf(git, tip.merge, '--first', '--again', '--files', ...files);
-            if (record && !hasFailed(record)) again = `, only when run again: ${files.join(', ')}`;
+            if (record && !hasFailed(record)) {
+                again = `, only when run again: ${files.join(', ')}`;
+                // a red rule had ended the check: the tests it left out run now
+                if (record.base === undefined) record = checkOf(git, tip.merge, '--first');
+            }
         }
         if (record && hasFailed(record)) {
             const files = redFiles(record);
