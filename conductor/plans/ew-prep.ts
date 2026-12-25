@@ -47,6 +47,13 @@ const FOODS = tiers(PLAIN_FOOD);
 const slimmable = (v: PlanView) =>
     v.inv(PLAIN_FOOD) > CROWDED_FOOD ||
     v.state.inventory.some(i => !FOODS.includes(i.name) && !PACK.some(p => p.toLowerCase() === i.name.toLowerCase()));
+/** What the last quest leaves and the `drop-` phases put down, with how many of it stay. */
+const DROPPED: Record<string, number> = { Jug: 0, Pot: 0, [SWORDFISH]: 10, Bucket: 0 };
+/** The coal does not fit with all of that put down: the three things a death leaves lie in the pack, armour that nothing here wears. */
+const cramped = (v: PlanView) => {
+    const freed = Object.entries(DROPPED).reduce((n, [item, stay]) => n + Math.max(0, v.inv(item) - stay), 0);
+    return v.inv('Coal') + v.free + freed < COAL_WANTED;
+};
 const atCoal = (v: PlanView) => nearSpot(v, COAL, COAL.radius + 8, 0);
 
 const TOOLS = ['Hammer', 'Needle', 'Thread'];
@@ -104,23 +111,23 @@ export default definePlan({
             }),
             {
                 name: 'make-room',
-                // only the teleport runes crowd this far: without them the drops below are enough
+                // the teleport runes crowd this far; without them the drops below are enough, but after a death
                 when: v =>
                     v.inv('Coal') < COAL_WANTED &&
                     crowded(v) &&
-                    TELEPORT_KIT.some(rune => v.inv(rune) > 0) &&
+                    (TELEPORT_KIT.some(rune => v.inv(rune) > 0) || cramped(v)) &&
                     slimmable(v),
             },
         ),
         // The last quest leaves its empties and up to 13 fish: a pack one slot short of the coal ends the prep, and the route.
         // The Bucket goes last: merlins-prep wants one, and takes it from the bank or a shop.
-        ...['Jug', 'Pot', SWORDFISH, 'Bucket'].map(item =>
+        ...Object.entries(DROPPED).map(([item, stay]) =>
             phase(
                 items,
                 { drop: [{ item: `^${item}$`, count: 1 }] },
                 {
                     name: `drop-${item.toLowerCase()}`,
-                    when: v => v.inv(item) > (item === SWORDFISH ? 10 : 0) && v.inv('Coal') + v.free < COAL_WANTED,
+                    when: v => v.inv(item) > stay && v.inv('Coal') + v.free < COAL_WANTED,
                     onFail: 'retry',
                     maxFails: 3,
                 },
