@@ -68,6 +68,16 @@ const OUTSIDE = {
     RS_ONETEST_PROC: join(box, 'proc'),
     PATH: `${bin}:${process.env.PATH}`,
 };
+/** A test that says it runs by writing `on`, and goes on once `go` is there: the check that runs it lasts as long. */
+const HOLD = { on: join(box, 'hold-on'), go: join(box, 'hold-go') };
+const holds = `const fs = require('node:fs'); fs.writeFileSync('${HOLD.on}', '');
+for (let i = 0; i < 1000 && !fs.existsSync('${HOLD.go}'); i++) await Bun.sleep(20);`;
+const letGo = () => writeFileSync(HOLD.go, '');
+const isHeld = async () => {
+    for (let i = 0; i < 1000 && !existsSync(HOLD.on); i++) await Bun.sleep(20);
+    expect(existsSync(HOLD.on)).toBe(true);
+};
+const holdAnew = () => Object.values(HOLD).forEach(f => rmSync(f, { force: true }));
 const VERDICT = ['--objective', 'thing', '--verdict', 'read, fine'];
 
 beforeAll(() => {
@@ -191,11 +201,15 @@ describe('check.ts', () => {
         git('checkout', '-q', '-b', 'killed');
         const dir = 'conductor/test/lib';
         const testFile = (name: string, body: string) =>
-            write(`${dir}/${name}.test.ts`, `import { test } from 'bun:test'; test('${name}', () => { ${body} });`);
+            write(
+                `${dir}/${name}.test.ts`,
+                `import { test } from 'bun:test'; test('${name}', async () => { ${body} });`,
+            );
         testFile('kill', "process.kill(process.pid, 'SIGKILL');");
         const score = "require('node:fs').readFileSync('/proc/self/oom_score_adj', 'utf8')";
         testFile('red', `throw new Error('red at ' + ${score});`);
-        testFile('slow', 'return Bun.sleep(2000);');
+        holdAnew();
+        testFile('slow', holds);
         expect(tool('check.ts', '.', '--files', `${dir}/kill.test.ts`).code).toBe(1);
         expect(tool('check.ts', '--show', '.')).toMatchObject({ code: 1 });
         rmSync(join(home, dir, 'kill.test.ts'));
@@ -204,8 +218,9 @@ describe('check.ts', () => {
             [process.execPath, join(REPO_ROOT, 'conductor/tools/check.ts'), '.', '--files', `${dir}/slow.test.ts`],
             { cwd: home, env, stdout: 'ignore', stderr: 'ignore' },
         );
-        await Bun.sleep(800);
+        await isHeld();
         expect(tool('check.ts', '.', '--files', `${dir}/red.test.ts`).code).toBe(1);
+        letGo();
         expect(await slow.exited).toBe(1);
         expect(tool('check.ts', '--show', '.').said).toContain('red.test.ts > red');
         // what it starts goes before a bot when memory is short
@@ -537,11 +552,12 @@ const git = gitIn('${home}'); console.log(takeCheckout(git, 'main').path, takeCh
 const land = (ref: string) => tool('land.ts', ref, ...VERDICT, '--check');
 const lines = (said: string) => said.trim().split('\n').length;
 
-/** A landing with --check whose merge takes three seconds to test, given back as that check is on. */
+/** A landing with --check whose merge is under test until letGo(), given back as that check is on. */
 async function slowLanding(name: string) {
     // slow only once merged: beside the file of the first landing
     const slow = `import { test } from 'bun:test'; import { existsSync } from 'node:fs';
-test('t', async () => { if (existsSync('conductor/test/lib/lands.test.ts')) await Bun.sleep(3000); });\n`;
+test('t', async () => { if (!existsSync('conductor/test/lib/lands.test.ts')) return; ${holds} });\n`;
+    holdAnew();
     const hash = commit(name, `conductor/test/lib/${name}.test.ts`, slow);
     const { RS_CHECKS_DIR: _, RS_FULL_RUN: _full, ...env } = process.env;
     const script = join(REPO_ROOT, 'conductor/tools/land.ts');
@@ -553,6 +569,7 @@ test('t', async () => { if (existsSync('conductor/test/lib/lands.test.ts')) awai
     });
     for (let i = 0; i < 200 && parentsIn(pool(1))[1] !== hash; i++) await Bun.sleep(50);
     expect(parentsIn(pool(1))[1]).toBe(hash);
+    await isHeld();
     return { hash, run };
 }
 
@@ -600,7 +617,13 @@ test('t', () => expect(existsSync('conductor/test/lib/lands.test.ts')).toBe(fals
     test('a second landing waits for the first, which lands as it was checked', async () => {
         const { hash, run } = await slowLanding('late');
         const other = commit('other', 'conductor/lib/other.ts', 'export {};\n');
-        expect(tool('land.ts', other, ...VERDICT, '--unchecked', 'x').code).toBe(0);
+        const second = Bun.spawn(
+            [process.execPath, join(REPO_ROOT, 'conductor/tools/land.ts'), other, ...VERDICT, '--unchecked', 'x'],
+            { cwd: home, stdout: 'ignore', stderr: 'ignore' },
+        );
+        await Bun.sleep(500);
+        letGo();
+        expect(await second.exited).toBe(0);
         expect(await run.exited).toBe(0);
         expect(await new Response(run.stdout).text()).toContain('checked as merged, passed');
         expect(git('rev-parse', 'next^2', 'next^1^2').split('\n')).toEqual([other, hash]);
@@ -616,6 +639,7 @@ test('t', () => expect(existsSync('conductor/test/lib/lands.test.ts')).toBe(fals
             const { hash, run } = await slowLanding(name);
             act();
             const held = next();
+            letGo();
             expect(await run.exited).toBe(2);
             expect(await new Response(run.stderr).text()).toContain(said);
             expect(next()).toBe(held);
