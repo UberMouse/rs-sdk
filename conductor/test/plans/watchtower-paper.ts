@@ -1,10 +1,11 @@
 // Watchtower on paper (paper-quest.ts), and the states of its plain run, for the sweeps of watchtower-*.test.ts. The world is the game's, not the plan's: names, options and spawns out of server/content's configs and maps, the landing
 // places out of quest_itwatchtower.rs2, the ground walked on the collision map, and what each act does off the quest's
 // scripts. An inv_add with no room gives nothing and says nothing, as there.
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { MAPS as MAP_FILES } from '../../../wiki/world/paths';
 import { first, readConfigs } from '../../../wiki/world/sources/configs';
-import { readAllMapSquares } from '../../../wiki/world/sources/maps';
+import { type MapPlacements, parseMapSquare } from '../../../wiki/world/sources/maps';
 import { REPO_ROOT } from '../../lib/env';
 import { configId, configName, objInfo } from '../../lib/packs';
 import { planWay } from '../../lib/walk-graph';
@@ -49,7 +50,17 @@ interface Placed {
     ops: string[];
     at: Tile;
 }
-const MAPS = readAllMapSquares();
+/** The squares of the area alone: the whole map takes seconds. */
+const MAPS: MapPlacements = { locs: [], npcs: [], objs: [] };
+for (const mx of [38, 39, 40, 41])
+    for (const mz of [46, 47, 48, 49, 146, 147, 148]) {
+        const file = join(MAP_FILES, `m${mx}_${mz}.jm2`);
+        if (!existsSync(file)) continue;
+        const { locs, npcs, objs } = parseMapSquare(mx, mz, readFileSync(file, 'utf8'));
+        MAPS.locs.push(...locs);
+        MAPS.npcs.push(...npcs);
+        MAPS.objs.push(...objs);
+    }
 const placed = (
     kind: 'loc' | 'npc',
     list: { id: number; tile: { x: number; z: number; level: number } }[],
