@@ -364,6 +364,10 @@ Never played of the care after a player's kill:
   scripts, not played). The plan does not get them again and the quest stands still. The game does: Jethick gives another Book for the
   Picture, Bravek another Warrant ("They won't listen to me!"), and the cure is mixed without the note. So: change
   the plan, bring it into the clone (New code, above), and the account goes on. Accepted on 2026-12-25 (UTC), as nothing in the city was seen to attack.
+- **Accepted risk: quest things in the bank.** A quest leg put off alive halfway, and a next leg that banks the pack: the quest does not
+  take its things out again, and who gave them gives no second one (Death Plateau, Eadgar's Ruse, Troll Stronghold, Priest in Peril, Merlin's
+  Crystal, Plague City, Rune Mysteries, Holy Grail; read, not played; in none of four recorded runs). So: `run-host.ts stop <name>` at a
+  bank, take the things out, `run-host.ts start <name>`. Accepted on 2026-12-25 (UTC).
 - **Shelves are emptied.** Seen on 2026-12-23: Betty in Port Sarim held 0-5 of 1,000 Earth and Water runes and no Mind, Chaos or
   Death rune; the Ardougne Baker had nothing at all. What that costs: the supplies rule under Before the first login.
 - The Baker's east stall, which can be stolen from, stood full nearly all the time: `knights-99` eats from it alone and must
