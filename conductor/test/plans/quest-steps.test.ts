@@ -84,6 +84,7 @@ import {
     useEach,
     wear,
     who,
+    readJournal,
     talk,
     posX,
     posZ,
@@ -93,6 +94,8 @@ import {
 import * as lib from '../../plans/lib/view';
 import combat from '../../tasks/combat';
 import combolock from '../../tasks/combolock';
+import * as paper from '../view';
+import { world } from '../world';
 import { retryUnhurt } from '../../lib/on-fail';
 import items from '../../tasks/items';
 import interact from '../../tasks/interact';
@@ -798,6 +801,40 @@ describe('questSteps', () => {
         const p = questSteps(ID, { name: 'qs', steps, dialog: true, fails: { skip: 6 } });
         same(p.phases[0] as Phase, dialog('dialog', lib.dialogOpen, { onFail: 'continue' }));
         expect(p.phases[1]).toMatchObject({ name: 'a', onFail: 'continue', maxFails: 6 });
+    });
+    test('begun again with a box or a window open: it is shut before the journal read, and one a step left open is not touched', () => {
+        const p = questSteps(ID, {
+            name: 'qs',
+            steps: [readJournal(ID, 'begin'), talk('begin', { npc: 'x' }), talk('later', { npc: 'y' })],
+        });
+        const under = world().quests({ [ID]: 'started' });
+        const box = under.dialog({ text: 'go on' });
+        expect(paper.next(p, paper.viewOf(p, box))).toBe('dialog-left-open');
+        expect(paper.next(p, paper.viewOf(p, under, { ran: ['dialog-left-open'], last: 'dialog-left-open' }))).toBe(
+            'journal-read',
+        );
+        expect(paper.next(p, paper.viewOf(p, under))).toBe('journal-read');
+        expect(paper.open(p, paper.viewOf(p, box, { ran: ['begin'], last: 'begin' }))).not.toContain(
+            'dialog-left-open',
+        );
+        expect(paper.open(p, paper.viewOf(p, box, { ran: ['later'], last: 'later' }))).not.toContain(
+            'dialog-left-open',
+        );
+        // a bank left open holds the read back as well
+        const window = { ...under.build(), modalOpen: true };
+        expect(paper.next(p, paper.viewOf(p, window))).toBe('window-left-open');
+        // also of a plan whose opening step answers the boxes
+        const q = questSteps(ID, {
+            name: 'qs',
+            dialog: true,
+            steps: [readJournal(ID, 'begin'), talk('begin', { npc: 'x' })],
+        });
+        expect(q.phases.map(x => x.name)).toEqual(['dialog', 'window-left-open', 'journal-read', 'begin']);
+        expect(paper.next(q, paper.viewOf(q, window))).toBe('window-left-open');
+        // nothing to read of a quest not begun: the box is its first talk's
+        expect(paper.open(p, paper.viewOf(p, world().quests({}).dialog({ text: 'go on' })))).not.toContain(
+            'dialog-left-open',
+        );
     });
     test('flags give the progress signature of progressFlags; an item name is held', () => {
         const p = questSteps(ID, { name: 'qs', steps, flags: { maze: said(marker), knife: 'Knife' } });
