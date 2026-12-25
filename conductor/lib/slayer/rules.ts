@@ -1515,7 +1515,7 @@ export function slayerRules() {
     const poisonShort = (v: PlanView) => {
         const s = spotOf(v);
         return (
-            isPoisoned(v.state) &&
+            poisonedNow(v) &&
             heldAntidote(v) === undefined &&
             foodN(v) < MIN_TRIP_FISH &&
             !(s !== undefined && ready(s, v) && v.within(s.area)) &&

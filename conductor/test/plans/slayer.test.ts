@@ -5215,7 +5215,9 @@ describe('a cure for the poisonous kinds (cave crawlers, Kalphite)', () => {
             worn: ['Dramen staff'],
         };
         for (const left of [4, 2, 0]) {
-            const v = stung(view({ ...over, fish: left }));
+            // The message is 1,107 ticks old, as it was there: the poison goes on, and nothing announces it again.
+            const seen = stung(view({ ...over, fish: left }));
+            const v = { ...seen, state: { ...seen.state, tick: 1108 } } as PlanView;
             expect([left, chosen(chaeldar, v)]).toEqual([left, 'restock']);
             expect(paramsOf(chaeldar, v).area).not.toEqual(bankArea('zanaris-bank'));
         }
