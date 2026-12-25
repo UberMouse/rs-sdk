@@ -19,6 +19,7 @@ import {
     diedSince,
     findFood,
     inFight,
+    isOthersFight,
     lowForAttackers,
     onlyOwnFight,
     ownFight,
@@ -26,7 +27,7 @@ import {
 } from '../interrupts';
 import { getAway, playerAttack } from '../player-guard';
 import { isPoisoned } from '../poison';
-import { attackable, facesListedPlayer, facingPlayer, hpBelow, isLowHp } from '../threat';
+import { attackable, facingPlayer, hpBelow, isLowHp } from '../threat';
 import { chebyshev, countItems } from '../util';
 import { wayPrayerAt } from '../way';
 import { standsInWilderness, wildernessLevel } from '../wilderness';
@@ -611,7 +612,7 @@ export class KeepAlive {
 
     /** Quiet, and nothing is coming for it either. */
     private letGo(s: BotWorldState): boolean {
-        return this.quiet(s) && !facingPlayer(s).some(n => attackable(n) && !facesListedPlayer(s, n));
+        return this.quiet(s) && !facingPlayer(s).some(n => attackable(n) && !isOthersFight(s, n));
     }
 
     /**

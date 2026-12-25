@@ -31,6 +31,8 @@ import {
     type Hunters,
     TARGETED_MEMORY_TICKS,
 } from '../../lib/exposure';
+import { WaysOut } from '../../lib/epilogue/ways-out';
+import { PLAYER_TARGET_OFFSET } from '../../lib/threat';
 import type { Pathfinder } from '../../actions/paths';
 import { fakePaths, noCrossings, straightPaths } from '../paths';
 import { eating, prayerClicks, walking } from '../react';
@@ -958,6 +960,8 @@ describe('the ones that hit it left behind, no food, and the logout some ticks o
     const HIT = 31;
     const VIEW = 15;
     const REACH = 9;
+    /** Another player in view, by index. */
+    const OTHER = 5;
     const THROWER = { options: ['Attack'], combatLevel: 68 };
     const NEXT = { x: 2851, z: 3588 };
     /** As the ground pathfinder has it from there (actions/paths.ts). */
@@ -1010,10 +1014,11 @@ describe('the ones that hit it left behind, no food, and the logout some ticks o
             );
     const play = async ({
         follows = false,
+        others = false,
         next = NEXT,
         via = turns,
         ...opts
-    }: { follows?: boolean; next?: typeof NEXT; via?: typeof turns; poisonedAt?: number } = {}) => {
+    }: { follows?: boolean; others?: boolean; next?: typeof NEXT; via?: typeof turns; poisonedAt?: number } = {}) => {
         let nearest = Infinity;
         const at = new Map<number, { x: number; z: number }>();
         const walk = walking(undefined, undefined, via);
@@ -1023,11 +1028,14 @@ describe('the ones that hit it left behind, no food, and the logout some ticks o
             nearest = Math.min(nearest, from(next));
             at.set(s.tick, { x, z });
             const behind = { x: x + 12, z, tileX: x + 12, tileZ: z };
+            const theirs = { x: x - 8, z, tileX: x - 8, tileZ: z, targetIndex: PLAYER_TARGET_OFFSET + OTHER };
             const nearbyNpcs = s.nearbyNpcs
                 .map(n => (follows && s.tick > HIT && n.index === 6842 ? { ...n, ...behind } : n))
+                .map(n => (others && s.tick >= HIT && n.index === 6842 ? { ...n, ...theirs } : n))
                 .map(n => ({ ...n, distance: from(n) }))
                 .filter(n => n.distance <= VIEW);
-            return { ...s, nearbyNpcs };
+            const { nearbyPlayers } = others ? world().otherPlayer('Zezima', OTHER).build() : s;
+            return { ...s, nearbyNpcs, nearbyPlayers };
         };
         const react: React = (a, s) => {
             if (isLogout(a)) return s.tick >= HIT + LOGOUT_COMBAT_TICKS ? st => ({ ...st, inGame: false }) : undefined;
@@ -1050,6 +1058,12 @@ describe('the ones that hit it left behind, no food, and the logout some ticks o
         expect(epilogue!.ticks).toBeLessThanOrEqual(HIT - START + LOGOUT_COMBAT_TICKS + 1);
     });
 
+    test("another player's fight close by changes nothing of that", async () => {
+        const { epilogue, nearest } = await play({ others: true });
+        expect(epilogue?.ended).toBe('logged out');
+        expect(nearest).toBeGreaterThan(REACH);
+    });
+
     test('one of them coming on: it goes on away from it, and not to the next either', async () => {
         const { epilogue, nearest } = await play({ follows: true });
         expect(nearest).toBeGreaterThan(REACH);
@@ -1060,6 +1074,23 @@ describe('the ones that hit it left behind, no food, and the logout some ticks o
         const next = { x: 2851, z: 3592 };
         const { stood } = await play({ follows: true, next, via: () => [{ x: 2845, z: 3594 }] });
         expect(stood).toBeLessThanOrEqual(2);
+    });
+
+    test('a foe that spares it outside the Wilderness counts on the tiles inside', () => {
+        const ways = new WaysOut(straightPaths());
+        /** Straight north from z `from` to z `to`, one skeleton at z `foe`; the Wilderness begins at z 3520. */
+        const leads = (from: number, to: number, foe: number) =>
+            ways.leadsToHunter(
+                { x: 3100, z: to },
+                world()
+                    .player({ at: { x: 3100, z: from }, combatLevel: 70 })
+                    .npc('Skeleton', 3100, foe, { options: ['Attack'], combatLevel: 21 })
+                    .build(),
+                sparing,
+            );
+        expect(leads(3530, 3540, 3545)).toBe(true);
+        expect(leads(3510, 3525, 3527)).toBe(true);
+        expect(leads(3510, 3518, 3525)).toBe(false);
     });
 
     test('poisoned: it leaves for the bank as before', async () => {

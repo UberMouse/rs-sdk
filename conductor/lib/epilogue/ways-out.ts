@@ -2,7 +2,7 @@
 import type { BotWorldState } from '../../../sdk/types';
 import { collisionPaths, type Pathfinder } from '../../actions/paths';
 import { type Hunters, huntersInView } from '../exposure';
-import { attackers, facingPlayer, recentlyHit } from '../interrupts';
+import { attackers, facingPlayer, isOthersFight, recentlyHit } from '../interrupts';
 import { poisonedAt } from '../poison';
 import { entersShunned, isShunned, stepsOf } from '../shunned';
 import { facingFoes } from '../threat';
@@ -27,9 +27,9 @@ export type Point = { x: number; z: number };
 const tileOf = (n: BotWorldState['nearbyNpcs'][number]): Point => ({ x: n.tileX ?? n.x, z: n.tileZ ?? n.z });
 
 /**
- * The NPC to run from: the nearest of those hitting the bot, else (after a recent hit) the nearest facing a player
- * within RANGED_REACH (of a poisoned bot, only one of facingFoes), else the one the bot fights. The ranged guess is a heuristic: the client does not publish
- * whom an NPC faces, so a far NPC fighting someone else beside the bot is indistinguishable from a ranged attacker.
+ * The NPC to run from: the nearest of those hitting the bot, else (after a recent hit) the nearest within RANGED_REACH
+ * that faces a player and is not another's fight (of a poisoned bot, only one of facingFoes), else the one the bot
+ * fights. The ranged guess is a heuristic: one facing a player gone from the list looks like one facing the bot.
  */
 export function foeOf(s: BotWorldState): Point | null {
     const hitting = attackers(s).sort((a, b) => a.distance - b.distance)[0];
@@ -37,7 +37,7 @@ export function foeOf(s: BotWorldState): Point | null {
     // A ranged or magic attacker faces the bot from beyond melee reach.
     const shooting = recentlyHit(s)
         ? (poisonedAt(s) === null ? facingPlayer(s) : facingFoes(s))
-              .filter(n => n.distance <= RANGED_REACH)
+              .filter(n => n.distance <= RANGED_REACH && !isOthersFight(s, n))
               .sort((a, b) => a.distance - b.distance)[0]
         : undefined;
     if (shooting) return tileOf(shooting);
@@ -101,11 +101,15 @@ export function fleeDestinations(s: BotWorldState, safe: SafeSpot | null, foe: P
 /** A route along `turns` steps into the reach of an NPC that attacks on sight, or nearer to one whose reach the bot is in already. */
 function entersReach(s: BotWorldState, turns: readonly Point[], hunters?: Hunters): boolean {
     const here = { x: s.player!.worldX, z: s.player!.worldZ };
-    const near = huntersInView(s, hunters).map(({ npc, reach }) => {
+    const wild = (t: Point) => wildernessLevel(s.player!.level, t.x, t.z) > 0;
+    const near = huntersInView(s, hunters).map(({ npc, reach, spares }) => {
         const at = tileOf(npc);
-        return { at, within: Math.min(reach, chebyshev(here, at) - 1) };
+        const huntsHere = !spares || wild(here);
+        return { at, spares, within: huntsHere ? Math.min(reach, chebyshev(here, at) - 1) : reach };
     });
-    return [...stepsOf(here, turns)].some(t => near.some(n => chebyshev(t, n.at) <= n.within));
+    return [...stepsOf(here, turns)].some(t =>
+        near.some(n => chebyshev(t, n.at) <= n.within && (!n.spares || wild(t))),
+    );
 }
 
 /** The ways out as the ground pathfinder knows them. It takes no tick, and a way it has no route to is asked once. */

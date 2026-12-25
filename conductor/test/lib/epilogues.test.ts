@@ -139,7 +139,7 @@ describe('the state a bot to be left is judged on', () => {
         expect(long).toBe(FRESH_STATE_MS);
     });
 
-    test('a hold of the process as long as the wait: the hit that waits behind it is met', async () => {
+    test('a hold of the process over the end of the wait: the hit that waits behind it is met', async () => {
         const run = runEnd();
         run.publish(calm(11), 10 * EPILOGUE_SILENT_MS);
         await past();
@@ -147,7 +147,8 @@ describe('the state a bot to be left is judged on', () => {
         await past();
         // Due after the wait's own timer, as what a socket holds is read after the timers that ran out.
         setTimeout(() => run.publish(struck(12)), FRESH_STATE_MS + 50);
-        Bun.sleepSync(FRESH_STATE_MS + 100);
+        await Bun.sleep(FRESH_STATE_MS - 200);
+        Bun.sleepSync(400);
         await past();
         expect(await cut(run, flow)).toMatchObject({ hpBefore: 40 });
     });

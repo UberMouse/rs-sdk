@@ -47,6 +47,8 @@ export function settleCut(cut: TaskResult, state: BotWorldState | null, safe: Sa
  */
 export const EPILOGUE_SILENT_MS = 5_000;
 const SILENCE_POLL_MS = 500;
+/** A timer this much late was held up with the whole process. */
+const LATE_MS = 50;
 /** A state is waited for at least this long from the end: after a hold of the process the one held is old, its client not silent. */
 export const FRESH_STATE_MS = 1_000;
 
@@ -65,7 +67,7 @@ export function arrivals(sdk: Pick<BotSDK, 'onStateUpdate' | 'getStateReceivedAt
  * Waits for a state that came in after `asked`, the end of the run, so that a bot is not left on what was true before a hold
  * of the process. Not when the one held shows `trouble` already, and no longer than for a silent client (EPILOGUE_SILENT_MS).
  * The wait is counted in turns of SILENCE_POLL_MS: a hold of the process within one is no silence of the client, whose states wait
- * to be read after it.
+ * to be read after it. After a last turn that ended late there is one more, two at most: they are read only then.
  */
 export async function freshState(o: {
     asked: number;
@@ -74,10 +76,11 @@ export async function freshState(o: {
     nextTick(): Promise<unknown>;
 }): Promise<void> {
     let waited = 0;
+    let late = false;
     while (o.cameAt() < o.asked && !o.trouble()) {
         const left = Math.max(o.cameAt() + EPILOGUE_SILENT_MS - o.asked, FRESH_STATE_MS) - waited;
-        if (left <= 0) return;
-        const turn = Math.min(left, SILENCE_POLL_MS);
+        if (left <= 0 && (!late || left <= -2 * SILENCE_POLL_MS)) return;
+        const turn = left > 0 ? Math.min(left, SILENCE_POLL_MS) : SILENCE_POLL_MS;
         const from = Date.now();
         let timer: ReturnType<typeof setTimeout> | undefined;
         const silent = new Promise<'silent'>(resolve => (timer = setTimeout(() => resolve('silent'), turn)));
@@ -91,7 +94,9 @@ export async function freshState(o: {
         ]);
         clearTimeout(timer);
         if (what === 'closed') return;
-        waited += what === 'silent' ? turn : Math.min(turn, Date.now() - from);
+        const took = Date.now() - from;
+        late = what === 'silent' && took - turn > LATE_MS;
+        waited += what === 'silent' ? turn : Math.min(turn, took);
     }
 }
 

@@ -200,15 +200,18 @@ export function attackWatch(hunters: () => Hunters = contentHunters) {
 export const inPeril = (s: BotWorldState, attacks: readonly Attack[] = []): boolean =>
     inFight(s) || exposedBy(s, attacks) !== null;
 
-/** The NPCs in view that would start a fight with the bot, and how far each could come for it. */
+/**
+ * The NPCs in view that would start a fight with the bot, and how far each could come for it. `spares`: the bot is too
+ * strong for this one, which attacks it in the Wilderness only.
+ */
 export const huntersInView = (
     s: BotWorldState,
     hunters: Hunters = contentHunters(),
-): { npc: BotWorldState['nearbyNpcs'][number]; reach: number }[] =>
+): { npc: BotWorldState['nearbyNpcs'][number]; reach: number; spares: boolean }[] =>
     s.nearbyNpcs.flatMap(npc => {
         const h = attackable(npc) ? hunters(npc.id) : null;
-        const spared = h?.spares && (s.player?.combatLevel ?? 0) > 2 * npc.combatLevel;
-        return h && !spared ? [{ npc, reach: h.reach }] : [];
+        if (!h) return [];
+        return [{ npc, reach: h.reach, spares: h.spares && (s.player?.combatLevel ?? 0) > 2 * npc.combatLevel }];
     });
 
 /** Why the bot cannot be left standing here with nothing driving it; null when nothing says it cannot. */
@@ -221,7 +224,7 @@ export function exposedBy(
     if (!p) return null;
     const inWilderness = wildernessLevel(p.level, p.worldX, p.worldZ) > 0;
     if (inWilderness) return 'in the Wilderness';
-    const hunter = huntersInView(s, hunters).find(({ npc, reach }) => npc.distance <= reach)?.npc;
+    const hunter = huntersInView(s, hunters).find(h => !h.spares && h.npc.distance <= h.reach)?.npc;
     if (hunter) return `${hunter.name} (level ${hunter.combatLevel}) ${hunter.distance} tiles away attacks on sight`;
     // While a fight shows the epilogue may finish it.
     const foe = inFight(s) ? undefined : attacks.find(a => a.after);
