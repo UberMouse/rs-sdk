@@ -134,7 +134,7 @@ describe('a poison bitten afresh, which nothing announces', () => {
     test("a monster's blows on the same beat are none of it", () => {
         const pin = poisonPin();
         const blows = Array.from({ length: 80 }, (_, i) => [74_000 + 5 * i, 4, 8324] as const);
-        let s = stateAt(FROM, true);
+        let s: BotWorldState = stateAt(FROM, true);
         for (let t = FROM; t <= 74_390; t++) {
             const own = stateAt(t, true);
             const more = stateAt(t, false, blows).combatEvents;
