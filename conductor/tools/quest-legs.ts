@@ -7,10 +7,16 @@
 // the save's playtime after less before. A leg that fails, loses a life or takes over 15% more than its reference is
 // played a second time. Exit 1: a leg did not reach
 // its goal, or the bot died. Start the stack first (conductor/local/up.sh --instance <n> --fast).
+//
+// Each play is kept in .durable-state/quest-legs/<commit>.json of the main checkout (lib/legs-record.ts), which
+// tools/land.ts --main asks for: legs shared out among workers add up there. Nothing is kept with anything uncommitted
+// here, or when the commit changed while a leg was played.
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { loadBotEnvOrFail, REPO_ROOT } from '../lib/env';
 import { fail, fileStamp, parseCli } from '../lib/util';
+import { gitIn } from './lib/check-store';
+import { commitPlayed, keepPlay } from './lib/legs-record';
 import { line, type Play, reached, readPlanLog, readRun, REFERENCE, repeats, suspect } from './lib/quest-legs';
 import { saveProgress } from './lib/save-file';
 import { exportSave } from './lib/saves';
@@ -107,13 +113,27 @@ async function play(leg: string): Promise<Play> {
 }
 
 mkdirSync(runDir, { recursive: true });
+const here = gitIn(REPO_ROOT);
+
+/** Plays a leg and keeps it for the commit played, if there is one. */
+async function playAndKeep(leg: string): Promise<Play> {
+    const commit = commitPlayed(here);
+    const played = await play(leg);
+    if (commit && commitPlayed(here) === commit) keepPlay(here, commit, Object.keys(REFERENCE), leg, played);
+    else
+        console.log(
+            `${leg}: not kept for a new main: ${commit ? 'the files changed meanwhile' : 'uncommitted files here'}`,
+        );
+    return played;
+}
+
 let bad = false;
 for (const leg of legs) {
-    const first = await play(leg);
+    const first = await playAndKeep(leg);
     console.log(line(first));
     const plays = [first];
     if (suspect(first)) {
-        const again = await play(leg);
+        const again = await playAndKeep(leg);
         plays.push(again);
         console.log(`${line(again)} (second play)`);
     }
