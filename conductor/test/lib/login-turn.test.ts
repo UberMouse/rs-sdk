@@ -455,9 +455,10 @@ describe('a login of a client whose line broke', () => {
         expect(mayLogInQuickly(f, 'UberBot1', LATE + QUICK_WINDOW_MS)).toBe(true);
     });
 
-    test('is not made by anyone after any refusal of one, nor while a try has no end', () => {
+    test('is not made by anyone after any refusal of one, also beside an old try without an end', () => {
         for (const code of [5, 16]) {
             const f = files();
+            takeTurn(f, 'UberBot3', GATE, LATE);
             quickRefused(f, 'other', code, LATE);
             for (const name of ['UberBot1', 'other']) {
                 expect(mayKnock(f, name, LATE + 60 * MIN)).toBe(false);
@@ -465,9 +466,43 @@ describe('a login of a client whose line broke', () => {
             }
             expect(takeTurn(f, 'UberBot1', GATE, LATE + 60 * MIN)).toMatchObject({ hold: { bot: 'other', code } });
         }
+    });
+
+    test('is not made while the try of another may be under way, and is once no start takes that long', () => {
+        for (const name of ['UberBot2', 'other'])
+            for (const may of [mayKnock, mayLogInQuickly]) {
+                const f = files();
+                takeTurn(f, 'UberBot1', GATE, LATE);
+                const { trying } = onFile(f);
+                expect(may(f, name, LATE + 64_000)).toBe(false);
+                // the clock was set back: nothing says how old it is
+                expect(may(f, name, LATE - 60 * MIN)).toBe(false);
+                expect(may(f, name, LATE + 66_000)).toBe(true);
+                // the note stays, and a supervisor waits for it as ever
+                expect(onFile(f).trying).toEqual(trying);
+                expect(takeTurn(f, 'UberBot3', GATE, LATE + 60 * MIN)).toEqual({ trying });
+            }
+    });
+
+    test('beside an old try has that one in its count', () => {
         const f = files();
         takeTurn(f, 'UberBot1', GATE, LATE);
-        expect(mayLogInQuickly(f, 'UberBot2', LATE + 60 * MIN)).toBe(false);
+        expect(mayLogInQuickly(f, 'UberBot2', LATE + 66_000)).toBe(true);
+        expect(mayLogInQuickly(f, 'other', LATE + 67_000)).toBe(false);
+    });
+
+    test('that is refused beside an old try holds everybody until somebody has looked', async () => {
+        const f = files();
+        takeTurn(f, 'UberBot1', GATE, LATE);
+        expect(mayLogInQuickly(f, 'other', LATE + 66_000)).toBe(true);
+        quickRefused(f, 'other', 16, LATE + 67_000);
+        for (const name of ['UberBot1', 'UberBot2', 'other'])
+            for (const may of [mayKnock, mayLogInQuickly]) expect(may(f, name, LATE + 60 * MIN)).toBe(false);
+        // a supervisor hears of the refusal, not of the note, and that bot in the game does not end it
+        const held = bot('UberBot2', f, { inGame: async () => true }, LATE + 60 * MIN);
+        expect(await held.logIn()).toMatchObject({ code: 16 });
+        endHold(f);
+        expect(mayKnock(f, 'other', Date.now() + 30_000)).toBe(true);
     });
 
     test('is not made by any bot without the file; one that another process holds is to be asked for again', () => {

@@ -10,7 +10,8 @@
 //
 // A client whose line broke logs in again by itself (server/webclient/src/lite/line.ts), without a turn: the player stands in the world
 // with nobody at the controls. It asks here first (`mayKnock`, `mayLogInQuickly`), and gets a yes only while all bots together are at no
-// more than half of what the server lets pass, and only with the login on file: without the file no bot at all logs in so, and its
+// more than half of what the server lets pass, no refusal is on file and no other login may be under way (one without an end is not after
+// START_MOST_MS), and only with the login on file: without the file no bot at all logs in so, and its
 // supervisor does it as above.
 import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -185,8 +186,13 @@ const SET_BACK_MS = 10 * 60_000;
 export const QUICK_LOGINS = 3;
 export const QUICK_WINDOW_MS = 10 * 60_000;
 
-/** Whether nothing on file says that the server has had enough of us, or may have: a try without an end holds like a refusal. */
-const free = (file: LoginFile, bot: string): boolean => !file.hold && (!file.trying || file.trying.bot === bot);
+/**
+ * Whether a client whose line broke in the game may log in beside what is on file: not after a refusal, nor while another bot's login may
+ * be under way. One that nobody ended in START_MOST_MS is not: its supervisor is gone, and this player may stand in a fight. The note
+ * stays, and holds the supervisors as before. One later than now, of a clock since set back, is not old.
+ */
+const free = ({ hold, trying }: LoginFile, bot: string, now: number): boolean =>
+    !hold && (!trying || trying.bot === bot || now - trying.at > START_MOST_MS);
 
 const setBack = (at: number, now: number): number => (at > now && at - now < SET_BACK_MS ? now : at);
 /** `inACount` by address for a quick login. A supervisor's counts twice: its client asks a second time where the server has new files. */
@@ -233,7 +239,7 @@ export const mayKnock = (files: LoginFiles, bot: string, when: Now): Yes =>
     quickly(files, file => {
         const now = timeOf(when);
         const knocks = (file.knocks ?? []).filter(at => now - at < KEPT_MS);
-        if (!free(file, bot) || byAddress([...file.logins, ...knocks], now) >= QUICK_BY_ADDRESS) return false;
+        if (!free(file, bot, now) || byAddress([...file.logins, ...knocks], now) >= QUICK_BY_ADDRESS) return false;
         file.knocks = [...knocks, now];
         return true;
     });
@@ -242,7 +248,7 @@ export const mayLogInQuickly = (files: LoginFiles, bot: string, when: Now): Yes 
     quickly(files, file => {
         const now = timeOf(when);
         const quick = (file.quick ?? []).filter(q => now - q.at < QUICK_WINDOW_MS);
-        if (!free(file, bot) || quick.filter(q => q.bot === bot).length >= QUICK_LOGINS) return false;
+        if (!free(file, bot, now) || quick.filter(q => q.bot === bot).length >= QUICK_LOGINS) return false;
         // the count by address was asked at its knock
         if (byDevice(file, now) >= QUICK_BY_DEVICE) return false;
         file.quick = [...quick, { bot, at: now }];
