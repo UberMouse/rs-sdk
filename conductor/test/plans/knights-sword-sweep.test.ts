@@ -424,8 +424,11 @@ for (const name of ['maxing', 'stall'] as const)
         test('takes nothing off the ground', () =>
             expect(QUESTS[name].plan.phases.filter(p => p.task === pickup).map(p => p.name)).toEqual([]));
 
-        test('from every stage, each thing in the pack, in the bank or lost', () =>
-            expect(failingOf(name, cases)).toEqual([]));
+        test(
+            'from every stage, each thing in the pack, in the bank or lost',
+            () => expect(failingOf(name, cases)).toEqual([]),
+            30_000,
+        ); // 3 to 4 s on a busy machine
 
         test('a client that shows no journal text: a longer way, and the same end', () => {
             const talked = cases.filter(c => c.stage > 0 && c.where === 'falador' && !pieless(c) && !tooSoon(c));
