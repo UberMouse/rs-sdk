@@ -92,6 +92,10 @@ agents put beside the run (their watchers, scripts and stops by hand), not what 
 watch, repeat failure, the supervisor's own). Every other watcher only watches: read each one of yours, before the start, for a
 `stop` or a signal it sends.
 
+Why: in some legs of `ironman` the bot can stand beside a foe it cannot outlast without its prayer (read in the code, not
+played). Nobody stops the run by hand in fight-arena and waterfall-rush (about 10 Hitpoints, no teleport), troll-stronghold,
+holy-grail (Black Knight Titan), the scale trip of goutweed-potions, ranged-dragons, or a Slayer fight. Wait for the next bank.
+
 `[not run]` An errand (a hand route between two stretches of the run) is rehearsed first: in full on our own server, from a
 copy of the account (`tools/load.ts <worker> <save>`), then the main route started on that copy from where the errand left it.
 
