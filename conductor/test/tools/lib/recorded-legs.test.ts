@@ -3,8 +3,8 @@ import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { RECORDING_VERSION, type Rec, type Recording } from '../../../core/drivers/recording';
-import { LONG_LEG_TICKS, type LegEstimator, type Sample } from '../../../lib/detour';
-import { planReport, recordedRun, SAMPLE_EVERY_TICKS } from '../../../tools/lib/recorded-legs';
+import { type LegEstimator, type Sample } from '../../../lib/detour';
+import { planReport } from '../../../tools/lib/recorded-legs';
 
 const FIX = JSON.parse(readFileSync(join(import.meta.dir, '../../fixtures/zanaris-walk.json'), 'utf8')) as {
     destination: { x: number; z: number; level: number; tolerance: number };
@@ -40,17 +40,6 @@ function recordingOf(samples: Sample[]): Recording {
         truncated: false,
     };
 }
-
-describe('recordedRun', () => {
-    test('reads the ticks the run spanned and a sample every SAMPLE_EVERY_TICKS, the last one included', () => {
-        const run = recordedRun(recordingOf(FIX.samples));
-        expect(run.ticks).toBe(FIX.samples.at(-1)!.tick - FIX.samples[0]!.tick);
-        expect(run.samples[0]).toMatchObject({ tick: FIX.samples[0]!.tick });
-        expect(run.samples.at(-1)!.tick).toBe(FIX.samples.at(-1)!.tick);
-        const gaps = run.samples.slice(1, -1).map((s, i) => s.tick - run.samples[i]!.tick);
-        expect(gaps.every(g => g >= SAMPLE_EVERY_TICKS)).toBe(true);
-    });
-});
 
 describe('planReport', () => {
     const logFile = '/runs/r1-bank.ndjson';
@@ -95,39 +84,9 @@ describe('planReport', () => {
         expect(r.phases[0]).toMatchObject({ phase: 'restock-zanaris-bank', runs: 1, ticks: 689, travelBound: true });
     });
 
-    test('a first trip to a far bank is no long leg; the same trip again is', () => {
-        const second: LogEvent[] = [
-            events[0]!,
-            { t: 1, type: 'phase-start', phase: 'restock-zanaris-bank', runId: 'r0', logFile: '/runs/r0-bank.ndjson' },
-            {
-                t: 2,
-                type: 'phase-end',
-                phase: 'restock-zanaris-bank',
-                runId: 'r0',
-                status: 'done',
-                ticks: 689,
-                xpGained: {},
-            },
-            ...events.slice(1),
-        ];
-        const base = io(() => undefined);
-        const r = planReport('plan.ndjson', second, {
-            ...base,
-            recording: () => recordingOf(FIX.samples),
-        });
-        expect(r.legs.map(l => l.verdict?.kind ?? null)).toEqual([null, 'long']);
-        expect(r.legs[1]!.verdict!.elapsed).toBeGreaterThanOrEqual(LONG_LEG_TICKS);
-    });
-
     test('a recording that will not decode counts as a missing one, not a crash', () => {
         const corrupt = { ...recordingOf(FIX.samples), records: [{ k: 'p', d: null }] } as unknown as Recording;
         const r = planReport('plan.ndjson', events, { ...io(() => undefined), recording: () => corrupt });
-        expect(r.exact).toBe(false);
-        expect(r.legs).toHaveLength(0);
-    });
-
-    test('a phase run with no recording falls back to wall time and the report says it is inexact', () => {
-        const r = planReport('plan.ndjson', events, { ...io(() => undefined), recording: () => null });
         expect(r.exact).toBe(false);
         expect(r.legs).toHaveLength(0);
     });

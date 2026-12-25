@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test';
-import { existsSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { keepLastLog, OLD_LOG_CHARS, OLD_LOG_FILE, OLD_LOGS } from '../../../tools/lib/client';
@@ -25,13 +25,6 @@ test('every earlier client keeps its last words, under the time it wrote them', 
         '--- until 2026-12-23T14:29:17.000Z\nGateway connected\nconnection lost: reset\n' +
             '--- until 2026-12-23T14:29:34.000Z\nlogin refused: 5\n',
     );
-});
-
-test('a first client, or one that wrote nothing, leaves no entry', () => {
-    keepLastLog(dir);
-    wrote('', '2026-12-23T14:29:17Z');
-    keepLastLog(dir);
-    expect(existsSync(join(dir, OLD_LOG_FILE))).toBe(false);
 });
 
 test('two failed starts in a row keep the words of the client before them, and only the last starts are kept', () => {

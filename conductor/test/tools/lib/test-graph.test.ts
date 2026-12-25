@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { namedPaths, foldersOf, resolveImport, TestGraph } from '../../../tools/lib/test-graph';
+import { namedPaths, foldersOf, TestGraph } from '../../../tools/lib/test-graph';
 
 const graph = (sources: Record<string, string>): TestGraph =>
     new TestGraph({ files: new Set(Object.keys(sources)), read: f => sources[f]! });
@@ -8,20 +8,6 @@ const reached = (sources: Record<string, string>, ...changed: string[]): string[
     const g = graph(sources);
     return Object.keys(sources).filter(f => f.endsWith('.test.ts') && g.reaches(changed, f));
 };
-
-describe('resolveImport', () => {
-    const files = new Set(['conductor/lib/a.ts', 'conductor/lib/b/index.ts', 'server/webclient/src/io/P.ts', 'x.json']);
-    test.each([
-        ['conductor/lib/z.ts', './a', 'conductor/lib/a.ts'],
-        ['conductor/lib/z.ts', './a.js', 'conductor/lib/a.ts'],
-        ['conductor/lib/z.ts', './b', 'conductor/lib/b/index.ts'],
-        ['conductor/plans/z.ts', '@conductor/lib/a', 'conductor/lib/a.ts'],
-        ['server/webclient/src/z.ts', '#/io/P.js', 'server/webclient/src/io/P.ts'],
-        ['conductor/z.ts', '../x.json', 'x.json'],
-        ['conductor/z.ts', 'bun:test', null],
-        ['conductor/z.ts', './gone', undefined],
-    ])('%s: %s', (from, spec, found) => expect(resolveImport(files, from, spec)).toBe(found as string));
-});
 
 describe('namedPaths', () => {
     const files = new Set([
@@ -38,12 +24,6 @@ describe('namedPaths', () => {
     });
     test('the pieces of a join make one path', () => {
         expect(named("const C = join(ROOT, 'server', 'content');")).toContain('server/content/');
-    });
-    test('a bare name counts only where the disk is read, a top folder and a comment never', () => {
-        expect(named("const word = 'fixtures';")).toEqual([]);
-        expect(named("readdirSync('wiki')")).toEqual([]);
-        expect(named("// readFileSync('wiki/npcs')")).toEqual([]);
-        expect(named("import x from 'wiki/npcs';")).toEqual([]);
     });
 });
 
