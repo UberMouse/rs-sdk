@@ -12,7 +12,7 @@ import { lowForAttackers } from '../../lib/interrupts';
 import { findSkill } from '../../lib/util';
 import { type CombatParams, type Ctx, DROP_LAG_TICKS, isWanted, KILL_LOOT_WINDOW_TICKS } from './params';
 import { countBones, killDropItems, lootNames, roomOwed, stillListed, waitsForDrops, wantedGroundItems } from './loot';
-import { fighting, pickTarget, targetEnded, taskCompleted } from './targets';
+import { fighting, isKill, pickTarget, taskCompleted } from './targets';
 
 /** How far the next target may stand to be attacked before the drop shows: the walk fits the swing gap. */
 export const GO_ON_TILES = 5;
@@ -67,7 +67,7 @@ function lastOfKills(ctx: Ctx, s: BotWorldState): boolean {
     const { kills } = ctx.params;
     if (kills === undefined) return false;
     const e = ctx.memory.fightTarget;
-    const pending = e && targetEnded(s, e) && isWanted(e.name, ctx.params) ? 1 : 0;
+    const pending = e && isKill(ctx, s, e) ? 1 : 0;
     return ctx.memory.kills + pending >= kills;
 }
 
