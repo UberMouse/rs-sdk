@@ -11,6 +11,7 @@ import {
     heldCasts,
     magicMix,
     type Mix,
+    PALADIN_CHAOS_TICKS,
     RUNES,
     STAFFS,
 } from '@conductor/plans/lib/magic-mix';
@@ -35,17 +36,28 @@ const shelfNow = (v: PlanView): Counts => {
 const ownedStaffs = (v: PlanView) => STAFFS.filter(s => v.held(s) + (v.bank(s) ?? 0) > 0);
 export const heldStaffs = (v: PlanView) => STAFFS.filter(s => v.held(s) > 0);
 
-/** The mix for what is still to do, with everything owned counted. */
-export const mixFor = (v: PlanView, { paladins = false, coinsATick = COINS_A_TICK } = {}): Mix =>
-    magicMix({
-        xp: xpOf(v, 'Magic'),
-        held: counts(r => owned(v, r)),
-        shelf: shelfNow(v),
-        owned: ownedStaffs(v),
-        sold: STAFFS.filter(s => (v.shelf(GUILD_TITLE, s)?.count ?? 1) > 0),
-        paladins,
-        coinsATick,
-    });
+/**
+ * What a coin is worth in ticks while a mix is put together: from nearly nothing to a lot. The mixes are put together one rune
+ * after another (plans/lib/magic-mix.ts), so the one made for another price is often the better at the real one.
+ */
+const WORTH = [200, 30, COINS_A_TICK, 10, 5, 3];
+/** The mixes for what is still to do, with everything owned counted. */
+const mixes = (v: PlanView, paladins = false): Mix[] =>
+    WORTH.map(coinsATick =>
+        magicMix({
+            xp: xpOf(v, 'Magic'),
+            held: counts(r => owned(v, r)),
+            shelf: shelfNow(v),
+            owned: ownedStaffs(v),
+            sold: STAFFS.filter(s => (v.shelf(GUILD_TITLE, s)?.count ?? 1) > 0),
+            paladins,
+            coinsATick,
+        }),
+    );
+const least = (of: Mix[], cost: (m: Mix) => number) =>
+    of.reduce((a, m) => ((a.enough === m.enough ? cost(m) < cost(a) : m.enough) ? m : a));
+/** The one that is through first, its coins earned at the Knights. */
+const quickest = (of: Mix[]) => least(of, m => m.play + m.steal * PALADIN_CHAOS_TICKS + m.coins / COINS_A_TICK);
 
 /** What the pack's runes come to. */
 export const packCasts = (v: PlanView) =>
@@ -83,20 +95,20 @@ export const loaded = (v: PlanView) =>
  * makes up a few thousand (`purchase`), and 1,000 coins are 65 ticks.
  */
 export const coinsWanted = (v: PlanView) =>
-    Math.max(0, mixFor(v, { paladins: true }).coins + PURSE - (v.bank('Coins') ?? 0));
-export const chaosWanted = (v: PlanView) => mixFor(v, { paladins: true }).steal;
+    Math.max(0, quickest(mixes(v, true)).coins + PURSE - (v.bank('Coins') ?? 0));
+export const chaosWanted = (v: PlanView) => quickest(mixes(v, true)).steal;
 
-/** Coins dearer and dearer: more ticks of casting, fewer coins. */
-const THRIFT = [COINS_A_TICK, 10, 7, 5, 3, 2];
 /**
- * What to buy with the coins held. `short` when they do not reach 99, or only by casts that take longer than the way back
- * to the Knights: then it is as much of the best mix as they pay for, before others take it.
+ * What to buy with the coins held: the least casting they pay for. `short` when they do not reach 99, or only by casts that take
+ * longer than the way back to the Knights for the quickest mix: then it is as much of that as they pay for, before others take it.
  */
 export function purchase(v: PlanView): { mix: Mix; short: boolean } {
     const coins = v.coins - PURSE;
-    const best = mixFor(v);
-    const fits = THRIFT.map(coinsATick => mixFor(v, { coinsATick })).find(m => m.enough && m.coins <= coins);
-    if (!fits) return { mix: best, short: true };
-    const back = BACK_FOR_COINS + Math.max(0, best.coins - coins) / COINS_A_TICK;
-    return fits.play - best.play <= back ? { mix: fits, short: false } : { mix: best, short: true };
+    const all = mixes(v);
+    const usual = quickest(all);
+    const paid = all.filter(m => m.enough && m.coins <= coins);
+    if (paid.length === 0) return { mix: usual, short: true };
+    const mix = least(paid, m => m.play);
+    const back = BACK_FOR_COINS + Math.max(0, usual.coins - coins) / COINS_A_TICK;
+    return mix.play - usual.play <= back ? { mix, short: false } : { mix: usual, short: true };
 }

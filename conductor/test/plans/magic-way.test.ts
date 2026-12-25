@@ -83,6 +83,7 @@ describe('coins', () => {
 
 const buying = (w: World, past: Past = {}) => viewOf(guildMix, w, { shelves: seen(BARE), ...past });
 const buyNext = (w: World, past: Past = {}) => next(guildMix, buying(w, past));
+const buyWith = (coins: number) => purchase(buying(at(STORE, { Coins: coins }), { bank: {} }));
 const RICH = { Coins: 150_000 };
 
 const coinsAt = (w: World, past: Past = {}) => viewOf(runeCoins, w, { shelves: seen(BARE), bank: {}, ...past });
@@ -132,6 +133,12 @@ describe('guild-mix', () => {
         expect(short(buying(poor, { bank: {}, counted: ['looked'] }))).toBe(false);
         expect(short(buying(poor, { bank: {}, counted: { looked: 1, bought: 1 } }))).toBe(true);
         expect(purchase(buying(at(STORE, RICH), { bank: {} })).short).toBe(false);
+    });
+    test('coins to spare buy less casting; a few too little buy more of it, not a way back', () => {
+        const { coins, play } = mixOf(BARE);
+        expect(buyWith(coins * 3).mix.play).toBeLessThan(play);
+        const less = buyWith(Math.round(coins * 0.95));
+        expect([less.short, less.mix.coins <= coins * 0.95]).toEqual([false, true]);
     });
 });
 
