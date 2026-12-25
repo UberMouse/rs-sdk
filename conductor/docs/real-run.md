@@ -85,8 +85,10 @@ the game: check `GATEWAY_URL` and the gateway.
 ## Watch, stop, look and go on, reboot
 
 **Rule for every public start: one single place may stop a run.** It stops at a bank after a finished visit, 20 ticks without
-a hit, no monster at the bot. Every other watcher only watches: read each one of yours, before the start, for a `stop` or a
-signal it sends.
+a hit, no monster at the bot: a stop in or just after a fight can take the prayer off beside a foe. The rule is about what
+agents put beside the run (their watchers, scripts and stops by hand), not what the run ends by itself (goal reached, gain
+watch, repeat failure, the supervisor's own). Every other watcher only watches: read each one of yours, before the start, for a
+`stop` or a signal it sends.
 
 `[not run]` An errand (a hand route between two stretches of the run) is rehearsed first: in full on our own server, from a
 copy of the account (`tools/load.ts <worker> <save>`), then the main route started on that copy from where the errand left it.
