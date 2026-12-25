@@ -196,8 +196,8 @@ describe('holy-grail', () => {
         }
     });
     test('a restart that cannot read the journal waits until it can', () => {
-        expect(next({ dialog: true })).toBe('settle-for-journal');
-        expect(next({ modal: true })).toBe('settle-for-journal');
+        expect(next({ dialog: true })).toBe('dialog-left-open');
+        expect(next({ modal: true })).toBe('window-left-open');
         expect(next({ inCombat: true })).toBe('settle-for-journal');
         expect(next({})).toBe('journal-read');
         const wait = holyGrail.phases.find(p => p.name === 'settle-for-journal')!;

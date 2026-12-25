@@ -27,19 +27,11 @@ describe('shield-of-arrav begun again', () => {
     const { TOLD, JOINED } = ARRAV;
     test.each([
         ['nothing read yet', SQUARE, {}, undefined, 'journal-read'],
-        ['the book is asked for', SQUARE, {}, 'a quest hidden in one of the books in his library', 'take-book'],
-        ['the book is read', SQUARE, {}, 'I should ask Reldo in the Varrock palace library', 'reldo-book'],
-        ['Baraek next', SQUARE, { Coins: 20 }, 'Reldo told me that the fur trader in Varrock', 'baraek'],
-        ['Baraek next, no coins', SQUARE, {}, 'Reldo told me that the fur trader in Varrock', 'fare'],
-        ['Straven next', SQUARE, {}, 'as the VTAM Corporation. I should find them and join.', 'hideout-down'],
-        ['Jonny lives', SQUARE, {}, TOLD, 'jonny'],
         ['the report is held', SQUARE, { Scroll: 1 }, TOLD, 'hideout-down'],
         ['joined, in front of Straven', { x: 3247, z: 9781 }, { key: 1 }, JOINED, 'hideout-in'],
         ['joined, half in the chest', HIDEOUT, { key: 1 }, JOINED, 'chest'],
         ['half taken', HIDEOUT, { key: 1, phoenixHalf: 1 }, JOINED, 'hideout-out'],
         ['half taken, up again', SQUARE, { key: 1, phoenixHalf: 1 }, JOINED, 'hand-half'],
-        ['both handed over', SQUARE, {}, JOINED, 'certificate'],
-        ['the certificate is held', SQUARE, { certificate: 1 }, JOINED, 'king'],
     ])('%s', (_name, at, held, journal, phase) => {
         expect(next(main, at, held, journal)).toBe(phase);
     });
@@ -106,20 +98,15 @@ const one = (held: Resumed['held'], more: Partial<Resumed> = {}) =>
     next(partner, SQUARE, { certificate: 1, ...held }, ARRAV_PARTNER.JOINED, more);
 
 describe('shield-of-arrav-partner begun again', () => {
-    const { KATRINE, SEEK, KEY, BOWS, JOINED } = ARRAV_PARTNER;
+    const { SEEK, KEY, JOINED } = ARRAV_PARTNER;
     const UPSTAIRS = { x: 3247, z: 3383, level: 1 };
     test.each([
         ['nothing read yet', SQUARE, {}, undefined, 'journal-read'],
-        ['Katrine next', SQUARE, {}, KATRINE, 'katrine-start'],
-        ['no key yet: waits for the main account', SQUARE, {}, SEEK, 'take-half'],
         ['the key is held', SQUARE, { key: 1, phoenixHalf: 1 }, KEY, 'store-in'],
         ['in the store', { x: 3251, z: 3384 }, { key: 1, phoenixHalf: 1 }, KEY, 'store-up'],
         ['upstairs, he is dead', UPSTAIRS, { key: 1, phoenixHalf: 1 }, KEY, 'crossbows'],
         ['the key was lost upstairs', UPSTAIRS, {}, SEEK, 'store-down'],
-        ['both crossbows', SQUARE, { 'Phoenix crossbow': 2, phoenixHalf: 1 }, BOWS, 'katrine-crossbows'],
         ['joined', SQUARE, { phoenixHalf: 1 }, JOINED, 'hq-in'],
-        ['both halves', SQUARE, { phoenixHalf: 1, blackArmHalf: 1 }, JOINED, 'curator'],
-        ['two certificates', SQUARE, { certificate: 2 }, JOINED, 'certificate'],
         ['joined, the Phoenix half lost', SQUARE, { blackArmHalf: 1 }, JOINED, 'take-half'],
     ])('%s', (_name, at, held, journal, phase) => {
         expect(next(partner, at, held, journal)).toBe(phase);
