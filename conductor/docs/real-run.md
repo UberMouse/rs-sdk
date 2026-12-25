@@ -57,14 +57,16 @@ Before the start of the real run no refused login may be on file: `bun conductor
 refuses then. And no UberBot logs in during the run: a refusal of one keeps the real run out too, at its next login.
 
 `[not run]` The day before, on the exact hash that will play, run the start check below and write its waivers. Before any
-start that reaches Slayer, both of these find a commit (`<hash>` is the clone's). They search for the merge that brings the
-whole cure; a part of it is not enough:
+start that reaches Slayer the first two of these find a commit, and before every start on a public server the third (`<hash>` is
+the clone's). They search for the merge that brings the whole cure; a part of it is not enough:
 
 - Poison: a poisoned bot knows it from its hits, walks to the nearest bank and fills its pack again where it ate up.
   `git log <hash> --oneline --grep='poisoned bot is looked after to the end'`
 - The end of a run: it does not end safe, and so logs out, beside a foe that is still after the bot, in view or not
   (with the first of its cures alone, half of the bots still died).
   `git log <hash> --oneline --grep='end of a run keeps the bot alive'`
+- A cut line: the real run's own login goes before the UberBots'. A build without it writes no sign that it plays, and may have
+  to wait for them. `git log <hash> --oneline --grep='the real run logs in first'`
 
 On a public server `start` also refuses while any local branch of the repository the clone came from, merged or not, has a commit that
 changes a file the run loads and that the clone's hash lacks: the cure for a stop may exist and be on no `next` yet. See the list first
@@ -73,6 +75,10 @@ one a line: `<commit> <reason>`, `<branch>@<tip> <reason>` as the list prints it
 hash, the waivers and their reasons go into `conductor/runs/<name>/start-checks.ndjson`; a later start of the bot asks only about commits that are new
 since. Left out unseen: merges, so also what was changed in one by hand, and older copies of a commit that came in. A run that dies and is
 started again by its own check is asked nothing.
+
+`[not run]` When the clone goes to another hash, the bot is logged out and its client process gone first, then `start`. A code
+reload starts only the run again, and the supervisor keeps a client that runs, whatever build it is of; an old one sends no poison
+mark, and the bot can then take a poison that still works for one that is over.
 
 Nothing to choose in the tutorial: every new account is an Iron Man, and the first leg skips the tutorial. Never add
 `--not-ironman`, `--any-gateway`, `--any-xp-rate` or `--any-client`: what they pass over is what must stop the run.
@@ -259,6 +265,12 @@ Played on our own server behind the relay, in the middle of a Slayer fight. Tick
 | Server stopped, once 2 min and once 8 min | knocks every 5 s for a minute, then up to every 30 s, after ten minutes every minute (measured when it was every 5 s throughout), resumes the quest or skill where it stood; playtime stands still | 31, from the server's first answer to the route's start |
 
 An own server that ran with `LOGIN_SERVER=true` leaves `market.sqlite` behind, and `up.sh` then refuses to start it: retire the file as it says.
+
+**Keep the connection steady**: when the line breaks, the client logs in again within seconds, but if nobody can log in for
+minutes the bot stands where it was. The worst places are the Slayer trolls, where Protect from Missiles lets the melee trolls hit
+(4 of 5 bots without a prayer that helps died from 60 HP before the server logged them out), and the scale trips for the goutweed
+potions in Taverley, with about 220 to 260 ticks of a blue dragon facing the bot under Protect from Magic, without a dragon shield.
+In two whole runs (22 and 23 December) a breathing dragon faced the bot for 268 and 371 ticks in all.
 
 Not tried: a server that crashes without saving (it saves every 1,500 ticks), this machine asleep.
 

@@ -72,7 +72,7 @@ const GOES_ON: Record<string, string> = {
     'slayer-supplies/buy-fire-rune': 'walks',
     'yew-kit/buy': 'the bows without a Nature rune stay banked, and knight-coins steals what they would have paid',
     'guild-natures/buy': 'smithing-furnace makes the bars left',
-    'guild-runes-teleport/buy': 'the quest legs walk where they would cast',
+    'guild-runes-bows/buy': 'the quest legs walk where they would cast',
     'guild-runes-early/buy': "part 6's visit asks again",
     'goutweed-potions-slayer/aemad': 'pours its own potions out for the Vials, then Jatix, then Razmire',
     'goutweed-potions-slayer/razmire':
@@ -286,13 +286,13 @@ describe('every purchase of the route', async () => {
     }, 60_000);
 
     test("the teleport runes' visit ends done at a bare shelf, a short one and with a short purse, and so does its leg", async () => {
-        const visit = bought.find(p => p.id === 'guild-runes-teleport/buy')!;
+        const visit = bought.find(p => p.id === 'guild-runes-bows/buy')!;
         expect((await play(visit, () => 0)).failed).toBe(false);
         expect(await play(visit, () => 3)).toMatchObject({ ok: true, failed: false });
         expect(await play(visit, n => n, 100)).toMatchObject({ ok: true, failed: false });
         for (const part of ['2-fishing', '4-unlocks']) {
             const { def } = await loadRoute(`ironman-${part}`);
-            const legs = def.legs.filter(l => l.plan === 'guild-runes-teleport');
+            const legs = def.legs.filter(l => l.plan === 'guild-runes-bows');
             expect(legs.map(l => l.enough?.({} as PlanView))).toEqual([true]);
         }
     });

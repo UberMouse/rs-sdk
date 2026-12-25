@@ -55,7 +55,7 @@ export const YEW_BOWS = Math.ceil((xpForLevel(99) - xpForLevel(70)) / XP_PER_BOW
 export const yewXp = (bows: number) => xpForLevel(70) + bows * XP_PER_BOW;
 const YEW_XP = yewXp(YEW_BOWS);
 /** Nature runes for the bows still to make, one a bow. */
-const yewNatures = (v: PlanView) =>
+export const yewNatures = (v: PlanView) =>
     Math.min(YEW_BOWS, Math.max(0, Math.ceil((YEW_XP - xpOf(v, 'Fletching')) / XP_PER_BOW)));
 /** The nth unit (from 0) a full rune store sells: each adds 1% of base, to six times base. */
 export const runePrice = (base: number, n: number) => Math.floor((base * (1000 + Math.min(5000, 10 * n))) / 1000);
@@ -80,6 +80,14 @@ export function yewNaturesAffordable(v: PlanView): number {
     while (held < want && coins >= runePrice(NATURE_COST, held)) coins -= runePrice(NATURE_COST, held++);
     return Math.min(want, held);
 }
+/**
+ * The bows' Natures the route cannot do without: from about this many the yews' coins reach knight-coins' target with
+ * nothing left for the knights. Each one short is a bow not alched, 768 coins they earn in its place (some 46 ticks).
+ */
+export const BOW_NATURES = 187;
+/** Of those, how many are neither held nor banked, for the bows still to make. */
+export const bowNaturesShort = (v: PlanView) =>
+    Math.max(0, Math.min(BOW_NATURES, yewNatures(v)) - owned(v, 'Nature rune'));
 /** What a High Alchemy takes without a Staff of fire. */
 const ALCH_FIRES = 5;
 /** Fire runes still short for the bows to make, for an account with no Staff of fire: 0 with one. */

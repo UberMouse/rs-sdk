@@ -9,6 +9,8 @@ import { guildRunes, RUNE_COST } from '@conductor/plans/lib/guild-runes';
 import { owned } from '@conductor/plans/lib/ironman';
 import { begun } from '@conductor/plans/lib/view';
 
+/** The Law runes part 2's leg waits at an emptied shelf for. */
+export const QUEST_LAWS = 34;
 /** The errand both visits are, part 2's and part 4's late one: once the runes are cast, a restart does not go for more. */
 export const TELEPORT_ERRAND = 'teleport-runes';
 export const TELEPORT_VISIT = {
@@ -39,6 +41,20 @@ export const pastTeleportVisit = (v: PlanView) => v.level('Magic') < 66 || tooLa
 export const lawTooDear = (v: PlanView) => owedCoins(v, RUNE_COST['Law rune']) > 0;
 /** Nothing to buy now. */
 export const teleportRunesDone = (v: PlanView) => owned(v, 'Law rune') > 0 || pastTeleportVisit(v);
+/**
+ * Part 2's leg is met. Magic 66 made after the course (a restart, a leg put off): due then too, or the quests of parts 3
+ * and 4 are walked on foot: 990 ticks in the public run of 2026-12-23.
+ */
+export const earlyVisitMet = (v: PlanView) =>
+    owned(v, 'Law rune') >= QUEST_LAWS ||
+    pastTeleportVisit(v) ||
+    (v.level('Agility') > 1 && (owned(v, 'Law rune') > 0 || lawTooDear(v)));
+/**
+ * Its errand is made (`Leg.once`). An empty shelf leaves part 4's visit to try again; after the course this one is as late,
+ * and the last: else every restart up to part 4 would go there again.
+ */
+export const earlyVisitMade = (v: PlanView, ran?: boolean) =>
+    owned(v, 'Law rune') > 0 || (ran === true && v.level('Agility') > 1);
 export default guildRunes(
     'guild-runes-teleport',
     'Law and elemental runes at the Magic Guild store for the teleports of the quest legs, taking what it has if short',
