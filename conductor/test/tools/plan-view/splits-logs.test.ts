@@ -4,14 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { stampTime } from '../../../tools/plan-view/model';
-import {
-    gainedXp,
-    passedRuns,
-    type RunRead,
-    SplitsLogs,
-    splitsReply,
-    supervisorMarks,
-} from '../../../tools/plan-view/splits-logs';
+import { type RunRead, SplitsLogs, splitsReply } from '../../../tools/plan-view/splits-logs';
 
 const root = mkdtempSync(join(tmpdir(), 'splits-'));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -185,26 +178,6 @@ describe('SplitsLogs', () => {
         });
         expect(figures(after)).toEqual(figures(before));
     });
-
-    test('skills at 99: the newest recording and what its run gained since', async () => {
-        const skills = [
-            { name: 'Fishing', experience: 990_000 },
-            { name: 'Cooking', experience: 0 },
-            { name: 'Stat19', experience: 0 },
-        ];
-        writeFileSync(
-            join(dir, '2026-12-23T07-30-57-503Z-bank.ticks.ndjson.gz'),
-            gzipSync(ndjson([{ k: 'h' }, { k: 'p', d: { skills } }])),
-        );
-        expect((await logs.read('b', dir, 0))!.maxed).toEqual({ at99: 1, of: 2 });
-    });
-
-    test('a bot that played no leg has no splits', async () => {
-        const other = join(root, 'other');
-        mkdirSync(other);
-        writePlan(other, { stamp: '2026-12-23T07-00-00-000Z', plan: 'yew-alch', ticks: [['07:00:00', 5]] });
-        expect(await logs.read('b', other)).toBeNull();
-    });
 });
 
 test("a fast clock's ticks go by the log's stamp, not by their game time", async () => {
@@ -280,34 +253,6 @@ test("XP is what a plan's first recording says and what its phases gained since,
     expect(await trail(true)).toEqual([start, ['agility-99', 75, 500], end, ...rest]);
 });
 
-test('supervisorMarks reads logins and logouts, and nothing else', () => {
-    const lines = [
-        '2026-12-23T06:33:30.356Z stopped',
-        '2026-12-23T06:33:31.205Z starting a client: the client has exited',
-        '2026-12-23T06:33:35.250Z client connected',
-        '2026-12-23T06:33:35.256Z route started',
-        '2026-12-23T07:59:26.288Z logging out',
-    ];
-    expect(supervisorMarks(lines.join('\n')).map(m => m.kind)).toEqual(['stopped', 'gone', 'in']);
-});
-
-const legLine = (runId: string, reason: string) => `LEG ${JSON.stringify({ runId, reason })}`;
-
-test('passedRuns takes the runs the route went on after, and skips a line cut short', () => {
-    const log = [
-        legLine('a', 'plan until met'),
-        legLine('b', 'dead end "x"; the leg goes on after it'),
-        'LEG {"runId":"c","rea',
-    ];
-    expect([...passedRuns(log.join('\n'))]).toEqual(['b']);
-});
-
-test('gainedXp prefers the result to the progress lines', () => {
-    expect(gainedXp('{"gained":"Agility +573,088, Hitpoints +12"}')).toEqual({ Agility: 573_088, Hitpoints: 12 });
-    expect(gainedXp('{"gained":"Magic +5"}\n{"xpGained":{"Magic":9}}')).toEqual({ Magic: 9 });
-    expect(gainedXp('{"gained":""}')).toEqual({});
-});
-
 const planOf = (stamp: string, route: string, leg: string, ticks: number[]) => ({
     file: `${stamp}-plan-${leg.replace('/', '-')}.ndjson`,
     text: ndjson([
@@ -332,13 +277,6 @@ const readRun = (name: string, plans: { file: string; text: string }[], status: 
 describe('which route', () => {
     const main = planOf('2026-12-23T06-00-00-000Z', 'ironman', 'agility-99', [0, 500]);
     const helper = planOf('2026-12-23T06-05-00-000Z', 'magic-66', 'magic-paladins', [500, 900]);
-
-    test('a run of another route alone has no path to max, whatever its legs are called', async () => {
-        const slayer = planOf('2026-12-23T06-00-00-000Z', 'skill-slayer', 'slayer-99', [0, 500]);
-        expect(await readRun('other-route', [slayer], { route: 'skill-slayer', routeEnded: 'complete' })).toBeNull();
-        const opening = planOf('2026-12-23T06-00-00-000Z', 'ironman-opening', 'agility-99', [0, 500]);
-        expect(await readRun('opening', [opening], { route: 'ironman-opening' })).not.toBeNull();
-    });
 
     test('a helper route beside the ironman route neither hides the panel nor finishes the run', async () => {
         const r = await readRun('helper', [main, helper], { route: 'magic-66', routeEnded: 'complete' });

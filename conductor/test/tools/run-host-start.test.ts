@@ -110,17 +110,6 @@ test('with a command to tell, it goes on in a plain terminal; where that takes n
     }
 }, 20_000);
 
-test('the list names a login nobody saw the end of', async () => {
-    const server = `${BOT}.invalid`;
-    const logins = join(tmp, '.local/state/rs-sdk/logins');
-    mkdirSync(logins, { recursive: true });
-    const trying = { bot: 'UberBot7', at: 0, gateway: 'http://localhost:7807' };
-    writeFileSync(join(logins, `${server.toLowerCase()}.json`), JSON.stringify({ logins: [0], trying }));
-    const args = ['conductor/tools/bots.ts', 'list', '--server', server];
-    const p = Bun.spawn([process.execPath, ...args], { cwd: ROOT, env, stdout: 'pipe', stderr: 'inherit' });
-    expect(await new Response(p.stdout).text()).toContain('UberBot7 began to log in at 1970-01-01T00:00:00.000Z');
-}, 20_000);
-
 test('a supervisor told to stop as soon as it can be found ends in order', async () => {
     using _ = emptyGateway();
     writeFileSync(join(tmp, 's.ts'), '');

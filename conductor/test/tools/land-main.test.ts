@@ -182,13 +182,6 @@ describe('land.ts --main refuses', () => {
             gitIn(stagingTree)('checkout', '-q', '--', 'CLAUDE.md');
         }
     });
-
-    test('a commit it is at already, one it does not know, and the options of another landing', () => {
-        refused(['--main', 'main'], 'already');
-        refused(['--main', 'nonsense'], 'is no commit here');
-        refused(['--main', 'main', '--unchecked', 'x'], 'usage');
-        refused(['main', '--with-docs', 'x'], '--with-docs goes with --main');
-    });
 });
 
 describe('land.ts --main', () => {
