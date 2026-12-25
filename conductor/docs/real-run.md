@@ -109,6 +109,9 @@ watch, repeat failure, the supervisor's own). Every other watcher only watches: 
 Why: in some legs of `ironman` the bot can stand beside a foe it cannot outlast without its prayer (read in the code, not
 played). Nobody stops the run by hand in fight-arena and waterfall-rush (about 10 Hitpoints, no teleport), troll-stronghold,
 holy-grail (Black Knight Titan), the scale trip of goutweed-potions, ranged-dragons, or a Slayer fight. Wait for the next bank.
+Nor in mortton-temple before the altar is reached, and no code reload there either: Razmire falls ill again in the pause, each time a
+dose of the serum, and about one is to spare (read, not played). Without serum the leg is lost for good; glass takes its place, some
+9,500 ticks in the public run of 2026-12-23.
 
 `[not run]` **A player who camps the Wilderness Agility course.** The alarm is `WATCHDOG <name> short-trip agility-99 2 trips running went
 back to the bank with ... food uneaten`: the bot got away twice, and each such meeting costs about 600 ticks without a lap, as much
