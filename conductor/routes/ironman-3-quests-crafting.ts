@@ -2,7 +2,7 @@
 // a safety stop: at least twice the leg's estimate (speedrun-route.md) and above what fresh accounts have measured.
 import { PLAIN_FOOD } from '@conductor/lib/food';
 import { WILDERNESS } from '@conductor/actions/courses';
-import { PICKAXE } from '@conductor/lib/intents';
+import { exact, PICKAXE } from '@conductor/lib/intents';
 import type { PlanView } from '@conductor/lib/plan';
 import { owned } from '@conductor/plans/lib/ironman';
 import { COINS_PREP, defineRoute } from '@conductor/lib/route';
@@ -102,7 +102,12 @@ export default defineRoute({
                     params: {
                         npc: 'Bob',
                         at: { x: 3231, z: 3203, level: 0 },
-                        buy: [{ item: 'Bronze pickaxe', count: 1 }],
+                        buy: [
+                            {
+                                item: exact('Bronze pickaxe', 'the cheapest Bob sells, and any level mines with it'),
+                                count: 1,
+                            },
+                        ],
                     },
                     until: noPickaxeNeeded,
                     maxTicks: 1_500,
