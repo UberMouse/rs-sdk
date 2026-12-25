@@ -36,6 +36,8 @@ export interface SlayerSpotAbout {
     food: number;
     /** That food is for the way out: no protection prayer lowers it. */
     reserve: boolean;
+    /** The reserve is not kept by a bot that can teleport out, which only the plan can say. */
+    toll?: true;
     /** Counted by what it heals (rules.ts, `swarmFood`). */
     swarm?: true;
     ladder: boolean;

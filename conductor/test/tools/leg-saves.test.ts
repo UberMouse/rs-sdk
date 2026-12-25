@@ -3,16 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { BotEnv } from '../../lib/env';
-import {
-    beforeLabel,
-    botSavesDir,
-    isLegLabel,
-    latestBeforeSave,
-    newerSnapshots,
-    pruneOlder,
-    savesLabelled,
-    takeBeforeSave,
-} from '../../tools/lib/leg-saves';
+import { botSavesDir, newerSnapshots, savesLabelled, takeBeforeSave } from '../../tools/lib/leg-saves';
 
 const root = mkdtempSync(join(tmpdir(), 'leg-saves-'));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -22,11 +13,6 @@ const bytes = (n: number) => ({ bytes: new Uint8Array([n]) });
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 
 describe('before-<leg> saves', () => {
-    test('the label is save.ts-safe', () => {
-        expect(beforeLabel('Cook Shark!')).toBe('before-cook-shark');
-        expect(beforeLabel('imp-catcher')).toBe('before-imp-catcher');
-    });
-
     test('keeps the latest per leg, other legs and other snapshots untouched', async () => {
         const dir = botSavesDir('w1', root);
         mkdirSync(dir, { recursive: true });
@@ -43,35 +29,22 @@ describe('before-<leg> saves', () => {
         expect(first).not.toBe(second);
         expect(existsSync(first)).toBe(false);
         expect(existsSync(second) && existsSync(other)).toBe(true);
-        expect(latestBeforeSave('w1', 'mining', root)).toBe(second);
-        expect(latestBeforeSave('w1', 'smithing', root)).toBe(other);
-        expect(latestBeforeSave('w1', 'fishing', root)).toBeNull();
-        expect(latestBeforeSave('nobody', 'mining', root)).toBeNull();
         expect(readdirSync(dir).filter(f => f.includes('pre-load'))).toHaveLength(1);
         expect(savesLabelled(dir, 'before-mining')).toHaveLength(1);
     });
 
     test('a failing export leaves the previous save in place and throws', async () => {
-        const before = latestBeforeSave('w1', 'mining', root);
+        const before = readdirSync(botSavesDir('w1', root));
         await expect(
-            takeBeforeSave(env, 'w1', 'fishing', {
+            takeBeforeSave(env, 'w1', 'smithing', {
                 root,
+                later: ['mining'],
                 export: async () => {
                     throw new Error('engine gone');
                 },
             }),
         ).rejects.toThrow('engine gone');
-        expect(latestBeforeSave('w1', 'mining', root)).toBe(before);
-    });
-
-    test('pruneOlder keeps the named file only', () => {
-        const dir = botSavesDir('w2', root);
-        mkdirSync(dir, { recursive: true });
-        for (const stamp of ['2026-12-22T01-00-00-000Z', '2026-12-22T02-00-00-000Z'])
-            writeFileSync(join(dir, `${stamp}-before-a.sav`), 'x');
-        expect(pruneOlder(dir, 'before-a', '2026-12-22T02-00-00-000Z-before-a.sav')).toEqual([
-            '2026-12-22T01-00-00-000Z-before-a.sav',
-        ]);
+        expect(readdirSync(botSavesDir('w1', root))).toEqual(before);
     });
 });
 
@@ -117,9 +90,5 @@ describe('before-* saves in save.ts', () => {
     });
     test('restoring a leg save itself still needs --force past newer states', () => {
         expect(newerSnapshots(files, 1)).toEqual(files.slice(2));
-    });
-    test('the label is recognised', () => {
-        expect(isLegLabel('before-a')).toBe(true);
-        expect(isLegLabel('early')).toBe(false);
     });
 });

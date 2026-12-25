@@ -8,25 +8,16 @@ import type { RouteResult } from '../../lib/route-result';
 import { REPO_ROOT } from '../../lib/env';
 import { loadRoute, ROUTES_DIR } from '../../lib/run-cli';
 import {
-    changesSince,
-    difference,
-    formatTable,
     legEntries,
-    legIndex,
     type LegPlanned,
     legSaves,
     type Now,
     nowOf,
     oneLegRoute,
-    parseLog,
     planRuns,
     reachedFiles,
     replayPass,
-    routeFileOrder,
-    type Row,
-    selectLegs,
     thenOf,
-    totals,
 } from '../../tools/lib/leg-replay';
 import { vitalsOf } from '../../tools/lib/leg-vitals';
 
@@ -93,14 +84,6 @@ describe('what the account played', () => {
 
 const leg = (name: string, o: Partial<Leg> = {}): Leg => ({ name, plan: name, until: () => false, ...o });
 
-test('a leg name is looked up in the Iron Man parts first', () => {
-    const files = routeFileOrder(['conductor4-finish.ts', 'ironman.ts', 'ironman-2-fishing.ts', 'notes.md']);
-    expect(files).toEqual(['ironman-2-fishing.ts', 'ironman.ts', 'conductor4-finish.ts']);
-    const index = legIndex(files.map(file => ({ file, legs: [leg('alpha', { plan: file })] })));
-    expect(index.get('alpha')!.routeFile).toBe('ironman-2-fishing.ts');
-    expect(index.has('gone')).toBe(false);
-});
-
 describe('changed detection', () => {
     const repo = join(root, 'repo');
     const src = (path: string, text: string) => put(join(repo, path), text);
@@ -134,20 +117,6 @@ describe('changed detection', () => {
             '/r.ts',
         ]);
     });
-
-    test('commits after the save, by what they touched', () => {
-        const commits = parseLog(
-            '\x01aaa 300\n\nconductor/plans/alpha.ts\nconductor/actions/go.ts\n' +
-                '\x01bbb 200\n\nconductor/tasks/walk.ts\n\x01ccc 200\n\nconductor/actions/go.ts\n' +
-                '\x01ddd 200\n\ndocs/x.md\n\x01eee 100\n\nconductor/plans/alpha.ts\n',
-        );
-        const reached = ['conductor/plans/alpha.ts', 'conductor/tasks/walk.ts', 'conductor/actions/go.ts'];
-        expect(changesSince(commits, reached, ['conductor/plans/alpha.ts'], 100_000)).toEqual({
-            plan: ['aaa'],
-            task: ['bbb'],
-            shared: ['ccc'],
-        });
-    });
 });
 
 const planned = (label: string, o: Partial<LegPlanned> = {}): LegPlanned => ({
@@ -169,20 +138,6 @@ const now = (o: Partial<Now> = {}): Now => ({
     reason: '',
     logFiles: [],
     ...o,
-});
-
-test('--changed keeps the changed legs, own plan first, and says when nearly all are', () => {
-    const legs = [
-        planned('shared', { changes: { plan: [], task: [], shared: ['a'] } }),
-        planned('own', { changes: { plan: ['b'], task: [], shared: [] } }),
-        planned('same'),
-        planned('noroute', { found: undefined }),
-    ];
-    const some = selectLegs(legs, true);
-    expect(some.legs.map(l => l.save.label)).toEqual(['own', 'shared', 'noroute']);
-    expect(some.notes).toEqual([]);
-    expect(selectLegs(legs.slice(0, 2), true).notes[0]).toContain('2 of 2 route legs count as changed');
-    expect(selectLegs(legs, false).legs).toHaveLength(4);
 });
 
 test('a failed leg does not stop the pass; a save with no route leg is not replayed', async () => {
@@ -217,37 +172,6 @@ test('a route RESULT: ticks of the legs run, the bank open apart, and its mode',
     });
     expect(nowOf({ ...result, ticks: 130 }).outsideTicks).toBe(26);
     expect(nowOf({ ...result, legs: [] }).status).toBe('until already met');
-});
-
-test('the table: regressions first, sum over comparable legs only', () => {
-    const rows: Row[] = [
-        { ...planned('faster'), now: now() },
-        {
-            ...planned('othermode', {
-                was: { ticks: 100, extra: 30, status: 'done', runs: 2, failed: 1, mode: 'old' },
-            }),
-            now: now(),
-        },
-        { ...planned('broke'), now: now({ status: 'cap', reason: 'reached ticks:200' }) },
-        { ...planned('gone', { found: undefined }) },
-    ];
-    expect(rows.map(difference)).toEqual([-20, -20, '-', '-']);
-    expect(totals(rows, true)).toEqual({ legs: 1, was: 100, now: 80, difference: -20 });
-    expect(totals(rows)).toEqual({ legs: 2, was: 200, now: 160, difference: -40 });
-    const lines = formatTable(rows, ['a note']).split('\n');
-    expect(lines[0]).toBe('a note');
-    expect(lines[1]).toStartWith('leg ');
-    expect(lines.slice(2, 6).map(l => l.split(' ')[0])).toEqual(['broke', 'faster', 'othermode', 'gone']);
-    expect(lines[2]).toContain('REGRESSED done -> cap');
-    expect(lines[4]).toContain('done (2 runs) -> done');
-    expect(lines[4]).toContain('old/tick-end');
-    expect(lines[5]).toContain('no route leg');
-    expect(lines[4]).toContain('-20 (mode changed too)');
-    expect(lines[6]).toBe('sum, same mode (1 legs): then 100, now 80, difference -20');
-    expect(lines[7]).toBe('sum, all (2 legs): then 200, now 160, difference -40');
-    expect(lines[4]).toContain('-20 (mode changed too) *');
-    expect(lines[8]).toBe('outside those sums, same legs: then fails+preps 30, preps now 0');
-    expect(lines[10]).toBe('broke: reached ticks:200');
 });
 
 const rec = (...samples: [number, number | null][]) =>

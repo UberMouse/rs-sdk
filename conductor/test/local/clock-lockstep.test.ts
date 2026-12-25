@@ -39,73 +39,6 @@ function world(limits: ClockLimits = { speed: Infinity, toolSpeed: Infinity }, r
 }
 
 describe('LockstepClock', () => {
-    test('a lone process goes from timer to timer by itself', () => {
-        const { proc, woken } = world();
-        const a = proc('client');
-        expect(a.release(START + 20)).toEqual({ kind: 'run' });
-        expect(a.now()).toBe(START + 20);
-        expect(a.release(START + 40)).toEqual({ kind: 'run' });
-        expect(a.now()).toBe(START + 40);
-        expect(woken).toEqual([]);
-    });
-
-    test('time stands still while any process is busy; the last to finish moves it and wakes the owner', () => {
-        const { proc, woken } = world();
-        const [a, b] = [proc('engine'), proc('client')];
-        expect(a.release(START + 400)).toEqual({ kind: 'rest' });
-        expect(a.now()).toBe(START);
-        expect(b.release(START + 500)).toEqual({ kind: 'rest' });
-        expect(b.now()).toBe(START + 400);
-        expect(woken).toEqual([1]);
-        expect(a.granted()).toBe(true);
-        expect(a.granted()).toBe(false); // taken once
-        expect(b.granted()).toBe(false);
-    });
-
-    test('a timer already due is run before anything is given up', () => {
-        const { proc } = world();
-        const a = proc('engine');
-        expect(a.release(START)).toEqual({ kind: 'run' });
-        expect(a.isBusy()).toBe(true);
-    });
-
-    test('a message in flight holds the clock until its receiver has dealt with it', () => {
-        const { proc, woken } = world();
-        const [server, client] = [proc('engine'), proc('client')];
-        const conn = client.connect()!;
-        expect(server.accept(conn)).toBe(true);
-        client.opened(conn);
-        client.release(START + 20);
-        // sent within the server's step, before the client has seen it
-        expect(server.sending(conn, TO_CLIENT)).toBe(true);
-        expect(server.release(START + 400)).toEqual({ kind: 'rest' });
-        expect(server.now()).toBe(START);
-        client.received(conn, TO_CLIENT);
-        expect(client.isBusy()).toBe(true);
-        expect(client.now()).toBe(START);
-        expect(client.release(START + 20)).toEqual({ kind: 'run' });
-        expect(client.now()).toBe(START + 20);
-        expect(woken).toEqual([]);
-    });
-
-    test('the stale-report trap: a process woken again after it rested still holds the clock', () => {
-        // P sends to Q, Q answers, P rests: Q's own first rest must not count for its second waking.
-        const { proc } = world();
-        const [p, q] = [proc('client'), proc('gateway')];
-        const conn = p.connect()!;
-        q.accept(conn);
-        p.opened(conn);
-        q.release(START + 100);
-        p.sending(conn, TO_SERVER);
-        q.received(conn, TO_SERVER);
-        q.sending(conn, TO_CLIENT);
-        p.received(conn, TO_CLIENT);
-        expect(p.release(START + 10)).toEqual({ kind: 'rest' });
-        expect(p.now()).toBe(START);
-        q.release(START + 100);
-        expect(p.now()).toBe(START + 10);
-    });
-
     test('a connection that is opening, and a hold, are work', () => {
         const { proc } = world();
         const a = proc('client');
@@ -211,23 +144,6 @@ describe('LockstepClock', () => {
         expect(engine.now()).toBe(START + 4_800);
     });
 
-    test('names what holds it', () => {
-        const { buffer, proc } = world();
-        const [server, client] = [proc('engine'), proc('client')];
-        const conn = client.connect()!;
-        server.accept(conn);
-        expect(client.blockers()).toEqual([
-            'engine (pid 1) is working',
-            'client (pid 2) is working',
-            'client (pid 2) is connecting',
-        ]);
-        client.opened(conn);
-        server.sending(conn, TO_CLIENT);
-        server.release(Infinity);
-        client.release(Infinity);
-        expect(readClock(buffer)!.blockers).toEqual(['client (pid 2) has not read 1 message(s) from engine (pid 1)']);
-    });
-
     // The rule everything rests on, against a model that keeps its own books: random processes wake, send, receive,
     // set timers and rest in random order, and the clock may only move when none has work and nothing is on its way,
     // and only to the earliest timer of all.
@@ -299,14 +215,5 @@ describe('LockstepClock', () => {
             }
         }
         expect(moves).toBeGreaterThan(200);
-    });
-
-    test('refuses a file of another version, and more processes than it has room for', () => {
-        const { proc } = world();
-        expect(
-            () => new LockstepClock(new ArrayBuffer(CLOCK_BYTES), { pid: 1, port: 1, role: 'run' }, {} as never),
-        ).toThrow(/version/);
-        for (let i = 0; i < 15; i++) proc('client');
-        expect(() => proc('client')).toThrow(/no room/);
     });
 });

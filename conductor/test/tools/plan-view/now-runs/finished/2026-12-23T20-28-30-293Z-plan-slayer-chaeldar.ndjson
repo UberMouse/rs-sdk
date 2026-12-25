@@ -1,6 +1,0 @@
-{"t":1798062694207,"type":"slayer","event":"completed","task":null,"tick":13182}
-{"t":1798062751330,"type":"slayer","event":"assigned","task":{"name":"Pyrefiends","key":"pyrefiends","count":73,"left":73,"xp":175750},"tick":13325}
-{"t":1798062752149,"type":"phase-end","phase":"slayer-assign","runId":"2026-12-23T21-51-39-736Z-slayer-master","status":"done","reason":"talk: Chaeldar assigned: kill 73 Pyrefiends","durationMs":52411,"ticks":131,"tick":13327,"xpGained":{}}
-{"t":1798063453720,"type":"slayer","event":"completed","task":null,"tick":15081}
-{"t":1798063516521,"type":"slayer","event":"assigned","task":{"name":"Aberrant Specters","key":"aberrant specters","count":80,"left":80,"xp":208600},"tick":15238}
-{"t":1798063517325,"type":"phase-end","phase":"slayer-assign","runId":"2026-12-23T22-04-23-856Z-slayer-master","status":"done","reason":"talk: Chaeldar assigned: kill 80 Aberrant Specters","durationMs":53466,"ticks":134,"tick":15240,"xpGained":{}}

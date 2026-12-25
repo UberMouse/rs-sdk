@@ -312,9 +312,6 @@ export function legName(work: string): string {
 
 const HOME = new Map(SECTIONS.flatMap(s => [...(s.main ?? []), ...s.legs].map(leg => [leg, s] as const)));
 
-/** The section a leg is listed in; undefined for a leg this list does not know. */
-export const listedSection = (leg: string): Section | undefined => HOME.get(leg);
-
 /**
  * The name the clock books a plan's ticks under. A prep that earns coins inside another leg (`elemental-workshop/leg-coins`)
  * is coin work, as the reference did it in a leg of its own; every other prep is its leg's.
