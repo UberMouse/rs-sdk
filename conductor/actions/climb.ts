@@ -23,7 +23,7 @@ const CLIMB_WINDOW_MS = 6000;
 /** The ticks the server takes to walk to the loc, climb (arrive delay and animation) and move the bot. */
 export const CLIMB_WAIT_TICKS = Math.ceil(CLIMB_WINDOW_MS / TICK_MS);
 /** The ticks the "Climb up or down?" dialog takes to open, after the walk to the loc. */
-export const CLIMB_DIALOG_TICKS = Math.ceil(4000 / TICK_MS);
+const CLIMB_DIALOG_TICKS = Math.ceil(4000 / TICK_MS);
 /** The ticks a closed trapdoor gets to open (the walk to it, then the loc change), after the send. */
 export const CLIMB_OPEN_TICKS = CLIMB_WAIT_TICKS;
 /** The worst case of one climb, in ticks: a send, the dialog or the opening, the answer or climb send, the wait. Walks reserve this. */

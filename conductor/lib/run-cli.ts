@@ -15,7 +15,7 @@ import { Recorder, recordingFile } from '../core/drivers/recording';
 import { noteBank } from './bank-record';
 import { theftsOf } from './theft-memory';
 import { chainedPlainHint } from './chain-hint';
-import { TICK_STALL_MS } from './engine';
+import { TICK_STALL_MS } from './engine/watch';
 import { readDurableState, REPO_ROOT } from './env';
 import { appendRunLine, type JournalLine } from './journal';
 import { isPlan, type PlanDef } from './plan';

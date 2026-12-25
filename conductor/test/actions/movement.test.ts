@@ -6,11 +6,6 @@ const at = (tick: number, x: number, z: number, level = 0) =>
     world().tick(tick).player({ at: { x, z, level } }).build();
 
 describe('movementWatch', () => {
-    test('a run of 2 tiles a tick, diagonal or straight, is the bot walking', () => {
-        const watch = movementWatch(at(1, 3200, 3200));
-        for (let i = 1; i <= 6; i++) expect(watch(at(1 + i, 3200 + 2 * i, 3200 + 2 * i))).toBeNull();
-    });
-
     test('a jump of more than a run step in one tick is the game moving the bot', () => {
         const watch = movementWatch(at(1, 3200, 3200));
         expect(watch(at(2, 3200 + MAX_STEP_TILES + 1, 3200))).toBe(`${MOVED_PREFIX}(3203,3200)`);
@@ -41,12 +36,5 @@ describe('movementWatch', () => {
         expect(movementWatch(at(1, 3200, 3200))(at(2, 3201, 3200))).toBeNull();
         expect(movementWatch(at(1, 3200, 3200), true)(at(2, 3201, 3200))).not.toBeNull();
         expect(movementWatch(at(1, 3200, 3200), true)(at(2, 3200, 3200))).toBeNull();
-    });
-
-    test('with no player before the send, a later state is not a move', () => {
-        const noPlayer = { ...at(1, 3200, 3200), player: undefined };
-        const watch = movementWatch(noPlayer as never);
-        expect(watch(at(2, 3200, 3200))).toBeNull();
-        expect(watch(at(3, 3200, 3200))).toBeNull();
     });
 });

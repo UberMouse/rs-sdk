@@ -429,6 +429,9 @@ own process. A `--watch` run keeps a pidfile `conductor/runs/<bot>/.watchdog-<na
 
 - **loop**: the last phase runs repeat a cycle of at most 4 phases, 3 times over at least 2 minutes, with the
   plan's progress unmoved. The waterfall run's fish/bank loop fires at the third cycle.
+  Or a round: in a plan with a `progress` of its own, 8 phase runs in a row over at least 500 ticks that each ended with
+  a pack that phase had ended with before, the progress unchanged, whatever XP came in and in whatever order. Waits
+  (`wait`, `hand-over`) and journal reads are left out. It is said once a round, and a restarted plan counts anew.
 - **stall**: progress unmoved for 30 minutes; or, with no history needed, for 8 minutes while the running phase has
   run that long and gained XP only in skills that are not the goal's (`chicken` fighting while Thieving stands still).
   A phase with no XP at all is `idle`'s, not judged here. The 8-minute stall needs a goal with a measure that moves on
@@ -692,8 +695,8 @@ A phase's params may be a function of the view (`phase(task, v => ({...}), opts)
 the spot from `v.slayer?.key`, the melee skill from the levels (Attack to 99, then Strength, then Defence) and the protection prayer
 from the monster's attack style, with `stopOnTaskComplete` ending the run on the completion message and `until: v => v.slayer === null` behind it; a `requires` entry that tests the key against the supported list ends the
 plan on an assignment it has no phase for. Only lines said after the plan's first state count, so a plan started mid-task reads
-`v.slayer === undefined` and runs `slayer-master` with `mode: 'check'` (the gem) first. The promoted plans `slayer-vannaka` and
-`slayer-turael` (and `slayer-chaeldar`, which also wields the Dramen staff for Zanaris) build those phases (`lib/slayer/phases.ts`, `rules.ts`; design in `docs/slayer-design.md`) from one table of spots (`lib/slayer/spots.ts`: monster, area, bank, food, the Dusty key or
+`v.slayer === undefined` and runs `slayer-master` with `mode: 'check'` (the gem) first. The plan `slayer-chaeldar`
+is built of those phases (`lib/slayer/phases.ts`, `rules.ts`; design in `docs/slayer-design.md`) from one table of spots (`lib/slayer/spots.ts`: monster, area, bank, food, the Dusty key or
 quest a spot needs, a dungeon ladder the walker cannot plan into, which `Ladder` generalises with `down`/`up` locs, `footLevel` and `pastGate`; `carry` items the way in uses up, such as the Kalphite Lair's Rope and Shantay pass, withdrawn at the spot's bank); a task with no spot is replaced at Turael
 (`slayer-master` with `reroll`), which takes only a task that is not one of his own kinds. The Slayer Tower tasks need the holy barrier,
 which opens at Priest in Peril stage 61 (quest done is 60) while the client sees the tab green from 60: the plan talks to Drezel

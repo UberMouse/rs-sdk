@@ -1,6 +1,6 @@
 {
     "name": "slayer-cockatrice-bankcoins",
-    "purpose": "Mid-task Slayer save for cockatrice with 500 coins in the pack and 8000 in the bank (rest as slayer-cockatrice-task). Tests the coin withdrawal for the Mirror shield of slayer-vannaka.",
+    "purpose": "Mid-task Slayer save for cockatrice with 500 coins in the pack and 8000 in the bank (rest as slayer-cockatrice-task). Tests the coin withdrawal for the Mirror shield of slayer-chaeldar (give it Lost City and a Dramen staff: the save has neither).",
     "source": {
         "kind": "generated",
         "spec": {

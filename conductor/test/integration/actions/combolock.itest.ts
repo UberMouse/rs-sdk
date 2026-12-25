@@ -4,7 +4,7 @@ import { interactLoc } from '../../../actions/interact';
 import { LiveDriver } from '../../../core/drivers/live';
 import { interpret } from '../../../core/interpret';
 import { wait } from '../../../core/op';
-import { TICK_STALL_MS } from '../../../lib/engine';
+import { TICK_STALL_MS } from '../../../lib/engine/watch';
 import { itestTimeout, withFixtureBot } from '../harness';
 import { SINKS } from './live';
 

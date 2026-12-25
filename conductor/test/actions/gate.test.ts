@@ -30,13 +30,6 @@ describe('passGate', () => {
         expect(r.sends[0]).toMatchObject({ x: 2459, z: 3383, optionIndex: 1 });
     });
 
-    test('a bot already north of the gate sends nothing', async () => {
-        const w = south.player({ at: THROUGH });
-        const r = await runOp(states(w), ctx => passGate(ctx, GNOME_GATE));
-        expect(r.result).toEqual({ ok: true });
-        expect(r.sends).toEqual([]);
-    });
-
     test("Femi's first dialog: the busy choice is clicked, then the second Open passes", async () => {
         let opens = 0;
         let asked = false;
@@ -76,39 +69,6 @@ describe('passGate', () => {
         });
         expect(r.result).toEqual({ ok: true });
         expect(r.sends.map(s => s.type)).toEqual(['interactLoc']);
-    });
-
-    test('outward, a bot already south of the gate sends nothing', async () => {
-        const r = await runOp(states(south), ctx => passGate(ctx, GNOME_GATE, 'out'));
-        expect(r.result).toEqual({ ok: true });
-        expect(r.sends).toEqual([]);
-    });
-
-    test('outward, a gate that stays shut times out after `attempts` Open clicks', async () => {
-        const w = south.player({ at: NORTH });
-        const r = await runOp(states(w, 2 * (GATE_DIALOG_TICKS + 2)), ctx => passGate(ctx, GNOME_GATE, 'out', 2));
-        expect(r.result).toMatchObject({ ok: false, reason: 'timeout' });
-        expect(r.sends.filter(isOpen)).toHaveLength(2);
-    });
-
-    test('no gate in sight is no-loc', async () => {
-        const w = world().player({ at: SOUTH });
-        const r = await runOp(states(w), ctx => passGate(ctx, GNOME_GATE), { scan: () => [] });
-        expect(r.result).toMatchObject({ ok: false, reason: 'no-loc' });
-        expect(r.sends).toEqual([]);
-    });
-
-    test('a dialog without the busy choice is no-dialog', async () => {
-        const w = south.dialog({ options: ['Yes', 'No'] });
-        const r = await runOp(states(w), ctx => passGate(ctx, GNOME_GATE));
-        expect(r.result).toMatchObject({ ok: false, reason: 'no-dialog' });
-    });
-
-    test('a refused click is send-failed', async () => {
-        const r = await runOp(states(), ctx => passGate(ctx, GNOME_GATE), {
-            respond: () => ({ success: false, message: 'not connected' }),
-        });
-        expect(r.result).toMatchObject({ ok: false, reason: 'send-failed' });
     });
 });
 

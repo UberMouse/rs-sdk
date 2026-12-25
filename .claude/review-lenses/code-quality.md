@@ -42,6 +42,9 @@ belongs to the other lenses; this one judges the code as code.
   (a failure with its message, a decision), not once per loop iteration. No stray
   `console.log`. Temporary debug logging carries one greppable tag (e.g. `[dbg:woodcutting]`)
   so it can be found and removed, and doesn't ship in a committed task.
+- **Q8 Tests.** Each test is fast or guards a death, Iron Man status, lost items or a stop for good. Flag one that goes red only when somebody changes
+  their mind: a removed thing still gone, a pinned number, name, wording or order, the code's table written twice, a copy of what a sweep, types or lint
+  already catch. A rule of safety or of the game mode stays although it is a negative (user, 2026-12-25).
 
 ## Bands
 
@@ -51,5 +54,5 @@ belongs to the other lenses; this one judges the code as code.
 - **B** — a Q1 hole on SDK data that can be absent (not yet seen absent) or an optional passed-on method; a Q2 promise or
   timer leak with no observed effect; a Q5 comment that is now wrong; duplicated logic within
   the change whose copies can drift; Q7 per-loop log spam or debug logging left in.
-- **C** — Q3/Q4/Q6 clarity issues; Q5 trivial, narrating or over-long comments; magic numbers.
+- **C** — Q3/Q4/Q6 clarity issues; a Q8 test that should go; Q5 trivial, narrating or over-long comments; magic numbers.
 - **D** — style preferences the surrounding code doesn't follow either.

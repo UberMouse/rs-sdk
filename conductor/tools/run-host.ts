@@ -1,7 +1,7 @@
 // Runs a bot's gateway and supervisor (tools/supervise.ts) in a systemd unit of the user's own, apart from the shell and
 // from everything else on the machine, starts them again when they die, and tells a person when the run needs one.
 //
-//   bun conductor/tools/run-host.ts start <bot> [--route <r> | --script <file>] [--owner <agent>] [--thread <msg id>] [--notify <command>] [--looked] [-- <supervise.ts arguments>]
+//   bun conductor/tools/run-host.ts start <bot> [--route <r> | --script <file>] [--owner <agent>] [--thread <msg id>] [--notify <command>] [--looked] [--waive <file>] [-- <supervise.ts arguments>]
 //   bun conductor/tools/run-host.ts stop | status <bot>
 //
 // tools/bots.ts makes the accounts named UberBot<n> and lists them all.
@@ -13,6 +13,10 @@
 // gateway's port is bot.env's GATEWAY_URL. `--thread` is the Inbox thread the messages go to; `--notify` another command
 // to send them with: it is given the message as JSON on stdin and says by its exit code whether it took it. `--owner` is the agent of the
 // swarm that has the bot: the findings and, where neither of the other two is given, these messages go to it.
+//
+// On a public server `start` is refused while a local branch has a commit that changes a file the run loads and is neither in the hash
+// checked out nor waived in `--waive`'s file (tools/start-check.ts shows the list before). The waivers with their reasons go into
+// conductor/runs/<bot>/start-checks.ndjson and hold for this bot's later starts. The check's own starts of a run that died ask nothing.
 //
 // Two units: the scope `rs-run-<bot>` holds every process of the run (tools/run-host.sh is its first), and a timer
 // `rs-run-<bot>-check` runs `check` each minute, outside it: that sends the messages (lib/run-alarm.ts) and starts the
@@ -42,10 +46,11 @@ import { runsDir } from '../lib/run-dirs';
 import { botOf, nobodyTold, noRoom, otherOn, type Playing, runArgs } from '../lib/run-host';
 import { pidAlive, readCmdline, TASK_LOG } from '../lib/run-logs';
 import { errMessage, fail, parseCli, totalXp } from '../lib/util';
+import { decided, START_RECORDS, startCheck, type StartRecord } from './lib/start-check';
 import { claimWakeTarget, inbox, keepWakeTarget, ownSession, setWakeTarget, wake, wakeTarget } from './lib/wake';
 
 const usage =
-    'usage: bun conductor/tools/run-host.ts start|stop|status <bot>\n  start: [--route <r> | --script <file>] [--owner <agent>] [--thread <msg id>] [--notify <command>] [--looked] [-- <supervise.ts arguments>]';
+    'usage: bun conductor/tools/run-host.ts start|stop|status <bot>\n  start: [--route <r> | --script <file>] [--owner <agent>] [--thread <msg id>] [--notify <command>] [--looked] [--waive <file>] [-- <supervise.ts arguments>]';
 const { values: flags, positionals } = parseCli(
     {
         route: { type: 'string' },
@@ -54,6 +59,7 @@ const { values: flags, positionals } = parseCli(
         thread: { type: 'string' },
         notify: { type: 'string' },
         looked: { type: 'boolean' },
+        waive: { type: 'string' },
     },
     usage,
 );
@@ -282,6 +288,20 @@ function startTimer(host: Host): void {
     if (r.status !== 0) fail(`the check does not start, so nobody would be told: ${r.stderr.trim()}`);
 }
 
+/** What this start is to leave on record; null on a server of our own. Ends the program where the run lacks a commit nobody waived. */
+function checkedStart(args: readonly string[]): StartRecord | null {
+    if (isLocalServer(env.server)) return null;
+    try {
+        const waivers = flags.waive && readFileSync(flags.waive, 'utf8');
+        const kind = isScript(args) ? '--script' : '--route';
+        const decision = decided(startCheck(REPO_ROOT, kind, args[1]!, { waivers, dir }));
+        if (decision.refused !== null) fail(decision.refused, 2);
+        return decision.record;
+    } catch (e) {
+        fail(`not started, the start check fails: ${errMessage(e)}`, 2);
+    }
+}
+
 /** How long a supervisor may take to its first line, on a machine that is short of memory. */
 const SUPERVISOR_START_MS = 90_000;
 
@@ -336,6 +356,7 @@ async function start(): Promise<void> {
         console.log(
             'WARNING: this checkout is in a folder that is cleaned up: a run of days belongs in a clone elsewhere',
         );
+    const checked = checkedStart(host.args);
     const hello = `The run of ${bot} is being started. Messages about it come here`;
     // the unit gets nothing of this shell, its session neither: the supervisor reads whom to wake there
     const putBack = keepWakeTarget(dir);
@@ -355,6 +376,7 @@ async function start(): Promise<void> {
     }
     rmSync(file('host.stop'), { force: true });
     save('host.json', host);
+    if (checked) appendFileSync(file(START_RECORDS), `${JSON.stringify(checked)}\n`);
     // messages that never got out are still owed
     save('alarm.json', { ...freshAlarm(Date.now()), outbox: loadAlarm()?.outbox ?? [] });
     rmSync(ALARM_IN_MEMORY, { force: true });

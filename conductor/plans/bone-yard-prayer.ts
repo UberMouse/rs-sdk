@@ -152,6 +152,7 @@ const outcome = (r: { status: string; code?: string }): string[] => {
     return [r.code === NO_BONES || r.code === ATTACKED ? r.code : FAULT];
 };
 
+const goal = (v: PlanView) => v.level('Prayer') >= 99;
 const food = (v: PlanView) => v.inv(FOOD);
 /** Out of danger the least food will do. */
 const weakest = (v: PlanView): string => leastBite(v.state.inventory.filter(i => FOODS.includes(i.name)))!.name;
@@ -164,78 +165,73 @@ const noFood = (v: PlanView) => !wild(v) && v.bank(FOOD) !== undefined && food(v
 const fit = (v: PlanView) => v.hp.current >= TRIP_HP * v.hp.max;
 /** Nothing in the pack but what the trip is for: a death drops the rest. */
 const packClean = (v: PlanView) => v.state.inventory.every(i => [...FOODS, 'Bones', 'Big bones'].includes(i.name));
-/** The Bone Yard plan `name`, burying until `goal`. */
-export const boneYard = (name: string, goal: (v: PlanView) => boolean) =>
-    definePlan({
-        name,
-        healAtBank: true,
-        description:
-            'Prayer from the bones lying at the Wilderness Bone Yard (level 26-29), food from Edgeville; wears nothing and carries only food. ' +
-            `Skeletons there attack at any combat level: needs Hitpoints ${MIN_HITPOINTS}. A death ends the plan; start it again.`,
-        // optional: a bank short of it is the dead end `no-food`, which the route mends, where a need not met ends the plan under no name
-        bankNeeds: [{ item: FOOD, count: MIN_FOOD, label: 'food for the Bone Yard', optional: true }],
-        until: goal,
-        deadEnds: { crowded, 'no-food': noFood },
-        maxIdlePhases: MAX_LAPS,
-        noGain: {
-            ticks: NO_BONE_TICKS,
-            why: 'an account that cannot hunt the ghasts stays until the others leave some bones',
-        },
-        requires: {
-            [`Hitpoints ${MIN_HITPOINTS}+ (skeletons hunt every combat level)`]: v =>
-                v.level('Hitpoints') >= MIN_HITPOINTS,
-        },
-        rateSkill: 'Prayer',
-        phases: [
-            phase(wait, { ticks: WAIT_OUT_TICKS }, { name: 'wait-out', when: v => !goal(v) && waitsOut(v) }),
-            // consumers first: a lap while stocked and in health, or while already out there (the task leaves by itself when it must)
-            phase(
-                boneRoute,
-                { route: ROUTE, leaveTo: SOUTH },
-                {
-                    name: 'bones',
-                    when: v =>
-                        !goal(v) && !crowded(v) && (wild(v) || (stripped(v) && packClean(v) && stocked(v) && fit(v))),
-                    until: v => goal(v) || crowded(v),
-                    pace: () => YARD,
-                    counts: outcome,
-                    // The run has walked out, so go again. Not 'continue': no other phase applies to a bot stripped and fed, and the
-                    // plan would end there. The counts have this run in them.
-                    onFail: (r, v) =>
-                        (outcome(r).includes(ATTACKED) && v.count(ATTACKED) >= MAX_ATTACKS) ||
-                        (outcome(r).includes(FAULT) && v.count(FAULT) >= MAX_FAULTS)
-                            ? 'fail'
-                            : 'retry',
-                    maxFails: MAX_LAPS,
-                },
-            ),
-            // the task walks out by itself: for a restart out there, with the crowd on record
-            flee('walk-out', SOUTH, v => crowded(v) && wild(v), { onFail: 'retry', maxFails: 5 }, { wilderness: true }),
-            // A dead end (`deadEnds`): nothing below is begun.
-            phase(wait, { ticks: 1 }, { name: 'dead-end', when: v => crowded(v) && !wild(v) }),
-            // the ghast leg ends with what it wears and may have a pack of Herbs: banked first, to make room for the gear
-            bankAt(
-                'unload',
-                { ...EDGEVILLE, radius: 5 },
-                { keep: [...FOODS] },
-                v => !wild(v) && !stripped(v) && v.free < v.state.equipment.length,
-            ),
-            unequipAll('strip', v => !wild(v) && !stripped(v)),
-            bankAt(
-                'restock',
-                { ...EDGEVILLE, radius: 5 },
-                {
-                    keep: [...FOODS],
-                    take: [{ fill: FOOD, count: STOCK_FOOD }],
-                },
-                v => !wild(v) && !noFood(v) && (!stocked(v) || !packClean(v)),
-            ),
-            // beside the bank, which then fills the pack up again
-            phase(eat, v => ({ food: weakest(v), to: TRIP_HP }), {
-                name: 'eat-up',
-                when: v => !wild(v) && !noFood(v) && !fit(v) && food(v) > 0,
-            }),
-        ],
-    });
-
-export default boneYard('bone-yard-prayer', v => v.level('Prayer') >= 99);
+export default definePlan({
+    name: 'bone-yard-prayer',
+    healAtBank: true,
+    description:
+        'Prayer from the bones lying at the Wilderness Bone Yard (level 26-29), food from Edgeville; wears nothing and carries only food. ' +
+        `Skeletons there attack at any combat level: needs Hitpoints ${MIN_HITPOINTS}. A death ends the plan; start it again.`,
+    // optional: a bank short of it is the dead end `no-food`, which the route mends, where a need not met ends the plan under no name
+    bankNeeds: [{ item: FOOD, count: MIN_FOOD, label: 'food for the Bone Yard', optional: true }],
+    until: goal,
+    deadEnds: { crowded, 'no-food': noFood },
+    maxIdlePhases: MAX_LAPS,
+    noGain: {
+        ticks: NO_BONE_TICKS,
+        why: 'an account that cannot hunt the ghasts stays until the others leave some bones',
+    },
+    requires: {
+        [`Hitpoints ${MIN_HITPOINTS}+ (skeletons hunt every combat level)`]: v => v.level('Hitpoints') >= MIN_HITPOINTS,
+    },
+    rateSkill: 'Prayer',
+    phases: [
+        phase(wait, { ticks: WAIT_OUT_TICKS }, { name: 'wait-out', when: v => !goal(v) && waitsOut(v) }),
+        // consumers first: a lap while stocked and in health, or while already out there (the task leaves by itself when it must)
+        phase(
+            boneRoute,
+            { route: ROUTE, leaveTo: SOUTH },
+            {
+                name: 'bones',
+                when: v =>
+                    !goal(v) && !crowded(v) && (wild(v) || (stripped(v) && packClean(v) && stocked(v) && fit(v))),
+                until: v => goal(v) || crowded(v),
+                pace: () => YARD,
+                counts: outcome,
+                // The run has walked out, so go again. Not 'continue': no other phase applies to a bot stripped and fed, and the
+                // plan would end there. The counts have this run in them.
+                onFail: (r, v) =>
+                    (outcome(r).includes(ATTACKED) && v.count(ATTACKED) >= MAX_ATTACKS) ||
+                    (outcome(r).includes(FAULT) && v.count(FAULT) >= MAX_FAULTS)
+                        ? 'fail'
+                        : 'retry',
+                maxFails: MAX_LAPS,
+            },
+        ),
+        // the task walks out by itself: for a restart out there, with the crowd on record
+        flee('walk-out', SOUTH, v => crowded(v) && wild(v), { onFail: 'retry', maxFails: 5 }, { wilderness: true }),
+        // A dead end (`deadEnds`): nothing below is begun.
+        phase(wait, { ticks: 1 }, { name: 'dead-end', when: v => crowded(v) && !wild(v) }),
+        // the ghast leg ends with what it wears and may have a pack of Herbs: banked first, to make room for the gear
+        bankAt(
+            'unload',
+            { ...EDGEVILLE, radius: 5 },
+            { keep: [...FOODS] },
+            v => !wild(v) && !stripped(v) && v.free < v.state.equipment.length,
+        ),
+        unequipAll('strip', v => !wild(v) && !stripped(v)),
+        bankAt(
+            'restock',
+            { ...EDGEVILLE, radius: 5 },
+            {
+                keep: [...FOODS],
+                take: [{ fill: FOOD, count: STOCK_FOOD }],
+            },
+            v => !wild(v) && !noFood(v) && (!stocked(v) || !packClean(v)),
+        ),
+        // beside the bank, which then fills the pack up again
+        phase(eat, v => ({ food: weakest(v), to: TRIP_HP }), {
+            name: 'eat-up',
+            when: v => !wild(v) && !noFood(v) && !fit(v) && food(v) > 0,
+        }),
+    ],
+});

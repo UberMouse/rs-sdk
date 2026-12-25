@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { appendFileSync, cpSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { appendFileSync, cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { type LogEvent, type PhaseLog, type RunSummary, stampTime } from '../../../tools/plan-view/model';
+import { type LogEvent, type PhaseLog, type RunSummary } from '../../../tools/plan-view/model';
 import {
     type BotInfo,
     hostAllowed,
@@ -10,8 +10,8 @@ import {
     type SessionsReply,
     startServer,
 } from '../../../tools/plan-view/server';
-import { isTestBot, LOG_STALE_MS, processStartedAt, RunsStore, Tail } from '../../../tools/plan-view/store';
-import { FeedProbe, RsWorldProxy, type WorldInfo } from '../../../tools/plan-view/world';
+import { processStartedAt, RunsStore, Tail } from '../../../tools/plan-view/store';
+import { FeedProbe, RsWorldProxy } from '../../../tools/plan-view/world';
 
 const FIXTURE = join(import.meta.dir, '../../fixtures/plan-view/conductor2');
 const PLAN = '2026-10-11T00-21-22-727Z-plan-pottery-craft';
@@ -24,16 +24,9 @@ afterAll(() => rmSync(root, { recursive: true, force: true }));
 mkdirSync(dir, { recursive: true });
 cpSync(FIXTURE, dir, { recursive: true });
 
-const line = (e: Record<string, unknown>, t = Date.now()) => `${JSON.stringify({ t, ...e })}\n`;
-/**
- * Events are stamped with the real clock (the store judges a pid-less log's freshness by its file's
- * mtime, which is real too), unless `t` pins them: a log whose stamp the store compares with its
- * events' times (a phase log is the first stamped at or after its selection) must carry that time.
- */
-const writeLog = (file: string, events: Record<string, unknown>[], t?: number) =>
-    writeFileSync(join(dir, file), events.map(e => line(e, t)).join(''));
-/** The time of a fixture log's stamp. */
-const stamped = (file: string): number => stampTime(file)!;
+const line = (e: Record<string, unknown>) => `${JSON.stringify({ t: Date.now(), ...e })}\n`;
+const writeLog = (file: string, events: Record<string, unknown>[]) =>
+    writeFileSync(join(dir, file), events.map(e => line(e)).join(''));
 
 const START = {
     type: 'start',
@@ -77,17 +70,6 @@ describe('RunsStore', () => {
         expect(plans[0]!.runId).toBe('2026-10-11T02-00-00-000Z-plan-alive');
     });
 
-    test("a log without a pid counts as running while it, or its open phase's log, is fresh", () => {
-        const OLD = '2026-10-11T03-00-00-000Z-plan-old.ndjson';
-        const PHASE = '2026-10-11T03-00-00-010Z-woodcutting.ndjson';
-        writeLog(OLD, [START, SELECT], stamped(OLD));
-        writeLog(PHASE, [{ type: 'start', task: 'woodcutting', params: {} }], stamped(PHASE));
-        const p = store.run('conductor2', '2026-10-11T03-00-00-000Z-plan-old')!;
-        expect(p.run.state).toBe('running');
-        // Before phase-start, the open run's log is the first of its task stamped from its selection on.
-        expect(store.phaseFile(p.run, p.run.runs[0]!, dir)).toEndWith('2026-10-11T03-00-00-010Z-woodcutting.ndjson');
-    });
-
     test('reads the source copy and phase logs; refuses runIds that leave the runs directory', () => {
         const p = store.run('conductor2', PLAN)!;
         expect(store.source(p)).toContain('definePlan');
@@ -100,40 +82,6 @@ describe('RunsStore', () => {
 
 describe('RunsStore, task runs', () => {
     const store = new RunsStore([root]);
-    const OWN = '2026-10-11T02-30-00-000Z-woodcutting';
-    const STALE = '2026-10-11T02-40-00-000Z-mining';
-
-    test('lists a task run of its own beside the plans; never a phase of a plan', () => {
-        writeLog(`${OWN}.ndjson`, [
-            { type: 'source', pid: process.pid, session: 's3' },
-            { type: 'start', task: 'woodcutting', bot: 'conductor2', params: { tree: 'oak' }, stops: [] },
-        ]);
-        const runs = store.runs('conductor2');
-        expect(runs.find(r => r.runId === OWN)).toMatchObject({
-            kind: 'task',
-            name: 'woodcutting',
-            state: 'running',
-            session: 's3',
-        });
-        // The fixture plan's phases name it in their results; plan-old's open phase is named by its stamp.
-        expect(runs.filter(r => r.kind === 'task').map(r => r.runId)).toEqual([OWN]);
-        const own = store.run('conductor2', OWN)!;
-        expect(own.run.kind).toBe('task');
-        expect(store.source(own)).toBeNull();
-        expect(store.phaseFile(own.run, own.run.runs[0]!, dir)).toBe(join(dir, `${OWN}.ndjson`));
-    });
-
-    test('a task log without a pid runs while it or its recording is fresh, then counts as killed', () => {
-        writeLog(`${STALE}.ndjson`, [{ type: 'start', task: 'mining', params: {} }]);
-        expect(store.run('conductor2', STALE)?.run.state).toBe('running');
-        const old = (Date.now() - LOG_STALE_MS - 60_000) / 1000;
-        utimesSync(join(dir, `${STALE}.ndjson`), old, old);
-        expect(store.run('conductor2', STALE)?.run.state).toBe('killed');
-        writeFileSync(join(dir, `${STALE}.ticks.ndjson.gz`), '');
-        expect(store.run('conductor2', STALE)?.run.state).toBe('running');
-        rmSync(join(dir, `${STALE}.ticks.ndjson.gz`));
-        rmSync(join(dir, `${STALE}.ndjson`));
-    });
 
     test('a phase log that names its plan is no run of its own, even before the plan log does', () => {
         const phase = '2026-10-11T02-50-00-000Z-fishing';
@@ -143,12 +91,6 @@ describe('RunsStore, task runs', () => {
         ]);
         expect(store.runs('conductor2').some(r => r.runId === phase)).toBe(false);
         rmSync(join(dir, `${phase}.ndjson`));
-    });
-
-    test('integration test bots are told apart by name', () => {
-        expect(isTestBot('it0cisrg5cxd')).toBe(true);
-        expect(isTestBot('conductor2')).toBe(false);
-        expect(isTestBot('itsy')).toBe(false);
     });
 });
 
@@ -163,37 +105,6 @@ describe('RunsStore, what changes under it', () => {
         expect(new RunsStore([root]).run('conductor2', old)?.run.state).toBe('killed');
         const started = processStartedAt(process.pid);
         if (started !== null) expect(Math.abs(started - (Date.now() - performance.now()))).toBeLessThan(10_000);
-    });
-
-    test('forgets the folds of logs that are gone, and skips a bot directory that vanished', () => {
-        const store = new RunsStore([root]);
-        const id = '2026-10-11T05-00-00-000Z-plan-gone';
-        writeLog(`${id}.ndjson`, [START]);
-        store.runs('conductor2');
-        const cache = (store as unknown as { cache: Map<string, unknown> }).cache;
-        expect(cache.has(join(dir, `${id}.ndjson`))).toBe(true);
-        rmSync(join(dir, `${id}.ndjson`));
-        store.runs('conductor2');
-        expect(cache.has(join(dir, `${id}.ndjson`))).toBe(false);
-
-        const other = join(root, 'conductor/runs/brief');
-        mkdirSync(other, { recursive: true });
-        writeFileSync(join(other, '2026-10-11T06-00-00-000Z-plan-x.ndjson'), line(START));
-        expect(store.botDirs().has('brief')).toBe(true);
-        rmSync(other, { recursive: true });
-        expect(store.runs('brief')).toEqual([]);
-    });
-
-    test("owners names the conductor sessions in the roots' durable state", () => {
-        const store = new RunsStore([root]);
-        expect(store.owners()).toEqual([]);
-        mkdirSync(join(root, '.durable-state'), { recursive: true });
-        writeFileSync(
-            join(root, '.durable-state/state.json'),
-            JSON.stringify({ sessionId: 's1', bot: 'conductor2', goal: 'g' }),
-        );
-        expect(store.owners()).toEqual([{ session: 's1', root, bot: 'conductor2', goal: 'g' }]);
-        rmSync(join(root, '.durable-state'), { recursive: true });
     });
 });
 
@@ -280,68 +191,11 @@ describe('server', () => {
         }
     });
 
-    test('serves the page and its chunks cross-origin isolated, for the world panel', async () => {
-        const page = await fetch(srv.url);
-        expect(page.headers.get('cross-origin-opener-policy')).toBe('same-origin');
-        expect(page.headers.get('cross-origin-embedder-policy')).toBe('require-corp');
-        const html = await page.text();
-        expect(html).toContain('id="world-frame"');
-        const chunks = [...html.matchAll(/(?:src|href)="(\.?\/[^"]+\.(?:js|css))"/g)].map(m => m[1]!);
-        expect(chunks.length).toBeGreaterThan(0);
-        for (const c of chunks) {
-            const res = await fetch(new URL(c, srv.url));
-            expect(res.status).toBe(200);
-            expect(res.headers.get('cross-origin-embedder-policy')).toBe('require-corp');
-        }
-    });
-
-    test("world names the bot's feed and whether it is on; rs-world is served beside the page", async () => {
-        mkdirSync(join(root, 'bots/conductor2'), { recursive: true });
-        writeFileSync(join(root, 'bots/conductor2/bot.env'), 'BOT_USERNAME=conductor2\nPASSWORD=pw\n');
-        const w = await get<WorldInfo>('/api/world?bot=conductor2');
-        expect(w).toMatchObject({ follow: 'conductor2', feed: 'ws://localhost:8888/worldfeed', status: 'off' });
-        expect(w.message).toContain('WORLD_FEED=true');
-        await get('/api/world?bot=nobody', 404);
-        await get('/api/world', 400);
-        // it has played no leg of the route
-        expect(await get<unknown>('/api/splits?bot=conductor2')).toBeNull();
-        await get('/api/splits', 400);
-        const rw = await fetch(new URL('/rs-world/', srv.url));
-        expect(await rw.text()).toBe('<html>rs-world</html>');
-        expect(rw.headers.get('cross-origin-embedder-policy')).toBe('require-corp');
-        expect((await fetch(new URL('/rs-world/nope.js', srv.url))).status).toBe(404);
-    });
-
-    test("item icons come from the bot's engine, kept once fetched, served cross-origin isolated", async () => {
-        mkdirSync(join(root, 'bots/conductor2'), { recursive: true });
-        writeFileSync(join(root, 'bots/conductor2/bot.env'), 'BOT_USERNAME=conductor2\nPASSWORD=pw\n');
-        for (let n = 0; n < 2; n++) {
-            const res = await fetch(new URL('/api/item-icon?bot=conductor2&id=995&count=1000', srv.url));
-            expect(res.status).toBe(200);
-            expect(res.headers.get('content-type')).toBe('image/png');
-            expect(res.headers.get('cross-origin-resource-policy')).toBe('same-origin');
-        }
-        expect(iconFetches).toEqual(['http://localhost:8888/sprite/item/995-1000.png']);
-        await fetch(new URL('/api/item-icon?bot=conductor2&id=1277', srv.url));
-        expect(iconFetches.at(-1)).toBe('http://localhost:8888/sprite/item/1277.png');
-        // A miss is answered, and asked again next time.
-        await get('/api/item-icon?bot=conductor2&id=404', 502);
-        await get('/api/item-icon?bot=conductor2&id=404', 502);
-        expect(iconFetches.filter(u => u.endsWith('/404.png'))).toHaveLength(2);
-        await get('/api/item-icon?bot=conductor2&id=-1', 400);
-        await get('/api/item-icon?bot=conductor2&id=1&count=0', 400);
-        await get('/api/item-icon?bot=nobody&id=1', 404);
-        // A bot on a server that isn't ours: the icon is the local engine's, that server is not asked.
-        writeFileSync(
-            join(root, 'bots/conductor2/bot.env'),
-            'BOT_USERNAME=conductor2\nPASSWORD=pw\nSERVER=rs.example\n',
-        );
-        await fetch(new URL('/api/item-icon?bot=conductor2&id=1351', srv.url));
-        expect(iconFetches.at(-1)).toBe('http://localhost:8888/sprite/item/1351.png');
-        expect(iconFetches.some(u => u.includes('rs.example'))).toBe(false);
-    });
-
     test('the live stream follows the newest plan, then its events and its open phase', async () => {
+        writeLog('2026-10-11T03-00-00-000Z-plan-old.ndjson', [
+            { type: 'source', file: 'x', copy: 'y', pid: process.pid, session: 's1' },
+            START,
+        ]);
         const ctl = new AbortController();
         const res = await fetch(new URL('/api/live?bot=conductor2', srv.url), { signal: ctl.signal });
         const events = sse(res);

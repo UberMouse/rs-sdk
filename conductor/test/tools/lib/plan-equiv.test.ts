@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { Recorder } from '../../../core/drivers/recording';
@@ -101,10 +101,6 @@ describe('a plan against its version at a commit', () => {
         expect((await changed('conductor/plans/lib/kit.ts', 'NEEDED = 3', 'NEEDED = 4')).said).toEqual(WHEN);
     });
 
-    test('an item changed in a shared file is one', async () => {
-        expect((await changed('conductor/lib/items.ts', 'Bronze axe', 'Rune axe')).said).toEqual(WHEN);
-    });
-
     test('a changed view is one', async () => {
         const { said } = await changed('conductor/lib/plan/view.ts', '({ state,', '({ state: { inventory: [] },');
         expect(said).toEqual(WHEN);
@@ -125,16 +121,4 @@ test('the copy of a commit is made once and holds the commit, not the working tr
     expect(readFileSync(join(tree, 'conductor/lib/items.ts'), 'utf8')).toBe(FILES['conductor/lib/items.ts']!);
     expect(treeOf(repo, sha, trees)).toBe(tree);
     expect(commitOf(repo, 'no-such-ref')).toBeUndefined();
-});
-
-test('making a copy drops the ones left unused', () => {
-    const [cache, long] = [
-        mkdtempSync(join(tmpdir(), 'plan-equiv-cache-')),
-        new Date(Date.now() - 5 * 24 * 3600 * 1000),
-    ];
-    for (const name of ['old', 'new']) mkdirSync(join(cache, name));
-    utimesSync(join(cache, 'old'), long, long);
-    const sha = commitOf(made, 'HEAD')!;
-    treeOf(made, sha, cache);
-    expect(readdirSync(cache).sort()).toEqual([sha, 'new'].sort());
 });

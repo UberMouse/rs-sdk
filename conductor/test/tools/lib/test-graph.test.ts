@@ -10,17 +10,12 @@ const reached = (sources: Record<string, string>, ...changed: string[]): string[
 };
 
 describe('resolveImport', () => {
-    const files = new Set(['conductor/lib/a.ts', 'conductor/lib/b/index.ts', 'server/webclient/src/io/P.ts', 'x.json']);
+    const files = new Set(['conductor/lib/a.ts', 'server/webclient/src/io/P.ts']);
     test.each([
-        ['conductor/lib/z.ts', './a', 'conductor/lib/a.ts'],
-        ['conductor/lib/z.ts', './a.js', 'conductor/lib/a.ts'],
-        ['conductor/lib/z.ts', './b', 'conductor/lib/b/index.ts'],
         ['conductor/plans/z.ts', '@conductor/lib/a', 'conductor/lib/a.ts'],
         ['server/webclient/src/z.ts', '#/io/P.js', 'server/webclient/src/io/P.ts'],
-        ['conductor/z.ts', '../x.json', 'x.json'],
-        ['conductor/z.ts', 'bun:test', null],
-        ['conductor/z.ts', './gone', undefined],
-    ])('%s: %s', (from, spec, found) => expect(resolveImport(files, from, spec)).toBe(found as string));
+        ['conductor/lib/z.ts', './a.js', 'conductor/lib/a.ts'],
+    ])('%s: %s', (from, spec, found) => expect(resolveImport(files, from, spec)).toBe(found));
 });
 
 describe('namedPaths', () => {
@@ -38,12 +33,6 @@ describe('namedPaths', () => {
     });
     test('the pieces of a join make one path', () => {
         expect(named("const C = join(ROOT, 'server', 'content');")).toContain('server/content/');
-    });
-    test('a bare name counts only where the disk is read, a top folder and a comment never', () => {
-        expect(named("const word = 'fixtures';")).toEqual([]);
-        expect(named("readdirSync('wiki')")).toEqual([]);
-        expect(named("// readFileSync('wiki/npcs')")).toEqual([]);
-        expect(named("import x from 'wiki/npcs';")).toEqual([]);
     });
 });
 

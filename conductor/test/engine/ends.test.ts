@@ -4,7 +4,7 @@ import { z } from 'zod/v4';
 import { TimelineDriver } from '../../core/drivers/timeline';
 import { TickStall } from '../../core/interpret';
 import { type Op, send, ticks, wait } from '../../core/op';
-import { SETTLE_TICKS } from '../../lib/engine';
+import { SETTLE_TICKS } from '../../lib/engine/finish';
 import { defineTask, type Outcome } from '../../lib/task';
 import { TICK_MS } from '../../lib/util';
 import { act } from '../core/fixtures';

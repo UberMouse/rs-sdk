@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { REPO_ROOT } from '../../../lib/env';
 import {
-    addSteps,
     type CheckRecord,
     chooseBase,
     emptyRecord,
@@ -19,6 +21,7 @@ import {
     readSuites,
     readTestRun,
     recordText,
+    RULES,
     type StepResult,
     testsOf,
     verdictOf,
@@ -47,11 +50,17 @@ describe('planCheck', () => {
         expect(plan(['conductor/lib/a.ts'], { graph: reaching(T.route) }).tests.routes).toEqual([T.route]);
         expect(plan(['conductor/lib/a.ts'], { fullRoutes: true }).tests.routes).toEqual([T.route]);
     });
+    test('the rules run once any source changed, whatever reaches them', () => {
+        const rules = plan(['conductor/lib/a.ts'], { files: new Set([...files, ...RULES]) });
+        expect(
+            testsOf(rules)
+                .filter(t => RULES.includes(t))
+                .toSorted(),
+        ).toEqual([...RULES]);
+        expect(testsOf(plan([T.task], { files: new Set([...files, ...RULES]) }))).toEqual([]);
+    });
     test('a change to a test alone runs what it reaches', () => {
         expect(testsOf(plan([T.task], { graph: reaching(T.task) }))).toEqual([T.task]);
-    });
-    test('docs no test reads run nothing, not even what always reaches', () => {
-        expect(isEmpty(plan(['learnings/x.md', 'conductor/docs/y.md'], { graph: reaching(T.lib) }))).toBe(true);
     });
     test('a page a test reads runs that test only', () => {
         const p = plan(['wiki/npcs/Rat.md'], { graph: reaching(T.plan) });
@@ -62,25 +71,25 @@ describe('planCheck', () => {
         for (const f of ['bun.lock', 'conductor/tsconfig.json'])
             expect(testsOf(plan([f])).sort()).toEqual(Object.values(T).sort());
     });
+    test('with nothing known of the base every test runs, as no failure may hide behind it', () => {
+        expect(testsOf(plan([], { whole: true })).sort()).toEqual(Object.values(T).sort());
+    });
     test('what failed on the base runs again', () => {
         expect(testsOf(plan([], { carried: [T.route] }))).toEqual([T.route]);
         expect(plan(['wiki/skills/x.md'], { carriedCode: ['types'] }).code).toEqual(['types']);
-    });
-    test('changed code no test reaches, and a test file that is gone, are noted', () => {
-        const input = { files: new Set([...files, 'server/engine/src/a.ts']) };
-        const notes = plan(['server/engine/src/a.ts', 'conductor/test/lib/gone.test.ts'], input).notes;
-        expect(notes[0]).toContain('server/engine/src/a.ts');
-        expect(notes[1]).toContain('gone.test.ts');
-    });
-    test('lint settings bring types and lint; an unknown base brings every test', () => {
-        expect(plan(['.oxlintrc.json']).code).toEqual(['types', 'lint']);
-        expect(testsOf(plan([], { whole: true }))).toHaveLength(Object.values(T).length);
     });
 });
 
 test('planFiles: the test files named and the tests that import a file named', () => {
     const graph = { imported: (t: string) => (t === T.lib ? ['conductor/lib/a.ts'] : []) };
     expect(testsOf(planFiles(files, ['conductor/lib/a.ts', T.plan], graph)).sort()).toEqual([T.lib, T.plan].sort());
+    const all = new Set([...files, ...RULES]);
+    expect(testsOf(planFiles(all, [T.plan], graph))).toEqual([T.plan]);
+    expect(testsOf(planFiles(all, [T.plan], graph, true))).toEqual([...RULES, T.plan].toSorted());
+});
+test('every rule is a test file of this repository, in order', () => {
+    expect(RULES.filter(f => !existsSync(join(REPO_ROOT, f)))).toEqual([]);
+    expect([...RULES].toSorted()).toEqual([...RULES]);
 });
 
 describe('readTestRun', () => {
@@ -129,26 +138,8 @@ Ran 6 tests across 3 files. [48.00ms]
             },
         ]);
     });
-    test('a difference stands in for the two values', () => {
-        const diff =
-            'x.test.ts:\nerror: expect(received).toEqual(expected)\n\n  [\n+   "a",\n  ]\n\n- Expected  - 0\n+ Received  + 1\n(fail) t\n';
-        expect(readTestRun(diff).failures[0]!.error).toBe('error: expect(received).toEqual(expected) | +   "a",');
-    });
     test('a process that died in the middle is not finished', () => {
         expect(readTestRun(output.slice(0, 200)).finished).toBe(false);
-    });
-
-    test('a test over its time limit is told as that: bun prints it after the name', () => {
-        const late = 'x.test.ts:\n(fail) slow one [25426.48ms]\n  ^ this test timed out after 20000ms.\n(fail) next\n';
-        expect(readTestRun(late).failures.map(f => f.error)).toEqual([
-            'this test timed out after 20000ms',
-            'no message',
-        ]);
-    });
-    test('file names of a run in another folder', () => {
-        expect(readTestRun('src/l.test.ts:\nerror: x\n(fail) a\n', 'server/webclient').failures[0]!.file).toBe(
-            'server/webclient/src/l.test.ts',
-        );
     });
 });
 
@@ -289,9 +280,5 @@ describe('records', () => {
             checked: false,
             grounded: false,
         });
-    });
-    test('steps run in parts add up, and a death is forgotten once its files ran', () => {
-        expect(addSteps([step(8, 1)], [step(3)])).toEqual([{ ...step(11), seconds: 4 }]);
-        expect(addSteps([step(8, 1, T.task)], [step(3)])[0]!.fail).toBe(1);
     });
 });

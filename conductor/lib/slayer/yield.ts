@@ -85,10 +85,6 @@ const KILL_XP: Readonly<Record<string, number>> = {
     turoth: 770,
     bloodveld: 1200,
     'infernal mages': 600,
-    'hill giants': 350,
-    'ice giants': 700,
-    'ice warriors': 590,
-    'moss giant': 600,
     spiders: 350,
     bears: 250,
 };

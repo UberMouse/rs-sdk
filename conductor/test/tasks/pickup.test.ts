@@ -142,6 +142,70 @@ describe('pickup: picking up', () => {
         expect(grown.sends).toEqual([]);
     });
 
+    describe('in the Wilderness beside another player', () => {
+        const at = { x: 3088, z: 9941 };
+        const PIECE = { id: 781, origin: 'own' } as const;
+        const own = { item: 'Crest part', id: 781, own: true, count: 1 } as const;
+        const TAKES = ['take Crest part'];
+        const den = world()
+            .player({ at: { x: 3088, z: 9940, level: 0 }, hp: 40, maxHp: 60 })
+            .inv('Lobster', 5, { id: 379 })
+            .otherPlayer('Bob');
+        const lying = den.ground('Crest part', at.x, at.z, 1, PIECE);
+        const got = den.inv('Crest part', 1, { id: 781 });
+        const run = (timeline: BotWorldState[], items: readonly object[] = [own]) =>
+            simulate(pickup, {
+                params: { area: { ...at, radius: 5 }, items, maxWaitTicks: 25, wilderness: true } as never,
+                timeline,
+            });
+
+        const his = (w: World) => w.ground('Crest part', at.x, at.z, 1, { id: 780, origin: 'revealed' });
+
+        test('takes what was laid for the bot alone', async () => {
+            const r = await run(lying.series(20, (w, i) => (i >= 4 ? got.tick(i) : w)));
+            expect([r.result.status, r.sends]).toEqual(['done', TAKES]);
+        });
+
+        test('leaves it once it is no longer the own one, look by look', async () => {
+            for (const origin of ['revealed', 'public', 'unseen'] as const) {
+                const open = den.ground('Crest part', at.x, at.z, 1, { ...PIECE, origin });
+                const r = await run(open.series(60));
+                expect([origin, r.result.code, r.sends]).toEqual([origin, 'players-near', []]);
+            }
+            const later = await run(den.series(60, (w, i) => (i < 6 ? w : i < 14 ? lying.tick(i) : got.tick(i))));
+            expect([later.result.status, later.sends]).toEqual(['done', TAKES]);
+        });
+
+        test('one entry without `own` keeps the old rule for the whole run', async () => {
+            const r = await run(lying.series(60), [own, { item: 'Knife', count: 1 }]);
+            expect([r.result.code, r.sends]).toEqual(['players-near', []]);
+        });
+
+        test('a player fighting, or HP falling beside one, still ends it', async () => {
+            const fights = lying.series(20).map(s => ({
+                ...s,
+                nearbyPlayers: s.nearbyPlayers.map(o => ({ ...o, combatTargetType: 'player' as const })),
+            }));
+            const r = await run(fights);
+            expect([r.result.code, r.sends]).toEqual(['attacked', []]);
+            const hurt = await run(den.series(30, (w, i) => (i < 3 ? w : lying.player({ hp: 36 }).tick(i))));
+            expect([hurt.result.code, hurt.sends]).toEqual(['attacked', []]);
+        });
+
+        test("another player's Crest part on the same tile is left", async () => {
+            // of the same id a take gets the oldest: neither is touched, as the client marks both
+            for (const origin of ['own', 'revealed'] as const) {
+                const two = lying.ground('Crest part', at.x, at.z, 1, { id: 781, origin });
+                const r = await run(two.series(60));
+                expect([r.result.code, r.sends]).toEqual(['players-near', []]);
+            }
+            const r = await run(his(lying).series(20, (w, i) => (i >= 4 ? his(got).tick(i) : w)));
+            expect(r.result.status).toBe('done');
+            const took = r.commands.flatMap(c => (c.type === 'send' && 'itemId' in c.action ? [c.action.itemId] : []));
+            expect(took).toEqual([781]);
+        });
+    });
+
     test('with `id` takes that kind of a name others share, whatever of the name is held', async () => {
         const items = [{ item: 'Bones', id: 281, own: true, count: 1 }] as const;
         const lying = inside

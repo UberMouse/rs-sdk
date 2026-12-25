@@ -552,6 +552,21 @@ export const leanSweep = () =>
                           : expect.stringMatching(/^plan needs \d+ Coins for Aubury's runes/),
                 ]);
         });
+        test('a crest piece that cannot be had three times is left, and the run ends outside', () => {
+            const none: PaperQuest<Bits> = {
+                ...quest,
+                acts: {
+                    ...quest.acts,
+                    piece: () => {
+                        throw new Error('other players stayed in view');
+                    },
+                },
+            };
+            const { stuck: why, path, end } = play(none, fresh());
+            expect(why).toBeDefined();
+            expect(path.filter(p => p === 'piece')).toHaveLength(3);
+            expect(end.at[1]).toBeLessThan(OVER_MINE);
+        });
         test('a player who attacks at the gate ends the wait there, and the next step leads out', () => {
             const { world: waits } = plain.states.findLast(x => x.phase === 'den-gate')!;
             const v = viewAt(quest, waits);

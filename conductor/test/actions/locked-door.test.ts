@@ -1,7 +1,6 @@
 // The locked doors (skill_thieving/scripts/doors/locked_door.rs2): a pick is sent again until it opens, up to the
 // attempts its odds call for, with the odds the world index carries from locked_door.dbrow.
 import { describe, expect, test } from 'bun:test';
-import { readFileSync } from 'node:fs';
 import { OP_ALONE } from '../../actions/context';
 import { statRandomChance } from '../../../wiki/world/roll';
 import { cross, lockAttemptCap } from '../../actions/cross';
@@ -15,11 +14,6 @@ import { WORLD } from '../../lib/world-index';
 import { walking } from '../react';
 import { world } from '../world';
 import { returned } from './harness';
-
-const DBROW = new URL(
-    '../../../server/content/scripts/skill_thieving/configs/doors/locked_door.dbrow',
-    import.meta.url,
-);
 const STAND = { level: 1, x: 2572, z: 3288 };
 const THROUGH = { level: 1, x: 2572, z: 3287 };
 const DOOR = 'loc_2555';
@@ -115,24 +109,6 @@ const picks = (w: ReturnType<typeof way>) =>
     (w?.hops ?? []).flatMap(h => (h.kind === 'cross' && h.move.at.x === STAND.x ? [h.move] : []));
 
 describe('the locked doors of the world index', () => {
-    test("each pick row has its dbrow's roll", () => {
-        const rows = readFileSync(DBROW, 'utf8').split(/^\[/m).filter(Boolean);
-        expect(rows).toHaveLength(10);
-        for (const text of rows) {
-            const value = (key: string) => new RegExp(`^data=${key},(.+)$`, 'm').exec(text)?.[1];
-            const bounds = (key: string) => {
-                const [low, high] = value(key)?.split(',').map(Number) ?? [];
-                return low === undefined ? undefined : { low, high };
-            };
-            const gates = WORLD.gates.filter(g => g.trigger === `oploc2,${value('loc')}`);
-            expect(gates.length).toBeGreaterThan(0);
-            for (const g of gates) {
-                expect({ low: g.roll?.low, high: g.roll?.high }).toEqual(bounds('door_successchance')!);
-                expect(g.roll?.trap).toEqual(bounds('trap_successchance') as never);
-            }
-        }
-    });
-
     test('the walk picks it from the locked side with the level, rolled', () => {
         expect(picks(way(STAND, THROUGH, 99))).toMatchObject([{ roll: { stat: 'thieving' } }]);
     });
@@ -145,10 +121,6 @@ describe('the locked doors of the world index', () => {
         expect(picks(way(STAND, THROUGH, 61, 40))).toEqual([]);
         // At 99 the trap roll cannot fail.
         expect(picks(way(STAND, THROUGH, 99, 40))).toHaveLength(1);
-    });
-
-    test('the free side is not rolled', () => {
-        expect(picks(way(THROUGH, STAND, 1)).map(m => m.roll)).toEqual([undefined]);
     });
 });
 

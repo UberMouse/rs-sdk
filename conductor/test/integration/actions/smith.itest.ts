@@ -7,7 +7,7 @@ import { SMELT_OPTION, smelt, smith } from '../../../actions/smith';
 import { LiveDriver } from '../../../core/drivers/live';
 import { type Guard, interpret } from '../../../core/interpret';
 import { dialogGuard, interfaceGuard } from '../../../lib/interrupts';
-import { TICK_STALL_MS } from '../../../lib/engine';
+import { TICK_STALL_MS } from '../../../lib/engine/watch';
 import { countItems, findSkill } from '../../../lib/util';
 import { itestTimeout, withFixtureBot } from '../harness';
 import { guardOn, runLive, SINKS } from './live';

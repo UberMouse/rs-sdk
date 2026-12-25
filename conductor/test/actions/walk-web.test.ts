@@ -2,9 +2,8 @@ import { describe, expect, test } from 'bun:test';
 import { OP_ALONE } from '../../actions/context';
 import type { BotAction, BotWorldState } from '../../../sdk/types';
 import { collisionPaths, withDoorStops } from '../../actions/paths';
-import { DOOR_OPEN_TICKS, WEB_SLASH_ATTEMPTS, walkTo } from '../../actions/walk';
+import { WEB_SLASH_ATTEMPTS, walkTo } from '../../actions/walk';
 import { type Effect, TimelineDriver } from '../../core/drivers/timeline';
-import { interpret } from '../../core/interpret';
 import { door, fakePaths } from '../paths';
 import { walking } from '../react';
 import { world } from '../world';
@@ -115,38 +114,6 @@ describe('walkTo: slashable webs', () => {
         );
     });
 
-    test('a slash the server says it cannot reach is out of reach, not retried as a failed cut', async () => {
-        const w = await walk(slashAnswers('cant-reach', 'cut'));
-        expect(w.result.ok).toBe(true);
-        expect(w.logs).toContain('walk: door at (3210, 3205) out of reach (attempt 1/3)');
-    });
-
-    test('a slash that nothing answers waits DOOR_OPEN_TICKS, then counts as out of reach', async () => {
-        const w = await walk(slashAnswers('ignore'));
-        expect(w.result.ok).toBe(false);
-        expect(w.logs).toContain('walk: door at (3210, 3205) out of reach (attempt 1/3)');
-        expect(w.driver.state().tick).toBeGreaterThanOrEqual(DOOR_OPEN_TICKS);
-    });
-
-    test('an unarmed stuck-fallback beside a web ends no-blade, not stuck or dead-end', async () => {
-        const short = { x: 3210, z: 3202 };
-        const partial = fakePaths(
-            () => ({
-                success: true,
-                reachedDestination: false,
-                waypoints: [{ ...short, level: 0 }],
-            }),
-            [WEB],
-        );
-        const driver = new TimelineDriver(webWorld(), { react: walking(slashAnswers('blade'), blocked) });
-        const ctx = { ...OP_ALONE, state: () => driver.state(), pathfinder: partial };
-        const result = await returned(walkTo(ctx, DEST.x, DEST.z, 0), driver);
-        expect(result.ok).toBe(false);
-        if (result.ok) return;
-        expect(result.reason).toBe('no-blade');
-        expect(result.message).toContain('(3210, 3205)');
-    });
-
     test('a route crossing a Wilderness web from outside to outside is no-path, and nothing is slashed', async () => {
         const wildWeb = door(3147, 3727);
         const from = { x: 3147, z: 3500 };
@@ -177,21 +144,6 @@ describe('walkTo: slashable webs', () => {
         const sends = driver.commands.flatMap(c => (c.type === 'send' ? [c.action.reason] : []));
         expect(sends).not.toContain('Slash Web');
     });
-
-    test('a web already slashed is walked through with no Slash sent', async () => {
-        const driver = new TimelineDriver(
-            world().player({ at: START }).loc('Slashed web', WEB.x, WEB.z, { id: SLASHED_ID, options: [] }).series(1),
-            { react: walking(() => undefined, blocked) },
-        );
-        const run = await interpret(
-            walkTo({ ...OP_ALONE, state: () => driver.state(), pathfinder: route }, DEST.x, DEST.z, 0),
-            {
-                driver,
-            },
-        );
-        expect(run.kind === 'returned' && run.value.ok).toBe(true);
-        expect(driver.commands.flatMap(c => (c.type === 'send' ? [c.action.reason] : []))).not.toContain('Slash Web');
-    });
 });
 
 const at = (x: number, z: number) => ({ x, z, level: 0 });
@@ -206,27 +158,6 @@ describe('withDoorStops', () => {
             at(3210, 9894),
         ]);
     });
-
-    test('a web at the end of a run gets the waypoint before it', () => {
-        expect(withDoorStops([at(3210, 9902), at(3210, 9898)])).toEqual([
-            at(3210, 9902),
-            at(3210, 9899),
-            at(3210, 9898),
-        ]);
-    });
-
-    test('a web right after a waypoint needs no extra stop before it', () => {
-        expect(withDoorStops([at(3210, 9899), at(3210, 9890)])).toEqual([
-            at(3210, 9899),
-            at(3210, 9898),
-            at(3210, 9890),
-        ]);
-    });
-
-    test('a route that misses every web is unchanged', () => {
-        const missing = [at(3200, 9890), at(3205, 9895), at(3205, 9899)];
-        expect(withDoorStops(missing)).toEqual(missing);
-    });
 });
 
 describe('withDoorStops over the SDK door index', () => {
@@ -239,10 +170,5 @@ describe('withDoorStops over the SDK door index', () => {
         expect(stops).toContain(3470);
         // The walk opens the door when a waypoint is beside it.
         expect(collisionPaths.doorsAlong(r.waypoints).some(d => d.x === 3213 && d.z === 3470)).toBe(true);
-    });
-
-    test('a route that crosses no door is unchanged', () => {
-        const run = [at(3213, 3438), at(3213, 3456)];
-        expect(withDoorStops(run)).toEqual(run);
     });
 });

@@ -3,7 +3,6 @@
 //                          no phase for Ranged 45-49: the Shortbow tier was missing). Decided by evaluating the real `when`s over
 //                          synthetic states, the same ones the plan-equiv oracle builds from the plan source's literals, with the
 //                          skill's level set to each level a threshold in the source can flip at.
-//   coverage-slayer-kind   a Slayer plan whose master can assign a kind it has no spot for and no reroll for (Monkeys, Bronze Dragons).
 //   coverage-minutes-stop  a budget written as a `minutes:` stop in the plan's text: `ticks:` is the rule.
 // All warn (a heuristic: a state the search never reached reads as a gap).
 import type { BotWorldState } from '../../sdk/types';
@@ -13,7 +12,6 @@ import { generateCases, poolOf, type Case, type CorpusState } from './plan-equiv
 import { planLiterals, predicateLiterals, seededRng } from './plan-literals';
 import { type PlanDef, staticParams } from './plan';
 import { planView } from './plan/view';
-import { slayerSpecOf, unhandledKinds } from './slayer/coverage';
 
 /** Skill names as the game state spells them (Runecrafting is the SDK's name for the engine's runecraft). */
 const SKILL_NAMES = [...SKILLS.map(s => s[0]!.toUpperCase() + s.slice(1)), 'Runecrafting'];
@@ -288,17 +286,6 @@ function findLevelGaps(def: PlanDef, source: string): string[] {
     });
 }
 
-function slayerKindWarnings(def: PlanDef): string[] {
-    const spec = slayerSpecOf(def.phases);
-    if (!spec) return [];
-    const kinds = unhandledKinds(spec);
-    return kinds.length
-        ? [
-              `coverage-slayer-kind: ${spec.master} assigns ${kinds.join(', ')} and the plan has no spot for ${kinds.length > 1 ? 'them' : 'it'}${spec.reroll ? ' and Turael will not take it back' : ' and does not reroll'}: add a spot or skip it`,
-          ]
-        : [];
-}
-
 const MINUTES_STOP = /\bminutes:\s*\d+/g;
 
 function minutesStopWarnings(def: PlanDef, source: string | undefined): string[] {
@@ -316,7 +303,6 @@ function minutesStopWarnings(def: PlanDef, source: string | undefined): string[]
  */
 export function coverageWarnings(def: PlanDef, source?: string): string[] {
     const checks: [string, () => string[]][] = [
-        ['slayer kinds', () => slayerKindWarnings(def)],
         ['minutes stop', () => minutesStopWarnings(def, source)],
         ['level gaps', () => (source === undefined ? [] : levelGapWarnings(def, source))],
     ];

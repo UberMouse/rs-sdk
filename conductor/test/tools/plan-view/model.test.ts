@@ -2,24 +2,12 @@ import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
-    applyPhaseEvent,
-    applyTaskEvent,
     applyPlanEvent,
-    applyRunEvent,
-    foldPhase,
     foldRun,
-    followed,
-    groupSessions,
     type LogEvent,
-    nameOf,
-    lastEndTags,
     newRun,
     openRun,
-    parseGained,
-    PHASE_LINES,
     planStats,
-    type RunSummary,
-    stampTime,
     summarize,
 } from '../../../tools/plan-view/model';
 
@@ -83,32 +71,6 @@ describe('foldRun, a plan', () => {
         expect(run.runs[0]).toMatchObject({ status: 'done', reason: 'ok', endedAt: 10 });
     });
 
-    test("a select's reads, the plan's own and each phase's; phase-end's time and XP", () => {
-        const run = newRun('plan', '2026-10-11T01-00-00-000Z-plan-p', 'b');
-        const apply = (e: Record<string, unknown>) => applyPlanEvent(run, { t: 10, ...e } as LogEvent);
-        apply({ type: 'start', plan: 'p', phases: [{ phase: 'a', task: 'a', params: {} }], requires: [], stops: [] });
-        apply({
-            type: 'select',
-            phase: 'a',
-            checks: { a: 'chosen' },
-            reads: { a: { "inv('Logs')": 3 } },
-            planReads: { "level('Fishing')": 65 },
-            last: null,
-            inventory: {},
-            free: 28,
-            bank: null,
-        });
-        expect(run.selections[0]).toMatchObject({
-            reads: { a: { "inv('Logs')": 3 } },
-            planReads: { "level('Fishing')": 65 },
-        });
-        apply({ type: 'phase-end', status: 'done', reason: 'ok', durationMs: 9, xpGained: { Fishing: 50 } });
-        expect(run.runs[0]).toMatchObject({ durationMs: 9, xpGained: { Fishing: 50 } });
-        // a log from before them
-        apply({ type: 'select', phase: 'a', checks: {}, last: null, inventory: {}, free: 28, bank: null });
-        expect(run.selections[1]).toMatchObject({ reads: {}, planReads: null });
-    });
-
     test('a kill ends the phase in progress as the result counts it', () => {
         const run = newRun('plan', 'x-plan-p', 'b');
         const apply = (e: Record<string, unknown>) => applyPlanEvent(run, { t: 5, ...e } as LogEvent);
@@ -123,40 +85,6 @@ describe('foldRun, a plan', () => {
         expect(run.state).toBe('ended');
         expect(run.runs[0]).toMatchObject({ status: 'error', reason: 'killed by SIGINT', endedAt: 5 });
     });
-
-    test('malformed phases, last and result fields are dropped or defaulted, not trusted', () => {
-        const run = newRun('plan', 'x-plan-p', 'b');
-        const apply = (e: Record<string, unknown>) => applyPlanEvent(run, { t: 1, ...e } as LogEvent);
-        apply({ type: 'start', phases: [{ phase: 'a', task: 'chop' }, 'junk', { phase: 3 }] });
-        expect(run.phases).toEqual([{ phase: 'a', task: 'chop', params: null }]);
-        apply({ type: 'select', phase: 'a', checks: {}, last: { phase: 'z', status: 'weird' } });
-        expect(run.selections[0]!.last).toBeNull();
-        apply({ type: 'result', status: 'done', reason: 'r', xpGained: 'lots' });
-        expect(run.result).toMatchObject({ status: 'done', xpGained: {}, inventoryDelta: {}, levelsGained: {} });
-    });
-
-    test("a select's last keeps its code and endedBy, shown after the status", () => {
-        const run = newRun('plan', 'x-plan-p', 'b');
-        const apply = (e: Record<string, unknown>) => applyPlanEvent(run, { t: 1, ...e } as LogEvent);
-        const last = { phase: 'z', status: 'failed', reason: 'r', code: 'attacked', endedBy: 'interrupt:under-attack' };
-        apply({ type: 'select', phase: 'a', checks: {}, last });
-        apply({ type: 'select', phase: 'a', checks: {}, last: { phase: 'z', status: 'done', reason: 'r', code: 3 } });
-        const coded = run.selections[0]!.last!;
-        const plain = run.selections[1]!.last!;
-        expect(coded).toEqual(last as typeof coded);
-        expect(lastEndTags(coded)).toBe(' (code attacked, by interrupt:under-attack)');
-        expect(plain).toEqual({ phase: 'z', status: 'done', reason: 'r' });
-        expect(lastEndTags(plain)).toBe('');
-    });
-
-    test('a select with no phase starts no run; malformed events are ignored', () => {
-        const run = newRun('plan', 'x-plan-p', 'b');
-        applyPlanEvent(run, { t: 1, type: 'select', phase: null, checks: 'nope' } as unknown as LogEvent);
-        applyPlanEvent(run, { t: 2, type: 'phase-end', phase: 'a' } as LogEvent);
-        applyPlanEvent(run, { t: 3, type: 'who-knows' } as LogEvent);
-        expect(run.runs).toEqual([]);
-        expect(run.selections[0]).toMatchObject({ phase: null, checks: {}, free: 0 });
-    });
 });
 
 describe('task runs', () => {
@@ -169,111 +97,6 @@ describe('task runs', () => {
         expect(run.runs[0]).toMatchObject({ index: 0, phase: 'mining', runId: id, status: 'done', selection: -1 });
         expect(run.runs[0]!.endedAt).toBe(run.result!.t);
         expect(summarize(run)).toMatchObject({ kind: 'task', name: 'mining', phaseRuns: 1, status: 'done' });
-    });
-
-    test('a task run of its own: source carries pid and session; it runs until its result', () => {
-        const run = newRun('task', '2026-10-11T01-00-00-000Z-woodcutting', 'b');
-        expect(run.name).toBe('woodcutting');
-        const apply = (e: Record<string, unknown>) => applyRunEvent(run, { t: 10, ...e } as LogEvent);
-        apply({ type: 'source', pid: 42, session: 's1' });
-        apply({ type: 'start', task: 'woodcutting', bot: 'b', params: { tree: 'oak' }, stops: [{ kind: 'minutes' }] });
-        expect(openRun(run)).toMatchObject({ runId: run.runId, phase: 'woodcutting', startedAt: 10 });
-        expect(run).toMatchObject({ pid: 42, session: 's1', state: 'running', stops: [{ kind: 'minutes' }] });
-        expect(run.phases[0]!.params).toEqual({ tree: 'oak' });
-        apply({ type: 'step', step: 'chop' });
-        apply({ type: 'result', status: 'failed', reason: 'chop: no tree', xpGained: { Woodcutting: 25 } });
-        expect(openRun(run)).toBeNull();
-        expect(run).toMatchObject({ state: 'ended', partOf: null, endedAt: 10 });
-        expect(run.runs[0]).toMatchObject({ status: 'failed', reason: 'chop: no tree' });
-        expect(summarize(run).xpGained).toBe(25);
-    });
-
-    test('nameOf reads the plan or task name from a runId', () => {
-        expect(nameOf('plan', PLAN)).toBe('pottery-craft');
-        expect(nameOf('task', '2026-10-11T00-23-21-142Z-fill')).toBe('fill');
-        expect(nameOf('task', '2026-10-11T00-23-21-142Z-fish-cook')).toBe('fish-cook');
-    });
-});
-
-describe('foldPhase', () => {
-    test('a phase log: current step, step counts from progress and result, XP, lines', () => {
-        const log = foldPhase('2026-10-11T00-23-55-152Z-crafting', events('2026-10-11T00-23-55-152Z-crafting'));
-        expect(log.task).toBe('crafting');
-        expect(log.params).toMatchObject({ product: 'pot' });
-        expect(log.step).toBe('fire');
-        expect(log.gained).toBe('Crafting +315');
-        expect(log.stepRuns).toEqual({ 'return-to-area': 1, soften: 4, shape: 4, 'interrupt:dialog': 4, fire: 1 });
-        expect(log.lines.at(-1)).toMatchObject({ kind: 'stop', text: 'stop: until met' });
-        expect(log.lines.filter(l => l.kind === 'log')).toHaveLength(4);
-        expect(log.result?.status).toBe('done');
-    });
-
-    test('keeps the last PHASE_LINES lines', () => {
-        const many = Array.from({ length: PHASE_LINES + 5 }, (_, i) => ({ t: i, type: 'step', step: `s${i}` }));
-        const log = foldPhase('x-woodcutting', many);
-        expect(log.task).toBe('woodcutting');
-        expect(log.lines).toHaveLength(PHASE_LINES);
-        expect(log.lines[0]!.text).toBe('s5');
-        expect(log.stepRuns['s0']).toBe(1);
-    });
-});
-
-const row = (p: Partial<RunSummary> & Pick<RunSummary, 'runId' | 'startedAt'>): RunSummary => ({
-    bot: 'b',
-    kind: 'plan',
-    name: 'p',
-    endedAt: p.startedAt + 1,
-    state: 'ended',
-    status: 'done',
-    reason: null,
-    session: null,
-    phaseRuns: 0,
-    xpGained: 0,
-    ...p,
-});
-
-describe('sessions', () => {
-    test('groups by session, untagged by local day; a running session first, then newest', () => {
-        const day = new Date(2026, 9, 11, 12).getTime();
-        const groups = groupSessions([
-            row({ runId: 'a', startedAt: day, session: 's1', bot: 'w1' }),
-            row({ runId: 'b', startedAt: day + 100, session: 's1', bot: 'main' }),
-            row({ runId: 'c', startedAt: day - 50, session: 's2', state: 'running', endedAt: null }),
-            row({ runId: 'd', startedAt: day + 500 }),
-            row({ runId: 'e', startedAt: day + 86_400_000 }),
-        ]);
-        expect(groups.map(g => g.key)).toEqual(['s2', 'untagged:2026-10-12', 'untagged:2026-10-11', 's1']);
-        const s1 = groups.at(-1)!;
-        expect(s1.runs.map(p => p.runId)).toEqual(['b', 'a']);
-        expect(s1.bots).toEqual(['main', 'w1']);
-        expect(s1).toMatchObject({ firstAt: day, lastAt: day + 101 });
-    });
-
-    test("followed is the bot's newest plan", () => {
-        const plans = [
-            row({ runId: 'a', startedAt: 1 }),
-            row({ runId: 'b', startedAt: 3 }),
-            row({ runId: 'c', startedAt: 9, bot: 'o' }),
-        ];
-        expect(followed(plans, 'b')?.runId).toBe('b');
-        expect(followed(plans, 'none')).toBeNull();
-    });
-
-    test('summarize totals XP and reads the result', () => {
-        const s = summarize(foldRun('plan', PLAN, 'conductor2', events(PLAN)));
-        expect(s).toMatchObject({
-            kind: 'plan',
-            name: 'pottery-craft',
-            status: 'failed',
-            phaseRuns: 6,
-            xpGained: 1787,
-            state: 'ended',
-        });
-    });
-
-    test('stampTime reads a runId stamp', () => {
-        expect(stampTime(PLAN)).toBe(Date.parse('2026-10-11T00:21:22.727Z'));
-        expect(stampTime('plan-x')).toBeNull();
     });
 });
 
@@ -330,17 +153,6 @@ describe('planStats at another tick length', () => {
         expect(xpTime(ratedPlan({}, { tickMs: 400, tickMsAssumed: true }))).toBe(0);
         expect(xpTime(ratedPlan({ tickMsUnknown: true }))).toBe(0);
     });
-
-    test('a task log reads the rate from either event too', () => {
-        const run = newRun('task', '2026-10-11T01-00-00-000Z-fishing', 'b');
-        applyTaskEvent(run, { t: 0, type: 'start', task: 'fishing', params: {}, stops: [] } as LogEvent);
-        expect(run.tickMs).toBe(400);
-        applyTaskEvent(run, { t: 500, type: 'tick-rate', tickMs: 200 } as LogEvent);
-        expect(run.tickMs).toBe(200);
-        const early = newRun('task', '2026-10-11T01-00-00-000Z-fishing', 'b');
-        applyTaskEvent(early, { t: 0, type: 'start', task: 'fishing', params: {}, stops: [], tickMs: 200 } as LogEvent);
-        expect(early.tickMs).toBe(200);
-    });
 });
 
 describe('planStats', () => {
@@ -391,15 +203,6 @@ describe('planStats', () => {
         expect(planStats(run, 160_000).phases[1]).toMatchObject({ xp: null, xpTimeMs: 0 });
     });
 
-    test('runs without phase-end XP (older logs) leave their phase and the plan unrated', () => {
-        const { run, apply, select } = plan();
-        select(0, 'fish');
-        apply(10_000, { type: 'phase-end', status: 'failed', reason: 'no spot' });
-        const st = planStats(run, 20_000);
-        expect(st.phases[1]).toEqual({ phase: 'fish', runs: 1, fails: 1, timeMs: 10_000, xp: null, xpTimeMs: 0 });
-        expect(st).toMatchObject({ unratedMs: 10_000, productiveMs: 0, xp: null });
-    });
-
     test("an ended plan takes each phase's totals from its result", () => {
         const run = foldRun('plan', PLAN, 'conductor2', events(PLAN));
         const st = planStats(run, 0);
@@ -409,21 +212,5 @@ describe('planStats', () => {
         }
         expect(st.elapsedMs).toBe(run.endedAt! - run.startedAt);
         expect(st.phases.find(p => p.phase === 'craft-bowl')).toMatchObject({ runs: 1, fails: 1 });
-    });
-});
-
-describe('phase log XP', () => {
-    test('parseGained reads the progress summary', () => {
-        expect(parseGained('Thieving +25290, Hitpoints +12')).toEqual({ Thieving: 25290, Hitpoints: 12 });
-        expect(parseGained('')).toEqual({});
-    });
-
-    test('progress sets the XP so far and when; the result replaces it', () => {
-        const log = foldPhase('2026-10-11T01-00-00-000Z-thieving', [
-            { t: 5, type: 'progress', stepRuns: {}, gained: 'Thieving +300' },
-        ] as LogEvent[]);
-        expect(log).toMatchObject({ xpGained: { Thieving: 300 }, xpAt: 5 });
-        applyPhaseEvent(log, { t: 9, type: 'result', status: 'done', reason: 'ok', xpGained: { Thieving: 420 } });
-        expect(log).toMatchObject({ xpGained: { Thieving: 420 }, xpAt: 9 });
     });
 });

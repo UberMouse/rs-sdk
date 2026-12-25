@@ -1,27 +1,30 @@
 // Combat fight helpers: gear, style, spell, prayer and dialog checks, kill counting, the kill wait, the attack and the return-to-area step.
-import { type BotWorldState, type NearbyNpc } from '../../../sdk/types';
+import type { BotWorldState, NearbyNpc } from '../../../sdk/types';
 import { approach, decideApproach, npcTarget } from '../../actions/approach';
-import { collisionPaths } from '../../actions/paths';
 import { attack, type AttackResult, fightRefusal } from '../../actions/attack';
 import type { ReasonOf } from '../../actions/context';
-import { FLICK_PERIOD_TICKS, flickAhead, ticksSinceFlick, withoutReattack } from '../../lib/prayer-flick';
+import { collisionPaths } from '../../actions/paths';
 import { walkTo, walkToSeen } from '../../actions/walk';
 import { log, type Op, ticks, wait } from '../../core/op';
-import { orOthers, trackIdle } from '../../lib/area-watch';
 import { inArea, returnToAreaStep, walkToArea } from '../../lib/area';
-import { attackers, isLevelUp, lowForAttackers } from '../../lib/interrupts';
-import { gainedOne, lostOne } from '../../lib/lost';
-import { COMBAT_SPELLS, STAFF_RUNES } from '../../lib/spells';
-import { type Outcome, type Step } from '../../lib/task';
-import { MAX_XP } from '../../lib/xp';
-import { countItems, exactName, findSkill, totalXp } from '../../lib/util';
+import { orOthers, trackIdle } from '../../lib/area-watch';
 import { wantsToEat } from '../../lib/eat-step';
+import { attackers, lowForAttackers } from '../../lib/interrupts';
+import { gainedOne, lostOne } from '../../lib/lost';
+import { FLICK_PERIOD_TICKS, flickAhead, ticksSinceFlick, withoutReattack } from '../../lib/prayer-flick';
+import type { Outcome, Step } from '../../lib/task';
+import { findSkill, totalXp } from '../../lib/util';
+import { prayerChoice } from './choices';
+import { dropDue, gapDue, goesOn, noteSwing, paysOwed } from './gap';
+import { skillNow } from './gear';
+import { ammoLeft, observed, observeGround, stillListed, waitsForDrops, wantedGroundItems } from './loot';
+import { heldOutside, noteOutside, triedInVain, withoutGivenUp } from './outside';
 import {
+    AFTER_WALK_TICKS,
     ATTACK_BY_OP_WITHIN,
     ATTACK_FAILS,
     ATTACK_RETRY_TICKS,
     ATTACK_WALK_BEYOND,
-    AFTER_WALK_TICKS,
     CAST_FAILS,
     type CombatMemory,
     type CombatParams,
@@ -29,7 +32,7 @@ import {
     DIALOG_LAG_TICKS,
     DROP_LAG_TICKS,
     FIGHT_SLICE_TICKS,
-    LEVEL_UP_WAIT_TICKS,
+    isWanted,
     LOCKED_RETRY_TICKS,
     LONE_RETRY_TICKS,
     NO_AMMO_GRACE_TICKS,
@@ -37,22 +40,30 @@ import {
     NO_TARGET_LIMIT,
     NO_TARGET_WAIT_TICKS,
     NOTHING_REACHED,
+    sameNpc,
     STALL_MARK_STALE_TICKS,
     STALL_TICKS,
-    isWanted,
-    sameNpc,
 } from './params';
-import { dropDue, gapDue, goesOn, noteSwing, paysOwed } from './gap';
-import { heldOutside, noteOutside, triedInVain, withoutGivenUp } from './outside';
-import { ammoLeft, observed, observeGround, stillListed, waitsForDrops, wantedGroundItems } from './loot';
+import {
+    judgeAttack,
+    lockedOut,
+    noteAttack,
+    passedOverLine,
+    passOverBlocked,
+    shotBlocked,
+    theirs,
+    type Verdict,
+    withoutRefused,
+    withoutTheirs,
+} from './refusals';
 import {
     attackingTarget,
     busyInRange,
     busyTargets,
     cappedWithoutFood,
     cutOffTargets,
-    finishDue,
     fighting,
+    finishDue,
     needsReach,
     npcDead,
     outsideTarget,
@@ -61,80 +72,6 @@ import {
     targetLabel,
     taskCompleted,
 } from './targets';
-import { prayerChoice } from './choices';
-import {
-    judgeAttack,
-    lockedOut,
-    noteAttack,
-    passedOverLine,
-    passOverBlocked,
-    shotBlocked,
-    type Verdict,
-    withoutRefused,
-    theirs,
-    withoutTheirs,
-} from './refusals';
-
-/** The skill the fight trains now: `skill`, or once it is 99 the first of `thenSkills` that is not. */
-export function skillNow(s: BotWorldState, p: Pick<CombatParams, 'skill' | 'thenSkills'>): CombatParams['skill'] {
-    const maxed = (name: string) => (findSkill(s, name)?.experience ?? 0) >= MAX_XP;
-    return maxed(p.skill) ? (p.thenSkills.find(n => !maxed(n)) ?? p.skill) : p.skill;
-}
-
-/**
- * The style that trains `skill`, preferring one that trains only it (not a controlled style). Ranged takes Rapid:
- * every style gives the same XP per hit and Rapid shoots a tick faster (a bow's 4 ticks become 3).
- */
-export function styleFor(s: BotWorldState, skill: string) {
-    const styles = s.combatStyle?.styles.filter(o => o.trainsSkills.includes(skill)) ?? [];
-    const single = styles.filter(o => o.trainsSkills.length === 1);
-    return (skill === 'Ranged' && single.find(o => /^rapid$/i.test(o.type))) || single[0] || styles[0];
-}
-
-/** Why the spell cannot be cast from this state (level, or a rune short that no worn staff covers), or null. */
-export function refuseSpell(s: BotWorldState, p: CombatParams): string | null {
-    if (!p.spell) return 'Magic needs `spell` (e.g. "Wind Strike")';
-    const spell = COMBAT_SPELLS[p.spell];
-    const level = findSkill(s, 'Magic')?.level ?? 0;
-    if (level < spell.level) return `${p.spell} needs Magic ${spell.level}, the bot has ${level}`;
-    // A staff stands in for its own element's rune: the one the run wields (`weapon`), else the one worn.
-    const named = typeof p.weapon === 'string' ? STAFF_RUNES[p.weapon] : undefined;
-    const supplied = named ?? s.equipment.map(i => STAFF_RUNES[i.name]).find(Boolean);
-    for (const [rune, n] of Object.entries(spell.runes)) {
-        if (rune === supplied) continue;
-        const have = countItems(s, exactName(rune));
-        if (have < n) return `${p.spell} needs ${n} ${rune}, the bot has ${have}`;
-    }
-    return null;
-}
-
-const notContinue = (x: string) => x !== '' && !/^click here to continue$/i.test(x.trim());
-/**
- * A dialog's text for a log or a reason: what the NPC says, or the choices on offer. The "Click here to
- * continue" button label is dropped: the speaker and the line sit in `allComponents` beside it.
- */
-export const dialogText = (s: BotWorldState) => {
-    const choices = s.dialog.options.map(o => o.text).filter(notContinue);
-    const shown = choices.length > 0 ? choices : (s.dialog.allComponents ?? []).map(c => c.text);
-    const parts = [...new Set([s.dialog.text ?? '', ...shown].filter(notContinue))];
-    return (parts.length > 0 ? parts.join(' | ') : s.dialog.options.map(o => o.text).join(' | ')).slice(0, 80);
-};
-/** What the dialog shows, to tell that a click moved it to another page. */
-export const dialogPage = (s: BotWorldState) =>
-    JSON.stringify([
-        s.dialog.pageId,
-        s.dialog.text,
-        s.dialog.options.map(o => o.text),
-        s.dialog.allComponents?.map(c => c.text),
-    ]);
-/**
- * A dialog `stopOnDialog` leaves for the next phase: open, and neither a level-up box nor (`unlock`) the unlock page
- * after one's click. The step passes whether it is within UNLOCK_PAGE_TICKS of its click; the engine's hook has no
- * click memory and takes any unlock-looking page as one, the safe side (an eat may then close it).
- */
-export const keptDialog = (s: BotWorldState, unlock: boolean) => s.dialog.isOpen && !isLevelUp(s) && !unlock;
-/** How long after a level-up click an unlock page still counts as part of it. */
-export const UNLOCK_PAGE_TICKS = LEVEL_UP_WAIT_TICKS + 2;
 
 /**
  * Counts the kill of the NPC the bot was fighting once it is gone or at 0 HP, and forgets it. Waits for the fight to
@@ -537,20 +474,6 @@ function beganAside(ctx: Ctx): boolean {
     if (!player || !needsReach(ctx.params) || ctx.memory.fought || ctx.memory.kills > 0) return false;
     const at = { x: player.worldX, z: player.worldZ };
     return !inArea(area, at) || !inArea({ x: area.x, z: area.z, radius: NPC_VIEW_TILES }, at);
-}
-
-/** Drops the cast count once the NPC it counts is gone, so a respawn reusing its index starts afresh. */
-export function forgetGoneCastTarget(ctx: Ctx, state: BotWorldState) {
-    const tracked = ctx.memory.castTarget;
-    if (tracked && !state.nearbyNpcs.some(n => n.index === tracked.index)) ctx.memory.castTarget = null;
-}
-
-/** Counts one more cast at `target` and returns the casts so far at it. */
-export function countCast(ctx: Ctx, target: NearbyNpc) {
-    const prev = ctx.memory.castTarget;
-    const casts = prev?.index === target.index ? prev.casts + 1 : 1;
-    ctx.memory.castTarget = { index: target.index, casts };
-    return casts;
 }
 
 const returnToAreaBase = returnToAreaStep<CombatParams>(params => params.area);

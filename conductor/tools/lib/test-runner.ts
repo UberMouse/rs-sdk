@@ -12,6 +12,17 @@ const AT_ONCE = 4;
 /** A shard that needs more seldom finds its room at once. */
 const LARGE_MB = 3000;
 
+/** A check that could not be made: it says why in a line, and nothing of it is kept. */
+export class Refusal extends Error {}
+
+/** A job of the queue for which ONETEST_REFUSED names `file` did not start: throws what onetest.sh wrote there. */
+export function throwIfRefused(file: string): void {
+    if (!existsSync(file)) return;
+    const why = readFileSync(file, 'utf8').trim();
+    rmSync(file);
+    throw new Refusal(`nothing is kept, a job did not start: ${why}`);
+}
+
 export interface RunnerOptions {
     root: string;
     /** Where the figures go; undefined: none are kept. */
@@ -42,12 +53,15 @@ export async function runShards(shards: readonly Shard[], o: RunnerOptions): Pro
     // those that may wait long for their memory wait beside the others, not in the place of one
     const large = o.held ? [] : jobs.filter(j => j.shard.needMb >= LARGE_MB);
     const queue = jobs.filter(j => !large.includes(j));
+    /** Set by the first shard the queue refused: no other is started, those that run are waited for. */
+    let refusal: unknown;
     /** Half of them from the small end: the big shards may wait long for room, and the small ones need not. */
     const worker = async (_: unknown, n: number): Promise<void> => {
         const take = () => (n % 2 ? queue.pop() : queue.shift());
         for (let next = take(); next; next = take()) await run(next);
     };
     const run = async ({ shard, report }: (typeof jobs)[number]): Promise<void> => {
+        if (refusal) return;
         const from = performance.now();
         const command = [
             process.execPath,
@@ -68,11 +82,18 @@ export async function runShards(shards: readonly Shard[], o: RunnerOptions): Pro
                     ...o.env,
                     ONETEST_NEED: String(shard.needMb),
                     ONETEST_FOR: String(process.pid),
+                    ONETEST_REFUSED: `${report}.refused`,
                     ...(o.first && shard.needMb < LARGE_MB && { ONETEST_FIRST: '1' }),
                 },
             },
         );
         await child.exited;
+        try {
+            throwIfRefused(`${report}.refused`);
+        } catch (e) {
+            refusal ??= e;
+            return;
+        }
         const runs = readRuns(report);
         const said = new Set(runs.map(r => r.file));
         o.onShard(
@@ -83,6 +104,7 @@ export async function runShards(shards: readonly Shard[], o: RunnerOptions): Pro
     };
     try {
         await Promise.all([...large.map(run), ...Array.from({ length: o.held ? 1 : AT_ONCE }, worker)]);
+        if (refusal) throw refusal;
     } finally {
         rmSync(scratch, { recursive: true, force: true });
     }

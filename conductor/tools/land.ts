@@ -4,6 +4,7 @@
 //       [--task <name> --field rounds=N --field found=N --field fixed=N --field deferred=N --field dropped=N]
 //       [--check | --unchecked "<why>"]
 //   bun conductor/tools/land.ts --batch <file>   many at once: a line for each, {"commit", "objective", "verdict", "line"}
+//   bun conductor/tools/land.ts --main <commit> [--with-docs "<what the person agreed to>"]   the one way to move main
 //   bun conductor/tools/land.ts --note       write the note again (after next was changed by hand)
 //
 // It works in the worktree that has the branch `next`, from wherever it is called. Refused: no verdict, no passed whole
@@ -20,6 +21,12 @@
 // `--batch` merges them one on the other, makes one whole check of the last merge and lands them all. What fails is run
 // once more; still red, the commit it came with is found by halves, with the red files alone, and left out, and the rest
 // is checked again. One in conflict with those before it is left out too. If `next` itself is red nothing lands.
+//
+// `--main` moves `main`, and `staging` where there is one, forward to a commit, and nothing else does. The commit needs on
+// record, for itself and not a neighbour: a green check with --full-routes --again (red files that passed when run again
+// there count), and every quest leg at its goal with no death (quest-legs.ts, lib/legs-record.ts). A change to a CLAUDE.md
+// or AGENTS.md also needs --with-docs, which goes into the journal. It names all that is missing at once, and moves both
+// branches or, refused, neither.
 //
 // Exit code: 0 landed, 1 conflict (nothing changed) or some of a batch left out, 2 refused, a red check too.
 import { existsSync, readFileSync } from 'node:fs';
@@ -38,11 +45,13 @@ import {
     readRecord,
     stateOf,
 } from './lib/check-store';
+import { readLegs } from './lib/legs-record';
 import { writeNextNote } from './lib/next-note';
 import {
     batchOf,
     firstRed,
     journalLine,
+    lackingForMain,
     type Landing,
     mergeMessage,
     type NextNote,
@@ -59,12 +68,17 @@ const TURN_MS = 24 * 60 * 60_000;
 
 class Refusal extends Error {}
 
-/** The worktree `next` is checked out in. */
-function nextWorktree(git: Git): string {
+/** The worktree `branch` is checked out in, if any. */
+function worktreeOf(git: Git, branch: string): string | undefined {
     const entries = git('worktree', 'list', '--porcelain').split('\n\n');
-    const entry = entries.find(e => e.split('\n').includes(`branch refs/heads/${BRANCH}`));
+    const entry = entries.find(e => e.split('\n').includes(`branch refs/heads/${branch}`));
     const path = entry && /^worktree (.+)$/m.exec(entry)?.[1];
-    if (!path || !existsSync(path)) throw new Refusal(`no worktree has the branch ${BRANCH}`);
+    return path && existsSync(path) ? path : undefined;
+}
+
+function nextWorktree(git: Git): string {
+    const path = worktreeOf(git, BRANCH);
+    if (!path) throw new Refusal(`no worktree has the branch ${BRANCH}`);
     return path;
 }
 
@@ -130,9 +144,18 @@ function main(): number {
             check: { type: 'boolean' },
             note: { type: 'boolean' },
             batch: { type: 'string' },
+            main: { type: 'string' },
+            'with-docs': { type: 'string' },
         },
     });
     const here = gitIn(process.cwd());
+    const { main: forMain, 'with-docs': withDocs, ...others } = values;
+    if (forMain !== undefined) {
+        if (positionals.length || Object.keys(others).length)
+            throw new Refusal('usage: land.ts --main <commit> [--with-docs "<what the person agreed to>"]');
+        return locked(checksDir(here), () => landMain(here, forMain, withDocs), 'land', TURN_MS);
+    }
+    if (withDocs !== undefined) throw new Refusal('--with-docs goes with --main');
     const git = gitIn(nextWorktree(here));
     if (values.note) {
         console.log(writeNextNote(git));
@@ -167,6 +190,60 @@ function main(): number {
     // what no check can mend is told before the wait for another landing
     if (values.check) refuse(refusal({ ...landing, unchecked: 'not yet' }, undefined));
     return locked(checksDir(git), () => land(git, landing, values.check === true), 'land', TURN_MS);
+}
+
+/** The branches `--main` moves. */
+const MAIN = 'main';
+const FOR_MAIN = [MAIN, 'staging'];
+
+function landMain(git: Git, ref: string, withDocs: string | undefined): number {
+    const commit = commitOf(git, ref);
+    if (!commit) throw new Refusal(`${ref} is no commit here`);
+    const short = commit.slice(0, 9);
+    const at = (branch: string) => commitOf(git, `refs/heads/${branch}`);
+    const from = at(MAIN);
+    if (!from) throw new Refusal(`there is no branch ${MAIN} here`);
+    const behind = FOR_MAIN.filter(b => at(b) !== undefined && at(b) !== commit);
+    if (!behind.length) throw new Refusal(`${FOR_MAIN.filter(at).join(' and ')} is at ${short} already`);
+    const docs = git('diff', '--name-only', from, commit, '--', ':(glob)**/CLAUDE.md', ':(glob)**/AGENTS.md');
+    const stuck = behind.flatMap(branch => {
+        const tree = worktreeOf(git, branch);
+        const isDirty = tree && gitIn(tree)('status', '--porcelain', '--untracked-files=no');
+        return [
+            ...(git('merge-base', commit, at(branch)!) === at(branch)
+                ? []
+                : [`${branch} has commits that ${short} has not: it cannot go forward to it`]),
+            ...(isDirty ? [`uncommitted changes in ${tree}, the worktree of ${branch}`] : []),
+        ];
+    });
+    const lacks = [
+        ...stuck,
+        ...lackingForMain({
+            commit,
+            check: recordOf(git, commit),
+            legs: readLegs(git, commit),
+            docs: docs.split('\n').filter(Boolean),
+            ...(withDocs !== undefined && { withDocs }),
+        }),
+    ];
+    if (lacks.length)
+        throw new Refusal(`${MAIN} is as it was, ${short} lacks:\n${lacks.map(l => `  - ${l}`).join('\n')}`);
+    // main last: should the other one fail, main has not moved
+    for (const branch of behind.toReversed()) {
+        const tree = worktreeOf(git, branch);
+        if (tree) gitIn(tree)('-c', 'core.hooksPath=/dev/null', 'merge', '--quiet', '--ff-only', commit);
+        else git('update-ref', '-m', `land.ts --main ${short}`, `refs/heads/${branch}`, commit, at(branch)!);
+    }
+    appendJournalLine(join(mainCheckout(git), '.durable-state', 'journal.jsonl'), {
+        at: journalStamp(),
+        kind: 'author',
+        objective: MAIN,
+        verdict: `${behind.join(' and ')} moved from ${from.slice(0, 9)}: full check and quest legs on record`,
+        commit: short,
+        ...(docs && { withDocs: withDocs! }),
+    });
+    console.log(`${behind.join(' and ')} moved to ${short}, from ${from.slice(0, 9)}; nothing is pushed`);
+    return 0;
 }
 
 function refuse(no: string | null): void {
@@ -213,7 +290,11 @@ function landBatch(git: Git, batch: readonly Landing[]): number {
             const files = redFiles(record);
             // what failed runs again: a test that ran out of time on a busy machine blames nobody
             record = checkOf(git, tip.merge, '--first', '--again', '--files', ...files);
-            if (record && !hasFailed(record)) again = `, only when run again: ${files.join(', ')}`;
+            if (record && !hasFailed(record)) {
+                again = `, only when run again: ${files.join(', ')}`;
+                // a red rule had ended the check: the tests it left out run now
+                if (record.base === undefined) record = checkOf(git, tip.merge, '--first');
+            }
         }
         if (record && hasFailed(record)) {
             const files = redFiles(record);

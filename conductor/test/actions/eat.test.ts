@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
-import { EAT_ATTEMPT_TICKS, EAT_WAIT_TICKS, eat, eatDelayLeft } from '../../actions/eat';
+import { EAT_ATTEMPT_TICKS, eat, eatDelayLeft } from '../../actions/eat';
 import { world } from '../world';
-import { refuse, runOp } from './harness';
+import { runOp } from './harness';
 
 const hurt = world().player({ hp: 4 }).inv('Bread', 1).inv('Shrimps', 2);
 const shrimps = hurt.build().inventory.find(i => i.name === 'Shrimps')!;
@@ -47,31 +47,6 @@ describe('eat', () => {
         expect(sends[0]).toMatchObject({ reason: 'Drink Beer' });
     });
 
-    test('an item with no Eat or Drink option is refused before sending', async () => {
-        const logs = world().inv('Logs', 1);
-        const { result, sends } = await runOp(logs.series(1), ctx => eat(ctx, logs.build().inventory[0]!));
-        expect(result).toEqual({ ok: false, reason: 'no-option', message: 'No eat/drink option on Logs' });
-        expect(sends).toEqual([]);
-    });
-
-    test('nothing changing within the wait is a timeout', async () => {
-        const { result, driver } = await runOp(hurt.series(1), ctx => eat(ctx, shrimps));
-        expect(result).toEqual({ ok: false, reason: 'timeout', message: 'Failed to eat Shrimps' });
-        expect(driver.state().tick).toBe(EAT_WAIT_TICKS);
-    });
-
-    test('a shorter wait is a timeout after that many ticks', async () => {
-        const { result, driver } = await runOp(hurt.series(1), ctx => eat(ctx, shrimps, EAT_ATTEMPT_TICKS));
-        expect(result).toMatchObject({ ok: false, reason: 'timeout' });
-        expect(driver.state().tick).toBeLessThan(EAT_WAIT_TICKS);
-    });
-
-    test('a refused send is send-failed', async () => {
-        const { result, driver } = await runOp(hurt.series(1), ctx => eat(ctx, shrimps), { respond: refuse });
-        expect(result).toEqual({ ok: false, reason: 'send-failed', message: 'not connected' });
-        expect(driver.ticksElapsed).toBe(0);
-    });
-
     describe('the eat delay', () => {
         const eaten = hurt.message('You eat the shrimps.');
 
@@ -114,7 +89,7 @@ describe('eat', () => {
                 eaten.series(4, (w, i) => (i >= 1 ? w.inv('Shrimps', 0) : w)),
                 ctx => eat(ctx, shrimps),
             );
-            expect(result).toEqual({ ok: false, reason: 'send-failed', message: 'no Shrimps left' });
+            expect(result).toMatchObject({ ok: false, reason: 'send-failed' });
             expect(sends).toEqual([]);
         });
 

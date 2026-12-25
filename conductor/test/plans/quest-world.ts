@@ -158,7 +158,7 @@ const clicks: Record<string, boolean> = {};
  * The loc a phase clicks is on the game's maps, by that name, with that option, on that tile, and near enough. `made`: names a
  * script puts there.
  */
-export function clickable(w: PaperWorld, params: Click, made: readonly string[] = []): void {
+function clickable(w: PaperWorld, params: Click, made: readonly string[] = []): void {
     const { target, name, option, tile, at } = params;
     if (target !== 'loc' || !name) return;
     const [x, z, level = 0] = w.at;
@@ -274,9 +274,12 @@ export const stuckFrom = (q: PaperQuest, states: readonly State[], of: (w: Paper
             return stuck ? [`before ${s.phase}: ${stuck}`] : [];
         }),
     );
-/** One world for each kind of item that matches `items`, that one lost. */
-export const eachLost = (w: PaperWorld, items: RegExp): PaperWorld[] =>
-    [...new Set(w.pack.filter(i => items.test(i)))].map(i => without(w, i));
+/** Each kind of item that matches `items` lost, in the first and the last state it is held in: just won, and about to be used. */
+export const stuckLosing = (q: PaperQuest, states: readonly State[], items: RegExp): string[] =>
+    [...new Set(states.flatMap(s => s.world.pack.filter(i => items.test(i))))].flatMap(item => {
+        const held = states.filter(s => s.world.pack.includes(item));
+        return stuckFrom(q, [...new Set([held[0]!, held.at(-1)!])], w => [without(w, item)]);
+    });
 export const lacking = (w: PaperWorld, ...bits: string[]): PaperWorld => {
     const next = copy(w);
     for (const b of bits) next.bits.delete(b);

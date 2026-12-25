@@ -195,7 +195,7 @@ passes its `ctx` as the `ActionContext`.
   Both are `withModal` (`actions/modal.ts`, with `CLEANUP_CLOSE_WAIT_TICKS`) over their open and close
   ops; give any other open/close pair the same by passing its ops to `withModal`.
 - **Each op gets tests**: a unit test in `conductor/test/actions/<op>.test.ts` (scripted timeline
-  through `interpret`; see `chop.test.ts`) and an integration test in
+  through `interpret`; see `gather.test.ts`) and an integration test in
   `conductor/test/integration/actions/<op>.itest.ts` against the real engine (see `chop.itest.ts`).
 
 ### Guards
@@ -325,13 +325,17 @@ not one per loop.
 The unit tests below are for new tasks and for new or rewritten steps (contract T8 in
 `.claude/review-lenses/contract.md`); any changed task still needs a passing integration smoke.
 
+**Which tests to write** (user, 2026-12-25): a test is fast, or guards something very important (a death, Iron Man status, lost items, a
+stop for good). Ask of each: if it goes red, is the bot worse, or has somebody only changed their mind? Write none that proves a past decision, pins a number,
+name, wording or order, repeats the code's own table, or replays one incident a sweep or a general rule covers.
+
 `bun test <file>` runs a unit test file with no server. The whole suite (`bun test conductor`) takes minutes
 and about 5 GB: it is not yours to run (retro #16).
 
 1. **Unit tests**: `conductor/test/tasks/<name>.test.ts`, on scripted worlds. How to write one, the helpers there are and the
    rules: `conductor/test/README.md`; read it first. Cover:
    - the success path (the right sends in order, `result.reason`, deltas);
-   - each failure reason the task can return, asserting the exact `result.reason`;
+   - each failure reason the task can return, by its reason code, not its wording;
    - each streak or limit (the Nth failure fails; a success in between resets it);
    - each wait and retry where the thing never comes, and where it comes once and goes again (robustness R10);
    - for a task timed to the tile or tick: clicks that show after 1, 2 and 3 ticks. It goes on from the tile the state
@@ -354,8 +358,8 @@ and about 5 GB: it is not yours to run (retro #16).
 Pitfalls earlier authors hit, beside those in `conductor/test/README.md`:
 
 - A step that walks then does more work passes `reserveTicks`: without it the walk may take the
-  step's whole budget and the work after it runs the step over (`stuck`, "ran over N ticks"). Pin the
-  arithmetic in a test: `stepBudgetTicks(stepTimeoutMs)` covers the capped walk plus the longest work
+  step's whole budget and the work after it runs the step over (`stuck`, "ran over N ticks"). Test that
+  it fits: `stepBudgetTicks(stepTimeoutMs)` covers the capped walk plus the longest work
   after it (`smithing.test.ts`, "the step budget").
 - Integration tests run in parallel against one engine: choose ground disjoint from every other
   itest (grep their coordinates), use trees or rocks nobody else touches, and wait for respawns
@@ -390,8 +394,9 @@ attacks, and the numbers measure the method alone (the user, 2026-10-11).
 
 `bun conductor/run-task.ts <worker> <name> --params '<json>' --until ticks:300`. Iterate until the
 RESULT is `done` and `stepRuns` look like the task you meant. Run anything longer than a few
-seconds with `run_in_background` and wait for its completion notification: a foreground `sleep`
-is blocked, there is no Monitor tool, and a `pgrep`/`sleep` loop wastes turns. On failure, Read the `logFile` and
+seconds with `run_in_background` and wait for its completion notification: a `pgrep`/`sleep` loop
+wastes turns, and `.claude/hooks/bash-guard.sh` refuses a second wait while one of yours still runs (also a bare
+`tsc`, and more than two test files outside `onetest.sh` or `check.ts`; its message names the right command). On failure, Read the `logFile` and
 use `bun sdk/cli.ts <worker>`. The lite client `load.ts --client` starts has no pixels, so runs on
 it take no screenshots; when you need them, load without `--client` and run the rendering client
 instead (`bun conductor/tools/client.ts <worker> --headless`), then

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { REPO_ROOT } from '../../lib/env';
 import { emptyRecord } from '../../tools/lib/check';
-import { gitIn, stateOf, writeRecord } from '../../tools/lib/check-store';
+import { gitIn, readRecord, stateOf, writeRecord } from '../../tools/lib/check-store';
 import { batchOf, firstRed, type NextNote } from '../../tools/lib/land';
 
 const box = mkdtempSync(join(tmpdir(), 'rs-batch-'));
@@ -111,13 +111,25 @@ test('the red one and the one in conflict are left out, the rest lands as it was
     expect(note.landed.map(l => l.objective)).toEqual(['last', 'two', 'one']);
 }, 60_000);
 
-test('a test that fails once and then passes blames nobody, and is told', () => {
-    const once = `import { test } from 'bun:test'; import { existsSync, writeFileSync } from 'node:fs';
-test('once', () => { if (!existsSync('${box}/ran')) { writeFileSync('${box}/ran', ''); throw new Error('once'); } });\n`;
-    const run = land(commit('once', { 'conductor/test/lib/once.test.ts': once }));
-    expect(run.said).toContain('passed, only when run again: conductor/test/lib/once.test.ts');
-    expect(run.code).toBe(0);
-}, 60_000);
+// a red rule ends the check: what it left out has to run before anything lands
+test.each([
+    ['test', 'conductor/test/lib/once.test.ts'],
+    ['rule', 'conductor/test/named-tiers.test.ts'],
+])(
+    'a %s that fails once and then passes blames nobody, and is told',
+    (name, file) => {
+        const once = `import { test } from 'bun:test'; import { existsSync, writeFileSync } from 'node:fs';
+test('once', () => { if (!existsSync('${box}/${name}')) { writeFileSync('${box}/${name}', ''); throw new Error('once'); } });\n`;
+        const beside = `conductor/test/lib/beside-${name}.test.ts`;
+        const run = land(
+            commit(name, { [file]: once, [beside]: "import { test } from 'bun:test'; test('b', () => {});\n" }),
+        );
+        expect(run.said).toContain(`passed, only when run again: ${file}`);
+        expect(readRecord(join(home, '.durable-state/checks'), stateOf(git, 'next').key)?.tests[beside]).toBe('pass');
+        expect(run.code).toBe(0);
+    },
+    60_000,
+);
 
 test('red types are laid to the commit that brought them', () => {
     const before = next();

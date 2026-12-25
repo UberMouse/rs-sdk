@@ -2,15 +2,7 @@ import { afterAll, describe, expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import {
-    botWorld,
-    buildPath,
-    defaultCacheDir,
-    FeedProbe,
-    feedUrl,
-    RsWorldProxy,
-    upstreamUrl,
-} from '../../../tools/plan-view/world';
+import { botWorld, buildPath, FeedProbe, feedUrl, RsWorldProxy, upstreamUrl } from '../../../tools/plan-view/world';
 
 const tmp = mkdtempSync(join(tmpdir(), 'plan-view-world-'));
 afterAll(() => rmSync(tmp, { recursive: true, force: true }));
@@ -65,11 +57,6 @@ describe('buildPath', () => {
         expect(upstreamUrl('//evil.com/x', UPSTREAM)).toBeNull();
         expect(upstreamUrl('https://evil.com/x', UPSTREAM)).toBeNull();
     });
-
-    test('the cache lives under XDG_CACHE_HOME, else ~/.cache', () => {
-        expect(defaultCacheDir({ XDG_CACHE_HOME: '/c' })).toBe('/c/rs-sdk/plan-view/rs-world');
-        expect(defaultCacheDir({})).toEndWith('/.cache/rs-sdk/plan-view/rs-world');
-    });
 });
 
 describe('RsWorldProxy', () => {
@@ -105,83 +92,9 @@ describe('RsWorldProxy', () => {
         expect(await (await proxy.serve('/rs-world/')).text()).toBe('<html>v1</html>');
         expect((await proxy.serve('/rs-world/caches/caches.json')).status).toBe(502);
     });
-
-    test('passes a 404 on, refuses a bad path, and shares one upstream request between viewers', async () => {
-        const up = upstream({ 'caches/caches.json': { body: '[]', etag: '"c"' } });
-        const proxy = new RsWorldProxy(join(tmp, 'cache2'), UPSTREAM, up.fetchFn);
-        expect((await proxy.serve('/rs-world/missing.js')).status).toBe(404);
-        expect((await proxy.serve('/rs-world/../x')).status).toBe(400);
-        const before = up.calls.length;
-        const both = await Promise.all([
-            proxy.serve('/rs-world/caches/caches.json'),
-            proxy.serve('/rs-world/caches/caches.json'),
-        ]);
-        expect(await Promise.all(both.map(r => r.text()))).toEqual(['[]', '[]']);
-        expect(up.calls.length).toBe(before + 1);
-        // An off-host path never reaches upstream.
-        expect((await proxy.serve('/rs-world/https://evil.com/x')).status).toBe(400);
-        expect(up.calls.every(c => c.url.startsWith(UPSTREAM))).toBe(true);
-    });
-
-    test('a body cut off mid-transfer falls back to the cache, else a 502; a corrupt meta is a miss', async () => {
-        const cacheDir = join(tmp, 'cache3');
-        let cut = false;
-        const fetchFn = async (): Promise<Response> => {
-            if (!cut) return new Response('v1', { headers: { 'content-type': 'text/plain', etag: '"1"' } });
-            const body = new ReadableStream({
-                start(c) {
-                    c.enqueue(new TextEncoder().encode('par'));
-                    c.error(new Error('connection reset'));
-                },
-            });
-            return new Response(body, { headers: { etag: '"2"' } });
-        };
-        const proxy = new RsWorldProxy(cacheDir, UPSTREAM, fetchFn);
-        expect(await (await proxy.serve('/rs-world/a.json')).text()).toBe('v1');
-        cut = true;
-        const fallback = await proxy.serve('/rs-world/a.json');
-        expect(await fallback.text()).toBe('v1');
-        expect(fallback.headers.get('cross-origin-embedder-policy')).toBe('require-corp');
-        expect((await proxy.serve('/rs-world/b.json')).status).toBe(502);
-
-        // A meta without its type is no cache entry: the file is fetched again, whole.
-        cut = false;
-        writeFileSync(join(cacheDir, 'meta/a.json.json'), JSON.stringify({ etag: '"1"' }));
-        const again = await proxy.serve('/rs-world/a.json');
-        expect(again.headers.get('content-type')).toBe('text/plain');
-    });
 });
 
-/** An engine's answer to the probe's handshake. */
-const handshake = (status: number) => async () => new Response(null, { status });
-
 describe('FeedProbe', () => {
-    const origin = 'http://localhost:8888';
-
-    test('a feed that says hello is on; a refused handshake says why', async () => {
-        const on = new FeedProbe(async () => true, handshake(500));
-        expect(await on.info({ webOrigin: origin, username: 'Bot1' })).toEqual({
-            follow: 'Bot1',
-            feed: 'ws://localhost:8888/worldfeed',
-            remote: false,
-            status: 'on',
-            message: null,
-        });
-        const status = async (code: number) =>
-            (await new FeedProbe(async () => false, handshake(code)).info({ webOrigin: origin, username: 'b' })).status;
-        expect(await status(404)).toBe('off');
-        expect(await status(403)).toBe('token');
-        expect(await status(503)).toBe('full');
-        expect(await status(400)).toBe('unreachable');
-        const down = new FeedProbe(
-            async () => false,
-            async () => {
-                throw new Error('refused');
-            },
-        );
-        expect((await down.info({ webOrigin: origin, username: 'b' })).message).toContain('refused');
-    });
-
     test("never sends a request to a server that isn't ours", async () => {
         const asked: string[] = [];
         const probe = new FeedProbe(
@@ -206,17 +119,6 @@ describe('FeedProbe', () => {
         expect(asked).toEqual([]);
         expect(await status('http://127.0.0.1:8888')).toEqual({ remote: false, status: 'on' });
         expect(asked).toEqual(['ws://127.0.0.1:8888/worldfeed']);
-    });
-
-    test('asks an engine once per ten seconds', async () => {
-        let asked = 0;
-        const probe = new FeedProbe(async () => {
-            asked++;
-            return true;
-        });
-        await probe.info({ webOrigin: origin, username: 'a' });
-        await probe.info({ webOrigin: origin, username: 'b' });
-        expect(asked).toBe(1);
     });
 
     test('feedUrl and botWorld: the bot.env server as a websocket, read without exporting it', () => {
