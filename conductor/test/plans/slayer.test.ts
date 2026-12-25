@@ -5225,6 +5225,21 @@ describe('a cure for the poisonous kinds (cave crawlers, Kalphite)', () => {
         expect(chosen(chaeldar, stung(view({ ...over, fish: 9, hp: [99, 99] })))).toBe('slayer-assign');
     });
 
+    test('after a lost fight a poisoned bot does not rest: it goes to the nearest bank', () => {
+        // Seers' bank. UberBot3, 2026-12-25: cast out to Camelot at 51 of 99 Hitpoints with three Kebabs, which the poison ate while it rested.
+        const lost = view({
+            ...CRAWLERS,
+            at: [2757, 3478],
+            hp: [51, 99],
+            fish: 3,
+            bankFish: 40,
+            counts: { lost: 1 },
+        });
+        expect(chosen(chaeldar, lost)).toBe('rest-lost');
+        expect(chosen(chaeldar, stung(lost))).toBe('restock');
+        expect(paramsOf(chaeldar, stung(lost)).area).toMatchObject({ x: 2727, z: 3493 });
+    });
+
     test('after a failed drink the fight goes on', () => {
         const last = { phase: 'antidote', status: 'failed' as const };
         const failed = stung(view({ ...CRAWLERS, pack: ['Antipoison(3)'], last }));
