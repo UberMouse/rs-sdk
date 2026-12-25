@@ -333,7 +333,8 @@ code do not.
 
 It wakes in Lumbridge with 1 HP (the server's `death.rs2`); the run gets itself fit before anything else (lib/plan/wake.ts): the
 food it holds, else a bank's, else kebabs, else it waits where it stands. That is done for a kill on record and for nothing
-else, until the bot has been fit (85%) once or has played 1,000 ticks since the kill.
+else, until the bot has been fit (85%) once or has played 1,000 ticks since the kill. Without food and coins it waits to half its
+Hitpoints only, and a wait under way goes on past the 1,000 ticks `[run]`: from 3 to 21 of 42 in 12 minutes, then it stole on, slowly.
 
 Two limits of this, known and left as they are:
 
@@ -344,6 +345,10 @@ Two limits of this, known and left as they are:
 
 ## What differs from our own server
 
+- **Accepted risk: another player's item on a map spawn tile.** If he takes the spawn and leaves one of the same item there, it
+  looks exactly like the spawn. The bot takes it, and that ends the Iron Man status for good. The guard refuses the tile only if
+  it can tell (lib/ground-owner.ts, learnings/ironman.md). Accepted as rare on 2026-12-25 (UTC) for the takes a route makes off
+  spawn tiles, such as Snape grass, Dwellberries and the Spade for Plague City.
 - **Shelves are emptied.** Seen on 2026-12-23: Betty in Port Sarim held 0-5 of 1,000 Earth and Water runes and no Mind, Chaos or
   Death rune; the Ardougne Baker had nothing at all. What that costs: the supplies rule under Before the first login.
 - The Baker's east stall, which can be stolen from, stood full nearly all the time: `knights-99` eats from it alone and must
