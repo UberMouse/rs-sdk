@@ -3,8 +3,11 @@ import type { BotWorldState } from '../../../sdk/types';
 
 /** The logout tab's button (server/content/pack/interface.pack `logout:try_logout`). */
 export const LOGOUT_COMPONENT = 2458;
-/** Ticks after a hit in which the server refuses a logout (`p_preventlogout(.., 16)`), and one for the state's lag. */
-export const LOGOUT_COMBAT_TICKS = 17;
+/**
+ * Ticks after a hit from which the server takes a logout (`p_preventlogout(.., 16)`, set on the tick of the damage). A press
+ * is handled the tick after the state it is made on, so this leaves one to spare: a refused one is waited out all over again.
+ */
+export const LOGOUT_COMBAT_TICKS = 16;
 /** Ticks a pressed logout button is given to take the bot out before it is pressed again. */
 export const LOGOUT_WAIT_TICKS = 5;
 /** Ticks past the budget a bot to be left is waited on to log out: the last hit's refusal, then the press. */

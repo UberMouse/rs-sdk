@@ -607,6 +607,21 @@ describe('a foe that is still after the bot', () => {
         expect(after(mother(calm(), hurt), ...turned(4), ...gone)).toContain('still after the bot');
     });
 
+    // Beside it a run may show as a fight still on, further off it does not.
+    for (const tiles of [3, 12])
+        test(`${tiles} tiles behind on the way: no leg is walked out once the server would take the logout`, async () => {
+            for (const since of [1, 4, 8, 11, 14]) {
+                const chased = Array.from({ length: 60 }, (_, i) =>
+                    mother(struck.tick(100 + since + i), hurt, tiles).build(),
+                );
+                const { epilogue, sends, driver } = await leaveRun(chased, { hunters: peaceful });
+                expect(epilogue?.ended).toBe('logged out');
+                expect(sends[0]?.type).toBe('walkTo');
+                expect(driver.state().tick - 100).toBeGreaterThanOrEqual(LOGOUT_COMBAT_TICKS);
+                expect(driver.state().tick - 100).toBeLessThanOrEqual(LOGOUT_COMBAT_TICKS + 1);
+            }
+        });
+
     test("one only talked to, one that never faced the bot, or another player's, is not", () => {
         expect(after(mother(calm()))).toBeNull();
         expect(after(mother(calm(), { ...hurt, attacking: false }))).toBeNull();

@@ -229,8 +229,8 @@ export class KeepAlive {
     }
 
     /** The protection against what hits it. Not when the logout button is about to be pressed: it goes first. */
-    *pray({ s: seen, unsafe }: Pass): Op<Next> {
-        if (unsafe && quiet(seen)) return 'on';
+    *pray({ s: seen }: Pass): Op<Next> {
+        if (this.mayLogOut(seen)) return 'on';
         const s = this.ctx.state();
         // One the run left on is turned off once safe too, but not the plan's.
         const wanted = inFight(s) ? protectionAgainst(s) : null;
@@ -284,8 +284,8 @@ export class KeepAlive {
         return 'again';
     }
 
-    *logOut({ s, unsafe }: Pass): Op<Next> {
-        if (!unsafe || !quiet(s)) return 'on';
+    *logOut({ s }: Pass): Op<Next> {
+        if (!this.mayLogOut(s)) return 'on';
         return (yield* this.pressLogout()) ? 'logged out' : 'again';
     }
 
@@ -542,9 +542,14 @@ export class KeepAlive {
         );
     }
 
-    /** A walk leg breaks off for an eat, a change of prayer or the last cast. */
+    /** The server would take the logout now, and the bot may not stay here: a foe on its way need not get to hit it again. */
+    private mayLogOut(s: BotWorldState): boolean {
+        return !!this.o.leave && quiet(s) && (!!this.exposed(s) || (inFight(s) && !onlyOwnFight(s)));
+    }
+
+    /** A walk leg breaks off for the logout, an eat, a change of prayer or the last cast. */
     private legCut(s: BotWorldState): boolean {
-        return this.eatDue(s) || this.protectionDue(s) !== null || this.castDue(s);
+        return this.mayLogOut(s) || this.eatDue(s) || this.protectionDue(s) !== null || this.castDue(s);
     }
 
     /** The protection to click now, null when none is due. Poison's hits are no attack to pray against. */
