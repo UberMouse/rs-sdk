@@ -1060,6 +1060,42 @@ export interface QuestStepsDef extends Omit<PlanDef, 'phases' | 'progress'> {
 /** The name of the opening dialog phase (a constant: the plan lint checks string literals against each importing plan). */
 const DIALOG = 'dialog';
 
+/** The view with no box and no window open. */
+const shut = (v: PlanView): PlanView => ({
+    ...v,
+    state: { ...v.state, modalOpen: false, dialog: { ...v.state.dialog, isOpen: false, options: [] } },
+});
+/** The phases `answerFirst` adds (constants, as DIALOG). */
+const LEFT_OPEN = 'dialog-left-open';
+const WINDOW_LEFT = 'window-left-open';
+/**
+ * A plan begun again with a dialog box, a bank or a shop open has it shut before its first journal read, which does not run beside
+ * one: without its stage the plan went by a guess (Tai Bwo Wannai sailed home, 2026-12-25). Only where the read is due but
+ * for that, and till a step behind it has run: what is open then is a step's own. What a plan has ahead of the read, the ways
+ * out of a cave, goes first. `answersBoxes`: the plan's opening step does so already.
+ */
+function shutFirst(phases: readonly Phase[], answersBoxes: boolean): Phase[] {
+    const i = phases.findIndex(p => p.task.name === journal.name);
+    if (i < 0) return [...phases];
+    const [read, ...behind] = phases.slice(i) as [Phase, ...Phase[]];
+    const due =
+        (name: string, blocker: ReturnType<typeof journalReadBlocker>): Cond =>
+        v =>
+            journalReadBlocker(v.state) === blocker &&
+            v.runs(name) < 2 &&
+            behind.every(p => v.runs(p.name) === 0) &&
+            (read.when?.(shut(v)) ?? true);
+    return [
+        ...phases.slice(0, i),
+        // one it cannot answer it shuts
+        ...(answersBoxes ? [] : [dialog(LEFT_OPEN, due(LEFT_OPEN, 'dialog open'), F(3))]),
+        // any task's start shuts a window (lib/engine/leftovers.ts); a read's is refused before that
+        phase(wait, { ticks: 1 }, { name: WINDOW_LEFT, when: due(WINDOW_LEFT, 'modal open'), ...F(3) }),
+        read,
+        ...behind,
+    ];
+}
+
 /** questPlan for the quest `id` with `steps` compiled to its phases. */
 export function questSteps(
     id: string,
@@ -1068,9 +1104,10 @@ export function questSteps(
     if (flags && progress) throw new Error('questSteps takes flags or progress, not both');
     const planFails = fails && failsOf(fails);
     const c: Ctx = { stage: [], ...(planFails ? { fails: planFails } : {}) };
+    const own = flat(steps).flatMap(s => s(c));
     const phases = [
         ...(opens ? [dialog(DIALOG, view.dialogOpen, { onFail: 'continue' })] : []),
-        ...flat(steps).flatMap(s => s(c)),
+        ...shutFirst(own, opens === true),
     ];
     const tags = flags && Object.entries(flags).map(([tag, f]) => [tag, toCond(f)] as const);
     return questPlan(id, {
