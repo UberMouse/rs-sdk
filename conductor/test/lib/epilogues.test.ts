@@ -2,9 +2,11 @@
 import { describe, expect, spyOn, test } from 'bun:test';
 import type { BotSDK } from '../../../sdk/index';
 import type { BotWorldState } from '../../../sdk/types';
+import { prayerIndex, PRAYERS } from '../../actions/prayer';
 import { EPILOGUE_SILENT_MS, FRESH_STATE_MS } from '../../lib/leaving';
 import { Epilogues } from '../../lib/live-run/epilogue';
 import type { RunSession } from '../../lib/live-run/session';
+import type { RouteResult } from '../../lib/route-result';
 import type { TaskResult } from '../../lib/task';
 import { world } from '../world';
 
@@ -21,6 +23,10 @@ function runEnd(skew = 0) {
         getState: () => state,
         getStateReceivedAt: () => at,
         getConnectionState: () => 'connected',
+        sendTogglePrayer: (i: number) => {
+            clicked.push(i);
+            return Promise.resolve({ success: true, message: '' });
+        },
         onConnectionStateChange: () => () => {},
         onStateUpdate: (l: (s: BotWorldState) => void) => {
             listeners.add(l);
@@ -28,6 +34,7 @@ function runEnd(skew = 0) {
         },
     };
     const lines: string[] = [];
+    const clicked: number[] = [];
     const session = {
         bot: 'test',
         startTick: 0,
@@ -44,7 +51,7 @@ function runEnd(skew = 0) {
         for (const l of listeners) l(state);
     };
     publish(calm(10));
-    return { epilogues, publish, lines };
+    return { epilogues, publish, lines, clicked };
 }
 const RESULT = { status: 'error', reason: 'killed by SIGTERM' } as TaskResult;
 const past = () => Bun.sleep(5);
@@ -124,4 +131,24 @@ describe('the state a bot to be left is judged on', () => {
         expect(long).toBeLessThanOrEqual(FRESH_STATE_MS);
         expect(waits).toHaveLength(2);
     });
+});
+
+test("a protection a leg left on is the route's end to switch off, a leg after it that knows nothing of it or not", async () => {
+    const MELEE = 'Protect from Melee';
+    const run = runEnd();
+    run.epilogues.keeps({ ...RESULT, prayersKept: [MELEE] });
+    run.epilogues.keeps(RESULT);
+    await past();
+    const flow = run.epilogues.leaveRoute({ status: 'done', stop: { reason: 'done' } } as RouteResult, () => {});
+    const praying = {
+        build: () => ({
+            ...calm(11).build(),
+            prayers: { activePrayers: PRAYERS.map(p => p === MELEE), prayerPoints: 9, prayerLevel: 43 },
+        }),
+    };
+    run.publish(praying);
+    await past();
+    run.epilogues.close();
+    await flow;
+    expect(run.clicked).toEqual([prayerIndex(MELEE)!]);
 });

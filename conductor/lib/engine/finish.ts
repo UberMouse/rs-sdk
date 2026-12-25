@@ -61,8 +61,9 @@ export async function finishRun(run: TaskRun, asked: End): Promise<TaskResult> {
     // Eating first: a slow onEnd must not delay it at low HP.
     if (by !== guardLabel(deathGuard.name) && !keepsDialog) await eatIfHurt(run);
     // A run that failed in the wait and is still attacked is in danger: its protection stays on for what gets the bot
-    // out (`prayersLeftOn`).
-    const danger = failed && !!run.stateOrNull() && isAttacked(run.driver.state());
+    // out (`prayersLeftOn`), and so it does for the epilogue where the bot is not safe.
+    const danger =
+        !!run.stateOrNull() && ((failed && isAttacked(run.driver.state())) || !!opts.unsafeEnd?.(run.driver.state()));
     if (run.protection && !danger) await dropProtection(run, run.protection);
     await runCleanup(run, 'onEnd', fight === 'taken');
     const cleaned = run.stateOrNull();
@@ -80,6 +81,7 @@ export async function finishRun(run: TaskRun, asked: End): Promise<TaskResult> {
     const gains = gainsSince(run.ledger, s);
     const prayersLeftOn = s ? [...new Set([...(run.protection?.left(s) ?? []), ...ways.left(s)])] : [];
     const prayersOwed = s ? owed.handed(s) : run.given;
+    const prayersKept = s && opts.unsafeEnd?.(s) ? [...new Set([...prayersLeftOn, ...owed.keptUp(s)])] : [];
     const extra = run.parsed.success ? readDiagnostics(run) : {};
     if (run.teleportsLeftOut) extra.diagnostics = { ...extra.diagnostics, teleportsLeftOut: run.teleportsLeftOut };
     const result: TaskResult = {
@@ -107,6 +109,7 @@ export async function finishRun(run: TaskRun, asked: End): Promise<TaskResult> {
         ...(keepsDialog && { holdsDialog: true as const }),
         ...(prayersLeftOn.length > 0 && { prayersLeftOn }),
         ...(prayersOwed.length > 0 && { prayersOwed: [...prayersOwed] }),
+        ...(prayersKept.length > 0 && { prayersKept }),
     };
     for (const w of extra.warnings ?? []) run.say(`warning: ${w}`);
     run.emit({ type: 'result', ...result });
@@ -283,7 +286,7 @@ async function landOwed(run: TaskRun): Promise<void> {
     const { driver, view, firedAt, owed } = run;
     const start = run.stateOrNull();
     owed.taskOver();
-    const done = (s: BotWorldState) => !s.inGame || owed.left(s).every(o => o.kept);
+    const done = (s: BotWorldState) => !s.inGame || owed.settled(s);
     if (!start || done(start)) return;
     try {
         // A run refused at its start has none yet, and owes the prayers all the same.
@@ -299,7 +302,7 @@ async function landOwed(run: TaskRun): Promise<void> {
         run.say(`could not wait for the prayers to go off: ${errMessage(e)}`);
     }
     const s = run.stateOrNull();
-    const on = s ? owed.left(s).filter(o => !o.kept && prayerActive(s, prayerIndex(o.name)!)) : [];
+    const on = s && !owed.settled(s) ? owed.left(s).filter(o => !o.kept && prayerActive(s, prayerIndex(o.name)!)) : [];
     if (on.length > 0) run.ctx.log(`prayers still on after the run: ${on.map(o => o.name).join(', ')}`);
 }
 

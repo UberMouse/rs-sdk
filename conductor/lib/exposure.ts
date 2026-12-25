@@ -196,6 +196,10 @@ export function attackWatch(hunters: () => Hunters = contentHunters) {
     };
 }
 
+/** The bot is in a fight, or stands where it may get into one: its protection is not for a run that ends to switch off. */
+export const inPeril = (s: BotWorldState, attacks: readonly Attack[] = []): boolean =>
+    inFight(s) || exposedBy(s, attacks) !== null;
+
 /** Why the bot cannot be left standing here with nothing driving it; null when nothing says it cannot. */
 export function exposedBy(
     s: BotWorldState,

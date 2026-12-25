@@ -15,6 +15,7 @@ import {
     EPILOGUE_TICKS,
 } from '../../lib/epilogue';
 import { COMBAT_FLAG_TICKS } from '../../lib/combat-flag';
+import { prayerIndex } from '../../actions/prayer';
 import { LOGOUT_COMBAT_TICKS, LOGOUT_COMPONENT, LOGOUT_OVERTIME_TICKS } from '../../lib/epilogue/logout';
 import { MAX_FLEE_LEGS } from '../../lib/epilogue/keep-alive';
 import { safeSpotTracker } from '../../lib/epilogue/safe-spot';
@@ -55,7 +56,7 @@ const PRAYERS_OFF = { activePrayers: Array<boolean>(15).fill(false), prayerPoint
 
 async function leaveRun(
     timeline: BotWorldState[],
-    opts: { hunters?: Hunters; react?: React; budgetTicks?: number; poisonedAt?: number } = {},
+    opts: { hunters?: Hunters; react?: React; budgetTicks?: number; poisonedAt?: number; prayed?: string[] } = {},
 ) {
     const driver = new TimelineDriver(timeline, { react: opts.react ?? server() });
     const watch = attackWatch(() => opts.hunters ?? contentHunters());
@@ -71,6 +72,7 @@ async function leaveRun(
         walkWorld: noCrossings(),
         ...(opts.budgetTicks && { budgetTicks: opts.budgetTicks }),
         ...(opts.poisonedAt !== undefined && { poisonedAt: opts.poisonedAt }),
+        ...(opts.prayed && { prayed: opts.prayed }),
     });
     const sends = driver.commands.flatMap(c => (c.type === 'send' ? [c.action] : []));
     return { epilogue, sends, driver, presses: sends.filter(isLogout).length };
@@ -970,5 +972,29 @@ describe('leaving a bot: its own fight with something stronger, and no food', ()
         expect(held(driver)).toBe(false);
         expect(casts(sends)).toHaveLength(1);
         expect(epilogue?.ended).toBe('safe');
+    });
+});
+
+describe('a protection the run left on', () => {
+    const MELEE = 'Protect from Melee';
+    const index = prayerIndex(MELEE)!;
+    const praying = { ...PRAYERS_OFF, activePrayers: PRAYERS_OFF.activePrayers.map((_, i) => i === index) };
+    const end = (w: World, hunters: Hunters) =>
+        leaveRun(
+            w.series(60).map(s => ({ ...s, prayers: praying })),
+            { hunters, react: server(1, walking(prayerClicks)), prayed: [MELEE] },
+        );
+
+    test('one that attacks on sight is near: on until the bot is out', async () => {
+        const { epilogue, sends, driver } = await end(rat(calm()), hostile);
+        expect(epilogue?.ended).toBe('logged out');
+        expect(sends.filter(a => a.type === 'togglePrayer')).toEqual([]);
+        expect(driver.state().prayers.activePrayers[index]).toBe(true);
+    });
+
+    test('what it was left on for has gone since: off', async () => {
+        const { epilogue, driver } = await end(calm(), peaceful);
+        expect(epilogue).toBeNull();
+        expect(driver.state().prayers.activePrayers[index]).toBe(false);
     });
 });

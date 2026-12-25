@@ -39,6 +39,8 @@ export class Epilogues {
     inFlight: Promise<TaskResult> | null = null;
     /** The epilogue of this process that logged the bot out, once one did. */
     private loggedOut: Epilogue | null = null;
+    /** The protections the runs of this process left on for an epilogue (TaskResult.prayersKept). */
+    private readonly kept = new Set<string>();
     /** Where the bot last stood out of combat, and what else its states say, from the connection on. */
     readonly safe: SafeTracker;
     private readonly cameAt: () => number;
@@ -49,6 +51,12 @@ export class Epilogues {
     ) {
         this.safe = trackSafeSpot(pinnedStates(sdk));
         this.cameAt = arrivals(sdk);
+    }
+
+    /** `result`, whose protections left on are an epilogue's to switch off from here: its own, or the route's at its end. */
+    keeps<R extends TaskResult>(result: R): R {
+        for (const name of result.prayersKept ?? []) this.kept.add(name);
+        return result;
     }
 
     /**
@@ -64,6 +72,7 @@ export class Epilogues {
     after(result: TaskResult, append: Append, { signalPath = false, leaving = true } = {}): Promise<TaskResult> {
         const { session, sdk, safe, cameAt } = this;
         const asked = Date.now();
+        this.keeps(result);
         const runStartTick = session.startTick;
         // Once out there is nothing to act on, though the last state the SDK holds still says in game.
         if (this.loggedOut || (session.ending && !signalPath)) return Promise.resolve(result);
@@ -131,6 +140,7 @@ export class Epilogues {
                     eatBelow: eatLineOf(result),
                     // Open: a plan's result has no `prayersOwed`, so a click of its last phase still landing is not known here.
                     ...(result.prayersOwed && { landing: result.prayersOwed }),
+                    prayed: result.prayersKept,
                     ...(runStartTick !== null && { runStartTick }),
                     ...((signalPath || (result.status === 'done' && !leaving)) && {
                         budgetTicks: SIGNAL_EPILOGUE_TICKS,
@@ -163,7 +173,8 @@ export class Epilogues {
     async leaveRoute(result: RouteResult, append: Append, signalPath = false): Promise<RouteResult> {
         // A leg's epilogue logged it out already: the route's result says so too.
         if (this.loggedOut) return { ...result, epilogue: this.loggedOut };
-        const end = { status: result.status, reason: result.stop.reason } as TaskResult;
+        const prayersKept = [...this.kept];
+        const end = { status: result.status, reason: result.stop.reason, prayersKept } as TaskResult;
         const { epilogue } = await this.after(end, append, { signalPath });
         return epilogue ? { ...result, epilogue: epilogue as Epilogue } : result;
     }

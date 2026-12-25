@@ -32,6 +32,7 @@
 import type { BotWorldState } from '../../sdk/types';
 import type { ActionContext } from '../actions/context';
 import type { Pathfinder } from '../actions/paths';
+import { setPrayer } from '../actions/prayer';
 import { type Driver, interpret } from '../core/interpret';
 import { log, type Op, wait } from '../core/op';
 import { deadSince, KeepAlive } from './epilogue/keep-alive';
@@ -198,7 +199,7 @@ export interface EpilogueOptions {
      * from then on it keeps walking, past the leg cap.
      */
     cautiousHold?: boolean;
-    /** `disengage`: protection prayers its run was handed on, to switch off as its own. */
+    /** Protection prayers it was handed on, by a `disengage`'s plan or the run before it: to switch off as its own. */
     prayed?: readonly string[];
     /** Filled as it goes, for a caller that cuts it short. */
     progress?: EpilogueProgress;
@@ -238,7 +239,11 @@ export function* epilogue(ctx: ActionContext, o: EpilogueOptions = {}): Op<Epilo
     const trouble = troubleOf(now, leave, poisonSeen);
     const { hp: hpBefore, maxHp } = now.player;
     if (!trouble && !attack.on(now)) {
-        if (leave) yield* log(`epilogue: nothing to do at tick ${now.tick} (hp ${hpBefore}/${maxHp})`);
+        if (leave) {
+            yield* log(`epilogue: nothing to do at tick ${now.tick} (hp ${hpBefore}/${maxHp})`);
+            // What made the run leave them on is gone since.
+            for (const name of o.prayed ?? []) yield* setPrayer(ctx, name, false);
+        }
         return null;
     }
     progress.hpBefore = hpBefore;
@@ -255,7 +260,10 @@ export function* epilogue(ctx: ActionContext, o: EpilogueOptions = {}): Op<Epilo
  */
 export async function runEpilogue(
     driver: Driver,
-    opts: Pick<EpilogueOptions, 'safe' | 'budgetTicks' | 'runStartTick' | 'leave' | 'eatBelow' | 'landing'> & {
+    opts: Pick<
+        EpilogueOptions,
+        'safe' | 'budgetTicks' | 'runStartTick' | 'leave' | 'eatBelow' | 'landing' | 'prayed'
+    > & {
         pathfinder?: Pathfinder;
         walkWorld?: WalkWorld;
         /** EpilogueOptions.poisonSeen */
