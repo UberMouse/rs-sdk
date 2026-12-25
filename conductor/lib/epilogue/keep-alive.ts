@@ -4,7 +4,7 @@ import type { BotWorldState, InventoryItem, PlayerState } from '../../../sdk/typ
 import type { ActionContext } from '../../actions/context';
 import { closeBank } from '../../actions/bank';
 import { dismiss } from '../../actions/dismiss';
-import { eat, EAT_ATTEMPT_TICKS } from '../../actions/eat';
+import { eat, EAT_ATTEMPT_TICKS, eatDelayLeft } from '../../actions/eat';
 import { prayerActive, prayerIndex, PRAYERS, PROTECT_STYLE, setPrayer } from '../../actions/prayer';
 import { RETALIATE_TRIES, setAutoRetaliate } from '../../actions/retaliate';
 import { closeShop } from '../../actions/shop';
@@ -194,8 +194,18 @@ export class KeepAlive {
         if (!p) return 'no player in state';
         // Dying clears combat: without this it would read as safe.
         if (this.died(s)) return 'died';
+        const pass = this.look(s, p);
+        for (const move of MOVES) {
+            const turn = this[move](pass);
+            const next = typeof turn === 'string' ? turn : yield* turn;
+            if (next !== 'on') return next;
+        }
+        return 'again';
+    }
+
+    private look(s: BotWorldState, p: NonNullable<BotWorldState['player']>): Pass {
         const over = s.tick - this.deadline;
-        const pass: Pass = {
+        return {
             s,
             p,
             over,
@@ -205,12 +215,6 @@ export class KeepAlive {
             lowHp: lowForAttackers(s),
             food: findFood(s),
         };
-        for (const move of MOVES) {
-            const turn = this[move](pass);
-            const next = typeof turn === 'string' ? turn : yield* turn;
-            if (next !== 'on') return next;
-        }
-        return 'again';
     }
 
     // ---- the moves, in order ----
@@ -503,11 +507,31 @@ export class KeepAlive {
         while (unsafe() && !this.died(ctx.state())) {
             if (quiet(ctx.state())) {
                 if (yield* this.pressLogout()) return 'logged out';
-            } else yield* ticks(1);
+            } else yield* this.holdOut(until());
             if (ctx.state().tick >= until()) break;
         }
         // Out of combat and still where it may be attacked: neither `safe` nor `timeout`.
         return ended !== 'poisoned' && !inFight(ctx.state()) && this.exposed(ctx.state()) ? 'exposed' : ended;
+    }
+
+    /**
+     * One turn of the wait for the server to take the logout: protected, fed and on its way as before the budget ran out, each
+     * for no longer than that wait (`end` at the latest), so that the button is pressed no later for it.
+     */
+    private *holdOut(end: number): Op<void> {
+        const { ctx } = this;
+        const s = ctx.state();
+        const left = Math.min(end, lastBlow(s) + LOGOUT_COMBAT_TICKS) - s.tick;
+        // Poisoned only, it has nothing to walk from.
+        if (s.player && left > 1 && (inFight(s) || this.exposed(s))) {
+            const pass = { ...this.look(s, s.player), left };
+            yield* this.pray(pass);
+            const afterDelay = left - eatDelayLeft(s);
+            const bites = afterDelay > 0 && (yield* this.eatUp({ ...pass, left: afterDelay })) !== 'on';
+            if (!bites) yield* this.walkAway(pass);
+        }
+        // A bite due too late ends a leg where it begins.
+        if (ctx.state().tick === s.tick) yield* ticks(1);
     }
 
     // ---- what the moves ask and do ----

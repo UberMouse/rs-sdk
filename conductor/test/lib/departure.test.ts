@@ -29,7 +29,7 @@ import {
     TARGETED_MEMORY_TICKS,
 } from '../../lib/exposure';
 import { noCrossings, straightPaths } from '../paths';
-import { prayerClicks, walking } from '../react';
+import { eating, prayerClicks, walking } from '../react';
 import { loadFixture, type World, world } from '../world';
 
 /** Not Lumbridge, where a teleport lands and a scripted world begins. */
@@ -50,6 +50,8 @@ function server(takes = 1, base: React = walking()): React {
         return ++presses >= takes ? st => ({ ...st, inGame: false }) : undefined;
     };
 }
+
+const PRAYERS_OFF = { activePrayers: Array<boolean>(15).fill(false), prayerPoints: 40, prayerLevel: 43 };
 
 async function leaveRun(
     timeline: BotWorldState[],
@@ -622,6 +624,64 @@ describe('a foe that is still after the bot', () => {
             }
         });
 
+    describe('hit once more on the tick the budget runs out, the foe too far off to be fought', () => {
+        // Before the server would take the logout after the hit at tick 99.
+        const BUDGET = 14;
+        /** `hp` after that hit, `food` in the pack, the prayer points only past the budget; `out`: ticks from the hit to the logout. */
+        const past = async (hp: number, food: number, { bite = eating(12), prayerPoints = 0, tiles = 12 } = {}) => {
+            const at = 100 + BUDGET;
+            const timeline = calm()
+                .inv('Lobster', food, { id: 379 })
+                .series(80, (w, i) => {
+                    const tick = 100 + i;
+                    const hit = { hp: tick < at ? 38 : hp, inCombat: true, lastDamageTick: tick < at ? 99 : at };
+                    return mother(w.tick(tick).player(hit), hurt, tiles);
+                })
+                .map(s => ({ ...s, prayers: { ...PRAYERS_OFF, prayerPoints: s.tick < at + 2 ? 0 : prayerPoints } }));
+            const run = await leaveRun(timeline, {
+                hunters: peaceful,
+                react: server(
+                    1,
+                    walking(bite, () => true),
+                ),
+                budgetTicks: BUDGET,
+            });
+            return {
+                ...run,
+                out: run.driver.state().tick - at,
+                bites: run.sends.filter(a => a.type === 'useInventoryItem'),
+            };
+        };
+
+        test('it eats what it holds, and is out no later for it', async () => {
+            const fed = await past(12, 3);
+            expect(fed.bites.length).toBeGreaterThan(0);
+            expect(fed.driver.state().player!.hp).toBeGreaterThan(12);
+            const hungry = await past(12, 0);
+            expect(hungry.bites).toEqual([]);
+            for (const run of [fed, hungry]) {
+                expect(run.epilogue?.ended).toBe('logged out');
+                expect(run.out).toBe(LOGOUT_COMBAT_TICKS + 1);
+            }
+        });
+
+        test('it prays what keeps the foe off, and is out no later for it', async () => {
+            const run = await past(30, 0, { prayerPoints: 40, tiles: 8 });
+            expect(run.sends.filter(a => a.type === 'togglePrayer').length).toBeGreaterThan(0);
+            expect(run.epilogue?.ended).toBe('logged out');
+            expect(run.out).toBe(LOGOUT_COMBAT_TICKS + 1);
+        });
+
+        test('bites the server drops make the press no later', async () => {
+            let bites = 0;
+            const bite: React = (a, s) => (bites++ > 1 ? undefined : eating(1)(a, s));
+            const run = await past(12, 3, { bite });
+            expect(run.bites.length).toBeGreaterThan(2);
+            expect(run.epilogue?.ended).toBe('logged out');
+            expect(run.out).toBe(LOGOUT_COMBAT_TICKS + 1);
+        });
+    });
+
     test("one only talked to, one that never faced the bot, or another player's, is not", () => {
         expect(after(mother(calm()))).toBeNull();
         expect(after(mother(calm(), { ...hurt, attacking: false }))).toBeNull();
@@ -633,7 +693,6 @@ describe('a foe that is still after the bot', () => {
     });
 
     test('one that attacks on sight strikes as the logout is pressed, all prayers off: protected until it is out', async () => {
-        const prayers = { activePrayers: Array<boolean>(15).fill(false), prayerPoints: 40, prayerLevel: 43 };
         const HIT = 1;
         const strikes = (w: World) => w.player({ inCombat: true, lastDamageTick: HIT });
         const timeline = calm()
@@ -642,7 +701,7 @@ describe('a foe that is still after the bot', () => {
                     ? rat(w)
                     : strikes(w).npcBeside('Ogre', { attacking: true, options: ['Attack'], combatLevel: 50 }),
             )
-            .map(s => ({ ...s, prayers }));
+            .map(s => ({ ...s, prayers: PRAYERS_OFF }));
         // The first press comes with the blow; the server takes one again once its refusal is over.
         const { epilogue, sends, driver } = await leaveRun(timeline, {
             hunters: hostile,
@@ -659,11 +718,10 @@ describe('a foe that is still after the bot', () => {
     });
 
     test('what holds it off stays on while no logout takes', async () => {
-        const prayers = { activePrayers: Array<boolean>(15).fill(false), prayerPoints: 40, prayerLevel: 43 };
         const fight = mother(calm().player({ inCombat: true, lastDamageTick: 0 }), {}, 1);
         const timeline = fight
             .series(200, (w, i) => (i < 5 ? w : calm().player({ inCombat: true, lastDamageTick: 0 }).tick(i)))
-            .map(s => ({ ...s, prayers }));
+            .map(s => ({ ...s, prayers: PRAYERS_OFF }));
         const { epilogue, driver } = await leaveRun(timeline, {
             hunters: peaceful,
             react: server(1000, walking(prayerClicks)),
