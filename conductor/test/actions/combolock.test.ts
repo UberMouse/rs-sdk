@@ -53,6 +53,10 @@ describe('wheelClicks', () => {
 });
 
 describe('solveCombolock', () => {
+    test('wraps: Z to A and A to Z are one click', async () => {
+        const { sim } = await run('AZAZ', { start: [25, 0, 25, 0] });
+        expect(sim.clicks).toEqual(['up0', 'down1', 'up2', 'down3', 'confirm']);
+    });
     test('works on the tribal door interface too', async () => {
         const { result, sim, driver } = await run('KURT', { lock: TRIBAL_LOCK });
         expect(result).toEqual({ ok: true, message: `KURT: ${SOLVED_MESSAGE.tribal_door2}` });
@@ -64,6 +68,11 @@ describe('solveCombolock', () => {
         const { result, sim } = await run('MIND', { start: [12, 8, 10, 0] });
         expect(result.ok).toBe(true);
         expect(sim.clicks).toEqual(['up2', 'up2', 'up2', 'up3', 'up3', 'up3', 'confirm']);
+    });
+
+    test('a click made before the cut-off that overshot is undone the short way', async () => {
+        const { sim } = await run('MIND', { start: [13, 8, 13, 3] });
+        expect(sim.clicks).toEqual(['down0', 'confirm']);
     });
 
     test('the lock refusing the word fails wrong, naming the message', async () => {

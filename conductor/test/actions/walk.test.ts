@@ -9,6 +9,7 @@ import {
     ROUTE_TOO_LONG,
     type WalkResult,
     walkTo,
+    walkBudgetTicks,
 } from '../../actions/walk';
 import { type Effect, TimelineDriver } from '../../core/drivers/timeline';
 import { type Guard, interpret } from '../../core/interpret';
@@ -245,6 +246,18 @@ describe('walkTo: round the Wilderness', () => {
         const walled = paths.queries.find(q => q.occupied.length)!.occupied;
         expect(walled).toContainEqual({ x: 3090, z: 3520 });
         expect(walled.every(t => t.z >= 3520)).toBe(true);
+    });
+
+    test('a way round that stops short of the destination is not taken: no-path', async () => {
+        const paths = fakePaths((from, to, _avoid, occupied = []) =>
+            occupied.length
+                ? { success: true, reachedDestination: false, waypoints: route({ x: 3090, z: 3505 }) }
+                : clipping(from, to, []),
+        );
+        const w = await walk(standing(EDGEVILLE), 3100, 3510, 0, { paths });
+        expect(w.result()).toMatchObject({ ok: false, reason: 'no-path' });
+        expect(w.result().message).toContain('no way round');
+        expect(w.sends).toEqual([]);
     });
 
     test.each([
@@ -633,6 +646,16 @@ describe('walkTo: doors', () => {
         expect(paths.queries[0]?.avoid).toEqual([]);
     });
 
+    test('a door whose op is Unlock is unlocked like an Open', async () => {
+        const w = await walk(corridor({ doorOptions: ['Unlock'] }), DEST.x, DEST.z, 0, {
+            paths: throughDoor,
+            blocked: wall,
+            react: doorAnswers('open'),
+        });
+        expect(w.result()).toEqual({ ok: true, message: 'Arrived' });
+        expect(w.sends).toEqual(['Unlock Door', 'walk to (3200, 3215)']);
+    });
+
     test('an Unlock that needs a key fails cleanly: routed around once, no retry loop', async () => {
         const paths = fakePaths(
             (_from, _to, avoid) =>
@@ -668,6 +691,12 @@ describe('walkTo: doors', () => {
         ]);
         // Each attempt is two opens, the second from beside the door.
         expect(w.sends.filter(s => s === 'Open Door')).toHaveLength(6);
+    });
+
+    test('a door the scene does not show (only the collision data has it) is walked past', async () => {
+        const w = await walk(corridor({ doorOptions: null }), DEST.x, DEST.z, 0, { paths: throughDoor });
+        expect(w.result()).toEqual({ ok: true, message: 'Arrived' });
+        expect(w.sends).toEqual(['walk to (3200, 3215)']);
     });
 
     test('a door already open is walked through with no Open sent', async () => {
@@ -732,6 +761,23 @@ describe('walkTo: the tick budget', () => {
         const there = await walk(standing(START), 3200, 3201, 3, { stepBudget: 0 });
         expect(there.result()).toEqual({ ok: true, message: 'Already at destination' });
     });
+
+    test('a short walk that cannot get anywhere ends within its short budget', async () => {
+        // The bot never moves (every step refused) and a door that never answers sits on the route.
+        const w = await walk(corridor(), DEST.x, DEST.z, 0, {
+            paths: throughDoor,
+            blocked: () => true,
+            react: doorAnswers('ignore'),
+        });
+        // 15 tiles of route: WALK_BASE_TICKS plus two a tile.
+        const budget = walkBudgetTicks(15);
+        expect(w.result()).toEqual({
+            ok: false,
+            reason: 'timeout',
+            message: `Walk to (3200, 3215) ran out of its ${budget} ticks at (3200, 3200)`,
+        });
+        expect(w.driver.state().tick).toBe(budget);
+    });
 });
 
 const sentTiles = (sends: string[]) =>
@@ -759,10 +805,17 @@ describe('walkTo: legs beyond the client scene', () => {
             from = t;
         }
     });
+
+    test('a chain whose first hop goes nowhere ends the leg stuck instead of sending on', async () => {
+        const w = await walk(standing(west), far.x, far.z, 2, { paths: fakePaths(full(far)), blocked: () => true });
+        expect(w.result().ok).toBe(false);
+        expect(w.sends.length).toBeLessThan(20);
+    });
 });
 
 const no = () => false;
 const yes = () => true;
+const atDoorstep = (p: Tile) => p.z === 3212;
 
 /** Turns every 4 tiles east of `from`, 32 tiles: one leg when nothing stops it. */
 const eastward = (from: Tile) => Array.from({ length: 8 }, (_, i) => ({ x: from.x + 4 * (i + 1), z: from.z }));
@@ -852,6 +905,11 @@ describe('walkTo: where a long leg has to stop', () => {
 describe('legEnd', () => {
     const path = Array.from({ length: 20 }, (_, i) => ({ x: 3200, z: 3200 + 4 * (i + 1) }));
     const from = { x: 3200, z: 3200 };
+
+    test('a stop waypoint and the one before it are clicked', () => {
+        expect(legEnd(from, path, 0, atDoorstep, yes)).toBe(1);
+        expect(legEnd(path[1]!, path, 2, atDoorstep, yes)).toBe(2);
+    });
 
     test('a winding route is cut where the straight line falls short of it', () => {
         const u = [

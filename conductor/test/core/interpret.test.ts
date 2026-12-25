@@ -54,6 +54,11 @@ function* catchesSendError(): Op<string> {
     }
 }
 
+function* throwsAfterTwoTicks(): Op<void> {
+    yield* ticks(2);
+    throw new Error('boom');
+}
+
 function* waitsAfterTwoTicks(): Op<WaitResult> {
     yield* ticks(2);
     return yield* wait('never', () => false, 3);
@@ -118,6 +123,11 @@ describe('commands', () => {
         const r = await interpret(catchesSendError(), { driver: d });
         expect(r).toEqual({ kind: 'returned', value: 'caught socket closed' });
     });
+
+    test('an exception thrown by the op propagates out of interpret', async () => {
+        const d = new TimelineDriver(timeline(5));
+        await expect(interpret(throwsAfterTwoTicks(), { driver: d })).rejects.toThrow('boom');
+    });
 });
 
 describe('wait', () => {
@@ -144,6 +154,12 @@ describe('abort guards', () => {
         expect(r.kind).toBe('aborted');
         expect(trace(d)).toEqual(['send chop', 'log guard low-hp (abort)', 'send cleanup', 'send eat']);
         expect(d.ticksElapsed).toBe(0);
+    });
+
+    test("the guard op's done/fail is carried in the result", async () => {
+        const d = new TimelineDriver(timeline(5, t => ({ hp: t >= 1 ? 0 : 10 })));
+        const r = await interpret(busy(), { driver: d, guards: [death] });
+        expect(r).toEqual({ kind: 'aborted', by: 'death', outcome: { fail: 'died' } });
     });
 
     test('a guard can return its outcome without an op', async () => {

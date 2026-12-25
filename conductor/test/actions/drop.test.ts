@@ -130,6 +130,12 @@ describe('dropOres', () => {
         expect(driver.ticksElapsed).toBe(0);
     });
 
+    test('nothing matching sends nothing', async () => {
+        const { result, sends } = await runOp(axe.series(1), ctx => dropOres(ctx, LOGS));
+        expect(result).toBe(0);
+        expect(sends).toEqual([]);
+    });
+
     test('untilDialog ends the wait on a dialog the drop opens, with the item still held', async () => {
         const bones = world().inv('Bat bones', 1, { id: 530 });
         const spirit = { text: 'Suddenly a mighty spirit appears!', options: [] };

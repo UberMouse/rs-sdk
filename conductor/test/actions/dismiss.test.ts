@@ -20,6 +20,7 @@ import { runOp } from './harness';
 
 /** A main modal outside NEVER_CLOSE_INTERFACES, standing in for a book or quest scroll. */
 const BOOK = 1234;
+const TRADE = 3323;
 const levelUp = world().dialog({ text: 'Congratulations', options: ['Click here to continue'] });
 const closed = world();
 const click = (optionIndex: number): BotAction => ({
@@ -39,6 +40,14 @@ describe('dismiss', () => {
         expect(driver.state().tick).toBe(2);
     });
 
+    test('clicks through each page of a multi-page dialog', async () => {
+        const second = world().dialog({ text: 'Your level is now 2', options: ['Click here to continue'] });
+        const states = [levelUp.build(), second.tick(1).build(), closed.tick(2).build()];
+        const { result, sends } = await runOp(states, dismiss);
+        expect(result).toEqual({ ok: true, actions: 2 });
+        expect(sends).toEqual([click(0), click(0)]);
+    });
+
     test('pages with the same text are told apart by the page identity, not by the click waiting', async () => {
         // A burst of level-ups: one page a level, all reading the same.
         const open = levelUp.build();
@@ -51,6 +60,13 @@ describe('dismiss', () => {
         const { result, sends } = await runOp(states, dismiss);
         expect(result).toEqual({ ok: true, actions: 2 });
         expect(sends).toEqual([click(0), click(0)]);
+    });
+
+    test('a page that publishes no option is clicked with 0', async () => {
+        const bare = world().dialog();
+        const { result, sends } = await runOp([bare.build(), closed.build()], dismiss);
+        expect(result).toEqual({ ok: true, actions: 1 });
+        expect(sends).toEqual([click(0)]);
     });
 
     test('a choice is left unanswered, with nothing sent', async () => {
@@ -90,6 +106,16 @@ describe('dismiss', () => {
         expect(result).toEqual({ ok: true, actions: 2 });
         const close: BotAction = { type: 'closeModal', reason: `close interface ${BOOK}` };
         expect(sends).toEqual([click(0), close]);
+    });
+
+    test('leaves a trade screen, a shop and a bank alone', async () => {
+        const trade = world().modal(TRADE).build();
+        const shop = { ...world().modal(300).build(), shop: { ...trade.shop, isOpen: true } };
+        for (const s of [trade, shop]) {
+            const { result, sends } = await runOp([s], dismiss);
+            expect(result).toEqual({ ok: true, actions: 0 });
+            expect(sends).toEqual([]);
+        }
     });
 
     test('dialogs: false leaves a dialog open; modals: false leaves a modal open', async () => {
@@ -186,6 +212,12 @@ describe('clearStrayChoice', () => {
     const open = world().dialog({ options: tollChoice });
     const decline: BotAction = { type: 'clickDialogOption', optionIndex: 0, reason: 'decline stray choice' };
     const close: BotAction = { type: 'closeModal', reason: 'close stray choice' };
+
+    test('declines a choice that offers a refusal', async () => {
+        const { result, sends } = await runOp([open.build(), closed.tick(1).build()], clearStrayChoice);
+        expect(result).toEqual({ ok: true, actions: 1 });
+        expect(sends).toEqual([decline]);
+    });
 
     test('a decline that leaves the choice open is followed by a close', async () => {
         const states = [...open.series(STRAY_CHOICE_WAIT_TICKS + 2), closed.tick(STRAY_CHOICE_WAIT_TICKS + 3).build()];

@@ -584,4 +584,12 @@ describe('a walk carrying a queue', () => {
         for (const i of openAt) expect(sent[i + 1]?.type).not.toBe('useItemOnItem');
         expect(sent.some(a => a.type === 'useItemOnItem')).toBe(true);
     });
+
+    test('arrives with the items still held when the game takes none', async () => {
+        const low = pack([HERB, WATER], 1);
+        const r = await walkCarrying(low, [MIX]);
+        expect(r.result.ok).toBe(true);
+        expect(r.uses).toEqual([]);
+        expect(ids(r.driver.state())).toEqual([HERB, WATER]);
+    });
 });

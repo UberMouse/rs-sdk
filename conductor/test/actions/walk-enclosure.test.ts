@@ -89,6 +89,13 @@ describe('walkTo off an agility course section', () => {
         expect(Math.abs(w.at.x - OUTSIDE.x)).toBeLessThanOrEqual(3);
     });
 
+    test('from the rope start it crosses the rope, then the branch', async () => {
+        const w = await walk(onCourse({ x: 2473, z: 3420, level: 2 }).build(), OUTSIDE);
+        expect(w.result.ok).toBe(true);
+        const crossed = w.names.filter(n => /Walk-on|Climb-down/.test(n));
+        expect(crossed).toEqual([expect.stringContaining('Walk-on'), expect.stringContaining('Climb-down')]);
+    });
+
     test('an obstacle that does nothing fails the walk `stuck` after the attempts, nothing walked', async () => {
         const w = await walk(onCourse({ x: 2483, z: 3420, level: 2 }).build(), OUTSIDE, {
             react: react({ fail: true }),
@@ -124,6 +131,13 @@ describe('walkTo out of the Gnome Stronghold fence', () => {
         const w = await walk(inside(), blocked, { blocked });
         expect(w.result.ok).toBe(true);
         expect(w.names.some(n => /Open/.test(n))).toBe(false);
+    });
+
+    test('a bot outside the fence walks as before', async () => {
+        const w = await walk(inside({ x: 2480, z: 3380 }), OUTSIDE);
+        expect(w.result.ok).toBe(true);
+        expect(w.names.some(n => /Open/.test(n))).toBe(false);
+        expect(w.paths.queries).toHaveLength(1);
     });
 
     test('a gate that stays shut fails the walk `stuck` with the gate in the message', async () => {

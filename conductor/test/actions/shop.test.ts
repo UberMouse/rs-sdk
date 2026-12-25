@@ -1,6 +1,7 @@
+import { CLEANUP_CLOSE_WAIT_TICKS } from '../../actions/modal';
 import { describe, expect, test } from 'bun:test';
 import type { BotAction, BotWorldState } from '../../../sdk/types';
-import { buy, openShop, SHOP_ATTEMPTS, sell, withShop } from '../../actions/shop';
+import { buy, openShop, SHOP_ATTEMPTS, sell, withShop, OPEN_SHOP_WAIT_TICKS } from '../../actions/shop';
 import { TimelineDriver, type TimelineOptions } from '../../core/drivers/timeline';
 import { type Guard, interpret } from '../../core/interpret';
 import { send } from '../../core/op';
@@ -78,6 +79,22 @@ describe('openShop', () => {
             .npc('Dwarf', KEEPER.x + 3, KEEPER.z, { index: 8, options: ['Talk-to', 'Trade'] });
         const { sends } = await runOp([w.build(), opened.tick(1).build()], ctx => openShop(ctx, 'Dwarf'));
         expect(sends[0]).toMatchObject({ npcIndex: 8 });
+    });
+
+    test('with no target, a reachable trading NPC beats a nearer unreachable one', async () => {
+        const w = world()
+            .player({ at: KEEPER })
+            .npc('Bob', KEEPER.x + 1, KEEPER.z, { index: 7, options: ['Trade'], reachable: false })
+            .npc('Aubury', KEEPER.x + 3, KEEPER.z, { index: 8, options: ['Trade'] });
+        const { sends } = await runOp([w.build(), opened.tick(1).build()], ctx => openShop(ctx));
+        expect(sends[0]).toMatchObject({ npcIndex: 8 });
+    });
+
+    test("a can't-reach message from before the send is not an answer to it", async () => {
+        const old = idle.message("I can't reach that!");
+        const { result, driver } = await runOp(old.series(1), openShop);
+        expect(result).toMatchObject({ ok: false, reason: 'timeout' });
+        expect(driver.state().tick).toBe(OPEN_SHOP_WAIT_TICKS);
     });
 });
 
@@ -223,6 +240,12 @@ describe('sell', () => {
             expect(sends).toHaveLength(2);
         }
     });
+
+    test("a can't-sell message from before the send is not an answer to it", async () => {
+        const old = opened.message("You can't sell this item.");
+        const { result } = await runOp(old.series(1), ctx => sell(ctx, LOGS, 1), { react: shopWorld });
+        expect(result).toMatchObject({ ok: true });
+    });
 });
 
 describe('withShop', () => {
@@ -258,5 +281,33 @@ describe('withShop', () => {
         expect(sendsOf(driver)).toEqual(['buy Hammer', 'close shop', 'eat']);
         expect(driver.state().shop.isOpen).toBe(false);
         expect(countOf(driver.state(), 'Hammer')).toBe(0);
+    });
+
+    test('a stop while the buy is still waiting closes the shop too', async () => {
+        const driver = new TimelineDriver([opened.build()], { react: ignoresBuys });
+        const r = await interpret(withShop(driver, undefined, buy(driver, HAMMER)), {
+            driver,
+            onTick: s => (s.tick >= 2 ? 'time up' : null),
+        });
+        expect(r).toEqual({ kind: 'cancelled', reason: 'time up' });
+        expect(sendsOf(driver)).toEqual(['buy Hammer', 'close shop']);
+        expect(driver.state().shop.isOpen).toBe(false);
+    });
+
+    test('cancelled mid-open, a shop that opens late is closed before the guard runs', async () => {
+        const states = idle.series(6, (w, i) => (i >= 3 ? hurt(w).shop([]) : i >= 1 ? hurt(w) : w));
+        const driver = asDriver(states);
+        const r = await interpret(withShop(driver, undefined, buy(driver, HAMMER)), { driver, guards: [lowHp] });
+        expect(r).toMatchObject({ kind: 'aborted', by: 'low-hp' });
+        expect(sendsOf(driver)).toEqual(['Trade Shop keeper', 'close shop', 'eat']);
+        expect(driver.state().shop.isOpen).toBe(false);
+    });
+
+    test('cancelled mid-open with no shop showing, one close is still sent', async () => {
+        const driver = asDriver([idle.build(), hurt(idle).tick(1).build()]);
+        const r = await interpret(withShop(driver, undefined, buy(driver, HAMMER)), { driver, guards: [lowHp] });
+        expect(r).toMatchObject({ kind: 'aborted', by: 'low-hp' });
+        expect(sendsOf(driver)).toEqual(['Trade Shop keeper', 'close shop (open not confirmed)', 'eat']);
+        expect(driver.state().tick).toBe(1 + CLEANUP_CLOSE_WAIT_TICKS);
     });
 });

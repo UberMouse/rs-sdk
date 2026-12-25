@@ -283,6 +283,14 @@ describe('cross: a click the server throws away', () => {
         expect(sends).toHaveLength(DISCARD_RETRIES + 1);
     });
 
+    test('with the gate still there (the bot held by a script) it waits the attempt out, then sends again', async () => {
+        let sent = 0;
+        const { result } = await run(gateMove, base.build(), {
+            react: a => (a.type === 'interactLoc' ? (++sent === 1 ? thrownAway : moveTo(LANDING)) : undefined),
+        });
+        expect(result).toMatchObject({ ok: true, attempts: 2 });
+    });
+
     test('no second click where the first may have been taken: coins gone, a dialog, the bot far off', async () => {
         const rich = base.inv('Coins', 100);
         for (const did of [

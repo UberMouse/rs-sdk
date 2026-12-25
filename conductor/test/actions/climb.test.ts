@@ -103,6 +103,22 @@ describe('climb through a closed trapdoor', () => {
             tick: i,
         }));
 
+    test('opens it, then climbs down once it offers Climb-down', async () => {
+        const r = await runOp(timeline(3, 8), ctx => climb(ctx, trapdoor));
+        expect(r.result).toEqual({ ok: true });
+        expect(r.sends.map(s => s.type === 'interactLoc' && s.optionIndex)).toEqual([1, 1]);
+        expect(r.sends.map(s => s.type === 'interactLoc' && s.reason)).toEqual([
+            'Open Trapdoor',
+            'Climb-down Trapdoor',
+        ]);
+    });
+
+    test('an already open trapdoor is climbed at once', async () => {
+        const r = await runOp(timeline(0, 4), ctx => climb(ctx, trapdoor));
+        expect(r.result).toEqual({ ok: true });
+        expect(r.sends.map(s => s.type === 'interactLoc' && s.reason)).toEqual(['Climb-down Trapdoor']);
+    });
+
     test('a trapdoor that never opens is not-opened after CLIMB_OPEN_TICKS', async () => {
         const r = await runOp(timeline(99, 99), ctx => climb(ctx, trapdoor));
         expect(r.result).toMatchObject({ ok: false, reason: 'not-opened' });
@@ -129,5 +145,11 @@ describe('climb through a closed manhole', () => {
         expect(r.result).toEqual({ ok: true });
         expect(r.sends.map(s => s.type === 'interactLoc' && s.reason)).toEqual(['Open Manhole', 'Climb down Manhole']);
         expect(r.driver.state().player?.worldZ).toBe(9858);
+    });
+
+    test('an open manhole is climbed at once', async () => {
+        const r = await runOp(timeline(0, 4), ctx => climb(ctx, manhole));
+        expect(r.result).toEqual({ ok: true });
+        expect(r.sends.map(s => s.type === 'interactLoc' && s.reason)).toEqual(['Climb down Manhole']);
     });
 });

@@ -1,6 +1,8 @@
 // A gate other players use: the server swaps it for a wall nobody passes for each of them (open_and_close_doors.rs2), which
 // ends an Open still on its way there and looks open to the client's loc list. The gate at (3405, 9895) under Paterdomus,
 // with the passages of the public run 2026-12-24T09-15-06-916Z-travel, tick 23475 on, which gave the way up there.
+import type { Walk } from '../../actions/walk/legs';
+import { standsOpen } from '../../actions/walk/doors';
 import { describe, expect, test } from 'bun:test';
 import type { BotAction, BotWorldState } from '../../../sdk/types';
 import { OP_ALONE } from '../../actions/context';
@@ -185,6 +187,14 @@ const ONWARD: WalkOptions = {
 const cutAt = (tick: number): WalkOptions => ({ done: s => s.tick >= tick });
 
 describe('a gate other players pass through', () => {
+    test('as recorded: the way on to Mort Myre is not given up on', async () => {
+        const b = bot({ passages: RECORDED });
+        expect(await b.walk(RAZMIRE, ONWARD)).toMatchObject({ ok: true });
+        expect(b.logs().join()).not.toContain('planning without it');
+        // The first Open ends with the passage on tick 2; the second goes out once the gate is back, from beside it.
+        expect(opens(b)).toEqual([0, 7]);
+        expect(b.tick()).toBe(13);
+    });
     test('swapped out as the walk sets off: it does not pass for an open gate', async () => {
         const b = bot({ passages: [0, 1, 2] });
         expect(await b.walk(RAZMIRE, ONWARD)).toMatchObject({ ok: true });
@@ -235,6 +245,19 @@ describe('a gate other players pass through', () => {
         await b.put(LADDER);
         expect(await b.walk(BEYOND)).toMatchObject({ ok: true });
         expect(b.waits).toHaveLength(18);
+    });
+
+    test('a door taken for open is no longer, once any state shows it shut', () => {
+        const gone = world().player({ at: LADDER });
+        const states = [gone.build(), gone.loc('Gate', GATE.x, GATE.z, { id: 3444, options: ['Open'] }).build()];
+        let now = 0;
+        const ctx = { state: () => states[now] };
+        const w = { ctx, standOpen: new Set([`${GATE.x},${GATE.z}`]) } as unknown as Walk;
+        expect(standsOpen(w, GATE)).toBe(true);
+        now = 1;
+        expect(standsOpen(w, GATE)).toBe(false);
+        now = 0;
+        expect(standsOpen(w, GATE)).toBe(false);
     });
 
     test('taken for open, then seen shut and lost to a passage again: it is stood by again', async () => {

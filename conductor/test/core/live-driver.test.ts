@@ -251,6 +251,18 @@ describe('LiveDriver', () => {
         d.close();
     });
 
+    test('a stalled driver rejects later callers until a tick arrives, then recovers', async () => {
+        const fake = new FakeSdk();
+        const d = driverOn(fake, 10);
+        await expect(d.nextTick()).rejects.toBeInstanceOf(TickStall);
+        await expect(d.nextTick()).rejects.toBeInstanceOf(TickStall);
+        fake.publish(worldState(1));
+        const next = d.nextTick(); // pending again, not rejected
+        fake.publish(worldState(2));
+        expect((await next).tick).toBe(2);
+        d.close();
+    });
+
     test('close rejects a pending caller and stops listening to the SDK', async () => {
         const fake = new FakeSdk();
         const d = driverOn(fake);

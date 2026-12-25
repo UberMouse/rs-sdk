@@ -222,6 +222,22 @@ describe('smith owns the smithing interface', () => {
         expect(sentOf(driver)).toEqual([useBar, closeAnvil]);
         expect(driver.state().interface.isOpen).toBe(false);
     });
+
+    test('cancelled after the bar was used and before the interface showed, it waits for it and closes it', async () => {
+        const states = [
+            anvilKit,
+            anvilKit.tick(1),
+            anvilKit.tick(2),
+            anvilOpen(anvilKit.tick(3)),
+            anvilOpen(anvilKit.tick(4)),
+        ].map(w => w.build());
+        const driver = new TimelineDriver(states, { react: closes });
+        const abort: Guard = { name: 'abort', policy: 'abort', when: s => s.tick === 1, run: () => ({ fail: 'x' }) };
+        const r = await interpret(smith(driver, anvil, 'dagger', BRONZE_BAR), { driver, guards: [abort] });
+        expect(r.kind).toBe('aborted');
+        expect(sentOf(driver)).toEqual([useBar, closeAnvil]);
+        expect(driver.state().interface.isOpen).toBe(false);
+    });
 });
 
 describe('smith under the engine: its own interface vs the guards', () => {

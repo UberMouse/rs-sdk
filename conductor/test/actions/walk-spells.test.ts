@@ -104,6 +104,12 @@ describe('walkTo by spell teleport', () => {
         expect(casts).toHaveLength(1);
     });
 
+    test('opted out (spells: false) it walks', async () => {
+        const w = await walk(equipped.build(), game(), { spells: false });
+        expect(w.casts).toEqual([]);
+        expect(w.result.ok).toBe(true);
+    });
+
     // teleport.rs2 deletes (or, for the barrel, refuses on) these: a cast would lose them.
     test.each([
         'Plague sample',
@@ -259,6 +265,12 @@ describe("the runes of a walk's one cast, from a bank by the way", () => {
 
     test('nothing is taken from an open bank that is short of one rune of the cast', async () => {
         const { sent, pack } = await trip({ real: { ...STOCK, 'Law rune': 0 } });
+        expect(sent).toEqual(LOOKED);
+        expect(pack).toEqual([]);
+    });
+
+    test('nor where it holds fewer than the record says and the rest is for a later leg', async () => {
+        const { sent, pack } = await trip({ keep: { 'Law rune': 19 }, real: { ...STOCK, 'Law rune': 19 } });
         expect(sent).toEqual(LOOKED);
         expect(pack).toEqual([]);
     });

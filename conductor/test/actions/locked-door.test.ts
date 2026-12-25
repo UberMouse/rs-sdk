@@ -122,6 +122,10 @@ describe('the locked doors of the world index', () => {
         // At 99 the trap roll cannot fail.
         expect(picks(way(STAND, THROUGH, 99, 40))).toHaveLength(1);
     });
+
+    test('the free side is not rolled', () => {
+        expect(picks(way(THROUGH, STAND, 1)).map(m => m.roll)).toEqual([undefined]);
+    });
 });
 
 describe('walking out past a locked door', () => {
