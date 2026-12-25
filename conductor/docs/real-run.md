@@ -194,6 +194,9 @@ earliest, after too many tries (16) 75 s. A `route-reload` ends such a wait, onc
 a fault that passes: it waits like the rest, so look at `lite-client.log` when it stays. A new supervisor counts from 0, so do not
 start one over and over by hand.
 
+After a crash during a login (`WATCHDOG <bot> login-note`, `loginNote` in `alarm.json`): look at the hiscores or the gateway whether the
+bot is in the game, and at the last login's answer in its `lite-client.log`, then `bun conductor/tools/bots.ts allow`; never `allow` after a refusal.
+
 What needs root, and so the person's own configuration:
 
 - `oom_score_adj` under 0 for the run. `earlyoom` and the kernel then never pick it.

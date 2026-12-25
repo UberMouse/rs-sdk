@@ -9,7 +9,7 @@ import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { BotWorldState } from '../../sdk/types';
-import { type BotEnv, gatewayStatus, loadBotEnvOrFail, REPO_ROOT } from '../lib/env';
+import { type BotEnv, gatewayStatus, loadBotEnvOrFail, publicServer, REPO_ROOT } from '../lib/env';
 import { endHold, loginFiles, whatIsInTheWay } from '../lib/login-turn';
 import { lastTrouble } from '../lib/run-host';
 import { fail, parseCli } from '../lib/util';
@@ -17,9 +17,7 @@ import { fail, parseCli } from '../lib/util';
 const usage = 'usage: bun conductor/tools/bots.ts new <bot> [--server <host>] | list | allow [--server <host>]';
 const { values: flags, positionals } = parseCli({ server: { type: 'string' } }, usage);
 const [command, bot] = positionals;
-/** The server the template of a bot names. */
-const PUBLIC = /^SERVER=(.*)$/m.exec(readFileSync(join(REPO_ROOT, 'bots/_template/bot.env'), 'utf8'))![1]!;
-const turns = loginFiles(flags.server ?? PUBLIC);
+const turns = loginFiles(flags.server ?? publicServer());
 
 /** The bots' own gateways: UberBot<n> has 7800 + n. */
 const FIRST_PORT = 7800;

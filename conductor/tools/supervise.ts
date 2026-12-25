@@ -42,8 +42,8 @@ import {
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { deathsPath, markLooked } from '../lib/deaths';
-import { gatewayStatus, loadBotEnvOrFail, REPO_ROOT, sleep } from '../lib/env';
-import { endsForGood, logInInTurn, loginFiles, passOnRefusal } from '../lib/login-turn';
+import { gatewayStatus, loadBotEnvOrFail, publicServer, REPO_ROOT, sleep } from '../lib/env';
+import { allowCommand, endsForGood, logInInTurn, loginFiles, passOnRefusal } from '../lib/login-turn';
 import { reloadFile, ROUTE_CODE_DIRS, routeFailuresPath, runsDir } from '../lib/run-dirs';
 import { pidAlive, readCmdline } from '../lib/run-logs';
 import { type BotStatus, HANG_MS, routeOutput, type Run, supervise, withoutLooked } from '../lib/supervise';
@@ -245,7 +245,9 @@ async function startClient(): Promise<void> {
                 () => false,
             ),
         stopped: () => stopping,
+        allow: allowCommand(env.server!, publicServer()),
         log,
+        ping,
         now: Date.now,
         sleep,
     });

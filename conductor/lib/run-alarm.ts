@@ -1,6 +1,8 @@
 // When tools/run-host.ts tells a person about a run nobody watches: what a look at it each minute found, against what was
 // said before. All it knows of the run comes in as `Look`; sending is the caller's.
 
+import { NOTE_GONE, NOTE_WAKES } from './login-turn';
+
 /** One look at the run. */
 export interface Look {
     now: number;
@@ -39,6 +41,8 @@ export interface AlarmState {
     noGainTicks?: number;
     /** What the run last said of a leg that gains next to nothing beside its own pace before; absent when it does not. */
     slow?: string;
+    /** What the supervisor said of another bot's login note it waits for (lib/login-turn.ts); absent when it does not. */
+    loginNote?: string;
     /** The troubles of the last message that shares its hour (`trouble`), and what began since and was not said. */
     shared: { told: number; names: string[]; owed: Record<string, string> };
     /** The other conditions that were said: when each was last true, and last said. */
@@ -96,6 +100,8 @@ const NO_GAIN = /^no gain for (\d+) ticks at /;
 const GAIN_SAID = /^(no gain for \d+ ticks at |gaining again at |route started$)/;
 const SLOW = /^hardly any gain for /;
 const PACE_SAID = /^(hardly any gain for |back at its pace at |route started$)/;
+/** The first line of a supervisor. */
+const SUPERVISING = /^supervising route /;
 /** The first word of a try at going on. */
 const GOES_ON = /^(route started$|starting a client: )/;
 
@@ -181,7 +187,7 @@ export function look(prev: AlarmState, l: Look, bot: string): AlarmState {
     // a new start for changed code, after ten minutes with nothing to play or for a shelf, is as it should be
     const meant = count(/^loading changed code/) + count(NOTHING_LEFT) + count(WAITS_A_WHILE);
     // a supervisor that dies before its route starts writes the second line alone
-    const restarts = Math.max(count(/^route started$/) - meant, count(/^supervising route /)) - first;
+    const restarts = Math.max(count(/^route started$/) - meant, count(SUPERVISING)) - first;
     const lastText = lines.at(-1)?.text ?? 'none';
     trouble('restarts', !over && restarts > RESTARTS_AN_HOUR, () => {
         const why = recent.findLast(x => /starting (it|both) again/.test(x.text))?.text ?? lastText;
@@ -215,6 +221,12 @@ export function look(prev: AlarmState, l: Look, bot: string): AlarmState {
     s.noGainTicks = Number(NO_GAIN.exec(lines[lastOf(GAIN_SAID)]?.text ?? '')?.[1] ?? 0);
     const pace = lines[lastOf(PACE_SAID)]?.text;
     s.slow = pace && SLOW.test(pace) ? pace : undefined;
+    // the supervisor has sent this line itself: here it only stands. A new supervisor says its own
+    const noteAt = lastOf(NOTE_WAKES);
+    s.loginNote =
+        !over && noteAt > lines.findLastIndex(x => x.text === NOTE_GONE || SUPERVISING.test(x.text))
+            ? lines[noteAt]!.text
+            : undefined;
     trouble(
         'blind',
         !over && s.blindMs >= BLIND_MS,

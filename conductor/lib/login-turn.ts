@@ -362,6 +362,10 @@ const tryText = (t: Try): string =>
     `${t.bot} began to log in at ${new Date(t.at).toISOString()} and nothing says how that ended, so ${ALLOW}, or it is in the game`;
 const unreadable = (e: unknown): string => `the logins on file are not to be had: ${errMessage(e)}; ${ALLOW}`;
 
+/** What a person or an agent that has looked runs for `server`. */
+export const allowCommand = (server: string, publicServer: string): string =>
+    `bun conductor/tools/bots.ts allow${serverFileName(server) === serverFileName(publicServer) ? '' : ` --server ${server}`}`;
+
 export interface LoginDeps {
     files: LoginFiles;
     bot: string;
@@ -371,7 +375,11 @@ export interface LoginDeps {
     /** Whether a bot is in the game by the word of its gateway. */
     inGame(bot: string, gateway: string): Promise<boolean>;
     stopped(): boolean;
+    /** `allowCommand` for the server of `files`. */
+    allow: string;
     log(line: string): void;
+    /** A line that is for whoever conducts the run too. */
+    ping(line: string): void;
     now(): number;
     sleep(ms: number): Promise<void>;
 }
@@ -397,11 +405,29 @@ export async function logInInTurn(d: LoginDeps): Promise<void> {
     if (failure !== null) throw failure;
 }
 
+/** A note nobody ended that a bot waits for, as lib/run-alarm.ts knows it in the log, and that it waits for it no more. */
+export const NOTE_WAKES = /^WATCHDOG \S+ login-note /;
+export const NOTE_GONE = 'the login note this bot waited for is gone';
+/** The note a bot has said so of, by file and bot: once in a process, however often it comes back to it. */
+const woke = new Map<string, string>();
+
 async function waitForTurn(d: LoginDeps): Promise<void> {
     let said = '';
     const say = (line: string) => {
         if (line !== said) d.log(line);
         said = line;
+    };
+    const me = `${d.files.path} ${d.bot}`;
+    /** When each note was first met here: one later than now, of a clock since set back, gets old by that. */
+    const met = new Map<string, number>();
+    const wakeFor = (t: Try, key: string) => {
+        if (!met.has(key)) met.set(key, d.now());
+        if (woke.get(me) === key || d.now() - Math.min(t.at, met.get(key)!) <= START_MOST_MS) return;
+        woke.set(me, key);
+        d.ping(
+            `WATCHDOG ${d.bot} login-note of ${t.bot}: it began to log in at ${new Date(t.at).toISOString()}, nothing says how that ended, and ${d.bot} waits for it. ` +
+                `Look first whether ${t.bot} is in the game and how its last login was answered; then \`${d.allow}\`, never after a refusal`,
+        );
     };
     for (;;) {
         let turn: Turn;
@@ -410,6 +436,11 @@ async function waitForTurn(d: LoginDeps): Promise<void> {
         } catch (e) {
             // an Error, no refusal: the supervisor comes back to it, and the server sees no login
             throw new Error(unreadable(e), { cause: e });
+        }
+        const key = 'trying' in turn ? `${turn.trying.bot} ${turn.trying.at}` : undefined;
+        if (woke.has(me) && woke.get(me) !== key) {
+            woke.delete(me);
+            d.log(NOTE_GONE);
         }
         if ('go' in turn) return;
         if ('hold' in turn) throw new LoginRefused(holdText(turn.hold), turn.hold.code);
@@ -420,7 +451,10 @@ async function waitForTurn(d: LoginDeps): Promise<void> {
         } else if (await d.inGame(turn.trying.bot, turn.trying.gateway)) {
             endTry(d.files, turn.trying.bot, null, d.now);
             continue;
-        } else say(`waiting: ${tryText(turn.trying)}`);
+        } else {
+            say(`waiting: ${tryText(turn.trying)}`);
+            wakeFor(turn.trying, key!);
+        }
         for (const end = d.now() + waitMs; d.now() < end; await d.sleep(Math.min(500, end - d.now())))
             if (d.stopped()) throw new Error('told to stop before its turn to log in');
     }

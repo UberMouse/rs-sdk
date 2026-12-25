@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import {
+    allowCommand,
     endHold,
     endsForGood,
     endTry,
@@ -24,7 +25,9 @@ import {
     whatHolds,
     whatIsInTheWay,
 } from '../../lib/login-turn';
+import { freshAlarm, look } from '../../lib/run-alarm';
 import { LoginRefused } from '../../lib/supervise';
+import { wakes } from '../../lib/wake';
 
 const files = (): LoginFiles => ({ path: join(mkdtempSync(join(tmpdir(), 'turn-')), 'far.example.json') });
 const GATE = 'http://localhost:7801';
@@ -32,7 +35,12 @@ const onFile = (f: LoginFiles) => JSON.parse(readFileSync(f.path, 'utf8'));
 
 /** A bot that logs in on a clock of its own. */
 function bot(name: string, f: LoginFiles, over: Partial<LoginDeps> = {}, from = 0) {
-    const seen = { now: from, starts: [] as number[], lines: [] as string[] };
+    const seen = {
+        now: from,
+        starts: [] as number[],
+        lines: [] as string[],
+        pings: [] as { at: number; line: string }[],
+    };
     const deps: LoginDeps = {
         files: f,
         bot: name,
@@ -40,7 +48,9 @@ function bot(name: string, f: LoginFiles, over: Partial<LoginDeps> = {}, from = 
         start: async () => void seen.starts.push(seen.now),
         inGame: async () => false,
         stopped: () => seen.now > from + 600_000,
+        allow: 'bun allow',
         log: line => void seen.lines.push(line),
+        ping: line => void (seen.lines.push(line), seen.pings.push({ at: seen.now, line })),
         now: () => seen.now,
         sleep: async ms => void (seen.now += ms),
         ...over,
@@ -195,8 +205,7 @@ test('a try without an end holds the UberBots until that bot is in the game or s
     const waits = bot('UberBot2', f);
     expect((await waits.logIn())?.message).toContain('told to stop');
     expect(waits.seen.starts).toEqual([]);
-    expect(waits.seen.lines).toHaveLength(1);
-    expect(waits.seen.lines[0]).toContain('UberBot1 began to log in');
+    expect(waits.seen.lines.filter(l => l.startsWith('waiting: UberBot1 began to log in'))).toHaveLength(1);
 
     const asked: string[] = [];
     const goes = bot('UberBot2', f, { inGame: async (...who) => asked.push(who.join(' ')) > 2 });
@@ -212,6 +221,84 @@ test('a try without an end holds the UberBots until that bot is in the game or s
     expect(endHold(f)).toContain('nothing says how that ended');
     expect(onFile(f).trying).toBeUndefined();
     expect(whatIsInTheWay(f)).toBeNull();
+});
+
+/** What run-host has in alarm.json after these lines of the log. */
+const alarm = (lines: readonly string[]) =>
+    look(
+        freshAlarm(0),
+        { now: 0, log: lines.map(l => `1970-01-01T00:00:00.000Z ${l}`), revived: null, diskFreeGb: 50 },
+        'UberBot2',
+    ).loginNote;
+
+describe('a bot that waits for a login note nobody ended', () => {
+    test('wakes the conductor once, when the note is older than any login takes', async () => {
+        const f = files();
+        takeTurn(f, 'UberBot1', GATE, 0);
+        const b = bot('UberBot2', f, {}, 30_000);
+        await b.logIn();
+        // it comes back to the same note
+        await b.logIn();
+        expect(b.seen.pings).toHaveLength(1);
+        const { at, line } = b.seen.pings[0]!;
+        expect(at).toBeGreaterThan(65_000);
+        expect(at).toBeLessThanOrEqual(70_000);
+        expect(wakes(line)).toBe(true);
+        for (const part of ['WATCHDOG UberBot2 ', 'UberBot1', '1970-01-01T00:00:00.000Z', '`bun allow`', 'refusal'])
+            expect(line).toContain(part);
+        // the next one is another
+        endHold(f);
+        const from = Date.now() + 60_000;
+        takeTurn(f, 'UberBot3', GATE, from);
+        const next = bot('UberBot2', f, {}, from);
+        await next.logIn();
+        expect(next.seen.lines[0]).toContain('is gone');
+        expect(next.seen.pings.map(p => p.line.includes('UberBot3'))).toEqual([true]);
+    });
+
+    test('wakes nobody where the other bot turns up in the game or its login ends by then', async () => {
+        for (const inGame of [true, false]) {
+            const f = files();
+            takeTurn(f, 'UberBot1', GATE, 0);
+            const b = bot('UberBot2', f, {
+                inGame: async () => {
+                    if (b.seen.now >= 60_000 && !inGame) endTry(f, 'UberBot1', null, b.seen.now);
+                    return b.seen.now >= 60_000 && inGame;
+                },
+            });
+            expect(await b.logIn()).toBeNull();
+            expect(b.seen.pings).toEqual([]);
+        }
+    });
+
+    test('wakes too where the clock was set back since the note', async () => {
+        const f = files();
+        takeTurn(f, 'UberBot1', GATE, 9_999_999);
+        const b = bot('UberBot2', f);
+        await b.logIn();
+        expect(b.seen.pings.map(p => p.at)).toEqual([70_000]);
+    });
+
+    test('stands in alarm.json by name until it goes on, or a new supervisor says it anew', async () => {
+        const f = files();
+        takeTurn(f, 'UberBot1', GATE, 0);
+        const b = bot('UberBot2', f, { inGame: async () => b.seen.now >= 100_000 });
+        expect(await b.logIn()).toBeNull();
+        const said = b.seen.lines.findIndex(wakes);
+        expect(alarm(b.seen.lines.slice(0, said))).toBeUndefined();
+        const until = b.seen.lines.slice(0, said + 1);
+        expect(alarm(until)).toContain('login-note of UberBot1');
+        expect(alarm([...until, 'the client does not start (try 2): locked'])).toContain('login-note of UberBot1');
+        expect(alarm(b.seen.lines)).toBeUndefined();
+        expect(alarm([...until, 'supervising route r'])).toBeUndefined();
+    });
+
+    test('names the command with its server where that is not the public one', () => {
+        expect(allowCommand('Pub.example', 'pub.example')).toBe('bun conductor/tools/bots.ts allow');
+        expect(allowCommand('localhost:8890', 'pub.example')).toBe(
+            'bun conductor/tools/bots.ts allow --server localhost:8890',
+        );
+    });
 });
 
 test('an ordinary bot logs in whatever is wrong with the file, and says so once', async () => {
