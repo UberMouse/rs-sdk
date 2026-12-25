@@ -76,6 +76,25 @@ describe('shop: the trip', () => {
         expect(sentAs(r, 'buy Pot')).toMatchObject([{ amount: 10 }, { amount: 1 }, { amount: 1 }]);
     });
 
+    test('of two lines of one name the one with the id is bought, and none where the shop has neither', async () => {
+        const hats = [
+            { name: 'Wizards hat', id: 579, count: 5, buyPrice: 2 },
+            { name: 'Wizards hat', id: 1017, count: 1, buyPrice: 2 },
+        ];
+        const buys = (ids: number[]) =>
+            simulate(shop, {
+                params: { ...NPC, buy: [{ item: 'Wizards hat', ids, count: 1 }] },
+                timeline: carrying.inv('Wizards hat', 1, { id: 579 }).series(1),
+                react: shopReact(hats),
+            });
+        const black = await buys([1017]);
+        expect(black.result.status).toBe('done');
+        expect(sentAs(black, 'buy Wizards hat')).toMatchObject([{ slot: 1, amount: 1 }]);
+        const none = await buys([1]);
+        expect(none.result.status).toBe('failed');
+        expect(none.sends.some(x => x.startsWith('buy'))).toBe(false);
+    });
+
     test('a price within the guard goes through', async () => {
         const r = await simulate(shop, {
             params: { ...NPC, buy: [{ item: 'Hammer', count: 1, maxUnitPrice: 2 }] },

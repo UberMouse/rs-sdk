@@ -15,6 +15,9 @@ import {
     within,
 } from '../../plans/lib/quest-steps';
 import { type Shelf } from '../../plans/lib/shelves';
+import type { EndedRun } from '../../lib/task';
+import { next, paramsOf, phaseOf, viewOf } from '../view';
+import { world } from '../world';
 import { count, gain, type Paper, pay, play, start, take } from './paper-quest';
 
 const AMULET = 'Ghostspeak amulet';
@@ -139,6 +142,12 @@ describe('kitAgain', () => {
                     expect([bits, seen, run(quest(), inBank, pack, seen).stuck]).toEqual([bits, seen, undefined]);
                 }
     });
+    test('coins in hand, the bank known to have none of it, every other slot taken: the visit makes the room first', () => {
+        const pack = [...Array.from({ length: 27 }, () => 'bones'), 'coins:100'];
+        const { stuck, path } = run(quest(), { [MANUAL]: 1 }, ['tbwt_crafting_manual', ...pack.slice(1)], true);
+        expect(stuck).toBeUndefined();
+        expect(path[0]).toBe('kit-from-bank');
+    });
     test('one of two in the bank: the other is bought', () => {
         const { stuck, end } = run(quest(), { ...ALL, [VIAL]: 1 });
         expect(stuck).toBeUndefined();
@@ -170,9 +179,9 @@ describe('kitAgain', () => {
         expect(path[0]).toBe('kit-from-bank');
         expect(path.filter(n => n === 'buy-gerrant')).toHaveLength(1);
     });
-    test('nothing runs while the plan’s `when` is closed, and a shop without a price is refused', () => {
+    test('nothing runs and nothing is missed while the plan’s `when` is closed; a shop without a price is refused', () => {
         const { plan } = quest({ when: () => false });
-        expect(run({ plan } as never, ALL).stuck).toContain('no phase applies');
+        expect(run({ plan } as never, { ...ALL, [MANUAL]: 0 }, [], true).stuck).toContain('no phase applies');
         expect(() => kitAgain([{ item: 'Rope', due: () => true, from: { shelf: GERRANT } }])).toThrow(
             'no price for Rope',
         );
@@ -184,4 +193,117 @@ describe('kitAgain', () => {
                 .map(n => n.item),
         ).toEqual([MANUAL]);
     });
+});
+
+const plan = (kit: ReturnType<typeof kitAgain>): PlanDef =>
+    definePlan({
+        name: 'kit-again-views',
+        description: 'x',
+        phases: kit
+            .steps((name, visit, when) => bank(name, { x: 3092, z: 3243, radius: 4 }, visit, when))
+            .flatMap(s => s({ stage: [] })),
+        lacks: kit.lacks,
+    });
+const HAT = 'Wizards hat';
+const [BLUE, BLACK] = [579, 1017];
+const BETTY: Shelf = { npc: 'Betty', at: { x: 3012, z: 3259 }, sells: { [HAT]: 6 } };
+
+describe('kitAgain: two things of one name', () => {
+    const def = plan(kitAgain([{ item: HAT, ids: [BLACK], due: () => true, from: { shelf: BETTY } }]));
+    const at = world().player({ at: { x: 3092, z: 3243 } });
+    const hat = (id: number) => at.pack({ Coins: 100 }).inv(HAT, 1, { id });
+    test('the bank’s other one is seen for what it is after one visit, and the right one is bought by its id', () => {
+        const [before, after] = [viewOf(def, hat(BLUE), { bank: { [HAT]: 1 } }), viewOf(def, hat(BLUE))];
+        expect(next(def, before)).toBe('kit-from-bank');
+        // the pack's blue one goes with it, so that it takes no slot
+        const visit = paramsOf(def, 'kit-from-bank', before);
+        expect(visit.depositAllExcept).not.toContain(HAT);
+        expect(visit.withdraw).toEqual([{ item: HAT, ids: [BLACK], count: 1, upTo: true }]);
+        const counted = phaseOf(def, 'kit-from-bank').counts!({ status: 'done' } as EndedRun, before, after);
+        const v = viewOf(def, hat(BLUE), { bank: { [HAT]: 2 }, ran: ['kit-from-bank'], counted });
+        expect(next(def, v)).toBe('buy-betty');
+        expect(phaseOf(def, 'buy-betty').params).toBeFunction();
+        const { asked } = phaseOf(def, 'buy-betty').params as unknown as { asked: (x: typeof v) => object };
+        expect(asked(v)).toMatchObject({ buy: [{ item: HAT, ids: [BLACK], count: 1 }] });
+    });
+    test('the right one held is enough', () => {
+        expect(next(def, viewOf(def, hat(BLACK), { bank: {} }))).toBeUndefined();
+    });
+});
+
+describe('kitAgain: an empty shelf', () => {
+    const GERRANTS: Shelf = { ...GERRANT, sells: { Harpoon: 10 } };
+    const def = plan(kitAgain([{ item: 'Harpoon', due: () => true, from: { shelf: GERRANTS } }]));
+    const at = world()
+        .player({ at: { x: 3013, z: 3225 } })
+        .pack({ Coins: 100 });
+    const lack = { shop: 'Gerrant', item: 'Harpoon', short: 1, each: 500 };
+    const bare = {
+        status: 'failed',
+        code: 'sold-out',
+        reason: 'out of stock',
+        inventoryDelta: {},
+        diagnostics: { soldOut: [lack] },
+    } as unknown as EndedRun;
+    test('each bare look is waited out and tried again, no failure of the plan’s, till the bound ends it by name', () => {
+        const failed: Record<string, number> = {};
+        const counted: Record<string, number> = {};
+        const path: string[] = [];
+        let v = viewOf(def, at, { bank: {} });
+        while (!def.lacks!(v).length && path.length < 100) {
+            const name = next(def, v)!;
+            path.push(name);
+            failed[name] = (failed[name] ?? 0) + 1;
+            if (name === 'buy-gerrant') {
+                const phase = phaseOf(def, name);
+                for (const line of phase.counts!(bare, v)) counted[line] = (counted[line] ?? 0) + 1;
+                expect(phase.elsewhere!(bare, v)).toBe(true);
+            } else expect(phaseOf(def, name)).toMatchObject({ onFail: 'retry', maxFails: 13 });
+            v = viewOf(def, at, { bank: {}, failed: { ...failed }, counted: { ...counted } });
+        }
+        expect(path).toEqual([
+            ...Array.from({ length: 12 }, () => ['buy-gerrant', 'wait-gerrant']).flat(),
+            // a route reads what was sold out off the last phase
+            'buy-gerrant',
+        ]);
+        expect(def.lacks!(v)).toEqual(['1 Harpoon (Gerrant was out of it for 3000 ticks)']);
+    });
+    test('a shop not reached is a failure that counts', () => {
+        const lost = { status: 'failed', reason: 'cannot walk to shop', inventoryDelta: {} } as unknown as EndedRun;
+        const v = viewOf(def, at, { bank: {} });
+        expect(phaseOf(def, 'buy-gerrant').counts!(lost, v)).toEqual([]);
+        expect(phaseOf(def, 'buy-gerrant').elsewhere!(lost, v)).toBe(false);
+    });
+});
+
+const from = (shelf: Shelf) => ({ due: () => true, from: { shelf } });
+test('a long list says itself: keepers of one name, a second store of one man, spares that only the bank has', () => {
+    const swords = { 'Steel sword': 500, 'Steel longsword': 750, 'Steel dagger': 190 };
+    const SWORDS: Shelf = { npc: 'Shop keeper', at: { x: 3204, z: 3398 }, sells: swords };
+    const GENERAL: Shelf = { npc: 'Shop keeper', at: { x: 3218, z: 3415 }, sells: { Hammer: 3 } };
+    const RAZMIRE: Shelf = {
+        npc: 'Razmire Keelgan',
+        at: { x: 3488, z: 3296 },
+        trade: '^Trade-General-Store$',
+        sells: { [VIAL]: 5 },
+    };
+    const PLANKS: Shelf = { ...RAZMIRE, trade: '^Trade-Builders-Store$', sells: { Plank: 3 } };
+    const never = { due: () => true, from: { never: 'no shop sells it' } };
+    const def = plan(
+        kitAgain([
+            { item: AMULET, due: () => true, from: { person: who('Father Urhney', [3235, 3153, 2]) } },
+            { item: 'Steel sword', count: 2, ...from(SWORDS) },
+            { item: 'Steel longsword', ...from(SWORDS) },
+            { item: 'Steel dagger', ...from(SWORDS) },
+            { item: 'Hammer', ...from(GENERAL) },
+            { item: VIAL, ...from(RAZMIRE) },
+            { item: 'Plank', count: 3, ...from(PLANKS) },
+            { item: 'Bronze wire', count: 3, ...never },
+            { item: 'Nails', count: 30, ...never },
+        ]),
+    );
+    expect(new Set(def.phases.map(p => p.name)).size).toBe(def.phases.length);
+    const at = world().pack({ Coins: 9_000 });
+    expect(def.lacks!(viewOf(def, at, { bank: { 'Bronze wire': 2, Nails: 40 } }))).toEqual([]);
+    expect(def.lacks!(viewOf(def, at, { bank: { Nails: 40 } }))).toEqual(['3 Bronze wire (no shop sells it)']);
 });

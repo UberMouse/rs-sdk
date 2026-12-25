@@ -60,6 +60,13 @@ export const Params = z.object({
                     .string()
                     .min(1)
                     .describe('The shop item to buy, by its exact name (whole name, case-insensitive).'),
+                ids: z
+                    .array(z.number().int())
+                    .min(1)
+                    .optional()
+                    .describe(
+                        'Buy only the item of that name with one of these obj ids, for a name several items share (Betty sells two "Wizards hat").',
+                    ),
                 count: z
                     .number()
                     .int()

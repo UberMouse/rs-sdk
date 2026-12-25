@@ -649,7 +649,8 @@ compiled phases against hand-written ones.
 A death takes the pack, and the bank may have held one of a thing. `kitAgain(list, spec)` (`quest-steps.ts`) brings the kit
 together again: each part says until when it is `due` and where the game gives it again (`from`: a `Shelf` of `lib/shelves.ts`, a
 person, an errand of steps, or `never` with the reason). The plan spreads `steps(visit)` ahead of its own steps, `lacks` into its
-own `lacks` and `needs` into `bankNeeds`; a thing that a shop has never ends a plan.
+own `lacks` and `needs` into `bankNeeds`. It banks what is neither kit nor `keep` when a slot is short, and tells things of one
+name apart by `ids`. An empty shelf is left for another shop, else waited for in the game, 3,000 ticks a shop and run; then the plan ends naming the shop.
 
 A step with no evidence the game keeps (only the dialog history or this run's phase runs) is judged
 again from scratch after a restart, so it must be harmless to repeat. `questSteps` puts the quest tab

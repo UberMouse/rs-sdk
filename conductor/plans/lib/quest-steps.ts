@@ -13,7 +13,9 @@ import { standsInWilderness } from '@conductor/lib/wilderness';
 import { journalReadBlocker } from '@conductor/lib/journal-memory';
 import type { FLICK_PRAYERS } from '@conductor/lib/prayer-flick';
 import { type Phase, type PlanDef, phase, type PlanView, type Predicate } from '@conductor/lib/plan';
-import type { TaskDef } from '@conductor/lib/task';
+import type { EndedRun, TaskDef } from '@conductor/lib/task';
+import { lacksToWaitFor, othersSpoiled } from '@conductor/lib/restock';
+import { stacksNamed } from '@conductor/lib/packs';
 import type { ChoiceSpec } from '@conductor/lib/spot';
 import {
     at,
@@ -1084,8 +1086,18 @@ const COINS = 'Coins';
 const KIT_VISITS = 5;
 /** The visit's phase name (a constant: the plan lint checks string literals against each importing plan). */
 const KIT_BANK = 'kit-from-bank';
+/** Ticks between two looks at a shelf that is out of something, beside the shop: most are back in 100 to 500. */
+const REFILL_TICKS = 250;
+/** So many of them a run waits at one shop, 3,000 ticks in all; then the plan ends and names what the shelf had not. */
+const REFILLS = 12;
 /** In the bank as last seen, or not seen yet. */
 export const banked = (v: PlanView, name: string) => (v.bank(name) ?? 1) > 0;
+/** The bank record knows names, not ids: a visit that asked for these and came back without found none. */
+const noneBanked = (ids: readonly number[]) => `kit-none-${ids.join('-')}`;
+const countIds = (list: readonly { id: number; count: number }[], ids: readonly number[]) =>
+    list.reduce((n, i) => n + (ids.includes(i.id) ? i.count : 0), 0);
+/** A shop visit that came short for want of stock, or of what other players left of it. */
+const isDry = (r: EndedRun) => r.status !== 'done' && (lacksToWaitFor(r).length > 0 || othersSpoiled(r));
 const asName = (word: string) => word.toLowerCase().replaceAll(/[^a-z0-9]+/g, '-');
 
 /**
@@ -1093,21 +1105,27 @@ const asName = (word: string) => word.toLowerCase().replaceAll(/[^a-z0-9]+/g, '-
  * where the game gives it (`from`), with coins from the bank. A bank not seen yet may hold everything; one seen without a
  * thing is not asked again. Only what the game gives no second one of ends the plan, and coins that nothing earns.
  *
+ * With too few slots for what it fetches, the visit first banks what is neither of the kit nor of `keep`. A shop that is out of
+ * something is left for another one that has it (lib/shops.ts), else waited for beside it (REFILLS); then the plan ends naming it.
+ *
  * A plan spreads `steps(visit)` ahead of its own steps and `lacks` into its own; `visit` makes the bank step, so that the plan
  * says at which bank (one left to the walk may be upstairs). One with a bank visit of its own takes `fromBank` into that
- * and spreads `fetch` alone. `elsewhere`: something is to be had only from where the bot is not, so the plan crosses first.
+ * and spreads `fetch` alone, makes that visit also while `cramped`, and lists no part with `ids`. `elsewhere`: something is to be had only from where the bot is not, so the plan crosses first.
  */
 export const kitAgain = (list: readonly KitPart[], spec: KitAgainSpec = {}) => {
     const { when: may = () => true, earn = [], keep = {} } = spec;
     const wanted = ({ count = 1 }: KitPart) => count;
-    const has = (v: PlanView, { item: what, ids }: KitPart) =>
-        ids
-            ? [...v.state.inventory, ...v.state.equipment].reduce((n, i) => n + (ids.includes(i.id) ? i.count : 0), 0)
-            : v.inv(what) + v.worn(what);
+    const inPack = (v: PlanView, { item: what, ids }: KitPart) =>
+        ids ? countIds(v.state.inventory, ids) : v.inv(what);
+    const onBody = (v: PlanView, { item: what, ids }: KitPart) =>
+        ids ? countIds(v.state.equipment, ids) : v.worn(what);
+    const has = (v: PlanView, part: KitPart) => inPack(v, part) + onBody(v, part);
+    const inBank = (v: PlanView, { item: what, ids }: KitPart) =>
+        banked(v, what) && !(ids && v.count(noneBanked(ids)) > 0);
     const short = (v: PlanView, part: KitPart) => (part.due(v) ? Math.max(0, wanted(part) - has(v, part)) : 0);
     const atHand = (v: PlanView, { from }: KitPart) => 'shelf' in from && (from.nearer?.(v) ?? false);
     /** Short, and to be had from its source: the bank has none, or is farther. */
-    const gone = (v: PlanView, part: KitPart) => short(v, part) > 0 && (!banked(v, part.item) || atHand(v, part));
+    const gone = (v: PlanView, part: KitPart) => short(v, part) > 0 && (!inBank(v, part) || atHand(v, part));
     const price = ({ item: what, from }: KitPart) =>
         'shelf' in from ? from.shelf.sells[what]! : 'never' in from ? 0 : (from.coins ?? 0);
     for (const { item: what, from } of list)
@@ -1127,23 +1145,13 @@ export const kitAgain = (list: readonly KitPart[], spec: KitAgainSpec = {}) => {
     const banks = (v: PlanView): Withdraw[] => [
         ...(v.inv(COINS) < purse(v) && banked(v, COINS) ? [topUp(COINS, Math.max(PURSE, purse(v)))] : []),
         ...list
-            .filter(part => short(v, part) > 0 && banked(v, part.item) && !atHand(v, part))
+            .filter(part => short(v, part) > 0 && inBank(v, part) && !atHand(v, part))
             .map(part =>
                 part.ids
                     ? { item: part.item, ids: [...part.ids], count: short(v, part), upTo: true }
                     : topUp(part.item, wanted(part)),
             ),
     ];
-    const ends = (v: PlanView): string[] => {
-        const rest = coins(v) - v.inv(COINS);
-        return [
-            ...(rest > 0 && !banked(v, COINS) && !earn.length ? [`${rest} Coins more`] : []),
-            ...list.flatMap(part =>
-                'never' in part.from && gone(v, part) ? [`${short(v, part)} ${part.item} (${part.from.never})`] : [],
-            ),
-        ];
-    };
-
     /** `steps` while `c` holds, each under its own conditions too. */
     const under =
         (c: Cond, steps: readonly Step[]): Step =>
@@ -1152,24 +1160,55 @@ export const kitAgain = (list: readonly KitPart[], spec: KitAgainSpec = {}) => {
                 .flatMap(step => step(ctx))
                 .map(p => ({ ...p, when: (v: PlanView) => may(v) && c(v) && (p.when?.(v) ?? true) }));
     const due = (v: PlanView, part: KitPart) => gone(v, part) && reachable(v, part);
-    const shelves = [...new Set(list.flatMap(({ from }) => ('shelf' in from ? [from.shelf] : [])))];
+    const shelves = [...new Set(list.flatMap(({ from }) => ('shelf' in from ? [from.shelf] : [])))].map(
+        (shelf, i, every) => {
+            // keepers of one name (every "Shop keeper", Razmire's two stores) have a phase each
+            const nth = every.slice(0, i).filter(s => s.npc === shelf.npc).length + 1;
+            const name = `${asName(shelf.npc)}${nth > 1 ? `-${nth}` : ''}`;
+            const wares = (v: PlanView) => list.filter(p => 'shelf' in p.from && p.from.shelf === shelf && due(v, p));
+            const isDue: Cond = v => wares(v).length > 0 && (shelf.serves?.(v) ?? true) && !coinsShort(v);
+            /** Looks that found it short of something, no other shop being left for it. */
+            const bare = (v: PlanView) => v.count(`kit-bare-${name}`);
+            return { shelf, name, wares, isDue, bare };
+        },
+    );
+    const ends = (v: PlanView): string[] => {
+        // where the plan's `when` is closed what is held tells nothing yet
+        if (!may(v)) return [];
+        const rest = coins(v) - v.inv(COINS);
+        return [
+            ...(rest > 0 && !banked(v, COINS) && !earn.length ? [`${rest} Coins more`] : []),
+            ...shelves
+                .filter(({ isDue, bare }) => isDue(v) && bare(v) > REFILLS)
+                .flatMap(({ shelf, wares }) =>
+                    wares(v).map(
+                        p =>
+                            `${short(v, p)} ${p.item} (${shelf.npc} was out of it for ${REFILLS * REFILL_TICKS} ticks)`,
+                    ),
+                ),
+            ...list.flatMap(part =>
+                'never' in part.from && gone(v, part) ? [`${short(v, part)} ${part.item} (${part.from.never})`] : [],
+            ),
+        ];
+    };
+
     const fetch: Step[] = [
         under(v => coinsShort(v) && !banked(v, COINS), earn),
-        ...shelves.map(shelf => {
-            const wares = (v: PlanView) => list.filter(p => 'shelf' in p.from && p.from.shelf === shelf && due(v, p));
+        ...shelves.map(({ shelf, name, wares, isDue, bare }) => {
+            // a visit that another shop can still make good is none of these: `counts` is not asked for it (`shopping`)
+            const look = buyPhase(
+                `buy-${name}`,
+                shelf.npc,
+                shelf.at,
+                v => wares(v).map(p => ({ item: p.item, count: short(v, p), ...(p.ids && { ids: [...p.ids] }) })),
+                undefined,
+                { counts: r => (isDry(r) ? [`kit-bare-${name}`] : []), elsewhere: isDry },
+                shelf.trade === undefined ? undefined : { trade: shelf.trade },
+            );
+            // a wait for each look that found it bare, then a look for each wait
             return under(
-                all(v => wares(v).length > 0 && (shelf.serves?.(v) ?? true), not(coinsShort)),
-                [
-                    buy(
-                        `buy-${asName(shelf.npc)}`,
-                        shelf.npc,
-                        shelf.at,
-                        v => wares(v).map(part => ({ item: part.item, count: short(v, part) })),
-                        undefined,
-                        undefined,
-                        shelf.trade === undefined ? undefined : { trade: shelf.trade },
-                    ),
-                ],
+                all(isDue, v => bare(v) <= v.runs(`wait-${name}`)),
+                [raw(c => ({ ...look, onFail: 'retry', maxFails: 4, ...c.fails }))],
             );
         }),
         ...list.flatMap(part => {
@@ -1177,16 +1216,74 @@ export const kitAgain = (list: readonly KitPart[], spec: KitAgainSpec = {}) => {
             const now = all(v => due(v, part), not(coinsShort));
             if ('errand' in from) return [under(now, from.errand)];
             if (!('person' in from)) return [];
-            return [under(now, [talk(`again-${asName(what)}`, from.person, { ch: from.ch, p: from.p })])];
+            const { person, ch, p } = from;
+            // a full pack drops what he gives to the ground: a slot is freed first
+            return [under(now, [talk(`again-${asName(what)}`, person, { ch, p, obtains: [what] })])];
         }),
-    ];
-    const most = { ...Object.fromEntries(list.map(part => [part.item, wanted(part)])), [COINS]: 1, ...keep };
-    const steps = (visit: (name: string, spec: (v: PlanView) => BankSpec, when: Cond) => Step): Step[] => [
-        visit(
-            KIT_BANK,
-            v => few(v, Object.keys(most), most, banks(v)),
-            all(may, did(KIT_BANK).lt(KIT_VISITS), v => banks(v).length > 0),
+        // behind all there is to fetch elsewhere
+        ...shelves.map(({ name, isDue, bare }) =>
+            under(
+                all(isDue, v => bare(v) > v.runs(`wait-${name}`)),
+                [
+                    // failed and retried: a wait that changes nothing, ended done, would end the plan as idle
+                    task(`wait-${name}`, wait, { ticks: REFILL_TICKS, orFail: true }, { retry: REFILLS + 1 }),
+                ],
+            ),
         ),
+    ];
+    const plain = list.filter(part => !part.ids).map(part => part.item);
+    const withIds = list.filter(part => part.ids);
+    /** Of a name several items share: all the pack has of it is the kit's, and no more than wanted. */
+    const pure = (v: PlanView, name: string) => {
+        const parts = withIds.filter(p => p.item === name);
+        const isOurs = (id: number) => parts.some(p => p.ids!.includes(id));
+        return (
+            v.state.inventory.every(i => i.name !== name || isOurs(i.id)) && parts.every(p => inPack(v, p) <= wanted(p))
+        );
+    };
+    const most = { ...Object.fromEntries(list.map(part => [part.item, wanted(part)])), [COINS]: 1, ...keep };
+    const kept = (v: PlanView) => [
+        ...new Set([...plain, COINS, ...Object.keys(keep), ...withIds.map(p => p.item).filter(name => pure(v, name))]),
+    ];
+    /** What the visit does: a namesake goes to the bank with all of its name, and the kit's own comes back by its id. */
+    const atBank = (v: PlanView): BankSpec => {
+        const back = withIds.filter(p => !pure(v, p.item) && inPack(v, p) > 0);
+        return few(v, kept(v), most, [
+            ...banks(v).filter(
+                w => typeof w !== 'object' || !('ids' in w) || !back.some(p => p.ids!.join() === w.ids?.join()),
+            ),
+            ...back.map(p => ({
+                item: p.item,
+                ids: [...p.ids!],
+                count: wanted(p) - onBody(v, p),
+                upTo: true as const,
+            })),
+        ]);
+    };
+    /** Too few slots for what is to be fetched now, with something in the pack that the visit puts away. */
+    const cramped: Cond = v => {
+        const parts = list.filter(part => due(v, part));
+        if (!parts.length || coinsShort(v)) return false;
+        const slots = parts.reduce((n, p) => n + (stacksNamed(p.item) ? Number(inPack(v, p) === 0) : short(v, p)), 0);
+        const stays = kept(v).map(name => name.toLowerCase());
+        return v.free < slots && v.state.inventory.some(i => !stays.includes(i.name.toLowerCase()));
+    };
+    const steps = (visit: (name: string, spec: (v: PlanView) => BankSpec, when: Cond) => Step): Step[] => [
+        ctx =>
+            visit(
+                KIT_BANK,
+                atBank,
+                all(may, did(KIT_BANK).lt(KIT_VISITS), v => banks(v).length > 0 || cramped(v)),
+            )(ctx).map(p => ({
+                ...p,
+                counts: (r, v, now) => [
+                    ...(p.counts?.(r, v, now) ?? []),
+                    ...withIds
+                        .filter(part => r.status === 'done' && now && !atHand(v, part) && short(v, part) > 0)
+                        .filter(part => short(now!, part) > 0)
+                        .map(part => noneBanked(part.ids!)),
+                ],
+            })),
         ...fetch,
     ];
     /** For `bankNeeds`: a route brings all of it, and only what the game gives no second one of is a must. */
@@ -1195,7 +1292,7 @@ export const kitAgain = (list: readonly KitPart[], spec: KitAgainSpec = {}) => {
         count: wanted(part),
         ...(!('never' in part.from) && { optional: true }),
     }));
-    return { steps, fetch, fromBank: banks, coins, coinsShort, elsewhere, lacks: ends, needs };
+    return { steps, fetch, fromBank: banks, cramped, coins, coinsShort, elsewhere, lacks: ends, needs };
 };
 
 // ---- the plan ----

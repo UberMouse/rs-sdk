@@ -17,13 +17,26 @@ export const tradesOf = (params: ShopParams): Trade[] => [
     ...params.buy.map(t => ({ kind: 'buy' as const, ...t })),
 ];
 
-export const lineOf = (s: BotWorldState, item: string) =>
-    s.shop.isOpen ? s.shop.shopItems.find(i => exactName(item).test(i.name)) : undefined;
+/** What a purchase is for: its name, and one of its `ids` where it lists them. */
+type Ware = Pick<BuyTrade, 'item' | 'ids'>;
+const isWare = ({ item, ids }: Ware, i: { id: number; name: string }): boolean =>
+    exactName(item).test(i.name) && (ids?.includes(i.id) ?? true);
+/** How many of it the inventory holds. */
+export const heldOf = (s: BotWorldState, t: Ware): number =>
+    t.ids ? s.inventory.reduce((n, i) => n + (isWare(t, i) ? i.count : 0), 0) : countItems(s, exactName(t.item));
+/** Two trades of one name with other ids are two wares. */
+export const wareKey = ({ item, ids }: { item: string; ids?: number[] }): string =>
+    ids ? `${item.toLowerCase()}#${ids.join()}` : item.toLowerCase();
+const shelved = (s: BotWorldState, t: Ware) => s.shop.shopItems.find(i => isWare(t, i));
+export const lineOf = (s: BotWorldState, t: Ware) => (s.shop.isOpen ? shelved(s, t) : undefined);
+/** What the buy op is sent for: the line itself for one with `ids`; where the shop has none of them, a name that finds nothing. */
+export const targetOf = (s: BotWorldState, t: Ware) =>
+    t.ids ? (shelved(s, t) ?? exactName(`${t.item} #${t.ids.join()}`)) : exactName(t.item);
 
 /** The reason the shop's current (opening) price rules the purchase out, or null. */
 export function priceRefusal(state: BotWorldState, t: BuyTrade): string | null {
     if (t.maxUnitPrice === undefined) return null;
-    const quoted = state.shop.shopItems.find(i => exactName(t.item).test(i.name));
+    const quoted = shelved(state, t);
     if (!quoted) return `shop does not stock ${t.item}, cannot check maxUnitPrice ${t.maxUnitPrice}`;
     if (quoted.buyPrice > t.maxUnitPrice)
         return `shop asks ${quoted.buyPrice} gp each for ${t.item}, above maxUnitPrice ${t.maxUnitPrice}`;
@@ -45,7 +58,7 @@ export const failCode = (r: { ok: false; reason: string }): FailCode | undefined
  */
 export function shelfEmpty(s: BotWorldState, t: BuyTrade, { reason }: Extract<BuyResult, { ok: false }>): boolean {
     if (reason === 'out-of-stock') return true;
-    return (reason === 'partial-fill' || reason === 'timeout') && lineOf(s, t.item)?.count === 0;
+    return (reason === 'partial-fill' || reason === 'timeout') && lineOf(s, t)?.count === 0;
 }
 
 /** A purchase that goes in one `buy` of its whole count: not one stopped at a price (PRICE_CHUNK lots). */
@@ -68,9 +81,9 @@ export function purchasesTogether(state: BotWorldState, trades: readonly Trade[]
     let coins = countItems(state, COINS);
     let free = INVENTORY_SLOTS - state.inventory.length;
     for (const t of trades) {
-        if (!unlimited(t) || names.has(t.item.toLowerCase()) || priceRefusal(state, t)) break;
-        names.add(t.item.toLowerCase());
-        const line = state.shop.shopItems.find(i => exactName(t.item).test(i.name));
+        if (!unlimited(t) || names.has(wareKey(t)) || priceRefusal(state, t)) break;
+        names.add(wareKey(t));
+        const line = shelved(state, t);
         out.push(t);
         if (!line || line.count < t.count) break;
         const slots = stacks(line.id) ? 1 : t.count;

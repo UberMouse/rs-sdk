@@ -18,7 +18,7 @@ export interface At {
 export interface Visit {
     npc: string;
     at?: At;
-    buy?: { item: string; count: number; minCount?: number; patience?: number }[];
+    buy?: { item: string; ids?: readonly number[]; count: number; minCount?: number; patience?: number }[];
     patience?: number;
 }
 
@@ -67,6 +67,8 @@ export interface Source {
     serves: (a: Account) => boolean;
     /** Its own stock, by item in lower case: how many, and the ticks in which one comes back. */
     stock: ReadonlyMap<string, { count: number; rate: number }>;
+    /** The obj ids of the same: some shops sell two things of one name. */
+    ids: ReadonlySet<number>;
 }
 
 let read: Source[] | undefined;
@@ -91,7 +93,8 @@ export function sources(): readonly Source[] {
                         ] as const,
                 );
             const title = [...layout.titles.keys()][0]!;
-            read.push({ npc: f.name!, inv: layout.name, title, at: f.tile, serves, stock: new Map(stock) });
+            const ids = new Set(layout.stock.filter(l => l.count > 0).map(l => l.id));
+            read.push({ npc: f.name!, inv: layout.name, title, at: f.tile, serves, stock: new Map(stock), ids });
         }
     }
     return read;
@@ -229,7 +232,8 @@ function others(
     const wanted = visit.buy!.filter(b => !STAY.has(b.item.toLowerCase()) && been(b.item) < MOST_OTHERS);
     return sources().flatMap(s => {
         if (s === first || !s.serves(account)) return [];
-        const buy = wanted.filter(b => sells(s, b.item) && !bare(s.npc, b.item, s.at) && !dear(s, first, b.item));
+        const isThere = (b: (typeof wanted)[number]) => sells(s, b.item) && (b.ids?.some(id => s.ids.has(id)) ?? true);
+        const buy = wanted.filter(b => isThere(b) && !bare(s.npc, b.item, s.at) && !dear(s, first, b.item));
         return buy.length ? [{ s, buy, least: (crow(from, s.at) + crow(s.at, on)) / RUN }] : [];
     });
 }
