@@ -4678,34 +4678,33 @@ describe('the slow-task skip (lib/slayer/yield.ts)', () => {
                 expect([4, 5].map(fits)).toEqual([true, false]);
             });
 
-            test('what the restock brings is a load: it is never due again at once', () => {
-                const kinds = ['Shark', 'Swordfish', 'Lobster', 'Trout'];
+            const kinds = ['Shark', 'Swordfish', 'Lobster', 'Trout'];
+            test.each(kinds)('what the restock brings is a load: it is never due again at once, with %s held', own => {
                 let trips = 0;
-                for (const own of kinds)
-                    for (const banked of kinds)
-                        for (const n of [0, 4, 7, 11, 13, 20])
-                            for (const m of [3, 5, 9, 14, 30]) {
-                                const before = at(CANIFIS, { [own]: n }, { [own]: 0, [banked]: m });
-                                if (chosen(chaeldar, before) !== 'restock') continue;
-                                trips++;
-                                // the strongest of both, as many as are asked for (the food held is banked first)
-                                const all = { [own]: n, [banked]: m + (own === banked ? n : 0) };
-                                let left = foodCount(paramsOf(chaeldar, before).withdraw);
-                                const pack: Record<string, number> = {};
-                                const bank: Record<string, number> = {};
-                                for (const k of kinds) {
-                                    const take = Math.min(left, all[k] ?? 0);
-                                    left -= take;
-                                    if (take > 0) pack[k] = take;
-                                    bank[k] = (all[k] ?? 0) - take;
-                                }
-                                const done = { phase: 'restock', status: 'done' as const };
-                                expect(
-                                    chosen(chaeldar, at(CANIFIS, pack, bank, { last: done })),
-                                    `${n} ${own}, ${m} ${banked}`,
-                                ).not.toBe('restock');
+                for (const banked of kinds)
+                    for (const n of [0, 4, 7, 11, 13, 20])
+                        for (const m of [3, 5, 9, 14, 30]) {
+                            const before = at(CANIFIS, { [own]: n }, { [own]: 0, [banked]: m });
+                            if (chosen(chaeldar, before) !== 'restock') continue;
+                            trips++;
+                            // the strongest of both, as many as are asked for (the food held is banked first)
+                            const all = { [own]: n, [banked]: m + (own === banked ? n : 0) };
+                            let left = foodCount(paramsOf(chaeldar, before).withdraw);
+                            const pack: Record<string, number> = {};
+                            const bank: Record<string, number> = {};
+                            for (const k of kinds) {
+                                const take = Math.min(left, all[k] ?? 0);
+                                left -= take;
+                                if (take > 0) pack[k] = take;
+                                bank[k] = (all[k] ?? 0) - take;
                             }
-                expect(trips).toBeGreaterThan(100);
+                            const done = { phase: 'restock', status: 'done' as const };
+                            expect(
+                                chosen(chaeldar, at(CANIFIS, pack, bank, { last: done })),
+                                `${n} ${own}, ${m} ${banked}`,
+                            ).not.toBe('restock');
+                        }
+                expect(trips).toBeGreaterThan(30);
             });
         });
 
