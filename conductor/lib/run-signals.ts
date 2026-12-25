@@ -55,6 +55,15 @@ export const OVERRUN_FLOOR_MS = 5 * 60_000;
 export const OVERRUN_MIN_RUNS = 3;
 /** Tasks that wait on purpose: their phase can sit unchanged for as long as its `until` takes. */
 const WAITING_TASKS = new Set(['wait']);
+/** Phase runs in a row, and their ticks, that end in nothing new before it is a round (`roundFindings`). */
+export const ROUND_MIN_RUNS = 8;
+export const ROUND_MIN_TICKS = 500;
+/** The tasks a round leaves out: those that declare `waits` or `observes` (lib/task.ts), which no log says. */
+export const ROUND_LEAVES_OUT: ReadonlySet<string> = new Set(['wait', 'hand-over', 'journal']);
+/** Ticks between two phase runs that still count to the round: more, or less than none, is a new login's clock. */
+const ROUND_GAP_TICKS = 10;
+/** Wall time a round that is over is still told, so that one over between two looks (a minute apart) is not missed. */
+const ROUND_TOLD_MS = 2 * 60_000;
 
 interface Select {
     index: number;
@@ -277,6 +286,95 @@ function unmovedLoop(f: Facts, cycle: string[], runs: Facts['ends']): Finding | 
         evidence: `${cycle.join(' > ')} repeated ${LOOP_MIN_REPEATS} times in ${durationText(took)} with progress unchanged${sig ? ` (${sig})` : ''}; xp meanwhile: ${gainedText(xp) || 'none'}`,
         detail: { cycle, repeats: LOOP_MIN_REPEATS, signature: sig, xp },
     };
+}
+
+interface Round {
+    key: string;
+    phases: Set<string>;
+    runs: number;
+    ticks: number;
+    /** The client's tick as its last run, or a wait after it, ended. */
+    tick: number;
+    /** When its last run ended. */
+    t: number;
+    said: string | null;
+    xp: Record<string, number>;
+}
+
+/** What a phase run left, to know it again: its phase and the pack but for coins, which are spent each time round. */
+function endOf(phase: string, after: LogEvent): string {
+    const pack = Object.entries((after.inventory ?? {}) as Record<string, number>).filter(([item]) => item !== 'Coins');
+    return JSON.stringify([phase, pack.sort(([a], [b]) => (a < b ? -1 : 1))]);
+}
+
+/**
+ * The rounds of a plan with a `progress` of its own: ROUND_MIN_RUNS phase runs in a row over ROUND_MIN_TICKS that each
+ * ended as a run of that phase had before since the progress last changed, whatever XP came in and in whatever order the
+ * phases came (`loop` knows only a fixed cycle). Waits and looks neither count nor end one. A plan started again has a new
+ * log, so its count begins anew. One finding a round, while it goes on and ROUND_TOLD_MS after.
+ */
+export function roundFindings(f: Facts): Finding[] {
+    const tasks = tasksOf(f.events);
+    const started = new Map(f.events.flatMap(e => (e.type === 'phase-start' ? [[e.runId, Number(e.tick)]] : [])));
+    const seen = new Set<string>();
+    const rounds: Round[] = [];
+    let round: Round | null = null;
+    let progress = f.selects.find(s => s.declared)?.sig;
+    let next = 0;
+    f.ends.forEach(({ index, e }, i) => {
+        const phase = String(e.phase);
+        while (next < f.selects.length && f.selects[next]!.index < index) next++;
+        const after = f.selects[next];
+        // The state a run left is read at the next selection: none yet, or only after another run (an escape's).
+        if (!after?.declared || after.index > (f.ends[i + 1]?.index ?? Infinity)) return;
+        if (after.sig !== progress || goalXp(e, f.goals)) {
+            progress = after.sig;
+            seen.clear();
+            round = null;
+        }
+        const tick = Number(e.tick);
+        if (ROUND_LEAVES_OUT.has(tasks.get(phase) ?? '')) {
+            if (round) round.tick = tick;
+            return;
+        }
+        const end = endOf(phase, f.events[after.index]!);
+        if (!seen.has(end)) {
+            seen.add(end);
+            round = null;
+            return;
+        }
+        if (!round) {
+            round = {
+                key: `round:${String(e.runId)}`,
+                phases: new Set(),
+                runs: 0,
+                ticks: 0,
+                tick,
+                t: 0,
+                said: null,
+                xp: {},
+            };
+            rounds.push(round);
+        }
+        const gap = round.runs > 0 ? started.get(e.runId)! - round.tick : 0;
+        round.runs++;
+        round.ticks += (Number(e.ticks) || 0) + (gap > 0 && gap <= ROUND_GAP_TICKS ? gap : 0);
+        round.tick = tick;
+        round.t = e.t;
+        round.said = after.said;
+        round.phases.add(phase);
+        for (const [k, v] of Object.entries(xpGainedOf(e))) round.xp[k] = (round.xp[k] ?? 0) + v;
+    });
+    return rounds
+        .filter(r => r.runs >= ROUND_MIN_RUNS && r.ticks >= ROUND_MIN_TICKS)
+        .filter(r => r === round || f.span(r.t) <= ROUND_TOLD_MS)
+        .map(({ key, phases, runs, ticks, said, xp }) => ({
+            signal: 'loop',
+            plan: f.plan,
+            key,
+            evidence: `${[...phases].join(', ')}: ${runs} phase runs in a row over ${ticks} ticks ended in nothing new (phase and pack seen before) with progress unchanged${said ? ` (${said})` : ''}; xp meanwhile: ${gainedText(xp) || 'none'}`,
+            detail: { phases: [...phases], runs, ticks, signature: said, xp },
+        }));
 }
 
 /** The plan's progress has not moved for STALL_MS, or for FAST_STALL_MS while the running phase gained XP only in other skills. */
