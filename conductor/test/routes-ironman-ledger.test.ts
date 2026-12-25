@@ -58,6 +58,8 @@ const HERBLORE_LAWS = 130;
 const SLAYER_PART = 267_620 / 998_458;
 /** Each rune c5time5 cast from Slayer 1 to 80, scaled to the whole block. */
 const slayerUse = (used: number) => Math.round(used / SLAYER_PART);
+/** Law runes UberBot3 cast from Slayer 1 to 99. */
+const SLAYER_LAWS_CAST = 79;
 /** The account at part 9, and the body altar trips of 4,500 XP left after what the Law trips pay. */
 const RC_START = routeView(world().skill('Runecraft', 1, 0).build(), new Map());
 const BODY_TRIPS = Math.ceil((MAX_XP - LAW_TRIPS * 5_937) / 4_500);
@@ -78,7 +80,7 @@ const MEASURED: { name: string; constant: number; used: number; run: string }[] 
     },
     { name: 'Slayer Earth runes', constant: SLAYER_RUNES['Earth rune'], used: slayerUse(8), run: C5 },
     { name: 'Slayer Water runes', constant: SLAYER_RUNES['Water rune'], used: slayerUse(2), run: C5 },
-    { name: 'Slayer Law runes', constant: SLAYER_LAWS, used: slayerUse(13), run: C5 },
+    { name: 'Slayer Law runes', constant: SLAYER_LAWS, used: SLAYER_LAWS_CAST, run: 'UberBot3, 1 to 99, 2026-12-25' },
     // No single run used it: put together for no arrow coming back. 124 shot at the chickens (c6fresh2), and 77 the ghasts cost
     // conductor4w8 with others picked up, about what arrowsToGo (plans/lib/arrow-trip.ts) gives for Ranged 40 to 50 with none back (75).
     {
@@ -192,7 +194,7 @@ const LEDGER: Record<string, { flow?: Flow; topUp?: Flow; run: string }> = {
         run: 'model: the store price curve',
     },
     // Coins: what c6fresh1 picked up from Pyrefiends (14,090) is left lying now (lib/slayer/spots.ts SPARE_LOOT_KINDS)
-    'slayer-99': { flow: { Coins: -15_000, 'Law rune': -slayerUse(13) }, run: C5 },
+    'slayer-99': { flow: { Coins: -15_000, 'Law rune': -SLAYER_LAWS_CAST }, run: `${C5}, Laws UberBot3 2026-12-25` },
     'rc-runes': {
         flow: { Coins: -law(3) - RC_ELEMENTALS, 'Law rune': LAW_VISITS[3]! },
         // every elemental the loop casts, bought here whatever the potions left of the earlier visit's
@@ -232,20 +234,20 @@ const SURPLUS: Record<Stock, number> = {
 function putOffLedger(): typeof LEDGER {
     const at9 = routeView(world().skill('Herblore', 46, xpForLevel(46)).skill('Runecraft', 1, 0).build(), new Map());
     // Part 6's runes last through Slayer, whose own visit then buys none.
-    const kept = GUILD_LAWS - slayerUse(13);
+    const kept = GUILD_LAWS - SLAYER_LAWS_CAST;
     const bought = GUILD_VISIT['Law rune'](at9) - kept;
     const used = Math.ceil(((MAX_XP - xpForLevel(46)) / 697_000) * 108);
     const rcBuy = Math.max(0, RC_LAWS - (kept + bought - used));
+    const rcCost = price('Law rune', [bought + rcBuy], []) + RC_ELEMENTALS;
     const run = 'model: 108 Law runes for 697,000 XP (c5time5)';
     return {
         ...LEDGER,
         'herblore-to-slayer': { flow: {}, run },
         'slayer-supplies': { flow: { Coins: -BLOCK_ELEMENTALS - 600 }, run },
         'herblore-99': { flow: { 'Law rune': bought - used, Coins: -price('Law rune', [bought], []) - 5_000 }, run },
-        'rc-runes': {
-            ...LEDGER['rc-runes']!,
-            flow: { 'Law rune': rcBuy, Coins: -price('Law rune', [bought + rcBuy], []) - RC_ELEMENTALS },
-        },
+        // The leg steals what the runes cost beyond the coins held, just before them (routes/ironman-9-runecraft.ts): 4,601 here.
+        'rc-coins': { topUp: { Coins: rcCost }, run: 'its until' },
+        'rc-runes': { ...LEDGER['rc-runes']!, flow: { 'Law rune': rcBuy, Coins: -rcCost } },
     };
 }
 
