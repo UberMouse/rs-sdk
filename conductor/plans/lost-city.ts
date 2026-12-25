@@ -18,7 +18,7 @@
 // The dungeon's Greater demons (L92, hunt range 3, they hunt every player) took 22 sharks from an unarmed combat-108 bot in two
 // minutes and one run died: the zombies are fought in a small area and the tree is reached by the west side, clear of them.
 import { exactName } from '@conductor/lib/util';
-import { FOODS, fishHealing, fishPattern, foodOf } from '@conductor/lib/food';
+import { FOODS, fishHealing, fishPattern, foodOf, packHp } from '@conductor/lib/food';
 import { exact, AXE } from '@conductor/lib/intents';
 import { isTeleportRune, TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { attackers } from '@conductor/lib/interrupts';
@@ -93,20 +93,22 @@ const shamusNear = (v: PlanView) => nearNpc(v, /^Shamus$/i);
 
 // What the pack may hold on the boat: the knife and food. Anything else (an axe, unequipped gear, the teleport runes) is
 // banked first: the way out runs south through the Wilderness, where a death would keep a Law rune over the staff.
-const FOOD = fishHealing(14);
+const HEALS = 10;
+const FOOD = fishHealing(HEALS);
 const KIT_NAMES = ['Knife', ...FOOD];
 const STOCK_FOOD = 22;
 // The least to board with: the Tree spirit took 11 to 13 swordfish (a 12-fish pack was marginal), one goes through the Magic
 // door, and the dungeon's ladder is one way.
 const MIN_FOOD = 15;
+const MIN_HP = MIN_FOOD * 14;
 const geared = (v: PlanView) => v.state.equipment.length > 0;
-// Short of STOCK_FOOD after a run, the bank has no more: board from MIN_FOOD. Below it `stock` stays chosen, changes nothing
+// Short of STOCK_FOOD after a run, the bank has no more: board from MIN_HP. Below it `stock` stays chosen, changes nothing
 // and ends the plan as idle, on the mainland.
 const stocked =
-    (least: number, heals: number): Cond =>
+    (leastHp: number, heals: number): Cond =>
     v => {
         const food = v.inv(foodOf(heals));
-        return food >= STOCK_FOOD || (v.timesDone('stock') > 0 && food >= least);
+        return food >= STOCK_FOOD || (v.timesDone('stock') > 0 && packHp(v, fishHealing(heals)) >= leastHp);
     };
 const demonOnMe = (v: PlanView) => attackers(v.state).some(n => /^(Greater|Black) demon$/i.test(n.name));
 /**
@@ -249,8 +251,8 @@ export const caveSteps: Step[] = [
     op('off-deck', 'Gangplank', /Cross/, undefined, onDeck, { on: [2834, 3333, 1] }),
 ];
 
-/** The mainland while `due` and with no staff: ship out bare of axe and gear, with `least` food at the least, each sure to heal `heals`. */
-export const boatOut = (due: Cond[], least = MIN_FOOD, heals = 14): Step => {
+/** The mainland while `due` and with no staff: ship out bare of axe and gear, with food for `leastHp` at the least, each sure to heal `heals`. */
+export const boatOut = (due: Cond[], leastHp = MIN_HP, heals = HEALS): Step => {
     const keep = ['Knife', ...fishHealing(heals)];
     const junk = (v: PlanView) => v.state.inventory.some(i => !keep.includes(i.name));
     return stage(
@@ -266,10 +268,10 @@ export const boatOut = (due: Cond[], least = MIN_FOOD, heals = 14): Step => {
                 keep,
                 take: [{ fill: foodOf(heals), count: STOCK_FOOD }],
             },
-            [not(junk), not(geared), not(stocked(least, heals))],
+            [not(junk), not(geared), not(stocked(leastHp, heals))],
             { retry: 2 },
         ),
-        talk('board', who(/Monk of Entrana/, [3047, 3236, 2]), [not(junk), not(geared), stocked(least, heals)], {
+        talk('board', who(/Monk of Entrana/, [3047, 3236, 2]), [not(junk), not(geared), stocked(leastHp, heals)], {
             ch: ['Yes, okay'],
             p: { travels: true },
         }),
@@ -284,7 +286,7 @@ export default questSteps(ID, {
         'Woodcutting 36, Crafting 31': v => v.level('Woodcutting') >= 36 && v.level('Crafting') >= 31,
     },
     fails: { retry: 3 },
-    healAtBank: healsAfterDeath([fishLeft(14, MIN_FOOD)]),
+    healAtBank: healsAfterDeath([fishLeft(HEALS, MIN_FOOD)]),
     kit: [{ item: /^knife$/i, label: 'Knife' }],
     // The quest tab, the story markers and the Dramen items; chopping and walking cycles do not count.
     progress: v =>

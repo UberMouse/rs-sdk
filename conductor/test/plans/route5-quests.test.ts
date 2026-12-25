@@ -1,19 +1,21 @@
 // Two traps on the way to the Knight's Sword: dough with both waters held, and Sir Vyvin beside his cupboard.
 import { describe, expect, test } from 'bun:test';
+import { type ItemSpec, pattern } from '../../lib/intents';
 import type { PlanView } from '../../lib/plan';
 import knightsSword from '../../plans/knights-sword';
 import ksPrep from '../../plans/ks-prep';
 
 const view = (inv: Record<string, number>): PlanView =>
     ({
-        inv: (n: string | RegExp) =>
+        inv: (n: ItemSpec) =>
             Object.entries(inv)
-                .filter(([k]) => (typeof n === 'string' ? k.toLowerCase() === n.toLowerCase() : n.test(k)))
+                .filter(([k]) => (typeof n === 'string' ? k.toLowerCase() === n.toLowerCase() : pattern(n).test(k)))
                 .reduce((a, [, c]) => a + c, 0),
         level: () => 42,
         runs: () => 0,
         timesDone: () => 0,
-        bank: () => 0,
+        // the bars of the Knight's Sword, without which it makes others first
+        bank: (n: ItemSpec) => (n === 'Iron bar' ? 2 : 0),
         state: { player: { worldX: 2980, worldZ: 3340, level: 0 }, equipment: [], gameMessages: [] },
         quest: () => 'started',
     }) as unknown as PlanView;

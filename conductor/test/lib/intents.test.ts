@@ -198,6 +198,12 @@ describe('a made-up family', () => {
     test('is its rule: the items that fit, ordered by the property', () => {
         expect(tiers(HAT, data)).toEqual(['Holy hat', 'Quest hat', 'Felt hat', 'Paper hat']);
         expect(tiers({ ...HAT, by: { low: 'value' } }, data)[0]).toBe('Paper hat');
+        const by = data.items.filter(i => i.slot === 'head').toSorted((x, y) => x.value - y.value);
+        const from = by[2]!.value;
+        // the least that reaches it first, what falls short after, the most of it first
+        expect(tiers({ ...HAT, by: { low: 'value', from } }, data)).toEqual(
+            [...by.slice(2), by[1]!, by[0]!].map(i => i.name),
+        );
         expect(tiers({ ...HAT, where: { value: { max: 20 }, prayer: { min: 4 } } }, data)).toEqual([
             'Quest hat',
             'Felt hat',
