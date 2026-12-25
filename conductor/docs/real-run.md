@@ -54,12 +54,13 @@ before the real start. The other way round nothing refuses: a `supervise.ts` or 
 in, so start none.
 
 `[not run]` The day before, on the exact hash that will play, run the start check below and write its waivers. Before any
-start that reaches Slayer, both of these find a commit (`<hash>` is the clone's):
+start that reaches Slayer, both of these find a commit (`<hash>` is the clone's). They search for the merge that brings the
+whole cure; a part of it is not enough:
 
-- Poison: a poisoned bot knows it from its hits and fills its pack again at the bank where it ate up.
-  `git log <hash> --oneline --grep='poisoned bot fills its pack'`
-- The end of a run: it does not end safe, and so logs out, beside a foe that is still after the bot, in view or not. Search
-  for the merge, not for a single commit: with the first of its cures alone, half of the bots still died.
+- Poison: a poisoned bot knows it from its hits, walks to the nearest bank and fills its pack again where it ate up.
+  `git log <hash> --oneline --grep='poisoned bot is looked after to the end'`
+- The end of a run: it does not end safe, and so logs out, beside a foe that is still after the bot, in view or not
+  (with the first of its cures alone, half of the bots still died).
   `git log <hash> --oneline --grep='end of a run keeps the bot alive'`
 
 On a public server `start` also refuses while any local branch of the repository the clone came from, merged or not, has a commit that
