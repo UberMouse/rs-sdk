@@ -10,8 +10,9 @@ import { asNonEmptyString, asRecord, asString, cleanWhat, formatAge, isIdle, msS
 
 /**
  * Rule 1 fires above this context percent (of the model's full window: about 250k tokens on a 1M
- * model). Every call re-reads the whole window, so a conductor idling at 400k while a task-runner
- * works paid for it on each wake.
+ * model; it goes off near 270k, at the next idle moment). Measured over 52 cycles, 2026-12-25: a
+ * compaction costs as much as some 13 working calls, so lower is dearer, not cheaper. Best with the short
+ * resume: 260k, and 220k to 310k within 2%. Claude Code compacts by itself near 367k, so stay under 33.
  */
 export const CONDUCTOR_PERCENT = 25
 /** Rule 2, the failsafe, arms at or above this. */
@@ -62,9 +63,10 @@ export function pickRun<R extends { json: unknown }>(runs: readonly R[], session
 /**
  * The length rule 1 asks its summary to stay under. A compaction takes as long as its summary is to
  * write, and each summary is input to the next: with no limit, one conductor's grew from 15k to 99k
- * characters over four days, and its compactions from 45 s to over 4 min (2026-12-24).
+ * characters over four days, and its compactions from 45 s to over 4 min (2026-12-24). Asked for 15k it
+ * writes 17k, some 5k of it rules that the run's rules file holds.
  */
-export const CONDUCTOR_SUMMARY_MAX_CHARS = 15_000
+export const CONDUCTOR_SUMMARY_MAX_CHARS = 12_000
 
 /** The skills whose state.json runs dispatch background agents and idle waiting on them. */
 const CONDUCTOR_SKILLS: readonly string[] = ['conductor', 'sdd-loop']
@@ -121,6 +123,15 @@ export function conductorInFlight(stateJson: unknown, sessionId: string): InFlig
 export function standingCount(stateJson: unknown): number {
   const list = asRecord(stateJson)?.standingInstructions
   return Array.isArray(list) ? list.filter(item => typeof item === 'string').length : 0
+}
+
+/**
+ * The run's rules file: state.json's `workingRules` when it is an absolute path, else null. Its
+ * section "After a compaction" is the one reading order (the durable-state skill).
+ */
+export function rulesFile(stateJson: unknown): string | null {
+  const path = asNonEmptyString(asRecord(stateJson)?.workingRules)
+  return path !== null && /^\/\S+$/.test(path) ? path : null
 }
 
 /**
@@ -338,6 +349,8 @@ export interface ConductorBrief {
   inFlight: readonly InFlightEntry[];
   /** How many `standingInstructions` state.json holds; the summary points at them, never copies them. */
   standingCount: number;
+  /** `rulesFile`'s answer: with one, the summary names it and gives no reading list of its own. */
+  rulesPath: string | null;
 }
 
 function itemLine(item: InFlightEntry): string {
@@ -375,19 +388,33 @@ const INTERIM_NOTICE_LINE =
 export function conductorInstructions(brief: ConductorBrief): string {
   const items = brief.inFlight.map(itemLine)
   const statePath = cleanWhat(brief.statePath)
+  const rulesPath = brief.rulesPath === null ? null : cleanWhat(brief.rulesPath)
+  // One reading order: a list in the summary, one in the skill and one in the rules file had a
+  // conductor re-read some 145k characters after each compaction, almost all of it unused.
+  const resume =
+    rulesPath === null
+      ? [
+          `After the compaction, before any other action, re-read ${statePath} and follow the resume steps of the skill it names.`,
+          `Do not copy state.json's standingInstructions (${brief.standingCount} now). Write instead: "Read every entry of standingInstructions in ${statePath}; they are the user's words and still bind." Keep verbatim only a user instruction that is not in there yet.`,
+        ]
+      : [
+          `Right after the first line write: "Before any other action read ${rulesPath}; its section 'After a compaction' is the whole reading order." Write no other list of things to read.`,
+          `Leave out every rule that file holds. A rule, refusal or approval that may not be in it: one line, marked "(only here)".`,
+          `Do not copy state.json's standingInstructions (${brief.standingCount} now); they are the user's words, still bind, and stand in ${statePath}. Keep verbatim only a user instruction that is not in there yet.`,
+        ]
   return [
     provenanceLine('conductor', brief.percent),
     `rs-ops autocompact: this conductor was idle at ${brief.percent}% context, waiting on background work.`,
     `Keep the whole summary under ${CONDUCTOR_SUMMARY_MAX_CHARS} characters, however long the previous summary was: rewrite that one, never carry its sections over.`,
     'Keep in the summary, verbatim, the background work in flight (ids and what lines); its notifications will wake you:',
     ...items,
-    `After the compaction, before any other action, re-read ${statePath} and follow the resume steps of the skill it names.`,
-    `Do not copy state.json's standingInstructions (${brief.standingCount} now). Write instead: "Read every entry of standingInstructions in ${statePath}; they are the user's words and still bind." Keep verbatim only a user instruction that is not in there yet.`,
-    'Leave out rules from CLAUDE.md, memory, system reminders and skills: they are loaded again or re-read after the compaction. Name a skill to re-read; do not restate it.',
+    ...resume,
+    `Leave out rules from CLAUDE.md, memory, system reminders and skills: they are loaded again or read from disk after the compaction.${rulesPath === null ? ' Name a skill to re-read; do not restate it.' : ''}`,
     'Leave out finished requests, landed commits and settled problems, unless something still open depends on one: then one line.',
     'For a fact that is in a file, give the path, not the content. Keep a still-needed fact that is in no file, in one line, and mark it "(only here: save it to state.json)".',
     'Keep the current goal and task (id, status, the agent and bot or worker account on it) and any open gate.',
     'For each runner, keep what it was last told and when (UTC), and what you expect from it next.',
+    'Keep every open promise (what is owed, to whom, on which event), and the ids of the agents, threads and messages still in use.',
     INTERIM_NOTICE_LINE,
     COUNTERS_LINE,
     TIMED_USER_LINE,

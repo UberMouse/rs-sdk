@@ -50,6 +50,7 @@ resume so you know to read them.
 | `goal` | one line: what the run is for |
 | `standingInstructions` | the user's instructions that outlive one turn, **verbatim**, never paraphrased |
 | `invariants` | rules of the owner skill that drift after compaction; the hook only says which files hold them, so read them from disk on every resume |
+| `workingRules` | absolute path of the run's short rules file. Its section `## After a compaction` is then the one reading order after a `compact`: the hook and the autocompact summary both point there, and nothing else lists files to read |
 | `loop` | ≤4 lines: the repeating procedure you are executing |
 | `tasks` | `[{id, title, status, …owner fields}]`, `status` ∈ `pending` / `in-progress` / `done` / `blocked-needs-human` / `skipped` |
 | `inFlight` | `[{kind: "agent"\|"monitor"\|"shell"\|"gate", id, what}]`: everything running that will notify you. Use these three keys: the hook prints `kind id: what` |
@@ -105,9 +106,11 @@ then, in at most 8,000 characters, open gates and in-flight entries, which files
 to see what the person is owed, and what else fits (the newest notes last). It never prints the text of
 `standingInstructions` or `invariants`. A subagent that compacts gets nothing.
 
+After a `compact`, a rules file named by `workingRules` replaces steps 1 and 2; steps 3 to 5 hold as they are.
+
 1. **Read the owner skill's §Resuming first**, and every file it names for the recorded phase.
    Whatever you remember about the procedure, re-read it.
-2. Read the state file with `jq`, every key but `notes` and finished `tasks`, then the newest 30 notes: the hook's
+2. Read the state file with `jq`, every key but `notes` and finished `tasks`, then the newest 20 notes: the hook's
    summary omits owner fields, and a long run's file is too big for one `Read`. `standingInstructions`
    are the user's words and still bind. Then re-claim it, since you are now the owner:
    `S=.durable-state/state.json; jq --arg sid "$CLAUDE_CODE_SESSION_ID" '.sessionId = $sid' "$S" > "$S.tmp" && mv "$S.tmp" "$S"`.
@@ -138,7 +141,8 @@ The `rs-ops` mod (`.claude/skills/rs-ops/README.md`) compacts an idle main sessi
 context fills. Its rule 1 compacts a run of `skill` `conductor` or `sdd-loop`, not `done`, whose
 `sessionId` is this session, when the main loop is idle over 25% context and `inFlight` holds
 anything but a `gate` entry. The compaction is told to keep those entries verbatim,
-stay under 15k characters, and point at `standingInstructions` instead of copying them. So write
+stay under 12k characters, name the `workingRules` file as the only reading list, and point at
+`standingInstructions` instead of copying them. So write
 every instruction and every fact the run still needs to this file: the summary will not carry
 them. Its summary opens with "Compacted by rs-ops autocompact (rule N,
 X%)", and the SessionStart hook then re-surfaces the file as after any compaction: resume as

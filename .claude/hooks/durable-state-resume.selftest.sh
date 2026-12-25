@@ -62,6 +62,15 @@ row "unknown keys listed" "$C" s1 compact 'other keys .*: bot'
 row "foreign session on compact" "$C" s2 compact 'not yours to resume' 'Durable state'
 row "foreign session on resume" "$C" s2 resume 'only if it is your own run' 'Durable state'
 
+# A rules file with a reading order is the only order after a compaction; a new process gets the skill's.
+printf '# Rules\n\n## After a compaction, in this order\n1. This file.\n' > "$C/rules.md"
+jq --arg f "$C/rules.md" '.workingRules = $f' "$C/.durable-state/state.json" > "$C/.durable-state/s.new" &&
+  mv "$C/.durable-state/s.new" "$C/.durable-state/state.json"
+row "rules file on compact" "$C" s1 compact "read $C/rules\.md: its section" '§Resuming'
+row "the skill on resume" "$C" s1 resume 'conductor/SKILL\.md §Resuming'
+rm "$C/rules.md"
+row "a missing rules file -> the skill" "$C" s1 compact 'conductor/SKILL\.md §Resuming'
+
 # Missing owner skill falls back to durable-state; no sessionId flags it.
 U="$WORK/unowned"
 mkdir -p "$U/.durable-state"

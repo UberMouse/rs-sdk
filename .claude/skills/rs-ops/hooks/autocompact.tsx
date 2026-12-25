@@ -21,6 +21,7 @@ import {
   diagnosticLines,
   failsafeInstructions,
   isQueuedHold,
+  rulesFile,
   staleInstructions,
   standingCount,
   statusBody,
@@ -293,7 +294,13 @@ async function check($: EngineInterface, handles: AutocompactHandles, mode: RsOp
     await recordCheck($, decision, percent, now)
     const rule = decision.rule
     if (rule === 'conductor' && run !== null) {
-      const brief = { percent, statePath: run.path, inFlight: wakingInFlight(run.json), standingCount: standingCount(run.json) }
+      const brief = {
+        percent,
+        statePath: run.path,
+        inFlight: wakingInFlight(run.json),
+        standingCount: standingCount(run.json),
+        rulesPath: rulesFile(run.json),
+      }
       await compactNow($, handles, 'conductor', percent, conductorInstructions(brief))
     } else if (rule === 'stale') {
       await compactNow($, handles, 'stale', percent, staleInstructions(percent, msSince(idle.idleSince, now) ?? 0))

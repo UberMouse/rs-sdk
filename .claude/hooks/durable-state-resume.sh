@@ -120,8 +120,16 @@ if [[ -n "$owner" && "$owner" != "?" && -n "$session_id" && "$owner" != "$sessio
   exit 0
 fi
 
-out=$(printf 'You are running the %s skill. Before any other tool call: follow .claude/skills/%s/SKILL.md §Resuming (Read it unless its full text is attached above) and every file it names for your phase, then read the state file %s with jq: every key but `notes` and finished `tasks`, then the newest 30 notes.' \
-  "$skill" "$skill" "$state")
+# One reading order after a compaction: the run's rules file has it, when `workingRules` names one that
+# says so. A new process (`resume`) also has a stack, agents and a client to check: the skill's §Resuming.
+rules=$(jq -r '.workingRules // "" | strings' "$state" 2>/dev/null)
+if [[ "$source" == compact && "$rules" == /* && -f "$rules" ]] && grep -q '^## After a compaction' "$rules"; then
+  out=$(printf 'You are running the %s skill. Before any other tool call read %s: its section "After a compaction" is the whole reading order, so read nothing beyond it. The state file is %s.' \
+    "$skill" "$rules" "$state")
+else
+  out=$(printf 'You are running the %s skill. Before any other tool call: follow .claude/skills/%s/SKILL.md §Resuming (Read it unless its full text is attached above) and every file it names for your phase, then read the state file %s with jq: every key but `notes` and finished `tasks`, then the newest 20 notes.' \
+    "$skill" "$skill" "$state")
+fi
 if [[ -n "$gone" ]]; then
   out+=$'\n'"The shell's directory (${gone:0:300}) no longer exists; your run's state was found by this session's id. Work from $root, and keep the shell there."
 elif [[ -n "$found_elsewhere" ]]; then
@@ -183,7 +191,7 @@ summary=$(jq -r --arg gate_advice "$gate_advice" --arg state "$state" --argjson 
   (.openGate | list) as $gates |
   (.inFlight | list) as $flight |
   # Files that hold the rules, by name only.
-  (["Rules, on disk (read them; they are not printed here):",
+  (["Rules, on disk (not printed here):",
    (if (.standingInstructions | list | length) > 0 then
      "  - the user\u0027s standing instructions, verbatim: `standingInstructions` in the state file (\(.standingInstructions | list | length))" else empty end),
    (if (.invariants | list | length) > 0 then

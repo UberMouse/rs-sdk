@@ -132,6 +132,18 @@ test('an idle conductor over 25% compacts 1 s after its turn, listing its inFlig
   expect(w.statuses).toEqual(['rs-ops autocompact: compacted at 45% (conductor idle)'])
 })
 
+test('a run with a rules file has its summary name that file, and no second reading list', async ($, on) => {
+  const rules = `${ROOT}/.durable-state/rules.md`
+  const w = world(on, { state: { ...CONDUCTOR, workingRules: rules } })
+  await startSession($, w.clock)
+  await turn($, w, 't1', 45)
+  const instructions = w.compactions[0] ?? ''
+  expect(instructions).toContain(`Before any other action read ${rules}`)
+  expect(instructions).toContain(`stand in ${STATE_JSON}`)
+  expect(instructions).not.toContain('re-read')
+  expect(instructions).toContain(`  - agent ${RUNNER_ID}: task-runner melee20 on conductor3`)
+})
+
 test('conductorInFlight counts the hand-kept entries, gates aside, only when the run names this session', () => {
   expect(conductorInFlight(CONDUCTOR, SID)).toEqual([RUNNER])
   expect(conductorInFlight({ ...CONDUCTOR, inFlight: [GATE, RUNNER] }, SID)).toEqual([RUNNER])
