@@ -76,6 +76,30 @@ describe('poisoned with no food beside a bank', () => {
     });
 });
 
+/** A new client at `tick`: hits as tick, damage and whether they are the poison's. */
+const freshClient = (tick: number, hits: [number, number, boolean][]): BotWorldState => ({
+    ...world().tick(tick).build(),
+    combatEvents: hits
+        .filter(([t]) => t <= tick)
+        .map(([t, dealt, poison]) => ({
+            tick: t,
+            type: 'damage_taken' as const,
+            damage: dealt,
+            ...(poison && { poison: true as const }),
+            sourceType: 'npc' as const,
+            sourceIndex: poison ? -1 : 8322,
+            targetType: 'player' as const,
+            targetIndex: -1,
+        })),
+});
+
+/** The tick at which a poison the last process left is over, in a new client that takes `hits`. */
+const overAt = (hits: [number, number, boolean][]) => {
+    const pin = poisonPin(true);
+    for (let t = 4; t < 200; t++) if (!isPoisoned(pin(freshClient(t, hits)))) return t;
+    return null;
+};
+
 // UberBot3, 2026-12-25, ticks 73422 to 74006: bitten again and again by Cave crawlers, 1,275 ticks after the one message. The plan's
 // question said no from tick 73812 on, and the bot set out for the master.
 describe('a poison bitten afresh, which nothing announces', () => {
@@ -149,5 +173,16 @@ describe('a poison bitten afresh, which nothing announces', () => {
         expect(isPoisoned(pin(world().tick(4).build()))).toBe(true);
         expect(isPoisoned(poisonPin(true)(world().tick(4).build()))).toBe(true);
         expect(isPoisoned(poisonPin()(world().tick(4).build()))).toBe(false);
+    });
+
+    // A process and its client killed together: nothing in the new client says that it marks a poison's hits until the first one.
+    test.each([
+        ['a 0', 0],
+        ['a hard blow', 20],
+    ])('%s from a monster does not end a poison the last process left', (_, damage) => {
+        // No hit of its own: believed for as long as one may be late, and no longer.
+        expect(overAt([[10, damage, false]])).toBe(67);
+        // Its hit at tick 32 speaks for it from there.
+        expect(overAt([[10, damage, false], [32, 7, true]])).toBe(95); // prettier-ignore
     });
 });

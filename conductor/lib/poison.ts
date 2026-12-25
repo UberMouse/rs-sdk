@@ -239,8 +239,9 @@ function beatWatch(): (s: BotWorldState) => number {
  * by `beatWatch` and lasts POISON_LASTS_TICKS from its last evidence, and one that no message announced is `hitRhythm`'s, with
  * INFERRED_POISON_MESSAGE. An antipoison or a death ends it.
  *
- * It outlives the client: a poison known when a client dies is believed in the one that takes its place until its hits do not come
- * (LOGIN_POISON_MESSAGE, which another pin does not keep). `known`: the process before this one left the bot poisoned.
+ * It outlives the client: a poison known when a client dies is believed in the one that takes its place (LOGIN_POISON_MESSAGE, which
+ * another pin does not keep) until its hits have not come for POISON_LATE_TICKS, an antipoison or a death; no other hit ends it.
+ * `known`: the process before this one left the bot poisoned.
  */
 export function poisonPin(known = false): (s: BotWorldState) => BotWorldState {
     let pinned: BotWorldState['gameMessages'][number] | null = null;
@@ -251,6 +252,8 @@ export function poisonPin(known = false): (s: BotWorldState) => BotWorldState {
     /** The last tick a poison is known to be over by: what is older counts no more. */
     let over = -1;
     let fed = -1;
+    /** The last state was given back as poisoned. */
+    let told = false;
     const rhythm = hitRhythm();
     const beat = beatWatch();
     /** `s` with that poisoning message for its own, or none but what another memory says of a login. */
@@ -265,7 +268,7 @@ export function poisonPin(known = false): (s: BotWorldState) => BotWorldState {
     return s => {
         const first = fed < 0;
         const newClient = s.tick < fed;
-        const believed = (first && (known || bitesOn(s))) || (newClient && pinned !== null);
+        const believed = (first && (known || bitesOn(s))) || (newClient && told);
         if (newClient) {
             over = -1;
             pinned = null;
@@ -291,19 +294,22 @@ export function poisonPin(known = false): (s: BotWorldState) => BotWorldState {
                 pinned && pinned.text !== LOGIN_POISON_MESSAGE ? pinned.text : INFERRED_POISON_MESSAGE,
                 renewed,
             );
-        if (believed && marks && !pinned && over < 0) pinned = messageOf(LOGIN_POISON_MESSAGE, s.tick);
+        // Whether the client marks the hits or not, and whatever else hits the bot: a new one has shown none yet.
+        if (believed && !pinned && over < 0) pinned = messageOf(LOGIN_POISON_MESSAGE, s.tick);
+        // A hit that fits it renews it, from a client that does not mark them.
+        if (!marks && pinned?.text === LOGIN_POISON_MESSAGE && proof && proof.at > pinned.tick)
+            pinned = messageOf(LOGIN_POISON_MESSAGE, proof.at);
 
-        const lasts = marks ? POISON_LATE_TICKS : POISON_LASTS_TICKS;
-        const from = pinned && marks ? Math.max(pinned.tick, quietFrom) : (pinned?.tick ?? -1);
+        const byHits = marks || pinned?.text === LOGIN_POISON_MESSAGE;
+        const lasts = byHits ? POISON_LATE_TICKS : POISON_LASTS_TICKS;
+        const from = pinned && byHits ? Math.max(pinned.tick, quietFrom) : (pinned?.tick ?? -1);
         if (pinned && s.tick - from > lasts) {
             over = Math.max(over, pinned.tick);
             pinned = null;
         }
-        if (pinned) return telling(s, pinned);
-        const inferred = proof && !marks ? proof : null;
-        return telling(
-            s,
-            inferred && messageOf(inferred.sure ? INFERRED_POISON_MESSAGE : LOGIN_POISON_MESSAGE, inferred.at),
-        );
+        const inferred =
+            proof && !marks ? messageOf(proof.sure ? INFERRED_POISON_MESSAGE : LOGIN_POISON_MESSAGE, proof.at) : null;
+        told = (pinned ?? inferred) !== null;
+        return telling(s, pinned ?? inferred);
     };
 }
