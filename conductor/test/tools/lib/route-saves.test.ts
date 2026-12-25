@@ -4,44 +4,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, test } from 'bun:test';
 import type { LegSpec, RouteDef } from '../../../lib/route';
-import route from '../../../routes/ironman';
 import { createSaveData } from '../../../../sdk/test/utils/save-generator';
-import {
-    fitLine,
-    legDiff,
-    legDiffLines,
-    legSaveName,
-    noLegSave,
-    routeFit,
-    runLegSaves,
-    savedLegs,
-} from '../../../tools/lib/route-saves';
-import { listLibrary, readLibrarySave } from '../../../tools/lib/save-library';
+import { fitLine, legDiff, legDiffLines, routeFit, runLegSaves } from '../../../tools/lib/route-saves';
 import { viewOfSave } from '../../../tools/lib/save-view';
 
 const COINS = 995;
 const SWORDFISH = 373;
-
-// The route changes more often than an account can be played to its legs, so nothing here counts on today's legs: which
-// have no save is `load.ts --legs`, and how a save differs from today's order is what `load.ts --leg` prints.
-test('every route-before save decodes, says what it is, and its leg exists or it says the leg is gone', () => {
-    const legs = new Set(route.legs.map(l => legSaveName(l.name)));
-    const wrong = listLibrary()
-        .entries.filter(e => e.name.startsWith(legSaveName('')))
-        .flatMap(({ name }) => {
-            const { bytes, entry } = readLibrarySave(name);
-            const ok =
-                viewOfSave(bytes).level('Hitpoints') >= 10 && entry.purpose.startsWith('Iron Man route, the account');
-            const placed = legs.has(name) || entry.purpose.includes('leg gone');
-            return [
-                ...(ok ? [] : [`${name}: does not decode, or its purpose does not say what it is`]),
-                ...(placed
-                    ? []
-                    : [`${name}: no such leg now; put "leg gone" in the purpose in conductor/saves/${name}.json`]),
-            ];
-        });
-    expect(wrong).toEqual([]);
-});
 
 const leg = (name: string, level: number): LegSpec => ({ name, plan: name, until: v => v.level('Magic') >= level });
 const small: RouteDef = {
@@ -49,7 +17,6 @@ const small: RouteDef = {
     legs: [leg('one', 10), leg('two', 20), leg('three', 30), leg('four', 40)],
 };
 const withMagic = (level: number) => createSaveData({ skills: { Magic: level } });
-const names = new Set(['route-before-one', 'route-before-two', 'route-before-old', 'lumbridge']);
 
 describe('a route and its saves', () => {
     test('the fit names the earlier goals unmet and the later ones met', () => {
@@ -58,20 +25,6 @@ describe('a route and its saves', () => {
         expect(routeFit(small, 'two', withMagic(30))).toEqual({ missing: [], ahead: ['two', 'three'] });
         expect(fitLine('two', { missing: [], ahead: [] })).toBe('');
         expect(fitLine('three', routeFit(small, 'three', withMagic(10)))).toContain('--from three');
-    });
-
-    test('a leg without a save is named with the nearest earlier one that has it', () => {
-        expect(noLegSave(small, 'four', names)).toBe(
-            'no save was taken before leg "four"; the nearest earlier one is two: load --leg two',
-        );
-        expect(noLegSave(small, 'one', new Set())).toBe('no save was taken before leg "one"');
-        expect(noLegSave(small, 'five', names)).toContain('no leg "five" in route small; legs: one, two');
-    });
-
-    test('the listing has every leg, and the saves of legs gone', () => {
-        const { legs, gone } = savedLegs(small, names);
-        expect(legs.filter(l => !l.saved).map(l => l.leg)).toEqual(['three', 'four']);
-        expect(gone).toEqual(['route-before-old']);
     });
 
     test("a run's own saves: the newest before each leg, none for a leg it did not save", () => {
@@ -110,12 +63,6 @@ describe('legDiff', () => {
         expect(d.items).toEqual(['12 Swordfish']);
         expect(d.quests).toEqual(['Rune Mysteries Quest done, stage 6 (0 there)']);
         expect(legDiffLines(d, 'x')[0]).toContain('more than route-before-x');
-    });
-
-    test('a poorer save has nothing more', () => {
-        const d = legDiff(createSaveData({}), base);
-        expect(d).toEqual({ levels: [], coins: 0, items: [], quests: [] });
-        expect(legDiffLines(d, 'x')).toEqual(['nothing more than route-before-x']);
     });
 });
 

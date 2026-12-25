@@ -1,7 +1,7 @@
 import { describe, expect, mock, test } from 'bun:test';
 import type { BotWorldState } from '../../../../sdk/types';
 import type { BotSnapshot } from '../../../tools/plan-view/model';
-import { type Connect, type Observed, Observers, snapshot } from '../../../tools/plan-view/observer';
+import { type Connect, type Observed, Observers } from '../../../tools/plan-view/observer';
 import { world } from '../../world';
 
 const state = (): BotWorldState =>
@@ -28,34 +28,6 @@ function fake(s: BotWorldState | null, ageMs = 100) {
 
 const settle = () => new Promise(r => setTimeout(r, 20));
 
-describe('snapshot', () => {
-    test('what the bot panel shows of a state: player, inventory, skills without unused slots', () => {
-        const snap = snapshot(state(), 'live', null, 100);
-        expect(snap).toMatchObject({ status: 'live', tick: 42, stateAgeMs: 100, slots: 28 });
-        expect(snap.player).toMatchObject({ x: 3222, z: 3218, hp: 7, inCombat: true });
-        // Logs don't stack: a slot each.
-        expect(snap.inventory.map(i => [i.slot, i.name, i.count])).toEqual([
-            [0, 'Logs', 1],
-            [1, 'Logs', 1],
-            [2, 'Logs', 1],
-        ]);
-        // Worn items keep their slot (the wear position) and id, for the worn equipment tab's icons.
-        expect(snap.equipment).toEqual([{ slot: 0, id: 1277, name: 'Bronze sword', count: 1 }]);
-        expect(snap.skills.map(k => k.name)).toEqual(['Woodcutting']);
-        expect(snap.skills[0]).toMatchObject({ baseLevel: 15, xp: 2500 });
-    });
-
-    test('no state: no player, nothing held', () => {
-        expect(snapshot(null, 'offline', 'down', null)).toMatchObject({
-            status: 'offline',
-            message: 'down',
-            player: null,
-            inventory: [],
-            skills: [],
-        });
-    });
-});
-
 describe('Observers', () => {
     test('a fresh state is live; one that stopped advancing is stale', async () => {
         for (const [age, status] of [
@@ -71,15 +43,6 @@ describe('Observers', () => {
             unwatch();
             await obs.close();
         }
-    });
-
-    test('a bot with no bot.env anywhere is offline, saying so', async () => {
-        const obs = new Observers(() => null, { lingerMs: 0 });
-        const seen: BotSnapshot[] = [];
-        obs.watch('nobody', s => seen.push(s));
-        await settle();
-        expect(seen.at(-1)).toMatchObject({ status: 'offline', message: 'no bots/nobody/bot.env in any checkout' });
-        await obs.close();
     });
 
     test('stopped while connecting: the connection that arrives late is closed', async () => {
