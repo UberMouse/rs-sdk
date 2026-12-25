@@ -314,8 +314,8 @@ bun conductor/tools/bots.ts allow                                             # 
   waits for a turn, for such a login or for the file: it notes its logins there if it can. A client
   whose line breaks in the game logs in again without a turn, of any bot: not after a refusal, and beside a login nobody saw the end of
   only once that is 65 s old. While the client of a bot that is no UberBot plays (`first` in the file), the UberBots take at most one of
-  the two places such logins have by device in 20 s, so one cut for all leaves that bot a place. It also waits for the end of a supervisor's login under way, where an UberBot leaves the login
-  to its own supervisor.
+  the two places such logins have by device in 20 s, so one cut for all leaves that bot a place. It does not wait for a login under way, which has its place in the counts;
+  an UberBot leaves its own to its supervisor then.
 - **A script** gets the bot's name as its first argument and SIGTERM as its order to stop. It is started again when it ends. To wait
   logged out first, or to end for good, its last line is a `RESULT` (`tools/supervise.ts` has the form). What it prints stands in
   `supervise-route.log` as it is: print no password. A script that asks the gateway for
