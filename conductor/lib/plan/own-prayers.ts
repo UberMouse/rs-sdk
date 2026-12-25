@@ -6,7 +6,7 @@ import prayerTask from '../../tasks/prayer';
 import { isAttacked } from '../interrupts';
 import { type Phase, phase } from '../plan';
 import type { TaskResult } from '../task';
-import { foundOn, stillOwed, wrongOn } from '../owed-prayers';
+import { foundOn, isProtection, stillOwed, wrongOn } from '../owed-prayers';
 import { FLICK_PRAYERS } from '../prayer-flick';
 import { wayPrayerAt } from '../way';
 import { endApart, runPhase } from './phase-run';
@@ -53,7 +53,11 @@ async function switchOff(run: PlanRun, off: string[], prayersGoOn = true): Promi
         run,
         drop,
         { params: () => params, state: run.opts.state() },
-        { now: run.now, prayersGoOn },
+        {
+            now: run.now,
+            prayersGoOn,
+            ...(!prayersGoOn && run.opts.unsafeEnd && { unsafeEnd: run.opts.unsafeEnd }),
+        },
     );
     endApart(run, PROTECTION_OFF_PHASE, ended);
 }
@@ -64,13 +68,27 @@ export function noteFoundPrayers(run: PlanRun): void {
     if (s) run.owedPrayers = foundOn(s);
 }
 
-/** With no phase to follow: sees off the prayers the runs left to be switched off, attacked or not. */
+/**
+ * With no phase to follow: sees off the prayers the runs left to be switched off, attacked or not, as nothing would later. Only
+ * where an epilogue follows and the bot is not safe do its protections stay on for that one.
+ */
 export async function dropOwedPrayers(run: PlanRun): Promise<void> {
     const s = stateOrNull(run);
+    const unsafe = !!s && !!run.opts.unsafeEnd?.(s);
     const off = s
-        ? stillOwed(run.owedPrayers, s).flatMap(o => (o.kept || (o.found && !wrongOn(o.name, s)) ? [] : [o.name]))
+        ? stillOwed(run.owedPrayers, s).flatMap(o =>
+              o.kept || (o.found ? !wrongOn(o.name, s) : unsafe && isProtection(o.name)) ? [] : [o.name],
+          )
         : [];
     if (off.length > 0) await switchOff(run, off, false);
+}
+
+/** At the plan's end: the protections it leaves on for the epilogue. */
+export function prayersKept(run: PlanRun): string[] {
+    const s = stateOrNull(run);
+    if (!s || !run.opts.unsafeEnd?.(s)) return [];
+    const owed = stillOwed(run.owedPrayers, s).filter(o => !o.kept && !o.found && isProtection(o.name));
+    return [...new Set([...ownPrayersOn(run), ...owed.map(o => o.name)])];
 }
 
 /**

@@ -286,7 +286,7 @@ function legPlayer({ session, epilogues, sdk, route: r, rate }: RouteJob): (lr: 
                 // As the plan path: the epilogue, then the floor check. A clean boundary (done, not under attack) runs none.
                 // No logout after a done leg: the next one takes over, and after the last `leaveRoute` sees to the bot.
                 epilogue: (res, append) =>
-                    res.status !== 'done' || underAttack()
+                    epilogues.keeps(res).status !== 'done' || underAttack()
                         ? epilogues.after(res, append, { leaving: legMayLogOut(res, !!args.goOn) })
                         : Promise.resolve(res),
             });

@@ -237,6 +237,7 @@ const baking: Record<string, Act<Bits>> = {
             (p as { buy: { item: string }[] }).buy.map(b => (b.item === 'Redberries' ? 'redberries' : 'pot_flour')),
         )(w, p),
     'pie-bank': bank,
+    'pickaxe-room': bank,
     'pie-clay-water': up([3221, 3226, 0], made(['jug_empty'], ['jug_water'])),
     'pie-clay': up([3178, 3371, 0], w => {
         need(w, PICK);
@@ -399,8 +400,8 @@ const pieless = (c: Case) => c.stage < 3 && c.things[PIE!] === 'lost';
 /** Ore from before the pie was given: no plan mines it then, and without a journal nothing tells it from a second pie. */
 const tooSoon = (c: Case) => c.stage < 3 && c.things[ORE!] !== 'lost';
 /** Why the plan does not end as it should from there; undefined when it does. */
-const wrong = (name: Name, w: W): string | undefined => {
-    const q = QUESTS[name];
+const wrong = (name: Name, w: W, levels = QUESTS[name].levels): string | undefined => {
+    const q = { ...QUESTS[name], levels };
     const { stuck, states, path } = play(q, w);
     if (stuck) return stuck;
     const been = new Set<string>();
@@ -433,6 +434,24 @@ for (const name of ['maxing', 'stall'] as const)
         test('a client that shows no journal text: a longer way, and the same end', () => {
             const talked = cases.filter(c => c.stage > 0 && c.where === 'falador' && !pieless(c) && !tooSoon(c));
             expect(failingOf(name, talked, true)).toEqual([]);
+        });
+
+        const lost = { stage: 2, things: { [ORE!]: 'lost', [PIE!]: 'lost' }, seen: true, bars: 'bank' } as const;
+
+        test('a pie lost with too little Crafting for a dish: whatever of another the bank has is used', () => {
+            const levels = { ...QUESTS[name].levels, Crafting: 1 };
+            const ends = [RAW!, SHELL!, DISH!, BURNT!].map(part => {
+                const w = worldOf(name, { ...lost, fill: 'none', where: 'lumbridge' });
+                w.bank.push(part);
+                return wrong(name, w, levels);
+            });
+            expect(ends).toEqual([undefined, undefined, undefined, undefined]);
+        });
+
+        test('a full pack and no pickaxe: a slot before one is bought', () => {
+            const w = worldOf(name, { ...lost, stage: 3, fill: 'junk', where: 'lumbridge' });
+            w.pack = w.pack.map(e => (e === PICK ? JUNK[0]! : e));
+            expect(wrong(name, w)).toBeUndefined();
         });
 
         test('before each phase of a run: dead with the bank stocked, as it is or empty, each thing gone, killed, logged out', () => {

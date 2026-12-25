@@ -194,6 +194,18 @@ const first = (prayers: string[], flicked = true, foe?: string) =>
         when: once('first'),
         until: v => v.state.tick >= ENDS,
     });
+const ran = (name: string) => (v: PlanView) => v.runs(name) > 0;
+const since = (n: number) => (v: PlanView) => v.state.tick >= n;
+/** As `first`, its prayers left on for the next fight. */
+const handing = phase(
+    combat,
+    { ...params([MELEE, STRENGTH], false), keepPrayersOn: 'next-fight' as const },
+    {
+        name: 'first',
+        when: once('first'),
+        until: v => v.state.tick >= ENDS,
+    },
+);
 const next = (task: Phase['task'], name = 'next', p: object = {}) => phase(task, p, { name, when: once(name) });
 
 /** Plays the phases once each on `w`; `shown` are the states by tick. */
@@ -791,4 +803,51 @@ test('what the last runs owe is given to each run and recorded with it', async (
         [undefined, true],
         [[{ name: STRENGTH, at: ENDS, offs: 1 }], true],
     ]);
+});
+
+describe('an end the epilogue follows, both prayers on', () => {
+    /** Nothing has attacked for long: one that attacks on sight may stand there all the same. */
+    const long = { quiet: ENDS - 12 };
+    const both = [MELEE, STRENGTH];
+    const taken = next(combat, 'taken', params(both, false));
+
+    test.each([
+        ['one that attacks on sight near it', long, true],
+        ['attacked', {}, true],
+        ['nothing near', long, false],
+    ])('%s: the protection stays only where it is not safe, the boost never', async (_, w, unsafe) => {
+        const r = await play([first(both)], w, {}, { until: since(ENDS) }, { unsafeEnd: () => unsafe });
+        expect(r.result.prayersKept ?? []).toEqual(unsafe ? [MELEE] : []);
+        expect(await r.left()).toEqual(unsafe ? [MELEE] : []);
+        expect(r.clicks(MELEE)).toHaveLength(unsafe ? 0 : 1);
+    });
+
+    test('over before the fight the prayers were handed to: the same', async () => {
+        const r = await play([handing, taken], {}, {}, { until: ran('first') }, { unsafeEnd: () => true });
+        expect(r.result.prayersKept).toEqual([MELEE]);
+        expect(await r.left()).toEqual([MELEE]);
+    });
+
+    test('a run of its own: the same, and it does not wait for the one that stays', async () => {
+        for (const unsafe of [true, false]) {
+            const sent: Sent[] = [];
+            const { result, driver } = await simulate(combat, {
+                params: params(both, false),
+                timeline: fight(long),
+                react: server(sent),
+                externalStop: s => (s.tick >= ENDS ? 'stopped' : null),
+                unsafeEnd: () => unsafe,
+            });
+            expect(result.prayersKept ?? []).toEqual(unsafe ? [MELEE] : []);
+            expect(PRAYERS.filter(p => isOn(driver.state(), p))).toEqual(unsafe ? [MELEE] : []);
+        }
+    });
+
+    test('with no epilogue to follow it goes off, attacked or not; one found on at the start stays the plan’s', async () => {
+        const off = await play([handing, taken], {}, {}, { until: ran('first') });
+        expect(await off.left()).toEqual([]);
+        const found = await play([next(stand(3))], { on: [MELEE], hot: true }, {}, {}, { unsafeEnd: () => true });
+        expect(found.result.prayersKept).toBeUndefined();
+        expect(await found.left()).toEqual([MELEE]);
+    });
 });

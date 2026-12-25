@@ -22,6 +22,8 @@ refused=$ONETEST_REFUSED
 unset ONETEST_REFUSED
 # Tests keep a third to half less when bun is told of less memory (lib/test-shard.ts HEAP). Not for a type check.
 case "$*" in *'bun test'* | *test-shard.ts*) export BUN_JSC_forceRAMSize=${BUN_JSC_forceRAMSize:-500000000} ;; esac
+# A type check or a test run that crashes writes no dump: one is up to several GB, and they filled the disk.
+ulimit -c 0
 # Said to the command either way: a check.ts that is not told it has its turn would queue itself again and again.
 if [ -n "$RS_ONETEST_HELD" ] || [ -n "$KX_BUILD_SLOT_HELD" ]; then RS_ONETEST_HELD=1 exec "$@"; fi
 disk_room() {
