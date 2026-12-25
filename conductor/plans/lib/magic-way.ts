@@ -15,7 +15,7 @@ import {
     STAFFS,
 } from '@conductor/plans/lib/magic-mix';
 import { GUILD_TITLE } from '@conductor/plans/lib/nature-shelf';
-import { inEast } from '@conductor/plans/lib/sail';
+import { inEast, inYanilleLand } from '@conductor/plans/lib/sail';
 
 /** Until somebody has looked: what the public shelf held on 24 December. The rest was full. */
 const TYPICAL: Counts = { 'Nature rune': 120, 'Law rune': 280, 'Blood rune': 300 };
@@ -79,7 +79,8 @@ export const stocked = (v: PlanView) => {
     const { xp, casts } = packCasts(v);
     return xp >= missing(v) + (inStore(v) ? luck(casts) : 0);
 };
-/** The casts have begun and are not through: nobody leaves for a few runes more before that. */
+/** The casts have begun and are not through: nobody leaves for a few runes more before that. Not by the Guild, where a pack half
+ * bought after a death is no reason to leave the counter. */
 const BEGUN = 68;
 const WORTH_CASTING = 15_000;
 /** At the jail with nearly all of it, bad luck of the first casts included. */
@@ -87,7 +88,7 @@ const NEARLY = 0.9;
 export const loaded = (v: PlanView) =>
     stocked(v) ||
     (jailSide(v) && packCasts(v).xp >= NEARLY * missing(v)) ||
-    (v.level('Magic') >= BEGUN && packCasts(v).xp >= Math.min(WORTH_CASTING, missing(v)));
+    (v.level('Magic') >= BEGUN && !inYanilleLand(v) && packCasts(v).xp >= Math.min(WORTH_CASTING, missing(v)));
 
 /**
  * Coins to hold at the Knights, those in the bank aside: no more for a shelf others buy from meanwhile, as a thriftier mix

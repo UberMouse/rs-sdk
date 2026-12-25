@@ -63,6 +63,20 @@ describe('skill-magic: where a new process begins', () => {
         expect(leg(market, { bank: {}, shelves: seen(0) })).toBe('mix-coins');
     });
 
+    test('with the casts begun a few runes at the counter are not enough, on the way to the jail they are', () => {
+        const few = { 'Staff of fire': 1, 'Staff of air': 1, 'Law rune': 5, 'Chaos rune': 30, 'Air rune': 400 };
+        const past = { bank: {}, shelves: seen(600) };
+        expect(leg(at(2595, 3088, 80, { ...few, Coins: 40_000 }, 1), past)).toMatch(/^mix-(coins|runes)$/);
+        expect(leg(at(2757, 3478, 80, few), past)).toBe('mix-casts');
+    });
+
+    test('the last leg reaches 99 or fails: no dead end lets the route end complete short of it', () => {
+        const last = route.legs.at(-1)!;
+        expect(last.deadEnds).toBeUndefined();
+        expect(last.until(viewOf(guildMix, at(3012, 3191, 98)))).toBe(false);
+        expect(last.until(viewOf(guildMix, at(3012, 3191, 99)))).toBe(true);
+    });
+
     test('no leg waits logged out, and none shares its name with the smithing route', () => {
         expect(route.legs.filter(l => l.waits !== 0)).toEqual([]);
         const others = new Set(smithing.legs.map(l => l.name));

@@ -48,7 +48,8 @@ const casts = (n: '' | '-2'): Leg => ({
     name: `mix-casts${n}`,
     plan: 'runes-to-99',
     until: magicDone,
-    deadEnds: ['no-casts'],
+    // the last one fails instead: a route that ends short of 99 must not count as complete, and played again it begins at the coins
+    ...(n === '' && { deadEnds: ['no-casts'] }),
     maxTicks: 12_000,
 });
 
