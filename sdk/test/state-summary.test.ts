@@ -159,4 +159,21 @@ describe('formatWorldState brief mode', () => {
         expect(out).toContain('(idx: 42) [Talk-to, Pickpocket]');
         expect(out).toContain('[Chop down]');
     });
+
+    test('a hit on an NPC is not told as damage the bot took', () => {
+        const hit = { tick: 98, type: 'damage_taken' as const };
+        const out = formatWorldState(
+            state({
+                combatEvents: [
+                    { ...hit, damage: 8, sourceType: 'npc', sourceIndex: 9829, targetType: 'player', targetIndex: -1 },
+                    { ...hit, damage: 13, sourceType: 'other_player', sourceIndex: -1, targetType: 'npc', targetIndex: 9829 }
+                ]
+            }),
+            0
+        );
+
+        expect(out).toContain('  <- Took 8 damage (2 ticks ago)');
+        expect(out).toContain('  -- NPC 9829 took 13 damage (2 ticks ago)');
+        expect(out).not.toContain('Took 13');
+    });
 });
