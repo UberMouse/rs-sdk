@@ -1,5 +1,6 @@
 // The parts of run-task.ts's end of a run that decide something: which endings may log the bot out (lib/epilogue.ts
 // `leave`), and the one bounded wait a killed run gets. Here so tests can reach them.
+import type { BotSDK } from '../../sdk/index';
 import type { BotWorldState } from '../../sdk/types';
 import { withEpilogueResult } from './epilogue';
 import type { SafeTracker } from './epilogue/safe-spot';
@@ -46,6 +47,47 @@ export function settleCut(cut: TaskResult, state: BotWorldState | null, safe: Sa
  */
 export const EPILOGUE_SILENT_MS = 5_000;
 const SILENCE_POLL_MS = 500;
+/** A state is waited for at least this long from the end: after a hold of the process the one held is old, its client not silent. */
+export const FRESH_STATE_MS = 1_000;
+
+/**
+ * When the newest state came in, by this process's clock. The gateway stamps each by its own, which may be another
+ * machine's: the quickest arrival seen says how far apart the two are. A state that waited out a hold of this process
+ * keeps the time it came.
+ */
+export function arrivals(sdk: Pick<BotSDK, 'onStateUpdate' | 'getStateReceivedAt'>): () => number {
+    let apart = Infinity;
+    sdk.onStateUpdate(() => (apart = Math.min(apart, Date.now() - sdk.getStateReceivedAt())));
+    return () => sdk.getStateReceivedAt() + (Number.isFinite(apart) ? apart : 0);
+}
+
+/**
+ * Waits for a state that came in after `asked`, the end of the run, so that a bot is not left on what was true before a hold
+ * of the process. Not when the one held shows `trouble` already, and no longer than for a silent client (EPILOGUE_SILENT_MS).
+ */
+export async function freshState(o: {
+    asked: number;
+    cameAt(): number;
+    trouble(): boolean;
+    nextTick(): Promise<unknown>;
+}): Promise<void> {
+    while (o.cameAt() < o.asked && !o.trouble()) {
+        const left = Math.max(o.cameAt() + EPILOGUE_SILENT_MS, o.asked + FRESH_STATE_MS) - Date.now();
+        if (left <= 0) return;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const silent = new Promise<false>(resolve => (timer = setTimeout(() => resolve(false), left)));
+        // A driver that refuses a tick is closed, or its client gone: what is held is all there is.
+        const came = await Promise.race([
+            o.nextTick().then(
+                () => true,
+                () => false,
+            ),
+            silent,
+        ]);
+        clearTimeout(timer);
+        if (!came) return;
+    }
+}
 
 /**
  * Closes an epilogue's driver (`close`) once the client has been silent for EPILOGUE_SILENT_MS, looking at once and then

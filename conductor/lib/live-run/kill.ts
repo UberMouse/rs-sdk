@@ -14,7 +14,7 @@ import { type RunSession, warn } from './session';
 import { onSignals, SIGNAL_CODE } from './signals';
 
 const SIGNAL_EXIT_GRACE_MS = 6000;
-const DISCONNECT_GRACE_MS = 5000;
+export const DISCONNECT_GRACE_MS = 5000;
 /** How long after the signal a run may take to connect: the client's next state alone is waited for as long. */
 const CONNECT_GRACE_MS = 10_000;
 

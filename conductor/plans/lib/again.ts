@@ -16,6 +16,16 @@ import thieving from '@conductor/tasks/thieving';
 /** The deposits that leave so many slots free. */
 export type RoomBy = (v: PlanView, slots: number) => { item: string }[];
 
+/** `slots` free before what is bought or picked from a pocket: a shop gives nothing to a full pack. */
+export const roomFor = (name: string, roomBy: RoomBy, slots: (v: PlanView) => number): Step =>
+    task(
+        name,
+        bank,
+        v => ({ deposit: roomBy(v, slots(v)) }),
+        v => v.free < slots(v) && roomBy(v, slots(v)).length > 0,
+        { retry: 3 },
+    );
+
 /** Taken from a bank that has them. */
 const PURSE = 100;
 /** Coins for what costs `cost` now: `coins` is the bank visit, the bank's own or none; `man` a Man's pocket. */
@@ -100,6 +110,8 @@ export const pickaxeAgain = (due: Cond, roomBy: RoomBy): Step => {
             v => v.bank(PICKAXE) !== 0,
             { retry: 3 },
         ),
+        // the coins of a Man want a slot too
+        roomFor('pickaxe-room', roomBy, v => (v.coins > 0 ? 1 : 2)),
         coinsFor(
             ['pickaxe-coins', 'pickaxe-man'],
             () => BRONZE.price,
