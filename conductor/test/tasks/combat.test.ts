@@ -697,6 +697,30 @@ describe('combat: starting in a fight', () => {
         expect(startsInCombat(combat.params.parse({ ...PARAMS, target: 'Goblin' }), own.build())).toBe(false);
     });
 
+    test('starts with a target that faces the bot from afar, whoever its hits are laid to; not when another NPC hit it', () => {
+        // The Dagannoth mother three tiles off on the tick she changes form: no target of the bot's, hits laid to nobody.
+        const starts = (by: number) => {
+            const s = coop
+                .npc('Chicken', COOP.x + 4, COOP.z, { index: 8, options: ['Attack'], attacking: true })
+                .npc('Goblin', COOP.x + 5, COOP.z, { index: 55, options: ['Attack'] })
+                .player({ inCombat: true, lastDamageTick: 0 })
+                .build();
+            const laid = { tick: 0, type: 'damage_taken' as const, damage: 1, targetType: 'player' as const };
+            return startsInCombat(combat.params.parse(PARAMS), {
+                ...s,
+                combatEvents: [{ ...laid, sourceType: 'npc', sourceIndex: by, targetIndex: -1 }],
+            });
+        };
+        expect([-1, 8, 55].map(starts)).toEqual([true, true, false]);
+        // Bob's own fight, and a neighbour the task did not choose, start none.
+        const hitBy = (w: typeof coop) =>
+            startsInCombat(combat.params.parse(PARAMS), w.player({ inCombat: true, lastDamageTick: 0 }).build());
+        const at = { index: 8, options: ['Attack'] };
+        const bobs = coop.otherPlayer('Bob', 1).npc('Chicken', COOP.x + 4, COOP.z, { ...at, attacking: true });
+        expect(hitBy(bobs)).toBe(false);
+        expect(hitBy(coop.npc('Goblin', COOP.x + 4, COOP.z, { ...at, attacking: true }))).toBe(false);
+    });
+
     test('starts right after a kill, the next target yet to turn: hit by targets, or by one that is gone', () => {
         const GONE = 999;
         expect([startsHitBy(CHICKEN), startsHitBy(GONE), startsHitBy(GONE, CHICKEN)]).toEqual([true, true, true]);

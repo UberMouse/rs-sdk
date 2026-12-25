@@ -87,14 +87,8 @@ const late =
         const now = server(a, state);
         return now && a.type === 'togglePrayer' ? s => (s.tick < state.tick + lag ? { ...s } : now(s)) : now;
     };
-/** Plays `task` on `timeline`, and which protections were on by tick, a letter each: `.` for none. `split`: a tick starts between the off and the on of every flick. */
-const bar = async (
-    task: typeof waitTask | typeof disengageTask,
-    params: object,
-    timeline: BotWorldState[],
-    lag: number,
-    split = false,
-) => {
+/** Shows which protections were on by tick, a letter each: `.` for none. `split`: a tick starts between the off and the on of every flick. */
+const watching = (timeline: BotWorldState[], lag: number, split = false) => {
     let shown = '';
     class Watched extends TimelineDriver {
         override async nextTick() {
@@ -108,11 +102,19 @@ const bar = async (
             return super.send(action);
         }
     }
-    await simulate(task as typeof waitTask, {
-        params: params as { ticks: number },
-        driver: new Watched(timeline, { react: walking(late(lag)) }),
-    });
-    return shown;
+    return { driver: new Watched(timeline, { react: walking(late(lag)) }), shown: () => shown };
+};
+/** Plays `task` on `timeline`, and what `watching` shows of it. */
+const bar = async (
+    task: typeof waitTask | typeof disengageTask,
+    params: object,
+    timeline: BotWorldState[],
+    lag: number,
+    split = false,
+) => {
+    const { driver, shown } = watching(timeline, lag, split);
+    await simulate(task as typeof waitTask, { params: params as { ticks: number }, driver });
+    return shown();
 };
 const run = (f: Fight) => simulate(waitTask, { params: { ticks: 3 }, timeline: fight(f), react: walking(server) });
 type Run = Awaited<ReturnType<typeof run>>;
@@ -136,6 +138,35 @@ const two = (task = waitTask) =>
             phase(waitTask, { ticks: 1 }, { name: 'second' }),
         ],
     });
+
+/** `first` ends in the fight; `taker` can take it from tick `at` on, and stands in it. */
+const takenAt = (at: number) => {
+    const taker = { ...waitTask, name: 'taker', startInCombat: (_: unknown, s: BotWorldState) => s.tick >= at };
+    return definePlan({
+        name: 'test-plan',
+        until: v => v.runs('taker') >= 1,
+        phases: [
+            phase(waitTask, { ticks: 3 }, { name: 'first', when: v => v.runs('first') === 0, onFail: 'continue' }),
+            phase(taker as typeof waitTask, { ticks: 60 }, { name: 'taker' }),
+        ],
+    });
+};
+
+/** The ticks of its bites, HP low from tick `drop` on, each bite landing `lag` ticks after it. */
+const bitesOf = async (at: number, drop: number, lag: number, food: number) => {
+    const ate: number[] = [];
+    const click = walking(late(lag));
+    const r = await simulatePlan(takenAt(at), {
+        timeline: fight({ hp: i => (i < drop ? 80 : 40), food }),
+        react: (a, state) => {
+            if (a.type !== 'useInventoryItem') return click(a, state);
+            ate.push(state.tick);
+            const eaten = server(a, state);
+            return eaten && (s => (s.tick < state.tick + lag ? { ...s } : eaten(s)));
+        },
+    });
+    return { r, ate };
+};
 
 /** As `server`, but a bite heals nothing: the hits keep pace with it. */
 const bites: React = (a, s) => (a.type === 'useInventoryItem' ? consume(a, s) : server(a, s));
@@ -275,6 +306,44 @@ describe('the wait for a fight to end', () => {
         }
     }, 30_000);
 
+    test('a fight taken in the wait is prayed through on: never bare, whatever tick it is taken on and however late the clicks land', async () => {
+        for (const [at, lag] of [5, 6, 7, 8, 9, 10, 11].flatMap(t => [1, 2, 3].map(l => [t, l] as const))) {
+            const plan = takenAt(at);
+            const { driver, shown } = watching(fight({}), lag);
+            const r = await simulatePlan(plan, { driver });
+            const label = `taken at ${at}, clicks after ${lag}`;
+            expect(r.runs.map(x => x.phase).slice(0, 2), label).toEqual(['first', 'taker']);
+            expect(r.runs[0]!.result.reason, label).toContain('fight handed over after');
+            // The wait clicks on tick 3; the attack ends on tick 30.
+            expect(shown().slice(3 + lag - 1, 29), label).toBe('e'.repeat(29 - 2 - lag));
+            expect(onNow(r), label).toEqual([]);
+        }
+    }, 30_000);
+
+    test('a bite due around the tick the fight is taken on is eaten as in a wait that goes on: as soon, and as often', async () => {
+        for (const at of [6, 8, 10])
+            for (const drop of [at - 2, at - 1, at, at + 1, at + 2])
+                for (const lag of [1, 2, 3]) {
+                    const label = `taken at ${at}, low at ${drop}, landing after ${lag}`;
+                    const taken = await bitesOf(at, drop, lag, 5);
+                    const waited = await bitesOf(Infinity, drop, lag, 5);
+                    expect(taken.r.runs[0]!.result.reason, label).toContain('fight handed over after');
+                    expect(waited.r.runs[0]!.result.reason, label).toContain('fight settled');
+                    expect(taken.ate.length, label).toBe(waited.ate.length);
+                    expect(taken.ate[0]! - waited.ate[0]!, label).toBeLessThanOrEqual(1);
+                }
+    }, 60_000);
+
+    test('low with nothing to eat: the fight is left, not taken', async () => {
+        for (const drop of [5, 6, 7]) {
+            const r = await simulatePlan(takenAt(7), {
+                timeline: fight({ hp: i => (i < drop ? 80 : 30) }),
+                react: walking(server),
+            });
+            expect(r.runs.map(x => x.phase).filter(p => p !== 'first')[0], `low at ${drop}`).toBe(ESCAPE_PHASE);
+        }
+    });
+
     test('it stops clicking when no click switches the prayer on', async () => {
         const r = await simulate(waitTask, { params: { ticks: 3 }, timeline: fight({}), react: walking() });
         expect(reasons(r)).toHaveLength(MAX_UNSEEN_CLICKS);
@@ -397,7 +466,7 @@ describe('the prayers `disengage` switches off', () => {
             name: 'test-plan',
             until: v => v.runs('last') >= 1,
             phases: [
-                phase(talking, { ticks: 3 }, { name: 'first', when: v => v.runs('first') === 0 }),
+                phase(talking, { ticks: 3 }, { name: 'first', when: v => v.runs('first') === 0, onFail: 'continue' }),
                 phase(talking, { ticks: 20 }, { name: 'mid', when: v => v.runs('mid') === 0 }),
                 phase(waitTask, { ticks: 1 }, { name: 'last' }),
             ],

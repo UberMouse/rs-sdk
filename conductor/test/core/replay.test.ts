@@ -65,6 +65,7 @@ test('a recorded run handed its fight over unless its reason tells of a wait or 
     expect(handedOver({ status: 'done', reason: 'until met' })).toBe(true);
     expect(handedOver({ status: 'done', reason: 'until met; fight settled in 9 ticks' })).toBe(false);
     expect(handedOver({ status: 'done', reason: 'until met; still in combat after 100 ticks' })).toBe(false);
+    expect(handedOver({ status: 'done', reason: 'until met; fight handed over after 3 ticks' })).toBe(true);
     expect(handedOver({ status: 'failed', reason: 'until met; interrupt:death: died' })).toBe(false);
     expect(handedOver(undefined)).toBe(false);
 });

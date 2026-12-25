@@ -3,6 +3,7 @@
 import { type Divergence, ReplayDriver } from '../../core/drivers/replay';
 import type { Recording } from '../../core/drivers/recording';
 import { executeTask } from '../../lib/engine';
+import { handedOverAfter } from '../../lib/engine/finish';
 import type { TaskResult } from '../../lib/task';
 
 export interface ReplayReport {
@@ -23,6 +24,10 @@ export interface ReplayReport {
 export const handedOver = (end: { status: string; reason: string } | undefined): boolean =>
     end?.status === 'done' && !/fight settled in|still in combat after/.test(end.reason);
 
+/** Ticks into its wait a recorded run's fight was taken by the plan; 0: at once. */
+const takenAfter = (reason: string): number =>
+    Number(new RegExp(`${handedOverAfter('(\\d+)')}$`).exec(reason)?.[1] ?? 0);
+
 /** Runs `def` (the current code of the recorded task, or a variant) on `recording`. */
 export async function replayRun(
     recording: Recording,
@@ -37,6 +42,7 @@ export async function replayRun(
     const stop = recording.records.find(r => r.k === 'stop');
     const end = recording.records.findLast(r => r.k === 'end');
     let externalChecks = 0;
+    let askedFrom: number | null = null;
     let replayed: TaskResult;
     try {
         replayed = await executeTask(def, {
@@ -56,7 +62,10 @@ export async function replayRun(
             ...(run.owedPrayers && { owedPrayers: run.owedPrayers }),
             ...(run.prayersGoOn && { prayersGoOn: true }),
             ...(run.runStart && { runStart: { pending: true } }),
-            handsOver: () => handedOver(end),
+            handsOver: () => {
+                askedFrom ??= driver.tick;
+                return handedOver(end) && driver.tick - askedFrom >= takenAfter(end!.reason);
+            },
             ...(stop && {
                 externalStop: () => {
                     if (++externalChecks < stop.check) return null;

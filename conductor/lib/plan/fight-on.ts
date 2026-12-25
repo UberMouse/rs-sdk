@@ -3,7 +3,7 @@
 import type { BotWorldState } from '../../../sdk/types';
 import type { Phase, PhaseSummary, PlanView } from '../plan';
 import type { EndedRun } from '../task';
-import { lowForAttackers, onlyOwnFight } from '../interrupts';
+import { isAttacked, lowForAttackers, onlyOwnFight } from '../interrupts';
 import { gameItems } from '../item-props';
 import { keepKit } from './kit';
 import { needsSlot } from './room';
@@ -58,7 +58,7 @@ function viewAfter(run: PlanRun, phase: Phase, ended: EndedRun, v: PlanView, s: 
 /**
  * Whether the fight that `phase`'s run (chosen on `v`) ended `done` in goes to the plan's next phase at once instead of
  * being waited out; `skip` names the phase that selection leaves out. The real selection follows either way, on what the bot sees then. False, so the wait is kept, when:
- * - the plan is over, no phase applies or the next cannot start in combat;
+ * - the plan is over, no phase applies or the next cannot start: under attack its task must say it can, else a walk or teleport may too;
  * - the next phase only walks or teleports away and the bot, above the eat line, fights nothing but its own target
  *   (not with that phase's `atOnce`; nor after a run that cast spells: `castSpells`; nor with a bow that has nothing left to shoot: `emptyBow`);
  * - the next phase walks to where the bot stands already;
@@ -85,7 +85,8 @@ export function fightGoesOn(
         if (LEAVES.has(task.name) && winning && !atOnce) return false;
         const params = task.params.safeParse(keepKit(def, next, s, after));
         if (!params.success || leadsNowhere(task.name, params.data, s)) return false;
-        return task.startInCombat?.(params.data, s) === true;
+        // With nothing attacking the bot the engine starts a walk that takes no fight too (engine/start.ts).
+        return task.startInCombat?.(params.data, s) === true || (LEAVES.has(task.name) && !isAttacked(s));
     } catch {
         return false;
     }

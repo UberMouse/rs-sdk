@@ -37,6 +37,8 @@ import type { TaskRun } from './run';
 export const SCREENSHOT_GRACE_MS = 250;
 /** Ticks a `done` run that ends in a fight waits for it to end (60 s: long enough for one slow kill). */
 export const SETTLE_TICKS = 100;
+/** Told in the reason of a run whose fight was taken in the wait for its end; tools/lib/replay.ts reads the ticks back. */
+export const handedOverAfter = (n: number | string): string => `fight handed over after ${n} ticks`;
 /** Ticks a run with none after it waits for its prayers to go off: the click, and two more where it did not take. */
 const OWED_TICKS = 12;
 
@@ -45,9 +47,12 @@ export async function finishRun(run: TaskRun, asked: End): Promise<TaskResult> {
     await landWayClick(run);
     const atStop = run.stateOrNull();
     const keepsDialog = asked.status === 'done' && !!atStop && run.holdsDialog(atStop);
-    const fight = atStop && !keepsDialog ? fightAtEnd(run, asked, atStop) : 'none';
-    if (fight === 'settle') await runCleanup(run, 'beforeSettle');
-    const end = fight === 'settle' && run.guards ? await settle(run, run.guards, asked) : asked;
+    let fight = atStop && !keepsDialog ? fightAtEnd(run, asked, atStop) : 'none';
+    let end = asked;
+    if (fight === 'settle') {
+        await runCleanup(run, 'beforeSettle');
+        if (run.guards) ({ end, fight } = await settle(run, run.guards, asked));
+    }
     const { status, reason, by, code } = end;
     const failed = status !== 'done';
     // Not awaited here: a client with no canvas answers only by timing out, which must not hold up the eat, the
@@ -113,20 +118,23 @@ export async function finishRun(run: TaskRun, asked: End): Promise<TaskResult> {
  * Whose the fight a run ends in is: `settle`, waited out here; `taken`, the plan's next phase goes on with it at once;
  * `none`: there is no fight, it is handed over by the task itself, or the run failed.
  */
-function fightAtEnd({ def, opts, ctx, ledger }: TaskRun, end: End, s: BotWorldState): 'settle' | 'taken' | 'none' {
-    const { status, reason, code, by } = end;
-    if ((status !== 'done' && code !== NO_GAIN_CODE) || !inFight(s) || def.handsOver?.(ctx)) return 'none';
-    const taken = opts.handsOver?.({
+function fightAtEnd(run: TaskRun, end: End, s: BotWorldState): 'settle' | 'taken' | 'none' {
+    const { status, code } = end;
+    if ((status !== 'done' && code !== NO_GAIN_CODE) || !inFight(s) || run.def.handsOver?.(run.ctx)) return 'none';
+    if (isTaken(run, end, s)) return 'taken';
+    // one that gained nothing waits for no fight: the plan chooses again or gets the bot away
+    return status === 'done' ? 'settle' : 'none';
+}
+
+/** The caller goes on with the fight in `s`, which the run ended in (`ExecuteOptions.handsOver`). */
+const isTaken = ({ opts, ledger }: TaskRun, { status, reason, code, by }: End, s: BotWorldState): boolean =>
+    !!opts.handsOver?.({
         status,
         reason,
         ...(code !== undefined && { code }),
         ...(by !== undefined && { endedBy: by }),
         ...gainsSince(ledger, s),
     });
-    if (taken) return 'taken';
-    // one that gained nothing waits for no fight: the plan chooses again or gets the bot away
-    return status === 'done' ? 'settle' : 'none';
-}
 
 /** Waits for a way's prayer click still landing: whoever clicks next reads the state it makes. */
 async function landWayClick({ ways, driver, view, say }: TaskRun): Promise<void> {
@@ -153,22 +161,20 @@ async function runCleanup(run: TaskRun, hook: 'beforeSettle' | 'onEnd', fightTak
 }
 
 /**
- * Waits up to SETTLE_TICKS for the fight a `done` run ends in to end,
+ * Waits up to SETTLE_TICKS for the fight a `done` run ends in to end, or to be taken: who takes it is asked at every tick,
+ * as one state may not show who attacks (an NPC changing its form, a hit laid to nobody). It waits
  * under the shared guards only and with no stops (the stop that ended the run would fire again);
  * TickStall still ends it. An abort guard that ends without an outcome (an eat) resumes the wait on
  * what is left of the budget; one that fails makes the run `failed`. The wait is protected (settle-protect.ts), and
  * an eat with no Prayer points left ends it while the attack goes on: the next phase fights on or gets away, and a plan
  * whose next phase is refused under attack disengages (plan/escape.ts).
  */
-async function settle(run: TaskRun, guards: RunGuards, end: End): Promise<End> {
+async function settle(run: TaskRun, guards: RunGuards, end: End): Promise<{ end: End; fight: 'taken' | 'none' }> {
     const { driver, view, firedAt, ways, owed, paramGuards } = run;
     const from = driver.state().tick;
-    const settled = (s: BotWorldState): End => ({
-        ...end,
-        reason: inFight(s)
-            ? `${end.reason}; still in combat after ${SETTLE_TICKS} ticks`
-            : `${end.reason}; fight settled in ${s.tick - from} ticks`,
-    });
+    const over = (why: string) => ({ end: { ...end, reason: `${end.reason}; ${why}` }, fight: 'none' as const });
+    const settled = (s: BotWorldState) =>
+        over(inFight(s) ? `still in combat after ${SETTLE_TICKS} ticks` : `fight settled in ${s.tick - from} ticks`);
     const start = driver.state();
     const handed = [...ways.left(start), ...owed.notHeld(start, true)];
     run.protection = settleProtection(
@@ -193,23 +199,32 @@ async function settle(run: TaskRun, guards: RunGuards, end: End): Promise<End> {
             const left = SETTLE_TICKS - (driver.state().tick - from);
             if (left <= 0) return settled(driver.state());
             const r = await interpret(
-                wait('settle fight', s => !inFight(s), left),
+                wait('settle fight', s => !inFight(s) || (s.tick > from && isTaken(run, end, s)), left),
                 { driver: view, guards: active, firedAt },
             );
-            if (r.kind === 'returned') return settled(r.value.state);
-            if (r.kind === 'cancelled') return unexpected('settle fight', r);
+            if (r.kind === 'returned') {
+                const { kind, state } = r.value;
+                if (kind !== 'met' || !inFight(state)) return settled(state);
+                await handProtectionOn(run, run.protection, state);
+                const ticked = state.tick - from;
+                return { end: { ...end, reason: `${end.reason}; ${handedOverAfter(ticked)}` }, fight: 'taken' };
+            }
+            if (r.kind === 'cancelled') return { end: unexpected('settle fight', r), fight: 'none' };
             const e = run.endOf(r.by, r.outcome);
-            if (e) return { ...e, reason: `${end.reason}; ${e.reason}` };
+            if (e) return { end: { ...e, reason: `${end.reason}; ${e.reason}` }, fight: 'none' };
             const s = driver.state();
             if (r.by === guardLabel(lowHpGuard.name) && defenceless(s))
-                return {
-                    ...end,
-                    reason: `${end.reason}; still in combat after ${s.tick - from} ticks, left at hp ${s.player?.hp}/${s.player?.maxHp} with no Prayer points`,
-                };
+                return over(
+                    `still in combat after ${s.tick - from} ticks, left at hp ${s.player?.hp}/${s.player?.maxHp} with no Prayer points`,
+                );
         }
     } catch (e) {
-        if (e instanceof TickStall) return engineEnd('stuck', 'tick-stall', `${end.reason}; ${e.message}`);
-        return engineEnd('error', 'threw', `${end.reason}; settle fight threw: ${errMessage(e)}`);
+        const stalled = e instanceof TickStall;
+        const why = stalled ? e.message : `settle fight threw: ${errMessage(e)}`;
+        return {
+            end: engineEnd(stalled ? 'stuck' : 'error', stalled ? 'tick-stall' : 'threw', `${end.reason}; ${why}`),
+            fight: 'none',
+        };
     }
 }
 
@@ -236,6 +251,17 @@ function* eatBeforeLeaving(ctx: ActionContext): Op<void> {
     const s = ctx.state();
     const food = isLowHp(s) ? findFood(s) : undefined;
     if (food) yield* eat(ctx, food);
+}
+
+/** What the wait prayed with goes to the run that takes the fight: up while it works, and no click waited for (lib/owed-prayers.ts). */
+async function handProtectionOn(run: TaskRun, protection: SettleProtection, s: BotWorldState): Promise<void> {
+    const ways = run.ways.left(s);
+    run.protection = null;
+    try {
+        await interpret(protection.handOn(run.owed, s, ways), { driver: run.view });
+    } catch (e) {
+        run.say(`could not hand the protection on: ${errMessage(e)}`);
+    }
 }
 
 async function dropProtection(run: TaskRun, protection: SettleProtection): Promise<void> {
