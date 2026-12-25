@@ -3,6 +3,7 @@
 // Paladins, for the Chaos runes of the way to Magic 66. No quest and no bank first.
 import { definePlan, phase, type PlanDef, type PlanView } from '@conductor/lib/plan';
 import { inArdougne, FARES, inEast, inYanilleLand, onIsland } from '@conductor/plans/lib/sail';
+import { offEastDecks } from '@conductor/plans/lib/sail-east';
 import { sailWest } from '@conductor/plans/lib/sail-west';
 import {
     atStall,
@@ -163,6 +164,7 @@ export const freshKnights = (
                       ),
                   ]
                 : []),
+            ...offEastDecks(() => true),
             ...sailWest(v => !working(v) && sailing(v)),
             phase(
                 thieving,

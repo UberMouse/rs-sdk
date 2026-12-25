@@ -3,9 +3,15 @@ import { describe, expect, test } from 'bun:test';
 import { FIRST_STOP_COINS, JAIL_CHAOS } from '../plans/fresh-knights';
 import { GUILD_TITLE } from '../plans/lib/nature-shelf';
 import guildMix from '../plans/guild-mix';
+import firstCoins from '../plans/fresh-knights';
+import jailMagic from '../plans/jail-magic';
+import moreChaos from '../plans/more-chaos';
+import runeCoins from '../plans/rune-coins';
+import runesTo99 from '../plans/runes-to-99';
+import type { PlanDef } from '../lib/plan';
 import route from '../routes/skill-magic';
 import smithing from '../routes/skill-smithing';
-import { type Past, viewOf } from './view';
+import { next, type Past, viewOf } from './view';
 import { type World, world } from './world';
 
 const leg = (w: World, past: Past = {}) => route.legs.find(l => !l.until(viewOf(guildMix, w, past)))?.name;
@@ -63,4 +69,74 @@ describe('skill-magic: where a new process begins', () => {
         expect(route.legs.filter(l => others.has(l.name))).toEqual([]);
         expect(new Set(route.legs.map(l => l.name)).size).toBe(route.legs.length);
     });
+});
+
+const PLANS: Record<string, PlanDef> = {
+    'fresh-knights': firstCoins,
+    'jail-magic': jailMagic,
+    'more-chaos': moreChaos,
+    'rune-coins': runeCoins,
+    'guild-mix': guildMix,
+    'runes-to-99': runesTo99,
+};
+/** Every place the route comes through, decks, stairs and landings, and where a death puts it. */
+const PLACES: Record<string, [number, number, number?]> = {
+    lumbridge: [3222, 3218],
+    'the road to Port Sarim': [3105, 3255],
+    'the quay of Port Sarim': [3028, 3217],
+    'the deck at Port Sarim': [3032, 3217, 1],
+    'the deck at Musa Point': [2956, 3143, 1],
+    'Musa Point': [2954, 3147],
+    'the middle of Karamja': [2850, 3190],
+    Brimhaven: [2772, 3228],
+    'the deck at Brimhaven': [2775, 3234, 1],
+    'the deck at Ardougne': [2683, 3268, 1],
+    'the quay of Ardougne': [2683, 3271],
+    'the market': [2660, 3305],
+    'the castle': [2585, 3289, 1],
+    'the bank of Ardougne': [2655, 3283],
+    'the road to Yanille': [2631, 3142],
+    'the bank of Yanille': [2613, 3092],
+    'the Guild': [2595, 3088],
+    'the store': [2595, 3088, 1],
+    Camelot: [2757, 3478],
+    Falador: [2965, 3378],
+    'the road to the jail': [3007, 3300],
+    'the jail': [3012, 3191],
+};
+const PACKS: Record<string, Record<string, number>> = {
+    nothing: {},
+    'a few coins': { Coins: 70 },
+    'half the coins': { Coins: 45_000 },
+    'all the coins': { Coins: 140_000 },
+    'what a death leaves': { 'Staff of fire': 1, 'Staff of air': 1, 'Law rune': 1 },
+    'half the runes': { ...RUNES, 'Law rune': 60, 'Death rune': 40, 'Chaos rune': 20, Coins: 9_000 },
+    runes: { ...RUNES, Coins: 200 },
+    'the last runes': { 'Staff of fire': 1, 'Staff of air': 1, 'Chaos rune': 30, 'Air rune': 90 },
+};
+
+describe('skill-magic: from every place, with every pack, there is something to do', () => {
+    for (const [magic, dear, coins] of [
+        [66, 0, 0],
+        [66, 300, 60_000],
+        [80, 300, 0],
+        [98, 1_000, 200_000],
+    ] as const)
+        test(`Magic ${magic}, ${dear} of each dear rune on the shelf, ${coins} coins banked`, () => {
+            const stuck: string[] = [];
+            for (const [place, [x, z, level]] of Object.entries(PLACES))
+                for (const [packed, pack] of Object.entries(PACKS)) {
+                    const w = at(x, z, magic, pack, level);
+                    const past = { bank: { Coins: coins }, shelves: seen(dear) };
+                    // the leg a new process begins with, and the casts, which a death goes back to
+                    const first = route.legs.find(l => !l.until(viewOf(guildMix, w, past)))!;
+                    for (const { plan } of [first, route.legs.find(l => l.name === 'mix-casts')!]) {
+                        const def = PLANS[plan!]!;
+                        const v = viewOf(def, w, past);
+                        const over = def.until!(v) || Object.values(def.deadEnds ?? {}).some(end => end(v));
+                        if (!over && next(def, v) === undefined) stuck.push(`${plan} at ${place} with ${packed}`);
+                    }
+                }
+            expect(stuck).toEqual([]);
+        });
 });

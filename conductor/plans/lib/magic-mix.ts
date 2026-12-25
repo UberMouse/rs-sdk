@@ -334,7 +334,7 @@ export function magicMix(input: MixInput): Mix {
         a.enough !== b.enough ? (a.enough ? a : b) : (a.enough ? b.ticks < a.ticks : b.xp > a.xp) ? b : a,
     );
     // the plans ask for a few at a time, again and again
-    if (kept.size > 50) kept.clear();
+    if (kept.size > 200) kept.clear();
     kept.set(key, mix);
     return mix;
 }
