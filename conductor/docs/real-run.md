@@ -128,6 +128,19 @@ The stop and the start cost 29 played ticks `[local]` (five minutes out, nobody 
 course again 2 minutes after the start. Not played: the same with the player really there. After two such rounds with the player still
 there, leave the leg to run: up to about 25 meetings it is cheaper than another course.
 
+**A leg refused after a death.** `supervise.log` says `leg-refused`, and in the end `nothing-left`: the leg failed the same way twice, and
+`route-failures.json` has it with count 2 and no `refusedTill`. A cause seen `[local]`: a client that stays in the game over a death keeps its old
+chat lines, and the plan takes them for new ones (Merlin's Crystal, cured since). By reading, Holy Grail after the Fisherman's line can end so too;
+nobody has seen it. The way out is a fresh client and one more try:
+
+1. `run-host.ts stop <name>` at a bank, by the rule above, and see that it says the bot is out of the world: the next client is then a new one.
+2. `run-host.ts start <name> --route ironman -- -- --retry`. It sets the count to 0; leave `route-failures.json` alone.
+3. Once the leg is done: stop at a bank again, and `run-host.ts start <name> --route ironman`. Name the route: a plain `start` keeps the
+   `--retry` of the last one, and with it every restart sets the counts to 0, so that a leg that fails for good is played again and again (read).
+
+Played `[local]` with `supervise.ts` alone, stopped with SIGTERM and started with `--from merlins-crystal --retry`: new client, the leg done in 855 ticks, no
+death. Not played: the same through `run-host.ts`; and `--retry` with the old client still in the game, which should fail again.
+
 `[not run]` An errand (a hand route between two stretches of the run) is rehearsed first: in full on our own server, from a
 copy of the account (`tools/load.ts <worker> <save>`), then the main route started on that copy from where the errand left it.
 
