@@ -70,6 +70,11 @@ export type RouteBankOpen =
  */
 export async function openRouteBank(o: {
     state(): BotWorldState | null;
+    /**
+     * A bot that woke hurt gets fit first (lib/plan/wake.ts): the walk to a bank out of sight rests at low HP, and this is
+     * the one thing a route does outside a plan, whose runner sees to it itself.
+     */
+    cure(): Promise<void>;
     /** The route's `--until` ticks: the bank trip counts against it. */
     stops: StopCondition[];
     run(params: unknown, stops: StopCondition[], observe: (s: BotWorldState) => void): Promise<TaskResult>;
@@ -80,6 +85,7 @@ export async function openRouteBank(o: {
     /** The process is being killed: nothing more is started. */
     stopping?(): boolean;
 }): Promise<RouteBankOpen> {
+    await o.cure();
     const memory = bankMemory();
     const open = () =>
         o.run(

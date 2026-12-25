@@ -116,8 +116,6 @@ export async function playRoute(job: RouteJob): Promise<void> {
         r.result = repeated;
         return;
     }
-    await wakeAtStart(wakeHost(job));
-    if (stopping()) return;
     const known = await knownBank(job, readPinned(sdk) ?? first);
     if ('status' in known) {
         r.result = known;
@@ -392,7 +390,8 @@ function changedPlan(specs: LegSpec[], plans: RouteRun['plans']): string | null 
  * One of the route's bank opens (lib/route-bank.ts: before selection, and again before a later leg that needs it) as a
  * live task run of its own, with its log, recording and journal line; the epilogue follows a run that stops the route.
  */
-async function openBankOnce({ session, epilogues, sdk }: RouteJob, stops: StopCondition[]): Promise<RouteBankOpen> {
+async function openBankOnce(job: RouteJob, stops: StopCondition[]): Promise<RouteBankOpen> {
+    const { session, epilogues, sdk } = job;
     const task = await loadTask('bank');
     await beginRun(session, sdk);
     let last: LiveRun | null = null;
@@ -413,6 +412,7 @@ async function openBankOnce({ session, epilogues, sdk }: RouteJob, stops: StopCo
         });
     const opened = await openRouteBank({
         state: () => readPinned(sdk),
+        cure: () => wakeAtStart(wakeHost(job)),
         stops,
         // Out by a teleport the pack can cast, Lumbridge (no bank) last; the epilogue deals with what still attacks.
         // Not to be left: the route goes on from where the bot gets to.

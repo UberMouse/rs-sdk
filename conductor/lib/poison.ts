@@ -72,6 +72,15 @@ export function poisonedAt(s: BotWorldState, seen: number | null = null): number
     return ended >= at ? null : at;
 }
 
+/** The poison is one only a login speaks for: nothing has shown it to this client. */
+export const poisonOnlyBelieved = (s: BotWorldState): boolean => {
+    const at = poisonedAt(s);
+    return (
+        at !== null &&
+        s.gameMessages.every(m => m.tick !== at || !POISONED_MESSAGE.test(m.text) || m.text === LOGIN_POISON_MESSAGE)
+    );
+};
+
 /** Poisoned: evidence of it within POISON_LASTS_TICKS. */
 export function isPoisoned(s: BotWorldState, seen: number | null = null): boolean {
     const at = poisonedAt(s, seen);

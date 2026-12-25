@@ -1,14 +1,18 @@
 // The cure of a bot that woke in Lumbridge from a player's kill (lib/plan/wake.ts): 1 Hitpoint, three items, no food.
+import { poisonHit } from '../../lib/calm';
+import { GAME_MESSAGE_SYSTEM, poisonPin } from '../../lib/poison';
 import { describe, expect, test } from 'bun:test';
 import type { BotAction, BotWorldState } from '../../../sdk/types';
 import { definePlan, phase } from '../../lib/plan';
 import { wokeFromPlayer } from '../../lib/deaths';
-import { wakeStep, woken, WAKE_PHASE } from '../../lib/plan/wake';
+import { wakeAtStart, wakeStep, woken, WAKE_PHASE } from '../../lib/plan/wake';
 import { wakeMemory } from '../../lib/plan/wake-memory';
 import junglePotion from '../../plans/jungle-potion';
 import waitTask from '../../tasks/wait';
 import { bankReact, eating, orConsume, walking } from '../react';
 import { simulatePlan } from '../simulate';
+import { openRouteBank } from '../../lib/route-bank';
+import type { TaskResult } from '../../lib/task';
 import { type World, world } from '../world';
 
 const RESPAWN = { x: 3221, z: 3218 };
@@ -32,6 +36,17 @@ const at = ({ hp = 1, maxHp = 99, x = RESPAWN.x, z = RESPAWN.z, combat = 90, pac
 const bot = (o?: At) => at(o).build();
 const bankOf = (o: Record<string, number>) => new Map(Object.entries(o));
 
+/** `s` with the bank open on `counts`. */
+const banking = (s: BotWorldState, counts: ReadonlyMap<string, number>): BotWorldState => ({
+    ...s,
+    bank: {
+        ...s.bank,
+        isOpen: true,
+        items: [...counts].map(([name, count], slot) => ({ slot, id: 385 + slot, name, count })),
+    },
+});
+const said = (text: string, tick: number) => ({ type: GAME_MESSAGE_SYSTEM, text, sender: '', tick });
+
 describe('who is taken up', () => {
     test('a bot that woke from a kill, at respawn, at Edgeville, and part way along a walk of the cure', () => {
         for (const o of [{}, EDGEVILLE, { x: 3240, z: 3300 }, { x: 3268, z: 3205 }, { hp: 24 }, { maxHp: 11 }])
@@ -40,6 +55,24 @@ describe('who is taken up', () => {
 
     test('a restart with four kept kinds and the coins it fetched', () => {
         expect(woken(bot({ pack: { Knife: 1, Logs: 1, Rope: 1, Pot: 1, Coins: 20 } }))).toBe(true);
+    });
+
+    test('a kill takes the poison with it, whether the death was seen or only the record says it was poisoned', () => {
+        // the process before left it poisoned; no death message in this client's buffer
+        const unseen = poisonPin(true)(bot());
+        expect(poisonHit(unseen)).toBeGreaterThan(0);
+        expect(woken(unseen)).toBe(true);
+        expect(wakeStep(unseen, null, new Map(), wakeMemory())).not.toBeNull();
+        const s = at().tick(1000).build();
+        const died = poisonPin(true)({
+            ...s,
+            gameMessages: [said('Oh dear, you are dead!', s.tick - 2), said('You have been poisoned!', s.tick - 50)],
+        });
+        expect(poisonHit(died)).toBe(0);
+        expect(woken(died)).toBe(true);
+        // one this client sees is left to what looks after a poisoned bot
+        const seen = poisonPin()({ ...s, gameMessages: [said('You have been poisoned!', s.tick)] });
+        expect(woken(seen)).toBe(false);
     });
 
     test.each([
@@ -145,7 +178,12 @@ describe('the next step', () => {
 });
 
 /** A bank at `stand` that opens on its booth, and food that heals. */
-const played = async (start: At, contents: Record<string, number>, stand: { x: number; z: number }) => {
+const played = async (
+    start: At,
+    contents: Record<string, number>,
+    stand: { x: number; z: number },
+    known?: Map<string, number>,
+) => {
     const w = at(start).loc('Bank booth', stand.x + 1, stand.z, { options: ['Use', 'Use-quickly'] });
     const bank = bankReact(Object.entries(contents).map(([name, count], i) => ({ name, count, id: 385 + i }))) as (
         a: BotAction,
@@ -165,6 +203,7 @@ const played = async (start: At, contents: Record<string, number>, stand: { x: n
         );
     };
     const sim = await simulatePlan(junglePotion, {
+        ...(known && { bank: known }),
         timeline: [w.build()],
         react: walking(orConsume((a, s) => (a.type === 'useInventoryItem' ? heals(a, s) : edible(a, s)))),
         stops: [{ kind: 'ticks', ticks: 700 }],
@@ -193,6 +232,14 @@ describe('in a plan', () => {
         expect(hp).toBeGreaterThanOrEqual(85);
     });
 
+    // a kill in the middle of a route with the bank read: nothing is opened for it, the next leg's plan has it to do
+    test('a leg begun after a kill, the bank known, cures from it before its first phase', async () => {
+        const stock = { Shark: 40, Coins: 500 };
+        const { sim, first } = await played({}, stock, VARROCK_WEST, bankOf(stock));
+        expect(first).toBeGreaterThan(0);
+        expect(sim.driver.state().player!.hp).toBeGreaterThanOrEqual(85);
+    });
+
     const after = phase(waitTask, { ticks: 1 }, { name: 'after' });
     const plan = definePlan({ name: 'test-plan', until: v => v.runs('after') > 0, phases: [after] });
 
@@ -212,4 +259,36 @@ describe('in a plan', () => {
         const sim = await simulatePlan(plan, { timeline: states, stops: [{ kind: 'ticks', ticks: 300 }] });
         expect(sim.result).toMatchObject({ status: 'failed', code: 'died' });
     });
+});
+
+// a kill in the middle of a route with the bank unread: the route's own open is the first thing run, and at 1 HP the low-HP
+// guard holds it where the bot woke (the walk to a bank out of sight rests first)
+test('the route’s bank open cures a woken bot first', async () => {
+    let state = bot();
+    const run: string[] = [];
+    const stocked = bankOf({ Shark: 40 });
+    const opened = await openRouteBank({
+        state: () => state,
+        stops: [],
+        cure: () =>
+            wakeAtStart({
+                state: () => state,
+                bank: null,
+                stopping: () => false,
+                play: async (task, params, observe) => {
+                    run.push(task.name);
+                    if (task.name === 'eat') state = bot({ hp: 99 });
+                    else if ((params as { withdraw?: unknown }).withdraw) state = bot({ pack: { Knife: 1, Shark: 5 } });
+                    else observe(banking(state, stocked));
+                    return { status: 'done', reason: '' } as TaskResult;
+                },
+            }),
+        run: async (_, __, observe) => {
+            run.push(`open at ${state.player!.hp}`);
+            observe(banking(state, stocked));
+            return { status: 'done', reason: '' } as TaskResult;
+        },
+    });
+    expect(run).toEqual(['bank', 'bank', 'eat', 'open at 99']);
+    expect('bank' in opened).toBe(true);
 });

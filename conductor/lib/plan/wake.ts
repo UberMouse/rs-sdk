@@ -14,6 +14,7 @@ import waitTask from '../../tasks/wait';
 import { bankArea, BANK_STAND_RADIUS, BANKS } from '../banks';
 import { bankMemory } from '../bank-memory';
 import { embattled, poisonHit } from '../calm';
+import { poisonOnlyBelieved } from '../poison';
 import { NEAR_RESPAWN, RESPAWN } from '../deaths';
 import { escapeSpell } from '../epilogue/teleport-out';
 import { KEBAB_HEAL } from '../food';
@@ -87,6 +88,12 @@ function onCureGround({ worldX: x, worldZ: z, level }: NonNullable<BotWorldState
     );
 }
 
+/**
+ * A poison this client has seen. One only believed from the record does not count: a death clears it (death.rs2), and a
+ * process that did not see the death believes it still.
+ */
+const poisoned = (s: BotWorldState): boolean => poisonHit(s) > 0 && !poisonOnlyBelieved(s);
+
 /** Whether the bot is one the cure takes up: hurt, stripped, unmolested, on the cure's ground. */
 export function woken(s: BotWorldState): boolean {
     const p = s.player;
@@ -96,7 +103,7 @@ export function woken(s: BotWorldState): boolean {
         p.hp > 0 &&
         p.hp < p.maxHp * WOKEN_FRACTION &&
         !embattled(s) &&
-        poisonHit(s) === 0 &&
+        !poisoned(s) &&
         // the coins it fetched for the toll are not what the kill left: a restart takes it up again with them
         new Set(s.inventory.flatMap(i => (COINS.test(i.name) ? [] : [i.name]))).size <= KEPT_KINDS &&
         onCureGround(p)
@@ -125,7 +132,7 @@ export function wakeStep(s: BotWorldState, bank: Counts | null, reserve: Counts,
     if (memo.givenUp) return null;
     if (!memo.curing && !woken(s)) return null;
     // a fight is the guards', and poison is not what a kill leaves
-    if (embattled(s) || poisonHit(s) > 0) return over(memo, false);
+    if (embattled(s) || poisoned(s)) return over(memo, false);
     const goal = Math.ceil(p.maxHp * TARGET_FRACTION);
     if (p.hp >= goal) return over(memo, false);
     if (memo.steps >= MAX_STEPS) return over(memo, true);
