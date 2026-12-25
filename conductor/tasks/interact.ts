@@ -12,6 +12,7 @@ import {
     useOn,
     useOnNpc,
 } from '../actions/interaction';
+import { RETALIATE_WAIT_TICKS, setAutoRetaliate } from '../actions/retaliate';
 import { CONVERSE_MAX_TICKS, converse, type TalkProgress } from '../actions/talk';
 import { log, type Op, send, ticks } from '../core/op';
 import { foodCount } from '../lib/interrupts';
@@ -31,16 +32,34 @@ import {
 } from '../lib/spot';
 import { failStreak, MISSING_WAIT_TICKS, missingTargetStreak } from '../lib/streak';
 import { defineTask, type TaskContext } from '../lib/task';
-import { squareReachesWilderness, WILDERNESS_MIN_FOOD, wildernessFoodRefusal } from '../lib/wilderness';
+import {
+    squareReachesWilderness,
+    standsInWilderness,
+    WILDERNESS_MIN_FOOD,
+    wildernessFoodRefusal,
+} from '../lib/wilderness';
 
 /** Failed walks or interactions in a row before the task fails. */
 const FAIL_LIMIT = 3;
 const MISSING = missingTargetStreak('missing');
 // One failed interaction: the wait for its effect (INTERACT_WAIT_TICKS, which includes the walk up to the target).
 const INTERACT_FAILS = failStreak({ name: 'interactFails', limit: FAIL_LIMIT, worstTicks: INTERACT_WAIT_TICKS });
+const RETALIATE_FAILS = failStreak({
+    name: 'retaliateFails',
+    limit: FAIL_LIMIT,
+    worstTicks: RETALIATE_WAIT_TICKS,
+    what: 'clicks to set auto retaliate',
+});
 /** One interaction wait, its settle and the dialog answers it opens (CONVERSE_MAX_TICKS) fit one step; the walk is a step of its own. */
 const STEP_TIMEOUT_MS = 360_000;
-const SILENT = [CONVERSE_MAX_TICKS, INTERACT_WAIT_TICKS, INTERACT_FAILS, MISSING, walkToSpotSilentTicks(FAIL_LIMIT)];
+const SILENT = [
+    CONVERSE_MAX_TICKS,
+    INTERACT_WAIT_TICKS,
+    INTERACT_FAILS,
+    MISSING,
+    RETALIATE_FAILS,
+    walkToSpotSilentTicks(FAIL_LIMIT),
+];
 
 /** Options that destroy what they are used on: refused for an item target unless `opIndex` + `allowDestructiveOption` name the op. */
 const DESTRUCTIVE_ITEM_OPTIONS = ['Drop', 'Destroy', 'Release', 'Empty'];
@@ -131,6 +150,12 @@ const Params = z
             .default(false)
             .describe(
                 'A done run that ends in a fight is not waited out: the next phase takes it over at once (`escape` phases in a place whose hunters do not stop).',
+            ),
+        ignoreHits: z
+            .boolean()
+            .default(false)
+            .describe(
+                'Work on under attack: auto-retaliate is off for the run, as every hit, a blocked one too, would turn the bot on its attacker and end what it is at (mining a rock beside a Hellhound). Switch the protection prayer on first (`prayer`); needs `escape` to start under attack.',
             ),
         wayOutNext: z
             .boolean()
@@ -334,6 +359,13 @@ function* answerDialog(ctx: Ctx, said = 'the interaction was sent earlier') {
     return { fail: r.message };
 }
 
+function* restoreRetaliate(ctx: Ctx): Op<void> {
+    const s = ctx.state();
+    if (!ctx.params.ignoreHits || s.autoRetaliateEnabled !== false || standsInWilderness(s)) return;
+    const r = yield* setAutoRetaliate(true);
+    if (!r.ok) yield* log(r.message);
+}
+
 export default defineTask({
     name: 'interact',
     description:
@@ -384,6 +416,12 @@ export default defineTask({
     startInCombat: params => params.escape,
     guardsFor: p => (p.flick ? [prayerFlickGuard(p.flick, p, p.flick, { reattack: () => false })] : []),
     handsOver: ctx => ctx.params.handOver,
+    retaliatesOff: p => p.ignoreHits,
+    // A phase that takes the fight switches it on itself (lib/interrupts.ts retaliateGuard).
+    beforeSettle: restoreRetaliate,
+    *onEnd(ctx, { fightTaken }) {
+        if (!fightTaken) yield* restoreRetaliate(ctx);
+    },
     failsToPlan: params => params.wayOutNext,
     stepTimeoutMs: STEP_TIMEOUT_MS,
     silent: SILENT,
@@ -410,6 +448,15 @@ export default defineTask({
     },
 
     steps: [
+        {
+            name: 'retaliate',
+            when: ctx => ctx.params.ignoreHits && ctx.state().autoRetaliateEnabled === true,
+            *run(ctx) {
+                const r = yield* setAutoRetaliate(false);
+                if (!r.ok) return RETALIATE_FAILS.miss(ctx, r.message);
+                RETALIATE_FAILS.clear(ctx);
+            },
+        },
         walkToSpotStep<InteractParams, Memory>(FAIL_LIMIT),
         {
             name: 'interact',

@@ -10,6 +10,7 @@
     "disengage": 130400,
     "drink": 66000,
     "eat": 80800,
+    "emote": 69600,
     "essence-mine": 380000,
     "fill": 510000,
     "firemaking": 380000,
@@ -20,6 +21,7 @@
     "goutweed": 420000,
     "hand-over": 692000,
     "herblore": 90000,
+    "herd": 460000,
     "iban": 236000,
     "interact": 380000,
     "isafdar": 205600,
@@ -48,5 +50,6 @@
     "travel": 380000,
     "underground-pass": 684000,
     "wait": 660000,
+    "weed": 380000,
     "woodcutting": 380000
 }

@@ -29,6 +29,12 @@ const Params = z.object({
         .describe(
             "A short wait in the middle of a fight that is not the bot's to win: it starts under attack (the run is refused there otherwise) and ends there, as `handOver` does.",
         ),
+    wilderness: z
+        .boolean()
+        .default(false)
+        .describe(
+            'Opt in to a wait in the Wilderness: the Wilderness guard stands down. Short ones, with food held: other players may attack there.',
+        ),
 });
 
 export default defineTask({
@@ -41,6 +47,7 @@ export default defineTask({
     silent: [MAX_WAIT_TICKS],
     stepTimeoutMs: STEP_TIMEOUT_MS,
     waits: true,
+    allowWilderness: params => params.wilderness,
     startInCombat: params => params.inFight,
     handsOver: ctx => ctx.params.handOver || ctx.params.inFight,
     steps: [

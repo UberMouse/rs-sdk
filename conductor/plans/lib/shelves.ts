@@ -168,6 +168,7 @@ export function shopping(
             (opts.elsewhere?.(r, v) ?? false));
     const named: NamedParams<ShopIn> = v => counter(v) as ShopIn;
     if (typeof params !== 'function') named.named = params;
+    named.asked = wanted;
     return phase(shop, named, {
         ...opts,
         counts: (r, v) => {

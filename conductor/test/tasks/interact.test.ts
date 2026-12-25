@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { BotAction } from '../../../sdk/types';
 import { INTERACT_WAIT_TICKS, SETTLE_MAX_TICKS } from '../../actions/interaction';
+import { RETALIATE_ON } from '../../actions/retaliate';
 import { CONVERSE_MAX_TICKS } from '../../actions/talk';
 import { WALK_MAX_TICKS } from '../../actions/walk';
 import { stepBudgetTicks } from '../../lib/task';
@@ -39,6 +40,16 @@ const openPraying = (on: boolean) =>
         params: { ...coffinParams, flick: 'Protect from Melee' },
         timeline: [praying(on)],
         react: opens,
+    });
+
+const openIgnoring = (ignoreHits: boolean) =>
+    simulate(interact, {
+        params: { ...coffinParams, ignoreHits },
+        timeline: graveyard.autoRetaliate(true).series(30),
+        react: a =>
+            a.type === 'clickComponent'
+                ? s => ({ ...s, autoRetaliateEnabled: a.componentId === RETALIATE_ON })
+                : opens(a),
     });
 
 describe('interact: the interaction', () => {
@@ -285,6 +296,13 @@ describe('interact: guards and params', () => {
         const flicks = ['Protect from Melee flick off', 'Protect from Melee flick on'];
         expect((await openPraying(true)).sends).toEqual([...flicks, 'Open Coffin']);
         expect((await openPraying(false)).sends).toEqual(['Open Coffin']);
+    });
+
+    test('`ignoreHits` switches auto-retaliate off before the interaction and on again after it', async () => {
+        const off = await openIgnoring(true);
+        expect(off.result.status).toBe('done');
+        expect(off.sends).toEqual(['auto retaliate off', 'Open Coffin', 'auto retaliate on']);
+        expect((await openIgnoring(false)).sends).toEqual(['Open Coffin']);
     });
 
     test('a Wilderness spot is refused', async () => {

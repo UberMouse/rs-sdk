@@ -110,6 +110,53 @@ describe('pickup: picking up', () => {
         expect(r.sends).toEqual([TAKE]);
     });
 
+    test('with `own` leaves one that was not laid for the bot, though it is no other player drop', async () => {
+        const items = [{ item: 'Bones', id: 281, own: true, count: 1 }] as const;
+        const r = await simulate(pickup, {
+            params: { area: AREA, items, maxWaitTicks: 25 },
+            timeline: inside.ground('Bones', KNIFE.x, KNIFE.z, 1, { id: 281, origin: 'public' }).series(1),
+        });
+        expect(r.sends).toEqual([]);
+        expect(r.result.reason).toContain('is left: not laid for the bot');
+    });
+
+    test('in the Wilderness takes `own` ones where nothing spawns', async () => {
+        const at = { x: 3088, z: 9941 };
+        const den = world()
+            .player({ at: { x: 3088, z: 9940, level: 0 } })
+            .inv('Lobster', 5, { id: 379 });
+        const items = [{ item: 'Bones', id: 281, own: true, count: 1 }] as const;
+        const run = (origin: 'own' | 'public') =>
+            simulate(pickup, {
+                params: { area: { ...at, radius: 5 }, items, maxWaitTicks: 25, wilderness: true },
+                timeline: den
+                    .ground('Bones', at.x, at.z, 1, { id: 281, origin })
+                    .series(10, (w, i) => (i >= 4 && origin === 'own' ? den.inv('Bones', 1, { id: 281 }).tick(i) : w)),
+            });
+        expect((await run('own')).result.status).toBe('done');
+        expect((await run('public')).sends).toEqual([]);
+        const grown = await simulate(pickup, {
+            params: { area: { ...at, radius: 5 }, items, maxWaitTicks: 25, wilderness: true },
+            timeline: den.ground('Bones', at.x, at.z, 2, { id: 281, origin: 'own' }).series(1),
+        });
+        expect(grown.sends).toEqual([]);
+    });
+
+    test('with `id` takes that kind of a name others share, whatever of the name is held', async () => {
+        const items = [{ item: 'Bones', id: 281, own: true, count: 1 }] as const;
+        const lying = inside
+            .inv('Bones', 1, { id: 280 })
+            .ground('Bones', KNIFE.x + 1, KNIFE.z, 1, { id: 526, origin: 'own' });
+        const both = lying.ground('Bones', KNIFE.x, KNIFE.z, 1, { id: 281, origin: 'own' });
+        const r = await simulate(pickup, {
+            params: { area: AREA, items },
+            timeline: both.series(10, (w, i) => (i >= 4 ? lying.inv('Bones', 1, { id: 281 }).tick(i) : w)),
+        });
+        expect(r.result.status).toBe('done');
+        const took = r.commands.flatMap(c => (c.type === 'send' && 'itemId' in c.action ? [c.action.itemId] : []));
+        expect(took).toEqual([281]);
+    });
+
     test('ignores items outside the area', async () => {
         const r = await simulate(pickup, {
             params: { ...PARAMS, maxWaitTicks: 25 },

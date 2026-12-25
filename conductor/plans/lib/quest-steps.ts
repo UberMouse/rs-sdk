@@ -9,6 +9,7 @@ import { exactName } from '@conductor/lib/util';
 import { retryUnhurt } from '@conductor/lib/on-fail';
 import { type Intent, isIntent, type ItemSpec, toWield } from '@conductor/lib/intents';
 import { inFight, isAttacked } from '@conductor/lib/interrupts';
+import { standsInWilderness } from '@conductor/lib/wilderness';
 import { journalReadBlocker } from '@conductor/lib/journal-memory';
 import type { FLICK_PRAYERS } from '@conductor/lib/prayer-flick';
 import { type Phase, type PlanDef, phase, type PlanView, type Predicate } from '@conductor/lib/plan';
@@ -416,18 +417,31 @@ type LocO = O & {
     escape?: boolean;
     wayOutNext?: boolean;
     flick?: ProtectionPrayer;
+    ignoreHits?: boolean;
     handOver?: boolean;
+    wilderness?: boolean;
 };
 const locExtra = (x: LocO) =>
-    x.on || x.ch || x.expect || x.unreachable || x.escape || x.wayOutNext || x.flick || x.handOver
+    x.on ||
+    x.ch ||
+    x.expect ||
+    x.unreachable ||
+    x.escape ||
+    x.wayOutNext ||
+    x.flick ||
+    x.ignoreHits ||
+    x.handOver ||
+    x.wilderness
         ? {
               ...(x.on ? { tile: tl(x.on) } : {}),
               ...(x.ch ? { choices: x.ch } : {}),
               ...(x.expect ? { expect: x.expect } : {}),
               ...(x.unreachable ? { unreachable: true } : {}),
+              ...(x.wilderness ? { wilderness: true } : {}),
               ...(x.escape ? { escape: true } : {}),
               ...(x.wayOutNext ? { wayOutNext: true } : {}),
               ...(x.flick ? { flick: x.flick } : {}),
+              ...(x.ignoreHits ? { ignoreHits: true } : {}),
               ...(x.handOver ? { handOver: true } : {}),
           }
         : undefined;
@@ -565,8 +579,8 @@ export const item = (
     name: string,
     it: string,
     option: string,
-    w?: If | (O & { at?: Spot; expect?: string; ch?: string[]; escape?: boolean }),
-    o?: O & { at?: Spot; expect?: string; ch?: string[]; escape?: boolean },
+    w?: If | (O & { at?: Spot; expect?: string; ch?: string[]; escape?: boolean; wilderness?: boolean }),
+    o?: O & { at?: Spot; expect?: string; ch?: string[]; escape?: boolean; wilderness?: boolean },
 ): Step =>
     st(w, o, (x, when, opts) =>
         itemOp(name, rx(it), rx(option), when, opts, {
@@ -574,6 +588,7 @@ export const item = (
             ...(x.expect ? { expect: x.expect } : {}),
             ...(x.at ? { at: sp(x.at) } : {}),
             ...(x.escape ? { escape: true } : {}),
+            ...(x.wilderness ? { wilderness: true } : {}),
         }),
     );
 /** Use the pack item `it` on the NPC `npc`, standing at `spot` when given; `ch` the dialog it opens. */
@@ -659,8 +674,9 @@ export const flee = (
 
 type CombatIn = z.input<typeof combat.params>;
 /** `pray`: the attack prayers are flicked, for a fight with no protection prayer (lib/attack-prayers.ts). */
-type FightO = O & { p?: Omit<CombatIn, 'target' | 'area'>; pray?: boolean };
-/** Fight `target` in the area `[x, z, radius, level?]`; `p` more combat params (food, eatBelow, prayers...). */
+type FightP = Omit<CombatIn, 'target' | 'area'>;
+type FightO = O & { p?: FightP | ((v: PlanView) => FightP); pray?: boolean };
+/** Fight `target` in the area `[x, z, radius, level?]`; `p` more combat params (food, eatBelow, prayers...), or what gives them. */
 export const fight =
     (
         name: string,
@@ -675,25 +691,34 @@ export const fight =
             const a = Array.isArray(area)
                 ? { x: area[0], z: area[1], radius: area[2], ...(area[3] === undefined ? {} : { level: area[3] }) }
                 : area;
-            const p = { target, area: a, ...(x.lone && { lone: true }), ...x.p } as CombatIn;
-            return phase(combat, x.pray ? v => ({ ...p, ...attackPrayers(v) }) : p, {
+            const { p: more } = x;
+            const whole = (its?: FightP) => ({ target, area: a, ...(x.lone && { lone: true }), ...its }) as CombatIn;
+            const params =
+                typeof more === 'function'
+                    ? (v: PlanView) => whole(more(v))
+                    : x.pray
+                      ? (v: PlanView) => ({ ...whole(more), ...attackPrayers(v) })
+                      : whole(more);
+            return phase(combat, params, {
                 ...opts,
                 name,
                 ...(when ? { when } : {}),
             });
         })(c);
     };
-/** Each item that spawns on the map is taken only from its spawn tiles (lib/item-spawns.ts). */
-const spawnOnly = (wanted: { item: string; count?: number }[]) =>
+/** `id` for one that shares its name with others, `own` for one the server lays for the player alone, `tiles` for a map spawn. */
+type GroundItem = { item: string; count?: number; id?: number; own?: true; tiles?: { x: number; z: number }[] };
+/** Each item that spawns on the map is taken only from its spawn tiles (lib/item-spawns.ts), but for the player's own. */
+const spawnOnly = (wanted: GroundItem[]) =>
     wanted.map(i => {
-        const tiles = (ITEM_SPAWNS as Record<string, { x: number; z: number }[]>)[i.item];
+        const tiles = !i.own && !i.tiles && (ITEM_SPAWNS as Record<string, { x: number; z: number }[]>)[i.item];
         return tiles ? { ...i, tiles } : i;
     });
-/** Take ground items (names as written, `{ item, count }` for more than one) in the area `[x, z, radius, level?]`. */
+/** Take ground items (names as written, `{ item, count, id, own }` for more than one, one kind of a name, the player's own) in the area `[x, z, radius, level?]`. */
 export const get = (
     name: string,
     area: readonly [x: number, z: number, radius: number, level?: number],
-    list: readonly (string | { item: string; count?: number })[],
+    list: readonly (string | GroundItem)[],
     w?: If | (O & { wait?: number }),
     o?: O & { wait?: number },
 ): Step =>
@@ -702,7 +727,7 @@ export const get = (
             pickup,
             {
                 area: { x: area[0], z: area[1], radius: area[2], ...(area[3] === undefined ? {} : { level: area[3] }) },
-                items: spawnOnly(dropOf(list, false) as { item: string; count?: number }[]),
+                items: spawnOnly(list.map(i => (typeof i === 'string' ? { item: i } : i))),
                 ...(x.wait !== undefined ? { maxWaitTicks: x.wait } : {}),
             },
             { ...opts, name, ...(when ? { when } : {}) },
@@ -837,10 +862,16 @@ export interface InBank {
  * Fetches a quest's things from the bank. A leg put off halfway leaves them there with the rest of its pack, and most
  * givers look in the bank too: they give no second one, so the plan would ask for ever. A phase for each, `fetch-<name>`,
  * done at most once a run (tried twice): when the bank is known to hold it, or, in a run that went on with a quest begun
- * before (`begin` is the phase that begins it), while the bank has not been seen. With no room the pack goes in but for `keep`.
+ * before (`begin` is the phase that begins it), while the bank has not been seen. With no room the pack goes in but for `keep`
+ * (or what plans/lib/few.ts leaves of it).
  */
 export const fromBank =
-    (begin: string, things: Record<string, InBank>, keep: NonNullable<BankSpec['keep']>, when: If): Step =>
+    (
+        begin: string,
+        things: Record<string, InBank>,
+        keep: NonNullable<BankSpec['keep']> | ((v: PlanView) => BankSpec),
+        when: If,
+    ): Step =>
     c =>
         Object.entries(things).flatMap(([key, { item: name, id, count = 1, wanted }]) => {
             const fetch = `fetch-${key}`;
@@ -856,10 +887,11 @@ export const fromBank =
                     bankAt(
                         fetch,
                         undefined,
-                        v => ({
-                            ...(v.free < count && { keep }),
-                            take: [{ item: name, count, upTo: true, ...(id !== undefined && { ids: [id] }) }],
-                        }),
+                        v => {
+                            const pack = v.free >= count ? {} : typeof keep === 'function' ? keep(v) : { keep };
+                            const wants = { item: name, count, upTo: true, ...(id !== undefined && { ids: [id] }) };
+                            return { ...pack, take: [wants, ...(pack.take ?? [])] };
+                        },
                         on,
                         opts,
                     ),
@@ -902,6 +934,8 @@ export const readJournal = (id: string, begin: string): Step =>
             v => journalReadBlocker(v.state) === null,
             // Not the bare combat flag: it stays up well after a fight, and nothing else may be left to run.
             not(v => isAttacked(v.state)),
+            // The engine ends the read there; two such would leave none for when the bot is out of it.
+            not(v => standsInWilderness(v.state)),
         ],
         { skip: 6 },
     );
@@ -1019,6 +1053,8 @@ export interface QuestStepsDef extends Omit<PlanDef, 'phases' | 'progress'> {
     /** progress = the quest tab and each flag's key while its condition holds (an item name = held). */
     flags?: Record<string, If>;
     progress?: PlanDef['progress'];
+    /** `lacks` sees for itself whether the stage is known: a run that begins the quest reads no journal, and it is asked all the same. */
+    lacksUnread?: true;
 }
 
 /** The name of the opening dialog phase (a constant: the plan lint checks string literals against each importing plan). */
@@ -1027,7 +1063,7 @@ const DIALOG = 'dialog';
 /** questPlan for the quest `id` with `steps` compiled to its phases. */
 export function questSteps(
     id: string,
-    { steps, fails, dialog: opens, flags, progress, lacks: short, ...def }: QuestStepsDef,
+    { steps, fails, dialog: opens, flags, progress, lacks: short, lacksUnread, ...def }: QuestStepsDef,
 ): PlanDef {
     if (flags && progress) throw new Error('questSteps takes flags or progress, not both');
     const planFails = fails && failsOf(fails);
@@ -1040,7 +1076,9 @@ export function questSteps(
     return questPlan(id, {
         ...def,
         // Before the journal is read a quest begun looks as if nothing was done, and what it took already as still wanted.
-        ...(short && { lacks: v => (view.started(v, id) && v.journalAge(id) === undefined ? [] : short(v)) }),
+        ...(short && {
+            lacks: v => (!lacksUnread && view.started(v, id) && v.journalAge(id) === undefined ? [] : short(v)),
+        }),
         phases,
         ...(tags ? { progress: v => progressFlags(v, id, tags) } : progress ? { progress } : {}),
     });

@@ -121,7 +121,7 @@ export const weaponStyle = (o: Pick<NearbyPlayer, 'weaponName'>): PvpStyle => {
     return RANGED.test(name) ? 'ranged' : STAFF.test(name) ? 'magic' : 'melee';
 };
 
-const skulled = (o: NearbyPlayer) => ((o.headicons ?? 0) & SKULL) !== 0;
+export const skulled = (o: NearbyPlayer) => ((o.headicons ?? 0) & SKULL) !== 0;
 const inReach = (s: BotWorldState, o: NearbyPlayer) => o.distance <= ATTACKER_REACH && playerCanAttack(s, o);
 /** The client gives a player's target by index and lists every player but the bot: a target not listed is the bot. */
 const targetsBot = (s: BotWorldState, o: NearbyPlayer) =>

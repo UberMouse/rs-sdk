@@ -1,0 +1,225 @@
+{
+    "name": "route-quest-before-miscellania",
+    "purpose": "Throne of Miscellania as the quest route comes to it: Falador's west bank, Heroes' Quest (varp 188 = 15) and The Fremennik Trials (347 = 10) set done with the save tool since Heroes needs a partner; bank: coins, Law and Air runes, a Yew shortbow for the Princess, a Cake for the Prince, a Gold ring, an Iron bar, a Yew log",
+    "source": {
+        "kind": "generated",
+        "spec": {
+            "position": {
+                "x": 2946,
+                "z": 3369,
+                "level": 0
+            },
+            "skills": {
+                "Attack": 92,
+                "Strength": 97,
+                "Defence": 92,
+                "Hitpoints": 80,
+                "Prayer": 70,
+                "Magic": 88,
+                "Mining": 88,
+                "Smithing": 87,
+                "Crafting": 59,
+                "Fishing": 58,
+                "Cooking": 54,
+                "Agility": 74,
+                "Thieving": 57,
+                "Woodcutting": 68,
+                "Herblore": 46,
+                "Firemaking": 30,
+                "Ranged": 60,
+                "Fletching": 75
+            },
+            "inventory": [],
+            "equipment": [
+                {
+                    "id": 1333,
+                    "count": 1,
+                    "slot": 3
+                }
+            ],
+            "bank": [
+                {
+                    "id": 995,
+                    "count": 5000
+                },
+                {
+                    "id": 379,
+                    "count": 30
+                },
+                {
+                    "id": 857,
+                    "count": 1
+                },
+                {
+                    "id": 1635,
+                    "count": 1
+                },
+                {
+                    "id": 2351,
+                    "count": 1
+                },
+                {
+                    "id": 1891,
+                    "count": 1
+                },
+                {
+                    "id": 1517,
+                    "count": 1
+                },
+                {
+                    "id": 563,
+                    "count": 20
+                },
+                {
+                    "id": 556,
+                    "count": 200
+                }
+            ],
+            "varps": {
+                "77": 2,
+                "188": 15,
+                "347": 10
+            }
+        }
+    },
+    "sha1": "ba1bed5086a42436cf78cf194a86ce3c3baebe41",
+    "createdAt": "2026-12-24T21:10:49.058Z",
+    "saveVersion": 6,
+    "summary": {
+        "position": {
+            "x": 2946,
+            "z": 3369,
+            "level": 0
+        },
+        "levels": {
+            "Attack": 92,
+            "Defence": 92,
+            "Strength": 97,
+            "Hitpoints": 80,
+            "Ranged": 60,
+            "Prayer": 70,
+            "Magic": 88,
+            "Cooking": 54,
+            "Woodcutting": 68,
+            "Fletching": 75,
+            "Fishing": 58,
+            "Firemaking": 30,
+            "Crafting": 59,
+            "Smithing": 87,
+            "Mining": 88,
+            "Herblore": 46,
+            "Agility": 74,
+            "Thieving": 57
+        },
+        "current": {
+            "Attack": 92,
+            "Defence": 92,
+            "Strength": 97,
+            "Hitpoints": 80,
+            "Ranged": 60,
+            "Prayer": 70,
+            "Magic": 88,
+            "Cooking": 54,
+            "Woodcutting": 68,
+            "Fletching": 75,
+            "Fishing": 58,
+            "Firemaking": 30,
+            "Crafting": 59,
+            "Smithing": 87,
+            "Mining": 88,
+            "Herblore": 46,
+            "Agility": 74,
+            "Thieving": 57,
+            "Slayer": 1,
+            "Runecraft": 1
+        },
+        "inventory": [],
+        "worn": [
+            {
+                "id": 1333,
+                "name": "rune_scimitar",
+                "count": 1
+            }
+        ],
+        "bank": [
+            {
+                "id": 995,
+                "name": "coins",
+                "count": 5000
+            },
+            {
+                "id": 379,
+                "name": "lobster",
+                "count": 30
+            },
+            {
+                "id": 857,
+                "name": "yew_shortbow",
+                "count": 1
+            },
+            {
+                "id": 1635,
+                "name": "gold_ring",
+                "count": 1
+            },
+            {
+                "id": 2351,
+                "name": "iron_bar",
+                "count": 1
+            },
+            {
+                "id": 1891,
+                "name": "cake",
+                "count": 1
+            },
+            {
+                "id": 1517,
+                "name": "maple_logs",
+                "count": 1
+            },
+            {
+                "id": 563,
+                "name": "lawrune",
+                "count": 20
+            },
+            {
+                "id": 556,
+                "name": "airrune",
+                "count": 200
+            }
+        ],
+        "varps": {
+            "4": -1,
+            "9": -1,
+            "13": -1,
+            "16": -1,
+            "28": -1,
+            "41": -1,
+            "54": -1,
+            "55": -1,
+            "56": -1,
+            "64": -1,
+            "77": 2,
+            "104": -1,
+            "119": -1,
+            "120": -1,
+            "121": -1,
+            "123": -1,
+            "126": -1,
+            "163": -1,
+            "181": -1,
+            "188": 15,
+            "205": -1,
+            "209": -1,
+            "217": -1,
+            "218": -1,
+            "257": -1,
+            "275": -1,
+            "276": -1,
+            "281": 1000,
+            "284": -1,
+            "347": 10
+        },
+        "ironman": null
+    }
+}
