@@ -85,6 +85,11 @@ const buying = (w: World, past: Past = {}) => viewOf(guildMix, w, { shelves: see
 const buyNext = (w: World, past: Past = {}) => next(guildMix, buying(w, past));
 const RICH = { Coins: 150_000 };
 
+const coinsAt = (w: World, past: Past = {}) => viewOf(runeCoins, w, { shelves: seen(BARE), bank: {}, ...past });
+const coinsNext = (coins: number, past: Past = {}) =>
+    next(runeCoins, coinsAt(at(MARKET, { Coins: coins, Cake: 3 }), past));
+const coinsOver = (coins: number) => runeCoins.until!(coinsAt(at(STORE, { Coins: coins })));
+
 describe('rune-coins', () => {
     test('the coins go into the bank between two trips to the stall, not the last of them', () => {
         expect(coinsNext(19_000, { bank: {} })).not.toBe('bank-coins');
