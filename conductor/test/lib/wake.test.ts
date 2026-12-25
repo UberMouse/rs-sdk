@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { mkdtempSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { routeOutput } from '../../lib/supervise';
+import { CRASH_AGAIN_MS, crashLines, routeOutput } from '../../lib/supervise';
 import { KEPT_LINES, REPORTS_GAP_MS, WAKE_GAP_MS, WAKE_LINES, WAKE_RETRY_MS, WakeQueue, wakes } from '../../lib/wake';
 import {
     cannotWake,
@@ -51,6 +51,36 @@ test("a leg's finding goes on to the supervisor as it is", () => {
     out.line(LINE);
     out.line('DIGEST b leg a');
     expect(pings).toEqual([LINE]);
+});
+
+test('a crash wakes with its error first, once until a run has lasted; the log has every one', () => {
+    let now = 0;
+    const pings: string[] = [];
+    const logged: string[] = [];
+    const crashes = crashLines(
+        'b',
+        () => now,
+        l => pings.push(l),
+        l => logged.push(l),
+    );
+    /** A run of so long that ends by `error`, or well. */
+    const run = (ms: number, error?: string) => {
+        crashes.started();
+        const out = routeOutput(crashes.say);
+        now += ms;
+        if (error)
+            out.line(`CRASH ${JSON.stringify({ error, stack: `Error: ${error}\n    at a.ts:1\n    at b.ts:2` })}`);
+        crashes.over();
+    };
+    run(1000, 'x');
+    expect(pings).toEqual(['WATCHDOG b crashed: x | Error: x | at a.ts:1 | at b.ts:2']);
+    expect(wakes(pings[0]!)).toBe(true);
+    run(1000, 'x');
+    run(1000, 'y');
+    expect([pings.length, logged]).toEqual([2, ['crashed: x | Error: x | at a.ts:1 | at b.ts:2']]);
+    run(CRASH_AGAIN_MS);
+    run(1000, 'x');
+    expect(pings).toHaveLength(3);
 });
 
 describe('the queue', () => {

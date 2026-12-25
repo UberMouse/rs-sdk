@@ -485,7 +485,7 @@ describe('an error that nobody catches, in a fight', () => {
             const said: string[] = [];
             const out = routeOutput(l => said.push(l));
             for (const l of r.lines) out.line(l);
-            expect(said).toEqual([expect.stringContaining(`crashed: ${reason}: Error: stray`)]);
+            expect(said).toEqual([expect.stringContaining(`crashed: ${reason} | Error: stray`)]);
             expect(said[0]).toContain('stray.ts:');
         },
     );

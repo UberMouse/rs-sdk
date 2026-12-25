@@ -425,7 +425,8 @@ own process. A `--watch` run keeps a pidfile `conductor/runs/<bot>/.watchdog-<na
 `bun conductor/tools/watchdog.ts <bot>... [--watch [--interval <s>] [--exit-on-finding]] [--ignore <signal>]...
 [--since-last] [--json]` reads a live plan run's logs (read-only) and prints `WATCHDOG <bot> <signal> <plan>
 <evidence>` for a run that is busy but not getting anywhere, nothing when healthy. Every line matches
-`^WATCHDOG \S+ (loop|stall|idle|overrun|short-trip|unmeasured|detour|resting|lowrate|crowded|visible-not-taken|danger) \S+ .+$`. The signals (thresholds in `lib/run-watchdog.ts`):
+`^WATCHDOG \S+ (loop|stall|idle|overrun|short-trip|unmeasured|detour|resting|lowrate|crowded|visible-not-taken|danger) \S+ .+$`. The signals (thresholds in `lib/run-watchdog.ts`;
+a supervisor has one of its own, `crashed`: an error nobody caught ended the run, which starts again. Once an error, until a run has lasted 10 minutes):
 
 - **loop**: the last phase runs repeat a cycle of at most 4 phases, 3 times over at least 2 minutes, with the
   plan's progress unmoved. The waterfall run's fish/bank loop fires at the third cycle.

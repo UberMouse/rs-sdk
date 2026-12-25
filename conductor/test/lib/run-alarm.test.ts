@@ -86,10 +86,12 @@ describe('the messages of a run', () => {
     });
 
     test('holds the last error that nobody caught, with its stack, over the new start', () => {
-        const last = 'crashed: nobody caught: b: Error: b | at fight.ts:1';
-        const log = [...START, line(1, 'crashed: nobody caught: a'), line(2, last), line(3, 'route started')];
-        const { state } = watch(1, 9, () => ({ log }));
-        expect(state.crash).toEndWith(` UTC ${last}`);
+        const again = 'crashed: nobody caught: b | Error: b | at fight.ts:1';
+        for (const last of [`WATCHDOG bot ${again}`, again]) {
+            const log = [...START, line(1, 'crashed: nobody caught: a'), line(2, last), line(3, 'route started')];
+            const { state } = watch(1, 9, () => ({ log }));
+            expect(state.crash).toEndWith(` UTC ${last}`);
+        }
         expect(watch(1, 9, () => ({})).state.crash).toBeUndefined();
     });
 

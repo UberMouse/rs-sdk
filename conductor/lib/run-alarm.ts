@@ -87,7 +87,7 @@ const REARM_MS = 5 * 60_000;
 const REMIND_MS = 60 * 60_000;
 
 /** What it passes on of an error that ended the route's process (lib/live-run/kill.ts). */
-const CRASHED = /^crashed: /;
+const CRASHED = /^(WATCHDOG \S+ )?crashed: /;
 /** The supervisor's lines (lib/supervise.ts) after which it has ended for good. */
 const OVER = /^(route complete|stopped for good \(|route stopped at its --until)/;
 /** Those after which it waits for somebody: for as long as it takes, or to look again by itself every ten minutes. */

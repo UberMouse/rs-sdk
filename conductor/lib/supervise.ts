@@ -556,6 +556,34 @@ const quietLine = ({ ticks, at, step, slow }: QuietLine): string =>
           ? `no gain for ${ticks} ticks at ${at}${step ? `: ${step}` : ''}`
           : `gaining again at ${at}`;
 
+/** A run that lasted this long is over what the crashes before it were about. */
+export const CRASH_AGAIN_MS = 10 * 60_000;
+
+/**
+ * Says a run's `crashed: ` line as a WATCHDOG line, which wakes whoever conducts (wake.ts): once an error until a run has
+ * lasted CRASH_AGAIN_MS, as one that ends every start would wake at each. The others are only in the log.
+ */
+export function crashLines(bot: string, now: () => number, ping: (line: string) => void, log: (line: string) => void) {
+    const said = new Set<string>();
+    let startedAt = now();
+    const over = (): void => {
+        if (now() - startedAt >= CRASH_AGAIN_MS) said.clear();
+    };
+    return {
+        started: (): void => void (startedAt = now()),
+        over,
+        /** For any line of routeOutput. */
+        say(line: string): void {
+            if (!line.startsWith('crashed: ')) return ping(line);
+            over();
+            const error = line.split(' | ')[0]!;
+            if (said.has(error)) return log(line);
+            said.add(error);
+            ping(`WATCHDOG ${bot} ${line}`);
+        },
+    };
+}
+
 /**
  * Reads a route's output line by line: its RESULT, the legs that met their goal, and what is worth a ping. `ended` gets each
  * leg that is over, done or not.
@@ -600,7 +628,7 @@ export function routeOutput(
                 else other++;
             } else if (m[1] === 'NO-GAIN') ping(quietLine(v as unknown as QuietLine));
             else if (m[1] === 'CRASH')
-                ping(`crashed: ${String(v.error)}: ${String(v.stack).replace(/\s*\n\s*/g, ' | ')}`);
+                ping(`crashed: ${String(v.error).split('\n')[0]} | ${String(v.stack).replace(/\s*\n\s*/g, ' | ')}`);
             else if (m[1] === 'DEATH') ping(deathLine(v as unknown as Death));
             else ping(`put off ${String(v.leg)} (try ${String(v.tries)}): ${String(v.kind)}: ${String(v.reason)}`);
         },
