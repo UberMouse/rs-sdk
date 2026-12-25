@@ -45,6 +45,7 @@ const about: PlanAbout = {
         food: s.food.min,
         // The way out is made on the food kept, so a flicked fight keeps all of it too (rules.ts, `baseFood`).
         reserve: s.quest !== undefined || s.toll !== undefined,
+        ...(s.toll && { toll: true as const }),
         ...(s.swarm && { swarm: true as const }),
         ladder: s.ladder !== undefined,
         ...(s.way && { way: wayOf(s) }),
