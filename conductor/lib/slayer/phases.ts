@@ -130,6 +130,19 @@ import {
     MELEE,
 } from './rules';
 
+const POISON_BANK_TRIES = 3;
+/** The phases that may walk far with little to eat: each ends once `POISON_BANK_PHASE` is due. */
+const LONG_WALKS: ReadonlySet<string> = new Set([
+    'rune-coins',
+    'rune-walk',
+    'altar',
+    'gear-coins',
+    RESTOCK_PHASE,
+    'via',
+    'gem-coins',
+    ASSIGN_PHASE,
+]);
+
 /** The way into and out of the Slayer Tower's Morytania, in the order they are picked (see spots.ts TOWER_SPOTS). */
 function towerPhases(r: SlayerRules): Phase[] {
     const enter = (v: PlanView) => r.towerEntry(v);
@@ -447,9 +460,19 @@ export function slayerPhases(): Phase[] {
         // bounded by the count of a `done` one and the phase's `maxFails`
         r.gearFetchDue(v);
     /** Counts a recovery's bank trip as made, whatever way it ended, and a failed trip made for the runes alone. */
+    /** The nearest bank before any long walk: `POISON_BANK_PHASE` below. Not once that failed too often: something else must go on. */
+    const poisonBankDue = (v: PlanView): boolean =>
+        r.outside(v) &&
+        (r.poisonShort(v) ||
+            (poisonedNow(v) && v.lastDone(BANK_EAT_PHASE) && r.foodN(v) < MIN_TRIP_FISH && brewNow(v).count === 0)) &&
+        !inCombat(v) &&
+        !inPaterdomusDungeon(v) &&
+        bankHasFood(v) &&
+        !v.lastDone(POISON_BANK_PHASE) &&
+        v.runs(POISON_BANK_PHASE) - v.timesDone(POISON_BANK_PHASE) < POISON_BANK_TRIES;
     const restockCounts = (res: EndedRun, v: PlanView) => [
         ...(r.recovering(v) ? ['recovered'] : []),
-        ...(res.status === 'done' && r.gearFetchDue(v) ? [r.gearFetchedKey(v)] : []),
+        ...(res.status === 'done' && !poisonBankDue(v) && r.gearFetchDue(v) ? [r.gearFetchedKey(v)] : []),
         ...(res.status === 'failed' && !restockForOther(v) && r.runesDue(v) ? [RUNE_TRIP_FAILED] : []),
     ];
     // Due for: recovery, low food, the way-in carry, or runes missing from the pack.
@@ -760,20 +783,10 @@ export function slayerPhases(): Phase[] {
         phase(bank, r.restockParams, {
             name: POISON_BANK_PHASE,
             keeps: KEEP,
-            when: v =>
-                r.outside(v) &&
-                (r.poisonShort(v) ||
-                    (poisonedNow(v) &&
-                        v.lastDone(BANK_EAT_PHASE) &&
-                        r.foodN(v) < MIN_TRIP_FISH &&
-                        brewNow(v).count === 0)) &&
-                !inCombat(v) &&
-                !inPaterdomusDungeon(v) &&
-                bankHasFood(v) &&
-                !v.lastDone(POISON_BANK_PHASE),
+            when: poisonBankDue,
             counts: restockCounts,
             onFail: 'continue',
-            maxFails: 3,
+            maxFails: POISON_BANK_TRIES,
         }),
         ...runePhases(r),
     );
@@ -1389,5 +1402,9 @@ export function slayerPhases(): Phase[] {
             { name: ASSIGN_PHASE, when: r.assignDue, counts: r.assignCounts, onFail: 'retry', maxFails: 4 },
         ),
     );
-    return phases;
+    // A poison can show only after the walk was chosen: its first hit came 2 ticks into one to Zanaris's bank, which a bot with 44
+    // Hitpoints and no food then walked to its end, with 17 left (c5slay, 2026-12-25). Such a walk ends, and the bank is chosen anew.
+    return phases.map(p =>
+        LONG_WALKS.has(p.name) ? { ...p, until: v => poisonBankDue(v) || (p.until?.(v) ?? false) } : p,
+    );
 }

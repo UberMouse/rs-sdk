@@ -5205,6 +5205,22 @@ describe('a cure for the poisonous kinds (cave crawlers, Kalphite)', () => {
         expect(KEEP).toContain('Antipoison(3)');
     });
 
+    test('a poison that shows after the walk was chosen ends the walk, and the nearest bank is next', () => {
+        // The first hit came 2 ticks into the walk to Zanaris's bank, which went on to 17 Hitpoints (c5slay, 2026-12-25).
+        const over = { ...CRAWLERS, task: null, fish: 0, bankFish: 40, worn: ['Dramen staff'] };
+        const before = view({ ...over, hp: [52, 99] });
+        const walk = pickPhase(chaeldar, before)!;
+        expect(walk.name).toBe('restock');
+        expect(walk.until!(before)).toBe(false);
+        const after = stung(view({ ...over, hp: [44, 99] }));
+        expect(walk.until!(after)).toBe(true);
+        expect(chosen(chaeldar, after)).toBe('poison-bank');
+        // With that bank failing each time the walk is not ended again: nothing else could go on.
+        const tried = { ...after, runs: (name: string) => (name === 'poison-bank' ? 3 : after.runs(name)) };
+        expect(walk.until!(tried)).toBe(false);
+        expect(chosen(chaeldar, tried)).toBe('restock');
+    });
+
     test('with no cure the nearest bank comes before the walk to the master, unless the food covers the poison', () => {
         // UberBot3, 2026-12-25: the task over in the crawlers' cave, 52 of 99 Hitpoints.
         const over = {
