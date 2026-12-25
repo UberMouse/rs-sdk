@@ -52,7 +52,7 @@ export interface ConnectOptions {
     /** Called right before the first byte of the login: from there on the server may count it as one. */
     onLogin?(): void;
     /** Asked on the open socket before the server is asked for a login, which it counts: false gives it up. */
-    beforeKnock?(): boolean;
+    beforeKnock?(): Promise<boolean>;
     /** Asked once the server has said it takes a login, before the name and password go out: false gives it up. */
     beforeLogin?(): Promise<boolean>;
     /** Gives it up, wherever it stands: nothing stays open. */
@@ -148,7 +148,7 @@ export class GameConnection {
         opts.signal?.addEventListener('abort', giveUp);
 
         try {
-            if (opts.beforeKnock && !opts.beforeKnock()) {
+            if (opts.beforeKnock && !(await opts.beforeKnock())) {
                 throw new Error('the login was given up');
             }
             const out = Packet.alloc(1);

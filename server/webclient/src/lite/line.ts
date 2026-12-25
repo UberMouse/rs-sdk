@@ -26,6 +26,9 @@ export const AGAIN_MS = 500;
  */
 export const LATER_MS = 4_000;
 const UNANSWERED = 3;
+/** Another process holds the file of the logins for a moment: so long it is asked for again, and how often. */
+export const LOCKED_MS = 3_000;
+const LOCKED_AGAIN_MS = 300;
 /** The server logs a player with no line out after 500 ticks (World.ts TIMEOUT_NO_CONNECTION): after that nothing hurries. */
 export const GIVE_UP_MS = 200_000;
 /** The server refuses a login that takes the player over within 10 s of the last one (LoginServer.ts TAKEOVER_MIN_MS). */
@@ -51,11 +54,12 @@ export interface LineFile {
 
 /**
  * What the bots of this computer keep on file together, so that no server's login limit is reached: conductor/lib/login-turn.ts, which
- * the runner loads where LITE_LOGIN_TURN names it. A false leaves the login to the supervisor and its turn.
+ * the runner loads where LITE_LOGIN_TURN names it. A false leaves the login to the supervisor and its turn; `locked` is asked again for
+ * LOCKED_MS, and is a false then.
  */
 export interface Turn {
-    mayKnock(): boolean;
-    mayLogIn(): boolean;
+    mayKnock(): boolean | 'locked';
+    mayLogIn(): boolean | 'locked';
     /** Puts a refusal on file for the others; throws while it cannot. */
     refused(code: number, at: number): void;
 }
@@ -138,7 +142,7 @@ export interface LineDeps<S> {
      * Connects, asks the server for a login if `knock` says so, and sends it once `go` does, or throws. Whatever it has open is closed when `signal`
      * aborts.
      */
-    open(go: () => Promise<boolean>, signal: AbortSignal, knock: () => boolean): Promise<S>;
+    open(go: () => Promise<boolean>, signal: AbortSignal, knock: () => Promise<boolean>): Promise<S>;
     /** A refusal of the server's: no new try mends it here. */
     refused(e: unknown): boolean;
 }
@@ -148,13 +152,28 @@ export async function takeUp<S>(d: LineDeps<S>, logins: Logins, brokeAt: number)
     const spoke = () => d.silentMs() < PROBE_AFTER_MS;
     let unanswered = 0;
     let denied = false;
-    const knock = () => !(denied = d.turn?.mayKnock() === false);
+    /** The word of all bots here; it holds for nobody who has gone, or for a line that spoke, while the file was held. */
+    const allowed = async (ask: () => boolean | 'locked'): Promise<boolean> => {
+        let may = ask();
+        for (const end = d.now() + LOCKED_MS; may === 'locked' && d.now() < end; may = ask()) {
+            await d.sleep(LOCKED_AGAIN_MS);
+            if (d.stopped() || spoke() || !(await d.kept())) return false;
+        }
+        return may === true;
+    };
     while (!d.stopped()) {
         if (spoke()) return 'spoke';
         if (d.now() - brokeAt > GIVE_UP_MS || logins.wait(brokeAt, d.now()) === null) return 'leave';
         if (!(await d.kept())) return 'leave';
         const abort = new AbortController();
         let timer = setTimeout(() => abort.abort(), TRY_MS);
+        const knock = async () => {
+            // the wait for the file is not the server's
+            clearTimeout(timer);
+            denied = !(await allowed(() => d.turn?.mayKnock() ?? true));
+            timer = setTimeout(() => abort.abort(), TRY_MS);
+            return !denied;
+        };
         const go = async () => {
             clearTimeout(timer);
             const ready = d.now();
@@ -168,7 +187,7 @@ export async function takeUp<S>(d: LineDeps<S>, logins: Logins, brokeAt: number)
             // it may have been waited for: who was there at the start of this try can have gone
             if (!(await d.kept())) return false;
             // on file before it leaves, and there it stays: one too many holds nobody up for long
-            denied = d.turn?.mayLogIn() === false;
+            denied = !(await allowed(() => d.turn?.mayLogIn() ?? true));
             if (denied || spoke() || d.stopped()) return false;
             logins.sent(d.now());
             timer = setTimeout(() => abort.abort(), ANSWER_MS);

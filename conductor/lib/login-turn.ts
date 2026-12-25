@@ -10,7 +10,8 @@
 //
 // A client whose line broke logs in again by itself (server/webclient/src/lite/line.ts), without a turn: the player stands in the world
 // with nobody at the controls. It asks here first (`mayKnock`, `mayLogInQuickly`), and gets a yes only while all bots together are at no
-// more than half of what the server lets pass.
+// more than half of what the server lets pass, and only with the login on file: without the file no bot at all logs in so, and its
+// supervisor does it as above.
 import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -217,17 +218,19 @@ function byDevice(file: LoginFile, now: number): number {
     return count;
 }
 
-/** Looks and writes under one lock. Where the file is not to be had an UberBot waits for its turn, and any other bot goes on. */
-const quickly = (files: LoginFiles, bot: string, edit: (file: LoginFile) => boolean): boolean => {
+/** `locked`: another process holds the file, which can be over in a moment. */
+type Yes = boolean | 'locked';
+/** Looks and writes under one lock. A yes is on file: where the file is not to be had there is none, for any bot. */
+const quickly = (files: LoginFiles, edit: (file: LoginFile) => boolean): Yes => {
     try {
         return change(files, MOMENT_MS, edit);
-    } catch {
-        return !isUberBot(bot);
+    } catch (e) {
+        return (e as { code?: unknown }).code === 'SQLITE_BUSY' ? 'locked' : false;
     }
 };
 /** Whether a client may ask the server for a login now, which is then on file whatever comes of it. */
-export const mayKnock = (files: LoginFiles, bot: string, when: Now): boolean =>
-    quickly(files, bot, file => {
+export const mayKnock = (files: LoginFiles, bot: string, when: Now): Yes =>
+    quickly(files, file => {
         const now = timeOf(when);
         const knocks = (file.knocks ?? []).filter(at => now - at < KEPT_MS);
         if (!free(file, bot) || byAddress([...file.logins, ...knocks], now) >= QUICK_BY_ADDRESS) return false;
@@ -235,8 +238,8 @@ export const mayKnock = (files: LoginFiles, bot: string, when: Now): boolean =>
         return true;
     });
 /** Whether a client that has knocked may log in by itself now, which is then on file whatever comes of it. */
-export const mayLogInQuickly = (files: LoginFiles, bot: string, when: Now): boolean =>
-    quickly(files, bot, file => {
+export const mayLogInQuickly = (files: LoginFiles, bot: string, when: Now): Yes =>
+    quickly(files, file => {
         const now = timeOf(when);
         const quick = (file.quick ?? []).filter(q => now - q.at < QUICK_WINDOW_MS);
         if (!free(file, bot) || quick.filter(q => q.bot === bot).length >= QUICK_LOGINS) return false;

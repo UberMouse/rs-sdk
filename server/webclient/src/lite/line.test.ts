@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { AGAIN_MS, HELD_MS, keeperLives, type LineDeps, LOGIN_GAP_MS, Logins, MOST_LOGINS, noOwnLogin, READY_MS, SILENT_MS, Silence, takeUp, TRY_MS, type Turn } from './line.js';
+import { AGAIN_MS, HELD_MS, LOCKED_MS, keeperLives, type LineDeps, LOGIN_GAP_MS, Logins, MOST_LOGINS, noOwnLogin, READY_MS, SILENT_MS, Silence, takeUp, TRY_MS, type Turn } from './line.js';
 
 afterEach(() => void jest.useRealTimers());
 
@@ -24,7 +24,7 @@ function broken(over: Partial<LineDeps<string>> & { closed?: boolean; speaks?: n
         kept: async () => true,
         refused: e => e === 'refused',
         open: async (go, _, knock) => {
-            if (!knock()) throw new Error('given up');
+            if (!(await knock())) throw new Error('given up');
             seen.tries.push(now - START);
             if (!(await go())) throw new Error('given up');
             seen.logins.push(now - START);
@@ -90,6 +90,20 @@ describe('the turn of all bots here', () => {
         expect(await login.end()).toBe('leave');
         expect(login.seen.tries).toHaveLength(1);
         expect(login.seen.logins).toEqual([]);
+    });
+
+    test('a file that another process holds is asked for again for a moment, and then it is a no', async () => {
+        for (const what of ['mayKnock', 'mayLogIn'] as const) {
+            const free = broken({ closed: true });
+            free.deps.turn = turn({ [what]: () => free.at() >= 1_000 || 'locked' });
+            expect(await free.end()).toBe('in');
+            expect(free.seen.logins[0]).toBeGreaterThanOrEqual(1_000);
+            expect(free.seen.logins[0]).toBeLessThan(1_500);
+            const held = broken({ closed: true, turn: turn({ [what]: () => 'locked' }) });
+            expect(await held.end()).toBe('leave');
+            expect(held.seen.logins).toEqual([]);
+            expect(held.at()).toBeLessThan(LOCKED_MS + 500);
+        }
     });
 
     test('the login goes on file before it is sent, and a byte on the old line then still keeps it back', async () => {

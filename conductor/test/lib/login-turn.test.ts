@@ -383,14 +383,21 @@ describe('a login of a client whose line broke', () => {
         expect(mayLogInQuickly(f, 'UberBot2', LATE + 60 * MIN)).toBe(false);
     });
 
-    test('without the file an UberBot waits for its turn, and any other bot goes on', () => {
-        const corrupt = files();
-        writeFileSync(corrupt.path, '{"logins":');
-        const held = files();
-        using _ = locked(held);
-        for (const f of [corrupt, held])
-            for (const may of [mayKnock, mayLogInQuickly])
-                expect([may(f, 'UberBot1', LATE), may(f, 'other', LATE)]).toEqual([false, true]);
+    test('is not made by any bot without the file; one that another process holds is to be asked for again', () => {
+        for (const name of ['UberBot1', 'other'])
+            for (const may of [mayKnock, mayLogInQuickly]) {
+                const corrupt = files();
+                writeFileSync(corrupt.path, '{"logins":');
+                expect(may(corrupt, name, LATE)).toBe(false);
+                const held = files();
+                {
+                    using _ = locked(held);
+                    expect(may(held, name, LATE)).toBe('locked');
+                }
+                expect(existsSync(held.path)).toBe(false);
+                expect(may(held, name, LATE + 1_000)).toBe(true);
+                expect(onFile(held)[may === mayKnock ? 'knocks' : 'logins']).toEqual([LATE + 1_000]);
+            }
     });
 
     test('is counted by the time it is written at, not by when the lock was asked for', async () => {
