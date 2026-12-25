@@ -2,6 +2,7 @@
 // the unlock quests, Fletching 99 and the route's coins on alched
 // yews, a Magic shortbow, Nature Spirit's Silver bar and the Dragon dagger. Each leg's ticks are from the route doc; maxTicks is about twice that.
 import { STAFF_COINS, staffOwned } from '@conductor/plans/lib/zaff';
+import { stowDue } from '@conductor/plans/guild-runes-bows';
 import { lawTooDear, TELEPORT_ERRAND, TELEPORT_VISIT, teleportRunesDone } from '@conductor/plans/guild-runes-teleport';
 import { earlyVisitPays } from '@conductor/plans/guild-runes-early';
 import { FIRST_VISIT, firstVisitMade } from '@conductor/plans/guild-runes-ironman';
@@ -163,7 +164,7 @@ export default defineRoute({
             // with what is there: stealing for them could cost more than the casts save
             spends: v => runesCostEmpty(v, TELEPORT_VISIT),
             // a purse under one Law rune's price, less what later legs need, buys nothing there
-            until: v => teleportRunesDone(v) || lawTooDear(v),
+            until: v => !stowDue(v) && (teleportRunesDone(v) || lawTooDear(v)),
             enough: () => true,
             waitFor: v => owned(v, 'Law rune') > 0,
             once: { errand: TELEPORT_ERRAND },

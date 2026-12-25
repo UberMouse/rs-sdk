@@ -61,6 +61,8 @@ interface VisitOptions {
         count: (v: PlanView) => number;
         /** With the coins the legs up to the next that earns do not state, not only those no later leg may take. */
         early?: true;
+        /** Left alone beside those, when buying these: coins the leg itself still needs for what this visit did not get. */
+        keep?: (v: PlanView) => number;
         /** What was bought is banked: no leg that follows at once uses it, and a death would lose the stack. */
         stow?: true;
     };
@@ -77,7 +79,7 @@ const LEAST_MORE = 3;
 function moreToBuy(v: PlanView, more: NonNullable<VisitOptions['more']>, kept: number): number {
     const shelf = v.shelf(TITLE, more.item)?.count ?? 0;
     if (v.purse.others === undefined || shelf === 0) return 0;
-    const left = more.early ? kept : Math.max(v.purse.others, v.purse.keep);
+    const left = (more.early ? kept : Math.max(v.purse.others, v.purse.keep)) + (more.keep?.(v) ?? 0);
     const coins = Math.min(v.coins, owned(v, 'Coins') - left);
     let n = 0;
     let over = Math.min(shelf, Math.max(0, more.count(v))) + 1;

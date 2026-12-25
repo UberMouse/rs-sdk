@@ -1,7 +1,9 @@
 // The first Guild visit buys the yews' Nature runes off a shelf running short, after its teleport runes, and banks them.
 import { describe, expect, test } from 'bun:test';
 import type { PlanView } from '../../lib/plan';
+import { loadRoute } from '../../lib/run-cli';
 import { costAt } from '../../lib/shop-stock';
+import { runesCostEmpty } from '../../plans/lib/guild-runes';
 import plan, { SHORT_SHELF } from '../../plans/guild-runes-bows';
 import { TELEPORT_VISIT } from '../../plans/guild-runes-teleport';
 import { BOW_NATURES, GUILD_STORE } from '../../plans/lib/ironman';
@@ -21,10 +23,18 @@ interface Visit {
     runes?: number;
     ran?: string[];
     outsideARoute?: true;
+    /** Law runes held; default `runes`. */
+    laws?: number;
+    agility?: number;
+    /** The Knight's Sword is done, as at yew-kit. */
+    squire?: true;
+    /** Where the bot stands; default in the store. */
+    at?: { x: number; z: number };
 }
 const view = ({ coins = 15_000, keep = 200, shelf, held = 0, banked = 0, runes = 200, ran = [], ...o }: Visit) => {
     const pack: Record<string, number> = {
         ...Object.fromEntries(Object.keys(TELEPORT_VISIT).map(r => [r, runes])),
+        'Law rune': o.laws ?? runes,
         Coins: coins,
         [NATURE]: held,
     };
@@ -33,9 +43,13 @@ const view = ({ coins = 15_000, keep = 200, shelf, held = 0, banked = 0, runes =
         inv: (i: string) => pack[i] ?? 0,
         held: (i: string) => pack[i] ?? 0,
         bank: (i: string) => (i === NATURE ? banked : 0),
-        level: () => 66,
+        level: (s: string) => (s === 'Agility' ? (o.agility ?? 1) : 66),
+        questStage: () => undefined,
+        questDone: () => o.squire ?? false,
         state: { inventory: [], skills: [{ name: 'Fletching', experience: 0 }] },
-        within: () => true,
+        within: (a: { x: number; z: number; radius?: number }) =>
+            Math.max(Math.abs((o.at ?? GUILD_STORE).x - a.x), Math.abs((o.at ?? GUILD_STORE).z - a.z)) <=
+            (a.radius ?? 0),
         x: GUILD_STORE.x,
         z: GUILD_STORE.z,
         runs: (p: string) => (ran.includes(p) ? 1 : 0),
@@ -44,6 +58,11 @@ const view = ({ coins = 15_000, keep = 200, shelf, held = 0, banked = 0, runes =
         shelf: (title: string, i: string) =>
             title === 'Magic Guild Store' && i === NATURE ? { count: shelf, ago: 0 } : undefined,
     } as unknown as PlanView;
+};
+const restartUntil = async (part: string, name: string, o: Visit) => {
+    const { def } = await loadRoute(`ironman-${part}`);
+    const leg = def.legs.find(l => l.name === name)!;
+    return { until: leg.until(view(o)), made: leg.once?.made?.(view(o)) };
 };
 const phaseFor = (v: PlanView) => plan.phases.find(p => !p.when || p.when(v))?.name;
 const bought = (o: Visit) => {
@@ -80,6 +99,39 @@ describe('Nature runes at the first Guild visit', () => {
     ] as [string, Visit][])('none with %s, and the visit is done', (_, o) => {
         expect(bought(o)).toBe(0);
         expect(plan.until!(view(o))).toBe(true);
+    });
+    test('a short Law shelf with 12,000 coins: what part 2 still waits for is not spent on Natures', () => {
+        const short = { shelf: 137, coins: 12_000, keep: 200, laws: 3, ran: ['buy'] };
+        const missing = runesCostEmpty(view(short), TELEPORT_VISIT);
+        expect(missing).toBe(47 * 240);
+        expect(bought(short)).toBeLessThan(10);
+        const n = bought({ ...short, coins: 15_000 });
+        expect(costAt('Magic Guild Store', NATURE, n, 137)).toBeLessThanOrEqual(15_000 - 200 - missing);
+        expect(n).toBeGreaterThan(0);
+        // part 4 has no retry to keep coins for, nor has part 2 with the Law runes it waits for
+        expect(bought({ ...short, agility: 99 })).toBeGreaterThan(80);
+        expect(bought({ ...short, laws: 34 })).toBeGreaterThan(80);
+    });
+    test.each([
+        ['2-fishing', 'guild-runes-teleport', 1, 50],
+        ['4-unlocks', 'guild-runes-teleport-late', 99, 1],
+    ])(
+        'a restart at the counter with Natures in the pack: ironman-%s is not done until they are banked',
+        async (part, name, agility, laws) => {
+            const at = { shelf: 0, held: 120, agility, laws };
+            for (const tile of [GUILD_STORE, { x: 2612, z: 3092 }]) {
+                expect((await restartUntil(part, name, { ...at, at: tile })).until).toBe(false);
+            }
+            expect((await restartUntil(part, name, { ...at, held: 0, banked: 120 })).until).toBe(true);
+            // yew-kit's own Natures at the counter, and those carried for alching elsewhere, walk nobody back
+            expect((await restartUntil(part, name, { ...at, squire: true })).until).toBe(true);
+            expect((await restartUntil(part, name, { ...at, at: { x: 3200, z: 3400 } })).until).toBe(true);
+        },
+    );
+    test('part 2 does not close the errand before the Natures are banked: part 4 would then not be played', async () => {
+        const at = { shelf: 0, held: 120, agility: 99, laws: 50 };
+        expect((await restartUntil('2-fishing', 'guild-runes-teleport', at)).made).toBe(false);
+        expect((await restartUntil('2-fishing', 'guild-runes-teleport', { ...at, held: 0 })).made).toBe(true);
     });
     test('what was bought is banked before the visit is done', () => {
         const v = view({ shelf: 0, held: 120, ran: ['buy', 'buy-more'] });

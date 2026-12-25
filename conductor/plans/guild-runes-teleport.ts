@@ -10,6 +10,8 @@ import { owned } from '@conductor/plans/lib/ironman';
 import { begun } from '@conductor/plans/lib/view';
 
 /** The errand both visits are, part 2's and part 4's late one: once the runes are cast, a restart does not go for more. */
+/** The Law runes part 2's leg waits at an emptied shelf for. */
+export const QUEST_LAWS = 34;
 export const TELEPORT_ERRAND = 'teleport-runes';
 export const TELEPORT_VISIT = {
     'Law rune': () => 50,

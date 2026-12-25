@@ -55,7 +55,7 @@ export const YEW_BOWS = Math.ceil((xpForLevel(99) - xpForLevel(70)) / XP_PER_BOW
 export const yewXp = (bows: number) => xpForLevel(70) + bows * XP_PER_BOW;
 const YEW_XP = yewXp(YEW_BOWS);
 /** Nature runes for the bows still to make, one a bow. */
-const yewNatures = (v: PlanView) =>
+export const yewNatures = (v: PlanView) =>
     Math.min(YEW_BOWS, Math.max(0, Math.ceil((YEW_XP - xpOf(v, 'Fletching')) / XP_PER_BOW)));
 /** The nth unit (from 0) a full rune store sells: each adds 1% of base, to six times base. */
 export const runePrice = (base: number, n: number) => Math.floor((base * (1000 + Math.min(5000, 10 * n))) / 1000);

@@ -6,7 +6,14 @@ import { bankHp } from '@conductor/lib/food';
 import { defineRoute } from '@conductor/lib/route';
 import { BUCKET_STOCK, bucketsOwned, GOUTWEED_EATEN, goutweedHp, owned } from '@conductor/plans/lib/ironman';
 import { runesCostEmpty } from '@conductor/plans/lib/guild-runes';
-import { lawTooDear, pastTeleportVisit, TELEPORT_ERRAND, TELEPORT_VISIT } from '@conductor/plans/guild-runes-teleport';
+import { stowDue } from '@conductor/plans/guild-runes-bows';
+import {
+    QUEST_LAWS,
+    lawTooDear,
+    pastTeleportVisit,
+    TELEPORT_ERRAND,
+    TELEPORT_VISIT,
+} from '@conductor/plans/guild-runes-teleport';
 import { kitCoins } from '@conductor/plans/magic-kit';
 import { inRoom, kitReady } from '@conductor/plans/magic-paladins';
 
@@ -14,8 +21,6 @@ import { inRoom, kitReady } from '@conductor/plans/magic-paladins';
 const MOUNTAIN_EAST = 2900;
 
 /** The teleports from here to the visit for the yews' runes (test/route-casts.test.ts). */
-const QUEST_LAWS = 34;
-
 export default defineRoute({
     name: 'ironman-2-fishing',
     spells: true,
@@ -77,9 +82,10 @@ export default defineRoute({
             // Magic 66 made after the course (a restart, a leg put off): due then too, or the quests of parts 3 and 4 are walked
             // on foot: 990 ticks in the public run of 2026-12-23.
             until: v =>
-                owned(v, 'Law rune') >= QUEST_LAWS ||
-                pastTeleportVisit(v) ||
-                (v.level('Agility') > 1 && (owned(v, 'Law rune') > 0 || lawTooDear(v))),
+                !stowDue(v) &&
+                (owned(v, 'Law rune') >= QUEST_LAWS ||
+                    pastTeleportVisit(v) ||
+                    (v.level('Agility') > 1 && (owned(v, 'Law rune') > 0 || lawTooDear(v)))),
             // Six waits bring some 40 Law runes to an empty shelf nobody else buys from; on foot the walks up to the Fletching
             // yews' visit are over 3,000 ticks longer (test/route-casts.test.ts: 2,449 for 17 of the 34 casts).
             waitFor: v => owned(v, 'Law rune') >= QUEST_LAWS,
@@ -88,7 +94,8 @@ export default defineRoute({
             // restart up to part 4 would go there again.
             once: {
                 errand: TELEPORT_ERRAND,
-                made: (v, ran) => owned(v, 'Law rune') > 0 || (ran === true && v.level('Agility') > 1),
+                // not while the Natures are still to bank: the errand closed, part 4's leg would not be played to do it
+                made: (v, ran) => !stowDue(v) && (owned(v, 'Law rune') > 0 || (ran === true && v.level('Agility') > 1)),
             },
             maxTicks: 1_500, // measured 498 from Edgeville
         },
