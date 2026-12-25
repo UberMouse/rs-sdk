@@ -51,7 +51,8 @@ describe('fight-arena begun again', () => {
         ['the Servils are free', ARENA, PACK, ['General Khazard'], FREED, 'arena-exit'],
         ['the Servils are free, out of the arena', OUTSIDE, PACK, [], FREED, 'protect-off'],
     ])('%s', (_name, at, held, npcs, journal, next) => {
-        expect(resumed(fightArena, { quest: 'arena', at, held, worn, npcs, prayer: PROTECT, journal })).toBe(next);
+        const ran = ['ring-look'];
+        expect(resumed(fightArena, { quest: 'arena', at, held, worn, npcs, prayer: PROTECT, journal, ran })).toBe(next);
     });
 
     test('the prayer comes before the journal in the arena', () => {
@@ -93,7 +94,7 @@ describe('fight-arena begun again', () => {
         };
         const view = planView(state, {
             def: fightArena,
-            summaries: new Map(fightArena.phases.map(p => [p.name, { runs: 0 }])),
+            summaries: new Map(fightArena.phases.map(p => [p.name, { runs: p.name === 'ring-look' ? 1 : 0 }])),
             last: null,
             bank: null,
             journal: { text: () => journal, age: () => (journal === undefined ? undefined : 1) },
@@ -261,8 +262,16 @@ describe('fight-arena after a death', () => {
         }
     });
 
+    test('back in the ring the beast a death left loose is looked for and fought, and Jeremy not asked for a second', () => {
+        const back1 = { at: ARENA, prayer: PROTECT, journal: SCORPION };
+        expect(at(back1)).toBe('ring-look');
+        const loose = { npcAt: [{ name: 'Bouncer', x: 2583, z: 3161 }] };
+        expect(at({ ...back1, ...loose, at: { x: 2594, z: 3161 }, ran: ['ring-look'] })).toBe('bouncer');
+        expect(at({ ...back1, ran: ['ring-look'] })).toBe('nudge');
+    });
+
     test('with no points and no beast out, in the ring and in the cell, the Hitpoints are waited for', () => {
-        const bare = { points: 0, prayerLevel: LEVEL, journal: CELLS };
+        const bare = { ran: ['ring-look'], points: 0, prayerLevel: LEVEL, journal: CELLS };
         expect(at({ ...bare, at: ARENA, hp: 20 })).toBe('ring-rest');
         expect(at({ ...bare, at: ARENA, hp: 76 })).toBe('nudge');
         expect(at({ ...bare, at: CELL, hp: 20 })).toBe('cell-rest');

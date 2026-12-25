@@ -320,7 +320,21 @@ export default questSteps(ID, {
             // Hengrad's talk ends before the guard has walked the player to the arena (a forced move of about 10 ticks)
             task('cell-settle', wait, { ticks: 40 }, [not(inArena), just('hengrad')], { until: inArena, skip: 4 }),
         ),
-        // the same in the ring, while the beast is in its cage
+        // A death leaves the beast loose in the ring for 500 ticks, and Jeremy, asked while it is out of sight, sends out a second:
+        // from the middle all of the ring is seen. The west door itself sends one out only at the scorpion's stage.
+        go(
+            'ring-look',
+            { x: 2594, z: 3161, level: 0 },
+            [
+                inArena,
+                v => v.journalAge(ID) !== undefined,
+                v => v.runs('ring-look') === 0,
+                not(bouncerDown),
+                not(beastNear),
+            ],
+            { tol: 2, p: { flee: true }, skip: 4 },
+        ),
+        // as in the cell, while the beast is in its cage
         task(
             'ring-rest',
             wait,
