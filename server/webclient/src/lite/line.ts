@@ -58,11 +58,13 @@ export interface LineFile {
 /**
  * What the bots of this computer keep on file together, so that no server's login limit is reached: conductor/lib/login-turn.ts, which
  * the runner loads where LITE_LOGIN_TURN names it. A false leaves the login to the supervisor and its turn; `locked` is asked again for
- * LOCKED_MS, `full` (a count of the server's) for FULL_MS, over the same connection, and is a false then.
+ * LOCKED_MS, `full` (a count of the server's) and `open` (its own last login has no answer yet) for FULL_MS, over the same connection, and is a false then.
  */
 export interface Turn {
-    mayKnock(): boolean | 'locked';
-    mayLogIn(): boolean | 'locked' | 'full';
+    mayKnock(): boolean | 'locked' | 'open';
+    mayLogIn(): boolean | 'locked' | 'full' | 'open';
+    /** The last login of its own got it into the game. */
+    answered?(): void;
     /** Puts a refusal on file for the others; throws while it cannot. */
     refused(code: number, at: number): void;
 }
@@ -155,7 +157,7 @@ export async function takeUp<S>(d: LineDeps<S>, logins: Logins, brokeAt: number)
     let unanswered = 0;
     let denied = false;
     /** The word of all bots here; it holds for nobody who has gone, or for a line that spoke, while the file was held. */
-    const allowed = async (ask: () => boolean | 'locked' | 'full'): Promise<boolean> => {
+    const allowed = async (ask: () => boolean | 'locked' | 'full' | 'open'): Promise<boolean> => {
         const fullEnd = Math.min(d.now() + FULL_MS, brokeAt + GIVE_UP_MS);
         let lockedEnd = d.now() + LOCKED_MS;
         for (;;) {
@@ -200,7 +202,9 @@ export async function takeUp<S>(d: LineDeps<S>, logins: Logins, brokeAt: number)
             return true;
         };
         try {
-            return await d.open(go, abort.signal, knock);
+            const line = await d.open(go, abort.signal, knock);
+            d.turn?.answered?.();
+            return line;
         } catch (e) {
             if (d.refused(e)) throw e;
             if (denied) return spoke() ? 'spoke' : 'leave';

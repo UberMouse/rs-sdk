@@ -79,6 +79,8 @@ interface Start {
     end?: number;
     /** Whose; an older build does not write it. */
     bot?: string;
+    /** The server's answer came, or it was never asked: nothing of this one is under way there. */
+    answered?: boolean;
 }
 /** The client of a bot that is no UberBot, by its process: with another start it is another process that has its number since. */
 interface First {
@@ -92,6 +94,7 @@ interface Quick {
     at: number;
     /** The one of `knocks` whose connection it went over. An older build does not write it: they count as two then. */
     knock?: number;
+    answered?: boolean;
 }
 interface LoginFile {
     /** A supervisor's stands here twice, with its start and its end, as every build has written it. */
@@ -168,10 +171,11 @@ const noteStart = (file: LoginFile, bot: string, now: number) => {
     file.starts = [...(file.starts ?? []).filter(s => now - s.at < KEPT_MS), { at: now, bot }];
 };
 /** The pause goes from its end: a slow start can take a minute. */
-const noteEnd = (file: LoginFile, at: number | undefined, now: number) => {
+const noteEnd = (file: LoginFile, at: number | undefined, now: number, answered = false) => {
     note(file, now);
     const start = file.starts?.find(s => s.at === at && s.end === undefined);
     if (start) start.end = now;
+    if (start && answered) start.answered = true;
 };
 
 /** The first one stands, but for one that keeps only the UberBots out (`quickRefused` has any code): one for all goes over it. */
@@ -251,6 +255,43 @@ const SET_BACK_MS = 10 * 60_000;
 export const QUICK_LOGINS = 3;
 export const QUICK_WINDOW_MS = 10 * 60_000;
 
+/**
+ * How long a bot's next login waits after one of its own that no answer came to. The server handles one login of a name at a time and
+ * answers the next with 16, as it does too many, until LoginServer.ts `finally { this.loginRequests.delete(safeName) }`. Nothing tells us
+ * that it got there. The world has given up on it after 20 s (LoginClient.ts connect and ws-sync.js fetchSync, 10 s each) and says 8
+ * then, while the login server may still be at it: 10 s more, one wait for its database (db/query.ts busy_timeout).
+ */
+export const HANDLED_MS = 30_000;
+const WORLD_GAVE_UP = 8;
+/** Whether nothing of a start is under way any more, by what it threw: an error that is no LoginRefused sent no login. */
+const hasAnswer = (thrown: unknown): boolean =>
+    !(thrown instanceof LoginRefused) || (thrown.code !== null && thrown.code !== WORLD_GAVE_UP);
+/** The last login of `bot`, by itself or by a supervisor. */
+function lastOf(file: LoginFile, bot: string): Start | Quick | undefined {
+    const its = [...(file.starts ?? []), ...(file.quick ?? [])].filter(l => l.bot === bot);
+    return its.toSorted((a, b) => a.at - b.at).at(-1);
+}
+/** How long the last login of `bot` may still be under way at the server; 0 when it is not. */
+function unanswered(file: LoginFile, bot: string, now: number): number {
+    const last = lastOf(file, bot);
+    if (!last || last.answered) return 0;
+    // a supervisor's leaves its client by the end of the start; where nobody wrote that, the client was stopped just now or long over
+    const isStart = file.starts?.some(s => s === last) ?? false;
+    const end = (last as Start).end ?? (isStart ? Math.min(now, last.at + START_MOST_MS) : last.at);
+    return Math.max(0, setBack(end, now) + HANDLED_MS - now);
+}
+/** The last login of `bot` was answered. */
+export function wasAnswered(files: LoginFiles, bot: string): void {
+    try {
+        change(files, MOMENT_MS, file => {
+            const last = lastOf(file, bot);
+            if (last) last.answered = true;
+        });
+    } catch {
+        // its next login may wait for nothing then
+    }
+}
+
 /** Whether another bot's login may be under way. One later than now, of a clock since set back, may be; one without an end is not for longer. */
 const underWay = ({ trying }: LoginFile, bot: string, now: number): boolean =>
     trying !== undefined && trying.bot !== bot && now - trying.at <= START_MOST_MS;
@@ -322,13 +363,14 @@ const quickly = <T>(files: LoginFiles, edit: (file: LoginFile) => T): T | Yes =>
         return (e as { code?: unknown }).code === 'SQLITE_BUSY' ? 'locked' : false;
     }
 };
-/** Whether a client may ask the server for a login now, which is then on file whatever comes of it. */
-export const mayKnock = (files: LoginFiles, bot: string, when: Now): Yes =>
-    quickly(files, (file): boolean => {
+/** Whether a client may ask the server for a login now, which is then on file whatever comes of it. `open`: its own last one may still be under way. */
+export const mayKnock = (files: LoginFiles, bot: string, when: Now): Yes | 'open' =>
+    quickly(files, (file): boolean | 'open' => {
         const now = timeOf(when);
         // room for as many logins as the client that goes first may make
         if (byAddress(file, now) >= QUICK_BY_ADDRESS - (afterOthers(file, bot) ? QUICK_LOGINS : 0)) return false;
         if (inTheWay(file, bot, now)) return false;
+        if (unanswered(file, bot, now) > 0) return 'open';
         file.knocks = [...(file.knocks ?? []).filter(at => now - at < KEPT_MS), now];
         return true;
     });
@@ -336,14 +378,15 @@ export const mayKnock = (files: LoginFiles, bot: string, when: Now): Yes =>
  * Whether a client that has knocked, at `knock`, may log in by itself now, which is then on file whatever comes of it. `full`: only the
  * count by device is in the way, which is clear DEVICE_CLEARS_MS after the last login of any bot here, or an UberBot leaves its last place to a bot that is none.
  */
-export const mayLogInQuickly = (files: LoginFiles, bot: string, when: Now, knock?: number): Yes | 'full' =>
-    quickly(files, (file): boolean | 'full' => {
+export const mayLogInQuickly = (files: LoginFiles, bot: string, when: Now, knock?: number): Yes | 'full' | 'open' =>
+    quickly(files, (file): boolean | 'full' | 'open' => {
         const now = timeOf(when);
         // kept as long as its knock and its login: without this the two would count as two
         const quick = (file.quick ?? []).filter(q => now - q.at < KEPT_MS);
         const its = quick.filter(q => q.bot === bot && now - q.at < QUICK_WINDOW_MS);
         if (its.length >= QUICK_LOGINS) return false;
         if (inTheWay(file, bot, now)) return false;
+        if (unanswered(file, bot, now) > 0) return 'open';
         // the count by address was asked at its knock
         const count = byDevice(file, now);
         if (count.length >= QUICK_BY_DEVICE || leavesPlace(file, bot, count)) return 'full';
@@ -376,12 +419,12 @@ export const takeTurn = (files: LoginFiles, bot: string, gateway: string, when: 
         return { go: true };
     });
 /** The try of `bot` has ended, with a refusal for all of them where `code` is one. */
-export const endTry = (files: LoginFiles, bot: string, code: number | null, when: Now): void =>
+export const endTry = (files: LoginFiles, bot: string, code: number | null, when: Now, answered = false): void =>
     change(files, LOCK_WAIT_MS, file => {
         const now = timeOf(when);
         const its = file.trying?.bot === bot ? file.trying : undefined;
         if (its) delete file.trying;
-        noteEnd(file, its?.at, now);
+        noteEnd(file, its?.at, now, answered);
         holdFor(file, bot, code, now);
     });
 
@@ -428,6 +471,8 @@ const FIRST_AGAIN_MS = 30_000;
 export function clientTurn(server: string, bot: string, files = loginFiles(server), now: () => number = Date.now) {
     /** The last knock on file, over whose connection the next login goes (lite/net/GameConnection.ts connect). */
     let knock: number | undefined;
+    // this process is in the game
+    wasAnswered(files, bot);
     if (!isUberBot(bot)) {
         goFirst(files, bot);
         setInterval(() => goFirst(files, bot), FIRST_AGAIN_MS).unref();
@@ -445,6 +490,7 @@ export function clientTurn(server: string, bot: string, files = loginFiles(serve
             if (may === true) knock = undefined;
             return may;
         },
+        answered: () => wasAnswered(files, bot),
         refused: (code: number, at: number) => void quickRefused(files, bot, code, at),
     };
 }
@@ -616,7 +662,7 @@ export async function logInInTurn(d: LoginDeps): Promise<void> {
     }
     const code = failure instanceof LoginRefused ? failure.code : null;
     try {
-        endTry(d.files, d.bot, code, d.now);
+        endTry(d.files, d.bot, code, d.now, hasAnswer(failure));
         if (mayBeForAll(code)) d.log(`login code ${code}: ${NOBODY}`);
     } catch (e) {
         // the try stays on file, or the file cannot be read: both keep the others out
@@ -684,15 +730,19 @@ async function waitForTurn(d: LoginDeps): Promise<void> {
 const said = new Set<string>();
 /** An ordinary bot: it logs in now unless a refusal keeps every bot out, and the UberBots hear of it where that can be written. */
 async function logInNoted(d: LoginDeps): Promise<void> {
-    const hold = holdForAll(d.files);
-    if (hold) throw new HeldBack(hold);
+    const look = () => {
+        const hold = holdForAll(d.files);
+        if (hold) throw new HeldBack(hold);
+    };
+    look();
+    if (await waitedForAnswer(d)) look();
     let startedAt: number | undefined;
-    const tell = (code: number | null) => {
+    const tell = (code: number | null, answered = false) => {
         try {
             change(d.files, MOMENT_MS, file => {
                 const now = d.now();
                 if (startedAt === undefined) noteStart(file, d.bot, (startedAt = now));
-                else noteEnd(file, startedAt, now);
+                else noteEnd(file, startedAt, now, answered);
                 holdFor(file, d.bot, code, now);
             });
             if (mayBeForAll(code)) d.log(`login code ${code}: ${NOBODY}`);
@@ -705,8 +755,22 @@ async function logInNoted(d: LoginDeps): Promise<void> {
     try {
         await d.start();
     } catch (e) {
-        tell(e instanceof LoginRefused ? e.code : null);
+        tell(e instanceof LoginRefused ? e.code : null, hasAnswer(e));
         throw e;
     }
-    tell(null);
+    tell(null, true);
+}
+/** Waits while the last login of this bot may still be under way at the server: its client was stopped, or its line cut, in the middle. */
+async function waitedForAnswer(d: LoginDeps): Promise<boolean> {
+    let waitMs = 0;
+    try {
+        waitMs = unanswered(read(d.files), d.bot, d.now());
+    } catch {
+        // `logInNoted` says so
+    }
+    if (waitMs <= 0) return false;
+    d.log(`the last login of this bot has no answer: the next in ${Math.ceil(waitMs / 1000)}s`);
+    for (const end = d.now() + waitMs; d.now() < end; await d.sleep(Math.min(500, end - d.now())))
+        if (d.stopped()) throw new Error('told to stop before its login');
+    return true;
 }

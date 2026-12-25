@@ -80,6 +80,21 @@ describe('a line that fell silent', () => {
 });
 
 describe('the turn of all bots here', () => {
+    test('hears of a login that got in, and of none that was cut off', async () => {
+        let answered = 0;
+        const b = broken({ closed: true, turn: turn({ answered: () => void answered++ }) });
+        const { open } = b.deps;
+        const heard: number[] = [];
+        b.deps.open = async (go, signal, knock) => {
+            const line = await open(go, signal, knock);
+            heard.push(answered);
+            if (b.seen.logins.length === 1) throw new Error('cut in the middle');
+            return line;
+        };
+        expect(await b.end()).toBe('in');
+        expect([...heard, answered]).toEqual([0, 0, 1]);
+    });
+
     const turn = (over: Partial<Turn>): Turn => ({ mayKnock: () => true, mayLogIn: () => true, refused: () => {}, ...over });
 
     test('a no leaves the login to the supervisor, before the server hears of it', async () => {

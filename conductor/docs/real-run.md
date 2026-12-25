@@ -198,7 +198,8 @@ On a public server no bot of this computer logs in any more after a ban (4), a f
 server (11), too many logins (16) or a locked account (18), whichever bot got it. `WATCHDOG <bot> login-refused` says so at once, with the
 code and how long ago the bot was last in the game, and `loginRefused` in `alarm.json` holds it. The supervisor stays up and never tries by itself.
 Look at the end of `lite-client.log` and find the cause; once it is gone, `bun conductor/tools/bots.ts allow` is all it takes: the run goes on by itself within
-5 s. A login file that cannot be read does not keep the real run out. Any other code is tried again as above, and after ten minutes
+5 s. The server also answers 16 while a login of the same name is still under way, so a bot whose last login got no answer (killed or cut in
+the middle, given up after 60 s) waits 30 s for its next. A login file that cannot be read does not keep the real run out. Any other code is tried again as above, and after ten minutes
 without a login `WATCHDOG <bot> no-login` says so once (`noLogin` in `alarm.json`, until it is in again).
 
 After a crash during a login (`WATCHDOG <bot> login-note`, `loginNote` in `alarm.json`): look at the hiscores or the gateway whether the

@@ -10,6 +10,7 @@ import {
     endsForGood,
     endTry,
     goFirst,
+    HANDLED_MS,
     HOLD_CODES,
     isUberBot,
     type LoginDeps,
@@ -27,6 +28,7 @@ import {
     quickRefused,
     takeTurn,
     turnWait,
+    wasAnswered,
     whatHolds,
     whatIsInTheWay,
     whatKeepsOut,
@@ -343,6 +345,89 @@ describe('a bot that a refusal keeps out', () => {
     });
 });
 
+/** When a new supervisor of `name`, up at `at`, sends its login. */
+const nextLogin = async (f: LoginFiles, name: string, at: number) => {
+    const b = bot(name, f, {}, at);
+    expect(await b.logIn()).toBeNull();
+    return b.seen.starts[0];
+};
+/** A supervisor that is killed in the middle of a start at 0. */
+const killedInStart = async (name: string, f: LoginFiles) => {
+    void bot(name, f, { start: () => new Promise(() => {}) }).logIn();
+    await Bun.sleep(0);
+};
+
+describe('no second login of a bot while the server may still be at its last one', () => {
+    test('its client was killed, or stopped by its supervisor, during a login of its own', async () => {
+        const f = files();
+        expect(mayLogInQuickly(f, 'hrb', 1_000)).toBe(true);
+        expect(await nextLogin(f, 'hrb', 4_000)).toBe(1_000 + HANDLED_MS);
+        const got = files();
+        mayLogInQuickly(got, 'hrb', 1_000);
+        wasAnswered(got, 'hrb');
+        expect(await nextLogin(got, 'hrb', 4_000)).toBe(4_000);
+        expect(await nextLogin(f, 'other', 4_000)).toBe(4_000);
+    });
+
+    test('its supervisor was killed during the start of a client', async () => {
+        const f = files();
+        await killedInStart('hrb', f);
+        // the new one has stopped that client just now
+        expect(await nextLogin(f, 'hrb', 5_000)).toBe(5_000 + HANDLED_MS);
+        const got = files();
+        await killedInStart('hrb', got);
+        clientTurn('far.example', 'hrb', got, () => 3_000);
+        expect(await nextLogin(got, 'hrb', 5_000)).toBe(5_000);
+    });
+
+    test('a start was given up or cut off without an answer, or the world gave up on the login server', async () => {
+        for (const code of [null, 8]) {
+            const f = files();
+            expect(await bot('hrb', f, refusing(code)).logIn()).toMatchObject({ code });
+            expect(await nextLogin(f, 'hrb', 5_000)).toBe(HANDLED_MS);
+        }
+        for (const start of [
+            refusing(5).start,
+            async () => {
+                throw new Error('the server is down');
+            },
+        ]) {
+            const f = files();
+            expect(await bot('hrb', f, { start }).logIn()).not.toBeNull();
+            expect(await nextLogin(f, 'hrb', 5_000)).toBe(5_000);
+        }
+    });
+
+    test('its line was cut during a login of its own: the client waits too, an UberBot as well', () => {
+        for (const name of ['hrb', 'UberBot1']) {
+            const f = files();
+            const turn = clientTurn('far.example', name, f, () => now);
+            let now = 1_000;
+            expect(turn.mayLogIn()).toBe(true);
+            now = 1_000 + HANDLED_MS - 1;
+            expect([turn.mayKnock(), turn.mayLogIn()]).toEqual(['open', 'open']);
+            now++;
+            expect([turn.mayKnock(), turn.mayLogIn()]).toEqual([true, true]);
+            turn.answered();
+            now += 21_000;
+            expect(turn.mayLogIn()).toBe(true);
+        }
+    });
+
+    test('a refusal that comes meanwhile keeps it out', async () => {
+        const f = files();
+        mayLogInQuickly(f, 'hrb', 1_000);
+        const b = bot(
+            'hrb',
+            f,
+            { sleep: async ms => void ((b.seen.now += ms), quickRefused(f, 'UberBot1', 9, 2_000)) },
+            4_000,
+        );
+        expect(await b.logIn()).toMatchObject({ code: 9 });
+        expect(b.seen.starts).toEqual([]);
+    });
+});
+
 /** What run-host has in alarm.json after these lines of the log. */
 const lookAt = (lines: readonly string[]) =>
     look(
@@ -569,7 +654,12 @@ async function play(names: string[], cuts: number[], f = files(), refuse?: numbe
     return { went, knocks };
 }
 
-const ask = (f: LoginFiles, name: string, ms: number) => mayLogInQuickly(f, name, LATE + ms);
+/** Whether `name` may log in; a login that may is answered. */
+const ask = (f: LoginFiles, name: string, ms: number) => {
+    const may = mayLogInQuickly(f, name, LATE + ms);
+    if (may === true) wasAnswered(f, name);
+    return may;
+};
 const withMain = () => {
     const f = files();
     goFirst(f, 'main');
