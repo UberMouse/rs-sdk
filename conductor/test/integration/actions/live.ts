@@ -8,7 +8,7 @@ import { type WalkOptions, type WalkResult, walkTo } from '../../../actions/walk
 import { LiveDriver } from '../../../core/drivers/live';
 import { type Guard, interpret } from '../../../core/interpret';
 import type { Op } from '../../../core/op';
-import { TICK_STALL_MS } from '../../../lib/engine';
+import { TICK_STALL_MS } from '../../../lib/engine/watch';
 import type { GuardRun, TaskGuard } from '../../../lib/interrupts';
 import type { Sinks } from '../../../lib/task';
 

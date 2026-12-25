@@ -1,4 +1,4 @@
-// What keeps the bot alive while the engine waits out a fight a `done` run ended in (engine.ts `settle`): the protection
+// What keeps the bot alive while the engine waits out a fight a `done` run ended in (engine/finish.ts `settle`): the protection
 // prayer against what hits it, flicked so that it takes no points (lib/prayer-flick.ts), and the end of the wait when
 // there is nothing left to protect it with.
 import type { BotWorldState } from '../../sdk/types';
@@ -6,7 +6,7 @@ import type { ActionContext } from '../actions/context';
 import { prayerActive, prayerIndex, PRAYERS, setPrayer } from '../actions/prayer';
 import { log, type Op, send, ticks } from '../core/op';
 import { npcMaxHit } from './combat-data';
-import { PRAYER_LAND_TICKS, protectionAgainst, threats } from './epilogue';
+import { PRAYER_LAND_TICKS, protectionAgainst, threats } from './epilogue/styles';
 import { findFood, isAttacked, lowForAttackers, type TaskGuard } from './interrupts';
 import { wayPrayerAt } from './way';
 import { fightTarget, FLICK_PRAYERS, flickInFlight, prayerFlickGuard } from './prayer-flick';

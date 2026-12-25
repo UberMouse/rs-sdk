@@ -1,4 +1,4 @@
-import { TICK_STALL_MS } from '../../lib/engine';
+import { TICK_STALL_MS } from '../../lib/engine/watch';
 import { describe, expect, test } from 'bun:test';
 import { RESTOCK_CODE, RESTOCK_MAX_MS, RESTOCK_MIN_MS } from '../../lib/restock';
 import { DEATHS_CODE, FAILED_IN_A_ROW_CODE, STATUS_IN_DOUBT_CODE } from '../../lib/route-result';

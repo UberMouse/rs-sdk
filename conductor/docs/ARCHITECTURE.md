@@ -42,7 +42,9 @@ branches on its `code` (declared in the task's `outcomes`), never on the reason 
 | Concept                                           | Where                                                                                                    |
 | ------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
 | Task contract (`defineTask`, `TaskResult`)        | `conductor/lib/task.ts`                                                                                  |
-| Engine: step selection, guards, stops, watchdog   | `conductor/lib/engine.ts`, `conductor/lib/interrupts.ts`                                                 |
+| Engine: the loop over a task's steps | `conductor/lib/engine.ts`; `conductor/lib/engine/`: `run.ts` (what a run shares), `start.ts` (what refuses it), `guards.ts`, `watch.ts` (stops, watchdog), `finish.ts` (every end becomes the result there) |
+| Guards: death, low HP, attackers                  | `conductor/lib/interrupts.ts`                                                                            |
+| Keeping the bot alive after a run | `conductor/lib/epilogue.ts`; what it tries, in order: `MOVES` in `conductor/lib/epilogue/keep-alive.ts` |
 | Task catalog (what `--list` prints)               | `conductor/lib/catalog.ts`, tasks in `conductor/tasks/` (reference: `woodcutting.ts`)                    |
 | Ops (what a step composes)                        | `conductor/actions/`, walking in `conductor/actions/walk.ts` and `conductor/actions/walk/`               |
 | Op commands, interpreter, drivers                 | `conductor/core/op.ts`, `conductor/core/interpret.ts`, `conductor/core/drivers/`                         |
@@ -52,6 +54,7 @@ branches on its `code` (declared in the task's `outcomes`), never on the reason 
 | Plan builders and helpers                         | `conductor/plans/lib/`                                                                                   |
 | Quest ids and tab progress                        | `conductor/lib/quests.ts`                                                                                |
 | Routes                                            | `conductor/lib/route.ts`, `conductor/routes/`                                                            |
+| What runs a route | `conductor/lib/route-run.ts` (all of it), `route-leg.ts` (one leg), `route-go-on.ts` and `route-choice.ts` (`--go-on`: which is next), `route-record.ts` (rows and RESULT) |
 | Slayer                                            | `conductor/lib/slayer.ts`, `conductor/lib/slayer/`                                                       |
 | Named places (banks, furnaces, ...)               | `conductor/lib/places.ts`, [`plans.md`](plans.md) (Places by name)                                              |
 | World index the tasks read                        | `wiki/world/`, [`world-index.md`](world-index.md)                                                        |

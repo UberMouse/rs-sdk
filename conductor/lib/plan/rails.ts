@@ -2,7 +2,7 @@
 // nowhere, and says so as a PlanEnd; runPlan asks them after every phase run, in the order they are declared here.
 import type { BotWorldState } from '../../../sdk/types';
 import { XP_RATE } from '../../../wiki/world/model/server';
-import { PREFLIGHT_REASON } from '../engine';
+import { PREFLIGHT_REASON } from '../engine/end';
 import { isAttacked } from '../interrupts';
 import { NOTHING_REACHED } from '../../tasks/combat/params';
 import { LOST_GIVE_UP_TICKS, OTHERS_THERE } from '../lost';

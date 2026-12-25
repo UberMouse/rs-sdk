@@ -3,7 +3,7 @@ import type { BotWorldState } from '../../../../sdk/types';
 import { brewPotion, cleanHerb } from '../../../actions/herblore';
 import { LiveDriver } from '../../../core/drivers/live';
 import { interpret } from '../../../core/interpret';
-import { TICK_STALL_MS } from '../../../lib/engine';
+import { TICK_STALL_MS } from '../../../lib/engine/watch';
 import { countItemId } from '../../../lib/util';
 import { itestTimeout, withFixtureBot } from '../harness';
 import { runLive, SINKS } from './live';

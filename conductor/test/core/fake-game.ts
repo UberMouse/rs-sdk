@@ -7,7 +7,8 @@ import type { ActionResult, BotWorldState, ConnectionState, NearbyLoc } from '..
 import { LiveDriver } from '../../core/drivers/live';
 import { parseRecording, Recorder, type Recording, type RecordingOut } from '../../core/drivers/recording';
 import { scan, send, sendAll, ticks, wait } from '../../core/op';
-import { executeTask, type ExecuteOptions } from '../../lib/engine';
+import { executeTask } from '../../lib/engine';
+import type { ExecuteOptions } from '../../lib/engine/run';
 import type { StopCondition } from '../../lib/stop';
 import { defineTask, type Sinks, type TaskResult } from '../../lib/task';
 import { countItems, findSkill } from '../../lib/util';

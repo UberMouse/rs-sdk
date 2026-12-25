@@ -2,7 +2,7 @@
 // so a plan that counts its pack would choose by goods that are not there (actions/decline-trade.ts).
 import { tradeClosed } from '../../actions/decline-trade';
 import waitTask from '../../tasks/wait';
-import { OLD_TRADE_CODE } from '../engine';
+import { OLD_TRADE_CODE } from '../engine/end';
 import { phase } from '../plan';
 import { inventoryCounts } from '../run-ledger';
 import { endApart, runPhase } from './phase-run';

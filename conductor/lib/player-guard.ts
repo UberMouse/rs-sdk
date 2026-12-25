@@ -25,7 +25,7 @@ import { OBSTACLE_FELL } from '../actions/obstacle';
 import { castWhenFree, LAW_RUNE, type TeleportResult, TELEPORTS } from '../actions/teleport';
 import { walkTo } from '../actions/walk';
 import { log, type Op, send, ticks, wait } from '../core/op';
-import { escapeSpell } from './epilogue';
+import { escapeSpell } from './epilogue/teleport-out';
 import { sureHeal } from './food';
 import { facingPlayer, findFood, foodCount, isFood, type GuardRun, recentlyHit, type TaskGuard } from './interrupts';
 import { chebyshev, countItems } from './util';

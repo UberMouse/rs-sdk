@@ -3,7 +3,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { BotWorldState } from '../../../sdk/types';
 import { PRAYERS, prayerIndex } from '../../actions/prayer';
-import { protectionAgainst } from '../../lib/epilogue';
+import { protectionAgainst } from '../../lib/epilogue/styles';
 import { definePlan, phase } from '../../lib/plan';
 import { ESCAPE_PHASE } from '../../lib/plan/escape';
 import { PROTECTION_OFF_PHASE } from '../../lib/plan/own-prayers';

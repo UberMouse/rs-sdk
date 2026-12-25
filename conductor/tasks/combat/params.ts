@@ -16,7 +16,7 @@ import { WALK_MAX_TICKS } from '../../actions/walk';
 import { type AreaWatch } from '../../lib/area-watch';
 import { WILDERNESS_MAX_WORK_LEVEL, WILDERNESS_MIN_FOOD } from '../../lib/wilderness';
 import { AreaSchema, inArea, WALK_TO_AREA_SILENT_TICKS } from '../../lib/area';
-import { HOLD_HP_FLOOR_FRACTION, HOLD_HP_FLOOR_MIN } from '../../lib/engine';
+import { HOLD_HP_FLOOR_FRACTION, HOLD_HP_FLOOR_MIN } from '../../lib/engine/run';
 import { LOW_HP_MAX_FRACTION, lowHpFraction } from '../../lib/threat';
 import { COMBAT_SPELL_NAMES } from '../../lib/spells';
 import type { Step, TaskContext } from '../../lib/task';

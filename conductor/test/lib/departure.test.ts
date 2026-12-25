@@ -9,15 +9,14 @@ import { TimelineDriver, type TimelineOptions } from '../../core/drivers/timelin
 import {
     epilogueSummary,
     type Leave,
-    LOGOUT_COMBAT_TICKS,
-    LOGOUT_COMPONENT,
-    MAX_FLEE_LEGS,
     needsEpilogue,
     runEpilogue,
-    safeSpotTracker,
     SIGNAL_EPILOGUE_TICKS,
     EPILOGUE_TICKS,
 } from '../../lib/epilogue';
+import { LOGOUT_COMBAT_TICKS, LOGOUT_COMPONENT } from '../../lib/epilogue/logout';
+import { MAX_FLEE_LEGS } from '../../lib/epilogue/keep-alive';
+import { safeSpotTracker } from '../../lib/epilogue/safe-spot';
 import {
     ATTACK_MEMORY_TILES,
     attackWatch,
