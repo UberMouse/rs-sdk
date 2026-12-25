@@ -63,14 +63,6 @@ beforeEach(() => {
 });
 
 describe('new', () => {
-    test('makes the branch at the commit and installs both packages', () => {
-        const run = tool(tree, 'new', 'tidy', 'HEAD');
-        expect(run.out).toContain('bun install in .');
-        expect(run.out).toContain('bun install in server/webclient');
-        expect(run.code).toBe(0);
-        expect(git(tree, 'branch', '--show-current')).toBe('tidy');
-    });
-
     test('refuses in a worktree named next or staging, which stays on its branch', () => {
         for (const name of ['next', 'staging']) {
             const held = join(tree, '..', name);

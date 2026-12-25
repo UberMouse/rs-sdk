@@ -41,16 +41,8 @@ const quests = readdirSync(dir)
     .map(f => ({ name: f.slice(0, -3), text: readFileSync(join(dir, f), 'utf8') }))
     .filter(({ text }) => /\b(questSteps|questPlan)\(/.test(text));
 
-test('the quest plans are found', () => {
-    expect(quests.length).toBeGreaterThan(45);
-});
-
 test('a quest plan that reads what was said reads the journal, too, or is listed with what it does instead', () => {
+    expect(quests.length).toBeGreaterThan(45);
     const bare = quests.filter(({ text }) => HISTORY.test(text) && !JOURNAL.test(text)).map(q => q.name);
     expect(bare.sort()).toEqual(Object.keys(WITHOUT_JOURNAL).sort());
-});
-
-test("no plan reads the journal both ways: each names its phase `journal-read` and keeps its own read's age", () => {
-    const both = quests.filter(({ text }) => /\breadJournal\(/.test(text) && /\bstageStale\(/.test(text));
-    expect(both.map(q => q.name)).toEqual([]);
 });

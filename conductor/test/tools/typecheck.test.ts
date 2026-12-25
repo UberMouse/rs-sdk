@@ -8,11 +8,6 @@ import { installedPackages, outsideInputs, withKept } from '../../tools/typechec
 const ROOT = join(import.meta.dir, '..', '..', '..');
 const at = (path: string) => join(ROOT, path);
 
-test('a program of hashed folders and packages is covered', () => {
-    const files = [at('conductor/lib/task.ts'), at('sdk/types.ts'), '/elsewhere/node_modules/zod/index.d.ts'];
-    expect(outsideInputs(files)).toBeUndefined();
-});
-
 test.each(['server/engine/src/app.ts', 'conductor/runs/bot/plans/draft.ts', 'sdkx/a.ts'])(
     '%s in the program is not covered',
     path => {

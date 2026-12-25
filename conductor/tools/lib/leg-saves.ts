@@ -45,13 +45,6 @@ export function savesLabelled(dir: string, label: string): string[] {
         .sort();
 }
 
-/** The newest `before-<leg>` save of a bot as an absolute path, or null when it has none. */
-export function latestBeforeSave(bot: string, leg: string, root: string = REPO_ROOT): string | null {
-    const dir = botSavesDir(bot, root);
-    const newest = savesLabelled(dir, beforeLabel(leg)).at(-1);
-    return newest ? join(dir, newest) : null;
-}
-
 /** Removes every save of the label but the newest, `keep` (a file name) included. Returns the names removed. */
 export function pruneOlder(dir: string, label: string, keep: string): string[] {
     const gone: string[] = [];

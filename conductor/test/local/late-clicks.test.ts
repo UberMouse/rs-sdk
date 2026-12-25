@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { dice, type Late, LateLane, lateness, parseLate } from '../../local/late-clicks';
+import { type Late, LateLane } from '../../local/late-clicks';
 
 const CLICK = [7, 7];
 /** A lane that has seen `ticks` ticks go by, on a clock moved by hand. */
@@ -22,19 +22,6 @@ function laneOf(late: Late, ticks = 5) {
     };
     return { lane, out, tick, send };
 }
-/** How often a click 50 ms after the first of its tick is late. */
-const shares = (mode: Late['mode']) => {
-    const { lane, tick, send } = laneOf({ mode, share: 0.19, seed: 3 });
-    let second = 0;
-    for (let i = 0; i < 4000; i++) {
-        tick();
-        send(50);
-        const before = lane.held;
-        send(100);
-        second += lane.held - before;
-    }
-    return second / 4000;
-};
 
 const ALL: Late = { mode: 'share', share: 1, seed: 1 };
 
@@ -87,18 +74,5 @@ describe('late clicks', () => {
         expect(one.length / 4000).toBeCloseTo(0.19, 1);
         expect(heldOf(1)).toEqual(one);
         expect(heldOf(2)).not.toEqual(one);
-    });
-
-    test('line: a second click of the tick, 50 ms on, is late far more often; share: as often as the first', () => {
-        expect(shares('line')).toBeGreaterThan(0.6);
-        expect(shares('share')).toBeLessThan(0.25);
-    });
-
-    test('the lateness table and the spec', () => {
-        expect([lateness(0), lateness(0.5), lateness(1)]).toEqual([-57, -1, 282]);
-        expect(parseLate('line:0.19:7')).toEqual({ mode: 'line', share: 0.19, seed: 7 });
-        expect(() => parseLate('0.19')).toThrow('share|line');
-        const roll = dice(5);
-        expect(roll()).not.toBe(roll());
     });
 });

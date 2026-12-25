@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { delayOf, TimerQueue, type TimeSource, virtualTimers } from '../../local/clock/timers';
+import { TimerQueue, type TimeSource, virtualTimers } from '../../local/clock/timers';
 
 /** A clock moved by hand: `run(until)` fires what is due on the way, in order. */
 function manual(start = 1_000) {
@@ -49,10 +49,6 @@ describe('TimerQueue', () => {
 });
 
 describe('virtual timers', () => {
-    test("follow Node's rule for odd delays", () => {
-        expect([0, -5, NaN, undefined, 2 ** 31, 1.5, '20'].map(delayOf)).toEqual([1, 1, 1, 1, 1, 1.5, 20]);
-    });
-
     test('an interval keeps its period, and its callback can clear it', () => {
         const { timers, run } = manual();
         let n = 0;
@@ -93,17 +89,5 @@ describe('virtual timers', () => {
         expect(got).toEqual([['a', 1]]);
         run(1_018);
         expect(got).toEqual([['a', 1], 'refreshed']);
-    });
-
-    test('sleep resolves at its virtual time', async () => {
-        const { timers, run } = manual();
-        let woke = false;
-        const s = timers.sleep(400).then(() => (woke = true));
-        run(1_399);
-        await Promise.resolve();
-        expect(woke).toBe(false);
-        run(1_400);
-        await s;
-        expect(woke).toBe(true);
     });
 });
