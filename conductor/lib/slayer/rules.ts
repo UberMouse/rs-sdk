@@ -586,6 +586,8 @@ const castOut = (v: PlanView): (typeof CAST_OUTS)[number] | undefined => {
 /** The pack and level cast that teleport now (a worn staff stands in for its rune). */
 const castable = (v: PlanView, name: keyof typeof TELEPORTS) =>
     v.level('Magic') >= TELEPORTS[name].level && missingSpellRunes(v.state, TELEPORTS[name]).length === 0;
+/** The pack and level cast one of the teleports a spot is left by. Ardougne's does not count: its scroll cannot be seen. */
+const castsAway = (v: PlanView) => LEAVE_TELEPORTS.some(t => t.quest === undefined && castable(v, t.name));
 /** The barrier was tried without a pass since and Drezel has not been talked to this run: his barrier talk (stage 60 -> 61) is due. */
 const drezelDue = (v: PlanView) => v.runs(DREZEL_PHASE) === 0 && v.runs(BARRIER_PHASE) > exits(v);
 
@@ -707,9 +709,9 @@ const loadShort = (s: SlayerSpot, v: PlanView) =>
 const baseFood = (s: SlayerSpot, v: PlanView) => {
     if (s.swarm) return swarmFood(s, v);
     if (s.key === 'hill giants' && v.combatLevel < 56) return HUNTED_MIN_FOOD;
-    // A `toll` spot keeps its whole reserve: the way out is eaten for.
+    // A `toll` spot keeps its whole reserve for the walk out, which a bot that can teleport does not make.
     return fightFood(s.food.min, {
-        reserve: s.quest !== undefined || s.toll !== undefined,
+        reserve: s.quest !== undefined || (s.toll !== undefined && !castsAway(v)),
         flicked: flickReady(s.attack, v),
     });
 };

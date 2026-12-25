@@ -72,8 +72,9 @@ export const KIND_YIELD: Readonly<Record<string, KindYield>> = {
     // (combat 124, 3 to 6 other players about, public server 2026-12-24). Those five left at 14 fish made 236 a kill; leaving at 7, a
     // trip is good for 5 kills (computed). With no trips at all a long task would still be slow.
     'aberrant specters': { xp: 900, ticks: 158, overhead: 360 },
-    // Whole tasks ran 10.4-12.0 xp/tick (2026-12-22).
-    trolls: { xp: 900, ticks: 75, overhead: 800, prayer: 243, loot: 5 },
+    // Three whole tasks of 70, 57 to 61 a kill with the walks in, leaving at 5 fish (c5slay, 2026-12-25; 64 to 68 leaving at 10), and four or
+    // five restocks. The Prayer is what those and the three before gave a kill.
+    trolls: { xp: 900, ticks: 59, overhead: 320, prayer: 179, loot: 5 },
     // Turael's own, never rerolled: the row is what a crowd at the zoo is measured against.
     monkeys: { xp: 60, ticks: 20.5, overhead: 0 },
     // Modelled (125 ticks: 122 HP at defence 112, Dragonfire shield on), Dragon bones each.

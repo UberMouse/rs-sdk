@@ -182,6 +182,10 @@ describe('a Slayer task', () => {
         // a dangerous way still to walk
         expect(await floor(withWay('ahead'))).toBe('—');
         expect(await floor(withWay('past'))).toBe('under 4');
+        // a reserve for the walk out is kept unless the bot can teleport instead
+        const kept = { ...said, spots: said.spots.map(sp => ({ ...sp, reserve: true, food: 10 })) };
+        expect(await floor(kept)).toBe('under 10');
+        expect(await floor({ ...kept, spots: kept.spots.map(sp => ({ ...sp, toll: true as const })) })).toBe('—');
         // hale, with the points for the way's prayer and with too few: then it hangs on the shield worn
         const open = readFileSync(newestPlan(dir), 'utf8')
             .trim()

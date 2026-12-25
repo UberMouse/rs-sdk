@@ -770,7 +770,7 @@ describe('a task other players hold', () => {
                 tasks[p.name] ? { ...p, task: tasks[p.name]!, params: {} } : { ...p, when: () => false },
             );
             const gem = planPhase(waitTask, { ticks: 1 }, { name: 'gem', when: v => v.slayer === undefined });
-            const start = ['Attack', 'Strength', 'Defence', 'Hitpoints', 'Slayer', 'Prayer']
+            const start = ['Attack', 'Strength', 'Defence', 'Hitpoints', 'Slayer', 'Prayer', 'Magic']
                 .reduce((w, name) => w.skill(name, 99), world())
                 .inv('Lobster', 24, { id: 379 })
                 .inv('Dusty key', 1, { id: 1590 })
@@ -3001,8 +3001,7 @@ function mapSpawns(square: string, namePrefix: string): { x: number; z: number; 
         .map(m => ({ floor: Number(m[1]), x: mx * 64 + Number(m[2]), z: mz * 64 + Number(m[3]) }));
 }
 
-// Fought when the reroll of it was missed (or few kills are left): a whole task is otherwise rerolled (lib/slayer/yield.ts).
-const TROLL_TRIP = { task: 'Trolls', combat: 126, fish: 20, bankFish: 40, counts: { 'reroll-missed:trolls': 1 } };
+const TROLL_TRIP = { task: 'Trolls', combat: 126, fish: 20, bankFish: 40 };
 const TROLL_BANK = [2809, 3441] as [number, number];
 const TROLL_POCKET = [2872, 3584] as [number, number];
 const TROLL_CROSSING = [2860, 3604] as [number, number];
@@ -3019,7 +3018,7 @@ const besideTroll = (attacking: boolean, o: Parameters<typeof view>[0]) => {
 
 /** On a trolls trip with fish and HP enough, with these counts. */
 const trollTrip = (at: [number, number], counts: Record<string, number>, o: object = {}) =>
-    view({ ...TROLL_TRIP, at, hp: [95, 99], ...o, counts: { ...TROLL_TRIP.counts, ...counts } });
+    view({ ...TROLL_TRIP, at, hp: [95, 99], ...o, counts });
 
 describe("Death Plateau: the trolls keep out of the Thrower Trolls' range", () => {
     const trolls = spotOfKey('trolls');
@@ -3067,11 +3066,12 @@ describe("Death Plateau: the trolls keep out of the Thrower Trolls' range", () =
         expect(flee.atStop!(view({ ...TROLL_TRIP, at: TROLL_BANK }))).toBe(false);
     });
 
-    test('a short trolls task is not worth the way in; the last kills at the spot are fought', () => {
-        const at = { task: 'Trolls', combat: 126, fish: 20, bankFish: 40, at: TROLL_BANK };
-        expect(chosen(chaeldar, view({ ...at, kills: 20 }))).toBe('reroll');
-        // Never thrown away once the bot stands among them.
-        expect(chosen(chaeldar, view({ ...at, at: [2872, 3584], kills: 20 }))).not.toBe('reroll');
+    test('a trolls task is fought whatever its length, with the bones or with Prayer done', () => {
+        for (const kills of [55, 70, 85])
+            for (const level of [80, 99]) {
+                const o = { task: 'Trolls', combat: 126, fish: 20, bankFish: 40, at: TROLL_BANK, kills };
+                expect(chosen(chaeldar, view({ ...o, prayer: { points: level, level } }))).toBe('fight-sparse');
+            }
     });
 
     test('a trolls task is fought from the Catherby restock, and rerolled under the combat floor', () => {
@@ -3133,6 +3133,32 @@ describe("Death Plateau: the trolls keep out of the Thrower Trolls' range", () =
         expect(paramsOf(chaeldar, fight)).toMatchObject({ flick: 'Protect from Missiles' });
         const short = view({ ...TROLL_TRIP, at: TROLL_POCKET, fish: 9, prayer, hp: [90, 99] });
         expect(pickPhase(chaeldar, short)?.name).not.toBe('fight-sparse');
+    });
+
+    // Three fish a trip were eaten and ten carried back, 8 or 9 trips a task of 70 (c5slay, 2026-12-25): no such walk is made any more.
+    test('a bot that can teleport out keeps no fish for that walk: it fights down to five', () => {
+        const CAMELOT = [
+            ['Law rune', 9],
+            ['Air rune', 99],
+        ] as [string, number][];
+        const spent = (o: Partial<Opts>) => {
+            const v = view({
+                ...TROLL_TRIP,
+                at: TROLL_POCKET,
+                hp: [55, 99],
+                prayer: { points: 40 },
+                pack: CAMELOT,
+                ...o,
+            });
+            return pickPhase(chaeldar, v)?.name !== 'fight-sparse';
+        };
+        expect(spent({ fish: 5 })).toBe(false);
+        expect(spent({ fish: 4 })).toBe(true);
+        // Without the runes, or the level for any teleport, it walks.
+        for (const o of [{ pack: [] }, { levels: { Magic: 24 } }]) {
+            expect(spent({ fish: 10, ...o })).toBe(false);
+            expect(spent({ fish: 9, ...o })).toBe(true);
+        }
     });
 
     // tasks/combat/outside.ts ends so after two trips in a row out for a Thrower that gained nothing.
@@ -4341,7 +4367,7 @@ const playScript = async ({ task, kind, fights, swaps = [], swapTicks = 2, walk 
             : { ...p, when: () => false };
     });
     const gem = planPhase(waitTask, { ticks: 1 }, { name: 'gem', when: v => v.slayer === undefined });
-    const start = ['Attack', 'Strength', 'Defence', 'Hitpoints', 'Slayer', 'Prayer']
+    const start = ['Attack', 'Strength', 'Defence', 'Hitpoints', 'Slayer', 'Prayer', 'Magic']
         .reduce((w, name) => w.skill(name, 99), world())
         .inv('Lobster', 24, { id: 379 });
     const timeline = start.series(NO_GAIN_TICKS + NO_GAIN_AGAIN_TICKS + 200, (w, i) => {
@@ -4498,18 +4524,10 @@ describe('the slow-task skip (lib/slayer/yield.ts)', () => {
         expect(v.rate).toBeCloseTo(3.96, 1);
         expect(v.floor).toBeCloseTo(12.5, 1);
         const slow = ['rockslugs', 'aberrant specters'];
-        // On the line: which side depends on the length.
-        const close = ['trolls'];
         for (const kills of [55, 70, 85]) {
             for (const kind of slow) expect(skipVerdict(kind, kills)!.skip, `${kind} ${kills}`).toBe(true);
-            for (const kind of Object.keys(KIND_YIELD).filter(
-                k => !slow.includes(k) && !close.includes(k) && !TURAEL_KINDS.includes(k),
-            ))
+            for (const kind of Object.keys(KIND_YIELD).filter(k => !slow.includes(k) && !TURAEL_KINDS.includes(k)))
                 expect(skipVerdict(kind, kills)!.skip, `${kind} ${kills}`).toBe(false);
-            for (const kind of close) {
-                const c = skipVerdict(kind, kills)!;
-                expect(Math.abs(c.rate - c.floor), `${kind} ${kills}`).toBeLessThan(1);
-            }
         }
         expect(skipVerdict('turoth', 70)).toBeUndefined();
         expect(skipVerdict('rockslugs', 0)).toBeUndefined();
@@ -4537,9 +4555,9 @@ describe('the slow-task skip (lib/slayer/yield.ts)', () => {
             expect(chosen(chaeldar, view({ ...babies, prayer: { points: level, level } }))).not.toBe('reroll');
     });
 
-    test('the way in is not charged again to a bot at the spot: the last trolls are killed', () => {
-        expect(skipVerdict('trolls', 20)!.skip).toBe(true);
-        expect(skipVerdict('trolls', 20, { atSpot: true })!.skip).toBe(false);
+    test('the way in is not charged again to a bot at the spot: the last kills are made', () => {
+        expect(skipVerdict('bronze dragons', 10, { prayerDone: true })!.skip).toBe(true);
+        expect(skipVerdict('bronze dragons', 10, { prayerDone: true, atSpot: true })!.skip).toBe(false);
         expect(skipVerdict('hellhounds', 70, { atSpot: true })!.ticks).toBe(70 * KIND_YIELD.hellhounds!.ticks);
     });
 
@@ -4913,9 +4931,20 @@ describe('the slow-task skip (lib/slayer/yield.ts)', () => {
     });
 
     describe('the bound is of a kind handed back, not of a kind drawn again', () => {
-        const TROLLS: Opts = { task: 'Trolls', kills: 75, combat: 126, fish: 24, bankFish: 40, at: [2809, 3441] };
-        const BATS: Opts = { ...TROLLS, task: 'Bats', kills: 30 };
-        const HANDED_BACK = { 'skipped:trolls': 2 };
+        const SALT: [string, number][] = [[BAG_OF_SALT.item, 80]];
+        // At the door of their dungeon: from farther a walk comes first.
+        const SLUGS: Opts = {
+            task: 'Rockslugs',
+            kills: 75,
+            combat: 126,
+            slayer: 80,
+            fish: 24,
+            bankFish: 40,
+            pack: SALT,
+            at: [2797, 3615],
+        };
+        const BATS: Opts = { ...SLUGS, task: 'Bats', kills: 30 };
+        const HANDED_BACK = { 'skipped:rockslugs': 2 };
 
         /** A plan run's memory as the runner keeps it: a run is added before its phase is asked what it counts. */
         const planRun = (from: Record<string, number> = {}) => {
@@ -4932,78 +4961,78 @@ describe('the slow-task skip (lib/slayer/yield.ts)', () => {
                 reroll: (o: Opts) => run('reroll', o),
                 /** The task is fought to its end, in two runs, and the master gives the next one. */
                 done: (o: Opts) => {
-                    run('fight-sparse', o);
-                    run('fight-sparse', o);
+                    run('fight', o);
+                    run('fight', o);
                     run('slayer-assign', { ...o, task: null });
                 },
                 run,
             };
         };
 
-        test('trolls drawn four times in one run are rerolled each time', () => {
+        test('rockslugs drawn four times in one run are rerolled each time', () => {
             const plan = planRun();
             for (const draw of [1, 2, 3, 4]) {
-                expect(plan.next(TROLLS), `draw ${draw}`).toBe('reroll');
-                plan.reroll(TROLLS);
+                expect(plan.next(SLUGS), `draw ${draw}`).toBe('reroll');
+                plan.reroll(SLUGS);
                 plan.done(BATS);
             }
         });
 
-        test('trolls handed back again and again are fought after two rerolls, and so is the next draw of them', () => {
+        test('rockslugs handed back again and again are fought after two rerolls, and so is the next draw of them', () => {
             const plan = planRun();
             for (const again of [1, 2]) {
-                expect(plan.next(TROLLS), `reroll ${again}`).toBe('reroll');
-                plan.reroll(TROLLS);
+                expect(plan.next(SLUGS), `reroll ${again}`).toBe('reroll');
+                plan.reroll(SLUGS);
             }
-            expect(plan.next(TROLLS)).toBe('fight-sparse');
-            // Trolls done is no task of another kind.
-            plan.done(TROLLS);
-            expect(plan.next(TROLLS)).toBe('fight-sparse');
-            plan.done(TROLLS);
+            expect(plan.next(SLUGS)).toBe('fight');
+            // Rockslugs done are no task of another kind.
+            plan.done(SLUGS);
+            expect(plan.next(SLUGS)).toBe('fight');
+            plan.done(SLUGS);
             plan.done(BATS);
-            expect(plan.next(TROLLS)).toBe('reroll');
+            expect(plan.next(SLUGS)).toBe('reroll');
         });
 
         test('two rerolls are taken back whole, and the next hand-back is bounded at two again', () => {
             const plan = planRun(HANDED_BACK);
             plan.done(BATS);
-            plan.reroll(TROLLS);
-            expect(plan.next(TROLLS)).toBe('reroll');
-            plan.reroll(TROLLS);
-            expect(plan.next(TROLLS)).toBe('fight-sparse');
+            plan.reroll(SLUGS);
+            expect(plan.next(SLUGS)).toBe('reroll');
+            plan.reroll(SLUGS);
+            expect(plan.next(SLUGS)).toBe('fight');
         });
 
         test('another kind fought but not done takes nothing back', () => {
             const plan = planRun(HANDED_BACK);
-            plan.run('fight-sparse', BATS);
-            expect(plan.next(TROLLS)).toBe('fight-sparse');
+            plan.run('fight', BATS);
+            expect(plan.next(SLUGS)).toBe('fight');
             // The master was asked and gave none.
             plan.run('slayer-assign', { ...BATS, task: null }, ended('failed'));
-            expect(plan.next(TROLLS)).toBe('fight-sparse');
-            // Given back for a troll task before it was done: the next task from the master ends the trolls.
+            expect(plan.next(SLUGS)).toBe('fight');
+            // Given back for a rockslug task before it was done: the next task from the master ends the rockslugs.
             plan.reroll(BATS);
-            plan.done(TROLLS);
-            expect(plan.next(TROLLS)).toBe('fight-sparse');
+            plan.done(SLUGS);
+            expect(plan.next(SLUGS)).toBe('fight');
         });
 
         test.each([
             ['losing-fight', 2],
             ['nothing-reached', 1],
         ])(
-            'however many trolls were skipped, they are given up after the same number of fights ended %s: %i',
+            'however many rockslugs were skipped, they are given up after the same number of fights ended %s: %i',
             (code, limit) => {
                 const plan = planRun();
                 for (let draw = 0; draw < 4; draw++) {
-                    plan.reroll(TROLLS);
+                    plan.reroll(SLUGS);
                     plan.done(BATS);
                 }
                 // A failed reroll ends the skips of the kind: from here on it is fought.
-                plan.run('reroll', TROLLS, ended('failed'));
+                plan.run('reroll', SLUGS, ended('failed'));
                 for (let fight = 0; fight < limit; fight++) {
-                    expect(plan.rerollDue(TROLLS), `after ${fight}`).toBe(false);
-                    plan.run('fight-sparse', TROLLS, result(code));
+                    expect(plan.rerollDue(SLUGS), `after ${fight}`).toBe(false);
+                    plan.run('fight', SLUGS, result(code));
                 }
-                expect(plan.rerollDue(TROLLS)).toBe(true);
+                expect(plan.rerollDue(SLUGS)).toBe(true);
             },
         );
 
