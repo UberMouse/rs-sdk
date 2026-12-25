@@ -53,6 +53,9 @@ const ranDog = (): PlanView['last'] => ({
     reason: 'fight',
 });
 
+/** What comes behind a fight, with the journal as it was before it. */
+const unread = (w: World) => picks(viewOf(w, ranDog(), says('an annoying dog below'), ['dog']));
+
 describe('priest-in-peril: the dog', () => {
     test('with nothing heard the door is knocked at, from anywhere, before any fight', () => {
         expect(picks(viewOf(early(DOOR)))).toBe('knock');
@@ -66,13 +69,18 @@ describe('priest-in-peril: the dog', () => {
         expect(planParams(plan).phases[i]?.params).toMatchObject({ kills: 1 });
     });
 
-    test('after the fight the journal says whose kill it was, under a last blow and behind a box too', () => {
-        const w = early(DOG_ROOM).recentDialog(AGREED).inv('Swordfish', 5, { id: 373 });
-        const hit = w.player({ at: DOG_ROOM, inCombat: true, lastDamageTick: w.build().tick });
-        expect(picks(viewOf(hit, ranDog(), says('an annoying dog below'), ['dog']))).toBe('journal-dog');
-        const box = hit.dialog({ text: 'Congratulations, you just advanced a Strength level!' });
-        expect(picks(viewOf(box, ranDog(), says('an annoying dog below'), ['dog']))).toBe('dog-box');
-    });
+    test.each([0, 1])(
+        'under the last blow, %p Bucket held, the journal says whose kill it was, a box answered first',
+        n => {
+            const fed = early(DOG_ROOM).recentDialog(AGREED).inv('Swordfish', 5, { id: 373 });
+            const w = n > 0 ? fed.inv('Bucket', 1, { id: 1925 }) : fed;
+            const hit = w.player({ at: DOG_ROOM, inCombat: true, lastDamageTick: w.build().tick });
+            expect(unread(hit)).toBe('journal-dog');
+            expect(unread(hit.dialog({ text: 'Congratulations, you just advanced a Strength level!' }))).toBe(
+                'dog-box',
+            );
+        },
+    );
 
     test('killed with the Bucket already in the pack, the way out of the crypt is taken', () => {
         const w = early(DOG_ROOM).inv('Bucket', 1, { id: 1925 }).inv('Swordfish', 5, { id: 373 });
