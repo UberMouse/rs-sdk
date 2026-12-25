@@ -85,6 +85,17 @@ export function stacks(id: number): boolean {
     return obj !== undefined && objInfo(obj)?.stackable === true;
 }
 
+let stackNames: Set<string> | undefined;
+/** Whether an item of that display name stacks. */
+export function stacksNamed(name: string): boolean {
+    // any lookup reads the table
+    if (!stackNames) {
+        objInfo('coins');
+        stackNames = new Set([...objs!.values()].filter(o => o.stackable).map(o => o.name.toLowerCase()));
+    }
+    return stackNames.has(name.toLowerCase());
+}
+
 let blockers: Set<number> | undefined;
 
 /**

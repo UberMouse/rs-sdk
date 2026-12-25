@@ -61,6 +61,10 @@ export type PurchaseEnd = 'dear' | 'other';
 export const othersSpoiled = ({ code, diagnostics }: Pick<TaskResult, 'code' | 'diagnostics'>): boolean =>
     code === 'overstocked' || diagnostics?.timedOut === true;
 
+/** The items a shop run was refused as players had filled the shelf past its own stock. */
+export const overstockedIn = (diagnostics: Record<string, unknown> | undefined): string[] =>
+    (diagnostics?.overstocked as string[] | undefined) ?? [];
+
 /** The lacks of a run a wait may help: none of one that ended for another reason, whatever else its shop was out of. */
 export function lacksToWaitFor({
     status,
@@ -96,6 +100,8 @@ export interface RestockBook {
     isBare(row: string, item: string): boolean;
     /** Whether `row` may still wait: its plan then waits next to nothing at the counter itself. */
     left(row: string, limit?: number): boolean;
+    /** `row` has waited logged out since it was last done: a shelf still bare is worth no more waiting in the game. */
+    satOut(row: string): boolean;
     /** It is done: its next wait is a first one. */
     done(row: string): void;
     /** The leg the last wait was for: a new process plays it first. */
@@ -280,6 +286,7 @@ export function restockBook(o: {
         },
         isBare: (row, item) => !!kept.bare[row]?.includes(item.toLowerCase()),
         left: (row, limit) => mayWait(kept.rows[row] ?? NO_WAITS, limit),
+        satOut: row => (kept.rows[row]?.all ?? 0) > 0,
         done(row) {
             if (!kept.rows[row] && !kept.bare[row]) return;
             delete kept.rows[row];

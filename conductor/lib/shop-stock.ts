@@ -158,8 +158,15 @@ export function orderCost(
 }
 
 let costs: Map<number, { name: string; cost: number }> | undefined;
+const found = new Map<string, ReturnType<typeof findLines>>();
 /** The lines a shop of that title stocks by itself as `item`, with what a unit costs and the shop's prices. */
 function linesOf(title: string, item: string) {
+    const key = `${title}|${item.toLowerCase()}`;
+    const lines = found.get(key) ?? findLines(title, item);
+    found.set(key, lines);
+    return lines;
+}
+function findLines(title: string, item: string) {
     costs ??= new Map(
         [...readConfigs('obj')].map(([obj, c]) => [
             configId('obj', obj) ?? -1,
@@ -176,6 +183,12 @@ function linesOf(title: string, item: string) {
         }),
     );
 }
+
+/** Whether the shop titled `title` stocks `item` by itself. */
+export const stocks = (title: string, item: string): boolean => linesOf(title, item).length > 0;
+/** How many are on that shelf now, seen with `count` `ago` ticks ago, if nobody bought since. */
+export const shelfNow = (title: string, item: string, { count, ago }: { count: number; ago: number }): number =>
+    Math.min(...linesOf(title, item).map(l => Math.min(l.base, count + (l.rate > 0 ? Math.floor(ago / l.rate) : 0))));
 
 /**
  * What `amount` of `item` cost in the shop titled `title` with `count` on its shelf (default: full), at the dearest that

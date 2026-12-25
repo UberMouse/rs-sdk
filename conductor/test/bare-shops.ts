@@ -59,7 +59,7 @@ const nothing = defineTask({
 export async function withBareShops(
     plan: PlanDef,
     state: BotWorldState,
-    more: { bank?: ReadonlyMap<string, number>; waitsOut?: true } = {},
+    more: { bank?: ReadonlyMap<string, number>; waitsOut?: true | 'again' } = {},
 ): Promise<{ result: PlanResult; ran: string[]; asked: string[] }> {
     const def = {
         ...plan,
