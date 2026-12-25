@@ -47,6 +47,8 @@ export function settleCut(cut: TaskResult, state: BotWorldState | null, safe: Sa
  */
 export const EPILOGUE_SILENT_MS = 5_000;
 const SILENCE_POLL_MS = 500;
+/** A timer this much late was held up with the whole process. */
+const LATE_MS = 50;
 /** A state is waited for at least this long from the end: after a hold of the process the one held is old, its client not silent. */
 export const FRESH_STATE_MS = 1_000;
 
@@ -64,6 +66,8 @@ export function arrivals(sdk: Pick<BotSDK, 'onStateUpdate' | 'getStateReceivedAt
 /**
  * Waits for a state that came in after `asked`, the end of the run, so that a bot is not left on what was true before a hold
  * of the process. Not when the one held shows `trouble` already, and no longer than for a silent client (EPILOGUE_SILENT_MS).
+ * The wait is counted in turns of SILENCE_POLL_MS: a hold of the process within one is no silence of the client, whose states wait
+ * to be read after it. After a last turn that ended late there is one more, two at most: they are read only then.
  */
 export async function freshState(o: {
     asked: number;
@@ -71,44 +75,53 @@ export async function freshState(o: {
     trouble(): boolean;
     nextTick(): Promise<unknown>;
 }): Promise<void> {
+    let waited = 0;
+    let late = false;
     while (o.cameAt() < o.asked && !o.trouble()) {
-        const left = Math.max(o.cameAt() + EPILOGUE_SILENT_MS, o.asked + FRESH_STATE_MS) - Date.now();
-        if (left <= 0) return;
+        const left = Math.max(o.cameAt() + EPILOGUE_SILENT_MS - o.asked, FRESH_STATE_MS) - waited;
+        if (left <= 0 && (!late || left <= -2 * SILENCE_POLL_MS)) return;
+        const turn = left > 0 ? Math.min(left, SILENCE_POLL_MS) : SILENCE_POLL_MS;
+        const from = Date.now();
         let timer: ReturnType<typeof setTimeout> | undefined;
-        const silent = new Promise<false>(resolve => (timer = setTimeout(() => resolve(false), left)));
+        const silent = new Promise<'silent'>(resolve => (timer = setTimeout(() => resolve('silent'), turn)));
         // A driver that refuses a tick is closed, or its client gone: what is held is all there is.
-        const came = await Promise.race([
+        const what = await Promise.race([
             o.nextTick().then(
-                () => true,
-                () => false,
+                () => 'came' as const,
+                () => 'closed' as const,
             ),
             silent,
         ]);
         clearTimeout(timer);
-        if (!came) return;
+        if (what === 'closed') return;
+        const took = Date.now() - from;
+        late = what === 'silent' && took - turn > LATE_MS;
+        waited += what === 'silent' ? turn : Math.min(turn, took);
     }
 }
 
 /**
- * Closes an epilogue's driver (`close`) once the client has been silent for EPILOGUE_SILENT_MS, looking at once and then
- * every SILENCE_POLL_MS. Not while the bot logs out (`loggingOut`): a client that has left publishes nothing, and the
- * logout has its own watch. Returns the stop.
+ * Closes an epilogue's driver (`close`) once the client has been silent for EPILOGUE_SILENT_MS, looking every
+ * SILENCE_POLL_MS and never at once: after a hold just before, the states that waited are read in the first turn. Not while the bot logs out (`loggingOut`): a client that has left publishes nothing, and the
+ * logout has its own watch. A look that comes late comes after a hold of the process: the states of that time are read first.
+ * Returns the stop.
  */
 export function closeWhenSilent(o: {
     stateAge(): number;
     loggingOut(): boolean;
     close(silentMs: number): void;
 }): () => void {
-    let watch: ReturnType<typeof setInterval> | undefined;
-    const stop = () => clearInterval(watch);
+    let looked = Date.now();
     const look = () => {
+        const held = Date.now() - looked >= 2 * SILENCE_POLL_MS;
+        looked = Date.now();
         const age = o.stateAge();
-        if (o.loggingOut() || age < EPILOGUE_SILENT_MS) return;
+        if (held || o.loggingOut() || age < EPILOGUE_SILENT_MS) return;
         stop();
         o.close(age);
     };
-    watch = setInterval(look, SILENCE_POLL_MS);
-    look();
+    const watch = setInterval(look, SILENCE_POLL_MS);
+    const stop = () => clearInterval(watch);
     return stop;
 }
 

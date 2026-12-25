@@ -539,6 +539,10 @@ export const recentHitters = (s: BotWorldState): BotWorldState['nearbyNpcs'] =>
         hit.sourceType === 'npc' ? s.nearbyNpcs.filter(n => n.index === hit.sourceIndex) : [],
     );
 
+/** `n` faces another player in the client's list, and no recent hit is laid to it: that player's fight. */
+export const isOthersFight = (s: BotWorldState, n: BotWorldState['nearbyNpcs'][number]): boolean =>
+    facesListedPlayer(s, n) && !recentHitters(s).includes(n);
+
 /**
  * The NPCs that may be fighting the bot: within melee-ish reach and facing a player (the client packs
  * a player target as index + 32768). An NPC the bot only faces, such as a fishing spot or a pickpocket
@@ -556,7 +560,7 @@ export function attackers(s: BotWorldState): BotWorldState['nearbyNpcs'] {
     return facingPlayer(s).filter(
         n =>
             n.distance <= ATTACKER_REACH &&
-            (!facesListedPlayer(s, n) || recentHitters(s).includes(n)) &&
+            !isOthersFight(s, n) &&
             (attackable(n) || (hit && (!poisoned || UNATTACKABLE_HITTERS.test(n.name)))),
     );
 }

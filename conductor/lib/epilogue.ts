@@ -38,6 +38,7 @@ import { log, type Op, wait } from '../core/op';
 import { deadSince, KeepAlive } from './epilogue/keep-alive';
 import { LOGOUT_OVERTIME_TICKS, LogoutWatch } from './epilogue/logout';
 import type { SafeSpot } from './epilogue/safe-spot';
+import type { Hunters } from './exposure';
 import { diedSince, inFight } from './interrupts';
 import { playerAttack } from './player-guard';
 import { isPoisoned } from './poison';
@@ -97,6 +98,8 @@ export type EpilogueEnd =
 export interface Leave {
     /** Why the bot cannot be left standing as the state shows it (lib/exposure.ts exposedBy); null when it can. */
     exposed(s: BotWorldState): string | null;
+    /** What attacks on sight; default the server content's (lib/exposure.ts contentHunters). */
+    hunters?: Hunters;
     /** Called at the first press of the logout button: from here the client may vanish. */
     loggingOut?(): void;
     /** Whether the client has left the game, when the state no longer says (the lite client just stops). */

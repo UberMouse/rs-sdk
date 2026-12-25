@@ -9,6 +9,7 @@ import { LiveDriver, nextPinned, pinnedStates } from '../../core/drivers/live';
 import { parseRecording, Recorder } from '../../core/drivers/recording';
 import { interpret, TickStall } from '../../core/interpret';
 import { type Op, send, ticks as wait } from '../../core/op';
+import { withdraw } from '../../actions/bank';
 import { COMBAT_FLAG_TICKS } from '../../lib/combat-flag';
 import { recordThefts, theftsOf } from '../../lib/theft-memory';
 import { outageLimit, outageOf } from '../../lib/outage';
@@ -555,6 +556,7 @@ const fighter = (tick: number, hp: number, fish = 5) => {
     const w = world().tick(tick).player({ hp, maxHp: 95 });
     return (fish ? w.inv('Lobster', fish, { id: 379 }) : w).build();
 };
+const healthy = () => world().player({ hp: 90, maxHp: 95 });
 const waiter = defineTask({
     name: 'waiter',
     description: 'stands and waits',
@@ -648,6 +650,157 @@ describe('another game client in the middle of a run', () => {
         expect(await sent).toMatchObject({ success: false, reason: 'disconnected' });
         expect(await scanned).toEqual([]);
         d.close();
+    });
+
+    test('one hunted at low HP with no food ends its run on the first state, for the plan to get it out: no click of the job', async () => {
+        const fake = new FakeSdk();
+        const at = { x: 3200, z: 3200 };
+        const hunted = (tick: number) =>
+            world()
+                .tick(tick)
+                .player({ hp: 12, maxHp: 95, at, inCombat: true, lastDamageTick: tick })
+                .npc('Troll', 3201, 3200, { attacking: true })
+                .build();
+        fake.state = healthy().tick(80).build();
+        const walker = defineTask({
+            name: 'walker',
+            description: 'clicks every tick',
+            params: z.object({}),
+            steps: [
+                {
+                    name: 'walk',
+                    when: () => true,
+                    *run() {
+                        yield* send(WALK);
+                        yield* wait(1);
+                    },
+                },
+            ],
+        });
+        const done = executeTask(walker, {
+            driver: driverOn(fake),
+            sinks: sinks(),
+            botName: 'tester',
+            runId: 'run-1',
+            logFile: '/logs/run-1.ndjson',
+            rawParams: {},
+            stops: [{ kind: 'ticks', ticks: 40 }],
+        });
+        for (const t of [81, 82, 83]) {
+            await macrotask();
+            fake.publish(healthy().tick(t).build());
+        }
+        await macrotask();
+        const before = fake.calls.length;
+        expect(before).toBeGreaterThan(0);
+        for (let t = 2; t < 60; t++) {
+            fake.publish(hunted(t));
+            await macrotask();
+        }
+        expect(await done).toMatchObject({ status: 'failed', code: 'low-hp' });
+        expect(fake.calls.slice(before).filter(c => c[0] === 'sendWalk')).toEqual([]);
+    });
+
+    test('an eat the last client had in hand is judged by HP afresh: once more while it is low, none when it is not', async () => {
+        for (const [hp, more] of [
+            [25, 1],
+            [90, 0],
+        ] as const) {
+            const fake = new FakeSdk();
+            fake.state = fighter(80, 25);
+            fake.sendUseItem = async (...args) => {
+                fake.calls.push(['sendUseItem', ...args]);
+                return eats(fake) === 1 ? new Promise(() => {}) : OK;
+            };
+            const done = run(fake);
+            await macrotask();
+            fake.publish(fighter(81, 25));
+            await macrotask();
+            expect(eats(fake)).toBe(1);
+            for (let t = 2; t < 60; t++) {
+                fake.publish(fighter(t, t < 4 ? hp : 90, 4));
+                await macrotask();
+            }
+            expect(await done).toMatchObject({ status: 'done' });
+            expect(eats(fake)).toBe(1 + more);
+        }
+    });
+
+    test('the on of a prayer flick does not follow an off the last client never sent', async () => {
+        const fake = new FakeSdk();
+        fake.publish(worldState(80));
+        const d = driverOn(fake);
+        const good = fake.sendTogglePrayer.bind(fake);
+        fake.sendTogglePrayer = async () => ({ success: false, message: 'Bot not connected', reason: 'disconnected' });
+        const flicked = interpret(flick(), { driver: d });
+        await macrotask();
+        fake.sendTogglePrayer = good;
+        for (const tick of [2, 3, 4]) {
+            fake.publish(worldState(tick));
+            await macrotask();
+        }
+        const r = await flicked;
+        expect(r.kind === 'returned' && r.value.map(x => x.success)).toEqual([false, false, true]);
+        expect(fake.calls).toEqual([['sendTogglePrayer', 14]]);
+        d.close();
+    });
+
+    test('a bank that was open is not used on: the server shut it, and the rest is not sent', async () => {
+        const fake = new FakeSdk();
+        const asked: number[] = [];
+        Object.assign(fake, {
+            sendBankWithdraw: (slot: number) => (asked.push(slot), new Promise(() => {})),
+        });
+        fake.state = healthy().tick(80).build();
+        const open = healthy()
+            .tick(81)
+            .bank([
+                { name: 'Bones', count: 5 },
+                { name: 'Copper ore', count: 20 },
+            ])
+            .build();
+        const said: string[] = [];
+        const banker = defineTask({
+            name: 'banker',
+            description: 'withdraws two things',
+            params: z.object({}),
+            steps: [
+                {
+                    name: 'withdraw',
+                    when: () => true,
+                    *run(ctx) {
+                        yield* wait(1);
+                        for (const item of [/^bones$/i, /^copper ore$/i]) {
+                            const r = yield* withdraw(ctx, item);
+                            said.push(r.ok ? 'ok' : r.reason);
+                        }
+                        yield* wait(400);
+                    },
+                },
+            ],
+        });
+        const done = executeTask(banker, {
+            driver: driverOn(fake),
+            sinks: sinks(),
+            botName: 'tester',
+            runId: 'run-1',
+            logFile: '/logs/run-1.ndjson',
+            rawParams: {},
+            stops: [{ kind: 'ticks', ticks: 40 }],
+        });
+        await macrotask();
+        // open once the run is under way: it shuts what it finds open at its start
+        fake.publish(open);
+        await macrotask();
+        expect(asked).toHaveLength(1);
+        for (let t = 2; t < 60; t++) {
+            fake.publish(healthy().tick(t).build());
+            await macrotask();
+        }
+        expect(await done).toMatchObject({ status: 'done' });
+        expect(asked).toHaveLength(1);
+        expect(said).toEqual([expect.any(String), 'bank-not-open']);
+        expect(said[0]).not.toBe('ok');
     });
 
     test('one at the very tick and number of the last is noticed too', async () => {

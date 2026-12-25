@@ -33,8 +33,11 @@ export interface PlanView {
     free: number;
     /** Bank count as last seen open during this plan; undefined until the bank has been seen open. */
     bank(item: ItemSpec): number | undefined;
-    /** A shelf this plan ends short at is waited for logged out (RunPlanOptions.waitsOut): it waits little itself. */
-    waitsOut?: boolean;
+    /**
+     * A shelf this plan ends short at is waited for logged out (RunPlanOptions.waitsOut): it waits little itself. `again`: the leg
+     * comes back from such a wait, and a shelf still bare is left at once.
+     */
+    waitsOut?: boolean | 'again';
     /**
      * A shop's line as last seen with the shop open, in this run or an earlier one (lib/shelf-memory.ts); undefined until it
      * has been, and always in a route's own predicates. `shop` is the title it opens under. Others buy too: for sizing coins and picking a shop.
@@ -402,6 +405,8 @@ export interface PlanDef {
      * to the stage: it asks none of a quest begun before its journal was read).
      */
     lacks?: (v: PlanView) => readonly string[];
+    /** What it still wants, for the reason of an end where no phase applies: that end names nothing by itself. */
+    missing?: (v: PlanView) => readonly string[];
     /** `onFail` and `maxFails` for every phase that sets none of its own. */
     defaults?: Pick<Phase, 'onFail' | 'maxFails'>;
     /**

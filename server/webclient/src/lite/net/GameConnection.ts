@@ -51,6 +51,12 @@ export interface ConnectOptions {
     reconnect?: boolean;
     /** Called right before the first byte of the login: from there on the server may count it as one. */
     onLogin?(): void;
+    /** Asked on the open socket before the server is asked for a login, which it counts: false gives it up. */
+    beforeKnock?(): Promise<boolean>;
+    /** Asked once the server has said it takes a login, before the name and password go out: false gives it up. */
+    beforeLogin?(): Promise<boolean>;
+    /** Gives it up, wherever it stands: nothing stays open. */
+    signal?: AbortSignal;
 }
 
 export class LoginError extends Error {
@@ -80,6 +86,28 @@ export class OutdatedClientError extends LoginError {
         );
         this.name = 'OutdatedClientError';
     }
+}
+
+/** A line that closes says nothing of the login: that is no refusal. */
+const NO_ANSWER = 'the line closed before the server answered';
+
+/** The socket, or a throw as soon as `signal` aborts: a line that swallows everything never says that it does not open. */
+function openSocket({ host, secured, signal }: ConnectOptions): Promise<WebSocket> {
+    const socket = ClientStream.openSocket(host, secured);
+    if (!signal) return socket;
+    return new Promise((resolve, reject) => {
+        const giveUp = (): void => reject(new Error('the connection was given up'));
+        if (signal.aborted) giveUp();
+        signal.addEventListener('abort', giveUp);
+        socket.then(
+            ws => {
+                signal.removeEventListener('abort', giveUp);
+                if (signal.aborted) ws.close();
+                else resolve(ws);
+            },
+            reject
+        );
+    });
 }
 
 /**
@@ -115,9 +143,14 @@ export class GameConnection {
             throw new LoginError(-1, 'Password must be 1-20 characters');
         }
 
-        const stream = new ClientStream(await ClientStream.openSocket(opts.host, opts.secured));
+        const stream = new ClientStream(await openSocket(opts));
+        const giveUp = (): void => stream.close();
+        opts.signal?.addEventListener('abort', giveUp);
 
         try {
+            if (opts.beforeKnock && !(await opts.beforeKnock())) {
+                throw new Error('the login was given up');
+            }
             const out = Packet.alloc(1);
             const loginout = Packet.alloc(1);
 
@@ -137,6 +170,9 @@ export class GameConnection {
             }
 
             let response = await stream.read();
+            if (response === -1) {
+                throw new Error(NO_ANSWER);
+            }
             if (response !== 0) {
                 throw new LoginError(response, LOGIN_RESPONSE[response] ?? `Login rejected (${response})`);
             }
@@ -146,6 +182,10 @@ export class GameConnection {
             await stream.readBytes(scratch.data, 0, 8);
             scratch.pos = 0;
             const loginSeed = scratch.g8();
+
+            if (opts.beforeLogin && !(await opts.beforeLogin())) {
+                throw new Error('the login was given up');
+            }
 
             const seed = new Int32Array([
                 Math.floor(Math.random() * 99999999),
@@ -189,6 +229,9 @@ export class GameConnection {
             stream.write(loginout.data, loginout.pos);
 
             response = await stream.read();
+            if (response === -1) {
+                throw new Error(NO_ANSWER);
+            }
             if (response !== 2) {
                 throw new LoginError(response, LOGIN_RESPONSE[response] ?? `Login rejected (${response})`);
             }
@@ -199,10 +242,14 @@ export class GameConnection {
             const game = new GameConnection(stream, conn.decoder, staffModLevel, mouseTracked);
             game.out.random = conn.encoder;
             game.out.pos = 0;
+            opts.signal?.throwIfAborted();
             return game;
         } catch (err) {
             stream.close();
-            throw err;
+            // a stream we closed reads as 0: nothing the server said
+            throw opts.signal?.aborted ? new Error(NO_ANSWER) : err;
+        } finally {
+            opts.signal?.removeEventListener('abort', giveUp);
         }
     }
 

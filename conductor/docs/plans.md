@@ -425,7 +425,9 @@ own process. A `--watch` run keeps a pidfile `conductor/runs/<bot>/.watchdog-<na
 `bun conductor/tools/watchdog.ts <bot>... [--watch [--interval <s>] [--exit-on-finding]] [--ignore <signal>]...
 [--since-last] [--json]` reads a live plan run's logs (read-only) and prints `WATCHDOG <bot> <signal> <plan>
 <evidence>` for a run that is busy but not getting anywhere, nothing when healthy. Every line matches
-`^WATCHDOG \S+ (loop|stall|idle|overrun|short-trip|unmeasured|detour|resting|lowrate|crowded|visible-not-taken|danger) \S+ .+$`. The signals (thresholds in `lib/run-watchdog.ts`):
+`^WATCHDOG \S+ (loop|stall|idle|overrun|short-trip|unmeasured|detour|resting|lowrate|crowded|visible-not-taken|danger) \S+ .+$`. The signals (thresholds in `lib/run-watchdog.ts`;
+a supervisor has six of its own: `login-note`, `login-refused`, `no-login`, `leg-barred` and `deaths-wait` (`real-run.md`), and `crashed`:
+an error nobody caught ended the run, which starts again. Once an error, until a run has lasted 10 minutes):
 
 - **loop**: the last phase runs repeat a cycle of at most 4 phases, 3 times over at least 2 minutes, with the
   plan's progress unmoved. The waterfall run's fish/bank loop fires at the third cycle.
@@ -594,8 +596,8 @@ lastReason }`, `recent`, the last 3 phase runs `{ phase, runId, logFile, status,
   its XP and runs although its phase runs (`partOf`) count only with `--phases`. A hard kill
   (SIGKILL, a crash) leaves the plan log without a result: stats then counts none of the plan, and
   its finished phase runs only with `--phases`.
-- From the connection on every end sees to the bot first (`lib/live-run/kill.ts`): SIGTERM, SIGHUP and an error the
-  run threw as well as its own. A SIGTERM or SIGHUP before that is kept until the run is connected (10 s at most), and
+- From the connection on every end sees to the bot first (`lib/live-run/kill.ts`): SIGTERM, SIGHUP, an error the
+  run threw and one that nobody caught (a timer, a socket event, a promise nobody waits for) as well as its own. A SIGTERM or SIGHUP before that is kept until the run is connected (10 s at most), and
   nothing of the job is played. Not so SIGINT, which is out at once, a lost client or gateway (nothing to act through),
   and a route refused for its client's or gateway's settings, which never started.
 
@@ -649,6 +651,14 @@ of one item with one dropped per finished step, so the count is the stage and a 
 `const B = ledger('Bones'); B.at(5, ...steps)`, with `ask` and `tick` bound to the item. `rep(name, n, make)` repeats a
 step under `name`, `name-b`, ... so a plan may run it twice in a row. `test/plans/quest-steps.test.ts` holds the
 compiled phases against hand-written ones.
+
+A death takes the pack, and the bank may have held one of a thing. `kitAgain(list, spec)` (`quest-steps.ts`) brings the kit
+together again: each part says until when it is `due` and where the game gives it again (`from`: a `Shelf` of `lib/shelves.ts`, a
+person, an errand of steps, or `never` with the reason). The plan spreads `steps(visit)` ahead of its own steps, `lacks` and
+`missing` into its own and `needs` into `bankNeeds`. It banks what is neither kit nor `keep` when a slot is short, tells things of
+one name apart by `ids`, and leaves the coins for all that is still to be paid (the shop task's `keepCoins`, at the server's prices).
+An empty shelf is left for another shop, else waited for in the game until 3,000 ticks bring no piece; a leg back from waiting
+logged out looks once. Then the plan ends naming the item and the reason.
 
 A step with no evidence the game keeps (only the dialog history or this run's phase runs) is judged
 again from scratch after a restart, so it must be harmless to repeat. `questSteps` puts the quest tab

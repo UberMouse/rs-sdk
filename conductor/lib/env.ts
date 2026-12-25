@@ -23,6 +23,10 @@ export function readDurableState(
     }
 }
 
+/** The public server: the one the template of a bot names. */
+export const publicServer = (): string =>
+    /^SERVER=(.*)$/m.exec(readFileSync(join(REPO_ROOT, 'bots/_template/bot.env'), 'utf8'))![1]!.trim();
+
 /** The line of bots/<name>/bot.env that names the one account the bot may trade with (actions/hand-over.ts). */
 export const PARTNER_ENV = 'RS_PARTNER';
 /** That account's name, or undefined for a bot that has none: loadBotEnv exports it for the run's own bot only. */

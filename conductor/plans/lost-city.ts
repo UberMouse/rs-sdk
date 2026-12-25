@@ -24,7 +24,7 @@ import { isTeleportRune, TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { attackers } from '@conductor/lib/interrupts';
 import { isInWilderness } from '@conductor/lib/wilderness';
 import { phase, type PlanView } from '@conductor/lib/plan';
-import { F, locOp, unequipAll } from '@conductor/plans/lib/phases';
+import { F, locOp, roomToUndress, unequipAll } from '@conductor/plans/lib/phases';
 import {
     all,
     any,
@@ -259,6 +259,9 @@ export const boatOut = (due: Cond[], leastHp = MIN_HP, heals = HEALS): Step => {
         [...due, `!${STAFF}`, `!${BRANCH}`],
         // The axe and the worn gear stay in the Draynor bank: the monk refuses them, and a dropped rune axe would be lost.
         bank('stash', DRAYNOR_BANK, { keep }, junk, { retry: 2 }),
+        raw(c =>
+            roomToUndress('strip-room', () => ({ area: DRAYNOR_BANK, keep: ['Knife'] }), staged(c, not(junk)), F(2)),
+        ),
         raw(c => unequipAll('strip', staged(c, not(junk), geared), { onFail: 'retry', maxFails: 2 })),
         // Bare, the pack has room for the Tree spirit fight (11 to 13 sharks unarmed) and a margin: fill it with food.
         bank(

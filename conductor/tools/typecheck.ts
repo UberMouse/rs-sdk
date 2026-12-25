@@ -26,6 +26,8 @@ const INPUTS = [
     'sdk',
     'wiki',
     'server/vendor',
+    // a test plays the client's own loop
+    'server/webclient/src/lite/line.ts',
     'tsconfig.json',
     'tsconfig.verify.json',
     'package.json',

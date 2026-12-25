@@ -41,17 +41,43 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
-import { isLocalServer } from '../../sdk/runner';
+import { BarredLegs, deathsWaitLine } from '../lib/barred';
 import { deathsPath, markLooked } from '../lib/deaths';
-import { gatewayStatus, loadBotEnvOrFail, REPO_ROOT, sleep } from '../lib/env';
-import { endsForGood, logInInTurn, loginFiles } from '../lib/login-turn';
+import { gatewayStatus, loadBotEnvOrFail, publicServer, REPO_ROOT, sleep } from '../lib/env';
+import {
+    allowCommand,
+    endsForGood,
+    type LoginDeps,
+    logInOrWait,
+    loginFiles,
+    noLoginLine,
+    passOnRefusal,
+} from '../lib/login-turn';
 import { reloadFile, ROUTE_CODE_DIRS, routeFailuresPath, runsDir } from '../lib/run-dirs';
 import { pidAlive, readCmdline } from '../lib/run-logs';
-import { type BotStatus, HANG_MS, routeOutput, type Run, supervise, withoutLooked } from '../lib/supervise';
+import {
+    type BotStatus,
+    crashLines,
+    HANG_MS,
+    NO_LOGIN_MS,
+    routeOutput,
+    type Run,
+    supervise,
+    withoutLooked,
+} from '../lib/supervise';
 import { errMessage, fail, parseCli } from '../lib/util';
 import { NOT_URGENT, WakeQueue } from '../lib/wake';
 import { whileTimePasses } from '../local/clock/stack';
-import { liteClientState, startLiteClient, stopLiteClient } from './lib/client';
+import {
+    clientLine,
+    clientRefusal,
+    forgetRefusal,
+    keepClient,
+    liteClientState,
+    sharesLogins,
+    startLiteClient,
+    stopLiteClient,
+} from './lib/client';
 import { claimWakeTarget, inbox, readOwed, wake, wakeOwner, Waker, wakeTarget, writeOwed } from './lib/wake';
 
 const usage =
@@ -79,6 +105,7 @@ if (other > 0 && pidAlive(other) && readCmdline(other)?.includes('supervise.ts')
 let stopping = false;
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, () => (stopping = true));
 writeFileSync(pidFile, `${process.pid}\n`);
+const leaveClient = keepClient(dir);
 
 const log = (line: string) => appendFileSync(join(dir, 'supervise.log'), `${new Date().toISOString()} ${line}\n`);
 try {
@@ -122,6 +149,20 @@ const ping = (line: string) => {
     if (queue.add(line)) keepOwed();
     console.log(`${new Date().toISOString().slice(11, 19)} ${bot}: ${line}`);
 };
+const barred = new BarredLegs({
+    bot,
+    deaths: deathsPath(bot),
+    kept: join(dir, 'barred.json'),
+    ping,
+    log: note,
+});
+const lookAtDeaths = (settled: boolean) => {
+    try {
+        barred.look(settled);
+    } catch (e) {
+        note(`the deaths are not looked at: ${errMessage(e)}`);
+    }
+};
 /**
  * What brings in the game's data: a script does without, but for its logout. A route has the logout loaded from the start, as the code
  * on disk may have changed by then and no longer fit what runs.
@@ -135,6 +176,8 @@ const ofRoute = flags.route
     : null;
 /** A leg is over: its report (lib/leg-report.ts) is in the log now and with the conductor later. */
 const legEnded: Parameters<typeof routeOutput>[1] = (outcome, logFile) => {
+    // its deaths are not settled yet
+    lookAtDeaths(false);
     try {
         const line = ofRoute?.reportOf(logFile, outcome) ?? null;
         if (line === null) return;
@@ -146,7 +189,15 @@ const legEnded: Parameters<typeof routeOutput>[1] = (outcome, logFile) => {
     }
 };
 
-const status = (): Promise<BotStatus | null> => gatewayStatus(env).catch(() => null);
+const crashes = crashLines(bot, Date.now, ping, log);
+
+/** The time of the last state seen of the bot in the game. */
+let lastSeen: number | null = null;
+async function status(): Promise<BotStatus | null> {
+    const s = await gatewayStatus(env).catch(() => null);
+    if (s?.inGame && s.stateAge !== null) lastSeen = Math.max(lastSeen ?? 0, Date.now() - s.stateAge);
+    return s;
+}
 
 function startRun(): Run {
     // a new process loads the code as it is now: a reload asked for before is done with this
@@ -159,6 +210,7 @@ function startRun(): Run {
     if (looked) markLooked(deathsPath(bot!));
     // for the first start alone: a route started again after a death has not been looked at
     looked = false;
+    lookAtDeaths(true);
     const args = flags.route
         ? ['conductor/run-task.ts', bot!, '--route', flags.route, '--go-on', ...more]
         : [flags.script!, bot!, ...more];
@@ -169,7 +221,8 @@ function startRun(): Run {
         detached: true,
     });
     const out = join(dir, 'supervise-route.log');
-    const read = routeOutput(ping, legEnded);
+    crashes.started();
+    const read = routeOutput(crashes.say, legEnded, () => lookAtDeaths(true));
     createInterface({ input: child.stdout! }).on('line', l => {
         appendFileSync(out, `${l}\n`);
         read.line(l);
@@ -182,7 +235,11 @@ function startRun(): Run {
         });
         // `close`, not `exit`: the output is all read by then
         child.once('close', code => resolve({ code }));
-    }).then(({ code }) => ({ code, result: read.result(), legsMet: read.legsMet(), onlyShort: read.onlyShort() }));
+    }).then(({ code }) => {
+        crashes.over();
+        lookAtDeaths(true);
+        return { code, result: read.result(), legsMet: read.legsMet(), onlyShort: read.onlyShort() };
+    });
     return {
         done,
         stop(graceMs) {
@@ -208,12 +265,30 @@ const codeChanged = (at: number): boolean =>
               }),
           ));
 
+/** The logins the running client made by itself after its line broke, as far as they are said. */
+let itsLogins = 0;
+function takingUp(): boolean {
+    const { away, logins } = clientLine(bot!);
+    if (logins > itsLogins)
+        log(`the line to the game broke, and the client logged in again by itself (${logins} since it started)`);
+    itsLogins = logins;
+    return away;
+}
+
 async function startClient(): Promise<void> {
     await stopLiteClient(bot!);
+    const files = sharesLogins(env.server) ? loginFiles(env.server) : null;
+    const pass = () => {
+        const refusal = clientRefusal(bot!);
+        if (refusal) passOnRefusal(files, bot!, refusal, () => forgetRefusal(bot!));
+    };
     const start = async () => void (await startLiteClient(bot!));
-    if (isLocalServer(env.server)) return start();
-    await logInInTurn({
-        files: loginFiles(env.server),
+    if (!files) {
+        pass();
+        return start();
+    }
+    const deps: LoginDeps = {
+        files,
         bot: bot!,
         gateway: env.gatewayOrigin,
         start,
@@ -223,10 +298,14 @@ async function startClient(): Promise<void> {
                 () => false,
             ),
         stopped: () => stopping,
+        allow: allowCommand(env.server!, publicServer()),
         log,
+        ping,
         now: Date.now,
         sleep,
-    });
+        lastSeen: () => lastSeen,
+    };
+    await logInOrWait(deps, pass);
 }
 
 ping(`supervising route ${flags.route ?? flags.script}`);
@@ -236,6 +315,7 @@ const how = await supervise(
         sleep,
         status,
         client: () => liteClientState(bot!),
+        takingUp,
         startClient,
         // a fast stack stands still while no run is on
         logOut: () =>
@@ -248,6 +328,8 @@ const how = await supervise(
             }
         },
         startRun,
+        deathsWait: (reason, stillIn) => ping(deathsWaitLine(bot, reason, stillIn)),
+        noLogin: why => ping(noLoginLine(bot, NO_LOGIN_MS / 60_000, why)),
         codeChanged,
         ping,
         log,
@@ -258,6 +340,9 @@ const how = await supervise(
         refusedForGood: endsForGood(bot),
     },
 );
+// nobody watches the bot from here on. A client in the middle of a login of its own would bring the player back to nobody
+leaveClient();
+if (takingUp()) await stopLiteClient(bot!);
 // the bot is out of the game. One that was stopped is likely to be started again: what is owed then is not waited for as long
 if (how !== 'stopped') await waker.finish(END_WAIT_MS);
 else if (queue.owed.findings.length > 0) await waker.finish(STOP_WAIT_MS);

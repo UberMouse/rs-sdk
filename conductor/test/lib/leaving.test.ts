@@ -140,9 +140,19 @@ const watch = (age: () => number, loggingOut = false) => {
 };
 
 describe('a silent client ends the epilogue', () => {
-    test('at once when it is already silent', () => {
+    test('within a turn when it is already silent', async () => {
         const w = watch(() => EPILOGUE_SILENT_MS);
+        await Bun.sleep(700);
         expect(w.closed).toEqual([EPILOGUE_SILENT_MS]);
+        w.stop();
+    });
+
+    test('not for a hold of this process just before the watch, whose states wait to be read', async () => {
+        let age = EPILOGUE_SILENT_MS + 1_000;
+        setTimeout(() => (age = 0));
+        const w = watch(() => age);
+        await Bun.sleep(700);
+        expect(w.closed).toEqual([]);
         w.stop();
     });
 
@@ -153,6 +163,18 @@ describe('a silent client ends the epilogue', () => {
         age = EPILOGUE_SILENT_MS + 1;
         await Bun.sleep(1_200);
         expect(w.closed).toEqual([EPILOGUE_SILENT_MS + 1]);
+        w.stop();
+    });
+
+    test('not for a hold of this process, but when it is still silent after it', async () => {
+        let age = 0;
+        const w = watch(() => age);
+        age = EPILOGUE_SILENT_MS + 1;
+        Bun.sleepSync(1_100);
+        await Bun.sleep(5);
+        expect(w.closed).toEqual([]);
+        await Bun.sleep(600);
+        expect(w.closed).toHaveLength(1);
         w.stop();
     });
 

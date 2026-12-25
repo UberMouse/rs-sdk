@@ -53,15 +53,20 @@ same remote server from this machine, from whatever checkout, and names it; the 
 before the real start. The other way round nothing refuses: a `supervise.ts` or a client started by hand beside the real run logs
 in, so start none.
 
+Before the start of the real run no refused login may be on file: `bun conductor/tools/bots.ts list` ends with it where one is, and `start`
+refuses then. And no UberBot logs in during the run: a refusal of one keeps the real run out too, at its next login.
+
 `[not run]` The day before, on the exact hash that will play, run the start check below and write its waivers. Before any
-start that reaches Slayer, both of these find a commit (`<hash>` is the clone's). They search for the merge that brings the
-whole cure; a part of it is not enough:
+start that reaches Slayer the first two of these find a commit, and before every start on a public server the third (`<hash>` is
+the clone's). They search for the merge that brings the whole cure; a part of it is not enough:
 
 - Poison: a poisoned bot knows it from its hits, walks to the nearest bank and fills its pack again where it ate up.
   `git log <hash> --oneline --grep='poisoned bot is looked after to the end'`
 - The end of a run: it does not end safe, and so logs out, beside a foe that is still after the bot, in view or not
   (with the first of its cures alone, half of the bots still died).
   `git log <hash> --oneline --grep='end of a run keeps the bot alive'`
+- A cut line: the real run's own login goes before the UberBots'. A build without it writes no sign that it plays, and may have
+  to wait for them. `git log <hash> --oneline --grep='the real run logs in first'`
 
 On a public server `start` also refuses while any local branch of the repository the clone came from, merged or not, has a commit that
 changes a file the run loads and that the clone's hash lacks: the cure for a stop may exist and be on no `next` yet. See the list first
@@ -70,6 +75,10 @@ one a line: `<commit> <reason>`, `<branch>@<tip> <reason>` as the list prints it
 hash, the waivers and their reasons go into `conductor/runs/<name>/start-checks.ndjson`; a later start of the bot asks only about commits that are new
 since. Left out unseen: merges, so also what was changed in one by hand, and older copies of a commit that came in. A run that dies and is
 started again by its own check is asked nothing.
+
+`[not run]` When the clone goes to another hash, the bot is logged out and its client process gone first, then `start`. A code
+reload starts only the run again, and the supervisor keeps a client that runs, whatever build it is of; an old one sends no poison
+mark, and the bot can then take a poison that still works for one that is over.
 
 Nothing to choose in the tutorial: every new account is an Iron Man, and the first leg skips the tutorial. Never add
 `--not-ironman`, `--any-gateway`, `--any-xp-rate` or `--any-client`: what they pass over is what must stop the run.
@@ -218,11 +227,22 @@ real client.
 
 **Logins.** Every login of a supervisor goes through one count (`LOGIN_WAIT_MS` in `lib/supervise.ts`): a dropped line is picked up
 at once, and logins that each fail or drop within a minute make ten in the first hour and six in each later one `[simulated]`. A
-server that is down is knocked at more often, as nothing logs in. A wrong password (3), a ban (4) or a locked account (18) ends the
-run for good. After a login limit (9) the next comes ten minutes later at the
-earliest, after too many tries (16) 75 s. A `route-reload` ends such a wait, once. Code 11 is a ban of this address or
-a fault that passes: it waits like the rest, so look at `lite-client.log` when it stays. A new supervisor counts from 0, so do not
-start one over and over by hand.
+server that is down is knocked at more often, as nothing logs in. A wrong password (3) ends the run for good. A `route-reload` ends
+such a wait, once. A new supervisor counts from 0, so do not start one over and over by hand.
+
+On a public server no bot of this computer logs in any more after a ban (4), a full world (7), a login limit (9), a refusal of the login
+server (11), too many logins (16) or a locked account (18), whichever bot got it. `WATCHDOG <bot> login-refused` says so at once, with the
+code and how long ago the bot was last in the game, and `loginRefused` in `alarm.json` holds it. The supervisor stays up and never tries by itself.
+Look at the end of `lite-client.log` and find the cause; once it is gone, `bun conductor/tools/bots.ts allow` is all it takes: the run goes on by itself within
+5 s. The server also answers 16 while a login of the same name is still under way, so a bot whose last login got no answer (killed or cut in
+the middle, given up after 60 s) waits 30 s for its next. A login file that cannot be read does not keep the real run out. Any other code is tried again as above, and after ten minutes
+without a login `WATCHDOG <bot> no-login` says so once (`noLogin` in `alarm.json`, until it is in again).
+
+After a crash during a login (`WATCHDOG <bot> login-note`, `loginNote` in `alarm.json`): look at the hiscores or the gateway whether the
+bot is in the game, and at the last login's answer in its `lite-client.log`, then `bun conductor/tools/bots.ts allow`; after a refusal only once its cause is gone.
+
+A client whose line is cut logs in again by itself, the real run's before the UberBots'. Known limit: if an UberBot did so just before the
+real run, and the real run is cut again within 20 s, it is back up to about 10 s later. Safe is no companion on the public server during the real run.
 
 What needs root, and so the person's own configuration:
 
@@ -245,6 +265,12 @@ Played on our own server behind the relay, in the middle of a Slayer fight. Tick
 | Server stopped, once 2 min and once 8 min | knocks every 5 s for a minute, then up to every 30 s, after ten minutes every minute (measured when it was every 5 s throughout), resumes the quest or skill where it stood; playtime stands still | 31, from the server's first answer to the route's start |
 
 An own server that ran with `LOGIN_SERVER=true` leaves `market.sqlite` behind, and `up.sh` then refuses to start it: retire the file as it says.
+
+**Keep the connection steady**: when the line breaks, the client logs in again within seconds, but if nobody can log in for
+minutes the bot stands where it was. The worst places are the Slayer trolls, where Protect from Missiles lets the melee trolls hit
+(4 of 5 bots without a prayer that helps died from 60 HP before the server logged them out), and the scale trips for the goutweed
+potions in Taverley, with about 220 to 260 ticks of a blue dragon facing the bot under Protect from Magic, without a dragon shield.
+In two whole runs (22 and 23 December) a breathing dragon faced the bot for 268 and 371 ticks in all.
 
 Not tried: a server that crashes without saving (it saves every 1,500 ticks), this machine asleep.
 
@@ -272,6 +298,8 @@ Every death is a ping: leg, tile, what hit last, what was lost; one that came wh
 supervisor logs the bot out and waits (`waiting for changed code or a route-reload`). See to the bot's gear and what killed it,
 then change the code or make `conductor/runs/<name>/route-reload`; a run that was stopped is started with `run-host.ts start <name> --looked`, which
 holds for that one start.
+After two deaths in a leg with nothing gained between, that leg alone is not played again: a `WATCHDOG <bot> leg-barred` line says so once, and
+`WATCHDOG <bot> deaths-wait` that the route waits; `barred` and `deathsWait` in `alarm.json` hold both until somebody has looked as above.
 
 **After a player's kill the bot stands in Lumbridge with 1 HP** (the server's `death.rs2`) and no food. Builds without `healsAfterDeath` in
 `goutweed-potions` then rest up to half of its HP, about 100 ticks a Hitpoint, with food in the bank `[run]`. Feed it by hand: stop the

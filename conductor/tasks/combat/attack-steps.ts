@@ -30,8 +30,8 @@ import {
     FINISHER_MESSAGE,
     NO_PLAYER_WAIT_TICKS,
 } from './params';
-import { noteAttack } from './refusals';
-import { fighting, finishDue, matches } from './targets';
+import { noteAttack, paidLast } from './refusals';
+import { fighting, finishDue, lastCastAt, matches } from './targets';
 
 export const finishByItem: CombatStep = {
     name: 'finish',
@@ -75,6 +75,13 @@ export function countCast(ctx: Ctx, target: NearbyNpc) {
     return casts;
 }
 
+/** The NPC of the last cast, to be cast at again: not after a cast that was refused or not paid, nor while the bot is out for an attacker. */
+function ownLastCast(ctx: Ctx, state: BotWorldState) {
+    const { castTarget, refusals, outside } = ctx.memory;
+    if (!castTarget || outside || !paidLast(refusals, castTarget.index)) return undefined;
+    return lastCastAt(state, ctx.params, castTarget.index);
+}
+
 export const castSpell: CombatStep = {
     name: 'cast',
     when: ctx => ctx.params.skill === 'Magic',
@@ -100,11 +107,11 @@ export const castSpell: CombatStep = {
             yield* wait('cast delay', s => !observed(ctx, s).nearbyNpcs.some(n => n.index === last.index), early);
             return;
         }
-        // Keep casting at the NPC the bot is already fighting; else pick a free one.
+        // Keep casting at the NPC the bot is already fighting, or cast at last; else pick a free one.
         const engaged =
             p.combat.targetType === 'npc'
                 ? state.nearbyNpcs.find(n => n.index === p.combat.targetIndex && matches(n, ctx.params))
-                : undefined;
+                : ownLastCast(ctx, state);
         const chosen = yield* chooseTarget(ctx, engaged);
         if (!('target' in chosen)) return chosen.outcome;
         const { target } = chosen;

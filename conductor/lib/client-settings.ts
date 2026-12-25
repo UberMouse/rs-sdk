@@ -1,6 +1,6 @@
 // The two settings of the lite client that change how many ticks the same work takes. The tools start every client with both
-// (tools/lib/client.ts); a run records what it was played with, so that runs of one kind are compared. A third only shortens
-// its logins.
+// (tools/lib/client.ts); a run records what it was played with, so that runs of one kind are compared. The others only shorten
+// the time a bot stands with nobody at the controls.
 import type { TickRate } from './tick-rate';
 
 /** What the tools start a lite client with where neither bot.env nor the environment sets it. */
@@ -11,6 +11,8 @@ export const CLIENT_DEFAULTS = {
     LITE_PAIR_PRAYERS: '1',
     // Else each login to a server elsewhere waits up to 5 s, which spreads a fleet's: after a dropped line the bot stands there for it.
     LITE_LOGIN_JITTER_MS: '0',
+    // A line that breaks is taken up again by the client itself (server/webclient/src/lite/line.ts): a new one takes 10 s, on which a bot in a fight can die.
+    LITE_RELOGIN: '1',
 } as const;
 
 type Env = Record<string, string | undefined>;

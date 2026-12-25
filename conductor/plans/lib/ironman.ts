@@ -207,10 +207,10 @@ export const MELEE_WEAPON = { name: exact('Dragon dagger', 'docs/slayer-rate.md'
 /** For the trolls: part 4's set (waterfall-armour) or better, which the glass, magic and prayer legs leave banked. */
 export const ARMOUR = armourFor('troll_champion');
 /**
- * Law runes the block's teleports cast, with room: c5time5 used about 8 in its first 21,400 Slayer ticks (levels 1 to
- * 80). Without any, a walk is taken instead.
+ * Law runes the block's teleports cast, with room: UberBot3 cast 79 from 1 to 99 (2026-12-25), three runs before it 49 to 80.
+ * Without any, a walk is taken instead, some 170 ticks more.
  */
-export const SLAYER_LAWS = 80;
+export const SLAYER_LAWS = 90;
 /** Of them, what the block is worth waiting for at a sold-out shelf, and then making (plans/own-laws.ts). */
 export const SLAYER_LAWS_WAITED = 60;
 /**

@@ -90,6 +90,8 @@ describe('shop: what an Iron Man may not buy', () => {
     test("a shelf players filled past the shop's own stock ends it the same way", async () => {
         const r = await visit([JATIX[0]!, { ...JATIX[1]!, count: 90 }, JATIX[2]!], 'Pestle and mortar');
         expect(r.result).toMatchObject({ status: 'failed', code: 'overstocked' });
+        // which of them, for a plan that goes on to another shop
+        expect(r.result.diagnostics?.overstocked).toHaveLength(1);
         expect(r.sends.filter(s => s.startsWith('buy'))).toEqual([]);
     });
 });

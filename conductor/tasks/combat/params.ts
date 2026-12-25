@@ -729,6 +729,15 @@ export const Params = z
         path: ['lootJunk'],
     });
 
+export interface FightTarget {
+    index: number;
+    name: string;
+    /** The last tick it was in view with HP left. */
+    aliveAt?: number;
+    /** It went from view alive, and has not come back. */
+    left?: boolean;
+}
+
 export type CombatParams = z.infer<typeof Params>;
 export interface CombatMemory {
     /** The setup faults preflight found (lib/setup-audit.ts): warnings for the RESULT, never a refusal. */
@@ -767,8 +776,8 @@ export interface CombatMemory {
     prayersTurnedOn: string[];
     /** The one whose click is on its way: a run cut off now ends before the state shows the prayer. */
     prayerPending: string | null;
-    /** The NPC the bot is fighting (the cast step's `engaged` is its own local), until the fight is seen to end (a kill when it is gone or at 0 HP). */
-    fightTarget: { index: number; name: string } | null;
+    /** The NPC the bot is fighting (the cast step's `engaged` is its own local), until the fight is seen to end (`isKill`: gone or at 0 HP, but for one that left alive). */
+    fightTarget: FightTarget | null;
     /** The NPC (and tick) a finisher was last used on, for FINISH_COOLDOWN_TICKS. */
     finishedUse: { index: number; tick: number } | null;
     /** `lootInGap`: the tick of the bot's last swing, the melee XP at the last look, the Slayer XP as the last kill died, and the last tick with another player in view (./gap.ts). */

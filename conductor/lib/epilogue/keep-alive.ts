@@ -14,11 +14,13 @@ import { log, type Op, send, ticks, wait } from '../../core/op';
 import { nearestBank } from '../banks';
 import { embattled } from '../calm';
 import { UNDERGROUND_Z } from '../connectors';
+import { hunterInReach } from '../exposure';
 import {
     attackers,
     diedSince,
     findFood,
     inFight,
+    isOthersFight,
     lowForAttackers,
     onlyOwnFight,
     ownFight,
@@ -26,7 +28,7 @@ import {
 } from '../interrupts';
 import { getAway, playerAttack } from '../player-guard';
 import { isPoisoned } from '../poison';
-import { hpBelow, isLowHp } from '../threat';
+import { attackable, facingPlayer, hpBelow, isLowHp } from '../threat';
 import { chebyshev, countItems } from '../util';
 import { wayPrayerAt } from '../way';
 import { standsInWilderness, wildernessLevel } from '../wilderness';
@@ -125,6 +127,8 @@ export class KeepAlive {
 
     /** Something has shown itself to get away from. */
     private seenFoe = false;
+    /** Ways refused since the last leg walked. */
+    private refused = 0;
     /** The walk to the bank is under way; refused, or not to be made. */
     private exiting = false;
     private exitClosed = false;
@@ -358,7 +362,7 @@ export class KeepAlive {
 
     /**
      * Still hit and no way off left, or low on HP: the nearest bank, ladders and all, as somewhere the attacker can be
-     * left behind. Only once something has shown itself to get away from.
+     * left behind. Only once something has shown itself to get away from, and while it is after the bot.
      */
     *makeForTheBank(pass: Pass): Op<Next> {
         const { s, p, left, clear, lowHp } = pass;
@@ -380,15 +384,17 @@ export class KeepAlive {
         // A low bot with ways left to flee does not walk back past the foe for it.
         const past =
             !atHold && !!foe && (stand.x - here.x) * (here.x - foe.x) + (stand.z - here.z) * (here.z - foe.z) < 0;
-        if (deeper || past) return 'on';
+        const astray = (x: BotWorldState) => this.letGo(x) || this.astray(x, stand);
+        if (deeper || past || astray(s)) return 'on';
         if (!this.exiting) yield* log(`epilogue: making for the bank at (${stand.x},${stand.z})`);
         this.exiting = true;
         const w = yield* walkTo(ctx, stand.x, stand.z, FLEE_TOLERANCE, {
             level: stand.level,
             maxTicks: Math.min(EXIT_LEG_TICKS, left),
             reserveTicks: 0,
-            done: x => this.legCut(x) || (!inFight(x) && !recentlyHit(x)),
+            done: x => this.legCut(x) || (!inFight(x) && !recentlyHit(x)) || astray(x),
         });
+        yield* this.haltIfLetGo();
         if (w.ok || w.reason === 'timeout') {
             this.actions.push('walked');
             // A leg that ended where it began would spin; one cut to eat or pray acts at once.
@@ -415,6 +421,10 @@ export class KeepAlive {
     *walkAway(pass: Pass): Op<Next> {
         const { ctx } = this;
         const { s, p, left } = pass;
+        if (this.mayStay(s)) {
+            yield* ticks(1);
+            return 'again';
+        }
         const onward = pass.clear || this.atHold(pass);
         const goal = onward ? this.freshWay(s) : this.destinations[this.destination];
         if (!goal) {
@@ -422,9 +432,10 @@ export class KeepAlive {
             return 'again';
         }
         const way = this.ways.toward(goal, ctx.state());
-        if (!way) {
-            // No route: the next way, at once. With none left the planned ones are done and it holds where it is.
+        if (!way || this.astray(ctx.state(), way)) {
+            // No route, or one to the next foe: the next way, at once. With none left the planned ones are done and it holds where it is.
             this.wayClosed(onward);
+            this.refused++;
             // Every turn from here closed: a tick before the next look, from a foe that may have moved.
             if (onward && this.detour % FLEE_WAYS === 0) yield* ticks(1);
             return 'again';
@@ -434,8 +445,10 @@ export class KeepAlive {
         const w = yield* walkTo(ctx, way.x, way.z, FLEE_TOLERANCE, {
             maxTicks: Math.min(FLEE_LEG_TICKS, left),
             reserveTicks: 0,
-            done: x => this.legCut(x),
+            done: x => this.legCut(x) || this.astray(x, way),
         });
+        if (this.astray(ctx.state(), way)) yield* this.haltIfLetGo();
+        this.refused = 0;
         if (w.ok || w.reason === 'timeout') {
             this.actions.push('walked');
             // HP fell and the fight is still on: running does not shake it. A leg cut short has not been run.
@@ -592,6 +605,46 @@ export class KeepAlive {
     /** A walk leg breaks off for the logout, an eat, a change of prayer or the last cast. */
     private legCut(s: BotWorldState): boolean {
         return this.mayLogOut(s) || this.eatDue(s) || this.protectionDue(s) !== null || this.castDue(s);
+    }
+
+    /**
+     * Nothing is hitting the bot any more, poison neither, and it has nothing to eat: the logout comes within LOGOUT_COMBAT_TICKS,
+     * and another foe met meanwhile is worse than where it is.
+     */
+    private quiet(s: BotWorldState): boolean {
+        return !!this.o.leave && !findFood(s) && !this.poisoned(s) && foeOf(s) === null;
+    }
+
+    /** Quiet, and nothing is coming for it either. */
+    private letGo(s: BotWorldState): boolean {
+        return this.quiet(s) && !facingPlayer(s).some(n => attackable(n) && !isOthersFight(s, n));
+    }
+
+    /**
+     * Let go of, and nothing in view would come for it here: every way from here, the last safe spot's too, may lead back to what it
+     * got away from, which is out of view.
+     */
+    private mayStay(s: BotWorldState): boolean {
+        return this.letGo(s) && !standsInWilderness(s) && !hunterInReach(s, this.o.leave?.hunters);
+    }
+
+    /**
+     * Quiet, and the way to `to` leads to the next foe. With one coming that is still better than to stand, once a whole turn of
+     * other ways has been refused.
+     */
+    private astray(s: BotWorldState, to: Point): boolean {
+        return (
+            this.quiet(s) &&
+            (this.refused < FLEE_WAYS || this.letGo(s)) &&
+            this.ways.leadsToHunter(to, s, this.o.leave?.hunters)
+        );
+    }
+
+    /** A leg broken off runs on to the tile last clicked: with nothing coming, a click on the bot's own takes the place of that one. */
+    private *haltIfLetGo(): Op<void> {
+        const s = this.ctx.state();
+        if (!s.player || !this.letGo(s)) return;
+        yield* send({ type: 'walkTo', x: s.player.worldX, z: s.player.worldZ, running: true, reason: 'stop' });
     }
 
     /** The protection to click now, null when none is due. Poison's hits are no attack to pray against. */

@@ -66,6 +66,16 @@ describe('the next shop', () => {
         expect(next(arrows)).toBeUndefined();
     });
 
+    test('behind a toll gate leaves the toll of the way back in the purse, or is walked back from the long way round', () => {
+        const LUMBRIDGE = { x: 3211, z: 3247 };
+        const hammers = { ...visit('Shop keeper', LUMBRIDGE, 'Hammer', 2), keepCoins: 5 };
+        const there = (coins: number) =>
+            nextShop(hammers, look(hammers, bareAt(hammers), { account: account(50, coins) }));
+        // Al Kharid's: 10 there, 10 back, the hammers and the 5 that stay
+        expect(there(60)).toMatchObject({ npc: 'Shop keeper', at: { x: 3316 }, keepCoins: 15 });
+        expect(there(20)).toMatchObject({ at: { x: 3316 }, keepCoins: 5 });
+    });
+
     test('is not one whose price the purse does not reach', () => {
         expect(next(visit('Betty', BETTY, 'Earth rune', 6), { account: account(50, 10) })).toBeUndefined();
     });

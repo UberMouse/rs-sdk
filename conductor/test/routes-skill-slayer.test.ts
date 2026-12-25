@@ -9,7 +9,7 @@ import { waitsFor } from '../lib/route-needs';
 import { nextLeg } from '../lib/route-start';
 import { routeView } from '../lib/route-view';
 import { lintRoute, loadRoute, loadRoutePlans } from '../lib/run-cli';
-import { KEPT_COINS, runesWanted } from '../plans/slayer-kit';
+import { KEPT_COINS, KIT_RUNES, runesWanted } from '../plans/slayer-kit';
 import { NO_QUEST, type Shape } from '../rehearse/game';
 import { playAtShelves, type ShelfOpts } from '../rehearse/shelf-route';
 import { shelfRule, Shelves } from '../rehearse/shelves';
@@ -252,7 +252,7 @@ const v = (coins: number, slayer = 1) =>
 
 describe('the shopping', () => {
     test('is what this block casts, and keeps coins back for a gem and the first fees', async () => {
-        expect(runesWanted('Law rune', v(34_744))).toBe(80);
+        expect(runesWanted('Law rune', v(34_744))).toBe(KIT_RUNES['Law rune']);
         expect(runesWanted('Earth rune', v(34_744))).toBe(40);
         expect(runesWanted('Law rune', v(KEPT_COINS + 4_000))).toBe(45);
         expect(runesWanted('Law rune', v(KEPT_COINS))).toBe(35);

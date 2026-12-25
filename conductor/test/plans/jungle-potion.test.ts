@@ -134,7 +134,7 @@ describe('jungle-potion: the cures for the Cave crawlers', () => {
     });
 
     test('reserve the return fare even at empty-shelf prices and continue after a shop failure', () => {
-        expect(JUNGLE_COINS).toBe(60 + 3 * 489 + 5);
+        expect(JUNGLE_COINS).toBe(60 + CURES * 489 + 5);
         expect(picks(viewOf(out.inv('Coins', 34)))).toBe('hand-in');
         expect(order(viewOf(out.inv('Coins', 35)))).toMatchObject({ buy: [{ item: vial }] });
         expect(visit.onFail).toBe('continue');
@@ -155,12 +155,12 @@ describe('jungle-potion: the cures for the Cave crawlers', () => {
         expect(order(viewOf(rich))).toMatchObject({ buy: [{ count: 1 }, { count: CURES }] });
     });
 
-    test('a smaller purse buys fewer cures, and three with what the route earns for them', () => {
+    test('a smaller purse buys fewer cures, and all of them with what the route earns', () => {
         const bought = (coins: number) => {
             const o = order(viewOf(out.inv('Coins', coins))) as { buy: { item: string; count: number }[] };
             return o.buy.find(b => b.item === cure)?.count ?? 0;
         };
-        expect(order(viewOf(earned))).toMatchObject({ buy: [{ count: 1 }, { count: 3 }] });
+        expect(order(viewOf(earned))).toMatchObject({ buy: [{ count: 1 }, { count: CURES }] });
         const asked = Array.from({ length: 6 }, (_, n) => bought(30 + 5 + n * 489));
         expect(asked).toEqual([0, 1, 2, 3, 4, 5]);
         expect(bought(30 + 5 + 489 - 1)).toBe(0);

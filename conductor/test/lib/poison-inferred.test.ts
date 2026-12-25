@@ -100,13 +100,24 @@ describe('what the run remembers of a poison (safeSpotTracker)', () => {
         expect(play(5, 140, [32, 62, 92, 105]).poisonedAt).toBe(92);
     });
 
+    test('from a client that marks its hits it is over when the pin says so', () => {
+        const tracker = safeSpotTracker();
+        const hit = { ...hitOf({ at: 32, damage: 7 }), poison: true as const };
+        const at = (tick: number) => {
+            tracker.observe({ ...world().tick(tick).build(), combatEvents: tick - 32 < 50 ? [hit] : [] });
+            return tracker.poisonedAt!();
+        };
+        for (let t = 32; t <= 94; t++) expect(at(t)).toBe(32);
+        expect(at(95)).toBeNull();
+    });
+
     test('of a poison from before a new client it keeps what the hits there show', () => {
         const { play, relogin } = run();
         play(5, 170, [32, 62, 92, 122, 152]);
         relogin();
         const back = play(5, 60);
         expect(back.poisonedAt).toBe(back.tick - 55);
-        expect(play(61, 63).poisonedAt).toBeNull();
+        expect(play(61, 68).poisonedAt).toBeNull();
     });
 
     test('a cure in the new client ends it', () => {
@@ -325,7 +336,7 @@ describe('a poison known when its client dies', () => {
         expect(poisonOnly(idle(pin, 12))).toBe(true);
         for (const at of [19, 49, 79, 109]) {
             const s = feed([{ at }], pin);
-            expect(poisonedAt(s)).toBe(at < 79 ? 19 : 79);
+            expect(poisonedAt(s)).toBe(at < 79 ? 19 : at);
             expect(isAttacked(s)).toBe(false);
         }
     });
@@ -335,10 +346,10 @@ describe('a poison known when its client dies', () => {
         ['announced', announced],
     ])('%s: is over when no hit comes for two beats', (_, known) => {
         const pin = known();
-        expect([12, 50, 61, 62, 90].map(tick => poisonedAt(idle(pin, tick)))).toEqual([12, 12, 12, null, null]);
+        expect([12, 50, 74, 75, 90].map(tick => poisonedAt(idle(pin, tick)))).toEqual([12, 12, 12, null, null]);
     });
 
-    test('is over at a hit that is none of its own', () => {
+    test('a hit that is none of its own neither renews nor ends it', () => {
         const hits: Hit[] = [
             { at: 19, damage: 9 },
             { at: 19, damage: 0 },
@@ -353,9 +364,8 @@ describe('a poison known when its client dies', () => {
             for (const known of [proven, announced]) {
                 const pin = known();
                 expect(poisonOnly(idle(pin, 8))).toBe(true);
-                const s = feed([h], pin);
-                expect(poisonedAt(s)).toBeNull();
-                expect(isAttacked(s)).toBe(true);
+                expect(poisonedAt(feed([h], pin))).toBe(8);
+                expect([40, 70, 71].map(tick => poisonedAt(idle(pin, tick)))).toEqual([8, 8, null]);
             }
     });
 

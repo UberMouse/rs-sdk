@@ -74,11 +74,10 @@ const fit = (v: PlanView) => foodCount(v.state) > 0 || v.hp.current > v.hp.max /
  * a block. The crawlers' own Unicorn horn dust is brewed first (`cureBrewable`), but it comes only with the crawlers. Of the 10.5 doses
  * a block wants, 6.1, 3.5, 1.4, 0.7 and 0.2 stay open with 0 to 4 bought (40,000 modelled blocks). A dose saves some 66 ticks
  * of food and trips (an 84-kill task with three vials against one, 2026-12-23), a vial costs 25 of coins: the third pays, the fourth only
- * just gets its price back. So the route earns the coins for three; a purse that has more over buys up to five, as a walk poisoned
- * without a cure costs some 31 Hitpoints (33 walks, 2026-12-24). No other shop sells it, and nothing waits for the shelf.
+ * just gets its price back. The route earns the coins for all five for safety, not for ticks: a walk poisoned without a cure costs some 31
+ * Hitpoints (33 walks, 2026-12-24), and UberBot3's cost 44 of its 52 (2026-12-25). No other shop sells it, and nothing waits for the shelf.
  */
 export const CURES = 5;
-const CURES_EARNED = 3;
 // Jiminua charges floor(value * (1500 + 20 * missing) / 1000). Budget at zero stock.
 const CURE_PRICE = 489;
 const VIAL_PRICE = 5;
@@ -89,7 +88,7 @@ const VIAL_PRICE = 5;
 export const EARLY_VIALS = 20;
 const SLOTS_LEFT = 2;
 export const FERRIES = 2 * FARE;
-export const JUNGLE_COINS = CURES_EARNED * CURE_PRICE + VIAL_PRICE + FERRIES;
+export const JUNGLE_COINS = CURES * CURE_PRICE + VIAL_PRICE + FERRIES;
 const cures = inv(/^Antipoison\(3\)$/i);
 const shopping = (v: PlanView) => {
     const spend = v.inv('Coins') - FARE;

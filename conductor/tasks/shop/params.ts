@@ -60,6 +60,13 @@ export const Params = z.object({
                     .string()
                     .min(1)
                     .describe('The shop item to buy, by its exact name (whole name, case-insensitive).'),
+                ids: z
+                    .array(z.number().int())
+                    .min(1)
+                    .optional()
+                    .describe(
+                        'Buy only the item of that name with one of these obj ids, for a name several items share (Betty sells two "Wizards hat").',
+                    ),
                 count: z
                     .number()
                     .int()
@@ -96,6 +103,14 @@ export const Params = z.object({
         )
         .default([])
         .describe('Shop items to buy.'),
+    keepCoins: z
+        .number()
+        .int()
+        .nonnegative()
+        .optional()
+        .describe(
+            'Coins that stay in the inventory: no unit is bought that would go below them, at what the shelf really charges as it empties. The run fails if that stops a purchase short of what it is for.',
+        ),
     patience: z
         .number()
         .int()

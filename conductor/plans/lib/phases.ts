@@ -250,6 +250,26 @@ export const wear = (
 /** Take off everything worn. */
 export const unequipAll = (name: string, when: Predicate | undefined, opts?: Opts): Phase =>
     phase(items, { unequip: ['all'] }, named(name, when, opts));
+/**
+ * The bank visit before something worn comes off, which is refused without a free slot for each of the `pieces` (all that is
+ * worn without it). With the room there it is never chosen. `keep`: no more than leaves that room; the plan draws the rest
+ * again. `area`: the nearest bank without it.
+ */
+export const roomToUndress = (
+    name: string,
+    spec: (v: PlanView) => { area?: BankIn['area']; keep: NonNullable<BankSpec['keep']> },
+    when: Predicate | undefined,
+    opts?: Opts,
+    pieces = (v: PlanView) => v.state.equipment.length,
+): Phase =>
+    phase(
+        bank,
+        v => {
+            const { area, keep } = spec(v);
+            return { ...opt('area', area), depositAllExcept: keep };
+        },
+        named(name, v => (when?.(v) ?? true) && v.free < pieces(v), opts),
+    );
 /** Use one pack item on another (`combine: { use, on, product? }`). */
 export const combine = (
     name: string,

@@ -54,6 +54,8 @@ interface SuperviseDeps {
     status(): Promise<BotStatus | null>;
     /** The client this machine started for the bot: running, not running, or none was ever started from here. */
     client(): 'running' | 'gone' | 'none';
+    /** Its line to the game broke and it is logging in again by itself (server/webclient/src/lite/line.ts). */
+    takingUp(): boolean;
     /**
      * Stops the bot's client, if one started from here runs, and starts another; throws when it does not connect,
      * LoginRefused unless the server could not even be asked.
@@ -66,6 +68,10 @@ interface SuperviseDeps {
     startRun(): Run;
     /** Whether code a route loads has changed since `at`, or a reload was asked for. */
     codeChanged(at: number): boolean;
+    /** The route waits because of deaths; `stillIn` is why the bot could not be logged out, null where it is out. */
+    deathsWait(reason: string, stillIn: string | null): void;
+    /** No login for NO_LOGIN_MS, and it goes on trying; `why` is what the last try came to. Once, until LOGGED_IN_AGAIN is in the log. */
+    noLogin(why: string): void;
     /** One line, for the log and for whoever watches. */
     ping(line: string): void;
     /** One line, for the log alone. */
@@ -143,6 +149,9 @@ export const IDLE_RETRY_MS = 10 * 60_000;
 export const PUT_OFF_TRIES = 3;
 /** How often a client that still does not start is said again: it may stay down for hours. */
 export const SAY_AGAIN_MS = 10 * 60_000;
+/** A client that does not get in for this long is worth a look (`noLogin`). */
+export const NO_LOGIN_MS = 10 * 60_000;
+export const LOGGED_IN_AGAIN = 'in the game again after a time without a login';
 /**
  * A wait longer than this is sat out logged out: playtime runs a tick for every tick the bot stands in the world, and
  * the relog costs 6 (server Playtime.ts RELOG_PENALTY_TICKS). About 20 ticks at 400 ms.
@@ -167,6 +176,11 @@ export const END_WAIT_MS = 3_000;
  * stall (TICK_STALL_MS), which would blame the leg for it.
  */
 export const GATEWAY_WAIT_MS = 25_000;
+/**
+ * How long a route waits for a client that is logging in again by itself. It says so after 3 s of silence (lite/line.ts), and
+ * END_WAIT_MS more pass here before the route is stopped: together less than the engine's stall.
+ */
+export const TAKE_UP_WAIT_MS = 20_000;
 /** The longest pause between two tries at it: doubled each time from 1 s on, the last try in that wait would be after 15 s. */
 export const GATEWAY_RETRY_MS = 2_000;
 /** A route told to stop with a client to act with: longer than run-task.ts's kill epilogue and its wall. */
@@ -197,7 +211,7 @@ export async function supervise(
     let wellAt = 0;
     let unansweredAt = Number.NEGATIVE_INFINITY;
     /** Our client still runs and the gateway only just answers again: it tries that every 3 s (server/webclient lite/runner.ts). */
-    const comingBack = () => d.client() === 'running' && d.now() - unansweredAt < IN_GAME_WAIT_MS;
+    const comingBack = () => d.client() === 'running' && (d.takingUp() || d.now() - unansweredAt < IN_GAME_WAIT_MS);
     /** Why the client cannot be driven now, or null. A gateway that does not answer says nothing against it. */
     const lookAtClient = async (): Promise<string | null> => {
         const mine = d.client();
@@ -206,6 +220,7 @@ export async function supervise(
         // another client than the one that exited may have the bot: then its states are fresh
         if (mine === 'gone' && !(s?.inGame && s.stateAge !== null && s.stateAge < FRESH_MS))
             return 'the client has exited';
+        if (mine === 'running' && d.takingUp()) return 'the line to the game is gone';
         if (!s) return null;
         if (!s.inGame) return mine === 'none' ? 'no client is in the game' : 'the client is not in the game';
         if (s.stateAge !== null && s.stateAge > o.hangMs)
@@ -261,9 +276,15 @@ export async function supervise(
         let hurried = false;
         /** The tries at a server that could not be asked. */
         let unasked = 0;
+        let lastTry = '';
+        let noLoginSaid = false;
+        const isIn = () => {
+            if (noLoginSaid) d.log(LOGGED_IN_AGAIN);
+            return null;
+        };
         for (let tries = 0; !d.stopped();) {
             const why = await clientTrouble();
-            if (!why) return null;
+            if (!why) return isIn();
             if (comingBack()) {
                 await pause(poll);
                 continue;
@@ -276,12 +297,17 @@ export async function supervise(
                 continue;
             }
             loginOver();
+            const quietMs = downAt + NO_LOGIN_MS - d.now();
+            if (quietMs <= 0 && !noLoginSaid) {
+                noLoginSaid = true;
+                d.noLogin(lastTry || why);
+            }
             const rest = nextLogin - d.now();
             if (rest > 0) {
                 if (shortLogins > 0 && rest > REFUSED_WAIT_MS)
                     d.log(`${shortLogins} logins in a row did not hold: the next in ${Math.round(rest / 1000)}s`);
                 const asked = () => !hurried && d.codeChanged(Number.POSITIVE_INFINITY);
-                await pause(rest, asked);
+                await pause(noLoginSaid ? rest : Math.min(rest, quietMs), asked);
                 if (d.now() < nextLogin && asked()) {
                     hurried = true;
                     nextLogin = d.now();
@@ -295,7 +321,7 @@ export async function supervise(
                 await logIn();
                 d.log('client connected');
                 startedHere = true;
-                return null;
+                return isIn();
             } catch (e) {
                 const text = errMessage(e);
                 if (e instanceof LoginRefused) {
@@ -308,6 +334,7 @@ export async function supervise(
                         d.now() + Math.min(backoff(unasked), lineDownWait(d.now() - downAt)),
                     );
                 }
+                lastTry = text;
                 const line = `the client does not start (try ${tries}): ${text}`;
                 if (saidAt === null || d.now() - saidAt >= SAY_AGAIN_MS) {
                     saidAt = d.now();
@@ -371,13 +398,15 @@ export async function supervise(
         return tryLogOut();
     };
     /** `pause`, with the bot out of the world when it is long. The next `ensureClient` logs it in again. */
-    const waitOut = async (ms: number, early: () => boolean) => {
+    const waitOut = async (ms: number, early: () => boolean, told?: (stillIn: string | null) => void) => {
         if (ms <= LOGOUT_WAIT_MS) return pause(ms, early);
         const end = d.now() + ms;
         /** Said once for each time it sticks. */
         let said = false;
         while (d.now() < end && !d.stopped() && !early()) {
             const why = await getOut();
+            told?.(why);
+            told = undefined;
             if (why !== null) (said ? d.log : d.ping)(stuck(why));
             said = why !== null;
             await pause(Math.min(LOGOUT_RETRY_MS, end - d.now()), early);
@@ -428,7 +457,10 @@ export async function supervise(
             await pause(poll, ended);
             if (ended()) break;
             trouble = d.stopped() ? 'told to stop' : await clientTrouble();
-            if (!trouble || (!d.stopped() && comingBack())) continue;
+            // a client that logs in by itself is quicker than a new one, and the route goes on with it; it stops here before its
+            // engine calls the silence a stall and blames the leg
+            const itsOwn = d.takingUp() && d.now() - wellAt >= TAKE_UP_WAIT_MS;
+            if (!trouble || (!d.stopped() && comingBack() && !itsOwn)) continue;
             if (!d.stopped()) {
                 await pause(END_WAIT_MS, ended);
                 // it ended by itself: its RESULT says why
@@ -439,7 +471,7 @@ export async function supervise(
                 // over meanwhile: a login's first state can come after the first look
                 trouble = await clientTrouble();
                 if (!trouble) continue;
-                d.ping(`${trouble}: starting both again`);
+                d.ping(`${trouble}: starting ${d.takingUp() ? 'the route again once it is back' : 'both again'}`);
             }
             run.stop(d.stopped() ? STOP_GRACE_MS : TROUBLE_GRACE_MS);
             await run.done;
@@ -510,7 +542,11 @@ export async function supervise(
         // the route's own count, over however many processes (lib/deaths.ts): there were too many, or nothing is left they do not hold back
         if (result?.stop.code === DEATHS_CODE) {
             d.ping(`waiting for changed code or a route-reload: ${reason}`);
-            await waitOut(Number.POSITIVE_INFINITY, () => d.codeChanged(startedAt));
+            await waitOut(
+                Number.POSITIVE_INFINITY,
+                () => d.codeChanged(startedAt),
+                stillIn => d.deathsWait(reason, stillIn),
+            );
             continue;
         }
         // a leg may have failed for want of a line or a client that is back since: tried again before it is given up on.
@@ -556,13 +592,42 @@ const quietLine = ({ ticks, at, step, slow }: QuietLine): string =>
           ? `no gain for ${ticks} ticks at ${at}${step ? `: ${step}` : ''}`
           : `gaining again at ${at}`;
 
+/** A run that lasted this long is over what the crashes before it were about. */
+export const CRASH_AGAIN_MS = 10 * 60_000;
+
+/**
+ * Says a run's `crashed: ` line as a WATCHDOG line, which wakes whoever conducts (wake.ts): once an error until a run has
+ * lasted CRASH_AGAIN_MS, as one that ends every start would wake at each. The others are only in the log.
+ */
+export function crashLines(bot: string, now: () => number, ping: (line: string) => void, log: (line: string) => void) {
+    const said = new Set<string>();
+    let startedAt = now();
+    const over = (): void => {
+        if (now() - startedAt >= CRASH_AGAIN_MS) said.clear();
+    };
+    return {
+        started: (): void => void (startedAt = now()),
+        over,
+        /** For any line of routeOutput. */
+        say(line: string): void {
+            if (!line.startsWith('crashed: ')) return ping(line);
+            over();
+            const error = line.split(' | ')[0]!;
+            if (said.has(error)) return log(line);
+            said.add(error);
+            ping(`WATCHDOG ${bot} ${line}`);
+        },
+    };
+}
+
 /**
  * Reads a route's output line by line: its RESULT, the legs that met their goal, and what is worth a ping. `ended` gets each
- * leg that is over, done or not.
+ * leg that is over, done or not; `putOff` is called at one that is put off, whose deaths are settled by then.
  */
 export function routeOutput(
     ping: (line: string) => void,
     ended?: (outcome: LegOutcome, logFile: string | null) => void,
+    putOff?: () => void,
 ): {
     line(l: string): void;
     result(): RouteEnd | null;
@@ -578,7 +643,7 @@ export function routeOutput(
         line(l) {
             // a finding of the leg's own watchdog (lib/live-watchdog.ts)
             if (l.startsWith('WATCHDOG ')) return ping(l);
-            const m = /^(LEG|PUT-OFF|DEATH|NO-GAIN|RESULT) (\{.*)$/.exec(l);
+            const m = /^(LEG|PUT-OFF|DEATH|NO-GAIN|CRASH|RESULT) (\{.*)$/.exec(l);
             const v = m && parse(m[2]!);
             if (!m || !v) return;
             if (m[1] === 'RESULT') result = v.stop ? (v as unknown as RouteEnd) : null;
@@ -599,8 +664,13 @@ export function routeOutput(
                 else if (done && v.goalMet === false) short++;
                 else other++;
             } else if (m[1] === 'NO-GAIN') ping(quietLine(v as unknown as QuietLine));
+            else if (m[1] === 'CRASH')
+                ping(`crashed: ${String(v.error).split('\n')[0]} | ${String(v.stack).replace(/\s*\n\s*/g, ' | ')}`);
             else if (m[1] === 'DEATH') ping(deathLine(v as unknown as Death));
-            else ping(`put off ${String(v.leg)} (try ${String(v.tries)}): ${String(v.kind)}: ${String(v.reason)}`);
+            else {
+                putOff?.();
+                ping(`put off ${String(v.leg)} (try ${String(v.tries)}): ${String(v.kind)}: ${String(v.reason)}`);
+            }
         },
         result: () => result,
         legsMet: () => met,
