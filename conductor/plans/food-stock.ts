@@ -1,9 +1,8 @@
 // Catherby: cook the raw fish the bank holds, then harpoon fishing -> range cooking -> bank cooked fish until the banked
-// ones heal N HP: every kind that all the quests after it eat.
+// ones heal N HP: every kind the quests after it eat (PLAIN_FOODS, lib/food.ts).
 import { definePlan, phase } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
-import { bankHp, FISH, fishHealing, fishPattern, packFish, takeFish } from '@conductor/lib/food';
-import { HEALS } from '@conductor/plans/lost-city';
+import { bankHp, FISH, fishPattern, packFish, PLAIN_FOODS, takeFish } from '@conductor/lib/food';
 import { IRONMAN_HP } from '@conductor/plans/lib/ironman';
 import { bankAt, buy, one, upTo, walk } from '@conductor/plans/lib/phases';
 import bank from '@conductor/tasks/bank';
@@ -13,8 +12,6 @@ import fishing from '@conductor/tasks/fishing';
 import type { PlanView } from '@conductor/lib/plan';
 import { TROUT } from '@conductor/plans/lib/named';
 
-/** No Salmon: Lost City leaves it in the bank. */
-export const STOCKED = fishHealing(HEALS);
 const cooked = fishPattern();
 const rawAny = /^raw /i;
 const range = place('range:catherby', { near: { x: 2817, z: 3443 } }).area(5);
@@ -44,7 +41,7 @@ const rawBanked = (v: PlanView) => cookable(v).some(f => (v.bank(rawName(f)) ?? 
 export const foodStock = (
     target: number | ((v: PlanView) => number),
     name = 'food-stock',
-    stock: (v: PlanView) => number = v => bankHp(v, STOCKED),
+    stock: (v: PlanView) => number = v => bankHp(v, PLAIN_FOODS),
     banks = 'fish',
     // something else the fishing is for (a level): it goes on until this holds too
     also?: { what: string; met: (v: PlanView) => boolean },

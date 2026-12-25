@@ -353,7 +353,7 @@ describe('a leg stays met once a later leg has spent its stock', () => {
     });
 
     test('food-stock: 12 withdrawn after it, with the sword got', async () => {
-        const short = { Swordfish: 160 };
+        const short = { Swordfish: 188 };
         expect(await met(PART4, 'food-stock', low(), short)).toBe(false);
         expect(
             await met(

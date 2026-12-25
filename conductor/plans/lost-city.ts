@@ -93,8 +93,7 @@ const shamusNear = (v: PlanView) => nearNpc(v, /^Shamus$/i);
 
 // What the pack may hold on the boat: the knife and food. Anything else (an axe, unequipped gear, the teleport runes) is
 // banked first: the way out runs south through the Wilderness, where a death would keep a Law rune over the staff.
-/** The least a bite it eats is sure to heal; the stock its food comes from counts the same (plans/food-stock.ts). */
-export const HEALS = 10;
+const HEALS = 10;
 const FOOD = fishHealing(HEALS);
 const KIT_NAMES = ['Knife', ...FOOD];
 const STOCK_FOOD = 22;
