@@ -19,6 +19,16 @@ const atBook = (rest: Record<string, number>) =>
         held: { 'Battered book': 1, 'Bronze pickaxe': 1, Hammer: 1, Needle: 1, Thread: 1, Coal: 4, ...rest },
     });
 
+/** In Zanaris with the staff and two pieces of armour on, and this many fish. */
+const staffAndArmour = (fish: number) =>
+    resumed(dkPrep, {
+        quest: 'ikov',
+        done: ['zanaris'],
+        at: { x: 3190, z: 9560 },
+        worn: ['Dramen staff', 'Rune chainbody', 'Rune platelegs'],
+        held: { Swordfish: fish },
+    });
+
 describe('undressing with a full pack makes the room at a bank first, and only then', () => {
     const DRAYNOR = { x: 3092, z: 3243 };
     const ZANARIS = { x: 3190, z: 9560 };
@@ -31,6 +41,11 @@ describe('undressing with a full pack makes the room at a bank first, and only t
             resumed(plan, { quest: 'ikov', done: ['zanaris'], at, worn, held: { Knife: 1, Swordfish: fish } });
         expect(pick(27)).toBe(`${name}-room`);
         expect(pick(24)).toBe(name === 'staff' ? 'strip-staff' : 'strip');
+    });
+
+    test('the staff comes off with all that is worn, so each piece needs its slot', () => {
+        expect(staffAndArmour(27)).toBe('staff-room');
+        expect(staffAndArmour(25)).toBe('strip-staff');
     });
 
     test('the blade that cuts the workshop key: fish is eaten, and without any a bank takes the rest', () => {

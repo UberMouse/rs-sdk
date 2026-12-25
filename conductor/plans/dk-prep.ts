@@ -47,13 +47,7 @@ export default definePlan({
             { onFail: 'retry', maxFails: 3 },
             { tolerance: 3 },
         ),
-        roomToUndress(
-            'staff-room',
-            v => ({ area: nearBank(v), keep: KIT }),
-            staffWorn,
-            F(3),
-            () => 1,
-        ),
+        roomToUndress('staff-room', v => ({ area: nearBank(v), keep: KIT }), staffWorn, F(3)),
         unequipAll('strip-staff', v => staffWorn(v), { onFail: 'retry', maxFails: 2 }),
         phase(
             bank,
