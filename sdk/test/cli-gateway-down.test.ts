@@ -2,9 +2,14 @@ import { expect, test } from 'bun:test';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-test('a gateway that is down is told without the password', async () => {
+const TOOLS = [
+    ['cli.ts', 'state/madeup?password='],
+    ['chat.ts', 'chat/madeup?limit=20&password=']
+] as const;
+
+test.each(TOOLS)('%s tells a gateway that is down without the password', async (tool, asked) => {
     // Nothing listens on port 1 of this machine; the folder has no bots/, so no bot.env is read.
-    const cli = Bun.spawn(['bun', join(import.meta.dir, '../cli.ts'), 'madeup', '--server', 'localhost'], {
+    const cli = Bun.spawn(['bun', join(import.meta.dir, '..', tool), 'madeup', '--server', 'localhost'], {
         cwd: tmpdir(),
         env: { PATH: process.env.PATH, PASSWORD: 'madeupsecret', GATEWAY_URL: 'ws://127.0.0.1:1' },
         stdout: 'pipe',
@@ -17,6 +22,6 @@ test('a gateway that is down is told without the password', async () => {
     ]);
 
     expect(code).toBe(1);
-    expect(err).toContain('Failed to reach gateway at http://127.0.0.1:1/state/madeup?password=[REDACTED]');
+    expect(err).toContain(`Failed to reach gateway at http://127.0.0.1:1/${asked}[REDACTED]`);
     expect(out + err).not.toContain('madeupsecret');
 });
