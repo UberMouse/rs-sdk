@@ -106,8 +106,9 @@ played). Nobody stops the run by hand in fight-arena and waterfall-rush (about 1
 holy-grail (Black Knight Titan), the scale trip of goutweed-potions, ranged-dragons, or a Slayer fight. Wait for the next bank.
 
 `[not run]` **A player who camps the Wilderness Agility course.** The alarm is `WATCHDOG <name> short-trip agility-99 2 trips running went
-back to the bank with ... food uneaten`: the bot got away twice, and each such meeting costs about 500 ticks, as much as a death there
-`[local]`. The leg goes back again and again; nothing puts it off by itself. To leave the player waiting alone:
+back to the bank with ... food uneaten`: the bot got away twice, and each such meeting costs about 600 ticks without a lap, as much
+as a death there `[local]`. The leg goes back again and again: only 10 attacks in a row end its plan, and the route plays it twice, so some
+12,000 ticks may go (read in the code). To leave the player waiting alone:
 
 1. Wait until the bot stands at the Edgeville bank after its visit: 20 ticks without a hit, no player or monster at it. Nobody stops it inside
    the Wilderness, nor on the way out.
