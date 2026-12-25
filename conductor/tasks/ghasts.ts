@@ -27,7 +27,7 @@ import { canEquip, EQUIP_OPTION, heldCount, wornCount } from '../lib/items';
 import { failStreak } from '../lib/streak';
 import { defineTask, type Outcome, type TaskContext } from '../lib/task';
 import { distance, exactName, findSkill } from '../lib/util';
-import { styleFor } from './combat/fight';
+import { styleFor } from './combat/gear';
 import { observeGround, ownGroundItems } from './combat/loot';
 import { type GroundWatch, newGroundWatch } from './combat/params';
 
