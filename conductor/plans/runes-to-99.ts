@@ -7,7 +7,7 @@ import { heldStaffs, jailSide, magicDone, packCasts, stocked } from '@conductor/
 import { F, flee, walk } from '@conductor/plans/lib/phases';
 import { inArdougne, offWestDecks, onIsland } from '@conductor/plans/lib/sail';
 import { sailEast } from '@conductor/plans/lib/sail-east';
-import castPen from '@conductor/tasks/cast-pen';
+import castPen, { fireForAlchs } from '@conductor/tasks/cast-pen';
 import { COMBAT_SPELLS, STAFF_RUNES } from '@conductor/lib/spells';
 import items from '@conductor/tasks/items';
 import spellItems from '@conductor/tasks/spell-items';
@@ -20,7 +20,11 @@ const FIRE = 'Staff of fire';
 const AIR = 'Staff of air';
 
 const pays = (v: PlanView, runes: Record<string, number>, staff?: Staff) =>
-    Object.entries(runes).every(([r, n]) => (staff && STAFF_RUNES[staff] === r) || v.inv(r) >= n);
+    Object.entries(runes).every(
+        ([r, n]) =>
+            (staff && STAFF_RUNES[staff] === r) ||
+            v.inv(r) - (r === 'Fire rune' ? fireForAlchs(v.state, JUNK) : 0) >= n,
+    );
 /** The staff to wear for the next spell: the Staff of fire as long as its spells can be paid for. */
 const staffNow = (v: PlanView): Staff | undefined =>
     ([FIRE, AIR] as const).find(
@@ -50,6 +54,7 @@ const wear = (name: string, staff: Staff, when: (v: PlanView) => boolean) =>
             when: v => v.held(staff) > 0 && !wearing(v, staff) && when(v),
             onFail: 'retry',
             maxFails: 3,
+            optionalItems: [staff],
         },
     );
 
@@ -58,7 +63,6 @@ export default definePlan({
     description:
         'Magic 99 on the runes of the Magic Guild: teleports, then spells at the Port Sarim jail with alchs in between',
     until: magicDone,
-    kit: [FIRE, AIR].map(item => ({ item, count: 1, optional: true })),
     deadEnds: { 'no-casts': v => !magicDone(v) && !casting(v) && !alching(v) && !teleporting(v) },
     progress: v => `${Math.round(packCasts(v).xp / 500)}|${Math.round(v.x / 20)}|${Math.round(v.z / 20)}|${v.floor}`,
     phases: [

@@ -86,12 +86,12 @@ const magicLevel = (s: BotWorldState) => findSkill(s, 'Magic')?.baseLevel ?? 1;
 /** The level casts are checked against: a drained one refuses the spell. */
 const magicNow = (s: BotWorldState) => findSkill(s, 'Magic')?.level ?? 1;
 
-/** The pack and the worn staff pay for these runes. */
-function paysRunes(s: BotWorldState, runes: Record<string, number>): boolean {
+const inPack = (s: BotWorldState, name: string) => s.inventory.reduce((n, i) => (i.name === name ? n + i.count : n), 0);
+/** The pack and the worn staff pay for these runes, with `fireKept` Fire runes left over. */
+function paysRunes(s: BotWorldState, runes: Record<string, number>, fireKept = 0): boolean {
     const free = new Set(s.equipment.map(i => STAFF_RUNES[i.name]));
     return Object.entries(runes).every(
-        ([rune, n]) =>
-            free.has(rune) || s.inventory.reduce((sum, i) => (i.name === rune ? sum + i.count : sum), 0) >= n,
+        ([rune, n]) => free.has(rune) || inPack(s, rune) - (rune === 'Fire rune' ? fireKept : 0) >= n,
     );
 }
 /** The pack and the worn staff pay for one cast of `spell`. */
@@ -102,10 +102,27 @@ export const bestSpell = (s: BotWorldState, spells: readonly SpellName[]): Spell
     spells
         .filter(name => magicNow(s) >= COMBAT_SPELLS[name].level && paysFor(s, name))
         .sort((a, b) => COMBAT_SPELLS[b].level - COMBAT_SPELLS[a].level)[0];
-const nextSpell = ({ state, params }: Ctx): SpellName | undefined =>
-    params.inOrder
-        ? params.spells.find(name => bestSpell(state(), [name]) !== undefined)
-        : bestSpell(state(), params.spells);
+/**
+ * Fire runes the alchs still to come take where no Staff of fire is to be had: an alch makes more of 5 than any spell, and
+ * the spells took them from 49 of 117 (played).
+ */
+export const fireForAlchs = (s: BotWorldState, alch: readonly string[]): number =>
+    [...s.equipment, ...s.inventory].some(i => i.name === 'Staff of fire')
+        ? 0
+        : HIGH_ALCHEMY.runes['Fire rune'] *
+          Math.min(
+              inPack(s, 'Nature rune'),
+              alch.reduce((n, item) => n + inPack(s, item), 0),
+          );
+function nextSpell({ state, params, memory }: Ctx): SpellName | undefined {
+    const s = state();
+    const alchs = magicNow(s) >= HIGH_ALCHEMY.level && memory.alchMisses < ALCH_MISS_LIMIT;
+    const kept = alchs ? fireForAlchs(s, params.alch) : 0;
+    const spells = params.spells.filter(
+        name => bestSpell(s, [name]) !== undefined && paysRunes(s, COMBAT_SPELLS[name].runes, kept),
+    );
+    return params.inOrder ? spells[0] : bestSpell(s, spells);
+}
 
 /** In a fight, and with the bot: one an earlier run of the task cast at faces it through the bars from then on. */
 const mineBefore = (s: BotWorldState, n: NearbyNpc) => facingPlayer(s).includes(n) && !facesListedPlayer(s, n);

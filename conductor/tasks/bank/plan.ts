@@ -428,7 +428,8 @@ export function kitShort(visit: Visit, { item, count, least = count }: BankParam
     if (row && row.count >= lacks) return { takes: [{ item: row.name, count: lacks }] };
     if (held + (row?.count ?? 0) >= least) return { takes: row ? [{ item: row.name, count: row.count }] : [] };
     const why = `kit: bank holds ${row?.count ?? 0} ${item}, need ${least - held} more (held ${held})`;
-    return { takes: [], why, none: !row };
+    // a stack taken out to the last keeps its row, at 0
+    return { takes: [], why, none: !row?.count };
 }
 
 /** The `wear` names not worn. */

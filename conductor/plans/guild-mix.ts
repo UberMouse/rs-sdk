@@ -10,7 +10,7 @@ import { type GuildRune, RUNES, STAFFS } from '@conductor/plans/lib/magic-mix';
 import { inStore, loaded, purchase, stocked } from '@conductor/plans/lib/magic-way';
 import { flee, upTo } from '@conductor/plans/lib/phases';
 import { GUILD_TITLE } from '@conductor/plans/lib/nature-shelf';
-import { inArdougne, offEastDecks, offWestDecks } from '@conductor/plans/lib/sail';
+import { inArdougne, inEast, offEastDecks, offWestDecks } from '@conductor/plans/lib/sail';
 import { seesShelf } from '@conductor/plans/lib/view';
 import bank from '@conductor/tasks/bank';
 import shop from '@conductor/tasks/shop';
@@ -41,6 +41,8 @@ const REFILL_TICKS = 100;
 /** Falador Teleport, for the way to the jail. */
 const FALADOR = { 'Law rune': 1, 'Water rune': 1, 'Air rune': 3 } as const;
 
+/** Back in Lumbridge after a death on the way: the coins are gone, and with them the fare. The next round begins there. */
+const lost = (v: PlanView) => inEast(v) && v.floor === 0 && !stocked(v);
 const ashore = (v: PlanView) => inArdougne(v) && v.floor === 0;
 const banked = (v: PlanView) =>
     (v.bank('Coins') ?? 1) + [...RUNES, ...STAFFS].reduce((n, item) => n + (v.bank(item) ?? 0), 0) > 0;
@@ -78,8 +80,7 @@ export default definePlan({
     description: "The Magic Guild's cheapest runes to Magic 99 for the shelf and the coins there are",
     requires: { 'Magic 66+ (the Guild door)': v => v.level('Magic') >= 66 },
     until: loaded,
-    kit: [{ item: 'Coins', count: 1, optional: true }],
-    deadEnds: { 'short-coins': short },
+    deadEnds: { 'short-coins': v => short(v) || lost(v) },
     progress: v => `${v.coins}|${RUNES.map(r => v.inv(r))}|${v.count('bought')}`,
     phases: [
         ...offWestDecks(() => true),
@@ -97,9 +98,9 @@ export default definePlan({
                 depositAllExcept: ['Coins', ...RUNES, ...STAFFS],
                 withdraw: [upTo('Coins', 1_000_000), ...[...RUNES, ...STAFFS].map(item => upTo(item, 5_000))],
             },
-            { name: 'take', when: v => !inStore(v) && banked(v) },
+            { name: 'take', when: v => !inStore(v) && !lost(v) && banked(v) },
         ),
-        flee('to-store', GUILD_STORE, v => !inStore(v), { onFail: 'retry', maxFails: 3 }, { tolerance: 3 }),
+        flee('to-store', GUILD_STORE, v => !inStore(v) && !lost(v), { onFail: 'retry', maxFails: 3 }, { tolerance: 3 }),
         phase(
             shop,
             v => ({
@@ -109,7 +110,7 @@ export default definePlan({
             }),
             {
                 name: 'look',
-                when: v => !looked(v),
+                when: v => !lost(v) && !looked(v),
                 onFail: 'retry',
                 maxFails: 4 + REFILLS,
                 counts: seesShelf('looked'),
@@ -122,7 +123,7 @@ export default definePlan({
         ),
         phase(shop, v => ({ npc: 'Magic Store owner', patience: 0, buy: shopping(v) }), {
             name: 'runes',
-            when: v => !stocked(v) && !short(v) && shopping(v).length > 0,
+            when: v => !lost(v) && !stocked(v) && !short(v) && shopping(v).length > 0,
             // the coins run out in the middle of the list, or a line is gone: what the pack then holds decides
             onFail: 'retry',
             maxFails: 6,

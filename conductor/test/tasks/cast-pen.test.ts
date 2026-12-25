@@ -228,6 +228,17 @@ describe('cast-pen: an alch in the delay', () => {
         expect(r.sends.at(-1)).toContain('Blast');
     });
 
+    test.each([
+        // 9 alchs of 5, and 4 for the bolt
+        [48, 'Wind Strike'],
+        [49, 'Fire Bolt'],
+    ])('with no Staff of fire the spells leave the Fire runes to the alchs: of %i', async (fire, spell) => {
+        const w = jail(60, { ...KIT, 'Fire rune': fire }).equipment({ name: 'Staff of air', id: 1381 });
+        const spells = { ...alch, spells: ['Fire Bolt', 'Wind Strike'], inOrder: true };
+        const r = await simulate(castPen, { params: spells, timeline: w.series(1), react: pays, stops: after(3) });
+        expect(r.sends[0]).toContain(spell);
+    });
+
     test('`inOrder` takes the first spell that can be paid for, not the highest', async () => {
         expect(await firstInOrder(jail(60))).toContain('Fire Bolt');
         expect(await firstInOrder(jail(60, { ...RUNES, 'Chaos rune': 0 }))).toContain('Fire Blast');

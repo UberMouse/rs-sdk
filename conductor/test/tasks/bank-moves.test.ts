@@ -269,6 +269,13 @@ describe('bank: kit', () => {
         const fetched = await run([{ item: '^Knife$', optional: true }]);
         expect(fetched.result.status).toBe('done');
         expect(fetched.sends).toEqual([OPEN, 'withdraw Knife', CLOSE]);
+        // taken out to the last, the bank still lists it at 0
+        const out = await simulate(bank, {
+            params: { kit: [{ item: '^Needle$', optional: true }, { item: '^Knife$' }] },
+            timeline: standing.series(1),
+            react: bankReact([...KIT_BANK, { name: 'Needle', count: 0 }]),
+        });
+        expect(out.result.status).toBe('done');
         const required = await run([{ item: '^Needle$', optional: false }]);
         expect(required.result.status).toBe('failed');
         // a row that exists but holds too few still fails

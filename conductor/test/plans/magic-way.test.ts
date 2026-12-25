@@ -105,6 +105,11 @@ describe('guild-mix', () => {
         expect(next(guildMix, by({ counted: { looked: 1, waited: 1 }, last: 'refill' }))).toBe('look');
         expect(guildMix.deadEnds!['short-coins']!(by({ counted: { looked: 9, waited: 9 } }))).toBe(true);
     });
+    test('back in Lumbridge after a death it walks nowhere: the next round begins with the coins', () => {
+        const dead = buying(at({ x: 3221, z: 3220, level: 0 }), { bank: { Coins: 0 } });
+        expect(next(guildMix, dead)).toBeUndefined();
+        expect(guildMix.deadEnds!['short-coins']!(dead)).toBe(true);
+    });
     test('stocked ends it; too few coins end it short-coins, but only after buying what they pay for', () => {
         expect(guildMix.until!(buying(at(STORE, load(BARE))))).toBe(true);
         // to the last XP: enough on the way, not at the counter, where the rolls' luck is bought as well
