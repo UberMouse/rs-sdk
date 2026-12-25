@@ -66,6 +66,14 @@ export interface Try {
 interface Start {
     at: number;
     end?: number;
+    /** Whose; an older build does not write it. */
+    bot?: string;
+}
+/** The client of a bot that is no UberBot, by its process: with another start it is another process that has its number since. */
+interface First {
+    bot: string;
+    pid: number;
+    start: string;
 }
 /** A login a client made by itself, which stands in `logins` with `at` too. */
 interface Quick {
@@ -83,6 +91,8 @@ interface LoginFile {
     knocks?: number[];
     /** The logins that clients made by themselves. */
     quick?: Quick[];
+    /** The clients whose own logins go before the UberBots'. An older build drops this: it is first come, first served then. */
+    first?: First[];
     /** When somebody last looked (`endHold`): a refusal from before it holds nobody any more. */
     allowed?: number;
     hold?: Hold;
@@ -117,6 +127,7 @@ function read({ path, old }: LoginFiles): LoginFile {
         ...(now.starts && { starts: now.starts }),
         ...(now.knocks && { knocks: now.knocks }),
         ...(now.quick && { quick: now.quick }),
+        ...(now.first && { first: now.first }),
         ...(now.allowed !== undefined && { allowed: now.allowed }),
         ...(hold && { hold }),
         ...(now.trying && { trying: now.trying }),
@@ -141,9 +152,9 @@ const note = (file: LoginFile, now: number) => {
 };
 
 /** A supervisor's login begins, and is on file twice as one: here and at `noteEnd`. */
-const noteStart = (file: LoginFile, now: number) => {
+const noteStart = (file: LoginFile, bot: string, now: number) => {
     note(file, now);
-    file.starts = [...(file.starts ?? []).filter(s => now - s.at < KEPT_MS), { at: now }];
+    file.starts = [...(file.starts ?? []).filter(s => now - s.at < KEPT_MS), { at: now, bot }];
 };
 /** The pause goes from its end: a slow start can take a minute. */
 const noteEnd = (file: LoginFile, at: number | undefined, now: number) => {
@@ -160,16 +171,17 @@ const holdFor = (file: LoginFile, bot: string, code: number | null, now: number)
 interface Span {
     at: number;
     end: number;
+    bot?: string;
 }
 const moment = (at: number): Span => ({ at, end: at });
-/** How many of `all` the server has in one count at `now`: those before it with no pause of `clearsMs` between them, nor since. */
-function inACount(all: readonly Span[], now: number, clearsMs: number): number {
-    let count = 0;
+/** Those of `all` the server has in one count at `now`: those before it with no pause of `clearsMs` between them, nor since. */
+function inACount(all: readonly Span[], now: number, clearsMs: number): Span[] {
+    const count: Span[] = [];
     let from = now;
-    const before = all.filter(s => s.at <= now).map(s => ({ at: s.at, end: Math.min(s.end, now) }));
+    const before = all.filter(s => s.at <= now).map(s => ({ ...s, end: Math.min(s.end, now) }));
     for (const s of before.toSorted((a, b) => b.end - a.end)) {
         if (from - s.end >= clearsMs) break;
-        count++;
+        count.push(s);
         from = Math.min(from, s.at);
     }
     return count;
@@ -200,7 +212,7 @@ export function turnWait(
 ): number {
     const last = all.filter(at => at <= now).at(-1) ?? Number.NEGATIVE_INFINITY;
     const lastOfAll = Math.max(last, ...knocks.filter(at => at <= now));
-    const full = inACount(connections(all, knocks, quick), lastOfAll, COUNT_CLEARS_MS) >= LOGINS_IN_A_COUNT;
+    const full = inACount(connections(all, knocks, quick), lastOfAll, COUNT_CLEARS_MS).length >= LOGINS_IN_A_COUNT;
     return Math.max(0, (full ? lastOfAll + LONG_GAP_MS : last + LOGIN_GAP_MS) - now);
 }
 
@@ -231,28 +243,54 @@ const free = ({ hold, trying }: LoginFile, bot: string, now: number): boolean =>
     !hold && (!trying || trying.bot === bot || now - trying.at > START_MOST_MS);
 
 const setBack = (at: number, now: number): number => (at > now && at - now < SET_BACK_MS ? now : at);
-const spanSetBack = (s: Span, now: number): Span => ({ at: setBack(s.at, now), end: setBack(s.end, now) });
+const spanSetBack = (s: Span, now: number): Span => ({ ...s, at: setBack(s.at, now), end: setBack(s.end, now) });
 /** `inACount` by address for a quick login. A supervisor's counts twice: its client asks a second time where the server has new files. */
 const byAddress = (file: LoginFile, now: number): number =>
     inACount(
         connections(file.logins, file.knocks, file.quick).map(s => spanSetBack(s, now)),
         now,
         ADDRESS_CLEARS_MS,
-    );
+    ).length;
 /** The same by device, which has one login of a supervisor's once: a pause before it goes to its start, and one after it from its end. */
-function byDevice(file: LoginFile, now: number): number {
+function byDevice(file: LoginFile, now: number): Span[] {
     const starts = file.starts ?? [];
     const single = [...file.logins];
     for (const at of starts.flatMap(s => [s.at, s.end])) {
         const i = at === undefined ? -1 : single.indexOf(at);
         if (i >= 0) single.splice(i, 1);
     }
+    const quick = [...(file.quick ?? [])];
+    const whose = (at: number): string | undefined => {
+        const i = quick.findIndex(q => q.at === at);
+        return i < 0 ? undefined : quick.splice(i, 1)[0]!.bot;
+    };
     const all = [
-        ...single.map(moment),
-        ...starts.map(s => ({ at: s.at, end: s.end ?? Math.min(now, s.at + START_MOST_MS) })),
+        ...single.map(at => ({ ...moment(at), bot: whose(at) })),
+        ...starts.map(s => ({ bot: s.bot, at: s.at, end: s.end ?? Math.min(now, s.at + START_MOST_MS) })),
     ].map(s => spanSetBack(s, now));
     return inACount(all, now, DEVICE_CLEARS_MS);
 }
+
+/** When process `pid` began, field 22 of /proc/<pid>/stat; undefined where it runs no more or that cannot be read. */
+function processStart(pid: number): string | undefined {
+    try {
+        // after the name, which can hold anything
+        const fields = readFileSync(`/proc/${pid}/stat`, 'utf8').split(') ').at(-1)!.split(' ');
+        return fields[0] === 'Z' ? undefined : fields[19];
+    } catch {
+        return undefined;
+    }
+}
+const lives = (f: First | null): boolean => typeof f?.start === 'string' && processStart(f.pid) === f.start;
+/**
+ * Whether an UberBot leaves the last place in the count by device: it does while a client that goes first plays, and an UberBot, or a
+ * login that nothing says whose it was, has one already. So a cut that hits all of them leaves that client a place, whoever asks first.
+ */
+const leavesPlace = (file: LoginFile, bot: string, count: readonly Span[]): boolean =>
+    isUberBot(bot) &&
+    count.some(s => s.bot === undefined || isUberBot(s.bot)) &&
+    Array.isArray(file.first) &&
+    file.first.some(lives);
 
 /** `locked`: another process holds the file, which can be over in a moment. */
 type Yes = boolean | 'locked';
@@ -274,7 +312,7 @@ export const mayKnock = (files: LoginFiles, bot: string, when: Now): Yes =>
     });
 /**
  * Whether a client that has knocked, at `knock`, may log in by itself now, which is then on file whatever comes of it. `full`: only the
- * count by device is in the way, which is clear DEVICE_CLEARS_MS after the last login of any bot here.
+ * count by device is in the way, which is clear DEVICE_CLEARS_MS after the last login of any bot here, or an UberBot leaves its last place to a bot that is none.
  */
 export const mayLogInQuickly = (files: LoginFiles, bot: string, when: Now, knock?: number): Yes | 'full' =>
     quickly(files, (file): boolean | 'full' => {
@@ -284,7 +322,8 @@ export const mayLogInQuickly = (files: LoginFiles, bot: string, when: Now, knock
         const its = quick.filter(q => q.bot === bot && now - q.at < QUICK_WINDOW_MS);
         if (!free(file, bot, now) || its.length >= QUICK_LOGINS) return false;
         // the count by address was asked at its knock
-        if (byDevice(file, now) >= QUICK_BY_DEVICE) return 'full';
+        const count = byDevice(file, now);
+        if (count.length >= QUICK_BY_DEVICE || leavesPlace(file, bot, count)) return 'full';
         file.quick = [...quick, { bot, at: now, ...(knock !== undefined && { knock }) }];
         note(file, now);
         return true;
@@ -310,7 +349,7 @@ export const takeTurn = (files: LoginFiles, bot: string, gateway: string, when: 
         const waitMs = turnWait(file.logins, now, file.knocks, file.quick);
         if (waitMs > 0) return { waitMs };
         file.trying = { bot, at: now, gateway };
-        noteStart(file, now);
+        noteStart(file, bot, now);
         return { go: true };
     });
 /** The try of `bot` has ended, with a refusal for all of them where `code` is one. */
@@ -345,10 +384,31 @@ export function passOnRefusal(
     if (stands) throw new LoginRefused(`the client's own login was refused (${code})`, code);
 }
 
+/** Puts on file that this process is the client of `bot`, no UberBot, whose own logins go first. */
+export function goFirst(files: LoginFiles, bot: string, pid = process.pid): void {
+    const start = processStart(pid);
+    if (start === undefined) return;
+    try {
+        // the game goes on in this process: it waits for no lock, and comes back to it
+        change(files, 0, file => {
+            const others = (Array.isArray(file.first) ? file.first : []).filter(f => f?.pid !== pid && lives(f));
+            file.first = [...others, { bot, pid, start }].toSorted((a, b) => a.pid - b.pid);
+        });
+    } catch {
+        // held, or not to be read
+    }
+}
+/** How often a client sees to it that it still stands there. */
+const FIRST_AGAIN_MS = 30_000;
+
 /** What server/webclient/src/lite/runner.ts asks before a login of its own (`Turn`, lite/line.ts). */
 export function clientTurn(server: string, bot: string, files = loginFiles(server), now: () => number = Date.now) {
     /** The last knock on file, over whose connection the next login goes (lite/net/GameConnection.ts connect). */
     let knock: number | undefined;
+    if (!isUberBot(bot)) {
+        goFirst(files, bot);
+        setInterval(() => goFirst(files, bot), FIRST_AGAIN_MS).unref();
+    }
     return {
         mayKnock: () => {
             knock = undefined;
@@ -520,7 +580,7 @@ async function logInNoted(d: LoginDeps): Promise<void> {
         try {
             change(d.files, MOMENT_MS, file => {
                 const now = d.now();
-                if (startedAt === undefined) noteStart(file, (startedAt = now));
+                if (startedAt === undefined) noteStart(file, d.bot, (startedAt = now));
                 else noteEnd(file, startedAt, now);
                 holdFor(file, d.bot, code, now);
             });

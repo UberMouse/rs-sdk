@@ -9,6 +9,7 @@ import {
     endHold,
     endsForGood,
     endTry,
+    goFirst,
     HOLD_CODES,
     isUberBot,
     type LoginDeps,
@@ -450,6 +451,13 @@ async function play(names: string[], cuts: number[], f = files(), refuse?: numbe
     return { went, knocks };
 }
 
+const ask = (f: LoginFiles, name: string, ms: number) => mayLogInQuickly(f, name, LATE + ms);
+const withMain = () => {
+    const f = files();
+    goFirst(f, 'main');
+    return f;
+};
+
 describe('a login of a client whose line broke', () => {
     test('is made at once while all bots here are at no more than half of the limits, this one counted in', () => {
         const f = files();
@@ -592,6 +600,67 @@ describe('a login of a client whose line broke', () => {
             const f = files();
             const both = await play(['UberBot1', 'other'], [18_000], f, 1);
             expect(both.went).toEqual({ UberBot1: [0, 'leave'], other: ['leave'] });
+        });
+    });
+
+    describe('of a bot that is no UberBot goes first', () => {
+        test('two UberBots that ask before it leave it a place', () => {
+            const f = withMain();
+            expect(ask(f, 'UberBot1', 0)).toBe(true);
+            expect(ask(f, 'UberBot2', 1)).toBe('full');
+            expect(ask(f, 'main', 2_000)).toBe(true);
+            // two of five in all, as ever
+            expect(ask(f, 'main', 3_000)).toBe('full');
+            expect(ask(f, 'UberBot2', 22_001)).toBe(true);
+        });
+
+        test('it asks first, and all are cut again when the count is clear: it has a place whoever is quicker', () => {
+            const f = withMain();
+            expect([ask(f, 'main', 0), ask(f, 'UberBot1', 1), ask(f, 'UberBot2', 2)]).toEqual([true, true, 'full']);
+            expect([ask(f, 'UberBot2', 20_001), ask(f, 'UberBot1', 20_002)]).toEqual([true, 'full']);
+            expect(ask(f, 'main', 20_003)).toBe(true);
+        });
+
+        test('an UberBot that its supervisor has just started has its place by that', async () => {
+            const f = withMain();
+            await logsIn(f, 'UberBot1', LATE, 3_000);
+            expect(ask(f, 'UberBot2', 5_000)).toBe('full');
+            expect(ask(f, 'main', 5_001)).toBe(true);
+            // and so has one of which an older build wrote no name
+            const old = withMain();
+            writeFileSync(old.path, JSON.stringify({ ...onFile(old), logins: [LATE] }));
+            expect(ask(old, 'UberBot2', 5_000)).toBe('full');
+        });
+
+        test('both places are the UberBots’ where it does not play, or nothing says so', async () => {
+            const over = Bun.spawn(['sleep', '60']);
+            const dead = files();
+            goFirst(dead, 'main', over.pid);
+            expect(ask(dead, 'UberBot3', -60_000)).toBe(true);
+            expect(ask(dead, 'UberBot4', -59_999)).toBe('full');
+            over.kill(9);
+            await over.exited;
+            const file = (first?: unknown) => {
+                const f = files();
+                writeFileSync(f.path, JSON.stringify({ logins: [], first }));
+                return f;
+            };
+            const reused = file([{ bot: 'main', pid: process.pid, start: '1' }]);
+            for (const f of [dead, reused, file(), file('x'), file([null])])
+                expect([ask(f, 'UberBot1', 0), ask(f, 'UberBot2', 1)]).toEqual([true, true]);
+        });
+
+        test('its client says so itself, and an UberBot’s does not', () => {
+            const f = files();
+            clientTurn('far.example', 'UberBot1', f);
+            expect(existsSync(f.path)).toBe(false);
+            clientTurn('far.example', 'main', f);
+            expect(onFile(f).first).toMatchObject([{ bot: 'main', pid: process.pid }]);
+            // somebody who looks at a login leaves it
+            goFirst(f, 'main');
+            takeTurn(f, 'UberBot1', GATE, LATE);
+            endHold(f);
+            expect(onFile(f).first).toHaveLength(1);
         });
     });
 
