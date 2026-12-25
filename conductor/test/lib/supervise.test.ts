@@ -69,6 +69,7 @@ async function run(s: Script) {
     const clients: number[] = [];
     const pings: string[] = [];
     const kept: string[] = [];
+    const deathsWaits: (string | null)[] = [];
     const stops: number[] = [];
     let live: { until: number; finish(e: RunEnd): void; end: RunEnd } | null = null;
     const settle = async () => {
@@ -106,6 +107,7 @@ async function run(s: Script) {
                 w.out = false;
             },
             keepLogin: (route, leg) => void kept.push(`${route}/${leg}`),
+            deathsWait: (_, stillIn) => void deathsWaits.push(stillIn),
             startRun: () => {
                 const next = s.runs[starts.length];
                 if (!next) throw new Error('more starts than the script has');
@@ -129,7 +131,7 @@ async function run(s: Script) {
         },
         { hangMs: 20_000 },
     );
-    return { how, starts, stops, clients, pings, now, logouts, kept, out: w.out };
+    return { how, starts, stops, clients, pings, now, logouts, kept, deathsWaits, out: w.out };
 }
 
 const MIN = 60_000;
@@ -351,6 +353,14 @@ describe('supervise', () => {
         ...end('put-off', 1),
         result: { status: 'failed', stop: { kind: 'put-off', leg: 'leg', reason: 'x', code: DEATHS_CODE } },
     };
+
+    test('a wait because of deaths is said once, with whether the bot is out', async () => {
+        const wait = (over: Partial<Script>) => run({ runs: [{ ms: MIN, end: died }], stopAt: 60 * MIN, ...over });
+        expect((await wait({})).deathsWaits).toEqual([null]);
+        const stays = await wait({ logOut: () => false });
+        expect(stays.deathsWaits).toEqual(['it is still in the game']);
+        expect((await wait({ runs: [{ ms: MIN, end: end('put-off') }], stopAt: MIN + 1 })).deathsWaits).toEqual([]);
+    });
 
     describe('logins that do not hold', () => {
         const HOUR = 60 * MIN;

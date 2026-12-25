@@ -67,6 +67,8 @@ interface SuperviseDeps {
     startRun(): Run;
     /** Whether code a route loads has changed since `at`, or a reload was asked for. */
     codeChanged(at: number): boolean;
+    /** The route waits because of deaths; `stillIn` is why the bot could not be logged out, null where it is out. */
+    deathsWait(reason: string, stillIn: string | null): void;
     /** One line, for the log and for whoever watches. */
     ping(line: string): void;
     /** One line, for the log alone. */
@@ -378,13 +380,15 @@ export async function supervise(
         return tryLogOut();
     };
     /** `pause`, with the bot out of the world when it is long. The next `ensureClient` logs it in again. */
-    const waitOut = async (ms: number, early: () => boolean) => {
+    const waitOut = async (ms: number, early: () => boolean, told?: (stillIn: string | null) => void) => {
         if (ms <= LOGOUT_WAIT_MS) return pause(ms, early);
         const end = d.now() + ms;
         /** Said once for each time it sticks. */
         let said = false;
         while (d.now() < end && !d.stopped() && !early()) {
             const why = await getOut();
+            told?.(why);
+            told = undefined;
             if (why !== null) (said ? d.log : d.ping)(stuck(why));
             said = why !== null;
             await pause(Math.min(LOGOUT_RETRY_MS, end - d.now()), early);
@@ -520,7 +524,11 @@ export async function supervise(
         // the route's own count, over however many processes (lib/deaths.ts): there were too many, or nothing is left they do not hold back
         if (result?.stop.code === DEATHS_CODE) {
             d.ping(`waiting for changed code or a route-reload: ${reason}`);
-            await waitOut(Number.POSITIVE_INFINITY, () => d.codeChanged(startedAt));
+            await waitOut(
+                Number.POSITIVE_INFINITY,
+                () => d.codeChanged(startedAt),
+                stillIn => d.deathsWait(reason, stillIn),
+            );
             continue;
         }
         // a leg may have failed for want of a line or a client that is back since: tried again before it is given up on.
@@ -568,11 +576,12 @@ const quietLine = ({ ticks, at, step, slow }: QuietLine): string =>
 
 /**
  * Reads a route's output line by line: its RESULT, the legs that met their goal, and what is worth a ping. `ended` gets each
- * leg that is over, done or not.
+ * leg that is over, done or not; `putOff` is called at one that is put off, whose deaths are settled by then.
  */
 export function routeOutput(
     ping: (line: string) => void,
     ended?: (outcome: LegOutcome, logFile: string | null) => void,
+    putOff?: () => void,
 ): {
     line(l: string): void;
     result(): RouteEnd | null;
@@ -610,7 +619,10 @@ export function routeOutput(
                 else other++;
             } else if (m[1] === 'NO-GAIN') ping(quietLine(v as unknown as QuietLine));
             else if (m[1] === 'DEATH') ping(deathLine(v as unknown as Death));
-            else ping(`put off ${String(v.leg)} (try ${String(v.tries)}): ${String(v.kind)}: ${String(v.reason)}`);
+            else {
+                putOff?.();
+                ping(`put off ${String(v.leg)} (try ${String(v.tries)}): ${String(v.kind)}: ${String(v.reason)}`);
+            }
         },
         result: () => result,
         legsMet: () => met,

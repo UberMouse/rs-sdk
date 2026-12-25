@@ -1,6 +1,7 @@
 // When tools/run-host.ts tells a person about a run nobody watches: what a look at it each minute found, against what was
 // said before. All it knows of the run comes in as `Look`; sending is the caller's.
 
+import { DEATHS_WAIT, LEG_BARRED, LEG_FREE } from './barred';
 import { NOTE_GONE, NOTE_WAKES } from './login-turn';
 
 /** One look at the run. */
@@ -43,6 +44,9 @@ export interface AlarmState {
     slow?: string;
     /** What the supervisor said of another bot's login note it waits for (lib/login-turn.ts); absent when it does not. */
     loginNote?: string;
+    /** What it said of each leg that deaths hold back, and of a route that waits for a look because of them; absent when none does. */
+    barred?: string[];
+    deathsWait?: string;
     /** The troubles of the last message that shares its hour (`trouble`), and what began since and was not said. */
     shared: { told: number; names: string[]; owed: Record<string, string> };
     /** The other conditions that were said: when each was last true, and last said. */
@@ -227,6 +231,15 @@ export function look(prev: AlarmState, l: Look, bot: string): AlarmState {
         !over && noteAt > lines.findLastIndex(x => x.text === NOTE_GONE || SUPERVISING.test(x.text))
             ? lines[noteAt]!.text
             : undefined;
+    const barred = new Map<string, string>();
+    for (const { text } of lines) {
+        const leg = LEG_BARRED.exec(text)?.[1];
+        if (leg !== undefined) barred.set(leg, text);
+        else barred.delete(LEG_FREE.exec(text)?.[1] ?? '');
+    }
+    s.barred = barred.size > 0 ? [...barred.values()] : undefined;
+    const deathsAt = lastOf(DEATHS_WAIT);
+    s.deathsWait = !over && deathsAt > lastOf(GOES_ON) ? lines[deathsAt]!.text : undefined;
     trouble(
         'blind',
         !over && s.blindMs >= BLIND_MS,

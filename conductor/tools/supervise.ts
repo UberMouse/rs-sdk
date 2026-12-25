@@ -41,6 +41,7 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
+import { BarredLegs, deathsWaitLine } from '../lib/barred';
 import { deathsPath, markLooked } from '../lib/deaths';
 import { gatewayStatus, loadBotEnvOrFail, publicServer, REPO_ROOT, sleep } from '../lib/env';
 import { allowCommand, endsForGood, logInInTurn, loginFiles, passOnRefusal } from '../lib/login-turn';
@@ -131,6 +132,20 @@ const ping = (line: string) => {
     if (queue.add(line)) keepOwed();
     console.log(`${new Date().toISOString().slice(11, 19)} ${bot}: ${line}`);
 };
+const barred = new BarredLegs({
+    bot,
+    deaths: deathsPath(bot),
+    kept: join(dir, 'barred.json'),
+    ping,
+    log: note,
+});
+const lookAtDeaths = (settled: boolean) => {
+    try {
+        barred.look(settled);
+    } catch (e) {
+        note(`the deaths are not looked at: ${errMessage(e)}`);
+    }
+};
 /**
  * What brings in the game's data: a script does without, but for its logout. A route has the logout loaded from the start, as the code
  * on disk may have changed by then and no longer fit what runs.
@@ -144,6 +159,8 @@ const ofRoute = flags.route
     : null;
 /** A leg is over: its report (lib/leg-report.ts) is in the log now and with the conductor later. */
 const legEnded: Parameters<typeof routeOutput>[1] = (outcome, logFile) => {
+    // its deaths are not settled yet
+    lookAtDeaths(false);
     try {
         const line = ofRoute?.reportOf(logFile, outcome) ?? null;
         if (line === null) return;
@@ -168,6 +185,7 @@ function startRun(): Run {
     if (looked) markLooked(deathsPath(bot!));
     // for the first start alone: a route started again after a death has not been looked at
     looked = false;
+    lookAtDeaths(true);
     const args = flags.route
         ? ['conductor/run-task.ts', bot!, '--route', flags.route, '--go-on', ...more]
         : [flags.script!, bot!, ...more];
@@ -178,7 +196,7 @@ function startRun(): Run {
         detached: true,
     });
     const out = join(dir, 'supervise-route.log');
-    const read = routeOutput(ping, legEnded);
+    const read = routeOutput(ping, legEnded, () => lookAtDeaths(true));
     createInterface({ input: child.stdout! }).on('line', l => {
         appendFileSync(out, `${l}\n`);
         read.line(l);
@@ -191,7 +209,10 @@ function startRun(): Run {
         });
         // `close`, not `exit`: the output is all read by then
         child.once('close', code => resolve({ code }));
-    }).then(({ code }) => ({ code, result: read.result(), legsMet: read.legsMet(), onlyShort: read.onlyShort() }));
+    }).then(({ code }) => {
+        lookAtDeaths(true);
+        return { code, result: read.result(), legsMet: read.legsMet(), onlyShort: read.onlyShort() };
+    });
     return {
         done,
         stop(graceMs) {
@@ -273,6 +294,7 @@ const how = await supervise(
             }
         },
         startRun,
+        deathsWait: (reason, stillIn) => ping(deathsWaitLine(bot, reason, stillIn)),
         codeChanged,
         ping,
         log,

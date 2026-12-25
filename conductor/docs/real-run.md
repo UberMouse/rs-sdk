@@ -248,6 +248,8 @@ Every death is a ping: leg, tile, what hit last, what was lost; one that came wh
 supervisor logs the bot out and waits (`waiting for changed code or a route-reload`). See to the bot's gear and what killed it,
 then change the code or make `conductor/runs/<name>/route-reload`; a run that was stopped is started with `run-host.ts start <name> --looked`, which
 holds for that one start.
+After two deaths in a leg with nothing gained between, that leg alone is not played again: a `WATCHDOG <bot> leg-barred` line says so once, and
+`WATCHDOG <bot> deaths-wait` that the route waits; `barred` and `deathsWait` in `alarm.json` hold both until somebody has looked as above.
 
 **After a player's kill the bot stands in Lumbridge with 1 HP** (the server's `death.rs2`) and no food. Builds without `healsAfterDeath` in
 `goutweed-potions` then rest up to half of its HP, about 100 ticks a Hitpoint, with food in the bank `[run]`. Feed it by hand: stop the
