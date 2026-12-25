@@ -2,7 +2,16 @@
 // world, ended by a signal, by its task or by a dropped line. What counts is what others read: the RESULT line (last, and one),
 // the exit code, the journal, and that the control connection is given up. No game server.
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+    chmodSync,
+    existsSync,
+    mkdirSync,
+    mkdtempSync,
+    readdirSync,
+    readFileSync,
+    rmSync,
+    writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ServerWebSocket } from 'bun';
@@ -33,6 +42,8 @@ interface Case {
     signals?: { on: Signal; after: 'ticks' | 'send' | 'start' }[];
     /** The line is cut once at this tick. */
     dropAt?: number;
+    /** From the first signal on, what is appended to the run's logs fails, as on a full disk. */
+    diskFull?: boolean;
     /** The run's folder cannot be made: opening its log throws. */
     noLogs?: boolean;
     /** Somebody else drives the bot already. */
@@ -190,6 +201,9 @@ async function play(c: Case): Promise<Ended> {
                     break;
                 await Bun.sleep(5);
             }
+            if (c.diskFull)
+                for (const f of readdirSync(dirs[1]!).filter(x => x.endsWith('.ndjson')))
+                    chmodSync(join(dirs[1]!, f), 0o444);
             l.signal(on);
         }
         const code = await proc.exited;
@@ -261,6 +275,16 @@ const CASES = {
     },
     'SIGTERM twice': { args: LONG, play: attacked, signals: [TERM, { on: 'SIGTERM', after: 'send' }] },
     'SIGTERM, then SIGINT': { args: ROUTE, play: attacked, signals: [TERM, { on: 'SIGINT', after: 'send' }] },
+    'a full disk': { args: LONG, play: attacked, signals: [TERM], diskFull: true },
+    'a full disk on a route': { args: ROUTE, play: attacked, signals: [TERM], diskFull: true },
+    'SIGTERM, then SIGINT, while it loads': {
+        args: LONG,
+        play: hitAtOnce,
+        signals: [
+            { on: 'SIGTERM', after: 'start' },
+            { on: 'SIGINT', after: 'start' },
+        ],
+    },
     'SIGTERM while it loads': { args: LONG, play: hitAtOnce, signals: [{ on: 'SIGTERM', after: 'start' }] },
     'a route, SIGTERM while it loads': { args: ROUTE, play: hitAtOnce, signals: [{ on: 'SIGTERM', after: 'start' }] },
     'SIGINT while it loads': { args: LONG, play: hitAtOnce, signals: [{ on: 'SIGINT', after: 'start' }] },
@@ -329,6 +353,17 @@ describe('a signal in the middle of a run', () => {
         expect(r.sends.length).toBeGreaterThan(0);
     });
 
+    test.each(['a full disk', 'a full disk on a route'] as const)(
+        '%s: its log cannot be written, the bot is seen to',
+        async name => {
+            const r = await ended(name);
+            expect(r.code).toBe(143);
+            expect(r.result).toMatchObject({ epilogue: { ended: 'safe' } });
+            expect(r.result.reason ?? r.result.stop.reason).toBe('killed by SIGTERM');
+            expect(r.stderr).toContain('not written: EACCES');
+        },
+    );
+
     test('so is one on a route, for the route, and the fight it was in sends nothing more', async () => {
         const r = await ended('a route in a fight');
         expect(r.code).toBe(143);
@@ -391,6 +426,11 @@ describe('an end before the run has begun, or outside it', () => {
 
     test('SIGINT is out at once, with the RESULT and no connection', async () => {
         const r = await ended('SIGINT while it loads');
+        expect([r.code, r.result.reason, r.connects]).toEqual([130, 'killed by SIGINT', []]);
+    });
+
+    test('a second signal while it loads is out at once too', async () => {
+        const r = await ended('SIGTERM, then SIGINT, while it loads');
         expect([r.code, r.result.reason, r.connects]).toEqual([130, 'killed by SIGINT', []]);
     });
 

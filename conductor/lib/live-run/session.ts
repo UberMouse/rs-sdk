@@ -240,7 +240,7 @@ export class RunSession {
      * The result of a run that never produced one. A plan's has no phase totals: it never got as far as
      * running one (a killed plan that did adds up its own, through `killPlan`).
      */
-    private runFailure(
+    runFailure(
         reason: string,
         durationMs = Date.now() - this.startedAt,
         log: { runId: string; logFile: string } | null = null,

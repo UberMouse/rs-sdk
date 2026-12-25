@@ -124,6 +124,16 @@ export function endsAnywhere(session: RunSession, epilogues: Epilogues, sdk: Bot
     return end;
 }
 
+/** What `make` makes, or null where it breaks: whatever a result lacks, the bot is seen to. */
+function made<T>(make: () => T): T | null {
+    try {
+        return make();
+    } catch (e) {
+        warn(`the result of the ended run is not whole: ${errMessage(e)}`);
+        return null;
+    }
+}
+
 /** The run stopped where it is: its RESULT as it stands, and what is still to be done for the bot; nothing where the run was over. */
 function lastWords(
     session: RunSession,
@@ -138,7 +148,7 @@ function lastWords(
     const under = { wallMs: epilogues.killWallMs(), close: epilogues.close };
 
     if (session.args.route !== undefined) {
-        const soFar = session.routeKilled(reason, killed);
+        const soFar = made(() => session.routeKilled(reason, killed)) ?? session.routeEnd(reason, killed);
         // Stop the run's steps: they must not send while the epilogue acts.
         running?.driver.close();
         const seeOff = () =>
@@ -170,7 +180,7 @@ function lastWords(
         return { held: ran, seeOff };
     }
     if (ran || session.resultLine.printed) return { held: ran ?? session.killedResult(reason) };
-    const cut = session.killedResult(reason);
+    const cut = made(() => session.killedResult(reason)) ?? session.runFailure(reason);
     running?.driver.close();
     const seeOff = () =>
         signalEpilogue<never, TaskResult | PlanResult>({
