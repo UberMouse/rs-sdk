@@ -7,6 +7,7 @@ import type { PlanView } from '../../lib/plan';
 import { planView } from '../../lib/plan/view';
 import plan from '../../plans/troll-stronghold';
 import { ended } from '../view';
+import { resumed as resumedStep, resumedView } from './resumed';
 import { bankReact } from '../react';
 import { simulate } from '../simulate';
 import { type World, world } from '../world';
@@ -536,5 +537,54 @@ describe("troll-stronghold in the Generals' hall with a second General on the bo
         expect(phase('stairs-down').params).toMatchObject({ escape: true, flick: 'Protect from Melee' });
         expect(phase('key-pickup').params).toMatchObject({ ignoreAttackers: true, leaveAtOnce: true });
         expect(phase('prayer-hall').params).toMatchObject({ handOver: true });
+    });
+});
+
+const beforeTenzing = (x: number, z: number, coins: number, worn: string[]) => ({
+    quest: 'troll',
+    at: { x, z },
+    held: { Shark: 15, Coins: coins },
+    worn: ['Rune scimitar', ...worn],
+    journal: 'I have to rescue Godric',
+    bank: { Coins: 0, Shark: 50 },
+    points: 60,
+    hp: 76,
+});
+
+describe('what stopped or killed a run begun again', () => {
+    test('home with Godric free and no prayer it runs past the Mountain Trolls, and fights them with some', () => {
+        const troll = { name: 'Mountain Troll', x: 2917, z: 3631, attacking: true, inCombat: true };
+        const firstWith = (points: number) =>
+            resumedStep(plan, {
+                quest: 'troll',
+                at: { x: 2916, z: 3631 },
+                hp: 76,
+                inCombat: true,
+                held: { Cake: 20 },
+                worn: ['Rune scimitar', 'Climbing boots'],
+                npcAt: [troll],
+                journal: JOURNAL_BOTH,
+                points,
+            });
+        expect(firstWith(0)).toBe('home-west');
+        expect(firstWith(40)).toBe('troll-defend');
+    });
+
+    test('a step leads on from every tile between Burthorpe and Tenzing, and without his price it ends by name', () => {
+        for (const [x, z] of [
+            [2833, 3579],
+            [2833, 3583],
+            [2835, 3590],
+            [2852, 3605],
+            [2820, 3588],
+            [2836, 3601],
+            [2850, 3608],
+        ] as const)
+            for (const worn of [[], ['Climbing boots']])
+                expect(resumedStep(plan, beforeTenzing(x, z, 500, worn)), `${x},${z} ${worn}`).toBeDefined();
+        expect(plan.lacks!(resumedView(plan, beforeTenzing(2820, 3555, 3, [])))).toEqual([
+            '12 coins for the Climbing boots',
+        ]);
+        expect(plan.lacks!(resumedView(plan, beforeTenzing(2820, 3555, 12, [])))).toEqual([]);
     });
 });

@@ -19,6 +19,7 @@ import {
     dialogOpen,
     did,
     fight,
+    fightOff,
     floor,
     go,
     inBox,
@@ -40,7 +41,18 @@ import {
     wieldBest,
 } from '@conductor/plans/lib/quest-steps';
 import { fightsBot } from '@conductor/plans/lib/view';
-import { boots, bootsAtHut, toHut, climbed, northSide, pathNorth, pathSouth } from '@conductor/plans/lib/troll-path';
+import {
+    boots,
+    BOOTS_COST,
+    bootsAtHut,
+    noCoinsForBoots,
+    onPath,
+    toHut,
+    climbed,
+    northSide,
+    pathNorth,
+    pathSouth,
+} from '@conductor/plans/lib/troll-path';
 import bankTask from '@conductor/tasks/bank';
 import interact from '@conductor/tasks/interact';
 import journal from '@conductor/tasks/journal';
@@ -233,8 +245,6 @@ const OUT_HP = 35;
 const restsOut = (v: PlanView) => rests(v, OUT_HP);
 const lastRun = all(lowThere, ridge, not(any(pastTrolls, restsOut)));
 const south = all(surface, posZ.lt(3563));
-/** What Tenzing asks for the Climbing boots. */
-const BOOTS_COST = 12;
 /** In his hut or the yard before it. */
 const atHut = inBox(2815, 2828, 3550, 3560, 0);
 const bankSeen: Cond = v => v.bank('Coins') !== undefined;
@@ -260,6 +270,10 @@ const starved: Cond = v => noFood(v) && on(v) && !freedGodric(v) && south(v) && 
 /** With no points the fight is refused if it asks for the prayer. A strong account keeps its points for the Generals' hall. */
 const praysAtTrolls = (v: PlanView) => prayerPoints(v) >= (frail(v) ? 1 : HALL_STOCK);
 const HALL_STOCK = 40;
+/** One on the bot: a Thrower Troll stands out of reach, and a free one beside the bot is left alone. */
+const mountainOnMe = (v: PlanView) => fightsBot(v, /^Mountain Troll$/);
+/** Home with Godric free and no prayer: they come one after another, and a pack of cake went in one such fight. It runs. */
+const bare: Cond = all(freedGodric, not(prayerPoints.some));
 const defend = (
     name: string,
     area: [number, number, number, number?],
@@ -267,9 +281,9 @@ const defend = (
     skip: number | true,
     keepPrayersOn = false,
 ) =>
-    fight(name, 'Mountain Troll', area, [where, trollOnMe, not(low), not(dialogOpen)], {
+    fightOff(name, 'Mountain Troll', area, [where, mountainOnMe, not(any(low, bare)), not(dialogOpen)], {
         p: v => ({ ...fightAs(v), handOver: true, maxTicks: 600, ...(praysAtTrolls(v) && { ...PRAY, keepPrayersOn }) }),
-        until: any(not(trollOnMe), spent),
+        until: any(not(mountainOnMe), spent, bare),
         skip,
     });
 // The Generals never stop: a fight with one ends as its key drops and is not waited out (`handOver` needs the `maxTicks`).
@@ -345,6 +359,7 @@ export default questSteps(ID, {
         { item: WEAPON, label: 'a melee weapon' },
     ],
     needsUnless: begun(ID),
+    lacks: noCoinsForBoots,
     deadEnds: { 'no-food': starved },
     steps: [
         // One-shot: bank the superheat leftovers (runes, hammer, claws, ore) so slots are free for boots, and take the
@@ -397,7 +412,15 @@ export default questSteps(ID, {
         cont('dialog', [dialogOpen, not(dadChoice)], { skip: true }),
 
         // --- low on prayer or food: out, and back with more ---
-        task('teleport-out', teleport, { spell: 'falador', escape: true }, [lowThere, byTeleport], { retry: 3 }),
+        task(
+            'teleport-out',
+            teleport,
+            { spell: 'falador', escape: true },
+            [any(lowThere, all(on, bare, amongTrolls)), byTeleport],
+            {
+                retry: 3,
+            },
+        ),
         op('leave-hall', 'Exit', 'Leave', [2837, 10090, 1, 2], [low, upstairs], {
             on: [2838, 10089],
             escape: true,
@@ -430,10 +453,14 @@ export default questSteps(ID, {
             any(
                 all(on, freedGodric),
                 // the secret path to the foot of the rocks, which are climbed only in the boots; south of it is the way to Tenzing's
-                all(on, not(boots), any(northSide, inBox(2823, 2862, 3587, 3612, 0))),
+                all(on, not(boots), onPath),
                 all(low, not(amongTrolls), inBox(2800, 2890, 3550, 3700, 0)),
             ),
         ),
+        // Without prayer not past the trolls again (11 and 12 Hitpoints left of 52, no food): out by the arena's west gate, as it came.
+        go('home-west', { x: 2857, z: 3613 }, [on, bare, inBox(2870, Infinity, 3596, 3646, 0)], {
+            p: { ...TROLL_WALK, tolerance: 1 },
+        }),
         op('leave-stronghold', 'Exit', 'Open', [2824, 10051, 2], [on, freedGodric, freedEadgar, prison], {
             on: [2823, 10048],
         }),

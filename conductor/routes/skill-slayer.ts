@@ -8,6 +8,7 @@
 // Left out, each dearer than what it saves: super potions, the Amulet of power, the leaf-bladed spear's coins, Climbing boots,
 // antipoison. Priest in Peril too: before it no master hands out what lives in the Slayer Tower or in Canifis
 // (slayer_task.rs2 slayer_can_assign).
+import { earlyVisitMade, earlyVisitMet, TELEPORT_ERRAND } from '@conductor/plans/guild-runes-teleport';
 import { AXE } from '@conductor/lib/intents';
 import type { PlanView, Predicate } from '@conductor/lib/plan';
 import { defineRoute, type Leg, type PrepLeg, type RouteDef } from '@conductor/lib/route';
@@ -111,7 +112,12 @@ const legs: Leg[] = [
     legOf(unlocks, 'magic-to-66'),
     legOf(unlocks, 'magic-to-66-giants'),
     legOf(unlocks, 'magic-to-66-rest'),
-    legOf(fishing, 'guild-runes-teleport'),
+    // no bows are made here: no Nature runes for them, and no goal that asks for them banked
+    legOf(fishing, 'guild-runes-teleport', () => ({
+        plan: 'guild-runes-teleport',
+        until: earlyVisitMet,
+        once: { errand: TELEPORT_ERRAND, made: earlyVisitMade },
+    })),
     // 65,000: the dagger's 30,300, the runes, the Mirror shield, and the fees and fares of the first tasks. Not again once the
     // legs after it spend them.
     legOf(unlocks, 'opening-coins', leg => ({
