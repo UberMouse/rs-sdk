@@ -89,6 +89,7 @@ export const knightsOnStallFood = (done: (v: PlanView) => boolean, on: (v: PlanV
         // A stun landing with an eat discards it, and the low-HP guard then fails the run: run it again, to eat
         onFail: 'retry',
         maxFails: 5,
-        until: v => done(v) || (food(v) < 2 && v.hp.current < 0.7 * v.hp.max),
+        // Food and Hitpoints end it only within reach of the stall: from elsewhere nothing but this phase walks there
+        until: v => done(v) || (v.within(KNIGHT_AREA) && food(v) < 2 && v.hp.current < 0.7 * v.hp.max),
     }),
 ];
