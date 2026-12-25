@@ -360,10 +360,11 @@ describe('a login of a client whose line broke', () => {
         const said = p.stdout.getReader();
         await said.read();
         await Bun.sleep(150);
-        writeFileSync(f.path, JSON.stringify({ logins: [Date.now(), Date.now()] }));
+        const before = Date.now();
+        writeFileSync(f.path, JSON.stringify({ logins: [before] }));
         lock[Symbol.dispose]();
-        expect(new TextDecoder().decode((await said.read()).value).trim()).toBe('false');
-        expect(onFile(f).logins).toHaveLength(2);
+        expect(new TextDecoder().decode((await said.read()).value).trim()).toBe('true');
+        expect(onFile(f).quick[0].at).toBeGreaterThanOrEqual(before);
     });
 
     test('counts what a clock since set back wrote a little later than now, and both of two in one millisecond', () => {

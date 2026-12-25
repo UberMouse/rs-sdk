@@ -135,7 +135,10 @@ async function silenced(again: LiteSession['again'], opts?: RunnerOptions) {
     return { s, g, silent: (to: number) => void (ms = to) };
 }
 
-test('a logout pressed into a silent line ends the try at a login', async () => {
+test.each([
+    ['a logout pressed into a silent line', (g: Awaited<ReturnType<typeof drive>>) => g.act('logout')],
+    ['a stop of the client', (g: Awaited<ReturnType<typeof drive>>) => g.runner.stop()],
+])('%s ends the try at a login', async (_, end) => {
     let waits = false;
     let gaveUp = false;
     const { g } = await silenced(async ({ beforeLogin }) => {
@@ -146,7 +149,7 @@ test('a logout pressed into a silent line ends the try at a login', async () => 
     await until(() => waits);
     await Bun.sleep(50);
     expect(gaveUp).toBe(false);
-    g.act('logout');
+    end(g);
     await until(() => gaveUp, 1_000);
 });
 

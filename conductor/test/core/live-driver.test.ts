@@ -659,7 +659,7 @@ describe('another game client in the middle of a run', () => {
             world()
                 .tick(tick)
                 .player({ hp: 12, maxHp: 95, at, inCombat: true, lastDamageTick: tick })
-                .npc('Troll', 7, { x: 3201, z: 3200 }, { attacking: true })
+                .npc('Troll', 3201, 3200, { attacking: true })
                 .build();
         fake.state = healthy().tick(80).build();
         const walker = defineTask({

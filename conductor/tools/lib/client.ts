@@ -86,7 +86,8 @@ export function liteClientState(botName: string): 'running' | 'gone' | 'none' {
  * Whether the bots on `server` share its login limits (lib/login-turn.ts): any server elsewhere. RS_LOGIN_TURNS=1 makes them do so on one
  * of ours too, to try it.
  */
-export const sharesLogins = (server: string): boolean => !isLocalServer(server) || process.env.RS_LOGIN_TURNS === '1';
+export const sharesLogins = (server?: string): server is string =>
+    server !== undefined && (!isLocalServer(server) || process.env.RS_LOGIN_TURNS === '1');
 
 /** What a lite client writes of its line to the game (`LineFile`, server/webclient/src/lite/line.ts). */
 interface ClientLine {
