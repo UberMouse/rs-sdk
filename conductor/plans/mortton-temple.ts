@@ -99,8 +99,7 @@ const PASTE = 'Swamp paste';
  * Sets from an emptied shelf that leave the later legs their coins (`PlanView.purse`). Counted at the dearest, whatever the
  * shelf held when last seen; a bank not seen yet counts as empty.
  */
-export const dearSets = (v: PlanView): number =>
-    Math.max(0, Math.floor((owned(v, 'Coins') - v.purse.keep) / DEAR_SET_COINS));
+const dearSets = (v: PlanView): number => Math.max(0, Math.floor((owned(v, 'Coins') - v.purse.keep) / DEAR_SET_COINS));
 /**
  * What one set may cost now, by the shelf as last seen: up to 1,032 coins from one others have emptied. While the later legs
  * keep theirs (`dearSets`) it is paid, else the shelf is waited for: a set is

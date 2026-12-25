@@ -52,7 +52,7 @@ const known = (v: PlanView) => v.bank('Coins') !== undefined;
 /** The store has been bought from once: what it was short of is left for a later visit. */
 const visited = (v: PlanView) => v.runs('buy') > 0;
 
-export interface VisitOptions {
+interface VisitOptions {
     /** Coins left alone beside what the later legs state as theirs (`PlanView.purse`): of a leg that would go on with fewer. */
     keep?: (v: PlanView) => number;
     /** Bought last, with the coins no later leg may take: `count` more of `item` are of use. Nothing outside a route. */

@@ -4,7 +4,7 @@ import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import thieving from '@conductor/tasks/thieving';
 import { TUTORIAL_FOOD } from '@conductor/plans/lib/named';
 
-export const FIRST_COINS = 12;
+const FIRST_COINS = 12;
 export const enough = (v: PlanView) => v.inv('Coins') >= FIRST_COINS && v.level('Thieving') >= 5;
 
 export default definePlan({
