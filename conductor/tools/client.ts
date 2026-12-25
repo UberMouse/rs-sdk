@@ -67,7 +67,12 @@ const browser = await puppeteer.launch({
 const page = (await browser.pages())[0] ?? (await browser.newPage());
 page.on('pageerror', e => console.error(`[client:${env.username}] page error: ${errMessage(e)}`));
 // bot.ejs applies ?fps= via client.setTargetedFramerate once in game.
-await page.goto(`${botClientUrl(env)}&fps=${fps}`, { waitUntil: 'networkidle2', timeout: 60_000 });
+try {
+    await page.goto(`${botClientUrl(env)}&fps=${fps}`, { waitUntil: 'networkidle2', timeout: 60_000 });
+} catch (e) {
+    await browser.close().catch(() => {});
+    fail(`[client:${env.username}] the page did not load: ${errMessage(e)}`);
+}
 console.log(
     `[client:${env.username}] ${headless ? 'headless' : 'windowed'} browser client loaded (gpu ${gpu ? 'on' : 'off'}, ${fps} fps)`,
 );

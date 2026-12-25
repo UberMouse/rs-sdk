@@ -21,7 +21,6 @@ import {
     inBox,
     inv,
     just,
-    mix,
     not,
     questSteps,
     raw,
@@ -42,6 +41,7 @@ import {
 } from '@conductor/plans/lib/quest-steps';
 import emote from '@conductor/tasks/emote';
 import interact from '@conductor/tasks/interact';
+import items from '@conductor/tasks/items';
 import journal from '@conductor/tasks/journal';
 import teleport from '@conductor/tasks/teleport';
 import weed from '@conductor/tasks/weed';
@@ -478,7 +478,19 @@ export default questSteps(ID, {
             until: inv(NIB).some,
             retry: 5,
         }),
-        mix('pen', LOGS, NIB, PEN, [at(8), NIB, stack(LOGS).some]),
+        // one kind by its name: the pack may hold two
+        task(
+            'pen',
+            items,
+            v => ({
+                combine: {
+                    use: `^${LOG_NAMES.find(l => v.inv(l) > 0) ?? 'Logs'}$`,
+                    on: `^${NIB}$`,
+                    product: `^${PEN}$`,
+                },
+            }),
+            [at(8), NIB, stack(LOGS).some],
+        ),
 
         // ---- the people, on the way back to the King ----
         stage(
