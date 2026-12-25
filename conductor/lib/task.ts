@@ -149,6 +149,12 @@ export interface TaskDef<S extends z.ZodType = z.ZodType, M extends object = Unt
     /** A fresh `ctx.memory` for each run; its return type types `ctx.memory`. Default `{}`, untyped. */
     memory?(): M;
     /**
+     * Shown every state the run is given, whoever waited for it (a step, an op, a guard, the wait for a fight's end), before
+     * anything goes by it, the same one often: for what a step must know of the states between its own looks. It only
+     * keeps notes in the run's memory.
+     */
+    sees?(memory: NoInfer<M>, state: BotWorldState): void;
+    /**
      * Guards this task handles itself (e.g. `dialog` for a task that drives dialogs); off for the
      * whole run. The critical guards, `death` and `wilderness`, cannot be allowed here (`allowWilderness`
      * is the Wilderness opt-in).

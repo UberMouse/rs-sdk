@@ -32,7 +32,6 @@ import {
     DIALOG_LAG_TICKS,
     DROP_LAG_TICKS,
     FIGHT_SLICE_TICKS,
-    isWanted,
     LOCKED_RETRY_TICKS,
     LONE_RETRY_TICKS,
     NO_AMMO_GRACE_TICKS,
@@ -64,7 +63,9 @@ import {
     cutOffTargets,
     fighting,
     finishDue,
+    isKill,
     needsReach,
+    noteAlive,
     npcDead,
     outsideTarget,
     pickTarget,
@@ -81,32 +82,31 @@ import {
 export function settleKill(ctx: Ctx, state: BotWorldState = ctx.state(), atEnd = false) {
     const e = ctx.memory.fightTarget;
     if (!e || (!atEnd && fighting(state)) || !targetEnded(state, e)) return;
-    if (isTarget(ctx, e)) ctx.memory.kills++;
+    if (isKill(ctx, state, e)) ctx.memory.kills++;
     ctx.memory.fightTarget = null;
     // The clock bounds one fight: auto-retaliate may start the next before any step sees the bot out of combat.
     ctx.memory.fightStartedAtTick = null;
 }
 
-/** The NPC is of the kind `target` names (an attacker of another kind that the bot fought back is no kill of it). */
-const isTarget = (ctx: Ctx, e: { name: string }) => isWanted(e.name, ctx.params);
-
 /** Kills of `target` so far, counting the one just ended that no step has settled yet. A pure read. */
 export function killsSoFar(ctx: Ctx, state: BotWorldState): number {
     const e = ctx.memory.fightTarget;
-    const pending = e && !fighting(state) && targetEnded(state, e) && isTarget(ctx, e) ? 1 : 0;
+    const pending = e && !fighting(state) && isKill(ctx, state, e) ? 1 : 0;
     return ctx.memory.kills + pending;
 }
 
 /** Makes `next` the fight target, first settling the previous one: counted if gone or at 0 HP, else dropped. */
 export function setFightTarget(ctx: Ctx, state: BotWorldState, next: { index: number; name: string }) {
     const prev = ctx.memory.fightTarget;
-    if (prev && prev.index !== next.index && targetEnded(state, prev) && isTarget(ctx, prev)) {
+    if (prev && prev.index !== next.index && isKill(ctx, state, prev)) {
         ctx.memory.kills++;
         // The fight clock bounds one target: where the next attacker is already on the bot (the Wilderness druids
         // hunt it), combat never ends between kills and a run of kills would otherwise outlast it.
         ctx.memory.fightStartedAtTick = state.tick;
     }
     ctx.memory.fightTarget = { index: next.index, name: next.name };
+    // It was shown before there was a target to note it for.
+    noteAlive(ctx.memory, state);
 }
 
 /** Remembers the NPC the bot is fighting, for `settleKill`. */

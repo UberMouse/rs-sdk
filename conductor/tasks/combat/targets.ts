@@ -3,7 +3,15 @@ import { type BotWorldState, type NearbyNpc } from '../../../sdk/types';
 import { ATTACK_OPTION } from '../../actions/attack';
 import { outsideSighting, type Sighting, WILDERNESS_MARGIN } from '../../lib/area-watch';
 import { inArea } from '../../lib/area';
-import { ATTACKER_REACH, attackers, facingPlayer, recentHits, recentHitters, recentlyHit } from '../../lib/interrupts';
+import {
+    ATTACKER_REACH,
+    attackers,
+    facingPlayer,
+    isAttacked,
+    recentHits,
+    recentHitters,
+    recentlyHit,
+} from '../../lib/interrupts';
 import { facesListedPlayer } from '../../lib/threat';
 import { squareReachesWilderness } from '../../lib/wilderness';
 import { foodInInventory } from '../../lib/eat-step';
@@ -11,6 +19,8 @@ import { FLICK_PRAYERS } from '../../lib/prayer-flick';
 import {
     type CombatParams,
     type Ctx,
+    type CombatMemory,
+    type FightTarget,
     FINISH_COOLDOWN_TICKS,
     finisherFor,
     NO_FOOD_MAX_NPC_LEVEL,
@@ -100,6 +110,28 @@ export const targetEnded = (state: BotWorldState, e: { index: number; name: stri
     return !npc || npcDead(npc);
 };
 
+/**
+ * `e` went from view alive: a death is shown at 0 HP for a tick or more first, so one with HP left on the tick before has walked out of
+ * view, stayed behind a teleport, or left by itself (Nezikchened, 500 ticks into his fight). With no look at that tick it counts as
+ * dead. One that an item finishes goes with HP left.
+ */
+function leftAlive(memory: CombatMemory, s: BotWorldState, e: FightTarget): boolean {
+    if (s.nearbyNpcs.some(n => sameNpc(n, e)) || memory.finishedUse?.index === e.index) return false;
+    return !!e.left || (e.aliveAt !== undefined && s.tick - e.aliveAt === 1);
+}
+
+/** The fight target `e` has ended as a kill of `target`; an attacker of another kind that the bot fought back is none. */
+export const isKill = (ctx: Ctx, s: BotWorldState, e: FightTarget): boolean =>
+    targetEnded(s, e) && isWanted(e.name, ctx.params) && !leftAlive(ctx.memory, s, e);
+
+/** Keeps what `s` shows of the fight target's life, for `isKill`: shown every state of the run (TaskDef.sees). */
+export function noteAlive(memory: CombatMemory, s: BotWorldState) {
+    const e = memory.fightTarget;
+    if (!e) return;
+    e.left = leftAlive(memory, s, e);
+    if ((s.nearbyNpcs.find(n => sameNpc(n, e))?.hp ?? 0) > 0) e.aliveAt = s.tick;
+}
+
 /** A living matching NPC of a level the task wants, attackable, whether or not it is free or there is a route to it. */
 const wanted = (n: NearbyNpc, p: CombatParams) =>
     matches(n, p) && !npcDead(n) && levelWanted(n, p) && n.options.some(o => ATTACK_OPTION.test(o));
@@ -182,6 +214,24 @@ export function attackingTarget(state: BotWorldState, p: CombatParams): NearbyNp
             (p.fightBack || matches(n, p)) &&
             fightable(state, p, n),
     );
+}
+
+/**
+ * The NPC of the last cast, `index`, while it is still the bot's own. One that never turns on the bot (a Monkey) shows as
+ * busy after the first hit and leaves the bot without a target, so the pick would go to another with this one half dead.
+ * An attacker comes first. Not with a player in view: the client does not say whose hits an NPC takes.
+ */
+export function lastCastAt(state: BotWorldState, p: CombatParams, index: number): NearbyNpc | undefined {
+    const alone = state.nearbyPlayers.length === 0 && state.player?.combat.targetType === 'none';
+    if (!alone || p.onlyAttackers || isAttacked(state) || attackingTarget(state, p)) return undefined;
+    const npc = state.nearbyNpcs.find(n => n.index === index);
+    const takes =
+        npc &&
+        wanted(npc, p) &&
+        npc.reachable !== false &&
+        npc.combatLevel <= levelLimit(state, p) &&
+        inRange(state, p, npc);
+    return takes ? npc : undefined;
 }
 
 /**
