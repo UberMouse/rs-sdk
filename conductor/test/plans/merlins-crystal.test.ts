@@ -119,3 +119,45 @@ describe('merlins-crystal after a death that took Excalibur', () => {
         expect(picks(spoken.tick(500).recentDialog(TEST), BOUND)).toBe('beggar-door');
     });
 });
+
+const say = (w: World, pages: [number, string[]][]) =>
+    pages.reduce((sum, [tick, page]) => sum.tick(tick).recentDialog(page), w);
+
+// candle_maker.rs2: he forgets the asking as he hands the candle over. The pages and their ticks are those of a played death.
+describe('merlins-crystal after a death that took the black candle', () => {
+    const MAKER = [2800, 3438] as const;
+    const ASKED: [number, string[]][] = [
+        [
+            83,
+            [
+                'Candle maker',
+                'Hmmm. In the candle making trade,',
+                'we have a tradition that',
+                "it's very bad luck to make black candles.",
+            ],
+        ],
+        [84, ['Candle maker', 'IF you can bring me a bucket FULL of wax.']],
+    ];
+    const HANDED: [number, string[]][] = [
+        [90, ['Candle maker', 'Have you got any wax yet?']],
+        [91, ['You exchange the wax with the candle maker for a black candle.']],
+    ];
+    const BARE = ['Tinderbox', 'Bread', 'Insect repellent'];
+    const next = (held: string[], pages: [number, string[]][]) => picks(say(at(...MAKER, held), pages), WORDS);
+    const again = ASKED.map(([tick, page]): [number, string[]] => [tick + 520, page]);
+
+    test('he is asked again, with the wax or without, and then gets the wax', () => {
+        const dead = [...ASKED, ...HANDED];
+        // the hive first with a bucket at hand; without one, he is asked
+        expect(next([...BARE, 'Bucket'], dead)).toBe('hive');
+        expect(next(BARE, dead)).toBe('candle-ask');
+        expect(next([...BARE, 'Bucket of wax'], dead)).toBe('candle-again');
+        expect(next([...BARE, 'Bucket of wax'], [...dead, ...again])).toBe('candle-wax');
+    });
+
+    test('nobody asks him again who has handed no wax over, or holds the candle', () => {
+        expect(next([...BARE, 'Bucket of wax'], ASKED)).toBe('candle-wax');
+        expect(next([...BARE, 'Black candle'], [...ASKED, ...HANDED])).toBe('light');
+        expect(next([...BARE, 'Lit black candle'], [...ASKED, ...HANDED])).toBe('bats');
+    });
+});

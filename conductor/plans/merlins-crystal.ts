@@ -77,11 +77,14 @@ const altarSeen = any(
     saidLine(/small inscription|It reads: 'Snarthon/i),
     says(/magic words from the Chaos Altar memorised/),
 );
-const askedSeen = saidLine(/bad luck to make black candles|FULL of wax|Nope, not yet|any wax yet/i);
-const LADYS_TEST = /set a test for you|upstairs room of the jeweller/i;
 /** The tick of the newest dialog page with that line. */
 const saidAt = (v: PlanView, re: RegExp) =>
     Math.max(-1, ...v.state.recentDialogs.filter(d => d.text.some(t => re.test(t))).map(d => d.tick));
+/** He was asked and has handed no candle over since, which he forgets the asking with; the client keeps the old lines over a death. */
+const askedSeen: Cond = v =>
+    saidAt(v, /bad luck to make black candles|FULL of wax|Nope, not yet|any wax yet/i) >
+    saidAt(v, /You exchange the wax/i);
+const LADYS_TEST = /set a test for you|upstairs room of the jeweller/i;
 /** Her test is set and not passed yet. A sword lost since is asked for anew: the client keeps her old lines over a death. */
 const ladySeen: Cond = v => saidAt(v, LADYS_TEST) > saidAt(v, /Here is Excalibur, guard it well/i);
 const boundSeen = any(saidLine(/The deed is done/i), says(/forced him to aid me/));
