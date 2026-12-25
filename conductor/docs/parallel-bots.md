@@ -313,7 +313,9 @@ bun conductor/tools/bots.ts allow                                             # 
   waits: it notes its logins there if it can, and such a refusal of its own holds the UberBots too, never the other way round.
 - **A script** gets the bot's name as its first argument and SIGTERM as its order to stop. It is started again when it ends. To wait
   logged out first, or to end for good, its last line is a `RESULT` (`tools/supervise.ts` has the form). What it prints stands in
-  `supervise-route.log` as it is: print no password.
+  `supervise-route.log` as it is: print no password. A script that asks the gateway for
+  `/state/<bot>?password=` passes every error through `redactCredentials` (`sdk/redact.ts`) before it prints it: a failed request names
+  its whole address.
 - **New code**: commit, stop the bots, pull into the clone, start them. Bots on different builds need a clone each; move `bots/<bot>` and
   `conductor/runs/<bot>` together while it is stopped.
 - **Memory** (resident MB, 2026-12-24, our own server; the live run's are from the public one, before the refactoring):

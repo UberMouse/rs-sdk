@@ -10,7 +10,7 @@
 // Needs: Merlin's Crystal done with Excalibur banked (Seers Village) with rune armour (chainbody: the platebody needs Dragon Slayer) + boots + 20 lobsters, Attack
 // 70+, Prayer 43+ (Protect from Melee), 290-300 coins and nothing else in the pack but teleport runes (the Entrana boat refuses gear).
 import { CUSTOMS_ANSWERS } from '@conductor/lib/customs';
-import { fishHealing, foodOf, PLAIN_FOOD } from '@conductor/lib/food';
+import { PLAIN_FOOD, PLAIN_FOODS } from '@conductor/lib/food';
 import { isTeleportRune, TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { journalReadBlocker } from '@conductor/lib/journal-memory';
 import { phase, type PlanView } from '@conductor/lib/plan';
@@ -63,7 +63,8 @@ import journal from '@conductor/tasks/journal';
 import pickup from '@conductor/tasks/pickup';
 import travel from '@conductor/tasks/travel';
 import wait from '@conductor/tasks/wait';
-import { EXCALIBUR, SWORDFISH } from '@conductor/plans/lib/named';
+import { EXCALIBUR } from '@conductor/plans/lib/named';
+import bankTask from '@conductor/tasks/bank';
 
 const ID = 'grail';
 
@@ -161,7 +162,7 @@ const prayerSpent: Cond = v => {
     const prayer = v.state.skills.find(k => k.name === 'Prayer');
     return !!prayer && prayer.level < Math.min(TITAN_PRAYER, prayer.baseLevel);
 };
-const food = inv(foodOf(12));
+const food = inv(PLAIN_FOOD);
 // Still to fight him, and on the way there: the second trip (one whistle) does not.
 const titanAhead = all(napkin.some, bell.none, grail.none, excWorn, not(errand), any(whistles.none, firstTrip));
 
@@ -181,7 +182,7 @@ const beaten = all(
 
 const TITAN = {
     weapon: EXCALIBUR,
-    food: fishHealing(12),
+    food: [...PLAIN_FOODS],
     // he is level 120, the Iron Man about 76 here
     maxLevelGap: 60,
     skill: 'Strength' as const,
@@ -382,11 +383,11 @@ export default questSteps(ID, {
         open('sacks', 'Sacks', [2960, 3509, 2], [mainland, not(dialogOpen), toPercival, whistles.some]),
 
         // --- before the realm: food and Prayer points, neither of which can be had past Port Sarim ---
-        bank(
+        task(
             'titan-food',
-            { x: 2726, z: 3492, radius: 5 },
-            // not `upTo`: a short bank fails naming the shortage instead of being chosen again
-            { take: [{ item: SWORDFISH, count: TITAN_FOOD }] },
+            bankTask,
+            // a kit: a short bank fails naming the shortage instead of being chosen again
+            { area: { x: 2726, z: 3492, radius: 5 }, kit: [{ item: PLAIN_FOOD, count: TITAN_FOOD }] },
             [mainland, titanAhead, not(topManor), food.lt(TITAN_FOOD)],
             { retry: 3 },
         ),

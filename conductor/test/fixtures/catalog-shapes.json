@@ -231,6 +231,10 @@
                                                         "magicDef",
                                                         "rangeDef"
                                                     ]
+                                                },
+                                                "from": {
+                                                    "type": "number",
+                                                    "exclusiveMinimum": 0
                                                 }
                                             },
                                             "required": ["low"],
@@ -420,6 +424,10 @@
                                                         "magicDef",
                                                         "rangeDef"
                                                     ]
+                                                },
+                                                "from": {
+                                                    "type": "number",
+                                                    "exclusiveMinimum": 0
                                                 }
                                             },
                                             "required": ["low"],
@@ -596,6 +604,10 @@
                                                                 "magicDef",
                                                                 "rangeDef"
                                                             ]
+                                                        },
+                                                        "from": {
+                                                            "type": "number",
+                                                            "exclusiveMinimum": 0
                                                         }
                                                     },
                                                     "required": ["low"],
@@ -866,6 +878,10 @@
                                                                 "magicDef",
                                                                 "rangeDef"
                                                             ]
+                                                        },
+                                                        "from": {
+                                                            "type": "number",
+                                                            "exclusiveMinimum": 0
                                                         }
                                                     },
                                                     "required": ["low"],
@@ -1368,6 +1384,10 @@
                                                     "magicDef",
                                                     "rangeDef"
                                                 ]
+                                            },
+                                            "from": {
+                                                "type": "number",
+                                                "exclusiveMinimum": 0
                                             }
                                         },
                                         "required": ["low"],
@@ -2989,6 +3009,10 @@
                                                         "magicDef",
                                                         "rangeDef"
                                                     ]
+                                                },
+                                                "from": {
+                                                    "type": "number",
+                                                    "exclusiveMinimum": 0
                                                 }
                                             },
                                             "required": ["low"],

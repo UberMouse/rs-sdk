@@ -32,6 +32,7 @@ const view = ({
             equipment: worn.map(name => ({ name })),
             recentDialogs: [{ text: said }],
             gameMessages: [],
+            dialog: { isOpen: false },
             nearbyNpcs: [],
             nearbyPlayers: [],
         },
@@ -50,10 +51,10 @@ const view = ({
 const phase = (plan: typeof lostCity, name: string) => plan.phases.find(p => p.name === name)!;
 const KIT = ['Knife', 'Shark', 'Shark'];
 
-/** After `runs` stock runs, `done` of them done, with `food` sharks in the pack. */
-const stockedWith = (food: number, runs = 1, done = runs) =>
+/** After `runs` stock runs, `done` of them done, with `food` Swordfish (or `kind`) in the pack. */
+const stockedWith = (food: number, runs = 1, done = runs, kind = 'Swordfish') =>
     ({
-        ...view({ inv: ['Knife', ...Array<string>(food).fill('Shark')] }),
+        ...view({ inv: ['Knife', ...Array<string>(food).fill(kind)] }),
         runs: () => runs,
         timesDone: () => done,
     }) as PlanView;
@@ -91,6 +92,8 @@ describe('lost-city boat leg', () => {
         expect(phase(lostCity, 'stock').when!(stockedWith(15))).toBe(false);
         expect(phase(lostCity, 'stock').when!(stockedWith(15, 0))).toBe(true);
         for (const runs of [1, 2]) expect(phase(lostCity, 'board').when!(stockedWith(14, runs))).toBe(false);
+        // as many Hitpoints of another kind: food-stock may have caught nothing but Tuna
+        expect([20, 21].map(n => phase(lostCity, 'board').when!(stockedWith(n, 1, 1, 'Tuna')))).toEqual([false, true]);
     });
 
     test('a stock run that failed is no stocking: it does not sail on 15 fish, it banks again', () => {
@@ -105,7 +108,7 @@ describe('lost-city boat leg', () => {
 
     test('the stash bank keeps the kit, nothing else', () => {
         expect(phase(lostCity, 'stash').params).toMatchObject({
-            depositAllExcept: ['Knife', ...fishHealing(14)],
+            depositAllExcept: ['Knife', ...fishHealing(10)],
         });
     });
 

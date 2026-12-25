@@ -6,7 +6,7 @@ import { GUARDS, isAttacked } from '../interrupts';
 import { unknownParamsReason } from '../param-keys';
 import { inventoryCounts } from '../run-ledger';
 import { describeStop, validateStops } from '../stop';
-import { errMessage } from '../util';
+import { errMessage, errStack } from '../util';
 import { type End, engineEnd, OLD_TRADE_CODE, PREFLIGHT_REASON, strayPromise } from './end';
 import type { TaskRun } from './run';
 
@@ -82,7 +82,7 @@ export function unfitWorld(run: TaskRun): End | null {
             return engineEnd('error', 'async', 'preflight returned a promise: async preflights are not supported');
         return refused ? engineEnd('failed', 'preflight', `${PREFLIGHT_REASON}${String(refused)}`) : null;
     } catch (e) {
-        run.emit({ type: 'exception', message: errMessage(e), stack: e instanceof Error ? e.stack : undefined });
+        run.emit({ type: 'exception', message: errMessage(e), stack: errStack(e) });
         return engineEnd('error', 'threw', `preflight threw: ${errMessage(e)}`);
     }
 }
