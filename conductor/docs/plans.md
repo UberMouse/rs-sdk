@@ -771,8 +771,9 @@ const GOOD_AXE: Intent = { best: 'axe', where: { tier: { min: 6 } } };
   `withdraw` entry of `bank` (or an intent with a `count` in its `kit`) takes the first kind of the order until it runs
   out, then the next, and counts what is held of any of them. `leave: [{ item, count }]` keeps some banked. A `withdraw`
   fill never fails, short or not; a `kit` entry held and banked short of its count does. `lib/food.ts` has the intents:
-  `foodOf(minHeal)` strongest first, `leastFood(minHeal)` weakest first, both of food sure to heal at least that; what is
-  left out heals little (7) or, as a kebab, may heal nothing. `leastFood()` puts kebabs first, as nothing is sure of one.
+  `PLAIN_FOOD` for an ordinary leg (Swordfish first, down to Salmon when there is nothing better; a stock for such legs
+  counts the same kinds, `PLAIN_FOODS`), `foodOf(minHeal)` strongest first, `leastFood(minHeal)` weakest first, both of
+  food sure to heal at least that; what is left out heals little (7) or, as a kebab, may heal nothing. `leastFood()` puts kebabs first, as nothing is sure of one.
 - `BOW` is the bow that hits most in the time; `arrowsFor(v)` is an intent made from the one the account means: arrows it is
   strong enough for. A bank visit takes `[BOW, { fill: arrowsFor(v), count: 200 }]`; a task that owns its shots by name
   (`ghasts`, `combat`) gets one kind, `toKeep(arrowsFor(v), v)`, and is run again for the next (`plans/ghast-prayer.ts`).

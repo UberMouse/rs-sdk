@@ -62,6 +62,7 @@ Quest varp `%squire` stages: 1 started, 2 spoken to Reldo, 3 pie given, 4 spoken
 - `interact` Mine on the blurite rock without `expect` ends "done" on "You swing your pick at the rock." with no ore; use `expect: 'manage to mine'` to wait for the ore. [v 2026-10-23 questw4 local]
 - Phase times (plan run): squire-start 113 s, stash-bars 22 s, reldo-approach 91 s, reldo 17 s, thurgo-pie 124 s, enter-dungeon ~10 s, mine-blurite 4-25 s, exit-dungeon 26 s, thurgo-ask 18 s, squire-report 15-75 s, cupboard open/search 10-22 s each, castle-down 11 s, bars-withdraw 23 s, thurgo-portrait 61 s, thurgo-sword 7 s, squire-finish 74 s. [v 2026-10-23 questw4 local]
 - Played from the pie to the end in 1,275 ticks with 42 Hitpoints, no armour, Smithing 60 and five stall cakes; the dive from ladder to ladder was about 130 of them (plan `knights-sword-stall`, one run, bars and pie in the pack). [v 2026-12-24 MagicRec2 local]
+- A pie lost to a death before Thurgo had it: from Lumbridge with coins in the bank another took 285 ticks. Flour and Redberries at Wydin's, a Jug at Varrock's general store, then the kitchen of Varrock Palace has the Pie dish on the table (3222, 3494), a sink and a range, 17 ticks from Reldo (plan `knights-sword`, `plans/lib/pie.ts`). [v 2026-12-25 recfix1 local]
 
 ## Pie prep (plan `ks-prep`)
 

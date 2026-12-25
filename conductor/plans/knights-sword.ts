@@ -6,8 +6,9 @@
 // talks this run has had. Items and place cannot tell it: once the ore has been in a bank, "ore in hand, no portrait" is
 // Thurgo not asked, the Squire not told or the cupboard not searched. The iron bars are banked until the portrait is in hand,
 // as a death in the dungeon would take them. A leg put off has its pack banked by the next one, so the quest's things come
-// out of the bank first (`quest-things`). Start: 2 iron bars and a redberry pie in the pack or the bank, a pickaxe, Mining 10.
-import { fishPattern, foodHeal, gameFoods, KEBAB, PLAIN_FOOD } from '@conductor/lib/food';
+// out of the bank first (`quest-things`). A pie lost before Thurgo had it is baked again (plans/lib/pie.ts).
+// Start: 2 iron bars and a redberry pie in the pack or the bank, a pickaxe, Mining 10.
+import { fishPattern, foodHeal, gameFoods, KEBAB, packHp, PLAIN_FOOD, PLAIN_FOODS } from '@conductor/lib/food';
 import { PICKAXE, pattern } from '@conductor/lib/intents';
 import { isAttacked } from '@conductor/lib/interrupts';
 import { journalReadBlocker } from '@conductor/lib/journal-memory';
@@ -30,6 +31,7 @@ import {
     go,
     inCombat,
     inv,
+    mayBank,
     not,
     op,
     open,
@@ -52,6 +54,7 @@ import bankTask from '@conductor/tasks/bank';
 import journal from '@conductor/tasks/journal';
 import wait from '@conductor/tasks/wait';
 import { REDBERRY_PIE } from '@conductor/plans/lib/named';
+import { bakePie, PIE_PARTS } from '@conductor/plans/lib/pie';
 
 const ID = 'squire';
 const squire = who('Squire', [2977, 3342, 3, 0]);
@@ -101,6 +104,12 @@ const spent: Cond = v => v.state.inventory.reduce((hp, i) => hp + fills(i.name) 
 const DIVE_FOOD = 10;
 const LEAST_FOOD = 6;
 const food = inv(PLAIN_FOOD);
+/** What of LEAST_FOOD Swordfish and 20 Hitpoints is left to live on: one eaten on the way, or at the bank, is not lost. */
+const LEAST_HP = LEAST_FOOD * 14 + 20;
+/** Hitpoints short of that. */
+const lacks = (v: PlanView) => LEAST_HP - v.hp.current - packHp(v, PLAIN_FOODS);
+/** Too little to dive with. */
+const lean: Cond = v => lacks(v) > 0 && food(v) < DIVE_FOOD;
 
 // --- the stage ---
 const ORE = 'Blurite ore';
@@ -169,11 +178,15 @@ const toFetch = (v: PlanView): string[] =>
     }).map(([item]) => item);
 /** Never banked to make room: the quest's own, and what the legs after it use (needle and thread from ks-prep). */
 const KEPT = new Set(['Iron bar', 'Coins', 'Needle', 'Thread', ...TELEPORT_KIT, ...THINGS.map(([item]) => item)]);
+/** Lost before Thurgo had it, and not in the bank either (`quest-things` looks): another is baked. */
+const pieDue: Cond = v => stageOf(v) < FED && v.inv(REDBERRY_PIE) === 0 && v.bank(REDBERRY_PIE) === 0;
 const isPickaxe = (name: string) => pattern(PICKAXE).test(name);
 /** The deposits that leave `slots` free: what the quest has no use for, and its food only when that is not enough. */
 const roomBy = (v: PlanView, slots: number): { item: string }[] => {
     if (v.free >= slots) return [];
-    const other = v.state.inventory.filter(i => !KEPT.has(i.name) && !isPickaxe(i.name));
+    const other = v.state.inventory.filter(
+        i => !KEPT.has(i.name) && !isPickaxe(i.name) && !(PIE_PARTS.includes(i.name) && pieDue(v)),
+    );
     const junk = other.filter(i => fills(i.name) === 0);
     const names = (v.free + junk.length >= slots ? junk : other).map(i => i.name);
     return [...new Set(names)].map(item => ({ item }));
@@ -211,8 +224,6 @@ export default questSteps(ID, {
     // Too little food for the dive is said before the quest is begun.
     bankNeeds: [BARS, { item: PLAIN_FOOD, count: LEAST_FOOD, when: v => !begun(ID)(v) }],
     needsUnless: any(finished(ID), SWORD),
-    // Nothing here bakes one, and ks-prep makes none once the quest is begun.
-    deadEnds: { 'no-pie': v => stageOf(v) < FED && v.inv(REDBERRY_PIE) === 0 && v.bank(REDBERRY_PIE) === 0 },
     fails: { retry: 3 },
     // The quest tab and the quest items held; mining and smelting cycles do not count.
     flags: {
@@ -327,11 +338,28 @@ export default questSteps(ID, {
             task(
                 'dive-food',
                 bankTask,
-                { kit: [{ item: PLAIN_FOOD, count: DIVE_FOOD, least: LEAST_FOOD }] },
-                [descends, food.lt(LEAST_FOOD)],
+                // what Swordfish would do, or it fails for want of them; with enough, whatever there is
+                v => ({
+                    kit: [
+                        lean(v)
+                            ? {
+                                  item: PLAIN_FOOD,
+                                  count: DIVE_FOOD,
+                                  least: Math.min(DIVE_FOOD, food(v) + Math.ceil(lacks(v) / 14)),
+                              }
+                            : { item: PLAIN_FOOD, count: DIVE_FOOD, least: 1, optional: true },
+                    ],
+                }),
+                [
+                    descends,
+                    any(
+                        lean,
+                        all(food.lt(LEAST_FOOD), v => mayBank(v, PLAIN_FOOD)),
+                    ),
+                ],
                 { retry: 3 },
             ),
-            // Only what is over the least: of 6 in all, one eaten here left 5, and dive-food asked an empty bank until the leg failed.
+            // Only what is over the least: of the last 6, one eaten here is one less in the cave.
             eat('eat-before-descent', FOOD.source, [descends, hurt, inv(FOOD).gt(LEAST_FOOD)], { skip: true }),
             down('enter-dungeon', [3009, 3150, 1, 0], descends, { retry: 3 }),
         ),
@@ -342,6 +370,8 @@ export default questSteps(ID, {
             [started(ID), bars.ge(2), noOre, `!${PORTRAIT}`, not(inDungeon)],
             { bare: true },
         ),
+        // After the bars are safe: the way for the parts is a long one.
+        bakePie(all(not(finished(ID)), not(inDungeon), pieDue), roomBy),
         talk('thurgo-pie', thurgo, [at(RELDO), REDBERRY_PIE], { ch: ['redberry pie'] }),
         talk('reldo', reldo, [at(STARTED), REDBERRY_PIE], { ch: ['Imcando'] }),
         talk(BEGIN, squire, [not(begun(ID)), REDBERRY_PIE], {

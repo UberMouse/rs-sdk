@@ -460,6 +460,10 @@ const ore = (w: World) => w.inv('Blurite ore', 1, { id: 668 });
 
 const kitOver = (w: World) => knightsSword.kitUnless!(viewOf(knightsSword, w));
 
+/** What `dive-food` takes from the bank on `w`. */
+const asks = (w: World) =>
+    (paramsOf(knightsSword, 'dive-food', viewOf(knightsSword, w)) as { kit: { least: number }[] }).kit[0]!;
+
 describe('the kit of knights-sword', () => {
     test('it leaves the cave with little left, and goes down again with its food', () => {
         expect(maxing(fish(begun(3049, 9567, 12), 1))).toBe('mine-blurite');
@@ -472,9 +476,10 @@ describe('the kit of knights-sword', () => {
 
     // a second dive with 6 to 9 pieces left in the bank failed three times and put the leg off
     test('a bank with less than a full dive of food gives what it has, down to the least a dive begins with', () => {
-        const dive = knightsSword.phases.find(p => p.name === 'dive-food')!.params as { kit: { least: number }[] };
         const prep = ksPrep.kit!.find(k => k.count === 8)!;
-        expect([prep.least, dive.kit[0]!.least]).toEqual([6, 6]);
+        expect([prep.least, asks(begun(3009, 3150, 20)).least]).toEqual([6, 6]);
+        // with enough to live on it takes what there is, and wants nothing
+        expect(asks(fish(begun(3009, 3150, 40), 5))).toMatchObject({ least: 1, optional: true });
         // FixRead, 2026-12-24: a bank with 4 fish ended a leg whose ore and portrait were made
         const start = knightsSword.kit!.find(k => k.count === 10)!;
         expect([start.least, start.optional]).toEqual([1, true]);
@@ -482,10 +487,18 @@ describe('the kit of knights-sword', () => {
         const need = knightsSword.bankNeeds!.find(n => n.count === 6)!;
         const asked = [at(2977, 3342), begun(2977, 3342)].map(w => need.when!(viewOf(knightsSword, w)));
         expect(asked).toEqual([true, false]);
-        expect(maxing(fish(begun(3009, 3150, 31), dive.kit[0]!.least))).toBe('enter-dungeon');
+        expect(maxing(fish(begun(3009, 3150, 31), 6))).toBe('enter-dungeon');
         // played: hurt, one of them was eaten here first, and the 5 left were too few to go down with
         expect(maxing(fish(begun(3009, 3150, 21), 7))).toBe('eat-before-descent');
         expect(maxing(fish(begun(3009, 3150, 21), 6))).toBe('enter-dungeon');
+        // eaten by the bank's own guard: what it healed counts as well, and an empty bank is not asked again
+        expect(maxing(fish(begun(3009, 3150, 35), 5))).toBe('enter-dungeon');
+        const bank = { 'Iron bar': 2, Tuna: 1 };
+        const stocked = viewOf(knightsSword, fish(begun(3009, 3150, 35), 5), { bank, journal: FED });
+        expect(next(knightsSword, stocked)).toBe('dive-food');
+        // Salmon and Tuna are food too, more of them for the same Hitpoints
+        const tuna = (n: number, hp: number) => maxing(begun(3009, 3150, hp).inv('Tuna', n, { id: 361 }));
+        expect([tuna(6, 43), tuna(7, 33), tuna(8, 31)]).toEqual(['dive-food', 'dive-food', 'enter-dungeon']);
     });
 
     test('is fetched for the ore, and never once that is in the pack', () => {

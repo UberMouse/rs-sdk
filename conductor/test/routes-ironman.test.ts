@@ -148,6 +148,10 @@ const KNOWN_GAPS: Record<string, string> = {
     'knights-sword/ks-prep: pack room for shop-containers': 'its clear-pack prep banks all but the kit first',
     'elemental-workshop/ew-prep: pack room for shop-hammer': 'no bank phase before the buy',
     'elemental-workshop/ew-prep: pack room for shop-needle-thread': 'no bank phase before the buy',
+    // a second pie, after the first was lost: `pie-room` goes ahead of them and frees what they take
+    'knights-sword: pack room for pie-groceries': 'pie-room banks what is in the way first',
+    'knights-sword: pack room for pie-jug': 'pie-room, as for the groceries',
+    'knights-sword: pack room for pie-dish': 'pie-room, as for the groceries',
     // Parts 6, 7 and 9: one slot or three, and the leg before leaves them in a real pack.
     'mortton-temple: pack room for vial':
         "quest-gear banked the pack for Nature Spirit; the plan sheds that quest's leftovers",

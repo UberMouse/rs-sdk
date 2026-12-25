@@ -21,6 +21,7 @@ import {
     killed,
     need,
     owns,
+    pay,
     type Paper,
     type PaperQuest,
     play,
@@ -28,7 +29,6 @@ import {
     start,
     take,
     type Tile,
-    viewAt,
 } from './paper-quest';
 
 interface Bits {
@@ -38,6 +38,8 @@ interface Bits {
     /** The client publishes no journal text. */
     unread: boolean;
     cupboard: boolean;
+    /** A pie has burnt already. */
+    burnt?: boolean;
 }
 type W = Paper<Bits>;
 
@@ -188,6 +190,57 @@ const search: Act<Bits> = w => {
     bite(w);
     put(w, PORTRAIT!);
 };
+/** The dish, the flour and the rest of another pie, each where it is had, a slot for what it leaves (pies.rs2). */
+const [DISH, SHELL, DOUGH, RAW, BURNT] = ['piedish', 'pie_shell', 'pastry_dough', 'uncooked_redberry_pie', 'burnt_pie'];
+const room = (w: W) => {
+    if (w.pack.length === 28) throw new Error('no room for it');
+};
+const got = (w: W, ...items: string[]) =>
+    items.forEach(item => {
+        room(w);
+        w.pack.push(item);
+    });
+const shopAt =
+    (at: Tile, cost: number, wares: (w: W) => string[]): Act<Bits> =>
+    w => {
+        if (inCave(w)) throw new Error('no shop in the cave');
+        w.at = at;
+        got(w, ...wares(w));
+        pay(w, cost);
+    };
+const kitchen =
+    (does: (w: W) => void): Act<Bits> =>
+    w => {
+        if (inCave(w)) throw new Error('no kitchen in the cave');
+        w.at = [3222, 3494, 0];
+        does(w);
+    };
+const made =
+    (from: string[], to: string[]): Act<Bits> =>
+    w => {
+        take(w, ...from);
+        got(w, ...to);
+    };
+const baking: Record<string, Act<Bits>> = {
+    'pie-man': w => got(w, 'coins:30'),
+    'pie-jug': shopAt([3218, 3413, 0], 1, () => ['jug_empty']),
+    'pie-groceries': (w, p) =>
+        shopAt([3014, 3204, 0], 15, () =>
+            (p as { buy: { item: string }[] }).buy.map(b => (b.item === 'Redberries' ? 'redberries' : 'pot_flour')),
+        )(w, p),
+    'pie-dish': kitchen(w => got(w, DISH!)),
+    'pie-water': kitchen(w => made(['jug_empty'], ['jug_water'])(w, {})),
+    'pie-dough': made(['jug_water', 'pot_flour'], ['jug_empty', 'pot_empty', DOUGH!]),
+    'pie-shell': made([DISH!, DOUGH!], [SHELL!]),
+    'pie-berries': made([SHELL!, 'redberries'], [RAW!]),
+    'pie-burnt': made([BURNT!], [DISH!]),
+    // the first one burns
+    'pie-cook': kitchen(w => {
+        const burns = !w.bits.burnt;
+        w.bits.burnt = true;
+        made([RAW!], [burns ? BURNT! : PIE!])(w, {});
+    }),
+};
 const talksOf =
     (stages: number[], act: Act<Bits>): Act<Bits> =>
     (w, p) => {
@@ -217,6 +270,13 @@ const acts: Record<string, Act<Bits>> = {
     'dive-food': bank,
     'food-bank': bank,
     room: bank,
+    ...baking,
+    'pie-coins': (w, p) => {
+        bank(w, { ...(p as object), withdraw: [] });
+        const at = w.bank.findIndex(e => e.startsWith('coins'));
+        if (at >= 0) got(w, ...w.bank.splice(at, 1));
+    },
+    'pie-room': bank,
     'food-kebabs': w => {
         while (w.pack.length < 28 && count(w, 'kebab') < 12) w.pack.push('kebab');
     },
@@ -300,18 +360,9 @@ const pieless = (c: Case) => c.stage < 3 && c.things[PIE!] === 'lost';
 /** Ore from before the pie was given: no plan mines it then, and without a journal nothing tells it from a second pie. */
 const tooSoon = (c: Case) => c.stage < 3 && c.things[ORE!] !== 'lost';
 /** Why the plan does not end as it should from there; undefined when it does. */
-const wrong = (name: Name, w: W, dead = false): string | undefined => {
+const wrong = (name: Name, w: W): string | undefined => {
     const q = QUESTS[name];
     const { stuck, states, path } = play(q, w);
-    if (dead) {
-        const last = structuredClone(states.at(-1)?.world ?? w);
-        last.bits.seen = true;
-        // the last it did was to look
-        last.run.journal = pageOf(last);
-        return stuck?.startsWith('no phase applies') && q.plan.deadEnds!['no-pie']!(viewAt(q, last))
-            ? undefined
-            : `not the dead end: ${stuck ?? path.join(' ')}`;
-    }
     if (stuck) return stuck;
     const been = new Set<string>();
     for (const { phase, world: at } of states) {
@@ -324,7 +375,7 @@ const wrong = (name: Name, w: W, dead = false): string | undefined => {
 const told = (c: Case) => JSON.stringify(c);
 const failingOf = (name: Name, of: Case[], unread = false) =>
     of.flatMap(c => {
-        const why = wrong(name, worldOf(name, c, unread), pieless(c));
+        const why = wrong(name, worldOf(name, c, unread));
         return why ? [`${told(c)}: ${why}`] : [];
     });
 const WIDE = 240_000;
@@ -356,6 +407,28 @@ for (const name of ['maxing', 'stall'] as const)
                     .concat(['thurgo-ask', 'squire-report', 'cupboard-open', 'cupboard-search', 'castle-down'])
                     .concat(['bars-withdraw', 'thurgo-portrait', 'thurgo-sword', 'squire-finish']),
             );
+        });
+
+        test('killed on the way to Thurgo: another pie is baked, a burnt one begun again, and what it costs is found', () => {
+            const things = { [ORE!]: 'lost', [PIE!]: 'pack' } as const;
+            const from = { stage: 2, things, fill: 'none', seen: true, where: 'falador', bars: 'bank' } as const;
+            const pathWith = (...banked: string[]) => {
+                const w = killed(worldOf(name, from));
+                w.pack = [PICK];
+                w.bank.push(...banked);
+                const { path, stuck } = play(QUESTS[name], w);
+                expect(stuck).toBeUndefined();
+                return path.slice(0, path.indexOf('thurgo-pie') + 1);
+            };
+            const [SHOPS, KITCHEN, BAKE] = [
+                ['pie-groceries', 'pie-jug', 'pie-dish'],
+                ['pie-water', 'pie-dough'],
+                ['pie-shell', 'pie-berries', 'pie-cook'],
+            ];
+            const first = [...SHOPS, ...KITCHEN, ...BAKE, 'pie-burnt'];
+            const second = ['pie-groceries', ...KITCHEN, ...BAKE, 'thurgo-pie'];
+            expect(pathWith('coins:100')).toEqual(['journal-read', 'pie-coins', ...first, ...second]);
+            expect(pathWith()).toEqual(['journal-read', 'pie-man', ...first, 'pie-man', ...second]);
         });
 
         test('killed, or logged out, before each phase of a run', () => {

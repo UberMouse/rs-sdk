@@ -1,6 +1,6 @@
 // Draynor bank (stash tools/logs) -> gnome course to 52 -> Edgeville, bank food -> Wilderness course to 99,
 // then walk back out to Edgeville. A bot already at 52 or more (a quest XP pick) goes straight to the Wilderness.
-import { fishHealing, foodOf, PLAIN_FOOD } from '@conductor/lib/food';
+import { PLAIN_FOOD, PLAIN_FOODS } from '@conductor/lib/food';
 import { WILDERNESS } from '@conductor/actions/courses';
 import { TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { LOW_HP_FRACTION } from '@conductor/lib/threat';
@@ -15,15 +15,14 @@ import { nearSpot } from '@conductor/plans/lib/view';
 import agility from '@conductor/tasks/agility';
 import eat from '@conductor/tasks/eat';
 
-const FOOD = foodOf(10);
-const NAMES = fishHealing(10);
+const NAMES = PLAIN_FOODS;
 const DOOR = { x: 2998, z: 3915 };
 const GNOME = { x: 2474, z: 3436 };
 const EDGEVILLE = { x: 3094, z: 3492 };
 const DRAYNOR = { x: 3092, z: 3243, radius: 5 };
 /** The Wilderness course's level. */
 const WILD_LEVEL = 52;
-const food = (v: PlanView) => v.inv(FOOD);
+const food = (v: PlanView) => v.inv(PLAIN_FOOD);
 const agl = (v: PlanView) => v.level('Agility');
 const low = (v: PlanView) => agl(v) < WILD_LEVEL;
 const inWild = (v: PlanView) => {
@@ -144,7 +143,7 @@ export default definePlan({
         bankAt(
             'bank-edge',
             { ...EDGEVILLE, radius: 5 },
-            { keep: NAMES, take: [{ fill: PLAIN_FOOD, count: 24 }] },
+            { keep: [...NAMES], take: [{ fill: PLAIN_FOOD, count: 24 }] },
             v => restock(v) && atEdge(v),
             { counts: (r, v) => (r.status === 'done' ? Array(v.count(ATTACKED) - v.count(RESTED)).fill(RESTED) : []) },
         ),
@@ -153,7 +152,7 @@ export default definePlan({
             'runes-back',
             { ...EDGEVILLE, radius: 5 },
             {
-                keep: [...fishHealing(10), ...TELEPORT_KIT, ...GEAR],
+                keep: [...NAMES, ...TELEPORT_KIT, ...GEAR],
                 take: [...TELEPORT_KIT.map(item => upTo(item, 100_000)), ...GEAR.map(item => upTo(item, 1))],
             },
             v => done(v) && owed(v) && atEdge(v),
