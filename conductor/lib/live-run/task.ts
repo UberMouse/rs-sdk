@@ -21,6 +21,8 @@ export interface PlayTask {
 /** Plays `task` as a run with its own log and recording, the session's `current` until it is closed. */
 export async function playTask(session: RunSession, sdk: BotSDK, task: TaskDef, o: PlayTask): Promise<TaskResult> {
     const { bot, print, runStart, tickRate } = session;
+    // A signal may have come while the caller waited for something: its epilogue has the bot now.
+    if (session.stopping()) throw new Error('the run is being ended');
     const live = openLiveRun(sdk, {
         dir: session.dir,
         task: task.name,

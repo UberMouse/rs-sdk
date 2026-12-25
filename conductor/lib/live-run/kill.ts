@@ -2,6 +2,7 @@
 // from the moment it is connected: from there every such end but SIGINT (a person at a terminal wants out now, and a plan's
 // interruptible stop is the way to end a fight cleanly) first sees to the bot, under one wall.
 import type { BotSDK } from '../../../sdk/index';
+import { native } from '../../local/clock/native';
 import { signalEpilogue } from '../leaving';
 import type { PlanResult } from '../plan';
 import type { RouteResult } from '../route-result';
@@ -14,7 +15,7 @@ import { onSignals, SIGNAL_CODE } from './signals';
 
 const SIGNAL_EXIT_GRACE_MS = 6000;
 const DISCONNECT_GRACE_MS = 5000;
-/** How long a signalled run may take to connect: the client's next state alone is waited for as long. */
+/** How long after the signal a run may take to connect: the client's next state alone is waited for as long. */
 const CONNECT_GRACE_MS = 10_000;
 
 /**
@@ -34,7 +35,7 @@ function silenceStdout(): void {
  * they end it as SIGINT does. Once connected only SIGINT comes here, and the exit is runScript's, which disconnects first.
  */
 export function printOnSignal(session: RunSession): void {
-    onSignals(signal => {
+    onSignals((signal, agoMs) => {
         // A repeated signal, or one after the RESULT line, adds nothing.
         if (session.resultLine.printed) return;
         session.routeBook?.said();
@@ -61,9 +62,13 @@ export function printOnSignal(session: RunSession): void {
         };
         if (signal === 'SIGINT' || session.signalled || session.args.check) leave();
         session.signalled = signal;
-        setTimeout(() => {
-            if (!session.connected) leave();
-        }, CONNECT_GRACE_MS);
+        // in real time, as what waits for this process does
+        native.setTimeout(
+            () => {
+                if (!session.connected) leave();
+            },
+            Math.max(0, CONNECT_GRACE_MS - agoMs),
+        );
     });
 }
 
