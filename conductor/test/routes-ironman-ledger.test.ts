@@ -310,10 +310,10 @@ const SKILLS = (
     'Attack Defence Strength Hitpoints Ranged Prayer Magic Cooking Woodcutting Fletching Fishing Firemaking ' +
     'Crafting Smithing Mining Herblore Agility Thieving Slayer Runecraft'
 ).split(' ');
+const fresh = SKILLS.reduce((w, skill) => w.skill(skill, 1), world().quests({}));
 /** A new account with those coins, and `banked` in the bank. */
 function accountWith(coins: number, banked: Record<string, number> = {}) {
-    let w = world().quests({}).inv('Coins', Math.max(1, coins), { id: 995 });
-    for (const skill of SKILLS) w = w.skill(skill, 1);
+    const w = fresh.inv('Coins', Math.max(1, coins), { id: 995 });
     return routeView(w.build(), new Map([['Rope', 1], ...Object.entries(banked)]));
 }
 /** Who still waits for `blocked`, put off, on that view, and for what. */
@@ -350,17 +350,25 @@ function ever(l: Leg, e: Leg): boolean {
     if (!needed.has(key)) needed.set(key, waitsFor(l, e, sources) !== null);
     return needed.get(key)!;
 }
+const orders = new Map<string, Leg[]>();
 /** The order `--go-on` plays the route in with `blocked` failing: what it can play past it, then it, then the rest. */
-function goOnOrder(blocked: Leg, coins?: number): Leg[] {
+function goOnOrder(blocked: Leg, coins?: number): readonly Leg[] {
+    const key = `${blocked.name} ${coins}`;
+    if (!orders.has(key)) orders.set(key, playedPast(blocked, coins));
+    return orders.get(key)!;
+}
+function playedPast(blocked: Leg, coins?: number): Leg[] {
     const open = route.legs.filter(l => l.skip === undefined);
     const order = open.splice(0, open.indexOf(blocked));
     for (;;) {
         const view = accountWith(coins ?? walk(order).held.Coins);
-        const next = open.find(
-            (l, i) =>
-                l !== blocked &&
-                open.slice(0, i).every(e => !ever(l, e) || waitsFor(l, e, sources, holdings(open, l, view)) === null),
-        );
+        const next = open.find((l, i) => {
+            if (l === blocked) return false;
+            const inTheWay = open.slice(0, i).filter(e => ever(l, e));
+            // the same for each of them, and dear
+            const has = inTheWay.length ? holdings(open, l, view) : undefined;
+            return inTheWay.every(e => waitsFor(l, e, sources, has) === null);
+        });
         if (!next) return [...order, ...open];
         order.push(...open.splice(open.indexOf(next), 1));
     }

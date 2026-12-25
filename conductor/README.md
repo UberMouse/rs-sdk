@@ -44,12 +44,13 @@ kept in `<main checkout>-checks/` (`tools/lib/checkout.ts`; 240 MB of files each
 check at a time, on the packages of its own lockfile, made again when it broke or holds a file git does not know. It runs
 the tests the change reaches, the plan, engine and task tests whole once any source changed, the route tests the change
 reaches (`--full-routes`: all). Format, lint and the type check of every file come first: a red one ends the check without
-a test run. The tests run in shards of about 25 seconds, a process for each file, and each shard waits by itself in the
+a test run. Then the rules (`RULES` in `tools/lib/check.ts`: the plan lint, the catalog, the tables over all plans, tasks and
+legs; 14 files, some 20 seconds): a red one ends the check too, unless `--go-on` or `--again` asks for everything. The tests run in shards of about 25 seconds, a process for each file, and each shard waits by itself in the
 machine's test queue (`tools/onetest.sh`: first come first served, and several side by side while there is room) with the
-memory its files took last time (`.durable-state/test-figures/`, `tools/lib/test-shards.ts`). Every test
+memory its files took last time (`.durable-state/test-figures/`, `tools/lib/test-shards.ts`). Past the rules every test
 runs, whatever failed before it, and the exit code says whether any did. While building, `check.ts . --files --list` only names the tests that import
 what you changed, with the seconds each takes, and `check.ts . --files` runs them
-(with nothing uncommitted: of all this branch changed); it exits 2 when there is none to run. The answer is
+(with nothing uncommitted: of all this branch changed), always with the rules; it exits 2 when there is none to run. The answer is
 kept in the main checkout's `.durable-state/checks/`, named by the files that matter:
 nobody runs the same state twice, `check.ts --show <commit>` prints it, and a commit of learnings alone has it already.
 A test that passed is not run again while all it depends on is the same (`tools/lib/kept.ts`, `.durable-state/test-kept/`):
@@ -98,6 +99,12 @@ with `next`, lands that merge and prints one line, one landing at a time; had `n
 `land.ts --batch <file>`, a line each of `{"commit", "objective", "verdict", "line"}`: one whole check of them all merged; the
 commit a red test came with is found and left out, as is one in conflict, and the rest lands. `--unchecked "<why>"` is for a
 batch merged by hand and checked right after, with `check.ts HEAD` in the worktree of `next`.
+
+**A new `main`** is made only by `bun conductor/tools/land.ts --main <commit>`: it moves `main` and `staging` forward when that very
+commit has a green `check.ts <commit> --full-routes --again` and every quest leg at its goal without a death on record, and names
+all that is missing when not. `tools/quest-legs.ts`, run in a clean checkout of the commit, writes the legs to
+`.durable-state/quest-legs/<commit>.json`. A changed `CLAUDE.md` or `AGENTS.md` also needs `--with-docs "<what the person agreed to>"`.
+It never pushes.
 
 `run-task` refuses to start when the bot is already in combat or another controller is attached
 (`<bot> already has N controller(s) attached`); `--takeover` pre-empts the other controller. The

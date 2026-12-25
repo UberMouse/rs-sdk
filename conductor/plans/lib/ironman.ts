@@ -53,9 +53,9 @@ const XP_PER_BOW = 3750;
 export const YEW_BOWS = Math.ceil((xpForLevel(99) - xpForLevel(70)) / XP_PER_BOW);
 /** The Fletching XP `bows` made since 70 end at: they are counted by XP, which spending the coins does not undo. */
 export const yewXp = (bows: number) => xpForLevel(70) + bows * XP_PER_BOW;
-export const YEW_XP = yewXp(YEW_BOWS);
+const YEW_XP = yewXp(YEW_BOWS);
 /** Nature runes for the bows still to make, one a bow. */
-export const yewNatures = (v: PlanView) =>
+const yewNatures = (v: PlanView) =>
     Math.min(YEW_BOWS, Math.max(0, Math.ceil((YEW_XP - xpOf(v, 'Fletching')) / XP_PER_BOW)));
 /** The nth unit (from 0) a full rune store sells: each adds 1% of base, to six times base. */
 export const runePrice = (base: number, n: number) => Math.floor((base * (1000 + Math.min(5000, 10 * n))) / 1000);
@@ -238,7 +238,7 @@ export const amuletWool = (v: PlanView) =>
     owned(v, exact('Diamond amulet', 'the Amulet of power is enchanted from it')) > 0
         ? 0
         : 1;
-export const meleeDone = (v: PlanView) => ['Attack', 'Strength', 'Defence', 'Hitpoints'].every(s => v.level(s) >= 99);
+const meleeDone = (v: PlanView) => ['Attack', 'Strength', 'Defence', 'Hitpoints'].every(s => v.level(s) >= 99);
 export const slayerDone = (v: PlanView) => v.level('Slayer') >= 99 && meleeDone(v);
 /**
  * Food HP for the whole Slayer block. c6fresh1's ate 1,887 by its saves: 933 to make room for loot, 615 in two crawler tasks without

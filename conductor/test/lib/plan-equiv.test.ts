@@ -133,9 +133,14 @@ describe('comparePlans', () => {
     });
 });
 
-const decide = (base: PlanDef, head: PlanDef) =>
-    compareDecisions(base, head, { states: STATES, sources: [SOURCE], randomCases: 300 }).differences;
+/** The search goes on for 40,000 cases where a real plan is compared: these have two phases. */
+const SMALL = { states: STATES, sources: [SOURCE], randomCases: 300, searchCases: 2000 };
+const decide = (base: PlanDef, head: PlanDef) => compareDecisions(base, head, SMALL).differences;
 
+const unchosen = (onFail: 'continue' | 'retry') => {
+    const d = plan({ hasAxe: () => true, bWhen: () => true, onFail });
+    return compareDecisions(d, d, SMALL).unchosen;
+};
 const tells = (progress: PlanDef['progress']): PlanDef => ({ ...plan(), progress });
 const over = (order: 'ab' | 'ba'): PlanDef => ({ ...plan({ order, bWhen: () => true }), until: () => true });
 
@@ -170,16 +175,10 @@ describe('compareDecisions', () => {
 
     test('a phase no case reaches is named', () => {
         const never = plan({ bWhen: () => false });
-        const opts = { states: STATES, sources: [SOURCE], randomCases: 50 };
-        expect(compareDecisions(never, never, opts).unchosen).toEqual(['b']);
+        expect(compareDecisions(never, never, { ...SMALL, randomCases: 50 }).unchosen).toEqual(['b']);
     });
 
     test("a phase that failed sits out under 'continue' only: a retried one is chosen again", () => {
-        const opts = { states: STATES, sources: [SOURCE], randomCases: 300 };
-        const unchosen = (onFail: 'continue' | 'retry') => {
-            const d = plan({ hasAxe: () => true, bWhen: () => true, onFail });
-            return compareDecisions(d, d, opts).unchosen;
-        };
         expect(unchosen('continue')).toEqual([]);
         expect(unchosen('retry')).toEqual(['b']);
     });

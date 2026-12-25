@@ -14,9 +14,12 @@
 # kills the biggest of its processes. No limit where systemd-run does not work.
 # No job starts with less than ONETEST_DISK MB (10 GB without it; 0 or `none`: no limit) free on the disk of this repo;
 # those that run go on. It names the biggest folders of the scratch directory (RS_SCRATCH_DIR, or those of the sessions).
+# A caller that says a refusal itself names a file in ONETEST_REFUSED: the reason is written there and nothing is printed.
 # In braces: bash reads a script as it goes, and an edit of this file would break those that wait in it.
 {
 label=$1; shift
+refused=$ONETEST_REFUSED
+unset ONETEST_REFUSED
 # Tests keep a third to half less when bun is told of less memory (lib/test-shard.ts HEAP). Not for a type check.
 case "$*" in *'bun test'* | *test-shard.ts*) export BUN_JSC_forceRAMSize=${BUN_JSC_forceRAMSize:-500000000} ;; esac
 # Said to the command either way: a check.ts that is not told it has its turn would queue itself again and again.
@@ -26,7 +29,9 @@ disk_room() {
     [ "$min" != none ] && [ "$min" -gt 0 ] || return 0
     { read -r _; read -r _ _ _ free _; } < <(df -Pk "$(dirname "$0")" 2>/dev/null)
     [ -n "$free" ] && [ $((free / 1024)) -lt "$min" ] || return 0
-    echo "onetest: $label does not start: $((free / 1024)) MB free on the disk of the repo, it needs $min (ONETEST_DISK)" >&2
+    local why="$((free / 1024)) MB free on the disk of the repo, a job needs $min (ONETEST_DISK)"
+    if [ -n "$refused" ]; then echo "$why" >"$refused"; return 1; fi
+    echo "onetest: $label does not start: $why" >&2
     if [ -n "$RS_SCRATCH_DIR" ]; then s=("$RS_SCRATCH_DIR"/*/); else s=("/tmp/claude-$UID"/s/*/scratchpad/*/); fi
     [ -d "${s[0]}" ] || return 1
     out=$(timeout 5 du -sk -- "${s[@]}" 2>/dev/null)

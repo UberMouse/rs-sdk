@@ -11,23 +11,29 @@
 //       [--again]           run it although the answer is on record, and every test of it, passed before or not.
 //                           --full-routes --again is what a new `main` and the real run need: compared with the last
 //                           commit that had such a run, or every test
+//       [--go-on]           run the other tests although a rule is red
 //       [--apart]           in a checkout of its own also when this worktree is on it, whatever is uncommitted here
 //       [--first]           to the front of the queue: only for a check that holds up a landing
 //   bun conductor/tools/check.ts --show <commit|.>   what is on record for it; runs nothing
 //
-// First the type check, in full, with format and lint: a red one ends the check, and no test is run. Then the tests the change reaches (lib/test-graph.ts), and once any source changed the plan,
+// First the type check, in full, with format and lint: a red one ends the check, and no test is run. Then the rules
+// (lib/check.ts RULES), the seconds of tests most checks were red on: a red one ends the check too, unless --again or
+// --go-on asks for everything; `. --files` with no file named always runs them. Then the tests the change reaches (lib/test-graph.ts), and once any source changed the plan,
 // engine and task tests whole. The change is what differs from the nearest ancestor that had a whole check, or else from
 // where the branch left `next`; on `next` with no checked ancestor every test runs. Tests that failed on that commit run
 // again. The tests run in shards of some 25 s, a process
-// for each file, and each shard has a place of its own in the queue. Every test runs whatever failed before it. The answer is kept in .durable-state/checks/<state>.json of
+// for each file, and each shard has a place of its own in the queue. Past the rules every test runs whatever failed before it. The answer is kept in .durable-state/checks/<state>.json of
 // the main checkout, the full output beside it (.log); a state is named by the files that matter, so a commit that
 // changes only learnings/ or docs/ has its answer already.
 //
 // A file passes only when bun counted tests in it and none failed. Tests that skip themselves are counted (`skipped: n`);
 // those that need a game server and find none leave the check NOT WHOLE until it is run with one (LITE_TEST_ORIGIN).
 //
+// A job the queue refuses to start (onetest.sh, a full disk) ends the check: one line says why, and nothing is kept on
+// record, red or passed. Tests that had run keep their kept passes (lib/kept.ts).
+//
 // Exit code: 0 passed, 1 failed or not whole, 2 not run (a wrong call, no test to run with
-// --files, or files that are not the commit's).
+// --files, files that are not the commit's, or a job that was refused).
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
@@ -57,6 +63,8 @@ import {
     readSuites,
     readTestRun,
     recordText,
+    RULES,
+    rulesRed,
     stepLine,
     type StepResult,
     stoppedEarly,
@@ -84,7 +92,7 @@ import { type Checkout, takeCheckout } from './lib/checkout';
 import { TestGraph } from './lib/test-graph';
 import { Files, keepPass, keptDir, passedAt, prune, reportWrong, sampleOf, wrongPass } from './lib/kept';
 import { figuresDir, figuresOf, readFigures, shardsOf } from './lib/test-shards';
-import { runShards } from './lib/test-runner';
+import { Refusal, runShards, throwIfRefused } from './lib/test-runner';
 import type { FileRun } from './lib/test-shard';
 
 /** Where the web client's tests take game files from: the shared local server, never the public one. */
@@ -93,8 +101,6 @@ const ORIGIN = process.env.LITE_TEST_ORIGIN ?? 'http://localhost:8888';
 /** Whether ORIGIN answers with the checksums those tests start from. */
 const serverAnswers = (): boolean =>
     Bun.spawnSync(['curl', '-fsS', '-m', '5', '-o', '/dev/null', `${ORIGIN}/crc`]).exitCode === 0;
-
-class Refusal extends Error {}
 
 /** It has packages of its own, which a new worktree lacks. */
 const WEB = 'server/webclient';
@@ -216,7 +222,8 @@ function findBase(subject: Subject, records: readonly CheckRecord[]): Base {
             fork,
         );
         const red = CODE_STEPS.filter(s => sound.carriedCode.includes(s) || stopped.code[s]?.ok === false);
-        return { ...sound, carriedCode: red, whole: !sound.checked, counts: true };
+        const carried = [...new Set([...sound.carried, ...rulesRed(stopped)])];
+        return { ...sound, carried, carriedCode: red, whole: !sound.checked, counts: true };
     }
     return { ...base, whole: onTrunk && !base.checked, counts: true };
 }
@@ -255,8 +262,15 @@ const emptyStep = (name: StepResult['name']): StepResult => ({
     failures: [],
 });
 
-/** Runs the tests of the plan in shards and puts what they said to `ran`. */
-async function runTests(todo: Plan, ran: Ran, log: string, first: boolean, again: boolean, key: string): Promise<void> {
+interface How {
+    first: boolean;
+    again: boolean;
+    /** A red rule does not end it. */
+    goOn: boolean;
+}
+
+/** Runs the tests of the plan in shards, the rules first, and puts what they said to `ran`. */
+async function runTests(todo: Plan, ran: Ran, log: string, { first, again, goOn }: How, key: string): Promise<void> {
     const files = new Files(root, keptDir(git));
     const figures = readFigures(figuresDir(git));
     const wrong = wrongPass(files.dir);
@@ -319,9 +333,9 @@ async function runTests(todo: Plan, ran: Ran, log: string, first: boolean, again
         held: held(),
         env: { ...ENV, ...(again && { RS_FULL_RUN: '1' }) },
     };
-    await runShards(shardsOf(tests, figures), {
+    const onEach = {
         ...how,
-        onShard: (runs, gone) => {
+        onShard: (runs: FileRun[], gone: string[]) => {
             runs.forEach(take);
             // a pass is kept for the files it ran on: not when somebody edits them meanwhile
             if (filesNow().state.key === key)
@@ -329,7 +343,18 @@ async function runTests(todo: Plan, ran: Ran, log: string, first: boolean, again
                     if (r.seen && ran.tests[r.file] === 'pass') keepPass(files, r.file, stamp(), r.seen);
             for (const file of gone) died(file, [], 'its process and the one that ran it were killed (low memory?)');
         },
-    });
+    };
+    const rules = tests.filter(t => RULES.includes(t));
+    await runShards(shardsOf(rules, figures), onEach);
+    const stop = !goOn && rules.some(t => ran.tests[t] !== 'pass' && ran.tests[t] !== 'skip');
+    if (!stop)
+        await runShards(
+            shardsOf(
+                tests.filter(t => !rules.includes(t)),
+                figures,
+            ),
+            onEach,
+        );
     // a kept pass of a test that fails now, and fails again: what kept.ts writes down has a hole
     const failed = sample.filter(t => ran.tests[t] === 'fail');
     await runShards(shardsOf(failed, figures), {
@@ -365,14 +390,22 @@ async function runCode(name: CodeStep, ran: Ran, log: string, first: boolean): P
     for (const command of CODE_COMMANDS[name]) {
         const queued = name === 'types' && !held();
         const from = performance.now();
+        const refused = join(tmpdir(), `rs-check-refused-${process.pid}`);
         const child = Bun.spawn([...(queued ? [join(import.meta.dir, 'onetest.sh'), 'check-types'] : []), ...command], {
             cwd: root,
             stdout: 'pipe',
             stderr: 'pipe',
-            env: { ...process.env, ...ENV, ONETEST_FOR: String(process.pid), ...(first ? { ONETEST_FIRST: '1' } : {}) },
+            env: {
+                ...process.env,
+                ...ENV,
+                ONETEST_FOR: String(process.pid),
+                ONETEST_REFUSED: refused,
+                ...(first ? { ONETEST_FIRST: '1' } : {}),
+            },
         });
         const [out, err] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text()]);
         const code = await child.exited;
+        if (queued) throwIfRefused(refused);
         const output = out + err;
         appendFileSync(log, `\n$ ${command.slice(1).join(' ')}\n${output}`);
         step.seconds += (performance.now() - from) / 1000;
@@ -397,13 +430,13 @@ function addStep(ran: Ran, step: StepResult): void {
 }
 
 /** Runs what `todo` holds: no test once types or lint are red. */
-async function runPlan(todo: Plan, log: string, first: boolean, again: boolean, key: string): Promise<Ran> {
+async function runPlan(todo: Plan, log: string, how: How, key: string): Promise<Ran> {
     const ran: Ran = { tests: {}, failures: [], code: {}, steps: [], seconds: 0 };
     for (const name of [...todo.code].sort()) {
-        await runCode(name, ran, log, first);
+        await runCode(name, ran, log, how.first);
         if (ran.code[name]?.ok === false) return ran;
     }
-    await runTests(todo, ran, log, first, again, key);
+    await runTests(todo, ran, log, how, key);
     return ran;
 }
 
@@ -446,6 +479,7 @@ async function main(): Promise<number> {
             'full-routes': { type: 'boolean' },
             base: { type: 'string' },
             again: { type: 'boolean' },
+            'go-on': { type: 'boolean' },
             apart: { type: 'boolean' },
             first: { type: 'boolean' },
         },
@@ -453,7 +487,7 @@ async function main(): Promise<number> {
     const [ref, ...named] = positionals;
     if (!ref || (named.length && !values.files))
         throw new Refusal(
-            'usage: check.ts <commit|.> [--files [f ...]] [--list] [--full-routes] [--base <ref>] [--show]',
+            'usage: check.ts <commit|.> [--files [f ...]] [--list] [--full-routes] [--base <ref>] [--go-on] [--show]',
         );
     const subject = subjectOf(ref);
     const dir = checksDir(git);
@@ -483,7 +517,7 @@ async function main(): Promise<number> {
             ? wanted
             : // with nothing uncommitted all this branch did: the last commit alone may be a merge, which touched nothing
               changedSince(subject.commit ? findBase(subject, []).base : 'HEAD', subject.tree);
-        plan = planFiles(files, touched, graphOf(files, []));
+        plan = planFiles(files, touched, graphOf(files, []), touched.length > 0 && !wanted.length);
         if (!testsOf(plan).length)
             throw new Refusal(
                 touched.length
@@ -494,7 +528,10 @@ async function main(): Promise<number> {
     } else {
         const enough = old?.grounded || !wasNext(subject.commit ?? git('rev-parse', 'HEAD'));
         const known = old?.base !== undefined && enough && !values.base && !values['full-routes'];
-        if ((known || (old && stoppedEarly(old))) && !values.again && !values.list) {
+        // --go-on goes past a red rule, never past red types or lint
+        const stopped =
+            old && stoppedEarly(old) && !(values['go-on'] && CODE_STEPS.every(s => old.code[s]?.ok !== false));
+        if ((known || stopped) && !values.again && !values.list) {
             if (subject.commit && !old.commits.includes(subject.commit))
                 keep(dir, key, record => addCommit(record, subject.commit));
             say(`on record, nothing run: ${recordText(old)}`);
@@ -540,7 +577,10 @@ async function main(): Promise<number> {
     const runNow = async (): Promise<Ran | undefined> => {
         mkdirSync(dir, { recursive: true });
         appendFileSync(log, `\n=== ${new Date().toISOString()} ${ref} in ${root}\n`);
-        const ran = await runPlan(todo, log, values.first === true, values.again === true, key);
+        const again = values.again === true;
+        // what the author asked for is few files: they run whatever a rule says
+        const goOn = again || values['go-on'] === true || values.files === true;
+        const ran = await runPlan(todo, log, { first: values.first === true, again, goOn }, key);
         if (filesNow().state.key === key) return ran;
         say('the files changed while this ran: the result is not kept');
         return undefined;
@@ -566,15 +606,25 @@ async function main(): Promise<number> {
     const finish = (ran: Ran): number => {
         const { record, at } = keepRun(ran);
         noteCheck(git, subject.commit);
-        if (stoppedEarly(record)) say('no test is run while types or lint are red');
+        const left = testsOf(missing(plan, record)).length;
+        if (stoppedEarly(record) && left)
+            say(
+                rulesRed(record).length
+                    ? `a rule is red: ${left} test files were not run (--go-on runs them)`
+                    : 'no test is run while types or lint are red',
+            );
         say(
             `${verdictOf(record)}, ${Math.round(ran.seconds)} s of running in ${Math.round((performance.now() - began) / 1000)} s. Record ${at}${isEmpty(todo) ? '' : `, full output ${log}`}${notForMain(record)}`,
         );
         return hasFailed(record) || !isEmpty(missing(plan, record)) ? 1 : 0;
     };
 
-    const ran = isEmpty(todo) ? { tests: {}, failures: [], code: {}, steps: [], seconds: 0 } : await runNow();
-    checkout?.release();
+    let ran: Ran | undefined;
+    try {
+        ran = isEmpty(todo) ? { tests: {}, failures: [], code: {}, steps: [], seconds: 0 } : await runNow();
+    } finally {
+        checkout?.release();
+    }
     return ran ? finish(ran) : 2;
 }
 

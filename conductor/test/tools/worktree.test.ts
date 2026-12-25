@@ -35,7 +35,7 @@ const git = (cwd: string, ...args: string[]) => {
     return run.stdout.toString().trim();
 };
 const tool = (cwd: string, ...args: string[]) => {
-    const run = Bun.spawnSync([process.execPath, SCRIPT, ...args], { cwd, env });
+    const run = Bun.spawnSync([process.execPath, SCRIPT, ...args], { cwd, env, stdout: 'pipe', stderr: 'pipe' });
     return { code: run.exitCode, out: run.stdout.toString() + run.stderr.toString() };
 };
 const SOURCE = { 'package.json': '{"name":"x"}\n', 'conductor/a.ts': 'export {};\n' };

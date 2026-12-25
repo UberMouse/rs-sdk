@@ -25,8 +25,8 @@ const { PLANNOTATOR_SESSION_TAG: _tag, CLAUDE_CODE_SESSION_ID: _id, ...shell } =
 const env = { ...shell, HOME: tmp, PATH: `${tmp}:${process.env.PATH}`, XDG_RUNTIME_DIR: tmp };
 const removeAll = (...dirs: string[]) => dirs.forEach(dir => rmSync(dir, { recursive: true, force: true }));
 const read = (path: string) => (existsSync(path) ? readFileSync(path, 'utf8') : '');
-const botEnv = (port: number) => {
-    const text = `BOT_USERNAME=${BOT}\nPASSWORD=x\nSERVER=${BOT}.invalid\nGATEWAY_URL=ws://localhost:${port}\n`;
+const botEnv = (port: number, server = `${BOT}.invalid`) => {
+    const text = `BOT_USERNAME=${BOT}\nPASSWORD=x\nSERVER=${server}\nGATEWAY_URL=ws://localhost:${port}\n`;
     writeFileSync(join(botDir, 'bot.env'), text);
 };
 async function until(what: () => boolean): Promise<void> {
@@ -89,7 +89,17 @@ test('a start in a plain terminal is refused where only an owner would be told, 
     expect(read(join(runs, 'wake.json'))).toBe(wakes);
 }, 20_000);
 
+test('a start on a public server is refused where its start check fails, before anybody is told of a start', async () => {
+    const { code, said } = await start({ notify: `touch ${join(tmp, 'told')}` });
+    expect(said).toContain('the start check fails: the route fresh does not load: no route file fresh');
+    expect(code).toBe(2);
+    expect(existsSync(join(tmp, 'told'))).toBe(false);
+    checkLeftAlone();
+}, 20_000);
+
 test('with a command to tell, it goes on in a plain terminal; where that takes no message, whom the run wakes stays', async () => {
+    // a server of our own: no start check
+    botEnv(1, 'localhost');
     for (const wakes of ['{"session":"claude-code:a","owner":"ShopWatch"}', null]) {
         if (wakes) writeFileSync(join(runs, 'wake.json'), wakes);
         else rmSync(join(runs, 'wake.json'));

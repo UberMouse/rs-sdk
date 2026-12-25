@@ -40,6 +40,28 @@ export function fixedStep(test: string): Exclude<TestStep, 'change'> | undefined
     return under ? 'engine' : undefined;
 }
 
+/**
+ * The rules and tables that hold for all plans, tasks and legs at once: seconds in all, and what most red checks were red on.
+ * They run before the other tests, and a red one ends the check (`rulesRed`).
+ */
+export const RULES: readonly string[] = [
+    'conductor/test/area-spots.test.ts',
+    'conductor/test/engine/player-fight.test.ts',
+    'conductor/test/lib/catalog.test.ts',
+    'conductor/test/lib/now/tasks.test.ts',
+    'conductor/test/lib/plan-equiv.test.ts',
+    'conductor/test/lib/shop-stock.test.ts',
+    'conductor/test/lib/stuck-window.test.ts',
+    'conductor/test/named-tiers.test.ts',
+    'conductor/test/plan-places.test.ts',
+    'conductor/test/plans.test.ts',
+    'conductor/test/plans/quest-history.test.ts',
+    'conductor/test/plans/quest-progress.test.ts',
+    'conductor/test/tools/plan-view/source.test.ts',
+    'conductor/test/tools/plan-view/split-sections.test.ts',
+];
+const isRule = (test: string): boolean => RULES.includes(test);
+
 const CODE = /\.([cm]?[jt]sx?|sh|rs2)$/;
 
 /** Code that runs in a bot or a tool, tests aside. */
@@ -74,7 +96,7 @@ export interface PlanInput {
 }
 
 /**
- * A whole check: every test the change reaches; the plan, engine and task tests whole once any source changed; the
+ * A whole check: every test the change reaches; the rules and the plan, engine and task tests whole once any source changed; the
  * route tests, the dear ones, only when reached or asked for; types and lint when there is code to look at.
  */
 export function planCheck({
@@ -94,7 +116,7 @@ export function planCheck({
     const tests: Plan['tests'] = { change: [], routes: [], plans: [], engine: [], tasks: [] };
     for (const test of all) {
         const step = fixedStep(test);
-        const fixed = step === 'routes' ? fullRoutes : step !== undefined && source;
+        const fixed = isRule(test) ? source : step === 'routes' ? fullRoutes : step !== undefined && source;
         if (everything || fixed || again.has(test) || (relevant.length > 0 && graph.reaches(relevant, test)))
             tests[step ?? 'change'].push(test);
     }
@@ -114,16 +136,20 @@ export function planCheck({
     return { tests, code, notes };
 }
 
-/** Only the test files among `named` and those that import one of `named` themselves: the quick look while building. */
+/**
+ * Only the test files among `named` and those that import one of `named` themselves: the quick look while building. With
+ * `rules` these run too, whatever was named: they load the plans and tasks by their folder, which no import shows.
+ */
 export function planFiles(
     files: ReadonlySet<string>,
     named: readonly string[],
     graph: Pick<TestGraph, 'imported'>,
+    rules = false,
 ): Plan {
     const want = new Set(named);
     const change = [...files]
         .filter(isTest)
-        .filter(t => want.has(t) || graph.imported(t).some(f => want.has(f)))
+        .filter(t => (rules && isRule(t)) || want.has(t) || graph.imported(t).some(f => want.has(f)))
         .sort();
     return { tests: { change, routes: [], plans: [], engine: [], tasks: [] }, code: [], notes: [] };
 }
@@ -417,9 +443,12 @@ export const hasFailed = (record: CheckRecord): boolean =>
     Object.values(record.tests).some(v => v === 'fail' || v === 'died') ||
     CODE_STEPS.some(s => record.code[s]?.ok === false);
 
-/** Types or lint were red, so the tests were left out: the answer is red, and nothing may take it for a whole check. */
+/** The rules that failed. */
+export const rulesRed = (record: Pick<CheckRecord, 'tests'>): string[] => RULES.filter(t => record.tests[t] === 'fail');
+
+/** Types, lint or a rule were red, so the other tests were left out: the answer is red, and nothing may take it for a whole check. */
 export const stoppedEarly = (record: CheckRecord): boolean =>
-    record.base === undefined && CODE_STEPS.some(s => record.code[s]?.ok === false);
+    record.base === undefined && (CODE_STEPS.some(s => record.code[s]?.ok === false) || rulesRed(record).length > 0);
 
 /** The step lines and the failures, as the terminal and `--show` have them. */
 export function stepLine(s: StepResult): string {
