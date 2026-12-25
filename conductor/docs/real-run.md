@@ -23,9 +23,16 @@ will do, a plain export will not): the world index reads the last commit of `ser
    players' chat away from whoever reads the logs. The first login registers the account; it asks for no email.
 3. `[run]` Two more lines in `bots/<name>/bot.env` (the file already has `SERVER=<host>`, `LITE_PUBLISH=tick-end` and
    `LITE_PAIR_PRAYERS=1`):
-   `GATEWAY_URL=ws://localhost:<port>` and `TELEMETRY=false`. The file holds the password: never commit or print it.
+   `GATEWAY_URL=ws://localhost:<port>` and `TELEMETRY=false`. The file holds the password: never commit or print it, and
+   no script prints a gateway error: read each script of the run for it before the start.
 4. Not in a worktree under `.claude/worktrees/`: `wt-reap` runs every hour and removes any with nothing unpushed that no
    process works in, ignored files and `bot.env` with them, as a run that is down leaves it. Not in `/tmp` either.
+5. `[not run]` **Rule for every public start: supplies are counted through to the goal, with a margin, at public prices.** A
+   shelf others have emptied costs up to six times the base price (50 Laws took 12,000 coins on the public server). Count
+   every rune, food, cure and coin from the start to the goal, the last legs too. `test/routes-ironman-ledger.test.ts` prices
+   the Magic Guild as if nobody else bought there: price each visit at six times base instead (`runesCostEmpty`,
+   `plans/lib/guild-runes.ts`). `bun conductor/tools/rehearse.ts --route <r> --saves <dir> --shelf empty` plays the buying
+   legs at bare shelves.
 
 ## Start
 
@@ -45,6 +52,14 @@ same remote server from this machine, from whatever checkout, and names it; the 
 ([`parallel-bots.md`](parallel-bots.md), Several bots on the public server). There is no way past it: stop the public test run
 before the real start. The other way round nothing refuses: a `supervise.ts` or a client started by hand beside the real run logs
 in, so start none.
+
+`[not run]` The day before, on the exact hash that will play, run the start check below and write its waivers. Before any
+start that reaches Slayer, both of these find a commit (`<hash>` is the clone's):
+
+- Poison: a poisoned bot knows it from its hits and fills its pack again at the bank where it ate up.
+  `git log <hash> --oneline --grep='poisoned bot fills its pack'`
+- The end of a run: it does not end safe, and so logs out, beside a foe that is still after the bot.
+  `git log <hash> --oneline --grep='still after the bot'`
 
 On a public server `start` also refuses while any local branch of the repository the clone came from, merged or not, has a commit that
 changes a file the run loads and that the clone's hash lacks: the cure for a stop may exist and be on no `next` yet. See the list first
@@ -68,6 +83,13 @@ What `conductor/runs/<name>/` shows in the first half minute:
 the game: check `GATEWAY_URL` and the gateway.
 
 ## Watch, stop, look and go on, reboot
+
+**Rule for every public start: one single place may stop a run.** It stops at a bank after a finished visit, 20 ticks without
+a hit, no monster at the bot. Every other watcher only watches: read each one of yours, before the start, for a `stop` or a
+signal it sends.
+
+`[not run]` An errand (a hand route between two stretches of the run) is rehearsed first: in full on our own server, from a
+copy of the account (`tools/load.ts <worker> <save>`), then the main route started on that copy from where the errand left it.
 
 - A finding of the leg's watchdog (a slow leg or Slayer task, a loop, danger: `plans.md`, The watchdog) is a `WATCHDOG` line in
   `supervise.log` and wakes the agent session that started the run (`wake.json`; `tools/wake.ts <name>` for another one, which
@@ -252,8 +274,7 @@ each of these runs log the bot out at its end: start the client again before the
 ## What differs from our own server
 
 - **Shelves are emptied.** Seen on 2026-12-23: Betty in Port Sarim held 0-5 of 1,000 Earth and Water runes and no Mind, Chaos or
-  Death rune; the Ardougne Baker had nothing at all. Under half stock a shop like Betty's asks six times the price (24 coins a
-  rune, not 4), and the coins that go there are missing in a later leg: the Khali brew of Fight Arena could not be paid.
+  Death rune; the Ardougne Baker had nothing at all. What that costs: the supplies rule under Before the first login.
 - The Baker's east stall, which can be stolen from, stood full nearly all the time: `knights-99` eats from it alone and must
   never open his shop, or he calls the guards (learnings/hazards.md). Gerrant in Port Sarim had full shelves.
 - **The knights are robbed by many.** In 14 to 16% of the looks every one in view was in a fight; that does not stop a theft.
