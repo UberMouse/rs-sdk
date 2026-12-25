@@ -153,3 +153,15 @@ test('a login that is refused ends it, and the line file says the code', async (
     expect((await g.runner.ended).error).toBeInstanceOf(LoginError);
     expect(said.at(-1)).toMatchObject({ away: false, refused: 16 });
 });
+
+// the gateway counts a bot's silence from its last state, and the supervisor replaces the client by that
+test('a click on a silent line does not send the old state again; the first new one goes out', async () => {
+    const { s, g, silent } = await silenced(async () => Promise.reject(new Error('no')), { relogin: false });
+    await Bun.sleep(50);
+    g.act();
+    await until(() => g.answers().length === 1);
+    expect(g.states()).toHaveLength(1);
+    silent(0);
+    s.tick();
+    await until(() => g.states().length === 2);
+});

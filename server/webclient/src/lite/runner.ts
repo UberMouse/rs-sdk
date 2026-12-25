@@ -485,7 +485,8 @@ export class LiteGatewayRunner {
     }
 
     private sendState(): void {
-        if (!this.wsConnected || this.away) return;
+        // An action publishes too. While the line is silent that would be the old state again, and look like news of the bot.
+        if (!this.wsConnected || this.away || this.listen() >= PROBE_AFTER_MS) return;
         const state = this.client.collectBotState(this.serverTick);
         if (!state) return;
         if (this.fastKbdAttackEnabled) {
