@@ -9,7 +9,7 @@ import { accountOf, NO_ACCOUNT } from './account';
 import { processAwakeClock } from './awake-clock';
 import { legEstimator } from './detour';
 import type { RunStart } from './engine/run';
-import type { SafeTracker } from './epilogue';
+import type { SafeTracker } from './epilogue/safe-spot';
 import { floorCheck } from './floor-check';
 import { methodRateOf } from './method-rate';
 import { type LiveWatchdog, startLiveWatchdog } from './live-watchdog';

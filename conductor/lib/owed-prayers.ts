@@ -13,7 +13,7 @@ import type { BotWorldState } from '../../sdk/types';
 import { prayerActive, prayerIndex, PRAYERS } from '../actions/prayer';
 import { log, type Op, send, ticks } from '../core/op';
 import { LATE_TICKS } from './hidden-drops';
-import { PRAYER_LAND_TICKS as LAND_TICKS, protectionsAgainst, unstoppable } from './epilogue';
+import { PRAYER_LAND_TICKS as LAND_TICKS, protectionsAgainst, unstoppable } from './epilogue/styles';
 import { isAttacked, type TaskGuard } from './interrupts';
 import { FLICK_PRAYERS, onOnceLanded, ticksSinceFlick } from './prayer-flick';
 import { wayPrayerAt } from './way';

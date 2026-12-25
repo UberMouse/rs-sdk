@@ -5,9 +5,9 @@
 //
 // Every phase run gets its own driver, log and recording from `newPhaseRun`, so each replays like a task run.
 import type { BotWorldState } from '../../../sdk/types';
-import { endangered, shotAt } from '../epilogue';
-import { diedSince, findFood, guardLabel, isAttacked, lowForAttackers, recentlyHit } from '../interrupts';
-import { poisonOnly } from '../poison';
+import { embattled } from '../calm';
+import { shotAt } from '../epilogue/styles';
+import { diedSince, findFood, guardLabel, isAttacked, lowForAttackers } from '../interrupts';
 import {
     invalidParams,
     type OnFailDecision,
@@ -325,7 +325,7 @@ async function playPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanResult>
  */
 function wayOut(run: PlanRun, s: BotWorldState) {
     // Poison's hits are no fight to leave.
-    if (!s.player || !(endangered(s) || (recentlyHit(s) && !poisonOnly(s)))) return undefined;
+    if (!s.player || !embattled(s)) return undefined;
     if (lowForAttackers(s) && !findFood(s)) return undefined;
     try {
         const v = viewOf(run, s);

@@ -5,7 +5,7 @@
 // engine ends a failed run with a single eat.
 import type { BotWorldState } from '../../../sdk/types';
 import { prayerActive, prayerIndex } from '../../actions/prayer';
-import { shotAt } from '../epilogue';
+import { shotAt } from '../epilogue/styles';
 import { findFood, guardLabel, isAttacked, lowForAttackers } from '../interrupts';
 import { countsDelta, inventoryCounts } from '../run-ledger';
 import { hitsHard } from '../settle-protect';

@@ -11,10 +11,10 @@ import {
     epilogueSummary,
     needsEpilogue,
     runEpilogue,
-    type SafeTracker,
     SIGNAL_EPILOGUE_TICKS,
     withEpilogueResult,
 } from '../epilogue';
+import type { SafeTracker } from '../epilogue/safe-spot';
 import { exposedBy } from '../exposure';
 import { closeWhenSilent, settleCut } from '../leaving';
 import type { RouteResult } from '../route-result';

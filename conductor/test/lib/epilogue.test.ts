@@ -6,20 +6,17 @@ import { COMBAT_FLAG_TICKS } from '../../lib/combat-flag';
 import {
     EPILOGUE_GRACE_TICKS,
     EPILOGUE_TICKS,
-    escapeSpell,
-    fleeDestinations,
-    FLEE_DISTANCE,
-    MAX_FLEE_LEGS,
     needsEpilogue,
-    protectionAgainst,
     runEpilogue,
     epilogueSummary,
-    safeSpotTracker,
-    RANGED_REACH,
     SIGNAL_EPILOGUE_TICKS,
-    trackSafeSpot,
     withEpilogueResult,
 } from '../../lib/epilogue';
+import { escapeSpell } from '../../lib/epilogue/teleport-out';
+import { fleeDestinations, FLEE_DISTANCE } from '../../lib/epilogue/ways-out';
+import { MAX_FLEE_LEGS } from '../../lib/epilogue/keep-alive';
+import { protectionAgainst, RANGED_REACH } from '../../lib/epilogue/styles';
+import { safeSpotTracker, trackSafeSpot } from '../../lib/epilogue/safe-spot';
 import { collisionPaths } from '../../actions/paths';
 import { nearestBank } from '../../lib/banks';
 import { isPoisoned, POISON_LASTS_TICKS } from '../../lib/poison';
