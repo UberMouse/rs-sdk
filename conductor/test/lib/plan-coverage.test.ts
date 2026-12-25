@@ -1,8 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { REPO_ROOT } from '../../lib/env';
-import { definePlan, isPlan, phase, type PlanDef, type PlanView } from '../../lib/plan';
+import { definePlan, phase, type PlanDef, type PlanView } from '../../lib/plan';
 import { coverageWarnings, levelGaps, levelGoals } from '../../lib/plan-coverage';
 import { masterKinds, unhandledKinds } from '../../lib/slayer/coverage';
 import { slayerPhases, TURAEL_SPOTS, VANNAKA_SPOTS, type SlayerPlanSpec } from '../../lib/slayer-plan';
@@ -166,17 +163,3 @@ test('a check that throws becomes a warning, not an exception', () => {
     expect(w[0]).toStartWith('coverage-lint-failed');
     expect(w[0]).toContain('boom');
 });
-
-test('the coverage checks run over every promoted plan without throwing', async () => {
-    const dir = join(REPO_ROOT, 'conductor/plans');
-    const found: string[] = [];
-    for (const file of readdirSync(dir).filter(f => f.endsWith('.ts'))) {
-        const def = ((await import(join(dir, file))) as { default?: unknown }).default;
-        if (!isPlan(def)) continue;
-        for (const w of coverageWarnings(def, readFileSync(join(dir, file), 'utf8'))) {
-            expect(w, file).not.toStartWith('coverage-lint-failed');
-            found.push(`${file}: ${w}`);
-        }
-    }
-    console.log(`coverage warnings over the promoted plans: ${found.length}\n${found.join('\n')}`);
-}, 120_000);

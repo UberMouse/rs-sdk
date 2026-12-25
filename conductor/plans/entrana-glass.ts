@@ -39,8 +39,6 @@ const deck = (v: PlanView) => onEntrana(v) && v.floor === 1;
 /** `done` and ashore: off the island and off the deck of the boat home. Upstairs anywhere else still counts. */
 export const ashore = (done: (v: PlanView) => boolean) => (v: PlanView) =>
     done(v) && !onEntrana(v) && !v.within({ ...PORT_SARIM_DECK, radius: 8 });
-/** The plan's end at Crafting 99. */
-export const glassDone = ashore(full);
 const restricted = (v: PlanView) =>
     v.state.equipment.length > 0 ||
     v.state.inventory.some(i => !KIT.some(k => k.toLowerCase() === i.name.toLowerCase()));

@@ -38,12 +38,10 @@ const COMBAT_FAILS = 5;
 /**
  * Coins for the leg. `MAGIC_COINS` covers Mind alone with a staff and every shelf at six times its base: one staff
  * 1,500, 231 Mind runes at 18, 453 Air runes at 24. With no staff to be had it is about 18,600, and the leg may end
- * short. `MAGIC_COINS_FULL` is a full shelf with both staves and
- * Death runes (measured 7,900 on
- * a fresh shelf, 10,700 and 11,600 after a few runs' buying). Neither is required: the plan buys what the coins it finds allow and stops at its dead end.
+ * short. A full shelf with both staves and Death runes was measured at 7,900 on a fresh shelf, 10,700 and 11,600 after a
+ * few runs' buying. Nothing is required: the plan buys what the coins it finds allow and stops at its dead end.
  */
 export const MAGIC_COINS = 17_000;
-export const MAGIC_COINS_FULL = 12_000;
 /** Under this, no rare rune: Mind and its elements first. Above it, one rare rune for each so many coins over. */
 const MIND_RESERVE = 6_000;
 const PER_DEATH = 60;
@@ -97,7 +95,7 @@ const runesFor = (v: PlanView, spell: Spell, staff: Staff | undefined) =>
         ([rune, n]) => (staff !== undefined && STAFF_RUNES[staff] === rune) || v.inv(rune) >= n,
     );
 /** The held staff to cast `spell` with: the first the pack's runes make it castable with, its own element first. */
-export function staffFor(v: PlanView, spell: Spell): Staff | undefined {
+function staffFor(v: PlanView, spell: Spell): Staff | undefined {
     const order: Staff[] = spell.startsWith('Fire') ? STAVES : ['Staff of air', 'Staff of fire'];
     const held = order.filter(s => has(v, s));
     return held.find(s => runesFor(v, spell, s)) ?? held[0];
@@ -150,7 +148,7 @@ const atCounter = (v: PlanView) => nearSpot(v, AUBURY, 8);
 /** The Mind runes a new account holds: none it has bought. */
 const NEW_MINDS = 15;
 /** Under way: a restart buys on where it is. */
-export const magicBegun = (v: PlanView) =>
+const magicBegun = (v: PlanView) =>
     STAVES.some(s => has(v, s)) ||
     v.inv('Mind rune') > (xp(v) > 0 ? 0 : NEW_MINDS) ||
     v.inv('Chaos rune') + v.inv('Death rune') > 0 ||

@@ -429,6 +429,9 @@ own process. A `--watch` run keeps a pidfile `conductor/runs/<bot>/.watchdog-<na
 
 - **loop**: the last phase runs repeat a cycle of at most 4 phases, 3 times over at least 2 minutes, with the
   plan's progress unmoved. The waterfall run's fish/bank loop fires at the third cycle.
+  Or a round: in a plan with a `progress` of its own, 8 phase runs in a row over at least 500 ticks that each ended with
+  a pack that phase had ended with before, the progress unchanged, whatever XP came in and in whatever order. Waits
+  (`wait`, `hand-over`) and journal reads are left out. It is said once a round, and a restarted plan counts anew.
 - **stall**: progress unmoved for 30 minutes; or, with no history needed, for 8 minutes while the running phase has
   run that long and gained XP only in skills that are not the goal's (`chicken` fighting while Thieving stands still).
   A phase with no XP at all is `idle`'s, not judged here. The 8-minute stall needs a goal with a measure that moves on

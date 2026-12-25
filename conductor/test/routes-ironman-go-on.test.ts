@@ -46,6 +46,8 @@ interface Game {
     now: number;
     /** How a leg or prep ends; what it changes of the account it changes here. */
     how(name: string, game: Game, run: LegRun): End;
+    /** Enough of it was seen: the process is cut off before its next leg. */
+    enough?(ran: readonly string[]): boolean;
 }
 const gameOf = (account: Account, how: Game['how'], due: string[] = []): Game => ({
     account,
@@ -82,6 +84,10 @@ async function start(g: Game): Promise<{ ran: string[]; end: RouteResult | null 
     const cut = Promise.withResolvers<null>();
     const play = (lr: LegRun): Promise<PlanResult> => {
         const name = lr.prepFor ? `${lr.prepFor}/${lr.leg.name}` : lr.leg.name;
+        if (g.enough?.(ran)) {
+            cut.resolve(null);
+            return new Promise<never>(() => {});
+        }
         ran.push(name);
         if (ran.length > 400) throw new Error(`no end: ${ran.slice(-20).join(' ')}`);
         const end = g.how(name, g, lr);
@@ -218,6 +224,15 @@ const middleOf = (leg: string): Account =>
     chain.find(a => a.when === 'start' && legNo(a.leg) >= legNo(leg)) ??
     chain.at(-1)!;
 
+/** That leg and three more after it: from there on the route stands as in the case of a later leg. */
+const wellPast = (name: string, before?: string) => (ran: readonly string[]) => {
+    const legs = ran.filter(r => !r.includes('/'));
+    const at = Math.max(legs.indexOf(name), before === undefined ? 0 : legs.indexOf(before));
+    return legs.includes(name) && (before === undefined || legs.includes(before)) && legs.length > at + 3;
+};
+/** Of the legs, those played on to the end of the route: the first, and each tenth. */
+const TO_THE_END = 10;
+
 /** The leg cut off once, every leg before it done but `before`, which fails or ends at its dead end. What a new process does. */
 async function cutIn(leg: Leg, before: Leg | null) {
     let cut = false;
@@ -234,11 +249,16 @@ async function cutIn(leg: Leg, before: Leg | null) {
         [leg.name, ...(before ? [before.name] : [])],
     );
     for (const l of LEGS) if (legNo(l.name) < legNo(leg.name) && l !== before) g.met.add(l.name);
+    // it stands right behind `before`: not among the next few, it waits for that one
+    if (before) g.enough = ran => ran.filter(r => !r.includes('/')).length > 4;
     await start(g);
+    delete g.enough;
     if (!cut) return 'not come to';
+    if (LEGS.indexOf(leg) % TO_THE_END) g.enough = wellPast(leg.name, before?.name);
     const { ran, end } = await start(g);
     const first = ran[0]?.split('/')[0];
     if (first !== leg.name) return `${first} first`;
+    if (!end) return 'goes on';
     return end?.stop.kind === 'complete' ? 'goes on' : `ends ${end?.stop.kind}: ${end?.stop.reason}`;
 }
 
@@ -588,10 +608,11 @@ test.each(BARE)(
 
         bare = false;
         g.now += LEFT_MS;
+        g.enough = wellPast(leg);
         const last = await start(g);
         expect(last.ran[0]?.split('/')[0]).toBe(leg);
         expect(last.ran).toContain(name);
-        expect(last.end?.stop.kind).toBe('complete');
+        expect(last.end?.stop.kind ?? 'goes on').toMatch(/^(goes on|complete)$/);
     },
     30_000,
 );

@@ -166,12 +166,15 @@ interface LocOptions extends EntityOptions {
     level?: number;
 }
 
-/** A deep copy of plain data; `structuredClone` takes eight times as long, and a played world is copied every tick. */
+/**
+ * A deep copy of plain data. A played world is copied every tick: `structuredClone` takes some ten times as long, and a walk over
+ * `Object.entries` five times.
+ */
 function copy<T>(value: T): T {
-    if (Array.isArray(value)) return value.map(copy) as T;
     if (value === null || typeof value !== 'object') return value;
-    const out: Record<string, unknown> = {};
-    for (const [key, of] of Object.entries(value)) out[key] = copy(of);
+    if (Array.isArray(value)) return value.map(of => (typeof of === 'object' ? copy(of) : of)) as T;
+    const out = { ...value } as Record<string, unknown>;
+    for (const key in out) if (typeof out[key] === 'object') out[key] = copy(out[key]);
     return out as T;
 }
 

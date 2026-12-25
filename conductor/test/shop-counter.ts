@@ -36,14 +36,19 @@ const NAMES = new Map(
 
 const plain = (pattern: string) => pattern.replace(/[\^$]/g, '');
 
+/** The shops each NPC owns, by its name in lower case. */
+const OWNED = new Map<string, Set<string>>();
+for (const n of readConfigs('npc').values())
+    for (const x of n.param ?? [])
+        if (x.startsWith('owned_shop,')) {
+            const name = n.name?.[0]?.toLowerCase() ?? '';
+            OWNED.set(name, (OWNED.get(name) ?? new Set()).add(x.slice(11)));
+        }
+
 /** The shop's own counter, from the game's configs. */
 export function counterOf(p: Purchased): Counter {
     const npc = plain(p.npc);
-    const owned = new Set(
-        [...readConfigs('npc').values()]
-            .filter(n => n.name?.[0]?.toLowerCase() === npc.toLowerCase())
-            .flatMap(n => (n.param ?? []).flatMap(x => (x.startsWith('owned_shop,') ? [x.slice(11)] : []))),
-    );
+    const owned = OWNED.get(npc.toLowerCase()) ?? new Set<string>();
     const stocks = shopLayouts().filter(l =>
         p.buy!.every(b => l.stock.some(s => NAMES.get(s.id)?.name.toLowerCase() === b.item.toLowerCase())),
     );

@@ -1,24 +1,33 @@
 // Draynor bank (stash tools/logs) -> gnome course to 52 -> Edgeville, bank food -> Wilderness course to 99,
 // then walk back out to Edgeville. A bot already at 52 or more (a quest XP pick) goes straight to the Wilderness.
 import { PLAIN_FOOD, PLAIN_FOODS } from '@conductor/lib/food';
-import { WILDERNESS } from '@conductor/actions/courses';
 import { TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { LOW_HP_FRACTION } from '@conductor/lib/threat';
 import { ICE_PLATEAU_WAY } from '@conductor/lib/way';
-import { isInWilderness } from '@conductor/lib/wilderness';
 import { exact } from '@conductor/lib/intents';
+import { isInWilderness } from '@conductor/lib/wilderness';
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
-import type { EndedRun } from '@conductor/lib/task';
 import { EARLY_ARMOUR } from '@conductor/plans/lib/named';
 import { bankAt, flee, unequipAll, upTo, walk, wear } from '@conductor/plans/lib/phases';
 import { nearSpot } from '@conductor/plans/lib/view';
+import {
+    attacks,
+    chased,
+    DOOR,
+    EDGEVILLE,
+    inCompound,
+    noteAttack,
+    noteRest,
+    REST_HP,
+    retryAttacked,
+    retryInside,
+    strayed,
+} from '@conductor/plans/lib/wild-course';
 import agility from '@conductor/tasks/agility';
 import eat from '@conductor/tasks/eat';
 
 const NAMES = PLAIN_FOODS;
-const DOOR = { x: 2998, z: 3915 };
 const GNOME = { x: 2474, z: 3436 };
-const EDGEVILLE = { x: 3094, z: 3492 };
 const DRAYNOR = { x: 3092, z: 3243, radius: 5 };
 /** The Wilderness course's level. */
 const WILD_LEVEL = 52;
@@ -29,24 +38,9 @@ const inWild = (v: PlanView) => {
     const p = v.state.player;
     return !!p && isInWilderness(p.level, p.worldX, p.worldZ);
 };
-/** Inside the course's compound, or in its pit cave (whose ladder leads back into it). */
-const inCompound = (v: PlanView) => {
-    const p = v.state.player;
-    return !!p && !!WILDERNESS.closed?.holds({ x: p.worldX, z: p.worldZ, level: p.level });
-};
 /** At the course: the compound, or the door, ridge and wolf field south of it. */
 const atWild = (v: PlanView) => inCompound(v) || nearSpot(v, DOOR, 14);
-const GOES_ON: ReadonlySet<string> = new Set(['losing-fight', 'low-hp', 'attacked']);
-/** Runs a player's attack ended, and the visits to the bank that answered them. */
-const ATTACKED = 'attacked';
-const RESTED = 'rested';
-const noteAttack = (r: EndedRun) => (r.code === 'attacked' ? [ATTACKED] : []);
-/** A player attacked since the last visit to the bank: out first, eat up and restock, then back. */
-const chased = (v: PlanView) => v.count(ATTACKED) > v.count(RESTED);
-/** Started in the Wilderness, the pit cave too: what the process before met there is not known, so it leads out first. */
-const strayed = (v: PlanView) =>
-    (inWild(v) || inCompound(v)) && ['wild-laps', 'enter', 'bank-edge'].every(name => v.runs(name) === 0);
-const outFirst = (v: PlanView) => chased(v) || strayed(v);
+const outFirst = (v: PlanView) => chased(v) || strayed(v, inWild(v), ['wild-laps', 'enter', 'bank-edge']);
 // not the waterfall's ledge, across the river
 const atGnome = (v: PlanView) => nearSpot(v, GNOME, 40) && v.x < 2500;
 const atEdge = (v: PlanView) => nearSpot(v, EDGEVILLE, 15);
@@ -63,8 +57,6 @@ const done = (v: PlanView) => agl(v) >= 99 && !inWild(v);
 /** Ready for the course, outside the Wilderness, and short of food, attacked or not yet banked (only food goes in): bank first. */
 const restock = (v: PlanView) =>
     !low(v) && agl(v) < 99 && !inWild(v) && (food(v) < 10 || chased(v) || v.runs('bank-edge') === 0);
-/** Eaten up to this share of the maximum before the walk in. */
-const REST_HP = 0.9;
 /** Low enough for the low-HP guard to rest it where it stands. */
 const hurt = (v: PlanView) => v.hp.current < v.hp.max * LOW_HP_FRACTION;
 /** Worn gear goes to the bank with the pack: a death in the Wilderness would lose the staff and the armour. */
@@ -88,8 +80,7 @@ export default definePlan({
         'player who attacks in the Wilderness is got away from, out of it, and the laps go on after; auto-retaliate stays off ' +
         '(hitting a player back counts against an Iron Man). A death loses what is carried and ends the run; running the plan again restocks.',
     ways: [ICE_PLATEAU_WAY],
-    // Each player's attack is something new to the idle rail: it is the phases' `maxFails` that gives up on them.
-    progress: v => v.count(ATTACKED),
+    progress: attacks,
     until: v => done(v) && !owed(v) && !toDress(v),
     phases: [
         phase(
@@ -98,7 +89,7 @@ export default definePlan({
             {
                 name: 'compound-out',
                 when: v => inCompound(v) && outFirst(v),
-                onFail: r => (GOES_ON.has(r.code ?? '') ? 'retry' : 'fail'),
+                onFail: retryInside,
                 maxFails: 10,
                 counts: noteAttack,
             },
@@ -110,9 +101,8 @@ export default definePlan({
                 name: 'wild-laps',
                 // Inside the compound it runs whatever the food or level: the task's own stop leaves by the gate.
                 when: v => !low(v) && (inCompound(v) || (agl(v) < 99 && atWild(v) && food(v) >= 4 && !outFirst(v))),
-                // A lost fight or a refused eat under attack: standing in the compound is worse than going on. After a
-                // player's attack it leaves, and comes back: the laps pay several times what the other courses do.
-                onFail: r => (GOES_ON.has(r.code ?? '') ? 'retry' : 'fail'),
+                // After a player's attack it leaves, and comes back: the laps pay several times what the other courses do.
+                onFail: retryInside,
                 maxFails: 10,
                 counts: noteAttack,
             },
@@ -129,7 +119,7 @@ export default definePlan({
             'enter',
             DOOR,
             v => !low(v) && agl(v) < 99 && !atWild(v) && !outFirst(v) && (inWild(v) ? food(v) >= 4 : !restock(v)),
-            { onFail: r => (r.code === 'attacked' ? 'retry' : 'fail'), maxFails: 10, counts: noteAttack },
+            { onFail: retryAttacked, maxFails: 10, counts: noteAttack },
             { wilderness: true, minFood: 3, tolerance: 2 },
         ),
         phase(eat, v => ({ food: NAMES.find(f => v.inv(f) > 0) ?? NAMES[0]!, to: REST_HP }), {
@@ -145,7 +135,7 @@ export default definePlan({
             { ...EDGEVILLE, radius: 5 },
             { keep: [...NAMES], take: [{ fill: PLAIN_FOOD, count: 24 }] },
             v => restock(v) && atEdge(v),
-            { counts: (r, v) => (r.status === 'done' ? Array(v.count(ATTACKED) - v.count(RESTED)).fill(RESTED) : []) },
+            { counts: noteRest },
         ),
         // Law first: a pack short of slots leaves the Fire and Water runes behind.
         bankAt(

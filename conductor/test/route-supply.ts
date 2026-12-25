@@ -181,15 +181,26 @@ const slots = (items: ReadonlyMap<string, number> = new Map()) =>
             optionsWithIndex: [{ opIndex: 2, text: 'Wield' }],
         }));
 
-/** The view of a bot standing at Lumbridge with these levels, quests and items. */
-function view(spec: Spec): PlanView {
+const bodies = new Map<string, BotWorldState>();
+/** A bot standing at Lumbridge with these levels and quests, and nothing else: probes differ in their items for the most part. */
+function bodyOf(spec: Spec): BotWorldState {
+    const key = JSON.stringify([SKILLS.map(s => spec.levels[s]), [...spec.quests], [...(spec.started ?? [])]]);
+    const known = bodies.get(key);
+    if (known) return known;
     let w = world().quests({
         ...Object.fromEntries([...(spec.started ?? [])].map(q => [q, 'started' as const])),
         ...Object.fromEntries([...spec.quests].map(q => [q, 'done' as const])),
     });
     for (const skill of SKILLS) w = w.skill(skill, spec.levels[skill]!, xpForLevel(spec.levels[skill]!));
     w = w.player({ combatLevel: combatLevel(spec.levels), maxHp: spec.levels.Hitpoints });
-    const state: BotWorldState = { ...w.build(), inventory: slots(spec.pack), equipment: slots(spec.worn) };
+    const state = w.build();
+    bodies.set(key, state);
+    return state;
+}
+
+/** The view of a bot standing at Lumbridge with these levels, quests and items. */
+function view(spec: Spec): PlanView {
+    const state: BotWorldState = { ...bodyOf(spec), inventory: slots(spec.pack), equipment: slots(spec.worn) };
     const v = routeView(state, spec.bank ?? new Map());
     const { read } = spec;
     if (!read) return v;
@@ -215,16 +226,39 @@ interface Guaranteed {
 /** The names a pattern spells (`^magic shortbow$`, `^(trout|salmon)$`), or none. */
 const spelled = (re: RegExp): string[] => /^\^?\(?([\w '|-]+?)\)?\$?$/.exec(re.source)?.[1]!.split('|') ?? [];
 
-/** Adds what a predicate asked for to the names the probe holds, one per name whatever its case. */
-function learn(item: string | RegExp, names: string[], unnamed: string[]): void {
-    const add = (n: string) => {
-        if (!names.some(k => k.toLowerCase() === n.toLowerCase())) names.push(n);
-    };
-    if (typeof item === 'string') return add(item);
-    if (names.some(n => new RegExp(item.source, 'i').test(n))) return;
-    const found = spelled(item);
-    for (const n of found) add(n);
-    if (!found.length && !unnamed.includes(item.source)) unnamed.push(item.source);
+/** The names a probe holds, one per name whatever its case, and the patterns that spell none. */
+class Names {
+    readonly all: string[] = [];
+    private readonly known = new Set<string>();
+    /** What was asked for before: an `until` asks for the same few thousands of times. */
+    private readonly heard = new Set<string>();
+
+    constructor(
+        first: readonly string[],
+        readonly unnamed: string[],
+    ) {
+        for (const n of first) this.add(n);
+    }
+
+    private add(name: string): void {
+        const k = name.toLowerCase();
+        if (this.known.has(k)) return;
+        this.known.add(k);
+        this.all.push(name);
+    }
+
+    /** Adds what a predicate asked for. */
+    learn(item: string | RegExp): void {
+        const asked = typeof item === 'string' ? item : `/${item.source}`;
+        if (this.heard.has(asked)) return;
+        this.heard.add(asked);
+        if (typeof item === 'string') return this.add(item);
+        const re = new RegExp(item.source, 'i');
+        if (this.all.some(n => re.test(n))) return;
+        const found = spelled(item);
+        for (const n of found) this.add(n);
+        if (!found.length && !this.unnamed.includes(item.source)) this.unnamed.push(item.source);
+    }
 }
 
 /**
@@ -234,11 +268,11 @@ function learn(item: string | RegExp, names: string[], unnamed: string[]): void 
  * starting it is enough (`begun`), which guarantees no completion. Asks again while `until` names new items, which a
  * short-circuit hid from the earlier probes.
  */
-function guaranteed(until: (v: PlanView) => boolean, account: Account, names: string[], unnamed: string[]): Guaranteed {
+function guaranteed(until: (v: PlanView) => boolean, account: Account, names: Names): Guaranteed {
     const max = Object.fromEntries(SKILLS.map(s => [s, 99]));
-    const read = (item: string | RegExp) => learn(item, names, unnamed);
+    const read = (item: string | RegExp) => names.learn(item);
     const probe = (): Guaranteed => {
-        const plenty = new Map(names.map(n => [n, PLENTY]));
+        const plenty = new Map(names.all.map(n => [n, PLENTY]));
         let quests = [...account.quests];
         let started: string | undefined;
         const holds = (levels = max, pack = plenty, bank = plenty) =>
@@ -285,9 +319,9 @@ function guaranteed(until: (v: PlanView) => boolean, account: Account, names: st
         return out;
     };
     for (;;) {
-        const known = names.length;
+        const known = names.all.length;
         const out = probe();
-        if (names.length === known) return out;
+        if (names.all.length === known) return out;
     }
 }
 
@@ -327,7 +361,9 @@ const UNKNOWN = 'Unknown thing';
  */
 function dropped(def: PlanDef, v: PlanView): string[] {
     const pack = v.state.inventory.map(i => i.name);
-    const lost = def.phases.flatMap(({ params }) => {
+    const lost = def.phases.flatMap(({ params, task }) => {
+        // a shop's params weigh the walks to other shops, and it drops nothing
+        if (task.name === 'shop') return [];
         let list: Params[];
         try {
             list = entries(asParams(typeof params === 'function' ? params(v) : params).drop);
@@ -369,8 +405,9 @@ const FULL_PACK = new Map([
 function cramped(def: PlanDef, v: PlanView): string[] {
     const picks = def.phases.map(p => !p.when || p.when(v));
     const banks = def.phases.map((p, i) => {
+        if (p.task.name !== 'bank') return false;
         const params = typeof p.params === 'function' ? (picks[i] ? p.params(v) : {}) : p.params;
-        return p.task.name === 'bank' && Array.isArray(asParams(params).depositAllExcept);
+        return Array.isArray(asParams(params).depositAllExcept);
     });
     const first = banks.findIndex((bankPhase, i) => bankPhase && picks[i]);
     return def.phases.flatMap((p, i) =>
@@ -427,7 +464,7 @@ export function walkRoute(
             { id: leg.name, spec: leg, requires: leg.requires },
         ]);
     const planOf = (spec: LegSpec) => (spec.task ? taskLegPlan(spec) : plans.get(spec)!.def);
-    const names = itemNames(specs.map(s => planOf(s.spec)));
+    const names = new Names(itemNames(specs.map(s => planOf(s.spec))), walk.unnamed);
 
     for (const { id, spec, requires } of specs) {
         const def = planOf(spec);
@@ -494,9 +531,7 @@ export function walkRoute(
         // What it leaves behind.
         const supply = supplies[id];
         const moves = spec.task?.name === 'travel';
-        const sure = moves
-            ? { levels: [], items: [], quests: [] }
-            : guaranteed(spec.until, account, names, walk.unnamed);
+        const sure = moves ? { levels: [], items: [], quests: [] } : guaranteed(spec.until, account, names);
         const made = gathered(def);
         const withdrawn = new Set(
             def.phases.flatMap(p => entries(asParams(p.params).withdraw).flatMap(e => (text(e.item) ? [e.item] : []))),

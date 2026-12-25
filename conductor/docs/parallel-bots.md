@@ -300,6 +300,8 @@ bun conductor/tools/bots.ts list                                              # 
 bun conductor/tools/bots.ts allow                                             # after a refused login, once somebody has looked
 ```
 
+- **What the hash lacks.** A start is refused until each commit on any local branch that changes a file the run loads is taken in or
+  waived: [`real-run.md`](real-run.md), Start.
 - **Iron Man.** Every new account is one; a route reads it from the live world at its start and after each leg. A script does not: send a
   new account through a route that has the leg `skip-tutorial` first (`uber-aemad`).
 - **Trouble** goes to `--owner`, a name in the swarm, and to the session that started the bot, as a sub-agent at work is not woken: findings of the watchdog, more than 5 restarts in an hour, nobody playing for 10
@@ -329,6 +331,14 @@ bun conductor/tools/bots.ts allow                                             # 
     units are never swapped. One world feed serves all bots: a run starts its own only when no other asks. A script's 200 MB are mostly
     the walking map that `runScript` loads. `start` refuses an UberBot that would leave less than 3,000 MB available. A test server
     takes 510 to 585 MB, without its gateway and workers.
+
+## Worktrees and scratch
+
+`conductor/tools/worktree.ts`, run inside the agent's own worktree. `new <branch> <commit>` is `git switch -c` (it refuses a
+dirty tree, a branch that exists, and a worktree named `next` or `staging`) and `bun install` in the root and `server/webclient`. `done <name>` copies
+`conductor/runs` to `<main checkout>/.durable-state/worktree-runs/<name>/`; with `--scratch <dir>` it lists the source
+extracts below that folder, and with `--remove` deletes those that are no git worktree, have no process in them and hold
+nothing the repository lacks. Give your own folder, not the whole scratch directory: other agents' extracts are in it.
 
 ## Risks and open questions
 
