@@ -156,8 +156,10 @@ export class RouteRecord {
     }
 
     async saveBefore(leg: string, index: number): Promise<void> {
-        const { saveBefore } = this.deps;
-        if (!saveBefore || this.saveFailed) return;
-        this.saveFailed = !(await this.attempt(`${leg}: before-leg save not taken`, () => saveBefore(leg, index)));
+        const { deps } = this;
+        if (!deps.saveBefore || this.saveFailed) return;
+        this.saveFailed = !(await this.attempt(`${leg}: before-leg save not taken`, () =>
+            deps.saveBefore?.(leg, index),
+        ));
     }
 }

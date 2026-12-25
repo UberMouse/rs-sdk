@@ -2,6 +2,7 @@
 import { describe, expect, test } from 'bun:test';
 import { z } from 'zod/v4';
 import { ticks } from '../../core/op';
+import { ESCAPE_PHASE } from '../../lib/plan/escape';
 import { definePlan, phase, type PhaseOptions, type PlanDef } from '../../lib/plan';
 import { defineTask } from '../../lib/task';
 import combatTask from '../../tasks/combat';
@@ -48,6 +49,15 @@ const fight = ({ hp = 30, own = false, npc = true, food = 0 } = {}) =>
         const beside = hit.npcBeside('Goblin', { index: 3, options: ['Attack'], attacking: true });
         return own ? beside.fighting(3) : beside;
     });
+/** The bot fights a Goblin that does not hit back, until tick 40. */
+const aimed = calm.series(400, (w, i) =>
+    i < 1 || i > 40
+        ? w
+        : w
+              .player({ inCombat: true })
+              .npcBeside('Goblin', { index: 3, options: ['Attack'] })
+              .fighting(3),
+);
 const wearing = (...worn: { name: string; id: number }[]) =>
     fight({ own: true }).map(s =>
         world(s)
@@ -70,10 +80,8 @@ const dose = (to: Partial<PhaseOptions>) =>
 const WAITED = 'fight settled in';
 
 /** Fighting its own Goblin at the walk's start: `combat` cut by its `until` mid-fight. */
-const cut = (params: object) => {
-    const fighting = fight({ own: true }).map(s =>
-        world(s).skill('Magic', 50).inv('Mind rune', 100).inv('Air rune', 200).build(),
-    );
+const cut = (params: object, next = away(), timeline = fight({ own: true })) => {
+    const fighting = timeline.map(s => world(s).skill('Magic', 50).inv('Mind rune', 100).inv('Air rune', 200).build());
     const goblins = { target: 'Goblin', area: { ...AT, radius: 10 }, ...params };
     const def = plan(
         phase(combatTask, goblins, {
@@ -81,7 +89,7 @@ const cut = (params: object) => {
             when: v => v.runs('fight') === 0,
             until: v => v.state.tick >= 5,
         }),
-        away(),
+        next,
     );
     return first(def, fighting);
 };
@@ -107,6 +115,29 @@ describe('a phase that ends done in a fight', () => {
             requires: { nothing: v => v.runs('work') === 0 },
         });
         expect(await first(unmet)).toContain(WAITED);
+    });
+
+    test('waited out, it goes on as soon as the next phase can start: who attacks shows only later', async () => {
+        const shows = defineTask({ ...fighter, name: 'shows', startInCombat: (_, s) => s.tick >= 8 });
+        const r = await play(plan(phase(work, {}, once('work')), phase(shows, {}, once('shows'))));
+        expect(r.runs.map(x => x.phase).slice(0, 2)).toEqual(['work', 'shows']);
+        expect(r.runs[0]!.result.reason).toMatch(/^go: went; fight handed over after \d ticks$/);
+        expect(r.runs[1]!.result.reason).not.toContain('under attack');
+    });
+
+    test('a teleport is not cast again for the hit that landed with the bot, wherever it has moved to since', async () => {
+        const cast = defineTask({ ...work, name: 'teleport', startInCombat: () => true });
+        // As Slayer's: wanted while attacked, but at the landing spot itself. It lands there on tick 2 and has moved on by tick 6.
+        const leave = phase(cast, {}, { name: 'leave', when: v => v.x !== AT.x && !!v.state.player?.combat.inCombat });
+        const timeline = fight().map((s, i) => {
+            const x = i < 2 ? AT.x + 40 : i < 6 ? AT.x : AT.x - 5;
+            return world(s)
+                .player({ at: { x, z: AT.z }, inCombat: i <= 40 })
+                .build();
+        });
+        const r = await play(plan(leave), timeline);
+        expect(r.runs.map(x => x.phase)).toEqual(['leave']);
+        expect(r.runs[0]!.result.reason).toContain(WAITED);
     });
 
     test('is waited out before a prayer, which leaves the fight as it is', async () => {
@@ -227,6 +258,50 @@ describe('a phase that ends done in a fight', () => {
     describe("before a walk away from the bot's own fight, after a combat phase", () => {
         test('a run that cast a spell is not waited out: the bot no longer hits back', async () => {
             expect(await cut({ skill: 'Magic', spell: 'Wind Strike' })).toBe('until met');
+        });
+
+        test('nor before a walk that takes no fight, while nothing attacks the bot; a bank or the gear for the next one waits', async () => {
+            const cast = { skill: 'Magic', spell: 'Wind Strike' };
+            const walk = phase(travelTask, { to: { x: 3200, z: 3218 } }, once('walk'));
+            expect(await cut(cast, walk, aimed)).toBe('until met');
+            expect(await cut(cast, walk)).toContain(WAITED);
+            expect(await cut({ skill: 'Strength' }, walk, aimed)).toContain(WAITED);
+            expect(await cut(cast, phase(quiet, {}, once('quiet')), aimed)).toContain(WAITED);
+        });
+
+        test('an attacker that comes as the walk begins: got away from or walked on from, never back to the old fight', async () => {
+            const blast = {
+                target: 'Goblin',
+                area: { ...AT, radius: 10 },
+                skill: 'Magic' as const,
+                spell: 'Wind Strike' as const,
+            };
+            const def = plan(
+                phase(combatTask, blast, { ...once('fight'), until: v => v.state.tick >= 5 }),
+                phase(travelTask, { to: { x: 3190, z: 3218 } }, { ...once('walk'), when: v => !v.lastDone('walk') }),
+            );
+            const runs = async (from: number) => {
+                const timeline = aimed.map((s, i) => {
+                    const w = world(s).skill('Magic', 50).inv('Mind rune', 100).inv('Air rune', 200);
+                    const hit = i >= from && i <= 40;
+                    return (
+                        hit
+                            ? w
+                                  .fighting(false)
+                                  .player({ inCombat: true, lastDamageTick: i })
+                                  .npcBeside('Mountain Troll', { index: 9, attacking: true })
+                            : w
+                    ).build();
+                });
+                const r = await play(def, timeline);
+                const sends = r.driver.commands.flatMap(c => (c.type === 'send' ? [c.action.reason] : []));
+                expect(sends.filter(x => /Goblin/.test(x))).toHaveLength(1);
+                expect(r.runs[0]!.result.reason).toBe('until met');
+                return r.runs.slice(0, 3).map(x => x.phase);
+            };
+            // On the tick between the two runs, the engine refuses the walk.
+            expect(await runs(6)).toEqual(['fight', 'walk', ESCAPE_PHASE]);
+            for (const from of [7, 9, 12]) expect((await runs(from)).slice(0, 2)).toEqual(['fight', 'walk']);
         });
 
         test('a melee run is', async () => {

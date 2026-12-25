@@ -12,6 +12,7 @@
 
 import { BotSDK, deriveGatewayUrl } from './index';
 import { formatWorldState } from './formatter';
+import { redactCredentials } from './redact';
 import type { BotWorldState } from './types';
 import { existsSync, readFileSync } from 'fs';
 import { join } from 'path';
@@ -51,8 +52,8 @@ async function fetchStateViaHttp(
         }
     }
     if (!res) {
-        console.error(`Error: Failed to reach gateway at ${url}`);
-        console.error(`  ${(lastErr as any)?.message ?? lastErr}`);
+        console.error(redactCredentials(`Error: Failed to reach gateway at ${url}`));
+        console.error(redactCredentials(`  ${(lastErr as any)?.message ?? lastErr}`));
         process.exit(1);
     }
     if (!(res.headers.get('content-type') ?? '').includes('json')) return null;

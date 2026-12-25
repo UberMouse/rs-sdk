@@ -4,7 +4,7 @@ import type { BotWorldState, InventoryItem, PlayerState } from '../../../sdk/typ
 import type { ActionContext } from '../../actions/context';
 import { closeBank } from '../../actions/bank';
 import { dismiss } from '../../actions/dismiss';
-import { eat, EAT_ATTEMPT_TICKS } from '../../actions/eat';
+import { eat, EAT_ATTEMPT_TICKS, eatDelayLeft } from '../../actions/eat';
 import { prayerActive, prayerIndex, PRAYERS, PROTECT_STYLE, setPrayer } from '../../actions/prayer';
 import { RETALIATE_TRIES, setAutoRetaliate } from '../../actions/retaliate';
 import { closeShop } from '../../actions/shop';
@@ -14,11 +14,13 @@ import { log, type Op, send, ticks, wait } from '../../core/op';
 import { nearestBank } from '../banks';
 import { embattled } from '../calm';
 import { UNDERGROUND_Z } from '../connectors';
+import { hunterInReach } from '../exposure';
 import {
     attackers,
     diedSince,
     findFood,
     inFight,
+    isOthersFight,
     lowForAttackers,
     onlyOwnFight,
     ownFight,
@@ -26,19 +28,12 @@ import {
 } from '../interrupts';
 import { getAway, playerAttack } from '../player-guard';
 import { isPoisoned } from '../poison';
-import { hpBelow, isLowHp } from '../threat';
+import { attackable, facingPlayer, hpBelow, isLowHp } from '../threat';
 import { chebyshev, countItems } from '../util';
 import { wayPrayerAt } from '../way';
 import { standsInWilderness, wildernessLevel } from '../wilderness';
 import type { EpilogueEnd, EpilogueOptions } from '../epilogue';
-import {
-    lastBlow,
-    LOGOUT_COMBAT_TICKS,
-    LOGOUT_COMPONENT,
-    LOGOUT_OVERTIME_TICKS,
-    LOGOUT_WAIT_TICKS,
-    quiet,
-} from './logout';
+import { LOGOUT_COMBAT_TICKS, LOGOUT_COMPONENT, LOGOUT_OVERTIME_TICKS, LogoutWatch, RETRY_WAIT_TICKS } from './logout';
 import { antidoteIn, bankRecovery } from './recovery';
 import { PRAYER_LAND_TICKS, protectionAgainst } from './styles';
 import { castClicks, ESCAPE_SPELLS, escapeSpell, RECOVERY_SPELLS } from './teleport-out';
@@ -50,6 +45,8 @@ export const FLEE_LEG_TICKS = 10;
 export const MAX_FLEE_LEGS = 6;
 /** Ticks one walk leg toward the exit (the nearest bank) may take: its route is planned across floors. */
 const EXIT_LEG_TICKS = 30;
+/** Ticks before the very end at which the teleport is cast, food or no food: the cast, and an eat begun before. */
+const CAST_RESERVE_TICKS = TELEPORT_WAIT_TICKS + EAT_ATTEMPT_TICKS;
 /** Ticks after a cast was broken off in which its law rune may still be seen to go. */
 const RUNE_LAG_TICKS = 3;
 /** Eats that showed no effect before it gives up eating. */
@@ -92,6 +89,9 @@ const MOVES = [
     'walkAway',
 ] as const satisfies readonly (keyof KeepAlive)[];
 
+/** The bot died on or after `tick`: it lies dead (the server says so some ticks later), or was told so. */
+export const deadSince = (s: BotWorldState, tick: number): boolean => s.player?.hp === 0 || diedSince(s, tick);
+
 export class KeepAlive {
     /** What it did, in order (Epilogue.actions). */
     private readonly actions: string[];
@@ -127,12 +127,15 @@ export class KeepAlive {
 
     /** Something has shown itself to get away from. */
     private seenFoe = false;
+    /** Ways refused since the last leg walked. */
+    private refused = 0;
     /** The walk to the bank is under way; refused, or not to be made. */
     private exiting = false;
     private exitClosed = false;
 
     private retaliateClicks = 0;
     private logoutPressed = false;
+    private readonly logout: LogoutWatch;
 
     /** The protection clicks are not waited for: a wait is a tick with no eat. */
     private prayerSentAt = -Infinity;
@@ -149,6 +152,7 @@ export class KeepAlive {
         private readonly startTick: number,
     ) {
         this.actions = o.actions;
+        this.logout = o.logout ?? new LogoutWatch(s => this.poisoned(s));
         this.deadline = startTick + o.budgetTicks;
         this.overtime = o.overtimeTicks ?? 0;
         this.attack = playerAttack(ctx);
@@ -172,8 +176,10 @@ export class KeepAlive {
         if (ended === 'safe' && this.poisoned(this.ctx.state())) ended = yield* this.treatPoison();
         const { leave } = this.o;
         if (leave && (ended === 'safe' || ended === 'poisoned' || ended === 'timeout'))
-            return yield* this.leaveTheGame(ended);
-        return ended;
+            ended = yield* this.leaveTheGame(ended);
+        // Safe only now.
+        if (leave && ended !== 'logged out') yield* this.putPrayersBack();
+        return ended !== 'logged out' && deadSince(this.ctx.state(), this.startTick) ? 'died' : ended;
     }
 
     private *getClear(): Op<EpilogueEnd> {
@@ -189,8 +195,18 @@ export class KeepAlive {
         if (!p) return 'no player in state';
         // Dying clears combat: without this it would read as safe.
         if (this.died(s)) return 'died';
+        const pass = this.look(s, p);
+        for (const move of MOVES) {
+            const turn = this[move](pass);
+            const next = typeof turn === 'string' ? turn : yield* turn;
+            if (next !== 'on') return next;
+        }
+        return 'again';
+    }
+
+    private look(s: BotWorldState, p: NonNullable<BotWorldState['player']>): Pass {
         const over = s.tick - this.deadline;
-        const pass: Pass = {
+        return {
             s,
             p,
             over,
@@ -200,12 +216,6 @@ export class KeepAlive {
             lowHp: lowForAttackers(s),
             food: findFood(s),
         };
-        for (const move of MOVES) {
-            const turn = this[move](pass);
-            const next = typeof turn === 'string' ? turn : yield* turn;
-            if (next !== 'on') return next;
-        }
-        return 'again';
     }
 
     // ---- the moves, in order ----
@@ -224,8 +234,8 @@ export class KeepAlive {
     }
 
     /** The protection against what hits it. Not when the logout button is about to be pressed: it goes first. */
-    *pray({ s: seen, unsafe }: Pass): Op<Next> {
-        if (unsafe && quiet(seen)) return 'on';
+    *pray({ s: seen }: Pass): Op<Next> {
+        if (this.mayLogOut(seen)) return 'on';
         const s = this.ctx.state();
         // One the run left on is turned off once safe too, but not the plan's.
         const wanted = inFight(s) ? protectionAgainst(s) : null;
@@ -256,12 +266,12 @@ export class KeepAlive {
     }
 
     /**
-     * Past the budget only while still hit with food to eat: it never gives up with food uneaten. One that got clear
-     * there waits out the hit-recency window, to end `safe`.
+     * Past the budget only while still hit with food to eat, or a teleport to cast once that is gone (`castDue`). One that
+     * got clear there waits out the hit-recency window, to end `safe`.
      */
     endOutOfTime({ s, over, clear, food }: Pass): Next {
         if (over < 0) return 'on';
-        const goesOn = over < this.overtime && (clear ? recentlyHit(s) : food);
+        const goesOn = over < this.overtime && (clear ? recentlyHit(s) : food || this.castDue(s));
         return goesOn ? 'on' : 'timeout';
     }
 
@@ -269,7 +279,8 @@ export class KeepAlive {
         const { ctx } = this;
         // Sticky: a leg away drops the attacker from reach, and its target may stay published a while.
         this.shy ||= !!this.o.cautiousHold && (lowHp || attackers(s).some(n => n.combatLevel > p.combatLevel));
-        if (!food || !this.eatDue(s)) return 'on';
+        // The last cast goes first: bites that do not lift HP over the line would take all the time it has.
+        if (!food || !this.eatDue(s) || this.castDue(s)) return 'on';
         const r = yield* eat(ctx, food, Math.min(EAT_ATTEMPT_TICKS, left));
         if (r.ok) this.actions.push('ate');
         else this.eats++;
@@ -278,8 +289,8 @@ export class KeepAlive {
         return 'again';
     }
 
-    *logOut({ s, unsafe }: Pass): Op<Next> {
-        if (!unsafe || !quiet(s)) return 'on';
+    *logOut({ s }: Pass): Op<Next> {
+        if (!this.mayLogOut(s)) return 'on';
         return (yield* this.pressLogout()) ? 'logged out' : 'again';
     }
 
@@ -295,7 +306,7 @@ export class KeepAlive {
 
     *teleportOut(pass: Pass): Op<Next> {
         const { ctx } = this;
-        const { s, p, left, clear, lowHp, food } = pass;
+        const { s, p, over, left, clear, lowHp, food } = pass;
         const stranded = this.stranded(s);
         const atHold = this.atHold(pass);
         // With auto-retaliate off the bot would not defend itself where it stands.
@@ -316,7 +327,13 @@ export class KeepAlive {
             this.legs > 0 &&
             (this.hpMark - p.hp >= Math.ceil(p.maxHp * LOSING_FRACTION) || (lowHp && p.hp < this.hpMark));
         // A bot to be left cannot stand and defend: a logout needs the hits to stop.
-        const mustGo = (lowHp && !food) || stranded || losing || (atHold && (defenceless || this.o.leave));
+        const mustGo =
+            this.castDue(s) ||
+            (lowHp && !food) ||
+            stranded ||
+            losing ||
+            (!!this.o.leave && over >= 0) ||
+            (atHold && (defenceless || this.o.leave));
         if (!mustGo) return 'on';
         // The cast broken off may have been taken: no second one before that would show.
         if (s.tick - this.castCutAt < RUNE_LAG_TICKS) {
@@ -326,7 +343,8 @@ export class KeepAlive {
         // One click may be lost (a random event that is due eats it), and a second try may come too late.
         const laws = countItems(s, LAW_RUNE);
         this.lawsAtCast = laws;
-        const cut = (x: BotWorldState) => this.eatDue(x) || this.died(x);
+        const last = this.castDue(s);
+        const cut = (x: BotWorldState) => (!last && this.eatDue(x)) || this.died(x);
         const r = yield* castWhenFree(ctx, TELEPORTS[spell], { clicks: castClicks(left), stop: cut });
         // Broken off to eat with no rune gone, it is still to be cast, once the runes have been looked at again.
         const spent = countItems(ctx.state(), LAW_RUNE) < laws;
@@ -344,7 +362,7 @@ export class KeepAlive {
 
     /**
      * Still hit and no way off left, or low on HP: the nearest bank, ladders and all, as somewhere the attacker can be
-     * left behind. Only once something has shown itself to get away from.
+     * left behind. Only once something has shown itself to get away from, and while it is after the bot.
      */
     *makeForTheBank(pass: Pass): Op<Next> {
         const { s, p, left, clear, lowHp } = pass;
@@ -366,15 +384,17 @@ export class KeepAlive {
         // A low bot with ways left to flee does not walk back past the foe for it.
         const past =
             !atHold && !!foe && (stand.x - here.x) * (here.x - foe.x) + (stand.z - here.z) * (here.z - foe.z) < 0;
-        if (deeper || past) return 'on';
+        const astray = (x: BotWorldState) => this.letGo(x) || this.astray(x, stand);
+        if (deeper || past || astray(s)) return 'on';
         if (!this.exiting) yield* log(`epilogue: making for the bank at (${stand.x},${stand.z})`);
         this.exiting = true;
         const w = yield* walkTo(ctx, stand.x, stand.z, FLEE_TOLERANCE, {
             level: stand.level,
             maxTicks: Math.min(EXIT_LEG_TICKS, left),
             reserveTicks: 0,
-            done: x => this.legCut(x) || (!inFight(x) && !recentlyHit(x)),
+            done: x => this.legCut(x) || (!inFight(x) && !recentlyHit(x)) || astray(x),
         });
+        yield* this.haltIfLetGo();
         if (w.ok || w.reason === 'timeout') {
             this.actions.push('walked');
             // A leg that ended where it began would spin; one cut to eat or pray acts at once.
@@ -401,6 +421,10 @@ export class KeepAlive {
     *walkAway(pass: Pass): Op<Next> {
         const { ctx } = this;
         const { s, p, left } = pass;
+        if (this.mayStay(s)) {
+            yield* ticks(1);
+            return 'again';
+        }
         const onward = pass.clear || this.atHold(pass);
         const goal = onward ? this.freshWay(s) : this.destinations[this.destination];
         if (!goal) {
@@ -408,9 +432,10 @@ export class KeepAlive {
             return 'again';
         }
         const way = this.ways.toward(goal, ctx.state());
-        if (!way) {
-            // No route: the next way, at once. With none left the planned ones are done and it holds where it is.
+        if (!way || this.astray(ctx.state(), way)) {
+            // No route, or one to the next foe: the next way, at once. With none left the planned ones are done and it holds where it is.
             this.wayClosed(onward);
+            this.refused++;
             // Every turn from here closed: a tick before the next look, from a foe that may have moved.
             if (onward && this.detour % FLEE_WAYS === 0) yield* ticks(1);
             return 'again';
@@ -420,8 +445,10 @@ export class KeepAlive {
         const w = yield* walkTo(ctx, way.x, way.z, FLEE_TOLERANCE, {
             maxTicks: Math.min(FLEE_LEG_TICKS, left),
             reserveTicks: 0,
-            done: x => this.legCut(x),
+            done: x => this.legCut(x) || this.astray(x, way),
         });
+        if (this.astray(ctx.state(), way)) yield* this.haltIfLetGo();
+        this.refused = 0;
         if (w.ok || w.reason === 'timeout') {
             this.actions.push('walked');
             // HP fell and the fight is still on: running does not shake it. A leg cut short has not been run.
@@ -441,11 +468,11 @@ export class KeepAlive {
 
     // ---- once clear, or out of time ----
 
-    /** Safe: what it prayed goes off. Still attacked, it stays on, as nothing watches the bot from here. */
+    /** Safe: what it prayed goes off. Still attacked, or where it may be, it stays on, as nothing watches the bot from here. */
     private *putPrayersBack(): Op<void> {
         const { ctx, prayed } = this;
         const s = ctx.state();
-        if (!s.inGame || inFight(s) || recentlyHit(s)) return;
+        if (!s.inGame || inFight(s) || recentlyHit(s) || this.exposed(s)) return;
         for (const index of prayed) {
             // In the middle of a plan the walk on through a dangerous stretch needs it: that walk switches it off.
             if (this.o.cautiousHold && index === wayPrayerAt(s)) continue;
@@ -488,18 +515,51 @@ export class KeepAlive {
         // Clear only shortly before the budget ran out: the server still refuses the button, so it is waited out past it.
         const until = () => {
             const s = ctx.state();
-            const hit = lastBlow(s);
-            if (hit < 0 || attackers(s).length > 0 || ownFight(s)) return this.deadline;
-            return Math.max(this.deadline, Math.min(hit, this.deadline + this.overtime) + LOGOUT_OVERTIME_TICKS);
+            const held = this.logout.held(s);
+            // A foe on it may hit again at any tick, so its last hit sets no end: walking and pressing still beat being left there.
+            const from =
+                attackers(s).length > 0 || ownFight(s) ? this.deadline : Math.min(held, this.deadline + this.overtime);
+            if (from < 0) return this.deadline;
+            const end = Math.max(this.deadline, from + LOGOUT_OVERTIME_TICKS);
+            const last = this.deadline + LOGOUT_OVERTIME_TICKS + (this.o.holdOutTicks ?? 0);
+            // With food, or a press it lives to see, holding out beats being left beside a foe.
+            const holdsOut = (inFight(s) || this.exposed(s)) && (findFood(s) || this.logout.nextPress(s) < last);
+            return holdsOut ? Math.max(end, last) : end;
         };
         while (unsafe() && !this.died(ctx.state())) {
-            if (quiet(ctx.state())) {
+            if (this.logout.quiet(ctx.state())) {
                 if (yield* this.pressLogout()) return 'logged out';
-            } else yield* ticks(1);
+                const s = ctx.state();
+                if (s.player) yield* this.eatUp({ ...this.look(s, s.player), left: EAT_ATTEMPT_TICKS });
+            } else yield* this.holdOut(until());
             if (ctx.state().tick >= until()) break;
         }
+        // Whatever held it let go of it before a logout took.
+        if (ended === 'timeout' && !unsafe() && !recentlyHit(ctx.state()) && !this.died(ctx.state())) return 'safe';
         // Out of combat and still where it may be attacked: neither `safe` nor `timeout`.
         return ended !== 'poisoned' && !inFight(ctx.state()) && this.exposed(ctx.state()) ? 'exposed' : ended;
+    }
+
+    /**
+     * One turn of the wait for the server to take the logout: protected and fed, out by a teleport if it has one, else on its way
+     * as before the budget ran out. But for the teleport, each takes no longer than that wait (`end` at the latest), so that the
+     * button is pressed no later for it.
+     */
+    private *holdOut(end: number): Op<void> {
+        const { ctx } = this;
+        const s = ctx.state();
+        const left = Math.min(end, this.logout.nextPress(s)) - s.tick;
+        // Poisoned only, it has nothing to walk from.
+        if (s.player && left > 0 && (inFight(s) || this.exposed(s))) {
+            const pass = { ...this.look(s, s.player), left };
+            yield* this.pray(pass);
+            const afterDelay = left - eatDelayLeft(s);
+            const bites = afterDelay > 0 && (yield* this.eatUp({ ...pass, left: afterDelay })) !== 'on';
+            const casts = !bites && (yield* this.teleportOut({ ...pass, left: end - s.tick })) !== 'on';
+            if (!bites && !casts && left > 1) yield* this.walkAway(pass);
+        }
+        // A bite due too late ends a leg where it begins.
+        if (ctx.state().tick === s.tick) yield* ticks(1);
     }
 
     // ---- what the moves ask and do ----
@@ -518,9 +578,73 @@ export class KeepAlive {
         return this.eats < MAX_EATS && low && !!findFood(s);
     }
 
-    /** A walk leg breaks off for an eat or a change of prayer. */
+    /**
+     * Past the budget, still attacked, and with food no longer what keeps the bot alive: none is left, or only the time of a
+     * cast is. Nothing watches the bot from the end on, so a teleport it can still cast is not left uncast.
+     */
+    private castDue(s: BotWorldState): boolean {
+        const over = s.tick - this.deadline;
+        return (
+            over >= 0 &&
+            over < this.overtime &&
+            inFight(s) &&
+            !this.teleported &&
+            (!findFood(s) || over >= this.overtime - CAST_RESERVE_TICKS) &&
+            escapeSpell(s) !== null
+        );
+    }
+
+    /** The server would take the logout now, and the bot may not stay here: a foe on its way need not get to hit it again. */
+    private mayLogOut(s: BotWorldState): boolean {
+        if (!this.o.leave || !this.logout.quiet(s)) return false;
+        if (this.exposed(s)) return true;
+        // Pressed with no answer, walking off may still end this one.
+        return inFight(s) && !onlyOwnFight(s) && !this.logout.unanswered(s);
+    }
+
+    /** A walk leg breaks off for the logout, an eat, a change of prayer or the last cast. */
     private legCut(s: BotWorldState): boolean {
-        return this.eatDue(s) || this.protectionDue(s) !== null;
+        return this.mayLogOut(s) || this.eatDue(s) || this.protectionDue(s) !== null || this.castDue(s);
+    }
+
+    /**
+     * Nothing is hitting the bot any more, poison neither, and it has nothing to eat: the logout comes within LOGOUT_COMBAT_TICKS,
+     * and another foe met meanwhile is worse than where it is.
+     */
+    private quiet(s: BotWorldState): boolean {
+        return !!this.o.leave && !findFood(s) && !this.poisoned(s) && foeOf(s) === null;
+    }
+
+    /** Quiet, and nothing is coming for it either. */
+    private letGo(s: BotWorldState): boolean {
+        return this.quiet(s) && !facingPlayer(s).some(n => attackable(n) && !isOthersFight(s, n));
+    }
+
+    /**
+     * Let go of, and nothing in view would come for it here: every way from here, the last safe spot's too, may lead back to what it
+     * got away from, which is out of view.
+     */
+    private mayStay(s: BotWorldState): boolean {
+        return this.letGo(s) && !standsInWilderness(s) && !hunterInReach(s, this.o.leave?.hunters);
+    }
+
+    /**
+     * Quiet, and the way to `to` leads to the next foe. With one coming that is still better than to stand, once a whole turn of
+     * other ways has been refused.
+     */
+    private astray(s: BotWorldState, to: Point): boolean {
+        return (
+            this.quiet(s) &&
+            (this.refused < FLEE_WAYS || this.letGo(s)) &&
+            this.ways.leadsToHunter(to, s, this.o.leave?.hunters)
+        );
+    }
+
+    /** A leg broken off runs on to the tile last clicked: with nothing coming, a click on the bot's own takes the place of that one. */
+    private *haltIfLetGo(): Op<void> {
+        const s = this.ctx.state();
+        if (!s.player || !this.letGo(s)) return;
+        yield* send({ type: 'walkTo', x: s.player.worldX, z: s.player.worldZ, running: true, reason: 'stop' });
     }
 
     /** The protection to click now, null when none is due. Poison's hits are no attack to pray against. */
@@ -610,8 +734,13 @@ export class KeepAlive {
             actions.push('logout');
             leave?.loggingOut?.();
         }
+        const { tick: pressed } = ctx.state();
+        const held = this.logout.held(ctx.state());
+        const waits = this.logout.press(ctx.state());
         yield* send({ type: 'clickComponent', componentId: LOGOUT_COMPONENT, reason: 'log out' });
-        yield* wait('logged out', s => !s.inGame, LOGOUT_WAIT_TICKS);
+        // Hit or refused, it stays in the game for now, and has to eat.
+        const eats = (s: BotWorldState) => s.tick - pressed >= RETRY_WAIT_TICKS && this.eatDue(s);
+        yield* wait('logged out', s => !s.inGame || this.logout.held(s) > held || eats(s), waits);
         return !ctx.state().inGame || !!leave?.gone?.();
     }
 

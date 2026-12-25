@@ -10,6 +10,7 @@ import type { Death } from './deaths';
 import type { QuietLine } from './gain-watch';
 import { RESTOCK_CODE, RESTOCK_MAX_MS, RESTOCK_MIN_MS } from './restock';
 import { DEATHS_CODE, ENDS_FOR_GOOD, FAILED_IN_A_ROW_CODE, NO_ANSWER_CODES } from './run-codes';
+import { errMessage } from './util';
 
 /** The last line a route printed (RouteResult), as far as this reads it. */
 export interface RouteEnd {
@@ -322,7 +323,7 @@ export async function supervise(
                 startedHere = true;
                 return isIn();
             } catch (e) {
-                const text = e instanceof Error ? e.message : String(e);
+                const text = errMessage(e);
                 if (e instanceof LoginRefused) {
                     if ((o.refusedForGood ?? REFUSED_FOR_GOOD).includes(e.code ?? -1)) return text;
                     unasked = 0;
@@ -372,7 +373,7 @@ export async function supervise(
         try {
             if (!(await d.logOut())) return 'it is still in the game';
         } catch (e) {
-            return e instanceof Error ? e.message : String(e);
+            return errMessage(e);
         }
         d.log('the bot is out of the world');
         loginOver();
@@ -391,7 +392,7 @@ export async function supervise(
         try {
             await logIn();
         } catch (e) {
-            d.log(`the client does not start: ${e instanceof Error ? e.message : String(e)}`);
+            d.log(`the client does not start: ${errMessage(e)}`);
             return why;
         }
         return tryLogOut();
@@ -591,6 +592,34 @@ const quietLine = ({ ticks, at, step, slow }: QuietLine): string =>
           ? `no gain for ${ticks} ticks at ${at}${step ? `: ${step}` : ''}`
           : `gaining again at ${at}`;
 
+/** A run that lasted this long is over what the crashes before it were about. */
+export const CRASH_AGAIN_MS = 10 * 60_000;
+
+/**
+ * Says a run's `crashed: ` line as a WATCHDOG line, which wakes whoever conducts (wake.ts): once an error until a run has
+ * lasted CRASH_AGAIN_MS, as one that ends every start would wake at each. The others are only in the log.
+ */
+export function crashLines(bot: string, now: () => number, ping: (line: string) => void, log: (line: string) => void) {
+    const said = new Set<string>();
+    let startedAt = now();
+    const over = (): void => {
+        if (now() - startedAt >= CRASH_AGAIN_MS) said.clear();
+    };
+    return {
+        started: (): void => void (startedAt = now()),
+        over,
+        /** For any line of routeOutput. */
+        say(line: string): void {
+            if (!line.startsWith('crashed: ')) return ping(line);
+            over();
+            const error = line.split(' | ')[0]!;
+            if (said.has(error)) return log(line);
+            said.add(error);
+            ping(`WATCHDOG ${bot} ${line}`);
+        },
+    };
+}
+
 /**
  * Reads a route's output line by line: its RESULT, the legs that met their goal, and what is worth a ping. `ended` gets each
  * leg that is over, done or not; `putOff` is called at one that is put off, whose deaths are settled by then.
@@ -614,7 +643,7 @@ export function routeOutput(
         line(l) {
             // a finding of the leg's own watchdog (lib/live-watchdog.ts)
             if (l.startsWith('WATCHDOG ')) return ping(l);
-            const m = /^(LEG|PUT-OFF|DEATH|NO-GAIN|RESULT) (\{.*)$/.exec(l);
+            const m = /^(LEG|PUT-OFF|DEATH|NO-GAIN|CRASH|RESULT) (\{.*)$/.exec(l);
             const v = m && parse(m[2]!);
             if (!m || !v) return;
             if (m[1] === 'RESULT') result = v.stop ? (v as unknown as RouteEnd) : null;
@@ -635,6 +664,8 @@ export function routeOutput(
                 else if (done && v.goalMet === false) short++;
                 else other++;
             } else if (m[1] === 'NO-GAIN') ping(quietLine(v as unknown as QuietLine));
+            else if (m[1] === 'CRASH')
+                ping(`crashed: ${String(v.error).split('\n')[0]} | ${String(v.stack).replace(/\s*\n\s*/g, ' | ')}`);
             else if (m[1] === 'DEATH') ping(deathLine(v as unknown as Death));
             else {
                 putOff?.();

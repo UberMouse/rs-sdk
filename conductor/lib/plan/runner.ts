@@ -24,14 +24,14 @@ import { NO_GAIN_CODE, NO_GAIN_ENDS } from '../gain-watch';
 import { checkStops, describeStop, validateStops } from '../stop';
 import type { TaskResult } from '../task';
 import { tickRateFields } from '../tick-rate';
-import { errMessage } from '../util';
+import { errMessage, errStack } from '../util';
 import shop from '../../tasks/shop';
 import { fetchKit, keepKit, needLabel, shortBankNeeds, shortNeeds } from './kit';
 import { atCounter } from './counter';
 import { healUp } from './feed';
 import { declineOldTrade } from './old-trade';
 import { emitPhaseEnd, runPhase } from './phase-run';
-import { dropOwedPrayers, noteFoundPrayers, dropOwnPrayers, noteOwnPrayers } from './own-prayers';
+import { dropOwedPrayers, noteFoundPrayers, dropOwnPrayers, noteOwnPrayers, prayersKept } from './own-prayers';
 import { Rails } from './rails';
 import { endedPackFull, freeSlot, lootWanted, needsSlot, spareSlot } from './room';
 import { addRun, finish as finishPlan, killedResult } from './result';
@@ -58,9 +58,10 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
     return result;
 }
 
-/** Every end of a plan: no prayer left to a phase that never came stays on. */
+/** Every end of a plan: no prayer left to a phase that never came stays on, but for one the epilogue is to have. */
 async function finish(run: PlanRun, end: PlanEnd): Promise<PlanResult> {
     await dropOwedPrayers(run);
+    run.prayersKept = prayersKept(run);
     return finishPlan(run, end);
 }
 
@@ -190,6 +191,7 @@ async function playPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanResult>
                         return taken || (!!now && isFlee(phase, given) && shotAt(now));
                     },
                     now: stop.now,
+                    ...(opts.unsafeEnd && { unsafeEnd: st => !!stop.planEnd && opts.unsafeEnd!(st) }),
                     ...(phase.carry && { carry: phase.carry }),
                 },
             );
@@ -312,7 +314,7 @@ async function playPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanResult>
         }
     } catch (e) {
         if (e instanceof PredicateError) return finish(run, { status: 'error', reason: e.message });
-        run.emit({ type: 'exception', message: errMessage(e), stack: e instanceof Error ? e.stack : undefined });
+        run.emit({ type: 'exception', message: errMessage(e), stack: errStack(e) });
         const what = running ? `phase "${running.name}"` : 'plan';
         return finish(run, { status: 'error', reason: `${what} threw: ${errMessage(e)}` });
     }
@@ -393,7 +395,7 @@ async function endPlan(run: PlanRun, end: PlanEnd): Promise<PlanResult> {
         return arrived ? finish(run, end) : failedOut(result.reason);
     } catch (e) {
         // The plan is ending all the same, and the epilogue still has to follow it.
-        run.emit({ type: 'exception', message: errMessage(e), stack: e instanceof Error ? e.stack : undefined });
+        run.emit({ type: 'exception', message: errMessage(e), stack: errStack(e) });
         return failedOut(`threw: ${errMessage(e)}`);
     }
 }

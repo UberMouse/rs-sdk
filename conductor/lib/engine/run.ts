@@ -4,6 +4,7 @@ import type { WalkSpells } from '../../actions/context';
 import { HeldQueue, type HeldRecipe } from '../../actions/held-queue';
 import type { Pathfinder } from '../../actions/paths';
 import { prayerIndex } from '../../actions/prayer';
+import { watched } from '../../core/drivers/watched';
 import type { Driver } from '../../core/interpret';
 import type { BotWorldState } from '../../../sdk/types';
 import { type BankMemory, bankMemory, watchBank } from '../bank-memory';
@@ -85,6 +86,11 @@ export interface ExecuteOptions {
     owedPrayers?: readonly OwedPrayer[];
     /** Another run sees to the prayers this one owes (TaskResult.prayersOwed); without it the run waits for them at its end. */
     prayersGoOn?: boolean;
+    /**
+     * Given when the epilogue looks after the bot once this run is over: whether it stands in `s` where its protection prayers
+     * must stay on. Then the run does not switch them off, and names them (TaskResult.prayersKept).
+     */
+    unsafeEnd?: (s: BotWorldState) => boolean;
     /** The process's run start, still pending or not (RunStart); recorded with the run's inputs, as `bank` is. */
     runStart?: RunStart;
     botName: string;
@@ -101,8 +107,11 @@ export interface ExecuteOptions {
      * `stuck` with its code.
      */
     externalStop?: (s: BotWorldState) => string | ExternalEnd | null;
-    /** As `TaskDef.handsOver`, from outside: the caller acts on a fight this run ends in, so it is not settled. */
-    handsOver?: (end: EndedRun) => boolean;
+    /**
+     * As `TaskDef.handsOver`, from outside: the caller acts on a fight this run ends in, so it is not settled. Asked at the run's end
+     * and at every tick of the wait for the fight's end, `waited` ticks into it.
+     */
+    handsOver?: (end: EndedRun, waited: number) => boolean;
     /** The runId of the plan this run is a phase of; copied into the result. */
     partOf?: string;
     /** Where the run counts what acted (TaskResult.ran), for a caller that reports it of a killed one; default its own. */
@@ -191,7 +200,13 @@ export class TaskRun {
         // The bank from the plan's record on, as last seen open: what the run's own banking shows replaces it, so a
         // later walk does not detour for an item the run has withdrawn or found missing.
         const bankSeen = opts.bank && bankMemory(new Map(Object.entries(opts.bank)));
-        const driver = bankSeen ? watchBank(opts.driver, bankSeen) : opts.driver;
+        const memory = def.memory?.() ?? {};
+        const sees = def.sees && ((s: BotWorldState) => def.sees!(memory, s));
+        const driver = bankSeen
+            ? watchBank(opts.driver, bankSeen, sees)
+            : sees
+              ? watched(opts.driver, sees)
+              : opts.driver;
         this.driver = driver;
         this.now = opts.now ?? (() => driver.now());
         this.startedAt = this.now();
@@ -213,6 +228,7 @@ export class TaskRun {
             held,
             others: s => [...this.ways.left(s), ...(this.protection?.left(s) ?? [])],
             goesOn: !!opts.prayersGoOn,
+            ...(opts.unsafeEnd && { unsafe: opts.unsafeEnd }),
             replacing: s => this.ways.replacing(s),
         });
         this.paramGuards = [
@@ -246,7 +262,7 @@ export class TaskRun {
         );
         this.stepTimeoutMs = def.stepTimeoutMs ?? DEFAULT_STEP_TIMEOUT_MS;
         this.stepBudgetTicks = stepBudgetTicks(this.stepTimeoutMs);
-        this.ctx = this.newContext(bankSeen);
+        this.ctx = this.newContext(memory, bankSeen);
         this.view = this.newView();
     }
 
@@ -310,7 +326,7 @@ export class TaskRun {
         return known;
     };
 
-    private newContext(bankSeen: BankMemory | undefined): TaskContext<unknown, object> {
+    private newContext(memory: object, bankSeen: BankMemory | undefined): TaskContext<unknown, object> {
         const { def, opts, driver, parsed, owed } = this;
         return {
             botName: opts.botName,
@@ -327,7 +343,7 @@ export class TaskRun {
             startTick: this.initial.tick,
             tally: name => this.ran.add(name),
             task: { name: def.name, ...(def.silent && { silent: def.silent }), stuckAfterMs: this.stuckAfterMs },
-            memory: def.memory?.() ?? {},
+            memory,
             previousPos: null,
             counter: name => mapCounter(this.counters, name),
             streak: name => {

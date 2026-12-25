@@ -38,7 +38,7 @@ const edgeOf = (b: Box): Tile[] => {
 };
 
 /** The tiles stepped on from `from` along the turns of a route: diagonally first and then straight. */
-function* stepsOf(from: Tile, turns: readonly Tile[]): Generator<Tile> {
+export function* stepsOf(from: Tile, turns: readonly Tile[]): Generator<Tile> {
     let at = from;
     for (const to of turns)
         while (at.x !== to.x || at.z !== to.z) {

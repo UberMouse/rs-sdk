@@ -338,6 +338,10 @@ describe('a bot that a refusal keeps out', () => {
         expect(seen.loginRefused).toBe(line);
         expect(seen.outbox.map(m => m.text).join()).toContain(line);
         expect(lookAt([line, REFUSED_GONE]).loginRefused).toBeUndefined();
+        // the route may end by an error of its own after it
+        const crashed = 'WATCHDOG hrb crashed: Error: x | at y';
+        const both = lookAt([crashed, line, crashed]);
+        expect([both.loginRefused, both.crash]).toEqual([line, expect.stringContaining(crashed)]);
         const away = noLoginLine('hrb', 10, 'login refused (14)');
         expect(wakes(away)).toBe(true);
         expect(lookAt([away, 'the client does not start (try 9): x']).noLogin).toBe(away);

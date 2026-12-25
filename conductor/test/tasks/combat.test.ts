@@ -1,6 +1,6 @@
 import { MAX_XP } from '../../lib/xp';
 import { describe, expect, test } from 'bun:test';
-import type { BotAction, BotWorldState } from '../../../sdk/types';
+import type { BotAction, BotWorldState, NearbyNpc } from '../../../sdk/types';
 import type { Op } from '../../core/op';
 import { ATTACK_WAIT_TICKS } from '../../actions/attack';
 import { type Effect, TimelineDriver, type TimelineOptions } from '../../core/drivers/timeline';
@@ -697,6 +697,32 @@ describe('combat: starting in a fight', () => {
         expect(startsInCombat(combat.params.parse({ ...PARAMS, target: 'Goblin' }), own.build())).toBe(false);
     });
 
+    test('starts with a target that faces the bot from afar, whoever its hits are laid to; not when another NPC or a player hit it', () => {
+        // The Dagannoth mother three tiles off on the tick she changes form: no target of the bot's, hits laid to nobody.
+        const starts = (by: number, type: 'npc' | 'other_player' = 'npc', away = 4) => {
+            const s = coop
+                .npc('Chicken', COOP.x + away, COOP.z, { index: 8, options: ['Attack'], attacking: true })
+                .npc('Goblin', COOP.x + 5, COOP.z, { index: 55, options: ['Attack'] })
+                .player({ inCombat: true, lastDamageTick: 0 })
+                .build();
+            const laid = { tick: 0, type: 'damage_taken' as const, damage: 1, targetType: 'player' as const };
+            return startsInCombat(combat.params.parse(PARAMS), {
+                ...s,
+                combatEvents: [{ ...laid, sourceType: type, sourceIndex: by, targetIndex: -1 }],
+            });
+        };
+        expect([-1, 8, 55].map(by => starts(by))).toEqual([true, true, false]);
+        // A player's hit, whatever faces the bot.
+        expect([4, 12].map(away => starts(1, 'other_player', away))).toEqual([false, false]);
+        // Bob's own fight, and a neighbour the task did not choose, start none.
+        const hitBy = (w: typeof coop) =>
+            startsInCombat(combat.params.parse(PARAMS), w.player({ inCombat: true, lastDamageTick: 0 }).build());
+        const at = { index: 8, options: ['Attack'] };
+        const bobs = coop.otherPlayer('Bob', 1).npc('Chicken', COOP.x + 4, COOP.z, { ...at, attacking: true });
+        expect(hitBy(bobs)).toBe(false);
+        expect(hitBy(coop.npc('Goblin', COOP.x + 4, COOP.z, { ...at, attacking: true }))).toBe(false);
+    });
+
     test('starts right after a kill, the next target yet to turn: hit by targets, or by one that is gone', () => {
         const GONE = 999;
         expect([startsHitBy(CHICKEN), startsHitBy(GONE), startsHitBy(GONE, CHICKEN)]).toEqual([true, true, true]);
@@ -707,6 +733,23 @@ describe('combat: starting in a fight', () => {
             false,
             false,
         ]);
+    });
+
+    test("a hit on an NPC is none on the bot: its own spell landing after a bite does not read as a player's", () => {
+        // As recorded: the mother faces the bot from afar and hits it, and the last Wind Blast lands on her while the bot faces nobody.
+        const s = coop
+            .npc('Chicken', COOP.x + 12, COOP.z, { index: 8, options: ['Attack'], attacking: true })
+            .player({ inCombat: true, lastDamageTick: 0 })
+            .build();
+        const splat = { tick: 0, type: 'damage_taken' as const, damage: 13 };
+        const landed = { ...splat, sourceType: 'other_player' as const, targetType: 'npc' as const, targetIndex: 8 };
+        const taken = { ...splat, sourceType: 'npc' as const, targetType: 'player' as const, targetIndex: -1 };
+        const starts = (...by: number[]) =>
+            startsInCombat(combat.params.parse(PARAMS), {
+                ...s,
+                combatEvents: [{ ...landed, sourceIndex: -1 }, ...by.map(i => ({ ...taken, sourceIndex: i }))],
+            });
+        expect([starts(-1), starts(8), starts(-1, 8)]).toEqual([true, true, true]);
     });
 
     test('starts at low HP against a target attacker: the low-HP guard eats during the run, no refusal', async () => {
@@ -1323,6 +1366,68 @@ describe('combat: a failing item is given up', () => {
         expect(r.result.code).toBe('loot-failing');
         expect(r.result.reason).toContain('looting keeps failing (last: not connected)');
     });
+});
+
+/** A chicken fought from tick 2 on is gone at tick 10, its HP by tick as `hp` says; the ticks of `unseen` nobody saw. */
+const killsWith = async (hp: (i: number) => number, unseen: number[] = []) => {
+    const r = await simulate(combat, {
+        params: { ...PARAMS, kills: 1 },
+        timeline: base
+            .series(80, (w, i) => {
+                if (i >= 10) return w;
+                const foe = chickenAt(w, COOP.x + 1, COOP.z, { hp: hp(i), maxHp: 90 });
+                return i >= 2 ? foe.fighting(CHICKEN) : foe;
+            })
+            .filter((_, i) => !unseen.includes(i)),
+    });
+    return [r.result.status, r.result.diagnostics?.kills];
+};
+
+describe('combat: what is a kill', () => {
+    test('one that goes at 0 HP, not one that goes with HP left', async () => {
+        expect(await killsWith(i => (i < 8 ? 20 : 0))).toEqual(['done', 1]);
+        expect(await killsWith(() => 21)).toEqual(['failed', 0]);
+    });
+
+    test('one whose last ticks nobody saw', async () => {
+        expect(await killsWith(() => 21, [8, 9])).toEqual(['done', 1]);
+    });
+
+    /** What the bot is doing as the chicken goes: the run's params, the bot on each tick, and what its acts bring. */
+    type Wait = { params?: object; on?: (w: World, i: number) => World; react?: TimelineOptions['react'] };
+    const waits: Record<string, () => Wait> = {
+        'an attack is not answered': () => ({ react: () => undefined }),
+        'it waits after a refused attack': () => ({ react: unreachable }),
+        'a cast and the delay after it run': () => ({
+            params: MAGIC_PARAMS,
+            on: (w: World, i: number) =>
+                w
+                    .inv('Air rune', 90)
+                    .inv('Mind rune', 90)
+                    .skill('Magic', 1, 5 * Math.floor(i / 5)),
+        }),
+        'it eats': () => ({
+            params: { food: ['Shrimps'] },
+            on: (w, i) => w.inv('Shrimps', 5).player({ hp: i < 4 ? 10 : 3, maxHp: 10 }),
+        }),
+    };
+    for (const [when, how] of Object.entries(waits))
+        test(`gone while ${when}: a kill only when it was seen dead, whichever tick that is`, async () => {
+            const { params, on = w => w, react } = how();
+            const kills = async (gone: number, hp: number) => {
+                const timeline = base.series(60, (w, i) => {
+                    const bot = on(i >= 2 && i < 4 ? w.fighting(CHICKEN) : w, i);
+                    const last = { hp: i === gone - 1 ? hp : 3, maxHp: 3 };
+                    return i < gone ? chickenAt(bot, COOP.x + 1, COOP.z, last) : bot;
+                });
+                const r = await simulate(combat, { params: { ...PARAMS, ...params, kills: 1 }, timeline, react });
+                return r.result.diagnostics?.kills;
+            };
+            for (let gone = 6; gone < 13; gone++) {
+                expect(await kills(gone, 3), `alive, gone at ${gone}`).toBe(0);
+                expect(await kills(gone, 0), `dead, gone at ${gone}`).toBe(1);
+            }
+        });
 });
 
 describe('combat: the fight clock', () => {
@@ -4626,6 +4731,73 @@ const runMage = async (start: World, params: object, casts: number) => {
     });
     return { ...r, casts: srv.casts, sentOn: srv.sends };
 };
+
+describe('combat: whom the next cast is at', () => {
+    const OTHER = CHICKEN + 1;
+    const FOE = CHICKEN + 2;
+    const RAT = CHICKEN + 3;
+    /** What the server does from the first cast on: OTHER, free and nearer, comes in, and `then` what the cast left behind. */
+    const after = (then: (w: World) => World, struck: Partial<NearbyNpc> | null, refused = false) => {
+        const srv = magicServer();
+        let casts = 0;
+        return (a: BotAction, sentOn: BotWorldState): Effect | undefined => {
+            if (a.type === 'spellOnNpc' && ++casts === 2 && refused) return said(THEIRS, sentOn.tick + 1);
+            const paid = srv.react(a, sentOn);
+            if (!paid || casts !== 1) return paid;
+            return s => {
+                const nearbyNpcs = s.nearbyNpcs.flatMap(n =>
+                    n.index !== CHICKEN ? [n] : struck ? [{ ...n, inCombat: true, ...struck }] : [],
+                );
+                const w = world({ ...paid(s), nearbyNpcs });
+                return then(w.npc('Chicken', COOP.x + 1, COOP.z, { index: OTHER, options: ['Attack'] })).build();
+            };
+        };
+    };
+    /** Whom two casts go at, the first at CHICKEN. */
+    const twoCasts = async (then: (w: World) => World, struck: Partial<NearbyNpc> | null = {}) => {
+        const r = await simulate(combat, {
+            params: MAGIC_PARAMS,
+            timeline: chickenAt(deserted, COOP.x + 3).series(60),
+            react: after(then, struck),
+            stops: xp(110, 'Magic'),
+        });
+        return clicked(r);
+    };
+
+    test('the one that was hit and never turns on the bot is cast at until it dies', async () => {
+        expect(await twoCasts(w => w)).toEqual([CHICKEN, CHICKEN]);
+    });
+
+    const foe = (w: World) => w.npc('Chicken', COOP.x, COOP.z + 1, { index: FOE, attacking: true });
+    test.each<[string, number, (w: World) => World, Partial<NearbyNpc> | null]>([
+        ['an attacker comes first', FOE, w => foe(w.player({ inCombat: true, lastDamageTick: w.build().tick })), {}],
+        ['an attacker that has not hit yet too', FOE, foe, {}],
+        [
+            'something else hits the bot',
+            OTHER,
+            w =>
+                w
+                    .player({ inCombat: true, lastDamageTick: w.build().tick })
+                    .npc('Rat', COOP.x, COOP.z + 1, { index: RAT, attacking: true }),
+            {},
+        ],
+        ['a player in view may be the one who hits it', OTHER, w => w.otherPlayer('Someone'), {}],
+        ['it is dead', OTHER, w => w, { hp: 0, maxHp: 3 }],
+        ['it is gone', OTHER, w => w, null],
+        ['no way leads to it', OTHER, w => w, { reachable: false }],
+    ])('%s: the next cast is chosen afresh', async (_, at, then, struck) => {
+        expect(await twoCasts(then, struck)).toEqual([CHICKEN, at]);
+    });
+
+    test('a refusal ends it: the next is another', async () => {
+        const r = await simulate(combat, {
+            params: { ...MAGIC_PARAMS, maxTicks: 40 },
+            timeline: chickenAt(deserted, COOP.x + 3).series(60),
+            react: after(w => w, {}, true),
+        });
+        expect(clicked(r).slice(0, 3)).toEqual([CHICKEN, CHICKEN, OTHER]);
+    });
+});
 
 describe('combat: auto-retaliate and the cast rate', () => {
     const AUTO = ['auto retaliate off', 'auto retaliate on'];

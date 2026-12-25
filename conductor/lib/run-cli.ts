@@ -377,7 +377,8 @@ export interface RunLog {
     /**
      * Appends one event, stamped with the wall-clock time `t` that stats.ts orders results by. A log
      * takes one `result`, the first: a later one (the run's own after a kill wrote one) is dropped,
-     * so stats never counts a run twice. The `start` and `result` events say which `build` ran (lib/build.ts).
+     * so stats never counts a run twice. A write that fails (a full disk) is warned of once and never thrown: what the bot
+     * does, and the way out at a run's end, must not hang on it. The `start` and `result` events say which `build` ran (lib/build.ts).
      */
     append(event: Record<string, unknown>): void;
     /** It holds its result. */
@@ -388,6 +389,7 @@ export function openRunLog(dir: string, runId: string): RunLog {
     const logFile = join(dir, `${runId}.ndjson`);
     mkdirSync(dir, { recursive: true });
     let ended = false;
+    let failed = false;
     return {
         runId,
         logFile,
@@ -397,7 +399,13 @@ export function openRunLog(dir: string, runId: string): RunLog {
                 ended = true;
             }
             const build = (event.type === 'start' || event.type === 'result') && { build: BUILD };
-            appendFileSync(logFile, JSON.stringify({ t: Date.now(), ...event, ...build }) + '\n');
+            const line = JSON.stringify({ t: Date.now(), ...event, ...build }) + '\n';
+            try {
+                appendFileSync(logFile, line);
+            } catch (e) {
+                if (!failed) console.error(`run log ${logFile} not written: ${errMessage(e)}`);
+                failed = true;
+            }
         },
         get ended() {
             return ended;
@@ -520,6 +528,8 @@ export interface LiveRunOptions extends ResultBase {
     /** The prayers owed by the runs before it, and that its own are seen to after it, recorded with its inputs (RunInputs). */
     owedPrayers?: readonly OwedPrayer[];
     prayersGoOn?: boolean;
+    /** Given an ExecuteOptions.unsafeEnd, recorded with the run's inputs (RunInputs.unsafeEnd). */
+    unsafeEnd?: boolean;
     /** The process's run start is still pending (ExecuteOptions.runStart), recorded with the run's inputs. */
     runStart?: boolean;
 }
@@ -563,6 +573,7 @@ export function openLiveRun(sdk: BotSDK, o: LiveRunOptions): LiveRun {
             ...(o.ways && { ways: o.ways }),
             ...(o.owedPrayers && { owedPrayers: o.owedPrayers }),
             ...(o.prayersGoOn && { prayersGoOn: true as const }),
+            ...(o.unsafeEnd && { unsafeEnd: true as const }),
             ...(o.runStart && { runStart: true as const }),
         },
         o.warn,

@@ -24,6 +24,7 @@ import {
     dialogOpen,
     did,
     fight,
+    fightOff,
     floor,
     go,
     inBox,
@@ -127,7 +128,8 @@ const atSecretDoor = all(posX.le(2840), posZ.ge(3640));
 // An attacker or a fresh hit, never the bare combat flag: it stays up well after a fight (a walk in from the kitchen),
 // and a journal read that waits for it leaves the plan with nothing to run.
 const underAttack: Cond = v => isAttacked(v.state);
-const trollOnMe = (v: PlanView) => fightsBot(v, /^(Mountain|Thrower) Troll$/);
+/** The Thrower Trolls stand out of reach on their ridge: the bot walks on. */
+const trollOnMe = (v: PlanView) => fightsBot(v, /^Mountain Troll$/);
 
 const SANFEW = who('Sanfew', [2897, 3426, 2, 1]);
 const EADGAR = who('Eadgar', [2890, 10086, 4, 2]);
@@ -587,7 +589,7 @@ export default questSteps(ID, {
         cont('dialog', dialogOpen, { skip: true }),
         eatUp('eat-up', FOOD, HP_FLOOR, HP_FLOOR, not(underAttack)),
         // Trolls that attack the bot are fought off before anything else (the quest clicks are refused in a fight).
-        fight(
+        fightOff(
             'troll-defend',
             'Mountain Troll',
             [2890, 3675, 12],

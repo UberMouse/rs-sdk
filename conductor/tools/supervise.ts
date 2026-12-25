@@ -57,6 +57,7 @@ import { reloadFile, ROUTE_CODE_DIRS, routeFailuresPath, runsDir } from '../lib/
 import { pidAlive, readCmdline } from '../lib/run-logs';
 import {
     type BotStatus,
+    crashLines,
     HANG_MS,
     NO_LOGIN_MS,
     routeOutput,
@@ -188,6 +189,8 @@ const legEnded: Parameters<typeof routeOutput>[1] = (outcome, logFile) => {
     }
 };
 
+const crashes = crashLines(bot, Date.now, ping, log);
+
 /** The time of the last state seen of the bot in the game. */
 let lastSeen: number | null = null;
 async function status(): Promise<BotStatus | null> {
@@ -218,7 +221,8 @@ function startRun(): Run {
         detached: true,
     });
     const out = join(dir, 'supervise-route.log');
-    const read = routeOutput(ping, legEnded, () => lookAtDeaths(true));
+    crashes.started();
+    const read = routeOutput(crashes.say, legEnded, () => lookAtDeaths(true));
     createInterface({ input: child.stdout! }).on('line', l => {
         appendFileSync(out, `${l}\n`);
         read.line(l);
@@ -232,6 +236,7 @@ function startRun(): Run {
         // `close`, not `exit`: the output is all read by then
         child.once('close', code => resolve({ code }));
     }).then(({ code }) => {
+        crashes.over();
         lookAtDeaths(true);
         return { code, result: read.result(), legsMet: read.legsMet(), onlyShort: read.onlyShort() };
     });

@@ -8,6 +8,7 @@ import { log, type Op, send, ticks } from '../core/op';
 import { npcMaxHit } from './combat-data';
 import { PRAYER_LAND_TICKS, protectionAgainst, threats } from './epilogue/styles';
 import { findFood, isAttacked, lowForAttackers, type TaskGuard } from './interrupts';
+import type { OwedPrayers } from './owed-prayers';
 import { wayPrayerAt } from './way';
 import { fightTarget, FLICK_PRAYERS, flickInFlight, prayerFlickGuard } from './prayer-flick';
 
@@ -45,6 +46,8 @@ export interface SettleProtection {
     guards: readonly TaskGuard[];
     /** Switches off what the guards switched on. A held dialog (`keepDialog`) is not closed for it. */
     off(ctx: ActionContext, keepDialog: boolean): Op<void>;
+    /** Hands what it has on, or is switching on, to the run that takes the fight in `s`; `ways` are the plan's ways' own. */
+    handOn(prayers: OwedPrayers, s: BotWorldState, ways: readonly string[]): Op<void>;
     /** Those it switched on that are on in `s`. */
     left(s: BotWorldState): string[];
 }
@@ -69,8 +72,22 @@ export function settleProtection(
     let sentAt = flicks ? start.tick : -Infinity;
     let unseen = 0;
     const left = (s: BotWorldState) => [...ours].filter(i => prayerActive(s, i)).map(i => PRAYERS[i]!);
+    function* handOn(prayers: OwedPrayers, s: BotWorldState, ways: readonly string[]): Op<void> {
+        const names = [...ours].map(i => PRAYERS[i]!).filter(name => !ways.includes(name));
+        // The one just clicked may show yet.
+        if (s.tick - sentAt < PRAYER_LAND_TICKS)
+            prayers.watch(
+                s,
+                names.filter(name => !prayerActive(s, prayerIndex(name)!)),
+            );
+        yield* prayers.off(
+            key,
+            s,
+            names.filter(name => prayerActive(s, prayerIndex(name)!) || flickInFlight(key, s.tick, prayerIndex(name))),
+        );
+    }
     if (prayersOn(start).some(name => !held?.includes(name) && !owed.includes(name)))
-        return { guards: [], *off() {}, left };
+        return { guards: [], *off() {}, handOn, left };
 
     const due = (s: BotWorldState): number | null => {
         if (left(s).length > 0) unseen = 0;
@@ -110,6 +127,7 @@ export function settleProtection(
     return {
         guards: [protect, flickAfter],
         left,
+        handOn,
         *off(ctx, keepDialog) {
             if (ours.size === 0) return;
             for (let n = 0; n < PRAYER_LAND_TICKS; n++) {

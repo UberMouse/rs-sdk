@@ -45,6 +45,8 @@ belongs to the other lenses; this one judges the code as code.
 - **Q8 Tests.** Each test is fast or guards a death, Iron Man status, lost items or a stop for good. Flag one that goes red only when somebody changes
   their mind: a removed thing still gone, a pinned number, name, wording or order, the code's table written twice, a copy of what a sweep, types or lint
   already catch. A rule of safety or of the game mode stays although it is a negative (user, 2026-12-25).
+  A deleted test that touches one of the four things needs more than "a stronger test covers the same": flag it unless a trial fault was
+  shown to turn the other test red. A fast one stays (2026-12-26: 11 of 16 trial faults went unseen).
 
 ## Bands
 

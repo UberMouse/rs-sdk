@@ -19,7 +19,7 @@ export interface Resumed {
     /** The npcs in sight. */
     npcs?: string[];
     /** The npcs in sight on tiles of their own. */
-    npcAt?: { name: string; x: number; z: number; inCombat?: boolean }[];
+    npcAt?: { name: string; x: number; z: number; inCombat?: boolean; attacking?: boolean; options?: string[] }[];
     /** The other players in sight. */
     players?: { name: string; x: number; z: number }[];
     inCombat?: boolean;

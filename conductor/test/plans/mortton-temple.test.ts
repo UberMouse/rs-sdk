@@ -539,6 +539,26 @@ describe('mortton-temple: the quest', () => {
         const one = { ...logs, 'Serum 207(p) (3)': 0, 'Serum 207(p) (1)': 1 };
         expect(next({ ...run, stage: 'mortton_lit_pyre', pack: one })).toBe('razmire-cure-holy');
     });
+    test('the dose a burnt-out pyre leaves does not stop the second one', () => {
+        const pack = { ...HAMMER, 'Sacred oil(1)': 1, 'Sacred oil(3)': 1, 'Loar remains': 2 };
+        const run = { stage: 'mortton_logs_on_pyre', at: STAND, counts: { worked: 30 } };
+        const s = { ...run, pack };
+        expect(next(s)).toBe('pyre-logs');
+        const { task, params } = phaseOf('pyre-logs');
+        const held = world().inv('Sacred oil(1)', 1, { id: 3436 }).inv('Sacred oil(3)', 1, { id: 3432 }).inv('Logs');
+        const asked = typeof params === 'function' ? params(view(s)) : params;
+        expect(task.preflight!({ params: asked, state: () => held.build() } as never)).toBeNull();
+        // two vials of one dose each make none
+        const bare = { ...run, pack: { ...pack, 'Sacred oil(1)': 2, 'Sacred oil(3)': 0 } };
+        expect(next(bare)).not.toBe('pyre-logs');
+        // the altar refused the oil: the dose left over is no proof that it took it
+        const refused = {
+            ...bare,
+            pack: { ...bare.pack, 'Olive oil(3)': 1 },
+            last: { phase: 'dip-oil', status: 'done' },
+        };
+        expect(next({ ...refused, locs: [{ name: 'Flaming Fire altar' }] })).toBe('sanctify');
+    });
     test('a new run finding the altar up swings before it lights it, for the sanctity a logout loses', () => {
         const pack = { ...HAMMER, 'Olive oil(3)': 1, 'Serum 207 (3)': 1, 'Loar remains': 2 };
         const s = { stage: 'mortton_can_light_altar', at: STAND, pack, locs: [{ name: 'Fire altar' }] };

@@ -521,10 +521,13 @@ export const GUARDS: readonly TaskGuard<object, GuardName>[] = [
     retaliateGuard,
 ];
 
-/** The hits on the bot of the last RECENT_HIT_TICKS, the latest first. */
+/**
+ * The hits on the bot of the last RECENT_HIT_TICKS, the latest first. The client also tells a hit on an NPC the bot does not face as
+ * `damage_taken`, by `other_player`: the bot's own spell that lands after a bite is one.
+ */
 export const recentHits = (s: BotWorldState): BotWorldState['combatEvents'] =>
     s.combatEvents
-        .filter(e => e.type === 'damage_taken' && s.tick - e.tick <= RECENT_HIT_TICKS)
+        .filter(e => e.type === 'damage_taken' && e.targetType === 'player' && s.tick - e.tick <= RECENT_HIT_TICKS)
         .sort((a, b) => b.tick - a.tick);
 
 /**
@@ -535,6 +538,10 @@ export const recentHitters = (s: BotWorldState): BotWorldState['nearbyNpcs'] =>
     recentHits(s).flatMap(hit =>
         hit.sourceType === 'npc' ? s.nearbyNpcs.filter(n => n.index === hit.sourceIndex) : [],
     );
+
+/** `n` faces another player in the client's list, and no recent hit is laid to it: that player's fight. */
+export const isOthersFight = (s: BotWorldState, n: BotWorldState['nearbyNpcs'][number]): boolean =>
+    facesListedPlayer(s, n) && !recentHitters(s).includes(n);
 
 /**
  * The NPCs that may be fighting the bot: within melee-ish reach and facing a player (the client packs
@@ -553,7 +560,7 @@ export function attackers(s: BotWorldState): BotWorldState['nearbyNpcs'] {
     return facingPlayer(s).filter(
         n =>
             n.distance <= ATTACKER_REACH &&
-            (!facesListedPlayer(s, n) || recentHitters(s).includes(n)) &&
+            !isOthersFight(s, n) &&
             (attackable(n) || (hit && (!poisoned || UNATTACKABLE_HITTERS.test(n.name)))),
     );
 }

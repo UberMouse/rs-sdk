@@ -78,7 +78,7 @@ export const foundOn = (s: BotWorldState): OwedPrayer[] =>
 /** The server closes an open box on a prayer click. */
 const boxOpen = (s: BotWorldState) => s.dialog.isOpen || s.interface.isOpen || s.shop.isOpen || s.bank.isOpen;
 
-const isProtection = (name: string) => FLICK_PRAYERS.some(p => prayerIndex(p) === prayerIndex(name));
+export const isProtection = (name: string): boolean => FLICK_PRAYERS.some(p => prayerIndex(p) === prayerIndex(name));
 
 /**
  * Protection prayer `name` works against one that attacks the bot in `s`, or may: an attacker out of view has no style to read.
@@ -114,6 +114,8 @@ export class OwedPrayers {
     private readonly others: (s: BotWorldState) => readonly string[];
     /** Another run follows this one. */
     private readonly goesOn: boolean;
+    /** ExecuteOptions.unsafeEnd */
+    private readonly unsafe: (s: BotWorldState) => boolean;
     /** A way's click on its protection is still landing (lib/way.ts): the server has the others off with it, and an off of ours behind it would undo it. */
     private readonly replacing: (s: BotWorldState) => boolean;
 
@@ -124,18 +126,22 @@ export class OwedPrayers {
             held = [],
             others = () => [],
             goesOn = false,
+            unsafe = () => false,
             replacing = () => false,
         }: {
             held?: readonly string[];
             others?: (s: BotWorldState) => readonly string[];
             goesOn?: boolean;
+            unsafe?: (s: BotWorldState) => boolean;
             replacing?: (s: BotWorldState) => boolean;
         } = {},
     ) {
         this.owed = from.map(o => ({ ...o }));
+        for (const o of from) if (o.offs > 0 && !o.mixed) this.offs.set(prayerIndex(o.name)!, o.at);
         this.held = held;
         this.others = others;
         this.goesOn = goesOn;
+        this.unsafe = unsafe;
         this.replacing = replacing;
     }
 
@@ -149,6 +155,26 @@ export class OwedPrayers {
                 : (this.holds(o) || !over(o, s)) && (!others.includes(o.name) || since(o, s) < LAND_TICKS),
         );
         return this.owed;
+    }
+
+    /** Protection `name` is not this run's to switch off as it ends: what looks after the bot from here has it. */
+    private kept(name: string, s: BotWorldState): boolean {
+        return isProtection(name) && this.unsafe(s);
+    }
+
+    /** `name` stays on as the run ends, for the run that follows or for the epilogue. */
+    private staysUp(name: string, s: BotWorldState): boolean {
+        return (this.goesOn && shields(name, s)) || this.kept(name, s);
+    }
+
+    /** The protections left on in `s` for the epilogue to switch off (TaskResult.prayersKept). */
+    keptUp(s: BotWorldState): string[] {
+        return this.left(s).flatMap(o => (!o.kept && !o.found && this.kept(o.name, s) ? [o.name] : []));
+    }
+
+    /** Nothing is left for a run to do that has none after it. */
+    settled(s: BotWorldState): boolean {
+        return this.left(s).every(o => o.kept || (!o.found && this.kept(o.name, s)));
     }
 
     /** What the next run is to be told in `s`, the end of this one. */
@@ -195,8 +221,17 @@ export class OwedPrayers {
 
     /** Every prayer click this run sends, whoever sends it: the last of each prayer. */
     private readonly clicks = new Map<number, number>();
+    /** The prayers whose last click is an off sent here, or by the run before with none of another kind near it. */
+    private readonly offs = new Map<number, number>();
     sent(index: number, tick: number): void {
         this.clicks.set(index, tick);
+        this.offs.delete(index);
+    }
+
+    /** The off of prayer `index` was the last click on it and may still be landing: one more would switch it on again. */
+    private goingOff(index: number, s: BotWorldState): boolean {
+        const age = s.tick - (this.offs.get(index) ?? -Infinity);
+        return age >= 0 && age < LAND_TICKS;
     }
 
     /** Prayer `index` was clicked less than LAND_TICKS ago, in this run or, as far as it was told, before it. */
@@ -216,6 +251,7 @@ export class OwedPrayers {
         return left.filter(o => {
             if (o.kept || this.holds(o) || others.includes(o.name) || (replacing && isProtection(o.name))) return false;
             if ((o.shields || o.found) && shields(o.name, s)) return false;
+            if (!o.found && this.kept(o.name, s)) return false;
             // In a dangerous stretch only its own prayer is worth the points, and that one may not come (too few points).
             if (o.found && quiet && wayPrayerAt(s) === null && s.tick - o.attackedAt! < QUIET_TICKS) return false;
             if (replaced(o.name, s)) return false;
@@ -256,6 +292,7 @@ export class OwedPrayers {
             o.offs++;
             // Read behind the send: one the connection was lost in is answered on the first state after the outage.
             o.at = (yield* ticks(0)).tick;
+            if (r.success) this.offs.set(prayerIndex(o.name)!, o.at);
         }
     }
 
@@ -265,16 +302,24 @@ export class OwedPrayers {
 
     /**
      * A run's end: sends the off for those of `names` that are on, or will be once the flick of `key` (the run's params) has
-     * landed, and waits for nothing. With a run to follow, a protection against what attacks the bot stays on instead.
+     * landed, and waits for nothing; one whose off is still landing gets no second. With a run to follow, a protection against what attacks the bot stays on instead;
+     * with an epilogue to follow, any does where the bot is not safe.
      */
     *off(key: object, s: BotWorldState, names: readonly string[]): Op<void> {
         const mixed = ticksSinceFlick(key, s.tick) < LATE_TICKS && { mixed: true as const };
         const on: OwedPrayer[] = [];
         for (const name of names) {
+            if (this.goingOff(prayerIndex(name)!, s)) continue;
             const lands = onOnceLanded(key, s, prayerIndex(name)!);
             if (lands === null || (lands && s.prayers.prayerPoints <= 0)) this.watch(s, [name]);
             else if (lands) {
-                on.push({ name, at: s.tick, offs: 0, ...mixed, ...(this.goesOn && upAgainst(name, s)) });
+                on.push({
+                    name,
+                    at: s.tick,
+                    offs: 0,
+                    ...mixed,
+                    ...(this.staysUp(name, s) && { shields: true as const }),
+                });
             } else if (mixed) this.watch(s, [name]);
         }
         for (const o of on) this.put(o);
@@ -287,7 +332,13 @@ export class OwedPrayers {
      */
     watch(s: BotWorldState, names: readonly string[]): void {
         for (const name of names)
-            this.put({ name, at: s.tick, offs: 1, mixed: true, ...(this.goesOn && upAgainst(name, s)) });
+            this.put({
+                name,
+                at: s.tick,
+                offs: 1,
+                mixed: true,
+                ...(this.staysUp(name, s) && { shields: true as const }),
+            });
     }
 
     /** A run's end: `names` stay on for the next run's fight. One that does not fight with them switches off those that shield it from nothing. */

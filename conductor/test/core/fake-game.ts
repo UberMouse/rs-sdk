@@ -245,6 +245,7 @@ export async function recordRun(
         out?: RecordingOut;
         warn?: (msg: string) => void;
         externalStop?: ExecuteOptions['externalStop'];
+        handsOver?: ExecuteOptions['handsOver'];
         partOf?: string;
         /** Stands in for the screenshot sink. */
         screenshot?: Sinks['screenshot'];
@@ -275,6 +276,7 @@ export async function recordRun(
             rawParams: {},
             stops,
             ...(opts.externalStop && { externalStop: opts.externalStop }),
+            ...(opts.handsOver && { handsOver: opts.handsOver }),
             ...(opts.partOf !== undefined && { partOf: opts.partOf }),
         });
     } finally {

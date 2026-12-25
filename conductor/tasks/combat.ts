@@ -40,7 +40,7 @@ import { endPrayers, prayersOn } from './combat/prayers';
 import { preflight } from './combat/preflight';
 import { noRefusals } from './combat/refusals';
 import { fightReport } from './combat/report';
-import { startsInCombat, taskCompleted } from './combat/targets';
+import { noteAlive, startsInCombat, taskCompleted } from './combat/targets';
 
 export {
     AFTER_WALK_TICKS,
@@ -159,6 +159,7 @@ export default defineTask({
         fullPackNotedAt: null,
         skippedLoot: new Map(),
     }),
+    sees: noteAlive,
     stepTimeoutMs: STEP_TIMEOUT_MS,
     silent: SILENT,
     startInCombat: startsInCombat,

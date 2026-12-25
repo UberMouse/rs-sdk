@@ -3,6 +3,8 @@
 import { type Divergence, ReplayDriver } from '../../core/drivers/replay';
 import type { Recording } from '../../core/drivers/recording';
 import { executeTask } from '../../lib/engine';
+import { handedOverAfter } from '../../lib/engine/finish';
+import { inPeril } from '../../lib/exposure';
 import type { TaskResult } from '../../lib/task';
 
 export interface ReplayReport {
@@ -22,6 +24,10 @@ export interface ReplayReport {
 /** Whether a plan took over the fight a recorded run ended in, if it ended in one: a wait for it shows in the reason. */
 export const handedOver = (end: { status: string; reason: string } | undefined): boolean =>
     end?.status === 'done' && !/fight settled in|still in combat after/.test(end.reason);
+
+/** Ticks into its wait a recorded run's fight was taken by the plan; 0: at once. */
+const takenAfter = (reason: string): number =>
+    Number(new RegExp(`${handedOverAfter('(\\d+)')}$`).exec(reason)?.[1] ?? 0);
 
 /** Runs `def` (the current code of the recorded task, or a variant) on `recording`. */
 export async function replayRun(
@@ -55,8 +61,12 @@ export async function replayRun(
             ...(run.ways && { ways: run.ways }),
             ...(run.owedPrayers && { owedPrayers: run.owedPrayers }),
             ...(run.prayersGoOn && { prayersGoOn: true }),
+            // Judged by the states alone: what the process saw before the run is not in the recording.
+            ...(run.unsafeEnd && {
+                unsafeEnd: s => (!run.prayersGoOn || (!!stop && externalChecks >= stop.check)) && inPeril(s),
+            }),
             ...(run.runStart && { runStart: { pending: true } }),
-            handsOver: () => handedOver(end),
+            handsOver: (_, waited) => handedOver(end) && waited >= takenAfter(end!.reason),
             ...(stop && {
                 externalStop: () => {
                     if (++externalChecks < stop.check) return null;
