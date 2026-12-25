@@ -20,6 +20,7 @@ import { safeSpotTracker, trackSafeSpot } from '../../lib/epilogue/safe-spot';
 import { collisionPaths } from '../../actions/paths';
 import { nearestBank } from '../../lib/banks';
 import { isPoisoned, POISON_LASTS_TICKS } from '../../lib/poison';
+import { countItems } from '../../lib/util';
 import { prayerIndex } from '../../actions/prayer';
 import { PLAYER_TARGET_OFFSET } from '../../lib/interrupts';
 import { BLACK_DRAGONS, inBox, type Tile } from '../../lib/shunned';
@@ -61,14 +62,16 @@ const landed = (w: World) =>
         .inv('Law rune', 0)
         .player({ at: { x: 3221, z: 3218 }, inCombat: false });
 
-/** Hit every tick at `hp` until it has teleported, every way blocked; the last hit is the one it cast under. */
-const hitUntilAway = (start: World, hp: (i: number) => number) => {
+/** Hit every tick at `hp` until it has teleported, every way blocked; the last hit is the one it cast under. A bite brings it to `fed`. */
+const hitUntilAway = (start: World, hp: (i: number) => number, fed = 35) => {
     const walk = walking(undefined, () => true);
     return epilogueOf(
         start.series(400, (w, i) => w.player({ hp: hp(i), lastDamageTick: i })),
         {
             react: (a, s) => {
-                if (a.type === 'useInventoryItem') return st => world(st).inv('Shrimps', 0).player({ hp: 35 }).build();
+                const left = countItems(s, /^shrimps$/i) - 1;
+                if (a.type === 'useInventoryItem')
+                    return st => world(st).inv('Shrimps', left).player({ hp: fed }).build();
                 if (a.type !== 'clickComponent') return walk(a, s);
                 return st => landed(world(st)).player({ lastDamageTick: s.tick }).build();
             },
@@ -1174,6 +1177,13 @@ describe('epilogue: the run eat line, the way out and giving up', () => {
             expect(epilogue.actions.slice(-2)).toEqual(['ate', 'teleported lumbridge']);
             expect(epilogue.ended).toBe('safe');
             expect(epilogue.ticks).toBeLessThan(EPILOGUE_TICKS + 30);
+        });
+
+        test('bites that do not lift HP over the line do not take the time of the cast', async () => {
+            const low = 2 * EPILOGUE_TICKS - 30;
+            const { epilogue } = await hitUntilAway(spellBase(38).inv('Shrimps', 20), i => (i < low ? 38 : 15), 15);
+            expect(epilogue.actions).toContain('teleported lumbridge');
+            expect(epilogue.ended).toBe('safe');
         });
 
         test('with food left it teleports before the time is up', async () => {

@@ -271,7 +271,8 @@ export class KeepAlive {
         const { ctx } = this;
         // Sticky: a leg away drops the attacker from reach, and its target may stay published a while.
         this.shy ||= !!this.o.cautiousHold && (lowHp || attackers(s).some(n => n.combatLevel > p.combatLevel));
-        if (!food || !this.eatDue(s)) return 'on';
+        // The last cast goes first: bites that do not lift HP over the line would take all the time it has.
+        if (!food || !this.eatDue(s) || this.castDue(s)) return 'on';
         const r = yield* eat(ctx, food, Math.min(EAT_ATTEMPT_TICKS, left));
         if (r.ok) this.actions.push('ate');
         else this.eats++;
@@ -329,7 +330,8 @@ export class KeepAlive {
         // One click may be lost (a random event that is due eats it), and a second try may come too late.
         const laws = countItems(s, LAW_RUNE);
         this.lawsAtCast = laws;
-        const cut = (x: BotWorldState) => this.eatDue(x) || this.died(x);
+        const last = this.castDue(s);
+        const cut = (x: BotWorldState) => (!last && this.eatDue(x)) || this.died(x);
         const r = yield* castWhenFree(ctx, TELEPORTS[spell], { clicks: castClicks(left), stop: cut });
         // Broken off to eat with no rune gone, it is still to be cast, once the runes have been looked at again.
         const spent = countItems(ctx.state(), LAW_RUNE) < laws;
