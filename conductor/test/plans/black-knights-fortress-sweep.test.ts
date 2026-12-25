@@ -129,7 +129,6 @@ const quest: PaperQuest<Bits> = {
         if (n > MOST_LADDERS) throw new Error(`no way from the ${partOf(w.at)} to the ${partOf(to)}`);
     },
     acts: {
-        'to-heal': w => void (w.at = [3185, 3440, 0]),
         kit: (w, p) => {
             const { withdraw } = p as { withdraw: { item?: string; upTo?: boolean }[] };
             const has = (i?: string) =>

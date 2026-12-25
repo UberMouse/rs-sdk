@@ -52,6 +52,8 @@ export default defineTask({
     memory: kebabMemory,
     // The task answers the seller's pages itself.
     allow: ['dialog'],
+    // Food is what it is after: hurt with none, it goes on to the seller instead of resting on the way.
+    keepGoingWithoutFood: () => true,
 
     preflight(ctx) {
         if (countItems(ctx.state(), COINS) === 0) return 'no coins for a kebab';

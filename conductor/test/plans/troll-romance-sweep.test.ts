@@ -157,7 +157,6 @@ const trollRomance: PaperQuest<Bits> = {
         if (here !== there) throw new Error(`no way from ${here} to ${there}`);
     },
     acts: {
-        'to-heal': w => void (w.at = [3185, 3440, 0]),
         ...Object.fromEntries(
             ['fetch-sled', 'fetch-wax', 'fetch-flower'].map(n => [n, bankBy<Bits>(() => [])] as const),
         ),

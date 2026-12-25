@@ -27,6 +27,7 @@ import {
     routeFailuresPath,
     sharedCode,
 } from '../route-failures';
+import { wakeAtStart } from '../plan/wake';
 import { repeatRefusal, type RouteLegRow, type RouteResult, startRefusal } from '../route-result';
 import { type LegRun, runRoute } from '../route-run';
 import { routeReadsBank } from '../route-start';
@@ -102,7 +103,9 @@ export async function playRoute(job: RouteJob): Promise<void> {
         r.result = repeated;
         return;
     }
-    const known = await knownBank(job, first);
+    await wakeAtStart(wakeHost(job));
+    if (stopping()) return;
+    const known = await knownBank(job, readPinned(sdk) ?? first);
     if ('status' in known) {
         r.result = known;
         return;
@@ -232,6 +235,20 @@ function repeatedFailure(
 type Bank = ReadonlyMap<string, number> | null;
 
 /** The bank at the route's start: a new account's, the last process's, or opened where a pending leg reads it; else the route's end. */
+/** What the cure of a bot that woke hurt plays through (lib/plan/wake.ts). */
+const wakeHost = ({ session, sdk }: RouteJob) => ({
+    state: () => readPinned(sdk),
+    bank: session.keptBank,
+    stopping: session.stopping,
+    play: async (task: { name: string }, params: unknown, observe: (s: BotWorldState) => void) => {
+        await beginRun(session, sdk);
+        const stops = session.args.stops.filter(c => c.kind === 'ticks');
+        const result = await playTask(session, sdk, await loadTask(task.name), { params, stops, observe });
+        session.journalLeg('woke hurt', result);
+        return result;
+    },
+});
+
 async function knownBank(job: RouteJob, first: BotWorldState): Promise<{ bank: Bank; unread?: string } | RouteResult> {
     const { session, sdk, route: r } = job;
     const { args, bot, keptBank, print } = session;

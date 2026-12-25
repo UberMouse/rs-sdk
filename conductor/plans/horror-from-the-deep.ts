@@ -7,7 +7,7 @@ import { prayersNow } from '@conductor/lib/attack-prayers';
 import { exact, toWear } from '@conductor/lib/intents';
 import type { PlanView } from '@conductor/lib/plan';
 import { COMBAT_SPELLS } from '@conductor/lib/spells';
-import { fishLeft, healsAfterDeath, toHeal } from '@conductor/plans/lib/after-death';
+import { fishLeft, healsAfterDeath } from '@conductor/plans/lib/after-death';
 import { few } from '@conductor/plans/lib/few';
 import { topUp } from '@conductor/plans/lib/phases';
 import { free, prayerPoints } from '@conductor/plans/lib/quest-facts';
@@ -32,7 +32,6 @@ import {
     posX,
     posZ,
     questSteps,
-    raw,
     readJournal,
     stage,
     stairs,
@@ -295,7 +294,6 @@ export default questSteps(ID, {
             WALL.map(w => placed(w)(v)),
         ].join(' '),
     steps: [
-        raw(toHeal),
         // ---- the fights, by who is there and not by the stage: a restart in one opens no journal ----
         stage(
             cave,

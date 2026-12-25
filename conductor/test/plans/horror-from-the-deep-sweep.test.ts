@@ -257,7 +257,6 @@ const quest: PaperQuest<Bits> = {
         if (here === there && here === 'inside' && (w.at[2] ?? 0) !== (to[2] ?? 0)) throw new Error('on another floor');
     },
     acts: {
-        'to-heal': w => void (w.at = [3185, 3440, 0]),
         kit: (w, p) => {
             const { withdraw } = p as { withdraw: { item: string }[] };
             const known = withdraw.filter(

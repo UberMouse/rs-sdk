@@ -98,7 +98,6 @@ const quest: PaperQuest<Bits> = {
         if (penned(to) && !penned(w.at)) throw new Error('the gate is no way for the walker');
     },
     acts: {
-        'to-heal': w => void (w.at = [2655, 3283, 0]),
         kit: (w, p) => {
             const { withdraw } = p as { withdraw: { item: string }[] };
             fromBank(w, { ...p, withdraw: withdraw.filter(x => x.item === 'Coins') });

@@ -172,7 +172,6 @@ const grandTree: PaperQuest<Bits> = {
         ...Object.fromEntries(phases.filter(n => /^root-\d/.test(n)).map(n => [n, root])),
         ...Object.fromEntries(phases.filter(n => n.endsWith('-door')).map(n => [n, to([2465, 3493, 0])])),
         ...Object.fromEntries(phases.filter(n => n.startsWith('gear-bank')).map(n => [n, fromBank])),
-        'to-heal': to([3185, 3440]),
         'start-bank': fromBank,
         'banked-pieces': fromBank,
         'roots-bare': to([2465, 3493, 0]),
