@@ -13,7 +13,8 @@
 # printed nothing at half of a run's compactions). So look in `cwd` and its parents up to its
 # git worktree root, and when that finds nothing, or a run another session owns, look in every
 # worktree of the repo for the run whose `sessionId` is this session. CLAUDE_PROJECT_DIR is the
-# MAIN checkout, so it cannot be used to find state. No state file (or no/garbled payload) ->
+# MAIN checkout, so its state is no sign of whose run it is; it serves only as the place to search from
+# by session id when `cwd` is gone (a removed worktree). No state file (or no/garbled payload) ->
 # print nothing, exit 0: a SessionStart hook must never get in the way of a session that keeps
 # no state.
 #
@@ -35,7 +36,12 @@ hook_input=$(cat)
 cwd=$(jq -r '.cwd // ""' <<<"$hook_input" 2>/dev/null) || exit 0
 agent_id=$(jq -r '.agent_id // "" | strings' <<<"$hook_input" 2>/dev/null)
 [[ -z "$agent_id" ]] || exit 0
-[[ -n "$cwd" && -d "$cwd" ]] || exit 0
+gone=""
+if ! [[ -n "$cwd" && -d "$cwd" ]]; then
+  gone="${cwd:-unknown}"
+  cwd="${CLAUDE_PROJECT_DIR:-}"
+  [[ -n "$cwd" && -d "$cwd" ]] || exit 0
+fi
 # Physical paths on both sides of the walk-up: git prints the worktree root resolved, and a cwd
 # spelled through a symlink would never meet it and walk on into the main checkout's state.
 cwd=$(cd "$cwd" 2>/dev/null && pwd -P) || exit 0
@@ -52,7 +58,7 @@ owner_of() {
 state=""
 top=$(git -C "$cwd" rev-parse --show-toplevel 2>/dev/null) && top=$(cd "$top" && pwd -P) || top="$cwd"
 dir="$cwd"
-while :; do
+while [[ -z "$gone" ]]; do
   if [[ -f "$dir/.durable-state/state.json" ]]; then
     state="$dir/.durable-state/state.json"
     break
@@ -78,7 +84,8 @@ if [[ -n "$session_id" ]] && { [[ -z "$state" ]] || [[ "$(owner_of "$state")" !=
       found_elsewhere=1
       break
     fi
-  done < <(git -C "$cwd" worktree list --porcelain 2>/dev/null | sed -n 's/^worktree //p')
+  done < <([[ -z "$gone" ]] || printf '%s\n' "$cwd"
+    git -C "$cwd" worktree list --porcelain 2>/dev/null | sed -n 's/^worktree //p')
 fi
 [[ -n "$state" ]] || exit 0
 root=$(dirname "$(dirname "$state")")
@@ -115,7 +122,9 @@ fi
 
 out=$(printf 'You are running the %s skill. Before any other tool call: follow .claude/skills/%s/SKILL.md §Resuming (Read it unless its full text is attached above) and every file it names for your phase, then read the state file %s with jq: every key but `notes` and finished `tasks`, then the newest 30 notes.' \
   "$skill" "$skill" "$state")
-if [[ -n "$found_elsewhere" ]]; then
+if [[ -n "$gone" ]]; then
+  out+=$'\n'"The shell's directory (${gone:0:300}) no longer exists; your run's state was found by this session's id. Work from $root, and keep the shell there."
+elif [[ -n "$found_elsewhere" ]]; then
   out+=$'\n'"Your run's state is not under the shell's directory ($cwd): it was found by this session's id. Work from $root, and keep the shell there (use a subshell for a cd elsewhere)."
 fi
 if [[ -z "$owner" ]]; then
@@ -125,7 +134,8 @@ fi
 # The summary is a convenience; the pointer above is the load-bearing part. Only fields that are
 # present are printed, and a field of an unexpected shape costs that field, never the summary.
 # Shapes seen in real runs: `openGate` as an object or a list; `inFlight` entries as {kind, id,
-# what} (the schema) or {agent|agentId, task|note, ...}.
+# what} (the schema) or {agent|agentId, task|note, ...}. An entry without one of these is printed as
+# the JSON it is, and a map of names to objects is a list of its names.
 if ! jq -e 'type == "object"' "$state" >/dev/null 2>&1; then
   printf '%s\n\nstate.json did not parse — Read it directly before continuing.\n' "$out"
   exit 0
@@ -143,7 +153,10 @@ summary=$(jq -r --arg gate_advice "$gate_advice" --arg state "$state" --argjson 
   def cut($n): str | if length > $n then .[0:$n] + "…" else . end;
   def bytes: map(utf8bytelength + 1) | add // 0;
   # Empty markers (null, false, "", "none") are no entry; anything else is one or a list of them.
-  def list: (if type == "array" then . else [.] end) | map(select(. != null and . != false and . != "" and . != "none"));
+  def named: ["kind","agent","type","id","agentId","taskId","what","task","note","description","doc"];
+  def list: (if type == "array" then .
+             elif type == "object" and all(.[]; type == "object") and (keys - named == keys) then to_entries | map({(.key): .value})
+             else [.] end) | map(select(. != null and . != false and . != "" and . != "none"));
   def field($name; f): try f catch "  (\($name) has an unexpected shape: Read state.json for it)";
   # The lines of a list within $room bytes: entries as long as they can all be, the shortest form
   # when there are many, and a count of those that still do not fit.
@@ -155,12 +168,13 @@ summary=$(jq -r --arg gate_advice "$gate_advice" --arg state "$state" --argjson 
           else .kept += [$l] | .used += ($l | utf8bytelength) + 1 end) | .kept
          | . + ["    (\(($all | length) - length) more: read them in state.json)"]));
   def gate_line: .entry as $g | .n as $n |
-    if ($g | type) == "object" then
-      "  OPEN GATE: \($g.kind // "?" | cut($n)) on \($g.doc // "?" | cut($n))" + (if $g.taskId then " (task \($g.taskId | cut(40)))" else "" end)
-    else "  OPEN GATE: \($g | cut($n))" end;
+    if ($g | type) == "object" and $g.kind != null and $g.doc != null then
+      "  OPEN GATE: \($g.kind | cut($n)) on \($g.doc | cut($n))" + (if $g.taskId then " (task \($g.taskId | cut(40)))" else "" end)
+    else "  OPEN GATE: \($g | cut($n + 40))" end;
   def flight_line: .entry as $f | .n as $n |
-    if ($f | type) == "object" then
-      "    - \($f.kind // $f.agent // $f.type // "?" | cut(40)) \($f.id // $f.agentId // $f.taskId // "?" | cut(60)): \($f.what // $f.task // $f.note // $f.description // "" | cut($n))"
+    (if ($f | type) == "object" then
+       [$f.kind // $f.agent // $f.type, $f.id // $f.agentId // $f.taskId, $f.what // $f.task // $f.note // $f.description] else [null] end) as $shape |
+    if all($shape[]; . != null) then "    - \($shape[0] | cut(40)) \($shape[1] | cut(60)): \($shape[2] | cut($n))"
     else "    - \($f | cut($n + 40))" end;
 
   ["Durable state (from state.json; entries ending in … are cut, the whole text is there):",

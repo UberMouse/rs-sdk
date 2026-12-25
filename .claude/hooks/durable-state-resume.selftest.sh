@@ -118,6 +118,28 @@ row "foreign run still refused when none is ours" "$R" s3 compact 'not yours to 
 jq '.phase = "done"' "$WORK/wt/.durable-state/state.json" > "$WORK/wt/s.tmp" && mv "$WORK/wt/s.tmp" "$WORK/wt/.durable-state/state.json"
 row "a done run elsewhere is not resumed" "$R" s1 compact 'not yours to resume'
 
+# The session's own directory is gone (a removed worktree): found by id from CLAUDE_PROJECT_DIR, and
+# another session's run, or one without an owner, is not offered.
+jq '.phase = "run"' "$WORK/wt/.durable-state/state.json" > "$WORK/s.tmp" && mv "$WORK/s.tmp" "$WORK/wt/.durable-state/state.json"
+export CLAUDE_PROJECT_DIR="$R"
+row "a removed cwd: own run found by id" "$WORK/removed" s1 compact 'goal: worktree run' 'not yours'
+row "a removed cwd is said" "$WORK/removed" s1 resume "directory \\($WORK/removed\\) no longer exists"
+row "a removed cwd: the main checkout's own run" "$WORK/removed" s2 compact 'goal: main checkout run'
+row "a removed cwd: another session's run is not offered" "$WORK/removed" s7 compact silent
+CLAUDE_PROJECT_DIR="$WORK/none" row "a removed cwd: no run there" "$WORK/removed" s1 compact silent
+CLAUDE_PROJECT_DIR="" row "a removed cwd and no project" "$WORK/removed" s1 compact silent
+unset CLAUDE_PROJECT_DIR
+
+# Entries of keys the schema does not have: their JSON, never `?`.
+K="$WORK/keys"
+mkdir -p "$K/.durable-state"
+jq -n '{skill:"durable-state", sessionId:"s1", phase:"run", inFlight:{runnerA:{pid:5}, runnerB:{pid:6}},
+  openGate:{name:"look at the plan", at:"noon"}}' > "$K/.durable-state/state.json"
+row "inFlight as a map: each name" "$K" s1 compact '    - \{"runnerB":\{"pid":6\}\}' '\?'
+row "a gate of unknown keys" "$K" s1 compact 'OPEN GATE: \{"name":"look at the plan"'
+jq '.inFlight = [{name:"fishing run", pid:7}, {kind:"agent", id:"a1", what:"x"}] | .openGate = null' "$K/.durable-state/state.json" > "$WORK/s.tmp" && mv "$WORK/s.tmp" "$K/.durable-state/state.json"
+row "an entry of unknown keys" "$K" s1 compact '    - \{"name":"fishing run","pid":7\}' '\?'
+
 # Notes go last and only the newest that fit: the harness shows a 2 KB preview of a big output.
 N="$WORK/notes"
 mkdir -p "$N/.durable-state"
@@ -172,7 +194,7 @@ limit "the same in three-byte characters" "$WORK/wide" /abs/gate2.ts "agent agen
 state_in many "$HUGE | .inFlight = [range(0;900) | {kind:\"agent\", id:\"agent-\\(.)\", what:\"w\"}] | .openGate = [range(0;400) | {kind:\"g\", doc:\"/abs/gate\\(.).ts\"}]"
 limit "more entries than fit are counted" "$WORK/many" /abs/gate0.ts "agent agent-0:" "more: read them in state.json" "Owed to the person"
 state_in odd "$HUGE | .inFlight = (\"x\" * 90000) | .openGate = {kind:(\"k\" * 90000)} | .phase = {a:(\"p\" * 90000)} | . + ([range(0;3000) | {key:\"key\\(.)\", value:1}] | from_entries)"
-limit "one endless entry, thousands of keys" "$WORK/odd" "OPEN GATE: kkk" "    - xxx" "Owed to the person"
+limit "one endless entry, thousands of keys" "$WORK/odd" "OPEN GATE: {\"kind\":\"kkk" "    - xxx" "Owed to the person"
 state_in empty '{skill:"durable-state", sessionId:"s1"}'
 limit "an almost empty state" "$WORK/empty" "phase: unknown"
 
