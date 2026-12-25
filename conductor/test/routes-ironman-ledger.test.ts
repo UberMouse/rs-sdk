@@ -601,7 +601,7 @@ describe('the Iron Man route ledger', () => {
     });
     test('no leg takes the coins a put-off one is counted on to have', () => {
         const dagger = at('buy-dragon-dagger');
-        const itsPrice = accountWith(30_300);
+        const itsPrice = accountWith(30_300, { Shortbow: 1, 'Iron arrow': 173 });
         expect(waiting(dagger, itsPrice)['mortton-temple']).toBe('Coins to spend');
         expect(waiting(dagger, accountWith(300_000))['mortton-temple']).toBeUndefined();
         expect(waiting(dagger, itsPrice)['ghast-ranged']).toBeUndefined();

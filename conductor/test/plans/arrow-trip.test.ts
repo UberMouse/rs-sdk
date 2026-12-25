@@ -1,7 +1,7 @@
 // The ghasts' bow hunt when no arrow comes back (other players about): the trip to Lowe's, played on a scripted world.
 import { describe, expect, test } from 'bun:test';
 import { MAX_SHOP_ACTION_QUANTITY } from '../../../sdk/action-quantity';
-import { type Fill, type Intent, isIntent, type ItemSpec, pattern, toFill } from '../../lib/intents';
+import { type Fill, type Intent, isIntent, type ItemSpec, pattern, toFill, toTake } from '../../lib/intents';
 import { planView } from '../../lib/plan/view';
 import { costAt } from '../../lib/shop-stock';
 import { bareLine } from '../../lib/shops';
@@ -9,7 +9,15 @@ import { levelForXp, MAX_XP, xpForLevel } from '../../lib/xp';
 import prayer, { canHunt } from '../../plans/ghast-prayer';
 import ranged from '../../plans/ghast-ranged';
 import { arrowCoins, arrowsToGo } from '../../plans/lib/arrow-trip';
-import { IRON_ARROW as IRON, MAGIC_SHORTBOW, MITHRIL_ARROW, STEEL_ARROW as STEEL } from '../../plans/lib/named';
+import {
+    IRON_ARROW as IRON,
+    MAGIC_SHORTBOW,
+    MITHRIL_ARROW,
+    STARTER_BOW,
+    STEEL_ARROW as STEEL,
+} from '../../plans/lib/named';
+import part5 from '../../routes/ironman-5-ranged-prayer';
+import part8 from '../../routes/ironman-8-slayer';
 import { world } from '../world';
 
 type Bag = Record<string, number>;
@@ -38,6 +46,8 @@ interface Sim {
     last: { phase: string; status: 'done' | 'failed' } | null;
     ran: string[];
     shot: number;
+    /** In hand. */
+    bow?: string;
 }
 /** On the hunt at Ranged 86 with 30 arrows, the last of them. */
 const dryAt86 = (over: Partial<Sim> = {}): Sim => ({
@@ -53,6 +63,7 @@ const dryAt86 = (over: Partial<Sim> = {}): Sim => ({
     last: null,
     ran: [],
     shot: 0,
+    bow: MAGIC_SHORTBOW,
     ...over,
 });
 
@@ -67,8 +78,11 @@ const view = (s: Sim, counted: string[] = []) => {
         .skill('Slayer', 1)
         .skill('Prayer', levelForXp(s.prayer), s.prayer)
         .skill('Ranged', levelForXp(s.xp), s.xp)
-        .equipment({ name: MAGIC_SHORTBOW, id: 861 });
-    for (const [name, count] of Object.entries(s.held)) w = w.inv(name, count, { id: 2000 });
+        .equipment(...(s.bow ? [{ name: s.bow, id: 861 }] : []));
+    // a bow without the option is an unstrung one
+    const wield = { options: [{ text: 'Wield', opIndex: 2 }] };
+    for (const [name, count] of Object.entries(s.held))
+        w = w.inv(name, count, { id: 2000, ...(/shortbow/i.test(name) && wield) });
     return planView(w.build(), {
         def: s.plan,
         summaries: new Map(s.plan.phases.map(p => [p.name, { runs: s.ran.filter(r => r === p.name).length }])),
@@ -93,8 +107,9 @@ function visit(s: Sim, keep: ItemSpec[], take: (Intent | Fill | { item: string; 
             add(s.bank, item, n);
             delete s.held[item];
         }
+    const best = (t: Intent) => [toTake(t, view(s))].flatMap(item => (item ? [{ item, count: 1 }] : []));
     for (const t of take)
-        for (const { item, count } of isIntent(t) ? [] : 'fill' in t ? toFill(t, view(s)) : [t]) {
+        for (const { item, count } of isIntent(t) ? best(t) : 'fill' in t ? toFill(t, view(s)) : [t]) {
             const n = Math.min(count - (s.held[item] ?? 0), s.bank[item] ?? 0);
             if (n <= 0) continue;
             add(s.bank, item, -n);
@@ -140,6 +155,7 @@ function run(s: Sim, name: string): boolean {
             return true;
         case 'lowe-iron':
         case 'lowe-steel':
+        case 'lowe-shortbow':
             return params.buy.every((line: Parameters<typeof buys>[1]) => buys(s, line));
         case 'hunt-bow': {
             // till the pile is gone: what comes back is shot again
@@ -374,5 +390,91 @@ describe('arrows when none come back', () => {
         // the Bone Yard's leg may count on it
         expect(canHunt(view(s))).toBe(true);
         expect(canHunt(view(dryAt86({ held: { ...KIT }, bank: { Tuna: 200 } })))).toBe(false);
+    });
+});
+
+/** Ranged 40, and a death in the quest before took the Shortbow, the only bow it can draw. */
+const bowLost = (over: Partial<Sim> = {}): Sim => {
+    const s = dryAt86({
+        at: LUMBRIDGE,
+        xp: xpForLevel(40),
+        held: { ...KIT },
+        bank: { Tuna: 900, Coins: 123_566, [MAGIC_SHORTBOW]: 1, [STEEL]: 600, [IRON]: 25 },
+        shelf: { ...FULL, [STARTER_BOW]: 4 },
+        back: 8,
+        ...over,
+    });
+    delete s.bow;
+    return s;
+};
+
+describe('the only bow lost below Ranged 50', () => {
+    test('one trip buys a Shortbow and Iron, Steel in the bank or not, and the hunt goes on to the Magic shortbow', () => {
+        for (const at of [LUMBRIDGE, SWAMP, CANIFIS]) {
+            const s = bowLost({ at });
+            const told = arrowCoins(view(s));
+            expect(play(s, { restart: true })).toBe('done');
+            expect(s.ran.slice(0, 3)).toEqual(['to-varrock', 'arrow-coins', 'lowe-shortbow']);
+            expect(count(s, 'lowe-shortbow')).toBe(1);
+            expect(s.ran.indexOf('hunt-bow')).toBeGreaterThan(0);
+            expect(123_566 - s.bank.Coins!).toBeLessThanOrEqual(told);
+        }
+        const bare = bowLost({ bank: { Tuna: 900, Coins: 5_000, [MAGIC_SHORTBOW]: 1 } });
+        for (const name of ['to-varrock', 'arrow-coins', 'lowe-shortbow', 'to-barrier']) {
+            expect(choose(bare)).toEqual({ name });
+            expect(run(bare, name)).toBe(true);
+        }
+        expect(bare.held).toMatchObject({ [STARTER_BOW]: 1, [IRON]: 150 });
+    });
+
+    test("the later legs' coins stay, and with too few the leg can be played again once there is a bow", () => {
+        const kept = bowLost({ keep: 120_000 });
+        play(kept);
+        expect((kept.bank.Coins ?? 0) + (kept.held.Coins ?? 0)).toBeGreaterThanOrEqual(120_000);
+        const poor = bowLost({ at: CANIFIS, keep: 123_500 });
+        expect(arrowCoins(view(poor))).toBe(0);
+        expect(play(poor)).toContain('or the coins for them at Lowe');
+        // the end the route's legs keep no failure of (Leg.wants)
+        expect(Object.entries(ranged.deadEnds!).find(([, holds]) => holds(view(poor)))?.[0]).toBe('no-bow');
+        for (const [legs, name] of [
+            [part5.legs, 'ghast-ranged'],
+            [part8.legs, 'ghast-prayer'],
+        ] as const)
+            expect(legs.find(l => l.name === name)!.wants).toContain('no-bow');
+    });
+
+    test('a shelf without the bow, or without Iron: what is there is bought, the rest is waited for, and it is done after', () => {
+        for (const [bows, iron] of [
+            [0, 1500],
+            [4, 0],
+            [0, 0],
+        ]) {
+            const s = bowLost({ shelf: { [STARTER_BOW]: bows!, [IRON]: iron! } });
+            // a purchase that fails at a counter: lib/restock.ts waits for it, and its refusal lapses
+            expect(play(s)).toBe('failed lowe-shortbow');
+            s.shelf = { ...FULL, [STARTER_BOW]: 4 };
+            s.last = null;
+            expect(play(s)).toBe('done');
+        }
+    });
+
+    test('a full pack with the coins in it is banked before the counter', () => {
+        const s = bowLost({ at: { x: 3233, z: 3424 } });
+        s.held = { ...KIT, Coins: 5_000, Tuna: 25 };
+        expect(choose(s)).toEqual({ name: 'arrow-coins' });
+        s.held = { ...KIT, Coins: 5_000, Tuna: 20 };
+        expect(choose(s)).toEqual({ name: 'lowe-shortbow' });
+    });
+
+    test('no trip while a bow it can draw is owned, held or banked', () => {
+        for (const over of [{ bow: STARTER_BOW }, { banked: 1 }]) {
+            const s = bowLost({ held: { ...KIT, [IRON]: 170 } });
+            if (over.bow) s.bow = over.bow;
+            else s.bank[STARTER_BOW] = 1;
+            expect(arrowCoins(view(s))).toBe(0);
+            expect(choose(s)).toEqual({ name: 'to-barrier' });
+        }
+        const better = bowLost({ xp: xpForLevel(50) });
+        expect(choose(better)).toEqual({ name: 'to-barrier' });
     });
 });
