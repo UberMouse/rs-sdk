@@ -52,6 +52,8 @@ export interface PhaseRun {
 }
 
 export interface RunPlanOptions {
+    /** DeathBook.owesCure: only then is a hurt bot cured before a phase (wake.ts). */
+    owesCure?(): boolean;
     botName: string;
     runId: string;
     /** The plan's own log, reported in the result. */

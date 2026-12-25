@@ -15,6 +15,7 @@ import { REPO_ROOT } from './env';
 import { FOODS } from './food';
 import { replaceFile } from './kept-file';
 import { errMessage } from './util';
+import { TARGET_FRACTION } from './vitals';
 
 export const deathsPath = (bot: string): string => join(REPO_ROOT, 'conductor/runs', bot, 'deaths.json');
 
@@ -34,6 +35,8 @@ export const ROUTE_DEATHS = 4;
 export const PLAYER_KILLS = 3;
 /** Played ticks a player's kill marks the bot for (^pvp_death_mark_duration): a death inside them is the bot's own mistake. */
 export const MARK_TICKS = 1000;
+/** The played ticks after a kill in which the bot still counts as not fit; after them an old kill asks for no cure. */
+export const FIT_TICKS = 1000;
 /** A step of the client's tick count longer than this is another client's, not time played. */
 const PLAYED_STEP = 50;
 
@@ -76,6 +79,8 @@ export interface Death {
     kill?: true;
     /** The killer's combat level, where he was seen. */
     foe?: number;
+    /** Played ticks a kill still asks for the cure (lib/plan/wake.ts); absent once the bot has been fit, or they ran out. */
+    unfit?: number;
 }
 
 /** The bot as last seen alive: what a death would be told by. */
@@ -118,6 +123,8 @@ export interface DeathBook {
     died(leg: string): boolean;
     /** Whether the last death since `playing` was a player's kill. */
     byPlayer(): boolean;
+    /** Whether the bot has not been fit since a player last killed it, FIT_TICKS not yet played. */
+    owesCure(): boolean;
     /** The player kills since somebody looked at them. */
     readonly kills: number;
     /** Played ticks still to run of the mark of a kill in `leg`: it is not tried again before. */
@@ -328,6 +335,7 @@ export function memoryDeaths(): DeathBook {
             return false;
         },
         byPlayer: () => false,
+        owesCure: () => false,
         kills: 0,
         resting: () => 0,
         heldByKills: () => null,
@@ -373,7 +381,13 @@ export function deathBook(
         death.kill = true;
         delete death.said;
         file.kills.push(death);
+        killedNow();
+    };
+    /** Killed by a player: the game marks the bot, and it wakes unfit. */
+    const killedNow = () => {
         file.mark = MARK_TICKS;
+        const kill = file.kills.at(-1);
+        if (kill) kill.unfit = FIT_TICKS;
     };
     /** Tells a kill from the bot's own death, once what it woke with is seen. A death inside the mark is its own. */
     const judge = (death: Death) => {
@@ -381,7 +395,7 @@ export function deathBook(
         const byPlayer = death.by === 'a player' || recent.some(wokeFromPlayer);
         if (file.mark === 0 && byPlayer) asKill(death);
         // killed by a player again: the game marks it anew
-        else if (death.by === 'a player') file.mark = MARK_TICKS;
+        else if (death.by === 'a player') killedNow();
     };
     const say = (death: Death) => {
         if (death.said) return;
@@ -473,6 +487,17 @@ export function deathBook(
             file.mark = Math.max(0, file.mark - step);
             if (file.mark === 0) write();
         }
+        const kill = file.kills.at(-1);
+        if (kill?.unfit) {
+            const p = s.player;
+            // under 10 Hitpoints of 10 the skills are not read yet
+            const fit = p.maxHp >= 10 && p.hp >= Math.ceil(p.maxHp * TARGET_FRACTION);
+            if (step > 0 && step <= PLAYED_STEP) kill.unfit = Math.max(0, kill.unfit - step);
+            if (fit || !kill.unfit) {
+                delete kill.unfit;
+                write();
+            }
+        }
         // a new client counts its respawns from 0
         if (respawns !== undefined && s.player.respawnCount > respawns) {
             settle();
@@ -529,6 +554,7 @@ export function deathBook(
             settle();
             return !!lastDeath?.kill;
         },
+        owesCure: () => !!file.kills.at(-1)?.unfit,
         get kills() {
             return killsSince(file);
         },

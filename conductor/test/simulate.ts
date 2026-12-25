@@ -125,6 +125,8 @@ export interface SimulatePlanOptions {
     unsafeEnd?: RunPlanOptions['unsafeEnd'];
     /** RunPlanOptions.waitsOut. */
     waitsOut?: true | 'again';
+    /** RunPlanOptions.owesCure. */
+    owesCure?: RunPlanOptions['owesCure'];
     maxIdlePhases?: number;
     maxNoProgressDones?: number;
     maxWaits?: number;
@@ -193,6 +195,7 @@ export async function simulatePlan(plan: PlanDef, opts: SimulatePlanOptions): Pr
             return opts.phaseRun ? opts.phaseRun(run, inputs) : run;
         },
         ...(opts.waitsOut && { waitsOut: opts.waitsOut }),
+        ...(opts.owesCure && { owesCure: opts.owesCure }),
         ...(opts.unsafeEnd && { unsafeEnd: opts.unsafeEnd }),
         ...(opts.maxIdlePhases !== undefined && { maxIdlePhases: opts.maxIdlePhases }),
         ...(opts.maxNoProgressDones !== undefined && { maxNoProgressDones: opts.maxNoProgressDones }),

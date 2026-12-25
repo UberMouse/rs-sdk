@@ -312,7 +312,8 @@ kills have been looked at, `touch conductor/runs/<bot>/kills-looked` opens the W
 code do not.
 
 It wakes in Lumbridge with 1 HP (the server's `death.rs2`); the run gets itself fit before anything else (lib/plan/wake.ts): the
-food it holds, else a bank's, else kebabs, else it waits where it stands.
+food it holds, else a bank's, else kebabs, else it waits where it stands. That is done for a kill on record and for nothing
+else, until the bot has been fit (85%) once or has played 1,000 ticks since the kill.
 
 ## What differs from our own server
 

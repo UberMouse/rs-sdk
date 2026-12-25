@@ -1,9 +1,12 @@
-// The cure of a bot that woke in Lumbridge from a player's kill (lib/plan/wake.ts): 1 Hitpoint, three items, no food.
+// The cure of a bot that woke in Lumbridge from a player's kill (lib/plan/wake.ts): 1 Hitpoint, three items, no food. That
+// a kill asks for it, and until when, is the death book's (player-kill.test.ts).
 import { poisonHit } from '../../lib/calm';
 import { GAME_MESSAGE_SYSTEM, poisonPin } from '../../lib/poison';
 import { describe, expect, test } from 'bun:test';
 import type { BotAction, BotWorldState } from '../../../sdk/types';
 import { definePlan, phase } from '../../lib/plan';
+import agility99 from '../../plans/agility-99';
+import boneYard from '../../plans/bone-yard-prayer';
 import { wokeFromPlayer } from '../../lib/deaths';
 import { wakeAtStart, wakeStep, woken, WAKE_PHASE } from '../../lib/plan/wake';
 import { wakeMemory } from '../../lib/plan/wake-memory';
@@ -49,12 +52,8 @@ const said = (text: string, tick: number) => ({ type: GAME_MESSAGE_SYSTEM, text,
 
 describe('who is taken up', () => {
     test('a bot that woke from a kill, at respawn, at Edgeville, and part way along a walk of the cure', () => {
-        for (const o of [{}, EDGEVILLE, { x: 3240, z: 3300 }, { x: 3268, z: 3205 }, { hp: 24 }, { maxHp: 11 }])
+        for (const o of [{}, EDGEVILLE, { x: 3240, z: 3300 }, { x: 3268, z: 3205 }, { hp: 49 }, { hp: 84 }])
             expect(woken(bot(o))).toBe(true);
-    });
-
-    test('a restart with four kept kinds and the coins it fetched', () => {
-        expect(woken(bot({ pack: { Knife: 1, Logs: 1, Rope: 1, Pot: 1, Coins: 20 } }))).toBe(true);
     });
 
     test('a kill takes the poison with it, whether the death was seen or only the record says it was poisoned', () => {
@@ -76,13 +75,9 @@ describe('who is taken up', () => {
     });
 
     test.each([
-        ['a new account', { maxHp: 10 }],
-        ['a normal death', { hp: 99 }],
-        ['half Hitpoints doing a quest near Lumbridge', { hp: 49 }],
-        ['a quarter', { hp: 25 }],
+        ['fit', { hp: 85 }],
         ['at Draynor', { x: 3092, z: 3243 }],
         ['at East Ardougne', { x: 2655, z: 3283 }],
-        ['loaded with more than a kill leaves', { pack: { Knife: 1, Logs: 1, Rope: 1, Bucket: 1, Pot: 1 } }],
     ] as [string, At][])('not %s', (_why, o) => {
         expect(woken(bot(o))).toBe(false);
         expect(wakeStep(bot(o), bankOf({ Shark: 40 }), new Map(), wakeMemory())).toBeNull();
@@ -90,6 +85,7 @@ describe('who is taken up', () => {
 
     test('not in a fight', () => {
         expect(woken(at().player({ inCombat: true }).npcBeside('Goblin', { attacking: true }).build())).toBe(false);
+        expect(woken(bot())).toBe(true);
     });
 
     test('a kill is told from a normal death by the one Hitpoint', () => {
@@ -135,8 +131,8 @@ describe('the next step', () => {
         expect(step({}, null, memo)?.key).toBe('wait');
         memo.failed.add('wait');
         expect(step({}, null, memo)).toBeNull();
-        // given up: the plan has the bot until it is over the line again
-        expect(step({}, null, memo)).toBeNull();
+        // given up: the plan has the bot, at any Hitpoints
+        expect(step({ hp: 60 }, null, memo)).toBeNull();
     });
 
     test('a full pack is emptied but for the coins', () => {
@@ -174,6 +170,7 @@ describe('the next step', () => {
         step({}, {}, memo);
         expect(step({ hp: 49 }, {}, memo)?.key).toBe('wait');
         expect(step({ hp: 50 }, {}, memo)).toBeNull();
+        expect(memo.givenUp).toBe(true);
     });
 });
 
@@ -204,6 +201,7 @@ const played = async (
     };
     const sim = await simulatePlan(junglePotion, {
         ...(known && { bank: known }),
+        owesCure: () => true,
         timeline: [w.build()],
         react: walking(orConsume((a, s) => (a.type === 'useInventoryItem' ? heals(a, s) : edible(a, s)))),
         stops: [{ kind: 'ticks', ticks: 700 }],
@@ -246,17 +244,41 @@ describe('in a plan', () => {
     test('with no food and no coins it waits, past the no-gain time, and then plays', async () => {
         const states = resting(3700, 70);
         states[0] = at({ combat: 30 }).build();
-        const sim = await simulatePlan(plan, { timeline: states, stops: [{ kind: 'ticks', ticks: 3600 }] });
+        const sim = await simulatePlan(plan, {
+            owesCure: () => true,
+            timeline: states,
+            stops: [{ kind: 'ticks', ticks: 3600 }],
+        });
         expect(sim.result).toMatchObject({ status: 'done', reason: 'plan until met' });
         expect(sim.runs.map(r => r.phase)).toEqual([WAKE_PHASE, 'after']);
         expect(sim.driver.state().player!.hp).toBeGreaterThanOrEqual(49);
+    });
+
+    // hurt and stripped is not enough: without a kill on record the plan has the bot, as it did before there was a cure
+    test.each([
+        ['agility-99', agility99],
+        ['bone-yard-prayer', boneYard],
+    ])('%s at Edgeville at 1 HP: cured only where a kill asks for it', async (_, def) => {
+        const cures = async (owesCure?: () => boolean) => {
+            const sim = await simulatePlan(def, {
+                ...(owesCure && { owesCure }),
+                timeline: [at(EDGEVILLE).build()],
+                stops: [{ kind: 'ticks', ticks: 20 }],
+            });
+            return sim.runs.some(r => r.phase === WAKE_PHASE);
+        };
+        expect([await cures(), await cures(() => false), await cures(() => true)]).toEqual([false, false, true]);
     });
 
     test('a second death on the way ends the plan as a death', async () => {
         const start = at().build();
         const died = at({ hp: 1 }).build();
         const states = [start, start, start, { ...died, player: { ...died.player!, respawnCount: 1 } }];
-        const sim = await simulatePlan(plan, { timeline: states, stops: [{ kind: 'ticks', ticks: 300 }] });
+        const sim = await simulatePlan(plan, {
+            owesCure: () => true,
+            timeline: states,
+            stops: [{ kind: 'ticks', ticks: 300 }],
+        });
         expect(sim.result).toMatchObject({ status: 'failed', code: 'died' });
     });
 });
@@ -272,6 +294,7 @@ test('the route’s bank open cures a woken bot first', async () => {
         stops: [],
         cure: () =>
             wakeAtStart({
+                owes: () => true,
                 state: () => state,
                 bank: null,
                 stopping: () => false,

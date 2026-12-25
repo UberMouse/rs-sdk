@@ -9,6 +9,7 @@ import { loadTask } from '../catalog';
 import { routeClientRefusal, routeGatewayRefusal } from '../client-settings';
 import {
     type Death,
+    type DeathBook,
     deathBook,
     deathsPath,
     killsOnFile,
@@ -70,6 +71,8 @@ export interface RouteJob {
     route: RouteRun;
     rate: TickRateSource;
     takeBeforeSave: TakeBeforeSave;
+    /** Set by playRoute where the route follows its deaths (`--go-on`). */
+    deaths?: DeathBook;
 }
 
 /** Runs the route's legs; `route.result` is what it came to, unless a signal ends it first. */
@@ -110,6 +113,7 @@ export async function playRoute(job: RouteJob): Promise<void> {
             warn,
             onDeath: death => print(death.kill ? killLine(job, death) : `DEATH ${JSON.stringify(death)}`),
         });
+    job.deaths = deaths || undefined;
     // a leg refused repeat-failure is refused before the bank open too: nothing runs (the route's end still sees to the bot)
     const repeated = !args.retry && !args.goOn && repeatedFailure(session, r.def, first, failures, fingerprintOf);
     if (repeated) {
@@ -283,20 +287,24 @@ export function killLine({ session, sdk, route: r }: RouteJob, death: Death): st
 const bankNow = (session: RunSession) => session.seenBank?.() ?? session.keptBank;
 
 /** What the cure of a bot that woke hurt plays through (lib/plan/wake.ts). */
-export const wakeHost = ({ session, sdk }: RouteJob, journal = 'woke hurt') => ({
-    state: () => readPinned(sdk),
-    bank: bankNow(session),
-    // the route opens no plan here, so nothing else says what a quest still wants of the food (Tenzing's Trout)
-    reserve: (s: BotWorldState) => new Map([['Trout', reservedFood(routeView(s, bankNow(session)), 'Trout')]]),
-    stopping: session.stopping,
-    play: async (task: { name: string }, params: unknown, observe: (s: BotWorldState) => void) => {
-        await beginRun(session, sdk);
-        const stops = session.args.stops.filter(c => c.kind === 'ticks');
-        const result = await playTask(session, sdk, await loadTask(task.name), { params, stops, observe });
-        session.journalLeg(journal, result);
-        return result;
-    },
-});
+export const wakeHost = (job: RouteJob, journal = 'woke hurt') => {
+    const { session, sdk } = job;
+    return {
+        owes: () => !!job.deaths?.owesCure(),
+        state: () => readPinned(sdk),
+        bank: bankNow(session),
+        // the route opens no plan here, so nothing else says what a quest still wants of the food (Tenzing's Trout)
+        reserve: (s: BotWorldState) => new Map([['Trout', reservedFood(routeView(s, bankNow(session)), 'Trout')]]),
+        stopping: session.stopping,
+        play: async (task: { name: string }, params: unknown, observe: (s: BotWorldState) => void) => {
+            await beginRun(session, sdk);
+            const stops = session.args.stops.filter(c => c.kind === 'ticks');
+            const result = await playTask(session, sdk, await loadTask(task.name), { params, stops, observe });
+            session.journalLeg(journal, result);
+            return result;
+        },
+    };
+};
 
 async function knownBank(job: RouteJob, first: BotWorldState): Promise<{ bank: Bank; unread?: string } | RouteResult> {
     const { session, sdk, route: r } = job;
@@ -319,7 +327,8 @@ const beginRun = (session: RunSession, sdk: BotSDK) =>
     );
 
 /** Plays a leg, or a prep, as a plan run of its own. */
-function legPlayer({ session, epilogues, sdk, route: r, rate }: RouteJob): (lr: LegRun) => Promise<PlanResult> {
+function legPlayer(job: RouteJob): (lr: LegRun) => Promise<PlanResult> {
+    const { session, epilogues, sdk, route: r, rate } = job;
     const { args, stopping } = session;
     const underAttack = () => {
         const s = readPinned(sdk);
@@ -341,6 +350,7 @@ function legPlayer({ session, epilogues, sdk, route: r, rate }: RouteJob): (lr: 
                 purse: lr.purse,
                 ...(lr.handover && { handover: lr.handover }),
                 ...(lr.waitsOut && { waitsOut: lr.waitsOut }),
+                owesCure: () => !!job.deaths?.owesCure(),
                 ...(loaded && { file: loaded.path }),
                 stops: lr.stops,
                 handles,

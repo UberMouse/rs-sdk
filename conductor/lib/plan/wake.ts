@@ -1,8 +1,8 @@
 // The way back for a bot that woke in Lumbridge from a player's kill: 1 Hitpoint and three items (death.rs2). Left to a
 // plan it can walk out like that, past Draynor's jail guard, on a fetch the low-HP guard stands down for, or find no phase
-// that applies. Read from the state alone, so a restart in the middle goes on: the food it holds, else a bank's, else
-// kebabs, else waiting where it stands. The plan runner calls it before a phase is chosen (`wakeUp`), the route before it
-// opens the bank (`wakeAtStart`).
+// that applies. Only for a kill the death book has and has not seen the bot fit since (DeathBook.owesCure), so a restart
+// in the middle goes on: the food it holds, else a bank's, else kebabs, else waiting where it stands. The plan runner
+// calls it before a phase is chosen (`wakeUp`), the route before it opens the bank (`wakeAtStart`).
 import type { BotWorldState } from '../../../sdk/types';
 import { bankBeside } from '../../actions/bank';
 import { COINS, kebabRoom } from '../../actions/kebab';
@@ -31,12 +31,6 @@ import { type WakeMemory, wakeMemory } from './wake-memory';
 
 /** The name its runs have in the plan's log; no summary. */
 export const WAKE_PHASE = 'wake';
-/** Under this share of its Hitpoints a bot on the cure's ground is taken for one that woke hurt. */
-const WOKEN_FRACTION = 0.25;
-/** A new account's Hitpoints: it is never taken for one, as no player can reach it where it plays. */
-const NEW_ACCOUNT_HP = 10;
-/** Kinds of item a player's kill leaves: the three worth most, four with Protect Item. */
-const KEPT_KINDS = 4;
 /** The highest combat level a Dark wizard (level 20) on the walk to Varrock West still attacks. */
 const WALK_COMBAT = 40;
 /** Al Kharid's toll gate. */
@@ -94,18 +88,15 @@ function onCureGround({ worldX: x, worldZ: z, level }: NonNullable<BotWorldState
  */
 const poisoned = (s: BotWorldState): boolean => poisonHit(s) > 0 && !poisonOnlyBelieved(s);
 
-/** Whether the bot is one the cure takes up: hurt, stripped, unmolested, on the cure's ground. */
+/** Whether the cure may begin for a bot that owes one: hurt, unmolested, on the cure's ground. */
 export function woken(s: BotWorldState): boolean {
     const p = s.player;
     return (
         !!p &&
-        p.maxHp > NEW_ACCOUNT_HP &&
         p.hp > 0 &&
-        p.hp < p.maxHp * WOKEN_FRACTION &&
+        p.hp < Math.ceil(p.maxHp * TARGET_FRACTION) &&
         !embattled(s) &&
         !poisoned(s) &&
-        // the coins it fetched for the toll are not what the kill left: a restart takes it up again with them
-        new Set(s.inventory.flatMap(i => (COINS.test(i.name) ? [] : [i.name]))).size <= KEPT_KINDS &&
         onCureGround(p)
     );
 }
@@ -127,9 +118,7 @@ function over(memo: WakeMemory, givenUp: boolean): null {
  */
 export function wakeStep(s: BotWorldState, bank: Counts | null, reserve: Counts, memo: WakeMemory): WakeStep | null {
     const p = s.player;
-    if (!p) return null;
-    if (memo.givenUp && p.hp >= p.maxHp * WOKEN_FRACTION) memo.givenUp = false;
-    if (memo.givenUp) return null;
+    if (!p || memo.givenUp) return null;
     if (!memo.curing && !woken(s)) return null;
     // a fight is the guards', and poison is not what a kill leaves
     if (embattled(s) || poisoned(s)) return over(memo, false);
@@ -190,9 +179,9 @@ export function wakeStep(s: BotWorldState, bank: Counts | null, reserve: Counts,
     if (p.hp < p.maxHp * LOW_HP_FRACTION) {
         const rest = step('wait', waitTask, { ticks: 1 });
         if (rest) return rest;
-        return over(memo, true);
     }
-    return over(memo, false);
+    // given up also over that line: a failed step taken again each time would never end
+    return over(memo, true);
 }
 
 const mark = (s: BotWorldState) =>
@@ -210,9 +199,9 @@ export async function wakeUp(
     stopOf: (helper: Phase) => { now: () => number; planStop(s: BotWorldState): string | null },
 ): Promise<boolean> {
     const s = stateOrNull(run);
-    if (!s?.player || run.holdsDialog || diedSince(s, run.first.tick)) return false;
-    // a healthy bot costs a look and no more: the plan's needs are not even asked
-    if (!run.wake.curing && !run.wake.givenUp && !woken(s)) return false;
+    if (!s?.player || run.holdsDialog || diedSince(s, run.first.tick) || !run.opts.owesCure?.()) return false;
+    // nothing to begin costs a look and no more: the plan's needs are not even asked
+    if (run.wake.givenUp || (!run.wake.curing && !woken(s))) return false;
     const bank = bankRecord(run) ? run.bankSeen.counts() : null;
     const reserve = larderOf(run, s, bodyOf(s, bank)).reserve;
     const curing = run.wake.curing;
@@ -272,6 +261,8 @@ export async function restBeside(host: WakeHost, ticks: number): Promise<boolean
 
 /** The whole cure outside a plan, before the route opens its bank at a start. */
 export async function wakeAtStart(host: {
+    /** DeathBook.owesCure: without it nothing is done. */
+    owes(): boolean;
     state(): BotWorldState | null;
     /** The bank as the route already knows it, if it does. */
     bank: Counts | null;
@@ -287,7 +278,7 @@ export async function wakeAtStart(host: {
         seen.observe(s);
         bank = seen.counts() ?? bank;
     };
-    while (!host.stopping()) {
+    while (!host.stopping() && host.owes()) {
         const s = host.state();
         const step = s && wakeStep(s, bank, host.reserve?.(s) ?? new Map(), memo);
         if (!step) return;

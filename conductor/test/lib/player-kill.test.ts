@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { BotWorldState, CombatEvent } from '../../../sdk/types';
 import { deathsWaitLine, PLAYER_KILL } from '../../lib/barred';
-import { killLine, wakeHost } from '../../lib/live-run/route';
+import { killLine, type RouteJob, wakeHost } from '../../lib/live-run/route';
 import { restBeside, wakeStep } from '../../lib/plan/wake';
 import { wakeMemory } from '../../lib/plan/wake-memory';
 import type { TaskResult } from '../../lib/task';
@@ -74,10 +74,10 @@ function follow(code = 'c1') {
         listen?.(state);
         return state;
     };
-    const live = (ticks: number) => {
+    const live = (ticks: number, hp = 99) => {
         for (let i = 0; i < ticks; i += 10) {
             tick += Math.min(10, ticks - i);
-            show(OUT.player({ at: { x: 3000, z: 3000 }, hp: 99, maxHp: 99 }));
+            show(OUT.player({ at: { x: 3000, z: 3000 }, hp, maxHp: 99 }));
         }
     };
     /** The bot is hit where it stands and wakes in Lumbridge, `by` a player or an NPC. */
@@ -345,6 +345,68 @@ describe('a --go-on route', () => {
     });
 });
 
+describe('the cure a kill asks for', () => {
+    test('asked for until the bot has been fit once; hurt again later asks for none', () => {
+        const { book, killed, live } = follow();
+        expect(book.owesCure()).toBe(false);
+        killed('agility');
+        live(50, 84);
+        expect(book.owesCure()).toBe(true);
+        live(10, 85);
+        expect(book.owesCure()).toBe(false);
+        live(50, 1);
+        expect(book.owesCure()).toBe(false);
+    });
+
+    test('a normal death asks for none', () => {
+        const { book, killed, live } = follow();
+        killed('slayer', 'npc');
+        live(10, 1);
+        expect(book.owesCure()).toBe(false);
+    });
+
+    test('a restart goes on with it, and the time played before counts to its end', () => {
+        const first = follow();
+        first.killed('agility');
+        first.live(600, 1);
+        const next = follow();
+        expect(next.book.owesCure()).toBe(true);
+        next.live(380, 1);
+        expect(next.book.owesCure()).toBe(true);
+        next.live(30, 1);
+        expect(next.book.owesCure()).toBe(false);
+        expect(follow().book.owesCure()).toBe(false);
+    });
+
+    test.each(['before it was fit', 'after'])('killed again inside the mark %s: from the new one', when => {
+        const { book, killed, live } = follow();
+        killed('agility');
+        live(800, 1);
+        if (when === 'after') live(10);
+        killed('agility');
+        live(800, 1);
+        expect([book.kills, book.owesCure()]).toEqual([1, true]);
+    });
+
+    test('a kill kept by older code asks for none', () => {
+        const kill = { leg: 'agility', tile: null, by: 'a player', lost: [], kill: true, said: true };
+        writeFileSync(path, JSON.stringify({ code: 'c1', deaths: [], looked: 0, lost: [], kills: [kill], mark: 500 }));
+        const { book, live } = follow();
+        live(10, 1);
+        expect([book.kills, book.owesCure()]).toEqual([1, false]);
+    });
+
+    test('the route’s cure asks the book', () => {
+        const { book, killed, state } = follow();
+        const job = killJob(state(), { bot: 'x', keptBank: null }, [], new Map()) as RouteJob;
+        expect(wakeHost(job).owes()).toBe(false);
+        job.deaths = book;
+        expect(wakeHost(job).owes()).toBe(false);
+        killed('agility');
+        expect(wakeHost(job).owes()).toBe(true);
+    });
+});
+
 describe('resting out a mark', () => {
     const at = OUT.player({ at: RESPAWN, hp: 99, maxHp: 99 }).inv('Knife', 1, { id: 946 });
     async function rest(ends: (task: string, n: number) => { status?: string; attacked?: boolean }) {
@@ -352,6 +414,7 @@ describe('resting out a mark', () => {
         let state = at.build();
         const done = await restBeside(
             {
+                owes: () => false,
                 state: () => state,
                 bank: new Map(),
                 stopping: () => false,
