@@ -14,7 +14,7 @@ import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import { LoginError, OutdatedClientError } from './net/GameConnection.js';
-import { type LineFile, Logins, PROBE_AFTER_MS, Silence, takeUp } from './line.js';
+import { type LineFile, Logins, PROBE_AFTER_MS, Silence, takeUp, type Turn } from './line.js';
 import { startSession, type LiteSession, type SessionEnd } from './session.js';
 import { type ActionResult } from '#/bot/ActionExecutor.js';
 import { BotActionQueue, type QueuedBotAction } from '#/bot/ActionQueue.js';
@@ -43,8 +43,15 @@ const LOGOUT_TICKS = 25;
 export interface RunnerOptions {
     /** Take a broken line up again (line.ts) instead of ending. */
     relogin?: boolean;
+    turn?: Turn;
     /** Told what the line file is to say. */
     onLine?(line: LineFile): void;
+}
+
+/** The turn of `bot` on `server` by the module at `path` (conductor/lib/login-turn.ts `clientTurn`). */
+async function loadTurn(path: string, server: string, bot: string): Promise<Turn> {
+    const module = (await import(path)) as { clientTurn(server: string, bot: string): Turn };
+    return module.clientTurn(server, bot);
 }
 
 export class LiteGatewayRunner {
@@ -185,9 +192,11 @@ export class LiteGatewayRunner {
                     silentMs: () => this.listen(),
                     stopped: () => !this.mayTakeUp(),
                     refused: e => e instanceof LoginError,
-                    open: (beforeLogin, signal) =>
+                    turn: this.opts.turn,
+                    open: (beforeLogin, signal, beforeKnock) =>
                         old.again({
                             signal,
+                            beforeKnock,
                             beforeLogin: async () => {
                                 const go = await beforeLogin();
                                 if (go) this.away = true;
@@ -219,6 +228,11 @@ export class LiteGatewayRunner {
             this.takingUp = false;
             const code = (e as LoginError).code;
             console.error(`[lite-runner] login refused (${code}): ${(e as Error).message}`);
+            try {
+                this.opts.turn?.refused(code);
+            } catch (err) {
+                console.error('[lite-runner] The refusal is not on file for the other bots:', err);
+            }
             if (this.gone()) {
                 say(code);
                 this.end({ reason: 'error', error: e });
@@ -650,7 +664,7 @@ async function main(): Promise<void> {
         console.log('[lite-runner] in-process KBD op2 enabled');
     }
     // LITE_RELOGIN=1 (process env, else bot.env): a line that breaks is taken up again here, see line.ts.
-    const relogin = (process.env.LITE_RELOGIN || env.LITE_RELOGIN) === '1';
+    let relogin = (process.env.LITE_RELOGIN || env.LITE_RELOGIN) === '1';
     const lineFile = process.env.LITE_LINE_FILE;
     const onLine = (line: LineFile): void => {
         if (!lineFile) return;
@@ -660,7 +674,17 @@ async function main(): Promise<void> {
             console.error('[lite-runner] The line file is not written:', e);
         }
     };
-    const runner = new LiteGatewayRunner(session, gatewayUrl, fastKbdAttackEnabled, { relogin, onLine });
+    // LITE_LOGIN_TURN: the module that keeps count of the logins of all bots here. Without the one it names, no login of its own.
+    let turn: Turn | undefined;
+    if (relogin && process.env.LITE_LOGIN_TURN) {
+        try {
+            turn = await loadTurn(process.env.LITE_LOGIN_TURN, host, botName);
+        } catch (e) {
+            relogin = false;
+            console.error('[lite-runner] A broken line is left to the supervisor:', e);
+        }
+    }
+    const runner = new LiteGatewayRunner(session, gatewayUrl, fastKbdAttackEnabled, { relogin, turn, onLine });
     runner.connect();
 
     process.on('SIGINT', () => {

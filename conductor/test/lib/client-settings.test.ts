@@ -32,11 +32,6 @@ describe('the settings a client is started with', () => {
         expect(clientEnv(off, {})).toEqual(off);
         expect(clientEnv(off, ON)).toEqual(ON);
     });
-
-    test('a bot that waits for its turn to log in never does so by itself', () => {
-        expect(clientEnv({}, {}, true).LITE_RELOGIN).toBe('0');
-        expect(clientEnv({ LITE_RELOGIN: '1' }, {}, true).LITE_RELOGIN).toBe('0');
-    });
 });
 
 describe('what a run says of its client', () => {

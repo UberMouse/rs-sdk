@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, jest, test } from 'bun:test';
 
-import { AGAIN_MS, HELD_MS, type LineDeps, LOGIN_GAP_MS, Logins, MOST_LOGINS, READY_MS, SILENT_MS, Silence, takeUp, TRY_MS } from './line.js';
+import { AGAIN_MS, HELD_MS, type LineDeps, LOGIN_GAP_MS, Logins, MOST_LOGINS, READY_MS, SILENT_MS, Silence, takeUp, TRY_MS, type Turn } from './line.js';
 
 afterEach(() => void jest.useRealTimers());
 
@@ -19,7 +19,8 @@ function broken(over: Partial<LineDeps<string>> & { closed?: boolean; speaks?: n
         silentMs: () => (over.closed ? Infinity : now >= START + (over.speaks ?? Infinity) ? 0 : now - START),
         stopped: () => now > START + 400_000,
         refused: e => e === 'refused',
-        open: async go => {
+        open: async (go, _, knock) => {
+            if (!knock()) throw new Error('given up');
             seen.tries.push(now - START);
             if (!(await go())) throw new Error('given up');
             seen.logins.push(now - START);
@@ -49,7 +50,7 @@ describe('a line that fell silent', () => {
         const late = (speaks?: number) => {
             const b = broken({ speaks });
             const { open } = b.deps;
-            b.deps.open = (go, signal) => (b.at() < 8_000 ? Promise.reject(new Error('no answer')) : open(go, signal));
+            b.deps.open = (go, signal, knock) => (b.at() < 8_000 ? Promise.reject(new Error('no answer')) : open(go, signal, knock));
             return b;
         };
         const stays = late();
@@ -74,6 +75,33 @@ describe('a line that fell silent', () => {
     });
 });
 
+describe('the turn of all bots here', () => {
+    const turn = (over: Partial<Turn>): Turn => ({ mayKnock: () => true, mayLogIn: () => true, refused: () => {}, ...over });
+
+    test('a no leaves the login to the supervisor, before the server hears of it', async () => {
+        const knock = broken({ closed: true, turn: turn({ mayKnock: () => false }) });
+        expect(await knock.end()).toBe('leave');
+        expect(knock.seen.tries).toEqual([]);
+        const login = broken({ closed: true, turn: turn({ mayLogIn: () => false }) });
+        expect(await login.end()).toBe('leave');
+        expect(login.seen.tries).toHaveLength(1);
+        expect(login.seen.logins).toEqual([]);
+    });
+
+    test('the login goes on file before it is sent, and a byte on the old line then still keeps it back', async () => {
+        const order: string[] = [];
+        const b = broken({ closed: true, turn: turn({ mayLogIn: () => (order.push(`file ${b.seen.logins.length}`), true) }) });
+        expect(await b.end()).toBe('in');
+        expect(order).toEqual(['file 0']);
+        let heard = false;
+        const back = broken({ turn: turn({ mayLogIn: () => (heard = true) }) });
+        const { silentMs } = back.deps;
+        back.deps.silentMs = () => (heard ? 0 : silentMs());
+        expect(await back.end()).toBe('spoke');
+        expect(back.seen.logins).toEqual([]);
+    });
+});
+
 describe('a line that closed', () => {
     test('is taken up at once, and tried again shortly while there is none', async () => {
         const b = broken({ closed: true });
@@ -81,7 +109,7 @@ describe('a line that closed', () => {
         expect(b.seen.logins).toEqual([0]);
         const later = broken({ closed: true });
         const { open } = later.deps;
-        later.deps.open = (go, signal) => (later.at() < 10_000 ? Promise.reject(new Error('no line')) : open(go, signal));
+        later.deps.open = (go, signal, knock) => (later.at() < 10_000 ? Promise.reject(new Error('no line')) : open(go, signal, knock));
         expect(await later.end()).toBe('in');
         expect(later.seen.logins[0]).toBeLessThanOrEqual(10_000 + AGAIN_MS);
     });

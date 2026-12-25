@@ -6,7 +6,7 @@ import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, statS
 import { join } from 'node:path';
 import { clientEnv, pairsPrayers } from '../../lib/client-settings';
 import { loadBotEnv, REPO_ROOT, sleep } from '../../lib/env';
-import { isUberBot } from '../../lib/login-turn';
+import { isLocalServer } from '../../../sdk/runner';
 import { readCmdline } from '../../lib/run-logs';
 import { LoginRefused } from '../../lib/supervise';
 import { clockOfServer, whileTimePasses } from '../../local/clock/stack';
@@ -79,6 +79,12 @@ export function liteClientState(botName: string): 'running' | 'gone' | 'none' {
     if (!existsSync(pidFile)) return 'none';
     return isRunner(Number(readFileSync(pidFile, 'utf8').trim()), botName) ? 'running' : 'gone';
 }
+
+/**
+ * Whether the bots on `server` share its login limits (lib/login-turn.ts): any server elsewhere. RS_LOGIN_TURNS=1 makes them do so on one
+ * of ours too, to try it.
+ */
+export const sharesLogins = (server: string): boolean => !isLocalServer(server) || process.env.RS_LOGIN_TURNS === '1';
 
 /** What a lite client writes of its line to the game (`LineFile`, server/webclient/src/lite/line.ts). */
 interface ClientLine {
@@ -175,8 +181,9 @@ export async function startLiteClient(
     const proc = spawn(process.execPath, [...preload, 'src/lite/runner.ts', botName], {
         cwd: join(REPO_ROOT, 'server/webclient'),
         env: {
-            ...clientEnv(process.env, raw, isUberBot(botName)),
+            ...clientEnv(process.env, raw),
             LITE_LINE_FILE: lineFile,
+            ...(sharesLogins(server) && { LITE_LOGIN_TURN: join(REPO_ROOT, 'conductor/lib/login-turn.ts') }),
             ...(clock && { FAST_CLOCK: clock, CLOCK_ROLE: 'client' }),
         },
         stdio: ['ignore', fd, fd],

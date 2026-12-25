@@ -47,6 +47,16 @@ export interface LineFile {
     refused?: number;
 }
 
+/**
+ * What the bots of this computer keep on file together, so that no server's login limit is reached: conductor/lib/login-turn.ts, which
+ * the runner loads where LITE_LOGIN_TURN names it. A false leaves the login to the supervisor and its turn.
+ */
+export interface Turn {
+    mayKnock(): boolean;
+    mayLogIn(): boolean;
+    refused(code: number): void;
+}
+
 /** How long nothing has come, in time this process ran. Looked at every frame. */
 export class Silence {
     private received = -1;
@@ -96,11 +106,12 @@ export interface LineDeps<S> {
     /** How long the old line has been silent; Infinity once it is closed. */
     silentMs(): number;
     stopped(): boolean;
+    turn?: Turn;
     /**
-     * Connects, asks the server for a login, and sends it once `go` says so, or throws. Whatever it has open is closed when `signal`
+     * Connects, asks the server for a login if `knock` says so, and sends it once `go` does, or throws. Whatever it has open is closed when `signal`
      * aborts.
      */
-    open(go: () => Promise<boolean>, signal: AbortSignal): Promise<S>;
+    open(go: () => Promise<boolean>, signal: AbortSignal, knock: () => boolean): Promise<S>;
     /** A refusal of the server's: no new try mends it here. */
     refused(e: unknown): boolean;
 }
@@ -109,6 +120,8 @@ export interface LineDeps<S> {
 export async function takeUp<S>(d: LineDeps<S>, logins: Logins, brokeAt: number): Promise<S | 'spoke' | 'leave'> {
     const spoke = () => d.silentMs() < PROBE_AFTER_MS;
     let unanswered = 0;
+    let denied = false;
+    const knock = () => !(denied = d.turn?.mayKnock() === false);
     while (!d.stopped()) {
         if (spoke()) return 'spoke';
         if (d.now() - brokeAt > GIVE_UP_MS || logins.wait(brokeAt, d.now()) === null) return 'leave';
@@ -124,14 +137,18 @@ export async function takeUp<S>(d: LineDeps<S>, logins: Logins, brokeAt: number)
                 if (sure && logins.wait(brokeAt, d.now()) === 0) break;
                 await d.sleep(20);
             }
+            // on file before it leaves, and there it stays: one too many holds nobody up for long
+            denied = d.turn?.mayLogIn() === false;
+            if (denied || spoke()) return false;
             logins.sent(d.now());
             timer = setTimeout(() => abort.abort(), ANSWER_MS);
             return true;
         };
         try {
-            return await d.open(go, abort.signal);
+            return await d.open(go, abort.signal, knock);
         } catch (e) {
             if (d.refused(e)) throw e;
+            if (denied) return spoke() ? 'spoke' : 'leave';
             if (abort.signal.aborted) unanswered++;
         } finally {
             clearTimeout(timer);

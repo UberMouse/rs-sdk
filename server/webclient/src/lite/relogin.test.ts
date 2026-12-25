@@ -145,13 +145,16 @@ test('a logout pressed into a silent line ends the try at a login', async () => 
     await until(() => gaveUp, 1_000);
 });
 
-test('a login that is refused ends it, and the line file says the code', async () => {
+test('a login that is refused ends it, and the line file and the other bots get the code', async () => {
     const said: LineFile[] = [];
     const s = session('one', async () => Promise.reject(new LoginError(16, 'too many')));
-    const g = await drive(s, { relogin: true, onLine: l => void said.push(l) });
+    const refused: number[] = [];
+    const turn = { mayKnock: () => true, mayLogIn: () => true, refused: (code: number) => void refused.push(code) };
+    const g = await drive(s, { relogin: true, turn, onLine: l => void said.push(l) });
     s.close('disconnected');
     expect((await g.runner.ended).error).toBeInstanceOf(LoginError);
     expect(said.at(-1)).toMatchObject({ away: false, refused: 16 });
+    expect(refused).toEqual([16]);
 });
 
 // the gateway counts a bot's silence from its last state, and the supervisor replaces the client by that

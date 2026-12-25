@@ -17,13 +17,10 @@ export const CLIENT_DEFAULTS = {
 
 type Env = Record<string, string | undefined>;
 
-/**
- * The environment a client is started with: each setting from its bot's bot.env, else from `env`, else the default. One that
- * logs in only in its turn (`inTurn`: an UberBot, lib/login-turn.ts) never does so by itself.
- */
-export function clientEnv(env: Env, botEnv: Env, inTurn = false): Env {
+/** The environment a client is started with: each setting from its bot's bot.env, else from `env`, else the default. */
+export function clientEnv(env: Env, botEnv: Env): Env {
     const set = Object.entries(CLIENT_DEFAULTS).map(([k, v]) => [k, botEnv[k] || env[k] || v]);
-    return { ...env, ...Object.fromEntries(set), ...(inTurn && { LITE_RELOGIN: '0' }) };
+    return { ...env, ...Object.fromEntries(set) };
 }
 
 /** What a run knows of its client: a setting it cannot tell is absent. */

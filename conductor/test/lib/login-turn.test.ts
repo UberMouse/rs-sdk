@@ -1,5 +1,5 @@
 import { Database } from 'bun:sqlite';
-import { expect, test } from 'bun:test';
+import { describe, expect, test } from 'bun:test';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -13,7 +13,11 @@ import {
     type LoginFiles,
     logInInTurn,
     loginFiles,
-    noteLogin,
+    mayKnock,
+    mayLogInQuickly,
+    QUICK_LOGINS,
+    QUICK_WINDOW_MS,
+    quickRefused,
     takeTurn,
     turnWait,
     whatHolds,
@@ -279,8 +283,87 @@ test('one file for a server however it is spelled, not in the cache; what an old
     expect(takeTurn(both, 'UberBot2', GATE, 100_000_000_001_000)).toEqual({ waitMs: 29_000 });
 });
 
-test('a login a client made by itself counts for the turn of the next UberBot', () => {
-    const f = files();
-    noteLogin(f, 100_000);
-    expect(takeTurn(f, 'UberBot1', 'gw', 110_000)).toEqual({ waitMs: 20_000 });
+describe('a login of a client whose line broke', () => {
+    const MIN = 60_000;
+    const LATE = 100 * MIN;
+
+    test('is made at once while all bots here are at no more than half of the limits, this one counted in', () => {
+        const f = files();
+        // by device, of 5 with no pause of 15 s: the second goes, the third does not, nor before the pause is sure
+        expect([0, 1, 2, 19_000].map(ms => mayLogInQuickly(f, `UberBot${ms}`, LATE + ms))).toEqual([
+            true,
+            true,
+            false,
+            false,
+        ]);
+        expect(mayLogInQuickly(f, 'UberBot4', LATE + 21_001)).toBe(true);
+        // by address, of 30 with no pause of 60 s: a connection made ready counts, whether a login follows or not
+        const g = files();
+        const knocks = Array.from({ length: 20 }, (_, i) => mayKnock(g, 'UberBot1', LATE + i * 3_000));
+        expect(knocks.filter(Boolean)).toHaveLength(15);
+        expect(mayKnock(g, 'UberBot2', LATE + 14 * 3_000 + 65_000)).toBe(true);
+    });
+
+    test('counts the logins the supervisors made, and they count it', () => {
+        const f = files();
+        for (const at of [0, 1_000]) endTry(f, 'UberBot1', null, LATE + at);
+        expect(mayLogInQuickly(f, 'UberBot2', LATE + 2_000)).toBe(false);
+        expect(mayLogInQuickly(f, 'UberBot2', LATE + 30_000)).toBe(true);
+        expect(takeTurn(f, 'UberBot3', GATE, LATE + 31_000)).toEqual({ waitMs: 29_000 });
+        // connections alone fill the count too
+        const knocks = Array.from({ length: 8 }, (_, i) => i * 1_000);
+        expect(turnWait([], 8_000, knocks)).toBe(64_000);
+        expect(turnWait([], 8_000, knocks.slice(1))).toBe(0);
+    });
+
+    test('is not made a fourth time in ten minutes by one bot', () => {
+        const f = files();
+        const at = Array.from({ length: QUICK_LOGINS + 1 }, (_, i) => mayLogInQuickly(f, 'UberBot1', LATE + i * MIN));
+        expect(at).toEqual([true, true, true, false]);
+        expect(mayLogInQuickly(f, 'UberBot2', LATE + 4 * MIN)).toBe(true);
+        expect(mayLogInQuickly(f, 'UberBot1', LATE + QUICK_WINDOW_MS)).toBe(true);
+    });
+
+    test('is not made by anyone after any refusal of one, nor while a try has no end', () => {
+        for (const code of [5, 16]) {
+            const f = files();
+            quickRefused(f, 'other', code, LATE);
+            for (const name of ['UberBot1', 'other']) {
+                expect(mayKnock(f, name, LATE + 60 * MIN)).toBe(false);
+                expect(mayLogInQuickly(f, name, LATE + 60 * MIN)).toBe(false);
+            }
+            expect(takeTurn(f, 'UberBot1', GATE, LATE + 60 * MIN)).toMatchObject({ hold: { bot: 'other', code } });
+        }
+        const f = files();
+        takeTurn(f, 'UberBot1', GATE, LATE);
+        expect(mayLogInQuickly(f, 'UberBot2', LATE + 60 * MIN)).toBe(false);
+    });
+
+    test('without the file an UberBot waits for its turn, and any other bot goes on', () => {
+        const corrupt = files();
+        writeFileSync(corrupt.path, '{"logins":');
+        const held = files();
+        using _ = locked(held);
+        for (const f of [corrupt, held])
+            for (const may of [mayKnock, mayLogInQuickly])
+                expect([may(f, 'UberBot1', LATE), may(f, 'other', LATE)]).toEqual([false, true]);
+    });
+
+    test('two processes that ask at once for the last place: one gets it', async () => {
+        const f = files();
+        const code = `import { mayLogInQuickly } from ${JSON.stringify(join(import.meta.dir, '../../lib/login-turn.ts'))};
+            await Bun.sleep(Number(process.argv[2]) - Date.now());
+            console.log(mayLogInQuickly({ path: process.argv[1] }, process.argv[3], Date.now()));`;
+        const at = Date.now() + 1_500;
+        writeFileSync(f.path, JSON.stringify({ logins: [at - 5_000] }));
+        const said = await Promise.all(
+            ['UberBot1', 'UberBot2', 'UberBot3'].map(name =>
+                new Response(
+                    Bun.spawn([process.execPath, '-e', code, f.path, String(at), name], { stdout: 'pipe' }).stdout,
+                ).text(),
+            ),
+        );
+        expect(said.map(x => x.trim()).toSorted()).toEqual(['false', 'false', 'true']);
+        expect(onFile(f).logins).toHaveLength(2);
+    });
 });

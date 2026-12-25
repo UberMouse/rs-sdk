@@ -41,10 +41,9 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
-import { isLocalServer } from '../../sdk/runner';
 import { deathsPath, markLooked } from '../lib/deaths';
 import { gatewayStatus, loadBotEnvOrFail, REPO_ROOT, sleep } from '../lib/env';
-import { endsForGood, logInInTurn, loginFiles, noteLogin } from '../lib/login-turn';
+import { endsForGood, logInInTurn, loginFiles } from '../lib/login-turn';
 import { reloadFile, ROUTE_CODE_DIRS, routeFailuresPath, runsDir } from '../lib/run-dirs';
 import { pidAlive, readCmdline } from '../lib/run-logs';
 import {
@@ -59,7 +58,7 @@ import {
 import { errMessage, fail, parseCli } from '../lib/util';
 import { NOT_URGENT, WakeQueue } from '../lib/wake';
 import { whileTimePasses } from '../local/clock/stack';
-import { clientLine, liteClientState, startLiteClient, stopLiteClient, takeRefusal } from './lib/client';
+import { clientLine, liteClientState, sharesLogins, startLiteClient, stopLiteClient, takeRefusal } from './lib/client';
 import { claimWakeTarget, inbox, readOwed, wake, wakeOwner, Waker, wakeTarget, writeOwed } from './lib/wake';
 
 const usage =
@@ -216,20 +215,12 @@ const codeChanged = (at: number): boolean =>
               }),
           ));
 
-/** The logins the running client made by itself after its line broke, as far as they are said and noted. */
+/** The logins the running client made by itself after its line broke, as far as they are said. */
 let itsLogins = 0;
 function takingUp(): boolean {
     const { away, logins } = clientLine(bot!);
-    if (logins > itsLogins) {
+    if (logins > itsLogins)
         log(`the line to the game broke, and the client logged in again by itself (${logins} since it started)`);
-        if (!isLocalServer(env.server)) {
-            try {
-                noteLogin(loginFiles(env.server), Date.now());
-            } catch (e) {
-                note(`that login is not noted for the UberBots: ${errMessage(e)}`);
-            }
-        }
-    }
     itsLogins = logins;
     return away;
 }
@@ -242,7 +233,7 @@ async function startClient(): Promise<void> {
         if (refused !== null) throw new LoginRefused(`the client's own login was refused (${refused})`, refused);
         await startLiteClient(bot!);
     };
-    if (isLocalServer(env.server)) return start();
+    if (!sharesLogins(env.server)) return start();
     await logInInTurn({
         files: loginFiles(env.server),
         bot: bot!,

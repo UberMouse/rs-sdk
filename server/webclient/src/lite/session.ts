@@ -96,7 +96,7 @@ export interface LiteSession {
     stop(): void;
     stopped: Promise<SessionEnd>;
     /** A new login of the same player with what this one loaded, for a line that broke (line.ts). This session is left as it is. */
-    again(how: Pick<ConnectOptions, 'beforeLogin' | 'signal'>): Promise<LiteSession>;
+    again(how: Pick<ConnectOptions, 'beforeKnock' | 'beforeLogin' | 'signal'>): Promise<LiteSession>;
 }
 
 /** The server's game revision from /api/version, or null if it doesn't say (older server, network). */
@@ -167,7 +167,7 @@ export async function startSession(opts: SessionOptions): Promise<LiteSession> {
         connection = await connect();
     }
 
-    const again = async (how: Pick<ConnectOptions, 'beforeLogin' | 'signal'>): Promise<LiteSession> =>
+    const again = async (how: Pick<ConnectOptions, 'beforeKnock' | 'beforeLogin' | 'signal'>): Promise<LiteSession> =>
         play(
             await GameConnection.connect({
                 host: opts.host,
