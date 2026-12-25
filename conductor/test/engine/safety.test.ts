@@ -2,7 +2,8 @@
 import { describe, expect, test } from 'bun:test';
 import { z } from 'zod/v4';
 import { TimelineDriver } from '../../core/drivers/timeline';
-import { executeTask, SCREENSHOT_GRACE_MS } from '../../lib/engine';
+import { executeTask } from '../../lib/engine';
+import { SCREENSHOT_GRACE_MS } from '../../lib/engine/finish';
 import { attackers, isAttacked } from '../../lib/interrupts';
 import { defineTask, type Outcome } from '../../lib/task';
 import { world } from '../world';

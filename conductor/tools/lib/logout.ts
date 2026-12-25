@@ -3,7 +3,7 @@
 // bot can be left nowhere: it eats, runs or teleports while the server would refuse a logout, then presses the button.
 import { LiveDriver } from '../../core/drivers/live';
 import { waitForLiveClient } from '../../../sdk/runner';
-import { TICK_STALL_MS } from '../../lib/engine';
+import { TICK_STALL_MS } from '../../lib/engine/watch';
 import { type BotEnv, botInGame, connectSdk, disconnectQuietly, sleep } from '../../lib/env';
 import { epilogueSummary, runEpilogue } from '../../lib/epilogue';
 

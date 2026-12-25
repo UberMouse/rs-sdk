@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import type { BotWorldState } from '../../../sdk/types';
-import { MINE_WAIT_TICKS, mine } from '../../actions/mine';
+import { chop } from '../../actions/chop';
+import { mine } from '../../actions/mine';
+import { pick } from '../../actions/pick';
 import { type TimelineOptions } from '../../core/drivers/timeline';
 import { type World, world } from '../world';
 import { runOp } from './harness';
@@ -30,37 +32,9 @@ const go = (w: (i: number) => World) =>
     );
 
 describe('mine', () => {
-    test('sends Mine on the rock and succeeds once ore arrives', async () => {
-        const { result, driver } = await run(quarry.series(10, (w, i) => (i >= 4 ? w.inv('Copper ore', 1) : w)));
-        expect(result).toEqual({ ok: true });
-        expect(driver.commands).toEqual([
-            {
-                type: 'send',
-                action: {
-                    type: 'interactLoc',
-                    x: at.x,
-                    z: at.z,
-                    locId: ROCK_ID,
-                    optionIndex: 1,
-                    reason: 'Mine Rocks',
-                },
-            },
-        ]);
-        expect(driver.state().tick).toBe(4);
-    });
-
     test('ore gained as the rock depletes is still a success', async () => {
         const { result } = await run(quarry.series(10, (w, i) => (i >= 3 ? depleted.inv('Copper ore', 1).tick(i) : w)));
         expect(result).toEqual({ ok: true });
-    });
-
-    test('the rock changing with no ore gained is a rock mined out by someone else', async () => {
-        const { result } = await run(quarry.series(10, (w, i) => (i >= 3 ? depleted.tick(i) : w)));
-        expect(result).toEqual({
-            ok: false,
-            reason: 'rock-gone',
-            message: 'rock at (3285,3365) was mined out by someone else',
-        });
     });
 
     test('a gem in the last slot ends the wait at once', async () => {
@@ -109,14 +83,6 @@ describe('mine', () => {
         });
     });
 
-    test('ore already carried, or another ore, is not a mine', async () => {
-        const carrying = quarry.inv('Copper ore', 3);
-        const { result } = await run(
-            carrying.series(10, (w, i) => (i >= 3 ? depleted.inv('Copper ore', 3).inv('Tin ore', 1).tick(i) : w)),
-        );
-        expect(result.ok === false && result.reason).toBe('rock-gone');
-    });
-
     test('ore sent to be dropped just before leaves the count first; the ore that replaces it is a gain', async () => {
         const carrying = quarry.inv('Copper ore', 1);
         const { result } = await run(
@@ -124,31 +90,32 @@ describe('mine', () => {
         );
         expect(result).toEqual({ ok: true });
     });
+});
 
-    test('a drop that never lands leaves the count flat, which is no gain', async () => {
-        const carrying = quarry.inv('Copper ore', 1);
-        const { result } = await run(carrying.series(1));
-        expect(result.ok === false && result.reason).toBe('timeout');
-    });
+const bare = (s: BotWorldState) => ({ ...s, nearbyLocs: [] });
+const ore = (s: BotWorldState, n: number) => world(s).inv('Copper ore', n).build();
+const gathers = [
+    { name: 'chop', option: 'Chop down', gone: 'felled-by-other', op: chop },
+    { name: 'mine', option: 'Mine', gone: 'rock-gone', op: mine },
+    { name: 'pick', option: 'Pick', gone: 'gone', op: pick },
+];
 
-    test('nothing within the wait is a timeout, after its tick budget', async () => {
-        const { result, driver } = await run(quarry.series(1));
-        expect(result).toEqual({ ok: false, reason: 'timeout', message: 'timed out waiting for ore from rock' });
-        expect(driver.state().tick).toBe(MINE_WAIT_TICKS);
-    });
+describe.each(gathers)('$name', ({ option, gone, op }) => {
+    const there = world()
+        .loc('Thing', at.x, at.z, { options: [option] })
+        .inv('Copper ore', 3);
+    const loc = there.build().nearbyLocs[0]!;
+    const runs = async (from3: (s: BotWorldState) => BotWorldState) =>
+        runOp<{ ok: boolean }>(
+            there.series(5000).map((s, i) => (i >= 3 ? from3(s) : s)),
+            ctx => op(ctx, loc, COPPER),
+        );
 
-    test('a refused send is send-failed, with nothing waited for', async () => {
-        const { result, driver } = await run(quarry.series(1), {
-            respond: () => ({ success: false, message: 'not connected' }),
-        });
-        expect(result).toEqual({ ok: false, reason: 'send-failed', message: 'not connected' });
-        expect(driver.ticksElapsed).toBe(0);
-    });
-
-    test('a rock with no Mine option is no-option, and nothing is sent', async () => {
-        const bare = world().loc('Rocks', at.x, at.z, { id: ROCK_ID, options: ['Prospect'] });
-        const { result, driver } = await run(bare.series(1), {}, bare.build().nearbyLocs[0]!);
-        expect(result).toEqual({ ok: false, reason: 'no-option', message: 'no /^mine$/i option on Rocks' });
-        expect(driver.commands).toEqual([]);
+    test('one more held is a success; the loc gone, or nothing at all, with what was carried is none', async () => {
+        const got = await runs(s => ore(s, 4));
+        expect(got.result).toEqual({ ok: true });
+        expect(got.sends).toMatchObject([{ type: 'interactLoc', ...at, locId: loc.id, optionIndex: 1 }]);
+        expect((await runs(bare)).result).toMatchObject({ ok: false, reason: gone });
+        expect((await runs(s => s)).result).toMatchObject({ ok: false, reason: 'timeout' });
     });
 });

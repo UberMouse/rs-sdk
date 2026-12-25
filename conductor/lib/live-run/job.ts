@@ -7,7 +7,7 @@ import { processAwakeClock } from '../awake-clock';
 import { type ClientMode, clientWarning } from '../client-settings';
 import { ASK_EVERY_MS, type CrowdFeed, crowdFeed, feedIsKept, worldFeedPath } from '../crowd-feed';
 import { REPO_ROOT } from '../env';
-import { trackSafeSpot } from '../epilogue';
+import { trackSafeSpot } from '../epilogue/safe-spot';
 import { routeEndLeaves } from '../leaving';
 import { runPlanLeg } from '../plan-leg';
 import { clock } from '../run-logs';

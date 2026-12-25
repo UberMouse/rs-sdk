@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { BotAction, BotWorldState } from '../../../sdk/types';
 import { walkBudgetTicks } from '../../actions/walk';
 import type { Effect } from '../../core/drivers/timeline';
-import { DEFAULT_STUCK_AFTER_MS } from '../../lib/engine';
+import { DEFAULT_STUCK_AFTER_MS } from '../../lib/stuck-window';
 import { TICK_MS } from '../../lib/util';
 import herd, { PROD_ANIM, nextPush, pushDirection, pushRound, remaining, standTile } from '../../tasks/herd';
 import { door, fakePaths } from '../paths';

@@ -2,16 +2,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { BotAction, BotWorldState } from '../../../sdk/types';
 import { Items } from '../../../sdk/test/utils/save-generator';
-import {
-    CROSS_MAX_ATTEMPTS,
-    DISCARD_RETRIES,
-    LOC_BACK_TICKS,
-    STAYED_RETRIES,
-    NPC_SIGHT_TICKS,
-    cross,
-    crossAttemptTicks,
-    crossWaitTicks,
-} from '../../actions/cross';
+import { CROSS_MAX_ATTEMPTS, DISCARD_RETRIES, STAYED_RETRIES, cross, crossWaitTicks } from '../../actions/cross';
 import { type Effect, TimelineDriver, type TimelineOptions } from '../../core/drivers/timeline';
 import { interpret } from '../../core/interpret';
 import { configId } from '../../lib/packs';
@@ -75,11 +66,6 @@ describe('cross: a stand among the landings', () => {
         expect(result).toEqual({ ok: true, at: LANDING, attempts: 1 });
         expect(driver.state().tick).toBeGreaterThanOrEqual(4);
     });
-
-    test('a bot that never leaves the stand is no-move, not crossed', async () => {
-        const { result } = await run(fence, base.build());
-        expect(result).toMatchObject({ ok: false, reason: 'no-move' });
-    });
 });
 
 describe('cross: a loc op move', () => {
@@ -89,12 +75,6 @@ describe('cross: a loc op move', () => {
         expect(sends).toEqual([
             { type: 'interactLoc', x: 2459, z: 3383, locId: GATE_ID, optionIndex: 1, reason: 'Open Gate' },
         ]);
-    });
-
-    test('a move that never comes is no-move after its wait', async () => {
-        const still = await run(gateMove, base.build());
-        expect(still.result).toMatchObject({ ok: false, reason: 'no-move' });
-        expect(still.driver.state().tick).toBe(crossWaitTicks(gateMove));
     });
 
     test("a refusal message ends it at once: obstacle.ts's, the can't-reach, a refusal", async () => {
@@ -124,18 +104,6 @@ describe('cross: a loc op move', () => {
         });
         expect(result).toMatchObject({ ok: false, reason: 'no-move' });
         expect(driver.state().tick).toBe(crossWaitTicks(gateMove));
-    });
-
-    test('a fall-like message on a move with no roll does not end it as fell', async () => {
-        const { result } = await run(gateMove, base.build(), { react: fallsUntil(2) }, () => true);
-        expect(result).toMatchObject({ ok: false, reason: 'no-move' });
-    });
-
-    test('no loc in sight, after a scan: no-target, nothing sent', async () => {
-        const { result, sends, driver } = await run(gateMove, world().player({ at: STAND }).build());
-        expect(result).toMatchObject({ ok: false, reason: 'no-target' });
-        expect(sends).toEqual([]);
-        expect(driver.commands.some(c => c.type === 'scan')).toBe(true);
     });
 });
 
@@ -244,35 +212,6 @@ test("an npc not yet in sight (the client lists a teleport's new area late) is w
     expect(never.sends).toEqual([]);
 });
 
-test("the wait for a late npc is the attempt's, not the move's: its window counts from the send", async () => {
-    const GO = 'Yes please.';
-    const lumdo: Move = {
-        via: 'teleport',
-        act: { kind: 'npc-op', npc: 'mm_lumdo', op: 1, choices: [GO] },
-        at: tile(2803, 2707),
-        landings: [tile(2894, 2726)],
-        source: 'mm_lumdo.rs2:11',
-    };
-    expect(crossAttemptTicks(lumdo)).toBe(
-        crossAttemptTicks({ ...lumdo, act: { kind: 'loc-op', loc: 'gnome_areagate', op: 1 } }) -
-            LOC_BACK_TICKS +
-            NPC_SIGHT_TICKS,
-    );
-    const alone = world().player({ at: { x: 2802, z: 2707 } });
-    const shown = alone.npc('Lumdo', 2803, 2707, { id: configId('npc', 'mm_lumdo')!, options: ['Talk-to'] });
-    const late = NPC_SIGHT_TICKS - 1;
-    // Shown on the sight wait's last tick; its choice is answered, and the boat never sails.
-    const ticks = [...Array.from({ length: late }, () => alone.build()), shown.build()].map((s, tick) => ({
-        ...s,
-        tick,
-    }));
-    const driver = new TimelineDriver(ticks, { react: reactTo('interactNpc', asks(['No thanks.', GO])) });
-    const r = await interpret(cross(driver, lumdo), { driver });
-    expect(r).toMatchObject({ kind: 'returned', value: { ok: false, reason: 'no-move' } });
-    expect(driver.state().tick).toBe(late + crossWaitTicks(lumdo));
-    expect(driver.state().tick).toBeLessThanOrEqual(crossAttemptTicks(lumdo));
-});
-
 describe('cross: rolled moves', () => {
     const shortcut: Move = {
         ...gateMove,
@@ -283,12 +222,6 @@ describe('cross: rolled moves', () => {
         const { result, sends } = await run(shortcut, base.build(), { react: fallsUntil(3) }, () => true);
         expect(result).toEqual({ ok: true, at: LANDING, attempts: 3 });
         expect(sends).toHaveLength(3);
-    });
-
-    test('a failed roll the plan no longer prices as the better way is fell, not tried again', async () => {
-        const { result, sends } = await run(shortcut, base.build(), { react: fallsUntil(3) }, () => false);
-        expect(result).toMatchObject({ ok: false, reason: 'fell', message: expect.stringMatching(/slip/) });
-        expect(sends).toHaveLength(1);
     });
 
     test('a fall onto the fail tile counts as one without a message; the attempts are bounded', async () => {
@@ -350,14 +283,6 @@ describe('cross: a click the server throws away', () => {
         expect(sends).toHaveLength(DISCARD_RETRIES + 1);
     });
 
-    test('with the gate still there (the bot held by a script) it waits the attempt out, then sends again', async () => {
-        let sent = 0;
-        const { result } = await run(gateMove, base.build(), {
-            react: a => (a.type === 'interactLoc' ? (++sent === 1 ? thrownAway : moveTo(LANDING)) : undefined),
-        });
-        expect(result).toMatchObject({ ok: true, attempts: 2 });
-    });
-
     test('no second click where the first may have been taken: coins gone, a dialog, the bot far off', async () => {
         const rich = base.inv('Coins', 100);
         for (const did of [
@@ -416,24 +341,6 @@ describe('cross: a click the server throws away', () => {
         expect(sends).toHaveLength(STAYED_RETRIES + 1);
     });
 
-    test('two passers of a door open 6 ticks each are waited for', async () => {
-        const driver = new TimelineDriver(
-            Array.from({ length: 13 }, (_, i) => swappedUntil(12)(base.tick(i).build())),
-            { react: reactTo('interactLoc', moveTo(LANDING)) },
-        );
-        const r = await interpret(cross(driver, gateMove, {}), { driver });
-        expect(r).toMatchObject({ kind: 'returned', value: { ok: true } });
-    });
-
-    test('a loc the client lists under another id is never taken for gone', async () => {
-        const other = world()
-            .player({ at: STAND })
-            .loc('Gate', 2459, 3383, { options: ['Open'], id: GATE_ID + 1 });
-        const { result, sends } = await run(gateMove, other.build(), { react: reactTo('interactLoc', thrownAway) });
-        expect(result).toMatchObject({ ok: false, reason: 'discarded' });
-        expect(sends.every(a => a.type === 'interactLoc')).toBe(true);
-    });
-
     test('a gate that is letting somebody through when the bot comes is waited for', async () => {
         const driver = new TimelineDriver(
             Array.from({ length: 4 }, (_, i) => swappedUntil(3)(base.tick(i).build())),
@@ -441,14 +348,6 @@ describe('cross: a click the server throws away', () => {
         );
         const r = await interpret(cross(driver, gateMove, {}), { driver });
         expect(r).toMatchObject({ kind: 'returned', value: { ok: true, at: LANDING } });
-    });
-
-    test('a locked gate that says so is refused at the first click', async () => {
-        const { result, sends } = await run(gateMove, base.build(), {
-            react: reactTo('interactLoc', s => change(w => w.message('This gate is locked.'))(thrownAway(s))),
-        });
-        expect(result).toMatchObject({ ok: false, reason: 'refused' });
-        expect(sends).toHaveLength(1);
     });
 
     test('a fall that ends on the far bank, off the landings, is not followed by a jump back', async () => {

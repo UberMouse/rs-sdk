@@ -262,7 +262,7 @@ export interface TaskDef<S extends z.ZodType = z.ZodType, M extends object = Unt
     stuckAfterMs?: number;
     /**
      * A single step.run() longer than this ends the run as `stuck`, enforced as a tick budget
-     * (stepBudgetTicks). Default DEFAULT_STEP_TIMEOUT_MS (engine.ts); raise it for steps that walk far.
+     * (stepBudgetTicks). Default DEFAULT_STEP_TIMEOUT_MS (engine/run.ts); raise it for steps that walk far.
      */
     stepTimeoutMs?: number;
     /**
@@ -335,7 +335,7 @@ export interface TaskResult {
     endedBy?: string;
     /**
      * Why the run ended, by name: the code of the outcome that ended it (TaskDef.outcomes), or the engine's own for a
-     * refusal or end of its making (EngineCode in lib/engine.ts); absent for a `done` or a fail that carried none.
+     * refusal or end of its making (EngineCode in lib/engine/end.ts); absent for a `done` or a fail that carried none.
      */
     code?: string;
     /** A plan's: the `eatBelow` of its last phase that had one, for the epilogue. */

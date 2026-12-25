@@ -1,7 +1,7 @@
 // The reads a plan run takes off its phase runs: settlePhase after a phase run (PHASE_SETTLE_READS), settleXp after a plan that ended done (PLAN_SETTLE_TICKS), settleCombatFlag before one that ran out of phases ends, and the idleSignature both compare.
 import type { BotWorldState } from '../../../sdk/types';
 import { COMBAT_FLAG_TICKS } from '../combat-flag';
-import { progressSignature } from '../engine';
+import { progressSignature } from '../engine/watch';
 import { isAttacked } from '../interrupts';
 import type { Phase } from '../plan';
 import { observe, type PlanRun } from './run';

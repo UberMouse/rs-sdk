@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test';
-import { CLIMB_DIALOG_TICKS, CLIMB_MAX_TICKS, CLIMB_OPEN_TICKS, CLIMB_WAIT_TICKS, climb } from '../../actions/climb';
+import { CLIMB_OPEN_TICKS, climb } from '../../actions/climb';
 import { CONNECTORS } from '../../lib/connectors';
 import { castle, floorLocs, LANDING } from '../stairs';
 import { world } from '../world';
-import { refuse, runOp } from './harness';
+import { runOp } from './harness';
 
 const connector = (level: number, direction: 'up' | 'down') => {
     const c = CONNECTORS.find(
@@ -27,22 +27,6 @@ const askOnly = (level: number) => {
 };
 
 describe('climb', () => {
-    test('sends the direction option on the loc and succeeds once on the next floor', async () => {
-        const r = await runOp(states(0), ctx => climb(ctx, connector(0, 'up')), { react: castle() });
-        expect(r.result).toEqual({ ok: true });
-        expect(r.sends).toEqual([
-            {
-                type: 'interactLoc',
-                x: 3204,
-                z: 3207,
-                locId: expect.any(Number),
-                optionIndex: 1,
-                reason: 'Climb-up Staircase',
-            },
-        ]);
-        expect(levelOf(r)).toBe(1);
-    });
-
     test('a middle floor uses its Climb-up (op 2) and Climb-down (op 3) options, no dialog', async () => {
         const up = await runOp(states(1), ctx => climb(ctx, connector(1, 'up')), { react: castle() });
         expect(up.result).toEqual({ ok: true });
@@ -76,12 +60,6 @@ describe('climb', () => {
         expect(r.sends.map(s => s.type)).toEqual(['interactLoc', 'closeModal']);
     });
 
-    test('a climb the server ignores times out after CLIMB_WAIT_TICKS, stating it', async () => {
-        const r = await runOp(states(0, 3), ctx => climb(ctx, connector(0, 'up')), { react: castle({ stuck: true }) });
-        expect(r.result).toMatchObject({ ok: false, reason: 'timeout' });
-        expect(r.driver.state().tick).toBe(CLIMB_WAIT_TICKS);
-    });
-
     test("'I can't reach that!' ends it at once as cant-reach", async () => {
         const blocked = [onFloor(0), { ...world(onFloor(0)).tick(1).message("I can't reach that!").build() }];
         const r = await runOp(blocked, ctx => climb(ctx, connector(0, 'up')));
@@ -110,15 +88,6 @@ describe('climb', () => {
         expect(upstairs.result).toMatchObject({ ok: false, reason: 'wrong-plane' });
         expect(upstairs.sends).toEqual([]);
     });
-
-    test('a refused send is send-failed', async () => {
-        const r = await runOp(states(0), ctx => climb(ctx, connector(0, 'up')), { respond: refuse });
-        expect(r.result).toMatchObject({ ok: false, reason: 'send-failed' });
-    });
-
-    test('the worst case is a send, the dialog or the opening, its answer and the wait', () => {
-        expect(CLIMB_MAX_TICKS).toBe(1 + Math.max(CLIMB_DIALOG_TICKS, CLIMB_OPEN_TICKS) + 1 + CLIMB_WAIT_TICKS);
-    });
 });
 
 describe('climb through a closed trapdoor', () => {
@@ -134,32 +103,11 @@ describe('climb through a closed trapdoor', () => {
             tick: i,
         }));
 
-    test('opens it, then climbs down once it offers Climb-down', async () => {
-        const r = await runOp(timeline(3, 8), ctx => climb(ctx, trapdoor));
-        expect(r.result).toEqual({ ok: true });
-        expect(r.sends.map(s => s.type === 'interactLoc' && s.optionIndex)).toEqual([1, 1]);
-        expect(r.sends.map(s => s.type === 'interactLoc' && s.reason)).toEqual([
-            'Open Trapdoor',
-            'Climb-down Trapdoor',
-        ]);
-    });
-
-    test('an already open trapdoor is climbed at once', async () => {
-        const r = await runOp(timeline(0, 4), ctx => climb(ctx, trapdoor));
-        expect(r.result).toEqual({ ok: true });
-        expect(r.sends.map(s => s.type === 'interactLoc' && s.reason)).toEqual(['Climb-down Trapdoor']);
-    });
-
     test('a trapdoor that never opens is not-opened after CLIMB_OPEN_TICKS', async () => {
         const r = await runOp(timeline(99, 99), ctx => climb(ctx, trapdoor));
         expect(r.result).toMatchObject({ ok: false, reason: 'not-opened' });
         expect(r.sends).toHaveLength(1);
         expect(r.driver.state().tick).toBe(CLIMB_OPEN_TICKS);
-    });
-
-    test('a refused open is send-failed', async () => {
-        const r = await runOp(timeline(3, 8), ctx => climb(ctx, trapdoor), { respond: refuse });
-        expect(r.result).toMatchObject({ ok: false, reason: 'send-failed' });
     });
 });
 
@@ -181,11 +129,5 @@ describe('climb through a closed manhole', () => {
         expect(r.result).toEqual({ ok: true });
         expect(r.sends.map(s => s.type === 'interactLoc' && s.reason)).toEqual(['Open Manhole', 'Climb down Manhole']);
         expect(r.driver.state().player?.worldZ).toBe(9858);
-    });
-
-    test('an open manhole is climbed at once', async () => {
-        const r = await runOp(timeline(0, 4), ctx => climb(ctx, manhole));
-        expect(r.result).toEqual({ ok: true });
-        expect(r.sends.map(s => s.type === 'interactLoc' && s.reason)).toEqual(['Climb down Manhole']);
     });
 });

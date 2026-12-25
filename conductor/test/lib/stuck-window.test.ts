@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { WALK_MAX_TICKS } from '../../actions/walk';
 import { loadTask, taskNames } from '../../lib/catalog';
-import { DEFAULT_STUCK_AFTER_MS } from '../../lib/engine';
+import { DEFAULT_STUCK_AFTER_MS } from '../../lib/stuck-window';
 import { TICK_MS } from '../../lib/util';
 import type { FailStreak } from '../../lib/streak';
 import { failStreakTicks, STUCK_MARGIN_MS, stuckWindowMs } from '../../lib/stuck-window';

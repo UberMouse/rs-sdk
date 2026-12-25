@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { EPILOGUE_TICKS, MAX_FLEE_LEGS } from '../../lib/epilogue';
+import { EPILOGUE_TICKS } from '../../lib/epilogue';
+import { MAX_FLEE_LEGS } from '../../lib/epilogue/keep-alive';
 import disengage from '../../tasks/disengage';
 import { walking } from '../react';
 import { simulate } from '../simulate';

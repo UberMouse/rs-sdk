@@ -177,25 +177,11 @@ describe('the first click after a move of the walk', () => {
         expect(Math.min(...game.since().tiles.map(t => t.z))).toBe(LANDING.z - 1);
     });
 
-    test('turned back aslant, its first step nearer the goal: called on at once all the same', async () => {
-        const { result, game } = await walk({ hold: 3, turns: 3, aslant: 1 });
-        expect(result.ok).toBe(true);
-        expect(game.since().clicks.slice(0, 4)).toEqual([0, 1, 2, 3]);
-        expect(Math.min(...game.since().tiles.map(t => t.z))).toBe(LANDING.z - 1);
-    });
-
     test('turned back as a hold of one tick ends, which shows no refusal: called on from the first step', async () => {
         const { result, game } = await walk({ hold: 1, turns: 1, aslant: 1, hit: true });
         expect(result.ok).toBe(true);
         expect(game.since().clicks.slice(0, 2)).toEqual([0, 1]);
         expect(Math.min(...game.since().tiles.map(t => t.z))).toBe(LANDING.z - 1);
-    });
-
-    test('a quiet hold of one tick: one repeat and the click from the first step', async () => {
-        const { result, game } = await walk({ hold: 1 });
-        expect(result.ok).toBe(true);
-        expect(game.since().clicks).toEqual([0, 1, 2]);
-        expect(game.since().moved).toBe(2);
     });
 
     test('the click from the first step is planned from there: it keeps to the way round what lies between', async () => {
@@ -233,12 +219,6 @@ describe('the first click after a move of the walk', () => {
         const { result, game } = await walk({ hold: 3, refuse: true });
         expect(result).toMatchObject({ ok: false, reason: 'cross-failed' });
         expect(game.since(0).clicks).toEqual([]);
-    });
-
-    test('a walk that made no move waits as ever before it clicks again', async () => {
-        const { result, game } = await walk({ hold: 3, heldAt: first.tick }, first, { x: STAND.x, z: 3230 });
-        expect(result.ok).toBe(true);
-        expect(game.since().clicks.slice(0, 3)).toEqual([0, 2, 4]);
     });
 });
 

@@ -615,7 +615,7 @@ report, and they are reviewed and committed with the task.
    stop and tell the user: the stack is shared with other sessions, so its restart is
    coordinated, never done by one run.
 4. A run whose state predates this file's current rules: when `invariants` differ from the list
-   above, rewrite them from it (the hook prints the stored ones on every resume); when `workers`
+   above, rewrite them from it (the hook names where they are, it does not print them); when `workers`
    is missing or null, set up the pool per §Workers and record it before the next author brief.
 5. Per `runners`: read its `stateFile` to see where the goal stands (plans tried, the current
    plan, a `running` plan run, a pending decision) without asking the runner. A runner that is

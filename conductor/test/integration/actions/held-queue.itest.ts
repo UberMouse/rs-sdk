@@ -4,7 +4,7 @@ import { HeldQueue, workQueue } from '../../../actions/held-queue';
 import { walkTo } from '../../../actions/walk';
 import { LiveDriver } from '../../../core/drivers/live';
 import { interpret } from '../../../core/interpret';
-import { TICK_STALL_MS } from '../../../lib/engine';
+import { TICK_STALL_MS } from '../../../lib/engine/watch';
 import { countItemId } from '../../../lib/util';
 import { assembling } from '../../../tasks/fletching';
 import { blowing } from '../../../tasks/crafting/glass';

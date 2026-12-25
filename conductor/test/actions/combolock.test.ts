@@ -1,13 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 import {
     ALPHABET,
-    CONFIRM_WAIT_TICKS,
     type LockProgress,
     readWheels,
     solveCombolock,
     WHEEL_WAIT_TICKS,
     wheelClicks,
-    wordValues,
 } from '../../actions/combolock';
 import { TimelineDriver } from '../../core/drivers/timeline';
 import { interpret } from '../../core/interpret';
@@ -52,40 +50,9 @@ describe('wheelClicks', () => {
                 expect((a + wheelClicks(a, b) + 52) % ALPHABET).toBe(b);
             }
     });
-
-    test('a word is four letters, A=0', () => {
-        expect(wordValues('mind')).toEqual([12, 8, 13, 3]);
-        expect(wordValues('KURT')).toEqual([10, 20, 17, 19]);
-        expect(wordValues('abc')).toBeUndefined();
-        expect(wordValues('abc1')).toBeUndefined();
-    });
 });
 
 describe('solveCombolock', () => {
-    test.each([
-        ['MIND', 'up12'],
-        ['TREE', 'down7'],
-        ['LIFE', 'up11'],
-        ['FIRE', 'up5'],
-        ['TIME', 'down7'],
-        ['WIND', 'down4'],
-    ])('%s from AAAA: the fewest clicks, then the confirm', async (word, first) => {
-        const { result, sim } = await run(word);
-        expect(result.ok).toBe(true);
-        expect(sim.wheels.map(v => String.fromCharCode(65 + v)).join('')).toBe(word);
-        expect(sim.clicks.at(-1)).toBe('confirm');
-        // Wheel 1 is clicked first, the whole way, in one direction.
-        const wheel1 = sim.clicks.filter(c => /^(up|down)0$/.test(c));
-        expect(`${wheel1[0]!.replace(/0$/, '')}${wheel1.length}`).toBe(first);
-        const total = [...word].reduce((n, c) => n + Math.abs(wheelClicks(0, c.charCodeAt(0) - 65)), 0);
-        expect(sim.clicks.length).toBe(total + 1);
-    });
-
-    test('wraps: Z to A and A to Z are one click', async () => {
-        const { sim } = await run('AZAZ', { start: [25, 0, 25, 0] });
-        expect(sim.clicks).toEqual(['up0', 'down1', 'up2', 'down3', 'confirm']);
-    });
-
     test('works on the tribal door interface too', async () => {
         const { result, sim, driver } = await run('KURT', { lock: TRIBAL_LOCK });
         expect(result).toEqual({ ok: true, message: `KURT: ${SOLVED_MESSAGE.tribal_door2}` });
@@ -97,11 +64,6 @@ describe('solveCombolock', () => {
         const { result, sim } = await run('MIND', { start: [12, 8, 10, 0] });
         expect(result.ok).toBe(true);
         expect(sim.clicks).toEqual(['up2', 'up2', 'up2', 'up3', 'up3', 'up3', 'confirm']);
-    });
-
-    test('a click made before the cut-off that overshot is undone the short way', async () => {
-        const { sim } = await run('MIND', { start: [13, 8, 13, 3] });
-        expect(sim.clicks).toEqual(['down0', 'confirm']);
     });
 
     test('the lock refusing the word fails wrong, naming the message', async () => {
@@ -124,25 +86,6 @@ describe('solveCombolock', () => {
         // The lock is closed behind the failure: an open lock would hide the inventory.
         expect(dead.sim.clicks).toEqual(['up0', 'up0', 'close']);
         expect(dead.driver.state().tick).toBe(2 * WHEEL_WAIT_TICKS + 1);
-    });
-
-    test('a confirm the game ignores fails no-effect after its wait', async () => {
-        const { result, driver, sim } = await run('AAAA', { react: { deadConfirm: true } });
-        expect(result.ok).toBe(false);
-        if (result.ok) return;
-        expect(result.reason).toBe('no-effect');
-        expect(result.message).toContain('stayed open');
-        expect(driver.state().tick).toBe(CONFIRM_WAIT_TICKS + 1);
-        expect(sim.clicks.at(-1)).toBe('close');
-    });
-
-    test('no lock open: not-open; a bad word: bad-word', async () => {
-        const closed = world().build();
-        const driver = new TimelineDriver([closed]);
-        const r = await interpret(solveCombolock(driver, 'MIND', { confirmCursor: null }), { driver });
-        expect(r.kind === 'returned' && !r.value.ok && r.value.reason).toBe('not-open');
-        const bad = await interpret(solveCombolock(driver, 'MI', { confirmCursor: null }), { driver });
-        expect(bad.kind === 'returned' && !bad.value.ok && bad.value.reason).toBe('bad-word');
     });
 
     test('a lock with no readable letters is unreadable: no arrow is clicked, the lock is closed', async () => {

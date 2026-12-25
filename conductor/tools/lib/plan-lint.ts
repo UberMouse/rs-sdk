@@ -171,8 +171,6 @@ export const FOUGHT_AGAIN: Readonly<Record<string, Readonly<Record<string, strin
     'prayer-99': { '*': `${CHECKED} and prayer points for the way out` },
     'ranged-dragons': { fight: `${CHECKED}, the bow and arrows` },
     'slayer-chaeldar': { finish: CHECKED },
-    'slayer-turael': { finish: CHECKED },
-    'slayer-vannaka': { finish: CHECKED },
     'underground-pass': {
         '*': '`eat` comes before each of them below 40 Hitpoints, and all they do is melee, which the flicked prayer stops',
     },
@@ -351,8 +349,6 @@ export const TRIES_OFF_ROUTE: ReadonlySet<string> = new Set([
     'tree-gnome-village',
     'tribal-totem',
     'vampire-slayer',
-    'slayer-turael',
-    'slayer-vannaka',
     'waterfall-armour',
     'waterfall-quest',
     'witchs-house',

@@ -1,8 +1,10 @@
 // The parts of run-task.ts's end of a run that decide something: which endings may log the bot out (lib/epilogue.ts
 // `leave`), and the one bounded wait a killed run gets. Here so tests can reach them.
 import type { BotWorldState } from '../../sdk/types';
-import { endangered, type SafeTracker, withEpilogueResult } from './epilogue';
+import { withEpilogueResult } from './epilogue';
+import type { SafeTracker } from './epilogue/safe-spot';
 import { exposedBy } from './exposure';
+import { inFight } from './interrupts';
 import type { PlanResult } from './plan';
 import { isPoisoned } from './poison';
 import type { RouteStopKind } from './route-result';
@@ -25,13 +27,13 @@ export const routeEndLeaves = (stop: RouteStopKind, stopping: boolean): boolean 
 
 /**
  * For when the signal path's epilogue added nothing: the cut one's record, `safe` instead of `cut short` when `state`
- * (null with the SDK gone) shows the bot neither endangered, poisoned nor exposed.
+ * (null with the SDK gone) shows the bot neither in a fight, poisoned nor exposed.
  */
 export function settleCut(cut: TaskResult, state: BotWorldState | null, safe: SafeTracker | null): TaskResult {
     const ep = cut.epilogue;
     const p = state?.player;
     if (ep?.ended !== 'cut short' || !state || !p || !state.inGame) return cut;
-    if (endangered(state) || isPoisoned(state, safe?.poisonedAt?.() ?? null) || exposedBy(state, safe?.attacks?.()))
+    if (inFight(state) || isPoisoned(state, safe?.poisonedAt?.() ?? null) || exposedBy(state, safe?.attacks?.()))
         return cut;
     const { cutShort: _, ...rest } = ep;
     const settled = { ...rest, ended: 'safe' as const, hpAfter: p.hp, maxHp: p.maxHp, inCombat: p.combat.inCombat };

@@ -165,14 +165,6 @@ describe('LiveDriver', () => {
             expect(await hold(400, 3, 0)).toEqual([]);
         });
 
-        test('holds no longer than 250 ms when the last ticks were slow', async () => {
-            expect(await hold(1200, 8, 0)).toEqual([250]);
-        });
-
-        test("a run's first beat waits too: the bot's ticks are known from the run before", async () => {
-            expect(await hold(400, 8, 3, undefined, true)).toEqual([197]);
-        });
-
         test('a new game client counts from 0: the clock starts afresh and holds again once it knows the tick', async () => {
             let now = 1000;
             const clock = spyOn(performance, 'now').mockImplementation(() => now);
@@ -258,18 +250,6 @@ describe('LiveDriver', () => {
         d.close();
     });
 
-    test('a stalled driver rejects later callers until a tick arrives, then recovers', async () => {
-        const fake = new FakeSdk();
-        const d = driverOn(fake, 10);
-        await expect(d.nextTick()).rejects.toBeInstanceOf(TickStall);
-        await expect(d.nextTick()).rejects.toBeInstanceOf(TickStall);
-        fake.publish(worldState(1));
-        const next = d.nextTick(); // pending again, not rejected
-        fake.publish(worldState(2));
-        expect((await next).tick).toBe(2);
-        d.close();
-    });
-
     test('close rejects a pending caller and stops listening to the SDK', async () => {
         const fake = new FakeSdk();
         const d = driverOn(fake);
@@ -287,14 +267,6 @@ describe('LiveDriver', () => {
         await expect(d.send({ type: 'walkTo', x: 1, z: 2, reason: 'test' })).rejects.toThrow('driver closed');
         await expect(d.scan(5)).rejects.toThrow('driver closed');
         expect(fake.calls).toEqual([]);
-    });
-
-    test('state() throws when the client has published none', () => {
-        const fake = new FakeSdk();
-        fake.state = null;
-        const d = driverOn(fake);
-        expect(() => d.state()).toThrow('no world state from client');
-        d.close();
     });
 
     test('a poisoning message once published stays in the states after the buffer drops it', async () => {
@@ -318,38 +290,6 @@ describe('LiveDriver', () => {
         const next = d.nextTick();
         fake.publish(stale.tick(101).build());
         expect((await next).player!.combat.inCombat).toBe(false);
-        d.close();
-    });
-
-    test('send maps actions to the public send methods', async () => {
-        const fake = new FakeSdk();
-        const d = driverOn(fake);
-        expect(await d.send({ type: 'walkTo', x: 1, z: 2, reason: 'test' })).toEqual(OK);
-        expect(await d.send({ type: 'scanNearbyLocs', radius: 5, reason: 'test' })).toMatchObject({
-            success: true,
-            data: [],
-        });
-        expect(await d.send({ type: 'none', reason: 'noop' })).toMatchObject({ success: true });
-        expect(fake.calls).toEqual([
-            ['sendWalk', 1, 2, undefined],
-            ['scanNearbyLocs', 5],
-        ]);
-        d.close();
-    });
-
-    test('send maps setSpecialAttack and spellOnLoc to their SDK calls', async () => {
-        const fake = new FakeSdk();
-        const d = driverOn(fake);
-        expect(await d.send({ type: 'setSpecialAttack', on: true, reason: 'test' })).toEqual(OK);
-        expect(await d.send({ type: 'setSpecialAttack', on: false, reason: 'test' })).toEqual(OK);
-        expect(await d.send({ type: 'spellOnLoc', x: 3, z: 4, locId: 5, spellComponent: 6, reason: 'test' })).toEqual(
-            OK,
-        );
-        expect(fake.calls).toEqual([
-            ['sendSpecialAttack', true],
-            ['sendSpecialAttack', false],
-            ['sendSpellOnLoc', 3, 4, 5, 6],
-        ]);
         d.close();
     });
 

@@ -49,7 +49,7 @@ resume so you know to read them.
 | `phase` | owner-defined string. **`done` is reserved**: the run is finished |
 | `goal` | one line: what the run is for |
 | `standingInstructions` | the user's instructions that outlive one turn, **verbatim**, never paraphrased |
-| `invariants` | rules of the owner skill that drift after compaction; the hook prints them on every resume |
+| `invariants` | rules of the owner skill that drift after compaction; the hook only says which files hold them, so read them from disk on every resume |
 | `loop` | ≤4 lines: the repeating procedure you are executing |
 | `tasks` | `[{id, title, status, …owner fields}]`, `status` ∈ `pending` / `in-progress` / `done` / `blocked-needs-human` / `skipped` |
 | `inFlight` | `[{kind: "agent"\|"monitor"\|"shell"\|"gate", id, what}]`: everything running that will notify you. Use these three keys: the hook prints `kind id: what` |
@@ -101,8 +101,9 @@ Owner skills add their own fields as further top-level keys, and say what they m
 The SessionStart hook `.claude/hooks/durable-state-resume.sh` (matcher `compact|resume`) finds
 the file (the shell's directory and its parents up to the worktree root, else the run in any
 worktree whose `sessionId` is this session) and prints a pointer to the owner skill's §Resuming,
-then a summary (phase, next task, open gates, in-flight entries, standing instructions, loop,
-other keys, invariants, then the newest notes that fit its output budget).
+then, in at most 8,000 characters, open gates and in-flight entries, which files hold the rules, where
+to see what the person is owed, and what else fits (the newest notes last). It never prints the text of
+`standingInstructions` or `invariants`. A subagent that compacts gets nothing.
 
 1. **Read the owner skill's §Resuming first**, and every file it names for the recorded phase.
    Whatever you remember about the procedure, re-read it.

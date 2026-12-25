@@ -1,6 +1,6 @@
 {
     "name": "slayer-vannaka-start",
-    "purpose": "Melee account Att 45 Str 45 Def 40 HP 45 (combat ~50), mithril scimitar and steel armour worn, 10 trout and 10 salmon, 5000 coins, at the Edgeville bank (3094,3492). Tests the slayer-master task and the slayer-vannaka plan.",
+    "purpose": "Melee account Att 45 Str 45 Def 40 HP 45 (combat ~50), mithril scimitar and steel armour worn, 10 trout and 10 salmon, 5000 coins, at the Edgeville bank (3094,3492). Tests the slayer-master task.",
     "source": {
         "kind": "generated",
         "spec": {

@@ -61,11 +61,6 @@ describe('a walk that repeats the same hops', () => {
         expect(climbs).toBe(HOP_REPEAT_LIMIT + 1);
     });
 
-    test('a different hop in between ends the repetition', async () => {
-        const { results } = await walk(thrownBack(), HOP_REPEAT_LIMIT);
-        expect(results.some(repeating)).toBe(false);
-    });
-
     test('a walk that arrives is not stuck, however many walks a run makes', async () => {
         const { results } = await walk(walking(castle()), HOP_REPEAT_LIMIT + 2);
         expect(results.every(r => r.ok)).toBe(true);

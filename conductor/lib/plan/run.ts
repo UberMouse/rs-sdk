@@ -3,13 +3,13 @@
 import { Ran } from '../ran';
 import type { OwedPrayer } from '../owed-prayers';
 import type { Way } from '../way';
-import type { RunStart } from '../engine';
+import type { RunStart } from '../engine/run';
 import type { BotWorldState } from '../../../sdk/types';
 import type { Driver } from '../../core/interpret';
 import type { WalkSpells } from '../../actions/context';
 import type { Pathfinder } from '../../actions/paths';
 import { type BankMemory, bankMemory } from '../bank-memory';
-import { safeSpotTracker } from '../epilogue';
+import { safeSpotTracker } from '../epilogue/safe-spot';
 import type { ShelfLack } from '../restock';
 import { type ShelfMemory, shelfMemory } from '../shelf-memory';
 import { type TheftMemory, theftMemory } from '../theft-memory';

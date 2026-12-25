@@ -8,6 +8,9 @@ const SLAYER_COUNT = 394;
 const SLAYER_TARGET = 395;
 const MONKEYS = 1;
 const LESSER_DEMONS = 28;
+// Lost City done (varp zanaris = 6): without it Chaeldar's plan starts nothing.
+const LOST_CITY = 147;
+const DRAMEN_STAFF = 772;
 const GEM = 4155;
 const SWORDFISH = 373;
 const COINS = 995;
@@ -19,17 +22,17 @@ const runs = (run: { result: { phases?: { phase: string; runs?: number }[] } }, 
     run.result.phases?.find(p => p.phase === phase)?.runs ?? 0;
 
 test(
-    'slayer-turael sails to Karamja for a monkeys task, fights them by the volcano and gains Slayer XP',
+    'slayer-chaeldar sails to Karamja for a monkeys task, fights them by the volcano and gains Slayer XP',
     async () => {
         await withFixtureBot(
             {
                 position: QUAY,
                 skills: { Attack: 70, Strength: 70, Defence: 60, Hitpoints: 70, Slayer: 20 },
-                inventory: [{ id: COINS, count: 400 }, { id: GEM, count: 1 }, ...FISH],
-                varps: { [SLAYER_COUNT]: 4, [SLAYER_TARGET]: MONKEYS },
+                inventory: [{ id: COINS, count: 400 }, { id: GEM, count: 1 }, { id: DRAMEN_STAFF, count: 1 }, ...FISH],
+                varps: { [LOST_CITY]: 6, [SLAYER_COUNT]: 4, [SLAYER_TARGET]: MONKEYS },
             },
             async ({ name }) => {
-                const run = await runPlan(name, 'conductor/plans/slayer-turael.ts', ['xp:slayer:100', 'ticks:2500']);
+                const run = await runPlan(name, 'conductor/plans/slayer-chaeldar.ts', ['xp:slayer:100', 'ticks:2500']);
                 const detail = `${JSON.stringify(run.result)}\n${run.stderr}`;
                 expect(runs(run, 'sail-in'), detail).toBe(1);
                 expect(runs(run, 'fight-sparse'), detail).toBeGreaterThanOrEqual(1);
@@ -42,7 +45,7 @@ test(
 );
 
 test(
-    'slayer-vannaka sails to Karamja for lesser demons, fights them in the volcano dungeon and sails back',
+    'slayer-chaeldar sails to Karamja for lesser demons, fights them in the volcano dungeon and sails back',
     async () => {
         await withFixtureBot(
             {
@@ -55,12 +58,12 @@ test(
                     Prayer: 88,
                     Slayer: 71,
                 },
-                inventory: [{ id: COINS, count: 400 }, { id: GEM, count: 1 }, ...FISH],
+                inventory: [{ id: COINS, count: 400 }, { id: GEM, count: 1 }, { id: DRAMEN_STAFF, count: 1 }, ...FISH],
                 equipment: [{ id: DRAGON_LONGSWORD, count: 1, slot: 3 }],
-                varps: { [SLAYER_COUNT]: 1, [SLAYER_TARGET]: LESSER_DEMONS },
+                varps: { [LOST_CITY]: 6, [SLAYER_COUNT]: 1, [SLAYER_TARGET]: LESSER_DEMONS },
             },
             async ({ name }) => {
-                const run = await runPlan(name, 'conductor/plans/slayer-vannaka.ts', ['ticks:2200']);
+                const run = await runPlan(name, 'conductor/plans/slayer-chaeldar.ts', ['ticks:2200']);
                 const detail = `${JSON.stringify(run.result)}\n${run.stderr}`;
                 expect(runs(run, 'sail-in'), detail).toBeGreaterThanOrEqual(1);
                 expect(runs(run, 'fight-sparse'), detail).toBeGreaterThanOrEqual(1);
