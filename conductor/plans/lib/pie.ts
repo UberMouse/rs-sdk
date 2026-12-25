@@ -1,6 +1,6 @@
 // Another Redberry pie for the Knight's Sword, from nothing: a death before Thurgo has eaten the first loses it, and what baked
 // that one (ks-prep, sword-pie) stops once the quest has begun. The dish is made: the one on the table of Varrock Palace may be
-// another player's, and only Frenita in Yanille sells one. A Jug and water in Lumbridge, Varrock's west mine and the wheel of
+// another player's, and only Frenita in Yanille sells one. A Jug and water in Lumbridge or Varrock, Varrock's west mine and the wheel of
 // Barbarian Village, then Wydin's flour and berries, and Rimmington's sink and range on the way to Thurgo: 376 ticks of walking,
 // 470 by Rimmington's clay (planWay, 2026-12-25). Every step goes by the pack; a burnt pie leaves its dish.
 import type { PlanView } from '@conductor/lib/plan';
@@ -22,6 +22,7 @@ import {
     use,
 } from '@conductor/plans/lib/quest-steps';
 import { shopping } from '@conductor/plans/lib/shelves';
+import { pz } from '@conductor/plans/lib/view';
 import bank from '@conductor/tasks/bank';
 import crafting from '@conductor/tasks/crafting';
 import fill from '@conductor/tasks/fill';
@@ -63,6 +64,10 @@ const toBuy = (v: PlanView): string[] => [
 /** No clay yet that is soft: it takes a jug of water, the dough another. */
 const softDue = all(dishDue, none(SOFT, UNFIRED, BURNT));
 const jugDue = all(any(softDue, doughDue), none(JUG, WATER));
+/** A general store and the fountain beside it: where a death leaves the bot, and by Varrock's west bank, where it gets its food (141 ticks nearer from there). */
+const LUMBRIDGE = { store: { x: 3211, z: 3246 }, fountain: { x: 3221, z: 3226 } };
+const VARROCK = { store: { x: 3218, z: 3413 }, fountain: { x: 3238, z: 3434 } };
+const jugAt = (v: PlanView) => (pz(v) > 3340 ? VARROCK : LUMBRIDGE);
 /** Slots that the parts still to come take: dough leaves the flour's pot too. */
 const slots = (v: PlanView) =>
     toBuy(v).length + [jugDue(v), softDue(v) && v.inv(CLAY) === 0, doughDue(v)].filter(Boolean).length;
@@ -117,12 +122,15 @@ export const bakePie = (due: Cond, roomBy: RoomBy): Step =>
             { retry: 3 },
         ),
         raw(c =>
-            shopping(
-                { npc: 'Shop keeper', at: { x: 3211, z: 3246, level: 0 }, buy: one(JUG) },
-                { name: 'pie-jug', when: staged(c, jugDue), obtains: [JUG], onFail: 'retry', maxFails: 3 },
-            ),
+            shopping(v => ({ npc: 'Shop keeper', at: { ...jugAt(v).store, level: 0 }, buy: one(JUG) }), {
+                name: 'pie-jug',
+                when: staged(c, jugDue),
+                obtains: [JUG],
+                onFail: 'retry',
+                maxFails: 3,
+            }),
         ),
-        task('pie-clay-water', fill, { container: JUG, area: { x: 3221, z: 3226, radius: 3, level: 0 } }, [
+        task('pie-clay-water', fill, v => ({ container: JUG, area: { ...jugAt(v).fountain, radius: 3, level: 0 } }), [
             softDue,
             v => v.inv(JUG) > 0,
         ]),
