@@ -13,13 +13,13 @@ import { COINS, LEAF_BLADED_SPEAR } from './spots';
  * Zanaris shed; Camelot: air, law, to the Fremennik cave; Falador: water, air, law, the walk from the Zanaris shed to Turael's
  * reroll, 226 run ticks on foot against ~95; Varrock: fire, air, law, to the Slayer Tower's barrier, 108 run ticks from there against 190
  * from Lumbridge). `count` is what each restock fills the pack to (runes stack: some 8 casts of
- * each), `block` what Slayer 1 to 99 takes: the most of three runs' use net of drops (Law 80, Air 252, Earth 34, Water 25, Fire 17)
- * with a margin. `price` is the most a shop asks, on an emptied shelf (six times the cost). The bank may hold none: the restock
+ * each), `block` what Slayer 1 to 99 takes: the most of four runs' use (Law 96, Air 344, Earth 37, Water 28, Fire 17; the first two
+ * and Earth and Water are UberBot3's casts, 2026-12-25) with a margin. `price` is the most a shop asks, on an emptied shelf (six times the cost). The bank may hold none: the restock
  * then skips them and every walk stays on foot.
  */
 export const TELEPORT_RUNES = [
-    { item: 'Law rune', count: 30, block: 90, price: 240 },
-    { item: 'Air rune', count: 150, block: 260, price: 24 },
+    { item: 'Law rune', count: 30, block: 105, price: 240 },
+    { item: 'Air rune', count: 150, block: 380, price: 24 },
     { item: 'Earth rune', count: 20, block: 40, price: 24 },
     { item: 'Water rune', count: 15, block: 30, price: 24 },
     { item: 'Fire rune', count: 10, block: 20, price: 24 },
@@ -89,12 +89,15 @@ const aCast = (r: Rune) =>
             t.runes.filter(x => x.name === r.item && x.count > 0).map(x => x.count),
         ),
     );
-/** What the rest of the block takes over what is owned; none where the Slayer XP or the bank is not known. */
+/**
+ * What the rest of the block takes over what is owned, with a trip's least on top (no more than the rest itself): casts do not fall evenly
+ * over the XP, UberBot3 made 30 in the last fifth where its share was 19. None where the Slayer XP or the bank is not known.
+ */
 function lacking(r: Rune, v: PlanView): number {
     const xp = findSkill(v.state, 'Slayer')?.experience;
     if (xp === undefined || v.bank(r.item) === undefined) return 0;
-    const left = Math.max(0, MAX_XP - xp) / MAX_XP;
-    return Math.max(0, Math.ceil(r.block * left) - owned(v, r.item));
+    const rest = (r.block * Math.max(0, MAX_XP - xp)) / MAX_XP;
+    return Math.max(0, Math.ceil(rest + Math.min(lot(r), rest)) - owned(v, r.item));
 }
 /** The least of it worth a trip. */
 const lot = (r: Rune) => LEAST_CASTS * aCast(r);

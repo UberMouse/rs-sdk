@@ -423,13 +423,19 @@ const walkRunes = () =>
                 ...LEAVE_TELEPORTS.flatMap(t => TELEPORTS[t.name].runes.filter(r => r.name === name).map(r => r.count)),
             ),
     }));
-const ESCAPE_KEPT = { leaves: Object.fromEntries(ESCAPE.runes.map(r => [r.name, r.count])) };
+/** The casts out of a fight, the first the pack can make being the one that is kept: the Taverley dungeon's, then those of the fewest runes. */
+const WAYS_OUT = ['falador', 'camelot', 'lumbridge', 'varrock'] as const;
+const wayOutCast = (v: PlanView) => WAYS_OUT.find(name => castable(v, name));
 /**
- * The teleports a walk may cast: those that leave the pack the escape's runes, or any when they are too few for it already. Out of a
- * dungeon any too: that cast is what they are kept for. Zanaris lies as deep, but nothing there is escaped from.
+ * The teleports a walk may cast: those that leave the pack a way out of the next fight (`WAYS_OUT`), so the last cast is never spent on
+ * a walk. Out of a dungeon any: that cast is what they are kept for. Zanaris lies as deep, but nothing there is escaped from.
  */
-const walkCasts = (v: PlanView): CastRule =>
-    (surfaceZ(v.z) !== v.z && !inZanaris(v)) || !castable(v, 'falador') ? true : ESCAPE_KEPT;
+const walkCasts = (v: PlanView): CastRule => {
+    const kept = surfaceZ(v.z) !== v.z && !inZanaris(v) ? undefined : wayOutCast(v);
+    return kept === undefined
+        ? true
+        : { leaves: Object.fromEntries(TELEPORTS[kept].runes.map(r => [r.name, r.count])) };
+};
 /** The escape's runes are not all in the pack, or would not be after a walk's cast, and the bank has more. */
 const runesLow = (v: PlanView) => walkRunes().some(r => v.inv(r.name) < r.need && (v.bank(r.name) ?? 0) >= r.need);
 const LEAVE_TELEPORTS: { name: keyof typeof TELEPORTS; quest?: string }[] = [
@@ -720,8 +726,19 @@ const leaveFood = (s: SlayerSpot, v: PlanView, min: number) => {
     const wayOut = s.way === undefined || wayProtected(v.state, s.way);
     const spared =
         s.quest === undefined && s.toll === undefined && s.ladder === undefined && wayOut && flickReady(s.attack, v);
-    const hale = v.within(s.area) && !poisonedNow(v) && v.hp.current >= HALE_HP_SHARE * v.hp.max;
+    // A bot that must walk out keeps the spot's whole floor.
+    const hale =
+        wayOutCast(v) !== undefined && v.within(s.area) && !poisonedNow(v) && v.hp.current >= HALE_HP_SHARE * v.hp.max;
     return spared && hale ? Math.min(min, HALE_FOOD) : min;
+};
+/**
+ * Bites for the poison on the walk out of a spot that poisons, where the pack holds neither a cast out nor a cure: at most half of what
+ * it has room for over the fight's own floor, so that a full pack still has food to fight on and wants no second restock.
+ */
+const poisonFood = (s: SlayerSpot, v: PlanView) => {
+    if (!s.poisons || wayOutCast(v) !== undefined || heldAntidote(v) !== undefined) return 0;
+    const room = Math.max(0, v.inv(ANY_FOOD) + v.free - baseFood(s, v));
+    return Math.min(bitesFor(POISON_WALK_HP, v), Math.floor(room / 2));
 };
 /**
  * The least food the spot's fight goes on with. With a dangerous `way` ahead also what brings the bot to the Hitpoints the way
@@ -729,8 +746,7 @@ const leaveFood = (s: SlayerSpot, v: PlanView, min: number) => {
  */
 const minFood = (s: SlayerSpot, v: PlanView) => {
     const short = s.way ? wayShort(v.state, s.way) : 0;
-    if (short === 0) return baseFood(s, v);
-    return baseFood(s, v) + bitesFor(short, v);
+    return baseFood(s, v) + poisonFood(s, v) + (short === 0 ? 0 : bitesFor(short, v));
 };
 /** Bites of the best food held (a Trout with none) that heal `hp`. */
 const bitesFor = (hp: number, v: PlanView) => Math.ceil(hp / foodHeal(packFoods(v)[0]?.name ?? FISH.at(-1)!));
@@ -1732,7 +1748,13 @@ export function slayerRules() {
         const hp = task && task.bank === id && ready(task, v) ? tripHp(task, v) : undefined;
         return hp === undefined
             ? full
-            : flickedFish(v, hp + wayFood(task!, v), baseFood(task!, v), full, fishOnly(task!, v));
+            : flickedFish(
+                  v,
+                  hp + wayFood(task!, v),
+                  baseFood(task!, v) + poisonFood(task!, v),
+                  full,
+                  fishOnly(task!, v),
+              );
     };
     /** The restock's bank params: up to the bank's `take` fish in all, the kinds in preference order, and the `carry` items of the spots banked there. */
     const restockParams = (v: PlanView) => {
