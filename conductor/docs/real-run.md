@@ -332,7 +332,8 @@ code do not.
 
 It wakes in Lumbridge with 1 HP (the server's `death.rs2`); the run gets itself fit before anything else (lib/plan/wake.ts): the
 food it holds, else a bank's, else kebabs, else it waits where it stands. That is done for a kill on record and for nothing
-else, until the bot has been fit (85%) once or has played 1,000 ticks since the kill.
+else, until the bot has been fit (85%) once or has played 1,000 ticks since the kill. Without food and coins it waits to half its
+Hitpoints only, and a wait under way goes on past the 1,000 ticks `[run]`: from 3 to 21 of 42 in 12 minutes, then it stole on, slowly.
 
 Two limits of this, known and left as they are:
 
