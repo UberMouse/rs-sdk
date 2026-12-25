@@ -23,16 +23,15 @@ const viewOf = (
     journal: unknown = noJournal,
     ran: string[] = [],
     bank: Record<string, number> | null = null,
-    kills = 0,
+    more: ReadonlyMap<string, ReturnType<typeof ended>> = new Map(),
 ) =>
     planView(w.build(), {
         def: plan,
-        summaries: new Map(plan.phases.map(p => [p.name, ended(ran.includes(p.name) ? 1 : 0)])),
+        summaries: new Map([...plan.phases.map(p => [p.name, ended(ran.includes(p.name) ? 1 : 0)] as const), ...more]),
         last,
         bank: bank && new Map(Object.entries(bank)),
         journal: journal as never,
         slayer: undefined,
-        counted: new Map([['dog killed', kills]]),
     });
 /** A journal showing `text`. */
 const says = (text: string) => ({ text: () => text, age: () => 1 });
@@ -54,6 +53,9 @@ const ranDog = (): PlanView['last'] => ({
     reason: 'fight',
 });
 
+/** What comes behind a fight, with the journal as it was before it. */
+const unread = (w: World) => picks(viewOf(w, ranDog(), says('an annoying dog below'), ['dog']));
+
 describe('priest-in-peril: the dog', () => {
     test('with nothing heard the door is knocked at, from anywhere, before any fight', () => {
         expect(picks(viewOf(early(DOOR)))).toBe('knock');
@@ -67,20 +69,37 @@ describe('priest-in-peril: the dog', () => {
         expect(planParams(plan).phases[i]?.params).toMatchObject({ kills: 1 });
     });
 
-    test('a fight that counted its kill goes on to the Bucket, wherever in the room it ended', () => {
-        const w = early(DOG_ROOM).recentDialog(AGREED);
-        const killed = (last: PlanView['last']) => viewOf(w, last, noJournal, ['dog'], null, 1);
-        expect(picks(killed(ranDog()))).toBe('bucket');
-        // the general store had none: no walk back to a dead dog
-        expect(picks(killed({ phase: 'bucket', status: 'failed', reason: 'sold out' }))).toBe('bucket');
-        const counts = (r: object) => phase('dog').counts!(r as never, killed(null));
-        expect([counts({ status: 'done', code: 'kills' }), counts({ status: 'failed' })]).toEqual([['dog killed'], []]);
+    test.each([0, 1])(
+        'under the last blow, %p Bucket held, the journal says whose kill it was, a box answered first',
+        n => {
+            const fed = early(DOG_ROOM).recentDialog(AGREED).inv('Swordfish', 5, { id: 373 });
+            const w = n > 0 ? fed.inv('Bucket', 1, { id: 1925 }) : fed;
+            const hit = w.player({ at: DOG_ROOM, inCombat: true, lastDamageTick: w.build().tick });
+            expect(unread(hit)).toBe('journal-dog');
+            expect(unread(hit.dialog({ text: 'Congratulations, you just advanced a Strength level!' }))).toBe(
+                'dog-box',
+            );
+        },
+    );
+
+    test('killed with the Bucket already in the pack, the way out of the crypt is taken', () => {
+        const w = early(DOG_ROOM).inv('Bucket', 1, { id: 1925 }).inv('Swordfish', 5, { id: 373 });
+        const dead = says('an annoying dog below the temple, and asked me to kill it, which I did easily.');
+        expect(picks(viewOf(w, ranDog(), dead, ['dog']))).toBe('leave-crypt');
+    });
+
+    test('without a journal the dog it has just killed is dead by its refusal', () => {
+        const w = early(DOG_ROOM).recentDialog(AGREED).inv('Swordfish', 5, { id: 373 });
+        expect(picks(viewOf(w, ranDog(), noJournal, ['dog']))).toBe('journal-dog');
+        const looked = new Map([['journal-dog', ended(2)]]);
+        expect(picks(viewOf(w, ranDog(), noJournal, ['dog'], null, looked))).toBe('dog');
+        expect(picks(viewOf(w.message(HELPLESS), ranDog(), noJournal, ['dog'], null, looked))).toBe('bucket');
     });
 
     test("the dog's refusal ends the fight and reads as dead", () => {
         const w = early(DOG_ROOM).recentDialog(AGREED).message(HELPLESS);
         expect(phase('dog').until!(viewOf(w))).toBe(true);
-        expect(picks(viewOf(w, ranDog()))).toBe('bucket');
+        expect(picks(viewOf(w))).toBe('bucket');
     });
 
     test('the refusal counts whatever ran last: a rerun after a stop, or a failed Bucket buy', () => {
