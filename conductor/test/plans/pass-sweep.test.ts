@@ -409,6 +409,15 @@ describe('underground-pass: what the run on paper does not come to', () => {
         expect(next({ ...asked, at: [2376, 9608] })).toBe('horn');
     });
 
+    // on paper the king is reached from anywhere
+    test('Iban dead: out of his cave with Koftik, then to the king', () => {
+        expect(next({ at: [2482, 9607], stage: 9 })).toBe('koftik-out');
+        // restarted in Iban's last words: the journal was read before the fall
+        expect(next({ at: [2482, 9607], stage: 9, read: { stage: 8, also: [], age: 0 } })).toBe('koftik-out');
+        expect(next({ at: [2494, 9716], stage: 9 })).toBe('leave');
+        expect(next({ at: [2434, 3315], stage: 9 })).toBe('lathas-end');
+    });
+
     test('stripped by a death: the bank first, and never in with bare hands', () => {
         const pack = [...KIT, ...fish(8)];
         const stripped = { at: [2434, 3315], stage: 0, pack, done: ['lathas'], stripped: true } as const;
