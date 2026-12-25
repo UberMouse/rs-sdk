@@ -59,7 +59,7 @@ import bankTask from '@conductor/tasks/bank';
 import journal from '@conductor/tasks/journal';
 import wait from '@conductor/tasks/wait';
 import { REDBERRY_PIE } from '@conductor/plans/lib/named';
-import { bakePie, PIE_PARTS } from '@conductor/plans/lib/pie';
+import { bakePie, PIE_DISHES, PIE_PARTS, pieStops } from '@conductor/plans/lib/pie';
 
 const ID = 'squire';
 const squire = who('Squire', [2977, 3342, 3, 0]);
@@ -187,6 +187,7 @@ const toFetch = (v: PlanView): string[] =>
 const KEPT = new Set(['Iron bar', 'Coins', 'Needle', 'Thread', ...TELEPORT_KIT, ...THINGS.map(([item]) => item)]);
 /** Lost before Thurgo had it, and not in the bank either (`quest-things` looks): another is baked. */
 const pieDue: Cond = v => stageOf(v) < FED && v.inv(REDBERRY_PIE) === 0 && v.bank(REDBERRY_PIE) === 0;
+const bakes = all(not(finished(ID)), not(inDungeon), pieDue);
 const isPickaxe = (name: string) => pattern(PICKAXE).test(name);
 /** The deposits that leave `slots` free: what the quest has no use for, and its food only when that is not enough. */
 const roomBy = (v: PlanView, slots: number): { item: string }[] => {
@@ -255,6 +256,7 @@ export default questSteps(ID, {
     // Too little food for the dive is said before the quest is begun.
     bankNeeds: [BARS, { item: PLAIN_FOOD, count: LEAST_FOOD, when: v => !begun(ID)(v) }],
     needsUnless: any(finished(ID), SWORD),
+    deadEnds: pieStops(bakes),
     fails: { retry: 3 },
     // The quest tab and the quest items held; mining and smelting cycles do not count.
     flags: {
@@ -411,9 +413,20 @@ export default questSteps(ID, {
             { bare: true },
         ),
         // With another pie due, from the wheel: he is 219 ticks more once it is baked (planWay, 2026-12-25).
-        talk('reldo', reldo, [at(STARTED), any(REDBERRY_PIE, all(pieDue, 'Pie dish'))], { ch: ['Imcando'] }),
+        talk(
+            'reldo',
+            reldo,
+            [
+                at(STARTED),
+                any(
+                    REDBERRY_PIE,
+                    all(pieDue, v => PIE_DISHES.some(d => v.inv(d) > 0)),
+                ),
+            ],
+            { ch: ['Imcando'] },
+        ),
         // After the bars are safe: the way for the parts is a long one.
-        bakePie(all(not(finished(ID)), not(inDungeon), pieDue), roomBy),
+        bakePie(bakes, roomBy),
         talk('thurgo-pie', thurgo, [at(RELDO), REDBERRY_PIE], { ch: ['redberry pie'] }),
         talk(BEGIN, squire, [not(begun(ID)), REDBERRY_PIE], {
             bare: true,

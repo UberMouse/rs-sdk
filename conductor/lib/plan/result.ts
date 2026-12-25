@@ -124,6 +124,7 @@ function build(
         // A plan that ends done on a phase run holding its dialog hands it on like that run would. Any other
         // status has no later phase to answer the dialog, so the epilogue must be free to defend the bot.
         ...(run.holdsDialog && status === 'done' && { holdsDialog: true as const }),
+        ...(run.prayersKept.length > 0 && { prayersKept: run.prayersKept }),
     };
 }
 

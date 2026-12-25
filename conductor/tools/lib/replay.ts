@@ -4,6 +4,7 @@ import { type Divergence, ReplayDriver } from '../../core/drivers/replay';
 import type { Recording } from '../../core/drivers/recording';
 import { executeTask } from '../../lib/engine';
 import { handedOverAfter } from '../../lib/engine/finish';
+import { inPeril } from '../../lib/exposure';
 import type { TaskResult } from '../../lib/task';
 
 export interface ReplayReport {
@@ -60,6 +61,10 @@ export async function replayRun(
             ...(run.ways && { ways: run.ways }),
             ...(run.owedPrayers && { owedPrayers: run.owedPrayers }),
             ...(run.prayersGoOn && { prayersGoOn: true }),
+            // Judged by the states alone: what the process saw before the run is not in the recording.
+            ...(run.unsafeEnd && {
+                unsafeEnd: s => (!run.prayersGoOn || (!!stop && externalChecks >= stop.check)) && inPeril(s),
+            }),
             ...(run.runStart && { runStart: { pending: true } }),
             handsOver: (_, waited) => handedOver(end) && waited >= takenAfter(end!.reason),
             ...(stop && {
