@@ -228,7 +228,7 @@ export function lastCastAt(state: BotWorldState, p: CombatParams, index: number)
     const takes =
         npc &&
         wanted(npc, p) &&
-        (p.overFence || npc.reachable !== false) &&
+        npc.reachable !== false &&
         npc.combatLevel <= levelLimit(state, p) &&
         inRange(state, p, npc);
     return takes ? npc : undefined;
