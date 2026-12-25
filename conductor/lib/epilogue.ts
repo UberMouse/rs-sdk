@@ -98,6 +98,10 @@ export interface Leave {
     holdsDialog?: boolean;
 }
 
+/** What the bot needs looking after for, as `s` shows it; null for nothing. */
+export const troubleOf = (s: BotWorldState, leave: Leave | undefined, poisonSeen: number | null): string | null =>
+    inFight(s) ? 'under attack' : isPoisoned(s, poisonSeen) ? 'poisoned' : (leave?.exposed(s) ?? null);
+
 /** Ticks a held dialog is watched for a hit before it is left open: longer than an NPC's slowest swing. */
 export const HELD_DIALOG_WATCH_TICKS = 8;
 
@@ -231,9 +235,12 @@ export function* epilogue(ctx: ActionContext, o: EpilogueOptions = {}): Op<Epilo
     if (!now.player || !now.inGame) return null;
     const attack = playerAttack(ctx);
     for (const c of o.landing ?? []) if (c.at <= now.tick) attack.clicked(c.at);
-    const trouble = inFight(now) ? 'under attack' : isPoisoned(now, poisonSeen) ? 'poisoned' : exposed(now);
-    if (!trouble && !attack.on(now)) return null;
+    const trouble = troubleOf(now, leave, poisonSeen);
     const { hp: hpBefore, maxHp } = now.player;
+    if (!trouble && !attack.on(now)) {
+        if (leave) yield* log(`epilogue: nothing to do at tick ${now.tick} (hp ${hpBefore}/${maxHp})`);
+        return null;
+    }
     progress.hpBefore = hpBefore;
     const bot = new KeepAlive(ctx, { ...o, actions, budgetTicks: o.budgetTicks ?? EPILOGUE_TICKS }, now, startTick);
     yield* log(`epilogue: bot ${trouble} at the end of the run (hp ${hpBefore}/${maxHp}); keeping it alive`);

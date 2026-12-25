@@ -1,0 +1,127 @@
+// The end of a live run (lib/live-run/epilogue.ts): on which state it is judged.
+import { describe, expect, spyOn, test } from 'bun:test';
+import type { BotSDK } from '../../../sdk/index';
+import type { BotWorldState } from '../../../sdk/types';
+import { EPILOGUE_SILENT_MS, FRESH_STATE_MS } from '../../lib/leaving';
+import { Epilogues } from '../../lib/live-run/epilogue';
+import type { RunSession } from '../../lib/live-run/session';
+import type { TaskResult } from '../../lib/task';
+import { world } from '../world';
+
+const calm = (tick: number) => world().player({ hp: 44, maxHp: 72 }).tick(tick);
+const struck = (tick: number) =>
+    calm(tick).player({ hp: 40, inCombat: true, lastDamageTick: tick }).npcBeside('Ogre', { attacking: true });
+
+/** A run at its end, on a gateway whose clock is `skew` ms ahead of this process's. */
+function runEnd(skew = 0) {
+    const listeners = new Set<(s: BotWorldState) => void>();
+    let state: BotWorldState | null = null;
+    let at = 0;
+    const sdk = {
+        getState: () => state,
+        getStateReceivedAt: () => at,
+        getConnectionState: () => 'connected',
+        onConnectionStateChange: () => () => {},
+        onStateUpdate: (l: (s: BotWorldState) => void) => {
+            listeners.add(l);
+            return () => listeners.delete(l);
+        },
+    };
+    const lines: string[] = [];
+    const session = {
+        bot: 'test',
+        startTick: 0,
+        ending: false,
+        resultLine: {},
+        print: (l: string) => lines.push(l),
+    };
+    // Only what the end of a run reads of the two is faked.
+    const epilogues = new Epilogues(session as unknown as RunSession, sdk as unknown as BotSDK);
+    /** The state comes in now, having reached the gateway `age` ms ago. */
+    const publish = (w: { build(): BotWorldState }, age = 0) => {
+        state = w.build();
+        at = Date.now() + skew - age;
+        for (const l of listeners) l(state);
+    };
+    publish(calm(10));
+    return { epilogues, publish, lines };
+}
+const RESULT = { status: 'error', reason: 'killed by SIGTERM' } as TaskResult;
+const past = () => Bun.sleep(5);
+
+/** The end's result once the epilogue is cut, or null while it still waits for a state. */
+async function cut(run: ReturnType<typeof runEnd>, flow: Promise<TaskResult>) {
+    await past();
+    const looked = run.lines.length > 0;
+    run.epilogues.close();
+    const { epilogue } = await flow;
+    return looked ? (epilogue ?? null) : null;
+}
+
+describe('the state a bot to be left is judged on', () => {
+    for (const [how, skew] of [
+        ['', 0],
+        [', the gateway a minute ahead', 60_000],
+        [', the gateway a minute behind', -60_000],
+    ] as const)
+        test(`one from after the end was asked for: a hit the held one does not show is met${how}`, async () => {
+            const run = runEnd(skew);
+            await past();
+            const flow = run.epilogues.after(RESULT, () => {}, { signalPath: true });
+            // Two that waited out a hold of the process, still from before the end.
+            run.publish(calm(11), 400);
+            run.publish(calm(12), 200);
+            await past();
+            expect(run.lines).toEqual([]);
+            run.publish(struck(13));
+            expect(await cut(run, flow)).toMatchObject({ hpBefore: 40 });
+            expect(run.lines[0]).toContain('under attack');
+        });
+
+    test('still calm: nothing done, and the log says what it was judged on', async () => {
+        const run = runEnd();
+        await past();
+        const flow = run.epilogues.after(RESULT, () => {});
+        run.publish(calm(11));
+        expect((await flow).epilogue).toBeUndefined();
+        expect(run.lines).toEqual(['epilogue: nothing to do at tick 11 (hp 44/72)']);
+    });
+
+    test('trouble in the held one is met at once', async () => {
+        const run = runEnd();
+        run.publish(struck(11));
+        await past();
+        const flow = run.epilogues.after(RESULT, () => {});
+        expect(await cut(run, flow)).toMatchObject({ hpBefore: 40 });
+    });
+
+    test('a leg with a next one waits for none', async () => {
+        const run = runEnd();
+        await past();
+        const result = await run.epilogues.after(RESULT, () => {}, { leaving: false });
+        expect(result).toBe(RESULT);
+        expect(run.lines).toEqual([]);
+    });
+
+    test('a silent client: no longer than it may be silent, and a moment for one held up here', async () => {
+        const waits: number[] = [];
+        for (const age of [0, 10 * EPILOGUE_SILENT_MS]) {
+            const run = runEnd();
+            run.publish(calm(11), age);
+            await past();
+            // The wait's own timer runs out at once.
+            const real = setTimeout;
+            const timer = spyOn(globalThis, 'setTimeout').mockImplementation(((f: () => void, ms = 0) => {
+                if (ms <= EPILOGUE_SILENT_MS) waits.push(ms);
+                return real(f, ms <= EPILOGUE_SILENT_MS ? 0 : ms);
+            }) as typeof setTimeout);
+            const flow = run.epilogues.after(RESULT, () => {});
+            timer.mockRestore();
+            expect((await flow).epilogue).toBeUndefined();
+        }
+        const [short, long] = waits;
+        expect(short).toBeGreaterThan(EPILOGUE_SILENT_MS - 500);
+        expect(long).toBeLessThanOrEqual(FRESH_STATE_MS);
+        expect(waits).toHaveLength(2);
+    });
+});

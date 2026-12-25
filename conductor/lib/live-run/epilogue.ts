@@ -7,16 +7,18 @@ import { TICK_STALL_MS } from '../engine/watch';
 import { botInGame } from '../env';
 import {
     type Epilogue,
+    type Leave,
     EPILOGUE_GRACE_TICKS,
     epilogueSummary,
     needsEpilogue,
     runEpilogue,
+    troubleOf,
     SIGNAL_EPILOGUE_TICKS,
     withEpilogueResult,
 } from '../epilogue';
 import { type SafeTracker, trackSafeSpot } from '../epilogue/safe-spot';
 import { exposedBy } from '../exposure';
-import { closeWhenSilent, settleCut } from '../leaving';
+import { arrivals, closeWhenSilent, freshState, settleCut } from '../leaving';
 import type { RouteResult } from '../route-result';
 import { runScreenshot } from '../screenshot';
 import { eatLineOf, type TaskResult } from '../task';
@@ -39,12 +41,14 @@ export class Epilogues {
     private loggedOut: Epilogue | null = null;
     /** Where the bot last stood out of combat, and what else its states say, from the connection on. */
     readonly safe: SafeTracker;
+    private readonly cameAt: () => number;
 
     constructor(
         private readonly session: RunSession,
         private readonly sdk: BotSDK,
     ) {
         this.safe = trackSafeSpot(pinnedStates(sdk));
+        this.cameAt = arrivals(sdk);
     }
 
     /**
@@ -58,7 +62,8 @@ export class Epilogues {
      * the client is gone or another controller took the bot over (no connection to act through).
      */
     after(result: TaskResult, append: Append, { signalPath = false, leaving = true } = {}): Promise<TaskResult> {
-        const { session, sdk, safe } = this;
+        const { session, sdk, safe, cameAt } = this;
+        const asked = Date.now();
         const runStartTick = session.startTick;
         // Once out there is nothing to act on, though the last state the SDK holds still says in game.
         if (this.loggedOut || (session.ending && !signalPath)) return Promise.resolve(result);
@@ -85,22 +90,41 @@ export class Epilogues {
                 driver.close();
             }, LOGOUT_POLL_MS);
         };
-        // A kill is often the client's end (supervise.ts): with nothing to act with, the RESULT must not wait for ticks.
-        const unwatch = signalPath
-            ? closeWhenSilent({
-                  stateAge: () => sdk.getStateAge(),
-                  loggingOut: () => watch !== undefined,
-                  close: silentMs => {
-                      session.print(
-                          `epilogue: no state from the client for ${Math.round(silentMs / 1000)}s: giving up`,
-                      );
-                      driver.close();
-                  },
-              })
-            : undefined;
         let flow: Promise<TaskResult> | null = null;
         flow = (async (): Promise<TaskResult> => {
+            let unwatch: (() => void) | undefined;
             try {
+                const leave: Leave | undefined = leaving
+                    ? {
+                          exposed: s => exposedBy(s, safe.attacks?.()),
+                          loggingOut,
+                          gone: () => gone,
+                          holdsDialog: result.holdsDialog,
+                      }
+                    : undefined;
+                if (leave)
+                    await freshState({
+                        asked,
+                        cameAt,
+                        trouble: () => {
+                            const s = readPinned(sdk);
+                            return !!s && !!troubleOf(s, leave, safe.poisonedAt?.() ?? null);
+                        },
+                        nextTick: () => driver.nextTick(),
+                    });
+                // A kill is often the client's end (supervise.ts): with nothing to act with, the RESULT must not wait for ticks.
+                unwatch = signalPath
+                    ? closeWhenSilent({
+                          stateAge: () => Date.now() - cameAt(),
+                          loggingOut: () => watch !== undefined,
+                          close: silentMs => {
+                              session.print(
+                                  `epilogue: no state from the client for ${Math.round(silentMs / 1000)}s: giving up`,
+                              );
+                              driver.close();
+                          },
+                      })
+                    : undefined;
                 const epilogue = await runEpilogue(driver, {
                     safe: safe.spot(),
                     poisonedAt: safe.poisonedAt?.(),
@@ -111,14 +135,7 @@ export class Epilogues {
                     ...((signalPath || (result.status === 'done' && !leaving)) && {
                         budgetTicks: SIGNAL_EPILOGUE_TICKS,
                     }),
-                    ...(leaving && {
-                        leave: {
-                            exposed: s => exposedBy(s, safe.attacks?.()),
-                            loggingOut,
-                            gone: () => gone,
-                            holdsDialog: result.holdsDialog,
-                        },
-                    }),
+                    ...(leave && { leave }),
                 });
                 if (!epilogue) return result;
                 if (epilogue.ended === 'logged out') this.loggedOut = epilogue;
