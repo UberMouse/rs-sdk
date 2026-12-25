@@ -47,7 +47,7 @@ import { banked, DIARY, owned, GOUTWEED_FOOD_NEED, GOUTWEED_MIN_HEAL } from '@co
 import { place } from '@conductor/lib/places';
 import { exactName } from '@conductor/lib/util';
 import { px } from '@conductor/plans/lib/view';
-import { healsAfterDeath, toHeal } from '@conductor/plans/lib/after-death';
+import { healsAfterDeath } from '@conductor/plans/lib/after-death';
 import * as shelves from '@conductor/plans/lib/shelves';
 import { bareLines, isBare, missedLines } from '@conductor/plans/lib/shelves';
 import goutweedPlan from '@conductor/plans/goutweed';
@@ -300,7 +300,6 @@ export default definePlan({
             grassDue(v),
     },
     phases: [
-        toHeal,
         // Out of the dragon room on a restart there, or when the scales run's own teleport (`leaveBy`) failed: with
         // Protect from Magic still on, the prayer goes off once outside.
         cast(

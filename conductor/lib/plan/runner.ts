@@ -29,6 +29,7 @@ import shop from '../../tasks/shop';
 import { fetchKit, keepKit, needLabel, shortBankNeeds, shortNeeds } from './kit';
 import { atCounter } from './counter';
 import { healUp } from './feed';
+import { wakeUp } from './wake';
 import { declineOldTrade } from './old-trade';
 import { emitPhaseEnd, runPhase } from './phase-run';
 import { dropOwedPrayers, noteFoundPrayers, dropOwnPrayers, noteOwnPrayers, prayersKept } from './own-prayers';
@@ -76,6 +77,9 @@ async function playPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanResult>
     noteFoundPrayers(run);
     const heldUp = await declineOldTrade(run);
     if (heldUp) return finish(run, heldUp);
+    // A bot that woke hurt gets fit before anything else: the kit is a fetch, on which the low-HP guard stands down.
+    const stopOf = (helper: Phase) => new PhaseStop(run, helper);
+    while (await wakeUp(run, stopOf)) run.first = observe(run, opts.state());
     // The kit before the needs: a tool left in the bank is fetched, so neither the needs nor a phase's preflight refuse it.
     const kit = await fetchKit(run, run.first);
     if ('end' in kit) return finish(run, kit.end);
@@ -109,6 +113,7 @@ async function playPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanResult>
             const planReads: Reads = {};
             const over = planOver(run, s, v, planReads);
             if (over) return await endPlan(run, over);
+            if (await wakeUp(run, stopOf)) continue;
             if (run.kitOwed) {
                 const late = await fetchKit(run, s);
                 if ('end' in late) return await endPlan(run, late.end);
@@ -120,7 +125,7 @@ async function playPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanResult>
                 selectPhase(run, s, v, rails.skip, planReads) ??
                 (rails.skipYields ? selectPhase(run, s, v, null, planReads) : null) ??
                 stillWanted(fled, s, v);
-            if (chosen && (await healUp(run, chosen.phase, helper => new PhaseStop(run, helper)))) continue;
+            if (chosen && (await healUp(run, chosen.phase, stopOf))) continue;
             const escaped: Refused | null = fled;
             fled = null;
             roomFor = null;

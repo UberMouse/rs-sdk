@@ -221,6 +221,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             goOn,
             choice,
             deaths,
+            warn,
             view,
             playLeg: legs.play,
             killed: () => !!deps.killed?.(),

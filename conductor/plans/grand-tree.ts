@@ -13,7 +13,7 @@ import { CUSTOMS_ANSWERS } from '@conductor/lib/customs';
 import { levelAtLeast } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
 import type { ChoiceSpec } from '@conductor/lib/spot';
-import { healsAfterDeath, toHeal } from '@conductor/plans/lib/after-death';
+import { healsAfterDeath } from '@conductor/plans/lib/after-death';
 import { at, type Who } from '@conductor/plans/lib/phases';
 import { betweenPages } from '@conductor/plans/lib/quest-moves';
 import {
@@ -46,7 +46,6 @@ import {
     posZ,
     questSteps,
     ran,
-    raw,
     readJournal,
     saidPage,
     stage,
@@ -338,7 +337,6 @@ export default questSteps(ID, {
             // Six slots (the bark, the book, four twigs) and the ship's fare, with Femi's fee where she is needed: no trip.
             any(free.lt(6), inv('Coins').lt(30), all(not(treeFriend), inv('Coins').lt(1030))),
         ]),
-        raw(toHeal),
         readJournal(ID, 'king-start'),
         // Open dialogs with no choice to make (conversations that close and reopen mid-script).
         cont('continue', [not(done), dialogOpen, v => v.state.dialog.options.length <= 1], { skip: 12 }),

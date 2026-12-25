@@ -8,7 +8,7 @@ import type { TeleportName } from '@conductor/actions/teleport';
 import teleport from '@conductor/tasks/teleport';
 import { prayersNow } from '@conductor/lib/attack-prayers';
 import { exact, PICKAXE, toWear } from '@conductor/lib/intents';
-import { fishLeft, healsAfterDeath, toHeal } from '@conductor/plans/lib/after-death';
+import { fishLeft, healsAfterDeath } from '@conductor/plans/lib/after-death';
 import { fareHome } from '@conductor/plans/lib/karamja';
 import { ANY_FOOD, FIGHT_FOOD, foodHp, foodShort, meals, moreFood, TEN_MEALS } from '@conductor/plans/lib/meals';
 import { against } from '@conductor/plans/lib/weapon';
@@ -445,7 +445,6 @@ export default questSteps(ID, {
             ' ',
         ),
     steps: [
-        raw(toHeal),
         readJournal(ID, 'dimintheis'),
         ...leaveDen('unread-leave', unknown),
         prayOff('pray-off', [MELEE], [not(mine), not(dungeon)], { skip: 3 }),

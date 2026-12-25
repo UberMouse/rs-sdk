@@ -301,11 +301,19 @@ holds for that one start.
 After two deaths in a leg with nothing gained between, that leg alone is not played again: a `WATCHDOG <bot> leg-barred` line says so once, and
 `WATCHDOG <bot> deaths-wait` that the route waits; `barred` and `deathsWait` in `alarm.json` hold both until somebody has looked as above.
 
-**After a player's kill the bot stands in Lumbridge with 1 HP** (the server's `death.rs2`) and no food. Builds without `healsAfterDeath` in
-`goutweed-potions` then rest up to half of its HP, about 100 ticks a Hitpoint, with food in the bank `[run]`. Feed it by hand: stop the
-supervisor by its pid, start the client, then `run-task.ts <name> bank` with Draynor's `area` {x:3092,z:3243,radius:3} and
-`withdraw` Tuna (a bank run that withdraws walks on at low HP), then `eat` with `to` 1, then the supervisor again. A Jail guard in sight makes
-each of these runs log the bot out at its end: start the client again before the next one. This took about 1.5 minutes.
+**A player's kill is counted apart** (lib/deaths.ts): it counts for neither of the two rules above and never ends the route. A
+`WATCHDOG <bot> player-kill` line says each one: the leg, the tile, the killer's combat level where seen (no name) and the count;
+`playerKills` in `alarm.json` holds the last three, each with what was lost and the legs held for want of it (those wait for a
+`route-reload`, not for `kills-looked`). The leg is played again once 1,000 played ticks have passed, the game's mark; with
+nothing else to play the bot waits in the game beside a bank, and gives the wait up as soon as it does not go quietly: the
+route ends `put-off`, its end gets the bot safe, and the supervisor starts it again, which waits out what is left. A death inside the mark is counted as any other. After the third kill no leg
+that goes to the Wilderness is played (told by its plan's phases, lib/wild-leg.ts), and the rest of the route goes on. Once the
+kills have been looked at, `touch conductor/runs/<bot>/kills-looked` opens the Wilderness again: a reload, `--looked` and changed
+code do not.
+
+It wakes in Lumbridge with 1 HP (the server's `death.rs2`); the run gets itself fit before anything else (lib/plan/wake.ts): the
+food it holds, else a bank's, else kebabs, else it waits where it stands. That is done for a kill on record and for nothing
+else, until the bot has been fit (85%) once or has played 1,000 ticks since the kill.
 
 ## What differs from our own server
 

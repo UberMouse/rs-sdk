@@ -39,6 +39,7 @@ async function open(start: BotWorldState, opens = true, routeStops: StopConditio
     let sim: Simulation | undefined;
     let given: StopCondition[] = [];
     const opened = await openRouteBank({
+        cure: async () => {},
         state: () => start,
         stops: routeStops,
         run: async (params, stops, observe) => {
@@ -136,6 +137,7 @@ describe('openRouteBank', () => {
     test('any other failure stops the route failed, with the reason and no legs', async () => {
         const died = (await open(atBooth.build(), false)).sim.result;
         const opened = await openRouteBank({
+            cure: async () => {},
             state: () => atBooth.build(),
             stops: [],
             run: async () => ({ ...died, code: 'death', reason: 'died during the run' }),
@@ -167,6 +169,7 @@ describe('openRouteBank', () => {
             let at = hit;
             const escaped: (string | undefined)[] = [];
             const opened = await openRouteBank({
+                cure: async () => {},
                 state: () => at,
                 stops: [],
                 escape: async refused => {
@@ -194,6 +197,7 @@ describe('openRouteBank', () => {
             .npc('Ice warrior', 3024, 9579, { inCombat: true, attacking: true, combatLevel: 57 })
             .build();
         const opened = await openRouteBank({
+            cure: async () => {},
             state: () => at,
             stops: [],
             escape: () => Promise.reject(new Error('no escape: it may run deeper in')),
@@ -213,6 +217,7 @@ describe('openRouteBank', () => {
         let at = hit;
         let opens = 0;
         const opened = await openRouteBank({
+            cure: async () => {},
             state: () => at,
             stops: [],
             escape: async () => {
@@ -235,6 +240,7 @@ describe('openRouteBank', () => {
             let at = wild.build();
             let opens = 0;
             const opened = await openRouteBank({
+                cure: async () => {},
                 state: () => at,
                 stops: [],
                 leaveWilderness: async () => {

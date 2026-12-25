@@ -426,6 +426,7 @@ export function needsLost(leg: Leg, lost: readonly string[], from: LegSources, v
     // Asked as at the plan's start: a route's view knows no phase, and throws on `runs('fetch')` (ranged-prep).
     const atStart = { ...v, runs: () => 0, timesDone: () => 0, lastDone: () => false, lastFailed: () => false };
     const before: { phases: PlanDef['phases']; until: string }[] = [];
+    const missing = new Set<string>();
     for (const spec of [...(leg.prep ?? []), leg] as LegSpec[]) {
         const def = from.plan(spec);
         const fetched = def.kitUnless?.(atStart) ? [] : (def.kit ?? []);
@@ -438,11 +439,11 @@ export function needsLost(leg: Leg, lost: readonly string[], from: LegSources, v
                 item &&
                 !before.some(b => saysItem(b.until, item) || b.phases.some(p => produces(p, item.toLowerCase())))
             )
-                return `without ${item}`;
+                missing.add(item);
         }
         before.push({ phases: def.phases, until: String(spec.until) });
     }
-    return null;
+    return missing.size ? `without ${[...missing].join(', ')}` : null;
 }
 
 /** What the account has now, for waitsFor: `coins` and `spares` are lib/route-coins.ts hasItsCoins and sparesCoins. */

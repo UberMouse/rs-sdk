@@ -956,7 +956,7 @@ describe('runRoute with goOn', () => {
                     get count() {
                         return deaths.count;
                     },
-                    died: () => {},
+                    died: () => false,
                 },
             },
         };
@@ -971,6 +971,9 @@ describe('runRoute with goOn', () => {
         const pickaxe = { item: /pickaxe$/i, label: 'a pickaxe' };
         expect(why({})).toBeNull();
         expect(why({ needs: [{ item: 'Rune pickaxe' }] })).toBe('without Rune pickaxe');
+        // every piece it misses, for who has to fetch them
+        const both = { needs: [{ item: 'Rune pickaxe' }, { item: 'Vial' }] };
+        expect(why(both)).toBe('without Rune pickaxe, Vial');
         expect(why({ needs: [{ item: 'Rune pickaxe' }], needsUnless: () => true })).toBeNull();
         expect(why({ needs: [{ item: 'Rune pickaxe', optional: true }, { item: 'Coins' }] })).toBeNull();
         expect(why({ needs: [pickaxe] }, world().inv('Bronze pickaxe', 1, { id: 1265 }))).toBeNull();
@@ -1106,7 +1109,7 @@ describe('runRoute with goOn', () => {
     test('a death in a leg that was done all the same, or was stopped by a kill, is told to the book', async () => {
         const end = { code: 'died', epilogue: { ended: 'died', actions: [] } } as unknown as Partial<PlanResult>;
         const told: string[] = [];
-        const deaths = { ...memoryDeaths(), died: (name: string) => void told.push(name) };
+        const deaths = { ...memoryDeaths(), died: (name: string) => (told.push(name), false) };
         const again = { ...AGILITY, restartsOnDeath: 1 };
         const done = await play([again, WOOD], {
             tries: { agility: ['fails', 'done'] },

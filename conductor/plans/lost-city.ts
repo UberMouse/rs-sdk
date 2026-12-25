@@ -56,7 +56,7 @@ import {
     who,
     worn,
 } from '@conductor/plans/lib/quest-steps';
-import { fishLeft, healsAfterDeath, toHeal } from '@conductor/plans/lib/after-death';
+import { fishLeft, healsAfterDeath } from '@conductor/plans/lib/after-death';
 import { near, nearNpc } from '@conductor/plans/lib/view';
 import items from '@conductor/tasks/items';
 
@@ -303,7 +303,6 @@ export default questSteps(ID, {
         ].join('|'),
     steps: [
         ...outOfWild,
-        raw(toHeal),
         // --- the end: staff on, through the shed door ---
         open('enter-shed', 'Door', [3202, 3171], [wornStaff, mainland], { on: [3202, 3169] }),
         wear('wear-staff', [STAFF], [STAFF, not(wornStaff), mainland], { retry: 2 }),

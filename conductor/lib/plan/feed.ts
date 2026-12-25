@@ -39,13 +39,13 @@ function packCounts(s: BotWorldState): Counts {
     return counts;
 }
 
-/** `s` as the core reads it. The bank record holds what was last seen open, corrected by every opening and withdrawal. */
-function bodyOf(run: PlanRun, s: BotWorldState): Body {
+/** `s` as the core reads it, with the bank as open to it. The bank record holds what was last seen open, corrected by every opening and withdrawal. */
+export function bodyOf(s: BotWorldState, bank: Counts | null): Body {
     return {
         hp: s.player?.hp ?? 0,
         maxHp: s.player?.maxHp ?? 0,
         pack: packCounts(s),
-        bank: bankBeside(s, BANK_STAND_RADIUS) ? run.bankSeen.counts() : null,
+        bank,
         freeSlots: INVENTORY_SLOTS - s.inventory.length,
         // The `eat` task waits for each bite of its own, and the runner reads a phase's last effects before it selects.
         bitePending: false,
@@ -77,7 +77,7 @@ function needsOf({ def: { healAtBank, bankNeeds = [] } }: PlanRun, v: PlanView):
  * the plan, or a restart of it, is refused. Of a need already short all is left: the plan may go on with fewer than it asks
  * for at its start (agility-99 with 10 of 20), and healing below that would end it.
  */
-function larderOf(run: PlanRun, s: BotWorldState, { pack, bank }: Body): Larder {
+export function larderOf(run: PlanRun, s: BotWorldState, { pack, bank }: Body): Larder {
     const v = viewOf(run, s);
     const had = new Map<string, number>();
     for (const [name, count] of [...pack, ...(bank ?? [])])
@@ -166,6 +166,7 @@ export async function healUp(run: PlanRun, chosen: Phase, stopOf: (helper: Phase
     // At this bank it may bring the food itself: only a plan that must not eat into it heals first.
     if (fetch === 'here' && !needsOf(run, viewOf(run, first)).length) return false;
 
+    const openBody = (s: BotWorldState) => bodyOf(s, bankBeside(s, BANK_STAND_RADIUS) ? run.bankSeen.counts() : null);
     let begun: Counts | null = null;
     let pressed = false;
     const play = async (helper: Phase, state: BotWorldState): Promise<boolean> => {
@@ -191,12 +192,11 @@ export async function healUp(run: PlanRun, chosen: Phase, stopOf: (helper: Phase
     const isPressed = (s: BotWorldState, body: Body) =>
         isDying(s, body) || (!fetch && body.poisonHit > 0 && !findFood(s));
     const below = healAtBank === true ? 1 : (healAtBank.below ?? 1);
-    const heals =
-        fetch === 'here' || first.player.hp < first.player.maxHp * below || isPressed(first, bodyOf(run, first));
+    const heals = fetch === 'here' || first.player.hp < first.player.maxHp * below || isPressed(first, openBody(first));
     for (let runs = 0; runs < MAX_RUNS; runs++) {
         const s = stateOrNull(run);
         if (!s?.player) break;
-        const body = bodyOf(run, s);
+        const body = openBody(s);
         const isRead =
             fetch === 'here'
                 ? run.bankOpened

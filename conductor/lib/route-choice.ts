@@ -1,9 +1,10 @@
 // Which leg a `--go-on` route plays next. Pure: it sees the account through `view` and changes nothing but what it notes itself.
-import { asAfterDeath, type DeathBook } from './deaths';
+import { asAfterDeath, type DeathBook, PLAYER_KILLS } from './deaths';
 import { type FailureBook, PROGRESS_CEILING, type RepeatBlock } from './leg-failures';
 import type { PlanView, Predicate } from './plan';
 import type { RestockBook } from './restock';
 import type { Leg, RouteDef } from './route';
+import { legGoesWild } from './wild-leg';
 import { EARN_MARGIN, holdings, ownedCoins, owning, sumsToGo, takes, untilOf } from './route-coins';
 import { type Holdings, type LegSources, needsLost, waitsFor } from './route-needs';
 import type { RouteStopKind } from './route-result';
@@ -66,6 +67,8 @@ export interface LegChoice {
     undone(): { legs: Leg[]; barred: { leg: string; why: string }[] };
     /** Whether all of `undone` are held back by deaths, or wait for nothing but legs that are: another process would play none either. */
     allBarred(undone: readonly Leg[]): boolean;
+    /** Whether the mark of a player's kill is all that holds the leg back: a wait brings it. */
+    onlyResting(leg: Leg): boolean;
 }
 
 const names = (legs: readonly Leg[]) => legs.map(l => l.name).join(', ');
@@ -169,10 +172,14 @@ export function legChoice(o: {
         }
         open.sort((a, b) => route.legs.indexOf(a) - route.legs.indexOf(b));
     };
-    /** Why deaths keep a leg from being played, or null. */
-    const barred = (leg: Leg): string | null => {
+    /** Why deaths keep a leg from being played, or null; `marked`: whether the mark of a kill counts. */
+    const barred = (leg: Leg, marked = true): string | null => {
         const v = view();
-        return deaths.refuses(leg.name) ?? needsLost(leg, deaths.lost, sources, v);
+        const wild = () => legGoesWild(leg, sources.plan, v);
+        // the plans are asked only once the kills are many enough
+        const tooWild = deaths.kills >= PLAYER_KILLS && wild();
+        const killed = marked || tooWild ? deaths.heldByKills(leg.name, tooWild) : null;
+        return killed ?? deaths.refuses(leg.name) ?? needsLost(leg, deaths.lost, sources, v);
     };
 
     const blockOn = (leg: Leg) => failures.block({ ...route, legs: [leg] }, view());
@@ -330,6 +337,7 @@ export function legChoice(o: {
                 }),
             };
         },
+        onlyResting: leg => deaths.resting(leg.name) > 0 && barred(leg, false) === null && waitingFor(leg) === null,
         allBarred(undone) {
             const stuck = new Set<Leg>();
             for (const l of undone)

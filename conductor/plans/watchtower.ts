@@ -10,7 +10,7 @@ import { exact } from '@conductor/lib/intents';
 import { levelAtLeast } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
 import { PROVEN_TICKS } from '@conductor/lib/spawn-proof';
-import { healsAfterDeath, fishLeft, toHeal } from '@conductor/plans/lib/after-death';
+import { healsAfterDeath, fishLeft } from '@conductor/plans/lib/after-death';
 import { one, topUp, type Withdraw } from '@conductor/plans/lib/phases';
 import { free, heldId, praying } from '@conductor/plans/lib/quest-facts';
 import {
@@ -638,7 +638,6 @@ export default questSteps(ID, {
     steps: [
         // The lever moves the bot to the mended tower; the quest is done some ticks later.
         task('reward', wait, { ticks: 30, handOver: true }, did('lever').some, { until: finished(ID), skip: 2 }),
-        raw(toHeal),
         readJournal(ID, 'start'),
         // First, for the kit asks for a second one of what lies there.
         bank(

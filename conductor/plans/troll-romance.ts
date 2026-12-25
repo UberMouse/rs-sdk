@@ -9,7 +9,7 @@ import { against } from '@conductor/plans/lib/weapon';
 import { prayersNow } from '@conductor/lib/attack-prayers';
 import { place } from '@conductor/lib/places';
 import type { PlanView } from '@conductor/lib/plan';
-import { fishLeft, healsAfterDeath, toHeal } from '@conductor/plans/lib/after-death';
+import { fishLeft, healsAfterDeath } from '@conductor/plans/lib/after-death';
 import { CLIMBING_BOOTS } from '@conductor/plans/lib/named';
 import { few } from '@conductor/plans/lib/few';
 import { topUp } from '@conductor/plans/lib/phases';
@@ -37,7 +37,6 @@ import {
     posX,
     posZ,
     questSteps,
-    raw,
     readJournal,
     saidPage,
     stack,
@@ -220,7 +219,6 @@ export default questSteps(ID, {
     healAtBank: healsAfterDeath([fishLeft(1, 2)]),
     progress: v => [stageOf(v), sled(v), waxed(v), flower(v), v.inv(WAX)].join(' '),
     steps: [
-        raw(toHeal),
         // Dunstan has made the sled and asks on.
         cont(
             'dunstan-bye',

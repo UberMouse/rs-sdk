@@ -14,7 +14,7 @@ import { foodOf, FOODS } from '@conductor/lib/food';
 import { AXE, exact } from '@conductor/lib/intents';
 import { findFood } from '@conductor/lib/interrupts';
 import { levelAtLeast, phase, type PlanNeed, type PlanView } from '@conductor/lib/plan';
-import { fishLeft, healsAfterDeath, toHeal } from '@conductor/plans/lib/after-death';
+import { fishLeft, healsAfterDeath } from '@conductor/plans/lib/after-death';
 import { topUp, type Who, type Withdraw } from '@conductor/plans/lib/phases';
 import { heldId, prayerPoints, seesNpc } from '@conductor/plans/lib/quest-facts';
 import {
@@ -468,7 +468,6 @@ export default questSteps(ID, {
         ...Object.fromEntries(SWAPS.map(([name, , gives]) => [name, gives])),
     },
     steps: [
-        raw(toHeal),
         readJournal(ID, 'brundt-start'),
         // ---- in the arena: Koschei with bare hands, whatever else is known (a restart in the fight cannot open the journal) ----
         stage(

@@ -600,10 +600,6 @@ export const viking: PaperQuest<Bits> = {
         },
         'koschei-herring': w => take(w, 'herring'),
         'koschei-pray': w => void (w.bits.prayer = 70),
-        'to-heal': w => {
-            w.at = [3185, 3440];
-            w.bits.hp = hitpoints;
-        },
         'koschei-food': bankBy(() => ['lobster']),
         'koschei-eat': w => {
             take(w, 'lobster');

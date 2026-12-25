@@ -4,7 +4,7 @@
 // the pen will do whoever brought it, and one that is gone is fetched again from where the next one stands.
 // The three things off the ground are untradeable: the prod from its one spawn tile, and the bones laid for the player alone.
 import { phase, type PlanView } from '@conductor/lib/plan';
-import { fishLeft, healsAfterDeath, toHeal } from '@conductor/plans/lib/after-death';
+import { fishLeft, healsAfterDeath } from '@conductor/plans/lib/after-death';
 import { few } from '@conductor/plans/lib/few';
 import { topUp } from '@conductor/plans/lib/phases';
 import { free, heldId } from '@conductor/plans/lib/quest-facts';
@@ -177,7 +177,6 @@ export default questSteps(ID, {
         ...Object.fromEntries(FLOCK.map(s => [`bones${s.n}`, heldId(s.bones)])),
     },
     steps: [
-        raw(toHeal),
         readJournal(ID, 'halgrive-start'),
         // The pack put away, for the suit takes the place of what is worn. A prod already owned is never taken twice.
         bank(

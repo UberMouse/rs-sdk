@@ -1,8 +1,9 @@
 // When tools/run-host.ts tells a person about a run nobody watches: what a look at it each minute found, against what was
 // said before. All it knows of the run comes in as `Look`; sending is the caller's.
 
-import { DEATHS_WAIT, LEG_BARRED, LEG_FREE } from './barred';
+import { DEATHS_WAIT, LEG_BARRED, LEG_FREE, PLAYER_KILL } from './barred';
 import { NO_LOGIN_WAKES, NOTE_GONE, NOTE_WAKES, REFUSED_GONE, REFUSED_WAKES } from './login-turn';
+import { PLAYER_KILLS } from './deaths';
 import { LOGGED_IN_AGAIN } from './supervise';
 
 /** One look at the run. */
@@ -53,6 +54,8 @@ export interface AlarmState {
     noLogin?: string;
     /** What it said of each leg that deaths hold back, and of a route that waits for a look because of them; absent when none does. */
     barred?: string[];
+    /** The last player kills of the run, as said. */
+    playerKills?: string[];
     deathsWait?: string;
     /** The troubles of the last message that shares its hour (`trouble`), and what began since and was not said. */
     shared: { told: number; names: string[]; owed: Record<string, string> };
@@ -257,6 +260,8 @@ export function look(prev: AlarmState, l: Look, bot: string): AlarmState {
         else barred.delete(LEG_FREE.exec(text)?.[1] ?? '');
     }
     s.barred = barred.size > 0 ? [...barred.values()] : undefined;
+    const kills = lines.filter(x => PLAYER_KILL.test(x.text)).map(x => `${clock(x.at)} ${x.text}`);
+    s.playerKills = kills.length > 0 ? kills.slice(-PLAYER_KILLS) : undefined;
     const deathsAt = lastOf(DEATHS_WAIT);
     s.deathsWait = !over && deathsAt > lastOf(GOES_ON) ? lines[deathsAt]!.text : undefined;
     trouble(

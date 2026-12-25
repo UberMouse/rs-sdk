@@ -62,6 +62,8 @@ export interface PlanLegContext {
     handover?: Predicate;
     /** RunPlanOptions.waitsOut. */
     waitsOut?: true | 'again';
+    /** RunPlanOptions.owesCure. */
+    owesCure?(): boolean;
     /** The process's run start (ExecuteOptions.runStart). */
     runStart?: RunStart;
     bot: string;
@@ -158,6 +160,7 @@ export async function runPlanLeg(sdk: BotSDK, def: PlanDef, ctx: PlanLegContext)
         ...(thefts && { thefts }),
         ...(ctx.handover && { handover: ctx.handover }),
         ...(ctx.waitsOut && { waitsOut: ctx.waitsOut }),
+        ...(ctx.owesCure && { owesCure: ctx.owesCure }),
         ...(ctx.runStart && { runStart: ctx.runStart }),
         ...(ctx.unsafeEnd && { unsafeEnd: ctx.unsafeEnd }),
         botName: bot,

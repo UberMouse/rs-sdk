@@ -244,7 +244,6 @@ export const quest: PaperQuest<Bits> = {
         if (there === 'mine' && here !== there) throw new Error('the ladder down is no way for the walker');
     },
     acts: {
-        'to-heal': w => void (w.at = [3185, 3440, 0]),
         kit: (w, p) => {
             if (partOf(w.at) === 'brimhaven') throw new Error('no bank on Karamja');
             const { withdraw } = p as { withdraw: { item?: unknown; best?: string }[] };

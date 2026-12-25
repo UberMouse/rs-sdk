@@ -1,6 +1,7 @@
 // A plan run's state (PlanRun: its options, memories, clock, ledger, phase summaries and in-flight run) and the few
 // functions every piece of the runner reads it through.
 import { Ran } from '../ran';
+import { wakeMemory } from './wake-memory';
 import type { OwedPrayer } from '../owed-prayers';
 import type { Way } from '../way';
 import type { RunStart } from '../engine/run';
@@ -51,6 +52,8 @@ export interface PhaseRun {
 }
 
 export interface RunPlanOptions {
+    /** DeathBook.owesCure: only then is a hurt bot cured before a phase (wake.ts). */
+    owesCure?(): boolean;
     botName: string;
     runId: string;
     /** The plan's own log, reported in the result. */
@@ -217,6 +220,8 @@ export class PlanRun {
     readonly roomMade = new Set<string>();
     /** `loops` after the last run of a healing at a bank (feed.ts): none is begun again before a phase has run. */
     healedAt = -1;
+    /** The way back of a bot that woke hurt (wake.ts). */
+    readonly wake = wakeMemory();
     seen: BotWorldState | null = null;
     /** Game ticks since the plan started (a `ticks:` stop), summed over the states seen; a counter reset rebases. */
     planTicks = 0;

@@ -7,7 +7,19 @@ import type { BotWorldState } from '../../../sdk/types';
 import { pinnedStates } from '../../core/drivers/live';
 import { loadTask } from '../catalog';
 import { routeClientRefusal, routeGatewayRefusal } from '../client-settings';
-import { deathBook, deathsPath, markLooked, takeReload } from '../deaths';
+import {
+    type Death,
+    type DeathBook,
+    deathBook,
+    deathsPath,
+    killsOnFile,
+    MARK_TICKS,
+    markLooked,
+    openCommand,
+    PLAYER_KILLS,
+    takeReload,
+} from '../deaths';
+import { legGoesWild } from '../wild-leg';
 import { escapeSpell, RECOVERY_SPELLS } from '../epilogue/teleport-out';
 import type { BotEnv } from '../env';
 import { attackers } from '../interrupts';
@@ -17,7 +29,8 @@ import { type FailureLedger, repeatFailureBlock, rowName } from '../leg-failures
 import type { PlanResult } from '../plan';
 import { newPlanLegHandles, runPlanLeg } from '../plan-leg';
 import { restockBook, restocksPath } from '../restock';
-import type { LegSpec, RouteDef } from '../route';
+import type { Leg, LegSpec, RouteDef } from '../route';
+import { ownPlan } from '../route-leg';
 import { bankOpenStopped, newAccountBank, openRouteBank, type RouteBankOpen } from '../route-bank';
 import {
     codeHash,
@@ -27,6 +40,9 @@ import {
     routeFailuresPath,
     sharedCode,
 } from '../route-failures';
+import { restBeside, wakeAtStart } from '../plan/wake';
+import { reservedFood } from '../food';
+import { needsLost } from '../route-needs';
 import { repeatRefusal, type RouteLegRow, type RouteResult, startRefusal } from '../route-result';
 import { type LegRun, runRoute } from '../route-run';
 import { routeReadsBank } from '../route-start';
@@ -57,6 +73,8 @@ export interface RouteJob {
     route: RouteRun;
     rate: TickRateSource;
     takeBeforeSave: TakeBeforeSave;
+    /** Set by playRoute where the route follows its deaths (`--go-on`). */
+    deaths?: DeathBook;
 }
 
 /** Runs the route's legs; `route.result` is what it came to, unless a signal ends it first. */
@@ -95,15 +113,16 @@ export async function playRoute(job: RouteJob): Promise<void> {
             path: deathsPath(botName),
             code: codeHash(ROUTE_CODE_DIRS),
             warn,
-            onDeath: death => print(`DEATH ${JSON.stringify(death)}`),
+            onDeath: death => print(death.kill ? killLine(job, death) : `DEATH ${JSON.stringify(death)}`),
         });
+    job.deaths = deaths || undefined;
     // a leg refused repeat-failure is refused before the bank open too: nothing runs (the route's end still sees to the bot)
     const repeated = !args.retry && !args.goOn && repeatedFailure(session, r.def, first, failures, fingerprintOf);
     if (repeated) {
         r.result = repeated;
         return;
     }
-    const known = await knownBank(job, first);
+    const known = await knownBank(job, readPinned(sdk) ?? first);
     if ('status' in known) {
         r.result = known;
         return;
@@ -175,9 +194,13 @@ export async function playRoute(job: RouteJob): Promise<void> {
                 goOn: {
                     ...(deaths && { deaths }),
                     restocks,
+                    rest: ticks => restBeside(wakeHost(job, 'waiting out a kill'), ticks),
                     source: spec => r.plans.get(spec)?.source,
                     onPutOff: leg => print(`PUT-OFF ${JSON.stringify(leg)}`),
-                    reload: specs => takeReload(reloadFile(botName), deaths) ?? changedPlan(specs, r.plans),
+                    reload: specs => {
+                        if (deaths) deaths.takeKillsLooked();
+                        return takeReload(reloadFile(botName), deaths) ?? changedPlan(specs, r.plans);
+                    },
                 },
             }),
             // the account's save at each leg boundary, for a runner to restart the leg from. A server
@@ -192,7 +215,10 @@ export async function playRoute(job: RouteJob): Promise<void> {
         });
     } catch (e) {
         if (stopping()) return;
-        r.result = session.routeEnd(errMessage(e), false);
+        // thrown, and no leg's own end: it rings as one nobody catches does (lib/supervise.ts crashLines)
+        const error = errMessage(e);
+        print(`CRASH ${JSON.stringify({ error, stack: (e instanceof Error && e.stack) || error })}`);
+        r.result = session.routeEnd(error, false);
     }
 }
 
@@ -234,6 +260,73 @@ function repeatedFailure(
 type Bank = ReadonlyMap<string, number> | null;
 
 /** The bank at the route's start: a new account's, the last process's, or opened where a pending leg reads it; else the route's end. */
+/**
+ * What wakes whoever conducts at a player's kill (the supervisor sends a WATCHDOG line on). Kills are counted over all
+ * Wilderness legs; at PLAYER_KILLS it says what is held back and the one command that opens it again.
+ */
+export function killLine({ session, sdk, route: r }: RouteJob, death: Death): string {
+    const { bot } = session;
+    const path = deathsPath(bot);
+    const { tile, foe, leg } = death;
+    const at = tile ? `(${tile.x},${tile.z},${tile.level})` : 'a place not seen';
+    const kills = killsOnFile(path);
+    // the line rings whatever the reckoning of the held legs does
+    let short: string[] = [];
+    let wild: Leg[] = [];
+    let unknown = '';
+    try {
+        const s = readPinned(sdk);
+        // with no record of the bank all that was lost is taken for gone: a leg too many is named, none left out
+        const view = s && routeView(s, bankNow(session) ?? new Map());
+        // a task leg or prep has no plan loaded: its own is made of the task
+        const planOf = (spec: LegSpec) => ownPlan({ plan: p => r.plans.get(p)!.def }, spec);
+        if (view) {
+            short = r.def.legs.flatMap(l => {
+                const why = l.skip === undefined && needsLost(l, death.lost, { plan: planOf }, view);
+                return why ? [`${l.name} (${why})`] : [];
+            });
+            if (kills >= PLAYER_KILLS)
+                wild = r.def.legs.filter(l => l.skip === undefined && legGoesWild(l, planOf, view));
+        }
+    } catch (e) {
+        unknown = '; held legs not known';
+        warn(`held legs not known: ${errMessage(e)}`);
+    }
+    const head =
+        `WATCHDOG ${bot} player-kill ${leg ?? 'between legs'}: at ${at}, killer's combat level ${foe ?? 'not seen'}, ` +
+        `kill ${kills} of ${PLAYER_KILLS} since looked at; the leg waits ${MARK_TICKS} played ticks` +
+        `; lost: ${death.lost.join(', ') || 'nothing'}` +
+        unknown +
+        // `kills-looked` leaves these held: a reload forgets what was lost
+        (short.length ? `; held for want of it until a route-reload: ${short.join(', ')}` : '');
+    if (kills < PLAYER_KILLS) return head;
+    const named = wild.length ? ` (${wild.map(l => l.name).join(', ')})` : '';
+    return `${head}. No Wilderness leg is played now${named}: ${openCommand(path)}`;
+}
+
+/** The bank as last seen in this process, else as the one before left it. */
+const bankNow = (session: RunSession) => session.seenBank?.() ?? session.keptBank;
+
+/** What the cure of a bot that woke hurt plays through (lib/plan/wake.ts). */
+export const wakeHost = (job: RouteJob, journal = 'woke hurt') => {
+    const { session, sdk } = job;
+    return {
+        owes: () => !!job.deaths?.owesCure(),
+        state: () => readPinned(sdk),
+        bank: bankNow(session),
+        // the route opens no plan here, so nothing else says what a quest still wants of the food (Tenzing's Trout)
+        reserve: (s: BotWorldState) => new Map([['Trout', reservedFood(routeView(s, bankNow(session)), 'Trout')]]),
+        stopping: session.stopping,
+        play: async (task: { name: string }, params: unknown, observe: (s: BotWorldState) => void) => {
+            await beginRun(session, sdk);
+            const stops = session.args.stops.filter(c => c.kind === 'ticks');
+            const result = await playTask(session, sdk, await loadTask(task.name), { params, stops, observe });
+            session.journalLeg(journal, result);
+            return result;
+        },
+    };
+};
+
 async function knownBank(job: RouteJob, first: BotWorldState): Promise<{ bank: Bank; unread?: string } | RouteResult> {
     const { session, sdk, route: r } = job;
     const { args, bot, keptBank, print } = session;
@@ -255,7 +348,8 @@ const beginRun = (session: RunSession, sdk: BotSDK) =>
     );
 
 /** Plays a leg, or a prep, as a plan run of its own. */
-function legPlayer({ session, epilogues, sdk, route: r, rate }: RouteJob): (lr: LegRun) => Promise<PlanResult> {
+function legPlayer(job: RouteJob): (lr: LegRun) => Promise<PlanResult> {
+    const { session, epilogues, sdk, route: r, rate } = job;
     const { args, stopping } = session;
     const underAttack = () => {
         const s = readPinned(sdk);
@@ -277,6 +371,7 @@ function legPlayer({ session, epilogues, sdk, route: r, rate }: RouteJob): (lr: 
                 purse: lr.purse,
                 ...(lr.handover && { handover: lr.handover }),
                 ...(lr.waitsOut && { waitsOut: lr.waitsOut }),
+                owesCure: () => !!job.deaths?.owesCure(),
                 ...(loaded && { file: loaded.path }),
                 stops: lr.stops,
                 handles,
@@ -330,7 +425,8 @@ function changedPlan(specs: LegSpec[], plans: RouteRun['plans']): string | null 
  * One of the route's bank opens (lib/route-bank.ts: before selection, and again before a later leg that needs it) as a
  * live task run of its own, with its log, recording and journal line; the epilogue follows a run that stops the route.
  */
-async function openBankOnce({ session, epilogues, sdk }: RouteJob, stops: StopCondition[]): Promise<RouteBankOpen> {
+async function openBankOnce(job: RouteJob, stops: StopCondition[]): Promise<RouteBankOpen> {
+    const { session, epilogues, sdk } = job;
     const task = await loadTask('bank');
     await beginRun(session, sdk);
     let last: LiveRun | null = null;
@@ -351,6 +447,7 @@ async function openBankOnce({ session, epilogues, sdk }: RouteJob, stops: StopCo
         });
     const opened = await openRouteBank({
         state: () => readPinned(sdk),
+        cure: () => wakeAtStart(wakeHost(job)),
         stops,
         // Out by a teleport the pack can cast, Lumbridge (no bank) last; the epilogue deals with what still attacks.
         // Not to be left: the route goes on from where the bot gets to.

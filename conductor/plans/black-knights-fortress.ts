@@ -5,7 +5,7 @@
 // They hit for little and are run past, never fought.
 import { exact } from '@conductor/lib/intents';
 import { missingRunes, TELEPORTS } from '@conductor/actions/teleport';
-import { fishLeft, healsAfterDeath, toHeal } from '@conductor/plans/lib/after-death';
+import { fishLeft, healsAfterDeath } from '@conductor/plans/lib/after-death';
 import { few } from '@conductor/plans/lib/few';
 import { topUp } from '@conductor/plans/lib/phases';
 import {
@@ -24,7 +24,6 @@ import {
     not,
     op,
     questSteps,
-    raw,
     readJournal,
     saidPage,
     stage,
@@ -105,7 +104,6 @@ export default questSteps(ID, {
     healAtBank: healsAfterDeath([fishLeft(1, 2)]),
     flags: { overheard, spoiled, helm: hasHelm, body: hasBody, cabbage: CABBAGE },
     steps: [
-        raw(toHeal),
         readJournal(ID, 'amik-start'),
         // ---- the kit: the uniform when the bank has it, else its price ----
         bank(
