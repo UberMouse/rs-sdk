@@ -93,6 +93,12 @@ const freshClient = (tick: number, hits: [number, number, boolean][]): BotWorldS
         })),
 });
 
+/** One hit such as a poison's at a login, from a client that marks none. */
+const unmarked = (t: number): BotWorldState => {
+    const s = freshClient(t, [[32, 7, true]]);
+    return { ...s, combatEvents: s.combatEvents.map(e => ({ ...e, poison: undefined })) };
+};
+
 /** The tick at which a poison the last process left is over, in a new client that takes `hits`. */
 const overAt = (hits: [number, number, boolean][]) => {
     const pin = poisonPin(true);
@@ -173,6 +179,27 @@ describe('a poison bitten afresh, which nothing announces', () => {
         expect(isPoisoned(pin(world().tick(4).build()))).toBe(true);
         expect(isPoisoned(poisonPin(true)(world().tick(4).build()))).toBe(true);
         expect(isPoisoned(poisonPin()(world().tick(4).build()))).toBe(false);
+    });
+
+    // The server deals no poison hit while a main window or a chat box is open (Player.ts processTimers): it waits for the closing.
+    test.each([
+        ['a bank', { modalOpen: true }],
+        ['a chat box', { dialog: { isOpen: true, options: [], isWaiting: false } }],
+    ])('the ticks with %s open are no quiet', (_, open) => {
+        const over = (pin: ReturnType<typeof poisonPin>, from: number, state: (t: number) => BotWorldState) => {
+            for (let t = from; t < from + 300; t++) {
+                const shut = t > from + 10 && t <= from + 110;
+                if (!isPoisoned(pin({ ...state(t), ...(shut && open) }))) return t - from;
+            }
+            return null;
+        };
+        const marked = poisonPin();
+        for (let t = FROM; t <= TO; t++) marked(stateAt(t, true));
+        // The last hit is 14 ticks old at TO; one more tick each way is taken for the opening and the closing.
+        expect(over(marked, TO, t => stateAt(t, true))).toBe(150);
+        // A login's word alone, and its first hit from a client that marks none.
+        expect(over(poisonPin(true), 4, t => world().tick(t).build())).toBe(164);
+        expect(over(poisonPin(), 32, unmarked)).toBe(164);
     });
 
     // A process and its client killed together: nothing in the new client says that it marks a poison's hits until the first one.

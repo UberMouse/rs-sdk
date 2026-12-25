@@ -26,7 +26,10 @@ export const FRESH_HIT_TICKS = 2;
  * keeps the poison over a logout, starts its timer again at the login (login.rs2 `set_poison_login`) and says nothing.
  */
 export const LOGIN_POISON_HIT_TICK = POISON_HIT_TICKS + 2;
-/** The longest a poison's hit is waited for after the last one: a busy bot (a bank open) takes it late. */
+/**
+ * The longest a poison's hit is waited for after the last one, in ticks at which it could have come: the server deals none while a
+ * main window or a chat box is open (Player.ts processTimers, canAccess), and the one held up right after it closes.
+ */
 const POISON_LATE_TICKS = 2 * POISON_HIT_TICKS + POISON_HIT_SLACK_TICKS;
 /** Hits on the poison's beat that are taken for a poison no message announced: two full intervals. */
 export const POISON_PROOF_HITS = 3;
@@ -82,6 +85,19 @@ export function isPoisoned(s: BotWorldState, seen: number | null = null): boolea
  */
 export const poisonOnly = (s: BotWorldState): boolean => facingFoes(s).length === 0 && poisonedAt(s) !== null;
 
+/** A window that holds up the poison's hits is open. */
+const shut = (s: BotWorldState): boolean => s.modalOpen || s.dialog.isOpen;
+
+/** For states fed in order: the ticks since the last one at which a poison's hit could have come. */
+function hittable(): (s: BotWorldState) => number {
+    let last = { tick: -1, shut: false };
+    return s => {
+        const before = last;
+        last = { tick: s.tick, shut: shut(s) };
+        return before.shut || last.shut ? 0 : Math.max(0, s.tick - before.tick);
+    };
+}
+
 /** The tick of the hit that proved a poison, and whether by its beat (`sure`) or only by a login. */
 interface Proof {
     at: number;
@@ -100,9 +116,9 @@ interface Proof {
  * POISON_PROOF_HITS it takes a late hit, and ends when none has come for POISON_LATE_TICKS. Once it is sure, who faces
  * whom no longer counts (that is poisonOnly's to judge); it ends on a hit off the beat or out of step, a 0 or one over
  * POISON_MAX_HIT, an antipoison or a death, states more than HIT_GAP_TICKS apart, or a hit the event list does not hold.
- * Hits that simply stop end only a login's proof.
+ * Hits that simply stop end only a login's proof. `ticks`: those since the last state at which a hit could have come (`hittable`).
  */
-function hitRhythm(): (s: BotWorldState, known: boolean) => Proof | null {
+function hitRhythm(): (s: BotWorldState, known: boolean, ticks: number) => Proof | null {
     let run = 0;
     let last = { tick: -1, damage: 0 };
     let proven: number | null = null;
@@ -111,17 +127,20 @@ function hitRhythm(): (s: BotWorldState, known: boolean) => Proof | null {
     let fed = -1;
     // A poison known at the first state is waited for from there.
     let from = -1;
+    // The ticks without a hit, of those at which one could have come.
+    let quiet = Infinity;
     const broken = () => {
         run = 0;
         proven = null;
     };
-    return (s, known) => {
+    return (s, known, ticks) => {
         // Another login's clock, a poison known at the first state, or a gap that may have lost hits.
         if (s.tick < fed || (fed < 0 && known)) {
             const kept = known || proven !== null;
             from = fed < 0 ? s.tick : -1;
             read = -1;
             last = { tick: -1, damage: 0 };
+            quiet = Infinity;
             broken();
             if (kept) proven = s.tick;
         } else if (fed >= 0 && s.tick - fed > HIT_GAP_TICKS) broken();
@@ -137,7 +156,8 @@ function hitRhythm(): (s: BotWorldState, known: boolean) => Proof | null {
         const doubt = facingFoes(s).length > 0 || (s.player?.spotanimId ?? -1) !== -1;
         /** Known from before the login, or by the login's first hit or two. */
         const byLogin = () => proven !== null && run < POISON_PROOF_HITS;
-        if (byLogin() && s.tick - Math.max(last.tick, from) > POISON_LATE_TICKS) broken();
+        quiet = Math.min(quiet + ticks, s.tick - Math.max(last.tick, from));
+        if (byLogin() && quiet > POISON_LATE_TICKS) broken();
         const hits = s.combatEvents
             .filter(e => e.type === 'damage_taken' && e.targetType === 'player' && e.tick > read)
             .sort((a, b) => a.tick - b.tick);
@@ -247,14 +267,15 @@ export function poisonPin(known = false): (s: BotWorldState) => BotWorldState {
     let pinned: BotWorldState['gameMessages'][number] | null = null;
     /** The client marks the poison's hits: seen of one. */
     let marks = false;
-    /** The last tick at which nothing was known to be missed: the quiet that ends a marked poison counts from here at the earliest. */
-    let quietFrom = -1;
+    /** The ticks without evidence that end a marked poison, or one a login speaks for: of those at which a hit could have come, since nothing was missed. */
+    let quiet = 0;
     /** The last tick a poison is known to be over by: what is older counts no more. */
     let over = -1;
     let fed = -1;
     /** The last state was given back as poisoned. */
     let told = false;
     const rhythm = hitRhythm();
+    const ticksOf = hittable();
     const beat = beatWatch();
     /** `s` with that poisoning message for its own, or none but what another memory says of a login. */
     const telling = (s: BotWorldState, message: typeof pinned): BotWorldState => {
@@ -273,7 +294,8 @@ export function poisonPin(known = false): (s: BotWorldState) => BotWorldState {
             over = -1;
             pinned = null;
         }
-        if (first || newClient || s.tick - fed > HIT_GAP_TICKS) quietFrom = s.tick;
+        const ticks = ticksOf(s);
+        quiet = first || newClient || s.tick - fed > HIT_GAP_TICKS ? 0 : quiet + ticks;
         fed = s.tick;
         const cured = Math.max(
             lastSystemMessage(s.gameMessages, ANTIPOISON_MESSAGE),
@@ -282,7 +304,7 @@ export function poisonPin(known = false): (s: BotWorldState) => BotWorldState {
         if (cured > over) over = cured;
         const hits = markedHits(s);
         marks ||= hits.length > 0;
-        const proof = rhythm(s, believed || pinned !== null);
+        const proof = rhythm(s, believed || pinned !== null, ticks);
         const renewed = marks ? (hits.at(-1)?.tick ?? -1) : pinned ? beat(s) : (beat(s), -1);
 
         if (pinned && over >= pinned.tick) pinned = null;
@@ -301,9 +323,8 @@ export function poisonPin(known = false): (s: BotWorldState) => BotWorldState {
             pinned = messageOf(LOGIN_POISON_MESSAGE, proof.at);
 
         const byHits = marks || pinned?.text === LOGIN_POISON_MESSAGE;
-        const lasts = byHits ? POISON_LATE_TICKS : POISON_LASTS_TICKS;
-        const from = pinned && byHits ? Math.max(pinned.tick, quietFrom) : (pinned?.tick ?? -1);
-        if (pinned && s.tick - from > lasts) {
+        if (pinned) quiet = Math.min(quiet, s.tick - pinned.tick);
+        if (pinned && (byHits ? quiet > POISON_LATE_TICKS : s.tick - pinned.tick > POISON_LASTS_TICKS)) {
             over = Math.max(over, pinned.tick);
             pinned = null;
         }

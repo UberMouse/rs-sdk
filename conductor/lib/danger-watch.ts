@@ -74,6 +74,9 @@ interface DangerEpisode {
     z: number;
 }
 
+/** What a state tells the memory of a poison, besides its tick and player. */
+const POISON_FIELDS = ['gameMessages', 'combatEvents', 'nearbyNpcs', 'nearbyPlayers', 'dialog', 'modalOpen'] as const;
+
 /** What reading a recording carries from one piece of it to the next. */
 interface Reading {
     header?: Header;
@@ -82,7 +85,7 @@ interface Reading {
     player?: Record<string, unknown>;
     inventory?: InventoryItem[];
     /** What the poison is read from, as of the last state. */
-    seen: Pick<BotWorldState, 'gameMessages' | 'combatEvents' | 'nearbyNpcs' | 'nearbyPlayers'>;
+    seen: Pick<BotWorldState, (typeof POISON_FIELDS)[number]>;
     /** The run's own memory of a poison (lib/poison.ts), fed the recording's states. */
     poison: ReturnType<typeof poisonPin>;
     tick?: number;
@@ -91,7 +94,14 @@ interface Reading {
 }
 
 const newReading = (): Reading => ({
-    seen: { gameMessages: [], combatEvents: [], nearbyNpcs: [], nearbyPlayers: [] },
+    seen: {
+        gameMessages: [],
+        combatEvents: [],
+        nearbyNpcs: [],
+        nearbyPlayers: [],
+        dialog: { isOpen: false, options: [], isWaiting: false },
+        modalOpen: false,
+    },
     poison: poisonPin(),
     samples: [],
 });
@@ -124,8 +134,8 @@ function read(r: Reading, text: string): void {
             r.tick = d.tick;
             r.firstTick ??= d.tick;
         }
-        for (const key of ['gameMessages', 'combatEvents', 'nearbyNpcs', 'nearbyPlayers'] as const)
-            if (Array.isArray(d[key])) Object.assign(r.seen, { [key]: d[key] });
+        for (const key of POISON_FIELDS)
+            if (d[key] !== undefined && d[key] !== null) Object.assign(r.seen, { [key]: d[key] });
         const { player, inventory, tick, firstTick } = r;
         if (tick === undefined || firstTick === undefined) continue;
         if (!player || !inventory || typeof player.hp !== 'number' || typeof player.maxHp !== 'number') continue;

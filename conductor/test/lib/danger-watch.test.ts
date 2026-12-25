@@ -249,6 +249,19 @@ describe('dangerSamplesOf', () => {
         expect(s.map(x => x.poisoned)).toEqual([false, true, true, false]);
     });
 
+    test('a bank left open holds up the poison and does not end it', () => {
+        const hit = { tick: 10, type: 'damage_taken', damage: 7, targetType: 'player', sourceIndex: -1, poison: true };
+        const open = Array.from({ length: 90 }, (_, i) => ({ tick: 12 + i }));
+        const s = dangerSamplesOf(
+            recording([
+                { tick: 10, player: player(30, false), inventory: [], combatEvents: [hit] },
+                { tick: 11, modalOpen: true },
+                ...open,
+            ]),
+        );
+        expect(s.filter(x => !x.poisoned)).toEqual([]);
+    });
+
     test('an antipoison drink or a death ends the poisoning', () => {
         const poisoned = systemMessage('You have been poisoned!', 10);
         for (const cure of ['You drink some of your antipoison potion.', 'Oh dear, you are dead!']) {
