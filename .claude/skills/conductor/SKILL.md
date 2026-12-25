@@ -380,6 +380,10 @@ peaked at 192), and 128 more for each further bot in the same scope, three at mo
 bun crashes, and its dump of several GB filled the disk twice: hence `ulimit -c 0`.
 
 **Many agents at once.**
+- When Claude Code's worktree isolation refuses an agent git in its own folder, a SECOND agent may review that agent's finished
+  files and commit them on a new branch from `next` in the second agent's OWN tree; usual checks and landing, and the blocked
+  folder is not touched. Only that one block: every other refusal (a permission check, a guard, a delete) is not done another
+  way and goes to the person. [the person, 2026-12-25]
 - Unrelated work, a review too, goes to a new agent with a short brief: waking one with a full memory pays for all
   of it again. Wake an agent only for its own change, with everything in one message, never just to thank it or to say
   that its work is merged.
