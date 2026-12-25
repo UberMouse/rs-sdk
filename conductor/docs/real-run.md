@@ -109,8 +109,11 @@ watch, repeat failure, the supervisor's own). Every other watcher only watches: 
 Why: in some legs of `ironman` the bot can stand beside a foe it cannot outlast without its prayer (read in the code, not
 played). Nobody stops the run by hand in fight-arena and waterfall-rush (about 10 Hitpoints, no teleport), troll-stronghold,
 holy-grail (Black Knight Titan), the scale trip of goutweed-potions, ranged-dragons, or a Slayer fight. Wait for the next bank.
+Nor in mortton-temple before the altar is reached, and no code reload there either: Razmire falls ill again in the pause, each time a
+dose of the serum, and about one is to spare (read, not played). Without serum the leg is lost for good; glass takes its place, some
+9,500 ticks in the public run of 2026-12-23.
 
-`[not run]` **A player who camps the Wilderness Agility course.** The alarm is `WATCHDOG <name> short-trip agility-99 2 trips running went
+**A player who camps the Wilderness Agility course.** The alarm is `WATCHDOG <name> short-trip agility-99 2 trips running went
 back to the bank with ... food uneaten`: the bot got away twice, and each such meeting costs about 600 ticks without a lap, as much
 as a death there `[local]`. The leg goes back again and again: only 10 attacks in a row end its plan, and the route plays it twice, so some
 12,000 ticks may go (read in the code). To leave the player waiting alone:
@@ -121,8 +124,22 @@ as a death there `[local]`. The leg goes back again and again: only 10 attacks i
 3. Ten minutes logged out. Longer is free for the record, which counts time logged in, and costs only the clock.
 4. `run-host.ts start <name>`. It goes on with agility-99; no other leg is played instead.
 
-The stop and the start should cost about 50 to 110 ticks (reckoned from the table of starts below). After two such rounds with the player still
+The stop and the start cost 29 played ticks `[local]` (five minutes out, nobody waiting there): out of the world 2 s after the command, on the
+course again 2 minutes after the start. Not played: the same with the player really there. After two such rounds with the player still
 there, leave the leg to run: up to about 25 meetings it is cheaper than another course.
+
+**A leg refused after a death.** `supervise.log` says `leg-refused`, and in the end `nothing-left`: the leg failed the same way twice, and
+`route-failures.json` has it with count 2 and no `refusedTill`. A cause seen `[local]`: a client that stays in the game over a death keeps its old
+chat lines, and the plan takes them for new ones (Merlin's Crystal, cured since). By reading, Holy Grail after the Fisherman's line can end so too;
+nobody has seen it. The way out is a fresh client and one more try:
+
+1. `run-host.ts stop <name>` at a bank, by the rule above, and see that it says the bot is out of the world: the next client is then a new one.
+2. `run-host.ts start <name> --route ironman -- -- --retry`. It sets the count to 0; leave `route-failures.json` alone.
+3. Once the leg is done: stop at a bank again, and `run-host.ts start <name> --route ironman`. Name the route: a plain `start` keeps the
+   `--retry` of the last one, and with it every restart sets the counts to 0, so that a leg that fails for good is played again and again (read).
+
+Played `[local]` with `supervise.ts` alone, stopped with SIGTERM and started with `--from merlins-crystal --retry`: new client, the leg done in 855 ticks, no
+death. Not played: the same through `run-host.ts`; and `--retry` with the old client still in the game, which should fail again.
 
 `[not run]` An errand (a hand route between two stretches of the run) is rehearsed first: in full on our own server, from a
 copy of the account (`tools/load.ts <worker> <save>`), then the main route started on that copy from where the errand left it.
@@ -343,12 +360,27 @@ Two limits of this, known and left as they are:
 - A `player-kill` line may reach the conductor late: one message of findings goes out in 3 minutes, and it is read when the
   session's turn ends. The run does not wait for it.
 
+Never played of the care after a player's kill:
+
+- the process killed by SIGKILL between the kill and its line;
+- food that came into the bank only after the process started;
+- the end `deaths-wait`;
+- a rest cut short by a hit (a unit test only).
+
 ## What differs from our own server
 
 - **Accepted risk: another player's item on a map spawn tile.** If he takes the spawn and leaves one of the same item there, it
   looks exactly like the spawn. The bot takes it, and that ends the Iron Man status for good. The guard refuses the tile only if
   it can tell (lib/ground-owner.ts, learnings/ironman.md). Accepted as rare on 2026-12-25 (UTC) for the takes a route makes off
   spawn tiles, such as Snape grass, Dwellberries and the Spade for Plague City.
+- **Accepted risk: Plague City after a death that took the Book, Bravek's note, the hangover cure or the Warrant** (read in plan and
+  scripts, not played). The plan does not get them again and the quest stands still. The game does: Jethick gives another Book for the
+  Picture, Bravek another Warrant ("They won't listen to me!"), and the cure is mixed without the note. So: change
+  the plan, bring it into the clone (New code, above), and the account goes on. Accepted on 2026-12-25 (UTC), as nothing in the city was seen to attack.
+- **Accepted risk: quest things in the bank.** A quest leg put off alive halfway, and a next leg that banks the pack: the quest does not
+  take its things out again, and who gave them gives no second one (Death Plateau, Eadgar's Ruse, Troll Stronghold, Priest in Peril, Merlin's
+  Crystal, Plague City, Rune Mysteries, Holy Grail; read, not played; in none of four recorded runs). So: `run-host.ts stop <name>` at a
+  bank, take the things out, `run-host.ts start <name>`. Accepted on 2026-12-25 (UTC).
 - **Shelves are emptied.** Seen on 2026-12-23: Betty in Port Sarim held 0-5 of 1,000 Earth and Water runes and no Mind, Chaos or
   Death rune; the Ardougne Baker had nothing at all. What that costs: the supplies rule under Before the first login.
 - The Baker's east stall, which can be stolen from, stood full nearly all the time: `knights-99` eats from it alone and must
