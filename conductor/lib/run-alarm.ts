@@ -1,6 +1,10 @@
 // When tools/run-host.ts tells a person about a run nobody watches: what a look at it each minute found, against what was
 // said before. All it knows of the run comes in as `Look`; sending is the caller's.
 
+import { DEATHS_WAIT, LEG_BARRED, LEG_FREE } from './barred';
+import { NO_LOGIN_WAKES, NOTE_GONE, NOTE_WAKES, REFUSED_GONE, REFUSED_WAKES } from './login-turn';
+import { LOGGED_IN_AGAIN } from './supervise';
+
 /** One look at the run. */
 export interface Look {
     now: number;
@@ -41,6 +45,15 @@ export interface AlarmState {
     noGainTicks?: number;
     /** What the run last said of a leg that gains next to nothing beside its own pace before; absent when it does not. */
     slow?: string;
+    /** What the supervisor said of another bot's login note it waits for (lib/login-turn.ts); absent when it does not. */
+    loginNote?: string;
+    /** What it said of a refused login that keeps every bot out until somebody has looked; absent when none does. */
+    loginRefused?: string;
+    /** What it said of a server that has not let it in for ten minutes, until it is in again. */
+    noLogin?: string;
+    /** What it said of each leg that deaths hold back, and of a route that waits for a look because of them; absent when none does. */
+    barred?: string[];
+    deathsWait?: string;
     /** The troubles of the last message that shares its hour (`trouble`), and what began since and was not said. */
     shared: { told: number; names: string[]; owed: Record<string, string> };
     /** The other conditions that were said: when each was last true, and last said. */
@@ -100,6 +113,8 @@ const NO_GAIN = /^no gain for (\d+) ticks at /;
 const GAIN_SAID = /^(no gain for \d+ ticks at |gaining again at |route started$)/;
 const SLOW = /^hardly any gain for /;
 const PACE_SAID = /^(hardly any gain for |back at its pace at |route started$)/;
+/** The first line of a supervisor. */
+const SUPERVISING = /^supervising route /;
 /** The first word of a try at going on. */
 const GOES_ON = /^(route started$|starting a client: )/;
 
@@ -158,7 +173,8 @@ export function look(prev: AlarmState, l: Look, bot: string): AlarmState {
     for (const { at, text } of lines) {
         const ended = OVER.test(text);
         over ||= ended;
-        if (!ended && !WAITS_FOR_EVER.test(text)) continue;
+        const refused = REFUSED_WAKES.test(text);
+        if (!ended && !refused && !WAITS_FOR_EVER.test(text)) continue;
         const id = `${at} ${text}`;
         if (s.lines.includes(id)) continue;
         s.lines.push(id);
@@ -166,7 +182,9 @@ export function look(prev: AlarmState, l: Look, bot: string): AlarmState {
             `line-${at}`,
             ended
                 ? `it ended at ${clock(at)} and does not start again by itself: ${clip(text)}`
-                : `it waits for a look since ${clock(at)}, logged out: ${clip(text)}`,
+                : refused
+                  ? `it does not log in since ${clock(at)}: ${text}`
+                  : `it waits for a look since ${clock(at)}, logged out: ${clip(text)}`,
         );
     }
     const lastOf = (text: RegExp) => lines.findLastIndex(x => text.test(x.text));
@@ -185,7 +203,7 @@ export function look(prev: AlarmState, l: Look, bot: string): AlarmState {
     // a new start for changed code, after ten minutes with nothing to play or for a shelf, is as it should be
     const meant = count(/^loading changed code/) + count(NOTHING_LEFT) + count(WAITS_A_WHILE);
     // a supervisor that dies before its route starts writes the second line alone
-    const restarts = Math.max(count(/^route started$/) - meant, count(/^supervising route /)) - first;
+    const restarts = Math.max(count(/^route started$/) - meant, count(SUPERVISING)) - first;
     const lastText = lines.at(-1)?.text ?? 'none';
     trouble('restarts', !over && restarts > RESTARTS_AN_HOUR, () => {
         const why = recent.findLast(x => /starting (it|both) again/.test(x.text))?.text ?? lastText;
@@ -223,6 +241,24 @@ export function look(prev: AlarmState, l: Look, bot: string): AlarmState {
     s.noGainTicks = Number(NO_GAIN.exec(lines[lastOf(GAIN_SAID)]?.text ?? '')?.[1] ?? 0);
     const pace = lines[lastOf(PACE_SAID)]?.text;
     s.slow = pace && SLOW.test(pace) ? pace : undefined;
+    // the supervisor has sent these lines itself: here they only stand. A new supervisor says its own
+    const until = (wakes: RegExp, gone: string): string | undefined => {
+        const saidAt = lastOf(wakes);
+        const goneAt = lines.findLastIndex(x => x.text === gone || SUPERVISING.test(x.text));
+        return !over && saidAt > goneAt ? lines[saidAt]!.text : undefined;
+    };
+    s.loginNote = until(NOTE_WAKES, NOTE_GONE);
+    s.loginRefused = until(REFUSED_WAKES, REFUSED_GONE);
+    s.noLogin = until(NO_LOGIN_WAKES, LOGGED_IN_AGAIN);
+    const barred = new Map<string, string>();
+    for (const { text } of lines) {
+        const leg = LEG_BARRED.exec(text)?.[1];
+        if (leg !== undefined) barred.set(leg, text);
+        else barred.delete(LEG_FREE.exec(text)?.[1] ?? '');
+    }
+    s.barred = barred.size > 0 ? [...barred.values()] : undefined;
+    const deathsAt = lastOf(DEATHS_WAIT);
+    s.deathsWait = !over && deathsAt > lastOf(GOES_ON) ? lines[deathsAt]!.text : undefined;
     trouble(
         'blind',
         !over && s.blindMs >= BLIND_MS,

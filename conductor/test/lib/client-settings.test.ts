@@ -1,4 +1,4 @@
-// The lite client's two settings that change a run's ticks (lib/client-settings.ts): the tools' defaults, the warning of a
+// The lite client's settings, those that change a run's ticks (lib/client-settings.ts): the tools' defaults, the warning of a
 // run without them, and the refusal of a route.
 import { describe, expect, test } from 'bun:test';
 import {
@@ -12,7 +12,7 @@ import {
 import { defineRoute } from '../../lib/route';
 import { startRefusal } from '../../lib/route-result';
 
-const ON = { LITE_PUBLISH: 'tick-end', LITE_PAIR_PRAYERS: '1', LITE_LOGIN_JITTER_MS: '0' };
+const ON = { LITE_PUBLISH: 'tick-end', LITE_PAIR_PRAYERS: '1', LITE_LOGIN_JITTER_MS: '0', LITE_RELOGIN: '1' };
 const LOGIN = "[lite-runner] 'w1' logged into localhost:8888, state published at";
 
 describe('the settings a client is started with', () => {
@@ -22,7 +22,12 @@ describe('the settings a client is started with', () => {
     });
 
     test('bot.env wins, then the environment', () => {
-        const off = { LITE_PUBLISH: 'player-info', LITE_PAIR_PRAYERS: '0', LITE_LOGIN_JITTER_MS: '5000' };
+        const off = {
+            LITE_PUBLISH: 'player-info',
+            LITE_PAIR_PRAYERS: '0',
+            LITE_LOGIN_JITTER_MS: '5000',
+            LITE_RELOGIN: '0',
+        };
         expect(clientEnv({}, off)).toEqual(off);
         expect(clientEnv(off, {})).toEqual(off);
         expect(clientEnv(off, ON)).toEqual(ON);

@@ -308,9 +308,14 @@ bun conductor/tools/bots.ts allow                                             # 
   minutes, an end for good. A script may stand still and earn nothing; a route may not.
 - **Logins** (`lib/login-turn.ts`). The server counts them by address and by device, and every lite client says the same device number.
   The UberBots take turns, 30 s apart, with 65 s after eight in a row. A refusal that may be meant for the address (codes 4, 7, 9, 11,
-  16, 18) ends that bot and holds every other UberBot's next login until `allow`. So does a login nobody saw the end of, until that bot
-  is seen in the game, and a file that cannot be read (`~/.local/state/rs-sdk/logins/<server>.json`). A bot that is not an UberBot never
-  waits: it notes its logins there if it can, and such a refusal of its own holds the UberBots too, never the other way round.
+  16, 18) stops every bot's next login, an UberBot's or not, until `allow`: each supervisor stays up and goes on by itself then
+  ([`real-run.md`](real-run.md), Logins). The UberBots are held too by a login nobody saw the end of, until that bot
+  is seen in the game, and by a file that cannot be read (`~/.local/state/rs-sdk/logins/<server>.json`). A bot that is not an UberBot never
+  waits for a turn, for such a login or for the file: it notes its logins there if it can. A client
+  whose line breaks in the game logs in again without a turn, of any bot: not after a refusal, and beside a login nobody saw the end of
+  only once that is 65 s old. While the client of a bot that is no UberBot plays (`first` in the file), the UberBots take at most one of
+  the two places such logins have by device in 20 s, so one cut for all leaves that bot a place. It does not wait for a login under way, which has its place in the counts;
+  an UberBot leaves its own to its supervisor then.
 - **A script** gets the bot's name as its first argument and SIGTERM as its order to stop. It is started again when it ends. To wait
   logged out first, or to end for good, its last line is a `RESULT` (`tools/supervise.ts` has the form). What it prints stands in
   `supervise-route.log` as it is: print no password. A script that asks the gateway for

@@ -235,6 +235,10 @@ export class LiteClient {
     private readonly loginPass: string;
     private readonly maxMessageLength: number;
     private onGameTickCallback: (() => void) | null = null;
+    /** The server has said that it is about to restart. */
+    rebootSoon = false;
+    /** How often the logout button was pressed. */
+    logoutPresses = 0;
     /** Called when an answer was written between two frames and should leave now. */
     onFlushDue: (() => void) | null = null;
     readonly publishAt: PublishAt;

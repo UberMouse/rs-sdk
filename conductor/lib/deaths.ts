@@ -110,14 +110,19 @@ function readDeaths(path: string, code: string): DeathsFile {
 
 const writeDeaths = (path: string, file: DeathsFile): void => replaceFile(path, `${JSON.stringify(file)}\n`);
 
+/** The code the file is of, whatever stands there; null without a file that can be read. */
+function codeOf(path: string): unknown {
+    try {
+        return (JSON.parse(readFileSync(path, 'utf8')) as Partial<DeathsFile> | null)?.code;
+    } catch {
+        return null;
+    }
+}
+
 /** Somebody has looked at the bot and its gear: the route may go on, and a leg be played after deaths without a gain. */
 export function markLooked(path: string): void {
-    let code: unknown;
-    try {
-        code = (JSON.parse(readFileSync(path, 'utf8')) as Partial<DeathsFile> | null)?.code;
-    } catch {
-        return;
-    }
+    const code = codeOf(path);
+    if (code === null) return;
     if (typeof code !== 'string') return dropDeaths(path);
     const file = readDeaths(path, code);
     look(file);
@@ -144,6 +149,27 @@ function refusal({ deaths, looked }: DeathsFile, leg: string): string | null {
     if (since.length >= ROUTE_DEATHS) return `${since.length} deaths in it`;
     if (since.length < 2) return null;
     return gained(since.at(-1)!, since.slice(0, -1)) ? null : '2 deaths in it with nothing gained between';
+}
+
+/** A leg that is not played again (`refuses`), and its deaths since somebody looked. */
+export interface BarredLeg {
+    leg: string;
+    why: string;
+    deaths: Death[];
+    /** There are not so many deaths in all that the route ends. */
+    othersGoOn: boolean;
+}
+/** Those on file, for who only reads it. */
+export function barredLegs(path: string): BarredLeg[] {
+    const code = codeOf(path);
+    if (typeof code !== 'string') return [];
+    const file = readDeaths(path, code);
+    const since = file.deaths.slice(file.looked);
+    return [...new Set(since.flatMap(d => d.leg ?? []))].flatMap(leg => {
+        const why = refusal(file, leg);
+        if (why === null) return [];
+        return { leg, why, deaths: since.filter(d => d.leg === leg), othersGoOn: since.length < ROUTE_DEATHS };
+    });
 }
 
 const carried = (s: BotWorldState) => [...s.inventory, ...s.equipment].map(i => i.name);

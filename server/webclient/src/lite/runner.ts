@@ -10,10 +10,12 @@
 //
 // Run from server/webclient so the '#/*' import map resolves.
 
+import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import { LoginError, OutdatedClientError } from './net/GameConnection.js';
-import { startSession, type LiteSession } from './session.js';
+import { keeperLives, type LineFile, Logins, noOwnLogin, PROBE_AFTER_MS, Silence, takeUp, type Turn } from './line.js';
+import { startSession, type LiteSession, type SessionEnd } from './session.js';
 import { type ActionResult } from '#/bot/ActionExecutor.js';
 import { BotActionQueue, type QueuedBotAction } from '#/bot/ActionQueue.js';
 import type { BotAction, BotWorldState } from '#/bot/types.js';
@@ -30,9 +32,70 @@ const TICK_MS = 20; // matches the browser draw loop that drives BotOverlay.tick
 /** How long the first action of a batch waits for the rest of it, so that their packets leave together. */
 const BATCH_MS = 2;
 const RECONNECT_MS = 3000;
+/** How often the line file is written anew while the line is gone, so that a reader knows this process still tries. */
+const LINE_BEAT_MS = 1000;
+/** How often a refusal is tried to be put on file for the other bots, and for how long: a supervisor that starts the next client does it too. */
+const REFUSAL_AGAIN_MS = 500;
+const REFUSAL_TRY_MS = 60_000;
+/**
+ * So long after a press of the logout button somebody may still want the player out: one refused in a fight is pressed again up to 22
+ * ticks later (conductor/lib/epilogue/logout.ts).
+ */
+const LOGOUT_TICKS = 25;
+
+export interface RunnerOptions {
+    /** Take a broken line up again (line.ts) instead of ending. */
+    relogin?: boolean;
+    turn?: Turn;
+    /** Whether somebody still plays this bot. */
+    kept?(): Promise<boolean>;
+    /** Told what the line file is to say. */
+    onLine?(line: LineFile): void;
+}
+
+/** The turn of `bot` on `server` by the module at `path` (conductor/lib/login-turn.ts `clientTurn`). */
+async function loadTurn(path: string, server: string, bot: string): Promise<Turn> {
+    const module = (await import(path)) as { clientTurn(server: string, bot: string): Turn };
+    return module.clientTurn(server, bot);
+}
+
+/**
+ * Whether somebody still plays the bot: its supervisor watches over it (`keeper`, see `keeperLives`), or its gateway has a controller for it. A
+ * gateway that does not answer says no.
+ */
+export async function isKept(keeper: string | undefined, gatewayUrl: string, bot: string): Promise<boolean> {
+    if (keeper && keeperLives(keeper)) return true;
+    try {
+        const { origin } = new URL(gatewayUrl.replace(/^ws/, 'http'));
+        const answer = await fetch(`${origin}/status/${encodeURIComponent(bot)}`, { signal: AbortSignal.timeout(1_000) });
+        const { controllers } = (await answer.json()) as { controllers?: unknown };
+        return Array.isArray(controllers) && controllers.length > 0;
+    } catch {
+        return false;
+    }
+}
 
 export class LiteGatewayRunner {
-    private client: LiteClient;
+    private client!: LiteClient;
+    /** How the last session ended, for good: nothing is tried any more. */
+    readonly ended: Promise<SessionEnd>;
+    private resolveEnded!: (end: SessionEnd) => void;
+    private over = false;
+    private readonly logins = new Logins(performance.now());
+    private silence = new Silence();
+    private silentMs = 0;
+    /** The line to the game is being taken up again. */
+    private takingUp = false;
+    /** Nothing sent now would reach the game: a new login is on its way to take the old line's place. */
+    private away = false;
+    /** The new login's first state is not out yet: what a controller sends now it decided on the old one. */
+    private unseen = false;
+    private stopping = false;
+    /** This silence is left to the supervisor: nothing more is tried in it. */
+    private leftAlone = false;
+    /** The presses of the logout button seen, and the tick of the last. */
+    private logoutPresses = 0;
+    private logoutTick = Number.NEGATIVE_INFINITY;
     private actionQueue = new BotActionQueue();
     private waitTicks = 0;
     private runSoon: ReturnType<typeof setTimeout> | null = null;
@@ -58,8 +121,30 @@ export class LiteGatewayRunner {
         private session: LiteSession,
         private gatewayUrl: string,
         private fastKbdAttackEnabled = false,
+        private readonly opts: RunnerOptions = {},
     ) {
+        this.ended = new Promise(resolve => (this.resolveEnded = resolve));
+        this.attach(session);
+        this.tickTimer = setInterval(() => this.tick(), TICK_MS);
+    }
+
+    /** Plays on `session`. Its ticks and states count from 0, by which a run knows it for a new client (conductor/lib/client-clock.ts). */
+    private attach(session: LiteSession): void {
+        this.session = session;
         this.client = session.client;
+        this.silence = new Silence();
+        this.silentMs = 0;
+        this.leftAlone = false;
+        this.serverTick = 0;
+        this.logoutPresses = 0;
+        this.logoutTick = Number.NEGATIVE_INFINITY;
+        this.waitTicks = 0;
+        this.actionQueue.clear();
+        this.lastFastKbdAttackTick = this.lastFastKbdPrayerOnTick = this.lastFastKbdPrayerOffDispatchTick = -1;
+        this.lastFastKbdPrayerOnIndices = [];
+        this.fastKbdPolicyEligible = this.fastKbdWasVisible = this.fastKbdRawWasVisible = this.fastKbdPrayerOffPending = false;
+        this.fastKbdLastState = null;
+        void session.stopped.then(end => this.sessionEnded(session, end));
         // State collection and action execution go through the client, which
         // activates this bot's interface table first - see LiteClient.activate.
         this.client.setOnGameTickCallback(() => {
@@ -83,8 +168,126 @@ export class LiteGatewayRunner {
             }
             this.sendState();
         });
+    }
 
-        this.tickTimer = setInterval(() => this.tick(), TICK_MS);
+    private end(end: SessionEnd): void {
+        this.over = true;
+        this.resolveEnded(end);
+    }
+
+    private sessionEnded(session: LiteSession, end: SessionEnd): void {
+        // the one before: the server closes it once the new login has the player
+        if (session !== this.session || (this.away && end.reason !== 'stopped')) return;
+        const broke = end.reason === 'disconnected' || end.reason === 'idle';
+        this.silentMs = Infinity;
+        if (!broke || !this.mayTakeUp()) return this.end(end);
+        this.away = true;
+        void this.takeUpAgain(end);
+    }
+
+    /** Whether the player is meant to be in the game: nobody stopped this client, asked for the logout, or restarts the server. */
+    private mayTakeUp(): boolean {
+        return !!this.opts.relogin && !this.over && !this.stopping && !this.client.rebootSoon && this.serverTick - this.logoutTick >= LOGOUT_TICKS;
+    }
+
+    /** How long the line has been silent, as of now. */
+    private listen(): number {
+        if (Number.isFinite(this.silentMs)) this.silentMs = this.silence.look(this.client.conn.stream.received);
+        return this.silentMs;
+    }
+
+    /** Logs the player in anew where the line has broken; `end` is what is said of a line that closed. */
+    private async takeUpAgain(end: SessionEnd = { reason: 'idle' }): Promise<void> {
+        if (this.takingUp) return;
+        this.takingUp = true;
+        const brokeAt = performance.now() - (Number.isFinite(this.silentMs) ? this.silentMs : 0);
+        const old = this.session;
+        const say = (refused?: number) =>
+            this.opts.onLine?.({ at: Date.now(), away: this.takingUp, logins: this.logins.count, ...(refused !== undefined && { refused }) });
+        const beat = setInterval(say, LINE_BEAT_MS);
+        say();
+        console.warn(`[lite-runner] The line to the game ${this.away ? 'is gone' : 'is silent'}: making a new one ready`);
+        try {
+            const got = await takeUp<LiteSession>(
+                {
+                    now: () => performance.now(),
+                    sleep: ms => Bun.sleep(ms),
+                    silentMs: () => this.listen(),
+                    stopped: () => !this.mayTakeUp(),
+                    kept: () => this.opts.kept?.() ?? Promise.resolve(true),
+                    refused: e => e instanceof LoginError,
+                    turn: this.opts.turn,
+                    open: (beforeLogin, signal, beforeKnock) =>
+                        old.again({
+                            signal,
+                            beforeKnock,
+                            beforeLogin: async () => {
+                                const go = await beforeLogin();
+                                if (go) this.away = true;
+                                return go;
+                            },
+                        }),
+                },
+                this.logins,
+                brokeAt,
+            );
+            this.takingUp = false;
+            if (got === 'spoke') {
+                this.away = false;
+                console.log('[lite-runner] The line to the game speaks again');
+            } else if (got === 'leave') {
+                this.leave(end);
+            } else if (this.stopping) {
+                got.stop();
+                this.end(end);
+            } else {
+                old.client.setOnGameTickCallback(null);
+                this.unseen = true;
+                this.attach(got);
+                this.away = false;
+                old.stop();
+                console.log(`[lite-runner] Logged in again ${Math.round(performance.now() - brokeAt)} ms after the line broke`);
+            }
+            say();
+        } catch (e) {
+            clearInterval(beat);
+            const code = (e as LoginError).code;
+            console.error(`[lite-runner] login refused (${code}): ${(e as Error).message}`);
+            // first for the supervisor, which does it before the next login where this process does not live to
+            if (this.gone()) say(code);
+            await this.tellRefusal(code, Date.now());
+            this.takingUp = false;
+            if (this.gone()) {
+                say(code);
+                this.end({ reason: 'error', error: e });
+            } else this.leave(end);
+        } finally {
+            clearInterval(beat);
+        }
+    }
+
+    /** Puts a refusal on file for the other bots, however long another process holds that file. */
+    private async tellRefusal(code: number, at: number): Promise<void> {
+        for (const end = performance.now() + REFUSAL_TRY_MS; ; await Bun.sleep(REFUSAL_AGAIN_MS)) {
+            try {
+                return this.opts.turn?.refused(code, at);
+            } catch (e) {
+                if (!this.stopping && performance.now() < end) continue;
+                console.error('[lite-runner] The refusal is not on file for the other bots:', e);
+                return;
+            }
+        }
+    }
+
+    /** Whether the old line is no use any more: it closed, or a login went out to take its place. */
+    private gone(): boolean {
+        return this.away || this.silentMs === Infinity;
+    }
+
+    /** Tries no more. A line that is only silent may still speak: that one is watched as ever, by session.ts and the supervisor. */
+    private leave(end: SessionEnd): void {
+        if (this.gone()) this.end(end);
+        else this.leftAlone = true;
     }
 
     connect(): void {
@@ -146,6 +349,7 @@ export class LiteGatewayRunner {
     }
 
     stop(): void {
+        this.stopping = true;
         this.preventReconnect = true;
         if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
         if (this.tickTimer) clearInterval(this.tickTimer);
@@ -174,6 +378,12 @@ export class LiteGatewayRunner {
     }
 
     private onAction(action: BotAction, actionId: string | null, actionTimeoutMs?: number): void {
+        if (this.away || this.unseen) {
+            // the gateway's own words where there is no client: a run then waits for a newer state (conductor/core/drivers/live.ts)
+            if (actionId)
+                this.sendActionResult(actionId, { success: false, message: 'Bot not connected', phase: 'dispatch', reason: 'disconnected' } as ActionResult);
+            return;
+        }
         const queueTtlMs = actionTimeoutMs === undefined ? undefined : Math.max(0, actionTimeoutMs - 1_000);
         const queued = this.actionQueue.enqueue({ action, actionId }, queueTtlMs);
         if (!queued) {
@@ -192,6 +402,7 @@ export class LiteGatewayRunner {
         this.runSoon = setTimeout(() => {
             this.runSoon = null;
             // This timer can fire late in a busy process, and the controller may have sent the click again by then.
+            if (this.away) return;
             this.expireActions();
             if (this.waitTicks === 0) this.runQueued();
         }, BATCH_MS);
@@ -226,6 +437,9 @@ export class LiteGatewayRunner {
     }
 
     private tick(): void {
+        if (this.listen() < PROBE_AFTER_MS) this.leftAlone = false;
+        else if (!this.takingUp && !this.leftAlone && this.mayTakeUp()) void this.takeUpAgain();
+        if (this.away) return;
         this.expireActions();
 
         if (this.waitTicks > 0) {
@@ -256,6 +470,10 @@ export class LiteGatewayRunner {
     private runAction(queued: QueuedBotAction): void {
         const action = queued.action;
         const resultOrPromise = this.client.executeBotAction(action);
+        if (this.client.logoutPresses !== this.logoutPresses) {
+            this.logoutPresses = this.client.logoutPresses;
+            this.logoutTick = this.serverTick;
+        }
 
         if (resultOrPromise instanceof Promise) {
             resultOrPromise
@@ -318,7 +536,8 @@ export class LiteGatewayRunner {
     }
 
     private sendState(): void {
-        if (!this.wsConnected) return;
+        // An action publishes too. While the line is silent that would be the old state again, and look like news of the bot.
+        if (!this.wsConnected || this.away || this.listen() >= PROBE_AFTER_MS) return;
         const state = this.client.collectBotState(this.serverTick);
         if (!state) return;
         if (this.fastKbdAttackEnabled) {
@@ -379,6 +598,7 @@ export class LiteGatewayRunner {
             this.fastKbdLastState = state;
         }
         this.send({ type: 'state', state });
+        this.unseen = false;
     }
 }
 
@@ -481,7 +701,36 @@ async function main(): Promise<void> {
     if (fastKbdAttackEnabled) {
         console.log('[lite-runner] in-process KBD op2 enabled');
     }
-    const runner = new LiteGatewayRunner(session, gatewayUrl, fastKbdAttackEnabled);
+    // LITE_RELOGIN=1 (process env, else bot.env): a line that breaks is taken up again here, see line.ts.
+    const wanted = (process.env.LITE_RELOGIN || env.LITE_RELOGIN) === '1';
+    const not = noOwnLogin(host, wanted, !!process.env.LITE_LOGIN_TURN);
+    let relogin = not === null;
+    if (wanted && not) console.warn(`[lite-runner] A broken line is not taken up again here: ${not}`);
+    const lineFile = process.env.LITE_LINE_FILE;
+    const onLine = (line: LineFile): void => {
+        if (!lineFile) return;
+        try {
+            writeFileSync(lineFile, JSON.stringify(line));
+        } catch (e) {
+            console.error('[lite-runner] The line file is not written:', e);
+        }
+    };
+    // LITE_LOGIN_TURN: the module that keeps count of the logins of all bots here. Without the one it names, no login of its own.
+    let turn: Turn | undefined;
+    if (relogin && process.env.LITE_LOGIN_TURN) {
+        try {
+            turn = await loadTurn(process.env.LITE_LOGIN_TURN, host, botName);
+        } catch (e) {
+            relogin = false;
+            console.error('[lite-runner] A broken line is left to the supervisor:', e);
+        }
+    }
+    const runner = new LiteGatewayRunner(session, gatewayUrl, fastKbdAttackEnabled, {
+        relogin,
+        turn,
+        kept: () => isKept(process.env.LITE_KEEPER, gatewayUrl, env.BOT_USERNAME!),
+        onLine
+    });
     runner.connect();
 
     process.on('SIGINT', () => {
@@ -490,13 +739,13 @@ async function main(): Promise<void> {
         process.exit(0);
     });
 
-    // One bot per process, so re-login is the supervisor's job (systemd, a shell
+    // Beyond a broken line (above) a re-login is the supervisor's job (systemd, a shell
     // loop, whatever launched us). Exit non-zero on anything we did not ask for, so
     // it can tell "finished" from "died".
-    const end = await session.stopped;
+    const end = await runner.ended;
     console.log(`[lite-runner] Game session ended (${end.reason})`, end.error ?? '');
     runner.stop();
-    process.exit(end.reason === 'stopped' ? 0 : 1);
+    process.exit(end.reason === 'stopped' ? 0 : end.error instanceof LoginError ? 4 : 1);
 }
 
 if (import.meta.main) await main();

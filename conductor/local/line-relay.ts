@@ -8,8 +8,11 @@
 // The log, times in ms: `T <tick output leaves the engine> <released to the client>` and
 // `C <left the client> <reached the engine> <bytes>`.
 // Measured with it: conductor/docs/tick-transfer.md, "The public server's line".
+// --silence <file>: while that file exists nothing gets through, either way, and no connection closes; it goes through after, late,
+// as TCP would send it again. With `old` in the file only the connections there are now fall silent, and stay so for good (a
+// router that forgot them), while new ones work. The log then has `S on|old|off <time>`.
 // Point a worker at it with SERVER=localhost:<port> in its bot.env (GATEWAY_URL stays the instance's own).
-import { appendFileSync } from 'node:fs';
+import { appendFileSync, readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import type { Socket } from 'bun';
 
@@ -40,6 +43,7 @@ const { values } = parseArgs({
         server: { type: 'string', default: '75' },
         spread: { type: 'string', default: '1' },
         log: { type: 'string' },
+        silence: { type: 'string' },
     },
 });
 if (!values.to) throw new Error('--to <engine web port> is missing');
@@ -59,12 +63,44 @@ function lateness(): number {
     return spread * (a + ((b - a) * (q - q0)) / (q1 - q0));
 }
 
+let silent = false;
+/** The connections opened up to this one never speak again. */
+let deadUpTo = 0;
+let opened = 0;
+const lanes = new Set<Lane>();
+if (values.silence) {
+    const file = values.silence;
+    let was = '';
+    setInterval(() => {
+        let is: string;
+        try {
+            is = readFileSync(file, 'utf8').trim() === 'old' ? 'old' : 'on';
+        } catch {
+            is = 'off';
+        }
+        if (is === (was || 'off')) return;
+        was = is;
+        silent = is === 'on';
+        if (is === 'old') deadUpTo = opened;
+        note(`S ${is} ${Date.now()}`);
+        if (!silent) for (const lane of lanes) lane.flush();
+    }, 20);
+}
+
 /** One direction of one connection: what is written into `socket` arrives after its hold, never before what came earlier. */
 class Lane {
     private last = 0;
     private readonly held: Buffer[] = [];
     private readonly unsent: Buffer[] = [];
     socket?: Socket<unknown>;
+
+    constructor(private readonly link: number) {
+        lanes.add(this);
+    }
+
+    private get quiet(): boolean {
+        return silent || this.link <= deadUpTo;
+    }
 
     put(chunk: Buffer, holdMs: number): number {
         const now = Date.now();
@@ -80,7 +116,7 @@ class Lane {
     }
 
     flush(): void {
-        while (this.socket && this.unsent.length > 0) {
+        while (this.socket && this.unsent.length > 0 && !this.quiet) {
             const head = this.unsent[0]!;
             const n = this.socket.write(head);
             if (n < 0) return;
@@ -93,7 +129,15 @@ class Lane {
     }
 
     endAfter(): void {
-        setTimeout(() => this.socket?.end(), Math.max(0, this.last - Date.now()) + 20);
+        setTimeout(
+            () => {
+                // the other end hears nothing of a close either
+                if (this.quiet) return void setTimeout(() => this.endAfter(), 100);
+                lanes.delete(this);
+                this.socket?.end();
+            },
+            Math.max(0, this.last - Date.now()) + 20,
+        );
     }
 }
 
@@ -107,7 +151,8 @@ Bun.listen<Link>({
     port,
     socket: {
         open(client) {
-            const link: Link = { up: new Lane(), down: new Lane() };
+            const id = ++opened;
+            const link: Link = { up: new Lane(id), down: new Lane(id) };
             client.data = link;
             link.down.socket = client as Socket<unknown>;
             let lastOut = 0;
