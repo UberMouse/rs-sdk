@@ -3,7 +3,7 @@
 import { Ran } from '../ran';
 import type { OwedPrayer } from '../owed-prayers';
 import type { Way } from '../way';
-import type { RunStart } from '../engine';
+import type { RunStart } from '../engine/run';
 import type { BotWorldState } from '../../../sdk/types';
 import type { Driver } from '../../core/interpret';
 import type { WalkSpells } from '../../actions/context';

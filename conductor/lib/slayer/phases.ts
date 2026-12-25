@@ -1156,7 +1156,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
     const fightEnds = {
         // Also the fish falling under the spot's minimum: the fight is left with that buffer, so the way out is made on fish.
         // And a potion's boost worn down (`drink` runs, then the fight goes on), between two kills only: a run stopped in a fight waits
-        // up to 100 ticks for it to end (engine.ts settle), unprotected, for a drink that is worth a few. That kill's drop may be left: one in ~10.
+        // up to 100 ticks for it to end (engine/finish.ts settle), unprotected, for a drink that is worth a few. That kill's drop may be left: one in ~10.
         until: (v: PlanView) =>
             finished(v) ||
             r.fightSpent(spotNow(v), v) ||

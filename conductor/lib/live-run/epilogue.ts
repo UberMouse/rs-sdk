@@ -3,7 +3,7 @@
 import type { BotSDK } from '../../../sdk/index';
 import { LiveDriver } from '../../core/drivers/live';
 import { bankUnnoted } from '../bank-record';
-import { TICK_STALL_MS } from '../engine';
+import { TICK_STALL_MS } from '../engine/watch';
 import { botInGame } from '../env';
 import {
     type Epilogue,

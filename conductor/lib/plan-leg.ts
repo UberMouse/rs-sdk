@@ -8,7 +8,7 @@ import { nextPinned, pinOf } from '../core/drivers/live';
 import { accountOf, NO_ACCOUNT } from './account';
 import { processAwakeClock } from './awake-clock';
 import { legEstimator } from './detour';
-import type { RunStart } from './engine';
+import type { RunStart } from './engine/run';
 import type { SafeTracker } from './epilogue';
 import { floorCheck } from './floor-check';
 import { methodRateOf } from './method-rate';

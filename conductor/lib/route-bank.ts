@@ -7,7 +7,7 @@ import type { BotWorldState } from '../../sdk/types';
 import { bankInView } from '../actions/bank';
 import { bankMemory } from './bank-memory';
 import { bankReached, NO_BANK_REACHED } from './banks';
-import { PREFLIGHT_REASON } from './engine';
+import { PREFLIGHT_REASON } from './engine/end';
 import { RESUME, type RouteResult, type RouteStatus } from './route-result';
 import { describeStop, type StopCondition } from './stop';
 import type { TaskResult, TaskStatus } from './task';

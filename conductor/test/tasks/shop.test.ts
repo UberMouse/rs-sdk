@@ -4,7 +4,7 @@ import { CLEANUP_CLOSE_WAIT_TICKS } from '../../actions/modal';
 import { CLOSE_SHOP_WAIT_TICKS, OPEN_SHOP_WAIT_TICKS } from '../../actions/shop';
 import { walkBudgetTicks } from '../../actions/walk';
 import { TimelineDriver, type TimelineOptions } from '../../core/drivers/timeline';
-import { DEFAULT_STUCK_AFTER_MS } from '../../lib/engine';
+import { DEFAULT_STUCK_AFTER_MS } from '../../lib/stuck-window';
 import { TICK_MS } from '../../lib/util';
 import shop from '../../tasks/shop';
 import { door, fakePaths, noCrossings, withoutInterim } from '../paths';

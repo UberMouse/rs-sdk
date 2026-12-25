@@ -19,7 +19,7 @@ import {
     type PlanResult,
     type PlanView,
 } from '../plan';
-import type { ExternalEnd } from '../engine';
+import type { ExternalEnd } from '../engine/end';
 import { NO_GAIN_CODE, NO_GAIN_ENDS } from '../gain-watch';
 import { checkStops, describeStop, validateStops } from '../stop';
 import type { TaskResult } from '../task';

@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { BotWorldState } from '../../../sdk/types';
-import { LEFTOVER_PRAYERS_STEP, type RunStart } from '../../lib/engine';
+import { LEFTOVER_PRAYERS_STEP } from '../../lib/engine/leftovers';
+import type { RunStart } from '../../lib/engine/run';
 import { definePlan, phase } from '../../lib/plan';
 import prayer from '../../tasks/prayer';
 import { simulate, simulatePlan } from '../simulate';

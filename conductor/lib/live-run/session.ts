@@ -7,7 +7,7 @@ import { pinnedStates } from '../../core/drivers/live';
 import type { BankRecorder } from '../bank-record';
 import type { ClientMode } from '../client-settings';
 import type { CrowdFeed } from '../crowd-feed';
-import type { RunStart } from '../engine';
+import type { RunStart } from '../engine/run';
 import type { SafeTracker } from '../epilogue';
 import { type BotEnv, REPO_ROOT } from '../env';
 import { GainWatch } from '../gain-watch';

@@ -1,4 +1,4 @@
-// What keeps the bot alive while the engine waits out a fight a `done` run ended in (engine.ts `settle`): the protection
+// What keeps the bot alive while the engine waits out a fight a `done` run ended in (engine/finish.ts `settle`): the protection
 // prayer against what hits it, flicked so that it takes no points (lib/prayer-flick.ts), and the end of the wait when
 // there is nothing left to protect it with.
 import type { BotWorldState } from '../../sdk/types';

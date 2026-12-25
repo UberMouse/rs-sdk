@@ -4,7 +4,7 @@ import { z } from 'zod/v4';
 import { TimelineDriver } from '../../../core/drivers/timeline';
 import { ticks as passTicks } from '../../../core/op';
 import { definePlan, phase, planParams, type PlanResult } from '../../../lib/plan';
-import { SETTLE_TICKS } from '../../../lib/engine';
+import { SETTLE_TICKS } from '../../../lib/engine/finish';
 import { defineTask } from '../../../lib/task';
 import { simulatePlan } from '../../simulate';
 import {
