@@ -40,7 +40,7 @@ export const heldStaffs = (v: PlanView) => STAFFS.filter(s => v.held(s) > 0);
  * What a coin is worth in ticks while a mix is put together: from nearly nothing to a lot. The mixes are put together one rune
  * after another (plans/lib/magic-mix.ts), so the one made for another price is often the better at the real one.
  */
-const WORTH = [200, 30, COINS_A_TICK, 10, 5, 3];
+export const WORTH = [200, 30, COINS_A_TICK, 10, 5, 3];
 /** The mixes for what is still to do, with everything owned counted. */
 const mixes = (v: PlanView, paladins = false): Mix[] =>
     WORTH.map(coinsATick =>
