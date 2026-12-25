@@ -37,7 +37,6 @@ import {
     posZ,
     questSteps,
     raw,
-    stack,
     staged,
     talk,
     tally,
@@ -66,7 +65,19 @@ const FOOD_ITEM = fishPattern(FOOD);
 const HP_FLOOR = 70;
 const RUNES = ['Law rune', 'Air rune', 'Water rune'];
 const NO_THANKS = { ch: ['No thanks'] };
-const TOOLS = ['Coins', 'Pestle and mortar', 'Tinderbox', 'Knife', 'Willow logs'];
+/** The logs Eadgar takes, in his order, the cheapest first (quest_eadgar.rs2, eadgar_scarecrow_items), with the level each burns at. */
+const LOGS: readonly [name: string, firemaking: number][] = [
+    ['Logs', 1],
+    ['Oak logs', 15],
+    ['Willow logs', 30],
+    ['Maple logs', 45],
+    ['Yew logs', 60],
+    ['Magic logs', 75],
+];
+const LOG_NAMES = LOGS.map(([name]) => name);
+/** Those the bot can also burn: he takes the cheapest held, so the fire gets what is left. */
+const burnable = (v: PlanView) => LOGS.filter(([, level]) => v.level('Firemaking') >= level).map(([name]) => name);
+const TOOLS = ['Coins', 'Pestle and mortar', 'Tinderbox', 'Knife'];
 
 // --- the quest's stage, from its journal as last read (the quest tab shows only red, yellow, green) ---
 const STAGE_MARKS: [number, RegExp][] = [
@@ -171,7 +182,7 @@ const STORY_ITEMS = [
 /** What Eadgar's fake man is stuffed with: fifteen slots. */
 const PACK_FILLERS = ['Grain', 'Raw chicken'];
 // What the grain, the chickens and the rest of the story still use.
-const LATE_KEEP = [...TOOLS.filter(t => t !== 'Coins' && t !== 'Knife'), ...FOOD, ...ERRAND_ITEMS];
+const LATE_KEEP = [...TOOLS.filter(t => t !== 'Coins' && t !== 'Knife'), ...LOG_NAMES, ...FOOD, ...ERRAND_ITEMS];
 const shortOfRoom: Cond = v =>
     v.free < Math.max(0, 10 - v.inv('Grain')) + Math.max(0, 5 - v.inv('Raw chicken')) &&
     v.state.inventory.some(i => !LATE_KEEP.includes(i.name) && (i.name !== 'Coins' || boots(v)));
@@ -194,14 +205,31 @@ const fed = any(
         ),
     ),
 );
-const logs = stack(/logs$/i);
+/** He has his log: it is on his list in the journal until then. Between his talk and the next read only the talk tells. */
+const logGiven = any(past(80), v =>
+    past(70)(v) ? v.journalSays(ID, /bring him:.*\bLogs\b/s) === false : v.timesDone('eadgar-3') > 0,
+);
+/** The log is burnt or about to show as a fire. */
+const lit = any(all(plateau, fireNear), just('burn'));
+/** After a restart nothing is known to be due before the journal is read. */
+const unread: Cond = v => v.questStarted(ID) && v.journalAge(ID) === undefined;
+/** One for Eadgar and one for the fire, as far as they are still due. */
+const logsDue = (v: PlanView) =>
+    any(unread, 'Goutweed')(v) ? 0 : (logGiven(v) ? 0 : 1) + (any(gotDried, lit)(v) ? 0 : 1);
+const logsHeld = (v: PlanView) => burnable(v).reduce((n, name) => n + v.inv(name), 0);
+/** What pack and bank are short of together; none while the bank is not seen. */
+const logsLacking = (v: PlanView) => {
+    const stock = burnable(v).map(name => v.bank(name));
+    return stock.includes(undefined) ? 0 : logsDue(v) - logsHeld(v) - stock.reduce<number>((n, b) => n + b!, 0);
+};
 /**
  * What a death takes and the errands left still use: the boots or Tenzing's price, the coins for the shops, food, the Knife for
- * the pineapple and a log for the thistle. One visit to the bank is all it gets but for the food: what
- * is not there, no second one finds.
+ * the pineapple and the logs. One visit to the bank is all it gets but for the food and the logs: what
+ * is not there, no second one finds. No errand gets a log: without one in the bank the plan ends (`lacks`).
  */
 const stocked = all(
     fed,
+    v => logsHeld(v) >= logsDue(v),
     any(
         did('supplies').some,
         all(
@@ -211,8 +239,6 @@ const stocked = all(
                 coins.ge(20),
             ),
             any(gotAlco, chunks.some, 'Knife'),
-            // the last log may be the fire already
-            any(gotDried, logs.ge(1), all(plateau, fireNear)),
         ),
     ),
 );
@@ -229,14 +255,7 @@ const tale = story({ south, prison, kitchen, cave, plateau, yard }, [
             // only Sanfew is left
             'Goutweed',
             all(any(past(60), gotGround), not(parrotBanked), stocked),
-            all(
-                any(past(10), did('supplies').some),
-                not(parrotBanked),
-                'Pestle and mortar',
-                'Tinderbox',
-                stack(/logs$/i).ge(1),
-                stocked,
-            ),
+            all(any(past(10), did('supplies').some), not(parrotBanked), 'Pestle and mortar', 'Tinderbox', stocked),
         ),
         undefined,
         // What the bank holds of the errands' ends is taken now (`upTo`: none is fine, the errand then runs). 25 slots
@@ -260,8 +279,16 @@ const tale = story({ south, prison, kitchen, cave, plateau, yard }, [
                         // everything an errand has made, or a restart would bank the unfinished potion and grind for another
                         depositAllExcept: [...TOOLS, ...ERRAND_ITEMS, ...STORY_ITEMS].filter(left),
                         withdraw: [
+                            // those held were banked just before: as many as are due, of the cheapest there
+                            ...burnable(v)
+                                .filter(name => logsDue(v) > 0 && v.inv(name) + (v.bank(name) ?? 1) > 0)
+                                .map(item => ({
+                                    item,
+                                    count: logsDue(v),
+                                    upTo: true,
+                                    fillTo: { items: burnable(v), count: logsDue(v) },
+                                })),
                             ...[
-                                topUp('Willow logs', 2),
                                 topUp('Coins', 300),
                                 // for the pineapple, when no Drunk parrot is banked
                                 topUp('Knife', 1),
@@ -455,7 +482,13 @@ const tale = story({ south, prison, kitchen, cave, plateau, yard }, [
         'burn',
         any(gotDried, fireNear),
         'plateau',
-        task('burn', firemaking, { logs: 'Willow logs', area: { x: 2892, z: 3680, radius: 8 } }),
+        // Any log makes the same fire (firemaking.rs2, firemaking_success: `loc_add(.., fire, ..)`, 100 to 199 ticks). The thistle
+        // dries on whatever is a `cooking_fire` ([oplocu,_cooking_fire] in cooking.rs2), at the first try and in a few ticks
+        // (cooking_generic_troll_thistle: level 1, successchance 1,1).
+        task('burn', firemaking, v => ({
+            logs: burnable(v).find(name => v.inv(name) > 0) ?? 'Logs',
+            area: { x: 2892, z: 3680, radius: 8 },
+        })),
     ),
     // A fire that burns out under the use is lit again while a log is left (the burn beat is then not done).
     beat('dry', gotDried, 'plateau', use('dry', 'Troll thistle', 'Fire', undefined, { retry: 3 })),
@@ -555,7 +588,7 @@ export default questSteps(ID, {
         "Eadgar's Ruse: Sanfew, Burntmeat, Eadgar, the parrot (Ardougne zoo) under the prison rack, the scarecrow items, the Troll potion, the Fake man, the storeroom key and goutweed, Sanfew.",
     requires: {
         'Herblore 31': v => v.level('Herblore') >= 31,
-        // the thistle dries on a Willow fire
+        // a Willow fire, the dearest log a route is sure to have; a cheaper one serves too
         'Firemaking 30': v => v.level('Firemaking') >= 30,
     },
     // The tools the tasks refuse to start without; the consumables come from the `supplies` beat, so a resumed run never
@@ -563,8 +596,11 @@ export default questSteps(ID, {
     kit: [{ item: 'Pestle and mortar' }, { item: 'Tinderbox' }],
     // No phase fetches these. The rest of what the supplies bank takes only saves a walk: an errand gets it otherwise.
     // two: one Eadgar takes, one is burnt
-    bankNeeds: [{ item: 'Willow logs', count: 2 }],
+    bankNeeds: [{ item: new RegExp(`^(${LOG_NAMES.join('|')})$`, 'i'), count: 2, label: 'logs' }],
     needsUnless: v => v.questStarted(ID),
+    // those a death took, or a fire that went out too soon, once the bank has none either
+    lacks: v =>
+        logsLacking(v) > 0 ? [`${logsLacking(v)} more of any logs the bot can burn (${burnable(v).join(', ')})`] : [],
     // the trolls' mountain: not on with a walk that was cut short on low Hitpoints with nothing to eat
     fails: { retryUnhurt: 3 },
     // the trips back for food too: they are bounded (`fed`)
@@ -616,7 +652,10 @@ export default questSteps(ID, {
         bank(
             'junk-herbs',
             undefined,
-            { keep: [...TOOLS, ...FOOD, ...ERRAND_ITEMS].filter(i => !PACK_FILLERS.includes(i)), take: [] },
+            {
+                keep: [...TOOLS, ...LOG_NAMES, ...FOOD, ...ERRAND_ITEMS].filter(i => !PACK_FILLERS.includes(i)),
+                take: [],
+            },
             [isNext('druids'), v => v.free === 0 || PACK_FILLERS.some(i => v.inv(i) > 0)],
         ),
         // New Climbing boots after a death, before the chickens behind the hut and the rocks past them; worn before the

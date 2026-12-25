@@ -268,7 +268,7 @@ describe('eadgars-ruse supplies after a restart', () => {
     }
     const params = (held: Record<string, number> = {}, banked: Record<string, number> = {}) => {
         const p = phase('supplies').params as (v: PlanView) => Supplies;
-        return p(view({ ...SOUTH, held, bank: banked }));
+        return p(view({ ...SOUTH, held, bank: banked, journal: J.started }));
     };
 
     test('what the errands done have no more use for stays in the bank, so the fish fit', () => {
@@ -288,7 +288,9 @@ describe('eadgars-ruse supplies after a restart', () => {
         const fish = withdraw.filter(w => w.fill);
         expect(fish.map(w => w.count)).toEqual([3]);
         const slots = withdraw
-            .filter(w => !fish.includes(w) && !['Ranarr weed', 'Unfinished potion', 'Troll potion'].includes(w.item))
+            // the kinds of logs share one total
+            .filter(w => !fish.includes(w) && (!/logs$/i.test(w.item) || w.item === 'Logs'))
+            .filter(w => !['Ranarr weed', 'Unfinished potion', 'Troll potion'].includes(w.item))
             .reduce((n, w) => n + (stacks.test(w.item) ? 1 : w.count), 2 + 3);
         expect(slots).toBe(28);
     });
@@ -449,7 +451,7 @@ describe('eadgars-ruse after a death on the mountain', () => {
     });
 
     test('new boots come before the chickens in the yard', () => {
-        const errands = { 'Unfinished potion': 1, 'Drunk parrot': 1, Coins: 900 };
+        const errands = { 'Unfinished potion': 1, 'Drunk parrot': 1, Coins: 900, 'Willow logs': 2 };
         const grain = { ...errands, Grain: 10 };
         expect(names(grain, 2897, 3531)).toContain('to-hut');
         expect(names(grain, 2897, 3531)).not.toContain('to-stile');
@@ -567,4 +569,64 @@ test('eadgars-ruse: Tenzing sells the boots and the talk ends', async () => {
 
 test('a thistle not dried is held to the fire again: while it burns, no other step applies', () => {
     expect(plan.phases.find(p => p.name === 'dry')).toMatchObject({ onFail: 'retry', maxFails: 3 });
+});
+
+/** What the bank visit takes: the entries in their order, up to the total they share. */
+const taken = (o: Opts) => {
+    const bank = { ...o.bank };
+    const { withdraw } = (phase('supplies').params as (v: PlanView) => Record<string, unknown>)(view(o)) as {
+        withdraw: { item: string; fillTo?: { items: string[]; count: number } }[];
+    };
+    const got: string[] = [];
+    for (const { item, fillTo } of withdraw.filter(w => /logs$/i.test(w.item)))
+        for (; got.length < fillTo!.count && (bank[item] ?? 0) > 0; bank[item]!--) got.push(item);
+    return got;
+};
+const lacks = (o: Opts) => plan.lacks!(view(o)).join();
+/** What the fire is made of with one log of `kind` held. */
+const burns = (kind: string) =>
+    (phase('burn').params as (v: PlanView) => { logs: string })(view({ ...PLATEAU, held: { [kind]: 1 } })).logs;
+
+describe("eadgars-ruse logs: one for Eadgar's fake man and one for the fire, of any kind", () => {
+    const BANK = { x: 2616, z: 3332 };
+    const NONE = { Logs: 0, 'Oak logs': 0, 'Willow logs': 0, 'Maple logs': 0, 'Yew logs': 0, 'Magic logs': 0 };
+    const tools = { 'Pestle and mortar': 1, Tinderbox: 1, Swordfish: 4, 'Climbing boots': 1 };
+    const wants = 'I still need to bring him:|Logs|5 raw chickens';
+    const plannedFor = `${J.hid} a fake human to give the Troll Cook. ${wants}`;
+    test('two of the cheapest kind, or of two kinds, and the fire takes the one Eadgar left', () => {
+        const o = { ...BANK, quest: 'none' as const, restarted: true };
+        expect(taken({ ...o, bank: { ...NONE, Logs: 14 } })).toEqual(['Logs', 'Logs']);
+        expect(taken({ ...o, bank: { ...NONE, Logs: 1, 'Willow logs': 1 } })).toEqual(['Logs', 'Willow logs']);
+        expect(taken({ ...o, bank: { ...NONE, 'Willow logs': 2 } })).toEqual(['Willow logs', 'Willow logs']);
+        expect(burns('Willow logs')).toBe('Willow logs');
+        expect(burns('Logs')).toBe('Logs');
+    });
+
+    test('a death before the fire: back to the bank for as many as are still due, though it was there in this run', () => {
+        const o = { ...BANK, held: { ...tools, 'Unfinished potion': 1 }, bank: { ...NONE, Logs: 12 }, journalAge: 0 };
+        expect(next({ ...o, journal: plannedFor })).toBe('supplies');
+        expect(taken({ ...o, journal: plannedFor })).toEqual(['Logs', 'Logs']);
+        // he has his
+        expect(next({ ...o, journal: J.potionPlan })).toBe('supplies');
+        expect(taken({ ...o, journal: J.potionPlan })).toEqual(['Logs']);
+    });
+
+    test('no visit while the fire is about to show, nor for a thistle that is dry', () => {
+        const held = { ...tools, 'Unfinished potion': 1, 'Troll thistle': 1 };
+        const o = { ...PLATEAU, held, bank: NONE, journal: J.potionPlan, journalAge: 0 };
+        const burnt = { ...o, last: { phase: 'burn', status: 'done' } };
+        expect(next(burnt)).not.toBe('supplies');
+        expect(lacks(burnt)).toBe('');
+        expect(lacks({ ...o, held: { ...held, 'Dried thistle': 1 } })).toBe('');
+    });
+
+    test('none of any kind in pack or bank ends the plan by name, once the journal is read', () => {
+        const o = { ...BANK, held: tools, bank: NONE, journal: plannedFor, journalAge: 0 };
+        expect(lacks(o)).toMatch(/^2 more of any logs/);
+        expect(lacks({ ...o, bank: { ...NONE, 'Oak logs': 1 } })).toMatch(/^1 more of any logs/);
+        expect(lacks({ ...o, bank: { ...NONE, 'Oak logs': 2 } })).toBe('');
+        expect(lacks({ ...o, journal: undefined })).toBe('');
+        // too dear a kind for the bot to burn is none
+        expect(lacks({ ...o, bank: { ...NONE, 'Magic logs': 5 } })).toMatch(/^2 more/);
+    });
 });
