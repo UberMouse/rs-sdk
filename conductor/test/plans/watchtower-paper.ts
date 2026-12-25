@@ -583,6 +583,7 @@ export const generic: Record<string, Act> = {
         }
     },
     combat: w => {
+        if (!w.worn.includes('rune_scimitar') && !has(w, 'rune_scimitar')) throw new Error('Gorad, with bare hands');
         if (w.bits.grew !== 1 || has(w, 'ogretooth')) throw new Error("You don't need to fight him now.");
         // refused, and the fight goes on clicking
         if (w.bits.banked.includes('ogretooth')) return;
