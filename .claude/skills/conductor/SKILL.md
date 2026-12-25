@@ -375,8 +375,9 @@ says: the tests of `task-author.md` for plans, routes and legs; and for a heavy 
 -p MemorySwapMax=0 -p TasksMax=64 bash -c 'ulimit -c 0; exec <command>'` (seven unlimited copies once left 1.2 GB beside the live bots). The first runs
 of a build step, a preload or any script that starts processes go under the same line, however light it looks: a draft
 that started itself reached 650 processes while a public bot played. 64 is for build steps, preloads and scripts; a whole
-test server gets 128 (bun's threads count too). At the limit bun crashes, and its dump of several GB filled the disk twice:
-hence `ulimit -c 0`.
+test server without bots gets 128 (bun's threads count too); a play with one bot 224 (load, client, run, supervisor and relay
+peaked at 192), and 128 more for each further bot in the same scope, three at most. The memory limit stays 2500M. At the limit
+bun crashes, and its dump of several GB filled the disk twice: hence `ulimit -c 0`.
 
 **Many agents at once.**
 - Unrelated work, a review too, goes to a new agent with a short brief: waking one with a full memory pays for all
