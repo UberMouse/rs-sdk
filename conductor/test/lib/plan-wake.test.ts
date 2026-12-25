@@ -45,7 +45,7 @@ const banking = (s: BotWorldState, counts: ReadonlyMap<string, number>): BotWorl
         items: [...counts].map(([name, count], slot) => ({ slot, id: 385 + slot, name, count })),
     },
 });
-const said = (text: string, tick: number) => ({ type: GAME_MESSAGE_SYSTEM, text, sender: '', tick });
+const said = (text: string, tick: number) => ({ type: GAME_MESSAGE_SYSTEM, text, sender: '', tick, fromSelf: false });
 
 describe('who is taken up', () => {
     test('a bot that woke from a kill, at respawn, at Edgeville, and part way along a walk of the cure', () => {
