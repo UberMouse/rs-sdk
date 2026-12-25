@@ -99,9 +99,8 @@ const KIT_NAMES = ['Knife', ...FOOD];
 const STOCK_FOOD = 22;
 // The least to board with: the Tree spirit took 11 to 13 swordfish (a 12-fish pack was marginal), one goes through the Magic
 // door, and the dungeon's ladder is one way.
-const MIN_HP = 15 * 14;
-/** So many of the weakest that will do. */
-const MIN_FOOD = MIN_HP / HEALS;
+const MIN_FOOD = 15;
+const MIN_HP = MIN_FOOD * 14;
 const geared = (v: PlanView) => v.state.equipment.length > 0;
 // Short of STOCK_FOOD after a run, the bank has no more: board from MIN_HP. Below it `stock` stays chosen, changes nothing
 // and ends the plan as idle, on the mainland.
