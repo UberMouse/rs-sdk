@@ -1,4 +1,5 @@
 import { parseArgs, type ParseArgsConfig } from 'node:util';
+import { redactCredentials } from '../../sdk/redact';
 import type { BotWorldState } from '../../sdk/types';
 import type { Counter } from './task';
 
@@ -26,13 +27,18 @@ export function canonical(v: unknown): string {
     return JSON.stringify(v);
 }
 
+/** What an error says, for a log or a person: a failed page load or request names its address, and a client's holds the password. */
 export function errMessage(e: unknown): string {
-    return e instanceof Error ? e.message : String(e);
+    return redactCredentials(e instanceof Error ? e.message : String(e));
 }
+
+/** An error's stack for a log; it repeats the message. */
+export const errStack = (e: unknown): string | undefined =>
+    e instanceof Error && e.stack !== undefined ? redactCredentials(e.stack) : undefined;
 
 /** CLI tools: print the message to stderr and exit (1: failed, 2: usage). */
 export function fail(message: string, code = 1): never {
-    console.error(message);
+    console.error(redactCredentials(message));
     process.exit(code);
 }
 
