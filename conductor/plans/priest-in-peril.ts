@@ -191,10 +191,17 @@ export default questSteps(ID, {
     fails: { retry: 3 },
     steps: [
         readJournal(ID, 'roald-start'),
-        // One read a fight, between two blows if need be: the last hit taken counts as an attack for ten ticks, and to wait
-        // them out let the next dog in.
+        // One look a fight, between two blows if need be: the last hit taken counts as an attack for ten ticks, and to wait
+        // them out let the next dog in. The quest moves on only as the dead dog is gone, some ticks after its last Hitpoint
+        // (temple_guardian.rs2), so the journal is read again until it says so.
         cont('dog-box', [early, dogUnread, dialogOpen], { skip: 3 }),
-        task('journal-dog', journal, { quest: ID, inFight: true }, [early, dogUnread], { skip: 6 }),
+        task(
+            'journal-dog',
+            journal,
+            { quest: ID, inFight: true, expect: 'which I did easily', withinTicks: 10 },
+            [early, dogUnread],
+            { skip: 6 },
+        ),
         // After a death: what the route's priest-kit took, from the bank, and what the bank has not got from the shops.
         // Never the Pot: from the essence on, holding one says the quest is at its start (`pot-again` buys it before that).
         refit(

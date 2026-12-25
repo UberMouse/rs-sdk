@@ -15,12 +15,17 @@ const AT = { x: 3405, z: 9902 };
 const TOLD = 'There was an annoying dog below the temple, and he has asked me to kill it for him';
 const KILLED = 'He asked me to kill it, which I did easily. I should tell King Roald';
 
+/** The quest moves on once the dog's death is through (temple_guardian.rs2: a delay, the body gone, then the stage). */
+const CREDIT_TICKS = 4;
 /** Its journal goes by the kills that are the bot's. */
 class Temple extends FightDriver {
     private reading = false;
+    private wonAt: number | null = null;
     override state(): BotWorldState {
         const s = super.state();
-        return this.reading ? withQuestJournal(s, QUEST, [this.won.length > 0 ? KILLED : TOLD]) : s;
+        if (this.won.length > 0) this.wonAt ??= s.tick;
+        const credited = this.wonAt !== null && s.tick >= this.wonAt + CREDIT_TICKS;
+        return this.reading ? withQuestJournal(s, QUEST, [credited ? KILLED : TOLD]) : s;
     }
     override async nextTick() {
         await super.nextTick();
