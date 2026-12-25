@@ -148,7 +148,8 @@ const dogAhead = all(says(/annoying dog below/), not(dogDead));
 const early = all(started(ID), pot.some, any(plain.none, dogAhead), noKeys, noWater);
 const atDoor = all(surface0, posX.ge(3400), posZ.le(3496));
 // Stages 3-4: a Pot and the Bucket, no key or water yet, on the surface; the place tells the three phases apart.
-const stage3 = all(started(ID), pot.some, plain.some, not(dogAhead), noKeys, not(cellOpen), noWater, surface0);
+const bucketed = all(started(ID), pot.some, plain.some, not(dogAhead), noKeys, not(cellOpen), noWater);
+const stage3 = all(bucketed, surface0);
 // On the top floor with the Pot and the Bucket, no key or water yet.
 const cellFloor = all(pot.some, plain.some, floor(2), noKeys, noWater);
 
@@ -311,6 +312,8 @@ export default questSteps(ID, {
                 unreachable: true,
             }),
         ),
+        // The dog killed with the Bucket in the pack: the shop's walk, the usual way up, is none.
+        go('leave-crypt', { x: 3405, z: 3504 }, [bucketed, dungeon], { tol: 2 }),
         stage(
             stage3,
             // --- stage 4: the level 30 monk drops the Golden key ---

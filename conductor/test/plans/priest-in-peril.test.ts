@@ -74,6 +74,12 @@ describe('priest-in-peril: the dog', () => {
         expect(picks(viewOf(box, ranDog(), says('an annoying dog below'), ['dog']))).toBe('dog-box');
     });
 
+    test('killed with the Bucket already in the pack, the way out of the crypt is taken', () => {
+        const w = early(DOG_ROOM).inv('Bucket', 1, { id: 1925 }).inv('Swordfish', 5, { id: 373 });
+        const dead = says('an annoying dog below the temple, and asked me to kill it, which I did easily.');
+        expect(picks(viewOf(w, ranDog(), dead, ['dog']))).toBe('leave-crypt');
+    });
+
     test('without a journal the dog it has just killed is dead by its refusal', () => {
         const w = early(DOG_ROOM).recentDialog(AGREED).inv('Swordfish', 5, { id: 373 });
         expect(picks(viewOf(w, ranDog(), noJournal, ['dog']))).toBe('journal-dog');
