@@ -20,6 +20,7 @@ import {
     not,
     questSteps,
     ran,
+    readJournal,
     said,
     saidLine,
     saidPage,
@@ -32,7 +33,7 @@ import {
     use,
     who,
 } from '../../plans/lib/quest-steps';
-import { viewOf } from '../view';
+import { next, open, viewOf } from '../view';
 import { world } from '../world';
 
 const NO_PLAN = { name: 'qs', phases: [] };
@@ -142,4 +143,23 @@ test('what a plan lacks is not asked of a quest begun before its journal was rea
     expect(plan.lacks!(tab('started'))).toEqual([]);
     expect(plan.lacks!(tab('started', 0))).toEqual(['Candle (a shop)']);
     expect(plan.lacks!(tab('none'))).toEqual(['Candle (a shop)']);
+});
+
+test('begun again with a box or a window open: it is shut before the journal read; one a step left open is not', () => {
+    const steps = [readJournal('viking', 'begin'), talk('begin', { npc: 'x' }), talk('later', { npc: 'y' })];
+    const p = questSteps('viking', { name: 'qs', steps });
+    const begun = world().quests({ viking: 'started' });
+    const box = begun.dialog({ text: 'go on' });
+    expect(next(p, viewOf(p, box))).toBe('dialog-left-open');
+    expect(next(p, viewOf(p, begun, { ran: ['dialog-left-open'], last: 'dialog-left-open' }))).toBe('journal-read');
+    expect(open(p, viewOf(p, box, { ran: ['begin'], last: 'begin' }))).not.toContain('dialog-left-open');
+    expect(open(p, viewOf(p, box, { ran: ['later'], last: 'later' }))).not.toContain('dialog-left-open');
+    // nothing to read of a quest not begun: the box is its first talk's
+    expect(open(p, viewOf(p, world().quests({}).dialog({ text: 'go on' })))).not.toContain('dialog-left-open');
+    // a bank left open holds the read back as well, also in a plan whose opening step answers the boxes
+    const window = { ...begun.build(), modalOpen: true };
+    expect(next(p, viewOf(p, window))).toBe('window-left-open');
+    const q = questSteps('viking', { name: 'qs', dialog: true, steps });
+    expect(q.phases.map(x => x.name).slice(0, 3)).toEqual(['dialog', 'window-left-open', 'journal-read']);
+    expect(next(q, viewOf(q, window))).toBe('window-left-open');
 });
