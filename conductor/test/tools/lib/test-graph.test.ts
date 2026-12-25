@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { namedPaths, foldersOf, TestGraph } from '../../../tools/lib/test-graph';
+import { namedPaths, foldersOf, resolveImport, TestGraph } from '../../../tools/lib/test-graph';
 
 const graph = (sources: Record<string, string>): TestGraph =>
     new TestGraph({ files: new Set(Object.keys(sources)), read: f => sources[f]! });
@@ -8,6 +8,15 @@ const reached = (sources: Record<string, string>, ...changed: string[]): string[
     const g = graph(sources);
     return Object.keys(sources).filter(f => f.endsWith('.test.ts') && g.reaches(changed, f));
 };
+
+describe('resolveImport', () => {
+    const files = new Set(['conductor/lib/a.ts', 'server/webclient/src/io/P.ts']);
+    test.each([
+        ['conductor/plans/z.ts', '@conductor/lib/a', 'conductor/lib/a.ts'],
+        ['server/webclient/src/z.ts', '#/io/P.js', 'server/webclient/src/io/P.ts'],
+        ['conductor/lib/z.ts', './a.js', 'conductor/lib/a.ts'],
+    ])('%s: %s', (from, spec, found) => expect(resolveImport(files, from, spec)).toBe(found));
+});
 
 describe('namedPaths', () => {
     const files = new Set([
