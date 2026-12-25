@@ -2,8 +2,8 @@ import { expect, test } from 'bun:test';
 import { verdict } from '../../tools/lib/magic-shelf';
 
 test.each([
-    [15_600, 2, 'YES'],
-    [15_601, 2, 'DO NOT START'],
+    [14_900, 2, 'YES'],
+    [14_901, 2, 'DO NOT START'],
     [19_899, 2, 'DO NOT START'],
     [19_900, 2, 'NO'],
     [14_000, 0, 'NO'],
