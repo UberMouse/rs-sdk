@@ -6,7 +6,7 @@ import { definePlan, type PlanView } from '@conductor/lib/plan';
 import { buy, SCARCE } from '@conductor/plans/lib/phases';
 import { foodStock } from '@conductor/plans/food-stock';
 
-/** What the quests count as food (PLAIN_FOOD, lost-city.ts): a Swordfish's bite at the least. */
+/** What the quests pack first (PLAIN_FOOD, lost-city.ts): a Swordfish's bite at the least. */
 const STRONG = fishHealing(14);
 /** Lost City takes 22, Merlin's Crystal and the Grail ate 10 of the reference run's (c6fresh2), the Jailer up to 12. */
 export const STRONG_FISH = 45;

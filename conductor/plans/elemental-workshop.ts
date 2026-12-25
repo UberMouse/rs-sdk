@@ -15,7 +15,7 @@
 // start: a hammer, a needle, thread, 4 coal (plan `ew-prep` buys and mines them). The key is cut with any slash weapon in the pack: a
 // knife, a bronze sword, or the wielded weapon, taken off for the cut and worn again at once (`unwield`, `rewield`). Leather comes
 // from the Boxes at (2724,9894).
-import { fishHealing, fishPattern, foodOf, PLAIN_FOOD } from '@conductor/lib/food';
+import { fishPattern, PLAIN_FOOD, PLAIN_FOODS } from '@conductor/lib/food';
 import { PICKAXE } from '@conductor/lib/intents';
 import type { PlanView } from '@conductor/lib/plan';
 import { free, lies, seesNpc } from '@conductor/plans/lib/quest-facts';
@@ -104,9 +104,9 @@ const bowls = total(
     tally(v => idCount(v, BOWL_EMPTY)),
     full,
 );
-const FOOD = fishHealing(12);
+const FOOD = [...PLAIN_FOODS];
 const EATEN = fishPattern(FOOD).source;
-const food = inv(foodOf(12));
+const food = inv(PLAIN_FOOD);
 const WEAPON = against('elemental_earth');
 const WEAPON_SLOT = 3;
 const wielding: Cond = v => v.state.equipment.some(i => i.slot === WEAPON_SLOT);

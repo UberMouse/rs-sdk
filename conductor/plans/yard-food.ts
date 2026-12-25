@@ -1,5 +1,6 @@
 // The food plan bone-yard-prayer eats: food-stock until any fish, kebabs too, make up a trip and a pack lost to a death. Its own
 // amount, whatever Herblore still wants: with Herblore done plan goutweed-food fishes for nothing.
+import { bankHp } from '@conductor/lib/food';
 import { foodStock } from '@conductor/plans/food-stock';
 
 /**
@@ -8,4 +9,4 @@ import { foodStock } from '@conductor/plans/food-stock';
  */
 export const YARD_HP = 400;
 
-export default foodStock(YARD_HP, 'yard-food');
+export default foodStock(YARD_HP, 'yard-food', v => bankHp(v), 'food');

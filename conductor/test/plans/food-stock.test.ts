@@ -2,6 +2,8 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { FISH, PLAIN_FOOD } from '../../lib/food';
+import { pattern } from '../../lib/intents';
 import type { PlanView } from '../../lib/plan';
 import { type LogEvent, parseEvents } from '../../lib/run-logs';
 import { check } from '../../lib/run-watchdog';
@@ -254,7 +256,11 @@ describe('a stock that grows is no loop', () => {
     });
     test('every plan made of it says what its own goal counts', () => {
         expect(banked({ Tuna: 3, Swordfish: 2 })).toEqual([58, 58, 58, 58, 58]);
-        // the hunt and the goutweed trips eat no Trout
-        expect(banked({ Trout: 10 })).toEqual([70, 70, 0, 0, 0]);
+        // the hunt and the goutweed trips eat no Trout, and the quests none either
+        expect(banked({ Trout: 10 })).toEqual([0, 70, 0, 0, 0]);
+    });
+    test('the stock for the quests counts the fish that their kits take: with it full none is short of food', () => {
+        // 300 Tuna and no Swordfish: the stock was met, and the Knight's Sword never played (FixRead, 2026-12-25)
+        for (const kind of FISH) expect(banked({ [kind]: 20 })[0] !== 0).toBe(pattern(PLAIN_FOOD).test(kind));
     });
 });
