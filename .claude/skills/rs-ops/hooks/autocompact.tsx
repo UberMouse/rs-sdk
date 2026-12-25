@@ -20,7 +20,9 @@ import {
   decide,
   diagnosticLines,
   failsafeInstructions,
+  hasReadingOrder,
   isQueuedHold,
+  rulesFile,
   staleInstructions,
   standingCount,
   statusBody,
@@ -263,6 +265,20 @@ async function readConductor($: EngineInterface): Promise<{ run: { path: string;
   return { run, status: conductorStatus(run, sessionId) }
 }
 
+/** The run's rules file, when it can be read and holds the reading order; else null, and the summary keeps the skill's. */
+async function readableRules($: EngineInterface, stateJson: unknown): Promise<string | null> {
+  const path = rulesFile(stateJson)
+  if (path === null) {
+    return null
+  }
+  try {
+    return hasReadingOrder(await $.fs.read(path)) ? path : null
+  } catch (error) {
+    logFailure($, `read of ${path}`, error)
+    return null
+  }
+}
+
 /** One check: rule 1 or 3, else rule 2's window. Runs from turn.complete (deferred) and the tick. */
 async function check($: EngineInterface, handles: AutocompactHandles, mode: RsOpsAutocompactMode): Promise<void> {
   if (mode === 'off' || handles.isChecking) {
@@ -293,7 +309,13 @@ async function check($: EngineInterface, handles: AutocompactHandles, mode: RsOp
     await recordCheck($, decision, percent, now)
     const rule = decision.rule
     if (rule === 'conductor' && run !== null) {
-      const brief = { percent, statePath: run.path, inFlight: wakingInFlight(run.json), standingCount: standingCount(run.json) }
+      const brief = {
+        percent,
+        statePath: run.path,
+        inFlight: wakingInFlight(run.json),
+        standingCount: standingCount(run.json),
+        rulesPath: await readableRules($, run.json),
+      }
       await compactNow($, handles, 'conductor', percent, conductorInstructions(brief))
     } else if (rule === 'stale') {
       await compactNow($, handles, 'stale', percent, staleInstructions(percent, msSince(idle.idleSince, now) ?? 0))

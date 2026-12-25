@@ -22,7 +22,8 @@
 # run's instructions, invariants and notes are far bigger. So this prints at most OUTPUT_BUDGET bytes
 # whatever the file holds: first the state file, open gates and work in flight (long entries cut),
 # then which files hold the rules and where to see what the person is owed (never their text), then
-# what else fits, the newest notes last.
+# what else fits, the newest notes last. After a compaction with a rules file that holds the reading order,
+# it names nothing else to read: that file says it all.
 #
 # Subagents: this event fires when a subagent compacts too, with the main session's `session_id`,
 # `cwd` and `transcript_path`. Only `agent_id` tells it apart (tried on 2.1.354: absent from the main
@@ -120,8 +121,18 @@ if [[ -n "$owner" && "$owner" != "?" && -n "$session_id" && "$owner" != "$sessio
   exit 0
 fi
 
-out=$(printf 'You are running the %s skill. Before any other tool call: follow .claude/skills/%s/SKILL.md §Resuming (Read it unless its full text is attached above) and every file it names for your phase, then read the state file %s with jq: every key but `notes` and finished `tasks`, then the newest 30 notes.' \
-  "$skill" "$skill" "$state")
+# One reading order after a compaction: the run's rules file has it, when `workingRules` names one that
+# says so. A new process (`resume`) also has a stack, agents and a client to check: the skill's §Resuming.
+has_order=false
+rules=$(jq -r '.workingRules // "" | strings' "$state" 2>/dev/null)
+if [[ "$source" == compact && "$rules" == /* && -f "$rules" ]] && grep -q '^## After a compaction' "$rules" 2>/dev/null; then
+  has_order=true
+  out=$(printf 'You are running the %s skill. Before any other tool call read %s: its section "After a compaction" is the whole reading order, so read nothing beyond it. The state file is %s.' \
+    "$skill" "$rules" "$state")
+else
+  out=$(printf 'You are running the %s skill. Before any other tool call: follow .claude/skills/%s/SKILL.md §Resuming (Read it unless its full text is attached above) and every file it names for your phase, then read the state file %s with jq: every key but `notes` and finished `tasks`, then the newest 20 notes.' \
+    "$skill" "$skill" "$state")
+fi
 if [[ -n "$gone" ]]; then
   out+=$'\n'"The shell's directory (${gone:0:300}) no longer exists; your run's state was found by this session's id. Work from $root, and keep the shell there."
 elif [[ -n "$found_elsewhere" ]]; then
@@ -146,6 +157,7 @@ byte_length() {
   printf '%s' "${#1}"
 }
 summary=$(jq -r --arg gate_advice "$gate_advice" --arg state "$state" --argjson note_max "$NOTE_MAX_CHARS" \
+  --argjson has_order "$has_order" \
   --argjson budget "$(( OUTPUT_BUDGET - $(byte_length "$out") - 3 ))" '
   def known: ["skill","sessionId","phase","goal","tasks","openGate","inFlight",
               "standingInstructions","invariants","loop","notes","workingRules","leads","lastInboxMessage"];
@@ -182,18 +194,18 @@ summary=$(jq -r --arg gate_advice "$gate_advice" --arg state "$state" --argjson 
    field("goal"; if .goal then "  goal: \(.goal | cut(300))" else empty end)] as $top |
   (.openGate | list) as $gates |
   (.inFlight | list) as $flight |
-  # Files that hold the rules, by name only.
-  (["Rules, on disk (read them; they are not printed here):",
+  # Files that hold the rules, by name only; none when the rules file gives the whole reading order.
+  (if $has_order then [] else ["Rules, on disk (read them; they are not printed here):",
    (if (.standingInstructions | list | length) > 0 then
      "  - the user\u0027s standing instructions, verbatim: `standingInstructions` in the state file (\(.standingInstructions | list | length))" else empty end),
    (if (.invariants | list | length) > 0 then
      "  - the \(.skill // "owner" | cut(40)) skill\u0027s invariants: `invariants` in the state file (\(.invariants | list | length))" else empty end),
    field("workingRules"; .workingRules | strings | select(. != "") | "  - working rules: \(cut(300))"),
    field("leads"; .leads | objects | .dir | strings | "  - the leads: \(cut(300))/README.md")]
-   | if length == 1 then [] else . end) as $rules |
+   | if length == 1 then [] else . end end) as $rules |
   # No field of the schema says what the person is owed, so this names where it shows.
-  (["Owed to the person: no field of the state file lists it. Look at tasks that are `blocked-needs-human`, at what the newest `standingInstructions` ask, at notes that say so (`jq -r \u0027.notes[] | strings | select(test(\"OWED\"))\u0027 <state file> | tail -5`) and at the Inbox"
-     + (.lastInboxMessage | if type == "string" and . != "" then " (last message noted: \(cut(60)))." else "." end),
+  ([if $has_order then empty else "Owed to the person: no field of the state file lists it. Look at tasks that are `blocked-needs-human`, at what the newest `standingInstructions` ask, at notes that say so (`jq -r \u0027.notes[] | strings | select(test(\"OWED\"))\u0027 <state file> | tail -5`) and at the Inbox"
+     + (.lastInboxMessage | if type == "string" and . != "" then " (last message noted: \(cut(60)))." else "." end) end,
     field("tasks"; [.tasks // [] | arrays | .[] | objects | select(.status == "blocked-needs-human") | .id | cut(40)] |
       if length > 0 then "  waiting on them: \(join(", ") | cut(300))" else empty end)]) as $owed |
   ($gates | if length == 0 then [] else
@@ -212,7 +224,7 @@ summary=$(jq -r --arg gate_advice "$gate_advice" --arg state "$state" --argjson 
     else "  next task: none pending" end),
    field("loop"; if .loop then "  loop: \(.loop | cut(500))" else empty end),
    ([keys[] | select(. as $k | known | index($k) | not)] as $other |
-    if ($other | length) > 0 then "  other keys (Read state.json for them): \($other | join(", ") | cut(500))" else empty end)] as $more |
+    if ($other | length) > 0 and ($has_order | not) then "  other keys (Read state.json for them): \($other | join(", ") | cut(500))" else empty end)] as $more |
   (reduce $more[] as $l ($must; if (bytes + ($l | utf8bytelength) + 1) <= $budget then . + [$l] else . end)) as $lines |
 
   # Notes last, newest first into the budget, printed oldest to newest.

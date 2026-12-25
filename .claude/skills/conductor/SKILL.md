@@ -612,9 +612,16 @@ report, and they are reviewed and committed with the task.
 
 ## Resuming
 
+**After a compaction** your process and its agents live on. When the state's `workingRules` names a file with a
+section "After a compaction", that section is the whole reading order: read nothing beyond it, and skip the steps
+below. Look a rule up when you need it, here or by searching `standingInstructions` and `notes`. Whether an agent
+is gone is still a check made now, never a line in the summary (durable-state §Resuming step 3).
+
+**After a resume or a handoff (a new process), or without such a file:**
+
 1. Read `.claude/skills/durable-state/SKILL.md` §Resuming and follow it.
-2. Read this file in full, then `state.json`, the last 20 lines of `journal`, and
-   `conductor/roadmap.md`.
+2. Read this file in full, then the file the state's `workingRules` names (if any), `state.json`, the last
+   20 lines of `journal`, and `conductor/roadmap.md`.
 3. Make sure the stack is up (`conductor/local/up.sh`) and a client is attached
    (`bun sdk/cli.ts <bot>` shows a fresh tick); start the client per `client` if not. `up.sh`
    leaves an engine or gateway that is already up alone, so check both run this code: the
