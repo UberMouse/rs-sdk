@@ -15,12 +15,15 @@ import { wildernessLevel } from './wilderness';
 const RUN_TILES_PER_TICK = 2;
 /** Ticks after such a jump a hit may still be one from where the bot left. */
 const JUMP_HIT_TICKS = 1;
+/** Tiles the client shows NPCs from. A shorter jump (knocked back, over a stile) leaves a foe behind it no worse off. */
+const VIEW_TILES = 15;
 
-const jumped = (from: BotWorldState, to: BotWorldState): boolean => {
+/** Whether the bot was put `beyond` more tiles away than it could run, or on another level. */
+const jumped = (from: BotWorldState, to: BotWorldState, beyond = 0): boolean => {
     const a = from.player!;
     const b = to.player!;
     const tiles = Math.max(Math.abs(a.worldX - b.worldX), Math.abs(a.worldZ - b.worldZ));
-    return tiles > RUN_TILES_PER_TICK * Math.max(1, to.tick - from.tick) || a.level !== b.level;
+    return tiles > beyond + RUN_TILES_PER_TICK * Math.max(1, to.tick - from.tick) || a.level !== b.level;
 };
 
 /** A hit is one the bot asked for when it targeted the source at most this many ticks before. */
@@ -88,14 +91,18 @@ export interface Attack {
  */
 export const FOLLOW_MEMORY_TICKS = 50;
 
+/** Ticks in view without facing the bot after which a foe has given up: one with a target faces it, but for a flicker. */
+export const GIVEN_UP_TICKS = 10;
+
 /**
  * The foes after the bot, by index (one that changes its form keeps it): an attackable NPC that has faced it with a health
  * bar up, which a hit on it leaves for a while, or with the bot hit lately; one only talked to faces it as well. Whoever began the
- * fight, it goes on, in view or not (a bot that runs is only ahead of a slower one), until the NPC is shown dead, the
- * bot is put somewhere else, or FOLLOW_MEMORY_TICKS have passed.
+ * fight, it goes on, in view or not (a bot that runs is only ahead of a slower one), until the NPC is shown dead or to have
+ * given up, the bot is put somewhere else, or FOLLOW_MEMORY_TICKS have passed.
  */
 function foeWatch() {
-    const foes = new Map<number, string>();
+    /** `turned`: since when it has been in view without facing the bot. */
+    const foes = new Map<number, { name: string; turned: number | null }>();
     let last = -Infinity;
     return {
         observe(s: BotWorldState, carriedOff: boolean): void {
@@ -105,16 +112,21 @@ function foeWatch() {
             if (carriedOff) return;
             const hit = hitAt >= 0 && s.tick - hitAt <= COMBAT_FLAG_TICKS;
             const facing = new Set(facingPlayer(s));
-            for (const n of s.nearbyNpcs) {
-                if (n.healthPercent === 0 || n.hp === 0) foes.delete(n.index);
-                else if (!facing.has(n) || !attackable(n) || facesListedPlayer(s, n)) continue;
-                else if (hit || n.healthPercent !== null || foes.has(n.index)) {
-                    foes.set(n.index, n.name);
-                    last = s.tick;
-                }
+            const inView = new Map(s.nearbyNpcs.map(n => [n.index, n]));
+            for (const [index, foe] of foes) {
+                const n = inView.get(index);
+                foe.turned = n && !facing.has(n) ? (foe.turned ?? s.tick) : null;
+                const dead = n?.healthPercent === 0 || n?.hp === 0;
+                if (dead || (foe.turned !== null && s.tick - foe.turned >= GIVEN_UP_TICKS)) foes.delete(index);
+            }
+            for (const n of facing) {
+                if (!attackable(n) || facesListedPlayer(s, n) || n.healthPercent === 0 || n.hp === 0) continue;
+                if (!hit && n.healthPercent === null && !foes.has(n.index)) continue;
+                foes.set(n.index, { name: n.name, turned: null });
+                last = s.tick;
             }
         },
-        foes: (): Iterable<string> => foes.values(),
+        foes: (): string[] => [...foes.values()].map(f => f.name),
     };
 }
 
@@ -141,7 +153,7 @@ export function attackWatch(hunters: () => Hunters = contentHunters) {
             const p = s.player;
             if (!p) return;
             const jumps = !!before?.player && jumped(before, s);
-            after.observe(s, jumps);
+            after.observe(s, !!before?.player && jumped(before, s, VIEW_TILES));
             if (!before?.player) return;
             if (jumps) jump = { from: before, tick: s.tick };
             const left = jump && s.tick - jump.tick <= JUMP_HIT_TICKS ? jump.from : null;
@@ -178,7 +190,7 @@ export function attackWatch(hunters: () => Hunters = contentHunters) {
             const here = p && { x: p.worldX, z: p.worldZ, level: p.level };
             return [
                 ...attacks.values(),
-                ...(here ? [...after.foes()].map(by => ({ ...here, by, after: true as const })) : []),
+                ...(here ? after.foes().map(by => ({ ...here, by, after: true as const })) : []),
             ];
         },
     };

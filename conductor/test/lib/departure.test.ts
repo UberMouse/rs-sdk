@@ -24,6 +24,7 @@ import {
     contentHunters,
     exposedBy,
     FOLLOW_MEMORY_TICKS,
+    GIVEN_UP_TICKS,
     type Hunters,
     TARGETED_MEMORY_TICKS,
 } from '../../lib/exposure';
@@ -587,8 +588,23 @@ describe('a foe that is still after the bot', () => {
             .tick(1)
             .player({ at: { x: AT.x + 500, z: AT.z } });
         expect(after(mother(calm(), hurt), mother(far, hurt), far.tick(2))).toBeNull();
+        // Knocked back, it is not away.
+        const back = calm()
+            .tick(1)
+            .player({ at: { x: AT.x + 6, z: AT.z } });
+        expect(after(mother(calm(), hurt, 1), mother(back, hurt, 1))).toContain('still after the bot');
         expect(after(mother(calm(), hurt), calm().tick(FOLLOW_MEMORY_TICKS))).toContain('still after the bot');
         expect(after(mother(calm(), hurt), calm().tick(FOLLOW_MEMORY_TICKS + 1))).toBeNull();
+    });
+
+    test('until it has stood in view for a while without facing the bot', () => {
+        const turned = (n: number) =>
+            [...Array(n).keys()].map(i => mother(calm().tick(1 + i), { ...hurt, attacking: false }));
+        expect(after(mother(calm(), hurt), ...turned(GIVEN_UP_TICKS))).toContain('still after the bot');
+        expect(after(mother(calm(), hurt), ...turned(GIVEN_UP_TICKS + 1))).toBeNull();
+        // Out of view it may be on its way.
+        const gone = [...Array(GIVEN_UP_TICKS + 5).keys()].map(i => calm().tick(5 + i));
+        expect(after(mother(calm(), hurt), ...turned(4), ...gone)).toContain('still after the bot');
     });
 
     test("one only talked to, one that never faced the bot, or another player's, is not", () => {
