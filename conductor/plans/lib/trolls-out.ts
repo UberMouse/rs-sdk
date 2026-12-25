@@ -81,11 +81,11 @@ const under = (hp: number) => (v: PlanView) => heals(v) < Math.min(hp, v.hp.max)
  * Too hurt for the ridge, and healed by waiting: with the food in the pack its full Hitpoints are enough. Under the prayer what the
  * pass will ask is waited for here, before the throwers: it is the same wait.
  */
-const restsBefore = (v: PlanView) =>
+const restsBefore = (v: PlanView, passHp = PASS_HP) =>
     ridge(v) &&
     !amongThrowers(v) &&
     !byTeleport(v) &&
-    (canPray(v) ? under(PASS_HP)(v) : !bare(v) && heals(v) + v.hp.max - (v.state.player?.hp ?? 0) > CROSSING);
+    (canPray(v) ? under(passHp)(v) : !bare(v) && heals(v) + v.hp.max - (v.state.player?.hp ?? 0) > CROSSING);
 const crosses = (v: PlanView) => ridge(v) && !pastRocks(v) && !byTeleport(v);
 export const inLane = (v: PlanView) => ridge(v) && pastRocks(v);
 const restsPast = (v: PlanView) =>
@@ -94,7 +94,8 @@ const restsPast = (v: PlanView) =>
 const CLIMB_HP = 6;
 const pastPass = (v: PlanView) => trolls(v) && !ridge(v) && !inPass(v);
 const restsForClimb = (v: PlanView) => pastPass(v) && !byTeleport(v) && v.hp.current < Math.min(CLIMB_HP, v.hp.max);
-export const rests = (v: PlanView) => restsBefore(v) || restsPast(v) || restsForClimb(v);
+/** `passHp`: the Hitpoints asked for before the ridge under its prayer. */
+export const rests = (v: PlanView, passHp = PASS_HP) => restsBefore(v, passHp) || restsPast(v) || restsForClimb(v);
 /** Past the rocks and still in the throwers' reach, whose last hits decide on the rest: it is asked for at the lane's end. */
 const underThrowers = (v: PlanView) => inLane(v) && !byTeleport(v) && v.z > 3668;
 /** Dad's arena, out of the reach of the trolls at its front. */
@@ -105,12 +106,13 @@ const restAt = (v: PlanView) =>
 /** On the band outside the ridge: the lane is a walk away, still past the throwers. */
 const onBand = (v: PlanView) => underThrowers(v) && box(v, 2884, 2910, 3691, 3712, 0);
 /** Nothing it keeps off comes there, and a wait would drain it. */
-const prayerIdle = (v: PlanView) => !ridge(v) || (inLane(v) && v.z <= 3668) || restsBefore(v);
+const prayerIdle = (v: PlanView, passHp: number) => !ridge(v) || (inLane(v) && v.z <= 3668) || restsBefore(v, passHp);
 export const DOWN = { x: 2946, z: 3368, level: 0 };
 export const TROLL_WALK = { tolerance: 4, flee: true, met: ['quest:troll>=10', 'quest:troll>=20'] };
 
-/** The phases of it, each while `going` holds; `prefix` keeps their names apart from the plan's own. */
-export const trollsOut = (going: Predicate = () => true, prefix = ''): Phase[] => {
+/** The phases of it, each while `going` holds; `prefix` keeps their names apart from the plan's own, `passHp` as `rests` has it. */
+export const trollsOut = (going: Predicate = () => true, prefix = '', passHp = PASS_HP): Phase[] => {
+    const resting = (v: PlanView) => rests(v, passHp);
     const named = (name: string) => `${prefix}${name}`;
     return [
         // --- the trolls: by the teleport, else past their ridge under the prayer, else on what the Hitpoints and food last ---
@@ -120,7 +122,7 @@ export const trollsOut = (going: Predicate = () => true, prefix = ''): Phase[] =
             { on: [MISSILES], handOver: true, escape: true },
             {
                 name: named('missiles-on'),
-                when: v => going(v) && ((crosses(v) && !rests(v)) || onBand(v)) && !missilesOn(v) && canPray(v),
+                when: v => going(v) && ((crosses(v) && !resting(v)) || onBand(v)) && !missilesOn(v) && canPray(v),
                 onFail: 'retry',
                 maxFails: 3,
             },
@@ -131,7 +133,7 @@ export const trollsOut = (going: Predicate = () => true, prefix = ''): Phase[] =
             v => ({ ...TROLL_WALK, to: restAt(v), tolerance: 1, ...(missilesOn(v) && { flick: MISSILES }) }),
             {
                 name: named('to-rest'),
-                when: v => going(v) && (rests(v) || underThrowers(v)) && !near(v, restAt(v).x, restAt(v).z, 2, 0),
+                when: v => going(v) && (resting(v) || underThrowers(v)) && !near(v, restAt(v).x, restAt(v).z, 2, 0),
                 onFail: 'retry',
                 maxFails: 3,
             },
@@ -141,7 +143,7 @@ export const trollsOut = (going: Predicate = () => true, prefix = ''): Phase[] =
             { off: [MISSILES], handOver: true, escape: true },
             {
                 name: named('missiles-off'),
-                when: v => going(v) && trolls(v) && missilesOn(v) && prayerIdle(v),
+                when: v => going(v) && trolls(v) && missilesOn(v) && prayerIdle(v, passHp),
                 onFail: 'continue',
                 maxFails: 3,
             },
@@ -149,7 +151,13 @@ export const trollsOut = (going: Predicate = () => true, prefix = ''): Phase[] =
         phase(
             wait,
             { ticks: 1_000 },
-            { name: named('rest'), when: v => going(v) && rests(v), until: not(rests), onFail: 'retry', maxFails: 3 },
+            {
+                name: named('rest'),
+                when: v => going(v) && resting(v),
+                until: not(resting),
+                onFail: 'retry',
+                maxFails: 3,
+            },
         ),
         // One walk from the throwers' first hit to out of their reach, the climb in it: at every end of a phase among them the bot
         // stood idle, auto-retaliate took it back towards them and the prayer drained unflicked. Split at the rocks, 5 points were

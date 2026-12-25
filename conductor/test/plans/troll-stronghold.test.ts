@@ -355,6 +355,18 @@ describe('troll-stronghold after a death on the climb', () => {
         );
     });
 
+    test('a full pack at Tenzing makes a slot for the boots, and without them the bot comes back over the stile', () => {
+        const full = dead.inv('Coins', 100).inv('Tuna', 27, { id: 361 });
+        expect(pick(full.player({ at: { x: 2820, z: 3555 }, hp: 90, maxHp: 90 }), ['refit'])).toBe('boots-slot');
+        expect(pick(full.player({ at: { x: 2857, z: 3609 }, hp: 90, maxHp: 90 }), ['refit'])).toBe('path-back');
+        expect(pick(full.player({ at: { x: 2817, z: 3564 }, hp: 90, maxHp: 90 }), ['refit'])).toBe('stile-back');
+        // on the way to Tenzing's it goes on
+        for (const at of [
+            { x: 2857, z: 3576 },
+            { x: 2833, z: 3583 },
+        ])
+            expect(pick(full.player({ at, hp: 90, maxHp: 90 }), ['refit'])).not.toBe('path-back');
+    });
     test('the rocks are climbed only in the boots', () => {
         const rocks = fedAgain.player({ at: { x: 2857, z: 3609 }, hp: 90, maxHp: 90 });
         expect(pick(rocks, ['refit']) ?? '').not.toMatch(/^rocks/);
@@ -395,9 +407,9 @@ const trollOn = (points: number) =>
     onRidge(2914, 3639, points).npc('Mountain Troll', 2914, 3640, { attacking: true, combatLevel: 71 });
 
 describe('troll-stronghold with a Mountain Troll on the bot', () => {
-    test('it is fought behind Protect from Melee, and left when the points are low', () => {
+    test('it is fought behind Protect from Melee, and left once there are no points', () => {
         expect(pick(trollOn(99), [])).toBe('troll-defend');
-        expect(pick(praying(trollOn(99), null, 12), [])).toBe('out-leave-trolls');
+        expect(pick(praying(trollOn(99), null, 0), [])).toBe('out-leave-trolls');
     });
 });
 

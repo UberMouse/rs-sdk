@@ -1,7 +1,7 @@
 // Troll Stronghold (server/content/scripts/quests/quest_troll; id troll, varp troll_quest 0/10/20/30/40/50).
 // Start save: lib:troll-stronghold-start (Burthorpe, Death Plateau done). The plan also frees Mad Eadgar (Berry's Cell key 2,
 // the cell beside Godric's): Eadgar's Ruse starts from that, and the cave north of the ridge is closed to anyone who has not.
-import { against, STRONG_WEAPON } from '@conductor/plans/lib/weapon';
+import { against, STRONG, STRONG_WEAPON } from '@conductor/plans/lib/weapon';
 import { fishHealing, fishPattern, foodOf, gameFoods } from '@conductor/lib/food';
 import { isAttacked } from '@conductor/lib/interrupts';
 import { journalReadBlocker } from '@conductor/lib/journal-memory';
@@ -9,7 +9,7 @@ import { type PlanView } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
 import { topUp } from '@conductor/plans/lib/phases';
 import { lies, prayerPoints, praying } from '@conductor/plans/lib/quest-facts';
-import { eatUp, prayOff, prayOn } from '@conductor/plans/lib/quest-moves';
+import { eatUp, makeRoom, prayOff, prayOn } from '@conductor/plans/lib/quest-moves';
 import {
     all,
     any,
@@ -66,6 +66,8 @@ import teleport from '@conductor/tasks/teleport';
 const ID = 'troll';
 /** Dad is the first fight and the hardest. */
 const WEAPON = against('troll_champion', { rested: true });
+/** What a bank leaves in the pack: a weaker one goes in, and comes out again if it is the best there is, so no two take a slot each. */
+const KEPT_WEAPON = against('troll_champion', { rested: true, where: STRONG });
 const FISH = fishHealing(10);
 /** Eaten in its order: the strong fish, then what a weaker account brings, the Ardougne baker's cakes too. */
 const FOOD = [...new Set([...FISH, ...fishHealing(), ...STALL_FOOD])];
@@ -198,14 +200,17 @@ const hallPoints = (v: PlanView) => Math.min(19, Math.ceil(0.4 * v.level('Prayer
 const HALL_LEAST = 12;
 /** Of the hall's points, what the way over the ridge may take: past the pass the bot does not turn round for them. */
 const RIDGE_SPENDS = 4;
+/** An account that no two blows kill fights on with what it has: played, turning back for more cost it 350 and 545 ticks. With none it is refused. */
+const STRONG_LEAST = 1;
 const noFood: Cond = v => foodHp(v) === 0;
 const hungry: Cond = v => noFood(v) && v.hp.current < eatBelow(v) * v.hp.max;
 const lacking =
     (short: Cond): Cond =>
     v => {
         if (!on(v) || freedGodric(v)) return false;
-        if (dungeon(v)) return v.floor === 2 && noKeyYet(v) && (short(v) || prayerPoints(v) < HALL_LEAST);
-        return short(v) || prayerPoints(v) < hallPoints(v) - (ridge(v) ? RIDGE_SPENDS : 0);
+        const least = (points: number) => (frail(v) ? points : STRONG_LEAST);
+        if (dungeon(v)) return v.floor === 2 && noKeyYet(v) && (short(v) || prayerPoints(v) < least(HALL_LEAST));
+        return short(v) || prayerPoints(v) < least(hallPoints(v) - (ridge(v) ? RIDGE_SPENDS : 0));
     };
 /**
  * Too little prayer or no food, before Godric's key. Nothing there is fought without the prayer (two such fights cost 198
@@ -220,8 +225,18 @@ const lowThere = all(low, amongTrolls);
 /** Past the Thrower Trolls, the Mountain Trolls of the pass ahead: their blows are melee. Healing for them by waiting took 100 ticks a point. */
 const passPrayed: Cond = v =>
     lowThere(v) && !byTeleport(v) && prayerPoints(v) >= 2 && ((inLane(v) && v.z <= 3668) || inPass(v));
-const lastRun = all(lowThere, ridge, not(any(pastTrolls, rests)));
+/**
+ * Before the ridge on the way out, as the pass past it is prayed through here: that took nothing in 8 crossings, the ridge up to 16
+ * and one blow of a Mountain Troll past the prayer about as much again. A point is 100 ticks.
+ */
+const OUT_HP = 35;
+const restsOut = (v: PlanView) => rests(v, OUT_HP);
+const lastRun = all(lowThere, ridge, not(any(pastTrolls, restsOut)));
 const south = all(surface, posZ.lt(3563));
+/** What Tenzing asks for the Climbing boots. */
+const BOOTS_COST = 12;
+/** In his hut or the yard before it. */
+const atHut = inBox(2815, 2828, 3550, 3560, 0);
 const bankSeen: Cond = v => v.bank('Coins') !== undefined;
 /** `refit` fetches it, or has: after it the bank was seen. */
 const refitted: Cond = v => v.timesDone('refit') > 0;
@@ -242,6 +257,9 @@ const starved: Cond = v => noFood(v) && on(v) && !freedGodric(v) && south(v) && 
  * Not waited out: the next troll would come in the wait, where nothing prays and only the shared guard eats. It is fought
  * by the next run, or left behind by the walk.
  */
+/** With no points the fight is refused if it asks for the prayer. A strong account keeps its points for the Generals' hall. */
+const praysAtTrolls = (v: PlanView) => prayerPoints(v) >= (frail(v) ? 1 : HALL_STOCK);
+const HALL_STOCK = 40;
 const defend = (
     name: string,
     area: [number, number, number, number?],
@@ -250,7 +268,7 @@ const defend = (
     keepPrayersOn = false,
 ) =>
     fight(name, 'Mountain Troll', area, [where, trollOnMe, not(low), not(dialogOpen)], {
-        p: v => ({ ...fightAs(v), handOver: true, maxTicks: 600, ...PRAY, keepPrayersOn }),
+        p: v => ({ ...fightAs(v), handOver: true, maxTicks: 600, ...(praysAtTrolls(v) && { ...PRAY, keepPrayersOn }) }),
         until: any(not(trollOnMe), spent),
         skip,
     });
@@ -336,7 +354,7 @@ export default questSteps(ID, {
             bankTask,
             {
                 // all the fish in and as many out again as leave the runes, the boots and the weapon their slots
-                depositAllExcept: ['Coins', ...HOME, WEAPON, CLIMBING_BOOTS],
+                depositAllExcept: ['Coins', ...HOME, KEPT_WEAPON, CLIMBING_BOOTS],
                 withdraw: [...HOME_KIT, { fill: foodOf(10), count: MOST_FISH }],
                 kit: [{ item: WEAPON, count: 1 }],
             },
@@ -392,7 +410,7 @@ export default questSteps(ID, {
             until: not(any(inLane, inPass, underAttack, trollOnMe)),
         }),
         prayOff('prayer-off-out', [MELEE], [lowThere, surface]),
-        () => trollsOut(lowThere, 'out-'),
+        () => trollsOut(lowThere, 'out-', OUT_HP),
         // Too few points for all of the ridge, no food, and no Hitpoints to wait for that would do: on with what there is. A death
         // there costs less than a stop, and 7 points left unused cost 42 Hitpoints of 50.
         prayOn('prayer-last', MISSILES, [lastRun, prayerPoints.some]),
@@ -408,7 +426,14 @@ export default questSteps(ID, {
 
         // --- Godric is free: home to his father ---
         talk('dunstan', who('Dunstan', [2919, 3573, 2]), [on, freedGodric, surface, posX.ge(2878), posZ.lt(3600)]),
-        ...pathSouth(any(all(on, freedGodric), all(low, not(amongTrolls), inBox(2800, 2890, 3550, 3700, 0)))),
+        ...pathSouth(
+            any(
+                all(on, freedGodric),
+                // the secret path to the foot of the rocks, which are climbed only in the boots; south of it is the way to Tenzing's
+                all(on, not(boots), any(northSide, inBox(2823, 2862, 3587, 3612, 0))),
+                all(low, not(amongTrolls), inBox(2800, 2890, 3550, 3700, 0)),
+            ),
+        ),
         op('leave-stronghold', 'Exit', 'Open', [2824, 10051, 2], [on, freedGodric, freedEadgar, prison], {
             on: [2823, 10048],
         }),
@@ -489,7 +514,8 @@ export default questSteps(ID, {
         // Enter click lands at its east end).
         go('to-generals', { x: 2831, z: 10088, level: 2 }, [upstairs, posX.gt(2834), noKeyYet], {
             tol: 3,
-            p: { flick: MELEE },
+            // `flee` starts in a fight's last ticks: refused there, the bot stood 94 ticks under the unflicked prayer, 19 points
+            p: { flick: MELEE, flee: true },
         }),
         // A General that is busy or between respawns (100 ticks) is waited for, not a failed plan.
         fight('general', 'Troll General', [2831, 10090, 12, 2], [upstairs, noKeyYet], {
@@ -567,7 +593,7 @@ export default questSteps(ID, {
                     'Coins',
                     ...HOME,
                     ...FOOD,
-                    WEAPON,
+                    KEPT_WEAPON,
                     CLIMBING_BOOTS,
                     'Prison key',
                     'Cell key 1',
@@ -591,9 +617,17 @@ export default questSteps(ID, {
         // --- the secret path; the rocks beyond it need Climbing boots worn, which Tenzing sells in his hut ---
         ...pathNorth(all(on, not(freedGodric)), {
             rocks: all(on, boots),
-            stile: all(on, not(starved)),
+            stile: all(on, boots, not(starved)),
             toStile: all(on, boots, not(starved)),
-            atHut: bootsAtHut(on),
+            atHut: [
+                ...makeRoom('boots-slot', { food: FOOD, slots: () => 1 }, [
+                    on,
+                    not(boots),
+                    atHut,
+                    inv('Coins').ge(BOOTS_COST),
+                ]),
+                ...bootsAtHut(on),
+            ],
         }),
         // A death takes the boots, the coins and the fish, and leaves the bot in Lumbridge: once a run, what the climb and
         // the fights need again. The bank may be short of fish by now; the climb goes on with what there is.
@@ -601,14 +635,24 @@ export default questSteps(ID, {
             'refit',
             bankTask,
             {
-                depositAllExcept: ['Coins', ...HOME, ...FISH, WEAPON, 'Prison key', 'Cell key 1', 'Cell key 2'],
+                depositAllExcept: ['Coins', ...HOME, ...FISH, KEPT_WEAPON, 'Prison key', 'Cell key 1', 'Cell key 2'],
                 withdraw: [
                     { item: 'Coins', count: 300, upTo: true },
                     { fill: foodOf(10), count: START_FISH - 1 },
                     ...HOME_KIT,
                 ],
             },
-            [on, not(freedGodric), not(boots), surface, posZ.lt(3500), v => v.timesDone('refit') === 0],
+            [
+                on,
+                not(freedGodric),
+                not(boots),
+                surface,
+                any(
+                    all(posZ.lt(3500), v => v.timesDone('refit') === 0),
+                    // at Tenzing's without his price: nothing leads on from there
+                    all(south, inv('Coins').lt(BOOTS_COST), v => (v.bank('Coins') ?? BOOTS_COST) >= BOOTS_COST),
+                ),
+            ],
             { optionalItems: ['Coins', ...HOME, ...FISH] },
         ),
         toHut(on),
@@ -621,7 +665,7 @@ export default questSteps(ID, {
             bankTask,
             {
                 // Whatever else the pack carries goes: with 23 food a full pack leaves no slot for the Climbing boots.
-                depositAllExcept: ['Coins', ...HOME, ...FISH, WEAPON, CLIMBING_BOOTS],
+                depositAllExcept: ['Coins', ...HOME, ...FISH, KEPT_WEAPON, CLIMBING_BOOTS],
                 withdraw: [{ fill: foodOf(10), count: START_FISH }, ...HOME_KIT],
                 kit: [{ item: '^Coins$', count: 12 }],
             },
