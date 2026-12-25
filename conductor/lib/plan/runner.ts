@@ -31,7 +31,7 @@ import { atCounter } from './counter';
 import { healUp } from './feed';
 import { declineOldTrade } from './old-trade';
 import { emitPhaseEnd, runPhase } from './phase-run';
-import { dropOwedPrayers, noteFoundPrayers, dropOwnPrayers, noteOwnPrayers } from './own-prayers';
+import { dropOwedPrayers, noteFoundPrayers, dropOwnPrayers, noteOwnPrayers, prayersKept } from './own-prayers';
 import { Rails } from './rails';
 import { endedPackFull, freeSlot, lootWanted, needsSlot, spareSlot } from './room';
 import { addRun, finish as finishPlan, killedResult } from './result';
@@ -58,9 +58,10 @@ export async function runPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanR
     return result;
 }
 
-/** Every end of a plan: no prayer left to a phase that never came stays on. */
+/** Every end of a plan: no prayer left to a phase that never came stays on, but for one the epilogue is to have. */
 async function finish(run: PlanRun, end: PlanEnd): Promise<PlanResult> {
     await dropOwedPrayers(run);
+    run.prayersKept = prayersKept(run);
     return finishPlan(run, end);
 }
 
@@ -190,6 +191,7 @@ async function playPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanResult>
                         return taken || (!!now && isFlee(phase, given) && shotAt(now));
                     },
                     now: stop.now,
+                    ...(opts.unsafeEnd && { unsafeEnd: st => !!stop.planEnd && opts.unsafeEnd!(st) }),
                     ...(phase.carry && { carry: phase.carry }),
                 },
             );

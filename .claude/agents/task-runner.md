@@ -55,7 +55,7 @@ script walked the bot under attack and it died, 2026-10-11).
    - To stop a run (a message that changes the plan, or a line in its output that calls for it):
      `kill <pid>` of the pid you started it with, or of the anchored `pgrep` match below. The first
      SIGTERM runs a capped safety epilogue (it walks away or teleports a bot under attack), then prints
-     its RESULT and exits 143: allow 45 s before SIGKILL. Never `pkill -f` or `killall` anything: the
+     its RESULT and exits 143: allow 60 s before SIGKILL. Never `pkill -f` or `killall` anything: the
      pattern matches the conductor's own watchers and other agents' runs.
    - Act on every `WATCHDOG` and `DIGEST` line in its output (§Watchdog lines and digests).
 4. **One check-in on a plan's first run.** Right after starting it, start one check-in in the
@@ -349,7 +349,7 @@ then journals the run itself when it ends.
   a held antipoison, and with no food either goes to a bank in reach for them). "May be attacked" is: within reach of a
   monster that attacks on sight, near where an NPC attacked during the run, or in the Wilderness (`lib/exposure.ts`). A
   bot it cannot get out of that is **logged out**. Up to 60 s (and a logout wait of up to 9 s). After the first
-  SIGTERM/SIGHUP the RESULT prints within 36 s and the process exits 143/129 within 5 s more. Its `epilogue` field (on a route's RESULT too) says what it did (`actions`) and how
+  SIGTERM/SIGHUP the RESULT prints within 49 s and the process exits 143/129 within 5 s more. Its `epilogue` field (on a route's RESULT too) says what it did (`actions`) and how
   it `ended`:
   - `logged out`: safe, but its client has exited. Start the client only together with your next run, never to look
     around: a monster attacks a bot that stands logged in with no run. Start it detached and start the run at once:

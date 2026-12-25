@@ -372,11 +372,18 @@ take 7 GB of memory (`ONETEST_MEMORY=<size>` for another limit). A type check go
 starts only with about 4 GB of memory free. Most builders are general agents that read no role file, so each build brief
 says: the tests of `task-author.md` for plans, routes and legs; and for a heavy script of one's own, at most two copies,
 4,000 MB available before one starts, a scratch folder of its own, and `systemd-run --user --scope -q -p MemoryMax=2500M
--p MemorySwapMax=0 -p TasksMax=64 <command>` (seven unlimited copies once left 1.2 GB beside the live bots). The first runs
+-p MemorySwapMax=0 -p TasksMax=64 bash -c 'ulimit -c 0; exec <command>'` (seven unlimited copies once left 1.2 GB beside the live bots). The first runs
 of a build step, a preload or any script that starts processes go under the same line, however light it looks: a draft
-that started itself reached 650 processes while a public bot played.
+that started itself reached 650 processes while a public bot played. 64 is for build steps, preloads and scripts; a whole
+test server without bots gets 128 (bun's threads count too); a play with one bot 224 (load, client, run, supervisor and relay
+peaked at 192), and 128 more for each further bot in the same scope, three at most. The memory limit stays 2500M. At the limit
+bun crashes, and its dump of several GB filled the disk twice: hence `ulimit -c 0`.
 
 **Many agents at once.**
+- When Claude Code's worktree isolation refuses an agent git in its own folder, a SECOND agent may review that agent's finished
+  files and commit them on a new branch from `next` in the second agent's OWN tree; usual checks and landing, and the blocked
+  folder is not touched. Only that one block: every other refusal (a permission check, a guard, a delete) is not done another
+  way and goes to the person. [the person, 2026-12-25]
 - Unrelated work, a review too, goes to a new agent with a short brief: waking one with a full memory pays for all
   of it again. Wake an agent only for its own change, with everything in one message, never just to thank it or to say
   that its work is merged.
