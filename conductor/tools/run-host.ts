@@ -41,7 +41,7 @@ import { dirname, join, resolve } from 'node:path';
 import { isLocalServer } from '../../sdk/runner';
 import { type AlarmState, freshAlarm, type Look, look, type Message, overLine } from '../lib/run-alarm';
 import { connectSdk, disconnectQuietly, gatewayStatus, loadBotEnvOrFail, REPO_ROOT, sleep } from '../lib/env';
-import { isUberBot, loginFiles, whatHolds } from '../lib/login-turn';
+import { loginFiles, whatKeepsOut } from '../lib/login-turn';
 import { runsDir } from '../lib/run-dirs';
 import { botOf, nobodyTold, noRoom, otherOn, type Playing, runArgs } from '../lib/run-host';
 import { pidAlive, readCmdline, TASK_LOG } from '../lib/run-logs';
@@ -207,7 +207,7 @@ function botsPlaying(): Playing[] {
 /** Why this bot may not log in now; null when it may. A server of our own takes any number. */
 function crowded(): string | null {
     if (isLocalServer(env.server)) return null;
-    const held = isUberBot(bot!) ? whatHolds(loginFiles(env.server)) : null;
+    const held = whatKeepsOut(loginFiles(env.server), bot!);
     if (held) return held;
     const other = otherOn(env.server, { bot: bot!, root: realpathSync(REPO_ROOT) }, botsPlaying());
     return other

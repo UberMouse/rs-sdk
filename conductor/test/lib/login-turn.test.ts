@@ -15,6 +15,9 @@ import {
     type LoginDeps,
     type LoginFiles,
     logInInTurn,
+    logInOrWait,
+    noLoginLine,
+    REFUSED_GONE,
     loginFiles,
     mayKnock,
     mayLogInQuickly,
@@ -26,9 +29,10 @@ import {
     turnWait,
     whatHolds,
     whatIsInTheWay,
+    whatKeepsOut,
 } from '../../lib/login-turn';
 import { freshAlarm, look } from '../../lib/run-alarm';
-import { LoginRefused } from '../../lib/supervise';
+import { LOGGED_IN_AGAIN, LoginRefused } from '../../lib/supervise';
 import { wakes } from '../../lib/wake';
 import { Logins, takeUp } from '../../../server/webclient/src/lite/line';
 
@@ -36,6 +40,11 @@ const files = (): LoginFiles => ({ path: join(mkdtempSync(join(tmpdir(), 'turn-'
 const GATE = 'http://localhost:7801';
 const onFile = (f: LoginFiles) => JSON.parse(readFileSync(f.path, 'utf8'));
 
+const ended = (login: Promise<void>) =>
+    login.then(
+        () => null,
+        (e: Error) => e,
+    );
 /** A bot that logs in on a clock of its own. */
 function bot(name: string, f: LoginFiles, over: Partial<LoginDeps> = {}, from = 0) {
     const seen = {
@@ -56,15 +65,13 @@ function bot(name: string, f: LoginFiles, over: Partial<LoginDeps> = {}, from = 
         ping: line => void (seen.lines.push(line), seen.pings.push({ at: seen.now, line })),
         now: () => seen.now,
         sleep: async ms => void (seen.now += ms),
+        lastSeen: () => null,
         ...over,
     };
     return {
         seen,
-        logIn: () =>
-            logInInTurn(deps).then(
-                () => null,
-                (e: Error) => e,
-            ),
+        logIn: () => ended(logInInTurn(deps)),
+        logInOrWait: (before?: () => void) => ended(logInOrWait(deps, before)),
     };
 }
 const refusing = (code: number | null) => ({
@@ -157,7 +164,7 @@ test('two processes that ask at once: one goes, the other hears of its try', asy
     expect(said.filter(t => t.trying)).toHaveLength(1);
 });
 
-test('a refusal that may be meant for all holds every UberBot until somebody has looked, and no other bot', async () => {
+test('a refusal that may be meant for all keeps every bot out until somebody has looked', async () => {
     expect([...HOLD_CODES]).toEqual([4, 7, 9, 11, 16, 18]);
     for (const code of [4, 7, 9, 11, 16, 18]) {
         const f = files();
@@ -165,7 +172,10 @@ test('a refusal that may be meant for all holds every UberBot until somebody has
         const held = bot('UberBot2', f, {}, 9_999_999);
         expect(await held.logIn()).toBeInstanceOf(LoginRefused);
         expect(held.seen.starts).toEqual([]);
-        expect(await bot('other', f).logIn()).toBeNull();
+        const other = bot('other', f);
+        expect(await other.logIn()).toMatchObject({ code });
+        expect(other.seen.starts).toEqual([]);
+        expect(whatKeepsOut(f, 'other')).toContain(`UberBot1 at 1970`);
         // the first one stands
         endTry(f, 'UberBot3', 16, 7);
         expect(onFile(f).hold).toEqual({ bot: 'UberBot1', code, at: 0 });
@@ -175,14 +185,14 @@ test('a refusal that may be meant for all holds every UberBot until somebody has
     }
 });
 
-test('the refusal of an ordinary bot holds the UberBots too, and never the other way round', async () => {
+test('the refusal of an ordinary bot keeps every bot out, itself too', async () => {
     for (const code of [4, 7, 9, 11, 16, 18]) {
         const f = files();
         const other = bot('hrb', f, refusing(code));
         expect(await other.logIn()).toMatchObject({ code, message: 'the server said no' });
         expect(other.seen.lines.join()).toContain('until somebody has looked');
         expect(await bot('UberBot1', f, {}, 9_999_999).logIn()).toMatchObject({ code });
-        expect(await bot('hrb', f, {}, 9_999_999).logIn()).toBeNull();
+        expect(await bot('hrb', f, {}, 9_999_999).logIn()).toMatchObject({ code });
         expect(onFile(f).hold).toEqual({ bot: 'hrb', code, at: 0 });
     }
 });
@@ -226,13 +236,121 @@ test('a try without an end holds the UberBots until that bot is in the game or s
     expect(whatIsInTheWay(f)).toBeNull();
 });
 
+test('a client refused with a code that can pass keeps no ordinary supervisor out, and one for all goes over it', async () => {
+    const f = files();
+    expect(quickRefused(f, 'hrb', 5, 10)).toBe(true);
+    expect(await bot('UberBot1', f, {}, 9_999_999).logIn()).toMatchObject({ code: 5 });
+    expect(whatKeepsOut(f, 'hrb')).toBeNull();
+    expect(await bot('hrb', f, {}, 20).logIn()).toBeNull();
+    expect(await bot('hrb', f, refusing(9), 30).logIn()).toMatchObject({ code: 9 });
+    expect(onFile(f).hold).toEqual({ bot: 'hrb', code: 9, at: 30 });
+});
+
+const HOUR = 3_600_000;
+/** `name` logs in an hour before now, for up to three hours, and somebody runs `allow` after one: the file has the real time of that. */
+function lookedAtLater(name: string, f: LoginFiles, refusals: (number | null)[], over: Partial<LoginDeps> = {}) {
+    const from = Date.now() - HOUR;
+    let now = from;
+    const tries: number[] = [];
+    const b = bot(name, f, {
+        now: () => now,
+        sleep: async ms => {
+            now += ms;
+            if (now - from >= HOUR && now - ms - from < HOUR) endHold(f);
+        },
+        stopped: () => now > from + 3 * HOUR,
+        lastSeen: () => from - 12_000,
+        ping: line => void b.seen.pings.push({ at: now - from, line }),
+        start: async () => {
+            tries.push(now - from);
+            const code = refusals.shift();
+            if (code !== undefined) throw new LoginRefused('the server said no', code);
+        },
+        ...over,
+    });
+    return { ...b, tries };
+}
+
+describe('a bot that a refusal keeps out', () => {
+    test('says so at once, asks the server nothing more and goes on by itself after `allow`', async () => {
+        for (const name of ['hrb', 'UberBot1'])
+            for (const code of HOLD_CODES) {
+                const b = lookedAtLater(name, files(), [code]);
+                expect(await b.logInOrWait()).toBeNull();
+                expect(b.tries).toHaveLength(2);
+                expect(b.tries[1]).toBeGreaterThanOrEqual(HOUR);
+                expect(b.seen.pings).toHaveLength(1);
+                const { at, line } = b.seen.pings[0]!;
+                expect(at).toBe(0);
+                expect(wakes(line)).toBe(true);
+                expect(line).toContain(`login-refused code ${code} (`);
+                expect(line).toContain('last seen in the game 12 s ago');
+                expect(line).toEndWith('after `bun allow`');
+                // else the message to the conductor loses the command
+                expect(line.length).toBeLessThan(440);
+                expect(b.seen.lines.at(-1)).toBe(REFUSED_GONE);
+            }
+    });
+
+    test('does so for a refusal of another bot, and for one its own client got', async () => {
+        const f = files();
+        await bot('UberBot1', f, refusing(16), Date.now() - 2 * HOUR).logIn();
+        const held = lookedAtLater('hrb', f, [], { lastSeen: () => null });
+        expect(await held.logInOrWait()).toBeNull();
+        expect(held.tries).toEqual([HOUR]);
+        expect(held.seen.pings.map(p => p.line).join()).toMatch(/code 16 .*the answer to UberBot1.*A first login/);
+
+        const g = files();
+        let refusal: { code: number; at: number } | null = { code: 11, at: Date.now() - HOUR };
+        const its = lookedAtLater('hrb', g, []);
+        const before = () => void (refusal && passOnRefusal(g, 'hrb', refusal, () => (refusal = null)));
+        expect(await its.logInOrWait(before)).toBeNull();
+        expect(its.tries).toEqual([HOUR]);
+        expect(its.seen.pings.map(p => p.at)).toEqual([0]);
+    });
+
+    test('is let in by a file that cannot be read, but not after a refusal of its own', async () => {
+        const f = files();
+        writeFileSync(f.path, '[]');
+        const b = lookedAtLater('hrb', f, [9]);
+        expect(await b.logInOrWait()).toBeNull();
+        expect(b.tries).toEqual([0, HOUR]);
+    });
+
+    test('is told to stop while it waits, and comes back to any other code itself', async () => {
+        const b = lookedAtLater('hrb', files(), [16]);
+        const stops = lookedAtLater('hrb', files(), [16], { stopped: () => true });
+        expect((await stops.logInOrWait())?.message).toContain('told to stop');
+        expect(stops.tries).toEqual([0]);
+        expect(await b.logInOrWait()).toBeNull();
+        for (const code of [3, 5, 8, 12, 13, 14, 21, null]) {
+            const other = lookedAtLater('hrb', files(), [code]);
+            expect(await other.logInOrWait()).toMatchObject({ code });
+            expect(other.seen.pings).toEqual([]);
+        }
+    });
+
+    test('stands in alarm.json until it is allowed, and the thread of the run hears of it once', () => {
+        const line = 'WATCHDOG hrb login-refused code 9 (login limit), at 1970. After `bun allow`';
+        const seen = lookAt([line, 'some other line']);
+        expect(seen.loginRefused).toBe(line);
+        expect(seen.outbox.map(m => m.text).join()).toContain(line);
+        expect(lookAt([line, REFUSED_GONE]).loginRefused).toBeUndefined();
+        const away = noLoginLine('hrb', 10, 'login refused (14)');
+        expect(wakes(away)).toBe(true);
+        expect(lookAt([away, 'the client does not start (try 9): x']).noLogin).toBe(away);
+        expect(lookAt([away, LOGGED_IN_AGAIN]).noLogin).toBeUndefined();
+    });
+});
+
 /** What run-host has in alarm.json after these lines of the log. */
-const alarm = (lines: readonly string[]) =>
+const lookAt = (lines: readonly string[]) =>
     look(
         freshAlarm(0),
         { now: 0, log: lines.map(l => `1970-01-01T00:00:00.000Z ${l}`), revived: null, diskFreeGb: 50 },
         'UberBot2',
-    ).loginNote;
+    );
+const alarm = (lines: readonly string[]) => lookAt(lines).loginNote;
 
 describe('a bot that waits for a login note nobody ended', () => {
     test('wakes the conductor once, when the note is older than any login takes', async () => {

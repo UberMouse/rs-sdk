@@ -44,10 +44,26 @@ import { createInterface } from 'node:readline';
 import { BarredLegs, deathsWaitLine } from '../lib/barred';
 import { deathsPath, markLooked } from '../lib/deaths';
 import { gatewayStatus, loadBotEnvOrFail, publicServer, REPO_ROOT, sleep } from '../lib/env';
-import { allowCommand, endsForGood, logInInTurn, loginFiles, passOnRefusal } from '../lib/login-turn';
+import {
+    allowCommand,
+    endsForGood,
+    type LoginDeps,
+    logInOrWait,
+    loginFiles,
+    noLoginLine,
+    passOnRefusal,
+} from '../lib/login-turn';
 import { reloadFile, ROUTE_CODE_DIRS, routeFailuresPath, runsDir } from '../lib/run-dirs';
 import { pidAlive, readCmdline } from '../lib/run-logs';
-import { type BotStatus, HANG_MS, routeOutput, type Run, supervise, withoutLooked } from '../lib/supervise';
+import {
+    type BotStatus,
+    HANG_MS,
+    NO_LOGIN_MS,
+    routeOutput,
+    type Run,
+    supervise,
+    withoutLooked,
+} from '../lib/supervise';
 import { errMessage, fail, parseCli } from '../lib/util';
 import { NOT_URGENT, WakeQueue } from '../lib/wake';
 import { whileTimePasses } from '../local/clock/stack';
@@ -172,7 +188,13 @@ const legEnded: Parameters<typeof routeOutput>[1] = (outcome, logFile) => {
     }
 };
 
-const status = (): Promise<BotStatus | null> => gatewayStatus(env).catch(() => null);
+/** The time of the last state seen of the bot in the game. */
+let lastSeen: number | null = null;
+async function status(): Promise<BotStatus | null> {
+    const s = await gatewayStatus(env).catch(() => null);
+    if (s?.inGame && s.stateAge !== null) lastSeen = Math.max(lastSeen ?? 0, Date.now() - s.stateAge);
+    return s;
+}
 
 function startRun(): Run {
     // a new process loads the code as it is now: a reload asked for before is done with this
@@ -251,11 +273,16 @@ function takingUp(): boolean {
 async function startClient(): Promise<void> {
     await stopLiteClient(bot!);
     const files = sharesLogins(env.server) ? loginFiles(env.server) : null;
-    const refusal = clientRefusal(bot!);
-    if (refusal) passOnRefusal(files, bot!, refusal, () => forgetRefusal(bot!));
+    const pass = () => {
+        const refusal = clientRefusal(bot!);
+        if (refusal) passOnRefusal(files, bot!, refusal, () => forgetRefusal(bot!));
+    };
     const start = async () => void (await startLiteClient(bot!));
-    if (!files) return start();
-    await logInInTurn({
+    if (!files) {
+        pass();
+        return start();
+    }
+    const deps: LoginDeps = {
         files,
         bot: bot!,
         gateway: env.gatewayOrigin,
@@ -271,7 +298,9 @@ async function startClient(): Promise<void> {
         ping,
         now: Date.now,
         sleep,
-    });
+        lastSeen: () => lastSeen,
+    };
+    await logInOrWait(deps, pass);
 }
 
 ping(`supervising route ${flags.route ?? flags.script}`);
@@ -295,6 +324,7 @@ const how = await supervise(
         },
         startRun,
         deathsWait: (reason, stillIn) => ping(deathsWaitLine(bot, reason, stillIn)),
+        noLogin: why => ping(noLoginLine(bot, NO_LOGIN_MS / 60_000, why)),
         codeChanged,
         ping,
         log,

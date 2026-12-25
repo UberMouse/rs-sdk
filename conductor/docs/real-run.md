@@ -46,6 +46,9 @@ same remote server from this machine, from whatever checkout, and names it; the 
 before the real start. The other way round nothing refuses: a `supervise.ts` or a client started by hand beside the real run logs
 in, so start none.
 
+Before the start of the real run no refused login may be on file: `bun conductor/tools/bots.ts list` ends with it where one is, and `start`
+refuses then. And no UberBot logs in during the run: a refusal of one keeps the real run out too, at its next login.
+
 On a public server `start` also refuses while any local branch of the repository the clone came from, merged or not, has a commit that
 changes a file the run loads and that the clone's hash lacks: the cure for a stop may exist and be on no `next` yet. See the list first
 with `bun conductor/tools/start-check.ts --route <r>`. Take in what the run needs; waive the rest in a file given with `--waive <file>`,
@@ -188,14 +191,18 @@ real client.
 
 **Logins.** Every login of a supervisor goes through one count (`LOGIN_WAIT_MS` in `lib/supervise.ts`): a dropped line is picked up
 at once, and logins that each fail or drop within a minute make ten in the first hour and six in each later one `[simulated]`. A
-server that is down is knocked at more often, as nothing logs in. A wrong password (3), a ban (4) or a locked account (18) ends the
-run for good. After a login limit (9) the next comes ten minutes later at the
-earliest, after too many tries (16) 75 s. A `route-reload` ends such a wait, once. Code 11 is a ban of this address or
-a fault that passes: it waits like the rest, so look at `lite-client.log` when it stays. A new supervisor counts from 0, so do not
-start one over and over by hand.
+server that is down is knocked at more often, as nothing logs in. A wrong password (3) ends the run for good. A `route-reload` ends
+such a wait, once. A new supervisor counts from 0, so do not start one over and over by hand.
+
+On a public server no bot of this computer logs in any more after a ban (4), a full world (7), a login limit (9), a refusal of the login
+server (11), too many logins (16) or a locked account (18), whichever bot got it. `WATCHDOG <bot> login-refused` says so at once, with the
+code and how long ago the bot was last in the game, and `loginRefused` in `alarm.json` holds it. The supervisor stays up and never tries by itself.
+Look at the end of `lite-client.log` and find the cause; once it is gone, `bun conductor/tools/bots.ts allow` is all it takes: the run goes on by itself within
+5 s. A login file that cannot be read does not keep the real run out. Any other code is tried again as above, and after ten minutes
+without a login `WATCHDOG <bot> no-login` says so once (`noLogin` in `alarm.json`, until it is in again).
 
 After a crash during a login (`WATCHDOG <bot> login-note`, `loginNote` in `alarm.json`): look at the hiscores or the gateway whether the
-bot is in the game, and at the last login's answer in its `lite-client.log`, then `bun conductor/tools/bots.ts allow`; never `allow` after a refusal.
+bot is in the game, and at the last login's answer in its `lite-client.log`, then `bun conductor/tools/bots.ts allow`; after a refusal only once its cause is gone.
 
 A client whose line is cut logs in again by itself, the real run's before the UberBots'. Known limit: if an UberBot did so just before the
 real run, and the real run is cut again within 20 s, it is back up to about 10 s later. Safe is no companion on the public server during the real run.

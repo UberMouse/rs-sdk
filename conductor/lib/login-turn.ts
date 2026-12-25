@@ -3,10 +3,12 @@
 // 60 s before it, and the 5th of a device with none of 15 s, and a refused one counts too. So all bots here share one count, on file:
 // one login after another, and a pause that clears the server's count well before it is full.
 //
-// The bots named UberBot<n> wait for their turn, and stop for good at a refusal that may be meant for the address: none of them logs in
-// again until somebody has looked (`tools/bots.ts allow`). A try is on file before the login leaves, so one that nobody lived to see the
-// end of holds them too. Without the file, or with one that cannot be read, no UberBot logs in. Any other bot only notes its logins, and
-// such a refusal of its own, as well as that goes: they stop for it, and nothing here keeps it out of the game.
+// A refusal that may be meant for the address (HOLD_CODES) keeps every bot out, whoever got it, until somebody has looked
+// (`tools/bots.ts allow`): each supervisor says so at once, stays up and goes on after that (`logInOrWait`).
+//
+// The bots named UberBot<n> also wait for their turn. A try is on file before the login leaves, so one that nobody lived to see the
+// end of holds them too. Without the file, or with one that cannot be read, no UberBot logs in. Any other bot only notes its logins as
+// well as that goes, and nothing but such a refusal keeps it out: only one that can be read, or its own.
 //
 // A client whose line broke logs in again by itself (server/webclient/src/lite/line.ts), without a turn: the player stands in the world
 // with nobody at the controls. It asks here first (`mayKnock`, `mayLogInQuickly`), and gets a yes only while all bots together are at no
@@ -45,6 +47,15 @@ const LONG_GAP_MS = 65_000;
  * login limit, 11 a login server that will not have us, 16 too many tries, 18 a locked account.
  */
 export const HOLD_CODES: readonly number[] = [4, 7, 9, 11, 16, 18];
+const IN_WORDS: Readonly<Record<number, string>> = {
+    4: 'the account is banned',
+    7: 'the world is full, or has too many from this address',
+    9: 'login limit',
+    11: 'this address is banned, or a fault at the login server',
+    16: 'too many logins, or one of this name still under way',
+    18: 'the account is locked',
+};
+const mayBeForAll = (code: number | null): code is number => code !== null && HOLD_CODES.includes(code);
 
 /** The login codes that end a bot's run for good: an ordinary one tries again where that can help. */
 export const endsForGood = (bot: string): readonly number[] =>
@@ -163,9 +174,15 @@ const noteEnd = (file: LoginFile, at: number | undefined, now: number) => {
     if (start) start.end = now;
 };
 
-const holdFor = (file: LoginFile, bot: string, code: number | null, now: number) => {
-    if (code !== null && HOLD_CODES.includes(code)) file.hold ??= { bot, code, at: now };
+/** The first one stands, but for one that keeps only the UberBots out (`quickRefused` has any code): one for all goes over it. */
+const putHold = (file: LoginFile, hold: Hold) => {
+    if (!file.hold || (mayBeForAll(hold.code) && !mayBeForAll(file.hold.code))) file.hold = hold;
 };
+const holdFor = (file: LoginFile, bot: string, code: number | null, now: number) => {
+    if (mayBeForAll(code)) putHold(file, { bot, code, at: now });
+};
+/** The refusal that keeps every bot out. */
+const forAll = ({ hold }: LoginFile): Hold | null => (hold && mayBeForAll(hold.code) ? hold : null);
 
 /** One for the server, which got it somewhere between the two times. */
 interface Span {
@@ -343,7 +360,7 @@ export const mayLogInQuickly = (files: LoginFiles, bot: string, when: Now, knock
 export const quickRefused = (files: LoginFiles, bot: string, code: number, at: number): boolean =>
     change(files, MOMENT_MS, file => {
         if (at <= (file.allowed ?? 0)) return false;
-        file.hold ??= { bot, code, at };
+        putHold(file, { bot, code, at });
         return true;
     });
 
@@ -434,6 +451,20 @@ export function clientTurn(server: string, bot: string, files = loginFiles(serve
     };
 }
 
+/** What keeps `bot` out until somebody has looked, in words; null when nothing does. */
+export function whatKeepsOut(files: LoginFiles, bot: string): string | null {
+    if (isUberBot(bot)) return whatHolds(files);
+    const hold = holdForAll(files);
+    return hold ? holdText(hold) : null;
+}
+/** The refusal on file that keeps every bot out; a file that cannot be read keeps none but the UberBots out. */
+function holdForAll(files: LoginFiles): Hold | null {
+    try {
+        return forAll(read(files));
+    } catch {
+        return null;
+    }
+}
 /** What keeps the UberBots out until somebody has looked, in words; null when nothing does. */
 export function whatHolds(files: LoginFiles): string | null {
     try {
@@ -474,9 +505,11 @@ export function endHold(files: LoginFiles): string | null {
     });
 }
 
-const ALLOW = 'no UberBot logs in until somebody has looked: conductor/tools/bots.ts allow';
+const LOOKED = 'until somebody has looked: conductor/tools/bots.ts allow';
+const ALLOW = `no UberBot logs in ${LOOKED}`;
+const NOBODY = `no bot of this computer logs in ${LOOKED}`;
 const holdText = (h: Hold): string =>
-    `the server refused ${h.bot} at ${new Date(h.at).toISOString()} (login code ${h.code}), so ${ALLOW}`;
+    `the server refused ${h.bot} at ${new Date(h.at).toISOString()} (login code ${h.code}), so ${mayBeForAll(h.code) ? NOBODY : ALLOW}`;
 const tryText = (t: Try): string =>
     `${t.bot} began to log in at ${new Date(t.at).toISOString()} and nothing says how that ended, so ${ALLOW}, or it is in the game`;
 const unreadable = (e: unknown): string => `the logins on file are not to be had: ${errMessage(e)}; ${ALLOW}`;
@@ -501,7 +534,77 @@ export interface LoginDeps {
     ping(line: string): void;
     now(): number;
     sleep(ms: number): Promise<void>;
+    /** When this supervisor last had a state of the bot in the game; null when it never had. */
+    lastSeen(): number | null;
 }
+
+/** A login that was not asked for, as the refusal of another keeps every bot out. */
+class HeldBack extends LoginRefused {
+    constructor(readonly hold: Hold) {
+        super(holdText(hold), hold.code);
+    }
+}
+
+/** The stop at a refusal that keeps every bot out, as lib/run-alarm.ts knows it in the log, and its end. */
+export const REFUSED_WAKES = /^WATCHDOG \S+ login-refused /;
+export const REFUSED_GONE = 'somebody has looked at the refused login: this bot goes on';
+
+/** Short: a message to the conductor has 500 characters of it (lib/wake.ts), and the command is at its end. */
+function refusedLine(d: LoginDeps, { bot, code, at }: Hold): string {
+    const seen = d.lastSeen();
+    // server/engine World.ts TIMEOUT_NO_CONNECTION, 500 ticks, and TIMEOUT_NO_RESPONSE, 1000, of 400 ms
+    const where =
+        seen === null
+            ? `A first login of this supervisor, which has not had ${d.bot} in the game yet`
+            : `${d.bot} was last seen in the game ${Math.round((d.now() - seen) / 1000)} s ago and may stand there for 200 s from then, in a fight 400 s`;
+    return (
+        `WATCHDOG ${d.bot} login-refused code ${code} (${IN_WORDS[code]})${bot === d.bot ? '' : `, the answer to ${bot}`}, ` +
+        `at ${new Date(at).toISOString()}. ${where}. No bot of this computer logs in any more. ` +
+        `Once somebody has looked, this one goes on by itself after \`${d.allow}\``
+    );
+}
+
+/**
+ * Logs a bot in. A refusal that keeps every bot out, its own or one on file, is said at once and waited out here until somebody has
+ * looked; any other is thrown. `before` is `passOnRefusal`, where its client ended on a refusal.
+ */
+export async function logInOrWait(d: LoginDeps, before: () => void = () => {}): Promise<void> {
+    for (;;) {
+        try {
+            before();
+            return await logInInTurn(d);
+        } catch (e) {
+            if (!(e instanceof LoginRefused) || !mayBeForAll(e.code)) throw e;
+            await untilAllowed(d, e instanceof HeldBack ? e.hold : { bot: d.bot, code: e.code, at: d.now() }, e);
+        }
+    }
+}
+async function untilAllowed(d: LoginDeps, hold: Hold, e: LoginRefused): Promise<void> {
+    const its = !(e instanceof HeldBack);
+    d.ping(refusedLine(d, hold));
+    let onFile = !its;
+    const stands = (): boolean => {
+        try {
+            if (forAll(read(d.files))) return (onFile = true);
+            // its own is not there yet where the file was held or broken just then
+            return !onFile && (onFile = quickRefused(d.files, d.bot, hold.code, hold.at));
+        } catch {
+            return its;
+        }
+    };
+    // a wait before each look: whatever the file says, the server is not asked again at once
+    do
+        for (const end = d.now() + ASK_MS; d.now() < end; await d.sleep(Math.min(500, end - d.now())))
+            if (d.stopped())
+                throw new Error('told to stop while a refused login waits for somebody to look', { cause: e });
+    while (stands());
+    d.log(REFUSED_GONE);
+}
+
+/** A bot that is not let in and tries on, as lib/run-alarm.ts knows it in the log until LOGGED_IN_AGAIN (lib/supervise.ts). */
+export const NO_LOGIN_WAKES = /^WATCHDOG \S+ no-login: /;
+export const noLoginLine = (bot: string, minutes: number, why: string): string =>
+    `WATCHDOG ${bot} no-login: not in the game for ${minutes} minutes, and it goes on trying. The last answer: ${why}`;
 
 /** Logs a bot in when its turn has come, and keeps on file what came of it. Whatever fails here, the server's own refusal is what it throws. */
 export async function logInInTurn(d: LoginDeps): Promise<void> {
@@ -516,7 +619,7 @@ export async function logInInTurn(d: LoginDeps): Promise<void> {
     const code = failure instanceof LoginRefused ? failure.code : null;
     try {
         endTry(d.files, d.bot, code, d.now);
-        if (code !== null && HOLD_CODES.includes(code)) d.log(`login code ${code}: ${ALLOW}`);
+        if (mayBeForAll(code)) d.log(`login code ${code}: ${NOBODY}`);
     } catch (e) {
         // the try stays on file, or the file cannot be read: both keep the others out
         d.log(`the end of this login is not on file: ${errMessage(e)}`);
@@ -562,7 +665,7 @@ async function waitForTurn(d: LoginDeps): Promise<void> {
             d.log(NOTE_GONE);
         }
         if ('go' in turn) return;
-        if ('hold' in turn) throw new LoginRefused(holdText(turn.hold), turn.hold.code);
+        if ('hold' in turn) throw new HeldBack(turn.hold);
         let waitMs = ASK_MS;
         if ('waitMs' in turn) {
             waitMs = turn.waitMs;
@@ -581,8 +684,10 @@ async function waitForTurn(d: LoginDeps): Promise<void> {
 
 /** The files whose trouble was said, once a process. */
 const said = new Set<string>();
-/** An ordinary bot: it logs in now, and the UberBots hear of it where that can be written. */
+/** An ordinary bot: it logs in now unless a refusal keeps every bot out, and the UberBots hear of it where that can be written. */
 async function logInNoted(d: LoginDeps): Promise<void> {
+    const hold = holdForAll(d.files);
+    if (hold) throw new HeldBack(hold);
     let startedAt: number | undefined;
     const tell = (code: number | null) => {
         try {
@@ -592,7 +697,7 @@ async function logInNoted(d: LoginDeps): Promise<void> {
                 else noteEnd(file, startedAt, now);
                 holdFor(file, d.bot, code, now);
             });
-            if (code !== null && HOLD_CODES.includes(code)) d.log(`login code ${code}: ${ALLOW}`);
+            if (mayBeForAll(code)) d.log(`login code ${code}: ${NOBODY}`);
         } catch (e) {
             if (!said.has(d.files.path)) d.log(`this login is not noted for the UberBots: ${errMessage(e)}`);
             said.add(d.files.path);

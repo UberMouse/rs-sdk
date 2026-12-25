@@ -11,6 +11,8 @@ import {
     LEAST_WAIT_MS,
     LoginRefused,
     LOGIN_WAIT_MS,
+    LOGGED_IN_AGAIN,
+    NO_LOGIN_MS,
     REFUSED_FOR_GOOD,
     END_WAIT_MS,
     GATEWAY_WAIT_MS,
@@ -70,6 +72,8 @@ async function run(s: Script) {
     const pings: string[] = [];
     const kept: string[] = [];
     const deathsWaits: (string | null)[] = [];
+    const noLogins: { at: number; why: string }[] = [];
+    const logs: string[] = [];
     const stops: number[] = [];
     let live: { until: number; finish(e: RunEnd): void; end: RunEnd } | null = null;
     const settle = async () => {
@@ -107,6 +111,7 @@ async function run(s: Script) {
                 w.out = false;
             },
             keepLogin: (route, leg) => void kept.push(`${route}/${leg}`),
+            noLogin: why => void noLogins.push({ at: now, why }),
             deathsWait: (_, stillIn) => void deathsWaits.push(stillIn),
             startRun: () => {
                 const next = s.runs[starts.length];
@@ -126,12 +131,12 @@ async function run(s: Script) {
             },
             codeChanged: at => s.codeChanged?.(at, now) ?? false,
             ping: l => void pings.push(l),
-            log: () => {},
+            log: l => void logs.push(l),
             stopped: () => s.stopAt !== undefined && now >= s.stopAt,
         },
         { hangMs: 20_000 },
     );
-    return { how, starts, stops, clients, pings, now, logouts, kept, deathsWaits, out: w.out };
+    return { how, starts, stops, clients, pings, now, logouts, kept, deathsWaits, noLogins, logs, out: w.out };
 }
 
 const MIN = 60_000;
@@ -450,6 +455,24 @@ describe('supervise', () => {
                 expect(Math.min(...gaps(tries))).toBe(least);
                 expect(mostAnHour(tries)).toBeLessThanOrEqual(10);
             }
+        });
+
+        test('ten minutes without a login are said once, with the last answer, and that it is in again', async () => {
+            const down = async (ms: number) =>
+                run({
+                    runs: [{ ms: MIN, end: end('complete') }],
+                    status: (_, w) => ({ ...FINE, inGame: w.clients > 0 }),
+                    client: (_, w) => (w.clients > 0 ? 'running' : 'gone'),
+                    startClient: now => {
+                        if (now < ms) throw new LoginRefused('login refused (14)', 14);
+                    },
+                });
+            const long = await down(40 * MIN);
+            expect(long.noLogins).toEqual([{ at: NO_LOGIN_MS, why: 'login refused (14)' }]);
+            expect(long.logs).toContain(LOGGED_IN_AGAIN);
+            const short = await down(5 * MIN);
+            expect(short.noLogins).toEqual([]);
+            expect(short.logs).not.toContain(LOGGED_IN_AGAIN);
         });
 
         /** From the drop at the end of the last login until the next; `up` is how long each stays up. */

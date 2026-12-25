@@ -69,6 +69,8 @@ interface SuperviseDeps {
     codeChanged(at: number): boolean;
     /** The route waits because of deaths; `stillIn` is why the bot could not be logged out, null where it is out. */
     deathsWait(reason: string, stillIn: string | null): void;
+    /** No login for NO_LOGIN_MS, and it goes on trying; `why` is what the last try came to. Once, until LOGGED_IN_AGAIN is in the log. */
+    noLogin(why: string): void;
     /** One line, for the log and for whoever watches. */
     ping(line: string): void;
     /** One line, for the log alone. */
@@ -146,6 +148,9 @@ export const IDLE_RETRY_MS = 10 * 60_000;
 export const PUT_OFF_TRIES = 3;
 /** How often a client that still does not start is said again: it may stay down for hours. */
 export const SAY_AGAIN_MS = 10 * 60_000;
+/** A client that does not get in for this long is worth a look (`noLogin`). */
+export const NO_LOGIN_MS = 10 * 60_000;
+export const LOGGED_IN_AGAIN = 'in the game again after a time without a login';
 /**
  * A wait longer than this is sat out logged out: playtime runs a tick for every tick the bot stands in the world, and
  * the relog costs 6 (server Playtime.ts RELOG_PENALTY_TICKS). About 20 ticks at 400 ms.
@@ -270,9 +275,15 @@ export async function supervise(
         let hurried = false;
         /** The tries at a server that could not be asked. */
         let unasked = 0;
+        let lastTry = '';
+        let noLoginSaid = false;
+        const isIn = () => {
+            if (noLoginSaid) d.log(LOGGED_IN_AGAIN);
+            return null;
+        };
         for (let tries = 0; !d.stopped();) {
             const why = await clientTrouble();
-            if (!why) return null;
+            if (!why) return isIn();
             if (comingBack()) {
                 await pause(poll);
                 continue;
@@ -285,12 +296,17 @@ export async function supervise(
                 continue;
             }
             loginOver();
+            const quietMs = downAt + NO_LOGIN_MS - d.now();
+            if (quietMs <= 0 && !noLoginSaid) {
+                noLoginSaid = true;
+                d.noLogin(lastTry || why);
+            }
             const rest = nextLogin - d.now();
             if (rest > 0) {
                 if (shortLogins > 0 && rest > REFUSED_WAIT_MS)
                     d.log(`${shortLogins} logins in a row did not hold: the next in ${Math.round(rest / 1000)}s`);
                 const asked = () => !hurried && d.codeChanged(Number.POSITIVE_INFINITY);
-                await pause(rest, asked);
+                await pause(noLoginSaid ? rest : Math.min(rest, quietMs), asked);
                 if (d.now() < nextLogin && asked()) {
                     hurried = true;
                     nextLogin = d.now();
@@ -304,7 +320,7 @@ export async function supervise(
                 await logIn();
                 d.log('client connected');
                 startedHere = true;
-                return null;
+                return isIn();
             } catch (e) {
                 const text = e instanceof Error ? e.message : String(e);
                 if (e instanceof LoginRefused) {
@@ -317,6 +333,7 @@ export async function supervise(
                         d.now() + Math.min(backoff(unasked), lineDownWait(d.now() - downAt)),
                     );
                 }
+                lastTry = text;
                 const line = `the client does not start (try ${tries}): ${text}`;
                 if (saidAt === null || d.now() - saidAt >= SAY_AGAIN_MS) {
                     saidAt = d.now();

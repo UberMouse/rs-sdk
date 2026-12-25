@@ -85,5 +85,5 @@ else if (command === 'list') {
     if (held) console.log(held);
 } else if (command === 'allow') {
     const held = endHold(turns);
-    console.log(held ? `the UberBots may log in again. It was: ${held}` : 'nothing held them');
+    console.log(held ? `the bots may log in again. It was: ${held}` : 'nothing held them');
 } else fail(usage, 2);
