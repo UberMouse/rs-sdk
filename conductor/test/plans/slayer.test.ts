@@ -752,7 +752,7 @@ describe('a task other players hold', () => {
                 tasks[p.name] ? { ...p, task: tasks[p.name]!, params: {} } : { ...p, when: () => false },
             );
             const gem = planPhase(waitTask, { ticks: 1 }, { name: 'gem', when: v => v.slayer === undefined });
-            const start = ['Attack', 'Strength', 'Defence', 'Hitpoints', 'Slayer', 'Prayer', 'Magic']
+            const start = ['Attack', 'Strength', 'Defence', 'Hitpoints', 'Slayer', 'Prayer', 'Magic', 'Ranged']
                 .reduce((w, name) => w.skill(name, 99), world())
                 .inv('Lobster', 24, { id: 379 })
                 .inv('Dusty key', 1, { id: 1590 })
@@ -1020,8 +1020,8 @@ describe('a task other players hold', () => {
     });
 });
 
-test('the plan is a few phases, not one per monster: at most 54, each with its own name', () => {
-    expect(chaeldar.phases.length).toBeLessThanOrEqual(54);
+test('the plan is a few phases, not one per monster: at most 55, each with its own name', () => {
+    expect(chaeldar.phases.length).toBeLessThanOrEqual(55);
     expect(new Set(chaeldar.phases.map(x => x.name)).size).toBe(chaeldar.phases.length);
 });
 
@@ -1970,9 +1970,16 @@ test('a protected fight goes on at high Hitpoints with two fish; hurt, poisoned 
         prayer: { points: 80, level: 89 },
         at: [2742, 10010] as [number, number],
         bankFish: 40,
+        pack: [
+            ['Law rune', 1],
+            ['Air rune', 5],
+        ] as [string, number][],
     };
     const fights = (o: Opts) => chosen(chaeldar, view({ ...at, ...o }))?.startsWith('fight') === true;
     expect(fights({ fish: 2, hp: [99, 99] })).toBe(true);
+    // With no cast to leave by the walk out is made on the whole minimum.
+    expect(fights({ fish: 3, hp: [99, 99], pack: [] })).toBe(false);
+    expect(fights({ fish: 4, hp: [99, 99], pack: [] })).toBe(true);
     expect(fights({ fish: 1, hp: [99, 99] })).toBe(false);
     expect(fights({ fish: 3, hp: [70, 99] })).toBe(false);
     expect(fights({ fish: 4, hp: [70, 99] })).toBe(true);
@@ -3046,6 +3053,17 @@ describe("Death Plateau: the trolls keep out of the Thrower Trolls' range", () =
                 const o = { task: 'Trolls', combat: 126, fish: 20, bankFish: 40, at: TROLL_BANK, kills };
                 expect(chosen(chaeldar, view({ ...o, prayer: { points: level, level } }))).toBe('fight-sparse');
             }
+        // Too low for Protect from Missiles it is slow.
+        const low = view({
+            task: 'Trolls',
+            combat: 126,
+            fish: 20,
+            bankFish: 40,
+            at: TROLL_BANK,
+            kills: 70,
+            prayer: { points: 39, level: 39 },
+        });
+        expect(chosen(chaeldar, low)).toBe('reroll');
     });
 
     test('a trolls task is fought from the Catherby restock, and rerolled under the combat floor', () => {
@@ -3128,8 +3146,9 @@ describe("Death Plateau: the trolls keep out of the Thrower Trolls' range", () =
         };
         expect(spent({ fish: 5 })).toBe(false);
         expect(spent({ fish: 4 })).toBe(true);
-        // Without the runes, or the level for any teleport, it walks.
-        for (const o of [{ pack: [] }, { levels: { Magic: 24 } }]) {
+        // Without the runes or the level for Camelot it walks: Falador, though it can be cast, is farther from the bank than the pocket.
+        const FALADOR = [...CAMELOT, ['Water rune', 9]] as [string, number][];
+        for (const o of [{ pack: [] }, { levels: { Magic: 40 }, pack: FALADOR }]) {
             expect(spent({ fish: 10, ...o })).toBe(false);
             expect(spent({ fish: 9, ...o })).toBe(true);
         }
@@ -5180,6 +5199,66 @@ const kitOf =
 const one = kitOf(1);
 const two = kitOf(2);
 
+describe('the way out of a spot that poisons is in hand', () => {
+    const at = {
+        task: 'Cave crawlers',
+        combat: 126,
+        slayer: 99,
+        prayer: { points: 80, level: 89 },
+        at: [2792, 9997] as [number, number],
+        bankFish: 60,
+    };
+    const CAST: [string, number][] = [
+        ['Law rune', 1],
+        ['Air rune', 5],
+    ];
+    /** The least fish the fight goes on with. */
+    const floor = (o: Opts) =>
+        [...Array(25).keys()].find(n => chosen(chaeldar, view({ ...at, ...o, fish: n }))?.startsWith('fight'));
+
+    test('with no cast left and no cure it is food for the poison on the walk; a cast or a cure is enough', () => {
+        const walks = floor({ pack: [] })!;
+        const casts = floor({ pack: CAST })!;
+        expect(walks - casts).toBeGreaterThanOrEqual(4);
+        expect(floor({ pack: ['Antipoison(3)'] })).toBeLessThan(walks);
+        // Varrock's cast alone does not lead toward the bank, so a bot that is hurt walks out of there.
+        const far: [string, number][] = [
+            ['Law rune', 1],
+            ['Air rune', 3],
+            ['Fire rune', 1],
+        ];
+        const hurt = { hp: [70, 99] as [number, number] };
+        expect(floor({ ...hurt, pack: far })).toBe(floor({ ...hurt, pack: [] })!);
+        expect(floor({ ...hurt, pack: CAST })).toBeLessThan(walks);
+        // UberBot3 ended its task with four Trout and 52 HP.
+        expect(chosen(chaeldar, view({ ...at, pack: [], fish: 4, hp: [52, 99] }))?.startsWith('fight')).toBe(false);
+    });
+
+    test('nor is it asked for on top of what the way to the spot takes, with no more to be had', () => {
+        const north = SLAYER_SPOTS.find(s => s.key === 'hellhounds')!.area;
+        const crowd = { [`Hellhound@${north.x}`]: 0 };
+        const o: Opts = { ...at, task: 'Hellhounds', key: true, crowd, at: [2946, 3368], bankFish: 0, pack: [] };
+        const hurt = { levels: { Hitpoints: 50 }, hp: [30, 50] as [number, number] };
+        for (const trout of [10, 11])
+            expect(chosen(chaeldar, view({ ...o, ...hurt, fish: trout })), `${trout}`).toBeDefined();
+    });
+
+    test.each([10, 11])('with %i Trout and no more in the bank it goes on, on what it has', trout => {
+        const last = { ...at, pack: [], fish: 0, bankFish: 0 };
+        for (const place of [at.at, [2727, 3493] as [number, number]])
+            expect([trout, place, chosen(chaeldar, view({ ...last, at: place, pack: [['Trout', trout]] }))]).toEqual([
+                trout,
+                place,
+                place === at.at ? expect.stringMatching(/^fight/) : 'via',
+            ]);
+        // down to the spot's own floor
+        const left = [...Array(12).keys()].find(n =>
+            chosen(chaeldar, view({ ...last, pack: n ? [['Trout', n]] : [] }))?.startsWith('fight'),
+        );
+        expect(left).toBe(floor({ pack: CAST, hp: [70, 99] })!);
+    });
+});
+
 describe('a cure for the poisonous kinds (cave crawlers, Kalphite)', () => {
     const CRAWLERS = { task: 'Cave Crawlers', combat: 126, fish: 10, at: [2788, 9996] as [number, number] };
     const BANKED = { bankItems: { 'Antipoison(4)': 2 }, bankFish: 40 };
@@ -5191,6 +5270,61 @@ describe('a cure for the poisonous kinds (cave crawlers, Kalphite)', () => {
         expect(chosen(chaeldar, view(held))).not.toBe('antidote');
         expect(chosen(chaeldar, stung(view(CRAWLERS)))).not.toBe('antidote');
         expect(KEEP).toContain('Antipoison(3)');
+    });
+
+    test('a poison that shows after the walk was chosen ends the walk, and the nearest bank is next', () => {
+        // The first hit came 2 ticks into the walk to Zanaris's bank, which went on to 17 Hitpoints (c5slay, 2026-12-25).
+        const over = { ...CRAWLERS, task: null, fish: 0, bankFish: 40, worn: ['Dramen staff'] };
+        const before = view({ ...over, hp: [52, 99] });
+        const walk = pickPhase(chaeldar, before)!;
+        expect(walk.name).toBe('restock');
+        expect(walk.until!(before)).toBe(false);
+        const after = stung(view({ ...over, hp: [44, 99] }));
+        expect(walk.until!(after)).toBe(true);
+        expect(chosen(chaeldar, after)).toBe('poison-bank');
+        // With that bank failing each time the walk is not ended again: nothing else could go on.
+        const tried = { ...after, runs: (name: string) => (name === 'poison-bank' ? 3 : after.runs(name)) };
+        expect(walk.until!(tried)).toBe(false);
+        expect(chosen(chaeldar, tried)).toBe('restock');
+    });
+
+    test('with no cure the nearest bank comes before the walk to the master, unless the food covers the poison', () => {
+        // UberBot3, 2026-12-25: the task over in the crawlers' cave, 52 of 99 Hitpoints.
+        const over = {
+            ...CRAWLERS,
+            task: null,
+            hp: [52, 99] as [number, number],
+            bankFish: 40,
+            worn: ['Dramen staff'],
+        };
+        for (const left of [4, 2, 0]) {
+            const v = stung(view({ ...over, fish: left }));
+            expect([left, chosen(chaeldar, v)]).toEqual([left, 'poison-bank']);
+            expect(paramsOf(chaeldar, v).area).not.toEqual(bankArea('zanaris-bank'));
+        }
+        // Fed at the bank it fills the pack again before it sets out.
+        const last = { phase: 'eat-at-bank', status: 'done' as const };
+        const fed = { ...over, at: [2727, 3493] as [number, number], hp: [91, 99] as [number, number], last };
+        expect(chosen(chaeldar, stung(view({ ...fed, fish: 8 })))).toBe('poison-bank');
+        expect(paramsOf(chaeldar, stung(view({ ...fed, fish: 8 }))).area).toMatchObject({ x: 2727, z: 3493 });
+        expect(chosen(chaeldar, stung(view({ ...fed, fish: 10 })))).not.toBe('poison-bank');
+        expect(chosen(chaeldar, view({ ...over, fish: 4 }))).toBe('slayer-assign');
+        expect(chosen(chaeldar, stung(view({ ...over, fish: 9, hp: [99, 99] })))).toBe('slayer-assign');
+    });
+
+    test('after a lost fight a poisoned bot does not rest: it goes to the nearest bank', () => {
+        // Seers' bank. UberBot3, 2026-12-25: cast out to Camelot at 51 of 99 Hitpoints with three Kebabs, which the poison ate while it rested.
+        const lost = view({
+            ...CRAWLERS,
+            at: [2757, 3478],
+            hp: [51, 99],
+            fish: 3,
+            bankFish: 40,
+            counts: { lost: 1 },
+        });
+        expect(chosen(chaeldar, lost)).toBe('rest-lost');
+        expect(chosen(chaeldar, stung(lost))).toBe('poison-bank');
+        expect(paramsOf(chaeldar, stung(lost)).area).toMatchObject({ x: 2727, z: 3493 });
     });
 
     test('after a failed drink the fight goes on', () => {
@@ -5385,7 +5519,7 @@ describe('a cure for the poisonous kinds (cave crawlers, Kalphite)', () => {
 
     test('poisoned with no food and no task, the restock is the nearest bank (Seers beside it), not Zanaris', () => {
         const beside = view({ task: null, fish: 0, at: [2731, 3489], combat: 126, bankFish: 40 });
-        expect(chosen(chaeldar, stung(beside))).toBe('restock');
+        expect(chosen(chaeldar, stung(beside))).toBe('poison-bank');
         expect(paramsOf(chaeldar, stung(beside)).area).toMatchObject({ x: 2727, z: 3493 });
         // Not poisoned, the master's bank as before.
         expect(paramsOf(chaeldar, beside).area).not.toMatchObject({ x: 2727, z: 3493 });
@@ -6462,9 +6596,12 @@ describe('the legs that may cast a teleport say so', () => {
         const escape = { leaves: { 'Law rune': 1, 'Air rune': 3, 'Water rune': 1 } };
         for (const held of [pack(9, 90, 9), pack(2, 8, 1), pack(1, 3, 1)])
             expect(casts('buy-room', held)).toEqual(escape);
-        // no escape to keep: what is left is spent
+        // with no Water rune for Falador another way out is kept, so a walk never spends the last cast
+        const camelot = { leaves: { 'Law rune': 1, 'Air rune': 5 } };
+        expect(casts('buy-room', pack(5, 9, 0))).toEqual(camelot);
+        expect(casts('buy-room', pack(1, 5, 0))).toEqual(camelot);
+        // no cast to keep
         expect(casts('buy-room', pack(5, 2, 9))).toBe(true);
-        expect(casts('buy-room', pack(5, 9, 0))).toBe(true);
         // from behind the Taverley gate every walk out casts, the restock too
         const deep = { ...pack(1, 3, 1), x: 2859, z: 9845 };
         for (const name of ['buy-room', 'restock']) expect(casts(name, deep), name).toBe(true);
@@ -6553,8 +6690,9 @@ describe('a spot behind a dangerous way (the adult blue dragons)', () => {
         for (const s of spots) {
             const { until } = pickPhase(chaeldar, view({ ...there(s), fish: 24 }))!;
             /** The least fish the fight goes on with. */
-            const floor = (points: number, worn: string[] = []) =>
-                [...Array(25).keys()].find(n => !until!(view({ ...there(s, points, worn), fish: n })));
+            const CAST = [...(there(s).pack ?? []), ['Law rune', 1], ['Air rune', 5]] as Opts['pack'];
+            const floor = (points: number, worn: string[] = [], pack = CAST) =>
+                [...Array(25).keys()].find(n => !until!(view({ ...there(s, points, worn), pack, fish: n })));
             const name = `${s.target} (${s.area.x}, ${s.area.z})`;
             expect(floor(5), name).toBe(2);
             expect(floor(4), name).toBe(Math.max(4, Math.ceil(s.food.min / 2)));
@@ -6612,8 +6750,11 @@ describe('a spot behind a dangerous way (the adult blue dragons)', () => {
                     ...Array<string>(3).fill('Trout'),
                 ],
             };
+            // It eats up at the bank first, then fills the pack again.
+            expect(chosen(chaeldar, stung(view(recorded)))).toBe('eat-at-bank');
+            Object.assign(recorded, { hp: [85, 99], last: { phase: 'eat-at-bank', status: 'done' } });
             const v = stung(view(recorded));
-            expect(chosen(chaeldar, v)).toBe('topup');
+            expect(chosen(chaeldar, v)).toBe('poison-bank');
             expect(foodCount(paramsOf(chaeldar, v).withdraw)).toBeGreaterThan(9);
             const brew = { ...recorded.bankItems, 'Irit leaf': 3, 'Vial of water': 5, 'Unicorn horn dust': 2 };
             expect(chosen(chaeldar, stung(view({ ...recorded, levels: { Herblore: 80 }, bankItems: brew })))).toBe(

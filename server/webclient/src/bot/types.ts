@@ -369,6 +369,8 @@ export interface CombatEvent {
     type: 'damage_taken' | 'damage_dealt' | 'kill';
     /** Damage amount (for damage events) */
     damage: number;
+    /** The player's own hit was a poison's, by the game's hitmark. Left out for any other hit, and by clients that do not tell. */
+    poison?: true;
     /** Source of damage/kill */
     sourceType: 'player' | 'npc' | 'other_player';
     /** Index of the source entity (-1 if unknown/self) */

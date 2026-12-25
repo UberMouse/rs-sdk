@@ -188,7 +188,7 @@ From the server's maps and scripts and the walker's collision map; none was trie
 
 From the recordings of c6fresh1, c6fresh2 and the public run up to 434,990 Slayer XP; the walk not taken is modelled by `planWay`.
 
-- **A cast saves about 170 ticks:** 79 casts 15.2k ticks, 56 casts 8.9k, 32 casts 5.3k. The block used 77, 49 and (35 by 434,990 XP) about 80 Law runes net of drops; Air 252 at most, Earth 34, Water 25, Fire 17.
+- **A cast saves about 170 ticks:** 79 casts 15.2k ticks, 56 casts 8.9k, 32 casts 5.3k. The block used 77, 49, (35 by 434,990 XP) about 80 and, on the public server to 99, 79 Law runes (UberBot3, 2026-12-25; 30 of them in the last fifth of the XP); Air 275 at most, Earth 35, Water 25, Fire 17.
 - **A trip to the Magic Guild's store** takes about 140 ticks more than going on with casts, up to 520 on foot (model); a planned one took 367, one played on a server of its own 138 up to the last rune bought. It pays 300 ticks from about 4 casts on; the plan asks for 6.
 - So the runes are bought again between two tasks once under 40% of a restock's fill is left and the rest of the block takes 6 casts more (`lib/slayer/runes.ts`). An account with 65 Law runes at 434,990 XP makes no trip.
 - On the public server the Guild had no Law rune on two of three visits. It gets one back per 300 ticks, so a shelf seen bare is left alone for 12,000 ticks and the block walks; each further visit that finds it short doubles that, over a restart too.

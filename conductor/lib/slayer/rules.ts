@@ -31,10 +31,18 @@ import { worn as wornBy } from '../items';
 import { FISH_TICKS, junk } from '../pack-worth';
 import { type Account, accountOf } from '../account';
 import { legEstimator } from '../detour';
-import { isPoisoned, poisonedAt } from '../poison';
+import { isPoisoned } from '../poison';
 import { exactName, findSkill, INVENTORY_SLOTS } from '../util';
 import { BLACK_DRAGONS_WAY, BLUE_DRAGONS_WAY, type Way, wayHp, wayLeast, wayProtected, wayShort } from '../way';
-import { fightFood, HALE_FOOD, HALE_HP_SHARE, reserveHp, RESERVE_BITE } from './food-floor';
+import {
+    fightFood,
+    HALE_FOOD,
+    HALE_HP_SHARE,
+    POISON_WALK_HP,
+    POISON_WALK_LEFT,
+    reserveHp,
+    RESERVE_BITE,
+} from './food-floor';
 import { spareRunes, TELEPORT_RUNES } from './runes';
 import { UNDERGROUND_Z, ZANARIS_AREA } from '../connectors';
 import { type Place, place } from '../places';
@@ -260,6 +268,8 @@ export const ASSIGN_PHASE = 'slayer-assign';
 export const CHECK_PHASE = 'slayer-check';
 export const LEAVE_CAST_PHASE = 'leave-cast';
 export const ANTIDOTE_PHASE = 'antidote';
+export const BANK_EAT_PHASE = 'eat-at-bank';
+export const POISON_BANK_PHASE = 'poison-bank';
 export const GEM_PHASE = 'slayer-gem';
 export const GEM_COINS_PHASE = 'gem-coins';
 export const RESTOCK_PHASE = 'restock';
@@ -298,7 +308,7 @@ const held = (v: PlanView, item: string) => v.inv(item) > 0 || worn(v, item);
 const missingRunes = (v: PlanView) => TELEPORT_RUNES.filter(r => v.inv(r.item) === 0 && (v.bank(r.item) ?? 0) > 0);
 /** Attacked, or in a fight of its own: not the client's flag, which outlasts the fight and which a poison holds up. */
 export const inCombat = (v: PlanView) => inFight(v.state);
-export const poisonedNow = (v: PlanView) => poisonedAt(v.state) !== null;
+export const poisonedNow = (v: PlanView) => isPoisoned(v.state);
 /** A poisoned bot holding a cure: drunk at the next gap. */
 export const cureDue = (v: PlanView) => poisonedNow(v) && heldAntidote(v) !== undefined;
 
@@ -413,13 +423,19 @@ const walkRunes = () =>
                 ...LEAVE_TELEPORTS.flatMap(t => TELEPORTS[t.name].runes.filter(r => r.name === name).map(r => r.count)),
             ),
     }));
-const ESCAPE_KEPT = { leaves: Object.fromEntries(ESCAPE.runes.map(r => [r.name, r.count])) };
+/** The casts out of a fight, the first the pack can make being the one that is kept: the Taverley dungeon's, then those of the fewest runes. */
+const WAYS_OUT = ['falador', 'camelot', 'lumbridge', 'varrock'] as const;
+const wayOutCast = (v: PlanView) => WAYS_OUT.find(name => castable(v, name));
 /**
- * The teleports a walk may cast: those that leave the pack the escape's runes, or any when they are too few for it already. Out of a
- * dungeon any too: that cast is what they are kept for. Zanaris lies as deep, but nothing there is escaped from.
+ * The teleports a walk may cast: those that leave the pack a way out of the next fight (`WAYS_OUT`), so the last cast is never spent on
+ * a walk. Out of a dungeon any: that cast is what they are kept for. Zanaris lies as deep, but nothing there is escaped from.
  */
-const walkCasts = (v: PlanView): CastRule =>
-    (surfaceZ(v.z) !== v.z && !inZanaris(v)) || !castable(v, 'falador') ? true : ESCAPE_KEPT;
+const walkCasts = (v: PlanView): CastRule => {
+    const kept = surfaceZ(v.z) !== v.z && !inZanaris(v) ? undefined : wayOutCast(v);
+    return kept === undefined
+        ? true
+        : { leaves: Object.fromEntries(TELEPORTS[kept].runes.map(r => [r.name, r.count])) };
+};
 /** The escape's runes are not all in the pack, or would not be after a walk's cast, and the bank has more. */
 const runesLow = (v: PlanView) => walkRunes().some(r => v.inv(r.name) < r.need && (v.bank(r.name) ?? 0) >= r.need);
 const LEAVE_TELEPORTS: { name: keyof typeof TELEPORTS; quest?: string }[] = [
@@ -567,8 +583,16 @@ const castOut = (v: PlanView): (typeof CAST_OUTS)[number] | undefined => {
 /** The pack and level cast that teleport now (a worn staff stands in for its rune). */
 const castable = (v: PlanView, name: keyof typeof TELEPORTS) =>
     v.level('Magic') >= TELEPORTS[name].level && missingSpellRunes(v.state, TELEPORTS[name]).length === 0;
-/** The pack and level cast one of the teleports a spot is left by. Ardougne's does not count: its scroll cannot be seen. */
-const castsAway = (v: PlanView) => LEAVE_TELEPORTS.some(t => t.quest === undefined && castable(v, t.name));
+/** Tiles between two places as the crow flies, an underground one by the surface above it. */
+const apart = (a: { x: number; z: number }, b: { x: number; z: number }) =>
+    Math.max(Math.abs(a.x - b.x), Math.abs(surfaceZ(a.z) - surfaceZ(b.z)));
+/** The pack and level cast a teleport from the spot that lands nearer its bank, as `teleportToward` asks. Ardougne's does not count: its scroll cannot be seen. */
+const castsAway = (s: SlayerSpot, v: PlanView) => {
+    const bank = bankArea(s.bank);
+    return LEAVE_TELEPORTS.some(
+        t => t.quest === undefined && castable(v, t.name) && apart(TELEPORTS[t.name].dest, bank) < apart(s.area, bank),
+    );
+};
 /** The barrier was tried without a pass since and Drezel has not been talked to this run: his barrier talk (stage 60 -> 61) is due. */
 const drezelDue = (v: PlanView) => v.runs(DREZEL_PHASE) === 0 && v.runs(BARRIER_PHASE) > exits(v);
 
@@ -692,7 +716,7 @@ const baseFood = (s: SlayerSpot, v: PlanView) => {
     if (s.key === 'hill giants' && v.combatLevel < 56) return HUNTED_MIN_FOOD;
     // A `toll` spot keeps its whole reserve for the walk out, which a bot that can teleport does not make.
     return fightFood(s.food.min, {
-        reserve: s.quest !== undefined || (s.toll !== undefined && !castsAway(v)),
+        reserve: s.quest !== undefined || (s.toll !== undefined && !castsAway(s, v)),
         flicked: flickReady(s.attack, v),
     });
 };
@@ -702,8 +726,22 @@ const leaveFood = (s: SlayerSpot, v: PlanView, min: number) => {
     const wayOut = s.way === undefined || wayProtected(v.state, s.way);
     const spared =
         s.quest === undefined && s.toll === undefined && s.ladder === undefined && wayOut && flickReady(s.attack, v);
-    const hale = v.within(s.area) && !poisonedNow(v) && v.hp.current >= HALE_HP_SHARE * v.hp.max;
+    // A bot that must walk out keeps the spot's whole floor.
+    const hale =
+        wayOutCast(v) !== undefined && v.within(s.area) && !poisonedNow(v) && v.hp.current >= HALE_HP_SHARE * v.hp.max;
     return spared && hale ? Math.min(min, HALE_FOOD) : min;
+};
+/**
+ * Bites for the poison on the walk out of a spot that poisons, where the pack holds neither a cast toward its bank nor a cure. At
+ * most half of what it has room for over `floor` (the fight's own food and what the way there takes), so that a full pack still has
+ * food to fight on and wants no second restock; and no more than pack and bank hold over it, as nothing could bring the rest.
+ */
+const poisonFood = (s: SlayerSpot, v: PlanView, floor: number) => {
+    if (!s.poisons || castsAway(s, v) || heldAntidote(v) !== undefined) return 0;
+    const pack = v.inv(ANY_FOOD);
+    const room = Math.floor((pack + v.free - floor) / 2);
+    const owned = pack + (bankedFood(v, ANY_FOOD) ?? Infinity) - floor;
+    return Math.max(0, Math.min(bitesFor(POISON_WALK_HP, v), room, owned));
 };
 /**
  * The least food the spot's fight goes on with. With a dangerous `way` ahead also what brings the bot to the Hitpoints the way
@@ -711,8 +749,8 @@ const leaveFood = (s: SlayerSpot, v: PlanView, min: number) => {
  */
 const minFood = (s: SlayerSpot, v: PlanView) => {
     const short = s.way ? wayShort(v.state, s.way) : 0;
-    if (short === 0) return baseFood(s, v);
-    return baseFood(s, v) + bitesFor(short, v);
+    const floor = baseFood(s, v) + (short === 0 ? 0 : bitesFor(short, v));
+    return floor + poisonFood(s, v, floor);
 };
 /** Bites of the best food held (a Trout with none) that heal `hp`. */
 const bitesFor = (hp: number, v: PlanView) => Math.ceil(hp / foodHeal(packFoods(v)[0]?.name ?? FISH.at(-1)!));
@@ -1312,6 +1350,7 @@ export function slayerRules() {
             ? (skipVerdict(s.kind ?? s.key, v.slayer.left, {
                   atSpot: v.within(s.area),
                   prayerDone: v.level('Prayer') >= 99,
+                  unprotected: v.level('Prayer') < (protectionOf(s.attack)?.level ?? 0),
               }) ?? ownVerdictOf(s, v))
             : undefined;
     const slow = (s: SlayerSpot, v: PlanView) => skipVerdictOf(s, v)?.skip === true;
@@ -1487,11 +1526,29 @@ export function slayerRules() {
         };
         return candidates.reduce((best, id) => (dist(id) < dist(best) ? id : best), candidates[0]!);
     };
+    /** At one of the plan's banks. */
+    const atBank = (v: PlanView) => [MASTER_BANK, ...SLAYER_SPOTS.map(s => s.bank)].some(id => v.within(bankArea(id)));
+    /**
+     * Poisoned with no cure, away from the task's spot, and with too few Hitpoints and food for a walk to a master or a far bank: the
+     * nearest bank comes first. Not with a trip's food in the pack, which is all a bank gives.
+     */
+    const poisonShort = (v: PlanView) => {
+        const s = spotOf(v);
+        return (
+            poisonedNow(v) &&
+            heldAntidote(v) === undefined &&
+            foodN(v) < MIN_TRIP_FISH &&
+            !(s !== undefined && ready(s, v) && v.within(s.area)) &&
+            v.hp.current + packHp(v) < POISON_WALK_LEFT * v.hp.max + POISON_WALK_HP
+        );
+    };
     /** The bank to restock at now: the fight spot's, else the master's. */
     const bankNow = (v: PlanView): BankId => {
         const s = spotOf(v);
-        // Poisoned with no food: the nearest bank, not a master's far one.
-        if (poisonedNow(v) && foodN(v) <= FINISH_FOOD_FLOOR) return nearestBank(v);
+        // The one it has just eaten up at: the pack is filled again there.
+        if (v.last?.phase === BANK_EAT_PHASE && atBank(v)) return nearestBank(v);
+        // Poisoned and short of food: the nearest bank, not a master's far one.
+        if (poisonShort(v) || (poisonedNow(v) && foodN(v) <= FINISH_FOOD_FLOOR)) return nearestBank(v);
         // A bank behind the barrier is no restock before the way in.
         if (s && (s.quest === undefined || inMorytania(v))) return s.bank;
         return v.slayer ? nearestBank(v) : MASTER_BANK;
@@ -1544,7 +1601,7 @@ export function slayerRules() {
         const drained =
             s.way !== undefined &&
             v.z < UNDERGROUND_Z &&
-            isPoisoned(v.state) &&
+            poisonedNow(v) &&
             !heldAntidote(v) &&
             n < minNow(s, v) + bitesFor(POISON_ON_THE_WAY, v);
         // A flicked fight is topped up for as it is set out for: not from the far side of its walk-in, nor out of Paterdomus.
@@ -1695,7 +1752,13 @@ export function slayerRules() {
         const hp = task && task.bank === id && ready(task, v) ? tripHp(task, v) : undefined;
         return hp === undefined
             ? full
-            : flickedFish(v, hp + wayFood(task!, v), baseFood(task!, v), full, fishOnly(task!, v));
+            : flickedFish(
+                  v,
+                  hp + wayFood(task!, v),
+                  baseFood(task!, v) + poisonFood(task!, v, baseFood(task!, v)),
+                  full,
+                  fishOnly(task!, v),
+              );
     };
     /** The restock's bank params: up to the bank's `take` fish in all, the kinds in preference order, and the `carry` items of the spots banked there. */
     const restockParams = (v: PlanView) => {
@@ -1816,7 +1879,7 @@ export function slayerRules() {
     };
     /** Where the plan goes on to: the master's side once the task is over, else the bank of the restock. */
     const nextPlace = (v: PlanView, over: boolean): { x: number; z: number } => {
-        const id = over ? MASTER_BANK : bankNow(v);
+        const id = over && !poisonShort(v) ? MASTER_BANK : bankNow(v);
         return id === MASTER_BANK ? ZANARIS_EXIT : bankArea(id);
     };
     /**
@@ -1826,7 +1889,6 @@ export function slayerRules() {
     const teleportToward = (v: PlanView, over: boolean): keyof typeof TELEPORTS | undefined => {
         if (v.lastFailed(LEAVE_CAST_PHASE)) return undefined;
         const to = nextPlace(v, over);
-        const dist = (x: number, z: number) => Math.max(Math.abs(x - to.x), Math.abs(surfaceZ(z) - to.z));
         const usable = LEAVE_TELEPORTS.filter(({ name, quest }) => {
             if (
                 !castable(v, name) ||
@@ -1839,10 +1901,8 @@ export function slayerRules() {
             v.tally('leave-cast skipped');
             return false;
         }).map(t => t.name);
-        const best = usable.sort(
-            (a, b) => dist(TELEPORTS[a].dest.x, TELEPORTS[a].dest.z) - dist(TELEPORTS[b].dest.x, TELEPORTS[b].dest.z),
-        )[0];
-        return best && dist(TELEPORTS[best].dest.x, TELEPORTS[best].dest.z) < dist(v.x, v.z) ? best : undefined;
+        const best = usable.sort((a, b) => apart(TELEPORTS[a].dest, to) - apart(TELEPORTS[b].dest, to))[0];
+        return best && apart(TELEPORTS[best].dest, to) < apart(v, to) ? best : undefined;
     };
     /** A place the walker cannot leave by itself (a ladder's dungeon, an island): a teleport beats the way out. */
     const enclosed = (v: PlanView) => ladderHere(v) !== undefined || isleHere(v) !== undefined;
@@ -1916,6 +1976,8 @@ export function slayerRules() {
         minFood: minNow,
         missingGear,
         keyDue,
+        atBank,
+        poisonShort,
         bankNow,
         fleeBank,
         foodLow,

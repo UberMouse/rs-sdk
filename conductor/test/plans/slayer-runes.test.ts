@@ -6,7 +6,7 @@ import { definePlan, type PlanView } from '../../lib/plan';
 import { planView } from '../../lib/plan/view';
 import {
     bareKey,
-    BLOCK_COINS,
+    FARE_COINS,
     RUNE_COINS_TAKEN,
     RUNE_STORES,
     RUNE_TRIP_LOST,
@@ -15,6 +15,7 @@ import {
     SHELF_BACK_TICKS,
     spareRunes,
     TELEPORT_RUNES,
+    runeOrder,
 } from '../../lib/slayer/runes';
 import type { ShelfSeen } from '../../lib/shelf-memory';
 import { MAX_XP } from '../../lib/xp';
@@ -24,10 +25,12 @@ import { simulatePlan } from '../simulate';
 import { ended } from '../view';
 import { world } from '../world';
 
+/** The fares and the gear the bank of these views lacks (all but the spear), at an emptied shelf. */
+const KEPT = FARE_COINS + 209 + 209 + 5_245 + 4_130;
 const LUMBRIDGE = { x: 3221, z: 3218 };
 const GUILD = RUNE_STORES.find(s => s.npc === 'Magic Store owner')!;
 const AUBURY = RUNE_STORES.find(s => s.npc === 'Aubury')!;
-const PLENTY = { 'Law rune': 90, 'Air rune': 260, 'Earth rune': 40, 'Water rune': 240, 'Fire rune': 90 };
+const PLENTY = { 'Law rune': 100, 'Air rune': 320, 'Earth rune': 50, 'Water rune': 240, 'Fire rune': 90 };
 const TASK = { name: 'Hellhounds', key: 'hellhounds', count: 70, left: 70, xp: 0 };
 
 interface At {
@@ -93,7 +96,7 @@ const next = (o: At) => {
     };
 };
 const errand = (o: At) => !!next(o).name?.startsWith('rune-');
-/** 9 Law runes left at 40% of the block, the rest of which takes 55. */
+/** 9 Law runes left at 40% of the block, the rest of which takes 54 and a trip's least on top. */
 const LOW: At = { bank: { 'Law rune': 0 }, pack: { 'Law rune': 9, 'Air rune': 100 } };
 const law = (s: Partial<ShelfSeen>) => ({ [`${GUILD.title}/Law rune`]: s });
 
@@ -105,14 +108,14 @@ describe('when the trip is due', () => {
         const coins = next(LOW);
         expect(coins).toMatchObject({ name: 'rune-coins', area: { x: 2613, z: 3092 } });
         const price = coins.withdraw![0]!.count;
-        expect(price).toBe(46 * 240);
+        expect(price).toBe(52 * 240);
         const paid = { ...LOW, pack: { ...LOW.pack, Coins: price } };
         expect(next(paid)).toMatchObject({ name: 'rune-walk', to: GUILD.at });
         expect(next({ ...paid, at: GUILD.at })).toMatchObject({
             name: 'rune-buy',
             npc: 'Magic Store owner',
             patience: 0,
-            buy: [{ item: 'Law rune', count: 46, minCount: 0, maxUnitPrice: 240 }],
+            buy: [{ item: 'Law rune', count: 52, minCount: 0, maxUnitPrice: 240 }],
         });
     });
 
@@ -120,9 +123,20 @@ describe('when the trip is due', () => {
         const held = { 'Law rune': 65, 'Air rune': 251, 'Earth rune': 24, 'Water rune': 240, 'Fire rune': 182 };
         expect(errand({ done: 434_990 / MAX_XP, bank: held })).toBe(false);
         // nor does a low count, when little is left to do
-        expect(errand({ ...LOW, done: 0.85 })).toBe(false);
-        expect(errand({ ...LOW, done: 0.8 })).toBe(true);
+        expect(errand({ ...LOW, done: 0.95 })).toBe(false);
+        expect(errand({ ...LOW, done: 0.9 })).toBe(true);
         expect(errand({ ...LOW, done: 1 })).toBe(false);
+    });
+
+    // The casts it still made from each share of the XP on (107,269 ticks, 1 to 99, 2026-12-25).
+    test('a trip brings the pack up to most of what UberBot3 still cast, or more', () => {
+        const made = { 0.4: [58, 204], 0.6: [34, 126], 0.8: [30, 110], 0.9: [10, 36] };
+        for (const [done, [laws, airs]] of Object.entries(made)) {
+            const none = { done: Number(done), bank: { 'Law rune': 0, 'Air rune': 0 } };
+            const asked = Object.fromEntries(runeOrder(GUILD, view(none)).map(o => [o.item, o.count]));
+            expect(asked['Law rune'], `Law from ${done}`).toBeGreaterThanOrEqual(laws! * 0.7);
+            expect(asked['Air rune'], `Air from ${done}`).toBeGreaterThanOrEqual(airs! * 0.7);
+        }
     });
 
     test('each rune of the list by the same rule; Aubury for those he sells, the Guild where his shelf is bare', () => {
@@ -149,7 +163,7 @@ describe('when the trip is due', () => {
     });
 
     test("the later legs' coins and the block's own stay: what is over buys, too few make no trip", () => {
-        const bank = { ...LOW.bank, Coins: BLOCK_COINS + 10_000 };
+        const bank = { ...LOW.bank, Coins: KEPT + 10_000 };
         expect(next({ ...LOW, bank }).withdraw![0]!.count).toBe(41 * 240);
         expect(next({ ...LOW, bank, keep: 5_000 }).withdraw![0]!.count).toBe(20 * 240);
         expect(errand({ ...LOW, bank, keep: 9_000 })).toBe(false);
@@ -158,8 +172,15 @@ describe('when the trip is due', () => {
 
     test('the spear not owned yet keeps its price on an emptied shelf, while the coins could pay it', () => {
         expect(errand(poor(40_000))).toBe(false);
-        expect(next(poor(BLOCK_COINS + 32_519 + 2_400)).withdraw![0]!.count).toBe(10 * 240);
-        expect(next(poor(BLOCK_COINS + 10_000)).withdraw![0]!.count).toBe(41 * 240);
+        expect(next(poor(KEPT + 32_519 + 2_400)).withdraw![0]!.count).toBe(10 * 240);
+        expect(next(poor(KEPT + 10_000)).withdraw![0]!.count).toBe(41 * 240);
+    });
+
+    test('gear that is owned keeps no coins back: UberBot3 stood with 17,000 and bought no Laws', () => {
+        const gear = { Earmuffs: 1, 'Nose peg': 1, 'Mirror shield': 1, 'Bag of salt': 70 };
+        const bank = { ...LOW.bank, ...gear, Coins: 12_000 };
+        expect(next({ ...LOW, bank }).withdraw![0]!.count).toBe(Math.floor((12_000 - FARE_COINS) / 240) * 240);
+        expect(errand({ ...LOW, bank: { ...LOW.bank, Coins: 12_000 } })).toBe(false);
     });
 
     test('a pack with no slot for the rune goes by the bank first, at the counter too, and twice in vain is enough', () => {
@@ -225,7 +246,7 @@ describe('when the trip is due', () => {
 
     test('killed in the middle, a new process goes on with what is left of the errand', () => {
         // with the coins taken; after the purchase, on what the pack then holds
-        expect(next({ ...LOW, pack: { ...LOW.pack, Coins: 46 * 240 }, at: { x: 2613, z: 3092 } }).name).toBe(
+        expect(next({ ...LOW, pack: { ...LOW.pack, Coins: 52 * 240 }, at: { x: 2613, z: 3092 } }).name).toBe(
             'rune-walk',
         );
         expect(errand({ ...LOW, pack: { 'Law rune': 55, 'Air rune': 100 }, at: GUILD.at })).toBe(false);
@@ -275,8 +296,8 @@ describe('the purchase, played at the Guild’s counter', () => {
     test('a full shelf gives what the block still takes', async () => {
         const r = await play(stock => stock);
         expect(r.runs).toEqual(['rune-buy done']);
-        expect(r.laws).toBe(55);
-        expect(r.coins).toBeGreaterThan(BLOCK_COINS);
+        expect(r.laws).toBe(61);
+        expect(r.coins).toBeGreaterThan(KEPT);
     });
 
     test('a bare shelf: one visit, not a tick waited for more, no second one, the coins kept', async () => {
@@ -307,9 +328,9 @@ describe('the purchase, played at the Guild’s counter', () => {
     });
 
     test('few coins: the block’s own are not touched', async () => {
-        const r = await play(() => 60, BLOCK_COINS + 2_400);
+        const r = await play(() => 60, KEPT + 2_400);
         expect(r.runs[0]).toBe('rune-buy done');
         expect(r.laws).toBeGreaterThanOrEqual(9 + 10);
-        expect(r.coins).toBeGreaterThanOrEqual(BLOCK_COINS);
+        expect(r.coins).toBeGreaterThanOrEqual(KEPT);
     });
 });

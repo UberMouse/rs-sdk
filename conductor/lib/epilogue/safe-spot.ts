@@ -31,7 +31,7 @@ export interface SafeTracker {
  * (facingFoes), POISON_HIT_TICKS apart. A
  * lone such hit (a monster's last blow before it died) does not. A poison no message announced is proven by its hits
  * as for the drivers (poisonPin), but is kept here after they drop it: the safer side for leaving. Not one only a login
- * speaks for, nor anything from before a new client: that ends with the pin.
+ * speaks for, nor anything from before a new client, nor any from a client that marks a poison's hits: that ends with the pin.
  */
 export function safeSpotTracker(): SafeTracker & { observe(s: BotWorldState): void } {
     let spot: SafeSpot | null = null;
@@ -41,6 +41,8 @@ export function safeSpotTracker(): SafeTracker & { observe(s: BotWorldState): vo
     let last = { tick: -1, since: 0 };
     // The last fresh hit taken with none of facingFoes about, since the poisoning.
     let unfaced: number | null = null;
+    /** The client marks the poison's hits, so the pin knows when it is over. */
+    let marks = false;
     const watch = attackWatch();
     let pin = poisonPin();
     return {
@@ -53,7 +55,8 @@ export function safeSpotTracker(): SafeTracker & { observe(s: BotWorldState): vo
             // out of combat as the run's own states say it (lib/combat-flag.ts)
             const s = pin(settleCombatFlags(raw));
             watch.observe(s);
-            poisoned = poisonedAt(withoutLoginPoison(s), poisoned);
+            marks ||= s.combatEvents.some(e => e.poison === true);
+            poisoned = poisonedAt(withoutLoginPoison(s), marks ? null : poisoned);
             const hit = s.player?.combat.lastDamageTick ?? -1;
             if (poisoned === null) unfaced = null;
             else if (hit >= 0 && hit !== unfaced && s.tick - hit <= FRESH_HIT_TICKS && facingFoes(s).length === 0) {

@@ -107,6 +107,19 @@ describe('BotStateCollector combat state', () => {
         expect((collector as any).combatEvents[0].tick).toBe(12);
     });
 
+    test("tells a poison's hit by its hitmark, and only that", () => {
+        const client = createClient();
+        client.localPlayer.damageCycles = new Int32Array([110, 110, 0, 0]);
+        client.localPlayer.damageValues = new Int32Array([7, 7, 0, 0]);
+        client.localPlayer.damageTypes = new Int32Array([2, 1, 0, 0]);
+        const collector = new BotStateCollector(client);
+        (collector as any).collectCombatEvents(12);
+        const [poison, blow] = (collector as any).combatEvents;
+        expect(poison).toMatchObject({ type: 'damage_taken', damage: 7, poison: true });
+        expect(blow).toMatchObject({ type: 'damage_taken', damage: 7 });
+        expect('poison' in blow).toBe(false);
+    });
+
     test('publishes UI-observed and same-tick duplicate messages on newer revisions', () => {
         const client = createClient();
         client.chatText = ['Hello'];

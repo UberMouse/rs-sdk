@@ -34,7 +34,8 @@ import './lib/live-run/signals';
 import './local/clock/run';
 import type { BotSDK } from '../sdk/index';
 import { runScript } from '../sdk/runner';
-import { pinnedStates } from './core/drivers/live';
+import { pinnedStates, startPoisoned } from './core/drivers/live';
+import { poisonRecorder, poisonRecordPath, wasPoisoned } from './lib/poison-record';
 import { ticksFromBank } from './lib/bank-away';
 import { bankRecordPath, mayBlameBank, recordBank } from './lib/bank-record';
 import { listCatalog } from './lib/catalog';
@@ -140,6 +141,9 @@ async function play(sdk: BotSDK, epilogues: Epilogues): Promise<void> {
 
 const run = await runScript(
     async ({ sdk }) => {
+        const poisonPath = poisonRecordPath(bot);
+        if (wasPoisoned(poisonPath)) startPoisoned(sdk);
+        pinnedStates(sdk).onStateUpdate(poisonRecorder(poisonPath, warn));
         const epilogues = new Epilogues(session, sdk);
         session.startTick = readPinned(sdk)?.tick ?? null;
         const endRun = endsAnywhere(session, epilogues, sdk);
