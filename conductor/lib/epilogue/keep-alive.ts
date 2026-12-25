@@ -50,6 +50,8 @@ export const FLEE_LEG_TICKS = 10;
 export const MAX_FLEE_LEGS = 6;
 /** Ticks one walk leg toward the exit (the nearest bank) may take: its route is planned across floors. */
 const EXIT_LEG_TICKS = 30;
+/** Ticks before the very end at which the teleport is cast, food or no food: the cast, and an eat begun before. */
+const CAST_RESERVE_TICKS = TELEPORT_WAIT_TICKS + EAT_ATTEMPT_TICKS;
 /** Ticks after a cast was broken off in which its law rune may still be seen to go. */
 const RUNE_LAG_TICKS = 3;
 /** Eats that showed no effect before it gives up eating. */
@@ -256,12 +258,12 @@ export class KeepAlive {
     }
 
     /**
-     * Past the budget only while still hit with food to eat: it never gives up with food uneaten. One that got clear
-     * there waits out the hit-recency window, to end `safe`.
+     * Past the budget only while still hit with food to eat, or a teleport to cast once that is gone (`castDue`). One that
+     * got clear there waits out the hit-recency window, to end `safe`.
      */
     endOutOfTime({ s, over, clear, food }: Pass): Next {
         if (over < 0) return 'on';
-        const goesOn = over < this.overtime && (clear ? recentlyHit(s) : food);
+        const goesOn = over < this.overtime && (clear ? recentlyHit(s) : food || this.castDue(s));
         return goesOn ? 'on' : 'timeout';
     }
 
@@ -316,7 +318,8 @@ export class KeepAlive {
             this.legs > 0 &&
             (this.hpMark - p.hp >= Math.ceil(p.maxHp * LOSING_FRACTION) || (lowHp && p.hp < this.hpMark));
         // A bot to be left cannot stand and defend: a logout needs the hits to stop.
-        const mustGo = (lowHp && !food) || stranded || losing || (atHold && (defenceless || this.o.leave));
+        const mustGo =
+            this.castDue(s) || (lowHp && !food) || stranded || losing || (atHold && (defenceless || this.o.leave));
         if (!mustGo) return 'on';
         // The cast broken off may have been taken: no second one before that would show.
         if (s.tick - this.castCutAt < RUNE_LAG_TICKS) {
@@ -518,9 +521,25 @@ export class KeepAlive {
         return this.eats < MAX_EATS && low && !!findFood(s);
     }
 
-    /** A walk leg breaks off for an eat or a change of prayer. */
+    /**
+     * Past the budget, still attacked, and with food no longer what keeps the bot alive: none is left, or only the time of a
+     * cast is. Nothing watches the bot from the end on, so a teleport it can still cast is not left uncast.
+     */
+    private castDue(s: BotWorldState): boolean {
+        const over = s.tick - this.deadline;
+        return (
+            over >= 0 &&
+            over < this.overtime &&
+            inFight(s) &&
+            !this.teleported &&
+            (!findFood(s) || over >= this.overtime - CAST_RESERVE_TICKS) &&
+            escapeSpell(s) !== null
+        );
+    }
+
+    /** A walk leg breaks off for an eat, a change of prayer or the last cast. */
     private legCut(s: BotWorldState): boolean {
-        return this.eatDue(s) || this.protectionDue(s) !== null;
+        return this.eatDue(s) || this.protectionDue(s) !== null || this.castDue(s);
     }
 
     /** The protection to click now, null when none is due. Poison's hits are no attack to pray against. */

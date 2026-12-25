@@ -61,6 +61,21 @@ const landed = (w: World) =>
         .inv('Law rune', 0)
         .player({ at: { x: 3221, z: 3218 }, inCombat: false });
 
+/** Hit every tick at `hp` until it has teleported, every way blocked; the last hit is the one it cast under. */
+const hitUntilAway = (start: World, hp: (i: number) => number) => {
+    const walk = walking(undefined, () => true);
+    return epilogueOf(
+        start.series(400, (w, i) => w.player({ hp: hp(i), lastDamageTick: i })),
+        {
+            react: (a, s) => {
+                if (a.type === 'useInventoryItem') return st => world(st).inv('Shrimps', 0).player({ hp: 35 }).build();
+                if (a.type !== 'clickComponent') return walk(a, s);
+                return st => landed(world(st)).player({ lastDamageTick: s.tick }).build();
+            },
+        },
+    );
+};
+
 /** Under attack, every way blocked; the first `lost` casts do nothing. */
 const castInEvent = async (start: World, lost = 1) => {
     let casts = 0;
@@ -1149,6 +1164,24 @@ describe('epilogue: the run eat line, the way out and giving up', () => {
         });
         expect(epilogue.ticks).toBeGreaterThan(EPILOGUE_TICKS);
         expect(epilogue.ticks).toBeLessThanOrEqual(2 * EPILOGUE_TICKS + EPILOGUE_GRACE_TICKS);
+    });
+
+    describe('still hit past its budget, every way blocked, with the runes of a teleport', () => {
+        test('the last food gone, it teleports', async () => {
+            const { epilogue } = await hitUntilAway(spellBase(38).inv('Shrimps', 1), i =>
+                i < EPILOGUE_TICKS + 10 ? 38 : 15,
+            );
+            expect(epilogue.actions.slice(-2)).toEqual(['ate', 'teleported lumbridge']);
+            expect(epilogue.ended).toBe('safe');
+            expect(epilogue.ticks).toBeLessThan(EPILOGUE_TICKS + 30);
+        });
+
+        test('with food left it teleports before the time is up', async () => {
+            const { epilogue } = await hitUntilAway(spellBase(38).inv('Shrimps', 3), () => 38);
+            expect(epilogue.actions.at(-1)).toBe('teleported lumbridge');
+            expect(epilogue.ended).toBe('safe');
+            expect(epilogue.ticks).toBeGreaterThan(2 * EPILOGUE_TICKS - 20);
+        });
     });
 
     test('a timeout under attack says so', async () => {
