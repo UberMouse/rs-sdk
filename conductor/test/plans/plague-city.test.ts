@@ -4,7 +4,7 @@ import plagueCity, { bravekNear } from '../../plans/plague-city';
 import type { PlanView } from '../../lib/plan';
 import { routeView } from '../../lib/route-view';
 import { world } from '../world';
-import { resumed } from './resumed';
+import { resumed, resumedView } from './resumed';
 
 const EDMOND = "I've spoken to Edmond, he's asked me to help find his daughter Elena.";
 const DIG = "I've spoken to Edmond about getting into West Ardougne.";
@@ -34,7 +34,7 @@ describe('plague-city begun again', () => {
     test.each([
         ['the ground is still hard', GARDEN, { ...kit(), Spade: 1 }, DIG, 'fill'],
         ['water is left over', GARDEN, { ...kit(), Bucket: 3, 'Bucket of water': 1, Spade: 1 }, DIG, 'pour'],
-        ['the ground is soft', GARDEN, { ...kit('Bucket'), Spade: 1 }, SOFT, 'dig'],
+        ['the ground is soft', GARDEN, { ...kit('Bucket'), Spade: 1, Picture: 1 }, SOFT, 'dig'],
         ['the rope is not tied', SEWER, kit('Bucket'), `${SOFT} I've dug a tunnel into the sewers.`, 'rope'],
         ['the rope is tied', SEWER, CURE, "I've tied a rope to the sewer grill but I need help", 'edmond-sewer'],
         ['the grill is off', SEWER, ['Picture', ...CURE], CLEAR, 'pipe'],
@@ -43,7 +43,7 @@ describe('plague-city begun again', () => {
         ['the book went back', WEST, ['Picture'], JETHICK, 'ted'],
         ['Ted has spoken', WEST, [], `${JETHICK} The Rehnisons' daughter Milli may have seen Elena.`, 'milli'],
         ['Milli has spoken', WEST, [], `${MILLI} I need to get access to the Plague House.`, 'house-ask'],
-        ['the note is lost', WEST, CURE, BRAVEK, 'bravek-note'],
+        ['the note is lost', WEST, CURE, BRAVEK, 'cure-milk'],
         ['the note is there', WEST, ['A scruffy note', ...CURE], BRAVEK, 'cure-milk'],
         ['Elena is free', SEWER, ['A small key'], `${BRAVEK} I've freed Elena from the Plague House.`, 'mud-pile'],
     ])('%s', (_name, at, items, journal, next) => {
@@ -61,6 +61,64 @@ describe('plague-city begun again', () => {
     test('once clearance is needed it goes to the Clerk', () => {
         const said = `${MILLI} I need clearance from either the Head Mourner or Bravek to get into the Plague House`;
         expect(pick({ x: 2533, z: 3272 }, CURE, said)).toMatch(/clerk/);
+    });
+});
+
+// Each stopped the quest for good, as nobody asks for or gives the thing where the plan went for it.
+describe('a death took what the quest gives once', () => {
+    const MASK = 'Alrena has given me a Gasmask to protect me from the plague.';
+    const LUMBRIDGE = { x: 3222, z: 3218 };
+    const GIVEN = `${BRAVEK} I've given Bravek the Hangover Cure and he has given me a warrant to enter the plague House.`;
+    const PLAGUE_DOOR = { x: 2533, z: 3274 };
+    const next = (
+        at: { x: number; z: number },
+        held: Record<string, number>,
+        journal: string,
+        { heard = [], ...ran }: { heard?: string[]; failed?: string; last?: string } = {},
+    ) => {
+        const v = resumedView(plagueCity, {
+            quest: 'elena',
+            at,
+            held,
+            worn: ['Gas mask'],
+            journal: `${MASK} ${SOFT} ${journal}`,
+            bank: {},
+            ...ran,
+        });
+        v.state.recentDialogs = heard.map((text, i) => ({ text: [text], tick: i, interfaceId: 1 }));
+        return plagueCity.phases.find(p => !p.when || p.when(v))?.name;
+    };
+    const cure = kit('Bucket', 'Rope');
+
+    test('the Book: Ted shuts his door on the bot, and Jethick gives another for a Picture brought along', () => {
+        expect(next(GARDEN, { ...cure, Spade: 1 }, JETHICK)).toBe('picture');
+        expect(next(GARDEN, { ...cure, Spade: 1, Picture: 1 }, JETHICK)).toBe('dig');
+        const there = { ...cure, Picture: 1 };
+        // it may have gone back before the death
+        expect(next(WEST, there, JETHICK)).toBe('ted');
+        const shut = { heard: ["Go away. We don't want any."] };
+        expect(next(WEST, there, JETHICK, shut)).toBe('jethick');
+        expect(next(WEST, there, JETHICK, { failed: 'ted' })).toBe('jethick');
+        expect(next(WEST, there, JETHICK, { last: 'ted' })).toBe('jethick');
+        expect(next(WEST, there, MILLI, { last: 'ted' })).not.toBe('jethick');
+        expect(next(WEST, { ...there, Book: 1 }, JETHICK, shut)).toBe('rehnisons');
+        const back = { heard: [...shut.heard, "Thanks, I've been missing that."] };
+        expect(next(WEST, there, JETHICK, back)).toBe('ted');
+    });
+
+    test('the note, or the cure mixed by it: the ingredients are got again and mixed without', () => {
+        expect(next(LUMBRIDGE, { Coins: 300, Spade: 1 }, BRAVEK)).toMatch(/^kit-/);
+        expect(next(WEST, cure, BRAVEK)).toBe('cure-milk');
+        expect(next(WEST, { 'Chocolaty milk': 1, 'Snape grass': 1 }, BRAVEK)).toBe('cure-grass');
+        expect(next(WEST, { 'Hangover cure': 1 }, BRAVEK)).toBe('bravek-cure');
+    });
+
+    test('the Warrant: Bravek gives another, with the key left or not', () => {
+        expect(next(GARDEN, { Spade: 1 }, GIVEN)).toBe('dig');
+        expect(next(WEST, {}, GIVEN)).toBe('bravek-warrant');
+        expect(next(PLAGUE_DOOR, { 'A small key': 1 }, GIVEN)).toBe('bravek-warrant');
+        expect(next(PLAGUE_DOOR, { 'A small key': 1, Warrant: 1 }, GIVEN)).toBe('enter-house');
+        expect(next({ x: 2534, z: 3268 }, { 'A small key': 1, Warrant: 1 }, GIVEN)).toBe('stairs-down');
     });
 });
 

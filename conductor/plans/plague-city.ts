@@ -83,16 +83,27 @@ const filled = any(heard(/fill the bucket from the/i), 'Bucket of water', soften
 const pipeOpen = any(heard(/done the job/i), says(/managed to clear the way/));
 const ropeTied = any(heard(/tie the end of the rope/i), says(/tied a rope to the sewer/));
 const shown = any(heard(/timbered building|far north side/i), says(/spoken to Jethick/));
-// The journal reads the same before and after the book goes back; the book itself tells.
-const bookReturned = any(heard(/missing that/i), all(says(/spoken to Jethick/), '!Book'));
+// The journal reads the same before and after the book goes back. Without a Book it went back, or a death took it: then
+// Ted sends the bot away at his door, and Jethick gives another for the Picture.
+const bookGiven = heard(/missing that/i);
+const bookReturned = any(bookGiven, all(says(/spoken to Jethick/), '!Book'));
 const milliTalked = any(heard(/mossy windowless/i), says(/spoken to Milli about/));
 // Milli's line replaces Ted's in the journal.
 const tedTalked = any(heard(/slightly over a week ago/i), says(/daughter Milli may have seen/), milliTalked);
+/** He said so, or the talk came to nothing. */
+const shutOut = all(
+    any(heard(/don't want any/i), did('ted').some, v => v.lastFailed('ted')),
+    not(any(bookGiven, tedTalked)),
+    did('jethick').none,
+);
 // "clearance" holds until Bravek asks for his cure; after a restart in between, the Clerk repeats that he will see the bot.
 const clerkAsked = any(heard(/keep it short|suppose they can come in/i), says(/Bravek might give me/));
 const houseAsked = any(heard(/hopes up/i), says(/need clearance from/), clerkAsked);
 
-const cured = any(heard(/clearest my head/i), says(/given Bravek the Hangover/), 'Warrant', 'A small key');
+/** He gives one note alone. A death takes it, and the cure is mixed without: nothing asks for it (cakes.rs2). */
+const noted = any('A scruffy note', heard(/scribble it down/i), says(/Bravek might give me/));
+const cureDrunk = any(heard(/clearest my head/i), says(/given Bravek the Hangover/));
+const cured = any(cureDrunk, 'Warrant', 'A small key');
 /** What the steps still ahead lack of the kit: other legs bank the pack when they are played before this one or in between. */
 export const kitShort = (v: PlanView, item: string): number => {
     if (freed(v)) return 0;
@@ -232,18 +243,22 @@ export default questSteps(ID, {
                     ),
                     talk('elena', who('Elena', [2541, 9672])),
                 ),
-                op('stairs-down', 'Spooky stairs', 'Walk-Down', [2536, 3267], west),
+                op('stairs-down', 'Spooky stairs', 'Walk-Down', [2536, 3267], insideHouse),
             ),
             // --- the warrant: the plague house door, the barrel key ---
             stage(
-                ['Warrant', '!A small key'],
-                search('barrel', 'Barrel', [2535, 3268], insideHouse, { expect: 'small key' }),
+                'Warrant',
+                search('barrel', 'Barrel', [2535, 3268], ['!A small key', insideHouse], { expect: 'small key' }),
                 open('enter-house', 'Door', [2533, 3274], [west, not(insideHouse)], {
                     on: [2533, 3272],
                     retry: 3,
                     lone: true,
                 }),
             ),
+            // a death took the first one
+            talk('bravek-warrant', BRAVEK, [cureDrunk, '!Warrant', not(freed), west, not(insideHouse)], {
+                ch: ["won't listen"],
+            }),
             talk('bravek-cure', BRAVEK, ['Hangover cure', west], { ch: ["won't listen"] }),
             mix('cure-grass', 'Snape grass', 'Chocolaty milk', 'Hangover cure', ['Chocolaty milk', 'Snape grass'], {
                 bare: true,
@@ -253,12 +268,12 @@ export default questSteps(ID, {
                 'Chocolate dust',
                 'Bucket of milk',
                 'Chocolaty milk',
-                ['A scruffy note', 'Chocolate dust', 'Bucket of milk'],
+                [noted, 'Chocolate dust', 'Bucket of milk'],
                 {
                     bare: true,
                 },
             ),
-            talk('bravek-note', BRAVEK, [clerkAsked, '!A scruffy note', '!Hangover cure', '!Warrant', west], {
+            talk('bravek-note', BRAVEK, [clerkAsked, not(noted), '!Hangover cure', '!Warrant', west], {
                 ch: ['really important', 'what is in the cure'],
             }),
             // Bravek answers the Clerk only if he is within 7 tiles of the player as the last page passes
@@ -286,13 +301,13 @@ export default questSteps(ID, {
                 lone: true,
             }),
             talk('milli', who('Milli Rehnison', [2531, 3330, 2, 1]), [tedTalked, not(milliTalked)]),
-            talk('ted', who('Ted Rehnison', [2531, 3331, 2]), [bookReturned, not(tedTalked), west]),
+            talk('ted', who('Ted Rehnison', [2531, 3331, 2]), [bookReturned, not(tedTalked), not(shutOut), west]),
             op('rehnisons', 'Door', 'Open', [2531, 3326], ['Book', west], {
                 on: [2531, 3328],
                 expect: 'missing that',
                 lone: true,
             }),
-            talk('jethick', who('Jethick', [2540, 3305, 2]), ['Picture', '!Book', not(shown), west], {
+            talk('jethick', who('Jethick', [2540, 3305, 2]), ['Picture', '!Book', any(not(shown), shutOut), west], {
                 ch: ['looking for a woman'],
             }),
             // --- the pipe to West Ardougne (gas mask worn) ---
@@ -312,6 +327,14 @@ export default questSteps(ID, {
             // --- the garden: buckets, then the spade ---
             stage(
                 east,
+                // Jethick asks for it, and no way leads back here from behind the wall
+                get(
+                    'picture',
+                    [2575, 3333, 6],
+                    [{ item: 'Picture', count: 1 }],
+                    [softened, hasMask, '!Picture', '!Book', not(any(bookGiven, tedTalked))],
+                    { retry: 2 },
+                ),
                 use(
                     'dig',
                     'Spade',
