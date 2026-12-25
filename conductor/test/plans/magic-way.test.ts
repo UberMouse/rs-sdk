@@ -97,6 +97,14 @@ describe('rune-coins', () => {
         expect(coinsNext(20_000, { bank: {} })).toBe('bank-coins');
         expect(coinsNext(20_000, { bank: { Coins: 200_000 } })).not.toBe('bank-coins');
     });
+    test('a death with all the coins banked: pocket money and the ships first', () => {
+        const bank = { Coins: 200_000 };
+        const lumbridge = (coins: number) => coinsAt(at({ x: 3222, z: 3218, level: 0 }, { Coins: coins }), { bank });
+        expect(next(runeCoins, lumbridge(0))).toBe('men');
+        expect(runeCoins.until!(lumbridge(0))).toBe(false);
+        expect(next(runeCoins, lumbridge(70))).toBe('sail-musa');
+        expect(runeCoins.until!(coinsAt(at(MARKET), { bank }))).toBe(true);
+    });
     test('begun again in the store with coins enough it is over, with too few it goes on', () => {
         expect([coinsOver(140_000), coinsOver(9_000)]).toEqual([true, false]);
     });
