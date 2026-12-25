@@ -55,8 +55,17 @@ const visited = (v: PlanView) => v.runs('buy') > 0;
 interface VisitOptions {
     /** Coins left alone beside what the later legs state as theirs (`PlanView.purse`): of a leg that would go on with fewer. */
     keep?: (v: PlanView) => number;
-    /** Bought last, with the coins no later leg may take: `count` more of `item` are of use. Nothing outside a route. */
-    more?: { item: string; count: (v: PlanView) => number };
+    /** Bought last: `count` more of `item` are of use. Nothing outside a route. */
+    more?: {
+        item: string;
+        count: (v: PlanView) => number;
+        /** With the coins the legs up to the next that earns do not state, not only those no later leg may take. */
+        early?: true;
+        /** Left alone beside those, when buying these: coins the leg itself still needs for what this visit did not get. */
+        keep?: (v: PlanView) => number;
+        /** What was bought is banked: no leg that follows at once uses it, and a death would lose the stack. */
+        stow?: true;
+    };
     /** What stays in the pack besides the Coins and the runes bought: the next leg's kit. */
     stays?: readonly Exclude<ItemSpec, RegExp>[];
 }
@@ -67,10 +76,11 @@ const MORE = 'buy-more';
 /** Fewer than this are not worth opening the store again for. */
 const LEAST_MORE = 3;
 /** How many of `more` the coins that nobody else needs pay for, at the shelf as the visit's own purchase left it. */
-function moreToBuy(v: PlanView, more: NonNullable<VisitOptions['more']>): number {
+function moreToBuy(v: PlanView, more: NonNullable<VisitOptions['more']>, kept: number): number {
     const shelf = v.shelf(TITLE, more.item)?.count ?? 0;
     if (v.purse.others === undefined || shelf === 0) return 0;
-    const coins = Math.min(v.coins, owned(v, 'Coins') - Math.max(v.purse.others, v.purse.keep));
+    const left = (more.early ? kept : Math.max(v.purse.others, v.purse.keep)) + (more.keep?.(v) ?? 0);
+    const coins = Math.min(v.coins, owned(v, 'Coins') - left);
     let n = 0;
     let over = Math.min(shelf, Math.max(0, more.count(v))) + 1;
     while (over - n > 1) {
@@ -89,15 +99,19 @@ export function guildRunes(name: string, description: string, wants: Runes, o: V
     /** Coins the pack holds of what later legs need. */
     const keptHeld = (v: PlanView) => v.coins - spendable(v, kept(v));
     /** The visit's own runes come first. A purchase just made is not counted as a run yet when `until` is asked. */
-    const bought = (v: PlanView) => runesMet(v, wants) || visited(v);
+    // A restart between the buy and the stow counts no buy: with the coins spent there is nothing left to buy with, once
+    // bank-coins has banked what the pack held.
+    const spent = (v: PlanView) => !!o.more?.stow && v.runs('bank-coins') > 0 && v.coins === 0 && !coinsBanked(v);
+    const bought = (v: PlanView) => runesMet(v, wants) || visited(v) || spent(v);
     const moreDue = (v: PlanView) =>
-        o.more !== undefined && inStore(v) && bought(v) && v.runs(MORE) === 0 && moreToBuy(v, o.more) > 0;
+        o.more !== undefined && inStore(v) && bought(v) && v.runs(MORE) === 0 && moreToBuy(v, o.more, kept(v)) > 0;
+    const toStow = (v: PlanView) => (o.more?.stow ? v.inv(o.more.item) : 0);
     return definePlan({
         name,
         description,
         requires: { 'Magic 66+ (the Guild door)': v => v.level('Magic') >= 66 },
-        progress: v => `${v.coins}|${Object.keys(wants).map(r => owned(v, r))}`,
-        until: v => known(v) && bought(v) && !moreDue(v),
+        progress: v => `${v.coins}|${Object.keys(wants).map(r => owned(v, r))}${o.more?.stow ? `|${toStow(v)}` : ''}`,
+        until: v => known(v) && bought(v) && !moreDue(v) && toStow(v) === 0,
         phases: [
             ...(o.more
                 ? [
@@ -105,10 +119,20 @@ export function guildRunes(name: string, description: string, wants: Runes, o: V
                           shop,
                           (v: PlanView) => ({
                               npc: 'Magic Store owner',
-                              buy: buyEntries(o.more!.item, moreToBuy(v, o.more!)),
+                              buy: buyEntries(o.more!.item, moreToBuy(v, o.more!, kept(v))),
                               patience: 0,
                           }),
                           { name: MORE, when: moreDue, onFail: 'continue' },
+                      ),
+                  ]
+                : []),
+            // before bank-coins, which would else take it along with whatever else it banks
+            ...(o.more?.stow
+                ? [
+                      phase(
+                          bank,
+                          { area: yanilleBank, depositAllExcept: ['Coins', ...Object.keys(wants), ...(o.stays ?? [])] },
+                          { name: 'stow', when: v => bought(v) && !moreDue(v) && toStow(v) > 0 },
                       ),
                   ]
                 : []),
