@@ -16,7 +16,7 @@ import { reportOf } from '../lib/leg-report-logs';
 import { methodRateOf } from '../lib/method-rate';
 import type { PlanDef } from '../lib/plan';
 import type { LegSpec, RouteDef } from '../lib/route';
-import { slayerSpecOf } from '../lib/slayer/coverage';
+import { SLAYER_SPOTS } from '../lib/slayer/spots';
 import { PLAN_LOG } from '../lib/run-logs';
 import { fail, parseCli } from '../lib/util';
 import { filledFrom, playedIn, withRuns } from './lib/leg-pace';
@@ -45,7 +45,7 @@ if (values.report) {
         const def = spec.plan
             ? ((await import(`../plans/${spec.plan}.ts`)) as { default: PlanDef }).default
             : undefined;
-        for (const s of (def && slayerSpecOf(def.phases))?.spots ?? []) kinds.add(s.key);
+        if (def?.name === 'slayer-chaeldar') for (const s of SLAYER_SPOTS) kinds.add(s.key);
         legs.push({ name, measuredMethod: methodRateOf(def?.method, def?.rateSkill) !== undefined });
     };
     for (const leg of route.legs) {

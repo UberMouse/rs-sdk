@@ -1,4 +1,4 @@
-// The Slayer plans (plans/slayer-*.ts, lib/slayer-plan.ts): which phase each state picks and with which computed params, the
+// The Slayer plan (plans/slayer-chaeldar.ts, lib/slayer/): which phase each state picks and with which computed params, the
 // lost-fight, reroll and gear rules, and the spot tables against the content's own task lists (skill_slayer/configs) so a rename
 // in a revision shows here.
 import type { CastRule } from '../../actions/context';
@@ -39,6 +39,7 @@ import {
     SLAYER_ALERTS,
     SLAYER_SUPPLIES,
     slayerRules,
+    TASK_REQUIREMENT,
     tripNeeds,
 } from '../../lib/slayer/rules';
 import { TELEPORT_RUNES } from '../../lib/slayer/runes';
@@ -60,26 +61,21 @@ import { inArea } from '../../lib/area';
 import { RUNECRAFT_LOOT, SLAYER_LOOT, slayerLoot, type SlayerSpot } from '../../lib/slayer/spots';
 import {
     BAG_OF_SALT,
-    BRIMHAVEN_SPOTS,
     CHAELDAR_SPOTS,
     EARMUFFS,
     FREMENNIK_SPOTS,
-    KALPHITE_SPOTS,
     KARAMJA,
-    KARAMJA_SPOTS,
     LEAF_BLADED_SPEAR,
     MIRROR_SHIELD,
     NOSE_PEG,
     SPECTER_SPOTS,
-    taskRequirement,
     TOWER_SPOTS,
-    TOWER_TOP_SPOTS,
     TURAEL_KINDS,
     TURAEL_SPOTS,
-    UNFIGHTABLE_KINDS,
-    VANNAKA_SPOTS,
+    SLAYER_SPOTS,
+    TAVERLEY_SPOTS,
     WEREWOLF_SPOTS,
-} from '../../lib/slayer-plan';
+} from '../../lib/slayer/spots';
 import { defineTask, type EndedRun, type TaskResult } from '../../lib/task';
 import type { BotAction, BotWorldState, CombatEvent } from '../../../sdk/types';
 import waitTask from '../../tasks/wait';
@@ -90,9 +86,7 @@ import { bankReact, consume, type React, shopReact, walking } from '../react';
 import type { Effect } from '../../core/drivers/timeline';
 import { world } from '../world';
 import { SKILLS } from '../leg-walk';
-import vannaka, { spec as vannakaSpec } from '../../plans/slayer-vannaka';
-import turael, { spec as turaelSpec } from '../../plans/slayer-turael';
-import chaeldar, { spec as chaeldarSpec } from '../../plans/slayer-chaeldar';
+import chaeldar from '../../plans/slayer-chaeldar';
 import { withIntents } from '../stock';
 
 const FISH = ['Lobster', 'Swordfish', 'Salmon', 'Trout'];
@@ -357,21 +351,7 @@ const failure = (endedBy?: string) => ({ status: 'failed', reason: 'x', ...(ende
 const result = (code?: string, xp = 0) =>
     ({ status: 'failed', reason: 'x', xpGained: { Slayer: xp }, ...(code && { code }) }) as unknown as TaskResult;
 
-const ALL_SPOTS = [
-    ...VANNAKA_SPOTS,
-    ...CHAELDAR_SPOTS,
-    ...TURAEL_SPOTS,
-    ...TOWER_SPOTS,
-    ...TOWER_TOP_SPOTS,
-    ...WEREWOLF_SPOTS,
-    ...SPECTER_SPOTS,
-    ...FREMENNIK_SPOTS,
-    ...KALPHITE_SPOTS,
-    ...KARAMJA_SPOTS,
-    ...BRIMHAVEN_SPOTS,
-];
-const spotsOf = (plan: PlanDef) =>
-    (plan === chaeldar ? chaeldarSpec : plan === turael ? turaelSpec : vannakaSpec).spots;
+const ALL_SPOTS = SLAYER_SPOTS;
 const spotOfKey = (k: string) => ALL_SPOTS.find(sp => sp.key === k && !sp.shoot && !sp.shield)!;
 const spotOfKind = (k: string) => ALL_SPOTS.find(sp => sp.kind === k) ?? spotOfKey(k);
 /** The spot shot at over a fence. */
@@ -380,8 +360,10 @@ const ZOO = ALL_SPOTS.find(sp => sp.key === 'monkeys' && sp.shoot)!;
 const TOWER = { at: [3422, 3564] as [number, number], level: 1, pip: true };
 
 const GOBLINS = { task: 'Goblins', at: [3000, 3208] as [number, number], combat: 120 };
+/** A kind whose Big bones are buried, with the bot at its spot on the Slayer Tower's first floor. */
+const BLOODVELD_THERE: Opts = { task: 'Bloodveld', combat: 126, slayer: 60, pip: true, at: [3420, 3560], level: 1 };
 
-const skill = (levels: Opts['levels']) => paramsOf(vannaka, view({ task: 'Hill Giants', levels })).skill;
+const skill = (levels: Opts['levels']) => paramsOf(chaeldar, view({ ...GOBLINS, levels })).skill;
 const flick = (key: string, o: Opts) => paramsOf(chaeldar, view({ ...o, task: key, combat: 126, pip: true }));
 const veldFlick = (prayer: Opts['prayer']) => flick('Bloodveld', { ...TOWER, prayer });
 /** The phase chosen, and whether the flee waits for no fight. */
@@ -495,7 +477,7 @@ describe('a task other players hold', () => {
         expect(until(view({ ...slow, crowd: { 'Abyssal demon': 0 }, slayerXp: 68 * 1500 }))).toBe(true);
     });
 
-    test('no reroll again once one failed, and none for a task of Turael or a plan that never rerolls', () => {
+    test('no reroll again once one failed, and none for a task of Turael', () => {
         const until = phaseOf(chaeldar, 'fight').until!;
         const crowd = { 'Abyssal demon': 0, Goblin: 0, Nechryael: 0 };
         const missed = { 'reroll-missed:abyssal demons': 1, 'reroll-missed:abyssal demons@3': 1 };
@@ -562,7 +544,7 @@ describe('a task other players hold', () => {
     });
 
     test('another spot of the same task comes first; with both held, the first again and a reroll', () => {
-        const spots = chaeldarSpec.spots.filter(s => s.key === 'blue dragons');
+        const spots = SLAYER_SPOTS.filter(s => s.key === 'blue dragons');
         const [adult, baby] = [spots.find(s => s.shield)!, spots.find(s => !s.shield)!];
         const o = { task: 'Blue dragons', combat: 126, worn: ['Dragonfire shield'], prayer: { points: 70, level: 80 } };
         expect(bestSpot(spots, view(o))).toBe(adult);
@@ -571,7 +553,7 @@ describe('a task other players hold', () => {
     });
 
     test('the Hellhounds have a second room, taken only once the first is held, and no reroll before it was tried', () => {
-        const spots = chaeldarSpec.spots.filter(s => s.key === 'hellhounds');
+        const spots = SLAYER_SPOTS.filter(s => s.key === 'hellhounds');
         const [north, south] = [spots[0]!, spots[1]!];
         const o = { task: 'Hellhounds', combat: 126, key: true, prayer: { points: 80, level: 89 } };
         const at = (s: typeof north) => ({ at: [s.area.x, s.area.z] as [number, number] });
@@ -601,7 +583,7 @@ describe('a task other players hold', () => {
     });
 
     test('from the held room the bot goes to the other: the public run ended there, no phase left to run (2026-12-23)', () => {
-        const [north, south] = chaeldarSpec.spots.filter(s => s.key === 'hellhounds');
+        const [north, south] = SLAYER_SPOTS.filter(s => s.key === 'hellhounds');
         const o = {
             task: 'Hellhounds',
             combat: 126,
@@ -629,7 +611,7 @@ describe('a task other players hold', () => {
     });
 
     test('from the tiles between the two Hellhound rooms it walks on, with no hound to be seen', async () => {
-        const [north, south] = chaeldarSpec.spots.filter(s => s.key === 'hellhounds').map(s => s.area);
+        const [north, south] = SLAYER_SPOTS.filter(s => s.key === 'hellhounds').map(s => s.area);
         // floor of the one way between them: still in the north room, 11 and 12 tiles from the middle of the south one
         for (const at of [
             [2871, 9835],
@@ -661,7 +643,7 @@ describe('a task other players hold', () => {
     });
 
     test('every kind with two spots: from each of them, held, the bot is taken on to the other', () => {
-        const spots = chaeldarSpec.spots.filter((s, _, all) => all.some(t => t !== s && t.key === s.key));
+        const spots = SLAYER_SPOTS.filter((s, _, all) => all.some(t => t !== s && t.key === s.key));
         expect([...new Set(spots.map(s => s.key))].sort()).toEqual(TWO_SPOT_KINDS);
         for (const s of spots) {
             const o: Opts = {
@@ -679,15 +661,15 @@ describe('a task other players hold', () => {
                 at: [s.area.x, s.area.z],
             };
             const v = view({ ...o, crowd: { [`${s.target}@${s.area.x}`]: 0 } });
-            expect(bestSpot(chaeldarSpec.spots, view(o))!.key, s.key).toBe(s.key);
-            expect(bestSpot(chaeldarSpec.spots, v)!.area, s.key).not.toBe(s.area);
+            expect(bestSpot(SLAYER_SPOTS, view(o))!.key, s.key).toBe(s.key);
+            expect(bestSpot(SLAYER_SPOTS, v)!.area, s.key).not.toBe(s.area);
             const p = pickPhase(chaeldar, v);
             expect(p?.name, `${s.key} from ${s.area.x},${s.area.z}`).toMatch(WAY_TO_NEXT);
         }
     });
 
     test('both rooms held and the reroll missed: fought in the first one, not walked to and fro', () => {
-        const [north, south] = chaeldarSpec.spots.filter(s => s.key === 'hellhounds').map(s => s.area);
+        const [north, south] = SLAYER_SPOTS.filter(s => s.key === 'hellhounds').map(s => s.area);
         const at = (area: { x: number; z: number }) =>
             view({
                 task: 'Hellhounds',
@@ -706,8 +688,8 @@ describe('a task other players hold', () => {
     });
 
     test('whatever ends a fight at a spot, some phase goes on from there', () => {
-        for (const plan of [chaeldar, turael]) {
-            const { spots } = plan === chaeldar ? chaeldarSpec : turaelSpec;
+        {
+            const spots = SLAYER_SPOTS;
             for (const s of spots) {
                 const held = { [`${s.target}@${s.area.x}`]: 0 };
                 const slow = { ran: { fight: 1 }, slayerXp: 100, made: { ticks: 1500 } };
@@ -737,20 +719,20 @@ describe('a task other players hold', () => {
                             level: s.area.level ?? 0,
                             ...over,
                         });
-                        const at = `${plan.name}: ${s.key} (${s.target}) ${why}, ${fish} fish`;
-                        const unmet = Object.entries(plan.requires ?? {}).filter(([, holds]) => !holds(v));
-                        if (unmet.length === 0) expect(chosen(plan, v), at).toBeDefined();
+                        const at = `${s.key} (${s.target}) ${why}, ${fish} fish`;
+                        const unmet = Object.entries(chaeldar.requires ?? {}).filter(([, holds]) => !holds(v));
+                        if (unmet.length === 0) expect(chosen(chaeldar, v), at).toBeDefined();
                     }
             }
         }
     });
 
     describe('played: two Hellhound rooms that others hold', () => {
-        const [north, south] = chaeldarSpec.spots.filter(s => s.key === 'hellhounds').map(s => s.area);
+        const [north, south] = SLAYER_SPOTS.filter(s => s.key === 'hellhounds').map(s => s.area);
         const NOW = Date.now();
         /** Each room holds a hound: `held` by another player, else free. The bot starts in the north one, taken before; `worked`: in this task. */
         const inTurn = async (southHeld: boolean, worked: boolean) => {
-            const key = paceOf(chaeldarSpec.spots.find(s => s.area === north)!).key;
+            const key = paceOf(SLAYER_SPOTS.find(s => s.area === north)!).key;
             const taken = { why: 'taken' as const, measured: 0, planned: 15.7, ticks: 100, others: 1, at: NOW };
             const record: PaceRecord = {
                 spots: worked ? { [key]: { slices: [], quiet: { ticks: 0, taken: 0 }, most: 1 } } : {},
@@ -831,11 +813,11 @@ describe('a task other players hold', () => {
 
     describe('the players counted at a spot before the walk (world feed)', () => {
         const hounds = { task: 'Hellhounds', combat: 126, key: true, kills: 60, prayer: { points: 80, level: 89 } };
-        const rooms = chaeldarSpec.spots.filter(s => s.key === 'hellhounds').map(s => s.area);
+        const rooms = SLAYER_SPOTS.filter(s => s.key === 'hellhounds').map(s => s.area);
         const [north, south] = [rooms[0]!, rooms[1]!];
         const pick = (o: Opts) => chosen(chaeldar, view({ ...hounds, ...OUT, ...o }));
         const feed = (n: number, s: number) => ({ feed: { [north.x]: n, [south.x]: s } });
-        const roomOf = (o: Opts) => bestSpot(chaeldarSpec.spots, view({ ...hounds, ...OUT, ...o }))!.area.x;
+        const roomOf = (o: Opts) => bestSpot(SLAYER_SPOTS, view({ ...hounds, ...OUT, ...o }))!.area.x;
 
         test('no feed, an empty spot and a few players there leave every choice as it is', () => {
             const without = pick({})!;
@@ -861,7 +843,7 @@ describe('a task other players hold', () => {
 
         test('Basilisks with their herbs are fought among six others, as alone, and swapped among more', () => {
             const o = { ...hounds, task: 'Basilisks', kills: 69, bankItems: { 'Mirror shield': 1 }, ...OUT };
-            const x = chaeldarSpec.spots.find(s => s.key === 'basilisks')!.area.x;
+            const x = SLAYER_SPOTS.find(s => s.key === 'basilisks')!.area.x;
             const among = (players: number) => chosen(chaeldar, view({ ...o, feed: { [x]: players } }));
             const alone = chosen(chaeldar, view(o));
             expect(alone).not.toBe('reroll');
@@ -870,7 +852,7 @@ describe('a task other players hold', () => {
         });
 
         test('a player or two at the adult dragons do not send the bot to the babies', () => {
-            const spots = chaeldarSpec.spots.filter(s => s.key === 'blue dragons');
+            const spots = SLAYER_SPOTS.filter(s => s.key === 'blue dragons');
             const o = { task: 'Blue dragons', combat: 126, worn: ['Dragonfire shield'], kills: 60 };
             const [adult, baby] = [spots.find(s => s.shield)!, spots.find(s => !s.shield)!];
             const counted = { [adult.area.x]: 2, [baby.area.x]: 0 };
@@ -902,7 +884,7 @@ describe('a task other players hold', () => {
                 expect(parkedAt([3094, 3491]), `${task.task} outside`).toContain('by the world feed');
                 expect(parkedAt(inside), `${task.task} at ${inside.join()}`).toBeUndefined();
                 // Nor for a crowd met there in an earlier task, whether the count has risen since or gone stale.
-                const target = chaeldarSpec.spots.find(s => s.area.x === x)!.target;
+                const target = SLAYER_SPOTS.find(s => s.area.x === x)!.target;
                 for (const counted of [{ [x]: 60, [south.x]: 60 }, undefined]) {
                     const met = { ...o, feed: counted, crowd: { [target]: 0 } };
                     expect(chosen(chaeldar, view({ ...met, at: [3094, 3491] })), `${task.task} met`).toBe('reroll');
@@ -976,7 +958,7 @@ describe('a task other players hold', () => {
     });
 
     test('each Hellhound spawn is in one room only', () => {
-        const [north, south] = chaeldarSpec.spots.filter(s => s.key === 'hellhounds').map(s => s.area);
+        const [north, south] = SLAYER_SPOTS.filter(s => s.key === 'hellhounds').map(s => s.area);
         const map = readFileSync(join(REPO_ROOT, 'server/content/maps/m44_153.jm2'), 'utf8');
         const id = /^(\d+)=hellhound$/m.exec(readFileSync(join(REPO_ROOT, 'server/content/pack/npc.pack'), 'utf8'))![1];
         const spawns = [...map.matchAll(new RegExp(`^0 (\\d+) (\\d+): ${id}$`, 'gm'))].map(m => ({
@@ -990,7 +972,7 @@ describe('a task other players hold', () => {
     });
 
     test('a slow spot is left for another only when the kills left cost more there than the way', () => {
-        const [zoo, karamja] = turaelSpec.spots.filter(s => s.key === 'monkeys');
+        const [zoo, karamja] = SLAYER_SPOTS.filter(s => s.key === 'monkeys');
         const crowd = { [`Monkey@${zoo!.area.x}`]: 1.5 };
         const o = { task: 'Monkeys', combat: 126, at: [zoo!.area.x, zoo!.area.z] as [number, number], crowd };
         const best = (kills: number, more: Partial<Opts> = {}) =>
@@ -1006,7 +988,7 @@ describe('a task other players hold', () => {
         const kinds = new Map<string, number>();
         for (const s of ALL_SPOTS) kinds.set(s.key, (kinds.get(s.key) ?? 0) + 1);
         const wanted = ALL_SPOTS.filter(
-            s => !TURAEL_KINDS.includes(s.key) || spotsOf(turael).filter(t => t.key === s.key).length > 1,
+            s => !TURAEL_KINDS.includes(s.key) || SLAYER_SPOTS.filter(t => t.key === s.key).length > 1,
         );
         for (const s of wanted) expect(killXp(s.kind ?? s.key), s.key).toBeGreaterThan(0);
         // one kill to go is never worth a reroll
@@ -1033,32 +1015,26 @@ describe('a task other players hold', () => {
     test('every spot has a key of its own and a pace', () => {
         const paces = [...new Set(ALL_SPOTS)].map(paceOf);
         for (const p of paces) expect(plannedRate(p), p.key).toBeGreaterThan(0);
-        for (const plan of [vannaka, turael, chaeldar]) {
-            const keys = spotsOf(plan).map(s => paceOf(s).key);
-            expect(new Set(keys).size, plan.name).toBe(keys.length);
-        }
+        const keys = SLAYER_SPOTS.map(s => paceOf(s).key);
+        expect(new Set(keys).size).toBe(keys.length);
     });
 });
 
-describe('the plans are a few phases, not one per monster', () => {
-    test('every plan has at most 54 phases, each with its own name', () => {
-        for (const p of [vannaka, turael, chaeldar]) {
-            expect(p.phases.length, p.name).toBeLessThanOrEqual(54);
-            expect(new Set(p.phases.map(x => x.name)).size).toBe(p.phases.length);
-        }
-    });
+test('the plan is a few phases, not one per monster: at most 54, each with its own name', () => {
+    expect(chaeldar.phases.length).toBeLessThanOrEqual(54);
+    expect(new Set(chaeldar.phases.map(x => x.name)).size).toBe(chaeldar.phases.length);
 });
 
 describe('choosing the phase', () => {
     test('a task not known is read from the gem, then asked of the master, with the gem bought first when there is none', () => {
-        expect(chosen(vannaka, view({}))).toBe('slayer-check');
-        expect(chosen(vannaka, view({ task: undefined, ran: { 'slayer-check': 1 } }))).not.toBe('slayer-check');
+        expect(chosen(chaeldar, view({}))).toBe('slayer-check');
+        expect(chosen(chaeldar, view({ task: undefined, ran: { 'slayer-check': 1 } }))).not.toBe('slayer-check');
         // A read cut short (a hit closes the gem's dialog) is asked again.
         const cut = view({ ran: { 'slayer-check': 1 }, last: { phase: 'slayer-check', status: 'failed' } });
-        expect(chosen(vannaka, cut)).toBe('slayer-check');
-        expect(chosen(vannaka, view({ task: null }))).toBe('slayer-assign');
-        expect(chosen(vannaka, view({ gem: false, coins: 100 }))).toBe('slayer-gem');
-        expect(chosen(vannaka, view({ gem: false, coins: 0, bankCoins: 500 }))).toBe('gem-coins');
+        expect(chosen(chaeldar, cut)).toBe('slayer-check');
+        expect(chosen(chaeldar, view({ task: null }))).toBe('slayer-assign');
+        expect(chosen(chaeldar, view({ gem: false, coins: 100 }))).toBe('slayer-gem');
+        expect(chosen(chaeldar, view({ gem: false, coins: 0, bankCoins: 500 }))).toBe('gem-coins');
     });
 
     test('a banked gem is fetched before one is bought, and a last coin buys one', () => {
@@ -1092,18 +1068,17 @@ describe('choosing the phase', () => {
         });
         const away = seeing(world());
         const beside = seeing(world().loc('Bank booth', 3100, 3490, { options: ['Bank'] }));
-        expect(paramsOf(vannaka, away)).toMatchObject({ mode: 'check', bankBeside: false });
-        expect(paramsOf(vannaka, beside)).toMatchObject({ mode: 'check', bankBeside: true });
+        expect(paramsOf(chaeldar, away)).toMatchObject({ mode: 'check', bankBeside: false });
+        expect(paramsOf(chaeldar, beside)).toMatchObject({ mode: 'check', bankBeside: true });
     });
 
     test('a task with a spot is fought with the params its spot and the view give', () => {
-        const p = paramsOf(vannaka, view({ task: 'Hill Giants', levels: { Attack: 99 } }));
-        expect(chosen(vannaka, view({ task: 'Hill Giants' }))).toBe('fight');
+        const p = paramsOf(chaeldar, view({ ...GOBLINS, levels: { Attack: 99 } }));
+        expect(chosen(chaeldar, view(GOBLINS))).toBe('fight');
         expect(p).toMatchObject({
-            target: 'Hill giant',
+            target: 'Goblin',
             skill: 'Strength',
-            area: spotOfKey('hill giants').area,
-            buryBones: true,
+            area: spotOfKey('goblins').area,
             stopOnTaskComplete: true,
         });
         expect(p).not.toHaveProperty('flick');
@@ -1114,10 +1089,10 @@ describe('choosing the phase', () => {
             [98, true],
             [99, false],
         ] as const) {
-            const v = view({ task: 'Hill Giants', prayer: { points: 40, level } });
-            expect(paramsOf(vannaka, v).buryBones).toBe(buries);
+            const v = view({ ...BLOODVELD_THERE, prayer: { points: 40, level } });
+            expect(paramsOf(chaeldar, v).buryBones).toBe(buries);
             // Plain Bones cost more ticks than their Prayer XP saves.
-            expect(paramsOf(vannaka, v)).toMatchObject({
+            expect(paramsOf(chaeldar, v)).toMatchObject({
                 bones: ['Big bones', 'Babydragon bones', 'Dragon bones'],
                 boneSlot: true,
             });
@@ -1181,8 +1156,7 @@ describe('choosing the phase', () => {
             loot: SLAYER_LOOT.basilisks,
         });
         expect(SLAYER_LOOT.basilisks).toEqual(['Herb', 'Coins', 'Nature rune', 'Law rune', 'Water rune']);
-        expect(paramsOf(vannaka, view({ task: 'Hill Giants' }))).toMatchObject({ loot: SLAYER_LOOT['hill giants'] });
-        expect(paramsOf(turael, view(GOBLINS))).toMatchObject({
+        expect(paramsOf(chaeldar, view(GOBLINS))).toMatchObject({
             loot: [],
             lootNear: ['Nature talisman', ...RUNECRAFT_LOOT],
         });
@@ -1208,27 +1182,22 @@ describe('choosing the phase', () => {
     });
 
     test('every kind Turael hands out has a spot the Chaeldar plan fights: a reroll can never land on one it would be stuck with', () => {
-        const spotKeys = new Set(spotsOf(chaeldar).map(s => s.key));
-        for (const kind of TURAEL_KINDS) expect(spotKeys.has(kind) || kind in UNFIGHTABLE_KINDS, kind).toBe(true);
+        const spotKeys = new Set(SLAYER_SPOTS.map(s => s.key));
+        for (const kind of TURAEL_KINDS) expect(spotKeys.has(kind), kind).toBe(true);
         // Dogs, which only a few plain monsters count: fought in East Ardougne.
         expect(spotOfKey('dogs').target).toBe('Guard dog');
     });
 
-    test('Monkeys has a spot on Karamja (the boat from Port Sarim, then the road by the volcano): nothing is left unfightable', () => {
-        expect(UNFIGHTABLE_KINDS).toEqual({});
+    test('Monkeys has a spot on Karamja (the boat from Port Sarim, then the road by the volcano)', () => {
         expect(spotOfKey('monkeys')).toMatchObject({ target: 'Monkey', isle: KARAMJA });
-        for (const plan of [turael, chaeldar]) {
-            const spec = plan === turael ? turaelSpec : chaeldarSpec;
-            const label = taskRequirement(spec);
-            expect(label).not.toContain('never');
-            expect(plan.requires![label]!(view({ task: 'Monkeys', combat: 120 }))).toBe(true);
-        }
+        expect(chaeldar.requires![TASK_REQUIREMENT]!(view({ task: 'Monkeys', combat: 120 }))).toBe(true);
     });
 
-    test('a Turael task stuck with no way to fight it fails the plan instead of looping', () => {
-        // A plan that cannot reroll, given a task it has no spot for.
-        const v = view({ task: 'Bronze Dragons', combat: 120 });
-        expect(turael.requires![taskRequirement(turaelSpec)]!(v)).toBe(false);
+    test('an account Chaeldar takes no task from is told what it lacks, before any phase', () => {
+        expect(endsOn(chaeldar, view({ combat: 69 }))).toEqual(['combat level 70+']);
+        const noCity = { ...view({ combat: 70 }), questDone: () => false } as PlanView;
+        expect(endsOn(chaeldar, noCity)).toEqual(['Lost City done']);
+        expect(endsOn(chaeldar, view({ combat: 70 }))).toEqual([]);
     });
 });
 
@@ -1245,12 +1214,12 @@ const kebabDemons = (hp: number, fish: number, o: Opts = {}) =>
         ...o,
     });
 /** The log line of a reroll made for a crowd. */
-const crowdNote = (o: Opts) => slayerRules(chaeldarSpec).crowdNoteOf(view(o));
-const kebabReady = (key: string, v: PlanView) => slayerRules(chaeldarSpec).ready(spotOfKey(key), v);
+const crowdNote = (o: Opts) => slayerRules().crowdNoteOf(view(o));
+const kebabReady = (key: string, v: PlanView) => slayerRules().ready(spotOfKey(key), v);
 
 /** The food healing at a bank leaves ten of. */
 const tripFoods = (v: PlanView) =>
-    tripNeeds(chaeldarSpec)(v)
+    tripNeeds(v)
         .filter(n => n.count! >= 10)
         .map(n => n.item);
 
@@ -1314,7 +1283,7 @@ describe('kebabs as the only food', () => {
     });
 
     test('a Turael kind, which cannot be rerolled, takes kebabs whatever it hits', () => {
-        expect(slayerRules(turaelSpec).ready(spotOfKey('scorpions'), kebabDemons(10, 0))).toBe(true);
+        expect(slayerRules().ready(spotOfKey('scorpions'), kebabDemons(10, 0))).toBe(true);
     });
 });
 
@@ -1641,13 +1610,13 @@ describe('gear: bought once at the master, worn by the fight, put back after', (
     const AT_BANSHEES = { at: [3436, 3552] as [number, number] };
     test('a missing piece is bought when the pack holds the price; the coins come from the bank first', () => {
         const at = { at: [3094, 3492] as [number, number], level: 0 };
-        expect(chosen(vannaka, view({ ...banshees, ...at }))).toBe('gear-buy');
-        expect(paramsOf(vannaka, view({ ...banshees, ...at }))).toMatchObject({
-            npc: 'Vannaka',
+        expect(chosen(chaeldar, view({ ...banshees, ...at }))).toBe('gear-buy');
+        expect(paramsOf(chaeldar, view({ ...banshees, ...at }))).toMatchObject({
+            npc: 'Chaeldar',
             buy: [{ item: 'Earmuffs', count: 1, maxUnitPrice: EARMUFFS.atEmpty! }],
         });
         const poor = view({ ...banshees, ...at, coins: 10, bankCoins: 5000 });
-        expect(chosen(vannaka, poor)).toBe('gear-coins');
+        expect(chosen(chaeldar, poor)).toBe('gear-coins');
     });
 
     test('the coins errand banks what the plan does not keep first, and withdraws the shortfall as a must (not an upTo that a full pack skips)', () => {
@@ -1659,9 +1628,9 @@ describe('gear: bought once at the master, worn by the fight, put back after', (
             bankCoins: 5000,
             pack: ['Elemental shield', 'Grimy guam', ['Fire rune', 300]],
         });
-        const p = pickPhase(vannaka, poor)!;
+        const p = pickPhase(chaeldar, poor)!;
         expect(p.name).toBe('gear-coins');
-        const params = paramsOf(vannaka, poor) as {
+        const params = paramsOf(chaeldar, poor) as {
             depositAllExcept: string[];
             withdraw: { item: string; count: number; upTo?: boolean }[];
         };
@@ -1671,7 +1640,7 @@ describe('gear: bought once at the master, worn by the fight, put back after', (
         // the last on the shelf costs more
         expect(params.withdraw).toEqual([{ item: 'Coins', count: EARMUFFS.atEmpty! - 10 }]);
         const known = (bankCoins: number | undefined, coins = 10) =>
-            (paramsOf(vannaka, view({ ...banshees, at: [3094, 3492], level: 0, coins, bankCoins })) as typeof params)
+            (paramsOf(chaeldar, view({ ...banshees, at: [3094, 3492], level: 0, coins, bankCoins })) as typeof params)
                 .withdraw[0]!.count;
         expect([known(195), known(191)]).toEqual([195, 191]);
         expect(p.keeps).toEqual(params.depositAllExcept);
@@ -1680,29 +1649,29 @@ describe('gear: bought once at the master, worn by the fight, put back after', (
     test('a refused purchase on the full-shelf price goes back for the rest before the task is given away', () => {
         const at = { ...banshees, at: [3094, 3492] as [number, number], level: 0, bankCoins: 5000 };
         // the coins in the pack do until a purchase has failed
-        expect(chosen(vannaka, view({ ...at, coins: EARMUFFS.cost }))).not.toBe('gear-coins');
+        expect(chosen(chaeldar, view({ ...at, coins: EARMUFFS.cost }))).not.toBe('gear-coins');
         const refused = view({ ...at, coins: EARMUFFS.cost, counts: { 'buyFailed:0': 1, 'unsold:0': 1 } });
-        expect(chosen(vannaka, refused)).toBe('gear-coins');
-        expect(paramsOf(vannaka, refused)).toMatchObject({ withdraw: [{ item: 'Coins', count: 9 }] });
+        expect(chosen(chaeldar, refused)).toBe('gear-coins');
+        expect(paramsOf(chaeldar, refused)).toMatchObject({ withdraw: [{ item: 'Coins', count: 9 }] });
         // the bank has no more: the pack's coins try again
         const poor = view({ ...at, bankCoins: 0, coins: EARMUFFS.cost, counts: { 'unsold:0': 1 } });
-        expect(chosen(vannaka, poor)).not.toBe('gear-coins');
+        expect(chosen(chaeldar, poor)).not.toBe('gear-coins');
     });
 
     test('a failed coins errand rerolls a task that can be, and is tried again for one that cannot', () => {
         const failed = { coins: 10, bankCoins: 50_000, at: [3094, 3492] as [number, number], level: 0 };
         const last = { phase: 'gear-coins', status: 'failed' as const };
-        expect(chosen(vannaka, view({ ...failed, task: 'Basilisks', combat: 126, last }))).not.toBe('gear-coins');
+        expect(chosen(chaeldar, view({ ...failed, task: 'Basilisks', combat: 126, last }))).not.toBe('gear-coins');
         // Banshees are Turael's own kind: no reroll, so giving up would end the plan with no task.
-        expect(chosen(vannaka, view({ ...banshees, ...failed, last }))).toBe('gear-coins');
+        expect(chosen(chaeldar, view({ ...banshees, ...failed, last }))).toBe('gear-coins');
     });
 
     test('the piece is worn at the start of the fight, a two-handed spear and a shield by params', () => {
-        expect(paramsOf(vannaka, view({ ...banshees, ...AT_BANSHEES, pack: ['Earmuffs'] }))).toMatchObject({
+        expect(paramsOf(chaeldar, view({ ...banshees, ...AT_BANSHEES, pack: ['Earmuffs'] }))).toMatchObject({
             wear: ['Earmuffs'],
         });
         expect(
-            paramsOf(vannaka, view({ ...banshees, task: 'Cockatrice', pack: ['Mirror shield'], at: [2792, 10034] })),
+            paramsOf(chaeldar, view({ ...banshees, task: 'Cockatrice', pack: ['Mirror shield'], at: [2792, 10034] })),
         ).toMatchObject({
             shield: 'Mirror shield',
         });
@@ -1712,11 +1681,14 @@ describe('gear: bought once at the master, worn by the fight, put back after', (
     });
 
     test('rockslugs take a stack of salt, bought again when fewer than the minimum are left', () => {
-        const slugs = view({ task: 'Rockslugs', coins: 5000, pack: [[BAG_OF_SALT.item, 2]] });
-        expect(chosen(vannaka, slugs)).toBe('gear-buy');
-        expect(paramsOf(vannaka, slugs)).toMatchObject({ buy: [{ item: 'Bag of salt', count: 70 }] });
+        const slugs = view({ task: 'Rockslugs', kills: 2, coins: 5000, pack: [[BAG_OF_SALT.item, 2]] });
+        expect(chosen(chaeldar, slugs)).toBe('gear-buy');
+        expect(paramsOf(chaeldar, slugs)).toMatchObject({ buy: [{ item: 'Bag of salt', count: 70 }] });
         expect(
-            paramsOf(vannaka, view({ task: 'Rockslugs', pack: [[BAG_OF_SALT.item, 30]], at: [2799, 10018] })),
+            paramsOf(
+                chaeldar,
+                view({ task: 'Rockslugs', kills: 2, pack: [[BAG_OF_SALT.item, 30]], at: [2799, 10018] }),
+            ),
         ).toMatchObject({
             finisher: true,
         });
@@ -1724,23 +1696,25 @@ describe('gear: bought once at the master, worn by the fight, put back after', (
 
     test('the bot own kit goes back on, the best metal first, once the task needs no Slayer gear', () => {
         const v = view({
-            task: 'Hill Giants',
+            task: 'Goblins',
             worn: ['Earmuffs'],
             pack: ['Rune full helm', 'Steel full helm', 'Rune kiteshield'],
         });
-        expect(chosen(vannaka, v)).toBe('regear');
-        expect(paramsOf(vannaka, v)).toEqual({
+        expect(chosen(chaeldar, v)).toBe('regear');
+        expect(paramsOf(chaeldar, v)).toEqual({
             equip: ['^Rune kiteshield$', '^Rune full helm$'],
         });
         // Still needed for banshees: kept on.
-        expect(chosen(vannaka, view({ ...banshees, worn: ['Earmuffs'], pack: ['Rune full helm'] }))).not.toBe('regear');
+        expect(chosen(chaeldar, view({ ...banshees, worn: ['Earmuffs'], pack: ['Rune full helm'] }))).not.toBe(
+            'regear',
+        );
         // The weapon first when two slots are free (the spear took both).
         const spear = view({
-            task: 'Hill Giants',
+            task: 'Goblins',
             worn: ['Leaf-bladed spear'],
             pack: ['Rune scimitar', 'Rune kiteshield'],
         });
-        expect(paramsOf(vannaka, spear)).toEqual({
+        expect(paramsOf(chaeldar, spear)).toEqual({
             equip: ['^Rune scimitar$', '^Rune kiteshield$'],
         });
     });
@@ -2018,22 +1992,22 @@ describe('Taverley: the Dusty key', () => {
         bankItems: { 'Dusty key': 0 },
     };
     test('a task behind the gate with no key fetches it: the Jailer, his Jail key, Velrak', () => {
-        expect(chosen(vannaka, view(task))).toBe('key-jailer');
-        expect(chosen(vannaka, view({ ...task, pack: ['Jail key'] }))).toBe('key-cell');
-        expect(chosen(vannaka, view({ ...task, pack: ['Jail key'], ran: { 'key-cell': 1 } }))).toBe('key-velrak');
-        expect(chosen(vannaka, view({ ...task, key: true, at: [2946, 3368] }))).toBe('fight-sparse');
+        expect(chosen(chaeldar, view(task))).toBe('key-jailer');
+        expect(chosen(chaeldar, view({ ...task, pack: ['Jail key'] }))).toBe('key-cell');
+        expect(chosen(chaeldar, view({ ...task, pack: ['Jail key'], ran: { 'key-cell': 1 } }))).toBe('key-velrak');
+        expect(chosen(chaeldar, view({ ...task, key: true, at: [2946, 3368] }))).toBe('fight-sparse');
     });
 
     test("with the Dusty key the bot leaves Velrak's cell first, and only then walks to the hounds", () => {
         const inCell = { ...task, key: true, at: [2932, 9686] as [number, number] };
-        expect(chosen(vannaka, view(inCell))).toBe('leave-cell');
-        expect(paramsOf(vannaka, view(inCell))).toMatchObject({ to: { x: 2929, z: 9690 } });
-        expect(chosen(vannaka, view({ ...inCell, at: [2929, 9690] }))).toBe('fight-sparse');
-        expect(chosen(vannaka, view({ ...inCell, key: false, pack: ['Jail key'] }))).not.toBe('leave-cell');
+        expect(chosen(chaeldar, view(inCell))).toBe('leave-cell');
+        expect(paramsOf(chaeldar, view(inCell))).toMatchObject({ to: { x: 2929, z: 9690 } });
+        expect(chosen(chaeldar, view({ ...inCell, at: [2929, 9690] }))).toBe('fight-sparse');
+        expect(chosen(chaeldar, view({ ...inCell, key: false, pack: ['Jail key'] }))).not.toBe('leave-cell');
     });
 
     test('a restock banks the used Jail key and a second Enchanted gem', () => {
-        const restock = phaseOf(vannaka, 'restock').params as (v: PlanView) => {
+        const restock = phaseOf(chaeldar, 'restock').params as (v: PlanView) => {
             deposit?: unknown;
             depositAllExcept: string[];
         };
@@ -2046,38 +2020,38 @@ describe('Taverley: the Dusty key', () => {
     });
 
     test('a full pack makes room for both keys: a fish eaten for the Jail key, one dropped before Velrak', () => {
-        expect(paramsOf(vannaka, view(task))).toMatchObject({ loot: ['Jail key'], lootMakeRoom: 'eat' });
+        expect(paramsOf(chaeldar, view(task))).toMatchObject({ loot: ['Jail key'], lootMakeRoom: 'eat' });
         const full = view({ ...task, fish: 0, pack: ['Jail key', 'Swordfish', ...Array<string>(26).fill('Kebab')] });
-        expect(chosen(vannaka, full)).toBe('key-room');
-        expect(paramsOf(vannaka, full)).toEqual({ drop: [{ item: '^Kebab$', count: 1 }] });
+        expect(chosen(chaeldar, full)).toBe('key-room');
+        expect(paramsOf(chaeldar, full)).toEqual({ drop: [{ item: '^Kebab$', count: 1 }] });
         const roomy = view({ ...task, pack: ['Jail key', ...Array<string>(26).fill('Swordfish')] });
-        expect(chosen(vannaka, roomy)).toBe('key-cell');
+        expect(chosen(chaeldar, roomy)).toBe('key-cell');
     });
 
     test('a key in the bank is fetched by a restock, not fetched again from the Jailer', () => {
         const banked = { ...task, bankItems: { 'Dusty key': 1 } };
-        expect(chosen(vannaka, view(banked))).toBe('restock');
-        const restock = phaseOf(vannaka, 'restock').params as (v: PlanView) => { withdraw: { item: string }[] };
+        expect(chosen(chaeldar, view(banked))).toBe('restock');
+        const restock = phaseOf(chaeldar, 'restock').params as (v: PlanView) => { withdraw: { item: string }[] };
         expect(restock(view(banked)).withdraw.map(w => w.item)).toContain('Dusty key');
         // After that restock the key is in the pack, and the fight is on.
-        expect(chosen(vannaka, view({ ...banked, key: true, at: [2946, 3368] }))).toBe('fight-sparse');
+        expect(chosen(chaeldar, view({ ...banked, key: true, at: [2946, 3368] }))).toBe('fight-sparse');
     });
 
     test('with the bank unread a restock looks for the key before the errand', () => {
-        expect(chosen(vannaka, view({ ...task, bankItems: {} }))).toBe('restock');
-        expect(chosen(vannaka, view(task))).toBe('key-jailer');
+        expect(chosen(chaeldar, view({ ...task, bankItems: {} }))).toBe('restock');
+        expect(chosen(chaeldar, view(task))).toBe('key-jailer');
         // with the Jail key held the errand is finished, not left for a bank
-        expect(chosen(vannaka, view({ ...task, bankItems: {}, pack: ['Jail key'] }))).not.toBe('restock');
+        expect(chosen(chaeldar, view({ ...task, bankItems: {}, pack: ['Jail key'] }))).not.toBe('restock');
     });
 
     test('a restock that did not bring the key, or an errand phase after it, never chooses restock again', () => {
         const banked = { ...task, bankItems: { 'Dusty key': 1 } };
         for (const phase of ['restock', 'key-jailer', 'key-cell', 'key-velrak'])
             for (const status of ['done', 'failed'] as const)
-                expect(chosen(vannaka, view({ ...banked, last: { phase, status } })), `${phase} ${status}`).not.toBe(
+                expect(chosen(chaeldar, view({ ...banked, last: { phase, status } })), `${phase} ${status}`).not.toBe(
                     'restock',
                 );
-        expect(chosen(vannaka, view({ ...banked, last: { phase: 'key-jailer', status: 'failed' } }))).toBe(
+        expect(chosen(chaeldar, view({ ...banked, last: { phase: 'key-jailer', status: 'failed' } }))).toBe(
             'key-jailer',
         );
     });
@@ -2085,7 +2059,7 @@ describe('Taverley: the Dusty key', () => {
     test('the fish take leaves a slot for the banked key, and none when the key is held or the bank has none', () => {
         const pack = ['Coins', 'Dramen staff', 'Enchanted gem', 'Dragonfire shield'];
         const take = (o: Opts) =>
-            foodCount(paramsOf(vannaka, view({ ...task, fish: 2, bankFish: 40, pack, ...o })).withdraw);
+            foodCount(paramsOf(chaeldar, view({ ...task, fish: 2, bankFish: 40, pack, ...o })).withdraw);
         // 28 slots, the four kept items, the key and the two reserved: 21 fish; the take is otherwise 24.
         expect(take({ bankItems: { 'Dusty key': 1, Lobster: 40 } })).toBe(21);
         expect(take({ bankItems: { Lobster: 40 } })).toBe(24);
@@ -2104,8 +2078,8 @@ describe('Taverley: the Dusty key', () => {
 
     test('a restock that did not bring the key leaves the Jailer errand, not a loop', () => {
         const banked = { ...task, bankItems: { 'Dusty key': 1 } };
-        expect(chosen(vannaka, view({ ...banked, last: { phase: 'restock', status: 'done' } }))).toBe('key-jailer');
-        expect(chosen(vannaka, view({ ...banked, last: { phase: 'restock', status: 'failed' } }))).toBe('key-jailer');
+        expect(chosen(chaeldar, view({ ...banked, last: { phase: 'restock', status: 'done' } }))).toBe('key-jailer');
+        expect(chosen(chaeldar, view({ ...banked, last: { phase: 'restock', status: 'failed' } }))).toBe('key-jailer');
     });
 });
 
@@ -2701,11 +2675,11 @@ describe('the Brimhaven Dungeon: fire giants, greater demons and bronze dragons'
 
         test('after a restock no task wants another: at its own bank, or at any on the way to one behind the barrier (c5slay stood at Catherby with 11 fish of the 12 for the Werewolves, 2026-12-24)', () => {
             let seen = 0;
-            for (const plan of [chaeldar, vannaka, turael])
-                for (const { key, quest, bank: own } of spotsOf(plan)) {
+            for (const plan of [chaeldar])
+                for (const { key, quest, bank: own } of SLAYER_SPOTS) {
                     // Chaeldar's spots hold the other plans' tasks behind the barrier: the hungriest of them is swept for all three.
                     const everywhere = quest !== undefined && (plan === chaeldar || key === 'werewolves');
-                    const banks = everywhere ? [...new Set(spotsOf(plan).map(sp => sp.bank))] : [own];
+                    const banks = everywhere ? [...new Set(SLAYER_SPOTS.map(sp => sp.bank))] : [own];
                     for (const bank of banks)
                         for (const pack of [USUAL, CROWDED])
                             for (const bankItems of bank === own ? STORES : STORES.slice(0, 2)) {
@@ -2740,7 +2714,7 @@ describe('the Brimhaven Dungeon: fire giants, greater demons and bronze dragons'
             };
             const { next, after } = afterRestock(chaeldar, full)!;
             expect(next).toBe('restock');
-            for (const plan of [chaeldar, vannaka, turael]) expect(named(plan, after)).toBe('no-room-for-food');
+            for (const plan of [chaeldar]) expect(named(plan, after)).toBe('no-room-for-food');
             const fed = afterRestock(chaeldar, { ...full, at: bankTile('catherby-bank'), pack: USUAL })!;
             expect(named(chaeldar, fed.after)).toBeUndefined();
             const done = { phase: 'restock', status: 'done' } as const;
@@ -2945,9 +2919,9 @@ describe('plan lint: computed params', () => {
     test('every computed phase gives params its task accepts, in the states it is chosen in', () => {
         const states: Opts[] = [
             { task: 'Goblins' },
-            { task: 'Hill Giants' },
+            BLOODVELD_THERE,
             { task: 'Banshees', coins: 1000 },
-            { task: 'Rockslugs', coins: 5000 },
+            { task: 'Rockslugs', kills: 2, coins: 5000 },
             { task: 'Hellhounds', combat: 126 },
             { task: 'Greater Demons', combat: 126 },
             { task: 'Fire Giants', combat: 126, coins: 1000, pack: ['Steel axe'], at: [2679, 3275] },
@@ -2963,7 +2937,7 @@ describe('plan lint: computed params', () => {
             { task: 'Goblins', fish: 1, bankFish: 40 },
             { task: 'Goblins', fighting: 'Goblin', fish: 1 },
         ];
-        for (const plan of [vannaka, chaeldar, turael])
+        for (const plan of [chaeldar])
             for (const o of states) {
                 const p = pickPhase(plan, view(o));
                 if (!p) continue;
@@ -3266,19 +3240,19 @@ describe('the spot tables against the content', () => {
     test("every Vannaka spot is a task he hands out, every Turael spot one of Turael's", () => {
         const vk = new Set(vannakaTable.map(r => key(r.task)));
         const tk = new Set(turaelTable.map(r => key(r.task)));
-        for (const s of [...VANNAKA_SPOTS, ...SPECTER_SPOTS, ...FREMENNIK_SPOTS]) expect(vk.has(s.key)).toBe(true);
+        for (const s of [...TAVERLEY_SPOTS, ...SPECTER_SPOTS, ...FREMENNIK_SPOTS]) expect(vk.has(s.key)).toBe(true);
         for (const s of [...TURAEL_SPOTS, ...TOWER_SPOTS, ...WEREWOLF_SPOTS])
             expect(tk.has(s.key) || vk.has(s.key)).toBe(true);
     });
 
     test('a wolf task takes every wolf of the mountain, and a spot of one monster names no others', () => {
         const wolves = view({ task: 'Wolves', combat: 100, at: [2850, 3490] });
-        expect(paramsOf(turael, wolves)).toMatchObject({
+        expect(paramsOf(chaeldar, wolves)).toMatchObject({
             target: 'White wolf',
             alsoTargets: ['Wolf', 'Big Wolf'],
             area: { radius: 30 },
         });
-        expect(paramsOf(turael, view(GOBLINS))).not.toHaveProperty('alsoTargets');
+        expect(paramsOf(chaeldar, view(GOBLINS))).not.toHaveProperty('alsoTargets');
     });
 
     test("TURAEL_KINDS is Turael's table: the tasks he will not replace", () => {
@@ -3350,7 +3324,7 @@ describe('the spot tables against the content', () => {
             'monkeys',
             'spiders',
         ]);
-        for (const s of [...VANNAKA_SPOTS, ...SPECTER_SPOTS, ...FREMENNIK_SPOTS])
+        for (const s of [...TAVERLEY_SPOTS, ...SPECTER_SPOTS, ...FREMENNIK_SPOTS])
             expect(TURAEL_KINDS).not.toContain(s.key);
     });
 });
@@ -3358,7 +3332,7 @@ describe('the spot tables against the content', () => {
 describe("slayer-chaeldar against the content's own list", () => {
     const hers = table('chaeldar_task_table');
     const herKeys = new Set(hers.map(r => key(r.task)));
-    const herSpots = chaeldarSpec.spots;
+    const herSpots = SLAYER_SPOTS;
 
     test('every spot of the plan is a task she hands out, or one of Turael or the reroll (Turael list)', () => {
         const turaelTasks = new Set(table('turael_task_table').map(r => key(r.task)));
@@ -3389,8 +3363,7 @@ describe("slayer-chaeldar against the content's own list", () => {
 
     test('a Turael kind is never left without a spot: his reroll cannot be undone by another master (slayer_task.rs2 has_turael_task)', () => {
         const spotKeys = new Set(herSpots.map(s => s.key));
-        for (const r of table('turael_task_table'))
-            expect(spotKeys.has(key(r.task)) || key(r.task) in UNFIGHTABLE_KINDS, key(r.task)).toBe(true);
+        for (const r of table('turael_task_table')) expect(spotKeys.has(key(r.task)), key(r.task)).toBe(true);
     });
 
     test('a task she hands out with no spot is not a Turael kind (so the reroll takes it back), and all of them are known', () => {
@@ -3417,7 +3390,7 @@ describe('a combat flag with nothing to fight (poison)', () => {
 
 const wear = (task: string, pack: string[]) =>
     paramsOf(
-        vannaka,
+        chaeldar,
         view({ task, pack, key: true, combat: 126, at: [2946, 3368], bankItems: { 'Dragonfire shield': 0 } }),
     ).wear;
 
@@ -3469,7 +3442,7 @@ describe('setup of a fight', () => {
     test('a Dragonfire shield in the pack is worn on a dragon task only', () => {
         expect(wear('Blue Dragons', ['Dragonfire shield'])).toContain('Dragonfire shield');
         expect(wear('Blue Dragons', [])).not.toContain('Dragonfire shield');
-        expect(wear('Hill Giants', ['Dragonfire shield'])).not.toContain('Dragonfire shield');
+        expect(wear('Goblins', ['Dragonfire shield'])).not.toContain('Dragonfire shield');
     });
 });
 
@@ -3499,8 +3472,8 @@ describe('Karamja: monkeys and the lesser demons under the volcano (a boat from 
 
     test('every spot of the island is reached by the boat and its fare is carried: a pack short of both legs restocks coins first', () => {
         const v = view({ task: 'Monkeys', at: PORT_SARIM, coins: 30, combat: 120, bankFish: 40, bankCoins: 5000 });
-        expect(chosen(turael, v)).toBe('restock');
-        expect(paramsOf(turael, v).withdraw).toContainEqual({
+        expect(chosen(chaeldar, v)).toBe('restock');
+        expect(paramsOf(chaeldar, v).withdraw).toContainEqual({
             item: 'Coins',
             count: 60,
             upTo: true,
@@ -3510,8 +3483,8 @@ describe('Karamja: monkeys and the lesser demons under the volcano (a boat from 
 
     test('with the fare in the pack the bot talks to the Port Sarim sailor, paying the way in', () => {
         const v = view({ task: 'Monkeys', at: PORT_SARIM, ...COINS60 });
-        expect(chosen(turael, v)).toBe('sail-in');
-        expect(paramsOf(turael, v)).toMatchObject({
+        expect(chosen(chaeldar, v)).toBe('sail-in');
+        expect(paramsOf(chaeldar, v)).toMatchObject({
             npc: 'Captain Tobias',
             choices: ['Yes please'],
             travels: true,
@@ -3520,7 +3493,7 @@ describe('Karamja: monkeys and the lesser demons under the volcano (a boat from 
 
     test('no fare in the pack or the bank: the task is not fightable (a Turael kind ends the plan, a lesser demon is rerolled)', () => {
         const none = { at: PORT_SARIM, coins: 0, combat: 120, bankCoins: 0, bankFish: 40 };
-        expect(turael.requires![taskRequirement(turaelSpec)]!(view({ task: 'Monkeys', ...none }))).toBe(false);
+        expect(chaeldar.requires![TASK_REQUIREMENT]!(view({ task: 'Monkeys', ...none }))).toBe(false);
         expect(chosen(chaeldar, view({ task: 'Lesser Demons', ...none }))).toBe('reroll');
     });
 
@@ -3530,18 +3503,18 @@ describe('Karamja: monkeys and the lesser demons under the volcano (a boat from 
             [[3032, 3217], KARAMJA.out.gangplank],
         ] as const) {
             const v = view({ task: 'Monkeys', at: [...at], level: 1, ...COINS60 });
-            expect(chosen(turael, v)).toBe('disembark');
-            expect(paramsOf(turael, v)).toMatchObject({ name: '^Gangplank$', tile: { ...plank, level: 1 } });
+            expect(chosen(chaeldar, v)).toBe('disembark');
+            expect(paramsOf(chaeldar, v)).toMatchObject({ name: '^Gangplank$', tile: { ...plank, level: 1 } });
         }
     });
 
     test('on Karamja the monkeys are walked to by a via, then fought as a sparse spot with their area', () => {
         const far = view({ task: 'Monkeys', at: MUSA, level: 0, coins: 30, combat: 120, ...NO_BOW });
-        expect(chosen(turael, far)).toBe('via');
-        expect(paramsOf(turael, far)).toMatchObject({ to: { x: 2877, z: 3156 } });
+        expect(chosen(chaeldar, far)).toBe('via');
+        expect(paramsOf(chaeldar, far)).toMatchObject({ to: { x: 2877, z: 3156 } });
         const near = view({ task: 'Monkeys', at: [2878, 3157], coins: 30, combat: 120, ...NO_BOW });
-        expect(chosen(turael, near)).toBe('fight-sparse');
-        expect(paramsOf(turael, near)).toMatchObject({
+        expect(chosen(chaeldar, near)).toBe('fight-sparse');
+        expect(paramsOf(chaeldar, near)).toMatchObject({
             target: 'Monkey',
             area: spotOfKey('monkeys').area,
             respawnWaitTicks: 74,
@@ -3582,20 +3555,20 @@ describe('Karamja: monkeys and the lesser demons under the volcano (a boat from 
     });
 
     test('Vannaka hands out lesser demons too, and fights them', () => {
-        expect(vannakaSpec.spots.map(sp => sp.key)).toContain('lesser demons');
-        expect(chosen(vannaka, view({ task: 'Lesser Demons', at: PORT_SARIM, ...COINS60 }))).toBe('sail-in');
+        expect(SLAYER_SPOTS.map(sp => sp.key)).toContain('lesser demons');
+        expect(chosen(chaeldar, view({ task: 'Lesser Demons', at: PORT_SARIM, ...COINS60 }))).toBe('sail-in');
     });
 
     test('on the island with nothing to fight (task done, no fish) the boat home is taken, not a walk to the bank', () => {
         const done = view({ task: null, at: [2900, 3150], coins: 30, combat: 120 });
-        expect(chosen(turael, done)).toBe('sail-home');
-        expect(paramsOf(turael, done)).toMatchObject({ npc: 'Customs officer', travels: true });
+        expect(chosen(chaeldar, done)).toBe('sail-home');
+        expect(paramsOf(chaeldar, done)).toMatchObject({ npc: 'Customs officer', travels: true });
         // Out of fish (the walk to the bank is not planned from there): same.
-        expect(chosen(turael, view({ task: 'Monkeys', at: [2878, 3157], fish: 0, coins: 30, combat: 120 }))).toBe(
+        expect(chosen(chaeldar, view({ task: 'Monkeys', at: [2878, 3157], fish: 0, coins: 30, combat: 120 }))).toBe(
             'sail-home',
         );
         // With the wrong task for the island, too.
-        expect(chosen(turael, view({ task: 'Goblins', at: [2878, 3157], coins: 30, combat: 120 }))).toBe('sail-home');
+        expect(chosen(chaeldar, view({ task: 'Goblins', at: [2878, 3157], coins: 30, combat: 120 }))).toBe('sail-home');
     });
 
     test('the task ends with two more demons on the bot: they are fought out first (the engine refuses a boat talk under attack)', () => {
@@ -3680,7 +3653,7 @@ describe('Karamja: monkeys and the lesser demons under the volcano (a boat from 
             fish: 1,
             fighting: 'Monkey',
         });
-        expect(paramsOf(turael, onSurface)).toMatchObject({ to: { x: 2954, z: 3147 }, flee: true });
+        expect(paramsOf(chaeldar, onSurface)).toMatchObject({ to: { x: 2954, z: 3147 }, flee: true });
     });
 
     test('Karamja is the island of its box: the volcano dungeon and the surface, not Port Sarim, Crandor or the Taverley dungeon', () => {
@@ -3818,7 +3791,7 @@ describe("Ashes and what else nobody needs more of (the public run's Blue dragon
         const bow = ['Magic shortbow', ['Iron arrow', 400]] as (string | [string, number])[];
         const pack = [...DRAGONS_PACK, ...bow, ...tunas(5), ...Array.from({ length: 8 }, () => 'Emerald')];
         const monkeys = { ...DRAGONS_LANDED, task: 'Monkeys', kills: 40, pack, bankItems: DRAGONS_BANK };
-        const { depositAllExcept } = slayerRules(chaeldarSpec).passParams(view(monkeys));
+        const { depositAllExcept } = slayerRules().passParams(view(monkeys));
         expect(depositAllExcept).toContain('Magic shortbow');
         expect(depositAllExcept).toContain('Iron arrow');
         expect(depositAllExcept).not.toContain('Emerald');
@@ -3828,7 +3801,7 @@ describe("Ashes and what else nobody needs more of (the public run's Blue dragon
             pack: [...DRAGONS_PACK, ...bow, ...tunas(12), ...Array.from({ length: 3 }, () => 'Emerald')],
         });
         expect(few.free).toBe(0);
-        expect(slayerRules(chaeldarSpec).passedBank(few)).toBeUndefined();
+        expect(slayerRules().passedBank(few)).toBeUndefined();
     });
     test('at a bank that stays shut or is full a top-up fails twice in an assignment, and many of them do not end the plan', () => {
         const p = phaseOf(chaeldar, 'topup');
@@ -3845,7 +3818,7 @@ describe("Ashes and what else nobody needs more of (the public run's Blue dragon
             bankFish: 200,
             prayer: { points: 60, level: 80 },
         };
-        expect(slayerRules(chaeldarSpec).topUpDue(view(o))).toBe(true);
+        expect(slayerRules().topUpDue(view(o))).toBe(true);
         const counts: Record<string, number> = {};
         let last: Opts['last'];
         const picks: string[] = [];
@@ -3969,7 +3942,7 @@ describe('the loot list of a kind (SLAYER_LOOT)', () => {
         expect(lootOf('lesser demons', 80)).toMatchObject({ loot: [], lootNear: ['Ashes', ...RUNECRAFT_LOOT] });
         expect(lootOf('lesser demons', 99)).toMatchObject({ loot: [], lootNear: RUNECRAFT_LOOT });
         expect(lootOf('hellhounds', 80)).toMatchObject({ loot: [], lootNear: RUNECRAFT_LOOT });
-        expect(paramsOf(vannaka, view({ task: 'Hill Giants' }))).toMatchObject({ lootMakeRoom: 'eat' });
+        expect(paramsOf(chaeldar, view(BLOODVELD_THERE))).toMatchObject({ lootMakeRoom: 'eat' });
         // The Nature talisman of the gem table: on the surface only.
         expect(
             slayerLoot({ key: 'crawling hands', area: { z: 3556 } }, view({ levels: { Herblore: 99 } })),
@@ -4080,7 +4053,7 @@ describe('the loot list of a kind (SLAYER_LOOT)', () => {
             for (const item of RUNECRAFT_LOOT) expect(loot, sp.key).not.toContain(item);
         }
         // Whatever a bank stop of the block keeps, these are not in it.
-        for (const plan of [chaeldar, vannaka])
+        for (const plan of [chaeldar])
             for (const p of plan.phases.filter(ph => ph.task.name === 'bank'))
                 for (const item of RUNECRAFT_LOOT) expect(p.keeps ?? [], p.name).not.toContain(item);
         for (const item of RUNECRAFT_LOOT) expect(KEEP).not.toContain(item);
@@ -4149,7 +4122,7 @@ describe("the Slayer Tower's second floor (abyssal demons, nechryael)", () => {
     });
 });
 
-const targetOf = (o: Opts) => bestSpot(chaeldarSpec.spots, view(o))!.target;
+const targetOf = (o: Opts) => bestSpot(SLAYER_SPOTS, view(o))!.target;
 
 describe('adult blue dragons with the Dragonfire shield', () => {
     const TASK = {
@@ -4189,7 +4162,7 @@ describe('adult blue dragons with the Dragonfire shield', () => {
         });
         // Once the task is no dragon's, the bot's own shield goes back on.
         const own = { worn: [SHIELD], pack: ['Rune kiteshield'] };
-        expect(slayerRegear(view({ ...TASK, task: 'Hill Giants', ...own }))).toEqual(['^Rune kiteshield$']);
+        expect(slayerRegear(view({ ...TASK, task: 'Goblins', ...own }))).toEqual(['^Rune kiteshield$']);
         expect(slayerRegear(view({ ...TASK, ...own }))).toEqual([]);
         // Just finished, the bot may still be among the adults.
         expect(slayerRegear(view({ ...TASK, task: null, at: ROOM, ...own }))).toEqual([]);
@@ -4263,7 +4236,7 @@ describe("monkeys over the zoo's fence", () => {
 
     test('the kit goes back on after it: the longsword, then the shield the bow held off', () => {
         const v = view({
-            task: 'Hill Giants',
+            task: 'Goblins',
             levels: { Attack: 99, Defence: 99 },
             worn: ['Magic shortbow'],
             pack: ['Dragon longsword', 'Rune kiteshield'],
@@ -5028,11 +5001,8 @@ describe('the slow-task skip (lib/slayer/yield.ts)', () => {
         });
     });
 
-    test('a task with no spot is rerolled with no note; the other plans never skip for the rate', () => {
+    test('a task with no spot is rerolled with no note, and a fast kind is fought whatever its length', () => {
         expect(paramsOf(chaeldar, view({ task: 'Bronze Dragons', kills: 15, combat: 120 })).note).toBeUndefined();
-        expect(chosen(vannaka, view({ task: 'Rockslugs', kills: 67, coins: 5000 }))).not.toBe('reroll');
-        expect(chosen(turael, view({ task: 'Rockslugs', kills: 67, coins: 5000 }))).not.toBe('reroll');
-        // Fast kinds are fought whatever their length.
         const cockatrice = view({
             task: 'Cockatrice',
             kills: 85,
@@ -5602,7 +5572,7 @@ describe('leaving a finished spot: the cast', () => {
             fighting: 'Black Demon',
             last: { phase: 'fight-sparse', status: 'done' },
         });
-        const spots = chaeldarSpec.spots.filter(sp => !sp.ladder);
+        const spots = SLAYER_SPOTS.filter(sp => !sp.ladder);
         const beside = spots[0]!.target;
         const attacking = spots.at(-1)!.target;
         const v = {
@@ -5814,7 +5784,7 @@ describe('the gem asked where something attacks', () => {
         expect([broken(MOUNTAIN, 'attacked'), broken(BANK, 'attacked')]).toEqual([true, false]);
         expect([broken(MOUNTAIN), broken(MOUNTAIN, 'losing-fight')]).toEqual([false, false]);
         // in a dungeon left by its ladder, that ladder's foot is where it asks again
-        const { area, ladder } = chaeldarSpec.spots.find(s => s.key === 'kalphite')!;
+        const { area, ladder } = SLAYER_SPOTS.find(s => s.key === 'kalphite')!;
         const foot = { ...ladder!.foot, level: ladder!.footLevel };
         expect([broken(area, 'attacked'), broken(foot, 'attacked')]).toEqual([true, false]);
         expect(maxFails).toBe(4);
@@ -5950,7 +5920,7 @@ describe('walk-ins cast toward Falador', () => {
     });
 });
 
-const spiderFor = (combat: number) => bestSpot(turaelSpec.spots, view({ task: 'spiders', combat }))?.target;
+const spiderFor = (combat: number) => bestSpot(SLAYER_SPOTS, view({ task: 'spiders', combat }))?.target;
 
 describe('spiders: the deadly red ones pay seven times the XP', () => {
     test.each([
@@ -6197,7 +6167,7 @@ describe('with one of the two boosts missing, the other is used', () => {
         const low = { ...away, fish: 0, bankFish: 90, bankItems: store };
         expect(chosen(chaeldar, view({ ...low, levels: { Herblore: 54 } }))).toBe('restock');
         // every task drinks, so a restock on a short one brews as well
-        expect(chosen(chaeldar, view({ ...low, task: 'Hill Giants' }))).toBe('potion-kit');
+        expect(chosen(chaeldar, view({ ...low, task: 'Goblins' }))).toBe('potion-kit');
         expect(chosen(chaeldar, view({ ...low, bankItems: { ...store, Kwuarm: 0 } }))).toBe('restock');
         // the bank not seen yet
         expect(chosen(chaeldar, view({ ...away, fish: 0 }))).toBe('restock');
@@ -6270,28 +6240,28 @@ describe('a gear purchase', () => {
         const full = view({ ...owner, task, pack: loot });
         expect(chosen(chaeldar, full)).not.toBe('gear-buy');
         const room = view({ ...owner, task, pack: loot, at: [3094, 3492] });
-        expect(chosen(vannaka, room)).toBe('buy-room');
-        const params = paramsOf(vannaka, room) as Room;
+        expect(chosen(chaeldar, room)).toBe('buy-room');
+        const params = paramsOf(chaeldar, room) as Room;
         expect(params.deposit).toEqual([{ item: 'Lobster', count: 1 }]);
         expect(params.depositAllExcept).toContain('Lobster');
         expect(params.depositAllExcept).toContain('Coins');
         expect(params.depositAllExcept).not.toContain('Grimy guam');
         const roomy = view({ ...owner, task, pack: loot.slice(1), at: [3094, 3492] });
-        expect(paramsOf(vannaka, roomy)).toMatchObject({ buy: [{ item: piece }] });
+        expect(paramsOf(chaeldar, roomy)).toMatchObject({ buy: [{ item: piece }] });
     });
 
     test.each(['Banshees', 'Basilisks'])('failed once for %s: the bank, then the shop again', task => {
         const after = { ...owner, task, at: [3094, 3492] as [number, number], counts: { 'buyFailed:0': 1 } };
-        expect(chosen(vannaka, view({ ...after, last: failed }))).toBe('buy-room');
-        expect(chosen(vannaka, view({ ...after, last: { phase: 'buy-room', status: 'done' } }))).toBe('gear-buy');
+        expect(chosen(chaeldar, view({ ...after, last: failed }))).toBe('buy-room');
+        expect(chosen(chaeldar, view({ ...after, last: { phase: 'buy-room', status: 'done' } }))).toBe('gear-buy');
     });
 
     test('failed twice: a task that can be rerolled is, Turael own kind goes on being bought', () => {
         const twice = { combat: 126, coins: 50_000, pip: true, fish: 17, counts: { 'buyFailed:0': 2 }, last: failed };
         expect(chosen(chaeldar, view({ ...twice, task: 'Basilisks' }))).toBe('reroll');
         const banshees = view({ ...twice, task: 'Banshees', at: [3094, 3492] });
-        expect(chosen(vannaka, banshees)).toBe('buy-room');
-        for (const plan of [vannaka, chaeldar])
+        expect(chosen(chaeldar, banshees)).toBe('buy-room');
+        for (const plan of [chaeldar])
             for (const [label, holds] of Object.entries(plan.requires!))
                 if (label.startsWith('a task with')) expect(holds(banshees)).toBe(true);
     });
@@ -6299,7 +6269,7 @@ describe('a gear purchase', () => {
     test('each failure is counted for its assignment, and the errands end the plan only after many', () => {
         const v = view({ ...owner, task: 'Banshees' });
         for (const name of ['gear-buy', 'gear-coins']) {
-            const p = phaseOf(vannaka, name);
+            const p = phaseOf(chaeldar, name);
             expect(p.counts!(ended('failed'), v)).toEqual(
                 name === 'gear-buy' ? ['buyFailed:0', 'unsold:0'] : ['buyFailed:0'],
             );
@@ -6311,18 +6281,18 @@ describe('a gear purchase', () => {
     test('a pack of only kept things still frees a slot', () => {
         const spares = Array.from({ length: 28 }, () => 'Rune med helm');
         const full = view({ ...owner, task: 'Banshees', fish: 0, pack: spares, at: [3094, 3492] });
-        expect((paramsOf(vannaka, full) as Room).deposit).toEqual([{ item: 'Rune med helm', count: 1 }]);
+        expect((paramsOf(chaeldar, full) as Room).deposit).toEqual([{ item: 'Rune med helm', count: 1 }]);
     });
 
     test('a rune stack is not the spare: one rune deposited frees no slot', () => {
         const pack = [...Array.from({ length: 26 }, () => 'Rune med helm'), 'Law rune', ['Air rune', 40] as const];
         const full = view({ ...owner, task: 'Banshees', fish: 0, pack: pack as Opts['pack'], at: [3094, 3492] });
-        expect((paramsOf(vannaka, full) as Room).deposit).toEqual([{ item: 'Rune med helm', count: 1 }]);
+        expect((paramsOf(chaeldar, full) as Room).deposit).toEqual([{ item: 'Rune med helm', count: 1 }]);
     });
 
     test('after a failed purchase with a free slot no fish is banked', () => {
         const after = view({ ...owner, task: 'Banshees', at: [3094, 3492], last: failed });
-        expect((paramsOf(vannaka, after) as Room).deposit).toEqual([]);
+        expect((paramsOf(chaeldar, after) as Room).deposit).toEqual([]);
     });
 
     test('a task rerolled for a failed purchase says so', () => {
@@ -6335,12 +6305,12 @@ describe('a gear purchase', () => {
     });
 
     test('the gem the same way', () => {
-        expect(chosen(vannaka, view({ gem: false, coins: 100, fish: 17, pack: loot }))).toBe('buy-room');
+        expect(chosen(chaeldar, view({ gem: false, coins: 100, fish: 17, pack: loot }))).toBe('buy-room');
     });
 
     test('a stack already held takes the salt without room', () => {
-        const salted = { task: 'Rockslugs', coins: 5000, pack: [...loot.slice(1), [BAG_OF_SALT.item, 2]] };
-        expect(chosen(vannaka, view(salted as Opts))).toBe('gear-buy');
+        const salted = { task: 'Rockslugs', kills: 2, coins: 5000, pack: [...loot.slice(1), [BAG_OF_SALT.item, 2]] };
+        expect(chosen(chaeldar, view(salted as Opts))).toBe('gear-buy');
     });
 });
 
@@ -6525,9 +6495,9 @@ describe('a spot behind a dangerous way (the adult blue dragons)', () => {
     });
 
     test('every spot behind the Dusty-key gate names it, and the plans hand it to every walk', () => {
-        const behind = chaeldarSpec.spots.filter(s => s.item === 'Dusty key').map(s => s.target);
+        const behind = SLAYER_SPOTS.filter(s => s.item === 'Dusty key').map(s => s.target);
         expect(behind.length).toBeGreaterThan(0);
-        expect(chaeldarSpec.spots.filter(s => s.way === BLUE_DRAGONS_WAY).map(s => s.target)).toEqual(behind);
+        expect(SLAYER_SPOTS.filter(s => s.way === BLUE_DRAGONS_WAY).map(s => s.target)).toEqual(behind);
         expect(chaeldar.ways!.toSorted((a, b) => a.key.localeCompare(b.key))).toEqual([
             BLACK_DRAGONS_WAY,
             BLUE_DRAGONS_WAY,
@@ -6536,7 +6506,7 @@ describe('a spot behind a dangerous way (the adult blue dragons)', () => {
     });
 
     test('what a bot may eat before it leaves every fight behind it its least food', () => {
-        for (const { way, food, target } of chaeldarSpec.spots) {
+        for (const { way, food, target } of SLAYER_SPOTS) {
             if (!way) continue;
             expect(way.hp.keep, target).toBeGreaterThanOrEqual(Math.ceil(food.min / 2));
             expect((way.bare ?? way.hp).keep, target).toBeGreaterThanOrEqual(food.min);
@@ -6546,7 +6516,7 @@ describe('a spot behind a dangerous way (the adult blue dragons)', () => {
     test('a hale bot fights on down to 2 fish only where the way out needs none: the points for its prayer, or the shield', () => {
         // The adult dragons themselves are fought with the shield on only, and the trolls' whole reserve is kept whatever the points. The
         // first of the two Hellhound rooms stands for both.
-        const spots = chaeldarSpec.spots.filter(
+        const spots = SLAYER_SPOTS.filter(
             (s, i, all) =>
                 s.way === BLUE_DRAGONS_WAY && !s.shield && all.findIndex(o => o.key === s.key && !o.shield) === i,
         );

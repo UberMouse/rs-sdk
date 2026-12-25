@@ -1,6 +1,6 @@
-# Slayer plans: the method and the code that serves it
+# The Slayer plan: the method and the code that serves it
 
-For `plans/slayer-chaeldar.ts` and the Vannaka and Turael plans, which share its code.
+For `plans/slayer-chaeldar.ts`.
 
 ## 2. The method a strong player would use, and what is in reach
 
@@ -9,7 +9,7 @@ For `plans/slayer-chaeldar.ts` and the Vannaka and Turael plans, which share its
 - **Task choice**: the content has no cancel. Turael replaces any task that is **not** of his own kinds, and **cannot** replace one that is
   (`has_turael_task`, slayer_task.rs2); no other master replaces any held task. So a reroll is safe only if every kind he hands out is
   a task the bot can finish: dogs, which only a few plain monsters count (`slayer_category`: the East Ardougne guard dogs), have a spot.
-  Monkeys used to be a known-unfightable kind (the live failure "plan requires a task with a spot", holding 40 Monkeys); they are now fought on Karamja (section 7), and `UNFIGHTABLE_KINDS` (lib/slayer/spots.ts) is empty: a kind with no spot goes there and ends a plan with `plan requires`.
+  Monkeys are fought on Karamja (section 7). A Turael kind with no spot would end the plan with `plan requires a task with a spot`.
 - **Banks**: the bank of the spot (Canifis for the Tower, Seers for the Fremennik dungeon, Falador west for Taverley, Draynor, Edgeville,
   East Ardougne); Zanaris only when something is due there.
 - **Gear, food, prayer**: flick the protection prayer of the monster's attack style (melee for most, magic for infernal mages, none for
@@ -31,8 +31,8 @@ About 50 phases at most (a test holds 54), each for every task. It rests on two 
   `lost`, `lost:<key>`, `fled`, `recovered`, `rested`, `parked:<key>`, `rerolled-lost:<key>`, `rerolled-parked:<key>` and `skipped:<key>` (a reroll for losses, for a park, for a slow task).
 
 Files: `lib/slayer/spots.ts` (data: one row per task, plus the ways in and the gear), `lib/slayer/rules.ts` (what the view says: task,
-supplies, spot, losses; one factory per spec), `lib/slayer/phases.ts` (the phases), `lib/slayer/{coverage,food-floor,potions,runes,yield}.ts`, `lib/slayer.ts`, the
-three plan files (a spec each).
+supplies, spot, losses), `lib/slayer/phases.ts` (the phases), `lib/slayer/{food-floor,potions,runes,yield}.ts`, `lib/slayer.ts`, the
+plan file.
 
 ### What each rule does
 
@@ -85,7 +85,7 @@ was lost). `outside(v)` is false on the island, so nothing there tries a walk to
   or the bank holds them, and the food is carried (`take`/`min` of the spot).
 - Monkeys (Turael's kind, so every plan fights them): the three spawns by the volcano's road (2873-2877, 3148-3154 and (2879,3161)), area radius 22; the
   Brimhaven ones are not used. The Ardougne Zoo pen is a second spot, shot from outside with a bow. Wiki's jungle spawn east of Tai Bwo (2893-2909, 3077-3084) has 3 of its 6 monkeys in the Shaikahan's cage (unreachable).
-- Lesser demons (Chaeldar 9, Vannaka): the dungeon under the volcano through the `volcano_entrance` connector, which the walker plans; level 82, 79 HP, floor
+- Lesser demons (Chaeldar 9): the dungeon under the volcano through the `volcano_entrance` connector, which the walker plans; level 82, 79 HP, floor
   combat 90 (three on the bot without the protection prayer took 50 HP in half a minute).
 
 ## 8. Brimhaven Dungeon spots (fire giants, greater demons)

@@ -1,6 +1,6 @@
 {
     "name": "slayer-c70",
-    "purpose": "Melee account Att 83 Str 83 Def 50 HP 60 Slayer 1 (combat ~80, after Waterfall Quest), rune scimitar/helm/body/legs/kiteshield worn, 12 trout + 12 salmon + Dusty key + 20000 coins in the pack, 80 trout + 80 salmon in the bank, at the Edgeville bank (3094,3492). Tests the slayer-vannaka and slayer-turael plans.",
+    "purpose": "Melee account Att 83 Str 83 Def 50 HP 60 Slayer 1 (combat ~80, after Waterfall Quest), rune scimitar/helm/body/legs/kiteshield worn, 12 trout + 12 salmon + Dusty key + 20000 coins in the pack, 80 trout + 80 salmon in the bank, at the Edgeville bank (3094,3492). Tests slayer-chaeldar (give it Lost City and a Dramen staff: the save has neither).",
     "source": {
         "kind": "generated",
         "spec": {

@@ -1,6 +1,6 @@
 {
     "name": "slayer-c70-pip60",
-    "purpose": "slayer-c70 with Priest in Peril quest done but no barrier talk (varp 302 = 60), Wolfbane dagger in the bank, Slayer 10, Enchanted gem, task 4 crawling hands (395=39, 394=4), at the Edgeville bank. Tests the Slayer Tower barrier phases of slayer-turael/slayer-vannaka.",
+    "purpose": "slayer-c70 with Priest in Peril quest done but no barrier talk (varp 302 = 60), Wolfbane dagger in the bank, Slayer 10, Enchanted gem, task 4 crawling hands (395=39, 394=4), at the Edgeville bank. Tests the Slayer Tower barrier phases of slayer-chaeldar (give it Lost City and a Dramen staff: the save has neither).",
     "source": {
         "kind": "generated",
         "spec": {
