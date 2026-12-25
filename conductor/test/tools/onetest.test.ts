@@ -46,6 +46,8 @@ function bench() {
         PATH,
         XDG_RUNTIME_DIR: dir,
         RS_ONETEST_PROC: SHORT,
+        // the real disk says nothing about the queue
+        ONETEST_DISK: '0',
         ...more,
     });
     const start = (command: string[], more?: Record<string, string>) =>
@@ -152,6 +154,32 @@ describe('onetest.sh', () => {
             expect(await told(['bun', 'conductor/tools/typecheck.ts'])).toBe('none');
         },
     );
+
+    sideBySide('short of disk no job starts, and it names the biggest scratch folders', async () => {
+        const { dir, queue, tickets, log } = bench();
+        const scratch = join(dir, 'scratch');
+        for (const [name, kb] of [
+            ['small', 8],
+            ['big', 4000],
+            ['middle', 900],
+            ['less', 100],
+        ] as const) {
+            mkdirSync(join(scratch, name), { recursive: true });
+            writeFileSync(join(scratch, name, 'f'), Buffer.alloc(kb * 1024, 1));
+        }
+        // more than any disk has
+        const run = queue('t', `echo ran >>${dir}/log`, { ONETEST_DISK: '999999999', RS_SCRATCH_DIR: scratch });
+        const said = await new Response(run.stderr).text();
+        expect(await run.exited).toBe(75);
+        expect(said).toMatch(/t does not start: \d+ MB free on the disk of the repo, a job needs 999999999/);
+        expect([...said.matchAll(/scratch\/(\w+)\//g)].map(m => m[1])).toEqual(['big', 'middle', 'less']);
+        expect(log()).toEqual([]);
+        expect(tickets()).toEqual([]);
+        // a job inside one that runs goes on
+        const inner = { ONETEST_DISK: '999999999', RS_ONETEST_HELD: '1' };
+        expect(await queue('inner', 'exit 4', inner).exited).toBe(4);
+        expect(await queue('off', 'exit 5', { ONETEST_DISK: 'none' }).exited).toBe(5);
+    });
 
     sideBySide('without kx-build-slot it runs the command, and gives its exit code', async () => {
         const { queue, tickets } = bench();

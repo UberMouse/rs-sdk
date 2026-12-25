@@ -29,8 +29,11 @@
 // A file passes only when bun counted tests in it and none failed. Tests that skip themselves are counted (`skipped: n`);
 // those that need a game server and find none leave the check NOT WHOLE until it is run with one (LITE_TEST_ORIGIN).
 //
+// A job the queue refuses to start (onetest.sh, a full disk) ends the check: one line says why, and nothing is kept on
+// record, red or passed. Tests that had run keep their kept passes (lib/kept.ts).
+//
 // Exit code: 0 passed, 1 failed or not whole, 2 not run (a wrong call, no test to run with
-// --files, or files that are not the commit's).
+// --files, files that are not the commit's, or a job that was refused).
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
@@ -89,7 +92,7 @@ import { type Checkout, takeCheckout } from './lib/checkout';
 import { TestGraph } from './lib/test-graph';
 import { Files, keepPass, keptDir, passedAt, prune, reportWrong, sampleOf, wrongPass } from './lib/kept';
 import { figuresDir, figuresOf, readFigures, shardsOf } from './lib/test-shards';
-import { runShards } from './lib/test-runner';
+import { Refusal, runShards, throwIfRefused } from './lib/test-runner';
 import type { FileRun } from './lib/test-shard';
 
 /** Where the web client's tests take game files from: the shared local server, never the public one. */
@@ -98,8 +101,6 @@ const ORIGIN = process.env.LITE_TEST_ORIGIN ?? 'http://localhost:8888';
 /** Whether ORIGIN answers with the checksums those tests start from. */
 const serverAnswers = (): boolean =>
     Bun.spawnSync(['curl', '-fsS', '-m', '5', '-o', '/dev/null', `${ORIGIN}/crc`]).exitCode === 0;
-
-class Refusal extends Error {}
 
 /** It has packages of its own, which a new worktree lacks. */
 const WEB = 'server/webclient';
@@ -389,14 +390,22 @@ async function runCode(name: CodeStep, ran: Ran, log: string, first: boolean): P
     for (const command of CODE_COMMANDS[name]) {
         const queued = name === 'types' && !held();
         const from = performance.now();
+        const refused = join(tmpdir(), `rs-check-refused-${process.pid}`);
         const child = Bun.spawn([...(queued ? [join(import.meta.dir, 'onetest.sh'), 'check-types'] : []), ...command], {
             cwd: root,
             stdout: 'pipe',
             stderr: 'pipe',
-            env: { ...process.env, ...ENV, ONETEST_FOR: String(process.pid), ...(first ? { ONETEST_FIRST: '1' } : {}) },
+            env: {
+                ...process.env,
+                ...ENV,
+                ONETEST_FOR: String(process.pid),
+                ONETEST_REFUSED: refused,
+                ...(first ? { ONETEST_FIRST: '1' } : {}),
+            },
         });
         const [out, err] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text()]);
         const code = await child.exited;
+        if (queued) throwIfRefused(refused);
         const output = out + err;
         appendFileSync(log, `\n$ ${command.slice(1).join(' ')}\n${output}`);
         step.seconds += (performance.now() - from) / 1000;
@@ -610,8 +619,12 @@ async function main(): Promise<number> {
         return hasFailed(record) || !isEmpty(missing(plan, record)) ? 1 : 0;
     };
 
-    const ran = isEmpty(todo) ? { tests: {}, failures: [], code: {}, steps: [], seconds: 0 } : await runNow();
-    checkout?.release();
+    let ran: Ran | undefined;
+    try {
+        ran = isEmpty(todo) ? { tests: {}, failures: [], code: {}, steps: [], seconds: 0 } : await runNow();
+    } finally {
+        checkout?.release();
+    }
     return ran ? finish(ran) : 2;
 }
 

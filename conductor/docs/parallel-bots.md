@@ -332,6 +332,14 @@ bun conductor/tools/bots.ts allow                                             # 
     the walking map that `runScript` loads. `start` refuses an UberBot that would leave less than 3,000 MB available. A test server
     takes 510 to 585 MB, without its gateway and workers.
 
+## Worktrees and scratch
+
+`conductor/tools/worktree.ts`, run inside the agent's own worktree. `new <branch> <commit>` is `git switch -c` (it refuses a
+dirty tree, a branch that exists, and a worktree named `next` or `staging`) and `bun install` in the root and `server/webclient`. `done <name>` copies
+`conductor/runs` to `<main checkout>/.durable-state/worktree-runs/<name>/`; with `--scratch <dir>` it lists the source
+extracts below that folder, and with `--remove` deletes those that are no git worktree, have no process in them and hold
+nothing the repository lacks. Give your own folder, not the whole scratch directory: other agents' extracts are in it.
+
 ## Risks and open questions
 
 - **Shared world.** Workers share one world with the main account:
