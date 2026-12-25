@@ -9,7 +9,6 @@ import { loadTask } from '../catalog';
 import { routeClientRefusal, routeGatewayRefusal } from '../client-settings';
 import { deathBook, deathsPath, markLooked, takeReload } from '../deaths';
 import { escapeSpell, RECOVERY_SPELLS } from '../epilogue/teleport-out';
-import type { SafeTracker } from '../epilogue/safe-spot';
 import type { BotEnv } from '../env';
 import { attackers } from '../interrupts';
 import { ironmanWatch, readIronmanStatus } from '../ironman-status';
@@ -56,7 +55,6 @@ export interface RouteJob {
     sdk: BotSDK;
     route: RouteRun;
     rate: TickRateSource;
-    safe: SafeTracker;
     takeBeforeSave: TakeBeforeSave;
 }
 
@@ -255,7 +253,7 @@ const beginRun = (session: RunSession, sdk: BotSDK) =>
     );
 
 /** Plays a leg, or a prep, as a plan run of its own. */
-function legPlayer({ session, epilogues, sdk, route: r, rate, safe }: RouteJob): (lr: LegRun) => Promise<PlanResult> {
+function legPlayer({ session, epilogues, sdk, route: r, rate }: RouteJob): (lr: LegRun) => Promise<PlanResult> {
     const { args, stopping } = session;
     const underAttack = () => {
         const s = readPinned(sdk);
@@ -271,7 +269,7 @@ function legPlayer({ session, epilogues, sdk, route: r, rate, safe }: RouteJob):
         let result: PlanResult;
         try {
             result = await runPlanLeg(sdk, lr.def, {
-                ...session.planSettings(sdk, rate, safe),
+                ...session.planSettings(sdk, rate, epilogues.safe),
                 route: { name: r.def.name, runId: routeRunId, leg: rowName(lr) },
                 bank: lr.bank,
                 purse: lr.purse,
@@ -286,8 +284,8 @@ function legPlayer({ session, epilogues, sdk, route: r, rate, safe }: RouteJob):
                 // As the plan path: the epilogue, then the floor check. A clean boundary (done, not under attack) runs none.
                 // No logout after a done leg: the next one takes over, and after the last `leaveRoute` sees to the bot.
                 epilogue: (res, append) =>
-                    res.status !== 'done' || underAttack()
-                        ? epilogues.after(res, safe, append, { leaving: legMayLogOut(res, !!args.goOn) })
+                    epilogues.keeps(res).status !== 'done' || underAttack()
+                        ? epilogues.after(res, append, { leaving: legMayLogOut(res, !!args.goOn) })
                         : Promise.resolve(res),
             });
         } catch (e) {
@@ -330,10 +328,7 @@ function changedPlan(specs: LegSpec[], plans: RouteRun['plans']): string | null 
  * One of the route's bank opens (lib/route-bank.ts: before selection, and again before a later leg that needs it) as a
  * live task run of its own, with its log, recording and journal line; the epilogue follows a run that stops the route.
  */
-async function openBankOnce(
-    { session, epilogues, sdk, safe }: RouteJob,
-    stops: StopCondition[],
-): Promise<RouteBankOpen> {
+async function openBankOnce({ session, epilogues, sdk }: RouteJob, stops: StopCondition[]): Promise<RouteBankOpen> {
     const task = await loadTask('bank');
     await beginRun(session, sdk);
     let last: LiveRun | null = null;
@@ -361,7 +356,7 @@ async function openBankOnce(
             const s = sdk.getState();
             const spell = s && escapeSpell(s, RECOVERY_SPELLS);
             if (spell) session.journalLeg('bank open escape', await play(await loadTask('teleport'), { spell }, []));
-            await epilogues.after(refused, safe, append, { leaving: false });
+            await epilogues.after(refused, append, { leaving: false });
         },
         leaveWilderness: async () => {
             // by a `travel` that asks for no food
@@ -374,6 +369,6 @@ async function openBankOnce(
         stopping: session.stopping,
     });
     session.journalLeg('bank open', opened.result);
-    if ('status' in opened) await epilogues.after(opened.result, safe, append);
+    if ('status' in opened) await epilogues.after(opened.result, append);
     return opened;
 }

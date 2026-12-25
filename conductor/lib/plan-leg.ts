@@ -4,6 +4,7 @@
 import { copyFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { BotSDK } from '../../sdk/index';
+import type { BotWorldState } from '../../sdk/types';
 import { nextPinned, pinOf } from '../core/drivers/live';
 import { accountOf, NO_ACCOUNT } from './account';
 import { processAwakeClock } from './awake-clock';
@@ -78,6 +79,8 @@ export interface PlanLegContext {
     digestEvery: number;
     /** Where the bot last stood out of combat; the caller tracks it (one tracker for a whole route). */
     safe: SafeTracker;
+    /** ExecuteOptions.unsafeEnd */
+    unsafeEnd?: (s: BotWorldState) => boolean;
     /** Filled in as the run opens each: the caller's signal path reads them. */
     handles: PlanLegHandles;
     /** Whether the run is being killed: a killed plan starts no further phase. */
@@ -156,6 +159,7 @@ export async function runPlanLeg(sdk: BotSDK, def: PlanDef, ctx: PlanLegContext)
         ...(ctx.handover && { handover: ctx.handover }),
         ...(ctx.waitsOut && { waitsOut: ctx.waitsOut }),
         ...(ctx.runStart && { runStart: ctx.runStart }),
+        ...(ctx.unsafeEnd && { unsafeEnd: ctx.unsafeEnd }),
         botName: bot,
         runId,
         logFile: log.logFile,
@@ -196,6 +200,7 @@ export async function runPlanLeg(sdk: BotSDK, def: PlanDef, ctx: PlanLegContext)
                 ...(inputs?.ways && { ways: inputs.ways }),
                 ...(inputs?.owedPrayers && { owedPrayers: inputs.owedPrayers }),
                 ...(inputs?.prayersGoOn && { prayersGoOn: true }),
+                ...(ctx.unsafeEnd && { unsafeEnd: true }),
                 ...(ctx.runStart?.pending && { runStart: true }),
                 ...(p.carry && { carry: p.carry }),
                 print,

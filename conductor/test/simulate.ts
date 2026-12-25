@@ -47,6 +47,7 @@ export interface SimulateOptions {
     runStart?: ExecuteOptions['runStart'];
     owedPrayers?: ExecuteOptions['owedPrayers'];
     prayersGoOn?: boolean;
+    unsafeEnd?: ExecuteOptions['unsafeEnd'];
     /** The tick rate the run is given (ExecuteOptions.tickRate). */
     tickRate?: TickRateSource;
 }
@@ -94,6 +95,7 @@ export async function simulate(task: Parameters<typeof executeTask>[0], opts: Si
         ...(opts.runStart && { runStart: opts.runStart }),
         ...(opts.owedPrayers && { owedPrayers: opts.owedPrayers }),
         ...(opts.prayersGoOn && { prayersGoOn: true }),
+        ...(opts.unsafeEnd && { unsafeEnd: opts.unsafeEnd }),
         ...(opts.tickRate && { tickRate: opts.tickRate }),
     });
     return {
@@ -119,6 +121,8 @@ export interface SimulatePlanOptions {
     driver?: TimelineDriver;
     /** The plan's `--until`. */
     stops?: StopCondition[];
+    /** RunPlanOptions.unsafeEnd. */
+    unsafeEnd?: RunPlanOptions['unsafeEnd'];
     /** RunPlanOptions.waitsOut. */
     waitsOut?: true | 'again';
     maxIdlePhases?: number;
@@ -189,6 +193,7 @@ export async function simulatePlan(plan: PlanDef, opts: SimulatePlanOptions): Pr
             return opts.phaseRun ? opts.phaseRun(run, inputs) : run;
         },
         ...(opts.waitsOut && { waitsOut: opts.waitsOut }),
+        ...(opts.unsafeEnd && { unsafeEnd: opts.unsafeEnd }),
         ...(opts.maxIdlePhases !== undefined && { maxIdlePhases: opts.maxIdlePhases }),
         ...(opts.maxNoProgressDones !== undefined && { maxNoProgressDones: opts.maxNoProgressDones }),
         ...(opts.maxWaits !== undefined && { maxWaits: opts.maxWaits }),

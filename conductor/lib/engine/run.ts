@@ -85,6 +85,11 @@ export interface ExecuteOptions {
     owedPrayers?: readonly OwedPrayer[];
     /** Another run sees to the prayers this one owes (TaskResult.prayersOwed); without it the run waits for them at its end. */
     prayersGoOn?: boolean;
+    /**
+     * Given when the epilogue looks after the bot once this run is over: whether it stands in `s` where its protection prayers
+     * must stay on. Then the run does not switch them off, and names them (TaskResult.prayersKept).
+     */
+    unsafeEnd?: (s: BotWorldState) => boolean;
     /** The process's run start, still pending or not (RunStart); recorded with the run's inputs, as `bank` is. */
     runStart?: RunStart;
     botName: string;
@@ -101,8 +106,11 @@ export interface ExecuteOptions {
      * `stuck` with its code.
      */
     externalStop?: (s: BotWorldState) => string | ExternalEnd | null;
-    /** As `TaskDef.handsOver`, from outside: the caller acts on a fight this run ends in, so it is not settled. */
-    handsOver?: (end: EndedRun) => boolean;
+    /**
+     * As `TaskDef.handsOver`, from outside: the caller acts on a fight this run ends in, so it is not settled. Asked at the run's end
+     * and at every tick of the wait for the fight's end, `waited` ticks into it.
+     */
+    handsOver?: (end: EndedRun, waited: number) => boolean;
     /** The runId of the plan this run is a phase of; copied into the result. */
     partOf?: string;
     /** Where the run counts what acted (TaskResult.ran), for a caller that reports it of a killed one; default its own. */
@@ -213,6 +221,7 @@ export class TaskRun {
             held,
             others: s => [...this.ways.left(s), ...(this.protection?.left(s) ?? [])],
             goesOn: !!opts.prayersGoOn,
+            ...(opts.unsafeEnd && { unsafe: opts.unsafeEnd }),
             replacing: s => this.ways.replacing(s),
         });
         this.paramGuards = [

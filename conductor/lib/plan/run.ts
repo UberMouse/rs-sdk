@@ -66,6 +66,8 @@ export interface RunPlanOptions {
     pathfinder?: Pathfinder;
     /** The process's run start (ExecuteOptions.runStart), given to each phase run. */
     runStart?: RunStart;
+    /** ExecuteOptions.unsafeEnd, for the run the plan ends with. */
+    unsafeEnd?: (s: BotWorldState) => boolean;
     /** Reads the world between phases. */
     state(): BotWorldState;
     /**
@@ -209,6 +211,8 @@ export class PlanRun {
     readonly ownPrayers = new Set<number>();
     /** The prayers the last run left to be switched off, or handed to the next one's fight (lib/owed-prayers.ts): each run gets them. */
     owedPrayers: readonly OwedPrayer[] = [];
+    /** PlanResult.prayersKept */
+    prayersKept: string[] = [];
     /** The phases a pack slot was freed for since a run of them last ended for another reason (room.ts). */
     readonly roomMade = new Set<string>();
     /** `loops` after the last run of a healing at a bank (feed.ts): none is begun again before a phase has run. */

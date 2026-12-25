@@ -71,6 +71,8 @@ export interface RunInputs {
     /** The prayers the runs before it left to be switched off (ExecuteOptions.owedPrayers), and that a run after it sees to its own. */
     owedPrayers?: readonly OwedPrayer[];
     prayersGoOn?: true;
+    /** Its protections stay on where it ends unsafe (ExecuteOptions.unsafeEnd). */
+    unsafeEnd?: true;
     /** The first task run of its process, which switches off the prayers found on (ExecuteOptions.runStart). */
     runStart?: true;
 }

@@ -12,6 +12,8 @@ export interface PlayTask {
     stops: StopCondition[];
     /** Told of every state while the task runs. */
     observe?: (s: BotWorldState) => void;
+    /** ExecuteOptions.unsafeEnd */
+    unsafeEnd?: (s: BotWorldState) => boolean;
     /** The run is open: its log takes events from here on. */
     opened?: (live: LiveRun) => void;
     /** Before the run is closed; its result is what counts. */
@@ -21,6 +23,8 @@ export interface PlayTask {
 /** Plays `task` as a run with its own log and recording, the session's `current` until it is closed. */
 export async function playTask(session: RunSession, sdk: BotSDK, task: TaskDef, o: PlayTask): Promise<TaskResult> {
     const { bot, print, runStart, tickRate } = session;
+    // A signal may have come while the caller waited for something: its epilogue has the bot now.
+    if (session.stopping()) throw new Error('the run is being ended');
     const live = openLiveRun(sdk, {
         dir: session.dir,
         task: task.name,
@@ -29,6 +33,7 @@ export async function playTask(session: RunSession, sdk: BotSDK, task: TaskDef, 
         stops: o.stops,
         tickRate,
         runStart: runStart.pending,
+        ...(o.unsafeEnd && { unsafeEnd: true }),
         print,
         warn,
     });
@@ -48,6 +53,7 @@ export async function playTask(session: RunSession, sdk: BotSDK, task: TaskDef, 
             stops: o.stops,
             tickRate,
             runStart,
+            ...(o.unsafeEnd && { unsafeEnd: o.unsafeEnd }),
         });
         return o.ended ? await o.ended(result, live) : result;
     } finally {
