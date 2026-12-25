@@ -1368,6 +1368,32 @@ describe('combat: a failing item is given up', () => {
     });
 });
 
+/** A chicken fought from tick 2 on is gone at tick 10, its HP by tick as `hp` says; the ticks of `unseen` nobody saw. */
+const killsWith = async (hp: (i: number) => number, unseen: number[] = []) => {
+    const r = await simulate(combat, {
+        params: { ...PARAMS, kills: 1 },
+        timeline: base
+            .series(80, (w, i) => {
+                if (i >= 10) return w;
+                const foe = chickenAt(w, COOP.x + 1, COOP.z, { hp: hp(i), maxHp: 90 });
+                return i >= 2 ? foe.fighting(CHICKEN) : foe;
+            })
+            .filter((_, i) => !unseen.includes(i)),
+    });
+    return [r.result.status, r.result.diagnostics?.kills];
+};
+
+describe('combat: what is a kill', () => {
+    test('one that goes at 0 HP, not one that goes with HP left', async () => {
+        expect(await killsWith(i => (i < 8 ? 20 : 0))).toEqual(['done', 1]);
+        expect(await killsWith(() => 21)).toEqual(['failed', 0]);
+    });
+
+    test('one whose last ticks nobody saw', async () => {
+        expect(await killsWith(() => 21, [8, 9])).toEqual(['done', 1]);
+    });
+});
+
 describe('combat: the fight clock', () => {
     test('a counted kill ends the clock, so a fight auto-retaliate starts next is timed afresh', () => {
         // Chicken 5 is gone and the bot is out of combat: settled with no look at the next fight in between.
