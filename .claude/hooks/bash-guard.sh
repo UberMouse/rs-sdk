@@ -9,10 +9,11 @@ trap 'exit 0' EXIT
 # (broken input, a missing tool, `case`, functions, an unknown variable) goes through. It never fails closed.
 #
 # The command is parsed, not searched: text in quotes, heredocs, comments and arguments is no command.
-# A wait is `sleep` of WAIT_SECONDS or more, or a loop around `sleep` that lasts as long or has no known end. A loop that
-# never ends (`while true` without a way out) is a watcher and no wait, and so is what `&` leaves behind.
+# A wait is `sleep` of WAIT_SECONDS or more, or a loop around `sleep` that lasts as long or has no known end. Trying again a
+# counted number of times (`for i in 1 2 3; do git push && break; sleep 15; done`, each sleep short) is ordinary work. A
+# loop that never ends (`while true` without a way out) is a watcher and no wait, and so is what `&` leaves behind.
 # Which waits run: PreToolUse says who asks (`session_id`, and `agent_id` in a subagent) and nothing about processes. So
-# each wait let through leaves a record, and it counts only while it is seen waiting: a child of this Claude process with
+# each wait let through leaves a record (length and hash of its command, never the text), and it counts only while it is seen waiting: a child of this Claude process with
 # the same command in its arguments, started after the record, that has a `sleep` running now. One that has done its
 # waiting and works on is no wait any more. Where two agents gave the same command at about the same time, that process
 # may be either's, and nobody is refused.
@@ -20,6 +21,8 @@ trap 'exit 0' EXIT
 # Test: .claude/hooks/bash-guard.selftest.sh
 
 WAIT_SECONDS=30
+# No process of this hook, itself included, may compute for longer: killed at the limit it refuses nothing.
+ulimit -St 2 2>/dev/null
 
 # `cat`, not $(</dev/stdin): Claude Code gives a socket, which cannot be opened by that name.
 in=$(cat)
@@ -35,7 +38,7 @@ command=${command%$'\n'}
 word='(^|[^A-Za-z0-9_.-])'
 [[ $command =~ ${word}(sleep|tsc|test)($|[^A-Za-z0-9_-]) ]] || exit 0
 
-# Prints what the command does, one line each, fields split by tabs: `tsc <dir>`, `tests <dir> <argument>...`,
+# Prints what the command does, one line each, fields split by tabs: `tsc <dir> <project or file>...`, `tests <dir> <argument>...`,
 # `wait`. A word's unknown parts ($x, $(...)) are \001, its unquoted * and ? are \002 and \003. Nothing at all when some
 # part of it is not understood.
 parse() {
@@ -50,7 +53,7 @@ function waits(sec) { if (sec > cur[F]) cur[F] = sec }
 function finish() { if (cur[F] > tot[F]) tot[F] = cur[F]; cur[F] = 0 }
 function close_frame(   t, k, n) {
     finish(); t = tot[F]; k = kindOf[F]; n = countOf[F]
-    if (k == "for") t = t * n
+    if (k == "for") t = (out[F] && t < WAIT) ? t : t * n
     else if (k == "while") t = t > 0 ? FOREVER : 0
     else if (k == "endless") t = (t > 0 && out[F]) ? FOREVER : 0
     else if (k == "read") t = 0
@@ -396,14 +399,34 @@ function enter(i, n,   j) {
     dir = n > j ? "?" : join_(dir, j > n ? "" : W[D, j])
 }
 function say(line) { if (line !~ /\n/) found = found line "\n" }
-function compile(i, n,   j) {
-    for (j = i + 1; j <= n; j++) if (W[D, j] ~ /^(-v|--version|-h|--help|--all|--init|--showConfig)$/) return
-    say("tsc\t" (dir1 == "" ? "." : dir1))
-}
-function tests(i, n,   j, w, line) {
-    line = "tests\t" (dir1 == "" ? "." : dir1)
+# What it checks, after its folder: the project, or the files, each where it lies. An unknown one, and it is not judged.
+function compile(i, n,   j, w, project, build, line) {
     for (j = i + 1; j <= n; j++) {
         w = W[D, j]
+        if (w ~ /^(-v|--version|-h|--help|--all|--init|--showConfig)$/) return
+        if (w ~ /^(-p|--project)$/) { project = place(W[D, ++j]); if (project == "?") return; continue }
+        if (w ~ /^(-b|--build)$/) { build = 1; continue }
+        if (w ~ /^--?(t|target|m|module|moduleResolution|types|typeRoots|lib|jsx|outDir|outFile|rootDir|baseUrl|declarationDir|tsBuildInfoFile)$/) { j++; continue }
+        if (w ~ /^-/ && !unknown(w)) continue
+        if (!build && !unknown(w) && w !~ /\.[cm]?[jt]sx?$/) continue
+        w = place(w); if (w == "?") return
+        line = line "\t" w
+    }
+    if (project != "") line = "\t" project
+    say("tsc\t" (dir1 == "" ? "." : dir1) line)
+}
+# A path from the folder of the command; of a pattern, the folder it begins in.
+function place(w) {
+    if (w == "" || w ~ /\t/) return "?"
+    if (w !~ /\001/ && match(w, /[\002\003]/)) { w = substr(w, 1, RSTART - 1); sub(/[^\/]*$/, "", w); if (w == "") w = "." }
+    return join_(dir1, w)
+}
+function tests(i, n,   j, w, line) {
+    line = ""
+    for (j = i + 1; j <= n; j++) {
+        w = W[D, j]
+        if (w ~ /^--cwd=/) { dir1 = join_(dir, substr(w, 7)); continue }
+        if (w == "--cwd") { dir1 = join_(dir, W[D, ++j]); continue }
         if (w ~ /^(-h|--help|--changed|--shard|--path-ignore-patterns|--test-worker)(=|$)/ || w ~ /\t/) return
         if (w ~ /^--?[a-z-]+=/) continue
         if (w ~ /^(--(coverage|only|todo|watch|hot|bail|update-snapshots|randomize|smol|silent|dots|only-failures|pass-with-no-tests|concurrent|isolate|parallel)|-u|--)$/) continue
@@ -411,7 +434,7 @@ function tests(i, n,   j, w, line) {
         if (w ~ /^-/) { j++; continue }
         line = line "\t" (w == "" ? "\001" : w)
     }
-    say(line)
+    say("tests\t" (dir1 == "" ? "." : dir1) line)
 }
 BEGIN { FOREVER = 1000000000; RS = "\004" }
 { s = s $0 }
@@ -446,19 +469,35 @@ in_repo() {
     return 1
 }
 
+# One of these paths lies in a checkout too; true without any.
+any_in_repo() {
+    local path tried=0
+    [[ $# -gt 0 ]] || return 0
+    for path in "$@"; do
+        ((++tried <= 20)) || return 1
+        [[ $path == /* ]] || path=$cwd/$path
+        [[ -d $path ]] || path=${path%/*}
+        in_repo "$path/" && return 0
+    done
+    return 1
+}
+
 test_name='[._](test|spec)\.[cm]?[jt]sx?$'
 # More than two test files, for sure? Bun runs each file whose path holds one of the words; `./x` and `/x` are paths.
 # An unknown word counts as none, so this is the least it runs.
 many_tests() {
-    local word file path filters=() matches=()
+    local word file path filters=() matches=() patterns=() steps=0
     local -A seen=()
     for word in "$@"; do
+        ((SECONDS < 2)) || return 1
         case "$word" in
             *$'\001'*) continue ;;
+            # Matched against the names git knows, never by walking the disk; one that leaves the folder counts none.
             *[$'\002\003']*)
-                word=${word//$'\002'/'*'}; word=${word//$'\003'/'?'}
-                while IFS= read -r file; do [[ $file =~ $test_name ]] && seen[$file]=1; done < <(shopt -s nullglob; IFS=; cd "$at" && printf '%s\n' $word)
-                continue ;;
+                word=${word#"$at/"}; word=${word#./}
+                [[ $word != /* && $word != *..* ]] || continue
+                word=$(sed 's/[][\.^$+(){}|]/\\&/g; s/\x02/[^\/]*/g; s/\x03/[^\/]/g' <<<"$word")
+                patterns+=("^$word\$"); continue ;;
             *'{'*,*'}'*)
                 # {a,b} once: the files it names
                 path=${word#*\{}; file=${path#*\}}; path=${path%%\}*}
@@ -480,8 +519,12 @@ many_tests() {
     done
     ((${#seen[@]} > 2)) && return 0
     # No word at all: everything under the folder.
-    if ((${#filters[@]} == 0)); then [[ $# -eq 0 ]] || return 1; filters=(''); fi
+    if ((${#filters[@]} + ${#patterns[@]} == 0)); then [[ $# -eq 0 ]] || return 1; filters=(''); fi
     while IFS= read -r file; do
+        ((steps += ${#filters[@]} + ${#patterns[@]}, steps < 100000 && SECONDS < 2)) || return 1
+        for word in "${patterns[@]}"; do
+            [[ $file =~ $word && $file =~ $test_name && -f $at/$file ]] && seen[$file]=1
+        done
         for word in "${filters[@]}"; do
             if [[ $word == /* ]]; then [[ /$file == "$word"* ]] || continue; else [[ $file == *"$word"* ]] || continue; fi
             [[ $file =~ $test_name && -f $at/$file ]] && seen[$file]=1
@@ -494,9 +537,10 @@ many_tests() {
 
 waiting=''
 while IFS=$'\t' read -r -a found; do
+    ((SECONDS < 3)) || exit 0
     case "${found[0]}" in
         tsc)
-            in_repo "${found[1]}" && refuse 'Type checks go through the machine-wide queue: run `conductor/tools/onetest.sh typecheck bun conductor/tools/typecheck.ts` from the root of the checkout. For a project that one does not cover, put your command behind `conductor/tools/onetest.sh typecheck`.' ;;
+            in_repo "${found[1]}" && any_in_repo "${found[@]:2}" && refuse 'Type checks go through the machine-wide queue: run `conductor/tools/onetest.sh typecheck bun conductor/tools/typecheck.ts` from the root of the checkout. For a project that one does not cover, put your command behind `conductor/tools/onetest.sh typecheck`.' ;;
         tests)
             in_repo "${found[1]}" && many_tests "${found[@]:2}" &&
                 refuse 'More than two test files in one run go through the machine-wide queue: run `conductor/tools/onetest.sh <label> bun test <files>` from the root of the checkout, without a timeout around it. To check a whole change, commit it and run `bun conductor/tools/check.ts <commit>`.' ;;
@@ -519,14 +563,21 @@ clock
 plain() { tr -d '\000-\040\047"\\'; }
 mine=$(plain <<<"$command" 2>/dev/null)
 [[ -n $mine ]] || exit 0
+hash_of() { local sum; sum=$(printf '%s' "$1" | sha256sum 2>/dev/null) && [[ -n $sum ]] && printf '%s %s' "${#1}" "${sum%% *}"; }
+mine=$(hash_of "$mine") || exit 0
 
-# This Claude's shells that run the command $1, in $shells.
+# This Claude's shells that run the command with the record $1, in $shells. The shell gets `... && eval '<command>' <
+# /dev/null && pwd -P ...`, so the length says where the command begins.
 shells_of() {
-    local files=() pid
+    local files=() pid text
     for pid in $(cat "/proc/$claude/task/"*/children); do files+=("/proc/$pid/cmdline"); done
     shells=()
-    [[ ${#files[@]} -eq 0 ]] || mapfile -t shells < <(WANTED="eval$1<" awk 'BEGIN { RS = "\001" }
-        { gsub(/[\000-\040\047"\\]/, ""); if (index($0, ENVIRON["WANTED"])) { split(FILENAME, part, "/"); print part[3] } }' "${files[@]}")
+    [[ ${#files[@]} -eq 0 ]] || while read -r pid text; do
+        [[ $(hash_of "$text") == "$1" ]] && shells+=("$pid")
+    done < <(awk -v size="${1%% *}" 'BEGIN { RS = "\001"; tail = "</dev/null&&pwd-P" }
+        { gsub(/[\000-\040\047"\\]/, ""); end = 0
+          while (i = index(substr($0, end + 1), tail)) end += i
+          if (end > size + 4 && substr($0, end - size - 4, 4) == "eval") { split(FILENAME, part, "/"); print part[3], substr($0, end - size, size) } }' "${files[@]}")
 } 2>/dev/null
 # Does the shell $1 sleep now, itself or in a subshell, `bash -c` or `timeout` of its own? Not in a script it runs.
 sleeps() {
@@ -579,7 +630,7 @@ old=()
 for file in "$records/$claude.$session.$agent."*; do
     alive=''
     if runs "$file"; then
-        refuse 'An earlier wait of yours was still running when this one was asked for, and one at a time is enough. Do other work until it reports, or stop it (TaskStop) and wait for both things in one loop with a time limit.'
+        refuse 'An earlier wait of yours was still running when this one was asked for, and one at a time is enough. Nothing of this command has run: run its work again without the wait, and let the earlier wait report, or stop it (TaskStop) and wait for both things in one loop with a time limit.'
     fi
     # Its process has ended, or never came. A young one may still be behind a permission question.
     [[ -n $alive || $((now - ${file##*.})) -lt 6000 ]] || old+=("$file")

@@ -127,6 +127,14 @@ passes "cd $WORK/elsewhere && bunx tsc && bun test"
 passes "(cd $WORK/elsewhere; bun test a.test.ts b.test.ts c.test.ts)"
 passes 'tsc' /no/such/folder
 
+passes "bun test --cwd $WORK/elsewhere"
+passes "bun test --cwd=$WORK/elsewhere a.test.ts b.test.ts c.test.ts"
+passes 'bun test --cwd "$SOMEWHERE" conductor'
+passes "bunx tsc --noEmit -p $WORK/elsewhere"
+passes "S=$WORK/elsewhere; bunx tsc --noEmit --module esnext \$S/a.test.ts \$S/b.test.ts"
+passes "bunx tsc -p $WORK/elsewhere/tsconfig.json; bunx tsc $WORK/elsewhere/*.ts"
+passes 'bunx tsc --noEmit -p $S; bunx tsc --noEmit $S/a.ts; bunx tsc --noEmit $FLAGS'
+
 # --- pass: one or two test files, or a number nobody knows ---
 passes 'bun test conductor/test/plans.test.ts'
 passes 'bun test conductor/test/plans/a.test.ts conductor/test/plans/b.test.ts 2>&1 | grep -E "pass$|fail$|^\+|^-  " | head'
@@ -138,6 +146,8 @@ passes 'bun test walk.test'
 passes 'bun test conductor/test/plans/a.test.ts conductor/test/plans/a.test.ts ./conductor/test/plans/a.test.ts conductor/test/plans/b.test.ts'
 passes 'bun test ./conductor/test/plans/{a,b}.test.ts'
 passes 'bun test conductor/test/pair/*.test.ts'
+passes 'bun test conductor/test/*.test.ts'
+passes "bun test $WORK/*/*.test.ts ../*/*.test.ts"
 passes 'for t in a b c d; do bun test conductor/test/plans/$t.test.ts; done'
 passes 'bun test $files; bun test "${f[@]}"; bun test $(git diff --name-only | grep test)'
 passes 'bun test conductor/test/plans/a.test.ts; bun test conductor/test/plans/b.test.ts; bun test conductor/test/plans/c.test.ts'
@@ -160,7 +170,13 @@ it's (text
 E
 bunx tsc --noEmit"
 
+refused "$TYPES" "bunx tsc --noEmit --skipLibCheck --outDir \$O $WORK/elsewhere/a.test.ts conductor/test/plans/a.test.ts"
+refused "$TYPES" "bunx tsc -p $R/conductor/tsconfig.json"
+refused "$TYPES" 'bunx tsc --noEmit conductor/test/*.ts'
+
 # --- refused: more than two test files ---
+refused "$TESTS" 'bun test --cwd conductor test/plans'
+refused "$TESTS" "bun test $R/conductor/test/plans/?.test.ts"
 refused "$TESTS" 'bun test conductor/test/plans/a.test.ts conductor/test/plans/b.test.ts conductor/test/plans.test.ts 2>&1 | tail -4'
 refused "$TESTS" 'bun test conductor/test/plans'
 refused "$TESTS" 'cd conductor && timeout 110 nice bun test --timeout 60000 ./test/plans/'
@@ -189,12 +205,16 @@ rm -rf "$RS_BASH_GUARD_DIR"
 
 passes "$LOOP" "$R" agentA; start "$LOOP"
 refused "$WAIT" 'sleep 60; tail -3 /tmp/log' "$R" agentA
-refused "$WAIT" 'for i in $(seq 1 34); do grep -q x /tmp/log && break; sleep 5; done; tail /tmp/log' "$R" agentA
+refused 'Nothing of this command has run' 'git push; sleep 45' "$R" agentA
+refused "$WAIT" 'for i in $(seq 1 9); do grep -q x /tmp/log && break; sleep 40; done' "$R" agentA
 refused "$WAIT" 'for i in {1..30}; do sleep 4; done' "$R" agentA
 refused "$WAIT" "timeout 170 bash -c 'while pgrep -f x >/dev/null; do sleep 3; done'; tail -3 /tmp/log" "$R" agentA
 refused "$WAIT" 'S=/tmp; while kill -0 123 2>/dev/null; do sleep 15; done' "$R" agentA
 refused "$WAIT" 'sleep 2m' "$R" agentA
 # no wait
+passes 'for i in {1..30}; do curl -sf localhost && break; sleep 2; done' "$R" agentA
+passes 'for i in 1 2 3 4; do git push && break; sleep 15; done' "$R" agentA
+passes 'for i in $(seq 1 34); do if grep -q x /tmp/log; then break; fi; sleep 5; done; tail /tmp/log' "$R" agentA
 passes 'sleep 5; ls' "$R" agentA
 passes 'sleep 20; tail -3 /tmp/log; sleep 20; tail -3 /tmp/log' "$R" agentA
 passes 'for f in a b c; do echo $f; sleep 1; done' "$R" agentA
@@ -242,6 +262,8 @@ passes 'sleep 97' "$R" agentC
 report "$([[ ! -e "$RS_BASH_GUARD_DIR/999999999.s1.main.5" ]] && echo 1 || echo 0)" 'records of a gone process are swept' "$(ls "$RS_BASH_GUARD_DIR")"
 report "$([[ -z $(git -C "$R" status --porcelain | grep -v '^A') ]] && echo 1 || echo 0)" 'nothing written into the repo' "$(git -C "$R" status --porcelain)"
 
+report "$(grep -rqE 'sleep|97 ' "$RS_BASH_GUARD_DIR" && echo 0 || echo 1)" 'records hold no text of a command' "$(cat "$RS_BASH_GUARD_DIR"/*)"
+
 # --- broken inputs and a broken machine: never fail closed ---
 raw() { # <name> <input> [environment...]
   local name=$1 input=$2 out rc; shift 2
@@ -258,6 +280,10 @@ raw 'a command that is no text' '{"tool_name":"Bash","cwd":"/","tool_input":{"co
 raw 'another tool' "$(jq '.tool_name = "Monitor"' <<<"$TSC")"
 raw 'no cwd' "$(jq 'del(.cwd)' <<<"$TSC")"
 raw 'an endless command' "$(payload "tsc; echo $(printf 'x%.0s' {1..70000})")"
+began=${EPOCHREALTIME/./}
+raw 'a pattern over the whole disk' "$(payload 'bun test /*/*/*/*.test.ts /**/*/*/*/*/*.test.ts')"
+report "$(((${EPOCHREALTIME/./} - began < 5000000)) && echo 1 || echo 0)" 'a pattern over the whole disk takes no time' "$((${EPOCHREALTIME/./} - began)) us"
+raw 'more names than it counts' "$(payload "bun test $(printf 'n%s ' {1..9000})")"
 raw 'deep brackets' "$(payload "$(printf '$(%.0s' {1..500}) tsc")"
 raw 'no session id' "$(payload 'sleep 100' | jq 'del(.session_id)')"
 raw 'records cannot be written' "$(payload 'sleep 100')" RS_BASH_GUARD_DIR=/proc/none
