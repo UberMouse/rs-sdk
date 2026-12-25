@@ -47,6 +47,11 @@ thread that hears of a stop; `--notify '<command>'` sends the messages with anot
 The settings are kept: every later start is `start <name>`. Arguments for `supervise.ts` go behind `--`, those for `run-task.ts`
 behind a second one, both with `--route`: `-- --hang 30 -- --until ticks:9000`.
 
+`[not run]` **After every start, run `bun conductor/tools/wake.ts <name>` in the session that watches the run**, also when
+`conductor/runs/<name>/wake.json` names it already. It writes that session there and sends it a message; when that arrives, the way is
+proved. Without it a run wakes only the session whose shell gave the start command: `--thread` does not set it, and a start from a
+person's terminal wakes nobody. `WATCHDOG` lines go to that one session alone.
+
 `start` first sends a message that says so, and starts nothing where that is not taken. It refuses while another bot plays on the
 same remote server from this machine, from whatever checkout, and names it; the accounts named `UberBot<n>` do not count
 ([`parallel-bots.md`](parallel-bots.md), Several bots on the public server). There is no way past it: stop the public test run
@@ -314,6 +319,13 @@ code do not.
 It wakes in Lumbridge with 1 HP (the server's `death.rs2`); the run gets itself fit before anything else (lib/plan/wake.ts): the
 food it holds, else a bank's, else kebabs, else it waits where it stands. That is done for a kill on record and for nothing
 else, until the bot has been fit (85%) once or has played 1,000 ticks since the kill.
+
+Two limits of this, known and left as they are:
+
+- An ordinary death within those 1,000 ticks also wakes at 1 HP, and only the ordinary guard for low HP looks after the bot then. Worst
+  case about 4,900 ticks of rest at 99 Hitpoints (reckoned, not played).
+- A `player-kill` line may reach the conductor late: one message of findings goes out in 3 minutes, and it is read when the
+  session's turn ends. The run does not wait for it.
 
 ## What differs from our own server
 
