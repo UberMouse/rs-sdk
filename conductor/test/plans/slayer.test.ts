@@ -5234,6 +5234,15 @@ describe('the way out of a spot that poisons is in hand', () => {
         expect(chosen(chaeldar, view({ ...at, pack: [], fish: 4, hp: [52, 99] }))?.startsWith('fight')).toBe(false);
     });
 
+    test('nor is it asked for on top of what the way to the spot takes, with no more to be had', () => {
+        const north = SLAYER_SPOTS.find(s => s.key === 'hellhounds')!.area;
+        const crowd = { [`Hellhound@${north.x}`]: 0 };
+        const o: Opts = { ...at, task: 'Hellhounds', key: true, crowd, at: [2946, 3368], bankFish: 0, pack: [] };
+        const hurt = { levels: { Hitpoints: 50 }, hp: [30, 50] as [number, number] };
+        for (const trout of [10, 11])
+            expect(chosen(chaeldar, view({ ...o, ...hurt, fish: trout })), `${trout}`).toBeDefined();
+    });
+
     test.each([10, 11])('with %i Trout and no more in the bank it goes on, on what it has', trout => {
         const last = { ...at, pack: [], fish: 0, bankFish: 0 };
         for (const place of [at.at, [2727, 3493] as [number, number]])

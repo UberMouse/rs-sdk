@@ -732,15 +732,15 @@ const leaveFood = (s: SlayerSpot, v: PlanView, min: number) => {
     return spared && hale ? Math.min(min, HALE_FOOD) : min;
 };
 /**
- * Bites for the poison on the walk out of a spot that poisons, where the pack holds neither a cast toward its bank nor a cure: at
- * most half of what it has room for over the fight's own floor, so that a full pack still has food to fight on and wants no second
- * restock, and no more than pack and bank hold over it: with the bank empty nothing could bring the rest, and no phase was due.
+ * Bites for the poison on the walk out of a spot that poisons, where the pack holds neither a cast toward its bank nor a cure. At
+ * most half of what it has room for over `floor` (the fight's own food and what the way there takes), so that a full pack still has
+ * food to fight on and wants no second restock; and no more than pack and bank hold over it, as nothing could bring the rest.
  */
-const poisonFood = (s: SlayerSpot, v: PlanView) => {
+const poisonFood = (s: SlayerSpot, v: PlanView, floor: number) => {
     if (!s.poisons || castsAway(s, v) || heldAntidote(v) !== undefined) return 0;
-    const [pack, base] = [v.inv(ANY_FOOD), baseFood(s, v)];
-    const room = Math.floor((pack + v.free - base) / 2);
-    const owned = pack + (bankedFood(v, ANY_FOOD) ?? Infinity) - base;
+    const pack = v.inv(ANY_FOOD);
+    const room = Math.floor((pack + v.free - floor) / 2);
+    const owned = pack + (bankedFood(v, ANY_FOOD) ?? Infinity) - floor;
     return Math.max(0, Math.min(bitesFor(POISON_WALK_HP, v), room, owned));
 };
 /**
@@ -749,7 +749,8 @@ const poisonFood = (s: SlayerSpot, v: PlanView) => {
  */
 const minFood = (s: SlayerSpot, v: PlanView) => {
     const short = s.way ? wayShort(v.state, s.way) : 0;
-    return baseFood(s, v) + poisonFood(s, v) + (short === 0 ? 0 : bitesFor(short, v));
+    const floor = baseFood(s, v) + (short === 0 ? 0 : bitesFor(short, v));
+    return floor + poisonFood(s, v, floor);
 };
 /** Bites of the best food held (a Trout with none) that heal `hp`. */
 const bitesFor = (hp: number, v: PlanView) => Math.ceil(hp / foodHeal(packFoods(v)[0]?.name ?? FISH.at(-1)!));
@@ -1754,7 +1755,7 @@ export function slayerRules() {
             : flickedFish(
                   v,
                   hp + wayFood(task!, v),
-                  baseFood(task!, v) + poisonFood(task!, v),
+                  baseFood(task!, v) + poisonFood(task!, v, baseFood(task!, v)),
                   full,
                   fishOnly(task!, v),
               );
