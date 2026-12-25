@@ -32,19 +32,17 @@ function engineSpells() {
 describe('COMBAT_SPELLS', () => {
     const engine = engineSpells();
 
-    test('each spell matches the engine content: level, runes and free-to-play', () => {
+    test('each spell matches the engine content: level, runes, and members for the waves alone', () => {
         for (const [name, spell] of Object.entries(COMBAT_SPELLS)) {
             const row = engine.get(name);
             expect(row, name).toBeDefined();
             expect({ level: spell.level, runes: spell.runes }, name).toEqual({ level: row!.level, runes: row!.runes });
-            expect(row!.members, name).toBe(false);
+            expect(row!.members, name).toBe(name.endsWith(' Wave'));
         }
     });
 
-    test('every free-to-play strike, bolt and blast the engine has is listed', () => {
-        const free = [...engine].filter(
-            ([n, r]) => /^(Wind|Water|Earth|Fire) (Strike|Bolt|Blast)$/.test(n) && !r.members,
-        );
-        expect(free.map(([n]) => n).sort()).toEqual(Object.keys(COMBAT_SPELLS).sort());
+    test('every strike, bolt, blast and wave the engine has is listed', () => {
+        const all = [...engine.keys()].filter(n => /^(Wind|Water|Earth|Fire) (Strike|Bolt|Blast|Wave)$/.test(n));
+        expect(all.sort()).toEqual(Object.keys(COMBAT_SPELLS).sort());
     });
 });

@@ -59,8 +59,10 @@ const nearMarket = (v: PlanView) => v.within(KNIGHT_AREA);
 
 interface Options {
     menTo?: number;
-    /** Chaos runes to leave with, from the Paladins. */
-    chaos?: number;
+    /** Chaos runes to leave with, from the Paladins; a function gives how many are still to be stolen. */
+    chaos?: number | ((v: PlanView) => number);
+    /** Ends the plan as well: what the coins are for is bought. */
+    over?: (v: PlanView) => boolean;
     deadEnds?: PlanDef['deadEnds'];
 }
 
@@ -68,12 +70,13 @@ export const freshKnights = (
     /** How many, or by what a look at a shelf found. */
     coins: number | ((v: PlanView) => number),
     name = 'fresh-knights',
-    { menTo = MEN_TO, chaos = 0, deadEnds }: Options = {},
+    { menTo = MEN_TO, chaos = 0, over, deadEnds }: Options = {},
 ) => {
     /** Ready for the ships: once a fare is paid the rest is still held. */
     const canSail = (v: PlanView) => v.coins >= FARES && level(v) >= menTo;
     const sailing = (v: PlanView) => canSail(v) || onIsland(v) || v.floor === 1;
-    const runesLeft = (v: PlanView) => Math.max(0, chaos - v.inv('Chaos rune'));
+    const runesLeft = (v: PlanView) =>
+        Math.max(0, typeof chaos === 'function' ? chaos(v) : chaos - v.inv('Chaos rune'));
     const target = (v: PlanView) => (typeof coins === 'number' ? coins : coins(v));
     const done = (v: PlanView) => v.coins >= target(v) && runesLeft(v) === 0;
     /** The Knights stop where the Paladins' own coins make up the rest. */
@@ -92,8 +95,8 @@ export const freshKnights = (
         name,
         description:
             `A fresh account's first ${typeof coins === 'number' ? `${coins} ` : ''}coins: Men, the ships to Ardougne, Guards, then Knights` +
-            (chaos > 0 ? `; ${chaos} Chaos runes from the Paladins` : ''),
-        until: done,
+            (chaos ? `; ${typeof chaos === 'number' ? `${chaos} ` : ''}Chaos runes from the Paladins` : ''),
+        until: over ? v => over(v) || done(v) : done,
         ...(deadEnds && { deadEnds }),
         progress: v => `${v.coins}|${level(v)}|${v.inv('Chaos rune')}`,
         phases: [
@@ -133,7 +136,7 @@ export const freshKnights = (
                 {
                     name: 'bank-mind-runes',
                     when: v =>
-                        chaos > 0 &&
+                        chaos !== 0 &&
                         working(v) &&
                         v.floor === 0 &&
                         !done(v) &&

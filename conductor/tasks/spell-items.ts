@@ -60,7 +60,7 @@ const Params = z.object({
             `The spell to cast, with the base Magic level it needs: ${SPELL_NAMES.map(n => `${n} (${SPELLS[n].name}) ${SPELLS[n].level}`).join(', ')}.`,
         ),
     item: patternParam(
-        'The inventory items to cast on, matched against their names, e.g. "^iron ore$". Coins and runes are never a target, whatever it matches.',
+        'The inventory items to cast on, matched against their names, e.g. "^iron ore$". Coins are never a target, whatever it matches, and runes only with `runes`.',
     ),
     ids: z
         .array(z.number().int())
@@ -68,6 +68,12 @@ const Params = z.object({
         .optional()
         .describe(
             'Cast only on items of these obj ids as well as matching `item`, for names two items share (a strung and an unstrung bow are both "Yew longbow").',
+        ),
+    runes: z
+        .boolean()
+        .default(false)
+        .describe(
+            'Runes that `item` matches are targets too: for alchs on stacked Mind or Body runes. Never Nature or Fire runes.',
         ),
     count: z
         .number()
@@ -86,9 +92,13 @@ type Ctx = TaskContext<SpellParams, SpellMemory>;
 
 /** Coins and runes are never a target, whatever the regex: alchemy would turn spare runes into coins. */
 const PROTECTED = /^coins$| runes?$/i;
+/** With `runes`: what the casts themselves take. */
+const PROTECTED_STILL = /^coins$|^(nature|fire) runes?$/i;
 const pattern = (ctx: Ctx) => new RegExp(ctx.params.item, 'i');
 const isTarget = (ctx: Ctx, i: { name: string; id: number }) =>
-    pattern(ctx).test(i.name) && !PROTECTED.test(i.name) && (ctx.params.ids?.includes(i.id) ?? true);
+    pattern(ctx).test(i.name) &&
+    !(ctx.params.runes ? PROTECTED_STILL : PROTECTED).test(i.name) &&
+    (ctx.params.ids?.includes(i.id) ?? true);
 const itemsLeft = (ctx: Ctx) => ctx.state().inventory.filter(i => isTarget(ctx, i)).length;
 
 const NATURE_RUNE_ID = 561;

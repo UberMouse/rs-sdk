@@ -37,3 +37,37 @@ test(
     },
     itestTimeout({ taskMinutes: 2 }),
 );
+
+test(
+    'cast-pen weaves an alch into each spell',
+    async () => {
+        await withFixtureBot(
+            {
+                position: CORRIDOR,
+                skills: { Magic: 60, Hitpoints: 30 },
+                inventory: [
+                    { id: AIR, count: 200 },
+                    { id: FIRE, count: 300 },
+                    { id: 562, count: 20 },
+                    { id: 561, count: 20 },
+                    { id: MIND, count: 20 },
+                ],
+            },
+            async ({ name }) => {
+                const params = {
+                    targets: ['Black Knight', 'Pirate', 'Thief', 'Mugger'],
+                    area: { x: 3016, z: 3188, radius: 9 },
+                    level: 99,
+                    spells: ['Fire Bolt'],
+                    alch: ['Mind rune'],
+                };
+                const run = await runTask(name, 'cast-pen', params, ['ticks:60']);
+                const detail = `${JSON.stringify(run.result)}\n${run.stderr}`;
+                expect(run.result.inventoryDelta['Mind rune'], detail).toBeLessThanOrEqual(-5);
+                expect(run.result.inventoryDelta['Chaos rune'], detail).toBeLessThanOrEqual(-5);
+            },
+            { connect: false },
+        );
+    },
+    itestTimeout({ taskMinutes: 1 }),
+);

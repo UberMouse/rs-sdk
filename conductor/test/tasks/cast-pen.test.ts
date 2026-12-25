@@ -146,3 +146,77 @@ describe('cast-pen: ends and pages', () => {
         expect(none.sends).toEqual([]);
     });
 });
+
+/** Any cast pays the tick after its click. */
+const both = (a: BotAction) => (a.type === 'spellOnItem' ? pays({ ...a, type: 'spellOnNpc' } as never) : pays(a));
+const ticksOf = (r: Awaited<ReturnType<typeof simulate>>) =>
+    r.driver.commands.flatMap(c => (c.type === 'send' ? [c.action.type] : []));
+const firstInOrder = async (w: World) =>
+    (
+        await simulate(castPen, {
+            params: { ...params, level: 99, spells: ['Fire Bolt', 'Fire Blast'], inOrder: true },
+            timeline: w.series(1),
+            react: pays,
+            stops: after(3),
+        })
+    ).sends[0];
+
+describe('cast-pen: an alch in the delay', () => {
+    const ALCH = 'cast High Level Alchemy on Body rune';
+    const KIT = { ...RUNES, 'Nature rune': 9, 'Body rune': 9 };
+    const alch = { ...params, level: 99, alch: ['Body rune'] };
+
+    test('one alch after each spell', async () => {
+        const r = await simulate(castPen, {
+            params: alch,
+            timeline: jail(60, KIT).series(1),
+            react: both,
+            stops: after(26),
+        });
+        expect(ticksOf(r).slice(0, 6)).toEqual([
+            'spellOnNpc',
+            'spellOnItem',
+            'spellOnNpc',
+            'spellOnItem',
+            'spellOnNpc',
+            'spellOnItem',
+        ]);
+        expect(r.sends[1]).toBe(ALCH);
+    });
+
+    test('with no target free it alchs on; under Magic 55 or with no Nature rune it only casts', async () => {
+        const empty = world()
+            .player({ at: { x: 3012, z: 3191 } })
+            .skill('Magic', 60, 1_000)
+            .pack(KIT)
+            .equipment({ name: 'Staff of fire', id: 1387 });
+        const alone = await simulate(castPen, {
+            params: alch,
+            timeline: empty.series(1),
+            react: both,
+            stops: after(20),
+        });
+        expect(new Set(alone.sends)).toEqual(new Set([ALCH]));
+        expect(alone.sends.length).toBeGreaterThanOrEqual(3);
+        for (const w of [jail(54, KIT), jail(60, { ...KIT, 'Nature rune': 0 })]) {
+            const r = await simulate(castPen, { params: alch, timeline: w.series(1), react: both, stops: after(20) });
+            expect(r.sends).not.toContain(ALCH);
+        }
+    });
+
+    test('three alchs without effect end them, and the spells go on', async () => {
+        const r = await simulate(castPen, {
+            params: alch,
+            timeline: jail(60, KIT).series(1),
+            react: pays,
+            stops: after(80),
+        });
+        expect(r.sends.filter(s => s === ALCH)).toHaveLength(3);
+        expect(r.sends.at(-1)).toContain('Blast');
+    });
+
+    test('`inOrder` takes the first spell that can be paid for, not the highest', async () => {
+        expect(await firstInOrder(jail(60))).toContain('Fire Bolt');
+        expect(await firstInOrder(jail(60, { ...RUNES, 'Chaos rune': 0 }))).toContain('Fire Blast');
+    });
+});

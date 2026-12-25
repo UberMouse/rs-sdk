@@ -1,7 +1,7 @@
 // Combat spells a task can cast on an NPC. Component ids are sdk/spells.ts (server pack interface.pack);
 // level and runes are server/content/scripts/skill_combat/configs/magic/magic_combat_spells.dbrow
 // (`levelrequired`, `runesrequired`), which test/lib/spells.test.ts compares this table with.
-// Only the free-to-play strike, bolt and blast spells: the wave spells need a members' world.
+// The strike, bolt, blast and wave spells; the waves need a members' world, which the bots always play on.
 import { Spells } from '../../sdk/spells';
 
 interface CombatSpell {
@@ -32,6 +32,10 @@ export const COMBAT_SPELLS = {
     'Water Blast': spell(Spells.WATER_BLAST, 47, { 'Death rune': 1, 'Water rune': 3, 'Air rune': 3 }),
     'Earth Blast': spell(Spells.EARTH_BLAST, 53, { 'Death rune': 1, 'Earth rune': 4, 'Air rune': 3 }),
     'Fire Blast': spell(Spells.FIRE_BLAST, 59, { 'Death rune': 1, 'Fire rune': 5, 'Air rune': 4 }),
+    'Wind Wave': spell(Spells.WIND_WAVE, 62, { 'Blood rune': 1, 'Air rune': 5 }),
+    'Water Wave': spell(Spells.WATER_WAVE, 65, { 'Blood rune': 1, 'Water rune': 7, 'Air rune': 5 }),
+    'Earth Wave': spell(Spells.EARTH_WAVE, 70, { 'Blood rune': 1, 'Earth rune': 7, 'Air rune': 5 }),
+    'Fire Wave': spell(Spells.FIRE_WAVE, 75, { 'Blood rune': 1, 'Fire rune': 7, 'Air rune': 5 }),
 } as const satisfies Record<string, CombatSpell>;
 
 type CombatSpellName = keyof typeof COMBAT_SPELLS;

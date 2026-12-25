@@ -34,7 +34,7 @@ const magicXp = (s: BotWorldState) => findSkill(s, 'Magic')?.experience ?? 0;
 /**
  * Casts the spell with component id `spell` on `item`, waits until Magic XP is gained, then for the
  * script's own `p_delay(delay)` to end. `no-runes` and `level` are the server's refusals; `refused` is any other ("You need to cast superheat item on ore.",
- * a Smithing level too low for the bar); `timeout` is no XP and no message within the wait.
+ * a Smithing level too low for the bar); `timeout` is no XP and no message within `waitTicks`.
  */
 export function* castOnItem(
     ctx: ActionContext,
@@ -42,6 +42,7 @@ export function* castOnItem(
     spell: number,
     spellName: string,
     delay?: number,
+    waitTicks = CAST_ITEM_WAIT_TICKS,
 ): Op<CastItemResult> {
     const before = ctx.state();
     const cursor = messageCursor(before);
@@ -60,11 +61,7 @@ export function* castOnItem(
             { reason: 'level', pattern: LOW_LEVEL },
             { reason: 'refused', pattern: REFUSED },
         ]);
-    const w = yield* wait(
-        `cast ${spellName} on ${item.name}`,
-        s => magicXp(s) > xp0 || !!refusal(s),
-        CAST_ITEM_WAIT_TICKS,
-    );
+    const w = yield* wait(`cast ${spellName} on ${item.name}`, s => magicXp(s) > xp0 || !!refusal(s), waitTicks);
     const gained = magicXp(w.state) - xp0;
     if (gained > 0) {
         if (delay !== undefined) yield* ticks(delayTicks(w.state, delay));
