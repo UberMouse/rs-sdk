@@ -141,8 +141,11 @@ describe('elemental-workshop: start needs', () => {
 
 describe('elemental-workshop: defend', () => {
     test('fights with Strength even when Attack is 99', () => {
-        const defend = plan.phases.find(p => p.name === 'defend');
-        expect(defend?.params).toMatchObject({ skill: 'Strength', allowMaxed: true });
+        const { params } = plan.phases.find(p => p.name === 'defend')!;
+        expect(typeof params === 'function' ? params(view()) : params).toMatchObject({
+            skill: 'Strength',
+            allowMaxed: true,
+        });
     });
 });
 

@@ -27,6 +27,8 @@ export interface Resumed {
     hp?: number;
     /** The index of the prayer that is on. */
     prayer?: number;
+    /** Prayer points left; the level is the same. */
+    points?: number;
     journal?: string;
     /** The bank as last seen: an item not named is not in it. Not seen yet when absent. */
     bank?: Record<string, number>;
@@ -80,6 +82,7 @@ export function resumedView(
         fell = [],
         counted: named = [],
         ground = [],
+        points,
     }: Resumed,
 ): PlanView {
     const items = Array.isArray(held) ? held.map(i => [i, 1] as const) : Object.entries(held);
@@ -97,13 +100,15 @@ export function resumedView(
             .skill('Strength', 85)
             .equipment(...worn.map((name, i) => ({ name, id: 100 + i }))),
     );
-    let seen = npcs.reduce((sum, name) => sum.npc(name, at.x, at.z), w);
+    const base = points === undefined ? w : w.skill('Prayer', points);
+    let seen = npcs.reduce((sum, name) => sum.npc(name, at.x, at.z), base);
     for (const { name, x, z, ...more } of npcAt) seen = seen.npc(name, x, z, more);
     players.forEach(({ name, x, z }, i) => (seen = seen.otherPlayer(name, i + 2, { x, z })));
     for (const { name, id, x, z } of ground) seen = seen.ground(name, x, z, 1, { id });
     const state = seen.build();
     if (prayer !== undefined)
         state.prayers = { ...state.prayers, activePrayers: Array.from({ length: 18 }, (_, i) => i === prayer) };
+    if (points !== undefined) state.prayers = { ...state.prayers, prayerPoints: points, prayerLevel: points };
     if (levelUp)
         state.dialog = { ...state.dialog, isOpen: true, text: 'Congratulations, you just advanced a thieving level.' };
     const viewWith = (counted: string[]) =>
