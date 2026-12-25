@@ -96,6 +96,19 @@ describe('cast-pen: the targets', () => {
         expect(r.result.code).toBe('no-target');
     });
 
+    test('a prisoner still in the fight with the bot from an earlier run is its own, one in the fight of another player is not', async () => {
+        const target = async (targetIndex: number) => {
+            const state = jail(41).otherPlayer('Bob').build();
+            const [knight] = state.nearbyNpcs.filter(n => n.name === 'Black Knight');
+            Object.assign(knight!, { inCombat: true, targetIndex });
+            const r = await simulate(castPen, { params, timeline: [state], stops: after(3) });
+            return casts(r.sends)[0];
+        };
+        const bob = jail(41).otherPlayer('Bob').build().nearbyPlayers[0]!.index;
+        expect(await target(32_768 + bob + 1)).toContain('Black Knight');
+        expect(await target(32_768 + bob)).toContain('Pirate');
+    });
+
     test('with nobody to cast at it waits, then fails by code', async () => {
         const empty = world()
             .player({ at: { x: 3012, z: 3191 } })

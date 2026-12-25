@@ -98,7 +98,8 @@ export const freshKnights = (
         description:
             `A fresh account's first ${typeof coins === 'number' ? `${coins} ` : ''}coins: Men, the ships to Ardougne, Guards, then Knights` +
             (chaos ? `; ${typeof chaos === 'number' ? `${chaos} ` : ''}Chaos runes from the Paladins` : ''),
-        until: over ? v => over(v) || done(v) : done,
+        // the coins first: the run's watch goes by what an `until` reads first (lib/run-signals.ts goalItems)
+        until: over ? v => done(v) || over(v) : done,
         ...(deadEnds && { deadEnds }),
         progress: v => `${v.coins}|${level(v)}|${v.inv('Chaos rune')}`,
         phases: [

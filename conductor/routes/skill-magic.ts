@@ -9,6 +9,7 @@ import { FIRST_STOP_COINS, JAIL_CHAOS } from '@conductor/plans/fresh-knights';
 import { loaded, magicDone } from '@conductor/plans/lib/magic-way';
 import { inArdougne } from '@conductor/plans/lib/sail';
 import { MORE_CHAOS } from '@conductor/plans/more-chaos';
+import runeCoins from '@conductor/plans/rune-coins';
 import talk from '@conductor/tasks/talk';
 
 /** More than the tutorial gives. */
@@ -22,13 +23,13 @@ const opened = (v: PlanView) =>
     (v.inv('Chaos rune') >= JAIL_CHAOS &&
         (v.coins >= FIRST_STOP_COINS || !inArdougne(v) || v.inv('Air rune') >= BOUGHT_AIR));
 
-/** Coins, runes and casts, the coins by the shelf as last seen. The plans' own ends say when each is over. */
+/** Coins, runes and casts, the coins by the shelf as last seen. */
 const round = (n: '' | '-2' | '-3'): Leg[] => [
     {
         name: `mix-coins${n}`,
         plan: 'rune-coins',
-        until: loaded,
-        enough: () => true,
+        // by the shelf seen: the coins it asks for are held or banked, or the runes bought
+        until: runeCoins.until!,
         alsoTrains: ['Thieving'],
         maxTicks: 14_000,
         // the runes and coins of the first stop are cast or banked: Men and the ships again, 400 ticks

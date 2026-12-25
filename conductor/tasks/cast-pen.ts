@@ -8,6 +8,7 @@ import { AreaSchema } from '../lib/area';
 import { COMBAT_SPELL_NAMES, COMBAT_SPELLS, STAFF_RUNES } from '../lib/spells';
 import { delayTicks } from '../lib/state-lag';
 import { failStreak } from '../lib/streak';
+import { facesListedPlayer, facingPlayer } from '../lib/threat';
 import { defineTask, type Outcome, type TaskContext } from '../lib/task';
 import { findSkill } from '../lib/util';
 import { npcDead } from './combat/targets';
@@ -106,6 +107,9 @@ const nextSpell = ({ state, params }: Ctx): SpellName | undefined =>
         ? params.spells.find(name => bestSpell(state(), [name]) !== undefined)
         : bestSpell(state(), params.spells);
 
+/** In a fight, and with the bot: one an earlier run of the task cast at faces it through the bars from then on. */
+const mineBefore = (s: BotWorldState, n: NearbyNpc) => facingPlayer(s).includes(n) && !facesListedPlayer(s, n);
+
 /**
  * The one cast at last while it lives, else the free one of the highest level: it has the most Hitpoints, so the least of
  * a cast's damage is lost on it. Reach is not asked: a pen's inmates have no route to them, and a spell needs none.
@@ -125,7 +129,9 @@ function pick(ctx: Ctx): NearbyNpc | undefined {
     const mine = live.find(n => n.index === last?.index);
     return (
         mine ??
-        live.filter(n => !n.inCombat).sort((a, b) => b.combatLevel - a.combatLevel || a.distance - b.distance)[0]
+        live
+            .filter(n => !n.inCombat || mineBefore(s, n))
+            .sort((a, b) => b.combatLevel - a.combatLevel || a.distance - b.distance)[0]
     );
 }
 

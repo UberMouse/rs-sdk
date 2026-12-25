@@ -24,6 +24,12 @@ const RUNES = {
     'Fire rune': 500,
 };
 
+/** The Guild's shelf with so many of the dear runes, and the cheap ones in full. */
+const seen = (dear: number) => ({
+    seen: (t: string, item: string) =>
+        t === GUILD_TITLE ? { count: /^(Nature|Law|Death|Blood|Chaos)/.test(item) ? dear : 3_000, ago: 5 } : undefined,
+});
+
 describe('skill-magic: where a new process begins', () => {
     test('the opening as skill-smithing has it', () => {
         expect(leg(at(2660, 3305, 1, { Coins: FIRST_STOP_COINS }))).toBe('magic-first-coins');
@@ -44,9 +50,11 @@ describe('skill-magic: where a new process begins', () => {
         expect(leg(at(3222, 3218, 99))).toBeUndefined();
     });
 
-    test('a shelf emptied in between changes no leg', () => {
-        const shelves = { seen: (t: string) => (t === GUILD_TITLE ? { count: 0, ago: 5 } : undefined) };
-        expect(leg(at(2595, 3088, 66, { Coins: 90_000 }, 1), { shelves })).toBe('mix-coins');
+    test('the shelf seen says whether the coins are there: a full one asks for less, a sold-out one for Chaos runes', () => {
+        const market = at(2660, 3305, 66, { Coins: 60_000 });
+        expect(leg(market, { bank: {} })).toBe('mix-coins');
+        expect(leg(market, { bank: {}, shelves: seen(1_000) })).toBe('mix-runes');
+        expect(leg(market, { bank: {}, shelves: seen(0) })).toBe('mix-coins');
     });
 
     test('no leg waits logged out, and none shares its name with the smithing route', () => {

@@ -16,6 +16,7 @@ import {
     UNTIL_UNMET,
 } from './leg-failures';
 import type { PlanDef, PlanResult, PlanView, Predicate } from './plan';
+import type { PlanViewContext } from './plan/view';
 import { lacksText, refillMs, RESTOCK_CODE, RESTOCK_TRIES, type RestockBook } from './restock';
 import { effectivePlan, type Leg, type LegSpec, type PrepLeg, type RouteDef, taskLegPlan } from './route';
 import type { RouteBankOpen } from './route-bank';
@@ -72,6 +73,8 @@ export interface RouteDeps extends TickRate {
     readState(): BotWorldState;
     /** The counts plans keep over their runs (`PlanDef.keptCounts`), as they are now; none when absent. */
     keptCounts?(): ReadonlyMap<string, number>;
+    /** The shelves as last seen, for a leg whose goal hangs on what a shop holds; none when absent. */
+    shelves?: PlanViewContext['shelves'];
     /**
      * The bank as seen open before the route starts (the bank open the caller makes when routeReadsBank), null
      * when not opened. The route owns it from then on: after each run it adds the run's `bankDelta` (the bank changes
@@ -321,7 +324,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
     };
     /** The purse of the leg being played (pursePlanned), as its start had it. */
     let purse: PlanView['purse'] = { need: 0, keep: 0 };
-    const readView = () => routeView(readState(), bank, purse, deps.keptCounts?.());
+    const readView = () => routeView(readState(), bank, purse, deps.keptCounts?.(), deps.shelves);
     const first = readView();
 
     // ---- the RESULT as it stands ----
@@ -639,7 +642,7 @@ export async function runRoute(route: RouteDef, deps: RouteDeps): Promise<RouteR
             met = decide(p, view);
         }
         if (met === undefined && deps.oldBank) {
-            met = decide(p, routeView(view.state, deps.oldBank, purse, deps.keptCounts?.()));
+            met = decide(p, routeView(view.state, deps.oldBank, purse, deps.keptCounts?.(), deps.shelves));
             if (met !== undefined) warn(`${what}: judged by an old bank record: ${unreadWhy ?? NO_OPEN}`);
         }
         if (met !== undefined) return { met, view };
