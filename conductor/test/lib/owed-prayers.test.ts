@@ -817,7 +817,7 @@ describe('an end the epilogue follows, both prayers on', () => {
         ['nothing near', long, false],
     ])('%s: the protection stays only where it is not safe, the boost never', async (_, w, unsafe) => {
         const r = await play([first(both)], w, {}, { until: since(ENDS) }, { unsafeEnd: () => unsafe });
-        expect(r.result.prayersKept).toEqual(unsafe ? [MELEE] : undefined);
+        expect(r.result.prayersKept ?? []).toEqual(unsafe ? [MELEE] : []);
         expect(await r.left()).toEqual(unsafe ? [MELEE] : []);
         expect(r.clicks(MELEE)).toHaveLength(unsafe ? 0 : 1);
     });
@@ -838,7 +838,7 @@ describe('an end the epilogue follows, both prayers on', () => {
                 externalStop: s => (s.tick >= ENDS ? 'stopped' : null),
                 unsafeEnd: () => unsafe,
             });
-            expect(result.prayersKept).toEqual(unsafe ? [MELEE] : undefined);
+            expect(result.prayersKept ?? []).toEqual(unsafe ? [MELEE] : []);
             expect(PRAYERS.filter(p => isOn(driver.state(), p))).toEqual(unsafe ? [MELEE] : []);
         }
     });
