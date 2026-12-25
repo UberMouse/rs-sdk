@@ -194,3 +194,19 @@ describe('alching', () => {
         expect(alching([855]).map(r => r.cast?.hold)).toEqual([5]);
     });
 });
+
+describe('spell-items: runes as targets', () => {
+    const stack = world().skill('Magic', 60, 0).pack({ 'Mind rune': 5, 'Nature rune': 5, 'Fire rune': 50, Coins: 9 });
+    const cast = async (runes: boolean, item: string) =>
+        (
+            await simulate(spellItems, {
+                params: { spell: 'high-alchemy', item, count: 1, runes },
+                timeline: stack.series(10, (w, i) => (i >= 2 ? w.skill('Magic', 60, 1_625) : w)),
+            })
+        ).sends;
+    test('only with `runes`, and never the runes the cast takes or coins', async () => {
+        expect(await cast(true, 'rune|coins')).toEqual(['cast High Level Alchemy on Mind rune']);
+        expect(await cast(false, 'rune|coins')).toEqual([]);
+        expect(await cast(true, 'nature|fire|coins')).toEqual([]);
+    });
+});

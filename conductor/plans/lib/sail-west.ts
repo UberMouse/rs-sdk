@@ -3,21 +3,19 @@ import type { Phase, PlanView } from '@conductor/lib/plan';
 import { at, flee, talkTo } from '@conductor/plans/lib/phases';
 import {
     deck,
-    deckAt,
     FAILS,
     inEast,
     KARAMJA_WEST,
     MID_ISLAND,
-    off,
     officer,
+    offWestDecks,
     onIsland,
 } from '@conductor/plans/lib/sail';
 import { px } from '@conductor/plans/lib/view';
 
 /** From the mainland's east to Ardougne's quay while `when` holds. */
 export const sailWest = (when: (v: PlanView) => boolean): Phase[] => [
-    off('off-at-musa', 2956, 3144, v => when(v) && deckAt(2950, 2964, 3138, 3150)(v)),
-    off('off-at-ardougne', 2683, 3269, v => when(v) && deckAt(2676, 2690, 3260, 3280)(v)),
+    ...offWestDecks(when),
     flee('cross-karamja-west', KARAMJA_WEST, v => when(v) && onIsland(v) && !deck(v) && px(v) > MID_ISLAND, FAILS, {
         tolerance: 4,
     }),

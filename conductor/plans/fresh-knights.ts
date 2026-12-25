@@ -2,7 +2,7 @@
 // there the pockets that pay best at each Thieving level, on food from the baker's stall; last the
 // Paladins, for the Chaos runes of the way to Magic 66. No quest and no bank first.
 import { definePlan, phase, type PlanDef, type PlanView } from '@conductor/lib/plan';
-import { inArdougne, FARES, inEast, inYanilleLand, onIsland } from '@conductor/plans/lib/sail';
+import { FARES, inArdougne, inEast, inYanilleLand, offEastDecks, onIsland } from '@conductor/plans/lib/sail';
 import { sailWest } from '@conductor/plans/lib/sail-west';
 import {
     atStall,
@@ -54,13 +54,19 @@ const food = (v: PlanView) => v.inv(new RegExp(`^(${STALL_FOOD.join('|')})$`, 'i
 const inCastle = (v: PlanView) => v.within({ ...HALL, radius: 14 });
 /** On the ground or upstairs in the castle, not on a ship. */
 const working = (v: PlanView) => inArdougne(v) && (v.floor === 0 || inCastle(v));
+/** Where Camelot Teleport lands: on this side of White Wolf Mountain, east of what sail.ts calls Ardougne. */
+const byCamelot = (v: PlanView) => v.floor === 0 && v.x >= 2740 && v.x < 2820 && v.z > 3400;
 const early = (v: PlanView) => working(v) && level(v) < KNIGHTS_FROM;
 const nearMarket = (v: PlanView) => v.within(KNIGHT_AREA);
 
 interface Options {
     menTo?: number;
-    /** Chaos runes to leave with, from the Paladins. */
-    chaos?: number;
+    /** Chaos runes to leave with, from the Paladins; a function gives how many are still to be stolen. */
+    chaos?: number | ((v: PlanView) => number);
+    /** With so many coins in the pack they go into the bank on the next way to the stall: `coins` is to count those there. */
+    bankFrom?: number;
+    /** Ends the plan as well: what the coins are for is bought. */
+    over?: (v: PlanView) => boolean;
     deadEnds?: PlanDef['deadEnds'];
 }
 
@@ -68,12 +74,13 @@ export const freshKnights = (
     /** How many, or by what a look at a shelf found. */
     coins: number | ((v: PlanView) => number),
     name = 'fresh-knights',
-    { menTo = MEN_TO, chaos = 0, deadEnds }: Options = {},
+    { menTo = MEN_TO, chaos = 0, bankFrom = Infinity, over, deadEnds }: Options = {},
 ) => {
     /** Ready for the ships: once a fare is paid the rest is still held. */
     const canSail = (v: PlanView) => v.coins >= FARES && level(v) >= menTo;
     const sailing = (v: PlanView) => canSail(v) || onIsland(v) || v.floor === 1;
-    const runesLeft = (v: PlanView) => Math.max(0, chaos - v.inv('Chaos rune'));
+    const runesLeft = (v: PlanView) =>
+        Math.max(0, typeof chaos === 'function' ? chaos(v) : chaos - v.inv('Chaos rune'));
     const target = (v: PlanView) => (typeof coins === 'number' ? coins : coins(v));
     const done = (v: PlanView) => v.coins >= target(v) && runesLeft(v) === 0;
     /** The Knights stop where the Paladins' own coins make up the rest. */
@@ -92,8 +99,9 @@ export const freshKnights = (
         name,
         description:
             `A fresh account's first ${typeof coins === 'number' ? `${coins} ` : ''}coins: Men, the ships to Ardougne, Guards, then Knights` +
-            (chaos > 0 ? `; ${chaos} Chaos runes from the Paladins` : ''),
-        until: done,
+            (chaos ? `; ${typeof chaos === 'number' ? `${chaos} ` : ''}Chaos runes from the Paladins` : ''),
+        // the coins first: the run's watch goes by what an `until` reads first (lib/run-signals.ts goalItems)
+        until: over ? v => done(v) || over(v) : done,
         ...(deadEnds && { deadEnds }),
         progress: v => `${v.coins}|${level(v)}|${v.inv('Chaos rune')}`,
         phases: [
@@ -133,7 +141,7 @@ export const freshKnights = (
                 {
                     name: 'bank-mind-runes',
                     when: v =>
-                        chaos > 0 &&
+                        chaos !== 0 &&
                         working(v) &&
                         v.floor === 0 &&
                         !done(v) &&
@@ -141,6 +149,21 @@ export const freshKnights = (
                         v.inv('Mind rune') > 0,
                 },
             ),
+            ...(bankFrom < Infinity
+                ? [
+                      phase(
+                          bank,
+                          { area: MIND_BANK, deposit: [{ item: 'Coins' }] },
+                          {
+                              name: 'bank-coins',
+                              when: v => working(v) && v.floor === 0 && v.coins >= bankFrom && !done(v),
+                              onFail: 'retry',
+                              maxFails: 3,
+                          },
+                      ),
+                  ]
+                : []),
+            ...offEastDecks(() => true),
             ...sailWest(v => !working(v) && sailing(v)),
             phase(
                 thieving,
@@ -157,7 +180,7 @@ export const freshKnights = (
                 'to-market',
                 { x: 2660, z: 3300, level: 0 },
                 // from the Guild, the loop's bank and its rocks too, for the runes' coins
-                v => (working(v) || inYanilleLand(v)) && !nearMarket(v),
+                v => (working(v) || inYanilleLand(v) || byCamelot(v)) && !nearMarket(v),
                 { onFail: 'retry', maxFails: 3 },
                 { tolerance: 6 },
             ),

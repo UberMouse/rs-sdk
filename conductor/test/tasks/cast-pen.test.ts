@@ -96,6 +96,19 @@ describe('cast-pen: the targets', () => {
         expect(r.result.code).toBe('no-target');
     });
 
+    test('a prisoner still in the fight with the bot from an earlier run is its own, one in the fight of another player is not', async () => {
+        const target = async (targetIndex: number) => {
+            const state = jail(41).otherPlayer('Bob').build();
+            const [knight] = state.nearbyNpcs.filter(n => n.name === 'Black Knight');
+            Object.assign(knight!, { inCombat: true, targetIndex });
+            const r = await simulate(castPen, { params, timeline: [state], stops: after(3) });
+            return casts(r.sends)[0];
+        };
+        const bob = jail(41).otherPlayer('Bob').build().nearbyPlayers[0]!.index;
+        expect(await target(32_768 + bob + 1)).toContain('Black Knight');
+        expect(await target(32_768 + bob)).toContain('Pirate');
+    });
+
     test('with nobody to cast at it waits, then fails by code', async () => {
         const empty = world()
             .player({ at: { x: 3012, z: 3191 } })
@@ -144,5 +157,90 @@ describe('cast-pen: ends and pages', () => {
         const none = await simulate(castPen, { params, timeline: jail(41, { 'Air rune': 5 }).series(1) });
         expect(none.result.status).toBe('failed');
         expect(none.sends).toEqual([]);
+    });
+});
+
+/** Any cast pays the tick after its click. */
+const both = (a: BotAction) => (a.type === 'spellOnItem' ? pays({ ...a, type: 'spellOnNpc' } as never) : pays(a));
+const ticksOf = (r: Awaited<ReturnType<typeof simulate>>) =>
+    r.driver.commands.flatMap(c => (c.type === 'send' ? [c.action.type] : []));
+const firstInOrder = async (w: World) =>
+    (
+        await simulate(castPen, {
+            params: { ...params, level: 99, spells: ['Fire Bolt', 'Fire Blast'], inOrder: true },
+            timeline: w.series(1),
+            react: pays,
+            stops: after(3),
+        })
+    ).sends[0];
+
+describe('cast-pen: an alch in the delay', () => {
+    const ALCH = 'cast High Level Alchemy on Body rune';
+    const KIT = { ...RUNES, 'Nature rune': 9, 'Body rune': 9 };
+    const alch = { ...params, level: 99, alch: ['Body rune'] };
+
+    test('one alch after each spell', async () => {
+        const r = await simulate(castPen, {
+            params: alch,
+            timeline: jail(60, KIT).series(1),
+            react: both,
+            stops: after(26),
+        });
+        expect(ticksOf(r).slice(0, 6)).toEqual([
+            'spellOnNpc',
+            'spellOnItem',
+            'spellOnNpc',
+            'spellOnItem',
+            'spellOnNpc',
+            'spellOnItem',
+        ]);
+        expect(r.sends[1]).toBe(ALCH);
+    });
+
+    test('with no target free it alchs on; under Magic 55 or with no Nature rune it only casts', async () => {
+        const empty = world()
+            .player({ at: { x: 3012, z: 3191 } })
+            .skill('Magic', 60, 1_000)
+            .pack(KIT)
+            .equipment({ name: 'Staff of fire', id: 1387 });
+        const alone = await simulate(castPen, {
+            params: alch,
+            timeline: empty.series(1),
+            react: both,
+            stops: after(20),
+        });
+        expect(new Set(alone.sends)).toEqual(new Set([ALCH]));
+        expect(alone.sends.length).toBeGreaterThanOrEqual(3);
+        for (const w of [jail(54, KIT), jail(60, { ...KIT, 'Nature rune': 0 })]) {
+            const r = await simulate(castPen, { params: alch, timeline: w.series(1), react: both, stops: after(20) });
+            expect(r.sends).not.toContain(ALCH);
+        }
+    });
+
+    test('three alchs without effect end them, and the spells go on', async () => {
+        const r = await simulate(castPen, {
+            params: alch,
+            timeline: jail(60, KIT).series(1),
+            react: pays,
+            stops: after(80),
+        });
+        expect(r.sends.filter(s => s === ALCH)).toHaveLength(3);
+        expect(r.sends.at(-1)).toContain('Blast');
+    });
+
+    test.each([
+        // 9 alchs of 5, and 4 for the bolt
+        [48, 'Wind Strike'],
+        [49, 'Fire Bolt'],
+    ])('with no Staff of fire the spells leave the Fire runes to the alchs: of %i', async (fire, spell) => {
+        const w = jail(60, { ...KIT, 'Fire rune': fire }).equipment({ name: 'Staff of air', id: 1381 });
+        const spells = { ...alch, spells: ['Fire Bolt', 'Wind Strike'], inOrder: true };
+        const r = await simulate(castPen, { params: spells, timeline: w.series(1), react: pays, stops: after(3) });
+        expect(r.sends[0]).toContain(spell);
+    });
+
+    test('`inOrder` takes the first spell that can be paid for, not the highest', async () => {
+        expect(await firstInOrder(jail(60))).toContain('Fire Bolt');
+        expect(await firstInOrder(jail(60, { ...RUNES, 'Chaos rune': 0 }))).toContain('Fire Blast');
     });
 });

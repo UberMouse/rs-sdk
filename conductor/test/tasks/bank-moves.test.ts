@@ -276,6 +276,20 @@ describe('bank: kit', () => {
         expect(few.result.reason).toContain('kit: bank holds 9 ^Logs$');
     });
 
+    // taken out to the last, an item keeps its row in the bank
+    test.each([
+        ['an optional', true, 'done'],
+        ['a required', false, 'failed'],
+    ] as const)('%s item the bank lists at 0', async (_, optional, status) => {
+        const r = await simulate(bank, {
+            params: { kit: [{ item: '^Needle$', optional }, { item: '^Knife$' }] },
+            timeline: standing.series(1),
+            react: bankReact([...KIT_BANK, { name: 'Needle', count: 0 }]),
+        });
+        expect(r.result.status).toBe(status);
+        expect(r.sends.includes('withdraw Knife')).toBe(optional);
+    });
+
     test('with a `least`, a named item is taken as far as it goes', async () => {
         const r = await run([{ item: '^Logs$', count: 12, least: 9 }]);
         expect(r.result).toMatchObject({ status: 'done', inventoryDelta: { Logs: 9 } });

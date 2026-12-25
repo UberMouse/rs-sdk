@@ -90,6 +90,7 @@ const TASK_TRAINS: Readonly<Record<string, readonly string[]>> = {
     'runecraft-loop': ['Runecraft'],
     smithing: ['Smithing'],
     'cast-pen': ['Magic'],
+    'teleport-xp': ['Magic'],
     'spell-items': ['Magic', 'Smithing'],
     spinning: ['Crafting'],
     stall: ['Thieving'],
@@ -302,7 +303,7 @@ const mentions = (text: string, word: string): boolean =>
     new RegExp(`\\b${word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(text);
 
 /** The catalog tasks that are nothing but a cast. */
-const CASTS = new Set(['cast-pen', 'spell-items', 'teleport']);
+const CASTS = new Set(['cast-pen', 'spell-items', 'teleport', 'teleport-xp']);
 
 /**
  * Whether the leg cannot do without Magic: a gate of the leg or its plans asks for a level of it, or a plan's step is a

@@ -79,6 +79,14 @@ describe('jail-magic: the way', () => {
         expect(fetches(start(1, 2683, 3268, 1), 40)).not.toBe('take-mind-runes');
     });
 
+    test("a death took the tutorial's Mind runes: Betty's first, and it waits by her until she has them", () => {
+        const robbed = rune(shop(), 'Chaos rune', JAIL_CHAOS);
+        expect(at(robbed)).toBe('betty');
+        expect((paramsOf(plan, 'betty', view(robbed)).buy as { item: string }[])[0]!.item).toBe('Mind rune');
+        expect(at(rune(robbed, 'Air rune', 2_000))).toBe('betty');
+        expect(after(rune(rune(robbed, 'Air rune', 2_000), 'Fire rune', 2_000))).toBe('betty-refill');
+    });
+
     test('Betty short of Air: what there is is cast, and with none it waits by her', () => {
         expect(after(rune(brought(shop()), 'Air rune', 30))).toBe('to-jail');
         expect(after(brought(shop()))).toBe('betty-refill');

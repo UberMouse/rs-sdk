@@ -6,6 +6,7 @@ import { memoryDeaths } from './deaths';
 import type { IronmanWatch } from './ironman-status';
 import { failureBook, type FailureLedger, repeatBlockReason, type RunOf } from './leg-failures';
 import type { PlanDef, PlanResult, PlanView, Predicate } from './plan';
+import type { PlanViewContext } from './plan/view';
 import { effectivePlan, type LegSpec, type RouteDef } from './route';
 import type { RouteBankOpen } from './route-bank';
 import { legChoice } from './route-choice';
@@ -45,6 +46,8 @@ export interface RouteDeps extends TickRate {
     readState(): BotWorldState;
     /** The counts plans keep over their runs (`PlanDef.keptCounts`), as they are now; none when absent. */
     keptCounts?(): ReadonlyMap<string, number>;
+    /** The shelves as last seen, for a leg whose goal hangs on what a shop holds; none when absent. */
+    shelves?: PlanViewContext['shelves'];
     /**
      * The bank as seen open before the route starts (the bank open the caller makes when routeReadsBank), null
      * when not opened. The route owns it from then on: after each run it adds the run's `bankDelta` (the bank changes

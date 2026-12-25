@@ -41,6 +41,7 @@ import { errMessage, fileStamp } from '../util';
 import { xpRateWatch } from '../xp-rate';
 import type { Epilogues } from './epilogue';
 import { startRun } from './run-start';
+import { shelvesOf } from '../shelf-memory';
 import { readPinned, type RouteRun, type RunSession, warn } from './session';
 import { playTask } from './task';
 
@@ -114,6 +115,7 @@ export async function playRoute(job: RouteJob): Promise<void> {
     if (restocks) pinnedStates(sdk).onStateUpdate(s => restocks.seen(s.tick));
     try {
         r.result = await runRoute(r.def, {
+            ...(r.def.readsShelves && { shelves: shelvesOf(sdk) }),
             keptCounts: () => new Map(Object.entries(session.paceKept(sdk).kept().counts ?? {})),
             bot: botName,
             get tickMs() {

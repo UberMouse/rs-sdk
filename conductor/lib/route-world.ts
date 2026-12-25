@@ -49,7 +49,7 @@ export class RouteWorld {
 
     /** `s` with `bank` for the bank. */
     viewWith(s: BotWorldState, bank: Bank | null): PlanView {
-        return routeView(s, bank, this.purse, this.deps.keptCounts?.());
+        return routeView(s, bank, this.purse, this.deps.keptCounts?.(), this.deps.shelves);
     }
 
     /**

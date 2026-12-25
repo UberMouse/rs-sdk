@@ -1,6 +1,6 @@
 // The two ships between Port Sarim and Ardougne over Karamja, 30 coins each. About as long as the way round on foot (430 ticks
 // from Lumbridge played by a scout at combat level 3, 423 on foot by the walk planner), without the wolves of White Wolf Mountain.
-import type { PlanView } from '@conductor/lib/plan';
+import type { Phase, PlanView } from '@conductor/lib/plan';
 import { F, locOp, tile } from '@conductor/plans/lib/phases';
 import { byRimmington, px } from '@conductor/plans/lib/view';
 
@@ -31,3 +31,15 @@ export const deckAt = (x1: number, x2: number, z1: number, z2: number) => (v: Pl
     deck(v) && px(v) >= x1 && px(v) <= x2 && v.z >= z1 && v.z <= z2;
 export const off = (name: string, x: number, z: number, on: (v: PlanView) => boolean) =>
     locOp(name, '^Gangplank$', 'Cross', undefined, on, FAILS, { tile: tile(x, z, 1) });
+
+/** Off the decks of the way west, also for a plan that sails east and is begun again on one. */
+export const offWestDecks = (when: (v: PlanView) => boolean): Phase[] => [
+    off('off-at-musa', 2956, 3144, v => when(v) && deckAt(2950, 2964, 3138, 3150)(v)),
+    off('off-at-ardougne', 2683, 3269, v => when(v) && deckAt(2676, 2690, 3260, 3280)(v)),
+];
+
+/** Off the decks of the way east, also for a plan that sails west and is begun again on one. */
+export const offEastDecks = (when: (v: PlanView) => boolean): Phase[] => [
+    off('off-at-brimhaven', 2774, 3234, v => when(v) && deckAt(2766, 2784, 3224, 3240)(v)),
+    off('off-at-sarim', 3031, 3217, v => when(v) && deckAt(3024, 3040, 3210, 3224)(v)),
+];

@@ -1,7 +1,7 @@
 // The world as a route's own predicates read it between legs, and what they say where the bank has not been read.
 import type { BotWorldState } from '../../sdk/types';
 import type { PlanDef, PlanView, Predicate } from './plan';
-import { planView } from './plan/view';
+import { planView, type PlanViewContext } from './plan/view';
 import { predicateReads } from './predicate-reads';
 
 /** A plan with no phases: what the route's own view hands planView, so `runs()` of any phase name throws. */
@@ -10,13 +10,14 @@ const ROUTE_VIEW_DEF: PlanDef = { name: 'route', phases: [] };
 /**
  * The view the route's predicates read between legs: the world now and the bank as the route last saw it open (null
  * before: `bank()` is then undefined), with no phase runs, journal or Slayer task of its own. `counted`: what plans keep
- * counted over their runs (`PlanDef.keptCounts`).
+ * counted over their runs (`PlanDef.keptCounts`). `shelves`: as the shops were last seen (lib/shelf-memory.ts).
  */
 export function routeView(
     state: BotWorldState,
     bank: ReadonlyMap<string, number> | null,
     purse?: PlanView['purse'],
     counted?: ReadonlyMap<string, number>,
+    shelves?: PlanViewContext['shelves'],
 ): PlanView {
     return planView(state, {
         def: ROUTE_VIEW_DEF,
@@ -27,6 +28,7 @@ export function routeView(
         slayer: undefined,
         ...(purse && { purse }),
         ...(counted && { counted }),
+        ...(shelves && { shelves }),
     });
 }
 

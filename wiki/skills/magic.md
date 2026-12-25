@@ -60,6 +60,8 @@ Equip a staff and select an elemental spell from the combat style menu to auto-c
 ## Port Sarim jail
 
 - Monsters behind the bars of Port Sarim jail (Black Knight, Pirate, Thief, Mugger) are cast at from the corridor (3012, 3191) and cannot get at the caster: Magic 1 to 66 in 647 ticks of casting with 10 Hitpoints at the start and no food, and Hitpoints 10 to 42 on the way (task `cast-pen`, with Death, Chaos and Mind runes bought at Betty's). [v 2026-12-24 MagicRec2 local]
+- An alch fits into each spell at the bars: a spell sets the attack timer to 5 ticks and High Alchemy does not ask it, only its own 3 ticks of delay (`cast-pen`'s `alch`). 79 Fire Blasts and 118 alchs made 277,587 XP in 700 ticks, 397 a tick; 406 over a line of 235 ms at 400 ms ticks, once an alch's delay was counted from the alch seen. Without alchs: Fire Blast 1,198 XP a cast and Fire Bolt 808, 166 a tick; two bots at the same prisoners 120 and 92. [v 2026-12-25 magal1 local]
+- Camelot Teleport from where it lands (2757, 3478) is a cast every 4 ticks, 1,388 XP and one Law rune each with a Staff of air: 354 XP a tick (`teleport-xp`). Runes can be alched too, for the same 1,625 XP: Mind and Body runes are the cheapest target the Magic Guild sells. [v 2026-12-25 magal1 local]
 
 ## High Level Alchemy
 

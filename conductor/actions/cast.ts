@@ -46,7 +46,13 @@ const magicXp = (s: BotWorldState) => findSkill(s, 'Magic')?.experience ?? 0;
  * route (nothing sent) or "I can't reach that!"; `under-attack` and `others-fight` are single-way combat's
  * refusals (actions/attack.ts); `target-gone` is the NPC leaving view first.
  */
-export function* cast(ctx: ActionContext, npc: NearbyNpc, spell: number, spellName: string): Op<CastResult> {
+export function* cast(
+    ctx: ActionContext,
+    npc: NearbyNpc,
+    spell: number,
+    spellName: string,
+    waitTicks = CAST_WAIT_TICKS,
+): Op<CastResult> {
     const before = ctx.state();
     const cursor = messageCursor(before);
     const xp0 = magicXp(before);
@@ -69,7 +75,7 @@ export function* cast(ctx: ActionContext, npc: NearbyNpc, spell: number, spellNa
     const w = yield* wait(
         `cast ${spellName} on ${npc.name}`,
         s => magicXp(s) > xp0 || !!refusal(s) || !!fightRefusal(s, cursor) || !visible(s),
-        CAST_WAIT_TICKS,
+        waitTicks,
     );
     const gained = magicXp(w.state) - xp0;
     if (gained > 0) return { ok: true, xpGained: gained };
