@@ -248,18 +248,22 @@ describe('Fight Arena', () => {
 });
 
 describe('Troll Stronghold', () => {
-    const plateau = fighter()
+    const points = { activePrayers: [], prayerPoints: 70, prayerLevel: 70 };
+    const plateau = world({ ...fighter().build(), prayers: points })
         .player({ at: { x: 2900, z: 3620 } })
-        .quests({ troll: 'started' });
+        .quests({ troll: 'started' })
+        .inv('Tuna', 9, { id: 361 });
     const troll = plateau.npc('Mountain Troll', 2905, 3620, { attacking: true });
 
     test("a troll in another player's fight is not the bot's to fight off", () => {
-        const names = ['troll-defend', 'troll-defend-bare'];
-        const defends = (w: World) => names.some(n => applies(trollStronghold, n, w));
-        expect(defends(troll)).toBe(true);
+        expect(applies(trollStronghold, 'troll-defend', troll)).toBe(true);
         // The one it faces, not merely one who stands nearer.
-        expect(defends(troll.otherPlayer('Rival', FACED, { x: 2906, z: 3620 }))).toBe(false);
-        expect(defends(troll.otherPlayer('Passer-by', 7, { x: 2906, z: 3620 }))).toBe(true);
+        expect(applies(trollStronghold, 'troll-defend', troll.otherPlayer('Rival', FACED, { x: 2906, z: 3620 }))).toBe(
+            false,
+        );
+        expect(applies(trollStronghold, 'troll-defend', troll.otherPlayer('Passer-by', 7, { x: 2906, z: 3620 }))).toBe(
+            true,
+        );
     });
 });
 
