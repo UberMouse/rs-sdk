@@ -22,13 +22,17 @@ test('a refused leg rings once over restarts, when its line is out, and again wh
                 },
             }),
         );
+    const status = join(dir, 'route-status.json');
+    const named = (route: string, updatedAt: number) =>
+        writeFileSync(status, JSON.stringify({ route, updatedAt: new Date(updatedAt).toISOString() }));
     const rung: string[] = [];
     let fails = true;
     const supervisor = () =>
         new ParkedRings({
             bot: 'b',
             failures,
-            route: 'r',
+            status,
+            since: 1000,
             kept: join(dir, 'parked.json'),
             ping: line => {
                 if (fails) throw new Error('no line');
@@ -37,6 +41,14 @@ test('a refused leg rings once over restarts, when its line is out, and again wh
             log: () => {},
         });
     have({});
+    fails = false;
+    // no status yet, and one an earlier run of this route left: nothing is looked at
+    supervisor().look();
+    named('r', 999);
+    supervisor().look();
+    expect(rung).toEqual([]);
+    fails = true;
+    named('r', 1000);
     supervisor().look();
     fails = false;
     const s = supervisor();

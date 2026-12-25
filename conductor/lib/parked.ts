@@ -17,13 +17,18 @@ const refusedLine = (bot: string, row: string, rec: LegFailure): string =>
 
 export class ParkedRings {
     private readonly told: Set<string>;
+    /** The route's name in the ledger, once its process has written it. */
+    private route: string | null = null;
 
     constructor(
         private readonly o: {
             bot: string;
-            /** route-failures.json, and the route's name in it. */
+            /** route-failures.json. */
             failures: string;
-            route: string;
+            /** route-status.json, which names the route in the ledger: loading it for that alone costs 100 MB. */
+            status: string;
+            /** When the supervisor started: what was written before is an earlier run's, maybe of another route. */
+            since: number;
             kept: string;
             ping(line: string): void;
             log(line: string): void;
@@ -37,11 +42,14 @@ export class ParkedRings {
      * gone is forgotten, so the leg's next one rings; one of changed code is a new one.
      */
     look(): void {
+        this.route ??= writtenRoute(this.o.status, this.o.since);
+        const route = this.route;
+        if (route === null) return;
         const { file, warning } = readRouteFailures(this.o.failures);
         // nothing is forgotten for a file that cannot be read
         if (warning !== undefined) return;
         const refused = new Map(
-            Object.entries(file[this.o.route] ?? {})
+            Object.entries(file[route] ?? {})
                 .filter(([, rec]) => repeatsOut(rec) && rec.refusedTill === undefined)
                 .map(([row, rec]) => [`${LEG}${row} ${rec.planFingerprint}`, refusedLine(this.o.bot, row, rec)]),
         );
@@ -88,6 +96,16 @@ export class ParkedRings {
         } catch (e) {
             this.o.log(`what was rung is not kept: ${errMessage(e)}`);
         }
+    }
+}
+
+/** The route the status file names, if written at `since` or later; else null. */
+function writtenRoute(path: string, since: number): string | null {
+    try {
+        const s = JSON.parse(readFileSync(path, 'utf8')) as { route?: unknown; updatedAt?: unknown } | null;
+        return typeof s?.route === 'string' && Date.parse(String(s.updatedAt)) >= since ? s.route : null;
+    } catch {
+        return null;
     }
 }
 

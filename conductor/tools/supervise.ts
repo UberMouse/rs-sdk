@@ -54,7 +54,7 @@ import {
     noLoginLine,
     passOnRefusal,
 } from '../lib/login-turn';
-import { reloadFile, ROUTE_CODE_DIRS, routeFailuresPath, runsDir } from '../lib/run-dirs';
+import { reloadFile, ROUTE_CODE_DIRS, routeFailuresPath, routeStatusPath, runsDir } from '../lib/run-dirs';
 import { pidAlive, readCmdline } from '../lib/run-logs';
 import {
     type BotStatus,
@@ -157,24 +157,17 @@ const barred = new BarredLegs({
     ping,
     log: note,
 });
-/** The name the route's ledger is kept under; a route that does not load is called by what it was asked for. */
-const routeName = flags.route
-    ? await (await import('../lib/run-cli')).loadRoute(flags.route).then(
-          r => r.def.name,
-          () => flags.route!,
-      )
-    : null;
-const parked =
-    routeName === null
-        ? undefined
-        : new ParkedRings({
-              bot,
-              failures: routeFailuresPath(bot),
-              route: routeName,
-              kept: join(dir, 'parked.json'),
-              ping,
-              log: note,
-          });
+const parked = flags.route
+    ? new ParkedRings({
+          bot,
+          failures: routeFailuresPath(bot),
+          status: routeStatusPath(bot),
+          since: Date.now(),
+          kept: join(dir, 'parked.json'),
+          ping,
+          log: note,
+      })
+    : undefined;
 const lookAtDeaths = (settled: boolean) => {
     try {
         barred.look(settled);

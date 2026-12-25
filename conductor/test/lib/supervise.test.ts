@@ -732,7 +732,8 @@ describe('supervise', () => {
             new ParkedRings({
                 bot: 'b',
                 failures: join(dir, 'route-failures.json'),
-                route: 'r',
+                status: join(dir, 'route-status.json'),
+                since: 0,
                 kept: join(dir, 'parked.json'),
                 ping: line => void rung.push(line),
                 log: () => {},
