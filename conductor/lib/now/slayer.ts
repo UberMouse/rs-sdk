@@ -242,8 +242,8 @@ function spotOf(input: NowInput, key: string): SlayerSpotAbout | null {
 const BY_COMBAT_LEVEL = new Set(['hill giants']);
 /**
  * The food a fight is left at, as rules.ts `leaveFood` works it out; null where it hangs on something the page can't know. It hangs on
- * the prayer flicked, which only a running fight tells, for a hurt bot on a dangerous way still to walk, and with too few points for
- * the way's prayer on the shield worn. (A poisoned bot keeps up
+ * the prayer flicked, which only a running fight tells, for a hurt bot on a dangerous way still to walk, with too few points for
+ * the way's prayer on the shield worn, and at a toll spot on a teleport out. (A poisoned bot keeps up
  * to 4; no log says so.)
  */
 function foodFloor({ phase, foods }: NowInput, seen: Seen, spot: SlayerSpotAbout): number | null {
@@ -261,7 +261,7 @@ function foodFloor({ phase, foods }: NowInput, seen: Seen, spot: SlayerSpotAbout
     const least = fightFood(spot.food, { reserve: spot.reserve, flicked });
     if (spared && spot.way && seen.prayer < WAY_POINTS) return null;
     if (spared) return Math.min(least, HALE_FOOD);
-    return spot.way === 'ahead' ? null : least;
+    return spot.way === 'ahead' || (spot.toll && flicked) ? null : least;
 }
 
 function foodFacts(input: NowInput, spot: SlayerSpotAbout | null): { facts: NowFact[]; next: string | null } {
