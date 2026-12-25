@@ -253,6 +253,7 @@ export default defineRoute({
             name: 'ghast-prayer',
             plan: 'ghast-prayer',
             spends: v => 30 + arrowCoins(v), // the Harpoon; arrows only below Ranged 99, with none left
+            wants: ['no-bow'], // played again once there is one, or the coins for it
             prep: [
                 // the last Slayer kill can be where no walk starts
                 ...outOfDungeon(v => ghastsOver(v) || toGhasts(v)),

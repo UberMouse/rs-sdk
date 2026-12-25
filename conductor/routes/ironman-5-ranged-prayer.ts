@@ -151,6 +151,7 @@ export default defineRoute({
             plan: 'ghast-ranged',
             trains: ['Ranged', 'Prayer'],
             spends: arrowCoins,
+            wants: ['no-bow'], // played again once there is one, or the coins for it
             until: v => v.level('Ranged') >= 99 || v.level('Prayer') >= 99 || pouchGone(v),
             maxTicks: 20_000,
         },

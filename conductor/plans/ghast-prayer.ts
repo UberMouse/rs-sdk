@@ -1,6 +1,6 @@
 // Prayer on Mort Myre ghasts after Nature Spirit: 750 Prayer XP a kill. The ghasts task hunts, refills the Druid pouch
 // and prays at the grotto; the plan banks the Herbs and takes food at Canifis. Below Ranged 99 the kills are made by bow,
-// which trains Ranged on the same ghasts; the bot picks its own arrows up again, and with none left buys more at Lowe's
+// which trains Ranged on the same ghasts; the bot picks its own arrows up again, and with none left, or no bow, buys more at Lowe's
 // (plans/lib/arrow-trip.ts).
 import { foodOf } from '@conductor/lib/food';
 import { armourAt, arrowsFor, BOW, type Intent, toKeep, toTake } from '@conductor/lib/intents';
@@ -46,7 +46,6 @@ const MELEE = against('ghast_vis', { where: STRONG });
 /** What the kills are made with at the account's Ranged level. */
 const byBow = (v: PlanView) => v.level('Ranged') < 99;
 const gear = (v: PlanView): Intent[] => (byBow(v) ? [BOW, arrowsFor(v)] : [MELEE]);
-const isArrows = (i: string | Intent) => typeof i !== 'string' && i.best === 'arrow';
 /** The bank has a better bow than the one held: a trip for it pays, as the Magic shortbow's at 50 over a Shortbow. */
 const newBow = (v: PlanView) => byBow(v) && toTake(BOW, v) !== undefined;
 
@@ -67,13 +66,17 @@ export const canHunt = (v: PlanView): boolean =>
     v.questDone('druidspirit') &&
     v.questDone('zanaris') &&
     v.level('Attack') >= 60 &&
-    [SICKLE, POUCH, ...gear(v)].every(i => v.held(i) + (v.bank(i) ?? 0) > 0 || (isArrows(i) && arrowsPayable(v)));
+    [SICKLE, POUCH, ...gear(v)].every(
+        i => v.held(i) + (v.bank(i) ?? 0) > 0 || (typeof i !== 'string' && arrowsPayable(v)),
+    );
 /**
  * A death took what the hunt needs: no more ghasts for this account. The pouch nobody gives twice. A new Silver sickle could be blessed
  * at the grotto (quest_druidspirit.rs2, sickle_altar), but no errand does that yet. Never on a bank not read.
  */
 export const huntLost = (v: PlanView): boolean => [SICKLE, POUCH].some(i => v.held(i) === 0 && v.bank(i) === 0);
 const atBank = (v: PlanView) => near(v, BANK.x, BANK.z, 8);
+/** What the kills are made with is there, or the coins for it. */
+const geared = (v: PlanView) => gear(v).every(i => stocked(v, i)) || fetchingArrows(v);
 /**
  * West of the Salve (after a death, or a walk that left Morytania): no walk leads back, only the temple's holy barrier.
  * The second box is the bank below the temple, where a walk east dead-ends.
@@ -121,7 +124,7 @@ export const ghastPlan = (name: 'ghast-prayer' | 'ghast-ranged') =>
             ...levelAtLeast('attack', 60),
             // Asked at the bank only, so a run out of arrows or food ends outside the swamp.
             'the gear of its Ranged level held or banked (a bow and arrows it shoots below 99, or the coins for them at Lowe in Varrock; then a melee weapon of Attack 60)':
-                v => !atBank(v) || gear(v).every(i => stocked(v, i)) || fetchingArrows(v),
+                v => !atBank(v) || geared(v),
             'food healing 10 or more held or banked': v => !atBank(v) || stocked(v, FOOD),
         },
         kit: [{ item: SICKLE }, { item: POUCH }],
@@ -137,8 +140,11 @@ export const ghastPlan = (name: 'ghast-prayer' | 'ghast-ranged') =>
         ],
         // Not checked again on a restart that holds the bow and arrows, nor once Ranged is done.
         needsUnless: v => v.level('Ranged') >= 99 || (v.held(MAGIC_SHORTBOW) > 0 && v.held(ARROWS) > 0),
-        // of its `requires`: the route fishes and comes back
-        ...(name !== RANGED_ONLY && { deadEnds: { 'no-fish': (v: PlanView) => atBank(v) && !stocked(v, FOOD) } }),
+        // Of its `requires`. The route comes back with a bow or the coins, and fishes for the other.
+        deadEnds: {
+            'no-bow': (v: PlanView) => atBank(v) && byBow(v) && !geared(v),
+            ...(name !== RANGED_ONLY && { 'no-fish': (v: PlanView) => atBank(v) && !stocked(v, FOOD) }),
+        },
         until: v => (name === RANGED_ONLY ? v.level('Ranged') >= 99 : v.level('Prayer') >= 99),
         phases: [
             ...arrowTrip([SICKLE, POUCH]),
