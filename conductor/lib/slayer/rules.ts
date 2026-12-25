@@ -732,11 +732,12 @@ const leaveFood = (s: SlayerSpot, v: PlanView, min: number) => {
     return spared && hale ? Math.min(min, HALE_FOOD) : min;
 };
 /**
- * Bites for the poison on the walk out of a spot that poisons, where the pack holds neither a cast out nor a cure: at most half of what
- * it has room for over the fight's own floor, so that a full pack still has food to fight on and wants no second restock.
+ * Bites for the poison on the walk out of a spot that poisons, where the pack holds neither a cast toward its bank nor a cure: at
+ * most half of what it has room for over the fight's own floor, so that a full pack still has food to fight on and wants no second
+ * restock.
  */
 const poisonFood = (s: SlayerSpot, v: PlanView) => {
-    if (!s.poisons || wayOutCast(v) !== undefined || heldAntidote(v) !== undefined) return 0;
+    if (!s.poisons || castsAway(s, v) || heldAntidote(v) !== undefined) return 0;
     const room = Math.max(0, v.inv(ANY_FOOD) + v.free - baseFood(s, v));
     return Math.min(bitesFor(POISON_WALK_HP, v), Math.floor(room / 2));
 };

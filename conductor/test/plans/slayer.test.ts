@@ -5221,6 +5221,15 @@ describe('the way out of a spot that poisons is in hand', () => {
         const casts = floor({ pack: CAST })!;
         expect(walks - casts).toBeGreaterThanOrEqual(4);
         expect(floor({ pack: ['Antipoison(3)'] })).toBeLessThan(walks);
+        // Varrock's cast alone does not lead toward the bank, so a bot that is hurt walks out of there.
+        const far: [string, number][] = [
+            ['Law rune', 1],
+            ['Air rune', 3],
+            ['Fire rune', 1],
+        ];
+        const hurt = { hp: [70, 99] as [number, number] };
+        expect(floor({ ...hurt, pack: far })).toBe(floor({ ...hurt, pack: [] })!);
+        expect(floor({ ...hurt, pack: CAST })).toBeLessThan(walks);
         // UberBot3 ended its task with four Trout and 52 HP.
         expect(chosen(chaeldar, view({ ...at, pack: [], fish: 4, hp: [52, 99] }))?.startsWith('fight')).toBe(false);
     });
