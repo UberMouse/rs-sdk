@@ -133,6 +133,7 @@ export class OwedPrayers {
         } = {},
     ) {
         this.owed = from.map(o => ({ ...o }));
+        for (const o of from) if (o.offs > 0 && !o.mixed) this.offs.set(prayerIndex(o.name)!, o.at);
         this.held = held;
         this.others = others;
         this.goesOn = goesOn;
@@ -195,8 +196,17 @@ export class OwedPrayers {
 
     /** Every prayer click this run sends, whoever sends it: the last of each prayer. */
     private readonly clicks = new Map<number, number>();
+    /** The prayers whose last click is an off sent here, or by the run before with none of another kind near it. */
+    private readonly offs = new Map<number, number>();
     sent(index: number, tick: number): void {
         this.clicks.set(index, tick);
+        this.offs.delete(index);
+    }
+
+    /** The off of prayer `index` was the last click on it and may still be landing: one more would switch it on again. */
+    private goingOff(index: number, s: BotWorldState): boolean {
+        const age = s.tick - (this.offs.get(index) ?? -Infinity);
+        return age >= 0 && age < LAND_TICKS;
     }
 
     /** Prayer `index` was clicked less than LAND_TICKS ago, in this run or, as far as it was told, before it. */
@@ -256,6 +266,7 @@ export class OwedPrayers {
             o.offs++;
             // Read behind the send: one the connection was lost in is answered on the first state after the outage.
             o.at = (yield* ticks(0)).tick;
+            if (r.success) this.offs.set(prayerIndex(o.name)!, o.at);
         }
     }
 
@@ -265,12 +276,13 @@ export class OwedPrayers {
 
     /**
      * A run's end: sends the off for those of `names` that are on, or will be once the flick of `key` (the run's params) has
-     * landed, and waits for nothing. With a run to follow, a protection against what attacks the bot stays on instead.
+     * landed, and waits for nothing; one whose off is still landing gets no second. With a run to follow, a protection against what attacks the bot stays on instead.
      */
     *off(key: object, s: BotWorldState, names: readonly string[]): Op<void> {
         const mixed = ticksSinceFlick(key, s.tick) < LATE_TICKS && { mixed: true as const };
         const on: OwedPrayer[] = [];
         for (const name of names) {
+            if (this.goingOff(prayerIndex(name)!, s)) continue;
             const lands = onOnceLanded(key, s, prayerIndex(name)!);
             if (lands === null || (lands && s.prayers.prayerPoints <= 0)) this.watch(s, [name]);
             else if (lands) {

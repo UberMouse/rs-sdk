@@ -10,6 +10,7 @@ import type { Death } from './deaths';
 import type { QuietLine } from './gain-watch';
 import { RESTOCK_CODE, RESTOCK_MAX_MS, RESTOCK_MIN_MS } from './restock';
 import { DEATHS_CODE, ENDS_FOR_GOOD, FAILED_IN_A_ROW_CODE, NO_ANSWER_CODES } from './run-codes';
+import { errMessage } from './util';
 
 /** The last line a route printed (RouteResult), as far as this reads it. */
 export interface RouteEnd {
@@ -296,7 +297,7 @@ export async function supervise(
                 startedHere = true;
                 return null;
             } catch (e) {
-                const text = e instanceof Error ? e.message : String(e);
+                const text = errMessage(e);
                 if (e instanceof LoginRefused) {
                     if ((o.refusedForGood ?? REFUSED_FOR_GOOD).includes(e.code ?? -1)) return text;
                     unasked = 0;
@@ -345,7 +346,7 @@ export async function supervise(
         try {
             if (!(await d.logOut())) return 'it is still in the game';
         } catch (e) {
-            return e instanceof Error ? e.message : String(e);
+            return errMessage(e);
         }
         d.log('the bot is out of the world');
         loginOver();
@@ -364,7 +365,7 @@ export async function supervise(
         try {
             await logIn();
         } catch (e) {
-            d.log(`the client does not start: ${e instanceof Error ? e.message : String(e)}`);
+            d.log(`the client does not start: ${errMessage(e)}`);
             return why;
         }
         return tryLogOut();

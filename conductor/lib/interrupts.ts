@@ -521,10 +521,13 @@ export const GUARDS: readonly TaskGuard<object, GuardName>[] = [
     retaliateGuard,
 ];
 
-/** The hits on the bot of the last RECENT_HIT_TICKS, the latest first. */
+/**
+ * The hits on the bot of the last RECENT_HIT_TICKS, the latest first. The client also tells a hit on an NPC the bot does not face as
+ * `damage_taken`, by `other_player`: the bot's own spell that lands after a bite is one.
+ */
 export const recentHits = (s: BotWorldState): BotWorldState['combatEvents'] =>
     s.combatEvents
-        .filter(e => e.type === 'damage_taken' && s.tick - e.tick <= RECENT_HIT_TICKS)
+        .filter(e => e.type === 'damage_taken' && e.targetType === 'player' && s.tick - e.tick <= RECENT_HIT_TICKS)
         .sort((a, b) => b.tick - a.tick);
 
 /**

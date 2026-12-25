@@ -3,7 +3,7 @@ import { type BotWorldState, type NearbyNpc } from '../../../sdk/types';
 import { ATTACK_OPTION } from '../../actions/attack';
 import { outsideSighting, type Sighting, WILDERNESS_MARGIN } from '../../lib/area-watch';
 import { inArea } from '../../lib/area';
-import { ATTACKER_REACH, attackers, facingPlayer, recentHits, recentlyHit } from '../../lib/interrupts';
+import { ATTACKER_REACH, attackers, facingPlayer, recentHits, recentHitters, recentlyHit } from '../../lib/interrupts';
 import { facesListedPlayer } from '../../lib/threat';
 import { squareReachesWilderness } from '../../lib/wilderness';
 import { foodInInventory } from '../../lib/eat-step';
@@ -219,13 +219,20 @@ export function finishDue(ctx: Ctx, state: BotWorldState) {
 /** The bot was hit lately, each time by a target of this task or by one that is gone from view since. */
 function hitByTargets(p: CombatParams, state: BotWorldState): boolean {
     const hits = recentHits(state);
-    const by = (index: number) => state.nearbyNpcs.find(n => n.index === index);
-    return (
-        hits.length > 0 &&
-        hits.every(
-            h => h.sourceType === 'npc' && h.sourceIndex >= 0 && (!by(h.sourceIndex) || matches(by(h.sourceIndex)!, p)),
-        )
-    );
+    return hits.length > 0 && hits.every(h => h.sourceType === 'npc' && h.sourceIndex >= 0) && !hitByAnother(p, state);
+}
+
+/** A hit of late is laid to an NPC in view that is no target of this task. */
+const hitByAnother = (p: CombatParams, state: BotWorldState) => recentHitters(state).some(n => !matches(n, p));
+
+/**
+ * A target of this task faces the bot from beyond an attacker's reach (it shoots or casts), and no other NPC and no player is known
+ * to hit it.
+ */
+function shotByTarget(p: CombatParams, state: BotWorldState): boolean {
+    const foe = attackingTarget(state, p);
+    const byPlayer = recentHits(state).some(h => h.sourceType === 'other_player');
+    return !!foe && matches(foe, p) && !byPlayer && !hitByAnother(p, state);
 }
 
 /**
@@ -235,7 +242,8 @@ function hitByTargets(p: CombatParams, state: BotWorldState): boolean {
  * out: eat/interact tasks are refused under attack. Low HP does not refuse: the low-HP guard eats during the run.
  * So does the bot's own fight with a target of this task that faces nobody for a tick (a hound between two swings: the
  * Slayer plan's fight, taken up again after a dose), and right after a kill, the next one yet to turn: the
- * hits are laid to a target, or to one no longer in view. An unknown attacker (a hit laid to none, or to another NPC) keeps the
+ * hits are laid to a target, or to one no longer in view. So does a target that faces the bot from afar, whoever its hits
+ * are laid to (the Dagannoth mother changing her form). An unknown attacker (a hit laid to none, or to another NPC) and a player keep the
  * engine's refusal. The pick step fights the attacker first.
  */
 export function startsInCombat(p: CombatParams, state: BotWorldState): boolean {
@@ -246,7 +254,8 @@ export function startsInCombat(p: CombatParams, state: BotWorldState): boolean {
         return (
             (me.combat.targetType === 'npc' &&
                 state.nearbyNpcs.some(n => n.index === me.combat.targetIndex && matches(n, p))) ||
-            hitByTargets(p, state)
+            hitByTargets(p, state) ||
+            shotByTarget(p, state)
         );
     return foes.some(n => matches(n, p)) || foes.every(n => n.combatLevel <= me.combatLevel);
 }
