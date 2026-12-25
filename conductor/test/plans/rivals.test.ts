@@ -177,8 +177,12 @@ describe('Nature Spirit at the logs', () => {
         expect(next(natureSpirit, used, JOURNAL)).toBe('to-bank');
         const island = used.player({ at: { x: 3440, z: 3335 } });
         expect(next(natureSpirit, island, { ...JOURNAL, ran: ['jump-in'] })).toBe('summon-spell');
-        // Started there, the fungus may be on its stone.
-        expect(next(natureSpirit, island, JOURNAL)).toBe('spirit-stone');
+        // Started there, the journal tells whether the fungus is on its stone.
+        expect(next(natureSpirit, island, JOURNAL)).toBe('summon-spell');
+        const set = { journal: 'The Mort Myre Fungi was absorbed into the nature stone' };
+        expect(next(natureSpirit, island, set)).toBe('spirit-stone');
+        // With no journal read it may be there.
+        expect(next(natureSpirit, island, { ran: ['start'] })).toBe('spirit-stone');
     });
 
     test("three of another player's fungi and a pouch that refuses them: one more cast, one more pick, then the pouch", () => {
