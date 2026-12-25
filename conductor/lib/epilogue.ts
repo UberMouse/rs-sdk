@@ -32,10 +32,11 @@
 import type { BotWorldState } from '../../sdk/types';
 import type { ActionContext } from '../actions/context';
 import type { Pathfinder } from '../actions/paths';
+import { setPrayer } from '../actions/prayer';
 import { type Driver, interpret } from '../core/interpret';
 import { log, type Op, wait } from '../core/op';
-import { KeepAlive } from './epilogue/keep-alive';
-import { LOGOUT_OVERTIME_TICKS } from './epilogue/logout';
+import { deadSince, KeepAlive } from './epilogue/keep-alive';
+import { LOGOUT_OVERTIME_TICKS, LogoutWatch } from './epilogue/logout';
 import type { SafeSpot } from './epilogue/safe-spot';
 import { diedSince, inFight } from './interrupts';
 import { playerAttack } from './player-guard';
@@ -56,6 +57,12 @@ export const SIGNAL_EPILOGUE_TICKS = Math.ceil(20_000 / TICK_MS);
  * began inside the budget.
  */
 export const EPILOGUE_GRACE_TICKS = LOGOUT_OVERTIME_TICKS + 4;
+/**
+ * Ticks more a killed run's bot holds out beside a foe, with food or a logout in sight, and all it may take then. Whoever stops the
+ * run kills it after a while: Epilogues.killWallMs keeps this within what the supervisor gives (supervise.ts STOP_GRACE_MS).
+ */
+export const HOLD_OUT_TICKS = 32;
+export const KILL_EPILOGUE_TICKS = SIGNAL_EPILOGUE_TICKS + HOLD_OUT_TICKS + EPILOGUE_GRACE_TICKS;
 /** A result whose reason says the client is gone: nothing to act through. */
 const CLIENT_GONE = /client stopped publishing|the SDK disconnected|no world state from client/i;
 
@@ -97,6 +104,10 @@ export interface Leave {
     /** The run holds its dialog open for a next one (`TaskResult.holdsDialog`): left so while the bot is left alone. */
     holdsDialog?: boolean;
 }
+
+/** What the bot needs looking after for, as `s` shows it; null for nothing. */
+export const troubleOf = (s: BotWorldState, leave: Leave | undefined, poisonSeen: number | null): string | null =>
+    inFight(s) ? 'under attack' : isPoisoned(s, poisonSeen) ? 'poisoned' : (leave?.exposed(s) ?? null);
 
 /** Ticks a held dialog is watched for a hit before it is left open: longer than an NPC's slowest swing. */
 export const HELD_DIALOG_WATCH_TICKS = 8;
@@ -194,8 +205,12 @@ export interface EpilogueOptions {
      * from then on it keeps walking, past the leg cap.
      */
     cautiousHold?: boolean;
-    /** `disengage`: protection prayers its run was handed on, to switch off as its own. */
+    /** Protection prayers it was handed on, by a `disengage`'s plan or the run before it: to switch off as its own. */
     prayed?: readonly string[];
+    /** Ticks more than the logout's wait it holds out past its budget beside a foe (HOLD_OUT_TICKS). */
+    holdOutTicks?: number;
+    /** Shown every state by the caller; default its own, which sees those it asks about. */
+    logout?: LogoutWatch;
     /** Filled as it goes, for a caller that cuts it short. */
     progress?: EpilogueProgress;
 }
@@ -231,9 +246,16 @@ export function* epilogue(ctx: ActionContext, o: EpilogueOptions = {}): Op<Epilo
     if (!now.player || !now.inGame) return null;
     const attack = playerAttack(ctx);
     for (const c of o.landing ?? []) if (c.at <= now.tick) attack.clicked(c.at);
-    const trouble = inFight(now) ? 'under attack' : isPoisoned(now, poisonSeen) ? 'poisoned' : exposed(now);
-    if (!trouble && !attack.on(now)) return null;
+    const trouble = troubleOf(now, leave, poisonSeen);
     const { hp: hpBefore, maxHp } = now.player;
+    if (!trouble && !attack.on(now)) {
+        if (leave) {
+            yield* log(`epilogue: nothing to do at tick ${now.tick} (hp ${hpBefore}/${maxHp})`);
+            // What made the run leave them on is gone since.
+            for (const name of o.prayed ?? []) yield* setPrayer(ctx, name, false);
+        }
+        return null;
+    }
     progress.hpBefore = hpBefore;
     const bot = new KeepAlive(ctx, { ...o, actions, budgetTicks: o.budgetTicks ?? EPILOGUE_TICKS }, now, startTick);
     yield* log(`epilogue: bot ${trouble} at the end of the run (hp ${hpBefore}/${maxHp}); keeping it alive`);
@@ -248,7 +270,10 @@ export function* epilogue(ctx: ActionContext, o: EpilogueOptions = {}): Op<Epilo
  */
 export async function runEpilogue(
     driver: Driver,
-    opts: Pick<EpilogueOptions, 'safe' | 'budgetTicks' | 'runStartTick' | 'leave' | 'eatBelow' | 'landing'> & {
+    opts: Pick<
+        EpilogueOptions,
+        'safe' | 'budgetTicks' | 'runStartTick' | 'leave' | 'eatBelow' | 'landing' | 'prayed'
+    > & {
         pathfinder?: Pathfinder;
         walkWorld?: WalkWorld;
         /** EpilogueOptions.poisonSeen */
@@ -283,26 +308,41 @@ export async function runEpilogue(
     };
     const hasLeft = () => loggingOut && !!opts.leave?.gone?.();
     /** The result of one that did not come to its own end. */
-    const cutShort = (s: BotWorldState | null, ended: 'out of time' | 'cut short', why?: string): Epilogue => ({
-        actions: collapse(progress.actions),
-        ended: hasLeft() ? 'logged out' : ended,
-        ...(why !== undefined && !hasLeft() && { cutShort: why }),
-        hpBefore: progress.hpBefore,
-        ...standing(s),
-        ticks: s ? s.tick - startTick : 0,
-    });
+    const cutShort = (s: BotWorldState | null, how: 'out of time' | 'cut short', why?: string): Epilogue => {
+        const ended = hasLeft() ? 'logged out' : s && deadSince(s, startTick) ? 'died' : how;
+        return {
+            actions: collapse(progress.actions),
+            ended,
+            ...(why !== undefined && ended === 'cut short' && { cutShort: why }),
+            hpBefore: progress.hpBefore,
+            ...standing(s),
+            ticks: s ? s.tick - startTick : 0,
+        };
+    };
     const budgetTicks = opts.budgetTicks ?? EPILOGUE_TICKS;
-    // Not for a killed run or a leg with a next one: their budget is all there is.
+    // Not for a killed run or a leg with a next one.
     const overtimeTicks = budgetTicks >= EPILOGUE_TICKS ? budgetTicks : 0;
+    const holdOutTicks = leave && budgetTicks < EPILOGUE_TICKS ? HOLD_OUT_TICKS : 0;
+    const logout = new LogoutWatch(s => isPoisoned(s, poisonedAt));
     try {
         const r = await interpret(
-            epilogue(ctx, { ...rest, budgetTicks, overtimeTicks, poisonSeen: poisonedAt, leave, progress }),
+            epilogue(ctx, {
+                ...rest,
+                budgetTicks,
+                overtimeTicks,
+                holdOutTicks,
+                logout,
+                poisonSeen: poisonedAt,
+                leave,
+                progress,
+            }),
             {
                 driver,
-                onTick: s =>
-                    s.tick - startTick > budgetTicks + overtimeTicks + EPILOGUE_GRACE_TICKS
-                        ? 'epilogue out of time'
-                        : null,
+                onTick: s => {
+                    logout.observe(s);
+                    const all = budgetTicks + overtimeTicks + holdOutTicks + EPILOGUE_GRACE_TICKS;
+                    return s.tick - startTick > all ? 'epilogue out of time' : null;
+                },
             },
         );
         if (r.kind === 'returned') return r.value;
