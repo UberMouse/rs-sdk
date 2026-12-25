@@ -18,10 +18,16 @@ import travel from '@conductor/tasks/travel';
 
 /** Priest in Peril's coins, and jungle-potion's: no bank stop lies between the two. */
 const PRIEST_COINS = 300 + JUNGLE_COINS;
-/** A Pot costs 1: the coins Priest in Peril asks of its leg. */
-const POT_COINS = 10;
-/** Priest in Peril starts with a Pot, the tutorial's one, which a death may have taken and no bank then holds. */
+/** A Pot and a Bronze pickaxe cost a coin or a few: the coins Priest in Peril asks of its leg. */
+const BUY_COINS = 10;
+/**
+ * Priest in Peril starts with a Pot, the tutorial's one, and mines its essence with a pickaxe: a death may have taken
+ * either, and no bank then holds another. `held` and `bank` of PICKAXE count only one the account can use.
+ */
 const noPotNeeded = (v: PlanView) => begun(v, 'priestperil') || owned(v, 'Pot') > 0;
+const noPickaxeNeeded = (v: PlanView) => begun(v, 'priestperil') || v.held(PICKAXE) > 0 || (v.bank(PICKAXE) ?? 0) > 0;
+/** A slot for each of the two still to buy. */
+const toBuy = (v: PlanView) => Number(!noPotNeeded(v)) + Number(!noPickaxeNeeded(v));
 /** The yews' 228 strings, the Magic shortbow's 2, and the rest for fletch-arrows' willows should Hickton be short. */
 const STRINGS = 310;
 /** The strings banked and the glass's Crafting 46, or the fletching that uses them begun. */
@@ -77,17 +83,29 @@ export default defineRoute({
         {
             name: 'priest-in-peril',
             plan: 'priest-in-peril',
-            coins: v => (begun(v, 'priestperil') ? 0 : POT_COINS),
+            coins: v => (begun(v, 'priestperil') ? 0 : BUY_COINS),
             prep: [
                 {
-                    name: 'pot-coins',
+                    name: 'kit-coins',
                     task: bank,
                     params: {
                         depositAllExcept: ['Coins', 'Law rune', 'Air rune', 'Fire rune'],
-                        withdraw: [{ item: 'Coins', count: POT_COINS, upTo: true }],
+                        withdraw: [{ item: 'Coins', count: BUY_COINS, upTo: true }],
                     },
-                    until: v => noPotNeeded(v) || (v.inv('Coins') >= POT_COINS && v.free > 0),
+                    until: v => toBuy(v) === 0 || (v.inv('Coins') >= BUY_COINS && v.free >= toBuy(v)),
                     maxTicks: 800,
+                },
+                // Lumbridge's Bob is on the way to Varrock's general store
+                {
+                    name: 'pickaxe-again',
+                    task: shop,
+                    params: {
+                        npc: 'Bob',
+                        at: { x: 3231, z: 3203, level: 0 },
+                        buy: [{ item: 'Bronze pickaxe', count: 1 }],
+                    },
+                    until: noPickaxeNeeded,
+                    maxTicks: 1_500,
                 },
                 {
                     name: 'pot-again',
