@@ -652,6 +652,55 @@ describe('another game client in the middle of a run', () => {
         d.close();
     });
 
+    test('one hunted at low HP with no food ends its run on the first state, for the plan to get it out: no click of the job', async () => {
+        const fake = new FakeSdk();
+        const at = { x: 3200, z: 3200 };
+        const hunted = (tick: number) =>
+            world()
+                .tick(tick)
+                .player({ hp: 12, maxHp: 95, at, inCombat: true, lastDamageTick: tick })
+                .npc('Troll', 7, { x: 3201, z: 3200 }, { attacking: true })
+                .build();
+        fake.state = healthy().tick(80).build();
+        const walker = defineTask({
+            name: 'walker',
+            description: 'clicks every tick',
+            params: z.object({}),
+            steps: [
+                {
+                    name: 'walk',
+                    when: () => true,
+                    *run() {
+                        yield* send(WALK);
+                        yield* wait(1);
+                    },
+                },
+            ],
+        });
+        const done = executeTask(walker, {
+            driver: driverOn(fake),
+            sinks: sinks(),
+            botName: 'tester',
+            runId: 'run-1',
+            logFile: '/logs/run-1.ndjson',
+            rawParams: {},
+            stops: [{ kind: 'ticks', ticks: 40 }],
+        });
+        for (const t of [81, 82, 83]) {
+            await macrotask();
+            fake.publish(healthy().tick(t).build());
+        }
+        await macrotask();
+        const before = fake.calls.length;
+        expect(before).toBeGreaterThan(0);
+        for (let t = 2; t < 60; t++) {
+            fake.publish(hunted(t));
+            await macrotask();
+        }
+        expect(await done).toMatchObject({ status: 'failed', code: 'low-hp' });
+        expect(fake.calls.slice(before).filter(c => c[0] === 'sendWalk')).toEqual([]);
+    });
+
     test('an eat the last client had in hand is judged by HP afresh: once more while it is low, none when it is not', async () => {
         for (const [hp, more] of [
             [25, 1],
