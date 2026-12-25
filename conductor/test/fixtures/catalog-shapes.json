@@ -1574,6 +1574,10 @@
                 "default": false,
                 "type": "boolean"
             },
+            "lastStand": {
+                "default": false,
+                "type": "boolean"
+            },
             "fightTicks": {
                 "default": 225,
                 "type": "integer",

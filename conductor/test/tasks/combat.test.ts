@@ -393,6 +393,20 @@ describe('combat: fighting', () => {
         expect(await strongChicken(attack)).toContain('capped at');
     });
 
+    const lowInAFight = (more: object) =>
+        simulate(combat, {
+            params: { ...PARAMS, fightTicks: 20, ...more },
+            timeline: coop
+                .fighting(CHICKEN)
+                .series(60, (w, i) => w.player({ hp: 3 - (i % 2), maxHp: 10, lastDamageTick: w.build().tick })),
+        });
+
+    test('a `lastStand` is fought at any level and Hitpoints with no food: nothing else ends it', async () => {
+        expect(await strongChicken({ lastStand: true })).not.toContain('above the limit');
+        expect((await lowInAFight({})).result.code).toBe('low-hp');
+        expect((await lowInAFight({ lastStand: true })).result.code).toBe('fight-too-long');
+    });
+
     test('a fight that never ends fails after `fightTicks`, 225 by default', async () => {
         // HP flickers so the watchdog sees progress; the chicken never dies.
         const r = await simulate(combat, {

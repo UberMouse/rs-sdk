@@ -185,6 +185,8 @@ export default defineTask({
     },
 
     holdsPrayers: p => p.prayers,
+    keepGoingWithoutFood: p => p.lastStand,
+    failsToPlan: p => p.lastStand,
 
     preflight,
 
