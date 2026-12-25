@@ -108,6 +108,7 @@ const hitsHard: Also = (s, i) => {
 };
 /** Low on HP from the fight's end on. */
 const lowFrom: Also = (s, i) => ({ ...s, player: { ...s.player!, hp: i < ENDS ? 60 : 20 } });
+const lowSoon: Also = (s, i) => ({ ...s, player: { ...s.player!, hp: i < 1 ? 60 : 20 } });
 const noPoints =
     (from: number): Also =>
     (s, i) =>
@@ -179,6 +180,13 @@ const stand = (n: number) =>
             },
         ],
     });
+/** May not start in a fight. */
+const peaceful = defineTask({
+    name: 'peaceful',
+    description: 'test',
+    params: zod.object({}),
+    steps: [{ name: 'stand', when: () => true, run: () => ({ done: 'stood' }) }],
+});
 const once = (name: string) => (v: PlanView) => v.runs(name) === 0;
 const first = (prayers: string[], flicked = true, foe?: string) =>
     phase(combat, params(prayers, flicked, foe), {
@@ -334,6 +342,25 @@ describe('a fight that ends with something on the bot', () => {
         expect(PRAYERS.filter(p => isOn(r.driver.state(), p))).toEqual([]);
         expect(sent.some(c => c.tick >= ENDS && /swordfish/i.test(c.what))).toBe(true);
     });
+
+    test.each([
+        ['under attack', {}, 'under-attack'],
+        ['for its params', { of: 1 }, 'invalid-params'],
+    ])(
+        'a run refused at its start (%s) with none after it sees them off too, and eats when low',
+        async (_, p, code) => {
+            const sent: Sent[] = [];
+            const r = await simulate(peaceful, {
+                params: p,
+                timeline: fight({ on: [STRENGTH, REFLEXES], hot: true, also: lowSoon }),
+                react: server(sent, { drop: n => n === 1 }),
+                owedPrayers: [STRENGTH, REFLEXES].map(name => ({ name, at: 0, offs: 0 })),
+            });
+            expect(r.result.code).toBe(code);
+            expect(PRAYERS.filter(q => isOn(r.driver.state(), q))).toEqual([]);
+            expect(sent.some(c => /swordfish/i.test(c.what))).toBe(true);
+        },
+    );
 });
 
 describe('a protection prayer at the end of a fight', () => {
@@ -692,6 +719,46 @@ describe('the clicks a fight leaves behind', () => {
         });
         expect(sent.find(c => c.what === `${MELEE} on`)?.tick ?? Infinity).toBeLessThanOrEqual(3);
     });
+});
+
+test('the protection of a wait whose fight is taken goes off with one click, though the run prays the same one itself', async () => {
+    const TROLL = 'Mountain Troll';
+    for (const quiet of [3, 4, 5, 6]) {
+        const sent: Sent[] = [];
+        // From `quiet` on the troll is still the bot's target and faces it no more.
+        const turned: Also = (s, i) =>
+            i < quiet
+                ? s
+                : world(s)
+                      .npc(TROLL, x + 1, z, { index: 7, options: ['Attack'], combatLevel: 28 })
+                      .fighting(7)
+                      .build();
+        const { result } = await simulate(combat, {
+            params: params([MELEE], false, TROLL),
+            timeline: fight({ foe: TROLL, quiet, hot: true, also: turned }),
+            react: server(sent),
+            externalStop: () => 'over',
+            handsOver: (_, waited) => waited >= quiet,
+            prayersGoOn: true,
+        });
+        expect(result.reason).toContain('fight handed over after');
+        const clicks = sent.map(c => c.what).filter(w => w.startsWith(MELEE) && !w.includes('flick'));
+        expect(clicks, `quiet from ${quiet}`).toEqual([`${MELEE} on`, `${MELEE} off`]);
+    }
+});
+
+test("a run that ends as the last one's off is landing sends no second", async () => {
+    const sent: Sent[] = [];
+    await simulate(combat, {
+        params: params([STRENGTH], false),
+        timeline: fight({ on: [STRENGTH] }),
+        react: server(sent),
+        owedPrayers: [{ name: STRENGTH, at: 0, offs: 1 }],
+        externalStop: () => 'over',
+        handsOver: () => true,
+        prayersGoOn: true,
+    });
+    expect(sent.filter(c => c.what.startsWith(STRENGTH))).toEqual([]);
 });
 
 test('against one that no protection stops, a protection goes off at once', async () => {

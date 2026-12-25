@@ -2,12 +2,10 @@
 import { join } from 'node:path';
 import type { BotSDK } from '../../../sdk/index';
 import { isLocalServer } from '../../../sdk/runner';
-import { pinnedStates } from '../../core/drivers/live';
 import { processAwakeClock } from '../awake-clock';
 import { type ClientMode, clientWarning } from '../client-settings';
 import { ASK_EVERY_MS, type CrowdFeed, crowdFeed, feedIsKept, worldFeedPath } from '../crowd-feed';
 import { REPO_ROOT } from '../env';
-import { trackSafeSpot } from '../epilogue/safe-spot';
 import { routeEndLeaves } from '../leaving';
 import { runPlanLeg } from '../plan-leg';
 import { clock } from '../run-logs';
@@ -96,38 +94,32 @@ export async function playJob(
         session.crowds = startWorldFeed(session);
         sdk.onStateUpdate(s => session.crowds?.observe(s));
     }
-    const safe = trackSafeSpot(pinnedStates(sdk));
-    session.safe = safe;
-    try {
-        if ('task' in job) {
-            await playTask(session, sdk, job.task, {
-                params: args.params,
-                stops,
-                ended: async (result, live) => {
-                    // the run's own result is held first: a signal during the epilogue prints that
-                    session.ranResult = result;
-                    session.ranResult = await epilogues.after(result, safe, live.append);
-                    return session.ranResult;
-                },
-            });
-        } else if ('route' in job) {
-            const { route } = job;
-            await playRoute({ session, epilogues, sdk, route, rate, safe, takeBeforeSave: tools.takeBeforeSave });
-            // However the route ended (a refusal too), the bot is left now.
-            if (route.result && routeEndLeaves(route.result.stop.kind, session.stopping()))
-                route.result = await epilogues.leaveRoute(route.result, safe, e => session.lastLegLog?.append(e));
-        } else
-            await runPlanLeg(sdk, job.plan.def, {
-                ...session.planSettings(sdk, rate, safe),
-                file: job.plan.path,
-                stops,
-                handles: session.planHandles,
-                onResult: r => {
-                    session.ranResult = r;
-                },
-                epilogue: (r, append) => epilogues.after(r, safe, append),
-            });
-    } finally {
-        safe.stop();
-    }
+    if ('task' in job) {
+        await playTask(session, sdk, job.task, {
+            params: args.params,
+            stops,
+            ended: async (result, live) => {
+                // the run's own result is held first: a signal during the epilogue prints that
+                session.ranResult = result;
+                session.ranResult = await epilogues.after(result, live.append);
+                return session.ranResult;
+            },
+        });
+    } else if ('route' in job) {
+        const { route } = job;
+        await playRoute({ session, epilogues, sdk, route, rate, takeBeforeSave: tools.takeBeforeSave });
+        // However the route ended (a refusal too), the bot is left now.
+        if (route.result && routeEndLeaves(route.result.stop.kind, session.stopping()))
+            route.result = await epilogues.leaveRoute(route.result, e => session.lastLegLog?.append(e));
+    } else
+        await runPlanLeg(sdk, job.plan.def, {
+            ...session.planSettings(sdk, rate, epilogues.safe),
+            file: job.plan.path,
+            stops,
+            handles: session.planHandles,
+            onResult: r => {
+                session.ranResult = r;
+            },
+            epilogue: (r, append) => epilogues.after(r, append),
+        });
 }

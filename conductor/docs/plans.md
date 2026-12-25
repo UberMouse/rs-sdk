@@ -397,12 +397,12 @@ A plan RESULT the runner ended or refused itself carries a `code`: `plan-require
   in a fight (the bot attacked, or still fighting its own target) ends the phase after the engine
   settles the fight (at most 100 ticks); any phase that does not end done after the stop or `until`
   fired (a guard failing in the settle is the common case) ends the plan failed, whatever `onFail` says. Combat that starts in the gap between phases goes through the next phase's `onFail` like any
-  refusal. The fight is not settled when the plan's next phase can start in it (`lib/plan/fight-on.ts`: chosen on the view
-  the next selection will read, its task's `startInCombat` asked with its params), but the wait stays when that phase is a
+  refusal. The fight is not settled when, at the stop or at any tick of the wait, the plan's next phase can start in it (`lib/plan/fight-on.ts`: chosen on the view
+  the next selection will read, its task's `startInCombat` asked with its params; a `travel` or `teleport` also while nothing attacks the bot); what the wait prayed with goes to that run. But the wait stays when that phase is a
   `travel`, `teleport` or `disengage` and the bot, above the eat line, fights nothing but its own target (unless the ended phase was
   a `combat` with a `spell`: the bot no longer hits back; or the bow it wears has nothing left to shoot), and when it is a
   `prayer`, `drink` or `wait`. So give a phase that must follow a fight at once a task that can start in combat; no
-  parameter asks for it. The predicates, `params` and `counts` are therefore read once more at such an end (`counts` without `diagnostics` and
+  parameter asks for it. The predicates, `params` and `counts` are therefore read again at such an end, once a tick (`counts` without `diagnostics` and
   `tickMs`): keep them free of side effects. A task
   with `handsOver` leaves the fight whatever comes next; a plan that ends after such a hand-over is covered by run-task's
   epilogue (`lib/epilogue.ts`).
@@ -594,6 +594,10 @@ lastReason }`, `recent`, the last 3 phase runs `{ phase, runId, logFile, status,
   its XP and runs although its phase runs (`partOf`) count only with `--phases`. A hard kill
   (SIGKILL, a crash) leaves the plan log without a result: stats then counts none of the plan, and
   its finished phase runs only with `--phases`.
+- From the connection on every end sees to the bot first (`lib/live-run/kill.ts`): SIGTERM, SIGHUP and an error the
+  run threw as well as its own. A SIGTERM or SIGHUP before that is kept until the run is connected (10 s at most), and
+  nothing of the job is played. Not so SIGINT, which is out at once, a lost client or gateway (nothing to act through),
+  and a route refused for its client's or gateway's settings, which never started.
 
 ## Quests
 
