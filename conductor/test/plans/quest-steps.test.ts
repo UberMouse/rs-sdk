@@ -71,11 +71,8 @@ describe('the conditions of a step', () => {
     });
     test('an item name is held, `!name` is not held, in all, any and not as well', () => {
         const c = any('Knife', all('Rune axe', not('Bones')));
-        expect([{ Knife: 1 }, { 'Rune axe': 1 }, { 'Rune axe': 1, Bones: 1 }].map(i => c(view(i)))).toEqual([
-            true,
-            true,
-            false,
-        ]);
+        const packs: Record<string, number>[] = [{ Knife: 1 }, { 'Rune axe': 1 }, { 'Rune axe': 1, Bones: 1 }];
+        expect(packs.map(i => c(view(i)))).toEqual([true, true, false]);
         expect([lacks('Knife')(view()), held('Knife')(view())]).toEqual([true, false]);
     });
     test('a plain name is escaped and anchored; one with a leading ^ is a pattern', () => {
