@@ -49,6 +49,7 @@ import { progressFlags, questPlan } from '@conductor/plans/lib/quest-plan';
 import { SWORDFISH } from '@conductor/plans/lib/named';
 import * as view from '@conductor/plans/lib/view';
 import combat from '@conductor/tasks/combat';
+import { attackingTarget } from '@conductor/tasks/combat/targets';
 import disengage from '@conductor/tasks/disengage';
 import interact from '@conductor/tasks/interact';
 import items from '@conductor/tasks/items';
@@ -676,21 +677,18 @@ type CombatIn = z.input<typeof combat.params>;
 /** `pray`: the attack prayers are flicked, for a fight with no protection prayer (lib/attack-prayers.ts). */
 type FightP = Omit<CombatIn, 'target' | 'area'>;
 type FightO = O & { p?: FightP | ((v: PlanView) => FightP); pray?: boolean };
+type FightArea = readonly [x: number, z: number, radius: number, level?: number] | NonNullable<CombatIn['area']>;
+const areaOf = (area: FightArea): NonNullable<CombatIn['area']> =>
+    'x' in area
+        ? area
+        : { x: area[0], z: area[1], radius: area[2], ...(area[3] === undefined ? {} : { level: area[3] }) };
 /** Fight `target` in the area `[x, z, radius, level?]`; `p` more combat params (food, eatBelow, prayers...), or what gives them. */
 export const fight =
-    (
-        name: string,
-        target: string,
-        area: readonly [x: number, z: number, radius: number, level?: number] | NonNullable<CombatIn['area']>,
-        w?: If | FightO,
-        o?: FightO,
-    ): Step =>
+    (name: string, target: string, area: FightArea, w?: If | FightO, o?: FightO): Step =>
     c => {
         fightSaysItsTries(c, name, opt(w, o));
         return st(w, o, (x, when, opts) => {
-            const a = Array.isArray(area)
-                ? { x: area[0], z: area[1], radius: area[2], ...(area[3] === undefined ? {} : { level: area[3] }) }
-                : area;
+            const a = areaOf(area);
             const { p: more } = x;
             const whole = (its?: FightP) => ({ target, area: a, ...(x.lone && { lone: true }), ...its }) as CombatIn;
             const params =
@@ -706,17 +704,26 @@ export const fight =
             });
         })(c);
     };
+/** How the combat task ends with nobody of its names on the bot. */
+const NONE_LEFT = 'no-attackers';
 /**
  * Fights what attacks the bot, and nothing else: a plain `fight` goes on to the next of the name after a kill, as the last hit
- * counts as a fight for some ticks.
+ * counts as a fight for some ticks. For the same reason a run that found nobody is followed by the plan's next step, and not
+ * by another like it: two ended the plan ("nothing left to do"). Whom the task itself would take on is fought at once.
  */
 export const fightOff = (
     name: string,
     target: string,
-    area: Parameters<typeof fight>[2],
+    area: FightArea,
     when: If,
     { p, ...o }: FightO & { p: FightP },
-): Step => fight(name, target, area, when, { ...o, p: { ...p, onlyAttackers: true } });
+): Step => {
+    const its = { ...p, onlyAttackers: true };
+    const someone: Cond = v =>
+        attackingTarget(v.state, combat.params.parse({ target, area: areaOf(area), ...its })) !== undefined;
+    const foundNone: Cond = v => v.last?.phase === name && v.last.code === NONE_LEFT;
+    return fight(name, target, area, all(when, any(not(foundNone), someone)), { ...o, p: its });
+};
 /** `id` for one that shares its name with others, `own` for one the server lays for the player alone, `tiles` for a map spawn. */
 type GroundItem = { item: string; count?: number; id?: number; own?: true; tiles?: { x: number; z: number }[] };
 /** Each item that spawns on the map is taken only from its spawn tiles (lib/item-spawns.ts), but for the player's own. */
