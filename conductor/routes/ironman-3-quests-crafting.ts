@@ -13,10 +13,15 @@ import { shantayCoins, shantayDone } from '@conductor/plans/shantay-shopping';
 import { against, weaponPreps } from '@conductor/plans/lib/weapon';
 import { begun, onKaramja } from '@conductor/plans/lib/view';
 import bank from '@conductor/tasks/bank';
+import shop from '@conductor/tasks/shop';
 import travel from '@conductor/tasks/travel';
 
 /** Priest in Peril's coins, and jungle-potion's: no bank stop lies between the two. */
 const PRIEST_COINS = 300 + JUNGLE_COINS;
+/** A Pot costs 1: the coins Priest in Peril asks of its leg. */
+const POT_COINS = 10;
+/** Priest in Peril starts with a Pot, the tutorial's one, which a death may have taken and no bank then holds. */
+const noPotNeeded = (v: PlanView) => begun(v, 'priestperil') || owned(v, 'Pot') > 0;
 /** The yews' 228 strings, the Magic shortbow's 2, and the rest for fletch-arrows' willows should Hickton be short. */
 const STRINGS = 310;
 /** The strings banked and the glass's Crafting 46, or the fletching that uses them begun. */
@@ -72,8 +77,29 @@ export default defineRoute({
         {
             name: 'priest-in-peril',
             plan: 'priest-in-peril',
-            coins: v => (begun(v, 'priestperil') ? 0 : 10),
+            coins: v => (begun(v, 'priestperil') ? 0 : POT_COINS),
             prep: [
+                {
+                    name: 'pot-coins',
+                    task: bank,
+                    params: {
+                        depositAllExcept: ['Coins', 'Law rune', 'Air rune', 'Fire rune'],
+                        withdraw: [{ item: 'Coins', count: POT_COINS, upTo: true }],
+                    },
+                    until: v => noPotNeeded(v) || (v.inv('Coins') >= POT_COINS && v.free > 0),
+                    maxTicks: 800,
+                },
+                {
+                    name: 'pot-again',
+                    task: shop,
+                    params: {
+                        npc: 'Shop keeper',
+                        at: { x: 3218, z: 3413, level: 0 },
+                        buy: [{ item: 'Pot', count: 1 }],
+                    },
+                    until: noPotNeeded,
+                    maxTicks: 1_500,
+                },
                 {
                     name: 'priest-kit',
                     task: bank,
