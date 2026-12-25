@@ -225,6 +225,10 @@ export const TASK_ROWS: Readonly<Record<string, TaskRow>> = {
         doing: (p, at) => (p.npc ? `Talking to ${nameOf(p.npc)}${at}` : 'Going on with a conversation'),
     },
     teleport: { doing: p => `Teleporting to ${spell(p.spell)}` },
+    'teleport-xp': {
+        doing: p => `Casting ${spell(p.spell)} Teleport for the experience`,
+        made: { skill: 'Magic', unit: 'casts', thing: ['cast', 'casts'] },
+    },
     temple: { doing: () => "Repairing the temple in Mort'ton" },
     thieving: {
         doing: (p, at) => `Pickpocketing ${nameOf(p.npc)}${at}`,
