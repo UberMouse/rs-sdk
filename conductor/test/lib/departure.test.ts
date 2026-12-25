@@ -632,6 +632,32 @@ describe('a foe that is still after the bot', () => {
         expect(after(mother(calm().player({ inCombat: true }), hurt, 1).fighting(7))).toBeNull();
     });
 
+    test('one that attacks on sight strikes as the logout is pressed, all prayers off: protected until it is out', async () => {
+        const prayers = { activePrayers: Array<boolean>(15).fill(false), prayerPoints: 40, prayerLevel: 43 };
+        const HIT = 1;
+        const strikes = (w: World) => w.player({ inCombat: true, lastDamageTick: HIT });
+        const timeline = calm()
+            .series(80, (w, i) =>
+                i < HIT
+                    ? rat(w)
+                    : strikes(w).npcBeside('Ogre', { attacking: true, options: ['Attack'], combatLevel: 50 }),
+            )
+            .map(s => ({ ...s, prayers }));
+        // The first press comes with the blow; the server takes one again once its refusal is over.
+        const { epilogue, sends, driver } = await leaveRun(timeline, {
+            hunters: hostile,
+            react: server(
+                2,
+                walking(prayerClicks, () => true),
+            ),
+        });
+        expect(epilogue?.ended).toBe('logged out');
+        expect(driver.state().tick - HIT).toBeGreaterThanOrEqual(LOGOUT_COMBAT_TICKS);
+        const acts = sends.filter(a => isLogout(a) || a.type === 'togglePrayer');
+        expect(acts.map(a => (isLogout(a) ? 'logout' : 'prayer'))).toEqual(['logout', 'prayer', 'logout']);
+        expect(driver.state().prayers.activePrayers).toContain(true);
+    });
+
     test('what holds it off stays on while no logout takes', async () => {
         const prayers = { activePrayers: Array<boolean>(15).fill(false), prayerPoints: 40, prayerLevel: 43 };
         const fight = mother(calm().player({ inCombat: true, lastDamageTick: 0 }), {}, 1);
