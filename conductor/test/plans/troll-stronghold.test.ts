@@ -234,6 +234,16 @@ describe('troll-stronghold food floor', () => {
         }
     });
 
+    test('a weapon of Attack 60 is not left in the bank for a weaker one in hand', () => {
+        const pack = fresh
+            .quests({ zanaris: 'done' })
+            .equipment({ name: 'Mithril scimitar', id: 1329 })
+            .inv('Shark', 23, { id: 385 });
+        expect(first(pack, null)).toBe('prep');
+        expect(first(pack, { Coins: 1, 'Dragon dagger': 1 })).toBe('prep');
+        expect(first(pack, { Coins: 1 })).not.toBe('prep');
+    });
+
     test('a bank stop comes first for a rune of it that is missing, with the weapon in hand too', () => {
         const pack = fresh.player({ hp: 90, maxHp: 90 }).equipment(SWORD).inv('Shark', 23, { id: 385 });
         const banked = { 'Law rune': 9, 'Air rune': 90, 'Water rune': 90 };
@@ -384,7 +394,7 @@ const trollOn = (points: number) =>
 describe('troll-stronghold with a Mountain Troll on the bot', () => {
     test('it is fought behind Protect from Melee, and left when the points are low', () => {
         expect(pick(trollOn(99), [])).toBe('troll-defend');
-        expect(pick(praying(trollOn(99), null, 30), [])).toBe('out-leave-trolls');
+        expect(pick(praying(trollOn(99), null, 12), [])).toBe('out-leave-trolls');
     });
 });
 
@@ -402,7 +412,18 @@ const weak = (x: number, z: number, level: number, points: number) =>
         points,
     );
 
+const frailAtDoor = (name: string | null) => {
+    const s = praying(onRidge(2841, 3690, 40), name, 40).build();
+    return { build: () => ({ ...s, player: { ...s.player!, hp: 49, maxHp: 49 } }) } as World;
+};
+
 describe('troll-stronghold with no food left at low Hitpoints', () => {
+    test('one that two blows of a General kill goes in behind Protect from Melee', () => {
+        expect(pick(frailAtDoor('Protect from Missiles'), [])).toBe('melee-door');
+        expect(pick(frailAtDoor(null), [])).toBe('melee-door');
+        expect(pick(frailAtDoor('Protect from Melee'), [])).toBe('stronghold-door');
+    });
+
     test('it leaves from wherever it stands, with prayer points and with none', () => {
         const spots = [
             [2831, 10088, 2, /leave-hall|prayer-first/],

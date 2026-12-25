@@ -1,7 +1,7 @@
 // Troll Stronghold (server/content/scripts/quests/quest_troll; id troll, varp troll_quest 0/10/20/30/40/50).
 // Start save: lib:troll-stronghold-start (Burthorpe, Death Plateau done). The plan also frees Mad Eadgar (Berry's Cell key 2,
 // the cell beside Godric's): Eadgar's Ruse starts from that, and the cave north of the ridge is closed to anyone who has not.
-import { against } from '@conductor/plans/lib/weapon';
+import { against, STRONG_WEAPON } from '@conductor/plans/lib/weapon';
 import { fishHealing, fishPattern, foodOf, gameFoods } from '@conductor/lib/food';
 import { isAttacked } from '@conductor/lib/interrupts';
 import { journalReadBlocker } from '@conductor/lib/journal-memory';
@@ -60,7 +60,7 @@ import {
     trollsOut,
 } from '@conductor/plans/lib/trolls-out';
 import { stranded } from '@conductor/plans/lib/way-out';
-import type { Intent } from '@conductor/lib/intents';
+import { type Intent, toTake } from '@conductor/lib/intents';
 import teleport from '@conductor/tasks/teleport';
 
 const ID = 'troll';
@@ -124,6 +124,12 @@ const HOME_KIT = Object.entries(HOME_RUNES).map(([rune, count]) => topUp(rune, c
 /** A rune of it is missing, and the bank has it or was not seen yet. */
 const homeShort: Cond = v =>
     Object.entries(HOME_RUNES).some(([rune, count]) => v.inv(rune) < count && (v.bank(rune) ?? 1) > 0);
+/** The bank has a better weapon than the one in hand, or may have: with one of Attack 60 held nobody looks. */
+const weaponLeft: Cond = v =>
+    v.held(WEAPON) === 0 ||
+    (v.held(STRONG_WEAPON) === 0 &&
+        any(notStarted, south)(v) &&
+        (v.bank('Coins') === undefined || toTake(WEAPON, v) !== undefined));
 // Asked only before the quest: a started run has eaten some and goes on. Right after `supplies` only the pack counts
 // (the bank as last seen may still list what was just taken); at any other time the bank counts too, once seen.
 const fedToStart: Cond = v => {
@@ -172,11 +178,15 @@ const fightAs = (v: PlanView) =>
         maxLevelGap: Math.max(30, GENERAL_LEVEL - v.combatLevel),
     }) as const;
 const PRAY = { prayers: [MELEE], flick: MELEE };
+/** Two blows of a General can kill it: it goes in with the prayer on. */
+const frail: Cond = v => v.hp.max <= 2 * GENERAL_HIT;
+/** Outside the Stronghold's door. */
+const atDoor = inBox(2830, 2852, 3650, 3700, 0);
 /**
  * Prayer points the Generals' hall is to have: with fewer the bot turns back before it. From the arena to the prison's stairs 12 to
- * 19 went, played four times at Prayer 47.
+ * 19 went, played four times at Prayer 47; what goes does not grow with the level.
  */
-const hallPoints = (v: PlanView) => Math.min(40, Math.ceil(0.4 * v.level('Prayer')));
+const hallPoints = (v: PlanView) => Math.min(19, Math.ceil(0.4 * v.level('Prayer')));
 /**
  * In the hall, a tile or a few from its Exit: what the way back past the Thrower Trolls and the pass takes, and the clicks. Turned
  * round at 9, a login's took 2 and the ridge was crossed without: 37 Hitpoints of 50.
@@ -326,7 +336,7 @@ export default questSteps(ID, {
                 withdraw: [...HOME_KIT, { fill: foodOf(10), count: MOST_FISH }],
                 kit: [{ item: WEAPON, count: 1 }],
             },
-            [did('prep').none, any(v => v.held(WEAPON) === 0, all(notStarted, homeShort))],
+            [did('prep').none, any(weaponLeft, all(notStarted, homeShort))],
             { optionalItems: HOME },
         ),
         wieldBest('wield-weapon', WEAPON),
@@ -348,13 +358,11 @@ export default questSteps(ID, {
         task('prayer-off', prayer, { off: [MELEE] }, [v => v.floor <= 1, dungeon, did('prayer-off').none]),
         // Dad's fight leaves the prayer on, which would drain the points the Generals' fight needs on the long way round.
         prayOff('prayer-off-dad', [MELEE], [arena, not(dialogOpen), dadBeaten], { skip: 3 }),
-        task(
-            'missiles-off',
-            prayer,
-            { off: [MISSILES], handOver: true },
-            [inBox(2830, 2852, 3650, 3700, 0), missilesOn, not(low)],
-            { skip: 3 },
-        ),
+        task('missiles-off', prayer, { off: [MISSILES], handOver: true }, [atDoor, missilesOn, not(low), not(frail)], {
+            skip: 3,
+        }),
+        // A Mountain Troll behind the door holds the click's step for 19 ticks, and no other step prays in them: 52 Hitpoints to 33.
+        prayOn('melee-door', MELEE, [on, atDoor, frail, not(low), not(freedGodric), prayerPoints.some]),
         // The Troll Generals hit up to 36 and are walked past: nothing sets off near them, or in the Stronghold, under
         // GENERAL_HP_FLOOR.
         eatUp('eat-up', FOOD, GENERAL_HP_FLOOR, GENERAL_HP_FLOOR + 8, [on, stronghold, not(underAttack)]),
@@ -499,7 +507,7 @@ export default questSteps(ID, {
         }),
         op('pass-in', 'Cave Entrance', 'Enter', undefined, [on, passMouth], { on: [2903, 3644] }),
         // Entered from west of the door: from (2846,3688) the client walks round east by (2858,3691) and the step loops.
-        op('stronghold-door', 'Stronghold', 'Enter', [2841, 3690, 1], [on, inBox(2830, 2852, 3650, 3700, 0)], {
+        op('stronghold-door', 'Stronghold', 'Enter', [2841, 3690, 1], [on, atDoor], {
             on: [2839, 3689],
         }),
         // Six Thrower Trolls line the ridge at z 3696-3702: 29 and 40 HP a crossing, all stopped by the prayer.
