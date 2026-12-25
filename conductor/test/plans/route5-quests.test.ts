@@ -6,20 +6,22 @@ import { needLabel } from '../../lib/plan/kit';
 import ewPrep from '../../plans/ew-prep';
 import knightsSword from '../../plans/knights-sword';
 import merlinsPrep from '../../plans/merlins-prep';
+import { type ItemSpec, pattern } from '../../lib/intents';
 import ksPrep from '../../plans/ks-prep';
 
 const labels = (p: Pick<PlanDef, 'kit'>) => (p.kit ?? []).map(needLabel);
 
 const view = (inv: Record<string, number>, level = 42): PlanView =>
     ({
-        inv: (n: string | RegExp) =>
+        inv: (n: ItemSpec) =>
             Object.entries(inv)
-                .filter(([k]) => (typeof n === 'string' ? k.toLowerCase() === n.toLowerCase() : n.test(k)))
+                .filter(([k]) => (typeof n === 'string' ? k.toLowerCase() === n.toLowerCase() : pattern(n).test(k)))
                 .reduce((a, [, c]) => a + c, 0),
         level: () => level,
         runs: () => 0,
         timesDone: () => 0,
-        bank: () => 0,
+        // the bars of the Knight's Sword, without which it makes others first
+        bank: (n: ItemSpec) => (n === 'Iron bar' ? 2 : 0),
         hp: { current: 50, max: 50 },
         state: { player: { worldX: 2980, worldZ: 3340, level: 0 }, equipment: [], gameMessages: [] },
         quest: () => 'started',
