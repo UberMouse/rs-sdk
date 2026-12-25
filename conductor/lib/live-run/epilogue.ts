@@ -1,7 +1,7 @@
 // What looks after the bot when a run of run-task.ts ends (lib/epilogue.ts), once for all who end it: the run itself, a route's
 // leg, the route, and a signal, whose own epilogue takes the place of one in flight (kill.ts).
 import type { BotSDK } from '../../../sdk/index';
-import { LiveDriver } from '../../core/drivers/live';
+import { LiveDriver, pinnedStates } from '../../core/drivers/live';
 import { bankUnnoted } from '../bank-record';
 import { TICK_STALL_MS } from '../engine/watch';
 import { botInGame } from '../env';
@@ -14,7 +14,7 @@ import {
     SIGNAL_EPILOGUE_TICKS,
     withEpilogueResult,
 } from '../epilogue';
-import type { SafeTracker } from '../epilogue/safe-spot';
+import { type SafeTracker, trackSafeSpot } from '../epilogue/safe-spot';
 import { exposedBy } from '../exposure';
 import { closeWhenSilent, settleCut } from '../leaving';
 import type { RouteResult } from '../route-result';
@@ -37,11 +37,15 @@ export class Epilogues {
     inFlight: Promise<TaskResult> | null = null;
     /** The epilogue of this process that logged the bot out, once one did. */
     private loggedOut: Epilogue | null = null;
+    /** Where the bot last stood out of combat, and what else its states say, from the connection on. */
+    readonly safe: SafeTracker;
 
     constructor(
         private readonly session: RunSession,
         private readonly sdk: BotSDK,
-    ) {}
+    ) {
+        this.safe = trackSafeSpot(pinnedStates(sdk));
+    }
 
     /**
      * A run that ends with the bot under attack or poisoned, `done` included, gets lib/epilogue.ts before the process
@@ -53,16 +57,11 @@ export class Epilogues {
      * (EPILOGUE_GRACE_TICKS) when leaving. The result keeps its status and reason and gains an `epilogue`. Skipped when
      * the client is gone or another controller took the bot over (no connection to act through).
      */
-    after(
-        result: TaskResult,
-        safe: SafeTracker,
-        append: Append,
-        { signalPath = false, leaving = true } = {},
-    ): Promise<TaskResult> {
-        const { session, sdk } = this;
+    after(result: TaskResult, append: Append, { signalPath = false, leaving = true } = {}): Promise<TaskResult> {
+        const { session, sdk, safe } = this;
         const runStartTick = session.startTick;
         // Once out there is nothing to act on, though the last state the SDK holds still says in game.
-        if (this.loggedOut || (session.killSignalled && !signalPath)) return Promise.resolve(result);
+        if (this.loggedOut || (session.ending && !signalPath)) return Promise.resolve(result);
         if (!needsEpilogue(result, leaving) || sdk.getConnectionState() !== 'connected' || session.resultLine.printed) {
             if (result.holdsDialog && sdk.getConnectionState() === 'connected' && !session.resultLine.printed)
                 session.print('epilogue: skipped: the run holds its dialog open for the next phase');
@@ -144,11 +143,11 @@ export class Epilogues {
      * The route's end, after its last leg's own epilogue (which lets the bot stay in the game): the route stops here, so
      * the bot is looked after as one to be left. Returns the route's result, with the epilogue when it did anything.
      */
-    async leaveRoute(result: RouteResult, safe: SafeTracker, append: Append, signalPath = false): Promise<RouteResult> {
+    async leaveRoute(result: RouteResult, append: Append, signalPath = false): Promise<RouteResult> {
         // A leg's epilogue logged it out already: the route's result says so too.
         if (this.loggedOut) return { ...result, epilogue: this.loggedOut };
         const end = { status: result.status, reason: result.stop.reason } as TaskResult;
-        const { epilogue } = await this.after(end, safe, append, { signalPath });
+        const { epilogue } = await this.after(end, append, { signalPath });
         return epilogue ? { ...result, epilogue: epilogue as Epilogue } : result;
     }
 
@@ -168,6 +167,6 @@ export class Epilogues {
     /** A cut epilogue's result as the bot stands now (lib/leaving.ts settleCut). */
     settled(cut: TaskResult): TaskResult {
         const state = this.sdk.getConnectionState() === 'connected' ? readPinned(this.sdk) : null;
-        return settleCut(cut, state, this.session.safe);
+        return settleCut(cut, state, this.safe);
     }
 }

@@ -7,12 +7,13 @@
 // plus a logout wait past it when the bot is to be left, and only adds an `epilogue` to the RESULT: the run's status
 // and reason are the run's own.
 //
-// What it tries, in order, is the list of moves in epilogue/keep-alive.ts: eat, pray, wait out the last hits, teleport, hold a
-// fight of its own that it is winning, else get away (epilogue/ways-out.ts), never deeper into the Wilderness, and stand
-// its ground where that fails. It never attacks, picks nothing up, and does nothing at all when the bot is neither under
-// attack nor poisoned, nor (with `leave`) standing where it may be attacked. A run with a full budget goes on past it
-// while still hit with food held, for as long again (`overtimeTicks`). A death earlier in the run (runStartTick) ends it
-// `died` at once, the state shown being a respawn, unless a bot to be left is in danger again.
+// What it tries, in order, is the list of moves in epilogue/keep-alive.ts: eat, pray, wait out the last hits, teleport,
+// hold a fight of its own that it is winning, else get away (epilogue/ways-out.ts), never deeper into the Wilderness,
+// and stand its ground where that fails. It never attacks, picks nothing up, and does nothing at all when the bot is
+// neither under attack nor poisoned, nor (with `leave`) standing where it may be attacked. A run with a full budget
+// goes on past it while still hit with food held, for as long again (`overtimeTicks`), and teleports when the food or
+// that time runs out. A death earlier in the run (runStartTick) ends it `died` at once, the state shown being a
+// respawn, unless a bot to be left is in danger again.
 //
 // A poisoned bot (lib/poison.ts) is not safe once nothing attacks it: the poison goes on taking HP with nothing
 // watching. So a run that ends poisoned gets the epilogue too, whatever its HP and food. It drinks a held antipoison

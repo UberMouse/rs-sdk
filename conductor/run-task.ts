@@ -27,9 +27,12 @@
 // other, in one controller connection: each leg ends with a `LEG <json>` line (and its journal line),
 // the last line is the route's RESULT (lib/route-result.ts RouteResult). Exit 0 only when every leg ended done
 // or was skipped. `--check` reads the state in observe mode and reports what each leg's plan gates on.
-// First, so a fast stack's clock is set before anything reads the time.
+// First, so a signal is heard from the start; then the clock of a fast stack, before anything reads the time.
+// oxlint-disable-next-line import/no-unassigned-import -- run for its effect
+import './lib/live-run/signals';
 // oxlint-disable-next-line import/no-unassigned-import -- run for its effect
 import './local/clock/run';
+import type { BotSDK } from '../sdk/index';
 import { runScript } from '../sdk/runner';
 import { pinnedStates } from './core/drivers/live';
 import { ticksFromBank } from './lib/bank-away';
@@ -42,7 +45,7 @@ import { serverRecord } from './lib/kept-file';
 import { checkRoute } from './lib/live-run/check';
 import { Epilogues } from './lib/live-run/epilogue';
 import { playJob } from './lib/live-run/job';
-import { printOnSignal, seeOffOnKill } from './lib/live-run/kill';
+import { endsAnywhere, printOnSignal } from './lib/live-run/kill';
 import { loadJob } from './lib/live-run/load';
 import { readPinned, RunSession, warn } from './lib/live-run/session';
 import { outageLimit } from './lib/outage';
@@ -76,8 +79,8 @@ if (usageError !== undefined) {
     warn(`${usageError}\n${USAGE}`);
     session.bail(`usage: ${usageError}`, 2);
 }
-const job = await loadJob(session);
 printOnSignal(session);
+const job = await loadJob(session);
 try {
     session.env = loadBotEnv(bot);
 } catch (e) {
@@ -107,34 +110,48 @@ let printedEarly = false;
 /** What the job came to: a route's own result, else the task's or plan's. */
 const ownResult = () => ('route' in job ? job.route.result : null) ?? session.ranResult;
 
+/** Plays the job, with what the run keeps of the bank, shops and spots at work beside it. */
+async function play(sdk: BotSDK, epilogues: Epilogues): Promise<void> {
+    const server = env.server ?? '';
+    const recorder = recordBank(sdk, { path: bankRecordPath(bot), server, warn, ticksFromBank });
+    recordShelves(sdk, pinnedStates(sdk), { path: shelfRecordPath(bot), server, warn });
+    keepGrid(serverRecord(gridRecordPath(bot), server), e => warn(`grid.json: ${errMessage(e)}`));
+    recordThefts(sdk, pinnedStates(sdk), { path: theftRecordPath(bot), server, warn });
+    openShopLedger({ path: shopLedgerPath(bot), server, noStatus: args.notIronman, warn });
+    auditPurchases(sdk, { read: () => readIronmanStatus(env.webOrigin, env.username), warn });
+    session.keptBank = recorder.kept;
+    session.oldBank = recorder.old;
+    session.seenBank = () => recorder.seen();
+    // every end but SIGKILL, the signal paths' included
+    process.on('exit', () => {
+        const end = session.resultLine.printed;
+        recorder.save(!!end && 'status' in end && mayBlameBank(end));
+    });
+    // A dropped gateway line leaves the bot in the game: the run goes on once it is back, up to a limit. The control
+    // lease comes back only if it is free, and nothing chosen before the drop is sent (lib/outage.ts).
+    const outage = outageLimit(sdk, GATEWAY_WAIT_MS);
+    try {
+        const tools = { clientPairsPrayers, takeBeforeSave };
+        await Promise.race([playJob(session, epilogues, sdk, job, tools), outage.reached]);
+    } finally {
+        outage.stop();
+    }
+}
+
 const run = await runScript(
     async ({ sdk }) => {
         const epilogues = new Epilogues(session, sdk);
-        seeOffOnKill(session, epilogues, sdk);
         session.startTick = readPinned(sdk)?.tick ?? null;
-        const server = env.server ?? '';
-        const recorder = recordBank(sdk, { path: bankRecordPath(bot), server, warn, ticksFromBank });
-        recordShelves(sdk, pinnedStates(sdk), { path: shelfRecordPath(bot), server, warn });
-        keepGrid(serverRecord(gridRecordPath(bot), server), e => warn(`grid.json: ${errMessage(e)}`));
-        recordThefts(sdk, pinnedStates(sdk), { path: theftRecordPath(bot), server, warn });
-        openShopLedger({ path: shopLedgerPath(bot), server, noStatus: args.notIronman, warn });
-        auditPurchases(sdk, { read: () => readIronmanStatus(env.webOrigin, env.username), warn });
-        session.keptBank = recorder.kept;
-        session.oldBank = recorder.old;
-        session.seenBank = () => recorder.seen();
-        // every end but SIGKILL, the signal paths' included
-        process.on('exit', () => {
-            const end = session.resultLine.printed;
-            recorder.save(!!end && 'status' in end && mayBlameBank(end));
-        });
-        // A dropped gateway line leaves the bot in the game: the run goes on once it is back, up to a limit. The control
-        // lease comes back only if it is free, and nothing chosen before the drop is sent (lib/outage.ts).
-        const outage = outageLimit(sdk, GATEWAY_WAIT_MS);
+        const endRun = endsAnywhere(session, epilogues, sdk);
+        if (session.signalFlow) return await session.signalFlow;
         try {
-            const tools = { clientPairsPrayers, takeBeforeSave };
-            await Promise.race([playJob(session, epilogues, sdk, job, tools), outage.reached]);
+            await play(sdk, epilogues);
+        } catch (e) {
+            // a run that has its result, or is ending already, breaks here without changing that
+            if (session.stopping() || ownResult()) throw e;
+            warn((e instanceof Error && e.stack) || errMessage(e));
+            endRun(errMessage(e), 1, false);
         } finally {
-            outage.stop();
             // A kill is being finished (epilogue, RESULT, exit): the process must not wind down under it.
             if (session.signalFlow) await session.signalFlow;
         }
