@@ -200,6 +200,24 @@ export function attackWatch(hunters: () => Hunters = contentHunters) {
 export const inPeril = (s: BotWorldState, attacks: readonly Attack[] = []): boolean =>
     inFight(s) || exposedBy(s, attacks) !== null;
 
+/**
+ * The NPCs in view that would start a fight with the bot, and how far each could come for it. `spares`: the bot is too
+ * strong for this one, which attacks it in the Wilderness only.
+ */
+export const huntersInView = (
+    s: BotWorldState,
+    hunters: Hunters = contentHunters(),
+): { npc: BotWorldState['nearbyNpcs'][number]; reach: number; spares: boolean }[] =>
+    s.nearbyNpcs.flatMap(npc => {
+        const h = attackable(npc) ? hunters(npc.id) : null;
+        if (!h) return [];
+        return [{ npc, reach: h.reach, spares: h.spares && (s.player?.combatLevel ?? 0) > 2 * npc.combatLevel }];
+    });
+
+/** One of huntersInView that would come for the bot where it stands, outside the Wilderness. */
+export const hunterInReach = (s: BotWorldState, hunters?: Hunters): BotWorldState['nearbyNpcs'][number] | undefined =>
+    huntersInView(s, hunters).find(h => !h.spares && h.npc.distance <= h.reach)?.npc;
+
 /** Why the bot cannot be left standing here with nothing driving it; null when nothing says it cannot. */
 export function exposedBy(
     s: BotWorldState,
@@ -210,12 +228,8 @@ export function exposedBy(
     if (!p) return null;
     const inWilderness = wildernessLevel(p.level, p.worldX, p.worldZ) > 0;
     if (inWilderness) return 'in the Wilderness';
-    for (const n of s.nearbyNpcs) {
-        if (!n.options.some(o => o === 'Attack')) continue;
-        const h = hunters(n.id);
-        if (!h || (h.spares && p.combatLevel > 2 * n.combatLevel) || n.distance > h.reach) continue;
-        return `${n.name} (level ${n.combatLevel}) ${n.distance} tiles away attacks on sight`;
-    }
+    const hunter = hunterInReach(s, hunters);
+    if (hunter) return `${hunter.name} (level ${hunter.combatLevel}) ${hunter.distance} tiles away attacks on sight`;
     // While a fight shows the epilogue may finish it.
     const foe = inFight(s) ? undefined : attacks.find(a => a.after);
     if (foe) return `${foe.by} is still after the bot`;
