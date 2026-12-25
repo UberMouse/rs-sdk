@@ -13,6 +13,7 @@ import { type Intent, isIntent, pattern } from '../../lib/intents';
 import { objInfo } from '../../lib/packs';
 import type { PlanDef } from '../../lib/plan';
 import { keptNames } from '../../lib/plan/kit';
+import pickup from '../../tasks/pickup';
 import {
     type Act,
     count,
@@ -215,12 +216,12 @@ const shopAt =
         pay(w, cost);
         got(w, ...wares(w));
     };
-const kitchen =
-    (does: (w: W) => void): Act<Bits> =>
-    w => {
-        if (inCave(w)) throw new Error('no kitchen in the cave');
-        w.at = [3222, 3494, 0];
-        does(w);
+const up =
+    (at: Tile, does: Act<Bits>): Act<Bits> =>
+    (w, p) => {
+        if (inCave(w)) throw new Error('not in the cave');
+        w.at = at;
+        does(w, p);
     };
 const made =
     (from: string[], to: string[]): Act<Bits> =>
@@ -230,19 +231,25 @@ const made =
     };
 const baking: Record<string, Act<Bits>> = {
     'pie-man': w => got(w, 'coins:30'),
-    'pie-jug': shopAt([3218, 3413, 0], 1, () => ['jug_empty']),
+    'pie-jug': shopAt([3211, 3246, 0], 1, () => ['jug_empty']),
     'pie-groceries': (w, p) =>
         shopAt([3014, 3204, 0], 15, () =>
             (p as { buy: { item: string }[] }).buy.map(b => (b.item === 'Redberries' ? 'redberries' : 'pot_flour')),
         )(w, p),
-    'pie-dish': kitchen(w => got(w, DISH!)),
-    'pie-water': kitchen(w => made(['jug_empty'], ['jug_water'])(w, {})),
+    'pie-bank': bank,
+    'pie-clay-water': up([3221, 3226, 0], made(['jug_empty'], ['jug_water'])),
+    'pie-clay': up([3178, 3371, 0], w => {
+        need(w, PICK);
+        got(w, 'clay');
+    }),
+    'pie-dish': up([3086, 3410, 0], made(['clay', 'jug_water'], [DISH!, 'jug_empty'])),
+    'pie-water': up([2966, 3209, 0], made(['jug_empty'], ['jug_water'])),
     'pie-dough': made(['jug_water', 'pot_flour'], ['jug_empty', 'pot_empty', DOUGH!]),
     'pie-shell': made([DISH!, DOUGH!], [SHELL!]),
     'pie-berries': made([SHELL!, 'redberries'], [RAW!]),
     'pie-burnt': made([BURNT!], [DISH!]),
     // the first one burns
-    'pie-cook': kitchen(w => {
+    'pie-cook': up([2969, 3209, 0], w => {
         const burns = !w.bits.burnt;
         w.bits.burnt = true;
         made([RAW!], [burns ? BURNT! : PIE!])(w, {});
@@ -337,7 +344,7 @@ const quest = (plan: PlanDef): PaperQuest<Bits> => ({
     way: (w, to) => {
         if (inCave(w) && to[1] < 9000) throw new Error('up the ladder first');
     },
-    levels: { Mining: 40, Smithing: 15 },
+    levels: { Mining: 40, Smithing: 15, Crafting: 7 },
 });
 const QUESTS = { maxing: quest(maxing), stall: quest(stall) };
 type Name = keyof typeof QUESTS;
@@ -413,6 +420,10 @@ const failingOf = (name: Name, of: Case[], unread = false) =>
 
 for (const name of ['maxing', 'stall'] as const)
     describe(`the ${name} plan`, () => {
+        // S7: what lies on a spawn's tile may be another player's, and taking it ends the Iron Man
+        test('takes nothing off the ground', () =>
+            expect(QUESTS[name].plan.phases.filter(p => p.task === pickup).map(p => p.name)).toEqual([]));
+
         test('from every stage, each thing in the pack, in the bank or lost', () =>
             expect(failingOf(name, cases)).toEqual([]));
 

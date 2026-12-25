@@ -410,10 +410,11 @@ export default questSteps(ID, {
             [started(ID), bars.ge(2), noOre, `!${PORTRAIT}`, not(inDungeon)],
             { bare: true },
         ),
+        // With another pie due, from the wheel: he is 219 ticks more once it is baked (planWay, 2026-12-25).
+        talk('reldo', reldo, [at(STARTED), any(REDBERRY_PIE, all(pieDue, 'Pie dish'))], { ch: ['Imcando'] }),
         // After the bars are safe: the way for the parts is a long one.
         bakePie(all(not(finished(ID)), not(inDungeon), pieDue), roomBy),
         talk('thurgo-pie', thurgo, [at(RELDO), REDBERRY_PIE], { ch: ['redberry pie'] }),
-        talk('reldo', reldo, [at(STARTED), REDBERRY_PIE], { ch: ['Imcando'] }),
         talk(BEGIN, squire, [not(begun(ID)), REDBERRY_PIE], {
             bare: true,
             ch: ['life as a squire', 'make a new sword', 'would these dwarves', 'give it a go'],

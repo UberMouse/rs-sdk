@@ -1,14 +1,17 @@
 // Another Redberry pie for the Knight's Sword, from nothing: a death before Thurgo has eaten the first loses it, and what baked
-// that one (ks-prep, sword-pie) stops once the quest has begun. Flour and berries are Wydin's at Port Sarim; the dish, the
-// sink and the range are in the kitchen of Varrock Palace, next to Reldo. Every step goes by the pack; a burnt pie leaves its dish.
+// that one (ks-prep, sword-pie) stops once the quest has begun. The dish is made: the one on the table of Varrock Palace may be
+// another player's, and only Frenita in Yanille sells one. A Jug and water in Lumbridge, Varrock's west mine and the wheel of
+// Barbarian Village, then Wydin's flour and berries, and Rimmington's sink and range on the way to Thurgo: 376 ticks of walking,
+// 470 by Rimmington's clay (planWay, 2026-12-25). Every step goes by the pack; a burnt pie leaves its dish.
 import type { PlanView } from '@conductor/lib/plan';
+import { place } from '@conductor/lib/places';
 import { coinsFor, type RoomBy } from '@conductor/plans/lib/again';
 import { REDBERRY_PIE } from '@conductor/plans/lib/named';
 import { combine, one } from '@conductor/plans/lib/phases';
 import {
     all,
+    any,
     type Cond,
-    get,
     item,
     mix,
     raw,
@@ -20,13 +23,29 @@ import {
 } from '@conductor/plans/lib/quest-steps';
 import { shopping } from '@conductor/plans/lib/shelves';
 import bank from '@conductor/tasks/bank';
+import crafting from '@conductor/tasks/crafting';
 import fill from '@conductor/tasks/fill';
+import mining from '@conductor/tasks/mining';
 
 const [FLOUR, BERRIES, JUG, WATER, DISH] = ['Pot of flour', 'Redberries', 'Jug', 'Jug of water', 'Pie dish'] as const;
 const [DOUGH, SHELL, UNCOOKED, BURNT] = ['Pastry dough', 'Pie shell', 'Uncooked berry pie', 'Burnt pie'] as const;
+const [CLAY, SOFT, UNFIRED] = ['Clay', 'Soft clay', 'Unfired pie dish'] as const;
 /** What is on its way to being the pie: kept at a bank while one is due. */
-export const PIE_PARTS: readonly string[] = [FLOUR, BERRIES, JUG, WATER, DISH, DOUGH, SHELL, UNCOOKED];
-const KITCHEN = { x: 3222, z: 3494 };
+export const PIE_PARTS: readonly string[] = [
+    FLOUR,
+    BERRIES,
+    JUG,
+    WATER,
+    DISH,
+    DOUGH,
+    SHELL,
+    UNCOOKED,
+    CLAY,
+    SOFT,
+    UNFIRED,
+];
+/** Crafting for the dish. */
+const SHAPES = 7;
 /** Of each, dearer off a shelf that others have been at. */
 const COST: Readonly<Record<string, number>> = { [FLOUR]: 16, [BERRIES]: 9, [JUG]: 5 };
 
@@ -41,17 +60,24 @@ const toBuy = (v: PlanView): string[] => [
     ...(doughDue(v) && v.inv(FLOUR) === 0 ? [FLOUR] : []),
     ...(v.inv(BERRIES) + v.inv(UNCOOKED) === 0 ? [BERRIES] : []),
 ];
-const jugDue: Cond = v => doughDue(v) && none(JUG, WATER)(v);
-/** Slots that the parts still to come take. */
-const slots = (v: PlanView) => toBuy(v).length + (jugDue(v) ? 1 : 0) + (dishDue(v) && v.inv(BURNT) === 0 ? 1 : 0);
+/** No clay yet that is soft: it takes a jug of water, the dough another. */
+const softDue = all(dishDue, none(SOFT, UNFIRED, BURNT));
+const jugDue = all(any(softDue, doughDue), none(JUG, WATER));
+/** Slots that the parts still to come take: dough leaves the flour's pot too. */
+const slots = (v: PlanView) =>
+    toBuy(v).length + [jugDue(v), softDue(v) && v.inv(CLAY) === 0, doughDue(v)].filter(Boolean).length;
+/** A dish that is there already: a burnt pie is one too. */
+const banked = (v: PlanView) => [DISH, BURNT].find(i => (v.bank(i) ?? 0) > 0);
+/** With too little Crafting there is none, and nothing else is worth fetching. */
+const dishes: Cond = v => !softDue(v) || banked(v) !== undefined || v.level('Crafting') >= SHAPES;
 /** Coins that the shops still to come take. */
 const cost = (v: PlanView) => [...toBuy(v), ...(jugDue(v) ? [JUG] : [])].reduce((n, part) => n + COST[part]!, 0);
 
 /** The way to one while `due`; `roomBy` gives the deposits that free so many slots. */
 export const bakePie = (due: Cond, roomBy: RoomBy): Step =>
     stage(
-        due,
-        use('pie-cook', UNCOOKED, 'Range', [3222, 3496, 2, 0], v => v.inv(UNCOOKED) > 0, {
+        all(due, dishes),
+        use('pie-cook', UNCOOKED, 'Range', [2969, 3209, 2, 0], v => v.inv(UNCOOKED) > 0, {
             // baked or burnt: no message says so in time (26 ticks waited, 2026-12-25)
             until: v => v.inv(UNCOOKED) === 0,
             retry: 4,
@@ -75,6 +101,13 @@ export const bakePie = (due: Cond, roomBy: RoomBy): Step =>
             all(dishDue, v => v.inv(BURNT) > 0),
             { obtains: [DISH] },
         ),
+        task(
+            'pie-bank',
+            bank,
+            v => ({ deposit: roomBy(v, 1), withdraw: [{ item: banked(v)!, count: 1 }] }),
+            all(softDue, v => banked(v) !== undefined),
+            { retry: 3 },
+        ),
         coinsFor(['pie-coins', 'pie-man'], cost, roomBy, slots),
         task(
             'pie-room',
@@ -82,6 +115,31 @@ export const bakePie = (due: Cond, roomBy: RoomBy): Step =>
             v => ({ deposit: roomBy(v, slots(v)) }),
             v => v.free < slots(v) && roomBy(v, slots(v)).length > 0,
             { retry: 3 },
+        ),
+        raw(c =>
+            shopping(
+                { npc: 'Shop keeper', at: { x: 3211, z: 3246, level: 0 }, buy: one(JUG) },
+                { name: 'pie-jug', when: staged(c, jugDue), obtains: [JUG], onFail: 'retry', maxFails: 3 },
+            ),
+        ),
+        task('pie-clay-water', fill, { container: JUG, area: { x: 3221, z: 3226, radius: 3, level: 0 } }, [
+            softDue,
+            v => v.inv(JUG) > 0,
+        ]),
+        task(
+            'pie-clay',
+            mining,
+            { rock: 'clay', onFull: 'stop', count: 1, area: { x: 3178, z: 3371, radius: 12, level: 0 } },
+            [softDue, none(CLAY)],
+            { retry: 5, obtains: [CLAY] },
+        ),
+        // softens the clay as well; a dish that cracks in the oven takes other clay
+        task(
+            'pie-dish',
+            crafting,
+            { product: 'pie dish', area: { ...place('pottery-wheel:barbarian-village').area(6), level: 0 } },
+            [dishDue, none(BURNT)],
+            { retry: 4, obtains: [DISH] },
         ),
         raw(c =>
             shopping(v => ({ npc: 'Wydin', at: { x: 3014, z: 3204, level: 0 }, buy: one(...toBuy(v)) }), {
@@ -92,13 +150,10 @@ export const bakePie = (due: Cond, roomBy: RoomBy): Step =>
                 maxFails: 3,
             }),
         ),
-        // on the way from Port Sarim to the kitchen
-        raw(c =>
-            shopping(
-                { npc: 'Shop keeper', at: { x: 3218, z: 3413, level: 0 }, buy: one(JUG) },
-                { name: 'pie-jug', when: staged(c, jugDue), obtains: [JUG], onFail: 'retry', maxFails: 3 },
-            ),
+        task(
+            'pie-water',
+            fill,
+            { container: JUG, area: { x: 2966, z: 3209, radius: 3, level: 0 } },
+            v => v.inv(JUG) > 0,
         ),
-        get('pie-dish', [KITCHEN.x, KITCHEN.z, 4, 0], [DISH], dishDue, { retry: 4 }),
-        task('pie-water', fill, { container: JUG, area: { ...KITCHEN, radius: 4, level: 0 } }, v => v.inv(JUG) > 0),
     );
