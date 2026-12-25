@@ -594,6 +594,10 @@ lastReason }`, `recent`, the last 3 phase runs `{ phase, runId, logFile, status,
   its XP and runs although its phase runs (`partOf`) count only with `--phases`. A hard kill
   (SIGKILL, a crash) leaves the plan log without a result: stats then counts none of the plan, and
   its finished phase runs only with `--phases`.
+- From the connection on every end sees to the bot first (`lib/live-run/kill.ts`): SIGTERM, SIGHUP and an error the
+  run threw as well as its own. A SIGTERM or SIGHUP before that is kept until the run is connected (10 s at most), and
+  nothing of the job is played. Not so SIGINT, which is out at once, a lost client or gateway (nothing to act through),
+  and a route refused for its client's or gateway's settings, which never started.
 
 ## Quests
 

@@ -30,7 +30,7 @@ import { rateForResult, tickRateFields } from '../tick-rate';
 import { errMessage } from '../util';
 import { LANDING_TICKS, WAY_PRAYER } from '../way';
 import { type End, engineEnd, unexpected } from './end';
-import type { RunGuards } from './guards';
+import { RunGuards } from './guards';
 import type { TaskRun } from './run';
 
 /** Wall ms the result waits for a failure screenshot still in flight. */
@@ -280,14 +280,14 @@ async function dropProtection(run: TaskRun, protection: SettleProtection): Promi
  * attacked (a low one eats).
  */
 async function landOwed(run: TaskRun): Promise<void> {
-    const { driver, view, firedAt, owed, guards } = run;
+    const { driver, view, firedAt, owed } = run;
     const start = run.stateOrNull();
     owed.taskOver();
     const done = (s: BotWorldState) => !s.inGame || owed.left(s).every(o => o.kept);
     if (!start || done(start)) return;
     try {
-        // A run refused at its start has none, and waits for nothing.
-        if (!guards) throw new Error('the run did not start');
+        // A run refused at its start has none yet, and owes the prayers all the same.
+        const guards = run.guards ?? new RunGuards(run);
         const active = guards.wrapped([...guards.shared, owed.guard]);
         for (;;) {
             const left = OWED_TICKS - (driver.state().tick - start.tick);
