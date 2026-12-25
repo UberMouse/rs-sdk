@@ -101,8 +101,11 @@ export interface ExecuteOptions {
      * `stuck` with its code.
      */
     externalStop?: (s: BotWorldState) => string | ExternalEnd | null;
-    /** As `TaskDef.handsOver`, from outside: the caller acts on a fight this run ends in, so it is not settled. */
-    handsOver?: (end: EndedRun) => boolean;
+    /**
+     * As `TaskDef.handsOver`, from outside: the caller acts on a fight this run ends in, so it is not settled. Asked at the run's end
+     * and at every tick of the wait for the fight's end, `waited` ticks into it.
+     */
+    handsOver?: (end: EndedRun, waited: number) => boolean;
     /** The runId of the plan this run is a phase of; copied into the result. */
     partOf?: string;
     /** Where the run counts what acted (TaskResult.ran), for a caller that reports it of a killed one; default its own. */
