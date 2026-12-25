@@ -7,6 +7,7 @@ import { needLabel } from '../../lib/plan/kit';
 import plan from '../../plans/elemental-workshop';
 import pickup from '../../tasks/pickup';
 import { simulate } from '../simulate';
+import { next as nextPhase, viewOf } from '../view';
 import { type World, world } from '../world';
 
 interface Opts {
@@ -213,5 +214,53 @@ describe('elemental-workshop: the ore is taken with the next elemental on the bo
         });
         expect(r.result.status).toBe('done');
         expect(r.sends).toEqual(['take Elemental ore']);
+    });
+});
+
+const picks = (at: { x: number; z: number }, held: string[], ran: string[], said: string[] = []) => {
+    const kit = ['Battered key', 'Elemental ore', 'Hammer', 'Needle', 'Thread', 'Coal', ...held];
+    const pack = kit.reduce((w, name, i) => w.inv(name, 1, { id: 10 + i }), world().levels({}, 85));
+    const w = said.reduce(
+        (sum, text) => sum.message(text),
+        pack
+            .quests({ elemental_workshop: 'started' })
+            .equipment({ name: 'Mithril scimitar', id: 1329 })
+            .inv('A stone bowl', 1, { id: 2888 })
+            .player({ at }),
+    );
+    return nextPhase(plan, viewOf(plan, w, { ran, bank: {} }));
+};
+
+// quest_elemental_workshop.rs2: the Boxes give the leather once an account, the bellows take any. A death takes it.
+describe('elemental-workshop: the leather lost before the bellows had it', () => {
+    const DOWN = { x: 2716, z: 9888 };
+    const FIELD = { x: 3257, z: 3280 };
+    const RUNNING = 'Now that the water wheel is running, the valve seems locked off.';
+    const WANTED = 'You need a piece of leather, some thread and a needle to fix this.';
+    const LOST = ["It's empty.", RUNNING, WANTED];
+    test('the bellows ask for it: the bank, a cow, the tanner, and down again', () => {
+        const probed = ['leather', 'bellows'];
+        const banked = [...probed, 'leather-bank'];
+        // begun again, the bellows are asked first, then the Boxes
+        expect(picks(DOWN, [], [], [RUNNING])).toBe('bellows');
+        expect(picks(DOWN, [], ['bellows'], [RUNNING, WANTED])).toBe('leather');
+        expect(picks(DOWN, [], probed, LOST)).toBe('leather-bank');
+        // on the way the messages are pushed out
+        expect(picks(FIELD, [], banked)).toBe('cow');
+        expect(picks(FIELD, ['Cowhide'], banked)).toBe('tan');
+        expect(picks(FIELD, ['Leather'], banked)).toBe('stairs');
+        expect(picks(DOWN, ['Leather'], banked, [RUNNING])).toBe('bellows');
+        const mended = [RUNNING, 'You stitch the leather over the hole in the bellows.'];
+        expect(picks(DOWN, [], banked, mended)).toBe('air-lever');
+        // begun again with the hide in the pack
+        expect(picks(FIELD, ['Cowhide', 'Coins'], ['leather-bank'])).toBe('tan');
+    });
+
+    test('nobody goes for it who has it, or has not asked the Boxes and the bellows', () => {
+        expect(picks(FIELD, [], [])).toBe('stairs');
+        expect(picks(DOWN, ['Leather'], ['leather'], [RUNNING])).toBe('bellows');
+        expect(picks(DOWN, [], ['leather', 'bellows'], [RUNNING, 'The bellows already look fixed to you.'])).toBe(
+            'air-lever',
+        );
     });
 });
