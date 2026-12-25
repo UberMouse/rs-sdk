@@ -82,6 +82,12 @@ export const foodOf = (minHeal = 0): Intent => ({
 });
 /** The same, the least of it first: for where a strong one would be wasted. */
 export const leastFood = (minHeal = 0): Intent => ({ ...foodOf(minHeal), by: { low: 'fills' } });
+/** The least food whose slot holds `fills` Hitpoints, however small its bites (a Cake's three): for where an eat costs no tick. */
+export const slotFood = (fills: number): Intent => ({
+    best: 'food',
+    where: { fills: { min: fills } },
+    by: { low: 'fills' },
+});
 /**
  * What an ordinary leg packs: Swordfish, Sharks only when those are out, and with neither what heals less, the most of it
  * first. Not Trout, which Death Plateau takes. What fills a bank for the quests counts the same fish (`PLAIN_FOODS`).

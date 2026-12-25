@@ -50,6 +50,8 @@ import {
 import type { PlanView } from '@conductor/lib/plan';
 import { TELEPORT_KIT } from '@conductor/lib/teleport-kit';
 import { TREE_KIT } from '@conductor/plans/knife-prep';
+import { slotFood } from '@conductor/lib/food';
+import { AXE } from '@conductor/lib/intents';
 import { bankAt, topUp } from '@conductor/plans/lib/phases';
 import { kitShopping, PLAGUE_KIT } from '@conductor/plans/plague-kit';
 import { px, pz } from '@conductor/plans/lib/view';
@@ -90,9 +92,10 @@ const bookReturned = any(bookGiven, all(says(/spoken to Jethick/), '!Book'));
 const milliTalked = any(heard(/mossy windowless/i), says(/spoken to Milli about/));
 // Milli's line replaces Ted's in the journal.
 const tedTalked = any(heard(/slightly over a week ago/i), says(/daughter Milli may have seen/), milliTalked);
+const sentAway = all(heard(/don't want any/i), not(bookGiven));
 /** He said so, or the talk came to nothing. */
 const shutOut = all(
-    any(heard(/don't want any/i), did('ted').some, v => v.lastFailed('ted')),
+    any(sentAway, did('ted').some, v => v.lastFailed('ted')),
     not(any(bookGiven, tedTalked)),
     did('jethick').none,
 );
@@ -133,6 +136,13 @@ const lackedNow = (v: PlanView) => [
 const kitLacks: Cond = v => lackedNow(v).some(l => l.count > 0);
 /** The bank holds some of it, or has not been seen. */
 const kitBanked: Cond = v => lackedNow(v).some(l => l.count > 0 && v.bank(l.item) !== 0);
+/** What the shops ask for in the pack (plans/plague-kit.ts). */
+const PURSE = 200;
+/** Something is to be bought with coins that lie in the bank. */
+const coinsBanked: Cond = v =>
+    v.coins < PURSE &&
+    v.coins + (v.bank('Coins') ?? 0) >= PURSE &&
+    Object.keys(PLAGUE_KIT).some(item => item !== 'Snape grass' && kitShort(v, item) > 0);
 /** The quest's own things: they stay in the pack at that stop. */
 const QUEST_THINGS = [
     MASK,
@@ -147,6 +157,14 @@ const QUEST_THINGS = [
     'Bucket of water',
     DWELLBERRIES,
 ];
+/** Slots the coins, the kit and the quest's things take at most at one time, and two over. */
+const QUEST_SLOTS = 17;
+/** For the wolves of White Wolf Mountain on the way to the kit's shops: what the bank has, in the
+ * slots the kit leaves. No Trout, which Death Plateau takes. */
+const provisions = (v: PlanView) => {
+    const others = v.state.inventory.filter(i => TELEPORT_KIT.includes(i.name) || i.name === 'Knife').length;
+    return { fill: slotFood(9), count: Math.min(5, 28 - QUEST_SLOTS - others - v.inv(AXE)) };
+};
 /** The coins of the kit's shops (plans/plague-kit.ts). */
 const KIT_COINS = 1_000;
 
@@ -199,9 +217,16 @@ export default questSteps(ID, {
                                 .map(l => upTo(l.item, l.count)),
                             // for the mask; none banked are picked, as ever
                             ...(hasMask(v) || says(/has given me a Gasmask/)(v) ? [] : [topUp(DWELLBERRIES, 1)]),
+                            provisions(v), // last: the kit first
                         ],
                     }),
-                    staged(c, any(east, elsewhereBelow), ran('kit-back').lt(3), did('kit-back').none, kitBanked),
+                    staged(
+                        c,
+                        any(east, elsewhereBelow),
+                        ran('kit-back').lt(3),
+                        did('kit-back').none,
+                        any(kitBanked, coinsBanked),
+                    ),
                     {
                         optionalItems: [...Object.keys(PLAGUE_KIT), MASK, DWELLBERRIES, 'Coins'],
                         obtains: ['Coins'],
@@ -301,7 +326,10 @@ export default questSteps(ID, {
                 lone: true,
             }),
             talk('milli', who('Milli Rehnison', [2531, 3330, 2, 1]), [tedTalked, not(milliTalked)]),
-            talk('ted', who('Ted Rehnison', [2531, 3331, 2]), [bookReturned, not(tedTalked), not(shutOut), west]),
+            talk('ted', who('Ted Rehnison', [2531, 3331, 2]), [bookReturned, not(tedTalked), not(shutOut), west], {
+                // else it walks on at the shut door, 600 ticks
+                until: sentAway,
+            }),
             op('rehnisons', 'Door', 'Open', [2531, 3326], ['Book', west], {
                 on: [2531, 3328],
                 expect: 'missing that',
