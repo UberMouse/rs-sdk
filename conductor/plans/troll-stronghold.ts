@@ -180,6 +180,10 @@ const fightAs = (v: PlanView) =>
 const PRAY = { prayers: [MELEE], flick: MELEE };
 /** Two blows of a General can kill it: it goes in with the prayer on. */
 const frail: Cond = v => v.hp.max <= 2 * GENERAL_HIT;
+/** Between Dad's arena and the cave of the pass, where Mountain Trolls stand. */
+const passFront = inBox(2896, Infinity, 3629, 3646, 0);
+/** It runs past them behind the prayer: to fight each took 150 ticks, and the walks between them 16 points unflicked. */
+const runsPast = all(on, frail, dadBeaten, passFront, not(freedGodric));
 /** Outside the Stronghold's door. */
 const atDoor = inBox(2830, 2852, 3650, 3700, 0);
 /**
@@ -367,7 +371,8 @@ export default questSteps(ID, {
         // GENERAL_HP_FLOOR.
         eatUp('eat-up', FOOD, GENERAL_HP_FLOOR, GENERAL_HP_FLOOR + 8, [on, stronghold, not(underAttack)]),
         cont('dad-end', { if: [dialogOpen, dadChoice], ch: ['going now'], skip: true }),
-        defend('troll-defend', [2916, 3632, 8], all(surface, posX.gt(2890)), true),
+        prayOn('melee-pass', MELEE, [runsPast, not(low), prayerPoints.some]),
+        defend('troll-defend', [2916, 3632, 8], all(surface, posX.gt(2890), not(all(runsPast, praying(MELEE)))), true),
         // The trolls round the Stronghold door refuse the Enter click while they are on the bot: fight them off first.
         defend('troll-defend-door', [2846, 3688, 10], all(surface, posX.le(2890), posZ.ge(3640)), 6),
         defend('troll-defend-room', [2835, 10091, 6, 2], all(floor(2), noKeyYet), true, true),
@@ -383,7 +388,8 @@ export default questSteps(ID, {
         prayOn('prayer-pass', MELEE, [passPrayed]),
         go('out-pass', DOWN, [passPrayed, praying(MELEE)], {
             p: { ...TROLL_WALK, flick: MELEE },
-            until: not(any(inLane, inPass)),
+            // with one still on it the engine would stand there for 100 ticks: 8 points and 120 Hitpoints of food
+            until: not(any(inLane, inPass, underAttack, trollOnMe)),
         }),
         prayOff('prayer-off-out', [MELEE], [lowThere, surface]),
         () => trollsOut(lowThere, 'out-'),
@@ -481,7 +487,10 @@ export default questSteps(ID, {
         ),
         // The Generals stand in the hall's west: `prayer-hall` has Protect from Melee on for the walk there (the first
         // Enter click lands at its east end).
-        go('to-generals', { x: 2831, z: 10088, level: 2 }, [upstairs, posX.gt(2834), noKeyYet], { tol: 3 }),
+        go('to-generals', { x: 2831, z: 10088, level: 2 }, [upstairs, posX.gt(2834), noKeyYet], {
+            tol: 3,
+            p: { flick: MELEE },
+        }),
         // A General that is busy or between respawns (100 ticks) is waited for, not a failed plan.
         fight('general', 'Troll General', [2831, 10090, 12, 2], [upstairs, noKeyYet], {
             p: fightGeneral,
@@ -499,13 +508,20 @@ export default questSteps(ID, {
                 not(just('eat')),
                 food.some,
                 not(dialogOpen),
+                not(underAttack),
             ],
             { skip: true },
         ),
         op('pass-through', 'Cave Exit', 'Exit', [2906, 10034, 1], inBox(2900, 2925, 10010, 10040, 0), {
             on: [2906, 10036],
+            escape: true,
+            flick: MELEE,
         }),
-        op('pass-in', 'Cave Entrance', 'Enter', undefined, [on, passMouth], { on: [2903, 3644] }),
+        op('pass-in', 'Cave Entrance', 'Enter', undefined, [on, passMouth], {
+            on: [2903, 3644],
+            escape: true,
+            flick: MELEE,
+        }),
         // Entered from west of the door: from (2846,3688) the client walks round east by (2858,3691) and the step loops.
         op('stronghold-door', 'Stronghold', 'Enter', [2841, 3690, 1], [on, atDoor], {
             on: [2839, 3689],
@@ -514,6 +530,9 @@ export default questSteps(ID, {
         prayOn('missiles-on', MISSILES, [toDoor, prayerPoints.some]),
         go('to-door', { x: 2841, z: 3690 }, [toDoor, missilesOn], { tol: 1, p: { flick: MISSILES } }),
         op('arena-exit', 'Arena Exit', 'Open', [2916, 3627, 1], [on, dadBeaten, arena], { on: [2916, 3629] }),
+        go('past-trolls', { x: 2905, z: 3643 }, [runsPast, praying(MELEE), not(passMouth)], {
+            p: { ...TROLL_WALK, tolerance: 2, flick: MELEE },
+        }),
         go('after-arena', { x: 2905, z: 3643 }, [on, inBox(2896, Infinity, 3629, 3644, 0)], { tol: 2 }),
         // with Dad beaten, too: after a death the way to the Stronghold is through his arena again
         op(

@@ -415,6 +415,18 @@ const weak = (x: number, z: number, level: number, points: number) =>
         points,
     );
 
+const frailAtPass = (name: string | null) => {
+    const s = praying(onRidge(2914, 3639, 40), name, 40).build();
+    const troll = world().npc('Mountain Troll', 2914, 3640, { attacking: true, combatLevel: 71 }).build().nearbyNpcs;
+    return {
+        build: () => ({
+            ...s,
+            nearbyNpcs: troll,
+            player: { ...s.player!, hp: 49, maxHp: 49 },
+            recentDialogs: [{ text: ['You win'], tick: 0 }],
+        }),
+    } as unknown as World;
+};
 const frailAtDoor = (name: string | null) => {
     const s = praying(onRidge(2841, 3690, 40), name, 40).build();
     return { build: () => ({ ...s, player: { ...s.player!, hp: 49, maxHp: 49 } }) } as World;
@@ -425,6 +437,11 @@ describe('troll-stronghold with no food left at low Hitpoints', () => {
         expect(pick(frailAtDoor('Protect from Missiles'), [])).toBe('melee-door');
         expect(pick(frailAtDoor(null), [])).toBe('melee-door');
         expect(pick(frailAtDoor('Protect from Melee'), [])).toBe('stronghold-door');
+    });
+
+    test('past the trolls before the pass it runs behind Protect from Melee, one on it or not', () => {
+        expect(pick(frailAtPass(null), [])).toBe('melee-pass');
+        expect(pick(frailAtPass('Protect from Melee'), [])).toBe('past-trolls');
     });
 
     test('it leaves from wherever it stands, with prayer points and with none', () => {
