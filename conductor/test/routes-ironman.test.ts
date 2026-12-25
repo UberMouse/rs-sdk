@@ -155,7 +155,7 @@ const KNOWN_GAPS: Record<string, string> = {
     'buy-pickaxe: pack room for adamant': 'as for the Rune one',
     'plague-city: pack room for collect': 'plague-kit banks all but the coins and its kit',
     // The walk models one log left of the woodcutting legs; c5time5 held 17. No leg chops for Eadgar's two.
-    'eadgars-ruse: bankNeeds 2 Willow logs (held 1, bank 0)':
+    'eadgars-ruse: bankNeeds 2 logs (held 1, bank 0)':
         'fm-wc-99 leaves its spare Willow logs, which the next bank stop banks',
 };
 
