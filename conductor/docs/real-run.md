@@ -260,6 +260,12 @@ Played on our own server behind the relay, in the middle of a Slayer fight. Tick
 
 An own server that ran with `LOGIN_SERVER=true` leaves `market.sqlite` behind, and `up.sh` then refuses to start it: retire the file as it says.
 
+**Keep the connection steady**: when the line breaks, the client logs in again within seconds, but if nobody can log in for
+minutes the bot stands where it was. The worst places are the Slayer trolls, where Protect from Missiles lets the melee trolls hit
+(4 of 5 bots without a prayer that helps died from 60 HP before the server logged them out), and the scale trips for the goutweed
+potions in Taverley, with about 220 to 260 ticks of a blue dragon facing the bot under Protect from Magic, without a dragon shield.
+In two whole runs (22 and 23 December) a breathing dragon faced the bot for 268 and 371 ticks in all.
+
 Not tried: a server that crashes without saving (it saves every 1,500 ticks), this machine asleep.
 
 ## What needs a local server
