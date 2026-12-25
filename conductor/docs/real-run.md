@@ -73,6 +73,10 @@ hash, the waivers and their reasons go into `conductor/runs/<name>/start-checks.
 since. Left out unseen: merges, so also what was changed in one by hand, and older copies of a commit that came in. A run that dies and is
 started again by its own check is asked nothing.
 
+`[not run]` When the clone goes to another hash, the bot is logged out and its client process gone first, then `start`. A code
+reload starts only the run again, and the supervisor keeps a client that runs, whatever build it is of; an old one sends no poison
+mark, and the bot can then take a poison that still works for one that is over.
+
 Nothing to choose in the tutorial: every new account is an Iron Man, and the first leg skips the tutorial. Never add
 `--not-ironman`, `--any-gateway`, `--any-xp-rate` or `--any-client`: what they pass over is what must stop the run.
 
