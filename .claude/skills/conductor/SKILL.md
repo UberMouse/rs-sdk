@@ -98,6 +98,14 @@ Seed `invariants` with the list below on the first write.
   as progress. Task-authors and review fix authors smoke-test on a **worker account** loaded
   from a library save (`load.ts`), never on the main bot. Work on a worker is thrown away, never
   copied back. See `conductor/docs/parallel-bots.md`.
+- **Every agent that commits gets a worktree of its own**: `isolation: "worktree"`, or a named one in its brief. One started
+  without switched the worktree of `next` to its own branch, and nothing could land (2026-12-25).
+- **A swarm is a tree** (user, 2026-12-25). Three leads, each with an area: QuestLead (quests), CodeLead (clean-up, tests,
+  tools), RecordLead (single-skill records, public bots). A lead starts, briefs and answers its own agents, and they report to
+  it; leads write to each other directly. Only results, dangers and questions a lead cannot settle reach the conductor, who
+  keeps the person, the priorities, `main` and the public accounts. CodeLead alone lands on `next`; the others send it ready
+  hashes. Rules, areas and agent ids: `.durable-state/leads/` of the main checkout (`README.md`, `ids.md`, a file per lead).
+  Where this file says "the conductor" of dispatching, reading a report or landing in an area that has a lead, that lead does it.
 - One controller per bot, enforced by the gateway: a second control connection is refused, so
   an agent that finds its bot busy waits or reports back; it never passes `--takeover` unless its
   brief says so. Concurrent bot claimants are capped at the worker pool size plus the one runner;
@@ -252,12 +260,12 @@ Seed `invariants` with the list below on the first write.
    a red one goes back to the author. Merge `next` in first when it has since cured a known red. Never a merge by hand
    after a few test files. A test red "only under load" is read before it is believed (what does it wait for?): on
    2026-12-24 one waited for a real build slot: five checks went red on it, four after its limit was raised.
-   A red test on `next` gets one owner, named to all. One lander runs `verify:conductor` and
+   A red test on `next` gets one owner, named to all. The one lander (in a swarm CodeLead) runs `verify:conductor` and
    `check.ts next --full-routes --again` once per build for main (kept passes are enough for `next` only) and reports the
-   head to merge ff-only; briefs never ask anyone else for it.
-   **Quest legs before main.** When a build for main changes shared walk, pickup, fight or prayer code (`conductor/actions`, `tasks/combat*`,
-   `tasks/pickup.ts`, the plan runner), one worker on a `--fast` instance first plays the route's quest legs from their
-   `before-<leg>` saves (`.durable-state/worktree-runs/c6fresh2-live/saves/`, `load.ts`, then `--route ironman --from <leg>`): about
+   head; briefs never ask anyone else for it. Then `bun conductor/tools/land.ts --main <commit>`, the one way to move main: it
+   refuses, naming all that is missing, without that commit's own full check and quest legs on record.
+   **Quest legs before main.** For each build for main one worker on a `--fast` instance plays the route's quest legs with
+   `tools/quest-legs.ts`, in a clean checkout of that very commit (else nothing goes on record): about
    27,000 ticks, 1.5 GB. A failed phase, a leg over 10% slower than its reference (ticks in
    `reports/swarm-look-5.md`), or a phase run far more often than there is read before main moves. Two faults that no test or reader saw reached main and were found by play (2026-12-24).
 8. **Retrospective** when `runsSinceRetro >= 10`, or a runner reports a goal unreachable: dispatch
@@ -541,8 +549,9 @@ Knowledge to use: <the learnings/wiki pages and spots that apply>.
 An agent that commits from a worktree (a review loop, a tooling change) ends by committing, rebasing
 on the branch it lands on, running the tests of the files it touched (`check.ts . --files`) and reporting its branch and
 tip sha, without waiting for a whole check (Loop step 7): a sandboxed worktree agent cannot run git on the main
-checkout. The conductor lands it, onto `next` with `tools/land.ts` (Loop step 7), onto main with
-`git merge --ff-only <branch>`, `git worktree remove <path>`, `git branch -d <branch>`, journal line.
+checkout. In a swarm the hash goes to the agent's own lead, who sends it to CodeLead when it is ready. The lander puts it onto
+`next` with `tools/land.ts` (Loop step 7), then `git worktree remove <path>`, `git branch -d <branch>`, journal line; the
+conductor alone moves main, with `tools/land.ts --main <commit>`.
 
 **knowledge-curator**
 ```
@@ -634,5 +643,5 @@ report, and they are reviewed and committed with the task.
    test). Uncommitted `learnings/`/`wiki/` or roadmap edits from a dead curator or retrospective:
    review and commit or revert them.
 7. In a swarm (`coordinator.swarm` in the state): join its thread again under your name, read the latest
-   ghost messages and post there where the work stands.
+   ghost messages and `.durable-state/leads/`, and post there where the work stands. Write to the leads, not to their agents.
 8. Continue the loop.

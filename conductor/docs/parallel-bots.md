@@ -300,6 +300,8 @@ bun conductor/tools/bots.ts list                                              # 
 bun conductor/tools/bots.ts allow                                             # after a refused login, once somebody has looked
 ```
 
+- **What the hash lacks.** A start is refused until each commit on any local branch that changes a file the run loads is taken in or
+  waived: [`real-run.md`](real-run.md), Start.
 - **Iron Man.** Every new account is one; a route reads it from the live world at its start and after each leg. A script does not: send a
   new account through a route that has the leg `skip-tutorial` first (`uber-aemad`).
 - **Trouble** goes to `--owner`, a name in the swarm, and to the session that started the bot, as a sub-agent at work is not woken: findings of the watchdog, more than 5 restarts in an hour, nobody playing for 10

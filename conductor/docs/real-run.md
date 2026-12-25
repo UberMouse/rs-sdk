@@ -46,6 +46,14 @@ same remote server from this machine, from whatever checkout, and names it; the 
 before the real start. The other way round nothing refuses: a `supervise.ts` or a client started by hand beside the real run logs
 in, so start none.
 
+On a public server `start` also refuses while any local branch of the repository the clone came from, merged or not, has a commit that
+changes a file the run loads and that the clone's hash lacks: the cure for a stop may exist and be on no `next` yet. See the list first
+with `bun conductor/tools/start-check.ts --route <r>`. Take in what the run needs; waive the rest in a file given with `--waive <file>`,
+one a line: `<commit> <reason>`, `<branch>@<tip> <reason>` as the list prints it, or `before <time> <reason>` for old leftovers. The
+hash, the waivers and their reasons go into `conductor/runs/<name>/start-checks.ndjson`; a later start of the bot asks only about commits that are new
+since. Left out unseen: merges, so also what was changed in one by hand, and older copies of a commit that came in. A run that dies and is
+started again by its own check is asked nothing.
+
 Nothing to choose in the tutorial: every new account is an Iron Man, and the first leg skips the tutorial. Never add
 `--not-ironman`, `--any-gateway`, `--any-xp-rate` or `--any-client`: what they pass over is what must stop the run.
 

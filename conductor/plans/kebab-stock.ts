@@ -7,7 +7,7 @@ import { KEBAB } from '@conductor/lib/food';
 
 const bankArea = place('bank:al-kharid-bank').area(3);
 /** A full pack: 27 kebabs beside the coins, and the last coin frees its slot for a 28th. */
-export const KEBAB_PACK = 28;
+const KEBAB_PACK = 28;
 
 const coins = (v: PlanView) => v.inv('Coins');
 /** Coins to spend and a slot for the kebab (the last coin frees its own). */
@@ -42,5 +42,5 @@ export const kebabStock = (target: number | ((v: PlanView) => number), name = 'k
         ],
     });
 
-export const KEBAB_TARGET = 500;
+const KEBAB_TARGET = 500;
 export default kebabStock(KEBAB_TARGET);

@@ -13,7 +13,7 @@ import bank from '@conductor/tasks/bank';
 import fill from '@conductor/tasks/fill';
 
 /** A burnt pie takes its shell with it, one in five: of three all burn once in a hundred, and one costs a trip to the sink. */
-export const PIES = 3;
+const PIES = 3;
 const CAVE_FOOD = 5;
 /** The groceries, the ships and the berries. */
 const SHOP_COINS = 200;

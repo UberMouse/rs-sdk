@@ -96,6 +96,12 @@ with `next`, lands that merge and prints one line, one landing at a time; had `n
 commit a red test came with is found and left out, as is one in conflict, and the rest lands. `--unchecked "<why>"` is for a
 batch merged by hand and checked right after, with `check.ts HEAD` in the worktree of `next`.
 
+**A new `main`** is made only by `bun conductor/tools/land.ts --main <commit>`: it moves `main` and `staging` forward when that very
+commit has a green `check.ts <commit> --full-routes --again` and every quest leg at its goal without a death on record, and names
+all that is missing when not. `tools/quest-legs.ts`, run in a clean checkout of the commit, writes the legs to
+`.durable-state/quest-legs/<commit>.json`. A changed `CLAUDE.md` or `AGENTS.md` also needs `--with-docs "<what the person agreed to>"`.
+It never pushes.
+
 `run-task` refuses to start when the bot is already in combat or another controller is attached
 (`<bot> already has N controller(s) attached`); `--takeover` pre-empts the other controller. The
 gateway enforces the same rule for every script: a second control connection is refused unless
