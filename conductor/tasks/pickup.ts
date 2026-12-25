@@ -251,6 +251,17 @@ function castSpendsWayOut(s: BotWorldState, { leaveBy }: PickupParams): boolean 
 /** Another player is in view: a drop of theirs may lie among the items. */
 const playersNear = (s: BotWorldState) => s.nearbyPlayers.length > 0;
 
+/**
+ * The item to take now lies there, laid for the bot alone, in a run that wants no other kind: with company in view it is
+ * still nobody else's. Asked anew at every look.
+ */
+function ownLies(ctx: Ctx): boolean {
+    const { items, area } = ctx.params;
+    const want = missing(ctx);
+    if (!want || !items.every(i => i.own)) return false;
+    return ctx.state().groundItems.some(g => isWanted(want, g) && inArea(area, g) && takeable(ctx, want, g));
+}
+
 /** Wilderness: a player is near and fighting, or HP is falling beside one (HP low with no food is the low-hp guard's, which fails the run). */
 function threatened(ctx: Ctx): boolean {
     const s = ctx.state();
@@ -370,7 +381,8 @@ export default defineTask({
         'It walks there and takes items until the inventory holds each count, waiting up to `maxWaitTicks` for respawns. An item on a blocked tile (a spawn on a Table: Panning tray, kitchen pot) is taken from ' +
         'an adjacent tile once nothing reachable is left; a take the server refuses ("I can\'t reach that") counts as a failed pickup. ' +
         'Fails `attacked` if in combat (unless `ignoreAttackers` or `wilderness`) or, with `wilderness`, if a player attacks it (HP low with no food ends the run through the low-hp guard); fails when the inventory is full while nothing wanted is on the ground. ' +
-        'With `wilderness` (the underground Wilderness only) it takes an item only from a spawn tile while no other player is in view, and fails `players-near` if one stays. ' +
+        'With `wilderness` (the underground Wilderness only) it takes only from a spawn tile with no player in view, else fails `players-near`; ' +
+        'if all `items` are `own`, one laid for the bot alone is taken anywhere, in company too. ' +
         'Refuses areas reaching the Wilderness unless `wilderness`.',
     rules: [
         'The inventory needs a free slot for each entry of `items`.',
@@ -380,7 +392,8 @@ export default defineTask({
     ],
     outcomes: {
         attacked: 'The bot was in combat while picking up, or (with `wilderness`) a player attacked it.',
-        'players-near': 'With `wilderness`: another player stayed in view, so nothing was taken.',
+        'players-near':
+            'With `wilderness`: another player stayed in view, so nothing was taken (but an `own` item lying there is).',
         'no-prayer': NO_PRAYER,
         'pack-full': 'The pack has no slot for a wanted item.',
         slow: 'With `maxGapTicks`: done with fewer than asked for (none, it may be), as the next item took too long.',
@@ -499,7 +512,7 @@ export default defineTask({
         returnToAreaStep<PickupParams>(params => params.area),
         {
             name: 'players-near',
-            when: ctx => ctx.params.wilderness && playersNear(ctx.state()),
+            when: ctx => ctx.params.wilderness && playersNear(ctx.state()) && !ownLies(ctx),
             *run(ctx) {
                 const names = ctx
                     .state()
