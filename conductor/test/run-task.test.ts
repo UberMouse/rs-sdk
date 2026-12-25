@@ -17,6 +17,8 @@ import { join } from 'node:path';
 import type { ServerWebSocket } from 'bun';
 import type { BotAction, BotWorldState } from '../../sdk/types';
 import { REPO_ROOT } from '../lib/env';
+import { routeFailuresPath } from '../lib/run-dirs';
+import { routeOutput } from '../lib/supervise';
 import { MAX_WAIT_TICKS } from '../tasks/wait';
 import { attackedFrom, world, type World } from './world';
 
@@ -29,6 +31,9 @@ const ROUTE = ['--route', 'conductor/test/fixtures/routes/smoke-kill.ts', '--any
 
 /** The same with a leg that keeps sending: it attacks a goblin. */
 const FIGHT_ROUTE = ['--route', 'conductor/test/fixtures/routes/fight-kill.ts', '--any-client'];
+
+/** One whose fight an error that nobody catches ends. */
+const STRAY_ROUTE = ['--route', 'conductor/test/fixtures/routes/stray.ts', '--any-client', '--go-on'];
 
 type Signal = 'SIGINT' | 'SIGTERM' | 'SIGHUP';
 interface Case {
@@ -46,6 +51,8 @@ interface Case {
     diskFull?: boolean;
     /** The run's folder cannot be made: opening its log throws. */
     noLogs?: boolean;
+    /** The error of fixtures/routes/stray.ts. */
+    stray?: 'timer' | 'promise' | 'again and again';
     /** Somebody else drives the bot already. */
     driven?: boolean;
 }
@@ -60,6 +67,8 @@ interface Ended {
     /** Control connections left open at the end. */
     open: number;
     journal: Record<string, any>[];
+    /** The route has a failure on file, which counts against its leg at the next start. */
+    failures: boolean;
 }
 
 /** The bot by its name, while its process runs. */
@@ -173,7 +182,11 @@ async function play(c: Case): Promise<Ended> {
         signal: on => proc.kill(on),
     };
     live.set(bot, l);
-    const env: Record<string, string | undefined> = { ...process.env, RS_MANAGEMENT_ORIGIN: `http://${at}` };
+    const env: Record<string, string | undefined> = {
+        ...process.env,
+        RS_MANAGEMENT_ORIGIN: `http://${at}`,
+        STRAY: c.stray,
+    };
     for (const name of ['BOT_USERNAME', 'PASSWORD', 'SERVER', 'GATEWAY_URL', 'RS_TAKEOVER', 'FAST_CLOCK'])
         delete env[name];
     const proc = Bun.spawn(
@@ -220,6 +233,7 @@ async function play(c: Case): Promise<Ended> {
             sends: l.sends,
             connects: l.connects,
             open: l.sockets.size,
+            failures: existsSync(routeFailuresPath(bot)),
             journal: existsSync(journal)
                 ? readFileSync(journal, 'utf8')
                       .trim()
@@ -254,6 +268,9 @@ const fought = (w: World, tick: number, sends: readonly string[]) =>
     tick >= 10 && sends.filter(x => x === 'walkTo').length < 3
         ? attackedFrom(w, 3)
         : w.npcBeside('Goblin', { options: ['Attack'], combatLevel: 2 });
+/** The same, until the client no longer says where the player is. */
+const playerGone = (w: World, tick: number, sends: readonly string[]) =>
+    tick < 15 ? fought(w, tick, sends) : ({ build: () => ({ ...w.build(), player: null }) } as unknown as World);
 const TERM = { on: 'SIGTERM', after: 'ticks' } as const;
 /** Something hits the bot already when the run connects. */
 const hitAtOnce = (w: World, _tick: number, sends: readonly string[]) => (sends.length < 3 ? attackedFrom(w, 3) : w);
@@ -289,6 +306,14 @@ const CASES = {
     'a route, SIGTERM while it loads': { args: ROUTE, play: hitAtOnce, signals: [{ on: 'SIGTERM', after: 'start' }] },
     'SIGINT while it loads': { args: LONG, play: hitAtOnce, signals: [{ on: 'SIGINT', after: 'start' }] },
     'a throw under attack': { args: LONG, play: hitAtOnce, noLogs: true },
+    'an error in a timer': { args: STRAY_ROUTE, play: fought, stray: 'timer' },
+    'a promise nobody waits for': { args: STRAY_ROUTE, play: fought, stray: 'promise' },
+    'one error after another': { args: STRAY_ROUTE, play: fought, stray: 'again and again' },
+    'an error with no player in the state': {
+        args: STRAY_ROUTE,
+        play: playerGone,
+        stray: 'again and again',
+    },
     'driven by another': { args: wait(3), driven: true },
     'taken over, then a dropped line': { args: [...wait(60), '--takeover'], driven: true, dropAt: 20 },
     'unknown flag': { args: [...wait(3), '--bogus'] },
@@ -440,6 +465,35 @@ describe('an end before the run has begun, or outside it', () => {
         expect(r.result).toMatchObject({ status: 'error', epilogue: { ended: 'safe' } });
         expect(r.result.reason).toMatch(/bank\.json/);
         expect(r.sends.length).toBeGreaterThan(0);
+    });
+});
+
+describe('an error that nobody catches, in a fight', () => {
+    test.each(['an error in a timer', 'a promise nobody waits for', 'one error after another'] as const)(
+        '%s: the bot is seen to, and the route is started again at the same leg',
+        async name => {
+            const r = await ended(name);
+            const reason = `nobody caught: stray ${CASES[name].stray}`;
+            expect(r.code).toBe(1);
+            expect(r.result).toMatchObject({
+                status: 'error',
+                stop: { kind: 'failed', leg: 'fight', reason },
+                epilogue: { ended: 'safe' },
+            });
+            expect(r.sends.filter(x => x === 'walkTo').length).toBeGreaterThan(0);
+            expect(r.failures).toBe(false);
+            const said: string[] = [];
+            const out = routeOutput(l => said.push(l));
+            for (const l of r.lines) out.line(l);
+            expect(said).toEqual([expect.stringContaining(`crashed: ${reason}: Error: stray`)]);
+            expect(said[0]).toContain('stray.ts:');
+        },
+    );
+
+    test('with no player in the state there is nothing to see to: it ends all the same', async () => {
+        const r = await ended('an error with no player in the state');
+        expect(r.code).toBe(1);
+        expect(r.result).toMatchObject({ status: 'error', stop: { kind: 'failed' } });
     });
 });
 

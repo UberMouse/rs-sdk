@@ -578,7 +578,7 @@ export function routeOutput(
         line(l) {
             // a finding of the leg's own watchdog (lib/live-watchdog.ts)
             if (l.startsWith('WATCHDOG ')) return ping(l);
-            const m = /^(LEG|PUT-OFF|DEATH|NO-GAIN|RESULT) (\{.*)$/.exec(l);
+            const m = /^(LEG|PUT-OFF|DEATH|NO-GAIN|CRASH|RESULT) (\{.*)$/.exec(l);
             const v = m && parse(m[2]!);
             if (!m || !v) return;
             if (m[1] === 'RESULT') result = v.stop ? (v as unknown as RouteEnd) : null;
@@ -599,6 +599,8 @@ export function routeOutput(
                 else if (done && v.goalMet === false) short++;
                 else other++;
             } else if (m[1] === 'NO-GAIN') ping(quietLine(v as unknown as QuietLine));
+            else if (m[1] === 'CRASH')
+                ping(`crashed: ${String(v.error)}: ${String(v.stack).replace(/\s*\n\s*/g, ' | ')}`);
             else if (m[1] === 'DEATH') ping(deathLine(v as unknown as Death));
             else ping(`put off ${String(v.leg)} (try ${String(v.tries)}): ${String(v.kind)}: ${String(v.reason)}`);
         },
