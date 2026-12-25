@@ -27,7 +27,7 @@ import { sleep } from './env';
 import { guardLabel, isAttacked, lowHpGuard } from './interrupts';
 import type { Outcome, TaskResult } from './task';
 import { tickRateFields } from './tick-rate';
-import { errMessage } from './util';
+import { errMessage, errStack } from './util';
 
 /** Consecutive loops with no applicable step before the run fails (covers mid-animation gaps). */
 const MAX_IDLE_LOOPS = 20;
@@ -85,7 +85,7 @@ async function play(run: TaskRun): Promise<End> {
     } catch (e) {
         if (e instanceof TickStall) return engineEnd('stuck', 'tick-stall', e.message);
         if (e instanceof AsyncGuard) return engineEnd('error', 'async', e.message);
-        run.emit({ type: 'exception', message: errMessage(e), stack: e instanceof Error ? e.stack : undefined });
+        run.emit({ type: 'exception', message: errMessage(e), stack: errStack(e) });
         return engineEnd('error', 'threw', `${run.lastStep ?? 'setup'} threw: ${errMessage(e)}`);
     }
 }
