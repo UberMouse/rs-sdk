@@ -968,6 +968,9 @@ describe('runRoute with goOn', () => {
         const pickaxe = { item: /pickaxe$/i, label: 'a pickaxe' };
         expect(why({})).toBeNull();
         expect(why({ needs: [{ item: 'Rune pickaxe' }] })).toBe('without Rune pickaxe');
+        // every piece it misses, for who has to fetch them
+        const both = { needs: [{ item: 'Rune pickaxe' }, { item: 'Vial' }] };
+        expect(why(both)).toBe('without Rune pickaxe, Vial');
         expect(why({ needs: [{ item: 'Rune pickaxe' }], needsUnless: () => true })).toBeNull();
         expect(why({ needs: [{ item: 'Rune pickaxe', optional: true }, { item: 'Coins' }] })).toBeNull();
         expect(why({ needs: [pickaxe] }, world().inv('Bronze pickaxe', 1, { id: 1265 }))).toBeNull();

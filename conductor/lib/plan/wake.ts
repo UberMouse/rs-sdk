@@ -97,7 +97,8 @@ export function woken(s: BotWorldState): boolean {
         p.hp < p.maxHp * WOKEN_FRACTION &&
         !embattled(s) &&
         poisonHit(s) === 0 &&
-        new Set(s.inventory.map(i => i.name)).size <= KEPT_KINDS &&
+        // the coins it fetched for the toll are not what the kill left: a restart takes it up again with them
+        new Set(s.inventory.flatMap(i => (COINS.test(i.name) ? [] : [i.name]))).size <= KEPT_KINDS &&
         onCureGround(p)
     );
 }
@@ -148,7 +149,10 @@ export function wakeStep(s: BotWorldState, bank: Counts | null, reserve: Counts,
         if (cast) return cast;
     }
     if (banks) {
-        const emptied = free === 0 && step('room', bankTask, { depositAllExcept: ['Coins'], toRead: true, area });
+        // only what fills slot upon slot: a tool stays, as the next plan may not fetch it again
+        const single = names.filter(n => s.inventory.filter(i => i.name === n).length === 1);
+        const keep = ['Coins', ...single];
+        const emptied = free === 0 && step('room', bankTask, { depositAllExcept: keep, toRead: true, area });
         if (emptied) return emptied;
         const read = !bank && step('read', bankTask, { toRead: true, depositAllExcept: names, area });
         if (read) return read;
@@ -236,11 +240,36 @@ export async function wakeUp(
     return !stopped;
 }
 
+type WakeHost = Parameters<typeof wakeAtStart>[0];
+/** Ticks of one wait, so a stop or an attack is not long unheard. */
+const REST_STEP = 100;
+
+/**
+ * A wait in the game for a player's mark to run down, beside a bank and not where the last leg ended; false where the bot
+ * did not get there, or a wait did not end quietly: no other one is begun.
+ */
+export async function restBeside(host: WakeHost, ticks: number): Promise<boolean> {
+    await wakeAtStart(host);
+    const quiet = async (task: TaskDef<any, any>, params: unknown) => {
+        const result = await host.play(task, params, () => {});
+        const s = host.state();
+        return result.status === 'done' && !!s && !embattled(s);
+    };
+    // nothing is put in or taken out: the walk there is all
+    const carried = host.state()?.inventory.map(i => i.name) ?? [];
+    if (!(await quiet(bankTask, { toRead: true, depositAllExcept: carried }))) return false;
+    for (let left = ticks; left > 0 && !host.stopping(); left -= REST_STEP)
+        if (!(await quiet(waitTask, { ticks: Math.min(left, REST_STEP) }))) return false;
+    return true;
+}
+
 /** The whole cure outside a plan, before the route opens its bank at a start. */
 export async function wakeAtStart(host: {
     state(): BotWorldState | null;
     /** The bank as the route already knows it, if it does. */
     bank: Counts | null;
+    /** The food that must be left. */
+    reserve?(s: BotWorldState): Counts;
     play(task: TaskDef<any, any>, params: unknown, observe: (s: BotWorldState) => void): Promise<TaskResult>;
     stopping(): boolean;
 }): Promise<void> {
@@ -253,7 +282,7 @@ export async function wakeAtStart(host: {
     };
     while (!host.stopping()) {
         const s = host.state();
-        const step = s && wakeStep(s, bank, new Map(), memo);
+        const step = s && wakeStep(s, bank, host.reserve?.(s) ?? new Map(), memo);
         if (!step) return;
         const before = mark(s);
         const result = await host.play(step.task, step.params, notes);

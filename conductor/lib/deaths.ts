@@ -8,7 +8,7 @@
 // the kills (`killsLookedPath`): a reload, `--looked` and changed code leave their count as it is.
 // Somebody has looked when the code changed, a route-reload was made or the route was started with `--looked`; changed
 // code also gives the legs all their tries back. A loaded save starts the file afresh.
-import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import type { BotWorldState } from '../../sdk/types';
 import { REPO_ROOT } from './env';
@@ -20,6 +20,10 @@ export const deathsPath = (bot: string): string => join(REPO_ROOT, 'conductor/ru
 
 /** Made by hand once the player kills have been looked at: the Wilderness legs are played again. */
 export const killsLookedPath = (deaths: string): string => join(dirname(deaths), 'kills-looked');
+
+/** Whether that was made, or made again, after `at`: a file no route has taken yet is news once. */
+export const killsLookedSince = (deaths: string, at: number): boolean =>
+    (statSync(killsLookedPath(deaths), { throwIfNoEntry: false })?.mtimeMs ?? 0) > at;
 
 export const dropDeaths = (path: string): void => rmSync(path, { force: true });
 

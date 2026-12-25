@@ -59,7 +59,7 @@ export interface GoOn {
     /** The waits for sold-out shelves, over the processes; none: no leg waits for one. */
     restocks?: RestockBook;
     /** Plays on the spot, doing nothing, for about so many ticks: only time played takes a player's mark off. */
-    rest?(ticks: number): Promise<void>;
+    rest?(ticks: number): Promise<boolean>;
 }
 
 /** What the route's run lends `playOn`. */
@@ -121,13 +121,15 @@ export async function playOn(run: GoOnRun): Promise<RouteResult> {
     const nextOrRest = async (): Promise<Leg | undefined> => {
         for (let leg = next(); ; leg = next()) {
             if (leg || !goOn.rest || run.killed() || run.stopsReached()) return leg;
-            const waitsFor = choice.undone().legs.find(l => run.deaths.resting(l.name) > 0);
+            const waitsFor = choice.undone().legs.find(l => choice.onlyResting(l));
             if (!waitsFor) return;
             const left = run.deaths.resting(waitsFor.name);
             run.warn(`nothing to play but ${waitsFor.name}, ${left} played ticks after a player's kill in it: waiting`);
-            await goOn.rest(left);
-            // a wait that takes nothing off is no wait
-            if (run.deaths.resting(waitsFor.name) >= left) return;
+            const rested = await goOn.rest(left);
+            const still = run.deaths.resting(waitsFor.name);
+            // cut short (an attack), or a wait that takes nothing off: no other one is begun. A mark run down all the
+            // same leaves a leg to play, not a route that is done
+            if (still > 0 && (!rested || still >= left)) return;
         }
     };
     for (let leg = await nextOrRest(); leg && inARow < FAILED_IN_A_ROW && !tooMany(); leg = await nextOrRest()) {

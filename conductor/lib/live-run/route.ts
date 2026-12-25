@@ -18,7 +18,7 @@ import {
     PLAYER_KILLS,
     takeReload,
 } from '../deaths';
-import { goesWild } from '../wild-leg';
+import { legGoesWild } from '../wild-leg';
 import { escapeSpell, RECOVERY_SPELLS } from '../epilogue/teleport-out';
 import type { BotEnv } from '../env';
 import { attackers } from '../interrupts';
@@ -38,7 +38,9 @@ import {
     routeFailuresPath,
     sharedCode,
 } from '../route-failures';
-import { wakeAtStart } from '../plan/wake';
+import { restBeside, wakeAtStart } from '../plan/wake';
+import { reservedFood } from '../food';
+import { needsLost } from '../route-needs';
 import { repeatRefusal, type RouteLegRow, type RouteResult, startRefusal } from '../route-result';
 import { type LegRun, runRoute } from '../route-run';
 import { routeReadsBank } from '../route-start';
@@ -187,7 +189,7 @@ export async function playRoute(job: RouteJob): Promise<void> {
                 goOn: {
                     ...(deaths && { deaths }),
                     restocks,
-                    rest: ticks => restOut(job, ticks),
+                    rest: ticks => restBeside(wakeHost(job, 'waiting out a kill'), ticks),
                     source: spec => r.plans.get(spec)?.source,
                     onPutOff: leg => print(`PUT-OFF ${JSON.stringify(leg)}`),
                     reload: specs => {
@@ -254,40 +256,36 @@ type Bank = ReadonlyMap<string, number> | null;
  * What wakes whoever conducts at a player's kill (the supervisor sends a WATCHDOG line on). Kills are counted over all
  * Wilderness legs; at PLAYER_KILLS it says what is held back and the one command that opens it again.
  */
-function killLine({ session, sdk, route: r }: RouteJob, death: Death): string {
+export function killLine({ session, sdk, route: r }: RouteJob, death: Death): string {
     const { bot } = session;
     const path = deathsPath(bot);
     const { tile, foe, leg } = death;
     const at = tile ? `(${tile.x},${tile.z},${tile.level})` : 'a place not seen';
     const kills = killsOnFile(path);
+    const s = readPinned(sdk);
+    const view = s && routeView(s, session.keptBank);
+    const short = r.def.legs.flatMap(l => {
+        const why = view && l.skip === undefined && needsLost(l, death.lost, { plan: p => r.plans.get(p)!.def }, view);
+        return why ? [`${l.name} (${why})`] : [];
+    });
     const head =
         `WATCHDOG ${bot} player-kill ${leg ?? 'between legs'}: at ${at}, killer's combat level ${foe ?? 'not seen'}, ` +
-        `kill ${kills} of ${PLAYER_KILLS} since looked at; the leg waits ${MARK_TICKS} played ticks`;
+        `kill ${kills} of ${PLAYER_KILLS} since looked at; the leg waits ${MARK_TICKS} played ticks` +
+        `; lost: ${death.lost.join(', ') || 'nothing'}` +
+        // `kills-looked` leaves these held: a reload forgets what was lost
+        (short.length ? `; held for want of it until a route-reload: ${short.join(', ')}` : '');
     if (kills < PLAYER_KILLS) return head;
-    const s = readPinned(sdk);
-    const view = s && routeView(s, null);
-    const wild = r.def.legs.filter(l => {
-        const loaded = view && r.plans.get(l);
-        return loaded && goesWild(loaded.def, view);
-    });
+    const wild = r.def.legs.filter(l => view && legGoesWild(l, spec => r.plans.get(spec)?.def, view));
     const named = wild.length ? ` (${wild.map(l => l.name).join(', ')})` : '';
     return `${head}. No Wilderness leg is played now${named}: ${openCommand(path)}`;
 }
-
-/** A wait in the game, for a player's mark to run down. */
-async function restOut(job: RouteJob, ticks: number): Promise<void> {
-    await wakeAtStart(wakeHost(job));
-    const host = wakeHost(job, 'waiting out a kill');
-    for (let left = ticks; left > 0 && !job.session.stopping(); left -= REST_STEP)
-        await host.play({ name: 'wait' }, { ticks: Math.min(left, REST_STEP) }, unwatched);
-}
-const REST_STEP = 100;
-const unwatched = () => {};
 
 /** What the cure of a bot that woke hurt plays through (lib/plan/wake.ts). */
 const wakeHost = ({ session, sdk }: RouteJob, journal = 'woke hurt') => ({
     state: () => readPinned(sdk),
     bank: session.keptBank,
+    // the route opens no plan here, so nothing else says what a quest still wants of the food (Tenzing's Trout)
+    reserve: (s: BotWorldState) => new Map([['Trout', reservedFood(routeView(s, session.keptBank), 'Trout')]]),
     stopping: session.stopping,
     play: async (task: { name: string }, params: unknown, observe: (s: BotWorldState) => void) => {
         await beginRun(session, sdk);

@@ -42,7 +42,7 @@ import {
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { BarredLegs, deathsWaitLine } from '../lib/barred';
-import { deathsPath, killsLookedPath, markLooked } from '../lib/deaths';
+import { deathsPath, killsLookedSince, markLooked } from '../lib/deaths';
 import { gatewayStatus, loadBotEnvOrFail, publicServer, REPO_ROOT, sleep } from '../lib/env';
 import {
     allowCommand,
@@ -253,8 +253,8 @@ function startRun(): Run {
 /** Whether a file under the folders a route loads was written after `at`. */
 const codeChanged = (at: number): boolean =>
     existsSync(reloadFile(bot!)) ||
-    // the Wilderness opened by hand: a route that waited for that is started again
-    existsSync(killsLookedPath(deathsPath(bot!))) ||
+    // the Wilderness opened by hand: a route that waited for that is started again. One no route has taken yet counts once
+    killsLookedSince(deathsPath(bot!), at) ||
     (flags.script
         ? statSync(flags.script).mtimeMs > at
         : ROUTE_CODE_DIRS.some(d =>

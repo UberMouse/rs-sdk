@@ -38,6 +38,10 @@ describe('who is taken up', () => {
             expect(woken(bot(o))).toBe(true);
     });
 
+    test('a restart with four kept kinds and the coins it fetched', () => {
+        expect(woken(bot({ pack: { Knife: 1, Logs: 1, Rope: 1, Pot: 1, Coins: 20 } }))).toBe(true);
+    });
+
     test.each([
         ['a new account', { maxHp: 10 }],
         ['a normal death', { hp: 99 }],
@@ -45,7 +49,7 @@ describe('who is taken up', () => {
         ['a quarter', { hp: 25 }],
         ['at Draynor', { x: 3092, z: 3243 }],
         ['at East Ardougne', { x: 2655, z: 3283 }],
-        ['loaded with more than a kill leaves', { pack: { Knife: 1, Logs: 1, Rope: 1, Coins: 5, Pot: 1 } }],
+        ['loaded with more than a kill leaves', { pack: { Knife: 1, Logs: 1, Rope: 1, Bucket: 1, Pot: 1 } }],
     ] as [string, At][])('not %s', (_why, o) => {
         expect(woken(bot(o))).toBe(false);
         expect(wakeStep(bot(o), bankOf({ Shark: 40 }), new Map(), wakeMemory())).toBeNull();
@@ -112,6 +116,9 @@ describe('the next step', () => {
         const logs = { ...s, inventory: s.inventory.slice(0, 28).map(i => ({ ...i, name: 'Logs' })) };
         while (logs.inventory.length < 28) logs.inventory.push({ ...logs.inventory[0]!, slot: logs.inventory.length });
         expect(wakeStep(logs, null, new Map(), wakeMemory())?.key).toBe('room');
+        logs.inventory[0] = { ...logs.inventory[0]!, name: 'Rune axe' };
+        const room = wakeStep(logs, null, new Map(), wakeMemory())!.params as { depositAllExcept: string[] };
+        expect(room.depositAllExcept).toEqual(['Coins', 'Rune axe']);
     });
 
     test('a Dark wizard can attack it: no walk but with the toll held, else a teleport or waiting', () => {

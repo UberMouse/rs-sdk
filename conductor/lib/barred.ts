@@ -24,7 +24,7 @@ const barredLine = (bot: string, { leg, why, deaths, othersGoOn }: BarredLeg): s
 export const deathsWaitLine = (bot: string, reason: string, stillIn: string | null): string =>
     `WATCHDOG ${bot} deaths-wait: nothing is played until somebody has looked, and the bot is ${stillIn === null ? 'logged out' : `NOT logged out (${stillIn})`}. ` +
     // held for player kills alone, the reason names the command: a reload would leave them counted
-    `${reason.includes('player kills:') ? '' : `${goOn(bot)}. `}${reason}`;
+    `${reason.includes('player kills:') && !reason.includes('(without ') ? '' : `${goOn(bot)}. `}${reason}`;
 
 /** Says each barred leg once, over restarts of the supervisor too, by what it keeps in `kept`. */
 export class BarredLegs {

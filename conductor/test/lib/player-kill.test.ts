@@ -1,17 +1,29 @@
 // A player's kill is counted apart from the deaths that bar a leg and end a route (lib/deaths.ts): the leg waits out the
 // mark it leaves, and after three no leg goes to the Wilderness until somebody has looked.
 import { afterAll, beforeEach, describe, expect, test } from 'bun:test';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { BotWorldState, CombatEvent } from '../../../sdk/types';
-import { PLAYER_KILL } from '../../lib/barred';
-import { type Death, deathBook, dropDeaths, killsLookedPath, killsOnFile, markLooked } from '../../lib/deaths';
+import { deathsWaitLine, PLAYER_KILL } from '../../lib/barred';
+import { killLine } from '../../lib/live-run/route';
+import { restBeside } from '../../lib/plan/wake';
+import type { TaskResult } from '../../lib/task';
+import {
+    type Death,
+    deathBook,
+    dropDeaths,
+    killsLookedPath,
+    killsLookedSince,
+    killsOnFile,
+    markLooked,
+} from '../../lib/deaths';
 import { definePlan, phase, type PlanResult } from '../../lib/plan';
 import { freshAlarm, look } from '../../lib/run-alarm';
 import { defineRoute, type Leg, type LegSpec } from '../../lib/route';
+import { loadRoute, loadRoutePlans } from '../../lib/run-cli';
 import { type LegRun, runRoute } from '../../lib/route-run';
-import { goesWild } from '../../lib/wild-leg';
+import { goesWild, legGoesWild } from '../../lib/wild-leg';
 import { routeView } from '../../lib/route-view';
 import agility99 from '../../plans/agility-99';
 import boneYard from '../../plans/bone-yard-prayer';
@@ -174,6 +186,46 @@ describe('a Wilderness leg is told by its plan', () => {
     });
 });
 
+describe('three kills on routes/ironman.ts', () => {
+    test('hold the legs with a Wilderness of their own, not those that only have the way out of it', async () => {
+        const { def } = await loadRoute('ironman');
+        const { plans, errors } = await loadRoutePlans(def);
+        expect(errors).toEqual([]);
+        const view = routeView(OUT.player({ at: RESPAWN }).build(), null);
+        const { book, killed, live } = follow();
+        for (let i = 0; i < 3; i++) {
+            killed('between');
+            live(1000);
+        }
+        expect(book.kills).toBe(3);
+        const held = def.legs.filter(
+            l =>
+                l.skip === undefined &&
+                book.heldByKills(
+                    l.name,
+                    legGoesWild(l, spec => plans.get(spec)?.def, view),
+                ),
+        );
+        expect(held.map(l => l.name)).toEqual([
+            'agility-99',
+            'merlins-crystal',
+            'lost-city',
+            'buy-dragon-dagger',
+            'dramen-staff',
+            'bone-yard-prayer',
+        ]);
+        const free = def.legs.find(l => l.name === 'knights-99')!;
+        expect(free.prep?.map(p => p.plan)).toContain('way-out');
+        expect(
+            book.heldByKills(
+                free.name,
+                legGoesWild(free, spec => plans.get(spec)?.def, view),
+            ),
+        ).toBeNull();
+    }, 120_000);
+});
+
+const waits = (reason: string) => deathsWaitLine('tester', reason, null);
 const wildPlan = (name: string) =>
     definePlan({
         name,
@@ -191,7 +243,7 @@ const WOOD = leg('wood', 'Woodcutting');
 const THIEF = leg('thief', 'Thieving');
 
 /** `kills` says how often a player gets each leg before it is done. */
-async function play(legs: Leg[], kills: Record<string, number>, wild = ['agility']) {
+async function play(legs: Leg[], kills: Record<string, number>, wild = ['agility'], cut = false) {
     const bot = follow();
     const ran: string[] = [];
     const rests: number[] = [];
@@ -229,7 +281,8 @@ async function play(legs: Leg[], kills: Record<string, number>, wild = ['agility
             deaths: bot.book,
             rest: async (ticks: number) => {
                 rests.push(ticks);
-                bot.live(ticks);
+                bot.live(cut ? 10 : ticks);
+                return !cut;
             },
         },
     } as never);
@@ -254,12 +307,121 @@ describe('a --go-on route', () => {
     });
 
     test('after three kills only what stays out is played, and the route ends naming the command', async () => {
-        const { result, ran, book } = await play([AGILITY, WOOD], { agility: 9 });
+        const { result, ran, rests, book } = await play([AGILITY, WOOD], { agility: 9 });
         expect(ran).toEqual(['agility', 'wood', 'agility', 'agility']);
+        // none for the third: the leg is held whatever the mark does
+        expect(rests).toHaveLength(2);
         expect(book).toMatchObject({ kills: 3, count: 0 });
         expect(result.stop).toMatchObject({ kind: 'put-off', code: 'deaths' });
         expect(result.stop.reason).toContain('kills-looked');
     });
+
+    test('a wait cut short is the last one', async () => {
+        const { result, ran, rests } = await play([AGILITY], { agility: 1 }, ['agility'], true);
+        expect(ran).toEqual(['agility']);
+        expect(rests).toHaveLength(1);
+        expect(result.stop).toMatchObject({ kind: 'put-off', code: 'deaths' });
+    });
+});
+
+describe('resting out a mark', () => {
+    const at = OUT.player({ at: RESPAWN, hp: 99, maxHp: 99 }).inv('Knife', 1, { id: 946 });
+    async function rest(ends: (task: string, n: number) => { status?: string; attacked?: boolean }) {
+        const played: [string, unknown][] = [];
+        let state = at.build();
+        const done = await restBeside(
+            {
+                state: () => state,
+                bank: new Map(),
+                stopping: () => false,
+                play: async (task, params) => {
+                    played.push([task.name, params]);
+                    const how = ends(task.name, played.length);
+                    state = at.build();
+                    if (how.attacked)
+                        state = at.player({ inCombat: true }).npcBeside('Goblin', { attacking: true }).build();
+                    return { status: how.status ?? 'done', reason: '' } as TaskResult;
+                },
+            },
+            250,
+        );
+        return { done, played };
+    }
+
+    test('beside a bank, keeping all it carries', async () => {
+        const { done, played } = await rest(() => ({}));
+        expect(done).toBe(true);
+        expect(played).toEqual([
+            ['bank', { toRead: true, depositAllExcept: ['Logs', 'Knife'] }],
+            ['wait', { ticks: 100 }],
+            ['wait', { ticks: 100 }],
+            ['wait', { ticks: 50 }],
+        ]);
+    });
+
+    test.each([
+        ['the walk fails', 1, { status: 'failed' }],
+        ['a wait fails', 2, { status: 'failed' }],
+        ['a wait ends in a fight', 2, { attacked: true }],
+    ])('%s: no other wait is begun', async (_, last, how) => {
+        const { done, played } = await rest((__, n) => (n === last ? how : {}));
+        expect(done).toBe(false);
+        expect(played).toHaveLength(last);
+    });
+});
+
+test('the file that opens the Wilderness is news only to what started before it', () => {
+    expect(killsLookedSince(path, 0)).toBe(false);
+    writeFileSync(killsLookedPath(path), '');
+    utimesSync(killsLookedPath(path), 1000, 1000);
+    expect([killsLookedSince(path, 999_000), killsLookedSince(path, 1_001_000)]).toEqual([true, false]);
+});
+
+test('a prep that goes in holds its leg', () => {
+    const view = routeView(OUT.player({ at: RESPAWN }).build(), null);
+    const prepped = {
+        name: 'x',
+        plan: 'calm',
+        prep: [{ name: 'p', plan: 'wild', until: () => true }],
+        until: () => true,
+    };
+    expect(legGoesWild(prepped, spec => (spec.name === 'p' ? wildPlan : calm)(spec.name), view)).toBe(true);
+});
+
+test('a wait for lost things names the reload, though kills are named too', () => {
+    expect(waits('held back by deaths: agility (3 player kills: no Wilderness leg)')).not.toContain('route-reload');
+    expect(waits('held back by deaths: a (player kills: 3), mine (without Rune pickaxe)')).toContain('route-reload');
+});
+
+test('the line of a kill names what it cost and the legs held for want of it', () => {
+    const mine = leg('mine', 'Mining');
+    const plan = definePlan({
+        name: 'mine',
+        needs: [{ item: 'Rune pickaxe' }, { item: 'Vial' }],
+        phases: calm('mine').phases,
+    });
+    const state = OUT.skill('Mining', 1).player({ at: RESPAWN }).build();
+    const line = killLine(
+        {
+            session: { bot: 'no-such-bot-onehp', keptBank: new Map([['Rope', 1]]) },
+            sdk: {
+                getState: () => state,
+                onStateUpdate: () => () => {},
+                getConnectionState: () => 'connected',
+                onConnectionStateChange: () => () => {},
+            },
+            route: {
+                def: { legs: [mine, WOOD] },
+                plans: new Map([
+                    [mine, { def: plan }],
+                    [WOOD, { def: calm('wood') }],
+                ]),
+            },
+        } as never,
+        { kill: true, leg: 'wood', lost: ['Rune pickaxe', 'Vial'], tile: null } as never,
+    );
+    expect(line).toContain('lost: Rune pickaxe, Vial');
+    expect(line).toContain('until a route-reload: mine (without Rune pickaxe, Vial)');
 });
 
 test('alarm.json has the last kills', () => {
