@@ -694,6 +694,46 @@ describe('the clicks a fight leaves behind', () => {
     });
 });
 
+test('the protection of a wait whose fight is taken goes off with one click, though the run prays the same one itself', async () => {
+    const TROLL = 'Mountain Troll';
+    for (const quiet of [3, 4, 5, 6]) {
+        const sent: Sent[] = [];
+        // From `quiet` on the troll is still the bot's target and faces it no more.
+        const turned: Also = (s, i) =>
+            i < quiet
+                ? s
+                : world(s)
+                      .npc(TROLL, x + 1, z, { index: 7, options: ['Attack'], combatLevel: 28 })
+                      .fighting(7)
+                      .build();
+        const { result } = await simulate(combat, {
+            params: params([MELEE], false, TROLL),
+            timeline: fight({ foe: TROLL, quiet, hot: true, also: turned }),
+            react: server(sent),
+            externalStop: () => 'over',
+            handsOver: (_, waited) => waited >= quiet,
+            prayersGoOn: true,
+        });
+        expect(result.reason).toContain('fight handed over after');
+        const clicks = sent.map(c => c.what).filter(w => w.startsWith(MELEE) && !w.includes('flick'));
+        expect(clicks, `quiet from ${quiet}`).toEqual([`${MELEE} on`, `${MELEE} off`]);
+    }
+});
+
+test("a run that ends as the last one's off is landing sends no second", async () => {
+    const sent: Sent[] = [];
+    await simulate(combat, {
+        params: params([STRENGTH], false),
+        timeline: fight({ on: [STRENGTH] }),
+        react: server(sent),
+        owedPrayers: [{ name: STRENGTH, at: 0, offs: 1 }],
+        externalStop: () => 'over',
+        handsOver: () => true,
+        prayersGoOn: true,
+    });
+    expect(sent.filter(c => c.what.startsWith(STRENGTH))).toEqual([]);
+});
+
 test('against one that no protection stops, a protection goes off at once', async () => {
     const r = await play([first([MELEE], true, 'Aberrant specter'), next(stand(15))], { foe: 'Aberrant specter' });
     expect(r.clicks(MELEE)).toEqual([ENDS]);
