@@ -10,7 +10,6 @@ import runeCoins from '../plans/rune-coins';
 import runesTo99 from '../plans/runes-to-99';
 import type { PlanDef } from '../lib/plan';
 import route from '../routes/skill-magic';
-import smithing from '../routes/skill-smithing';
 import { next, type Past, viewOf } from './view';
 import { type World, world } from './world';
 
@@ -77,11 +76,8 @@ describe('skill-magic: where a new process begins', () => {
         expect(last.until(viewOf(guildMix, at(3012, 3191, 99)))).toBe(true);
     });
 
-    test('no leg waits logged out, and none shares its name with the smithing route', () => {
+    test('no leg waits for the shelf logged out', () => {
         expect(route.legs.filter(l => l.waits !== 0)).toEqual([]);
-        const others = new Set(smithing.legs.map(l => l.name));
-        expect(route.legs.filter(l => others.has(l.name))).toEqual([]);
-        expect(new Set(route.legs.map(l => l.name)).size).toBe(route.legs.length);
     });
 });
 

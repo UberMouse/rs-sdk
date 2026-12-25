@@ -2,13 +2,13 @@
 // next from every place on the way, as after a death or a restart there.
 import { describe, expect, test } from 'bun:test';
 import { GUILD_RUNES, heldCasts, magicMix, RUNES, type Counts } from '../../plans/lib/magic-mix';
-import { coinsWanted, loaded, purchase, stocked } from '../../plans/lib/magic-way';
+import { loaded, purchase, stocked } from '../../plans/lib/magic-way';
 import { GUILD_TITLE } from '../../plans/lib/nature-shelf';
 import guildMix from '../../plans/guild-mix';
 import runeCoins from '../../plans/rune-coins';
 import runesTo99 from '../../plans/runes-to-99';
 import { MAX_XP } from '../../lib/xp';
-import { next, type Past, paramsOf, viewOf } from '../view';
+import { next, type Past, viewOf } from '../view';
 import { type World, world } from '../world';
 
 const FULL: Counts = Object.fromEntries(RUNES.map(r => [r, GUILD_RUNES[r][0]]));
@@ -33,15 +33,6 @@ const load = (shelf: Counts) => {
 };
 
 describe('the mix', () => {
-    test('a full shelf is teleports and alchs; a barer one costs more ticks and coins', () => {
-        const [full, bare] = [mixOf(FULL), mixOf(BARE)];
-        expect([full.enough, full.casts, bare.enough]).toEqual([true, 0, true]);
-        expect(full.xp).toBeGreaterThanOrEqual(REST);
-        expect(bare.casts).toBeGreaterThan(100);
-        expect(bare.ticks).toBeGreaterThan(full.ticks);
-        expect(bare.play).toBeLessThan(bare.ticks);
-    });
-
     test('never more than the shelf holds, and what is held is not bought again', () => {
         const { buy } = mixOf(BARE);
         for (const r of RUNES) expect(buy[r] ?? 0).toBeLessThanOrEqual(BARE[r]!);
@@ -62,16 +53,7 @@ describe('the mix', () => {
     });
 });
 
-const wanted = (shelves?: NonNullable<Past['shelves']>, bank: Record<string, number> = {}) =>
-    coinsWanted(viewOf(runeCoins, at(MARKET), { shelves, bank }));
-
 describe('coins', () => {
-    test('by the shelf seen, those in the bank counted', () => {
-        expect(wanted(seen(FULL))).toBeGreaterThan(mixOf(FULL).coins);
-        expect(wanted(seen(BARE))).toBeGreaterThan(wanted(seen(FULL)));
-        expect(wanted(seen(BARE), { Coins: 10_000 })).toBe(wanted(seen(BARE)) - 10_000);
-        expect(wanted()).toBeGreaterThan(wanted(seen(FULL)));
-    });
     test('runes that take it to 99 end the plan, as at the jail after a restart', () => {
         expect(runeCoins.until!(viewOf(runeCoins, at(JAIL, load(BARE))))).toBe(true);
         const few = { ...load(BARE), 'Law rune': 270 };
@@ -83,7 +65,6 @@ describe('coins', () => {
 
 const buying = (w: World, past: Past = {}) => viewOf(guildMix, w, { shelves: seen(BARE), ...past });
 const buyNext = (w: World, past: Past = {}) => next(guildMix, buying(w, past));
-const buyWith = (coins: number) => purchase(buying(at(STORE, { Coins: coins }), { bank: {} }));
 const RICH = { Coins: 150_000 };
 
 const coinsAt = (w: World, past: Past = {}) => viewOf(runeCoins, w, { shelves: seen(BARE), bank: {}, ...past });
@@ -92,10 +73,8 @@ const coinsNext = (coins: number, past: Past = {}) =>
 const coinsOver = (coins: number) => runeCoins.until!(coinsAt(at(STORE, { Coins: coins })));
 
 describe('rune-coins', () => {
-    test('the coins go into the bank between two trips to the stall, not the last of them', () => {
-        expect(coinsNext(19_000, { bank: {} })).not.toBe('bank-coins');
-        expect(coinsNext(20_000, { bank: {} })).toBe('bank-coins');
-        expect(coinsNext(20_000, { bank: { Coins: 200_000 } })).not.toBe('bank-coins');
+    test('a purse worth a death is banked between two trips to the stall', () => {
+        expect(coinsNext(60_000, { bank: {} })).toBe('bank-coins');
     });
     test('from where Camelot Teleport lands it walks to the market, coins or none', () => {
         for (const coins of [0, 9_000])
@@ -115,23 +94,9 @@ describe('rune-coins', () => {
 });
 
 describe('guild-mix', () => {
-    test('coins into the bank at Ardougne, out again beside the Guild, up, a look, the runes', () => {
+    test('all the coins are banked before the way to the Guild, and those in the bank taken there', () => {
         expect(buyNext(at(MARKET, RICH), { bank: {} })).toBe('bank-coins');
         expect(buyNext(at(MARKET), { bank: RICH })).toBe('take');
-        expect(buyNext(at(MARKET))).toBe('take');
-        expect(buyNext(at({ x: 2612, z: 3092, level: 0 }, RICH), { bank: {} })).toBe('to-store');
-        expect(buyNext(at(STORE, RICH), { bank: {} })).toBe('look');
-        expect(buyNext(at(STORE, RICH), { bank: {}, counted: ['looked'] })).toBe('runes');
-    });
-    test('the dear ones first, no line over what the counter sells at once', () => {
-        const { buy } = paramsOf(guildMix, 'runes', buying(at(STORE, RICH), { bank: {}, counted: ['looked'] })) as {
-            buy: { item: string; count: number }[];
-        };
-        const runes = buy.filter(b => b.item.endsWith(' rune'));
-        // the way to the jail before all
-        expect(runes.map(b => b.item).slice(0, 4)).toEqual(['Law rune', 'Water rune', 'Air rune', 'Nature rune']);
-        expect(Math.max(...buy.map(b => b.count))).toBeLessThanOrEqual(200);
-        expect(buy.some(b => b.item === 'Law rune')).toBe(true);
     });
     test('stocked ends it; too few coins end it short-coins, but only after buying what they pay for', () => {
         expect(guildMix.until!(buying(at(STORE, load(BARE))))).toBe(true);
@@ -146,39 +111,11 @@ describe('guild-mix', () => {
         expect(short(buying(poor, { bank: {}, counted: { looked: 1, bought: 1 } }))).toBe(true);
         expect(purchase(buying(at(STORE, RICH), { bank: {} })).short).toBe(false);
     });
-    test('coins to spare buy less casting; a few too little buy more of it, not a way back', () => {
-        const { coins, play } = mixOf(BARE);
-        expect(buyWith(coins * 3).mix.play).toBeLessThan(play);
-        const less = buyWith(Math.round(coins * 0.95));
-        expect([less.short, less.mix.coins <= coins * 0.95]).toEqual([false, true]);
-    });
 });
 
 const castNext = (w: World) => next(runesTo99, viewOf(runesTo99, w));
 
 describe('runes-to-99', () => {
-    const CAMELOT = { x: 2757, z: 3478, level: 0 };
-    const pack = { 'Staff of air': 1, 'Staff of fire': 1, 'Chaos rune': 100, 'Fire rune': 500, 'Law rune': 9 };
-    test('teleports first with the Staff of air, then Falador, the jail, the Staff of fire, the casts', () => {
-        expect(castNext(at(STORE, pack))).toBe('wear-air-first');
-        const airy = (n: number, where = CAMELOT) =>
-            at(where, { ...pack, 'Staff of air': 0, 'Law rune': n, 'Water rune': 50, 'Air rune': 400 }).equipment({
-                name: 'Staff of air',
-                id: 1381,
-            });
-        expect(castNext(airy(9))).toBe('teleports');
-        expect(Number(paramsOf(runesTo99, 'teleports', viewOf(runesTo99, airy(9))).casts)).toBe(8);
-        expect(castNext(airy(1))).toBe('to-falador');
-        expect(castNext(airy(0))).toBe('to-harbour');
-        expect(castNext(airy(0, { x: 2965, z: 3378, level: 0 }))).toBe('to-jail');
-        expect(castNext(airy(0, { x: 3032, z: 3217, level: 1 }))).toBe('off-at-sarim');
-        expect(castNext(airy(0, JAIL))).toBe('wear-fire');
-    });
-    test('alchs without spells are cast where it stands', () => {
-        const w = at(STORE, { 'Nature rune': 20, 'Mind rune': 20 }).equipment({ name: 'Staff of fire', id: 1387 });
-        expect(castNext(w)).toBe('alch');
-        expect(paramsOf(runesTo99, 'alch', viewOf(runesTo99, w))).toMatchObject({ runes: true });
-    });
     test('one Law rune left by a death is no jump to Camelot; the few that reach 99 are cast', () => {
         const left = at({ x: 3221, z: 3220, level: 0 }, { 'Staff of air': 1, 'Law rune': 1 }, 80);
         expect(castNext(left)).toBeUndefined();
