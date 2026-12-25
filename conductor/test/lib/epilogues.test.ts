@@ -117,23 +117,38 @@ describe('the state a bot to be left is judged on', () => {
     test('a silent client: no longer than it may be silent, and a moment for one held up here', async () => {
         const waits: number[] = [];
         for (const age of [0, 10 * EPILOGUE_SILENT_MS]) {
+            let waited = 0;
             const run = runEnd();
             run.publish(calm(11), age);
             await past();
-            // The wait's own timer runs out at once.
+            // The wait's own timers run out at once.
             const real = setTimeout;
             const timer = spyOn(globalThis, 'setTimeout').mockImplementation(((f: () => void, ms = 0) => {
-                if (ms <= EPILOGUE_SILENT_MS) waits.push(ms);
+                if (ms <= EPILOGUE_SILENT_MS) waited += ms;
                 return real(f, ms <= EPILOGUE_SILENT_MS ? 0 : ms);
             }) as typeof setTimeout);
             const flow = run.epilogues.after(RESULT, () => {});
+            const { epilogue } = await flow;
             timer.mockRestore();
-            expect((await flow).epilogue).toBeUndefined();
+            expect(epilogue).toBeUndefined();
+            waits.push(waited);
         }
         const [short, long] = waits;
         expect(short).toBeGreaterThan(EPILOGUE_SILENT_MS - 500);
-        expect(long).toBeLessThanOrEqual(FRESH_STATE_MS);
-        expect(waits).toHaveLength(2);
+        expect(long).toBe(FRESH_STATE_MS);
+    });
+
+    test('a hold of the process as long as the wait: the hit that waits behind it is met', async () => {
+        const run = runEnd();
+        run.publish(calm(11), 10 * EPILOGUE_SILENT_MS);
+        await past();
+        const flow = run.epilogues.after(RESULT, () => {}, { signalPath: true });
+        await past();
+        // Due after the wait's own timer, as what a socket holds is read after the timers that ran out.
+        setTimeout(() => run.publish(struck(12)), FRESH_STATE_MS + 50);
+        Bun.sleepSync(FRESH_STATE_MS + 100);
+        await past();
+        expect(await cut(run, flow)).toMatchObject({ hpBefore: 40 });
     });
 });
 

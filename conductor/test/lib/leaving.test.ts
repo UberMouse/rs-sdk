@@ -156,6 +156,18 @@ describe('a silent client ends the epilogue', () => {
         w.stop();
     });
 
+    test('not for a hold of this process, but when it is still silent after it', async () => {
+        let age = 0;
+        const w = watch(() => age);
+        age = EPILOGUE_SILENT_MS + 1;
+        Bun.sleepSync(1_100);
+        await Bun.sleep(5);
+        expect(w.closed).toEqual([]);
+        await Bun.sleep(600);
+        expect(w.closed).toHaveLength(1);
+        w.stop();
+    });
+
     test('not while the bot logs out, which publishes nothing by design', () => {
         const w = watch(() => EPILOGUE_SILENT_MS * 2, true);
         expect(w.closed).toEqual([]);
