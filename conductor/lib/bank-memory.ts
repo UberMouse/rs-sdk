@@ -3,6 +3,7 @@
 // (lib/engine.ts, TaskContext.bank), so a walk plans its bank detours on what the run has seen since.
 import type { BotWorldState } from '../../sdk/types';
 import type { BankNote } from '../actions/context';
+import { watched } from '../core/drivers/watched';
 import type { Driver } from '../core/interpret';
 import { bankName } from './items';
 
@@ -55,19 +56,14 @@ export function bankMemory(record: ReadonlyMap<string, number> | null = null): B
     return { observe, counts: () => counts, note };
 }
 
-/** `d` with every state it hands out observed by `memory`. */
-export const watchBank = (d: Driver, memory: BankMemory): Driver => ({
-    state: () => memory.observe(d.state()),
-    nextTick: () => d.nextTick().then(memory.observe),
-    midTick: () => d.midTick(),
-    send: action => d.send(action),
-    scan: radius => d.scan(radius),
-    log: (msg, data) => d.log(msg, data),
-    screenshot: label => d.screenshot(label),
+/** `d` with every state it hands out observed by `memory`, and shown to `see` after it. */
+export const watchBank = (d: Driver, memory: BankMemory, see?: (s: BotWorldState) => void): Driver => ({
+    ...watched(d, s => {
+        memory.observe(s);
+        see?.(s);
+    }),
     noteBank: note => {
         memory.note(note);
         d.noteBank(note);
     },
-    robbed: owner => d.robbed(owner),
-    now: () => d.now(),
 });

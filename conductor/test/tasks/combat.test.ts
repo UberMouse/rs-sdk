@@ -1392,6 +1392,42 @@ describe('combat: what is a kill', () => {
     test('one whose last ticks nobody saw', async () => {
         expect(await killsWith(() => 21, [8, 9])).toEqual(['done', 1]);
     });
+
+    /** What the bot is doing as the chicken goes: the run's params, the bot on each tick, and what its acts bring. */
+    type Wait = { params?: object; on?: (w: World, i: number) => World; react?: TimelineOptions['react'] };
+    const waits: Record<string, () => Wait> = {
+        'an attack is not answered': () => ({ react: () => undefined }),
+        'it waits after a refused attack': () => ({ react: unreachable }),
+        'a cast and the delay after it run': () => ({
+            params: MAGIC_PARAMS,
+            on: (w: World, i: number) =>
+                w
+                    .inv('Air rune', 90)
+                    .inv('Mind rune', 90)
+                    .skill('Magic', 1, 5 * Math.floor(i / 5)),
+        }),
+        'it eats': () => ({
+            params: { food: ['Shrimps'] },
+            on: (w, i) => w.inv('Shrimps', 5).player({ hp: i < 4 ? 10 : 3, maxHp: 10 }),
+        }),
+    };
+    for (const [when, how] of Object.entries(waits))
+        test(`gone while ${when}: a kill only when it was seen dead, whichever tick that is`, async () => {
+            const { params, on = w => w, react } = how();
+            const kills = async (gone: number, hp: number) => {
+                const timeline = base.series(60, (w, i) => {
+                    const bot = on(i >= 2 && i < 4 ? w.fighting(CHICKEN) : w, i);
+                    const last = { hp: i === gone - 1 ? hp : 3, maxHp: 3 };
+                    return i < gone ? chickenAt(bot, COOP.x + 1, COOP.z, last) : bot;
+                });
+                const r = await simulate(combat, { params: { ...PARAMS, ...params, kills: 1 }, timeline, react });
+                return r.result.diagnostics?.kills;
+            };
+            for (let gone = 6; gone < 13; gone++) {
+                expect(await kills(gone, 3), `alive, gone at ${gone}`).toBe(0);
+                expect(await kills(gone, 0), `dead, gone at ${gone}`).toBe(1);
+            }
+        });
 });
 
 describe('combat: the fight clock', () => {

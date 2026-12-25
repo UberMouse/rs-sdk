@@ -734,8 +734,8 @@ export interface FightTarget {
     name: string;
     /** The last tick it was in view with HP left. */
     aliveAt?: number;
-    /** It went from view alive. */
-    left?: true;
+    /** It went from view alive, and has not come back. */
+    left?: boolean;
 }
 
 export type CombatParams = z.infer<typeof Params>;

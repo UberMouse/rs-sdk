@@ -80,7 +80,6 @@ import {
  * a fight that broke off is no kill. A guard can cut a wait short, so any step may be the first to see the end.
  */
 export function settleKill(ctx: Ctx, state: BotWorldState = ctx.state(), atEnd = false) {
-    noteAlive(ctx, state);
     const e = ctx.memory.fightTarget;
     if (!e || (!atEnd && fighting(state)) || !targetEnded(state, e)) return;
     if (isKill(ctx, state, e)) ctx.memory.kills++;
@@ -106,6 +105,8 @@ export function setFightTarget(ctx: Ctx, state: BotWorldState, next: { index: nu
         ctx.memory.fightStartedAtTick = state.tick;
     }
     ctx.memory.fightTarget = { index: next.index, name: next.name };
+    // The state now there was shown before there was a target to note it for.
+    noteAlive(ctx.memory, ctx.state());
 }
 
 /** Remembers the NPC the bot is fighting, for `settleKill`. */
@@ -258,10 +259,9 @@ export function* walkAndAttack(
     return sent;
 }
 
-/** `observed`, with the bot's last swing, the last kill's credit and the fight target brought up to date too. */
+/** `observed`, with the bot's last swing and the last kill's credit brought up to date too. */
 function looked(ctx: Ctx, s: BotWorldState): BotWorldState {
     noteSwing(ctx, observed(ctx, s));
-    noteAlive(ctx, s);
     return s;
 }
 

@@ -19,6 +19,7 @@ import { FLICK_PRAYERS } from '../../lib/prayer-flick';
 import {
     type CombatParams,
     type Ctx,
+    type CombatMemory,
     type FightTarget,
     FINISH_COOLDOWN_TICKS,
     finisherFor,
@@ -114,21 +115,21 @@ export const targetEnded = (state: BotWorldState, e: { index: number; name: stri
  * view, stayed behind a teleport, or left by itself (Nezikchened, 500 ticks into his fight). With no look at that tick it counts as
  * dead. One that an item finishes goes with HP left.
  */
-function leftAlive({ memory }: Ctx, s: BotWorldState, e: FightTarget): boolean {
+function leftAlive(memory: CombatMemory, s: BotWorldState, e: FightTarget): boolean {
     if (s.nearbyNpcs.some(n => sameNpc(n, e)) || memory.finishedUse?.index === e.index) return false;
     return !!e.left || (e.aliveAt !== undefined && s.tick - e.aliveAt === 1);
 }
 
 /** The fight target `e` has ended as a kill of `target`; an attacker of another kind that the bot fought back is none. */
 export const isKill = (ctx: Ctx, s: BotWorldState, e: FightTarget): boolean =>
-    targetEnded(s, e) && isWanted(e.name, ctx.params) && !leftAlive(ctx, s, e);
+    targetEnded(s, e) && isWanted(e.name, ctx.params) && !leftAlive(ctx.memory, s, e);
 
-/** Keeps what `s` shows of the fight target's life, for `isKill`. */
-export function noteAlive(ctx: Ctx, s: BotWorldState) {
-    const e = ctx.memory.fightTarget;
+/** Keeps what `s` shows of the fight target's life, for `isKill`: shown every state of the run (TaskDef.sees). */
+export function noteAlive(memory: CombatMemory, s: BotWorldState) {
+    const e = memory.fightTarget;
     if (!e) return;
-    if (leftAlive(ctx, s, e)) e.left = true;
-    else if ((s.nearbyNpcs.find(n => sameNpc(n, e))?.hp ?? 0) > 0) e.aliveAt = s.tick;
+    e.left = leftAlive(memory, s, e);
+    if ((s.nearbyNpcs.find(n => sameNpc(n, e))?.hp ?? 0) > 0) e.aliveAt = s.tick;
 }
 
 /** A living matching NPC of a level the task wants, attackable, whether or not it is free or there is a route to it. */

@@ -4,6 +4,7 @@ import type { WalkSpells } from '../../actions/context';
 import { HeldQueue, type HeldRecipe } from '../../actions/held-queue';
 import type { Pathfinder } from '../../actions/paths';
 import { prayerIndex } from '../../actions/prayer';
+import { watched } from '../../core/drivers/watched';
 import type { Driver } from '../../core/interpret';
 import type { BotWorldState } from '../../../sdk/types';
 import { type BankMemory, bankMemory, watchBank } from '../bank-memory';
@@ -194,7 +195,13 @@ export class TaskRun {
         // The bank from the plan's record on, as last seen open: what the run's own banking shows replaces it, so a
         // later walk does not detour for an item the run has withdrawn or found missing.
         const bankSeen = opts.bank && bankMemory(new Map(Object.entries(opts.bank)));
-        const driver = bankSeen ? watchBank(opts.driver, bankSeen) : opts.driver;
+        const memory = def.memory?.() ?? {};
+        const sees = def.sees && ((s: BotWorldState) => def.sees!(memory, s));
+        const driver = bankSeen
+            ? watchBank(opts.driver, bankSeen, sees)
+            : sees
+              ? watched(opts.driver, sees)
+              : opts.driver;
         this.driver = driver;
         this.now = opts.now ?? (() => driver.now());
         this.startedAt = this.now();
@@ -249,7 +256,7 @@ export class TaskRun {
         );
         this.stepTimeoutMs = def.stepTimeoutMs ?? DEFAULT_STEP_TIMEOUT_MS;
         this.stepBudgetTicks = stepBudgetTicks(this.stepTimeoutMs);
-        this.ctx = this.newContext(bankSeen);
+        this.ctx = this.newContext(memory, bankSeen);
         this.view = this.newView();
     }
 
@@ -313,7 +320,7 @@ export class TaskRun {
         return known;
     };
 
-    private newContext(bankSeen: BankMemory | undefined): TaskContext<unknown, object> {
+    private newContext(memory: object, bankSeen: BankMemory | undefined): TaskContext<unknown, object> {
         const { def, opts, driver, parsed, owed } = this;
         return {
             botName: opts.botName,
@@ -330,7 +337,7 @@ export class TaskRun {
             startTick: this.initial.tick,
             tally: name => this.ran.add(name),
             task: { name: def.name, ...(def.silent && { silent: def.silent }), stuckAfterMs: this.stuckAfterMs },
-            memory: def.memory?.() ?? {},
+            memory,
             previousPos: null,
             counter: name => mapCounter(this.counters, name),
             streak: name => {
