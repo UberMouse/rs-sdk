@@ -127,8 +127,12 @@ export default questSteps(ID, {
         talk('amik-start', amik, not(begun(ID)), { ch: ['seek a quest', 'laugh in the face'], retry: 5 }),
         stage(
             [begun(ID), not(spoiled), outside],
-            buy('buy-body', 'Wayne', { x: 2972, z: 3312 }, [{ item: BODY, count: 1 }], not(hasBody), { retry: 3 }),
-            buy('buy-helm', 'Peksa', { x: 3076, z: 3429 }, [{ item: HELM, count: 1 }], not(hasHelm), { retry: 3 }),
+            buy('buy-body', 'Wayne', { x: 2972, z: 3312, level: 0 }, [{ item: BODY, count: 1 }], not(hasBody), {
+                retry: 3,
+            }),
+            buy('buy-helm', 'Peksa', { x: 3076, z: 3429, level: 0 }, [{ item: HELM, count: 1 }], not(hasHelm), {
+                retry: 3,
+            }),
             // A plain one: those of Draynor Manor have another name in the scripts and are refused. One to spare, as it is food too.
             task(
                 'cabbages',

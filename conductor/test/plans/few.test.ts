@@ -35,7 +35,9 @@ test('food is told short in the Hitpoints it heals, pack and bank together, once
     ]);
     expect(askedOf({ Lobster: 7 }, {})).toEqual([]);
     expect(askedOf({}, null)).toEqual([]);
-    expect([null, {}, { Trout: 1 }].map(b => moreFood(withBank({}, b)))).toEqual([true, false, true]);
+    expect(([null, {}, { Trout: 1 }] as (Record<string, number> | null)[]).map(b => moreFood(withBank({}, b)))).toEqual(
+        [true, false, true],
+    );
 });
 const prayedAt = (level: number, prayerPoints: number) => {
     const state = world().levels({ Prayer: level }, 70).build();

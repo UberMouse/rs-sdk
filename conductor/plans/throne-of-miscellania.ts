@@ -437,7 +437,7 @@ export default questSteps(ID, {
         task('north', teleport, { spell: CAMELOT }, [not(island), not(coast), canCamelot, not(just('north'))], {
             skip: 3,
         }),
-        talk('sail', who('Sailor', [2629, 3693, 3]), not(island), {
+        talk('sail', who('Sailor', [2629, 3693, 3, 0]), not(island), {
             ch: ["Let's go"],
             until: island,
             p: { travels: true },
@@ -446,7 +446,7 @@ export default questSteps(ID, {
 
         // ---- on the way to the castle, once: she takes them in the first round ----
         ...twice('flowers-buy', (name, when) =>
-            talk(name, who('Flower Girl', [2514, 3866, 4]), [wantsFlowers, when], {
+            talk(name, who('Flower Girl', [2514, 3866, 4, 0]), [wantsFlowers, when], {
                 ch: ['Yes, please'],
                 until: inv(FLOWERS).some,
                 retry: 5,
@@ -473,7 +473,7 @@ export default questSteps(ID, {
         talk('queen-treaty', QUEEN, [at(6), GOOD], { until: inv(TREATY).some, retry: 5 }),
         talk('queen-lost', QUEEN, [at(7), not(TREATY), not(just('queen-lost'))], { until: inv(TREATY).some, retry: 5 }),
         talk('king-treaty', KING, [at(7), TREATY], { until: over(from(8)), retry: 5 }),
-        talk('nib', who('Derrik', [2551, 3897, 4]), [at(8), wantsNib], {
+        talk('nib', who('Derrik', [2551, 3897, 4, 0]), [at(8), wantsNib], {
             ch: ['slightly strange request'],
             until: inv(NIB).some,
             retry: 5,
@@ -482,8 +482,11 @@ export default questSteps(ID, {
 
         // ---- the people, on the way back to the King ----
         stage(
-            any(all(at(8), PEN, did('king').some, did('weed').none), all(at(9), just('ask'), not(supported))),
-            talk('sickle', who('Gardener Gunnhild', [2526, 3852, 3]), [not(worn(SICKLE)), stack(SICKLE).none], {
+            any(
+                all(at(8), PEN, did('king').some, did('weed').none),
+                all(at(9), any(just('ask'), just('sickle')), not(supported)),
+            ),
+            talk('sickle', who('Gardener Gunnhild', [2526, 3852, 3, 0]), [not(worn(SICKLE)), stack(SICKLE).none], {
                 ch: ['What do you have', "I'd like an iron sickle"],
                 until: stack(SICKLE).some,
                 retry: 5,
@@ -494,7 +497,13 @@ export default questSteps(ID, {
             skip: 2,
         }),
         // From the 25% the King's talk gave to the 75% he asks; only a run that saw that talk knows it.
-        task('weed', weed, { count: 64, area: GARDEN }, [at(8), PEN, did('king').some, did('weed').none], { retry: 3 }),
+        task(
+            'weed',
+            weed,
+            { count: 64, area: GARDEN },
+            [at(8), worn(SICKLE), PEN, did('king').some, did('weed').none],
+            { retry: 3 },
+        ),
         talk('king-pen', KING, [at(8), PEN], { until: over(from(9)), retry: 5 }),
         // Ghrim says how many are for him.
         talk(
@@ -506,7 +515,7 @@ export default questSteps(ID, {
                 retry: 5,
             },
         ),
-        task('weed-on', weed, { count: 16, area: GARDEN }, [at(9), not(supported)], { retry: 3 }),
+        task('weed-on', weed, { count: 16, area: GARDEN }, [at(9), worn(SICKLE), not(supported)], { retry: 3 }),
         talk('king-end', KING, [at(9), wed, supported], { retry: 5 }),
     ],
 });

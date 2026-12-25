@@ -42,8 +42,8 @@ const ID = 'sheepherder';
 const SUIT = ['Plague jacket', 'Plague trousers'];
 const PROD = 'Prod';
 const FEED = 'Feed';
-const halgrive = who('Councillor Halgrive', [2617, 3299, 3]);
-const orbon = who('Doctor Orbon', [2614, 3306, 3]);
+const halgrive = who('Councillor Halgrive', [2617, 3299, 3, 0]);
+const orbon = who('Doctor Orbon', [2614, 3306, 3, 0]);
 
 type Tile = { x: number; z: number };
 interface Sheep {
@@ -216,7 +216,7 @@ export default questSteps(ID, {
         ),
         stage(
             [begun(ID), not(allBurned), wearsAll, FEED],
-            op('gate-in', 'Gate', 'Open', [2592, 3362, 1], [not(penned), any(not(hasProd), wanted)]),
+            op('gate-in', 'Gate', 'Open', [2592, 3362, 1, 0], [not(penned), any(not(hasProd), wanted)]),
             get('prod', [2604, 3357, 3], [{ item: PROD, tiles: [{ x: 2604, z: 3357 }] }], [penned, not(hasProd)], {
                 wait: 300,
             }),
@@ -226,7 +226,7 @@ export default questSteps(ID, {
                 stage(
                     [not(burned(s)), ...FLOCK.slice(0, i).map(burned), worn(/^Prod$/i)],
                     drive(s),
-                    go(`to-${s.n}`, [s.home.x, s.home.z], not(outside(s)), { tol: 6 }),
+                    go(`to-${s.n}`, { ...s.home, level: 0 }, not(outside(s)), { tol: 6 }),
                 ),
             ),
         ),

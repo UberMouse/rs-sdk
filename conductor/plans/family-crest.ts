@@ -248,7 +248,7 @@ const hop = (name: string, spell: TeleportName, runes: Record<string, number>, w
     ),
 ];
 const CATHERBY = { x: 2846, z: 3430, radius: 16 };
-const FURNACE = [3275, 3186, 2] as const;
+const FURNACE = [3275, 3186, 2, 0] as const;
 /** Where the bass is caught and cooked. */
 const catherby = all(from(1), before(3), inBox(2800, 2865, 3425, 3455, 0));
 /** What the quest gave and a leg put off halfway may have banked. The brothers look there too and give no second piece. */
@@ -366,23 +366,18 @@ const failing: Cond = v => v.runs('refused-out') > 0 || IN_THE_WILD.some(n => v.
 /** Where no run may end. */
 const away = any(mine, dungeon, brimhaven, onShip, inBox(3000, 3060, 3200, 3230, 1));
 const toFight = all(at(10), not(crest), not(heldId(JOHNATHONS.id)), not(dungeon));
+/** Gold to dig, and none in the bank that `kit` would bring. */
+const toDig = all(digs, v => ![ORE, BAR, RING, NECKLACE].some(i => (v.bank(i) ?? 0) > 0));
 /** What no step can fetch, said in a place where a run may end. */
 const lacks = (v: PlanView): string[] => {
     if (away(v)) return [];
     if (!begun(ID)(v) && any(did('kit').none, just('kit'))(v))
-        return foodShort(v, digs(v) ? START_FOOD : DEN_FOOD, 'the quest');
-    if (before(8)(v) && digs(v)) return foodShort(v, MINE_FOOD, 'the Hellhounds at the gold');
+        return foodShort(v, toDig(v) ? START_FOOD : DEN_FOOD, 'the quest');
+    if (before(8)(v) && toDig(v)) return foodShort(v, MINE_FOOD, 'the Hellhounds at the gold');
     if (!toFight(v)) return [];
     if (failing(v))
         return ["a way through Chronozon's den: a step there was refused or failed three times, see the log"];
-    return [
-        ...foodShort(v, DEN_FOOD, "Chronozon's den"),
-        ...Object.entries(BLASTS).flatMap(([rune, n]) => {
-            const has = v.inv(rune) + (v.bank(rune) ?? n);
-            return has < n ? [`${n} ${rune} for the four Blasts (pack and bank hold ${has})`] : [];
-        }),
-        ...(prayerPoints.none(v) && v.runs('altar') >= 3 ? ["Prayer points: Varrock's altar gave none"] : []),
-    ];
+    return foodShort(v, DEN_FOOD, "Chronozon's den");
 };
 
 export default questSteps(ID, {
@@ -477,13 +472,13 @@ export default questSteps(ID, {
         ...leaveDen('piece-away', any(crest, heldId(JOHNATHONS.id))),
         sip('sip-out', [any(crest, heldId(JOHNATHONS.id)), not(dungeon), v => poisonedAt(v.state) !== null]),
         // ---- the end first: what is in hand is brought home ----
-        talk('dimintheis-end', who('Dimintheis', [3279, 3404, 3]), [from(1), crest], { retry: 5 }),
+        talk('dimintheis-end', who('Dimintheis', [3279, 3404, 3, 0]), [from(1), crest], { retry: 5 }),
         stage(
             [from(10), not(crest), heldId(JOHNATHONS.id), did('kit').some],
             mix('restore', JOHNATHONS, CALEBS, 'Family crest', [heldId(CALEBS.id), heldId(AVANS.id)]),
             // Lost with a death: each brother has it again.
-            talk('avan-lost', who('Man', [3295, 3285, 5]), not(heldId(AVANS.id)), { ch: ['lost the fragment'] }),
-            talk('caleb-lost', who('Caleb', [2819, 3451, 3]), not(heldId(CALEBS.id)), { ch: ['lost the piece'] }),
+            talk('avan-lost', who('Man', [3295, 3285, 5, 0]), not(heldId(AVANS.id)), { ch: ['lost the fragment'] }),
+            talk('caleb-lost', who('Caleb', [2819, 3451, 3, 0]), not(heldId(CALEBS.id)), { ch: ['lost the piece'] }),
         ),
 
         // The walker knows no way off this side of Karamja, so it casts nothing to beat one.
@@ -569,14 +564,14 @@ export default questSteps(ID, {
         ),
 
         // ---- in Varrock already: he and the runes are round the corner ----
-        talk('dimintheis', who('Dimintheis', [3279, 3404, 3]), [at(0), varrock], {
+        talk('dimintheis', who('Dimintheis', [3279, 3404, 3, 0]), [at(0), varrock], {
             ch: ['dump like this', 'where is this crest', 'I will help you'],
             retry: 5,
         }),
         buy(
             'runes',
             'Aubury',
-            { x: 3253, z: 3401 },
+            { x: 3253, z: 3401, level: 0 },
             v =>
                 Object.entries(ALL_RUNES).flatMap(([item, n]) =>
                     v.inv(item) < n ? [{ item, count: n - v.inv(item) }] : [],
@@ -605,7 +600,7 @@ export default questSteps(ID, {
             buy(
                 'salmon',
                 'Chadwell',
-                { x: 2464, z: 3287 },
+                { x: 2464, z: 3287, level: 0 },
                 [{ item: SALMON, count: 1 }],
                 [not(hasFish(SALMON)), not(brimhaven)],
                 { retry: 3 },
@@ -613,7 +608,7 @@ export default questSteps(ID, {
             buy(
                 'brimhaven-fish',
                 'Alfonse the waiter',
-                { x: 2793, z: 3188 },
+                { x: 2793, z: 3188, level: 0 },
                 [
                     { item: SWORDFISH, count: 1 },
                     { item: TUNA, count: 1 },
@@ -625,7 +620,7 @@ export default questSteps(ID, {
         buy(
             'antipoison',
             'Jiminua',
-            { x: 2767, z: 3122 },
+            { x: 2767, z: 3122, level: 0 },
             // One for Johnathon, who takes it whole, and one against the spiders.
             v => [{ item: 'Antipoison(3)', count: v.coins >= 1300 && v.free >= 2 ? 2 : 1 }],
             [before(10), stack(ANTIPOISON).none, brimhaven],
@@ -633,7 +628,7 @@ export default questSteps(ID, {
         ),
         talk(
             'sail',
-            who('Captain Barnaby', [2679, 3275, 3]),
+            who('Captain Barnaby', [2679, 3275, 3, 0]),
             [
                 not(brimhaven),
                 any(
@@ -644,7 +639,7 @@ export default questSteps(ID, {
             { ch: ['Yes please'], p: { travels: true } },
         ),
 
-        talk('dimintheis-far', who('Dimintheis', [3279, 3404, 3]), [at(0)], {
+        talk('dimintheis-far', who('Dimintheis', [3279, 3404, 3, 0]), [at(0)], {
             ch: ['dump like this', 'where is this crest', 'I will help you'],
             retry: 5,
         }),
@@ -652,10 +647,10 @@ export default questSteps(ID, {
         // ---- Catherby: the two no shop sells, and Caleb ----
         stage(
             [from(1), before(3)],
-            talk('caleb-salad', who('Caleb', [2819, 3451, 3]), [at(2), ...SALAD.map(hasFish)], {
+            talk('caleb-salad', who('Caleb', [2819, 3451, 3, 0]), [at(2), ...SALAD.map(hasFish)], {
                 ch: ['what happened to the rest'],
             }),
-            talk('caleb', who('Caleb', [2819, 3451, 3]), [at(1), any(...['Raw bass', BASS].map(i => inv(i).some))], {
+            talk('caleb', who('Caleb', [2819, 3451, 3, 0]), [at(1), any(...['Raw bass', BASS].map(i => inv(i).some))], {
                 ch: ['Are you Caleb', 'have your bit', 'I will get those'],
             }),
             stage(
@@ -705,7 +700,7 @@ export default questSteps(ID, {
             buy(
                 'nets',
                 'Harry',
-                { x: 2834, z: 3445 },
+                { x: 2834, z: 3445, level: 0 },
                 v =>
                     [
                         { item: 'Small fishing net', count: 1, fish: SHRIMPS, uncooked: 'Raw shrimps' },
@@ -740,7 +735,7 @@ export default questSteps(ID, {
                 },
             ),
         ),
-        talk('caleb-where', who('Caleb', [2819, 3451, 3]), at(3), { ch: ['what happened to the rest'] }),
+        talk('caleb-where', who('Caleb', [2819, 3451, 3, 0]), at(3), { ch: ['what happened to the rest'] }),
 
         // ---- Al Kharid: the trader, and the moulds and the furnace beside him ----
         drop(
@@ -748,13 +743,13 @@ export default questSteps(ID, {
             ['Small fishing net', 'Big fishing net'],
             [from(4), any('Small fishing net', 'Big fishing net'), free.lt(6)],
         ),
-        talk('trader', who('Gem trader', [3288, 3212, 3]), at(4), { ch: ['a man named Avan'] }),
+        talk('trader', who('Gem trader', [3288, 3212, 3, 0]), at(4), { ch: ['a man named Avan'] }),
         stage(
             [from(5), before(8), not(jewels), hasGold],
             buy(
                 'moulds',
                 'Dommik',
-                { x: 3319, z: 3193 },
+                { x: 3319, z: 3193, level: 0 },
                 v =>
                     [
                         ...(v.inv(RING) ? [] : ['Ring mould']),
@@ -779,9 +774,9 @@ export default questSteps(ID, {
                 'Ruby',
             ]),
         ),
-        talk('avan', who('Man', [3295, 3285, 5]), at(5), { ch: ['a man named Avan'] }),
-        talk('boot', who('Boot', [2965, 9811, 4]), at(6), { ch: ['very high quality gold'] }),
-        talk('avan-jewels', who('Man', [3295, 3285, 5]), [at(7), jewels]),
+        talk('avan', who('Man', [3295, 3285, 5, 0]), at(5), { ch: ['a man named Avan'] }),
+        talk('boot', who('Boot', [2965, 9811, 4, 0]), at(6), { ch: ['very high quality gold'] }),
+        talk('avan-jewels', who('Man', [3295, 3285, 5, 0]), [at(7), jewels]),
 
         // ---- the Jolly Boar, and the demon under Edgeville ----
         talk('johnathon', who('Johnathon', [3279, 3503, 3, 1]), at(8)),

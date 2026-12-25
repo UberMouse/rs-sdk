@@ -427,6 +427,9 @@ export function play<B>(q: PaperQuest<B>, from: Paper<B>, keep = true): Played<B
 const away = (from: Tile, to: Tile) =>
     (from[2] ?? 0) !== (to[2] ?? 0) || Math.max(Math.abs(from[0] - to[0]), Math.abs(from[1] - to[1])) > MOVED_OFF;
 function walk<B>(q: PaperQuest<B>, w: Paper<B>, to: { x: number; z: number; level?: number }) {
+    // a walk that names no floor goes to that tile of the floor it starts on
+    if (to.level === undefined && w.at[2])
+        throw new Error(`a walk to (${to.x},${to.z}) from floor ${w.at[2]} names none`);
     const tile: Tile = [to.x, to.z, to.level ?? w.at[2] ?? 0];
     q.way?.(w, tile);
     w.at = tile;

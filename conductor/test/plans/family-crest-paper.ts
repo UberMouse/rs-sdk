@@ -502,6 +502,20 @@ export const leanSweep = () =>
         test('no Prayer point left', () => {
             expect(stuck(w => [spent(w, 0), spent(w, 5), { ...spent(w, 0), larder: 'trout', left: 12 }])).toEqual([]);
         });
+        test('runes for no more than the four Blasts, or for none, and no Death rune banked: Aubury sells them', () =>
+            expect(
+                stuck(w =>
+                    w.bits.stage === 10
+                        ? [0, 1, 4, 8].map(n => ({
+                              ...restarted(quest, w),
+                              pack: [
+                                  ...w.pack.filter(e => !e.startsWith('deathrune')),
+                                  ...(n > 0 ? [`deathrune:${n}`] : []),
+                              ],
+                          }))
+                        : [],
+                ),
+            ).toEqual([]));
         test('a step refused in the Wilderness is no place to end', () => {
             for (const phase of ['den-gate', 'den-in', 'blast-1', 'blast-3', 'demon', 'piece']) {
                 const { stuck: why, end } = play(quest, { ...fresh(), refuses: [phase, 'no'] });

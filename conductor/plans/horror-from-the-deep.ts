@@ -431,7 +431,7 @@ export default questSteps(ID, {
         stage(
             [at(1), needsKey],
             go('to-coast', { x: 2544, z: 3570, level: 0 }, inland, { tol: 1 }),
-            talk('gunnjorn', who('Gunnjorn', [2540, 3548, 5]), course, { until: inv(KEY).some, retry: 5 }),
+            talk('gunnjorn', who('Gunnjorn', [2540, 3548, 5, 0]), course, { until: inv(KEY).some, retry: 5 }),
             ...twice('pipe-in', (n, turn) =>
                 op(n, 'Obstacle pipe', 'Squeeze-through', [2552, 3561, 0, 0], [yard, turn], {
                     on: [2552, 3559],
