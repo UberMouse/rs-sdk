@@ -5223,6 +5223,7 @@ describe('a cure for the poisonous kinds (cave crawlers, Kalphite)', () => {
         const last = { phase: 'eat-at-bank', status: 'done' as const };
         const fed = { ...over, at: [2727, 3493] as [number, number], hp: [91, 99] as [number, number], last };
         expect(chosen(chaeldar, stung(view({ ...fed, fish: 8 })))).toBe('poison-bank');
+        expect(paramsOf(chaeldar, stung(view({ ...fed, fish: 8 }))).area).toMatchObject({ x: 2727, z: 3493 });
         expect(chosen(chaeldar, stung(view({ ...fed, fish: 10 })))).not.toBe('poison-bank');
         expect(chosen(chaeldar, view({ ...over, fish: 4 }))).toBe('slayer-assign');
         expect(chosen(chaeldar, stung(view({ ...over, fish: 9, hp: [99, 99] })))).toBe('slayer-assign');
