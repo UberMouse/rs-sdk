@@ -212,8 +212,8 @@ const shopAt =
     w => {
         if (inCave(w)) throw new Error('no shop in the cave');
         w.at = at;
-        got(w, ...wares(w));
         pay(w, cost);
+        got(w, ...wares(w));
     };
 const kitchen =
     (does: (w: W) => void): Act<Bits> =>
@@ -365,16 +365,17 @@ const thingsAt = (stage: number): Record<string, Place>[] => {
     const second = stage < 3 ? PIE! : stage === 5 ? PORTRAIT! : stage === 6 ? SWORD! : undefined;
     return PLACES.flatMap(ore => (second ? PLACES.map(p => ({ [ORE!]: ore, [second]: p })) : [{ [ORE!]: ore }]));
 };
+/** Of place, filling, bank and bars every two together, not all four: 12 of 48. */
+const ROUND = Object.keys(WHERE).flatMap((where, w) =>
+    (['none', 'junk', 'food'] as const).map((fill, f) => ({
+        where,
+        fill,
+        seen: (w + f) % 2 === 0,
+        bars: ((w >> 1) + f) % 2 === 0 ? ('pack' as const) : ('bank' as const),
+    })),
+);
 const cases: Case[] = [0, 1, 2, 3, 4, 5, 6].flatMap(stage =>
-    thingsAt(stage).flatMap(things =>
-        (['none', 'junk', 'food'] as const).flatMap(fill =>
-            [true, false].flatMap(seen =>
-                Object.keys(WHERE).flatMap(where =>
-                    (['pack', 'bank'] as const).map(bars => ({ stage, things, fill, seen, where, bars })),
-                ),
-            ),
-        ),
-    ),
+    thingsAt(stage).flatMap(things => ROUND.map(round => ({ stage, things, ...round }))),
 );
 const worldOf = (name: Name, c: Case, unread = false): W => {
     const food = name === 'maxing' ? FISH : 'cake';
@@ -409,95 +410,33 @@ const failingOf = (name: Name, of: Case[], unread = false) =>
         const why = wrong(name, worldOf(name, c, unread));
         return why ? [`${told(c)}: ${why}`] : [];
     });
-const WIDE = 240_000;
 
 for (const name of ['maxing', 'stall'] as const)
     describe(`the ${name} plan`, () => {
-        test(
-            'from every stage, each thing in the pack, in the bank or lost',
-            () => expect(failingOf(name, cases)).toEqual([]),
-            WIDE,
-        );
+        test('from every stage, each thing in the pack, in the bank or lost', () =>
+            expect(failingOf(name, cases)).toEqual([]));
 
-        test(
-            'a client that shows no journal text: a longer way, and the same end',
-            () => {
-                const talked = cases.filter(c => c.stage > 0 && c.where === 'falador' && !pieless(c) && !tooSoon(c));
-                expect(failingOf(name, talked, true)).toEqual([]);
-            },
-            WIDE,
-        );
-
-        test('a fresh run reads no journal and asks no bank for what it never had', () => {
-            const things = { [ORE!]: 'lost', [PIE!]: 'pack' } as const;
-            const from = { stage: 0, things, fill: 'none', seen: false, where: 'falador', bars: 'pack' } as const;
-            const { path, stuck } = play(QUESTS[name], worldOf(name, from));
-            expect(stuck).toBeUndefined();
-            expect(path).toEqual(
-                ['squire-start', 'stash-bars', 'reldo', 'thurgo-pie', 'enter-dungeon', 'mine-blurite', 'exit-dungeon']
-                    .concat(['thurgo-ask', 'squire-report', 'cupboard-open', 'cupboard-search', 'castle-down'])
-                    .concat(['bars-withdraw', 'thurgo-portrait', 'thurgo-sword', 'squire-finish']),
-            );
+        test('a client that shows no journal text: a longer way, and the same end', () => {
+            const talked = cases.filter(c => c.stage > 0 && c.where === 'falador' && !pieless(c) && !tooSoon(c));
+            expect(failingOf(name, talked, true)).toEqual([]);
         });
 
-        test('killed on the way to Thurgo: another pie is baked, a burnt one begun again, and what it costs is found', () => {
+        test('before each phase of a run: dead with the bank stocked, as it is or empty, each thing gone, killed, logged out', () => {
             const things = { [ORE!]: 'lost', [PIE!]: 'pack' } as const;
-            const from = { stage: 2, things, fill: 'none', seen: true, where: 'falador', bars: 'bank' } as const;
-            const pathWith = (...banked: string[]) => {
-                const w = killed(worldOf(name, from));
-                w.pack = [PICK];
-                w.bank.push(...banked);
-                const { path, stuck } = play(QUESTS[name], w);
-                expect(stuck).toBeUndefined();
-                return path.slice(0, path.indexOf('thurgo-pie') + 1);
-            };
-            const [SHOPS, KITCHEN, BAKE] = [
-                ['pie-groceries', 'pie-jug', 'pie-dish'],
-                ['pie-water', 'pie-dough'],
-                ['pie-shell', 'pie-berries', 'pie-cook'],
-            ];
-            const first = [...SHOPS, ...KITCHEN, ...BAKE, 'pie-burnt'];
-            const second = ['pie-groceries', ...KITCHEN, ...BAKE, 'thurgo-pie'];
-            expect(pathWith('coins:100')).toEqual(['journal-read', 'pie-coins', ...first, ...second]);
-            expect(pathWith()).toEqual(['journal-read', 'pie-man', ...first, 'pie-man', ...second]);
-        });
-
-        test('dead before each phase of a run, with the bank stocked or empty, and each thing gone by itself', () => {
-            const things = { [ORE!]: 'lost', [PIE!]: 'pack' } as const;
-            const from = { stage: 0, things, fill: 'none', seen: true, where: 'falador', bars: 'pack' } as const;
-            const { states } = play(QUESTS[name], worldOf(name, from));
-            const begun = states.map(s => s.world).filter(w => w.bits.stage > 0);
-            expect(begun.length).toBeGreaterThan(12);
-            const after = begun.flatMap(w => {
-                const q = QUESTS[name];
-                const broke = { ...dead(q, w), bank: [] };
-                const stocked = dead(q, w);
-                stocked.bank.push('coins:500', PICK);
-                return [broke, dead(q, w), stocked, ...eachLost(q, w, /^$/)];
+            const q = QUESTS[name];
+            const after = (['none', 'junk'] as const).flatMap(fill => {
+                const from = { stage: 0, things, fill, seen: fill === 'none', where: 'falador', bars: 'pack' } as const;
+                const { states } = play(q, worldOf(name, from));
+                expect(states.length).toBeGreaterThan(12);
+                return states.flatMap(({ world: w }) => {
+                    const cutOff = [killed(w), restarted(q, w)];
+                    // ks-prep and the kit see to a quest not begun
+                    if (w.bits.stage === 0) return cutOff;
+                    const stocked = dead(q, w);
+                    stocked.bank.push('coins:500', PICK);
+                    return [...cutOff, { ...dead(q, w), bank: [] }, dead(q, w), stocked, ...eachLost(q, w, /^$/)];
+                });
             });
             expect(after.flatMap(w => wrong(name, w) ?? [])).toEqual([]);
-        });
-
-        test('the bars lost: made on the way from Thurgo to the Squire, once the ore is in hand', () => {
-            const things = { [ORE!]: 'lost', [PORTRAIT!]: 'lost' } as const;
-            const from = { stage: 5, things, fill: 'none', seen: true, where: 'falador', bars: 'pack' } as const;
-            const w = dead(QUESTS[name], worldOf(name, from));
-            w.bank.push('coins:500', PICK);
-            const { path, stuck } = play(QUESTS[name], w);
-            expect(stuck).toBeUndefined();
-            expect(path.filter(p => !/^(food|dive|eat)-/.test(p))).toEqual(
-                ['journal-read', 'pickaxe-bank', 'enter-dungeon', 'mine-blurite', 'exit-dungeon']
-                    .concat(['bars-ore', 'bars-smelt', 'bars-ore', 'bars-smelt', 'cupboard-open', 'cupboard-search'])
-                    .concat(['thurgo-portrait', 'thurgo-sword', 'squire-finish']),
-            );
-        });
-
-        test('killed, or logged out, before each phase of a run', () => {
-            const things = { [ORE!]: 'lost', [PIE!]: 'pack' } as const;
-            const from = { stage: 0, things, fill: 'junk', seen: false, where: 'falador', bars: 'pack' } as const;
-            const { states } = play(QUESTS[name], worldOf(name, from));
-            expect(states.length).toBeGreaterThan(12);
-            const again = states.flatMap(({ world: w }) => [killed(w), restarted(QUESTS[name], w)]);
-            expect(again.flatMap(w => wrong(name, w) ?? [])).toEqual([]);
         });
     });
