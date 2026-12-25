@@ -2,6 +2,7 @@
 import type { BotWorldState } from '../../../sdk/types';
 import type { BuyResult } from '../../actions/shop';
 import { stacks } from '../../lib/packs';
+import { defaultStock, orderCost, shopPrices } from '../../lib/shop-stock';
 import { countItems, exactName, INVENTORY_SLOTS } from '../../lib/util';
 import type { ShopParams } from './params';
 
@@ -27,7 +28,11 @@ export const heldOf = (s: BotWorldState, t: Ware): number =>
 /** Two trades of one name with other ids are two wares. */
 export const wareKey = ({ item, ids }: { item: string; ids?: number[] }): string =>
     ids ? `${item.toLowerCase()}#${ids.join()}` : item.toLowerCase();
-const shelved = (s: BotWorldState, t: Ware) => s.shop.shopItems.find(i => isWare(t, i));
+/** Its line; of several ids that serve the first with stock. */
+const shelved = (s: BotWorldState, t: Ware) => {
+    const lines = s.shop.shopItems.filter(i => isWare(t, i));
+    return (t.ids && lines.find(i => i.count > 0)) ?? lines[0];
+};
 export const lineOf = (s: BotWorldState, t: Ware) => (s.shop.isOpen ? shelved(s, t) : undefined);
 /** What the buy op is sent for: the line itself for one with `ids`; where the shop has none of them, a name that finds nothing. */
 export const targetOf = (s: BotWorldState, t: Ware) =>
@@ -68,20 +73,48 @@ const unlimited = (t: Trade): t is BuyTrade =>
 /** How much over the opening quote a purchase is taken to cost at most: prices rise as the shelf empties. */
 const PRICE_MARGIN = 1.5;
 
+/** What the open shop charges for `amount` of `t`, or for all it has: by the server's prices, else its quote and a margin. */
+function orderPrice(s: BotWorldState, t: Ware, amount: number): number {
+    const line = shelved(s, t);
+    if (!line) return 0;
+    const n = Math.min(amount, line.count);
+    const [base, prices] = [defaultStock(s.shop)?.get(line.id), shopPrices(s.shop)];
+    return base === undefined || !prices.length
+        ? Math.ceil(line.buyPrice * n * PRICE_MARGIN)
+        : Math.max(...prices.map(p => orderCost(line, base, n, p)));
+}
+/** The most of `amount` that the coins pay for with `keep` of them left. */
+export function affordable(s: BotWorldState, t: Ware, amount: number, keep: number): number {
+    const purse = countItems(s, COINS) - keep;
+    let [low, high] = [0, amount];
+    while (low < high) {
+        const mid = Math.ceil((low + high) / 2);
+        if (orderPrice(s, t, mid) <= purse) low = mid;
+        else high = mid - 1;
+    }
+    return low;
+}
+
 /**
  * The purchases at the head of `trades` that can be sent together: all of them unlimited, each of another item and
  * within its price, up to and including the first that may come up short (stock, coins or room), so that nothing is
  * bought past a trade that fails. The coins are only an estimate (below base stock the shop raises the price with
  * each unit, so a large buy can cost over PRICE_MARGIN times the quote): where it is wrong, a later listed buy sent
- * with the short one still goes through on the coins left, then the run fails.
+ * with the short one still goes through on the coins left, then the run fails. With coins to `keep` none goes in that
+ * the rest does not pay for in full.
  */
-export function purchasesTogether(state: BotWorldState, trades: readonly Trade[]): BuyTrade[] {
+export function purchasesTogether(state: BotWorldState, trades: readonly Trade[], keep = 0): BuyTrade[] {
     const out: BuyTrade[] = [];
     const names = new Set<string>();
     let coins = countItems(state, COINS);
     let free = INVENTORY_SLOTS - state.inventory.length;
+    let stays = keep;
     for (const t of trades) {
         if (!unlimited(t) || names.has(wareKey(t)) || priceRefusal(state, t)) break;
+        if (keep > 0) {
+            if (affordable(state, t, t.count, stays) < t.count) break;
+            stays += orderPrice(state, t, t.count);
+        }
         names.add(wareKey(t));
         const line = shelved(state, t);
         out.push(t);

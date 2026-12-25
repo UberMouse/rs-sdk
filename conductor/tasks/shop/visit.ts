@@ -188,9 +188,11 @@ export function shortfalls(ctx: Ctx) {
             : [];
     });
     const failed = failures(ctx);
+    const overstocked = failed.filter(f => f.code === 'overstocked').map(f => f.trade.item);
     const ended: PurchaseEnd = failed.every(f => f.dear) ? 'dear' : 'other';
     return {
         ...(lacks.length && { soldOut: lacks, ...(failed.length && { ended }) }),
+        ...(overstocked.length && { overstocked }),
         ...(ctx.memory.timedOut && { timedOut: true }),
     };
 }

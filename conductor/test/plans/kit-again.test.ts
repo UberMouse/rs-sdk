@@ -1,7 +1,7 @@
 // The shared "kit again after a death" (kitAgain, plans/lib/quest-steps.ts) on a plan of its own: what the bank has from the
 // bank, the rest from a shop, a person or an errand, and an end only for what the game gives no second one of, and for coins.
 import { describe, expect, test } from 'bun:test';
-import { definePlan, type PlanDef } from '../../lib/plan';
+import { definePlan, type PlanDef, type PlanView } from '../../lib/plan';
 import {
     all,
     bank,
@@ -9,15 +9,18 @@ import {
     item,
     kitAgain,
     type KitAgainSpec,
+    type KitPart,
     not,
     type Step,
     who,
     within,
 } from '../../plans/lib/quest-steps';
 import { type Shelf } from '../../plans/lib/shelves';
+import { configId } from '../../lib/packs';
+import { costAt } from '../../lib/shop-stock';
 import type { EndedRun } from '../../lib/task';
 import { next, paramsOf, phaseOf, viewOf } from '../view';
-import { world } from '../world';
+import { type World, world } from '../world';
 import { count, gain, type Paper, pay, play, start, take } from './paper-quest';
 
 const AMULET = 'Ghostspeak amulet';
@@ -25,7 +28,8 @@ const NET = 'Small fishing net';
 const VIAL = 'Vial of water';
 const LEGS = "Toad's legs";
 const MANUAL = 'Crafting manual';
-const GERRANT: Shelf = { npc: 'Gerrant', at: { x: 3013, z: 3225 }, sells: { [NET]: 10, [VIAL]: 5 } };
+// a keeper the game has not: his prices are the list's own
+const GERRANT: Shelf = { npc: 'Paper Gerrant', at: { x: 3013, z: 3225 }, sells: { [NET]: 10, [VIAL]: 5 } };
 const OBJ: Record<string, string> = {
     [AMULET]: 'amulet_of_ghostspeak',
     [NET]: 'net',
@@ -44,7 +48,7 @@ function quest(spec: KitAgainSpec = {}, near = false) {
         [
             { item: NET, due: () => true, from: { shelf: GERRANT, ...(near && { nearer: () => true }) } },
             { item: VIAL, count: 2, due: () => true, from: { shelf: GERRANT } },
-            { item: AMULET, due: () => true, from: { person: who('Father Urhney', [3147, 3175, 3]) } },
+            { item: AMULET, due: () => true, from: { person: who('Father Urhney', [3235, 3153, 3]) } },
             { item: LEGS, count: 2, due: () => true, from: { errand: [item('legs', 'Swamp toad', 'Remove-legs')] } },
             { item: MANUAL, due: () => true, from: { never: 'Tinsay writes one alone' } },
         ],
@@ -105,7 +109,7 @@ function run({ plan }: ReturnType<typeof quest>, inBank: Record<string, number>,
                         put(w.bank, there - got);
                     }
                 },
-                'buy-gerrant': (w: W, p) => {
+                'buy-paper-gerrant': (w: W, p) => {
                     for (const { item: name, count: n } of p.buy as { item: string; count: number }[])
                         for (let i = 0; i < n; i++) {
                             pay(w, GERRANT.sells[name]!);
@@ -163,7 +167,7 @@ describe('kitAgain', () => {
         expect(run(quest(), poor).stuck).toContain('plan needs 17 Coins more');
         const { stuck, path } = run(quest({ earn: [item('beg', 'Cup', 'Beg')] }), poor);
         expect(stuck).toBeUndefined();
-        expect(path).toEqual(['kit-from-bank', 'beg', 'buy-gerrant', 'goal']);
+        expect(path).toEqual(['kit-from-bank', 'beg', 'buy-paper-gerrant', 'goal']);
     });
     test('coins to be earned with a full pack: a slot is made for them first', () => {
         const pack = Array.from({ length: 28 }, () => 'bones');
@@ -187,7 +191,7 @@ describe('kitAgain', () => {
             'toads_legs',
         ]);
         expect(path[0]).toBe('kit-from-bank');
-        expect(path.filter(n => n === 'buy-gerrant')).toHaveLength(1);
+        expect(path.filter(n => n === 'buy-paper-gerrant')).toHaveLength(1);
     });
     test('nothing runs and nothing is missed while the plan’s `when` is closed; a shop without a price is refused', () => {
         const { plan } = quest({ when: () => false });
@@ -213,7 +217,11 @@ const plan = (kit: ReturnType<typeof kitAgain>): PlanDef =>
             .steps((name, visit, when) => bank(name, { x: 3092, z: 3243, radius: 4 }, visit, when))
             .flatMap(s => s({ stage: [] })),
         lacks: kit.lacks,
+        missing: kit.missing,
     });
+/** What `counts` named, and how often. */
+const often = (lines: readonly string[]) =>
+    lines.reduce<Record<string, number>>((n, l) => ({ ...n, [l]: (n[l] ?? 0) + 1 }), {});
 const HAT = 'Wizards hat';
 const [BLUE, BLACK] = [579, 1017];
 const BETTY: Shelf = { npc: 'Betty', at: { x: 3012, z: 3259 }, sells: { [HAT]: 6 } };
@@ -223,14 +231,14 @@ describe('kitAgain: two things of one name', () => {
     const at = world().player({ at: { x: 3092, z: 3243 } });
     const hat = (id: number) => at.pack({ Coins: 100 }).inv(HAT, 1, { id });
     test('the bank’s other one is seen for what it is after one visit, and the right one is bought by its id', () => {
-        const [before, after] = [viewOf(def, hat(BLUE), { bank: { [HAT]: 1 } }), viewOf(def, hat(BLUE))];
+        const [before, after] = [1, 2].map(n => viewOf(def, hat(BLUE), { bank: { [HAT]: n } })) as [PlanView, PlanView];
         expect(next(def, before)).toBe('kit-from-bank');
         // the pack's blue one goes with it, so that it takes no slot
         const visit = paramsOf(def, 'kit-from-bank', before);
         expect(visit.depositAllExcept).not.toContain(HAT);
         expect(visit.withdraw).toEqual([{ item: HAT, ids: [BLACK], count: 1, upTo: true }]);
         const counted = phaseOf(def, 'kit-from-bank').counts!({ status: 'done' } as EndedRun, before, after);
-        const v = viewOf(def, hat(BLUE), { bank: { [HAT]: 2 }, ran: ['kit-from-bank'], counted });
+        const v = viewOf(def, hat(BLUE), { bank: { [HAT]: 2 }, counted: often(counted) });
         expect(next(def, v)).toBe('buy-betty');
         expect(phaseOf(def, 'buy-betty').params).toBeFunction();
         const { asked } = phaseOf(def, 'buy-betty').params as unknown as { asked: (x: typeof v) => object };
@@ -239,50 +247,202 @@ describe('kitAgain: two things of one name', () => {
     test('the right one held is enough', () => {
         expect(next(def, viewOf(def, hat(BLACK), { bank: {} }))).toBeUndefined();
     });
+    test('a visit with no slot free for it tells nothing of the bank, nor does one before more of the name was banked', () => {
+        const crammed = hat(BLUE).inv('Bones', 26);
+        const [before, after] = [1, 1].map(n => viewOf(def, crammed, { bank: { [HAT]: n } })) as [PlanView, PlanView];
+        const counted = phaseOf(def, 'kit-from-bank').counts!({ status: 'done' } as EndedRun, before, after);
+        expect(next(def, viewOf(def, hat(BLUE), { bank: { [HAT]: 1 }, counted: often(counted) }))).toBe(
+            'kit-from-bank',
+        );
+        const none = phaseOf(def, 'kit-from-bank').counts!(
+            { status: 'done' } as EndedRun,
+            before,
+            viewOf(def, hat(BLUE), { bank: { [HAT]: 1 } }),
+        );
+        const later = (n: number) =>
+            next(def, viewOf(def, at.pack({ Coins: 100 }), { bank: { [HAT]: n }, counted: often(none) }));
+        expect([later(1), later(2)]).toEqual(['buy-betty', 'kit-from-bank']);
+    });
+    test('both wanted and both held: neither goes to the bank for the sake of the other', () => {
+        const both = plan(
+            kitAgain([
+                { item: HAT, ids: [BLACK], due: () => true, from: { shelf: BETTY } },
+                { item: HAT, ids: [BLUE], due: () => true, from: { shelf: { ...BETTY } } },
+                { item: AMULET, due: () => true, from: { never: 'one a head' } },
+            ]),
+        );
+        const pair = at.inv(HAT, 2, { id: BLACK }).build();
+        pair.inventory[1]!.id = BLUE;
+        const v = viewOf(both, pair);
+        const visit = paramsOf(both, 'kit-from-bank', v);
+        expect(visit.depositAllExcept).toContain(HAT);
+        expect((visit.withdraw as { item: string }[]).map(w => w.item)).toEqual([AMULET]);
+        // one shop in two objects is one trip
+        expect(both.phases.filter(p => p.name.startsWith('buy-'))).toHaveLength(1);
+    });
 });
 
-describe('kitAgain: an empty shelf', () => {
-    const GERRANTS: Shelf = { ...GERRANT, sells: { Harpoon: 10 } };
-    const def = plan(kitAgain([{ item: 'Harpoon', due: () => true, from: { shelf: GERRANTS } }]));
-    const at = world()
-        .player({ at: { x: 3013, z: 3225 } })
-        .pack({ Coins: 100 });
-    const lack = { shop: 'Gerrant', item: 'Harpoon', short: 1, each: 500 };
-    const bare = {
+/** A look at the shelf that found it out of them. */
+const lacking = (...wares: string[]) =>
+    ({
         status: 'failed',
         code: 'sold-out',
         reason: 'out of stock',
         inventoryDelta: {},
-        diagnostics: { soldOut: [lack] },
-    } as unknown as EndedRun;
-    test('each bare look is waited out and tried again, no failure of the plan’s, till the bound ends it by name', () => {
-        const failed: Record<string, number> = {};
-        const counted: Record<string, number> = {};
-        const path: string[] = [];
-        let v = viewOf(def, at, { bank: {} });
+        diagnostics: { soldOut: wares.map(ware => ({ shop: 'Paper Gerrant', item: ware, short: 1, each: 500 })) },
+    }) as unknown as EndedRun;
+
+describe('kitAgain: an empty shelf', () => {
+    const NETS = { ...GERRANT, sells: { Harpoon: 10, Egg: 5 } };
+    const def = plan(
+        kitAgain([
+            { item: 'Harpoon', count: 3, due: () => true, from: { shelf: NETS } },
+            { item: 'Egg', due: v => v.inv('Rope') > 0, from: { shelf: NETS } },
+        ]),
+    );
+    const [BUY, WAIT] = ['buy-paper-gerrant', 'wait-paper-gerrant'];
+    const at = world()
+        .player({ at: { x: 3013, z: 3225 } })
+        .pack({ Coins: 100 });
+    /** Looks and waits until the plan ends by name; `gives` is what the pack holds after each look. */
+    const stand = (gives: (look: number) => World, waitsOut?: 'again') => {
+        const [failed, counted, path]: [Record<string, number>, Record<string, number>, string[]] = [{}, {}, []];
+        const view = (w: World) =>
+            viewOf(def, w, { bank: {}, failed: { ...failed }, counted: { ...counted }, ...(waitsOut && { waitsOut }) });
+        let v = view(at);
         while (!def.lacks!(v).length && path.length < 100) {
             const name = next(def, v)!;
             path.push(name);
             failed[name] = (failed[name] ?? 0) + 1;
-            if (name === 'buy-gerrant') {
-                const phase = phaseOf(def, name);
-                for (const line of phase.counts!(bare, v)) counted[line] = (counted[line] ?? 0) + 1;
-                expect(phase.elsewhere!(bare, v)).toBe(true);
-            } else expect(phaseOf(def, name)).toMatchObject({ onFail: 'retry', maxFails: 13 });
-            v = viewOf(def, at, { bank: {}, failed: { ...failed }, counted: { ...counted } });
+            const now = view(gives(failed[BUY]!));
+            const phase = phaseOf(def, name);
+            const r = lacking('Harpoon');
+            if (name === BUY) for (const l of phase.counts!(r, v, now)) counted[l] = (counted[l] ?? 0) + 1;
+            expect(phase.elsewhere!(r, v)).toBe(true);
+            v = view(gives(failed[BUY]!));
         }
-        expect(path).toEqual([
-            ...Array.from({ length: 12 }, () => ['buy-gerrant', 'wait-gerrant']).flat(),
-            // a route reads what was sold out off the last phase
-            'buy-gerrant',
-        ]);
-        expect(def.lacks!(v)).toEqual(['1 Harpoon (Gerrant was out of it for 3000 ticks)']);
+        return { path, says: def.lacks!(v) };
+    };
+    test('it is waited for beside the shop and looked at again, till 3,000 ticks brought none', () => {
+        const { path, says } = stand(() => at);
+        // a route reads what was sold out off the last phase
+        expect(path).toEqual([...Array.from({ length: 12 }, () => [BUY, WAIT]).flat(), BUY]);
+        expect(says).toEqual(['3 Harpoon (Paper Gerrant was out of it for 3000 ticks)']);
+    });
+    test('each piece that comes begins the wait anew', () => {
+        const { path, says } = stand(look => (look < 10 ? at : at.pack({ Harpoon: 1 })));
+        expect(path.filter(n => n === WAIT)).toHaveLength(9 + 12);
+        expect(says[0]).toStartWith('2 Harpoon');
+    });
+    test('a leg back from waiting logged out looks once and does not wait in the game', () => {
+        expect(stand(() => at, 'again')).toEqual({ path: [BUY], says: ['3 Harpoon (Paper Gerrant is out of it)'] });
+    });
+    test('the waits for one thing are not those for the next', () => {
+        const rope = at.pack({ Rope: 1 });
+        const v = viewOf(def, rope, { bank: {} });
+        const lines = phaseOf(def, BUY).counts!(lacking('Egg'), v, v);
+        const counted = Object.fromEntries(lines.map(l => [l, 13]));
+        expect(def.lacks!(viewOf(def, rope, { bank: {}, counted }))).toEqual([expect.stringContaining('1 Egg')]);
+        expect(def.lacks!(viewOf(def, at, { bank: {}, counted }))).toEqual([]);
+    });
+    test('one that players overfilled is no wait: the end gives the true reason', () => {
+        const over = { ...lacking(), code: 'overstocked', diagnostics: { ended: 'other', overstocked: ['Harpoon'] } };
+        const v = viewOf(def, at, { bank: {} });
+        const counted = phaseOf(def, BUY).counts!(over as unknown as EndedRun, v, v);
+        const after = viewOf(def, at, { bank: {}, counted });
+        expect(def.lacks!(after)).toEqual([expect.stringContaining('past its own stock')]);
+        expect(next(def, after)).not.toBe(WAIT);
+    });
+    test('one overfilled is left for another shop that has the thing', () => {
+        const store: Shelf = { npc: 'Shop keeper', at: { x: 3211, z: 3247 }, sells: { Hammer: 3 } };
+        const hammers = plan(kitAgain([{ item: 'Hammer', due: () => true, from: { shelf: store } }]));
+        const over = { ...lacking(), code: 'overstocked', diagnostics: { ended: 'other', overstocked: ['Hammer'] } };
+        const v = viewOf(hammers, at, { bank: {} });
+        const { counts, params } = phaseOf(hammers, 'buy-shop-keeper');
+        const after = viewOf(hammers, at, { bank: {}, counted: counts!(over as unknown as EndedRun, v, v) });
+        expect(hammers.lacks!(after)).toEqual([]);
+        expect((params as (x: PlanView) => { at: object })(after).at).not.toMatchObject(store.at);
     });
     test('a shop not reached is a failure that counts', () => {
         const lost = { status: 'failed', reason: 'cannot walk to shop', inventoryDelta: {} } as unknown as EndedRun;
         const v = viewOf(def, at, { bank: {} });
-        expect(phaseOf(def, 'buy-gerrant').counts!(lost, v)).toEqual([]);
-        expect(phaseOf(def, 'buy-gerrant').elsewhere!(lost, v)).toBe(false);
+        expect(phaseOf(def, BUY).counts!(lost, v).filter(l => l.startsWith('kit-'))).toEqual([]);
+        expect(phaseOf(def, BUY).elsewhere!(lost, v)).toBe(false);
+    });
+});
+
+describe('kitAgain: what is due is fetched or named', () => {
+    const HAMMER = 'Hammer';
+    const shop: Shelf = { npc: 'Paper keeper', at: { x: 3211, z: 3247 }, sells: { [HAMMER]: 3 } };
+    const kit = (from: Partial<Extract<KitPart['from'], { shelf: Shelf }>> = {}, spec: KitAgainSpec = {}) =>
+        plan(kitAgain([{ item: HAMMER, due: () => true, from: { shelf: shop, ...from } }], spec));
+    const at = world().player({ at: { x: 3092, z: 3243 } });
+    const rich = at.pack({ Coins: 50 });
+    test('used up again and again, it is fetched while the bank has one', () => {
+        const def = kit();
+        const { counts } = phaseOf(def, 'kit-from-bank');
+        const counted = [9, 8, 7, 6, 5, 4, 3].flatMap(n =>
+            counts!(
+                { status: 'done' } as EndedRun,
+                viewOf(def, at, { bank: { [HAMMER]: n + 1 } }),
+                viewOf(def, at.inv(HAMMER, 1), { bank: { [HAMMER]: n } }),
+            ),
+        );
+        expect(next(def, viewOf(def, at, { bank: { [HAMMER]: 3 }, counted: often(counted) }))).toBe('kit-from-bank');
+    });
+    test('visits that bring nothing end: it is bought, else the plan names it', () => {
+        const def = kit();
+        const v = viewOf(def, rich, { bank: { [HAMMER]: 3 } });
+        const once = phaseOf(def, 'kit-from-bank').counts!({ status: 'done' } as EndedRun, v, v);
+        const after = (w: World) => viewOf(def, w, { bank: { [HAMMER]: 3 }, counted: often([...once, ...once]) });
+        expect(next(def, after(rich))).toBe('buy-paper-keeper');
+        expect(def.lacks!(after(at))).toEqual(['3 Coins more']);
+    });
+    test('a shop that does not serve is named, and one not to be gone to hides nothing the bank has', () => {
+        const shut = kit({ shelf: { ...shop, serves: () => false } });
+        expect(shut.lacks!(viewOf(shut, rich, { bank: {} }))).toEqual(['1 Hammer (Paper keeper does not serve yet)']);
+        const far = kit({ nearer: () => true, when: () => false });
+        expect(next(far, viewOf(far, rich, { bank: { [HAMMER]: 1 } }))).toBe('kit-from-bank');
+        // neither fetched nor named: what is only elsewhere is the plan's to cross for, and its end says so
+        const v = viewOf(far, rich, { bank: {} });
+        expect([far.lacks!(v), far.missing!(v)]).toEqual([[], ['1 Hammer']]);
+    });
+    test('spare pieces of the kit make room, and a note is not the thing', () => {
+        const two = plan(
+            kitAgain([
+                { item: 'Rope', due: () => true, from: { never: 'x' } },
+                { item: HAMMER, due: () => true, from: { shelf: shop } },
+            ]),
+        );
+        const ropes = at.pack({ Coins: 50, Rope: 27 });
+        expect(next(two, viewOf(two, ropes, { bank: {} }))).toBe('kit-from-bank');
+        const def = kit();
+        const noted = rich.inv(HAMMER, 1, { id: configId('obj', 'cert_hammer')! });
+        expect(next(def, viewOf(def, noted, { bank: {} }))).toBe('buy-paper-keeper');
+    });
+    test('the bill is the server’s: dearer with each piece, and no visit spends what is to stay', () => {
+        const runes: Shelf = { ...BETTY, sells: { 'Fire rune': 5 } };
+        const def = plan(
+            kitAgain(
+                [
+                    { item: 'Fire rune', count: 200, due: () => true, from: { shelf: runes } },
+                    { item: HAMMER, due: () => true, from: { shelf: shop } },
+                ],
+                { coins: () => 300 },
+            ),
+        );
+        const price = costAt("Betty's Magic Emporium.", 'Fire rune', 200);
+        expect(price).toBeGreaterThan(1_000);
+        const v = (coins: number) => viewOf(def, at.pack({ Coins: coins }), { bank: {} });
+        expect(def.lacks!(v(price + 302))).toEqual(['1 Coins more']);
+        expect(def.lacks!(v(price + 303))).toEqual([]);
+        const { asked } = phaseOf(def, 'buy-betty').params as unknown as { asked: (x: PlanView) => object };
+        expect(asked(v(price + 303))).toMatchObject({ keepCoins: 303 });
+    });
+    test('a list that no visit can serve is refused', () => {
+        const part = { item: HAMMER, due: () => true, from: { shelf: shop } };
+        expect(() => kitAgain([part, part])).toThrow('listed twice');
+        expect(() => kitAgain([part], { keep: { Swordfish: 28 } })).toThrow('none for the kit');
     });
 });
 

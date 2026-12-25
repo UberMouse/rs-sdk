@@ -7,7 +7,7 @@ import { isAttacked } from '../../lib/interrupts';
 import { refillTicks } from '../../lib/shop-stock';
 import { countItems, exactName } from '../../lib/util';
 import { TRADE_STEP_YIELD_TICKS } from './limits';
-import { COINS, failCode, lineOf, priceRefusal, targetOf } from './trades';
+import { affordable, COINS, failCode, lineOf, priceRefusal, targetOf } from './trades';
 import { type Ctx, noteFailed, outstanding, type SoldOut, stillShort, tradeOption } from './visit';
 
 /** An attacker who shut the shop during the wait gets this long to be beaten or to lose interest; then the run fails as sold out. */
@@ -47,13 +47,22 @@ export function* awaitRestock(ctx: Ctx, stepStart: number): Op<boolean> {
         for (const o of memory.soldOut) {
             const line = lineOf(ctx.state(), o.trade);
             if (!line?.count || priceRefusal(ctx.state(), o.trade)) continue;
+            const want = Math.min(line.count, stillShort(ctx, o));
+            const { keepCoins = 0 } = ctx.params;
+            const amount = keepCoins > 0 ? affordable(ctx.state(), o.trade, want, keepCoins) : want;
+            if (amount === 0) {
+                noteFailed(ctx, o.trade, o.held, {
+                    fail: `buy ${o.trade.item}: ${keepCoins} coins are to stay, ${countItems(ctx.state(), COINS)} are left`,
+                });
+                return false;
+            }
             o.wait!.cameAt = memory.waited;
             const { tick } = ctx.state();
             const cursor = messageCursor(ctx.state());
             const coins = countItems(ctx.state(), COINS);
             let r: BuyResult;
             try {
-                r = yield* buy(ctx, targetOf(ctx.state(), o.trade), Math.min(line.count, stillShort(ctx, o)));
+                r = yield* buy(ctx, targetOf(ctx.state(), o.trade), amount);
             } finally {
                 // also when a guard cuts it
                 memory.waited += Math.max(0, ctx.state().tick - tick);

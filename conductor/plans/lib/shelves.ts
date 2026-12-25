@@ -11,7 +11,7 @@ import {
     type PlanView,
     type Predicate,
 } from '@conductor/lib/plan';
-import { lacksIn, lacksToWaitFor, othersSpoiled } from '@conductor/lib/restock';
+import { lacksIn, lacksToWaitFor, othersSpoiled, overstockedIn } from '@conductor/lib/restock';
 import { type At, bareLine, counterFor, lookOf, shopLeft, type Visit } from '@conductor/lib/shops';
 import type { EndedRun } from '@conductor/lib/task';
 import shop from '@conductor/tasks/shop';
@@ -132,11 +132,12 @@ type ShopIn = z.input<typeof shop.params>;
  * out; with full shelves it is the plain phase. `params` as a function of the view asks for what is still missing, which it
  * has to where it buys more than one thing: a second visit is for what the first had not. `onward` is where the plan goes on to,
  * when that is not back to where the first shop is. Not for a purchase in the middle of a fight or of a timed step, nor from
- * a place the bot does not get back into.
+ * a place the bot does not get back into. `leavesOverstocked`: goes on too from a shelf that players filled past its own stock,
+ * which else is the plan's to hear.
  */
 export function shopping(
     params: ShopIn | ((v: PlanView) => ShopIn),
-    opts: PhaseOptions = {},
+    { leavesOverstocked, ...opts }: PhaseOptions & { leavesOverstocked?: true } = {},
     onward?: At | ((v: PlanView) => At),
 ): Phase {
     const look = (v: PlanView) => lookOf(v, typeof onward === 'function' ? onward(v) : onward);
@@ -159,35 +160,36 @@ export function shopping(
         const second = now.npc !== first.npc || now.at?.x !== first.at?.x || now.at?.z !== first.at?.z;
         return second && r.status !== 'done' && !lacksToWaitFor(r).length && !r.code?.startsWith('status-');
     };
+    const overfull = (r: EndedRun): string[] => (leavesOverstocked ? overstockedIn(r.diagnostics) : []);
     /** What the visit left the shelf out of; not what is back before the next shop is reached. */
     const goneIn = (r: EndedRun, v: PlanView): string[] =>
         tripFailed(r, v)
             ? counter(v).buy!.map(b => b.item)
-            : lacksIn(r.diagnostics)
-                  .filter(l => {
-                      const patience = counter(v).buy?.find(b => b.item === l.item)?.patience ?? 0;
-                      return !l.optional || l.short * l.each > patience;
-                  })
-                  .map(l => l.item);
+            : [
+                  ...lacksIn(r.diagnostics)
+                      .filter(l => {
+                          const patience = counter(v).buy?.find(b => b.item === l.item)?.patience ?? 0;
+                          return !l.optional || l.short * l.each > patience;
+                      })
+                      .map(l => l.item),
+                  ...overfull(r),
+              ];
     const elsewhere = (r: EndedRun, v: PlanView): boolean =>
         r.status !== 'done' &&
         (tripFailed(r, v) ||
-            left(
-                lacksToWaitFor(r).map(l => l.item),
-                v,
-            ) ||
+            left([...lacksToWaitFor(r).map(l => l.item), ...overfull(r)], v) ||
             (opts.elsewhere?.(r, v) ?? false));
     const named: NamedParams<ShopIn> = v => counter(v) as ShopIn;
     if (typeof params !== 'function') named.named = params;
     named.asked = wanted;
     return phase(shop, named, {
         ...opts,
-        counts: (r, v) => {
+        counts: (r, v, now) => {
             const gone = goneIn(r, v);
             return [
                 ...gone.map(item => bareLine(counter(v).npc, item, counter(v).at)),
                 // what the plan makes of an empty shelf is for the last one
-                ...(opts.counts && !left(gone, v) && !tripFailed(r, v) ? opts.counts(r, v) : []),
+                ...(opts.counts && !left(gone, v) && !tripFailed(r, v) ? opts.counts(r, v, now) : []),
             ];
         },
         elsewhere,

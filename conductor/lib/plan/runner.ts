@@ -124,9 +124,10 @@ async function playPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanResult>
             fled = null;
             roomFor = null;
             if (!chosen) {
+                const missing = def.missing ? ask(null, 'missing', () => def.missing!(v)) : [];
                 const none: PlanEnd = {
                     status: 'failed',
-                    reason: `no phase applies${escaped !== null ? ' after an escape from an attack' : ''}${lastRun(run, ' (last: ', ')')}`,
+                    reason: `no phase applies${missing.length ? `, still wanted: ${missing.join(', ')}` : ''}${escaped !== null ? ' after an escape from an attack' : ''}${lastRun(run, ' (last: ', ')')}`,
                     code: 'no-phase',
                 };
                 if (await putOff(none, s)) {

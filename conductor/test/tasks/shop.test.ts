@@ -1191,3 +1191,26 @@ describe('shop: a keeper of two shops', () => {
         expect(await opened()).toBe(2);
     });
 });
+
+/** A visit for `buy` that leaves `keepCoins`. */
+const spend = (keepCoins: number, ...buy: { item: string; count: number }[]) =>
+    simulate(shop, { params: { ...NPC, buy, keepCoins }, timeline: carrying.series(1), react });
+
+describe('shop: coins that stay', () => {
+    test('no purchase goes below them: what they leave room for is bought, and the run says why it stopped', async () => {
+        const r = await spend(90, { item: 'Hammer', count: 5 }, { item: 'Pot', count: 5 });
+        expect(r.result.status).toBe('failed');
+        expect(r.result.reason).toContain('stopped at the coins that stay (got 4): 90 coins are to stay, 92 are left');
+        expect(r.result.inventoryDelta).toEqual({ Hammer: 4, Coins: -8 });
+        expect((await spend(80, { item: 'Hammer', count: 5 }, { item: 'Pot', count: 2 })).result.status).toBe('done');
+    });
+    test('of several ids that serve, the line with stock is bought', async () => {
+        const hats = [579, 1017].map((id, n) => ({ name: 'Wizards hat', id, count: n, buyPrice: 2 }));
+        const r = await simulate(shop, {
+            params: { ...NPC, buy: [{ item: 'Wizards hat', ids: [579, 1017], count: 1 }] },
+            timeline: carrying.series(1),
+            react: shopReact(hats),
+        });
+        expect(r.result.status).toBe('done');
+    });
+});

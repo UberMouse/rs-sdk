@@ -60,7 +60,7 @@ export interface PlanLegContext {
     /** RunPlanOptions.handover. */
     handover?: Predicate;
     /** RunPlanOptions.waitsOut. */
-    waitsOut?: true;
+    waitsOut?: true | 'again';
     /** The process's run start (ExecuteOptions.runStart). */
     runStart?: RunStart;
     bot: string;

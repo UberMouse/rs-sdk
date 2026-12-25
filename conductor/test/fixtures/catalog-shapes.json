@@ -3574,6 +3574,15 @@
                             "type": "string",
                             "minLength": 1
                         },
+                        "ids": {
+                            "minItems": 1,
+                            "type": "array",
+                            "items": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                            }
+                        },
                         "count": {
                             "type": "integer",
                             "exclusiveMinimum": 0,
@@ -3597,6 +3606,11 @@
                     },
                     "required": ["item", "count"]
                 }
+            },
+            "keepCoins": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
             },
             "patience": {
                 "default": 200,

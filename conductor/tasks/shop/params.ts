@@ -103,6 +103,14 @@ export const Params = z.object({
         )
         .default([])
         .describe('Shop items to buy.'),
+    keepCoins: z
+        .number()
+        .int()
+        .nonnegative()
+        .optional()
+        .describe(
+            'Coins that stay in the inventory: no unit is bought that would go below them, at what the shelf really charges as it empties. The run fails if that stops a purchase short of what it is for.',
+        ),
     patience: z
         .number()
         .int()

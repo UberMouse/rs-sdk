@@ -120,7 +120,7 @@ export interface SimulatePlanOptions {
     /** The plan's `--until`. */
     stops?: StopCondition[];
     /** RunPlanOptions.waitsOut. */
-    waitsOut?: true;
+    waitsOut?: true | 'again';
     maxIdlePhases?: number;
     maxNoProgressDones?: number;
     maxWaits?: number;

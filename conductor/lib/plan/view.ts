@@ -95,7 +95,7 @@ export interface PlanViewContext {
     /** Where `PlanView.tally` counts; nowhere when absent. */
     tally?: (name: string) => void;
     /** RunPlanOptions.waitsOut. */
-    waitsOut?: boolean;
+    waitsOut?: boolean | 'again';
     /** The route's word on the coins (`PlanView.purse`); none when absent. */
     purse?: PlanView['purse'];
 }
@@ -156,7 +156,7 @@ export function planView(s: BotWorldState, ctx: PlanViewContext): PlanView {
         },
         count: name => ctx.counted?.get(name) ?? 0,
         tally: name => ctx.tally?.(name),
-        ...(ctx.waitsOut && { waitsOut: true }),
+        ...(ctx.waitsOut && { waitsOut: ctx.waitsOut }),
         last,
         x: p?.worldX ?? 0,
         z: p?.worldZ ?? 0,
@@ -230,7 +230,7 @@ export const viewWith = (
         crowds: run.opts.crowds,
         counted: run.counted,
         tally: name => run.tally(name),
-        waitsOut: run.opts.waitsOut === true,
+        waitsOut: run.opts.waitsOut ?? false,
         ...(run.opts.purse && { purse: run.opts.purse }),
         ...other,
     });

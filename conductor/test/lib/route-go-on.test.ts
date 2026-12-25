@@ -190,7 +190,7 @@ const legsMet = (rows: object[]) => {
 const satisfied = (worth: boolean) => [leg('agility', 'Agility', { enough: () => true, waitFor: () => worth }), WOOD];
 
 /** A count of waits for shelves with `left` of them left. */
-const waitBook = (left = 6, first: string | null = null) => {
+const waitBook = (left = 6, first: string | null = null, satOut = false) => {
     const done: string[] = [];
     const waited: string[] = [];
     return {
@@ -202,6 +202,7 @@ const waitBook = (left = 6, first: string | null = null) => {
             looked: () => {},
             isBare: () => false,
             left: () => waited.length < left,
+            satOut: () => satOut,
             waiting: () => first,
             played: () => {},
             playing: () => {},
@@ -222,9 +223,9 @@ const waitBook = (left = 6, first: string | null = null) => {
 };
 
 /** What a leg's plan is told of the waits, `left` of them. */
-const toldWith = async (left: number) => {
-    const runs: (true | undefined)[] = [];
-    const b = waitBook(left);
+const toldWith = async (left: number, satOut = false) => {
+    const runs: LegRun['waitsOut'][] = [];
+    const b = waitBook(left, null, satOut);
     await play([AGILITY], {
         over: { goOn: { restocks: b.restocks } },
         onLeg: lr => runs.push(lr.waitsOut),
@@ -795,6 +796,8 @@ describe('runRoute with goOn', () => {
         test("a leg's plan is told while it has waits left", async () => {
             expect(await toldWith(6)).toEqual([true]);
             expect(await toldWith(0)).toEqual([undefined]);
+            // back from one: a shelf still bare is not waited for in the game again
+            expect(await toldWith(5, true)).toEqual(['again']);
         });
 
         test('a leg that did without the shelf is done: no wait, and nothing put off', async () => {
