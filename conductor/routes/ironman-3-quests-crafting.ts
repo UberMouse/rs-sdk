@@ -2,7 +2,7 @@
 // a safety stop: at least twice the leg's estimate (speedrun-route.md) and above what fresh accounts have measured.
 import { PLAIN_FOOD } from '@conductor/lib/food';
 import { WILDERNESS } from '@conductor/actions/courses';
-import { PICKAXE } from '@conductor/lib/intents';
+import { exact, PICKAXE } from '@conductor/lib/intents';
 import type { PlanView } from '@conductor/lib/plan';
 import { owned } from '@conductor/plans/lib/ironman';
 import { COINS_PREP, defineRoute } from '@conductor/lib/route';
@@ -13,10 +13,21 @@ import { shantayCoins, shantayDone } from '@conductor/plans/shantay-shopping';
 import { against, weaponPreps } from '@conductor/plans/lib/weapon';
 import { begun, onKaramja } from '@conductor/plans/lib/view';
 import bank from '@conductor/tasks/bank';
+import shop from '@conductor/tasks/shop';
 import travel from '@conductor/tasks/travel';
 
 /** Priest in Peril's coins, and jungle-potion's: no bank stop lies between the two. */
 const PRIEST_COINS = 300 + JUNGLE_COINS;
+/** A Pot and a Bronze pickaxe cost a coin or a few: the coins Priest in Peril asks of its leg. */
+const BUY_COINS = 10;
+/**
+ * Priest in Peril starts with a Pot, the tutorial's one, and mines its essence with a pickaxe: a death may have taken
+ * either, and no bank then holds another. `held` and `bank` of PICKAXE count only one the account can use.
+ */
+const noPotNeeded = (v: PlanView) => begun(v, 'priestperil') || owned(v, 'Pot') > 0;
+const noPickaxeNeeded = (v: PlanView) => begun(v, 'priestperil') || v.held(PICKAXE) > 0 || (v.bank(PICKAXE) ?? 0) > 0;
+/** A slot for each of the two still to buy. */
+const toBuy = (v: PlanView) => Number(!noPotNeeded(v)) + Number(!noPickaxeNeeded(v));
 /** The yews' 228 strings, the Magic shortbow's 2, and the rest for fletch-arrows' willows should Hickton be short. */
 const STRINGS = 310;
 /** The strings banked and the glass's Crafting 46, or the fletching that uses them begun. */
@@ -72,8 +83,46 @@ export default defineRoute({
         {
             name: 'priest-in-peril',
             plan: 'priest-in-peril',
-            coins: v => (begun(v, 'priestperil') ? 0 : 10),
+            coins: v => (begun(v, 'priestperil') ? 0 : BUY_COINS),
             prep: [
+                {
+                    name: 'kit-coins',
+                    task: bank,
+                    params: {
+                        depositAllExcept: ['Coins', 'Law rune', 'Air rune', 'Fire rune'],
+                        withdraw: [{ item: 'Coins', count: BUY_COINS, upTo: true }],
+                    },
+                    until: v => toBuy(v) === 0 || (v.inv('Coins') >= BUY_COINS && v.free >= toBuy(v)),
+                    maxTicks: 800,
+                },
+                // Lumbridge's Bob is on the way to Varrock's general store
+                {
+                    name: 'pickaxe-again',
+                    task: shop,
+                    params: {
+                        npc: 'Bob',
+                        at: { x: 3231, z: 3203, level: 0 },
+                        buy: [
+                            {
+                                item: exact('Bronze pickaxe', 'the cheapest Bob sells, and any level mines with it'),
+                                count: 1,
+                            },
+                        ],
+                    },
+                    until: noPickaxeNeeded,
+                    maxTicks: 1_500,
+                },
+                {
+                    name: 'pot-again',
+                    task: shop,
+                    params: {
+                        npc: 'Shop keeper',
+                        at: { x: 3218, z: 3413, level: 0 },
+                        buy: [{ item: 'Pot', count: 1 }],
+                    },
+                    until: noPotNeeded,
+                    maxTicks: 1_500,
+                },
                 {
                     name: 'priest-kit',
                     task: bank,
