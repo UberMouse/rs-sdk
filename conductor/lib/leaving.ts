@@ -101,8 +101,8 @@ export async function freshState(o: {
 }
 
 /**
- * Closes an epilogue's driver (`close`) once the client has been silent for EPILOGUE_SILENT_MS, looking at once and then
- * every SILENCE_POLL_MS. Not while the bot logs out (`loggingOut`): a client that has left publishes nothing, and the
+ * Closes an epilogue's driver (`close`) once the client has been silent for EPILOGUE_SILENT_MS, looking every
+ * SILENCE_POLL_MS and never at once: after a hold just before, the states that waited are read in the first turn. Not while the bot logs out (`loggingOut`): a client that has left publishes nothing, and the
  * logout has its own watch. A look that comes late comes after a hold of the process: the states of that time are read first.
  * Returns the stop.
  */
@@ -111,8 +111,6 @@ export function closeWhenSilent(o: {
     loggingOut(): boolean;
     close(silentMs: number): void;
 }): () => void {
-    let watch: ReturnType<typeof setInterval> | undefined;
-    const stop = () => clearInterval(watch);
     let looked = Date.now();
     const look = () => {
         const held = Date.now() - looked >= 2 * SILENCE_POLL_MS;
@@ -122,8 +120,8 @@ export function closeWhenSilent(o: {
         stop();
         o.close(age);
     };
-    watch = setInterval(look, SILENCE_POLL_MS);
-    look();
+    const watch = setInterval(look, SILENCE_POLL_MS);
+    const stop = () => clearInterval(watch);
     return stop;
 }
 
