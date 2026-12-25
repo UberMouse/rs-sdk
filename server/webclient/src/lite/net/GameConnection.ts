@@ -88,6 +88,9 @@ export class OutdatedClientError extends LoginError {
     }
 }
 
+/** A line that closes says nothing of the login: that is no refusal. */
+const NO_ANSWER = 'the line closed before the server answered';
+
 /** The socket, or a throw as soon as `signal` aborts: a line that swallows everything never says that it does not open. */
 function openSocket({ host, secured, signal }: ConnectOptions): Promise<WebSocket> {
     const socket = ClientStream.openSocket(host, secured);
@@ -167,6 +170,9 @@ export class GameConnection {
             }
 
             let response = await stream.read();
+            if (response === -1) {
+                throw new Error(NO_ANSWER);
+            }
             if (response !== 0) {
                 throw new LoginError(response, LOGIN_RESPONSE[response] ?? `Login rejected (${response})`);
             }
@@ -223,6 +229,9 @@ export class GameConnection {
             stream.write(loginout.data, loginout.pos);
 
             response = await stream.read();
+            if (response === -1) {
+                throw new Error(NO_ANSWER);
+            }
             if (response !== 2) {
                 throw new LoginError(response, LOGIN_RESPONSE[response] ?? `Login rejected (${response})`);
             }
@@ -237,7 +246,8 @@ export class GameConnection {
             return game;
         } catch (err) {
             stream.close();
-            throw err;
+            // a stream we closed reads as 0: nothing the server said
+            throw opts.signal?.aborted ? new Error(NO_ANSWER) : err;
         } finally {
             opts.signal?.removeEventListener('abort', giveUp);
         }

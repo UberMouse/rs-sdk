@@ -6,7 +6,7 @@ import './dom-shim.js';
 
 import { type LineFile, PROBE_AFTER_MS, Silence } from './line.js';
 import { LoginError } from './net/GameConnection.js';
-import { LiteGatewayRunner, type RunnerOptions } from './runner.js';
+import { isKept, LiteGatewayRunner, type RunnerOptions } from './runner.js';
 import type { LiteSession, SessionEnd } from './session.js';
 
 const cleanup: (() => void)[] = [];
@@ -79,6 +79,11 @@ test('a line that closes: the same gateway connection goes on with a new login, 
     expect(said.at(-1)!.away).toBe(true);
     letIn();
     await until(() => said.at(-1)!.away === false);
+    // decided on the first login's last state: a prayer toggled then does the opposite of what was meant
+    g.act();
+    await until(() => g.answers().length === 2);
+    expect(g.answers()[1]!.result!.message).toBe('Bot not connected');
+    expect(second.ran).toEqual([]);
     second.tick();
     await until(() => g.states().length === 2);
     expect(g.states()[1]).toMatchObject({ from: 'second', tick: 1 });
@@ -167,4 +172,39 @@ test('a click on a silent line does not send the old state again; the first new 
     silent(0);
     s.tick();
     await until(() => g.states().length === 2);
+});
+
+test('a refusal that cannot be put on file at once is put there as soon as it can', async () => {
+    let locked = 2;
+    const refused: number[] = [];
+    const turn = {
+        mayKnock: () => true,
+        mayLogIn: () => true,
+        refused: (code: number) => {
+            if (locked-- > 0) throw new Error('the lock is held');
+            refused.push(code);
+        },
+    };
+    const s = session('one', async () => Promise.reject(new LoginError(16, 'too many')));
+    const g = await drive(s, { relogin: true, turn });
+    s.close('disconnected');
+    await g.runner.ended;
+    expect(refused).toEqual([16]);
+});
+
+test('a client that nobody drives and no supervisor watches over does not log in again', async () => {
+    let controllers = ['somebody'];
+    const gateway = Bun.serve({ port: 0, fetch: () => Response.json({ controllers }) });
+    cleanup.push(() => void gateway.stop(true));
+    const url = `ws://localhost:${gateway.port}`;
+    expect(await isKept('/nothing/there', url, 'b')).toBe(true);
+    controllers = [];
+    expect(await isKept('/nothing/there', url, 'b')).toBe(false);
+    expect(await isKept(undefined, 'ws://localhost:1', 'b')).toBe(false);
+    let tried = false;
+    const s = session('one', async () => ((tried = true), Promise.reject(new Error('no'))));
+    const g = await drive(s, { relogin: true, kept: () => isKept(undefined, url, 'b') });
+    s.close('disconnected');
+    await g.runner.ended;
+    expect(tried).toBe(false);
 });

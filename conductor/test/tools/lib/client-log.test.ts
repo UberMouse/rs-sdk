@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { keepLastLog, OLD_LOG_CHARS, OLD_LOG_FILE, OLD_LOGS } from '../../../tools/lib/client';
+import { keepClient, keepLastLog, OLD_LOG_CHARS, OLD_LOG_FILE, OLD_LOGS } from '../../../tools/lib/client';
 
 let dir: string;
 beforeEach(() => {
@@ -44,4 +44,14 @@ test('two failed starts in a row keep the words of the client before them, and o
     expect(old().match(/^--- until /gm)).toHaveLength(OLD_LOGS);
     expect(old()).not.toContain('failed start 2\n');
     expect(old()).toEndWith(`failed start ${OLD_LOGS + 2}\n`);
+});
+
+test('a supervisor that ends says that it no longer watches over the client', () => {
+    const file = join(dir, 'lite-client.keeper');
+    const leave = keepClient(dir);
+    expect(readFileSync(file, 'utf8')).toBe(
+        `${process.pid} ${readFileSync('/proc/self/stat', 'utf8').split(') ').at(-1)!.split(' ')[19]}`,
+    );
+    leave();
+    expect(() => readFileSync(file)).toThrow();
 });

@@ -14,7 +14,7 @@ import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import { LoginError, OutdatedClientError } from './net/GameConnection.js';
-import { type LineFile, Logins, PROBE_AFTER_MS, Silence, takeUp, type Turn } from './line.js';
+import { keeperLives, type LineFile, Logins, noOwnLogin, PROBE_AFTER_MS, Silence, takeUp, type Turn } from './line.js';
 import { startSession, type LiteSession, type SessionEnd } from './session.js';
 import { type ActionResult } from '#/bot/ActionExecutor.js';
 import { BotActionQueue, type QueuedBotAction } from '#/bot/ActionQueue.js';
@@ -34,6 +34,9 @@ const BATCH_MS = 2;
 const RECONNECT_MS = 3000;
 /** How often the line file is written anew while the line is gone, so that a reader knows this process still tries. */
 const LINE_BEAT_MS = 1000;
+/** How often a refusal is tried to be put on file for the other bots, and for how long: a supervisor that starts the next client does it too. */
+const REFUSAL_AGAIN_MS = 500;
+const REFUSAL_TRY_MS = 60_000;
 /**
  * So long after a press of the logout button somebody may still want the player out: one refused in a fight is pressed again up to 22
  * ticks later (conductor/lib/epilogue/logout.ts).
@@ -44,6 +47,8 @@ export interface RunnerOptions {
     /** Take a broken line up again (line.ts) instead of ending. */
     relogin?: boolean;
     turn?: Turn;
+    /** Whether somebody still plays this bot. */
+    kept?(): Promise<boolean>;
     /** Told what the line file is to say. */
     onLine?(line: LineFile): void;
 }
@@ -52,6 +57,22 @@ export interface RunnerOptions {
 async function loadTurn(path: string, server: string, bot: string): Promise<Turn> {
     const module = (await import(path)) as { clientTurn(server: string, bot: string): Turn };
     return module.clientTurn(server, bot);
+}
+
+/**
+ * Whether somebody still plays the bot: its supervisor watches over it (`keeper`, see `keeperLives`), or its gateway has a controller for it. A
+ * gateway that does not answer says no.
+ */
+export async function isKept(keeper: string | undefined, gatewayUrl: string, bot: string): Promise<boolean> {
+    if (keeper && keeperLives(keeper)) return true;
+    try {
+        const { origin } = new URL(gatewayUrl.replace(/^ws/, 'http'));
+        const answer = await fetch(`${origin}/status/${encodeURIComponent(bot)}`, { signal: AbortSignal.timeout(1_000) });
+        const { controllers } = (await answer.json()) as { controllers?: unknown };
+        return Array.isArray(controllers) && controllers.length > 0;
+    } catch {
+        return false;
+    }
 }
 
 export class LiteGatewayRunner {
@@ -67,6 +88,8 @@ export class LiteGatewayRunner {
     private takingUp = false;
     /** Nothing sent now would reach the game: a new login is on its way to take the old line's place. */
     private away = false;
+    /** The new login's first state is not out yet: what a controller sends now it decided on the old one. */
+    private unseen = false;
     private stopping = false;
     /** This silence is left to the supervisor: nothing more is tried in it. */
     private leftAlone = false;
@@ -191,6 +214,7 @@ export class LiteGatewayRunner {
                     sleep: ms => Bun.sleep(ms),
                     silentMs: () => this.listen(),
                     stopped: () => !this.mayTakeUp(),
+                    kept: () => this.opts.kept?.() ?? Promise.resolve(true),
                     refused: e => e instanceof LoginError,
                     turn: this.opts.turn,
                     open: (beforeLogin, signal, beforeKnock) =>
@@ -218,6 +242,7 @@ export class LiteGatewayRunner {
                 this.end(end);
             } else {
                 old.client.setOnGameTickCallback(null);
+                this.unseen = true;
                 this.attach(got);
                 this.away = false;
                 old.stop();
@@ -225,20 +250,32 @@ export class LiteGatewayRunner {
             }
             say();
         } catch (e) {
-            this.takingUp = false;
+            clearInterval(beat);
             const code = (e as LoginError).code;
             console.error(`[lite-runner] login refused (${code}): ${(e as Error).message}`);
-            try {
-                this.opts.turn?.refused(code);
-            } catch (err) {
-                console.error('[lite-runner] The refusal is not on file for the other bots:', err);
-            }
+            // first for the supervisor, which does it before the next login where this process does not live to
+            if (this.gone()) say(code);
+            await this.tellRefusal(code, Date.now());
+            this.takingUp = false;
             if (this.gone()) {
                 say(code);
                 this.end({ reason: 'error', error: e });
             } else this.leave(end);
         } finally {
             clearInterval(beat);
+        }
+    }
+
+    /** Puts a refusal on file for the other bots, however long another process holds that file. */
+    private async tellRefusal(code: number, at: number): Promise<void> {
+        for (const end = performance.now() + REFUSAL_TRY_MS; ; await Bun.sleep(REFUSAL_AGAIN_MS)) {
+            try {
+                return this.opts.turn?.refused(code, at);
+            } catch (e) {
+                if (!this.stopping && performance.now() < end) continue;
+                console.error('[lite-runner] The refusal is not on file for the other bots:', e);
+                return;
+            }
         }
     }
 
@@ -341,7 +378,7 @@ export class LiteGatewayRunner {
     }
 
     private onAction(action: BotAction, actionId: string | null, actionTimeoutMs?: number): void {
-        if (this.away) {
+        if (this.away || this.unseen) {
             // the gateway's own words where there is no client: a run then waits for a newer state (conductor/core/drivers/live.ts)
             if (actionId)
                 this.sendActionResult(actionId, { success: false, message: 'Bot not connected', phase: 'dispatch', reason: 'disconnected' } as ActionResult);
@@ -561,6 +598,7 @@ export class LiteGatewayRunner {
             this.fastKbdLastState = state;
         }
         this.send({ type: 'state', state });
+        this.unseen = false;
     }
 }
 
@@ -664,7 +702,10 @@ async function main(): Promise<void> {
         console.log('[lite-runner] in-process KBD op2 enabled');
     }
     // LITE_RELOGIN=1 (process env, else bot.env): a line that breaks is taken up again here, see line.ts.
-    let relogin = (process.env.LITE_RELOGIN || env.LITE_RELOGIN) === '1';
+    const wanted = (process.env.LITE_RELOGIN || env.LITE_RELOGIN) === '1';
+    const not = noOwnLogin(host, wanted, !!process.env.LITE_LOGIN_TURN);
+    let relogin = not === null;
+    if (wanted && not) console.warn(`[lite-runner] A broken line is not taken up again here: ${not}`);
     const lineFile = process.env.LITE_LINE_FILE;
     const onLine = (line: LineFile): void => {
         if (!lineFile) return;
@@ -684,7 +725,12 @@ async function main(): Promise<void> {
             console.error('[lite-runner] A broken line is left to the supervisor:', e);
         }
     }
-    const runner = new LiteGatewayRunner(session, gatewayUrl, fastKbdAttackEnabled, { relogin, turn, onLine });
+    const runner = new LiteGatewayRunner(session, gatewayUrl, fastKbdAttackEnabled, {
+        relogin,
+        turn,
+        kept: () => isKept(process.env.LITE_KEEPER, gatewayUrl, env.BOT_USERNAME!),
+        onLine
+    });
     runner.connect();
 
     process.on('SIGINT', () => {

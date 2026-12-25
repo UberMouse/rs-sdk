@@ -43,22 +43,23 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { deathsPath, markLooked } from '../lib/deaths';
 import { gatewayStatus, loadBotEnvOrFail, REPO_ROOT, sleep } from '../lib/env';
-import { endsForGood, logInInTurn, loginFiles } from '../lib/login-turn';
+import { endsForGood, logInInTurn, loginFiles, passOnRefusal } from '../lib/login-turn';
 import { reloadFile, ROUTE_CODE_DIRS, routeFailuresPath, runsDir } from '../lib/run-dirs';
 import { pidAlive, readCmdline } from '../lib/run-logs';
-import {
-    type BotStatus,
-    HANG_MS,
-    LoginRefused,
-    routeOutput,
-    type Run,
-    supervise,
-    withoutLooked,
-} from '../lib/supervise';
+import { type BotStatus, HANG_MS, routeOutput, type Run, supervise, withoutLooked } from '../lib/supervise';
 import { errMessage, fail, parseCli } from '../lib/util';
 import { NOT_URGENT, WakeQueue } from '../lib/wake';
 import { whileTimePasses } from '../local/clock/stack';
-import { clientLine, liteClientState, sharesLogins, startLiteClient, stopLiteClient, takeRefusal } from './lib/client';
+import {
+    clientLine,
+    clientRefusal,
+    forgetRefusal,
+    keepClient,
+    liteClientState,
+    sharesLogins,
+    startLiteClient,
+    stopLiteClient,
+} from './lib/client';
 import { claimWakeTarget, inbox, readOwed, wake, wakeOwner, Waker, wakeTarget, writeOwed } from './lib/wake';
 
 const usage =
@@ -86,6 +87,7 @@ if (other > 0 && pidAlive(other) && readCmdline(other)?.includes('supervise.ts')
 let stopping = false;
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, () => (stopping = true));
 writeFileSync(pidFile, `${process.pid}\n`);
+const leaveClient = keepClient(dir);
 
 const log = (line: string) => appendFileSync(join(dir, 'supervise.log'), `${new Date().toISOString()} ${line}\n`);
 try {
@@ -227,15 +229,13 @@ function takingUp(): boolean {
 
 async function startClient(): Promise<void> {
     await stopLiteClient(bot!);
-    const start = async () => {
-        // the last client ended on a login of its own that was refused: that is the answer to this one, and counted like it
-        const refused = takeRefusal(bot!);
-        if (refused !== null) throw new LoginRefused(`the client's own login was refused (${refused})`, refused);
-        await startLiteClient(bot!);
-    };
-    if (!sharesLogins(env.server)) return start();
+    const files = sharesLogins(env.server) ? loginFiles(env.server) : null;
+    const refusal = clientRefusal(bot!);
+    if (refusal) passOnRefusal(files, bot!, refusal, () => forgetRefusal(bot!));
+    const start = async () => void (await startLiteClient(bot!));
+    if (!files) return start();
     await logInInTurn({
-        files: loginFiles(env.server),
+        files,
         bot: bot!,
         gateway: env.gatewayOrigin,
         start,
@@ -281,6 +281,9 @@ const how = await supervise(
         refusedForGood: endsForGood(bot),
     },
 );
+// nobody watches the bot from here on. A client in the middle of a login of its own would bring the player back to nobody
+leaveClient();
+if (takingUp()) await stopLiteClient(bot!);
 // the bot is out of the game. One that was stopped is likely to be started again: what is owed then is not waited for as long
 if (how !== 'stopped') await waker.finish(END_WAIT_MS);
 else if (queue.owed.findings.length > 0) await waker.finish(STOP_WAIT_MS);

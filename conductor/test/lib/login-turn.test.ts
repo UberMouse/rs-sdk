@@ -15,6 +15,7 @@ import {
     loginFiles,
     mayKnock,
     mayLogInQuickly,
+    passOnRefusal,
     QUICK_LOGINS,
     QUICK_WINDOW_MS,
     quickRefused,
@@ -347,6 +348,73 @@ describe('a login of a client whose line broke', () => {
         for (const f of [corrupt, held])
             for (const may of [mayKnock, mayLogInQuickly])
                 expect([may(f, 'UberBot1', LATE), may(f, 'other', LATE)]).toEqual([false, true]);
+    });
+
+    test('is counted by the time it is written at, not by when the lock was asked for', async () => {
+        const f = files();
+        const code = `import { mayLogInQuickly } from ${JSON.stringify(join(import.meta.dir, '../../lib/login-turn.ts'))};
+            console.log('up');
+            console.log(mayLogInQuickly({ path: process.argv[1] }, 'UberBot3', Date.now));`;
+        const lock = locked(f);
+        const p = Bun.spawn([process.execPath, '-e', code, f.path], { stdout: 'pipe' });
+        const said = p.stdout.getReader();
+        await said.read();
+        await Bun.sleep(150);
+        writeFileSync(f.path, JSON.stringify({ logins: [Date.now(), Date.now()] }));
+        lock[Symbol.dispose]();
+        expect(new TextDecoder().decode((await said.read()).value).trim()).toBe('false');
+        expect(onFile(f).logins).toHaveLength(2);
+    });
+
+    test('counts what a clock since set back wrote a little later than now, and both of two in one millisecond', () => {
+        for (const at of [LATE, LATE + 5_000]) {
+            const f = files();
+            writeFileSync(f.path, JSON.stringify({ logins: [at, at] }));
+            expect(mayLogInQuickly(f, 'UberBot1', LATE + 1_000)).toBe(false);
+        }
+        // the old file's copy of the same login is no second one
+        const both: LoginFiles = { path: files().path, old: files().path };
+        for (const p of [both.path, both.old!]) writeFileSync(p, JSON.stringify({ logins: [LATE] }));
+        expect(mayLogInQuickly(both, 'UberBot1', LATE + 1_000)).toBe(true);
+    });
+
+    test('is not made a fourth time either after somebody has looked at a refusal', () => {
+        const f = files();
+        const now = Date.now();
+        for (let i = QUICK_LOGINS; i > 0; i--) expect(mayLogInQuickly(f, 'UberBot1', now - i * MIN)).toBe(true);
+        mayKnock(f, 'UberBot1', now - 1_000);
+        quickRefused(f, 'UberBot1', 16, now);
+        expect(endHold(f)).toContain('login code 16');
+        expect(onFile(f).knocks).toEqual([now - 1_000]);
+        expect(mayLogInQuickly(f, 'UberBot1', Date.now() + 30_000)).toBe(false);
+        expect(mayLogInQuickly(f, 'UberBot2', Date.now() + 30_000)).toBe(true);
+    });
+
+    test('that was refused holds all, though its client could not write it, before the supervisor waits for a turn', () => {
+        const f = files();
+        let forgotten = 0;
+        const pass = (name: string, at = LATE) => {
+            try {
+                passOnRefusal(f, name, { code: 16, at }, () => forgotten++);
+            } catch (e) {
+                return e;
+            }
+            return null;
+        };
+        {
+            using _ = locked(f);
+            const e = pass('UberBot1');
+            expect(e).toBeInstanceOf(Error);
+            expect(e).not.toBeInstanceOf(LoginRefused);
+            expect(forgotten).toBe(0);
+        }
+        expect(pass('UberBot1')).toMatchObject({ code: 16 });
+        expect(forgotten).toBe(1);
+        expect(onFile(f).hold).toEqual({ bot: 'UberBot1', code: 16, at: LATE });
+        // one from before somebody looked holds nobody again
+        endHold(f);
+        expect(pass('UberBot1')).toBeNull();
+        expect(whatHolds(f)).toBeNull();
     });
 
     test('two processes that ask at once for the last place: one gets it', async () => {

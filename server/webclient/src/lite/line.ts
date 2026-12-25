@@ -7,6 +7,8 @@
 // after PROBE_AFTER_MS a second connection is made ready, and it logs in only at SILENT_MS, if the old one has still said
 // nothing. It needs the server's answer first: a server that stands still is not asked for a login.
 
+import { readFileSync } from 'node:fs';
+
 /** Silent this long, a second connection is made ready. */
 export const PROBE_AFTER_MS = 3_000;
 /** Silent this long, that one logs in: past the longest pause seen on a line that went on. */
@@ -54,7 +56,30 @@ export interface LineFile {
 export interface Turn {
     mayKnock(): boolean;
     mayLogIn(): boolean;
-    refused(code: number): void;
+    /** Puts a refusal on file for the others; throws while it cannot. */
+    refused(code: number, at: number): void;
+}
+
+/**
+ * Whether the process still runs that wrote `<pid> <start>` into `file` to say that it watches over the bot (conductor/tools/lib/client.ts
+ * keepClient). By its start, field 22 of /proc/<pid>/stat, another process with its number since is not it.
+ */
+export function keeperLives(file: string): boolean {
+    try {
+        const [pid, start] = readFileSync(file, 'utf8').split(' ');
+        // after the name, which can hold anything
+        const fields = readFileSync(`/proc/${pid}/stat`, 'utf8').split(') ').at(-1)!.split(' ');
+        return fields[0] !== 'Z' && fields[19] === start;
+    } catch {
+        return false;
+    }
+}
+
+/** Why a client on `server` never logs in by itself; null where it may. */
+export function noOwnLogin(server: string, relogin: boolean, turn: boolean): string | null {
+    if (!relogin) return 'LITE_RELOGIN is not 1';
+    const ours = server.startsWith('localhost') || server.startsWith('127.');
+    return ours || turn ? null : 'nothing here counts its logins with those of the other bots (LITE_LOGIN_TURN)';
 }
 
 /** How long nothing has come, in time this process ran. Looked at every frame. */
@@ -106,6 +131,8 @@ export interface LineDeps<S> {
     /** How long the old line has been silent; Infinity once it is closed. */
     silentMs(): number;
     stopped(): boolean;
+    /** Whether somebody still plays this bot: with nobody there a login would only leave the player standing in the world for longer. */
+    kept(): Promise<boolean>;
     turn?: Turn;
     /**
      * Connects, asks the server for a login if `knock` says so, and sends it once `go` does, or throws. Whatever it has open is closed when `signal`
@@ -125,6 +152,7 @@ export async function takeUp<S>(d: LineDeps<S>, logins: Logins, brokeAt: number)
     while (!d.stopped()) {
         if (spoke()) return 'spoke';
         if (d.now() - brokeAt > GIVE_UP_MS || logins.wait(brokeAt, d.now()) === null) return 'leave';
+        if (!(await d.kept())) return 'leave';
         const abort = new AbortController();
         let timer = setTimeout(() => abort.abort(), TRY_MS);
         const go = async () => {
@@ -137,9 +165,11 @@ export async function takeUp<S>(d: LineDeps<S>, logins: Logins, brokeAt: number)
                 if (sure && logins.wait(brokeAt, d.now()) === 0) break;
                 await d.sleep(20);
             }
+            // it may have been waited for: who was there at the start of this try can have gone
+            if (!(await d.kept())) return false;
             // on file before it leaves, and there it stays: one too many holds nobody up for long
             denied = d.turn?.mayLogIn() === false;
-            if (denied || spoke()) return false;
+            if (denied || spoke() || d.stopped()) return false;
             logins.sent(d.now());
             timer = setTimeout(() => abort.abort(), ANSWER_MS);
             return true;

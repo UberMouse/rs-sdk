@@ -66,6 +66,8 @@ interface LoginFile {
     knocks?: number[];
     /** The logins that clients made by themselves. */
     quick?: { bot: string; at: number }[];
+    /** When somebody last looked (`endHold`): a refusal from before it holds nobody any more. */
+    allowed?: number;
     hold?: Hold;
     trying?: Try;
 }
@@ -90,16 +92,22 @@ function readOne(path: string | undefined): LoginFile {
 }
 function read({ path, old }: LoginFiles): LoginFile {
     const [now, before] = [readOne(path), readOne(old)];
-    const logins = [...new Set([...now.logins, ...before.logins])].toSorted((a, b) => a - b);
+    // the old file may hold the same logins again; two of one file are two, in the same millisecond too
+    const logins = [...now.logins, ...before.logins.filter(at => !now.logins.includes(at))].toSorted((a, b) => a - b);
     const hold = now.hold ?? before.hold;
     return {
         logins,
         ...(now.knocks && { knocks: now.knocks }),
         ...(now.quick && { quick: now.quick }),
+        ...(now.allowed !== undefined && { allowed: now.allowed }),
         ...(hold && { hold }),
         ...(now.trying && { trying: now.trying }),
     };
 }
+/** A time, or how to take it: under the lock, which can be waited for while others write. */
+type Now = number | (() => number);
+const timeOf = (now: Now): number => (typeof now === 'number' ? now : now());
+
 /** Changes the file, whole or not at all, while no other process does. */
 const change = <T>(files: LoginFiles, waitMs: number, edit: (file: LoginFile) => T): T =>
     whileLocked(files.path, waitMs, () => {
@@ -147,12 +155,22 @@ const QUICK_BY_ADDRESS = 15;
 const ADDRESS_CLEARS_MS = 65_000;
 const QUICK_BY_DEVICE = 2;
 const DEVICE_CLEARS_MS = 20_000;
+/** A time on file later than now by less than this is of a clock since set back, and counts as now. */
+const SET_BACK_MS = 10 * 60_000;
 /** The quick logins of one bot, whatever process made them. */
 export const QUICK_LOGINS = 3;
 export const QUICK_WINDOW_MS = 10 * 60_000;
 
 /** Whether nothing on file says that the server has had enough of us, or may have: a try without an end holds like a refusal. */
 const free = (file: LoginFile, bot: string): boolean => !file.hold && (!file.trying || file.trying.bot === bot);
+
+/** `inACount` for a quick login. */
+const counted = (all: readonly number[], now: number, clearsMs: number): number =>
+    inACount(
+        all.map(at => (at > now && at - now < SET_BACK_MS ? now : at)),
+        now,
+        clearsMs,
+    );
 
 /** Looks and writes under one lock. Where the file is not to be had an UberBot waits for its turn, and any other bot goes on. */
 const quickly = (files: LoginFiles, bot: string, edit: (file: LoginFile) => boolean): boolean => {
@@ -163,36 +181,43 @@ const quickly = (files: LoginFiles, bot: string, edit: (file: LoginFile) => bool
     }
 };
 /** Whether a client may ask the server for a login now, which is then on file whatever comes of it. */
-export const mayKnock = (files: LoginFiles, bot: string, now: number): boolean =>
+export const mayKnock = (files: LoginFiles, bot: string, when: Now): boolean =>
     quickly(files, bot, file => {
+        const now = timeOf(when);
         const knocks = (file.knocks ?? []).filter(at => now - at < KEPT_MS);
-        if (!free(file, bot) || inACount([...file.logins, ...knocks], now, ADDRESS_CLEARS_MS) >= QUICK_BY_ADDRESS)
+        if (!free(file, bot) || counted([...file.logins, ...knocks], now, ADDRESS_CLEARS_MS) >= QUICK_BY_ADDRESS)
             return false;
         file.knocks = [...knocks, now];
         return true;
     });
 /** Whether a client that has knocked may log in by itself now, which is then on file whatever comes of it. */
-export const mayLogInQuickly = (files: LoginFiles, bot: string, now: number): boolean =>
+export const mayLogInQuickly = (files: LoginFiles, bot: string, when: Now): boolean =>
     quickly(files, bot, file => {
+        const now = timeOf(when);
         const quick = (file.quick ?? []).filter(q => now - q.at < QUICK_WINDOW_MS);
         if (!free(file, bot) || quick.filter(q => q.bot === bot).length >= QUICK_LOGINS) return false;
         // the count by address was asked at its knock
-        if (inACount(file.logins, now, DEVICE_CLEARS_MS) >= QUICK_BY_DEVICE) return false;
+        if (counted(file.logins, now, DEVICE_CLEARS_MS) >= QUICK_BY_DEVICE) return false;
         file.quick = [...quick, { bot, at: now }];
         note(file, now);
         return true;
     });
-/** The server refused such a login, or the knock before it: nobody logs in by itself, and no UberBot at all, until somebody has looked. */
-export function quickRefused(files: LoginFiles, bot: string, code: number, now: number): void {
-    change(files, LOCK_WAIT_MS, file => {
-        file.hold ??= { bot, code, at: now };
+/**
+ * The server refused such a login, or the knock before it, `at`: nobody logs in by itself, and no UberBot at all, until somebody has
+ * looked. False where somebody has since. Throws where it cannot be written now: whoever knows of it has to try again.
+ */
+export const quickRefused = (files: LoginFiles, bot: string, code: number, at: number): boolean =>
+    change(files, MOMENT_MS, file => {
+        if (at <= (file.allowed ?? 0)) return false;
+        file.hold ??= { bot, code, at };
+        return true;
     });
-}
 
 type Turn = { go: true } | { waitMs: number } | { hold: Hold } | { trying: Try };
 /** Takes an UberBot's turn to log in, which is then on file as a try; or says what is in the way. */
-export const takeTurn = (files: LoginFiles, bot: string, gateway: string, now: number): Turn =>
+export const takeTurn = (files: LoginFiles, bot: string, gateway: string, when: Now): Turn =>
     change(files, LOCK_WAIT_MS, (file): Turn => {
+        const now = timeOf(when);
         if (file.hold) return { hold: file.hold };
         if (file.trying) return { trying: file.trying };
         const waitMs = turnWait(file.logins, now, file.knocks);
@@ -202,21 +227,44 @@ export const takeTurn = (files: LoginFiles, bot: string, gateway: string, now: n
         return { go: true };
     });
 /** The try of `bot` has ended, with a refusal for all of them where `code` is one. */
-export const endTry = (files: LoginFiles, bot: string, code: number | null, now: number): void =>
+export const endTry = (files: LoginFiles, bot: string, code: number | null, when: Now): void =>
     change(files, LOCK_WAIT_MS, file => {
+        const now = timeOf(when);
         if (file.trying?.bot === bot) delete file.trying;
         // the count and the pause go from its end: a slow start can take a minute
         note(file, now);
         holdFor(file, bot, code, now);
     });
 
+/**
+ * A client has ended on a refusal of its own login, and may not have lived to put it on file: done here, before anybody waits for a turn.
+ * It is the answer to the login that would be made now, so it throws LoginRefused, unless somebody has looked since. An UberBot whose
+ * refusal cannot be written does not log in either, and comes back to it.
+ */
+export function passOnRefusal(
+    files: LoginFiles | null,
+    bot: string,
+    refusal: { code: number; at: number },
+    forget: () => void,
+): void {
+    const { code, at } = refusal;
+    let stands = true;
+    try {
+        if (files) stands = quickRefused(files, bot, code, at);
+    } catch (e) {
+        if (isUberBot(bot)) throw new Error(`login code ${code} is not on file yet: ${errMessage(e)}`, { cause: e });
+    }
+    forget();
+    if (stands) throw new LoginRefused(`the client's own login was refused (${code})`, code);
+}
+
 /** What server/webclient/src/lite/runner.ts asks before a login of its own (`Turn`, lite/line.ts). */
 export function clientTurn(server: string, bot: string) {
     const files = loginFiles(server);
     return {
-        mayKnock: () => mayKnock(files, bot, Date.now()),
-        mayLogIn: () => mayLogInQuickly(files, bot, Date.now()),
-        refused: (code: number) => quickRefused(files, bot, code, Date.now()),
+        mayKnock: () => mayKnock(files, bot, Date.now),
+        mayLogIn: () => mayLogInQuickly(files, bot, Date.now),
+        refused: (code: number, at: number) => void quickRefused(files, bot, code, at),
     };
 }
 
@@ -236,21 +284,26 @@ export function whatIsInTheWay(files: LoginFiles): string | null {
     const { trying } = read(files);
     return trying ? tryText(trying) : null;
 }
-/** Somebody has looked: the UberBots may log in again. What was in the way, or null. */
+/** Somebody has looked: the UberBots may log in again. What was in the way, or null. What the server has counted stays on file. */
 export function endHold(files: LoginFiles): string | null {
     return whileLocked(files.path, LOCK_WAIT_MS, () => {
+        const now = Date.now();
         let was: string | null;
+        let file: LoginFile = { logins: [] };
         try {
-            const { hold, trying } = read(files);
+            const { hold, trying, ...rest } = read(files);
             was = hold ? holdText(hold) : trying ? tryText(trying) : null;
+            file = rest;
         } catch (e) {
             was = unreadable(e);
         }
         if (was === null) return null;
         rmSync(files.path, { force: true });
         if (files.old) rmSync(files.old, { force: true });
-        // the logins before are not known any more: the next one waits as after one just now
-        replaceFile(files.path, JSON.stringify({ logins: [Date.now()] } satisfies LoginFile));
+        // the next one waits as after one just now: a try without an end may have been one, and an unreadable file says nothing
+        note(file, now);
+        file.allowed = now;
+        replaceFile(files.path, JSON.stringify(file));
         return was;
     });
 }
@@ -288,7 +341,7 @@ export async function logInInTurn(d: LoginDeps): Promise<void> {
     }
     const code = failure instanceof LoginRefused ? failure.code : null;
     try {
-        endTry(d.files, d.bot, code, d.now());
+        endTry(d.files, d.bot, code, d.now);
         if (code !== null && HOLD_CODES.includes(code)) d.log(`login code ${code}: ${ALLOW}`);
     } catch (e) {
         // the try stays on file, or the file cannot be read: both keep the others out
@@ -306,7 +359,7 @@ async function waitForTurn(d: LoginDeps): Promise<void> {
     for (;;) {
         let turn: Turn;
         try {
-            turn = takeTurn(d.files, d.bot, d.gateway, d.now());
+            turn = takeTurn(d.files, d.bot, d.gateway, d.now);
         } catch (e) {
             // an Error, no refusal: the supervisor comes back to it, and the server sees no login
             throw new Error(unreadable(e), { cause: e });
@@ -318,7 +371,7 @@ async function waitForTurn(d: LoginDeps): Promise<void> {
             waitMs = turn.waitMs;
             say('another bot has just logged in: this one waits for its turn');
         } else if (await d.inGame(turn.trying.bot, turn.trying.gateway)) {
-            endTry(d.files, turn.trying.bot, null, d.now());
+            endTry(d.files, turn.trying.bot, null, d.now);
             continue;
         } else say(`waiting: ${tryText(turn.trying)}`);
         for (const end = d.now() + waitMs; d.now() < end; await d.sleep(Math.min(500, end - d.now())))

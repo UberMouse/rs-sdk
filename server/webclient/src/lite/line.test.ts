@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, jest, test } from 'bun:test';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
-import { AGAIN_MS, HELD_MS, type LineDeps, LOGIN_GAP_MS, Logins, MOST_LOGINS, READY_MS, SILENT_MS, Silence, takeUp, TRY_MS, type Turn } from './line.js';
+import { AGAIN_MS, HELD_MS, keeperLives, type LineDeps, LOGIN_GAP_MS, Logins, MOST_LOGINS, noOwnLogin, READY_MS, SILENT_MS, Silence, takeUp, TRY_MS, type Turn } from './line.js';
 
 afterEach(() => void jest.useRealTimers());
 
@@ -18,6 +21,7 @@ function broken(over: Partial<LineDeps<string>> & { closed?: boolean; speaks?: n
         sleep: async ms => void (now += ms),
         silentMs: () => (over.closed ? Infinity : now >= START + (over.speaks ?? Infinity) ? 0 : now - START),
         stopped: () => now > START + 400_000,
+        kept: async () => true,
         refused: e => e === 'refused',
         open: async (go, _, knock) => {
             if (!knock()) throw new Error('given up');
@@ -123,6 +127,8 @@ describe('a line that closed', () => {
                 ++tries === 1 ? new Promise((__, reject) => signal.addEventListener('abort', () => reject(new Error('given up')))) : Promise.resolve('in'),
         });
         const end = b.end();
+        // it asks first whether somebody still plays the bot
+        for (let i = 0; i < 5; i++) await Promise.resolve();
         (jest as unknown as { advanceTimersByTime(ms: number): void }).advanceTimersByTime(TRY_MS);
         expect(await end).toBe('in');
     });
@@ -139,6 +145,17 @@ describe('a line that closed', () => {
         });
         expect(await b.end().catch(e => e)).toBe('refused');
         expect(tries).toBe(1);
+    });
+
+    test('with nobody left to play the bot there is no login, also when they go while one is waited for', async () => {
+        const nobody = broken({ closed: true, kept: async () => false });
+        expect(await nobody.end()).toBe('leave');
+        expect(nobody.seen.tries).toEqual([]);
+        const goes = broken({ closed: true, lastLogin: START - 1_000 });
+        goes.deps.kept = async () => goes.at() < 5_000;
+        expect(await goes.end()).toBe('leave');
+        expect(goes.seen.tries).toHaveLength(1);
+        expect(goes.seen.logins).toEqual([]);
     });
 
     test('a login waits until the server would let it take the player over', async () => {
@@ -159,4 +176,28 @@ describe('a line that closed', () => {
         }
         expect(l.wait(at + HELD_MS, at + HELD_MS)).toBeNull();
     });
+});
+
+test('a keeper that was killed, or whose number another process has now, watches over nobody', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'keeper-'));
+    const file = join(dir, 'keeper');
+    expect(keeperLives(file)).toBe(false);
+    const p = Bun.spawn(['sleep', '60']);
+    const start = readFileSync(`/proc/${p.pid}/stat`, 'utf8').split(' ')[21];
+    writeFileSync(file, `${p.pid} ${start}`);
+    expect(keeperLives(file)).toBe(true);
+    writeFileSync(file, `${p.pid} 1`);
+    expect(keeperLives(file)).toBe(false);
+    writeFileSync(file, `${p.pid} ${start}`);
+    p.kill(9);
+    await p.exited;
+    expect(keeperLives(file)).toBe(false);
+    rmSync(dir, { recursive: true });
+});
+
+test('no login of its own on a server that is not ours unless it is counted with those of the other bots', () => {
+    expect(noOwnLogin('localhost:8888', true, false)).toBeNull();
+    expect(noOwnLogin('far.example', true, true)).toBeNull();
+    expect(noOwnLogin('far.example', true, false)).toContain('LITE_LOGIN_TURN');
+    expect(noOwnLogin('far.example', false, true)).not.toBeNull();
 });
