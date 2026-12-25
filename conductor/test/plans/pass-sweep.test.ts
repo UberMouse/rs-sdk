@@ -399,6 +399,16 @@ describe('underground-pass: what the run on paper does not come to', () => {
     const BLOOD =
         'I killed the huge blood-drinking spider, Kalrag. As it died I managed to smear some of its fluids onto the doll.';
 
+    // the sweep comes through without asking the door, with a second horn and three more badges
+    test('a restart after the offerings asks the skull door, and goes back for a horn when it is shut', () => {
+        const c = { stage: 4, pack: [...KIT, ...fish(8)] };
+        const asked = { ...c, tried: ['skull-door'] };
+        expect(next({ ...c, at: [2375, 9716] })).toBe('skull-door');
+        expect(next({ ...asked, at: [2375, 9716] })).toBe('walk');
+        expect(next({ ...asked, at: [2371, 9667] })).toBe('back-for-horn');
+        expect(next({ ...asked, at: [2376, 9608] })).toBe('horn');
+    });
+
     test('stripped by a death: the bank first, and never in with bare hands', () => {
         const pack = [...KIT, ...fish(8)];
         const stripped = { at: [2434, 3315], stage: 0, pack, done: ['lathas'], stripped: true } as const;
