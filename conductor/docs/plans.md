@@ -646,6 +646,11 @@ of one item with one dropped per finished step, so the count is the stage and a 
 step under `name`, `name-b`, ... so a plan may run it twice in a row. `test/plans/quest-steps.test.ts` holds the
 compiled phases against hand-written ones.
 
+A death takes the pack, and the bank may have held one of a thing. `kitAgain(list, spec)` (`quest-steps.ts`) brings the kit
+together again: each part says until when it is `due` and where the game gives it again (`from`: a `Shelf` of `lib/shelves.ts`, a
+person, an errand of steps, or `never` with the reason). The plan spreads `steps(visit)` ahead of its own steps, `lacks` into its
+own `lacks` and `needs` into `bankNeeds`; a thing that a shop has never ends a plan.
+
 A step with no evidence the game keeps (only the dialog history or this run's phase runs) is judged
 again from scratch after a restart, so it must be harmless to repeat. `questSteps` puts the quest tab
 among the plan's `requires` and ends the plan `done` when the tab shows the quest done.

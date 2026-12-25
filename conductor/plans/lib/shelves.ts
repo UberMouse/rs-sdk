@@ -37,7 +37,18 @@ export const JATIX: Shelf = {
     // 800 newts, one back in 20; on the public server none was left again 12,383 ticks after the last look (2026-12-24)
     again: { title: "Jatix's Herblore Shop.", ticks: 16_000 },
 };
-export const BETTY: Shelf = { npc: 'Betty', at: { x: 3012, z: 3259 }, sells: { 'Eye of newt': 18, 'Water rune': 24 } };
+export const BETTY: Shelf = {
+    npc: 'Betty',
+    at: { x: 3012, z: 3259 },
+    sells: { 'Eye of newt': 18, 'Water rune': 24, 'Fire rune': 5, 'Air rune': 5, 'Mind rune': 5 },
+};
+export const GERRANT: Shelf = { npc: 'Gerrant', at: { x: 3013, z: 3225 }, sells: { 'Small fishing net': 10 } };
+/** Beside Tai Bwo Wannai. */
+export const JIMINUA: Shelf = {
+    npc: 'Jiminua',
+    at: { x: 2767, z: 3122 },
+    sells: { 'Pestle and mortar': 10, 'Vial of water': 5 },
+};
 export const AEMAD: Shelf = {
     npc: 'Aemad',
     at: { x: 2614, z: 3293 },
