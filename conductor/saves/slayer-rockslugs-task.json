@@ -1,6 +1,6 @@
 {
     "name": "slayer-rockslugs-task",
-    "purpose": "Mid-task Slayer save for rockslugs: at the Edgeville bank (3094,3492), Priest in Peril done (302=61), Slayer 20, Att/Str 83 Def 50 HP 60 (combat ~81), rune set worn, 10 trout + 10 salmon + Enchanted gem + 2000 coins in the pack, 80+80 fish banked, task rockslugs x3 (395=51). No Slayer gear, no Dusty key. Tests the gear errand and fight of slayer-vannaka.",
+    "purpose": "Mid-task Slayer save for rockslugs: at the Edgeville bank (3094,3492), Priest in Peril done (302=61), Slayer 20, Att/Str 83 Def 50 HP 60 (combat ~81), rune set worn, 10 trout + 10 salmon + Enchanted gem + 2000 coins in the pack, 80+80 fish banked, task rockslugs x3 (395=51). No Slayer gear, no Dusty key. Tests the gear errand and fight of slayer-chaeldar (give it Lost City and a Dramen staff: the save has neither).",
     "source": {
         "kind": "generated",
         "spec": {

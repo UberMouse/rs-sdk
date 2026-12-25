@@ -692,8 +692,8 @@ A phase's params may be a function of the view (`phase(task, v => ({...}), opts)
 the spot from `v.slayer?.key`, the melee skill from the levels (Attack to 99, then Strength, then Defence) and the protection prayer
 from the monster's attack style, with `stopOnTaskComplete` ending the run on the completion message and `until: v => v.slayer === null` behind it; a `requires` entry that tests the key against the supported list ends the
 plan on an assignment it has no phase for. Only lines said after the plan's first state count, so a plan started mid-task reads
-`v.slayer === undefined` and runs `slayer-master` with `mode: 'check'` (the gem) first. The promoted plans `slayer-vannaka` and
-`slayer-turael` (and `slayer-chaeldar`, which also wields the Dramen staff for Zanaris) build those phases (`lib/slayer/phases.ts`, `rules.ts`; design in `docs/slayer-design.md`) from one table of spots (`lib/slayer/spots.ts`: monster, area, bank, food, the Dusty key or
+`v.slayer === undefined` and runs `slayer-master` with `mode: 'check'` (the gem) first. The plan `slayer-chaeldar`
+is built of those phases (`lib/slayer/phases.ts`, `rules.ts`; design in `docs/slayer-design.md`) from one table of spots (`lib/slayer/spots.ts`: monster, area, bank, food, the Dusty key or
 quest a spot needs, a dungeon ladder the walker cannot plan into, which `Ladder` generalises with `down`/`up` locs, `footLevel` and `pastGate`; `carry` items the way in uses up, such as the Kalphite Lair's Rope and Shantay pass, withdrawn at the spot's bank); a task with no spot is replaced at Turael
 (`slayer-master` with `reroll`), which takes only a task that is not one of his own kinds. The Slayer Tower tasks need the holy barrier,
 which opens at Priest in Peril stage 61 (quest done is 60) while the client sees the tab green from 60: the plan talks to Drezel

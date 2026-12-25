@@ -11,7 +11,7 @@ import type { Phase, PlanView } from '../plan';
 import type { EndedRun, TaskResult } from '../task';
 import { phase } from '../plan';
 import { guardLabel, isAttacked, ownFight } from '../interrupts';
-import { justKilled, SLAYER_MASTERS } from '../slayer';
+import { justKilled, SLAYER_MASTERS, type SlayerMaster } from '../slayer';
 import bank from '../../tasks/bank';
 import combat, { DEFAULT_RESPAWN_WAIT_TICKS } from '../../tasks/combat';
 import drink from '../../tasks/drink';
@@ -26,7 +26,6 @@ import teleport from '../../tasks/teleport';
 import travel from '../../tasks/travel';
 import slayerMaster from '../../tasks/slayer-master';
 import { place } from '../places';
-import { registerSlayerSpec } from './coverage';
 import {
     RUNE_COINS_TAKEN,
     RUNE_TRIP_LOST,
@@ -58,11 +57,11 @@ import {
     ANTI_DRAGON_SHIELD,
     DUSTY_KEY,
     EAST_TRAPDOOR,
-    FALADOR_VIA,
     inMorytania,
     inPaterdomusDungeon,
     JAIL_KEY,
     type Leg,
+    SLAYER_SPOTS,
     type SlayerSpot,
 } from './spots';
 import {
@@ -109,11 +108,9 @@ import {
     ANTIDOTE_PHASE,
     slayerRules,
     type SlayerRules,
-    type SlayerPlanSpec,
     SPARSE_MAX_FAILS,
     taskUnknown,
     trainSkill,
-    VANNAKA_WEST_X,
     worn,
     NEXT_ROOM_PHASE,
     SPARSE_FIGHT_PHASE,
@@ -364,22 +361,6 @@ const wield = (s: SlayerSpot): { weapon?: string; shield?: string } => {
     return { ...(weapon && { weapon: weapon.item }), ...(shield && { shield: shield.item }) };
 };
 
-/** The way from the Falador side to Vannaka's trapdoor goes by Falador, clear of the Wilderness. */
-const toFalador = (due: (v: PlanView) => boolean) =>
-    phase(
-        travel,
-        { to: { x: FALADOR_VIA.x, z: FALADOR_VIA.z }, tolerance: 6, flee: true },
-        {
-            name: 'to-vannaka',
-            when: v =>
-                due(v) &&
-                v.x < VANNAKA_WEST_X &&
-                !v.within({ x: FALADOR_VIA.x, z: FALADOR_VIA.z, radius: 12, level: 0 }),
-            onFail: 'retry',
-            maxFails: 3,
-        },
-    );
-
 /** A spot marked with a `respawn` of 60 or more: few spawns, so its runs end `no free reachable` often (`SPARSE_MAX_FAILS`). */
 const sparse = (s: SlayerSpot) => (s.respawn ?? 0) >= 60;
 
@@ -436,20 +417,21 @@ const unfought = (v: PlanView) => !isAttacked(v.state) && !ownFight(v.state);
  */
 const betweenKills = (v: PlanView) => unfought(v) || justKilled(v.slayer, v.state.tick);
 
+const MASTER: SlayerMaster = 'Chaeldar';
 /** The phases that work Slayer tasks off, in the order a plan runs them. */
-export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
-    const r = slayerRules(spec);
+export function slayerPhases(): Phase[] {
+    const r = slayerRules();
     const spotNow = (v: PlanView) => r.spotOf(v)!;
     /** The spot a finish fight is at: the task's, or the monsters left on the bot when it ended. */
     const finishSpot = (v: PlanView) => r.spotOf(v) ?? r.leftover(v);
     /** A dungeon on an island: the island's boats (`sail-in`, `disembark`, `sail-home`) bring the bot to it; its entry adds the fee and a teleport. */
-    const ferried = r.ladders.some(l => spec.spots.some(s => s.ladder === l && s.isle));
+    const ferried = r.ladders.some(l => SLAYER_SPOTS.some(s => s.ladder === l && s.isle));
     /** The entrance was clicked and the bot has not landed in the dungeon: the payment is spent, the teleport still on its way (only a ferried dungeon has the wait). */
     const entryPending = (v: PlanView) => (ferried ? v.lastDone(ENTER_PHASE, AWAIT_PHASE) : v.lastDone(ENTER_PHASE));
-    const shopAt = { x: SLAYER_MASTERS[spec.master].x, z: SLAYER_MASTERS[spec.master].z };
-    const quests = spec.spots.some(s => s.quest !== undefined);
-    const hasKeys = spec.spots.some(s => s.item === DUSTY_KEY);
-    const gears = [...new Map(spec.spots.flatMap(s => (s.gear ?? []).map(g => [g.item, g] as const))).values()];
+    const shopAt = { x: SLAYER_MASTERS[MASTER].x, z: SLAYER_MASTERS[MASTER].z };
+    const quests = SLAYER_SPOTS.some(s => s.quest !== undefined);
+    const hasKeys = SLAYER_SPOTS.some(s => s.item === DUSTY_KEY);
+    const gears = [...new Map(SLAYER_SPOTS.flatMap(s => (s.gear ?? []).map(g => [g.item, g] as const))).values()];
     const toZanaris = (v: PlanView) => r.zanarisDue(v) && !inZanaris(v);
     /** The restock's triggers besides the runes: recovery, food low, way-in carry. */
     const restockForOther = (v: PlanView) =>
@@ -488,7 +470,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
         }
         // Zanaris's own bank is no way out: the ladder is, as for a restock that is not made here.
         if (restockDue(v) || r.topUpDue(v)) {
-            if (r.bankNow(v) === MASTER_BANK.Chaeldar) return exit;
+            if (r.bankNow(v) === MASTER_BANK) return exit;
             const { x, z } = bankArea(r.bankNow(v));
             return { to: { x, z } };
         }
@@ -702,10 +684,10 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
     );
     // A spot whose way costs HP (`toll`) is walked to and from on enough HP: the low-HP guard would otherwise eat in the middle
     // of the crossing, standing under fire. Before every walk, restock and the way out included; the fight waits for it (`fightOn`).
-    if (spec.spots.some(s => s.toll)) {
+    if (SLAYER_SPOTS.some(s => s.toll)) {
         const tolled = (v: PlanView) => {
             const cur = r.spotOf(v);
-            return cur?.toll ? cur : spec.spots.find(s => s.toll && v.within(s.toll.zone));
+            return cur?.toll ? cur : SLAYER_SPOTS.find(s => s.toll && v.within(s.toll.zone));
         };
         phases.push(
             phase(
@@ -753,28 +735,27 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
             }),
         );
     phases.push(...runePhases(r));
-    if (spec.master === 'Chaeldar')
-        phases.push(
-            // Along the way to what comes next, until out of Zanaris: a teleport that way is cast where the bot stands, not after
-            // the walk to the ladder (25 ticks). A way that failed once is left by the ladder.
-            phase(travel, v => ({ tolerance: 3, spells: r.walkCasts(v), flee: true, ...onward(v) }), {
-                name: LEAVE_ZANARIS_PHASE,
-                when: v => inZanaris(v) && !r.zanarisDue(v),
-                until: v => !inZanaris(v),
-                onFail: 'retry',
-                maxFails: 3,
-            }),
-            phase(
-                items,
-                { equip: [`^${DRAMEN_STAFF}$`] },
-                {
-                    name: 'wield-dramen',
-                    when: v => toZanaris(v) && v.inv(DRAMEN_STAFF) > 0 && !worn(v, DRAMEN_STAFF) && r.staffWieldable(v),
-                    onFail: 'continue',
-                    maxFails: 2,
-                },
-            ),
-        );
+    phases.push(
+        // Along the way to what comes next, until out of Zanaris: a teleport that way is cast where the bot stands, not after
+        // the walk to the ladder (25 ticks). A way that failed once is left by the ladder.
+        phase(travel, v => ({ tolerance: 3, spells: r.walkCasts(v), flee: true, ...onward(v) }), {
+            name: LEAVE_ZANARIS_PHASE,
+            when: v => inZanaris(v) && !r.zanarisDue(v),
+            until: v => !inZanaris(v),
+            onFail: 'retry',
+            maxFails: 3,
+        }),
+        phase(
+            items,
+            { equip: [`^${DRAMEN_STAFF}$`] },
+            {
+                name: 'wield-dramen',
+                when: v => toZanaris(v) && v.inv(DRAMEN_STAFF) > 0 && !worn(v, DRAMEN_STAFF) && r.staffWieldable(v),
+                onFail: 'continue',
+                maxFails: 2,
+            },
+        ),
+    );
     // The points the flick needs are the fight's food: topped up at a mainland altar before the way to the spot.
     phases.push(
         phase(
@@ -948,7 +929,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
             phase(
                 bank,
                 v => ({
-                    area: bankArea(r.masterBankNow(v)),
+                    area: bankArea(MASTER_BANK),
                     depositAllExcept: KEEP,
                     spells: r.walkCasts(v),
                     withdraw: [{ item: COINS, count: r.gearCoins(r.missingGear(v)!, v, true) - v.inv(COINS) }],
@@ -972,7 +953,7 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
                 v => {
                     const g = r.missingGear(v)!;
                     return {
-                        npc: spec.master,
+                        npc: MASTER,
                         at: shopAt,
                         buy: [{ item: g.item, count: g.take ?? 1, maxUnitPrice: r.gearLimit(g) }],
                     };
@@ -1293,41 +1274,40 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
             maxFails: SPARSE_MAX_FAILS,
         }),
     );
-    if (spec.reroll)
-        phases.push(
-            // Turael: a task with no spot the bot can fight, a monster lost twice, or a spot where nothing was reached or gained or that other players hold.
-            phase(
-                slayerMaster,
-                // A task skipped for its slow rate says so in the run's log (`[slayer-skip]`, lib/slayer/yield.ts).
-                v => ({
-                    master: 'Turael' as const,
-                    reroll: true,
-                    spells: r.walkCasts(v),
-                    note: r.crowdNoteOf(v) ?? r.skipNoteOf(v) ?? r.coinNoteOf(v) ?? r.foodNoteOf(v),
-                }),
-                {
-                    name: 'reroll',
-                    when: r.rerollDue,
-                    counts: (res, v) =>
-                        v.slayer
-                            ? [
-                                  ...r.rerollCounts(v),
-                                  ...(res.status === 'failed'
-                                      ? [missedKey(v.slayer.key), missedNowKey(v.slayer.key, v)]
-                                      : []),
-                              ]
-                            : [],
-                    onFail: 'retry',
-                    maxFails: 2,
-                },
-            ),
-        );
+    phases.push(
+        // Turael: a task with no spot the bot can fight, a monster lost twice, or a spot where nothing was reached or gained or that other players hold.
+        phase(
+            slayerMaster,
+            // A task skipped for its slow rate says so in the run's log (`[slayer-skip]`, lib/slayer/yield.ts).
+            v => ({
+                master: 'Turael' as const,
+                reroll: true,
+                spells: r.walkCasts(v),
+                note: r.crowdNoteOf(v) ?? r.skipNoteOf(v) ?? r.coinNoteOf(v) ?? r.foodNoteOf(v),
+            }),
+            {
+                name: 'reroll',
+                when: r.rerollDue,
+                counts: (res, v) =>
+                    v.slayer
+                        ? [
+                              ...r.rerollCounts(v),
+                              ...(res.status === 'failed'
+                                  ? [missedKey(v.slayer.key), missedNowKey(v.slayer.key, v)]
+                                  : []),
+                          ]
+                        : [],
+                onFail: 'retry',
+                maxFails: 2,
+            },
+        ),
+    );
     // The gem a lost task needs (a refused assignment costs a walk and a talk): a banked one, or coins for a new one.
     phases.push(
         phase(
             bank,
             v => ({
-                area: bankArea(r.masterBankNow(v)),
+                area: bankArea(MASTER_BANK),
                 depositAllExcept: KEEP,
                 spells: r.walkCasts(v),
                 withdraw: [
@@ -1345,17 +1325,10 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
             },
         ),
     );
-    if (spec.master === 'Vannaka')
-        phases.push(
-            toFalador(v => {
-                const g = r.missingGear(v);
-                return r.assignDue(v) || r.gemDue(v) || (g !== undefined && v.inv(COINS) >= r.gearPurse(g, v));
-            }),
-        );
     phases.push(
         phase(
             shop,
-            { npc: spec.master, at: shopAt, buy: [{ item: GEM_ITEM, count: 1, maxUnitPrice: GEM_MAX_PRICE }] },
+            { npc: MASTER, at: shopAt, buy: [{ item: GEM_ITEM, count: 1, maxUnitPrice: GEM_MAX_PRICE }] },
             // Not gettable (no stock, a price change): the assignment is asked anyway, and a refusal fails it with its code.
             {
                 name: GEM_PHASE,
@@ -1367,10 +1340,10 @@ export function slayerPhases(spec: SlayerPlanSpec): Phase[] {
         ),
         phase(
             slayerMaster,
-            v => ({ master: spec.master, spells: r.walkCasts(v) }),
+            v => ({ master: MASTER, spells: r.walkCasts(v) }),
             // An attacker still on the bot when the task ended refuses the master's talk: tried again once it is gone.
             { name: ASSIGN_PHASE, when: r.assignDue, counts: r.assignCounts, onFail: 'retry', maxFails: 4 },
         ),
     );
-    return registerSlayerSpec(phases, spec);
+    return phases;
 }

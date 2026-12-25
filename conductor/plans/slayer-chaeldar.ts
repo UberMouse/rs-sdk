@@ -2,9 +2,9 @@
 // the game says it is done, ask for the next, restocking fish at the bank nearest the fight. The task is read from what the
 // game said (`v.slayer`, lib/slayer.ts); the plan's few phases compute their params from it (lib/slayer/phases.ts) and each monster
 // is a row of lib/slayer/spots.ts: the spot with its bank, gear and combat floor. A task with no spot here is replaced at Turael
-// (Burthorpe), who offers his easy list instead of any task that is not one of his own kinds: that task is then fought here too
-// (plans/slayer-turael.ts). Every kind he hands out has a spot here (a task of his own kind can be neither rerolled nor swapped by another
-// master, slayer_task.rs2 has_turael_task); a kind that ever has none is listed in UNFIGHTABLE_KINDS (lib/slayer/spots.ts) and ends the plan `plan requires ...`.
+// (Burthorpe), who offers his easy list instead of any task that is not one of his own kinds: that task is then fought here too.
+// Every kind he hands out has a spot here (a task of his own kind can be neither rerolled nor swapped by another
+// master, slayer_task.rs2 has_turael_task).
 // Chaeldar never assigns Monkeys.
 // Chaeldar has no points and no skips; her list is skill_slayer/configs/slayer_master_tasks.dbrow chaeldar_task_table.
 //
@@ -41,73 +41,37 @@
 // specters', whose goo no prayer stops). After a fight lost on `losing-fight` the bot flees to the bank, rests and refills to the full kit
 // before it fights again, and a monster lost twice is rerolled at Turael (a Turael kind keeps its recovery only). Herbs and the other
 // herblore drops of the monsters that carry them are picked up from the run's own kills.
-import { SLAYER_WEAPON } from '@conductor/lib/slayer/rules';
-import { RUNE_KEPT_COUNTS } from '@conductor/lib/slayer/runes';
-import { belowGoutweed, herbloreDone } from '@conductor/plans/lib/ironman';
 import { definePlan, type PlanView } from '@conductor/lib/plan';
+import { slayerPhases } from '@conductor/lib/slayer/phases';
 import {
-    BRIMHAVEN_SPOTS,
-    CHAELDAR_SPOTS,
-    FREMENNIK_SPOTS,
-    KALPHITE_SPOTS,
-    KARAMJA_SPOTS,
     SLAYER_ALERTS,
     SLAYER_BANK_NEEDS,
     SLAYER_SUPPLIES,
-    slayerPhases,
+    SLAYER_WEAPON,
     slayerDeadEnds,
     slayerRequires,
     slayerWays,
-    taskRequirement,
+    TASK_REQUIREMENT,
     tripNeeds,
-    type SlayerPlanSpec,
-    SPECTER_SPOTS,
-    TOWER_SPOTS,
-    TOWER_TOP_SPOTS,
-    TURAEL_SPOTS,
-    VANNAKA_SPOTS,
-    WEREWOLF_SPOTS,
-} from '@conductor/lib/slayer-plan';
+} from '@conductor/lib/slayer/rules';
+import { RUNE_KEPT_COUNTS } from '@conductor/lib/slayer/runes';
+import { KALPHITE_SPOTS } from '@conductor/lib/slayer/spots';
+import { belowGoutweed, herbloreDone } from '@conductor/plans/lib/ironman';
 
-/** The tasks of Vannaka's spots that Chaeldar hands out too (the rest of his list is not hers). */
-const SHARED_WITH_VANNAKA = ['blue dragons', 'hellhounds'];
-
-export const spec: SlayerPlanSpec = {
-    master: 'Chaeldar',
-    spots: [
-        ...VANNAKA_SPOTS.filter(s => SHARED_WITH_VANNAKA.includes(s.key)),
-        ...CHAELDAR_SPOTS,
-        ...TURAEL_SPOTS,
-        ...TOWER_SPOTS,
-        ...TOWER_TOP_SPOTS,
-        ...WEREWOLF_SPOTS,
-        ...SPECTER_SPOTS,
-        ...FREMENNIK_SPOTS,
-        ...KALPHITE_SPOTS,
-        ...KARAMJA_SPOTS,
-        ...BRIMHAVEN_SPOTS,
-    ],
-    reroll: true,
-    // A task measured too slow to pay (rockslugs) is rerolled too (lib/slayer/yield.ts: the `[slayer-skip]` log line).
-    skipSlow: true,
-};
-
-/** Chaeldar refuses a combat level under 70 (slayer_master.rs2 slayer_master_eligible). */
-const MIN_COMBAT = 70;
-const asks = slayerRequires(spec, MIN_COMBAT);
+const asks = slayerRequires();
 
 /**
  * A Kalphite task with no Rope or Shantay pass left: no master swaps it, so the task waits for the shops (the route's
  * slayer-supplies). Not once the way in has used them up: the task can be fought then.
  */
 const noKit = (v: PlanView) =>
-    !asks[taskRequirement(spec)]!(v) &&
+    !asks[TASK_REQUIREMENT]!(v) &&
     KALPHITE_SPOTS.some(s => s.key === v.slayer?.key && s.carry?.some(i => v.inv(i) === 0 && v.bank(i) === 0));
 
 export default definePlan({
     name: 'slayer-chaeldar',
     // `requires` ends the plan at a bank with fewer than this.
-    healAtBank: { leave: tripNeeds(spec) },
+    healAtBank: { leave: tripNeeds },
     description:
         'Slayer tasks from Chaeldar in Zanaris (Dramen staff), a Turael reroll for the ones it cannot fight (or a monster lost twice), fish from the nearest bank; flicks protection prayers, rests and refills after a lost fight, picks up herbs',
     bankNeeds: [...SLAYER_BANK_NEEDS, ...SLAYER_SUPPLIES],
@@ -124,8 +88,8 @@ export default definePlan({
         'Lost City done': v => v.questDone('zanaris'),
         ...asks,
     },
-    deadEnds: { 'no-kit': noKit, ...slayerDeadEnds(spec) },
-    ways: slayerWays(spec),
+    deadEnds: { 'no-kit': noKit, ...slayerDeadEnds() },
+    ways: slayerWays(),
     keptCounts: RUNE_KEPT_COUNTS,
-    phases: slayerPhases(spec),
+    phases: slayerPhases(),
 });

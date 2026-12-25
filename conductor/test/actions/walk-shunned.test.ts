@@ -6,7 +6,7 @@ import { forgetClicks } from '../../actions/walk/clicks';
 import { TimelineDriver } from '../../core/drivers/timeline';
 import { interpret } from '../../core/interpret';
 import { BLACK_DRAGONS, entersShunned, inBox, shunnedEdges, type Tile } from '../../lib/shunned';
-import { VANNAKA_SPOTS } from '../../lib/slayer/spots';
+import { TAVERLEY_SPOTS } from '../../lib/slayer/spots';
 import { chebyshev } from '../../lib/util';
 import { walking } from '../react';
 import { world } from '../world';
@@ -43,7 +43,7 @@ async function walked(from: Tile, to: Tile, paths: Pathfinder = collisionPaths, 
     return { run, on, ticks: driver.ticksElapsed, through };
 }
 
-const rooms = VANNAKA_SPOTS.filter(s => s.key === 'hellhounds').map(s => s.area);
+const rooms = TAVERLEY_SPOTS.filter(s => s.key === 'hellhounds').map(s => s.area);
 /** Every tile of the Hellhounds' two areas a bot can stand on and leave from. */
 const tilesOf = ({ x, z, radius }: { x: number; z: number; radius: number }): Tile[] => {
     const out: Tile[] = [];
