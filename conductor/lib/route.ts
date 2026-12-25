@@ -163,6 +163,11 @@ export interface RouteDef {
      * it into a route made of routes.
      */
     spells?: true;
+    /**
+     * The goals of its legs are told the shelves as last seen (lib/shelf-memory.ts). Without it they are asked as if no shop had been
+     * seen, which the goals of the maxing route were played with.
+     */
+    readsShelves?: true;
     legs: Leg[];
 }
 

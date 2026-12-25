@@ -99,4 +99,4 @@ const legs: Leg[] = [
 ];
 
 // The clock is time logged in, and nobody sits a sold-out shelf out logged out: every leg goes on with what there is.
-export default defineRoute({ name: 'skill-magic', legs: legs.map(leg => ({ ...leg, waits: 0 })) });
+export default defineRoute({ name: 'skill-magic', readsShelves: true, legs: legs.map(leg => ({ ...leg, waits: 0 })) });

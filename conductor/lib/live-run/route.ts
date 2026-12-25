@@ -115,7 +115,7 @@ export async function playRoute(job: RouteJob): Promise<void> {
     if (restocks) pinnedStates(sdk).onStateUpdate(s => restocks.seen(s.tick));
     try {
         r.result = await runRoute(r.def, {
-            shelves: shelvesOf(sdk),
+            ...(r.def.readsShelves && { shelves: shelvesOf(sdk) }),
             keptCounts: () => new Map(Object.entries(session.paceKept(sdk).kept().counts ?? {})),
             bot: botName,
             get tickMs() {
