@@ -2,6 +2,9 @@
 // Sarim jail (the Guild's door), as routes/skill-smithing.ts; back to Ardougne for the runes' coins; at the Guild the mix of
 // runes its shelf makes cheapest (plans/lib/magic-mix.ts); then teleports, spells at the jail and alchs to 99. A shelf that is
 // barer than the coins were reckoned for costs one more way to the Knights.
+// Start (played, 15,020 to 26,648 ticks): not with the Guild's Natures, Laws or Bloods sold out, 26,648 ticks, nor with both of its
+// Staffs of fire or of air gone, about 20,000 without a death. The runes are bought about 11,100 ticks after the start. A bare shelf
+// that is looked at again (plans/guild-mix.ts `refill`) is tested on scripted worlds only: it is for one emptied while we play.
 import type { PlanView } from '@conductor/lib/plan';
 import { defineRoute, type Leg } from '@conductor/lib/route';
 import { onTutorialIsland } from '@conductor/lib/route-bank';
