@@ -102,20 +102,6 @@ export function woken(s: BotWorldState): boolean {
     );
 }
 
-/**
- * Whether a bot seen right after a respawn was killed by a player: only that wakes it with 1 Hitpoint (death.rs2), for the
- * kill itself or a later death inside its mark of 1,000 played ticks, which the caller tells apart by the clock.
- */
-export function wokeFromPlayer(s: BotWorldState): boolean {
-    const p = s.player;
-    return (
-        !!p &&
-        p.hp === 1 &&
-        p.maxHp > 1 &&
-        Math.max(Math.abs(p.worldX - RESPAWN.x), Math.abs(p.worldZ - RESPAWN.z)) <= NEAR_RESPAWN
-    );
-}
-
 export interface WakeStep {
     key: string;
     task: TaskDef<any, any>;

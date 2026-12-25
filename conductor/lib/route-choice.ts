@@ -1,9 +1,10 @@
 // Which leg a `--go-on` route plays next. Pure: it sees the account through `view` and changes nothing but what it notes itself.
-import { asAfterDeath, type DeathBook } from './deaths';
+import { asAfterDeath, type DeathBook, PLAYER_KILLS } from './deaths';
 import { type FailureBook, PROGRESS_CEILING, type RepeatBlock } from './leg-failures';
 import type { PlanView, Predicate } from './plan';
 import type { RestockBook } from './restock';
 import type { Leg, RouteDef } from './route';
+import { goesWild } from './wild-leg';
 import { EARN_MARGIN, holdings, ownedCoins, owning, sumsToGo, takes, untilOf } from './route-coins';
 import { type Holdings, type LegSources, needsLost, waitsFor } from './route-needs';
 import type { RouteStopKind } from './route-result';
@@ -172,7 +173,10 @@ export function legChoice(o: {
     /** Why deaths keep a leg from being played, or null. */
     const barred = (leg: Leg): string | null => {
         const v = view();
-        return deaths.refuses(leg.name) ?? needsLost(leg, deaths.lost, sources, v);
+        const wild = () => [leg, ...(leg.prep ?? [])].some(l => goesWild(sources.plan(l), v));
+        // the plans are asked only once the kills are many enough
+        const killed = deaths.heldByKills(leg.name, deaths.kills >= PLAYER_KILLS && wild());
+        return killed ?? deaths.refuses(leg.name) ?? needsLost(leg, deaths.lost, sources, v);
     };
 
     const blockOn = (leg: Leg) => failures.block({ ...route, legs: [leg] }, view());

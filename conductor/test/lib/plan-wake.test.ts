@@ -2,7 +2,8 @@
 import { describe, expect, test } from 'bun:test';
 import type { BotAction, BotWorldState } from '../../../sdk/types';
 import { definePlan, phase } from '../../lib/plan';
-import { wakeStep, woken, wokeFromPlayer, WAKE_PHASE } from '../../lib/plan/wake';
+import { wokeFromPlayer } from '../../lib/deaths';
+import { wakeStep, woken, WAKE_PHASE } from '../../lib/plan/wake';
 import { wakeMemory } from '../../lib/plan/wake-memory';
 import junglePotion from '../../plans/jungle-potion';
 import waitTask from '../../tasks/wait';

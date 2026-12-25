@@ -8,6 +8,8 @@ import { errMessage } from './util';
 export const LEG_BARRED = /^WATCHDOG \S+ leg-barred (.+?): /;
 export const LEG_FREE = /^no longer held back by deaths: (.+)$/;
 export const DEATHS_WAIT = /^WATCHDOG \S+ deaths-wait: /;
+/** Said by the route at each player's kill (lib/live-run/route.ts). */
+export const PLAYER_KILL = /^WATCHDOG \S+ player-kill /;
 
 const goOn = (bot: string) =>
     `See to its gear and what killed it, then \`touch conductor/runs/${bot}/route-reload\` or change the code`;
@@ -21,7 +23,8 @@ const barredLine = (bot: string, { leg, why, deaths, othersGoOn }: BarredLeg): s
 /** `stillIn`: why the bot could not be logged out; null where it is out. */
 export const deathsWaitLine = (bot: string, reason: string, stillIn: string | null): string =>
     `WATCHDOG ${bot} deaths-wait: nothing is played until somebody has looked, and the bot is ${stillIn === null ? 'logged out' : `NOT logged out (${stillIn})`}. ` +
-    `${goOn(bot)}. ${reason}`;
+    // held for player kills alone, the reason names the command: a reload would leave them counted
+    `${reason.includes('player kills:') ? '' : `${goOn(bot)}. `}${reason}`;
 
 /** Says each barred leg once, over restarts of the supervisor too, by what it keeps in `kept`. */
 export class BarredLegs {

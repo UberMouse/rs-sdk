@@ -953,7 +953,7 @@ describe('runRoute with goOn', () => {
                     get count() {
                         return deaths.count;
                     },
-                    died: () => {},
+                    died: () => false,
                 },
             },
         };
@@ -1103,7 +1103,7 @@ describe('runRoute with goOn', () => {
     test('a death in a leg that was done all the same, or was stopped by a kill, is told to the book', async () => {
         const end = { code: 'died', epilogue: { ended: 'died', actions: [] } } as unknown as Partial<PlanResult>;
         const told: string[] = [];
-        const deaths = { ...memoryDeaths(), died: (name: string) => void told.push(name) };
+        const deaths = { ...memoryDeaths(), died: (name: string) => (told.push(name), false) };
         const again = { ...AGILITY, restartsOnDeath: 1 };
         const done = await play([again, WOOD], {
             tries: { agility: ['fails', 'done'] },

@@ -7,7 +7,18 @@ import type { BotWorldState } from '../../../sdk/types';
 import { pinnedStates } from '../../core/drivers/live';
 import { loadTask } from '../catalog';
 import { routeClientRefusal, routeGatewayRefusal } from '../client-settings';
-import { deathBook, deathsPath, markLooked, takeReload } from '../deaths';
+import {
+    type Death,
+    deathBook,
+    deathsPath,
+    killsOnFile,
+    MARK_TICKS,
+    markLooked,
+    openCommand,
+    PLAYER_KILLS,
+    takeReload,
+} from '../deaths';
+import { goesWild } from '../wild-leg';
 import { escapeSpell, RECOVERY_SPELLS } from '../epilogue/teleport-out';
 import type { BotEnv } from '../env';
 import { attackers } from '../interrupts';
@@ -95,7 +106,7 @@ export async function playRoute(job: RouteJob): Promise<void> {
             path: deathsPath(botName),
             code: codeHash(ROUTE_CODE_DIRS),
             warn,
-            onDeath: death => print(`DEATH ${JSON.stringify(death)}`),
+            onDeath: death => print(death.kill ? killLine(job, death) : `DEATH ${JSON.stringify(death)}`),
         });
     // a leg refused repeat-failure is refused before the bank open too: nothing runs (the route's end still sees to the bot)
     const repeated = !args.retry && !args.goOn && repeatedFailure(session, r.def, first, failures, fingerprintOf);
@@ -176,9 +187,13 @@ export async function playRoute(job: RouteJob): Promise<void> {
                 goOn: {
                     ...(deaths && { deaths }),
                     restocks,
+                    rest: ticks => restOut(job, ticks),
                     source: spec => r.plans.get(spec)?.source,
                     onPutOff: leg => print(`PUT-OFF ${JSON.stringify(leg)}`),
-                    reload: specs => takeReload(reloadFile(botName), deaths) ?? changedPlan(specs, r.plans),
+                    reload: specs => {
+                        if (deaths) deaths.takeKillsLooked();
+                        return takeReload(reloadFile(botName), deaths) ?? changedPlan(specs, r.plans);
+                    },
                 },
             }),
             // the account's save at each leg boundary, for a runner to restart the leg from. A server
@@ -235,8 +250,42 @@ function repeatedFailure(
 type Bank = ReadonlyMap<string, number> | null;
 
 /** The bank at the route's start: a new account's, the last process's, or opened where a pending leg reads it; else the route's end. */
+/**
+ * What wakes whoever conducts at a player's kill (the supervisor sends a WATCHDOG line on). Kills are counted over all
+ * Wilderness legs; at PLAYER_KILLS it says what is held back and the one command that opens it again.
+ */
+function killLine({ session, sdk, route: r }: RouteJob, death: Death): string {
+    const { bot } = session;
+    const path = deathsPath(bot);
+    const { tile, foe, leg } = death;
+    const at = tile ? `(${tile.x},${tile.z},${tile.level})` : 'a place not seen';
+    const kills = killsOnFile(path);
+    const head =
+        `WATCHDOG ${bot} player-kill ${leg ?? 'between legs'}: at ${at}, killer's combat level ${foe ?? 'not seen'}, ` +
+        `kill ${kills} of ${PLAYER_KILLS} since looked at; the leg waits ${MARK_TICKS} played ticks`;
+    if (kills < PLAYER_KILLS) return head;
+    const s = readPinned(sdk);
+    const view = s && routeView(s, null);
+    const wild = r.def.legs.filter(l => {
+        const loaded = view && r.plans.get(l);
+        return loaded && goesWild(loaded.def, view);
+    });
+    const named = wild.length ? ` (${wild.map(l => l.name).join(', ')})` : '';
+    return `${head}. No Wilderness leg is played now${named}: ${openCommand(path)}`;
+}
+
+/** A wait in the game, for a player's mark to run down. */
+async function restOut(job: RouteJob, ticks: number): Promise<void> {
+    await wakeAtStart(wakeHost(job));
+    const host = wakeHost(job, 'waiting out a kill');
+    for (let left = ticks; left > 0 && !job.session.stopping(); left -= REST_STEP)
+        await host.play({ name: 'wait' }, { ticks: Math.min(left, REST_STEP) }, unwatched);
+}
+const REST_STEP = 100;
+const unwatched = () => {};
+
 /** What the cure of a bot that woke hurt plays through (lib/plan/wake.ts). */
-const wakeHost = ({ session, sdk }: RouteJob) => ({
+const wakeHost = ({ session, sdk }: RouteJob, journal = 'woke hurt') => ({
     state: () => readPinned(sdk),
     bank: session.keptBank,
     stopping: session.stopping,
@@ -244,7 +293,7 @@ const wakeHost = ({ session, sdk }: RouteJob) => ({
         await beginRun(session, sdk);
         const stops = session.args.stops.filter(c => c.kind === 'ticks');
         const result = await playTask(session, sdk, await loadTask(task.name), { params, stops, observe });
-        session.journalLeg('woke hurt', result);
+        session.journalLeg(journal, result);
         return result;
     },
 });

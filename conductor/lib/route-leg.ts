@@ -203,6 +203,8 @@ export class LegPlayer {
         while (!killed()) {
             const died = ran.r.code === 'died';
             if (!died && !ran.refills) break;
+            // a player's kill: the leg waits out its mark (route-go-on.ts)
+            if (died && deaths?.byPlayer()) break;
             if (died && (restarts-- <= 0 || (deaths && (deaths.count >= ROUTE_DEATHS || deaths.refuses(leg.name)))))
                 break;
             // the death may have taken what the leg was for (the ghasts' pouch), or what its preps brought: all asked again
@@ -379,8 +381,9 @@ export class LegPlayer {
             refills ||
             (goOn && (forWant || going.misplaced || clientGone(r.reason))) ||
             ironman?.unanswered();
-        // neither is a kill, nor a cap the plan did not end `done`: the record stays as it was
-        const isNoFailure = r.status !== 'done' && (isFaultless || !!deps.killed?.() || capped(lr, r));
+        // neither is a kill, of the process or by a player, nor a cap the plan did not end `done`: the record stays as it was
+        const isKilled = !!deps.killed?.() || (r.code === 'died' && !!deaths?.byPlayer());
+        const isNoFailure = r.status !== 'done' && (isFaultless || isKilled || capped(lr, r));
         if (refills && this.flatShorts === 0) await failures.madeWay(lr);
         const noted = isNoFailure ? null : await failures.noteEnd(lr, r, waitsUsed);
         if (noted) going.relogs = noted.relogs;

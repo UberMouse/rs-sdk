@@ -58,6 +58,8 @@ export interface GoOn {
     deaths?: DeathBook;
     /** The waits for sold-out shelves, over the processes; none: no leg waits for one. */
     restocks?: RestockBook;
+    /** Plays on the spot, doing nothing, for about so many ticks: only time played takes a player's mark off. */
+    rest?(ticks: number): Promise<void>;
 }
 
 /** What the route's run lends `playOn`. */
@@ -71,6 +73,7 @@ interface GoOnRun {
     killed(): boolean;
     /** The route's `--until` is reached. */
     stopsReached(): boolean;
+    warn(line: string): void;
     /** Whether the failures noted outlive the process (FailureBook.isKept). */
     failuresKept(): boolean;
     /** Opens the bank if it has not been read yet: who waits for a leg put off hangs on it. A result ends the route. */
@@ -95,11 +98,12 @@ export async function playOn(run: GoOnRun): Promise<RouteResult> {
     let inARow = 0;
     /** The deaths of this process. */
     let deaths = 0;
-    /** The deaths the choice of legs knows of. */
-    let known = run.deaths.count;
+    /** The deaths and player kills the choice of legs knows of. */
+    const onFile = () => run.deaths.count + run.deaths.kills;
+    let known = onFile();
     /** The next leg, chosen anew after a death that no leg ended in: it came between two runs. */
     const next = () => {
-        const unknown = run.deaths.count - known;
+        const unknown = onFile() - known;
         if (unknown > 0) {
             known += unknown;
             deaths += unknown;
@@ -113,7 +117,20 @@ export async function playOn(run: GoOnRun): Promise<RouteResult> {
         goOn.onPutOff?.(said);
         return run.readBank(of[0].name);
     };
-    for (let leg = next(); leg && inARow < FAILED_IN_A_ROW && !tooMany(); leg = next()) {
+    /** `next`, or with nothing but legs that wait out a player's mark, that wait first. */
+    const nextOrRest = async (): Promise<Leg | undefined> => {
+        for (let leg = next(); ; leg = next()) {
+            if (leg || !goOn.rest || run.killed() || run.stopsReached()) return leg;
+            const waitsFor = choice.undone().legs.find(l => run.deaths.resting(l.name) > 0);
+            if (!waitsFor) return;
+            const left = run.deaths.resting(waitsFor.name);
+            run.warn(`nothing to play but ${waitsFor.name}, ${left} played ticks after a player's kill in it: waiting`);
+            await goOn.rest(left);
+            // a wait that takes nothing off is no wait
+            if (run.deaths.resting(waitsFor.name) >= left) return;
+        }
+    };
+    for (let leg = await nextOrRest(); leg && inARow < FAILED_IN_A_ROW && !tooMany(); leg = await nextOrRest()) {
         const playing = leg;
         const why = goOn.reload?.(choice.putOffs().flatMap(({ leg: l }) => [l, ...(l.prep ?? [])]));
         if (why) return run.result('reload', 'stopped', leg.name, why);
@@ -130,11 +147,12 @@ export async function playOn(run: GoOnRun): Promise<RouteResult> {
         const { stop, died } = end;
         if (stop?.stop.kind !== 'restock' && stop?.stop.kind !== 'killed') restocks?.played(leg.name);
         // before anything returns: a leg done after a death, or stopped by a kill, has cost the gear all the same
+        let killed = false;
         if (died) {
-            deaths++;
             choice.died();
-            run.deaths.died(leg.name);
-            known = run.deaths.count;
+            killed = run.deaths.died(leg.name);
+            if (!killed) deaths++;
+            known = onFile();
         }
         if (end.earned) {
             choice.earned();
@@ -155,6 +173,8 @@ export async function playOn(run: GoOnRun): Promise<RouteResult> {
         // the route's own end (a kill, its `--until`, the account's status) is no leg's failure
         if (stop.stop.kind === 'killed' || ENDS_FOR_GOOD.includes(stop.stop.kind) || run.killed()) return stop;
         if (run.stopsReached()) return stop;
+        // a player's kill is no fault of the leg's: not put off as failed, only held back (route-choice.ts)
+        if (killed && !end.unfit) continue;
         // the supervisor logs the bot in anew and the same leg is played again; not where that cannot be written down
         if (end.relogs && !died && run.failuresKept())
             return { ...stop, stop: { ...stop.stop, kind: 'relog', code: NO_GAIN_CODE, resume: RESUME } };
