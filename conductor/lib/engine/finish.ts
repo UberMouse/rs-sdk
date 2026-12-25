@@ -127,14 +127,17 @@ function fightAtEnd(run: TaskRun, end: End, s: BotWorldState): 'settle' | 'taken
 }
 
 /** The caller goes on with the fight in `s`, which the run ended in (`ExecuteOptions.handsOver`). */
-const isTaken = ({ opts, ledger }: TaskRun, { status, reason, code, by }: End, s: BotWorldState): boolean =>
-    !!opts.handsOver?.({
-        status,
-        reason,
-        ...(code !== undefined && { code }),
-        ...(by !== undefined && { endedBy: by }),
-        ...gainsSince(ledger, s),
-    });
+const isTaken = ({ opts, ledger }: TaskRun, { status, reason, code, by }: End, s: BotWorldState, waited = 0): boolean =>
+    !!opts.handsOver?.(
+        {
+            status,
+            reason,
+            ...(code !== undefined && { code }),
+            ...(by !== undefined && { endedBy: by }),
+            ...gainsSince(ledger, s),
+        },
+        waited,
+    );
 
 /** Waits for a way's prayer click still landing: whoever clicks next reads the state it makes. */
 async function landWayClick({ ways, driver, view, say }: TaskRun): Promise<void> {
@@ -199,7 +202,7 @@ async function settle(run: TaskRun, guards: RunGuards, end: End): Promise<{ end:
             const left = SETTLE_TICKS - (driver.state().tick - from);
             if (left <= 0) return settled(driver.state());
             const r = await interpret(
-                wait('settle fight', s => !inFight(s) || (s.tick > from && isTaken(run, end, s)), left),
+                wait('settle fight', s => !inFight(s) || (s.tick > from && isTaken(run, end, s, s.tick - from)), left),
                 { driver: view, guards: active, firedAt },
             );
             if (r.kind === 'returned') {

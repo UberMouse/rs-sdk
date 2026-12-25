@@ -15,7 +15,7 @@ import { LOOKAHEAD_TICKS } from '../../core/drivers/replay';
 import { send, ticks } from '../../core/op';
 import { handedOver, replayRun } from '../../tools/lib/replay';
 import { defineTask } from '../../lib/task';
-import { worldState } from '../world';
+import { world, worldState } from '../world';
 import {
     CHOP_XP,
     chopper,
@@ -96,6 +96,31 @@ describe('replay of a recorded run', () => {
         });
         expect(result).toMatchObject({ status: 'failed', screenshots: [] });
         expect(recording!.records.at(-1)?.k).toBe('end');
+        const report = await replayRun(recording!, def);
+        expect(report.divergence).toBeNull();
+        expect(report.replayed).toEqual(result);
+    });
+
+    test('a fight taken in the wait is taken as many ticks into it, though a cleanup before the wait took some', async () => {
+        const def = defineTask({
+            name: 'chopper',
+            description: 'replay fixture',
+            params: z.object({}),
+            startInCombat: () => true,
+            *beforeSettle() {
+                yield* ticks(4);
+            },
+            steps: [{ name: 'end', when: () => true, run: () => ({ done: 'ended' }) }],
+        });
+        const game = new FakeGame();
+        game.state = world(game.state)
+            .player({ hp: 10, maxHp: 10, inCombat: true })
+            .npcBeside('Goblin', { attacking: true })
+            .build();
+        const { result, recording } = await recordRun(def as unknown as ReturnType<typeof chopper>, game, {
+            handsOver: (_, waited) => waited >= 3,
+        });
+        expect(result.reason).toMatch(/ended; fight handed over after \d+ ticks$/);
         const report = await replayRun(recording!, def);
         expect(report.divergence).toBeNull();
         expect(report.replayed).toEqual(result);

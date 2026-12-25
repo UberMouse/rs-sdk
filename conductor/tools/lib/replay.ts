@@ -42,7 +42,6 @@ export async function replayRun(
     const stop = recording.records.find(r => r.k === 'stop');
     const end = recording.records.findLast(r => r.k === 'end');
     let externalChecks = 0;
-    let askedFrom: number | null = null;
     let replayed: TaskResult;
     try {
         replayed = await executeTask(def, {
@@ -62,10 +61,7 @@ export async function replayRun(
             ...(run.owedPrayers && { owedPrayers: run.owedPrayers }),
             ...(run.prayersGoOn && { prayersGoOn: true }),
             ...(run.runStart && { runStart: { pending: true } }),
-            handsOver: () => {
-                askedFrom ??= driver.tick;
-                return handedOver(end) && driver.tick - askedFrom >= takenAfter(end!.reason);
-            },
+            handsOver: (_, waited) => handedOver(end) && waited >= takenAfter(end!.reason),
             ...(stop && {
                 externalStop: () => {
                     if (++externalChecks < stop.check) return null;
