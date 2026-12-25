@@ -134,7 +134,11 @@ describe('skill-magic: from every place, with every pack, there is something to 
                         const def = PLANS[plan!]!;
                         const v = viewOf(def, w, past);
                         const over = def.until!(v) || Object.values(def.deadEnds ?? {}).some(end => end(v));
-                        if (!over && next(def, v) === undefined) stuck.push(`${plan} at ${place} with ${packed}`);
+                        // no walk leads off a deck
+                        const todo = next(def, v);
+                        const walks =
+                            place.startsWith('the deck') && !/^(off-|to-falador|teleports|alch|wear-)/.test(todo ?? '');
+                        if (!over && (todo === undefined || walks)) stuck.push(`${plan} at ${place} with ${packed}`);
                     }
                 }
             expect(stuck).toEqual([]);

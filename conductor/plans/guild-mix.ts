@@ -9,6 +9,8 @@ import { type GuildRune, RUNES, STAFFS } from '@conductor/plans/lib/magic-mix';
 import { inStore, loaded, purchase, stocked } from '@conductor/plans/lib/magic-way';
 import { flee, upTo } from '@conductor/plans/lib/phases';
 import { inArdougne } from '@conductor/plans/lib/sail';
+import { offEastDecks } from '@conductor/plans/lib/sail-east';
+import { offWestDecks } from '@conductor/plans/lib/sail-west';
 import { seesShelf } from '@conductor/plans/lib/view';
 import bank from '@conductor/tasks/bank';
 import shop from '@conductor/tasks/shop';
@@ -69,6 +71,8 @@ export default definePlan({
     deadEnds: { 'short-coins': short },
     progress: v => `${v.coins}|${RUNES.map(r => v.inv(r))}|${v.count('bought')}`,
     phases: [
+        ...offWestDecks(() => true),
+        ...offEastDecks(() => true),
         // A death on the way takes all that is carried.
         phase(
             bank,

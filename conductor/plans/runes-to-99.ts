@@ -7,6 +7,7 @@ import { heldStaffs, jailSide, magicDone, packCasts, stocked } from '@conductor/
 import { F, flee, walk } from '@conductor/plans/lib/phases';
 import { inArdougne, onIsland } from '@conductor/plans/lib/sail';
 import { sailEast } from '@conductor/plans/lib/sail-east';
+import { offWestDecks } from '@conductor/plans/lib/sail-west';
 import castPen from '@conductor/tasks/cast-pen';
 import { COMBAT_SPELLS, STAFF_RUNES } from '@conductor/lib/spells';
 import items from '@conductor/tasks/items';
@@ -70,6 +71,7 @@ export default definePlan({
         flee('to-harbour', { x: 2679, z: 3275, level: 0 }, v => west(v) && !inArdougne(v) && !onIsland(v), F(3), {
             tolerance: 3,
         }),
+        ...offWestDecks(casting),
         ...sailEast(casting),
         walk('to-jail', CORRIDOR, v => casting(v) && !v.within({ ...CORRIDOR, radius: 1 }), F(3), { tolerance: 0 }),
         wear('wear-fire', FIRE, v => staffNow(v) === FIRE || (!casting(v) && alching(v))),

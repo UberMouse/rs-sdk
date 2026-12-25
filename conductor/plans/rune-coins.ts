@@ -4,14 +4,18 @@
 import { freshKnights } from '@conductor/plans/fresh-knights';
 import { chaosWanted, coinsWanted, loaded, purchase } from '@conductor/plans/lib/magic-way';
 import type { PlanView } from '@conductor/lib/plan';
-import { inArdougne, inYanilleLand } from '@conductor/plans/lib/sail';
+import { deck, inArdougne, inYanilleLand } from '@conductor/plans/lib/sail';
 
 /** A death at the Knights takes what is carried: about 1,000 ticks of it at most, for 30 ticks at the bank. */
 const BANK_FROM = 20_000;
 
-/** Not over before the ships are behind it: after a death with the coins in the bank the pack has no fare. */
+/** Upstairs west of here is the castle, east of it a ship's deck. */
+const CASTLE_EAST = 2670;
+/** Not over before the ships are behind it, their decks too: after a death with the coins in the bank the pack has no fare. */
 const wanted = (v: PlanView) =>
-    inArdougne(v) || inYanilleLand(v) ? coinsWanted(v) : Math.max(coinsWanted(v), v.coins + 1);
+    (inArdougne(v) && !(deck(v) && v.x > CASTLE_EAST)) || inYanilleLand(v)
+        ? coinsWanted(v)
+        : Math.max(coinsWanted(v), v.coins + 1);
 
 export default freshKnights(wanted, 'rune-coins', {
     chaos: chaosWanted,
