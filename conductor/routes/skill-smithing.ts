@@ -1,3 +1,5 @@
+// DO NOT START BEFORE A PLAY: its shared plans fresh-knights, market-coins, more-chaos and jail-magic changed with skill-magic
+// (b73b2a402, 2026-12-26), and this route has not been played on them.
 // Smithing 99 on a fresh Iron Man, with Magic 99 on the way when the Magic Guild's shelf reaches it. Coins at Ardougne, Magic 66
 // through the bars of Port Sarim jail (the Guild's door), a first look at the Nature runes. Enough of them: the superheat loop
 // between Port Khazard and Yanille to Magic 99, then the Knight's Sword and the rest of Smithing. Too few (`short-shelf`): the
