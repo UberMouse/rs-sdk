@@ -97,6 +97,10 @@ describe('rune-coins', () => {
         expect(coinsNext(20_000, { bank: {} })).toBe('bank-coins');
         expect(coinsNext(20_000, { bank: { Coins: 200_000 } })).not.toBe('bank-coins');
     });
+    test('from where Camelot Teleport lands it walks to the market, coins or none', () => {
+        for (const coins of [0, 9_000])
+            expect(next(runeCoins, coinsAt(at({ x: 2757, z: 3478, level: 0 }, { Coins: coins })))).toBe('to-market');
+    });
     test('a death with all the coins banked: pocket money and the ships first', () => {
         const bank = { Coins: 200_000 };
         const lumbridge = (coins: number) => coinsAt(at({ x: 3222, z: 3218, level: 0 }, { Coins: coins }), { bank });
@@ -174,6 +178,12 @@ describe('runes-to-99', () => {
         const w = at(STORE, { 'Nature rune': 20, 'Mind rune': 20 }).equipment({ name: 'Staff of fire', id: 1387 });
         expect(castNext(w)).toBe('alch');
         expect(paramsOf(runesTo99, 'alch', viewOf(runesTo99, w))).toMatchObject({ runes: true });
+    });
+    test('one Law rune left by a death is no jump to Camelot; the few that reach 99 are cast', () => {
+        const left = at({ x: 3221, z: 3220, level: 0 }, { 'Staff of air': 1, 'Law rune': 1 }, 80);
+        expect(castNext(left)).toBeUndefined();
+        expect(runesTo99.deadEnds!['no-casts']!(viewOf(runesTo99, left))).toBe(true);
+        expect(castNext(left.skill('Magic', 98, MAX_XP - 1_000))).toBe('wear-air-first');
     });
     test('out of everything it ends no-casts, and is not loaded', () => {
         const v = viewOf(runesTo99, at(JAIL, {}, 90));

@@ -3,7 +3,7 @@
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { TELEPORTS, missingRunes } from '@conductor/actions/teleport';
 import { CAST_ORDER, JUNK, type Staff } from '@conductor/plans/lib/magic-mix';
-import { heldStaffs, jailSide, magicDone, packCasts } from '@conductor/plans/lib/magic-way';
+import { heldStaffs, jailSide, magicDone, packCasts, stocked } from '@conductor/plans/lib/magic-way';
 import { F, flee, walk } from '@conductor/plans/lib/phases';
 import { inArdougne, onIsland } from '@conductor/plans/lib/sail';
 import { sailEast } from '@conductor/plans/lib/sail-east';
@@ -31,7 +31,10 @@ const alching = (v: PlanView) =>
     JUNK.some(r => v.inv(r) > 0) && v.inv('Nature rune') > 0 && (v.held(FIRE) > 0 || v.inv('Fire rune') >= 5);
 /** The Law rune of the way to the jail aside. */
 const teleports = (v: PlanView) => (jailSide(v) && casting(v) ? 0 : packCasts(v).teleports);
-const teleporting = (v: PlanView) => teleports(v) > 0 && (v.held(AIR) > 0 || v.inv('Air rune') >= 5);
+/** Not for a rune or two that lead nowhere, as after a death that left one: from Lumbridge a jump to Camelot is off the way. */
+const FEW = 5;
+const teleporting = (v: PlanView) =>
+    teleports(v) > 0 && (teleports(v) >= FEW || stocked(v)) && (v.held(AIR) > 0 || v.inv('Air rune') >= 5);
 const west = (v: PlanView) => casting(v) && !jailSide(v);
 const canJump = (v: PlanView) => missingRunes(v.state, TELEPORTS.falador).length === 0;
 const wearing = (v: PlanView, staff: Staff) => v.worn(staff) > 0;

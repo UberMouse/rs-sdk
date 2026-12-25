@@ -54,6 +54,8 @@ const food = (v: PlanView) => v.inv(new RegExp(`^(${STALL_FOOD.join('|')})$`, 'i
 const inCastle = (v: PlanView) => v.within({ ...HALL, radius: 14 });
 /** On the ground or upstairs in the castle, not on a ship. */
 const working = (v: PlanView) => inArdougne(v) && (v.floor === 0 || inCastle(v));
+/** Where Camelot Teleport lands: on this side of White Wolf Mountain, east of what sail.ts calls Ardougne. */
+const byCamelot = (v: PlanView) => v.floor === 0 && v.x >= 2740 && v.x < 2820 && v.z > 3400;
 const early = (v: PlanView) => working(v) && level(v) < KNIGHTS_FROM;
 const nearMarket = (v: PlanView) => v.within(KNIGHT_AREA);
 
@@ -177,7 +179,7 @@ export const freshKnights = (
                 'to-market',
                 { x: 2660, z: 3300, level: 0 },
                 // from the Guild, the loop's bank and its rocks too, for the runes' coins
-                v => (working(v) || inYanilleLand(v)) && !nearMarket(v),
+                v => (working(v) || inYanilleLand(v) || byCamelot(v)) && !nearMarket(v),
                 { onFail: 'retry', maxFails: 3 },
                 { tolerance: 6 },
             ),
