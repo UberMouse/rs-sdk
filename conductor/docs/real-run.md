@@ -113,7 +113,7 @@ Nor in mortton-temple before the altar is reached, and no code reload there eith
 dose of the serum, and about one is to spare (read, not played). Without serum the leg is lost for good; glass takes its place, some
 9,500 ticks in the public run of 2026-12-23.
 
-`[not run]` **A player who camps the Wilderness Agility course.** The alarm is `WATCHDOG <name> short-trip agility-99 2 trips running went
+**A player who camps the Wilderness Agility course.** The alarm is `WATCHDOG <name> short-trip agility-99 2 trips running went
 back to the bank with ... food uneaten`: the bot got away twice, and each such meeting costs about 600 ticks without a lap, as much
 as a death there `[local]`. The leg goes back again and again: only 10 attacks in a row end its plan, and the route plays it twice, so some
 12,000 ticks may go (read in the code). To leave the player waiting alone:
@@ -124,7 +124,8 @@ as a death there `[local]`. The leg goes back again and again: only 10 attacks i
 3. Ten minutes logged out. Longer is free for the record, which counts time logged in, and costs only the clock.
 4. `run-host.ts start <name>`. It goes on with agility-99; no other leg is played instead.
 
-The stop and the start should cost about 50 to 110 ticks (reckoned from the table of starts below). After two such rounds with the player still
+The stop and the start cost 29 played ticks `[local]` (five minutes out, nobody waiting there): out of the world 2 s after the command, on the
+course again 2 minutes after the start. Not played: the same with the player really there. After two such rounds with the player still
 there, leave the leg to run: up to about 25 meetings it is cheaper than another course.
 
 `[not run]` An errand (a hand route between two stretches of the run) is rehearsed first: in full on our own server, from a
@@ -345,6 +346,13 @@ Two limits of this, known and left as they are:
   case about 4,900 ticks of rest at 99 Hitpoints (reckoned, not played).
 - A `player-kill` line may reach the conductor late: one message of findings goes out in 3 minutes, and it is read when the
   session's turn ends. The run does not wait for it.
+
+Never played of the care after a player's kill:
+
+- the process killed by SIGKILL between the kill and its line;
+- food that came into the bank only after the process started;
+- the end `deaths-wait`;
+- a rest cut short by a hit (a unit test only).
 
 ## What differs from our own server
 
