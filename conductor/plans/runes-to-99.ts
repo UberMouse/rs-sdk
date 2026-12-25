@@ -19,14 +19,17 @@ const CORRIDOR = { x: 3012, z: 3191, level: 0 };
 const FIRE = 'Staff of fire';
 const AIR = 'Staff of air';
 
-const pays = (v: PlanView, runes: Record<string, number>, staff: Staff) =>
-    Object.entries(runes).every(([r, n]) => STAFF_RUNES[staff] === r || v.inv(r) >= n);
+const pays = (v: PlanView, runes: Record<string, number>, staff?: Staff) =>
+    Object.entries(runes).every(([r, n]) => (staff && STAFF_RUNES[staff] === r) || v.inv(r) >= n);
 /** The staff to wear for the next spell: the Staff of fire as long as its spells can be paid for. */
 const staffNow = (v: PlanView): Staff | undefined =>
     ([FIRE, AIR] as const).find(
         s => heldStaffs(v).includes(s) && CAST_ORDER[s].some(name => pays(v, COMBAT_SPELLS[name].runes, s)),
     );
-const casting = (v: PlanView) => staffNow(v) !== undefined;
+/** Both staffs were sold out at the Guild: every rune of the spells is bought and paid. */
+const bare = (v: PlanView) =>
+    heldStaffs(v).length === 0 && CAST_ORDER[AIR].some(name => pays(v, COMBAT_SPELLS[name].runes));
+const casting = (v: PlanView) => staffNow(v) !== undefined || bare(v);
 const alching = (v: PlanView) =>
     JUNK.some(r => v.inv(r) > 0) && v.inv('Nature rune') > 0 && (v.held(FIRE) > 0 || v.inv('Fire rune') >= 5);
 /** The Law rune of the way to the jail aside. */

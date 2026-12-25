@@ -48,6 +48,11 @@ const CAST_TICKS = 6;
 const JAIL_TRIP = 220;
 /** Bought over what the averages say. */
 const SPARE = 1.03;
+/**
+ * What the damage rolls may keep back, more than twice their spread (450 XP a cast): 359 casts bought to the last XP ended
+ * 1,671 short of 99, and the way back for them is 1,000 ticks.
+ */
+export const luck = (casts: number) => 1_000 * Math.sqrt(casts);
 
 /** The spells' own XP in tenths and most damage (magic_combat_spells.dbrow). */
 const DAMAGE = {
@@ -171,8 +176,10 @@ function withStaffs(input: MixInput, staffs: Staff[], spells: boolean): Mix {
     const store = new Shelf(held, shelf);
     const free = (r: GuildRune, staff?: Staff) =>
         (r === 'Air rune' && staff === 'Staff of air') || (r === 'Fire rune' && staff === 'Staff of fire');
-    const need = Math.max(0, MAX_XP - xp) * SPARE;
+    const rest = Math.max(0, MAX_XP - xp);
     const mix = { made: 0, casts: 0, alchs: 0, teleports: 0, steal: 0, ticks: 0, coins: 0 };
+    /** What the counter is left with (magic-way.ts `stocked`), or the mix is enough where the pack is not. */
+    const need = () => Math.max(rest * SPARE, rest + luck(mix.casts));
     const priced = (runes: [GuildRune, number][]) => {
         let coins = 0;
         for (const [r, n] of runes) {
@@ -245,7 +252,7 @@ function withStaffs(input: MixInput, staffs: Staff[], spells: boolean): Mix {
             });
         return best;
     };
-    while (mix.made < need) {
+    while (mix.made < need()) {
         const o = next();
         if (!o) break;
         for (const [r, n] of o.runes) store.take(r, n);
@@ -268,14 +275,15 @@ function withStaffs(input: MixInput, staffs: Staff[], spells: boolean): Mix {
         ticks: Math.round(play + coins / coinsATick),
         play,
         xp: Math.round(mix.made),
-        enough: mix.made >= need,
+        enough: mix.made >= need(),
         casts: mix.casts,
         alchs: mix.alchs,
         teleports: mix.teleports,
     };
 }
 
-/** What the runes held come to with those staffs, cast in CAST_ORDER, with a Law rune kept for the way to the jail. */
+/** What the runes held come to with those staffs, cast in CAST_ORDER, with a Law rune kept for the way to the jail; without a staff all
+ * their runes are paid. */
 export function heldCasts(
     held: Counts,
     staffs: readonly Staff[],
@@ -301,8 +309,9 @@ export function heldCasts(
     );
     let casts = 0;
     let xp = alchs * ALCH_XP;
-    for (const staff of STAFFS.filter(s => staffs.includes(s)))
-        for (const spell of CAST_ORDER[staff]) {
+    const worn = STAFFS.filter(s => staffs.includes(s));
+    for (const staff of worn.length > 0 ? worn : [undefined])
+        for (const spell of CAST_ORDER[staff ?? 'Staff of air']) {
             const n = pay(without(Object.entries(COMBAT_SPELLS[spell].runes), staff), Infinity);
             casts += n;
             xp += n * castXp(spell);

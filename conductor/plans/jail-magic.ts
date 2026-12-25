@@ -1,7 +1,8 @@
 // Magic 66 at Port Sarim jail: the tutorial's Mind runes and the Paladins' Chaos runes (plans/fresh-knights.ts), cast through
 // the bars at prisoners who cannot get at the bot, so 10 Hitpoints and no food do. The Hitpoints XP of the damage takes it
 // past 40 on the way. Only elemental runes are bought, from Betty two streets away: her Mind, Chaos and Death runes, and
-// Aubury's, were gone at every look on the public server.
+// Aubury's, were gone at every look on the public server. Mind runes are asked for only where a death took the tutorial's: no
+// bolt opens without them, and hers come back one in 10 ticks, so it stands by her until there are enough.
 import { TUTORIAL_GIFTS } from '@conductor/plans/lib/named';
 import { definePlan, phase, type PlanView } from '@conductor/lib/plan';
 import { COMBAT_SPELL_NAMES, COMBAT_SPELLS } from '@conductor/lib/spells';
@@ -48,18 +49,26 @@ const DEAR = ['Water rune', 'Earth rune'];
 const END = xpForLevel(GOAL);
 
 const magic = (v: PlanView) => xpOf(v, 'Magic');
+/** Mind runes to the first bolt, half as many again for the misses: fewer than the tutorial's 15. */
+const mindsTo = (v: PlanView) =>
+    v.level('Magic') < BOLTS_FROM
+        ? Math.ceil((1.5 * Math.max(0, xpForLevel(BOLTS_FROM) - magic(v))) / PER['Mind rune'])
+        : 0;
+const lacksMinds = (v: PlanView) => v.inv('Mind rune') < mindsTo(v);
 const fireStaff = (v: PlanView) => v.inv('Staff of fire') > 0 || wears(v, /^Staff of fire$/i);
 
 /**
- * Elemental runes to end up with for the Mind and Chaos runes held. Once a visit has `looked`, the Water and Earth she lacked
+ * Elemental runes to end up with for the Mind and Chaos runes held, and the Mind runes without which no bolt opens. Once a visit has `looked`, the Water and Earth she lacked
  * are made up with Air and Fire.
  */
 export function runesFor(v: PlanView, looked: boolean): Record<string, number> {
     const free = fireStaff(v) ? 'Fire rune' : undefined;
-    const need: Record<string, number> = {};
+    // first in the list: the first coins are theirs
+    const need: Record<string, number> = lacksMinds(v) ? { 'Mind rune': mindsTo(v) } : {};
     let xp = magic(v);
     for (const rare of ['Mind rune', 'Chaos rune'] as const) {
-        const n = Math.min(v.inv(rare), Math.ceil(Math.max(0, END - xp) / PER[rare]));
+        const have = rare === 'Mind rune' ? Math.max(v.inv(rare), mindsTo(v)) : v.inv(rare);
+        const n = Math.min(have, Math.ceil(Math.max(0, END - xp) / PER[rare]));
         xp += n * PER[rare];
         const open = SPELLS[rare].filter(
             ([from, spell]) =>
@@ -89,7 +98,7 @@ const cramped = (v: PlanView) => {
 };
 const trained = (v: PlanView) => v.level('Magic') >= GOAL;
 /** All she has of what is short, when it pays for a cast at all: the pack is cast empty, and she is asked again. */
-const partly = (v: PlanView) => looked(v) && bestSpell(v.state, COMBAT_SPELL_NAMES) !== undefined;
+const partly = (v: PlanView) => looked(v) && !lacksMinds(v) && bestSpell(v.state, COMBAT_SPELL_NAMES) !== undefined;
 const stocked = (v: PlanView) => castable(v) && (short(v, true).length === 0 || partly(v));
 /** At the bars the pack is cast empty first: the runes were counted from averages. */
 const atBars = (v: PlanView) =>
@@ -142,12 +151,12 @@ export default definePlan({
             when: v => onFoot(v) && cramped(v) && gifts(v).length > 0,
             obtains: [],
         }),
-        // her Air gone, without which nothing is cast
+        // her Air gone, without which nothing is cast, or the Mind runes to the first bolt
         phase(wait, { ticks: 100 }, { name: 'betty-refill', when: v => onFoot(v) && castable(v) && looked(v) }),
         shopping(v => ({ npc: 'Betty', at: BETTY, patience: 0, buy: short(v, looked(v)) }), {
             name: 'betty',
             when: v => onFoot(v) && castable(v),
-            obtains: ['Air rune', 'Fire rune', 'Water rune', 'Earth rune'],
+            obtains: ['Mind rune', 'Air rune', 'Fire rune', 'Water rune', 'Earth rune'],
             onFail: 'retry',
             maxFails: 4,
         }),

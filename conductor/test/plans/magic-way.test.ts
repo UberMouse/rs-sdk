@@ -98,6 +98,13 @@ describe('guild-mix', () => {
         expect(buyNext(at(MARKET, RICH), { bank: {} })).toBe('bank-coins');
         expect(buyNext(at(MARKET), { bank: RICH })).toBe('take');
     });
+    test('a shelf with nothing on it is looked at again a few times, then it ends short-coins', () => {
+        const bare = seen(Object.fromEntries(RUNES.map(r => [r, 0])), 0);
+        const by = (past: Past) => buying(at(STORE, RICH), { bank: {}, shelves: bare, ...past });
+        expect(next(guildMix, by({ counted: ['looked'] }))).toBe('refill');
+        expect(next(guildMix, by({ counted: { looked: 1, waited: 1 }, last: 'refill' }))).toBe('look');
+        expect(guildMix.deadEnds!['short-coins']!(by({ counted: { looked: 9, waited: 9 } }))).toBe(true);
+    });
     test('stocked ends it; too few coins end it short-coins, but only after buying what they pay for', () => {
         expect(guildMix.until!(buying(at(STORE, load(BARE))))).toBe(true);
         // to the last XP: enough on the way, not at the counter, where the rolls' luck is bought as well

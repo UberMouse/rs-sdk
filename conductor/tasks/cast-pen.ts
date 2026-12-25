@@ -111,8 +111,8 @@ const nextSpell = ({ state, params }: Ctx): SpellName | undefined =>
 const mineBefore = (s: BotWorldState, n: NearbyNpc) => facingPlayer(s).includes(n) && !facesListedPlayer(s, n);
 
 /**
- * The one cast at last while it lives, else the free one of the highest level: it has the most Hitpoints, so the least of
- * a cast's damage is lost on it. Reach is not asked: a pen's inmates have no route to them, and a spell needs none.
+ * The one cast at last while it lives and nobody else has taken it up, else the free one of the highest level: it has the
+ * most Hitpoints, so the least of a cast's damage is lost on it. Reach is not asked: a pen's inmates have no route to them, and a spell needs none.
  */
 function pick(ctx: Ctx): NearbyNpc | undefined {
     const s = ctx.state();
@@ -126,12 +126,13 @@ function pick(ctx: Ctx): NearbyNpc | undefined {
             Math.hypot(n.x - area.x, n.z - area.z) <= area.radius &&
             (passed.get(n.index) ?? 0) <= s.tick,
     );
-    const mine = live.find(n => n.index === last?.index);
+    // just cast at, it need not face the bot yet
+    const midCast = (n: NearbyNpc) =>
+        n.index === last?.index && s.tick <= last.tick + CAST_RESEND_TICKS && !facesListedPlayer(s, n);
+    const free = live.filter(n => !n.inCombat || mineBefore(s, n) || midCast(n));
     return (
-        mine ??
-        live
-            .filter(n => !n.inCombat || mineBefore(s, n))
-            .sort((a, b) => b.combatLevel - a.combatLevel || a.distance - b.distance)[0]
+        free.find(n => n.index === last?.index) ??
+        free.sort((a, b) => b.combatLevel - a.combatLevel || a.distance - b.distance)[0]
     );
 }
 

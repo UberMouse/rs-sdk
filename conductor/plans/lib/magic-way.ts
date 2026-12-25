@@ -9,6 +9,7 @@ import {
     GUILD_RUNES,
     type GuildRune,
     heldCasts,
+    luck,
     magicMix,
     type Mix,
     RUNES,
@@ -68,11 +69,6 @@ export const packCasts = (v: PlanView) =>
 export const inStore = (v: PlanView) => v.within({ ...GUILD_STORE, radius: 6 });
 /** East of the ships' water; Falador Teleport lands west of sail.ts's line. */
 export const jailSide = (v: PlanView) => inEast(v) || (v.x > 2880 && v.z > 3250);
-/**
- * What the damage rolls may keep back, more than twice their spread (450 XP a cast): 359 casts bought to the last XP ended
- * 1,671 short of 99, and the way back for them is 1,000 ticks.
- */
-const luck = (casts: number) => 1_000 * Math.sqrt(casts);
 /** The pack takes it to 99: at the counter with the luck reckoned in, on the way as it is. */
 export const stocked = (v: PlanView) => {
     if (magicDone(v)) return true;
