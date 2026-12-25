@@ -128,6 +128,17 @@ describe('Nature runes at the first Guild visit', () => {
             expect((await restartUntil(part, name, { ...at, at: { x: 3200, z: 3400 } })).until).toBe(true);
         },
     );
+    test.each([
+        ['at the counter', GUILD_STORE],
+        ['in the bank', { x: 2612, z: 3092 }],
+    ])('the Slayer route, whose plan stows nothing, has the leg met with Natures in the pack %s', async (_, at) => {
+        const { def } = await loadRoute('skill-slayer');
+        const leg = def.legs.find(l => l.name === 'guild-runes-teleport')!;
+        const v = view({ shelf: 0, held: 120, laws: 50, at });
+        expect(leg.plan).toBe('guild-runes-teleport');
+        expect(leg.until(v)).toBe(true);
+        expect(leg.once!.made!(v)).toBe(true);
+    });
     test('part 2 does not close the errand before the Natures are banked: part 4 would then not be played', async () => {
         const at = { shelf: 0, held: 120, agility: 99, laws: 50 };
         expect((await restartUntil('2-fishing', 'guild-runes-teleport', at)).made).toBe(false);
