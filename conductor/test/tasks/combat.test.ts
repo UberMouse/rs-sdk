@@ -697,21 +697,23 @@ describe('combat: starting in a fight', () => {
         expect(startsInCombat(combat.params.parse({ ...PARAMS, target: 'Goblin' }), own.build())).toBe(false);
     });
 
-    test('starts with a target that faces the bot from afar, whoever its hits are laid to; not when another NPC hit it', () => {
+    test('starts with a target that faces the bot from afar, whoever its hits are laid to; not when another NPC or a player hit it', () => {
         // The Dagannoth mother three tiles off on the tick she changes form: no target of the bot's, hits laid to nobody.
-        const starts = (by: number) => {
+        const starts = (by: number, type: 'npc' | 'other_player' = 'npc', away = 4) => {
             const s = coop
-                .npc('Chicken', COOP.x + 4, COOP.z, { index: 8, options: ['Attack'], attacking: true })
+                .npc('Chicken', COOP.x + away, COOP.z, { index: 8, options: ['Attack'], attacking: true })
                 .npc('Goblin', COOP.x + 5, COOP.z, { index: 55, options: ['Attack'] })
                 .player({ inCombat: true, lastDamageTick: 0 })
                 .build();
             const laid = { tick: 0, type: 'damage_taken' as const, damage: 1, targetType: 'player' as const };
             return startsInCombat(combat.params.parse(PARAMS), {
                 ...s,
-                combatEvents: [{ ...laid, sourceType: 'npc', sourceIndex: by, targetIndex: -1 }],
+                combatEvents: [{ ...laid, sourceType: type, sourceIndex: by, targetIndex: -1 }],
             });
         };
-        expect([-1, 8, 55].map(starts)).toEqual([true, true, false]);
+        expect([-1, 8, 55].map(by => starts(by))).toEqual([true, true, false]);
+        // A player's hit, whatever faces the bot.
+        expect([4, 12].map(away => starts(1, 'other_player', away))).toEqual([false, false]);
         // Bob's own fight, and a neighbour the task did not choose, start none.
         const hitBy = (w: typeof coop) =>
             startsInCombat(combat.params.parse(PARAMS), w.player({ inCombat: true, lastDamageTick: 0 }).build());

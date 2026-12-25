@@ -225,10 +225,14 @@ function hitByTargets(p: CombatParams, state: BotWorldState): boolean {
 /** A hit of late is laid to an NPC in view that is no target of this task. */
 const hitByAnother = (p: CombatParams, state: BotWorldState) => recentHitters(state).some(n => !matches(n, p));
 
-/** A target of this task faces the bot from beyond an attacker's reach (it shoots or casts), and no other NPC is known to hit it. */
+/**
+ * A target of this task faces the bot from beyond an attacker's reach (it shoots or casts), and no other NPC and no player is known
+ * to hit it.
+ */
 function shotByTarget(p: CombatParams, state: BotWorldState): boolean {
     const foe = attackingTarget(state, p);
-    return !!foe && matches(foe, p) && !hitByAnother(p, state);
+    const byPlayer = recentHits(state).some(h => h.sourceType === 'other_player');
+    return !!foe && matches(foe, p) && !byPlayer && !hitByAnother(p, state);
 }
 
 /**
@@ -239,7 +243,7 @@ function shotByTarget(p: CombatParams, state: BotWorldState): boolean {
  * So does the bot's own fight with a target of this task that faces nobody for a tick (a hound between two swings: the
  * Slayer plan's fight, taken up again after a dose), and right after a kill, the next one yet to turn: the
  * hits are laid to a target, or to one no longer in view. So does a target that faces the bot from afar, whoever its hits
- * are laid to (the Dagannoth mother changing her form). An unknown attacker (a hit laid to none, or to another NPC) keeps the
+ * are laid to (the Dagannoth mother changing her form). An unknown attacker (a hit laid to none, or to another NPC) and a player keep the
  * engine's refusal. The pick step fights the attacker first.
  */
 export function startsInCombat(p: CombatParams, state: BotWorldState): boolean {
