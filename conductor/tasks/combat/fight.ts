@@ -105,8 +105,8 @@ export function setFightTarget(ctx: Ctx, state: BotWorldState, next: { index: nu
         ctx.memory.fightStartedAtTick = state.tick;
     }
     ctx.memory.fightTarget = { index: next.index, name: next.name };
-    // The state now there was shown before there was a target to note it for.
-    noteAlive(ctx.memory, ctx.state());
+    // It was shown before there was a target to note it for.
+    noteAlive(ctx.memory, state);
 }
 
 /** Remembers the NPC the bot is fighting, for `settleKill`. */
