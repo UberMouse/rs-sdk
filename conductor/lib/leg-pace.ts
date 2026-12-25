@@ -12,7 +12,7 @@
 //                  recorded tasks of the kind (leg-pace.json); with neither, the plan's average, and it is `unmeasured`
 //   a route leg    the middle one of the reference runs of the same route (leg-pace.json; `legRuns`), so that one slow run excuses none: ticks by the XP of
 //                  the skills it trains, or for a quest or an errand the leg's ticks as a whole
-//   any plan       the measured rate of its `method`
+//   any plan       the measured rate of its `method`, or of the stage after it that runs (method-rate.ts)
 //
 // Ticks are the game's own and run on over a login; XP is the account's, so a leg that is started again goes on where it was.
 import { type LogEvent, parseGained, xpGainedOf } from './run-logs';
@@ -119,6 +119,8 @@ export interface Mark {
     away: number;
     /** A phase run begins or ends here, or a task. */
     edge: boolean;
+    /** The phase that begins here. */
+    phase?: string;
 }
 
 export interface PaceInput {
@@ -198,7 +200,7 @@ export function marksOf(
             running = true;
             closed = false;
             began = clock;
-            mark();
+            marks.push({ tick: clock, xp, away, edge: true, phase: String(e.phase) });
         } else if (e.type === 'phase-end') {
             at(e);
             running = false;
@@ -535,6 +537,16 @@ export function legFigure(leg: string, runs: readonly LegPace[], from: Mark, to:
     return middle(each, x => -x.ticks);
 }
 
+/** The stage of the method's plan that runs now, and its marks: another's time is not its own, and earned none of its XP. */
+function stageNow(m: MethodRate, marks: readonly Mark[]) {
+    const of = ({ phase }: Mark) => m.stages?.find(s => s.phases.includes(phase!));
+    const now = marks.findLast(x => x.phase !== undefined);
+    const stage = now && of(now);
+    const other = marks.findLastIndex(x => x.phase !== undefined && of(x) !== stage);
+    const from = other < 0 ? 0 : marks.findIndex((x, i) => i > other && x.phase !== undefined);
+    return { skill: m.skill, xpPerHour: m.xpPerHour, ...stage, marks: marks.slice(from) };
+}
+
 interface PaceArgs {
     plan: string;
     events: readonly LogEvent[];
@@ -615,15 +627,16 @@ export function paceVerdict(a: PaceArgs): PaceVerdict | null {
     }
     const m = a.methodRate;
     if (m) {
+        const { skill, xpPerHour, marks: own } = stageNow(m, all);
         const expect: Expectation = {
-            what: m.skill,
-            skills: [m.skill],
-            ticks: (x, y) => ((y - x) / m.xpPerHour) * (3_600_000 / TICK_MS),
+            what: skill,
+            skills: [skill],
+            ticks: (x, y) => ((y - x) / xpPerHour) * (3_600_000 / TICK_MS),
             overhead: 0,
             lump: 0,
-            source: `method ${m.method}, measured ${m.xpPerHour}/h`,
+            source: `method ${m.method}, measured ${xpPerHour}/h`,
         };
-        return byXp(pace.leg ?? plan, all, expect, { l: lostOver(all, expect) });
+        return byXp(pace.leg ?? plan, own, expect, { l: lostOver(own, expect) });
     }
     return pace.leg === undefined ? null : byTicks(prepName(pace.leg), ticks, null, '');
 }
