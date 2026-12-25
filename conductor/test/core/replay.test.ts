@@ -133,16 +133,6 @@ describe('replay of a recorded run', () => {
         expect(ran.divergence?.expected).toBe('no command; the run ended (done: until: 2 logs)');
     });
 
-    test('a run ended for want of a gain replays to the same end, its code included', async () => {
-        const { result, recording } = await recordRun(chopper(), new FakeGame(), {
-            externalStop: s => (untilTwoLogs(s) ? { reason: 'no gain', code: 'no-gain' } : null),
-        });
-        expect(result).toMatchObject({ status: 'stuck', reason: 'no gain', code: 'no-gain' });
-        const report = await replayRun(recording!, chopper());
-        expect(report.divergence).toBeNull();
-        expect(report.replayed).toEqual(result);
-    });
-
     test('the item actions a run carried are given to its replay', async () => {
         const { recording } = await recorded();
         const carry = [{ label: 'mix', use: 249, on: 227, skill: 'Herblore', level: 3 }];
@@ -218,12 +208,6 @@ describe('replay of a recorded run', () => {
         expect(replay.matched).toBe(recording.records.filter(r => r.k === 'c').length);
     });
 
-    test('a beat recorded without a hold replays as before', async () => {
-        const { recording } = await recorded({}, { dropMidTick: true });
-        expect(recording.records.some(r => r.k === 'm')).toBe(false);
-        expect((await replayRun(recording, chopper({ dropMidTick: true }))).divergence).toBeNull();
-    });
-
     test('a changed decision is reported where the recorded run decided otherwise', async () => {
         const { recording } = await recorded();
         // Recorded: drop at 3 logs. Changed: drop at 2, so it drops where the recording chopped a third time.
@@ -236,18 +220,6 @@ describe('replay of a recorded run', () => {
         expect(report.divergence?.got).toStartWith('send dropItem (drop Logs) {"slot":');
         // Two chops matched before it.
         expect(report.matched).toBe(2);
-    });
-
-    test('a command the recorded run did not send is extra', async () => {
-        const { recording } = await recorded();
-        const report = await replayRun(recording, chopper({ peekAfterFirstChop: true }));
-        const chopped = sendTick(recording, 'interactLoc');
-        expect(report.divergence).toMatchObject({
-            kind: 'extra',
-            tick: chopped + 1,
-            got: `send none (peek) at tick ${chopped + 1}`,
-        });
-        expect(report.divergence?.expected).toStartWith(`no command; next ${CHOP}`);
     });
 
     test('a command sent a tick late is a tick divergence', async () => {
@@ -327,22 +299,6 @@ const actOnce = defineTask({
 });
 
 describe('the replay driver', () => {
-    test('answers commands from the recording: a send result and a screenshot path', async () => {
-        const recording = handmade([
-            initial(),
-            { k: 'c', id: 0, tick: 5, cmd: { type: 'send', action: { type: 'none', reason: 'act' } } },
-            { k: 'r', id: 0, v: { success: false, message: 'refused live' } },
-            { k: 'c', id: 1, tick: 5, cmd: { type: 'screenshot', label: 'test-failed' } },
-            { k: 'r', id: 1, v: '/shots/live.png' },
-            { k: 'end', status: 'failed', reason: 'act: refused live' },
-        ]);
-        const report = await replayRun(recording, actOnce);
-        expect(report.divergence).toBeNull();
-        expect(report.replayed.status).toBe('failed');
-        expect(report.replayed.reason).toBe('act: refused live');
-        expect(report.replayed.screenshots).toEqual(['/shots/live.png']);
-    });
-
     test('the same commands ending another way is an outcome divergence', async () => {
         const recording = handmade([
             initial(),

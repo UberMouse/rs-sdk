@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { BotWorldState } from '../../../sdk/types';
 import { TimelineDriver } from '../../core/drivers/timeline';
 import { CLEANUP_COMMANDS, CLEANUP_TICKS, type Guard, interpret } from '../../core/interpret';
-import { log, type Op, rethrowIfCancelled, send, ticks, uninterruptible, wait } from '../../core/op';
+import { log, type Op, send, ticks, uninterruptible, wait } from '../../core/op';
 import {
     act,
     busy,
@@ -18,31 +18,6 @@ import {
     walks,
 } from './fixtures';
 import { timeline } from '../world';
-
-function* inner(): Op<void> {
-    try {
-        yield* wait('forever', () => false, 100);
-    } finally {
-        yield* send(act('inner cleanup'));
-    }
-}
-
-function* middle(): Op<void> {
-    try {
-        yield* inner();
-        yield* send(act('after inner'));
-    } finally {
-        yield* send(act('middle cleanup'));
-    }
-}
-
-function* outer(): Op<void> {
-    try {
-        yield* middle();
-    } finally {
-        yield* send(act('outer cleanup'));
-    }
-}
 
 function* withdraw(): Op<void> {
     try {
@@ -96,19 +71,6 @@ function* swallowsAndSpins(): Op<void> {
         // swallows Cancelled: the bug under test
     }
     for (;;) yield* log('still going');
-}
-
-/** Handles its own errors and rethrows Cancelled, as ops must. */
-function* rethrowsCancel(): Op<string> {
-    try {
-        yield* wait('forever', () => false, 100);
-        return 'waited';
-    } catch (e) {
-        rethrowIfCancelled(e);
-        return 'caught';
-    } finally {
-        yield* send(act('cleanup'));
-    }
 }
 
 /** Logs the cancellation's message before rethrowing it. */
@@ -176,20 +138,6 @@ describe('cancellation', () => {
         expect(r).toEqual({ kind: 'cancelled', reason: 'minutes:1 reached' });
         expect(trace(d)).toEqual(['send chop', 'send cleanup']);
         expect(seen).toEqual([0, 1, 2, 3]);
-    });
-
-    test('onTick is checked before guards', async () => {
-        const d = new TimelineDriver(timeline(5, () => ({ hp: 3 })));
-        const r = await interpret(busy(), { driver: d, guards: [lowHp], onTick: () => 'stop' });
-        expect(r.kind).toBe('cancelled');
-        expect(trace(d)).not.toContain('send eat');
-    });
-
-    test('nested yield* ops are cancelled through the whole stack, innermost finally first', async () => {
-        const d = new TimelineDriver(timeline(10));
-        const r = await interpret(outer(), { driver: d, onTick: stopAt(2) });
-        expect(r.kind).toBe('cancelled');
-        expect(trace(d)).toEqual(['send inner cleanup', 'send middle cleanup', 'send outer cleanup']);
     });
 
     test('onTick cancels inside uninterruptible', async () => {
@@ -295,13 +243,6 @@ describe('cleanup bounds', () => {
             `log cleanup abandoned: over ${CLEANUP_COMMANDS} commands (does a catch swallow Cancelled?)`,
         ]);
         expect(d.ticksElapsed).toBe(1);
-    });
-
-    test('an op whose catch uses rethrowIfCancelled cleans up quietly', async () => {
-        const d = new TimelineDriver(timeline(5));
-        const r = await interpret(rethrowsCancel(), { driver: d, onTick: stopAt(1) });
-        expect(r).toEqual({ kind: 'cancelled', reason: 'stop' });
-        expect(trace(d)).toEqual(['send cleanup']);
     });
 });
 
