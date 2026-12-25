@@ -5246,7 +5246,7 @@ describe('the way out of a spot that poisons is in hand', () => {
         const left = [...Array(12).keys()].find(n =>
             chosen(chaeldar, view({ ...last, pack: n ? [['Trout', n]] : [] }))?.startsWith('fight'),
         );
-        expect(left).toBe(floor({ pack: CAST, hp: [70, 99] }));
+        expect(left).toBe(floor({ pack: CAST, hp: [70, 99] })!);
     });
 });
 
