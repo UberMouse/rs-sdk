@@ -15,7 +15,7 @@ import {
     EPILOGUE_TICKS,
 } from '../../lib/epilogue';
 import { COMBAT_FLAG_TICKS } from '../../lib/combat-flag';
-import { LOGOUT_COMBAT_TICKS, LOGOUT_COMPONENT } from '../../lib/epilogue/logout';
+import { LOGOUT_COMBAT_TICKS, LOGOUT_COMPONENT, LOGOUT_OVERTIME_TICKS } from '../../lib/epilogue/logout';
 import { MAX_FLEE_LEGS } from '../../lib/epilogue/keep-alive';
 import { safeSpotTracker } from '../../lib/epilogue/safe-spot';
 import {
@@ -680,6 +680,75 @@ describe('a foe that is still after the bot', () => {
             expect(run.epilogue?.ended).toBe('logged out');
             expect(run.out).toBe(LOGOUT_COMBAT_TICKS + 1);
         });
+    });
+
+    describe('a foe in reach as the budget runs out, HP low', () => {
+        const BUDGET = 14;
+        const END = 100 + BUDGET;
+        /** Hit every fourth tick up to `until`; with food, or none. */
+        const beside = (until: number, food: number) =>
+            leaveRun(
+                calm()
+                    .inv('Lobster', food, { id: 379 })
+                    .series(120, (w, i) => {
+                        const tick = 100 + i;
+                        const lastDamageTick = Math.min(until, tick - (tick % 4));
+                        return mother(w.tick(tick).player({ hp: 12, inCombat: true, lastDamageTick }), hurt, 1);
+                    }),
+                {
+                    hunters: peaceful,
+                    react: server(
+                        1,
+                        walking(eating(1), () => true),
+                    ),
+                    budgetTicks: BUDGET,
+                },
+            );
+
+        test('it eats on and is out once the hits have stopped for long enough', async () => {
+            const { epilogue, sends, driver } = await beside(END + 2, 28);
+            expect(epilogue?.ended).toBe('logged out');
+            expect(driver.state().tick).toBe(END + 2 + LOGOUT_COMBAT_TICKS + 1);
+            expect(sends.filter(a => a.type === 'useInventoryItem').length).toBeGreaterThan(5);
+        });
+
+        test('hit to the end, it stops inside the grace', async () => {
+            const { epilogue } = await beside(400, 28);
+            expect(epilogue?.ended).toBe('timeout');
+            expect(epilogue!.ticks).toBeGreaterThan(BUDGET + 2);
+            expect(epilogue!.ticks).toBeLessThanOrEqual(BUDGET + LOGOUT_OVERTIME_TICKS);
+        });
+
+        test('with no food it stops at the budget', async () => {
+            const { epilogue: hungry } = await beside(400, 0);
+            expect(hungry?.ended).toBe('timeout');
+            expect(hungry!.ticks).toBeLessThanOrEqual(BUDGET + 2);
+        });
+    });
+
+    test('a hit during the wait for the pressed logout: it eats at once', async () => {
+        const HIT = 102;
+        const timeline = calm()
+            .inv('Lobster', 5, { id: 379 })
+            .series(60, (w, i) => {
+                const hit = 100 + i >= HIT;
+                const s = w.tick(100 + i).player({ hp: hit ? 12 : 38, inCombat: hit, lastDamageTick: hit ? HIT : 50 });
+                return hit ? mother(s, hurt, 1) : rat(s);
+            });
+        const bites: number[] = [];
+        const eats: React = (a, s) => {
+            if (a.type === 'useInventoryItem') bites.push(s.tick);
+            return eating(12)(a, s);
+        };
+        const { epilogue } = await leaveRun(timeline, {
+            hunters: hostile,
+            react: server(
+                2,
+                walking(eats, () => true),
+            ),
+        });
+        expect(epilogue?.ended).toBe('logged out');
+        expect(bites[0]).toBe(HIT);
     });
 
     test("one only talked to, one that never faced the bot, or another player's, is not", () => {

@@ -180,6 +180,8 @@ export class KeepAlive {
         const { leave } = this.o;
         if (leave && (ended === 'safe' || ended === 'poisoned' || ended === 'timeout'))
             ended = yield* this.leaveTheGame(ended);
+        // Safe only now.
+        if (leave && ended !== 'logged out') yield* this.putPrayersBack();
         return ended !== 'logged out' && deadSince(this.ctx.state(), this.startTick) ? 'died' : ended;
     }
 
@@ -503,7 +505,10 @@ export class KeepAlive {
         const until = () => {
             const s = ctx.state();
             const hit = lastBlow(s);
-            if (hit < 0 || attackers(s).length > 0 || ownFight(s)) return this.deadline;
+            // A foe on it may hit again at any tick: the wait goes on only as long as there is food for it.
+            if (attackers(s).length > 0 || ownFight(s))
+                return this.deadline + (findFood(s) ? LOGOUT_OVERTIME_TICKS : 0);
+            if (hit < 0) return this.deadline;
             return Math.max(this.deadline, Math.min(hit, this.deadline + this.overtime) + LOGOUT_OVERTIME_TICKS);
         };
         while (unsafe() && !this.died(ctx.state())) {
@@ -668,9 +673,11 @@ export class KeepAlive {
             actions.push('logout');
             leave?.loggingOut?.();
         }
-        const pressed = ctx.state().tick;
+        const { tick: pressed } = ctx.state();
+        const blow = lastBlow(ctx.state());
         yield* send({ type: 'clickComponent', componentId: LOGOUT_COMPONENT, reason: 'log out' });
-        yield* wait('logged out', s => !s.inGame, LOGOUT_WAIT_TICKS);
+        // Hit or refused, it stays in the game for now, and has to eat.
+        yield* wait('logged out', s => !s.inGame || lastBlow(s) > blow, LOGOUT_WAIT_TICKS);
         const out = !ctx.state().inGame || !!leave?.gone?.();
         if (!out) this.pressLostAt = pressed;
         return out;
