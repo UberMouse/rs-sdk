@@ -9,19 +9,15 @@ import { KEBAB } from '@conductor/lib/food';
 import { exact, PICKAXE } from '@conductor/lib/intents';
 import { definePlan, phase, type Phase, type PlanView } from '@conductor/lib/plan';
 import knightsSword, { BARS, fills } from '@conductor/plans/knights-sword';
-import { nearestMan } from '@conductor/plans/leg-coins';
-import { STALL_FOOD, TUTORIAL_FOOD } from '@conductor/plans/lib/named';
+import { kebabRun } from '@conductor/plans/lib/kebabs';
+import { STALL_FOOD } from '@conductor/plans/lib/named';
 import { eat, upTo } from '@conductor/plans/lib/phases';
 import bank from '@conductor/tasks/bank';
-import kebabs from '@conductor/tasks/kebabs';
-import thieving from '@conductor/tasks/thieving';
 
 /** Hitpoints of food a descent starts with: the least five pieces from the stall hold (plans/back-east.ts brings so many). */
 export const DIVE_FOOD = 20;
 /** Enough for a descent from few Hitpoints, twice over from full ones. */
 const KEBABS = 12;
-/** The toll gate both ways. */
-const TOLLS = 20;
 const SARDINE = exact('Sardine', 'what plans/sword-pie.ts cooked for its level and left over');
 /** What the bank may hold: the stall's food, the sardines of plans/sword-pie.ts, kebabs. The most in a slot first. */
 const KINDS = [KEBAB, ...STALL_FOOD, SARDINE].toSorted((a, b) => fills(b) - fills(a));
@@ -55,10 +51,6 @@ const fromBank = (v: PlanView, hp: number) => {
 const BANK_HP = 2 * DIVE_FOOD;
 const banked = (v: PlanView) => KINDS.reduce((hp, kind) => hp + (v.bank(kind) ?? 0) * fills(kind), 0);
 
-const inAlKharid = (v: PlanView) => v.x >= 3268 && v.z >= 3120 && v.z <= 3230;
-/** What the kebabs still to buy and the gate cost. */
-const purse = (v: PlanView) => KEBABS - v.inv(KEBAB) + (inAlKharid(v) ? TOLLS / 2 : TOLLS);
-
 const supplies: Phase[] = [
     phase(bank, v => ({ withdraw: fromBank(v, BANK_HP + hurt(v)) }), {
         name: 'food-bank',
@@ -66,33 +58,18 @@ const supplies: Phase[] = [
         onFail: 'continue',
         maxFails: 3,
     }),
-    // a pack begun is filled: the coins were counted for it
-    phase(
-        kebabs,
-        {},
-        {
-            name: 'food-kebabs',
-            when: v =>
-                (lacking(v) > 0 || (descends(v) && inAlKharid(v) && v.inv(KEBAB) < KEBABS)) && v.coins >= purse(v),
-            until: v => v.inv(KEBAB) >= KEBABS,
-            onFail: 'retry',
-            maxFails: 5,
-        },
+    ...kebabRun(
+        () => KEBABS,
+        v => lacking(v) > 0,
+        descends,
     ),
-    phase(thieving, v => ({ npc: 'Man', area: { ...nearestMan(v), level: 0 }, food: TUTORIAL_FOOD }), {
-        name: 'food-coins',
-        when: v => lacking(v) > 0,
-        until: v => v.coins >= purse(v),
-        onFail: 'retry',
-        maxFails: 5,
-    }),
 ];
 
 export default definePlan({
     ...knightsSword,
     phases: knightsSword.phases.flatMap((p): Phase[] => {
         // its own supplies stand in for the bank's fish
-        if (p.name === 'dive-food') return [];
+        if (['dive-food', ...supplies.map(s => s.name)].includes(p.name!)) return [];
         if (p.name === 'eat-before-descent')
             return [
                 ...supplies,
@@ -102,6 +79,6 @@ export default definePlan({
     }),
     name: 'knights-sword-stall',
     description: "The Knight's Sword on stolen cakes, from 40 Hitpoints, and on kebabs once those are gone",
-    kit: [{ item: PICKAXE }],
+    kit: [{ item: PICKAXE, optional: true }],
     bankNeeds: [BARS],
 });

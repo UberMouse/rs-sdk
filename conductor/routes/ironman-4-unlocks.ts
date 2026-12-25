@@ -38,7 +38,7 @@ import { axeSettled, naturesBought, lawsBought } from '@conductor/plans/yew-kit'
 import bank from '@conductor/tasks/bank';
 import interact from '@conductor/tasks/interact';
 import travel from '@conductor/tasks/travel';
-import { bankHp, FOODS, PLAIN_FOOD } from '@conductor/lib/food';
+import { bankHp, FOODS, PLAIN_FOOD, PLAIN_FOODS } from '@conductor/lib/food';
 import type { PlanView } from '@conductor/lib/plan';
 import { defineRoute } from '@conductor/lib/route';
 import { sickleGot } from '@conductor/routes/ironman-5-ranged-prayer';
@@ -461,7 +461,7 @@ export default defineRoute({
             // eaten from here on: the Dragon dagger, the Dusty key or Ranged 40 show the later legs began
             until: v =>
                 cutOffByQuest(v) ||
-                bankHp(v) >= IRONMAN_HP - (begun(v, 'zanaris') ? SPENT_SINCE.hp : 0) ||
+                bankHp(v, PLAIN_FOODS) >= IRONMAN_HP - (begun(v, 'zanaris') ? SPENT_SINCE.hp : 0) ||
                 haveWeapon(v) ||
                 v.level('Ranged') >= 40,
             maxTicks: 6_000, // about 30 ticks a fish caught, under 5 a fish only cooked

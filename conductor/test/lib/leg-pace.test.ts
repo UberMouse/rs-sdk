@@ -209,6 +209,20 @@ describe('work with no figure', () => {
         ]);
         expect(by(log(['work', 5000, { Fishing: 50_000 }]))).toEqual([]);
     });
+    test('a plan of two stages: each is held to its own skill, and the time of the other is not its own', () => {
+        const stages = [{ phases: ['walk', 'forge'], skill: 'Smithing', xpPerHour: 180_000 }];
+        const rate = { method: 'm', skill: 'Mining', xpPerHour: 90_000, stages };
+        const by = (...steps: Step[]) =>
+            paceFindings({ plan: 'p', events: log(...steps), phaseEvents: [], pace: { leg: 'new' }, methodRate: rate });
+        const mined: Step = ['work', 5000, { Mining: 50_000 }];
+        expect(by(mined, ['walk', 100], ['forge', 5000, { Smithing: 100_000 }])).toEqual([]);
+        expect(by(mined, ['walk', 100], ['forge', 5000, { Smithing: 30_000 }])).toMatchObject([
+            { signal: 'lowrate', detail: { expected: expect.closeTo(20, 1), ticks: 5100, xp: 30_000 } },
+        ]);
+        expect(by(['work', 5000, { Mining: 20_000 }])).toMatchObject([{ detail: { xp: 20_000 } }]);
+        // and back at the first one
+        expect(by(mined, ['forge', 5000], mined)).toEqual([]);
+    });
     test('the list names the legs and kinds with neither a row, a recorded run nor a measured method', () => {
         const legs = ['fish', 'new', 'by-method'].map(name => ({ name, measuredMethod: name === 'by-method' }));
         expect(withoutExpectation(legs, ['bats', 'rats', 'hellhounds'], REF)).toEqual({

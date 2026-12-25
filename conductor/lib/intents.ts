@@ -42,12 +42,16 @@ export type Where = { readonly [K in NumberProp]?: number | { readonly min?: num
     readonly [K in (typeof WORDS)[number]]?: Word<NonNullable<Item[K]>>;
 } & { readonly [K in (typeof FLAGS)[number]]?: boolean };
 /**
- * What makes one better. A property: the most of it; `low`: the least. `against`: the fewest ticks to kill that npc (by
+ * What makes one better. A property: the most of it; `low`: the least, with `from` the least that reaches it, and what falls
+ * short of it after those, the most first. `against`: the fewest ticks to kill that npc (by
  * config name) by hand at the account's own levels, the weapon's special counted (lib/damage.ts); `rested`: the special
  * is ready every time, for one fought once or slow to come back. Of what is worn beside a weapon: how much sooner the
  * npc dies with it on, then the defence against how that npc hits; a piece of no help is not in the running.
  */
-export type Order = NumberProp | { readonly low: NumberProp } | { readonly against: string; readonly rested?: boolean };
+export type Order =
+    | NumberProp
+    | { readonly low: NumberProp; readonly from?: number }
+    | { readonly against: string; readonly rested?: boolean };
 
 export interface Family {
     where: Where;
@@ -123,7 +127,10 @@ export const IntentSchema = z
         by: z
             .union([
                 z.enum(NUMBERS),
-                z.strictObject({ low: z.enum(NUMBERS).describe('The property.') }),
+                z.strictObject({
+                    low: z.enum(NUMBERS).describe('The property.'),
+                    from: z.number().positive().optional().describe('What falls short of this comes last.'),
+                }),
                 z.strictObject({
                     against: z.string().describe('The npc, by config name.'),
                     rested: z.boolean().optional().describe('The special attack is ready at every kill.'),
@@ -182,11 +189,21 @@ function familyOf({ best }: Intent<string>, { families }: Catalogue): Family {
     return family;
 }
 
+/** More than any property of an item. */
+const SHORT = 1e12;
+
 type Levels = Pick<Able, 'level'>;
 /** How good an item is by an order: more is better, and twice as much is twice as good. */
 function worthBy(by: Order, who: Levels): (i: Item) => number {
     if (typeof by === 'string') return i => i[by] ?? -Infinity;
-    if ('low' in by) return i => 1 / (i[by.low] ?? Infinity);
+    if ('low' in by) {
+        const { low, from = 0 } = by;
+        // what falls short of `from` counts for less than the most there is of the property
+        return i => {
+            const n = i[low] ?? Infinity;
+            return n >= from ? 1 / n : n / from / SHORT;
+        };
+    }
     const target = npc(by.against);
     const levels = { attack: who.level('attack'), strength: who.level('strength') };
     const ticks = (weapon: Item, worn: string[] = []) =>
