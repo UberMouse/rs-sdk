@@ -3046,6 +3046,17 @@ describe("Death Plateau: the trolls keep out of the Thrower Trolls' range", () =
                 const o = { task: 'Trolls', combat: 126, fish: 20, bankFish: 40, at: TROLL_BANK, kills };
                 expect(chosen(chaeldar, view({ ...o, prayer: { points: level, level } }))).toBe('fight-sparse');
             }
+        // Too low for Protect from Missiles it is slow.
+        const low = view({
+            task: 'Trolls',
+            combat: 126,
+            fish: 20,
+            bankFish: 40,
+            at: TROLL_BANK,
+            kills: 70,
+            prayer: { points: 39, level: 39 },
+        });
+        expect(chosen(chaeldar, low)).toBe('reroll');
     });
 
     test('a trolls task is fought from the Catherby restock, and rerolled under the combat floor', () => {
@@ -3128,8 +3139,9 @@ describe("Death Plateau: the trolls keep out of the Thrower Trolls' range", () =
         };
         expect(spent({ fish: 5 })).toBe(false);
         expect(spent({ fish: 4 })).toBe(true);
-        // Without the runes, or the level for any teleport, it walks.
-        for (const o of [{ pack: [] }, { levels: { Magic: 24 } }]) {
+        // Without the runes or the level for Camelot it walks: Falador, though it can be cast, is farther from the bank than the pocket.
+        const FALADOR = [...CAMELOT, ['Water rune', 9]] as [string, number][];
+        for (const o of [{ pack: [] }, { levels: { Magic: 40 }, pack: FALADOR }]) {
             expect(spent({ fish: 10, ...o })).toBe(false);
             expect(spent({ fish: 9, ...o })).toBe(true);
         }

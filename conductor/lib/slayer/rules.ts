@@ -567,8 +567,16 @@ const castOut = (v: PlanView): (typeof CAST_OUTS)[number] | undefined => {
 /** The pack and level cast that teleport now (a worn staff stands in for its rune). */
 const castable = (v: PlanView, name: keyof typeof TELEPORTS) =>
     v.level('Magic') >= TELEPORTS[name].level && missingSpellRunes(v.state, TELEPORTS[name]).length === 0;
-/** The pack and level cast one of the teleports a spot is left by. Ardougne's does not count: its scroll cannot be seen. */
-const castsAway = (v: PlanView) => LEAVE_TELEPORTS.some(t => t.quest === undefined && castable(v, t.name));
+/** Tiles between two places as the crow flies, an underground one by the surface above it. */
+const apart = (a: { x: number; z: number }, b: { x: number; z: number }) =>
+    Math.max(Math.abs(a.x - b.x), Math.abs(surfaceZ(a.z) - surfaceZ(b.z)));
+/** The pack and level cast a teleport from the spot that lands nearer its bank, as `teleportToward` asks. Ardougne's does not count: its scroll cannot be seen. */
+const castsAway = (s: SlayerSpot, v: PlanView) => {
+    const bank = bankArea(s.bank);
+    return LEAVE_TELEPORTS.some(
+        t => t.quest === undefined && castable(v, t.name) && apart(TELEPORTS[t.name].dest, bank) < apart(s.area, bank),
+    );
+};
 /** The barrier was tried without a pass since and Drezel has not been talked to this run: his barrier talk (stage 60 -> 61) is due. */
 const drezelDue = (v: PlanView) => v.runs(DREZEL_PHASE) === 0 && v.runs(BARRIER_PHASE) > exits(v);
 
@@ -692,7 +700,7 @@ const baseFood = (s: SlayerSpot, v: PlanView) => {
     if (s.key === 'hill giants' && v.combatLevel < 56) return HUNTED_MIN_FOOD;
     // A `toll` spot keeps its whole reserve for the walk out, which a bot that can teleport does not make.
     return fightFood(s.food.min, {
-        reserve: s.quest !== undefined || (s.toll !== undefined && !castsAway(v)),
+        reserve: s.quest !== undefined || (s.toll !== undefined && !castsAway(s, v)),
         flicked: flickReady(s.attack, v),
     });
 };
@@ -1312,6 +1320,7 @@ export function slayerRules() {
             ? (skipVerdict(s.kind ?? s.key, v.slayer.left, {
                   atSpot: v.within(s.area),
                   prayerDone: v.level('Prayer') >= 99,
+                  unprotected: v.level('Prayer') < (protectionOf(s.attack)?.level ?? 0),
               }) ?? ownVerdictOf(s, v))
             : undefined;
     const slow = (s: SlayerSpot, v: PlanView) => skipVerdictOf(s, v)?.skip === true;
@@ -1826,7 +1835,6 @@ export function slayerRules() {
     const teleportToward = (v: PlanView, over: boolean): keyof typeof TELEPORTS | undefined => {
         if (v.lastFailed(LEAVE_CAST_PHASE)) return undefined;
         const to = nextPlace(v, over);
-        const dist = (x: number, z: number) => Math.max(Math.abs(x - to.x), Math.abs(surfaceZ(z) - to.z));
         const usable = LEAVE_TELEPORTS.filter(({ name, quest }) => {
             if (
                 !castable(v, name) ||
@@ -1839,10 +1847,8 @@ export function slayerRules() {
             v.tally('leave-cast skipped');
             return false;
         }).map(t => t.name);
-        const best = usable.sort(
-            (a, b) => dist(TELEPORTS[a].dest.x, TELEPORTS[a].dest.z) - dist(TELEPORTS[b].dest.x, TELEPORTS[b].dest.z),
-        )[0];
-        return best && dist(TELEPORTS[best].dest.x, TELEPORTS[best].dest.z) < dist(v.x, v.z) ? best : undefined;
+        const best = usable.sort((a, b) => apart(TELEPORTS[a].dest, to) - apart(TELEPORTS[b].dest, to))[0];
+        return best && apart(TELEPORTS[best].dest, to) < apart(v, to) ? best : undefined;
     };
     /** A place the walker cannot leave by itself (a ladder's dungeon, an island): a teleport beats the way out. */
     const enclosed = (v: PlanView) => ladderHere(v) !== undefined || isleHere(v) !== undefined;
