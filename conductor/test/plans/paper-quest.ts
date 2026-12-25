@@ -18,6 +18,7 @@ import { type Intent, isIntent, type ItemSpec, pattern, toKeep } from '../../lib
 import { configId, configName, objInfo } from '../../lib/packs';
 import type { NamedParams, PlanDef } from '../../lib/plan';
 import { isInWilderness } from '../../lib/wilderness';
+import itemsTask from '../../tasks/items';
 import { viewOf } from '../view';
 import { world } from '../world';
 
@@ -413,6 +414,12 @@ export function play<B>(q: PaperQuest<B>, from: Paper<B>, keep = true): Played<B
             refuse();
             if (spot && phase.task?.name !== 'travel') walk(q, w, spot);
             refuse();
+            // a name for two different things in the pack
+            if (phase.task?.name === itemsTask.name && params.combine) {
+                const { state } = viewAt(q, w);
+                const why = itemsTask.preflight!({ params, state: () => state } as never);
+                if (why) throw new Error(`${PREFLIGHT_REASON}${why}`);
+            }
             act(w, params);
             if (w.attacked && away(w.attacked, w.at)) delete w.attacked;
             run.done[name] = (run.done[name] ?? 0) + 1;

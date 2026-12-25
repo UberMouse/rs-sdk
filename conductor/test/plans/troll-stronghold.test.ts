@@ -97,7 +97,7 @@ describe('troll-stronghold markers', () => {
 
     test("Dad's refusal to fight again ends the fight the prayer flick left running", () => {
         const dad = phase('dad');
-        const IN_ARENA = { x: 2906, z: 3615 };
+        const IN_ARENA = { x: 2906, z: 3615, prayer: true };
         expect(dad.until!(view({ ...IN_ARENA }))).toBe(false);
         expect(dad.until!(view({ ...IN_ARENA, messages: ["You don't need to fight him again."] }))).toBe(true);
     });
@@ -146,7 +146,7 @@ describe('troll-stronghold markers', () => {
     });
 
     test("after Dad's fight with no last words seen, the journal is read for the win", () => {
-        const o = { x: 2905, z: 3617, journal: 'I have to beat Dad', journalAge: 2, ran: ['dad'] };
+        const o = { x: 2905, z: 3617, journal: 'I have to beat Dad', journalAge: 2, ran: ['dad'], prayer: true };
         expect(phase('journal-read').when!(view(o))).toBe(true);
         expect(phase('journal-read').when!(view({ ...o, ran: [] }))).toBe(false);
     });
@@ -197,7 +197,7 @@ const first = (w: World, bank: Record<string, number> | null, ran: string[] = []
 
 describe('troll-stronghold food floor', () => {
     test('a short or empty fish bank ends the run before the talk, naming the food', () => {
-        expect(Object.keys(plan.requires!).join()).toContain('20 fish');
+        expect(Object.keys(plan.requires!).join()).toContain('200 Hitpoints');
         expect(fed(fresh, { Coins: 100 })).toBe(false);
         expect(fed(fresh, { Tuna: 19 })).toBe(false);
         // what supplies took is all there is, though the bank as last seen may still list it
@@ -208,6 +208,13 @@ describe('troll-stronghold food floor', () => {
         expect(fed(fresh, null)).toBe(true);
         expect(fed(fresh, { Tuna: 12, Shark: 8 })).toBe(true);
         expect(fed(fresh.inv('Tuna', 20, { id: 361 }), {}, 'supplies')).toBe(true);
+    });
+
+    test('weaker food that heals as much starts it too, less does not', () => {
+        expect(fed(fresh, { Coins: 1, Salmon: 23 })).toBe(true);
+        expect(fed(fresh.inv('Salmon', 23, { id: 329 }), { Coins: 1 }, 'other-food')).toBe(true);
+        expect(fed(fresh, { Coins: 1, Salmon: 20 })).toBe(false);
+        expect(first(fresh.equipment(SWORD), { Coins: 1, Salmon: 23 }, ['prep'])).toBe('other-food');
     });
 
     test('every bank stop takes one Falador Teleport along, as far as the bank has it', () => {
@@ -225,6 +232,19 @@ describe('troll-stronghold food floor', () => {
                 expect(p.optionalItems).toContain(item);
             }
         }
+    });
+
+    test('a weapon of Attack 60 is not left in the bank for a weaker one in hand', () => {
+        const pack = fresh
+            .quests({ zanaris: 'done' })
+            .equipment({ name: 'Mithril scimitar', id: 1329 })
+            .inv('Shark', 23, { id: 385 });
+        expect(first(pack, null)).toBe('prep');
+        expect(first(pack, { Coins: 1, 'Dragon dagger': 1 })).toBe('prep');
+        expect(first(pack.quests({ zanaris: 'done', troll: 'started' }), { Coins: 1, 'Dragon dagger': 1 })).toBe(
+            'prep',
+        );
+        expect(first(pack, { Coins: 1 })).not.toBe('prep');
     });
 
     test('a bank stop comes first for a rune of it that is missing, with the weapon in hand too', () => {
@@ -287,9 +307,13 @@ describe('troll-stronghold food floor', () => {
 
 // Lumbridge, the quest begun, Dad beaten; the Climbing boots, the coins and the fish are gone.
 const SWORD = { name: 'Dragon longsword', id: 1305 };
-const dead = world()
+const dead = world({
+    ...world().build(),
+    prayers: { activePrayers: [], prayerPoints: 99, prayerLevel: 99 },
+})
     .player({ at: { x: 3222, z: 3218 } })
     .quests({ troll: 'started', zanaris: 'done' })
+    .skill('Prayer', 99)
     .skill('Attack', 85)
     .skill('Strength', 85)
     .equipment(SWORD);
@@ -316,32 +340,56 @@ describe('troll-stronghold after a death on the climb', () => {
         expect(pick(boots(dead), ['refit'])).toBe('to-stile');
     });
 
-    test('Dad beaten, it goes through his arena again', () => {
-        expect(pick(boots(dead.player({ at: { x: 2895, z: 3617 } })), ['refit'])).toBe('arena-gate');
-        expect(pick(boots(dead.player({ at: { x: 2900, z: 3617 } })), ['refit'])).toBe('arena-exit');
+    test('with the boots kept and nothing to eat, a bank comes before the climb', () => {
+        expect(pick(boots(dead), [])).toBe('other-food');
     });
 
+    const fedAgain = dead.inv('Tuna', 9, { id: 361 });
+
+    test('Dad beaten, it goes through his arena again', () => {
+        expect(pick(boots(fedAgain.player({ at: { x: 2895, z: 3617 }, hp: 90, maxHp: 90 })), ['refit'])).toBe(
+            'arena-gate',
+        );
+        expect(pick(boots(fedAgain.player({ at: { x: 2900, z: 3617 }, hp: 90, maxHp: 90 })), ['refit'])).toBe(
+            'arena-exit',
+        );
+    });
+
+    test('a full pack at Tenzing makes a slot for the boots, and without them the bot comes back over the stile', () => {
+        const full = dead.inv('Coins', 100).inv('Tuna', 27, { id: 361 });
+        expect(pick(full.player({ at: { x: 2820, z: 3555 }, hp: 90, maxHp: 90 }), ['refit'])).toBe('boots-slot');
+        expect(pick(full.player({ at: { x: 2857, z: 3609 }, hp: 90, maxHp: 90 }), ['refit'])).toBe('path-back');
+        expect(pick(full.player({ at: { x: 2817, z: 3564 }, hp: 90, maxHp: 90 }), ['refit'])).toBe('stile-back');
+        // on the way to Tenzing's it goes on
+        for (const at of [
+            { x: 2857, z: 3576 },
+            { x: 2833, z: 3583 },
+        ])
+            expect(pick(full.player({ at, hp: 90, maxHp: 90 }), ['refit'])).not.toBe('path-back');
+    });
     test('the rocks are climbed only in the boots', () => {
-        const rocks = dead.player({ at: { x: 2857, z: 3609 } });
+        const rocks = fedAgain.player({ at: { x: 2857, z: 3609 }, hp: 90, maxHp: 90 });
         expect(pick(rocks, ['refit']) ?? '').not.toMatch(/^rocks/);
         expect(pick(boots(rocks), ['refit'])).toBe('rocks-1');
     });
 });
 
-const praying = (w: World, name: string | null) => {
+const praying = (w: World, name: string | null, points?: number) => {
     const s = w.build();
     const activePrayers = Array.from({ length: 15 }, (_, i) => name !== null && i === prayerIndex(name));
-    return { build: () => ({ ...s, prayers: { ...s.prayers, activePrayers } }) } as World;
+    const prayers = { ...s.prayers, activePrayers, ...(points !== undefined && { prayerPoints: points }) };
+    return { build: () => ({ ...s, prayers }) } as World;
 };
-const inHall = (w: World, prayer = true) => praying(w, prayer ? 'Protect from Melee' : null);
+const inHall = (w: World, prayer = true) => praying(w, prayer ? 'Protect from Melee' : null, 99);
 const onRidge = (x: number, z: number, points = 99) =>
     world({ ...world().build(), prayers: { activePrayers: [], prayerPoints: points, prayerLevel: points } })
-        .player({ at: { x, z } })
+        .player({ at: { x, z }, hp: 90, maxHp: 90 })
         .quests({ troll: 'started' })
         .skill('Prayer', points)
         .skill('Attack', 85)
         .skill('Strength', 85)
-        .equipment(SWORD, { name: 'Climbing boots', id: 3105 });
+        .equipment(SWORD, { name: 'Climbing boots', id: 3105 })
+        .inv('Tuna', 9, { id: 361 });
 
 describe('troll-stronghold on the ridge the Thrower Trolls line', () => {
     const MISSILES = 'Protect from Missiles';
@@ -353,28 +401,97 @@ describe('troll-stronghold on the ridge the Thrower Trolls line', () => {
         expect(pick(praying(onRidge(2841, 3690), MISSILES), [])).toBe('missiles-off');
         expect(pick(praying(onRidge(2841, 3690), null), [])).toBe('stronghold-door');
     });
-
-    test('with no prayer to use it walks all the same', () => {
-        expect(pick(praying(onRidge(2908, 3654, 0), null), [])).toBe('to-door-bare');
-    });
 });
 
 const trollOn = (points: number) =>
     onRidge(2914, 3639, points).npc('Mountain Troll', 2914, 3640, { attacking: true, combatLevel: 71 });
 
 describe('troll-stronghold with a Mountain Troll on the bot', () => {
-    test("it is fought behind Protect from Melee, but not on the points the Generals' hall needs", () => {
+    test('it is fought behind Protect from Melee, and left once there are no points', () => {
         expect(pick(trollOn(99), [])).toBe('troll-defend');
-        expect(pick(trollOn(39), [])).toBe('troll-defend-bare');
-        for (const name of ['troll-defend', 'troll-defend-door', 'troll-defend-room']) {
-            expect(phase(name).params).toMatchObject({ flick: 'Protect from Melee', handOver: true });
-            expect(phase(`${name}-bare`).params).not.toHaveProperty('prayers');
-        }
+        expect(pick(praying(trollOn(99), null, 0), [])).toBe('out-leave-trolls');
+    });
+});
+
+/** Few Hitpoints, few points: a General hits 38. */
+const weak = (x: number, z: number, level: number, points: number) =>
+    praying(
+        world()
+            .player({ at: { x, z, level }, hp: 20, maxHp: 49 })
+            .quests({ troll: 'started' })
+            .skill('Prayer', 47)
+            .skill('Attack', 85)
+            .skill('Strength', 85)
+            .equipment(SWORD, { name: 'Climbing boots', id: 3105 }),
+        null,
+        points,
+    );
+
+const frailAtPass = (name: string | null) => {
+    const s = praying(onRidge(2914, 3639, 40), name, 40).build();
+    const troll = world().npc('Mountain Troll', 2914, 3640, { attacking: true, combatLevel: 71 }).build().nearbyNpcs;
+    return {
+        build: () => ({
+            ...s,
+            nearbyNpcs: troll,
+            player: { ...s.player!, hp: 49, maxHp: 49 },
+            recentDialogs: [{ text: ['You win'], tick: 0 }],
+        }),
+    } as unknown as World;
+};
+const frailAtDoor = (name: string | null) => {
+    const s = praying(onRidge(2841, 3690, 40), name, 40).build();
+    return { build: () => ({ ...s, player: { ...s.player!, hp: 49, maxHp: 49 } }) } as World;
+};
+
+describe('troll-stronghold with no food left at low Hitpoints', () => {
+    test('one that two blows of a General kill goes in behind Protect from Melee', () => {
+        expect(pick(frailAtDoor('Protect from Missiles'), [])).toBe('melee-door');
+        expect(pick(frailAtDoor(null), [])).toBe('melee-door');
+        expect(pick(frailAtDoor('Protect from Melee'), [])).toBe('stronghold-door');
     });
 
-    test('only the one in the hall leaves the prayer on', () => {
-        expect(phase('troll-defend').params).toMatchObject({ keepPrayersOn: false });
-        expect(phase('troll-defend-room').params).toMatchObject({ keepPrayersOn: true });
+    test('past the trolls before the pass it runs behind Protect from Melee, one on it or not', () => {
+        expect(pick(frailAtPass(null), [])).toBe('melee-pass');
+        expect(pick(frailAtPass('Protect from Melee'), [])).toBe('past-trolls');
+    });
+
+    test('it leaves from wherever it stands, with prayer points and with none', () => {
+        const spots = [
+            [2831, 10088, 2, /leave-hall|prayer-first/],
+            [2841, 10105, 2, /leave-hall|prayer-first/],
+            [2841, 3690, 0, /^out-|prayer-last/],
+            [2900, 3690, 0, /^out-|prayer-last/],
+            [2910, 3661, 0, /^out-|prayer-pass/],
+            [2905, 3643, 0, /^out-|prayer-pass/],
+            [2906, 3615, 0, /^out-/],
+            [2857, 3609, 0, /^rocks-south|^path-back|^to-rocks/],
+        ] as const;
+        for (const points of [0, 30])
+            for (const [x, z, level, out] of spots)
+                expect(pick(weak(x, z, level, points), []) ?? `none at ${x},${z} with ${points}`).toMatch(out);
+    });
+
+    test('out of the hall on few points, the prayer for the ridge stays on until it is over it', () => {
+        const out = praying(weak(2841, 3690, 0, 9), 'Protect from Missiles', 9);
+        expect(
+            pick({ build: () => ({ ...out.build(), player: { ...out.build().player!, hp: 49 } }) } as World, []),
+        ).toBe('out-over-ridge');
+    });
+
+    test('a bot of 49 Hitpoints eats before one blow of a General kills', () => {
+        const v = planView(weak(2831, 10088, 2, 30).build(), {
+            def: plan,
+            summaries: new Map(),
+            last: null,
+            bank: null,
+            journal: noJournal as never,
+            slayer: undefined,
+        });
+        for (const name of ['dad', 'general', 'general-defend', 'troll-defend']) {
+            const { eatBelow } = (phase(name).params as (v: PlanView) => { eatBelow: number })(v);
+            expect(eatBelow * 49).toBeGreaterThan(38);
+        }
     });
 });
 
@@ -387,6 +504,7 @@ describe("troll-stronghold in the Generals' hall with a second General on the bo
         .skill('Attack', 85)
         .skill('Strength', 85)
         .equipment(SWORD)
+        .inv('Tuna', 9, { id: 361 })
         .npc('Troll General', 2831, 10086, { attacking: true, combatLevel: 113 });
     const key = attacked.ground('Prison key', 2832, 10085, 1, { id: 3135 });
     const held = attacked.inv('Prison key', 1, { id: 3135 });
@@ -404,6 +522,11 @@ describe("troll-stronghold in the Generals' hall with a second General on the bo
         expect(pick(inHall(byStairs), [])).toBe('stairs-down');
     });
 
+    test('driven out of the hall by a troll, it goes back in for the key', () => {
+        const passage = onRidge(2841, 10105).player({ at: { x: 2841, z: 10105, level: 2 }, hp: 90, maxHp: 90 });
+        expect(pick(inHall(passage), [])).toBe('to-generals');
+    });
+
     test('a Mountain Troll on the bot does not hold it there either', () => {
         const troll = held.npc('Mountain Troll', 2830, 10087, { attacking: true, combatLevel: 69 });
         expect(pick(inHall(troll), [])).toBe('stairs-down');
@@ -413,7 +536,5 @@ describe("troll-stronghold in the Generals' hall with a second General on the bo
         expect(phase('stairs-down').params).toMatchObject({ escape: true, flick: 'Protect from Melee' });
         expect(phase('key-pickup').params).toMatchObject({ ignoreAttackers: true, leaveAtOnce: true });
         expect(phase('prayer-hall').params).toMatchObject({ handOver: true });
-        for (const name of ['general', 'general-defend'])
-            expect(phase(name).params).toMatchObject({ handOver: true, maxTicks: 600, keepPrayersOn: true });
     });
 });

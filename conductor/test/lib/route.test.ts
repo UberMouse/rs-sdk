@@ -2093,6 +2093,22 @@ describe('runRoute: the leg-boundary save hook', () => {
         expect(calls.indexOf('save mining')).toBeLessThan(calls.indexOf('run mining'));
     });
 
+    test('the hook may use its own object', async () => {
+        const saves = { taken: [] as string[] };
+        const { deps } = scripted(
+            BASE.skill('Attack', 10).build(),
+            { mining: { to: setLevel('Mining', 10) }, smithing: { to: setLevel('Smithing', 10) } },
+            {
+                ...saves,
+                saveBefore(this: typeof saves, leg: string) {
+                    this.taken.push(leg);
+                },
+            } as Partial<RouteDeps>,
+        );
+        await runRoute(defineRoute({ name: 'r', legs: LEGS }), deps);
+        expect(saves.taken).toEqual(['mining', 'smithing']);
+    });
+
     test('after one failed save the route stops saving: no later boundary pays the engine timeout', async () => {
         const route = defineRoute({ name: 'r', legs: LEGS });
         let calls = 0;

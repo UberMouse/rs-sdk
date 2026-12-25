@@ -37,7 +37,9 @@ export class RunGuards {
         const { def, ctx, wilderness } = run;
         const allowed = ctx.allowed ?? [];
         ctx.entersWilderness = wilderness === true;
-        const retaliatesOff = !!def.retaliatesOff?.(ctx.params);
+        // Built for the end of a run refused for its params too: they say nothing then.
+        const said = run.parsed.success;
+        const retaliatesOff = said && !!def.retaliatesOff?.(ctx.params);
         const shared: TaskGuard[] = GUARDS.filter(
             g =>
                 !allowed.includes(g.name) &&
@@ -48,7 +50,7 @@ export class RunGuards {
         const beforeLowHp = shared.findIndex(g => g.name !== deathGuard.name && g.name !== wildernessGuard.name);
         shared.splice(beforeLowHp, 0, ...run.playerGuards);
         this.shared = shared;
-        this.goesOnWithoutFood = !!def.keepGoingWithoutFood?.(ctx.params);
+        this.goesOnWithoutFood = said && !!def.keepGoingWithoutFood?.(ctx.params);
         this.all = this.wrapped([...shared, ...(def.guards ?? []), ...run.paramGuards]);
         this.critical = this.all.filter(g => g.critical);
     }
