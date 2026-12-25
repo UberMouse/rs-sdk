@@ -138,6 +138,8 @@ export class KeepAlive {
 
     private retaliateClicks = 0;
     private logoutPressed = false;
+    /** The last press that did not take the bot out. */
+    private pressLostAt = -Infinity;
 
     /** The protection clicks are not waited for: a wait is a tick with no eat. */
     private prayerSentAt = -Infinity;
@@ -568,7 +570,10 @@ export class KeepAlive {
 
     /** The server would take the logout now, and the bot may not stay here: a foe on its way need not get to hit it again. */
     private mayLogOut(s: BotWorldState): boolean {
-        return !!this.o.leave && quiet(s) && (!!this.exposed(s) || (inFight(s) && !onlyOwnFight(s)));
+        if (!this.o.leave || !quiet(s)) return false;
+        if (this.exposed(s)) return true;
+        // A press nothing came of, no refusal either: walking off may still end this one.
+        return inFight(s) && !onlyOwnFight(s) && lastBlow(s) >= this.pressLostAt;
     }
 
     /** A walk leg breaks off for the logout, an eat, a change of prayer or the last cast. */
@@ -663,9 +668,12 @@ export class KeepAlive {
             actions.push('logout');
             leave?.loggingOut?.();
         }
+        const pressed = ctx.state().tick;
         yield* send({ type: 'clickComponent', componentId: LOGOUT_COMPONENT, reason: 'log out' });
         yield* wait('logged out', s => !s.inGame, LOGOUT_WAIT_TICKS);
-        return !ctx.state().inGame || !!leave?.gone?.();
+        const out = !ctx.state().inGame || !!leave?.gone?.();
+        if (!out) this.pressLostAt = pressed;
+        return out;
     }
 
     /** Shuts what would swallow the moves. */
