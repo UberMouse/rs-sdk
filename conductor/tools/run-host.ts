@@ -46,7 +46,7 @@ import { runsDir } from '../lib/run-dirs';
 import { botOf, nobodyTold, noRoom, otherOn, type Playing, runArgs } from '../lib/run-host';
 import { pidAlive, readCmdline, TASK_LOG } from '../lib/run-logs';
 import { errMessage, fail, parseCli, totalXp } from '../lib/util';
-import { listed, START_RECORDS, startCheck, type StartRecord } from './lib/start-check';
+import { decided, START_RECORDS, startCheck, type StartRecord } from './lib/start-check';
 import { claimWakeTarget, inbox, keepWakeTarget, ownSession, setWakeTarget, wake, wakeTarget } from './lib/wake';
 
 const usage =
@@ -293,16 +293,10 @@ function checkedStart(args: readonly string[]): StartRecord | null {
     if (isLocalServer(env.server)) return null;
     try {
         const waivers = flags.waive && readFileSync(flags.waive, 'utf8');
-        const { open, record } = startCheck(REPO_ROOT, isScript(args) ? '--script' : '--route', args[1]!, {
-            waivers,
-            dir,
-        });
-        if (!open.length) return record;
-        console.error(listed(open));
-        fail(
-            'not started: these commits change files the run loads. Take each in, or waive it in a file for --waive',
-            2,
-        );
+        const kind = isScript(args) ? '--script' : '--route';
+        const decision = decided(startCheck(REPO_ROOT, kind, args[1]!, { waivers, dir }));
+        if (decision.refused !== null) fail(decision.refused, 2);
+        return decision.record;
     } catch (e) {
         fail(`not started, the start check fails: ${errMessage(e)}`, 2);
     }
