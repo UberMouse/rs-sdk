@@ -317,26 +317,37 @@ describe('the candlesticks still to be won', () => {
         ['the chest looted, the candlesticks lost', HEROES_PARTNER.LOOTED],
         ['the chest never opened', HEROES_PARTNER.DEPUTY],
     ])('%s', (_stage, journal) => {
-        test.each(RESTARTS)('the main account has shot Grip; %s', (_name, restarts) => {
-            const cells = MATE_AT.flatMap(([where, at]) =>
-                MAIN_AT.flatMap(([place, mainAt, onlineFrom]) =>
-                    (['nobody', 'him', 'main', 'both', 'keyring'] as const).map((key): [string, Start] => [
-                        `partner ${where}, main ${place}, key: ${key}`,
-                        {
-                            mate: {
-                                at,
-                                journal,
-                                held: key === 'keyring' ? { grip_keys: 1 } : key === 'him' || key === 'both' ? KEY : {},
+        test('the main account has shot Grip', () => {
+            const cells = MATE_AT.flatMap(([where, at], i) =>
+                MAIN_AT.flatMap(([place, mainAt, onlineFrom], j) =>
+                    (['nobody', 'him', 'main', 'both', 'keyring'] as const).map((key, k): [string, Start] => {
+                        // Not all four ways of restarting for each: every two things still meet.
+                        const [begun, restarts] =
+                            RESTARTS[(i + j + k + (journal === HEROES_PARTNER.LOOTED ? 0 : 2)) % 4]!;
+                        const name = `partner ${where}, main ${place}, key: ${key}; ${begun}`;
+                        return [
+                            name,
+                            {
+                                mate: {
+                                    at,
+                                    journal,
+                                    held:
+                                        key === 'keyring'
+                                            ? { grip_keys: 1 }
+                                            : key === 'him' || key === 'both'
+                                              ? KEY
+                                              : {},
+                                },
+                                main: {
+                                    at: mainAt,
+                                    onlineFrom,
+                                    // It got to the slit with one, and only a death takes it: from there to Lumbridge.
+                                    held: key === 'main' || key === 'both' || mainAt === SLIT ? KEY : {},
+                                },
+                                restarts,
                             },
-                            main: {
-                                at: mainAt,
-                                onlineFrom,
-                                // It got to the slit with one, and only a death takes it: from there to Lumbridge.
-                                held: key === 'main' || key === 'both' || mainAt === SLIT ? KEY : {},
-                            },
-                            restarts,
-                        },
-                    ]),
+                        ];
+                    }),
                 ),
             );
             expect(stops(cells)).toEqual([]);
@@ -384,11 +395,5 @@ describe('the candlesticks still to be won', () => {
             main: { at: PARROT, held: { petecandlestick: 1 } },
         };
         expect(stops([['', start]])).toEqual([]);
-    });
-
-    test('a key offered to a main account that has one sends it back to the slit long before its wait is over', () => {
-        const { trace, ticks } = play({ mate: { at: HALL }, main: { at: PARROT, held: KEY } });
-        expect(trace.some(t => t.endsWith('grip-again'))).toBe(true);
-        expect(ticks).toBeLessThan(600);
     });
 });

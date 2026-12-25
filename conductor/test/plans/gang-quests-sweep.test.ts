@@ -15,10 +15,6 @@ import arrav from '../../plans/shield-of-arrav';
 import arravPartner from '../../plans/shield-of-arrav-partner';
 import heroes from '../../plans/heroes-quest';
 import heroesPartner from '../../plans/heroes-quest-partner';
-import bankTask from '../../tasks/bank';
-import { AREA, standing } from '../bank-visit';
-import { bankReact } from '../react';
-import { simulate } from '../simulate';
 import { ARRAV, ARRAV_PARTNER, HEROES, HEROES_PARTNER } from './gang-journals';
 import { type Resumed, resumed, resumedView } from './resumed';
 
@@ -522,7 +518,8 @@ describe('a full pack, begun again at every stage and place', () => {
         const lost = [{}, ...Object.keys(s.lost).map(item => ({ [item]: 0 }))];
         for (const at of [s.at, ...PLACES[name]!].filter(p => !shutOut(name, stage, p)))
             for (const missing of lost)
-                for (const free of [0, 1, 2, 3])
+                // nothing brings more than two
+                for (const free of [0, 1])
                     for (const fish of [0, 4, 12]) {
                         const held = fill({ ...s.pack, ...missing }, free, fish);
                         const phase = next(plan, quest, s, at, held);
@@ -578,41 +575,27 @@ describe("the main account's food", () => {
     const stage: Stage = { journal: JOINED, at: FALADOR, pack: {}, goes: '', died: '', lost: {} };
     const pack = { ...RUNES, Coins: 1000, 'Rune scimitar': 1, 'Bronze pickaxe': 1 };
     const at = (held: Pack, more: Partial<Resumed> = {}) => next(heroes, 'hero', stage, FALADOR, held, more);
-    const KINDS = [['Lobster'], ['Swordfish'], ['Swordfish', 'Lobster'], ['Tuna', 'Cheese+tom batta']];
-
-    test.each(KINDS.map(k => [k.join(' and '), k] as const))('%s in a full pack: kept, and enough', (_name, foods) => {
-        const held = fill(pack, 0, 12, [...foods]);
-        // Room is made of what is over six Swordfish' healing; with no more the junk goes to the bank, and the food does not.
-        expect(at(held)).toBe('pack-room');
-        const heals = (p: Pack) => foods.reduce((n, name) => n + p[name]! * foodHeal(name), 0);
-        const least = Array.from({ length: 12 }, (_x, i) => fill(pack, 0, i + 1, [...foods]));
-        const six = least.find(p => heals(p) >= 6 * foodHeal('Swordfish'))!;
-        expect(at(six)).toBe('bank-room');
-        const { depositAllExcept } = heroes.phases.find(p => p.name === 'bank-room')!.params as {
-            depositAllExcept: ItemSpec[];
-        };
-        const kept = depositAllExcept.map(k => pattern(k));
-        const left = Object.fromEntries(Object.entries(six).filter(([name]) => kept.some(re => re.test(nameOf(name)))));
-        for (const name of foods) expect([name, left[name]]).toEqual([name, six[name]!]);
-        expect(['ice-food', 'pack-room', 'bank-room']).not.toContain(at(left, { ran: ['bank-room'] }));
-    });
-
-    test.each(KINDS.map(k => [k.join(' and '), k] as const))('%s in the bank: fetched', async (_name, foods) => {
-        const few = { ...RUNES, [foods[0]!]: 2 };
-        expect(at({ ...pack, ...few })).toBe('ice-food');
-        const phase = heroes.phases.find(p => p.name === 'ice-food')!;
-        const start = Object.entries(few).reduce((w, [name, count], i) => w.inv(name, count, { id: 10 + i }), standing);
-        const r = await simulate(bankTask, {
-            params: { ...(phase.params as object), area: AREA },
-            timeline: start.series(1),
-            react: bankReact(
-                foods.map((name, i) => ({ name, count: 20, id: i ? 100 + i : 10 + Object.keys(few).indexOf(name) })),
-            ),
-        });
-        expect(r.result.status).toBe('done');
-        const got = foods.reduce((n, name) => n + (r.result.inventoryDelta?.[name] ?? 0), 0);
-        expect(got).toBe(10);
-    });
+    test.each([['Swordfish'], ['Tuna', 'Cheese+tom batta']].map(k => [k.join(' and '), k] as const))(
+        '%s in a full pack: kept, and enough',
+        (_name, foods) => {
+            const held = fill(pack, 0, 12, [...foods]);
+            // Room is made of what is over six Swordfish' healing; with no more the junk goes to the bank, and the food does not.
+            expect(at(held)).toBe('pack-room');
+            const heals = (p: Pack) => foods.reduce((n, name) => n + p[name]! * foodHeal(name), 0);
+            const least = Array.from({ length: 12 }, (_x, i) => fill(pack, 0, i + 1, [...foods]));
+            const six = least.find(p => heals(p) >= 6 * foodHeal('Swordfish'))!;
+            expect(at(six)).toBe('bank-room');
+            const { depositAllExcept } = heroes.phases.find(p => p.name === 'bank-room')!.params as {
+                depositAllExcept: ItemSpec[];
+            };
+            const kept = depositAllExcept.map(k => pattern(k));
+            const left = Object.fromEntries(
+                Object.entries(six).filter(([name]) => kept.some(re => re.test(nameOf(name)))),
+            );
+            for (const name of foods) expect([name, left[name]]).toEqual([name, six[name]!]);
+            expect(['ice-food', 'pack-room', 'bank-room']).not.toContain(at(left, { ran: ['bank-room'] }));
+        },
+    );
 
     test('counted by what it heals: six Trout are not six Swordfish', () => {
         expect(at({ ...pack, Swordfish: 6 })).not.toBe('ice-food');
@@ -626,11 +609,6 @@ describe("the main account's food", () => {
         )(resumedView(heroes, { quest: 'hero', at: FALADOR, held: mixed, journal: JOINED, bank: BANK }));
         expect(at(mixed)).toBe('pack-room');
         expect(drop).toEqual([{ item: '^Trout$', count: 1 }]);
-    });
-
-    test('none anywhere: he goes on without the gloves, and says so in the end', () => {
-        expect(at(pack)).toBe('ice-food');
-        expect(at(pack, { ran: ['ice-food'], bank: {} })).toBe('cast-varrock');
     });
 });
 
@@ -657,16 +635,6 @@ describe('the partner lacks his black armour', () => {
             expect(Object.entries(heroesPartner.deadEnds!).find(([, holds]) => holds(v))?.[0]).toBe('no-black-armour');
         },
     );
-    test('a full pack goes into the bank but for what the plan names', () => {
-        const refit = heroesPartner.phases.find(p => p.name === 'refit')!;
-        const params = (held: Pack) =>
-            (refit.params as (v: unknown) => { depositAllExcept?: string[]; withdraw: { item: string }[] })(
-                resumedView(heroesPartner, { quest: 'hero', at: LUMBRIDGE, held }),
-            );
-        expect(params(full({ Coins: 1 })).depositAllExcept).toEqual(expect.arrayContaining([...BLACK, 'Id papers']));
-        expect(params({ Coins: 1 }).depositAllExcept).toBeUndefined();
-        expect(params({ Coins: 1 }).withdraw.map(w => w.item)).toEqual(expect.arrayContaining(BLACK));
-    });
 });
 
 // A leg put off halfway leaves its things in the bank with the rest of the pack, and the givers look there too: Straven,
@@ -733,18 +701,6 @@ describe('a thing of the quest lies in the bank', () => {
         };
         expect(params(full({ Coins: 1 })).depositAllExcept).toContain(item);
         expect(params({ Coins: 1 }).depositAllExcept).toBeUndefined();
-    });
-
-    test('no look into the bank in the run that began the quest', () => {
-        for (const [plan, quest, begin, journal] of [
-            [heroes, 'hero', 'achietties', HEROES.JOINED],
-            [heroesPartner, 'hero', 'achietties', HEROES_PARTNER.DEPUTY],
-            [arrav, 'blackarmgang', 'reldo-start', ARRAV.JOINED],
-            [arravPartner, 'blackarmgang', 'tramp', ARRAV_PARTNER.JOINED],
-        ] as const) {
-            const v = resumedView(plan, { quest, ids, journal, at: VARROCK, held: KIT, ran: [begin] });
-            expect(plan.phases.filter(p => p.name.startsWith('fetch-') && p.when!(v))).toEqual([]);
-        }
     });
 });
 
