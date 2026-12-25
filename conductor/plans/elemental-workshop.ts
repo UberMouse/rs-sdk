@@ -18,7 +18,7 @@
 import { fishPattern, PLAIN_FOOD, PLAIN_FOODS } from '@conductor/lib/food';
 import { PICKAXE } from '@conductor/lib/intents';
 import type { PlanView } from '@conductor/lib/plan';
-import { free, lies, seesNpc } from '@conductor/plans/lib/quest-facts';
+import { lies, seesNpc } from '@conductor/plans/lib/quest-facts';
 import {
     all,
     any,
@@ -27,6 +27,7 @@ import {
     did,
     eat,
     fight,
+    fightOff,
     finished,
     held,
     type If,
@@ -40,8 +41,10 @@ import {
     posZ,
     questSteps,
     ran,
+    raw,
     search,
     stage,
+    staged,
     stairs,
     tally,
     task,
@@ -49,6 +52,7 @@ import {
     use,
     wieldBest,
 } from '@conductor/plans/lib/quest-steps';
+import { F, roomToUndress } from '@conductor/plans/lib/phases';
 import { idCount } from '@conductor/plans/lib/view';
 import { against, BLADE } from '@conductor/plans/lib/weapon';
 import itemsTask from '@conductor/tasks/items';
@@ -110,6 +114,8 @@ const food = inv(PLAIN_FOOD);
 const WEAPON = against('elemental_earth');
 const WEAPON_SLOT = 3;
 const wielding: Cond = v => v.state.equipment.some(i => i.slot === WEAPON_SLOT);
+/** The key's slot, the worn blade's and the book's, as far as they are still to come. */
+const cutSlots = (v: PlanView) => 1 + Number(v.inv(BLADE) === 0) + Number(v.inv('Battered book') === 0);
 const FURNACE = [2724, 9876, 2] as const;
 
 // A puzzle loc on its tile (x, z), worked from within 2 of it; it has no option for 3 ticks after another player's pull.
@@ -151,8 +157,9 @@ export default questSteps(ID, {
             stage(
                 inWorkshop,
                 // Workshop elementals are aggressive: whatever attacks is fought first.
-                fight('defend', 'elemental', [2715, 9895, 30], [inCombat, v => v.hp.current > 0, food.some], {
+                fightOff('defend', 'Earth elemental', [2715, 9895, 30], [inCombat, v => v.hp.current > 0, food.some], {
                     p: {
+                        alsoTargets: ['Water elemental', 'Fire elemental', 'Air elemental'],
                         food: FOOD,
                         maxLevelGap: 25,
                         skill: 'Strength',
@@ -303,20 +310,24 @@ export default questSteps(ID, {
                 }),
                 stage(
                     '!Battered key',
+                    // the weapon comes off into the pack, and the book and the cut's key come into it: short of the slots (the
+                    // teleport runes held), it eats fish first
+                    eat('cut-room', EATEN, [v => v.free < cutSlots(v), food.some]),
+                    raw(c =>
+                        roomToUndress(
+                            'cut-bank',
+                            () => ({
+                                keep: [PICKAXE, 'Hammer', 'Needle', 'Thread', 'Coal', 'Leather', 'Battered book'],
+                            }),
+                            staged(c, not(food.some), not(held(BLADE))),
+                            F(2),
+                            cutSlots,
+                        ),
+                    ),
                     // The blade must be in the pack: a wielded one cannot be used on the book.
                     mix('cut', BLADE, 'Battered book', 'Battered key', ['Battered book', held(BLADE), begun(ID)], {
                         retry: 3,
                     }),
-                    // the weapon comes off into the pack and the cut adds the key: short of two slots (the teleport runes
-                    // held), it eats fish first
-                    eat('cut-room', EATEN, [
-                        free.lt(2),
-                        food.some,
-                        'Battered book',
-                        not(held(BLADE)),
-                        wielding,
-                        begun(ID),
-                    ]),
                     task(
                         'unwield',
                         itemsTask,
