@@ -55,7 +55,7 @@ export const nothingFighting = (ctx: Ctx) => !fighting(ctx.state()) && attackers
 
 /** What keeps the bot up against a strong target: food to eat, or the caller's word that the flicked prayer takes every hit. */
 export const sustained = (s: BotWorldState, p: CombatParams) =>
-    foodInInventory(s, p) || (p.foodless && FLICK_PRAYERS.some(n => n === p.flick));
+    p.lastStand || foodInInventory(s, p) || (p.foodless && FLICK_PRAYERS.some(n => n === p.flick));
 
 /** Highest NPC combat level to fight; with neither food nor `foodless` the engine can only wait out low HP, so it is capped. */
 export function levelLimit(s: BotWorldState, p: CombatParams) {

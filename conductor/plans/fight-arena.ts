@@ -6,7 +6,7 @@
 // The quest tab shows none/started/done only, so the stage rides on items (armour, brew, keys), position, the dialog
 // history and, after a restart, the quest journal. Start: lib:fight-arena-start.
 import type { PlanView } from '@conductor/lib/plan';
-import { prayerPoints, seesLoc, seesNpc } from '@conductor/plans/lib/quest-facts';
+import { prayerPoints, praying, seesLoc, seesNpc } from '@conductor/plans/lib/quest-facts';
 import { coinsFromMen, prayOff, prayOn } from '@conductor/plans/lib/quest-moves';
 import {
     all,
@@ -35,6 +35,7 @@ import {
     search,
     stage,
     started,
+    type Step,
     talk,
     task,
     use,
@@ -42,6 +43,7 @@ import {
     written,
 } from '@conductor/plans/lib/quest-steps';
 import interact from '@conductor/tasks/interact';
+import prayer from '@conductor/tasks/prayer';
 import wait from '@conductor/tasks/wait';
 import { fightsBot } from '@conductor/plans/lib/view';
 import { exact } from '@conductor/lib/intents';
@@ -59,16 +61,31 @@ const chestOffersSearch = seesLoc('Chest', { at: [2613, 3189], offers: 'Search' 
 const worn = (v: PlanView, name: string) => v.state.equipment.some(i => i.name === name);
 
 const armourWorn: Cond = v => worn(v, 'Khazard armour') && worn(v, 'Khazard helmet');
-const lowPrayer = prayerPoints.lt(20);
+/**
+ * Prayer points without which no door to the beasts is opened (NorthRead4's 37 recorded runs, 2026-12-26): from the ogre to the
+ * end a quiet run takes 13, at most 15, and a line cut for 15 s in the Bouncer's fight 16 more.
+ */
+const DOOR_POINTS = 30;
+/** The same out on the road: from the keys to the cell's door and the ring the prayer is on for some 50 ticks, a point in 5. */
+const ON_THE_WAY = 10;
+/** Fewer than `points`; where the level is no higher a full bar is enough, less what the way in takes. */
+const fewer =
+    (points: number): Cond =>
+    v =>
+        v.state.prayers.prayerPoints < Math.min(points, v.level('Prayer') - ON_THE_WAY);
 const brew = inv('Khali brew');
 const keys = inv('Khazard cell keys');
 // The arena floor (quest_arena.constant arena_lower/upper_coord), and the cells under the guard house.
 const inArena = inBox(2581, 2607, 3152, 3171);
 const inJail = inBox(2584, 2606, 3138, 3145);
 
+/** The cell alone: `inJail` has the corridor before it too, which begins at the west door. */
+const inCell = inBox(2586, 2601, 3142, 3145);
+/** The corridors and rooms between the west door and the ring. */
+const inside = all(not(inArena), any(inBox(2585, 2619, 3139, 3151), inBox(2607, 2619, 3152, 3171)));
+
 // The cell block's west door (2585,3141) is a scripted one: the walk cannot open it, an Open does (guard 1 outside lets
 // a Khazard-armoured player in) and the script walks the player through. Inside is east of it, south of the arena.
-const inBlock = inBox(2585, Infinity, 3141, 3150);
 const says = (re: RegExp) => written(ID, re);
 const sawDrunk = any(seen(/decent drink/i), says(/really likes Khali Brew/));
 const ogreDown = any(seen(/saved my life|well done, well done/i), says(/I had to fight a large Ogre/));
@@ -91,7 +108,7 @@ const sentBack = seen(/go back and help/i);
  * Bouncer's death scene anywhere before it.
  */
 const freed = any(
-    says(/but I ran away/),
+    says(/but I ran away|released the Servils, but/),
     seen(/interest is in me now/i),
     all(seen(/pleasure of killing you/i), not(sentBack)),
 );
@@ -114,21 +131,55 @@ const bouncerOut = out('Bouncer', 'bouncer');
 const beastNear = any(near('Khazard Ogre', RING_EAST), near('Khazard Scorpion', RING_EAST), near('Bouncer', RING_EAST));
 
 /** An interact that goes on under attack. */
-const RUN = { escape: true, handOver: true } as const;
+const RUN = { escape: true, handOver: true, wayOutNext: true } as const;
 
 // ---- after a death: Lumbridge, with the quest's stage and hardly an item ----
 const stoleKeys = says(/able to steal his keys/);
 /** Jeremy was let out: his cell is empty, and the arena's inner door lets a player in Khazard armour through. */
 const wentIn = all(says(/We went to the arena to save him/), not(lockedUp));
-const outside = all(not(inArena), not(inJail));
+const outside = all(
+    not(inArena),
+    not(inCell),
+    // on the way to the cell or out of it, with the guard
+    not(all(jailed, not(lockedUp))),
+);
 /** The guard at the west door takes a player the General has locked up straight to the arena, whatever they wear. */
 const backToRing = all(begun(ID), lockedUp, not(freed), outside);
 const atWestDoor = inBox(2578, 2584, 3137, 3145);
-const throughBlock = all(wentIn, outside, armourWorn, inBlock);
+const throughBlock = all(wentIn, outside, armourWorn, inside);
+/** Short of Prayer with a beast still ahead: the altar comes before any door. */
+const unblessed = all(
+    begun(ID),
+    not(finished(ID)),
+    outside,
+    not(freed),
+    any(all(inside, fewer(DOOR_POINTS)), all(not(inside), fewer(DOOR_POINTS + ON_THE_WAY))),
+);
+/** The Bouncer dead and the General not heard to the end, by the journal: Lady Servil would only send the bot back. */
+const owed = all(says(/a giant Scorpion and a monstrous dog/), not(freed));
+/**
+ * A door behind which the bot stands in the ring. The run ends there and then: its walk to the spot before the door would go on
+ * from inside, to the inner door, which lets nobody out before the Bouncer is dead and lets out the next beast at every try.
+ */
+const intoRing = (name: string, spot: readonly [number, number], on: readonly [number, number], when: If): Step =>
+    task(
+        name,
+        interact,
+        {
+            target: 'loc',
+            name: '^Door$',
+            option: '^Open$',
+            at: { x: spot[0], z: spot[1], tolerance: 1 },
+            tile: { x: on[0], z: on[1] },
+            ...RUN,
+        },
+        when,
+        { until: inArena, retry: 3 },
+    );
 const farEast = all(begun(ID), not(finished(ID)), posX.ge(2816), posZ.lt(6400));
 /** The Khali brew's 5 coins, when it is still to buy. */
 const needsBrew = all(not(stoleKeys), keys.none, brew.none);
-const beast = (name: string, target: string, when: If) =>
+const beastFight = (name: string, target: string, when: If, prayers: object) =>
     fight(name, target, [2595, 3161, 20], when, {
         p: {
             skill: 'Strength',
@@ -137,17 +188,27 @@ const beast = (name: string, target: string, when: If) =>
             eatBelow: 0.5,
             // Bare hands take 430 ticks over the Bouncer
             fightTicks: 600,
-            // no food is owned, and the prayer takes every hit
-            foodless: true,
-            prayers: [PROTECT, 'Ultimate Strength'],
-            flick: PROTECT,
-            // General Khazard strikes for 13 in the ticks after a beast falls, before the dialog takes over
-            keepPrayersOn: true,
+            // no food is owned: the prayer takes every hit, and without it there is no way out either
+            lastStand: true,
+            ...prayers,
             maxLevelGap: 100,
             stopOnDialog: true,
         },
         skip: 8,
     });
+
+/** Behind the flicked prayer; its points gone, without: no door lets the bot out before the Bouncer is dead. */
+const beast = (name: string, target: string, when: Cond) => [
+    beastFight(name, target, [when, prayerPoints.some], {
+        prayers: [PROTECT, STRENGTH],
+        flick: PROTECT,
+        // General Khazard strikes for 13 in the ticks after a beast falls, before the dialog takes over
+        keepPrayersOn: true,
+    }),
+    beastFight(`${name}-bare`, target, [when, prayerPoints.none], {}),
+];
+const ALTAR = [2606, 3208] as const;
+const hurt: Cond = v => v.hp.current < v.hp.max;
 
 const servil = who('Lady Servil', [2566, 3199, 3]);
 /** The drunk guard is arena_guard2 (254); an arena_guard4 of the same name wanders into his range. */
@@ -175,14 +236,22 @@ export default questSteps(ID, {
     steps: [
         cont('dismiss', v => v.state.dialog?.isOpen === true, { skip: true, handOver: true }),
         // On before the cell door: the cutscene behind it takes no clicks, and what it frees may strike first
-        prayOn('protect-on', PROTECT, [not(inJail), any(inArena, all(keys.some, not(bouncerDown)))], { skip: 4 }),
+        task(
+            'protect-on',
+            prayer,
+            { on: [PROTECT], handOver: true, escape: true },
+            [
+                not(praying(PROTECT)),
+                prayerPoints.some,
+                // not on the way out of the cell, where no click is taken; after a death from the west door on
+                any(inArena, all(keys.some, not(bouncerDown), inside, any(not(inJail), all(stoleKeys, not(lockedUp))))),
+            ],
+            { skip: 4 },
+        ),
         // After the prayer: the arena is no place to read in without it
         readJournal(ID, 'start'),
         // --- the end ---
-        prayOff('protect-off', [PROTECT, STRENGTH], [bouncerDown, not(inArena)], { skip: 2 }),
-        // refused by Lady Servil: in again by the cell block's door, which takes the player straight to the arena
-        open('back-in', 'Door', [2584, 3141], [just('finish'), sentBack, not(inArena)], { retry: 3, on: [2585, 3141] }),
-        talk('finish', servil, [started(ID), bouncerDown, not(inArena)]),
+        prayOff('protect-off', [PROTECT, STRENGTH], [bouncerDown, not(inArena), not(farEast)], { skip: 2 }),
         // --- the way back after a death ---
         stage(
             farEast,
@@ -196,19 +265,29 @@ export default questSteps(ID, {
             prayOn('again-road-on', PROTECT, undefined, { skip: 3 }),
             go('again-road', { x: 2809, z: 3441, level: 0 }, undefined, { p: { flee: true, flick: PROTECT } }),
         ),
-        prayOn('again-ring-on', PROTECT, any(all(backToRing, atWestDoor), throughBlock), { skip: 3 }),
-        stage(
-            backToRing,
-            go('again-door', { x: 2582, z: 3141, level: 0 }, not(atWestDoor), { tol: 1 }),
-            open('again-in', 'Door', [2584, 3141], undefined, { retry: 3, on: [2585, 3141] }),
-        ),
-        open('again-ring', 'Door', [2607, 3151], throughBlock, { retry: 3, on: [2606, 3152] }),
+        // nothing hits from here to the door, and unflicked the prayer takes a point in 5 ticks
         prayOff(
             'again-road-off',
             [PROTECT],
-            [begun(ID), outside, keys.none, not(throughBlock), not(all(backToRing, atWestDoor))],
+            [begun(ID), outside, not(all(keys.some, inside)), not(throughBlock), not(all(backToRing, atWestDoor))],
             { skip: 3 },
         ),
+        op('again-altar', 'Altar', '^Pray', ALTAR, [unblessed, any(not(bouncerDown), sentBack, owed)], { retry: 3 }),
+        // refused by Lady Servil: in again by the cell block's door, which takes the player straight to the arena
+        intoRing(
+            'back-in',
+            [2584, 3141],
+            [2585, 3141],
+            [any(just('finish'), just('again-altar')), sentBack, not(inArena)],
+        ),
+        talk('finish', servil, [started(ID), bouncerDown, not(owed), not(inArena)]),
+        prayOn('again-ring-on', PROTECT, any(all(backToRing, atWestDoor), throughBlock), { skip: 3 }),
+        stage(
+            backToRing,
+            go('again-door', { x: 2582, z: 3141, level: 0 }, not(atWestDoor), { tol: 1, until: any(inArena, inCell) }),
+            intoRing('again-in', [2584, 3141], [2585, 3141], atWestDoor),
+        ),
+        intoRing('again-ring', [2607, 3151], [2606, 3152], throughBlock),
         // The General turns on the player once the Bouncer is dead, and comes back when killed: the quest is at its last
         // stage by then, so out by the arena door, which opens under attack.
         task(
@@ -223,20 +302,31 @@ export default questSteps(ID, {
                 escape: true,
                 flick: PROTECT,
                 handOver: true,
+                wayOutNext: true,
             },
             [inArena, any(all(bouncerDown, not(generalDue)), all(midFight, near('General Khazard'), not(beastNear)))],
             { retry: 3 },
         ),
-        beast('bouncer', 'Bouncer', [inArena, any(scorpionDown, midFight), not(bouncerDown), bouncerOut]),
-        beast('scorpion', 'Khazard Scorpion', [inArena, any(jailed, midFight), not(scorpionDown), scorpionOut]),
+        ...beast('bouncer', 'Bouncer', all(inArena, any(scorpionDown, midFight), not(bouncerDown), bouncerOut)),
+        ...beast('scorpion', 'Khazard Scorpion', all(inArena, any(jailed, midFight), not(scorpionDown), scorpionOut)),
         stage(
             [jailed, not(scorpionDown)],
             // The guard has one more line after the walk in: a talk to Hengrad before it is cut off by it
             task('cell-in', wait, { ticks: 20 }, [inJail, not(guardSpoke)], { until: dialogOpen, retry: 3 }),
+            // no altar can be reached any more, and the scorpion comes with Hengrad's last word: at least with full Hitpoints
+            task('cell-rest', wait, { ticks: 1500 }, [inCell, prayerPoints.none, hurt], { until: not(hurt), skip: 2 }),
             prayOff('cell-prayers', [PROTECT, STRENGTH], inJail, { skip: 2 }),
             talk('hengrad', who('Hengrad', [2598, 3142, 2]), [inJail, not(just('hengrad'))], { until: not(inJail) }),
             // Hengrad's talk ends before the guard has walked the player to the arena (a forced move of about 10 ticks)
             task('cell-settle', wait, { ticks: 40 }, [not(inArena), just('hengrad')], { until: inArena, skip: 4 }),
+        ),
+        // the same in the ring, while the beast is in its cage
+        task(
+            'ring-rest',
+            wait,
+            { ticks: 1500, inFight: true },
+            [inArena, prayerPoints.none, hurt, not(inCombat), not(bouncerDown), not(beastNear)],
+            { until: any(not(hurt), beastNear, inCombat), skip: 2 },
         ),
         // The cutscene that frees the next beast runs when Jeremy (in the arena) is talked to, in every stage up to the Bouncer
         // an interact, not a talk: the General may be on the bot by then
@@ -253,7 +343,7 @@ export default questSteps(ID, {
                 generalDue,
             ),
         ]),
-        beast('ogre', 'Khazard Ogre', [inArena, ogreOut, not(ogreDown)]),
+        ...beast('ogre', 'Khazard Ogre', all(inArena, ogreOut, not(ogreDown))),
         // a beast on its way out of its cage, or the General's pages on their way
         task('release-wait', wait, { ticks: 10, inFight: true }, [inArena, any(not(bouncerDown), generalDue)]),
         // --- Jeremy ---
@@ -262,7 +352,7 @@ export default questSteps(ID, {
             /Khazard cell keys/,
             'Prison Door',
             [2615, 3167, 2],
-            [keys.some, not(inArena), not(inJail), not(ogreDown)],
+            [keys.some, not(ogreDown), inside, not(wentIn)],
             {
                 retry: 3,
                 on: [2617, 3167],
@@ -271,13 +361,21 @@ export default questSteps(ID, {
             },
         ),
         // --- the keys ---
+        // a death left them: in again like a guard, the armour first
+        open(
+            'keys-door',
+            'Door',
+            [2584, 3141],
+            [started(ID), keys.some, stoleKeys, not(lockedUp), armourWorn, not(inside), outside],
+            { retry: 3, on: [2585, 3141] },
+        ),
         stage(
             [started(ID), keys.none],
             open(
                 'block-door',
                 'Door',
                 [2584, 3141],
-                [armourWorn, not(inBlock), not(inArena), any(brew.some, not(sawDrunk), stoleKeys)],
+                [armourWorn, not(inside), not(inArena), any(brew.some, not(sawDrunk), stoleKeys)],
                 {
                     retry: 3,
                     on: [2585, 3141],
@@ -317,8 +415,8 @@ export default questSteps(ID, {
                 on: CHEST,
             }),
         ),
-        // The fights need a few points for the flick: the altar on the way (2606,3208)
-        op('altar', 'Altar', '^Pray', [2606, 3208], [not(begun(ID)), lowPrayer], { skip: 2 }),
+        // The fights need their points for the flick: the altar on the way
+        op('altar', 'Altar', '^Pray', ALTAR, [not(begun(ID)), fewer(DOOR_POINTS + ON_THE_WAY)], { skip: 2 }),
         talk('start', servil, not(begun(ID)), { ch: ['Can I help you'] }),
     ],
 });

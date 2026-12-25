@@ -522,6 +522,13 @@ export const Params = z
             .describe(
                 'Fight above the no-food level cap with no food held, behind `flick`: only for targets whose every attack that prayer blocks.',
             ),
+        lastStand: z
+            .boolean()
+            .default(false)
+            .describe(
+                'Nothing but the end of the fight lets the bot out of it (a ring whose doors are shut): with no food held it is fought ' +
+                    'whatever the level, and on at any Hitpoints, with no walk out of it after a failed run.',
+            ),
         fightTicks: z
             .number()
             .int()

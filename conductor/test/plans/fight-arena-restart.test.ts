@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import { planView } from '../../lib/plan/view';
 import fightArena from '../../plans/fight-arena';
 import { world } from '../world';
-import { resumed } from './resumed';
+import { type Resumed, resumed as resumedPlan, resumedView } from './resumed';
 
 const DRUNK = 'One of the guards told me that he really likes Khali Brew.';
 const KEYS = "After plying one of the guards with some Khali Brew I was able to steal his keys. Now I've got the keys";
@@ -24,6 +24,8 @@ const PACK = { 'Khazard cell keys': 1, Swordfish: 10 };
 /** Protect from Melee, which the plan puts on before anything else in there. */
 const PROTECT = 14;
 const worn = ['Khazard armour', 'Khazard helmet'];
+const LEVEL = 47;
+const resumed = (plan: typeof fightArena, r: Resumed) => resumedPlan(plan, { points: LEVEL, prayerLevel: LEVEL, ...r });
 
 describe('fight-arena begun again', () => {
     test.each([
@@ -79,11 +81,16 @@ describe('fight-arena begun again', () => {
             world()
                 .player({ at: ARENA, inCombat, ...(inCombat ? { lastDamageTick: world().build().tick } : {}) })
                 .quests({ arena: 'started' })
+                .skill('Prayer', LEVEL)
                 .inv('Khazard cell keys', 1, { id: 76 })
                 .equipment(...worn.map((name, i) => ({ name, id: 100 + i }))),
         );
         const state = w.build();
-        state.prayers = { ...state.prayers, activePrayers: Array.from({ length: 18 }, (_, i) => i === PROTECT) };
+        state.prayers = {
+            activePrayers: Array.from({ length: 18 }, (_, i) => i === PROTECT),
+            prayerPoints: LEVEL,
+            prayerLevel: LEVEL,
+        };
         const view = planView(state, {
             def: fightArena,
             summaries: new Map(fightArena.phases.map(p => [p.name, { runs: 0 }])),
@@ -117,10 +124,15 @@ describe('fight-arena begun again', () => {
         const state = world()
             .player({ at })
             .quests({ arena: 'started' })
+            .skill('Prayer', LEVEL)
             .inv('Khazard cell keys', 1, { id: 76 })
             .equipment(...worn.map((name, i) => ({ name, id: 100 + i })))
             .build();
-        state.prayers = { ...state.prayers, activePrayers: Array.from({ length: 18 }, (_, i) => i === PROTECT) };
+        state.prayers = {
+            activePrayers: Array.from({ length: 18 }, (_, i) => i === PROTECT),
+            prayerPoints: LEVEL,
+            prayerLevel: LEVEL,
+        };
         // protect-off has run by the time Lady Servil is spoken to
         if (last === 'finish') state.prayers.activePrayers[PROTECT] = false;
         state.recentDialogs = pages.map(text => ({ text: [text], tick: 1, interfaceId: 0 }));
@@ -159,6 +171,8 @@ const back = (
     dressed: string[] = [],
 ) => resumed(fightArena, { quest: 'arena', at, held, worn: dressed, journal });
 
+const at = (r: Partial<Resumed> & Pick<Resumed, 'at'>) => resumed(fightArena, { quest: 'arena', ...r });
+
 describe('fight-arena after a death', () => {
     const LUMBRIDGE = { x: 3222, z: 3218 };
     const ROAD = { x: 2700, z: 3300 };
@@ -193,5 +207,82 @@ describe('fight-arena after a death', () => {
         expect(resumed(fightArena, { quest: 'arena', at: BLOCK, journal: wentIn, worn, prayer: PROTECT })).toBe(
             'again-ring',
         );
+    });
+
+    // NorthRead4, 2026-12-25: three comebacks with 8 or 9 points of 47 at the west door, and dead behind it
+    test('the prayer of the road goes off at its end, and short of points the altar comes before any door', () => {
+        expect(at({ at: { x: 2809, z: 3439 }, journal: SCORPION, prayer: PROTECT })).toBe('again-road-off');
+        for (const journal of [CELLS, SCORPION, BOUNCER, KEYS, wentIn])
+            expect(at({ at: WEST_DOOR, journal, worn, points: 8, last: 'again-door' })).toBe('again-altar');
+        expect(at({ at: WEST_DOOR, journal: SCORPION, points: 36 })).toBe('again-altar');
+        expect(at({ at: WEST_DOOR, journal: SCORPION, points: 37 })).toBe('again-ring-on');
+        // no more than a full bar is asked for
+        expect(at({ at: WEST_DOOR, journal: SCORPION, points: 43, prayerLevel: 43 })).toBe('again-ring-on');
+        // with the Servils free no beast is ahead
+        expect(at({ at: OUTSIDE, journal: FREED, points: 8 })).toBe('finish');
+        // to the cell and out of it with the guard: no way to an altar
+        expect(at({ at: { x: 2606, z: 3146 }, journal: undefined, points: 8, last: 'cell-settle' })).not.toBe(
+            'again-altar',
+        );
+    });
+
+    test('a door into the ring is left alone from there: its run ends with the bot in the ring', () => {
+        for (const name of ['again-in', 'again-ring', 'back-in']) {
+            const { until, when } = fightArena.phases.find(p => p.name === name)!;
+            const seen = (spot: { x: number; z: number }) =>
+                resumedView(fightArena, {
+                    quest: 'arena',
+                    at: spot,
+                    journal: SCORPION,
+                    worn,
+                    points: 8,
+                    last: 'finish',
+                });
+            expect(until!(seen(ARENA))).toBeTrue();
+            expect(until!(seen({ x: 2607, z: 3152 }))).toBeTrue();
+            expect(until!(seen(WEST_DOOR))).toBeFalse();
+            expect(when!(seen(ARENA))).toBeFalse();
+        }
+        expect(at({ at: ARENA, journal: SCORPION, npcs: ['Bouncer'], prayer: PROTECT })).toBe('bouncer');
+    });
+
+    test('in the ring with no points left the beast is fought bare, at any Hitpoints; past the Bouncer the door', () => {
+        const ring = { at: ARENA, inCombat: true, points: 0, prayerLevel: LEVEL, hp: 20 };
+        for (const [beast, phase] of [
+            ['Khazard Ogre', 'ogre-bare'],
+            ['Khazard Scorpion', 'scorpion-bare'],
+            ['Bouncer', 'bouncer-bare'],
+            ['General Khazard', 'arena-exit'],
+        ] as const)
+            expect(at({ ...ring, npcs: [beast] })).toBe(phase);
+        for (const { name, task, params } of fightArena.phases.filter(p => p.task.name === 'combat')) {
+            const p = task.params.parse(params);
+            expect([name, task.keepGoingWithoutFood!(p), task.failsToPlan!(p)]).toEqual([name, true, true]);
+        }
+    });
+
+    test('with no points and no beast out, in the ring and in the cell, the Hitpoints are waited for', () => {
+        const bare = { points: 0, prayerLevel: LEVEL, journal: CELLS };
+        expect(at({ ...bare, at: ARENA, hp: 20 })).toBe('ring-rest');
+        expect(at({ ...bare, at: ARENA, hp: 76 })).toBe('nudge');
+        expect(at({ ...bare, at: CELL, hp: 20 })).toBe('cell-rest');
+        expect(at({ ...bare, at: CELL, hp: 76 })).toBe('hengrad');
+    });
+
+    test('the keys kept through a death: the armour, the west door, then on as the journal says', () => {
+        const held = { 'Khazard cell keys': 1 };
+        expect(at({ at: LUMBRIDGE, held, journal: KEYS })).toBe('again-road-on');
+        expect(at({ at: ROAD, held, journal: KEYS, prayer: PROTECT })).toBe('again-road-off');
+        expect(at({ at: ROAD, held, journal: KEYS })).toStartWith('chest-');
+        expect(at({ at: ROAD, held, journal: KEYS, worn })).toBe('keys-door');
+        expect(at({ at: { x: 2585, z: 3141 }, held, journal: KEYS, worn, prayer: PROTECT })).toBe('free-jeremy');
+        expect(at({ at: ROAD, held, journal: wentIn, worn })).toBe('keys-door');
+        expect(at({ at: { x: 2585, z: 3141 }, held, journal: wentIn, worn, prayer: PROTECT })).toBe('again-ring');
+    });
+
+    test('dead with the General still to be heard: straight back to the ring, not to Lady Servil', () => {
+        expect(at({ at: ROAD, journal: BOUNCER })).toBe('again-door');
+        expect(at({ at: LUMBRIDGE, journal: `${KEYS} ${FREED}` })).toBe('again-road-on');
+        expect(at({ at: ROAD, journal: FREED })).toBe('finish');
     });
 });
