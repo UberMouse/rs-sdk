@@ -83,8 +83,9 @@ const inBank = (v: PlanView): string[] => {
     const parts = pastry.length ? pastry : [...dish, ...dough, ...(dry ? [] : best(WATER, JUG))];
     return [...parts, ...(pastry[0] === UNCOOKED ? [] : best(BERRIES))].filter(p => v.inv(p) === 0);
 };
-/** The dish is there, or made into more; clay is none without the Crafting. */
-const dished = (v: PlanView) => [UNCOOKED, SHELL, DISH, BURNT].some(p => owned(v, p));
+/** The dish, or what it is made into: clay is none without the Crafting. */
+export const PIE_DISHES: readonly string[] = [UNCOOKED, SHELL, DISH, BURNT];
+const dished = (v: PlanView) => PIE_DISHES.some(p => owned(v, p));
 /** Why no pie can be made while `due`, for the plan's `deadEnds`: nothing is fetched for it then. */
 export const pieStops = (due: Cond): Record<string, (v: PlanView) => boolean> => ({
     [`another pie takes Cooking ${BAKES}`]: v => due(v) && v.level('Cooking') < BAKES,

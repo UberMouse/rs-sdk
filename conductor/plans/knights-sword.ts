@@ -59,7 +59,7 @@ import bankTask from '@conductor/tasks/bank';
 import journal from '@conductor/tasks/journal';
 import wait from '@conductor/tasks/wait';
 import { REDBERRY_PIE } from '@conductor/plans/lib/named';
-import { bakePie, PIE_PARTS, pieStops } from '@conductor/plans/lib/pie';
+import { bakePie, PIE_DISHES, PIE_PARTS, pieStops } from '@conductor/plans/lib/pie';
 
 const ID = 'squire';
 const squire = who('Squire', [2977, 3342, 3, 0]);
@@ -413,7 +413,18 @@ export default questSteps(ID, {
             { bare: true },
         ),
         // With another pie due, from the wheel: he is 219 ticks more once it is baked (planWay, 2026-12-25).
-        talk('reldo', reldo, [at(STARTED), any(REDBERRY_PIE, all(pieDue, 'Pie dish'))], { ch: ['Imcando'] }),
+        talk(
+            'reldo',
+            reldo,
+            [
+                at(STARTED),
+                any(
+                    REDBERRY_PIE,
+                    all(pieDue, v => PIE_DISHES.some(d => v.inv(d) > 0)),
+                ),
+            ],
+            { ch: ['Imcando'] },
+        ),
         // After the bars are safe: the way for the parts is a long one.
         bakePie(bakes, roomBy),
         talk('thurgo-pie', thurgo, [at(RELDO), REDBERRY_PIE], { ch: ['redberry pie'] }),
