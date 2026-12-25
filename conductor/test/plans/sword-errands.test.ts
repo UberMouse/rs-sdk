@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { readRecording, StateDecoder } from '../../core/drivers/recording';
 import backEast from '../../plans/back-east';
 import shellTrip from '../../plans/shell-trip';
+import ksPrep from '../../plans/ks-prep';
 import knightsSword from '../../plans/knights-sword';
 import stallSword from '../../plans/knights-sword-stall';
 import swordPie from '../../plans/sword-pie';
@@ -123,9 +124,16 @@ describe('shell-trip', () => {
     });
 });
 
+/** The quest's journal once Thurgo has eaten his pie, as a run that goes on with the quest reads it first. */
+const FED = [
+    'I told the Squire I would help him to replace the sword he had lost. It could only be made by an Imcando dwarf.',
+    "I found an Imcando dwarf named Thurgo thanks to information provided by Reldo. He wasn't very talkative",
+    'until I gave him a Redberry pie, which he gobbled up. He will help me now I have gained his trust through pie.',
+].join(' ');
 const ladder = (hp: number) =>
     at(3009, 3150).player({ hp, maxHp: 45 }).quests({ squire: 'started' }).inv('Cake', 3, { id: 1891 });
-const descent = (hp: number) => next(stallSword, viewOf(stallSword, ladder(hp), { bank: { 'Iron bar': 2 } }));
+const descent = (hp: number) =>
+    next(stallSword, viewOf(stallSword, ladder(hp), { bank: { 'Iron bar': 2 }, journal: FED }));
 const begun = (x: number, z: number, hp = 43) => at(x, z).player({ hp, maxHp: 43 }).quests({ squire: 'started' });
 /** In Lumbridge after a death in the cave, the bars banked and the pie handed over. */
 const died = (coins = 0) => {
@@ -133,7 +141,7 @@ const died = (coins = 0) => {
     return coins > 0 ? w.inv('Coins', coins, { id: 995 }) : w;
 };
 const sword = (w: World, bank: Record<string, number> = {}) =>
-    next(stallSword, viewOf(stallSword, w, { bank: { 'Iron bar': 2, ...bank } }));
+    next(stallSword, viewOf(stallSword, w, { bank: { 'Iron bar': 2, ...bank }, journal: FED }));
 
 describe('knights-sword-stall', () => {
     test('hurt, it eats its cakes before it goes down', () => {
@@ -374,17 +382,24 @@ const bare = (s: State, by: number, hp: number, ore: boolean) =>
         n.inventory = n.inventory.filter(i => /pickaxe/i.test(i.name) || (ore && i.name === 'Blurite ore'));
     });
 
+/** `s` with the pickaxe, the ore if it is there, and three pieces of food. */
+const three = (s: State) =>
+    altered(s, 0, now => {
+        const [slot] = now.inventory.filter(i => /pickaxe/i.test(i.name));
+        now.inventory = [
+            ...now.inventory.filter(i => /pickaxe|Blurite/i.test(i.name)),
+            ...[10, 11, 12].map(n => ({ ...slot!, slot: n, id: 373, name: 'Swordfish' })),
+        ];
+    });
+
 const holds = (s: State, item: string) => s.inventory.some(i => i.name === item);
 /** The walks sent and the phases run on `timeline` and its last state for 30 ticks more. */
 const play = async (plan: typeof stallSword, timeline: State[]) => {
-    const { runs, driver } = await simulatePlan(
-        { ...plan, kit: [] },
-        {
-            timeline,
-            bank: new Map([['Iron bar', 2]]),
-            stops: [{ kind: 'ticks', ticks: timeline.length + 30 }],
-        },
-    );
+    const { runs, driver } = await simulatePlan(plan, {
+        timeline,
+        bank: new Map([['Iron bar', 2]]),
+        stops: [{ kind: 'ticks', ticks: timeline.length + 30 }],
+    });
     const walks = driver.commands.flatMap(c => (c.type === 'send' && c.action.type === 'walkTo' ? [c.action] : []));
     return { phases: runs.map(r => r.phase), walks, runs };
 };
@@ -409,7 +424,7 @@ describe('the blurite ore under attack', () => {
     test('hit to under half its Hitpoints with nothing left to eat, it makes for the ladder and stands nowhere', async () => {
         const last = states.at(-1)!;
         const falling = [calm(bare(last, 0, 30, false)), bare(last, 1, 27, false), bare(last, 2, 19, false)];
-        expect((await play(knightsSword, falling)).phases.slice(0, 2)).toEqual(['mine-blurite', 'flee-to-ladder']);
+        expect((await play(knightsSword, falling)).phases.slice(0, 2)).toEqual(['mine-blurite', 'leave-cave']);
         expect((await play(stallSword, falling)).phases.slice(0, 2)).toEqual(['mine-blurite', 'leave-cave']);
         // magread1, 20-13 to 20-18: three rests and three walks away from the ladder, then the leg failed at (2994,9574)
         const far = altered(bare(last, 0, 17, true), 0, n => Object.assign(n.player!, { worldX: 3022, worldZ: 9594 }));
@@ -428,5 +443,54 @@ describe('the blurite ore under attack', () => {
             expect(phases[0]).toBe('exit-dungeon');
             expect(walks.length).toBeGreaterThan(0);
         }
+    });
+
+    // recfix1, 2026-12-24T20-52: a restart at the rock with 3 Swordfish ended the leg on its kit, and the next one too
+    test('a restart in the cave short of the kit goes on with what it holds, attacked or not', async () => {
+        const [before, last] = [calm(three(states[0]!)), three(states.at(-1)!)];
+        expect((await play(knightsSword, [before])).phases[0]).toBe('mine-blurite');
+        expect((await play(knightsSword, [calm(last)])).phases[0]).toBe('exit-dungeon');
+        expect((await play(knightsSword, [last])).phases[0]).toBe('exit-dungeon');
+    });
+});
+
+const maxing = (w: World) => next(knightsSword, viewOf(knightsSword, w, { bank: { 'Iron bar': 2 }, journal: FED }));
+const fish = (w: World, n: number) => w.inv('Swordfish', n, { id: 373 });
+const ore = (w: World) => w.inv('Blurite ore', 1, { id: 668 });
+
+const kitOver = (w: World) => knightsSword.kitUnless!(viewOf(knightsSword, w));
+
+describe('the kit of knights-sword', () => {
+    test('it leaves the cave with little left, and goes down again with its food', () => {
+        expect(maxing(fish(begun(3049, 9567, 12), 1))).toBe('mine-blurite');
+        expect(maxing(begun(3049, 9567, 25))).toBe('leave-cave');
+        expect(maxing(begun(3009, 3150, 31))).toBe('dive-food');
+        expect(maxing(fish(begun(3009, 3150, 31), 5))).toBe('dive-food');
+        // what the way there ate is no reason to turn back
+        expect(maxing(fish(begun(3009, 3150, 31), 6))).toBe('enter-dungeon');
+    });
+
+    // a second dive with 6 to 9 pieces left in the bank failed three times and put the leg off
+    test('a bank with less than a full dive of food gives what it has, down to the least a dive begins with', () => {
+        const dive = knightsSword.phases.find(p => p.name === 'dive-food')!.params as { kit: { least: number }[] };
+        const prep = ksPrep.kit!.find(k => k.count === 8)!;
+        expect([prep.least, dive.kit[0]!.least]).toEqual([6, 6]);
+        // FixRead, 2026-12-24: a bank with 4 fish ended a leg whose ore and portrait were made
+        const start = knightsSword.kit!.find(k => k.count === 10)!;
+        expect([start.least, start.optional]).toEqual([1, true]);
+        // so the quest is not begun on less than a dive takes
+        const need = knightsSword.bankNeeds!.find(n => n.count === 6)!;
+        const asked = [at(2977, 3342), begun(2977, 3342)].map(w => need.when!(viewOf(knightsSword, w)));
+        expect(asked).toEqual([true, false]);
+        expect(maxing(fish(begun(3009, 3150, 31), dive.kit[0]!.least))).toBe('enter-dungeon');
+        // played: hurt, one of them was eaten here first, and the 5 left were too few to go down with
+        expect(maxing(fish(begun(3009, 3150, 21), 7))).toBe('eat-before-descent');
+        expect(maxing(fish(begun(3009, 3150, 21), 6))).toBe('enter-dungeon');
+    });
+
+    test('is fetched for the ore, and never once that is in the pack', () => {
+        expect(kitOver(begun(3009, 3150))).toBe(false);
+        expect(kitOver(ore(begun(3009, 3150)))).toBe(true);
+        expect(maxing(ore(begun(3009, 3150)))).toBe('thurgo-ask');
     });
 });

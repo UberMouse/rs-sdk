@@ -32,8 +32,7 @@ interface Method {
 
 // Levels, options and tools from server/content/scripts/skill_fishing (saltfish, freshfish and rarefish
 // .rs2, memberfish.rs2, fishing.npc). Bots play members worlds, so the Net/Harpoon spot's shark is in. Its other
-// option, big net (Net, level 16), catches mackerel, cod and bass among boots, seaweed, gloves, oysters and caskets
-// that fill the inventory with junk; it is left out.
+// option is the big net's.
 export const METHODS = {
     net: {
         option: /^net$/i,
@@ -89,6 +88,15 @@ export const METHODS = {
         toolName: 'harpoon',
         level: 76,
         fish: [/^raw shark$/i],
+    },
+    // Boots, seaweed, gloves, oysters and caskets come up with it and fill the pack, so it is for a few fish, not for training.
+    'big net': {
+        option: /^net$/i,
+        otherOption: /^harpoon$/i,
+        tool: /^big fishing net$/i,
+        toolName: 'big fishing net',
+        level: 16,
+        fish: [/^raw mackerel$/i, /^raw cod$/i, /^raw bass$/i],
     },
     cage: {
         option: /^cage$/i,
@@ -176,7 +184,7 @@ const Params = z
             .enum(METHOD_NAMES)
             .default('net')
             .describe(
-                `What to fish with, which sets the tool, bait, fish and spot. Big net is not supported.\n${METHODS_TEXT}`,
+                `What to fish with, which sets the tool, bait, fish and spot. The big net brings up junk that fills the pack: for a few fish only.\n${METHODS_TEXT}`,
             ),
         area: AreaSchema.optional().describe(
             'Where to fish: only spots inside it are fished, and the bot walks back when further than `radius`. Without it the bot fishes wherever it stands.',

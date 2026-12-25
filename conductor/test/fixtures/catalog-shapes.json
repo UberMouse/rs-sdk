@@ -898,6 +898,11 @@
                             "exclusiveMinimum": 0,
                             "maximum": 9007199254740991
                         },
+                        "least": {
+                            "type": "integer",
+                            "exclusiveMinimum": 0,
+                            "maximum": 9007199254740991
+                        },
                         "optional": {
                             "default": false,
                             "type": "boolean"
@@ -1891,6 +1896,20 @@
         },
         "required": ["food"]
     },
+    "emote": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+            "emote": {
+                "type": "string",
+                "enum": ["dance", "clap", "blow-kiss"]
+            },
+            "answer": {
+                "type": "string"
+            }
+        },
+        "required": ["emote", "answer"]
+    },
     "essence-mine": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -1980,7 +1999,7 @@
             "method": {
                 "default": "net",
                 "type": "string",
-                "enum": ["net", "bait", "lure", "pike", "harpoon", "shark", "cage"]
+                "enum": ["net", "bait", "lure", "pike", "harpoon", "shark", "big net", "cage"]
             },
             "area": {
                 "type": "object",
@@ -2011,7 +2030,7 @@
             },
             "fallback": {
                 "type": "string",
-                "enum": ["net", "bait", "lure", "pike", "harpoon", "shark", "cage"]
+                "enum": ["net", "bait", "lure", "pike", "harpoon", "shark", "big net", "cage"]
             },
             "tick3": {
                 "default": false,
@@ -2062,6 +2081,16 @@
             "gem": {
                 "type": "string",
                 "enum": ["Sapphire", "Emerald", "Ruby", "Diamond"]
+            },
+            "product": {
+                "default": "amulet",
+                "type": "string",
+                "enum": ["amulet", "necklace", "ring"]
+            },
+            "bar": {
+                "default": "gold",
+                "type": "string",
+                "enum": ["gold", "perfect"]
             }
         },
         "required": ["gem"]
@@ -2315,6 +2344,111 @@
             }
         }
     },
+    "herd": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+            "name": {
+                "type": "string"
+            },
+            "from": {
+                "type": "object",
+                "properties": {
+                    "x": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                    },
+                    "z": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                    }
+                },
+                "required": ["x", "z"]
+            },
+            "op": {
+                "default": 1,
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 5
+            },
+            "route": {
+                "type": "array",
+                "prefixItems": [
+                    {
+                        "type": "object",
+                        "properties": {
+                            "x": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                            },
+                            "z": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                            }
+                        },
+                        "required": ["x", "z"]
+                    }
+                ],
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "x": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                        },
+                        "z": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                        }
+                    },
+                    "required": ["x", "z"]
+                }
+            },
+            "tolerance": {
+                "default": 0,
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+            },
+            "stop": {
+                "type": "object",
+                "properties": {
+                    "minX": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                    },
+                    "maxX": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                    },
+                    "minZ": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                    },
+                    "maxZ": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                    }
+                },
+                "required": ["minX", "maxX", "minZ", "maxZ"]
+            },
+            "goneIsDone": {
+                "default": false,
+                "type": "boolean"
+            }
+        },
+        "required": ["name", "route"]
+    },
     "iban": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
@@ -2487,6 +2621,10 @@
                 "enum": ["Protect from Melee", "Protect from Missiles", "Protect from Magic"]
             },
             "handOver": {
+                "default": false,
+                "type": "boolean"
+            },
+            "ignoreHits": {
                 "default": false,
                 "type": "boolean"
             },
@@ -3186,6 +3324,15 @@
                             "type": "string",
                             "minLength": 1
                         },
+                        "id": {
+                            "type": "integer",
+                            "exclusiveMinimum": 0,
+                            "maximum": 9007199254740991
+                        },
+                        "own": {
+                            "type": "boolean",
+                            "const": true
+                        },
                         "count": {
                             "default": 1,
                             "type": "integer",
@@ -3611,6 +3758,30 @@
                 "required": ["x", "z"]
             }
         }
+    },
+    "stall": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+            "loot": {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                    "type": "string",
+                    "minLength": 1
+                }
+            },
+            "count": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 28
+            },
+            "escape": {
+                "default": false,
+                "type": "boolean"
+            }
+        },
+        "required": ["loot", "count"]
     },
     "talk": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -4047,9 +4218,47 @@
             "inFight": {
                 "default": false,
                 "type": "boolean"
+            },
+            "wilderness": {
+                "default": false,
+                "type": "boolean"
             }
         },
         "required": ["ticks"]
+    },
+    "weed": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+            "count": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 127
+            },
+            "area": {
+                "type": "object",
+                "properties": {
+                    "x": {
+                        "type": "number"
+                    },
+                    "z": {
+                        "type": "number"
+                    },
+                    "radius": {
+                        "default": 15,
+                        "type": "number",
+                        "minimum": 2
+                    },
+                    "level": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                    }
+                },
+                "required": ["x", "z"]
+            }
+        },
+        "required": ["count", "area"]
     },
     "woodcutting": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",

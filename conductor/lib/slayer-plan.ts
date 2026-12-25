@@ -40,6 +40,7 @@ export {
     SLAYER_BANK_NEEDS,
     SLAYER_SUPPLIES,
     type SlayerPlanSpec,
+    slayerDeadEnds,
     slayerRequires,
     slayerWays,
     taskRequirement,

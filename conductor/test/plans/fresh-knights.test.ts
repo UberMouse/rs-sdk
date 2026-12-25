@@ -53,7 +53,7 @@ describe('fresh-knights', () => {
 
     test('hurt with nothing to eat it rests to 7 of 10 Hitpoints, not to all of them', () => {
         expect(hurt(6)).toBe('rest');
-        expect(hurt(7)).toBe('refill');
+        expect(hurt(7)).toBe('steal');
     });
 
     test('Paladins last: once their own coins make up the rest, with food for them', () => {

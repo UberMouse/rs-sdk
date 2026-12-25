@@ -1070,6 +1070,29 @@ describe('runRoute with goOn', () => {
         expect(result.stop.kind).not.toBe('put-off');
     });
 
+    test('so it is when the death came between two legs, which ended neither', async () => {
+        const deaths = bookOf();
+        let key = false;
+        const KEY: Leg = { name: 'key', plan: 'key', until: () => key };
+        const over = {
+            goOn: {
+                deaths: Object.assign(deaths, {
+                    // the respawn is seen as the leg after `wood` is about to be chosen
+                    playing: (name: string) => {
+                        if (name === 'mine' && key && deaths.count === 0) {
+                            deaths.died('wood');
+                            key = false;
+                        }
+                    },
+                }),
+            },
+        };
+        const { ran, result } = await play([KEY, WOOD, MINE], { over, onRun: name => void (key ||= name === 'key') });
+        expect(ran).toEqual(['key', 'wood', 'mine', 'key']);
+        expect(result.stop.kind).toBe('complete');
+        expect(deaths.count).toBe(1);
+    });
+
     test('gains: the XP of the skills named and how a quest stands', () => {
         expect(gains(leg('mine', 'Mining'), bot(1))).toBe('Mining 7');
         expect(gains(TROLL, bot(1))).toBe('troll none');

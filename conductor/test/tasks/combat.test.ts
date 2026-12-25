@@ -1944,6 +1944,32 @@ describe('combat: Magic', () => {
         });
     });
 
+    // The state shows a fight for the tick of the xp or not at all (recorded at the Tai Bwo Wannai monkeys); the hit comes with
+    // it, or some ticks later.
+    test.each([
+        [0, false],
+        [3, false],
+        [3, true],
+        [4, true],
+    ])(
+        'takes the drop of an NPC one cast killed, its hit %i ticks after the xp, a fight shown: %p',
+        async (flight, shown) => {
+            const xpAt = 2;
+            const dead = xpAt + flight;
+            const r = await simulate(combat, {
+                params: { ...MAGIC_PARAMS, loot: ['Feather'], kills: 1 },
+                timeline: deserted.series(40, (w, i) => {
+                    const cast = i >= xpAt ? w.skill('Magic', 1, 55) : w;
+                    if (shown && i === xpAt) return chickenAt(cast).fighting(CHICKEN);
+                    if (i < dead) return chickenAt(cast);
+                    if (i < dead + 3) return chickenAt(cast, COOP.x + 1, COOP.z, { healthPercent: 0 });
+                    return feathersDropped(cast);
+                }),
+            });
+            expect(r.sends.slice(0, 2)).toEqual([CAST, 'take Feather']);
+        },
+    );
+
     test('does not set a combat style, whatever the weapon', async () => {
         const r = await simulate(combat, {
             params: MAGIC_PARAMS,

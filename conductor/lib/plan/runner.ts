@@ -76,7 +76,7 @@ async function playPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanResult>
     const heldUp = await declineOldTrade(run);
     if (heldUp) return finish(run, heldUp);
     // The kit before the needs: a tool left in the bank is fetched, so neither the needs nor a phase's preflight refuse it.
-    const kit = await fetchKit(run);
+    const kit = await fetchKit(run, run.first);
     if ('end' in kit) return finish(run, kit.end);
     const short = shortAtStart(run, kit.started);
     if (short) return finish(run, short);
@@ -108,6 +108,11 @@ async function playPlan(def: PlanDef, opts: RunPlanOptions): Promise<PlanResult>
             const planReads: Reads = {};
             const over = planOver(run, s, v, planReads);
             if (over) return await endPlan(run, over);
+            if (run.kitOwed) {
+                const late = await fetchKit(run, s);
+                if ('end' in late) return await endPlan(run, late.end);
+                if (late.started !== s) continue;
+            }
 
             const chosen: Selection | null =
                 unlessMet(roomFor, v) ??
@@ -474,7 +479,8 @@ function stopMet(run: PlanRun, s: BotWorldState, at: number): PlanEnd | null {
 
 /** What the plan itself says ends it before a phase is chosen: its `until`, `requires`, then `bankNeeds` once the bank was seen. */
 function planOver(run: PlanRun, s: BotWorldState, v: PlanView, planReads: Reads): PlanEnd | null {
-    const { until, requires = {}, bankNeeds = [], alerts = {} } = run.def;
+    const { def } = run;
+    const { until, requires = {}, bankNeeds = [], alerts = {} } = def;
     for (const [message, holds] of Object.entries(alerts))
         if (!run.warnings.has(message) && ask(null, `alert "${message}"`, () => holds(v))) warn(run, message);
     if (until && ask(null, 'until', () => until(recordReads(v, planReads))))
@@ -489,6 +495,8 @@ function planOver(run: PlanRun, s: BotWorldState, v: PlanView, planReads: Reads)
                 ...(deadEnd !== undefined && { deadEnd }),
             };
         }
+    const lacks = def.lacks ? ask(null, 'lacks', () => def.lacks!(v)) : [];
+    if (lacks.length) return shortOf([...lacks]);
     // a record handed in does not count as seen: a plan may gather what it needs before its first open
     const first = run.bankNeedsPending && (run.opts.bank === undefined || run.bankOpened);
     const banked = first || run.bankSeenAgain ? run.bankSeen.counts() : null;

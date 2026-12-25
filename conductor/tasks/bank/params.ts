@@ -127,6 +127,12 @@ export const Params = z.object({
                         'An item to end up holding, pack plus worn gear: by its name, or the best an intent means.',
                     ),
                 count: z.number().int().positive().default(1).describe('How many of it to hold.'),
+                least: z
+                    .number()
+                    .int()
+                    .positive()
+                    .optional()
+                    .describe('Take what there is of `count`, and fail only below this many held then.'),
                 optional: z
                     .boolean()
                     .default(false)
@@ -177,7 +183,11 @@ export type Operation =
           leave?: number;
           fillTo?: { items: string[]; count: number };
       }
-    | { kind: 'kit'; kit: { item: string | Intent; count: number; optional: boolean }[]; keep: string[] };
+    | {
+          kind: 'kit';
+          kit: { item: string | Intent; count: number; least?: number; optional: boolean }[];
+          keep: string[];
+      };
 
 /** Deposits first, then withdrawals, so freed slots can be refilled in one trip. */
 export const operationsOf = (params: BankParams): Operation[] => [

@@ -1,0 +1,227 @@
+{
+    "name": "route-quest-before-familycrest",
+    "purpose": "Family Crest as the quest route comes to it, after Biohazard and Regicide: at Ardougne's south bank, Magic 88 from Watchtower, Mining 88, Smithing 87, Crafting 59, Fishing 58, Cooking 54, Rune scimitar worn. Bank: 10,000 coins, 30 lobsters, 20 Law runes and the four elements' runes for teleports, a Steel pickaxe, and the two uncut rubies of Troll Romance; no Death runes, antipoison, fish or moulds, which the plan buys",
+    "source": {
+        "kind": "generated",
+        "spec": {
+            "position": {
+                "x": 2655,
+                "z": 3283,
+                "level": 0
+            },
+            "skills": {
+                "Attack": 92,
+                "Strength": 97,
+                "Defence": 86,
+                "Hitpoints": 80,
+                "Prayer": 83,
+                "Magic": 88,
+                "Mining": 88,
+                "Smithing": 87,
+                "Crafting": 59,
+                "Fishing": 58,
+                "Cooking": 54,
+                "Agility": 60,
+                "Thieving": 57,
+                "Woodcutting": 62,
+                "Herblore": 30,
+                "Firemaking": 30,
+                "Ranged": 30,
+                "Fletching": 62
+            },
+            "inventory": [],
+            "equipment": [
+                {
+                    "id": 1333,
+                    "count": 1,
+                    "slot": 3
+                }
+            ],
+            "bank": [
+                {
+                    "id": 995,
+                    "count": 10000
+                },
+                {
+                    "id": 379,
+                    "count": 30
+                },
+                {
+                    "id": 563,
+                    "count": 20
+                },
+                {
+                    "id": 556,
+                    "count": 200
+                },
+                {
+                    "id": 555,
+                    "count": 50
+                },
+                {
+                    "id": 557,
+                    "count": 50
+                },
+                {
+                    "id": 554,
+                    "count": 50
+                },
+                {
+                    "id": 1619,
+                    "count": 2
+                },
+                {
+                    "id": 1269,
+                    "count": 1
+                }
+            ],
+            "varps": {
+                "68": 16,
+                "165": 30,
+                "212": 14,
+                "273": 110
+            }
+        }
+    },
+    "sha1": "28ffd70ddae6eb53429de4a91f870da697437a2f",
+    "createdAt": "2026-12-24T19:03:02.909Z",
+    "saveVersion": 6,
+    "summary": {
+        "position": {
+            "x": 2655,
+            "z": 3283,
+            "level": 0
+        },
+        "levels": {
+            "Attack": 92,
+            "Defence": 86,
+            "Strength": 97,
+            "Hitpoints": 80,
+            "Ranged": 30,
+            "Prayer": 83,
+            "Magic": 88,
+            "Cooking": 54,
+            "Woodcutting": 62,
+            "Fletching": 62,
+            "Fishing": 58,
+            "Firemaking": 30,
+            "Crafting": 59,
+            "Smithing": 87,
+            "Mining": 88,
+            "Herblore": 30,
+            "Agility": 60,
+            "Thieving": 57
+        },
+        "current": {
+            "Attack": 92,
+            "Defence": 86,
+            "Strength": 97,
+            "Hitpoints": 80,
+            "Ranged": 30,
+            "Prayer": 83,
+            "Magic": 88,
+            "Cooking": 54,
+            "Woodcutting": 62,
+            "Fletching": 62,
+            "Fishing": 58,
+            "Firemaking": 30,
+            "Crafting": 59,
+            "Smithing": 87,
+            "Mining": 88,
+            "Herblore": 30,
+            "Agility": 60,
+            "Thieving": 57,
+            "Slayer": 1,
+            "Runecraft": 1
+        },
+        "inventory": [],
+        "worn": [
+            {
+                "id": 1333,
+                "name": "rune_scimitar",
+                "count": 1
+            }
+        ],
+        "bank": [
+            {
+                "id": 995,
+                "name": "coins",
+                "count": 10000
+            },
+            {
+                "id": 379,
+                "name": "lobster",
+                "count": 30
+            },
+            {
+                "id": 563,
+                "name": "lawrune",
+                "count": 20
+            },
+            {
+                "id": 556,
+                "name": "airrune",
+                "count": 200
+            },
+            {
+                "id": 555,
+                "name": "waterrune",
+                "count": 50
+            },
+            {
+                "id": 557,
+                "name": "earthrune",
+                "count": 50
+            },
+            {
+                "id": 554,
+                "name": "firerune",
+                "count": 50
+            },
+            {
+                "id": 1619,
+                "name": "uncut_ruby",
+                "count": 2
+            },
+            {
+                "id": 1269,
+                "name": "steel_pickaxe",
+                "count": 1
+            }
+        ],
+        "varps": {
+            "4": -1,
+            "9": -1,
+            "13": -1,
+            "16": -1,
+            "28": -1,
+            "41": -1,
+            "54": -1,
+            "55": -1,
+            "56": -1,
+            "64": -1,
+            "68": 16,
+            "104": -1,
+            "119": -1,
+            "120": -1,
+            "121": -1,
+            "123": -1,
+            "126": -1,
+            "163": -1,
+            "165": 30,
+            "181": -1,
+            "205": -1,
+            "209": -1,
+            "212": 14,
+            "217": -1,
+            "218": -1,
+            "257": -1,
+            "273": 110,
+            "275": -1,
+            "276": -1,
+            "281": 1000,
+            "284": -1
+        },
+        "ironman": null
+    }
+}

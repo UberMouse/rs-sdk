@@ -38,6 +38,10 @@ const PLACES = {
         (box(v, 2690, 2970, 2870, 3249, 0) && !byRimmington(v)) ||
         box(v, 2690, 2880, 9450, 9660, 0) ||
         inBrimhavenDungeon(v),
+    // the Asgarnian one, Blurite's: the world graph does not know its ladder (lib/connectors.ts UNDERGROUND_AREAS)
+    'ice-dungeon': v => box(v, 2984, 3071, 9536, 9599, 0),
+    // Arhein's, on its way to Keep Le Faye
+    crate: v => box(v, 2777, 2779, 9838, 9840, 0),
     grail: v => box(v, 2600, 2850, 4601, 4800),
     // the corridor and the rooms round the ring; its west door stands on (2585,3141), the last tile inside
     'arena-block': v =>
@@ -94,6 +98,7 @@ export const OWN: Record<string, (at: Stranded, v: PlanView) => boolean> = {
     'jungle-potion': (at, v) => at === 'karamja' && (v.z < 3190 || v.z > 9000) && !inBrimhavenDungeon(v),
     crafting80: (at, v) => at === 'karamja' && onKaramja(v),
     'waterfall-rush': (at, v) => at === 'falls' || (at === 'chalice-room' && !v.questDone('waterfall')),
+    'knights-sword': (at, v) => at === 'ice-dungeon' && begun(v, 'squire'),
     'fight-arena': at => at === 'arena-block' || at === 'arena-ring' || at === 'arena-cell',
     'holy-grail': (at, v) =>
         begun(v, 'grail') &&

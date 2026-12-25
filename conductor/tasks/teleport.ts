@@ -19,7 +19,7 @@ const Params = z.object({
         .boolean()
         .default(false)
         .describe(
-            'The cast is a step of the way out of a fight: a run that fails under attack at low HP goes back to the plan at once, whose next phase is the way out, rather than to the shared walk away from the fight.',
+            'The cast is a step of the way out of a fight: a run that fails under attack at low HP goes back to the plan at once, whose next phase is the way out, rather than to the shared walk away from the fight. It also casts in the Wilderness, up to level 20.',
         ),
 });
 
@@ -54,9 +54,8 @@ export default defineTask({
         'Trawler, Castle Wars). A cast that took no law rune and paid no XP (the server dropped it: a random event due) ' +
         'is sent once more. Any other failed cast may have spent the runes: a plan that retries must bound it ' +
         '(maxFails). It may start in combat. Casts at low HP with no food too. ' +
-        'Never casts in the Wilderness: the shared ' +
-        `wilderness guard fails any run that starts there (levels 1-${MAX_TELEPORT_WILDERNESS_LEVEL} included); the ` +
-        `preflight refusal above level ${MAX_TELEPORT_WILDERNESS_LEVEL} is only a clearer message.`,
+        'Casts in the Wilderness only with `escape` (the shared wilderness guard fails any other run that starts there), ' +
+        `and nowhere above level ${MAX_TELEPORT_WILDERNESS_LEVEL}, where the server refuses it.`,
     rules: [
         `The bot needs the spell's Magic level and its runes in the inventory (a worn matching staff stands in for its rune): ${Object.entries(
             TELEPORTS,
@@ -74,6 +73,8 @@ export default defineTask({
     // Casting out beats resting in place or failing in the low-HP guard with nothing to eat.
     keepGoingWithoutFood: () => true,
     failsToPlan: params => params.escape,
+    // The cast leads out: a player's attack must not end it.
+    allowWilderness: params => params.escape && 'leaves',
 
     preflight(ctx) {
         const spell = spellOf(ctx);

@@ -388,6 +388,56 @@ const veldFlick = (prayer: Opts['prayer']) => flick('Bloodveld', { ...TOWER, pra
 const fleesAtOnce = (v: PlanView) => [chosen(chaeldar, v), phaseOf(chaeldar, 'flee').atOnce!(v)];
 const phaseNames = (o: Opts) => chosen(chaeldar, view({ ...GOBLINS, ...o }));
 
+const purse = (names: string[]) => names.map(k => (k === 'Coins' ? (['Coins', 1915] as [string, number]) : k));
+/** The dead end the plan would end with in that state. */
+const named = (plan: PlanDef, v: PlanView) => Object.entries(plan.deadEnds ?? {}).find(([, holds]) => holds(v))?.[0];
+/** The requirements it would end on. */
+const endsOn = (plan: PlanDef, v: PlanView) =>
+    Object.entries(plan.requires ?? {}).flatMap(([label, holds]) => (holds(v) ? [] : [label]));
+/** A pack at the end of a restock, and the plan's next step with it. */
+const afterRestock = (plan: PlanDef, o: Omit<Opts, 'pack'> & { pack: string[]; bankItems: Record<string, number> }) => {
+    const before = view({ ...o, pack: purse(o.pack), fish: 1 });
+    if (chosen(plan, before) !== 'restock') return undefined;
+    const { withdraw, depositAllExcept } = paramsOf(plan, before) as {
+        withdraw: { item: string; fillTo?: { count: number } }[];
+        depositAllExcept: string[];
+    };
+    const vials = ['strength', 'attack'].flatMap(kind => {
+        const asked = withdraw.filter(w => w.item?.toLowerCase().includes(kind)).map(w => w.fillTo?.count ?? 0);
+        const banked = Object.entries(o.bankItems).filter(([name]) => name.toLowerCase().includes(kind));
+        return banked.flatMap(([name, n]) => Array<string>(n).fill(name)).slice(0, Math.max(0, ...asked));
+    });
+    const pack = [...o.pack.filter(k => depositAllExcept.includes(k)), ...vials];
+    const filled = foodCount(withdraw);
+    const after = view({ ...o, pack: purse(pack), fish: filled, last: { phase: 'restock', status: 'done' } });
+    return { slots: pack.length + filled, next: chosen(plan, after), after };
+};
+const USUAL = ['Enchanted gem', 'Coins', 'Law rune', 'Air rune', 'Earth rune', 'Water rune', 'Fire rune'].concat([
+    'Dramen staff',
+    'Dusty key',
+    'Adamant axe',
+    'Mirror shield',
+]);
+const CROWDED = [...USUAL, 'Earmuffs', 'Leaf-bladed spear', 'Climbing boots', 'Dragonfire shield', 'Rope', 'Nose peg'];
+/** Potions banked: none, Attack ones only (four of them fill the Strength ones' slots too), and both. */
+const STORES: Record<string, number>[] = [
+    {},
+    { 'Super attack(3)': 7, 'Attack potion(3)': 70 },
+    { 'Super strength(3)': 9, 'Super attack(3)': 9 },
+];
+const bankTile = (id: Parameters<typeof bankArea>[0]) => [bankArea(id).x, bankArea(id).z] as [number, number];
+const FULL_BANK = {
+    kills: 60,
+    slayer: 99,
+    combat: 126,
+    pip: true,
+    worn: ['Amulet of power', 'Dragon longsword'],
+    coins: 1915,
+    bankCoins: 20_000,
+    bankFish: 105,
+    prayer: { points: 80, level: 80 },
+};
+
 describe('a task other players hold', () => {
     const TOP = { at: [3419, 3566] as [number, number], level: 2, pip: true, combat: 126, worn: ['Nose peg'] };
     const demons = { ...TOP, task: 'Abyssal demons', kills: 70, slayer: 99, prayer: { points: 80, level: 99 } };
@@ -2647,6 +2697,65 @@ describe('the Brimhaven Dungeon: fire giants, greater demons and bronze dragons'
             );
             for (const kept of ['Super strength(3)', 'Super attack(1)', 'Strength potion(4)'])
                 expect(KEEP).toContain(kept);
+        });
+
+        test('after a restock no task wants another: at its own bank, or at any on the way to one behind the barrier (c5slay stood at Catherby with 11 fish of the 12 for the Werewolves, 2026-12-24)', () => {
+            let seen = 0;
+            for (const plan of [chaeldar, vannaka, turael])
+                for (const { key, quest, bank: own } of spotsOf(plan)) {
+                    // Chaeldar's spots hold the other plans' tasks behind the barrier: the hungriest of them is swept for all three.
+                    const everywhere = quest !== undefined && (plan === chaeldar || key === 'werewolves');
+                    const banks = everywhere ? [...new Set(spotsOf(plan).map(sp => sp.bank))] : [own];
+                    for (const bank of banks)
+                        for (const pack of [USUAL, CROWDED])
+                            for (const bankItems of bank === own ? STORES : STORES.slice(0, 2)) {
+                                const end = afterRestock(plan, {
+                                    ...FULL_BANK,
+                                    task: key,
+                                    at: bankTile(bank),
+                                    pack,
+                                    bankItems,
+                                });
+                                // No restock to make, or the plan ends by a requirement's name (a Kalphite task without its Rope).
+                                if (end === undefined || endsOn(plan, end.after).length > 0) continue;
+                                seen++;
+                                const state = [plan.name, key, bank, pack.length, Object.keys(bankItems).length];
+                                expect([...state, end.slots <= 28]).toEqual([...state, true]);
+                                // One pack is too full for it: the plan's end names that (below).
+                                if (key === 'werewolves' && bank === 'al-kharid-bank' && pack === CROWDED) continue;
+                                expect([...state, end.next]).not.toEqual([...state, 'restock']);
+                                expect([...state, end.next]).not.toEqual([...state, undefined]);
+                            }
+                }
+            expect(seen).toBeGreaterThan(500);
+        });
+
+        test('a pack with no room for the food the task asks ends the plan by that name; a bank short of it by the requirement', () => {
+            const full = {
+                ...FULL_BANK,
+                task: 'werewolves',
+                at: bankTile('al-kharid-bank'),
+                pack: CROWDED,
+                bankItems: {},
+            };
+            const { next, after } = afterRestock(chaeldar, full)!;
+            expect(next).toBe('restock');
+            for (const plan of [chaeldar, vannaka, turael]) expect(named(plan, after)).toBe('no-room-for-food');
+            const fed = afterRestock(chaeldar, { ...full, at: bankTile('catherby-bank'), pack: USUAL })!;
+            expect(named(chaeldar, fed.after)).toBeUndefined();
+            const done = { phase: 'restock', status: 'done' } as const;
+            const short = view({
+                ...full,
+                at: bankTile('catherby-bank'),
+                pack: USUAL,
+                fish: 1,
+                bankFish: 9,
+                last: done,
+            });
+            expect(named(chaeldar, short)).toBeUndefined();
+            expect(endsOn(chaeldar, short)).toEqual([
+                expect.stringContaining("fish (or the spot's minimum) in the pack and the bank"),
+            ]);
         });
 
         test('a crowded pack takes fewer potions, or none: the fish stay over the floor of the fights banked there', () => {

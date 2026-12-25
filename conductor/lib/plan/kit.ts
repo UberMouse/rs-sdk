@@ -4,7 +4,8 @@ import type { BotWorldState } from '../../../sdk/types';
 import bankTask from '../../tasks/bank';
 import shopTask from '../../tasks/shop';
 import { ableOf, describe, isIntent, type ItemSpec, pattern } from '../intents';
-import { inventoryCounts } from '../run-ledger';
+import { countsDelta, inventoryCounts } from '../run-ledger';
+import { bankReached } from '../banks';
 import { heldCount } from '../items';
 import type { TaskResult } from '../task';
 import { phase, type Phase, type PlanDef, type PlanNeed, type PlanView } from '../plan';
@@ -15,7 +16,7 @@ import { bareLine, counterFor, lookOf, shopLeft } from '../shops';
 import { atCounter } from './counter';
 import { escapeRefusal, refusedUnderAttack } from './escape';
 import { endApart, runPhase } from './phase-run';
-import { bankRecord, observe, phaseEndTick, type PlanEnd, type PlanRun, stateOrNull } from './run';
+import { ask, bankRecord, observe, phaseEndTick, type PlanEnd, type PlanRun, PredicateError, stateOrNull } from './run';
 
 /** The name of the bank run that resolves `PlanDef.kit`, in the plan's events. */
 const KIT_PHASE = 'kit';
@@ -57,6 +58,9 @@ export function shortBankNeeds(s: BotWorldState, bank: ReadonlyMap<string, numbe
     return out;
 }
 
+/** The kit entry by what the plan cannot start without. */
+export const atLeast = (n: PlanNeed): PlanNeed => ({ ...n, count: n.least ?? n.count });
+
 /** `chosen`'s params; a `bank` phase's `depositAllExcept` gets the exact names of the pack's kit items appended (see `PlanDef.kit`). */
 export function keepKit(def: PlanDef, chosen: Phase, s: BotWorldState, v: PlanView): unknown {
     const params = typeof chosen.params === 'function' ? (chosen.params as (v: PlanView) => unknown)(v) : chosen.params;
@@ -80,28 +84,34 @@ export function keptNames(def: PlanDef): string[] {
 }
 
 /**
- * The kit entries the start is short of, as `{ label, optional }`: the entry's `shortNeeds` phrase, marked `(optional)` for an optional one.
+ * The kit entries a state is short of, as `{ label, optional }`: the entry's `shortNeeds` phrase, marked `(optional)` for an optional one.
  */
-function shortKit(run: PlanRun): { label: string; optional: boolean }[] {
+function shortKit(run: PlanRun, s: BotWorldState): { label: string; optional: boolean }[] {
     const kit = run.def.kit ?? [];
     return kit.flatMap(k => {
-        const [label] = shortNeeds(run.first, [k]);
+        const [label] = shortNeeds(s, [k]);
         return label === undefined
             ? []
             : [{ label: k.optional ? `${label} (optional)` : label, optional: k.optional === true }];
     });
 }
 
+const shortLabels = (run: PlanRun, s: BotWorldState): string =>
+    shortKit(run, s)
+        .map(k => k.label)
+        .join(', ');
+
 /**
- * Whether the kit needs a bank run: a required entry is short, or an optional one is short and the bank might hold it
- * (the bank record is unknown, or has a row matching the entry).
+ * Whether the kit needs a bank run: a required entry is short, or one that can be done without (optional, or its `least`
+ * held) is and the bank might hold it (the bank record is unknown, or has a row matching the entry).
  */
-function kitNeedsBank(run: PlanRun): boolean {
+function kitNeedsBank(run: PlanRun, s: BotWorldState): boolean {
     const bank = bankRecord(run);
-    const short = (run.def.kit ?? []).filter(k => shortNeeds(run.first, [k]).length > 0);
+    const short = (run.def.kit ?? []).filter(k => shortNeeds(s, [k]).length > 0);
     return short.some(k => {
-        if (k.optional !== true || !bank) return true;
-        const re = pattern(k.item, ableOf(run.first));
+        const enough = k.optional === true || (k.least !== undefined && shortNeeds(s, [atLeast(k)]).length === 0);
+        if (!enough || !bank) return true;
+        const re = pattern(k.item, ableOf(s));
         return Object.keys(bank).some(name => re.test(name));
     });
 }
@@ -137,7 +147,7 @@ function shopsForKit(run: PlanRun): KitShop[] {
     if (!bank) return [];
     const s = run.seen ?? run.first;
     const short = (run.def.kit ?? []).filter(
-        k => k.optional !== true && shortBankNeeds(s, new Map(Object.entries(bank)), [k]).length > 0,
+        k => k.optional !== true && shortBankNeeds(s, new Map(Object.entries(bank)), [atLeast(k)]).length > 0,
     );
     const shops = short.map(k =>
         (k.count ?? 1) === 1 ? KIT_SHOPS.find(b => pattern(k.item).test(b.item)) : undefined,
@@ -174,21 +184,18 @@ async function buyKit(run: PlanRun, shops: KitShop[]): Promise<PlanEnd | null> {
  * Runs the `bank` task for the plan's kit (`PlanDef.kit`) as a phase run of its own, outside the phase summaries; the
  * plan's end when it fails. A tool the bank turns out to have none of is bought (KIT_SHOPS) and the rest fetched again.
  */
-async function resolveKit(run: PlanRun): Promise<PlanEnd | null> {
+async function resolveKit(run: PlanRun, s: BotWorldState): Promise<PlanEnd | null> {
     const { def } = run;
     const kitParams = {
         kit: (def.kit ?? []).map(k => ({
             item: isIntent(k.item) ? k.item : pattern(k.item).source,
             count: k.count ?? 1,
+            ...(k.least !== undefined && { least: k.least }),
             optional: k.optional === true,
         })),
         keep: keptNames(def),
     };
-    run.say(
-        `kit: fetching ${shortKit(run)
-            .map(k => k.label)
-            .join(', ')} from the bank`,
-    );
+    run.say(`kit: fetching ${shortLabels(run, s)} from the bank`);
     const kitPhase = phase(bankTask, kitParams, { name: KIT_PHASE });
     const fetched = await runKitPhase(run, kitPhase, kitParams);
     // Only the bank's own refusal: a death, a stop or a lost fight on the way there is the plan's end.
@@ -198,16 +205,33 @@ async function resolveKit(run: PlanRun): Promise<PlanEnd | null> {
 }
 
 /**
- * The kit before the needs: when the plan's start is short of a kit item, fetches it (see resolveKit) and rebases the
- * ledger's inventory on the state after, so the result's inventoryDelta does not count kit items as gained. Returns
- * the state the plan starts from, or the plan's end when the fetch failed.
+ * The kit before the needs: when the plan's start is short of a kit item, fetches it (see resolveKit) and adds what came
+ * to the ledger's inventory, so the result's inventoryDelta does not count kit items as gained. Returns the state the plan
+ * goes on from, or the plan's end when the fetch failed. Where no walk reaches a bank (a restart in a cave) the plan
+ * goes on with what it holds and owes the kit (`PlanRun.kitOwed`): asked again between phases, as its phases get it out.
  */
-export async function fetchKit(run: PlanRun): Promise<{ started: BotWorldState } | { end: PlanEnd }> {
-    const { def, first } = run;
-    if (!(def.kit?.length && kitNeedsBank(run))) return { started: first };
-    const end = await resolveKit(run);
+export async function fetchKit(run: PlanRun, s: BotWorldState): Promise<{ started: BotWorldState } | { end: PlanEnd }> {
+    const { kit, kitUnless } = run.def;
+    const wasOwed = run.kitOwed;
+    run.kitOwed = false;
+    if (!kit?.length || !kitNeedsBank(run, s)) return { started: s };
+    try {
+        if (kitUnless && ask(null, 'kitUnless', () => kitUnless(viewOf(run, s)))) return { started: s };
+    } catch (e) {
+        if (e instanceof PredicateError) return { end: { status: 'error', reason: e.message } };
+        throw e;
+    }
+    if (!bankReached(s)) {
+        run.kitOwed = true;
+        if (!wasOwed)
+            run.say(`kit: ${shortLabels(run, s)} short, and no walk reaches a bank from here: going on without`);
+        return { started: s };
+    }
+    const end = await resolveKit(run, s);
     if (end) return { end };
     const started = observe(run, run.opts.state());
-    run.ledger.invBefore = inventoryCounts(started);
+    const { invBefore } = run.ledger;
+    for (const [name, n] of Object.entries(countsDelta(inventoryCounts(s), inventoryCounts(started))))
+        invBefore[name] = (invBefore[name] ?? 0) + n;
     return { started };
 }

@@ -212,6 +212,8 @@ export const TRIED_IS_MEANT: Readonly<Record<string, Readonly<Record<string, str
         'sanfew-turnin': 'a talk that reads as failed may have taken the meats; still held, they are handed in again',
     },
     'death-plateau': { refit: 'however it ended, a death took the coins, so fewer of them do not show the ale bought' },
+    'family-crest': { 'refused-out': 'the step it leaves for would be refused again, however the first try out ended' },
+    watchtower: { berry: 'a try that failed is a berry another player took: it waits until all else is done' },
     'leg-coins': { knights: 'once at the Knights the coins come from them, however the first try there ended' },
     'heroes-quest': {
         'grip-again':

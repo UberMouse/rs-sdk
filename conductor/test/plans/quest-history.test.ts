@@ -1,6 +1,6 @@
 // A quest plan must know where it is after a restart that also restarts the client, which empties the dialog and message
 // history. A plan that reads its stage from what was said therefore reads the quest journal, too (`readJournal` and
-// `written`, lib/quest-steps.ts; or `stageStale` and `stageIs`, lib/quest-stage.ts, which `readFirst` asks for), or stands below with what tells it the stage instead. To see whether it holds:
+// `written`, lib/quest-steps.ts; or `stageStale` and `stageIs`, lib/quest-stage.ts, which `readFirst` asks for; or `stagesSeen` beside a journal phase of its own), or stands below with what tells it the stage instead. To see whether it holds:
 //   bun conductor/tools/resume-check.ts <plan> --root <checkout with the runs>
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -34,7 +34,7 @@ const WITHOUT_JOURNAL: Record<string, string> = {
 };
 
 const HISTORY = /\b(heard|heardPage|said|saidLine|saidPage|unsaid|recentDialogs|gameMessages)\b/;
-const JOURNAL = /\breadJournal\(|\bjournalSays\(|\b(stageStale|readFirst)\(/;
+const JOURNAL = /\breadJournal\(|\bjournalSays\(|\b(stageStale|readFirst|stagesSeen)\(/;
 const dir = join(import.meta.dir, '../../plans');
 const quests = readdirSync(dir)
     .filter(f => f.endsWith('.ts'))

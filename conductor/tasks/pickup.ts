@@ -79,6 +79,20 @@ const Params = z.object({
                     .string()
                     .min(1)
                     .describe('The ground item to take, by its whole name compared case-insensitively.'),
+                id: z
+                    .number()
+                    .int()
+                    .positive()
+                    .optional()
+                    .describe(
+                        'Only the obj of this id, on the ground and in the inventory, for one that shares its name with others (the Sheep Herder "Bones").',
+                    ),
+                own: z
+                    .literal(true)
+                    .optional()
+                    .describe(
+                        "Take only one the server laid for the bot alone. Without it an untradeable one lying open to all is taken too, as no player's.",
+                    ),
                 count: z
                     .number()
                     .int()
@@ -213,13 +227,16 @@ const lone = (ctx: Ctx, g: GroundItem) =>
     g.count <= 1 && ctx.state().groundItems.filter(o => o.id === g.id && o.x === g.x && o.z === g.z).length === 1;
 
 /**
- * An item the run may take: with `tiles` a lone one on one of them; with `wilderness` a lone one on a spawn tile;
+ * An item the run may take: with `tiles` a lone one on one of them; with `wilderness` a lone one on a spawn tile, or `own`;
  * else any that is not, or may not be, another player's.
  */
-function takeable(ctx: Ctx, want: PickupParams['items'][number], g: GroundItem): boolean {
-    if (!mayTake(ctx.state(), g)) return false;
+function takeable(ctx: Ctx, want: Want, g: GroundItem): boolean {
+    if (!mayTake(ctx.state(), g) || (want.own && g.origin !== 'own')) return false;
     if (want.tiles && !(want.tiles.some(t => t.x === g.x && t.z === g.z) && lone(ctx, g))) return false;
-    return !ctx.params.wilderness || (g.count <= 1 && !!ctx.memory.spawnTiles?.has(tileKey(g.x, g.z)));
+    if (!ctx.params.wilderness) return true;
+    // `own` was sent to this client alone; the rest wants a spawn tile to vouch for it. One of a kind either way: once the
+    // bot's drop is open to all, another player's joins it and only the count shows that.
+    return g.count <= 1 && (want.own ? lone(ctx, g) : !!ctx.memory.spawnTiles?.has(tileKey(g.x, g.z)));
 }
 
 /** One more cast would leave too few runes for the way out, which there are enough for now. */
@@ -268,13 +285,20 @@ function protectGuard(p: PickupParams, protect: string): TaskGuard {
     };
 }
 
-const held = (state: BotWorldState, name: string) => countItems(state, exactName(name));
+type Want = PickupParams['items'][number];
+const LAWS = { item: 'Law rune' };
+const isWanted = (want: Pick<Want, 'item' | 'id'>, i: { id: number; name: string }) =>
+    exactName(want.item).test(i.name) && (want.id === undefined || i.id === want.id);
+const held = (state: BotWorldState, want: Pick<Want, 'item' | 'id'>) =>
+    want.id === undefined
+        ? countItems(state, exactName(want.item))
+        : state.inventory.reduce((n, i) => n + (isWanted(want, i) ? i.count : 0), 0);
 
 /** The first wanted item still short of its count. */
-const missing = (ctx: Ctx) => ctx.params.items.find(w => held(ctx.state(), w.item) < w.count);
+const missing = (ctx: Ctx) => ctx.params.items.find(w => held(ctx.state(), w) < w.count);
 
 /** The wanted items none of which is held: each needs a slot of its own. */
-const newItems = (ctx: Ctx) => ctx.params.items.filter(w => held(ctx.state(), w.item) === 0).map(w => w.item);
+const newItems = (ctx: Ctx) => ctx.params.items.filter(w => held(ctx.state(), w) === 0).map(w => w.item);
 const slotsShort = (ctx: Ctx) => newItems(ctx).length - (INVENTORY_SLOTS - ctx.state().inventory.length);
 
 /** The side of `item` the bot tried does not work. */
@@ -306,7 +330,7 @@ function* standBeside(ctx: Ctx, item: GroundItem): Op<string | null> {
  * Nothing wanted on the ground in the area: fail when the inventory is full, walk in when the bot is just
  * outside it, otherwise wait for a respawn and fail after maxWaitTicks without one.
  */
-function* waitForSpawn(ctx: Ctx, want: string): Op<Outcome> {
+function* waitForSpawn(ctx: Ctx, want: Want): Op<Outcome> {
     const { area, maxWaitTicks } = ctx.params;
     if (ctx.inventoryFull()) return { fail: 'inventory is full', code: 'pack-full' };
     // Only the radius..radius+WORK_REACH strip: returnToAreaStep handles anything farther out.
@@ -318,26 +342,24 @@ function* waitForSpawn(ctx: Ctx, want: string): Op<Outcome> {
     const now = ctx.state().tick;
     if (ctx.memory.noItemSinceTick === null) {
         ctx.memory.noItemSinceTick = now;
-        yield* log(`no ${want} in the area, waiting for a respawn`);
+        yield* log(`no ${want.item} in the area, waiting for a respawn`);
     }
     if (now - ctx.memory.noItemSinceTick >= maxWaitTicks) {
         // Reasons stay in seconds, as plans and logs have always read them.
         // One lying in the area now is one `takeable` refused.
-        const left = ctx.state().groundItems.find(g => exactName(want).test(g.name) && inArea(area, g));
+        const left = ctx.state().groundItems.find(g => isWanted(want, g) && inArea(area, g));
         const why = left
-            ? ` (the one at (${left.x}, ${left.z}) is left: ${takeRefusal(ctx.state(), left) ?? 'not a lone item on a spawn tile'})`
+            ? ` (the one at (${left.x}, ${left.z}) is left: ${takeRefusal(ctx.state(), left) ?? (want.own ? 'not laid for the bot' : 'not a lone item on a spawn tile')})`
             : '';
-        const none = `no ${want} appeared in the area within ${(maxWaitTicks * TICK_MS) / 1000}s${why}`;
+        const none = `no ${want.item} appeared in the area within ${(maxWaitTicks * TICK_MS) / 1000}s${why}`;
         return { fail: left ? none : orOthers(ctx, ctx.memory.areaWatch, none) };
     }
-    const seen = (s: BotWorldState) => outsideSighting(s, area, s.groundItems, g => exactName(want).test(g.name));
+    const seen = (s: BotWorldState) => outsideSighting(s, area, s.groundItems, g => isWanted(want, g));
     // On the tick it shows, not at the next look: another player may have it by then. One lying there now is refused.
     const lying = (s: BotWorldState) =>
-        s.groundItems
-            .filter(g => exactName(want).test(g.name) && inArea(area, g))
-            .map(g => `${g.id}@${tileKey(g.x, g.z)}`);
+        s.groundItems.filter(g => isWanted(want, g) && inArea(area, g)).map(g => `${g.id}@${tileKey(g.x, g.z)}`);
     const refused = new Set(lying(ctx.state()));
-    const shows = wait(`${want} to appear`, s => lying(s).some(key => !refused.has(key)), WAIT_TICKS);
+    const shows = wait(`${want.item} to appear`, s => lying(s).some(key => !refused.has(key)), WAIT_TICKS);
     yield* trackIdle(ctx, ctx.memory.areaWatch, seen, shows);
 }
 
@@ -501,34 +523,31 @@ export default defineTask({
                     const since = (ctx.memory.lastItemTick ??= tick);
                     if (tick - since >= (ctx.memory.casts.got ? maxGapTicks : firstGapTicks!))
                         return {
-                            done: `no ${want.item} got in ${tick - since} ticks: left with ${held(ctx.state(), want.item)} of ${want.count}`,
+                            done: `no ${want.item} got in ${tick - since} ticks: left with ${held(ctx.state(), want)} of ${want.count}`,
                             code: 'slow',
                         };
                 }
-                const pattern = exactName(want.item);
                 ctx.memory.lastHp = ctx.state().player?.hp ?? null;
                 if (ctx.params.wilderness && !ctx.memory.spawnTiles) {
                     // A look with no other player in view: the spawn tiles are the ones given, else where the item stands now.
                     const named = ctx.params.spawns?.map(t => tileKey(t.x, t.z));
                     const found = ctx
                         .state()
-                        .groundItems.filter(g => pattern.test(g.name) && inArea(ctx.params.area, g) && g.count <= 1)
+                        .groundItems.filter(g => isWanted(want, g) && inArea(ctx.params.area, g) && g.count <= 1)
                         .map(g => tileKey(g.x, g.z));
                     ctx.memory.spawnTiles = new Set(named ?? found);
                 }
                 // Items that route first; one on a blocked tile only when none does (a refused take still fails).
                 const item = ctx
                     .state()
-                    .groundItems.filter(
-                        g => pattern.test(g.name) && inArea(ctx.params.area, g) && takeable(ctx, want, g),
-                    )
+                    .groundItems.filter(g => isWanted(want, g) && inArea(ctx.params.area, g) && takeable(ctx, want, g))
                     .sort(
                         (a, b) =>
                             Number(a.reachable === false) - Number(b.reachable === false) || a.distance - b.distance,
                     )[0];
                 if (!item) {
                     ctx.memory.standTries = 0;
-                    return yield* waitForSpawn(ctx, want.item);
+                    return yield* waitForSpawn(ctx, want);
                 }
                 ctx.memory.noItemSinceTick = null;
                 const blocked = item.reachable === false;
@@ -542,7 +561,7 @@ export default defineTask({
                         return;
                     }
                 }
-                const laws = held(ctx.state(), 'Law rune');
+                const laws = held(ctx.state(), LAWS);
                 if (ctx.params.telegrab) {
                     const { got } = ctx.memory.casts;
                     if (castSpendsWayOut(ctx.state(), ctx.params))
@@ -579,7 +598,7 @@ export default defineTask({
                 if (picked.reason === 'inventory-full') return { fail: picked.message, code: 'pack-full' };
                 if (picked.reason === 'taken-by-other') {
                     const { casts } = ctx.memory;
-                    if (ctx.params.telegrab && held(ctx.state(), 'Law rune') < laws) casts.lost++;
+                    if (ctx.params.telegrab && held(ctx.state(), LAWS) < laws) casts.lost++;
                     if (casts.lost - casts.got >= LOST_CASTS_LIMIT)
                         return {
                             fail: `${casts.lost} casts lost their runes to other players, ${casts.got} got ${item.name}`,

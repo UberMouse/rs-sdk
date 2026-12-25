@@ -1,0 +1,201 @@
+{
+    "name": "route-quest-before-blackknights",
+    "purpose": "Black Knights' Fortress as the quest route comes to it: centre of Falador after the Knight's Sword, Attack 92, Strength 90, Defence 86, Hitpoints 55, Prayer 83, Magic 48, Rune scimitar worn; 12 quest points from Romeo 5, Druidic Ritual 4, Cook, Doric, Witch's Potion. Bank: 3,000 coins, 15 cakes from the coin leg, a few runes for teleports; no uniform and no cabbage, so the plan's own shopping is in the measured ticks",
+    "source": {
+        "kind": "generated",
+        "spec": {
+            "position": {
+                "x": 2970,
+                "z": 3380,
+                "level": 0
+            },
+            "skills": {
+                "Attack": 92,
+                "Strength": 90,
+                "Defence": 86,
+                "Hitpoints": 55,
+                "Prayer": 83,
+                "Magic": 48,
+                "Mining": 64,
+                "Smithing": 82,
+                "Crafting": 59,
+                "Thieving": 57,
+                "Woodcutting": 56
+            },
+            "inventory": [
+                {
+                    "id": 1891,
+                    "count": 1
+                },
+                {
+                    "id": 1891,
+                    "count": 1
+                }
+            ],
+            "equipment": [
+                {
+                    "id": 1333,
+                    "count": 1,
+                    "slot": 3
+                }
+            ],
+            "bank": [
+                {
+                    "id": 995,
+                    "count": 3000
+                },
+                {
+                    "id": 1891,
+                    "count": 15
+                },
+                {
+                    "id": 563,
+                    "count": 5
+                },
+                {
+                    "id": 556,
+                    "count": 50
+                },
+                {
+                    "id": 555,
+                    "count": 20
+                }
+            ],
+            "varps": {
+                "29": 2,
+                "31": 100,
+                "67": 3,
+                "80": 4,
+                "101": 12,
+                "144": 100
+            }
+        }
+    },
+    "sha1": "f64e4b683397cadb41b54518bf2de895b12f4f0f",
+    "createdAt": "2026-12-24T17:46:05.854Z",
+    "saveVersion": 6,
+    "summary": {
+        "position": {
+            "x": 2970,
+            "z": 3380,
+            "level": 0
+        },
+        "levels": {
+            "Attack": 92,
+            "Defence": 86,
+            "Strength": 90,
+            "Hitpoints": 55,
+            "Prayer": 83,
+            "Magic": 48,
+            "Woodcutting": 56,
+            "Crafting": 59,
+            "Smithing": 82,
+            "Mining": 64,
+            "Thieving": 57
+        },
+        "current": {
+            "Attack": 92,
+            "Defence": 86,
+            "Strength": 90,
+            "Hitpoints": 55,
+            "Ranged": 1,
+            "Prayer": 83,
+            "Magic": 48,
+            "Cooking": 1,
+            "Woodcutting": 56,
+            "Fletching": 1,
+            "Fishing": 1,
+            "Firemaking": 1,
+            "Crafting": 59,
+            "Smithing": 82,
+            "Mining": 64,
+            "Herblore": 1,
+            "Agility": 1,
+            "Thieving": 57,
+            "Slayer": 1,
+            "Runecraft": 1
+        },
+        "inventory": [
+            {
+                "id": 1891,
+                "name": "cake",
+                "count": 1
+            },
+            {
+                "id": 1891,
+                "name": "cake",
+                "count": 1
+            }
+        ],
+        "worn": [
+            {
+                "id": 1333,
+                "name": "rune_scimitar",
+                "count": 1
+            }
+        ],
+        "bank": [
+            {
+                "id": 995,
+                "name": "coins",
+                "count": 3000
+            },
+            {
+                "id": 1891,
+                "name": "cake",
+                "count": 15
+            },
+            {
+                "id": 563,
+                "name": "lawrune",
+                "count": 5
+            },
+            {
+                "id": 556,
+                "name": "airrune",
+                "count": 50
+            },
+            {
+                "id": 555,
+                "name": "waterrune",
+                "count": 20
+            }
+        ],
+        "varps": {
+            "4": -1,
+            "9": -1,
+            "13": -1,
+            "16": -1,
+            "28": -1,
+            "29": 2,
+            "31": 100,
+            "41": -1,
+            "54": -1,
+            "55": -1,
+            "56": -1,
+            "64": -1,
+            "67": 3,
+            "80": 4,
+            "101": 12,
+            "104": -1,
+            "119": -1,
+            "120": -1,
+            "121": -1,
+            "123": -1,
+            "126": -1,
+            "144": 100,
+            "163": -1,
+            "181": -1,
+            "205": -1,
+            "209": -1,
+            "217": -1,
+            "218": -1,
+            "257": -1,
+            "275": -1,
+            "276": -1,
+            "281": 1000,
+            "284": -1
+        },
+        "ironman": null
+    }
+}

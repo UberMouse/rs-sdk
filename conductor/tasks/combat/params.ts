@@ -815,7 +815,8 @@ export interface GroundWatch {
     /** Item key to the stack size and the number of ground entries it had when it became ours. */
     owned: Map<string, { count: number; entries: number }>;
     sites: Site[];
-    engaged: { index: number; name: string; x: number; z: number; radius: number } | null;
+    /** `castTick`: struck by a spell then, which leaves the bot out of combat while it flies (`noteCast`). */
+    engaged: { index: number; name: string; x: number; z: number; radius: number; castTick?: number } | null;
     /** Ranged ammo carried plus worn at the last look, or null before the first: what a pile may have grown by is what was fired since. */
     ammo: number | null;
     /** Arrows fired and not yet seen landing, by the tick of the look that saw them leave the quiver (oldest first). */

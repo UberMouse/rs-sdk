@@ -21,6 +21,7 @@ import {
     slayerPhases,
     CHAELDAR_SPOTS,
     KALPHITE_SPOTS,
+    slayerDeadEnds,
     slayerRequires,
     SLAYER_BANK_NEEDS,
     type SlayerPlanSpec,
@@ -48,5 +49,6 @@ export default definePlan({
         'Slayer tasks from Turael (easy list), fish from the nearest bank; flicks protection prayers, rests and refills after a lost fight, picks up herbs',
     bankNeeds: SLAYER_BANK_NEEDS,
     requires: slayerRequires(spec, 30),
+    deadEnds: slayerDeadEnds(spec),
     phases: slayerPhases(spec),
 });

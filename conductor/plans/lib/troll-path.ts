@@ -96,6 +96,8 @@ export const pathNorth = (
     }),
 ];
 
+/** A constant: the lint reads a literal against every plan importing this module, also one that only goes north. */
+const STILE_BACK = 'stile-back';
 /** South from the plateau to Burthorpe while `going`. */
 export const pathSouth = (going: Cond): Step[] => [
     go('to-burthorpe', { x: 2880, z: 3556 }, [going, surface, posX.lt(2878), posX.gt(2822), posZ.lt(3566)], {
@@ -105,7 +107,7 @@ export const pathSouth = (going: Cond): Step[] => [
     go(
         'hut-back',
         { x: 2825, z: 3555 },
-        [going, surface, posX.le(2822), any(posZ.lt(3563), all(lastDone('stile-back'), posZ.lt(3568)))],
+        [going, surface, posX.le(2822), any(posZ.lt(3563), all(lastDone(STILE_BACK), posZ.lt(3568)))],
         { tol: 1 },
     ),
     op(
@@ -113,7 +115,7 @@ export const pathSouth = (going: Cond): Step[] => [
         'Stile',
         'Climb-over',
         [2817, 3564, 1],
-        [going, not(lastDone('stile-back')), surface, posX.le(2822), posZ.ge(3563), posZ.lt(3568)],
+        [going, not(lastDone(STILE_BACK)), surface, posX.le(2822), posZ.ge(3563), posZ.lt(3568)],
     ),
     go(
         'path-back',

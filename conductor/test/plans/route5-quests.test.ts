@@ -101,6 +101,15 @@ describe('ew-prep', () => {
 /** Upstairs with the ore, the bot at (x, z); Vyvin at (vyvinX, 3335), the cupboard seen open or shut. */
 const vyvinAt = (vyvinX: number, at = { x: 2984, z: 3335 }, open = true) => {
     const v = view({ 'Blurite ore': 1 });
+    // the Squire was told a talk ago
+    Object.assign(v, {
+        timesDone: (name: string) => (name === 'squire-report' ? 1 : 0),
+        journalText: () => undefined,
+        journalAge: () => 1,
+        lastFailed: () => false,
+        questDone: () => false,
+        held: (name: string) => v.inv(name),
+    });
     Object.assign(v.state, {
         player: { worldX: at.x, worldZ: at.z, level: 2 },
         nearbyNpcs: [{ name: 'Sir Vyvin', x: vyvinX, z: 3335 }],

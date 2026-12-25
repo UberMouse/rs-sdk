@@ -13,7 +13,7 @@
 ## Items Needed
 
 - Bronze medium helmet
-- Iron chainmail
+- Iron chainbody
 - Cabbage (must NOT be from Draynor Manor; the Monastery cabbage patch works)
 
 ## Rewards
@@ -23,26 +23,27 @@
 ## Walkthrough
 
 1. Speak to **Sir Amik Varze** on the 3rd floor of the **White Knights' Castle** in Falador. He asks you to infiltrate the Black Knights' Fortress and sabotage their secret weapon.
-2. Equip the **bronze medium helmet** and **iron chainmail** as a disguise.
+2. Equip the **bronze medium helmet** and **iron chainbody** as a disguise.
 3. Travel north to the **Black Knights' Fortress** on Ice Mountain.
-4. Enter the fortress wearing the disguise. Push through the wall on the south side to gain entry to the inner area.
-5. Climb the ladder and listen at the **grill** on the eastern wall to learn about the Black Knights' invincibility potion.
+4. Enter by the guards' door wearing the disguise, push the wall opposite it and take the ladders over the roof to the ground floor on the east side.
+5. Listen at the **grill** there to learn about the Black Knights' invincibility potion.
 6. Pick up a **cabbage** from the Monastery garden if you have not already (do not use a Draynor Manor cabbage as it will not work).
-7. Go to the room above the cauldron and use the **cabbage** on the **hole** in the floor. The cabbage falls into the potion, ruining it.
+7. Go through the banquet hall and up to the room above the cauldron, and use the **cabbage** on the **hole** in the floor. The cabbage falls into the potion, ruining it.
 8. Return to Sir Amik Varze to complete the quest.
 
-### Bot notes (parked 2026-11-01)
+### Bot notes
 
-Draft `conductor/runs/questw5/plans/black-knights-fortress.ts` (save `lib:black-knights-fortress-start`: Falador east bank (3013, 3357), Att/Str/Def 40, HP 50, disguise worn, iron scimitar, 20 swordfish, a normal Cabbage in the last pack slot, 12 QP from real quest varps) reached the quest start and the fortress interior but not the grill. [v 2026-11-01 questw5 local]
+Plan `conductor/plans/black-knights-fortress.ts`, 588 and 590 ticks from the centre of Falador with the uniform still to buy (Wayne's chainbody 210 coins, Peksa's helm 24). [v 2026-12-24 ntqa local]
 
-- Sir Amik Varze (2962, 3338) level 2: choices "seek a quest", "laugh in the face" (40 s). The disguise opens the fortress door (3016, 3513). [v 2026-11-01 questw5 local]
-- The cabbage must be the normal one (obj 1965); the Draynor `magic_cabbage` is refused (`quest_blackknight.rs2`). Combat's low-HP eat takes the first edible slot, so keep the Cabbage last, and expect it eaten once the food runs out. [v 2026-11-01 questw5 local]
-- Fortress locs (`server/content/maps/m47_54.jm2`): door (3016, 3513), secret wall level 0 (3016, 3517), banquet-hall door (3020, 3515), ladder (3021, 3510) level 0 to 1, Grill (3025, 3507), level-1 door (3025, 3511), level-1 secret Wall (3030, 3510), Hole (3031, 3507) level 1. [server data, unverified in game 2026-11-01]
-- The walker opened the banquet-hall door (3020, 3515): a dialog and Black Knight (level 33) aggro followed. They respawn, so the combat task fought for about 6 minutes and about 7 swordfish per aggro at Defence 40. Avoid the hall. [v 2026-11-01 questw5 local]
-- The Grill (3025, 3507) is not usable from the hall: "Cannot reach Grill" from (3024, 3507), (3025, 3506) and (3025, 3508), even with `unreachable: true`. East of it is a closed pocket (x 3025-3026, z 3506-3510, plus x 3022-3026 at z 3510) at the foot of the ladder (3021, 3510), which is reached by climbing down from level 1 (lands at (3022, 3510)). [v 2026-11-01 questw5 local]
-- Level 1 from the ladder (3021, 3510): x 3021-3029, z 3511-3514 plus (3030, 3511); the level-1 Wall (3030, 3510) leads south into the hole room, Hole (3031, 3507). A second ladder strip, up from level 0 (3022, 3518), joins level 1 at x 3022-3029, z 3517-3518; but (3022, 3517) on level 0 is reached only through the banquet-hall door (3020, 3515), which the walker does not open as a route step (a walk ran out of ticks at (3019, 3515)). Untried alternative: Push the secret Wall (3016, 3517) from (3016, 3516) and climb the Ladder (3015, 3518). Collision analysis: scratch script `grid.ts` over the real collision data. [v 2026-11-01 questw5 local]
-- `v.quest('fortress')` can read 'none' just after the start talk: gate on `v.last` too. [v 2026-11-01 questw5 local]
-- The Wilderness starts at z 3520, just north of the fortress: a combat area centred at (3022, 3512) radius 20 fails preflight; (3024, 3508) radius 8 passes. [v 2026-11-01 questw5 local]
+- The grill and the hole are in two parts of the fortress that no inside way joins. [v 2026-12-24 ntqa local]
+  - **Grill:** guards' door (3016, 3513), push the wall (3016, 3517), up the ladder and the next to the roof (3016, 3518), over it, down to (3020, 3515) on floor 1, up again and down on the east side to the grill (3025, 3507), used from (3025, 3508).
+  - **Hole:** the banquet hall's door (3020, 3515), "I don't care. I'm going in anyway.", the ladder at the north side up to the passage (3026, 3517), push the wall (3030, 3510), the hole (3031, 3507).
+  - The hall's ladder ends in the passage (3022 to 3031, 3517) itself. The rooms west of it on that floor belong to the grill's side: taken for the hole's, they cost a round over the roof, 200 ticks. [v 2026-12-24 ntqa local]
+- While a guard hits, the quest journal does not open: whoever has to read how far the quest is leaves the hall first. [v 2026-12-24 ntqa local]
+- The hall's Black Knights (level 33) attack whoever comes in, and come again: run past, do not fight. At Defence 86 they cost no food. [v 2026-12-24 ntqa local]
+- The way out from the hole is a teleport, once "You hear the witch groan in dismay" has come: a cast during the scene before is dropped. [v 2026-12-24 ntqa local]
+- The cabbage must be the normal one (obj 1965); the Draynor `magic_cabbage` is refused (`quest_blackknight.rs2`). It is food too, so carry a second. [v 2026-12-24 ntqa local]
+- The Wilderness starts at z 3520, just north of the fortress. [v 2026-11-01 questw5 local]
 
 ## Key NPCs & Locations
 
@@ -51,5 +52,5 @@ Draft `conductor/runs/questw5/plans/black-knights-fortress.ts` (save `lib:black-
 | Sir Amik Varze            | White Knights' Castle, 3rd floor, Falador    |
 | Black Knights' Fortress   | Ice Mountain, north of Falador               |
 | Monastery cabbage patch   | South of the fortress, on the mountain path  |
-| Grill                     | Inside the fortress, eastern wall             |
+| Grill                     | Ground floor (3025, 3507), by the roof only  |
 | Cauldron / hole           | Inside the fortress                           |

@@ -93,15 +93,27 @@ export async function playOn(run: GoOnRun): Promise<RouteResult> {
     const { restocks } = goOn;
     /** The legs that failed with none done since. */
     let inARow = 0;
-    /** The legs of this process that ended in a death. */
+    /** The deaths of this process. */
     let deaths = 0;
+    /** The deaths the choice of legs knows of. */
+    let known = run.deaths.count;
+    /** The next leg, chosen anew after a death that no leg ended in: it came between two runs. */
+    const next = () => {
+        const unknown = run.deaths.count - known;
+        if (unknown > 0) {
+            known += unknown;
+            deaths += unknown;
+            choice.died();
+        }
+        return choice.next();
+    };
     const tooMany = () => run.deaths.count >= ROUTE_DEATHS;
     const putOff = (...of: Parameters<LegChoice['putOff']>) => {
         const said = choice.putOff(...of);
         goOn.onPutOff?.(said);
         return run.readBank(of[0].name);
     };
-    for (let leg = choice.next(); leg && inARow < FAILED_IN_A_ROW && !tooMany(); leg = choice.next()) {
+    for (let leg = next(); leg && inARow < FAILED_IN_A_ROW && !tooMany(); leg = next()) {
         const playing = leg;
         const why = goOn.reload?.(choice.putOffs().flatMap(({ leg: l }) => [l, ...(l.prep ?? [])]));
         if (why) return run.result('reload', 'stopped', leg.name, why);
@@ -122,6 +134,7 @@ export async function playOn(run: GoOnRun): Promise<RouteResult> {
             deaths++;
             choice.died();
             run.deaths.died(leg.name);
+            known = run.deaths.count;
         }
         if (end.earned) {
             choice.earned();

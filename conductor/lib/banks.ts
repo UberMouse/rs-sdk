@@ -1,7 +1,9 @@
 // Banks, for tasks that bank "at the nearest bank" when given no area: the bank sites of lib/bank-sites.ts (the world
 // index's, with the curated facts laid over them), and the walk that picks the nearest.
+import type { BotWorldState } from '../../sdk/types';
+import { bankInView } from '../actions/bank/counter';
 import type { Area } from './area';
-import { type Account, meetsOneOf, NO_ACCOUNT } from './account';
+import { type Account, accountOf, meetsOneOf, NO_ACCOUNT } from './account';
 import { BANKS, type BankSite } from './bank-sites';
 import { CONNECTORS, MAX_HOPS } from './connectors';
 import { nearestWay } from './walk-graph';
@@ -28,6 +30,12 @@ export function nearestBank(
         { account, connectors: CONNECTORS, maxHops: MAX_HOPS },
     );
     return way && candidates[way.target];
+}
+
+/** Whether the `bank` task has a bank to go to from where the bot stands: one in view, or one a walk reaches. */
+export function bankReached(s: BotWorldState): boolean {
+    const p = s.player;
+    return !p || bankInView(s) || !!nearestBank({ level: p.level, x: p.worldX, z: p.worldZ }, accountOf(s));
 }
 
 export const bankArea = (b: BankSite): Area => ({
