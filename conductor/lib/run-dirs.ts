@@ -11,6 +11,9 @@ export const reloadFile = (bot: string): string => join(runsDir(bot), 'route-rel
 
 export const routeFailuresPath = (bot: string): string => join(runsDir(bot), 'route-failures.json');
 
+/** What the route's process says of itself (lib/route-status.ts). */
+export const routeStatusPath = (bot: string): string => join(runsDir(bot), 'route-status.json');
+
 /** The folders of the code a route loads. */
 export const ROUTE_CODE_DIRS: readonly string[] = ['actions', 'core', 'lib', 'plans', 'routes', 'tasks'].map(d =>
     join(REPO_ROOT, 'conductor', d),

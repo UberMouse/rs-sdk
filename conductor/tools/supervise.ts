@@ -41,6 +41,7 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
+import { ParkedRings } from '../lib/parked';
 import { BarredLegs, deathsWaitLine } from '../lib/barred';
 import { deathsPath, killsLookedSince, markLooked } from '../lib/deaths';
 import { gatewayStatus, loadBotEnvOrFail, publicServer, REPO_ROOT, sleep } from '../lib/env';
@@ -53,7 +54,7 @@ import {
     noLoginLine,
     passOnRefusal,
 } from '../lib/login-turn';
-import { reloadFile, ROUTE_CODE_DIRS, routeFailuresPath, runsDir } from '../lib/run-dirs';
+import { reloadFile, ROUTE_CODE_DIRS, routeFailuresPath, routeStatusPath, runsDir } from '../lib/run-dirs';
 import { pidAlive, readCmdline } from '../lib/run-logs';
 import {
     type BotStatus,
@@ -156,9 +157,21 @@ const barred = new BarredLegs({
     ping,
     log: note,
 });
+const parked = flags.route
+    ? new ParkedRings({
+          bot,
+          failures: routeFailuresPath(bot),
+          status: routeStatusPath(bot),
+          since: Date.now(),
+          kept: join(dir, 'parked.json'),
+          ping,
+          log: note,
+      })
+    : undefined;
 const lookAtDeaths = (settled: boolean) => {
     try {
         barred.look(settled);
+        parked?.look();
     } catch (e) {
         note(`the deaths are not looked at: ${errMessage(e)}`);
     }
@@ -317,6 +330,7 @@ const how = await supervise(
         sleep,
         status,
         client: () => liteClientState(bot!),
+        parked,
         takingUp,
         startClient,
         // a fast stack stands still while no run is on

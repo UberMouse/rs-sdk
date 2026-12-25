@@ -1,10 +1,8 @@
 // The route's status file, conductor/runs/<bot>/route-status.json: what runRoute hands RouteDeps.writeStatus at each
 // leg start and end, then the route's end (RouteEndStatus) once its RESULT is out, plus the pid of the process running
 // it and the wall-clock time of the write, for a reader in another process.
-import { join } from 'node:path';
 import type { RouteEndStatus, RouteStatusUpdate } from './route-result';
 import { replaceFile } from './kept-file';
-import { runsDir } from './run-cli';
 
 /** What the file holds. */
 type RouteStatusFile = (RouteStatusUpdate | RouteEndStatus) & {
@@ -13,7 +11,7 @@ type RouteStatusFile = (RouteStatusUpdate | RouteEndStatus) & {
     updatedAt: string;
 };
 
-export const routeStatusPath = (bot: string): string => join(runsDir(bot), 'route-status.json');
+export { routeStatusPath } from './run-dirs';
 
 /** Throws when it cannot (runRoute keeps that as a warning). */
 export function writeRouteStatus(path: string, status: RouteStatusUpdate | RouteEndStatus): void {

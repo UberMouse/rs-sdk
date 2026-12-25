@@ -1,3 +1,7 @@
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { ParkedRings } from '../../lib/parked';
 import { TICK_STALL_MS } from '../../lib/engine/watch';
 import { describe, expect, test } from 'bun:test';
 import { RESTOCK_CODE, RESTOCK_MAX_MS, RESTOCK_MIN_MS } from '../../lib/restock';
@@ -39,6 +43,7 @@ const end = (kind: string | null, legsMet = 0, reason = 'why'): RunEnd => ({
 const FINE: BotStatus = { inGame: true, stateAge: 100, controllers: 0 };
 
 interface Script {
+    parked?: ParkedRings;
     /** Each route's length in ms and its end; Infinity runs until told to stop. */
     runs: { ms: number; end: RunEnd }[];
     /** The gateway's word at a time. */
@@ -111,6 +116,7 @@ async function run(s: Script) {
                 w.out = false;
             },
             keepLogin: (route, leg) => void kept.push(`${route}/${leg}`),
+            parked: s.parked,
             noLogin: why => void noLogins.push({ at: now, why }),
             deathsWait: (_, stillIn) => void deathsWaits.push(stillIn),
             startRun: () => {
@@ -719,6 +725,29 @@ describe('supervise', () => {
         return { ms, end: { ...end(kind, out.legsMet()), onlyShort: out.onlyShort() } };
     };
     const shop = { leg: 'guild-natures', goalMet: false };
+    test('nothing left to play rings once, not at each pause nor at the next supervisor, and anew after a goal met', async () => {
+        const dir = mkdtempSync(join(tmpdir(), 'parked-'));
+        const rung: string[] = [];
+        const supervisor = () =>
+            new ParkedRings({
+                bot: 'b',
+                failures: join(dir, 'route-failures.json'),
+                status: join(dir, 'route-status.json'),
+                since: 0,
+                kept: join(dir, 'parked.json'),
+                ping: line => void rung.push(line),
+                log: () => {},
+            });
+        const stuck = process(2 * MIN, [shop]);
+        const pauses = [...Array(PUT_OFF_TRIES + 2).fill(stuck), { ms: 0, end: end('complete') }];
+        await run({ parked: supervisor(), runs: pauses });
+        await run({ parked: supervisor(), runs: pauses });
+        expect(rung).toEqual([expect.stringContaining('WATCHDOG b nothing-left: nothing left to play')]);
+        const met = process(MIN, [{ leg: 'x', goalMet: true }]);
+        await run({ parked: supervisor(), runs: [met, ...pauses] });
+        expect(rung).toHaveLength(2);
+    });
+
     test('the same leg going on short of its goal over and over reaches the pause', async () => {
         // however long its process runs
         for (const ms of [2 * MIN, 9 * MIN]) {
