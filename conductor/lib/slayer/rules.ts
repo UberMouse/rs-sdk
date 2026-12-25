@@ -31,7 +31,7 @@ import { worn as wornBy } from '../items';
 import { FISH_TICKS, junk } from '../pack-worth';
 import { type Account, accountOf } from '../account';
 import { legEstimator } from '../detour';
-import { isPoisoned, poisonedAt } from '../poison';
+import { isPoisoned } from '../poison';
 import { exactName, findSkill, INVENTORY_SLOTS } from '../util';
 import { BLACK_DRAGONS_WAY, BLUE_DRAGONS_WAY, type Way, wayHp, wayLeast, wayProtected, wayShort } from '../way';
 import {
@@ -269,6 +269,7 @@ export const CHECK_PHASE = 'slayer-check';
 export const LEAVE_CAST_PHASE = 'leave-cast';
 export const ANTIDOTE_PHASE = 'antidote';
 export const BANK_EAT_PHASE = 'eat-at-bank';
+export const POISON_BANK_PHASE = 'poison-bank';
 export const GEM_PHASE = 'slayer-gem';
 export const GEM_COINS_PHASE = 'gem-coins';
 export const RESTOCK_PHASE = 'restock';
@@ -307,7 +308,7 @@ const held = (v: PlanView, item: string) => v.inv(item) > 0 || worn(v, item);
 const missingRunes = (v: PlanView) => TELEPORT_RUNES.filter(r => v.inv(r.item) === 0 && (v.bank(r.item) ?? 0) > 0);
 /** Attacked, or in a fight of its own: not the client's flag, which outlasts the fight and which a poison holds up. */
 export const inCombat = (v: PlanView) => inFight(v.state);
-export const poisonedNow = (v: PlanView) => poisonedAt(v.state) !== null;
+export const poisonedNow = (v: PlanView) => isPoisoned(v.state);
 /** A poisoned bot holding a cure: drunk at the next gap. */
 export const cureDue = (v: PlanView) => poisonedNow(v) && heldAntidote(v) !== undefined;
 
@@ -1429,7 +1430,6 @@ export function slayerRules() {
         return (
             outside(v) &&
             foodN(v) >= REROLL_FOOD &&
-            !poisonShort(v) &&
             ((s !== undefined && (parked(s, v) || lossParked(s, v))) || (rerollable(v) && !fightable(v)))
         );
     };
@@ -1559,7 +1559,6 @@ export function slayerRules() {
     };
     const foodLow = (v: PlanView) => {
         const s = spotOf(v);
-        if (poisonShort(v)) return true;
         // A task that will be rerolled needs only the reroll's fish, not the spot's fight minimum.
         if (!s || !ready(s, v)) return foodN(v) < REROLL_FOOD;
         return foodN(v) < leaveNow(s, v) || loadShort(s, v);
@@ -1580,7 +1579,7 @@ export function slayerRules() {
         const drained =
             s.way !== undefined &&
             v.z < UNDERGROUND_Z &&
-            isPoisoned(v.state) &&
+            poisonedNow(v) &&
             !heldAntidote(v) &&
             n < minNow(s, v) + bitesFor(POISON_ON_THE_WAY, v);
         // A flicked fight is topped up for as it is set out for: not from the far side of its walk-in, nor out of Paterdomus.
@@ -1950,6 +1949,7 @@ export function slayerRules() {
         missingGear,
         keyDue,
         atBank,
+        poisonShort,
         bankNow,
         fleeBank,
         foodLow,

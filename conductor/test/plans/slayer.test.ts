@@ -1020,8 +1020,8 @@ describe('a task other players hold', () => {
     });
 });
 
-test('the plan is a few phases, not one per monster: at most 54, each with its own name', () => {
-    expect(chaeldar.phases.length).toBeLessThanOrEqual(54);
+test('the plan is a few phases, not one per monster: at most 55, each with its own name', () => {
+    expect(chaeldar.phases.length).toBeLessThanOrEqual(55);
     expect(new Set(chaeldar.phases.map(x => x.name)).size).toBe(chaeldar.phases.length);
 });
 
@@ -5215,10 +5215,8 @@ describe('a cure for the poisonous kinds (cave crawlers, Kalphite)', () => {
             worn: ['Dramen staff'],
         };
         for (const left of [4, 2, 0]) {
-            // The message is 1,107 ticks old, as it was there: the poison goes on, and nothing announces it again.
-            const seen = stung(view({ ...over, fish: left }));
-            const v = { ...seen, state: { ...seen.state, tick: 1108 } } as PlanView;
-            expect([left, chosen(chaeldar, v)]).toEqual([left, 'restock']);
+            const v = stung(view({ ...over, fish: left }));
+            expect([left, chosen(chaeldar, v)]).toEqual([left, 'poison-bank']);
             expect(paramsOf(chaeldar, v).area).not.toEqual(bankArea('zanaris-bank'));
         }
         expect(chosen(chaeldar, view({ ...over, fish: 4 }))).toBe('slayer-assign');
@@ -5236,7 +5234,7 @@ describe('a cure for the poisonous kinds (cave crawlers, Kalphite)', () => {
             counts: { lost: 1 },
         });
         expect(chosen(chaeldar, lost)).toBe('rest-lost');
-        expect(chosen(chaeldar, stung(lost))).toBe('restock');
+        expect(chosen(chaeldar, stung(lost))).toBe('poison-bank');
         expect(paramsOf(chaeldar, stung(lost)).area).toMatchObject({ x: 2727, z: 3493 });
     });
 
@@ -5432,7 +5430,7 @@ describe('a cure for the poisonous kinds (cave crawlers, Kalphite)', () => {
 
     test('poisoned with no food and no task, the restock is the nearest bank (Seers beside it), not Zanaris', () => {
         const beside = view({ task: null, fish: 0, at: [2731, 3489], combat: 126, bankFish: 40 });
-        expect(chosen(chaeldar, stung(beside))).toBe('restock');
+        expect(chosen(chaeldar, stung(beside))).toBe('poison-bank');
         expect(paramsOf(chaeldar, stung(beside)).area).toMatchObject({ x: 2727, z: 3493 });
         // Not poisoned, the master's bank as before.
         expect(paramsOf(chaeldar, beside).area).not.toMatchObject({ x: 2727, z: 3493 });

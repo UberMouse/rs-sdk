@@ -108,6 +108,7 @@ import {
     EAT_BELOW,
     ANTIDOTE_PHASE,
     BANK_EAT_PHASE,
+    POISON_BANK_PHASE,
     slayerRules,
     type SlayerRules,
     SPARSE_MAX_FAILS,
@@ -751,7 +752,25 @@ export function slayerPhases(): Phase[] {
                 maxFails: 3,
             }),
         );
-    phases.push(...runePhases(r));
+    phases.push(
+        // Ahead of every phase that walks far (runes, gear, the altar, the master, the spot): poisoned, uncured and with too little to
+        // eat for such a walk, the bot goes to the nearest bank.
+        phase(bank, r.restockParams, {
+            name: POISON_BANK_PHASE,
+            keeps: KEEP,
+            when: v =>
+                r.outside(v) &&
+                r.poisonShort(v) &&
+                !inCombat(v) &&
+                !inPaterdomusDungeon(v) &&
+                bankHasFood(v) &&
+                !v.lastDone(POISON_BANK_PHASE),
+            counts: restockCounts,
+            onFail: 'continue',
+            maxFails: 3,
+        }),
+        ...runePhases(r),
+    );
     phases.push(
         // Along the way to what comes next, until out of Zanaris: a teleport that way is cast where the bot stands, not after
         // the walk to the ladder (25 ticks). A way that failed once is left by the ladder.

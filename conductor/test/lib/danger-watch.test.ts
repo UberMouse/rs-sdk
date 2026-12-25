@@ -6,7 +6,6 @@ import { gzipSync } from 'node:zlib';
 import {
     DANGER_CLEAR_TICKS,
     DANGER_MIN_TICKS,
-    DANGER_POISON_TICKS,
     dangerAt,
     dangerFinding,
     dangerSamplesOf,
@@ -14,6 +13,7 @@ import {
     resetDangerCache,
     type DangerSample,
 } from '../../lib/danger-watch';
+import { POISON_LASTS_TICKS } from '../../lib/poison';
 import { startLiveWatchdog } from '../../lib/live-watchdog';
 import { SIGNALS } from '../../lib/run-watchdog';
 
@@ -236,14 +236,14 @@ describe('dangerSamplesOf', () => {
         expect(s[2]!.t).toBe(T0 + 2 * MS);
     });
 
-    test('a poison message makes the bot poisoned for DANGER_POISON_TICKS', () => {
+    test('a poison is told while it lasts, by the memory the run has', () => {
         const msg = [{ type: 0, text: 'You have been poisoned!', sender: '', tick: 10 }];
         const s = dangerSamplesOf(
             recording([
                 { tick: 9, player: player(30, false), inventory: [] },
                 { tick: 10, gameMessages: msg },
-                { tick: 10 + DANGER_POISON_TICKS },
-                { tick: 11 + DANGER_POISON_TICKS },
+                { tick: 10 + POISON_LASTS_TICKS },
+                { tick: 11 + POISON_LASTS_TICKS },
             ]),
         );
         expect(s.map(x => x.poisoned)).toEqual([false, true, true, false]);
