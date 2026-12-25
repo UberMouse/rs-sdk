@@ -6,8 +6,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { BotWorldState, CombatEvent } from '../../../sdk/types';
 import { deathsWaitLine, PLAYER_KILL } from '../../lib/barred';
-import { killLine } from '../../lib/live-run/route';
-import { restBeside } from '../../lib/plan/wake';
+import { killLine, wakeHost } from '../../lib/live-run/route';
+import { restBeside, wakeStep } from '../../lib/plan/wake';
+import { wakeMemory } from '../../lib/plan/wake-memory';
 import type { TaskResult } from '../../lib/task';
 import {
     type Death,
@@ -225,6 +226,18 @@ describe('three kills on routes/ironman.ts', () => {
     }, 120_000);
 });
 
+const killJob = (state: BotWorldState, session: object, legs: Leg[], plans: Map<Leg, unknown>) =>
+    ({
+        session,
+        sdk: {
+            getState: () => state,
+            onStateUpdate: () => () => {},
+            getConnectionState: () => 'connected',
+            onConnectionStateChange: () => () => {},
+        },
+        route: { def: { legs }, plans },
+    }) as never;
+
 const waits = (reason: string) => deathsWaitLine('tester', reason, null);
 const wildPlan = (name: string) =>
     definePlan({
@@ -243,8 +256,7 @@ const WOOD = leg('wood', 'Woodcutting');
 const THIEF = leg('thief', 'Thieving');
 
 /** `kills` says how often a player gets each leg before it is done. */
-async function play(legs: Leg[], kills: Record<string, number>, wild = ['agility'], cut = false) {
-    const bot = follow();
+async function play(legs: Leg[], kills: Record<string, number>, wild = ['agility'], cut = false, bot = follow()) {
     const ran: string[] = [];
     const rests: number[] = [];
     const skills = { agility: 'Agility', wood: 'Woodcutting', thief: 'Thieving' } as Record<string, string>;
@@ -316,11 +328,20 @@ describe('a --go-on route', () => {
         expect(result.stop.reason).toContain('kills-looked');
     });
 
-    test('a wait cut short is the last one', async () => {
+    test('a wait cut short is the last one; the next process waits again and plays the leg', async () => {
         const { result, ran, rests } = await play([AGILITY], { agility: 1 }, ['agility'], true);
         expect(ran).toEqual(['agility']);
         expect(rests).toHaveLength(1);
-        expect(result.stop).toMatchObject({ kind: 'put-off', code: 'deaths' });
+        // no look is waited for: the mark runs down by itself, and the supervisor starts the route again
+        expect(result.stop.kind).toBe('put-off');
+        expect(result.stop.code).toBeUndefined();
+        const bot = follow();
+        bot.killed('agility');
+        bot.live(10);
+        const first = await play([AGILITY], {}, ['agility'], true, bot);
+        expect([first.ran, first.result.stop.code]).toEqual([[], undefined]);
+        const next = await play([AGILITY], {}, ['agility'], false, bot);
+        expect([next.rests.length, next.ran, next.result.stop.kind]).toEqual([1, ['agility'], 'complete']);
     });
 });
 
@@ -422,6 +443,21 @@ test('the line of a kill names what it cost and the legs held for want of it', (
     );
     expect(line).toContain('lost: Rune pickaxe, Vial');
     expect(line).toContain('until a route-reload: mine (without Rune pickaxe, Vial)');
+});
+
+test('with no record of the bank the legs are named all the same', () => {
+    const mine = leg('mine', 'Mining');
+    const plan = definePlan({ name: 'mine', needs: [{ item: 'Vial' }], phases: calm('mine').phases });
+    const state = OUT.skill('Mining', 1).player({ at: RESPAWN }).build();
+    const job = killJob(state, { bot: 'no-such-bot-onehp', keptBank: null }, [mine], new Map([[mine, { def: plan }]]));
+    expect(killLine(job, { kill: true, lost: ['Vial'], tile: null } as never)).toContain('mine (without Vial)');
+});
+
+test('a cure in mid-route fetches food banked after the process started', () => {
+    const state = OUT.player({ at: RESPAWN, hp: 1, maxHp: 99, combatLevel: 90 }).build();
+    const session = { bot: 'x', keptBank: new Map([['Rope', 1]]), seenBank: () => new Map([['Shark', 40]]) };
+    const { bank } = wakeHost(killJob(state, session, [], new Map()));
+    expect(wakeStep(state, bank, new Map(), wakeMemory())?.key).toBe('food');
 });
 
 test('alarm.json has the last kills', () => {

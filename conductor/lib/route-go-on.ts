@@ -231,7 +231,9 @@ function notDone(run: GoOnRun, inARow: number, tooManyDeaths: boolean): RouteRes
         return { ...r, stop: { ...r.stop, reason } };
     };
     const inDoubt = failed.some(p => p.code === STATUS_IN_DOUBT_CODE);
-    if (over || (!inDoubt && choice.allBarred(undone))) {
+    // a leg that only a player's mark holds comes by itself: no look is waited for while one is left
+    const comes = undone.some(l => choice.onlyResting(l));
+    if (over || (!inDoubt && !comes && choice.allBarred(undone))) {
         const { count } = run.deaths;
         return ended(`${count ? `${count} deaths since somebody looked, ` : ''}look at the bot's gear; `, DEATHS_CODE);
     }

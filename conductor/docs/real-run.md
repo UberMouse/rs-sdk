@@ -293,7 +293,8 @@ After two deaths in a leg with nothing gained between, that leg alone is not pla
 `WATCHDOG <bot> player-kill` line says each one: the leg, the tile, the killer's combat level where seen (no name) and the count;
 `playerKills` in `alarm.json` holds the last three, each with what was lost and the legs held for want of it (those wait for a
 `route-reload`, not for `kills-looked`). The leg is played again once 1,000 played ticks have passed, the game's mark; with
-nothing else to play the bot waits in the game beside a bank, and gives the wait up as soon as it does not go quietly. A death inside the mark is counted as any other. After the third kill no leg
+nothing else to play the bot waits in the game beside a bank, and gives the wait up as soon as it does not go quietly: the
+route ends `put-off`, its end gets the bot safe, and the supervisor starts it again, which waits out what is left. A death inside the mark is counted as any other. After the third kill no leg
 that goes to the Wilderness is played (told by its plan's phases, lib/wild-leg.ts), and the rest of the route goes on. Once the
 kills have been looked at, `touch conductor/runs/<bot>/kills-looked` opens the Wilderness again: a reload, `--looked` and changed
 code do not.

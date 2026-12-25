@@ -261,7 +261,8 @@ export function killLine({ session, sdk, route: r }: RouteJob, death: Death): st
     const at = tile ? `(${tile.x},${tile.z},${tile.level})` : 'a place not seen';
     const kills = killsOnFile(path);
     const s = readPinned(sdk);
-    const view = s && routeView(s, session.keptBank);
+    // with no record of the bank all that was lost is taken for gone: a leg too many is named, none left out
+    const view = s && routeView(s, bankNow(session) ?? new Map());
     const short = r.def.legs.flatMap(l => {
         const why = view && l.skip === undefined && needsLost(l, death.lost, { plan: p => r.plans.get(p)!.def }, view);
         return why ? [`${l.name} (${why})`] : [];
@@ -278,12 +279,15 @@ export function killLine({ session, sdk, route: r }: RouteJob, death: Death): st
     return `${head}. No Wilderness leg is played now${named}: ${openCommand(path)}`;
 }
 
+/** The bank as last seen in this process, else as the one before left it. */
+const bankNow = (session: RunSession) => session.seenBank?.() ?? session.keptBank;
+
 /** What the cure of a bot that woke hurt plays through (lib/plan/wake.ts). */
-const wakeHost = ({ session, sdk }: RouteJob, journal = 'woke hurt') => ({
+export const wakeHost = ({ session, sdk }: RouteJob, journal = 'woke hurt') => ({
     state: () => readPinned(sdk),
-    bank: session.keptBank,
+    bank: bankNow(session),
     // the route opens no plan here, so nothing else says what a quest still wants of the food (Tenzing's Trout)
-    reserve: (s: BotWorldState) => new Map([['Trout', reservedFood(routeView(s, session.keptBank), 'Trout')]]),
+    reserve: (s: BotWorldState) => new Map([['Trout', reservedFood(routeView(s, bankNow(session)), 'Trout')]]),
     stopping: session.stopping,
     play: async (task: { name: string }, params: unknown, observe: (s: BotWorldState) => void) => {
         await beginRun(session, sdk);
