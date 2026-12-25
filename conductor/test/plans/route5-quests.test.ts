@@ -16,7 +16,12 @@ const view = (inv: Record<string, number>): PlanView =>
         timesDone: () => 0,
         // the bars of the Knight's Sword, without which it makes others first
         bank: (n: ItemSpec) => (n === 'Iron bar' ? 2 : 0),
-        state: { player: { worldX: 2980, worldZ: 3340, level: 0 }, equipment: [], gameMessages: [] },
+        state: {
+            player: { worldX: 2980, worldZ: 3340, level: 0 },
+            equipment: [],
+            dialog: { isOpen: false },
+            gameMessages: [],
+        },
         quest: () => 'started',
     }) as unknown as PlanView;
 
