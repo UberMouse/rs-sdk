@@ -31,7 +31,7 @@ export interface LegRun extends RunOf {
     /** RunPlanOptions.handover: the run's own `until`, when the route has more to run after it. */
     handover?: Predicate;
     /** RunPlanOptions.waitsOut: the leg's waits for sold-out shelves are not used up. */
-    waitsOut?: true;
+    waitsOut?: true | 'again';
 }
 
 /** The route's first and last look at the account's status wait for the answer: no leg is held up by it. */

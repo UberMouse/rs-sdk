@@ -7,6 +7,7 @@
 import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { bankRecordPath, dropBankRecord } from '../../lib/bank-record';
+import { poisonRecordPath } from '../../lib/poison-record';
 import { deathsPath, dropDeaths } from '../../lib/deaths';
 import { type BotEnv, FETCH_TIMEOUT_MS, gatewayStatus } from '../../lib/env';
 import { managementPortFor } from '../../lib/instance';
@@ -248,6 +249,7 @@ export async function writeSave(
     // how the other life's legs failed would refuse this one's (`repeat-failure`), and nobody remembers its thefts
     rmSync(routeFailuresPath(env.username), { force: true });
     rmSync(theftRecordPath(env.username), { force: true });
+    rmSync(poisonRecordPath(env.username), { force: true });
     rmSync(gridRecordPath(env.username), { force: true });
     atomicWrite(before.path, bytes);
     const after = await saveStatus(env);

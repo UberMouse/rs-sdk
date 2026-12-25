@@ -1,12 +1,12 @@
 // The shops an item can be bought at, and which of them to go to when others have emptied the one a plan names. What each
 // sells, how much of it and how fast it comes back is the server's own data (the world index and lib/shop-stock.ts); by
 // hand is only which keepers may be used at all, and what of them the data does not tell (KEEPERS).
-import { type Account, accountOf, currentLevel } from './account';
+import { type Account, accountOf, currentLevel, meetsSet } from './account';
 import { CONNECTORS, MAX_HOPS } from './connectors';
 import { configName, objInfo } from './packs';
 import type { PlanView } from './plan';
-import { costAt, shopLayouts } from './shop-stock';
-import { nearestWay, worldGraph } from './walk-graph';
+import { costAt, shelfNow, shopLayouts, stocks } from './shop-stock';
+import { nearestWay, type Way, worldGraph } from './walk-graph';
 import { WORLD } from './world-index';
 
 export interface At {
@@ -18,8 +18,10 @@ export interface At {
 export interface Visit {
     npc: string;
     at?: At;
-    buy?: { item: string; count: number; minCount?: number; patience?: number }[];
+    buy?: { item: string; ids?: readonly number[]; count: number; minCount?: number; patience?: number }[];
     patience?: number;
+    /** Coins that stay: at another shop the toll of the way back is added to them. */
+    keepCoins?: number;
 }
 
 /**
@@ -67,6 +69,8 @@ export interface Source {
     serves: (a: Account) => boolean;
     /** Its own stock, by item in lower case: how many, and the ticks in which one comes back. */
     stock: ReadonlyMap<string, { count: number; rate: number }>;
+    /** The obj ids of the same: some shops sell two things of one name. */
+    ids: ReadonlySet<number>;
 }
 
 let read: Source[] | undefined;
@@ -91,7 +95,8 @@ export function sources(): readonly Source[] {
                         ] as const,
                 );
             const title = [...layout.titles.keys()][0]!;
-            read.push({ npc: f.name!, inv: layout.name, title, at: f.tile, serves, stock: new Map(stock) });
+            const ids = new Set(layout.stock.filter(l => l.count > 0).map(l => l.id));
+            read.push({ npc: f.name!, inv: layout.name, title, at: f.tile, serves, stock: new Map(stock), ids });
         }
     }
     return read;
@@ -115,6 +120,36 @@ export const bareLine = (npc: string, item: string, at?: At): string => {
     const shop = twice && at ? `${name}@${sourceOf({ npc, at })?.inv ?? `${at.x},${at.z}`}` : name;
     return `bare-${shop}-${item}`;
 };
+
+const titles = new Map<string, string[]>();
+/** The titles of the shops a keeper of that name has there, by the server's configs. */
+function titlesAt(npc: string, at: At): string[] {
+    const key = `${npc}@${at.x},${at.z}`;
+    const known = titles.get(key);
+    if (known) return known;
+    const layouts = new Map(shopLayouts().map(l => [l.name, l]));
+    const out = WORLD.sites.flatMap(s =>
+        s.features
+            .map(i => WORLD.features[i]!)
+            .filter(f => f.kind === 'shop' && f.name === plain(npc) && crow(f.tile, at) <= SHOP_RADIUS)
+            .flatMap(f => [...(layouts.get(f.subtype ?? '')?.titles.keys() ?? [])]),
+    );
+    titles.set(key, out);
+    return out;
+}
+/**
+ * What `amount` of `item` cost there: the price rises with each one the shelf is short of. The shelf is as `v` last saw it, else
+ * full. Undefined where the configs have no such shop or line.
+ */
+export function priceThere(v: PlanView, npc: string, at: At, item: string, amount: number): number | undefined {
+    const costs = titlesAt(npc, at)
+        .filter(title => stocks(title, item))
+        .map(title => {
+            const seen = v.shelf(title, item);
+            return costAt(title, item, amount, seen && shelfNow(title, item, seen));
+        });
+    return costs.length ? Math.max(...costs) : undefined;
+}
 
 /** A walk back and forth is worth it up to a wait logged out, in ticks: RESTOCK_MIN_MS and RESTOCK_MAX_MS (lib/restock.ts). */
 const LEAST_WAIT = 750;
@@ -146,9 +181,22 @@ const hardy = (a: Account) => (a.levels.defence ?? 1) >= 60 && currentLevel(a, '
  */
 const BACK_ANYWAY = new Set(['shears']);
 
-const ways = new Map<string, number | undefined>();
-/** Run ticks from `from` to where `to` is traded with; undefined where no walk gets there, or it is over the mountain and not for this account. */
-function walkTicks(from: At, to: At, account: Account, anyway = hardy(account)): number | undefined {
+interface Walk {
+    ticks: number;
+    /** The coins its gates take. */
+    toll: number;
+}
+/** What the gates on `way` take off `account`: nothing where it gets through without. */
+const tollOf = (way: Way, account: Account): number =>
+    way.hops.reduce((sum, { requires }) => {
+        const sets = requires
+            .filter(set => meetsSet(account, set))
+            .map(set => set.reduce((n, r) => n + Number(/^coins:(\d+)$/.exec(r)?.[1] ?? 0), 0));
+        return sum + (sets.length ? Math.min(...sets) : 0);
+    }, 0);
+const ways = new Map<string, Walk | undefined>();
+/** Run ticks and tolls from `from` to where `to` is traded with; undefined where no walk gets there, or it is over the mountain and not for this account. */
+function walkThere(from: At, to: At, account: Account, anyway = hardy(account)): Walk | undefined {
     const { bankable, tokens } = worldGraph();
     const key = JSON.stringify([
         from,
@@ -173,19 +221,20 @@ function walkTicks(from: At, to: At, account: Account, anyway = hardy(account)):
     const search = { account, connectors: CONNECTORS, maxHops: MAX_HOPS };
     const near = around(from, 2).sort((a, b) => crow(a, from) - crow(b, from));
     let start: (typeof near)[number] | undefined;
-    let ticks: number | undefined;
+    let way: Way | undefined;
     for (start of near) {
-        ticks = nearestWay(start, around(to, 2), search)?.runTicks;
-        if (ticks !== undefined) break;
+        way = nearestWay(start, around(to, 2), search);
+        if (way) break;
     }
     // the bot walks the shortest way: a longer one around the wolves is not what it would take
     const past = !anyway && Math.min(from.x, to.x) <= WOLVES.x2 && Math.max(from.x, to.x) >= WOLVES.x1;
-    if (past && ticks !== undefined) {
+    if (past && way) {
         const round = nearestWay(start!, around(to, 2), { ...search, shut: wolves })?.runTicks;
-        if (round !== ticks) ticks = undefined;
+        if (round !== way.runTicks) way = undefined;
     }
-    ways.set(key, ticks);
-    return ticks;
+    const walk = way && { ticks: way.runTicks, toll: tollOf(way, account) };
+    ways.set(key, walk);
+    return walk;
 }
 
 export interface Look {
@@ -212,7 +261,8 @@ const affords = (s: Source, visit: Visit, account: Account): Account | undefined
         (n, b) => n + (sells(s, b.item) ? costAt(s.title, b.item, Math.max(1, b.minCount ?? b.count)) : 0),
         0,
     );
-    return cost <= account.coins ? { ...account, coins: account.coins - cost } : undefined;
+    const left = account.coins - cost - (visit.keepCoins ?? 0);
+    return left >= 0 ? { ...account, coins: left } : undefined;
 };
 
 const dear = (s: Source, first: Source | undefined, item: string): boolean =>
@@ -229,24 +279,27 @@ function others(
     const wanted = visit.buy!.filter(b => !STAY.has(b.item.toLowerCase()) && been(b.item) < MOST_OTHERS);
     return sources().flatMap(s => {
         if (s === first || !s.serves(account)) return [];
-        const buy = wanted.filter(b => sells(s, b.item) && !bare(s.npc, b.item, s.at) && !dear(s, first, b.item));
+        const isThere = (b: (typeof wanted)[number]) => sells(s, b.item) && (b.ids?.some(id => s.ids.has(id)) ?? true);
+        const buy = wanted.filter(b => isThere(b) && !bare(s.npc, b.item, s.at) && !dear(s, first, b.item));
         return buy.length ? [{ s, buy, least: (crow(from, s.at) + crow(s.at, on)) / RUN }] : [];
     });
 }
 
 /** The shop of `left`, nearest first, that is there and on in the fewest ticks, under `limit`. */
 function nearest(left: ReturnType<typeof others>, visit: Visit, { from, onward, account: a }: Look, limit: number) {
-    let best: { s: Source; buy: NonNullable<Visit['buy']>; ticks: number } | undefined;
+    let best: { s: Source; buy: NonNullable<Visit['buy']>; ticks: number; toll: number } | undefined;
     for (const { s, buy, least } of left.toSorted((p, q) => p.least - q.least)) {
         if (least >= limit) break;
         const account = affords(s, { ...visit, buy }, a);
-        const there = account && walkTicks(from, s.at, account);
+        const there = account && walkThere(from, s.at, account);
         const anyway = hardy(a) || buy.every(b => BACK_ANYWAY.has(b.item.toLowerCase()));
         const back =
-            there !== undefined && there < limit ? walkTicks(s.at, onward ?? visit.at!, account!, anyway) : undefined;
-        if (back === undefined || there! + back >= limit) continue;
-        limit = there! + back;
-        best = { s, buy, ticks: limit };
+            there && there.ticks < limit
+                ? walkThere(s.at, onward ?? visit.at!, { ...account, coins: account.coins - there.toll }, anyway)
+                : undefined;
+        if (!back || there!.ticks + back.ticks >= limit) continue;
+        limit = there!.ticks + back.ticks;
+        best = { s, buy, ticks: limit, toll: back.toll };
     }
     return best;
 }
@@ -258,7 +311,15 @@ function nearest(left: ReturnType<typeof others>, visit: Visit, { from, onward, 
 export function nextShop(visit: Visit, look: Look): Visit | undefined {
     if (!visit.at) return undefined;
     const next = nearest(others(visit, look), visit, look, limitOf(visit));
-    return next && { ...visit, npc: next.s.npc, at: next.s.at, buy: next.buy };
+    if (!next) return undefined;
+    const { keepCoins: keep } = visit;
+    return {
+        ...visit,
+        npc: next.s.npc,
+        at: next.s.at,
+        buy: next.buy,
+        ...(keep !== undefined && { keepCoins: keep + next.toll }),
+    };
 }
 
 /** The counter a visit goes to now, and the longest it is worth waiting at: no longer than the way to the next shop and on. */
@@ -300,9 +361,9 @@ function refilled(visit: Visit, now: Visit, gone: readonly string[], look: Look)
     if (!first || sourceOf(now) === first) return false;
     if (!short.length || !short.every(b => sells(first, b.item) && look.once?.(visit.npc, b.item, visit.at)))
         return false;
-    const [there, back] = [walkTicks(first.at, now.at!, look.account), walkTicks(now.at!, first.at, look.account)];
-    if (there === undefined || back === undefined) return false;
-    return short.every(b => (b.minCount || b.count) * sells(first, b.item)!.rate <= there + back);
+    const [there, back] = [walkThere(first.at, now.at!, look.account), walkThere(now.at!, first.at, look.account)];
+    if (!there || !back) return false;
+    return short.every(b => (b.minCount || b.count) * sells(first, b.item)!.rate <= there.ticks + back.ticks);
 }
 
 const standingAt = (now: Visit, look: Look): Look => ({ ...look, from: now.at! });

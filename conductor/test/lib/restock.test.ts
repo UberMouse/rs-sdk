@@ -212,6 +212,15 @@ describe('the waits for a sold-out shelf', () => {
         expect([p.start().isBare('guild', 'Law rune'), p.start().isBare('guild', 'Fire rune')]).toEqual([true, false]);
     });
 
+    test('a row that has waited is known for it in the next process, till it is done', () => {
+        const p = processes();
+        expect(p.start().satOut('magic')).toBe(false);
+        p.start().wait('magic', look(1));
+        expect(p.start().satOut('magic')).toBe(true);
+        p.start().done('magic');
+        expect(p.start().satOut('magic')).toBe(false);
+    });
+
     test('a wait that cannot be counted is none', () => {
         const warned: string[] = [];
         const book = restockBook({ path: '/proc/none/restocks.json', warn: m => warned.push(m) });

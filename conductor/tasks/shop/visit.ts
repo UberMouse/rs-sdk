@@ -5,9 +5,20 @@ import type { PurchaseEnd, ShelfLack } from '../../lib/restock';
 import { refillTicks } from '../../lib/shop-stock';
 import { matcher } from '../../lib/spot';
 import type { TaskContext } from '../../lib/task';
-import { countItems, exactName } from '../../lib/util';
+import { countItems } from '../../lib/util';
 import type { ShopParams } from './params';
-import { type BuyTrade, COINS, type FailCode, IRONMAN_CODES, isUnsafe, lineOf, type Trade, tradesOf } from './trades';
+import {
+    type BuyTrade,
+    COINS,
+    type FailCode,
+    heldOf,
+    IRONMAN_CODES,
+    isUnsafe,
+    lineOf,
+    type Trade,
+    tradesOf,
+    wareKey,
+} from './trades';
 
 /**
  * The baseline of the trades under way: the first one's index, the coins the inventory held before their first
@@ -93,12 +104,13 @@ export interface Failure {
 /** Why `trade` failed; `held` of a purchase is what the inventory held of it before. */
 type Failed = Failure & { trade: Trade; held?: number };
 
-export const refusedUnsafe = (ctx: Ctx, t: Trade) => isUnsafe(ctx.memory.failed.get(t.item)?.code);
+const keyOf = (t: Trade) => (t.kind === 'buy' ? wareKey(t) : t.item);
+export const refusedUnsafe = (ctx: Ctx, t: Trade) => isUnsafe(ctx.memory.failed.get(keyOf(t))?.code);
 
 /** Notes that `trade` failed for `f`, which ends the run once the shop is closed. */
 export function noteFailed(ctx: Ctx, trade: Trade, held: number | undefined, f: Failure): void {
     // one that keeps the account its status stands until the whole count is there, whatever stops a later try
-    if (isUnsafe(f.code) || !refusedUnsafe(ctx, trade)) ctx.memory.failed.set(trade.item, { ...f, trade, held });
+    if (isUnsafe(f.code) || !refusedUnsafe(ctx, trade)) ctx.memory.failed.set(keyOf(trade), { ...f, trade, held });
 }
 
 /**
@@ -109,7 +121,7 @@ export const failures = (ctx: Ctx): Failed[] =>
     [...ctx.memory.failed.values()].filter(({ trade: t, held, code }) => {
         if (t.kind === 'sell' || held === undefined) return true;
         const need = isUnsafe(code) ? t.count : (t.minCount ?? t.count);
-        return countItems(ctx.state(), exactName(t.item)) - held < need;
+        return heldOf(ctx.state(), t) - held < need;
     });
 
 /** What the visit failed for: of several the refusal that keeps the account its status, else the first. It ends the run. */
@@ -136,7 +148,7 @@ export function settle(ctx: Ctx, t: Trade, start: Baseline): void {
  * the shop still open: the visit's last purchases close it behind them. False for a line that does not come back.
  */
 export function noteLack(ctx: Ctx, s: BotWorldState, t: BuyTrade, held: number): boolean {
-    const line = lineOf(s, t.item);
+    const line = lineOf(s, t);
     const each = line && refillTicks(s.shop, line, 1);
     if (each) ctx.memory.lacks.push({ trade: t, held, each });
     return !!each;
@@ -144,7 +156,7 @@ export function noteLack(ctx: Ctx, s: BotWorldState, t: BuyTrade, held: number):
 
 /** What a sold-out purchase still wants to count as made. */
 export const stillShort = (ctx: Ctx, { trade: t, held }: SoldOut): number =>
-    (t.minCount ?? t.count) - Math.max(0, countItems(ctx.state(), exactName(t.item)) - held);
+    (t.minCount ?? t.count) - Math.max(0, heldOf(ctx.state(), t) - held);
 /** The sold-out purchases still short: the last unit of one may have landed as a guard cut the wait. */
 export const outstanding = (ctx: Ctx) => ctx.memory.soldOut.filter(o => stillShort(ctx, o) > 0);
 
@@ -160,7 +172,7 @@ export function soldOutEnd(ctx: Ctx): { fail: string; code?: FailCode | 'sold-ou
 /** What a plan reads of a run that came short: the shelves with too little, and that a purchase timed out. */
 export function shortfalls(ctx: Ctx) {
     const lacks = ctx.memory.lacks.flatMap(({ trade: t, held, each }): ShelfLack[] => {
-        const got = Math.max(0, countItems(ctx.state(), exactName(t.item)) - held);
+        const got = Math.max(0, heldOf(ctx.state(), t) - held);
         // all that was asked for, which a wait is sized by: one for the minimum alone brings that at best
         const short = t.count - got;
         return short > 0
@@ -176,9 +188,11 @@ export function shortfalls(ctx: Ctx) {
             : [];
     });
     const failed = failures(ctx);
+    const overstocked = failed.filter(f => f.code === 'overstocked').map(f => f.trade.item);
     const ended: PurchaseEnd = failed.every(f => f.dear) ? 'dear' : 'other';
     return {
         ...(lacks.length && { soldOut: lacks, ...(failed.length && { ended }) }),
+        ...(overstocked.length && { overstocked }),
         ...(ctx.memory.timedOut && { timedOut: true }),
     };
 }

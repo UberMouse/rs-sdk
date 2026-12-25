@@ -26,6 +26,8 @@ export interface KindYield {
     prayer?: number;
     /** Ticks the coins, herbs and runes picked up at one kill save (coins at 17 a tick, a herb 32.6): measured pickups, not table odds. */
     loot?: number;
+    /** Ticks one kill takes below the level of the prayer against its attacks; `ticks` where that was not measured. */
+    unprotected?: number;
 }
 /** Prayer XP a tick of the route's own Prayer training, which the bones replace (the Bone Yard). */
 export const PRAYER_XP_PER_TICK = 28.4;
@@ -74,7 +76,8 @@ export const KIND_YIELD: Readonly<Record<string, KindYield>> = {
     'aberrant specters': { xp: 900, ticks: 158, overhead: 360 },
     // Three whole tasks of 70, 57 to 61 a kill with the walks in, leaving at 5 fish (c5slay, 2026-12-25; 64 to 68 leaving at 10), and four or
     // five restocks. The Prayer is what those and the three before gave a kill.
-    trolls: { xp: 900, ticks: 59, overhead: 320, prayer: 179, loot: 5 },
+    // Unprotected: 14 kills at Prayer 30, the fight alone (TrollRead, 2026-12-25).
+    trolls: { xp: 900, ticks: 59, overhead: 320, prayer: 179, loot: 5, unprotected: 138 },
     // Turael's own, never rerolled: the row is what a crowd at the zoo is measured against.
     monkeys: { xp: 60, ticks: 20.5, overhead: 0 },
     // Modelled (125 ticks: 122 HP at defence 112, Dragonfire shield on), Dragon bones each.
@@ -163,10 +166,11 @@ const netTicks = (y: KindYield, prayerDone = false) =>
 export function skipVerdict(
     key: string,
     kills: number,
-    o: { atSpot?: boolean; prayerDone?: boolean } = {},
+    o: { atSpot?: boolean; prayerDone?: boolean; unprotected?: boolean } = {},
 ): SkipVerdict | undefined {
-    const y = KIND_YIELD[key];
-    if (!y || kills <= 0) return undefined;
+    const row = KIND_YIELD[key];
+    if (!row || kills <= 0) return undefined;
+    const y = o.unprotected && row.unprotected ? { ...row, ticks: row.unprotected } : row;
     const xp = kills * y.xp;
     const ticks = Math.round((o.atSpot ? 0 : y.overhead) + kills * netTicks(y, o.prayerDone));
     const reference = REFERENCE_XP_PER_TICK[o.prayerDone ? 'prayerDone' : 'bones'];

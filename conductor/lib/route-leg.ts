@@ -327,7 +327,9 @@ export class LegPlayer {
             bank: world.bankStale ? null : world.bank,
             purse: world.purse,
             ...((prepFor || isMoreToCome) && { handover: spec.until }),
-            ...(goOn?.restocks?.left(rowName(of), (spec as Leg).waits) && { waitsOut: true as const }),
+            ...(goOn?.restocks?.left(rowName(of), (spec as Leg).waits) && {
+                waitsOut: goOn.restocks.satOut(rowName(of)) ? ('again' as const) : (true as const),
+            }),
         };
     }
 

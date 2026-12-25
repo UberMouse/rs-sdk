@@ -94,8 +94,8 @@ export interface RunPlanOptions {
      * is of a task whose rewards come late.
      */
     handover?: Predicate;
-    /** A route's leg that may still wait logged out for a sold-out shelf: a shop phase waits COUNTER_TICKS at most, once. */
-    waitsOut?: true;
+    /** A route's leg that may still wait logged out for a sold-out shelf: a shop phase waits COUNTER_TICKS at most, once. `again` as PlanView has it. */
+    waitsOut?: true | 'again';
     /** Resolves with the next published state; the plan reads a few after it ends done, for late reward XP. */
     nextTick?(): Promise<BotWorldState>;
     /**

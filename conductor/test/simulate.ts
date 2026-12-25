@@ -124,7 +124,7 @@ export interface SimulatePlanOptions {
     /** RunPlanOptions.unsafeEnd. */
     unsafeEnd?: RunPlanOptions['unsafeEnd'];
     /** RunPlanOptions.waitsOut. */
-    waitsOut?: true;
+    waitsOut?: true | 'again';
     maxIdlePhases?: number;
     maxNoProgressDones?: number;
     maxWaits?: number;

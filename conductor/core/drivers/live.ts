@@ -39,10 +39,10 @@ function othersItem(sdk: BotSDK, a: { x: number; z: number; itemId: number }): A
  * shared by every driver on its SDK (a run's and its epilogue's).
  */
 const clientClocks = new WeakMap<BotSDK, ClientClock>();
-const clientClockOf = (sdk: BotSDK): ClientClock => {
+const clientClockOf = (sdk: BotSDK, poisoned = false): ClientClock => {
     let clock = clientClocks.get(sdk);
     if (!clock) {
-        const poison = poisonPin();
+        const poison = poisonPin(poisoned);
         const drops = dropWatch();
         const proof = spawnProof();
         const c = clientClock(s => settleCombatFlags(poison(drops(proof(s)))));
@@ -53,6 +53,8 @@ const clientClockOf = (sdk: BotSDK): ClientClock => {
     }
     return clock;
 };
+/** Before anything else reads a state: the last process left the bot poisoned (lib/poison-record.ts). */
+export const startPoisoned = (sdk: BotSDK): void => void clientClockOf(sdk, true);
 export const pinOf = (sdk: BotSDK): ((s: BotWorldState) => BotWorldState) => clientClockOf(sdk).read;
 
 /** The SDK's states read as `pinOf` does, for what keeps ticks beside a run and is asked with the run's own. */

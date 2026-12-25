@@ -7,15 +7,18 @@ import { awaitRestock } from './empty-shelf';
 import { CUT_OFFS, TRADE_STEP_YIELD_TICKS } from './limits';
 import { PRICE_CHUNK } from './params';
 import {
+    affordable,
     type BuyTrade,
     COINS,
     failCode,
+    heldOf,
     IRONMAN_CODES,
     isUnsafe,
     priceRefusal,
     purchasesTogether,
     type SellTrade,
     shelfEmpty,
+    targetOf,
     type Trade,
     tradesOf,
 } from './trades';
@@ -127,8 +130,7 @@ function* shortBuy(ctx: Ctx, t: BuyTrade, { held, got, why, failure, r, dear, so
  * the price that does.
  */
 function* performBuy(ctx: Ctx, t: BuyTrade, start: Baseline, stepStart: number): Op<Ending | null> {
-    const pattern = exactName(t.item);
-    const arrived = () => Math.max(0, countItems(ctx.state(), pattern) - start.held[0]!);
+    const arrived = () => Math.max(0, heldOf(ctx.state(), t) - start.held[0]!);
     if (arrived() >= t.count) {
         yield* log(`buy ${t.item}: ${arrived()} already bought before the step was cut off`);
         settle(ctx, t, start);
@@ -161,8 +163,24 @@ function* performBuy(ctx: Ctx, t: BuyTrade, start: Baseline, stepStart: number):
             }
             amount = Math.min(amount, paid === undefined ? 1 : PRICE_CHUNK);
         }
+        const { keepCoins = 0 } = ctx.params;
+        if (keepCoins > 0) {
+            if (!ctx.state().shop.isOpen) return cutOff(t, `shop closed after ${got} of ${t.count} arrived`);
+            const fits = affordable(ctx.state(), t, amount, keepCoins);
+            if (fits === 0) {
+                settle(ctx, t, start);
+                const why = `${keepCoins} coins are to stay, ${countItems(ctx.state(), COINS)} are left`;
+                return yield* shortBuy(ctx, t, {
+                    held: start.held[0]!,
+                    got,
+                    why,
+                    failure: `buy ${t.item} x${t.count} stopped at the coins that stay (got ${got}): ${why}`,
+                });
+            }
+            amount = fits;
+        }
         const before = countItems(ctx.state(), COINS);
-        const r = yield* buy(ctx, pattern, amount);
+        const r = yield* buy(ctx, targetOf(ctx.state(), t), amount);
         const coins = countItems(ctx.state(), COINS);
         yield* log(`bought ${t.item}: ${r.message}; coins ${before} -> ${coins}`);
         if (!r.ok && r.reason === 'shop-not-open') return cutOff(t, `${r.reason}: ${r.message}`);
@@ -179,7 +197,9 @@ function* performBuy(ctx: Ctx, t: BuyTrade, start: Baseline, stepStart: number):
                 soldOut: shelfEmpty(ctx.state(), t, r) && ctx.state(),
             });
         }
-        if (limit === undefined) break;
+        // one cut to the coins that may go is looked at again
+        if (limit === undefined && amount === t.count - got) break;
+        if (limit === undefined) continue;
         paid = (before - coins) / r.amountBought;
         // Not after a lot over the limit: the next run would not know it and would buy one more.
         const goesOn = arrived() < t.count && paid <= limit;
@@ -200,16 +220,16 @@ function* performPurchases(ctx: Ctx, trades: BuyTrade[]): Op<Ending | null> {
     const index = ctx.memory.tradesMade;
     const state = ctx.state();
     const resumed = inFlightAt(ctx, index);
-    const held = trades.map((t, n) => resumed?.held[n] ?? countItems(state, exactName(t.item)));
+    const held = trades.map((t, n) => resumed?.held[n] ?? heldOf(state, t));
     const start: Baseline = { tradeIndex: index, coins: resumed?.coins ?? countItems(state, COINS), held };
     ctx.memory.inFlight = start;
-    const arrived = (n: number) => Math.max(0, countItems(ctx.state(), exactName(trades[n]!.item)) - held[n]!);
+    const arrived = (n: number) => Math.max(0, heldOf(ctx.state(), trades[n]!) - held[n]!);
     // A resumed purchase of which nothing arrived is checked at what the shop asks now, as performTrade does; one
     // over its price ends the trades before it is ordered.
     const refusals = trades.map((t, n) => (resumed && arrived(n) === 0 ? priceRefusal(state, t) : null));
     const over = refusals.findIndex(r => r !== null);
     const ordered = over < 0 ? trades : trades.slice(0, over);
-    const wanted = ordered.map((t, n) => ({ n, target: exactName(t.item), amount: t.count - arrived(n) }));
+    const wanted = ordered.map((t, n) => ({ n, target: targetOf(state, t), amount: t.count - arrived(n) }));
     const orders = wanted.filter(o => o.amount > 0);
     const last = over < 0 && index + trades.length === tradesOf(ctx.params).length;
     const before = countItems(state, COINS);
@@ -272,7 +292,7 @@ function* performTrade(ctx: Ctx, t: Trade, stepStart: number): Op<Ending | null>
     const state = ctx.state();
     const index = ctx.memory.tradesMade;
     const resumed = inFlightAt(ctx, index);
-    const held = countItems(state, exactName(t.item));
+    const held = t.kind === 'buy' ? heldOf(state, t) : countItems(state, exactName(t.item));
     const start = resumed ?? { tradeIndex: index, coins: countItems(state, COINS), held: [held] };
     // The price of a purchase is checked while nothing of it has arrived: on its first run, or on a resume cut off
     // before its first packet landed. Once packets landed, the shop's prices have moved with its stock.
@@ -305,7 +325,7 @@ export function* performRemaining(ctx: Ctx, stepStart: number): Op<Ending | null
         // performTrade's, which knows what to check on a resume.
         const together = flight
             ? (tradesOf(ctx.params).slice(made, made + flight.held.length) as BuyTrade[])
-            : purchasesTogether(ctx.state(), tradesOf(ctx.params).slice(made));
+            : purchasesTogether(ctx.state(), tradesOf(ctx.params).slice(made), ctx.params.keepCoins);
         const batched =
             together.length > 1 || (!flight && together.length === 1 && made + 1 === tradesOf(ctx.params).length);
         const ending = batched ? yield* performPurchases(ctx, together) : yield* performTrade(ctx, t, stepStart);
