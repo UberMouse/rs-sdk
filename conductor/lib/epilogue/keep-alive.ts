@@ -94,6 +94,9 @@ const MOVES = [
     'walkAway',
 ] as const satisfies readonly (keyof KeepAlive)[];
 
+/** The bot died on or after `tick`: it lies dead (the server says so some ticks later), or was told so. */
+export const deadSince = (s: BotWorldState, tick: number): boolean => s.player?.hp === 0 || diedSince(s, tick);
+
 export class KeepAlive {
     /** What it did, in order (Epilogue.actions). */
     private readonly actions: string[];
@@ -174,8 +177,8 @@ export class KeepAlive {
         if (ended === 'safe' && this.poisoned(this.ctx.state())) ended = yield* this.treatPoison();
         const { leave } = this.o;
         if (leave && (ended === 'safe' || ended === 'poisoned' || ended === 'timeout'))
-            return yield* this.leaveTheGame(ended);
-        return ended;
+            ended = yield* this.leaveTheGame(ended);
+        return ended !== 'logged out' && deadSince(this.ctx.state(), this.startTick) ? 'died' : ended;
     }
 
     private *getClear(): Op<EpilogueEnd> {

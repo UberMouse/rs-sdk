@@ -74,9 +74,9 @@ async function leaveRun(
 }
 
 /** Every walk is refused: for a scripted world whose NPCs cannot follow the bot, the fight stays where it is. */
-const walled = () =>
+const walled = (takes = 1) =>
     server(
-        1,
+        takes,
         walking(undefined, () => true),
     );
 
@@ -614,6 +614,39 @@ describe('a foe that is still after the bot', () => {
         });
         expect(epilogue?.ended).toBe('exposed');
         expect(driver.state().prayers.activePrayers).toContain(true);
+    });
+});
+
+const besideMother = (hp: number, hit: number) =>
+    mother(calm().player({ hp, inCombat: true, lastDamageTick: hit }), {}, 1);
+
+describe('a bot that dies in the epilogue', () => {
+    const HIT = 20;
+    const RESPAWN = HIT + 6;
+    /** Killed at tick HIT with the foe beside it, told so and standing in Lumbridge from RESPAWN on. */
+    const killed = Array.from({ length: 300 }, (_, i) => {
+        if (i < HIT) return besideMother(7, 0).tick(i).build();
+        if (i < RESPAWN) return besideMother(0, HIT).tick(i).build();
+        const back = world().player({ hp: 40, maxHp: 40, inCombat: true, lastDamageTick: HIT });
+        return back.tick(RESPAWN).message('Oh dear, you are dead!').tick(i).build();
+    });
+    /** The end of a run given so many ticks. */
+    const endOf = async (budgetTicks: number) =>
+        (await leaveRun(killed, { hunters: peaceful, react: walled(1000), budgetTicks })).epilogue?.ended;
+
+    test('while it presses for the logout: died, not the end its respawn looks like', async () => {
+        expect(await endOf(HIT - 1)).toBe('died');
+        expect(await endOf(HIT + 3)).toBe('died');
+        expect(await endOf(RESPAWN + 30)).toBe('died');
+    });
+
+    test('cut short as it lies dead: died', async () => {
+        const driver = new TimelineDriver(killed, { react: walled(1000) });
+        const next = driver.nextTick.bind(driver);
+        driver.nextTick = () => (driver.state().tick < HIT + 2 ? next() : Promise.reject(new Error('driver closed')));
+        const epilogue = await runEpilogue(driver, { pathfinder: straightPaths(), walkWorld: noCrossings() });
+        expect(epilogue).toMatchObject({ ended: 'died', hpAfter: 0 });
+        expect(epilogue).not.toHaveProperty('cutShort');
     });
 });
 

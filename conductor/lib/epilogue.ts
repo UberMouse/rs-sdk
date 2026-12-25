@@ -34,7 +34,7 @@ import type { ActionContext } from '../actions/context';
 import type { Pathfinder } from '../actions/paths';
 import { type Driver, interpret } from '../core/interpret';
 import { log, type Op, wait } from '../core/op';
-import { KeepAlive } from './epilogue/keep-alive';
+import { deadSince, KeepAlive } from './epilogue/keep-alive';
 import { LOGOUT_OVERTIME_TICKS } from './epilogue/logout';
 import type { SafeSpot } from './epilogue/safe-spot';
 import { diedSince, inFight } from './interrupts';
@@ -283,14 +283,17 @@ export async function runEpilogue(
     };
     const hasLeft = () => loggingOut && !!opts.leave?.gone?.();
     /** The result of one that did not come to its own end. */
-    const cutShort = (s: BotWorldState | null, ended: 'out of time' | 'cut short', why?: string): Epilogue => ({
-        actions: collapse(progress.actions),
-        ended: hasLeft() ? 'logged out' : ended,
-        ...(why !== undefined && !hasLeft() && { cutShort: why }),
-        hpBefore: progress.hpBefore,
-        ...standing(s),
-        ticks: s ? s.tick - startTick : 0,
-    });
+    const cutShort = (s: BotWorldState | null, how: 'out of time' | 'cut short', why?: string): Epilogue => {
+        const ended = hasLeft() ? 'logged out' : s && deadSince(s, startTick) ? 'died' : how;
+        return {
+            actions: collapse(progress.actions),
+            ended,
+            ...(why !== undefined && ended === 'cut short' && { cutShort: why }),
+            hpBefore: progress.hpBefore,
+            ...standing(s),
+            ticks: s ? s.tick - startTick : 0,
+        };
+    };
     const budgetTicks = opts.budgetTicks ?? EPILOGUE_TICKS;
     // Not for a killed run or a leg with a next one: their budget is all there is.
     const overtimeTicks = budgetTicks >= EPILOGUE_TICKS ? budgetTicks : 0;
