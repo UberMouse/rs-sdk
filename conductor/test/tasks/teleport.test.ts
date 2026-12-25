@@ -19,6 +19,19 @@ const casting = (w: World, i: number) => {
     const cast = i >= 2 ? w.skill('Magic', 31, 410).inv('Air rune', 0).inv('Earth rune', 0).inv('Law rune', 0) : w;
     return i >= 4 ? cast.player({ at: LUMBRIDGE_DEST }) : cast;
 };
+/** The same, with Bob, who may attack at these levels, beating the bot. */
+const bob = (w: World, i: number) => {
+    const s = casting(w, i).player({ hp: 40 - 5 * Math.min(i, 4), lastDamageTick: i, inCombat: true });
+    const state = s.otherPlayer('Bob').build();
+    // his target is no player in the list: the bot
+    Object.assign(state.nearbyPlayers[0]!, {
+        combatTargetType: 'player',
+        combatTargetIndex: 99,
+        animId: 422,
+        headicons: 1,
+    });
+    return state;
+};
 const late = (w: World, i: number) => {
     const cast = i >= 2 ? w.skill('Magic', 31, 410).inv('Air rune', 0).inv('Earth rune', 0).inv('Law rune', 0) : w;
     return i >= 8 ? cast.player({ at: LUMBRIDGE_DEST }) : cast;
@@ -144,6 +157,19 @@ describe('teleport: preflight', () => {
         const r = await simulate(teleport, { params: { ...params, escape: true }, timeline: den.series(12, casting) });
         expect(r.result.status).toBe('done');
         expect(r.sends).toEqual([CAST]);
+    });
+
+    test('there with `escape` it casts under the blows of another player', async () => {
+        const struck = ready
+            .player({ at: { x: 3088, z: 9940 }, hp: 40, maxHp: 60, combatLevel: 5 })
+            .autoRetaliate(false);
+        const r = await simulate(teleport, {
+            params: { ...params, escape: true },
+            timeline: Array.from({ length: 12 }, (_, i) => bob(struck.tick(i), i)),
+        });
+        expect(r.result.status).toBe('done');
+        // out of there, retaliating is switched on again
+        expect(r.sends.filter(a => a !== 'auto retaliate on')).toEqual([CAST]);
     });
 
     test('above Wilderness level 20 on the surface', async () => {

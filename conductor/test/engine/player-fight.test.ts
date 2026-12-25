@@ -13,7 +13,9 @@ import boneRoute from '../../tasks/bone-route';
 import combat from '../../tasks/combat';
 import interact from '../../tasks/interact';
 import pickup from '../../tasks/pickup';
+import teleport from '../../tasks/teleport';
 import travel from '../../tasks/travel';
+import wait from '../../tasks/wait';
 import { noCrossings, straightPaths } from '../paths';
 import { walking } from '../react';
 import { simulate } from '../simulate';
@@ -237,6 +239,7 @@ const WAYS_IN: [Pick<TaskDef, 'name' | 'allowWilderness'>, Record<string, unknow
     [combat as never, { wilderness: true }],
     [agility as never, { course: 'wilderness' }],
     [boneRoute as never, {}],
+    [wait as never, { wilderness: true }],
 ];
 
 /** A flee from under a player's blows, auto-retaliate found on or off. */
@@ -260,7 +263,9 @@ describe('the tasks that go there', () => {
     test('there is no other', async () => {
         const all = await Promise.all(taskNames().map(name => loadTask(name)));
         const names = all.filter(t => t.allowWilderness).map(t => t.name);
-        expect(names.toSorted()).toEqual([...WAYS_IN.map(([t]) => t.name), 'disengage'].toSorted());
+        expect(names.toSorted()).toEqual([...WAYS_IN.map(([t]) => t.name), 'disengage', 'teleport'].toSorted());
+        expect(teleport.allowWilderness!({ spell: 'varrock', escape: true })).toBe('leaves');
+        expect(teleport.allowWilderness!({ spell: 'varrock', escape: false })).toBe(false);
     });
 
     test("under a player's blows the way out is the same, whatever it was set to", async () => {

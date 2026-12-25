@@ -38,6 +38,7 @@ import {
     take,
     type Tile,
     unnamed,
+    viewAt,
 } from './paper-quest';
 
 export interface Bits {
@@ -550,6 +551,17 @@ export const leanSweep = () =>
                           ? 'done, bought'
                           : expect.stringMatching(/^plan needs \d+ Coins for Aubury's runes/),
                 ]);
+        });
+        test('a player who attacks at the gate ends the wait there, and the next step leads out', () => {
+            const { world: waits } = plain.states.findLast(x => x.phase === 'den-gate')!;
+            const v = viewAt(quest, waits);
+            const { combatLevel } = v.state.player!;
+            const [x, z] = waits.at;
+            v.state.nearbyPlayers = [
+                { kind: 'player', index: 2, name: 'Bob', combatLevel, x: x + 1, z, distance: 1, headicons: 1 },
+            ];
+            v.last = { phase: 'den-wait', status: 'failed', reason: '', code: 'attacked' };
+            expect(plan.phases.find(p => !p.when || p.when(v))?.name).toBe('player-near');
         });
         test('a step refused in the Wilderness is no place to end', () => {
             for (const phase of ['den-gate', 'den-in', 'blast-1', 'blast-3', 'demon', 'piece']) {
