@@ -352,6 +352,10 @@ Two limits of this, known and left as they are:
   looks exactly like the spawn. The bot takes it, and that ends the Iron Man status for good. The guard refuses the tile only if
   it can tell (lib/ground-owner.ts, learnings/ironman.md). Accepted as rare on 2026-12-25 (UTC) for the takes a route makes off
   spawn tiles, such as Snape grass, Dwellberries and the Spade for Plague City.
+- **Accepted risk: Plague City after a death that took the Book, Bravek's note, the hangover cure or the Warrant** (read in plan and
+  scripts, not played). The plan does not get them again and the quest stands still. The game does: Jethick gives another Book for the
+  Picture, Bravek another Warrant ("They won't listen to me!"), and the cure is mixed without the note. So: change
+  the plan, bring it into the clone (New code, above), and the account goes on. Accepted on 2026-12-25 (UTC), as nothing in the city was seen to attack.
 - **Shelves are emptied.** Seen on 2026-12-23: Betty in Port Sarim held 0-5 of 1,000 Earth and Water runes and no Mind, Chaos or
   Death rune; the Ardougne Baker had nothing at all. What that costs: the supplies rule under Before the first login.
 - The Baker's east stall, which can be stolen from, stood full nearly all the time: `knights-99` eats from it alone and must
