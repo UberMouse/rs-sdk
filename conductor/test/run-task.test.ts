@@ -26,10 +26,15 @@ interface Case {
     args: string[];
     /** The world by the tick since the run connected and by what the bot has been sent. */
     play?: (w: World, tick: number, sends: readonly string[]) => World;
-    /** Signals in turn, each once what it waits for is so: so many ticks played, or anything sent since the one before. */
-    signals?: { on: Signal; after: 'ticks' | 'send' }[];
+    /**
+     * Signals in turn, each once what it waits for is so: so many ticks played, anything sent since the one before, or the
+     * process heard to load, before it is connected.
+     */
+    signals?: { on: Signal; after: 'ticks' | 'send' | 'start' }[];
     /** The line is cut once at this tick. */
     dropAt?: number;
+    /** The run's folder cannot be made: opening its log throws. */
+    noLogs?: boolean;
     /** Somebody else drives the bot already. */
     driven?: boolean;
 }
@@ -140,6 +145,7 @@ async function play(c: Case): Promise<Ended> {
     const bot = `rt${process.pid % 100_000}x${made++}`;
     const dirs = [join(REPO_ROOT, 'bots', bot), join(REPO_ROOT, 'conductor/runs', bot)];
     mkdirSync(dirs[0]!, { recursive: true });
+    if (c.noLogs) writeFileSync(dirs[1]!, '');
     const at = `127.0.0.1:${gateway.port}`;
     writeFileSync(
         join(dirs[0]!, 'bot.env'),
@@ -174,7 +180,14 @@ async function play(c: Case): Promise<Ended> {
             const sent = l.sends.length;
             const from = l.tick;
             while (proc.exitCode === null) {
-                if (after === 'send' ? l.sends.length > sent : started(out) && l.tick >= from + SIGNAL_AT) break;
+                if (
+                    after === 'start'
+                        ? hears(proc.pid)
+                        : after === 'send'
+                          ? l.sends.length > sent
+                          : started(out) && l.tick >= from + SIGNAL_AT
+                )
+                    break;
                 await Bun.sleep(5);
             }
             l.signal(on);
@@ -206,6 +219,15 @@ async function play(c: Case): Promise<Ended> {
         for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
     }
 }
+/** The process has its first import (lib/live-run/signals.ts): it catches SIGTERM. */
+const hears = (pid: number) => {
+    try {
+        const caught = /^SigCgt:\s*(\w+)/m.exec(readFileSync(`/proc/${pid}/status`, 'utf8'))?.[1];
+        return caught !== undefined && ((BigInt(`0x${caught}`) >> 14n) & 1n) === 1n;
+    } catch {
+        return false;
+    }
+};
 /** The task has begun: a signal before that is another case. */
 const started = (out: string) => /^\[task:\S+\] start /m.test(out);
 
@@ -219,6 +241,8 @@ const fought = (w: World, tick: number, sends: readonly string[]) =>
         ? attackedFrom(w, 3)
         : w.npcBeside('Goblin', { options: ['Attack'], combatLevel: 2 });
 const TERM = { on: 'SIGTERM', after: 'ticks' } as const;
+/** Something hits the bot already when the run connects. */
+const hitAtOnce = (w: World, _tick: number, sends: readonly string[]) => (sends.length < 3 ? attackedFrom(w, 3) : w);
 
 const CASES = {
     'a plan, SIGHUP': { args: PLAN, signals: [{ on: 'SIGHUP', after: 'ticks' }] },
@@ -237,6 +261,10 @@ const CASES = {
     },
     'SIGTERM twice': { args: LONG, play: attacked, signals: [TERM, { on: 'SIGTERM', after: 'send' }] },
     'SIGTERM, then SIGINT': { args: ROUTE, play: attacked, signals: [TERM, { on: 'SIGINT', after: 'send' }] },
+    'SIGTERM while it loads': { args: LONG, play: hitAtOnce, signals: [{ on: 'SIGTERM', after: 'start' }] },
+    'a route, SIGTERM while it loads': { args: ROUTE, play: hitAtOnce, signals: [{ on: 'SIGTERM', after: 'start' }] },
+    'SIGINT while it loads': { args: LONG, play: hitAtOnce, signals: [{ on: 'SIGINT', after: 'start' }] },
+    'a throw under attack': { args: LONG, play: hitAtOnce, noLogs: true },
     'driven by another': { args: wait(3), driven: true },
     'taken over, then a dropped line': { args: [...wait(60), '--takeover'], driven: true, dropAt: 20 },
     'unknown flag': { args: [...wait(3), '--bogus'] },
@@ -346,6 +374,33 @@ test.each([
     expect(r.code).toBe(code);
     expect(r.result.reason ?? r.result.stop.reason).toBe('killed by SIGTERM');
     expect(r.result.epilogue).toBeUndefined();
+});
+
+describe('an end before the run has begun, or outside it', () => {
+    test.each(['SIGTERM while it loads', 'a route, SIGTERM while it loads'] as const)(
+        '%s: the bot under attack is seen to once connected, and the job never starts',
+        async name => {
+            const r = await ended(name);
+            expect(r.code).toBe(143);
+            expect(r.result).toMatchObject({ epilogue: { ended: 'safe' } });
+            expect(r.result.reason ?? r.result.stop.reason).toBe('killed by SIGTERM');
+            expect(r.sends.length).toBeGreaterThan(0);
+            expect(r.lines.filter(started)).toEqual([]);
+        },
+    );
+
+    test('SIGINT is out at once, with the RESULT and no connection', async () => {
+        const r = await ended('SIGINT while it loads');
+        expect([r.code, r.result.reason, r.connects]).toEqual([130, 'killed by SIGINT', []]);
+    });
+
+    test('a run that throws: the bot is seen to, and the RESULT says what broke', async () => {
+        const r = await ended('a throw under attack');
+        expect(r.code).toBe(1);
+        expect(r.result).toMatchObject({ status: 'error', epilogue: { ended: 'safe' } });
+        expect(r.result.reason).toMatch(/bank\.json/);
+        expect(r.sends.length).toBeGreaterThan(0);
+    });
 });
 
 describe('the control of a bot', () => {

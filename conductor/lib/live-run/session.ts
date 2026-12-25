@@ -9,6 +9,7 @@ import type { ClientMode } from '../client-settings';
 import type { CrowdFeed } from '../crowd-feed';
 import type { RunStart } from '../engine/run';
 import type { SafeTracker } from '../epilogue/safe-spot';
+import type { Signal } from './signals';
 import { type BotEnv, REPO_ROOT } from '../env';
 import { GainWatch } from '../gain-watch';
 import { appendRunLine, describeCommand } from '../journal';
@@ -88,16 +89,18 @@ export class RunSession {
     current: LiveRun | null = null;
     /** What the run produced, once it has. */
     ranResult: TaskResult | undefined;
-    /** Set by the first SIGTERM or SIGHUP once connected: the run is being killed, and its epilogue is the signal path's. */
-    killSignalled = false;
+    /** The bot is connected: from here on its account is the run's to keep safe. */
+    connected = false;
+    /** A SIGTERM or SIGHUP that came before that, served once connected (kill.ts). */
+    signalled: Signal | null = null;
+    /** The run is being ended from outside it (kill.ts endsAnywhere), and its epilogue is the signal path's. */
+    ending = false;
     /** The signal path (kill the run, epilogue, RESULT, exit), once begun; the script waits for it before returning. */
     signalFlow: Promise<void> | null = null;
     /** What the signal path will print, set before its epilogue starts: a second signal prints it too. */
     signalResult: Printable | null = null;
     /** The game tick the script, or the route's run now playing (startRun), began at: a death since then makes the epilogue skip (the state is a respawn). */
     startTick: number | null = null;
-    /** Where the bot last stood out of combat, once a run tracks it. */
-    safe: SafeTracker | null = null;
     /** This process is one run: its first task run switches off the prayers an earlier, killed one left on. */
     readonly runStart: RunStart = { pending: true };
     /** The bank as the last process left it, where it still holds (lib/bank-record.ts). */
@@ -121,7 +124,7 @@ export class RunSession {
     };
 
     /** The run is being stopped: a kill signal, or a RESULT already printed (SIGINT prints it at once). */
-    readonly stopping = (): boolean => this.killSignalled || !!this.resultLine.printed;
+    readonly stopping = (): boolean => this.ending || !!this.resultLine.printed;
 
     exitCode(): 0 | 1 {
         return this.resultLine.printed?.status === 'done' ? 0 : 1;
@@ -329,17 +332,17 @@ export class RunSession {
      * A route killed now: the leg in progress (if any) is killed as a plan run is (or, once its plan has ended, keeps the
      * result it holds), journaled, and counted as the route's last row; a route with its own result keeps it.
      */
-    routeKilled(reason: string): RouteResult {
+    routeKilled(reason: string, killed = true): RouteResult {
         if (this.route?.result) return this.route.result;
         const leg = this.route?.leg;
         if (!leg) {
             this.current?.kill(reason);
-            return this.routeEnd(reason, true);
+            return this.routeEnd(reason, killed);
         }
-        const killed = leg.held ?? this.killedResult(reason);
-        this.journalLeg(`leg ${rowName(leg.run)}`, killed);
+        const result = leg.held ?? this.killedResult(reason);
+        this.journalLeg(`leg ${rowName(leg.run)}`, result);
         const found = leg.handles.watchdog?.finish() ?? [];
-        const out = this.routeEnd(reason, true, { run: leg.run, result: killed as PlanResult });
+        const out = this.routeEnd(reason, killed, { run: leg.run, result: result as PlanResult });
         out.watchdog.push(...found.map(w => `${leg.run.leg.name}: ${w}`));
         return out;
     }
