@@ -269,18 +269,25 @@ describe('bank: kit', () => {
         const fetched = await run([{ item: '^Knife$', optional: true }]);
         expect(fetched.result.status).toBe('done');
         expect(fetched.sends).toEqual([OPEN, 'withdraw Knife', CLOSE]);
-        // taken out to the last, the bank still lists it at 0
-        const out = await simulate(bank, {
-            params: { kit: [{ item: '^Needle$', optional: true }, { item: '^Knife$' }] },
-            timeline: standing.series(1),
-            react: bankReact([...KIT_BANK, { name: 'Needle', count: 0 }]),
-        });
-        expect(out.result.status).toBe('done');
         const required = await run([{ item: '^Needle$', optional: false }]);
         expect(required.result.status).toBe('failed');
         // a row that exists but holds too few still fails
         const few = await run([{ item: '^Logs$', count: 12, optional: true }]);
         expect(few.result.reason).toContain('kit: bank holds 9 ^Logs$');
+    });
+
+    // taken out to the last, an item keeps its row in the bank
+    test.each([
+        ['an optional', true, 'done'],
+        ['a required', false, 'failed'],
+    ])('%s item the bank lists at 0', async (_, optional, status) => {
+        const r = await simulate(bank, {
+            params: { kit: [{ item: '^Needle$', optional }, { item: '^Knife$' }] },
+            timeline: standing.series(1),
+            react: bankReact([...KIT_BANK, { name: 'Needle', count: 0 }]),
+        });
+        expect(r.result.status).toBe(status);
+        expect(r.sends.includes('withdraw Knife')).toBe(optional);
     });
 
     test('with a `least`, a named item is taken as far as it goes', async () => {
