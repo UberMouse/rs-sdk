@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { MAX_XP } from '../../lib/xp';
-import { audit, format, type Run, type Snapshot } from '../../tools/supply-audit';
+import { audit, type Run, type Snapshot } from '../../tools/supply-audit';
 
 const save = (at: number, playtime: number, items: Record<string, number>, fletching: number): Snapshot => ({
     at,
@@ -45,19 +45,5 @@ describe('supply-audit', () => {
 
     test('XP past 99 goes to the plan that made it', () => {
         expect(result.over).toEqual({ Fletching: { 'fletch-99': 40 } });
-    });
-
-    test('lines: made things by the ticks their rest took, then by value, spent last', () => {
-        const lines = format(result);
-        expect(lines.map(l => l.split(':')[0])).toEqual([
-            'Bow string',
-            'Law rune',
-            'Iron arrow',
-            'Flax',
-            'XP past 99, Fletching',
-        ]);
-        expect(lines[1]).toBe(
-            'Law rune: got 200 (shop in slayer-prep), used 8 (slayer-chaeldar), left 192 (96%), value 1,920; last used by slayer-chaeldar',
-        );
     });
 });

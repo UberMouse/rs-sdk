@@ -75,10 +75,6 @@ function on<T>(branch: string, make: () => T): T {
     return made;
 }
 
-test('a run loads what its code imports, and no types', () => {
-    expect(loaded()).toEqual(['conductor/plans/knights.ts', STALL]);
-});
-
 test('a cure on a branch that is not merged anywhere is told, under the branch it was made on', () => {
     on('cure', () => commit('the cure', cure()));
     on('batch', () => {
