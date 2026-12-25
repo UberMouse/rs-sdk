@@ -345,6 +345,7 @@ describe('regicide: what the run on paper does not come to', () => {
 
     test('the messenger comes within 1,200 ticks of the login or not at all: the wait ends', () => {
         const c = { at: CASTLE, stage: 0, pack };
+        expect(next({ ...c, at: ARDOUGNE })).toBe('to-castle');
         expect(next(c)).toBe('messenger');
         expect(next({ ...c, tick: 1300 })).toBeUndefined();
         expect(next({ at: ARDOUGNE, stage: 0, tick: 1300 })).toBeUndefined();
