@@ -237,7 +237,7 @@ export default defineRoute({
                 },
             ],
             until: v => v.questDone('elemental_workshop'),
-            maxTicks: 1500,
+            maxTicks: 1_735,
         },
         {
             name: 'merlins-crystal',
