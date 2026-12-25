@@ -218,9 +218,7 @@ const pass: PaperQuest = {
         },
         slot: dropped,
         'undress-room': dropped,
-        'gift-room': (w, params) => {
-            for (let n = (params as { drop: { count: number }[] }).drop[0]!.count; n > 0; n--) take(w, 'swordfish');
-        },
+        'gift-room': dropped,
         'paladin-gift': w => {
             atStage(w, 4);
             if (!w.bits.has('gift')) gain(w, '2doseprayerrestore', 'meat_pie', 'meat_pie', 'stew', 'bread', 'bread');
@@ -347,6 +345,13 @@ const QUEST_ITEMS =
 const { states } = plainRun(pass, start());
 const stuck = (of: (w: PaperWorld) => PaperWorld[]) => stuckFrom(pass, states, of);
 
+const lobsters = (w: PaperWorld, n: number): PaperWorld => {
+    const next = restarted(w);
+    const rest = next.pack.filter(i => i !== 'swordfish');
+    next.pack = [...rest, ...Array.from({ length: Math.min(n, 28 - rest.length) }, () => 'lobster')];
+    return next;
+};
+
 describe('underground-pass: from every state of a run', () => {
     // the first state restarted is the plain run
     test('restarted', () => expect(stuck(w => [restarted(w)])).toEqual([]));
@@ -367,6 +372,9 @@ describe('underground-pass: from every state of a run', () => {
         };
         expect(states.flatMap(s => laden(s.world)).length).toBeGreaterThan(3);
         expect(stuck(laden)).toEqual([]);
+    });
+    test('restarted with no food, a little of another fish, or a pack full of it', () => {
+        expect(stuck(w => [0, 2, 28].map(n => lobsters(w, n)))).toEqual([]);
     });
     test('dead', () => expect(stuck(w => [dead(w)])).toEqual([]));
     test('each quest item lost', () => expect(stuckLosing(pass, states, QUEST_ITEMS)).toEqual([]));

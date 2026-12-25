@@ -234,6 +234,27 @@ describe.each(RUNS)('black-knights-fortress from every state of a run, %s', (_na
         ];
         expect(stuckFrom(banksUpstairs(quest), plain.states, upstairs)).toEqual([]);
     });
+    // every count is asked of the first run above
+    test('no food, a slot free, a pack full of it, and a little of another', () => {
+        const counts: [string, number][] = [
+            ['cake', 0],
+            ['cake', 27],
+            ['cake', 28],
+            ['lobster', 28],
+        ];
+        expect(
+            stuck(w => {
+                const next = restarted(quest, w);
+                const rest = next.pack.filter(i => i !== 'cake');
+                const filled = counts.map(([larder, slots]) => ({
+                    ...next,
+                    larder,
+                    pack: [...rest, ...Array<string>(Math.max(0, slots - rest.length)).fill(larder)],
+                }));
+                return [...filled, { ...next, larder: 'lobster', pack: [...rest, 'lobster', 'lobster'] }];
+            }),
+        ).toEqual([]);
+    });
     // The low-HP guard may take both for food.
     test('both cabbages eaten', () =>
         expect(stuck(w => [{ ...restarted(quest, w), pack: w.pack.filter(i => i !== 'cabbage') }])).toEqual([]));

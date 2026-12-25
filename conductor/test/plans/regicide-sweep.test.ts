@@ -10,6 +10,7 @@ import {
     attacked,
     bankBut,
     dead,
+    dropped,
     fetch,
     filled,
     gain,
@@ -151,7 +152,7 @@ const regicide: PaperQuest = {
         'temple-door': w => (w.at = [2007, 4711, 1]),
         voyage: w => (w.at = [2314, 9623]),
         'cave-exit': w => (w.at = [2312, 3216]),
-        slot: w => take(w, 'swordfish'),
+        slot: dropped,
         // --- the forest ---
         walk: (w, params) => {
             const { spot, dense } = params as { spot: { x: number; z: number }; dense: boolean };
@@ -300,6 +301,13 @@ const QUEST_ITEMS = /^(regicide_|limestone|raw_rabbit|cooked_rabbit)/;
 const { states } = plainRun(regicide, start());
 const stuck = (of: (w: PaperWorld) => PaperWorld[]) => stuckFrom(regicide, states, of);
 
+const lobsters = (w: PaperWorld, n: number): PaperWorld => {
+    const next = restarted(w);
+    const rest = next.pack.filter(i => i !== 'swordfish');
+    next.pack = [...rest, ...Array.from({ length: Math.min(n, 28 - rest.length) }, () => 'lobster')];
+    return next;
+};
+
 describe('regicide: from every state of a run', () => {
     // the first state restarted is the plain run
     test('restarted', () => expect(stuck(w => [restarted(w)])).toEqual([]));
@@ -315,6 +323,9 @@ describe('regicide: from every state of a run', () => {
         // no second trip for a rabbit while one is left
         expect(poor.path.filter(p => p === 'raw-rabbit').length).toBe(1);
         expect(stuckFrom(regicide, poor.states, w => [restarted(w)])).toEqual([]);
+    });
+    test('restarted with no food, a little of another fish, or a pack full of it', () => {
+        expect(stuck(w => [0, 2, 28].map(n => lobsters(w, n)))).toEqual([]);
     });
     test('dead', () => expect(stuck(w => [dead(w), lacking(dead(w), 'ambush', 'fed')])).toEqual([]));
     test('each quest item lost', () => expect(stuckLosing(regicide, states, QUEST_ITEMS)).toEqual([]));

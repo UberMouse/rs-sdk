@@ -27,6 +27,16 @@ for (const item of new Set(WORLDS.flatMap(w => w.pack))) {
     const held = WORLDS.flatMap((w, i) => (w.pack.includes(item) ? [i] : []));
     for (const i of new Set([held[0]!, held.at(-1)!])) ENDS.set(i, [...(ENDS.get(i) ?? []), item]);
 }
+/** The states where food can turn the run: at a bank, before a fight, and where the next act puts something into the pack. */
+const HUNGRY = new Set(
+    whole.states.flatMap(({ phase }, i) =>
+        ['left', 'kit', 'gorad'].includes(phase) ||
+        phase.startsWith('shaman-') ||
+        WORLDS[i + 1]?.pack.some(e => !WORLDS[i]!.pack.includes(e))
+            ? [i]
+            : [],
+    ),
+);
 const without = (w: W, item: string) => {
     const next = restarted(watchtower, w);
     take(next, item.split(':')[0]!);
@@ -66,6 +76,29 @@ describe('watchtower from the states of a run', () => {
                     filledWith(watchtower, w, e),
                 ),
             ),
+        ).toEqual([]);
+    }, 60_000);
+    // 14 Swordfish kept at the bank stopped the quest for good (2026-12-25): the plan names that fish alone, the bank has both
+    test('restarted with other food than the plan counts on: none, few of another fish, a pack full of either, one slot free', () => {
+        expect(HUNGRY.size).toBeGreaterThan(20);
+        expect(
+            stuck(w => {
+                if (!HUNGRY.has(at(w))) return [];
+                const next = restarted(watchtower, w);
+                const rest = next.pack.filter(e => e !== 'swordfish');
+                const free = 28 - rest.length;
+                const fish = (kind: string, n: number): W => ({
+                    ...structuredClone(next),
+                    pack: [...rest, ...Array<string>(Math.min(n, free)).fill(kind)],
+                });
+                return [
+                    fish('swordfish', 0),
+                    fish('swordfish', free),
+                    fish('swordfish', free - 1),
+                    fish('lobster', 2),
+                    fish('lobster', free),
+                ];
+            }),
         ).toEqual([]);
     }, 60_000);
     test('dead, with nothing left', () => expect(stuck(w => [dead(watchtower, w)])).toEqual([]), 60_000);
