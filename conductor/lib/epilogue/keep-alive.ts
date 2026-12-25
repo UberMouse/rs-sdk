@@ -505,9 +505,8 @@ export class KeepAlive {
         const until = () => {
             const s = ctx.state();
             const hit = lastBlow(s);
-            // A foe on it may hit again at any tick: the wait goes on only as long as there is food for it.
-            if (attackers(s).length > 0 || ownFight(s))
-                return this.deadline + (findFood(s) ? LOGOUT_OVERTIME_TICKS : 0);
+            // A foe on it may hit again at any tick, so its last hit sets no end: walking and pressing still beat being left there.
+            if (attackers(s).length > 0 || ownFight(s)) return this.deadline + LOGOUT_OVERTIME_TICKS;
             if (hit < 0) return this.deadline;
             return Math.max(this.deadline, Math.min(hit, this.deadline + this.overtime) + LOGOUT_OVERTIME_TICKS);
         };

@@ -13,6 +13,7 @@ import {
     runEpilogue,
     SIGNAL_EPILOGUE_TICKS,
     EPILOGUE_TICKS,
+    EPILOGUE_GRACE_TICKS,
 } from '../../lib/epilogue';
 import { COMBAT_FLAG_TICKS } from '../../lib/combat-flag';
 import { prayerIndex } from '../../actions/prayer';
@@ -721,10 +722,13 @@ describe('a foe that is still after the bot', () => {
             expect(epilogue!.ticks).toBeLessThanOrEqual(BUDGET + LOGOUT_OVERTIME_TICKS);
         });
 
-        test('with no food it stops at the budget', async () => {
-            const { epilogue: hungry } = await beside(400, 0);
-            expect(hungry?.ended).toBe('timeout');
-            expect(hungry!.ticks).toBeLessThanOrEqual(BUDGET + 2);
+        test('with no food it walks and presses all the same, and no longer', async () => {
+            const { epilogue, sends } = await beside(END + 2, 0);
+            expect(epilogue?.ended).toBe('logged out');
+            expect(sends.some(a => a.type === 'useInventoryItem')).toBe(false);
+            const { epilogue: hit } = await beside(400, 0);
+            expect(hit?.ended).toBe('timeout');
+            expect(hit!.ticks).toBeLessThan(BUDGET + EPILOGUE_GRACE_TICKS);
         });
     });
 
