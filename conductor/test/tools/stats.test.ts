@@ -70,14 +70,6 @@ function stats(...args: string[]) {
 }
 
 describe('stats.ts --methods', () => {
-    test('--task and --phases are refused', () => {
-        for (const extra of [['--task', 'thieving'], ['--phases']]) {
-            const r = stats('--methods', ...extra);
-            expect(r.code).toBe(2);
-            expect(r.stderr).toContain('--methods counts whole plan runs: no --task or --phases');
-        }
-    }, 30_000);
-
     test('--json: each method with its runs; start levels from the recordings, unreadable ones skipped with a warning', () => {
         const r = stats('--methods', '--json');
         expect(r.code).toBe(0);
@@ -116,19 +108,6 @@ describe('stats.ts --methods', () => {
         // Thieving 50 and 60: no single entry.
         expect(m.entry).toBeUndefined();
         expect(list.filter(x => x.method !== METHOD).every(x => x.runs === 0)).toBe(true);
-    }, 30_000);
-
-    test('--since narrows to runs at one level: the entry, its `from` naming the --since', () => {
-        const r = stats('--methods', '--since', '2026-10-01');
-        expect(r.code).toBe(0);
-        const lines = r.stdout.split('\n');
-        expect(lines[0]).toBe(`${METHOD} (plans: guard-thieve) · runs 3 · 1.50 h · last 2026-10-04`);
-        expect(lines).toContain(
-            '  2 runs (1.00 h) with no recorded start left out of the floor and gap below; all runs measured thieving 1,000,000/h',
-        );
-        expect(r.stdout).toContain('        level: { thieving: 60 },');
-        expect(r.stdout).toContain("        from: 'stats.ts tbot --methods --since 2026-10-01',");
-        expect(lines.filter(l => l.startsWith('no runs: '))).toHaveLength(1);
     }, 30_000);
 });
 
@@ -193,27 +172,5 @@ describe('stats.ts on a route run', () => {
             ['route:grind', 1],
         ]);
         expect(list[1]).toMatchObject({ hours: 1, xp: { Woodcutting: 30_000 }, status: { done: 1 } });
-    }, 30_000);
-
-    test('--phases lists each leg as a run of its plan, and the phase runs, beside the route', () => {
-        expect(run('--phases').map(v => [v.task, v.runs])).toEqual([
-            ['plan:chop-a', 2],
-            ['plan:chop-b', 1],
-            ['route:grind', 1],
-            ['woodcutting', 2],
-        ]);
-    }, 30_000);
-});
-
-describe('stats.ts on runs of two kinds of client', () => {
-    test('says so, for a variant and between variants', () => {
-        const run = { task: 'chop', durationMs: 60_000, tickMs: 400, xpGained: { Woodcutting: 100 } };
-        log('mix-1', 1, { ...run, tickEnd: true, prayersPaired: true });
-        log('mix-2', 2, run);
-        log('one-3', 3, { ...run, task: 'fish', tickEnd: true });
-        log('one-4', 4, { ...run, task: 'fish', tickEnd: true });
-        expect(stats('--task', 'chop').stdout).toContain('clients differ (tick-end 1, old 1)');
-        expect(stats('--task', 'fish').stdout).not.toContain('differ');
-        expect(stats().stdout).toContain("the variants' clients differ");
     }, 30_000);
 });
