@@ -706,6 +706,7 @@ export const fight =
             });
         })(c);
     };
+const onlyAttackers = (its: FightP) => ({ ...its, onlyAttackers: true });
 /**
  * Fights what attacks the bot, and nothing else: a plain `fight` goes on to the next of the name after a kill, as the last hit
  * counts as a fight for some ticks.
@@ -715,8 +716,12 @@ export const fightOff = (
     target: string,
     area: Parameters<typeof fight>[2],
     when: If,
-    { p, ...o }: FightO & { p: FightP },
-): Step => fight(name, target, area, when, { ...o, p: { ...p, onlyAttackers: true } });
+    { p, ...o }: FightO & { p: NonNullable<FightO['p']> },
+): Step =>
+    fight(name, target, area, when, {
+        ...o,
+        p: typeof p === 'function' ? v => onlyAttackers(p(v)) : onlyAttackers(p),
+    });
 /** `id` for one that shares its name with others, `own` for one the server lays for the player alone, `tiles` for a map spawn. */
 type GroundItem = { item: string; count?: number; id?: number; own?: true; tiles?: { x: number; z: number }[] };
 /** Each item that spawns on the map is taken only from its spawn tiles (lib/item-spawns.ts), but for the player's own. */
