@@ -2,7 +2,8 @@
 // The rules are those of server/content skill_combat, pickup.rs2 and bury_bone.rs2 (listed in tasks/combat/gap.ts): a swing on tick S
 // gives its XP on S, its damage and splat on S+1, and the next is due on S+4; an NPC at 0 HP on D leaves, with its drop, on D+3 and
 // locks the bot out of another fight on D; an item is taken from its own tile, the tick after a run to it; a bury holds the bot for
-// its tick and the next, and an op it sends then is dropped; a prayer click drops the target. NPCs stand still. It reads five packets a tick.
+// its tick and the next, and an op it sends then is dropped; a prayer click drops the target. NPCs stand still, and one that `hits`
+// never misses; a bot at 0 HP does not die. It reads five packets a tick.
 import type { ActionResult, BotAction, BotWorldState } from '../../sdk/types';
 import { TimelineDriver } from '../core/drivers/timeline';
 import { prayerIndex } from '../actions/prayer';
@@ -21,6 +22,12 @@ export interface Foe extends Tile {
     aggressive?: boolean;
     /** From this tick on another player fights it, and the server refuses the bot. */
     takenAt?: number;
+    /** It came for the bot and hits it for this much every fourth tick (needs `life`). */
+    hits?: number;
+    /** The damage another player did to it before he left: `hp` is what is left, and the kill is whose damage is the most (npc_findhero). */
+    before?: number;
+    id?: number;
+    combatLevel?: number;
 }
 export interface FightOptions {
     /** What the monsters are (default Chicken). */
@@ -29,6 +36,8 @@ export interface FightOptions {
     damage?: number;
     /** The bot's HP on each tick, until it eats (10 from then on). */
     hp?: (tick: number) => number;
+    /** The bot's HP where a monster `hits` it: they fall by that and rise with food. */
+    life?: { hp: number; max: number };
     /** What the bot carries. */
     pack?: string[];
     /** The kills left of a Slayer task: each death is credited (XP, and with the last the message) `late` ticks after the usual one. */
@@ -50,6 +59,7 @@ const DRAIN_TICKS = 5;
 const EAT_DELAY = 3;
 const PACKETS_PER_TICK = 5;
 const FOOD = 'Lobster';
+const FOOD_HEALS = 12;
 export const BONES = 'Big bones';
 const IDS: Record<string, number> = {
     Feather: 314,
@@ -66,18 +76,23 @@ export class FightDriver extends TimelineDriver {
     readonly taken: { tick: number; name: string }[] = [];
     readonly buried: number[] = [];
     readonly eaten: number[] = [];
+    /** The monsters whose death was the bot's kill, by index. */
+    readonly won: number[] = [];
     /** Attacks the server refused for another player's fight. */
     refused = 0;
-    private readonly foes: (Foe & { pending: number; deadAt: number | null })[];
+    private readonly foes: (Foe & { pending: number; deadAt: number | null; fullHp: number; byOther: number })[];
     private ground: (Tile & { name: string })[] = [];
     private readonly pack: string[];
-    private target: { npc: number } | { item: Tile & { name: string } } | null = null;
+    private target: { npc: number } | { item: Tile & { name: string } } | { to: Tile } | null = null;
     private readonly prayers: Set<number>;
     /** The tick the drain timer was last started on. */
     private timerFrom = 0;
     /** Times the drain timer ran out. */
     drained = 0;
     private ready = 0;
+    private hp: number;
+    private hitAt = -1;
+    private readonly start: BotWorldState;
     private lockedAt = -1;
     private heldUntil = -1;
     private xp = 0;
@@ -96,7 +111,15 @@ export class FightDriver extends TimelineDriver {
         private readonly fight: FightOptions = {},
     ) {
         super([base.build()]);
-        this.foes = foes.map(f => ({ ...f, pending: 0, deadAt: null }));
+        this.foes = foes.map(f => ({
+            ...f,
+            pending: 0,
+            deadAt: null,
+            fullHp: f.hp + (f.before ?? 0),
+            byOther: f.before ?? 0,
+        }));
+        this.hp = fight.life?.hp ?? FULL_HP;
+        this.start = base.build();
         this.pack = [...(fight.pack ?? [])];
         this.prayers = new Set((fight.prayers ?? []).map(n => prayerIndex(n)!));
         this.shown = this.show(0);
@@ -157,6 +180,7 @@ export class FightDriver extends TimelineDriver {
             if (!this.prayers.delete(a.prayerIndex)) this.prayers.add(a.prayerIndex);
             return;
         }
+        if (a.type === 'walkTo') this.target = { to: { x: a.x, z: a.z } };
         if (a.type === 'interactNpc') this.target = { npc: a.npcIndex };
         if (a.type === 'pickupItem') {
             const item = this.ground.find(g => g.x === a.x && g.z === a.z && IDS[g.name] === a.itemId);
@@ -186,11 +210,17 @@ export class FightDriver extends TimelineDriver {
             this.heldUntil = t + 1;
         } else {
             this.eaten.push(t);
+            this.hp = Math.min(this.fight.life?.max ?? FULL_HP, this.hp + FOOD_HEALS);
             this.ready = Math.max(this.ready, t) + EAT_DELAY;
         }
     }
 
     private turnOf(f: FightDriver['foes'][number], t: number): void {
+        const swings = f.deadAt === null && t % SWING_TICKS === 0;
+        if (swings && f.hits && chebyshev(this.at, f) <= 1) {
+            this.hp = Math.max(0, this.hp - f.hits);
+            this.hitAt = t;
+        }
         if (f.deadAt === null && f.pending > 0) {
             this.splat = f.index;
             f.hp = Math.max(0, f.hp - f.pending);
@@ -205,6 +235,7 @@ export class FightDriver extends TimelineDriver {
     private kill(f: FightDriver['foes'][number], t: number): void {
         f.hp = 0;
         f.deadAt = t;
+        if (f.byOther < f.fullHp / 2) this.won.push(f.index);
         this.lockedAt = t;
         if (this.fight.slayer) this.credits.push(t + 1 + (this.fight.slayer.late ?? 0));
     }
@@ -212,6 +243,7 @@ export class FightDriver extends TimelineDriver {
     private act(t: number): void {
         const { target } = this;
         if (!target) return;
+        if ('to' in target) return this.run(target.to, 0);
         if ('item' in target) {
             const { item } = target;
             if (chebyshev(this.at, item) > 0) return this.run(item, 0);
@@ -236,8 +268,9 @@ export class FightDriver extends TimelineDriver {
         if (chebyshev(this.at, foe) > 1 || t < this.ready) return;
         this.swings.push({ tick: t, index: foe.index });
         this.ready = t + SWING_TICKS;
-        foe.pending = this.fight.damage ?? 1;
-        this.xp += foe.pending * 4;
+        const damage = this.fight.damage ?? 1;
+        foe.pending += damage;
+        this.xp += damage * 4;
     }
 
     private run(to: Tile, within: number): void {
@@ -245,11 +278,24 @@ export class FightDriver extends TimelineDriver {
             this.at = { x: this.at.x + Math.sign(to.x - this.at.x), z: this.at.z + Math.sign(to.z - this.at.z) };
     }
 
+    /** `name` as the base world has it (default level 1), with `xp` more. */
+    private gained(w: World, name: string, xp: number): World {
+        const skill = this.start.skills.find(s => s.name === name);
+        return w.skill(name, skill?.baseLevel ?? 1, (skill?.experience ?? 0) + xp);
+    }
+
     private show(t: number): BotWorldState {
-        const hp = this.eaten.length > 0 ? FULL_HP : (this.fight.hp?.(t) ?? FULL_HP);
-        let w = this.base.tick(t).player({ at: this.at, hp });
+        const { life } = this.fight;
+        const hp = life ? this.hp : this.eaten.length > 0 ? FULL_HP : (this.fight.hp?.(t) ?? FULL_HP);
+        let w = this.base.tick(t).player({
+            at: this.at,
+            hp,
+            ...(life && { maxHp: life.max }),
+            ...(this.hitAt >= 0 && { lastDamageTick: this.hitAt }),
+        });
         if (this.fight.slayer) w = w.skill('Slayer', 1, this.credited * 100);
-        w = w.skill('Attack', 1, this.xp).skill('Prayer', 1, this.buried.filter(b => b < t).length * 15);
+        w = this.gained(w, 'Attack', this.xp);
+        w = this.gained(w, 'Prayer', this.buried.filter(b => b < t).length * 15);
         // The bones leave the pack, with their XP, a tick after the bury.
         const held = [...this.pack, ...(this.buried.includes(t) ? [BONES] : [])];
         for (const name of new Set(held)) {
@@ -259,13 +305,15 @@ export class FightDriver extends TimelineDriver {
         }
         for (const f of this.foes) {
             if (f.deadAt !== null && t >= f.deadAt + DEATH_TICKS) continue;
-            const attacking = f.aggressive === true && this.foes.some(o => o !== f && o.deadAt !== null);
+            const attacking = !!f.hits || (f.aggressive === true && this.foes.some(o => o !== f && o.deadAt !== null));
             const inCombat = attacking || (f.takenAt !== undefined && t >= f.takenAt);
             w = w.npc(this.fight.name ?? 'Chicken', f.x, f.z, {
                 index: f.index,
                 options: ['Attack'],
                 hp: f.finisher && f.hp === 1 ? 0 : f.hp,
-                maxHp: 10,
+                maxHp: Math.max(10, f.fullHp),
+                ...(f.id !== undefined && { id: f.id }),
+                ...(f.combatLevel !== undefined && { combatLevel: f.combatLevel }),
                 inCombat,
                 attacking,
             });
