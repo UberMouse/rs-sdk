@@ -47,6 +47,7 @@ import {
 } from '@conductor/plans/lib/phases';
 import { progressFlags, questPlan } from '@conductor/plans/lib/quest-plan';
 import { SWORDFISH } from '@conductor/plans/lib/named';
+import { inArea } from '@conductor/lib/area';
 import * as view from '@conductor/plans/lib/view';
 import combat from '@conductor/tasks/combat';
 import { attackingTarget } from '@conductor/tasks/combat/targets';
@@ -704,13 +705,18 @@ export const fight =
             });
         })(c);
     };
-const onlyAttackers = (its: FightP) => ({ ...its, onlyAttackers: true });
+/** `area`, or as wide a one round the bot that stands outside it: the task walks back into its area, and what it came for lets go. */
+const roundBot = (area: NonNullable<CombatIn['area']>, v: PlanView): NonNullable<CombatIn['area']> => {
+    const here = { x: view.px(v), z: view.pz(v) };
+    return inArea(combat.params.shape.area.parse(area), here) ? area : { ...area, ...here };
+};
 /** How the combat task ends with nobody of its names on the bot. */
 const NONE_LEFT = 'no-attackers';
 /**
  * Fights what attacks the bot, and nothing else: a plain `fight` goes on to the next of the name after a kill, as the last hit
  * counts as a fight for some ticks. For the same reason a run that found nobody is followed by the plan's next step, and not
- * by another like it: two ended the plan ("nothing left to do"). Whom the task itself would take on is fought at once.
+ * by another like it: two ended the plan ("nothing left to do"). Whom the task itself would take on is fought at once, where
+ * the bot stands: a troll at the cave mouth, outside the area, was walked away from until the plan ended.
  */
 export const fightOff = (
     name: string,
@@ -719,12 +725,12 @@ export const fightOff = (
     when: If,
     { p, ...o }: FightO & { p: NonNullable<FightO['p']> },
 ): Step => {
-    const its = typeof p === 'function' ? (v: PlanView) => onlyAttackers(p(v)) : onlyAttackers(p);
-    const someone: Cond = v =>
-        attackingTarget(
-            v.state,
-            combat.params.parse({ target, area: areaOf(area), ...(typeof its === 'function' ? its(v) : its) }),
-        ) !== undefined;
+    const its = (v: PlanView) => ({
+        ...(typeof p === 'function' ? p(v) : p),
+        onlyAttackers: true,
+        area: roundBot(areaOf(area), v),
+    });
+    const someone: Cond = v => attackingTarget(v.state, combat.params.parse({ target, ...its(v) })) !== undefined;
     const foundNone: Cond = v => v.last?.phase === name && v.last.code === NONE_LEFT;
     return fight(name, target, area, all(when, any(not(foundNone), someone)), { ...o, p: its });
 };
