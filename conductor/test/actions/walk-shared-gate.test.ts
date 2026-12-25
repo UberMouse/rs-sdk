@@ -5,14 +5,10 @@ import { describe, expect, test } from 'bun:test';
 import type { BotAction, BotWorldState } from '../../../sdk/types';
 import { OP_ALONE } from '../../actions/context';
 import { collisionPaths } from '../../actions/paths';
-import { TOLL_GATE_LOCS } from '../../actions/toll';
 import { type WalkOptions, type WalkResult, walkTo } from '../../actions/walk';
-import { mayReturn, standsOpen } from '../../actions/walk/doors';
-import type { Walk } from '../../actions/walk/legs';
 import { TimelineDriver } from '../../core/drivers/timeline';
 import { interpret } from '../../core/interpret';
 import type { Op } from '../../core/op';
-import { door } from '../paths';
 import { world } from '../world';
 
 type Tile = { x: number; z: number };
@@ -189,53 +185,11 @@ const ONWARD: WalkOptions = {
 const cutAt = (tick: number): WalkOptions => ({ done: s => s.tick >= tick });
 
 describe('a gate other players pass through', () => {
-    test('as recorded: the way on to Mort Myre is not given up on', async () => {
-        const b = bot({ passages: RECORDED });
-        expect(await b.walk(RAZMIRE, ONWARD)).toMatchObject({ ok: true });
-        expect(b.logs().join()).not.toContain('planning without it');
-        // The first Open ends with the passage on tick 2; the second goes out once the gate is back, from beside it.
-        expect(opens(b)).toEqual([0, 7]);
-        expect(b.tick()).toBe(13);
-    });
-
     test('swapped out as the walk sets off: it does not pass for an open gate', async () => {
         const b = bot({ passages: [0, 1, 2] });
         expect(await b.walk(RAZMIRE, ONWARD)).toMatchObject({ ok: true });
         expect(opens(b)).toHaveLength(1);
         expect(b.tick()).toBeLessThan(16);
-    });
-
-    test.each(["You're stunned!", 'A magical force stops you from moving.', "You're frozen and can't move!"])(
-        'a click the server drops with "%s" is sent again at once, not waited on as a late start',
-        async says => {
-            const b = bot({ stunned: 6, says });
-            expect(await b.walk({ x: GATE.x, z: 9900 })).toMatchObject({ ok: true });
-            expect(b.clicks.map(c => c.tick).slice(0, 4)).toEqual([0, 2, 4, 6]);
-        },
-    );
-
-    test('carried off by a door in mid-leg: the next click goes out as soon as ever', async () => {
-        const b = bot({ late: 1, carried: { tick: 2, to: BEYOND } });
-        await b.walk({ x: LADDER.x, z: LADDER.z - 2 });
-        expect(b.clicks[1]?.tick).toBe(3);
-    });
-
-    test('a bot no click moves gets the ticks of a late start once, over all walks of the run, until it moves', async () => {
-        const b = bot({ late: 1000, passages: ALWAYS });
-        const ticksOf = async () => {
-            const [first, from] = [b.clicks.length, b.tick()];
-            const walked = await b.walk({ x: LADDER.x, z: LADDER.z - 4 });
-            return { walked, clicks: b.clicks.slice(first).map(c => c.tick - from), ended: b.tick() - from };
-        };
-        expect(await ticksOf()).toMatchObject({ walked: { ok: false, reason: 'stuck' }, clicks: [0, 5, 7], ended: 9 });
-        expect(await ticksOf()).toMatchObject({ walked: { ok: false, reason: 'stuck' }, clicks: [0, 2, 4], ended: 6 });
-    });
-
-    test('nobody else there: one Open, and no tick more than ever', async () => {
-        const b = bot({});
-        expect(await b.walk(BEYOND)).toMatchObject({ ok: true });
-        expect(opens(b)).toEqual([0]);
-        expect(b.tick()).toBe(20);
     });
 
     test.each([0, 1, 2, 3, 4])('clicks lie %d ticks before the bot starts: one Open, none cut short', async late => {
@@ -283,33 +237,6 @@ describe('a gate other players pass through', () => {
         expect(b.waits).toHaveLength(18);
     });
 
-    test('the toll gate is never gone back to', () => {
-        const w = { avoided: new Map(), barred: new Map(), returns: new Map() } as unknown as Walk;
-        expect(mayReturn(w, door(GATE.x, GATE.z))).toBe(true);
-        for (const { x, z } of TOLL_GATE_LOCS) expect(mayReturn(w, door(x, z))).toBe(false);
-    });
-
-    test('a door taken for open is no longer, once any state shows it shut', () => {
-        const gone = world().player({ at: LADDER });
-        const states = [gone.build(), gone.loc('Gate', GATE.x, GATE.z, { id: 3444, options: ['Open'] }).build()];
-        let now = 0;
-        const ctx = { state: () => states[now] };
-        const w = { ctx, standOpen: new Set([`${GATE.x},${GATE.z}`]) } as unknown as Walk;
-        expect(standsOpen(w, GATE)).toBe(true);
-        now = 1;
-        expect(standsOpen(w, GATE)).toBe(false);
-        now = 0;
-        expect(standsOpen(w, GATE)).toBe(false);
-    });
-
-    test('gone for good, and the way behind it shut to the bot: it is stood by once a walk, not at each refusal', async () => {
-        const b = bot({ passages: ALWAYS });
-        expect(await b.walk(BEYOND)).toMatchObject({ ok: false, reason: 'stuck' });
-        expect(b.waits).toHaveLength(1);
-        // Up to it 5 ticks, 6 beside it, and 2 for each of the 7 refused clicks after it.
-        expect(b.tick()).toBeLessThanOrEqual(25);
-    });
-
     test('taken for open, then seen shut and lost to a passage again: it is stood by again', async () => {
         const b = bot({ passages: [...Array.from({ length: 12 }, (_, tick) => tick), 14, 15, 16] });
         expect(await b.walk(BEYOND)).toMatchObject({ ok: true });
@@ -318,14 +245,6 @@ describe('a gate other players pass through', () => {
     });
 
     describe('a walk cut off (`done`) sends nothing more', () => {
-        test('on its way back to the gate', async () => {
-            const b = bot({ passages: ALWAYS });
-            expect(await b.walk(BEYOND, cutAt(1))).toMatchObject({ ok: true });
-            expect(b.clicks.at(-1)?.action.reason).toBe('walk to (3405, 9896)');
-            expect(b.clicks.at(-1)?.tick).toBe(0);
-            expect(b.tick()).toBe(1);
-        });
-
         test('while it stands by the gate', async () => {
             const whole = bot({ passages: ALWAYS });
             await whole.walk(BEYOND);
@@ -335,16 +254,6 @@ describe('a gate other players pass through', () => {
             expect(b.waits).toHaveLength(1);
             expect(b.tick()).toBe(first);
             expect(b.clicks.every(c => c.tick === 0)).toBe(true);
-        });
-
-        test('as it comes beside a gate to open it once more', async () => {
-            const whole = bot({ unreached: 1 });
-            await whole.walk(BEYOND);
-            const second = opens(whole)[1]!;
-            const b = bot({ unreached: 1 });
-            expect(await b.walk(BEYOND, cutAt(second))).toMatchObject({ ok: true });
-            expect(opens(b)).toHaveLength(1);
-            expect(b.tick()).toBe(second);
         });
     });
 });

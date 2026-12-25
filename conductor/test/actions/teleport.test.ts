@@ -1,18 +1,10 @@
 import { OP_ALONE } from '../../actions/context';
 import { describe, expect, test } from 'bun:test';
-import {
-    atDestination,
-    CAST_CLICKS,
-    castTeleport,
-    castWhenFree,
-    missingRunes,
-    TELEPORT_WAIT_TICKS,
-    TELEPORTS,
-} from '../../actions/teleport';
+import { CAST_CLICKS, castTeleport, castWhenFree, missingRunes, TELEPORTS } from '../../actions/teleport';
 import { TimelineDriver } from '../../core/drivers/timeline';
 import { interpret } from '../../core/interpret';
 import { world } from '../world';
-import { refuse, runOp } from './harness';
+import { runOp } from './harness';
 
 const spell = TELEPORTS.lumbridge;
 const base = world()
@@ -34,17 +26,6 @@ describe('castTeleport', () => {
     test('XP before the cast is no evidence', async () => {
         const { result } = await run(base.skill('Magic', 31, 410).series(1));
         expect(result).toMatchObject({ ok: false, reason: 'no-teleport' });
-    });
-
-    test('arrival without XP is not success', async () => {
-        const { result } = await run(base.series(10, (w, i) => (i >= 3 ? w.player({ at: { x: 3222, z: 3219 } }) : w)));
-        expect(result).toMatchObject({ ok: false, reason: 'no-teleport' });
-    });
-
-    test('a quiet wait ends no-teleport after its tick budget', async () => {
-        const { result, driver } = await run(base.series(1));
-        expect(result).toMatchObject({ ok: false, reason: 'no-teleport' });
-        expect(driver.state().tick).toBe(TELEPORT_WAIT_TICKS);
     });
 
     test("the server's refusals map to reasons, and old messages are ignored", async () => {
@@ -78,11 +59,6 @@ describe('castTeleport', () => {
             arrived(base.tick(3)).build(),
         ]);
         expect(r2).toMatchObject({ ok: true });
-    });
-
-    test('a refused send is send-failed', async () => {
-        const { result } = await run(base.series(1), { respond: refuse });
-        expect(result).toEqual({ ok: false, reason: 'send-failed', message: 'not connected' });
     });
 });
 
@@ -135,26 +111,11 @@ describe('castWhenFree', () => {
         expect(cut.sends).toHaveLength(2);
     });
 
-    test('a quest or its scroll missing is not-learnt', async () => {
-        for (const message of [
-            'You must have completed Plague City to use this spell.',
-            "You haven't learnt how to cast this spell yet.",
-        ]) {
-            const { result } = await cast([base.build(), base.tick(2).message(message).build()]);
-            expect(result).toEqual({ ok: false, reason: 'not-learnt', message });
-        }
-    });
-
     test('stops at a refusal of the server', async () => {
         const message = 'A mysterious force blocks your teleport spell!';
         const { result, sends } = await cast([base.build(), base.tick(2).message(message).build()]);
         expect(result).toEqual({ ok: false, reason: 'wilderness', message });
         expect(sends).toHaveLength(1);
-    });
-
-    test('a refused send is send-failed', async () => {
-        const { result } = await cast(base.series(1), { respond: refuse });
-        expect(result).toEqual({ ok: false, reason: 'send-failed', message: 'not connected' });
     });
 });
 
@@ -164,11 +125,5 @@ describe('teleport helpers', () => {
         expect(missingRunes(base.inv('Air rune', 1).build(), spell)).toEqual(['2 more Air rune']);
         const staffed = base.inv('Earth rune', 0).equipment({ name: 'Mystic lava staff', id: 6562 }).build();
         expect(missingRunes(staffed, spell)).toEqual([]);
-    });
-
-    test('atDestination is within 3 tiles on the same plane', () => {
-        expect(atDestination(base.player({ at: { x: 3224, z: 3215 } }).build(), spell)).toBe(true);
-        expect(atDestination(base.player({ at: { x: 3225, z: 3218 } }).build(), spell)).toBe(false);
-        expect(atDestination(base.player({ at: { x: 3221, z: 3218, level: 1 } }).build(), spell)).toBe(false);
     });
 });

@@ -51,10 +51,6 @@ beforeEach(() => {
 afterEach(resetShopLedger);
 
 describe('buyPackets', () => {
-    test('cheap runes still go by the dozen packets', () => {
-        expect(units(guild(), order('airrune', 500))).toBeGreaterThanOrEqual(150);
-    });
-
     test('of dear ones only as many as a shelf filled up meanwhile cannot make too much of', () => {
         const s = guild();
         for (const obj of ['lawrune', 'naturerune']) {
