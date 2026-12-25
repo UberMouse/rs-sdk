@@ -14,10 +14,11 @@ import {
     SIGNAL_EPILOGUE_TICKS,
     EPILOGUE_TICKS,
     EPILOGUE_GRACE_TICKS,
+    HOLD_OUT_TICKS,
 } from '../../lib/epilogue';
 import { COMBAT_FLAG_TICKS } from '../../lib/combat-flag';
 import { prayerIndex } from '../../actions/prayer';
-import { LOGOUT_COMBAT_TICKS, LOGOUT_COMPONENT, LOGOUT_OVERTIME_TICKS } from '../../lib/epilogue/logout';
+import { LOGOUT_COMBAT_TICKS, LOGOUT_COMPONENT, LOGOUT_RETRY_TICKS } from '../../lib/epilogue/logout';
 import { MAX_FLEE_LEGS } from '../../lib/epilogue/keep-alive';
 import { safeSpotTracker } from '../../lib/epilogue/safe-spot';
 import {
@@ -719,16 +720,16 @@ describe('a foe that is still after the bot', () => {
             const { epilogue } = await beside(400, 28);
             expect(epilogue?.ended).toBe('timeout');
             expect(epilogue!.ticks).toBeGreaterThan(BUDGET + 2);
-            expect(epilogue!.ticks).toBeLessThanOrEqual(BUDGET + LOGOUT_OVERTIME_TICKS);
+            expect(epilogue!.ticks).toBeLessThanOrEqual(BUDGET + HOLD_OUT_TICKS + EPILOGUE_GRACE_TICKS);
         });
 
-        test('with no food it walks and presses all the same, and no longer', async () => {
+        test('with no food it walks and presses all the same, while a press is still to come', async () => {
             const { epilogue, sends } = await beside(END + 2, 0);
             expect(epilogue?.ended).toBe('logged out');
             expect(sends.some(a => a.type === 'useInventoryItem')).toBe(false);
             const { epilogue: hit } = await beside(400, 0);
             expect(hit?.ended).toBe('timeout');
-            expect(hit!.ticks).toBeLessThan(BUDGET + EPILOGUE_GRACE_TICKS);
+            expect(hit!.ticks).toBeLessThan(BUDGET + HOLD_OUT_TICKS + EPILOGUE_GRACE_TICKS - 10);
         });
     });
 
@@ -795,7 +796,7 @@ describe('a foe that is still after the bot', () => {
     test('what holds it off stays on while no logout takes', async () => {
         const fight = mother(calm().player({ inCombat: true, lastDamageTick: 0 }), {}, 1);
         const timeline = fight
-            .series(200, (w, i) => (i < 5 ? w : calm().player({ inCombat: true, lastDamageTick: 0 }).tick(i)))
+            .series(200, (w, i) => (i < 40 ? w : calm().player({ inCombat: true, lastDamageTick: 0 }).tick(i)))
             .map(s => ({ ...s, prayers: PRAYERS_OFF }));
         const { epilogue, driver } = await leaveRun(timeline, {
             hunters: peaceful,
@@ -804,6 +805,138 @@ describe('a foe that is still after the bot', () => {
         });
         expect(epilogue?.ended).toBe('exposed');
         expect(driver.state().prayers.activePrayers).toContain(true);
+    });
+});
+
+/** Two killed runs beside the Dagannoth mother (2026-12-25), from the signal on: the ticks she hit on, HP 72 and food to the end. */
+describe('a killed run whose foe hits it past the budget', () => {
+    const REFUSED = "You can't log out until 10 seconds after the end of combat.";
+    interface Blows {
+        start: number;
+        /** What the client recorded, and what only took HP. */
+        seen: number[];
+        unseen?: number;
+        /** The HP the unseen blow took is back on the same tick: nothing shows of it. */
+        hidden?: boolean;
+    }
+    const run = async ({ start, seen, unseen = -1, hidden = false }: Blows) => {
+        const presses: number[] = [];
+        const told = new Set<number>();
+        const blowAt = (tick: number) => Math.max(...[...seen, unseen].filter(b => b <= tick));
+        const stuck = walking(eating(12), () => true);
+        /** World.ts processLogouts: refused for 16 ticks after a blow, and told of it once for each. */
+        const react: React = (a, s) => {
+            if (!isLogout(a)) return stuck(a, s);
+            presses.push(s.tick);
+            const blow = blowAt(s.tick);
+            if (s.tick >= blow + LOGOUT_COMBAT_TICKS) return st => ({ ...st, inGame: false });
+            if (told.has(blow)) return undefined;
+            told.add(blow);
+            const { gameMessages } = world()
+                .tick(s.tick + 1)
+                .message(REFUSED)
+                .build();
+            return st => ({ ...st, gameMessages: [...st.gameMessages, ...gameMessages] });
+        };
+        const timeline = calm()
+            .inv('Lobster', 15, { id: 379 })
+            .series(150, (w, i) => {
+                const tick = start + i;
+                const hp = unseen >= 0 && tick >= unseen && !hidden ? 34 : 44;
+                const lastDamageTick = Math.max(...seen.filter(b => b <= tick));
+                return mother(
+                    w.tick(tick).player({ hp, maxHp: 72, inCombat: true, lastDamageTick }),
+                    { attacking: true },
+                    1,
+                );
+            });
+        const { epilogue, driver } = await leaveRun(timeline, {
+            hunters: peaceful,
+            react,
+            budgetTicks: SIGNAL_EPILOGUE_TICKS,
+        });
+        return { epilogue, presses, out: driver.state().tick };
+    };
+    const zr3 = { start: 44, seen: [42, 46, 51, 55, 64, 73, 76, 85, 89, 93, 100] };
+    const zr4 = { start: 43, seen: [41, 45, 49, 53, 60, 63, 67, 72, 76, 84, 87], unseen: 91 };
+
+    test('the logout comes free a tick after the old limit: it is still there to press it', async () => {
+        const { epilogue, presses } = await run(zr3);
+        expect(epilogue?.ended).toBe('logged out');
+        expect(presses).toEqual([100 + LOGOUT_COMBAT_TICKS]);
+    });
+
+    test('a blow that only shows in the HP holds the press back like any other', async () => {
+        const { epilogue, presses } = await run(zr4);
+        expect(epilogue?.ended).toBe('logged out');
+        expect(presses).toEqual([zr4.unseen + LOGOUT_COMBAT_TICKS]);
+    });
+
+    test('one that shows nowhere: refused once, it is out a few ticks after the server would take it', async () => {
+        const { epilogue, presses, out } = await run({ ...zr4, hidden: true });
+        expect(epilogue?.ended).toBe('logged out');
+        expect(presses[0]).toBe(87 + LOGOUT_COMBAT_TICKS);
+        expect(presses.length).toBeGreaterThan(1);
+        for (const [i, at] of presses.slice(1).entries())
+            expect(at - presses[i]!).toBeGreaterThanOrEqual(LOGOUT_RETRY_TICKS);
+        expect(out).toBeLessThanOrEqual(zr4.unseen + LOGOUT_COMBAT_TICKS + LOGOUT_RETRY_TICKS + 1);
+    });
+
+    for (const points of [0, 40])
+        test(`hit on past the budget with a teleport held and ${points} Prayer points: it casts before it waits`, async () => {
+            const hits = calm()
+                .inv('Lobster', 15, { id: 379 })
+                .skill('Magic', 31, 0)
+                .inv('Air rune', 3)
+                .inv('Earth rune', 1)
+                .inv('Law rune', 1)
+                .series(200, (w, i) => {
+                    // Not before the budget is over: until then it holds its own.
+                    const on = i >= SIGNAL_EPILOGUE_TICKS - 2;
+                    const s = w.player({ hp: 38, inCombat: on, lastDamageTick: on ? i - (i % 4) : 0 });
+                    return on ? mother(s, { attacking: true }, 1) : rat(s);
+                })
+                .map(s => ({ ...s, prayers: { ...PRAYERS_OFF, prayerPoints: points } }));
+            const { sends } = await leaveRun(hits, {
+                hunters: hostile,
+                react: server(1000, home),
+                budgetTicks: SIGNAL_EPILOGUE_TICKS,
+            });
+            expect(sends.some(a => a.type === 'clickComponent' && !isLogout(a))).toBe(true);
+        });
+
+    test('low on HP with no answer to its presses: it eats within a few ticks of the first', async () => {
+        const bites: number[] = [];
+        const pressed: number[] = [];
+        const low = calm()
+            .inv('Lobster', 5, { id: 379 })
+            .player({ hp: 6 })
+            .series(200, w => rat(w).npcBeside('Ogre', { attacking: true }));
+        const eats: React = (a, s) => {
+            if (a.type === 'useInventoryItem') bites.push(s.tick);
+            return walking(eating(1), () => true)(a, s);
+        };
+        const never: React = (a, s) => {
+            if (isLogout(a)) pressed.push(s.tick);
+            return server(1000, eats)(a, s);
+        };
+        await leaveRun(low, { hunters: hostile, react: never, budgetTicks: 1 });
+        const past = pressed.filter(t => t > 1);
+        expect(past.length).toBeGreaterThan(0);
+        expect(bites.some(t => t > past[0]! && t <= past[0]! + 3)).toBe(true);
+    });
+
+    test("a poison's hits, which hold no logout, put no press off", async () => {
+        const falls = calm().series(60, (w, i) =>
+            rat(w.player({ hp: i < 2 ? 30 : 26 })).npcBeside('Ogre', { attacking: true }),
+        );
+        const { epilogue } = await leaveRun(falls, {
+            hunters: hostile,
+            react: walled(2),
+            poisonedAt: 0,
+        });
+        expect(epilogue?.ended).toBe('logged out');
+        expect(epilogue!.ticks).toBeLessThan(LOGOUT_COMBAT_TICKS);
     });
 });
 
@@ -870,7 +1003,7 @@ describe('leaving a bot: its own fight, and a refused logout', () => {
         expect(driver.commands.filter(c => c.type === 'send')).toEqual([]);
     });
 
-    test('a refused press with no hit is waited out, walking, before the next', async () => {
+    test('a refused press with no hit is made again every few ticks, walking in between', async () => {
         const pressed: number[] = [];
         const walked: number[] = [];
         const refusing: React = (a, s) => {
@@ -891,7 +1024,7 @@ describe('leaving a bot: its own fight, and a refused logout', () => {
         };
         await leaveRun(rat(calm()).series(200), { hunters: hostile, react: refusing, budgetTicks: 60 });
         expect(pressed.length).toBeGreaterThan(1);
-        expect(pressed[1]! - pressed[0]!).toBeGreaterThanOrEqual(LOGOUT_COMBAT_TICKS);
+        expect(pressed[1]! - pressed[0]!).toBe(LOGOUT_RETRY_TICKS);
         expect(walked.some(t => t > pressed[0]! && t < pressed[1]!)).toBe(true);
     });
 });

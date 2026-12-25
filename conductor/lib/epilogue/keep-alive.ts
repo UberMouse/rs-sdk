@@ -31,14 +31,7 @@ import { chebyshev, countItems } from '../util';
 import { wayPrayerAt } from '../way';
 import { standsInWilderness, wildernessLevel } from '../wilderness';
 import type { EpilogueEnd, EpilogueOptions } from '../epilogue';
-import {
-    lastBlow,
-    LOGOUT_COMBAT_TICKS,
-    LOGOUT_COMPONENT,
-    LOGOUT_OVERTIME_TICKS,
-    LOGOUT_WAIT_TICKS,
-    quiet,
-} from './logout';
+import { LOGOUT_COMBAT_TICKS, LOGOUT_COMPONENT, LOGOUT_OVERTIME_TICKS, LogoutWatch, RETRY_WAIT_TICKS } from './logout';
 import { antidoteIn, bankRecovery } from './recovery';
 import { PRAYER_LAND_TICKS, protectionAgainst } from './styles';
 import { castClicks, ESCAPE_SPELLS, escapeSpell, RECOVERY_SPELLS } from './teleport-out';
@@ -138,8 +131,7 @@ export class KeepAlive {
 
     private retaliateClicks = 0;
     private logoutPressed = false;
-    /** The last press that did not take the bot out. */
-    private pressLostAt = -Infinity;
+    private readonly logout: LogoutWatch;
 
     /** The protection clicks are not waited for: a wait is a tick with no eat. */
     private prayerSentAt = -Infinity;
@@ -156,6 +148,7 @@ export class KeepAlive {
         private readonly startTick: number,
     ) {
         this.actions = o.actions;
+        this.logout = o.logout ?? new LogoutWatch(s => this.poisoned(s));
         this.deadline = startTick + o.budgetTicks;
         this.overtime = o.overtimeTicks ?? 0;
         this.attack = playerAttack(ctx);
@@ -309,7 +302,7 @@ export class KeepAlive {
 
     *teleportOut(pass: Pass): Op<Next> {
         const { ctx } = this;
-        const { s, p, left, clear, lowHp, food } = pass;
+        const { s, p, over, left, clear, lowHp, food } = pass;
         const stranded = this.stranded(s);
         const atHold = this.atHold(pass);
         // With auto-retaliate off the bot would not defend itself where it stands.
@@ -331,7 +324,12 @@ export class KeepAlive {
             (this.hpMark - p.hp >= Math.ceil(p.maxHp * LOSING_FRACTION) || (lowHp && p.hp < this.hpMark));
         // A bot to be left cannot stand and defend: a logout needs the hits to stop.
         const mustGo =
-            this.castDue(s) || (lowHp && !food) || stranded || losing || (atHold && (defenceless || this.o.leave));
+            this.castDue(s) ||
+            (lowHp && !food) ||
+            stranded ||
+            losing ||
+            (!!this.o.leave && over >= 0) ||
+            (atHold && (defenceless || this.o.leave));
         if (!mustGo) return 'on';
         // The cast broken off may have been taken: no second one before that would show.
         if (s.tick - this.castCutAt < RUNE_LAG_TICKS) {
@@ -504,37 +502,48 @@ export class KeepAlive {
         // Clear only shortly before the budget ran out: the server still refuses the button, so it is waited out past it.
         const until = () => {
             const s = ctx.state();
-            const hit = lastBlow(s);
+            const held = this.logout.held(s);
             // A foe on it may hit again at any tick, so its last hit sets no end: walking and pressing still beat being left there.
-            if (attackers(s).length > 0 || ownFight(s)) return this.deadline + LOGOUT_OVERTIME_TICKS;
-            if (hit < 0) return this.deadline;
-            return Math.max(this.deadline, Math.min(hit, this.deadline + this.overtime) + LOGOUT_OVERTIME_TICKS);
+            const from =
+                attackers(s).length > 0 || ownFight(s) ? this.deadline : Math.min(held, this.deadline + this.overtime);
+            if (from < 0) return this.deadline;
+            const end = Math.max(this.deadline, from + LOGOUT_OVERTIME_TICKS);
+            const last = this.deadline + LOGOUT_OVERTIME_TICKS + (this.o.holdOutTicks ?? 0);
+            // With food, or a press it lives to see, holding out beats being left beside a foe.
+            const holdsOut = (inFight(s) || this.exposed(s)) && (findFood(s) || this.logout.nextPress(s) < last);
+            return holdsOut ? Math.max(end, last) : end;
         };
         while (unsafe() && !this.died(ctx.state())) {
-            if (quiet(ctx.state())) {
+            if (this.logout.quiet(ctx.state())) {
                 if (yield* this.pressLogout()) return 'logged out';
+                const s = ctx.state();
+                if (s.player) yield* this.eatUp({ ...this.look(s, s.player), left: EAT_ATTEMPT_TICKS });
             } else yield* this.holdOut(until());
             if (ctx.state().tick >= until()) break;
         }
+        // Whatever held it let go of it before a logout took.
+        if (ended === 'timeout' && !unsafe() && !recentlyHit(ctx.state()) && !this.died(ctx.state())) return 'safe';
         // Out of combat and still where it may be attacked: neither `safe` nor `timeout`.
         return ended !== 'poisoned' && !inFight(ctx.state()) && this.exposed(ctx.state()) ? 'exposed' : ended;
     }
 
     /**
-     * One turn of the wait for the server to take the logout: protected, fed and on its way as before the budget ran out, each
-     * for no longer than that wait (`end` at the latest), so that the button is pressed no later for it.
+     * One turn of the wait for the server to take the logout: protected and fed, out by a teleport if it has one, else on its way
+     * as before the budget ran out. But for the teleport, each takes no longer than that wait (`end` at the latest), so that the
+     * button is pressed no later for it.
      */
     private *holdOut(end: number): Op<void> {
         const { ctx } = this;
         const s = ctx.state();
-        const left = Math.min(end, lastBlow(s) + LOGOUT_COMBAT_TICKS) - s.tick;
+        const left = Math.min(end, this.logout.nextPress(s)) - s.tick;
         // Poisoned only, it has nothing to walk from.
-        if (s.player && left > 1 && (inFight(s) || this.exposed(s))) {
+        if (s.player && left > 0 && (inFight(s) || this.exposed(s))) {
             const pass = { ...this.look(s, s.player), left };
             yield* this.pray(pass);
             const afterDelay = left - eatDelayLeft(s);
             const bites = afterDelay > 0 && (yield* this.eatUp({ ...pass, left: afterDelay })) !== 'on';
-            if (!bites) yield* this.walkAway(pass);
+            const casts = !bites && (yield* this.teleportOut({ ...pass, left: end - s.tick })) !== 'on';
+            if (!bites && !casts && left > 1) yield* this.walkAway(pass);
         }
         // A bite due too late ends a leg where it begins.
         if (ctx.state().tick === s.tick) yield* ticks(1);
@@ -574,10 +583,10 @@ export class KeepAlive {
 
     /** The server would take the logout now, and the bot may not stay here: a foe on its way need not get to hit it again. */
     private mayLogOut(s: BotWorldState): boolean {
-        if (!this.o.leave || !quiet(s)) return false;
+        if (!this.o.leave || !this.logout.quiet(s)) return false;
         if (this.exposed(s)) return true;
-        // A press nothing came of, no refusal either: walking off may still end this one.
-        return inFight(s) && !onlyOwnFight(s) && lastBlow(s) >= this.pressLostAt;
+        // Pressed with no answer, walking off may still end this one.
+        return inFight(s) && !onlyOwnFight(s) && !this.logout.unanswered(s);
     }
 
     /** A walk leg breaks off for the logout, an eat, a change of prayer or the last cast. */
@@ -673,13 +682,13 @@ export class KeepAlive {
             leave?.loggingOut?.();
         }
         const { tick: pressed } = ctx.state();
-        const blow = lastBlow(ctx.state());
+        const held = this.logout.held(ctx.state());
+        const waits = this.logout.press(ctx.state());
         yield* send({ type: 'clickComponent', componentId: LOGOUT_COMPONENT, reason: 'log out' });
         // Hit or refused, it stays in the game for now, and has to eat.
-        yield* wait('logged out', s => !s.inGame || lastBlow(s) > blow, LOGOUT_WAIT_TICKS);
-        const out = !ctx.state().inGame || !!leave?.gone?.();
-        if (!out) this.pressLostAt = pressed;
-        return out;
+        const eats = (s: BotWorldState) => s.tick - pressed >= RETRY_WAIT_TICKS && this.eatDue(s);
+        yield* wait('logged out', s => !s.inGame || this.logout.held(s) > held || eats(s), waits);
+        return !ctx.state().inGame || !!leave?.gone?.();
     }
 
     /** Shuts what would swallow the moves. */

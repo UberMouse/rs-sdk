@@ -36,7 +36,7 @@ import { setPrayer } from '../actions/prayer';
 import { type Driver, interpret } from '../core/interpret';
 import { log, type Op, wait } from '../core/op';
 import { deadSince, KeepAlive } from './epilogue/keep-alive';
-import { LOGOUT_OVERTIME_TICKS } from './epilogue/logout';
+import { LOGOUT_OVERTIME_TICKS, LogoutWatch } from './epilogue/logout';
 import type { SafeSpot } from './epilogue/safe-spot';
 import { diedSince, inFight } from './interrupts';
 import { playerAttack } from './player-guard';
@@ -57,6 +57,12 @@ export const SIGNAL_EPILOGUE_TICKS = Math.ceil(20_000 / TICK_MS);
  * began inside the budget.
  */
 export const EPILOGUE_GRACE_TICKS = LOGOUT_OVERTIME_TICKS + 4;
+/**
+ * Ticks more a killed run's bot holds out beside a foe, with food or a logout in sight, and all it may take then. Whoever stops the
+ * run kills it after a while: Epilogues.killWallMs keeps this within what the supervisor gives (supervise.ts STOP_GRACE_MS).
+ */
+export const HOLD_OUT_TICKS = 32;
+export const KILL_EPILOGUE_TICKS = SIGNAL_EPILOGUE_TICKS + HOLD_OUT_TICKS + EPILOGUE_GRACE_TICKS;
 /** A result whose reason says the client is gone: nothing to act through. */
 const CLIENT_GONE = /client stopped publishing|the SDK disconnected|no world state from client/i;
 
@@ -201,6 +207,10 @@ export interface EpilogueOptions {
     cautiousHold?: boolean;
     /** Protection prayers it was handed on, by a `disengage`'s plan or the run before it: to switch off as its own. */
     prayed?: readonly string[];
+    /** Ticks more than the logout's wait it holds out past its budget beside a foe (HOLD_OUT_TICKS). */
+    holdOutTicks?: number;
+    /** Shown every state by the caller; default its own, which sees those it asks about. */
+    logout?: LogoutWatch;
     /** Filled as it goes, for a caller that cuts it short. */
     progress?: EpilogueProgress;
 }
@@ -310,17 +320,29 @@ export async function runEpilogue(
         };
     };
     const budgetTicks = opts.budgetTicks ?? EPILOGUE_TICKS;
-    // Not for a killed run or a leg with a next one: their budget is all there is.
+    // Not for a killed run or a leg with a next one.
     const overtimeTicks = budgetTicks >= EPILOGUE_TICKS ? budgetTicks : 0;
+    const holdOutTicks = leave && budgetTicks < EPILOGUE_TICKS ? HOLD_OUT_TICKS : 0;
+    const logout = new LogoutWatch(s => isPoisoned(s, poisonedAt));
     try {
         const r = await interpret(
-            epilogue(ctx, { ...rest, budgetTicks, overtimeTicks, poisonSeen: poisonedAt, leave, progress }),
+            epilogue(ctx, {
+                ...rest,
+                budgetTicks,
+                overtimeTicks,
+                holdOutTicks,
+                logout,
+                poisonSeen: poisonedAt,
+                leave,
+                progress,
+            }),
             {
                 driver,
-                onTick: s =>
-                    s.tick - startTick > budgetTicks + overtimeTicks + EPILOGUE_GRACE_TICKS
-                        ? 'epilogue out of time'
-                        : null,
+                onTick: s => {
+                    logout.observe(s);
+                    const all = budgetTicks + overtimeTicks + holdOutTicks + EPILOGUE_GRACE_TICKS;
+                    return s.tick - startTick > all ? 'epilogue out of time' : null;
+                },
             },
         );
         if (r.kind === 'returned') return r.value;

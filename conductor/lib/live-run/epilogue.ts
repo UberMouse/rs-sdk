@@ -8,8 +8,8 @@ import { botInGame } from '../env';
 import {
     type Epilogue,
     type Leave,
-    EPILOGUE_GRACE_TICKS,
     epilogueSummary,
+    KILL_EPILOGUE_TICKS,
     needsEpilogue,
     runEpilogue,
     troubleOf,
@@ -29,6 +29,8 @@ import { readPinned, type RunSession } from './session';
 const LOGOUT_POLL_MS = 500;
 /** Slack on the kill epilogue's wall backstop, over the ticks it may take. */
 const KILL_EPILOGUE_SLACK_MS = 5000;
+/** No more than this, however slow the ticks: with WALL_SETTLE_MS and the disconnect it stays under supervise.ts STOP_GRACE_MS. */
+const KILL_WALL_MAX_MS = 48_000;
 
 export type Append = (event: Record<string, unknown>) => void;
 
@@ -65,9 +67,10 @@ export class Epilogues {
      * (nothing takes the bot over: every end but a route leg with a next one) also covers a bot standing where it may be
      * attacked, and logs it out there (`ended: 'logged out'`): its client has exited and must be started again. Up to
      * EPILOGUE_TICKS (60 s, as long again while still hit with food held); SIGNAL_EPILOGUE_TICKS (20 s) for the signal
-     * path's (`signalPath`), to which the run's own yields, and for a done leg of a route, plus the logout wait past it
-     * (EPILOGUE_GRACE_TICKS) when leaving. The result keeps its status and reason and gains an `epilogue`. Skipped when
-     * the client is gone or another controller took the bot over (no connection to act through).
+     * path's (`signalPath`), to which the run's own yields, and for a done leg of a route. When leaving, plus the
+     * logout wait past it (EPILOGUE_GRACE_TICKS), and for the signal path HOLD_OUT_TICKS beside a foe. The result keeps its
+     * status and reason and gains an `epilogue`. Skipped when the client is gone or another controller took the bot over
+     * (no connection to act through).
      */
     after(result: TaskResult, append: Append, { signalPath = false, leaving = true } = {}): Promise<TaskResult> {
         const { session, sdk, safe, cameAt } = this;
@@ -180,13 +183,13 @@ export class Epilogues {
     }
 
     /**
-     * The one wall for all a killed run does for the bot (lib/leaving.ts signalEpilogue): SIGNAL_EPILOGUE_TICKS plus grace
-     * at the engine's tick length (35.4 s at 400 ms, 20.2 s at 200 ms; 400 until measured) and slack. With
-     * WALL_SETTLE_MS, the RESULT prints within that of the signal.
+     * The one wall for all a killed run does for the bot (lib/leaving.ts signalEpilogue): KILL_EPILOGUE_TICKS at the
+     * engine's tick length (400 ms until measured) and slack: 47.8 s at 400 ms, 26.4 s at 200 ms. With WALL_SETTLE_MS, the
+     * RESULT prints within that of the signal.
      */
     killWallMs(): number {
         const tickMs = this.session.tickRate?.get()?.tickMs ?? BASE_TICK_MS;
-        return (SIGNAL_EPILOGUE_TICKS + EPILOGUE_GRACE_TICKS) * tickMs + KILL_EPILOGUE_SLACK_MS;
+        return Math.min(KILL_EPILOGUE_TICKS * tickMs + KILL_EPILOGUE_SLACK_MS, KILL_WALL_MAX_MS);
     }
 
     /** Closes the driver of the epilogue running now, if any: it sends nothing more and returns what it holds. */

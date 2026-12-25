@@ -3,11 +3,14 @@ import { describe, expect, spyOn, test } from 'bun:test';
 import type { BotSDK } from '../../../sdk/index';
 import type { BotWorldState } from '../../../sdk/types';
 import { prayerIndex, PRAYERS } from '../../actions/prayer';
-import { EPILOGUE_SILENT_MS, FRESH_STATE_MS } from '../../lib/leaving';
+import { KILL_EPILOGUE_TICKS } from '../../lib/epilogue';
+import { EPILOGUE_SILENT_MS, FRESH_STATE_MS, WALL_SETTLE_MS } from '../../lib/leaving';
 import { Epilogues } from '../../lib/live-run/epilogue';
+import { DISCONNECT_GRACE_MS } from '../../lib/live-run/kill';
 import type { RunSession } from '../../lib/live-run/session';
 import type { RouteResult } from '../../lib/route-result';
 import type { TaskResult } from '../../lib/task';
+import { STOP_GRACE_MS } from '../../lib/supervise';
 import { world } from '../world';
 
 const calm = (tick: number) => world().player({ hp: 44, maxHp: 72 }).tick(tick);
@@ -15,7 +18,7 @@ const struck = (tick: number) =>
     calm(tick).player({ hp: 40, inCombat: true, lastDamageTick: tick }).npcBeside('Ogre', { attacking: true });
 
 /** A run at its end, on a gateway whose clock is `skew` ms ahead of this process's. */
-function runEnd(skew = 0) {
+function runEnd(skew = 0, tickMs?: number) {
     const listeners = new Set<(s: BotWorldState) => void>();
     let state: BotWorldState | null = null;
     let at = 0;
@@ -39,6 +42,7 @@ function runEnd(skew = 0) {
         bot: 'test',
         startTick: 0,
         ending: false,
+        ...(tickMs && { tickRate: { get: () => ({ tickMs }) } }),
         resultLine: {},
         print: (l: string) => lines.push(l),
     };
@@ -151,4 +155,12 @@ test("a protection a leg left on is the route's end to switch off, a leg after i
     run.epilogues.close();
     await flow;
     expect(run.clicked).toEqual([prayerIndex(MELEE)!]);
+});
+
+test('a killed run is gone before its supervisor kills it, and has its whole epilogue on the real server', () => {
+    for (const tickMs of [200, 400, 600, 2000]) {
+        const wall = runEnd(0, tickMs).epilogues.killWallMs();
+        expect(wall + WALL_SETTLE_MS + DISCONNECT_GRACE_MS).toBeLessThanOrEqual(STOP_GRACE_MS - 5_000);
+        if (tickMs <= 400) expect(wall).toBeGreaterThan(KILL_EPILOGUE_TICKS * tickMs);
+    }
 });
