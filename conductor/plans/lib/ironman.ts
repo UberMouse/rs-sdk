@@ -21,8 +21,10 @@ export const diaryRead = (v: PlanView) => v.quest('mortton') !== 'none';
 /**
  * Banked fish HP part 5's food-stock leg stops at: what follows it in that part ate 950 HP on the Ranged dragons
  * (conductor5) and 800 for under half of prayer-99's XP (about 1,600 for the lot), and the Dusty key's Jailer ~100.
+
+ * Of fish healing 10 or more: the Salmon beside it, at most 47 in 58 banks of fresh runs, is 400 HP that Lost City leaves there.
  */
-export const IRONMAN_HP = 2800;
+export const IRONMAN_HP = 2400;
 
 // --- The Magic Guild's rune store, Yanille ---
 export const GUILD_STORE = { x: 2595, z: 3088, level: 1 };

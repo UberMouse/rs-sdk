@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { FISH, PLAIN_FOOD } from '../../lib/food';
+import { FISH, foodOf, PLAIN_FOOD } from '../../lib/food';
 import { pattern } from '../../lib/intents';
 import type { PlanView } from '../../lib/plan';
 import { type LogEvent, parseEvents } from '../../lib/run-logs';
@@ -19,6 +19,7 @@ import goutweedFood from '../../plans/goutweed-food';
 import harpoon99 from '../../plans/harpoon-99';
 import yardFood from '../../plans/yard-food';
 import defaultPlan, { foodStock } from '../../plans/food-stock';
+import { HEALS } from '../../plans/lost-city';
 import slayerFood, { slayerKebabs } from '../../plans/slayer-food';
 
 type Bank = { withdraw?: { item: string; fillTo?: { items: string[]; count: number } }[] };
@@ -75,9 +76,9 @@ describe('food-stock', () => {
         expect(levels.until!(view({ shark: 100, cooking: 90 }))).toBe(false);
         expect(levels.until!(view({ shark: 100 }))).toBe(true);
     });
-    test('default is 2,800 HP of any fish', () => {
-        expect(defaultPlan.until!(view({ sword: 100, bank: { Tuna: 139 } }))).toBe(false);
-        expect(defaultPlan.until!(view({ sword: 100, bank: { Tuna: 140 } }))).toBe(true);
+    test('default is 2,400 HP of the fish that Lost City eats, no Salmon', () => {
+        expect(defaultPlan.until!(view({ sword: 100, bank: { Tuna: 99, Salmon: 200 } }))).toBe(false);
+        expect(defaultPlan.until!(view({ sword: 100, bank: { Tuna: 100 } }))).toBe(true);
     });
     test('until counts the HP banked and needs the pack emptied of cooked fish', () => {
         expect(plan.until!(view({ shark: 149, bank: { Tuna: 1 } }))).toBe(false);
@@ -261,6 +262,7 @@ describe('a stock that grows is no loop', () => {
     });
     test('the stock for the quests counts the fish that their kits take: with it full none is short of food', () => {
         // 300 Tuna and no Swordfish: the stock was met, and the Knight's Sword never played (FixRead, 2026-12-25)
-        for (const kind of FISH) expect(banked({ [kind]: 20 })[0] !== 0).toBe(pattern(PLAIN_FOOD).test(kind));
+        for (const kind of FISH.filter(f => banked({ [f]: 20 })[0] !== 0))
+            for (const food of [PLAIN_FOOD, foodOf(HEALS)]) expect(pattern(food).test(kind)).toBe(true);
     });
 });

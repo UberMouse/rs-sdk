@@ -5,7 +5,7 @@
 // 470 by Rimmington's clay (planWay, 2026-12-25). Every step goes by the pack; a burnt pie leaves its dish.
 import type { PlanView } from '@conductor/lib/plan';
 import { place } from '@conductor/lib/places';
-import { coinsFor, type RoomBy } from '@conductor/plans/lib/again';
+import { coinsFor, type RoomBy, roomFor } from '@conductor/plans/lib/again';
 import { REDBERRY_PIE } from '@conductor/plans/lib/named';
 import { combine, one } from '@conductor/plans/lib/phases';
 import {
@@ -45,8 +45,9 @@ export const PIE_PARTS: readonly string[] = [
     SOFT,
     UNFIRED,
 ];
-/** Crafting for the dish. */
+/** Crafting for the dish, and Cooking for the berries and the range (pies.struct): the shell takes none. */
 const SHAPES = 7;
+const BAKES = 10;
 /** Of each, dearer off a shelf that others have been at. */
 const COST: Readonly<Record<string, number>> = { [FLOUR]: 16, [BERRIES]: 9, [JUG]: 5 };
 
@@ -71,17 +72,32 @@ const jugAt = (v: PlanView) => (pz(v) > 3340 ? VARROCK : LUMBRIDGE);
 /** Slots that the parts still to come take: dough leaves the flour's pot too. */
 const slots = (v: PlanView) =>
     toBuy(v).length + [jugDue(v), softDue(v) && v.inv(CLAY) === 0, doughDue(v)].filter(Boolean).length;
-/** A dish that is there already: a burnt pie is one too. */
-const banked = (v: PlanView) => [DISH, BURNT].find(i => (v.bank(i) ?? 0) > 0);
-/** With too little Crafting there is none, and nothing else is worth fetching. */
-const dishes: Cond = v => !softDue(v) || banked(v) !== undefined || v.level('Crafting') >= SHAPES;
+const inStore = (v: PlanView, part: string) => (v.bank(part) ?? 0) > 0;
+const owned = (v: PlanView, part: string) => v.inv(part) > 0 || inStore(v, part);
+/** What the bank has of the pie: the furthest it had come, then what that still takes. What is held already is as good. */
+const inBank = (v: PlanView): string[] => {
+    const best = (...parts: string[]) => parts.filter(p => owned(v, p)).slice(0, 1);
+    const pastry = best(UNCOOKED, SHELL);
+    const [dish, dough] = [best(DISH, BURNT, UNFIRED, SOFT, CLAY), best(DOUGH, FLOUR)];
+    const dry = dough[0] === DOUGH && dish.length > 0 && dish[0] !== CLAY;
+    const parts = pastry.length ? pastry : [...dish, ...dough, ...(dry ? [] : best(WATER, JUG))];
+    return [...parts, ...(pastry[0] === UNCOOKED ? [] : best(BERRIES))].filter(p => v.inv(p) === 0);
+};
+/** The dish is there, or made into more; clay is none without the Crafting. */
+const dished = (v: PlanView) => [UNCOOKED, SHELL, DISH, BURNT].some(p => owned(v, p));
+/** Why no pie can be made while `due`, for the plan's `deadEnds`: nothing is fetched for it then. */
+export const pieStops = (due: Cond): Record<string, (v: PlanView) => boolean> => ({
+    [`another pie takes Cooking ${BAKES}`]: v => due(v) && v.level('Cooking') < BAKES,
+    [`another pie's dish takes Crafting ${SHAPES}, and none is in the pack or the bank`]: v =>
+        due(v) && !dished(v) && v.level('Crafting') < SHAPES,
+});
 /** Coins that the shops still to come take. */
 const cost = (v: PlanView) => [...toBuy(v), ...(jugDue(v) ? [JUG] : [])].reduce((n, part) => n + COST[part]!, 0);
 
 /** The way to one while `due`; `roomBy` gives the deposits that free so many slots. */
 export const bakePie = (due: Cond, roomBy: RoomBy): Step =>
     stage(
-        all(due, dishes),
+        all(due, v => !Object.values(pieStops(due)).some(stops => stops(v))),
         use('pie-cook', UNCOOKED, 'Range', [2969, 3209, 2, 0], v => v.inv(UNCOOKED) > 0, {
             // baked or burnt: no message says so in time (26 ticks waited, 2026-12-25)
             until: v => v.inv(UNCOOKED) === 0,
@@ -109,18 +125,16 @@ export const bakePie = (due: Cond, roomBy: RoomBy): Step =>
         task(
             'pie-bank',
             bank,
-            v => ({ deposit: roomBy(v, 1), withdraw: [{ item: banked(v)!, count: 1 }] }),
-            all(softDue, v => banked(v) !== undefined),
+            v => ({
+                deposit: roomBy(v, inBank(v).length),
+                withdraw: inBank(v).map(part => ({ item: part, count: 1 })),
+            }),
+            v => inBank(v).length > 0,
             { retry: 3 },
         ),
+        // the coins of a Man want a slot too
+        roomFor('pie-room', roomBy, v => slots(v) + (v.coins > 0 || cost(v) === 0 ? 0 : 1)),
         coinsFor(['pie-coins', 'pie-man'], cost, roomBy, slots),
-        task(
-            'pie-room',
-            bank,
-            v => ({ deposit: roomBy(v, slots(v)) }),
-            v => v.free < slots(v) && roomBy(v, slots(v)).length > 0,
-            { retry: 3 },
-        ),
         raw(c =>
             shopping(v => ({ npc: 'Shop keeper', at: { ...jugAt(v).store, level: 0 }, buy: one(JUG) }), {
                 name: 'pie-jug',
