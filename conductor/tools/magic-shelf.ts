@@ -6,6 +6,7 @@ import { COINS_A_TICK, type Counts, magicMix, type Mix, RUNES, STAFFS } from '..
 import { WORTH } from '../plans/lib/magic-way';
 import { xpForLevel } from '../lib/xp';
 import { fail } from '../lib/util';
+import { verdict } from './lib/magic-shelf';
 
 /** The whole run played with this shelf, its ticks (15,020 and 15,048), and what its plans had left from the jail. */
 const PLAYED: Counts = { 'Nature rune': 117, 'Law rune': 290, 'Blood rune': 350 };
@@ -14,10 +15,6 @@ const LEFT: Counts = { 'Chaos rune': 22, 'Air rune': 43, 'Mind rune': 7 };
 /** More coins than the played run brought: one way back to the Knights, and what the reckoning is short of play there. */
 const PURSE = 102_000;
 const SECOND_WAY = 1_000;
-/** One death with the coins on it, 7,100 to 7,600 ticks, still fits under the record of 24,243. */
-const YES_TO = 16_500;
-const NO_FROM = 19_900;
-
 const ticksOf = (m: Mix) => m.play + m.coins / COINS_A_TICK;
 const sold = (shelf: Record<string, number>) => STAFFS.filter(s => shelf[s]! > 0);
 const quickest = (shelf: Record<string, number>): Mix =>
@@ -46,6 +43,4 @@ const more = mix.coins > PURSE ? SECOND_WAY : 0;
 const ticks = Math.round(
     PLAYED_TICKS + ticksOf(mix) - ticksOf(quickest({ ...PLAYED, 'Staff of fire': 2, 'Staff of air': 2 })) + more,
 );
-const no = !mix.enough || sold(shelf).length === 0 || ticks >= NO_FROM;
-const said = no ? 'NO' : ticks <= YES_TO ? 'YES' : 'WAIT';
-console.log(`${mix.coins} coins, ${ticks} ticks without a death: ${said}`);
+console.log(`${mix.coins} coins, ${ticks} ticks without a death: ${verdict(ticks, sold(shelf).length, mix.enough)}`);

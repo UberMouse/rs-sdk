@@ -2,9 +2,9 @@
 // Sarim jail (the Guild's door), as routes/skill-smithing.ts; back to Ardougne for the runes' coins; at the Guild the mix of
 // runes its shelf makes cheapest (plans/lib/magic-mix.ts); then teleports, spells at the jail and alchs to 99. A shelf that is
 // barer than the coins were reckoned for costs one more way to the Knights.
-// Start: by the Guild's shelf as seen right before it, with `bun conductor/tools/magic-shelf.ts '<shelf>'`: its ticks are those of a run
-// without a death. YES to 16,500, as a death with the coins (7,100 to 7,600) must still fit under the record of 24,243; NO from
-// 19,900 or with both staffs gone; between them wait for a better shelf.
+// Start: by the Guild's shelf as seen right before it, every line of it, with `bun conductor/tools/magic-shelf.ts '<shelf>'`: its ticks
+// are those of a run without a death. YES to 15,600: a run 1,000 slower (played: 16,015 at 15,020) with one death with the coins (7,600)
+// is still under the record of 24,243. NO from 19,900 or with both staffs gone. Between them do not start, ask the Conductor.
 // The runes are bought some 11,100 ticks after the start, from a shelf others buy from meanwhile. Too bare, `guild-mix` ends `short-coins`
 // within 150 ticks of the way there and the route goes back to the Knights and Paladins. With Natures, Laws, Bloods, Deaths and Chaos
 // all bought out that made 26,648 ticks (played): give up there, and do not play on. The waits at a shelf with nothing at all
