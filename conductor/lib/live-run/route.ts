@@ -29,7 +29,8 @@ import { type FailureLedger, repeatFailureBlock, rowName } from '../leg-failures
 import type { PlanResult } from '../plan';
 import { newPlanLegHandles, runPlanLeg } from '../plan-leg';
 import { restockBook, restocksPath } from '../restock';
-import type { LegSpec, RouteDef } from '../route';
+import type { Leg, LegSpec, RouteDef } from '../route';
+import { ownPlan } from '../route-leg';
 import { bankOpenStopped, newAccountBank, openRouteBank, type RouteBankOpen } from '../route-bank';
 import {
     codeHash,
@@ -212,7 +213,10 @@ export async function playRoute(job: RouteJob): Promise<void> {
         });
     } catch (e) {
         if (stopping()) return;
-        r.result = session.routeEnd(errMessage(e), false);
+        // thrown, and no leg's own end: it rings as one nobody catches does (lib/supervise.ts crashLines)
+        const error = errMessage(e);
+        print(`CRASH ${JSON.stringify({ error, stack: (e instanceof Error && e.stack) || error })}`);
+        r.result = session.routeEnd(error, false);
     }
 }
 
@@ -264,21 +268,36 @@ export function killLine({ session, sdk, route: r }: RouteJob, death: Death): st
     const { tile, foe, leg } = death;
     const at = tile ? `(${tile.x},${tile.z},${tile.level})` : 'a place not seen';
     const kills = killsOnFile(path);
-    const s = readPinned(sdk);
-    // with no record of the bank all that was lost is taken for gone: a leg too many is named, none left out
-    const view = s && routeView(s, bankNow(session) ?? new Map());
-    const short = r.def.legs.flatMap(l => {
-        const why = view && l.skip === undefined && needsLost(l, death.lost, { plan: p => r.plans.get(p)!.def }, view);
-        return why ? [`${l.name} (${why})`] : [];
-    });
+    // the line rings whatever the reckoning of the held legs does
+    let short: string[] = [];
+    let wild: Leg[] = [];
+    let unknown = '';
+    try {
+        const s = readPinned(sdk);
+        // with no record of the bank all that was lost is taken for gone: a leg too many is named, none left out
+        const view = s && routeView(s, bankNow(session) ?? new Map());
+        // a task leg or prep has no plan loaded: its own is made of the task
+        const planOf = (spec: LegSpec) => ownPlan({ plan: p => r.plans.get(p)!.def }, spec);
+        if (view) {
+            short = r.def.legs.flatMap(l => {
+                const why = l.skip === undefined && needsLost(l, death.lost, { plan: planOf }, view);
+                return why ? [`${l.name} (${why})`] : [];
+            });
+            if (kills >= PLAYER_KILLS)
+                wild = r.def.legs.filter(l => l.skip === undefined && legGoesWild(l, planOf, view));
+        }
+    } catch (e) {
+        unknown = '; held legs not known';
+        warn(`held legs not known: ${errMessage(e)}`);
+    }
     const head =
         `WATCHDOG ${bot} player-kill ${leg ?? 'between legs'}: at ${at}, killer's combat level ${foe ?? 'not seen'}, ` +
         `kill ${kills} of ${PLAYER_KILLS} since looked at; the leg waits ${MARK_TICKS} played ticks` +
         `; lost: ${death.lost.join(', ') || 'nothing'}` +
+        unknown +
         // `kills-looked` leaves these held: a reload forgets what was lost
         (short.length ? `; held for want of it until a route-reload: ${short.join(', ')}` : '');
     if (kills < PLAYER_KILLS) return head;
-    const wild = r.def.legs.filter(l => view && legGoesWild(l, spec => r.plans.get(spec)?.def, view));
     const named = wild.length ? ` (${wild.map(l => l.name).join(', ')})` : '';
     return `${head}. No Wilderness leg is played now${named}: ${openCommand(path)}`;
 }

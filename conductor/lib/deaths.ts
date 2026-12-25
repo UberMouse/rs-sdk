@@ -399,9 +399,16 @@ export function deathBook(
     };
     const say = (death: Death) => {
         if (death.said) return;
+        // kept before it is told, and `said` only after: a process that dies between tells it again
+        write();
+        try {
+            o.onDeath?.(death);
+        } catch (e) {
+            o.warn(`death not said: ${errMessage(e)}`);
+            return;
+        }
         death.said = true;
         write();
-        o.onDeath?.(death);
     };
     /** How far `leg` has got, as far as can be read. */
     const got = (leg: string | null): Pick<Death, 'gains' | 'phases'> => {

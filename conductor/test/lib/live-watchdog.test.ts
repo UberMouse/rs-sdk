@@ -52,6 +52,28 @@ describe('the in-process run watchdog', () => {
         expect(SIGNALS).toContain(logged[0]!.signal as never);
     });
 
+    test('a finding whose line fails to go out is printed at the next check', () => {
+        const { root, planFile } = setup();
+        const printed: string[] = [];
+        let fails = true;
+        const wd = startLiveWatchdog({
+            bot: 'botx',
+            planFile,
+            runsRoot: root,
+            print: l => {
+                if (fails) throw new Error('no line');
+                printed.push(l);
+            },
+            log: () => {},
+            now: () => loopAt,
+        });
+        expect(wd.tick()).toEqual([]);
+        fails = false;
+        expect(wd.tick()).toHaveLength(1);
+        wd.finish();
+        expect(printed).toHaveLength(1);
+    });
+
     test('a healthy run prints nothing', () => {
         const { root, planFile } = setup(events.slice(0, 3));
         const printed: string[] = [];

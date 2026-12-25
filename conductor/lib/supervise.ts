@@ -614,8 +614,8 @@ export function crashLines(bot: string, now: () => number, ping: (line: string) 
             over();
             const error = line.split(' | ')[0]!;
             if (said.has(error)) return log(line);
-            said.add(error);
             ping(`WATCHDOG ${bot} ${line}`);
+            said.add(error);
         },
     };
 }

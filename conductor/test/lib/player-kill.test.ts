@@ -1,7 +1,7 @@
 // A player's kill is counted apart from the deaths that bar a leg and end a route (lib/deaths.ts): the leg waits out the
 // mark it leaves, and after three no leg goes to the Wilderness until somebody has looked.
 import { afterAll, beforeEach, describe, expect, test } from 'bun:test';
-import { mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { BotWorldState, CombatEvent } from '../../../sdk/types';
@@ -32,6 +32,7 @@ import junglePotion from '../../plans/jungle-potion';
 import knights99 from '../../plans/knights-99';
 import travelTask from '../../tasks/travel';
 import waitTask from '../../tasks/wait';
+import { SKILLS } from '../leg-walk';
 import { type World, world } from '../world';
 
 const dir = mkdtempSync(join(tmpdir(), 'kills-'));
@@ -52,7 +53,7 @@ const OUT = world()
     .inv('Logs', 1, { id: 1511 });
 
 /** A book on a bot whose states are handed in one by one. */
-function follow(code = 'c1') {
+function follow(code = 'c1', onDeath?: (d: Death) => void, warn = (m: string): void => void expect(m).toBe('')) {
     let tick = 100;
     let respawns = 0;
     let state = OUT.tick(tick)
@@ -67,7 +68,7 @@ function follow(code = 'c1') {
             return () => {};
         },
     };
-    const book = deathBook(sdk, { path, code, warn: m => expect(m).toBe(''), onDeath: d => void said.push(d) });
+    const book = deathBook(sdk, { path, code, warn, onDeath: onDeath ?? (d => void said.push(d)) });
     const show = (w: World) => {
         state = w.tick(tick).build();
         state.player!.respawnCount = respawns;
@@ -532,4 +533,50 @@ test('alarm.json has the last kills', () => {
         'tester',
     );
     expect(state.playerKills).toEqual([expect.stringContaining(line)]);
+});
+
+test('a kill that took gear on routes/ironman.ts is told with the legs held for it, its task preps read', async () => {
+    const { def } = await loadRoute('ironman');
+    const { plans } = await loadRoutePlans(def);
+    expect(def.legs.some(l => l.prep?.some(p => p.task !== undefined))).toBe(true);
+    // the plans ask for many skills, and a real bot has them all
+    const state = SKILLS.reduce((w, name) => w.skill(name, 1), OUT.player({ at: RESPAWN })).build();
+    const job = killJob(state, { bot: 'no-such-bot-onehp', keptBank: new Map() }, def.legs, plans);
+    const line = killLine(job, { kill: true, lost: ['Rune scimitar', 'Rune pickaxe', 'Knife'], tile: null } as never);
+    expect(line).toContain('held for want of it until a route-reload:');
+    expect(line).not.toContain('not known');
+});
+
+test('a reckoning that throws still rings', () => {
+    const mine = leg('mine', 'Mining');
+    const state = OUT.player({ at: RESPAWN }).build();
+    // no plan of the leg: asking for it throws
+    const job = killJob(state, { bot: 'no-such-bot-onehp', keptBank: new Map() }, [mine], new Map());
+    const line = killLine(job, { kill: true, lost: ['Vial'], tile: null } as never);
+    expect(line).toStartWith('WATCHDOG no-such-bot-onehp player-kill');
+    expect(line).toContain('lost: Vial; held legs not known');
+});
+
+test('a process that dies between a kill and its line: the next one rings', () => {
+    let onDisk = '';
+    const first = follow('c1', () => void (onDisk = readFileSync(path, 'utf8')));
+    first.killed('agility');
+    // as the process left it, the line not out yet
+    writeFileSync(path, onDisk);
+    expect(follow().said).toEqual([expect.objectContaining({ kill: true, leg: 'agility' })]);
+    expect(follow().said).toEqual([]);
+});
+
+test('a line that fails does not end the route, and the next process says it', () => {
+    let warned = '';
+    const first = follow(
+        'c1',
+        () => {
+            throw new Error('no line');
+        },
+        m => void (warned = m),
+    );
+    expect(first.killed('agility')).toBe(true);
+    expect([first.book.kills, warned]).toEqual([1, 'death not said: no line']);
+    expect(follow().said).toEqual([expect.objectContaining({ kill: true })]);
 });

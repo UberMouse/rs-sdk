@@ -33,7 +33,8 @@ const BANK_ACTION = /^(deposited|withdrew) /;
 const failReason = (r: PlanResult) => (r.code ? `${r.code}: ${r.reason}` : r.reason);
 
 /** A spec's own plan, as the route builds it. */
-export const ownPlan = (deps: RouteDeps, spec: LegSpec): PlanDef => (spec.task ? taskLegPlan(spec) : deps.plan(spec));
+export const ownPlan = (deps: Pick<RouteDeps, 'plan'>, spec: LegSpec): PlanDef =>
+    spec.task ? taskLegPlan(spec) : deps.plan(spec);
 
 /** One run of a leg or prep, as it is written down. */
 interface Ran {

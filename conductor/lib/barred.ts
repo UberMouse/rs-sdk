@@ -62,8 +62,9 @@ export class BarredLegs {
         const begun = settled ? barred.filter(b => !this.told.has(b.leg)) : [];
         for (const b of barred) if (this.before.delete(b.leg)) log(barredLine(bot, b));
         for (const b of begun) {
-            this.told.add(b.leg);
+            // said only once it is out: one that fails is said at the next look
             ping(barredLine(bot, b));
+            this.told.add(b.leg);
         }
         if (begun.length === 0 && this.told.size === was) return;
         try {

@@ -127,3 +127,25 @@ test('the deaths are looked at when a leg is put off, no sooner', () => {
     read.line('PUT-OFF {"leg":"slayer","tries":1,"kind":"failed","reason":"died"}');
     expect(looks).toBe(1);
 });
+
+test('a barred leg whose line fails to go out is said at the next look', () => {
+    const r = run();
+    r.have(death('slayer', 'Slayer 1'), death('slayer', 'Slayer 1', null));
+    let fails = true;
+    const said: string[] = [];
+    const s = new BarredLegs({
+        bot: 'b',
+        deaths: r.deaths,
+        kept: `${r.deaths}.barred`,
+        ping: l => {
+            if (fails) throw new Error('no line');
+            said.push(l);
+        },
+        log: () => {},
+    });
+    expect(() => s.look(true)).toThrow('no line');
+    fails = false;
+    s.look(true);
+    s.look(true);
+    expect(said).toEqual([expect.stringContaining('leg-barred slayer')]);
+});

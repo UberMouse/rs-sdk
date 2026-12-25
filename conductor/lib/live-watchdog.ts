@@ -79,11 +79,12 @@ export function startLiveWatchdog(o: LiveWatchdogOptions): LiveWatchdog {
         const fresh: string[] = [];
         for (const f of findings) {
             if (seen.has(f.key)) continue;
-            seen.add(f.key);
             const line = `WATCHDOG ${o.bot} ${f.signal} ${f.plan} ${f.evidence}`;
+            o.print(line);
+            // said only once it is out: one that fails is found again
+            seen.add(f.key);
             lines.push(line);
             fresh.push(line);
-            o.print(line);
             o.log({ type: 'watchdog', signal: f.signal, key: f.key, line });
         }
         return fresh;
