@@ -34,7 +34,15 @@ import { legEstimator } from '../detour';
 import { isPoisoned, poisonedAt } from '../poison';
 import { exactName, findSkill, INVENTORY_SLOTS } from '../util';
 import { BLACK_DRAGONS_WAY, BLUE_DRAGONS_WAY, type Way, wayHp, wayLeast, wayProtected, wayShort } from '../way';
-import { fightFood, HALE_FOOD, HALE_HP_SHARE, reserveHp, RESERVE_BITE } from './food-floor';
+import {
+    fightFood,
+    HALE_FOOD,
+    HALE_HP_SHARE,
+    POISON_WALK_HP,
+    POISON_WALK_LEFT,
+    reserveHp,
+    RESERVE_BITE,
+} from './food-floor';
 import { spareRunes, TELEPORT_RUNES } from './runes';
 import { UNDERGROUND_Z, ZANARIS_AREA } from '../connectors';
 import { type Place, place } from '../places';
@@ -260,6 +268,7 @@ export const ASSIGN_PHASE = 'slayer-assign';
 export const CHECK_PHASE = 'slayer-check';
 export const LEAVE_CAST_PHASE = 'leave-cast';
 export const ANTIDOTE_PHASE = 'antidote';
+export const BANK_EAT_PHASE = 'eat-at-bank';
 export const GEM_PHASE = 'slayer-gem';
 export const GEM_COINS_PHASE = 'gem-coins';
 export const RESTOCK_PHASE = 'restock';
@@ -1420,6 +1429,7 @@ export function slayerRules() {
         return (
             outside(v) &&
             foodN(v) >= REROLL_FOOD &&
+            !poisonShort(v) &&
             ((s !== undefined && (parked(s, v) || lossParked(s, v))) || (rerollable(v) && !fightable(v)))
         );
     };
@@ -1496,11 +1506,27 @@ export function slayerRules() {
         };
         return candidates.reduce((best, id) => (dist(id) < dist(best) ? id : best), candidates[0]!);
     };
+    /** At one of the plan's banks. */
+    const atBank = (v: PlanView) => [MASTER_BANK, ...SLAYER_SPOTS.map(s => s.bank)].some(id => v.within(bankArea(id)));
+    /**
+     * Poisoned with no cure, away from the task's spot, and with too few Hitpoints and food for a walk to a master or a far bank: the
+     * nearest bank comes first. Not with a trip's food in the pack, which is all a bank gives.
+     */
+    const poisonShort = (v: PlanView) => {
+        const s = spotOf(v);
+        return (
+            isPoisoned(v.state) &&
+            heldAntidote(v) === undefined &&
+            foodN(v) < MIN_TRIP_FISH &&
+            !(s !== undefined && ready(s, v) && v.within(s.area)) &&
+            v.hp.current + packHp(v) < POISON_WALK_LEFT * v.hp.max + POISON_WALK_HP
+        );
+    };
     /** The bank to restock at now: the fight spot's, else the master's. */
     const bankNow = (v: PlanView): BankId => {
         const s = spotOf(v);
-        // Poisoned with no food: the nearest bank, not a master's far one.
-        if (poisonedNow(v) && foodN(v) <= FINISH_FOOD_FLOOR) return nearestBank(v);
+        // Poisoned and short of food: the nearest bank, not a master's far one.
+        if (poisonShort(v) || (poisonedNow(v) && foodN(v) <= FINISH_FOOD_FLOOR)) return nearestBank(v);
         // A bank behind the barrier is no restock before the way in.
         if (s && (s.quest === undefined || inMorytania(v))) return s.bank;
         return v.slayer ? nearestBank(v) : MASTER_BANK;
@@ -1533,6 +1559,7 @@ export function slayerRules() {
     };
     const foodLow = (v: PlanView) => {
         const s = spotOf(v);
+        if (poisonShort(v)) return true;
         // A task that will be rerolled needs only the reroll's fish, not the spot's fight minimum.
         if (!s || !ready(s, v)) return foodN(v) < REROLL_FOOD;
         return foodN(v) < leaveNow(s, v) || loadShort(s, v);
@@ -1825,7 +1852,7 @@ export function slayerRules() {
     };
     /** Where the plan goes on to: the master's side once the task is over, else the bank of the restock. */
     const nextPlace = (v: PlanView, over: boolean): { x: number; z: number } => {
-        const id = over ? MASTER_BANK : bankNow(v);
+        const id = over && !poisonShort(v) ? MASTER_BANK : bankNow(v);
         return id === MASTER_BANK ? ZANARIS_EXIT : bankArea(id);
     };
     /**
@@ -1922,6 +1949,7 @@ export function slayerRules() {
         minFood: minNow,
         missingGear,
         keyDue,
+        atBank,
         bankNow,
         fleeBank,
         foodLow,

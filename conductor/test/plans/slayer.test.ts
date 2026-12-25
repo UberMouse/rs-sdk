@@ -5205,6 +5205,24 @@ describe('a cure for the poisonous kinds (cave crawlers, Kalphite)', () => {
         expect(KEEP).toContain('Antipoison(3)');
     });
 
+    test('with no cure the nearest bank comes before the walk to the master, unless the food covers the poison', () => {
+        // UberBot3, 2026-12-25: the task over in the crawlers' cave, 52 of 99 Hitpoints.
+        const over = {
+            ...CRAWLERS,
+            task: null,
+            hp: [52, 99] as [number, number],
+            bankFish: 40,
+            worn: ['Dramen staff'],
+        };
+        for (const left of [4, 2, 0]) {
+            const v = stung(view({ ...over, fish: left }));
+            expect([left, chosen(chaeldar, v)]).toEqual([left, 'restock']);
+            expect(paramsOf(chaeldar, v).area).not.toEqual(bankArea('zanaris-bank'));
+        }
+        expect(chosen(chaeldar, view({ ...over, fish: 4 }))).toBe('slayer-assign');
+        expect(chosen(chaeldar, stung(view({ ...over, fish: 9, hp: [99, 99] })))).toBe('slayer-assign');
+    });
+
     test('after a failed drink the fight goes on', () => {
         const last = { phase: 'antidote', status: 'failed' as const };
         const failed = stung(view({ ...CRAWLERS, pack: ['Antipoison(3)'], last }));
@@ -6624,8 +6642,11 @@ describe('a spot behind a dangerous way (the adult blue dragons)', () => {
                     ...Array<string>(3).fill('Trout'),
                 ],
             };
+            // It eats up at the bank first, then fills the pack again.
+            expect(chosen(chaeldar, stung(view(recorded)))).toBe('eat-at-bank');
+            Object.assign(recorded, { hp: [85, 99], last: { phase: 'eat-at-bank', status: 'done' } });
             const v = stung(view(recorded));
-            expect(chosen(chaeldar, v)).toBe('topup');
+            expect(chosen(chaeldar, v)).toBe('restock');
             expect(foodCount(paramsOf(chaeldar, v).withdraw)).toBeGreaterThan(9);
             const brew = { ...recorded.bankItems, 'Irit leaf': 3, 'Vial of water': 5, 'Unicorn horn dust': 2 };
             expect(chosen(chaeldar, stung(view({ ...recorded, levels: { Herblore: 80 }, bankItems: brew })))).toBe(

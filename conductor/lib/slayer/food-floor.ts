@@ -7,6 +7,17 @@ export const FLICK_MIN_FOOD = 4;
 export const HALE_HP_SHARE = 0.75;
 export const HALE_FOOD = 2;
 
+/**
+ * What a poison takes on a walk to a master or a far bank: seven of its hardest hits (`POISON_MAX_HIT`, lib/poison.ts). The walk from the Cave crawlers to Zanaris's bank
+ * took 168 ticks and 44 Hitpoints; the bot had 52 and four Trout, and came there with 38 and none (UberBot3, 2026-12-25).
+ */
+export const POISON_WALK_HP = 7 * 8;
+/** The share of its Hitpoints a poisoned bot is to have left after such a walk. */
+export const POISON_WALK_LEFT = 0.5;
+/** Under this share of its Hitpoints a bot at a bank with food in it eats up to `BANK_HP_SHARE` before it goes on; a poisoned one under `HALE_HP_SHARE`. */
+export const BANK_HURT_SHARE = 0.6;
+export const BANK_HP_SHARE = 0.85;
+
 /** What each of the fish the spots' `min` was measured with heals: Swordfish. */
 export const RESERVE_BITE = 14;
 /** The HP the way out of a `swarm` spot is eaten for, whatever the food. */

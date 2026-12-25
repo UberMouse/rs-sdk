@@ -4,6 +4,7 @@
 import { leastBite, nextBite } from '../food';
 import { type Area, WORK_REACH } from '../area';
 import { bankInView } from '../../actions/bank';
+import { BANK_HP_SHARE, BANK_HURT_SHARE, HALE_HP_SHARE } from './food-floor';
 import type { CastRule } from '../../actions/context';
 import { givenUp } from '../pack-worth';
 import { exactName, INVENTORY_SLOTS } from '../util';
@@ -106,6 +107,7 @@ import {
     DRAGON_TASK,
     EAT_BELOW,
     ANTIDOTE_PHASE,
+    BANK_EAT_PHASE,
     slayerRules,
     type SlayerRules,
     SPARSE_MAX_FAILS,
@@ -436,7 +438,7 @@ export function slayerPhases(): Phase[] {
     /** The restock's triggers besides the runes: recovery, food low, way-in carry. */
     const restockForOther = (v: PlanView) =>
         (r.recovering(v) && !inCombat(v) && bankHasFood(v) && !v.lastFailed(RESTOCK_PHASE)) ||
-        (r.foodLow(v) && bankHasFood(v)) ||
+        ((r.foodLow(v) || v.lastDone(BANK_EAT_PHASE)) && bankHasFood(v)) ||
         // Too few fish anywhere and away from the bank: walk there, where the plan ends on the shortage.
         (r.foodLow(v) && r.fishShort(v) && !r.atRestockBank(v)) ||
         (r.wayInDue(v) && restockLoopGuard(v)) ||
@@ -712,6 +714,21 @@ export function slayerPhases(): Phase[] {
             ),
         );
     }
+    // At a bank with food in it the bot eats up before it goes on, and the restock then fills the pack again (`restockForOther`).
+    phases.push(
+        phase(eat, v => ({ food: nextBite(packFoods(v), v.hp.max - v.hp.current)!.name, to: BANK_HP_SHARE }), {
+            name: BANK_EAT_PHASE,
+            when: v =>
+                r.outside(v) &&
+                !inCombat(v) &&
+                packFoods(v).length > 0 &&
+                v.hp.current < (poisonedNow(v) ? HALE_HP_SHARE : BANK_HURT_SHARE) * v.hp.max &&
+                r.atBank(v) &&
+                bankHasFood(v),
+            onFail: 'continue',
+            maxFails: 3,
+        }),
+    );
     if (r.isles.length)
         phases.push(
             // On an island with nothing to fight there (the task is done or not fought here, the fish are low, a fight was lost): the
@@ -983,6 +1000,8 @@ export function slayerPhases(): Phase[] {
                     r.outside(v) &&
                     r.recovering(v) &&
                     !inCombat(v) &&
+                    // A poison takes more than a rest gives.
+                    !poisonedNow(v) &&
                     // With fish in the pack: with none and no bank here, resting in the open is for the aggressors to find.
                     r.foodN(v) > 0 &&
                     v.count('rested') < v.count('lost') &&
